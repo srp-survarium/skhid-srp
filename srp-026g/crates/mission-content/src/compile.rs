@@ -41,6 +41,7 @@ pub fn compile(sources: &Sources, game: &dyn GameData) -> Result<Mission, Vec<Fi
         stages: story::stages(&mut definitions, &chapters),
         chapters,
         tracks: story::tracks(&mut definitions),
+        clocks: story::clocks(&mut definitions),
         talks: talk::read(&mut definitions),
         remarks: remarks::read(&mut definitions),
         encounters: encounter::read(&mut definitions),

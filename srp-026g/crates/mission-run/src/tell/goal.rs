@@ -2,20 +2,28 @@
 
 use std::time::Duration;
 
-use mission::{Language, Spot, Whereabouts};
+use mission::{Language, Name, Spot, Whereabouts};
 
-use super::line::{Line, Pin};
+use super::super::run::ClockTime;
+use super::line::{Clock, Line, Pin};
 use super::{Moment, filled_in, whole_seconds};
 
-/// The goal as a panel shows it. The panel counts its clock down by itself, so what is kept is when the clock runs out,
-/// and the panel is told anew only when that moment changes.
+/// The goal as a panel shows it. The panel counts its clock down by itself, so what is kept of a clock that runs is when
+/// it runs out, and the panel is told anew only when that moment changes.
 #[derive(Clone, PartialEq)]
 pub(super) struct ShownGoal {
     /// The task's number in the mission.
     task: usize,
     pin: Pin,
     text: String,
-    clock_ends: Option<Duration>,
+    clock: Option<ShownClock>,
+}
+
+#[derive(Clone, PartialEq)]
+struct ShownClock {
+    time: ClockTime,
+    /// What is read under it while it stands; nothing where the mission says nothing.
+    why: String,
 }
 
 impl ShownGoal {
@@ -30,16 +38,27 @@ impl ShownGoal {
             task: mission.objectives.range(..objective).count(),
             pin: pin(goal.marker.as_ref(), moment),
             text: filled_in(&mission.objectives[objective].goal, language, moment),
-            clock_ends: clock.and_then(|clock| state.clock_ends(clock)),
+            clock: clock.and_then(|clock| shown_clock(clock, language, moment)),
         })
     }
+}
+
+fn shown_clock(clock: &Name, language: Option<Language>, moment: Moment) -> Option<ShownClock> {
+    let (mission, state) = (moment.run.mission(), moment.run.state());
+    let time = state.clock(clock)?;
+    let why = mission.clocks.get(clock).and_then(|runs| runs.why.as_ref());
+    let why = why.map(|why| filled_in(why, language, moment)).unwrap_or_default();
+    Some(ShownClock { time, why })
 }
 
 /// The line that shows this goal at `now`, or that there is none.
 pub(super) fn goal_line(goal: Option<&ShownGoal>, now: Duration) -> String {
     let line = goal.map_or(Line::NoGoal, |goal| Line::Goal {
         task: goal.task,
-        left: goal.clock_ends.map(|ends| whole_seconds(ends.saturating_sub(now))),
+        clock: goal.clock.as_ref().map(|clock| match clock.time {
+            ClockTime::Runs(ends) => Clock::Runs(whole_seconds(ends.saturating_sub(now))),
+            ClockTime::Stands(left) => Clock::Stands { left: whole_seconds(left), why: clock.why.clone() },
+        }),
         pin: goal.pin,
         text: goal.text.clone(),
     });

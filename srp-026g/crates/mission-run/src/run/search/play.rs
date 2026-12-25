@@ -13,7 +13,7 @@ use super::men::{Gone, Men, man_of};
 use super::reads::{Remembered, changes_the_story};
 use super::world::{Free, Odometer, Values};
 use super::{Move, Pick};
-use super::super::live::{self, Clock, Layer, RuleAt};
+use super::super::live::{self, Clock, ClockTime, Layer, RuleAt};
 use super::super::{End, Happened, Noted, Round, Run, State, Task};
 
 /// A place the search can be at.
@@ -220,7 +220,7 @@ fn restored(going: &Going, one: &Move) -> (State, Duration) {
     let clocks = going.clocks.iter();
     let clocks = clocks.map(|(clock, &of)| {
         let ends = if runs_out(clock) { Duration::ZERO } else { Duration::MAX };
-        (clock.clone(), Clock { ends, of })
+        (clock.clone(), Clock { time: ClockTime::Runs(ends), of })
     });
     let state = State {
         time: Duration::ZERO,

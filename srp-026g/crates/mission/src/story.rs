@@ -70,6 +70,15 @@ pub struct Track {
     pub rules: Vec<Rule>,
 }
 
+/// What a clock runs by that does not run all the time. Every line that starts the clock of one name says the same of it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct RunsWhile {
+    /// The clock runs only while this holds, and stands otherwise, with what it had left.
+    pub condition: Condition,
+    /// What the players read under the clock while it stands.
+    pub why: Option<Text>,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Goal {
     pub objective: Name,
@@ -453,6 +462,14 @@ impl Asks for Track {
     fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
         let Track { rules } = self;
         rules.asks(each);
+    }
+}
+
+impl Asks for RunsWhile {
+    fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
+        let RunsWhile { condition, why } = self;
+        condition.asks(each);
+        why.asks(each);
     }
 }
 

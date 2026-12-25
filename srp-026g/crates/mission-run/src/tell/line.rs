@@ -13,8 +13,8 @@ pub(super) enum Line<'a> {
     /// The present goal: the task's number in the mission, its pin and its line.
     Goal {
         task: usize,
-        /// So many seconds are left on the clock that the goal shows, and it runs.
-        left: Option<u64>,
+        /// The clock that the goal shows.
+        clock: Option<Clock>,
         pin: Pin,
         text: String,
     },
@@ -81,6 +81,13 @@ pub(super) enum Line<'a> {
         at: Position,
         name: String,
     },
+}
+
+/// The goal's clock, in the seconds that are left on it.
+pub(super) enum Clock {
+    Runs(u64),
+    /// It waits for what it runs while, and this is read under it.
+    Stands { left: u64, why: String },
 }
 
 /// What a use is called.
@@ -150,13 +157,14 @@ impl fmt::Display for Places<'_> {
 impl fmt::Display for Line<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Line::Goal { task, left, pin, text } => {
+            Line::Goal { task, clock, pin, text } => {
                 write!(f, "G {task} ")?;
-                match left {
-                    Some(left) => write!(f, "{left}")?,
-                    None => f.write_str("-")?,
+                match clock {
+                    Some(Clock::Runs(left)) => write!(f, "{left} {pin}|{text}"),
+                    // `=`: these seconds do not run down, and what is read under them follows the goal's line.
+                    Some(Clock::Stands { left, why }) => write!(f, "={left} {pin}|{text}|{why}"),
+                    None => write!(f, "- {pin}|{text}"),
                 }
-                write!(f, " {pin}|{text}")
             }
             Line::NoGoal => f.write_str("G 0 - -|"),
             Line::Task(Listed { number, facts, asks }) => {

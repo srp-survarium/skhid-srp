@@ -415,6 +415,34 @@ wait 1500
 < G 3 - -|Board the ferry
 = clock
 
+[a clock that does not run stands grey, and why is read for as long as it does]
+< M|
+< G 2 =75 -|Hold the church|The relay is gone
+= clock 1:15
+= clock-ink B6BDBA
+= goal Hold the church
+= why The relay is gone
+shot clock-stands
+;   the goal's line has its seconds, the reason stays in its place
+wait 9000
+= goal
+= why The relay is gone
+= goal-ground there
+= clock 1:15
+shot clock-stands-alone
+< G 2 75 -|Hold the church
+= why
+= clock-ink FFFFFF
+wait 2500
+= clock 1:13
+< G 2 =73 -|Hold the church|
+= clock 1:13
+= why
+= goal-ground there
+< G 3 - -|Board the ferry
+= clock
+= why
+
 [a talk opens with his words, its list comes whole, the gun steps aside]
 < M|
 < S 20 border n|Miller|You there. Come closer.

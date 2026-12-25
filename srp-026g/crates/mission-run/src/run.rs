@@ -28,6 +28,8 @@
 #[cfg(test)]
 mod chapter_tests;
 #[cfg(test)]
+mod clock_tests;
+#[cfg(test)]
 mod track_tests;
 mod conditions;
 mod live;
@@ -45,6 +47,7 @@ mod timeline;
 mod uses;
 
 pub use conditions::World;
+pub use live::ClockTime;
 pub use plans::Plan;
 pub use remarks::Said;
 pub use round::{Happened, Mark, Round};

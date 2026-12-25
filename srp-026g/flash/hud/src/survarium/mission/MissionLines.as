@@ -66,18 +66,31 @@ package survarium.mission
       }
 
       // G <task> <seconds left or -> <pin>|<the goal's line>
+      // G <task> =<seconds left> <pin>|<the goal's line>|<why the clock stands>: it does not run down
       private static function tellGoal(fields:Array, text:String, panel:MissionPanel) : Boolean
       {
          var task:Number = whole(fields[1]);
          var timed:Boolean = fields[2] != "-";
-         var seconds:Number = timed ? whole(fields[2]) : 0;
+         var stands:Boolean = fields.length > 2 && fields[2].charAt(0) == "=";
+         var seconds:Number = timed ? whole(stands ? fields[2].substr(1) : fields[2]) : 0;
+         var why:String = "";
+         if(stands)
+         {
+            var bar:int = text.indexOf("|");
+            why = text.substr(bar + 1);
+            text = text.substring(0,bar);
+         }
          var goalPin:MissionPin = fields.length == 4 ? pin(fields[3]) : null;
          if(isNaN(task) || isNaN(seconds) || goalPin == null)
          {
             return false;
          }
          panel.setGoal(task,text,goalPin);
-         if(timed)
+         if(stands)
+         {
+            panel.holdClock(seconds,why);
+         }
+         else if(timed)
          {
             panel.runClock(seconds);
          }

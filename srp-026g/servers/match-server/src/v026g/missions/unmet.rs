@@ -36,6 +36,7 @@ enum Asks {
     Talk(Name),
     Encounter(Name),
     Remark(Name),
+    Clock(Name),
     Rule {
         layer: Layer,
         /// Where it begins in the file of its layer.
@@ -56,9 +57,19 @@ pub(super) fn first_unmet(mission: &Mission) -> Option<Unmet> {
     in_head(mission)
         .or_else(|| in_cast(mission))
         .or_else(|| in_layers(mission))
+        .or_else(|| in_clocks(mission))
         .or_else(|| in_talks(mission))
         .or_else(|| in_encounters(mission))
         .or_else(|| in_remarks(mission))
+}
+
+/// What a clock runs while is asked as a rule's condition is.
+fn in_clocks(mission: &Mission) -> Option<Unmet> {
+    mission.clocks.iter().find_map(|(name, runs)| {
+        let word = in_condition(&runs.condition)?;
+        let asks = Asks::Clock(name.clone());
+        Some(Unmet { asks, word })
+    })
 }
 
 /// A remark waits as a rule does, and asks as one.
@@ -371,6 +382,7 @@ impl fmt::Display for Unmet {
             Asks::Head => write!(f, "its head asks for `{word}`")?,
             Asks::Character(name) => write!(f, "its character '{name}' asks for `{word}`")?,
             Asks::Remark(name) => write!(f, "its remark '{name}' asks for `{word}`")?,
+            Asks::Clock(name) => write!(f, "its clock '{name}' asks for `{word}`")?,
             Asks::Talk(name) => write!(f, "its talk '{name}' asks for `{word}`")?,
             Asks::Encounter(name) => write!(f, "its encounter '{name}' asks for `{word}`")?,
             Asks::Rule { layer, line } => write!(f, "its {layer} asks for `{word}` at line {line}")?,

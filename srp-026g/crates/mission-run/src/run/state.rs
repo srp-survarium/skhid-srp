@@ -6,7 +6,7 @@ use std::time::Duration;
 use mission::words::TaskVerb;
 use mission::{Name, Text};
 
-use super::live::{Clock, RuleAt};
+use super::live::{Clock, ClockTime, RuleAt};
 use super::sequences::Sequence;
 
 /// All that the story remembers. Every time in it is counted from the mission's start.
@@ -112,9 +112,9 @@ impl State {
         self.time.saturating_sub(self.moved)
     }
 
-    /// When the clock of this name runs out; None while none of it runs.
-    pub fn clock_ends(&self, clock: &Name) -> Option<Duration> {
-        self.clocks.get(clock).map(|clock| clock.ends)
+    /// Where the clock of this name is; None if none of it was started, or it has run out or been stopped.
+    pub fn clock(&self, clock: &Name) -> Option<ClockTime> {
+        self.clocks.get(clock).map(|clock| clock.time)
     }
 }
 

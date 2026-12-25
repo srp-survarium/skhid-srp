@@ -3,9 +3,9 @@ package survarium.mission
    import flash.display.Sprite;
    import flash.text.TextField;
 
-   // The top of the screen, in the middle: the goal's line for its first seconds, and a hint, small under
-   // it or alone in its place. A piece of news stands in the goal's place with its own small line, never over
-   // Tab's page.
+   // The top of the screen, in the middle: the goal's line for its first seconds; small under it, or alone
+   // in its place, why its clock stands for as long as it does, and a hint. A piece of news stands in the
+   // goal's place with its own small line, never over Tab's page.
    public class MissionGoal extends Sprite
    {
       private static const SHOWN_MS:int = 8000;
@@ -26,10 +26,14 @@ package survarium.mission
       private static const GROUND_SIDE:Number = 190;
       private static const GROUND_ABOVE:Number = 22;
       private static const GROUND_ALPHA:Number = 0.5;
+      // Where the ground begins while it reaches up behind the goal's clock: a grey one is lost without it.
+      private static const GROUND_BEHIND_CLOCK:Number = 4;
 
       private var _ground:MissionShade = new MissionShade();
       private var _goal:TextField;
+      private var _why:TextField;
       private var _hint:TextField;
+      private var _clockStands:Boolean = false;
       private var _goalSpan:MissionSpan = MissionSpan.OVER;
       private var _hintSpan:MissionSpan = MissionSpan.OVER;
       // How strongly each shows now: written again only when that changes.
@@ -47,11 +51,22 @@ package survarium.mission
       public function MissionGoal(letters:MissionLetters)
       {
          _goal = letters.field(GOAL_SIZE,MissionLetters.WHITE);
+         _why = letters.field(HINT_SIZE,MissionLetters.SOFT);
          _hint = letters.field(HINT_SIZE,MissionLetters.SOFT);
-         visible = _goal.visible = _hint.visible = false;
+         visible = _goal.visible = _why.visible = _hint.visible = false;
          addChild(_ground);
          addChild(_goal);
          addChild(_hint);
+         addChild(_why);
+      }
+
+      // The goal's clock stands and `why` is read for that ("": nothing is), or it does not stand.
+      public function clockStands(stands:Boolean, why:String) : void
+      {
+         _clockStands = stands;
+         _why.text = why;
+         show(_goalStrength,_hintStrength);
+         lay();
       }
 
       // An empty text: there is no goal now.
@@ -120,7 +135,8 @@ package survarium.mission
 
       public function clear() : void
       {
-         _line = _notice = _awaited = _hint.text = "";
+         _line = _notice = _awaited = _why.text = _hint.text = "";
+         _clockStands = false;
          _goalSpan = _hintSpan = MissionSpan.OVER;
       }
 
@@ -144,13 +160,16 @@ package survarium.mission
          {
             goal = 0;
          }
-         var laid:Boolean = _goal.visible == goal > 0 && _hint.visible == hint > 0;
+         // the reason stands as long as the clock does; Tab's page is over it as over the goal's line
+         var why:Boolean = !_covered && _why.text.length > 0;
+         var laid:Boolean = _goal.visible == goal > 0 && _why.visible == why && _hint.visible == hint > 0;
          _goal.visible = goal > 0;
+         _why.visible = why;
          _hint.visible = hint > 0;
          _goal.alpha = goal;
          _hint.alpha = hint;
-         _ground.alpha = GROUND_ALPHA * Math.max(goal,hint);
-         visible = goal > 0 || hint > 0;
+         _ground.alpha = GROUND_ALPHA * Math.max(goal,hint,why || _clockStands ? 1 : 0);
+         visible = goal > 0 || hint > 0 || why || _clockStands;
          if(!laid)
          {
             lay();
@@ -175,16 +194,23 @@ package survarium.mission
             wide = _goal.textWidth;
             bottom += _goal.height;
          }
-         if(_hint.visible)
+         var under:Boolean = _goal.visible;
+         for each(var small:TextField in [_why,_hint])
          {
-            MissionLetters.fill(_hint,_hint.text,Math.min(WIDEST,_screen - CORNERS));
-            MissionLetters.centre(_hint,_screen / 2);
-            _hint.y = _goal.visible ? bottom - OVERLAP : TOP + ALONE_LOWER;
-            wide = Math.max(wide,_hint.textWidth);
-            bottom = _hint.y + _hint.height;
+            if(!small.visible)
+            {
+               continue;
+            }
+            MissionLetters.fill(small,small.text,Math.min(WIDEST,_screen - CORNERS));
+            MissionLetters.centre(small,_screen / 2);
+            small.y = under ? bottom - OVERLAP : TOP + ALONE_LOWER;
+            wide = Math.max(wide,small.textWidth);
+            bottom = small.y + small.height;
+            under = true;
          }
-         _ground.cover((_screen - wide) / 2 - GROUND_SIDE,TOP - GROUND_ABOVE,wide + 2 * GROUND_SIDE,
-            bottom - TOP + 2 * GROUND_ABOVE);
+         var top:Number = _clockStands ? GROUND_BEHIND_CLOCK : TOP - GROUND_ABOVE;
+         _ground.cover((_screen - wide) / 2 - GROUND_SIDE,top,wide + 2 * GROUND_SIDE,
+            bottom + GROUND_ABOVE - top);
       }
    }
 }
