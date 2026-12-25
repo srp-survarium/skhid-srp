@@ -162,6 +162,7 @@ pub mod mission_scene;
 pub mod mission_thing;
 // patch 605: a mission's own traps, which its rule lays
 pub mod mission_traps;
+pub mod mission_voices;
 // patch 605: a bear trap that belongs to nobody
 pub mod nobodys_trap;
 // patch 607: the clips of a calm man, loaded with a mission's world

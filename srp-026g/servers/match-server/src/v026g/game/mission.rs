@@ -13,7 +13,7 @@ use ::mission::map::Position;
 use ::mission::story::Order;
 use ::mission::{Arrival, Drawn, Mission, Name, Seconds};
 use mapdata::{Vec3, World};
-use mission_rule::{Comes, Command, Life, Stance, State, TrapRow, Value, Verdict};
+use mission_rule::{Comes, Command, Life, Stance, State, TrapRow, Utterance, Value, Verdict};
 use session::v026g::pvb;
 use survarium::v026g::match_msgs::snapshot::Rules;
 
@@ -31,6 +31,7 @@ use mission_run::carried::Things;
 use crate::v026g::missions::story_clock::{StoryClock, StoryTime};
 use crate::v026g::missions::unseen::{Sight, can_be_at, on_map, position, sees};
 use mission_run::run::Plan;
+use mission_run::speech::Voiced;
 use mission_run::watch::{Handled, ToldAFriend};
 use mission_run::word::{Friend, FriendWord, Orders};
 use crate::v026g::missions::{
@@ -1039,6 +1040,17 @@ impl Game {
             if let Some(sound) = sound_of_step(mission, at, name) {
                 log::info!("Match {:#x}: the sound '{name}' is played at the point '{at}'", game.id);
                 game.command(people, Command::BeginSound(sound), now);
+            }
+        });
+    }
+
+    /// Men begin to say recorded lines: the games play each from the man who says it. A man who does not live says nothing.
+    pub(super) fn says_lines(&mut self, lines: &[Voiced], now: Instant) {
+        self.with_people(|game, people| {
+            for &Voiced { man, speaker, kind, take } in lines {
+                let alive = people.presence(man) == Presence::Alive;
+                let Some(place) = people.men().place_of(man).filter(|_| alive) else { continue };
+                game.command(people, Command::Say(Utterance { place: named(place), speaker, kind, take }), now);
             }
         });
     }

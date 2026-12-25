@@ -12,11 +12,12 @@ use mission::condition::{Condition, Quantity, Reading};
 use mission::cast::Routine;
 use mission::encounter::Encounter;
 use mission::map::Site;
-use mission::shared::Profile;
+use mission::shared::{Profile, Said};
 use mission::story::{Deed, Event, Led, Order, Rule, Step};
 use mission::talk::Question;
 use mission::words::OnFight;
-use mission_rule::SoundKind;
+use mission_rule::{SoundKind, VoiceKind};
+use mission_run::speech::speaker_named;
 use mission::{DeadEnd, Mission, Name, Who};
 
 use crate::v026g::bots::Ground;
@@ -330,12 +331,23 @@ pub(super) fn without_effect(mission: &Mission) -> Vec<&'static str> {
         (of_a_profile(|his| his.follow.ahead.is_some()), "the profiles' `ahead`"),
         (mission.head.distances.is_some(), "`distances`"),
         (!shared.pastimes.is_empty(), "the pastimes' poses, gestures, small acts and lines"),
-        (!shared.barks.is_empty(), "the words and voices of the short lines"),
+        (has_unrecorded_lines(mission), "a voice or a kind of take that nobody has recorded"),
         (talks_of_a_fight(mission), "the talks' `on-fight`"),
         (goes_by_a_trail(mission), "the order `carry`'s `trail=`: he goes by its `fallback=`"),
     ];
     let said = said.into_iter().filter(|(is_said, _)| *is_said);
     said.map(|(_, what)| what).collect()
+}
+
+/// Whether a faction speaks in a voice that nobody has recorded, or a short line names a kind of take that there is not.
+fn has_unrecorded_lines(mission: &Mission) -> bool {
+    let shared = &mission.shared;
+    let mut voices = shared.factions.values().filter_map(|faction| faction.voice.as_deref());
+    let mut takes = shared.barks.iter().filter_map(|rule| match &rule.said {
+        Said::Take(take) => Some(take),
+        Said::Texts(_) => None,
+    });
+    voices.any(|voice| speaker_named(voice).is_none()) || takes.any(|take| VoiceKind::named(take).is_none())
 }
 
 /// Whether a talk says that a fight stops it or holds it: nobody here sees a fight begin, and the talk goes on.

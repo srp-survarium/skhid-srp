@@ -16,6 +16,7 @@ use mission::{Drawn, Name, Played, Seconds, Speaker};
 
 use super::run::{End, Happened, Loss, Mark, NoStage, Note, Noted, Plan, Round, Run, State, World};
 use super::scenes::{Pick, Scenes};
+use super::speech::{Voiced, Voices};
 use survarium::v026g::lobby::MissionFacts;
 
 use super::tell::{Around, Does, Moment, Pauses, Teller, Told, said_language};
@@ -40,6 +41,8 @@ pub struct Due {
     pub deeds: Vec<Deed>,
     /// What the panels are told, in this order.
     pub told: Vec<Told>,
+    /// The recorded lines that the men begin to say now.
+    pub voices: Vec<Voiced>,
     /// The groups whose plan for a fight has changed.
     pub plans: Vec<Plan>,
     /// What players have told the friends who go with them.
@@ -64,6 +67,7 @@ pub struct InPlay {
     watch: Watch,
     teller: Teller,
     scenes: Scenes,
+    voices: Voices,
     /// The traps that have gone off since the last look.
     tripped: Vec<Name>,
     /// The plans as the match was last told of them.
@@ -87,6 +91,7 @@ impl InPlay {
             watch: Watch::default(),
             teller: Teller::default(),
             scenes: Scenes::default(),
+            voices: Voices::default(),
             tripped: Vec::new(),
             plans: Vec::new(),
         };
@@ -115,6 +120,7 @@ impl InPlay {
         let mut due = self.due(round, scene);
         self.tell_plans(scene, &mut due);
         due.told.extend(self.people(scene));
+        due.voices = self.voices(scene);
         // In the timeline, what became of the players stands before what the story made of it.
         let fates = fates.into_iter().map(|(place, fate)| Note { at: scene.sight.at, what: Noted::Player { place, fate } });
         due.noted.splice(0..0, fates);
@@ -175,6 +181,7 @@ impl InPlay {
             watch,
             teller,
             scenes: _,
+            voices: _,
             // What the match has told and the story not yet taken is of the moment, not of the story.
             tripped: _,
             plans: _,
@@ -198,6 +205,7 @@ impl InPlay {
         self.watch = watch;
         self.teller.goes_on_from(pauses, &self.run);
         self.scenes.forget();
+        self.voices = Voices::default();
         self.tripped.clear();
     }
 
@@ -268,6 +276,11 @@ impl InPlay {
         let offered = offered(&scene.sight, &self.run, scene.world);
         let moment = moment(&self.run, scene, &offered);
         self.teller.people(scene.done, moment)
+    }
+
+    fn voices(&mut self, scene: &Scene) -> Vec<Voiced> {
+        let offered = offered(&scene.sight, &self.run, scene.world);
+        self.voices.say(scene.done, moment(&self.run, scene, &offered))
     }
 
     fn due(&mut self, mut round: Round, scene: &Scene) -> Due {

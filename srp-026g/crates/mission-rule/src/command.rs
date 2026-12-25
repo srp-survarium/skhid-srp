@@ -7,6 +7,7 @@ use match_place::Place;
 use crate::held::View;
 use crate::motions::MotionRow;
 use crate::thing::{Moved, ThingTo};
+use crate::voices::{Speaker, Take, Utterance, VoiceKind};
 use crate::value::{Bits, Code, Payload, SPAWN_DATA, SPAWN_DATA_BITS, Value};
 
 /// A row of the match's table of points: where a life begins or a trap lies, and which way it faces.
@@ -206,6 +207,8 @@ pub enum Command {
     EndSound(SoundRow),
     /// The blast goes off at its point, now.
     Blast(BlastRow),
+    /// The man says this recorded line from now on; it ends by itself, or with his life.
+    Say(Utterance),
     /// The players are held and nobody is hurt from now on, and they see this.
     Hold(View),
     /// The players are free again and see their own pictures.
@@ -222,6 +225,9 @@ pub enum Command {
 }
 
 const PLACE_BITS: u32 = 5;
+/// Where a spoken line's kind and take stand in its bits, above the place and the voice.
+const SAY_KIND: u32 = PLACE_BITS + 1;
+const SAY_TAKE: u32 = SAY_KIND + 3;
 /// Of a command about the thing, below what it names.
 const TURN_BITS: u32 = 1;
 const NTH_BITS: u32 = u8::BITS;
@@ -242,6 +248,7 @@ impl Command {
     pub fn place(self) -> Option<Place> {
         match self {
             Command::Spawn { place, .. } | Command::Calm { place, .. } | Command::Motion { place, .. } => Some(place),
+            Command::Say(said) => Some(said.place),
             Command::End(_)
             | Command::FightEnded
             | Command::LayTrap(_)
@@ -283,6 +290,7 @@ impl Command {
                 matches!(earlier, Command::BeginSound(of) | Command::EndSound(of) if of == sound)
             }
             Command::Blast(blast) => matches!(earlier, Command::Blast(of) if of == blast),
+            Command::Say(said) => matches!(earlier, Command::Say(of) if of.place == said.place),
             Command::Hold(_) | Command::GoOn => matches!(earlier, Command::Hold(_) | Command::GoOn),
             Command::PlayersFrom(_) => matches!(earlier, Command::PlayersFrom(_)),
             // nothing of what was commanded before stands, but whether the players are held and how it has ended
@@ -314,6 +322,11 @@ impl Command {
             Command::BeginSound(sound) => (Code::BeginSound, Payload(u32::from(sound.0))),
             Command::EndSound(sound) => (Code::EndSound, Payload(u32::from(sound.0))),
             Command::Blast(blast) => (Code::Blast, Payload(u32::from(blast.0))),
+            Command::Say(Utterance { place, speaker, kind, take }) => {
+                let soldier = u32::from(speaker == Speaker::Soldier);
+                let bits = u32::from(place.get()) | soldier << PLACE_BITS | (kind as u32) << SAY_KIND | u32::from(take.get()) << SAY_TAKE;
+                (Code::Say, Payload(bits))
+            }
             Command::Hold(view) => (Code::Hold, Payload(view.bits())),
             Command::GoOn => (Code::GoOn, Payload(0)),
             Command::Thing(Moved { to, turn }) => {
@@ -357,6 +370,13 @@ impl Command {
             Code::BeginSound => SoundRow::new(bits as u8).map(Command::BeginSound),
             Code::EndSound => SoundRow::new(bits as u8).map(Command::EndSound),
             Code::Blast => BlastRow::new(bits as u8).map(Command::Blast),
+            Code::Say => {
+                let speaker = if bits >> PLACE_BITS & 1 == 1 { Speaker::Soldier } else { Speaker::Bandit };
+                let kind = VoiceKind::ALL[(bits >> SAY_KIND & 7) as usize];
+                let place = Place::new((bits & ((1 << PLACE_BITS) - 1)) as u8)?;
+                let take = Take::new((bits >> SAY_TAKE) as u8)?;
+                Some(Command::Say(Utterance { place, speaker, kind, take }))
+            }
             Code::Hold => View::of(bits).map(Command::Hold),
             Code::GoOn => (bits == 0).then_some(Command::GoOn),
             Code::HideThing | Code::LayThing | Code::GiveThing => {

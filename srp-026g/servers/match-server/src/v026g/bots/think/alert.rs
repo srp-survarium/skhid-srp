@@ -5,6 +5,7 @@
 mod bullets;
 mod did;
 mod fallen;
+mod shouts;
 
 use std::collections::{BTreeMap, VecDeque};
 use std::sync::Arc;
@@ -49,6 +50,8 @@ pub(crate) struct BotState {
     bullets: Heard,
     /// What he does that the players are told of.
     record: did::Record,
+    /// What he says while he fights.
+    shouts: shouts::Shouts,
     /// The player with whom he talks.
     pub(crate) talks_with: Option<Place>,
     pub(crate) gestures: Gestures,
@@ -362,6 +365,7 @@ impl Feature for BotState {
             knows,
             bullets: _,
             record: _,
+            shouts,
             talks_with,
             gestures,
             felt: _,
@@ -387,6 +391,7 @@ impl Feature for BotState {
             *man = Man::at_post(Guard::Calm);
         }
         *gestures = Gestures::default();
+        *shouts = shouts::Shouts::default();
         (*knows, *sent, *post, *out, *bell, *help, *radio, *road, *does, *talks_with) = (None, None, None, None, None, None, None, None, None, None);
         (*job, *wrecks) = (None, None);
         *arrived = false;
@@ -639,6 +644,15 @@ impl BotState {
     pub(crate) fn has_thrown(&mut self, by: Place) {
         if self.man().is_some() {
             self.record.does(by, Bark::Grenade);
+        }
+    }
+
+    /// While he fights he says so now and then, and that he reloads as he begins to. `reload`: when his last reload began
+    /// and when it is over. A bot that goes by no alarm says nothing.
+    fn shouts_in_a_fight(&mut self, by: Place, now: u32, reload: Option<(u32, u32)>) {
+        let is_fighting = self.man().is_some_and(|man| matches!(man.awareness(), Awareness::Fighting { tell: Tell::Told, .. }));
+        if let Some(what) = self.shouts.step(now, is_fighting, reload) {
+            self.record.does(by, what);
         }
     }
 
@@ -1138,6 +1152,7 @@ pub(super) fn stage(due: &Due, bot: &mut Bot, state: &mut SideState, percepts: &
         events.push(Event::Arrived);
     }
     bot.features.alert.goes_through(events, time, me, watch);
+    bot.features.alert.shouts_in_a_fight(me.place, now, bot.reflex.reload_began());
     bot.features.alert.stood = Some(me.feet);
     // Another group of the site may have rung it before him.
     let rings = bot.features.alert.rings(me, time, &watch.numbers).filter(|_| watch.heard_the_bell().is_none());
