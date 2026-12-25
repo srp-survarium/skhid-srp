@@ -56,7 +56,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use mission::condition::Condition;
-use mission::story::{Order, Step, Tally};
+use mission::story::{Order, Step, Tally, Treats};
 use mission::{Drawn, Name, Seconds, Spot};
 
 use conditions::{Asked, has_radio};
@@ -98,6 +98,7 @@ impl Run {
             found: BTreeSet::new(),
             thrown: BTreeSet::new(),
             pulled: BTreeMap::new(),
+            treats: BTreeMap::new(),
             end: None,
             cut_radios: BTreeSet::new(),
             encounters: BTreeMap::new(),
@@ -187,6 +188,11 @@ impl Run {
     }
 
     /// [`Mission::corpses_in`] the present stage.
+    /// How steps have said so far that enemies treat friends of the players.
+    pub fn treats(&self) -> &BTreeMap<Name, Treats> {
+        &self.state.treats
+    }
+
     pub fn corpses_fade(&self) -> Option<Seconds> {
         self.mission.corpses_in(&self.state.stage)
     }

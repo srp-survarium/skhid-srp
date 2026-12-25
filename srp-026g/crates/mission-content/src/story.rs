@@ -6,7 +6,7 @@ pub(crate) mod tests;
 use std::collections::BTreeMap;
 
 use mission::story::{
-    Chapter, Deed, Event, Fires, Goal, Happening, Led, Objective, Order, Rule, Stage, Step, Tally, Track, Trail,
+    Chapter, Deed, Event, Fires, Goal, Happening, Led, Objective, Order, Rule, Stage, Step, Tally, Track, Trail, Treats,
 };
 use mission::{Company, Name, Seconds, Speaker, Spot, Text, Who};
 
@@ -310,6 +310,13 @@ fn step(reader: &mut Reader, line: Given) -> Option<Step> {
             group: line.one("at"),
         },
         StepKind::Release => Step::Deed(Deed::Release(reader.one(line, "w"))),
+        StepKind::Treat => Step::Treat {
+            who: line.one("c"),
+            treats: Treats {
+                unnoticed: line.at_most_one("unnoticed"),
+                chosen_last: line.at_most_one("chosen-last"),
+            },
+        },
         StepKind::Dismiss => Step::Deed(Deed::Dismiss(line.one("g"))),
         StepKind::Wave => Step::Deed(wave(reader, line)?),
         // Read with the "if" before them, in [`steps`].
@@ -345,8 +352,7 @@ fn step(reader: &mut Reader, line: Given) -> Option<Step> {
         | StepKind::Ask
         | StepKind::Together
         | StepKind::OnTimeout
-        | StepKind::Pressure
-        | StepKind::Treat => {
+        | StepKind::Pressure => {
             reader.not_yet(line);
             return None;
         }

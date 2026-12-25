@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use mission::story::{Deed, Happening, Step};
+use mission::story::{Deed, Happening, Step, Treats};
 use mission::cast::People;
 use mission::words::Alert;
 use mission::{DeadEnd, Played, Seconds, Speaker, Spot, Text};
@@ -1221,4 +1221,22 @@ fn a_player_who_stands_alone_throws_them_with_one_and_they_stay_thrown() {
     pull(&mut play, 2, 0, "tree", 1);
     assert_eq!(play.fact("rung"), 1, "thrown for good");
     assert_eq!(offered(&play), 0);
+}
+
+/// A later step changes only what it says, and a checkpoint keeps what was said.
+#[test]
+fn what_treat_steps_say_adds_up() {
+    let ring = "
+    on enter=bank {
+        treat baker unnoticed=#true chosen-last=#true
+    }
+    on enter=orchard {
+        treat baker chosen-last=#false
+    }";
+    let mut play = Play::of(&Bell { stages: &[("ring", ring)], ..Bell::default() });
+    play.enter(1, "bank");
+    play.enter(2, "orchard");
+    let told = Treats { unnoticed: Some(true), chosen_last: Some(false) };
+    assert_eq!(play.run.treats()[&name("baker")], told);
+    assert_eq!(play.run.state().as_kept(Duration::ZERO, None).treats[&name("baker")], told);
 }

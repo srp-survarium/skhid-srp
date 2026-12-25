@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 use ::mission::cast::Man;
 use ::mission::words::{Alert, Bark};
 use ::mission::map::Position;
-use ::mission::story::Order;
+use ::mission::story::{Order, Treats};
 use ::mission::{Arrival, Drawn, Name, Seconds};
 use mapdata::{Vec3, World};
 use mission_rule::{Comes, Command, Life, Stance, State, TrapRow, Value, Verdict};
@@ -20,6 +20,7 @@ use survarium::v026g::match_msgs::snapshot::Rules;
 use commands::{Commanded, named, settled};
 use thing::CarriedThing;
 
+use super::driven::Walkers;
 use super::reentry::EntryWait;
 use super::story::Story;
 use super::{Game, Settings, TICK_MS, TooLate};
@@ -74,6 +75,8 @@ pub(super) struct People {
     /// The places that have a medkit by the last world that the match trusts.
     medkits: BTreeSet<usize>,
     sight: Sight,
+    /// What the story's steps have said of how enemies treat friends of the players.
+    treats: BTreeMap<Name, Treats>,
 }
 
 /// How it stands with the people at a moment of their mission: all that is the mission's own of it. Which places they have, what their
@@ -225,6 +228,23 @@ impl People {
             lying: BTreeMap::new(),
             medkits: BTreeSet::new(),
             sight: Sight::of(settings.maps.clone(), pvb::bot_project(formed.played.map()), formed.match_id),
+            treats: BTreeMap::new(),
+        }
+    }
+
+    /// How enemies treat this man now.
+    fn treated(&self, man: usize) -> Treated {
+        let holder = self.thing.as_ref().and_then(CarriedThing::holder);
+        let carries = holder.is_some() && holder == self.men.place_of(man);
+        bots::treated(&self.mission, man, &self.treats, carries)
+    }
+
+    /// Tells the bots how enemies treat each of the mission's people now.
+    fn treats_them(&self, walkers: &mut Walkers) {
+        for man in 0..self.mission.cast.men().len() {
+            if let Some(place) = self.men.place_of(man) {
+                walkers.bots.treat(place, self.treated(man));
+            }
         }
     }
 
@@ -802,7 +822,8 @@ impl Game {
             people.men.lend(place, man);
             let outfit = people.men.outfit(man).expect("he is lent what he can have");
             let id = self.id;
-            let is_armed = self.walkers.as_mut().and_then(|walkers| walkers.seat(&self.formed, &people.mission, &people.men, man, people.numbers.kind(man)));
+            let (kind, treated) = (people.numbers.kind(man), people.treated(man));
+            let is_armed = self.walkers.as_mut().and_then(|walkers| walkers.seat(&self.formed, &people.mission, &people.men, man, kind, treated));
             if let Some(Err(why)) = is_armed {
                 log::error!("Match {id:#x}: the mission's man {man} never comes: the body of player {place} cannot be armed for him: {why}");
                 people.standing.bodies.refuse(man);
@@ -810,6 +831,19 @@ impl Game {
                 log::info!("Match {id:#x}: the mission's man {man} has the body of player {place} from now on, in its outfit {outfit}");
             }
         }
+    }
+
+    /// Enemies treat the friends of the players as the story's steps have said so far.
+    pub(super) fn treats_friends(&mut self, told: &BTreeMap<Name, Treats>) {
+        self.with_people(|game, people| {
+            if people.treats == *told {
+                return;
+            }
+            people.treats = told.clone();
+            if let Some(walkers) = game.walkers.as_mut() {
+                people.treats_them(walkers);
+            }
+        });
     }
 
     /// The story gives these men this order; None: they go back to their own lives. Whoever has not come yet does it once he comes.
@@ -900,12 +934,7 @@ impl Game {
             let holder = thing.holder();
             if let Some(walkers) = game.walkers.as_mut() {
                 walkers.bots.thing_is_in_hands(holder);
-                let men = (0..mission.cast.men().len()).filter_map(|man| Some((man, people.men.place_of(man)?)));
-                for (man, place) in men {
-                    // While he carries it his enemies go for him as for anybody.
-                    let treated = if holder == Some(place) { Treated::default() } else { bots::treated(&mission, man) };
-                    walkers.bots.treat(place, treated);
-                }
+                people.treats_them(walkers);
             }
             for &(man, ..) in &carriers {
                 if let Some(entry) = people.standing.bodies.entry_of(man).cloned() {

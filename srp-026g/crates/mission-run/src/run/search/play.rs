@@ -237,6 +237,8 @@ fn restored(going: &Going, one: &Move) -> (State, Duration) {
         found: going.stashes.clone(),
         thrown: going.thrown.clone(),
         pulled: BTreeMap::new(),
+        // Nothing that the story does goes by how enemies treat a man.
+        treats: BTreeMap::new(),
         end: None,
         cut_radios: BTreeSet::new(),
         // Who fights by which plan, and what was called for, are the match's to see: no rule asks.

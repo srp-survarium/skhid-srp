@@ -440,6 +440,10 @@ impl<'a> Playing<'a> {
                     self.note(at, Noted::RadioCut(site.clone()));
                 }
             }
+            Step::Treat { who, treats } => {
+                let told = self.state.treats.entry(who.clone()).or_default();
+                *told = told.then(*treats);
+            }
             Step::Encounter(encounter) => {
                 let group = self.mission.encounters[encounter].group.clone();
                 // What broke it in another plan says nothing of this one.

@@ -3,6 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
 
+use mission::story::Treats;
 use mission::words::TaskVerb;
 use mission::{Name, Text};
 
@@ -38,6 +39,8 @@ pub struct State {
     pub(super) pulled: BTreeMap<usize, Held>,
     /// None while the mission is played.
     pub end: Option<End>,
+    /// What steps have said of how enemies treat friends of the players, by character.
+    pub(super) treats: BTreeMap<Name, Treats>,
     /// The sites whose radio is dead.
     pub(super) cut_radios: BTreeSet<Name>,
     /// By group, the encounter that it fights by.
@@ -85,6 +88,7 @@ impl State {
             why_failed: self.why_failed.clone(),
             lives: self.lives.clone(),
             end: self.end.clone(),
+            treats: self.treats.clone(),
             cut_radios: self.cut_radios.clone(),
             encounters: self.encounters.clone(),
             shaken: self.shaken.clone(),

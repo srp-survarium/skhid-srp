@@ -223,6 +223,25 @@ pub enum Happening {
     Pulled { levers: Name, at: Name, by: usize, standing: usize },
 }
 
+/// How enemies treat a friend of the players in a way of his own. None: as before, at first as his profile has it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Treats {
+    /// Calm enemies neither see nor hear him.
+    pub unnoticed: Option<bool>,
+    /// They aim at him only if there is nobody else to aim at.
+    pub chosen_last: Option<bool>,
+}
+
+impl Treats {
+    /// What it says takes the place of what was said before.
+    pub fn then(self, later: Treats) -> Treats {
+        Treats {
+            unnoticed: later.unnoticed.or(self.unnoticed),
+            chosen_last: later.chosen_last.or(self.chosen_last),
+        }
+    }
+}
+
 /// Everything but a [`Deed`] is done by the story itself.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Step {
@@ -254,6 +273,8 @@ pub enum Step {
     },
     /// The radio of this site is dead from now on.
     CutRadio(Name),
+    /// From now on enemies treat this friend of the players so, in what the step says.
+    Treat { who: Name, treats: Treats },
     /// Its group fights by this list from now on, in place of any other.
     Encounter(Name),
     /// The run is kept here for a restart, and from now on the players begin at this respawn group.
@@ -538,6 +559,7 @@ impl Asks for Step {
             Step::Checkpoint { name: _, group } => each(NameKind::RespawnGroup, group),
             Step::Track { track, to: _ } => each(NameKind::Track, track),
             Step::Fail(why) => why.asks(each),
+            Step::Treat { who, treats: _ } => each(NameKind::Character, who),
             Step::Deed(deed) => deed.asks(each),
             Step::If {
                 only_if,

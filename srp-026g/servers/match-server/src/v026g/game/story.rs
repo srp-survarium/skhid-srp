@@ -233,6 +233,9 @@ impl Game {
                         game.make_gesture(place, signal.gesture(), now);
                     }
                     dues.into_iter().for_each(|due| game.do_due(story, due, now));
+                    if let Course::Runs { play, .. } = &story.course {
+                        game.treats_friends(play.treats());
+                    }
                     game.call_off_the_wrecking(|target| story.is_destroyed(target));
                 }
             }

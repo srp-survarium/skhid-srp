@@ -2,6 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use mission::condition::{Comparison, Condition, Quantity, Reading};
 use mission::story::{
+    Treats,
     Deed, Event, Fires, Goal, Happening, Led, Objective, Order, Rule, Stage, Step, Tally, Trail,
 };
 use mission::words::{How, HumanEvent, TaskVerb};
@@ -709,4 +710,15 @@ fn a_character_who_arrives_at_a_point_is_something_that_lasts() {
 /// The stages of a mission that has no chapter.
 fn stages(definitions: &mut Definitions) -> BTreeMap<Name, Stage> {
     super::stages(definitions, &BTreeMap::new())
+}
+
+#[test]
+fn a_treat_step_says_how_enemies_treat_a_friend() {
+    let mut texts = texts();
+    let stage = texts.get_mut("first/stages/crossing.kdl").unwrap();
+    *stage = stage.replace("        win\n", "        treat porter unnoticed=#false\n");
+    let stages = compiled(&texts, stages).unwrap();
+    let step = Step::Treat { who: name("porter"), treats: Treats { unnoticed: Some(false), chosen_last: None } };
+    let rules = stages.values().flat_map(|stage| &stage.rules);
+    assert_eq!(rules.filter(|rule| rule.steps.contains(&step)).count(), 1);
 }

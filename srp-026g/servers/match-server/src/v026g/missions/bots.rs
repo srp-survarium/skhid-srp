@@ -9,7 +9,7 @@ use mission::cast::{Cast, Routine};
 use mission::encounter::Task;
 use mission::map::{Leg, Map, Position, Post, PostPlace, Route, Stop};
 use mission::shared::{Difficulty, Fight, Profile, Skill};
-use mission::story::{Led, Order};
+use mission::story::{Led, Order, Treats};
 use mission::words::{Bracket, How, Relation, SkillFrom};
 use mission::{Drawn, Mission, Name, Span, drawn_route};
 
@@ -141,10 +141,16 @@ pub(crate) fn traps_told_of(mission: &Mission, man: usize) -> impl Iterator<Item
     told.flat_map(|trap| trap.at.iter().map(|point| mission.map.points[point].position))
 }
 
-/// How his enemies treat this man from the start.
-pub(crate) fn treated(mission: &Mission, man: usize) -> Treated {
+/// How his enemies treat this man: by his profile, and as the story's steps have said since (`told`, by character). Whoever
+/// `carries` the mission's thing is gone for as anybody is.
+pub(crate) fn treated(mission: &Mission, man: usize, told: &BTreeMap<Name, Treats>, carries: bool) -> Treated {
+    if carries {
+        return Treated::default();
+    }
     let Fight { unnoticed, chosen_last, .. } = profile(mission, man).fight;
-    Treated { unnoticed, chosen_last }
+    let character = mission.cast.men()[man].character.map(|character| &character.name);
+    let said = character.and_then(|name| told.get(name)).copied().unwrap_or_default();
+    Treated { unnoticed: said.unnoticed.unwrap_or(unnoticed), chosen_last: said.chosen_last.unwrap_or(chosen_last) }
 }
 
 /// The bracket a man fights in, and whether the mission's dial moves him inside it (`DESIGN.md`, "Which bracket a man fights in"): a
@@ -399,7 +405,10 @@ mod tests {
         (his.fight.fire, his.fight.unnoticed, his.fight.chosen_last) = (Some(OpensFire::WithHumans), true, false);
         let level = mission.head.difficulties.first().expect("a level").clone();
         let drawn = mission.for_match(&level, 1).expect("a level that it offers").draw(&mut |_, _| 0);
-        assert_eq!(treated(&drawn, man), Treated { unnoticed: true, chosen_last: false });
+        let untold = BTreeMap::new();
+        assert_eq!(treated(&drawn, man, &untold, false), Treated { unnoticed: true, chosen_last: false });
+        // Whoever carries the mission's thing is gone for as anybody is.
+        assert_eq!(treated(&drawn, man, &untold, true), Treated::default());
         let his = BotNumbers::of(&drawn).expect("numbers that a man can go by").kind(man);
         assert_eq!((his.ahead_m.map(|ahead| ahead.get()), his.notice.get(), his.starts_wary), (Some(90.0), 0.7, true));
         assert_eq!((his.leaves_post.map(|limit| limit.get()), his.runs_to_alarm, his.fires_with_players), (Some(6.0), false, true));
