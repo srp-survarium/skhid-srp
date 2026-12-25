@@ -27,6 +27,8 @@ pub struct Scene<'a> {
     pub around: &'a dyn Around,
     /// What the mission's people have done since the last look.
     pub done: &'a [Does],
+    /// The things that the mission's people have wrecked a part of since the last look, each once for each part.
+    pub wrecked: &'a [Name],
 }
 
 /// What the match does for the mission now.
@@ -82,6 +84,10 @@ impl InPlay {
             at: scene.sight.at,
             what: Happening::Done(Played::Talk(talk)),
         }));
+        happened.extend(scene.wrecked.iter().map(|target| Happened {
+            at: scene.sight.at,
+            what: Happening::Damaged(target.clone()),
+        }));
         let round = self.run.round(scene.sight.at, happened, scene.world);
         let mut due = self.due(round, scene);
         due.told.extend(self.people(scene));
@@ -93,6 +99,11 @@ impl InPlay {
             end: due.end.filter(|_| !had_ended),
             ..due
         }
+    }
+
+    /// Whether the thing of this name has lost all its lives.
+    pub fn is_destroyed(&self, target: &Name) -> bool {
+        self.run.state().lives.get(target) == Some(&0)
     }
 
     /// [`Run::has_radio`].

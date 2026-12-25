@@ -22,6 +22,7 @@ mod threat_jobs;
 mod threats;
 mod trap_lanes;
 mod unit_answers;
+mod wreck;
 
 use super::{
     Assignment, Bot, BotFacts, Bots, MatchView, Mode, ModeRules, Note, Place, PlaceView, Rng, Tactics, TeamKnowledge, Tuning, Vec3,
@@ -143,6 +144,8 @@ const COMMANDER_STAGES: &[(Runs, Stage)] = &[
     (Runs::With(Has::Mates), |pass| pass.stage_outing()),
     // Who of it rings the bell, of those who do not go.
     (Runs::With(Has::Mates), |pass| pass.stage_bell()),
+    // Whose turn it is at a thing that a mission's group is to wreck.
+    (Runs::With(Has::Itself), |pass| pass.stage_wreck()),
     (Runs::With(Has::Itself), |pass| pass.stage_candidates()),
     (Runs::With(Has::Base), |pass| pass.stage_comeback()),
     // Who leaves a quiet post for a mate's fight.

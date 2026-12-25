@@ -55,6 +55,8 @@ pub struct Player {
     pub feet: Position,
     pub eye: Eye,
     pub medkit: bool,
+    /// What the server reckons of his health: a hit takes from it.
+    pub health: f64,
     /// Every press of the use key that has not ended before the last look, in their order.
     pub presses: Vec<Press>,
 }
@@ -95,6 +97,7 @@ struct Before {
     /// began before the last look.
     pressed: Duration,
     hold: Option<Hold>,
+    health: f64,
 }
 
 /// The key is held at the spot, and has been counted for so long.
@@ -157,7 +160,11 @@ impl Watch {
         let mut players = BTreeMap::new();
         for (place, player) in &sight.players {
             let before = self.players.remove(place);
-            let before = before.unwrap_or_else(|| Before::first_after(self.looked));
+            let mut before = before.unwrap_or_else(|| Before::first_after(self.looked, player.health));
+            // A hit while he mends loses what he has done, as when a mate is helped up.
+            if player.health < before.health && before.hold.as_ref().is_some_and(|hold| mends(&hold.spot)) {
+                before.hold = None;
+            }
             let inside = areas_at(map, player.feet);
             let entered = inside.difference(&before.inside).cloned();
             happened.extend(entered.map(|area| Happened {
@@ -187,6 +194,7 @@ impl Watch {
                 inside,
                 pressed,
                 hold,
+                health: player.health,
             };
             players.insert(*place, his);
         }
@@ -241,11 +249,12 @@ impl Player {
 
 impl Before {
     /// A player who was not there at the last look. A key that was down by then is none that he presses now.
-    fn first_after(looked: Duration) -> Before {
+    fn first_after(looked: Duration, health: f64) -> Before {
         Before {
             inside: BTreeSet::new(),
             pressed: looked,
             hold: None,
+            health,
         }
     }
 

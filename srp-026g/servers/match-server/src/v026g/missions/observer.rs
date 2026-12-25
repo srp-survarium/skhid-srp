@@ -58,6 +58,8 @@ pub struct Reckoning<'a> {
     /// What the bots who play the people have done since the last look. The players read no more of what the dead have done;
     /// the story still hears that one saw a player, if he told of it while he lived.
     pub done: &'a [Did],
+    /// The things that they have wrecked a part of since the last look.
+    pub wrecked: &'a [Name],
 }
 
 /// What is kept of a match between two looks at it.
@@ -83,7 +85,7 @@ impl Observer {
 
     /// The match at this time of the story.
     pub fn look<'m>(&mut self, mission: &'m Mission, at: Duration, reckoning: &Reckoning) -> Look<'m> {
-        let Reckoning { places, reckoned, presence, friends, watch, done } = *reckoning;
+        let Reckoning { places, reckoned, presence, friends, watch, done, wrecked } = *reckoning;
         let there = |place: usize| reckoned.get(place).copied().unwrap_or(Reckoned::Empty);
         let men: Vec<Somebody> = (places.of_men().enumerate())
             .map(|(man, place)| Somebody {
@@ -123,9 +125,9 @@ impl Observer {
             };
             let feet = feet(now);
             players.push(Somebody { presence, feet });
-            if let Reckoned::Alive { feet, eye, medkit, .. } = now {
+            if let Reckoned::Alive { feet, eye, medkit, health, .. } = now {
                 let presses = self.presses.get(&place).cloned().unwrap_or_default();
-                living.insert(place, Player { feet, eye, medkit, presses });
+                living.insert(place, Player { feet, eye, medkit, health, presses });
             }
         }
         for presses in self.presses.values_mut() {
@@ -181,6 +183,7 @@ impl Observer {
             watches,
             has_seen: has_seen.collect(),
             done: done.iter().filter_map(does).collect(),
+            wrecked: wrecked.to_vec(),
             characters: characters.collect(),
             friends: friends.collect(),
             living,
@@ -220,6 +223,7 @@ pub struct Look<'m> {
     /// The groups of which a man has just told of a player that he saw him, a name for each who told.
     has_seen: Vec<Name>,
     done: Vec<Does>,
+    wrecked: Vec<Name>,
     crowd: Crowd<'m>,
     /// The players who live and stand, by their places.
     living: BTreeMap<usize, Player>,
@@ -250,6 +254,7 @@ impl Look<'_> {
             world: self,
             around: self,
             done: &self.done,
+            wrecked: &self.wrecked,
         }
     }
 

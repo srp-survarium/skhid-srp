@@ -4,9 +4,10 @@
 use std::time::Duration;
 
 use mapdata::Vec3;
+use mission::Name;
 use mission::words::{Alarm, Alert, Bark};
 
-use super::super::alert::{Bell, Time, Where};
+use super::super::alert::{Bell, Job, Time, Where};
 use super::super::side::{Part, Scope};
 use super::super::think::alert::{BotState, Did, Strike, Watch};
 use super::super::view::{Death, MatchView, Place, SoundKind};
@@ -21,6 +22,20 @@ impl Bots {
     /// The bells that men have struck since the last call.
     pub(crate) fn take_strikes(&mut self) -> Vec<Strike> {
         self.bots.iter_mut().flatten().filter_map(|bot| bot.features.alert.take_strike()).collect()
+    }
+
+    /// The bot at `place` is to wreck this from now on; none: nothing.
+    pub(crate) fn orders_to_wreck(&mut self, place: Place, job: Option<Job>) {
+        if let Some(bot) = &mut self.bots[place] {
+            bot.features.alert.has_job(job);
+        }
+    }
+
+    /// The things at which a man has done his work since the last call: each has lost a life.
+    pub(crate) fn take_wrecked(&mut self) -> Vec<Name> {
+        let slots: Vec<_> = self.sides.slots().collect();
+        let of_slot = |slot| self.sides.state_mut(slot).features.alert.as_mut().map(Watch::take_wrecked);
+        slots.into_iter().filter_map(of_slot).flatten().collect()
     }
 
     /// Whether the group of the bot at `place` stays on guard for the rest of the run and has settled to it at `now` of the match's clock:

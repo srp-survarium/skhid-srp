@@ -291,7 +291,7 @@ fn in_order(order: &Order) -> Option<&'static str> {
         Order::Attack(_) => Some("attack"),
         Order::Man(_) => Some("man"),
         Order::CallHelp { .. } => Some("call-help"),
-        Order::Wreck { .. } => Some("wreck"),
+        Order::Wreck { .. } => None,
     }
 }
 
