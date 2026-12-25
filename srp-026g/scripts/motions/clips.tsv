@@ -12,6 +12,6 @@ stand	srp_gun_look	5200	weapon
 stand	srp_nod	2200	weapon
 stand	srp_talk_long	6400	free
 stand	srp_talk_short	4200	free
-crouch	srp_fire_in	5333	free
+crouch	srp_fire_in	5333	free	2800	-
 crouch	srp_fire_hold	9733	free
-crouch	srp_fire_out	3100	free
+crouch	srp_fire_out	3100	free	-	800
