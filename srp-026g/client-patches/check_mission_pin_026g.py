@@ -154,8 +154,9 @@ def main():
         failed += not ok
         print(f"  {'ok' if ok else 'FAIL'}  {what}" + (f"\n      {detail}" if not ok else ""))
 
-    def pin(*values, slot=0, movie=hide.ICONS_MOVIE):
-        return [(movie, PIN, [float(value) for value in (slot, *values)])]
+    def pin(*values, slot=0, movie=hide.ICONS_MOVIE, worked=False):
+        shown = (*values, int(worked)) if values else ()
+        return [(movie, PIN, [float(value) for value in (slot, *shown)])]
 
     def label(slot, text, movie=hide.ICONS_MOVIE):
         return [(movie, LABEL, [str(slot), text])]
@@ -164,8 +165,8 @@ def main():
         back, told = patched.frame(icons)
         case(f"{what}: " + ("nothing told" if not want else str([value for _, _, value in want])), back and told == want, told)
 
-    def say(what, *values):
-        where, esp = patched.says("srp_mission_pin", *values)
+    def say(what, slot, label, *place, worked=False):
+        where, esp = patched.says("srp_mission_pin", slot, label, int(worked), *place)
         case(f"{what}: answered (0x233D73)", where == ANSWERED and esp == hide.STACK + 0x8000, f"{where} {esp:#x}")
 
     unit = [(hide.ICONS_MOVIE, UNIT, ["m"])]
@@ -196,6 +197,10 @@ def main():
     frame_tells("nobody there", [])
     say("a point again", 0, "", *from_eye(0.0, -2.0, 20.0))
     frame_tells("20 m ahead", pin(500, 500, 20, 0))
+    say("a man works at the thing under it", 0, "", *from_eye(0.0, -2.0, 20.0), worked=True)
+    frame_tells("it is told as worked", pin(500, 500, 20, 0, worked=True))
+    say("he stops", 0, "", *from_eye(0.0, -2.0, 20.0))
+    frame_tells("as before", pin(500, 500, 20, 0))
     other = frame.OTHER_ICONS
     frame_tells("another icons movie", [(other, UNIT, ["m"])] + pin(500, 500, 20, 0, movie=other), other)
     say("a second pin, with what it is called", 2, "Water tower", *from_eye(0.0, -2.0, 10.0))

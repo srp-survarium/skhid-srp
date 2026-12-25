@@ -283,6 +283,41 @@ players 3 12 -22
 = marks
 = world-marks
 
+[a pin at a thing at which a man works is red, on both maps and in the world]
+< M|
+players 3 10 -20
+< G 1 - 5340,120,-4940|Ring the bell.
+< I 4000,0,0|The bell
+= marks 40 0
+< I !4000,0,0|The bell
+= marks
+= worked-marks 40 0
+= world-marks 1 The bell worked 40 0 0
+shot worked
+< G 1 - !5340,120,-4940|Ring the bell.
+= world-pin worked 53.4 1.2 -49.4
+= worked-marks 40 0, 53.4 49.4
+< G 1 - 5340,120,-4940|Ring the bell.
+< I 4000,0,0|The bell
+= world-pin 53.4 1.2 -49.4
+= world-marks 1 The bell 40 0 0
+= marks 40 0
+= worked-marks
+refused I !@3|The bell
+< M|
+
+[the goal says under its line how its thing is looked for]
+< M|
+< G 1 - - c|Ring the bell.
+= goal Ring the bell.
+= hint Somewhere in the circle on the map
+shot goal-circle
+< G 1 - - h|Ring the bell.
+= hint Hint: hold Tab
+< G 1 - -|Ring the bell.
+= hint
+refused G 1 - - x|Ring the bell.
+
 [circles to search in lie on both maps, with a mark at the small map's edge for one that is out of it]
 < M|
 players 3 10 -20

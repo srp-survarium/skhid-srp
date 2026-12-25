@@ -614,6 +614,7 @@ package survarium.mission
             var place:Number = whole(field.substr(1));
             return isNaN(place) ? null : MissionPin.on(place);
          }
+         // Only a point is worked at.
          var worked:Boolean = field.charAt(0) == "!";
          var point:Array = (worked ? field.substr(1) : field).split(",").map(centimetres);
          if(point.length != 3 || point.some(isNotNumber))
