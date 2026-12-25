@@ -82,6 +82,8 @@ fn with_done<T>(at: Duration, east: f64, presses: &[Press], done: &[Does], does:
         sight: Sight {
             at,
             players: BTreeMap::from([(PLAYER, player)]),
+            down: Default::default(),
+            dead: Default::default(),
             characters: BTreeMap::new(),
             friends: BTreeMap::new(),
             is_clear: &|_, _| true,
@@ -114,7 +116,7 @@ fn a_living_player_calls_a_friend_who_waits_from_wherever_he_is() {
     let called = |from: usize, line: &str, offers: Option<FriendWord>| {
         with_scene(Duration::from_secs(9), 20.0, &[], |scene| {
             let friends = BTreeMap::from([(name("baker"), Friend { offers, last: None })]);
-            let sight = Sight { friends, players: scene.sight.players.clone(), characters: BTreeMap::new(), ..scene.sight };
+            let sight = Sight { friends, players: scene.sight.players.clone(), down: scene.sight.down.clone(), dead: scene.sight.dead.clone(), characters: BTreeMap::new(), ..scene.sight };
             begun().panel_says(from, line, &Scene { sight, around: &Baker, ..*scene }).words
         })
     };

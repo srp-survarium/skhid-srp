@@ -1,7 +1,7 @@
 //! The match around a mission at one moment, as the server reckons it between the games' worlds: what the story's
 //! conditions ask, what the players do and where its characters are, as one [`Scene`].
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
 
 use mission::condition::Reading;
@@ -31,6 +31,8 @@ pub enum Reckoned {
     /// No world has shown who is there yet.
     Unseen,
     Dead,
+    /// A player who was hit dead lies, and waits for a mate to help him up.
+    Fallen { feet: Position },
     Alive {
         feet: Position,
         eye: Eye,
@@ -44,6 +46,8 @@ pub enum Reckoned {
 pub struct Observer {
     /// The presses of each place's use key that no look has seen the end of.
     presses: BTreeMap<usize, Vec<Press>>,
+    /// The players' places that have been empty and have not shown a life since: whoever is there now has just come.
+    empty: BTreeSet<usize>,
 }
 
 impl Observer {
@@ -78,16 +82,35 @@ impl Observer {
                 feet: place.and_then(|place| feet(there(place))),
             })
             .collect();
-        let (mut players, mut living) = (Vec::new(), BTreeMap::new());
+        let (mut players, mut living, mut lying) = (Vec::new(), BTreeMap::new(), BTreeMap::new());
+        let mut dead = BTreeSet::new();
         for place in places.players() {
-            let now = there(place);
-            if matches!(now, Reckoned::Empty) {
+            let now = match there(place) {
+                Reckoned::Empty => {
+                    self.presses.remove(&place);
+                    self.empty.insert(place);
+                    continue;
+                }
+                // One who has come back is dead to the tracker until a world shows his new life: he is not yet seen.
+                Reckoned::Dead if self.empty.contains(&place) => Reckoned::Unseen,
+                shown @ (Reckoned::Alive { .. } | Reckoned::Fallen { .. }) => {
+                    self.empty.remove(&place);
+                    shown
+                }
+                other => other,
+            };
+            // A fallen player uses nothing and is in no area, but he is in the match and hears.
+            if let Reckoned::Fallen { feet } = now {
                 self.presses.remove(&place);
+                lying.insert(place, feet);
                 continue;
+            }
+            if let Reckoned::Dead = now {
+                dead.insert(place);
             }
             let presence = match now {
                 Reckoned::Dead => Presence::Dead,
-                Reckoned::Empty | Reckoned::Unseen | Reckoned::Alive { .. } => Presence::Alive,
+                Reckoned::Empty | Reckoned::Unseen | Reckoned::Fallen { .. } | Reckoned::Alive { .. } => Presence::Alive,
             };
             let feet = feet(now);
             players.push(Somebody { presence, feet });
@@ -111,7 +134,7 @@ impl Observer {
             let feet = men[man].feet.filter(|_| is_there)?;
             let health = match there(place) {
                 Reckoned::Alive { health, .. } => health,
-                Reckoned::Empty | Reckoned::Unseen | Reckoned::Dead => return None,
+                Reckoned::Empty | Reckoned::Unseen | Reckoned::Dead | Reckoned::Fallen { .. } => return None,
             };
             Some((
                 name,
@@ -142,14 +165,17 @@ impl Observer {
                 mission,
                 men,
                 players,
+                fallen: lying.len(),
             },
+            lying,
+            dead,
         }
     }
 }
 
 fn feet(there: Reckoned) -> Option<Position> {
     match there {
-        Reckoned::Alive { feet, .. } => Some(feet),
+        Reckoned::Alive { feet, .. } | Reckoned::Fallen { feet } => Some(feet),
         Reckoned::Empty | Reckoned::Unseen | Reckoned::Dead => None,
     }
 }
@@ -168,8 +194,12 @@ pub struct Look<'m> {
     at: Duration,
     done: Vec<Does>,
     crowd: Crowd<'m>,
-    /// The players who live, by their places.
+    /// The players who live and stand, by their places.
     living: BTreeMap<usize, Player>,
+    /// Where the players lie who have fallen, by their places.
+    lying: BTreeMap<usize, Position>,
+    /// The places of the players who are dead.
+    dead: BTreeSet<usize>,
     characters: BTreeMap<Name, Character>,
     friends: BTreeMap<Name, Friend>,
 }
@@ -183,6 +213,8 @@ impl Look<'_> {
             sight: Sight {
                 at: self.at,
                 players: self.living.clone(),
+                down: self.lying.keys().copied().collect(),
+                dead: self.dead.clone(),
                 characters: characters.collect(),
                 friends: self.friends.clone(),
                 is_clear,
@@ -250,7 +282,7 @@ impl World for Look<'_> {
                 character.is_some_and(|character| is_at(&self.crowd.mission.map, at, character.feet))
             }
             // Nothing is played to its end yet, and what else happens does not last.
-            Happening::Done(_) | Happening::Use { .. } | Happening::Seen(_) => false,
+            Happening::Done(_) | Happening::Use { .. } | Happening::Seen(_) | Happening::Human(_) => false,
         }
     }
 }
@@ -265,6 +297,7 @@ impl Around for Look<'_> {
     }
 
     fn away(&self, player: usize, from: Position) -> Option<f64> {
-        Some(self.living.get(&player)?.feet.distance(from))
+        let standing = self.living.get(&player).map(|player| player.feet);
+        Some(standing.or_else(|| self.lying.get(&player).copied())?.distance(from))
     }
 }
