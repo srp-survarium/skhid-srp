@@ -215,7 +215,7 @@ pub(crate) fn stops_of<'a>(map: &'a Map, post: &'a Post) -> impl Iterator<Item =
     let points: Vec<&Name> = match &post.place {
         PostPlace::Point(point) => vec![point],
         PostPlace::Route(route) => {
-            let legs = map.routes[route].way.iter();
+            let legs = map.routes[drawn_route(route)].way.iter();
             legs.flat_map(|leg| match leg {
                 Leg::Stop(stop) => vec![&stop.at],
                 Leg::Fork(ways) => ways.values().flatten().map(|stop| &stop.at).collect(),
