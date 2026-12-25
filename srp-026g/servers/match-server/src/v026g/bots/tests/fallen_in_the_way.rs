@@ -45,7 +45,8 @@ fn a_bot_gets_by_a_fallen_foe_in_a_narrow_passage() {
         4_000,
         20_000,
         |_| goal,
-        |_, _, body, _| {
+        |clock, _, body, _| {
+            eprintln!("trace clock={clock} body=({:.2},{:.2})", body.feet.x, body.feet.z);
             nearest = nearest.min(body.feet.distance_xz(fallen));
             furthest = furthest.max(body.feet.x);
         },

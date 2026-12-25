@@ -15,6 +15,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
         let within_m = tuning.spacing.apart_m.get();
         let mate = apart::key_away(me, view, within_m);
         let away = if mate.key != 0 { mate } else { apart::key_round(me, view, within_m, decision.keys) };
+        eprintln!("trace t={time} feet=({:.2},{:.2}) yaw={:.2} keys={:#x} away={away:?}", me.feet.x, me.feet.z, me.yaw, decision.keys);
         if away.key != 0 {
             let held_off = tight
                 || intent.hold != 0
@@ -44,6 +45,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
                 traps::own_trap_note(bot, time, format!("a step apart refused: it ends nearer an own trap than {:.2} m", own.reach().max(traps::FIELD_M)));
             }
             let clear = ground && own_clear && noticed_clear;
+            eprintln!("trace held_off={held_off} tight={tight} strafe={} using={using} ground={ground} own={own_clear} noticed={noticed_clear} to=({:.2},{:.2}) to_keys={keys:#x}", over.strafe, to.x, to.z);
             if clear {
                 decision.keys = keys;
             }
