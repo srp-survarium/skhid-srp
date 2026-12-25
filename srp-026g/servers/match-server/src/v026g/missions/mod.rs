@@ -64,5 +64,5 @@ pub use posts::{PostTable, Posts, Stand};
 pub use relief::{Look as ReliefLook, Reliefs};
 pub(crate) use respawn::comes_back_after;
 pub use roll_call::{Asked, Radio, RollCalls, Said};
-pub(crate) use tables::{row_at, sound_of_bell};
+pub(crate) use tables::{row_at, run_of, sound_of_bell};
 pub use tables::{Unfit, laid_at_the_start, life_at, tables_of};

@@ -95,7 +95,7 @@ mod tests {
 
     /// These men come in and die.
     fn kill(bodies: &mut Bodies, men: &[usize], of: usize) {
-        bodies.first(0);
+        bodies.first(&|_| true, 0);
         for (time, stands) in [(1_000, Stands::Unread), (2_000, Stands::Dead)] {
             let men = (0..of).map(|man| if men.contains(&man) { stands } else { Stands::Unread });
             bodies.hear(&News { time, story: StoryTime(time), settled: None, men: men.collect() });

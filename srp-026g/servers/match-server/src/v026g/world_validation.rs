@@ -5,6 +5,7 @@
 use std::fmt;
 
 use super::registry::Formed;
+use mission_rule::TrapRow;
 use srp_validate::{
     KITS, MAX_PLAYERS, Part, Refusal,
     world::{
@@ -146,6 +147,8 @@ pub struct Checked {
     /// What is wrong with its notes of the places that are out of the match ([`world::bad_note`]): it refuses nothing,
     /// and is logged.
     pub bad_note: Option<world::BadNote>,
+    /// A mission's traps that are armed in it. None of them in a world whose places are not read.
+    pub armed_traps: Vec<TrapRow>,
 }
 
 /// One place's state in a checked world: what the bots read ([`Self::motion`], [`Self::supplies`], [`Self::stamina`]),
@@ -325,10 +328,18 @@ fn check_with(body: &[u8], time: u32, places: usize, roster: Roster, keep: Keep)
                             .ok()
                             .and_then(|frame| world::bad_note(&frame, context)),
                     };
+                    let armed_traps = match keep {
+                        Keep::Places if roster.kind.own_traps() > 0 => world::frame(body, context.places)
+                            .ok()
+                            .map(|frame| armed_traps(world::own_traps_armed(&frame, context, roster.kind.own_traps())))
+                            .unwrap_or_default(),
+                        Keep::Nothing | Keep::Places => Vec::new(),
+                    };
                     return Ok(Checked {
                         places: kept,
                         fire_pools,
                         bad_note,
+                        armed_traps,
                     });
                 }
                 // Another count of installed places changes the game objects (and registers fewer clip pairs: a
@@ -343,6 +354,12 @@ fn check_with(body: &[u8], time: u32, places: usize, roster: Roster, keep: Keep)
             "the first roster is no more than the known places",
         )))
     })
+}
+
+/// The rows of a mission's traps that are armed, of what a world says of each in the order of the rows.
+fn armed_traps(armed: impl Iterator<Item = bool>) -> Vec<TrapRow> {
+    let rows = (0..mission_rule::TRAPS).filter_map(TrapRow::new).zip(armed);
+    rows.filter_map(|(row, armed)| armed.then_some(row)).collect()
 }
 
 /// The guns `roster`'s match registers past its kits, in their order: Arms Race's ladder's

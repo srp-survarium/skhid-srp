@@ -43,7 +43,7 @@ impl CarriedThing {
     pub(super) fn of(mission: &Drawn) -> Option<CarriedThing> {
         let (name, carried) = mission.carried.iter().next()?;
         let at = carried.at.first()?;
-        let row = row_at(&mission.map, at)?;
+        let row = row_at(mission, at)?;
         Some(CarriedThing {
             name: name.clone(),
             starts: (row, mission.map.points[at].position),
