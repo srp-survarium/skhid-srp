@@ -20,20 +20,22 @@
 //! server's thread stood still in it with every match it plays. A record is
 //! formatted where it is logged, with its time, and queued; a thread of the
 //! logger's own writes stdout and the files, in the order they were logged, and
-//! flushes them when the queue is empty.
+//! flushes them after each batch of lines it takes.
 //!
 //! The queue holds bytes, not lines ([`ROOM`]). Full, it loses info lines and
 //! below, and the log says how many. A warning or an error puts waiting info
 //! lines out to make room, and is lost only when [`URGENT_ROOM`] holds nothing
 //! but warnings and errors.
 //!
-//! `log::logger().flush()` waits till what was logged before it is written,
-//! [`FLUSH_WITHIN`] at most: for a process that is ending. One killed outright
-//! loses what was waiting.
+//! `log::logger().flush()` asks for nothing and waits for nothing: any code may
+//! call it, a thread that plays among them. Waiting for the lines is the
+//! process's end's alone ([`LogEnd`]), [`FLUSH_WITHIN`] at most. A process
+//! killed outright loses what was waiting.
 
 use std::collections::{HashMap, VecDeque};
 use std::fs::{File, OpenOptions};
 use std::io::{self, BufWriter, Write};
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread;
@@ -89,6 +91,8 @@ const ROOM: usize = 8 << 20;
 const URGENT_ROOM: usize = 16 << 20;
 /// How long a process that is ending waits for its lines: a dead disk cannot hold a restart up.
 const FLUSH_WITHIN: Duration = Duration::from_secs(3);
+/// The writer's thread: what goes wrong on it cannot be logged.
+pub const WRITER_THREAD: &str = "log-writer";
 
 /// One server's file and the ones rotated out of it.
 struct ServerLog {
@@ -206,7 +210,7 @@ fn log_dir(value: Option<&str>) -> Option<PathBuf> {
 }
 
 /// Install the file-routing logger. `level` is the maximum level emitted.
-pub fn init(level: LevelFilter) -> io::Result<()> {
+pub fn init(level: LevelFilter) -> io::Result<LogEnd> {
     let files = log_dir(std::env::var(LOG_DIR_VAR).ok().as_deref())
         .map(|dir| {
             SERVERS
@@ -216,17 +220,26 @@ pub fn init(level: LevelFilter) -> io::Result<()> {
         })
         .unwrap_or_default();
     let logger = QueueLogger::start(level, Files { files }, Room { info: ROOM, urgent: URGENT_ROOM })?;
+    let end = LogEnd(logger.queue.clone());
     log::set_max_level(level);
-    log::set_boxed_logger(Box::new(logger)).map_err(io::Error::other)
+    log::set_boxed_logger(Box::new(logger)).map_err(io::Error::other)?;
+    Ok(end)
 }
 
-/// Writes out what the log still holds when it is dropped: [`FLUSH_WITHIN`] at most, so that a
-/// disk that stands still cannot hold the process.
-pub struct FlushAtEnd;
+/// The log, for the process's end: what it still holds is written out when this is dropped, or by [`LogEnd::write_out`] at an
+/// exit that drops nothing. [`FLUSH_WITHIN`] at most either way, so that a disk that stands still cannot hold the process.
+#[derive(Clone)]
+pub struct LogEnd(Arc<Queue>);
 
-impl Drop for FlushAtEnd {
+impl LogEnd {
+    pub fn write_out(&self) {
+        self.0.write_out(FLUSH_WITHIN);
+    }
+}
+
+impl Drop for LogEnd {
     fn drop(&mut self) {
-        log::logger().flush();
+        self.write_out();
     }
 }
 
@@ -277,10 +290,10 @@ struct Lost {
     urgent: u64,
 }
 
-/// What the writer takes at once.
+/// What the writer takes at once: both queues whole, so that the lock every logging thread needs is held for no work.
 struct Batch {
-    lines: Vec<Line>,
-    bytes: usize,
+    info: VecDeque<Line>,
+    urgent: VecDeque<Line>,
     lost: Lost,
     /// [`Waiting::turns`] as it was taken.
     upto: u64,
@@ -315,21 +328,30 @@ impl Waiting {
         self.info.is_empty() && self.urgent.is_empty() && self.lost.info == 0 && self.lost.urgent == 0
     }
 
-    /// All of them, in the order they were logged.
     fn take(&mut self) -> Batch {
-        let (mut info, mut urgent) = (std::mem::take(&mut self.info), std::mem::take(&mut self.urgent));
-        let mut lines = Vec::with_capacity(info.len() + urgent.len());
-        loop {
-            let is_info_next = match (info.front(), urgent.front()) {
-                (Some(info), Some(urgent)) => info.turn < urgent.turn,
-                (Some(_), None) => true,
-                (None, Some(_)) => false,
-                (None, None) => break,
-            };
-            lines.extend(if is_info_next { info.pop_front() } else { urgent.pop_front() });
+        Batch {
+            info: std::mem::take(&mut self.info),
+            urgent: std::mem::take(&mut self.urgent),
+            lost: std::mem::take(&mut self.lost),
+            upto: self.turns,
         }
-        let bytes = lines.iter().map(Line::bytes).sum();
-        Batch { lines, bytes, lost: std::mem::take(&mut self.lost), upto: self.turns }
+    }
+}
+
+impl Batch {
+    /// Gives its lines to `to` in the order they were logged, each freed after; the bytes they held.
+    fn hand_over(&mut self, mut to: impl FnMut(&Line)) -> usize {
+        let mut bytes = 0;
+        loop {
+            let is_info_next = match (self.info.front(), self.urgent.front()) {
+                (Some(info), Some(urgent)) => info.turn < urgent.turn,
+                (info, _) => info.is_some(),
+            };
+            let next = if is_info_next { self.info.pop_front() } else { self.urgent.pop_front() };
+            let Some(line) = next else { return bytes };
+            bytes += line.bytes();
+            to(&line);
+        }
     }
 }
 
@@ -342,6 +364,17 @@ struct Queue {
 impl Queue {
     fn waiting(&self) -> MutexGuard<'_, Waiting> {
         self.waiting.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Waits till what was logged before this call is written, `within` at most. False: it was not.
+    fn write_out(&self, within: Duration) -> bool {
+        let waiting = self.waiting();
+        let turns = waiting.turns;
+        let (_waiting, waited) = self
+            .written
+            .wait_timeout_while(waiting, within, |waiting| waiting.written < turns)
+            .unwrap_or_else(PoisonError::into_inner);
+        !waited.timed_out()
     }
 }
 
@@ -381,9 +414,10 @@ fn write_lines(queue: &Queue, mut output: impl Output) {
         while waiting.is_empty() {
             waiting = queue.queued.wait(waiting).unwrap_or_else(PoisonError::into_inner);
         }
-        let batch = waiting.take();
+        let mut batch = waiting.take();
         drop(waiting);
-        batch.lines.iter().for_each(|line| output.write(line));
+        // A line that cannot be written is that line's loss, not the log's end.
+        let bytes = batch.hand_over(|line| drop(catch_unwind(AssertUnwindSafe(|| output.write(line)))));
         let Lost { info, urgent } = batch.lost;
         if info + urgent > 0 {
             output.write(&Line {
@@ -399,7 +433,7 @@ fn write_lines(queue: &Queue, mut output: impl Output) {
         }
         output.flush();
         let mut waiting = queue.waiting();
-        waiting.bytes -= batch.bytes;
+        waiting.bytes -= bytes;
         waiting.written = batch.upto;
         drop(waiting);
         queue.written.notify_all();
@@ -421,20 +455,8 @@ impl QueueLogger {
     fn start(level: LevelFilter, output: impl Output, room: Room) -> io::Result<Self> {
         let queue = Arc::new(Queue { waiting: Mutex::default(), queued: Condvar::new(), written: Condvar::new() });
         let written_by = queue.clone();
-        thread::Builder::new().name("log-writer".to_owned()).spawn(move || write_lines(&written_by, output))?;
+        thread::Builder::new().name(WRITER_THREAD.to_owned()).spawn(move || write_lines(&written_by, output))?;
         Ok(Self { level, room, queue })
-    }
-
-    /// Waits till what was logged before this call is written, `within` at most. False: it was not.
-    fn flush_within(&self, within: Duration) -> bool {
-        let waiting = self.queue.waiting();
-        let turns = waiting.turns;
-        let (_waiting, waited) = self
-            .queue
-            .written
-            .wait_timeout_while(waiting, within, |waiting| waiting.written < turns)
-            .unwrap_or_else(PoisonError::into_inner);
-        !waited.timed_out()
     }
 }
 
@@ -531,9 +553,8 @@ impl Log for QueueLogger {
         self.queue.queued.notify_one();
     }
 
-    fn flush(&self) {
-        self.flush_within(FLUSH_WITHIN);
-    }
+    /// Nothing: the writer flushes what it writes as it goes, and a caller that waited here would stand still with the disk.
+    fn flush(&self) {}
 }
 
 #[cfg(test)]
@@ -597,9 +618,9 @@ mod tests {
             say(&logger, if n % 100 == 0 { Level::Error } else { Level::Info }, &format!("line {n}"));
         }
         assert!(began.elapsed() < Duration::from_secs(1), "{:?}", began.elapsed());
-        assert!(!logger.flush_within(Duration::from_millis(100)), "written past a disk that stands still");
+        assert!(!logger.queue.write_out(Duration::from_millis(100)), "written past a disk that stands still");
         drop(gate);
-        assert!(logger.flush_within(Duration::from_secs(60)));
+        assert!(logger.queue.write_out(Duration::from_secs(60)));
         let written = written.lock().unwrap();
         let said: Vec<&str> = written.iter().map(|(_, _, text)| text.as_str()).collect();
         assert_eq!(said, (0..1_000).map(|n| format!("line {n}")).collect::<Vec<_>>());
@@ -619,7 +640,7 @@ mod tests {
             say(&logger, Level::Error, &format!("fail {n:02}"));
         }
         drop(gate);
-        assert!(logger.flush_within(Duration::from_secs(60)));
+        assert!(logger.queue.write_out(Duration::from_secs(60)));
         let written = written.lock().unwrap();
         let of = |start: &str| written.iter().filter(|(_, _, text)| text.starts_with(start)).count();
         assert_eq!(of("fail"), 15, "{written:?}");
@@ -627,6 +648,20 @@ mod tests {
         assert!(lost >= 40, "the queue held more than its room: {written:?}");
         let said = written.iter().filter_map(|(_, _, text)| text.split_once(" log lines were not written"));
         assert_eq!(said.map(|(count, _)| count.parse::<usize>().unwrap()).sum::<usize>(), lost, "{written:?}");
+    }
+
+    /// The match server's thread may call it: it is the process's end alone that waits.
+    #[test]
+    fn a_flush_waits_for_nothing() {
+        let (logger, gate, written) = stuck(Room { info: ROOM, urgent: URGENT_ROOM });
+        say(&logger, Level::Info, "a match ended");
+        let began = Instant::now();
+        logger.flush();
+        assert!(began.elapsed() < Duration::from_secs(1), "{:?}", began.elapsed());
+        assert!(written.lock().unwrap().is_empty());
+        drop(gate);
+        assert!(logger.queue.write_out(Duration::from_secs(60)));
+        assert_eq!(written.lock().unwrap().len(), 1);
     }
 
     #[test]
@@ -640,7 +675,7 @@ mod tests {
             panic!("as the test means it to");
         });
         assert!(panicked.join().is_err());
-        assert!(logger.flush_within(Duration::from_secs(60)));
+        assert!(logger.queue.write_out(Duration::from_secs(60)));
         assert_eq!(written.lock().unwrap().iter().map(|(_, _, text)| text.as_str()).collect::<Vec<_>>(), ["about to fail"]);
     }
 
