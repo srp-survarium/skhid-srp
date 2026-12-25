@@ -291,6 +291,7 @@ impl Game {
             counts_on: &counts_on,
             done: &done,
             wrecked: &wrecked,
+            things: &people.things(),
         };
         let dues = story.look(time, &reckoning, &is_clear).map_err(Unplayable::NoStage)?;
         Ok((dues, walkers.bots.signals_to_make(&view)))

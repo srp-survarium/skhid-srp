@@ -324,6 +324,16 @@ fn round(map: &Map, route: &Route, behind: Option<bots::Behind>, calm_stop: Opti
 
 /// Where a man stops on a route, how long, and what he looks at there. `usual_wait`: how long he stays where the route names no time; None:
 /// he goes on.
+/// The places of a route, one after the other.
+pub(crate) fn way_points(map: &Map, route: &Route) -> Vec<Vec3> {
+    let points = way(map, route, None).into_iter().flat_map(|leg| match leg {
+        bots::Leg::Stop(stop) => vec![stop],
+        // Where his way forks he takes the first.
+        bots::Leg::Fork(ways) => ways.into_iter().next().unwrap_or_default(),
+    });
+    points.map(|stop| stop.at).collect()
+}
+
 fn way(map: &Map, route: &Route, usual_wait: Option<Span>) -> Vec<bots::Leg> {
     let stop = |stop: &Stop| {
         let looks = stop.look.iter().map(|point| at(map, point));

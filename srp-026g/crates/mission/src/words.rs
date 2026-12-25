@@ -161,6 +161,11 @@ words! {
         Carried = "carried", Document = "document", Key = "key", Stash = "stash", Levers = "levers",
     }
 
+    /// How a thing is shown to the players.
+    ShownHow in "shown-how" {
+        Exact = "exact", Area = "area", Hidden = "hidden",
+    }
+
     /// What a model is for.
     PropKind in "prop-kind" {
         Carried = "carried", Hand = "hand", Find = "find",

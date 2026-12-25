@@ -35,7 +35,7 @@ fn an_option_is_drawn_as_often_as_its_weight_says() {
                 assert_eq!(all, 4);
                 number
             }
-            Draw::Posts | Draw::Routes => 0,
+            Draw::Posts | Draw::Routes | Draw::Places | Draw::Stashes => 0,
         });
         drawn.has(&name("way"), &name("left"))
     };
@@ -83,7 +83,7 @@ fn with_posts(mission: Mission, numbers: &[i64]) -> Drawn {
     let mut numbers = numbers.iter();
     let drawn = for_match(mission).draw(&mut |which, all| match which {
         Draw::Posts => *numbers.next().expect("a draw less").min(&(all - 1)),
-        Draw::Options | Draw::Routes => 0,
+        Draw::Options | Draw::Routes | Draw::Places | Draw::Stashes => 0,
     });
     assert_eq!(numbers.len(), 0, "a draw more");
     drawn
@@ -276,4 +276,25 @@ fn a_test_walks_the_route_that_it_names_and_no_other_walk_draws_it() {
         });
         assert!(walks.contains(&names("loop")), "{walks:?}");
     }
+}
+
+/// With every number that chance can give.
+#[test]
+fn a_thing_lies_at_one_of_its_places() {
+    let places = |number: i64| {
+        let mut mission = kept();
+        mission.carried.get_mut(&name("sack")).unwrap().at = names("bridge tree_1 well");
+        let drawn = for_match(mission).draw(&mut |which, all| match which {
+            Draw::Places => {
+                assert_eq!(all, 3);
+                number
+            }
+            Draw::Options | Draw::Posts | Draw::Routes | Draw::Stashes => 0,
+        });
+        drawn.carried[&name("sack")].at.clone()
+    };
+    assert_eq!(
+        [0, 1, 2].map(places),
+        ["bridge", "tree_1", "well"].map(names)
+    );
 }

@@ -6,7 +6,7 @@ pub(crate) mod tests;
 use std::collections::BTreeMap;
 
 use mission::story::{
-    Chapter, Deed, Event, Fires, Goal, Happening, Led, Objective, Order, Rule, Stage, Step, Tally, Track,
+    Chapter, Deed, Event, Fires, Goal, Happening, Led, Objective, Order, Rule, Stage, Step, Tally, Track, Trail,
 };
 use mission::{Company, Name, Seconds, Speaker, Spot, Text, Who};
 
@@ -197,15 +197,21 @@ pub(crate) fn event(reader: &mut Reader, line: Given) -> Option<Event> {
             }
             Event::Happening(Happening::Killed(who))
         }
+        EventKind::Taken => Event::Happening(Happening::Taken {
+            thing: line.one("taken"),
+            by: reader.at_most_one(line, "who"),
+        }),
+        EventKind::Dropped => Event::Happening(Happening::Dropped(line.one("dropped"))),
+        EventKind::Delivered => Event::Happening(Happening::Delivered {
+            thing: line.one("delivered"),
+            by: reader.at_most_one(line, "who"),
+        }),
+        EventKind::Found => Event::Happening(Happening::Found(line.one("found"))),
         EventKind::Leave
         | EventKind::Stay
         | EventKind::Shot
         | EventKind::Grenade
         | EventKind::Look
-        | EventKind::Taken
-        | EventKind::Dropped
-        | EventKind::Delivered
-        | EventKind::Found
         | EventKind::Disarmed
         | EventKind::Opened
         | EventKind::Sprung
@@ -428,6 +434,7 @@ pub(crate) fn order_among(reader: &mut Reader, line: Given, orders: Vec<Given>) 
             at: order.one("at"),
             seconds: order.one("seconds"),
         },
+        OrderKind::Carry => carry(reader, *order),
         // Without seconds it is the order at a target that fire hurts, which is not built.
         OrderKind::Wreck => match order.at_most_one("seconds") {
             Some(seconds) => Order::Wreck { target: order.one("target"), seconds },
@@ -437,11 +444,28 @@ pub(crate) fn order_among(reader: &mut Reader, line: Given, orders: Vec<Given>) 
                 return None;
             }
         },
-        OrderKind::Hunt | OrderKind::Ambush | OrderKind::Carry | OrderKind::LookForMissing => {
+        OrderKind::Hunt | OrderKind::Ambush | OrderKind::LookForMissing => {
             reader.not_yet(*order);
             return None;
         }
     })
+}
+
+/// The steps of a player can be lost, and nobody can walk everywhere a player did: so he needs a way besides, and only then.
+fn carry(reader: &mut Reader, order: Given) -> Order {
+    let trail = match (order.at_most_one("trail"), order.at_most_one("fallback")) {
+        (Some(area), Some(fallback)) => Some(Trail { area, fallback }),
+        (None, None) => None,
+        (Some(_), None) | (None, Some(_)) => {
+            reader.fault(Fault::new(order.node.line, Unfit::HalfTrail));
+            None
+        }
+    };
+    Order::Carry {
+        thing: order.one("thing"),
+        to: order.at_most_one("to"),
+        trail,
+    }
 }
 
 /// None: it names no area.

@@ -1,10 +1,13 @@
-use mission::Name;
+use mission::things::{Carried, Stash};
+use mission::words::ShownHow;
+use mission::{Company, Name, Seconds, Text, Who};
 
 use crate::files::tests::{compiled, files};
 
 pub(crate) const THINGS: &str = "format 1
 trap ditch at=\"room meeting\" of=millers
 trap gate at=\"bridge\"
+thing sack carried at=\"bridge tree_1\" model=pack title=\"A sack\" shown=exact task=find seconds=2 carriers=\"humans baker\" deliver=bridge
 ";
 
 #[test]
@@ -60,4 +63,94 @@ fn a_target_hurt_by_work_has_its_place_its_lives_and_who_mends_it() {
     let relay = "at=\"tree_1\" title=\"The relay\" lives=3";
     not_built(&format!("{relay} hurt-by=fire"), "target hurt-by=fire");
     not_built("at=\"tree_1 bridge\" title=\"The relay\" lives=3", "a target at several places");
+}
+
+/// What the line of one thing is compiled into, in a mission with a task.
+fn carried(line: &str) -> Result<Carried, Vec<String>> {
+    let mut texts = files();
+    for (path, text) in [
+        ("first/things.kdl", format!("format 1\n{line}\n")),
+        (
+            "first/objectives.kdl",
+            crate::story::tests::OBJECTIVES.to_owned(),
+        ),
+        (
+            "shared/props.kdl",
+            "format 1\nprop pack carried model=\"bottle\"\n".to_owned(),
+        ),
+    ] {
+        texts.insert(path.to_owned(), text);
+    }
+    let mut things = compiled(&texts, |definitions| super::things(definitions).0)?;
+    let (name, thing) = things.pop_first().unwrap();
+    assert_eq!((name.as_str(), things.len()), ("sack", 0));
+    Ok(thing)
+}
+
+#[test]
+fn a_carried_thing_has_its_places_and_those_who_may_carry_it() {
+    let name = |word| Name::new(word).unwrap();
+    let least = Carried {
+        at: vec![name("bridge")],
+        model: None,
+        title: None,
+        shown: None,
+        task: None,
+        seconds: Seconds(3.0),
+        carriers: vec![Who::Humans],
+        deliver: None,
+    };
+    let line = "thing sack carried at=\"bridge\" carriers=\"humans\"";
+    assert_eq!(carried(line), Ok(least.clone()));
+    assert_eq!(carried(&format!("{line} hands=full")), Ok(least));
+    let whole = Carried {
+        at: vec![name("bridge"), name("tree_1")],
+        model: Some(name("pack")),
+        title: Some(Text::read("A sack").unwrap()),
+        shown: Some(ShownHow::Exact),
+        task: Some(name("find")),
+        seconds: Seconds(2.0),
+        carriers: vec![
+            Who::Character(name("baker")),
+            Who::Company(Company::Group(name("villagers"))),
+        ],
+        deliver: Some(name("tree_1")),
+    };
+    let line = "thing sack carried at=\"bridge tree_1\" model=pack title=\"A sack\" shown=exact task=find seconds=2 \
+                carriers=\"baker villagers\" deliver=tree_1";
+    assert_eq!(carried(line), Ok(whole));
+}
+
+#[test]
+fn what_no_carried_thing_has_yet_is_told() {
+    let line = "thing sack carried at=\"bridge\" carriers=\"humans\"";
+    for (value, form) in [
+        ("strike=#true", "thing strike="),
+        ("within=20", "thing within="),
+        ("shown=area", "thing shown=<not exact>"),
+        ("shown=hidden", "thing shown=<not exact>"),
+    ] {
+        let told = format!("first/things.kdl:2: '{form}' cannot be compiled yet: nothing plays it");
+        assert_eq!(carried(&format!("{line} {value}")), Err(vec![told]));
+    }
+    let told = "first/things.kdl:2: 'thing' cannot be compiled yet: nothing plays it".to_owned();
+    assert_eq!(carried("thing sack key at=\"bridge\""), Err(vec![told]));
+}
+
+#[test]
+fn a_stash_has_its_places_and_the_time_of_its_search_and_nothing_else_yet() {
+    let stashes = |line: &str| {
+        let mut texts = files();
+        texts.insert("first/things.kdl".to_owned(), format!("format 1\n{line}\n"));
+        let stage = "format 1\nstage crossing {\n    on enter=bridge_end {\n        win\n    }\n}\n";
+        texts.insert("first/stages/crossing.kdl".to_owned(), stage.to_owned());
+        compiled(&texts, |definitions| super::things(definitions).1)
+    };
+    let name = |word| Name::new(word).unwrap();
+    let read = stashes("thing sack stash at=\"tree_1 bridge\"").unwrap();
+    assert_eq!(read[&name("sack")], Stash { at: ["tree_1", "bridge"].map(name).to_vec(), seconds: Seconds(3.0) });
+    assert_eq!(stashes("thing sack stash at=\"bridge\" seconds=5").unwrap()[&name("sack")].seconds, Seconds(5.0));
+    let not_yet = |form: &str| vec![format!("first/things.kdl:2: '{form}' cannot be compiled yet: nothing plays it")];
+    assert_eq!(stashes("thing sack stash at=\"bridge\" copies=2").map(|_| ()), Err(not_yet("thing copies=")));
+    assert_eq!(stashes("thing sack key at=\"bridge\" title=\"A key\"").map(|_| ()), Err(not_yet("thing")));
 }

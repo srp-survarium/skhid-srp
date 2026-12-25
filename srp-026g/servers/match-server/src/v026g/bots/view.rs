@@ -336,6 +336,8 @@ pub(super) struct Tracker {
     battery_clock: Option<BatteryClock>,
     research: Option<UnitsShown>,
     hunt: Option<HuntShown>,
+    /// Who has a mission's thing in both hands, by the match's word: no world's list of batteries names it.
+    thing_in_hands: Option<Place>,
     stations_in_play: Option<StationsInPlay>,
     grenades: Vec<LiveGrenade>,
     throws: ThrowCounts,
@@ -438,6 +440,7 @@ impl Tracker {
             battery_clock: None,
             research: None,
             hunt: None,
+            thing_in_hands: None,
             stations_in_play: None,
             grenades: Vec::new(),
             throws: ThrowCounts::default(),

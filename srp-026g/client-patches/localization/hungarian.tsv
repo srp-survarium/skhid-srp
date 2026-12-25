@@ -4508,6 +4508,8 @@ st_srp_hud_radio	Rádió
 st_srp_hud_renaissance_faction	Az Újjászületés Hadserege
 st_srp_hud_scavengers_faction	Guberálók
 st_srp_hud_seconds	mp
+st_srp_hud_stash_found	Rejtekhely megtalálva: %1$s/%2$s
+st_srp_hud_stash_search	Rejtekhely átkutatása
 st_srp_hud_talk_choose	választás
 st_srp_hud_talk_move	sor
 st_srp_hud_talk_next	tovább

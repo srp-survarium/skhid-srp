@@ -21,7 +21,7 @@ impl Playing<'_> {
     pub(super) fn remark_on(&mut self, event: &Event, at: Duration) {
         let mission = self.mission;
         for (name, remark) in &mission.remarks {
-            if remark.on == *event {
+            if self.answers(&remark.on, event) {
                 self.remark(name, at);
             }
         }

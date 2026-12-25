@@ -98,7 +98,7 @@ def kit_of(character):
 # The places whose lives the server gives out, a bit each: all but place 0, which is a player's.
 BODIES = ((1 << PLACES) - 2).to_bytes(3, "little")
 SOUNDS, BELL = 8, 1                      # the most a mission has; what each is (mission_rule::SoundKind)
-LAYOUT = b"\x09"                          # of the rule's state (mission_rule::Layout::NOW)
+LAYOUT = b"\x0a"                          # of the rule's state (mission_rule::Layout::NOW)
 
 
 # The motions of the kept runs (mission_rule::runs::motions): one played once, one held with its ways in and out.
@@ -451,9 +451,11 @@ def the_world_check(exe):
     after = 5 * PLACES + 2                               # the kills, the flags
     before, tdm, end = sections[4][:-after - 12], sections[4][-after - 12:-after], sections[4][-after:]
 
-    def world(rule):
-        """A world with `rule` as its mode's, after the respawn rule."""
-        of_rule = [*sections[:4], before + rule + end, *sections[5:]]
+    no_thing = b"\x00\x01\x00"                      # class 482's bytes while the carried thing does not lie
+
+    def world(rule, thing=no_thing):
+        """A world with `rule` as its mode's, after the respawn rule, and after it class 482's `thing`."""
+        of_rule = [*sections[:4], before + rule + thing + end, *sections[5:]]
         return worlds.state(worlds.body([(0, worlds.player(), None)], of_rule))
 
     rules = sorted(set(RULES.values()))
@@ -464,14 +466,15 @@ def the_world_check(exe):
     # the kept run begins a sound
     taken = [without_sounds.takes(world(rule)) for rule in rules]
     assert any(taken) and not all(taken), taken
-    assert of_one_row.takes(world(EMPTY)) and plain.takes(world(tdm))
+    assert of_one_row.takes(world(EMPTY)) and plain.takes(world(tdm, b""))
+    assert not in_a_mission.takes(world(EMPTY, b"")), "one without the carried thing's bytes"
     no_state = b"\xff" + EMPTY[1:]
     for name, check, rule in (("a mission's without it", in_a_mission, b""), ("a mission's as Team Deathmatch's", in_a_mission, tdm),
                               ("one with the tickets after it", in_a_mission, EMPTY + tdm),
                               ("one that is no state", in_a_mission, no_state), ("one that is cut", in_a_mission, EMPTY[:-1]),
                               ("one with a life of no row", of_one_row, RULES[max(RULES)]),
                               ("one in Team Deathmatch", plain, EMPTY), ("one before the tickets", plain, EMPTY + tdm)):
-        assert not check.takes(world(rule)), name
+        assert not check.takes(world(rule, no_thing if check is not plain else b"")), name
     print(f"ok: the game takes a mission's world with its rule ({len(rules) + 1} of them), and refuses one without it, that "
           f"is no state, cut, with the tickets, in Team Deathmatch, or with a life or a sound that is in no table of the match")
 

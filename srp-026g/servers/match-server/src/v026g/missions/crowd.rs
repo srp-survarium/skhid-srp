@@ -1,8 +1,8 @@
 //! Who lives and who is where, as a mission's conditions ask of it.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
-use mission::cast::Man;
+use mission::cast::{Cast, Man};
 use mission::condition::Reading;
 use mission::map::Position;
 use mission::words::Relation;
@@ -23,6 +23,8 @@ pub struct Crowd<'a> {
     pub players: Vec<Somebody>,
     /// How many of the players lie, hit dead and not yet helped up.
     pub fallen: usize,
+    /// Where the things are that are carried: one that somebody has is where he is. One that is nowhere is not in it.
+    pub things: BTreeMap<Name, Position>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -31,6 +33,15 @@ pub struct Somebody {
     pub presence: Presence,
     /// None: no game shows a body of his.
     pub feet: Option<Position>,
+}
+
+/// Whether every player is one of these.
+pub(super) fn has_players(cast: &Cast, who: &Who) -> bool {
+    match who {
+        Who::Humans => true,
+        Who::Company(Company::Side(side)) => *side == cast.players,
+        Who::Company(Company::Group(_)) | Who::Character(_) => false,
+    }
 }
 
 impl Crowd<'_> {
@@ -59,7 +70,8 @@ impl Crowd<'_> {
             | Reading::Asked(_)
             | Reading::Radio(_)
             | Reading::Lives(_)
-            | Reading::Thrown(_) => return None,
+            | Reading::Thrown(_)
+            | Reading::Stashes => return None,
         };
         Some(count as f64)
     }
@@ -76,11 +88,7 @@ impl Crowd<'_> {
     }
 
     fn count(&self, who: &Who, counted: &[Presence]) -> usize {
-        let has_players = match who {
-            Who::Humans => true,
-            Who::Company(Company::Side(side)) => *side == self.mission.cast.players,
-            Who::Company(Company::Group(_)) | Who::Character(_) => false,
-        };
+        let has_players = has_players(&self.mission.cast, who);
         let men = self.mission.cast.of(who).into_iter();
         let men = men.map(|man| &self.men[man]);
         let players = self.players.iter().filter(|_| has_players);
@@ -148,8 +156,7 @@ impl Crowd<'_> {
                 let man = self.mission.cast.man(name);
                 self.stands(man).into_iter().collect()
             }
-            // No compiled mission has a thing yet.
-            Whereabouts::At(Spot::Thing(_)) => Vec::new(),
+            Whereabouts::At(Spot::Thing(name)) => self.things.get(name).copied().into_iter().collect(),
         }
     }
 }
@@ -200,6 +207,7 @@ mod tests {
             men: vec![somebody(Presence::Alive, None); 6],
             players: vec![somebody(Presence::Alive, None); 2],
             fallen: 0,
+            things: BTreeMap::new(),
         }
     }
 

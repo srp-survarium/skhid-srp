@@ -95,6 +95,7 @@ fn with_done<T>(at: Duration, east: f64, presses: &[Press], done: &[Does], does:
             characters: BTreeMap::new(),
             friends: BTreeMap::new(),
             groups_call: Vec::new(),
+            things: BTreeMap::new(),
             is_clear: &|_, _| true,
         },
         world: &Meadow::default(),
@@ -126,7 +127,7 @@ fn a_living_player_calls_a_friend_who_waits_from_wherever_he_is() {
     let called = |from: usize, line: &str, offers: Option<FriendWord>| {
         with_scene(Duration::from_secs(9), 20.0, &[], |scene| {
             let friends = BTreeMap::from([(name("baker"), Friend { offers, last: None })]);
-            let sight = Sight { friends, players: scene.sight.players.clone(), down: scene.sight.down.clone(), dead: scene.sight.dead.clone(), dead_men: Default::default(), characters: BTreeMap::new(), has_seen: Vec::new(), groups_call: Vec::new(), ..scene.sight };
+            let sight = Sight { friends, players: scene.sight.players.clone(), down: scene.sight.down.clone(), dead: scene.sight.dead.clone(), dead_men: Default::default(), characters: BTreeMap::new(), has_seen: Vec::new(), groups_call: Vec::new(), things: BTreeMap::new(), ..scene.sight };
             begun().panel_says(from, line, &Scene { sight, around: &Baker, ..*scene }).words
         })
     };
@@ -176,7 +177,7 @@ fn logged(play: &mut InPlay, second: u64, is: &str) -> Vec<String> {
         let down = (is == "lies").then_some((PLAYER, Lying { feet, medkit: true })).into_iter().collect();
         let dead = (is == "dead").then_some(PLAYER).into_iter().collect();
         let players = if is == "stands" { scene.sight.players.clone() } else { BTreeMap::new() };
-        let sight = Sight { players, down, dead, dead_men: Default::default(), characters: BTreeMap::new(), friends: BTreeMap::new(), has_seen: Vec::new(), groups_call: Vec::new(), ..scene.sight };
+        let sight = Sight { players, down, dead, dead_men: Default::default(), characters: BTreeMap::new(), friends: BTreeMap::new(), has_seen: Vec::new(), groups_call: Vec::new(), things: BTreeMap::new(), ..scene.sight };
         let due = play.round(&Scene { sight, ..*scene });
         let his = due.noted.iter().filter(|note| matches!(note.what, Noted::Player { .. }));
         his.map(|note| note.what.to_string().trim().to_owned()).collect()
@@ -383,4 +384,41 @@ fn a_remark_is_said_where_nothing_else_is_and_dropped_over_another_line() {
     let mut taken = remarking("say radio \"Listen.\"");
     assert_eq!(said_at_the_bank(&mut taken), ["Listen."]);
     assert_eq!(said_at_the_bank(&mut taken), [""; 0], "it counts as made");
+}
+
+/// A mission with a stash at the bridge, at which the player looks, and one at the tree. In its story nothing happens near.
+fn with_stashes() -> InPlay {
+    let things = "thing box stash at=\"bridge\"\nthing sack stash at=\"tree\"";
+    let wait = "
+    on enter=orchard {
+        win
+    }";
+    let mission = Bell { stages: &[("wait", wait)], things, ..Bell::default() }.compiled();
+    let begun = with_scene(Duration::ZERO, 5.5, &[], |scene| InPlay::begin(drawn(mission), scene));
+    begun.unwrap_or_else(|why| panic!("{why}")).0
+}
+
+/// A round at this second, the player beside the stash at the bridge, holding his key since that second.
+fn searches(play: &mut InPlay, second: u64, held_since: u64) -> Due {
+    let held = [Press { down: Duration::from_secs(held_since), up: None }];
+    with_scene(Duration::from_secs(second), 5.5, &held, |scene| play.round(scene))
+}
+
+fn found(play: &InPlay) -> Vec<&str> {
+    play.stashes().filter(|&(_, is_found)| is_found).map(|(stash, _)| stash.as_str()).collect()
+}
+
+/// The prompt stands while the stash is not found; a key held for 3 s finds it, and every panel reads how many are.
+#[test]
+fn a_search_of_three_seconds_finds_a_stash_and_every_panel_reads_how_many_are() {
+    let mut play = with_stashes();
+    let opened = with_scene(Duration::from_secs(1), 5.5, &[], |scene| play.panel_says(PLAYER, "L en", scene));
+    assert!(lines(&opened).contains(&"U own 3|Search the stash"), "{:?}", lines(&opened));
+    searches(&mut play, 2, 2);
+    searches(&mut play, 4, 2);
+    assert_eq!(found(&play), [""; 0], "two seconds are not enough");
+    let due = searches(&mut play, 5, 2);
+    assert_eq!(found(&play), ["box"]);
+    assert!(lines(&due).contains(&"H 3|Stash found: 1 of 2"), "{:?}", lines(&due));
+    assert!(lines(&due).contains(&"U - -|"), "no prompt at what is found: {:?}", lines(&due));
 }

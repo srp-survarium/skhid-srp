@@ -4508,6 +4508,8 @@ st_srp_hud_radio	Radio
 st_srp_hud_renaissance_faction	The Renaissance Army
 st_srp_hud_scavengers_faction	Scavengers
 st_srp_hud_seconds	s
+st_srp_hud_stash_found	Stash found: %1$s of %2$s
+st_srp_hud_stash_search	Search the stash
 st_srp_hud_talk_choose	choose
 st_srp_hud_talk_move	move
 st_srp_hud_talk_next	next

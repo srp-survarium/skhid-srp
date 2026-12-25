@@ -155,6 +155,8 @@ pub mod mission_harm;
 pub mod mission_sounds;
 // patch 616: the camera of a mission's short scenes
 pub mod mission_scene;
+// patch 617: the thing that a mission has carried in both hands
+pub mod mission_thing;
 // patch 605: a mission's own traps, which its rule lays
 pub mod mission_traps;
 // patch 605: a bear trap that belongs to nobody

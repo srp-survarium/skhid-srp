@@ -253,6 +253,7 @@ use plays::PlayKind;
 use plays::Running;
 use plays::Step;
 pub(super) use alert::{Does, Ground, Task};
+pub(super) use plays::carry::{Carry, Task as CarryTask};
 pub(super) use plays::duty::Duty;
 pub(super) use plays::duty::Told;
 pub(super) use plays::follow::Follow;

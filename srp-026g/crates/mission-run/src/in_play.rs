@@ -133,6 +133,11 @@ impl InPlay {
         self.tripped.push(trap);
     }
 
+    /// [`Run::stashes`].
+    pub fn stashes(&self) -> impl Iterator<Item = (&Name, bool)> {
+        self.run.stashes()
+    }
+
     /// [`Run::has_radio`].
     /// [`Run::help_called`], at the moment of this scene.
     pub fn help_called(&mut self, group: &Name, scene: &Scene) -> Due {
@@ -274,7 +279,11 @@ impl InPlay {
                 line: said.line,
             });
         }
-        // The talk's lines come first: what its speaker calls after it has to find the panel free of it.
+        // The talk's lines come first: what its speaker calls after it has to find the panel free of it. Then the found stash, before the
+        // story's deeds: a hint of the same round takes its place.
+        if round.found_a_stash {
+            told.extend(self.teller.finds_a_stash(moment));
+        }
         told.extend(self.teller.round(&round.deeds, moment));
         let checkpoint = round.checkpoint.map(|mark| mark.map(|story| self.kept_with(story)));
         let end = self.run.state().end.clone();
@@ -317,5 +326,6 @@ fn moment<'a>(
         around: scene.around,
         offered,
         friends: &scene.sight.friends,
+        things: &scene.sight.things,
     }
 }

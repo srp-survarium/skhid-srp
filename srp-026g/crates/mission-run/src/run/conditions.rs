@@ -15,7 +15,8 @@ mod tests;
 
 /// The match around the story, as it is at this moment.
 pub trait World {
-    /// What the reading says, but for [`Reading::Radio`], which the story knows. Where it asks whether something is so: 1 or 0.
+    /// What the reading says, but for [`Reading::Radio`], [`Reading::Found`] and [`Reading::Stashes`], which the story knows.
+    /// Where it asks whether something is so: 1 or 0.
     fn number(&self, reading: &Reading) -> f64;
 
     /// How sure of somebody the group is.
@@ -105,6 +106,8 @@ impl Asked<'_> {
             Quantity::Reading(Reading::Asked(question)) => {
                 f64::from(self.state.asked.get(question).copied().unwrap_or(0))
             }
+            Quantity::Reading(Reading::Found(thing)) => f64::from(u8::from(self.state.found.contains(thing))),
+            Quantity::Reading(Reading::Stashes) => self.state.found.len() as f64,
             Quantity::Reading(reading) => self.world.number(reading),
         }
     }

@@ -4,9 +4,10 @@ use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
 
-use crate::{Mission, Name, Seconds, Text};
+use crate::{Mission, Name, Seconds, Text, Who};
 use crate::map::{Map, Position};
 use crate::names::{Asks, NameKind, all};
+use crate::words::ShownHow;
 
 /// A body whose feet are this near a trap's point, over the ground, sets it off.
 pub const TRAP_REACH_M: f64 = 0.6;
@@ -77,11 +78,77 @@ impl Asks for Target {
     }
 }
 
+/// A stash: it lies hidden at one of its points until a player searches it, and then the whole squad has found it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Stash {
+    /// Of several points a match draws one, so that in a match there is one.
+    pub at: Vec<Name>,
+    /// So long the use key is held to search it.
+    pub seconds: Seconds,
+}
+
+impl Stash {
+    /// Where it lies in a match.
+    pub fn place(&self) -> &Name {
+        &self.at[0]
+    }
+}
+
+impl Asks for Stash {
+    fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
+        let Stash { at, seconds: _ } = self;
+        all(NameKind::Point, at, each);
+    }
+}
+
 impl Mission {
     /// Whether a trap would catch a man of this side whose feet are here. All of them lie from a match's start on.
     pub fn has_trap_for(&self, side: &Name, feet: Position) -> bool {
         let mut traps = self.traps.values();
         traps.any(|trap| trap.catches(side, feet, &self.map))
+    }
+}
+
+/// A thing that is carried in both hands, with the gun put away. It lies where its carrier falls, and anybody who may carry it
+/// can take it up there.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Carried {
+    /// The points it can lie at when a match begins. In a drawn mission it is one.
+    pub at: Vec<Name>,
+    /// Of the kind that is carried.
+    pub model: Option<Name>,
+    /// What players call it.
+    pub title: Option<Text>,
+    /// None: nothing shows where it is.
+    pub shown: Option<ShownHow>,
+    /// It is shown only while this task is open.
+    pub task: Option<Name>,
+    /// How long it takes to take it up, and to put it down for good.
+    pub seconds: Seconds,
+    /// Nobody else takes it.
+    pub carriers: Vec<Who>,
+    /// Where a player who carries it puts it down for good.
+    pub deliver: Option<Name>,
+}
+
+impl Asks for Carried {
+    fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
+        let Carried {
+            at,
+            model,
+            title,
+            shown: _,
+            task,
+            seconds: _,
+            carriers,
+            deliver,
+        } = self;
+        all(NameKind::Point, at, each);
+        all(NameKind::Prop, model, each);
+        title.asks(each);
+        all(NameKind::Objective, task, each);
+        carriers.asks(each);
+        all(NameKind::Point, deliver, each);
     }
 }
 

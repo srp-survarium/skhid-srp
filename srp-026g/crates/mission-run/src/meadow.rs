@@ -201,6 +201,8 @@ pub struct Meadow {
     /// How alert every group is (none: calm), and on how many men it counts.
     pub alert: Option<Alert>,
     pub counted: u8,
+    /// Who has the one thing that is carried.
+    pub carrier: Option<Who>,
 }
 
 impl World for Meadow {
@@ -240,7 +242,8 @@ impl World for Meadow {
         match happening {
             Happening::Enter(area) => self.inside.contains(area),
             Happening::Done(played) => self.ended.contains(played),
-            Happening::Arrived { .. } | Happening::Destroyed(_) => false,
+            Happening::Taken { by, .. } => self.carrier.is_some() && (by.is_none() || *by == self.carrier),
+            Happening::Arrived { .. } | Happening::Destroyed(_) | Happening::Delivered { .. } => false,
             Happening::Killed(_) => panic!("the story asks by the reading"),
             Happening::Use { .. }
             | Happening::Seen(_)
@@ -249,9 +252,11 @@ impl World for Meadow {
             | Happening::Human(_)
             | Happening::Damaged(_)
             | Happening::Mended(_)
-            | Happening::Tripped(_) => {
+            | Happening::Tripped(_)
+            | Happening::Dropped(_) => {
                 panic!("{happening:?} does not last")
             }
+            Happening::Found(_) => panic!("{happening:?} is the story's to know"),
         }
     }
 }

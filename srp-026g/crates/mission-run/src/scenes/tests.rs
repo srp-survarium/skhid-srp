@@ -184,6 +184,7 @@ fn scene<T>(
             characters: BTreeMap::new(),
             friends: BTreeMap::new(),
             groups_call: Vec::new(),
+            things: BTreeMap::new(),
             is_clear: &|_, _| true,
         },
         world: &Meadow::default(),

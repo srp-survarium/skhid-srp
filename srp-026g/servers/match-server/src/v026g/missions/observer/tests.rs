@@ -4,10 +4,11 @@ use mission::condition::Reading;
 use mission::map::Position;
 use mission::story::Happening;
 use mission::words::{Alarm, Alert, Bark};
-use mission::{Member, Mission, Name};
+use mission::{Company, Member, Mission, Name, Spot, Whereabouts, Who};
 use mission::kept_mission;
 
 use super::super::bodies::Presence;
+use mission_run::carried::{ThingAt, Things};
 use super::super::men_in_places::MenInPlaces;
 use mission_run::tell::Does;
 use mission_run::watch::{Eye, Lying, Press};
@@ -45,6 +46,7 @@ struct Match {
     /// Whether his group counts on each man.
     counted: [bool; 4],
     done: Vec<Did>,
+    things: Things,
     /// What the baker has been told last.
     told: Option<FriendWord>,
 }
@@ -65,6 +67,7 @@ impl Match {
             watch: [None; 4],
             counted: [true; 4],
             done: Vec::new(),
+            things: [(name("sack"), ThingAt::Nowhere)].into(),
             told: None,
         }
     }
@@ -85,6 +88,7 @@ impl Match {
             watch: &|man| watch[man],
             counts_on: &|man| counted[man],
             done: &self.done,
+            things: &self.things,
         };
         let look = self.observer.look(&self.mission, at, &reckoning);
         asks(&look)
@@ -347,4 +351,45 @@ fn the_sight_tells_which_player_lies_and_which_is_dead() {
         assert!(sight.players.is_empty());
         assert_eq!((sight.down, sight.dead), ([(0, Lying { feet: at(6.0), medkit: true })].into(), [1].into()));
     });
+}
+
+#[test]
+fn a_thing_is_where_its_carrier_is_and_his_who_put_it_down() {
+    let mut a_match = Match::new();
+    let whose = |a_match: &mut Match, asks: fn(Option<Who>) -> Happening| {
+        let (baker, villagers) = (Who::Character(name("baker")), Company::Group(name("villagers")));
+        let locals = Who::Company(Company::Side(a_match.mission.cast.players.clone()));
+        [None, Some(Who::Humans), Some(baker), Some(Who::Company(villagers)), Some(locals)]
+            .map(|by| a_match.look(0, |look| look.scene(&|_, _| true).world.is_so(&asks(by))))
+    };
+    let taken: fn(Option<Who>) -> Happening = |by| Happening::Taken { thing: name("sack"), by };
+    let delivered: fn(Option<Who>) -> Happening = |by| Happening::Delivered { thing: name("sack"), by };
+    let to_the_bridge = |a_match: &mut Match| {
+        let [sack, bridge] = [Spot::Thing(name("sack")), Spot::Point(name("bridge"))];
+        a_match.number(Reading::Near(Whereabouts::At(sack), Whereabouts::At(bridge)))
+    };
+    assert_eq!(to_the_bridge(&mut a_match), f64::INFINITY);
+    let is_in = |a_match: &mut Match, thing| a_match.things = [(name("sack"), thing)].into();
+
+    is_in(&mut a_match, ThingAt::Ground(at(8.0)));
+    assert_eq!(to_the_bridge(&mut a_match), 3.0);
+    assert_eq!(whose(&mut a_match, taken), [false; 5]);
+
+    is_in(&mut a_match, ThingAt::Hands(0));
+    assert_eq!(to_the_bridge(&mut a_match), 1.0, "the player stands there");
+    assert_eq!(whose(&mut a_match, taken), [true, true, false, false, true]);
+    assert_eq!(a_match.number(Reading::Carried(name("sack"))), 1.0);
+
+    is_in(&mut a_match, ThingAt::Hands(2));
+    assert_eq!(whose(&mut a_match, taken), [true, false, true, true, true]);
+    assert_eq!(whose(&mut a_match, delivered), [false; 5]);
+    let held_by = |who| Reading::HeldBy { thing: name("sack"), who };
+    assert_eq!(a_match.number(held_by(Who::Humans)), 0.0);
+    assert_eq!(a_match.number(held_by(Who::Character(name("baker")))), 1.0);
+
+    is_in(&mut a_match, ThingAt::Delivered { at: at(8.0), by: 2 });
+    assert_eq!(whose(&mut a_match, taken), [false; 5]);
+    assert_eq!(whose(&mut a_match, delivered), [true, false, true, true, true]);
+    assert_eq!(a_match.number(Reading::Delivered(name("sack"))), 1.0);
+    assert_eq!(a_match.number(Reading::Carried(name("sack"))), 0.0);
 }

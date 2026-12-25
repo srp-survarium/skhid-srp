@@ -7471,3 +7471,21 @@ PROVEN in the code and in the game's own physics under Unicorn; not run in a gam
   whichever a game has, the ray goes on to the body. The battery's own tick does the same again a little later, which
   changes nothing: no solver runs in between.
 - **When.** Only in a step in which a bullet moves: on the 50 ms grid (0x321D29) and with one in the air.
+
+### 3.170 A thing that a mission has carried in both hands (patch 617)
+
+PROVEN in the game's code under Unicorn (`check_mission_thing_026g.py`); not run in a game.
+
+- **What it is.** The game's own battery, one in every mission's match: class 482 (patch 270's object and cook) stands
+  in a mission's rules list, its cook makes the one battery from the mode config's `victory_items_count`, and
+  `set_game_world_core` registers it as object 120 in every game. Its hands, its weight, its drop and its fall are the
+  game's; nothing new is drawn.
+- **The world.** After the respawn rule's bytes (the mission rule among them), 482's: one byte, whether it lies; its own
+  record (`victory_item_core::serialize`) if so; two bytes, the length of those. A carried one is in its carrier's own
+  state. `srp_validate::world::split_mission_thing` cuts it off.
+- **Who decides.** The mission's rule (patch 600) says where it is to be: nowhere, at a point, in a place's hands, or
+  where it fell from them. Each tick takes the battery one step towards that, from what the world holds: it is laid,
+  taken out of the world, put into the hands (the pending object, as a use does) or out of them (a switch to the gun),
+  and the rule hears that it was taken or has left them.
+- **What is off in a mission.** It cannot be taken by a press and has no prompt, there is no "bring it to your base",
+  no mark on its carrier, and no blow is swung with it (patch 143).

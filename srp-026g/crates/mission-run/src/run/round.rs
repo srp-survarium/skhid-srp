@@ -5,7 +5,7 @@ use std::time::Duration;
 use mission::condition::{Condition, Reading};
 use mission::story::{Deed, Event, Fires, Happening, Objective, Step};
 use mission::words::{OnOff, TaskVerb};
-use mission::{DeadEnd, Drawn, Name, Played, Seconds, Who};
+use mission::{DeadEnd, Drawn, Name, Played, Seconds, Spot, Who};
 
 use super::conditions::{Asked, World};
 use super::live::{self, Clock, Layer, LiveRule, RuleAt};
@@ -35,6 +35,8 @@ pub struct Round {
     pub restart: Option<Loss>,
     /// The remarks that are due. Whether there is room to say one only the panels know.
     pub remarks: Vec<Said>,
+    /// A stash was found in it.
+    pub found_a_stash: bool,
 }
 
 /// A checkpoint among the deeds of a round, with what is kept at it.
@@ -58,7 +60,7 @@ impl<Kept> Mark<Kept> {
 impl Round {
     /// Adds what came of a later round of the same moment: its deeds stand behind these.
     pub fn append(&mut self, later: Round) {
-        let Round { deeds, noted, checkpoint, restart, remarks } = later;
+        let Round { deeds, noted, checkpoint, restart, remarks, found_a_stash } = later;
         if let Some(mark) = checkpoint {
             let deeds_before = self.deeds.len() + mark.deeds_before;
             self.checkpoint = Some(Mark { deeds_before, ..mark });
@@ -67,6 +69,7 @@ impl Round {
         self.deeds.extend(deeds);
         self.noted.extend(noted);
         self.remarks.extend(remarks);
+        self.found_a_stash |= found_a_stash;
     }
 }
 
@@ -186,6 +189,15 @@ impl<'a> Playing<'a> {
                 }
                 // This round has stopped it, started it anew or left its stage.
                 Came::RanOut(_) => continue,
+                // The use that searches a stash is the story's own: it finds it once, and the rules hear of that.
+                Came::Happening(Happening::Use { spot: Spot::Thing(thing), .. }) if self.mission.stashes.contains_key(&thing) => {
+                    if !self.state.found.insert(thing.clone()) {
+                        continue;
+                    }
+                    self.round.found_a_stash = true;
+                    self.note(at, Noted::Found(thing.clone()));
+                    Event::Happening(Happening::Found(thing))
+                }
                 Came::Happening(happening) if !self.changes_a_target(&happening) => Event::Happening(happening),
                 Came::Happening(Happening::Damaged(target)) => {
                     self.damage(target, at);
@@ -664,12 +676,13 @@ impl<'a> Playing<'a> {
         None
     }
 
-    /// Whether what this lasting happening leaves is so. The talks are the story's own to know.
-    fn is_still_so(&self, happening: &Happening) -> bool {
+    /// Whether what a happening that lasts leaves is so: what the story knows itself, or else the match.
+    fn is_so(&self, happening: &Happening) -> bool {
         match happening {
             Happening::Done(Played::Talk(talk)) => self.state.talked.contains(talk),
             Happening::Destroyed(target) => self.state.lives.get(target) == Some(&0),
             Happening::Killed(who) => self.world.number(&Reading::Killed(who.clone())) > 0.0,
+            Happening::Found(thing) => self.state.found.contains(thing),
             happening => self.world.is_so(happening),
         }
     }
@@ -703,7 +716,24 @@ impl<'a> Playing<'a> {
     }
 
     fn rules_on(&self, event: &Event) -> Vec<LiveRule<'a>> {
-        self.rules().filter(|live| live.rule.on == *event).collect()
+        self.rules().filter(|live| self.answers(&live.rule.on, event)).collect()
+    }
+
+    /// Whether what waits for one event is called by the one that came. A thing changes hands for all at once, also for
+    /// those that ask whose hands: the world says it of whoever has it now.
+    pub(super) fn answers(&self, waited: &Event, came: &Event) -> bool {
+        let (Event::Happening(waits_for), Event::Happening(happening)) = (waited, came) else {
+            return waited == came;
+        };
+        match (waits_for, happening) {
+            (Happening::Taken { thing, by: Some(_) }, Happening::Taken { thing: taken, by: None }) => {
+                thing == taken && self.world.is_so(waits_for)
+            }
+            (Happening::Delivered { thing, by: Some(_) }, Happening::Delivered { thing: delivered, by: None }) => {
+                thing == delivered && self.world.is_so(waits_for)
+            }
+            _ => waits_for == happening,
+        }
     }
 
     pub(super) fn asked(&self) -> Asked<'_> {
