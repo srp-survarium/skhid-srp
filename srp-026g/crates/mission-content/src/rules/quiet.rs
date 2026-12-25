@@ -27,7 +27,7 @@ pub(super) fn faults(sources: &Sources) -> Vec<FileFault> {
         let profile = men.find(|profile| {
             kinds.get(profile).is_some_and(|kind| kind.fight.fire != Some(OpensFire::WithHumans))
         })?;
-        let slip = QuietSlip::OpensFire { who: walk.who, profile };
+        let slip = QuietSlip::OpensFire { who: walk.who.clone(), profile };
         Some(walk.file.fault(walk.line.node.line, Breach::Quiet(slip)))
     });
     faults.collect()
