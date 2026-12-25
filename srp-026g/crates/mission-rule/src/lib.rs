@@ -4,7 +4,7 @@
 //! The server tells the story and commands the games; the rule keeps what a game needs of it to
 //! compute the same world as the others: where and as whom each body's next life begins, whose
 //! body stays dead, who walks calmly, which of the mission's own traps are laid, which motion a calm man
-//! plays, which sounds play, which things of the world are turned from how they began, where the thing is that is carried, how it ended, whether the players are held and what they see then, the
+//! plays, which sounds play, how its doors stand, which things of the world are turned from how they began, where the thing is that is carried, how it ended, whether the players are held and what they see then, the
 //! command each lane is in the middle of, where the players begin and how often the run has begun anew, and how hurt a man was who left the match and may come back; and, beside what the server commands, which player has fallen
 //! and who helps him up, which the games decide among themselves ([`State::step_squad`]). All of it is in
 //! the world, so a game that is set right, rolls back or comes back misses nothing.
@@ -24,8 +24,11 @@
 
 mod blow;
 mod command;
+mod doors;
+mod friendly;
 mod health;
 mod held;
+mod hits;
 mod motions;
 mod places;
 mod restart;
@@ -37,18 +40,22 @@ mod sides;
 mod sounds;
 mod squad;
 mod state;
+mod sum;
 pub mod tables;
 mod thing;
 mod value;
 mod wire;
 
 pub use blow::Blow;
-pub use command::{CalmPace, CharacterRow, Comes, Command, Life, PointRow, SCENERY, SOUNDS, SceneryRow, SoundRow, TRAPS, TrapRow, Verdict};
+pub use command::{CalmPace, CharacterRow, Comes, Command, DOORS, DoorRow, Life, PointRow, SCENERY, SOUNDS, SceneryRow, SoundRow, TRAPS, TrapRow, Verdict};
+pub use doors::{Door, DoorWord, doors};
+pub use friendly::{Friendly, PAIN_UNITS, Pain};
 pub use health::{Health, POOLS};
 pub use held::{FADE_MS, Lasts, Men, Showing, View};
+pub use hits::{HIT_THINGS, SHOOTERS, Sums};
 pub use motions::{CLIPS, ClipSlot, ClipSlots, During, Grip, HandThing, InHand, LeftHand, MOTIONS, Motion, MotionRow, Part, Played, Playing, RowGun, TABLE};
 pub use places::Places;
-pub use scenery::{Scenery, SceneryKind, scenery_rows};
+pub use scenery::{HitBox, Scenery, SceneryKind, scenery_rows};
 pub use shots::{Beside, Eye, Height, Lens, Look, SHOTS, Shot, ShotRow, Way};
 pub use sides::{Side, Sides};
 pub use sounds::{Sound, SoundKind, Stroke, sounds};
@@ -57,7 +64,8 @@ pub use squad::{
     looks_past,
 };
 pub use state::{Entry, Fault, State, Stepped};
-pub use tables::{TAG, Tables};
+pub use sum::grown;
+pub use tables::{RANKED_PLAYERS, TAG, Tables};
 pub use thing::{Moved, ThingTo};
 pub use value::{Bits, Code, Value};
 pub use wire::Layout;

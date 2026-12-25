@@ -53,7 +53,28 @@ impl ForMatch {
         let mut below = |of: i64| (next(&mut seed) % of.unsigned_abs().max(1)) as i64;
         let mut options = self.options_drawn(&mut below);
         options.extend(trial.draws.iter().cloned());
-        self.finished(options, &trial.posts, &trial.routes, &mut |_, all| below(all))
+        // A trial may name a post or a route by an alias, which stands for another thing with each option.
+        let mut named = trial.clone();
+        in_place_of_aliases(&mut named, &self.things(&options));
+        let mut drawn = self.finished(options, &named.posts, &named.routes, &mut |_, all| below(all));
+        // A thing that the trial says lies at a place lies there, whatever was drawn for it.
+        for (thing, place) in &named.lies {
+            if let Some(carried) = drawn.mission.carried.get_mut(thing) {
+                carried.at = vec![place.clone()];
+            }
+            if let Some(find) = drawn.mission.finds.get_mut(thing) {
+                find.at = vec![place.clone()];
+            }
+        }
+        drawn
+    }
+
+    /// What each alias stands for with these options.
+    fn things(&self, options: &BTreeMap<Name, Name>) -> BTreeMap<Name, Name> {
+        let variants = self.head.variants.iter();
+        let drawn = variants.flat_map(|variant| variant.options.iter().filter(|option| options.get(&variant.name) == Some(&option.name)));
+        let aliases = drawn.flat_map(|option| &option.aliases);
+        aliases.map(|alias| (alias.name.clone(), alias.names.clone())).collect()
     }
 
     /// The option of each variant, each drawn as often as its weight says.
@@ -139,22 +160,12 @@ impl Drawn {
 
     /// With these options, by their variants, and all posts and routes.
     fn with(mission: ForMatch, options: BTreeMap<Name, Name>) -> Drawn {
+        let things = mission.things(&options);
         let ForMatch { mut mission, level, .. } = mission;
-        let mut things = BTreeMap::new();
-        for variant in &mut mission.head.variants {
-            for option in &mut variant.options {
-                let aliases = std::mem::take(&mut option.aliases);
-                if options.get(&variant.name) == Some(&option.name) {
-                    things.extend(aliases.into_iter().map(|alias| (alias.name, alias.names)));
-                }
-            }
+        for option in mission.head.variants.iter_mut().flat_map(|variant| &mut variant.options) {
+            option.aliases.clear();
         }
-        // An alias has a name that nothing else has.
-        mission.asks(&mut |_, name| {
-            if let Some(thing) = things.get(name) {
-                name.clone_from(thing);
-            }
-        });
+        in_place_of_aliases(&mut mission, &things);
         Drawn {
             mission,
             level,
@@ -184,6 +195,15 @@ impl Deref for Drawn {
     fn deref(&self) -> &Mission {
         &self.mission
     }
+}
+
+/// An alias has a name that nothing else has.
+fn in_place_of_aliases(of: &mut impl Asks, things: &BTreeMap<Name, Name>) {
+    of.asks(&mut |_, name| {
+        if let Some(thing) = things.get(name) {
+            name.clone_from(thing);
+        }
+    });
 }
 
 impl Variant {

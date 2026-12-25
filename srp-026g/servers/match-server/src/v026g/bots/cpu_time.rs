@@ -8,7 +8,7 @@
 use std::time::Duration;
 
 /// The calling thread's CPU time so far.
-pub(super) fn thread() -> Duration {
+pub(in crate::v026g) fn thread() -> Duration {
     CALLS.with(|calls| calls.set(calls.get() + 1));
     #[cfg(target_os = "linux")]
     {

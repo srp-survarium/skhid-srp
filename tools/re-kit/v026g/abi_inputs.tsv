@@ -5416,6 +5416,8 @@ va	name	location	role	basis
 0x002fc850	survarium::inventory::take_artefact	stack+4	incoming artifact resource-pointer reference	observed
 0x002fe7f0	survarium::inventory::quick_slot_to_inventory_slot	entry ESP+4	inventory receiver	observed
 0x002fe7f0	survarium::inventory::quick_slot_to_inventory_slot	entry ESP+8	zero-based quick-slot ordinal	observed
+0x002d8ad0	survarium::base_player::apply_rotation	EDI	base_player receiver	observed
+0x002d8ad0	survarium::base_player::apply_rotation	entry ESP+4	the two angles to add, yaw then pitch	observed
 0x002d8bb0	survarium::base_player::process_quick_slots	EAX	base_player receiver	observed
 0x002d8bb0	survarium::base_player::process_quick_slots	entry ESP+4	previous input structure; action mask at +4	observed
 0x002d8bb0	survarium::base_player::process_quick_slots	entry ESP+8	current input structure; action mask at +4	observed

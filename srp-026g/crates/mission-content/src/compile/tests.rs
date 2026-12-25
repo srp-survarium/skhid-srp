@@ -1,5 +1,5 @@
 use mission::cast::People;
-use mission::story::{Deed, Event, Fires, Happening, Step};
+use mission::story::{Deed, DoorWord, Event, Fires, Happening, Step};
 use mission::{FORM, KEPT_MISSION, Mission, Name, NameKind, Seconds, Text, TextHash, Unloadable};
 
 use crate::files::tests::{Game, files};
@@ -177,7 +177,11 @@ stage mill {
     );
     let sites = map::tests::SITES.replace("site herd", "site lodge");
     let encounters = encounter::tests::ENCOUNTERS.replace("mill", "lodge");
-    let trials = trial::tests::TRIALS.replace("        answer stay\n", "");
+    // What this mission does not have: the answer, the searched stash and a restart that could be used.
+    let trials = trial::tests::TRIALS
+        .replace("        answer stay\n", "")
+        .replace("        search sack\n", "")
+        .replace("    expect holds=\"restarts-used() == 0\"\n", "");
     for (path, text) in [
         ("shared/factions.kdl", shared::tests::FACTIONS),
         ("shared/props.kdl", &props),
@@ -463,4 +467,51 @@ fn a_chapter_is_compiled_with_what_its_stages_share() {
     let of_stage = |stage: &str| mission.stages[&name(stage)].chapter.clone();
     assert_eq!([of_stage("crossing"), of_stage("barn")], [None, Some(name("mill"))]);
     assert_eq!(Mission::load(&mission.save()), Ok(mission));
+}
+
+/// The full mission with a door before the bridge, these lines of leaves on its map and these lines more among its
+/// things.
+fn with_doors(leaves: &str, things: &str) -> Texts {
+    let mut texts = full_texts();
+    let points = texts.get_mut("maps/meadow/points.kdl").unwrap();
+    points.push_str(leaves);
+    let held = texts.get_mut("first/things.kdl").unwrap();
+    held.push_str(&format!("door hut at=bridge\n{things}"));
+    let mill = texts.get_mut("first/stages/mill.kdl").unwrap();
+    *mill = mill.replace("        encounter defence\n", "        encounter defence\n        open hut\n        shut hut\n        lock hut\n        unlock hut\n");
+    texts
+}
+
+const LEAF: &str = "leaf x=5 y=0 z=2 shut=90 open=0 width=1 height=2\n";
+
+#[test]
+fn a_door_its_leaf_and_its_words_are_compiled() {
+    let mission = compiled(&with_doors(LEAF, "")).unwrap_or_else(|faults| panic!("{faults:?}"));
+    let door = &mission.doors[&Name::new("hut").unwrap()];
+    assert_eq!((door.starts_open, door.leaf(&mission.map)), (false, Some(0)));
+    let mill = &mission.stages[&Name::new("mill").unwrap()];
+    let words: Vec<DoorWord> = mill.rules[0]
+        .steps
+        .iter()
+        .filter_map(|step| match step {
+            Step::Deed(Deed::Door { word, .. }) => Some(*word),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(words, [DoorWord::Open, DoorWord::Shut, DoorWord::Lock, DoorWord::Unlock]);
+}
+
+#[test]
+fn a_door_has_a_leaf_of_its_own_with_no_carried_thing_where_it_stands() {
+    let told = |leaves: &str, things: &str| {
+        let Err(faults) = compiled(&with_doors(leaves, things)) else { panic!("it is compiled") };
+        assert!(faults.iter().all(|fault| fault.starts_with("first/things.kdl:")), "{faults:?}");
+        faults.join("\n")
+    };
+    let far = "leaf x=50 y=0 z=2 shut=90 open=0 width=1 height=2\n";
+    assert!(told(far, "").contains("the door 'hut' has no leaf"));
+    assert!(told(LEAF, "door shed at=bridge\n").contains("is the door"));
+    // The shut leaf goes east from its hinge, right past the point of the bridge.
+    let across = "leaf x=4.5 y=0 z=0.5 shut=90 open=0 width=1 height=2\n";
+    assert!(told(across, "thing sack carried at=bridge\n").contains("'sack' can lie at 'bridge'"));
 }

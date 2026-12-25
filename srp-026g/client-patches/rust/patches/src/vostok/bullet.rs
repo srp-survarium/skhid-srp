@@ -112,6 +112,12 @@ impl<'t> BulletRay<'t> {
         unsafe { self.bullet.ammo().map_or(f32::NAN, |ammo| read(ammo.muzzle_speed())) }
     }
 
+    /// Its damage where this step of its way began, in the game's points (`m_damage`).
+    pub fn damage(&self) -> f32 {
+        // SAFETY: as id.
+        unsafe { read(self.bullet.damage()) }
+    }
+
     /// Its velocity now, its segment's (m/s).
     pub fn velocity(&self) -> [f32; 3] {
         // SAFETY: as id.

@@ -36,6 +36,7 @@ impl State {
             players_from: from,
             lanes: self.lanes.map(|lane| Lane { coming: None, ..lane }),
             held: self.held,
+            friendly: self.friendly,
             ..State::EMPTY
         };
         Ok(())
