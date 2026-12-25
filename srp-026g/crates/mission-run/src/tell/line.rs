@@ -131,13 +131,13 @@ impl fmt::Display for Line<'_> {
                 }
                 Ok(())
             }
-            Line::Circles(circles) if circles.is_empty() => f.write_str("O -"),
+            Line::Circles(circles) if circles.is_empty() => f.write_str("O -|"),
             Line::Circles(circles) => {
                 f.write_str("O")?;
                 for (Position { x, z, .. }, Metres(radius)) in circles {
                     write!(f, " {},{},{}", centimetres(*x), centimetres(*z), centimetres(*radius))?;
                 }
-                Ok(())
+                f.write_str("|")
             }
             Line::Task(Listed { number, facts, asks }) => {
                 let state = match facts.state {

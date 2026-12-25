@@ -41,11 +41,11 @@ const ON_THE_GROUND: ThingAt = ThingAt::Ground(Position { x: 1.0, y: 0.5, z: 2.0
 #[test]
 fn a_thing_to_be_searched_for_has_a_circle_beside_it_and_no_pin() {
     let mut play = play();
-    assert_eq!(shown(&play, ON_THE_GROUND), ["G 0 - -|Find it.", "I -|", "O 100,400,1000"]);
+    assert_eq!(shown(&play, ON_THE_GROUND), ["G 0 - -|Find it.", "I -|", "O 100,400,1000|"]);
     play.enter(1, "bank");
-    assert_eq!(shown(&play, ON_THE_GROUND)[2], "O 100,400,1000 500,100,500");
+    assert_eq!(shown(&play, ON_THE_GROUND)[2], "O 100,400,1000 500,100,500|");
     // In somebody's hands it is nowhere to be searched for, and its pin is on him.
-    assert_eq!(shown(&play, ThingAt::Hands(7)), ["G 0 - @7|Find it.", "I -|", "O 500,100,500"]);
+    assert_eq!(shown(&play, ThingAt::Hands(7)), ["G 0 - @7|Find it.", "I -|", "O 500,100,500|"]);
 }
 
 #[test]
@@ -54,7 +54,7 @@ fn what_is_revealed_exactly_has_a_pin_and_stays_so() {
     play.enter(1, "bank");
     play.enter(2, "orchard");
     // The sack's is the goal's own, and the stash's is beside it.
-    assert_eq!(shown(&play, ON_THE_GROUND), ["G 0 - 100,50,200|Find it.", "I 500,0,0|", "O -"]);
+    assert_eq!(shown(&play, ON_THE_GROUND), ["G 0 - 100,50,200|Find it.", "I 500,0,0|", "O -|"]);
     let spot = Spot::Thing(name("chest"));
     play.happens(Duration::from_secs(3), Happening::Use { spot, hold: Some(Seconds(3.0)) });
     assert_eq!(shown(&play, ON_THE_GROUND)[1], "I -|");
