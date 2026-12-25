@@ -31,7 +31,7 @@ use super::{Bench, MAP_BATTERIES, MAP_TDM, seat_bots, session_of, setup, setup_v
 use crate::v026g::backfill::{self, Dropped};
 use crate::v026g::bots::maps::{MapState, Maps};
 use crate::v026g::drive::key;
-use crate::v026g::game::Handover;
+use crate::v026g::game::{BOTS_ALONE, Handover};
 use crate::v026g::missions::meadow::Bell;
 use crate::v026g::missions::{APART, Missions};
 use crate::v026g::registry::{CreateError, JoinError, MatchPlayer};
@@ -251,13 +251,14 @@ fn a_mission_waits_for_its_map_however_long_the_read_takes() {
     bench.assert_no_faults();
 }
 
-/// Those who wait for the map may all go: the match is over then.
+/// Those who wait for the map may all go: the match is over then, as any that only the server's bots are left in.
 #[test]
 fn a_mission_is_over_when_everybody_leaves_while_its_map_is_read() {
     let mut bench = come_while_the_map_is_read(2);
     bench.clients[0].leave();
     bench.clients[1].leave();
-    assert_eq!(result_within(&mut bench, 30_000), (MatchEnd::Deserted, None));
+    let limit = BOTS_ALONE + Duration::from_secs(1);
+    assert_eq!(result_within(&mut bench, limit.as_millis() as u64), (MatchEnd::Deserted, None));
 }
 
 /// A game that uploads nothing while it is held is not taken for one that stands still: it does not play yet.
