@@ -88,10 +88,14 @@ flags_of:
     cmp byte [eax], 'p'
     je .known
     mov cl, 2
-    cmp byte [eax], 'b'
-    je .known
+    cmp dword [eax], 'body'
+    je .whole
     mov cl, 4
     cmp byte [eax], 'h'
+    jne .next
+    jmp .known
+.whole:
+    cmp byte [eax + 4], 0
     jne .next
 .known:
     cmp dword [edx + {POOL_HAS}], 0

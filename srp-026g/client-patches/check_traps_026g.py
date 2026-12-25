@@ -500,7 +500,7 @@ def of_traps(rng):
     trapper = Trapper(rng, program)
     trapper.passes(0)
     sets = sets_of(rng, trapper, *rng.choice(((1, (2, 3, 5)), (2, (1, 2, 3)))), explosive=rng.random() < 0.4)
-    happens(trapper, sets, rng.choice((6, 9, 12)))
+    happens(trapper, sets, rng.choice((6, 8, 10)))
     for each in sets:
         each.dump()
     trapper.dump()
