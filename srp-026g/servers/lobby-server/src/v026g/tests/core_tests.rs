@@ -2337,7 +2337,7 @@ impl World {
             .iter()
             .enumerate()
             // A mission's people are no players of its result (`srp::v026g::match_result`).
-            .filter(|(_, player)| !(setup.kind == MatchKind::Mission && player.driven))
+            .filter(|(_, player)| !(matches!(setup.kind, MatchKind::Mission { .. }) && player.driven))
             .map(|(place, player)| {
                 let mut statistics = PlayerStatistics::default();
                 if place == 0 {

@@ -15,7 +15,7 @@ use ::mission::words::How;
 use ::mission::{Arrival, DeadEnd, Humans, Mission, Name, Seconds, Span, Spot, Text, Who};
 use mapdata::motion::keys;
 use mission_rule::{Command, Life, Place, Side, SoundRow, TrapRow, Value, Verdict};
-use session::v026g::match_kind::MatchKind;
+use session::v026g::match_kind::{MatchKind, MissionLevel};
 use srp_validate::panel::Line;
 use survarium::v026g::maps::{self, MapId};
 use survarium::v026g::match_msgs::{PlayerInput, ServerMessage, WireTime, id};
@@ -110,7 +110,7 @@ fn the_mission() -> Mission {
 fn roster(mission: &Mission, humans: usize) -> MatchSetup {
     let men = mission.cast.men();
     let mut setup = setup(humans + men.len(), missions_map());
-    setup.kind = MatchKind::Mission;
+    setup.kind = MatchKind::Mission { level: MissionLevel::default() };
     let (players, bodies) = setup.players.split_at_mut(humans);
     for player in players {
         player.profile.team = 0;
@@ -1185,7 +1185,7 @@ fn a_waves_men_come_in_one_after_the_other_at_one_entry() {
     let mut mission = with_rules(without_traps(), vec![comes]);
     mission.cast.groups.get_mut(&name("villagers")).expect("villagers").people.truncate(1);
     let entry = mission.map.points[&name("bridge")].position;
-    let setup = roster(&mission.for_players(1).expect("its level"), 1);
+    let setup = roster(&mission.clone().for_match(&mission.head.difficulties[0], 1).expect("its level"), 1);
     let mut bench = patrol_bench_of(mission, setup, open_floor());
     assert!(bench.until(3_000, plays));
     show(&mut bench, 0, None);
