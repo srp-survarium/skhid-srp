@@ -32,6 +32,8 @@ pub(super) enum Line<'a> {
         name: String,
     },
     NoFriend,
+    /// The places of the mission's named friends.
+    Named(Vec<usize>),
     /// So many seconds are left of the mission's time, and it runs.
     Time(u64),
     Hint {
@@ -117,6 +119,11 @@ impl fmt::Display for Line<'_> {
                 write!(f, "W {does} {place} {by} {call}|{name}")
             }
             Line::NoFriend => f.write_str("W - - - -|"),
+            Line::Named(places) if places.is_empty() => f.write_str("F -|"),
+            Line::Named(places) => {
+                let places: Vec<String> = places.iter().map(usize::to_string).collect();
+                write!(f, "F {}|", places.join(","))
+            }
             Line::Time(seconds) => write!(f, "N {seconds} r|"),
             Line::Hint { seconds, text } => write!(f, "H {seconds}|{text}"),
             Line::Caption {
