@@ -3,7 +3,7 @@
 use std::time::Duration;
 
 use mission::condition::{Condition, Reading};
-use mission::story::{Deed, Event, Fires, Happening, Rule, Stage, Step};
+use mission::story::{Deed, Event, Fires, Happening, Objective, Rule, Stage, Step};
 use mission::words::TaskVerb;
 use mission::{DeadEnd, Drawn, Name, Played, Seconds, Who};
 
@@ -82,6 +82,7 @@ impl<'a> Playing<'a> {
 
     pub fn go_on(mut self, now: Duration, happened: Vec<Happened>) -> Round {
         self.take_what_came(now, happened);
+        self.tick_the_counted(now);
         self.look_round(now);
         self.lose_with_the_dead(now);
         self.lose_with_the_squad(now);
@@ -295,7 +296,15 @@ impl<'a> Playing<'a> {
             Step::Cancel(clock) => {
                 self.state.clocks.remove(clock);
             }
-            Step::Objective { objective, verb } => self.tick(objective, *verb, at),
+            Step::Objective { objective, verb, why } => {
+                let is_ticked = self.tick(objective, *verb, at);
+                if let Some(why) = why
+                    && is_ticked
+                    && *verb == TaskVerb::Failed
+                {
+                    self.state.why_failed.insert(objective.clone(), why.clone());
+                }
+            }
             Step::CutRadio(site) => {
                 if self.state.cut_radios.insert(site.clone()) {
                     self.note(at, Noted::RadioCut(site.clone()));
@@ -323,15 +332,47 @@ impl<'a> Playing<'a> {
         }
     }
 
-    fn tick(&mut self, objective: &Name, verb: TaskVerb, at: Duration) {
+    /// Every open task whose count is reached is done.
+    fn tick_the_counted(&mut self, at: Duration) {
+        if self.state.end.is_some() {
+            return;
+        }
+        let is_full = |name: &Name, objective: &Objective| {
+            let count = objective.count.as_ref();
+            self.state.tasks[name] == Task::Open
+                && count.is_some_and(|tally| self.asked().number(&tally.counts) >= tally.of as f64)
+        };
+        let full = self.mission.objectives.iter().filter(|(name, objective)| is_full(name, objective));
+        let full: Vec<Name> = full.map(|(name, _)| name.clone()).collect();
+        for task in full {
+            self.tick(&task, TaskVerb::Done, at);
+        }
+    }
+
+    /// The tasks still open that a win ticks by itself.
+    fn tick_what_a_win_ticks(&mut self, at: Duration) {
+        let is_ticked = |name: &Name, objective: &Objective| {
+            objective.is_optional && objective.is_ticked_at_win && self.state.tasks[name] == Task::Open
+        };
+        let open = self.mission.objectives.iter().filter(|(name, objective)| is_ticked(name, objective));
+        let open: Vec<Name> = open.map(|(name, _)| name.clone()).collect();
+        for task in open {
+            self.tick(&task, TaskVerb::Done, at);
+        }
+    }
+
+    /// Whether the task changed.
+    fn tick(&mut self, objective: &Name, verb: TaskVerb, at: Duration) -> bool {
         let task = self.state.tasks[objective].after(verb);
-        if self.state.tasks.insert(objective.clone(), task) != Some(task) {
+        let is_changed = self.state.tasks.insert(objective.clone(), task) != Some(task);
+        if is_changed {
             let objective = objective.clone();
             self.note(at, Noted::Task { objective, task });
             if task == Task::Done {
                 self.state.moved = at;
             }
         }
+        is_changed
     }
 
     /// Goes where the rules of an event lead, and on from there while the first rules of a stage lead further.
@@ -418,8 +459,13 @@ impl<'a> Playing<'a> {
             End::Won => TaskVerb::Done,
             End::Lost(_) => TaskVerb::Failed,
         };
+        // Before the end stands: a count that was reached in this very round is still its task's.
+        self.tick_the_counted(at);
         if let Some(goal) = &self.stage().goal {
             self.tick(&goal.objective, verb, at);
+        }
+        if end == End::Won {
+            self.tick_what_a_win_ticks(at);
         }
         self.state.end = Some(end.clone());
         self.note(at, Noted::End(end));

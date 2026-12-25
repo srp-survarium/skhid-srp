@@ -38,7 +38,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use mission::condition::Condition;
-use mission::story::Step;
+use mission::story::{Step, Tally};
 use mission::{Drawn, Name, Spot};
 
 use conditions::{Asked, has_radio};
@@ -67,6 +67,7 @@ impl Run {
             stage: first.clone(),
             facts: facts.map(|fact| (fact.name.clone(), fact.start)).collect(),
             tasks: tasks.map(|task| (task.clone(), Task::Hidden)).collect(),
+            why_failed: BTreeMap::new(),
             lives: mission.targets.iter().map(|(name, target)| (name.clone(), target.lives)).collect(),
             end: None,
             cut_radios: BTreeSet::new(),
@@ -133,6 +134,11 @@ impl Run {
     /// Whether this site has a radio, and the story has not cut it.
     pub fn has_radio(&self, site: &Name) -> bool {
         has_radio(&self.mission, &self.state, site)
+    }
+
+    /// How much there is now of what a task counts.
+    pub fn count_of(&self, tally: &Tally, world: &dyn World) -> i64 {
+        self.asked(world).number(&tally.counts) as i64
     }
 
     fn asked<'a>(&'a self, world: &'a dyn World) -> Asked<'a> {

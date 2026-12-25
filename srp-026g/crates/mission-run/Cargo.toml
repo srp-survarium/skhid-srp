@@ -11,9 +11,12 @@ workspace = true
 test-support = ["dep:mission-content"]
 
 [dependencies]
+log.workspace = true
 mission.workspace = true
 mission-content = { workspace = true, optional = true }
 mission-rule = { path = "../mission-rule" }
+# The lobby's form of a player's results, and the proof that his panel spoke.
+survarium.workspace = true
 
 [dev-dependencies]
 mission = { workspace = true, features = ["test-support"] }
