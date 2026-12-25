@@ -326,17 +326,17 @@ impl<'a> Playing<'a> {
     fn enter(&mut self, stage: &Name, left: Option<&Name>, at: Duration) -> Option<Turn<'a>> {
         let chapter = self.mission.stages[stage].chapter.as_ref();
         let goes_on = chapter.is_some() && chapter == left;
-        let ends = |layer| layer == Layer::Stage || !goes_on;
+        let begins_anew = |layer| layer == Layer::Stage || !goes_on;
         self.state.stage = stage.clone();
         self.state.moved = at;
-        self.state.clocks.retain(|_, clock| !ends(clock.of));
-        self.state.fired.retain(|rule, _| !ends(rule.layer));
-        self.state.held.retain(|rule| !ends(rule.layer));
+        self.state.clocks.retain(|_, clock| !begins_anew(clock.of));
+        self.state.fired.retain(|rule, _| !begins_anew(rule.layer));
+        self.state.held.retain(|rule| !begins_anew(rule.layer));
         self.note(at, Noted::Stage(stage.clone()));
         if let Some(goal) = self.mission.goal_in(stage) {
             self.tick(&goal.objective, TaskVerb::Show, at);
         }
-        let begins: Vec<_> = self.rules().filter(|live| ends(live.at.layer)).collect();
+        let begins: Vec<_> = self.rules().filter(|live| begins_anew(live.at.layer)).collect();
         let entered = begins.iter().filter(|live| live.rule.on == Event::Entered);
         let turn = self.fire(entered.copied().collect(), Cause::Came, at);
         turn.or_else(|| self.look_back(&begins, at))
