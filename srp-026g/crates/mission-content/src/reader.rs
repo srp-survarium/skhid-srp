@@ -1,6 +1,6 @@
-use mission::condition::Condition;
+use mission::condition::{Condition, Quantity};
 
-use crate::condition::{Written, condition};
+use crate::condition::{Asked, Written, condition, counted};
 use crate::names::{Seen, Stands};
 use crate::read::{Given, Lines, Mention};
 use crate::{Fault, Unfit};
@@ -40,6 +40,12 @@ impl<'a> Reader<'a> {
     pub fn condition(&self, written: &Written) -> Condition {
         let condition = condition(written, self.names);
         condition.unwrap_or_else(|why| panic!("a condition that was looked at: {why}"))
+    }
+
+    /// What a reading that is counted asks.
+    pub fn counted(&self, reading: &str) -> Quantity {
+        let quantity = counted(&Asked::checked(reading), self.names);
+        quantity.unwrap_or_else(|why| panic!("a reading that was looked at: {why}"))
     }
 
     pub fn fault(&mut self, fault: Fault) {
