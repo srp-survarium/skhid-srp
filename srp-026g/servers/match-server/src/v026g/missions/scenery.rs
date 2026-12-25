@@ -180,7 +180,7 @@ impl LyingThings {
 
 #[cfg(test)]
 mod tests {
-    use mission::{Seconds, Text};
+    use mission::{Mission, Seconds, Text};
     use mission::shared::Prop;
     use mission::words::PropKind;
     use mission::things::{Carried, Find, Found, Named};
@@ -198,21 +198,28 @@ mod tests {
 
     /// [`with`], and each find with a name shown so.
     fn shown_as(shown: Option<ShownHow>, finds: &[(&str, Option<&str>)]) -> Drawn {
+        drawn(|mission, point| {
+            for &(thing, model) in finds {
+                let what = match model {
+                    Some(word) => {
+                        let prop = Prop { kind: PropKind::Find, model: word.to_owned(), lies: None };
+                        mission.shared.props.insert(name(word), prop);
+                        let title = Text::read(thing).expect("a text");
+                        Found::Key(Named { title, model: Some(name(word)), task: None, shown, within: None })
+                    }
+                    None => Found::Stash,
+                };
+                mission.finds.insert(name(thing), Find { at: vec![point.clone()], seconds: Seconds(1.0), what });
+            }
+        })
+    }
+
+    /// The kept mission without its finds, as `fill` changes it, given its first point, and then drawn.
+    fn drawn(fill: impl FnOnce(&mut Mission, &Name)) -> Drawn {
         let mut mission = mission::kept_mission();
         let point = mission.map.points.keys().next().expect("a point").clone();
         mission.finds.clear();
-        for &(thing, model) in finds {
-            let what = match model {
-                Some(word) => {
-                    let prop = Prop { kind: PropKind::Find, model: word.to_owned(), lies: None };
-                    mission.shared.props.insert(name(word), prop);
-                    let title = Text::read(thing).expect("a text");
-                    Found::Key(Named { title, model: Some(name(word)), task: None, shown, within: None })
-                }
-                None => Found::Stash,
-            };
-            mission.finds.insert(name(thing), Find { at: vec![point.clone()], seconds: Seconds(1.0), what });
-        }
+        fill(&mut mission, &point);
         let level = mission.head.difficulties.first().expect("a level").clone();
         mission.for_match(&level, 1).expect("the level").draw(&mut |_, _| 0)
     }
@@ -261,22 +268,21 @@ mod tests {
 
     /// The kept mission with one carried thing, shown so, at its first point.
     fn carrying(shown: Option<ShownHow>) -> Drawn {
-        let mut mission = shown_as(None, &[]);
-        let point = mission.map.points.keys().next().expect("a point").clone();
-        let case = Carried {
-            at: vec![point],
-            model: None,
-            title: None,
-            shown,
-            within: None,
-            task: None,
-            seconds: Seconds(1.0),
-            carriers: Vec::new(),
-            deliver: None,
-            strike: false,
-        };
-        mission.carried = [(name("case"), case)].into();
-        mission
+        drawn(|mission, point| {
+            let case = Carried {
+                at: vec![point.clone()],
+                model: None,
+                title: None,
+                shown,
+                within: None,
+                task: None,
+                seconds: Seconds(1.0),
+                carriers: Vec::new(),
+                deliver: None,
+                strike: false,
+            };
+            mission.carried = [(name("case"), case)].into();
+        })
     }
 
     #[test]
