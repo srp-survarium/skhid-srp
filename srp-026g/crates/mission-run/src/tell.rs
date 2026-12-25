@@ -222,6 +222,7 @@ impl Teller {
                 | Deed::Wave { .. }
                 | Deed::Order { .. }
                 | Deed::Release(_)
+                | Deed::Dismiss(_)
                 | Deed::EndFight => {}
             }
         }

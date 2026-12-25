@@ -1,7 +1,7 @@
 //! When and where a mission's people come into the match, and what became of each.
 //!
-//! Each man has a body of his own from his entry to his death, and nobody else ever gets it. The men are told by their
-//! places in the mission's list ([`mission::cast::Cast::men`]).
+//! Each man has a body from his entry to his death. If the match has none for him he waits for a dead man's ([`super::lending`]). The men
+//! are told by their places in the mission's list ([`mission::cast::Cast::men`]).
 
 use std::collections::BTreeSet;
 use std::slice;
@@ -33,6 +33,8 @@ pub enum Presence {
     Dead,
     /// He could not come into the match and never will. Nobody killed him.
     NeverCame,
+    /// The story has sent him out of it for good. Nobody killed him.
+    Dismissed,
 }
 
 /// What a world that the match trusts shows of the mission's people. The times are the match's, in milliseconds, but for
@@ -74,6 +76,10 @@ struct Member {
     trapped: BTreeSet<Name>,
     /// The point to which the story sends him, wherever he comes in. None: it names none.
     goes_to: Option<Name>,
+    /// The story is done with him. A body that he has goes out of the match when no player sees it.
+    is_dismissed: bool,
+    /// The wave that sent him goes on without him if the match has no body for him after this time.
+    body_by: Option<StoryTime>,
 }
 
 /// The waits are by the story's time; the times at which he was told to come in and came in are the match's, in milliseconds.
@@ -95,6 +101,8 @@ enum State {
     In { at: Name, since: u32 },
     Dead,
     NeverCame,
+    /// The story has sent him out, and he has no body.
+    Gone,
 }
 
 /// How the men of a wave come in.
@@ -104,13 +112,15 @@ pub struct Wave {
     pub from: Vec<Name>,
     /// So long only those will do, in milliseconds.
     pub entry_wait: u32,
+    /// For so long it waits for bodies.
+    pub body_wait: u32,
 }
 
 /// Where a man may come in besides the points where he is wanted.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Search {
-    /// Nowhere, until this time: he takes the first of those points that lets him in.
-    AsNamed { until: StoryTime },
+    /// Nowhere, until this time: he takes the first of those points that lets him in. `wait`: how long that is in all.
+    AsNamed { until: StoryTime, wait: u32 },
     /// At any entry of the map, until this time.
     Entries { until: StoryTime },
     /// At any point of the map, however long it lasts.
@@ -129,6 +139,8 @@ impl Bodies {
             is_needed: man.character.is_some_and(|own| own.needed.is_some()),
             trapped: trapped(mission, &mission.cast.groups[man.group].side),
             goes_to: None,
+            is_dismissed: false,
+            body_by: None,
             state: match begins {
                 Begins::At(point) => State::First { at: point.clone() },
                 Begins::Behind { man, stop, gap } => State::Behind {
@@ -179,6 +191,7 @@ impl Bodies {
         if is_out {
             member.is_needed = true;
             member.goes_to = goes_to;
+            member.body_by = None;
             member.state = State::looks(at, time);
         }
         is_out
@@ -191,6 +204,7 @@ impl Bodies {
         let is_out = matches!(member.state, State::Out(_));
         if is_out {
             member.is_needed = true;
+            member.body_by = Some(due.saturating_add(wave.body_wait));
             member.state = State::Sent {
                 due,
                 wave: wave.clone(),
@@ -208,8 +222,22 @@ impl Bodies {
                 let until = due.saturating_add(wave.entry_wait);
                 member.state = State::Looks {
                     at: wave.from.clone(),
-                    search: Search::AsNamed { until },
+                    search: Search::AsNamed { until, wait: wave.entry_wait },
                 };
+            }
+        }
+    }
+
+    /// The match has no body for him at this time: his search for an entry begins when it has one. A man of a wave that has
+    /// waited long enough for his does not come, unless a place is `promised` to him, which is only being emptied.
+    pub fn has_nobody_for(&mut self, man: usize, now: StoryTime, promised: bool) {
+        let member = &mut self.0[man];
+        if let State::Looks { search, .. } = &mut member.state {
+            if !promised && member.body_by.is_some_and(|body_by| now > body_by) {
+                log::info!("The mission's man {man} finds no body in time: his wave comes without him");
+                member.state = State::NeverCame;
+            } else {
+                *search = search.begun_at(now);
             }
         }
     }
@@ -226,6 +254,28 @@ impl Bodies {
         over.collect()
     }
 
+    /// He goes out of the story and comes no more. Who has no body yet waits for none; who has one keeps it until he can
+    /// go unseen ([`Bodies::leaving`]).
+    pub fn dismiss(&mut self, man: usize) {
+        let member = &mut self.0[man];
+        member.is_dismissed = true;
+        if !member.has_body() && member.state != State::Dead {
+            member.state = State::Gone;
+        }
+    }
+
+    /// Who is out of the story and still in the match.
+    pub fn leaving(&self) -> impl Iterator<Item = usize> {
+        let members = self.0.iter().enumerate();
+        let is_leaving = |member: &Member| member.is_dismissed && matches!(member.state, State::In { .. });
+        members.filter_map(move |(man, member)| is_leaving(member).then_some(man))
+    }
+
+    /// The match has taken his body from him, who was [`Bodies::leaving`].
+    pub fn has_left(&mut self, man: usize) {
+        self.0[man].state = State::Gone;
+    }
+
     /// Where he came into the match, or its games were told to let him in. None: he has no body.
     pub fn entry_of(&self, man: usize) -> Option<&Name> {
         match &self.0[man].state {
@@ -236,7 +286,8 @@ impl Bodies {
             | State::Sent { .. }
             | State::Looks { .. }
             | State::Dead
-            | State::NeverCame => None,
+            | State::NeverCame
+            | State::Gone => None,
         }
     }
 
@@ -253,9 +304,16 @@ impl Bodies {
         })
     }
 
-    /// Who comes in now, to stand there at the time `enters`: only where no player could see it.
-    pub fn round(&mut self, field: &Field, enters: u32) -> Vec<Entry> {
-        self.let_in(enters, |bodies, man| bodies.comes_in(man, field))
+    /// Who comes in now, to stand there at the time `enters`: only where no player could see it. `has_place`: whether the match has a
+    /// body for this man.
+    pub fn round(&mut self, field: &Field, has_place: &dyn Fn(usize) -> bool, enters: u32) -> Vec<Entry> {
+        self.let_in(enters, |bodies, man| bodies.comes_in(man, field).filter(|_| has_place(man)))
+    }
+
+    /// Those who are wanted in the match now.
+    pub fn wanted(&self) -> impl Iterator<Item = usize> {
+        let members = self.0.iter().enumerate();
+        members.filter(|(_, member)| matches!(member.state, State::Looks { .. })).map(|(man, _)| man)
     }
 
     /// One after the other: nobody comes in where a man of the same round does.
@@ -338,7 +396,7 @@ impl Bodies {
             State::Told { at, .. } | State::In { at, .. } => {
                 away(field, man, at).is_some_and(|gone| gone >= gap)
             }
-            State::Dead | State::NeverCame => true,
+            State::Dead | State::NeverCame | State::Gone => true,
         }
     }
 
@@ -358,6 +416,8 @@ impl Member {
     fn presence(&self) -> Presence {
         match self.state {
             State::Dead => Presence::Dead,
+            State::Gone => Presence::Dismissed,
+            _ if self.is_dismissed => Presence::Dismissed,
             State::NeverCame => Presence::NeverCame,
             State::In { .. } => Presence::Alive,
             _ if self.is_from_the_start => Presence::Alive,
@@ -377,7 +437,8 @@ impl Member {
     fn hears(&mut self, man: usize, stands: Stands, news: &News) {
         let is_settled = |time| news.settled.is_some_and(|settled| time <= settled);
         match &self.state {
-            State::Told { at, time } if stands != Stands::Nowhere => {
+            // A world from before his entry still shows the last man of his place.
+            State::Told { at, time } if stands != Stands::Nowhere && news.time >= *time => {
                 self.state = State::In {
                     at: at.clone(),
                     since: *time,
@@ -385,11 +446,11 @@ impl Member {
             }
             State::Told { at, time } if is_settled(*time) => {
                 log::warn!("The mission's man {man} was to enter at {time} ms and did not: he comes again");
-                self.state = State::looks(vec![at.clone()], news.story);
+                self.state = if self.is_dismissed { State::Gone } else { State::looks(vec![at.clone()], news.story) };
             }
             State::Looks {
                 at,
-                search: Search::AsNamed { until },
+                search: Search::AsNamed { until, .. },
             } if news.story > *until => {
                 log::info!("The mission's man {man} finds none of his wave's entries unseen: he comes by any");
                 self.state = State::looks(at.clone(), news.story);
@@ -427,6 +488,15 @@ impl State {
 }
 
 impl Search {
+    /// The same search, had it begun at this time.
+    fn begun_at(self, now: StoryTime) -> Search {
+        match self {
+            Search::AsNamed { wait, .. } => Search::AsNamed { until: now.saturating_add(wait), wait },
+            Search::Entries { .. } => Search::Entries { until: now.saturating_add(LOOKS_FOR_AN_ENTRY) },
+            Search::AnyPoint => Search::AnyPoint,
+        }
+    }
+
     fn ways(self) -> Ways {
         match self {
             Search::AsNamed { .. } => Ways::AsNamed,
@@ -594,7 +664,7 @@ mod tests {
                 sees: &|_, man| seen.contains(&man),
                 men: men.collect(),
             };
-            told(self.bodies.round(&field, self.now + 500))
+            told(self.bodies.round(&field, &|_| true, self.now + 500))
         }
     }
 
@@ -794,6 +864,7 @@ mod tests {
         let wave = Wave {
             from: vec![name("bridge"), name("log")],
             entry_wait: 20_000,
+            body_wait: 30_000,
         };
         let due = play.now + 5_000;
         assert!(play.bodies.send(0, &wave, StoryTime(due)));
@@ -809,12 +880,83 @@ mod tests {
         assert_eq!(play.round(), [at(0, "room")]);
     }
 
+    /// While the match has no body for him the time goes on without him. Once it has one he looks for an entry as if his wave had just come.
+    #[test]
+    fn a_man_who_waited_long_for_a_body_still_comes_by_the_entries_of_his_wave() {
+        let mut play = Play::with_entries(&["log", "room"]);
+        play.bodies.send(0, &Wave { from: vec![name("log")], entry_wait: 20_000, body_wait: 30_000 }, StoryTime(play.now));
+        play.bodies.waves_come(StoryTime(play.now));
+        play.seen = vec!["log"];
+        for _ in 0..200 {
+            play.bodies.has_nobody_for(0, StoryTime(play.now), false);
+            play.hear(1_000);
+        }
+        assert_eq!(play.round(), NOBODY, "the log is seen, and no other entry is his yet");
+        play.seen = Vec::new();
+        assert_eq!(play.round(), [at(0, "log")]);
+    }
+
+    #[test]
+    fn a_man_who_is_sent_out_before_he_came_waits_for_nothing() {
+        let mut play = Play::with_entries(&["log"]);
+        play.bodies.bring(0, vec![name("log")], None, StoryTime(play.now));
+        play.bodies.dismiss(0);
+        assert_eq!(play.bodies.presence(0), Presence::Dismissed);
+        assert_eq!(play.round(), NOBODY);
+        assert!(!play.bodies.bring(0, vec![name("log")], None, StoryTime(play.now)), "the story is done with him");
+    }
+
+    #[test]
+    fn a_man_who_is_sent_out_keeps_his_body_until_it_has_left_and_comes_no_more() {
+        let mut play = Play::with_entries(&["log"]);
+        play.bodies.bring(0, vec![name("log")], None, StoryTime(play.now));
+        assert_eq!(play.round(), [at(0, "log")]);
+        play.show(0, 0.0, "log");
+        play.hear(5_000);
+        assert_eq!(play.bodies.presence(0), Presence::Alive);
+
+        play.bodies.dismiss(0);
+        assert_eq!(play.bodies.presence(0), Presence::Dismissed);
+        assert!(play.bodies.has_body(0));
+        assert_eq!(play.bodies.leaving().collect::<Vec<_>>(), [0]);
+        play.bodies.has_left(0);
+        assert!(!play.bodies.has_body(0));
+        assert_eq!(play.bodies.leaving().count(), 0);
+        assert_eq!(play.bodies.presence(0), Presence::Dismissed);
+    }
+
+    #[test]
+    fn a_wave_comes_without_the_man_for_whom_the_match_finds_no_body_in_time() {
+        let mut play = Play::with_entries(&["log"]);
+        let due = StoryTime(play.now);
+        play.bodies.send(0, &Wave { from: vec![name("log")], entry_wait: 20_000, body_wait: 30_000 }, due);
+        play.bodies.waves_come(due);
+        play.bodies.has_nobody_for(0, due.saturating_add(30_000), false);
+        assert_eq!(play.bodies.presence(0), Presence::Coming);
+        play.bodies.has_nobody_for(0, due.saturating_add(30_001), true);
+        assert_eq!(play.bodies.presence(0), Presence::Coming, "a place is being emptied for him");
+        play.bodies.has_nobody_for(0, due.saturating_add(30_001), false);
+        assert_eq!(play.bodies.presence(0), Presence::NeverCame);
+        assert_eq!(play.round(), NOBODY);
+    }
+
+    #[test]
+    fn a_world_from_before_his_entry_does_not_show_a_man() {
+        let mut play = Play::with_entries(&["log"]);
+        play.bodies.bring(0, vec![name("log")], None, StoryTime(play.now));
+        assert_eq!(play.round(), [at(0, "log")]);
+        play.bodies.enters(0, play.now + 5_000);
+        let late = News { time: play.now + 1_000, story: StoryTime(play.now + 1_000), settled: None, men: vec![Stands::Dead; play.bodies.0.len()] };
+        play.bodies.hear(&late);
+        assert_eq!(play.bodies.presence(0), Presence::Coming);
+    }
+
     #[test]
     fn the_men_of_a_wave_take_the_entry_that_is_named_first() {
         let mut play = Play::begin();
         let from = vec![name("log"), name("bridge")];
         let entry_wait = 20_000;
-        play.bodies.send(0, &Wave { from, entry_wait }, StoryTime(play.now));
+        play.bodies.send(0, &Wave { from, entry_wait, body_wait: 30_000 }, StoryTime(play.now));
         play.bodies.waves_come(StoryTime(play.now));
         assert_eq!(play.round(), [at(0, "log")]);
     }

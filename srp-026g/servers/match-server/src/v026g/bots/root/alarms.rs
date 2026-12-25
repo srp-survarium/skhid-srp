@@ -86,6 +86,21 @@ impl Bots {
         Some(self.watch_of(place)?.1.counts_on(place))
     }
 
+    /// Whether a man of his group or of one that stands with it lives who does not know of the death of the man at `place`: he can still
+    /// find him, or miss him.
+    pub(crate) fn is_still_to_be_found(&self, place: Place) -> bool {
+        self.sides.iter().any(|state| {
+            let lives = |bot: &Bot| bot.scope() == state.scope && self.tracker.is_alive(bot.place);
+            state.features.alert.as_ref().is_some_and(|watch| watch.can_still_find(place)) && self.bots.iter().flatten().any(lives)
+        })
+    }
+
+    /// Where the dead man or player at `place` fell, as he was last reckoned alive. None: he lives, or has never stood anywhere.
+    pub(crate) fn fell_at(&self, place: Place) -> Option<Vec3> {
+        let dead = Some(place).filter(|&place| !self.tracker.is_alive(place))?;
+        self.tracker.body(dead)?.last_alive().map(|(_, feet)| feet)
+    }
+
     /// The bot at `place`, if it is a man of a group on watch.
     fn watch_of(&self, place: Place) -> Option<(&Bot, &Watch)> {
         let bot = self.bots.get(place)?.as_ref()?;
@@ -138,12 +153,9 @@ impl Bots {
         }
     }
 
-    /// The group of the bot at `place` lives at a site with a bell, which hangs at `at`.
-    pub(crate) fn hang_the_bell(&mut self, place: Place, at: Vec3) {
-        let Some(bot) = &self.bots[place] else {
-            return;
-        };
-        let slot = self.sides.slot_of(bot.scope());
+    /// The group `scope` lives at a site with a bell, which hangs at `at`.
+    pub(crate) fn hang_the_bell(&mut self, scope: Scope, at: Vec3) {
+        let slot = self.sides.slot_of(scope);
         if let Some(watch) = self.sides.state_mut(slot).features.alert.as_mut() {
             watch.has_bell(Signal::at(at, BELL_RUNS));
         }

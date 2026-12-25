@@ -98,6 +98,7 @@ fn with_waves() -> Mission {
         from: vec![name("bridge")],
         after: None,
         entry_wait: Seconds(20.0),
+        wait_at_most: Seconds(30.0),
         order: None,
         count: 1,
         per_player: None,

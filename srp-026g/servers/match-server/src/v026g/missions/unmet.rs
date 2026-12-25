@@ -261,7 +261,7 @@ fn in_step(mission: &Mission, step: &Step) -> Option<&'static str> {
         Deed::Hint(_) | Deed::Say { .. } | Deed::Talk(_) | Deed::Bring { .. } => None,
         Deed::Wave { order, .. } => order.as_ref().and_then(|order| in_order(mission, order)),
         Deed::Order { who: _, order } => in_order(mission, order),
-        Deed::Release(_) => None,
+        Deed::Release(_) | Deed::Dismiss(_) => None,
         Deed::EndFight => Some("end-fight"),
     }
 }
@@ -510,6 +510,7 @@ mod tests {
                 from: vec![name("bridge")],
                 after: None,
                 entry_wait: mission::Seconds(20.0),
+                wait_at_most: mission::Seconds(30.0),
                 order,
                 count: 1,
                 per_player: None,

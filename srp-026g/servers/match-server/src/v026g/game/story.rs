@@ -9,7 +9,7 @@ use std::time::Instant;
 
 use ::mission::map::Position;
 use ::mission::story::Deed;
-use ::mission::{Drawn, Mission, Name, Speaker};
+use ::mission::{Company, Drawn, Mission, Name, Speaker, Who};
 use mission_rule::Verdict;
 use srp_validate::panel::Line;
 
@@ -17,6 +17,7 @@ use survarium::v026g::lobby::{MissionPage, PanelSpoke};
 
 use super::driven::MAP_HOLD_CAP;
 use super::mission_view::reckoned;
+use super::mission::Waits;
 use super::{Game, MatchEnd, Moment};
 use crate::v026g::bots::Signal;
 use crate::v026g::missions::Presence;
@@ -322,6 +323,11 @@ impl Game {
             Deed::Hint(_) | Deed::Say { .. } | Deed::Talk(_) => {}
             Deed::Order { who, order } => self.order(&mission.cast.of(who), Some(order)),
             Deed::Release(who) => self.order(&mission.cast.of(who), None),
+            Deed::Dismiss(group) => {
+                if let Some(people) = self.own.people_mut() {
+                    people.dismiss(&mission.cast.of(&Who::Company(Company::Group(group.clone()))));
+                }
+            }
             // No mission that ends the fight is offered yet ([`crate::v026g::missions::unmet`]).
             Deed::EndFight => log::error!("Match {:#x}: the story ends the fight, which no match does yet", self.id),
             Deed::Bring { who, at: arrival } => {
@@ -329,9 +335,10 @@ impl Game {
                     people.bring(&mission.cast.of(who), arrival.as_ref(), at);
                 }
             }
-            Deed::Wave { wave, group: _, from, after, entry_wait, order, count: _, per_player: _ } => {
+            Deed::Wave { wave, group: _, from, after, entry_wait, wait_at_most, order, count: _, per_player: _ } => {
                 if let Some(people) = self.own.people_mut() {
-                    people.send(*wave, from, *after, *entry_wait, order.as_ref(), at);
+                    let waits = Waits { for_entry: *entry_wait, for_body: *wait_at_most };
+                    people.send(*wave, from, *after, waits, order.as_ref(), at);
                 }
             }
         }

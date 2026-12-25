@@ -417,6 +417,13 @@ impl BotState {
         matches!(&self.goes_by, GoesBy::Players(company) if company.ease.is_at_ease())
     }
 
+    /// The mate whom he knows by this place is gone from the match: the next one there is another man.
+    pub(crate) fn knows_no_more_of(&mut self, mate: Place) {
+        if let GoesBy::Alarm(man) = &mut self.goes_by {
+            man.knows_no_more_of(mate);
+        }
+    }
+
     pub(crate) fn is_with_the_players(&self) -> bool {
         matches!(self.goes_by, GoesBy::Players(_))
     }
@@ -891,6 +898,11 @@ impl Watch {
     fn draws_search(&mut self) -> Duration {
         let (soonest, latest) = (self.numbers.search_soonest.as_secs_f32(), self.numbers.search_latest.as_secs_f32());
         Duration::from_secs_f32(self.draws.range(soonest, latest))
+    }
+
+    /// A man of it comes in at this place.
+    pub(crate) fn is_joined_by(&mut self, man: Place) {
+        self.group.is_joined_by(man);
     }
 
     pub(crate) fn group(&mut self) -> &mut Group {

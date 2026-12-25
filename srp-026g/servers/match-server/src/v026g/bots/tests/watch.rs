@@ -5,6 +5,7 @@ use std::time::Duration;
 use mission::Span;
 use mission::map::Round as Order;
 use mission::words::{Alarm, Alert, Bark, Bracket};
+use survarium::v026g::loadouts::{BotEquipment, BotRole, BotTier, RusherKits, bot_profile};
 use survarium::v026g::match_msgs::{PlayerInput, WireTime};
 
 use super::alert::{Does, Errand, Event, Ground, Job, Kind, Known, Noise, Shot, Sign, SignKind, Task, Time, Where};
@@ -482,6 +483,7 @@ fn a_man_of_a_higher_bracket_fights_better_than_his_mate() {
 fn a_group_with_a_man_posted_on_guard_is_wary_from_the_start() {
     let mut game = Match::with_player_at(HIDDEN);
     game.bots.set_kind(FAR, Kind { starts_wary: true, ..Kind::ANY_MAN });
+    game.bots.enters(FAR);
     game.until(2_000);
     assert_eq!([GUARD, MATE, FAR].map(|man| game.level(man)), [Alert::Wary; 3]);
 }
@@ -511,14 +513,41 @@ fn a_friend_goes_calmly_while_everybody_stands_and_nobody_fights() {
     assert!(game.bots.calm_to_tell().contains(&(MATE, false)), "a player beside him has fired");
 }
 
-/// His group is on guard before any man of it has thought.
+/// His group is on guard as he comes in, before any man of it has thought, and not before that.
 #[test]
 fn nobody_goes_calmly_in_a_group_with_a_man_posted_on_guard() {
     for (starts_wary, go) in [(false, vec![(GUARD, true), (MATE, true), (FAR, true)]), (true, vec![])] {
         let mut game = Match::with_player_at(HIDDEN);
         game.bots.set_kind(FAR, Kind { starts_wary, ..Kind::ANY_MAN });
+        assert_eq!(game.bots.calm_to_tell().len(), 3);
+        game.bots.enters(FAR);
         assert_eq!(game.bots.calm_to_tell(), go);
     }
+}
+
+/// Another man of the group gets the body of the dead guard: calm, of his own kind and with no duty yet, and his group counts on him.
+#[test]
+fn the_next_man_of_a_body_has_nothing_of_the_last() {
+    let mut game = Match::with_player_at(IN_SIGHT);
+    game.bots.set_kind(GUARD, Kind { runs_to_alarm: false, ..Kind::ANY_MAN });
+    game.bots.treat(GUARD, Treated { unnoticed: true, ..Treated::default() });
+    game.bots.put_beside(GUARD, vec![MATE]);
+    game.kills(GUARD, STANDS[GUARD], Shot::Loud);
+    game.until(game.clock + 5_000);
+    assert_eq!(game.known(GUARD), Some(Known::Dead));
+
+    let kind = Kind { leaves_post: Some(Metres::of(6.0)), ..Kind::ANY_MAN };
+    let equipment = BotEquipment::of(BotTier::Low, RusherKits::default());
+    let profile = bot_profile(1, 1, BotRole::ALL[0], equipment);
+    game.bots.takes_away(GUARD);
+    let him = Seated { scope: group(), kind, treated: Treated::default(), profile: &profile, identity: None, kit: 0, seed: 1 };
+    game.bots.seat(GUARD, him).expect("a kit of the game data");
+    let bot = game.bots.bots[GUARD].as_ref().expect("a bot");
+    assert_eq!((bot.features.alert.kind(), bot.features.alert.level()), (kind, Some(Alert::Calm)));
+    assert!(bot.playing.duty.is_none() && bot.playing.beside.is_empty());
+    let view = game.bots.view(&Clock::running(game.clock, 600.0, 900.0));
+    assert_eq!(view.relations.treated(GUARD), Treated::default());
+    assert_eq!(game.known(GUARD), Some(Known::Present));
 }
 
 /// A player who stops the guard inside his two seconds has given nothing away: all that his group knows then of its enemies, to the last
@@ -1340,7 +1369,7 @@ fn the_man_who_is_left_rings_the_bell_if_nobody_stops_him() {
     const HANGS: [f32; 2] = [10.0, 32.0];
     for is_stopped in [false, true] {
         let mut game = Match::with_player_at(HIDDEN);
-        game.bots.hang_the_bell(GUARD, at(HANGS));
+        game.bots.hang_the_bell(group(), at(HANGS));
         game.until(1_000);
         game.player_fires(240.0);
         let fired = game.clock;
@@ -1371,8 +1400,8 @@ fn a_bell_raises_every_group_of_its_site() {
     for (hears, runs_to_alarm) in [(true, true), (true, false), (false, true)] {
         let mut game = Setup { apart: Some(FAR), ..Setup::with_nobody_about() }.begins();
         let bell = at([10.0, 32.0]);
-        game.bots.hang_the_bell(GUARD, bell);
-        game.bots.hang_the_bell(FAR, if hears { bell } else { at(HIDDEN) });
+        game.bots.hang_the_bell(group(), bell);
+        game.bots.hang_the_bell(Scope::of_group(Party::numbered(1), 2), if hears { bell } else { at(HIDDEN) });
         game.bots.set_kind(FAR, Kind { runs_to_alarm, ..Kind::ANY_MAN });
         game.until(1_000);
         assert_eq!([GUARD, FAR].map(|man| game.level(man)), [Alert::Calm; 2]);

@@ -276,6 +276,7 @@ fn step(reader: &mut Reader, line: Given) -> Option<Step> {
             group: line.one("at"),
         },
         StepKind::Release => Step::Deed(Deed::Release(reader.one(line, "w"))),
+        StepKind::Dismiss => Step::Deed(Deed::Dismiss(line.one("g"))),
         StepKind::Wave => Step::Deed(wave(reader, line)?),
         // Read with the "if" before them, in [`steps`].
         StepKind::If | StepKind::Else => return None,
@@ -287,7 +288,6 @@ fn step(reader: &mut Reader, line: Given) -> Option<Step> {
         | StepKind::Sound
         | StepKind::Blast
         | StepKind::Switch
-        | StepKind::Dismiss
         | StepKind::Kill
         | StepKind::Spring
         | StepKind::Pastime
@@ -323,14 +323,15 @@ fn step(reader: &mut Reader, line: Given) -> Option<Step> {
 /// Seconds that a wave waits for an entry of its own before it takes any that nobody sees.
 const ENTRY_WAIT: f64 = 20.0;
 
-/// Every man of a wave has a body of his own in the match, so the director has nothing to choose and no wait for a free
-/// body arises: `wait-at-most=` would be kept by nothing.
+/// Seconds that a wave waits for bodies before it comes with those it has.
+const WAIT_AT_MOST: f64 = 30.0;
+
 fn wave(reader: &mut Reader, line: Given) -> Option<Deed> {
     if line.at_most_one::<WaveTiming>("timing") != Some(WaveTiming::Now) {
         let form = Unfit::NotYet("wave timing=paced".to_owned());
         reader.fault(Fault::new(line.node.line, form));
     }
-    reader.not_yet_values(line, &["times", "every", "wait-at-most"]);
+    reader.not_yet_values(line, &["times", "every"]);
     let order = match line.block().at_most_once("order") {
         Some(own) => Some(order(reader, own)?),
         None => None,
@@ -344,6 +345,9 @@ fn wave(reader: &mut Reader, line: Given) -> Option<Deed> {
         entry_wait: line
             .at_most_one("entry-wait")
             .unwrap_or(Seconds(ENTRY_WAIT)),
+        wait_at_most: line
+            .at_most_one("wait-at-most")
+            .unwrap_or(Seconds(WAIT_AT_MOST)),
         order,
         count: line.one("count"),
         per_player: line.at_most_one("per-player"),
