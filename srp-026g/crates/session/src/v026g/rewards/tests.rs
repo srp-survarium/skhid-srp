@@ -4675,6 +4675,19 @@ fn a_won_missions_quiet_player_is_topped_up_to_the_floor() {
     assert!(f64::from(bob.money) < f64::from(alice.money) * pay::FLOOR_OF_MEDIAN, "{alice:?} {bob:?}");
 }
 
+/// The stashes of a mission are what it gives at random: no card is used on its screen, and none is taken.
+#[test]
+fn a_mission_takes_no_drop_card() {
+    let outcome = mission_of(0, 300_000);
+    let store = accounts(&outcome.players);
+    let card = Dictionary::shared().item_named(DROP_CARD).unwrap().dict_id;
+    let cards = store.get(10).unwrap().locked().add_item(card, 3);
+    let results = Results::new();
+    results.settle(&outcome, &store, &terms(), &mut Rng::new(3)).unwrap();
+    let used = use_card_of(&results, &store, MATCH, 10, cards, &mut Rng::new(5));
+    assert_eq!(used, Err(DropCardRefusal::Mission));
+}
+
 /// A mission can be lost on purpose, again and again: so its finishers' silver asks for eight minutes of play.
 #[test]
 fn a_lost_mission_pays_its_finishers_silver_only_after_eight_minutes() {

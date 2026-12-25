@@ -103,7 +103,7 @@
 //!   nothing paid, and takes no drop card.
 //! - **A mission** ([`MatchResult::paid_as`]): pays as a match against bots, won or lost, to the same screen,
 //!   whose rows are its players alone (`servers/srp`): nothing unless it came to its own end with its player in
-//!   it, the same quests and daily bonus, no rating. Two differences. **Won**, everyone there at its end has the
+//!   it, the same quests and daily bonus, no rating, and no drop card. Two other differences. **Won**, everyone there at its end has the
 //!   finishers' silver, the floor and a drop, however little they shot (a mission rewards slipping past), and the
 //!   bonus its story names ([`MatchResult::story_bonus`]), on the quests' row. **Lost**, it asks for actions as a
 //!   match against bots does, and pays the finishers' silver only after [`pay::MISSION_LOST_FINISH_AFTER_MS`] of
@@ -1839,7 +1839,8 @@ impl Results {
         }
         match report.paid_as {
             PaidAs::PrivateRoom => return Err(DropCardRefusal::Private),
-            PaidAs::Normal | PaidAs::WithBots | PaidAs::Mission => {}
+            PaidAs::Mission => return Err(DropCardRefusal::Mission),
+            PaidAs::Normal | PaidAs::WithBots => {}
         }
         if reward.forfeited {
             return Err(DropCardRefusal::Forfeited);
@@ -1874,6 +1875,8 @@ pub enum DropCardRefusal {
     /// A room with a PIN's match: it gives nothing
     /// ([`MatchReport::paid_as`]).
     Private,
+    /// A mission's: its stashes are what it gives at random.
+    Mission,
     /// A match against bots that did not come to its own end with the
     /// player in it: it paid nothing ([`Reward::forfeited`]).
     Forfeited,
@@ -1898,6 +1901,7 @@ impl std::fmt::Display for DropCardRefusal {
             }
             Self::Used => f.write_str("a card was used for the match already"),
             Self::Private => f.write_str("private match"),
+            Self::Mission => f.write_str("a mission"),
             Self::Forfeited => f.write_str("a match against bots not played to its end"),
             Self::NoCard => f.write_str("no drop card of the account"),
             Self::GuessedId => f.write_str(
