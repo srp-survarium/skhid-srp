@@ -1,7 +1,7 @@
 use std::ops::ControlFlow;
 
 use super::ctx::DriveCtx;
-use super::{Decision, apart, key, side_step, traps};
+use super::{Decision, Vec3, apart, key, side_step, traps};
 
 /// A step away from a teammate inside the body, or round a foe who lies fallen in the way.
 pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
@@ -22,7 +22,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
                 || over.fire
                 || using
                 || bot.reflex.throwing_or_smoking()
-                || decision.keys & (key::LEFT | key::RIGHT) != 0;
+                || decision.keys & (key::LEFT | key::RIGHT) & !away.releases != 0;
             if jump_line && !held_off {
                 bench!(super::motor::straight_jumps::add(super::motor::straight_jumps::Slot::ApartAdded));
             }
@@ -31,7 +31,9 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
             }
             let held_off = held_off || bot.motor.steering.precise.holds_line();
             let keys = decision.keys & !away.releases | away.key;
-            let to = me.feet + side_step(keys, away.key, me.yaw, tactics.clear_step_sees_lip);
+            let full = side_step(keys, away.key, me.yaw, tactics.clear_step_sees_lip);
+            let share = away.reach_m.map_or(1.0, |reach| reach / full.x.hypot(full.z));
+            let to = me.feet + Vec3::new(full.x * share, full.y, full.z * share);
             // [#2081] No step apart onto an own or noticed enemy trap (`traps::step_keeps_clear`).
             let own = bot.features.traps.field.clone();
             let noticed = bot.features.traps.react.field().clone();
