@@ -301,7 +301,7 @@ impl<E, V> Music<E, V> {
 
             (Loading { want, serial }, Event::Announced) => Loading { want: want.announced(now), serial },
             (Sounding { now: playing, until }, Event::Announced) => {
-                let want = Want { track: playing.track, until }.announced(now);
+                let want = Want { until, ..Want::new(playing.track) }.announced(now);
                 Sounding { now: playing, until: want.until }
             }
             (FadingOut { now: playing, next }, Event::Announced) => FadingOut { now: playing, next: next.announced(now) },

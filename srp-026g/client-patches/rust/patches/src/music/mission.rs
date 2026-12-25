@@ -6,7 +6,7 @@ use core::ffi::CStr;
 
 use mission_rule::{Cue, Track};
 
-use super::{Fade, Millis, Told, tell};
+use super::{Fade, Told, tell};
 use crate::mission_rule::with_rule;
 use crate::this_match::ThisMatch;
 use crate::vostok::world::{GameWorld, Playback};
