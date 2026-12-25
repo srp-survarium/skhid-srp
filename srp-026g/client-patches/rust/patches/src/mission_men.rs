@@ -1,23 +1,33 @@
 //! Patch 600: how a mission's bodies are shown. A body is lent to men of other sides and names than its profile's,
 //! and every game shows the man who lives in it: from his entry until the body's next one, so a dead one lies there
-//! as he was.
+//! as he was. Who a place shows is decided here alone: it is written where the game reads it as it goes, and told to
+//! the movies that have made something of it before.
 
-use mission_rule::{CharacterRow, PLACES, Place, State, Tables};
+use mission_rule::{CharacterRow, PLACES, Place, Side, State, Tables};
 
 use crate::this_match::{ThisMatch, Told};
 use crate::vostok::shown::{self, NAME_ROOM, Shown};
-use crate::vostok::{Context, GameCell, GameWorldUi, Lock, OptionsRead, Thread};
+use crate::vostok::{Context, GameCell, GameWorldUi, Lock, Movie, OptionsRead, Thread};
 
-/// The call of the player icons movie that renames the icon over a head.
-const RENAME: &core::ffi::CStr = c"root.set_player_icon_name";
+/// The call by which a movie is told who a place shows: its player icons, the hud's lists (the Tab list and its map)
+/// and a replay's players bar have each made a marker or a row of it by its profile.
+const TELL: &core::ffi::CStr = c"root.mission_man";
 
 type Worn = [Option<CharacterRow>; PLACES as usize];
 
 /// How each place was shown by the options that were read last: its profile's side and name.
 static PROFILES: Lock<[Option<Shown>; PLACES as usize]> = Lock::new([None; PLACES as usize]);
 
-/// Who was worn when the icons movie was last told the names.
-static TOLD: GameCell<Told<Worn>> = GameCell::new(ThisMatch::NONE);
+/// The movies that are told.
+#[derive(Clone, Copy)]
+enum Screen {
+    Icons,
+    Lists,
+    ReplayBar,
+}
+
+/// Who was worn when each of the movies was last told.
+static TOLD: [GameCell<Told<Worn>>; 3] = [const { GameCell::new(ThisMatch::NONE) }; 3];
 
 /// The options have been read: what their places are shown as before anybody wears them.
 pub fn options_read(thread: &Thread, read: Option<&OptionsRead<'_>>) {
@@ -49,17 +59,32 @@ fn worn_as(profile: Shown, character: Option<CharacterRow>, tables: &Tables) -> 
     Shown { team: character.side.team(), name }
 }
 
-/// Every frame: the icons movie, which names a place when it makes its icon, is told the names that have changed
-/// since.
-pub fn tell_names(ctx: &Context<'_>, rule: &State, tables: &Tables) {
+/// A side as the movies take it, seen from the players' (TeamSide in the movies; the game's own lists send the same).
+fn seen_as(team: u8) -> u32 {
+    if team == Side::PLAYERS.team() { 1 } else { 2 }
+}
+
+/// Every frame: each movie is told the men that have changed since it was told last, a new one every body.
+pub fn tell(ctx: &Context<'_>, rule: &State, tables: &Tables) {
     let thread = ctx.thread();
     let mut worn: Worn = [None; PLACES as usize];
     for (place, worn) in (0..PLACES).filter_map(Place::new).zip(&mut worn) {
         *worn = rule.wears(place);
     }
-    let Some(movie) = GameWorldUi::at_update_icons(ctx).and_then(|ui| ui.icons_movie()) else { return };
-    let told = TOLD.get(thread).to(thread, movie.id());
-    if told == Some(worn) {
+    let Some(ui) = GameWorldUi::at_update_icons(ctx) else { return };
+    let replay_bar = ui.game_world(thread).and_then(|world| world.replay_player());
+    let screens = [(Screen::Icons, ui.icons_movie()), (Screen::Lists, ui.hud_movie()), (Screen::ReplayBar, replay_bar)];
+    for (screen, movie) in screens {
+        if let Some(movie) = movie {
+            tell_movie(thread, &movie, &TOLD[screen as usize], &worn, tables);
+        }
+    }
+}
+
+/// `movie` is told the places whose man is another than it was told last. Not all taken: told again next frame.
+fn tell_movie(thread: &Thread, movie: &Movie<'_>, last: &GameCell<Told<Worn>>, worn: &Worn, tables: &Tables) {
+    let told = last.get(thread).to(thread, movie.id());
+    if told.as_ref() == Some(worn) {
         return;
     }
     let profiles = PROFILES.with(thread, |profiles| *profiles);
@@ -70,13 +95,13 @@ pub fn tell_names(ctx: &Context<'_>, rule: &State, tables: &Tables) {
             continue;
         }
         let Some(profile) = profiles[at] else { continue };
-        let name = worn_as(profile, worn[at], tables).name;
-        if let Ok(name) = core::ffi::CStr::from_bytes_until_nul(&name) {
-            taken &= movie.invoke_uint_text(RENAME, u32::from(place.get()), name);
+        let shown = worn_as(profile, worn[at], tables);
+        if let Ok(name) = core::ffi::CStr::from_bytes_until_nul(&shown.name) {
+            taken &= movie.invoke_uints_text(TELL, [u32::from(place.get()), seen_as(shown.team)], name);
         }
     }
     if taken {
-        TOLD.set(thread, Told::now(thread, (movie.id(), worn)));
+        last.set(thread, Told::now(thread, (movie.id(), *worn)));
     }
 }
 

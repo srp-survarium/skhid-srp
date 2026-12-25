@@ -23,6 +23,8 @@ package survarium.controls
 
       // An enemy's colour, the game's own for an enemy's name over his head (render_name 0x1F300F).
       public static const ENEMY_RGB:uint = 0xFF0000;
+      // TeamSide.ENEMY of the hud's movie.
+      private static const ENEMY_SIDE:uint = 2;
 
       // The match's objects' icons hidden (the interface forced hidden: MainTimeline.force_interface_hidden).
       protected var _objectsHidden:Boolean = false;
@@ -347,6 +349,25 @@ package survarium.controls
       {
          trace("set_player_icon_ids::",value,"length::",value.length);
          _enemyIds = value;
+      }
+      
+      // A mission's body shows another man, told on each change, maybe before its icon is made: the enemy list was
+      // made of who the places showed then (one made later has him, as does the name of an icon made later).
+      public function mission_man(place:uint, team:uint, name:String) : void
+      {
+         var at:int = this._enemyIds.indexOf(place);
+         if(at != -1)
+         {
+            this._enemyIds.splice(at,1);
+         }
+         if(team == ENEMY_SIDE)
+         {
+            this._enemyIds.push(place);
+         }
+         if(this._markers[place])
+         {
+            this._markers[place].setName(name);
+         }
       }
       
       public function set_player_team(team:uint) : void

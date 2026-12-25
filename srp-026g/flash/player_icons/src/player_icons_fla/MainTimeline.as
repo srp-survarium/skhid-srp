@@ -141,6 +141,11 @@ package player_icons_fla
          this.iconControl.set_player_icon_name(id,str);
       }
       
+      public function mission_man(place:uint, team:uint, name:String) : void
+      {
+         this.iconControl.mission_man(place,team,name);
+      }
+      
       public function set_player_icon_type(id:uint, type:uint) : void
       {
          this.iconControl.set_player_icon_type(id,type);

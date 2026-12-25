@@ -243,9 +243,9 @@ pub fn on_entered(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
-/// Every frame: what a body is called, over its head.
+/// Every frame: what the movies show of the bodies' men.
 pub fn on_update_icons(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    with_rule(ctx.thread(), |rule, tables| mission_men::tell_names(ctx, rule, tables));
+    with_rule(ctx.thread(), |rule, tables| mission_men::tell(ctx, rule, tables));
     Flow::Continue
 }
 

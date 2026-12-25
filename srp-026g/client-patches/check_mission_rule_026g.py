@@ -911,11 +911,20 @@ class Shown(Game):
                        self.text(SHOWN_PLAYERS + (place * KITS + kit) * SHOWN_SIZE + 0xF4E4)) for kit in range(KITS)]
         return of_record, of_players
 
-    def names_told(self):
-        """A frame's update of the icons over the heads: what the movie was told of their names."""
+    def men_told(self):
+        """A frame's update: what the movies were told of the bodies' men (the place, the side as seen from the players',
+        the name). The player icons' and the hud's lists are told alike."""
         kept, invoked = self.icons_fed()
         assert kept
-        return [(values[0], values[1]) for _, method, values in invoked if method == "root.set_player_icon_name"]
+        told = {}
+        for movie, method, values in invoked:
+            if method == "root.mission_man":
+                told.setdefault(movie, []).append(tuple(values))
+        if not told:
+            return []
+        icons, lists = told.values()                    # a live match has no replay's players bar
+        assert icons == lists, (icons, lists)
+        return icons
 
 
 def a_body_is_shown_as_the_man_it_wears(exe):
@@ -925,8 +934,12 @@ def a_body_is_shown_as_the_man_it_wears(exe):
     bodies = range(1, blackout.PLACE_COUNT)         # the options have no more places
     profiles = {place: game.shown(place)[0] for place in range(PLACES)}
     before = game.serialize()
-    assert game.names_told() == [(place, profiles[place][1].decode()) for place in bodies], "a new movie"
-    assert game.names_told() == [], "told once"
+    def seen(team):
+        return 1 if team == PLAYERS_TEAM else 2
+
+    assert game.men_told() == [(place, seen(profiles[place][0]), profiles[place][1].decode()) for place in bodies], \
+        "a new movie"
+    assert game.men_told() == [], "told once"
 
     worn = {}
     for time in (500, 1100):
@@ -941,14 +954,23 @@ def a_body_is_shown_as_the_man_it_wears(exe):
         for place, character in worn.items():
             team, name = int(character > 0), NAMES_OF[character]
             assert game.shown(place) == ((team, name), [(team, name)] * KITS), (place, game.shown(place))
-        assert game.names_told() == [(place, NAMES_OF[worn[place]].decode()) for place in (enters if time == 500 else [2])]
+        assert game.men_told() == [(place, seen(int(worn[place] > 0)), NAMES_OF[worn[place]].decode())
+                                   for place in (enters if time == 500 else [2])]
     assert all(game.shown(place)[0] == profiles[place] for place in (0, 3)), "nobody else's"
+
+    dead = game.shown(1)
+    game.leaves(1, 1150)                                  # the body is free: what comes late of him still names him
+    assert game.shown(1) == dead and game.men_told() == [], "until another enters it"
 
     comes_in = Shown(exe, *start)
     comes_in.load(game.serialize())
     assert [comes_in.shown(place) for place in worn] == [game.shown(place) for place in worn]
     comes_in.load(before)                                # a world from before anybody entered
     assert all(comes_in.shown(place)[0] == profiles[place] for place in worn)
+
+    game.begin(*start)                                    # the next match of the same process
+    assert all(game.shown(place)[0] == profiles[place] for place in worn), "nobody of the match before"
+    assert game.men_told() == [(place, seen(profiles[place][0]), profiles[place][1].decode()) for place in bodies]
     print("ok: a body is shown by the side and name of the man it wears, in its record, its players' controllers and "
           "names, and over its head; a loaded world shows its own")
 

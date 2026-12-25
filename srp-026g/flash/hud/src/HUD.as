@@ -1734,8 +1734,28 @@ package
          this.player_list.players.team2.text = team1;
       }
       
+      // The rows of the game's last list.
+      private var _rows:Array = [];
+
+      // A mission's body shows another man: his side (TeamSide) and name by its place (the exe, on each change).
+      // The rows were made of who the places showed then; a list made later has him.
+      public function mission_man(place:uint, team:uint, name:String) : void
+      {
+         for each(var row:Object in this._rows)
+         {
+            if(row.id == place)
+            {
+               row.team = team;
+               row.name = name;
+               this.list_set_players(this._rows);
+               return;
+            }
+         }
+      }
+
       public function list_set_players(_players:Array) : void
       {
+         this._rows = _players;
          this.player_list.players.addPlayersList(_players);
          this.tabMinimap.setPlayerNames(_players);
          this.minimap.setPlayerNames(_players);

@@ -517,18 +517,27 @@ impl Movie<'_> {
     }
 
     /// Invokes the movie's `method` with an unsigned GFx value and a string; whether the movie took it.
-    pub fn invoke_uint_text(&self, method: &CStr, number: u32, text: &CStr) -> bool {
-        let mut arguments = [const { raw::GfxValueStorage::zeroed() }; 2];
-        let [first, second] = &mut arguments;
-        let (first, second) = (first.handle(), second.handle());
-        // SAFETY: our own values; the string unmanaged, its text the caller's, alive for the call.
-        unsafe {
-            *first.kind() = GFX_UINT;
-            *first.value() = number;
-            *second.kind() = GFX_STRING;
-            second.set_text(text.as_ptr().cast::<u8>().cast_mut());
+    /// Unsigned values and then a text; whether the movie took them.
+    pub fn invoke_uints_text<const N: usize>(&self, method: &CStr, numbers: [u32; N], text: &CStr) -> bool {
+        const MOST: usize = 3;
+        const { assert!(N < MOST) };
+        let mut arguments = [const { raw::GfxValueStorage::zeroed() }; MOST];
+        let count = N + 1;
+        for (room, &number) in arguments.iter_mut().zip(&numbers) {
+            let gfx = room.handle();
+            // SAFETY: our own value.
+            unsafe {
+                *gfx.kind() = GFX_UINT;
+                *gfx.value() = number;
+            }
         }
-        self.invoke(method, &mut arguments)
+        let gfx = arguments[N].handle();
+        // SAFETY: our own value; the string unmanaged, its text the caller's, alive for the call.
+        unsafe {
+            *gfx.kind() = GFX_STRING;
+            gfx.set_text(text.as_ptr().cast::<u8>().cast_mut());
+        }
+        self.invoke(method, &mut arguments[..count])
     }
 
     /// Plain unsigned GFx values, every one (the room is sized by their
