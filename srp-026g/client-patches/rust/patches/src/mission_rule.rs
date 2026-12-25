@@ -172,16 +172,17 @@ pub fn on_place_enters(ctx: &mut Context<'_>) -> Flow<MissionRuleOnPlaceEntersEx
     Flow::Exit(MissionRuleOnPlaceEntersExit::StaysAsItIs)
 }
 
-/// A place that is to leave the match, before anything of it is done: the rule hears of it. One that has
-/// stayed out has nothing to leave, and the game's own code asks no one.
+/// A place that is to leave the match, before anything of it is done: the rule hears of it, and what health
+/// the man takes along. One that has stayed out has nothing to leave, and the game's own code asks no one.
 pub fn on_place_leaves(ctx: &mut Context<'_>) -> Flow<MissionRuleOnPlaceLeavesExit> {
     let Some(turn) = native::Turn::leaves(ctx) else { return Flow::Continue };
+    let health = if running(ctx.thread()) { turn.health() } else { None };
     MISSION.with(ctx.thread(), |mission| {
         let Some(Mission { rule, .. }) = mission else { return Flow::Continue };
         if !turn.is_in() {
             return Flow::Exit(MissionRuleOnPlaceLeavesExit::StaysAsItIs);
         }
-        rule.left(turn.place());
+        rule.left(turn.place(), health);
         Flow::Continue
     })
 }
@@ -245,19 +246,22 @@ fn move_trap(tick: &RespawnTick<'_>, trap: TrapRow, laid: bool) {
     mission_traps::change(thread, trap, point, tick.time());
 }
 
-/// The life of a body that has just entered begins where and as whom the rule says. Its entry has seen
+/// The life of a body that has just entered begins where and as whom the rule says, for one who comes back as
+/// hurt as he left. Its entry has seen
 /// to it that there is one, so a body without it is a fault of ours: the game stops.
 fn begin_life(tick: &RespawnTick<'_>, place: Place) {
     let life = MISSION.with(tick.thread(), |mission| {
         let Mission { rule, tables } = mission.as_ref()?;
-        tables.bodies().contains(place).then(|| tables.rows(rule.life(place)?))
+        tables.bodies().contains(place).then(|| Some((tables.rows(rule.life(place)?)?, rule.begins_with(place))))
     });
     let Some(life) = life else { return };
-    let begun = life.is_some_and(|(point, character)| {
+    let begun = life.filter(|((point, character), _)| {
         tick.begin_life(place.get(), character.kit.get(), point.position(), point.yaw())
     });
-    if !begun {
-        panic!("mission rule: a body in the match without a life")
+    let Some((_, health)) = begun else { panic!("mission rule: a body in the match without a life") };
+    let man = tick.world().and_then(|world| world.player(place.get()));
+    if let Some((health, man)) = health.zip(man) {
+        native::begin_with(&man, health, tick.time());
     }
 }
 
