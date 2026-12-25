@@ -17,11 +17,10 @@ package survarium.rooms
         private static const CARD_X:Number = 44;
         private static const CARD_W:Number = 372;
         // Down from the banner: the card's caption, title, facts and story, and the difficulties
-        // (lower when the story is long). The caption shares the players' caption's middle and the
-        // facts the second seat's, the title stands between seats (RowMeasure.as holds the rows).
+        // (lower when the story is long).
         private static const CAPTION:Number = 33;
-        private static const TITLE:Number = 71;
-        private static const FACTS:Number = 96;
+        private static const TITLE:Number = 65;
+        private static const FACTS:Number = 97;
         private static const STORY:Number = 119;
         private static const CHIPS:Number = 193;
         private static const CHIP_W:Number = 132;
@@ -64,16 +63,26 @@ package survarium.rooms
                 picture.y = top;
                 look._content.addChild(picture);
             }
-            // Darker under the card than under the players.
-            var shade:Shape = new Shape();
+            // Darker under the card than under the players: one gradient over both, each column on
+            // ground of its own (the card's rows are not the players').
             var across:Matrix = new Matrix();
             across.createGradientBox(w, h);
-            shade.graphics.beginGradientFill(GradientType.LINEAR, [0x05080B, 0x05080B], [0.84, 0.45], [60, 200], across);
-            shade.graphics.drawRect(0, 0, w, h);
-            shade.graphics.endFill();
-            shade.x = 1;
-            shade.y = top;
-            look._content.addChild(shade);
+            var split:int = playersX() - 20;
+            for each (var part:Array in [[0, split], [split, w - split]])
+            {
+                var shade:Shape = new Shape();
+                shade.graphics.beginGradientFill(GradientType.LINEAR, [0x05080B, 0x05080B], [0.84, 0.45], [60, 200], across);
+                shade.graphics.drawRect(part[0], 0, part[1], h);
+                shade.graphics.endFill();
+                shade.x = 1;
+                shade.y = top;
+                look._content.addChild(shade);
+            }
+        }
+
+        private function playersX():Number
+        {
+            return look._w - PLAYERS_RIGHT - PLAYERS_W;
         }
 
         private function card(room:Object, mission:Object, entry:Object, top:Number):void
@@ -88,7 +97,7 @@ package survarium.rooms
             facts.push(LocalizationData.format("st_srp_rooms_mission_time", mission.minutes),
                 mission.least == mission.most ? LocalizationData.format("st_srp_pvb_players", mission.most)
                     : LocalizationData.format("st_srp_rooms_mission_players", mission.least, mission.most));
-            look.rowText(look._content, facts.join("  ·  "), CARD_X, top + FACTS, CARD_W, 12, RoomsLook.GREY, "left", 10);
+            look.rowText(look._content, facts.join("  ·  "), CARD_X, top + FACTS, CARD_W, 14, RoomsLook.GREY, "left", 10);
             var story:TextField = look.text(look._content, "", CARD_X, top + STORY, CARD_W, 18, RoomsLook.LIGHT);
             story.multiline = true;
             story.wordWrap = true;
@@ -135,7 +144,7 @@ package survarium.rooms
 
         private function players(room:Object, top:Number):void
         {
-            var x:Number = look._w - PLAYERS_RIGHT - PLAYERS_W;
+            var x:Number = playersX();
             look.rowText(look._content, win.say("st_srp_rooms_players").toUpperCase(), x, top + CAPTION, PLAYERS_W, 13, RoomsLook.GREY);
             look.line(look._content, x, top + ROWS - 1, PLAYERS_W);
             var rows:Sprite = new Sprite();
