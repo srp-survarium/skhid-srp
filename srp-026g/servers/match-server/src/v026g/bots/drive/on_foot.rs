@@ -98,7 +98,6 @@ mod tests {
     struct Walker {
         bot: Bot,
         tuning: Tuning,
-        press: body::PressMatch,
         time: u32,
     }
 
@@ -117,10 +116,10 @@ mod tests {
             let tuning = Tuning::default();
             let mut bot = Bot::new(1, 0, Side::FIRST, None, &tuning);
             bot.playing.running = does;
-            Self { bot, tuning, press: Default::default(), time: 1_000 }
+            Self { bot, tuning, time: 1_000 }
         }
 
-        /// One tick after his last way and its no-way are forgotten.
+        /// One tick after his last way and its no-way are forgotten. What a match keeps of its one map is new: each call may bring another.
         fn goes(&mut self, tactics: &Tactics, from: Vec3, to: Vec3) -> Way {
             self.time += 60_000;
             self.bot.set_route(None, self.time);
@@ -132,7 +131,8 @@ mod tests {
             searching.new_poll(10_000, &[1, 0]);
             let mut lanes = lane_draw::TeamLanes::default();
             let crew = SideState::fresh(Side::FIRST).crew;
-            let mut shared = DriveShared { searching: &mut searching, crew, press: &mut self.press, lanes: &mut lanes };
+            let mut press = body::PressMatch::default();
+            let mut shared = DriveShared { searching: &mut searching, crew, press: &mut press, lanes: &mut lanes };
             let tick = DriveTick { me: &me, tactics, tuning: &self.tuning, time: self.time };
             let picture = threat::Picture::default();
             let decision = drive_tick_inner(&mut self.bot, tick, &view, &mut shared, &picture, &mut RouteProgressCache::default());
