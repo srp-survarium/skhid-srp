@@ -162,7 +162,7 @@ fn talk_that_moves(apart: &str) -> String {
 fn scene_that_moves(apart: &str, east: f32) -> (Bench, Landing) {
     let chat = talk_that_moves(apart);
     // The match goes on after the scene.
-    let stage = format!("on entered {{\n show chat\n }}{WAY_OUT}");
+    let stage = format!("\n on entered {{\n show chat\n }}{WAY_OUT}");
     let bell = Bell { stages: &[("talking", &stage)], cutscene: Some(("chat", &chat)), ..Bell::default() };
     let mission = bell.compiled();
     let landing = on(&mission, "tree");
