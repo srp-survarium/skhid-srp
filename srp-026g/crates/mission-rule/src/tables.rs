@@ -9,7 +9,8 @@
 //! |---|---|---|
 //! | [`TAG`] | the number of the layout of the rule's state in the match's worlds (1, [`Layout`]), the places that are bodies (3, little-endian), a bit each, the first place's the lowest | once, in every mission |
 //! | 15 | 1 to 36 points of 7 bytes: x, y and z (2 each, signed, little-endian, in steps of 2 cm), the heading (1, in 256 steps a turn) | as often as the table is long, each full but the last |
-//! | 16 | 1 to 64 characters of 1 byte: the number of the kit in the lowest 2 bits, that of the side above it | once |
+//! | 22 | 1 to 64 characters of 2 bytes: the number of the kit in the lowest 2 bits and that of the side above it, then the row of the name | once |
+//! | 23 | a name of 1 to 63 bytes of UTF-8 | once a name, up to 64, if the mission's men go by names of their own |
 //! | 17 | 1 to 24 traps of 3 bytes: the row of the point (2, little-endian), the sides it lets pass (1, a bit each, side 0's the lowest) | once, if there are any |
 //! | 18 | 1 to 8 sounds of 3 bytes: the row of the point (2, little-endian), what sounds (1) | once, if there are any |
 //! | 19 | 1 to 31 motions of 8 bytes: what the man does under it (0 stands, 1 walks, 2 crouches) and 4 if it is held and 8 if his left hand is free of his weapon; the slot of its clip, the one that is held; the slot of the way in (255: none) and its ms (2, little-endian), for one that is played once 255 and the clip's own ms; the same of the way out | as often as the table is long, each full but the last |
@@ -26,6 +27,7 @@ use match_place::PLACES;
 
 use crate::command::{CharacterRow, Life, PointRow, SOUNDS, SoundRow, TRAPS, TrapRow};
 use crate::motions::{ClipSlots, MOTIONS, Motion, MotionRow};
+use crate::names::{NAMES, NameRow, ShownName};
 use crate::places::Places;
 use crate::shots::{SHOTS, Shot, ShotRow};
 use crate::sides::{Side, Sides};
@@ -37,7 +39,8 @@ pub const TAG: u8 = 14;
 const POINTS: u8 = 15;
 /// The bytes of one character have no number of their own form: a character whose bytes mean something
 /// else gets another tag, or a recording of a match with these would be read wrongly.
-const CHARACTERS: u8 = 16;
+const CHARACTERS: u8 = 22;
+const A_NAME: u8 = 23;
 const MISSIONS_TRAPS: u8 = 17;
 const SOUNDS_THERE: u8 = 18;
 const MENS_MOTIONS: u8 = 19;
@@ -49,6 +52,7 @@ const HEAD: usize = 1 + Places::BYTES;
 const POINT_BYTES: usize = 7;
 const TRAP_BYTES: usize = 3;
 const SOUND_BYTES: usize = 3;
+const CHARACTER_BYTES: usize = 2;
 
 /// The rows of a full entry of a long table: the most whose bytes its length byte can tell.
 const fn an_entry(row_bytes: usize) -> usize {
@@ -120,17 +124,20 @@ pub struct Character {
     pub kit: Kit,
     /// Whose man he is. His place is in this side's team ([`Side::team`]).
     pub side: Side,
+    /// What he goes by, in the table of names. Where the tables have none his place keeps the name it came with.
+    pub name: NameRow,
 }
 
 impl Character {
-    fn encode(self) -> u8 {
-        self.kit.0 | self.side.get() << Kit::BITS
+    fn encode(self) -> [u8; CHARACTER_BYTES] {
+        [self.kit.0 | self.side.get() << Kit::BITS, self.name.get()]
     }
 
-    fn decode(byte: u8) -> Option<Character> {
+    fn decode([worn, name]: [u8; CHARACTER_BYTES]) -> Option<Character> {
         Some(Character {
-            kit: Kit::new(byte & ((1 << Kit::BITS) - 1))?,
-            side: Side::new(byte >> Kit::BITS)?,
+            kit: Kit::new(worn & ((1 << Kit::BITS) - 1))?,
+            side: Side::new(worn >> Kit::BITS)?,
+            name: NameRow::new(name)?,
         })
     }
 }
@@ -230,6 +237,7 @@ pub struct Tables {
     bodies: Places,
     points: Rows<Point, { PointRow::COUNT }>,
     characters: Rows<Character, { CharacterRow::COUNT }>,
+    names: Rows<ShownName, NAMES>,
     traps: Rows<Trap, { TRAPS as usize }>,
     sounds: Rows<Sound, { SOUNDS as usize }>,
     motions: Rows<Motion, { MOTIONS as usize }>,
@@ -244,6 +252,7 @@ impl Tables {
             bodies: Places::default(),
             points: Rows::none(),
             characters: Rows::none(),
+            names: Rows::none(),
             traps: Rows::none(),
             sounds: Rows::none(),
             motions: Rows::none(),
@@ -273,6 +282,16 @@ impl Tables {
             tables.traps.add(trap)?;
         }
         (!points.is_empty() && !characters.is_empty()).then_some(tables)
+    }
+
+    /// These tables with the names that the characters go by. None if there are more than [`NAMES`], or a character
+    /// goes by a row that they do not have.
+    pub fn with_names(mut self, names: &[ShownName]) -> Option<Tables> {
+        self.names = Rows::none();
+        for &name in names {
+            self.names.add(name)?;
+        }
+        names_cover(names_needed(self.characters.all().iter().copied()), names.len()).then_some(self)
     }
 
     /// These tables with the mission's sounds. None if there are more than [`SOUNDS`], or one at a point that is
@@ -335,9 +354,35 @@ impl Tables {
 
     /// What `life` names; none if a row of it is not there.
     pub fn rows(&self, life: Life) -> Option<(Point, Character)> {
-        let characters = self.characters.all();
-        let character = characters.get(usize::from(life.character.get()))?;
-        Some((self.point(life.point)?, *character))
+        let character = self.character(life.character)?;
+        Some((self.point(life.point)?, character))
+    }
+
+    /// None if the match has fewer.
+    pub fn character(&self, row: CharacterRow) -> Option<Character> {
+        self.characters.all().get(usize::from(row.get())).copied()
+    }
+
+    /// The row of the character that is just this; none if the match has no such one.
+    pub fn row_of(&self, character: Character) -> Option<CharacterRow> {
+        let row = self.characters.all().iter().position(|&one| one == character)?;
+        CharacterRow::new(u8::try_from(row).ok()?)
+    }
+
+    /// What `character` goes by; none where the tables have no names.
+    pub fn name(&self, row: NameRow) -> Option<ShownName> {
+        self.names.all().get(usize::from(row.get())).copied()
+    }
+
+    /// The row of the table of names that holds `name`.
+    pub fn name_row(&self, name: ShownName) -> Option<NameRow> {
+        let row = self.names.all().iter().position(|&one| one == name)?;
+        NameRow::new(u8::try_from(row).ok()?)
+    }
+
+    /// The names in the order of their rows.
+    pub fn names(&self) -> impl Iterator<Item = ShownName> + '_ {
+        self.names.all().iter().copied()
     }
 
     /// Where `trap` lies once it is laid, and whom it lets pass; none if the mission has fewer.
@@ -381,9 +426,13 @@ impl Tables {
             points.iter().for_each(|point| out(&point.encode()));
         }
         let characters = self.characters.all();
-        out(&[CHARACTERS, characters.len() as u8]);
+        out(&[CHARACTERS, (characters.len() * CHARACTER_BYTES) as u8]);
         for character in characters {
-            out(&[character.encode()]);
+            out(&character.encode());
+        }
+        for name in self.names.all() {
+            out(&[A_NAME, name.as_bytes().len() as u8]);
+            out(name.as_bytes());
         }
         let traps = self.traps.all();
         if !traps.is_empty() {
@@ -412,23 +461,34 @@ impl Tables {
     /// The tables whose run `block` begins with, and what follows it; none if it begins with none.
     pub fn read(block: &[u8]) -> Option<(Tables, &[u8])> {
         let mut tables = Tables::none();
-        let (layout, bodies, player_rows, rest) = walk(
-            block,
-            |point| tables.points.add(point),
-            |character| tables.characters.add(character),
-            |trap| tables.traps.add(trap),
-            |sound| tables.sounds.add(sound),
-            |motion| tables.motions.add(motion),
-            |shot| tables.shots.add(shot),
-        )?;
+        let (layout, bodies, player_rows, rest) = walk(block, |row| match row {
+            Row::Point(point) => tables.points.add(point),
+            Row::Character(character) => tables.characters.add(character),
+            Row::Name(name) => tables.names.add(name),
+            Row::Trap(trap) => tables.traps.add(trap),
+            Row::Sound(sound) => tables.sounds.add(sound),
+            Row::Motion(motion) => tables.motions.add(motion),
+            Row::Shot(shot) => tables.shots.add(shot),
+        })?;
         Some((Tables { layout, bodies, player_rows, ..tables }, rest))
     }
 
     /// What follows the run that `block` begins with, for whoever has no room for the tables; none
     /// where [`read`](Self::read) finds none.
     pub fn skip(block: &[u8]) -> Option<&[u8]> {
-        walk(block, |_| Some(()), |_| Some(()), |_| Some(()), |_| Some(()), |_| Some(()), |_| Some(())).map(|(.., rest)| rest)
+        walk(block, |_| Some(())).map(|(.., rest)| rest)
     }
+}
+
+/// A row of one of the tables' run.
+enum Row {
+    Point(Point),
+    Character(Character),
+    Name(ShownName),
+    Trap(Trap),
+    Sound(Sound),
+    Motion(Motion),
+    Shot(Shot),
 }
 
 /// Hands on the rows of the run that `block` begins with, and gives its layout, its bodies, how many rows its players
@@ -436,33 +496,40 @@ impl Tables {
 /// None if it begins with no run, or as soon as a row is not taken.
 fn walk(
     block: &[u8],
-    mut point: impl FnMut(Point) -> Option<()>,
-    mut character: impl FnMut(Character) -> Option<()>,
-    mut trap: impl FnMut(Trap) -> Option<()>,
-    mut sound: impl FnMut(Sound) -> Option<()>,
-    mut motion: impl FnMut(Motion) -> Option<()>,
-    mut shot: impl FnMut(Shot) -> Option<()>,
+    mut take: impl FnMut(Row) -> Option<()>,
 ) -> Option<(Layout, Places, Option<NonZeroU8>, &[u8])> {
     let (head, rest) = entry(block, TAG)?;
     let (&layout, bodies) = head.split_first()?;
     let layout = Layout::of(layout)?;
     let bodies = Places::decode(bodies.try_into().ok()?)?;
-    let (count, rest) = long(rest, POINTS, |bytes| point(Point::decode(bytes)))?;
-    let (characters, rest) = entry(rest, CHARACTERS)?;
-    for &byte in characters {
-        character(Character::decode(byte)?)?;
-    }
-    let fit = (1..=PointRow::COUNT).contains(&count)
-        && (1..=CharacterRow::COUNT).contains(&characters.len());
-    if !fit {
+    let (count, rest) = long(rest, POINTS, |bytes| take(Row::Point(Point::decode(bytes))))?;
+    let (characters, mut rest) = entry(rest, CHARACTERS)?;
+    let characters = rows::<CHARACTER_BYTES>(characters, CharacterRow::COUNT as u8)?;
+    if !(1..=PointRow::COUNT).contains(&count) {
         return None;
     }
-    let mut rest = rest;
+    // The names that the characters go by, at least.
+    let mut needed = 0;
+    for &bytes in characters {
+        let one = Character::decode(bytes)?;
+        needed = needed.max(names_needed([one]));
+        take(Row::Character(one))?;
+    }
+    let mut names = 0;
+    while rest.first() == Some(&A_NAME) {
+        let (bytes, after) = entry(rest, A_NAME)?;
+        names += 1;
+        take(Row::Name(ShownName::of_bytes(bytes)?))?;
+        rest = after;
+    }
+    if !names_cover(needed, names) {
+        return None;
+    }
     if let Some((bytes, after)) = entry(rest, MISSIONS_TRAPS) {
         for &bytes in rows::<TRAP_BYTES>(bytes, TRAPS)? {
             let one = Trap::decode(bytes)?;
             (usize::from(one.point.get()) < count).then_some(())?;
-            trap(one)?;
+            take(Row::Trap(one))?;
         }
         rest = after;
     } else if rest.first() == Some(&MISSIONS_TRAPS) {
@@ -472,13 +539,13 @@ fn walk(
         for &bytes in rows::<SOUND_BYTES>(bytes, SOUNDS)? {
             let one = Sound::decode(bytes)?;
             (usize::from(one.point.get()) < count).then_some(())?;
-            sound(one)?;
+            take(Row::Sound(one))?;
         }
         rest = after;
     } else if rest.first() == Some(&SOUNDS_THERE) {
         return None;
     }
-    let (motions, rest) = long(rest, MENS_MOTIONS, |bytes| motion(Motion::decode(bytes)?))?;
+    let (motions, rest) = long(rest, MENS_MOTIONS, |bytes| take(Row::Motion(Motion::decode(bytes)?)))?;
     if motions > usize::from(MOTIONS) {
         return None;
     }
@@ -488,7 +555,7 @@ fn walk(
         let one = Shot::decode(bytes)?;
         shots += 1;
         (shots <= SHOTS && one.points().all(|point| usize::from(point.get()) < count)).then_some(())?;
-        shot(one)?;
+        take(Row::Shot(one))?;
         rest = after;
     }
     let mut player_rows = None;
@@ -501,6 +568,17 @@ fn walk(
         rest = after;
     }
     Some((layout, bodies, player_rows, rest))
+}
+
+/// Whether a table of so many names has the name of each of these characters. A table without names says nothing
+/// of them: every place keeps its own.
+fn names_cover(needed: usize, names: usize) -> bool {
+    names == 0 || needed <= names
+}
+
+/// The rows that the table of names of these characters has to have.
+fn names_needed(characters: impl IntoIterator<Item = Character>) -> usize {
+    characters.into_iter().map(|one| usize::from(one.name.get()) + 1).max().unwrap_or(0)
 }
 
 /// A run of players' rows: at least one, a player's each at most, and all of them points of the table.
@@ -564,6 +642,7 @@ mod tests {
         Character {
             kit: Kit::new(kit).unwrap(),
             side: Side::new(side).unwrap(),
+            name: NameRow::default(),
         }
     }
 
@@ -725,11 +804,11 @@ mod tests {
         let bell = Sound { point: PointRow::new(36).unwrap(), kind: SoundKind::Bell };
         let tables = tables.with_sounds(&[bell]).unwrap().with_motions(&motions()).unwrap();
         let run = run(&tables);
-        assert_eq!(run[..8], [14, 4, 11, 0b10, 0b10, 0b1000, 15, 252]);
+        assert_eq!(run[..8], [14, 4, 14, 0b10, 0b10, 0b1000, 15, 252]);
         let after_the_full_entry = [
             [15, 7].as_slice(),
             &[50, 0, 0xFF, 0xFF, 0x98, 0x3A, 0xC0],
-            &[16, 2, 0, 0x16],
+            &[22, 4, 0, 0, 0x16, 0],
             &[17, 6, 36, 0, 0x21, 1, 0, 0],
             &[18, 3, 36, 0, 1],
             &[19, 24, 0, 0, 0xFF, 0xDC, 5, 0xFF, 0, 0],
@@ -808,19 +887,43 @@ mod tests {
     #[test]
     fn a_character_is_its_kit_and_its_side() {
         for (kit, side, byte) in [(0, 0, 0x00), (2, 0, 0x02), (1, 3, 0x0D), (2, 7, 0x1E)] {
-            let character = character(kit, side);
-            assert_eq!(character.encode(), byte);
-            assert_eq!(Character::decode(byte), Some(character));
+            let character = Character { name: NameRow::new(5).unwrap(), ..character(kit, side) };
+            assert_eq!(character.encode(), [byte, 5]);
+            assert_eq!(Character::decode([byte, 5]), Some(character));
         }
-        let read = (0..=u8::MAX).filter_map(Character::decode);
+        let read = (0..=u8::MAX).filter_map(|byte| Character::decode([byte, 0]));
         assert_eq!(read.count(), 3 * usize::from(Side::COUNT));
+    }
+
+    #[test]
+    fn the_names_come_through_the_run_and_each_character_goes_by_one_of_them() {
+        let names = ["Вартовий", "Soldier"].map(|name| ShownName::new(name).unwrap());
+        let soldier = Character { name: NameRow::new(1).unwrap(), ..character(0, 4) };
+        let tables = Tables::of(bodies(), &[point(0.0, 0.0)], &[character(0, 1), soldier], &[]).unwrap();
+        assert_eq!(tables.clone().with_names(&names[..1]), None, "the soldier's name is not there");
+        let tables = tables.with_names(&names).unwrap();
+        let bytes = run(&tables);
+        let (read, rest) = Tables::read(&bytes).unwrap();
+        assert_eq!((&read, rest), (&tables, &[][..]));
+        assert_eq!(read.row_of(soldier), CharacterRow::new(1));
+        assert_eq!(read.name(soldier.name), Some(names[1]));
+        assert_eq!(read.name_row(names[0]), Some(NameRow::default()));
+        let renamed = read.clone().with_names(&[names[1], names[0]]).unwrap();
+        assert_eq!(renamed.names().collect::<Vec<_>>(), [names[1], names[0]], "for those who read another language");
+        assert_eq!(renamed.row_of(soldier), CharacterRow::new(1), "the rows stay");
     }
 
     #[test]
     fn what_no_tables_write_is_no_run() {
         let bodies = || vec![14, 4, Layout::NOW.number(), 2, 0, 0];
         let points = |count: usize| [vec![15, (count * 7) as u8], vec![0; count * 7]].concat();
-        let characters = |rows: &[u8]| [&[16, rows.len() as u8], rows].concat();
+        // each row of one byte here is a character of the first name
+        let characters = |rows: &[u8]| {
+            let rows: Vec<u8> = rows.iter().flat_map(|&worn| [worn, 0]).collect();
+            [&[22, rows.len() as u8], rows.as_slice()].concat()
+        };
+        let named = |rows: &[u8]| [&[22, rows.len() as u8], rows].concat();
+        let a_name = |name: &[u8]| [&[23, name.len() as u8], name].concat();
         let traps = |rows: &[u8]| [&[17, rows.len() as u8], rows].concat();
         let sounds = |rows: &[u8]| [&[18, rows.len() as u8], rows].concat();
         let motions = |rows: &[u8]| [&[19, rows.len() as u8], rows].concat();
@@ -882,6 +985,34 @@ mod tests {
             (
                 "a side that no mission has",
                 vec![bodies(), points(1), characters(&[0, 0x20])],
+            ),
+            (
+                "half a character",
+                vec![bodies(), points(1), named(&[0, 0, 0])],
+            ),
+            (
+                "a name row that no table has",
+                vec![bodies(), points(1), named(&[0, 64])],
+            ),
+            (
+                "a character whose name the names do not have",
+                vec![bodies(), points(1), named(&[0, 1]), a_name(b"Guard")],
+            ),
+            (
+                "an empty name",
+                vec![bodies(), points(1), characters(&[0]), a_name(b"")],
+            ),
+            (
+                "a name that is no UTF-8",
+                vec![bodies(), points(1), characters(&[0]), a_name(&[0xFF])],
+            ),
+            (
+                "a name with a zero",
+                vec![bodies(), points(1), characters(&[0]), a_name(b"a\0")],
+            ),
+            (
+                "a name too long",
+                vec![bodies(), points(1), characters(&[0]), a_name(&[b'n'; 64])],
             ),
             (
                 "an entry of no trap",

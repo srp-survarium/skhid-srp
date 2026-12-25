@@ -326,7 +326,7 @@ impl Walkers {
         let (scopes, later, relations) = match &formed.beyond {
             Beyond::Mission { drawn, men_at_start: men, .. } => {
                 let groups = missions::bots::groups(&drawn.cast).into_iter().map(|group| missions::bots::scope_of(&drawn.cast, group));
-                let relations = missions::bots::relations(&drawn.cast, men, &sides);
+                let relations = missions::bots::relations(&drawn.cast);
                 (missions::bots::scopes(&drawn.cast, men, &sides), groups.collect(), relations)
             }
             Beyond::Plain | Beyond::Range(_) => (sides.into_iter().map(Scope::whole).collect(), Vec::new(), Relations::default()),
