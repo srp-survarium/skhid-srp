@@ -275,7 +275,7 @@ fn in_step(mission: &Mission, step: &Step) -> Option<&'static str> {
         Deed::Hint(_) | Deed::Say { .. } | Deed::Talk(_) | Deed::Bring { .. } => None,
         Deed::Wave { order, .. } => order.as_ref().and_then(|order| in_order(mission, order)),
         Deed::Order { who: _, order } => in_order(mission, order),
-        Deed::Release(_) | Deed::Dismiss(_) | Deed::EndFight => None,
+        Deed::Release(_) | Deed::Dismiss(_) | Deed::EndFight | Deed::Door { .. } => None,
     }
 }
 

@@ -15,7 +15,7 @@ use mission_rule::tables::{Kit, Point};
 use mission_rule::{CalmPace, ClipSlots, Comes, Command, Entry, Fault, PLACES, Place, Playing, State, Stepped, Tables, TrapRow};
 use srp_validate::world::Stored;
 
-use crate::{mission_restart, mission_traps};
+use crate::{mission_doors, mission_restart, mission_traps};
 use crate::vostok::artefact_hunt::RespawnTick;
 use crate::vostok::log::{self, Piece::{Dec, Text}};
 use crate::vostok::types::GameTime;
@@ -268,6 +268,7 @@ pub fn on_respawn_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
     } else if checkpoint {
         mission_restart::stand_up(&tick, &rule);
     }
+    mission_doors::on_tick(&tick);
     Flow::Continue
 }
 

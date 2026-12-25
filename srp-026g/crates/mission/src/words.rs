@@ -168,7 +168,7 @@ words! {
 
     /// What a model is for.
     PropKind in "prop-kind" {
-        Carried = "carried", Hand = "hand", Find = "find",
+        Carried = "carried", Hand = "hand", Find = "find", Target = "target",
     }
 
     /// What a step can switch.

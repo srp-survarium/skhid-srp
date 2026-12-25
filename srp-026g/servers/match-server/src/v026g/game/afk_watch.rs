@@ -10,7 +10,7 @@ use survarium::v026g::match_msgs::rules;
 use survarium::v026g::match_msgs::snapshot::{self, event};
 
 use super::afk::{Deeds, Presence, RemoveReason, WatchAction};
-use super::{Game, IdleRemoved, Stage, afk, farewell_tick, send};
+use super::{Game, IdleRemoved, PutOut, Stage, afk, farewell_tick, send};
 
 /// A player's alive or dead is read from the newest trusted world while
 /// that world is at most this far behind the match clock (worlds come
@@ -132,6 +132,11 @@ impl Game {
         }
     }
 
+    /// The players put out of the mission since the last call (`ResultsSink::put_out`).
+    pub fn take_put_out(&mut self) -> Vec<PutOut> {
+        std::mem::take(&mut self.put_out)
+    }
+
     /// The players removed as idle since the last call: the lobby's chat
     /// says so (`ResultsSink::idle_removed`).
     pub fn take_idle_removed(&mut self) -> Vec<IdleRemoved> {
@@ -144,13 +149,10 @@ impl Game {
     /// as at the end), which closes the match on it. The chat is told once
     /// (`take_idle_removed`).
     fn remove_idle(&mut self, index: usize, reason: RemoveReason, now: Instant) {
-        let clock = self.clock(now);
+        if self.peers[index].as_ref().is_none_or(|peer| peer.stage == Stage::Gone) {
+            return;
+        }
         let vs_bots = self.formed.kind.vs_bots();
-        let place = self
-            .formed
-            .places
-            .get(index)
-            .map(|place| (place.account_id, place.name.clone()));
         let mission = matches!(self.formed.kind, MatchKind::Mission { .. });
         let why = match reason {
             RemoveReason::NoInput { limit } if mission => format!(
@@ -178,31 +180,26 @@ impl Game {
                 self.deaths(index)
             ),
         };
-        let Some(peer) = self.peers[index].as_mut() else {
-            return;
-        };
-        if peer.stage == Stage::Gone {
-            return;
+        log::info!("Match {:#x}: player {index} {why}; removed as a player who leaves", self.id);
+        if let Some((account_id, name)) = self.send_away(index, now) {
+            self.idle_removed.push(IdleRemoved { match_id: self.id, account_id, name, vs_bots });
         }
-        log::info!(
-            "Match {:#x}: player {index} {why}; removed as a player who leaves",
-            self.id
-        );
-        let message = ServerMessage::PlayerLeft {
-            tick: farewell_tick(peer, clock),
-            player: index as u8,
-        };
+    }
+
+    /// The player at `index` is out of the match as a player who leaves by its own word (0xE0) is, its place given up
+    /// (`take_quits`), and its game told it left (0xEA with its own index, as at the end), which closes the match on
+    /// it. Gives the account and the name of who had the place; none if nobody was there to send away.
+    pub(super) fn send_away(&mut self, index: usize, now: Instant) -> Option<(u32, String)> {
+        let clock = self.clock(now);
+        let place = self.formed.places.get(index).map(|place| (place.account_id, place.name.clone()));
+        let peer = self.peers[index].as_mut().filter(|peer| peer.stage != Stage::Gone)?;
+        let message = ServerMessage::PlayerLeft { tick: farewell_tick(peer, clock), player: index as u8 };
         peer.farewell = send(peer, &message).map(|serial| (serial, message));
-        if let Some((account_id, name)) = place {
+        if let Some((account_id, _)) = place {
             self.quits.push((peer.session_id, account_id));
-            self.idle_removed.push(IdleRemoved {
-                match_id: self.id,
-                account_id,
-                name,
-                vs_bots,
-            });
         }
         self.give_up(index);
         self.leave(index, now);
+        place
     }
 }

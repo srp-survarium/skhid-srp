@@ -37,6 +37,7 @@ pub fn compile(sources: &Sources, game: &dyn GameData) -> Result<Mission, Vec<Fi
         targets: things::targets(&mut definitions),
         finds,
         effects: things::effects(&mut definitions),
+        doors: things::doors(&mut definitions),
         objectives: story::objectives(&mut definitions),
         stages: story::stages(&mut definitions, &chapters),
         chapters,
@@ -56,6 +57,10 @@ pub fn compile(sources: &Sources, game: &dyn GameData) -> Result<Mission, Vec<Fi
         });
     }
     definitions.finish()?;
+    let doors = rules::doors_of_mission(&mission, sources);
+    if !doors.is_empty() {
+        return Err(doors);
+    }
     match rules::without_bodies(&mission) {
         Some(slip) => {
             let head = sources.head_file();

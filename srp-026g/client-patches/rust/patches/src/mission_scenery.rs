@@ -31,6 +31,9 @@ const fn models(kind: SceneryKind) -> [Option<&'static CStr>; STATES] {
         SceneryKind::Papers => [Some(c"props/mission/papers"), None],
         SceneryKind::Pass => [Some(c"props/mission/pass"), None],
         SceneryKind::Key => [Some(c"props/mission/key"), None],
+        // What fire hurts stands broken in its second state.
+        SceneryKind::Relay => [Some(c"props/mission/relay"), Some(c"props/mission/relay_wrecked")],
+        SceneryKind::Radio => [Some(c"props/mission/radio"), Some(c"props/mission/radio_wrecked")],
         // The map's own lamp is there; a fire's logs are the map's too.
         SceneryKind::Lamp | SceneryKind::Fire | SceneryKind::Smoke => [None, None],
     }
@@ -94,7 +97,12 @@ fn effects(thread: &Thread) -> [Option<WantedEffect>; ROWS] {
                 let effect = match scenery.kind {
                     SceneryKind::Fire => Effect::Fire,
                     SceneryKind::Smoke => Effect::Smoke,
-                    SceneryKind::Papers | SceneryKind::Pass | SceneryKind::Key | SceneryKind::Lamp => return None,
+                    SceneryKind::Papers
+                    | SceneryKind::Pass
+                    | SceneryKind::Key
+                    | SceneryKind::Relay
+                    | SceneryKind::Radio
+                    | SceneryKind::Lamp => return None,
                 };
                 Some(WantedEffect { effect, at: WorldPoint::parse(point.position())? })
             });

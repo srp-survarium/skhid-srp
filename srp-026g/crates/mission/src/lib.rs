@@ -69,6 +69,7 @@ pub struct Mission {
     /// The stashes, documents and keys.
     pub finds: BTreeMap<Name, things::Find>,
     pub effects: BTreeMap<Name, things::Effect>,
+    pub doors: BTreeMap<Name, things::Door>,
     pub objectives: BTreeMap<Name, story::Objective>,
     pub stages: BTreeMap<Name, story::Stage>,
     /// By the folder of their stages.

@@ -9,21 +9,23 @@
 //! - a trap is one place of a trap of the mission: the traps in the order of their names, and each one's places as its file
 //!   has them;
 //! - a sound is the bell of a site: in the order of the sites' names, one that several sites have once;
-//! - a motion is one of the mission's shared ones that the game has clips for ([`super::motions`]).
+//! - a motion is one of the mission's shared ones that the game has clips for ([`super::motions`]);
+//! - a row of scenery is a find or a target that has a model ([`super::scenery`]), or after them a lamp, a fire or a
+//!   smoke ([`super::effects`]).
 
 use std::fmt;
 
 use mapdata::Vec3;
 
-use mission::map::{Map, Point as MapPoint};
-use mission::{Drawn, Mission, Name};
+use mission::map::{Map, Point as MapPoint, Position};
+use mission::{Degrees, Drawn, Mission, Name, things};
 use mission_rule::tables::{Character, Kit, Point, Trap};
 use mission_rule::{
-    CharacterRow, Life, MOTIONS, Places, PointRow, SCENERY, SOUNDS, Side, Sides, Sound, SoundKind, SoundRow, TRAPS, Tables, TrapRow,
+    CharacterRow, DOORS, Door, DoorRow, Life, MOTIONS, Places, PointRow, SCENERY, SOUNDS, Side, Sides, Sound, SoundKind, SoundRow, TRAPS, Tables, TrapRow,
 };
 use survarium::v026g::match_msgs::static_info::MatchProfile;
 
-use super::{bots, motions, scenery};
+use super::{bots, effects, motions, scenery};
 
 /// The characters that a life can name, in the order of their rows.
 fn characters() -> impl Iterator<Item = Character> {
@@ -55,10 +57,18 @@ pub enum Unfit {
     Motions(usize),
     /// A find that lies at a point that the map has not, or whose model no game can show.
     Find(Name),
-    /// An effect at a point that the map has not.
+    /// More finds with a model than a match's table has rows for.
+    Finds(usize),
+    /// A target's model that the game has not, or one at a point that the map has not.
+    Model(Name),
+    /// A lamp, a fire or a smoke at a point that the map has not.
     Effect(Name),
-    /// More finds with a model and effects than a match's table has rows for.
+    /// More shown things than a match's table has room for, in all or of those that fire hurts.
     Scenery(usize),
+    /// Its point has no leaf of the map in reach, or the leaf is one that no game can be told.
+    Door(Name),
+    /// More doors than a match has.
+    Doors(usize),
 }
 
 /// The tables of a match that plays the mission so, which has no bodies yet: which of its places they are is each
@@ -103,8 +113,12 @@ pub fn tables_of(mission: &Drawn) -> Result<Tables, Unfit> {
     };
     let sounds = bells.iter().map(sound).collect::<Result<Vec<Sound>, Unfit>>()?;
     let tables = tables.with_sounds(&sounds).ok_or(Unfit::Bells(sounds.len()))?;
-    let shown: Vec<_> = scenery::rows_of(mission)?.into_iter().map(|(_, row)| row).collect();
+    let lying = scenery::rows_of(mission)?.into_iter().map(|(_, row)| row);
+    let targets = scenery::target_rows(mission)?;
+    let shown: Vec<_> = lying.chain(targets).chain(effects::effect_rows(mission)?).collect();
     let tables = tables.with_scenery(&shown).ok_or(Unfit::Scenery(shown.len()))?;
+    let doors = doors_of(mission)?;
+    let tables = tables.with_doors(&doors).ok_or(Unfit::Doors(doors.len()))?;
     let motions = motions::rows_of(&mission.shared.motions);
     tables.with_motions(&motions).ok_or(Unfit::Motions(motions.len()))
 }
@@ -142,6 +156,35 @@ fn traps_of(mission: &Drawn) -> Result<Vec<Trap>, Unfit> {
         return Err(Unfit::Traps(traps.len()));
     }
     Ok(traps)
+}
+
+/// The mission's doors, in the order of their names.
+fn doors_of(mission: &Mission) -> Result<Vec<Door>, Unfit> {
+    let told_door = |door: &things::Door| {
+        let leaf = mission.map.leaves[door.leaf(&mission.map)?];
+        // The game's heading goes the other way round than a compass.
+        let pose = |place: Position, heading: Degrees| {
+            let place = [place.x, place.y, place.z].map(|metres| metres as f32);
+            Point::at(place, -heading.0.to_radians() as f32)
+        };
+        Some(Door {
+            hinge: pose(leaf.hinge, leaf.shut)?,
+            shut: pose(leaf.middle(false), leaf.shut)?,
+            open: pose(leaf.middle(true), leaf.open)?,
+            high: u8::try_from((leaf.height.0 / f64::from(Door::HEIGHT_STEP_M)).round() as i64).ok()?,
+            starts_open: door.starts_open,
+        })
+    };
+    let doors = mission.doors.iter().map(|(name, door)| {
+        told_door(door).ok_or_else(|| Unfit::Door(name.clone()))
+    });
+    doors.collect()
+}
+
+/// The row of the tables that this door of the mission is.
+pub(crate) fn row_of_door(mission: &Mission, door: &Name) -> Option<DoorRow> {
+    let row = mission.doors.keys().position(|name| name == door)?;
+    DoorRow::new(u8::try_from(row).ok()?)
 }
 
 /// The traps that lie in a mission's match from its start: all of them.
@@ -209,7 +252,14 @@ impl fmt::Display for Unfit {
                 write!(f, "its traps have {count} places, and a match has {TRAPS} traps")
             }
             Unfit::Bell(point) => write!(f, "a bell hangs at the point '{point}', which its map has not"),
+            Unfit::Model(prop) => {
+                write!(f, "the game has no model for the target's prop '{prop}', or its map not the point")
+            }
+            Unfit::Effect(name) => write!(f, "the effect '{name}' is at a point that its map has not"),
+            Unfit::Scenery(count) => write!(f, "it has {count} shown things, more than a match has room for"),
             Unfit::Bells(count) => write!(f, "its sites have {count} bells, and a match has {SOUNDS} sounds"),
+            Unfit::Door(name) => write!(f, "the door '{name}' has no leaf of its map near its point, or one that no game can be told"),
+            Unfit::Doors(count) => write!(f, "it has {count} doors, and a match has {DOORS}"),
             Unfit::Motions(count) => write!(
                 f,
                 "its shared motions are {count} with a clip of the game's, and a match has room for {MOTIONS}: take out those that \
@@ -219,11 +269,7 @@ impl fmt::Display for Unfit {
                 f,
                 "the find '{name}' lies at a point that its map has not, or its model is none of 'papers', 'pass' and 'key'"
             ),
-            Unfit::Effect(name) => write!(f, "the effect '{name}' is at a point that its map has not"),
-            Unfit::Scenery(count) => write!(
-                f,
-                "its finds with a model and its effects are {count}, and a match has room for {SCENERY}"
-            ),
+            Unfit::Finds(count) => write!(f, "{count} of its finds have a model, and a match has room for {SCENERY}"),
         }
     }
 }
@@ -295,6 +341,7 @@ mod tests {
             areas: Default::default(),
             routes: Default::default(),
             sites: Default::default(),
+            leaves: Default::default(),
         }
     }
 
