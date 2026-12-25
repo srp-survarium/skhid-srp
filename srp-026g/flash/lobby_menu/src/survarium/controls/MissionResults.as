@@ -1,0 +1,532 @@
+package survarium.controls
+{
+   import flash.display.Bitmap;
+   import flash.display.BitmapData;
+   import flash.display.DisplayObject;
+   import flash.display.Loader;
+   import flash.display.Shape;
+   import flash.display.Sprite;
+   import flash.external.ExternalInterface;
+   import flash.filters.GlowFilter;
+   import flash.geom.ColorTransform;
+   import flash.geom.Rectangle;
+   import flash.text.TextField;
+   import flash.text.TextFormat;
+   import flash.utils.getDefinitionByName;
+   import survarium.Picture;
+   import survarium.data.LocalizationData;
+   import survarium.rooms.MapPictures;
+   import survarium.rooms.RoomsText;
+
+   // A mission's part of the results screen: the mission and its map under the plate, its objectives with
+   // their states, the time and the restarts (docs/notes/mission_report.md). The screen asks the game for
+   // its match's report and the game answers before the call returns (`head`, then `task` for each);
+   // without one the screen stays as it is.
+   public class MissionResults extends Sprite
+   {
+      private static const LIGHT:uint = 0xE8EEF2;
+      private static const GREY:uint = 0xA9B6BF;
+      private static const DIM:uint = 0x84939E;
+      private static const RED:uint = 0xF0705F;
+
+      // The screen's places, in its units.
+      private static const BANNER:Rectangle = new Rectangle(4,8,1189,218);
+      private static const PICTURE_TOP:Number = 150;
+      private static const COLUMN:Number = 322;
+      private static const WIDTH:Number = 254;
+      private static const HEADING:Number = 236;
+      private static const FIRST_ROW:Number = 275;
+      // The list ends by here: the time and the restarts stand under it.
+      private static const LAST_ROW_END:Number = 481;
+      private static const MOST_ROWS:int = 6;
+
+      // A task's state in a report.
+      private static const OPEN:int = 0;
+      private static const DONE:int = 1;
+      private static const FAILED:int = 2;
+
+      // Why a mission was lost or a task failed.
+      private static const TIME_OUT:int = 1;
+      private static const NOBODY_STANDING:int = 2;
+      private static const DIED:int = 3;
+      private static const WORDS:int = 4;
+
+      // The stock screen's parts a mission has no use for.
+      private static const UNUSED:Array = ["best_players_container","iconsTeam2","dropChanceLabel","dropChanceValueLabel",
+         "percentSprite","treasureItem","droppedItem","searchIcon","spriteArrow","spriteTreasure","treasureCount",
+         "treasureTextfield","noDroppedItemDescr","progressIndicator","txEnemy","txAlly","item_slot_renderer",
+         "item_slot2_renderer","buyTreasureMaps"];
+
+      // The values of srp_mission_report, and of each srp_mission_task after it.
+      private var _head:Array;
+      private var _tasks:Array = [];
+      private var _hidden:Array = [];
+      private var _backdrop:Sprite;
+      private var _picture:Loader;
+      private var _font:TextFormat;
+      // Where the last list drawn ends: its next row's place.
+      private var _end:Number;
+
+      public function head(values:Array) : void
+      {
+         _head = values;
+         _tasks = [];
+      }
+
+      public function task(values:Array) : void
+      {
+         _tasks.push(values);
+      }
+
+      // Asks for the match's report and draws what comes.
+      public function open(screen:VictoryScreen, matchId:uint) : void
+      {
+         this.close();
+         ExternalInterface.call("srp_mission_report",matchId);
+         if(_head != null)
+         {
+            this.draw(screen);
+         }
+      }
+
+      // The screen as it was, the report forgotten and the map's picture let go.
+      public function close() : void
+      {
+         _head = null;
+         _tasks = [];
+         for each(var part:DisplayObject in _hidden)
+         {
+            part.visible = true;
+         }
+         _hidden = [];
+         if(_picture != null)
+         {
+            _picture.unloadAndStop();
+            _picture = null;
+         }
+         if(_backdrop != null)
+         {
+            _backdrop.parent.removeChild(_backdrop);
+            _backdrop = null;
+         }
+         if(parent != null)
+         {
+            parent.removeChild(this);
+         }
+         this.removeChildren();
+      }
+
+      private function draw(screen:VictoryScreen) : void
+      {
+         _font = screen.totalScore.columns.textFieldMoney.defaultTextFormat;
+         this.hideStock(screen);
+         var level:int = _head[1].indexOf("level_") == 0 ? int(_head[1].substr(6)) : 0;
+         _backdrop = this.banner(level);
+         screen.addChildAt(_backdrop,screen.getChildIndex(screen.victoryPlate));
+         screen.addChildAt(this,screen.getChildIndex(screen.players_list) + 1);
+         this.title(level);
+         this.text(this,LocalizationData.getName("st_srp_results_objectives"),COLUMN,HEADING,WIDTH,15,GREY);
+         var list:Sprite = this.fitted();
+         addChild(list);
+         var y:Number = _end + 6;
+         var line:Shape = new Shape();
+         line.graphics.beginFill(0x7E8E98,0.35);
+         line.graphics.drawRect(COLUMN,y,WIDTH,1);
+         addChild(line);
+         this.facts(y + 12);
+      }
+
+      private function hideStock(screen:VictoryScreen) : void
+      {
+         for each(var name:String in UNUSED)
+         {
+            var part:DisplayObject = screen.hasOwnProperty(name) ? screen[name] as DisplayObject : null;
+            this.hide(part);
+         }
+         // The stock header's band, where the map's picture stands.
+         for(var i:int = 0; i < screen.numChildren; i++)
+         {
+            var band:DisplayObject = screen.getChildAt(i);
+            var bounds:Rectangle = band.getBounds(screen);
+            if(Math.abs(bounds.y - 148) < 2 && bounds.width > 1000)
+            {
+               this.hide(band);
+            }
+         }
+         screen.victoryPlate.textScore.text = "";
+      }
+
+      private function hide(part:DisplayObject) : void
+      {
+         if(part != null && part.visible)
+         {
+            part.visible = false;
+            _hidden.push(part);
+         }
+      }
+
+      // The mission's map under the plate, shaded on its left for the words.
+      private function banner(level:int) : Sprite
+      {
+         var box:Sprite = new Sprite();
+         var row:Object = level > 0 ? MapPictures.map(level,0) : null;
+         var picture:Class = row != null ? MapPictures.loading(int(row.loading)) : null;
+         if(picture == null)
+         {
+            return box;
+         }
+         var mask:Shape = new Shape();
+         mask.graphics.beginFill(0);
+         mask.graphics.drawRect(BANNER.x,BANNER.y,BANNER.width,BANNER.height);
+         var cut:Sprite = new Sprite();
+         _picture = Picture.shown(picture);
+         _picture.x = BANNER.x;
+         _picture.y = BANNER.y - PICTURE_TOP;
+         _picture.scaleX = _picture.scaleY = BANNER.width / Object(picture).WIDTH;
+         cut.addChild(_picture);
+         var shade:Bitmap = new Bitmap(new MissionShade(),"auto",true);
+         shade.x = BANNER.x;
+         shade.y = BANNER.y - BANNER.height * 0.33;
+         shade.width = BANNER.width * 0.8;
+         shade.height = BANNER.height * 1.35;
+         cut.addChild(shade);
+         box.addChild(cut);
+         box.addChild(mask);
+         cut.mask = mask;
+         return box;
+      }
+
+      private function title(level:int) : void
+      {
+         this.text(this,LocalizationData.getName("st_srp_mode_mission").toUpperCase(),30,40,300,14,GREY);
+         var title:TextField = this.text(this,_head[0],29,55,420,36,0xFFFFFF,"left",true);
+         var under:Array = [];
+         if(level > 0 && RoomsText.levelKey(level) != null && RoomsText.levelName(level) != _head[0])
+         {
+            under.push(RoomsText.levelName(level));
+         }
+         var difficulty:String = this.difficultyName(_head[2]);
+         if(difficulty != "")
+         {
+            under.push(difficulty);
+         }
+         this.text(this,under.join("  \u00B7  "),30,109 + (title.numLines - 1) * title.textHeight / title.numLines,400,15,LIGHT);
+      }
+
+      private function difficultyName(value:String) : String
+      {
+         switch(value)
+         {
+            case "0":
+               return LocalizationData.getName("st_srp_results_easy");
+            case "1":
+               return LocalizationData.getName("st_srp_results_normal");
+            case "2":
+               return LocalizationData.getName("st_srp_results_hard");
+         }
+         return "";
+      }
+
+      // A row a task, in the mission's order: {text, side, state, optional, failed, reason, lost, tasks},
+      // `tasks` how many tasks the row stands for.
+      private function taskRows() : Array
+      {
+         var rows:Array = [];
+         for each(var task:Array in _tasks)
+         {
+            var state:int = int(task[0]);
+            var flags:int = int(task[1]);
+            var counted:int = int(task[2]);
+            var of:int = int(task[3]);
+            var side:Array = [];
+            var optional:Boolean = (flags & 1) != 0;
+            var lost:Boolean = (flags & 2) != 0;
+            if(optional)
+            {
+               side.push(LocalizationData.getName("st_srp_results_optional"));
+            }
+            if(of > 0)
+            {
+               side.push(counted + " / " + of);
+            }
+            var reason:String = state == FAILED ? this.reason(int(task[5]),task[6]) : "";
+            if(lost && reason == "")
+            {
+               reason = this.reason(int(_head[3]),_head[4]);
+            }
+            rows.push({text:task[4],side:side.join("  "),done:state == DONE,failed:state == FAILED || lost,
+               begun:state == OPEN && counted > 0,optional:optional && !lost,reason:reason,lost:lost,tasks:1});
+         }
+         return rows;
+      }
+
+      private function stashRow() : Object
+      {
+         var found:int = int(_head[8]);
+         var total:int = int(_head[9]);
+         if(total <= 0)
+         {
+            return null;
+         }
+         return {text:LocalizationData.getName("st_srp_results_stashes"),side:found + " / " + total,done:found >= total,
+            failed:false,begun:found > 0,optional:false,reason:"",lost:false,tasks:0};
+      }
+
+      private function reason(why:int, words:String) : String
+      {
+         switch(why)
+         {
+            case TIME_OUT:
+               return LocalizationData.getName("st_srp_results_time_out");
+            case NOBODY_STANDING:
+               return LocalizationData.getName("st_srp_results_nobody_standing");
+            case DIED:
+               return LocalizationData.format("st_srp_results_is_dead",words);
+            case WORDS:
+               // as the panel's lines have it, without the full stop
+               return words.charAt(words.length - 1) == "." ? words.substr(0,words.length - 1) : words;
+         }
+         return "";
+      }
+
+      // The list that fits: every row; else the oldest done tasks in one row, the two latest still named;
+      // else all of the done ones in that row; else also without the reasons of lost optional tasks; else as many rows as fit and "and N more", the task that lost the
+      // mission always among them.
+      private function fitted() : Sprite
+      {
+         var rows:Array = this.taskRows();
+         var stashes:Object = this.stashRow();
+         var list:Sprite = this.list(rows,stashes,null);
+         var done:int = 0;
+         for each(var row:Object in rows)
+         {
+            done += row.done ? 1 : 0;
+         }
+         if(list == null && done >= 4)
+         {
+            list = this.list(this.fold(rows,done - 2),stashes,null);
+         }
+         if(list != null)
+         {
+            return list;
+         }
+         if(done >= 2)
+         {
+            rows = this.fold(rows,done);
+            list = this.list(rows,stashes,null);
+            if(list != null)
+            {
+               return list;
+            }
+         }
+         for each(row in rows)
+         {
+            if(row.optional)
+            {
+               row.reason = "";
+            }
+         }
+         list = this.list(rows,stashes,null);
+         if(list != null)
+         {
+            return list;
+         }
+         var shown:Array = [];
+         for each(row in rows)
+         {
+            shown.push(row.lost);
+         }
+         for(var i:int = 0; i < rows.length; i++)
+         {
+            if(shown[i])
+            {
+               continue;
+            }
+            shown[i] = true;
+            if(this.list(this.chosen(rows,shown),stashes,this.more(rows,shown)) == null)
+            {
+               shown[i] = false;
+               break;
+            }
+         }
+         list = this.list(this.chosen(rows,shown),stashes,this.more(rows,shown));
+         // Even the lost task alone too long for the column: it is drawn all the same.
+         return list != null ? list : this.drawn(this.chosen(rows,shown));
+      }
+
+      // The `count` oldest done rows as one, where the first of them stood.
+      private function fold(rows:Array, count:int) : Array
+      {
+         var out:Array = [];
+         var taken:int = 0;
+         for each(var row:Object in rows)
+         {
+            if(row.done && taken < count)
+            {
+               if(taken == 0)
+               {
+                  out.push({text:LocalizationData.format("st_srp_results_tasks_done",count),side:"",done:true,failed:false,
+                     begun:false,optional:false,reason:"",lost:false,tasks:count});
+               }
+               taken++;
+               continue;
+            }
+            out.push(row);
+         }
+         return out;
+      }
+
+      private function chosen(rows:Array, shown:Array) : Array
+      {
+         return rows.filter(function(row:Object, i:int, all:Array) : Boolean
+         {
+            return shown[i];
+         });
+      }
+
+      private function more(rows:Array, shown:Array) : String
+      {
+         var left:int = 0;
+         for(var i:int = 0; i < rows.length; i++)
+         {
+            left += shown[i] ? 0 : rows[i].tasks;
+         }
+         return left > 0 ? LocalizationData.format("st_srp_results_and_more",left) : null;
+      }
+
+      // The rows drawn, then the stashes and "and N more"; null when they are too many or too long.
+      private function list(rows:Array, stashes:Object, more:String) : Sprite
+      {
+         var all:Array = stashes != null ? rows.concat([stashes]) : rows;
+         if(all.length + (more != null ? 1 : 0) > MOST_ROWS)
+         {
+            return null;
+         }
+         var box:Sprite = this.drawn(all);
+         if(more != null)
+         {
+            var last:TextField = this.text(box,more,COLUMN + 30,_end,WIDTH - 30,17,GREY,"left",true);
+            _end += last.textHeight + 11;
+         }
+         return _end <= LAST_ROW_END ? box : null;
+      }
+
+      private function drawn(rows:Array) : Sprite
+      {
+         var box:Sprite = new Sprite();
+         var y:Number = FIRST_ROW;
+         var tight:Boolean = rows.length > 4;
+         var below:String = this.under(rows);
+         for each(var row:Object in rows)
+         {
+            var red:Boolean = row.failed && !row.optional;
+            var pale:Boolean = !row.done && !row.begun && !red;
+            var room:Number = WIDTH - 30;
+            if(row.side != "")
+            {
+               var side:TextField = this.text(box,row.side,COLUMN,y + 2,WIDTH,14,pale ? DIM : GREY,"right");
+               room -= side.textWidth + 14;
+            }
+            var name:TextField = this.text(box,row.text,COLUMN + 30,y,room,17,red ? RED : pale ? DIM : LIGHT,"left",true);
+            this.mark(box,y + 3,row);
+            y += Math.max(tight ? 27 : 30,name.textHeight + (tight ? 8 : 11));
+            if(row.reason != "")
+            {
+               var why:TextField = this.text(box,row.reason,COLUMN + 30,y - 6,WIDTH - 30,15,red ? RED : DIM,"left",true,0);
+               y += why.textHeight + 5;
+            }
+         }
+         if(below != "")
+         {
+            this.text(box,below,COLUMN + 30,y - 6,WIDTH - 30,15,RED,"left",true,0);
+         }
+         _end = y;
+         return box;
+      }
+
+      // Why the mission was lost, where no task is the one that lost it.
+      private function under(rows:Array) : String
+      {
+         for each(var task:Array in _tasks)
+         {
+            if((int(task[1]) & 2) != 0)
+            {
+               return "";
+            }
+         }
+         return this.reason(int(_head[3]),_head[4]);
+      }
+
+      // The game's own box: ticked for done, its cross over it for failed (grey for an optional one).
+      private function mark(box:Sprite, y:Number, row:Object) : void
+      {
+         var Box:Class = getDefinitionByName(row.done ? "check_checked" : "check_unchecked") as Class;
+         var square:Bitmap = new Bitmap(new Box() as BitmapData,"auto",true);
+         square.x = COLUMN;
+         square.y = y - 2;
+         box.addChildAt(square,0);
+         if(row.failed)
+         {
+            var Cross:Class = getDefinitionByName("panel_clan_fla.ClanInviteCross_49") as Class;
+            var cross:DisplayObject = new Cross() as DisplayObject;
+            var bounds:Rectangle = cross.getBounds(cross);
+            cross.x = COLUMN + 10.5 - bounds.x - bounds.width / 2;
+            cross.y = y + 8.5 - bounds.y - bounds.height / 2;
+            if(row.optional)
+            {
+               cross.transform.colorTransform = new ColorTransform(0,0,0,1,0x84,0x93,0x9E,0);
+            }
+            box.addChildAt(cross,1);
+         }
+      }
+
+      private function facts(y:Number) : void
+      {
+         if(_head[5] == "")
+         {
+            return;
+         }
+         var seconds:int = int(_head[5]);
+         var clock:String = (seconds >= 3600 ? int(seconds / 3600) + ":" + this.two(int(seconds / 60) % 60) : String(int(seconds / 60)))
+            + ":" + this.two(seconds % 60);
+         var rows:Array = [[LocalizationData.getName("st_srp_hud_brief_time"),clock]];
+         if(int(_head[7]) > 0)
+         {
+            rows.push([LocalizationData.getName("st_srp_results_restarts_used"),_head[6] + " / " + _head[7]]);
+         }
+         for each(var row:Array in rows)
+         {
+            this.text(this,row[0],COLUMN,y + 2,190,15,GREY);
+            this.text(this,row[1],COLUMN + WIDTH - 100,y,100,17,LIGHT,"right");
+            y += 28;
+         }
+      }
+
+      private function two(value:int) : String
+      {
+         return value < 10 ? "0" + value : String(value);
+      }
+
+      private function text(box:Sprite, value:String, x:Number, y:Number, w:Number, size:Number, colour:uint,
+         align:String = "left", wrap:Boolean = false, leading:Number = -2) : TextField
+      {
+         var field:TextField = new TextField();
+         var format:TextFormat = new TextFormat(_font.font,size,colour,_font.bold);
+         format.align = align;
+         format.leading = leading;
+         field.defaultTextFormat = format;
+         field.embedFonts = true;
+         field.selectable = false;
+         field.mouseEnabled = false;
+         field.multiline = field.wordWrap = wrap;
+         field.x = x;
+         field.y = y;
+         field.width = w;
+         field.text = value;
+         field.height = wrap ? field.textHeight + 8 : size + 8;
+         field.filters = [new GlowFilter(0x0A1210,0.55,3,3,1.4,2)];
+         box.addChild(field);
+         return field;
+      }
+   }
+}

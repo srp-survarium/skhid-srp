@@ -33,6 +33,21 @@ allowed, stashes found, stashes total)` and then `root.srp_mission_task(state, f
 why words)` for each task, every value as text; a value of a part the report does not have is empty. A movie asked
 about another match, or with no report kept, is given nothing. Checked by `check_mission_results_026g.py`.
 
+## The results screen
+
+`flash/lobby_menu` (`MissionResults.as`), over the game's own screen, for a mission's match with a report: the
+mission's title, map and difficulty on the map's picture, the objectives, the time and the restarts; the pay stays
+in the screen's own table. Without a report the screen is as stock.
+
+- A task's box is the game's: ticked for done, crossed for failed, empty for not reached. An optional one that
+  was lost has a grey cross and is never red. The task that lost the mission is red with its reason.
+- The column takes six rows. When the tasks do not fit, the oldest done ones become one row ("7 tasks done"), the
+  two latest still named where that fits; then the reasons of lost optional tasks go; then as many tasks as fit
+  are listed, and "and 3 more". The task that lost the mission is always among them.
+- Stashes are one more row, with how many were found.
+
+Checked in Ruffle by `scripts/mission-results/check.sh`.
+
 ## The bytes
 
 The message is the lobby id `0xA8` and this body (`write` makes the body, `Report::read` takes it). All numbers

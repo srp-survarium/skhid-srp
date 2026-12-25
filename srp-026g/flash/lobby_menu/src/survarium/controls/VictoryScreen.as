@@ -209,6 +209,9 @@ package survarium.controls
       public var treasureItem:MovieClip;
       
       public var progressIndicator:MovieClip;
+
+      // A mission's facts over the screen (MissionResults); the game fills it through LobbyMenu.
+      public const mission:MissionResults = new MissionResults();
       
       public function VictoryScreen()
       {
@@ -712,6 +715,7 @@ package survarium.controls
       
       public function closeWindow(event:Event = null) : void
       {
+         this.mission.close();
          trace("closeVS");
          ExternalInterface.call("close_victory_screen");
          FocusManager.setModalClip(null);
@@ -773,6 +777,7 @@ package survarium.controls
       
       public function prepare() : void
       {
+         this.mission.close();
          scoreData = {};
          this.treasureTextfield.visible = false;
          this.buyTreasureMaps.visible = false;
@@ -1316,6 +1321,7 @@ package survarium.controls
          {
             value.statistics_money.autobuy_money_consulables = this._autobuy_money_consulables;
          }
+         this.mission.close();
          this.totalScore.visible = true;
          this.buyTreasureMaps.visible = true;
          this.treasureItem.visible = true;
@@ -1480,6 +1486,10 @@ package survarium.controls
          else
          {
             this.setMatchItemsDrop(null);
+         }
+         if(value.game_mode == GameMode.MISSION)
+         {
+            this.mission.open(this,value.match_id);
          }
       }
       
