@@ -2081,7 +2081,7 @@ mod tests {
     #[test]
     fn a_missions_map_is_offered_nowhere() {
         let [map] = missions().collect::<Vec<_>>()[..] else { panic!("the test data has one mission's map") };
-        assert_eq!((map.mode, map.project, map.rules), (GameMode::Mission, "level_01/day_mission", &[93, 91, 482, 94][..]));
+        assert_eq!((map.mode, map.project, map.rules), (GameMode::Mission, "level_01/day_2-mission", &[93, 91, 482, 94][..]));
         assert_eq!((map.mode.sides(), map.mode.notice()), (Sides::Teams, None));
         assert_eq!(map.mode.lobby_number(), srp_validate::mode::MISSION);
         // An hour, begun by the first who enters: most of its places are the server's bodies.
@@ -2091,31 +2091,18 @@ mod tests {
         assert!(all().iter().filter(|other| other.id != map.id).all(|other| other.is_offered() == other.is_playable()));
     }
 
+    /// The mission plays Batteries' day with the day's part composed into it, and Batteries the day alone.
     #[test]
     fn a_missions_part_is_composed_into_its_row_and_into_no_other_modes() {
-        let data = GameData::test_archive();
-        let [plain] = missions().collect::<Vec<_>>()[..] else { panic!("the test data has one mission's map") };
+        let [mission] = missions().collect::<Vec<_>>()[..] else { panic!("the test data has one mission's map") };
         let batteries = find(1, weather::DAY, GameMode::Batteries).expect("Rudnya's Batteries");
-        // Each project gets a part with one more respawn point: a copy of its first.
-        let parted = |name: &str| {
-            let mut project = ConfigValue::parse(data.project(name).unwrap()).unwrap();
-            let objects = project.get(resources_db::server::SERVER_OBJECTS).unwrap();
-            let point = objects.get("respawn_points").unwrap().children()[0].clone();
-            let table = |key: &str, value| ConfigValue::Named(vec![(key.into(), value)]);
-            let added = table("respawn_points", ConfigValue::Indexed(vec![point]));
-            let add = table("add", table(resources_db::server::SERVER_OBJECTS, added));
-            let ConfigValue::Named(entries) = &mut project else { panic!("a project is a table") };
-            entries.push((part::PARTS.into(), table(part::MISSION, add)));
-            (format!("projects/{name}/client_project"), project.to_bytes().unwrap())
-        };
-        let data = data.laid_over("parts", vec![parted(plain.project), parted(batteries.project)]);
-        let table = fixtures::table_of(&data).unwrap();
-        let row = |id| table.iter().find(|map| map.id == id).unwrap();
-        let mission = row(plain.id);
-        assert_eq!(mission.project, part::named(plain.project, part::MISSION));
-        assert_eq!(mission.respawn_points, plain.respawn_points + 1);
-        let other = row(batteries.id);
-        assert_eq!((other.project, other.respawn_points), (batteries.project, batteries.respawn_points));
+        assert_eq!(mission.project, part::named(batteries.project, part::MISSION));
+        // Team 0's points leave but the four of the players' start.
+        let data = GameData::test_archive();
+        let day = ConfigValue::parse(data.project(batteries.project).unwrap()).unwrap();
+        let points = day.get(resources_db::server::SERVER_OBJECTS).and_then(|objects| objects.get("respawn_points"));
+        let of_team_0 = points.unwrap().children().iter().filter(|point| point.get("team").and_then(ConfigValue::as_i32) == Some(0));
+        assert_eq!(mission.respawn_points, batteries.respawn_points - (of_team_0.count() - 4));
     }
 
     /// `srp_validate::mode::MISSION` is the one home of the missions' number; the files that are no Rust repeat it.

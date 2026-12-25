@@ -704,7 +704,7 @@ pub struct MapData {
 
 impl MapData {
     /// Loads `projects/<project>/client_project` and every library its
-    /// walker and bullet placements use. `<project>+<part>` is the project
+    /// walker and bullet placements use. `<project>-<part>` is the project
     /// with that part composed into it ([`part`]), a map of its own.
     pub fn load(
         resources: &mut Resources,
