@@ -5,21 +5,19 @@ docs/notes/run-logs.md) in the default build, on a made-up folder of files.
 
     python check_run_logs_026g.py <original survarium.exe>
 
-Requires Python `unicorn`. Run as the game: logging_initialize from its
-site after generate_log_file_name (0xE31F8) to its call of new_log_file
-(0xE31FD), EDI and [esp+0Ch] its frame's buffer_string over 104h bytes as the
-game's own code made them (0xE31CA..0xE31EB). kernel32 is a made-up disk:
+Requires Python `unicorn`. Run as the game: logging_initialize (0xE30E0,
+patch 600's), whole, what it asks the game for answered here: the log's name
+(generate_log_file_name 0xE29C0), the first rules and their command.
+kernel32 is a made-up disk:
 FindFirstFileA/FindNextFileA/FindClose list it (a pattern's `*` any run of
 characters, as Windows matches a long name), DeleteFileA deletes, CreateFileA
 makes (CREATE_NEW refused on a name there, OPEN_ALWAYS appends), WriteFile
 appends; the local time is 2026-11-15 14:03:07. Checked:
 
-- the two hooks in place (`jmp` to their entries); allocate_arenas' chain
-  this patch's first, patch 83's after it; the engine's site the
-  original's `mov eax,[esp+0Ch]` / `push eax`;
-- a first run: new_log_file is given `..\\..\\logs\\Survarium_tester.2026-11-15_14-03-07.log`
-  (game\\logs; the string's end and NUL as assign makes them, its room
-  as it was); nothing deleted;
+- the hook in place (`jmp` to its entry); allocate_arenas' chain this
+  patch's first, patch 83's after it;
+- a first run: the engine's log opened is `..\\..\\logs\\Survarium_tester.2026-11-15_14-03-07.log`
+  (game\\logs); nothing deleted;
 - the user's run logs and old unstamped log an earlier exe left in
   Documents\\Survarium deleted, but one Windows does not delete;
   another user's runs, user.cfg and the launcher's log untouched; the patches' log a new file made with
@@ -59,13 +57,16 @@ from unicorn.x86_const import UC_X86_REG_EAX, UC_X86_REG_EDI, UC_X86_REG_ESP, UC
 
 import patch_026g as base
 
-SITE, CALL = 0xE31F8, 0xE31FD
+START, USAGE = 0xE30E0, 0x1B3A1B8
+GAMES_OWN = {0xE29C0: "name", 0xE2F40: "rules", 0xFDDC0: "command"}      # what logging_initialize asks the game for
 KERNEL32 = {   # IAT slot: (name, stdcall argument count)
     0x870244: ("GetSystemTimeAsFileTime", 1), 0x870230: ("FileTimeToLocalFileTime", 2),
     0x87022C: ("FileTimeToSystemTime", 2), 0x870238: ("FindFirstFileA", 2), 0x87023C: ("FindNextFileA", 2),
     0x870228: ("FindClose", 1), 0x87021C: ("DeleteFileA", 1), 0x870048: ("CreateFileA", 7),
     0x870108: ("WriteFile", 5), 0x870040: ("CloseHandle", 1), 0x870118: ("GetCurrentThreadId", 0),
     0x87003C: ("GetModuleHandleA", 1), 0x870084: ("GetProcAddress", 2), 0x870220: ("CreateDirectoryA", 2),
+    0x870050: ("GetProcessHeap", 0), 0x87004C: ("HeapAlloc", 3), 0x870054: ("HeapFree", 3), 0x87005C: ("GetLastError", 0),
+    0x8700F4: ("InitializeCriticalSectionAndSpinCount", 2),
 }
 DYNAMIC = {"IsDBCSLeadByte": 1}           # kernel32's, by GetProcAddress (vostok::run_log::lead_byte)
 KERNEL32_MODULE = 0x7C800000
@@ -108,6 +109,7 @@ class Disk:
         self.refused = []
         self.bytes = {}
         self.deleted, self.made, self.folders = [], [], []
+        self.opened = None              # the engine's log, as it is opened to be written
 
     def folder(self, path):
         """Up to the last separator, as Windows reads a Shift-JIS path (a lead byte's trail
@@ -145,10 +147,12 @@ class Game:
             stub = STUBS + 0x800 + 0x10 * n
             self.stubs[stub] = (name, args)
             emu.hook_add(UC_HOOK_CODE, self.kernel32, begin=stub, end=stub)
-        emu.hook_add(UC_HOOK_CODE, self.stop, begin=CALL, end=CALL)
+        for at in GAMES_OWN:
+            emu.hook_add(UC_HOOK_CODE, self.the_games, begin=at, end=at)
         emu.hook_add(UC_HOOK_CODE, self.stop, begin=RETURN, end=RETURN)
         self.disk, self.finds, self.handles = disk, {}, {}
         self.next_handle = 0x100
+        self.heap = HEAP + 0x1000
         self.lead = lambda byte: False
 
     def word(self, at, value):
@@ -218,7 +222,13 @@ class Game:
                 result = 1
         elif name == "CreateFileA":
             path, disposition = self.text(a[0]), a[4]
-            if path in self.disk.denied:
+            if disposition == 2:
+                self.disk.opened, self.disk.sizes[path] = path, 0
+                self.disk.bytes[path] = b""
+                handle, self.next_handle = self.next_handle, self.next_handle + 4
+                self.handles[handle] = path
+                result = handle
+            elif path in self.disk.denied:
                 self.disk.refused.append(path)
                 result = INVALID
             elif disposition == 1 and path in self.disk.racing:     # another game made it a moment ago
@@ -243,6 +253,8 @@ class Game:
             self.handles.pop(a[0])
         elif name == "GetCurrentThreadId":
             result = 1
+        elif name == "HeapAlloc":
+            result, self.heap = self.heap, self.heap + (a[2] + 15 & ~15)
         elif name == "GetModuleHandleA":
             result = KERNEL32_MODULE if self.text(a[0]).lower() == "kernel32.dll" else 0
         elif name == "GetProcAddress":
@@ -260,28 +272,26 @@ class Game:
     def stop(self, emu, *_):
         emu.emu_stop()
 
+    def the_games(self, emu, at, *_):
+        """What logging_initialize asks the game for: only the name matters here."""
+        if GAMES_OWN[at] == "name":
+            string = emu.reg_read(UC_X86_REG_EDI)
+            begin = self.read(string)
+            emu.mem_write(begin, self.path + b"\0")
+            self.word(string + 4, begin + len(self.path))
+        sp = emu.reg_read(UC_X86_REG_ESP)
+        emu.reg_write(UC_X86_REG_ESP, sp + 4)
+        emu.reg_write(UC_X86_REG_EIP, self.read(sp))
+
     def name_log(self, path):
-        """logging_initialize at the site, its frame as 0xE31CA..0xE31F3 leave it with `path`
-        named: the string's text, begin and room after, and new_log_file's argument."""
-        sp = STACK + 0x8000
-        string, buffer = sp + 0xC, sp + 0x18
-        raw = path.encode("latin-1")
-        self.emu.mem_write(buffer, raw.ljust(0x104, b"\0") + b"\\")
-        self.emu.mem_write(string, struct.pack("<III", buffer, buffer + len(raw), buffer + 0x104))
-        self.emu.reg_write(UC_X86_REG_EDI, string)
-        self.emu.reg_write(UC_X86_REG_ESP, sp)
+        """logging_initialize, the game's own name for its log `path`: the file it opens."""
+        self.path = path.encode("latin-1")
+        self.word(USAGE, 1)
         try:
-            self.emu.emu_start(SITE, 0, count=5_000_000)
+            at, _ = self.call(START)
         except UcError as error:
             return None, f"fault at {self.emu.reg_read(UC_X86_REG_EIP):#x}: {error}"
-        at = self.emu.reg_read(UC_X86_REG_EIP)
-        if at != CALL:
-            return None, f"stopped at {at:#x}"
-        begin, end, room = struct.unpack("<III", self.emu.mem_read(string, 12))
-        argument = self.read(self.emu.reg_read(UC_X86_REG_ESP))
-        whole = bytes(self.emu.mem_read(begin, end - begin + 1))
-        intact = (begin, room, self.emu.mem_read(buffer + 0x104, 1)[0]) == (buffer, buffer + 0x104, 0x5C)
-        return (whole[:-1].decode("latin-1"), whole[-1] == 0 and intact, argument == begin), None
+        return self.disk.opened, None if at == RETURN else f"stopped at {at:#x}"
 
     def call(self, at, *arguments):
         """A cdecl call of ours (from C) to `at`, its arguments words; the registers it leaves."""
@@ -335,24 +345,23 @@ def main():
     chain = next((h.get("chain") for h in ours if installs[h["site"]][0] == 0xE9580), None)
     check(chain is not None and [m["patch"] for m in chain] == ["run_logs", "user_folder", "hud_options"],
           f"allocate_arenas: run_logs first, then user_folder and hud_options ({chain and [m['patch'] for m in chain]})")
-    site = [installs[h["site"]] for h in ours if installs[h["site"]][0] == SITE]
-    check(len(ours) == 2 and site and site[0][1] == bytes.fromhex("8b44240c50"),
-          "the engine's site: mov eax,[esp+0Ch] / push eax")
+    at = base.file_offset(START)
+    check(len(ours) == 1 and built[at] == 0xE9, "logging_initialize is patch 600's, which names the log so")
 
     new_engine = LOGS + f"Survarium_tester.{STAMP}.log"
     new_patches = LOGS + f"srp_patches.{STAMP}.log"
 
     print("a first run")
     disk, named, fault = run(built, {})
-    check(fault is None and named == (new_engine, True, True),
-          f"new_log_file opens {new_engine}, the string as assign leaves it ({fault or named})")
+    check(fault is None and named == new_engine,
+          f"the engine's log opened is {new_engine} ({fault or named})")
     made, logs = patches_log(disk)
     check(made == [(new_patches, 1)] and not disk.deleted,
           f"the patches' log: {new_patches} made with CREATE_NEW, nothing deleted ({made}, {disk.deleted})")
     made = engine_files(disk)
     check(made == [(new_engine, 1, 0x40000000)] and disk.sizes.get(new_engine) == 0,
           f"the engine's file made empty when it is named, CREATE_NEW ({made})")
-    check(disk.folders and set(disk.folders) == {LOGS[:-1]}, f"game\\logs made first ({disk.folders})")
+    check(disk.folders and disk.folders[0] == LOGS[:-1], f"game\\logs made first ({disk.folders})")
     check(logs.get(new_patches) == b"srp: run_logs: the game's log is the run's, 0 in its old folder and "
                                    b"0 old ones deleted\r\n", f"its line ({logs.get(new_patches)!r})")
 
@@ -364,7 +373,7 @@ def main():
             DOCS + "user.cfg": 70, DOCS + "survarium_launcher_tester.log": 80}
     disk, named, fault = run(built, {**left, **stay}, stuck=[held])
     _, logs = patches_log(disk)
-    check(fault is None and named == (new_engine, True, True) and sorted(disk.deleted) == sorted(left)
+    check(fault is None and named == new_engine and sorted(disk.deleted) == sorted(left)
           and all(disk.sizes.get(p) == n for p, n in stay.items()),
           f"the kind's runs and its old unstamped log deleted; a held one, another user's, user.cfg and the "
           f"launcher's log stay ({disk.deleted})")
@@ -380,7 +389,7 @@ def main():
               DOCS + "user.cfg": 10, DOCS + "Survarium_tester.2026-09-01_00-00-00.txt": 10}
     disk, named, fault = run(built, {**old, **others})
     oldest = LOGS + "Survarium_tester.2026-10-01_01-00-00.log"
-    check(fault is None and named == (new_engine, True, True), f"the run's name ({fault or named})")
+    check(fault is None and named == new_engine, f"the run's name ({fault or named})")
     check(disk.deleted == [oldest], f"the oldest alone deleted ({disk.deleted})")
     kept = [p for p in disk.sizes if p.startswith(LOGS + "Survarium_tester.2026") and p.endswith(".log")]
     check(len(kept) == 100 and new_engine in kept and all(p in disk.sizes for p in others),
@@ -391,7 +400,7 @@ def main():
     print("600 MiB in three")
     big = {LOGS + f"Survarium_tester.2026-10-0{day}_00-00-00.log": 200 * MB for day in (1, 2, 3)}
     disk, named, fault = run(built, big)
-    check(disk.deleted == [LOGS + "Survarium_tester.2026-10-01_00-00-00.log"] and named and named[0] == new_engine,
+    check(disk.deleted == [LOGS + "Survarium_tester.2026-10-01_00-00-00.log"] and named == new_engine,
           f"the oldest deleted, 400 MiB left ({disk.deleted})")
 
     print("a name taken")
@@ -399,19 +408,19 @@ def main():
     disk, named, fault = run(built, taken)
     second = LOGS + f"Survarium_tester.{STAMP}_2.log"
     made, logs = patches_log(disk)
-    check(named and named[0] == second, f"the engine's {second} ({named})")
+    check(named == second, f"the engine's {second} ({named})")
     check(made == [(LOGS + f"srp_patches.{STAMP}_2.log", 1)] and disk.sizes[new_engine] == 7
           and disk.sizes[new_patches] == 9 and not disk.deleted,
           f"the patches' `_2`, the files there as they were ({made})")
 
     print("another game started in the same second, its files made after the walk")
     disk, named, fault = run(built, {}, racing=[new_engine])
-    check(named and named[0] == second and engine_files(disk) == [(second, 1, 0x40000000)],
+    check(named == second and engine_files(disk) == [(second, 1, 0x40000000)],
           f"the engine's CREATE_NEW refused on the name, the next made: {second} ({named}, {engine_files(disk)})")
 
     print("the engine's file cannot be created")
     disk, named, fault = run(built, {}, denied=[new_engine])
-    check(fault is None and named == (DOCS + "Survarium_tester.log", True, True)
+    check(fault is None and named == DOCS + "Survarium_tester.log"
           and disk.refused == [new_engine] and not engine_files(disk),
           f"the original name kept after one refusal ({fault or named}, {len(disk.refused)} attempts)")
 
@@ -431,7 +440,7 @@ def main():
     assert len(deep) < 0x104 and len(LOGS) + len(deep) - len("c:\\s\\") + len(STAMP) + 1 > 259
     disk, named, fault = run(built, {}, deep)
     _, logs = patches_log(disk)
-    check(fault is None and named == (deep, True, True), f"the engine's name kept ({fault or named})")
+    check(fault is None and named == deep, f"the engine's name kept ({fault or named})")
     check(logs.get(new_patches, b"").startswith(b"srp: run_logs: the game's log keeps its name"),
           f"the line says so ({logs})")
 
@@ -447,7 +456,7 @@ def main():
     disk, named, fault = run(built, {**hundred, LOGS + "Survarium_tester.2026-09-30_00-00-00.log": 1},
                              stuck=[LOGS + "Survarium_tester.2026-09-30_00-00-00.log"])
     check(disk.deleted == [first, LOGS + "Survarium_tester.2026-10-01_02-00-00.log"]
-          and named and named[0] == new_engine,
+          and named == new_engine,
           f"passed over, the next two deleted: 99 left ({disk.deleted})")
 
     print("this second's files")
@@ -465,8 +474,8 @@ def main():
     old_run = folder + user + ".2026-10-01_00-00-00.log"
     full = {folder + user + f".2026-10-{day:02}_{hour:02}-00-00.log": 1 for day in range(1, 26) for hour in (1, 2, 3, 4)}
     disk, named, fault = run(built, full, folder + user + ".log", lead=shift_jis)
-    check(fault is None and named and named[0] == LOGS + user + f".{STAMP}.log",
-          f"the run's name in game\\logs ({fault or named and named[0]!a})")
+    check(fault is None and named == LOGS + user + f".{STAMP}.log",
+          f"the run's name in game\\logs ({fault or named!a})")
     check(sorted(disk.deleted) == sorted(full) and old_run not in disk.deleted,
           f"its kind's 100 in its old folder deleted ({len(disk.deleted)})")
 

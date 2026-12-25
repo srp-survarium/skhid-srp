@@ -676,7 +676,7 @@ PORTED = ((0x111680, 0x111980), (0x1119D0, 0x112130), (0x112190, 0x1122C0), (0x1
           (0x1129A0, 0x112E00), (0x112F60, 0x113080), (0xE2BC0, 0xE2D84), (0xE30E0, 0xE3214), (0xFDE20, 0xFDEF6), (0xFDF50, 0xFE174))
 CHECK = Check(
     kinds=((a_run, 6), (rules, 2), (console, 3)),
-    own={"what it told": ()}, ported=PORTED, entry=MESSAGE, told=0.5,
+    own={"what it told": ()}, ported=PORTED, entry=MESSAGE, told=0.75,
     setup=SETUP, extra=EXTRA, room=FILES * FILE_ROOM + 0x8000, fresh=True,
     both=tuple((at, b"\xE9" + struct.pack("<i", calls.EXTRA + 0x100 + 8 * n - at - 5)) for n, at in enumerate(INSTEAD)))
 
