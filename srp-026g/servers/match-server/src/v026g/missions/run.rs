@@ -73,6 +73,7 @@ impl Run {
             end: None,
             cut_radios: BTreeSet::new(),
             encounters: BTreeMap::new(),
+            shaken: BTreeMap::new(),
             clocks: BTreeMap::new(),
             moved: Duration::ZERO,
             fired: BTreeMap::new(),

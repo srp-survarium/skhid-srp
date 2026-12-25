@@ -480,6 +480,38 @@ fn a_group_does_the_tasks_that_are_open_once_the_story_has_begun_its_encounter()
     assert_eq!(open(&play), does(&["in", "posts"]));
 }
 
+/// The villagers attack, until they count on fewer than four: then they do not for 20 s, and do again, for a death holds for good.
+#[test]
+fn a_group_that_is_broken_does_not_attack_for_so_long() {
+    let ring = "
+    on enter=orchard {
+        encounter defence
+    }
+    on enter=bank {
+        win
+    }";
+    let plan = "
+    task posts prio=1 {
+        man site=mill
+    }
+    task out prio=3 {
+        attack area=bank
+    }
+    broken when=\"counted(villagers) < 4\" for=20";
+    let mut play = Play::of(&Bell { stages: &[("ring", ring)], encounter: Some(("defence", plan)), ..Bell::default() });
+    let open = |play: &Play| play.run.plans(&play.world)[0].tasks.iter().map(|task| task.name.to_string()).collect::<Vec<_>>();
+    play.world.counted = 4;
+    play.enter(1, "orchard");
+    assert_eq!(open(&play), ["out", "posts"]);
+    play.world.counted = 3;
+    play.wait_until(10);
+    assert_eq!(open(&play), ["posts"]);
+    play.wait_until(29);
+    assert_eq!(open(&play), ["posts"]);
+    play.wait_until(31);
+    assert_eq!(open(&play), ["out", "posts"]);
+}
+
 #[test]
 fn a_radio_works_until_a_step_cuts_it() {
     let ring = "

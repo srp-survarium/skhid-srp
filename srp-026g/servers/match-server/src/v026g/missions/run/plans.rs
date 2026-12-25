@@ -2,6 +2,7 @@
 
 use mission::Name;
 use mission::encounter::Task;
+use mission::story::Order;
 
 use super::Run;
 use super::conditions::World;
@@ -19,7 +20,11 @@ impl Run {
     pub fn plans(&self, world: &dyn World) -> Vec<Plan> {
         let plans = self.state.encounters.iter().map(|(group, encounter)| {
             let tasks = self.mission.encounters[encounter].tasks.iter();
-            let is_open = |task: &&Task| task.only_while.as_ref().is_none_or(|holds| self.holds(holds, world));
+            let is_broken = self.state.shaken.get(group).is_some_and(|shaken| self.state.time < shaken.until);
+            let attacks = |task: &Task| matches!(task.order, Order::Attack(_));
+            let is_open = |task: &&Task| {
+                !(is_broken && attacks(task)) && task.only_while.as_ref().is_none_or(|holds| self.holds(holds, world))
+            };
             Plan { group: group.clone(), tasks: tasks.filter(is_open).cloned().collect() }
         });
         plans.collect()

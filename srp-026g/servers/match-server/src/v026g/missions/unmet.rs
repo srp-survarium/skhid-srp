@@ -202,8 +202,9 @@ fn in_encounter(mission: &Mission, encounter: &Encounter) -> Option<&'static str
     if of_friends {
         return Some("a group on the players' side");
     }
-    if encounter.broken.is_some() {
-        return Some("broken");
+    let of_broken = encounter.broken.as_ref().and_then(|broken| in_condition(&broken.when));
+    if of_broken.is_some() {
+        return of_broken;
     }
     encounter.tasks.iter().find_map(|task| {
         let in_task = task.only_while.as_ref().and_then(in_condition);
@@ -538,7 +539,7 @@ mod tests {
         assert_eq!(of(foes(), &|defence| defence.tasks[0].order = Order::Attack(name("bank"))), None);
         assert_eq!(of(foes(), &|defence| defence.tasks[0].only_while = Some(is_open())), asks("open"));
         let broken = Broken { when: is_open(), lasts: mission::Seconds(20.0) };
-        assert_eq!(of(foes(), &|defence| defence.broken = Some(broken.clone())), asks("broken"));
+        assert_eq!(of(foes(), &|defence| defence.broken = Some(broken.clone())), asks("open"));
         let mut far = foes();
         let corners = vec![[90.0, 90.0], [99.0, 90.0], [99.0, 99.0]];
         far.map.areas.get_mut(&name("bank")).expect("an area").ground = mission::map::Ground::Polygon(corners);

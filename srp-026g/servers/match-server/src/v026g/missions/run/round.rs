@@ -83,11 +83,28 @@ impl<'a> Playing<'a> {
     pub fn go_on(mut self, now: Duration, happened: Vec<Happened>) -> Round {
         self.take_what_came(now, happened);
         self.look_round(now);
+        self.break_groups(now);
         self.lose_with_the_dead(now);
         self.lose_with_the_squad(now);
         self.keep_the_time_limit(now);
         self.state.time = now;
         self.round
+    }
+
+    /// A group whose plan's `broken` has begun to hold does not attack for as long as that says.
+    fn break_groups(&mut self, now: Duration) {
+        let with_broken = self.state.encounters.iter().filter_map(|(group, encounter)| {
+            let broken = self.mission.encounters[encounter].broken.as_ref()?;
+            Some((group.clone(), self.asked().holds(&broken.when), broken.lasts.duration()))
+        });
+        let looked: Vec<(Name, bool, Duration)> = with_broken.collect();
+        for (group, holds, lasts) in looked {
+            let shaken = self.state.shaken.entry(group).or_default();
+            if holds && !shaken.held {
+                shaken.until = now.saturating_add(lasts);
+            }
+            shaken.held = holds;
+        }
     }
 
     fn take_what_came(&mut self, now: Duration, happened: Vec<Happened>) {
@@ -303,6 +320,8 @@ impl<'a> Playing<'a> {
             }
             Step::Encounter(encounter) => {
                 let group = self.mission.encounters[encounter].group.clone();
+                // What broke it in another plan says nothing of this one.
+                self.state.shaken.remove(&group);
                 self.state.encounters.insert(group, encounter.clone());
                 self.note(at, Noted::Encounter(encounter.clone()));
             }
