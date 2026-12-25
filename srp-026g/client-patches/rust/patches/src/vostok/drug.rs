@@ -20,7 +20,6 @@ use game_core::hit::HitKind;
 use super::hook::Thread;
 use super::medical::{self, name_equal};
 use super::medkit::Medicine;
-use super::sync::Lock;
 use super::world::read;
 use crate::medical_skills::Cut;
 use crate::raw;
@@ -181,12 +180,6 @@ pub struct DrugInUse<'h> {
     thread: &'h Thread,
 }
 
-/// Stops one at a time: with 256 bullets or more in flight
-/// bullet_manager::tick (0x321D10) runs them as tasks on several threads,
-/// hits and all, and set_active(0) unlinks the drug from the world's tick
-/// list (0x2D2DB0), which every drug shares.
-static STOPPING: Lock<()> = Lock::new(());
-
 impl DrugInUse<'_> {
     pub fn effect(&self) -> Effect {
         // SAFETY: a medkit of its holder's slot, which owns its records.
@@ -209,36 +202,22 @@ impl DrugInUse<'_> {
     /// and its load take a course past its start as one with the node
     /// linked). Its own state says how far it got (+2ACh, +2A8h), so
     /// a stop undoes only what was done. The unit was taken at the press.
-    /// Once only: a second stop unlinks its tick node and drug_activity
-    /// node again (the tick lists at world+19830h, the kit's modifier list
-    /// emptied), so the drug is read again under the lock: a bullet of
-    /// another task that hit the same holder in this tick may have cut it
-    /// since (then it is ended, or in its relief, which a bullet keeps).
     pub fn interrupt(self, at: GameTime) {
         let heals = self.effect() == Effect::Heals;
-        STOPPING.with(self.thread, |_| {
-            // SAFETY: a drug in the victim's slot and the victim, on the
-            // thread of the hit, under the lock every cut takes; set_active
-            // and the node's link are what the game's own tick does to it in
-            // the simulation, and what they touch is the drug's, its holder's
-            // kit's and the world's tick list.
-            unsafe {
-                if read(self.medkit.active()) == 0 {
-                    return;
-                }
-                let medicine = Medicine::of(self.medkit, self.thread);
-                match medical::relief(self.medkit).cut(heals, medical::course(&medicine)) {
-                    Cut::Keep => {}
-                    Cut::Stop => medicine.stop(GameTime(at.0)),
-                    Cut::Relieve { ms, link } => {
-                        if link {
-                            medicine.works();
-                        }
-                        medicine.cut_to(ms);
+        // SAFETY: a drug in use in the victim's slot, on the match's thread.
+        unsafe {
+            let medicine = Medicine::of(self.medkit, self.thread);
+            match medical::relief(self.medkit).cut(heals, medical::course(&medicine)) {
+                Cut::Keep => {}
+                Cut::Stop => medicine.stop(GameTime(at.0)),
+                Cut::Relieve { ms, link } => {
+                    if link {
+                        medicine.works();
                     }
+                    medicine.cut_to(ms);
                 }
             }
-        });
+        }
     }
 }
 

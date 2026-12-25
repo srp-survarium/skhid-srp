@@ -187,15 +187,19 @@ class Person:
         hears = put(struct.pack("<3I", *(zone.hears for zone in self.zones), *(0,) * (3 - len(self.zones))))
         held = put(thing(0x100, {0: HELD_TABLE}))
         self.simulated = put(thing(SIMULATED, {
-            KEPT: 1000, HOLDER: HOLDER_TABLE, INVENTORY: self.inventory, SHOOTS: SHOOTS_TABLE, PLACE: bytes((place, self.kit)),
-            IS_HIT: IS_HIT_TABLE, WORLD: CORE, HELD: rng.choice((held, *self.guns)), BODY: self.body, ZONES: bytes([rng.choice((0, 2))]),
+            KEPT: 1000, HOLDER: HOLDER_TABLE, INVENTORY: self.inventory, SHOOTS: SHOOTS_TABLE, PLACE: bytes((place,
+                                                                                                             self.kit)),
+            IS_HIT: IS_HIT_TABLE, WORLD: CORE, HELD: rng.choice((held,
+                                                                 *self.guns)), BODY: self.body, ZONES: bytes([rng.choice((0,
+                                                                                                                          2))]),
             SPAWNED: rng.randrange(1 << 21), ALIVE: bytes([rng.random() < 0.8]),
             WHERE: struct.pack("<16f", 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, *feet, 1),
             HEARERS: struct.pack("<3I", hears, hears + 4 * len(self.zones), hears + 12), PROFILE: OPTIONS + 0x45FC * place}))
         # who is held by a gun's own table says a number of theirs too
         self.client = put(thing(CLIENT_SIZE, {
             PRESENTERS: match.client - CLIENT,
-            MARK: struct.pack("<BxxxIf", rng.choice((0xFF, *match.chosen)), rng.randrange(1 << 21), rng.choice((0.0, 1.0, rng.random())))},
+            MARK: struct.pack("<BxxxIf", rng.choice((0xFF, *match.chosen)), rng.randrange(1 << 21),
+                              rng.choice((0.0, 1.0, rng.random())))},
             OF_THE_CLIENT))
 
     def a_body(self, rng, put):
@@ -204,7 +208,8 @@ class Person:
         for name in rng.sample(("pain", "body", "head", "left_leg", "infection"), 5):
             most = rng.choice((100.0, 50.0, rng.uniform(1, 300)))
             has = rng.choice((0.0, most, most * 1e-7, most * rng.random()))
-            first = pools[name] = put(thing(POOL_SIZE, {0: first, POOL_NAME: self.match.name(name), POOL_MOST: most, POOL_HAS: has}))
+            first = pools[name] = put(thing(POOL_SIZE, {0: first, POOL_NAME: self.match.name(name), POOL_MOST: most,
+                                                        POOL_HAS: has}))
         return put(thing(BODY_SIZE, {POOLS: first, PROTECTED: rng.randrange(1 << 21)})), pools
 
     def comes(self):
@@ -232,7 +237,8 @@ class Zone:
 
     def __init__(self, rng, put):
         self.anomaly = put(thing(ANOMALY, {
-            ANOMALY_HEARS: ANOMALY_HEARS_TABLE, FEELS: bytes([rng.random() < 0.8]), 0x150: rng.choice((0.0, 10.0, -1e-7)), 0x154: 100.0,
+            ANOMALY_HEARS: ANOMALY_HEARS_TABLE, FEELS: bytes([rng.random() < 0.8]), 0x150: rng.choice((0.0, 10.0,
+                                                                                                       -1e-7)), 0x154: 100.0,
             NUMBERS: struct.pack("<7I", *(rng.choice((0, 10, 200, 0xFFFFFFF0)) for _ in range(7)))}))
         state = put(thing(0x30, {0x28: self.anomaly}))
         group = put(thing(0x28, {0x20: state}))
@@ -281,14 +287,16 @@ class Match(statistics.Match):
     def gun(self, slot):
         rng = self.rng
         at = self.program.put(thing(GUN_SIZE, {
-            0: HELD_TABLE, GUN_ITEM: ITEM_TABLES[0], GUN_ITEM + SLOT: rng.choice((slot, slot, OF_NO_SLOT)), GUN_ITEM + ENTRY: self.entry(),
+            0: HELD_TABLE, GUN_ITEM: ITEM_TABLES[0], GUN_ITEM + SLOT: rng.choice((slot, slot,
+                                                                                  OF_NO_SLOT)), GUN_ITEM + ENTRY: self.entry(),
             GUN_ITEM + ICON: bytes([rng.randrange(256)]), BLOW + AMMO_ICON: bytes([rng.choice((0, 48))])}))
         return at
 
     def item(self):
         """What kills without a bullet: grenades, a trap."""
         rng = self.rng
-        return self.program.put(thing(ITEM_SIZE, {0: rng.choice(ITEM_TABLES), SLOT: rng.choice((13, OF_NO_SLOT)), ENTRY: self.entry(),
+        return self.program.put(thing(ITEM_SIZE, {0: rng.choice(ITEM_TABLES), SLOT: rng.choice((13, OF_NO_SLOT)),
+                                                  ENTRY: self.entry(),
                                                   ICON: bytes([rng.randrange(256)])}))
 
     def bullet(self):
@@ -315,14 +323,16 @@ class Match(statistics.Match):
         self.now += rng.choice((0, 50, 50, 1950, 2050))
         victim, bullet = rng.choice(self.here), rng.choice((0, *self.shots, *self.shots))
         self.program.call(HIT, self.now, self.by_whom(victim, bullet), 0xEE00 | victim.place, rng.uniform(0, 60),
-                          rng.choice((0.0, 1e-6, 1e-7, -1.0, -1e-7, rng.uniform(0, 60), rng.uniform(0, 60))), bullet, self.yes(), ecx=victim.at)
+                          rng.choice((0.0, 1e-6, 1e-7, -1.0, -1e-7, rng.uniform(0, 60),
+                                      rng.uniform(0, 60))), bullet, self.yes(), ecx=victim.at)
 
     def dies(self):
         rng = self.rng
         self.now += rng.choice((0, 50, 1950, 2000, 2050))
         victim, bullet = rng.choice(self.here), rng.choice((0, 0, *self.shots, *self.shots))
         # a bullet comes with its gun
-        source = struct.unpack_from("<I", self.program.things, bullet + 0xC - calls.FRAME - calls.THINGS)[0] if bullet else rng.choice(
+        source = struct.unpack_from("<I", self.program.things,
+                                    bullet + 0xC - calls.FRAME - calls.THINGS)[0] if bullet else rng.choice(
             (0, *self.thrown))
         bone = self.name(rng.choice(("brain", "face", "brai", "faces", "chest", "")))
         self.program.call(KILLED, self.now, self.by_whom(victim, bullet), bone, source, bullet, esi=victim.at)
@@ -333,7 +343,8 @@ class Match(statistics.Match):
 
     def is_lame(self):
         """A limb of theirs is broken, or whole again."""
-        self.program.call(LIMB, 0, self.rng.choice((3, 4)), self.rng.randrange(3), self.now, ecx=self.rng.choice(self.here).at)
+        self.program.call(LIMB, 0, self.rng.choice((3, 4)), self.rng.randrange(3), self.now,
+                          ecx=self.rng.choice(self.here).at)
 
     def bears_no_pain(self):
         self.program.call(RELIEF, ecx=self.rng.choice(self.here).at)
@@ -365,7 +376,8 @@ CHECK = Check(
     kinds=((of_a_match, 1),),
     # when they killed somebody last, which nobody reads
     own={"player": (KILLED_AT,)},
-    ported=((0x1F3C70, 0x1F3D82), (0x2D7610, 0x2D7647), (0x2DBCA0, 0x2DBCC2), (0x2D7800, 0x2D78AE), (0x2D9F40, 0x2DA170), (0x2DA170, 0x2DA477)),
+    ported=((0x1F3C70, 0x1F3D82), (0x2D7610, 0x2D7647), (0x2DBCA0, 0x2DBCC2), (0x2D7800, 0x2D78AE), (0x2D9F40, 0x2DA170),
+            (0x2DA170, 0x2DA477)),
     entry=HIT,
     told=1.0,
     untold=frozenset((0x2D7621,           # the statistics do nothing with a limb

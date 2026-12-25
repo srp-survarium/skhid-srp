@@ -33,17 +33,17 @@ pub fn to_game(place: &Transform) -> GameMatrix {
     m
 }
 
-/// A thing's place that is `first` in something that is at `second` itself (multiply_affine 0xEE700). Its fourth floats are
-/// multiplied too, for the sign of their zeros: worlds have them.
+/// A thing's place that is `first` in something that is at `second` itself (multiply_affine 0xEE700).
 pub fn then(first: &GameMatrix, second: &GameMatrix) -> GameMatrix {
     let mut out = [0.0; 16];
     for row in 0..4 {
-        for of in 0..4 {
+        for of in 0..3 {
             let [x, y, z] = [0, 1, 2].map(|part| first[4 * row + part] * second[4 * part + of]);
             let turned = x + y + z;
             out[4 * row + of] = if row == 3 { turned + second[12 + of] } else { turned };
         }
     }
+    out[15] = 1.0;
     out
 }
 

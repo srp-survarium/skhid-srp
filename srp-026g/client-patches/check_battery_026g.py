@@ -646,6 +646,10 @@ def of_a_container(rng):
 CHECK = Check(
     kinds=((of_a_battery, 0.5), (of_a_saved_one, 0.35), (of_a_container, 0.15)),
     own={"heard": OF_A_GUN["heard"], "state": frozenset((8, 0x10, 0x14))},
+    # the fourth floats of its place, which are zeros of either sign (docs/PLAN-RUST-ENGINE.md, Differences)
+    faint=tuple((of, at + 0x10 * row + 0xC) for of, at in (
+        ("state", 0x2C), ("state", 0x6C), ("battery", 0x204), ("battery", 0x244), ("saved", 0x20), ("saved", 0x60))
+        for row in range(3)),
     ported=((LEAVE, 0x300702), (CAN_USE, 0x30075F), (USE_INFO, 0x3007D0), (USE_BEGINS, 0x300825), (USE_GOES_ON, 0x3008FB),
             (ENTER, 0x3009A4), (STAND, 0x300A02), (PLACE, 0x300AE4), (TAKE, 0x300CD0), (PICKED_UP, 0x300D20), (CAN_TAKE,
                                                                                                                0x300D94),
