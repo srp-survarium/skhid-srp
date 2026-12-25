@@ -190,6 +190,13 @@ impl Table {
         first
     }
 
+    /// The guns that the noted places left lying are gone; what else they had stays theirs.
+    pub fn forget_drops(&mut self) {
+        for kept in self.places.iter_mut().flatten() {
+            *kept = Kept::new(kept.kit, Record::EMPTY, kept.stored);
+        }
+    }
+
     /// The places that are out with what they left, rising.
     pub fn places(&self) -> impl Iterator<Item = (Place, &Kept)> {
         self.places.iter().zip(0u8..).filter_map(|(kept, place)| Some((Place::new(place)?, kept.as_ref()?)))
@@ -328,6 +335,14 @@ mod tests {
             reload: PairReload::Swap,
         });
         Record { drop, ..Record::EMPTY }.respawned()
+    }
+
+    #[test]
+    fn a_note_whose_drop_is_forgotten_keeps_the_kit_and_the_store() {
+        let mut table = Table::NONE;
+        table.note(place(3), kept(dropped(3), &[7, 8]));
+        table.forget_drops();
+        assert_eq!(table.take(place(3)), Some(kept(Record::EMPTY, &[7, 8])));
     }
 
     #[test]

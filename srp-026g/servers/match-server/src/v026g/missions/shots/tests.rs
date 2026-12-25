@@ -1,0 +1,87 @@
+use ::mission::cutscene::Shot;
+use ::mission::story::Step;
+use ::mission::{Mission, Seconds, kept_mission};
+use mission_shots::rows_of;
+
+use super::*;
+
+fn name(word: &str) -> Name {
+    Name::new(word).unwrap()
+}
+
+fn shot(eye: Eye, look: Option<Spot>) -> Shot {
+    Shot { eye, look, zoom: None, lasts: Seconds(4.0), through_black: false, steps: Vec::<Step>::new() }
+}
+
+fn cutscene(shots: Vec<Shot>) -> Cutscene {
+    Cutscene {
+        most: Seconds(20.0),
+        always: true,
+        mark: None,
+        needs: None,
+        protect: Vec::new(),
+        roles: BTreeMap::new(),
+        actors: Vec::new(),
+        on_dead: None,
+        shots,
+        captions_only: Vec::new(),
+    }
+}
+
+/// The kept mission and one of its characters.
+fn mission() -> (Mission, Name) {
+    let mission = kept_mission();
+    let men = mission.cast.men();
+    let who = men.iter().find_map(|man| man.character).expect("a character").name.clone();
+    (mission, who)
+}
+
+#[test]
+fn a_command_says_the_row_of_the_shot_and_the_men_it_is_taken_by() {
+    let (mission, who) = mission();
+    let close = || shot(Eye::Close(who.clone()), None);
+    let cutscenes =
+        BTreeMap::from([(name("second"), cutscene(vec![close()])), (name("first"), cutscene(vec![close(), close()]))]);
+    let men = MenInPlaces::behind(1, &mission.cast);
+    let parts = BTreeMap::new();
+    let meant = Meant { cast: &mission.cast, parts: &parts, men: &men };
+    let shown = view(&cutscenes, &name("second"), Camera::Shot { shot: 0, lasts: Duration::from_secs(4) }, &meant);
+    let at = meant.place(&who).expect("he has a place");
+    assert_eq!(
+        shown,
+        View {
+            black: false,
+            shot: Some(Showing {
+                shot: ShotRow::new(2).unwrap(),
+                lasts: Lasts::of_ms(4_000).unwrap(),
+                men: Men { followed: Some(at), looked_at: Some(at) },
+            }),
+        }
+    );
+    let before_it = view(&cutscenes, &name("first"), Camera::Black { next: Some(0) }, &meant);
+    assert!(before_it.black && before_it.shot.is_some_and(|shot| shot.shot == ShotRow::new(0).unwrap()));
+    assert_eq!(view(&cutscenes, &name("first"), Camera::Own, &meant), View::OWN);
+}
+
+#[test]
+fn a_shot_of_a_man_who_has_no_place_is_black() {
+    let (mission, who) = mission();
+    let man = mission.cast.man(&who);
+    let cutscenes = BTreeMap::from([(name("first"), cutscene(vec![shot(Eye::Close(who), None)]))]);
+    // His place is lent to another.
+    let mut men = MenInPlaces::behind(1, &mission.cast);
+    let place = men.place_of(man).expect("he had a place");
+    men.lend(place, (man + 1) % mission.cast.men().len());
+    let parts = BTreeMap::new();
+    let meant = Meant { cast: &mission.cast, parts: &parts, men: &men };
+    let shown = view(&cutscenes, &name("first"), Camera::Shot { shot: 0, lasts: Duration::from_secs(4) }, &meant);
+    assert_eq!(shown, View::BLACK);
+}
+
+#[test]
+fn a_shot_that_no_row_can_say_is_told_by_its_scene() {
+    let (mission, _) = mission();
+    let nine = Eye::Along(vec![name("loft"); 9]);
+    let cutscenes = BTreeMap::from([(name("long"), cutscene(vec![shot(nine, Some(Spot::Point(name("nowhere"))))]))]);
+    assert_eq!(rows_of(&mission.map, |_| None, 0, &cutscenes), Err(&name("long")));
+}

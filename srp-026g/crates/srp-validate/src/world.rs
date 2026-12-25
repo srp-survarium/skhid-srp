@@ -53,7 +53,7 @@ mod weapons;
 use crate::{KITS, Part, Place, Places, Reason, Refusal, mode};
 pub use frame::{Block, Clips, Frame, PLAYER_STATE_CAP, Section, frame, sent_frame};
 pub use rules::{
-    Battery, Container, ContainerId, FreeBattery, Gather, KillsDeaths, LastSpawns, ModeRule, Phase,
+    Battery, Container, ContainerId, FreeBattery, Gather, KillsDeaths, LastSpawns, ModeRule, Phase, mission_thing_position, split_mission_thing,
     CatchTheBattery, PlaceList, Range, Research, ResearchUnit, Respawn, Rules, SpawnHistory, SpawnPoint, Tdm, Timed,
     Timelimit,
     rules,
@@ -341,7 +341,7 @@ pub fn desk(frame: &Frame<'_>, context: &Context<'_>) -> Result<(), Refusal> {
 pub fn bodies(frame: &Frame<'_>, context: &Context<'_>) -> Result<(), Refusal> {
     let WorldBeyond::Mission(tables) = context.kind else { return Ok(()) };
     let read = Rules::read(&frame.rules(), context)?;
-    let ModeRule::Mission(rule) = read.mode_rule() else {
+    let ModeRule::Mission(rule, _) = read.mode_rule() else {
         return Err(Refusal::new(Part::Rules, frame.rules().at, Reason::NoMissionRule));
     };
     for block in frame.blocks() {
@@ -351,6 +351,12 @@ pub fn bodies(frame: &Frame<'_>, context: &Context<'_>) -> Result<(), Refusal> {
         }
     }
     Ok(())
+}
+
+/// [`objects::armed_own_traps`] of this world. Nothing where the context has no list of objects.
+pub fn own_traps_armed<'a>(frame: &Frame<'a>, context: &Context<'a>, own: usize) -> impl Iterator<Item = bool> + use<'a> {
+    let section = frame.objects();
+    context.objects.into_iter().flat_map(move |list| objects::armed_own_traps(&section, list, own))
 }
 
 /// What is wrong with the notes of the places that are out (exe patch 425),

@@ -65,6 +65,10 @@ calm-walk = { path = "../../crates/calm-walk" }
 range-desk = { path = "../../crates/range-desk" }
 # The compiled missions that a server has (`v026g::missions`), and the levels of alertness that their rules ask about (`v026g::bots::alert`).
 mission = { workspace = true }
+# The story of a mission as it runs, and what its players do and see of it (`v026g::missions`).
+mission-run = { workspace = true }
+# The rows of the short scenes' shots, reckoned as the checker and the preview reckon them.
+mission-shots = { workspace = true }
 # The tables of a mission's match, and its own state, which the scripted client's worlds carry (`v026g::missions`, `v026g::scripted`).
 mission-rule = { path = "../../crates/mission-rule" }
 # [body physics S3] The one model of the client's body: the bots' reckoning moves by it (`bots::body`), as the bench's stand-in does.
@@ -89,8 +93,8 @@ ffa-spawn = { path = "../../crates/ffa-spawn", features = ["model"] }
 mapdata-srchash = { path = "../../crates/mapdata-srchash" }
 # A compiled mission of no real people and places (`mission::kept_mission`).
 mission = { workspace = true, features = ["test-support"] }
-# The missions of the story's tests, compiled from texts as an author writes them (`v026g::missions::meadow`).
-mission-content = { workspace = true }
+# Its tests' missions (`mission_run::meadow`).
+mission-run = { workspace = true, features = ["test-support"] }
 # Sessions without a sign-in, for the tests (`SessionStore::create_session`).
 session = { workspace = true, features = ["test-support"] }
 # A patched copy of the game data (`GameData::laid_over`, `weapons::fixtures`) for the

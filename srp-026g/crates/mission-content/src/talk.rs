@@ -6,6 +6,7 @@ pub(crate) mod tests;
 use std::collections::BTreeMap;
 
 use mission::Name;
+use mission::condition::Condition;
 use mission::story::Step;
 use mission::talk::{Answer, Away, BriefLine, Fight, Job, Question, Row, Talk, Topic};
 
@@ -28,15 +29,8 @@ pub(crate) fn read(definitions: &mut Definitions) -> BTreeMap<Name, Talk> {
                 .map(|line| question(reader, line))
                 .collect(),
             leave: answer(reader, block.once("leave")),
-            on_fight: block.at_most_once("on-fight").map(|line| Fight {
-                does: line.one("mode"),
-                resume: line.at_most_one("resume"),
-            }),
-            on_away: block.at_most_once("on-away").map(|line| Away {
-                distance: line.one("distance"),
-                stop_after: line.one("stop-after"),
-                call: line.at_most_one("call"),
-            }),
+            on_fight: block.at_most_once("on-fight").map(fight),
+            on_away: block.at_most_once("on-away").map(away),
             on_dead: block.at_most_once("on-dead").and_then(|line| {
                 reader.not_yet_values(line, &["goto"]);
                 line.at_most_one("mode")
@@ -46,7 +40,24 @@ pub(crate) fn read(definitions: &mut Definitions) -> BTreeMap<Name, Talk> {
     })
 }
 
-fn steps_of(reader: &mut Reader, line: Option<Given>) -> Vec<Step> {
+/// What a fight does to a talk or a scene.
+pub(crate) fn fight(line: Given) -> Fight {
+    Fight {
+        does: line.one("mode"),
+        resume: line.at_most_one("resume"),
+    }
+}
+
+/// What the players walking away does to a talk or a scene.
+pub(crate) fn away(line: Given) -> Away {
+    Away {
+        distance: line.one("distance"),
+        stop_after: line.one("stop-after"),
+        call: line.at_most_one("call"),
+    }
+}
+
+pub(crate) fn steps_of(reader: &mut Reader, line: Option<Given>) -> Vec<Step> {
     line.map_or_else(Vec::new, |line| steps(reader, line.block()))
 }
 
@@ -54,25 +65,28 @@ fn question(reader: &mut Reader, line: Given) -> Question {
     if line.word() == "job" {
         return Question::Job(job(reader, line));
     }
-    reader.not_yet_values(line, &["repeat"]);
-    let only_if: Option<Written> = line.at_most_one("if");
     Question::Topic(Topic {
         name: line.one("id"),
         ask: Answer {
             label: line.one("ask"),
             steps: steps(reader, line.block()),
         },
-        only_if: only_if.map(|written| reader.condition(&written)),
-        closed: line.at_most_one("closed"),
+        repeat: line.flag("repeat"),
+        only_if: only_if(reader, line),
     })
 }
 
+fn only_if(reader: &mut Reader, line: Given) -> Option<Condition> {
+    let written: Option<Written> = line.at_most_one("if");
+    written.map(|written| reader.condition(&written))
+}
+
 fn job(reader: &mut Reader, line: Given) -> Job {
-    reader.not_yet_values(line, &["if", "closed"]);
     let block = line.block();
     Job {
         name: line.one("id"),
         ask: line.one("ask"),
+        only_if: only_if(reader, line),
         brief: brief_lines(reader, block.once("brief").block()),
         start: answer(reader, block.once("start")),
         back: block.once("back").one("label"),
@@ -93,8 +107,12 @@ fn brief_lines(reader: &mut Reader, lines: Lines) -> Vec<BriefLine> {
         if line.word() == "row" {
             return row(reader, line).map(BriefLine::Row);
         }
-        let (speaker, line) = say(reader, line);
-        Some(BriefLine::Say { speaker, line })
+        let (speaker, line, gesture) = say(reader, line);
+        Some(BriefLine::Say {
+            speaker,
+            line,
+            gesture,
+        })
     });
     lines.collect()
 }

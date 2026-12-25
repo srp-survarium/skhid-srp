@@ -34,6 +34,7 @@ mod condition;
 mod definitions;
 mod encounter;
 mod fault;
+mod framing;
 pub mod files;
 mod format;
 mod forms;
@@ -46,7 +47,11 @@ mod names;
 mod reach;
 mod read;
 mod reader;
+mod remarks;
 mod rules;
+mod cutscene;
+mod scenes;
+mod scene;
 #[cfg(test)]
 mod sample;
 mod shared;
@@ -63,6 +68,7 @@ pub use compile::compile;
 pub use files::FileFault;
 pub use game::GameData;
 pub use reach::{Answer, Floors, answer, players_start, project};
+pub use scenes::{Scenes, scenes};
 
 pub(crate) use fault::Fault;
 pub(crate) use unfit::Unfit;

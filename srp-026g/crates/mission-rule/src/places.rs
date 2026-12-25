@@ -19,15 +19,24 @@ impl Places {
     }
 
     /// A bit each, the first place's the lowest.
+    pub(crate) const fn bits(self) -> u32 {
+        self.0
+    }
+
+    /// None if a place is among them that no match has.
+    pub(crate) fn of(bits: u32) -> Option<Places> {
+        (bits >> PLACES == 0).then_some(Places(bits))
+    }
+
+    /// [`bits`](Self::bits), as the world holds them.
     pub(crate) fn encode(self) -> [u8; Self::BYTES] {
-        let [low, middle, high, _] = self.0.to_le_bytes();
+        let [low, middle, high, _] = self.bits().to_le_bytes();
         [low, middle, high]
     }
 
     /// None if a place is among them that no match has.
     pub(crate) fn decode([low, middle, high]: [u8; Self::BYTES]) -> Option<Places> {
-        let bits = u32::from_le_bytes([low, middle, high, 0]);
-        (bits >> PLACES == 0).then_some(Places(bits))
+        Places::of(u32::from_le_bytes([low, middle, high, 0]))
     }
 }
 

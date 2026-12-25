@@ -1,0 +1,220 @@
+//! Whether each shot of a short scene shows what it is for, by the map's solid things: the camera's eye stands high
+//! enough over the ground and clear of walls, no wall hides the man whom the shot names or the place it looks at, and
+//! he is in the picture. The camera is walked through the whole shot, by the reckoning that a player's game runs.
+
+#[cfg(test)]
+mod tests;
+
+use std::fmt;
+
+use mission::map::Position;
+use mission::{Name, Spot};
+use mission_shots::{Picture, Stage, Stood, cuts};
+
+use crate::files::{File, FileFault, Sources};
+use crate::reach::Floors;
+use crate::scenes::scenes;
+
+/// So far over the ground the camera's eye stands at the least.
+const EYE_OVER_GROUND_M: f64 = 1.5;
+/// So near to a solid thing it does not come.
+const CLEAR_M: f64 = 0.3;
+/// A place that is looked at may be hidden for so much of the way to it: by the thing that stands there itself.
+const AT_THE_PLACE_M: f64 = 1.0;
+/// So high over a place on the floor the look at it is asked for.
+const OVER_A_PLACE_M: f64 = 0.5;
+/// The share of the picture's height that lies between the two black bars.
+const BETWEEN_BARS: f32 = 0.72;
+/// The picture's width to its height.
+const WIDE: f32 = 16.0 / 9.0;
+/// The moments of a shot that are looked at: its beginning, its end and so many even steps between.
+const STEPS: u8 = 8;
+
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum Unframed {
+    Low,
+    InWall,
+    /// A wall stands between the camera and the man.
+    Hidden(Name),
+    OutOfPicture(Name),
+    /// A wall stands between the camera and the place that the shot looks at.
+    PlaceHidden(Name),
+    Nobody(Name),
+    Stage(mission_shots::Unstageable),
+    Cut(mission_shots::CutFault),
+}
+
+/// What is wrong with the shots, each at its shot's line, and how the picture goes from each shot to the next.
+#[derive(Default)]
+pub(crate) struct Framing {
+    pub faults: Vec<FileFault>,
+    pub cuts: Vec<FileFault>,
+}
+
+pub(crate) fn answer(sources: &Sources, floors: &dyn Floors) -> Framing {
+    let scenes = scenes(sources);
+    let mut framing = Framing::default();
+    let lines: Vec<(&File, Name, u32, Vec<u32>)> = shot_lines(sources).collect();
+    let stage = match Stage::new(&scenes.map, &scenes.cast, &scenes.cutscenes) {
+        Ok(stage) => stage,
+        Err(why) => {
+            let first = lines.first().map(|(file, _, line, _)| file.fault(*line, Unframed::Stage(why)));
+            framing.faults.extend(first);
+            return framing;
+        }
+    };
+    for (file, scene, _, shots) in &lines {
+        for (place, (&line, cut)) in shots.iter().zip(cuts(&stage, scene)).enumerate() {
+            let found = shot_faults(&stage, floors, scene, place);
+            framing.faults.extend(found.into_iter().map(|what| file.fault(line, what)));
+            match cut {
+                Ok(cut) => framing.cuts.push(file.fault(line, Told(cut))),
+                Err(why) => framing.faults.push(file.fault(line, Unframed::Cut(why))),
+            }
+        }
+    }
+    framing
+}
+
+/// Of each scene: its file, its name, its line and the lines of its shots.
+fn shot_lines(sources: &Sources) -> impl Iterator<Item = (&File, Name, u32, Vec<u32>)> {
+    let files = sources.files().iter().filter(|file| file.checked.block() == "scene-file");
+    files.flat_map(|file| {
+        file.checked.lines().any("cutscene").map(move |line| {
+            let shots = line.block().all("shot").map(|shot| shot.node.line).collect();
+            (file, line.one("id"), line.node.line, shots)
+        })
+    })
+}
+
+/// Each thing that is wrong with the shot, once.
+fn shot_faults(stage: &Stage, floors: &dyn Floors, scene: &Name, place: usize) -> Vec<Unframed> {
+    let mut faults = Vec::new();
+    let men = stage.men(scene, place);
+    let shot = &stage.cutscenes[scene].shots[place];
+    let looked_at = match &shot.look {
+        Some(Spot::Point(point)) => stage.map.points.get(point).map(|at| (point, at.position)),
+        _ => None,
+    };
+    // Every man who is named, at every stop where he may be, with the others at their first.
+    let firsts: Vec<Stood> = men.iter().map(|places| places[0].clone()).collect();
+    let mut casts = vec![firsts.clone()];
+    for (man, places) in men.iter().enumerate() {
+        casts.extend(places.iter().skip(1).map(|other| {
+            let mut all = firsts.clone();
+            all[man] = other.clone();
+            all
+        }));
+    }
+    let named: Vec<&Name> = match &shot.eye {
+        mission::cutscene::Eye::With { who, .. } | mission::cutscene::Eye::Close(who) => vec![who],
+        mission::cutscene::Eye::Along(_) => Vec::new(),
+    };
+    let named = named.into_iter().chain(match &shot.look {
+        Some(Spot::Character(who)) => Some(who),
+        _ => None,
+    });
+    let named: Vec<&Name> = named.collect();
+    let mut add = |fault| {
+        if !faults.contains(&fault) {
+            faults.push(fault);
+        }
+    };
+    for cast in &casts {
+        for step in 0..=STEPS {
+            let share = f32::from(step) / f32::from(STEPS);
+            let Some(picture) = stage.picture(scene, place, share, cast) else {
+                named.iter().filter(|who| !cast.iter().any(|man| man.who == ***who)).for_each(|who| {
+                    add(Unframed::Nobody((*who).clone()));
+                });
+                continue;
+            };
+            let eye = position(picture.pose.eye.x, picture.pose.eye.y, picture.pose.eye.z);
+            let below = Position { y: eye.y - EYE_OVER_GROUND_M + 0.01, ..eye };
+            if floors.meets(eye, below).is_some() {
+                add(Unframed::Low);
+            }
+            if is_near_a_wall(floors, eye) {
+                add(Unframed::InWall);
+            }
+            for man in cast.iter().filter(|man| named.contains(&&man.who)) {
+                let [head, chest] = man.stance.head_and_chest();
+                let [head, chest] = [head, chest].map(|up| {
+                    let [x, y, z] = man.feet;
+                    position(x, y + up, z)
+                });
+                if floors.meets(eye, head).is_some() {
+                    add(Unframed::Hidden(man.who.clone()));
+                }
+                if !is_in_picture(&picture, head) || !is_in_picture(&picture, chest) {
+                    add(Unframed::OutOfPicture(man.who.clone()));
+                }
+            }
+            if let Some((point, at)) = looked_at {
+                let at = Position { y: at.y + OVER_A_PLACE_M, ..at };
+                let far = distance(eye, at);
+                let met = floors.meets(eye, at);
+                if met.is_some_and(|met| distance(eye, met) < far - AT_THE_PLACE_M) {
+                    add(Unframed::PlaceHidden(point.clone()));
+                }
+            }
+        }
+    }
+    faults
+}
+
+fn is_near_a_wall(floors: &dyn Floors, eye: Position) -> bool {
+    let Position { x, y, z } = eye;
+    let around = [
+        (x + CLEAR_M, y, z),
+        (x - CLEAR_M, y, z),
+        (x, y + CLEAR_M, z),
+        (x, y, z + CLEAR_M),
+        (x, y, z - CLEAR_M),
+    ];
+    around.into_iter().any(|(x, y, z)| floors.meets(eye, Position { x, y, z }).is_some())
+}
+
+fn is_in_picture(picture: &Picture, at: Position) -> bool {
+    let pose = &picture.pose;
+    let way = [at.x - f64::from(pose.eye.x), at.y - f64::from(pose.eye.y), at.z - f64::from(pose.eye.z)];
+    let [x, y, z] = way.map(|metres| metres as f32);
+    let view = mission_shots::view(pose.eye, pose.forward);
+    let along = |row: usize| x * view[row * 4] + y * view[row * 4 + 1] + z * view[row * 4 + 2];
+    let [right, up, ahead] = [along(0), along(1), along(2)];
+    let half_high = (pose.fov / 2.0).to_radians().tan() * ahead;
+    ahead > 0.0 && up.abs() <= half_high * BETWEEN_BARS && right.abs() <= half_high * WIDE
+}
+
+fn position(x: f32, y: f32, z: f32) -> Position {
+    Position { x: x.into(), y: y.into(), z: z.into() }
+}
+
+fn distance(a: Position, b: Position) -> f64 {
+    ((a.x - b.x).powi(2) + (a.y - b.y).powi(2) + (a.z - b.z).powi(2)).sqrt()
+}
+
+/// A cut as it is told to the author.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Told(pub mission_shots::Cut);
+
+impl fmt::Display for Told {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.0.fmt(f)
+    }
+}
+
+impl fmt::Display for Unframed {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Unframed::Low => write!(f, "the camera comes lower than {EYE_OVER_GROUND_M} m over the ground"),
+            Unframed::InWall => write!(f, "the camera comes within {CLEAR_M} m of a wall or another solid thing"),
+            Unframed::Hidden(who) => write!(f, "a wall or another solid thing hides {who} from the camera"),
+            Unframed::OutOfPicture(who) => write!(f, "{who} is not in the picture"),
+            Unframed::PlaceHidden(point) => write!(f, "a wall or another solid thing hides '{point}' from the camera"),
+            Unframed::Nobody(who) => write!(f, "nothing in the files says where {who} stands"),
+            Unframed::Stage(why) => why.fmt(f),
+            Unframed::Cut(why) => why.fmt(f),
+        }
+    }
+}

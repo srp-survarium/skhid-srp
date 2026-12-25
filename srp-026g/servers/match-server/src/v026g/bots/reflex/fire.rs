@@ -149,6 +149,13 @@ impl Reflex {
             .map(|(who, _)| who)
     }
 
+    /// The place at which its last shot left, if that was within `within_ms` of `now`.
+    pub(crate) fn fired_at(&self, now: u32, within_ms: u32) -> Option<Place> {
+        self.shots.last_fired
+            .filter(|&(_, at)| now.saturating_sub(at) <= within_ms)
+            .map(|(who, _)| who)
+    }
+
     /// Whether the last shot of this bot at `victim` left within `window_ms` before a bullet hit on him made at the
     /// world's time `hit_ms` (the bot decides up to the encoder's lead ahead of the world, so a shot that far past it
     /// still counts): the hit marker of its own bullet. When it did, the time of the shot and the share of a body's

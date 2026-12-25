@@ -127,6 +127,7 @@ dependencies = [
  "arrayref",
  "crc32fast",
  "encoding_rs",
+ "map-part",
  "num-derive",
  "num-traits",
  "serde_json",
@@ -527,6 +528,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "map-part"
+version = "0.1.0"
+
+[[package]]
 name = "mapdata"
 version = "0.1.0"
 dependencies = [
@@ -571,8 +576,9 @@ dependencies = [
  "mapdata",
  "mapdata-srchash",
  "mission",
- "mission-content",
  "mission-rule",
+ "mission-run",
+ "mission-shots",
  "on-foot",
  "range-desk",
  "recoil",
@@ -625,6 +631,7 @@ dependencies = [
 name = "mission"
 version = "0.1.0"
 dependencies = [
+ "match-place",
  "serde",
  "serde_json",
  "sha2",
@@ -636,7 +643,9 @@ version = "0.1.0"
 dependencies = [
  "kdl",
  "mission",
+ "mission-report",
  "mission-rule",
+ "mission-shots",
 ]
 
 [[package]]
@@ -650,6 +659,27 @@ dependencies = [
  "match-place",
  "range-desk",
  "technical-skills",
+]
+
+[[package]]
+name = "mission-run"
+version = "0.1.0"
+dependencies = [
+ "log",
+ "mission",
+ "mission-content",
+ "mission-rule",
+ "survarium",
+]
+
+[[package]]
+name = "mission-shots"
+version = "0.1.0"
+dependencies = [
+ "mission",
+ "mission-rule",
+ "ragdoll",
+ "scene-camera",
 ]
 
 [[package]]
@@ -809,6 +839,14 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "28d3b2b1366ec20994f1fd18c3c594f05c5dd4bc44d8bb0c1c632c8d6829481f"
 
 [[package]]
+name = "scene-camera"
+version = "0.1.0"
+dependencies = [
+ "mission-rule",
+ "ragdoll",
+]
+
+[[package]]
 name = "second-sight"
 version = "0.1.0"
 dependencies = [
@@ -860,6 +898,7 @@ dependencies = [
  "rusqlite",
  "serde",
  "serde_json",
+ "srp-validate",
  "survarium",
  "thiserror",
  "unicode-general-category",
@@ -964,7 +1003,10 @@ dependencies = [
  "mapdata",
  "mission",
  "mission-content",
+ "mission-run",
+ "mission-shots",
  "on-foot",
+ "serde_json",
 ]
 
 [[package]]

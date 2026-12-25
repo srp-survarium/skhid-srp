@@ -6,7 +6,7 @@ mod tests;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
-use mission::text::Garbled;
+use mission::text::{Garbled, Number, Translated};
 use mission::{Language, Text};
 
 use super::{Breach, lacks_letters};
@@ -15,8 +15,8 @@ use crate::game::GameData;
 use crate::kdl::Value;
 use crate::lists::{Kind, ROW};
 use crate::read::Given;
-use crate::shown_text::letters;
-use crate::translations::{has_number, is_translated};
+use crate::shown_text::DIGITS;
+use crate::translations::is_translated;
 
 /// A table that players could not read, or not where they should.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -34,6 +34,17 @@ pub enum TranslationSlip {
     Garbled(Garbled),
     /// It says a number, and the English line has none.
     OwnNumber,
+    /// The English line has a number, and this one has not as many forms as its language.
+    Forms {
+        language: Language,
+        has: usize,
+    },
+    /// A form says a number that the English line does not.
+    OtherNumber,
+    /// A form that is read of more than one number does not say which.
+    NoNumber(Language),
+    /// A player would read nothing of the line.
+    EmptyForm,
     /// More letters than the lists give to the narrowest place of the line.
     TooLong {
         letters: usize,
@@ -84,7 +95,7 @@ pub(super) fn faults(sources: &Sources, game: &dyn GameData) -> Vec<FileFault> {
             let narrowest = if is_shared(file) { lines } else { &everywhere };
             let breach = match first.insert(english.written().to_owned(), line) {
                 Some(first) => Some(Breach::Translation(TranslationSlip::Twice { first })),
-                None => of_the_row(row, lines, narrowest, game),
+                None => of_the_row(row, language, lines, narrowest, game),
             };
             if let (Some(language), Some(letters)) = (language, translated(row)) {
                 let row = (language, english.written().to_owned());
@@ -122,8 +133,14 @@ fn translated(row: Given) -> Option<usize> {
     if !is_translated(row) {
         return None;
     }
-    let text = Text::read(&row.at_most_one::<String>("text")?).ok()?;
-    Some(letters(&text))
+    let text = Translated::read(&row.at_most_one::<String>("text")?).ok()?;
+    Some(longest(&text))
+}
+
+/// The letters of its longest form.
+fn longest(said: &Translated) -> usize {
+    let forms = said.forms(|_| DIGITS.to_owned()).into_iter();
+    forms.map(|form| form.chars().count()).max().unwrap_or(0)
 }
 
 fn tables(sources: &Sources) -> impl Iterator<Item = &File> {
@@ -154,8 +171,14 @@ fn lines<'a>(files: impl Iterator<Item = &'a File>) -> Lines<'a> {
     lines
 }
 
-/// A row of a table whose own files have the lines `named`; `narrowest` says how long its text may be.
-fn of_the_row(row: Given, named: &Lines, narrowest: &Lines, game: &dyn GameData) -> Option<Breach> {
+/// A row of a table in this `language` whose own files have the lines `named`; `narrowest` says how long its text may be.
+fn of_the_row(
+    row: Given,
+    language: Option<Language>,
+    named: &Lines,
+    narrowest: &Lines,
+    game: &dyn GameData,
+) -> Option<Breach> {
     let english: Text = row.one("english");
     if !named.contains_key(english.written()) {
         return Some(Breach::Translation(TranslationSlip::NoSuchLine));
@@ -166,21 +189,63 @@ fn of_the_row(row: Given, named: &Lines, narrowest: &Lines, game: &dyn GameData)
     }
     let slip = match row.at_most_one::<String>("text") {
         None => TranslationSlip::NoText,
-        // Its forms are told where it is compiled.
-        Some(_) if has_number(&english) => return None,
-        Some(text) => match Text::read(&text) {
+        Some(text) => match Translated::read(&text) {
             Err(garbled) => TranslationSlip::Garbled(garbled),
-            Ok(text) if text.numbers().next().is_some() => TranslationSlip::OwnNumber,
-            Ok(text) => {
-                let letters = letters(&text);
-                match most.filter(|most| letters > *most) {
-                    Some(most) => TranslationSlip::TooLong { letters, most },
-                    None => return lacks_letters(&text, game),
+            Ok(said) => match of_the_numbers(&said, &english, language) {
+                Some(slip) => slip,
+                None => {
+                    let letters = longest(&said);
+                    match most.filter(|most| letters > *most) {
+                        Some(most) => TranslationSlip::TooLong { letters, most },
+                        None => {
+                            return lacks_letters(
+                                &said.forms(|_| DIGITS.to_owned()).concat(),
+                                game,
+                            );
+                        }
+                    }
                 }
-            }
+            },
         },
     };
     Some(Breach::Translation(slip))
+}
+
+/// Whether the forms of a translation and their numbers go with the English line and the language.
+fn of_the_numbers(
+    said: &Translated,
+    english: &Text,
+    language: Option<Language>,
+) -> Option<TranslationSlip> {
+    let forms: Vec<Vec<&Number>> = said.numbers().map(Iterator::collect).collect();
+    let Some(first) = english.numbers().next() else {
+        return match forms.as_slice() {
+            [numbers] if numbers.is_empty() => None,
+            [_] => Some(TranslationSlip::OwnNumber),
+            _ => Some(TranslationSlip::Garbled(Garbled::FormsOfNoNumber)),
+        };
+    };
+    // A table of no language is faulted as a whole.
+    let language = language?;
+    if forms.len() != language.forms() {
+        let has = forms.len();
+        return Some(TranslationSlip::Forms { language, has });
+    }
+    if said
+        .forms(|_| DIGITS.to_owned())
+        .iter()
+        .any(|form| form.trim().is_empty())
+    {
+        return Some(TranslationSlip::EmptyForm);
+    }
+    let is_english = |number: &&Number| english.numbers().any(|own| own == *number);
+    if !forms.iter().flatten().all(is_english) {
+        return Some(TranslationSlip::OtherNumber);
+    }
+    // Where the first form is of 1 alone, it may spell it.
+    let may_spell = usize::from(!language.first_form_is_of_more_than_one());
+    let mut saying = forms.iter().skip(may_spell);
+    (!saying.all(|numbers| numbers.contains(&first))).then_some(TranslationSlip::NoNumber(language))
 }
 
 impl fmt::Display for TranslationSlip {
@@ -206,6 +271,26 @@ impl fmt::Display for TranslationSlip {
             TranslationSlip::OwnNumber => {
                 f.write_str("the text says a number, and the English line has none")
             }
+            TranslationSlip::Forms { language, has } => write!(
+                f,
+                "a line with a number has {} forms in {}, with a bar between them: this one has {has}",
+                language.forms(),
+                language.code()
+            ),
+            TranslationSlip::EmptyForm => f.write_str("a form has no word in it"),
+            TranslationSlip::OtherNumber => {
+                f.write_str("a form says a number that the English line does not")
+            }
+            TranslationSlip::NoNumber(language) => write!(
+                f,
+                "in {} every form says the number{}",
+                language.code(),
+                if language.first_form_is_of_more_than_one() {
+                    ": the first one is read of 21 too"
+                } else {
+                    ", but the first may spell it"
+                }
+            ),
             TranslationSlip::TooLong { letters, most } => {
                 write!(f, "{letters} letters, and the screen holds {most}")
             }
