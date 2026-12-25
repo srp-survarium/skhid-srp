@@ -6,7 +6,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::{Mission, Name, NameKind, TextHash};
 
-pub const FORM: u32 = 28;
+/// The form of the text. It is the next one whenever a type of this crate is written in another way, or a rule of the
+/// compiler changes: a server goes by what the rules promise, so it loads only what these rules let through.
+pub const FORM: u32 = 29;
 
 #[derive(Serialize)]
 struct Saved<'a> {

@@ -1176,6 +1176,8 @@ impl Game {
                 .as_ref()
                 .map(|statistics| statistics.players.iter().map(|player| player.received_damage.iter().flatten().sum()).collect()),
         );
+        // A mission: who of the players is down (`mission_view::is_down`).
+        let mission = decoded.rules.as_ref().and_then(|rules| rules.own.mission());
         // Artifact Hunt: who has the artefact by this world's rule, as the maps show it: his body is slowed from this world on.
         let hunt = HuntWorld::of(decoded.rules.as_ref(), walkers.hunt, snapshot.time);
         let artefact_by = hunt.as_ref().and_then(|hunt| hunt.round.artefact()).and_then(ArtefactOnMap::carrier);
@@ -1204,7 +1206,7 @@ impl Game {
                 // [A318] The controller's own vertical speed, down.
                 fall: motion.body.as_ref().map(|body| -body.fall_and_slide_velocity[1]),
                 time: snapshot.time,
-                alive: motion.alive,
+                alive: motion.alive && !mission_view::is_down(mission.as_ref(), place),
                 inserted: motion.inserted_time_ms,
                 feet: motion
                     .body
@@ -1581,7 +1583,7 @@ impl Game {
     /// Whether the players wait outside this match for its map: a mission opens to them once the server has read it
     /// ([`MapWait::MissionOpens`]).
     pub(super) fn holds_the_players(&self) -> bool {
-        self.formed.mission.is_some() && self.waiting_for_bot_map()
+        self.formed.beyond.mission().is_some() && self.waiting_for_bot_map()
     }
 
     /// A mission's players who were in step while its map was read: they enter now, as one whose game has just loaded does.
@@ -1602,7 +1604,7 @@ impl Game {
     /// that has waited its cap is finished here, not made.
     fn bots_may_enter(&mut self, now: Instant, clock: u32) -> bool {
         let id = self.id;
-        let wait = if self.formed.mission.is_some() {
+        let wait = if self.formed.beyond.mission().is_some() {
             MapWait::MissionOpens
         } else if self.replaces_bots() {
             MapWait::UntilLoaded
@@ -1689,7 +1691,7 @@ impl Game {
         }
         let entry_now = now + started.elapsed();
         if may_enter {
-            if self.formed.mission.is_some() {
+            if self.formed.beyond.mission().is_some() {
                 self.let_the_players_in(entry_now);
             }
             self.let_people_in(entry_now);
