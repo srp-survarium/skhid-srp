@@ -7,10 +7,12 @@ patch = 606
 [[hook]]
 site = "calm_walk.stand_clips"
 handler = "on_stand_clips"
+order = 1
 
 [[hook]]
 site = "calm_walk.stand_request"
 handler = "on_stand_request"
+order = 1
 
 # a man who walks: the same
 [[hook]]
