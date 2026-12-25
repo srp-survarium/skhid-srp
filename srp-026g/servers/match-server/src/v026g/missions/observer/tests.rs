@@ -165,13 +165,15 @@ fn every_man_who_tells_that_he_saw_a_player_is_heard_by_the_story() {
     let cast = a_match.mission.cast.clone();
     let villagers = cast.men()[1].group.clone();
     let did = |by, what| Did { by, what, caused_by: Some(0), within_m: None };
-    a_match.done = vec![did(3, Bark::SawYou), did(4, Bark::Suspicious), did(4, Bark::SawYou)];
+    // The last saw another of the mission's people.
+    let of_another = Did { caused_by: Some(5), ..did(4, Bark::SawYou) };
+    a_match.done = vec![did(3, Bark::SawYou), did(4, Bark::Suspicious), did(4, Bark::SawYou), of_another];
     a_match.presence[1] = Presence::Dead;
     a_match.places[3] = Reckoned::Dead;
     a_match.look(0, |look| {
         let scene = look.scene(&|_, _| true);
         assert_eq!(scene.sight.has_seen, [villagers.clone(), villagers.clone()]);
-        assert_eq!(scene.done.len(), 2, "what the dead man did is told no more");
+        assert_eq!(scene.done.len(), 3, "what the dead man did is told no more");
     });
 }
 

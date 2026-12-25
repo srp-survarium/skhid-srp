@@ -715,6 +715,19 @@ fn with_a_friend_in_sight(player: [f32; 2], treated: Treated) -> Match {
     game
 }
 
+/// The guard sees the friend, who is the nearer, and the player: what he calls out is of the player.
+#[test]
+fn a_man_who_sees_a_player_and_his_friend_tells_of_the_player() {
+    let mut game = with_a_friend_in_sight(IN_SIGHT, Treated::default());
+    let mut saw = Vec::new();
+    while saw.is_empty() {
+        game.step(GUARD);
+        saw.extend(game.bots.take_done().into_iter().filter(|did| did.what == Bark::SawYou && did.by == GUARD));
+        assert!(game.clock < 12_000, "he does not tell");
+    }
+    assert_eq!(saw[0].caused_by, Some(PLAYER));
+}
+
 /// Once the guard is after somebody he sees the friend as he sees anybody.
 #[test]
 fn a_friend_goes_unnoticed_by_a_man_who_is_not_alarmed() {

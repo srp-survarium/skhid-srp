@@ -149,7 +149,9 @@ impl Observer {
                 watches.entry(man.group.clone()).or_insert(watch);
             }
         }
-        let has_seen = done.iter().filter(|did| did.what == Bark::SawYou);
+        // A deed that names one of the mission's own people was of no player: of a soldier, or of a friend of the players.
+        let of_a_player = |did: &&Did| did.caused_by.is_none_or(|place| places.man_at(place).is_none());
+        let has_seen = done.iter().filter(|did| did.what == Bark::SawYou).filter(of_a_player);
         let has_seen = has_seen.filter_map(|did| Some(cast[places.man_at(did.by)?].group.clone()));
         Look {
             at,
