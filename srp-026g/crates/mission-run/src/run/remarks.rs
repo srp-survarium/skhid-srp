@@ -68,7 +68,7 @@ impl Playing<'_> {
         self.round.remarks.push(Said {
             speaker: remark.speaker.clone(),
             line: remark.lines[line].clone(),
-            is_tell: mission.is_tell(name),
+            is_tell: self.mission.is_tell(name),
         });
     }
 }
