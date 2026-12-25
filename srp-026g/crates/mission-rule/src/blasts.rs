@@ -63,6 +63,6 @@ mod tests {
             assert_eq!(state.blast_to_show(&tables, ROW, at + LATE_MS), None);
         }
         assert!(state.has(Command::Blast(ROW)));
-        assert_eq!(State::decode(&state.encode()), Some(state));
+        assert_eq!(State::decode(crate::Layout::NOW, &state.encode()), Some(state));
     }
 }
