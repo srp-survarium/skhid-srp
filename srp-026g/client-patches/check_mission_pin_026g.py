@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Run patch 602, the goal's pin in the world (rust/patches/src/mission_pin.rs; ../docs/notes/mission_panel.md), and
-patch 612, the two bars over a friend who waits (mission_waits.rs), in the default build beside the original exe, on
+patch 612, a mission's named friends in the world (mission_friends.rs), in the default build beside the original exe, on
 made-up game objects. Both are told by the hud movie and tell the icons movie, at the same two sites.
 
     python check_mission_pin_026g.py <original survarium.exe>
@@ -8,7 +8,7 @@ made-up game objects. Both are told by the hud movie and tell the icons movie, a
 Requires Python `unicorn`. check_blackout_026g.py's harness. Two of the game's sites run from their own code:
 
 - a call of the hud movie (scaleform_callback 0x233D30): srp_mission_pin, with no value, a point or a person's place,
-  and srp_mission_waits, with a place or none, leave at the callback's end (0x233D73); another name goes on (0x233D36) as in the original;
+  and srp_mission_friends, with the named friends' places and the one who waits, leave at the callback's end (0x233D73); another name goes on (0x233D36) as in the original;
 - a frame of the icons (update_ui's call 0x23B206 to past update_player_icons' prologue): what the icons movie is told
   by Scaleform's Invoke, a stub that records it. The game's own point_to_screen (0x23DEC0) finds the place on the
   screen, on a camera away from the world's origin that looks along +z, 90 degrees wide, on a screen of 1000 x 1000.
@@ -37,7 +37,7 @@ UNIT = "root.mission_pin_unit"
 CLOSE, CLOSE_PAST = 0x27A790, 0x27A796              # close_current_match's start
 CLOSING = 0x33000000                                # its network client, which the close's other hooks read 2 MB into
 PIN = "root.mission_pin"
-WAITS = "root.mission_waits"
+FRIENDS = "root.mission_friends"
 # Where the camera is: away from the origin, so that nothing measured from there passes for measured from the eye.
 EYE = (30.0, 12.0, -40.0)
 
@@ -94,7 +94,7 @@ class Run(frame.Run):
         if address == hide.INVOKE:
             name, _, values, count = (self.read(emu.reg_read(UC_X86_REG_ESP) + 4 * i) for i in range(1, 5))
             name = self.text(name).decode()
-            if name in (UNIT, PIN, WAITS):
+            if name in (UNIT, PIN, FRIENDS):
                 self.told.append((emu.reg_read(UC_X86_REG_ECX), name, [self.value(values + 24 * i) for i in range(count)]))
         super().stub(emu, address, size, user)
 
@@ -204,32 +204,35 @@ def main():
     say("the goal is gone")
     frame_tells("no pin any more", pin(movie=other), other)
     frame_tells("the next frame", [], other)
-    print("the friend's bars (patch 612)")
+    print("the mission's friends (patch 612)")
 
-    def bars(*places):
-        return [(hide.ICONS_MOVIE, WAITS, list(places))]
+    def friends(*values):
+        return [(hide.ICONS_MOVIE, FRIENDS, list(values))]
 
-    def waits(what, *values):
-        where, esp = patched.says("srp_mission_waits", *values)
+    def told(what, *values):
+        where, esp = patched.says("srp_mission_friends", *values)
         case(f"{what}: answered (0x233D73)", where == ANSWERED and esp == hide.STACK + 0x8000, f"{where} {esp:#x}")
 
-    frame_tells("nobody said to wait", [])
-    waits("a friend at the place 3 waits", 3)
-    frame_tells("the bars are over that place", bars(3))
+    frame_tells("no friends said", [])
+    told("named friends at the places 3 and 5", 0b101000)
+    frame_tells("who they are", friends(0b101000))
     frame_tells("the next frame", [])
-    waits("another", 5)
-    frame_tells("they are over that one", bars(5))
-    waits("nobody")
-    frame_tells("no bars", bars())
+    told("the one at 3 waits", 0b101000, 3)
+    frame_tells("over whom the bars stand, too", friends(0b101000, 3))
+    told("he comes", 0b101000)
+    frame_tells("no bars", friends(0b101000))
+    told("nobody", 0)
+    frame_tells("no friends", friends(0))
     frame_tells("the next frame", [])
-    waits("a place no match has", 20)
+    told("a place no match has", 1 << 20)
+    told("waiting at a place no match has", 0b1000, 20)
     frame_tells("still none", [])
-    waits("he waits", 3)
-    frame_tells("there again", bars(3))
+    told("one waits", 0b1000, 3)
+    frame_tells("there again", friends(0b1000, 3))
     patched.close()
     frame_tells("the match closed: nothing is told for it", [])
-    waits("the next match's friend, the same place", 3)
-    frame_tells("its icons movie stands where the last did: told anew", bars(3))
+    told("the next match's friend, the same place", 0b1000, 3)
+    frame_tells("its icons movie stands where the last did: told anew", friends(0b1000, 3))
 
     want, got = stock.says("profile_changed", 1), patched.says("profile_changed", 1)
     case("another call of the hud: on to the callback, as the original", want == got and got[0] == CALLED, f"{want} {got}")

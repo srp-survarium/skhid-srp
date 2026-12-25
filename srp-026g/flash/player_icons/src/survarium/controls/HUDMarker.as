@@ -51,16 +51,21 @@ package survarium.controls
 
       protected var _frozen:Boolean = false;
 
-      // A mate of a mission's squad who lies fallen (the game's mission_mate): the arrow in the fallen's orange
-      // (the hud movie's MissionFallen.COLOUR, the same value), and in place of the name's thin tag his name and
-      // his seconds in the panel's letters. Null while he does not lie.
+      // In place of the name's thin tag the name in the panel's letters, always shown: a mission's named friend
+      // (the game's mission_friends) in white, a mate of the squad who lies fallen (mission_mate) with his seconds
+      // in the fallen's orange (the hud movie's MissionFallen.COLOUR, the same value), and the arrow in the tag's
+      // colour. Null for anybody else.
       public static const FALLEN_COLOR:uint = 0xFF9A3C;
-      private static const FALLEN_SIZE:Number = 25;
-      private static const FALLEN_WIDEST:Number = 260;
-      private var _fallen:TextField = null;
-      private var _left:String = "";
-      // A mate of a mission's squad who waits by a player's word (the game's mission_waits): two upright bars over
-      // their name, the sign of the hud's row, in white with the panel's dark edge.
+      private static const NAMED_COLOR:uint = 0xFFFFFF;
+      private static const TAG_SIZE:Number = 25;
+      private static const TAG_WIDEST:Number = 260;
+      private var _tag:TextField = null;
+      private var _named:Boolean = false;
+      // The fallen's seconds left, below 0 while he does not lie, and the word for seconds.
+      private var _seconds:int = -1;
+      private var _secondsUnit:String = "";
+      // A friend who waits by a player's word has two upright bars over their name, the sign of the hud's row, in
+      // white with the panel's dark edge.
       private static const BARS_HIGH:Number = 17;
       private static const BAR_WIDE:Number = 5;
       private static const BAR_GAP:Number = 6;
@@ -100,8 +105,8 @@ package survarium.controls
       public function set type(value:uint) : void
       {
          this.icon.gotoAndStop(value + 1);
-         // another frame's arrow: a frozen one stays blue, a fallen one orange
-         if(this._frozen || this._fallen != null)
+         // another frame's arrow: a frozen one stays blue, a tag's in its colour
+         if(this._frozen || this._tag != null)
          {
             this.applyIconColour();
          }
@@ -157,57 +162,83 @@ package survarium.controls
             this._bars.graphics.endFill();
             this._bars.filters = MissionMarker.edge();
             this._bars.x = -Math.round(BAR_WIDE + BAR_GAP / 2);
-            this._bars.y = Math.round(this.textField.y - BARS_HIGH);
             addChild(this._bars);
          }
          if(this._bars != null)
          {
             this._bars.visible = value;
+            this.placeBars();
          }
+      }
+
+      public function set named(value:Boolean) : void
+      {
+         this._named = value;
+         this.showTag();
       }
 
       // He lies with `seconds` left, 0 once they are over while he is helped; `unit`: the word for seconds. Below
       // 0: he does not lie.
       public function fall(seconds:int, unit:String) : void
       {
+         this._seconds = seconds;
+         this._secondsUnit = unit;
+         this.showTag();
+      }
+
+      private function showTag() : void
+      {
          if(this.textField == null)
          {
             return;
          }
-         if(seconds < 0)
+         if(this._seconds < 0 && !this._named)
          {
-            if(this._fallen != null)
+            if(this._tag != null)
             {
-               removeChild(this._fallen);
-               this._fallen = null;
+               removeChild(this._tag);
+               this._tag = null;
                this.textField.alpha = 1;
                this.applyIconColour();
+               this.placeBars();
             }
             return;
          }
-         if(this._fallen == null)
+         if(this._tag == null)
          {
-            this._fallen = MissionMarker.letters(FALLEN_SIZE,FALLEN_COLOR);
-            addChild(this._fallen);
+            this._tag = MissionMarker.letters(TAG_SIZE,NAMED_COLOR);
+            addChild(this._tag);
             this.textField.alpha = 0;
-            this.applyIconColour();
          }
-         this._left = seconds > 0 ? " " + seconds + " " + unit : "";
-         this.writeFallen();
+         this._tag.textColor = this._seconds < 0 ? NAMED_COLOR : FALLEN_COLOR;
+         this.applyIconColour();
+         this.writeTag();
       }
 
-      // The name with the seconds behind it; while the two are too wide, the name loses its last letter and ends
-      // in three dots.
-      private function writeFallen() : void
+      // The name, a fallen one's with the seconds behind it; while that is too wide, the name loses its last letter
+      // and ends in three dots.
+      private function writeTag() : void
       {
          var name:String = this.textField.text;
-         this._fallen.text = name + this._left;
-         for(var kept:int = name.length - 1; this._fallen.width > FALLEN_WIDEST && kept > 0; kept--)
+         var left:String = this._seconds > 0 ? " " + this._seconds + " " + this._secondsUnit : "";
+         this._tag.text = name + left;
+         for(var kept:int = name.length - 1; this._tag.width > TAG_WIDEST && kept > 0; kept--)
          {
-            this._fallen.text = name.substr(0,kept) + "\u2026" + this._left;
+            this._tag.text = name.substr(0,kept) + "\u2026" + left;
          }
-         this._fallen.x = -Math.round(this._fallen.width / 2);
-         this._fallen.y = Math.round(this.textField.y + this.textField.height - this._fallen.height);
+         this._tag.textColor = this._seconds < 0 ? NAMED_COLOR : FALLEN_COLOR;
+         this._tag.x = -Math.round(this._tag.width / 2);
+         this._tag.y = Math.round(this.textField.y + this.textField.height - this._tag.height);
+         this.placeBars();
+      }
+
+      // Over the name: the tag's letters begin a little under its top, the thin tag's at its own.
+      private function placeBars() : void
+      {
+         if(this._bars != null)
+         {
+            this._bars.y = Math.round((this._tag != null ? this._tag.y + 4 : this.textField.y) - BARS_HIGH);
+         }
       }
 
       public function setName(value:String) : void
@@ -215,9 +246,9 @@ package survarium.controls
          if(this.textField.text != value)
          {
             this.textField.text = value;
-            if(this._fallen != null)
+            if(this._tag != null)
             {
-               this.writeFallen();
+               this.writeTag();
             }
          }
          if(this._frozen)
@@ -251,10 +282,10 @@ package survarium.controls
       protected function applyIconColour() : void
       {
          var colour:ColorTransform = this._iconColour != null ? this._iconColour : new ColorTransform();
-         if(this._frozen || this._fallen != null)
+         if(this._frozen || this._tag != null)
          {
             var marked:ColorTransform = new ColorTransform();
-            marked.color = this._frozen ? FROZEN_COLOR : FALLEN_COLOR;
+            marked.color = this._frozen ? FROZEN_COLOR : this._seconds < 0 ? NAMED_COLOR : FALLEN_COLOR;
             marked.alphaMultiplier = colour.alphaMultiplier;
             marked.alphaOffset = colour.alphaOffset;
             colour = marked;

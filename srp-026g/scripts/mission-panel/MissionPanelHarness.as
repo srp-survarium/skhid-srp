@@ -53,8 +53,8 @@ package
       // What the game was told last of the pin in the world.
       private var _pin:String = "";
       private var _talking:Array = [];
-      // Each place the game was told to draw a waiting friend's bars over, "-" for nobody.
-      private var _bars:Array = [];
+      // What the game was told of the mission's friends: the named places' bits, "+" the place of the one who waits.
+      private var _friends:Array = [];
       private var _until:int = 0;
       // The faintest and the strongest a player's dot showed on the corner minimap since "watch".
       private var _faintest:Number = 1;
@@ -254,7 +254,7 @@ package
          _case = name;
          _sent = [];
          _talking = [];
-         _bars = [];
+         _friends = [];
          _hud.set_localization_data(TEXTS);
          _hud.reset();
          _hud.set_game_type(mode);
@@ -268,7 +268,7 @@ package
          {
             if(name == "srp_mission_pin") _pin = values.join(" ");
             else if(name == "srp_mission_talk") _talking.push(values[0]);
-            else if(name == "srp_mission_waits") _bars.push(values.length > 0 ? values[0] : "-");
+            else if(name == "srp_mission_friends") _friends.push(values.join("+"));
             else _sent.push(name == "srp_mission_line" ? values[0] : "no such call: " + name);
          };
       }
@@ -345,7 +345,7 @@ package
             case "pins": return pins(_hud.minimap);
             case "tab-pins": return pins(_hud.player_list.minimap);
             case "world-pin": return _pin;
-            case "bars": return _bars.join(" ");
+            case "friends": return _friends.join(" ");
             case "tab-goal": return _hud.mission.tab.visible ? textOn(_hud.mission.tab,0).text : "";
             case "tab-time": return timeLeft();
             case "tab-names": return names(_hud.player_list.players.team1list) + " / " + names(_hud.player_list.players.team2list);
