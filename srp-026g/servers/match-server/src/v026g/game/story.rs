@@ -444,9 +444,7 @@ impl Game {
             DoorWord::Lock => mission_rule::DoorWord::Lock,
             DoorWord::Unlock => mission_rule::DoorWord::Unlock,
         };
-        if let Some(people) = self.own.people_mut() {
-            self.command(people, Command::Door(row, word), now);
-        }
+        self.with_people(|game, people| game.command(people, Command::Door(row, word), now));
     }
 
     /// `at`: the story's time; `now`: the server's, at which the games are told what is commanded.
