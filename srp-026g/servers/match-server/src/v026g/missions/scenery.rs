@@ -2,6 +2,7 @@
 //! lie to be found, with what the games are commanded as they are taken; after them the targets that have a model, whole
 //! until they are destroyed.
 
+use mapdata::Vec3;
 use mission::things::Target;
 use mission::{Drawn, Name};
 use mission_rule::{Command, PointRow, SCENERY, Scenery, SceneryKind, SceneryRow};
@@ -37,6 +38,8 @@ pub fn rows_of(mission: &Drawn) -> Result<Vec<(Name, Scenery)>, Unfit> {
 pub(crate) struct ShownTarget {
     pub name: Name,
     pub row: SceneryRow,
+    /// The middle of its foot.
+    pub foot: Vec3,
     /// What the bots of its own side spare: none of a target that is nobody's or that fire does not hurt.
     pub spared: Option<SparedThing>,
 }
@@ -51,10 +54,9 @@ fn target_kind(mission: &Drawn, model: &Name) -> Option<SceneryKind> {
     mission.shared.props.get(model).and_then(|prop| SceneryKind::of_model(&prop.model))
 }
 
-fn spared(mission: &Drawn, target: &Target, model: &Name) -> Option<SparedThing> {
+fn spared(mission: &Drawn, target: &Target, model: &Name, foot: Vec3) -> Option<SparedThing> {
     let of = side_of(&mission.cast, target.of.as_ref()?);
     let hit_box = target_kind(mission, model)?.hit_box().filter(|_| target.fire_life.is_some())?;
-    let foot = at(&mission.map, &target.at);
     Some(SparedThing { of, foot, radius_m: hit_box.half_width.max(hit_box.half_depth), height_m: hit_box.height })
 }
 
@@ -64,7 +66,11 @@ pub(crate) fn shown_targets(mission: &Drawn) -> Vec<ShownTarget> {
     let lying = rows_of(mission).map_or(0, |rows| rows.len());
     let rows = (0..u8::MAX).filter_map(SceneryRow::new).skip(lying);
     let shown = modelled(mission).zip(rows);
-    shown.map(|((name, target, model), row)| ShownTarget { name: name.clone(), row, spared: spared(mission, target, model) }).collect()
+    let of_target = |((name, target, model), row): ((&Name, &Target, &Name), SceneryRow)| {
+        let foot = at(&mission.map, &target.at);
+        ShownTarget { name: name.clone(), row, foot, spared: spared(mission, target, model, foot) }
+    };
+    shown.map(of_target).collect()
 }
 
 /// The targets' rows of the match's table, in the order of [`shown_targets`].

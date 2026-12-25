@@ -4,7 +4,7 @@
 use mapdata::Vec3;
 
 use crate::v026g::drive::key;
-use super::{ArtefactOnMap, HuntShown, LoneShown, MatchTime, Place, PlayNow, PutRule, QuietShot, Recent, RoundClock, RoundShown, Sounds, SparedThing};
+use super::{ArtefactOnMap, HuntShown, LoneShown, MatchTime, Place, PlayNow, PutRule, QuietShot, Recent, RoundClock, RoundShown, Sounds, SparedThing, ThingStrike};
 use super::super::body::Carried;
 use super::super::live_grenades::LiveGrenade;
 use super::super::geom::view_dir;
@@ -489,6 +489,7 @@ pub(crate) struct MatchView {
     /// The shots of silenced guns in the same time.
     pub(crate) quiet_shots: Recent<QuietShot>,
     pub(crate) spared_things: Vec<SparedThing>,
+    pub(crate) thing_strikes: Recent<ThingStrike>,
     /// The deaths of the last half minute.
     pub(crate) deaths: Vec<Death>,
     /// The time of the newest world.

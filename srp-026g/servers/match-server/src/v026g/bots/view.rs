@@ -74,7 +74,7 @@ use moment::is_silenced;
 pub(crate) use research::{Shown, UnitShown, UnitsShown};
 pub(crate) use rounds::{NextRound, PlayNow, RestartShown, RestartStep, RoundClock, RoundShown};
 pub(crate) use sounds::{Heard, QuietShot, Recent, Sounds};
-pub(crate) use things::SparedThing;
+pub(crate) use things::{SparedThing, ThingStrike};
 
 /// A body this far over or under another is not beside it, metres.
 const NEAR_FLOOR_M: f32 = 1.5;
@@ -361,8 +361,9 @@ pub(super) struct Tracker {
     bodies_read: bool,
     sounds: Sounds,
     quiet_shots: Recent<QuietShot>,
-    /// A mission's: empty in any other match.
+    /// A mission's, as [`Self::thing_strikes`]: empty in any other match.
     spared_things: Vec<SparedThing>,
+    thing_strikes: Recent<ThingStrike>,
     /// By place, the reach of a shot of its weapon 1 ([`super::shot_reach`]),
     /// where known.
     shot_reach: Vec<Option<f32>>,
@@ -457,6 +458,7 @@ impl Tracker {
             sounds: Sounds::default(),
             quiet_shots: Recent::default(),
             spared_things: Vec::new(),
+            thing_strikes: Recent::default(),
             shot_reach: Vec::new(),
             respawn_at: Vec::new(),
             protection: Vec::new(),
@@ -1191,6 +1193,7 @@ impl Tracker {
         }
         self.sounds.forget(clock.saturating_sub(SOUNDS_KEPT_MS));
         self.quiet_shots.forget(clock.saturating_sub(SOUNDS_KEPT_MS));
+        self.thing_strikes.forget(clock.saturating_sub(SOUNDS_KEPT_MS));
         while self
             .deaths
             .front()
@@ -1463,6 +1466,11 @@ impl Tracker {
         self.spared_things = things;
     }
 
+    /// Fire has reached these things since the last call.
+    pub(super) fn things_struck(&mut self, strikes: impl IntoIterator<Item = ThingStrike>) {
+        self.thing_strikes.extend(strikes);
+    }
+
     pub(super) fn end_the_fight(&mut self) {
         self.relations.end_the_fight();
     }
@@ -1651,6 +1659,7 @@ impl Tracker {
             sounds: self.sounds.clone(),
             quiet_shots: self.quiet_shots.clone(),
             spared_things: self.spared_things.clone(),
+            thing_strikes: self.thing_strikes.clone(),
             deaths: self.deaths.iter().copied().collect(),
             world_time: self.world_time,
             battery_clock: self.battery_clock,

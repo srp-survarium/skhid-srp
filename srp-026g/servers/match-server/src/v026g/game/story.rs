@@ -286,6 +286,7 @@ impl Game {
         let reckoned = reckoned(&view, |place| people.lies(place), |place| people.has_medkit(place));
         let is_clear = |from, to| is_clear(&map, from, to);
         story.targets_shot(people.shown.take());
+        walkers.bots.things_struck(people.shown.take_struck(clock.clock));
         let done = walkers.bots.take_done();
         let wrecked = walkers.bots.take_wrecked();
         let men = people.men();

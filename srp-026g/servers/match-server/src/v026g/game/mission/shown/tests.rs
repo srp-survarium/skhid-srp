@@ -87,3 +87,19 @@ fn a_thing_that_has_an_owner_is_spared_by_its_side_while_it_stands() {
     assert_eq!(shown.spared(|_| true), []);
     assert_eq!(ShownTargets::of(&mission()).spared(|_| false), []);
 }
+
+#[test]
+fn the_bots_hear_of_the_players_hits_once_and_of_nobody_elses() {
+    let mission = mission();
+    let tables = tables_of(&mission).expect("tables");
+    let mut shown = ShownTargets::of(&mission);
+    let mut rule = State::EMPTY;
+    rule.add_hit(&tables, row(), None, 12);
+    shown.seen(&rule);
+    assert_eq!(shown.take_struck(500), []);
+    rule.add_hit(&tables, row(), Place::new(0), 30);
+    shown.seen(&rule);
+    shown.seen(&rule);
+    let heard: Vec<u32> = shown.take_struck(900).iter().map(|strike| strike.time).collect();
+    assert_eq!(heard, [900]);
+}
