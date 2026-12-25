@@ -202,6 +202,15 @@ package
       }
 
       // The box's slot covers, the closed found stashes, from the left.
+      // Three found stashes of unlike shapes: a long gun, a pistol, a stack that is no gun.
+      private function mixedFound() : Object
+      {
+         var page:Object = this.allFound();
+         page.items = [["AKS-74","weapons",1,false,1000000],["PM","weapons",16,false,1000000],
+            ["Silver","vouchers",5,true,8000]];
+         return page;
+      }
+
       private function covers() : Array
       {
          var out:Array = [];
@@ -342,16 +351,53 @@ package
          return {head:[words.courier,map,"1","0","","1060","2","2","0","0"],tasks:tasks};
       }
 
+      // Each opened slot has its picture, wholly inside its round (74 across) and in its middle: the rounds'
+      // middles stand 126 apart from (259, 605) (StashBox).
+      private function expectPictures(what:String) : void
+      {
+         var found:Array = [];
+         this.pictures(screen.mission,found);
+         var wrong:Array = [];
+         for(var i:int = 0; i < found.length; i++)
+         {
+            var drawn:Rectangle = DisplayObject(found[i]).getBounds(found[i].parent);
+            if(Math.abs(drawn.x + drawn.width / 2 - 259 - i * 126) > 1 || Math.abs(drawn.y + drawn.height / 2 - 605) > 1
+               || Math.sqrt(drawn.width * drawn.width + drawn.height * drawn.height) > 74)
+            {
+               wrong.push(drawn.toString());
+            }
+         }
+         this.expect(what + ": three pictures, each in the middle of its round and inside it" +
+            (wrong.length > 0 ? ": " + wrong.join("; ") : ""),found.length == 3 && wrong.length == 0);
+      }
+
+      private function pictures(box:DisplayObjectContainer, out:Array) : void
+      {
+         for(var i:int = 0; i < box.numChildren; i++)
+         {
+            var child:DisplayObject = box.getChildAt(i);
+            if(child.name == "stashPicture")
+            {
+               out.push(child);
+            }
+            else if(child is DisplayObjectContainer)
+            {
+               this.pictures(DisplayObjectContainer(child),out);
+            }
+         }
+      }
+
       private function draw(name:String) : void
       {
          var cases:Object = {won:this.won,lost:this.lost,more:this.many,long:this.long,under:this.under,
-             undermany:this.underMany,donelost:this.doneLost,label:this.label,all:this.allFound,left:this.left};
+             undermany:this.underMany,donelost:this.doneLost,label:this.label,all:this.allFound,left:this.left,
+             mixed:this.mixedFound};
           // the won page, or the one with all found, with its found stashes opened
-          var opened:Boolean = name == "opened" || name == "allopened";
+          var opened:Boolean = name == "opened" || name == "allopened" || name == "mixed";
           name = name == "opened" ? "won" : name == "allopened" ? "all" : name;
           report = cases[name] != null ? cases[name]() : null;
           // `team`: a match of teams that no side won, the game's own screen
-          this.results(name == "won" || name == "more" || name == "all",name == "team" ? 4 : 200);
+          this.results(name == "won" || name == "more" || name == "all" || name == "mixed",name == "team" ? 4 : 200);
          if(opened)
          {
             for each(var cover:Sprite in this.covers())
@@ -541,6 +587,9 @@ package
          this.expectWords("three found stashes: an item in each slot",["AKS-74U","AKS-74","MP-133"]);
          this.expect("three of three, all open",this.texts().indexOf("3 of 3") >= 0 && this.shownAll()
             && this.faults().length == 0);
+         this.expectPictures("long guns");
+         this.draw("mixed");
+         this.expectPictures("a long gun, a short one and an item that is no gun");
          // names longer than a slot is wide, a weapon's and a stack's
          report = this.won();
          report.items = [["Модернизированная снайперская винтовка Драгунова СВДМ-2","weapons",28,false,1],

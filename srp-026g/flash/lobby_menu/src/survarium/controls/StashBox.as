@@ -1,5 +1,7 @@
 package survarium.controls
 {
+   import flash.display.Bitmap;
+   import flash.display.BitmapData;
    import flash.display.DisplayObject;
    import flash.display.MovieClip;
    import flash.display.Sprite;
@@ -29,6 +31,7 @@ package survarium.controls
       private static const TOP:Number = 568;
       // A slot's round: how far its middle is from where the slot is placed.
       private static const ROUND:Number = 37;
+      private static const PICTURE_MARGIN:Number = 2;
       private static const UNDER:Number = 75;
       private static const NAME_WIDE:Number = 120;
       // A name too long for its slot goes down to letters of this size before its end is cut.
@@ -96,6 +99,9 @@ package survarium.controls
             }
             removeChild(cover);
             slot.itemSlot.data = item;
+            // the slot's own picture is as wide as its square: the round has its own, over it
+            slot.itemSlot.iconRenderer.visible = false;
+            addChild(inRound(item.icon.bitmap.bitmapData,x + ROUND,TOP + ROUND));
             // a stack's count stands in its name under the slot: the renderer's own mark would cross it
             slot.itemSlot.textCount.alpha = 0;
             slot.mouseEnabled = slot.mouseChildren = true;
@@ -103,6 +109,25 @@ package survarium.controls
             fit(under,item.name,count(item));
             _all.visible = --_closed == 0;
          });
+      }
+
+      // An icon's cell in the middle of the round at `x`, `y`, so large that its corners stay PICTURE_MARGIN
+      // inside the round's edge: nothing in it can stick out. The cell is measured, not the picture in it,
+      // whose pixels the game does not give back; pictures lie in the middle of their cells, and a long gun
+      // fills the width.
+      // Presses and the hint go through it to the slot.
+      private static function inRound(cell:BitmapData, x:Number, y:Number) : Sprite
+      {
+         var picture:Bitmap = new Bitmap(cell,"auto",true);
+         var diagonal:Number = Math.sqrt(cell.width * cell.width + cell.height * cell.height);
+         picture.scaleX = picture.scaleY = 2 * (ROUND - PICTURE_MARGIN) / diagonal;
+         picture.x = x - picture.width / 2;
+         picture.y = y - picture.height / 2;
+         var holder:Sprite = new Sprite();
+         holder.name = "stashPicture";
+         holder.mouseEnabled = holder.mouseChildren = false;
+         holder.addChild(picture);
+         return holder;
       }
 
       // How many a stack is of, as it stands after its name ("  8 000"); "" for another item.
