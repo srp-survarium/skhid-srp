@@ -4879,7 +4879,12 @@ st_srp_results_normal	Звычайна
 st_srp_results_objectives	Мэты
 st_srp_results_optional	неабавязкова
 st_srp_results_restarts_used	Перазапускаў
+st_srp_results_stash_all	Усё ўжо ў інвентары
+st_srp_results_stash_missing	не знойдзена
+st_srp_results_stash_open	Націсніце
 st_srp_results_stashes	Знайсці схованкі
+st_srp_results_stashes_box	Схованкі
+st_srp_results_stashes_found	%1$s з %2$s
 st_srp_results_tasks_done	Выканана заданняў: %1$s
 st_srp_results_time_out	Час выйшаў
 st_srp_reticle_brighter_action	Павялічыць яркасць маркі

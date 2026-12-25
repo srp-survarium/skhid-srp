@@ -3442,6 +3442,11 @@ package
             itemData = new ItemData();
             itemData.dictId = dropItem.dict_id;
          }
+         // a mission's found stash, not a card's item
+         if(this.victory_screen.mission.stash(itemData))
+         {
+            return;
+         }
          this.victory_screen.setDropItem(itemData);
          this.victory_screen.getData().treasureItem = itemData;
       }

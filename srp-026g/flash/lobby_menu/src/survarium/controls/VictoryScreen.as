@@ -303,6 +303,19 @@ package survarium.controls
          this._hintRenderer.displaylabel(false);
       }
       
+      // Whether the match on the screen was won.
+      public function get won() : Boolean
+      {
+         return _victory;
+      }
+
+      // A slot drawn over the screen (a mission's stash) shows its item's hint as the card's does.
+      public function hintItem(slot:MovieClip) : void
+      {
+         slot.addEventListener(MouseEvent.ROLL_OVER,this.showItemHint);
+         slot.addEventListener(MouseEvent.ROLL_OUT,this.hideItemHint);
+      }
+
       private function hideItemHint(e:MouseEvent) : void
       {
          trace("hideItemHint");

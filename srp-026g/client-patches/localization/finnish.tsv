@@ -4879,7 +4879,12 @@ st_srp_results_normal	Normaali
 st_srp_results_objectives	Tavoitteet
 st_srp_results_optional	valinnainen
 st_srp_results_restarts_used	Uudelleenaloitukset
+st_srp_results_stash_all	Kaikki on varastossasi
+st_srp_results_stash_missing	ei löytynyt
+st_srp_results_stash_open	Avaa
 st_srp_results_stashes	Etsi kätköt
+st_srp_results_stashes_box	Kätköt
+st_srp_results_stashes_found	%1$s / %2$s
 st_srp_results_tasks_done	Tehtäviä suoritettu: %1$s
 st_srp_results_time_out	Aika loppui
 st_srp_reticle_brighter_action	Lisää tähtäinkuvion kirkkautta

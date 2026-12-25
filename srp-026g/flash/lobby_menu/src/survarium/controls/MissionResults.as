@@ -16,6 +16,7 @@ package survarium.controls
    import flash.text.TextFormat;
    import flash.utils.getDefinitionByName;
    import survarium.Picture;
+   import survarium.data.ItemData;
    import survarium.data.LocalizationData;
    import survarium.rooms.MapPictures;
    import survarium.rooms.RoomsText;
@@ -62,9 +63,13 @@ package survarium.controls
          "treasureTextfield","noDroppedItemDescr","progressIndicator","txEnemy","txAlly","item_slot_renderer",
          "item_slot2_renderer","buyTreasureMaps"];
 
-      // The values of srp_mission_report, and of each srp_mission_task after it.
+      // The values of srp_mission_report, and of each srp_mission_task after it, and what the found stashes
+      // gave.
       private var _head:Array;
       private var _tasks:Array = [];
+      private var _items:Array = [];
+      // While the game is asked for the report, and gives it.
+      private var _asking:Boolean = false;
       private var _hidden:Array = [];
       private var _backdrop:Sprite;
       private var _picture:Loader;
@@ -76,6 +81,7 @@ package survarium.controls
       {
          _head = values;
          _tasks = [];
+         _items = [];
       }
 
       public function task(values:Array) : void
@@ -83,11 +89,25 @@ package survarium.controls
          _tasks.push(values);
       }
 
+      // What a found stash gave, which the game gives after the tasks as it gives a drop card's item (exe
+      // patch 615). False when no stash of the report being given waits for it: the item is a card's then.
+      public function stash(item:ItemData) : Boolean
+      {
+         if(!_asking || _head == null || _items.length >= int(_head[8]))
+         {
+            return false;
+         }
+         _items.push(item);
+         return true;
+      }
+
       // Asks for the match's report and draws what comes.
       public function open(screen:VictoryScreen, matchId:uint) : void
       {
          this.close();
+         _asking = true;
          ExternalInterface.call("srp_mission_report",matchId);
+         _asking = false;
          if(_head != null)
          {
             this.draw(screen);
@@ -99,6 +119,7 @@ package survarium.controls
       {
          _head = null;
          _tasks = [];
+         _items = [];
          for each(var part:DisplayObject in _hidden)
          {
             part.visible = true;
@@ -140,6 +161,13 @@ package survarium.controls
          line.graphics.drawRect(COLUMN,y,WIDTH,1);
          addChild(line);
          this.facts(y + 12);
+         var stashes:int = int(_head[9]);
+         // A lost match's player has no stashes, whatever the report says of the reason; and the box shows
+         // only a report whose every found stash came with its item: else it stays empty.
+         if(screen.won && stashes > 0 && stashes <= StashBox.MOST && _items.length == int(_head[8]))
+         {
+            addChild(new StashBox(_items,stashes,this.text,screen.hintItem));
+         }
       }
 
       private function hideStock(screen:VictoryScreen) : void
