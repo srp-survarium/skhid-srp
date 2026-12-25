@@ -16,6 +16,7 @@ mod friend;
 mod line;
 #[cfg(test)]
 mod tests;
+mod verdict;
 mod waits;
 mod words;
 
@@ -34,6 +35,7 @@ use super::word::Friend;
 use enemy::News;
 pub use enemy::{Does, Pauses};
 use line::{Heard, Line, Pin, Prompt, Voice};
+pub use verdict::VERDICT_SECONDS;
 use waits::friend_line;
 use words::{filled_in, reading_time};
 
@@ -80,6 +82,8 @@ pub struct Teller {
     pauses: Pauses,
     /// Of each short line that a friend can say in several ways, the way that comes next.
     ways: BTreeMap<Bark, usize>,
+    /// The panels have been told the verdict.
+    has_told_the_end: bool,
 }
 
 /// The lines of state that a panel shows, and the language of its player. None: English.
@@ -147,10 +151,12 @@ impl Teller {
         &self.pauses
     }
 
-    /// Goes on from the moment of these pauses, when nobody speaks and no hint is up. The panels show what they show: the next round tells
-    /// each what of it is so no more.
-    pub fn goes_on_from(&mut self, pauses: Pauses) {
+    /// Goes on from the moment of this run, with these pauses, when nobody speaks and no hint is up. The panels show what they show: the
+    /// next round tells each what of it is so no more.
+    pub fn goes_on_from(&mut self, pauses: Pauses, run: &Run) {
         (self.hint, self.caption, self.pauses) = (None, None, pauses);
+        // Told of the end if the story that is gone on from has ended: taken back before its end, it is told anew.
+        self.has_told_the_end = run.state().end.is_some();
     }
 
     /// What the panels are told after a round of the story from which these deeds came.
@@ -158,6 +164,8 @@ impl Teller {
         let mut told = self.changed_state(moment);
         for deed in deeds {
             match deed {
+                // The verdict takes the hint's place: a hint of the round that ends the mission goes unsaid.
+                Deed::Hint(_) if moment.run.state().end.is_some() => {}
                 Deed::Hint(text) => {
                     self.hints(text, moment);
                     told.extend(self.to_each(|_, language| self.hint_line(language, moment)));
@@ -175,6 +183,7 @@ impl Teller {
                 | Deed::Release(_) => {}
             }
         }
+        told.extend(self.tells_the_end(moment));
         told
     }
 
@@ -212,6 +221,17 @@ impl Teller {
         told
     }
 
+    /// Once, at the round that ends the mission: the clock stands, and every panel reads how it ended, where its
+    /// hint stands. A speaker's caption stands elsewhere and goes on.
+    fn tells_the_end(&mut self, moment: Moment) -> Vec<Told> {
+        if moment.run.state().end.is_none() || std::mem::replace(&mut self.has_told_the_end, true) {
+            return Vec::new();
+        }
+        let mut told = self.to_each(|_, _| Some(time_line(moment)));
+        told.extend(self.to_each(|_, language| self.hint_line(language, moment)));
+        told
+    }
+
     fn hints(&mut self, hint: &Text, moment: Moment) {
         self.hint = Some(Hint {
             text: hint.clone(),
@@ -219,8 +239,13 @@ impl Teller {
         });
     }
 
-    /// The hint for as long as a player of this language can still read it; None once that time is over.
+    /// The hint for as long as a player of this language can still read it; None once that time is over. Once the
+    /// mission has ended, its verdict.
     fn hint_line(&self, language: Option<Language>, moment: Moment) -> Option<String> {
+        if let Some(end) = &moment.run.state().end {
+            let text = verdict::verdict(end, language, moment);
+            return Some(Line::Hint { seconds: VERDICT_SECONDS, text }.to_string());
+        }
         let hint = self.hint.as_ref()?;
         let text = filled_in(&hint.text, language, moment);
         let seconds = seconds_left(&text, hint.given, moment)?;
@@ -332,8 +357,8 @@ fn prompt_line(to: usize, language: Option<Language>, moment: Moment) -> String 
 fn time_line(moment: Moment) -> String {
     let (mission, state) = (moment.run.mission(), moment.run.state());
     let limit = mission.head.time_limit.duration();
-    let left = limit.saturating_sub(state.time);
-    Line::Time(whole_seconds(left)).to_string()
+    let left = whole_seconds(limit.saturating_sub(state.time));
+    Line::Time { left, stands: state.end.is_some() }.to_string()
 }
 
 fn voice(by: &SpokenBy, to: usize, language: Option<Language>, moment: Moment) -> Voice {

@@ -687,7 +687,7 @@ impl Game {
         people.commanded.give_all_up();
         let told = self.command(&mut people, Command::End(verdict), now);
         self.own.put_people(people);
-        let at = told + self.settings.timing.end_delay_ms;
+        let at = told + self.settings.timing.mission_end_delay_ms;
         log::info!("Match {:#x}: its mission has ended ({verdict:?}); the match is over at {at} ms", self.id);
         self.mode_end_at = Some(at);
     }

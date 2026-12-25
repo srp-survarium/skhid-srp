@@ -32,8 +32,11 @@ pub(super) enum Line<'a> {
         name: String,
     },
     NoFriend,
-    /// So many seconds are left of the mission's time, and it runs.
-    Time(u64),
+    /// So many seconds are left of the mission's time, and it runs, or stands: the mission has ended.
+    Time {
+        left: u64,
+        stands: bool,
+    },
     Hint {
         seconds: u64,
         text: String,
@@ -117,7 +120,7 @@ impl fmt::Display for Line<'_> {
                 write!(f, "W {does} {place} {by} {call}|{name}")
             }
             Line::NoFriend => f.write_str("W - - - -|"),
-            Line::Time(seconds) => write!(f, "N {seconds} r|"),
+            Line::Time { left, stands } => write!(f, "N {left} {}|", if *stands { 's' } else { 'r' }),
             Line::Hint { seconds, text } => write!(f, "H {seconds}|{text}"),
             Line::Caption {
                 seconds,
