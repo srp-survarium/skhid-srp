@@ -9,8 +9,23 @@ use super::bullet::{MaterialId, SurfaceBreakEffects};
 use super::context::Context;
 use super::geometry::{Distance, WorldPoint};
 use super::project::PhysicsId;
+use super::sync::Lock;
 use super::world::{floats, read};
 use crate::raw;
+
+static NOBODY: Lock<raw::HitInstigatorStorage> = Lock::new(raw::HitInstigatorStorage::zeroed());
+
+/// The instigator of a splash whose thrower is not there to be named. A splash's inflictor must name one: the splash
+/// hands it to a player's hit, which reads its place without a look whether there is one (0x2D9AA6). The place is
+/// FFh, nobody's, as the game's other hit writes for no instigator (0x2D9AFA).
+pub(super) fn nobody_instigator(thread: &super::Thread) -> raw::HitInstigator {
+    NOBODY.with(thread, |nobody| {
+        let instigator = nobody.handle();
+        // SAFETY: our own room, which never moves; only this writes it, always the same.
+        unsafe { *instigator.place() = 0xFF };
+        instigator
+    })
+}
 
 /// A blast about to splash.
 pub struct Explosion<'t> {
