@@ -35,25 +35,28 @@ mod conditions;
 mod live;
 mod looks;
 mod plans;
+mod pressure;
 mod remarks;
 mod round;
 mod search;
 #[cfg(test)]
 mod sequence_tests;
 mod sequences;
+mod sight;
 mod state;
 #[cfg(test)]
 mod tests;
 mod timeline;
 mod uses;
 
-pub use conditions::World;
+pub use conditions::{WaveMen, World};
 pub use looks::LookedFor;
 pub use plans::Plan;
 pub use remarks::Said;
 pub use round::{Happened, Mark, Round};
 pub use search::{Crowd, MOST_SIDE_TASKS, MOST_STATES, Move, Pick, Report, Shut, Way, search};
-pub use state::{End, Loss, State, Task};
+pub use sight::Sight;
+pub use state::{End, Loss, Marked, State, Task};
 pub use timeline::{Cause, Note, Noted};
 pub use uses::{UseDoes, Use};
 
@@ -62,8 +65,10 @@ use std::fmt;
 use std::sync::Arc;
 use std::time::Duration;
 
+use mission::cast::Changed;
 use mission::condition::Condition;
-use mission::story::{Order, Step, Tally};
+use mission::words::Relation;
+use mission::story::{Order, Step, Tally, Treats};
 use mission::things::{Find, Found, Named, Target};
 use mission::{Drawn, Name, Seconds, Spot};
 
@@ -80,6 +85,8 @@ pub struct Run {
     mended_at: BTreeMap<Name, Spot>,
     /// Everything of the mission that is found, as something to use, in the order of their names.
     finds: Vec<Spot>,
+    /// Where each of the levers is taken hold of.
+    lever_spots: BTreeMap<Name, Vec<Spot>>,
     /// The carried things that players may carry.
     players_things: Vec<PlayersThing>,
 }
@@ -95,6 +102,8 @@ impl Run {
         let facts = mission.head.facts.iter();
         let tasks = mission.objectives.keys();
         let state = State {
+            marks: Vec::new(),
+            revealed: BTreeMap::new(),
             time: Duration::ZERO,
             stage: first.clone(),
             tracks: Vec::new(),
@@ -105,6 +114,11 @@ impl Run {
             hurt: BTreeMap::new(),
             found: BTreeSet::new(),
             unlocked: BTreeSet::new(),
+            sprung: BTreeSet::new(),
+            thrown: BTreeSet::new(),
+            pulled: BTreeMap::new(),
+            treats: BTreeMap::new(),
+            relations: BTreeMap::new(),
             end: None,
             cut_radios: BTreeSet::new(),
             encounters: BTreeMap::new(),
@@ -120,6 +134,7 @@ impl Run {
             restarts_used: 0,
             pardon: Pardon::None,
             fight_over: false,
+            pressures: BTreeMap::new(),
             waiting: Vec::new(),
             goes_on: None,
             remarked: BTreeMap::new(),
@@ -137,7 +152,9 @@ impl Run {
         let mended_at = mendable.map(|(name, target)| (name.clone(), Spot::Point(target.at.clone()))).collect();
         let finds = mission.finds.keys().cloned().map(Spot::Thing).collect();
         let players_things = PlayersThing::all(&mission);
-        Run { mission, state, mended_at, finds, players_things }
+        let spots = |at: &[Name]| at.iter().cloned().map(Spot::Point).collect();
+        let lever_spots = mission.levers.iter().map(|(name, levers)| (name.clone(), spots(&levers.at))).collect();
+        Run { mission, state, mended_at, finds, lever_spots, players_things }
     }
 
     /// Takes the story on to this time, with what has happened since the last round. After the end nothing comes of it.
@@ -205,6 +222,21 @@ impl Run {
 
     pub fn state(&self) -> &State {
         &self.state
+    }
+
+    /// How sides stand to each other where steps have changed it.
+    pub fn relations(&self) -> &Changed {
+        &self.state.relations
+    }
+
+    /// How these two sides stand to each other now.
+    pub fn relation(&self, one: &Name, other: &Name) -> Relation {
+        self.mission.cast.relation_since(&self.state.relations, one, other)
+    }
+
+    /// How steps have said so far that enemies treat friends of the players.
+    pub fn treats(&self) -> &BTreeMap<Name, Treats> {
+        &self.state.treats
     }
 
     /// [`Mission::corpses_in`] the present stage.

@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::condition::Condition;
-use crate::names::{Asks, NameKind};
+use crate::names::{Asks, NameKind, all};
 use crate::story::{Gesturing, Step};
 use crate::words::{OnDead, OnFight};
 use crate::{Metres, Name, Seconds, Speaker, Text};
@@ -64,6 +64,8 @@ pub struct Job {
     /// While this does not hold the job is not in the list.
     pub only_if: Option<Condition>,
     pub brief: Vec<BriefLine>,
+    /// The place that the brief's small map shows.
+    pub lens: Option<Name>,
     pub start: Answer,
     /// The answer that goes back to the questions.
     pub back: Text,
@@ -166,12 +168,14 @@ impl Asks for Job {
             ask,
             only_if,
             brief,
+            lens,
             start,
             back,
         } = self;
         ask.asks(each);
         only_if.asks(each);
         brief.asks(each);
+        all(NameKind::Point, lens, each);
         start.asks(each);
         back.asks(each);
     }

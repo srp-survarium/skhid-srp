@@ -27,6 +27,7 @@
 //! What the files cannot say of themselves is asked apart, with what was made of the map: [`answer`] whether
 //! people can come to where the mission needs them.
 
+mod ambush;
 mod cast;
 mod check;
 mod compile;
@@ -63,6 +64,7 @@ mod unfit;
 pub use compile::compile;
 pub use files::FileFault;
 pub use game::GameData;
+pub use translations::rewrite::{Rewritten, rewritten};
 pub use reach::{Answer, Floors, answer, players_start, project};
 
 pub(crate) use fault::Fault;

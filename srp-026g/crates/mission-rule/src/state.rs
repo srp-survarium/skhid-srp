@@ -2,7 +2,7 @@
 
 use match_place::{PLACES, Place};
 
-use crate::command::{BLASTS, CalmPace, Command, Comes, DOORS, Life, PointRow, SOUNDS, TRAPS, TrapRow, Verdict};
+use crate::command::{BLASTS, CalmPace, CharacterRow, Command, Comes, DOORS, Life, PointRow, SOUNDS, TRAPS, TrapRow, Verdict};
 use crate::doors::{DoorState, Turned};
 use crate::friendly::{Friendly, Pain};
 use crate::tables::RANKED_PLAYERS;
@@ -41,6 +41,9 @@ pub struct State {
     pub(crate) outcome: Outcome,
     /// The players: who has fallen and who helps him.
     pub(crate) squad: Squad,
+    /// Of each body's place, the character of the man who lives or lay there last: from his entry until the next one.
+    /// Its side and name are the place's in every game.
+    pub(crate) worn: [Option<CharacterRow>; PLACES as usize],
     /// Of each body's place, what the last man who left it alive had left. If he came back, he began his life with it.
     pub(crate) left_with: [Option<Health>; PLACES as usize],
     /// None: the players are free.
@@ -192,6 +195,7 @@ impl State {
         }; PLACES as usize],
         outcome: Outcome::Playing,
         squad: Squad::EMPTY,
+        worn: [None; PLACES as usize],
         left_with: [None; PLACES as usize],
         held: None,
         thing: Thing::NOWHERE,
@@ -379,6 +383,7 @@ impl State {
             }
             body.stage = Stage::Begun;
             body.held = false;
+            self.worn[usize::from(place.get())] = Some(body.life.character);
         }
         self.squad.forget(place);
     }
@@ -424,6 +429,12 @@ impl State {
         self.body(place)?.told.map(Told::motion)
     }
 
+    /// The character of the man who is at the body's place `place`, or lay there last. None: the place has had none,
+    /// and is as it came into the match. A life that waits for the place changes nothing until its entry.
+    pub fn wears(&self, place: Place) -> Option<CharacterRow> {
+        self.worn[usize::from(place.get())]
+    }
+
     /// Where a life of `place` begins, and as whom; none for a player's place, whose spawn is the
     /// game's own.
     pub fn life(&self, place: Place) -> Option<Life> {
@@ -444,11 +455,11 @@ impl State {
     }
 
     /// Whether `trap` lets the one who lives at `place` pass: a player as one of the players' own
-    /// side, a body as one of its character's. No one passes by a row that `tables` do not have.
+    /// side, a body as one of the character's who is there ([`wears`](Self::wears)). No one passes by a row that
+    /// `tables` do not have.
     pub fn lets_pass(&self, tables: &Tables, trap: TrapRow, place: Place) -> bool {
         let side = if tables.bodies().contains(place) {
-            let rows = self.life(place).and_then(|life| tables.rows(life));
-            rows.map(|(_, character)| character.side)
+            self.wears(place).and_then(|row| tables.character(row)).map(|character| character.side)
         } else {
             Some(Side::PLAYERS)
         };

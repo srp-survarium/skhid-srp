@@ -1,6 +1,6 @@
 //! The waves of a mission's story: each has a number, and its people are part of the cast of a match.
 
-use crate::story::{Deed, Step};
+use crate::story::{Deed, Rule, Step, Timing};
 use crate::talk::{Answer, Question};
 use crate::{Mission, Name};
 
@@ -11,6 +11,8 @@ pub(crate) struct Size {
     pub group: Name,
     pub count: i64,
     pub per_player: Option<f64>,
+    /// The level's factor is for how many come: not for a pressure's "at most".
+    pub takes_factor: bool,
 }
 
 impl Mission {
@@ -35,10 +37,12 @@ impl Mission {
                 group,
                 count,
                 per_player,
+                timing,
                 ..
             }) = step
             {
                 waves.push(Size {
+                    takes_factor: !matches!(timing, Timing::Pressure(_)),
                     wave: *wave,
                     group: group.clone(),
                     count: *count,
@@ -49,16 +53,11 @@ impl Mission {
         waves
     }
 
-    /// Every step of the mission, wherever it stands: a rule, a talk or a group's task.
-    pub fn for_each_step<'a>(&'a self, each: &mut dyn FnMut(&'a Step)) {
-        let mut all = |steps: &'a [Step]| Step::walk(steps, each);
-        let chapters = self.chapters.values().map(|chapter| &chapter.rules);
-        let stages = self.stages.values().map(|stage| &stage.rules);
-        let tracks = self.tracks.values().map(|track| &track.rules);
-        for rules in chapters.chain(stages).chain(tracks) {
-            for rule in rules {
-                all(&rule.steps);
-            }
+    /// Every step of the mission, wherever it stands: a rule, a talk or a group's task, those inside an "if" too.
+    pub fn every_step<'a>(&'a self, mut each: impl FnMut(&'a Step)) {
+        let mut all = |steps: &'a [Step]| Step::walk(steps, &mut each);
+        for rule in self.rules() {
+            all(&rule.steps);
         }
         for talk in self.talks.values() {
             all(&talk.greet);
@@ -76,6 +75,14 @@ impl Mission {
                 all(&task.done);
             }
         }
+    }
+
+    /// The rules of the chapters, of the stages and of the side tracks.
+    pub fn rules(&self) -> impl Iterator<Item = &Rule> {
+        let chapters = self.chapters.values().map(|chapter| &chapter.rules);
+        let stages = self.stages.values().map(|stage| &stage.rules);
+        let tracks = self.tracks.values().map(|track| &track.rules);
+        chapters.chain(stages).chain(tracks).flatten()
     }
 
     pub fn each_step(&mut self, each: &mut dyn FnMut(&mut Step)) {

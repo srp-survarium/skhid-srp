@@ -158,6 +158,21 @@ impl Pools {
         }
     }
 
+    /// Whether nothing is missing of any pool.
+    pub(super) fn is_full(&self) -> bool {
+        self.by_part().iter().all(|&(part, _)| {
+            let pool = match part {
+                BODY => Pool::Body,
+                HEAD => Pool::Head,
+                PAIN => Pool::Pain,
+                INFECTION => Pool::Infection,
+                part if LEGS.contains(&part) => Pool::Legs,
+                _ => Pool::Hands,
+            };
+            self.missing(pool) == 0.0
+        })
+    }
+
     /// The missing share of a pool, `[0, 1]`: of a pair of limbs, the worse
     /// one's.
     pub(super) fn missing(&self, pool: Pool) -> f32 {

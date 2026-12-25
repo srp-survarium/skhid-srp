@@ -50,3 +50,9 @@ order = 2
 site = "respawn.tick"
 handler = "on_respawn_tick"
 order = 2
+
+# every frame: the names over the bodies' heads
+[[hook]]
+site = "player_icons.update_start"
+handler = "on_update_icons"
+order = 17

@@ -1,5 +1,6 @@
 //! What the lists allow in every single line, and is a slip in the mission as a whole.
 
+mod ambushes;
 mod answers;
 mod blasts;
 mod calm;
@@ -14,6 +15,7 @@ mod limits;
 mod men;
 mod needed;
 mod props;
+mod reveals;
 mod rule;
 mod stages;
 mod tab;
@@ -34,7 +36,9 @@ pub use answers::AnswerSlip;
 pub use blasts::UnclearBlast;
 pub use calm::CalmSlip;
 pub use carries::CarrySlip;
+pub use reveals::RevealSlip;
 pub use cast::CastSlip;
+pub use ambushes::AmbushSlip;
 pub use clocks::AlwaysRuns;
 pub use doors::DoorSlip;
 pub use encounters::EncounterSlip;
@@ -57,7 +61,7 @@ pub use uses::UseSlip;
 use std::collections::BTreeSet;
 use std::fmt;
 
-use mission::{Language, Text};
+use mission::{Language, Mission, Text};
 
 use crate::condition::{Settled, Written};
 use crate::files::{File, FileFault, Sources};
@@ -74,6 +78,7 @@ use tongue::Tongue;
 #[derive(Clone, Debug, PartialEq)]
 pub enum Breach {
     Settled(Settled),
+    Ambush(AmbushSlip),
     Fact(FactMisuse),
     Prop(IdleLies),
     Rule(RuleSlip),
@@ -89,6 +94,7 @@ pub enum Breach {
     Encounter(EncounterSlip),
     Answer(AnswerSlip),
     Limit(LimitSlip),
+    Reveal(RevealSlip),
     Needed(NeededSlip),
     Tab(TabSlip),
     Target(TargetSlip),
@@ -124,6 +130,7 @@ pub(crate) fn faults(sources: &Sources, game: &dyn GameData) -> Vec<FileFault> {
     faults.extend(blasts::faults(sources));
     faults.extend(calm::faults(sources));
     faults.extend(carries::faults(sources));
+    faults.extend(reveals::faults(sources));
     faults.extend(cast::faults(sources));
     faults.extend(needed::faults(sources));
     faults.extend(clocks::faults(sources));
@@ -153,6 +160,11 @@ pub(crate) fn faults(sources: &Sources, game: &dyn GameData) -> Vec<FileFault> {
     }
     faults.sort_by(|one, other| (&one.file, one.fault.line).cmp(&(&other.file, other.fault.line)));
     faults
+}
+
+/// The breaches that show only once the mission is compiled.
+pub(crate) fn of_the_compiled(sources: &Sources, mission: &Mission) -> Vec<FileFault> {
+    ambushes::faults(sources, mission)
 }
 
 /// The lines for players that cannot be drawn.
@@ -199,6 +211,7 @@ fn conditions(file: &File) -> impl Iterator<Item = (u32, &str, Written)> {
 impl fmt::Display for Breach {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            Breach::Ambush(slip) => slip.fmt(f),
             Breach::Settled(settled) => settled.fmt(f),
             Breach::Fact(misuse) => misuse.fmt(f),
             Breach::Prop(slip) => slip.fmt(f),
@@ -209,6 +222,7 @@ impl fmt::Display for Breach {
             Breach::Blast(slip) => slip.fmt(f),
             Breach::Calm(slip) => slip.fmt(f),
             Breach::Carry(slip) => slip.fmt(f),
+            Breach::Reveal(slip) => slip.fmt(f),
             Breach::Cast(slip) => slip.fmt(f),
             Breach::Clock(slip) => slip.fmt(f),
             Breach::Door(slip) => slip.fmt(f),

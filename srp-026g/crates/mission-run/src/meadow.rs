@@ -11,7 +11,7 @@ use mission::words::{Alarm, Alert, Bark, Caption, Relation};
 use mission::{Company, Drawn, Member, Mission, Name, Played, Seconds, Who};
 use mission_content::{FileFault, GameData, compile, files};
 
-use super::run::{Happened, Round, Run, World};
+use super::run::{Happened, Round, Run, WaveMen, World};
 
 /// What every mission here is made of, beside what it has of its own.
 const FILES: &[(&str, &str)] = &[
@@ -119,6 +119,8 @@ pub struct Bell<'a> {
     pub humans: Option<(u8, u8)>,
     /// Of the villagers, by its name, and the lines of its block.
     pub encounter: Option<(&'a str, &'a str)>,
+    /// An ambush, whole, in an encounters' file of its own.
+    pub ambush: &'a str,
 }
 
 /// A folder of stages: its name, the lines of its `chapter.kdl`, and which of the mission's stages are in it.
@@ -170,6 +172,9 @@ impl Bell<'_> {
             let encounter = format!("encounter {name} group=villagers {{{lines}\n}}");
             write(&format!("bell/encounters/{name}.kdl"), &encounter);
         }
+        if !self.ambush.is_empty() {
+            write("bell/encounters/ambush.kdl", self.ambush);
+        }
         let sources = files::read(&texts, "bell", &Game).unwrap_or_else(|faults| refuse(&faults));
         compile(&sources, &Game).unwrap_or_else(|faults| refuse(&faults))
     }
@@ -218,6 +223,8 @@ pub struct Meadow {
     pub counted: u8,
     /// Who has the one thing that is carried.
     pub carrier: Option<Who>,
+    /// Where the men of the waves stand.
+    pub waves: BTreeMap<u16, WaveMen>,
 }
 
 impl World for Meadow {
@@ -268,11 +275,16 @@ impl World for Meadow {
             | Happening::Dropped(_)
             | Happening::Shot(_)
             | Happening::Grenade(_)
-            | Happening::Look { .. } => {
+            | Happening::Look { .. }
+            | Happening::Pulled { .. } => {
                 panic!("{happening:?} does not last")
             }
-            Happening::Found(_) => panic!("{happening:?} is the story's to know"),
+            Happening::Found(_) | Happening::Sprung(_) | Happening::Thrown(_) => panic!("{happening:?} is the story's to know"),
         }
+    }
+
+    fn wave(&self, wave: u16) -> WaveMen {
+        self.waves.get(&wave).copied().unwrap_or_default()
     }
 }
 

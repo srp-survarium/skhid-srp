@@ -2,7 +2,7 @@
 
 use std::num::NonZeroU8;
 
-use mission::Language;
+use mission::{Language, Name};
 use mission::story::{Objective, Tally};
 use survarium::v026g::lobby::{Reason, TaskFacts, TaskState};
 
@@ -39,7 +39,10 @@ pub(super) fn listed(language: Option<Language>, moment: Moment) -> Vec<Listed> 
             state: task_state,
             optional: objective.is_optional,
             lost_the_mission: is_lost && goal == Some(name),
-            counted: objective.count.as_ref().map(|tally| counted(tally, moment)),
+            counted: match &objective.count {
+                Some(tally) => Some(counted(tally, moment)),
+                None => lives_of_its_thing(name, moment),
+            },
             title: filled_in(short, language, moment),
             why: why.map_or(Reason::Nothing, |why| Reason::Told(filled_in(why, language, moment))),
         };
@@ -49,6 +52,15 @@ pub(super) fn listed(language: Option<Language>, moment: Moment) -> Vec<Listed> 
     }
     known.sort_by_key(|&(order, _)| order);
     known.into_iter().map(|(_, listed)| listed).collect()
+}
+
+/// What is left of the lives of the task's thing. Of a destroyed one nothing is counted any more.
+fn lives_of_its_thing(task: &Name, moment: Moment) -> Option<(u8, NonZeroU8)> {
+    let mut targets = moment.run.mission().targets.iter();
+    let (name, target) = targets.find(|(_, target)| target.task.as_ref() == Some(task))?;
+    let left = moment.run.state().lives[name];
+    let whole = NonZeroU8::new(target.lives)?;
+    (left > 0).then_some((left, whole))
 }
 
 /// So many of so many, as far as a byte counts.

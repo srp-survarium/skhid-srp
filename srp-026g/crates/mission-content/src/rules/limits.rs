@@ -8,15 +8,19 @@ mod tests;
 use std::collections::BTreeSet;
 use std::fmt;
 
+use mission::words::{RevealHow, ShownHow};
 use mission::Name;
 use mission::words::ThingKind;
 use mission::map::Position;
+use mission::story::MOST_PINS;
 use mission_rule::tables::Point;
 use mission_rule::{PointRow, SOUNDS};
 
 use super::Breach;
-use crate::files::{FileFault, Sources};
+use crate::files::{File, FileFault, Sources};
+use crate::forms::StepKind;
 use crate::map::position;
+use crate::names::words;
 use crate::reach::points;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -29,6 +33,8 @@ pub enum LimitSlip {
     Bells(usize),
     /// The mission has so many stashes, more than the results screen holds.
     Stashes(usize),
+    /// This is the first marked place for whose pin a panel has no room, of so many.
+    Pins(usize),
 }
 
 pub(super) fn faults(sources: &Sources) -> Vec<FileFault> {
@@ -36,7 +42,48 @@ pub(super) fn faults(sources: &Sources) -> Vec<FileFault> {
     faults.extend(points_without_room(sources));
     faults.extend(bells_without_room(sources));
     faults.extend(stashes_without_room(sources));
+    faults.extend(pins_without_room(sources));
     faults
+}
+
+/// A pin is of a place: however often it is pinned, it is one. A marker sets one, and a thing whose place is known
+/// has one.
+fn pins_without_room(sources: &Sources) -> Option<FileFault> {
+    let mut places = BTreeSet::new();
+    let mut first_without = None;
+    for (file, line, place) in pinned(sources) {
+        places.insert(place);
+        if places.len() > MOST_PINS {
+            first_without.get_or_insert((file, line));
+        }
+    }
+    let (file, line) = first_without?;
+    Some(file.fault(line, Breach::Limit(LimitSlip::Pins(places.len()))))
+}
+
+/// Each place that the files can have pinned, with the line that does so.
+fn pinned(sources: &Sources) -> impl Iterator<Item = (&File, u32, String)> {
+    let marked = sources.own_files().flat_map(|file| {
+        let markers = file.checked.values.iter().filter(|held| (held.word, held.key) == ("marker", Some("at")));
+        markers.flat_map(move |held| {
+            let places = words(held.kind, &held.value).into_iter();
+            places.map(move |(_, place)| (file, held.line, place.to_owned()))
+        })
+    });
+    let exact = sources.things().filter(|(_, line)| line.at_most_one::<ShownHow>("shown") == Some(ShownHow::Exact));
+    let exact = exact.map(|(file, line)| (file, line.node.line, line.one::<Name>("id").to_string()));
+    let revealed = sources.own_files().flat_map(|file| {
+        let lines = file.checked.lines().deep().into_iter();
+        let lines = lines.filter(|line| line.step() == Some(StepKind::Reveal));
+        let exact = lines.filter(|line| line.one::<RevealHow>("how") == RevealHow::Exact);
+        exact.map(move |line| (file, line.node.line, line.one::<Name>("t").to_string()))
+    });
+    let kept = sources.lines_of("things", "target").filter(|(_, line)| line.has("task"));
+    let kept = kept.flat_map(|(file, line)| {
+        let places = line.one::<Vec<Name>>("at").into_iter();
+        places.map(move |place| (file, line.node.line, place.to_string()))
+    });
+    marked.chain(exact).chain(revealed).chain(kept)
 }
 
 fn far_points(sources: &Sources) -> Vec<FileFault> {
@@ -84,6 +131,11 @@ fn stashes_without_room(sources: &Sources) -> Option<FileFault> {
 impl fmt::Display for LimitSlip {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            LimitSlip::Pins(places) => write!(
+                f,
+                "no room for this pin: the mission can pin {places} places, and a panel shows {MOST_PINS} pins beside \
+                 the goal's"
+            ),
             LimitSlip::TooFar(point) => write!(
                 f,
                 "the point '{point}' lies too far out: a match can have one up to {:.0} m from the middle of its map, \

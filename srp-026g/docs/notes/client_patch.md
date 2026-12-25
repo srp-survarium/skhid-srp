@@ -7159,6 +7159,16 @@ options' entry and the commands put in, 61 worlds of which hold the rule of thei
 - **What the server never sends** (data with no command, a command broken off, calm for a place that has had no life,
   another verdict) is the crate's to refuse, alike in every game; this patch puts a line into the log, at most one a
   second.
+- **Who a body is shown as** (PROVEN, read in the exe and run under Unicorn; not seen in a game). A man who is let into a
+  freed body may be of another side and name than the one before. The match's tables give each character both, the
+  rule's state keeps which character each place wears from its entry to its next one, and the patch writes it where the
+  game reads it: the team (+45ECh) and the name (+8h) of the place's record in the options, which the kill list, the voice
+  list, the chat and the friend-or-foe tests read as they go; the side byte of each kit's character controller (+2C781h,
+  written at the player's construction from the team, 0x7B5C4), which lets those of one side pass through each other; each
+  kit's copy of the name (+F4E4h), from which 0x1F29D0 makes the head icons; and the head icons already made, by the
+  icons movie's `set_player_icon_name`. It is written at an entry and after every load, so a game that went back shows
+  its world's. The Tab list's rows and the replay bar are made at the match's start and keep the profile's name (a
+  mission's Tab shows no enemy).
 - **Who comes into the match.** A place enters by a flag of an event in the core's list (`insert_impl` 0x2D1100), and
   0x2D1EF0 plays it: the one caller is `process_events` (0x2D21A7), the one before that `tick_events`. Nothing else acts
   on the server's message, and all that an entry does comes after that function's start: the kept masks of who was in
@@ -7579,7 +7589,20 @@ PROVEN in the code, run under Unicorn (`check_mission_scenery_026g.py`). Not see
   nothing and the log says so.
 - **Nothing is computed with them.** No collision, no ray finds them; the use prompt and the taking are the server's.
 
-### 3.172 Bullets and grenades at a mission's things (patch 620)
+### 3.174 A blast of a mission (patch 618)
+
+PROVEN in the code, run under Unicorn (`check_mission_blasts_026g.py`). Not seen in a game.
+
+- **What it is.** The match server's command `Blast(row)` sets a blast off; the rule's state keeps when each last went
+  off (layout 18), its point is in the match's options (tag 25). Each game shows it once, in the frame after the tick
+  that brought the command, or less than 250 ms later.
+- **What is shown** is the game's frag grenade: the particle system `fx/explosions/grenade_exp` (class 61, an instance
+  for each row, taken out of the scene and played anew at each going off) and the composite sound `weapons/f1`
+  (class 257) at the point.
+- **It hurts nobody.** `bullet_manager::explode` (0x339630) is not called, so no body, thing or lamp is hit. A blast
+  that hurts would have to call it in the tick, with a splash of the form a grenade set makes (0x30A350).
+
+### 3.175 Bullets and grenades at a mission's things (patch 620)
 
 A mission's thing that fire hurts is a row of its match's scenery whose kind has a box (`mission_rule::SceneryKind::
 hit_box`). Each game finds the hits in its own simulation and adds their points to the mission rule's state
@@ -7597,25 +7620,12 @@ destroyed it turns the row, and every game shows the broken model (patch 619).
 - **The box** is 5 cm larger than the model's body on every side, so that a bullet meets it before the body.
 - **Not known:** whose place a booby trap's splash names.
 
-### 3.173 A mission counts its players' fire on their own side (patch 621)
+### 3.176 A mission counts its players' fire on their own side (patch 621)
 
 - The game's record of damage (`received_damage`) is added for an attacker of another team only (0x2DA0C6..0x2DA10A), so nothing in a world said what a player did to a friend of the story. At `weapon_stats.hit` (every hit that took health, after that record's add) the patch adds the pain of a hit by a player on a body of his own team to the mission rule's state: by body and player, what struck (a bullet, the gun's stock) apart from what burst (no bullet: a grenade, a trap), in ten-thousandths of a pool. The sums are never begun at zero, not by a restart either.
 - Not run in a game.
 
-### 3.174 A blast of a mission (patch 618)
-
-PROVEN in the code, run under Unicorn (`check_mission_blasts_026g.py`). Not seen in a game.
-
-- **What it is.** The match server's command `Blast(row)` sets a blast off; the rule's state keeps when each last went
-  off (layout 18), its point is in the match's options (tag 25). Each game shows it once, in the frame after the tick
-  that brought the command, or less than 250 ms later.
-- **What is shown** is the game's frag grenade: the particle system `fx/explosions/grenade_exp` (class 61, an instance
-  for each row, taken out of the scene and played anew at each going off) and the composite sound `weapons/f1`
-  (class 257) at the point.
-- **It hurts nobody.** `bullet_manager::explode` (0x339630) is not called, so no body, thing or lamp is hit. A blast
-  that hurts would have to call it in the tick, with a splash of the form a grenade set makes (0x30A350).
-
-### 3.175 The recorded lines of a mission's men (patch 625)
+### 3.177 The recorded lines of a mission's men (patch 625)
 
 PROVEN in the code, the crate's tests and `check_mission_sounds_026g.py`. Not heard in a game.
 

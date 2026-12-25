@@ -43,7 +43,7 @@ pub struct CharacterRow(u8);
 impl CharacterRow {
     const BITS: u32 = 6;
     /// The rows a table of characters can have.
-    pub(crate) const COUNT: usize = 1 << Self::BITS;
+    pub const COUNT: usize = 1 << Self::BITS;
 
     pub const fn new(row: u8) -> Option<CharacterRow> {
         if row < 1 << Self::BITS {

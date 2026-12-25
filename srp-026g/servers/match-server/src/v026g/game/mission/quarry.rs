@@ -13,7 +13,7 @@ use ::mission::{Company, Name, Who};
 use mapdata::Vec3;
 
 use super::super::Game;
-use super::{People, Presence};
+use super::{CarriedThing, People, Presence};
 use crate::v026g::bots::side::Treated;
 use crate::v026g::bots::view::MatchView;
 use crate::v026g::bots::{Does, LastKnown, Quarry};
@@ -140,14 +140,12 @@ impl People {
         told
     }
 
-    /// How his enemies treat this man now. One who carries the mission's thing is a target like any other, and one whom an order
-    /// names is not the last that they pick.
+    /// How his enemies treat this man now: by his profile and what the story's steps have said since. One who carries the
+    /// mission's thing is a target like any other, and one whom an order names is not the last that they pick.
     pub(super) fn treated(&self, man: usize) -> Treated {
         let place = self.men.place_of(man);
-        if self.thing.as_ref().is_some_and(|thing| place.is_some() && thing.holder() == place) {
-            return Treated::default();
-        }
-        let usual = bots::treated(&self.mission, man);
+        let carries = place.is_some() && self.thing.as_ref().and_then(CarriedThing::holder) == place;
+        let usual = bots::treated(&self.mission, man, &self.treats, carries);
         Treated { chosen_last: usual.chosen_last && !self.standing.quarries.named.contains(&man), ..usual }
     }
 }

@@ -67,14 +67,14 @@ pub(crate) use hunt::{HuntArtefact, HuntMap, HuntShown};
 pub(super) use kill_feed::{Kill, KillFeed, Killers, killers_of};
 pub(crate) use lone::LoneShown;
 pub(crate) use match_time::{KnownEnd, MatchTime};
-pub(crate) use moment::{
+pub(crate) use moment::{Blast,
     BatteryClock, BatteryState, CHEST, ContainerView, Death, Lying, MatchView, PlaceView, Sound, SoundKind, Standing,
     StationsInPlay, TeamPoints, close_fix_contact, eye_height, still_eye,
 };
 use moment::is_silenced;
 pub(crate) use research::{Shown, UnitShown, UnitsShown};
 pub(crate) use rounds::{NextRound, PlayNow, RestartShown, RestartStep, RoundClock, RoundShown};
-pub(crate) use sounds::{Heard, QuietShot, Recent, Sounds};
+pub(crate) use sounds::{Blasts, Heard, QuietShot, Recent, Sounds};
 pub(crate) use things::{SparedThing, ThingStrike};
 
 /// A body this far over or under another is not beside it, metres.
@@ -362,6 +362,7 @@ pub(super) struct Tracker {
     bodies_read: bool,
     sounds: Sounds,
     quiet_shots: Recent<QuietShot>,
+    blasts: Blasts,
     /// A mission's, as [`Self::thing_strikes`]: empty in any other match.
     spared_things: Vec<SparedThing>,
     thing_strikes: Recent<ThingStrike>,
@@ -458,6 +459,7 @@ impl Tracker {
             bodies_read: false,
             sounds: Sounds::default(),
             quiet_shots: Recent::default(),
+            blasts: Blasts::default(),
             spared_things: Vec::new(),
             thing_strikes: Recent::default(),
             shot_reach: Vec::new(),
@@ -1203,6 +1205,7 @@ impl Tracker {
         }
         self.sounds.forget(clock.saturating_sub(SOUNDS_KEPT_MS));
         self.quiet_shots.forget(clock.saturating_sub(SOUNDS_KEPT_MS));
+        self.blasts.forget(clock.saturating_sub(SOUNDS_KEPT_MS));
         self.thing_strikes.forget(clock.saturating_sub(SOUNDS_KEPT_MS));
         while self
             .deaths
@@ -1466,9 +1469,20 @@ impl Tracker {
         self.hunt = Some(HuntShown::before(map));
     }
 
-    /// How the sides stand to each other from now on.
-    pub(super) fn set_relations(&mut self, relations: Relations) {
-        self.relations = relations;
+    /// How the sides stand to each other from now on. Returns how they stood before.
+    pub(super) fn set_relations(&mut self, relations: Relations) -> Relations {
+        let before = self.relations.clone();
+        self.relations.stand_anew(relations);
+        before
+    }
+
+    pub(super) fn relations(&self) -> &Relations {
+        &self.relations
+    }
+
+    /// The side of each place of the match.
+    pub(super) fn sides_of_places(&self) -> impl Iterator<Item = (Place, Side)> + '_ {
+        self.places.iter().enumerate().map(|(place, state)| (place, state.side))
     }
 
     /// The things that stand now and that their own sides spare.
@@ -1673,6 +1687,7 @@ impl Tracker {
             containers,
             sounds: self.sounds.clone(),
             quiet_shots: self.quiet_shots.clone(),
+            blasts: self.blasts.clone(),
             spared_things: self.spared_things.clone(),
             thing_strikes: self.thing_strikes.clone(),
             deaths: self.deaths.iter().copied().collect(),

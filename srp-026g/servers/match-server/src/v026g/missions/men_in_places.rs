@@ -64,6 +64,13 @@ impl MenInPlaces {
         self.of_men[man] = Some(place);
     }
 
+    /// His place is nobody's from now on: he has given it up.
+    pub fn vacate(&mut self, man: usize) {
+        if let Some(place) = self.of_men[man].take() {
+            self.whose[place] = Whose::Body(None);
+        }
+    }
+
     /// The number of the outfit in which he is at his place.
     pub fn outfit(&self, man: usize) -> Option<usize> {
         self.outfits.get(man)?.get(&self.place_of(man)?).copied()

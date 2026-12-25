@@ -4480,6 +4480,8 @@ st_srp_hud_friend_sent	Zahtev za prijateljstvo je poslat
 st_srp_hud_friend_told_by	Nalog:
 st_srp_hud_friend_waits	%1$s čeka.
 st_srp_hud_friend_you	vaš
+st_srp_hud_goal_hint	Savet: drži Tab
+st_srp_hud_goal_in_circle	Negde u krugu na mapi
 st_srp_hud_key_unbound	nije dodeljeno
 st_srp_hud_language	sr
 st_srp_hud_mate_down	ne može da ustane!
@@ -4535,6 +4537,7 @@ st_srp_hud_talk_wheel	točkić
 st_srp_hud_task_optional	po želji
 st_srp_hud_tasks_done	Završeno: %1$s
 st_srp_hud_tasks_more_done	Završeno još: %1$s
+st_srp_hud_thing_loses	%1$s gubi deo za %2$s s
 st_srp_hud_time_left	Preostalo vreme
 st_srp_hud_time_left_five_minutes	Još 5 minuta
 st_srp_hud_time_left_one_minute	Još 1 minut

@@ -31,6 +31,7 @@ mod health;
 mod held;
 mod hits;
 mod motions;
+mod names;
 mod places;
 mod restart;
 #[cfg(any(test, feature = "runs"))]
@@ -55,6 +56,7 @@ pub use friendly::{Friendly, PAIN_UNITS, Pain};
 pub use health::{Health, POOLS};
 pub use held::{FADE_MS, Lasts, Men, Showing, View};
 pub use hits::{HIT_THINGS, SHOOTERS, Sums};
+pub use names::{NAME_BYTES, NAMES, NameRow, ShownName};
 pub use motions::{CLIPS, ClipSlot, ClipSlots, During, HAND_EASE_MS, HandTimes, LeftHand, MOTIONS, Motion, MotionRow, Part, Played, Playing, TABLE};
 pub use places::Places;
 pub use scenery::{HitBox, Scenery, SceneryKind, scenery_rows};

@@ -35,7 +35,7 @@ impl Senses {
 
     /// Those of a man who sees by `eyes`. What is so near that he feels it, and a gun nobody knows, are to him what they are to every
     /// bot (`sense`).
-    fn unalarmed(eyes: &Eyes, alert: &AlertTuning, sense: &SenseTuning) -> Self {
+    pub(in super::super) fn unalarmed(eyes: &Eyes, alert: &AlertTuning, sense: &SenseTuning) -> Self {
         let sight = SightShape {
             view_deg: alert.eyes.cone_deg.get(),
             touch_m: sense.touch_m,

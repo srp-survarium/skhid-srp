@@ -204,6 +204,28 @@ fn a_trap_is_laid_until_it_is_taken_away() {
     }
 }
 
+/// The man who is at a place, or lay there last, is told apart from the one who is to come.
+#[test]
+fn a_place_wears_its_man_from_his_entry_to_the_next_ones() {
+    let at = place(7);
+    let mut state = State::EMPTY;
+    let wears = |state: &State| state.wears(at).map(|row| row.get());
+    send(&mut state, 0, spawn(7, 0, 1));
+    assert_eq!(wears(&state), None, "a life that waits changes nothing");
+    state.entered(at);
+    assert_eq!(wears(&state), Some(1));
+    send(&mut state, 0, spawn(7, 0, 2));
+    assert_eq!(wears(&state), Some(1), "the next life came early");
+    state.died(at);
+    state.left(at, None);
+    assert_eq!(wears(&state), Some(1), "what he left behind is still booked to him");
+    assert_eq!(wears(&through_the_world(&state)), Some(1));
+    state.entered(at);
+    assert_eq!(wears(&state), Some(2));
+    state.restart(1, PointRow::new(0).unwrap()).unwrap();
+    assert_eq!(wears(&state), Some(2), "whoever is in the match stays who he was");
+}
+
 /// A trap goes by the side of whoever lives at a place, and by nothing else about him.
 #[test]
 fn a_trap_lets_pass_whom_the_mission_says() {
@@ -212,6 +234,7 @@ fn a_trap_lets_pass_whom_the_mission_says() {
     let characters = sides.map(|side| Character {
         kit: Default::default(),
         side,
+        name: Default::default(),
     });
     let traps = [vec![], vec![sides[0]], vec![sides[1]], sides.to_vec()].map(|spares| Trap {
         point: PointRow::new(0).unwrap(),
@@ -221,6 +244,7 @@ fn a_trap_lets_pass_whom_the_mission_says() {
     let mut state = State::EMPTY;
     for (at, character) in [(4, 0), (5, 1), (6, 2), (7, 3)] {
         send(&mut state, 0, spawn(at, 0, character));
+        state.entered(place(at));
     }
     let who_passes = |row| {
         let row = trap(row);
@@ -426,7 +450,8 @@ fn a_leave_ends_the_life_that_has_begun_and_no_other() {
     state.entered(body);
     state.died(body);
     state.left(body, None);
-    assert_eq!(state, State { lanes: state.lanes, ..State::EMPTY });
+    // Who the body was shown as stays until its next entry.
+    assert_eq!(state, State { lanes: state.lanes, worn: state.worn, ..State::EMPTY });
     assert!(!state.has(spawn(7, 0, 0)));
     // one that was commanded before the leave waits on
     send(&mut state, 0, spawn(7, 0, 0));
@@ -673,21 +698,22 @@ fn the_worlds_bytes_are_these() {
     bytes[161..164].copy_from_slice(&[0x01, 0x02, 0x80]);
     bytes[164] = 0b1000;
     bytes[177..181].copy_from_slice(&[4, 3, 2, 1]);
-    bytes[341..343].copy_from_slice(&[11, 0]);
-    bytes[455..461].copy_from_slice(&[0, 0x0F, 0x62, 0x7F, 0, 0]);
-    bytes[481..491].copy_from_slice(&[1, 1, 2, 3, 4, 4, 5, 6, 7, 8]);
-    bytes[661..667].copy_from_slice(&[0x01, 0, 0, 0, 0x02, 0]);
-    bytes[683..691].copy_from_slice(&[255, 128, 0, 1, 255, 255, 255, 255]);
-    bytes[836..839].copy_from_slice(&[7, 0b101, 5]);
-    bytes[1007..1019].copy_from_slice(&[1, 1, 2, 3, 4, 0x06, 0x4A, 0x01, 5, 6, 7, 8]);
-    bytes[1019..1022].copy_from_slice(&[3 + 4 + 8, 4, 0]);
-    bytes[1022..1025].copy_from_slice(&[3, 0x34, 0x02]);
-    bytes[206..211].copy_from_slice(&[0x82, 1, 2, 3, 4]);
-    bytes[332..341].copy_from_slice(&[4, 5, 6, 7, 8, 9, 10, 11, 12]);
-    bytes[1389] = 0b100_0000;
-    bytes[1414..1418].copy_from_slice(&[4, 3, 2, 1]);
+    bytes[197] = 0b100_0000;
+    bytes[222..226].copy_from_slice(&[4, 3, 2, 1]);
+    bytes[239..244].copy_from_slice(&[0x82, 1, 2, 3, 4]);
+    bytes[365..374].copy_from_slice(&[4, 5, 6, 7, 8, 9, 10, 11, 12]);
+    bytes[374..376].copy_from_slice(&[12, 0]);
+    bytes[488..494].copy_from_slice(&[0, 0x0F, 0x62, 0x7F, 0, 0]);
+    bytes[514..524].copy_from_slice(&[1, 1, 2, 3, 4, 4, 5, 6, 7, 8]);
+    bytes[694..700].copy_from_slice(&[0x01, 0, 0, 0, 0x02, 0]);
+    bytes[716..724].copy_from_slice(&[255, 128, 0, 1, 255, 255, 255, 255]);
+    bytes[869..872].copy_from_slice(&[7, 0b101, 5]);
+    bytes[1040..1052].copy_from_slice(&[1, 1, 2, 3, 4, 0x06, 0x4A, 0x01, 5, 6, 7, 8]);
+    bytes[1052..1055].copy_from_slice(&[3 + 4 + 8, 4, 0]);
+    bytes[1055..1058].copy_from_slice(&[3, 0x34, 0x02]);
+    bytes[1422 + 4] = 1;                                // the place that has entered wears character 0
     assert_eq!(state.encode(), bytes);
-    assert_eq!(State::BYTES, 1470);
+    assert_eq!(State::BYTES, 1490);
 }
 
 /// A man of a match with the runs' motions, told these things at these times.

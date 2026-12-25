@@ -162,6 +162,11 @@ words! {
     }
 
     /// How a thing is shown to the players.
+    /// What a hidden thing becomes when a step reveals it.
+    RevealHow in "reveal-how" {
+        Area = "area", Exact = "exact",
+    }
+
     ShownHow in "shown-how" {
         Exact = "exact", Area = "area", Hidden = "hidden",
     }
