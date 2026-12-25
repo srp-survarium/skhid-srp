@@ -179,3 +179,18 @@ fn a_target_may_be_damaged_at_any_moment() {
     let way = vec![Move::Comes(Happening::Damaged(name("bell")))];
     assert_eq!(shut(&report), Some(&Shut::DeadEnd(way)));
 }
+
+#[test]
+fn a_door_command_changes_the_story_as_soon_as_a_rule_reads_a_door() {
+    let things = "door hut at=bridge";
+    let open = "\n    on enter=bank {\n        open hut\n    }";
+    let waits = "\n    on opened=hut who=humans {\n        win\n    }";
+    let asks = "\n    on when=\"open(hut) == 1\" {\n        win\n    }";
+    for (rest, read) in [(WIN_AT_THE_BRIDGE, false), (waits, true), (asks, true)] {
+        let stage = format!("{open}{rest}");
+        let mission = Bell { things, stages: &[("crossing", &stage)], ..Bell::default() }.compiled();
+        assert_eq!(reads::reads_doors(&mission), read, "{rest}");
+        let steps = &mission.stages[&name("crossing")].rules[0].steps;
+        assert_eq!(reads::changes_the_story(steps, read), read, "{rest}");
+    }
+}
