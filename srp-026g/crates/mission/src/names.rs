@@ -27,6 +27,7 @@ pub enum NameKind {
     Cutscene,
     Difficulty,
     Door,
+    Encounter,
     Fact,
     Faction,
     Gesture,
@@ -79,6 +80,7 @@ impl fmt::Display for NameKind {
             NameKind::Cutscene => "cutscene",
             NameKind::Difficulty => "difficulty",
             NameKind::Door => "door",
+            NameKind::Encounter => "encounter",
             NameKind::Fact => "fact",
             NameKind::Faction => "faction",
             NameKind::Gesture => "gesture",
@@ -214,6 +216,7 @@ impl Mission {
             objectives,
             stages,
             talks,
+            encounters,
             trials: _,
             translations: _,
         } = self;
@@ -239,6 +242,7 @@ impl Mission {
             (NameKind::Counted, keys(&counted)),
             (NameKind::Crate, keys(&map.crates)),
             (NameKind::Difficulty, keys(&shared.difficulties)),
+            (NameKind::Encounter, keys(encounters)),
             (NameKind::Fact, facts.collect()),
             (NameKind::Faction, keys(&shared.factions)),
             (NameKind::Gesture, keys(&motions.gestures)),
@@ -289,6 +293,7 @@ impl Asks for Mission {
             objectives,
             stages,
             talks,
+            encounters,
             trials,
             translations,
         } = self;
@@ -300,6 +305,7 @@ impl Asks for Mission {
         objectives.asks(each);
         stages.asks(each);
         talks.asks(each);
+        encounters.asks(each);
         trials.asks(each);
         translations.asks(each);
     }

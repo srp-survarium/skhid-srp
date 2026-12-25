@@ -141,6 +141,8 @@ fn a_condition_that_is_decided_before_the_match_is_told() {
         ("killed(porter) == 2", NEVER, ": killed(porter) is 0 to 1"),
         // The porter and two more: there is nobody else to be killed.
         ("killed(watch) >= 4", NEVER, ": killed(watch) is 0 to 3"),
+        ("counted(watch) >= 4", NEVER, ": counted(watch) is 0 to 3"),
+        ("counted(porter) == 2", NEVER, ": counted(porter) is 0 to 1"),
         ("left(guards) > 3", NEVER, ": left(guards) is 0 to 3"),
         // Nobody of the cast is on the players' side, and the match counts the player in it.
         ("alive(hamlet) > 1", NEVER, ": alive(hamlet) is 0 to 1"),

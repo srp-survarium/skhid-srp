@@ -6,6 +6,7 @@ mod calm;
 mod cast;
 mod clocks;
 mod draws;
+mod encounters;
 mod facts;
 mod limits;
 mod men;
@@ -32,6 +33,7 @@ pub use blasts::UnclearBlast;
 pub use calm::CalmSlip;
 pub use cast::CastSlip;
 pub use clocks::AlwaysRuns;
+pub use encounters::EncounterSlip;
 pub use facts::FactMisuse;
 pub use limits::LimitSlip;
 pub use needed::NeededSlip;
@@ -76,6 +78,7 @@ pub enum Breach {
     Calm(CalmSlip),
     Cast(CastSlip),
     Clock(AlwaysRuns),
+    Encounter(EncounterSlip),
     Answer(AnswerSlip),
     Limit(LimitSlip),
     Needed(NeededSlip),
@@ -115,6 +118,7 @@ pub(crate) fn faults(sources: &Sources, game: &dyn GameData) -> Vec<FileFault> {
     faults.extend(cast::faults(sources));
     faults.extend(needed::faults(sources));
     faults.extend(clocks::faults(sources));
+    faults.extend(encounters::faults(sources));
     faults.extend(Tongue::in_every(sources, |tongue| {
         let mut faults = answers::faults(sources, tongue);
         faults.extend(tab::faults(sources, game, tongue));
@@ -196,6 +200,7 @@ impl fmt::Display for Breach {
             Breach::Calm(slip) => slip.fmt(f),
             Breach::Cast(slip) => slip.fmt(f),
             Breach::Clock(slip) => slip.fmt(f),
+            Breach::Encounter(slip) => slip.fmt(f),
             Breach::Answer(slip) => slip.fmt(f),
             Breach::Limit(slip) => slip.fmt(f),
             Breach::Needed(slip) => slip.fmt(f),

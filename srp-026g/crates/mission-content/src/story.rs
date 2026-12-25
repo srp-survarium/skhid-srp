@@ -219,6 +219,7 @@ fn step(reader: &mut Reader, line: Given) -> Option<Step> {
             order: order(reader, line)?,
         }),
         StepKind::CutRadio => Step::CutRadio(line.one("s")),
+        StepKind::Encounter => Step::Encounter(line.one("id")),
         StepKind::Release => Step::Deed(Deed::Release(reader.one(line, "w"))),
         StepKind::Wave => Step::Deed(wave(reader, line)?),
         // Read with the "if" before them, in [`steps`].
@@ -238,7 +239,6 @@ fn step(reader: &mut Reader, line: Given) -> Option<Step> {
         | StepKind::Spring
         | StepKind::Pastime
         | StepKind::PastimeFree
-        | StepKind::Encounter
         | StepKind::Relation
         | StepKind::Play
         | StepKind::Show
@@ -306,7 +306,11 @@ pub(crate) fn say(reader: &mut Reader, line: Given) -> (Speaker, Text) {
 
 /// The one order in the block of a line.
 fn order(reader: &mut Reader, line: Given) -> Option<Order> {
-    let orders: Vec<Given> = line.block().every().collect();
+    order_among(reader, line, line.block().every().collect())
+}
+
+/// What the `line` orders by these lines of its block, which have to be one.
+pub(crate) fn order_among(reader: &mut Reader, line: Given, orders: Vec<Given>) -> Option<Order> {
     let [order] = orders.as_slice() else {
         let orders = Unfit::Orders(orders.len());
         reader.fault(Fault::new(line.node.line, orders));
@@ -329,19 +333,32 @@ fn order(reader: &mut Reader, line: Given) -> Option<Order> {
             }
         }
         OrderKind::Walk => walk(reader, *order),
-        OrderKind::Hold
-        | OrderKind::Attack
-        | OrderKind::Hunt
+        OrderKind::Hold => Order::Hold(order.one("area")),
+        OrderKind::Attack => attack(reader, *order)?,
+        OrderKind::Man => Order::Man(order.one("site")),
+        OrderKind::CallHelp => Order::CallHelp {
+            at: order.one("at"),
+            seconds: order.one("seconds"),
+        },
+        OrderKind::Hunt
         | OrderKind::Ambush
         | OrderKind::Carry
-        | OrderKind::Man
-        | OrderKind::CallHelp
         | OrderKind::LookForMissing
         | OrderKind::Wreck => {
             reader.not_yet(*order);
             return None;
         }
     })
+}
+
+/// None: it names no area.
+fn attack(reader: &mut Reader, order: Given) -> Option<Order> {
+    reader.not_yet_values(order, &["target"]);
+    let area = order.at_most_one("area");
+    if area.is_none() && !order.has("target") {
+        reader.fault(Fault::new(order.node.line, Unfit::AttackOfNothing));
+    }
+    Some(Order::Attack(area?))
 }
 
 /// The words about those whom he takes with him say nothing when he takes nobody.
