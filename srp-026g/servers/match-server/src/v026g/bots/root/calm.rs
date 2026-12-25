@@ -6,7 +6,8 @@ use std::time::Duration;
 use super::super::alert::{Around, Time};
 use super::super::drive::STANDS_MPS;
 use super::super::reflex::WeaponKind;
-use super::super::view::{MatchView, Part, Place, PlaceView};
+use super::super::side::Part;
+use super::super::view::{MatchView, Place, PlaceView};
 use super::super::{Bot, Bots};
 
 impl Bots {
