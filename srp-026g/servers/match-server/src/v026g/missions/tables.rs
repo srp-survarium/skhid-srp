@@ -490,7 +490,9 @@ use mission::{Degrees, Metres};
     fn on(points: impl IntoIterator<Item = (Name, MapPoint)>) -> Mission {
         let mut mission = mission::kept_mission();
         mission.map = map(points);
+        // What names the kept map's points goes with them.
         mission.traps.clear();
+        mission.carried.clear();
         mission
     }
 
@@ -549,13 +551,14 @@ use mission::{Degrees, Metres};
         assert_eq!(row_at(&mission, &name("barn")), PointRow::new(6));
     }
 
-    fn wardrobe(mission: &Mission) -> Wardrobe {
+    fn wardrobe(mission: &Drawn) -> Wardrobe {
         Wardrobe::deal(&mission.cast, 19).expect("a body for everybody")
     }
 
     fn tables(mission: Mission) -> Result<Tables, Unfit> {
+        let mission = drawn(mission);
         let wardrobe = wardrobe(&mission);
-        tables_of(&drawn(mission), &wardrobe)
+        tables_of(&mission, &wardrobe)
     }
 
     /// What the rows mean is written in the recordings of matches: another order would read them wrongly.
@@ -576,8 +579,8 @@ use mission::{Degrees, Metres};
                 (him.side.get(), format!("{name:?}"), usize::from(him.kit.get()))
             })
             .collect();
-        let wardrobe = wardrobe(&mission);
-        let roles = wardrobe.roles(&mission.cast).into_iter().map(|role| {
+        let mission = drawn(mission);
+        let roles = wardrobe(&mission).roles(&mission.cast).into_iter().map(|role| {
             let name = name_of(&mission, &role.shown_name).expect("a name");
             (role.side, format!("{name:?}"), role.outfit)
         });
@@ -624,6 +627,7 @@ use mission::{Degrees, Metres};
     fn a_life_is_of_its_mans_side_and_name_whatever_the_place_was_before() {
         let mission = on([(name("barn"), point(1.0, None)), (name("mill"), point(2.0, None))]);
         let tables = tables(mission.clone()).expect("tables");
+        let mission = drawn(mission);
         let wardrobe = wardrobe(&mission);
         for (number, man) in mission.cast.men().iter().enumerate() {
             let outfit = 0;

@@ -36,6 +36,8 @@ fn with_a_set(is_the_squads: bool) -> Drawn {
         task: None,
     };
     mission.targets = [(name("radio"), target)].into_iter().collect();
+    // The radio alone is shown: it has the first row.
+    mission.carried.clear();
     let level = mission.head.difficulties.first().expect("a level").clone();
     mission.for_match(&level, 1).expect("the level").draw(&mut |_, _| 0)
 }

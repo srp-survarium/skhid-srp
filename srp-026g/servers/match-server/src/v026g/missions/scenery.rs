@@ -221,11 +221,12 @@ mod tests {
         })
     }
 
-    /// The kept mission without its finds, as `fill` changes it, given its first point, and then drawn.
+    /// The kept mission without its finds and carried things, as `fill` changes it, given its first point, and then drawn.
     fn drawn(fill: impl FnOnce(&mut Mission, &Name)) -> Drawn {
         let mut mission = mission::kept_mission();
         let point = mission.map.points.keys().next().expect("a point").clone();
         mission.finds.clear();
+        mission.carried.clear();
         fill(&mut mission, &point);
         let level = mission.head.difficulties.first().expect("a level").clone();
         mission.for_match(&level, 1).expect("the level").draw(&mut |_, _| 0)

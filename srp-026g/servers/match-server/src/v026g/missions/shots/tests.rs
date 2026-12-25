@@ -43,7 +43,7 @@ fn mission() -> (Mission, Name) {
 fn a_command_says_the_row_of_the_shot_and_the_men_it_is_taken_by() {
     let (mission, who) = mission();
     let point = mission.map.points.keys().next().unwrap().clone();
-    let glide = Eye::Along(vec![name("loft"), name("yard")]);
+    let glide = Eye::Along(vec![name("loft"), name("floor")]);
     let beside = Eye::With { who: who.clone(), side: CamSide::Before, back: None, up: None };
     let cutscenes = BTreeMap::from([
         (name("second"), cutscene(vec![shot(Eye::Close(who.clone()), None)])),
@@ -58,10 +58,10 @@ fn a_command_says_the_row_of_the_shot_and_the_men_it_is_taken_by() {
         panic!("{rows:?}");
     };
     // Behind the players' rows and the map's points.
-    let way = [name("loft"), name("yard")].map(|camera| super::super::camera_row_at(&mission, &camera).unwrap());
+    let way = [name("loft"), name("floor")].map(|camera| super::super::camera_row_at(&mission, &camera).unwrap());
     let points = mission.map.points.keys().map(|point| super::super::row_at(&mission, point).unwrap());
     let last: PointRow = points.max_by_key(|row| row.get()).unwrap();
-    assert_eq!(way.map(PointRow::get), [last.get() + 1, last.get() + 2]);
+    assert_eq!(way.map(PointRow::get), [last.get() + 2, last.get() + 1], "the cameras are in the order of their names");
     assert_eq!(glide.eye, mission_rule::Eye::On(Way::through(&way).unwrap()));
     assert_eq!(glide.lens.map(Lens::degrees), [40, 40]);
     assert!(beside.follows_a_man() && beside.looks_at_a_man());

@@ -40,7 +40,9 @@ pub(crate) fn mission_with(effects: &[(&str, EffectKind, bool)]) -> Drawn {
 
     let mut mission = mission::kept_mission();
     let point = mission.map.points.keys().next().expect("a point").clone();
+    // Effects alone are shown.
     mission.finds.clear();
+    mission.carried.clear();
     mission.targets.clear();
     let effect = |&(name, kind, on): &(&str, EffectKind, bool)| {
         (Name::new(name).expect("a name"), Effect { kind, at: point.clone(), on })

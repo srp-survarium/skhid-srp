@@ -57,6 +57,10 @@ impl Seats {
         };
         let kept = self.held[man].as_ref().filter(|name| serves(name));
         let seat = kept.or_else(|| Some(point).filter(|name| serves(name))).or_else(nearest).cloned();
+        // Whoever had it until now is dead: it is one man's.
+        if seat.is_some() {
+            self.held.iter_mut().filter(|held| **held == seat).for_each(|held| *held = None);
+        }
         self.held[man] = seat;
         self.held[man].as_ref()
     }
