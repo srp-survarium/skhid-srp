@@ -169,6 +169,9 @@ fn a_mission_for_one_begins_with_one_player() {
 #[test]
 fn a_mission_plays_at_once() {
     let mut bench = mission_bench(2);
+    // The page outside the match server counts its players, no body of its people.
+    let players = |bench: &Bench| bench.registry.live_matches(bench.now()).iter().map(|live| live.players).collect::<Vec<_>>();
+    assert_eq!(players(&bench), [[2, 0]]);
     bench.join(0);
     bench.join(1);
     let options = bench.clients[0].model.options.as_ref().expect("the static info");
@@ -180,6 +183,7 @@ fn a_mission_plays_at_once() {
     let world_in_play = |bench: &Bench| bench.game().observed().is_some_and(|(time, _)| time > 30_000);
     assert!(bench.until(120_000, world_in_play), "{:?}", bench.game().observed());
     assert_eq!([0, 1].map(|player| bench.game().uploads_refused(player)), [0, 0]);
+    assert_eq!(players(&bench), [[2, 0]], "its people are in");
     bench.assert_no_faults();
 }
 

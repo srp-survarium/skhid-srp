@@ -342,6 +342,17 @@ pub(super) const BACKFILL_MIGRATION: &str = "
     CREATE INDEX g26_matches_by_source ON g26_matches (source, ended_at) WHERE kind = 'public';
     ";
 
+/// The schema step that lets a match be a mission ([`MatchKind::Mission`]). It widens the check of `kind`, which
+/// SQLite can only do in the table's own definition: rebuilding `g26_matches` would delete every row that refers to
+/// it (foreign keys are on). A wider check asks nothing of the rows there are, the case SQLite's documentation gives
+/// for writing the definition (`lang_altertable`). `release/db-back-to-40.py` takes it back.
+pub(super) const MISSION_MIGRATION: &str = "
+    PRAGMA writable_schema = ON;
+    UPDATE sqlite_schema SET sql = replace(sql, '''vs_bots'')', '''vs_bots'', ''mission'')')
+        WHERE type = 'table' AND name = 'g26_matches';
+    PRAGMA writable_schema = RESET;
+    ";
+
 /// The schema step that keeps what the site's bot runs need
 /// ([`MatchHistory::bot_runs`]): a match's [`Play`] and whether each line was
 /// in it from play's start to its end ([`PlayerRecord::whole`]). New columns
@@ -514,6 +525,9 @@ pub enum MatchKind {
     Private,
     /// One player against the server's bots.
     VsBots,
+    /// A mission: its players, and nothing of the people its story plays.
+    /// Not served, and in no total, top list or bot run.
+    Mission,
 }
 
 impl MatchKind {
@@ -522,13 +536,14 @@ impl MatchKind {
             Self::Public(_) => "public",
             Self::Private => "private",
             Self::VsBots => "vs_bots",
+            Self::Mission => "mission",
         }
     }
 
     fn eligibility(self) -> Option<Eligibility> {
         match self {
             Self::Public(eligibility) => Some(eligibility),
-            Self::Private | Self::VsBots => None,
+            Self::Private | Self::VsBots | Self::Mission => None,
         }
     }
 }
@@ -1591,7 +1606,7 @@ pub(super) fn record(
         }
     }
     match record.kind {
-        MatchKind::Private => {}
+        MatchKind::Private | MatchKind::Mission => {}
         MatchKind::VsBots => add_against_humans(&transaction, &record.players)?,
         MatchKind::Public(Eligibility::Counted) => add_counted(&transaction, &record.players)?,
         // A public match that does not count still names its players (a row
@@ -3611,6 +3626,56 @@ mod tests {
             .unwrap();
         let history = repository.history().unwrap().unwrap();
         (repository, history)
+    }
+
+    /// Step 41 lets the history keep a mission and loses no match or line there was, and
+    /// `release/db-back-to-40.py` takes it back, keeping a mission as a room's with a PIN.
+    #[test]
+    fn the_step_of_a_mission_in_the_history_can_be_taken_back() {
+        let dir = TempDir::new("step-41-back");
+        // The whole srp.db, 0.21d's tables with it: their nickname index has an order of srp's own.
+        drop(crate::persist::SqliteRepository::open(&dir.db()).unwrap());
+        let connection = Connection::open(dir.db()).unwrap();
+        let kinds = |connection: &Connection| -> Vec<String> {
+            let mut statement = connection.prepare("SELECT kind FROM g26_matches ORDER BY id").unwrap();
+            statement.query_map([], |row| row.get(0)).unwrap().collect::<Result<_, _>>().unwrap()
+        };
+        let lines = |connection: &Connection| -> i64 {
+            connection.query_row("SELECT count(*) FROM g26_match_players", [], |row| row.get(0)).unwrap()
+        };
+        let mut repository = SqliteGameRepository::open(&dir.db()).unwrap();
+        for kind in [MatchKind::Private, MatchKind::VsBots, MatchKind::Mission] {
+            repository.record_match(&record(kind, 300)).unwrap();
+        }
+        drop(repository);
+        assert_eq!(kinds(&connection), ["private", "vs_bots", "mission"]);
+        let written = lines(&connection);
+        assert!(written > 0);
+
+        // What the release's script runs, its lines and no copy of them, by a program that knows that order by name.
+        connection.create_collation("skhid_nickname", |_, _| panic!("a nickname is compared")).unwrap();
+        let script = include_str!("../../../../../../release/db-back-to-40.py");
+        let (_, back) = script.split_once("STEP_BACK = \"\"\"").expect("its lines");
+        let (back, _) = back.split_once("\"\"\"").expect("their end");
+        connection.execute_batch(&format!("BEGIN; {back} COMMIT;")).unwrap();
+        assert_eq!((kinds(&connection), lines(&connection)), (vec!["private".into(), "vs_bots".into(), "private".into()], written));
+        let mission = "UPDATE g26_matches SET kind = 'mission'";
+        assert!(connection.execute(mission, []).is_err(), "the older check again");
+        let version: i64 = connection
+            .query_row("SELECT value FROM g26_meta WHERE key = 'schema'", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(version, 40);
+
+        // The step again, over matches with their lines.
+        let mut repository = SqliteGameRepository::open(&dir.db()).unwrap();
+        repository.record_match(&record(MatchKind::Mission, 600)).unwrap();
+        drop(repository);
+        assert_eq!(kinds(&connection), ["private", "vs_bots", "private", "mission"]);
+        assert!(lines(&connection) > written);
+        let checked: String = connection
+            .query_row("PRAGMA integrity_check(g26_matches)", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(checked, "ok");
     }
 
     /// The experience step adds columns only: a line of before has no

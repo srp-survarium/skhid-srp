@@ -560,7 +560,7 @@ pub(crate) struct Live {
     pub at: Instant,
     pub phase: LivePhase,
     /// Each team's players who have not left: before the countdown the
-    /// ones still to come count too.
+    /// ones still to come count too. A mission's bodies are none.
     pub players: [u8; 2],
     /// The same by roster place: bit `i` is place `i`.
     pub present: u32,
@@ -599,7 +599,7 @@ pub struct LiveMatch {
     pub kind: MatchKind,
     pub phase: LivePhase,
     /// Each team's players who have not left: before the countdown the
-    /// ones still to come count too.
+    /// ones still to come count too. A mission's bodies are none.
     pub players: [u8; 2],
     /// The same by roster place: bit `i` is place `i`.
     pub present: u32,
@@ -1496,7 +1496,8 @@ impl MatchRegistry {
     fn live_of(formed: &Formed, live: Option<&Live>, now: Instant) -> LiveMatch {
         let Some(live) = live else {
             let mut players = [0; 2];
-            for place in &formed.places {
+            let body = |place: &MatchPlayer| formed.kind == MatchKind::Mission && place.driven;
+            for place in formed.places.iter().filter(|place| !body(place)) {
                 players[usize::from(place.team.min(1))] += 1;
             }
             return LiveMatch {

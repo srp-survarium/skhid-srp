@@ -58,7 +58,7 @@ pub enum PaidAs {
     /// none); its screen takes a drop card.
     WithBots,
     /// A mission: pays and counts as [`PaidAs::WithBots`], a won one to everyone there and with its story's
-    /// bonus (`rewards`). Its people are no rows of its screen; no history row yet.
+    /// bonus (`rewards`). Its people are no rows of its screen or of the history.
     Mission,
 }
 

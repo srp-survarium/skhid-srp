@@ -462,6 +462,8 @@ pub(crate) fn unknown_mode_name(lang: Lang, number: u8) -> String {
 ///   delivered in Artifact Hunt, batteries brought otherwise, the leader's in
 ///   bold; only of a match in play, and
 ///   only as fresh as [`session::v026g::matches_now::SCORE_AGE`].
+/// - A mission: its players in all and no score (it is one squad against the
+///   story's people).
 ///
 /// Which match is listed and which score is told are the rules the lobby's
 /// list of the matches has too ([`session::v026g::matches_now`]).
@@ -498,9 +500,10 @@ fn matches(lang: Lang, live: &[LiveMatch]) -> String {
             let minutes = left.as_secs().div_ceil(60).max(1);
             lang.tf("&le; {minutes} min", &[("minutes", &minutes)])
         });
+        let mission = each.kind == LiveKind::Mission;
         let score = each
             .standing
-            .filter(|standing| each.phase.shows_score(standing.age))
+            .filter(|standing| !mission && each.phase.shows_score(standing.age))
             .map_or(NONE.to_owned(), |standing| {
                 let [first, second] = standing.points;
                 match standing.leader {
@@ -515,10 +518,8 @@ fn matches(lang: Lang, live: &[LiveMatch]) -> String {
             escape(&format!("{map} · {mode}")),
             escape(&map),
             escape(&mode),
-            // A mode of each for himself has no two sides: its players in all.
-            if maps::map_mode(each.map_id)
-                .is_some_and(|map| map.mode.sides() == maps::Sides::Own)
-            {
+            // A mode of each for himself has no two sides, a mission's players are one: its players in all.
+            if mission || maps::map_mode(each.map_id).is_some_and(|map| map.mode.sides() == maps::Sides::Own) {
                 (each.players[0] + each.players[1]).to_string()
             } else {
                 lang.tf("{0} v {1}", &[("0", &each.players[0]), ("1", &each.players[1])])
@@ -895,6 +896,12 @@ mod tests {
         assert!(row(stale.clone()).contains("<td class=c>&mdash;</td>"));
         stale.standing.as_mut().unwrap().age = SCORE_AGE;
         assert!(row(stale).contains("<b>88</b> : 78"));
+        // A mission: its squad in all, and no score whatever its world says.
+        let mut mission = playing(maps::missions().next().expect("the test data has one").id, [0, 0], None);
+        (mission.kind, mission.players) = (LiveKind::Mission, [2, 0]);
+        let mission = row(mission);
+        assert!(mission.contains("<i>&middot; Mission</i></td><td class=s>2</td>"));
+        assert!(mission.contains("<td class=c>&mdash;</td>"));
         // The first minute of play, and the last one.
         let mut edge = playing(RUDNYA_TDM, [100, 100], None);
         edge.played = Some(Duration::from_secs(59));

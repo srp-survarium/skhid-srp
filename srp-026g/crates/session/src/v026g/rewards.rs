@@ -107,7 +107,7 @@
 //!   finishers' silver, the floor and a drop, however little they shot (a mission rewards slipping past), and the
 //!   bonus its story names ([`MatchResult::story_bonus`]), on the quests' row. **Lost**, it asks for actions as a
 //!   match against bots does, and pays the finishers' silver only after [`pay::MISSION_LOST_FINISH_AFTER_MS`] of
-//!   play (it can be lost on purpose). No history row yet.
+//!   play (it can be lost on purpose). The history keeps it as a mission's, which the site serves in no list.
 //! - **No wear** (the owner's choice of 2026-10-13, and no repair since
 //!   2026-11-08): a match wears no item.
 //! - **A drop**: for a player who stayed to the end, always one roll of
@@ -2280,8 +2280,7 @@ pub fn history_record(
     let kind = match result.paid_as {
         PaidAs::PrivateRoom => MatchKind::Private,
         PaidAs::WithBots => MatchKind::VsBots,
-        // The history has no kind for a mission yet (a step of its database): none is kept.
-        PaidAs::Mission => return None,
+        PaidAs::Mission => MatchKind::Mission,
         PaidAs::Normal => MatchKind::Public(history::Eligibility::of(
             bots.contains(&true),
             players.len(),

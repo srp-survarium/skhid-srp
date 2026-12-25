@@ -217,6 +217,8 @@ const MIGRATIONS: &[&str] = &[
     skill_builds::SET_RANKS_MIGRATION,
     // 40: an account's last room made by hand may be one with bots (`room_settings`).
     room_settings::BOTS_MIGRATION,
+    // 41: a match of the history may be a mission (`history`).
+    history::MISSION_MIGRATION,
 ];
 
 /// The child tables of an account, children of children first.

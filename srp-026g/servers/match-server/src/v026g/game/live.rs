@@ -36,7 +36,10 @@ impl Game {
                 None => phase == LivePhase::Gathering || self.coming(index),
             };
             if here {
-                players[usize::from(place.team.min(1))] += 1;
+                // A mission's bodies are no players: its people come and go.
+                if !self.is_body(index) {
+                    players[usize::from(place.team.min(1))] += 1;
+                }
                 present |= 1 << index;
             }
         }
