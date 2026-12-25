@@ -10,9 +10,10 @@
 //!   the ticket's address.
 //! - [`Settler`]: the match server's results sink. A finished match's
 //!   [`match_server::v026g::MatchResult`] is settled by
-//!   `session::v026g::rewards` (the accounts are changed), then on a thread
-//!   of its own ([`settling`]) written, and then the lobby is told: the
-//!   players get `85 00`, what the match changed and the results screen.
+//!   `session::v026g::rewards` (the accounts are changed) and the lobby is
+//!   told it is over (the players get `85 00`); a thread of its own
+//!   ([`settling`]) writes it, and then the players are told what the match
+//!   changed and shown the results screen.
 //! - [`WebLink`]: what the web page tells the lobby (`web_server::LobbyLink`
 //!   over the lobby's [`Inbox`]): an account it changed, the operator's
 //!   text. [`Stack::web_game`] is what `web_server::run_026g` is given.
@@ -323,6 +324,19 @@ pub fn match_result(result: matches::MatchResult) -> Option<rewards::MatchResult
     })
 }
 
+/// Releases a match's held results when dropped: however its writing ends, a panic included, its players are not left
+/// without them till a restart.
+struct ReleasedAtTheEnd {
+    results: Arc<Results>,
+    match_id: u32,
+}
+
+impl Drop for ReleasedAtTheEnd {
+    fn drop(&mut self) {
+        self.results.release(self.match_id);
+    }
+}
+
 /// Where the match server's finished matches go: the rewards, the
 /// database, and the lobby.
 pub struct Settler {
@@ -416,7 +430,8 @@ fn keep_for_the_real_server(
 
 impl matches::ResultsSink for Settler {
     /// One finished match: called on the match server's thread, before its clients hear the end. The rewards are settled
-    /// here, in memory; what is written of them, and the lobby's word after it, is [`Settling`]'s.
+    /// here, in memory, and the lobby is told at once that the match is over: its players are back from this moment, and
+    /// Play must not send them into it. Writing is [`Settling`]'s; what a player is shown of the match waits for it.
     fn match_ended(&mut self, result: matches::MatchResult) {
         let match_id = result.match_id;
         let not_made = result.end == matches::MatchEnd::NotMade;
@@ -425,11 +440,11 @@ impl matches::ResultsSink for Settler {
         // rewards, no history; the lobby is still told the match is finished.
         let Some(result) = match_result(result) else {
             log::info!("Match {match_id:#x}: {kind:?}; nothing to settle");
-            let (accounts, inbox) = (self.accounts.clone(), self.inbox.clone());
+            self.inbox.match_finished(MatchFinished { match_id, not_made });
+            let accounts = self.accounts.clone();
             self.settling.then(move || {
                 log::logger().flush();
                 accounts.flush();
-                inbox.match_finished(MatchFinished { match_id, not_made });
             });
             return;
         };
@@ -466,27 +481,29 @@ impl matches::ResultsSink for Settler {
             ),
             None => log::info!("Match {match_id:#x}: nobody came; nothing to settle"),
         }
+        // Seats only, nothing written: the results stay held.
+        self.inbox.match_finished(MatchFinished {
+            match_id,
+            not_made: result.end == rewards::MatchEnd::NotMade,
+        });
         let (store, accounts) = (self.store.clone(), self.accounts.clone());
         let (results, inbox, journal) = (self.results.clone(), self.inbox.clone(), self.journal.clone());
         self.settling.then(move || {
+            let held = ReleasedAtTheEnd { results, match_id };
             if let (Some(journal), Some(report)) = (&journal, &report) {
                 keep_for_the_real_server(journal, &result, report, terms.now);
             }
             // The log's buffered lines to the file now: a server closed with its window has no exit path that flushes it,
             // and the settle line of the last match of a run was lost so (3 of 16 local matches on 2026-11-18).
             log::logger().flush();
-            // Written before anyone is told: what a player is shown is kept.
+            // Written before anyone is shown it: what a player is shown is kept.
             accounts.flush();
-            results.release(match_id);
+            drop(held);
             for player in &result.players {
                 if store.is_online(player.account_id) {
                     inbox.account_changed(player.account_id);
                 }
             }
-            inbox.match_finished(MatchFinished {
-                match_id,
-                not_made: result.end == rewards::MatchEnd::NotMade,
-            });
         });
     }
 
