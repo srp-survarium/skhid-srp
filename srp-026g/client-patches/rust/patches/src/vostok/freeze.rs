@@ -434,8 +434,13 @@ pub(super) fn clear(core: raw::CoreWorld, from: Place, to: Place) -> bool {
     let [a_feet, b_feet] = unsafe { [floats::<3>(a.feet()), floats::<3>(b.feet())] };
     let chest = |[x, y, z]: [f32; 3]| [x, y + 0.8, z];
     // Out of reach needs no ray.
-    Vec3::from(b_feet).distance_squared(Vec3::from(a_feet)) <= RADIUS * RADIUS
+    between(a_feet, b_feet).length_squared() <= RADIUS * RADIUS
         && clear_line(core, from, chest(a_feet), chest(b_feet))
+}
+
+/// The way from one point to another.
+fn between([x, y, z]: [f32; 3], [to_x, to_y, to_z]: [f32; 3]) -> Vec3 {
+    Vec3::new(to_x - x, to_y - y, to_z - z)
 }
 
 /// Whether nothing of the static world is between two points near the player at `near`, whose physics world is asked.
@@ -443,7 +448,7 @@ fn clear_line(core: raw::CoreWorld, near: Place, from: [f32; 3], to: [f32; 3]) -
     let Some(player) = player_at(core, near) else {
         return false;
     };
-    let delta = Vec3::from(to) - Vec3::from(from);
+    let delta = between(from, to);
     // One spot has no direction to cast.
     if delta.length_squared() < 0.0001 {
         return true;

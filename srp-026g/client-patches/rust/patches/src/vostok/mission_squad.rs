@@ -108,12 +108,6 @@ impl Player<'_> {
         }
     }
 
-    /// The time of the step that he is at.
-    pub fn time(&self) -> u32 {
-        // SAFETY: a live player's word.
-        unsafe { read(self.this.time()) }
-    }
-
     /// The view the use scan goes by (detect_usable_object 0x2D84FF: from +47Ch along +46Ch).
     pub fn view(&self) -> View {
         let eye = self.eye_transform();

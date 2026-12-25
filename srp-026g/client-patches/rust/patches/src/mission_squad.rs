@@ -29,8 +29,8 @@ use crate::vostok::mission_squad::{Input, View, alive_tick, death_due, hit_dead}
 use crate::vostok::weapon_stats::{Killed, blow_at};
 use crate::vostok::world::Player;
 use crate::vostok::{
-    ActionMask, Context, Flow, MissionSquadOnAliveTickExit, MissionSquadOnDeathDueExit, MissionSquadOnHitDeadExit, MissionSquadOnInputExit,
-    MissionSquadOnKilledExit, NoExit, Thread,
+    ActionMask, Context, Flow, MissionSquadOnAliveTickExit, MissionSquadOnDeathDueExit, MissionSquadOnHitDeadExit,
+    MissionSquadOnInputExit, MissionSquadOnKilledExit, NoExit, Thread,
 };
 use crate::weapon_stats;
 
