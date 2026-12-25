@@ -4,7 +4,7 @@
 use std::time::Duration;
 
 use mission::condition::Condition;
-use mission::story::{Pressure, Step};
+use mission::story::Pressure;
 use mission::Span;
 
 use super::live::Layer;
@@ -76,15 +76,6 @@ fn gap(every: Option<Span>, wave: u16, held: usize) -> Duration {
     let drawn = mixed((u64::from(wave) << 32) | held as u64);
     let part = drawn as f64 / u64::MAX as f64;
     Duration::from_secs_f64(low + (high - low) * part)
-}
-
-/// Whether this step starts a pressure, and which.
-pub(super) fn of_step(step: &Step) -> Option<(u16, &Pressure)> {
-    use mission::story::{Deed, Timing};
-    match step {
-        Step::Deed(Deed::Wave { wave, timing: Timing::Pressure(pressure), .. }) => Some((*wave, pressure)),
-        _ => None,
-    }
 }
 
 #[cfg(test)]

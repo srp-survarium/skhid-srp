@@ -3,13 +3,12 @@
 use std::time::Duration;
 
 use mission::condition::{Condition, Reading};
-use mission::story::{Deed, Event, Fires, Happening, Objective, Step};
+use mission::story::{Deed, Event, Fires, Happening, Objective, Step, Timing};
 use mission::words::{OnOff, TaskVerb};
 use mission::{DeadEnd, Drawn, Name, Played, Seconds, Spot, Who};
 
 use super::conditions::{Asked, World};
 use super::live::{self, Clock, Layer, LiveRule, RuleAt};
-use super::pressure;
 use super::remarks::Said;
 use super::{Cause, End, Loss, Note, Noted, State, Task};
 
@@ -463,7 +462,12 @@ impl<'a> Playing<'a> {
             Step::Track { track, to: OnOff::Off } => self.switch_off(track, at),
             // A clock that still runs may send a wave after the fight is over: none comes any more.
             Step::Deed(Deed::Wave { .. }) if self.state.fight_over => {}
-            step if pressure::of_step(step).is_some_and(|(wave, pressure)| !self.start_pressure(wave, pressure, of, at)) => {}
+            Step::Deed(deed @ Deed::Wave { wave, timing: Timing::Pressure(pressure), .. }) => {
+                // One that runs already goes on as it did.
+                if self.start_pressure(*wave, pressure, of, at) {
+                    self.round.deeds.push(deed.clone());
+                }
+            }
             Step::Deed(deed) => {
                 if *deed == Deed::EndFight {
                     self.state.fight_over = true;
