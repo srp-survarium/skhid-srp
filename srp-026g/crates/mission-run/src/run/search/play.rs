@@ -235,6 +235,8 @@ fn restored(going: &Going, one: &Move) -> (State, Duration) {
         moved: Duration::ZERO,
         fired: going.fired.iter().map(|&rule| (rule, Duration::ZERO)).collect(),
         held: BTreeSet::new(),
+        // What a fired rule no longer wants a key for is only the panel's to show: no rule asks.
+        unlocked: BTreeSet::new(),
         asked: going.asked.clone(),
         talked: going.talked.clone(),
         // A round that goes back to a checkpoint ends the way ([`Playing::sent_back`]).
