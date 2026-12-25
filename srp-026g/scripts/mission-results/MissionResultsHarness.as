@@ -3,6 +3,7 @@ package
    import flash.display.DisplayObject;
    import flash.display.DisplayObjectContainer;
    import flash.display.Loader;
+   import flash.display.Shape;
    import flash.display.Sprite;
    import flash.display.StageAlign;
    import flash.display.StageScaleMode;
@@ -40,19 +41,10 @@ package
             tunnels:"Durch die Tunnel gehen",square:"Den Platz einnehmen",wounded:"Den verwundeten Späher befreien",
             late:"Der Kurier bekam an der Kirche keine Hilfe"}
       };
-      // The game's own words the screen takes, for the pictures (its dictionaries are not the repository's).
-      private static const GAME_WORDS:Object = {
-         english:["Victory","Defeat","Money","Experience","Reputation","Total","Close","Consumption","For completed missions",
-            "Equipment bonus","Special equipment","Enemies killed","Help ally","Match Activity Rewards"],
-         ukrainian:["Перемога","Поразка","Гроші","Досвід","Репутація","Усього","Закрити","Витрати","За виконані завдання",
-            "Бонус спорядження","Спецспорядження","Вбито ворогів","Допомога союзнику","Нагороди за активність"],
-         russian:["Победа","Поражение","Деньги","Опыт","Репутация","Итого","Закрыть","Расход","За выполненные задания",
-            "Бонус снаряжения","Спецснаряжение","Убито врагов","Помощь союзнику","Награды за активность"],
-         german:["Sieg","Niederlage","Geld","Erfahrung","Ruf","Gesamt","Schließen","Verbrauch","Für erfüllte Aufträge",
-            "Ausrüstungsbonus","Spezialausrüstung","Feinde getötet","Verbündeten geholfen","Aktivitätsbelohnungen"]
-      };
-      private static const GAME_KEYS:Array = ["victory","defeat","money","experience","reputation","total","close",
-         "wasted","statistics_score_quests","statistics_equipment_bonus","autobuy_money_consulabels"];
+      // The maps' rows the content build makes of the game data (movie.json derived): a check's build has none.
+      // Level 1 by day and level 4 by day, their loading pictures (tables/survarium/rooms/LoadingPictures.tsv).
+      private static const MAPS:Array = [{level:1,weather:1,name:"st_level_01_name",loading:0},
+         {level:4,weather:1,name:"st_level_04_name",loading:5}];
 
       private var loader:Loader = new Loader();
       private var domain:ApplicationDomain;
@@ -62,7 +54,9 @@ package
       private var asked:Array = [];
       private var failed:int = 0;
       private var words:Object = MISSION_WORDS.english;
-      private var game:Array = GAME_WORDS.english;
+      private var game:Object;
+      // The map the drawn cases play on, by its folder.
+      private var map:String = "level_01";
 
       public function MissionResultsHarness()
       {
@@ -99,6 +93,10 @@ package
                var shot:String = loaderInfo.parameters.shot;
                if(shot != null)
                {
+                  if(loaderInfo.parameters.map != null)
+                  {
+                     map = loaderInfo.parameters.map;
+                  }
                   this.draw(shot);
                   trace("MISSIONRESULTS SHOT " + shot);
                }
@@ -120,32 +118,40 @@ package
          return new (domain.getDefinition(name) as Class)();
       }
 
-      // The screen takes a language's words: the movie's own from its dictionary, the game's from the table.
+      // The screen takes a language's words: the movie's own and the game's from its dictionaries, the mission's
+      // from the table.
       private function speak(language:String) : void
       {
          words = MISSION_WORDS[language] != null ? MISSION_WORDS[language] : MISSION_WORDS.english;
-         game = GAME_WORDS[language] != null ? GAME_WORDS[language] : GAME_WORDS.english;
+         game = GameText.DATA[language];
          var data:Object = {};
          var texts:Object = HarnessText.DATA[language];
          for(var key:String in texts)
          {
             data[key] = texts[key];
          }
-         for(var i:int = 0; i < GAME_KEYS.length; i++)
+         for(key in game)
          {
-            data[GAME_KEYS[i]] = game[i];
+            data[key] = game[key];
          }
          Object(domain.getDefinition("survarium.data.LocalizationData")).setData(data);
       }
 
       private function make() : void
       {
+         var rows:Array = domain.getDefinition("survarium.rooms.Maps").maps;
+         for each(var row:Object in MAPS)
+         {
+            rows.push(row);
+         }
          var external:Object = domain.getDefinition("HarnessExternal");
          external.answer = this.answer;
          Object(domain.getDefinition("MainScene")).layout = this.create("scaleform.clik.layout.Layout");
          Object(domain.getDefinition("survarium.controls.PlayerInfo")).nickname = "Olen";
          this.speak(loaderInfo.parameters.language != null ? loaderInfo.parameters.language : "english");
          screen = this.create("SrvVictoryScreenReskin");
+         // as the lobby does (LobbyMenu): prepare() hides it
+         screen.registerHintRenderer(this.create("InventoryItemHint"));
          var hold:Sprite = new Sprite();
          hold.x = (1920 - 1199 * SCALE) / 2;
          hold.y = 40;
@@ -175,7 +181,8 @@ package
       private function results(won:Boolean, mode:int = 200) : void
       {
          var list:Array = [];
-         var lines:Array = [[game[11],14,2520,1890,4],[game[12],5,450,340,1],[game[13],1,1200,900,2]];
+         var lines:Array = [[game.st_statistics_score_kills,14,2520,1890,4],[game.st_statistics_score_help,5,450,340,1],
+            [game.st_statistics_score_game_events,1,1200,900,2]];
          for each(var line:Array in lines)
          {
             list.push({name:line[0],profile_name:"Olen",profile_play_time:"900",amount:line[1],money:line[2],experience:line[3],reputation:line[4]});
@@ -183,6 +190,8 @@ package
          var rows:Array = [{id:100,name:"Marta",score:240,kills:17,deaths:2,rank:21,team:1},
             {id:101,name:"Olen",score:210,kills:14,deaths:1,rank:34,team:1,color:0xF1E545},
             {id:102,name:"Rook",score:90,kills:6,deaths:3,rank:12,team:1}];
+         // as the game shows its results: cleared first (LobbyMenu.openResults)
+         screen.prepare();
          screen.setData({match_id:4242,match_result:won ? 5 : 0,game_mode:mode,team1_score:0,team2_score:0,team1_param:0,
             team2_param:0,team_1_players_count:0,team_2_players_count:0,score_components:list,statistics_rating:{},
             statistics_exp:{match_exp:33},statistics_money:won ? {match_money:6070,quest_money:40000} : {match_money:4170},
@@ -197,14 +206,14 @@ package
       // The approved won page.
       private function won() : Object
       {
-         return {head:[words.courier,"level_01","1","0","","872","1","2","2","3"],
+         return {head:[words.courier,map,"1","0","","872","1","2","2","3"],
             tasks:[task(1,0,words.scout),task(1,0,words.camp),task(1,0,words.walk),task(1,0,words.hold)]};
       }
 
       // The approved lost page.
       private function lost() : Object
       {
-         return {head:[words.courier,"level_01","1","4",words.died,"1060","2","2","1","3"],
+         return {head:[words.courier,map,"1","4",words.died,"1060","2","2","1","3"],
             tasks:[task(1,0,words.scout),task(1,0,words.camp),task(0,2,words.walk),task(0,0,words.hold)]};
       }
 
@@ -218,7 +227,7 @@ package
             tasks.push(task(1,0,title));
          }
          tasks.push(task(0,1,words.wounded));
-         return {head:[words.city,"level_01","1","0","","872","1","2","3","5"],tasks:tasks};
+         return {head:[words.city,map,"1","0","","872","1","2","3","5"],tasks:tasks};
       }
 
       // Too long whatever is folded: the lost task stands last but one, after lost optional ones.
@@ -231,13 +240,13 @@ package
          }
          tasks.push(task(2,2,words.walk,3,"Hawk"));
          tasks.push(task(0,0,words.hold));
-         return {head:[words.courier,"level_01","2","0","","3725","0","0","0","0"],tasks:tasks};
+         return {head:[words.courier,map,"2","0","","3725","0","0","0","0"],tasks:tasks};
       }
 
       // Lost with no task that lost it (a stage with no goal): the reason under the list, two rows of it.
       private function under() : Object
       {
-         return {head:[words.courier,"level_01","1","4",words.late,"1060","2","2","1","3"],
+         return {head:[words.courier,map,"1","4",words.late,"1060","2","2","1","3"],
             tasks:[task(1,0,words.scout),task(1,0,words.camp),task(0,0,words.walk),task(0,0,words.hold)]};
       }
 
@@ -249,7 +258,14 @@ package
          {
             tasks.push(task(0,i % 2,i % 2 == 0 ? words.walk : words.wounded));
          }
-         return {head:[words.courier,"level_01","1","4",words.late,"1060","2","2","1","3"],tasks:tasks};
+         return {head:[words.courier,map,"1","4",words.late,"1060","2","2","1","3"],tasks:tasks};
+      }
+
+      // An optional task that counts, with a word too wide for the room beside its label (in Russian).
+      private function label() : Object
+      {
+         return {head:[words.courier,map,"1","0","","1060","0","2","0","0"],
+            tasks:[["0","1","3","5","Включить радиостанцию","0",""]]};
       }
 
       // A stage's goal ticked before the mission was lost on it, among many done tasks.
@@ -261,13 +277,13 @@ package
             tasks.push(task(1,0,"Errand " + i));
          }
          tasks.splice(1,0,task(1,2,words.walk,4,words.died));
-         return {head:[words.courier,"level_01","1","0","","1060","2","2","0","0"],tasks:tasks};
+         return {head:[words.courier,map,"1","0","","1060","2","2","0","0"],tasks:tasks};
       }
 
       private function draw(name:String) : void
       {
          var cases:Object = {won:this.won,lost:this.lost,more:this.many,long:this.long,under:this.under,
-            undermany:this.underMany,donelost:this.doneLost};
+            undermany:this.underMany,donelost:this.doneLost,label:this.label};
          report = cases[name] != null ? cases[name]() : null;
          this.results(name == "won" || name == "more");
       }
@@ -316,6 +332,21 @@ package
             }
          }
          this.expect(what + (at == wanted.length ? "" : ": no \"" + wanted[at] + "\" in " + have.join(" | ")),at == wanted.length);
+      }
+
+      // Whether the card's box is covered: a shape of the page's own stands over it.
+      private function covered() : Boolean
+      {
+         for(var i:int = 0; i < screen.mission.numChildren; i++)
+         {
+            var child:DisplayObject = screen.mission.getChildAt(i);
+            var at:Rectangle = child.getBounds(screen);
+            if(child is Shape && at.y > 550 && at.height > 100)
+            {
+               return true;
+            }
+         }
+         return false;
       }
 
       // Where a field's letters stand.
@@ -406,6 +437,30 @@ package
          this.results(true,4);
          this.expect("another match's screen after a mission's: as stock",screen.mission.parent == null
             && screen.iconsTeam2.visible && screen.mission.numChildren == 0);
+         this.speak("english");
+         this.draw("lost");
+         this.expect("the map is named from its folder",this.texts().indexOf("Rudnya  \u00B7  Normal") >= 0);
+         this.expect("a mission with stashes covers the card's box",this.covered());
+         this.draw("long");
+         this.expect("a mission without stashes keeps the box",!this.covered());
+         this.speak("russian");
+         this.draw("label");
+         var title:TextField = null;
+         var side:TextField = null;
+         for each(var f:TextField in this.fields(screen.mission,[]))
+         {
+            if(f.text == "Включить радиостанцию")
+            {
+               title = f;
+            }
+            else if(f.text.indexOf("3 / 5") >= 0)
+            {
+               side = f;
+            }
+         }
+         this.expect("a word the label would cut: the label under the title",title != null && side != null
+            && side.y >= title.y + title.textHeight && title.width > 200);
+         this.expect("that page is whole: " + this.faults().join("; "),this.faults().length == 0);
          for each(var language:String in HarnessText.LANGUAGES)
          {
             this.speak(language);

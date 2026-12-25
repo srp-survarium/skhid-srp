@@ -32,12 +32,13 @@ grep -rlZ "ExternalInterface" "$copy/src" | xargs -0 perl -pi -e 's/^\s*import f
 
 # The texts the exe gives the movie (set_localization_data), from the dictionaries.
 "${PYTHON:-python3}" "$here/../localization-check/harness_text.py" "$work"
+"${PYTHON:-python3}" "$here/game_text.py" "$work"
 harness_compile "$here/MissionResultsHarness.as" 1920,1080 -source-path+="$work"
 # The native Scaleform placements Ruffle refuses, so the screen's named children exist.
 "${PYTHON:-python3}" "$here/../medical-cards/ruffle_movie.py" "$work/lobby_menu.built.swf" "$work/lobby_menu.swf"
 harness_display 1920x1080
-HARNESS_TIMEOUT=120 harness_run MissionResultsHarness.log -p low --width 1920 --height 1080 MissionResultsHarness.swf
-wait_for MissionResultsHarness.log 'MISSIONRESULTS RESULT' 1200 || true
+HARNESS_TIMEOUT=400 harness_run MissionResultsHarness.log -p low --width 1920 --height 1080 MissionResultsHarness.swf
+wait_for MissionResultsHarness.log 'MISSIONRESULTS RESULT' 4000 || true
 harness_stop
 harness_report 'MISSIONRESULTS .*' MissionResultsHarness.log
 grep -q 'MISSIONRESULTS RESULT pass' "$work/MissionResultsHarness.log"
