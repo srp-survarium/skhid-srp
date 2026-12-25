@@ -3,6 +3,7 @@
 use match_place::{PLACES, Place};
 
 use crate::command::{Command, Comes, Life, PointRow, SOUNDS, TRAPS, TrapRow, Verdict};
+use crate::friendly::{FRIENDLY_PLAYERS, Friendly, Pain};
 use crate::health::Health;
 use crate::held::Held;
 use crate::motions::{MotionRow, Playing, Told};
@@ -35,6 +36,8 @@ pub struct State {
     pub(crate) restarts: u8,
     /// The row of the table of points at which the first player's life begins.
     pub(crate) players_from: PointRow,
+    /// What players have done to the men on their own side ([`State::hurt_own`]).
+    pub(crate) friendly: Friendly,
 }
 
 /// How far the mission has come.
@@ -175,6 +178,7 @@ impl State {
         thing: Thing::NOWHERE,
         restarts: 0,
         players_from: PointRow::FIRST,
+        friendly: [[Pain { struck: 0, burst: 0 }; FRIENDLY_PLAYERS]; PLACES as usize],
     };
 
     /// `lane`'s value played at its tick `now`: the one transition, total over the values.
