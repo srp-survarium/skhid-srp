@@ -3,6 +3,7 @@ import json
 import math
 import unittest
 
+import depot
 import make_rudnya as m
 
 ROOM = 0.6  # free ground between a crate and a place where bodies appear, m
@@ -17,6 +18,9 @@ class Rudnya(unittest.TestCase):
 
     def edits(self, action, section):
         return [e for e in self.list[action] if e['list'] == section]
+
+    def added(self):
+        return {e['list']: e['values'] for e in self.list['append_entry']}
 
     def test_only_the_missions_own_files_and_the_dictionary_change(self):
         self.assertEqual({(c['from'], c['to']) for c in self.list['copy']},
@@ -35,7 +39,7 @@ class Rudnya(unittest.TestCase):
         self.assertEqual({e['path']: e['to'] for e in self.list['set']},
                          {'mode/mode': m.MISSION_MODE, 'mode/parameters/match_time': m.MATCH_TIME,
                           'mode/parameters/wait_player_percent': 0.0, 'mode/rules[2]': m.THING_RULE})
-        self.assertEqual(self.list['add_value'],
+        self.assertEqual([e for e in self.list['add_value'] if e['files'] == [m.CONFIG]],
                          [{'files': [m.CONFIG], 'table': 'mode/parameters', 'key': 'victory_items_count', 'value': 1}])
 
     def test_its_name_and_description_are_the_missions_in_every_language(self):
@@ -100,16 +104,81 @@ class Rudnya(unittest.TestCase):
         return [(-44.2, 22.36, -100.8), (-45.78, 22.33, -103.62), (-42.98, 22.36, -102.43), (-46.67, 22.46, -101.11)]
 
     def test_the_fire_burns_where_it_is_seen(self):
-        added = {e['list']: e['values'] for e in self.list['append_entry']}
+        added = {section: [e for e in entries if math.dist(e['position'], m.FIRE) < 0.8]
+                 for section, entries in self.added().items()}
         fire = {o['game_object_type']: o for o in added['client_objects']}
         self.assertEqual(set(fire), {'particle', 'object_sound', 'light', 'collision_geometry', 'damage_zone'})
         self.assertEqual([v['lib_name'] for v in added['render_visuals']], [m.BONFIRE])
         self.assertEqual(len(added['collision_objects']), 2)
-        for entry in [e for entries in added.values() for e in entries]:
-            self.assertLess(math.dist(entry['position'], m.FIRE), 0.8)
         self.assertEqual(fire['damage_zone']['collision_geometries'],
                          [{'name': fire['collision_geometry']['full_name']}])
         self.assertEqual(len(fire['collision_geometry']['meshes']), 1)
+
+    def test_every_piece_of_the_depot_stops_bodies_and_bullets(self):
+        solid = [(c['lib_name'].split('.model/'), c['position'], c['scale']) for c in self.added()['collision_objects']]
+        for piece in depot.wall() + depot.seats():
+            seen = piece.seen()
+            scaled = '' if piece.scale == (1.0, 1.0, 1.0) else '#' + ''.join(f'[{s:.2f}]' for s in piece.scale)
+            for part in ('collision', 'walker_collision'):
+                name = [f"resources/models/{seen['lib_name']}", part + scaled]
+                self.assertIn((name, seen['position'], seen['scale']), solid)
+            # The name of a scaled shape has two digits, so the scale may have no more.
+            self.assertEqual(seen['scale'], [round(s, 2) for s in seen['scale']])
+
+    def test_the_wall_leaves_the_doorway_alone_open(self):
+        frame, leaf, *sheets = depot.wall()
+        shut = sorted(self.span(sheet) for sheet in sheets) + [self.span(frame, 1.34)]
+        shut.sort()
+        # From the outer wall to the pillar, and from the pillar to the other wall: no gap for a look.
+        for before, after in zip(shut, shut[1:]):
+            pillar = before[1] < depot.SOUTH_STRIP[1] + 0.1 < after[0] + 0.45
+            self.assertLess(after[0] - before[1], 0.45 if pillar else 0.01, (before, after))
+        self.assertGreater(math.dist(leaf.position, frame.position), 0.6)
+
+    @staticmethod
+    def span(piece, width=None):
+        """From where to where a piece reaches across the depot."""
+        x, _, z = (p - o for p, o in zip(piece.position, depot.ORIGIN))
+        middle = x * math.cos(depot.ASKEW) + z * math.sin(depot.ASKEW)
+        if width:
+            edges = -width / 2, width / 2
+        else:
+            edges = {depot.SHEET: depot.SHEET_EDGES, depot.STRIP: (-0.14, 0.14)}[piece.model]
+            if abs(piece.turn - depot.ASKEW) > 1:  # turned round
+                edges = -edges[1], -edges[0]
+        return tuple(middle + edge * piece.scale[0] for edge in edges)
+
+    def test_no_broken_corner_of_a_sheet_is_open_to_look_through(self):
+        frame, _, *pieces = depot.wall()
+        sheets = [piece for piece in pieces if piece.model == depot.SHEET]
+        whole, corners = [self.span(frame, 1.34)], []
+        for sheet in sheets:
+            left, right = self.span(sheet)
+            wide = depot.SHEET_CORNER * sheet.scale[0]
+            turned = abs(sheet.turn - depot.ASKEW) > 1
+            corners.append((right - wide, right) if turned else (left, left + wide))
+            whole.append((left, right - wide) if turned else (left + wide, right))
+        for start, end in corners:
+            in_the_outer_wall = end <= depot.SOUTH_STRIP[0]
+            self.assertTrue(in_the_outer_wall or any(a <= start and end <= b for a, b in whole), (start, end))
+
+    def test_a_bullet_that_breaks_a_lantern_puts_out_its_own_glass_and_flame(self):
+        seen = next(e for e in self.list['append_entry'] if e['list'] == 'render_visuals')
+        flames = {o['full_name']: o for o in self.added()['client_objects'] if o['lib_name'] == 'fx/lights/oil_lamp'}
+        rows = {e['key']: e['value'] for e in self.list['add_value'] if e['table'] == 'srp_lamps/lamps'}
+        self.assertEqual(set(rows), set(depot.LANTERNS))
+        for name, row in rows.items():
+            glass = seen['values'][row['visuals']['intact0']['index'] - seen['expected_count']]
+            self.assertEqual(glass['lib_name'], f'{depot.LANTERN}_glass_emit')
+            flame = row['particles']['particle0']
+            self.assertEqual(flames[flame['name']]['position'], [flame[axis] for axis in 'xyz'])
+            for place in (glass['position'], [flame[axis] for axis in 'xyz']):
+                for at, axis in zip(place, 'xyz'):
+                    self.assertTrue(row[f'min_{axis}'] - 0.001 <= at <= row[f'max_{axis}'], (name, axis))
+
+    def test_who_sits_by_the_fire_is_near_it_and_does_not_burn(self):
+        for seat in depot.seats():
+            self.assertTrue(1.5 < math.dist(seat.position, m.FIRE) < 3, seat)
 
 
 if __name__ == '__main__':
