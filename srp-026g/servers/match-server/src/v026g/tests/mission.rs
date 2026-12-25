@@ -2920,7 +2920,7 @@ impl HandOver {
     fn offered(seconds: f64) -> Self {
         let who = Partners::Player { man: name("weaver"), player: PlayersPart::Takes };
         let pairing = Pairing { partners: who, motion: None, thing: None, within: Seconds(seconds) };
-        let story = vec![at_the_bridge(vec![Step::Deed(Deed::Pair(pairing)), Step::Win])];
+        let story = vec![at_the_bridge(vec![Step::Sequence(vec![Step::Deed(Deed::Pair(pairing)), Step::Win])])];
         let mut mission = with_calm_men(with_rules(mission(Humans { least: 1, most: 1 }, 1), story));
         mission.head.variants[0].options.truncate(1);
         let villagers = mission.cast.groups.get_mut(&name("villagers")).expect("villagers");
