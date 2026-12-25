@@ -6,7 +6,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use ::mission::map::Position;
+use ::mission::map::{Doorway, Map, Position};
 use ::mission::story::DoorWord;
 use ::mission::{Drawn, Name};
 use mission_rule::{Command, Door, DoorRow, Leaf, State, Tables};
@@ -18,17 +18,17 @@ use crate::v026g::missions::tables_of;
 /// So long a man whom the story sends has to come to his door, ms.
 const SENT_MS: u32 = 60_000;
 
-/// How near to the middle of the shut leaf a man's feet must be to take its handle, metres.
+/// How near to the middle of the shut door a man's feet must be to take its handle, metres.
 const AT_THE_HANDLE_M: f64 = 1.6;
 
 struct OfTheMission {
     row: DoorRow,
-    /// The middle of the shut leaf's foot.
+    /// The middle of the shut door's foot.
     at: Position,
     /// The mission's point of the door: where a man who is sent to it goes.
     point: Position,
-    /// Where the newest trusted world has its leaf, and whether that is open: the mission's start before any.
-    leaf: Leaf,
+    /// Where the newest trusted world has its leaves, and whether the door is open: the mission's start before any.
+    leaves: Vec<Leaf>,
     is_open: bool,
 }
 
@@ -108,10 +108,11 @@ impl Doors {
     pub(super) fn of(mission: &Drawn) -> Doors {
         let tables = tables_of(mission).ok();
         let doors = mission.doors.iter().enumerate().filter_map(|(row, (name, door))| {
-            let leaf = &mission.map.leaves[door.leaf(&mission.map)?];
+            let at = shut_middle(&mission.map, door.doorway(&mission.map)?);
             let row = DoorRow::new(u8::try_from(row).ok()?)?;
-            let stands = tables.as_ref()?.door(row)?.leaf_line(door.starts_open);
-            Some((name.clone(), OfTheMission { row, at: leaf.middle(false), point: mission.map.points[&door.at].position, leaf: stands, is_open: door.starts_open }))
+            let leaves = tables.as_ref()?.door(row)?.leaves().map(|leaf| leaf.line(door.starts_open)).collect();
+            let point = mission.map.points[&door.at].position;
+            Some((name.clone(), OfTheMission { row, at, point, leaves, is_open: door.starts_open }))
         });
         let doors: BTreeMap<_, _> = doors.collect();
         let now = mission.doors.iter().map(|(name, door)| {
@@ -167,8 +168,8 @@ impl Doors {
         for (name, door) in &mut self.doors {
             let shown = rule.door_open(tables, door.row).zip(rule.door_locked(tables, door.row));
             let Some((open, locked)) = shown else { continue };
-            if let Some(leaf) = rule.door_leaf(tables, door.row) {
-                (door.leaf, door.is_open) = (leaf, open);
+            if let Some(leaves) = rule.door_leaves(tables, door.row) {
+                (door.leaves, door.is_open) = (leaves.collect(), open);
             }
             let mut now = DoorNow { open, locked };
             let told = self.told.iter().filter(|(told, _)| told == name);
@@ -177,7 +178,7 @@ impl Doors {
         }
     }
 
-    /// The doors as bots are to know them: `men` are those with a body, each by his place in the match and his side.
+    /// The leaves of the doors as bots are to know them: `men` are those with a body, each by his place in the match and his side.
     /// A man may open what his side may, and a locked one if the squad is of his side and has found its key.
     pub(super) fn of_bots(&self, mission: &Drawn, found: &BTreeSet<Name>, men: &[(usize, &Name)]) -> Vec<BotDoor> {
         let of_door = |(name, door): (&Name, &OfTheMission)| {
@@ -187,9 +188,9 @@ impl Doors {
             let may = |side: &Name| rules.lets(side) && (!is_locked || (*side == mission.cast.players && has_key));
             let users = men.iter().filter(|(_, side)| may(side));
             let users = users.fold(0, |bits, &(place, _)| bits | u32::try_from(place).ok().and_then(|place| 1_u64.checked_shl(place)).unwrap_or(0));
-            BotDoor { row: door.row, leaf: door.leaf, is_open: door.is_open, users }
+            door.leaves.iter().map(move |&leaf| BotDoor { row: door.row, leaf, is_open: door.is_open, users })
         };
-        self.doors.iter().map(of_door).collect()
+        self.doors.iter().flat_map(of_door).collect()
     }
 
     /// This man, who stands at the door, is to open or shut it, unless somebody is about to.
@@ -245,6 +246,14 @@ impl Doors {
         });
         does
     }
+}
+
+/// The middle of a shut door's foot: of its one leaf, or between its two.
+fn shut_middle(map: &Map, doorway: Doorway) -> Position {
+    let middles = doorway.leaves().map(|leaf| map.leaves[leaf].middle(false));
+    let count = doorway.leaves().count() as f64;
+    let none = Position { x: 0.0, y: 0.0, z: 0.0 };
+    middles.fold(none, |sum, at| Position { x: sum.x + at.x / count, y: sum.y + at.y / count, z: sum.z + at.z / count })
 }
 
 #[cfg(test)]

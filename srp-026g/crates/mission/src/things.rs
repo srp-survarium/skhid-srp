@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 use serde::{Deserialize, Serialize};
 
 use crate::{Mission, Name, Seconds, Text, Who};
-use crate::map::{Leaf, Map, Position};
+use crate::map::{Doorway, Leaf, Map, Position};
 use crate::names::{Asks, NameKind, all};
 use crate::words::ShownHow;
 
@@ -45,7 +45,8 @@ impl Trap {
     }
 }
 
-/// A door in a doorway of the map, shut or open. Which leaf of the map it is, its point says: the nearest one.
+/// A door in a doorway of the map, shut or open. Which doorway of the map it is, its point says: the one with the nearest
+/// leaf.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Door {
     /// Before its doorway.
@@ -60,7 +61,7 @@ pub struct Door {
     pub key: Option<Name>,
 }
 
-/// A door's point is at most this far from the middle of its shut leaf.
+/// A door's point is at most this far from the middle of a shut leaf of its doorway.
 pub const DOOR_REACH_M: f64 = 3.0;
 
 impl Door {
@@ -69,16 +70,17 @@ impl Door {
         self.only.is_empty() || self.only.contains(side)
     }
 
-    /// Its leaf among the map's, by its number: the one whose shut pose is nearest to its point, if any is in reach.
-    pub fn leaf(&self, map: &Map) -> Option<usize> {
+    /// Its doorway among the map's: the one of the leaf whose shut pose is nearest to its point, if any is in reach.
+    pub fn doorway(&self, map: &Map) -> Option<Doorway> {
         let at = map.points[&self.at].position;
         let off = |leaf: &Leaf| {
             let middle = leaf.middle(false);
             (middle.x - at.x).hypot(middle.z - at.z).hypot(middle.y - at.y)
         };
-        let leaves = map.leaves.iter().enumerate().map(|(number, leaf)| (number, off(leaf)));
-        let nearest = leaves.min_by(|(_, one), (_, other)| one.total_cmp(other))?;
-        (nearest.1 <= DOOR_REACH_M).then_some(nearest.0)
+        let nearest = |doorway: Doorway| doorway.leaves().map(|leaf| off(&map.leaves[leaf])).fold(f64::MAX, f64::min);
+        let doorways = map.doorways().into_iter().map(|doorway| (doorway, nearest(doorway)));
+        let (doorway, off_m) = doorways.min_by(|(_, one), (_, other)| one.total_cmp(other))?;
+        (off_m <= DOOR_REACH_M).then_some(doorway)
     }
 }
 

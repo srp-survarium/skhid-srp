@@ -81,11 +81,12 @@ class Leaf(NamedTuple):
     shut: float
     open: float
     scale: tuple
+    arm: float  # from the pivot to the middle of the leaf's model, which lies along its own z
 
     def pose(self, number):
         turn = self.shut + (self.open - self.shut) * number / (LEAF_POSES - 1)
         x, y, z = self.pivot
-        middle = x - LEAF_ARM * math.sin(turn), y, z + LEAF_ARM * math.cos(turn)
+        middle = x - self.arm * math.sin(turn), y, z + self.arm * math.cos(turn)
         return Piece(self.model, middle, turn, self.scale)
 
     def solid(self):
@@ -95,7 +96,7 @@ class Leaf(NamedTuple):
 def courier_leaf():
     """The leaf of the courier's room: hinged on the side of the pillar, shut in its frame, open into the room."""
     pivot = in_the_world(FRAME_ACROSS - LEAF_ARM, UPPER_FLOOR + SILL, WALL)
-    return Leaf(DOOR + 'leaf', pivot, ASKEW + ACROSS, ASKEW - AJAR, (1.0, DOOR_HIGH, 1.0))
+    return Leaf(DOOR + 'leaf', pivot, ASKEW + ACROSS, ASKEW - AJAR, (1.0, DOOR_HIGH, 1.0), LEAF_ARM)
 
 
 def wall():

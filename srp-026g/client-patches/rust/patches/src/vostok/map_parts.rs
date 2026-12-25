@@ -43,8 +43,8 @@ struct Body {
     mask: u16,
 }
 
-/// The most bodies the parts of a map have: two for each of five poses of sixteen leaves.
-const MOST: usize = 160;
+/// The most bodies the parts of a map have: two for each of five poses of two leaves of sixteen doors.
+const MOST: usize = 320;
 
 /// Where nothing is (metres): a body's box is put there and back to have its pairs made anew.
 const FAR_M: f32 = 1e4;
@@ -66,7 +66,7 @@ impl MapParts {
 
     /// Finds the static bodies of `physics` whose box is one of `footprints`, each with its part's number. Returns how
     /// many it has. To be called before anything was switched: a body's groups are taken as they are.
-    pub fn find(&mut self, physics: &PhysicsWorld<'_>, footprints: &[(u8, Footprint)]) -> usize {
+    pub fn find<const N: usize>(&mut self, physics: &PhysicsWorld<'_>, footprints: &BoundedVec<(u8, Footprint), N>) -> usize {
         self.bodies = BoundedVec::new();
         physics.for_each_object(|object| {
             let (middle, size) = (object.aabb.centre().coordinates(), object.aabb.size());

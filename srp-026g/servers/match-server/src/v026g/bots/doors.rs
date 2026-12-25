@@ -12,7 +12,7 @@ use mapdata::regions::ShutWalks;
 use mapdata::{MovingWalls, NodeId, Vec3, WalkGrid};
 use mission_rule::{DoorRow, Leaf};
 
-/// One of the match's doors at this moment.
+/// One leaf of the match's doors at this moment: a double door is two of these, with one row.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct BotDoor {
     pub row: DoorRow,
@@ -74,7 +74,7 @@ impl Doors {
         self.doors.is_empty()
     }
 
-    /// Takes how the doors are now.
+    /// Takes how the leaves of the doors are now.
     pub(super) fn stand(&mut self, grid: &WalkGrid, doors: &[BotDoor]) {
         if self.doors == doors {
             return;

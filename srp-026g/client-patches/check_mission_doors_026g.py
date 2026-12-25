@@ -45,8 +45,13 @@ def steps(x, y, z):
     return struct.pack("<3hB", round(x / 0.02), round(y / 0.02), round(z / 0.02), 0)
 
 
-# One door, shut at the start: its hinge at the map's middle, 1.12 m wide and 2.3 m high, shut along x, open along z.
-DOOR = steps(0, 0, 0) + steps(0.56, 0, 0) + steps(0, 0, 0.56) + bytes((115, 0))
+# One door, shut at the start. Its leaf has its hinge at the map's middle, is 1.12 m wide and 2.3 m high, shut along x,
+# open along z. The door of two leaves has a second one like it that shuts towards it from 2.24 m away.
+LEFT = steps(0, 0, 0) + steps(0.56, 0, 0) + steps(0, 0, 0.56) + bytes((115, 0))
+RIGHT = steps(2.24, 0, 0) + steps(1.68, 0, 0) + steps(2.24, 0, 0.56) + bytes((115, 0))
+DOUBLE = 2                                # in a door's first byte: it has two leaves
+SINGLE_DOOR = bytes((0,)) + LEFT + bytes(len(RIGHT))
+DOUBLE_DOOR = bytes((DOUBLE,)) + LEFT + RIGHT
 POSES, STEP_MS = 5, 250              # mission_rule's Door::POSES and Door::STEP_MS
 SHUT, OPEN = 0, POSES - 1
 
@@ -55,41 +60,54 @@ def box(middle, size):
     return middle, tuple(size_ + 0.04 for size_ in size)      # as the broadphase holds it, a little larger
 
 
-def leaf(pose):
-    """The box round the leaf in a pose: a quarter turn from along x to along z, in even parts."""
+def leaf(pose, second=False):
+    """The box round a leaf in a pose: a quarter turn from along x to along z, in even parts; the second leaf's is the
+    first's seen in a mirror about the door's middle."""
     angle = math.pi / 2 * pose / (POSES - 1)
     along_x, along_z = math.cos(angle), math.sin(angle)
     size = (1.12 * along_x + 0.07 * along_z, 2.3, 1.12 * along_z + 0.07 * along_x)
-    return box((0.56 * along_x, 1.15, 0.56 * along_z), size)
+    middle_x = 0.56 * along_x
+    return box((2.24 - middle_x if second else middle_x, 1.15, 0.56 * along_z), size)
 
 
-def man(degrees):
-    """The feet of a man a metre from the hinge, so far round from the shut leaf."""
-    return math.cos(math.radians(degrees)), 0.0, math.sin(math.radians(degrees))
+def man(degrees, second=False):
+    """The feet of a man a metre from a leaf's hinge, so far round from the shut leaf."""
+    x = math.cos(math.radians(degrees))
+    return 2.24 - x if second else x, 0.0, math.sin(math.radians(degrees))
 
 
 FRAME = box((0.56, 1.22, 0.0), (1.36, 2.44, 0.2))
-# name: its box, its groups and mask as the map puts it in, whether it is static
-LEAVES = {f"{kind} {pose}": (leaf(pose), groups, True)
-          for pose in range(POSES) for kind, groups in (("walker", WALKERS), ("bullet", BULLETS))}
-BODIES = {**LEAVES, "frame": (FRAME, BULLETS, True), "battery": (leaf(SHUT), BATTERY, False)}
-AS_PUT = {name: groups for name, (_, groups, _) in BODIES.items()}
 
 
-def standing(pose):
-    """What the bodies answer while the leaf stands in `pose`: its own, and of the other poses none."""
-    return {name: groups if name not in LEAVES or name.endswith(f" {pose}") else (0, 0)
-            for name, groups in AS_PUT.items()}
+def bodies(seconds):
+    """name: its box, its groups and mask as the map puts it in, whether it is static. A leaf's body is named by its
+    kind, its pose and its leaf."""
+    leaves = {f"{kind} {pose} {int(second)}": (leaf(pose, second), groups, True) for second in seconds
+              for pose in range(POSES) for kind, groups in (("walker", WALKERS), ("bullet", BULLETS))}
+    return {**leaves, "frame": (FRAME, BULLETS, True), "battery": (leaf(SHUT), BATTERY, False)}
 
 
-def tables(doors):
+# what a match's tables have of doors, with the leaves whose bodies the map holds then
+NO_DOOR, ONE_LEAF, TWO_LEAVES = (None, (False,)), (SINGLE_DOOR, (False,)), (DOUBLE_DOOR, (False, True))
+
+
+def standing(groups, pose):
+    """What the bodies answer while the door stands in `pose`: its leaves' own, and of the other poses none."""
+    return {name: as_put if name in ("frame", "battery") or name.split()[1] == str(pose) else (0, 0)
+            for name, as_put in groups.items()}
+
+
+def tables(door):
     entries = list(mission.mission(1, 1))
-    return [*entries, (22, DOOR)] if doors else entries
+    return [*entries, (22, door)] if door else entries
 
 
 class Game(mission.Game):
-    def __init__(self, exe, doors=True):
-        super().__init__(exe, *tables(doors))
+    def __init__(self, exe, doors=ONE_LEAF):
+        door, seconds = doors
+        self.bodies = bodies(seconds)
+        self.as_put = {name: groups for name, (_, groups, _) in self.bodies.items()}
+        super().__init__(exe, *tables(door))
         for region, size in ((PHYSICS, PHYSICS_SIZE), (HOLDERS, 0x1000), (CONTROLLERS, PLAYERS_ALL * CONTROLLER_SIZE)):
             self.emu.mem_map(region, size, UC_PROT_ALL)
         self.word(respawn.CORE + 0x18458, mission.PLACES_FIRST)
@@ -111,11 +129,11 @@ class Game(mission.Game):
     def _make_world(self):
         self.word(CORE_PHYSICS, WORLD)
         for at, value in ((WORLD + 0x2C, DISPATCHER), (WORLD + 0x30, BROADPHASE), (WORLD + 0x3C, COLLISION),
-                          (COLLISION + 8, len(BODIES)), (COLLISION + 0x10, OBJECT_LIST)):
+                          (COLLISION + 8, len(self.bodies)), (COLLISION + 0x10, OBJECT_LIST)):
             self.word(at, value)
         self.objects = {}
         moving = []
-        for number, (name, ((middle, size), (group, mask), static)) in enumerate(BODIES.items()):
+        for number, (name, ((middle, size), (group, mask), static)) in enumerate(self.bodies.items()):
             body, proxy = OBJECTS + number * OBJECT_SIZE, PROXIES + number * PROXY_SIZE
             self.objects[name] = body, proxy
             self.word(OBJECT_LIST + 4 * number, body)
@@ -171,16 +189,17 @@ class Game(mission.Game):
             said = None
             now = self.pose()
             if now == stood:
-                self.left_alone(standing(now))
+                self.left_alone(standing(self.as_put, now))
             else:
-                self.switched(standing(now))
+                self.switched(standing(self.as_put, now))
                 taken.append((now, self.time))
                 stood = now
         return taken
 
     def pose(self):
         """The one pose whose bodies answer."""
-        live = {int(name.split()[1]) for name, groups in self.groups().items() if name in LEAVES and groups != (0, 0)}
+        live = {int(name.split()[1]) for name, groups in self.groups().items()
+                if name not in ("frame", "battery") and groups != (0, 0)}
         assert len(live) == 1, self.groups()
         return live.pop()
 
@@ -216,10 +235,10 @@ class Game(mission.Game):
 def main(exe):
     game = Game(exe)
     game.step()
-    game.switched(standing(SHUT))
+    game.switched(standing(game.as_put, SHUT))
     assert not game.said, game.said
     game.step()
-    game.left_alone(standing(SHUT))
+    game.left_alone(standing(game.as_put, SHUT))
     print("ok: at the first tick a shut door's other poses stop answering, its frame and the battery as before; "
           "nothing is touched again while the leaf stands")
 
@@ -241,7 +260,7 @@ def main(exe):
     game.load(world)
     game.stands(1, man(30), alive=True)
     game.step()
-    game.switched(standing(3))
+    game.switched(standing(game.as_put, 3))
     game.stands(1, (3.0, 0.0, 3.0))
     assert [pose for pose, _ in game.turns()] == [2, 1, 0]
     print("ok: a world of before the leaf shut, loaded, has it where it was, with the three parts; then it goes on")
@@ -252,9 +271,18 @@ def main(exe):
     assert [pose for pose, _ in game.turns()] == [2, 3, 4]
     print("ok: a man in a middle slice holds an opening leaf at the pose before it, and it goes on when he has left")
 
-    plain = Game(exe, doors=False)
+    double = Game(exe, TWO_LEAVES)
+    double.step()
+    double.switched(standing(double.as_put, SHUT))
+    double.stands(1, man(55, second=True))
+    assert [pose for pose, _ in double.turns(DOOR_OPEN)] == [1]
+    double.stands(1, (3.0, 0.0, 3.0))
+    assert [pose for pose, _ in double.turns()] == [2, 3, 4]
+    print("ok: the two leaves of a double door switch together, and a man in the way of either holds both")
+
+    plain = Game(exe, NO_DOOR)
     plain.step()
-    plain.left_alone(AS_PUT)
+    plain.left_alone(plain.as_put)
     print("ok: a mission without doors touches no body")
 
 

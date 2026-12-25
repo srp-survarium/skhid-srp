@@ -110,6 +110,12 @@ words! {
         Ground = "ground", Seat = "seat", Table = "table", Counter = "counter",
     }
 
+    /// The model that the games draw a door's leaf with; a leaf is hinged left or right as seen from the side that it
+    /// opens away from.
+    LeafModel in "leaf-model" {
+        Pale = "pale", OldLeft = "old-left", OldRight = "old-right",
+    }
+
     /// What a gesture moves.
     BodyPart in "body-part" {
         Arms = "arms", Whole = "whole",

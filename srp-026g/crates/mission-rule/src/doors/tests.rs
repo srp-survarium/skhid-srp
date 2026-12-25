@@ -2,19 +2,33 @@ use match_place::Place;
 
 use super::*;
 use crate::tables::Character;
-use crate::{Command, DoorWord, Layout};
+use crate::{Command, DoorWord, Layout, LeafModel};
 
 /// A door whose shut leaf lies along x from its hinge at the middle of the map, 1.12 m long and 2.3 m high, and opens
 /// towards z.
 fn leaf(starts_open: bool) -> Door {
+    Door { leaf: swing(0.0, 0.56), second: None, starts_open }
+}
+
+/// A leaf whose hinge is at `hinge` along x and whose shut middle is at `middle`; it opens towards z.
+fn swing(hinge: f32, middle: f32) -> Swing {
     let point = |x, z| Point::at([x, 0.0, z], 0.0).unwrap();
-    Door {
-        hinge: point(0.0, 0.0),
-        shut: point(0.56, 0.0),
-        open: point(0.0, 0.56),
+    Swing {
+        hinge: point(hinge, 0.0),
+        shut: point(middle, 0.0),
+        open: point(hinge, (middle - hinge).abs()),
         high: 115,
-        starts_open,
+        model: LeafModel::default(),
     }
+}
+
+/// Tables with one door of two such leaves, 2.24 m wide, which starts shut.
+fn double() -> Tables {
+    let right = Swing { model: LeafModel::OldRight, ..swing(2.24, 1.68) };
+    Tables::of(Default::default(), &[Default::default()], &[Character::default()], &[])
+        .unwrap()
+        .with_doors(&[Door { second: Some(right), ..leaf(false) }])
+        .unwrap()
 }
 
 fn tables() -> Tables {
@@ -243,7 +257,7 @@ fn a_run_that_begins_anew_has_its_doors_as_they_started() {
 fn a_leaf_is_seen_to_turn_from_the_pose_it_left_to_the_one_it_stands_in() {
     let mut state = State::EMPTY;
     let seen = |state: &State, now| {
-        let [x, z] = state.door_swing(&tables(), now, row(0)).unwrap();
+        let [x, z] = state.door_swing(&tables(), now, row(0), &leaf(false).leaf).unwrap();
         assert!((x * x + z * z - 0.56 * 0.56).abs() < 0.001, "as long as ever: {x} {z}");
         z.atan2(x).to_degrees()
     };
@@ -258,7 +272,7 @@ fn a_leaf_is_seen_to_turn_from_the_pose_it_left_to_the_one_it_stands_in() {
 #[test]
 fn the_box_round_a_leaf_is_as_wide_as_twice_from_its_hinge_to_its_middle() {
     let near = |one: [f32; 3], other: [f32; 3]| one.iter().zip(other).all(|(one, other)| (one - other).abs() < 0.02);
-    let door = leaf(false);
+    let door = leaf(false).leaf;
     let (middle, size) = door.leaf_box(Door::SHUT);
     assert!(near(middle, [0.56, 1.15, 0.0]) && near(size, [1.12, 2.3, 0.07]), "{middle:?} {size:?}");
     let (middle, size) = door.leaf_box(Door::OPEN);
@@ -270,4 +284,48 @@ fn the_box_round_a_leaf_is_as_wide_as_twice_from_its_hinge_to_its_middle() {
     assert!(near(middle, [0.517, 1.15, 0.214]), "{middle:?}");
     let (middle, _) = door.leaf_box(3);
     assert!(near(middle, [0.214, 1.15, 0.517]), "{middle:?}");
+}
+
+/// Ticks of 50 ms for two seconds with these men; the pose that the double door stands in then.
+fn pose_after(state: &mut State, from: u32, men: &[[f32; 3]]) -> u8 {
+    for now in (from..from + 2_000).step_by(50) {
+        state.shut_doors(&double(), now, men, &[]);
+    }
+    state.door_pose(&double(), row(0)).unwrap()
+}
+
+#[test]
+fn a_man_in_the_way_of_either_leaf_holds_both() {
+    let mut state = State::EMPTY;
+    for value in Command::Door(row(0), DoorWord::Open).values() {
+        state.step(&double(), 100, Place::new(0).unwrap(), value);
+    }
+    // a metre from the second leaf's hinge, 55 degrees round from that leaf shut
+    let (sin, cos) = 55.0_f32.to_radians().sin_cos();
+    assert_eq!(pose_after(&mut state, 100, &[[2.24 - cos, 0.0, sin]]), 1);
+    assert_eq!(pose_after(&mut state, 2_100, &[man(55.0)]), 1);
+    assert_eq!(pose_after(&mut state, 4_100, &[]), Door::OPEN);
+}
+
+#[test]
+fn both_leaves_of_a_double_door_stand_where_the_door_is() {
+    let edges = |state: &State| state.door_leaves(&double(), row(0)).unwrap().map(|leaf| leaf.edge).collect::<Vec<_>>();
+    let near = |edges: Vec<[f32; 3]>, wanted: [[f32; 3]; 2]| {
+        assert_eq!(edges.len(), 2);
+        let pairs = edges.iter().flatten().zip(wanted.iter().flatten());
+        assert!(pairs.into_iter().all(|(one, other)| (one - other).abs() < 0.02), "{edges:?}");
+    };
+    let mut state = State::EMPTY;
+    near(edges(&state), [[1.12, 0.0, 0.0], [1.12, 0.0, 0.0]]);
+    for value in Command::Door(row(0), DoorWord::Open).values() {
+        state.step(&double(), 100, Place::new(0).unwrap(), value);
+    }
+    near(edges(&state), [[0.0, 0.0, 1.12], [2.24, 0.0, 1.12]]);
+}
+
+#[test]
+fn a_double_door_keeps_its_second_leaf_in_the_matchs_options() {
+    let mut block = Vec::new();
+    double().write(|bytes| block.extend_from_slice(bytes));
+    assert_eq!(Tables::read(&block), Some((double(), &[][..])));
 }

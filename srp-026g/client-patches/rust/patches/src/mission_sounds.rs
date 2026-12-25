@@ -2,7 +2,7 @@
 //! 600's part of the world, says since when each plays, and the crate which of its strokes begins now
 //! (`mission_rule::State::stroke_to_begin`). So every game hears the same, and one that comes in while a sound goes on
 //! hears it from the next stroke on. A game plays a stroke once, whatever becomes of its clock. A door is heard in the
-//! same way, from where its leaf stands, as the rule moves it.
+//! same way, from where its leaves stand, as the rule moves it.
 #![forbid(unsafe_code)]
 
 use core::ffi::CStr;
@@ -75,20 +75,21 @@ static LAST: GameCell<ThisMatch<Strokes>> = GameCell::new(ThisMatch::NONE);
 /// The same of each of its doors.
 static LAST_MOVES: GameCell<ThisMatch<Moves>> = GameCell::new(ThisMatch::NONE);
 
-/// A door's move that is heard: its take and where its leaf stands then.
+/// A door's move that is heard: its take and where it is heard from.
 #[derive(Clone, Copy)]
 struct DoorMove {
     at: u32,
     take: usize,
-    leaf: Leaf,
+    /// The middle of the door's leaves, halfway up.
+    from: [f32; 3],
 }
 
 fn moved_now(rule: &mission_rule::State, tables: &mission_rule::Tables, now: u32) -> [Option<DoorMove>; DOORS as usize] {
     let mut moves = [None; DOORS as usize];
     for (door, heard) in doors().zip(&mut moves) {
         let moved = rule.door_moved(door).filter(|&at| now.saturating_sub(at) < DOOR_HEARD_MS);
-        *heard = moved.zip(rule.door_leaf(tables, door)).zip(rule.door_open(tables, door)).map(|((at, leaf), is_open)| {
-            DoorMove { at, take: if is_open { DOOR_OPENS } else { DOOR_SHUTS }, leaf }
+        *heard = moved.zip(rule.door_leaves(tables, door)).zip(rule.door_open(tables, door)).map(|((at, leaves), is_open)| {
+            DoorMove { at, take: if is_open { DOOR_OPENS } else { DOOR_SHUTS }, from: middle_of(leaves) }
         });
     }
     moves
@@ -126,11 +127,17 @@ pub fn on_frame(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
-/// From the middle of the leaf.
+/// The mean of the middles of the leaves, halfway up.
+fn middle_of(leaves: impl Iterator<Item = Leaf>) -> [f32; 3] {
+    let (sum, count) = leaves.fold(([0.0; 3], 0.0), |(sum, count), Leaf { hinge, edge, high }| {
+        let middle = [(hinge[0] + edge[0]) / 2.0, hinge[1] + high / 2.0, (hinge[2] + edge[2]) / 2.0];
+        ([sum[0] + middle[0], sum[1] + middle[1], sum[2] + middle[2]], count + 1.0)
+    });
+    sum.map(|part| part / count)
+}
+
 fn play_door(thread: &Thread, world: &GameWorld<'_>, door: DoorMove) {
-    let Leaf { hinge, edge, high } = door.leaf;
-    let middle = [(hinge[0] + edge[0]) / 2.0, hinge[1] + high / 2.0, (hinge[2] + edge[2]) / 2.0];
-    let Some(at) = WorldPoint::parse(middle) else { return };
+    let Some(at) = WorldPoint::parse(door.from) else { return };
     LOADED.with(thread, |takes| {
         if let Take::Ready(sound) = &takes[door.take] {
             world.play_sound_at(sound, at);

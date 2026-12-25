@@ -12,7 +12,7 @@
 //! | 16 | 1 to 64 characters of 1 byte: the number of the kit in the lowest 2 bits, that of the side above it | once |
 //! | 17 | 1 to 24 traps of 3 bytes: the row of the point (2, little-endian), the sides it lets pass (1, a bit each, side 0's the lowest) | once, if there are any |
 //! | 18 | 1 to 8 sounds of 3 bytes: the row of the point (2, little-endian), what sounds (1) | once, if there are any |
-//! | 22 | 1 to 16 doors of 23 bytes: three points, the hinge's foot and the middle of the leaf's foot shut and open (7 each), the height in 2 cm (1), whether it starts open (1) | as often as the doors need, if there are any; after the sounds |
+//! | 22 | 1 to 16 doors of 47 bytes: whether it starts open (1) and has two leaves (2), then each of two leaves (23): three points, the hinge's foot and the middle of the leaf's foot shut and open (7 each), the height in 2 cm (1), its model (1); zero for a second leaf that the door has not | as often as the doors need, if there are any; after the sounds |
 //! | 19 | 1 to 31 motions of 8 bytes: what the man does under it (0 stands, 1 walks, 2 crouches) and 4 if it is held and 8 if his left hand is free of his weapon; the slot of its clip, the one that is held; the slot of the way in (255: none) and its ms (2, little-endian), for one that is played once 255 and the clip's own ms; the same of the way out | as often as the table is long, each full but the last |
 //! | 20 | one shot of 6 bytes and more: the lens at its beginning and at its end (1 each, degrees); what it looks at (3: 0 and the row of the point, little-endian, or 1, how high above a man's feet and 0); where the camera is, 0 and the rows of 1 to 8 points of its way (2 each, little-endian) or 1 and its place by a man: ahead, to his right (1 each, signed) and up (1), in steps of 5 cm like the height | once a shot, up to 31 |
 //! | 21 | how many rows of the points the players share from the row that the rule names, one a player (1 to 20) | once, if the match says where its players begin |
@@ -27,7 +27,7 @@ use core::num::NonZeroU8;
 use match_place::{PLACES, Place};
 
 use crate::command::{CharacterRow, DOORS, DoorRow, Life, PointRow, SCENERY, SOUNDS, SceneryRow, SoundRow, TRAPS, TrapRow};
-use crate::doors::Door;
+use crate::doors::{Door, LeafModel, Swing};
 use crate::hits::HIT_THINGS;
 use crate::motions::{ClipSlots, MOTIONS, Motion, MotionRow};
 use crate::places::Places;
@@ -59,7 +59,12 @@ const SOUND_BYTES: usize = 3;
 const SCENERY_BYTES: usize = 3;
 /// Beside the number of what a row looks like.
 const STARTS_SECOND: u8 = 0x80;
-const DOOR_BYTES: usize = 3 * POINT_BYTES + 2;
+/// A leaf of a door: its three points, its height and its model.
+const SWING_BYTES: usize = 3 * POINT_BYTES + 2;
+/// A door: what it is ([`STARTS_OPEN`], [`DOUBLE`]) and both its leaves, the second all zero in a door that has one.
+const DOOR_BYTES: usize = 1 + Door::LEAVES * SWING_BYTES;
+const STARTS_OPEN: u8 = 1;
+const DOUBLE: u8 = 2;
 
 /// The rows of a full entry of a long table: the most whose bytes its length byte can tell.
 const fn an_entry(row_bytes: usize) -> usize {
@@ -219,34 +224,58 @@ impl<T: Copy + Default, const MOST: usize> Rows<T, MOST> {
     }
 }
 
-impl Door {
-    fn encode(self) -> [u8; DOOR_BYTES] {
-        let mut out = [0; DOOR_BYTES];
+impl Swing {
+    fn encode(self) -> [u8; SWING_BYTES] {
+        let mut out = [0; SWING_BYTES];
         let (points, rest) = out.split_at_mut(3 * POINT_BYTES);
         for (out, point) in points.chunks_exact_mut(POINT_BYTES).zip([self.hinge, self.shut, self.open]) {
             out.copy_from_slice(&point.encode());
         }
-        rest.copy_from_slice(&[self.high, u8::from(self.starts_open)]);
+        rest.copy_from_slice(&[self.high, self.model as u8]);
         out
     }
 
-    fn decode(bytes: [u8; DOOR_BYTES]) -> Option<Door> {
-        let (points, rest) = bytes.split_at(3 * POINT_BYTES);
+    fn decode(bytes: &[u8]) -> Option<Swing> {
+        let (points, rest) = bytes.split_at_checked(3 * POINT_BYTES)?;
         let mut points = points.chunks_exact(POINT_BYTES).map(|bytes| bytes.try_into().ok().map(Point::decode));
-        let &[high, starts_open] = rest else {
+        let &[high, model] = rest else {
             return None;
         };
-        Some(Door {
+        Some(Swing {
             hinge: points.next()??,
             shut: points.next()??,
             open: points.next()??,
             high,
-            starts_open: match starts_open {
-                0 => false,
-                1 => true,
-                _ => return None,
-            },
+            model: *LeafModel::ALL.get(usize::from(model))?,
         })
+    }
+}
+
+impl Door {
+    fn encode(self) -> [u8; DOOR_BYTES] {
+        let mut out = [0; DOOR_BYTES];
+        let (is, leaves) = out.split_at_mut(1);
+        is[0] = u8::from(self.starts_open) * STARTS_OPEN + u8::from(self.second.is_some()) * DOUBLE;
+        for (out, leaf) in leaves.chunks_exact_mut(SWING_BYTES).zip(self.leaves()) {
+            out.copy_from_slice(&leaf.encode());
+        }
+        out
+    }
+
+    fn decode(bytes: [u8; DOOR_BYTES]) -> Option<Door> {
+        let (&is, leaves) = bytes.split_first()?;
+        if is & !(STARTS_OPEN | DOUBLE) != 0 {
+            return None;
+        }
+        let (first, second) = leaves.split_at_checked(SWING_BYTES)?;
+        let second = if is & DOUBLE != 0 {
+            Some(Swing::decode(second)?)
+        } else if second.iter().all(|&byte| byte == 0) {
+            None
+        } else {
+            return None;
+        };
+        Some(Door { leaf: Swing::decode(first)?, second, starts_open: is & STARTS_OPEN != 0 })
     }
 }
 
