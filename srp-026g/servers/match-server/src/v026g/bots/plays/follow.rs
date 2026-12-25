@@ -278,6 +278,9 @@ mod tests {
     use super::*;
     use crate::v026g::bots::objective::Mode;
     use crate::v026g::bots::side::{Relations, Side};
+    use crate::v026g::bots::tactics::Tactics;
+    use crate::v026g::bots::tactics::tests::field_with_solids;
+    use crate::v026g::bots::body::tests::wall_x;
     use crate::v026g::drive::key;
     use mission::words::Bark;
 
@@ -415,6 +418,31 @@ mod tests {
         squad.s.duty = Some(Duty::Follow(FOLLOW));
         squad.thinks(20);
         assert!(squad.apart() <= FOLLOW.far_m, "{}", squad.apart());
+    }
+
+    /// Two walls make a passage a few metres from where he is told, the only cover about.
+    #[test]
+    fn told_to_wait_he_goes_into_the_near_cover_crouches_there_and_does_not_move_again() {
+        let mut solids = wall_x(22.0, 28.0, 38.0).to_vec();
+        solids.extend(wall_x(26.0, 28.0, 38.0));
+        let begins = Vec3::new(30.0, 0.0, 32.0);
+        let mut squad = Squad::of(begins, Vec3::new(33.0, 0.0, 32.0));
+        squad.s.tactics = Tactics::new(field_with_solids(&solids, |_| {}), 1.0);
+        squad.s.duty = Some(Duty::Follow(Follow { told: Told::ToWait, ..FOLLOW }));
+        let Go::To { at, .. } = squad.think().go else { panic!("he does not go for cover") };
+        let near_enough = {
+            let cx = squad.s.cx(FRIEND);
+            assert!(shelter(&cx, at) >= cx.num(n::COVER_SHARE), "{at:?} is no cover");
+            assert!(at.distance_xz(begins) <= cx.num(n::WAITS_WITHIN_M) + cx.num(n::REACHED_M), "{at:?}");
+            cx.num(n::REACHED_M)
+        };
+        squad.thinks(10);
+        let covered = squad.feet(FRIEND);
+        assert!(covered.distance_xz(at) <= near_enough && covered.distance_xz(begins) > near_enough, "{covered:?}, {at:?}");
+        squad.player_walks(Vec3::new(60.0, 0.0, 32.0), WALK_MPS);
+        let ahead = squad.feet(PLAYER);
+        assert!(squad.thinks(10).iter().all(|intent| intent.go == Go::Stay && intent.crouch && intent.look == Look::At(ahead)));
+        assert_eq!(squad.feet(FRIEND), covered);
     }
 
     /// The player is 30 m off: far for one who may fall 10 m behind, near for one who may fall 25 m behind.

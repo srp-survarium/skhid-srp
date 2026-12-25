@@ -1808,6 +1808,8 @@ fn a_man_goes_a_route_before_the_players_and_the_story_hears_that_he_has_come() 
 struct WithAFriend {
     bench: Bench,
     weaver: u8,
+    /// Whether the game shows him crouched, as one who has been told to wait.
+    crouched: bool,
 }
 
 impl WithAFriend {
@@ -1817,8 +1819,8 @@ impl WithAFriend {
         let mut mission = with_rules(mission(Humans { least: 1, most: 1 }, 1), vec![at_the_bridge(vec![goes_with_them])]);
         mission.head.variants[0].options.truncate(1);
         let setup = roster(&mission, 1);
-        let mut with_him = Self { bench: patrol_bench_of(mission, setup, open_floor()), weaver: 2 };
-        let Self { bench, weaver } = &mut with_him;
+        let mut with_him = Self { bench: patrol_bench_of(mission, setup, open_floor()), weaver: 2, crouched: false };
+        let Self { bench, weaver, .. } = &mut with_him;
         let [x, y, z] = bridge();
         show(bench, 0, Some([x, y, z - 1.4]));
         assert!(bench.until(3_000, |bench| bench.clients[0].entered().contains(weaver) && plays(bench)));
@@ -1831,6 +1833,9 @@ impl WithAFriend {
     fn come_together(&mut self) {
         let [x, y, z] = bridge();
         show(&mut self.bench, self.weaver.into(), Some([x, y, z]));
+        if let Some(body) = &mut self.bench.clients[0].sim.player_tails[usize::from(self.weaver)] {
+            body.crouching = self.crouched;
+        }
         show(&mut self.bench, 0, Some([x, y, z - 1.4]));
     }
 
@@ -1870,6 +1875,8 @@ fn a_man_who_goes_with_the_players_waits_when_a_player_tells_him_to_and_comes_wh
     let mut with_him = WithAFriend::at_the_bridge();
     with_him.tells_him("U wait -|");
     assert!(with_him.stands());
+    // The use key reaches him crouched.
+    with_him.crouched = true;
     with_him.tells_him("U follow -|");
     assert!(with_him.sets_off());
     with_him.bench.assert_no_faults();
@@ -1879,6 +1886,9 @@ fn a_man_who_goes_with_the_players_waits_when_a_player_tells_him_to_and_comes_wh
 fn a_friend_who_waits_is_called_from_afar() {
     let mut with_him = WithAFriend::at_the_bridge();
     with_him.tells_him("U wait -|");
+    with_him.crouched = true;
+    with_him.come_together();
+    show(&mut with_him.bench, 0, Some([-20.0, 0.0, 20.0]));
     with_him.bench.run(2_000);
     let weaver = with_him.weaver;
     let waits = with_him.line("W ");
