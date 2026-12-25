@@ -24,12 +24,17 @@ pub enum MatchKind {
     /// on team 1 that never fire. It plays at once, takes nobody else, pays
     /// nothing and leaves no result to settle ([`Self::paid_as`] is `None`).
     ShootingRange,
-    /// A mission: one to three players on team 0, every other place a body
+    /// A mission played at `level`: one to three players on team 0, every other place a body
     /// the server lends to the mission's people. A match against the
     /// server's bots for how it runs ([`Self::vs_bots`]), but it settles
     /// nothing ([`Self::paid_as`] is `None`).
-    Mission,
+    Mission { level: MissionLevel },
 }
+
+/// One of a mission's difficulties: its place among those its file offers (`mission::Head::difficulties`). The
+/// lobby and the match server read the same files.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
+pub struct MissionLevel(pub u8);
 
 /// Where a match against the server's bots was made.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -57,9 +62,8 @@ pub enum PaidAs {
     /// joiner must have been in it for `rewards::COUNTED_STAY_MS` too). No balance rating (a bot in it or
     /// none); its screen takes a drop card.
     WithBots,
-    /// A mission: its players see its end on the results screen, and nothing is paid or counted yet (no
-    /// silver, experience, reputation, drop or drop card, rating, quest, daily bonus or history row). Its people
-    /// are no rows of that screen.
+    /// A mission: pays and counts as [`PaidAs::WithBots`], a won one to everyone there and with its story's
+    /// bonus, and takes no drop card (`rewards`). Its people are no rows of its screen or of the history.
     Mission,
 }
 
@@ -83,7 +87,7 @@ impl MatchKind {
         match self {
             Self::Normal | Self::PrivateRoom | Self::WithBots(_) => ServerPlaces::Bots,
             Self::ShootingRange => ServerPlaces::Targets,
-            Self::Mission => ServerPlaces::Bodies,
+            Self::Mission { .. } => ServerPlaces::Bodies,
         }
     }
 
@@ -94,7 +98,7 @@ impl MatchKind {
             Self::Normal => Some(PaidAs::Normal),
             Self::PrivateRoom => Some(PaidAs::PrivateRoom),
             Self::WithBots(_) => Some(PaidAs::WithBots),
-            Self::Mission => Some(PaidAs::Mission),
+            Self::Mission { .. } => Some(PaidAs::Mission),
             Self::ShootingRange => None,
         }
     }
@@ -105,7 +109,7 @@ impl MatchKind {
     /// player whose game comes back.
     pub fn vs_bots(self) -> bool {
         match self {
-            Self::WithBots(_) | Self::Mission => true,
+            Self::WithBots(_) | Self::Mission { .. } => true,
             Self::Normal | Self::PrivateRoom | Self::ShootingRange => false,
         }
     }
@@ -119,14 +123,14 @@ impl MatchKind {
             Self::Normal
             | Self::WithBots(BotsFrom::Play | BotsFrom::Room(Entry::Open) | BotsFrom::Standing)
             | Self::ShootingRange
-            | Self::Mission => false,
+            | Self::Mission { .. } => false,
         }
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{BotsFrom, Entry, MatchKind, PaidAs};
+    use super::{BotsFrom, Entry, MatchKind, MissionLevel, PaidAs};
 
     #[test]
     fn a_match_with_bots_pays_alike_from_play_or_a_room() {
@@ -155,11 +159,12 @@ mod tests {
         assert!(!MatchKind::Normal.vs_bots() && !MatchKind::PrivateRoom.vs_bots());
     }
 
-    /// A mission runs as a match against the server's bots and settles nothing.
+    /// A mission runs as a match against the server's bots and pays as its own kind.
     #[test]
-    fn a_mission_is_against_the_servers_bots_and_pays_nothing() {
-        assert!(MatchKind::Mission.vs_bots());
-        assert_eq!(MatchKind::Mission.paid_as(), Some(PaidAs::Mission));
-        assert!(!MatchKind::Mission.pin_room());
+    fn a_mission_is_against_the_servers_bots_and_pays_as_one() {
+        let mission = MatchKind::Mission { level: MissionLevel::default() };
+        assert!(mission.vs_bots());
+        assert_eq!(mission.paid_as(), Some(PaidAs::Mission));
+        assert!(!mission.pin_room());
     }
 }

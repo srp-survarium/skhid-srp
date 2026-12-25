@@ -1,5 +1,7 @@
 package survarium.mission
 {
+   import flash.utils.getTimer;
+
    // The match server's lines of a mission (docs/notes/mission_panel.md):
    // "<kind> <field> <field>...|<text>". Each is told to the panel as a call with its values; a line of
    // an unknown kind, or with a field out of its domain, tells nothing. Each reader says whether it told.
@@ -30,6 +32,12 @@ package survarium.mission
                return tellHint(fields,text,panel);
             case "K":
                return tellTask(fields,text,panel);
+            case "D":
+               return tellNote(fields,text,panel);
+            case "R":
+               return tellNoteFound(fields,panel);
+            case "Y":
+               return tellKeys(fields,text,panel);
             case "E":
                return tellEnemy(fields,text,panel);
             case "U":
@@ -38,12 +46,16 @@ package survarium.mission
                return tellFriend(fields,text,panel);
             case "F":
                return tellNamed(fields,text,panel);
+            case "X":
+               return tellScene(fields,panel.scene);
             case "N":
                return tellTime(fields,panel);
             case "S":
                return fields[1] == "-" ? tellInTalk(fields,text,panel.talk) : tellCaption(fields,text,panel);
             case "T":
                return tellTalk(fields,text,panel);
+            case "V":
+               return tellVote(fields,panel);
             case "Q":
             case "A":
             case "B":
@@ -91,6 +103,51 @@ package survarium.mission
          }
          panel.task(new MissionTask(numbers[0],numbers[1],numbers[2],numbers[3],numbers[4],text.substring(0,bar),
             afterBar(text)));
+         return true;
+      }
+
+      // D <number> <0 | 1: its task is done>|<its name>|<its words>; D <number> -| takes it back
+      private static function tellNote(fields:Array, text:String, panel:MissionPanel) : Boolean
+      {
+         var number:Number = whole(fields[1]);
+         if(fields.length != 3 || isNaN(number))
+         {
+            return false;
+         }
+         if(fields[2] == "-")
+         {
+            panel.noNote(number);
+            return true;
+         }
+         var bar:int = text.indexOf("|");
+         if(fields[2] != "0" && fields[2] != "1" || bar <= 0 || afterBar(text).length == 0)
+         {
+            return false;
+         }
+         panel.note(new MissionNote(number,fields[2] == "1",text.substring(0,bar),afterBar(text)));
+         return true;
+      }
+
+      // R <number> <own | mate>|: the note was just found, by this player or by another
+      private static function tellNoteFound(fields:Array, panel:MissionPanel) : Boolean
+      {
+         var number:Number = whole(fields[1]);
+         if(fields.length != 3 || isNaN(number) || fields[2] != "own" && fields[2] != "mate")
+         {
+            return false;
+         }
+         panel.noteFound(number,fields[2] == "own");
+         return true;
+      }
+
+      // Y |<a key's name>|<another's>: what the squad holds that something needs; Y | for none
+      private static function tellKeys(fields:Array, text:String, panel:MissionPanel) : Boolean
+      {
+         if(fields.length != 2 || fields[1] != "")
+         {
+            return false;
+         }
+         panel.keys(text.length == 0 ? [] : text.split("|"));
          return true;
       }
 
@@ -154,25 +211,37 @@ package survarium.mission
          return true;
       }
 
-      // F <the named friends' places, by commas, or ->|
+      // F <the named friends' places, by commas, or -> <the named neutrals' places, the same way>|
       private static function tellNamed(fields:Array, text:String, panel:MissionPanel) : Boolean
       {
-         if(fields.length != 2 || text != "")
+         if(fields.length != 3 || text != "")
          {
             return false;
          }
-         var places:uint = 0;
-         for each(var field:String in fields[1] == "-" ? [] : fields[1].split(","))
+         var friends:Number = places(fields[1]);
+         var neutrals:Number = places(fields[2]);
+         if(isNaN(friends) || isNaN(neutrals))
+         {
+            return false;
+         }
+         panel.namedPeople(friends,neutrals);
+         return true;
+      }
+
+      // A bit for each place of a list by commas, - for none; NaN for anything else.
+      private static function places(list:String) : Number
+      {
+         var bits:uint = 0;
+         for each(var field:String in list == "-" ? [] : list.split(","))
          {
             var place:Number = whole(field);
             if(!(place < PLACES))
             {
-               return false;
+               return NaN;
             }
-            places |= 1 << place;
+            bits |= 1 << place;
          }
-         panel.namedFriends(places);
-         return true;
+         return bits;
       }
 
       // N <seconds left> <r: it runs, s: it stands>|
@@ -185,6 +254,25 @@ package survarium.mission
             return false;
          }
          panel.tellTime(seconds,runs);
+         return true;
+      }
+
+      // X <wanted> <of> <mine>|, or X -| when there is nothing to skip any more
+      private static function tellScene(fields:Array, scene:MissionScene) : Boolean
+      {
+         if(fields[1] == "-")
+         {
+            scene.notSkippable();
+            return true;
+         }
+         var wanted:Number = whole(fields[1]);
+         var of:Number = whole(fields[2]);
+         var mine:Number = whole(fields[3]);
+         if(isNaN(wanted) || isNaN(of) || of < 1 || wanted > of || mine != 0 && mine != 1)
+         {
+            return false;
+         }
+         scene.skippable(wanted,of,mine == 1);
          return true;
       }
 
@@ -256,8 +344,7 @@ package survarium.mission
          return true;
       }
 
-      // A <row> <kind> <rows> [*]|<the answer>, for a closed one <the answer>|<the reason>; "*": the mark
-      // begins there
+      // A <row> <kind> <rows> [*]|<the answer>; "*": the mark begins there
       private static function tellAnswer(fields:Array, text:String, talk:MissionTalk) : Boolean
       {
          var row:Number = whole(fields[1]);
@@ -267,9 +354,7 @@ package survarium.mission
          {
             return false;
          }
-         var closed:Boolean = kind == MissionAnswer.CLOSED && text.indexOf("|") >= 0;
-         var label:String = closed ? text.substring(0,text.indexOf("|")) : text;
-         talk.answer(row,rows,new MissionAnswer(kind,label,closed ? afterBar(text) : "",fields[4] == "*"));
+         talk.answer(row,rows,new MissionAnswer(kind,text,fields[4] == "*"));
          return true;
       }
 
@@ -287,6 +372,128 @@ package survarium.mission
          var count:Number = MissionBriefRow.isCounted(word) ? whole(text) : NaN;
          talk.brief(number,rows,isNaN(count) ? new MissionBriefRow(word,text) : MissionBriefRow.counted(word,count));
          return true;
+      }
+
+      // V -| (no vote), V a @<place>| (the squad waits for this player), and of an open talk's vote:
+      // V w <here> <of> <who may vote without or -> <the places of those away>|, V o <left> <whole> <who
+      // decides> <voters>|, V x <the answer that won>|, V p <answer> <who picked it or ->|. A player is his
+      // place, with a star after this player's own.
+      private static function tellVote(fields:Array, panel:MissionPanel) : Boolean
+      {
+         if(fields[1] == "-")
+         {
+            panel.noVote();
+            return true;
+         }
+         if(fields[1] == "a")
+         {
+            var awaited:MissionPin = fields.length == 3 ? pin(fields[2]) : null;
+            if(awaited == null)
+            {
+               return false;
+            }
+            panel.awaited(awaited);
+            return true;
+         }
+         var talk:MissionTalk = panel.talk;
+         if(talk == null)
+         {
+            return false;
+         }
+         var told:Boolean = fields[1] == "p" ? tellPicked(fields,talk) : tellStanding(fields,talk);
+         if(told)
+         {
+            panel.notAwaited();
+         }
+         return told;
+      }
+
+      private static function tellStanding(fields:Array, talk:MissionTalk) : Boolean
+      {
+         var first:Number = whole(fields[2]);
+         var second:Number = whole(fields[3]);
+         switch(fields[1])
+         {
+            case "w":
+               if(!tellWaiting(fields,talk,first,second))
+               {
+                  return false;
+               }
+               break;
+            case "o":
+               var decides:MissionVoter = voter(fields[4]);
+               var voters:Number = whole(fields[5]);
+               if(isNaN(first) || !(second > 0) || decides == null || isNaN(voters))
+               {
+                  return false;
+               }
+               talk.tellVote().open(first,second,decides,voters,getTimer());
+               break;
+            case "x":
+               if(!(first >= 1))
+               {
+                  return false;
+               }
+               talk.tellVote().win(first,getTimer());
+               break;
+            default:
+               return false;
+         }
+         talk.voteChanged();
+         return true;
+      }
+
+      // V w <here> <of> <who may start without the others: - nobody, * any of those near, the owner's place> <away>|
+      private static function tellWaiting(fields:Array, talk:MissionTalk, here:Number, of:Number) : Boolean
+      {
+         var owner:MissionVoter = voter(fields[4]);
+         var away:Array = String(fields[5]).split(",").map(place);
+         if(isNaN(here) || isNaN(of) || (fields[4] != "-" && fields[4] != "*" && owner == null) || away.some(isNotNumber))
+         {
+            return false;
+         }
+         talk.tellVote().waiting(here,of);
+         if(fields[4] == "*")
+         {
+            talk.tellVote().anyNearMay(away);
+         }
+         else if(owner != null)
+         {
+            talk.tellVote().ownerMay(owner,away);
+         }
+         return true;
+      }
+
+      private static function tellPicked(fields:Array, talk:MissionTalk) : Boolean
+      {
+         var answer:Number = whole(fields[2]);
+         var voters:Array = fields[3] == "-" ? [] : String(fields[3]).split(",").map(listedVoter);
+         if(!(answer >= 1) || voters.indexOf(null) >= 0)
+         {
+            return false;
+         }
+         talk.tellVote().pick(answer,voters);
+         talk.picksChanged();
+         return true;
+      }
+
+      private static function voter(field:String) : MissionVoter
+      {
+         var isSelf:Boolean = field != null && field.charAt(field.length - 1) == "*";
+         var at:Number = place(isSelf ? field.substr(0,field.length - 1) : field);
+         return isNaN(at) ? null : new MissionVoter(at,isSelf);
+      }
+
+      private static function listedVoter(field:String, index:int, all:Array) : MissionVoter
+      {
+         return voter(field);
+      }
+
+      // A player's place, NaN for any other field.
+      private static function place(field:String, index:int = 0, all:Array = null) : Number
+      {
+         var at:Number = whole(field);
+         return at < PLACES ? at : NaN;
       }
 
       // What stands behind the first bar of a text, "" where there is none.

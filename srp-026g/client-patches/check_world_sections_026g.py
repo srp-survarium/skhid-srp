@@ -34,7 +34,9 @@ on one game_state_history_item (0xC0BCC bytes) of each exe:
   0x3EE810; its allocator a stub) and, in the build, patch 87's check, to the
   load (game_world_core::deserialize 0x2D0B70, a stub that records its
   reader): the build loads the whole world; the original's decode stops at
-  its 0x8000 bytes and it loads the world cut short.
+  its 0x8000 bytes and it loads the world cut short. The world is one patch
+  87 takes: check_world_check_026g.py's sections and bullets, in a team
+  deathmatch.
 
 An assert is mutable_buffer::reallocate (0x7AB70) reached with no allocator
 (its "mutable buffer overflow"): the run stops there.
@@ -49,12 +51,24 @@ from unicorn import Uc, UC_ARCH_X86, UC_MODE_32, UC_PROT_ALL, UC_HOOK_CODE
 from unicorn.x86_const import UC_X86_REG_EAX, UC_X86_REG_ECX, UC_X86_REG_EDX, UC_X86_REG_EBX, \
     UC_X86_REG_ESP, UC_X86_REG_EBP, UC_X86_REG_ESI, UC_X86_REG_EDI, UC_X86_REG_EIP
 
+import check_world_check_026g as world_check
 import patch_026g as base
 
 CONSTRUCT, DESTROY, HASH, DESERIALIZE = 0x324510, 0x324910, 0x325150, 0x324D80
 WRITE, REALLOCATE = 0x7AC10, 0x7AB70
 CALL_REALLOC, CALL_FREE = 0xEB590, 0xEB5B0
 MT_ALLOCATOR = 0xA8001C
+# The imports the arena's code calls on these paths, by their slots, each a
+# stub: its locks ask GetCurrentThreadId, and a load is timed.
+IMPORTED = {
+    0x870118: "b801000000c3",       # GetCurrentThreadId: mov eax,1 / ret
+    0x870090: "31c0c3",             # GetTickCount: xor eax,eax / ret
+    # QueryPerformanceFrequency(&n): mov eax,[esp+4] / mov dword [eax],10000000 / mov dword [eax+4],0 /
+    # mov eax,1 / ret 4
+    0x870150: "8b442404c70080969800c7400400000000b801000000c20400",
+    # QueryPerformanceCounter(&n): mov eax,[esp+4] / and dword [eax],0 / and dword [eax+4],0 / mov eax,1 / ret 4
+    0x870158: "8b44240483200083600400b801000000c20400",
+}
 ITEM_SIZE, PLAYER_SIZE, PLAYERS = 0xC0BCC, 0x9054, 20
 ITEM_TIME, ITEM_CRC = 0xC0BB0, 0xC0BB4
 # Each section: its item's offset, its inline capacity (the mutable_buffer
@@ -81,6 +95,10 @@ class Run:
         for at, size in ((ITEMS, 0x400000), (DATA, 0x100000), (HEAP, HEAP_ROOM), (STACK, STACK_ROOM),
                          (STOP, 0x1000)):
             emu.mem_map(at, size, UC_PROT_ALL)
+        for i, (slot, code) in enumerate(IMPORTED.items()):
+            stub = STOP + 0x40 * (i + 1)
+            emu.mem_write(stub, bytes.fromhex(code))
+            self.word(slot, stub)
         self.heap, self.blocks, self.freed, self.reallocs = HEAP, {}, [], []
         emu.hook_add(UC_HOOK_CODE, self.stub, begin=CALL_REALLOC, end=CALL_REALLOC)
         emu.hook_add(UC_HOOK_CODE, self.stub, begin=CALL_FREE, end=CALL_FREE)
@@ -188,7 +206,9 @@ class Run:
 HANDLER, LOAD, EPILOGUE, CLOSE = 0x27BFF0, 0x2D0B70, 0x27C1E0, 0x27A790
 CODEC_VTABLE = 0x9FAFF4                  # the LZMA2 codec (network_client+4Ch)
 IMPORTS = (0x870048, 0x870108, 0x870040)  # CreateFileA, WriteFile, CloseHandle (patch 87's log)
-CLIENT, GAME, FAKE = 0x45000000, 0x45400000, 0x45500000
+CLIENT, GAME, FAKE, MATCH = 0x45000000, 0x45400000, 0x45500000, 0x45600000
+NETWORK_CLIENT_VTABLE = 0x9FFB14         # +34h match_options: [+1F1C48h] + 0Ch
+TDM_RULE_VTABLE, RESPAWN_RULE_VTABLE = 0xA06CBC, 0xA06D1C
 
 
 def unpack(run, packet):
@@ -196,7 +216,7 @@ def unpack(run, packet):
     the load got, or what stopped it."""
     emu = run.emu
     if not getattr(run, "handler_ready", False):
-        for at, size in ((CLIENT, 0x200000), (GAME, 0x100000), (FAKE, 0x10000)):
+        for at, size in ((CLIENT, 0x200000), (GAME, 0x100000), (FAKE, 0x10000), (MATCH, 0x60000)):
             emu.mem_map(at, size, UC_PROT_ALL)
         vtable, stubs = FAKE + 0x100, FAKE + 0x200
         run.word(FAKE, vtable)
@@ -237,7 +257,16 @@ def unpack(run, packet):
             emu.hook_add(UC_HOOK_CODE, stop, begin=address, end=address)
         run.handler_ready = True
     emu.mem_write(CLIENT, bytes(0x200000))
+    # A live client, its match's options all zero (the world check asks them).
+    run.word(CLIENT, NETWORK_CLIENT_VTABLE)
     run.word(CLIENT + 0x1F1C40, GAME)
+    run.word(CLIENT + 0x1F1C48, MATCH)
+    # The rules of its core (the game's +1F8h), which the world check reads
+    # the match from: a team deathmatch's and the respawn's, three points.
+    core, table, tdm, respawn = GAME + 0x1F8, GAME + 0x1A000, GAME + 0x1B000, GAME + 0x1C000
+    for at, value in ((core + 0x18824, table), (core + 0x18828, table + 8), (table, tdm), (table + 4, respawn),
+                      (tdm, TDM_RULE_VTABLE), (respawn, RESPAWN_RULE_VTABLE), (respawn + 0x194, 3)):
+        run.word(at, value)
     run.word(CLIENT + 0x4C, CODEC_VTABLE)
     run.word(CLIENT + 0x4C + 4, FAKE)
     emu.mem_write(CLIENT + 0x4C + 0x18, bytes([6]))      # the property byte of 0x8000 (0x357DD0)
@@ -356,8 +385,9 @@ def main():
     # A packed 0xE8 of a world past the original's 0x8000 bytes: no players
     # (patch 87's check and the pickup's preparation have nothing to cook),
     # the bullets of some 600 pellets.
-    world = struct.pack("<I", 1000) + body([], [bytes((i * 7 + i // 300) & 0xFF for i in range(0xA000)),
-                                                 b"", b"", b"", b"", b""])
+    sections = world_check.sections(1000)
+    sections[0] = world_check.bullets(600)
+    world = struct.pack("<I", 1000) + body([], sections)
     stream = lzma.compress(world, format=lzma.FORMAT_RAW,
                            filters=[{"id": lzma.FILTER_LZMA2, "dict_size": 0x8000, "preset": 3}])
     packet = bytes([1, 1]) + stream

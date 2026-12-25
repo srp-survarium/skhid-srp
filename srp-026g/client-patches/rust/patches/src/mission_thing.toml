@@ -1,0 +1,42 @@
+# Patch 617: the thing that a mission has carried in both hands, the battery of class 482 (patch 270's cook and rule;
+# docs/notes/client_patch.md). The logic is mission_thing.rs; the rule that says where it is to be is patch 600's. The
+# cook, the rule's slots and its tick come through patch 270's (catch_battery.rs).
+name = "mission_thing"
+patch = 617
+
+# the case's own options, and so its own model, in place of the battery's
+[[hook]]
+site = "cook.battery_path"
+handler = "on_battery_path"
+
+# the hands hold it though no use asked for it
+[[hook]]
+site = "arms_race.may_take"
+handler = "on_may_take"
+order = 1
+
+[[hook]]
+site = "arms_race.may_switch"
+handler = "on_may_switch"
+order = 1
+
+# nobody takes it by a press, and it has no prompt
+[[hook]]
+site = "battery.can_use"
+handler = "on_can_use"
+
+[[hook]]
+site = "battery.use_info"
+handler = "on_use_info"
+
+# no "bring the battery to your base": there are no bases
+[[hook]]
+site = "game_world_ui.bring_to_base"
+handler = "on_bring_to_base"
+order = 2
+
+# its carrier has no mark through walls
+[[hook]]
+site = "player_icons.carrier_mark"
+handler = "on_mark"
+order = 2

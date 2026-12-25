@@ -3,26 +3,50 @@
 
 use std::collections::BTreeMap;
 
+use mission::text::Translated;
 use mission::{Language, Text};
 
 use super::Breach;
 use crate::files::{FileFault, Sources};
+use crate::game::GameData;
 use crate::lists::ROW;
 use crate::read::Given;
-use crate::translations::{has_number, is_translated};
+use crate::shown_text::{DIGITS, forms, letters};
+use crate::translations::is_translated;
 
 /// What players of one language read.
 #[derive(Default)]
 pub(super) struct Tongue {
     /// None: English, which has no table.
     language: Option<Language>,
-    lines: BTreeMap<String, Text>,
+    /// Of each line what may be read: one, or for a line with a number each of its forms.
+    lines: BTreeMap<String, Vec<Text>>,
 }
 
 impl Tongue {
+    /// What is read of this line, the one with the most letters: for a place that counts them.
     pub fn say(&self, english: Text) -> Text {
-        let said = self.lines.get(english.written()).cloned();
-        said.unwrap_or(english)
+        self.longest(english, letters)
+    }
+
+    /// The same, the one that is widest on the screen: for a place that measures it.
+    pub fn widest(&self, english: Text, game: &dyn GameData) -> Text {
+        let width = |form: &Text| {
+            let letters = forms(form).concat();
+            letters
+                .chars()
+                .filter_map(|letter| game.width(letter))
+                .sum::<u32>() as usize
+        };
+        self.longest(english, width)
+    }
+
+    fn longest(&self, english: Text, by: impl Fn(&Text) -> usize) -> Text {
+        let said = self
+            .lines
+            .get(english.written())
+            .and_then(|said| said.iter().max_by_key(|form| by(form)));
+        said.cloned().unwrap_or(english)
     }
 
     /// A breach of a screen's rule as it is told: with the language in whose lines it is.
@@ -53,7 +77,7 @@ impl Tongue {
 /// The languages that have tables, the mission's own rows laid over the shared ones. A line that nobody can read is
 /// told by the tables' rules.
 fn tables(sources: &Sources) -> Vec<Tongue> {
-    let mut tables: BTreeMap<Language, BTreeMap<String, Text>> = BTreeMap::new();
+    let mut tables: BTreeMap<Language, BTreeMap<String, Vec<Text>>> = BTreeMap::new();
     let files = sources.files().iter();
     for file in files.filter(|file| file.checked.block() == "text") {
         let Some(language) = Language::of(file.stem()) else {
@@ -70,12 +94,14 @@ fn tables(sources: &Sources) -> Vec<Tongue> {
     tables.into_iter().map(tongue).collect()
 }
 
-/// The English line of a row and what players read in its place.
-fn said(row: Given) -> Option<(String, Text)> {
+/// The English line of a row and what players may read in its place.
+fn said(row: Given) -> Option<(String, Vec<Text>)> {
     let english: Text = row.one("english");
-    if !is_translated(row) || has_number(&english) {
+    if !is_translated(row) {
         return None;
     }
-    let text = Text::read(&row.at_most_one::<String>("text")?).ok()?;
-    Some((english.written().to_owned(), text))
+    let said = Translated::read(&row.at_most_one::<String>("text")?).ok()?;
+    let shown = said.forms(|_| DIGITS.to_owned()).into_iter();
+    let shown = shown.map(|form| Text::read(&form.replace('|', "\\|")).ok());
+    Some((english.written().to_owned(), shown.collect::<Option<_>>()?))
 }

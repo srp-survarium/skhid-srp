@@ -1,5 +1,6 @@
 use mission::cast::People;
-use mission::{FORM, KEPT_MISSION, Mission, Name, NameKind, Text, TextHash, Unloadable};
+use mission::story::{Deed, Event, Fires, Happening, Step};
+use mission::{FORM, KEPT_MISSION, Mission, Name, NameKind, Seconds, Text, TextHash, Unloadable};
 
 use crate::files::tests::{Game, files};
 use crate::files::{Texts, read};
@@ -45,32 +46,32 @@ fn a_mission_that_breaks_a_rule_is_not_compiled() {
     assert_eq!(compiled(&texts), Err(vec![told.to_owned()]));
 }
 
+/// A match has 19 bodies for one player and 17 for three. The baker, the weaver and the men without a name have theirs from the start, and the villagers
+/// are on the players' side: nobody of the wave of four raiders comes in one of theirs.
+#[test]
+fn a_mission_in_which_somebody_never_gets_a_body_is_not_compiled() {
+    let with = |men: u32| {
+        let mut texts = full_texts();
+        let cast = texts.get_mut("first/cast.kdl").unwrap();
+        *cast = cast.replace("characters 2", &format!("characters {men}"));
+        compiled(&texts).map(drop)
+    };
+    assert_eq!(with(14), Ok(()), "three players leave 17 bodies: the wave has one for its four");
+    for (men, why) in [(17, "a man of 'raiders' in the wave"), (18, "a match has too few bodies for the men who are there from its start")] {
+        let Err(faults) = with(men) else { panic!("{men} are compiled") };
+        let [fault] = &faults[..] else { panic!("{faults:?}") };
+        assert!(fault.starts_with("first/mission.kdl:") && fault.contains(why), "{fault}");
+    }
+}
+
 #[test]
 fn a_file_of_a_kind_that_nothing_plays_yet_is_told_line_by_line() {
     for (path, lines, use_of_it, told) in [
         (
             "things",
-            "thing sack document at=\"bridge\"\ndoor way at=bridge",
+            "thing winch levers at=\"bridge\"\ndoor way at=bridge",
             None,
             vec!["thing", "door"],
-        ),
-        (
-            "remarks",
-            "remark well baker entered {\n    line \"Hm.\"\n}",
-            None,
-            vec!["remark"],
-        ),
-        (
-            "stages/night/chapter",
-            "chapter night {\n}",
-            None,
-            vec!["chapter"],
-        ),
-        (
-            "tracks/jars",
-            "track jars {\n}",
-            Some("track jars on"),
-            vec!["track"],
         ),
         (
             "scenes/talk",
@@ -156,13 +157,20 @@ stage mill {
     on enter=bridge_end {
         win
     }
+    on tripped=gate {
+        hint \"Mind the grass.\"
+    }
 }
 ";
     // No trap lies where another one does or where somebody comes in, whatever is drawn.
     let new = "point well x=9 y=0 z=0\npoint pit x=12 y=0 z=0\n";
     let points = format!("{}{new}", map::tests::POINTS);
     let things = things::tests::THINGS.replace("gate at=\"bridge\"", "gate at=\"well\"");
-    let things = things.replace("at=\"room meeting\"", "at=\"room pit\"");
+    let things = things.replace("at=\"room meeting\"", "at=\"room pit\" told=\"weaver\"");
+    let props = format!(
+        "{}prop pack carried model=\"bottle\"\n",
+        shared::tests::PROPS
+    );
     let profiles = format!(
         "{}profile raider {{\n}}\nprofile scout {{\n}}\n",
         shared::tests::PROFILES
@@ -172,7 +180,7 @@ stage mill {
     let trials = trial::tests::TRIALS.replace("        answer stay\n", "");
     for (path, text) in [
         ("shared/factions.kdl", shared::tests::FACTIONS),
-        ("shared/props.kdl", shared::tests::PROPS),
+        ("shared/props.kdl", &props),
         ("shared/looks.kdl", shared::tests::LOOKS),
         ("shared/profiles.kdl", &profiles),
         ("shared/difficulty.kdl", shared::tests::DIFFICULTIES),
@@ -194,11 +202,46 @@ stage mill {
         ("first/talks/buy.kdl", &talk),
         ("first/encounters/defence.kdl", &encounters),
         ("first/tests/run.kdl", &trials),
+        ("first/remarks.kdl", REMARKS),
         ("first/text/de.tsv", translations::tests::TABLE),
     ] {
         texts.insert(path.to_owned(), text.to_owned());
     }
     texts
+}
+
+#[test]
+fn a_rule_can_wait_for_a_group_to_miss_a_mate_or_find_one_dead() {
+    let mut texts = texts();
+    let stage = texts.get_mut("first/stages/crossing.kdl").unwrap();
+    let rules = "on missing=villagers {\n        set bell_rung 1\n    }\n    on body-found=villagers {\n        set bell_rung 1\n    }\n    on entered {";
+    *stage = stage.replace("on entered {", rules);
+    let mission = compiled(&texts).unwrap();
+    let stage = &mission.stages[&Name::new("crossing").unwrap()];
+    let villagers = Name::new("villagers").unwrap();
+    let on: Vec<_> = stage.rules.iter().map(|rule| rule.on.clone()).collect();
+    for heard in [Happening::Missing(villagers.clone()), Happening::BodyFound(villagers)] {
+        assert!(on.contains(&Event::Happening(heard)), "{on:?}");
+    }
+}
+
+const REMARKS: &str = "format 1
+remark well baker enter=bridge_end again=30 calm=#true {
+    line \"Hm.\"
+    line \"Well.\"
+}
+";
+
+#[test]
+fn a_remark_is_compiled_with_its_event_and_its_lines() {
+    let mission = compiled(&full_texts()).unwrap();
+    let (name, remark) = mission.remarks.first_key_value().expect("the remark");
+    assert_eq!(name.as_str(), "well");
+    assert_eq!(remark.speaker.as_str(), "baker");
+    assert_eq!(remark.fires, Fires::Again(Seconds(30.0)));
+    assert!(remark.calm);
+    let lines: Vec<_> = remark.lines.iter().map(Text::written).collect();
+    assert_eq!(lines, ["Hm.", "Well."]);
 }
 
 #[test]
@@ -394,4 +437,30 @@ fn a_change_of_the_rules_raises_the_form_number() {
         RECORD.trim_end(),
         "write the record anew with SRP_WRITE_RULES=1"
     );
+}
+
+#[test]
+fn a_chapter_is_compiled_with_what_its_stages_share() {
+    let mut texts = texts();
+    let head = texts.get_mut("first/mission.kdl").unwrap();
+    *head = head.replace("stages crossing", "stages crossing barn");
+    let crossing = texts.get_mut("first/stages/crossing.kdl").unwrap();
+    *crossing = crossing.replace("        win\n", "        goto barn\n");
+    for (path, lines) in [
+        ("objectives", "objective light order=1 {\n    goal \"Light it.\"\n}"),
+        ("stages/mill/chapter", "chapter mill {\n    goal light timer=dusk\n    corpses fade=20\n    on entered {\n        end-fight\n    }\n}"),
+        ("stages/mill/barn", "stage barn {\n    on entered {\n        timer dusk 30\n    }\n    on timer=dusk {\n        win\n    }\n}"),
+    ] {
+        texts.insert(format!("first/{path}.kdl"), format!("format 1\n{lines}\n"));
+    }
+    let mission = compiled(&texts).unwrap_or_else(|faults| panic!("{faults:?}"));
+    let name = |word: &str| Name::new(word).unwrap();
+    let chapter = &mission.chapters[&name("mill")];
+    let goal = chapter.goal.as_ref().expect("the chapter's goal");
+    assert_eq!((&goal.objective, goal.timer.as_ref()), (&name("light"), Some(&name("dusk"))));
+    assert_eq!(chapter.corpses, Some(Seconds(20.0)));
+    assert_eq!(chapter.rules[0].steps, [Step::Deed(Deed::EndFight)]);
+    let of_stage = |stage: &str| mission.stages[&name(stage)].chapter.clone();
+    assert_eq!([of_stage("crossing"), of_stage("barn")], [None, Some(name("mill"))]);
+    assert_eq!(Mission::load(&mission.save()), Ok(mission));
 }

@@ -1,7 +1,5 @@
 //! The map as the server's bots know it: the floors that they walk on, the ways between them, what hurts, and what stops a look.
 
-use std::cmp::Reverse;
-use std::collections::BinaryHeap;
 use std::fmt;
 use std::path::{Path, PathBuf};
 
@@ -11,7 +9,7 @@ use mapdata::regions::ShutWalks;
 use mapdata::{Body, DistanceMap, Error, NodeId, RayTree, Vec3, WalkGrid};
 use mission::map::Position;
 use mission_content::Floors;
-use on_foot::links_off_foot;
+use on_foot::{links_off_foot, way_on_foot};
 
 /// A walk grid, with every way that leads from one of its floors, and the zones and the solid things of its map.
 pub struct Walked {
@@ -97,26 +95,9 @@ impl Floors for Walked {
 impl Walked {
     /// The metres of the shortest way without a step that is off foot.
     fn walk(&self, from: NodeId, to: NodeId) -> Option<f64> {
-        /// The open floors are in the order of whole millimetres.
-        const MM: f32 = 1_000.0;
-        let mut metres = vec![f32::INFINITY; self.grid.len()];
-        metres[from as usize] = 0.0;
-        let mut open = BinaryHeap::from([(Reverse(0), from)]);
-        while let Some((_, floor)) = open.pop() {
-            let so_far = metres[floor as usize];
-            if floor == to {
-                return Some(so_far.into());
-            }
-            let steps = self.grid.links(floor).filter(|&(next, _)| !self.off_foot.shut_walk_is(floor, next));
-            for (next, _) in steps {
-                let all = so_far + (self.grid.position(next) - self.grid.position(floor)).length();
-                if all < metres[next as usize] {
-                    metres[next as usize] = all;
-                    open.push((Reverse((all * MM) as u64), next));
-                }
-            }
-        }
-        None
+        let way = way_on_foot(&self.grid, &self.off_foot, from, to, f32::INFINITY, |_| false)?;
+        let steps = way.windows(2).map(|step| (self.grid.position(step[1]) - self.grid.position(step[0])).length());
+        Some(steps.sum::<f32>().into())
     }
 }
 
