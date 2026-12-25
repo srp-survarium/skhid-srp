@@ -676,6 +676,65 @@ fn with_two_at_the_lodge() -> (Mission, usize) {
     (mission, first)
 }
 
+/// The lodge of [`with_two_at_the_lodge`] without the patrol, and the fire 8 m from the door: soon after the start the man at the door is
+/// relieved by the man from the fire. The number of the door's man among the mission's people.
+fn with_a_relieved_door() -> (Mission, usize) {
+    let (mut mission, first) = with_two_at_the_lodge();
+    mission.cast.groups.get_mut(&name("villagers")).expect("villagers").people.truncate(1);
+    mission.map.points.get_mut(&name("log")).expect("a log").position = Position { x: 5.0, y: 0.0, z: 8.0 };
+    let lodge = mission.map.sites.get_mut(&name("lodge")).expect("a lodge");
+    lodge.reliefs[0].every = Span { low: 35.0, high: 35.0 };
+    (mission, first - 1)
+}
+
+/// Where the door and the fire of [`with_a_relieved_door`] are, east and north.
+const DOOR: (f64, f64) = (5.0, 0.0);
+const FIRE: (f64, f64) = (5.0, 8.0);
+
+fn is_posted_at(bench: &Bench, man: usize, (east, north): (f64, f64)) -> bool {
+    bench.game().post_of(man).is_some_and(|spot| (spot.x - east).hypot(spot.z - north) < 2.5)
+}
+
+/// The match of [`with_a_relieved_door`] as the man from the fire has set out, and is shown where he is to stand beside the door's man, who
+/// is at his spot. The player is dead. With it the number of the door's man among the mission's people, and the two men's places.
+fn the_fires_man_comes_to_the_door() -> (Bench, usize, [u8; 2]) {
+    let (mission, first) = with_a_relieved_door();
+    let mut bench = patrol_bench(mission, open_floor());
+    let places = [first + 1, first + 2].map(|place| u8::try_from(place).expect("a place"));
+    assert!(bench.until(3_000, |bench| places.iter().all(|place| bench.clients[0].entered().contains(place)) && plays(bench)));
+    show(&mut bench, 0, None);
+    bench.run(3_000);
+    let [at_door, at_fire] = [first, first + 1].map(|man| bench.game().post_of(man).expect("a post"));
+    show_at(&mut bench, places[0], at_door);
+    show_at(&mut bench, places[1], at_fire);
+    assert!(bench.until(60_000, |bench| bench.game().post_of(first + 1) != Some(at_fire)), "nobody sets out to the door");
+    let beside = bench.game().post_of(first + 1).expect("a spot beside him");
+    show_at(&mut bench, places[1], beside);
+    (bench, first, places)
+}
+
+/// The man from the fire comes to the door, they stand together, and the two have changed posts. Nobody takes it for trouble.
+#[test]
+fn the_door_is_relieved_by_the_man_from_the_fire() {
+    let (mut bench, first, [_, fire]) = the_fires_man_comes_to_the_door();
+    let have_changed = |bench: &Bench| is_posted_at(bench, first + 1, DOOR) && is_posted_at(bench, first, FIRE);
+    assert!(bench.until(20_000, have_changed), "the post does not change hands");
+    assert!(calm_and_commands(&bench, fire).0);
+    bench.assert_no_faults();
+}
+
+/// The door's man is killed before the other is there, and nobody has seen it: the other comes all the same, gets no answer from him,
+/// and the group stands on guard. The post does not change hands.
+#[test]
+fn who_comes_to_relieve_a_dead_man_misses_him_and_takes_no_post_from_him() {
+    let (mut bench, first, [door, fire]) = the_fires_man_comes_to_the_door();
+    show(&mut bench, door.into(), None);
+    assert!(bench.until(20_000, |bench| !calm_and_commands(bench, fire).0), "the group does not learn of it");
+    bench.run(10_000);
+    assert!(is_posted_at(&bench, first, DOOR));
+    bench.assert_no_faults();
+}
+
 /// The player stands on every side of the man at the bridge by turns, 4 m from him.
 fn is_seen_from_the_bridge(bench: &mut Bench, man: usize) {
     let [x, y, z] = bridge();

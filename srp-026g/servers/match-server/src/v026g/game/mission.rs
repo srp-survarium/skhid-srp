@@ -36,7 +36,7 @@ use crate::v026g::shown::{Body, Shown};
 const AT_POST_M: f32 = 1.5;
 /// So near to the holder of a round the man who relieves him has come.
 const MEET_M: f32 = 3.5;
-/// And no higher or lower than this.
+/// And no higher or lower than this: there, and at a spot of his own.
 const MEET_HEIGHT_M: f32 = 2.0;
 
 /// The people of a mission, each told by his place in its list ([`::mission::cast::Cast::men`]).
@@ -455,7 +455,7 @@ impl People {
         let has_come = |one: usize, other: usize, site: &Name, post: &Name| {
             let Some(here) = feet(one) else { return false };
             if let Some(spot) = stands_at[one] {
-                return here.distance_xz(spot) <= AT_POST_M;
+                return here.distance_xz(spot) <= AT_POST_M && (here.y - spot.y).abs() <= MEET_HEIGHT_M;
             }
             let is_near = |there: Vec3| here.distance_xz(there) <= MEET_M && (here.y - there.y).abs() <= MEET_HEIGHT_M;
             if let Some(there) = feet(other).filter(|_| is_alive(other)) {
