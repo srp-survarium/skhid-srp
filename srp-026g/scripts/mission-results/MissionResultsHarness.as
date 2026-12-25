@@ -50,6 +50,7 @@ package
       private var loader:Loader = new Loader();
       private var domain:ApplicationDomain;
       private var screen:*;
+      private var hold:Sprite;
       private var frames:int = 0;
       private var report:Object;
       private var asked:Array = [];
@@ -156,7 +157,7 @@ package
          screen = this.create("SrvVictoryScreenReskin");
          // as the lobby does (LobbyMenu): prepare() hides it
          screen.registerHintRenderer(this.create("InventoryItemHint"));
-         var hold:Sprite = new Sprite();
+         hold = new Sprite();
          hold.x = (1920 - 1199 * SCALE) / 2;
          hold.y = 40;
          addChild(hold);
@@ -261,6 +262,13 @@ package
             tasks:[task(1,0,words.scout),task(1,0,words.camp),task(0,2,words.walk),task(0,0,words.hold)]};
       }
 
+      // A player who left before the verdict: the tasks as they stood, no reason.
+      private function left() : Object
+      {
+         return {head:[words.courier,map,"1","0","","412","0","2","0","3"],
+            tasks:[task(1,0,words.scout),task(0,0,words.camp),task(0,0,words.walk),task(0,0,words.hold)]};
+      }
+
       // Ten tasks, more than the column has rows.
       private function many() : Object
       {
@@ -327,12 +335,13 @@ package
       private function draw(name:String) : void
       {
          var cases:Object = {won:this.won,lost:this.lost,more:this.many,long:this.long,under:this.under,
-            undermany:this.underMany,donelost:this.doneLost,label:this.label};
+            undermany:this.underMany,donelost:this.doneLost,label:this.label,left:this.left};
          // the won page with both found stashes opened
          var opened:Boolean = name == "opened";
          name = opened ? "won" : name;
          report = cases[name] != null ? cases[name]() : null;
-         this.results(name == "won" || name == "more");
+         // `team`: a match of teams that no side won, the game's own screen
+         this.results(name == "won" || name == "more",name == "team" ? 4 : 200);
          if(opened)
          {
             for each(var cover:Sprite in this.covers())
@@ -458,8 +467,46 @@ package
          return out;
       }
 
+      // The screen of a match that is no mission's holds nothing of the movie's own drawing: its plate says
+      // the match's end in the player's language. Opened and closed, with nothing of a mission ever drawn.
+      private function others() : void
+      {
+         report = null;
+         for each(var language:String in ["ukrainian","russian","english"])
+         {
+            this.speak(language);
+            var wrong:Array = [];
+            // every mode of GameMode but the mission's
+            for each(var mode:int in [2,3,4,5,6,8,12,13,19,20,21])
+            {
+               for each(var won:Boolean in [false,true])
+               {
+                  try
+                  {
+                     this.results(won,mode);
+                     if(screen.victoryPlate.textField.text != game[won ? "victory" : "defeat"] || !screen.totalScore.visible
+                        || screen.mission.parent != null)
+                     {
+                        wrong.push("mode " + mode + (won ? " won" : " not won") + ": " + screen.victoryPlate.textField.text);
+                     }
+                     screen.closeWindow();
+                     hold.addChild(screen);
+                  }
+                  catch(error:Error)
+                  {
+                     wrong.push("mode " + mode + (won ? " won: " : " not won: ") + error);
+                  }
+               }
+            }
+            this.expect(language + ": every other match's screen is its own" + (wrong.length > 0 ? ": " + wrong.join("; ") : ""),
+               wrong.length == 0);
+         }
+         this.speak("english");
+      }
+
       private function check() : void
       {
+         this.others();
          this.draw("more");
          this.expect("the screen asks for its match's report",asked.length == 1 && asked[0] == 4242);
          this.expectWords("many tasks: the oldest done in one row, the two latest named",["MISSION","Dead City","Objectives",
@@ -552,7 +599,7 @@ package
          {
             this.speak(language);
             var found:Array = [];
-            for each(var name:String in ["won","lost","more","long","under","undermany","donelost"])
+            for each(var name:String in ["won","lost","left","more","long","under","undermany","donelost"])
             {
                this.draw(name);
                for each(var fault:String in this.faults())

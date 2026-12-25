@@ -139,7 +139,12 @@ package survarium.controls
          {
             parent.removeChild(this);
          }
-         this.removeChildren();
+         // (Scaleform's removeChildren throws on an empty container, and the screen closes this part before
+         // every match's results: one at a time)
+         while(this.numChildren > 0)
+         {
+            this.removeChildAt(0);
+         }
       }
 
       private function draw(screen:VictoryScreen) : void
