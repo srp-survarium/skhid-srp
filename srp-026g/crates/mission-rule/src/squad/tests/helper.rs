@@ -26,13 +26,26 @@ fn clips(game: &Game) -> [Option<SquadClip>; 2] {
 fn the_helper_kneels_from_the_key_and_the_lie_ends_with_the_bar() {
     let mut game = helping();
     let began = game.now;
+    let fell = began - 50;
     let mate = Engaged::Helps { fallen: place(FALLEN), since: began };
     assert_eq!(game.rule.engaged(place(MATE)), Some(mate));
-    assert_eq!(game.rule.clip(place(FALLEN), game.now), Some((SquadClip::Helped, began)));
+    assert_eq!(game.rule.clip(place(FALLEN), game.now), Some((SquadClip::Fall, fell)), "the key does not cut the fall");
     assert_eq!(game.rule.clip(place(MATE), game.now), Some((SquadClip::Kneel, began)));
+    game.after(SquadClip::Fall.ms() - 50, [FALLEN]);
+    assert_eq!(game.rule.clip(place(FALLEN), game.now), Some((SquadClip::Helped, began)));
     game.player(MATE).uses = None;
     game.step(MATE);
     assert_eq!((game.rule.engaged(place(MATE)), clips(&game)), (None, [Some(SquadClip::Lie), None]));
+}
+
+#[test]
+fn a_key_let_go_during_the_fall_leaves_the_fall_as_it_was() {
+    let mut game = helping();
+    let fell = game.now - 50;
+    game.player(MATE).uses = None;
+    game.step(MATE);
+    assert_eq!((game.rule.engaged(place(MATE)), clips(&game)), (None, [Some(SquadClip::Fall), None]));
+    assert_eq!(game.rule.clip(place(FALLEN), game.now), Some((SquadClip::Fall, fell)));
 }
 
 #[test]
