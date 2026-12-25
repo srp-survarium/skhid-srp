@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::condition::Condition;
-use crate::names::{Asks, NameKind};
+use crate::names::{Asks, NameKind, all};
 use crate::story::Step;
 use crate::words::{OnDead, OnFight};
 use crate::{Metres, Name, Seconds, Speaker, Text};
