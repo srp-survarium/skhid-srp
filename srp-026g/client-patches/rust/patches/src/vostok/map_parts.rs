@@ -122,12 +122,6 @@ impl MapParts {
     }
 }
 
-impl Default for MapParts {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
 /// m_collisionFlags' CF_STATIC_OBJECT.
 const STATIC_OBJECT: u32 = 1;
 
