@@ -2078,6 +2078,11 @@ impl Running {
         matches!(self, Self::Sentry(_) | Self::Round(_))
     }
 
+    /// Whether a man does this on his feet: his duty, which he has only while nothing is wrong (`drive/on_foot.rs`).
+    pub(super) fn goes_on_foot(&self) -> bool {
+        matches!(self, Self::Sentry(_) | Self::Round(_) | Self::Follow(_) | Self::Lead(_))
+    }
+
     /// [Research] Whether this is a Capture still walking to its stand or watch spot, the bot at `feet`
     /// (`capture::arriving`).
     pub(super) fn capture_arriving(&self, feet: Vec3) -> bool {
