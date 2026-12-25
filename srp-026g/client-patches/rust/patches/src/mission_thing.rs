@@ -19,7 +19,7 @@ use crate::vostok::log::{self, Piece::{Dec, Text}};
 use crate::vostok::world::Player;
 use crate::vostok::{
     Context, Flow, Lock, MissionThingOnBringToBaseExit, MissionThingOnCanUseExit, MissionThingOnMarkExit,
-    MissionThingOnMaySwitchExit, MissionThingOnMayTakeExit, MissionThingOnUseInfoExit, mission_thing as engine,
+    MissionThingOnMaySwitchExit, MissionThingOnMayTakeExit, MissionThingOnUseInfoExit, NoExit, mission_thing as engine,
 };
 
 /// How far over a point or a man's feet it is put: it falls onto the floor (a pick, by look).
@@ -99,6 +99,20 @@ fn near(at: [f32; 3], point: [f32; 3]) -> bool {
 
 fn lifted([x, y, z]: [f32; 3]) -> [f32; 3] {
     [x, y + LIFT, z]
+}
+
+// ---- the look -------------------------------------------------------------------
+
+/// The options of the thing a mission has carried: the battery's, with the case for its models. The server goes by the
+/// battery's own for its body in the world, which these keep.
+const OPTIONS: &core::ffi::CStr = c"gameplay/victory_items/carried.options";
+
+/// The cook is about to ask for the batteries of a mission: it asks for the carried thing's options.
+pub fn on_battery_path(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    if mission_rule::running(ctx.thread()) {
+        engine::ask_for(ctx, OPTIONS);
+    }
+    Flow::Continue
 }
 
 // ---- the cook and the rule's slots (handed over by patch 270) ------------------
