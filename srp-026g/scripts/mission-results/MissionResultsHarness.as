@@ -1,5 +1,7 @@
 package
 {
+   import flash.display.Bitmap;
+   import flash.display.BitmapData;
    import flash.display.DisplayObject;
    import flash.display.DisplayObjectContainer;
    import flash.display.Loader;
@@ -360,7 +362,11 @@ package
          var wrong:Array = [];
          for(var i:int = 0; i < found.length; i++)
          {
-            var drawn:Rectangle = DisplayObject(found[i]).getBounds(found[i].parent);
+            // where the picture's own pixels are drawn, read back from the sheet (Ruffle gives them)
+            var bitmap:Bitmap = Sprite(found[i]).getChildAt(0) as Bitmap;
+            var seen:Rectangle = seenPixels(bitmap.bitmapData);
+            var drawn:Rectangle = new Rectangle(bitmap.x + seen.x * bitmap.scaleX,bitmap.y + seen.y * bitmap.scaleY,
+               seen.width * bitmap.scaleX,seen.height * bitmap.scaleY);
             if(Math.abs(drawn.x + drawn.width / 2 - 259 - i * 126) > 1 || Math.abs(drawn.y + drawn.height / 2 - 605) > 1
                || Math.sqrt(drawn.width * drawn.width + drawn.height * drawn.height) > 74)
             {
@@ -369,6 +375,24 @@ package
          }
          this.expect(what + ": three pictures, each in the middle of its round and inside it" +
             (wrong.length > 0 ? ": " + wrong.join("; ") : ""),found.length == 3 && wrong.length == 0);
+      }
+
+      // The box of the pixels of a cell that are more than a shadow's edge.
+      private static function seenPixels(cell:BitmapData) : Rectangle
+      {
+         var box:Rectangle = null;
+         for(var x:int = 0; x < cell.width; x++)
+         {
+            for(var y:int = 0; y < cell.height; y++)
+            {
+               if(cell.getPixel32(x,y) >>> 24 > 40)
+               {
+                  var pixel:Rectangle = new Rectangle(x,y,1,1);
+                  box = box == null ? pixel : box.union(pixel);
+               }
+            }
+         }
+         return box;
       }
 
       private function pictures(box:DisplayObjectContainer, out:Array) : void

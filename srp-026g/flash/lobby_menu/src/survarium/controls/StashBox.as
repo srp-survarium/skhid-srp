@@ -1,5 +1,6 @@
 package survarium.controls
 {
+   import survarium.data.IconContainer;
    import flash.display.Bitmap;
    import flash.display.BitmapData;
    import flash.display.DisplayObject;
@@ -32,6 +33,8 @@ package survarium.controls
       // A slot's round: how far its middle is from where the slot is placed.
       private static const ROUND:Number = 37;
       private static const PICTURE_MARGIN:Number = 2;
+      // A small picture is not blown up past the sheet's own pixels on a 1080p screen.
+      private static const PICTURE_LARGEST:Number = 0.75;
       private static const UNDER:Number = 75;
       private static const NAME_WIDE:Number = 120;
       // A name too long for its slot goes down to letters of this size before its end is cut.
@@ -111,18 +114,23 @@ package survarium.controls
          });
       }
 
-      // An icon's cell in the middle of the round at `x`, `y`, so large that its corners stay PICTURE_MARGIN
-      // inside the round's edge: nothing in it can stick out. The cell is measured, not the picture in it,
-      // whose pixels the game does not give back; pictures lie in the middle of their cells, and a long gun
-      // fills the width.
-      // Presses and the hint go through it to the slot.
+      // An icon's picture in the middle of the round at `x`, `y`, so large that the corners of its box stay
+      // PICTURE_MARGIN inside the round's edge: nothing of it can stick out. Where the picture lies in its cell
+      // StashPictures knows, the game not giving its pixels back; a picture it does not know takes the whole
+      // cell. Presses and the hint go through it to the slot.
       private static function inRound(cell:BitmapData, x:Number, y:Number) : Sprite
       {
+         var found:Object = IconContainer.locate(cell);
+         var box:Rectangle = found != null ? StashPictures.box(found.name,found.icon) : null;
+         if(box == null)
+         {
+            box = cell.rect;
+         }
          var picture:Bitmap = new Bitmap(cell,"auto",true);
-         var diagonal:Number = Math.sqrt(cell.width * cell.width + cell.height * cell.height);
-         picture.scaleX = picture.scaleY = 2 * (ROUND - PICTURE_MARGIN) / diagonal;
-         picture.x = x - picture.width / 2;
-         picture.y = y - picture.height / 2;
+         var diagonal:Number = Math.sqrt(box.width * box.width + box.height * box.height);
+         picture.scaleX = picture.scaleY = Math.min(PICTURE_LARGEST,2 * (ROUND - PICTURE_MARGIN) / diagonal);
+         picture.x = x - (box.x + box.width / 2) * picture.scaleX;
+         picture.y = y - (box.y + box.height / 2) * picture.scaleY;
          var holder:Sprite = new Sprite();
          holder.name = "stashPicture";
          holder.mouseEnabled = holder.mouseChildren = false;
