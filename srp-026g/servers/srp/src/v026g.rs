@@ -177,6 +177,8 @@ pub fn match_setup(setup: lobby::MatchSetup) -> (session::QueuePool, matches::Ma
                 profile: player.profile,
                 bot: player.bot,
                 driven: player.driven,
+                language: player.language,
+                called: player.called,
             })
             .collect(),
         // The game's own weights: the ones the rewards are counted
@@ -213,6 +215,8 @@ impl MatchHost for RegistryHost {
                 profile: player.profile,
                 bot: player.bot,
                 driven: player.driven,
+                language: player.language,
+                called: player.called,
             })
             .collect();
         self.0.join_running_group(match_id, players).is_ok()
