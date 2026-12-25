@@ -368,3 +368,26 @@ fn only_a_waiting_missions_room_invites() {
     create_in_one(&mut world, carol, &create.text());
     assert_eq!(rows(&mut world, carol, ROOM_INVITEES, 1), ["S1;H;0"]);
 }
+
+/// A game that asked for the missions in a language reads the names of the mission's people in it, in the match too: the
+/// lobby hands the match each player's language and what each of the men is called in the languages of the mission.
+#[test]
+fn a_match_is_told_each_players_language_and_what_the_missions_people_are_called_in_it() {
+    let mut mission = a_mission();
+    let line = |written: &str| Translated::read(written).expect("a line");
+    let ukrainian = [("Wren".to_owned(), line("Воловець"))].into();
+    let russian = [("Wren".to_owned(), line("Крапивник"))].into();
+    mission.translations = [(Language::Ukrainian, ukrainian), (Language::Russian, russian)].into();
+    let (mut world, map, _) = with_a_mission(&mission);
+    let members = room(&mut world, &["Alice", "Bob", "Carol"], None, map);
+    for (&member, language) in members.iter().zip(["uk", "ru", "en"]) {
+        create_in_one(&mut world, member, &format!("S1M;L;{language}"));
+    }
+    let (_, setup) = start(&mut world, members[0]).expect("a match");
+    let (humans, men) = setup.players.split_at(members.len());
+    let read: Vec<_> = humans.iter().map(|human| human.language).collect();
+    assert_eq!(read, [Some(Language::Ukrainian), Some(Language::Russian), None]);
+    assert_eq!(men[0].profile.name, "Wren", "the name that the match's records keep");
+    assert_eq!(men[0].called, [(Language::Russian, "Крапивник".to_owned()), (Language::Ukrainian, "Воловець".to_owned())].into());
+    assert!(men[1].called.is_empty(), "nobody has translated the guard");
+}
