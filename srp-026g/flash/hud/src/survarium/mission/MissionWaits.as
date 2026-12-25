@@ -124,7 +124,7 @@ package survarium.mission
          {
             return keyWord(LocalizationData.getName("st_srp_hud_call_unbound"),TEXT_AT);
          }
-         var words:Array = LocalizationData.getName("st_srp_hud_call_hold").split("%1$s");
+         var words:Array = MissionLetters.around(LocalizationData.getName("st_srp_hud_call_hold"));
          _caps.graphics.clear();
          addChild(_caps);
          var at:Number = TEXT_AT;
@@ -140,7 +140,7 @@ package survarium.mission
          _caps.graphics.drawRect(Math.round(at - 5),KEY_LINE + 1,cap.width + 10,KEY_HIGH);
          _caps.graphics.endFill();
          at += cap.width + 13;
-         return words.length > 1 && words[1].length > 0 ? keyWord(words[1],at) : at - 13;
+         return words[1].length > 0 ? keyWord(words[1],at) : at - 13;
       }
 
       // A part of the key's line from `at`, without the spaces around the key; gives where it ends.
