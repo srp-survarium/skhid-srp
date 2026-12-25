@@ -4,7 +4,7 @@
 
 use core::ffi::CStr;
 
-use ::mission_rule::{DOORS, Door, DoorRow, doors};
+use ::mission_rule::{DOORS, Door, doors};
 
 use crate::mission_rule::with_rule;
 use crate::vostok::artefact_hunt::ArtefactScene;
