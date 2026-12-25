@@ -414,11 +414,12 @@ pub(crate) fn say(reader: &mut Reader, line: Given) -> Said {
         percent: share.one("p"),
         steps: steps(reader, share.block()),
     });
+    let shares = shares.collect();
     Said {
         speaker: reader.one(line, "a"),
         line: line.one("t"),
         gesture: gesture.map(|gesture| Gesturing { gesture, at }),
-        shares: shares.collect(),
+        shares,
     }
 }
 
