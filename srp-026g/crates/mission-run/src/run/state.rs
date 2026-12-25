@@ -10,7 +10,7 @@ use super::live::{Clock, RuleAt};
 use super::pressure::Running;
 
 /// All that the story remembers. Every time in it is counted from the mission's start.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct State {
     /// The last round's.
     pub time: Duration,
