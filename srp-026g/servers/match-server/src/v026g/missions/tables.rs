@@ -34,7 +34,7 @@ use mission_rule::{
 };
 use survarium::v026g::match_msgs::static_info::MatchProfile;
 
-use super::{bots, motions, scenery, shots};
+use super::{bots, motions, scenery};
 
 /// What a man of this shown name goes by, as the mission's files write it. None: a game cannot keep it.
 fn name_of(mission: &Mission, shown_name: &Name) -> Option<ShownName> {
@@ -205,7 +205,10 @@ pub fn tables_of(mission: &Drawn, wardrobe: &Wardrobe) -> Result<Tables, Unfit> 
     let tables = tables.with_doors(&doors).ok_or(Unfit::Doors(doors.len()))?;
     let motions = motions::rows_of(mission);
     let tables = tables.with_motions(&motions).ok_or(Unfit::Motions(motions.len()))?;
-    let shots = shots::rows_of(mission, &mission.cutscenes).map_err(|name| Unfit::Shot(name.clone()))?;
+    let first_camera = runs(mission).count() * run_rows(mission) + mission.map.points.len();
+    let of_point = |name: &Name| row_at(mission, name);
+    let shots = mission_shots::rows_of(&mission.map, &mission.doors, of_point, first_camera, &mission.cutscenes)
+        .map_err(|name| Unfit::Shot(name.clone()))?;
     tables.with_shots(&shots).ok_or(Unfit::Shots(shots.len()))
 }
 

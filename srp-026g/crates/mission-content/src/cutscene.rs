@@ -48,7 +48,7 @@ fn needs(line: Given) -> Needs {
 /// None: the shot does not name one way for its camera.
 fn shot(reader: &mut Reader, line: Given) -> Option<Shot> {
     let eye = eye(reader, line);
-    let look = looked_at(reader, line);
+    let look = look(reader, line);
     let is_told_what_to_look_at = match &eye {
         Some(Eye::Along(_)) => look.is_some(),
         // A close shot looks at its man, and no other place can be asked of it.
@@ -68,13 +68,12 @@ fn shot(reader: &mut Reader, line: Given) -> Option<Shot> {
     })
 }
 
-/// What the shot looks at. A camera has no human of its own, so it cannot be told to look at the nearest one.
-fn looked_at(reader: &mut Reader, line: Given) -> Option<Spot> {
+/// What `look-at` names. It is a place: the nearest player is none that a camera can be set on beforehand.
+fn look(reader: &mut Reader, line: Given) -> Option<Spot> {
     match reader.at_most_one(line, "look-at")? {
         Whereabouts::At(spot) => Some(spot),
         Whereabouts::NearestHuman => {
-            let form = Unfit::NotYet("look-at=nearest-human".to_owned());
-            reader.fault(Fault::new(line.node.line, form));
+            reader.fault(Fault::new(line.node.line, Unfit::ShotLook));
             None
         }
     }

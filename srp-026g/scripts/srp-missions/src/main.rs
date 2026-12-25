@@ -4,6 +4,7 @@ mod check;
 mod folder;
 mod game;
 mod given;
+mod pictures;
 mod proof;
 mod reach;
 mod refusal;
@@ -16,6 +17,7 @@ use std::process::ExitCode;
 use clap::{Parser, Subcommand};
 
 use crate::given::Given;
+use crate::pictures::Drawing;
 use crate::refusal::Refusal;
 
 #[derive(Parser)]
@@ -51,6 +53,20 @@ enum Command {
         #[arg(long, value_name = "FILE")]
         map: PathBuf,
     },
+    /// Draws three pictures of each shot of the mission's short scenes, without the game.
+    Preview {
+        #[command(flatten)]
+        given: Given,
+        #[command(flatten)]
+        drawing: Drawing,
+    },
+    /// Draws a film of each of the mission's short scenes, without the game.
+    Film {
+        #[command(flatten)]
+        given: Given,
+        #[command(flatten)]
+        drawing: Drawing,
+    },
 }
 
 fn main() -> ExitCode {
@@ -85,5 +101,7 @@ fn run(command: &Command) -> Result<String, Refusal> {
             let remarks = remarks.iter().map(|remark| format!("to know: {remark}"));
             Ok(std::iter::once(good).chain(remarks).collect::<Vec<_>>().join("\n"))
         }
+        Command::Preview { given, drawing } => pictures::draw(given, drawing, false),
+        Command::Film { given, drawing } => pictures::draw(given, drawing, true),
     }
 }

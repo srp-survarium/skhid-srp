@@ -1,5 +1,5 @@
-//! The short scenes of a mission as the match's games show them: the rows of its table of shots ([`mission_rule::Shot`]),
-//! one for each shot of each scene in the order of the scenes' names, and what a command says of the row that is shown.
+//! The short scenes of a mission as the match's games show them: what a command says of the row of the table of shots
+//! ([`mission_shots::rows_of`]) that is shown.
 
 #[cfg(test)]
 mod tests;
@@ -8,82 +8,12 @@ use std::collections::BTreeMap;
 use std::time::Duration;
 
 use ::mission::cast::Cast;
-use ::mission::cutscene::{Cutscene, Eye, Shot};
-use ::mission::words::CamSide;
-use ::mission::{Metres, Mission, Name, Spot};
-use mission_rule::{Beside, Height, Lasts, Lens, Look, Men, Place, ShotRow, Showing, View, Way};
+use ::mission::cutscene::{Cutscene, Eye};
+use ::mission::{Name, Spot};
+use mission_rule::{Lasts, Men, Place, ShotRow, Showing, View};
 use mission_run::run::Camera;
 
 use super::MenInPlaces;
-
-/// Where the camera that keeps by a man stands where the file says nothing: so far from him, and so high.
-const BACK_M: f32 = 3.0;
-const UP_M: f32 = 1.6;
-/// A close shot's camera: before his face and a little aside, at the height of his eyes.
-const CLOSE_AHEAD_M: f32 = 1.2;
-const CLOSE_RIGHT_M: f32 = 0.3;
-const EYES_M: f32 = 1.65;
-/// So high on a man a camera looks that is told to look at him.
-const CHEST_M: f32 = 1.5;
-
-/// The rows of the table of shots. Err: the scene that has a shot that no match can show.
-pub(super) fn rows_of<'a>(
-    mission: &Mission,
-    cutscenes: &'a BTreeMap<Name, Cutscene>,
-) -> Result<Vec<mission_rule::Shot>, &'a Name> {
-    let shots = cutscenes.iter().flat_map(|(name, cutscene)| cutscene.shots.iter().map(move |shot| (name, shot)));
-    shots.map(|(name, shot)| row(mission, shot).ok_or(name)).collect()
-}
-
-/// None: it asks what no row can say.
-fn row(mission: &Mission, shot: &Shot) -> Option<mission_rule::Shot> {
-    let man = |height| Height::of(height).map(Look::AtMan);
-    let place = |point| super::row_at(mission, point).map(Look::At);
-    let metres = |said: Option<Metres>, usual: f32| said.map_or(usual, |metres| metres.0 as f32);
-    let (eye, look_unless_told) = match &shot.eye {
-        Eye::Along(cameras) => {
-            let rows = cameras.iter().map(|camera| super::camera_row_at(mission, camera)).collect::<Option<Vec<_>>>()?;
-            (mission_rule::Eye::On(Way::through(&rows)?), None)
-        }
-        Eye::With { who: _, side, back, up } => {
-            let back = metres(*back, BACK_M);
-            let (ahead, right) = match side {
-                CamSide::Behind => (-back, 0.0),
-                CamSide::Before => (back, 0.0),
-                CamSide::Beside => (0.0, back),
-            };
-            let by = Beside::of(ahead, right, Height::of(metres(*up, UP_M))?)?;
-            (mission_rule::Eye::By(by), man(CHEST_M))
-        }
-        Eye::Close(_) => {
-            let by = Beside::of(CLOSE_AHEAD_M, CLOSE_RIGHT_M, Height::of(EYES_M)?)?;
-            (mission_rule::Eye::By(by), man(EYES_M))
-        }
-    };
-    let look = match &shot.look {
-        Some(Spot::Character(_)) => man(CHEST_M)?,
-        Some(Spot::Point(point)) => place(point)?,
-        Some(Spot::Crate(name)) => place(mission.map.crates.get(name)?)?,
-        Some(Spot::Door(name)) => place(&mission.doors[name].at)?,
-        // Where a thing lies is each run's own.
-        Some(Spot::Thing(_)) => return None,
-        None => look_unless_told?,
-    };
-    let from = match &shot.eye {
-        Eye::Along(cameras) => cameras.first().and_then(|camera| mission.map.cameras[camera].field_of_view),
-        Eye::With { .. } | Eye::Close(_) => None,
-    };
-    let lens = |degrees: f64| Lens::new(degrees.round() as u8);
-    let from = match from {
-        Some(degrees) => lens(degrees.0)?,
-        None => mission_rule::Shot::default().lens[0],
-    };
-    let to = match shot.zoom {
-        Some(degrees) => lens(degrees.0)?,
-        None => from,
-    };
-    Some(mission_rule::Shot { eye, look, lens: [from, to] })
-}
 
 /// Who is who in a match.
 pub(crate) struct Meant<'a> {

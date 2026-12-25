@@ -1,8 +1,10 @@
-use ::mission::map::{Camera as Point, Position};
+use ::mission::cutscene::Shot;
 use ::mission::story::Step;
-use ::mission::{Degrees, Mission, Seconds, kept_mission};
+use ::mission::words::CamSide;
+use ::mission::{Mission, Seconds, kept_mission};
+use mission_shots::rows_of;
 
-use mission_rule::PointRow;
+use mission_rule::{Lens, PointRow, Way};
 
 use super::*;
 
@@ -29,20 +31,16 @@ fn cutscene(shots: Vec<Shot>) -> Cutscene {
     }
 }
 
-/// The kept mission with two camera points, and one of its characters.
+/// The kept mission and one of its characters.
 fn mission() -> (Mission, Name) {
-    let mut mission = kept_mission();
-    for (camera, x, fov) in [("loft", 1.0, Some(Degrees(40.0))), ("yard", 2.0, None)] {
-        let position = Position { x, y: 3.0, z: 0.0 };
-        mission.map.cameras.insert(name(camera), Point { position, field_of_view: fov });
-    }
+    let mission = kept_mission();
     let men = mission.cast.men();
     let who = men.iter().find_map(|man| man.character).expect("a character").name.clone();
     (mission, who)
 }
 
 #[test]
-fn each_shot_of_each_scene_has_a_row_in_the_order_of_the_scenes_names() {
+fn a_command_says_the_row_of_the_shot_and_the_men_it_is_taken_by() {
     let (mission, who) = mission();
     let point = mission.map.points.keys().next().unwrap().clone();
     let glide = Eye::Along(vec![name("loft"), name("yard")]);
@@ -51,7 +49,11 @@ fn each_shot_of_each_scene_has_a_row_in_the_order_of_the_scenes_names() {
         (name("second"), cutscene(vec![shot(Eye::Close(who.clone()), None)])),
         (name("first"), cutscene(vec![shot(glide, Some(Spot::Point(point))), shot(beside, None)])),
     ]);
-    let rows = rows_of(&mission, &cutscenes).expect("rows");
+    // With the rows that the match's tables are made with.
+    let camera = mission.map.cameras.keys().next().unwrap();
+    let first_camera = usize::from(super::super::camera_row_at(&mission, camera).unwrap().get());
+    let of_point = |point: &Name| super::super::row_at(&mission, point);
+    let rows = rows_of(&mission.map, &mission.doors, of_point, first_camera, &cutscenes).expect("rows");
     let [glide, beside, close] = &rows[..] else {
         panic!("{rows:?}");
     };
@@ -106,5 +108,5 @@ fn a_shot_that_no_row_can_say_is_told_by_its_scene() {
     let (mission, _) = mission();
     let nine = Eye::Along(vec![name("loft"); 9]);
     let cutscenes = BTreeMap::from([(name("long"), cutscene(vec![shot(nine, Some(Spot::Point(name("nowhere"))))]))]);
-    assert_eq!(rows_of(&mission, &cutscenes), Err(&name("long")));
+    assert_eq!(rows_of(&mission.map, &mission.doors, |_| None, 0, &cutscenes), Err(&name("long")));
 }
