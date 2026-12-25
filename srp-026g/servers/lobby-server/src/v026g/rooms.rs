@@ -1924,7 +1924,7 @@ impl Core<'_> {
         // back from it): free in the lobby, it goes back to it as Play
         // takes it, whatever the match takes now (`room_late_join`).
         if room.in_match.contains(&who.account_id) {
-            return Ok(self.room_free(who.account_id).map(|_| left()));
+            return Ok(self.room_free(who.account_id).map(|_| if self.room_is_to_take_back(who.account_id) { left() } else { 0 }));
         }
         if self.member_fit(who.account_id) != Fit::Yes {
             return Ok(None);
@@ -2514,6 +2514,27 @@ impl Core<'_> {
         .then_some(addr)
     }
 
+    /// Whether the member is free and its room takes it back to its place in
+    /// the match by itself: not one whom it has sent there in vain
+    /// (`dead_line`), which goes when it asks.
+    fn room_is_to_take_back(&self, account_id: u32) -> bool {
+        let Some(player) = self.room_free(account_id).and_then(|addr| self.player(addr)) else {
+            return false;
+        };
+        let seat = self.store.matchmaking().seat_of_account(account_id);
+        !seat.is_some_and(|(match_id, _)| player.line.has_not_reached(match_id))
+    }
+
+    /// Whether the account's room plays this match with it and takes it back
+    /// there by itself.
+    pub(super) fn room_takes_back(&self, account_id: u32, match_id: u32) -> bool {
+        self.rooms.of(account_id).is_some_and(|room| {
+            matches!(room.stage, Stage::InMatch { match_id: played, .. } if played == match_id)
+                && room.in_match.contains(&account_id)
+                && self.room_is_to_take_back(account_id)
+        })
+    }
+
     /// The member as its room's match takes it as a new place: free in the
     /// lobby, with no place kept in a match, its active kit one Play would
     /// take, its game of the pool. The PvB cooldown only limits starting
@@ -2633,7 +2654,7 @@ impl Core<'_> {
                 room.members
                     .iter()
                     .filter(|&&member| {
-                        !room.in_match.contains(&member) || self.room_free(member).is_some()
+                        !room.in_match.contains(&member) || self.room_is_to_take_back(member)
                     })
                     .copied()
                     .collect::<Vec<_>>()

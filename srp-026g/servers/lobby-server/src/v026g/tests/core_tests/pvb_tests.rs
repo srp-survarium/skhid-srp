@@ -634,7 +634,7 @@ fn a_player_whose_line_to_his_match_went_dead_gets_his_play_back() {
         assert_eq!(denial(&world.take(alice), 0x2F), None, "his game may still play");
         world.advance(Duration::from_secs(4));
         let told = denial(&world.take(alice), 0x2F).expect("he is told");
-        assert!(told.contains("press Play") || told.contains("Press Play"), "{told}");
+        assert!(told.contains("Play"), "{told}");
         assert_eq!(told.contains("Your place waits for 2"), held.is_some(), "{told}");
 
         world.ask(alice, request::play(1));

@@ -979,6 +979,7 @@ impl Core<'_> {
                 if let Some(player) = self.player_mut(addr) {
                     player.queued_since = None;
                     player.in_match = Some(match_id);
+                    player.line.is_sent();
                     player.connect = Some((
                         found,
                         lobby::connect_to_match(
