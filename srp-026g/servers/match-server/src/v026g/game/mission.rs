@@ -27,8 +27,8 @@ use crate::v026g::missions::unseen::{Sight, can_be_at, position, sees};
 use crate::v026g::missions::watch::ToldAFriend;
 use crate::v026g::missions::word::{Friend, FriendWord, Orders};
 use crate::v026g::missions::{
-    APART, Asked, Bodies, Calm, CalmHappens, CalmLook, Entry, Field, Footing, Guards, MenInPlaces, News, OnGuard, Posts, Presence, ReliefLook, Reliefs, Radio, RollCalls,
-    InsideLook, Said, Stands, Wave, bots, comes_to, goes_to, laid_at_the_start, life_at, pairs, posts_at_start, sound_of_bell, spots, starts_at, who_wakes,
+    APART, Asked, Bodies, Calm, CalmHappens, CalmLook, Entry, Field, Footing, Guards, InsideLook, MenInPlaces, News, OnGuard, Posts, Presence, ReliefLook, Reliefs, Radio, RollCalls,
+    Said, Stands, Wave, bots, comes_to, goes_to, laid_at_the_start, life_at, pairs, posts_at_start, sound_of_bell, spots, starts_at, who_wakes,
 };
 use crate::v026g::registry::Formed;
 use crate::v026g::shown::{Body, Shown};
@@ -522,8 +522,8 @@ impl People {
             if !place_of(group[0].0).is_some_and(|place| bots.has_settled_on_guard(place, now)) {
                 continue;
             }
-            let has_come = |man: usize| self.standing.bodies.has_body(man) || self.presence(man) == Presence::Dead;
-            let is_there = |&man: &usize| self.is_free(man) && has_come(man) && place_of(man).is_some_and(|place| bots.is_counted_on(place));
+            let is_awake = |man: usize| self.standing.bodies.asleep().all(|sleeper| sleeper != man);
+            let is_there = |&man: &usize| self.is_free(man) && is_awake(man) && place_of(man).is_some_and(|place| bots.is_counted_on(place));
             let there: Vec<usize> = numbers().filter(is_there).collect();
             let Standing { guards, holders, .. } = &mut self.standing;
             let Some(moved) = guards.take_places(&mission, holders, group[0].1.group, there) else {

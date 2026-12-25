@@ -52,8 +52,9 @@ struct Man<'a> {
 }
 
 impl Guards {
-    /// This group stays on guard, and these are its men; one who sleeps inside is not among them until he has come out. Gives those who have another place or walk another way from now on,
-    /// whoever holds a post before those who are with him. None: nothing has changed since it was asked last.
+    /// This group stays on guard, and these are its men; one who sleeps inside is not among them until he has come out. Gives those who
+    /// have another place or walk another way from now on, whoever holds a post before those who are with him. None: nothing has changed
+    /// since it was asked last.
     pub fn take_places(&mut self, mission: &Mission, posts: &mut Posts, group: &Name, men: Vec<usize>) -> Option<Vec<usize>> {
         if self.men_of.get(group) == Some(&men) {
             return None;
