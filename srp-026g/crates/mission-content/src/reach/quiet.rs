@@ -1,7 +1,7 @@
 //! The quiet way: the guide goes from one stop to the next when no calm man would notice the players on the way. A stretch that a man
 //! sees whichever way he looks and wherever on his round he is has no such moment, and there the guide would wait for ever.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use mission::Name;
 use mission::hand::EYES_M;
@@ -47,8 +47,12 @@ pub(super) fn faults(sources: &Sources, floors: &dyn Floors) -> Vec<FileFault> {
     }
     let watchers = watchers(sources, floors);
     let mut faults = Vec::new();
+    // A stretch that is walked there and back is told once: it is seen or not from either end.
+    let mut looked_at = BTreeSet::new();
     for Leg { file, line, route, from, to } in legs(sources) {
-        if !quiet.contains(&route) {
+        let mut stretch = [from.clone(), to.clone()];
+        stretch.sort();
+        if !quiet.contains(&route) || !looked_at.insert(stretch) {
             continue;
         }
         let [starts, ends] = [&from, &to].map(|point| place(sources, point));
