@@ -35,6 +35,9 @@ mod plans;
 mod remarks;
 mod round;
 mod search;
+#[cfg(test)]
+mod sequence_tests;
+mod sequences;
 mod state;
 #[cfg(test)]
 mod tests;

@@ -255,6 +255,10 @@ pub enum Step {
         to: OnOff,
     },
     Deed(Deed),
+    /// Steps that run one after another beside the rule, some of them waiting: a `do`.
+    Sequence(Vec<Step>),
+    /// So long before the next step of its sequence.
+    Wait(Seconds),
     /// The steps of `then` if this holds as the story comes to them, and otherwise the others.
     If {
         only_if: Condition,
@@ -488,6 +492,9 @@ impl Step {
                 Step::walk(then, each);
                 Step::walk(otherwise, each);
             }
+            if let Step::Sequence(steps) = step {
+                Step::walk(steps, each);
+            }
         }
     }
 
@@ -501,6 +508,9 @@ impl Step {
             {
                 Step::walk_mut(then, each);
                 Step::walk_mut(otherwise, each);
+            }
+            if let Step::Sequence(steps) = step {
+                Step::walk_mut(steps, each);
             }
         }
     }
@@ -532,7 +542,8 @@ impl Asks for Step {
                 then.asks(each);
                 otherwise.asks(each);
             }
-            Step::Win | Step::Timer { .. } | Step::Cancel(_) => {}
+            Step::Sequence(steps) => steps.asks(each),
+            Step::Win | Step::Timer { .. } | Step::Cancel(_) | Step::Wait(_) => {}
         }
     }
 }
