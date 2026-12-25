@@ -192,6 +192,11 @@ impl Relations {
         self.treated.insert(place, treated);
     }
 
+    /// The sides stand to each other as in `now`; how men are treated and whether the fight is over stay.
+    pub(crate) fn stand_anew(&mut self, now: Relations) {
+        (self.at_peace, self.allied) = (now.at_peace, now.allied);
+    }
+
     /// From now on nobody has a foe. Who stands with whom stays.
     pub(crate) fn end_the_fight(&mut self) {
         self.is_fight_over = true;

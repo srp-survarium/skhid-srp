@@ -2,6 +2,7 @@
 
 use std::time::Duration;
 
+use mission::cast::Cast;
 use mission::condition::{Condition, Reading};
 use mission::story::{Deed, Event, Fires, Happening, Objective, Step, Timing};
 use mission::words::{OnOff, TaskVerb};
@@ -211,6 +212,13 @@ impl<'a> Playing<'a> {
                 }
                 // An ambush is sprung once.
                 Came::Happening(Happening::Sprung(ambush)) if !self.state.sprung.insert(ambush.clone()) => continue,
+                Came::Happening(Happening::Pulled { levers, at: point, by, standing }) => {
+                    if !self.pull(levers.clone(), point, by, standing, at) {
+                        continue;
+                    }
+                    self.note(at, Noted::Thrown(levers.clone()));
+                    Event::Happening(Happening::Thrown(levers))
+                }
                 Came::Happening(happening) if !self.changes_a_target(&happening) => Event::Happening(happening),
                 Came::Happening(Happening::Damaged(target)) => {
                     self.damage(target, at);
@@ -448,6 +456,13 @@ impl<'a> Playing<'a> {
                 if self.state.cut_radios.insert(site.clone()) {
                     self.note(at, Noted::RadioCut(site.clone()));
                 }
+            }
+            Step::Relation { sides: [one, other], to } => {
+                self.state.relations.insert(Cast::pair(one, other), *to);
+            }
+            Step::Treat { who, treats } => {
+                let told = self.state.treats.entry(who.clone()).or_default();
+                *told = told.then(*treats);
             }
             Step::Encounter(encounter) => {
                 let group = self.mission.encounters[encounter].group.clone();
@@ -718,6 +733,7 @@ impl<'a> Playing<'a> {
             Happening::Killed(who) => self.world.number(&Reading::Killed(who.clone())) > 0.0,
             Happening::Found(thing) => self.state.found.contains(thing),
             Happening::Sprung(ambush) => self.state.sprung.contains(ambush),
+            Happening::Thrown(thing) => self.state.thrown.contains(thing),
             happening => self.world.is_so(happening),
         }
     }

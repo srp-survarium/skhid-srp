@@ -58,6 +58,10 @@ pub(crate) struct BotState {
     record: did::Record,
     /// The player with whom he talks.
     pub(crate) talks_with: Option<Place>,
+    /// A man of another side who is no foe of his and whom he sees, at his last think: he turns to him.
+    pub(crate) stranger: Option<Place>,
+    /// The last stranger whom he has told to keep away.
+    warned: Option<Place>,
     pub(crate) gestures: Gestures,
     /// The last hit that he has made something of, by its time.
     felt: Option<u32>,
@@ -273,8 +277,10 @@ pub(crate) struct KeptWatch {
 pub(crate) struct Watch {
     group: Group,
     numbers: Numbers,
-    /// All that its men have called out in the match, in order.
+    /// All that its men have called out in the match and all that they have heard from men of allied sides, in order.
     calls: Vec<Said>,
+    /// So many of the calls have been passed on to allied sides.
+    passed_on: usize,
     /// Its men who died, in order.
     fallen: Vec<Fallen>,
     /// The last sign that a man of it has turned to, until it is settled who goes.
@@ -364,11 +370,13 @@ struct CaughtUp {
 
 /// A call, and where the man stood who made it.
 #[derive(Clone, Copy, Debug)]
-struct Said {
+pub(crate) struct Said {
     by: Place,
     from: Vec3,
     call: Call,
     by_radio: bool,
+    /// A man of an allied side said it, and it is not passed on again.
+    of_ally: bool,
     /// Whose doing it is, as [`Did::caused_by`].
     caused_by: Option<Place>,
 }
@@ -385,6 +393,8 @@ impl Feature for BotState {
             bullets: _,
             record: _,
             talks_with,
+            stranger,
+            warned,
             gestures,
             felt: _,
             sent,
@@ -414,6 +424,7 @@ impl Feature for BotState {
         (*knows, *sent, *post, *out, *bell, *help, *radio, *road, *does, *talks_with) = (None, None, None, None, None, None, None, None, None, None);
         (*job, *wrecks) = (None, None);
         (*arrived, *mark, *turns_to_it) = (false, None, false);
+        (*stranger, *warned) = (None, None);
         mates_sent.clear();
     }
 }
@@ -570,6 +581,19 @@ impl BotState {
             GoesBy::Alarm(man) => man.awareness().gun(),
             GoesBy::Players(company) if self.kind.fires_with_players => company.gun,
             GoesBy::Himself | GoesBy::Players(_) | GoesBy::Aside => Gun::Free,
+        }
+    }
+
+    /// The stranger whom he sees now, if any, and how far away he is. It is no memory of an enemy and never a target. When a
+    /// stranger comes close he is told once to keep away.
+    pub(crate) fn notices(&mut self, by: Place, stranger: Option<(Place, f32)>) {
+        self.stranger = stranger.map(|(him, _)| him);
+        if let Some((him, away_m)) = stranger
+            && away_m <= KEEP_AWAY_M
+            && self.warned != Some(him)
+        {
+            self.warned = Some(him);
+            self.says(by, Bark::Stranger, None);
         }
     }
 
@@ -920,7 +944,7 @@ impl BotState {
                     Some(_) | None => None,
                 };
                 let from_afar = self.road.as_ref().map(|road| road.reach_m).or(goes_to_help);
-                let said = Said { by: me.place, from: me.feet, call, by_radio, caused_by: self.record.stirred_by() };
+                let said = Said { by: me.place, from: me.feet, call, by_radio, of_ally: false, caused_by: self.record.stirred_by() };
                 watch.is_told(said, from_afar, now);
                 if let Some(road) = &mut self.road {
                     match call {
@@ -1006,6 +1030,26 @@ impl Watch {
         self.calls.push(said);
     }
 
+    /// Who has said something that its men have heard, in order.
+    #[cfg(test)]
+    pub(crate) fn callers(&self) -> Vec<Place> {
+        self.calls.iter().map(|said| said.by).collect()
+    }
+
+    /// The shouts of trouble that its own men have raised since the last call of this: what men of allied sides hear too.
+    pub(crate) fn shouts_to_pass_on(&mut self) -> Vec<Said> {
+        let new = self.calls[self.passed_on..].iter().filter(|said| !said.of_ally && matches!(said.call, Call::Trouble(_)));
+        let shouts = new.copied().collect();
+        self.passed_on = self.calls.len();
+        shouts
+    }
+
+    /// A man of an allied side has shouted this: its men hear it within a shout of him, as they hear a mate. What his group
+    /// knows stays his group's.
+    pub(crate) fn hears_an_ally(&mut self, said: Said) {
+        self.calls.push(Said { by_radio: false, of_ally: true, ..said });
+    }
+
     /// What the mates of this man have called out since he had news of so many calls.
     fn called_since(&self, had: usize, man: Place) -> impl Iterator<Item = &Said> {
         self.calls[had..].iter().filter(move |said| said.by != man)
@@ -1014,7 +1058,7 @@ impl Watch {
     /// Of a group with these men, calm.
     pub(crate) fn new(men: impl IntoIterator<Item = Place>, numbers: Numbers, draws: Rng) -> Self {
         let group = Group::new(men, Guard::Calm);
-        Self { group, numbers, calls: Vec::new(), fallen: Vec::new(), faced: None, bell: None, help: None, called: None, unanswered: None, tasks: Vec::new(), course: None, to_say: None, turns: BTreeMap::new(), wrecked: Vec::new(), draws }
+        Self { group, numbers, passed_on: 0, calls: Vec::new(), fallen: Vec::new(), faced: None, bell: None, help: None, called: None, unanswered: None, tasks: Vec::new(), course: None, to_say: None, turns: BTreeMap::new(), wrecked: Vec::new(), draws }
     }
 
     pub(crate) fn as_kept(&self, now: Time) -> KeptWatch {
@@ -1208,6 +1252,9 @@ impl Watch {
         Self::new(men, Numbers::of(&AlertTuning::default(), &LevelTimes::NORMAL).expect("times to go by"), Rng::new(1))
     }
 }
+
+/// So near a stranger is told to keep away: a choice.
+const KEEP_AWAY_M: f32 = 4.0;
 
 /// What has happened to the bot since its last think, and what it makes of that. `percepts`: what it has sensed itself. Nothing for a bot
 /// that is no man of a group.

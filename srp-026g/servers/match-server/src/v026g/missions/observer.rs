@@ -7,6 +7,7 @@ use std::time::Duration;
 use mission::condition::Reading;
 use mission::map::Position;
 use mission::story::Happening;
+use mission::cast::Changed;
 use mission::words::{Alarm, Alert, Bark, Relation};
 use mission::{Company, Member, Mission, Name, Who};
 
@@ -73,6 +74,8 @@ pub struct Reckoning<'a> {
     pub things: &'a Things,
     /// The places of the players at whom one of the people has just been shooting.
     pub under_fire: &'a BTreeSet<usize>,
+    /// How sides stand to each other where the story's steps have changed it.
+    pub relations: &'a Changed,
 }
 
 /// What is kept of a match between two looks at it.
@@ -98,7 +101,8 @@ impl Observer {
 
     /// The match at this time of the story.
     pub fn look<'m>(&mut self, mission: &'m Mission, at: Duration, reckoning: &Reckoning<'m>) -> Look<'m> {
-        let Reckoning { places, away, reckoned, presence, is_held, friends, watch, counts_on, done, wrecked, threatened, things, under_fire } = *reckoning;
+        let Reckoning { places, away, reckoned, presence, is_held, friends, watch, counts_on, done, wrecked, threatened, things, under_fire, relations } =
+            *reckoning;
         let there = |place: usize| reckoned.get(place).copied().unwrap_or(Reckoned::Empty);
         let men: Vec<Somebody> = (places.of_men().enumerate())
             .map(|(man, place)| Somebody {
@@ -234,6 +238,7 @@ impl Observer {
             counted_on: (0..cast.len()).map(counts_on).collect(),
             places,
             things,
+            relations,
             done: done.iter().filter_map(does).collect(),
             wrecked: wrecked.to_vec(),
             under_fire: under_fire.clone(),
@@ -284,6 +289,7 @@ pub struct Look<'m> {
     threatened_men: BTreeSet<Name>,
     places: &'m MenInPlaces,
     things: &'m Things,
+    relations: &'m Changed,
     done: Vec<Does>,
     wrecked: Vec<Name>,
     /// The places of the players at whom one of the mission's people has just been shooting.
@@ -410,7 +416,7 @@ impl World for Look<'_> {
 
     fn relation(&self, sides: &[Name; 2]) -> Relation {
         let [one, other] = sides;
-        self.crowd.mission.cast.relation(one, other)
+        self.crowd.mission.cast.relation_since(self.relations, one, other)
     }
 
     fn answer(&self, _: &Name) -> Option<Name> {

@@ -48,6 +48,30 @@ impl Bots {
         slots.into_iter().filter_map(of_slot).flatten().collect()
     }
 
+    /// What the men of one side have shouted since the last call of this reaches the men of the sides allied with it.
+    pub(in super::super) fn pass_shouts(&mut self) {
+        let slots: Vec<_> = self.sides.slots().collect();
+        let mut shouts = Vec::new();
+        for &slot in &slots {
+            let state = self.sides.state_mut(slot);
+            let side = state.side();
+            if let Some(watch) = state.features.alert.as_mut() {
+                shouts.extend(watch.shouts_to_pass_on().into_iter().map(|said| (side, said)));
+            }
+        }
+        for (side, said) in shouts {
+            for &slot in &slots {
+                let state = self.sides.state_mut(slot);
+                if state.side() != side
+                    && self.tracker.relations().are_allies(state.side(), side)
+                    && let Some(watch) = state.features.alert.as_mut()
+                {
+                    watch.hears_an_ally(said);
+                }
+            }
+        }
+    }
+
     /// Who has called for help over a radio since the last call of this, as the plan of his group had him.
     pub(crate) fn take_calls(&mut self) -> Vec<Place> {
         let slots: Vec<_> = self.sides.slots().collect();

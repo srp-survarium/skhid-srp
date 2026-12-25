@@ -1,8 +1,9 @@
 use std::time::Duration;
 
-use mission::story::{Deed, Happening, Step};
+use mission::condition::Condition;
+use mission::story::{Deed, Happening, Step, Treats};
 use mission::cast::People;
-use mission::words::Alert;
+use mission::words::{Alert, Relation};
 use mission::{DeadEnd, Played, Seconds, Speaker, Spot, Text};
 
 use super::super::meadow::{self, Bell, Meadow, Play, drawn, name};
@@ -1297,4 +1298,88 @@ fn an_ambush_that_is_sprung_again_says_nothing_more() {
         play.round.deeds.len()
     };
     assert_eq!([sprung(&mut play, 1), sprung(&mut play, 5)], [1, 0]);
+}
+
+/// A mission with two levers that stay held for six seconds, and a rule on their being thrown.
+fn two_levers() -> Play {
+    let things = "thing power levers at=\"bridge tree\" seconds=1 together=6 title=\"Power switch\"";
+    let ring = "
+    on thrown=power {
+        add rung 1
+    }
+    on when=\"thrown(power) == 1 and rung == 1\" {
+        win
+    }";
+    let head = facts(&["rung"]);
+    Play::of(&Bell { head: &head, things, stages: &[("ring", ring)], ..Bell::default() })
+}
+
+/// The player at this place takes hold of the lever at this point, while so many players stand.
+fn pull(play: &mut Play, second: u64, by: usize, at: &str, standing: usize) {
+    let what = Happening::Pulled { levers: name("power"), at: name(at), by, standing };
+    play.happens(Duration::from_secs(second), what);
+}
+
+#[test]
+fn two_players_throw_two_levers_by_holding_them_at_once() {
+    let mut play = two_levers();
+    pull(&mut play, 1, 0, "bridge", 2);
+    pull(&mut play, 2, 1, "bridge", 2);
+    assert_eq!(play.fact("rung"), 0, "two players at one lever hold one");
+    pull(&mut play, 8, 0, "tree", 2);
+    assert_eq!(play.fact("rung"), 0, "the other was let go six seconds after it was taken");
+    pull(&mut play, 9, 1, "bridge", 2);
+    assert_eq!(play.run.state().end, Some(End::Won));
+}
+
+#[test]
+fn a_player_holds_one_lever_so_one_of_two_cannot_throw_them() {
+    let mut play = two_levers();
+    pull(&mut play, 1, 0, "bridge", 2);
+    pull(&mut play, 2, 0, "tree", 2);
+    assert_eq!(play.fact("rung"), 0);
+}
+
+#[test]
+fn a_player_who_stands_alone_throws_them_with_one_and_they_stay_thrown() {
+    let mut play = two_levers();
+    let offered = |play: &Play| play.run.uses(Duration::ZERO, &play.world).len();
+    assert_eq!(offered(&play), 2);
+    pull(&mut play, 1, 0, "tree", 1);
+    assert_eq!(play.run.state().end, Some(End::Won));
+    pull(&mut play, 2, 0, "tree", 1);
+    assert_eq!(play.fact("rung"), 1, "thrown for good");
+    assert_eq!(offered(&play), 0);
+}
+
+/// A later step changes only what it says, and a checkpoint keeps what was said.
+#[test]
+fn what_treat_steps_say_adds_up() {
+    let ring = "
+    on enter=bank {
+        treat baker unnoticed=#true chosen-last=#true
+    }
+    on enter=orchard {
+        treat baker chosen-last=#false
+    }";
+    let mut play = Play::of(&Bell { stages: &[("ring", ring)], ..Bell::default() });
+    play.enter(1, "bank");
+    play.enter(2, "orchard");
+    let told = Treats { unnoticed: Some(true), chosen_last: Some(false) };
+    assert_eq!(play.run.treats()[&name("baker")], told);
+    assert_eq!(play.run.state().as_kept(Duration::ZERO, None).treats[&name("baker")], told);
+}
+
+#[test]
+fn a_relation_step_holds_at_once_either_way_round_and_a_checkpoint_keeps_it() {
+    let mut play = Play::of(&Bell { stages: &[("ring", "")], ..Bell::default() });
+    let [locals, guests] = ["locals", "guests"].map(name);
+    assert_eq!(play.run.relation(&locals, &guests), Relation::Hostile);
+    let steps = [Step::Relation { sides: [locals.clone(), guests.clone()], to: Relation::Allied }];
+    let Play { run, world, .. } = &mut play;
+    run.take(&steps, Duration::from_secs(1), world);
+    assert_eq!(run.relation(&guests, &locals), Relation::Allied);
+    let asked = Condition::Relation { sides: [guests, locals], is: Relation::Allied };
+    assert!(run.holds(&asked, world), "the match does not show it yet");
+    assert_eq!(run.state().as_kept(Duration::ZERO, None).relations.len(), 1);
 }

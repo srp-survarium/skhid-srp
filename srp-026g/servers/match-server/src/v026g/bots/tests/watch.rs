@@ -20,7 +20,7 @@ use super::plays::duty::{Duty, Told};
 use super::plays::lead::{How, Keeps, Lead};
 use super::plays::round::{Behind, Leg, Round, Stop};
 use super::plays::sentry::Post;
-use super::side::{Party, Scope, Treated};
+use super::side::{Party, Relations, Scope, Treated};
 use super::soak::party_points;
 use super::tactics::tests::field_with_solids;
 use super::tuning::{CrewTunings, LevelTimes, Metres, Positive};
@@ -59,6 +59,11 @@ fn group() -> Scope {
     Scope::of_group(Party::numbered(1), 1)
 }
 
+/// The group of a man of another side.
+fn other_group() -> Scope {
+    Scope::of_group(Party::numbered(2), 2)
+}
+
 /// One match of the three men and a player who only stands there, or two.
 struct Match {
     bots: Bots,
@@ -89,13 +94,15 @@ struct Setup {
     seed: u32,
     /// He is of the men's side and a group of his own.
     apart: Option<Place>,
+    /// He is a group of another side.
+    stranger: Option<Place>,
 }
 
 impl Setup {
     fn with_player_at(player: [f32; 2]) -> Self {
         let mode = Mode::Teams(TeamMode::TeamDeathmatch);
         let (scope, tuning) = (group(), Tuning::bench());
-        Self { mode, player, scope, tuning, late: None, friend: None, second: None, solids: Vec::new(), seed: 0x7A1, apart: None }
+        Self { mode, player, scope, tuning, late: None, friend: None, second: None, solids: Vec::new(), seed: 0x7A1, apart: None, stranger: None }
     }
 
     /// The men are alone: a man who searches looks round, and there is no place out of all their sight.
@@ -104,7 +111,7 @@ impl Setup {
     }
 
     fn begins(self) -> Match {
-        let Self { mode, player, scope, tuning, late, friend, second, solids, seed, apart } = self;
+        let Self { mode, player, scope, tuning, late, friend, second, solids, seed, apart, stranger } = self;
         let mut scopes = vec![Scope::whole(Side::party(0)), scope, scope, scope];
         scopes.extend(second.map(|_| Scope::whole(Side::party(0))));
         if let Some(friend) = friend {
@@ -112,6 +119,9 @@ impl Setup {
         }
         if let Some(apart) = apart {
             scopes[apart] = Scope::of_group(Party::numbered(1), 2);
+        }
+        if let Some(stranger) = stranger {
+            scopes[stranger] = other_group();
         }
         let tunings = CrewTunings::new(Arc::new(tuning));
         let seats: Vec<Seat> = scopes.iter().map(|scope| Seat { side: scope.side(), crew: tunings.crew_of(scope.side()) }).collect();
@@ -1743,4 +1753,48 @@ fn nobody_goes_to_a_thing_that_an_enemy_watches() {
         assert_eq!(at_work(&game), [] as [Place; 0], "at {} ms", game.clock);
     }
     assert!(game.bots.take_wrecked().is_empty());
+}
+
+/// Whether a man of an allied side, 9 m from the guard, has heard the guard's shout.
+fn has_heard_the_guard(allied: bool) -> bool {
+    let mut game = Setup { stranger: Some(MATE), ..Setup::with_player_at(IN_SIGHT) }.begins();
+    let [theirs, others] = [group(), other_group()].map(|scope| scope.side());
+    let relations = if allied {
+        Relations::default().with_allies([[theirs, others]])
+    } else {
+        Relations::with_peace_between([[theirs, others]])
+    };
+    game.bots.set_relations(relations);
+    game.until(8_000);
+    let watch = game.bots.sides.state(game.bots.sides.slot_of(other_group())).features.alert.as_ref();
+    watch.expect("a group on watch").callers().contains(&GUARD)
+}
+
+#[test]
+fn a_shout_reaches_the_men_of_an_allied_side_and_of_no_other() {
+    assert!(has_heard_the_guard(true));
+    assert!(!has_heard_the_guard(false));
+}
+
+#[test]
+fn a_man_who_is_no_enemy_is_not_fought_and_is_told_to_keep_away_once() {
+    let near = [25.0, 10.0];
+    let mut game = Match::with_player_at(near);
+    game.bots.set_relations(Relations::with_peace_between([[Side::party(0), group().side()]]));
+    game.until(8_000);
+    assert_eq!(game.level(GUARD), Alert::Calm);
+    let told: Vec<Place> = game.bots.take_done().iter().filter(|did| did.what == Bark::Stranger).map(|did| did.by).collect();
+    assert_eq!(told.iter().filter(|&&by| by == GUARD).count(), 1, "{told:?}");
+}
+
+#[test]
+fn a_truce_makes_the_men_forget_those_whom_they_fought() {
+    let mut game = Match::with_player_at(IN_SIGHT);
+    let has_him_in_sight = |game: &Match| game.bots.bots[GUARD].as_ref().is_some_and(|bot| bot.memory.has_in_sight(PLAYER));
+    while !has_him_in_sight(&game) {
+        game.step(GUARD);
+        assert!(game.clock < 8_000, "the guard does not see the player");
+    }
+    game.bots.set_relations(Relations::with_peace_between([[Side::party(0), group().side()]]));
+    assert!(!has_him_in_sight(&game));
 }

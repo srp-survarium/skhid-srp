@@ -227,6 +227,7 @@ impl Mission {
             targets,
             carried,
             finds,
+            levers,
             objectives,
             stages,
             chapters,
@@ -288,8 +289,8 @@ impl Mission {
             (NameKind::Stage, keys(stages)),
             (NameKind::Talk, keys(talks)),
             (NameKind::Target, keys(targets)),
-            // The things of a mission: those that are carried and those that are found.
-            (NameKind::Thing, keys(carried).into_iter().chain(keys(finds)).collect()),
+            // The things of a mission: those that are carried, those that are found and the levers.
+            (NameKind::Thing, keys(carried).into_iter().chain(keys(finds)).chain(keys(levers)).collect()),
             (NameKind::Topic, topics.collect()),
             (NameKind::Track, keys(tracks)),
             (NameKind::Trap, keys(traps)),
@@ -319,6 +320,7 @@ impl Asks for Mission {
             targets,
             carried,
             finds,
+            levers,
             objectives,
             stages,
             chapters,
@@ -338,6 +340,7 @@ impl Asks for Mission {
         targets.asks(each);
         carried.asks(each);
         finds.asks(each);
+        levers.asks(each);
         objectives.asks(each);
         stages.asks(each);
         chapters.asks(each);

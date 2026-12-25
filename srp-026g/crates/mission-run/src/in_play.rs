@@ -12,7 +12,8 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::Duration;
 
-use mission::story::{Deed, Happening, Timing};
+use mission::cast::Changed;
+use mission::story::{Deed, Happening, Timing, Treats};
 use mission::things::Find;
 use mission::{Drawn, Language, Name, Played, Seconds, Speaker, Text};
 
@@ -149,6 +150,16 @@ impl InPlay {
             end: due.end.filter(|_| !had_ended),
             ..due
         }
+    }
+
+    /// [`Run::relations`].
+    pub fn relations(&self) -> &Changed {
+        self.run.relations()
+    }
+
+    /// [`Run::treats`].
+    pub fn treats(&self) -> &BTreeMap<Name, Treats> {
+        self.run.treats()
     }
 
     /// [`Run::corpses_fade`].

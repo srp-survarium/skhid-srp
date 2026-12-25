@@ -6,7 +6,7 @@ pub(crate) mod tests;
 use std::collections::BTreeMap;
 
 use mission::story::{
-    Chapter, Deed, Event, Fires, Goal, Happening, Led, Objective, Order, Rule, Stage, Step, Tally, Pressure, Timing, Track, Trail,
+    Chapter, Deed, Event, Fires, Goal, Happening, Led, Objective, Order, Rule, Stage, Step, Tally, Pressure, Timing, Track, Trail, Treats,
 };
 use mission::{Company, Name, Seconds, Speaker, Spot, Text, Who};
 
@@ -211,6 +211,7 @@ pub(crate) fn event(reader: &mut Reader, line: Given) -> Option<Event> {
         }),
         EventKind::Found => Event::Happening(Happening::Found(line.one("found"))),
         EventKind::Sprung => Event::Happening(Happening::Sprung(line.one("sprung"))),
+        EventKind::Thrown => Event::Happening(Happening::Thrown(line.one("thrown"))),
         EventKind::Leave
         | EventKind::Stay
         | EventKind::Shot
@@ -219,8 +220,7 @@ pub(crate) fn event(reader: &mut Reader, line: Given) -> Option<Event> {
         | EventKind::Disarmed
         | EventKind::Opened
         | EventKind::Left
-        | EventKind::Spent
-        | EventKind::Thrown => {
+        | EventKind::Spent => {
             reader.not_yet(line);
             return None;
         }
@@ -322,6 +322,20 @@ fn step(reader: &mut Reader, line: Given) -> Option<Step> {
             group: line.one("at"),
         },
         StepKind::Release => Step::Deed(Deed::Release(reader.one(line, "w"))),
+        StepKind::Relation => {
+            let sides: [Name; 2] = [line.one("a"), line.one("b")];
+            if sides[0] == sides[1] {
+                reader.fault(Fault::new(line.node.line, Unfit::RelationToItself));
+            }
+            Step::Relation { sides, to: line.one("kind") }
+        }
+        StepKind::Treat => Step::Treat {
+            who: line.one("c"),
+            treats: Treats {
+                unnoticed: line.at_most_one("unnoticed"),
+                chosen_last: line.at_most_one("chosen-last"),
+            },
+        },
         StepKind::Dismiss => Step::Deed(Deed::Dismiss(line.one("g"))),
         StepKind::Spring => Step::Deed(Deed::Spring(line.one("a"))),
         StepKind::Wave => Step::Deed(wave(reader, line)?),
@@ -337,7 +351,6 @@ fn step(reader: &mut Reader, line: Given) -> Option<Step> {
         | StepKind::Kill
         | StepKind::Pastime
         | StepKind::PastimeFree
-        | StepKind::Relation
         | StepKind::Play
         | StepKind::Show
         | StepKind::Pose
@@ -355,8 +368,7 @@ fn step(reader: &mut Reader, line: Given) -> Option<Step> {
         | StepKind::Go
         | StepKind::Ask
         | StepKind::Together
-        | StepKind::OnTimeout
-        | StepKind::Treat => {
+        | StepKind::OnTimeout => {
             reader.not_yet(line);
             return None;
         }

@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::condition::{Condition, Quantity};
 use crate::names::{Asks, NameKind, all};
-use crate::words::{How, HumanEvent, OnOff, TaskVerb};
+use crate::words::{How, HumanEvent, OnOff, Relation, TaskVerb};
 use crate::{Arrival, Metres, Mission, Name, Played, Seconds, Span, Speaker, Spot, Text, Whereabouts, Who};
 
 /// Something that is asked of the players.
@@ -164,7 +164,7 @@ impl Event {
                 | Happening::Taken { .. }
                 | Happening::Delivered { .. }
                 | Happening::Found(_)
-                | Happening::Sprung(_),
+                | Happening::Sprung(_) | Happening::Thrown(_),
             ) => true,
             Event::Entered
             | Event::Timer(_)
@@ -179,7 +179,8 @@ impl Event {
                 | Happening::Damaged(_)
                 | Happening::Mended(_)
                 | Happening::Tripped(_)
-                | Happening::Dropped(_),
+                | Happening::Dropped(_)
+                | Happening::Pulled { .. },
             ) => false,
         }
     }
@@ -225,6 +226,29 @@ pub enum Happening {
     Found(Name),
     /// The ambush is sprung, which happens once.
     Sprung(Name),
+    /// The levers of this name are thrown. The story makes it of the pulls; the match never says it.
+    Thrown(Name),
+    /// The player at this place has taken hold of the lever at this point, and so many players stand.
+    Pulled { levers: Name, at: Name, by: usize, standing: usize },
+}
+
+/// How enemies treat a friend of the players in a way of his own. None: as before, at first as his profile has it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Treats {
+    /// Calm enemies neither see nor hear him.
+    pub unnoticed: Option<bool>,
+    /// They aim at him only if there is nobody else to aim at.
+    pub chosen_last: Option<bool>,
+}
+
+impl Treats {
+    /// What it says takes the place of what was said before.
+    pub fn then(self, later: Treats) -> Treats {
+        Treats {
+            unnoticed: later.unnoticed.or(self.unnoticed),
+            chosen_last: later.chosen_last.or(self.chosen_last),
+        }
+    }
 }
 
 /// Everything but a [`Deed`] is done by the story itself.
@@ -258,8 +282,12 @@ pub enum Step {
     },
     /// The radio of this site is dead from now on.
     CutRadio(Name),
+    /// From now on enemies treat this friend of the players so, in what the step says.
+    Treat { who: Name, treats: Treats },
     /// Its group fights by this list from now on, in place of any other.
     Encounter(Name),
+    /// How these two sides stand to each other from now on.
+    Relation { sides: [Name; 2], to: Relation },
     /// The run is kept here for a restart, and from now on the players begin at this respawn group.
     Checkpoint {
         name: Name,
@@ -538,7 +566,11 @@ impl Asks for Happening {
                 each(NameKind::Thing, thing);
                 by.asks(each);
             }
-            Happening::Found(thing) => each(NameKind::Thing, thing),
+            Happening::Found(thing) | Happening::Thrown(thing) => each(NameKind::Thing, thing),
+            Happening::Pulled { levers, at, by: _, standing: _ } => {
+                each(NameKind::Thing, levers);
+                each(NameKind::Point, at);
+            }
         }
     }
 }
@@ -595,6 +627,8 @@ impl Asks for Step {
             Step::Checkpoint { name: _, group } => each(NameKind::RespawnGroup, group),
             Step::Track { track, to: _ } => each(NameKind::Track, track),
             Step::Fail(why) => why.asks(each),
+            Step::Treat { who, treats: _ } => each(NameKind::Character, who),
+            Step::Relation { sides, to: _ } => all(NameKind::Side, sides, each),
             Step::Deed(deed) => deed.asks(each),
             Step::If {
                 only_if,

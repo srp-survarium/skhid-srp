@@ -309,6 +309,22 @@ fn a_player_who_lives_again_comes_into_the_area_where_he_stands() {
 }
 
 #[test]
+fn a_use_at_a_lever_is_a_pull_by_that_player_with_all_who_stand() {
+    let mut watched = Watched::new();
+    let things = "thing power levers at=\"bridge tree\" seconds=1 together=6 title=\"Power switch\"";
+    let ring = "
+    on thrown=power {
+        win
+    }";
+    watched.play = Play::of(&Bell { things, stages: &[("ring", ring)], ..Bell::default() });
+    let players = [(0, player(0.5, TREE)), (1, Player { presses: since(1000).to_vec(), ..player(4.5, BRIDGE) })];
+    let seen = watched.with_sight(2000, &players, |watch, play, sight| watch.look(sight, &play.run, &play.world));
+    let pulled = Happening::Pulled { levers: name("power"), at: name("bridge"), by: 1, standing: 2 };
+    let uses = seen.happened.iter().filter(|happened| matches!(happened.what, Happening::Pulled { .. }));
+    assert_eq!(uses.map(|happened| &happened.what).collect::<Vec<_>>(), [&pulled]);
+}
+
+#[test]
 fn a_use_comes_once_with_each_press_and_a_long_one_when_its_time_has_come() {
     let mut watched = Watched::new();
     let he = player(4.5, BRIDGE);

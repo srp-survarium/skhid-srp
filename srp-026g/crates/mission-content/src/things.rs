@@ -5,9 +5,9 @@ pub(crate) mod tests;
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use mission::things::{Carried, Find, Found, Named, Target, Trap};
+use mission::things::{Carried, Find, Found, Levers, Named, Target, Trap};
 use mission::words::{ShownHow, ThingKind};
-use mission::{Name, Seconds};
+use mission::{Name, Seconds, Text};
 
 use crate::Fault;
 use crate::definitions::Definitions;
@@ -25,23 +25,35 @@ const SEARCH: Seconds = Seconds(3.0);
 enum Thing {
     Carried(Carried),
     Find(Find),
+    Levers(Levers),
 }
 
-/// The things that are carried and those that are found. The other kinds are not built yet.
-pub(crate) fn things(definitions: &mut Definitions) -> (BTreeMap<Name, Carried>, BTreeMap<Name, Find>) {
-    let (mut carried, mut finds) = (BTreeMap::new(), BTreeMap::new());
+/// The things of a mission by their kinds.
+#[derive(Default)]
+pub(crate) struct ThingsOf {
+    pub carried: BTreeMap<Name, Carried>,
+    pub finds: BTreeMap<Name, Find>,
+    pub levers: BTreeMap<Name, Levers>,
+}
+
+/// The things that are carried, those that are found and the levers. The other kinds are not built yet.
+pub(crate) fn things(definitions: &mut Definitions) -> ThingsOf {
+    let mut things = ThingsOf::default();
     for (name, thing) in definitions.told("things", "thing", of_thing) {
         match thing {
             Some(Thing::Carried(thing)) => {
-                carried.insert(name, thing);
+                things.carried.insert(name, thing);
             }
             Some(Thing::Find(find)) => {
-                finds.insert(name, find);
+                things.finds.insert(name, find);
+            }
+            Some(Thing::Levers(levers)) => {
+                things.levers.insert(name, levers);
             }
             None => {}
         }
     }
-    (carried, finds)
+    things
 }
 
 /// None: a thing of another kind, or one that lacks what players need of it.
@@ -51,10 +63,7 @@ fn of_thing(reader: &mut Reader, line: Given) -> Option<Thing> {
         ThingKind::Stash => Some(Thing::Find(stash(reader, line))),
         ThingKind::Document => document(reader, line).map(Thing::Find),
         ThingKind::Key => key(reader, line).map(Thing::Find),
-        ThingKind::Levers => {
-            reader.not_yet(line);
-            None
-        }
+        ThingKind::Levers => levers(reader, line).map(Thing::Levers),
     }
 }
 
@@ -130,6 +139,30 @@ fn named(reader: &mut Reader, line: Given) -> Option<Named> {
 
 fn found(line: Given, what: Found) -> Find {
     Find { at: line.one("at"), seconds: line.at_most_one("seconds").unwrap_or(SEARCH), what }
+}
+
+/// None: a line that lacks what makes them levers.
+fn levers(reader: &mut Reader, line: Given) -> Option<Levers> {
+    let unbuilt = ["model", "shown", "within", "task", "carriers", "hands", "strike", "deliver", "copies"];
+    reader.not_yet_values(line, &unbuilt);
+    for inner in line.block().every() {
+        reader.not_yet(inner);
+    }
+    let at: Vec<Name> = line.one("at");
+    let together: Option<Seconds> = line.at_most_one("together");
+    let title: Option<Text> = line.at_most_one("title");
+    let mut fault = |unfit| reader.fault(Fault::new(line.node.line, unfit));
+    if !(2..=3).contains(&at.len()) {
+        fault(Unfit::LeverPlaces(at.len()));
+    }
+    if together.is_none() {
+        fault(Unfit::LeversLack("together"));
+    }
+    if title.is_none() {
+        fault(Unfit::LeversLack("title"));
+    }
+    let seconds = line.at_most_one("seconds").unwrap_or(HANDLING);
+    Some(Levers { at, seconds, together: together?, title: title? })
 }
 
 pub(crate) fn traps(definitions: &mut Definitions) -> BTreeMap<Name, Trap> {

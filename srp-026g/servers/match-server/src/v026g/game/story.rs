@@ -7,6 +7,7 @@ use std::fmt;
 use std::sync::Arc;
 use std::time::Instant;
 
+use ::mission::cast::Changed;
 use ::mission::map::Position;
 use ::mission::story::{Deed, Timing};
 use ::mission::{Company, Drawn, Mission, Name, Seconds, Speaker, Who};
@@ -215,6 +216,14 @@ impl Story {
         }
     }
 
+    /// How sides stand to each other where the story's steps have changed it.
+    fn relations(&self) -> Changed {
+        match &self.course {
+            Course::Runs { play, .. } => play.relations().clone(),
+            Course::Waits | Course::Ended { .. } => Changed::new(),
+        }
+    }
+
     /// Takes the story on to this time, or begins it, by what the server reckons of the match.
     fn look(&mut self, time: u32, reckoning: &Reckoning, is_clear: &dyn Fn(Position, Position) -> bool) -> Result<Vec<Due>, NoStage> {
         let at = self.clock.at(time).duration();
@@ -279,6 +288,10 @@ impl Game {
                         game.make_gesture(place, signal.gesture(), now);
                     }
                     dues.into_iter().for_each(|due| game.do_due(story, due, now));
+                    if let Course::Runs { play, .. } = &story.course {
+                        game.treats_friends(play.treats());
+                        game.stands_anew(play.relations());
+                    }
                     game.call_off_the_wrecking(|target| story.is_destroyed(target));
                     game.show_found(story, now);
                 }
@@ -338,6 +351,7 @@ impl Game {
                 mates_say.unwrap_or(is == Presence::Alive)
             }
         };
+        let relations = story.relations();
         let reckoning = Reckoning {
             places: men,
             away: &|man| people.was_at(man),
@@ -352,6 +366,7 @@ impl Game {
             threatened: &threatened,
             things: &people.things(),
             under_fire: &walkers.bots.under_fire(time),
+            relations: &relations,
         };
         let dues = story.look(time, &reckoning, &is_clear).map_err(Unplayable::NoStage)?;
         Ok((dues, walkers.bots.signals_to_make(&view)))

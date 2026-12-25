@@ -2,9 +2,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use mission::condition::{Comparison, Condition, Quantity, Reading};
 use mission::story::{
-    Deed, Event, Fires, Goal, Happening, Led, Objective, Order, Rule, Stage, Step, Tally, Trail, Timing,
+    Deed, Event, Fires, Goal, Happening, Led, Objective, Order, Rule, Stage, Step, Tally, Trail, Timing, Treats,
 };
-use mission::words::{How, HumanEvent, TaskVerb};
+use mission::words::{How, HumanEvent, Relation, TaskVerb};
 use mission::{
     Arrival, Company, Metres, Name, Played, Seconds, Speaker, Spot, Text, Whereabouts, Who,
 };
@@ -569,6 +569,8 @@ fn an_event_lasts_as_the_lists_say() {
         Event::Happening(Happening::Delivered { .. }) => "delivered",
         Event::Happening(Happening::Found(_)) => "found",
         Event::Happening(Happening::Sprung(_)) => "sprung",
+        Event::Happening(Happening::Thrown(_)) => "thrown",
+        Event::Happening(Happening::Pulled { .. }) => unreachable!("no rule waits for a pull"),
     };
     let schema = include_str!("../../schema.txt").lines();
     let rows = schema.map(|row| row.split('|').map(str::trim).collect::<Vec<_>>());
@@ -588,8 +590,8 @@ fn an_event_lasts_as_the_lists_say() {
         seen.insert(word);
     }
     assert_eq!(seen.len(), 12, "{seen:?}");
-    // The small mission has no target, no trap and no ambush.
-    for happening in [Happening::Damaged, Happening::Mended, Happening::Destroyed, Happening::Tripped, Happening::Sprung] {
+    // The small mission has no target, no trap, no ambush and no levers.
+    for happening in [Happening::Damaged, Happening::Mended, Happening::Destroyed, Happening::Tripped, Happening::Sprung, Happening::Thrown] {
         let on = Event::Happening(happening(name("relay")));
         let word = written(&on);
         assert_eq!(on.lasts(), lasts[word] == "lasting", "{word}");
@@ -741,4 +743,26 @@ fn a_wave_is_paced_unless_it_says_now() {
         let is_it = |step: &Step| matches!(step, Step::Deed(Deed::Wave { timing, .. }) if *timing == expected);
         assert!(steps.any(is_it), "{written:?}");
     }
+}
+
+#[test]
+fn a_treat_step_says_how_enemies_treat_a_friend() {
+    let mut texts = texts();
+    let stage = texts.get_mut("first/stages/crossing.kdl").unwrap();
+    *stage = stage.replace("        win\n", "        treat porter unnoticed=#false\n");
+    let stages = compiled(&texts, stages).unwrap();
+    let step = Step::Treat { who: name("porter"), treats: Treats { unnoticed: Some(false), chosen_last: None } };
+    let rules = stages.values().flat_map(|stage| &stage.rules);
+    assert_eq!(rules.filter(|rule| rule.steps.contains(&step)).count(), 1);
+}
+
+#[test]
+fn a_relation_step_changes_how_two_sides_stand() {
+    let mut texts = texts();
+    let stage = texts.get_mut("first/stages/crossing.kdl").unwrap();
+    *stage = stage.replace("        win\n", "        relation guards locals neutral\n");
+    let stages = compiled(&texts, stages).unwrap();
+    let step = Step::Relation { sides: [name("guards"), name("locals")], to: Relation::Neutral };
+    let rules = stages.values().flat_map(|stage| &stage.rules);
+    assert_eq!(rules.filter(|rule| rule.steps.contains(&step)).count(), 1);
 }

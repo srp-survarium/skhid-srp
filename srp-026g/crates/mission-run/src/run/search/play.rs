@@ -46,6 +46,8 @@ pub(super) struct Going {
     talked: BTreeSet<Name>,
     /// Of what the squad has found, that of which something asks.
     found: BTreeSet<Name>,
+    /// The levers that are thrown.
+    thrown: BTreeSet<Name>,
     /// The talk that is open, and the stage it was opened in.
     open: Option<(Name, Name)>,
     dead: BTreeSet<Name>,
@@ -170,6 +172,12 @@ impl Search {
         moves.extend(unfound.map(|(name, find)| {
             Move::Comes(Happening::Use { spot: Spot::Thing(name.clone()), hold: Some(find.seconds) })
         }));
+        let unthrown = self.mission.levers.iter().filter(|(name, _)| !going.thrown.contains(*name));
+        // One player who stands alone throws any of them, so every number of players can.
+        moves.extend(unthrown.map(|(name, levers)| {
+            let at = levers.at[0].clone();
+            Move::Comes(Happening::Pulled { levers: name.clone(), at, by: 0, standing: 1 })
+        }));
         for live in live::rules(&self.mission, &going.stage, &going.tracks) {
             let rule = live.rule;
             if going.fired.contains(&live.at) {
@@ -182,6 +190,8 @@ impl Search {
                 Event::Happening(Happening::Damaged(_) | Happening::Mended(_) | Happening::Destroyed(_)) => continue,
                 // What is found is found by taking it, above.
                 Event::Happening(Happening::Found(_)) => continue,
+                // Levers are thrown by pulling them, above.
+                Event::Happening(Happening::Thrown(_)) => continue,
                 // A character's death is told as he dies.
                 Event::Happening(Happening::Killed(Who::Character(_))) => continue,
                 // A man who is not there is not used and comes nowhere.
@@ -232,6 +242,11 @@ fn restored(going: &Going, one: &Move) -> (State, Duration) {
         why_failed: BTreeMap::new(),
         lives: going.lives.clone(),
         found: going.found.clone(),
+        thrown: going.thrown.clone(),
+        pulled: BTreeMap::new(),
+        // Nothing that the story does goes by how enemies treat a man.
+        treats: BTreeMap::new(),
+        relations: BTreeMap::new(),
         end: None,
         cut_radios: going.cut_radios.clone(),
         // Who fights by which plan, and what was called for, are the match's to see: no rule asks.
@@ -451,6 +466,7 @@ impl<'a> Playing<'a> {
             lives: state.lives.clone(),
             cut_radios: state.cut_radios.clone(),
             found: state.found.iter().filter(|find| remembered.stash(find)).cloned().collect(),
+            thrown: state.thrown.clone(),
             clocks: state.clocks.iter().map(|(name, clock)| (name.clone(), clock.of)).collect(),
             fired,
             asked: state.asked.iter().filter(|question| remembered.question(question)).cloned().collect(),

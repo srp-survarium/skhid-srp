@@ -229,6 +229,7 @@ fn in_reading(reading: &Reading) -> Option<&'static str> {
         | Reading::Health(_)
         | Reading::Radio(_)
         | Reading::Found(_)
+        | Reading::Thrown(_)
         | Reading::Stashes
         | Reading::Near(..)
         | Reading::Waiting(_)
@@ -240,7 +241,6 @@ fn in_reading(reading: &Reading) -> Option<&'static str> {
         Reading::Open(_) => Some("open"),
         // The story keeps them.
         Reading::Lives(_) => None,
-        Reading::Thrown(_) => Some("thrown"),
     }
 }
 
@@ -266,6 +266,8 @@ fn in_step(mission: &Mission, step: &Step) -> Option<&'static str> {
         | Step::Cancel(_)
         | Step::Objective { .. }
         | Step::CutRadio(_)
+        | Step::Treat { .. }
+        | Step::Relation { .. }
         | Step::Track { .. }
         | Step::Encounter(_)
         // The steps of a sequence are asked one by one, and the story does its waits.

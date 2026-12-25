@@ -225,6 +225,11 @@ impl Watch {
                         Happening::Use { spot: one.spot.clone(), hold: one.hold }
                     }
                     Does::Mends(target) => Happening::Mended(target.clone()),
+                    Does::Pulls(levers) => {
+                        let Spot::Point(point) = one.spot else { unreachable!("a lever is at a point") };
+                        let standing = sight.players.len();
+                        Happening::Pulled { levers: levers.clone(), at: point.clone(), by: *place, standing }
+                    }
                     Does::TakesUp(_) => {
                         seen.handled.push(Handled { by: *place, handling: Handling::TakeUp });
                         continue;

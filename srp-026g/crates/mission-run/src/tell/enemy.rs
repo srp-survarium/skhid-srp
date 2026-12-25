@@ -85,7 +85,7 @@ impl<'a> News<'a> {
         let mission = moment.run.mission();
         let man = mission.cast.men().into_iter().nth(does.man)?;
         let side = &mission.cast.groups[man.group].side;
-        if mission.cast.relation(&mission.cast.players, side) != Relation::Hostile {
+        if moment.run.relation(&mission.cast.players, side) != Relation::Hostile {
             return None;
         }
         let shown = &mission.shared.shown_names[&man.person.shown_name];
