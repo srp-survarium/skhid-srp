@@ -179,6 +179,11 @@ impl Reflex {
         self.grenades.flushed_frag.take()
     }
 
+    /// How many grenades it has thrown in this life.
+    pub(crate) fn thrown(&self) -> u8 {
+        self.grenades.thrown
+    }
+
     /// The kit's frags now, as the last poll told (none: the kit was not read).
     pub(crate) fn frags_left(&self) -> Option<u16> {
         self.grenades.frags_left

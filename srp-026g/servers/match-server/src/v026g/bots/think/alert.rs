@@ -447,6 +447,19 @@ impl BotState {
         matches!(&self.goes_by, GoesBy::Players(company) if company.ease.is_at_ease())
     }
 
+    /// Whether he is a man of a group who has nothing on: no trouble, no errand, nothing to say or to run to.
+    pub(crate) fn has_nothing_on(&self) -> bool {
+        let is_on_an_errand = self.sent.is_some() || self.out.is_some() || self.road.is_some() || self.job.is_some();
+        let is_running = self.bell.is_some() || self.help.is_some() || self.radio.is_some() || self.wrecks.is_some();
+        self.man().is_some_and(Man::has_nothing_on) && self.mates_sent.is_empty() && !is_on_an_errand && !is_running
+    }
+
+    /// He is again the man that he was when he left the match.
+    pub(crate) fn is_again(&mut self, mut man: Man) {
+        man.forgets_whom_he_has_lost();
+        self.goes_by = GoesBy::Alarm(man);
+    }
+
     /// The mate whom he knows by this place is gone from the match: the next one there is another man.
     pub(crate) fn knows_no_more_of(&mut self, mate: Place) {
         if let GoesBy::Alarm(man) = &mut self.goes_by {
@@ -505,7 +518,7 @@ impl BotState {
     }
 
     /// None for a bot that goes by no alarm.
-    fn man(&self) -> Option<&Man> {
+    pub(crate) fn man(&self) -> Option<&Man> {
         match &self.goes_by {
             GoesBy::Alarm(man) => Some(man),
             GoesBy::Himself | GoesBy::Players(_) => None,

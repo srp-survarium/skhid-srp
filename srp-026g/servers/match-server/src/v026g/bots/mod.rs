@@ -186,6 +186,7 @@ mod pace;
 mod pair_counts;
 mod polls;
 mod rays;
+mod remembered;
 mod root;
 pub(crate) use root::GroupsKept;
 #[cfg(test)]
@@ -267,6 +268,7 @@ pub(super) use plays::round::Leg;
 pub(super) use plays::round::Round;
 pub(super) use plays::round::Stop;
 pub(super) use plays::sentry::Post;
+pub(super) use remembered::Remembered;
 use reflex::Reflex;
 use rng::Rng;
 use route_end::RouteEnd;

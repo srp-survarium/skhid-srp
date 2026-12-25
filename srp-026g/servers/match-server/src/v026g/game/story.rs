@@ -340,6 +340,7 @@ impl Game {
         };
         let reckoning = Reckoning {
             places: men,
+            away: &|man| people.was_at(man),
             reckoned: &reckoned,
             presence: &|man| people.presence(man),
             is_held: &|man| people.is_held(man),

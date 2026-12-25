@@ -2,6 +2,7 @@
 //! a type: a file says what one part of the match tells the bots, or asks of them.
 
 mod alarms;
+mod away;
 mod bot;
 mod calm;
 mod checkpoint;
