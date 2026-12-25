@@ -29,6 +29,8 @@ use riders::Rider;
 mod men;
 mod play;
 mod reads;
+#[cfg(test)]
+mod reduction_tests;
 mod riders;
 #[cfg(test)]
 mod tests;
