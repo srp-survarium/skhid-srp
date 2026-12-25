@@ -60,7 +60,7 @@ A gesture, a pose that he holds, a small act: a clip each, of a list of their ow
 
 | | |
 |---|---|
-| Rows | `scripts/motions/clips.tsv`: stance, clip, length, whether the left hand is on the weapon. The match server reads it too |
+| Rows | `scripts/motions/clips.tsv`: stance, clip, length, whether the left hand is on the weapon, whether the gun is in the picture, the thing in the right hand (patch 626, client_patch.md 3.174). The match server reads it too |
 | Clips | pack `motions` (`scripts/motions/make_pack.py`), `animations/single/weapons/srp_motions/player/` |
 | Clip list | `gameplay/srp/motions.user_animations`, a copy of the rifles' with the clips in the first places of its tables (`content-edit/motions-1.json`, by `scripts/motions/make_list.py`) |
 

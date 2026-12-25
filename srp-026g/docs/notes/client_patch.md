@@ -7541,3 +7541,10 @@ PROVEN in the code, run under Unicorn (`check_mission_scenery_026g.py`). Not see
   instance of its own, asked for when it is first to be seen and kept for the process. A model that is not there shows
   nothing and the log says so.
 - **Nothing is computed with them.** No collision, no ray finds them; the use prompt and the taking are the server's.
+
+### 3.174 The gun out of the picture, a thing in the hand, the work of the hands (patch 626, mission_hands)
+
+- **Said by the rule.** A row of the table of motions says whether the gun is out of the picture while its clip plays and which small thing is in the right hand (`mission_rule::Motion`). `Command::Job` has any man, a player too, calm or not, play a row: patch 606 picks its clip before anything of the calm walk. `Command::Stow` puts a man's gun away until it is given back.
+- **The gun** leaves the scene by patch 36's hiding (`carry.weapon`), and a dead man whose gun is away drops none. Under a motion it goes once the clip has had 300 ms to take him over, and comes back as the clip's blend out begins. Both hands leave it as a fallen player's do (patch 608), and go back to where each was.
+- **The thing** is a model at the bone RightHand, from the bones of each frame that is drawn (patch 85's `on_bones`); a man who is not drawn holds nothing after three frames.
+- **Not seen in a game:** where each thing lies in the palm (`PALM` and the grip points are reckoned from the models), the player's own hands in first person, and whether the clip goes on after the carried thing has changed hands at its grip.
