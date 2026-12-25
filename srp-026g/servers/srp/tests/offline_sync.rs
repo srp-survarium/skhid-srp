@@ -311,6 +311,7 @@ fn settled(journal: Option<Arc<Journal>>, stays: &[u32]) -> (Reward, Account) {
                 held: None,
                 climb: None,
                 against_humans: None,
+                mission_page: None,
             }
         })
         .collect();
@@ -333,6 +334,7 @@ fn settled(journal: Option<Arc<Journal>>, stays: &[u32]) -> (Reward, Account) {
             trusted_by: 1,
             players,
             kind: MatchKind::WithBots(BotsFrom::Play),
+            story_bonus: 0,
         });
     // The journal is written with the rest, off the caller's thread.
     assert!(settling.finish(std::time::Duration::from_secs(60)));

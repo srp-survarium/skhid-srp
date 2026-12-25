@@ -139,8 +139,17 @@ impl Tracker {
         self.carries.get(battery).and_then(|carry| carry.carrier)
     }
 
-    /// What `place` has taken up: the artefact, if everyone's maps name him, else the battery he is believed to carry.
+    /// Who has a mission's thing in both hands from now on; none: nobody.
+    pub(crate) fn thing_is_in_hands(&mut self, place: Option<Place>) {
+        self.thing_in_hands = place;
+    }
+
+    /// What `place` has taken up: the artefact, if everyone's maps name him, a mission's thing, which is the game's battery, or
+    /// else the battery he is believed to carry.
     pub(super) fn carried_by(&self, place: Place) -> Carried {
+        if self.thing_in_hands == Some(place) {
+            return Carried::Battery(0);
+        }
         let carrier = self.hunt.and_then(|hunt| hunt.round.artefact()).and_then(ArtefactOnMap::carrier);
         if carrier == Some(place) { Carried::Artefact } else { self.believed_carry(place).into() }
     }

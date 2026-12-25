@@ -191,6 +191,7 @@ impl Value {
             ReadingKind::Humans => reading(about.nothing(Reading::Humans)),
             ReadingKind::HumansStanding => reading(about.nothing(Reading::HumansStanding)),
             ReadingKind::HumansDown => reading(about.nothing(Reading::HumansDown)),
+            ReadingKind::Stashes => reading(about.nothing(Reading::Stashes)),
             ReadingKind::HumansIn => reading(Reading::HumansIn(about.one()?)),
             ReadingKind::Health => reading(Reading::Health(about.one()?)),
             ReadingKind::Near => {
