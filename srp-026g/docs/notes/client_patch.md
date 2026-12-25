@@ -7198,6 +7198,55 @@ options' entry and the commands put in, 61 worlds of which hold the rule of thei
   entry of the place (0x316BC0, the tick's, before its spawns) ends the hold and is due at once. The body's corpse lies
   in the world until the server takes the place out of the match, which removes it (0x316BE0).
 
+### 3.165 A player who falls and is helped up (patch 609)
+
+PROVEN in the code, run under Unicorn (`check_mission_squad_026g.py`). Not run in a game.
+
+- **What it is.** A player of a mission who is hit dead falls instead of dying, if a mate stands and somebody of the
+  squad has a medkit. A mate who holds the use key on him helps him up; one whom nobody helps dies. Who falls, for how
+  long and what a help takes is `mission_rule::State::step_squad`'s, and its state is part of patch 600's. The body
+  stands as it was for now: there are no clips of a lying man yet.
+- **A deadly hit is put off by the game itself.** `on_affect` 0x2DA480 sets the mark (+33Dh), and `base_player::tick`
+  kills by it at its next run (0x2DAA74, the vtable's +4Ch). The mark is in the saved world, and `hit_impl` returns at once
+  for a player who has it (0x2D9BA9). So one who is down keeps his mark, which spares him every other hit, and his tick
+  is passed over (`freeze.player_tick`) with his input (`carry.input`), as Freeze Tag holds a frozen player. To die he
+  only gets his tick again.
+- **The time of the next life** is the respawn rule's (+138h), given at the kill (`on_event` 0x316AA0) and not at the
+  death. It is taken away as he falls and given anew as he dies, by the same handler. Only the respawn rule hears it
+  again: the kill list and the statistics have had the kill at the hit, whether he is helped up or not.
+- **The help.** The use key is a bit of the input (+330h, bit 21) of a player who is free to act. He looks at the one
+  who lies if his view (+47Ch along +46Ch, as the use scan goes) passes within 0.5 m of the line from the other's feet to 1 m above
+  them, and nothing of the map is between the two. How near he has to be, and for how long, is the crate's. A hit that took
+  health breaks it (`player.hit_applied`) if it was a blow: a bullet, a melee hit, a trap or a blast.
+- **The medkit** is one of the four that heal, out of the first pocket that has one. It goes as its own key takes it
+  (`medkit::action` 0x33D74A..0x33D776: the stack's count, and the inventory told), without the healing.
+- **Up again.** The body is made whole as Freeze Tag's thaw does it, and nobody can hurt him for a second
+  (the damage model's +32Ch).
+- **The key that kills one's own player** is bit 24 of the input. It is read as the input comes, since a held player's is not
+  kept. In a standing player it makes a deadly hit like any other, so the rule is told of the key, and he dies.
+
+### 3.166 What a player sees of a fallen squad (patch 610)
+
+PROVEN in the code, run under Unicorn (`check_mission_squad_view_026g.py`). Not run in a game.
+
+- **What it is.** A player who lies or gets up is seen from outside, as before a match's start. He gives up by holding
+  the key that kills one's own player for a second. The hud movie and the icons movie are told of the squad when
+  something of it changes: who lies and the seconds left, whom the player could help and with whose medkit, and how
+  far a help and a giving up have come. It is all read from the rule's state of this game's world (patch 609).
+- **The camera** is the one of the warmup (mode 3), which Freeze Tag uses for a frozen player. It is taken and given back
+  after the simulation's move (`game_world.after_move`). Who has it is one type's for both (`OutsideCamera`), which
+  forgets it as a match's options are read: the game world is one object for every match, so a player who left as he lay
+  would else lose the next match's own opening view.
+- **The key.** That camera builds no input of the keys (0x2411EE). But what stands in the handler's keys (+33Ch) is sent
+  whatever the camera is (0x1F78DC), and it is emptied before the next frame's keys (0x2410D1). So the patch puts the
+  bit there once the key has been held long enough. A help that begins to run does not stop it.
+- **Whom he could help** is asked with the rule's own words: the same look, the same reach and the same medkits. It is
+  asked of this game's newest world, so the prompt can be a moment ahead of the rule.
+- **Once the fight is over** nobody's time runs any more: a movie is told that he lies and has no seconds, and the key
+  does nothing. A help still works.
+- **The next match.** The patch keeps what it told each movie last and tells the differences, so the first frame of the
+  next match takes back what still stood.
+
 ### 3.162 The clips of a calm man (patch 607)
 
 PROVEN in the code, run under Unicorn (`check_calm_clips_026g.py`). Not run in a game.

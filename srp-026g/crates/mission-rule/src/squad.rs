@@ -21,6 +21,9 @@ pub const DOWN_MS: u32 = 30_000;
 pub const HELP_MS: u32 = 5_000;
 /// How long he then takes to get up.
 pub const RISE_MS: u32 = 1_900;
+/// The medicines that a help takes one of, by their ids in the game's dictionary: the Medikit, the Military, the
+/// Science and the Black Market Medkit.
+pub const MEDKITS: [u16; 4] = [67, 390, 391, 1196];
 /// How near a mate has to stand to help, from feet to feet.
 pub const REACH_M: f32 = 1.8;
 
@@ -263,7 +266,7 @@ impl Picture {
             on_his_feet
                 && !self.before.hit.contains(by)
                 && helper.uses == Some(fallen)
-                && within(helper.feet, lies.feet, REACH_M)
+                && in_reach(helper.feet, lies.feet)
         })
     }
 
@@ -274,9 +277,10 @@ impl Picture {
     }
 }
 
-fn within(one: [f32; 3], other: [f32; 3], metres: f32) -> bool {
+/// Whether one whose feet are here can help one whose feet are there.
+pub fn in_reach(one: [f32; 3], other: [f32; 3]) -> bool {
     let squared: f32 = one.iter().zip(other).map(|(a, b)| (a - b) * (a - b)).sum();
-    squared <= metres * metres
+    squared <= REACH_M * REACH_M
 }
 
 #[cfg(test)]
