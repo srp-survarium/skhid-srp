@@ -6,11 +6,12 @@ pub(crate) mod tests;
 use std::collections::BTreeMap;
 
 use mission::story::{
-    Ask, AtShare, BlastHarm, Chapter, Deed, DoorWord, Event, Fires, Gesturing, Goal, Happening, Led, Objective, Offered, Order, Pairing, Partners, PlayersPart, Pressure,
+    Ask, AtShare, BlastHarm, Chapter, Deed, DoorWord, Event, Fires, Gesturing, Goal, Goggled, Happening, Led, Objective, Offered, Order, Pairing, Partners, PlayersPart, Pressure,
     Rule, RunsWhile, Stage, Step, Tally, Timing, Track, Trail, Treats,
 };
 use mission::shared::Bearing;
 use mission::talk::Answer;
+use mission::words::OnOff;
 use mission::{Company, Metres, Name, Seconds, Speaker, Spot, Text, Whereabouts, Who};
 
 use crate::condition::Written;
@@ -467,7 +468,7 @@ fn pair(reader: &mut Reader, line: Given) -> Option<Step> {
     Some(Step::Deed(Deed::Pair(Pairing { partners: partners?, motion, thing, within })))
 }
 
-/// Two characters of the cast, or one of them and "humans": whichever player presses the use key.
+/// The squad's goggles given or taken. They can be put on only as they are given.
 fn night_vision(reader: &mut Reader, line: Given) -> Option<Goggled> {
     let put_on = line.at_most_one::<bool>("put-on");
     match line.one::<OnOff>("state") {
@@ -480,6 +481,7 @@ fn night_vision(reader: &mut Reader, line: Given) -> Option<Goggled> {
     }
 }
 
+/// Two characters of the cast, or one of them and "humans": whichever player presses the use key.
 fn partners(reader: &mut Reader, line: Given) -> Option<Partners> {
     let named: [Who; 2] = [reader.one(line, "a"), reader.one(line, "b")];
     let unfit = match named {
