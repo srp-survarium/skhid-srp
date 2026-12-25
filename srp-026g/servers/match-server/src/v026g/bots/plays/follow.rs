@@ -429,12 +429,16 @@ mod tests {
         let mut squad = Squad::of(begins, Vec3::new(33.0, 0.0, 32.0));
         squad.s.tactics = Tactics::new(field_with_solids(&solids, |_| {}), 1.0);
         squad.s.duty = Some(Duty::Follow(Follow { told: Told::ToWait, ..FOLLOW }));
+        let Go::To { at, .. } = squad.think().go else { panic!("he does not go for cover") };
+        let cx = squad.s.cx(FRIEND);
+        assert!(shelter(&cx, at) >= cx.num(n::COVER_SHARE), "{at:?} is no cover");
+        assert!(at.distance_xz(begins) <= cx.num(n::WAITS_WITHIN_M) + cx.num(n::REACHED_M), "{at:?}");
+        let near_enough = cx.num(n::REACHED_M);
         squad.thinks(10);
         let covered = squad.feet(FRIEND);
-        assert!((22.0..26.0).contains(&covered.x), "{covered:?} is not between the walls");
-        assert!(covered.distance_xz(begins) <= 10.0, "{covered:?}");
-        let ahead = Vec3::new(60.0, 0.0, 34.0);
-        squad.player_walks(ahead, WALK_MPS);
+        assert!(covered.distance_xz(at) <= near_enough && covered.distance_xz(begins) > near_enough, "{covered:?}, {at:?}");
+        squad.player_walks(Vec3::new(60.0, 0.0, 32.0), WALK_MPS);
+        let ahead = squad.feet(PLAYER);
         assert!(squad.thinks(10).iter().all(|intent| intent.go == Go::Stay && intent.crouch && intent.look == Look::At(ahead)));
         assert_eq!(squad.feet(FRIEND), covered);
     }
