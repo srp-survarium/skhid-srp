@@ -75,6 +75,25 @@ from	to	functions	what
 0xc2b20	0xc37e0	4	btQuantizedBvh::walkStacklessQuantizedTreeAgainstRay
 0xc39b0	0xc7520	25	btConvexTriangleCallback::processTriangle; btPerturbedContactResult::addContactPoint
 0xc7540	0xddd60	114	btConvexConvexAlgorithm::processCollision; btMinkowskiPenetrationDepthSolver::calcPenDepth; btVoronoiSimplexSolver::removeVertex; 33 more named
+0xe2620	0xe29c0	12	vostok::logging::memory_base_allocator_wrapper::allocate; vostok::logging::memory_base_allocator_wrapper::deallocate; vostok::logging::fs_new_file_impl::fs_new_file_impl; 3 more named
+0xe2bc0	0xe2d83	0	-
+0xe30e0	0xe3213	0	-
+0xe3470	0xe35f0	8	-
+0xfde20	0xfdef3	0	-
+0xfdf00	0xfe16f	1	-
+0xfe1e0	0xfe3b0	4	-
+0x1115e0	0x1117b1	3	vostok::logging::filter_tree::filter_tree
+0x1117c0	0x11190e	2	vostok::logging::filter_tree::build_tree
+0x111910	0x11197e	0	-
+0x111980	0x111c89	4	vostok::logging::enumerate_filters
+0x111c90	0x111f73	3	vostok::logging::helper::helper; vostok::logging::helper::write
+0x111f80	0x112031	0	-
+0x1120d0	0x112190	3	-
+0x1121f0	0x1125c7	3	vostok::buffer_vector<enum vostok::logging::format_specifier_enum>::push_back; vostok::logging::log_file::log_file
+0x1125d0	0x1127c3	2	vostok::logging::log_file::append
+0x1127d0	0x1128cd	2	vostok::logging::log_file::read_next_char
+0x1128d0	0x112a6d	2	vostok::logging::new_log_file; vostok::buffer_vector<int>::push_back
+0x112a70	0x113080	15	vostok::logging::log_file::process_next_line<void (__cdecl*)(char)>; compare_parts
 0x1f28e0	0x1f2982	0	-
 0x1f3c70	0x1f3d7f	0	-
 0x2507d0	0x250920	3	survarium::weapon_sound_events_handler_state<survarium::weapon_core_show_state>::initialize; survarium::weapon_sound_events_handler_state<survarium::weapon_core_show_state>::finalize; survarium::weapon_sound_events_handler_state<survarium::weapon_core_show_state>::serialize

@@ -47,6 +47,7 @@ the PR that changes it: **open**, **in work**, **built**, **played**, **released
 | 4 | Interface without Scaleform | in work on `feat/rust-ui`, `feat/native-ui-kit` |
 | 5 | First person: weapon in hands, camera, sounds, particles | open |
 | 6 | Renderer on wgpu | open, shaders recovered on `feat/shader-sources` |
+| 7a | Around the engine: the game's log | **built**, not played (patch 600), the original's bytes in every file over 4,000 starts of the game |
 | 7 | The rest: resources, sound engine, window, input, start-up. **The old executable goes: only Rust source** | open |
 | 8 | Browser build | open |
 
@@ -671,6 +672,25 @@ The whole port is a stack of PRs, each on the one before. **The last PR of the s
 completely** (the owner, 2026-12-23): the 2015 executable, and with it the patcher, the arena, the hook
 and engine tables and our own C and NASM. It adds nothing. **From this point there is only Rust source.**
 
+**7a, the game's log: how** (2026-12-25).
+
+- The first of the small pieces between the engine and Windows, the player and the files the game is set up by. Their rules are
+  one crate, `engine-host`, which knows no file, clock or memory of the game's: `vostok/<piece>.rs` has those.
+- `engine_host::log`: which lines of which channel are written (`Filters`: a rule is of a channel and all below it, the closest
+  one counts), how a line begins (`Format`, a list of pieces), a message of several lines, and where in the file each 256th
+  line is, by which the console goes back (`Lines`, `Reader`).
+- The file has one owner, `vostok/engine_log.rs`. Our patches' lines in it go the same way as the game's.
+- Who calls: whether a line passes, a message and the sink are every thread's. A line is made whole before the file is locked,
+  so two threads never mix in one. The start, the look and the rules are the main thread's. The console reads on the main thread
+  and holds the game's own lock of the file for as long as it reads, so ours takes that one first.
+- The engine writes a line by a function with any number of arguments. That one stays a small native entry; what it hands on, the
+  format and where the arguments begin, is Rust's, which has the C library put them together.
+- The names of runs (patch 147) and the lines that tell nothing (patch 174) are called from here. They were hooks in the middle.
+- Still the game's: the name of the file, user.cfg's first rules, the window of `-console`, and handing a line to another
+  function than the log's own.
+- Proof: `check_engine_log_026g.py`: starts of the game with rules, messages, looks, copies and a console that reads, with files
+  in memory that may refuse or be full.
+
 **Done when** the new program finishes live matches beside old clients with no differing world
 hashes, and the old one is no longer offered.
 
@@ -760,6 +780,7 @@ until its simulation passes the same replays.
 | 2026-12-24 | Shapes and bodies stay in the game's memory in Bullet's layout until the code that reads them is Rust too | mine |
 | 2026-12-24 | Small native functions around the physics are not ported for their own sake. Each goes when its last caller is Rust | mine |
 | 2026-12-23 | Leaf functions are proven on the real CPU (`native_run_026g.py`), not in Unicorn, which flushes tiny numbers the other way round | mine |
+| 2026-12-25 | The small pieces around the engine (log, command line, configs, console, input) are one crate, `engine-host`, and are swapped before the big ones of step 7: each has few callers and files whose bytes can be compared | mine |
 
 ## Open decisions
 
@@ -864,3 +885,8 @@ Every place where the Rust engine knowingly gives another result than 0.26g as w
 | 2o | The weight of a gun with rounds in it, whose player has no slot of such rounds | The gun's own. The original reads the weight from behind the last slot | No kit has a gun without its rounds | patch 517 |
 | 2o | A battery is put down by somebody who had nothing in hand before | Their hands stay empty. The original takes what is behind the last slot for an item | It is only so before their first choice | patch 517 |
 | 2o | A kit whose skills add up to less than no artefact | It takes none. The original gives them every pocket that is free | No skill takes a slot away | patch 517 |
+| 7a | `-log_verbosity=` with a word that is no verbosity | Nothing is written, as in the original; saved in user.cfg it is `silent`. The original jumps through what lies before its table and stops | Nobody means it | patch 600 |
+| 7a | What stands before a line | May be 1024 bytes long in all. The original has room for 512 a piece, and writes past it | The game's is 30 | patch 600 |
+| 7a | A console that reads past the end of a log which did not get all its lines, on a full disk | It gets no line. The original reads the same letter for ever | A read that answers with nothing is the end | patch 600 |
+| 7a | A rule that comes while another thread asks whether its line passes | The thread waits. The original reads a tree that is being changed | One owner of the rules | patch 600 |
+| 7a | A look of a line with two times in it | The first is asked for first. The original asks for the last one first, a few microseconds apart | The game's has one | patch 600 |

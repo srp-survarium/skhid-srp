@@ -196,13 +196,15 @@ pub fn create_folder(path: Path) -> bool {
     unsafe { (raw::engine_create_directory_a)(path.ptr(), null_mut()) != 0 }
 }
 
-/// Makes the folders a file is to be in, those there are not yet.
+/// Makes the folders a file is to be in, those there are not yet. A file with the name of one goes first, as the game's
+/// own files have it.
 pub fn create_folders_of(file: &CStr) {
     let mut path = file.to_bytes_with_nul().to_vec();
     for at in 1..path.len() {
         let separator = path[at];
         if matches!(separator, b'\\' | b'/') && path[at - 1] != b':' {
             path[at] = 0;
+            delete(Path(&path));
             create_folder(Path(&path));
             path[at] = separator;
         }

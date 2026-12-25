@@ -525,7 +525,11 @@ pub fn next_line(ctx: &mut Context<'_>) {
     ctx.set_reg(Reg::Eax, u32::from(len.flatten().is_some()));
 }
 
-/// The log ends here.
+/// The log ends here, all of it on the disk.
 pub fn close(ctx: &Context<'_>) {
-    WRITTEN.with(ctx.thread(), |written| *written = None);
+    WRITTEN.with(ctx.thread(), |written| {
+        if let Some(mut written) = written.take() {
+            written.file.flush();
+        }
+    });
 }

@@ -321,7 +321,7 @@ patches and are left out here.
   input, language, map names, game volume.
 - **Lobby:** lobby scene and seeding, profile_kit, item_roll, switch_form, the lobby's asm.
 - **Reports and logs:** module, system, memory, input, file check, memory profiler, run logs,
-  quiet_log, ban_time, sign-in cipher.
+  the game's log (`vostok/engine_log.rs`), quiet_log, ban_time, sign-in cipher.
 - **The late join's process state:** `lj_state`, its contexts and `.srpd` cells.
 - **Local input shaping:** the input is relayed and authoritative, so nothing is restored: quick
   keys, tank autostart, Dead Man, Return to Sender, shell_reload_aim, corpse_shot_dark's notice.

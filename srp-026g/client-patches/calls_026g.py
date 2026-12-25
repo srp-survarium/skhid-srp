@@ -30,6 +30,8 @@ LEFT = OPS * OP_SIZE
 THINGS = LEFT + LEFT_SIZE
 FRAME_SIZE = THINGS + THINGS_SIZE
 BEYOND = ROOM + ROOM_SIZE
+#: where a check writes down what the exe tells others (`logs`), in a part of the room nothing else gets to
+LOG, LOG_SIZE = ROOM + 0x60000, 0x800
 ARGS, RESULT, RESULT_FLOAT = 11, 0x50, 0x54
 #: the import slots of GetCurrentThreadId, CreateFileA, GetEnvironmentVariableA, GetCurrentProcessId, QueryPerformanceCounter and
 #: QueryPerformanceFrequency: a patch's line for the log finds no file to go to, no switch is set, and the clock stands still
@@ -177,6 +179,43 @@ top: dd 0
 stack: dd 0
 times {EXTRA - DATA} - ($ - $$) db 0
 {extra}
+"""
+
+
+def empty_log(size=LOG_SIZE):
+    return f"""
+    mov edi, {LOG}
+    mov [logged], edi
+    mov ecx, {size // 4}
+    mov eax, {UNTOUCHED:#x}
+    rep stosd
+"""
+
+
+def logs(size=LOG_SIZE):
+    """`log` writes words down, and keeps every register."""
+    return f"""
+%macro log 1-*
+  %rep %0
+    push dword %1
+    call log_it
+  %rotate 1
+  %endrep
+%endmacro
+logged: dd 0
+log_it:                                 ; (a word)
+    push eax
+    push ecx
+    mov ecx, [logged]
+    mov eax, [esp + 12]
+    cmp ecx, {LOG + size}
+    jae .full
+    mov [ecx], eax
+    add dword [logged], 4
+.full:
+    pop ecx
+    pop eax
+    ret 4
 """
 
 

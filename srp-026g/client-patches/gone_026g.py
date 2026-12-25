@@ -32,10 +32,10 @@ FIELDS = ("from", "to", "functions", "what")
 IMAGE_BASE = 0x10000
 
 #: where this looks: the game's physics layer and Bullet 2.79, the match (game_core), what a gun does in a game with sounds
-#: (weapon_sound_events_handler_state), and the destructors of Bullet's own
-#: static objects, which Bullet's functions register at their first call
+#: (weapon_sound_events_handler_state), the destructors of Bullet's own
+#: static objects, which Bullet's functions register at their first call, and the game's log
 REGIONS = ((0x70000, 0xDDD60), (0x2507D0, 0x254A70), (0x2C4000, 0x347000), (0x868610, 0x86861B), (0x868E10, 0x868E1B),
-           (0x868E20, 0x868E2A))
+           (0x868E20, 0x868E2A), (0xE2620, 0xE35F0), (0x1115E0, 0x113080), (0xFDE20, 0xFE570))
 
 #: the method tables of what Bullet made: the game's code still names some as it makes a ball or a body, and calls none of
 #: their methods but the CALLED ones and those a hook replaces

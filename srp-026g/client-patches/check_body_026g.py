@@ -11,7 +11,7 @@ full health, whose artefact changes a regeneration, which effects are asked for,
 import struct
 
 import calls_026g as calls
-from calls_026g import FRAME, LEFT, Check, Program
+from calls_026g import FRAME, LEFT, LOG, LOG_SIZE, Check, Program, empty_log, logs
 from check_player_numbers_026g import KIT, LIST, LISTS, make_kit
 
 TICK, FIND, START, FORGET, LIMB = 0x2E5040, 0x2E58B0, 0x2E5290, 0x2E5340, 0x2E5370
@@ -31,50 +31,11 @@ OURS = dict.fromkeys((9, 10, 37, 40, 43, 45, 47), 0.0)
 NONE = 0xFFFFFFFF
 #: the registry of resources, and a place in it
 REGISTRY, REGISTERED = 0xAA2E54, 3
-#: where all that is told is written down
-LOG, LOG_SIZE = calls.ROOM + 0x60000, 0x800
 #: who hears of affects, limbs and full health, and what changes a regeneration: their functors' tables
 HEARD = "affected", "limb", "adjusted", "healed"
 TOLD_AFFECT, TOLD_LIMB, ADJUSTS, TOLD_HEALED = (calls.EXTRA + 8 * n | 1 for n in range(len(HEARD)))
 #: what of the game's is done by a stand-in, by where it is
 INSTEAD = {0x32A7A0: "play"}
-
-
-def empty_log(size=LOG_SIZE):
-    return f"""
-    mov edi, {LOG}
-    mov [logged], edi
-    mov ecx, {size // 4}
-    mov eax, {calls.UNTOUCHED:#x}
-    rep stosd
-"""
-
-
-def logs(size=LOG_SIZE):
-    """`log` writes words down, and keeps every register."""
-    return f"""
-%macro log 1-*
-  %rep %0
-    push dword %1
-    call log_it
-  %rotate 1
-  %endrep
-%endmacro
-logged: dd 0
-log_it:                                 ; (a word)
-    push eax
-    push ecx
-    mov ecx, [logged]
-    mov eax, [esp + 12]
-    cmp ecx, {LOG + size}
-    jae .full
-    mov [ecx], eax
-    add dword [logged], 4
-.full:
-    pop ecx
-    pop eax
-    ret 4
-"""
 
 
 def setup(instead=INSTEAD, size=LOG_SIZE):
