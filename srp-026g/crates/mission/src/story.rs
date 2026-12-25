@@ -281,6 +281,15 @@ pub enum Step {
 }
 
 /// What the story has others do.
+/// What a step says of a door.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum DoorWord {
+    Open,
+    Shut,
+    Lock,
+    Unlock,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Deed {
     /// A line under the goal.
@@ -305,6 +314,11 @@ pub enum Deed {
         order: Order,
     },
     Release(Who),
+    /// What is to be of a door.
+    Door {
+        door: Name,
+        word: DoorWord,
+    },
     /// The group goes out of the story: its people are none of its any more, and give their bodies back once nobody sees
     /// them go.
     Dismiss(Name),
@@ -608,6 +622,7 @@ impl Asks for Deed {
                 order.asks(each);
             }
             Deed::Release(who) => who.asks(each),
+            Deed::Door { door, word: _ } => each(NameKind::Door, door),
             Deed::Dismiss(group) => each(NameKind::Group, group),
             Deed::EndFight => {}
             Deed::Wave {

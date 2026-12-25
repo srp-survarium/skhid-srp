@@ -4,6 +4,7 @@
 
 use super::arms_race::Ask;
 use super::artefact_hunt::{RuleReader, RuleWriter};
+use super::artefact_hunt::HuntWorld;
 use super::catch_battery::{CatchWorld, RuleKey};
 use super::context::{Context, Reg};
 use super::world::{FIRST_BATTERY, Player, battery_item, floats, read};
@@ -35,6 +36,11 @@ pub struct Thing<'t> {
     item: raw::Item,
     battery: raw::VictoryItemCore,
     _world: core::marker::PhantomData<&'t ()>,
+}
+
+/// Where the battery of `rule` lies in `world`, if it is in it and nobody has it.
+pub fn lies_in(world: &HuntWorld<'_>, rule: RuleKey) -> Option<[f32; 3]> {
+    Thing::of(&CatchWorld::of(world), rule)?.lies_at()
 }
 
 impl<'t> Thing<'t> {

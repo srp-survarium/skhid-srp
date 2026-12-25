@@ -25,6 +25,7 @@ fn map(ground: Ground, low: Option<f64>, high: Option<f64>) -> Map {
         cameras: BTreeMap::new(),
         routes: BTreeMap::new(),
         sites: BTreeMap::new(),
+        leaves: Vec::new(),
     }
 }
 

@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 use serde::{Deserialize, Serialize};
 
 use crate::{Mission, Name, Seconds, Text, Who};
-use crate::map::{Map, Position};
+use crate::map::{Leaf, Map, Position};
 use crate::names::{Asks, NameKind, all};
 use crate::words::ShownHow;
 
@@ -42,6 +42,40 @@ impl Trap {
     pub fn catches(&self, side: &Name, feet: Position, map: &Map) -> bool {
         let mut traps = self.at.iter().map(|point| map.points[point].position);
         !self.spares.contains(side) && traps.any(|trap| is_in_reach(trap, feet))
+    }
+}
+
+/// A door in a doorway of the map, shut or open. Which leaf of the map it is, its point says: the nearest one.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Door {
+    /// Before its doorway.
+    pub at: Name,
+    pub title: Option<Text>,
+    pub starts_open: bool,
+}
+
+/// A door's point is at most this far from the middle of its shut leaf.
+pub const DOOR_REACH_M: f64 = 3.0;
+
+impl Door {
+    /// Its leaf among the map's, by its number: the one whose shut pose is nearest to its point, if any is in reach.
+    pub fn leaf(&self, map: &Map) -> Option<usize> {
+        let at = map.points[&self.at].position;
+        let off = |leaf: &Leaf| {
+            let middle = leaf.middle(false);
+            (middle.x - at.x).hypot(middle.z - at.z).hypot(middle.y - at.y)
+        };
+        let leaves = map.leaves.iter().enumerate().map(|(number, leaf)| (number, off(leaf)));
+        let nearest = leaves.min_by(|(_, one), (_, other)| one.total_cmp(other))?;
+        (nearest.1 <= DOOR_REACH_M).then_some(nearest.0)
+    }
+}
+
+impl Asks for Door {
+    fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
+        let Door { at, title, starts_open: _ } = self;
+        each(NameKind::Point, at);
+        title.asks(each);
     }
 }
 
