@@ -14,9 +14,12 @@ use crate::value::{Bits, Code, Payload, SPAWN_DATA, SPAWN_DATA_BITS, Value};
 pub struct PointRow(u16);
 
 impl PointRow {
-    const BITS: u32 = 10;
+    pub(crate) const BITS: u32 = 10;
     /// The rows a table of points can have.
     pub const COUNT: usize = 1 << Self::BITS;
+
+    /// The table's first row.
+    pub(crate) const FIRST: PointRow = PointRow(0);
 
     pub const fn new(row: u16) -> Option<PointRow> {
         if row < 1 << Self::BITS {
@@ -187,11 +190,20 @@ pub enum Command {
     /// Where the thing that is carried is from now on. One for hands is good for as long as he holds it: once it has left them,
     /// it lies where the game lets it fall.
     Thing(Moved),
+    /// The players' lives begin at this row of the table of points and those after it from now on: a checkpoint. Whoever
+    /// of them lies stands, and the games begin his life anew there, as they do a dead one's.
+    PlayersFrom(PointRow),
+    /// The run begins anew for the `nth` time, its players at the rows from `from`: the rule is as at a match's
+    /// beginning, but the players stay held. Each restart is done once, in its turn.
+    Restart { nth: u8, from: PointRow },
 }
 
 const PLACE_BITS: u32 = 5;
 /// Of a command about the thing, below what it names.
 const TURN_BITS: u32 = 1;
+const NTH_BITS: u32 = u8::BITS;
+/// The bits of a restart.
+pub(crate) const RESTART_BITS: u32 = NTH_BITS + PointRow::BITS;
 
 impl Command {
     /// How many wire ticks a [`Command::Spawn`] takes.
@@ -215,7 +227,9 @@ impl Command {
             | Command::EndSound(_)
             | Command::Hold(_)
             | Command::GoOn
-            | Command::Thing(_) => None,
+            | Command::Thing(_)
+            | Command::PlayersFrom(_)
+            | Command::Restart { .. } => None,
         }
     }
 
@@ -245,6 +259,9 @@ impl Command {
                 matches!(earlier, Command::BeginSound(of) | Command::EndSound(of) if of == sound)
             }
             Command::Hold(_) | Command::GoOn => matches!(earlier, Command::Hold(_) | Command::GoOn),
+            Command::PlayersFrom(_) => matches!(earlier, Command::PlayersFrom(_)),
+            // nothing of what was commanded before stands, but whether the players are held and how it has ended
+            Command::Restart { .. } => !matches!(earlier, Command::Hold(_) | Command::GoOn | Command::End(_)),
         }
     }
 
@@ -281,6 +298,8 @@ impl Command {
                 };
                 (code, Payload(u32::from(turn) | number << TURN_BITS))
             }
+            Command::PlayersFrom(row) => (Code::PlayersFrom, Payload(u32::from(row.0))),
+            Command::Restart { nth, from } => (Code::Restart, Payload(u32::from(nth) | u32::from(from.0) << NTH_BITS)),
         }
     }
 
@@ -321,6 +340,11 @@ impl Command {
                 };
                 let turn = bits & 1 == 1;
                 Some(Command::Thing(Moved { to, turn }))
+            }
+            Code::PlayersFrom => PointRow::new(u16::try_from(bits).ok()?).map(Command::PlayersFrom),
+            Code::Restart => {
+                let from = PointRow::new(u16::try_from(bits >> NTH_BITS).ok()?)?;
+                Some(Command::Restart { nth: bits as u8, from })
             }
         }
     }
