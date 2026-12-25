@@ -26,7 +26,7 @@ use std::vec::Vec;
 
 use match_place::{PLACES, Place};
 
-use crate::{Places, State, Value};
+use crate::{ClipSlot, During, Motion, Part, Places, Played, State, Value};
 
 /// The length of a game's tick.
 pub const TICK_MS: u32 = 50;
@@ -70,6 +70,14 @@ pub fn entries() -> Vec<Tick> {
 /// The bodies of a run's match.
 pub fn bodies() -> Places {
     (1..PLACES).filter_map(Place::new).collect()
+}
+
+/// The motions of a run's match: one that is played once, one that is held and has its ways in and out.
+pub fn motions() -> [Motion; 2] {
+    let part = |clip, ms| Part { clip, ms };
+    let [once, into, held, out] = [0, 1, 2, 3].map(|slot| ClipSlot::new(slot).expect("a slot"));
+    let sits = Played::Held { into: Some(part(into, 1_000)), held, out: Some(part(out, 800)) };
+    [Played::Once(part(once, 1_500)), sits].map(|played| Motion { during: During::Stands, played })
 }
 
 /// The ticks of a run. It panics at a line that is none: the runs are the crate's own.
@@ -141,7 +149,7 @@ mod tests {
         fn begin() -> Match {
             let tables = Tables::of(bodies(), &[Default::default(); 3], &[Default::default(); 3], &[]);
             Match {
-                tables: tables.unwrap(),
+                tables: tables.unwrap().with_motions(&motions()).unwrap(),
                 state: State::EMPTY,
                 present: [false; PLACES as usize],
             }

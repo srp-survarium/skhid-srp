@@ -1,0 +1,6 @@
+# The clips of the motions that a man of a mission can be told to play, as the game has them in the match list of them.
+# A row is a place in the list: its place among the rows of the same stance. A recording names clips by it, so a new row
+# goes behind the others, and none is taken out. The content and the match server read this file.
+# stance	clip	length in ms
+stand	man_free_gesture_stand_halt	2800
+stand	man_freegun_gesture_stand_comehere_0	3000

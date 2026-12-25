@@ -19,6 +19,7 @@
 //! - [`run`]: the story, from what happens in the match to what is to be done for it;
 //! - [`tell`]: what the players' panels show of the story;
 //! - [`watch`]: what the players do, as the story hears of it;
+//! - [`motions`]: which clips of the game its men's motions are;
 //! - [`unmet`]: what a mission can ask for that this server has nobody for yet.
 
 mod bodies;
@@ -33,6 +34,7 @@ pub mod in_play;
 #[cfg(test)]
 mod meadow;
 mod men_in_places;
+mod motions;
 pub mod observer;
 mod posts;
 mod respawn;
