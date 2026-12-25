@@ -254,7 +254,7 @@ package survarium.controls
             {
                reason = this.reason(int(_head[3]),_head[4]);
             }
-            rows.push({text:task[4],side:side.join("  "),done:state == DONE,failed:state == FAILED || lost,
+            rows.push({text:task[4],side:side.join("  "),done:state == DONE && !lost,failed:state == FAILED || lost,
                begun:state == OPEN && counted > 0,optional:optional && !lost,reason:reason,lost:lost,tasks:1});
          }
          return rows;
@@ -284,7 +284,8 @@ package survarium.controls
                return LocalizationData.format("st_srp_results_is_dead",words);
             case WORDS:
                // as the panel's lines have it, without the full stop
-               return words.charAt(words.length - 1) == "." ? words.substr(0,words.length - 1) : words;
+               var stop:Boolean = words.charAt(words.length - 1) == "." && words.charAt(words.length - 2) != ".";
+               return stop ? words.substr(0,words.length - 1) : words;
          }
          return "";
       }
@@ -351,7 +352,7 @@ package survarium.controls
          }
          list = this.list(this.chosen(rows,shown),stashes,this.more(rows,shown));
          // Even the lost task alone too long for the column: it is drawn all the same.
-         return list != null ? list : this.drawn(this.chosen(rows,shown));
+         return list != null ? list : this.drawn(this.chosen(rows,shown),this.more(rows,shown));
       }
 
       // The `count` oldest done rows as one, where the first of them stood.
@@ -402,21 +403,17 @@ package survarium.controls
          {
             return null;
          }
-         var box:Sprite = this.drawn(all);
-         if(more != null)
-         {
-            var last:TextField = this.text(box,more,COLUMN + 30,_end,WIDTH - 30,17,GREY,"left",true);
-            _end += last.textHeight + 11;
-         }
+         var box:Sprite = this.drawn(all,more);
          return _end <= LAST_ROW_END ? box : null;
       }
 
-      private function drawn(rows:Array) : Sprite
+      // The rows, "and N more" where some are left out, and why the mission was lost where no task is the one
+      // that lost it; `_end` where the next row would start.
+      private function drawn(rows:Array, more:String) : Sprite
       {
          var box:Sprite = new Sprite();
          var y:Number = FIRST_ROW;
          var tight:Boolean = rows.length > 4;
-         var below:String = this.under(rows);
          for each(var row:Object in rows)
          {
             var red:Boolean = row.failed && !row.optional;
@@ -427,25 +424,60 @@ package survarium.controls
                var side:TextField = this.text(box,row.side,COLUMN,y + 2,WIDTH,14,pale ? DIM : GREY,"right");
                room -= side.textWidth + 14;
             }
-            var name:TextField = this.text(box,row.text,COLUMN + 30,y,room,17,red ? RED : pale ? DIM : LIGHT,"left",true);
+            var colour:uint = red ? RED : pale ? DIM : LIGHT;
+            var name:TextField = this.text(box,row.text,COLUMN + 30,y,room,17,colour,"left",true);
+            var label:Number = 0;
+            // A word of the title would be cut beside the label: the title takes the column and the label
+            // stands under it.
+            if(row.side != "" && this.cutsAWord(name,row.text))
+            {
+               box.removeChild(name);
+               name = this.text(box,row.text,COLUMN + 30,y,WIDTH - 30,17,colour,"left",true);
+               side.y = y + name.textHeight + 2;
+               label = side.textHeight + 2;
+            }
             this.mark(box,y + 3,row);
-            y += Math.max(tight ? 27 : 30,name.textHeight + (tight ? 8 : 11));
+            y += Math.max(tight ? 27 : 30,name.textHeight + label + (tight ? 8 : 11));
             if(row.reason != "")
             {
                var why:TextField = this.text(box,row.reason,COLUMN + 30,y - 6,WIDTH - 30,15,red ? RED : DIM,"left",true,0);
                y += why.textHeight + 5;
             }
          }
+         if(more != null)
+         {
+            var left:TextField = this.text(box,more,COLUMN + 30,y,WIDTH - 30,17,GREY,"left",true);
+            y += left.textHeight + 11;
+         }
+         var below:String = this.under();
          if(below != "")
          {
-            this.text(box,below,COLUMN + 30,y - 6,WIDTH - 30,15,RED,"left",true,0);
+            var lost:TextField = this.text(box,below,COLUMN + 30,y - 6,WIDTH - 30,15,RED,"left",true,0);
+            y += lost.textHeight + 5;
          }
          _end = y;
          return box;
       }
 
+      // Whether a word of `value` is wider than the field, which would break it in two.
+      private function cutsAWord(field:TextField, value:String) : Boolean
+      {
+         var probe:TextField = new TextField();
+         probe.embedFonts = true;
+         probe.defaultTextFormat = field.defaultTextFormat;
+         for each(var word:String in value.split(" "))
+         {
+            probe.text = word;
+            if(probe.textWidth > field.width - 4)
+            {
+               return true;
+            }
+         }
+         return false;
+      }
+
       // Why the mission was lost, where no task is the one that lost it.
-      private function under(rows:Array) : String
+      private function under() : String
       {
          for each(var task:Array in _tasks)
          {
