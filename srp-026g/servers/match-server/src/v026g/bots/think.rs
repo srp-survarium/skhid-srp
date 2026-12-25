@@ -875,6 +875,7 @@ fn react(
     bot.reflex.set_held_frag_share(tuning.skill.tactics.map_or(1.0, |t| t.share(crate::v026g::bots::tuning::Tactic::Frags, bot.tactics_skill)));
     bot.reflex.set_spotting(bot.features.alert.kind().spots);
     thrower::order(bot, me, view, now, &tuning.aim.combat);
+    bot.reflex.set_mark(bot.features.alert.mark());
     bot.reflex
         .think_with(me, &sit, &bot.memory, now, &tuning.aim, skill, &mut bot.rng);
     for text in bot.reflex.take_throw_notes() {
@@ -1188,6 +1189,7 @@ fn decide(
     let in_take = running.in_take().then_some(target);
     let capture_arriving = running.capture_arriving(me.feet).then_some(target);
     let shut_landings: Vec<stuck::Shut> = bot.stuck.shut_landings(now).collect();
+    bot.features.alert.stands_at(me.feet);
     let cx = Ctx {
         now,
         view,
@@ -1201,8 +1203,11 @@ fn decide(
             slot: bot.playing.assignment.as_ref().and_then(|a| a.slot),
             last_ran: &bot.playing.last_ran,
             duty: bot.features.alert.keeps(bot.playing.duty.as_ref()),
+            hit_ms: bot.hits.fight_hit_ms,
             errand: bot.features.alert.errand(),
+            ground: bot.features.alert.ground(),
             hunters: bot.features.alert.hunters(),
+            at_ease: bot.features.alert.is_at_ease(),
             gaps: bot.features.alert.gaps(),
             partner: bot.playing.partner,
             paired: bot.playing.paired,
@@ -1271,6 +1276,7 @@ fn decide(
         }
         step => step,
     };
+    let leaves_ground = matches!(&step, Step::Continue(intent) if !is_on_duty && plays::goals::leaves_ground(intent, running.kind(), cx.bot.ground));
     // [goal check] A new goal the drive's plain search would refuse at once, with no crossing asked (`Ctx::search_refuses`): a
     // play whose own choice does not ask it (a teammate's spot, a threat's) is left now, as after the search's refusal, not stood
     // at with no way while the search is asked again.
@@ -1307,6 +1313,14 @@ fn decide(
         state.knowledge.hold_battery(hold);
     }
     match step {
+        Step::Continue(_) if leaves_ground => {
+            if let Some(a) = bot.playing.assignment.as_ref() {
+                bot.features.memory.set_aside.retain(|&(_, _, until)| until > now);
+                bot.features.memory.set_aside.push((a.kind, a.target, now + plays::SET_ASIDE_MS));
+            }
+            bot.end_play(now, "its goal is off the ground he holds", notes);
+            state.clock.wake(Wake::At(now));
+        }
         // [goal check] Its new goal one the drive's search refuses at once: as after that search, the goal on cool-down
         // (`unreachable.rs`) and the play set aside while it holds.
         Step::Continue(_) if refused_goal.is_some() => {
@@ -1346,6 +1360,11 @@ fn decide(
             state.clock.wake(Wake::At(now));
         }
         Step::Continue(mut intent) => {
+            // Who stands and is talked to turns to who talks to him.
+            let talker = bot.features.alert.talks_with.and_then(|place| view.place(place));
+            if let Some(talker) = talker.filter(|_| intent.go == Go::Stay) {
+                intent.look = plays::Look::At(talker.feet);
+            }
             bot.keying.press |= intent.press;
             // [take.on_the_move] A press the drive made is the play's to read while it asks for one; then it is gone.
             if intent.use_on_meet.is_none() {
@@ -1360,6 +1379,11 @@ fn decide(
                 // It is reckoned for those whom he tells it alone (`foresight::passage`).
                 let within_m = (what == mission::words::Bark::GuideNow).then(|| tuning.number(plays::lead::n::TOLD_M));
                 bot.features.alert.says(bot.place, what, within_m);
+            }
+            if let Some(signal) = intent.signals.take() {
+                let again_s = tuning.alert.signal_again_s.get();
+                let again = std::time::Duration::from_secs_f32(again_s);
+                bot.features.alert.gestures.wants(signal, super::alert::Time::of_clock(view.clock), again);
             }
             if let Some(failed) = intent.failed_stand.take() {
                 bot.features.memory.failed_stands.retain(|f| f.until > now);

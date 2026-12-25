@@ -11161,6 +11161,37 @@ match is touched, and no world is: `simulation_changes.tsv` has no row. Checked:
 (`check_mission_sounds_026g.py`, Unicorn). Not heard in a game. See
 [the note](../docs/notes/client_patch.md#3168-a-sound-at-a-place-of-a-mission-patch-614).
 
+## The camera of a mission's short scene (patch 616, unreleased)
+
+The match server holds a mission's players and says what they see: a shot of the match's tables, black, or their own
+picture. Each game draws the camera of the shot for itself and takes the held player's keys; nobody is hurt meanwhile.
+`rust/patches/src/mission_scene.toml` binds the frame after the simulation's move, the drawn camera, the input builder's
+end and the icons' update. The black, the bars, the caption and the line to skip are the HUD movie's ([the note](../docs/notes/mission_panel.md)). No other match is
+touched. Checked: `tools/check mission-rule` (`check_mission_scene_026g.py`, Unicorn). Not seen in a game. See
+[the note](../docs/notes/client_patch.md#3169-the-camera-of-a-missions-short-scene-patch-616).
+
+## What lies in a mission's world (patch 619, unreleased)
+
+A paper, a pass or a key that a mission's players have to find is seen where it lies, until it is taken: in every game
+alike, after a rollback too and for a game that comes back. The mission's tables say where and what, the rule's state
+what has been taken (`mission_rule::State::is_second`). The models are the content pack `mission-props`; without it
+nothing is seen and the log says so.
+
+`rust/patches/src/mission_scenery.toml` binds the frame after the simulation's move, the queries' results and the
+scene's deactivation. No other match is touched, and no world is: `simulation_changes.tsv` has no row. Checked:
+`tools/check mission-rule` (`check_mission_scenery_026g.py`, Unicorn). Not seen in a game. See
+[the note](../docs/notes/client_patch.md#3171-what-lies-in-a-missions-world-patch-619).
+
+## A mission counts its players' fire on their own side (patch 621, unreleased)
+
+What a player's bullets and grenades take off a friend of the squad goes into the mission rule's state, by body and
+player (`mission_rule::State::hurt_own`), since the game's own record of damage holds only what enemies did. The match
+server reads the sums and puts out whoever kills a needed friend on purpose a second time.
+
+`rust/patches/src/mission_own_fire.toml` binds the statistics' hit, before patch 165. No other match is touched.
+Checked: `tools/check mission-rule` (`check_mission_own_fire_026g.py`, Unicorn). Not run in a game. See
+[the note](../docs/notes/client_patch.md#3173-a-mission-counts-its-players-fire-on-their-own-side-patch-621).
+
 ## The mission panel's link (patch 601, unreleased)
 
 What a mission tells a player on the match screen comes from the match server in a message of its own
@@ -11202,11 +11233,12 @@ A mission's world has the 24 traps in its list of objects, so this exe and the m
 ## The goal's pin in the world (patch 602, unreleased)
 
 The goal of a mission has a pin where it is, always with its metres. The match server's lines are read
-by the hud movie alone, so the movie says where the pin stands: `srp_mission_pin` with no value, a point
-or a person's place in the match (`hud.callback`, 0x233D30). Each frame (`player_icons.update_start`,
-0x23AA10, before the icons' own 40 ms) the game's point_to_screen (0x23DEC0) finds that place on the
-screen, 2 m over the thing or the person's feet, and a change goes to the player icons movie, which
-draws the pin (`root.mission_pin`). It fades while the player aims, as Research's markers do.
+by the hud movie alone, so the movie says where each pin stands: `srp_mission_pin` with a slot (0 the
+goal's, then eight that the story sets beside it), a label, and nothing more, a point or a person's place
+in the match (`hud.callback`, 0x233D30). Each frame (`player_icons.update_start`, 0x23AA10, before the
+icons' own 40 ms) the game's point_to_screen (0x23DEC0) finds those places on the screen, 2 m over the
+thing or the person's feet, and what changed goes to the player icons movie, which draws the pins
+(`root.mission_pin`, `root.mission_pin_label`). They fade while the player aims, as Research's markers do.
 
 Presentation only: nothing the game simulates or hashes changes. Checked: `tools/check
 mission-pin-native` (Unicorn: both sites in the original and the build) and `tools/check mission-pin`

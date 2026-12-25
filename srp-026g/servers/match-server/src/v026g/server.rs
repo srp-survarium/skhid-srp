@@ -22,7 +22,7 @@ use super::bots::tuning::LiveTuning;
 use super::game::Game;
 use super::record::{Desk, Recorder};
 use super::registry::{
-    Formed, IdleRemoved, MatchEnd, MatchRegistry, MatchResult, PlayerResult, ResultsSink,
+    Formed, IdleRemoved, MatchEnd, MatchRegistry, MatchResult, PlayerResult, PutOut, ResultsSink,
 };
 
 // Compile-time check: `Game` must stay `Send` so concurrent bot matches can run
@@ -85,12 +85,12 @@ struct Stray {
 /// place (the owner's of 2026-10-19), and the result counts its latest
 /// place only.
 ///
-/// The place a match against bots holds for its player who timed out
-/// (`game/rejoin_window.rs`) is told to the registry here too, when it
-/// changed: the lobby's log says so when it sends that player back.
+/// The places a match against bots holds for its players who timed out
+/// (`game/rejoin_window.rs`) are told to the registry here too, when they
+/// changed: the lobby sends those players back.
 fn release_quits(game: &mut Game, registry: &MatchRegistry, store: &SessionStore) {
-    if let Some(hold) = game.take_rejoin_hold_change() {
-        registry.set_rejoin_hold(game.id, hold);
+    if let Some(holds) = game.take_rejoin_holds_change() {
+        registry.set_rejoin_holds(game.id, holds);
     }
     for (session_id, account_id) in game.take_quits() {
         registry.release(session_id);
@@ -429,6 +429,7 @@ enum BotCmd {
 enum BotOut {
     Datagrams(Vec<(Peer, Vec<u8>)>),
     IdleRemoved(IdleRemoved),
+    PutOut(PutOut),
     MatchEnded(MatchResult),
     MatchOver {
         worker_idx: usize,
@@ -467,24 +468,25 @@ pub(in crate::v026g) fn panic_message(payload: &(dyn std::any::Any + Send)) -> &
     }
 }
 
-fn poll_game_mut(game: &mut Game, now: Instant) -> Option<Vec<(Peer, Vec<u8>)>> {
-    #[cfg(not(test))]
-    {
-        let id = game.id;
-        match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| game.poll(now))) {
-            Ok(out) => Some(out),
-            Err(payload) => {
-                log::error!(
-                    "Match {id:#x} panicked during poll and will be closed: {}",
-                    panic_message(&*payload)
-                );
-                None
+/// Does a piece of one match's work, and keeps a panic in it to that match. None: it panicked, and the match has to be
+/// closed.
+fn guarded<T>(match_id: u32, op: &str, work: impl FnOnce() -> T) -> Option<T> {
+    let run = || {
+        #[cfg(test)]
+        tests::panic_if_asked(match_id, op);
+        work()
+    };
+    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(run)) {
+        Ok(done) => Some(done),
+        Err(payload) => {
+            // A panic that no test asked for is the failure of the test that met it.
+            #[cfg(test)]
+            if panic_message(&*payload) != tests::ASKED_PANIC {
+                std::panic::resume_unwind(payload);
             }
+            log::error!("Match {match_id:#x} panicked during {op} and will be closed: {}", panic_message(&*payload));
+            None
         }
-    }
-    #[cfg(test)]
-    {
-        Some(game.poll(now))
     }
 }
 
@@ -496,32 +498,6 @@ struct BotWorkerCtx {
     settings: Settings,
     recorder: Option<Recorder>,
     out_tx: mpsc::Sender<BotOut>,
-}
-
-fn run_bot_cmd_guarded(
-    match_id: u32,
-    op: &str,
-    f: impl FnOnce(),
-) -> bool {
-    #[cfg(not(test))]
-    {
-        match std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)) {
-            Ok(()) => true,
-            Err(payload) => {
-                log::error!(
-                    "Match {match_id:#x} panicked during {op} and will be closed: {}",
-                    panic_message(&*payload)
-                );
-                false
-            }
-        }
-    }
-    #[cfg(test)]
-    {
-        let _ = (match_id, op);
-        f();
-        true
-    }
 }
 
 fn close_panicked_bot_game(ctx: &BotWorkerCtx, games: &mut HashMap<u32, Game>, match_id: u32) {
@@ -564,7 +540,7 @@ fn handle_bot_cmd(
             let match_id = formed.match_id;
             let now = now.max(*last_now);
             *last_now = now;
-            let ok = run_bot_cmd_guarded(match_id, "connect", || {
+            let done = guarded(match_id, "connect", || {
                 let game = games.entry(match_id).or_insert_with(|| {
                     log::info!(
                         "Match {:#x}: map {} ({}), mode {}, {} players",
@@ -595,7 +571,7 @@ fn handle_bot_cmd(
                 }
                 game.record_in(index, &connect_datagram, now);
             });
-            if !ok {
+            if done.is_none() {
                 close_panicked_bot_game(ctx, games, match_id);
             }
             false
@@ -609,7 +585,7 @@ fn handle_bot_cmd(
         } => {
             let now = now.max(*last_now);
             *last_now = now;
-            let ok = run_bot_cmd_guarded(match_id, "receive", || {
+            let done = guarded(match_id, "receive", || {
                 if let Some(game) = games.get_mut(&match_id)
                     && game.peer_index(addr) == Some(index)
                 {
@@ -617,7 +593,7 @@ fn handle_bot_cmd(
                     release_quits(game, &ctx.registry, &ctx.store);
                 }
             });
-            if !ok {
+            if done.is_none() {
                 close_panicked_bot_game(ctx, games, match_id);
             }
             false
@@ -702,10 +678,11 @@ fn run_bot_worker(ctx: BotWorkerCtx, rx: mpsc::Receiver<BotCmd>) {
         // event horizon (local, 2026-12-14: 465 ms after its tick, a resync).
         let mut panicked = Vec::new();
         for game in games.values_mut() {
-            let mut sent = Vec::new();
-            if !run_bot_cmd_guarded(game.id, "transmit", || sent = game.transmit(now)) {
+            let Some(sent) = guarded(game.id, "transmit", || game.transmit(now)) else {
                 panicked.push(game.id);
-            } else if !sent.is_empty() && ctx.out_tx.send(BotOut::Datagrams(sent)).is_err() {
+                continue;
+            };
+            if !sent.is_empty() && ctx.out_tx.send(BotOut::Datagrams(sent)).is_err() {
                 shutdown = true;
                 break;
             }
@@ -725,7 +702,7 @@ fn run_bot_worker(ctx: BotWorkerCtx, rx: mpsc::Receiver<BotCmd>) {
             for account_id in ctx.registry.take_removals(game.id) {
                 game.remove_by_admin(account_id, now);
             }
-            let Some(out) = poll_game_mut(game, now) else {
+            let Some(out) = guarded(game.id, "poll", || game.poll(now)) else {
                 panicked.push(game.id);
                 continue;
             };
@@ -736,6 +713,9 @@ fn run_bot_worker(ctx: BotWorkerCtx, rx: mpsc::Receiver<BotCmd>) {
             release_quits(game, &ctx.registry, &ctx.store);
             for removed in game.take_idle_removed() {
                 let _ = ctx.out_tx.send(BotOut::IdleRemoved(removed));
+            }
+            for removed in game.take_put_out() {
+                let _ = ctx.out_tx.send(BotOut::PutOut(removed));
             }
             for (place, account_id) in game.take_rejected_joins() {
                 if ctx.registry.release_place(game.id, place) {
@@ -926,6 +906,9 @@ fn finish_game_poll(
     for removed in game.take_idle_removed() {
         results_sink.idle_removed(removed);
     }
+    for removed in game.take_put_out() {
+        results_sink.put_out(removed);
+    }
     for (place, account_id) in game.take_rejected_joins() {
         if registry.release_place(game.id, place) {
             store.matchmaking().join_failed(account_id);
@@ -1081,8 +1064,13 @@ impl Server {
                         (seat.match_id, usize::from(seat.place)) != (route.match_id, route.index)
                     })
             {
-                game.receive(route.index, datagram, now);
-                release_quits(game, &self.registry, &self.store);
+                let done = guarded(route.match_id, "receive", || {
+                    game.receive(route.index, datagram, now);
+                    release_quits(game, &self.registry, &self.store);
+                });
+                if done.is_none() {
+                    self.cleanup_panicked(route.match_id);
+                }
                 return;
             } else {
                 self.routes.remove(&addr);
@@ -1112,7 +1100,11 @@ impl Server {
                     parse_client(id::CONNECT, &payload)
             {
                 self.stray_datagrams.remove(&addr);
-                self.connect(addr, session, debug, datagram, now);
+                // 0 is no match's id: a client without a seat is only turned away.
+                let match_id = self.registry.seat(session).map_or(0, |seat| seat.match_id);
+                if guarded(match_id, "connect", || self.connect(addr, session, debug, datagram, now)).is_none() {
+                    self.cleanup_panicked(match_id);
+                }
                 return;
             }
         }
@@ -1361,7 +1353,7 @@ impl Server {
             for account_id in self.registry.take_removals(game.id) {
                 game.remove_by_admin(account_id, now);
             }
-            let Some(out) = poll_game_mut(game, now) else {
+            let Some(out) = guarded(game.id, "poll", || game.poll(now)) else {
                 panicked.push(game.id);
                 continue;
             };
@@ -1386,6 +1378,7 @@ impl Server {
             match msg {
                 BotOut::Datagrams(out) => datagrams.extend(out),
                 BotOut::IdleRemoved(removed) => self.results.idle_removed(removed),
+                BotOut::PutOut(removed) => self.results.put_out(removed),
                 BotOut::MatchEnded(result) => results.push(result),
                 BotOut::MatchOver {
                     worker_idx,
@@ -1428,8 +1421,8 @@ impl Server {
         datagrams
     }
 
-    /// Tears down a match whose `Game::poll` panicked (non-test builds) without
-    /// taking down the other live matches on the server.
+    /// Tears down a match of this thread whose work panicked, without taking down
+    /// the other live matches on the server.
     fn cleanup_panicked(&mut self, match_id: u32) {
         self.games.remove(&match_id);
         self.routes.retain(|_, route| route.match_id != match_id);
@@ -1500,6 +1493,8 @@ impl Server {
                     trusted_snapshot_ms: None,
                     trusted_by: 0,
                     kind: formed.kind,
+                    story_bonus: 0,
+                    stashes_found: 0,
                     players: formed
                         .places
                         .iter()
@@ -1524,6 +1519,7 @@ impl Server {
                             kit_changes: 0,
                             round_starts: 0,
                             supplies: None,
+                            mission_page: None,
                             weapons: Vec::new(),
                             held: None,
                             climb: None,
@@ -1542,6 +1538,20 @@ mod tests {
     use crate::v026g::bots::maps::Maps;
     use crate::v026g::tests as harness;
     use session::persist::MemoryRepository;
+
+    pub(super) const ASKED_PANIC: &str = "a panic that a test asked for";
+
+    thread_local! {
+        /// The match, and the piece of its work, at which [`guarded`] panics next on this thread.
+        static ASKED: std::cell::Cell<Option<(u32, &'static str)>> = const { std::cell::Cell::new(None) };
+    }
+
+    pub(super) fn panic_if_asked(match_id: u32, op: &str) {
+        if ASKED.get().is_some_and(|asked| asked == (match_id, op)) {
+            ASKED.set(None);
+            std::panic::panic_any(ASKED_PANIC);
+        }
+    }
 
     struct NullSink;
 
@@ -1583,6 +1593,54 @@ mod tests {
         assert_eq!(game.has_walkers(), driven);
         server.games.insert(ticket.match_id, game);
         ticket.match_id
+    }
+
+    #[test]
+    fn with_one_match_thread_a_panic_closes_its_own_match_alone() {
+        use crate::v026g::scripted::Client;
+
+        let now = Instant::now();
+        let registry = Arc::new(MatchRegistry::new("127.0.0.1", 1236).with_last_id(200));
+        let settings = Settings {
+            maps: Some(Maps::new(None)),
+            match_threads: 1,
+            ..Settings::default()
+        };
+        let mut server = Server::new(1236, registry.clone(), test_store(), Box::new(NullSink), settings, now);
+        let [at_connect, at_receive, other] = [100, 200, 300].map(|session_id| {
+            let mut setup = harness::setup(4, harness::MAP_TDM);
+            for (place, player) in (0..).zip(&mut setup.players) {
+                player.session_id = session_id + place;
+                player.account_id = 10_000 + session_id + place;
+            }
+            let match_id = registry.create_with_dialect(setup, now, true).expect("match created").match_id;
+            let port = 43_000 + u16::try_from(session_id).expect("a port");
+            (match_id, session_id, Peer::direct(([127, 0, 0, 1], port).into()))
+        });
+        let connect = |server: &mut Server, (_, session_id, peer): (u32, u32, Peer)| {
+            let mut client = Client::growing(session_id, 4, harness::MAP_TDM);
+            client.connect();
+            for datagram in client.poll(0) {
+                server.receive(peer, &datagram, now);
+            }
+        };
+        let is_on = |server: &Server, (match_id, _, peer): (u32, u32, Peer)| {
+            let on = [server.games.contains_key(&match_id), server.routes.contains_key(&peer), registry.is_open(match_id)];
+            assert!(on == [on[0]; 3], "half of match {match_id:#x} is left: {on:?}");
+            on[0]
+        };
+        connect(&mut server, other);
+        connect(&mut server, at_receive);
+
+        ASKED.set(Some((at_connect.0, "connect")));
+        connect(&mut server, at_connect);
+        assert!(!is_on(&server, at_connect));
+        assert!(is_on(&server, at_receive) && is_on(&server, other));
+
+        ASKED.set(Some((at_receive.0, "receive")));
+        server.receive(at_receive.2, &[0; 8], now);
+        assert!(!is_on(&server, at_receive));
+        assert!(is_on(&server, other));
     }
 
     #[test]

@@ -4445,8 +4445,12 @@ st_srp_hud_down_give_up_key	{COMMIT_SUICIDE}
 st_srp_hud_down_help_stops	Pokud pomoc přestane, zemřete.
 st_srp_hud_down_helping	%1$s vám pomáhá
 st_srp_hud_enemy_alarm	spustil poplach!
+st_srp_hud_enemy_attacking	jde do útoku!
+st_srp_hud_enemy_calling_help	volá posily!
 st_srp_hud_enemy_calmed	se uklidnil
+st_srp_hud_enemy_falling_back	ustupuje
 st_srp_hud_enemy_grenade	hodil granát!
+st_srp_hud_enemy_holding	se zakopává
 st_srp_hud_enemy_noticed	si něčeho všiml
 st_srp_hud_enemy_searching	tě hledá
 st_srp_hud_faction_wars_attack	Útok
@@ -4476,15 +4480,31 @@ st_srp_hud_friend_sent	Žádost o přátelství odeslána
 st_srp_hud_friend_told_by	Rozkaz:
 st_srp_hud_friend_waits	%1$s čeká.
 st_srp_hud_friend_you	od vás
+st_srp_hud_goal_hint	Nápověda: podržte Tab
+st_srp_hud_goal_in_circle	Někde v kruhu na mapě
 st_srp_hud_key_unbound	nepřiřazeno
 st_srp_hud_language	cs
 st_srp_hud_mate_down	nemůže vstát!
 st_srp_hud_mates_down	%1$s a %2$s nemohou vstát!
 st_srp_hud_metres	m
+st_srp_hud_mission_found	Nalezeno: %1$s
+st_srp_hud_mission_search_papers	Prohlédnout papíry
 st_srp_hud_mute_hide	Skrýt chat
 st_srp_hud_mute_mask	Zobrazit chat jako <muted>
 st_srp_hud_mute_not_sent	Neodesláno
 st_srp_hud_muted	Chat ztlumen
+st_srp_hud_note	Zápisek
+st_srp_hud_note_close	zavřít
+st_srp_hud_note_found	Nalezen zápisek
+st_srp_hud_note_have	Máte
+st_srp_hud_note_hold_tab	Podržte Tab a přečtěte si ho
+st_srp_hud_note_page	Strana
+st_srp_hud_note_task	Úkol
+st_srp_hud_own_fire_mate	%1$s padl palbou hráče %2$s.
+st_srp_hud_own_fire_out	%2$s vypadává z mise, protože podruhé střílel do vlastních.
+st_srp_hud_own_fire_you	Vaše palba zabila: %1$s. Poprvé se to bere jako nehoda. Uděláte-li to znovu úmyslně, vypadáte z mise bez odměny.
+st_srp_hud_own_thing_mate	Zničeno palbou hráče %2$s: %1$s.
+st_srp_hud_own_thing_you	Vaše palba zničila: %1$s. Poprvé se to bere jako nehoda. Uděláte-li to znovu úmyslně, vypadáte z mise bez odměny.
 st_srp_hud_perf_cpu	CPU: vykreslování %1$s%, hra %2$s%
 st_srp_hud_perf_frame	%1$s FPS, %2$s ms, nejhorší snímek %3$s ms
 st_srp_hud_perf_gpu	Čekání: GPU %1$s%, Present %2$s%
@@ -4503,7 +4523,12 @@ st_srp_hud_perf_worst	Nejhorší za %3$s s: %1$s FPS, snímek %2$s ms
 st_srp_hud_radio	Vysílačka
 st_srp_hud_renaissance_faction	Armáda znovuzrození
 st_srp_hud_scavengers_faction	Mrchožrouti
+st_srp_hud_scene_skip	Přeskočit: podrž %1$s
+st_srp_hud_scene_skip_vote	Přeskočit: %1$s z %2$s.  Podrž %3$s
+st_srp_hud_scene_skipped	Přeskočit: %1$s z %2$s
 st_srp_hud_seconds	s
+st_srp_hud_stash_found	Nalezená skrýš: %1$s z %2$s
+st_srp_hud_stash_search	Prohledat skrýš
 st_srp_hud_talk_choose	vybrat
 st_srp_hud_talk_move	řádek
 st_srp_hud_talk_next	další
@@ -4512,6 +4537,7 @@ st_srp_hud_talk_wheel	kolečko
 st_srp_hud_task_optional	volitelné
 st_srp_hud_tasks_done	Splněno: %1$s
 st_srp_hud_tasks_more_done	Splněno ještě: %1$s
+st_srp_hud_thing_loses	%1$s přijde o díl za %2$s s
 st_srp_hud_time_left	Zbývající čas
 st_srp_hud_time_left_five_minutes	Zbývá 5 minut
 st_srp_hud_time_left_one_minute	Zbývá 1 minuta
@@ -4529,6 +4555,7 @@ st_srp_hud_use_nokit	Žádná lékárnička
 st_srp_hud_use_open	Otevřít ({USE})
 st_srp_hud_use_own	%1$s ({USE})
 st_srp_hud_use_progress	Postup: %1$s%
+st_srp_hud_use_put	Položit ({USE})
 st_srp_hud_use_repair	Opravit ({USE})
 st_srp_hud_use_take	Vzít ({USE})
 st_srp_hud_use_talk	Promluvit ({USE})
@@ -4539,6 +4566,15 @@ st_srp_hud_voice_muted	Hlas ztlumen
 st_srp_hud_voice_not_muted	Hlasový chat není dostupný
 st_srp_hud_voice_unmute	Zapnout hlas
 st_srp_hud_voice_unmuted	Hlas zapnut
+st_srp_hud_vote_awaited	Tvůj oddíl na tebe čeká
+st_srp_hud_vote_decides	Rozhodne %1$s.
+st_srp_hud_vote_decides_you	Rozhodneš ty.
+st_srp_hud_vote_majority	Vyhrává většina. Při rovnosti rozhodne %1$s.
+st_srp_hud_vote_majority_you	Vyhrává většina. Při rovnosti rozhodneš ty.
+st_srp_hud_vote_may	%1$s může hlasovat bez %2$s.
+st_srp_hud_vote_may_you	Můžeš hlasovat bez %1$s.
+st_srp_hud_vote_waiting	Čekáme na ostatní: je tu %1$s z %2$s.
+st_srp_hud_vote_without	Hlasovat bez %1$s
 st_srp_inv_ammo_range	Dostřel
 st_srp_inv_bullet_speed	Rychlost střely
 st_srp_inv_defuse_time	Doba zneškodnění
@@ -4922,6 +4958,7 @@ st_srp_reticle_size	Velikost
 st_srp_reticle_size_action	Změnit velikost obrazce
 st_srp_reticle_switch	Přepnout optiku při míření ({SCOPE_NEXT})
 st_srp_reticle_title	Změna obrazce:
+st_srp_rooms_accept	Přijmout
 st_srp_rooms_all	Vše
 st_srp_rooms_all_rooms	Všechny místnosti
 st_srp_rooms_any	Libovolná
@@ -4952,12 +4989,18 @@ st_srp_rooms_code_9	Brzy začne údržba.
 st_srp_rooms_code_label	kód
 st_srp_rooms_countdown	Start
 st_srp_rooms_create	Vytvořit
+st_srp_rooms_decline	Odmítnout
 st_srp_rooms_enter_anyway	Přesto vstoupit
 st_srp_rooms_enter_empty	Do prázdné místnosti
 st_srp_rooms_exit	Odejít
 st_srp_rooms_experimental	exp.
+st_srp_rooms_free_place	Volné místo
 st_srp_rooms_in_match	Ve hře
 st_srp_rooms_in_queue	Ve frontě
+st_srp_rooms_invitation	Pozvánka
+st_srp_rooms_invite	Pozvat
+st_srp_rooms_invited	Pozván
+st_srp_rooms_invites_you	%1$s vás zve na misi
 st_srp_rooms_join	Připojit se
 st_srp_rooms_join_in	Do zápasu za %1$s s, nebo hned přes Připojit se k zápasu
 st_srp_rooms_join_match	Připojit se k zápasu
@@ -4981,6 +5024,12 @@ st_srp_rooms_map_by_vote	Mapa se vybírá hlasováním
 st_srp_rooms_map_mode	Mapa a režim
 st_srp_rooms_maps	Mapy
 st_srp_rooms_max	Max. úroveň
+st_srp_rooms_mission	Mise
+st_srp_rooms_mission_easy	Lehká
+st_srp_rooms_mission_hard	Těžká
+st_srp_rooms_mission_normal	Normální
+st_srp_rooms_mission_players	%1$s až %2$s hráči
+st_srp_rooms_mission_time	až %1$s minut
 st_srp_rooms_modes	Režimy
 st_srp_rooms_my_room	Moje místnost
 st_srp_rooms_name	Název
@@ -4990,6 +5039,7 @@ st_srp_rooms_need_pin	Zadej PIN o 4 číslicích
 st_srp_rooms_new	Nová místnost
 st_srp_rooms_next_map	Další
 st_srp_rooms_next_match	další zápas
+st_srp_rooms_nobody_to_invite	V lobby není žádný přítel ani parťák
 st_srp_rooms_none	Zatím žádné místnosti. Vytvoř nějakou nebo stiskni Hrát.
 st_srp_rooms_none_no_play	Zatím žádné místnosti. Vytvoř nějakou.
 st_srp_rooms_none_quiet	Zatím žádné místnosti.
@@ -5004,6 +5054,7 @@ st_srp_rooms_open	volno
 st_srp_rooms_open_slots	Volno: %1$s
 st_srp_rooms_owner_tag	vlastník
 st_srp_rooms_part_bots	S boty
+st_srp_rooms_part_mission	Mise
 st_srp_rooms_part_open	Veřejné místnosti
 st_srp_rooms_part_pin	S PINem
 st_srp_rooms_pin	PIN

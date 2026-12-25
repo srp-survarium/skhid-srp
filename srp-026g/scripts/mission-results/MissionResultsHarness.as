@@ -1,5 +1,7 @@
 package
 {
+   import flash.display.Bitmap;
+   import flash.display.BitmapData;
    import flash.display.DisplayObject;
    import flash.display.DisplayObjectContainer;
    import flash.display.Loader;
@@ -23,21 +25,22 @@ package
    {
       private static const SCALE:Number = 1.35;
 
-      // The mission's own words as its server would send them, in the languages the pictures are drawn in.
+      // The words that the game gives in the player's language: the mission's as its server would send them, and an
+      // item's name as the game's item data has it. In the languages the pictures are drawn in.
       private static const MISSION_WORDS:Object = {
-         english:{courier:"The Courier",city:"Dead City",scout:"Find the scout",camp:"Get into Scar's camp",
+         english:{silver:"Silver",courier:"The Courier",city:"Dead City",scout:"Find the scout",camp:"Get into Scar's camp",
             walk:"Walk Hawk to the church",hold:"Hold the church",died:"Hawk died on the way.",
             tunnels:"Go through the tunnels",square:"Take the square",wounded:"Free the wounded scout",
             late:"The courier got no help by the church"},
-         ukrainian:{courier:"Кур'єр",city:"Мертве місто",scout:"Знайти розвідника",camp:"Проникнути до табору Шрама",
+         ukrainian:{silver:"Срібло",courier:"Кур'єр",city:"Мертве місто",scout:"Знайти розвідника",camp:"Проникнути до табору Шрама",
             walk:"Провести Яструба до церкви",hold:"Утримати церкву",died:"Яструб загинув дорогою.",
             tunnels:"Пройти тунелями",square:"Захопити площу",wounded:"Звільнити пораненого розвідника",
             late:"Кур'єр не дочекався допомоги біля церкви"},
-         russian:{courier:"Курьер",city:"Мёртвый город",scout:"Найти разведчика",camp:"Проникнуть в лагерь Шрама",
+         russian:{silver:"Серебро",courier:"Курьер",city:"Мёртвый город",scout:"Найти разведчика",camp:"Проникнуть в лагерь Шрама",
             walk:"Провести Ястреба до церкви",hold:"Удержать церковь",died:"Ястреб погиб по дороге.",
             tunnels:"Пройти по туннелям",square:"Захватить площадь",wounded:"Освободить раненого разведчика",
             late:"Курьер не дождался помощи у старой церкви"},
-         german:{courier:"Der Kurier",city:"Tote Stadt",scout:"Den Späher finden",camp:"In Scars Lager eindringen",
+         german:{silver:"Silber",courier:"Der Kurier",city:"Tote Stadt",scout:"Den Späher finden",camp:"In Scars Lager eindringen",
             walk:"Hawk zur Kirche bringen",hold:"Die Kirche halten",died:"Hawk starb unterwegs.",
             tunnels:"Durch die Tunnel gehen",square:"Den Platz einnehmen",wounded:"Den verwundeten Späher befreien",
             late:"Der Kurier bekam an der Kirche keine Hilfe"}
@@ -50,6 +53,7 @@ package
       private var loader:Loader = new Loader();
       private var domain:ApplicationDomain;
       private var screen:*;
+      private var hold:Sprite;
       private var frames:int = 0;
       private var report:Object;
       private var asked:Array = [];
@@ -156,7 +160,7 @@ package
          screen = this.create("SrvVictoryScreenReskin");
          // as the lobby does (LobbyMenu): prepare() hides it
          screen.registerHintRenderer(this.create("InventoryItemHint"));
-         var hold:Sprite = new Sprite();
+         hold = new Sprite();
          hold.x = (1920 - 1199 * SCALE) / 2;
          hold.y = 40;
          addChild(hold);
@@ -201,6 +205,15 @@ package
       }
 
       // The box's slot covers, the closed found stashes, from the left.
+      // Three found stashes of unlike shapes: a long gun, a pistol, a stack that is no gun.
+      private function mixedFound() : Object
+      {
+         var page:Object = this.allFound();
+         page.items = [["AKS-74","weapons",1,false,1000000],["PM","weapons",16,false,1000000],
+            [words.silver,"vouchers",5,true,8000]];
+         return page;
+      }
+
       private function covers() : Array
       {
          var out:Array = [];
@@ -251,7 +264,17 @@ package
       {
          return {head:[words.courier,map,"1","0","","872","1","2","2","3"],
             tasks:[task(1,0,words.scout),task(1,0,words.camp),task(1,0,words.walk),task(1,0,words.hold)],
-            items:[["AKS-74U","weapons",28,false,1000000],["Silver","vouchers",5,true,8000]]};
+            items:[["AKS-74U","weapons",28,false,1000000],[words.silver,"vouchers",5,true,8000]]};
+      }
+
+      // A won mission whose three stashes were all found, each giving a whole item as a drop card's roll does.
+      private function allFound() : Object
+      {
+         var page:Object = this.won();
+         page.head[8] = "3";
+         page.items = [["AKS-74U","weapons",28,false,1000000],["AKS-74","weapons",1,false,1000000],
+            ["MP-133","weapons",12,false,1000000]];
+         return page;
       }
 
       // The approved lost page.
@@ -259,6 +282,13 @@ package
       {
          return {head:[words.courier,map,"1","4",words.died,"1060","2","2","1","3"],
             tasks:[task(1,0,words.scout),task(1,0,words.camp),task(0,2,words.walk),task(0,0,words.hold)]};
+      }
+
+      // A player who left before the verdict: the tasks as they stood, no reason.
+      private function left() : Object
+      {
+         return {head:[words.courier,map,"1","0","","412","0","2","0","3"],
+            tasks:[task(1,0,words.scout),task(0,0,words.camp),task(0,0,words.walk),task(0,0,words.hold)]};
       }
 
       // Ten tasks, more than the column has rows.
@@ -324,15 +354,75 @@ package
          return {head:[words.courier,map,"1","0","","1060","2","2","0","0"],tasks:tasks};
       }
 
+      // Each opened slot has its picture, wholly inside its round (74 across) and in its middle: the rounds'
+      // middles stand 126 apart from (259, 605) (StashBox).
+      private function expectPictures(what:String) : void
+      {
+         var found:Array = [];
+         this.pictures(screen.mission,found);
+         var wrong:Array = [];
+         for(var i:int = 0; i < found.length; i++)
+         {
+            // where the picture's own pixels are drawn, read back from the sheet (Ruffle gives them)
+            var bitmap:Bitmap = Sprite(found[i]).getChildAt(0) as Bitmap;
+            var seen:Rectangle = seenPixels(bitmap.bitmapData);
+            var drawn:Rectangle = new Rectangle(bitmap.x + seen.x * bitmap.scaleX,bitmap.y + seen.y * bitmap.scaleY,
+               seen.width * bitmap.scaleX,seen.height * bitmap.scaleY);
+            if(Math.abs(drawn.x + drawn.width / 2 - 259 - i * 126) > 1 || Math.abs(drawn.y + drawn.height / 2 - 605) > 1
+               || Math.sqrt(drawn.width * drawn.width + drawn.height * drawn.height) > 74)
+            {
+               wrong.push(drawn.toString());
+            }
+         }
+         this.expect(what + ": three pictures, each in the middle of its round and inside it" +
+            (wrong.length > 0 ? ": " + wrong.join("; ") : ""),found.length == 3 && wrong.length == 0);
+      }
+
+      // The box of the pixels of a cell that are more than a shadow's edge.
+      private static function seenPixels(cell:BitmapData) : Rectangle
+      {
+         var box:Rectangle = null;
+         for(var x:int = 0; x < cell.width; x++)
+         {
+            for(var y:int = 0; y < cell.height; y++)
+            {
+               if(cell.getPixel32(x,y) >>> 24 > 40)
+               {
+                  var pixel:Rectangle = new Rectangle(x,y,1,1);
+                  box = box == null ? pixel : box.union(pixel);
+               }
+            }
+         }
+         return box;
+      }
+
+      private function pictures(box:DisplayObjectContainer, out:Array) : void
+      {
+         for(var i:int = 0; i < box.numChildren; i++)
+         {
+            var child:DisplayObject = box.getChildAt(i);
+            if(child.name == "stashPicture")
+            {
+               out.push(child);
+            }
+            else if(child is DisplayObjectContainer)
+            {
+               this.pictures(DisplayObjectContainer(child),out);
+            }
+         }
+      }
+
       private function draw(name:String) : void
       {
          var cases:Object = {won:this.won,lost:this.lost,more:this.many,long:this.long,under:this.under,
-            undermany:this.underMany,donelost:this.doneLost,label:this.label};
-         // the won page with both found stashes opened
-         var opened:Boolean = name == "opened";
-         name = opened ? "won" : name;
-         report = cases[name] != null ? cases[name]() : null;
-         this.results(name == "won" || name == "more");
+             undermany:this.underMany,donelost:this.doneLost,label:this.label,all:this.allFound,left:this.left,
+             mixed:this.mixedFound};
+          // the won page, or the one with all found, with its found stashes opened
+          var opened:Boolean = name == "opened" || name == "allopened" || name == "mixed";
+          name = name == "opened" ? "won" : name == "allopened" ? "all" : name;
+          report = cases[name] != null ? cases[name]() : null;
+          // `team`: a match of teams that no side won, the game's own screen
+          this.results(name == "won" || name == "more" || name == "all" || name == "mixed",name == "team" ? 4 : 200);
          if(opened)
          {
             for each(var cover:Sprite in this.covers())
@@ -458,8 +548,46 @@ package
          return out;
       }
 
+      // The screen of a match that is no mission's holds nothing of the movie's own drawing: its plate says
+      // the match's end in the player's language. Opened and closed, with nothing of a mission ever drawn.
+      private function others() : void
+      {
+         report = null;
+         for each(var language:String in ["ukrainian","russian","english"])
+         {
+            this.speak(language);
+            var wrong:Array = [];
+            // every mode of GameMode but the mission's
+            for each(var mode:int in [2,3,4,5,6,8,12,13,19,20,21])
+            {
+               for each(var won:Boolean in [false,true])
+               {
+                  try
+                  {
+                     this.results(won,mode);
+                     if(screen.victoryPlate.textField.text != game[won ? "victory" : "defeat"] || !screen.totalScore.visible
+                        || screen.mission.parent != null)
+                     {
+                        wrong.push("mode " + mode + (won ? " won" : " not won") + ": " + screen.victoryPlate.textField.text);
+                     }
+                     screen.closeWindow();
+                     hold.addChild(screen);
+                  }
+                  catch(error:Error)
+                  {
+                     wrong.push("mode " + mode + (won ? " won: " : " not won: ") + error);
+                  }
+               }
+            }
+            this.expect(language + ": every other match's screen is its own" + (wrong.length > 0 ? ": " + wrong.join("; ") : ""),
+               wrong.length == 0);
+         }
+         this.speak("english");
+      }
+
       private function check() : void
       {
+         this.others();
          this.draw("more");
          this.expect("the screen asks for its match's report",asked.length == 1 && asked[0] == 4242);
          this.expectWords("many tasks: the oldest done in one row, the two latest named",["MISSION","Dead City","Objectives",
@@ -480,6 +608,13 @@ package
          this.expectWords("a stack with how many, then all are open",["AKS-74U","Silver  8 000","not found"]);
          this.expect("all open: the items are said to be in the inventory",this.shownAll());
          this.expect("an item after the report is a card's",!screen.mission.stash(this.item(["Late","weapons",28,false,1])));
+         this.draw("allopened");
+         this.expectWords("three found stashes: an item in each slot",["AKS-74U","AKS-74","MP-133"]);
+         this.expect("three of three, all open",this.texts().indexOf("3 of 3") >= 0 && this.shownAll()
+            && this.faults().length == 0);
+         this.expectPictures("long guns");
+         this.draw("mixed");
+         this.expectPictures("a long gun, a short one and an item that is no gun");
          // names longer than a slot is wide, a weapon's and a stack's
          report = this.won();
          report.items = [["Модернизированная снайперская винтовка Драгунова СВДМ-2","weapons",28,false,1],
@@ -552,7 +687,7 @@ package
          {
             this.speak(language);
             var found:Array = [];
-            for each(var name:String in ["won","lost","more","long","under","undermany","donelost"])
+            for each(var name:String in ["won","lost","left","more","long","under","undermany","donelost"])
             {
                this.draw(name);
                for each(var fault:String in this.faults())

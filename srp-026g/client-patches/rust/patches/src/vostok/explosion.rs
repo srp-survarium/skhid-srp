@@ -47,6 +47,18 @@ impl<'t> Explosion<'t> {
 
     pub fn centre(&self) -> WorldPoint { self.centre }
 
+    /// The damage at the splash radius and at the centre, in the game's points.
+    pub fn damage(&self) -> (f32, f32) {
+        // SAFETY: the splash, alive while explode runs.
+        unsafe { (read(self.params.splash_min_damage()), read(self.params.splash_max_damage())) }
+    }
+
+    /// The place of whoever threw or laid it; None where the splash names nobody.
+    pub fn thrower_place(&self) -> Option<u8> {
+        // SAFETY: the splash's inflictor and its instigator, alive while explode runs.
+        unsafe { Some(read(self.params.inflictor()?.instigator()?.place())) }
+    }
+
     /// The splash radius the game damages within (the thrower's modifier in).
     pub fn radius(&self) -> Distance { self.radius }
 

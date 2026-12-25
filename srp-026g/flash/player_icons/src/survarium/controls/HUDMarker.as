@@ -56,18 +56,21 @@ package survarium.controls
       // mission adds over a name is sized by that name's own field, so it keeps the name's size on the screen.
       // These are so many of the field's font sizes.
 
-      // In place of the name's thin tag the name in the panel's letters, always shown: a mission's named friend
-      // (the game's mission_friends) in white, a mate of the squad who lies fallen (mission_mate) with his seconds
-      // in the fallen's orange (the hud movie's MissionFallen.COLOUR, the same value), and the arrow in the tag's
-      // colour. Null for anybody else.
+      // In place of the name's thin tag the name in the panel's letters: always shown, a mission's named friend (the
+      // game's mission_friends) in white and a mate of the squad who lies fallen (mission_mate) with his seconds in
+      // the fallen's orange (the hud movie's MissionFallen.COLOUR, the same value); shown when the game shows a name,
+      // a mission's named neutral (neither enemy nor mate) in light blue. The arrow is in the tag's colour. Null for
+      // anybody else.
       public static const FALLEN_COLOR:uint = 0xFF9A3C;
       private static const NAMED_COLOR:uint = 0xFFFFFF;
+      private static const NEUTRAL_COLOR:uint = 0x9CCBF2;
       // A friend's name stands a little smaller than a fallen mate's calls, which is the name's size (the approved
       // pictures: 22 to 25).
       private static const NAMED_SIZE:Number = 0.88;
       private static const TAG_WIDEST:Number = 10;
       private var _tag:TextField = null;
       private var _named:Boolean = false;
+      private var _neutral:Boolean = false;
       // The fallen's seconds left, below 0 while he does not lie, and the word for seconds.
       private var _seconds:int = -1;
       private var _secondsUnit:String = "";
@@ -187,6 +190,12 @@ package survarium.controls
          this.showTag();
       }
 
+      public function set neutral(value:Boolean) : void
+      {
+         this._neutral = value;
+         this.showTag();
+      }
+
       // He lies with `seconds` left, 0 once they are over while he is helped; `unit`: the word for seconds. Below
       // 0: he does not lie.
       public function fall(seconds:int, unit:String) : void
@@ -202,7 +211,7 @@ package survarium.controls
          {
             return;
          }
-         if(this._seconds < 0 && !this._named)
+         if(this._seconds < 0 && !this._named && !this._neutral)
          {
             if(this._tag != null)
             {
@@ -222,10 +231,29 @@ package survarium.controls
          }
          var format:TextFormat = this._tag.defaultTextFormat;
          format.size = (this._seconds < 0 ? NAMED_SIZE : 1) * this.nameSize;
-         format.color = this._seconds < 0 ? NAMED_COLOR : FALLEN_COLOR;
+         format.color = this.tagColor;
          this._tag.defaultTextFormat = format;
          this.applyIconColour();
          this.writeTag();
+         this.showWithName();
+      }
+
+      private function get tagColor() : uint
+      {
+         if(this._seconds >= 0)
+         {
+            return FALLEN_COLOR;
+         }
+         return this._neutral ? NEUTRAL_COLOR : NAMED_COLOR;
+      }
+
+      // A neutral's tag comes and goes as the game's own name does under it; a friend's and a fallen mate's stay.
+      private function showWithName() : void
+      {
+         if(this._tag != null)
+         {
+            this._tag.visible = this._seconds >= 0 || !this._neutral || this.textField.visible;
+         }
       }
 
       // The name, a fallen one's with the seconds behind it; while that is too wide, the name loses its last letter
@@ -303,7 +331,7 @@ package survarium.controls
          if(this._frozen || this._tag != null)
          {
             var marked:ColorTransform = new ColorTransform();
-            marked.color = this._frozen ? FROZEN_COLOR : this._seconds < 0 ? NAMED_COLOR : FALLEN_COLOR;
+            marked.color = this._frozen ? FROZEN_COLOR : this.tagColor;
             marked.alphaMultiplier = colour.alphaMultiplier;
             marked.alphaOffset = colour.alphaOffset;
             colour = marked;
@@ -429,12 +457,14 @@ package survarium.controls
       {
          this._tm.removeEventListener(TimerEvent.TIMER_COMPLETE,this.handleTimerShow);
          this.textField.visible = true;
+         this.showWithName();
       }
       
       protected function handleTimerHide(e:Event) : void
       {
          this._tm.removeEventListener(TimerEvent.TIMER_COMPLETE,this.handleTimerHide);
          this.textField.visible = false;
+         this.showWithName();
       }
    }
 }

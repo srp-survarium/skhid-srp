@@ -45,6 +45,12 @@ package player_icons_fla
 
       // srp_show_carriers' state, for the layer frame 1 makes.
       public var carriersShown:Boolean = false;
+
+      // The interface's own state (the key, a match that forces it), and whether a short scene has the screen:
+      // the markers show only while both let them.
+      private var _interfaceShown:Boolean = true;
+
+      private var _matchAway:Boolean = false;
       
       public function MainTimeline()
       {
@@ -61,7 +67,20 @@ package player_icons_fla
          {
             return;
          }
-         visible = !hidden;
+         this.showInterface(!hidden);
+      }
+
+      // A mission's short scene (exe patch 616): no marker and no name shows while its players are held.
+      public function mission_scene(on:Number, black:Number) : void
+      {
+         this._matchAway = on != 0;
+         this.showInterface(this._interfaceShown);
+      }
+
+      private function showInterface(shown:Boolean) : void
+      {
+         this._interfaceShown = shown;
+         visible = shown && !this._matchAway;
       }
 
       // The interface forced hidden for a match (exe patch 62's hide_ui_force, Blackout; docs/notes/blackout.md):
@@ -72,7 +91,7 @@ package player_icons_fla
       {
          if(forced || this.objectsForced)
          {
-            visible = !factionWars;
+            this.showInterface(!factionWars);
          }
          this.objectsForced = forced;
          this.applyForced();
@@ -139,6 +158,9 @@ package player_icons_fla
       
       public function set_enemy_icon_ids(value:Array) : void
       {
+         // Told at each match's start: a match that closed during a scene left the markers away.
+         this._matchAway = false;
+         this.showInterface(this._interfaceShown);
          this.iconControl.set_enemy_icon_ids(value);
       }
       
@@ -168,14 +190,19 @@ package player_icons_fla
          this.iconControl.mission_pin(values);
       }
 
+      public function mission_pin_label(slot:String, label:String) : void
+      {
+         this.iconControl.mission_pin_label(uint(slot),label);
+      }
+
       public function mission_pin_unit(unit:String) : void
       {
          this.iconControl.missionUnit = unit;
       }
 
-      public function mission_friends(named:uint, waits:int = -1) : void
+      public function mission_friends(named:uint, neutrals:uint, waits:int = -1) : void
       {
-         this.iconControl.mission_friends(named,waits);
+         this.iconControl.mission_friends(named,neutrals,waits);
       }
 
       public function mission_mate(place:uint, ms:int) : void

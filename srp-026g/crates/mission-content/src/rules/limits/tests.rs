@@ -1,5 +1,5 @@
 use crate::files::tests::files;
-use crate::rules::tests::{broken_with, head};
+use crate::rules::tests::broken_with;
 
 const POINTS: &str = "maps/meadow/points.kdl";
 const SITES: &str = "maps/meadow/sites.kdl";
@@ -35,6 +35,20 @@ fn a_map_has_no_more_points_than_a_match() {
     assert_eq!(told_of_points(&few(1024)), [format!("{POINTS}:{}: {slip}", 9 + 1022)]);
 }
 
+#[test]
+fn a_mission_marks_no_more_places_than_a_panel_has_pins() {
+    let on_map = format!("{}{}", files()[POINTS], points(10));
+    let told = |places: &[usize]| {
+        let marker = |place: &usize| format!("        marker at=p{place} label=\"Here\"\n");
+        let markers: String = places.iter().map(marker).collect();
+        let rules = format!("    on entered {{\n{markers}    }}");
+        broken_with("", &rules, &[(POINTS, &on_map)])
+    };
+    assert_eq!(told(&[0, 1, 2, 3, 4, 5, 6, 7, 0, 7]), [""; 0]);
+    let slip = "no room for this pin: the mission can pin 9 places, and a panel shows 8 pins beside the goal's";
+    assert_eq!(told(&[0, 1, 2, 3, 4, 5, 6, 7, 8]), [format!("first/stages/crossing.kdl:12: {slip}")]);
+}
+
 /// Two sites with one bell have one.
 #[test]
 fn a_map_has_no_more_bells_than_a_match_has_sounds() {
@@ -50,35 +64,13 @@ fn a_map_has_no_more_bells_than_a_match_has_sounds() {
     assert_eq!(told(&[0, 1, 2, 3, 4, 5, 6, 7, 8, 9]), [format!("{SITES}:28: {slip}")]);
 }
 
-/// The match with the most players is asked: it has the fewest bodies.
 #[test]
-fn a_mission_has_no_more_men_than_a_match_has_bodies_beside_its_players() {
-    let told = |humans: &str, men: usize| {
-        let cast = format!(
-            "format 1
-side hamlet with-players=#true
-side guards
-group watch side=guards {{
-    character porter name=villager look=villager profile=man
-    characters {} look=villager profile=man name=villager
-    life {{
-        patrol route=round
-    }}
-}}
-",
-            men - 1
-        );
-        let head = head("").replace("humans 1 1", humans);
-        broken_with("", "", &[("first/mission.kdl", &head), ("first/cast.kdl", &cast)])
+fn a_mission_has_no_more_stashes_than_its_results_screen_shows() {
+    let told = |count: usize| {
+        let stashes: String = (0..count).map(|number| format!("thing box{number} stash at=\"bridge\"\n")).collect();
+        broken_with("", "", &[("first/things.kdl", &format!("format 1\n{stashes}"))])
     };
-    let slip = |men, players, bodies| {
-        format!(
-            "first/mission.kdl:6: the mission has {men} men at its hardest level, those of every wave among them, and beside \
-             its players ({players}) a match has bodies for {bodies}"
-        )
-    };
-    assert_eq!(told("humans 1 1", 19), [""; 0]);
-    assert_eq!(told("humans 1 1", 20), [slip(20, 1, 19)]);
-    assert_eq!(told("humans 1 3", 17), [""; 0]);
-    assert_eq!(told("humans 1 3", 18), [slip(18, 3, 17)]);
+    assert_eq!(told(3), [""; 0]);
+    let slip = "no room for this stash: the mission has 4, and its results screen shows 3";
+    assert_eq!(told(4), [format!("first/things.kdl:5: {slip}")]);
 }
