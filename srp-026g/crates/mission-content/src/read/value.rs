@@ -2,10 +2,10 @@
 
 use mission::words::{
     Alarm, Armour, BarePart, Bark, Base, BodyPart, Bracket, Caption, EffectKind, Formation, Gun, How, HumanEvent,
-    OnDead, OnFight, OnOff, OpensFire, PlayerWord, PostKind, PropKind, Relation, Rest, Role, ShownHow, SkillFrom, TaskVerb,
-    TestResult, ThingKind, Word,
+    Never, OnDead, OnFight, OnOff, OpensFire, PlayerWord, PostKind, PropKind, Relation, Rest, Role, ShownHow,
+    SkillFrom, TaskVerb, TestResult, ThingKind, Word,
 };
-use mission::{Degrees, Metres, Name, Seconds, Span, Text};
+use mission::{Degrees, Metres, Name, Percent, Seconds, Span, Text};
 
 use crate::condition::Written;
 use crate::forms::{BriefWord, HurtBy, Shape, TextState, WaveTiming};
@@ -202,6 +202,7 @@ read_numbers! {
     Seconds as Seconds = Seconds;
     Metres as Metres = Metres;
     Degrees as Degrees = Degrees;
+    Percent as Percent = Percent;
 }
 
 macro_rules! read_words {
@@ -233,7 +234,7 @@ macro_rules! read_words_of_a_mission {
 }
 
 read_words_of_a_mission! {
-    Alarm Armour Bark Base BodyPart Bracket Caption EffectKind Formation Gun How HumanEvent OnDead OnFight OnOff
-    OpensFire
+    Alarm Armour Bark Base BodyPart Bracket Caption EffectKind Formation Gun How HumanEvent Never OnDead OnFight
+    OnOff OpensFire
     PlayerWord PostKind PropKind Relation Rest Role ShownHow SkillFrom TaskVerb TestResult ThingKind
 }

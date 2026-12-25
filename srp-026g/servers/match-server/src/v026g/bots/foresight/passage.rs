@@ -27,6 +27,8 @@ const ANSWERS_MS: u32 = 1_500;
 const AFTER_MS: u32 = 2_000;
 /// A man may be so much sooner or later at what he does than it is reckoned, ms, and so may a player.
 const SLACK_MS: u32 = 1_000;
+/// Whoever goes from his place comes to see the way soon if he is this near to it, metres.
+const NEAR_IT_M: f32 = 40.0;
 
 /// A player who is to go, crouched.
 pub(in super::super) struct Goer<'a> {
@@ -74,16 +76,18 @@ pub(in super::super) enum Will {
     Stand(Vec<Stand>),
     /// Something has drawn him from it. He may look anywhere from where he is.
     LookAnywhere,
+    /// The guard changes, and he has a part in it: he goes to another's place, or comes from his own.
+    Relief,
 }
 
 impl Watcher<'_> {
     /// Whether he leaves his place in the steps that are known of him.
-    fn walks(&self) -> bool {
+    pub(in super::super) fn walks(&self) -> bool {
         /// So far he may sway where he stands, metres.
         const SWAYS_M: f32 = 0.1;
         match &self.will {
             Will::Stand(stands) => stands.iter().any(|stand| stand.feet.distance_xz(self.man.feet) > SWAYS_M),
-            Will::LookAnywhere => false,
+            Will::LookAnywhere | Will::Relief => false,
         }
     }
 
@@ -95,7 +99,7 @@ impl Watcher<'_> {
                 let last = stands.len().saturating_sub(1);
                 [step.saturating_sub(slack), step, step + slack].iter().filter_map(|&at| stands.get(at.min(last))).copied().collect()
             }
-            Will::LookAnywhere => {
+            Will::LookAnywhere | Will::Relief => {
                 let feet = self.man.feet;
                 vec![Stand { feet, yaw: yaw_of([him.x - feet.x, him.z - feet.z]) }]
             }
@@ -167,8 +171,6 @@ impl Passage<'_> {
 
     /// Whether an enemy who searches or fights is near the way, or sees some of it from where he is.
     fn is_loud(&self, lines: &mut Lines, rays: &mut u32) -> Result<bool, NotKnownYet> {
-        /// He comes to see it soon if he is this near, metres.
-        const NEAR_IT_M: f32 = 40.0;
         /// Somebody on it is looked for so often, ms.
         const EVERY_MS: u32 = 1_500;
         let sees_m = self.tuning.sense.sight_m;
@@ -193,6 +195,9 @@ impl Passage<'_> {
         for step in 0..(goer.takes_ms() / STEP_MS + 1) {
             let time = step * STEP_MS;
             let him = goer.at(time);
+            if matches!(watcher.will, Will::Relief) && him.feet.distance_xz(watcher.man.feet) <= NEAR_IT_M {
+                return Ok(true);
+            }
             let stands = watcher.stands(step as usize, him.feet).into_iter();
             let men: Vec<PlaceView> = stands.map(|stand| PlaceView { feet: stand.feet, yaw: stand.yaw, ..watcher.man.clone() }).collect();
             if men.iter().any(|man| watcher.senses.hears_him_walk(man, &him, sense)) {

@@ -40,7 +40,7 @@ use crate::v026g::registry::{CreateError, JoinError, MatchPlayer};
 use crate::v026g::{MatchEnd, MatchRegistry, MatchResult, MatchSetup, Settings, record, world_check};
 
 /// The mission's map of the test data.
-fn missions_map() -> MapId {
+pub(in crate::v026g) fn missions_map() -> MapId {
     maps::missions().next().expect("the test data has one").id
 }
 
@@ -111,12 +111,17 @@ fn the_mission() -> Mission {
     mission(Humans { least: 1, most: 3 }, STANDING)
 }
 
-/// The roster of this mission: `humans` players, and behind them its people.
+/// [`roster_on`] the missions' map of the test data.
 fn roster(mission: &Mission, humans: usize) -> MatchSetup {
+    roster_on(missions_map(), mission, humans)
+}
+
+/// The roster of this mission on this map: `humans` players, and behind them its people.
+pub(in crate::v026g) fn roster_on(map: MapId, mission: &Mission, humans: usize) -> MatchSetup {
     let men = mission.cast.men();
     // A man who has no body from the start has none of his own.
     let bodies = men.len().min(usize::from(mission_rule::PLACES) - humans);
-    let mut setup = setup(humans + bodies, missions_map());
+    let mut setup = setup(humans + bodies, map);
     setup.kind = MatchKind::Mission { level: MissionLevel::default() };
     let (players, bodies) = setup.players.split_at_mut(humans);
     for player in players {
@@ -133,11 +138,16 @@ fn roster(mission: &Mission, humans: usize) -> MatchSetup {
 
 /// A registry of a server that has this mission on the missions' map of the test data.
 fn registry(mission: Mission) -> MatchRegistry {
-    MatchRegistry::new("127.0.0.1", 1236).with_missions(Missions::one(missions_map(), mission))
+    registry_on(missions_map(), mission)
+}
+
+/// A registry of a server that has this mission on this map.
+pub(in crate::v026g) fn registry_on(map: MapId, mission: Mission) -> MatchRegistry {
+    MatchRegistry::new("127.0.0.1", 1236).with_missions(Missions::one(map, mission))
 }
 
 /// The missions' map as the server's bots have it: an open floor.
-fn open_floor() -> Arc<Maps> {
+pub(in crate::v026g) fn open_floor() -> Arc<Maps> {
     static MAPS: OnceLock<Arc<Maps>> = OnceLock::new();
     MAPS.get_or_init(|| walking_map_of(missions_map())).clone()
 }
@@ -148,9 +158,14 @@ fn open_floor() -> Arc<Maps> {
 fn bench_of(mission: Mission, setup: MatchSetup, settings: Settings) -> Bench {
     let own_maps = || if setup.played.map().id == missions_map() { open_floor() } else { Maps::new(None) };
     let settings = Settings { maps: settings.maps.clone().or_else(|| Some(own_maps())), ..settings };
+    bench_on(registry(mission), setup, settings)
+}
+
+/// The match of this roster on this server.
+pub(in crate::v026g) fn bench_on(registry: MatchRegistry, setup: MatchSetup, settings: Settings) -> Bench {
     let places = setup.players.iter().enumerate();
     let bodies: Vec<usize> = places.filter(|(_, player)| player.driven).map(|(place, _)| place).collect();
-    Bench::with_registry(registry(mission), setup, settings, &[], &bodies, true)
+    Bench::with_registry(registry, setup, settings, &[], &bodies, true)
 }
 
 /// A match of so many players and [`the_mission`].
@@ -613,7 +628,7 @@ fn a_man_gets_no_spot_on_a_trap_that_does_not_spare_him() {
         };
         let mut mission = with_a_patrol_of(vec![guard("first"), guard("second")]);
         if let Some((at, spares)) = trap {
-            mission.map.points.insert(name("snare"), Point { position: at, yaw: None, entry: None, seat: None });
+            mission.map.points.insert(name("snare"), Point { position: at, yaw: None, entry: None, seat: None, on_ground: false });
             mission.traps = [(name("snares"), Trap { at: vec![name("snare")], spares: spares.into_iter().collect(), told: Default::default() })].into();
         }
         let mut bench = patrol_bench(mission, open_floor());
@@ -1722,7 +1737,7 @@ fn a_matchs_result_counts_the_stashes_found_by_its_verdict() {
     // At his eyes, straight before him; the second stash is left alone.
     let lies = one.map.points.get_mut(&name("room")).expect("a room");
     lies.position = Position { x: x.into(), y: f64::from(y) + 1.5, z: z.into() };
-    for (stash, point) in [("box", "room"), ("sack", "bridge_end")] {
+    for (stash, point) in [("box", "room"), ("sack", "well")] {
         one.finds.insert(name(stash), Find { at: vec![name(point)], seconds: Seconds(3.0), what: Found::Stash });
     }
     let mut bench = bench_of_one_at_the_bridge(one);

@@ -159,6 +159,8 @@ mod rejoin_window;
 mod round_lives;
 mod start;
 mod story;
+#[cfg(test)]
+pub(crate) use story::Watched;
 use desync_capture::{Captures, ReportLags};
 use late_join::{Admission, LoadingProfile, RetireOrder};
 use round_lives::RoundLives;
