@@ -484,7 +484,7 @@ fn two_men(reader: &mut Reader, line: Given) -> Option<[Name; 2]> {
 /// A door, and for "open" and "shut" the man who does it with his motion, if the step names one.
 fn door(reader: &mut Reader, line: Given, word: DoorWord) -> Deed {
     let who = match word {
-        DoorWord::Open | DoorWord::Shut => reader.at_most_one(line, "who"),
+        DoorWord::Open | DoorWord::Shut | DoorWord::ShutAtOnce => reader.at_most_one(line, "who"),
         DoorWord::Lock | DoorWord::Unlock => None,
     };
     Deed::Door { door: line.one("d"), word, who }
