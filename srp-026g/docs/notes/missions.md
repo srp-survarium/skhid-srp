@@ -26,4 +26,6 @@ on the server.
 
 **A match that cannot be played** is over at once, without a verdict: nobody has won it, and the log says why. So it is when
 a man without whom the mission cannot do never comes in. Nobody is told that he was killed. A match whose map the server cannot
-read, or has not read in 60 s, is not made at all: nothing of it counts.
+read is not made at all: nothing of it counts.
+
+**While the map is read** the match waits, however long the read takes, and every 15 s its log says what the read is doing.

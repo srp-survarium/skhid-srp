@@ -441,7 +441,7 @@ fn walking_map_file() -> (std::sync::Arc<crate::v026g::bots::maps::Maps>, &'stat
 }
 
 /// [`walking_map_file`] for this map, with these on the floor.
-fn walking_map_file_of(
+pub(super) fn walking_map_file_of(
     map: MapId,
     more: Vec<mapdata::Library>,
 ) -> (std::sync::Arc<crate::v026g::bots::maps::Maps>, &'static str) {
