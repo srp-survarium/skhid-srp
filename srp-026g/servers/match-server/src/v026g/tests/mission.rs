@@ -9,9 +9,9 @@ use std::time::{Duration, Instant};
 
 use ::mission::cast::{Character, Group, People, RollCall, Routine, Start};
 use ::mission::map::{Point, Position};
+use ::mission::motions::Gesture;
 use ::mission::story::{Deed, Event, Fires, Happening, Led, Order, Rule, Stage, Step};
 use ::mission::things::{Trap, is_in_reach};
-use ::mission::motions::Gesture;
 use ::mission::words::{BodyPart, How};
 use ::mission::{Arrival, DeadEnd, Humans, Mission, Name, Seconds, Span, Spot, Text, Who};
 use mapdata::motion::keys;

@@ -240,7 +240,11 @@ fn step(reader: &mut Reader, line: Given) -> Option<Step> {
         StepKind::Hint => Step::Deed(Deed::Hint(line.one("t"))),
         StepKind::Say => {
             let (speaker, line, gesture) = say(reader, line);
-            Step::Deed(Deed::Say { speaker, line, gesture })
+            Step::Deed(Deed::Say {
+                speaker,
+                line,
+                gesture,
+            })
         }
         StepKind::Talk => Step::Deed(Deed::Talk(line.one("t"))),
         StepKind::Bring => Step::Deed(Deed::Bring {

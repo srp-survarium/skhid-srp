@@ -94,7 +94,11 @@ fn brief_lines(reader: &mut Reader, lines: Lines) -> Vec<BriefLine> {
             return row(reader, line).map(BriefLine::Row);
         }
         let (speaker, line, gesture) = say(reader, line);
-        Some(BriefLine::Say { speaker, line, gesture })
+        Some(BriefLine::Say {
+            speaker,
+            line,
+            gesture,
+        })
     });
     lines.collect()
 }

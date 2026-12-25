@@ -397,7 +397,11 @@ impl Asks for Deed {
     fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
         match self {
             Deed::Hint(text) => text.asks(each),
-            Deed::Say { speaker, line, gesture } => {
+            Deed::Say {
+                speaker,
+                line,
+                gesture,
+            } => {
                 speaker.asks(each);
                 line.asks(each);
                 if let Some(gesture) = gesture {

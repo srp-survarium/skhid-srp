@@ -168,7 +168,11 @@ impl Asks for Job {
 impl Asks for BriefLine {
     fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
         match self {
-            BriefLine::Say { speaker, line, gesture } => {
+            BriefLine::Say {
+                speaker,
+                line,
+                gesture,
+            } => {
                 speaker.asks(each);
                 line.asks(each);
                 if let Some(gesture) = gesture {
