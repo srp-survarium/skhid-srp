@@ -140,3 +140,40 @@ fn a_mission_has_one_thing_that_is_carried_and_somebody_who_may() {
     );
     assert_eq!(told(rule, "thing sack carried at=\"bridge\""), [nobody]);
 }
+
+#[test]
+fn a_way_in_a_players_steps_has_a_fallback_into_the_area_where_the_thing_lies() {
+    let routes = "format 1
+map \"meadow\"
+route round {
+    stop at=bridge
+    stop at=tree_1
+}
+route in {
+    stop at=tree_1
+    stop at=room
+}
+route out {
+    stop at=room
+    stop at=tree_1
+}
+";
+    // The bridge and the room are in the yard, the tree is outside it.
+    let areas = "format 1\nmap \"meadow\"\narea yard circle at=bridge r=2\n";
+    let told = |lies_at: &str, fallback: &str| {
+        let things = format!("format 1\nthing sack carried at=\"{lies_at}\" carriers=\"baker\"\n");
+        let order = format!("on entered {{\norder baker {{\ncarry thing=sack trail=yard fallback={fallback}\n}}\n}}");
+        let more = [
+            ("first/cast.kdl", CAST),
+            ("first/things.kdl", things.as_str()),
+            ("maps/meadow/routes.kdl", routes),
+            ("maps/meadow/areas.kdl", areas),
+        ];
+        broken_with("", &order, &more)
+    };
+    assert_eq!(told("bridge", "in"), [""; 0]);
+    let no_way_in = "fallback= 'out' has to lead from outside the area 'yard' to inside it";
+    assert_eq!(told("bridge", "out"), [format!("{STAGE}5: {no_way_in}")]);
+    let outside = "'sack' can lie outside the area 'yard', where the players' steps to it are kept";
+    assert_eq!(told("bridge tree_1", "in"), [format!("{STAGE}5: {outside}")]);
+}
