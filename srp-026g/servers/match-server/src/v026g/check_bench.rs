@@ -30,6 +30,7 @@ impl Match {
             profiles: options.players.clone(),
             score_weights: options.score_weights,
             info,
+            translated: Default::default(),
             formed_at: std::time::Instant::now(),
             replay_id: session::v026g::replays::ReplayId::new(
                 options.match_id,

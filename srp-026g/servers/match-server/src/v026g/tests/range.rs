@@ -106,6 +106,8 @@ fn a_shooting_range_plays_at_once_its_targets_only_stand_crouch_and_walk_and_it_
         session_id: session_of(20),
         account_id: 120,
         profile: setup(1, MAP_TDM).players[0].profile.clone(),
+        language: None,
+        called: Default::default(),
     };
     assert_eq!(bench.registry.join_running(bench.match_id, joiner.clone()), Err(JoinError::Unavailable));
     assert_eq!(bench.registry.join_running_group(bench.match_id, vec![joiner]), Err(JoinError::Unavailable));
