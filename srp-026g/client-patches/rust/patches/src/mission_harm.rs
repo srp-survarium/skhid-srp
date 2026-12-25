@@ -6,7 +6,7 @@
 //! a spawn still protects: no health, no wound, no slowing, no death. In any other match this patch does nothing.
 #![forbid(unsafe_code)]
 
-use srp_validate::Place;
+use mission_rule::Place;
 
 use crate::mission_rule::with_rule;
 use crate::vostok::mission_harm::victim;
