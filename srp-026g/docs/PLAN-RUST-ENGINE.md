@@ -42,6 +42,7 @@ the PR that changes it: **open**, **in work**, **built**, **played**, **released
 | 2m | The match: who is in what: sensors, zones and anomalies; what players use; ammo crates | **written**, not run (patches 510 to 514) |
 | 2n | The match: batteries: who takes one, carries it, strikes with it, throws it and puts it in, and the teams' containers | **written**, not run (patches 515, 516) |
 | 2o | The match: what a player has: the slots of a kit, its weight, its keys, what comes of it from the profile and goes back, a crate's fill | **written**, not run (patches 517, 518) |
+| 2p | The match: a player's life: they come into the world, die and go out of it, what a world has of them, and what a match is told of a hit, a kill and a shot | **written** (patches 519 to 521) |
 | 2 | The rest of the match: movement, damage, weapons, bullets, equipment, map objects, modes | open |
 | 3 | Networking and rollback | open, first part on an old branch |
 | 4 | Interface without Scaleform | in work on `feat/rust-ui`, `feat/native-ui-kit` |
@@ -623,6 +624,19 @@ In this order, because each uses the ones before:
 - Proof: `check_inventory_026g.py`. 280 of the original's 307 changed branches are noticed; the others are named there with
   their reason.
 
+**2p, a player's life: how** (2026-12-25).
+
+- Three patch modules hold an order, and nothing else: `player_life` (519) that of a birth, a death and a removal, `player_state`
+  (520) that of a player's bytes in a world, `player_events` (521) that of what a match is told. What eleven other patches hung
+  on these functions as hooks (starting guns, artefacts, second sights, the observer's view, weapon statistics) are lines there.
+- A world's format is the same, to the byte: the records of other patches stand where every game looks for them.
+- A hit, a kill and a shot are told by the code that makes them (2g, 2e). The three functions keep their place in the exe for
+  the checks that call them alone.
+- What hangs on the tick's length (rule 7): nothing.
+- Still the game's: how a player is made from their config, their bones and which clips they play.
+- Proof: `check_player_life_026g.py` (born, moved about, killed, saved, loaded into another player and taken out; all of the
+  original's 94 changed branches are noticed) and `check_player_events_026g.py` (53 of 54).
+
 **Done when** a 32-bit program with no window and no original code plays the reference replays
 and gives the same worlds as the live game of that release, byte for byte. This is the centre of
 the ship. From here the rules of the match exist as Rust source.
@@ -864,3 +878,6 @@ Every place where the Rust engine knowingly gives another result than 0.26g as w
 | 2o | The weight of a gun with rounds in it, whose player has no slot of such rounds | The gun's own. The original reads the weight from behind the last slot | No kit has a gun without its rounds | patch 517 |
 | 2o | A battery is put down by somebody who had nothing in hand before | Their hands stay empty. The original takes what is behind the last slot for an item | It is only so before their first choice | patch 517 |
 | 2o | A kit whose skills add up to less than no artefact | It takes none. The original gives them every pocket that is free | No skill takes a slot away | patch 517 |
+| 2p | A bullet whose shooter has no player any more hits somebody | No mark is made. The original stops with a fault | Nobody is there to see it | patch 521 |
+| 2p | A kill's record of the killer's own last hit (+73Ch), and the unused numbers beside a death in the statistics | Not written, not computed | Nobody reads them | patch 521 |
+| 2p | The word before the memory of a loaded world's clips (FFBDDDDDh) | Not written | It marks an array for a debugger | patch 520 |
