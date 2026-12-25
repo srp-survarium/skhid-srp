@@ -74,7 +74,7 @@ impl Asked<'_> {
         }
     }
 
-    fn number(&self, quantity: &Quantity) -> f64 {
+    pub(super) fn number(&self, quantity: &Quantity) -> f64 {
         match quantity {
             Quantity::Number(number) => *number,
             Quantity::Fact(fact) => self.state.facts[fact] as f64,

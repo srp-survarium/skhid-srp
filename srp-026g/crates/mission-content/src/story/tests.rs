@@ -1,8 +1,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use mission::condition::{Comparison, Condition, Quantity};
+use mission::condition::{Comparison, Condition, Quantity, Reading};
 use mission::story::{
-    Deed, Event, Fires, Goal, Happening, Led, Objective, Order, Rule, Stage, Step,
+    Deed, Event, Fires, Goal, Happening, Led, Objective, Order, Rule, Stage, Step, Tally,
 };
 use mission::words::{How, HumanEvent, TaskVerb};
 use mission::{
@@ -24,8 +24,10 @@ pub(crate) const OBJECTIVES: &str = "format 1
 objective find order=2 {
     goal \"Find the oven.\"
 }
-objective wait order=1 {
+objective wait order=1 optional=#true at-win=done count=2 counts=\"killed(villagers)\" per-player=1 {
+    short \"The dough\"
     goal \"Let it rise.\"
+    text \"Wait until it has risen.\"
 }
 ";
 pub(crate) const STAGE: &str = "format 1
@@ -112,15 +114,42 @@ fn bell_rung() -> Condition {
 
 #[test]
 fn an_objective_has_a_place_and_a_line() {
-    let objective = |order, goal: &str| Objective {
+    let line = |text: &str| Text::read(text).unwrap();
+    let plain = |order, goal: &str| Objective {
         order,
-        goal: Text::read(goal).unwrap(),
+        goal: line(goal),
+        short: None,
+        text: None,
+        is_optional: false,
+        is_ticked_at_win: false,
+        count: None,
+    };
+    let wait = Objective {
+        short: Some(line("The dough")),
+        text: Some(line("Wait until it has risen.")),
+        is_optional: true,
+        is_ticked_at_win: true,
+        count: Some(Tally {
+            of: 2,
+            per_player: Some(1.0),
+            counts: Quantity::Reading(Reading::Killed(Who::Company(Company::Group(name("villagers"))))),
+        }),
+        ..plain(1, "Let it rise.")
     };
     let expected = [
-        (name("find"), objective(2, "Find the oven.")),
-        (name("wait"), objective(1, "Let it rise.")),
+        (name("find"), plain(2, "Find the oven.")),
+        (name("wait"), wait),
     ];
     assert_eq!(compiled(&texts(), super::objectives), Ok(expected.into()));
+}
+
+#[test]
+fn a_text_for_one_drawn_place_is_not_compiled_yet() {
+    let mut texts = texts();
+    let file = texts.get_mut("first/objectives.kdl").unwrap();
+    *file = file.replace("risen.\"", "risen.\" at=bridge");
+    let told = "first/objectives.kdl:8: 'text at=' cannot be compiled yet: nothing plays it";
+    assert_eq!(compiled(&texts, super::objectives), Err(vec![told.to_owned()]));
 }
 
 #[test]
@@ -141,6 +170,7 @@ fn a_stage_has_a_goal_and_rules() {
         Step::Objective {
             objective: name("find"),
             verb: TaskVerb::Show,
+            why: None,
         },
         Step::Timer {
             clock: name("brew"),
@@ -206,14 +236,17 @@ fn a_stage_has_a_goal_and_rules() {
     let show_wait = Step::Objective {
         objective: name("wait"),
         verb: TaskVerb::Show,
+        why: None,
     };
     let wait_done = Step::Objective {
         objective: name("wait"),
         verb: TaskVerb::Done,
+        why: None,
     };
     let found = Step::Objective {
         objective: name("find"),
         verb: TaskVerb::Done,
+        why: None,
     };
     let hint = |line| vec![Step::Deed(Deed::Hint(text(line)))];
     let crossing = Stage {

@@ -16,6 +16,8 @@ use mission::{Drawn, Name, Played};
 
 use super::run::{End, Happened, NoStage, Note, Noted, Round, Run, State, World};
 use super::scenes::{Pick, Scenes};
+use survarium::v026g::lobby::MissionFacts;
+
 use super::tell::{Around, Does, Moment, Pauses, Teller, Told, said_language};
 use super::watch::{Offer, Seen, Sight, ToldAFriend, Watch, offered};
 use super::word::FriendWord;
@@ -162,6 +164,11 @@ impl InPlay {
             words: called(from, line, scene).into_iter().collect(),
             ..Due::default()
         }
+    }
+
+    /// What the player at this place would be shown of the mission if his part ended now; None without a panel.
+    pub fn facts(&self, place: usize) -> Option<&MissionFacts> {
+        self.teller.facts(place)
     }
 
     /// The panel of the player at this place is gone, or another has taken its place.

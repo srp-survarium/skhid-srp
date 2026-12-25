@@ -28,6 +28,7 @@ use session::v026g::pvb;
 use session::v026g::replays::ReplayId;
 use survarium::v026g::{arms_race, faction_wars};
 use survarium::v026g::keeper;
+use survarium::v026g::lobby::MissionPage;
 use survarium::v026g::twist::{Armed, Played};
 use survarium::v026g::dictionary::Dictionary;
 use survarium::v026g::catch_battery::HeldMs;
@@ -1550,8 +1551,24 @@ impl MatchRegistry {
         Some(Self::live_of(formed, inner.live.get(&match_id), now))
     }
 
+    /// The players a match shows outside, of `players` who have not left (`present`: by roster place). A mission
+    /// shows its players alone: the bodies of its story's people are none.
+    fn shown_players(formed: &Formed, players: [u8; 2], present: u32) -> [u8; 2] {
+        if !matches!(formed.kind, MatchKind::Mission { .. }) {
+            return players;
+        }
+        let mut shown = [0; 2];
+        for (index, place) in formed.places.iter().enumerate() {
+            if !place.driven && present.checked_shr(index as u32).is_some_and(|bits| bits & 1 != 0) {
+                shown[usize::from(place.team.min(1))] += 1;
+            }
+        }
+        shown
+    }
+
     fn live_of(formed: &Formed, live: Option<&Live>, now: Instant) -> LiveMatch {
         let Some(live) = live else {
+            let present = (1_u32 << formed.places.len().min(31)) - 1;
             let mut players = [0; 2];
             for place in &formed.places {
                 players[usize::from(place.team.min(1))] += 1;
@@ -1561,8 +1578,8 @@ impl MatchRegistry {
                 map_id: formed.played.map().id,
                 kind: formed.kind,
                 phase: LivePhase::Gathering,
-                players,
-                present: (1_u32 << formed.places.len().min(31)) - 1,
+                players: Self::shown_players(formed, players, present),
+                present,
                 kills: [0; 2],
                 played: None,
                 time_left: None,
@@ -1575,7 +1592,7 @@ impl MatchRegistry {
             map_id: formed.played.map().id,
             kind: formed.kind,
             phase: live.phase,
-            players: live.players,
+            players: Self::shown_players(formed, live.players, live.present),
             present: live.present,
             kills: live.kills,
             played: live.played.map(|played| played + since),
@@ -1716,6 +1733,9 @@ pub struct PlayerResult {
     /// (`survarium::v026g::match_msgs::players`). `None`: no trusted
     /// snapshot, the player was not in it, or its block did not read.
     pub supplies: Option<Supplies>,
+    /// A mission's report to him for his results, as the mission stood when his part ended; `None` in another match and
+    /// for one whose mission panel never spoke.
+    pub mission_page: Option<MissionPage>,
     /// What it did with each weapon, as the games counted it in the last
     /// trusted snapshot (exe patch 165; `snapshot::WeaponCounts`): an entry
     /// a dict id, rising, `dict_id` 0 no weapon known. Empty: no snapshot
@@ -1775,6 +1795,9 @@ pub struct MatchResult {
     pub players: Vec<PlayerResult>,
     /// [`MatchSetup::kind`].
     pub kind: MatchKind,
+    /// Silver for winning it, as its story names it (a mission's `pay bonus`);
+    /// 0 where none does.
+    pub story_bonus: u32,
 }
 
 /// Where finished matches go: the lobby's results and rewards code.

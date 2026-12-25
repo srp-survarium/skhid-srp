@@ -289,7 +289,7 @@ pub(super) mod tests {
     use mission::cast::People;
     use mission::kept_mission;
 
-    use super::super::meadow::drawn;
+    use mission_run::meadow::drawn;
     use super::*;
 
     fn name(word: &str) -> Name {

@@ -571,8 +571,8 @@ dependencies = [
  "mapdata",
  "mapdata-srchash",
  "mission",
- "mission-content",
  "mission-rule",
+ "mission-run",
  "on-foot",
  "range-desk",
  "recoil",
@@ -650,6 +650,17 @@ dependencies = [
  "match-place",
  "range-desk",
  "technical-skills",
+]
+
+[[package]]
+name = "mission-run"
+version = "0.1.0"
+dependencies = [
+ "log",
+ "mission",
+ "mission-content",
+ "mission-rule",
+ "survarium",
 ]
 
 [[package]]
@@ -868,6 +879,7 @@ dependencies = [
  "rusqlite",
  "serde",
  "serde_json",
+ "srp-validate",
  "survarium",
  "thiserror",
  "unicode-general-category",

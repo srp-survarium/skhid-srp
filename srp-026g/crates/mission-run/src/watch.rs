@@ -338,7 +338,7 @@ fn spots<'a>(uses: &'a [Use], friends: &'a [Spot]) -> impl Iterator<Item = &'a S
 }
 
 /// Whoever has his feet at this place has come to that point.
-pub(super) fn is_at(map: &Map, point: &Name, feet: Position) -> bool {
+pub fn is_at(map: &Map, point: &Name, feet: Position) -> bool {
     /// Whoever goes to a point stands up to a metre beside it, and another when somebody stands there.
     const NEAR: f64 = 2.0;
     map.points[point].position.distance(feet) <= NEAR

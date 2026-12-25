@@ -6,7 +6,7 @@ pub(crate) mod tests;
 use std::collections::BTreeMap;
 
 use mission::story::{
-    Chapter, Deed, Event, Fires, Goal, Happening, Led, Objective, Order, Rule, Stage, Step,
+    Chapter, Deed, Event, Fires, Goal, Happening, Led, Objective, Order, Rule, Stage, Step, Tally,
 };
 use mission::{Name, Seconds, Speaker, Spot, Text};
 
@@ -20,12 +20,28 @@ use crate::{Fault, Unfit};
 
 pub(crate) fn objectives(definitions: &mut Definitions) -> BTreeMap<Name, Objective> {
     definitions.told("objectives", "objective", |reader, line| {
-        let not_yet = ["optional", "count", "counts", "per-player", "at-win"];
-        reader.not_yet_values(line, &not_yet);
-        reader.not_yet_lines(line.block(), &["short", "text"]);
+        let block = line.block();
+        let mut text = None;
+        for written in block.all("text") {
+            // A text for one drawn place alone: nothing draws a thing's place yet.
+            reader.not_yet_values(written, &["at"]);
+            text = Some(written.one("t"));
+        }
+        // The two stand together: a task with one alone is refused before.
+        let of = line.at_most_one::<i64>("count").zip(line.at_most_one::<String>("counts"));
+        let count = of.map(|(of, reading)| Tally {
+            of,
+            per_player: line.at_most_one("per-player"),
+            counts: reader.counted(&reading),
+        });
         Objective {
             order: line.one("order"),
-            goal: line.block().once("goal").one("t"),
+            goal: block.once("goal").one("t"),
+            short: block.at_most_once("short").map(|short| short.one("t")),
+            text,
+            is_optional: line.flag("optional"),
+            is_ticked_at_win: line.has("at-win"),
+            count,
         }
     })
 }
@@ -230,13 +246,11 @@ fn step(reader: &mut Reader, line: Given) -> Option<Step> {
         }
         StepKind::Cancel => Step::Cancel(line.one("id")),
         StepKind::EndFight => Step::Deed(Deed::EndFight),
-        StepKind::Objective => {
-            reader.not_yet_values(line, &["why"]);
-            Step::Objective {
-                objective: line.one("id"),
-                verb: line.one("verb"),
-            }
-        }
+        StepKind::Objective => Step::Objective {
+            objective: line.one("id"),
+            verb: line.one("verb"),
+            why: line.at_most_one("why"),
+        },
         StepKind::Hint => Step::Deed(Deed::Hint(line.one("t"))),
         StepKind::Say => {
             let (speaker, line) = say(reader, line);

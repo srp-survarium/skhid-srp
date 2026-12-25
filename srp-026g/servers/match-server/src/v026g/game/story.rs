@@ -2,6 +2,7 @@
 //! what comes of that is done: panels are told their lines, people are brought into the match, and in the end the match is
 //! over with the story's verdict.
 
+use std::collections::BTreeMap;
 use std::fmt;
 use std::sync::Arc;
 use std::time::Instant;
@@ -12,14 +13,16 @@ use ::mission::{Drawn, Mission, Name};
 use mission_rule::Verdict;
 use srp_validate::panel::Line;
 
+use survarium::v026g::lobby::{MissionPage, PanelSpoke};
+
 use super::driven::MAP_HOLD_CAP;
 use super::mission_view::reckoned;
-use super::{Game, MatchEnd};
-use crate::v026g::missions::in_play::{Due, InPlay};
+use super::{Game, MatchEnd, Moment};
+use mission_run::in_play::{Due, InPlay};
 use crate::v026g::missions::observer::{Observer, Reckoning};
-use crate::v026g::missions::run::{End, NoStage};
+use mission_run::run::{End, NoStage};
 use crate::v026g::missions::story_clock::{StoryClock, StoryTime};
-use crate::v026g::missions::tell::Told;
+use mission_run::tell::Told;
 use crate::v026g::missions::unseen::is_clear;
 
 /// In milliseconds, from one look at the match to the next.
@@ -35,6 +38,8 @@ pub(super) struct Story {
     observer: Observer,
     /// What the panels of the players at these places have said since the last look.
     said: Vec<(usize, String)>,
+    /// The mission report of the player at each of these places, for his results.
+    pages: BTreeMap<usize, MissionPage>,
 }
 
 /// How far the story is.
@@ -42,7 +47,8 @@ enum Course {
     /// It has not begun.
     Waits,
     Runs { play: InPlay, next_look: u32 },
-    Ended(Verdict),
+    /// `at`: the match as it stood at the verdict, which its result judges the players by.
+    Ended { verdict: Verdict, at: Moment },
 }
 
 impl Story {
@@ -53,7 +59,23 @@ impl Story {
             course: Course::Waits,
             observer: Observer::default(),
             said: Vec::new(),
+            pages: BTreeMap::new(),
         }
+    }
+
+    /// The part of the player at this place ends now, whose panel `spoke`: what the story shows him as of now is kept for
+    /// his results. After the verdict the story shows nothing new, and keeps what it kept at it.
+    pub(super) fn keep_page(&mut self, place: usize, spoke: PanelSpoke) {
+        if let Course::Runs { play, .. } = &self.course
+            && let Some(facts) = play.facts(place)
+        {
+            self.pages.insert(place, MissionPage::new(spoke, facts.clone()));
+        }
+    }
+
+    /// The report of the player at this place for his results; None where his panel never spoke.
+    pub(super) fn page(&self, place: usize) -> Option<&MissionPage> {
+        self.pages.get(&place)
     }
 
     /// The panel of the player at this place says a line.
@@ -83,8 +105,16 @@ impl Story {
     /// story has no verdict, and nobody has won.
     pub(super) fn winner(&self) -> Option<u8> {
         match self.course {
-            Course::Ended(Verdict::Won) => Some(0),
-            Course::Ended(Verdict::Lost) => Some(1),
+            Course::Ended { verdict: Verdict::Won, .. } => Some(0),
+            Course::Ended { verdict: Verdict::Lost, .. } => Some(1),
+            Course::Waits | Course::Runs { .. } => None,
+        }
+    }
+
+    /// The match as it stood at the story's verdict; `None`: it has none.
+    pub(super) fn verdict_moment(&self) -> Option<&Moment> {
+        match &self.course {
+            Course::Ended { at, .. } => Some(at),
             Course::Waits | Course::Runs { .. } => None,
         }
     }
@@ -95,7 +125,7 @@ impl Story {
         let mut there = sites.filter(|(_, site)| site.radio.as_ref() == Some(point));
         there.all(|(site, _)| match &self.course {
             Course::Runs { play, .. } => play.has_radio(site),
-            Course::Waits | Course::Ended(_) => true,
+            Course::Waits | Course::Ended { .. } => true,
         })
     }
 
@@ -103,7 +133,7 @@ impl Story {
         match self.course {
             Course::Waits => true,
             Course::Runs { next_look, .. } => next_look <= time,
-            Course::Ended(_) => false,
+            Course::Ended { .. } => false,
         }
     }
 
@@ -164,7 +194,7 @@ impl Game {
             return;
         }
         let played = self.with_story(|game, story| match story.course {
-            Course::Ended(_) => {
+            Course::Ended { .. } => {
                 game.tell_end_again(now);
                 Ok(())
             }
@@ -240,11 +270,15 @@ impl Game {
         words.iter().for_each(|told| self.tell_a_friend(told, at));
         deeds.iter().for_each(|deed| self.do_deed(&story.mission, deed, at));
         if let Some(end) = end {
+            // Those who are here are shown the mission as it stands at its verdict.
+            for (place, spoke) in self.panels_that_spoke() {
+                story.keep_page(place, spoke);
+            }
             let verdict = match end {
                 End::Won => Verdict::Won,
                 End::Lost(_) => Verdict::Lost,
             };
-            story.course = Course::Ended(verdict);
+            story.course = Course::Ended { verdict, at: self.moment(now) };
             self.end_mission(verdict, now);
         }
     }

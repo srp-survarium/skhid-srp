@@ -14,6 +14,8 @@ pub struct State {
     pub stage: Name,
     pub facts: BTreeMap<Name, i64>,
     pub tasks: BTreeMap<Name, Task>,
+    /// Why a task failed, of those that the story gave a reason.
+    pub why_failed: BTreeMap<Name, Text>,
     /// What each target has left; none with no life is ever whole again.
     pub lives: BTreeMap<Name, u8>,
     /// None while the mission is played.

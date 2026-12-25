@@ -18,6 +18,7 @@ use mission_rule::{Comes, Command, Life, Place, Side, SoundRow, TrapRow, Value, 
 use session::v026g::match_kind::{MatchKind, MissionLevel};
 use srp_validate::panel::Line;
 use survarium::v026g::maps::{self, MapId};
+use survarium::v026g::lobby::Reason;
 use survarium::v026g::match_msgs::{PlayerInput, ServerMessage, WireTime, id};
 use survarium::v026g::match_msgs::motion::Tail;
 use survarium::v026g::match_msgs::players::PlayerState;
@@ -32,10 +33,10 @@ use crate::v026g::backfill::{self, Dropped};
 use crate::v026g::bots::maps::{MapState, Maps};
 use crate::v026g::drive::key;
 use crate::v026g::game::{BOTS_ALONE, Handover};
-use crate::v026g::missions::meadow::Bell;
+use mission_run::meadow::Bell;
 use crate::v026g::missions::{APART, Missions};
 use crate::v026g::registry::{CreateError, JoinError, MatchPlayer};
-use crate::v026g::{MatchEnd, MatchRegistry, MatchSetup, Settings, record, world_check};
+use crate::v026g::{MatchEnd, MatchRegistry, MatchResult, MatchSetup, Settings, record, world_check};
 
 /// The mission's map of the test data.
 fn missions_map() -> MapId {
@@ -313,6 +314,9 @@ fn a_player_who_goes_while_he_is_held_is_not_let_in() {
 #[test]
 fn a_mission_plays_at_once() {
     let mut bench = mission_bench(2);
+    // The page outside the match server counts its players, no body of its people.
+    let players = |bench: &Bench| bench.registry.live_matches(bench.now()).iter().map(|live| live.players).collect::<Vec<_>>();
+    assert_eq!(players(&bench), [[2, 0]]);
     bench.join(0);
     bench.join(1);
     let options = bench.clients[0].model.options.as_ref().expect("the static info");
@@ -324,6 +328,7 @@ fn a_mission_plays_at_once() {
     let world_in_play = |bench: &Bench| bench.game().observed().is_some_and(|(time, _)| time > 30_000);
     assert!(bench.until(120_000, world_in_play), "{:?}", bench.game().observed());
     assert_eq!([0, 1].map(|player| bench.game().uploads_refused(player)), [0, 0]);
+    assert_eq!(players(&bench), [[2, 0]], "its people are in");
     bench.assert_no_faults();
 }
 
@@ -1343,10 +1348,16 @@ fn verdict(bench: &Bench) -> Option<Verdict> {
 
 /// How the match ends, and the winner in its result, which comes within so long.
 fn result_within(bench: &mut Bench, limit_ms: u64) -> (MatchEnd, Option<u8>) {
+    let result = ended_within(bench, limit_ms);
+    (result.end, result.winner)
+}
+
+/// The match's result, which comes within so long.
+fn ended_within(bench: &mut Bench, limit_ms: u64) -> MatchResult {
     let latest = bench.ms + limit_ms;
     loop {
         if let Ok(result) = bench.results.try_recv() {
-            return (result.end, result.winner);
+            return result;
         }
         assert!(bench.ms < latest, "the match goes on");
         bench.step(5);
@@ -1387,6 +1398,26 @@ fn an_end_that_comes_late_is_still_shown_in_time() {
     // The result comes the end delay after the time the end is stamped with, which is when a game has it at the
     // soonest: the limit stands clear of the delay, and only stops a match that never ends.
     assert_eq!(result_within(&mut bench, 9_000), (MatchEnd::ModeRule, Some(0)));
+}
+
+/// Who is there at the verdict was there for it: the only player leaves while "Victory" stands, and the match is still
+/// the won one, which pays them, not one that everybody deserted.
+#[test]
+fn a_player_who_leaves_while_the_verdict_stands_was_there_for_it() {
+    let mut bench = bench_at_the_bridge(vec![at_the_bridge(vec![Step::Win])]);
+    assert!(bench.until(5_000, |bench| verdict(bench) == Some(Verdict::Won)));
+    bench.clients[0].leave();
+    let latest = bench.ms + 20_000;
+    let result = loop {
+        if let Ok(result) = bench.results.try_recv() {
+            break result;
+        }
+        assert!(bench.ms < latest, "the match goes on");
+        bench.step(5);
+    };
+    assert_eq!((result.end, result.winner), (MatchEnd::ModeRule, Some(0)));
+    let player = &result.players[0];
+    assert_eq!((player.present_at_end, player.left), (true, false));
 }
 
 /// The use key goes down. His eyes stay on what [`show`] has him look at: [`Client::input`] would turn them away.
@@ -1887,6 +1918,33 @@ fn a_talk_is_held_to_its_start_while_a_mate_walks_away() {
     assert!(has(&bench, 0, "|Off you go."), "{:?}", bench.clients[0].panel_lines());
     assert!(bench.until(10_000, |bench| verdict(bench) == Some(Verdict::Won)));
     assert!(has(&bench, 0, "T -|") && has(&bench, 1, "T -|"));
+    // Both are there at the verdict, and each is kept a report of the mission for his results.
+    let result = ended_within(&mut bench, 20_000);
+    for player in &result.players[..2] {
+        let page = player.mission_page.as_ref().expect("a panel that spoke");
+        assert!(page.message(result.match_id, player.session_id).is_some());
+        assert_eq!(page.facts().lost, Reason::Nothing);
+    }
+    bench.assert_no_faults();
+}
+
+/// A player's report is kept as he leaves, and only if his mission panel spoke.
+#[test]
+fn a_player_who_goes_is_kept_a_report_only_if_his_panel_spoke() {
+    let mut bench = mission_bench(2);
+    bench.join(0);
+    bench.join(1);
+    assert!(bench.until(15_000, two_play));
+    bench.clients[0].say_on_panel(0, "L en");
+    bench.run(500);
+    bench.clients[0].leave();
+    bench.clients[1].leave();
+    bench.run(1_500);
+    let result = bench.results.try_recv().expect("over");
+    let player = &result.players[0];
+    let page = player.mission_page.as_ref().expect("a panel that spoke");
+    assert!(page.message(result.match_id, player.session_id).is_some());
+    assert_eq!(result.players[1].mission_page, None);
     bench.assert_no_faults();
 }
 

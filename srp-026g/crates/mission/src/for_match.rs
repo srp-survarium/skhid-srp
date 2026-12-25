@@ -32,6 +32,10 @@ impl Mission {
         let factor = self.shared.difficulties[level].count;
         let foes = self.cast.foes();
         let of_match = |count, per_player, factor| men_of_line(count, per_player, players, factor);
+        // A count of things is the same at every level: the level's factor is for men alone.
+        for tally in self.objectives.values_mut().filter_map(|objective| objective.count.as_mut()) {
+            tally.of = of_match(tally.of, tally.per_player.take(), 1.0);
+        }
         let waves = self.waves();
         // A wave that is lost here would leave a match short of its men, and nothing would say so.
         for wave in &waves {

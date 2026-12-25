@@ -1485,6 +1485,7 @@ impl Server {
                     trusted_snapshot_ms: None,
                     trusted_by: 0,
                     kind: formed.kind,
+                    story_bonus: 0,
                     players: formed
                         .places
                         .iter()
@@ -1509,6 +1510,7 @@ impl Server {
                             kit_changes: 0,
                             round_starts: 0,
                             supplies: None,
+                            mission_page: None,
                             weapons: Vec::new(),
                             held: None,
                             climb: None,
