@@ -3,7 +3,7 @@
 //! beside it. The bodies are taken out by the server, by their leaves in the same tick.
 #![forbid(unsafe_code)]
 
-use mission_rule::{PLACES, Place, State, TRAPS, TrapRow};
+use ::mission_rule::{PLACES, Place, State, TRAPS, TrapRow};
 
 use crate::vostok::artefact_hunt::RespawnTick;
 use crate::vostok::mission_restart as native;

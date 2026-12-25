@@ -2,7 +2,7 @@
 
 use match_place::{PLACES, Place};
 
-use crate::command::{PointRow, Verdict};
+use crate::command::PointRow;
 use crate::squad::Stance;
 use crate::state::{Fault, Lane, Outcome, State};
 use crate::tables::{Point, Tables};

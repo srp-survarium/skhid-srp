@@ -26,7 +26,7 @@ use core::sync::atomic::{AtomicU8, AtomicU32, Ordering};
 use technical_skills::smoke::{self, Cloud};
 use technical_skills::{Clock, Skills};
 
-use super::carry_runtime::{read_bytes, write_bytes};
+use super::carry_runtime::{Scene, read_bytes, write_bytes};
 use super::context::{Context, Reg};
 use super::hook::Thread;
 use super::technical_smoke_gate_Holds as HOLDS;
