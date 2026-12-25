@@ -9,8 +9,7 @@
 
 use core::ffi::CStr;
 
-use match_place::{PLACES, Place};
-use mission_rule::{HandThing, Playing, RowGun};
+use ::mission_rule::{HandThing, PLACES, Place, Playing, RowGun};
 use ragdoll::math::{Pose, Quat, Vec3};
 
 use crate::calm_walk::act_in_time;
@@ -94,7 +93,7 @@ pub(crate) fn gun_is_away(thread: &Thread, place: Place, now: GameTime) -> bool 
 /// What `player` is seen to be at: a clip of a motion that he is to play, which his tree has and which has had time to
 /// take him over.
 fn seen_at(thread: &Thread, player: &Player<'_>) -> Option<Playing> {
-    let (place, now) = (Place::new(player.place())?, player.carry_time());
+    let (place, now) = (Place::new(player.place())?, GameTime(player.carry_time().0));
     let act = act_in_time(thread, place, now)?;
     let has_taken_him = mission_rule::began(thread, place).is_none_or(|began| now.0.wrapping_sub(began) >= BLEND_MS);
     let plays = |motions: Motions<'_>| motions.is_played_by(player);
