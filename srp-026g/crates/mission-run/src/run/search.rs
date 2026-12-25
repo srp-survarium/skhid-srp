@@ -1,4 +1,4 @@
-//! Whether a mission can be finished (stop 5 of the checker): its rules are played without a world.
+//! Whether a mission can be finished: its rules are played without a world.
 //!
 //! What the story keeps itself is kept: the stage, the facts, the tasks, the clocks that run, the rules that have fired,
 //! what was asked and talked, and the talk that is open. Of the world two things are kept too: which characters are dead,
@@ -102,16 +102,16 @@ pub fn search(mission: &Mission) -> Report {
     let mut ways = Vec::new();
     let mut fired = BTreeSet::new();
     for level in &mission.head.difficulties {
-        for options in every_draw(mission) {
-            for &players in &counts {
-                let of_match = mission.clone().for_match(level, players).expect("a level that it offers");
-                let drawn = Arc::new(of_match.drawn(&options).expect("an option of each variant"));
-                let mut search = Search::new(drawn, players);
+        for &players in &counts {
+            let of_match = mission.clone().for_match(level, players).expect("a level that it offers");
+            for drawn in of_match.every_draw() {
+                let options = drawn.options().clone();
+                let mut search = Search::new(Arc::new(drawn), players);
                 let Graph { places, next, cut_short } = Graph::of(&mut search);
                 ways.push(Way {
                     level: level.clone(),
                     players,
-                    options: options.clone(),
+                    options,
                     states: places.len(),
                     cut_short,
                     shut: shut(&places, &next),
@@ -125,22 +125,6 @@ pub fn search(mission: &Mission) -> Report {
     let rules = mission.stages.iter().flat_map(|(stage, of)| of.rules.iter().map(move |rule| (stage.clone(), rule.line)));
     let unfired = rules.filter(|rule| !fired.contains(rule)).collect();
     Report { ways, unfired }
-}
-
-/// Every choice of an option of each variant.
-fn every_draw(mission: &Mission) -> Vec<BTreeMap<Name, Name>> {
-    mission.head.variants.iter().fold(vec![BTreeMap::new()], |draws, variant| {
-        let with = |draw: &BTreeMap<Name, Name>| {
-            let options = variant.options.iter();
-            let each = options.map(|option| {
-                let mut draw = draw.clone();
-                draw.insert(variant.name.clone(), option.name.clone());
-                draw
-            });
-            each.collect::<Vec<_>>()
-        };
-        draws.iter().flat_map(with).collect()
-    })
 }
 
 /// A place, and the place and the move that first led to it; None: it is a start.
