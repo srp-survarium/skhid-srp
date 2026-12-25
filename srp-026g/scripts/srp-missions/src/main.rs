@@ -7,6 +7,7 @@ mod given;
 mod proof;
 mod reach;
 mod refusal;
+mod seats;
 mod walked;
 
 use std::path::PathBuf;
@@ -14,6 +15,7 @@ use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
 
+use crate::folder::Unusable;
 use crate::given::Given;
 use crate::refusal::Refusal;
 
@@ -44,6 +46,25 @@ enum Command {
         /// The project's map file, of which that grid was built: <project>.mapdata.
         #[arg(long, value_name = "FILE")]
         map: PathBuf,
+    },
+    /// Finds the places of the mission's map on which a man can sit, and writes the rows that its file of seats lacks.
+    Seats {
+        #[command(flatten)]
+        given: Given,
+        /// As for `reach`.
+        #[arg(long, value_name = "FILE")]
+        grid: PathBuf,
+        #[arg(long, value_name = "FILE")]
+        map: PathBuf,
+        /// Only seats this near to a point of the map are looked for, metres.
+        #[arg(long, value_name = "M", default_value_t = 12.0)]
+        near: f32,
+        /// The file of seats to which the rows are added; without it they are only said.
+        #[arg(long, value_name = "FILE")]
+        add_to: Option<PathBuf>,
+        /// Where a picture of each new seat is drawn, as SVG.
+        #[arg(long, value_name = "FILE")]
+        sheet: Option<PathBuf>,
     },
 }
 
@@ -77,6 +98,18 @@ fn run(command: &Command) -> Result<String, Refusal> {
             let good = format!("{} version {}: people can come to every place where it needs them", head.name, head.version);
             let remarks = remarks.iter().map(|remark| format!("to know: {remark}"));
             Ok(std::iter::once(good).chain(remarks).collect::<Vec<_>>().join("\n"))
+        }
+        Command::Seats { given, grid, map, near, add_to, sheet } => {
+            let found = seats::seats(given, grid, map, *near)?;
+            if let Some(file) = sheet {
+                std::fs::write(file, &found.sheet).map_err(Unusable::new(file))?;
+            }
+            let Some(file) = add_to else {
+                return Ok(found.rows);
+            };
+            let kept = std::fs::read_to_string(file).map_err(Unusable::new(file))?;
+            std::fs::write(file, kept + &found.rows).map_err(Unusable::new(file))?;
+            Ok(format!("{} seats added to {}", found.count, file.display()))
         }
     }
 }
