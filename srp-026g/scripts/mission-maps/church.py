@@ -19,7 +19,7 @@ THICK = 0.07  # mission_rule's Door::LEAF_THICK_M
 MIDDLE, FLOOR = (-39.9, 12.295), 22.25
 ALONG = (0.7987, 0.6017)
 OUT = (ALONG[1], -ALONG[0])
-PLANE = -0.195  # out: the middle of a shut leaf, flush with the inner face of the frame
+PLANE = -0.19  # out: the middle of a shut leaf, just within the inner face of the frame
 CLEAR = 0.008  # between a leaf and the wood round it
 MEET = -0.047  # along: where the two shut leaves meet
 MEET_GAP = 0.008
@@ -34,7 +34,7 @@ class Jamb(NamedTuple):
     pivot: float  # along: the leaf turns about it, half its thickness in from where the jamb stands furthest back
     side: int  # along which the leaf lies from its pivot: 1 or -1
     face: tuple  # along, by up
-    sill: tuple  # up, by along: the straight line over the floor that its leaf's foot keeps, as a door's foot is straight
+    sill: tuple  # up, by along: the straight line at the floor that its leaf's foot keeps, as a door's foot is straight
 
     @property
     def width(self):
@@ -43,9 +43,9 @@ class Jamb(NamedTuple):
 
 
 JAMBS = (
-    Jamb('left', -1.114, 1, ((0.0, -1.149), (2.6, -1.003)), ((-1.2, -0.004), (0.0, -0.004))),
-    Jamb('right', 1.02, -1, ((0.0, 0.873), (0.5, 0.946), (1.0, 0.982), (2.4, 1.055), (2.6, 1.066)),
-         ((-0.047, -0.03), (0.9, -0.1))),
+    # The second jamb is broken low down and has a hole in it, so its leaf goes into the wood there and covers both.
+    Jamb('left', -1.114, 1, ((0.0, -1.149), (2.6, -1.003)), ((-1.2, -0.035), (0.0, -0.035))),
+    Jamb('right', 1.02, -1, ((0.0, 1.035), (2.6, 1.066)), ((-0.047, -0.045), (0.9, -0.165))),
 )
 
 

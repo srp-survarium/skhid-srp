@@ -49,6 +49,7 @@ FINE_FILES = ('vertices', 'indices')
 OLD_LEAF = np.array([(-40.72, 22.1, 10.75), (-39.35, 24.9, 11.65)])
 OLD_LEAF_BOXES = {'collision': 'box_prim_0001', 'walker_collision': 'box_prim_137'}
 OLD_LEAF_TRIANGLES = {SURFACE: 138, FAR_SURFACE: 12}
+SIDE_WIDE = 0.05  # m: a vertex of the old leaf so near a side is on that side's edge
 VERTEX, VECTORS = 28, (12, 16, 20)  # a vertex' bytes, and where its normal and its two tangents lie
 
 
@@ -177,12 +178,30 @@ class Flat:
         self.axes = np.array([across, np.cross(through, across), through])  # rows
         inside = positions(vertices)[np.unique(triangles)] @ self.axes.T
         self.low, self.high = inside.min(axis=0), inside.max(axis=0)
+        self.sides = [side_edge(inside, inside[:, 0] - self.low[0]), side_edge(inside, self.high[0] - inside[:, 0])]
+
+    def across(self, places):
+        """How far across the leaf each place is, from one side edge (0) to the other (1) at its height: the old leaf's
+        sides are not straight, and the new leaves' must be."""
+        first, second = (np.interp(places[:, 1], heights, where) for heights, where in self.sides)
+        return (places[:, 0] - first) / (second - first)
+
+
+def side_edge(places, inward):
+    """The heights and the places across of a side edge: of each height's vertices near that side, the outermost."""
+    edge = {}
+    for place, far in sorted(zip(places.tolist(), inward.tolist()), key=lambda found: found[1], reverse=True):
+        if far < SIDE_WIDE:
+            edge[round(place[1], 2)] = place[0]
+    heights = sorted(edge)
+    return np.array(heights), np.array([edge[height] for height in heights])
 
 
 def cut_to(jamb, flat, places):
     """Where places of the old leaf's frame go in the model of the jamb's leaf: its sides follow the jamb and the other
     leaf, its top the lintel and its foot the floor."""
-    across, up, through = ((places - flat.low) / (flat.high - flat.low)).T
+    _, up, through = ((places - flat.low) / (flat.high - flat.low)).T
+    across = flat.across(places)
     free = church.MEET - jamb.side * church.MEET_GAP / 2
     along = np.full_like(across, jamb.pivot)
     for _ in range(4):  # the jamb leans and the lintel falls, so each depends on the other a little

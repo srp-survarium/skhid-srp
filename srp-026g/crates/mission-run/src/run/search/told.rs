@@ -61,7 +61,8 @@ struct Named<'a>(&'a Spot);
 
 impl fmt::Display for Named<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let (Spot::Point(name) | Spot::Character(name) | Spot::Crate(name) | Spot::Thing(name)) = self.0;
+        let (Spot::Point(name) | Spot::Character(name) | Spot::Crate(name) | Spot::Thing(name) | Spot::Door(name)) =
+            self.0;
         write!(f, "'{name}'")
     }
 }

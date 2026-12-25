@@ -13,9 +13,9 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use mission::condition::Condition;
-use mission::story::{Deed, Happening, Timing};
+use mission::story::{Deed, DoorWord, Happening, Timing};
 use mission::things::Find;
-use mission::{Drawn, Language, Name, Played, Seconds, Speaker, Text};
+use mission::{Drawn, Language, Name, Played, Seconds, Speaker, Text, Who};
 
 use super::blame::{Blame, Fire, Strike, Victim};
 use super::director::Director;
@@ -269,6 +269,7 @@ impl InPlay {
             shot: _,
             plans: _,
             takers: _,
+            opened: _,
             // A strike is its player's for the whole match: no checkpoint takes it back.
             blame: _,
             strikes: _,
