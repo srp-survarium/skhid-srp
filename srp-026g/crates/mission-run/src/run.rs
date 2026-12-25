@@ -61,6 +61,7 @@ use mission::{Drawn, Name, Spot};
 
 use conditions::{Asked, has_radio};
 use round::Playing;
+use state::Pardon;
 
 /// A mission that is being played.
 pub struct Run {
@@ -181,11 +182,22 @@ impl Run {
         self.mission.stashes.keys().map(|stash| (stash, self.state.found.contains(stash)))
     }
 
-    /// Takes the story back to a checkpoint ([`State::as_kept`]): one restart more is used. [`Run::resume`] goes on from
-    /// there.
+    /// The death of this friend has put a player out: if a restart follows it, the mission's first such one is not
+    /// counted, and is given though none is left.
+    pub fn pardon(&mut self, friend: Name) {
+        if self.state.pardon == Pardon::None {
+            self.state.pardon = Pardon::Waits(friend);
+        }
+    }
+
+    /// Takes the story back to a checkpoint ([`State::as_kept`]): one restart more is used, unless it was pardoned.
+    /// [`Run::resume`] goes on from there.
     pub fn put_back(&mut self, kept: State) {
-        let restarts_used = self.state.restarts_used + 1;
-        self.state = State { restarts_used, ..kept };
+        let (restarts_used, pardon) = match &self.state.pardon {
+            Pardon::Due => (self.state.restarts_used, Pardon::Spent),
+            other => (self.state.restarts_used + 1, other.clone()),
+        };
+        self.state = State { restarts_used, pardon, ..kept };
     }
 
     /// The stage of the checkpoint begins again, so what stands behind the `checkpoint` is done as it was.

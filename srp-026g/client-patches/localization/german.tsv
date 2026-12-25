@@ -4489,6 +4489,9 @@ st_srp_hud_mute_hide	Chat ausblenden
 st_srp_hud_mute_mask	Chat als <muted> zeigen
 st_srp_hud_mute_not_sent	Nicht gesendet
 st_srp_hud_muted	Chat stummgeschaltet
+st_srp_hud_own_fire_mate	%1$s wurde durch das Feuer von %2$s getötet.
+st_srp_hud_own_fire_out	%2$s scheidet aus der Mission aus: zum zweiten Mal auf die eigenen Leute geschossen.
+st_srp_hud_own_fire_you	Dein Feuer hat %1$s getötet. Beim ersten Mal gilt das als Unfall. Tust du es noch einmal absichtlich, scheidest du ohne Lohn aus der Mission aus.
 st_srp_hud_perf_cpu	CPU: Rendern %1$s%, Spiel %2$s%
 st_srp_hud_perf_frame	%1$s FPS, %2$s ms, schlechtester Frame %3$s ms
 st_srp_hud_perf_gpu	Warten: GPU %1$s%, Present %2$s%

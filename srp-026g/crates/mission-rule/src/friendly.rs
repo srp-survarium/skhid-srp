@@ -61,6 +61,11 @@ impl State {
         *part = part.wrapping_add(units);
     }
 
+    /// Every body's sums.
+    pub fn friendly(&self) -> &Friendly {
+        &self.friendly
+    }
+
     /// The sums of the body at `victim` for the player of this rank ([`Tables::player_rank`]).
     pub fn own_pain(&self, victim: Place, player: usize) -> Pain {
         self.friendly[usize::from(victim.get())]
