@@ -43,7 +43,8 @@ package survarium.rooms
         private static const PARTS:Array = [
             {"name": "st_srp_rooms_part_open", "holds": function(kind:int):Boolean { return !RoomKind.isPrivate(kind); }},
             {"name": "st_srp_rooms_part_bots", "holds": function(kind:int):Boolean { return RoomKind.hasBots(kind) && !RoomKind.hasPin(kind); }},
-            {"name": "st_srp_rooms_part_pin", "holds": RoomKind.hasPin}
+            {"name": "st_srp_rooms_part_pin", "holds": function(kind:int):Boolean { return RoomKind.hasPin(kind) && !RoomKind.hasMission(kind); }},
+            {"name": "st_srp_rooms_part_mission", "holds": RoomKind.hasMission}
         ];
 
         private var win:RoomsWindow;
@@ -156,7 +157,7 @@ package survarium.rooms
             // a full room and for its own.
             var queuedHere:Boolean = queuedFor(joinable);
             var joinWord:String = queuedHere ? win.say("st_srp_rooms_leave_queue")
-                : joinable != null && (joinable.rosterFull || joinable.players >= joinable.size * 2) && win._room == null
+                : joinable != null && (joinable.rosterFull || joinable.players >= RoomsLook.seats(joinable)) && win._room == null
                     ? win.say("st_srp_rooms_queue") : win.say("st_srp_rooms_join");
             var made:Array = look.footer(joinable != null ? [[win.say("st_srp_rooms_new"), win.createView.onNew, null], [joinWord, onJoin, joinable]]
                 : [[win.say("st_srp_rooms_new"), win.createView.onNew, null]]);
@@ -200,15 +201,17 @@ package survarium.rooms
             // A long name cut to its column, as the members' names are.
             var middle:Number = (ROW_H - 1) / 2;
             var name:TextField = look.rowText(row, "", 10, middle, columnW(0, tw) - 10, 16, mine ? RoomsLook.YELLOW : on ? 0xFFFFFF : RoomsLook.LIGHT);
-            RoomsLook.fitName(name, room.name, "");
+            RoomsLook.fitName(name, shownName(room), "");
             // The next map and its weather, the mode under them; no card
             // leads alone yet (a tie, no votes): the start draws one.
             var e:Object = win.entry(room.map);
+            var mission:Boolean = RoomKind.hasMission(room.kind);
             if (e != null)
-                twoLines(row, 1, tw, win.levelName(e.level) + " · " + win.weatherName(e.weather), RoomsLook.LIGHT, win.modeName(e.mode), RoomsLook.GREY);
+                twoLines(row, 1, tw, win.levelName(e.level) + " · " + win.weatherName(e.weather), RoomsLook.LIGHT,
+                    mission ? "" : win.modeName(e.mode), RoomsLook.GREY);
             else
                 look.textBeside(name, win.say("st_srp_rooms_map_by_vote"), columnX(1, tw), columnW(1, tw), 14, RoomsLook.GREY, "left", 11);
-            twoLines(row, 2, tw, sizeText(room), RoomsLook.LIGHT, win.say(fillKey(room)), RoomsLook.GREY);
+            twoLines(row, 2, tw, sizeText(room), RoomsLook.LIGHT, mission ? "" : win.say(fillKey(room)), RoomsLook.GREY);
             // Its players, and what a newcomer finds: free places in the
             // match, or the next one.
             twoLines(row, 3, tw, RoomsLook.fill(room, room.players), RoomsLook.LIGHT,
@@ -239,11 +242,20 @@ package survarium.rooms
             Letters.onFoot(field, foot);
         }
 
+        // A mission's room is named by its mission, "Mission · <title>"; any other by its owner.
+        private function shownName(room:Object):String
+        {
+            var offered:Object = RoomKind.hasMission(room.kind) ? win.mission(room.map) : null;
+            return offered != null ? win.say("st_srp_rooms_mission") + " · " + offered.title : room.name;
+        }
+
         // Who plays: two teams, a match's players in all where each is alone, or as many as come.
         private function sizeText(room:Object):String
         {
             if (int(room.ownPlayers) > 0)
                 return LocalizationData.format("st_srp_pvb_players", room.ownPlayers);
+            if (RoomKind.hasMission(room.kind))
+                return LocalizationData.format("st_srp_rooms_up_to", room.size);
             if (RoomKind.hasPin(room.kind) && !RoomKind.hasBots(room.kind))
                 return LocalizationData.format("st_srp_rooms_up_to", RoomsWire.MEMBERS_MAX);
             return RoomsText.teamSize(room.size);
@@ -328,7 +340,8 @@ package survarium.rooms
                 look._content.addChild(empty);
             }
             var y:Number = 52 + picH + 12;
-            look.text(look._content, room.name, x + 16, y, SIDE_W - 32, 20, 0xFFFFFF);
+            var title:TextField = look.text(look._content, "", x + 16, y, SIDE_W - 32, 20, 0xFFFFFF);
+            RoomsLook.fitName(title, shownName(room), "");
             y += 30;
             if (e != null)
             {
@@ -336,7 +349,8 @@ package survarium.rooms
                 // are too long for one line in most languages).
                 look.text(look._content, win.levelName(e.level) + " · " + win.weatherName(e.weather), x + 16, y, SIDE_W - 32, 15,
                     RoomsLook.GREY);
-                look.text(look._content, win.modeName(e.mode), x + 16, y + 20, SIDE_W - 32, 15, RoomsLook.GREY);
+                if (!RoomKind.hasMission(room.kind))
+                    look.text(look._content, win.modeName(e.mode), x + 16, y + 20, SIDE_W - 32, 15, RoomsLook.GREY);
             }
             else
                 look.text(look._content, win.say("st_srp_rooms_map_by_vote"), x + 16, y, SIDE_W - 32, 15, RoomsLook.GREY);
@@ -548,7 +562,7 @@ package survarium.rooms
         // its own room, nor a full one (its queue is from no room only).
         private function joins(room:Object):Boolean
         {
-            return win._room == null || (room.key != win._room.key && !room.rosterFull && room.players < room.size * 2);
+            return win._room == null || (room.key != win._room.key && !room.rosterFull && room.players < RoomsLook.seats(room));
         }
 
         // Join (or Queue for a full room) as the button does; the PIN typed
@@ -569,7 +583,7 @@ package survarium.rooms
             win._stepsAt = win._busyAt;
             // A full room: wait in its queue (the server joins one a place
             // has freed for meanwhile).
-            var start:int = room.rosterFull || room.players >= room.size * 2 ? RoomsWire.QUEUE : RoomsWire.JOIN;
+            var start:int = room.rosterFull || room.players >= RoomsLook.seats(room) ? RoomsWire.QUEUE : RoomsWire.JOIN;
             win._code = RoomCode.NONE;
             win._steps = [];
             var typed:String = _joinPin != null ? _joinPin.text : _pinText;
