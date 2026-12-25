@@ -563,7 +563,7 @@ fn an_event_lasts_as_the_lists_say() {
     let stage = texts.get_mut("first/stages/crossing.kdl").unwrap();
     let body = stage.trim_end().strip_suffix('}').expect("a stage is one block");
     *stage = format!("{body}    on found=box {{\n        win\n    }}\n}}\n");
-    let stages = compiled(&texts, super::stages).unwrap();
+    let stages = compiled(&texts, stages).unwrap();
     let rules = stages.values().flat_map(|stage| &stage.rules);
     let mut seen = BTreeSet::new();
     for Rule { on, .. } in rules {

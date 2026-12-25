@@ -289,7 +289,7 @@ fn a_thing_lies_at_one_of_its_places() {
                 assert_eq!(all, 3);
                 number
             }
-            Draw::Options | Draw::Posts | Draw::Routes => 0,
+            Draw::Options | Draw::Posts | Draw::Routes | Draw::Stashes => 0,
         });
         drawn.carried[&name("sack")].at.clone()
     };
