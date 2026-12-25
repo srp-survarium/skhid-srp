@@ -1448,9 +1448,20 @@ impl Tracker {
         self.hunt = Some(HuntShown::before(map));
     }
 
-    /// How the sides stand to each other from now on.
-    pub(super) fn set_relations(&mut self, relations: Relations) {
-        self.relations = relations;
+    /// How the sides stand to each other from now on. Returns how they stood before.
+    pub(super) fn set_relations(&mut self, relations: Relations) -> Relations {
+        let before = self.relations.clone();
+        self.relations.stand_anew(relations);
+        before
+    }
+
+    pub(super) fn relations(&self) -> &Relations {
+        &self.relations
+    }
+
+    /// The side of each place of the match.
+    pub(super) fn sides_of_places(&self) -> impl Iterator<Item = (Place, Side)> + '_ {
+        self.places.iter().enumerate().map(|(place, state)| (place, state.side))
     }
 
     pub(super) fn end_the_fight(&mut self) {

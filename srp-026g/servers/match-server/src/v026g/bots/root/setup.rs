@@ -387,9 +387,24 @@ impl Bots {
         }
     }
 
-    /// How the sides stand to each other from now on. What a side knows of one that was its foe stays with it.
+    /// The sides stand to each other so from now on. Where two are foes no longer, the men of each forget those of the other,
+    /// as a player who has left the match is forgotten: nobody is to be hunted where he stood.
     pub(crate) fn set_relations(&mut self, relations: Relations) {
-        self.tracker.set_relations(relations);
+        let before = self.tracker.set_relations(relations);
+        let places: Vec<(Place, Side)> = self.tracker.sides_of_places().collect();
+        let relations = self.tracker.relations();
+        let made_peace = |mine: Side, his: Side| before.foes(mine, his) && !relations.foes(mine, his);
+        for bot in self.bots.iter_mut().flatten() {
+            for &(place, _) in places.iter().filter(|&&(_, side)| made_peace(bot.side, side)) {
+                bot.memory.forget(place);
+            }
+        }
+        for state in self.sides.iter_mut() {
+            let mine = state.side();
+            for &(place, _) in places.iter().filter(|&&(_, side)| made_peace(mine, side)) {
+                state.knowledge.forget(place);
+            }
+        }
     }
 
     /// Nobody fights anybody from now on ([`Relations::end_the_fight`]).

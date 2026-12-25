@@ -875,6 +875,7 @@ impl Bots {
         self.tracker.note_listings(true);
         self.tell_kit();
         self.tracker.launch_grenades(now, world.as_deref());
+        self.pass_shouts();
         if let Some(tactics) = self.clocked_tactics() {
             tactics.hazards.advance(now);
         }
