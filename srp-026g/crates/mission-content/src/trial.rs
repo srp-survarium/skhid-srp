@@ -111,5 +111,6 @@ fn expect(reader: &mut Reader, line: Given) -> Expect {
     Expect {
         result: line.at_most_one("result"),
         within: line.at_most_one("within"),
+        deaths: line.at_most_one("deaths"),
     }
 }

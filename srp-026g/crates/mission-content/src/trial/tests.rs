@@ -31,7 +31,7 @@ test run humans=2 difficulty=normal from=crossing seed=7 {
         tell baker wait
     }
     expect result=won within=600
-    expect result=won
+    expect result=won deaths=0
 }
 test idle humans=1 {
     draw-posts posts=\"door fire\"
@@ -99,10 +99,12 @@ fn a_trial_says_what_players_do_and_what_must_come_out() {
             Expect {
                 result: Some(TestResult::Won),
                 within: Some(Seconds(600.0)),
+                deaths: None,
             },
             Expect {
                 result: Some(TestResult::Won),
                 within: None,
+                deaths: Some(0),
             },
         ],
     };
@@ -119,6 +121,7 @@ fn a_trial_says_what_players_do_and_what_must_come_out() {
         expect: vec![Expect {
             result: None,
             within: Some(Seconds(60.0)),
+            deaths: None,
         }],
     };
     assert_eq!(
