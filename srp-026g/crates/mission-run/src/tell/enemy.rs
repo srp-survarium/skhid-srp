@@ -14,7 +14,7 @@ use super::line::Line;
 use super::{Moment, shown_name};
 
 /// The mates of the player who caused it read it too, if the enemy is so near to them, in metres.
-pub(crate) const MATES_WITHIN: f64 = 40.0;
+pub const MATES_WITHIN: f64 = 40.0;
 
 /// One of the mission's people does this.
 #[derive(Clone, Debug, PartialEq)]

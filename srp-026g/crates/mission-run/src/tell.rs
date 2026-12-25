@@ -38,7 +38,7 @@ use super::run::{Run, World};
 use super::watch::Offer;
 use super::word::Friend;
 use enemy::News;
-pub(crate) use enemy::MATES_WITHIN;
+pub use enemy::MATES_WITHIN;
 pub use enemy::{Does, Pauses};
 use line::{Heard, Line, Pin, Prompt, Voice};
 use named::named_line;
