@@ -11,20 +11,21 @@
 //! - a sound is the bell of a site, in the order of the sites' names, one that several sites have once; after the
 //!   bells, each sound that a step plays at a point, in the order of the points' names and the sounds';
 //! - a blast is a point at which a step sets one off, in the order of the points' names;
-//! - a motion is one of the mission's shared ones that the game has clips for ([`super::motions`]).
+//! - a motion is one of the mission's shared ones that the game has clips for ([`super::motions`]);
+//! - a row of scenery is a find or a target that has a model ([`super::scenery`]).
 
 use std::collections::BTreeSet;
 use std::fmt;
 
 use mapdata::Vec3;
 
-use mission::map::{Map, Point as MapPoint};
+use mission::map::{Map, Point as MapPoint, Position};
 use mission::story::{Deed, Step};
-use mission::{Drawn, Mission, Name};
+use mission::{Degrees, Drawn, Mission, Name, things};
 use mission_rule::tables::{Character, Kit, Point, Trap};
 use mission_rule::{
-    BLASTS, Blast, BlastRow, CharacterRow, Life, MOTIONS, Places, PointRow, SCENERY, SOUNDS, Side, Sides, Sound, SoundKind, SoundRow, TRAPS, Tables,
-    TrapRow,
+    BLASTS, Blast, BlastRow, CharacterRow, DOORS, Door, DoorRow, Life, MOTIONS, Places, PointRow, SCENERY, SOUNDS, Side, Sides, Sound,
+    SoundKind, SoundRow, TRAPS, Tables, TrapRow,
 };
 use survarium::v026g::match_msgs::static_info::MatchProfile;
 
@@ -68,6 +69,14 @@ pub enum Unfit {
     Find(Name),
     /// More finds with a model than a match's table has rows for.
     Finds(usize),
+    /// A target's model that the game has not, or one at a point that the map has not.
+    Model(Name),
+    /// More shown things than a match's table has room for, in all or of those that fire hurts.
+    Scenery(usize),
+    /// Its point has no leaf of the map in reach, or the leaf is one that no game can be told.
+    Door(Name),
+    /// More doors than a match has.
+    Doors(usize),
 }
 
 /// The tables of a match that plays the mission so, which has no bodies yet: which of its places they are is each
@@ -124,8 +133,11 @@ pub fn tables_of(mission: &Drawn) -> Result<Tables, Unfit> {
     };
     let blasts = step_blasts(mission).iter().map(blast).collect::<Result<Vec<Blast>, Unfit>>()?;
     let tables = tables.with_blasts(&blasts).ok_or(Unfit::Blasts(blasts.len()))?;
-    let lying: Vec<_> = scenery::rows_of(mission)?.into_iter().map(|(_, row)| row).collect();
-    let tables = tables.with_scenery(&lying).ok_or(Unfit::Finds(lying.len()))?;
+    let lying = scenery::rows_of(mission)?.into_iter().map(|(_, row)| row);
+    let shown: Vec<_> = lying.chain(scenery::target_rows(mission)?).collect();
+    let tables = tables.with_scenery(&shown).ok_or(Unfit::Scenery(shown.len()))?;
+    let doors = doors_of(mission)?;
+    let tables = tables.with_doors(&doors).ok_or(Unfit::Doors(doors.len()))?;
     let motions = motions::rows_of(&mission.shared.motions);
     tables.with_motions(&motions).ok_or(Unfit::Motions(motions.len()))
 }
@@ -197,6 +209,35 @@ fn traps_of(mission: &Drawn) -> Result<Vec<Trap>, Unfit> {
         return Err(Unfit::Traps(traps.len()));
     }
     Ok(traps)
+}
+
+/// The mission's doors, in the order of their names.
+fn doors_of(mission: &Mission) -> Result<Vec<Door>, Unfit> {
+    let told_door = |door: &things::Door| {
+        let leaf = mission.map.leaves[door.leaf(&mission.map)?];
+        // The game's heading goes the other way round than a compass.
+        let pose = |place: Position, heading: Degrees| {
+            let place = [place.x, place.y, place.z].map(|metres| metres as f32);
+            Point::at(place, -heading.0.to_radians() as f32)
+        };
+        Some(Door {
+            hinge: pose(leaf.hinge, leaf.shut)?,
+            shut: pose(leaf.middle(false), leaf.shut)?,
+            open: pose(leaf.middle(true), leaf.open)?,
+            high: u8::try_from((leaf.height.0 / f64::from(Door::HEIGHT_STEP_M)).round() as i64).ok()?,
+            starts_open: door.starts_open,
+        })
+    };
+    let doors = mission.doors.iter().map(|(name, door)| {
+        told_door(door).ok_or_else(|| Unfit::Door(name.clone()))
+    });
+    doors.collect()
+}
+
+/// The row of the tables that this door of the mission is.
+pub(crate) fn row_of_door(mission: &Mission, door: &Name) -> Option<DoorRow> {
+    let row = mission.doors.keys().position(|name| name == door)?;
+    DoorRow::new(u8::try_from(row).ok()?)
 }
 
 /// The traps that lie in a mission's match from its start: all of them.
@@ -272,6 +313,12 @@ impl fmt::Display for Unfit {
             }
             Unfit::Blast(point) => write!(f, "a blast goes off at the point '{point}', which its map has not"),
             Unfit::Blasts(count) => write!(f, "its steps set off blasts at {count} points, and a match has {BLASTS} blasts"),
+            Unfit::Model(prop) => {
+                write!(f, "the game has no model for the target's prop '{prop}', or its map not the point")
+            }
+            Unfit::Scenery(count) => write!(f, "it has {count} shown things, more than a match has room for"),
+            Unfit::Door(name) => write!(f, "the door '{name}' has no leaf of its map near its point, or one that no game can be told"),
+            Unfit::Doors(count) => write!(f, "it has {count} doors, and a match has {DOORS}"),
             Unfit::Motions(count) => write!(
                 f,
                 "its shared motions are {count} with a clip of the game's, and a match has room for {MOTIONS}: take out those that \
@@ -325,6 +372,7 @@ mod tests {
             yaw: yaw.map(Degrees),
             entry: None,
             seat: None,
+            on_ground: false,
         }
     }
 
@@ -352,6 +400,7 @@ mod tests {
             areas: Default::default(),
             routes: Default::default(),
             sites: Default::default(),
+            leaves: Default::default(),
         }
     }
 

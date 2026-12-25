@@ -22,7 +22,7 @@
 //! - [`observer`]: the match around a mission at one moment, as the server reckons it;
 //! - [`trail`]: the players' steps to the carried thing, and the way of a man who is to come in them;
 //! - [`motions`]: which clips of the game its men's motions are;
-//! - [`scenery`]: which things lie in its world to be found, and whether they still do;
+//! - [`scenery`]: which things of it the world shows in one of two states: finds that lie, targets that stand;
 //! - the story, its talk, what the panels show of it and what the players do: crate `mission_run`;
 //! - [`unmet`]: what a mission can ask for that this server has nobody for yet.
 
@@ -68,7 +68,7 @@ pub use posts::{PostTable, Posts, Stand};
 pub use relief::{Look as ReliefLook, Looked, Missed, Reliefs};
 pub(crate) use respawn::comes_back_after;
 pub use roll_call::{Asked, Radio, RollCalls, Said};
-pub(crate) use scenery::LyingThings;
-pub(crate) use tables::{blast_of_step, row_at, run_of, sound_of_bell, sound_of_step};
+pub(crate) use scenery::{LyingThings, middle_of, shown_targets};
+pub(crate) use tables::{blast_of_step, row_at, row_of_door, run_of, sound_of_bell, sound_of_step};
 pub use tables::{Unfit, laid_at_the_start, life_at, tables_of};
 pub(crate) use trail::InSteps;

@@ -231,6 +231,8 @@ fn restored(going: &Going, one: &Move) -> (State, Duration) {
         // Words, which no rule asks.
         why_failed: BTreeMap::new(),
         lives: going.lives.clone(),
+        // What fire has taken towards a life: no rule asks.
+        hurt: BTreeMap::new(),
         found: going.found.clone(),
         end: None,
         cut_radios: going.cut_radios.clone(),
@@ -249,6 +251,7 @@ fn restored(going: &Going, one: &Move) -> (State, Duration) {
         answers: going.answers.clone(),
         // A round that goes back to a checkpoint ends the way ([`Playing::sent_back`]).
         restarts_used: 0,
+        pardon: Default::default(),
         fight_over: going.fight_over,
         // A move's round leaves no track waiting.
         waiting: Vec::new(),
@@ -338,7 +341,7 @@ impl<'a> Playing<'a> {
                     let gone = Who::Company(Company::Group(group));
                     self.unbrought.extend(self.world.men.brought(&gone).iter().cloned());
                 }
-                Deed::Hint(_) | Deed::Say { .. } | Deed::Sound { .. } | Deed::Blast(_) | Deed::Order { .. } | Deed::Release(_) | Deed::Wave { .. } | Deed::EndFight => {}
+                Deed::Hint(_) | Deed::Say { .. } | Deed::Sound { .. } | Deed::Blast(_) | Deed::Order { .. } | Deed::Release(_) | Deed::Wave { .. } | Deed::EndFight | Deed::Door { .. } => {}
                 // What a man does with his body and what the camp's men do at rest decide nothing of the story.
                 Deed::Gesture { .. } | Deed::Face { .. } | Deed::Act { .. } | Deed::Pastime { .. } | Deed::PastimeFree(_) => {}
             }

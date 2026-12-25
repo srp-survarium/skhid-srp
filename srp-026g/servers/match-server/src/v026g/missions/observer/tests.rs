@@ -285,6 +285,10 @@ fn a_player_who_comes_back_counts_as_standing_until_his_life_shows() {
     assert_eq!(standing(&mut a_match), 2.0);
     a_match.places[1] = Reckoned::Dead;
     assert_eq!(standing(&mut a_match), 1.0, "he died in the match");
+    a_match.places[1] = Reckoned::Empty;
+    assert_eq!(standing(&mut a_match), 1.0);
+    a_match.places[1] = Reckoned::Killed;
+    assert_eq!(standing(&mut a_match), 1.0, "he died while he was away");
 }
 
 #[test]

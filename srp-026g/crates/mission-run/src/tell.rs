@@ -20,6 +20,7 @@ mod named;
 mod notes;
 mod report;
 pub(crate) mod spoken;
+mod strikes;
 pub mod talk;
 mod tasks;
 pub mod vote;
@@ -280,7 +281,8 @@ impl Teller {
                 | Deed::Order { .. }
                 | Deed::Release(_)
                 | Deed::Dismiss(_)
-                | Deed::EndFight => {}
+                | Deed::EndFight
+                | Deed::Door { .. } => {}
             }
         }
         told.extend(self.tells_the_end(moment));

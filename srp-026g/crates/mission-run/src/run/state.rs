@@ -23,6 +23,8 @@ pub struct State {
     pub why_failed: BTreeMap<Name, Text>,
     /// What each target has left; none with no life is ever whole again.
     pub lives: BTreeMap<Name, u8>,
+    /// Of each target that fire hurts, the points of damage that have reached it towards the life that goes next.
+    pub(super) hurt: BTreeMap<Name, u16>,
     /// The stashes, documents and keys that the squad has found.
     pub(super) found: BTreeSet<Name>,
     /// The rules that needed a key or a document and have fired: in whose file each stands, and its line there. Unlike a
@@ -54,6 +56,8 @@ pub struct State {
     pub(super) answers: BTreeMap<Name, Name>,
     /// How often the squad has gone back to a checkpoint. No checkpoint keeps it.
     pub restarts_used: u32,
+    /// No checkpoint keeps it either.
+    pub(super) pardon: Pardon,
     /// The story has ended the fight, for good.
     pub(super) fight_over: bool,
     /// The tracks that are switched on and have not begun yet, in the order in which they were. A round leaves none;
@@ -80,6 +84,7 @@ impl State {
             tasks: self.tasks.clone(),
             why_failed: self.why_failed.clone(),
             lives: self.lives.clone(),
+            hurt: self.hurt.clone(),
             end: self.end.clone(),
             cut_radios: self.cut_radios.clone(),
             encounters: self.encounters.clone(),
@@ -95,6 +100,7 @@ impl State {
             found: self.found.clone(),
             unlocked: self.unlocked.clone(),
             restarts_used: 0,
+            pardon: Pardon::None,
             remarked: self.remarked.clone(),
             remarks_held: self.remarks_held.clone(),
             sequences: self.sequences.clone(),
@@ -104,10 +110,28 @@ impl State {
         }
     }
 
+    /// How long it has been in this stage with no task ticked.
+    pub fn standstill(&self) -> Duration {
+        self.time.saturating_sub(self.moved)
+    }
+
     /// When the clock of this name runs out; None while none of it runs.
     pub fn clock_ends(&self, clock: &Name) -> Option<Duration> {
         self.clocks.get(clock).map(|clock| clock.ends)
     }
+}
+
+/// The one restart of a mission that is not counted: of a friend's death that put a player out. The squad did not
+/// lose him.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(super) enum Pardon {
+    #[default]
+    None,
+    /// The friend of this name died so, and the restart for it has not been asked for.
+    Waits(Name),
+    /// The restart that is asked for is not counted.
+    Due,
+    Spent,
 }
 
 /// Whether a group is broken, and whether it can be anew.

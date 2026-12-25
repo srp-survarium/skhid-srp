@@ -2,7 +2,10 @@
 
 use match_place::{PLACES, Place};
 
-use crate::command::{BLASTS, CalmPace, Command, Comes, Life, PointRow, SOUNDS, TRAPS, TrapRow, Verdict};
+use crate::command::{BLASTS, CalmPace, Command, Comes, DOORS, Life, PointRow, SOUNDS, TRAPS, TrapRow, Verdict};
+use crate::doors::{DoorState, Turned};
+use crate::friendly::{Friendly, Pain};
+use crate::tables::RANKED_PLAYERS;
 use crate::voices::{LINES, Line};
 use crate::health::Health;
 use crate::held::Held;
@@ -10,6 +13,7 @@ use crate::motions::{MotionRow, Playing, Told};
 use crate::sides::Side;
 use crate::squad::Squad;
 use crate::tables::{Character, Point, Tables};
+use crate::hits::{HIT_THINGS, SHOOTERS, Sums};
 use crate::thing::{Hold, Thing};
 use crate::value::{Bits, Code, DATA_BITS, Payload, Value};
 
@@ -28,6 +32,10 @@ pub struct State {
     pub(crate) blasts: [Option<u32>; BLASTS as usize],
     /// The recorded lines that the men speak or spoke last.
     pub(crate) lines: [Option<Line>; LINES as usize],
+    /// What bullets and grenades have done to the things that they hurt.
+    pub(crate) hits: [Sums; HIT_THINGS],
+    /// What the server has made of each of the mission's doors.
+    pub(crate) doors: [DoorState; DOORS as usize],
     /// The commands travel as the profile inputs of a place, any place's: its lane.
     pub(crate) lanes: [Lane; PLACES as usize],
     pub(crate) outcome: Outcome,
@@ -42,6 +50,8 @@ pub struct State {
     pub(crate) restarts: u8,
     /// The row of the table of points at which the first player's life begins.
     pub(crate) players_from: PointRow,
+    /// What players have done to the men on their own side ([`State::hurt_own`]).
+    pub(crate) friendly: Friendly,
 }
 
 /// How far the mission has come.
@@ -174,6 +184,8 @@ impl State {
         turned: 0,
         blasts: [None; BLASTS as usize],
         lines: [None; LINES as usize],
+        hits: [[0; SHOOTERS]; HIT_THINGS],
+        doors: [DoorState { turned: Turned::AsStarted, locked: false }; DOORS as usize],
         lanes: [Lane {
             done: 0,
             coming: None,
@@ -185,6 +197,7 @@ impl State {
         thing: Thing::NOWHERE,
         restarts: 0,
         players_from: PointRow::FIRST,
+        friendly: [[Pain { struck: 0, burst: 0 }; RANKED_PLAYERS]; PLACES as usize],
     };
 
     /// `lane`'s value played at its tick `now`: the one transition, total over the values.
@@ -277,6 +290,7 @@ impl State {
             Command::Turn { row, turned } => self.turn(row, turned),
             Command::Blast(blast) => self.blasts[usize::from(blast.get())] = Some(now),
             Command::Say(said) => self.speak(said, now),
+            Command::Door(door, word) => self.tell_door(tables, now, door, word),
             Command::Hold(view) => self.hold(tables, now, view)?,
             Command::GoOn => self.go_on(now),
             Command::Thing(moved) => {
@@ -323,6 +337,7 @@ impl State {
             Command::Blast(blast) => self.blast(blast).is_some(),
             // one that got lost is not said late
             Command::Say(_) => true,
+            Command::Door(door, word) => self.door_state(door).has(word),
             Command::Hold(view) => self.view().is_some_and(|(seen, _)| seen == view),
             Command::GoOn => self.view().is_none(),
             Command::Thing(moved) => self.thing.has(moved),
