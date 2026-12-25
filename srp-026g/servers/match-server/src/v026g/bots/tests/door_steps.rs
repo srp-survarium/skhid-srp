@@ -12,8 +12,8 @@ use crate::v026g::bots::view::Clock;
 const AT_M: f32 = 0.05;
 const TURNED_RAD: f32 = 0.05;
 
-/// So long a man has to come to his place in this test: no more than one who asks at a door has, ms.
-const WITHIN_MS: u32 = 8_000;
+/// So long a man has to come to his place in this test: as long as one who asks at a door has, ms.
+const WITHIN_MS: u32 = mission_rule::Door::WAITS_MS;
 
 #[test]
 fn a_man_at_a_door_steps_to_his_place_from_any_side_and_turns_square() {

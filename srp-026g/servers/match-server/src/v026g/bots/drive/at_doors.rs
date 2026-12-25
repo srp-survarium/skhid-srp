@@ -29,7 +29,7 @@ const NEAR_M: f32 = 0.03;
 const FAR_M: f32 = 1.0;
 
 /// So long after a press his body has come to rest, and the view of it says so, ms.
-const SETTLES_MS: u32 = 500;
+const SETTLES_MS: u32 = 400;
 
 /// Walks him to his place at a door and holds him at it, whatever else he wants.
 pub(super) fn work(bot: &mut Bot, me: &PlaceView, clock: u32, decision: &mut Decision) {
