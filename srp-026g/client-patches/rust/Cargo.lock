@@ -19,6 +19,10 @@ name = "catch-battery-rule"
 version = "0.1.0"
 
 [[package]]
+name = "engine-host"
+version = "0.1.0"
+
+[[package]]
 name = "engine-math"
 version = "0.1.0"
 
@@ -44,6 +48,7 @@ dependencies = [
  "artefact-hunt-rule",
  "ban-reason",
  "catch-battery-rule",
+ "engine-host",
  "engine-math",
  "ffa-spawn",
  "game-core",

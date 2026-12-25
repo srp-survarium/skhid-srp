@@ -14,6 +14,7 @@ struct job {
     u32 data, data_size;   /* mapped once; its bytes follow this header */
     u32 frame, frame_size; /* inside the data: the bytes of each case, after the data's */
     u32 count, repeats;
+    u32 fresh;             /* each case in a process of its own: what one leaves in the exe's data the next never sees */
 };
 /* what a call left: EAX, EBX, ESI, EDI, EBP, the arguments' bytes it popped, the x87's control word, top and tags,
  * the MXCSR's modes */
@@ -113,6 +114,16 @@ static unsigned long long now(void) {
     return (unsigned long long)hi << 32 | lo;
 }
 
+/* 1 in the process that waited for another to do the case, 0 in that one; what stopped it stops both */
+static int apart(void) {
+    int child = sys(2, 0, 0, 0, 0, 0, 0), how = 0;
+    if (!child) return 0;
+    if (child < 0 || sys(7, child, (u32)&how, 0, 0, 0, 0) != child) quit("native_run: no process for a case\n");
+    if (how & 0x7F) sys(37, sys(20, 0, 0, 0, 0, 0, 0), how & 0x7F, 0, 0, 0, 0);
+    if (how) sys(1, how >> 8, 0, 0, 0, 0, 0);
+    return 1;
+}
+
 static void work(const char *exe, const char *job, const char *own, const char *out) {
     u32 size;
     u8 *image = file(exe, &size), *pe = image + *(u32 *)(image + 60);
@@ -162,6 +173,10 @@ static void work(const char *exe, const char *job, const char *own, const char *
     watch();
     for (u32 n = 0; n < j.count; n++) {
         g_case = n;
+        if (j.fresh && apart()) {
+            answer += j.frame_size + sizeof g_left;
+            continue;
+        }
         copy((void *)j.frame, frames + n * j.frame_size, j.frame_size);
         /* what earlier code left on the stack below, other bytes for each case */
         u32 word = 0x9E3779B9u * (n + 1);
@@ -174,6 +189,7 @@ static void work(const char *exe, const char *job, const char *own, const char *
         copy(answer, (void *)j.frame, j.frame_size);
         copy(answer + j.frame_size, &g_left, sizeof g_left);
         answer += j.frame_size + sizeof g_left;
+        if (j.fresh) sys(1, 0, 0, 0, 0, 0, 0);
     }
 }
 

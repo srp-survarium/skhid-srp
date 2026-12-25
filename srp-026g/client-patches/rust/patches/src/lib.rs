@@ -271,7 +271,9 @@ pub mod head_clearance;
 // patch 172: the aimed view is aligned to the gun's idle pose
 pub mod aim_pose;
 // patch 174: the engine's log without the lines that tell nothing
-pub mod quiet_log;
+mod quiet_log;
+// patch 600: the game's log
+pub mod engine_log;
 
 pub mod replay_file;
 pub mod free_for_all;

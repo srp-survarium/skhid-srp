@@ -274,6 +274,8 @@ class Check:
     room: int = 0
     #: what both exes have otherwise: (address, bytes), as a call or an import that is answered at EXTRA
     both: tuple = ()
+    #: whether each row finds the exe's own data as the exe has it, and not as the row before left it
+    fresh: bool = False
 
     def words(self, program, frame, other=None):
         """{(what, where in it): the word} of what is compared; `other`: only of what is not the same there."""
@@ -309,7 +311,7 @@ class Check:
         makers, shares = zip(*self.kinds)
         programs = [rng.choices(makers, shares)[0](rng) for _ in range(GROUP)]
         memory = made.ljust(ROOM + ROOM_SIZE + self.room - DATA, b"\0")
-        return programs, native.Job(DATA, (), DATA, memory, FRAME, [p.frame() for p in programs])
+        return programs, native.Job(DATA, (), DATA, memory, FRAME, [p.frame() for p in programs], fresh=self.fresh)
 
     def group(self, seed, group, original, built):
         """What a group of rows was of, and those that differ."""

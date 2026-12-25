@@ -28,7 +28,6 @@ use core::marker::PhantomData;
 use core::sync::atomic::{AtomicU32, Ordering};
 
 use super::clock::{FileTime, LocalTime};
-use super::context::Context;
 use super::files::{self, File, Find, FindData, Path};
 use super::hook::Thread;
 use crate::raw;
@@ -518,14 +517,13 @@ impl Walk {
 /// its frame's 104h bytes (`<user folder>\Survarium_<user>.log`).
 pub struct EngineLogName<'t> {
     string: raw::BufferString,
-    _hook: PhantomData<&'t Context<'t>>,
+    _start: PhantomData<&'t ()>,
 }
 
-impl<'t> EngineLogName<'t> {
-    pub fn at(ctx: &'t Context<'_>) -> Option<EngineLogName<'t>> {
-        // SAFETY: the site's EDI, logging_initialize's local buffer_string.
-        let string = unsafe { raw::site::logging_log_named::name(ctx)? };
-        Some(EngineLogName { string, _hook: PhantomData })
+impl EngineLogName<'_> {
+    /// Of a string that generate_log_file_name filled, alive as long as this.
+    pub(super) fn of(string: raw::BufferString) -> Self {
+        EngineLogName { string, _start: PhantomData }
     }
 
     /// The name's bytes (begin..end), copied; none for no begin, an end

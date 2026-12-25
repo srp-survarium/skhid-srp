@@ -4208,3 +4208,15 @@ va	status	ref_021d	name
 0x002976f0	inferred-high		survarium::third_person_game_effects_presenter::deserialize
 0x0033ffb0	inferred-high		survarium::player_game_core_game_effects_presenter::clear
 0x0039ed10	inferred-high		vostok::animation::mixing::n_ary_tree::~n_ary_tree
+0x00111680	inferred-high		vostok::logging::filter_tree::filter_tree
+0x00111c00	inferred-high		vostok::logging::log_format::set
+0x00111f80	inferred-high		vostok::logging::log_message (a format expression)
+0x00112040	inferred-high		vostok::logging::callback::operator()
+0x001124a0	inferred-high		vostok::logging::log_file::flush
+0x00112890	inferred-high		vostok::logging::log_file::close
+0x000e2f40	inferred-high		vostok::core::push_logging_filters
+0x000e2b50	inferred-high		vostok::core::use_console_for_logging
+0x000e2af0	inferred-high		vostok::core::write_to_stdstream
+0x000fdf50	inferred-high		vostok::console_commands::logging_rule::save_to [descriptive]
+0x0001dc60	inferred-high		stlp_std::vector<char const *>::_M_insert_overflow
+0x00420ef7	inferred-high		_vsnprintf_s

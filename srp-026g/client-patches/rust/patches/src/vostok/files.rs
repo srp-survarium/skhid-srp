@@ -8,7 +8,7 @@
 //! [`Find`] is closed when it is dropped, so a patch drops it where the
 //! close belongs.
 
-use core::ffi::c_void;
+use core::ffi::{CStr, c_void};
 use core::ptr::null_mut;
 
 use crate::raw;
@@ -16,6 +16,12 @@ use crate::raw;
 /// A C string a patch built: bytes up to (and with) a NUL.
 #[derive(Clone, Copy, Debug)]
 pub struct Path<'a>(&'a [u8]);
+
+impl<'a> From<&'a CStr> for Path<'a> {
+    fn from(path: &'a CStr) -> Path<'a> {
+        Path(path.to_bytes_with_nul())
+    }
+}
 
 impl<'a> Path<'a> {
     /// The empty path.
@@ -36,9 +42,12 @@ const INVALID: usize = usize::MAX;
 const GENERIC_READ: u32 = 1 << 31;
 const GENERIC_WRITE: u32 = 1 << 30;
 const FILE_SHARE_READ: u32 = 1;
+const FILE_SHARE_WRITE: u32 = 2;
 const CREATE_NEW: u32 = 1;
 const CREATE_ALWAYS: u32 = 2;
 const OPEN_EXISTING: u32 = 3;
+const FILE_BEGIN: u32 = 0;
+const FILE_END: u32 = 2;
 const FILE_ATTRIBUTE_NORMAL: u32 = 0x80;
 const FILE_ATTRIBUTE_DIRECTORY: u32 = 0x10;
 
@@ -52,25 +61,30 @@ unsafe impl Send for File {}
 impl File {
     /// An existing file, for reading (others may read it too).
     pub fn open(path: Path) -> Option<File> {
-        File::create(path, GENERIC_READ, OPEN_EXISTING)
+        File::create(path, GENERIC_READ, FILE_SHARE_READ, OPEN_EXISTING)
     }
 
     /// The file made anew (emptied when it was there), for writing.
     pub fn create_always(path: Path) -> Option<File> {
-        File::create(path, GENERIC_WRITE, CREATE_ALWAYS)
+        File::create(path, GENERIC_WRITE, FILE_SHARE_READ, CREATE_ALWAYS)
+    }
+
+    /// The file made anew, for reading and writing, which others may do too meanwhile.
+    pub fn create_shared(path: Path) -> Option<File> {
+        File::create(path, GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, CREATE_ALWAYS)
     }
 
     /// A new, empty file, for writing; none when a file has the name (or it
     /// cannot be made).
     pub fn create_new(path: Path) -> Option<File> {
-        File::create(path, GENERIC_WRITE, CREATE_NEW)
+        File::create(path, GENERIC_WRITE, FILE_SHARE_READ, CREATE_NEW)
     }
 
-    fn create(path: Path, access: u32, disposition: u32) -> Option<File> {
+    fn create(path: Path, access: u32, share: u32, disposition: u32) -> Option<File> {
         // SAFETY: the exe's import (its IAT slot, which the loader filled), a
         // NUL-ended path (Path), no security attributes and no template.
         let handle = unsafe {
-            (raw::engine_create_file_a)(path.ptr(), access, FILE_SHARE_READ, null_mut(), disposition,
+            (raw::engine_create_file_a)(path.ptr(), access, share, null_mut(), disposition,
                                         FILE_ATTRIBUTE_NORMAL, null_mut())
         };
         (handle as usize != INVALID).then(|| File(handle))
@@ -115,13 +129,37 @@ impl File {
         Some(done)
     }
 
-    /// Writes `bytes` (what WriteFile says is not asked).
-    pub fn write(&mut self, bytes: &[u8]) {
+    /// Goes to its end: where that is.
+    pub fn to_end(&mut self) -> u64 {
+        self.go(0, FILE_END)
+    }
+
+    /// Goes to `offset` from its start.
+    pub fn go_to(&mut self, offset: u64) {
+        self.go(offset, FILE_BEGIN);
+    }
+
+    fn go(&mut self, offset: u64, from: u32) -> u64 {
+        let mut at = [0; 2];
+        // SAFETY: an open handle, the offset's two halves, `at` ours for the new place's.
+        unsafe { (raw::engine_set_file_pointer_ex)(self.0, offset as u32, (offset >> 32) as u32, at.as_mut_ptr(), from) };
+        u64::from(at[0]) | u64::from(at[1]) << 32
+    }
+
+    /// What was written is on the disk when this returns.
+    pub fn flush(&mut self) {
+        // SAFETY: an open handle.
+        unsafe { (raw::engine_flush_file_buffers)(self.0) };
+    }
+
+    /// Writes `bytes`: how many WriteFile says it wrote.
+    pub fn write(&mut self, bytes: &[u8]) -> u32 {
         let mut wrote = 0;
         // SAFETY: an open handle, `bytes` readable for its length.
         unsafe {
             (raw::engine_write_file)(self.0, bytes.as_ptr().cast(), bytes.len() as u32, &mut wrote, null_mut());
         }
+        wrote
     }
 }
 
@@ -156,6 +194,19 @@ pub fn delete(path: Path) -> bool {
 pub fn create_folder(path: Path) -> bool {
     // SAFETY: the exe's import, a NUL-ended path, no security attributes.
     unsafe { (raw::engine_create_directory_a)(path.ptr(), null_mut()) != 0 }
+}
+
+/// Makes the folders a file is to be in, those there are not yet.
+pub fn create_folders_of(file: &CStr) {
+    let mut path = file.to_bytes_with_nul().to_vec();
+    for at in 1..path.len() {
+        let separator = path[at];
+        if matches!(separator, b'\\' | b'/') && path[at - 1] != b':' {
+            path[at] = 0;
+            create_folder(Path(&path));
+            path[at] = separator;
+        }
+    }
 }
 
 /// The bytes free for the user on the drive of `path` (a path that starts

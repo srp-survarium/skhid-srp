@@ -15,7 +15,7 @@
 
 use crate::vostok::log::{self, Piece};
 use crate::vostok::run_log::{self, EngineLogName, Kind};
-use crate::vostok::{Context, Flow, NoExit};
+use crate::vostok::{Context, Flow, NoExit, Thread};
 
 /// The process's start: the run's stamp.
 pub fn on_process_start(ctx: &mut Context<'_>) -> Flow<NoExit> {
@@ -25,15 +25,14 @@ pub fn on_process_start(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
-/// logging_initialize with the engine's log named: the run's name in
+/// The engine's log is named and not yet opened (patch 600): the run's name in
 /// `game\logs` instead, the logs of its kind an earlier exe left in the
 /// engine's folder (the user folder, `game\user`) and the kind's oldest deleted first. A
 /// name that does not fit (a stem near MAX_PATH) keeps the engine's.
-pub fn on_engine_log(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    let Some(name) = EngineLogName::at(ctx) else { return Flow::Continue };
-    let Some(path) = name.path() else { return Flow::Continue };
-    let Some(engine) = Kind::of_log(path.bytes(), run_log::lead_byte()) else { return Flow::Continue };
-    let Some(stamp) = run_log::start(ctx.thread()) else { return Flow::Continue };
+pub fn name_engine_log(thread: &Thread, name: &EngineLogName<'_>) {
+    let Some(path) = name.path() else { return };
+    let Some(engine) = Kind::of_log(path.bytes(), run_log::lead_byte()) else { return };
+    let Some(stamp) = run_log::start(thread) else { return };
     let kind = engine.in_logs();
     kind.make_folder();
     let cleared = engine.delete_all();
@@ -45,7 +44,6 @@ pub fn on_engine_log(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let said: &str = if named { "run_logs: the game's log is the run's, " } else { "run_logs: the game's log keeps its name (no room for the run's), " };
     log::line(&[Piece::Text(said), Piece::Dec(cleared), Piece::Text(" in its old folder and "), Piece::Dec(deleted),
                 Piece::Text(" old ones deleted")]);
-    Flow::Continue
 }
 
 /// The arena's C code's line (patch 100's ad_log): to the patches' log, as

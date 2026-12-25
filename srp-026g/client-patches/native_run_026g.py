@@ -44,14 +44,16 @@ class Job:
     frame: int
     frames: list
     ecx: int = 0
+    #: each case in a process of its own, for what goes by what the exe keeps in its own data
+    fresh: bool = False
 
     def bytes(self, repeats):
         size = len(self.frames[0])
         assert all(len(f) == size for f in self.frames) and len(self.args) <= 8
         args = tuple(self.args) + (0,) * (8 - len(self.args))
         # the header's order is struct job's
-        head = struct.pack("<2I8I3I2I2I2I", self.entry, self.ecx, *args, len(self.args), MXCSR, FPCW, self.data,
-                           len(self.memory), self.frame, size, len(self.frames), repeats)
+        head = struct.pack("<2I8I3I2I2I2II", self.entry, self.ecx, *args, len(self.args), MXCSR, FPCW, self.data,
+                           len(self.memory), self.frame, size, len(self.frames), repeats, self.fresh)
         return head + self.memory + b"".join(self.frames)
 
 

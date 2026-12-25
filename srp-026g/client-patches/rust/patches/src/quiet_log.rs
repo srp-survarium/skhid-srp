@@ -1,8 +1,8 @@
 //! Patch 174: the engine's log, and so the console (it shows that file),
 //! without the engine's lines that tell a player or a bug report nothing
 //! (the owner, 2026-11-21: "what about console having million garbage
-//! lines?"). At log_message's start (`logging.message`) a line of a format
-//! below is not written; every other line is, as before. Each is native, at
+//! lines?"). A line of a format below is not written (patch 600 asks at
+//! log_message's start); every other line is, as before. Each is native, at
 //! every start, match or connection, and has no cause the game data or the
 //! server could take away:
 //! - the lobby menu's "Unknown Client status received" for every 98 and 9B,
@@ -29,20 +29,16 @@
 
 use crate::vostok::crc32;
 use crate::vostok::game_log::{self, Line};
-use crate::vostok::{Context, Flow, Lock, QuietLogOnMessageExit};
+use crate::vostok::{Context, Lock};
 
 /// The missing glyphs written, by their line's CRC-32 (any thread logs).
 static WRITTEN: Lock<Written> = Lock::new(Written { lines: [None; WRITTEN_LINES], next: 0 });
 
-pub fn on_message(ctx: &mut Context<'_>) -> Flow<QuietLogOnMessageExit> {
-    let quiet = match game_log::line(ctx) {
+/// Whether the message at log_message's start is not written.
+pub fn keeps_quiet(ctx: &Context<'_>) -> bool {
+    match game_log::line(ctx) {
         Line::MissingGlyph { glyph } => !WRITTEN.with(ctx.thread(), |written| written.first_time(glyph)),
         line => quiet(line),
-    };
-    if quiet {
-        Flow::Exit(QuietLogOnMessageExit::Quiet)
-    } else {
-        Flow::Continue
     }
 }
 

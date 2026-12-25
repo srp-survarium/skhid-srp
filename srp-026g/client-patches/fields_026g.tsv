@@ -1467,9 +1467,18 @@ vostok::memory::profile_frame	call	0x4	ptr<vostok::memory::game_call>	memory_pro
 vostok::memory::profile_frame	memory	0x8	u32	their second: the memory mspace_malloc or mspace_realloc gave (0 for none), or the memory given back to mspace_free or mspace_realloc
 vostok::c_line_frame	text	0x4	ptr<u8>	log.c_line's first argument (by the site's ESP, the return address at +0): the line's text, a C string of the caller's (ASCII)
 vostok::c_line_frame	value	0x8	u32	its second: the value the line ends with (in hex)
+vostok::log_message_frame	function	0x4	ptr<vostok::logging::log_function>	by ESP at log_message's start 0x111ED0, the return address at +0: the function the line goes through
+vostok::log_message_frame	context	0x8	u32	the context word handed on to it ([0x1F1D610])
+vostok::log_message_frame	template	0xC	ptr<vostok::logging::log_helper>	what the line begins with, as the game set it (0x21E73B8); 0: nothing
+vostok::log_message_frame	expression	0xC	ptr<vostok::logging::log_format>	the same of 0x111F80: what the line begins with, as its caller says
 vostok::log_message_frame	file	0x10	ptr<u8>	logging.message's source file (by the site's ESP, the return address at +0): a C string, the exe's own at every caller
 vostok::log_message_frame	format	0x24	ptr<u8>	logging.message's format (by the site's ESP, the return address at +0): a C string, the exe's own at every caller
 vostok::log_message_frame	first	0x28	ptr<u8>	the format's first argument, a C string only for a format whose first conversion is %s ("cook of %s failed": the query's log_string)
+vostok::log_message_frame	line	0x14	u32	the line of the source file
+vostok::log_message_frame	caller	0x18	ptr<u8>	the calling function's name, a C string of the exe's
+vostok::log_message_frame	channel	0x1C	ptr<u8>	the channel's name, a C string of the exe's
+vostok::log_message_frame	level	0x20	u32	the level: 1 silent to 6 trace
+vostok::log_message_frame	arguments	0x28	u32	the format's arguments, a va_list from here on
 vostok::logging::image	client_status_format	0x9FFBD0	u32	"Unknown Client status received. type = %d" (game, error): lobby_menu::on_client_status_received's default (0x21D8D9), every 98 and 9B and their like (lobby.md, the client's own flaw)
 vostok::logging::image	display_mode_format	0xA25794	u32	"  %dx%d" (render, info): each display mode of each monitor at the renderer's start (0x3BA6CD), some twenty a start
 vostok::logging::image	atmosphere_format	0x9F4998	u32	"atmosphere recalculated ( scene_changed:%s, parameters_changed:%s, window_resized:%s )" (render_pc_dx11, info) (0x1A43D3): at every scene and weather change
@@ -1622,6 +1631,43 @@ vostok::logging::log_state	sink	0x8	u32	the function the game's lines go through
 vostok::logging::image	log_state	0x1F1D60C	obj<vostok::logging::log_state>	the logging globals log_message's callers read (console_commands::execute 0xEB9E9, 0xEBA09, 0xEBA3B)
 vostok::logging::image	log_template	0x21E73B8	obj<vostok::logging::log_helper>	the template helper every caller of log_message passes (its third argument, copied into the line's helper by 0x111C90)
 vostok::logging::image	log_function_manager	0x9DAF4C	u32	the log sink's boost::function manager (console_commands::execute 0xEBA28: or 1, its word +0)
+vostok::logging::log_state	file	-0x4	ptr<vostok::logging::log_file>	[0x1F1D608]: the log file, 0 before there is one
+vostok::logging::log_file	size	0x4460	size	the log file as the game made it (new_log_file 0x1128D0): only what console_impl::tick reads is kept there
+vostok::logging::log_file	section	0x4418	obj<windows::critical_section>	its threading::recursive_mutex: +0 a CRITICAL_SECTION, +18h how often it is held (0x1D0FC), +44h by which thread
+vostok::logging::log_file	last_line	0x4438	u32	the lines written that have ended (console_impl::tick 0x1D127)
+vostok::logging::log_format	left	0x0	ptr<vostok::logging::log_format>	a format expression's first half (0x1121F0); 0: it is one piece
+vostok::logging::log_format	right	0x4	ptr<vostok::logging::log_format>	its second half
+vostok::logging::log_format	kind	0x8	u32	the piece: 1 the thread, 2 the channel, 3 the time, 4 the time to the second, 5 the verbosity, 6 the message, 7 the text at +0Ch (0xA91D60..0xA91D9C the first six)
+vostok::logging::log_format	text	0xC	u8	its text, a C string of at most 80h
+vostok::logging::format_arguments	expression	0x4	ptr<vostok::logging::log_format>	by ESP at log_format::set 0x111C00
+vostok::logging::channel_arguments	channel	0x4	ptr<u8>	by ESP at push_filter 0x111700 (0: every channel) and has_passed_filters 0x111860: the channel's name
+vostok::logging::channel_arguments	level	0x8	u32	its verbosity; the line's level
+vostok::logging::sink_arguments	context	0x4	u32	by ESP at logging_callback 0xE2BC0: bit 0 the line goes to the console window too, bit 1 to stderr
+vostok::logging::sink_arguments	text	0x1C	ptr<u8>	the line, a C string
+vostok::logging::sink_arguments	length	0x20	u32	its length
+vostok::logging::line_arguments	line	0x4	u32	by ESP at goto_line 0x112740
+vostok::logging::line_place	at	0x0	ptr<u8>	by EDI at process_next_line 0x1129A0: where the line goes (room for 200h, console_impl::tick's)
+vostok::logging::text	first	0x0	u8	a C string in a register: its first byte
+vostok::logging::text_arguments	text	0x4	ptr<u8>	by ESP at a console command's execute: the rest of the line after its name, or 0
+vostok::logging::save_arguments	lines	0x4	ptr<vostok::logging::saved_lines>	by ESP at a console command's save_to: the lines of the file
+vostok::logging::saved_lines	end	0x4	ptr<u32>	console_commands::save_storage: past its last line (a vector of C strings: +0 its first, +8 its allocator)
+vostok::logging::saved_lines	room_end	0xC	ptr<u32>	the end of its room
+vostok::logging::saved_lines	allocator	0x10	ptr<u8>	the allocator the lines are of
+vostok::logging::logging_rule	size	0x44	size	the logging_rule console command (0xFDDC0; vtable 0x9E8F98)
+vostok::logging::log_usage	usage	0x0	u32	0: this run has no log file; 1: one made anew (core::preinitialize 0xE3C10, engine_world's)
+vostok::logging::image	log_usage	0x1B3A1B8	obj<vostok::logging::log_usage>	g_log_file_usage, read by logging_initialize 0xE315C
+vostok::logging::log_quiet	quiet	0x2	u8	not 0: no line goes to a debugger
+vostok::logging::image	log_quiet	0x1F1D920	obj<vostok::logging::log_quiet>	read by logging_callback 0xE2BEF alone
+vostok::logging::log_writers	count	0x0	u32	the threads whose debug output is not to come back as lines (vostok::debug's; Interlocked)
+vostok::logging::image	log_writers	0x1F1D8D0	obj<vostok::logging::log_writers>	raised while a line is written (0x111D25, 0x111D99)
+vostok::logging::thread_name	index	0x0	u32	the TLS index of a thread's name, a C string; -1 before there is one
+vostok::logging::image	thread_name	0xA81854	obj<vostok::logging::thread_name>	read by format_message 0x111A8A
+vostok::logging::image	log_to_stdout	0xA80F98	obj<vostok::command_line::key>	the switch -log_to_stdout (0x9E6238), asked by logging_callback 0xE2D38
+vostok::command_line::key	state	0x224	u32	a switch of the command line: 0 not looked for yet, 1 not given
+vostok::native_path_string	size	0x114	size	a path as the engine keeps one on its stack: a buffer_string, its 104h bytes, its separator
+vostok::native_path_string	string	0x0	obj<vostok::buffer_string>	the string over them
+vostok::native_path_string	room	0xC	u8	its bytes
+vostok::native_path_string	separator	0x110	u8	the separator, \ of a path of Windows
 survarium::player	camera_handler	0xF470	ptr<survarium::player_input_handler>	the input handler whose camera is on this player (update_camera 0x1F348D: 0, not the camera's player, returns at once)
 survarium::player_input_handler	view	0x48	f32	the camera's transform, a row-vector 4x4 (16 f32: the rows right, up, forward and the place): update_inverted_view 0x2422B0 writes it (0x24243B), the eyes' transform in modes 0 and 4, else its third-person step
 survarium::update_camera_frame	pivot	0x10	f32	player::update_camera's local [esp+10h], in the modes but 0 and 4 the transform the orbit turns about (16 f32, from 0x1F3609): the player's +40Ch with its place raised 1.4 m (0xA2DC68) along its own up row (+41Ch); not written in modes 0 and 4

@@ -9815,3 +9815,36 @@ va	name	location	role	basis
 0x002dddf0	survarium::game_effect_player::deserialize	entry ESP+4	the effects (a game_effect_player)	observed
 0x002dddf0	survarium::game_effect_player::deserialize	entry ESP+8	the world's reader	observed
 0x002dddf0	survarium::game_effect_player::deserialize	entry ESP+0Ch	the reader of what this game kept for its own, 0 none	observed
+0x00111910	vostok::logging::string_to_verbosity	EDI	the name	observed
+0x00111c00	vostok::logging::log_format::set	ESI	the format set (228h bytes: +0 the printf format, +200h which pieces it asks for, +208h their order)	observed
+0x00111c00	vostok::logging::log_format::set	entry ESP+4	the expression, a tree of pieces (0x1121F0)	observed
+0x00112040	vostok::logging::callback::operator()	EAX	the function (a boost::function of nine arguments)	observed
+0x00112040	vostok::logging::callback::operator()	entry ESP+4	the context word	observed
+0x00112040	vostok::logging::callback::operator()	entry ESP+8	the source file	observed
+0x00112040	vostok::logging::callback::operator()	entry ESP+0Ch	its line number	observed
+0x00112040	vostok::logging::callback::operator()	entry ESP+10h	the caller: its name	observed
+0x00112040	vostok::logging::callback::operator()	entry ESP+14h	the channel with its colon	observed
+0x00112040	vostok::logging::callback::operator()	entry ESP+18h	the level	observed
+0x00112040	vostok::logging::callback::operator()	entry ESP+1Ch	the text, a C string	observed
+0x00112040	vostok::logging::callback::operator()	entry ESP+20h	the length of it	observed
+0x00112040	vostok::logging::callback::operator()	entry ESP+24h	the place of the line in its message: 1 the first, 2 the last, 0 between	observed
+0x001124a0	vostok::logging::log_file::flush	ECX	the file the log is copied to, or 0	observed
+0x000e2af0	vostok::core::write_to_stdstream	ESI	the stream: 0 stdout, 1 stderr	observed
+0x000e2af0	vostok::core::write_to_stdstream	entry ESP+4	the printf format	observed
+0x000e2af0	vostok::core::write_to_stdstream	entry ESP+8	the first argument of the format, a text	observed
+0x000fddc0	vostok::console_commands::logging_rule registration [descriptive]	EAX	the command, room for its 44h bytes	observed
+0x000fdf50	vostok::console_commands::logging_rule::save_to [descriptive]	ECX	the command	observed
+0x000fdf50	vostok::console_commands::logging_rule::save_to [descriptive]	entry ESP+4	the lines (console_commands::save_storage: a vector of C strings, +10h their allocator)	observed
+0x000fdf50	vostok::console_commands::logging_rule::save_to [descriptive]	entry ESP+8	the allocator of what it needs meanwhile	observed
+0x000ec530	vostok::console_commands::console_command::on_invalid_syntax	EAX	the command	observed
+0x000ec530	vostok::console_commands::console_command::on_invalid_syntax	entry ESP+4	the arguments it was given	observed
+0x0001de40	vostok::strings::duplicate<vostok::memory::base_allocator>	ECX	&the allocator (its vtable at +0)	observed
+0x0001de40	vostok::strings::duplicate<vostok::memory::base_allocator>	entry ESP+4	the text	observed
+0x0001dc60	stlp_std::vector<char const *>::_M_insert_overflow	ESI	the vector	observed
+0x0001dc60	stlp_std::vector<char const *>::_M_insert_overflow	entry ESP+4	the position of the new one: the end	observed
+0x0001dc60	stlp_std::vector<char const *>::_M_insert_overflow	entry ESP+8	&the value	observed
+0x00420ef7	_vsnprintf_s	entry ESP+4	the destination	observed
+0x00420ef7	_vsnprintf_s	entry ESP+8	its size	observed
+0x00420ef7	_vsnprintf_s	entry ESP+0Ch	the most characters written before the zero	observed
+0x00420ef7	_vsnprintf_s	entry ESP+10h	the format	observed
+0x00420ef7	_vsnprintf_s	entry ESP+14h	the arguments, a va_list	observed

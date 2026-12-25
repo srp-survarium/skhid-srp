@@ -1,0 +1,74 @@
+# Patch 600: the game's log in Rust (engine_log.rs, vostok/engine_log.rs, crates/engine-host). Each hook stands for a whole
+# function of vostok::logging or of core's logging_extensions.
+name = "engine_log"
+patch = 600
+
+[[hook]]
+site = "logging.start"
+handler = "on_start"
+replaces = true
+
+[[hook]]
+site = "logging.rule_given"
+handler = "on_rule_given"
+replaces = true
+
+[[hook]]
+site = "logging.verbosity_named"
+handler = "on_verbosity_named"
+replaces = true
+
+[[hook]]
+site = "logging.passes"
+handler = "on_passes"
+replaces = true
+
+[[hook]]
+site = "logging.format_set"
+handler = "on_format_set"
+replaces = true
+
+[[hook]]
+site = "logging.message"
+handler = "on_message"
+replaces = true
+
+[[hook]]
+site = "logging.message_as"
+handler = "on_message_as"
+replaces = true
+
+[[hook]]
+site = "logging.sink"
+handler = "on_sink"
+replaces = true
+
+[[hook]]
+site = "logging.flush"
+handler = "on_flush"
+replaces = true
+
+[[hook]]
+site = "logging.go_to_line"
+handler = "on_go_to_line"
+replaces = true
+
+[[hook]]
+site = "logging.next_line"
+handler = "on_next_line"
+replaces = true
+
+[[hook]]
+site = "logging.close"
+handler = "on_close"
+replaces = true
+
+[[hook]]
+site = "logging.rule_command"
+handler = "on_rule_command"
+replaces = true
+
+[[hook]]
+site = "logging.rules_saved"
+handler = "on_rules_saved"
+replaces = true

@@ -13,6 +13,7 @@ use core::cell::UnsafeCell;
 use core::ffi::CStr;
 use core::marker::PhantomData;
 
+use super::engine_log::{self, Message};
 use super::hook::{Handle, Thread};
 use super::project::NativeVtable;
 use super::settings::Registration;
@@ -123,19 +124,18 @@ impl<'t> ConsoleArguments<'t> {
     }
 }
 
-/// Where a line of the game's log is from: its channel, as the filters and as the line name it, and its level.
+/// Where a line of the game's log is from: its channel and its level.
 struct Heading {
     channel: &'static CStr,
-    said: &'static CStr,
     level: u32,
 }
 
 /// The level of a line: info, as the console's own echo of a line (0x1D67F).
 const INFO: u32 = 4;
 /// The game's own lines.
-const GAME: Heading = Heading { channel: c"game", said: c"game:", level: INFO };
+const GAME: Heading = Heading { channel: c"game", level: INFO };
 /// The match's warnings (0x32E624).
-const MATCH_WARNING: Heading = Heading { channel: c"game_core", said: c"game_core:", level: 3 };
+const MATCH_WARNING: Heading = Heading { channel: c"game_core", level: 3 };
 
 /// Runs `line` as the console runs a typed line (on_text_commit 0x1D6DB:
 /// `console_commands::execute(line, 2, 2)`), on the game's thread: the
@@ -162,15 +162,6 @@ fn sink() -> raw::LogFunctionStorage {
     function
 }
 
-/// Whether a line of the channel and the level is written at all.
-fn passes(channel: &CStr, level: u32) -> bool {
-    // SAFETY: the logging globals are the image's; the name is terminated.
-    // The answer is a byte: the word's rest is whatever was there.
-    unsafe {
-        *raw::image::log_state().filtered() == 0 || raw::engine_log_passes(channel.as_ptr().cast(), level) as u8 != 0
-    }
-}
-
 /// The code a line of the game's log comes from.
 pub(super) struct Source {
     pub channel: &'static CStr,
@@ -183,35 +174,31 @@ pub(super) struct Source {
 ///
 /// # Safety
 /// `format` takes no more than the two words, as numbers.
-pub(super) unsafe fn log(_: &Thread, from: &Source, format: &CStr, words: [u32; 2]) {
-    if !passes(from.channel, INFO) {
+pub(super) unsafe fn log(thread: &Thread, from: &Source, format: &CStr, words: [u32; 2]) {
+    if !engine_log::written(thread, from.channel, INFO) {
         return;
     }
-    let state = raw::image::log_state();
-    // SAFETY: the logging globals are the image's, on the game's thread; the
-    // names are terminated statics, and the sink is ours until the call
-    // returns; the format's words are the caller's promise.
-    unsafe {
-        raw::engine_log_message(
-            Some(sink().handle()),
-            *state.context(),
-            Some(raw::image::log_template()),
-            from.file.as_ptr().cast(),
-            from.line,
-            from.function.as_ptr().cast(),
-            from.channel.as_ptr().cast(),
-            INFO,
-            format.as_ptr().cast(),
-            words[0],
-            words[1],
-        );
-    }
+    let mut function = sink();
+    let message = Message {
+        function: function.handle(),
+        context: context(),
+        file: from.file.as_ptr().cast(),
+        line: from.line,
+        caller: from.function.as_ptr().cast(),
+        channel: from.channel,
+        level: INFO,
+    };
+    // SAFETY: terminated statics and a function of ours, alive until this returns; the words are the caller's promise.
+    unsafe { engine_log::write(thread, &message, format, &words) }
 }
 
-/// Writes `text` as a line of the game's log, channel "game", info, as
-/// log_message (0x111ED0) writes its callers' with the format "%s": only when
-/// the filters pass it (has_passed_filters, asked only while the log is
-/// filtered), through the log's sink (none: nothing written).
+/// The word every line's caller hands on with it.
+fn context() -> u32 {
+    // SAFETY: the image's, set at the start.
+    unsafe { raw::image::log_state().context().read() }
+}
+
+/// Writes `text` as a line of the game's log, channel "game", info, if the rules let it through.
 pub fn game_line(thread: &Thread, text: &CStr) {
     write(thread, &GAME, text);
 }
@@ -221,34 +208,23 @@ pub fn match_warning(thread: &Thread, text: &CStr) {
     write(thread, &MATCH_WARNING, text);
 }
 
-fn write(_: &Thread, heading: &Heading, text: &CStr) {
-    if !passes(heading.channel, heading.level) {
+fn write(thread: &Thread, heading: &Heading, text: &CStr) {
+    if !engine_log::written(thread, heading.channel, heading.level) {
         return;
     }
-    let state = raw::image::log_state();
     let mut function = sink();
-    let mut helper = raw::LogHelperStorage::zeroed();
-    // SAFETY: the logging globals are the image's, read as every caller of
-    // log_message reads them, on the game's thread. The function and the
-    // helper are ours, alive until helper::write returns, which is the
-    // line's whole life (log_message's own, on its stack); the helper is the
-    // template's copy (helper::helper 0x111C90). The format "%s" takes one C
-    // string, the va_list's one word.
-    unsafe {
-        let line = raw::engine_log_helper(
-            Some(function.handle()),
-            *state.context(),
-            Some(helper.handle()),
-            Some(raw::image::log_template()),
-            c"srp".as_ptr().cast(),
-            0,
-            c"srp".as_ptr().cast(),
-            heading.said.as_ptr().cast(),
-            heading.level,
-        );
-        let arguments = [text.as_ptr() as usize as u32];
-        raw::engine_log_write(line, c"%s".as_ptr().cast(), arguments.as_ptr().cast());
-    }
+    let us = c"srp".as_ptr().cast();
+    let message = Message {
+        function: function.handle(),
+        context: context(),
+        file: us,
+        line: 0,
+        caller: us,
+        channel: heading.channel,
+        level: heading.level,
+    };
+    // SAFETY: terminated texts and a function of ours, alive until this returns; the format takes the one text.
+    unsafe { engine_log::write(thread, &message, c"%s", &[text.as_ptr() as usize as u32]) }
 }
 
 /// The longest line (a longer one is cut), its zero after it.

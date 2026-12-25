@@ -1,0 +1,8 @@
+[package]
+name = "engine-host"
+version.workspace = true
+edition.workspace = true
+description = "What stands around the engine: its log, its command line, its settings, its console and its input (no_std)"
+
+[lints]
+workspace = true

@@ -24,6 +24,7 @@ members = [
   "crates/quick-order",
   "crates/srp-modifier-kinds",
   "crates/ragdoll",
+  "crates/engine-host",
   "crates/engine-math",
   "crates/game-core",
   "crates/physics",
