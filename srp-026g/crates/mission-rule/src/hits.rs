@@ -41,7 +41,7 @@ impl Tables {
 
 impl State {
     /// `by` has done `points` of damage to the thing of `row`. Nothing for a row that nothing hurts.
-    pub fn hit(&mut self, tables: &Tables, row: SceneryRow, by: Option<Place>, points: u16) {
+    pub fn add_hit(&mut self, tables: &Tables, row: SceneryRow, by: Option<Place>, points: u16) {
         if let Some(thing) = tables.hit_thing(row) {
             let sum = &mut self.hits[thing][tables.shooter(by)];
             *sum = sum.wrapping_add(points);

@@ -31,9 +31,9 @@ fn each_thing_has_its_own_sums_by_player_and_one_for_everyone_else() {
     let mut state = State::EMPTY;
     // The players stand at places 0, 2, 3, 4 and 5.
     for (by, points) in [(place(0), 1), (place(2), 2), (place(4), 4), (place(5), 8), (place(1), 16), (None, 32)] {
-        state.hit(&tables, row(1), by, points);
+        state.add_hit(&tables, row(1), by, points);
     }
-    state.hit(&tables, row(2), place(0), 100);
+    state.add_hit(&tables, row(2), place(0), 100);
     assert_eq!(state.hits(&tables, row(1)), Some([1, 2, 0, 4, 8 + 16 + 32]));
     assert_eq!(state.hits(&tables, row(2)), Some([100, 0, 0, 0, 0]));
     assert_eq!(state.hits(&tables, row(0)), None, "a paper is not hurt");
@@ -43,8 +43,8 @@ fn each_thing_has_its_own_sums_by_player_and_one_for_everyone_else() {
 fn a_sum_goes_past_its_largest_number_round_to_zero() {
     let tables = tables();
     let mut state = State::EMPTY;
-    state.hit(&tables, row(1), place(0), u16::MAX);
-    state.hit(&tables, row(1), place(0), 3);
+    state.add_hit(&tables, row(1), place(0), u16::MAX);
+    state.add_hit(&tables, row(1), place(0), 3);
     assert_eq!(state.hits(&tables, row(1)).unwrap()[0], 2);
 }
 
@@ -52,7 +52,7 @@ fn a_sum_goes_past_its_largest_number_round_to_zero() {
 fn the_sums_come_back_through_the_world_and_a_run_that_begins_anew_has_none() {
     let tables = tables();
     let mut state = State::EMPTY;
-    state.hit(&tables, row(2), place(3), 700);
+    state.add_hit(&tables, row(2), place(3), 700);
     let loaded = State::decode(Layout::NOW, &state.encode()).unwrap();
     assert_eq!(loaded.hits(&tables, row(2)), Some([0, 0, 700, 0, 0]));
     for value in (Command::Restart { nth: 1, from: PointRow::new(0).unwrap() }).values() {

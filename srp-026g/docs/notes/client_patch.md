@@ -7528,7 +7528,7 @@ PROVEN in the code, run under Unicorn (`check_mission_scenery_026g.py`). Not see
 
 A mission's thing that fire hurts is a row of its match's scenery whose kind has a box (`mission_rule::SceneryKind::
 hit_box`). Each game finds the hits in its own simulation and adds their points to the mission rule's state
-(`mission_rule::State::hit`), which is in every world: so all games count alike, a rollback counts nothing twice, and
+(`mission_rule::State::add_hit`), which is in every world: so all games count alike, a rollback counts nothing twice, and
 the match server reads the sums. The server alone decides what they cost: it tells the story, and once the thing is
 destroyed it turns the row, and every game shows the broken model (patch 619).
 

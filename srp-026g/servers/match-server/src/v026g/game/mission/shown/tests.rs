@@ -43,13 +43,13 @@ fn what_a_thing_has_taken_is_heard_once_and_an_older_runs_world_tells_nothing() 
     let tables = tables_of(&mission).expect("tables");
     let mut shown = ShownTargets::of(&mission);
     let mut rule = State::EMPTY;
-    rule.hit(&tables, row(), Place::new(0), 30);
-    rule.hit(&tables, row(), None, 12);
+    rule.add_hit(&tables, row(), Place::new(0), 30);
+    rule.add_hit(&tables, row(), None, 12);
     shown.seen(&rule);
     assert_eq!(shown.take(), [(name("radio"), 42)]);
     shown.seen(&rule);
     assert_eq!(shown.take(), [], "nothing more has reached it");
-    rule.hit(&tables, row(), Place::new(0), 8);
+    rule.add_hit(&tables, row(), Place::new(0), 8);
     shown.seen(&rule);
     assert_eq!(shown.take(), [(name("radio"), 8)]);
     // A game that has computed those hits anew shows less for a moment, and then as much again.
@@ -60,7 +60,7 @@ fn what_a_thing_has_taken_is_heard_once_and_an_older_runs_world_tells_nothing() 
     for value in (Command::Restart { nth: 1, from: mission_rule::PointRow::new(0).expect("a row") }).values() {
         anew.step(&tables, 0, Place::new(0).expect("a place"), value);
     }
-    anew.hit(&tables, row(), None, 5);
+    anew.add_hit(&tables, row(), None, 5);
     shown.seen(&anew);
     shown.seen(&rule);
     assert_eq!(shown.take(), [(name("radio"), 5)]);

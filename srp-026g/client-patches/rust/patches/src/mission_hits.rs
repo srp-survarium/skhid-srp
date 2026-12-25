@@ -1,6 +1,6 @@
 //! Patch 620: bullets and grenades hurt a mission's things (docs/notes/client_patch.md). Which rows of the match's
 //! scenery they are, and the box of each, the tables say (patch 600); what it has taken is the mission's rule's state
-//! (`mission_rule::State::hit`), so every game counts the same hits, right after a rollback and for a game that comes
+//! (`mission_rule::State::add_hit`), so every game counts the same hits, right after a rollback and for a game that comes
 //! back. The game's own ray of each step of a bullet's way and its own blast find them.
 //!
 //! A bullet counts its damage once, on the step whose way enters the box from outside, as far as the ray got: a step
@@ -122,7 +122,7 @@ pub fn on_ray(ctx: &mut Context<'_>) -> Flow<NoExit> {
     with_rule(ctx.thread(), |rule, tables| {
         for row in scenery_rows() {
             if Body::of(tables, row).is_some_and(|body| body.is_entered(origin, direction, length)) {
-                rule.hit(tables, row, by, bullet_points(ray.damage()));
+                rule.add_hit(tables, row, by, bullet_points(ray.damage()));
             }
         }
     });
@@ -142,7 +142,7 @@ pub fn on_explode(ctx: &mut Context<'_>) -> Flow<NoExit> {
             let distance = ::ragdoll::math::sqrt(off.iter().map(|one| one * one).sum());
             let points = blast_points(blast.damage(), blast.radius().metres(), distance);
             if points > 0 && WorldPoint::parse(near).is_some_and(|near| blast.reaches(near)) {
-                rule.hit(tables, row, by, points);
+                rule.add_hit(tables, row, by, points);
             }
         }
     });
