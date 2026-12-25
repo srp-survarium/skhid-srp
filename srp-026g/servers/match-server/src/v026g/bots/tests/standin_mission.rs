@@ -247,7 +247,8 @@ impl Game {
         let actions = mission.state.step_squad(&mission.tables, tick, &members);
         for place in 0..self.bodies.len() {
             match actions.act(rule_place(place)) {
-                Some(Act::Stand) => {
+                // As the game does (patch 609): he is made whole as the help is done, and a hit reaches him as he gets up.
+                Some(Act::Rise) => {
                     let body = &mut self.bodies[place];
                     (body.hit_dead, body.health) = (false, RISEN_HEALTH);
                 }
@@ -258,7 +259,7 @@ impl Game {
                     let kind = if killer == place { Kill::Own } else { Kill::Enemy };
                     self.dies(place, killer, kind, tick);
                 }
-                Some(Act::Fall | Act::Rise) | None => {}
+                Some(Act::Fall | Act::Stand) | None => {}
             }
         }
     }
