@@ -128,7 +128,7 @@ impl Asks for Target {
 
 /// What lies hidden at one of its points until a player takes it with the use key; then the whole squad has it, whoever's
 /// game closes. A restart from a checkpoint takes back what was found since it.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Find {
     /// Of several points a match draws one, so that in a match there is one.
     pub at: Vec<Name>,
@@ -138,7 +138,7 @@ pub struct Find {
 }
 
 /// What a find is.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Found {
     /// Searched for; what is in it is opened on the results screen.
     Stash,
@@ -149,7 +149,7 @@ pub enum Found {
 }
 
 /// A thing that players know by its name.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Named {
     pub title: Text,
     /// Of the kind that lies to be found.
