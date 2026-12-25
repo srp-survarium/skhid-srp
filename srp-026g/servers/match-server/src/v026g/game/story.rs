@@ -26,6 +26,7 @@ use super::{Game, MatchEnd, Moment};
 use crate::v026g::bots::{ArmSignal, Bangs, GroupsKept};
 use crate::v026g::missions::shots::{self, Meant};
 use crate::v026g::missions::{Presence, run_of};
+use mission_run::doors::DoorNow;
 use mission_run::blame::Fire;
 use mission_run::in_play::{Due, InPlay, Kept};
 use mission_run::run::Camera;
@@ -89,6 +90,7 @@ pub(super) struct Checkpoint {
     at: StoryTime,
     pub(super) people: Standing,
     pub(super) thing: Option<KeptThing>,
+    pub(super) doors: BTreeMap<Name, DoorNow>,
     pub(super) groups: GroupsKept,
     /// The respawn group where the players and their friends begin,
     pub(super) group: Name,
@@ -647,7 +649,8 @@ impl Game {
                 game.command(people, Command::PlayersFrom(from), now);
             }
             let (standing, thing) = people.keep(time, at, is_start);
-            story.checkpoint = Some(Checkpoint { story: kept, at, people: standing, thing, groups, group, from });
+            let doors = people.doors_now().clone();
+            story.checkpoint = Some(Checkpoint { story: kept, at, people: standing, thing, doors, groups, group, from });
         });
     }
 

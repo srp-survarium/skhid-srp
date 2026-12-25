@@ -30,6 +30,7 @@ struct OfTheMission {
     /// Where the newest trusted world has its leaf, and whether that is open: the mission's start before any.
     leaf: Leaf,
     is_open: bool,
+    starts_open: bool,
 }
 
 /// A man who is to open or shut a door with his own hands.
@@ -111,7 +112,7 @@ impl Doors {
             let leaf = &mission.map.leaves[door.leaf(&mission.map)?];
             let row = DoorRow::new(u8::try_from(row).ok()?)?;
             let stands = tables.as_ref()?.door(row)?.leaf_line(door.starts_open);
-            Some((name.clone(), OfTheMission { row, at: leaf.middle(false), point: mission.map.points[&door.at].position, leaf: stands, is_open: door.starts_open }))
+            Some((name.clone(), OfTheMission { row, at: leaf.middle(false), point: mission.map.points[&door.at].position, leaf: stands, is_open: door.starts_open, starts_open: door.starts_open }))
         });
         let doors: BTreeMap<_, _> = doors.collect();
         let now = mission.doors.iter().map(|(name, door)| {
@@ -139,6 +140,31 @@ impl Doors {
         }
         let locks = self.told.iter().filter_map(|(name, word)| Some(row_command(self.doors.get(name)?.row, *word)));
         locks.collect()
+    }
+
+    /// The run has begun anew, and the rule has every door as the mission draws it, none of them locked. Gives the words
+    /// that bring each to how the checkpoint had it.
+    pub(super) fn put_back(&mut self, kept: &BTreeMap<Name, DoorNow>) -> Vec<Command> {
+        self.hands.clear();
+        self.told.clear();
+        self.is_laid = true;
+        for (name, door) in &mut self.doors {
+            if let Some(stands) = self.tables.as_ref().and_then(|tables| tables.door(door.row)) {
+                (door.leaf, door.is_open) = (stands.leaf_line(door.starts_open), door.starts_open);
+            }
+            self.now.insert(name.clone(), DoorNow { open: door.starts_open, locked: false });
+        }
+        let mut words = Vec::new();
+        for (name, kept) in kept {
+            let Some(door) = self.doors.get(name) else { continue };
+            if kept.open != door.starts_open {
+                words.push((name, if kept.open { DoorWord::Open } else { DoorWord::Shut }));
+            }
+            if kept.locked {
+                words.push((name, DoorWord::Lock));
+            }
+        }
+        words.into_iter().filter_map(|(name, word)| self.tell(name, word)).collect()
     }
 
     /// The command that tells the games this word of the door; none for a door the mission has not.

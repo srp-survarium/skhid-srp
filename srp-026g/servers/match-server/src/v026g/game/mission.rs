@@ -432,7 +432,7 @@ impl People {
     /// The games have begun anew for the `nth` time: how it stands with the people is `standing` again, as the checkpoint
     /// kept it, no body is anybody's, and the friends who go with the players come in at the points of `group`. Gives the
     /// command that lays the thing as it was.
-    pub(super) fn put_back(&mut self, standing: Standing, thing: Option<KeptThing>, group: &Name, nth: u8, now: Instant) -> Option<Command> {
+    pub(super) fn put_back(&mut self, standing: Standing, thing: Option<KeptThing>, doors: &BTreeMap<Name, DoorNow>, group: &Name, nth: u8, now: Instant) -> Vec<Command> {
         self.standing = standing;
         // The last run's steps are no one's way in this one.
         self.in_steps = InSteps::of(&self.mission);
@@ -457,7 +457,8 @@ impl People {
         (self.news, self.restarts) = (None, nth);
         self.lying.clear();
         self.medkits.clear();
-        Some(self.thing.as_mut()?.put_back(thing?))
+        let thing = thing.and_then(|kept| Some(self.thing.as_mut()?.put_back(kept)));
+        self.doors.put_back(doors).into_iter().chain(thing).collect()
     }
 
     /// Whether everybody who had a body at the checkpoint is in again, as far as the match has bodies for them.

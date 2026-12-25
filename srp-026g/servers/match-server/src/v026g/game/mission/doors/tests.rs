@@ -120,3 +120,20 @@ fn a_man_whom_the_story_sends_goes_to_the_door_and_is_free_when_the_leaf_has_mov
     assert!(matches!(done[..], [HandDoes::Moves { man: 3, .. }, HandDoes::IsFree { man: 3 }]));
     assert_eq!(doors.goes_to(3), None);
 }
+
+#[test]
+fn after_a_restart_every_door_stands_as_the_checkpoint_had_it() {
+    let row = DoorRow::new(0).unwrap();
+    let mut doors = doors_of(&with_a_door(false));
+    doors.tell(&name("hut"), DoorWord::Open).expect("the door");
+    let kept_open = doors.now().clone();
+    assert_eq!(doors.put_back(&kept_open), [row_command(row, DoorWord::Open)]);
+    assert!(now(&doors).open);
+
+    let mut doors = doors_of(&with_a_door(true));
+    let kept_locked = doors.now().clone();
+    doors.tell(&name("hut"), DoorWord::Open).expect("the door");
+    assert_eq!(doors.put_back(&kept_locked), [row_command(row, DoorWord::Lock)]);
+    assert_eq!(now(&doors), DoorNow { open: false, locked: true });
+    assert_eq!(doors.lay_out(), [], "the lock is told");
+}

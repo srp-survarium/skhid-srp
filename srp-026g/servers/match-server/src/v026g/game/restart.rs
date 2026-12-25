@@ -129,7 +129,7 @@ impl Game {
             return;
         };
         self.with_people(|game, people| {
-            if let Some(command) = people.put_back(kept.people, kept.thing, &kept.group, nth, now) {
+            for command in people.put_back(kept.people, kept.thing, &kept.doors, &kept.group, nth, now) {
                 game.command(people, command, now);
             }
         });
