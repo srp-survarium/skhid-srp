@@ -372,7 +372,6 @@ fn can_be_drawn_as(mission: &Mission, alias: &Name, thing: &Name) -> bool {
 
 /// What the mission says of its people, their sites and its levels that changes nothing yet: its story goes on without it.
 pub(super) fn without_effect(mission: &Mission) -> Vec<&'static str> {
-    let shared = &mission.shared;
     let said = [
         (bears_things(mission), "the pastimes' `gun=` and `holding=`"),
         (lacks_calm_clips(mission), "a pose, gesture or small act of a pastime or a stop for which the game has no clip"),
