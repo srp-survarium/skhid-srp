@@ -88,6 +88,15 @@ impl Mission {
         let own = self.stages[stage].goal.as_ref();
         own.or_else(|| self.chapter_of(stage)?.goal.as_ref())
     }
+
+    /// Every rule of the mission with the name of the stage, chapter or track it stands in.
+    pub fn every_rule(&self) -> impl Iterator<Item = (&Name, &Rule)> {
+        let stages = self.stages.iter().map(|(name, stage)| (name, &stage.rules));
+        let chapters = self.chapters.iter().map(|(name, chapter)| (name, &chapter.rules));
+        let tracks = self.tracks.iter().map(|(name, track)| (name, &track.rules));
+        let all = stages.chain(chapters).chain(tracks);
+        all.flat_map(|(name, rules)| rules.iter().map(move |rule| (name, rule)))
+    }
 }
 
 /// On this event, if this holds, these steps.

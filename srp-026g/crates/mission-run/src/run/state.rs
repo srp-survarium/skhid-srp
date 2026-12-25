@@ -94,7 +94,7 @@ pub(super) struct Remarked {
 }
 
 /// How far the players are with an objective.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Task {
     /// The players do not know of it.
     Hidden,
