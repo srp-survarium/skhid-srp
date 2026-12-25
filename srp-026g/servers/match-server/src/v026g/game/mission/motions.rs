@@ -31,7 +31,7 @@ impl Game {
     }
 
     /// The man of this name makes this gesture, if he is in the match. One that points at something has him turn to it first.
-    pub(super) fn has_him_make(&mut self, man: &Name, told: &Gesturing, now: Instant) {
+    pub(crate) fn has_him_make(&mut self, man: &Name, told: &Gesturing, now: Instant) {
         let Some(people) = self.own.people() else {
             return;
         };
@@ -52,7 +52,7 @@ impl Game {
     }
 
     /// The man of this name is to face this for as long as he stands where he stands, if he is in the match.
-    pub(super) fn has_him_face(&mut self, man: &Name, at: &Whereabouts) {
+    pub(crate) fn has_him_face(&mut self, man: &Name, at: &Whereabouts) {
         let turned = self.own.people().and_then(|people| Some((people.place_of_character(man)?, people.faced(at)?)));
         if let (Some((place, at)), Some(walkers)) = (turned, self.walkers.as_mut()) {
             walkers.bots.faces(place, at);
@@ -61,7 +61,7 @@ impl Game {
 
     /// The man of this name makes the motion of this act. One that leads from the pose that the story has him hold into another
     /// leaves him holding that one.
-    pub(super) fn has_him_act(&mut self, man: &Name, act: &Name, now: Instant) {
+    pub(crate) fn has_him_act(&mut self, man: &Name, act: &Name, now: Instant) {
         self.with_people(|game, people| {
             let man = people.mission.cast.man(man);
             let Some(told) = people.mission.shared.motions.acts.get(act) else {
