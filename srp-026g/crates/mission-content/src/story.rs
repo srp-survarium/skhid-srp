@@ -295,6 +295,14 @@ fn step(reader: &mut Reader, line: Given) -> Option<Step> {
         }),
         StepKind::Face => Step::Deed(Deed::Face { who: line.one("c"), at: reader.one(line, "at") }),
         StepKind::Act => Step::Deed(Deed::Act { who: line.one("c"), act: line.one("a") }),
+        StepKind::Pose => Step::Deed(Deed::Pose {
+            who: line.one("c"),
+            bearing: Bearing {
+                pose: line.one("p"),
+                gun: line.at_most_one("gun"),
+                holding: line.at_most_one("holding"),
+            },
+        }),
         StepKind::Pastime => Step::Deed(Deed::Pastime {
             gathering: line.one("g"),
             pastime: line.one("p"),
@@ -338,7 +346,6 @@ fn step(reader: &mut Reader, line: Given) -> Option<Step> {
         | StepKind::Relation
         | StepKind::Play
         | StepKind::Show
-        | StepKind::Pose
         | StepKind::Pair
         | StepKind::Open
         | StepKind::Shut

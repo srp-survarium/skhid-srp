@@ -356,6 +356,8 @@ pub(super) mod tests {
         weaver.starts = Some(Start {
             at: name("log"),
             has_body: true,
+            pose: None,
+            gun: None,
         });
         let begin = |mission: &Mission| begin(mission, "villagers");
         assert_eq!(begin(&mission), ["Awaited", "bridge", "bridge", "log"]);

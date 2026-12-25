@@ -1,5 +1,5 @@
 use mission::cast::{Character, Group, Mix, Patrol, People, Person, RollCall, Routine, Standing, Start};
-use mission::words::{Formation, Relation};
+use mission::words::{Formation, Gun, Relation};
 use mission::{Cast, DeadEnd, Name, Span, Text};
 
 use crate::files::Texts;
@@ -78,6 +78,8 @@ fn a_cast_is_sides_and_groups_of_people() {
             starts: Some(Start {
                 at: name("bridge"),
                 has_body,
+                pose: None,
+                gun: None,
             }),
             needed,
         })
@@ -170,6 +172,17 @@ fn a_death_can_end_a_mission_or_lead_to_a_stage() {
 }
 
 #[test]
+fn a_character_may_start_in_a_pose_with_his_gun_so() {
+    let mut texts = texts();
+    let cast = CAST.replace("body=#false", "body=#false pose=sit gun=hidden");
+    texts.insert("first/cast.kdl".to_owned(), cast);
+    let cast = compiled(&texts, super::read).unwrap();
+    let starts = cast.men().into_iter().filter_map(|man| man.character?.starts.as_ref());
+    let held: Vec<_> = starts.filter(|start| !start.has_body).map(|start| (start.pose.clone(), start.gun)).collect();
+    assert_eq!(held, [(Some(name("sit")), Some(Gun::Hidden))]);
+}
+
+#[test]
 fn what_a_cast_cannot_be_is_told_with_its_line() {
     let not_yet = |form: &str| format!("'{form}' cannot be compiled yet: nothing plays it");
     let life = || "people live at one site or walk one patrol".to_owned();
@@ -183,12 +196,6 @@ fn what_a_cast_cannot_be_is_told_with_its_line() {
             "millers locals neutral goodwill=3",
             4,
             not_yet("relation goodwill="),
-        ),
-        (
-            "body=#false",
-            "body=#false gun=up",
-            7,
-            not_yet("starts gun="),
         ),
         (
             "if-dead=restart",

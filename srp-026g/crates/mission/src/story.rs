@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::condition::{Condition, Quantity};
 use crate::names::{Asks, NameKind, all};
+use crate::shared::Bearing;
 use crate::words::{How, HumanEvent, OnOff, TaskVerb};
 use crate::{Arrival, Metres, Mission, Name, Percent, Played, Seconds, Speaker, Spot, Text, Whereabouts, Who};
 
@@ -300,6 +301,11 @@ pub enum Deed {
     Act {
         who: Name,
         act: Name,
+    },
+    /// The man holds himself so until told otherwise.
+    Pose {
+        who: Name,
+        bearing: Bearing,
     },
     /// The men of the gathering start this pastime now; `kept`: and draw no other until the gathering is freed.
     Pastime {
@@ -630,6 +636,10 @@ impl Asks for Deed {
             Deed::Act { who, act } => {
                 each(NameKind::Character, who);
                 each(NameKind::Act, act);
+            }
+            Deed::Pose { who, bearing } => {
+                each(NameKind::Character, who);
+                bearing.asks(each);
             }
             Deed::Pastime { gathering, pastime, kept: _ } => {
                 each(NameKind::Gathering, gathering);

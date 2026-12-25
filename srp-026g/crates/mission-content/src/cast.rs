@@ -118,7 +118,6 @@ fn people_of(reader: &mut Reader, line: Given) -> People {
     let block = line.block();
     let starts = block.at_most_once("starts");
     let needed = block.at_most_once("needed");
-    starts.inspect(|line| reader.not_yet_values(*line, &["pose", "gun"]));
     needed.inspect(|line| reader.not_yet_values(*line, &["through"]));
     People::Character(Character {
         name: line.one("id"),
@@ -127,6 +126,8 @@ fn people_of(reader: &mut Reader, line: Given) -> People {
         starts: starts.map(|line| Start {
             at: line.one("at"),
             has_body: line.at_most_one("body").unwrap_or(true),
+            pose: line.at_most_one("pose"),
+            gun: line.at_most_one("gun"),
         }),
         needed: needed.map(|line| dead_end(reader, line)),
     })

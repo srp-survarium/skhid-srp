@@ -324,7 +324,7 @@ impl<'a> Playing<'a> {
                 }
                 Deed::Hint(_) | Deed::Say { .. } | Deed::Order { .. } | Deed::Release(_) | Deed::Wave { .. } | Deed::EndFight => {}
                 // What a man does with his body and what the camp's men do at rest decide nothing of the story.
-                Deed::Gesture { .. } | Deed::Face { .. } | Deed::Act { .. } | Deed::Pastime { .. } | Deed::PastimeFree(_) => {}
+                Deed::Gesture { .. } | Deed::Face { .. } | Deed::Act { .. } | Deed::Pose { .. } | Deed::Pastime { .. } | Deed::PastimeFree(_) => {}
             }
         }
         self.deeds.clear();

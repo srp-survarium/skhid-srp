@@ -18,6 +18,7 @@ mod kept;
 mod language;
 pub mod map;
 pub mod motions;
+mod posed;
 mod name;
 mod names;
 mod saved;

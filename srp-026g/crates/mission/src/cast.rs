@@ -6,7 +6,7 @@ use std::iter;
 use serde::{Deserialize, Serialize};
 
 use crate::names::{Asks, NameKind, all};
-use crate::words::{Formation, Relation};
+use crate::words::{Formation, Gun, Relation};
 use crate::{Company, DeadEnd, Metres, Name, Span, Who};
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -223,6 +223,10 @@ pub struct Start {
     pub at: Name,
     /// False: he has no body until the story brings him.
     pub has_body: bool,
+    /// How he holds himself as the mission begins, until the story tells him otherwise.
+    pub pose: Option<Name>,
+    /// Where he has his gun then; none: as any man has it.
+    pub gun: Option<Gun>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -351,8 +355,9 @@ impl Asks for Character {
 
 impl Asks for Start {
     fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
-        let Start { at, has_body: _ } = self;
+        let Start { at, has_body: _, pose, gun: _ } = self;
         each(NameKind::Point, at);
+        all(NameKind::Pose, pose, each);
     }
 }
 
