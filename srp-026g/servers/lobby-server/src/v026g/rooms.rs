@@ -1300,6 +1300,9 @@ impl Core<'_> {
 
     fn send_mission_list(&mut self, who: &Who, language: &str) {
         let language = Language::of(language);
+        if let Some(player) = self.player_mut(who.addr) {
+            player.mission_language = language;
+        }
         let missions = &self.settings.rooms.missions;
         let cards: Vec<_> = missions.iter().map(|(&map, offered)| offered.card(map, language)).collect();
         let list = wire_missions::mission_list(self.settings.rooms.mission_needs_pin, &cards);
@@ -3266,6 +3269,8 @@ impl Core<'_> {
                     },
                     bot: self.accounts.is_bot_name(&account.name),
                     driven: false,
+                    language: self.mission_language_of(each.player.session_id),
+                    called: Default::default(),
                 })
             })
             .collect();

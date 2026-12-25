@@ -178,6 +178,7 @@ pub mod backfill;
 /// Match recordings (`SRP_RECORD_DIR`) and their reader.
 pub mod record;
 mod registry;
+mod roster_language;
 /// "Watch replay": kept recordings made into replay files (`SRP_REPLAY_DIR`).
 pub mod replay;
 /// A player's Research units pay at most 200 score a match.

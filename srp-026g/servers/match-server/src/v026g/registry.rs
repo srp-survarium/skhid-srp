@@ -7,12 +7,12 @@
 //! (`seat`, `formed_match`, `end_match`); this is its 0.26g counterpart, and
 //! it depends on no lobby code.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::net::IpAddr;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
 use mission::cast::Man;
-use mission::{Draw, Drawn, ForMatch, Humans, Mission, Span};
+use mission::{Draw, Drawn, ForMatch, Humans, Language, Mission, Span};
 use mission_rule::Side;
 use srp_validate::Team;
 use srp_validate::world::WorldBeyond;
@@ -43,6 +43,7 @@ use survarium::v026g::match_msgs::static_info::{
 };
 
 use super::beyond::Beyond;
+use super::roster_language;
 use super::server::panic_message;
 use super::missions::{BotNumbers, MenInPlaces, Missions, Unfit, comes_back_after, tables_of};
 
@@ -117,6 +118,11 @@ pub struct MatchPlayer {
     /// `account_id` are 0 and mean nothing: it has no seat, nobody can
     /// connect for it, and its result pays nobody.
     pub driven: bool,
+    /// The language in which this player reads the others' names, where they have one in it; `None`: as their
+    /// profiles have them.
+    pub language: Option<Language>,
+    /// What this place is called in other languages than its profile's name is written in.
+    pub called: BTreeMap<Language, String>,
 }
 
 /// A match the lobby formed.
@@ -266,6 +272,10 @@ pub(crate) struct Place {
     pub driven: bool,
     /// Who the server's own bot here is ([`BotIdentity`]); `None` for a player and for a shooting range's target.
     pub bot_identity: Option<BotIdentity>,
+    /// [`MatchPlayer::language`].
+    pub language: Option<Language>,
+    /// [`MatchPlayer::called`].
+    pub called: BTreeMap<Language, String>,
 }
 
 impl Place {
@@ -304,6 +314,8 @@ impl Place {
             bot: false,
             driven: false,
             bot_identity: None,
+            language: None,
+            called: Default::default(),
         }
     }
 }
@@ -320,7 +332,10 @@ pub(crate) struct Formed {
     /// player blocks are read against.
     pub profiles: Vec<MatchProfile>,
     pub score_weights: [f32; SCORE_EVENTS],
+    /// With every name as its profile has it.
     pub info: StaticInfo,
+    /// The same for the languages in which a player reads names of its own ([`Self::info_for`]).
+    pub translated: BTreeMap<Language, StaticInfo>,
     pub formed_at: Instant,
     /// The match for good: its id with when it was made, its recording's
     /// name and the history's key.
@@ -412,6 +427,12 @@ impl Formed {
     /// When its play begins: decided by its kind and the places it was made with, whoever joined later.
     pub fn start(&self) -> Start {
         start_of(self.kind, self.initial_players)
+    }
+
+    /// The static info that the player at `place` is told: in his language, where the match has names in it.
+    pub fn info_for(&self, place: usize) -> &StaticInfo {
+        let language = self.places.get(place).and_then(|place| place.language);
+        language.and_then(|language| self.translated.get(&language)).unwrap_or(&self.info)
     }
 
     /// What its options say it is beyond its mode.
@@ -1009,6 +1030,8 @@ impl MatchRegistry {
                 bot: player.bot,
                 driven: player.driven,
                 bot_identity: if fighting_bots { BotIdentity::before_arming(player) } else { None },
+                language: player.language,
+                called: player.called.clone(),
             })
             .collect();
         let mut inner = self.inner();
@@ -1096,6 +1119,7 @@ impl MatchRegistry {
         };
         let info =
             StaticInfo::new(&options, Dictionary::shared()).map_err(CreateError::StaticInfo)?;
+        let translated = roster_language::translated(&options, &places).map_err(CreateError::StaticInfo)?;
         let profiles = options.players.clone();
         for (place, session_id) in sessions.into_iter().enumerate() {
             let Some(session_id) = session_id else {
@@ -1119,6 +1143,7 @@ impl MatchRegistry {
                 profiles,
                 score_weights,
                 info,
+                translated,
                 formed_at: now,
                 replay_id: ReplayId::new(match_id, std::time::SystemTime::now()),
                 growing_roster,
@@ -1258,22 +1283,6 @@ impl MatchRegistry {
             gift(&mut profile, next.keeper);
             profile
         }));
-        next.info = StaticInfo::new(
-            &MatchOptions {
-                players: next.profiles.clone(),
-                map: next.played.match_map(),
-                match_id: static_id(match_id),
-                match_level: next.match_level,
-                score_weights: next.score_weights,
-                privacy: privacy(next.kind),
-                ladder: next.equipment.ladder(),
-                factions: next.equipment.factions(),
-                start: next.start(),
-                kind: next.options_beyond(),
-            },
-            Dictionary::shared(),
-        )
-        .map_err(JoinError::StaticInfo)?;
         for (offset, player) in players.into_iter().enumerate() {
             next.places.push(Place {
                 session_id: player.session_id,
@@ -1283,6 +1292,8 @@ impl MatchRegistry {
                 bot: player.bot,
                 driven: false,
                 bot_identity: None,
+                language: player.language,
+                called: player.called,
             });
             inner.seats.insert(
                 player.session_id,
@@ -1292,6 +1303,20 @@ impl MatchRegistry {
                 },
             );
         }
+        let options = MatchOptions {
+            players: next.profiles.clone(),
+            map: next.played.match_map(),
+            match_id: static_id(match_id),
+            match_level: next.match_level,
+            score_weights: next.score_weights,
+            privacy: privacy(next.kind),
+            ladder: next.equipment.ladder(),
+            factions: next.equipment.factions(),
+            start: next.start(),
+            kind: next.options_beyond(),
+        };
+        next.info = StaticInfo::new(&options, Dictionary::shared()).map_err(JoinError::StaticInfo)?;
+        next.translated = roster_language::translated(&options, &next.places).map_err(JoinError::StaticInfo)?;
         let count = next.places.len() - first;
         inner.matches.insert(match_id, std::sync::Arc::new(next));
         // Closed until the match says otherwise of the grown roster.

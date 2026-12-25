@@ -23,6 +23,7 @@
 //! once the client state sent just before it ("match found") is acked: the
 //! ordered channel delivers in order, so every earlier state is then read.
 
+use std::collections::BTreeMap;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, ToSocketAddrs};
 use std::time::{Duration, Instant};
 
@@ -147,6 +148,10 @@ pub struct MatchPlayer {
     /// The match server's own bot of a match against bots (`pvb`; see
     /// [`server_bot`]): no account, no session (both 0), no client.
     pub driven: bool,
+    /// The language in which this player reads the names of a mission's men; `None`: as their profiles have them.
+    pub language: Option<mission::Language>,
+    /// What this place is called in other languages than its profile's name is written in.
+    pub called: BTreeMap<mission::Language, String>,
 }
 
 /// The name the server's `n`-th bot of a match plays under (1 on).
@@ -180,6 +185,8 @@ fn of_the_server(mut profile: MatchProfile, face: Face) -> MatchPlayer {
         profile,
         bot: false,
         driven: true,
+        language: None,
+        called: Default::default(),
     }
 }
 
@@ -1133,6 +1140,8 @@ impl Core<'_> {
                     profile: match_profile(&account, seat.team, seat.squad, unix),
                     bot: self.accounts.is_bot_name(&account.name),
                     driven: false,
+                    language: self.mission_language_of(seat.player.session_id),
+                    called: Default::default(),
                 })
             })
             .collect();
@@ -1210,8 +1219,11 @@ impl Core<'_> {
             let face = |n: usize| faces.bot_face(unix, n + 1);
             match room.map(|room| &room.kind) {
                 Some(RoomKind::Mission(roster)) => {
-                    let profiles = roster.profiles(bot_tier).into_iter();
-                    players.extend(profiles.enumerate().map(|(n, profile)| of_the_server(profile, face(n))));
+                    let men = roster.profiles(bot_tier).into_iter().zip(roster.called());
+                    players.extend(men.enumerate().map(|(n, (profile, called))| MatchPlayer {
+                        called: called.clone(),
+                        ..of_the_server(profile, face(n))
+                    }));
                 }
                 None | Some(RoomKind::Open | RoomKind::Private | RoomKind::WithBots { .. }) => players.extend(
                     bot_teams

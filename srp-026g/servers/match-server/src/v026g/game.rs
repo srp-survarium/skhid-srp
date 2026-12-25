@@ -2146,7 +2146,7 @@ impl Game {
             ClientMessage::Connect { .. } => {}
             ClientMessage::PortProbe { .. } => {
                 if peer.stage == Stage::Connecting
-                    && let Some(info) = self.formed.info.message(index as u8)
+                    && let Some(info) = self.formed.info_for(index).message(index as u8)
                 {
                     send(peer, &info);
                     peer.installed_roster = self.formed.places.len();
@@ -6443,7 +6443,7 @@ impl Game {
             if retry_options {
                 let message = self.peers[index].as_ref().and_then(|peer| match peer.stage {
                     Stage::Connecting => Some(ServerMessage::Ports { min: self.port, max: self.port }),
-                    Stage::Loading => self.formed.info.message(index as u8),
+                    Stage::Loading => self.formed.info_for(index).message(index as u8),
                     _ => None,
                 });
                 if let Some(message) = message
