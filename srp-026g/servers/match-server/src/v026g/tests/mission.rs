@@ -1729,7 +1729,7 @@ fn a_talk_is_held_to_its_start_while_a_mate_walks_away() {
     bench.run(500);
     show(&mut bench, 0, stands(-1.0));
     show(&mut bench, 1, stands(1.0));
-    show(&mut bench, baker, stands(0.0));
+    show(&mut bench, usize::from(baker), stands(0.0));
     let has = |bench: &Bench, player: usize, line: &str| bench.clients[player].panel_lines().iter().any(|one| one.ends_with(line));
     // The talk is opened once the baker and the players have been shown: a speaker whom no game shows is heard by nobody.
     let heard = bench.until(15_000, |bench| has(bench, 0, "|Ring it for me.") && has(bench, 1, "|Ring it for me."));
