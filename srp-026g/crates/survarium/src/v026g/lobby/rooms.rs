@@ -59,7 +59,7 @@ pub const ROOM_CREATE_BOTS: u32 = ROOMS_FIRST + 42;
 /// The owner of a mission's room chooses its difficulty ([`super::missions`]): `ROOM_LEVEL_BASE + level`.
 pub const ROOM_LEVEL_BASE: u32 = ROOMS_FIRST + 43;
 /// The most difficulties a mission offers in a room.
-pub const LEVELS_MOST: u8 = 7;
+pub const LEVELS_MOST: u8 = 6;
 /// `ROOM_MOVE_BASE + place + 20 × check` ([`move_start`]): the owner of a
 /// private room moves the member at that place of the state's list (itself
 /// too) to the other team (the owner's of 2026-10-26: "a button to move the
