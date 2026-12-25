@@ -205,7 +205,7 @@ class Target(Eyes):
         self.hits = []
         return out
 
-    def takes(self, number, hit):
+    def hit_of(self, number, hit):
         """The hit that the game's own base_player::hit makes of what the splash gave player `number`."""
         player, made = self.players[number], []
         records, record_owner, part = self.block(0x200), self.block(0x200), self.block(0x80)
@@ -299,7 +299,7 @@ def nobodys_hit(exe):
     match.says(BLAST, 0)
     match.plays(100)
     number, args = game.hits[0]
-    given = game.takes(number, args)
+    given = game.hit_of(number, args)
     kind, = struct.unpack_from("<I", given, 0x1C)
     time, source = struct.unpack_from("<2I", given, 0x3C)
     assert (kind, time, source, given[0x44]) == (EXPLOSIVE, args[0], 0, NOBODY), (kind, time, source, given[0x44])
