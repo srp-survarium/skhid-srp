@@ -41,7 +41,7 @@ import struct
 import sys
 from pathlib import Path
 
-from unicorn import UC_HOOK_CODE, UC_PROT_ALL
+from unicorn import UC_HOOK_CODE, UC_HOOK_MEM_READ, UC_PROT_ALL
 from unicorn.x86_const import (UC_X86_REG_EAX, UC_X86_REG_EBP, UC_X86_REG_EBX, UC_X86_REG_ECX, UC_X86_REG_EDI,
                                UC_X86_REG_EIP, UC_X86_REG_ESI, UC_X86_REG_ESP,
                                UC_X86_REG_XMM0)
@@ -492,6 +492,35 @@ def life(place, time, row, character):
     return "in", place, kit_of(character), time, tuple(near(0.02 * step) for step in steps), near(heading * math.tau / 256)
 
 
+# The match's statistics: the core's pointer to their handler, the 20 places' records in it, a record and its counts.
+SPAWN_SIZE = 0x300                          # the bytes of the game's spawn of one place, from its entry
+CORE_STATISTICS, STATISTICS, RECORDS_AT, RECORD, COUNTS = 0x18FA8, 0x36600000, 8, 0x1F8, 28 * KITS * 2
+
+
+def a_body_s_life_begins_with_no_counts(game, time, entering):
+    """Ticks `game` at `time` with statistics that have counted for every place: the places that enter, all bodies', have no
+    count left, everybody else has all of his, and nothing else of a record is touched."""
+    if not any(begin <= STATISTICS < end for begin, end, _ in game.emu.mem_regions()):
+        game.emu.mem_map(STATISTICS, 0x4000, UC_PROT_ALL)
+    counted = bytes([1]) * (PLACES * RECORD)
+    game.emu.mem_write(STATISTICS + RECORDS_AT, counted)
+
+    def but_not_for_the_spawn(emu, *_):
+        # The game's spawn calls the handler, which this stand-in is not: to it there is none.
+        of_the_spawn = SPAWN <= emu.reg_read(UC_X86_REG_EIP) < SPAWN + SPAWN_SIZE
+        game.word(respawn.CORE + CORE_STATISTICS, 0 if of_the_spawn else STATISTICS)
+
+    at = respawn.CORE + CORE_STATISTICS
+    hook = game.emu.hook_add(UC_HOOK_MEM_READ, but_not_for_the_spawn, begin=at, end=at)
+    game.tick(time)
+    game.emu.hook_del(hook)
+    game.word(at, 0)
+    expected = bytearray(counted)
+    for place in entering:
+        expected[place * RECORD:place * RECORD + COUNTS] = bytes(COUNTS)
+    assert game.emu.mem_read(STATISTICS + RECORDS_AT, len(counted)) == expected, f"the counts at {time} ms"
+
+
 def each_life_begins_as_commanded(exe):
     run = read_run("lives.txt")
     rules, start = rules_of(run), mission(3, 3)
@@ -516,7 +545,7 @@ def each_life_begins_as_commanded(exe):
                 game.leaves(place, time)
             for place in happens["enters"]:
                 game.enters(place, time)
-            game.tick(time)
+            a_body_s_life_begins_with_no_counts(game, time, happens["enters"])
             assert game.lives == expected, (time, game.lives)
             game.lives.clear()
             assert all(game.protection(place, worn[place]) == UNPROTECTED for place in happens["enters"])
@@ -530,7 +559,7 @@ def each_life_begins_as_commanded(exe):
             back[0] = time + RESPAWN_MS                  # the player's, which no one takes from him
     assert back[0] != NEVER and len(set(rules.values())) > 20
     print(f"ok: {sum(map(len, begins.values()))} lives of two places begin at their points, in their characters' kits, "
-          f"unprotected; a body that died stays dead until it enters, a player has his time; after each tick the world "
+          f"unprotected, with no counts; a body that died stays dead until it enters, a player has his time; after each tick the world "
           f"holds the crate's rule, in a game that stayed and in one that has just come in")
 
 
