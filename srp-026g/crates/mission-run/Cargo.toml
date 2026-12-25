@@ -1,0 +1,21 @@
+[package]
+name = "mission-run"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+# The missions of the story's tests (`meadow`), for the tests of whoever plays a story.
+test-support = ["dep:mission-content"]
+
+[dependencies]
+log.workspace = true
+mission.workspace = true
+mission-content = { workspace = true, optional = true }
+mission-rule = { path = "../mission-rule" }
+
+[dev-dependencies]
+mission = { workspace = true, features = ["test-support"] }
+mission-content.workspace = true

@@ -17,12 +17,8 @@
 //! - [`spots`]: where each stands when several have one point;
 //! - [`crowd`]: who lives and who is where, as a condition asks of it;
 //! - [`observer`]: the match around a mission at one moment, as the server reckons it;
-//! - [`in_play`]: a mission as a match plays it, of the next three;
-//! - [`run`]: the story, from what happens in the match to what is to be done for it;
-//! - [`tell`]: what the players' panels show of the story;
-//! - [`scenes`]: the talk that is open;
-//! - [`watch`]: what the players do, as the story hears of it;
 //! - [`motions`]: which clips of the game its men's motions are;
+//! - the story, its talk, what the panels show of it and what the players do: crate `mission_run`;
 //! - [`unmet`]: what a mission can ask for that this server has nobody for yet.
 
 mod bodies;
@@ -35,24 +31,16 @@ mod crowd;
 mod entries;
 mod folder;
 mod guard;
-pub mod in_play;
-#[cfg(test)]
-pub(crate) mod meadow;
 mod men_in_places;
 mod motions;
 pub mod observer;
 mod posts;
 mod respawn;
 mod roll_call;
-pub mod run;
-mod scenes;
 pub(super) mod spots;
 mod tables;
-pub mod tell;
 mod unmet;
 pub(super) mod unseen;
-pub mod watch;
-pub mod word;
 
 pub use calm::{Calm, Happens as CalmHappens, Look as CalmLook};
 pub use bodies::{Bodies, Entry, News, Presence, Stands, Wave};
