@@ -24,6 +24,15 @@ pub(crate) enum Unfit {
     },
     /// A profile that is copied, over its bases, from itself.
     BaseOfItself(Name),
+    /// A light that is copied, over its bases, from itself.
+    LightOfItself(Name),
+    /// More lights than a match has rows for.
+    Lights(u8),
+    /// A light and a value of it that neither it nor its bases set.
+    LightUnset {
+        light: Name,
+        value: &'static str,
+    },
     /// A kind of person whose group would be fighting from the beginning.
     StartsRaised,
     /// Something else than a circle round a point or a polygon of three corners or more.
@@ -160,6 +169,12 @@ impl fmt::Display for Unfit {
             Unfit::BaseOfItself(name) => {
                 write!(f, "the profile '{name}' is its own base")
             }
+            Unfit::LightOfItself(name) => write!(f, "the light '{name}' is its own base"),
+            Unfit::Lights(most) => write!(f, "a match has room for {most} lights"),
+            Unfit::LightUnset { light, value } => write!(
+                f,
+                "the light '{light}' does not set '{value}' (line and value), and no light that it is based on does"
+            ),
             Unfit::StartsRaised => f.write_str("a group starts calm or wary, never fighting"),
             Unfit::Ground => f.write_str(
                 "a circle has at= and r= and no corners; a polygon has three corners or more, and no at= and r=",

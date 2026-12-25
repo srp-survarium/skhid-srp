@@ -59,6 +59,7 @@ file | built | shared/profiles.kdl            | profiles     | Kinds of people: 
 file | built | shared/difficulty.kdl          | difficulties | The levels' numbers
 file | built | shared/pastimes.kdl            | pastimes     | What calm men do together at a site
 file | built | shared/motions.kdl             | motions      | The table of motions: every pose, gesture, act, work, pair and opening a mission can show, a row of data each. A new motion is a new row here
+file | built | shared/lights.kdl             | lights       | The lights a mission's sky can have, by name
 file | built | shared/barks.tsv               | table:barks  | Short spoken lines and the ten caption kinds, by rule
 file | built | shared/text/*.tsv              | table:text   | The shared lines in each language
 file | built | maps/*/points.kdl              | points       | Named positions, respawn groups, ammo crates
@@ -83,7 +84,7 @@ file | built | */text/*.tsv                   | table:text   | This mission's li
 file | built | */tests/*.kdl                  | test-file    | Test players' hints and what must come out
 
 # Every KDL file begins with its format.
-node | built | factions,props,looks,profiles,difficulties,pastimes,motions,encounters,points,cameras,seats,areas,routes,sites,mission-file,cast,things,objectives,remarks,stage-file,chapter-file,track-file,talk-file,scene-file,test-file | format | n:@format | | - | The first line of every file. A reader meets one format and refuses every other
+node | built | factions,props,looks,profiles,difficulties,pastimes,motions,lights,encounters,points,cameras,seats,areas,routes,sites,mission-file,cast,things,objectives,remarks,stage-file,chapter-file,track-file,talk-file,scene-file,test-file | format | n:@format | | - | The first line of every file. A reader meets one format and refuses every other
 
 # ---------------------------------------------------------------------------------------------------------
 # shared/factions.kdl, shared/props.kdl: rows of data, not words of the language
@@ -135,6 +136,19 @@ node | built | motions | pair | id:def(pair) | clip:game(clip)! second:game(clip
 node | built | motions | opening | id:def(opening) | clip:game(clip) length:seconds! mark:seconds! way:@way face:metres aside:number handle:metres gun:@gun usual:bool | - | A man opens or shuts a door. "way": whether the leaf turns away from him ("push", the word left out) or towards him, and then whether its hinge is at his left ("pull-left") or his right ("pull-right"). "face", "aside" and "handle" go together: a motion without them opens no door by hand. He walks to his place and stands square to the leaf: its near face "face" ahead of him, the point of it that his hand meets "aside" to his left (below zero: to his right) and "handle" from its free edge toward the hinge. "mark": the second at which the leaf begins to move. "gun=down": with the gun in his hands, for a man in a fight
 
 # ---------------------------------------------------------------------------------------------------------
+# shared/lights.kdl: the sky by moon or sun. A mission's head names the light it begins with, the step "light"
+# changes it. Every value of every line is set, by the light itself or by the one it is based on.
+# ---------------------------------------------------------------------------------------------------------
+node | built | lights | light | id:def(light) | base:light | light | A light. With "base" it starts with another's values, and each value it writes takes that one's place
+node | built | light | moon | | height:number[0..90] turn:number[0..360] red:number[0..2] green:number[0..2] blue:number[0..2] strength:number[0..10] size:number[0..10] disc:number[0..10] | - | The moon (by day the sun): how high it stands and on which side of the sky, in degrees; its colour; how strongly it lights (the day's sun 2); the size and brightness of its disc. With no colour it casts no shadow
+node | built | light | stars | | bright:number[0..4] | - | How bright the stars are
+node | built | light | clouds | | red:number[0..2] green:number[0..2] blue:number[0..2] moonlight:number[0..4] skylight:number[0..4] | - | The clouds: their colour, and how the moon and the sky light them
+node | built | light | around | | probes:number[0..2] shine:number[0..2] indoors:number[0..2] | - | The light from all around: on matt things, on shining things, and of the map's lamps that cast no shadow (1: as the map has it)
+node | built | light | fog | | red:number[0..1] green:number[0..1] blue:number[0..1] density:number[0..1] near:number[0..6000] far:number[0..6000] | - | The haze over the distance: its colour, how thick, and from where to where in metres
+node | built | light | look | | blueshift:number[0..100] bloom:number[0..2] god-rays:number[0..10] | - | How the picture is seen: the shift to blue of the dark, the glow round bright things, the shafts of light
+node | built | light | air | | fine:number[0..100] fine-around:number[0..100] coarse:number[0..100] coarse-around:number[0..100] | - | How the air scatters the moon's light and the light around, fine and coarse; they shape the sky's gradient and change at once with a new light
+
+# ---------------------------------------------------------------------------------------------------------
 # maps/<map>/points.kdl, cameras.kdl, areas.kdl
 # ---------------------------------------------------------------------------------------------------------
 node | built | points,cameras,seats,areas,routes,sites | map | id:string | | - | The map these files belong to
@@ -176,6 +190,7 @@ node | built | mission | title | t:text[..28] | | - | Its name on the card and o
 node | built | mission | about | t:text[..100] | | - | Two lines of story on the card
 node | built | mission | map | id:string | | - | The map
 node | built | mission | humans | least:int most:int | | - | How many may play it: 1 to 3
+node | built | mission | light | n:light | | - | The light the mission begins with ("shared/lights.kdl"). Left out: the map's own day, which the story cannot change then
 node | built | mission | time-limit | s:seconds[1..] | | - | Then the mission is lost. Each mission has its own; a usual run fits well inside it
 node | built | mission | restarts | n:int[0..] | | - | Times the squad may start again from a checkpoint
 node | built | mission | start | | at:respawn-group! | - | Where the players begin
@@ -262,6 +277,7 @@ node | built | steps | unmark | | at:place! | - | Take a pin away
 node | built | steps | reveal | t:thing how:@reveal-how | within:metres | - | A hidden thing is shown from now on: as an area on the map, or exactly. So nobody is stuck
 node | built | steps | sound | name:game(sound) | at:point! | - | A sound of the game at a place
 node | built | steps | blast | | at:point! range:metres[1..100] damage:int[1..1000] harmless:bool | - | An explosion at a place. With "range" and "damage" it hurts men and things as a grenade of that range does, a target that fire hurts among them: "damage" at its point, in the points of which a man has 100, less with the distance, nothing past the range and nothing behind a wall. Its kills are nobody's. With "harmless=#true" it is only seen and heard. It says one of the two
+node | built | steps | light | n:light | fade:seconds[0..255] | - | The sky is turned to this light, over "fade" seconds (left out: 10), for every player; a checkpoint keeps it. Darker than moonlight only once the squad has night vision
 node | built | steps | switch | t:effect state:@on-off | | - | A lamp goes out or on again; a fire or a smoke starts or ends
 # -- the cast
 node | built | steps | bring | w:who | at:one(point/site) | - | These characters get bodies now, at an entry nobody sees

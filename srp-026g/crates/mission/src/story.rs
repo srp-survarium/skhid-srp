@@ -486,6 +486,11 @@ pub enum Deed {
     MusicOff {
         fade: Option<Seconds>,
     },
+    /// The sky is turned to this light for every player, over so long. None: as long as usual.
+    Light {
+        to: Name,
+        fade: Option<Seconds>,
+    },
     /// The fight is over for good: no more waves, the enemies who are left break off, nobody can be hurt.
     EndFight,
     /// They get bodies now; None: at an entry that nobody sees.
@@ -1027,6 +1032,7 @@ impl Asks for Deed {
             Deed::Spring(ambush) => each(NameKind::Ambush, ambush),
             Deed::Sound { name: _, at } | Deed::Blast { at, harm: _ } => each(NameKind::Point, at),
             Deed::EndFight | Deed::Music { .. } | Deed::MusicOff { .. } => {}
+            Deed::Light { to, fade: _ } => each(NameKind::Light, to),
             Deed::Wave {
                 wave: _,
                 group,

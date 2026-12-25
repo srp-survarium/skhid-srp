@@ -65,6 +65,7 @@ fn a_head_reads_into_its_values() {
         }],
     };
     let expected = Head {
+        light: None,
         name: name("errand"),
         version: 2,
         title: Text::read("The Errand").unwrap(),

@@ -19,6 +19,7 @@
 //! | 20 | one shot of 6 bytes and more: the lens at its beginning and at its end (1 each, degrees); what it looks at (3: 0 and the row of the point, little-endian, or 1, how high above a man's feet and 0); where the camera is, 0 and the rows of 1 to 8 points of its way (2 each, little-endian) or 1 and its place by a man: ahead, to his right (1 each, signed) and up (1), in steps of 5 cm like the height | once a shot, up to 31 |
 //! | 21 | how many rows of the points the players share from the row that the rule names, one a player (1 to 20) | once, if the match says where its players begin |
 //! | 24 | 1 to 32 rows of scenery of 3 bytes: the row of the point (2, little-endian), what it looks like (1), with 0x80 if it starts in its second state | once, after all the others, if there are any |
+//! | 27 | one light of [`LightRow::BYTES`] bytes: each knob's value (2, little-endian), in the knobs' order | once a light, up to 16, the one the mission begins with first; after the scenery |
 //!
 //! Whoever walks the block hands over at the first tag and goes on after the run; the others are
 //! no one else's to know. The same tables have one run.
@@ -32,6 +33,7 @@ use crate::blasts::{Blast, Harm};
 use crate::command::{BLASTS, BlastRow, CharacterRow, DOORS, DoorRow, Life, PointRow, SCENERY, SOUNDS, SceneryRow, SoundRow, TRAPS, TrapRow};
 use crate::doors::{Door, LeafModel, Swing};
 use crate::hits::HIT_THINGS;
+use crate::light::{LIGHTS, LightIndex, LightRow};
 use crate::motions::{ClipSlots, MOTIONS, Motion, MotionRow};
 use crate::names::{NAMES, NameRow, ShownName};
 use crate::places::Places;
@@ -56,6 +58,7 @@ const PLAYERS_ROWS: u8 = 21;
 const THE_SCENERY: u8 = 24;
 const BLASTS_THERE: u8 = 25;
 const THE_DOORS: u8 = 26;
+const A_LIGHT: u8 = 27;
 
 /// The first entry: the layout and the bodies.
 const HEAD: usize = 1 + Places::BYTES;
@@ -357,6 +360,7 @@ pub struct Tables {
     motions: Rows<Motion, { MOTIONS as usize }>,
     shots: Rows<Shot, { SHOTS as usize }>,
     scenery: Rows<Scenery, { SCENERY as usize }>,
+    lights: Rows<LightRow, { LIGHTS as usize }>,
     player_rows: Option<NonZeroU8>,
 }
 
@@ -378,6 +382,7 @@ impl Tables {
             motions: Rows::none(),
             shots: Rows::none(),
             scenery: Rows::none(),
+            lights: Rows::none(),
             player_rows: None,
         }
     }
@@ -475,6 +480,16 @@ impl Tables {
         }
         let hurt = scenery.iter().filter(|row| row.kind.hit_box().is_some()).count();
         (hurt <= HIT_THINGS).then_some(())?;
+        Some(self)
+    }
+
+    /// These tables with the lights of the mission's sky, the one it begins with first. None if there are more than
+    /// [`LIGHTS`].
+    pub fn with_lights(mut self, lights: &[LightRow]) -> Option<Tables> {
+        self.lights = Rows::none();
+        for &light in lights {
+            self.lights.add(light)?;
+        }
         Some(self)
     }
 
@@ -592,6 +607,10 @@ impl Tables {
     }
 
     /// None if the match has fewer.
+    pub fn light(&self, light: LightIndex) -> Option<LightRow> {
+        self.lights.all().get(usize::from(light.get())).copied()
+    }
+
     pub fn point(&self, row: PointRow) -> Option<Point> {
         self.points.all().get(usize::from(row.get())).copied()
     }
@@ -649,6 +668,10 @@ impl Tables {
             out(&[THE_SCENERY, (scenery.len() * SCENERY_BYTES) as u8]);
             scenery.iter().for_each(|row| out(&row.encode()));
         }
+        for light in self.lights.all() {
+            out(&[A_LIGHT, LightRow::BYTES as u8]);
+            out(&light.encode());
+        }
     }
 
     /// The tables whose run `block` begins with, and what follows it; none if it begins with none.
@@ -665,6 +688,7 @@ impl Tables {
             Row::Motion(motion) => tables.motions.add(motion),
             Row::Shot(shot) => tables.shots.add(shot),
             Row::Scenery(row) => tables.scenery.add(row),
+            Row::Light(light) => tables.lights.add(light),
         })?;
         Some((Tables { layout, bodies, player_rows, ..tables }, rest))
     }
@@ -688,6 +712,7 @@ enum Row {
     Motion(Motion),
     Shot(Shot),
     Scenery(Scenery),
+    Light(LightRow),
 }
 
 /// Hands on the rows of the run that `block` begins with, and gives its layout, its bodies, how many rows its players
@@ -789,6 +814,14 @@ fn walk(
         rest = after;
     } else if rest.first() == Some(&THE_SCENERY) {
         return None;
+    }
+    let mut lights = 0;
+    while rest.first() == Some(&A_LIGHT) {
+        let (bytes, after) = entry(rest, A_LIGHT)?;
+        lights += 1;
+        (lights <= LIGHTS).then_some(())?;
+        take(Row::Light(LightRow::decode(bytes)?))?;
+        rest = after;
     }
     Some((layout, bodies, player_rows, rest))
 }

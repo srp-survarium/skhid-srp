@@ -1,0 +1,138 @@
+use match_place::Place;
+
+use super::*;
+use crate::{Command, Layout, Point, PointRow, Scenery, SceneryKind, SceneryRow, Tables};
+
+/// A moonlit night, a dark one and a day, by the knobs a level reads.
+fn rows() -> [LightRow; 3] {
+    let night = |blue: f32, probes: f32, turn: f32| {
+        LightRow::default()
+            .with(Knob::MoonBlue, blue)
+            .and_then(|row| row.with(Knob::MoonGreen, blue * 0.6))
+            .and_then(|row| row.with(Knob::MoonRed, blue * 0.4))
+            .and_then(|row| row.with(Knob::MoonStrength, 2.0))
+            .and_then(|row| row.with(Knob::Probes, probes))
+            .and_then(|row| row.with(Knob::MoonTurn, turn))
+            .unwrap()
+    };
+    let day = night(1.0, 1.0, 68.0).with(Knob::MoonRed, 1.0).and_then(|row| row.with(Knob::MoonGreen, 0.92)).unwrap();
+    [night(0.11, 0.22, 141.0), night(0.0, 0.04, 200.0), day]
+}
+
+fn tables() -> Tables {
+    let lamp = Point::at([10.0, 1.0, 0.0], 0.0).unwrap();
+    let scenery = [Scenery { point: PointRow::default(), kind: SceneryKind::Lamp, starts_second: false }];
+    Tables::of(Default::default(), &[lamp], &[Default::default()], &[])
+        .and_then(|tables| tables.with_scenery(&scenery))
+        .and_then(|tables| tables.with_lights(&rows()))
+        .unwrap()
+}
+
+const DARK: Relight = Relight { to: LightIndex(1), over_s: 45 };
+const DAY: Relight = Relight { to: LightIndex(2), over_s: 10 };
+
+fn send(state: &mut State, tables: &Tables, at: u32, command: Command) {
+    for value in command.values() {
+        state.step(tables, at, Place::new(0).unwrap(), value);
+    }
+}
+
+#[test]
+fn a_world_begins_with_the_first_light_and_a_mission_without_lights_has_the_maps_own_sky() {
+    let tables = tables();
+    assert_eq!(State::EMPTY.sky(&tables, 1_000), Some(Sky::of(rows()[0])));
+    assert_eq!(State::EMPTY.light(), None);
+    let none = Tables::of(Default::default(), &[Default::default()], &[Default::default()], &[]).unwrap();
+    assert_eq!(State::EMPTY.sky(&none, 1_000), None);
+    assert_eq!(State::EMPTY.light_at(&none, 1_000, [0.0; 3]).sky, DAY_LEVEL);
+}
+
+#[test]
+fn a_fade_goes_evenly_over_its_time_at_every_tick_length() {
+    let tables = tables();
+    for tick in [20, 25] {
+        let mut state = State::EMPTY;
+        send(&mut state, &tables, 5_000, Command::Light(DARK));
+        let mut before = sky_level(&state.sky(&tables, 5_000).unwrap());
+        assert!(before > MOONLIT_LEVEL);
+        let mut now = 5_000;
+        while now < 50_000 {
+            now += tick;
+            let level = sky_level(&state.sky(&tables, now).unwrap());
+            // never brighter again, and no step that an eye would see
+            assert!(level <= before && before - level < 0.001, "at {now} ms: {before} to {level}");
+            before = level;
+        }
+        assert_eq!(state.sky(&tables, 50_000), Some(Sky::of(rows()[1])));
+        assert!(before < MOONLIT_LEVEL);
+    }
+}
+
+#[test]
+fn what_the_engine_reckons_anew_changes_at_once_and_an_amount_of_light_evenly_in_its_root() {
+    let tables = tables();
+    let mut state = State::EMPTY;
+    send(&mut state, &tables, 0, Command::Light(DARK));
+    let half = state.sky(&tables, 22_500).unwrap();
+    assert_eq!(half.get(Knob::MoonTurn), 200.0);
+    assert!((half.get(Knob::MoonBlue) - 0.055).abs() < 1e-3);
+    let root = (0.22_f32.sqrt() + 0.04_f32.sqrt()) / 2.0;
+    assert!((half.get(Knob::Probes) - root * root).abs() < 1e-3);
+}
+
+#[test]
+fn a_fade_that_is_left_goes_on_from_where_it_was() {
+    let tables = tables();
+    let mut state = State::EMPTY;
+    send(&mut state, &tables, 0, Command::Light(DARK));
+    let there = state.sky(&tables, 18_000).unwrap();
+    send(&mut state, &tables, 18_000, Command::Light(DAY));
+    let after = state.sky(&tables, 18_000).unwrap();
+    for knob in [Knob::MoonBlue, Knob::Probes, Knob::MoonStrength] {
+        assert!((after.get(knob) - there.get(knob)).abs() < 2e-3, "{knob:?}");
+    }
+    assert_eq!(state.sky(&tables, 28_000), Some(Sky::of(rows()[2])));
+}
+
+#[test]
+fn the_light_is_kept_in_the_world_and_a_restart_takes_it_back_to_the_first() {
+    let tables = tables();
+    let mut state = State::EMPTY;
+    send(&mut state, &tables, 1_000, Command::Light(DARK));
+    assert!(state.has(Command::Light(DARK)) && !state.has(Command::Light(DAY)));
+    // the same light told again goes on as it went
+    send(&mut state, &tables, 9_000, Command::Light(DARK));
+    assert_eq!(state.sky(&tables, 46_000), Some(Sky::of(rows()[1])));
+    let came_back = State::decode(Layout::NOW, &state.encode()).unwrap();
+    assert_eq!(came_back, state);
+    send(&mut state, &tables, 50_000, Command::Restart { nth: 1, from: PointRow::FIRST });
+    assert_eq!(state.light(), None);
+    // and the server says which stood at the checkpoint, with no fade
+    let stood = Relight { over_s: 0, ..DARK };
+    send(&mut state, &tables, 50_100, Command::Light(stood));
+    assert_eq!(state.sky(&tables, 50_100), Some(Sky::of(rows()[1])));
+}
+
+#[test]
+fn a_burning_lamp_lights_a_man_beside_it_and_a_dead_one_nobody() {
+    let tables = tables();
+    let mut state = State::EMPTY;
+    let at = |state: &State, x: f32| state.light_at(&tables, 0, [x, 1.0, 0.0]).lamps;
+    assert!(at(&state, 10.0) > 0.99 && at(&state, 14.0) > 0.7 && at(&state, 18.5) == 0.0);
+    state.turn(SceneryRow::new(0).unwrap(), true);
+    assert_eq!(at(&state, 10.0), 0.0);
+}
+
+#[test]
+fn a_light_comes_through_the_options_and_a_value_out_of_its_range_is_refused() {
+    let tables = tables();
+    let mut run = Vec::new();
+    tables.write(|bytes| run.extend_from_slice(bytes));
+    assert_eq!(Tables::read(&run).map(|(tables, _)| tables), Some(tables));
+    let row = rows()[0].encode();
+    assert_eq!(LightRow::decode(&row), Some(rows()[0]));
+    assert_eq!(LightRow::decode(&row[..row.len() - 2]), None);
+    assert_eq!(LightRow::decode(&[0xFF; LightRow::BYTES]), None);
+    assert_eq!(LightRow::default().with(Knob::FogDensity, 1.5), None);
+    assert_eq!(LightRow::default().with(Knob::Stars, f32::NAN), None);
+}

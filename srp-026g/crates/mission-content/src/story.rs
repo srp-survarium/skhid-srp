@@ -403,6 +403,10 @@ fn step(reader: &mut Reader, line: Given) -> Option<Step> {
             track: Name::new(&line.one::<String>("t")).expect("a track of the game is named by a word"),
             fade: line.at_most_one("fade"),
         }),
+        StepKind::Light => Step::Deed(Deed::Light {
+            to: line.one("n"),
+            fade: line.at_most_one("fade"),
+        }),
         StepKind::MusicOff => Step::Deed(Deed::MusicOff {
             fade: line.at_most_one("fade"),
         }),

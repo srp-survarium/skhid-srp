@@ -30,7 +30,7 @@ use mission::story::{BlastHarm, Deed, Step};
 use mission::words;
 use mission::{Degrees, Drawn, Language, Mission, Name};
 use mission_rule::tables::{Character, Kit, Point, Trap};
-use mission_rule::SHOTS;
+use mission_rule::{LIGHTS, LightIndex, LightRow, SHOTS};
 use mission_rule::{
     BLASTS, Blast, BlastRow, CharacterRow, DOORS, Door, Harm, LeafModel, Life, MOTIONS, NameRow, Places, PointRow, SCENERY, SOUNDS, ShownName, Side, Sides,
     Sound, SoundKind, SoundRow, Swing, TRAPS, Tables, TrapRow,
@@ -115,6 +115,10 @@ pub enum Unfit {
     Shot(Name),
     /// More shots than a match's table has room for.
     Shots(usize),
+    /// A light whose values the match's rows cannot hold.
+    Light(Name),
+    /// More lights than a match has rows for.
+    Lights(usize),
     /// A find that lies at a point that the map has not, or whose model no game can show.
     Find(Name),
     /// More finds with a model than a match's table has rows for.
@@ -221,7 +225,32 @@ pub fn tables_of(mission: &Drawn, wardrobe: &Wardrobe) -> Result<Tables, Unfit> 
     let of_point = |name: &Name| row_at(mission, name);
     let shots = mission_shots::rows_of(&mission.map, &mission.doors, of_point, first_camera, &mission.cutscenes)
         .map_err(|name| Unfit::Shot(name.clone()))?;
-    tables.with_shots(&shots).ok_or(Unfit::Shots(shots.len()))
+    let tables = tables.with_shots(&shots).ok_or(Unfit::Shots(shots.len()))?;
+    let lights = light_rows(mission)?;
+    tables.with_lights(&lights).ok_or(Unfit::Lights(lights.len()))
+}
+
+/// The lights of the mission's sky in the order of their rows: the one it begins with first, none for a mission that
+/// names none.
+fn light_names(mission: &Mission) -> impl Iterator<Item = &Name> {
+    let first = mission.head.light.as_ref();
+    let others = first.map(|first| mission.shared.lights.keys().filter(move |name| *name != first));
+    first.into_iter().chain(others.into_iter().flatten())
+}
+
+/// The row of the tables that this light is.
+pub(crate) fn light_of_step(mission: &Mission, name: &Name) -> Option<LightIndex> {
+    let row = light_names(mission).position(|one| one == name)?;
+    LightIndex::new(u8::try_from(row).ok()?)
+}
+
+fn light_rows(mission: &Mission) -> Result<Vec<LightRow>, Unfit> {
+    let row = |name: &Name| {
+        let light = mission.shared.lights.get(name)?;
+        let mut values = light.values();
+        values.try_fold(LightRow::default(), |row, (knob, value)| row.with(LightRow::knob(knob)?, value as f32))
+    };
+    light_names(mission).map(|name| row(name).ok_or_else(|| Unfit::Light(name.clone()))).collect()
 }
 
 /// The points at which the sites' bells hang, in the order of their rows.
@@ -455,6 +484,8 @@ impl fmt::Display for Unfit {
                  no mission uses (shared/motions.kdl)"
             ),
             Unfit::Shot(name) => write!(f, "the short scene '{name}' has a shot that no match can show"),
+            Unfit::Light(name) => write!(f, "the light '{name}' has a value that a match cannot be told"),
+            Unfit::Lights(count) => write!(f, "it has {count} lights, and a match has room for {LIGHTS}"),
             Unfit::Shots(count) => write!(f, "its short scenes have {count} shots, and a match has room for {SHOTS}"),
             Unfit::Find(name) => write!(
                 f,

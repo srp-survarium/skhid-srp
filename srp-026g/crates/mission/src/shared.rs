@@ -22,6 +22,21 @@ pub struct Shared {
     pub motions: Motions,
     /// One at the most for an event and the same men.
     pub barks: Vec<BarkRule>,
+    /// The lights that a mission's sky can have.
+    pub lights: BTreeMap<Name, Light>,
+}
+
+/// A light as its file writes it: each value by its line and name ("moon-height"), in ten-thousandths.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Light(pub BTreeMap<String, i64>);
+
+impl Light {
+    pub const PER_ONE: i64 = 10_000;
+
+    /// The values in the units the file writes them.
+    pub fn values(&self) -> impl Iterator<Item = (&str, f64)> {
+        self.0.iter().map(|(name, value)| (name.as_str(), *value as f64 / Self::PER_ONE as f64))
+    }
 }
 
 /// Names of the game's own data.
