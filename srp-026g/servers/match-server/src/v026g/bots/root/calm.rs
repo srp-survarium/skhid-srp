@@ -6,12 +6,15 @@ use std::time::Duration;
 use mission_rule::CalmPace;
 
 use super::super::alert::{Around, ArmSignal, Time};
-use super::super::drive::STANDS_MPS;
 use super::super::kin::forward;
 use super::super::reflex::WeaponKind;
 use super::super::side::Part;
 use super::super::view::{MatchView, Place, PlaceView};
 use super::super::{Bot, Bots};
+
+/// The fastest at which anybody still goes calmly, m/s: a player's plain walk, 3.71, and the calm jog's own pace, with
+/// room for what a world's two feet measure; a sprint is well above it.
+const CALM_JOG_MPS: f32 = 4.0;
 
 impl Bots {
     /// The bots whom the games show otherwise than they go from now on, each with how he goes calmly now, if he does.
@@ -38,7 +41,7 @@ impl Bots {
             let around = Around {
                 danger: fight || of_enemies().any(|track| is_near(track.at)) || bot.features.alert.hunters().iter().any(|&at| is_near(at)),
                 sensed_ms: of_enemies().map(|track| track.time).max(),
-                all_stand: has_calm_gait(me) && beside.into_iter().all(has_calm_gait),
+                calm_paced: has_calm_gait(me) && beside.into_iter().all(has_calm_gait),
                 gestures: bot.features.alert.gestures.plays(now) || bot.features.alert.gestures.wanted(now).is_some(),
             };
             let settles = Duration::from_secs_f32(tuning.calm_settles_s.get());
@@ -94,12 +97,19 @@ impl Bots {
     }
 
     /// A man of a group goes calmly as long as nothing worries them, a friend of the players while he is at ease, if he can
-    /// with his weapon. So far he walks: nobody has a reason to hurry yet.
+    /// with his weapon.
     fn calm_pace(&self, bot: &Bot) -> Option<CalmPace> {
         let of_a_group = self.sides.of(bot.scope()).features.alert.as_ref().is_some_and(|watch| watch.leaves_calm(&bot.features.alert));
         let is_calm = of_a_group || bot.features.alert.is_at_ease();
         let holds = || bot.weapon(&self.features.weapons, self.sides.tuning_of(bot.scope()));
-        (is_calm && holds().is_some_and(suits_a_calm_man)).then_some(CalmPace::Walk)
+        (is_calm && holds().is_some_and(suits_a_calm_man)).then(|| self.gait_of(bot))
+    }
+
+    /// A friend with far to go jogs, and jogs on until he is there; whoever else is calm walks.
+    fn gait_of(&self, bot: &Bot) -> CalmPace {
+        let far_m = self.sides.tuning_of(bot.scope()).alert.calm_jog_from_m.get();
+        let jogs = self.tracker.body(bot.place).is_some_and(|body| body.told_calm() == Some(CalmPace::Jog));
+        gait(bot.features.alert.to_go_m(), jogs, far_m)
     }
 
     /// The games have been told so of the bot at `place`, for the tick `from` and those after it.
@@ -118,10 +128,36 @@ fn is_player_of(man: &PlaceView, one: &PlaceView) -> bool {
 
 /// The only calm gait that a man who goes with the players can use is the one for standing: the calm walk is too slow for them.
 fn has_calm_gait(man: &PlaceView) -> bool {
-    !man.crouched() && man.speed() <= STANDS_MPS
+    !man.crouched() && man.speed() <= CALM_JOG_MPS
+}
+
+/// The calm gait of a man with this way before him, who `jogs` already or does not.
+fn gait(to_go_m: Option<f32>, jogs: bool, far_m: f32) -> CalmPace {
+    match to_go_m {
+        Some(left_m) if jogs || left_m > far_m => CalmPace::Jog,
+        _ => CalmPace::Walk,
+    }
 }
 
 /// The arms of the calm clips are a rifle's: with a pistol his left arm would fold back at the elbow.
 fn suits_a_calm_man(weapon: WeaponKind) -> bool {
     weapon != WeaponKind::Pistol
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_man_with_far_to_go_jogs_until_he_is_there_and_one_who_is_near_walks() {
+        for (to_go_m, jogs, pace) in [
+            (None, false, CalmPace::Walk),
+            (Some(3.0), false, CalmPace::Walk),
+            (Some(12.0), false, CalmPace::Jog),
+            (Some(3.0), true, CalmPace::Jog),
+            (None, true, CalmPace::Walk),
+        ] {
+            assert_eq!(gait(to_go_m, jogs, 8.0), pace, "{to_go_m:?} to go, jogs: {jogs}");
+        }
+    }
 }

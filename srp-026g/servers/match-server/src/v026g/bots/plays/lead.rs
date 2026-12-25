@@ -16,11 +16,11 @@ use std::collections::VecDeque;
 use mission::words::Bark;
 
 use super::duty::{Duty, Told};
-use super::follow::{cover_within, distance, waits, who_stand};
+use super::follow::{at_their_pace, cover_within, distance, waits, who_stand};
 use super::left_behind::LeftBehind;
 use super::round::{Leg, Stop};
 use super::sentry::Gaze;
-use super::{Candidate, Ctx, Family, Has, Intent, Look, Pace, PlaceView, Play, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Vec3};
+use super::{Candidate, Ctx, Family, Has, Intent, Look, Pace, PlaceView, Play, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Then, Vec3};
 use crate::v026g::bots::alert::{Gap, ArmSignal};
 use crate::v026g::bots::geom::flat_to_segment_hypot;
 
@@ -505,7 +505,7 @@ impl State {
         } else if lead.how == How::Quiet || squad.nearest.is_some_and(|(player, _)| player.crouched()) {
             Pace::Sneak
         } else {
-            Pace::Walk
+            at_their_pace(Then::Stands, cx)
         }
     }
 }
