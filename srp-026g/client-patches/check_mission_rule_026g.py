@@ -1000,7 +1000,7 @@ def a_body_is_shown_as_the_man_it_wears(exe):
 
 # The kill feed: generate_killed_event from after its event's allocation to its queueing, and on_player_killed whole.
 EVENT_FROM, EVENT_QUEUE, LINE = 0x2DA3AD, 0x2DA3DA, 0x237C70
-SET_TEXT, CREATE_OBJECT, INVOKE = 0x2AF7B0, 0x511700, 0x511600      # GFx: a string value, an object, a call
+SET_TEXT, CREATE_OBJECT = 0x2AF7B0, 0x511700    # GFx: a string value, an object (its calls the harness answers)
 LINE_OBJECTS = 0x3D000000
 EVENT, UI, UI_HOLDER, MOVIE_HOLDER, LOCAL, VIEW_TABLE, SET_MEMBER, TEXTS, UI_WORLD, UI_CLIENT, UI_GAME_OF = (
     LINE_OBJECTS + 0x1000 * n for n in range(11))       # the last one is read at +53ACh
@@ -1017,7 +1017,7 @@ class Feed(Shown):
                           (UI_GAME_OF + 0x53AC, UI_CLIENT), (UI_CLIENT + 4, LOCAL), (LOCAL + 0xD0, 1),
                           (VIEW_TABLE + 0x14, SET_MEMBER)):
             self.word(at, value)
-        for at in (SET_TEXT, CREATE_OBJECT, INVOKE, SET_MEMBER):
+        for at in (SET_TEXT, CREATE_OBJECT, SET_MEMBER):
             self.emu.hook_add(UC_HOOK_CODE, self._movie_calls, begin=at, end=at)
 
     def _movie_calls(self, emu, address, *_):
@@ -1025,8 +1025,6 @@ class Feed(Shown):
         if address == CREATE_OBJECT:
             emu.mem_write(self.read(sp + 4), struct.pack("<3I", VIEW_TABLE + 0x100, 8, 0))
             self.word(VIEW_TABLE + 0x100, VIEW_TABLE)
-            return self.leave(emu, 16)
-        if address == INVOKE:
             return self.leave(emu, 16)
         if address == SET_TEXT:
             value, text = emu.reg_read(UC_X86_REG_ESI), self.text(emu.reg_read(UC_X86_REG_EDI)).decode()
