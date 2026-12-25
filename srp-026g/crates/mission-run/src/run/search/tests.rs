@@ -156,7 +156,8 @@ fn showing(tasks: usize) -> Report {
 #[test]
 fn more_open_tasks_than_tab_has_room_for_are_told() {
     assert_eq!(showing(MOST_SIDE_TASKS).ways[0].crowded, None);
-    assert_eq!(showing(MOST_SIDE_TASKS + 1).ways[0].crowded, Some(Vec::new()));
+    let crowded = showing(MOST_SIDE_TASKS + 1).ways.remove(0).crowded;
+    assert_eq!(crowded.map(|crowd| (crowd.stage, crowd.tasks.len())), Some((name("crossing"), MOST_SIDE_TASKS + 1)));
 }
 
 /// An option that is drawn can shut what another leaves open: each draw is searched by itself.
