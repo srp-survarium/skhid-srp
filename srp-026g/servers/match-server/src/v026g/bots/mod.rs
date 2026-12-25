@@ -754,6 +754,11 @@ impl Bots {
         notes
     }
 
+    /// A trusted world's word that the body of `place` lies fallen at `at`, or that it does not lie.
+    pub(super) fn lies(&mut self, place: Place, at: Option<Vec3>) {
+        self.tracker.lies(place, at);
+    }
+
     /// A trusted world's word on one place's body.
     pub(super) fn fixed(&mut self, place: Place, fix: Fix, health: Option<f32>) -> Vec<Note> {
         let mut ctx = self.fix_read(place, fix, health);

@@ -1386,6 +1386,7 @@ impl Game {
                     });
                 walkers.bots.world_reload(place, snapshot.time, clip);
             }
+            walkers.bots.lies(place, fix.feet.filter(|_| mission_view::is_down(mission.as_ref(), place)));
             let notes = walkers.bots.fixed(place, fix, health);
             log_notes(id, notes);
             // [Gap 8] Its spawn protection (the damage model's invulnerability end and fade).
