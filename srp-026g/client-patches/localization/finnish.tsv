@@ -4902,6 +4902,7 @@ st_srp_reticle_size	Koko
 st_srp_reticle_size_action	Vaihda tähtäinkuvion kokoa
 st_srp_reticle_switch	Vaihda tähtäintä tähdätessä ({SCOPE_NEXT})
 st_srp_reticle_title	Tähtäinkuvion vaihto:
+st_srp_rooms_accept	Hyväksy
 st_srp_rooms_all	Kaikki
 st_srp_rooms_all_rooms	Kaikki huoneet
 st_srp_rooms_any	Ei rajaa
@@ -4932,6 +4933,7 @@ st_srp_rooms_code_9	Huolto alkaa pian.
 st_srp_rooms_code_label	koodi
 st_srp_rooms_countdown	Alkaa
 st_srp_rooms_create	Luo
+st_srp_rooms_decline	Hylkää
 st_srp_rooms_enter_anyway	Liity silti
 st_srp_rooms_enter_empty	Tyhjään huoneeseen
 st_srp_rooms_exit	Poistu
@@ -4939,6 +4941,10 @@ st_srp_rooms_experimental	kokeil.
 st_srp_rooms_free_place	Vapaa paikka
 st_srp_rooms_in_match	Pelissä
 st_srp_rooms_in_queue	Jonossa
+st_srp_rooms_invitation	Kutsu
+st_srp_rooms_invite	Kutsu mukaan
+st_srp_rooms_invited	Kutsuttu
+st_srp_rooms_invites_you	%1$s kutsuu sinut tehtävään
 st_srp_rooms_join	Liity
 st_srp_rooms_join_in	Otteluun %1$s s kuluttua, tai heti painikkeella Liity otteluun
 st_srp_rooms_join_match	Liity otteluun
@@ -4977,6 +4983,7 @@ st_srp_rooms_need_pin	Anna 4-numeroinen PIN
 st_srp_rooms_new	Uusi huone
 st_srp_rooms_next_map	Seuraava
 st_srp_rooms_next_match	seuraava ottelu
+st_srp_rooms_nobody_to_invite	Aulassa ei ole ystäviä eikä paria
 st_srp_rooms_none	Ei vielä huoneita. Luo uusi tai paina Pelaa.
 st_srp_rooms_none_no_play	Ei vielä huoneita. Luo uusi.
 st_srp_rooms_none_quiet	Ei vielä huoneita.

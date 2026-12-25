@@ -30,6 +30,7 @@ package survarium.rooms
         private static const PLAYERS_RIGHT:Number = 47;
         private static const ROWS:Number = 47;
         private static const ROW_H:int = 33;
+        private static const INVITE_W:Number = 84;
         // The difficulties that have a word; any other shows its name.
         private static const DIFFICULTIES:Array = ["easy", "normal", "hard"];
 
@@ -154,6 +155,21 @@ package survarium.rooms
             var seats:int = Math.max(room.size, room.members.length);
             for (var s:int = 0; s < seats; s++)
                 win.roomView.memberRow(rows, room, s, 0, s * ROW_H, PLAYERS_W + 10, ROW_H, null);
+            // The first free seat invites (RoomsInvite), while the room waits.
+            if (room.phase == RoomPhase.WAITING && room.members.length < room.size)
+            {
+                var chip:Sprite = win.inviteView.chipAt(x + PLAYERS_W - INVITE_W,
+                    top + ROWS + room.members.length * ROW_H + int(ROW_H / 2), INVITE_W, win.say("st_srp_rooms_invite"), true);
+                chip.name = "inviteSeat";
+                look.presses.add(chip, onInviteSeat);
+                look._content.addChild(chip);
+            }
+        }
+
+        private function onInviteSeat(chip:Sprite):void
+        {
+            RoomsLook.clickSound();
+            win.inviteView.open();
         }
     }
 }

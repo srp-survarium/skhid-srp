@@ -72,6 +72,7 @@ package survarium.rooms
         internal var createView:RoomsCreate;
         internal var roomView:RoomsRoom;
         internal var missionView:RoomsMission;
+        internal var inviteView:RoomsInvite;
 
         private var _panel:BottomPanel;
         // The lobby, from its first set_play_button_enabled on.
@@ -232,6 +233,7 @@ package survarium.rooms
             createView = new RoomsCreate(this);
             roomView = new RoomsRoom(this);
             missionView = new RoomsMission(this);
+            inviteView = new RoomsInvite(this);
             // A right-click on a member: its equipment (`onContentClick`).
             content.addEventListener(MouseEvent.CLICK, onContentClick);
             addEventListener(MouseEvent.MOUSE_WHEEL, look.onWheel, false, 0, true);
@@ -536,7 +538,7 @@ package survarium.rooms
         }
 
         // A list or a state that shows a mission's room needs the missions' names.
-        private function wantMissions(kind:int):void
+        internal function wantMissions(kind:int):void
         {
             if (RoomKind.hasMission(kind) && !_missionsAsked)
                 askMissions();
@@ -867,6 +869,8 @@ package survarium.rooms
                 if (_shown && (_view == "list" || _view == "room"))
                     askMembers(false);
             }
+            if (inviteView.ended() && _shown)
+                render();
             tabLabel();
             if (_shown && _view == "room")
                 roomView.banner();
@@ -931,6 +935,13 @@ package survarium.rooms
             var kind:String = head[1];
             if (kind == "R" || kind == "N")
                 _stateKnown = true;
+            // A new invitation opens the window on it.
+            if ((kind == "R" || kind == "N") && inviteView.takeState(rows))
+            {
+                _redraw = true;
+                if (!_shown && inviteView._invitation != null)
+                    show(true);
+            }
             // Where we are now is known: Play follows it.
             if (_playAskedAt != 0 && (kind == "R" || kind == "N"))
             {
@@ -1047,6 +1058,12 @@ package survarium.rooms
             {
                 _missionPinNeeded = head[2] == "1";
                 _missions = RoomsWire.missions(rows);
+                if (_shown)
+                    render();
+            }
+            else if (kind == "H")
+            {
+                inviteView.takeInvitees(rows);
                 if (_shown)
                     render();
             }
@@ -1364,6 +1381,8 @@ package survarium.rooms
                 listView.render();
             if (_offer != null)
                 drawOffer();
+            else
+                inviteView.render();
             // Preserve typing across a redraw only if this view still has a PIN.
             // Joining or hiding the room leaves focus released.
             var pin:TextField = _view == "create" ? createView._makePin : listView._joinPin;
