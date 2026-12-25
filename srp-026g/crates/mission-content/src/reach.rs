@@ -6,7 +6,10 @@
 //!
 //! Where a man stays, nothing may hurt him: not a fire.
 //! And what a player lays a hand on he has to look at: nobody looks for it on the bare ground beside it.
+//!
+//! A route is walked on foot from each of its stops to the next.
 
+mod legs;
 #[cfg(test)]
 mod tests;
 
@@ -36,6 +39,8 @@ pub trait Floors {
     fn hurts(&self, place: Position) -> bool;
     /// The first solid thing on the straight line from one place to the other.
     fn meets(&self, from: Position, to: Position) -> Option<Position>;
+    /// How long the shortest way on foot is, in metres: without a jump, a climb or a drop. None: there is none.
+    fn on_foot(&self, from: Position, to: Position) -> Option<f64>;
 }
 
 /// Something about the map that keeps people from where they are needed.
@@ -53,6 +58,10 @@ pub(crate) enum Unreached {
     Hurts(Name),
     /// A player lays a hand on it, and whoever stands before it sees nothing there but the ground.
     NothingThere(Name),
+    /// A route goes from one to the other, and nobody can on foot.
+    NoWayOnFoot { from: Name, to: Name },
+    /// A route goes from one to the other, and the way on foot is much longer than the straight line, both in metres.
+    LongWay { from: Name, to: Name, metres: f64, straight: f64 },
 }
 
 /// A floor that is too far from a point.
@@ -104,7 +113,7 @@ pub fn project(sources: &Sources) -> String {
     line.one("p")
 }
 
-/// The points that people have to come to and cannot, each told where it is given.
+/// The points that people have to come to and cannot, each told where it is given, and the legs of routes that nobody walks.
 pub fn unreached(sources: &Sources, floors: &dyn Floors) -> Vec<FileFault> {
     let needs = needs(sources);
     let faults = points(sources).filter_map(|(file, line)| {
@@ -119,7 +128,13 @@ pub fn unreached(sources: &Sources, floors: &dyn Floors) -> Vec<FileFault> {
         let unreached = Unreached::of(point, needs, place, floors)?;
         Some(file.fault(line.node.line, unreached))
     });
-    faults.chain(empty_areas(sources, floors)).collect()
+    let faults = faults.chain(empty_areas(sources, floors));
+    faults.chain(legs::told(sources, floors).shut).collect()
+}
+
+/// The legs of routes that go a long way round. A mission can mean that.
+pub fn long_ways(sources: &Sources, floors: &dyn Floors) -> Vec<FileFault> {
+    legs::told(sources, floors).long
 }
 
 /// The areas inside which nobody can ever be: a wrong height or a wrong corner, and whatever waits for somebody there
@@ -330,6 +345,15 @@ impl fmt::Display for Unreached {
             Unreached::NothingThere(point) => write!(
                 f,
                 "a player lays a hand on '{point}', and whoever stands before it sees nothing there but the ground: put the point on the thing itself, or say on-ground=#true if it lies there on purpose"
+            ),
+            Unreached::NoWayOnFoot { from, to } => write!(
+                f,
+                "nobody can walk from '{from}' to '{to}': without a jump, a climb or a drop no way leads there, and a man on his \
+                 round takes none"
+            ),
+            Unreached::LongWay { from, to, metres, straight } => write!(
+                f,
+                "on foot it is {metres:.0} m from '{from}' to '{to}', and {straight:.0} m in a straight line"
             ),
             Unreached::ShutOff { point, floor } => write!(
                 f,

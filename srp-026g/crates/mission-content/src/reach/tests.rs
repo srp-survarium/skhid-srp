@@ -1,6 +1,6 @@
 use mission::map::Position;
 
-use super::{Floors, need, players_start, unreached};
+use super::{Floors, long_ways, need, players_start, unreached};
 use crate::files::tests::{Game, files, with};
 use crate::files::{Sources, Texts, read};
 use crate::lists::{Thing, lists};
@@ -13,6 +13,8 @@ struct Map {
     fires: &'static [usize],
     /// Level plates, as wide as a table: the middle of each. Under all is the ground, at the height 0.
     tables: &'static [[f64; 3]],
+    /// From an x to another one: how long the way on foot is, if it is not the straight line. None: there is none.
+    ways_on_foot: &'static [([f64; 2], Option<f64>)],
 }
 
 /// Under the two points of the small mission.
@@ -21,6 +23,7 @@ const MEADOW: Map = Map {
     with_a_way: 2,
     fires: &[],
     tables: &[],
+    ways_on_foot: &[],
 };
 
 const POINTS: &str = "maps/meadow/points.kdl";
@@ -57,6 +60,11 @@ impl Floors for Map {
         });
         let met = tables.chain(comes_to(0.0)).min_by(|(one, _), (other, _)| one.total_cmp(other));
         met.map(|(_, at)| at)
+    }
+
+    fn on_foot(&self, from: Position, to: Position) -> Option<f64> {
+        let way = self.ways_on_foot.iter().find(|(ends, _)| *ends == [from.x, to.x]);
+        way.map_or(Some(from.distance(to)), |&(_, metres)| metres)
     }
 }
 
@@ -248,4 +256,77 @@ fn with_text(mut texts: Texts, path: &str, old: &str, new: &str) -> Texts {
     assert_eq!(text.matches(old).count(), 1, "{path}: {old}");
     *text = text.replace(old, new);
     texts
+}
+
+/// The small mission with these routes on its map, and the points `gate` at x=10 and `barn` at x=20 besides.
+fn with_routes(routes: &str) -> Texts {
+    let mut texts = files();
+    texts.get_mut(POINTS).unwrap().push_str("point gate x=10 y=0 z=0\npoint barn x=20 y=0 z=0\n");
+    texts.insert(ROUTES.to_owned(), format!("format 1\nmap \"meadow\"\n{routes}"));
+    texts
+}
+
+const ROUTES: &str = "maps/meadow/routes.kdl";
+
+/// Its floors are at the points, and from the barn to the gate he would have to climb.
+const WITH_A_LEDGE: Map = Map {
+    floors: &[[0.0, 0.0, 0.0], [5.0, 0.0, 0.0], [10.0, 0.0, 0.0], [20.0, 0.0, 0.0]],
+    with_a_way: 4,
+    ways_on_foot: &[([20.0, 10.0], None), ([10.0, 20.0], Some(11.0))],
+    ..MEADOW
+};
+
+#[test]
+fn a_leg_that_nobody_walks_is_told_in_each_direction_that_the_route_goes() {
+    let nobody = |line: u32| {
+        format!(
+            "{ROUTES}:{line}: nobody can walk from 'barn' to 'gate': without a jump, a climb or a drop no way leads there, and a man on his round takes none"
+        )
+    };
+    let stops = "    stop at=bridge\n    stop at=gate\n    stop at=barn\n";
+    for (route, expected) in [
+        ("route round", vec![]),
+        ("route round either-way=#true", vec![nobody(5)]),
+        ("route lane loop=#false", vec![nobody(5)]),
+    ] {
+        let texts = with_routes(&format!("{route} {{\n{stops}}}\n"));
+        assert_eq!(told(&texts, &WITH_A_LEDGE), expected, "{route}");
+    }
+    // The last stop's way back to the first.
+    let round = with_routes("route round {\n    stop at=gate\n    stop at=bridge\n    stop at=barn\n}\n");
+    assert_eq!(told(&round, &WITH_A_LEDGE), [nobody(4)]);
+}
+
+#[test]
+fn every_way_of_a_fork_is_walked() {
+    let fork = "route round {
+    stop at=bridge
+    fork {
+        leg near {
+            stop at=tree_1
+        }
+        leg far {
+            stop at=barn
+            stop at=gate
+        }
+    }
+    stop at=tree_1
+}
+";
+    let told = told(&with_routes(fork), &WITH_A_LEDGE);
+    assert_eq!(told.len(), 1);
+    assert!(told[0].starts_with(&format!("{ROUTES}:11: nobody can walk from 'barn' to 'gate'")), "{told:?}");
+}
+
+#[test]
+fn a_leg_that_goes_a_long_way_round_is_remarked_and_passes() {
+    let map = |metres| Map { ways_on_foot: Box::leak(Box::new([([10.0, 20.0], Some(metres))])), ..WITH_A_LEDGE };
+    let texts = with_routes("route round {\n    stop at=bridge\n    stop at=gate\n    stop at=barn\n}\n");
+    let remarks = |metres| {
+        let map = map(metres);
+        assert_eq!(told(&texts, &map), [""; 0]);
+        long_ways(&sources(&texts), &map).iter().map(ToString::to_string).collect::<Vec<_>>()
+    };
+    assert_eq!(remarks(20.0), [""; 0]);
+    assert_eq!(remarks(40.0), [format!("{ROUTES}:6: on foot it is 40 m from 'gate' to 'barn', and 10 m in a straight line")]);
 }
