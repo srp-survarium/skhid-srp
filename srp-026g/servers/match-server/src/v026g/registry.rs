@@ -10,7 +10,7 @@
 use std::collections::{HashMap, HashSet};
 use std::net::IpAddr;
 
-use mission::cast::Man;
+use mission::bodies::{Dressed, NoBody};
 use mission::{Draw, Drawn, ForMatch, Humans, Mission, Span};
 use mission_rule::Side;
 use srp_validate::Team;
@@ -192,11 +192,13 @@ pub enum CreateError {
     NoFactions,
     /// A shooting range that cannot be played ([`RangeError`]).
     Range(RangeError),
-    /// A mission whose roster is not of so many players and its people ([`men_of_roster`]).
+    /// A mission whose roster is not of so many players and its bodies ([`men_of_roster`]).
     MissionRoster {
         humans: Humans,
-        people: usize,
+        bodies: usize,
     },
+    /// A mission that has more men than its match can ever have bodies for.
+    NoBody(NoBody),
     /// A mission on a map for which the server has none ([`MatchRegistry::with_missions`]).
     NoMission(maps::MapId),
     /// A mission that offers no level to play it at.
@@ -226,10 +228,11 @@ impl std::fmt::Display for CreateError {
             ),
             Self::StaticInfo(error) => write!(f, "the match options: {error}"),
             Self::Range(why) => write!(f, "a shooting range: {why}"),
-            Self::MissionRoster { humans: Humans { least, most }, people } => write!(
+            Self::MissionRoster { humans: Humans { least, most }, bodies } => write!(
                 f,
-                "the mission's roster is not {least} to {most} players on team 0 and behind them its {people} people, each on his side"
+                "the mission's roster is not {least} to {most} players on team 0 and behind them its {bodies} bodies, each on its side"
             ),
+            Self::NoBody(why) => write!(f, "the mission's people: {why}"),
             Self::NoMission(id) => write!(f, "the server has no mission for map {id}"),
             Self::NoLevel => f.write_str("the mission offers no level"),
             Self::Unfit(why) => write!(f, "the mission cannot be played: {why}"),
@@ -490,23 +493,20 @@ fn for_match(mission: &Mission, roster: &[MatchPlayer]) -> Result<ForMatch, Crea
 }
 
 /// Which of the mission's people has which place of this roster. Refuses one that is not the mission's: as many players as it is for, on
-/// team 0, and behind them a body of the server's for each of its people, on his side.
-fn men_of_roster(roster: &[MatchPlayer], mission: &Mission) -> Result<MenInPlaces, CreateError> {
-    let (humans, people) = (mission.head.humans, mission.cast.men());
-    let men = MenInPlaces::of(&mission.cast, roster.iter().map(|player| player.driven));
+/// team 0, and behind them the bodies of its match, each on its side.
+fn men_of_roster(roster: &[MatchPlayer], mission: &ForMatch) -> Result<MenInPlaces, CreateError> {
+    let (humans, wardrobe) = (mission.head.humans, mission.wardrobe().map_err(CreateError::NoBody)?);
+    let men = MenInPlaces::of(&mission.cast, &wardrobe, roster.iter().map(|player| player.driven));
     let players = roster.len() - men.bodies().count();
     let is_for = i64::try_from(players).is_ok_and(|count| (humans.least..=humans.most).contains(&count));
     let is_player = |player: &MatchPlayer| !player.bot && player.profile.team == 0;
-    let is_his = |(man, place): (&Man, Option<usize>)| {
-        let team = place.map(|place| roster[place].profile.team);
-        team.is_some() && team == Side::new(man.side).map(Side::team)
-    };
+    let is_dressed = |(body, place): (&Dressed, usize)| Side::new(body.side).map(Side::team) == Some(roster[place].profile.team);
     let complete = is_for
         && men.players().eq(0..players)
         && men.players().all(|place| is_player(&roster[place]))
-        && men.bodies().count() == people.len()
-        && people.iter().zip(men.of_men()).all(is_his);
-    complete.then_some(men).ok_or(CreateError::MissionRoster { humans, people: people.len() })
+        && men.bodies().count() == wardrobe.bodies().len()
+        && wardrobe.bodies().iter().zip(men.bodies()).all(is_dressed);
+    complete.then_some(men).ok_or(CreateError::MissionRoster { humans, bodies: wardrobe.bodies().len() })
 }
 
 /// The race of a match `played`: its ladder and its kit drawn from `seed` on an Arms Race map, of

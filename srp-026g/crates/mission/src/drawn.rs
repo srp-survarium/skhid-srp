@@ -53,7 +53,7 @@ impl ForMatch {
 impl Drawn {
     /// With these options, by their variants, and all posts and routes.
     fn with(mission: ForMatch, options: BTreeMap<Name, Name>) -> Drawn {
-        let ForMatch { mut mission, level } = mission;
+        let ForMatch { mut mission, level, .. } = mission;
         let mut things = BTreeMap::new();
         for variant in &mut mission.head.variants {
             for option in &mut variant.options {

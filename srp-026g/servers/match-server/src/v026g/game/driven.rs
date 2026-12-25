@@ -57,7 +57,7 @@ use weapon_pickup::{Recipe, WeaponSlot};
 
 use super::*;
 use crate::v026g::bots::body::{Carried, Fix};
-use crate::v026g::bots::guns::{first_kit, on_rung, picked_rung};
+use crate::v026g::bots::guns::{ArmError, first_kit, on_rung, picked_rung};
 use crate::v026g::bots::legs::LegDamage;
 use crate::v026g::bots::hazards::Marking;
 use crate::v026g::bots::maps::{MapState, Maps};
@@ -308,11 +308,14 @@ impl Walkers {
                 return None;
             }
         };
-        let (scopes, relations) = match &formed.beyond {
+        // `later`: those whose men may all come later, in the bodies of others.
+        let (scopes, later, relations) = match &formed.beyond {
             Beyond::Mission { drawn, men, .. } => {
-                (missions::bots::scopes(&drawn.cast, men, &sides), missions::bots::relations(&drawn.cast, men, &sides))
+                let groups = missions::bots::groups(&drawn.cast).into_iter().map(|group| missions::bots::scope_of(&drawn.cast, group));
+                let relations = missions::bots::relations(&drawn.cast, men, &sides);
+                (missions::bots::scopes(&drawn.cast, men, &sides), groups.collect(), relations)
             }
-            Beyond::Plain | Beyond::Range(_) => (sides.into_iter().map(Scope::whole).collect(), Relations::default()),
+            Beyond::Plain | Beyond::Range(_) => (sides.into_iter().map(Scope::whole).collect(), Vec::new(), Relations::default()),
         };
         let loaded = settings.bot_tuning.for_match();
         let tuning = loaded.tuning().clone();
@@ -400,6 +403,7 @@ impl Walkers {
             crate::v026g::bots::tuning::CrewTunings::new(tuning),
             trace,
         )
+        .with_scopes(later)
         .with_container_teams(formed.played.map().container_teams)
         // [A241] The players' clients sway the bots' aimed automatic shots as their own.
         .with_client_sway(crate::v026g::bots::recoil::ClientSway::Live);
@@ -448,11 +452,14 @@ impl Walkers {
         .map(|mut walkers| {
             walkers.bots.set_relations(relations);
             if let Beyond::Mission { drawn: mission, men, .. } = &formed.beyond {
+                for (place, outfit) in men.bodies().map(|place| (place, men.man_at(place).and_then(|man| men.outfit(man)))) {
+                    walkers.bots.keeps_to(place, outfit.unwrap_or(0));
+                }
                 if let Err(why) = missions::bots::times(mission).and_then(|times| walkers.bots.keep_watch(&times)) {
                     log::error!("Match {id:#x}: the mission's people go by no alarm: {why}");
                 }
-                for (place, at) in missions::bots::bells(mission, men) {
-                    walkers.bots.hang_the_bell(place, at);
+                for (scope, at) in missions::bots::bells(mission) {
+                    walkers.bots.hang_the_bell(scope, at);
                 }
             }
             walkers.bots.set_weapons(weapons);
@@ -500,6 +507,19 @@ impl Walkers {
             walkers.bots.set_leaves(Leaves::new(plants, grass));
             walkers
         })
+    }
+
+    /// The next man of the mission has the body at `place`, whose last man has left the match: a man of the group `scope`, in the
+    /// place's outfit of this number.
+    pub(super) fn seat(&mut self, formed: &Formed, man: usize, place: usize, scope: Scope, outfit: usize) -> Result<(), ArmError> {
+        let profile = &formed.profiles[place];
+        let seed = formed.match_id ^ u32::try_from(man).expect("a mission has few men").rotate_left(16);
+        self.bots.seat(seed, place, scope, (formed.places[place].bot_identity, profile), outfit)?;
+        self.bots.set_zone_armour(place, zone_armour_of(profile, outfit));
+        self.bots.set_speed_bonuses(place, kit_speed_bonuses(profile, outfit));
+        self.bots.set_quiet_steps(place, kit_quiet_steps(profile, outfit));
+        self.armour_kits[place] = u8::try_from(outfit).expect("a profile has few kits");
+        Ok(())
     }
 
     /// The map's walk grid, once built, and the bots' tactics on it (built

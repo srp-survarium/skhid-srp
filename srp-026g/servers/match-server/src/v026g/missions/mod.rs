@@ -5,6 +5,7 @@
 //! - [`bodies`]: when and where its people come into the match;
 //! - [`bots`]: what the server's bots, who play them, are told of them;
 //! - [`men_in_places`]: which of them has which place of the match;
+//! - [`lending`]: whose place goes to the next man;
 //! - [`entries`]: where one can come in while players are about;
 //! - [`unseen`]: what a player can see and where he can be soon;
 //! - [`cast`]: where each of a mission's people is when it begins, and where he comes in if the story brings him;
@@ -33,6 +34,7 @@ mod crowd;
 mod entries;
 mod folder;
 mod guard;
+mod lending;
 pub mod in_play;
 #[cfg(test)]
 pub(crate) mod meadow;
@@ -59,6 +61,7 @@ pub use crowd::{Crowd, Somebody};
 pub use entries::{APART, Field};
 pub use folder::{Missions, Refused};
 pub use guard::{Footing, Guards, OnGuard};
+pub use lending::Lending;
 pub use men_in_places::MenInPlaces;
 pub use posts::{PostTable, Posts, Stand};
 pub use relief::{Look as ReliefLook, Reliefs};

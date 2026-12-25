@@ -33,7 +33,7 @@ pub struct RollCall {
     pub every: Span,
 }
 
-/// Somebody of a mission's people. His body is his own for the whole of the match.
+/// Somebody of a mission's people. Which bodies he can have: [`crate::bodies`].
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Man<'a> {
     pub group: &'a Name,

@@ -620,6 +620,11 @@ impl Watch {
         Duration::from_secs_f32(self.draws.range(soonest, latest))
     }
 
+    /// A man of it comes in at this place.
+    pub(crate) fn is_joined_by(&mut self, man: Place) {
+        self.group.is_joined_by(man);
+    }
+
     pub(crate) fn group(&mut self) -> &mut Group {
         &mut self.group
     }

@@ -1,7 +1,7 @@
 //! When and where a mission's people come into the match, and what became of each.
 //!
-//! Each man has a body of his own from his entry to his death, and nobody else ever gets it. The men are told by their
-//! places in the mission's list ([`mission::cast::Cast::men`]).
+//! Each man has a body from his entry to his death. If the match has none for him he waits for a dead man's ([`super::lending`]). The men
+//! are told by their places in the mission's list ([`mission::cast::Cast::men`]).
 
 use std::collections::BTreeSet;
 use std::slice;
@@ -234,9 +234,16 @@ impl Bodies {
         })
     }
 
-    /// Who comes in now, to stand there at the time `enters`: only where no player could see it.
-    pub fn round(&mut self, field: &Field, enters: u32) -> Vec<Entry> {
-        self.let_in(enters, |bodies, man| bodies.comes_in(man, field))
+    /// Who comes in now, to stand there at the time `enters`: only where no player could see it. `has_place`: whether the match has a
+    /// body for this man.
+    pub fn round(&mut self, field: &Field, has_place: &dyn Fn(usize) -> bool, enters: u32) -> Vec<Entry> {
+        self.let_in(enters, |bodies, man| bodies.comes_in(man, field).filter(|_| has_place(man)))
+    }
+
+    /// Those who are wanted in the match now.
+    pub fn wanted(&self) -> impl Iterator<Item = usize> {
+        let members = self.0.iter().enumerate();
+        members.filter(|(_, member)| matches!(member.state, State::Looks { .. })).map(|(man, _)| man)
     }
 
     /// One after the other: nobody comes in where a man of the same round does.
@@ -569,7 +576,7 @@ mod tests {
                 sees: &|_, man| seen.contains(&man),
                 men: men.collect(),
             };
-            told(self.bodies.round(&field, self.now + 500))
+            told(self.bodies.round(&field, &|_| true, self.now + 500))
         }
     }
 

@@ -625,6 +625,7 @@ dependencies = [
 name = "mission"
 version = "0.1.0"
 dependencies = [
+ "match-place",
  "serde",
  "serde_json",
  "sha2",

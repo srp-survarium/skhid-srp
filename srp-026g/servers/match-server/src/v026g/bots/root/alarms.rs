@@ -58,6 +58,12 @@ impl Bots {
         self.watch_of(place).is_some_and(|(_, watch)| watch.counts_on(place))
     }
 
+    /// Whether a mate of the dead man at `place` lives who does not know of his death: he can still find him, or miss him.
+    pub(crate) fn is_still_to_be_found(&self, place: Place) -> bool {
+        let counted_on = self.watch_of(place).filter(|(_, watch)| watch.counts_on(place));
+        counted_on.is_some_and(|(bot, _)| self.living_mates(bot).next().is_some())
+    }
+
     /// The bot at `place`, if it is a man of a group on watch.
     fn watch_of(&self, place: Place) -> Option<(&Bot, &Watch)> {
         let bot = self.bots.get(place)?.as_ref()?;
@@ -86,12 +92,9 @@ impl Bots {
         Some(self.watch_of(place)?.1.was_alarmed())
     }
 
-    /// The group of the bot at `place` lives at a site with a bell, which hangs at `at`.
-    pub(crate) fn hang_the_bell(&mut self, place: Place, at: Vec3) {
-        let Some(bot) = &self.bots[place] else {
-            return;
-        };
-        let slot = self.sides.slot_of(bot.scope());
+    /// The group `scope` lives at a site with a bell, which hangs at `at`.
+    pub(crate) fn hang_the_bell(&mut self, scope: Scope, at: Vec3) {
+        let slot = self.sides.slot_of(scope);
         if let Some(watch) = self.sides.state_mut(slot).features.alert.as_mut() {
             watch.has_bell(Bell::at(at));
         }
