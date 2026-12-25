@@ -1223,3 +1223,29 @@ fn an_actor_of_a_scene_is_calm_until_the_scene_lets_him_go() {
         assert_eq!(state.direction(place(0)), None, "{over:?}");
     }
 }
+
+#[test]
+fn what_a_scene_had_an_actor_do_ends_when_he_is_released() {
+    let direct = Command::Direct { place: place(0), direction: Some(Direction::default()) };
+    let stow = Command::Stow { place: place(0), stowed: true };
+    let ways: [(&str, fn(&mut State)); 3] = [
+        ("the scene ends", |state| {
+            send(state, 3, Command::GoOn);
+        }),
+        ("he dies", |state| state.died(place(0))),
+        ("he leaves the match", |state| state.left(place(0), None)),
+    ];
+    for (way, over) in ways {
+        let mut state = State::EMPTY;
+        send(&mut state, 2, direct);
+        send(&mut state, 2, stow);
+        over(&mut state);
+        assert_eq!((state.direction(place(0)), state.stowed(place(0))), (None, false), "{way}");
+        assert_eq!(through_the_world(&state), state, "{way}");
+    }
+    // one who was no actor keeps what he was told: a body's gun stays away
+    let mut state = State::EMPTY;
+    send(&mut state, 2, stow);
+    send(&mut state, 3, Command::GoOn);
+    assert!(state.stowed(place(0)));
+}

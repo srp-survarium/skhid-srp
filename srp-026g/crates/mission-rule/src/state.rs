@@ -307,6 +307,7 @@ impl State {
                 self.jobs[at] = told_next(self.jobs[at], motion, tables, now)?;
             }
             Command::Stow { place, stowed } => self.stowed[usize::from(place.get())] = stowed,
+            Command::Direct { place, direction: None } => self.release_actor(place),
             Command::Direct { place, direction } => self.directed.tell(place, direction),
             Command::Teleport { place, to: None } => self.black_out(place, now),
             // each game moves the body
@@ -329,7 +330,7 @@ impl State {
             Command::Hold(view) => self.hold(tables, now, view)?,
             Command::GoOn => {
                 self.go_on(now);
-                self.directed = Directed::NOBODY;
+                self.release_actors();
             }
             Command::Guard(places) => self.guarded = places,
             Command::Music(cue) => self.cue_music(cue, now),
@@ -344,6 +345,22 @@ impl State {
             Command::Restart { nth, from } => self.restart(nth, from)?,
         }
         Ok(command)
+    }
+
+    /// The scene has no more use for the player at `place`: what it had his hands do ends, his gun is his again.
+    /// Nothing happens to one who is no actor.
+    fn release_actor(&mut self, place: Place) {
+        if self.directed.of(place).is_some() {
+            self.jobs[usize::from(place.get())] = None;
+            self.stowed[usize::from(place.get())] = false;
+            self.directed.tell(place, None);
+        }
+    }
+
+    fn release_actors(&mut self) {
+        for (place, _) in self.directed.0.into_iter().flatten() {
+            self.release_actor(place);
+        }
     }
 
     /// Both of the two begin their parts at `now`, or neither: each body has a life, is calm and has a row for his
@@ -433,8 +450,8 @@ impl State {
     /// rule.
     pub fn died(&mut self, place: Place) {
         self.thing.leaves(place);
+        self.release_actor(place);
         self.jobs[usize::from(place.get())] = None;
-        self.directed.tell(place, None);
         self.eases[usize::from(place.get())] = None;
         self.falls_silent(place);
         if let Some(body) = &mut self.bodies[usize::from(place.get())] {
@@ -473,6 +490,7 @@ impl State {
     /// left who lived there; none for a dead man.
     pub fn left(&mut self, place: Place, health: Option<Health>) {
         self.thing.leaves(place);
+        self.release_actor(place);
         self.falls_silent(place);
         let at = usize::from(place.get());
         if let Some(body) = self.bodies[at] {
