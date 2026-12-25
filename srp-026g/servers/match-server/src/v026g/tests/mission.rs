@@ -901,7 +901,8 @@ fn after_an_alarm_a_sites_men_have_other_posts() {
 }
 
 /// One man guards the lodge's door at the bridge, and the other sleeps inside. The lodge's one entry is behind the wall. He is not in the
-/// match while the lodge is calm, comes out there once the guard sees the player, and has a post outside when all is over.
+/// match while the lodge is calm, comes out there once the guard sees the player, and when all is over stands beside him at the door:
+/// guards stand in pairs, and the door's own spot is the first man's.
 #[test]
 fn a_man_who_sleeps_inside_comes_out_behind_the_wall_when_his_group_fights() {
     const BEHIND_THE_WALL: Position = Position { x: -8.0, y: 0.0, z: -20.0 };
@@ -930,8 +931,11 @@ fn a_man_who_sleeps_inside_comes_out_behind_the_wall_when_his_group_fights() {
     assert_eq!(life(&bench, 0, sleeper).map(|life| usize::from(life.point.get())), row_of_the_room);
 
     show_at(&mut bench, sleeper, BEHIND_THE_WALL);
-    let stands_by_the_door = |bench: &Bench| is_posted_at(bench, first + 1, (door.x, door.z));
+    // A spot beside a post is on the nearest ring round its point, 3 m from it.
+    let is_beside = |spot: Position| (APART..=3.5).contains(&(spot.x - door.x).hypot(spot.z - door.z));
+    let stands_by_the_door = |bench: &Bench| bench.game().post_of(first + 1).is_some_and(is_beside);
     assert!(bench.until(90_000, stands_by_the_door), "he has no post on guard");
+    assert!(is_posted_at(&bench, first, (door.x, door.z)), "the door is the first man's");
     bench.assert_no_faults();
 }
 
