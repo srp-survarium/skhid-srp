@@ -254,11 +254,12 @@ pub(super) fn start(_target: TargetRef, cx: &Ctx, rng: &mut Rng) -> State {
     // A round without stops is not offered.
     let round = given(cx).cloned().unwrap_or(Round { way: Vec::new(), order: Order::OneWay, behind: None });
     let nowhere = Stop { at: cx.me.feet, wait: None, looks: Vec::new() };
-    let stop = first(&round, cx).and_then(|first| first.stop).or_else(|| round.nearest(cx.me.feet));
-    let stop = stop.cloned().unwrap_or(nowhere);
+    let first = first(&round, cx);
+    let stop = first.as_ref().and_then(|first| first.stop).or_else(|| round.nearest(cx.me.feet));
+    let (stop, follows) = (stop.cloned().unwrap_or(nowhere), first.is_some());
     let mut numbers = rng.fork();
     let pass = Pass::begins(&round, &stop, &mut numbers);
-    State { round, numbers, pass, spot: stop.at, stop, does: Does::Walks }
+    State { round, numbers, pass, spot: spot_at(stop.at, follows, cx), stop, does: Does::Walks }
 }
 
 /// Another round can begin at the same stop, and be about the same target.
@@ -320,7 +321,7 @@ impl State {
     }
 
     fn sets_off(&mut self, stop: Stop, follows: bool, cx: &Ctx) {
-        self.spot = if follows { beside(stop.at, cx) } else { stop.at };
+        self.spot = spot_at(stop.at, follows, cx);
         (self.stop, self.does) = (stop, Does::Walks);
     }
 
@@ -355,6 +356,11 @@ impl State {
             }
         }
     }
+}
+
+/// Where a man stands `at` a stop. `follows`: he is the second man there.
+fn spot_at(at: Vec3, follows: bool, cx: &Ctx) -> Vec3 {
+    if follows { beside(at, cx) } else { at }
 }
 
 /// Where the second man stands while the first stands `at` a stop: to one side of the way there, or short of it, where he has a floor
@@ -447,9 +453,14 @@ mod tests {
     impl Yard {
         /// Each man begins at the round's first corner.
         fn new(rounds: Vec<Round>, seed: u64) -> Self {
+            Self::from(CORNERS[0], rounds, seed)
+        }
+
+        /// All of them come in at one place.
+        fn from(begins: Vec3, rounds: Vec<Round>, seed: u64) -> Self {
             let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
             for place in 0..rounds.len() {
-                s.bot(place, 0, CORNERS[0]);
+                s.bot(place, 0, begins);
             }
             let men = rounds.into_iter().enumerate().map(|(place, round)| {
                 let mut rng = Rng::new(seed + place as u64);
@@ -571,9 +582,13 @@ mod tests {
 
     /// Two men of one round, the second behind the first.
     fn pair(seed: u64) -> Yard {
+        pair_from(CORNERS[0], seed)
+    }
+
+    fn pair_from(begins: Vec3, seed: u64) -> Yard {
         let gap = Span { low: 1.0, high: 3.0 };
         let second = Round { behind: Some(Behind { first: 0, gap }), ..square(Order::EitherWay) };
-        Yard::new(vec![square(Order::EitherWay), second], seed)
+        Yard::from(begins, vec![square(Order::EitherWay), second], seed)
     }
 
     #[test]
@@ -596,6 +611,16 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn the_second_man_stands_beside_the_first_at_the_first_stop_too() {
+        // Nearer to the first corner than to any other, and far enough from it to be walked.
+        let mut yard = pair_from(Vec3::new(2.0, 0.0, 28.0), 1);
+        yard.runs(10);
+        let [first, second] = [0, 1].map(|place| yard.men[place].stays.first().expect("he is there"));
+        assert_eq!((first.corner, second.corner), (0, 0));
+        assert!(first.at.distance_xz(second.at) >= 0.8, "{first:?} {second:?}");
     }
 
     /// The first dies. The second does not go on before his group knows it.
