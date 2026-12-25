@@ -69,7 +69,7 @@ impl Bots {
         };
         let tuning = self.sides.match_wide();
         let access = Access { time: view.clock, side: None, objective: false };
-        let mut goes = |him: &'_ PlaceView, stop| finds_way(tactics, access, (him.feet, stop), &mut ground.ways);
+        let mut goes = |him: &'_ PlaceView, stop| finds_way(tactics, access, &self.features.press, (him.feet, stop), &mut ground.ways);
         // None: one of them finds no way there.
         let stretches: Vec<Option<Vec<Goer>>> =
             stops.iter().map(|&stop| goers.iter().map(|&him| Some(Goer::new(him, goes(him, stop)?, &tuning.kin))).collect()).collect();

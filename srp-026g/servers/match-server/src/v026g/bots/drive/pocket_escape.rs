@@ -29,7 +29,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
                 place: bot.place,
                 side: me.side,
                 feet: me.feet,
-                may_jump: bot.hits.hurt.may_jump(time),
+                may_jump: bot.may_leap() && bot.hits.hurt.may_jump(time),
                 grounded: bot.reckoning.footing == super::super::motor::Footing::Ground,
                 reach,
             },

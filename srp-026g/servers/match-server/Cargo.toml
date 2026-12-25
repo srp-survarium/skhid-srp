@@ -28,6 +28,8 @@ log = { workspace = true }
 serde = { workspace = true }
 # The maps the server's bots path on (`v026g::bots::maps`).
 mapdata = { path = "../../crates/mapdata" }
+# What a man on foot does not go (`v026g::bots::drive::on_foot`).
+on-foot = { path = "../../crates/on-foot" }
 # The shared cache of built bot maps (`v026g::bots::maps_cache`, `srp-build-maps`, the bench's grid cache).
 map-cache = { path = "../../crates/map-cache" }
 # SHA-256 of a replay file (`v026g::replay`): its sidecar, the updater's check.

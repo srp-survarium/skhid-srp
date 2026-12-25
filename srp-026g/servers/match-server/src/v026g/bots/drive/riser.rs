@@ -93,7 +93,7 @@ pub(super) fn riser_gait(
         }
         None => format!("sprint refused: keys {held:#x} held"),
     };
-    let may_jump = bot.hits.hurt.may_jump(time) && bot.effort.stamina.may_jump();
+    let may_jump = bot.may_leap() && bot.hits.hurt.may_jump(time) && bot.effort.stamina.may_jump();
     let refused = |no: &str| {
         Some(RiserStep::Refused {
             top,
