@@ -239,6 +239,7 @@ impl Value {
             TELEPORT => Some(Value::Code(Code::Teleport)),
             EASE => Some(Value::Code(Code::Ease)),
             PAIR => Some(Value::Code(Code::Pair)),
+            NIGHT_VISION => Some(Value::Code(Code::NightVision)),
             DATA..AFTER_DATA => Some(Value::Data(Bits::low(u32::from(byte - DATA)))),
             _ => None,
         }
@@ -275,6 +276,7 @@ impl Value {
             Value::Code(Code::Teleport) => TELEPORT,
             Value::Code(Code::Ease) => EASE,
             Value::Code(Code::Pair) => PAIR,
+            Value::Code(Code::NightVision) => NIGHT_VISION,
             Value::Data(bits) => DATA + bits.get(),
         }
     }
