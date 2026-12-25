@@ -395,6 +395,8 @@ mod tests {
         man.s.duty = Some(Duty::Carry(Carry {
             task: Task::Bring { to: HOME },
             takes_s: 3.0,
+            low: None,
+            high: None,
         }));
         assert!(!man.has_done_it(10_000));
         assert!(matches!(man.does_at(THING, 10_000).go, Go::To { at, .. } if at.distance_xz(HOME) <= 0.9));

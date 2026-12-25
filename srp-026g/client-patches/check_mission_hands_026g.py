@@ -7,8 +7,8 @@
 Requires Python `unicorn`. The man and the match are check_calm_walk_026g.py's and check_calm_hold_026g.py's; the
 renderer is check_artefact_carry_026g.py's.
 
-1. A man who was given a job plays its motion, calm or not, standing or crouched as the motion is; one who walks
-   does not.
+1. A man who was given a job plays its motion, calm or not; one who crouches in place or stands does, one who walks
+   does not. A job's motion is played whichever way it was made for: a player unties a man from where he holds him.
 2. Under a motion with the gun out of the picture both his hands and their fingers leave it, though he is not calm,
    and no clip's word calls them to it. They go back when the job is over.
 3. A man whose gun is put away has it out of the scene while he lives, and has it again when told.
@@ -69,9 +69,9 @@ def the_jobs(stock, games):
     games["tense", STANDS].plays(walk.STOOD)
     assert games["tense", STANDS].picks(True) == stock.picks(True)
     games["tense", SQUATS].plays(walk.STOOD)
-    assert games["tense", SQUATS].picks(False) == stock.picks(False)
-    print("ok: a man plays the motion of the job that he was given, calm or not, standing or crouched as it is; one who "
-          "walks does not")
+    held = games["tense", SQUATS].picks(False, time=60_000)[1]
+    assert set(held) == {"motion crouched 0 eye", "motion crouched 0 body"}, held
+    print("ok: a man plays the motion of the job that he was given, calm or not, in place; one who walks does not")
 
 
 def the_hands(tense, busy):
