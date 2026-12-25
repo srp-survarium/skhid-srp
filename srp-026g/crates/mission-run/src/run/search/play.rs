@@ -2,6 +2,7 @@
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -10,7 +11,7 @@ use mission::talk::Question;
 use mission::{Company, Drawn, Name, Played, Spot, Who};
 
 use super::men::{Gone, Men, man_of};
-use super::reads::{Remembered, changes_the_story};
+use super::reads::{Memory, Remembered, changes_the_story, only_shows_the_shown};
 use super::world::{Free, Odometer, Values};
 use super::{Move, Pick};
 use super::super::live::{self, Clock, ClockTime, Layer, RuleAt};
@@ -73,7 +74,7 @@ pub(super) struct Search {
     players: u8,
     values: Values,
     men: Men,
-    remembered: Remembered,
+    memory: Memory,
     pub found: Come,
 }
 
@@ -81,8 +82,8 @@ impl Search {
     pub fn new(mission: Arc<Drawn>, players: u8) -> Search {
         let values = Values::of(&mission, players);
         let men = Men::of(&mission, values.readings());
-        let remembered = Remembered::of(&mission);
-        Search { mission, players, values, men, remembered, found: Come::default() }
+        let memory = Memory::new(mission.clone());
+        Search { mission, players, values, men, memory, found: Come::default() }
     }
 
     pub fn mission(&self) -> &Drawn {
@@ -101,7 +102,8 @@ impl Search {
             let mut playing = Playing::new(run, None, &world, &mut self.found);
             playing.absorb(round);
             playing.settle();
-            places.insert(playing.place(&self.remembered));
+            let remembered = self.memory.with(&playing.run.state().tracks);
+            places.insert(playing.place(&remembered));
             if !odometer.borrow_mut().turn() {
                 return places.into_iter().collect();
             }
@@ -144,7 +146,8 @@ impl Search {
             };
             if is_made {
                 playing.settle();
-                places.insert(playing.place(&self.remembered));
+                let remembered = self.memory.with(&playing.run.state().tracks);
+                places.insert(playing.place(&remembered));
             }
             if !odometer.borrow_mut().turn() {
                 return places.into_iter().collect();
@@ -152,9 +155,10 @@ impl Search {
         }
     }
 
-    /// What can happen to the targets here: each that still stands may be damaged, and mended if it can be.
-    fn on_targets<'a>(&'a self, going: &'a Going) -> impl Iterator<Item = Move> + 'a {
-        let standing = going.lives.iter().filter(|(_, left)| **left > 0);
+    /// What can happen to the targets here: each that still stands and that something asks about may be damaged, and
+    /// mended if it can be. Harm that nothing asks about changes nothing.
+    fn on_targets<'a>(&'a self, going: &'a Going, remembered: Rc<Remembered>) -> impl Iterator<Item = Move> + 'a {
+        let standing = going.lives.iter().filter(move |(name, left)| **left > 0 && remembered.target(name));
         standing.flat_map(|(name, &left)| {
             let target = &self.mission.targets[name];
             let is_mended = target.mend.is_some() && left < target.lives;
@@ -164,15 +168,16 @@ impl Search {
     }
 
     /// What the world can do here.
-    pub fn moves(&self, going: &Going) -> Vec<Move> {
+    pub fn moves(&mut self, going: &Going) -> Vec<Move> {
+        let remembered = self.memory.with(&going.tracks);
         let gone = Gone { dead: &going.dead, unbrought: &going.unbrought };
         let mortal = self.men.mortal.iter().filter(|name| !gone.has(name));
         let mut moves = vec![Move::Passes];
         moves.extend(mortal.map(|name| Move::Dies(name.clone())));
-        moves.extend(self.on_targets(going));
+        moves.extend(self.on_targets(going, remembered.clone()));
         let unfound = self.mission.finds.iter().filter(|(name, _)| !going.found.contains(*name));
         // A search that nothing asks about changes nothing: it is as time that passes.
-        let unfound = unfound.filter(|(name, _)| self.remembered.stash(name));
+        let unfound = unfound.filter(|(name, _)| remembered.stash(name));
         moves.extend(unfound.map(|(name, find)| {
             Move::Comes(Happening::Use { spot: Spot::Thing(name.clone()), hold: Some(find.seconds) })
         }));
@@ -481,6 +486,7 @@ impl<'a> Playing<'a> {
         }
         let rules = live::rules(self.run.mission(), &state.stage, &state.tracks);
         let spent = rules.filter(|live| !matches!(live.rule.fires, Fires::Again(_)) && changes_the_story(&live.rule.steps, remembered.doors()));
+        let spent = spent.filter(|live| !only_shows_the_shown(&live.rule.steps, &state.tasks, remembered.doors()));
         let fired = spent.map(|live| live.at).filter(|rule| state.fired.contains_key(rule)).collect();
         Place::Going(Going {
             stage: state.stage.clone(),
@@ -488,7 +494,11 @@ impl<'a> Playing<'a> {
             fight_over: state.fight_over,
             facts: state.facts.clone(),
             tasks: state.tasks.clone(),
-            lives: state.lives.clone(),
+            // Lives that nothing asks about are all there, so that no two places differ by them.
+            lives: state.lives.iter().map(|(name, &left)| {
+                let asked = remembered.target(name);
+                (name.clone(), if asked { left } else { self.run.mission().targets[name].lives })
+            }).collect(),
             cut_radios: state.cut_radios.clone(),
             found: state.found.iter().filter(|find| remembered.stash(find)).cloned().collect(),
             thrown: state.thrown.clone(),

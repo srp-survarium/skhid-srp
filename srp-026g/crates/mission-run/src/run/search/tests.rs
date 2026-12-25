@@ -129,13 +129,13 @@ fn a_man_who_is_not_brought_yet_cannot_talk() {
     assert_eq!(shut(&search(&mission)), None);
 }
 
-/// A mission for one to three is searched with one player and with three.
+/// A mission for one to three is searched with one, two and three players.
 #[test]
-fn the_fewest_and_the_most_players_are_tried() {
-    let stage = "\n    on enter=bank if=\"humans() == 3\" {\n        win\n    }";
+fn every_number_of_players_is_tried() {
+    let stage = "\n    on enter=bank if=\"humans() != 2\" {\n        win\n    }";
     let report = found(&Bell { stages: &[("crossing", stage)], humans: Some((1, 3)), ..Bell::default() });
     let found: Vec<_> = report.ways.iter().map(|way| (way.players, way.shut.is_some())).collect();
-    assert_eq!(found, [(1, true), (3, false)]);
+    assert_eq!(found, [(1, false), (2, true), (3, false)]);
 }
 
 /// A mission whose one stage shows this many tasks beside its goal.

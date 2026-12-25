@@ -177,6 +177,26 @@ pub(crate) fn all<'a>(
 }
 
 impl Mission {
+    /// Every name that the story asks for outside this side track: in its stages, chapters, other tracks, clocks, talks,
+    /// scenes and tasks. What the cast, the map and the plans of the fights name is not the story's.
+    pub fn story_asks_beside(&self, track: &Name) -> BTreeSet<(NameKind, Name)> {
+        let mut asked = BTreeSet::new();
+        let mut note = |kind, name: &mut Name| {
+            asked.insert((kind, name.clone()));
+        };
+        let mut tracks = self.tracks.clone();
+        tracks.remove(track);
+        tracks.asks(&mut note);
+        self.stages.clone().asks(&mut note);
+        self.chapters.clone().asks(&mut note);
+        self.clocks.clone().asks(&mut note);
+        self.talks.clone().asks(&mut note);
+        self.scenes.clone().asks(&mut note);
+        self.cutscenes.clone().asks(&mut note);
+        self.objectives.clone().asks(&mut note);
+        asked
+    }
+
     /// What is counted under this name, if anything is.
     pub fn counted(&self, name: &Name) -> Option<Counted> {
         self.all_counted().remove(name)
