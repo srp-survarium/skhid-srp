@@ -1,7 +1,7 @@
 //! A man whose order is to carry a thing of the mission ([`Carry`]): he goes to where it is at hand, takes it, brings it where it
 //! is to be and puts it down. Of a low place he gets down to it; a desk or a shelf he reaches standing. Where it is at hand is one
-//! rule ([`mission::hand::is_at_hand`]) for the floor he makes for and for the moment he begins. Whether it is in his hands is the match's word, which changes what he is told to do; with full hands he
-//! neither fires nor runs, as whoever carries a battery.
+//! rule ([`mission::hand::is_at_hand`]) for the floor he makes for and for the moment he begins. Whether it is in his hands is the
+//! match's word, which changes what he is told to do; with full hands he neither fires nor runs, as whoever carries a battery.
 
 use super::at_stay::can_go;
 use super::crossfire::WALK_M_S;
