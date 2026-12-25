@@ -1010,3 +1010,57 @@ fn a_solo_humans_bot_match_keeps_accepted_actions_for_replay() {
     }));
     std::fs::remove_dir_all(dir).unwrap();
 }
+
+/// A player stands 10 m before the server's bot, in the middle of its view. In the worlds nobody moves or turns, so what it has turned
+/// since is how far it looks past him.
+#[test]
+fn the_servers_bot_raises_its_sights_and_shoots_at_an_enemy_before_it() {
+    use survarium::v026g::match_msgs::motion::Tail;
+    use survarium::v026g::match_msgs::players::PlayerState;
+
+    const AWAY_M: f32 = 10.0;
+    /// Half a man's width.
+    const HALF_M: f32 = 0.3;
+    let settings = Settings { maps: Some(walking_map()), ..Settings::default() };
+    let mut bench = Bench::with_driven_from_id(2, MAP_TDM, settings, &[1], 0x5EED_0001);
+    for (place, z) in [(1, 0.0), (0, AWAY_M)] {
+        let items = bench.untouched_items(place);
+        let sim = &mut bench.clients[0].sim;
+        sim.player_states[place] = Some(PlayerState {
+            current_index: 0,
+            target_index: 0,
+            pickup: weapon_pickup::Record::EMPTY,
+            items,
+            alive: true,
+            has_to_die: false,
+            look_pitch: 0.0,
+            rotation_y: 0.0,
+            actions_mask: 0,
+            effects: 0,
+        });
+        sim.player_tails[place] = Some(Tail {
+            time_ms: 0,
+            speed: 0.0,
+            health: 1.0,
+            inserted_time_ms: 100,
+            // The physics' frame mirrors z.
+            physics_position: Some([0.0, 0.9, -z]),
+            crouching: false,
+            sprinting: false,
+            recent_hits: Vec::new(),
+            leg_damage_ends: [None; 2],
+            leg_last_hits: [0; 2],
+        });
+    }
+    bench.join(0);
+    let fires = |input: &PlayerInput| input.actions & key::FIRE != 0;
+    let has_fired = |bench: &Bench| bench.clients[0].relays_of(1).iter().any(fires);
+    assert!(bench.until(40_000, has_fired), "it never fires");
+    let relays = bench.clients[0].relays_of(1);
+    let first = relays.iter().position(fires).expect("a shot");
+    assert!(relays[first].actions & key::AIM != 0, "it fires from the hip: {:?}", relays[first]);
+    let yaw = |input: &PlayerInput| crate::v026g::drive::half_value(u16::from_le_bytes([input.rotation[0], input.rotation[1]]));
+    // Those of the last world's second: at each world it finds itself as it stood.
+    let turned: f32 = relays[..=first].iter().rev().take(20).map(yaw).sum();
+    assert!(turned.abs() * AWAY_M < HALF_M, "it looks {turned} rad past him");
+}
