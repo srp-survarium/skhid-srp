@@ -6,6 +6,7 @@ package
    import flash.display.DisplayObjectContainer;
    import flash.display.Loader;
    import flash.display.Sprite;
+   import flash.display.Stage;
    import flash.display.StageAlign;
    import flash.display.StageScaleMode;
    import flash.events.Event;
@@ -60,6 +61,15 @@ package
             "Пройти мимо дозорного незаметно","Сохранить мачту целой","Освободить пленного",
             "Найти карты землемера"],died:"Проводник погиб"}
       };
+      // Names of two lines and more in the column, for the lists too long for it: the mission's own and optional.
+      private static const LONG_WORDS:Object = {
+         english:{own:"Carry the medicine over the old river bridge",extra:"Take the watchman on the water tower unnoticed",
+            why:"The camp heard you"},
+         ukrainian:{own:"Перенести ліки через старий міст над річкою",extra:"Непомітно зняти вартового на водонапірній вежі",
+            why:"Табір вас почув"},
+         russian:{own:"Перенести лекарства через старый мост над рекой",extra:"Незаметно снять часового на водонапорной башне",
+            why:"Лагерь вас услышал"}
+      };
       // The maps' rows the content build makes of the game data (movie.json derived): a check's build has none.
       // Level 1 by day and level 4 by day, their loading pictures (tables/survarium/rooms/LoadingPictures.tsv).
       private static const MAPS:Array = [{level:1,weather:1,name:"st_level_01_name",loading:0},
@@ -74,6 +84,7 @@ package
       private var asked:Array = [];
       private var failed:int = 0;
       private var words:Object = MISSION_WORDS.english;
+      private var language:String = "english";
       private var full:Object = FULL_WORDS.english;
       private var game:Object;
       // The map the drawn cases play on, by its folder.
@@ -143,6 +154,7 @@ package
       // from the table.
       private function speak(language:String) : void
       {
+         this.language = language;
          words = MISSION_WORDS[language] != null ? MISSION_WORDS[language] : MISSION_WORDS.english;
          full = FULL_WORDS[language] != null ? FULL_WORDS[language] : FULL_WORDS.english;
          game = GameText.DATA[language];
@@ -465,11 +477,64 @@ package
          }
       }
 
+      // `count` tasks with long names, the most a report has being 32, and the stashes: the mission's own first,
+      // the last but one of them lost the mission, then the optional ones, every second one lost with a reason.
+      private function tall(count:int) : Object
+      {
+         var long:Object = LONG_WORDS[language] != null ? LONG_WORDS[language] : LONG_WORDS.english;
+         var tasks:Array = [];
+         var own:int = count - int(count / 3);
+         for(var i:int = 1; i <= own; i++)
+         {
+            var dies:Boolean = i == own - 1;
+            tasks.push(task(i < own - 1 ? 1 : 0,dies ? 2 : 0,i + ". " + long.own,dies ? 4 : 0,dies ? full.died : ""));
+         }
+         for(i = own + 1; i <= count; i++)
+         {
+            tasks.push(task(i % 2 == 0 ? 2 : 1,1,i + ". " + long.extra,i % 2 == 0 ? 4 : 0,i % 2 == 0 ? long.why : ""));
+         }
+         return {head:[words.courier,map,"1","4",full.died,"1060","2","2","1","3"],tasks:tasks};
+      }
+
+      // The list that scrolls, null where the column holds it whole.
+      private function scroll() : Sprite
+      {
+         for(var i:int = 0; i < screen.mission.numChildren; i++)
+         {
+            var child:Sprite = screen.mission.getChildAt(i) as Sprite;
+            if(child != null && getQualifiedClassName(child) == "survarium.controls::MissionScroll") return child;
+         }
+         return null;
+      }
+
+      private function bar() : *
+      {
+         var list:Sprite = this.scroll();
+         return list.getChildAt(list.numChildren - 1);
+      }
+
+      private function wheel(delta:int) : void
+      {
+         this.scroll().dispatchEvent(new MouseEvent(MouseEvent.MOUSE_WHEEL,true,false,0,0,null,false,false,false,false,delta));
+      }
+
+      // The bar's last place: the wheel turned down until it moves no more.
+      private function end() : int
+      {
+         var bar:* = this.bar();
+         for(var i:int = 0; i < 40; i++)
+         {
+            this.wheel(-1);
+         }
+         return bar.position;
+      }
+
       private function draw(name:String) : void
       {
          var cases:Object = {fullwon:this.fullWon,fullmixed:this.fullMixed,fulllost:this.fullLost,won:this.won,lost:this.lost,more:this.many,long:this.long,under:this.under,
              undermany:this.underMany,donelost:this.doneLost,label:this.label,all:this.allFound,left:this.left,
-             mixed:this.mixedFound};
+             mixed:this.mixedFound,sixteen:function() : Object { return tall(16); },
+             sixteenend:function() : Object { return tall(16); }};
           // the won page, or the one with all found, with its found stashes opened
           var opened:Boolean = name == "opened" || name == "allopened" || name == "mixed";
           name = name == "opened" ? "won" : name == "allopened" ? "all" : name;
@@ -477,6 +542,10 @@ package
           // `team`: a match of teams that no side won, the game's own screen
           this.results(name == "won" || name == "more" || name == "all" || name == "mixed" || name == "fullwon"
              || name == "fullmixed",name == "team" ? 4 : 200);
+         if(name == "sixteenend")
+         {
+            this.bar().position = this.end();
+         }
          if(opened)
          {
             for each(var cover:Sprite in this.covers())
@@ -491,6 +560,10 @@ package
          for(var i:int = 0; i < box.numChildren; i++)
          {
             var child:DisplayObject = box.getChildAt(i);
+            if(!child.visible && !(child is TextField) || getQualifiedClassName(child) == "SrvScrollBarSkinned")
+            {
+               continue;
+            }
             if(child is TextField)
             {
                out.push(child);
@@ -566,6 +639,7 @@ package
                }
                wanted.push("3 / 3",stashes);
                this.expectWords(language + " " + name + ": all eleven rows in their order",wanted);
+               this.expect(language + " " + name + " fits without scrolling",this.scroll() == null);
                this.expect(language + " " + name + " is whole: " + this.faults().join("; "),this.faults().length == 0);
             }
          }
@@ -592,7 +666,12 @@ package
          var align:String = f.defaultTextFormat.align;
          var left:Number = align == "right" ? f.x + f.width - f.textWidth :
             align == "center" ? f.x + (f.width - f.textWidth) / 2 : f.x;
-         return new Rectangle(left,f.y + 2,f.textWidth,f.textHeight);
+         var top:Number = f.y + 2;
+         for(var box:DisplayObject = f.parent; box != null && !(box is Stage); box = box.parent)
+         {
+            if(getQualifiedClassName(box.parent) == "survarium.controls::MissionScroll") top += box.y;
+         }
+         return new Rectangle(left,top,f.textWidth,f.textHeight);
       }
 
       // No word cut in two, nothing past its box, no two texts over each other; says nothing when all is well.
@@ -683,15 +762,76 @@ package
          this.speak("english");
       }
 
+      // Lists too long for the column: every task stays, whole rows scroll by the wheel and the bar, the lost
+      // task is in sight at the opening, and nothing is drawn over the rest of the screen.
+      private function expectTall() : void
+      {
+         for each(var language:String in ["english","ukrainian","russian"])
+         {
+            this.speak(language);
+            for each(var count:int in [12,16,32])
+            {
+               var what:String = language + " " + count + " tasks";
+               report = this.tall(count);
+               this.results(false);
+               this.expect(what + ": scrolled",this.scroll() != null);
+               var bar:* = this.bar();
+               this.expect(what + ": the lost task is in sight at the opening",
+                  this.texts().indexOf(report.tasks[count - int(count / 3) - 2][4]) >= 0);
+               var seen:Object = {};
+               var found:Array = [];
+               bar.position = 0;
+               var last:int = this.end();
+               for(var at:int = 0; at <= last; at++)
+               {
+                  bar.position = at;
+                  for each(var word:String in this.texts())
+                  {
+                     seen[word] = true;
+                  }
+                  found = found.concat(this.faults());
+                  var room:Rectangle = bar.getBounds(screen);
+                  if(room.left < 578 || room.right > 596 || room.top < 270 || room.bottom > 556)
+                  {
+                     found.push("the bar out of its place " + room);
+                  }
+               }
+               var missing:Array = report.tasks.filter(function(one:Array, i:int, all:Array) : Boolean
+               {
+                  return !seen[one[4]];
+               });
+               this.expect(what + ": the wheel reaches every task and the stashes",missing.length == 0
+                  && seen[HarnessText.DATA[language].st_srp_results_stashes]);
+               this.expect(what + ": whole at every place: " + found.join("; "),found.length == 0);
+               this.expect(what + ": the reasons stay",seen[LONG_WORDS[language].why]);
+               this.wheel(1);
+               this.expect(what + ": the wheel turns back",bar.position == last - 1);
+               bar.position = bar.position - 40;
+               this.expect(what + ": the bar reaches the first row and the last",bar.position == 0
+                  && (bar.position = 40) == 40 && bar.position == last);
+            }
+         }
+         this.speak("english");
+         // a press that the game gives to what holds the bar is the thumb's
+         report = this.tall(16);
+         this.results(false);
+         var thumb:Rectangle = this.bar().thumb.getBounds(this.scroll());
+         this.scroll().dispatchEvent(new MouseEvent(MouseEvent.MOUSE_DOWN,true,false,thumb.x + thumb.width / 2,
+            thumb.y + thumb.height / 2));
+         this.expect("a press on the thumb given to the list drags it",this.bar().isDragging);
+         stage.dispatchEvent(new MouseEvent(MouseEvent.MOUSE_UP));
+         this.expect("and the release ends it",!this.bar().isDragging);
+      }
+
       private function check() : void
       {
          this.others();
          this.draw("more");
          this.expect("the screen asks for its match's report",asked.length == 1 && asked[0] == 4242);
-         this.expectWords("many tasks: the oldest done in one row, the two latest named, the optional ones after",
-            ["MISSION","Dead City","Objectives","12 more done","Go through the tunnels","Take the square",
-            "optional  3 / 5","Free the wounded scout","Hold the church","Find the stashes","Time","14:32",
-            "Restarts used","1 / 2"]);
+         this.expectWords("many tasks: every one named, the optional ones after",["MISSION","Dead City","Objectives",
+            "Find the camp","Errand 5","Go through the tunnels","Take the square","optional  3 / 5",
+            "Free the wounded scout","Hold the church"]);
+         this.expect("many tasks scroll, from the top",this.scroll() != null && this.bar().position == 0);
          this.expect("the stock parts a mission has no use for are away",!screen.iconsTeam2.visible && !screen.txAlly.visible
             && !screen.treasureItem.visible && screen.totalScore.visible);
          this.draw("won");
@@ -743,16 +883,15 @@ package
             "Find the scout","Get into Scar's camp","Walk Hawk to the church","Hawk died on the way","Hold the church",
             "1 / 3","Find the stashes","17:40","2 / 2"]);
          this.expectFull();
+         this.expectTall();
          this.draw("long");
-         this.expectWords("too long: the optional tasks kept, the lost task with its reason, and how many are left out",
-            ["Walk Hawk to the church","Hawk is dead","Free the wounded scout 1","Free the wounded scout 8","Time",
-            "1:02:05"]);
-         this.expect("too long: how many are left out is said",this.texts().some(
+         this.expectWords("too long: the lost task with its reason is in sight at the opening",
+            ["Walk Hawk to the church","Hawk is dead"]);
+         this.expect("too long: nothing is told in one row or left out",this.texts().every(
             function(word:String, i:int, all:Array) : Boolean
             {
-               return word.indexOf("and ") == 0 && word.indexOf(" more") > 0;
+               return word.indexOf(" more") < 0;
             }));
-         this.expect("lost optional tasks lose their reasons first",this.texts().indexOf("He left before you came") < 0);
          this.expect("no restarts row where the mission has none",this.texts().indexOf("Restarts used") < 0);
          this.draw("under");
          this.expectWords("no task lost it: the reason under the list, then the time",["Hold the church",

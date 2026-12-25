@@ -89,6 +89,10 @@ package survarium.controls
       private var _font:TextFormat;
       // Where the last list drawn ends: its next row's place.
       private var _end:Number;
+      // The last list's rows as drawn, from the top (MissionScroll), and which of them a list too long for the
+      // column opens on: -1 none.
+      private var _spans:Array;
+      private var _sought:int;
       // The sizes the list is drawn in, one of SIZES.
       private var _sizes:Object;
 
@@ -282,8 +286,8 @@ package survarium.controls
       }
 
       // A row a task, the mission's own first and the optional ones after them, each in the mission's order:
-      // {text, side, state, optional, extra, failed, reason, lost, tasks}, `optional` whether a failure of it is
-      // never red, `extra` whether it stands with the optional ones, `tasks` how many tasks the row stands for.
+      // {text, side, state, optional, extra, failed, reason, lost}, `optional` whether a failure of it is
+      // never red, `extra` whether it stands with the optional ones.
       private function taskRows() : Array
       {
          var rows:Array = [];
@@ -312,7 +316,7 @@ package survarium.controls
             }
             (optional ? extras : rows).push({text:task[4],side:side.join("  "),done:state == DONE && !lost,
                failed:state == FAILED || lost,begun:state == OPEN && counted > 0,optional:optional && !lost,
-               extra:optional,reason:reason,lost:lost,tasks:1});
+               extra:optional,reason:reason,lost:lost});
          }
          return rows.concat(extras);
       }
@@ -326,7 +330,7 @@ package survarium.controls
             return null;
          }
          return {text:LocalizationData.getName("st_srp_results_stashes"),side:found + " / " + total,done:found >= total,
-            failed:false,begun:found > 0,optional:false,extra:false,reason:"",lost:false,tasks:0};
+            failed:false,begun:found > 0,optional:false,extra:false,reason:"",lost:false};
       }
 
       private function reason(why:int, words:String) : String
@@ -347,148 +351,55 @@ package survarium.controls
          return "";
       }
 
-      // The list that fits. Every row, in the screen's own sizes, else in closer ones; then, in the closest,
-      // without the reasons of lost optional tasks; then the mission's done tasks in one row, the two latest still
-      // named; then all of them in that row; then as many rows as fit and "and N more", the task that lost the
-      // mission always among them and the optional ones kept before the mission's own.
+      // The list, every task in it: in the screen's own sizes, else in closer ones; then, in the closest, without
+      // the reasons of lost optional tasks, where that alone makes it fit; else the closest rows with every
+      // reason, scrolled inside the column (MissionScroll).
       private function fitted() : Sprite
       {
          var rows:Array = this.taskRows();
          var stashes:Object = this.stashRow();
-         var list:Sprite = null;
+         if(stashes != null)
+         {
+            rows.push(stashes);
+         }
          for each(var sizes:Object in SIZES)
          {
             _sizes = sizes;
-            list = this.list(rows,stashes,null);
-            if(list != null)
+            var list:Sprite = this.drawn(rows);
+            if(_end <= LAST_ROW_END)
             {
                return list;
             }
          }
-         for each(var row:Object in rows)
+         var bare:Sprite = this.drawn(rows.map(this.withoutOptionalReason));
+         if(_end <= LAST_ROW_END)
          {
-            if(row.optional)
-            {
-               row.reason = "";
-            }
+            return bare;
          }
-         var done:int = 0;
-         for each(row in rows)
-         {
-            done += this.folds(row) ? 1 : 0;
-         }
-         list = this.list(rows,stashes,null);
-         if(list == null && done >= 4)
-         {
-            list = this.list(this.fold(rows,done - 2,true),stashes,null);
-         }
-         if(list != null)
-         {
-            return list;
-         }
-         if(done >= 2)
-         {
-            rows = this.fold(rows,done,false);
-            list = this.list(rows,stashes,null);
-            if(list != null)
-            {
-               return list;
-            }
-         }
-         return this.shortened(rows,stashes);
+         list = this.drawn(rows);
+         return new MissionScroll(list,_spans,_sought,new Rectangle(COLUMN,FIRST_ROW,WIDTH,LAST_ROW_END - FIRST_ROW));
       }
 
-      // As many rows as fit, and "and N more".
-      private function shortened(rows:Array, stashes:Object) : Sprite
+      // A lost optional task's row without its reason, any other as it is.
+      private function withoutOptionalReason(row:Object, i:int, all:Array) : Object
       {
-         var shown:Array = [];
-         for each(var row:Object in rows)
+         if(!row.optional || row.reason == "")
          {
-            shown.push(row.lost);
+            return row;
          }
-         var order:Array = [];
-         for each(var extra:Boolean in [true,false])
+         var bare:Object = {};
+         for(var key:String in row)
          {
-            for(var i:int = 0; i < rows.length; i++)
-            {
-               if(!shown[i] && rows[i].extra == extra)
-               {
-                  order.push(i);
-               }
-            }
+            bare[key] = row[key];
          }
-         for each(var next:int in order)
-         {
-            shown[next] = true;
-            if(this.list(this.chosen(rows,shown),stashes,this.more(rows,shown)) == null)
-            {
-               shown[next] = false;
-               break;
-            }
-         }
-         var list:Sprite = this.list(this.chosen(rows,shown),stashes,this.more(rows,shown));
-         // Even the lost task alone too long for the column: it is drawn all the same.
-         return list != null ? list : this.drawn(this.chosen(rows,shown),this.more(rows,shown));
+         bare.reason = "";
+         return bare;
       }
 
-      // Whether a row may be told together with others: one of the mission's own tasks, done.
-      private function folds(row:Object) : Boolean
-      {
-         return row.done && !row.extra;
-      }
-
-      // The `count` oldest of the rows that fold as one, where the first of them stood; `others` whether some
-      // done ones are still named beside it.
-      private function fold(rows:Array, count:int, others:Boolean) : Array
-      {
-         var out:Array = [];
-         var taken:int = 0;
-         var told:String = others ? "st_srp_hud_tasks_more_done" : "st_srp_results_tasks_done";
-         for each(var row:Object in rows)
-         {
-            if(this.folds(row) && taken < count)
-            {
-               if(taken == 0)
-               {
-                  out.push({text:LocalizationData.format(told,count),side:"",done:true,failed:false,
-                     begun:false,optional:false,extra:false,reason:"",lost:false,tasks:count});
-               }
-               taken++;
-               continue;
-            }
-            out.push(row);
-         }
-         return out;
-      }
-
-      private function chosen(rows:Array, shown:Array) : Array
-      {
-         return rows.filter(function(row:Object, i:int, all:Array) : Boolean
-         {
-            return shown[i];
-         });
-      }
-
-      private function more(rows:Array, shown:Array) : String
-      {
-         var left:int = 0;
-         for(var i:int = 0; i < rows.length; i++)
-         {
-            left += shown[i] ? 0 : rows[i].tasks;
-         }
-         return left > 0 ? LocalizationData.format("st_srp_results_and_more",left) : null;
-      }
-
-      // The rows drawn, then the stashes and "and N more"; null when they are too long.
-      private function list(rows:Array, stashes:Object, more:String) : Sprite
-      {
-         var box:Sprite = this.drawn(stashes != null ? rows.concat([stashes]) : rows,more);
-         return _end <= LAST_ROW_END ? box : null;
-      }
-
-      // The rows, a thin line before the optional ones, "and N more" where some are left out, and why the
-      // mission was lost where no task is the one that lost it; `_end` where the next row would start.
-      private function drawn(rows:Array, more:String) : Sprite
+      // The rows, a thin line before the optional ones, and why the mission was lost where no task is the one
+      // that lost it, each in a box of its own (`_spans`, {box, top, bottom}); `_end` where the next row would
+      // start, `_sought` the row of the mission's own task that lost it or failed.
+      private function drawn(rows:Array) : Sprite
       {
          var box:Sprite = new Sprite();
          var y:Number = FIRST_ROW;
@@ -496,57 +407,72 @@ package survarium.controls
          var pitch:Number = tight ? _sizes.crowdedPitch : _sizes.pitch;
          var pad:Number = tight ? _sizes.crowdedPad : _sizes.pad;
          var own:Boolean = false;
+         var lost:Boolean = false;
+         _spans = [];
+         _sought = -1;
          for each(var row:Object in rows)
          {
+            var part:Sprite = this.span(box,y);
             if(row.extra && own)
             {
-               this.line(box,COLUMN,y + 1,WIDTH);
+               this.line(part,COLUMN,y + 1,WIDTH);
                y += 5;
             }
-            own = !row.extra && row.tasks > 0;
+            own = !row.extra;
             var red:Boolean = row.failed && !row.optional;
+            if(red && !row.extra && (_sought < 0 || row.lost && !lost))
+            {
+               _sought = _spans.length - 1;
+               lost = row.lost;
+            }
             var pale:Boolean = !row.done && !row.begun && !red;
             var room:Number = WIDTH - 30;
             if(row.side != "")
             {
-               var side:TextField = this.text(box,row.side,COLUMN,y + 2,WIDTH,_sizes.side,pale ? DIM : GREY,"right");
+               var side:TextField = this.text(part,row.side,COLUMN,y + 2,WIDTH,_sizes.side,pale ? DIM : GREY,"right");
                room -= side.textWidth + _sizes.beside;
             }
             var colour:uint = red ? RED : pale ? DIM : LIGHT;
-            var name:TextField = this.text(box,row.text,COLUMN + 30,y,room,_sizes.name,colour,"left",true,_sizes.leading);
+            var name:TextField = this.text(part,row.text,COLUMN + 30,y,room,_sizes.name,colour,"left",true,_sizes.leading);
             var label:Number = 0;
             // A word of the title would be cut beside the label: the title takes the column and the label
             // stands under it.
             if(row.side != "" && this.cutsAWord(name,row.text))
             {
-               box.removeChild(name);
-               name = this.text(box,row.text,COLUMN + 30,y,WIDTH - 30,_sizes.name,colour,"left",true,_sizes.leading);
+               part.removeChild(name);
+               name = this.text(part,row.text,COLUMN + 30,y,WIDTH - 30,_sizes.name,colour,"left",true,_sizes.leading);
                side.y = y + name.textHeight + 2;
                label = side.textHeight + 2;
             }
-            this.mark(box,y + 3,row);
+            this.mark(part,y + 3,row);
             y += Math.max(pitch,name.textHeight + label + pad);
             if(row.reason != "")
             {
-               var why:TextField = this.text(box,row.reason,COLUMN + 30,y - _sizes.whyUp,WIDTH - 30,_sizes.why,
+               var why:TextField = this.text(part,row.reason,COLUMN + 30,y - _sizes.whyUp,WIDTH - 30,_sizes.why,
                   red ? RED : DIM,"left",true,0);
                y += why.textHeight + _sizes.whyUnder;
             }
-         }
-         if(more != null)
-         {
-            var left:TextField = this.text(box,more,COLUMN + 30,y,WIDTH - 30,_sizes.name,GREY,"left",true);
-            y += left.textHeight + pad;
+            _spans[_spans.length - 1].bottom = y;
          }
          var below:String = this.under();
          if(below != "")
          {
             // the whole mission's, so at the list's left edge and a row apart from the tasks
-            var lost:TextField = this.text(box,below,COLUMN,y + 18,WIDTH,15,RED,"left",true,0);
-            y += 18 + lost.textHeight + 5;
+            var told:TextField = this.text(this.span(box,y),below,COLUMN,y + 18,WIDTH,15,RED,"left",true,0);
+            y += 18 + told.textHeight + 5;
+            _spans[_spans.length - 1].bottom = y;
          }
          _end = y;
          return box;
+      }
+
+      // The box of the row that starts at `top`.
+      private function span(list:Sprite, top:Number) : Sprite
+      {
+         var part:Sprite = new Sprite();
+         list.addChild(part);
+         _spans.push({box:part,top:top,bottom:top});
+         return part;
       }
 
       // Whether a word of `value` is wider than the field, which would break it in two.

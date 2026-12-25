@@ -4906,7 +4906,6 @@ st_srp_replay_title	Katso tallenne
 st_srp_replay_waiting	Odotettu: %1$s s.
 st_srp_reroll_description	Voit vaihtaa esineen minkä tahansa lisäominaisuuden niin monta kertaa kuin haluat. Valitset sitten yhden kolmesta satunnaisesta lisäominaisuudesta.
 st_srp_resolution_hint	Montako pikseliä peli piirtää.\n+ Suurempi: terävämpi kuva\n- Suurempi: vähemmän kuvia sekunnissa
-st_srp_results_and_more	ja vielä %1$s
 st_srp_results_easy	Helppo
 st_srp_results_hard	Vaikea
 st_srp_results_is_dead	%1$s on kuollut
@@ -4921,7 +4920,6 @@ st_srp_results_stash_open	Avaa
 st_srp_results_stashes	Etsi kätköt
 st_srp_results_stashes_box	Kätköt
 st_srp_results_stashes_found	%1$s / %2$s
-st_srp_results_tasks_done	Tehtäviä suoritettu: %1$s
 st_srp_results_time_out	Aika loppui
 st_srp_reticle_brighter_action	Lisää tähtäinkuvion kirkkautta
 st_srp_reticle_brightness	Kirkkaus
