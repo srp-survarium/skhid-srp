@@ -151,6 +151,32 @@ fn a_skip_does_what_the_rest_of_it_changes_without_its_lines() {
 }
 
 #[test]
+fn one_whose_actor_dies_while_it_waits_stops_and_is_not_done() {
+    let mut play = play();
+    goes_on_to(&mut play, 1.0);
+    play.world.dead.push(name("baker"));
+    goes_on_to(&mut play, 2.0);
+    assert_eq!((play.run.gathering(), play.fact("ended")), (None, 0));
+}
+
+#[test]
+fn on_dead_takes_the_story_to_its_stage_from_the_captions() {
+    let chat = CHAT.replace("actors baker", "actors baker\n    on-dead goto=after");
+    let bell = Bell {
+        head: "fact rung 0 min=0 max=99\nfact tolled 0 min=0 max=99\nfact ended 0 min=0 max=99",
+        stages: &[("low", STAGE), ("after", "on entered {\n        set rung 7\n    }\n    on enter=orchard {\n        win\n    }")],
+        cutscene: Some(("chat", &chat)),
+        ..Bell::default()
+    };
+    let mut play = Play::of(&bell);
+    gathered(&mut play, false);
+    goes_on_to(&mut play, 0.5);
+    play.world.dead.push(name("baker"));
+    goes_on_to(&mut play, 1.0);
+    assert_eq!((play.fact("rung"), play.fact("ended"), said(&play)), (7, 0, 1));
+}
+
+#[test]
 fn it_is_shown_once() {
     let mut play = play();
     gathered(&mut play, false);

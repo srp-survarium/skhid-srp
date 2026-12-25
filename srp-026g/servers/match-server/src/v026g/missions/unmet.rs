@@ -386,7 +386,7 @@ pub(super) fn without_effect(mission: &Mission) -> Vec<&'static str> {
         (talks_of_a_fight(mission), "the talks' `on-fight`"),
         (goes_by_a_trail(mission), "the order `carry`'s `trail=`: he goes by its `fallback=`"),
         (!mission.scenes.is_empty(), "the scenes' `on-fight`, `on-away`, `on-dead` and `heard=near`"),
-        (!mission.cutscenes.is_empty(), "the short scenes' `on-dead`, and `protect` while played as captions"),
+        (!mission.cutscenes.is_empty(), "the short scenes' `protect` while played as captions"),
     ];
     let said = said.into_iter().filter(|(is_said, _)| *is_said);
     said.map(|(_, what)| what).collect()

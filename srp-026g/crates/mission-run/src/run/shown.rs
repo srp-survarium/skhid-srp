@@ -8,12 +8,13 @@
 use std::collections::VecDeque;
 use std::time::Duration;
 
+use mission::condition::Reading;
 use mission::cutscene::{BLACK_FOR, Cutscene, OWN_FOR, Shot};
 use mission::story::{Deed, Step};
-use mission::{Name, Played};
+use mission::{Name, Played, Who};
 
 use super::live::Layer;
-use super::round::{Playing, Round};
+use super::round::{Playing, Round, Turn};
 use super::sequences::{Ahead, Next, Pace, Sequence, Time};
 use super::{Run, World};
 
@@ -93,6 +94,29 @@ impl<'a> Playing<'a> {
             }
         }
         self.state.sequences.push(sequence);
+    }
+
+    /// `on-dead`: a short scene of whose actors one is dead stops, wherever it has come to, and the story goes to the
+    /// stage that it names for that. Such a scene is not played to its end, and nothing hears it done.
+    pub(super) fn stop_scenes_of_the_dead(&mut self, now: Duration) {
+        let mission = self.mission;
+        let is_dead = |actor: &Name| self.world.number(&Reading::Killed(Who::Character(actor.clone()))) > 0.0;
+        let mut shown = self.state.sequences.iter().filter_map(Sequence::play);
+        let stopped = shown.find_map(|play| match play {
+            Played::Cutscene(name) if mission.cutscenes[name].actors.iter().any(is_dead) => Some(name.clone()),
+            _ => None,
+        });
+        let Some(name) = stopped else {
+            return;
+        };
+        let played = Played::Cutscene(name.clone());
+        self.state.sequences.retain(|sequence| sequence.play() != Some(&played));
+        // A short scene leaves nothing to put in order: only its parts are let go.
+        self.cut_play(&played).for_each(drop);
+        let goto = mission.cutscenes[&name].on_dead.as_ref().and_then(|dead| dead.goto.as_ref());
+        self.settle(goto.map(Turn::Goto), now);
+        // Another one may play, or the new stage may have shown one.
+        self.stop_scenes_of_the_dead(now);
     }
 
     /// The sequence at this place, which waits for the players, gets what it does: its shots if they have gathered, and

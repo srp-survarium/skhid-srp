@@ -157,6 +157,7 @@ impl<'a> Playing<'a> {
     /// Takes every step that has come by the story's time `now`.
     pub(super) fn run_sequences(&mut self, now: Duration, pace: Pace) {
         self.run_due(Time::Story(now), now, pace);
+        self.stop_scenes_of_the_dead(now);
     }
 
     /// Takes every step of the sequences of this time that has come. `story` is the story's time, by which its rules
