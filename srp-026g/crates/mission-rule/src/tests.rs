@@ -701,6 +701,8 @@ fn a_free_hand_is_called_back_before_the_motions_last_clip_ends() {
     assert_eq!(hand(once, plays, [2_699, 2_700]), [LeftHand::Free, LeftHand::OnTheWeapon]);
     assert_eq!(hand(held, plays, [1_999, 90_000]), [LeftHand::Free; 2], "its way in flows into what is held");
     assert_eq!(hand(held, ends, [5_499, 5_500]), [LeftHand::Free, LeftHand::OnTheWeapon]);
+    let crouched = Motion { during: During::Crouches, ..once };
+    assert_eq!(hand(crouched, plays, [2_700, 2_999]), [LeftHand::Free; 2], "the game's own pick takes him then");
 }
 
 #[test]
