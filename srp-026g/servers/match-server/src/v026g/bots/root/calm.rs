@@ -3,6 +3,8 @@
 
 use std::time::Duration;
 
+use mission_rule::CalmPace;
+
 use super::super::alert::{Around, ArmSignal, Time};
 use super::super::drive::STANDS_MPS;
 use super::super::kin::forward;
@@ -12,10 +14,10 @@ use super::super::view::{MatchView, Place, PlaceView};
 use super::super::{Bot, Bots};
 
 impl Bots {
-    /// The bots whom the games show otherwise than they go from now on, each with whether he goes calmly now.
-    pub(crate) fn calm_to_tell(&self) -> Vec<(Place, bool)> {
-        let bots = self.bots.iter().flatten().map(|bot| (bot.place, self.goes_calmly(bot)));
-        let is_news = |&(place, calm): &(Place, bool)| self.tracker.body(place).is_some_and(|body| body.is_told_calm() != calm);
+    /// The bots whom the games show otherwise than they go from now on, each with how he goes calmly now, if he does.
+    pub(crate) fn calm_to_tell(&self) -> Vec<(Place, Option<CalmPace>)> {
+        let bots = self.bots.iter().flatten().map(|bot| (bot.place, self.calm_pace(bot)));
+        let is_news = |&(place, calm): &(Place, Option<CalmPace>)| self.tracker.body(place).is_some_and(|body| body.told_calm() != calm);
         bots.filter(is_news).collect()
     }
 
@@ -91,17 +93,17 @@ impl Bots {
         }
     }
 
-    /// A man of a group does as long as nothing worries them, a friend of the players while he is at ease, if he can with his
-    /// weapon.
-    fn goes_calmly(&self, bot: &Bot) -> bool {
+    /// A man of a group goes calmly as long as nothing worries them, a friend of the players while he is at ease, if he can
+    /// with his weapon. So far he walks: nobody has a reason to hurry yet.
+    fn calm_pace(&self, bot: &Bot) -> Option<CalmPace> {
         let of_a_group = self.sides.of(bot.scope()).features.alert.as_ref().is_some_and(|watch| watch.leaves_calm(&bot.features.alert));
         let is_calm = of_a_group || bot.features.alert.is_at_ease();
         let holds = || bot.weapon(&self.features.weapons, self.sides.tuning_of(bot.scope()));
-        is_calm && holds().is_some_and(suits_a_calm_man)
+        (is_calm && holds().is_some_and(suits_a_calm_man)).then_some(CalmPace::Walk)
     }
 
     /// The games have been told so of the bot at `place`, for the tick `from` and those after it.
-    pub(crate) fn tell_calm(&mut self, place: Place, from: u32, calm: bool) {
+    pub(crate) fn tell_calm(&mut self, place: Place, from: u32, calm: Option<CalmPace>) {
         self.tracker.tell_calm(place, from, calm);
     }
 }

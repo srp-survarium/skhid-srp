@@ -156,6 +156,30 @@ impl Verdict {
     }
 }
 
+/// How fast a calm body goes where it goes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CalmPace {
+    Walk,
+    /// As fast as a player walks.
+    Jog,
+}
+
+impl CalmPace {
+    /// The number of a calm command: 0 for a body that is not calm.
+    fn number(calm: Option<CalmPace>) -> u32 {
+        match calm {
+            None => 0,
+            Some(CalmPace::Walk) => 1,
+            Some(CalmPace::Jog) => 2,
+        }
+    }
+
+    /// None for a number that is no command's.
+    fn of_number(number: u32) -> Option<Option<CalmPace>> {
+        [None, Some(CalmPace::Walk), Some(CalmPace::Jog)].into_iter().find(|&calm| CalmPace::number(calm) == number)
+    }
+}
+
 /// What the server commands. Each sets a state, so one that comes again before anything else has
 /// happened changes nothing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -164,9 +188,9 @@ pub enum Command {
     /// leave is commanded once the games have played its leave: only then [`State::has`](crate::State::has) can tell
     /// two lives of the same rows apart.
     Spawn { place: Place, life: Life, comes: Comes },
-    /// Whether the body at `place` walks calmly: in the life it lives or, while it is dead, in its
+    /// How the body at `place` goes while it is calm; none: it is not. In the life it lives or, while it is dead, in its
     /// next.
-    Calm { place: Place, calm: bool },
+    Calm { place: Place, calm: Option<CalmPace> },
     /// The mission is over.
     End(Verdict),
     /// The fighting is over, before the mission is: from now on no clock and no key kills a player. That nobody is harmed
@@ -240,10 +264,10 @@ impl Command {
                 matches!(earlier, Command::Spawn { place: of, .. } if of == place)
             }
             // only a calm man plays a motion
-            Command::Calm { place, calm: false } => {
+            Command::Calm { place, calm: None } => {
                 matches!(earlier, Command::Calm { place: of, .. } | Command::Motion { place: of, .. } if of == place)
             }
-            Command::Calm { place, calm: true } => {
+            Command::Calm { place, calm: Some(_) } => {
                 matches!(earlier, Command::Calm { place: of, .. } if of == place)
             }
             Command::End(_) => matches!(earlier, Command::End(_)),
@@ -275,7 +299,7 @@ impl Command {
                 )
             }
             Command::Calm { place, calm } => {
-                let bits = u32::from(place.get()) | u32::from(calm) << PLACE_BITS;
+                let bits = u32::from(place.get()) | CalmPace::number(calm) << PLACE_BITS;
                 (Code::Calm, Payload(bits))
             }
             Command::End(verdict) => (Code::End, Payload(u32::from(verdict.number()))),
@@ -316,7 +340,7 @@ impl Command {
             }
             Code::Calm => Some(Command::Calm {
                 place: place?,
-                calm: bits >> PLACE_BITS != 0,
+                calm: CalmPace::of_number(bits >> PLACE_BITS)?,
             }),
             Code::End => Verdict::of(bits as u8).map(Command::End),
             Code::FightEnded => (bits == 0).then_some(Command::FightEnded),

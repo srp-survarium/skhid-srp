@@ -667,7 +667,7 @@ fn a_man_whom_a_player_would_see_come_comes_in_elsewhere_and_walks_to_his_place(
 fn calm_and_commands(bench: &Bench, body: u8) -> (bool, u8) {
     let rule = bench.clients[0].sim.mission_at(bench.clock());
     let place = Place::new(body).expect("a place");
-    (rule.calm(place), rule.commands_done(place))
+    (rule.calm(place).is_some(), rule.commands_done(place))
 }
 
 /// A man of the hostile side who is not posted on guard goes calmly until he notices a player, and the games are told each once. The player is dead before

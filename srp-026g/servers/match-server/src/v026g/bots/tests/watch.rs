@@ -5,6 +5,7 @@ use std::time::Duration;
 use mission::Span;
 use mission::map::Round as Order;
 use mission::words::{Alarm, Alert, Bark, Bracket};
+use mission_rule::CalmPace;
 use survarium::v026g::loadouts::{BotEquipment, BotRole, BotTier, RusherKits, bot_profile};
 use survarium::v026g::match_msgs::{PlayerInput, WireTime};
 
@@ -28,6 +29,8 @@ mod guided;
 const PLAYER: Place = 0;
 /// He looks at the player, 20 m away.
 const GUARD: Place = 1;
+/// How the games have a calm man go.
+const WALKS: Option<CalmPace> = Some(CalmPace::Walk);
 /// Nine metres from the guard, he looks at the wall.
 const MATE: Place = 2;
 /// He looks away from all of them, on the other side of the wall.
@@ -516,7 +519,7 @@ fn a_friend_goes_calmly_while_everybody_stands_and_nobody_fights() {
 /// His group is on guard as he comes in, before any man of it has thought, and not before that.
 #[test]
 fn nobody_goes_calmly_in_a_group_with_a_man_posted_on_guard() {
-    for (starts_wary, go) in [(false, vec![(GUARD, true), (MATE, true), (FAR, true)]), (true, vec![])] {
+    for (starts_wary, go) in [(false, vec![(GUARD, WALKS), (MATE, WALKS), (FAR, WALKS)]), (true, vec![])] {
         let mut game = Match::with_player_at(HIDDEN);
         game.bots.set_kind(FAR, Kind { starts_wary, ..Kind::ANY_MAN });
         assert_eq!(game.bots.calm_to_tell().len(), 3);
@@ -1152,7 +1155,7 @@ fn a_man_on_the_way_to_his_post_is_not_held_by_how_far_he_leaves_it() {
 #[test]
 fn nobody_fires_whom_the_games_still_show_calm() {
     let mut game = Match::with_player_at(IN_SIGHT);
-    game.bots.tell_calm(GUARD, 0, true);
+    game.bots.tell_calm(GUARD, 0, WALKS);
     while game.level(GUARD) != Alert::Fighting {
         game.step(GUARD);
         assert!(game.clock < 8_000, "he does not see the player");
@@ -1161,7 +1164,7 @@ fn nobody_fires_whom_the_games_still_show_calm() {
     while game.clock < told + 1_500 {
         assert_eq!(game.step(GUARD) & key::FIRE, 0, "at {} ms", game.clock);
     }
-    game.bots.tell_calm(GUARD, game.clock + 500, false);
+    game.bots.tell_calm(GUARD, game.clock + 500, None);
     while game.step(GUARD) & key::FIRE == 0 {
         assert!(game.clock < told + 4_000, "he does not fire");
     }
@@ -1174,12 +1177,12 @@ fn a_calm_man_goes_calmly_but_not_with_a_pistol() {
     for (man, item) in [(GUARD, "ak_74m"), (MATE, "tt_33"), (FAR, "ak_74m")] {
         game.holds(man, item);
     }
-    assert_eq!(game.bots.calm_to_tell(), [(GUARD, true), (FAR, true)]);
-    game.bots.tell_calm(GUARD, 400, true);
-    game.bots.tell_calm(FAR, 400, true);
+    assert_eq!(game.bots.calm_to_tell(), [(GUARD, WALKS), (FAR, WALKS)]);
+    game.bots.tell_calm(GUARD, 400, WALKS);
+    game.bots.tell_calm(FAR, 400, WALKS);
     assert_eq!(game.bots.calm_to_tell(), []);
     game.holds(FAR, "tt_33");
-    assert_eq!(game.bots.calm_to_tell(), [(FAR, false)]);
+    assert_eq!(game.bots.calm_to_tell(), [(FAR, None)]);
 }
 
 /// He falls 9 m behind the guard's back, to a gun that nobody hears. For his group he is at his post until the guard turns and finds him:

@@ -2,7 +2,7 @@
 //!
 //! The mission's rule says who is calm. While he stands or walks forward with his sights down, the
 //! game's own pick of his clips takes them from the calm list instead of his weapon's: he stands,
-//! sets off, walks, stops (the crate calm-walk says which). Where he would stand he plays the motion that
+//! sets off, walks, stops, or jogs if the rule says so (the crate calm-walk says which). Where he would stand he plays the motion that
 //! the rule has him play, from the list of motions. With his sights up, firing, crouched,
 //! sprinting or going another way he moves as any man.
 //!
@@ -34,12 +34,14 @@ pub fn on_run_clips(ctx: &mut Context<'_>) -> Flow<NoExit> {
 fn picked(picked: Option<Picked<'_>>) {
     let Some(picked) = picked else { return };
     let thread = picked.thread();
-    if !mission_rule::calm(thread, picked.place()) {
+    let pace = mission_rule::calm(thread, picked.place());
+    if pace.is_none() {
         return;
     }
     if let Some(lists) = calm_clips::lists(thread) {
         let motion = motion(thread, picked.place(), picked.time());
-        let pick = next(picked.doing(), picked.plays(lists, motion), motion);
+        let doing = picked.doing().at(pace);
+        let pick = next(doing, picked.plays(doing, lists, motion), motion);
         picked.take(lists, pick);
     }
 }
@@ -81,8 +83,9 @@ pub fn on_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let thread = ctx.thread();
     let Some(lists) = calm_clips::lists(thread) else { return Flow::Continue };
     if let Some(ticked) = Ticked::at(ctx) {
-        let (calm, motion) = (mission_rule::calm(thread, ticked.place()), motion(thread, ticked.place(), ticked.time()));
-        if outdated(calm, ticked.doing(), ticked.plays(lists, motion), motion) {
+        let (pace, motion) = (mission_rule::calm(thread, ticked.place()), motion(thread, ticked.place(), ticked.time()));
+        let doing = ticked.doing().at(pace);
+        if outdated(pace.is_some(), doing, ticked.plays(doing, lists, motion), motion) {
             ticked.pick_again();
         }
     }
