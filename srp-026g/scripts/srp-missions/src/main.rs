@@ -7,6 +7,7 @@ mod given;
 mod proof;
 mod reach;
 mod refusal;
+mod translated;
 mod walked;
 
 use std::path::PathBuf;
@@ -33,6 +34,11 @@ enum Command {
         /// Where the compiled mission is written.
         #[arg(long, value_name = "FILE")]
         out: Option<PathBuf>,
+    },
+    /// Writes the tables of translations of a mission and of the shared files anew: a row for each line that players read.
+    Texts {
+        #[command(flatten)]
+        given: Given,
     },
     /// Tells which places of a mission people cannot come to on its map, or cannot stay at, and which legs of its routes nobody walks.
     Reach {
@@ -72,6 +78,7 @@ fn run(command: &Command) -> Result<String, Refusal> {
                 head.name, head.version, mission.sources
             ))
         }
+        Command::Texts { given } => translated::write(given),
         Command::Reach { given, grid, map } => {
             let (head, remarks) = reach::reach(given, grid, map)?;
             let good = format!("{} version {}: people can come to every place where it needs them", head.name, head.version);
