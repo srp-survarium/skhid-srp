@@ -51,7 +51,7 @@ CLIENT_GAME, RENDERER_FIELD, SCENE_RENDERER_FIELD = 0x9C, 0x5360, 0x200064
 RESULTS, FUNCTION = squad.SCRATCH + 0x3000, squad.SCRATCH + 0x3400
 OURS, OURS_SIZE = 0x37000000, 0x300000     # the game, its renderers and the models
 PAPERS, PASS, KEY, STARTS_SECOND = 1, 2, 3, 0x80
-LAMP, FIRE, SMOKES = 6, 7, 8
+LAMP, FIRE, SMOKES = 8, 9, 10
 # Each row's point and kind (mission_rule::tables). The last is there only once the server turns it.
 ROWS = ((0, PAPERS), (1, PASS), (1, KEY), (0, KEY | STARTS_SECOND))
 NAMES = ("papers", "pass", "key", "key")

@@ -44,9 +44,9 @@ impl SceneryKind {
             SceneryKind::Papers => 1,
             SceneryKind::Pass => 2,
             SceneryKind::Key => 3,
-            SceneryKind::Lamp => 6,
-            SceneryKind::Fire => 7,
-            SceneryKind::Smoke => 8,
+            SceneryKind::Lamp => 8,
+            SceneryKind::Fire => 9,
+            SceneryKind::Smoke => 10,
         }
     }
 
