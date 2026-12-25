@@ -6,6 +6,8 @@ use mission::words::{Alarm, Alert, Bark, Bracket};
 use survarium::v026g::match_msgs::{PlayerInput, WireTime};
 
 use super::alert::{Event, Kind, Known, Noise, Shot, Sign, SignKind, Time, Where};
+use super::geom::yaw_to;
+use super::kin::wrap;
 use super::objective::{Mode, TeamMode};
 use super::plays::duty::{Duty, Told};
 use super::plays::lead::{How, Keeps, Lead};
@@ -480,6 +482,31 @@ fn a_group_with_a_man_posted_on_guard_is_wary_from_the_start() {
     game.bots.set_kind(FAR, Kind { starts_wary: true, ..Kind::ANY_MAN });
     game.until(2_000);
     assert_eq!([GUARD, MATE, FAR].map(|man| game.level(man)), [Alert::Wary; 3]);
+}
+
+/// A friend of the players is calm when everybody has stood for a while, and no more as soon as a player fires.
+#[test]
+fn a_friend_goes_calmly_while_everybody_stands_and_nobody_fights() {
+    let mut game = Setup { friend: Some(MATE), ..Setup::with_player_at([12.0, 10.0]) }.begins();
+    game.bots.set_kind(MATE, FIRES_WITH_PLAYERS);
+    for man in [GUARD, FAR] {
+        game.stands_at(man, at([78.0, 1.0]));
+        game.bots.give_duty(man, Some(Duty::Post(Post { at: at([78.0, 1.0]), looks: vec![at([79.0, 1.0])] })));
+    }
+    let calm = |game: &Match| game.bots.calm_to_tell().contains(&(MATE, true));
+    game.until(1_000);
+    assert!(!calm(&game), "they have only just stopped");
+    game.until(5_000);
+    assert!(calm(&game));
+    // He turns to who talks to him.
+    game.bots.talks_with(Some((MATE, PLAYER)));
+    game.until(game.clock + 2_000);
+    let [man, talker] = [MATE, PLAYER].map(|place| game.game.bodies[place].feet);
+    assert!(wrap(yaw_to(man, talker) - game.game.bodies[MATE].yaw).abs() < 0.2);
+    game.bots.tell_calm(MATE, game.game.tick, true);
+    game.player_fires(240.0);
+    game.until(game.clock + 500);
+    assert!(game.bots.calm_to_tell().contains(&(MATE, false)), "a player beside him has fired");
 }
 
 /// His group is on guard before any man of it has thought.

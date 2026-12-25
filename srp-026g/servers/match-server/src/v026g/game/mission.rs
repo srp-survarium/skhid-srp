@@ -777,6 +777,17 @@ impl Game {
         });
     }
 
+    /// The man with whom a talk is held turns to who talks with him.
+    pub(super) fn turn_to_the_talker(&mut self, talk: Option<(Name, usize)>) {
+        let held = talk.and_then(|(man, player)| {
+            let people = self.own.people()?;
+            Some((people.men.place_of(people.mission.cast.man(&man))?, player))
+        });
+        if let Some(walkers) = self.walkers.as_mut() {
+            walkers.bots.talks_with(held);
+        }
+    }
+
     /// Tells the games how the mission has ended, and nothing else any more. The match is over when they have shown it for a
     /// while: by this server's clock, whatever their worlds say, for one that is not believed would hold the end up.
     pub(super) fn end_mission(&mut self, verdict: Verdict, now: Instant) {

@@ -42,6 +42,13 @@ impl Bots {
         }
     }
 
+    /// `held`: the bot with whom a player talks, and that player, by their places. Every other bot talks with nobody.
+    pub(crate) fn talks_with(&mut self, held: Option<(Place, Place)>) {
+        for bot in self.bots.iter_mut().flatten() {
+            bot.features.alert.talks_with = held.filter(|&(man, _)| man == bot.place).map(|(_, player)| player);
+        }
+    }
+
     /// A man of a group does as long as nothing worries them, a friend of the players while he is at ease, if he can with his
     /// weapon.
     fn goes_calmly(&self, bot: &Bot) -> bool {

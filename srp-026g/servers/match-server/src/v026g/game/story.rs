@@ -158,16 +158,20 @@ impl Game {
         if self.clock_start.is_none() || self.finished_at.is_some() || self.ending.is_some() {
             return;
         }
-        let played = self.with_story(|game, story| match story.course {
-            Course::Ended(_) => {
-                game.tell_end_again(now);
-                Ok(())
+        let played = self.with_story(|game, story| {
+            match story.course {
+                Course::Ended(_) => game.tell_end_again(now),
+                Course::Waits | Course::Runs { .. } => {
+                    let dues = game.look_for(story, now)?;
+                    dues.into_iter().for_each(|due| game.do_due(story, due, now));
+                }
             }
-            Course::Waits | Course::Runs { .. } => {
-                let dues = game.look_for(story, now)?;
-                dues.into_iter().for_each(|due| game.do_due(story, due, now));
-                Ok::<(), Unplayable>(())
-            }
+            let talk = match &story.course {
+                Course::Runs { play, .. } => play.talk(),
+                Course::Waits | Course::Ended(_) => None,
+            };
+            game.turn_to_the_talker(talk);
+            Ok::<(), Unplayable>(())
         });
         if let Some(Err(why)) = played {
             log::error!("Match {:#x}: its mission cannot be played, and nobody has won it: {why}", self.id);

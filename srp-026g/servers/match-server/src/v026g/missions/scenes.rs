@@ -220,6 +220,12 @@ impl Scenes {
         self.ended.clear();
     }
 
+    /// The open talk, if there is one, and one of the players who hear it.
+    pub fn held(&self) -> Option<(&Name, usize)> {
+        let open = self.open.as_ref()?;
+        Some((&open.name, *open.hearers.first()?))
+    }
+
     /// The talks that were held to their end since the last call: the story hears of them in its next round.
     pub fn ended(&mut self) -> Vec<Name> {
         std::mem::take(&mut self.ended)
