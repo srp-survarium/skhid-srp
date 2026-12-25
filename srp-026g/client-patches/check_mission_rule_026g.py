@@ -888,28 +888,30 @@ class Shown(Game):
     def __init__(self, exe, *entries):
         super().__init__(exe, *entries)
         self.emu.mem_map(ENGINE, 0x1000, UC_PROT_ALL)
-        self.emu.mem_map(SHOWN_PLAYERS, PLACES * KITS * SHOWN_SIZE, UC_PROT_ALL)
         self.emu.mem_map(CONTROLLERS, 0x10000, UC_PROT_ALL)
         for at, value in ((ENGINE_WORLD, ENGINE), (ENGINE + 0x2D0, respawn.UI_GAME),
                           (respawn.UI_GAME + 0x18 + 0x4D4C, respawn.CORE - 0x1F8),
                           (respawn.CLIENT + 0x1F1C48, blackout.OPTIONS - 0xC)):
             self.word(at, value)
-        for place in range(PLACES):
-            for kit in range(KITS):
-                number = place * KITS + kit
-                player = SHOWN_PLAYERS + number * SHOWN_SIZE
-                self.emu.mem_write(player, bytes(self.emu.mem_read(self.player(place, kit), PLAYER_SIZE)))
-                self.word(PLACES_FIRST + place * PLACE_SIZE + 4 * kit, player)
-                wrapper = CONTROLLERS + 8 * number
-                self.word(player + 0x494, wrapper)
-                self.word(wrapper, CONTROLLERS + 0x1000 + number - SIDES)
+        for number in range(PLACES * KITS):
+            wrapper = CONTROLLERS + 8 * number
+            self.word(self.player(*divmod(number, KITS)) + 0x494, wrapper)
+            self.word(wrapper, CONTROLLERS + 0x1000 + number - SIDES)
+
+    def _make_players(self):
+        self.emu.mem_map(SHOWN_PLAYERS, PLACES * KITS * SHOWN_SIZE, UC_PROT_ALL)
+        super()._make_players()
+
+    @staticmethod
+    def player(place, kit):
+        return SHOWN_PLAYERS + (place * KITS + kit) * SHOWN_SIZE
 
     def shown(self, place):
         """The team and the name by the place's record, and what each of its players keeps of them."""
         record = blackout.OPTIONS + place * OPTIONS_RECORD
         of_record = self.read(record + RECORD_TEAM), self.text(record + RECORD_NAME)
         of_players = [(self.emu.mem_read(CONTROLLERS + 0x1000 + place * KITS + kit, 1)[0],
-                       self.text(SHOWN_PLAYERS + (place * KITS + kit) * SHOWN_SIZE + 0xF4E4)) for kit in range(KITS)]
+                       self.text(self.player(place, kit) + 0xF4E4)) for kit in range(KITS)]
         return of_record, of_players
 
     def men_told(self):
