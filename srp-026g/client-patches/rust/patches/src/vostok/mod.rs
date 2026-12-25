@@ -85,6 +85,7 @@ pub mod lobby;
 pub mod lobby_camera;
 pub mod desk_menu;
 pub mod lobby_menu;
+mod drop_item;
 mod lobby_call;
 pub use game_bytes::GameBytes;
 pub use lobby_call::{LobbyCall, LobbyInventory, LobbyItem, Loadout, NotGiven, NotSent, WireName};

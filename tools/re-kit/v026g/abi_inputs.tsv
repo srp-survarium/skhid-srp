@@ -2336,6 +2336,10 @@ va	name	location	role	basis
 0x001edbf0	survarium::game::play_ui_sound	stack+4	UI sound byte ID	inferred
 0x001f0090	survarium::items_dictionary::item_by_id	EAX	items dictionary	inferred
 0x001f0090	survarium::items_dictionary::item_by_id	stack+4	item ID	inferred
+0x001f1350	survarium::inventory_item_descr::deserialize	EAX	the reader, its cursor at +4	observed
+0x001f1350	survarium::inventory_item_descr::deserialize	stack+4	the constructed record (an inventory_item_descr)	observed
+0x001f1350	survarium::inventory_item_descr::deserialize	stack+8	the items dictionary	observed
+0x001f1350	survarium::inventory_item_descr::deserialize	stack+12	brief (byte), 0 the lobby form	observed
 0x001f17c0	survarium::player::collision_transform	ECX	the player's collision_user subobject (player+118h)	observed
 0x001f1930	survarium::player::inflicted_damage_collector::serialize	EDI	damage_collector	inferred
 0x001f1930	survarium::player::inflicted_damage_collector::serialize	ESI	writer	inferred
@@ -2857,6 +2861,9 @@ va	name	location	role	basis
 0x0029ab20	survarium::lobby_menu::fill_match_statistic	stack+8	match summary	inferred
 0x0029ab20	survarium::lobby_menu::fill_match_statistic	stack+12	full player result	inferred
 0x0029ab20	survarium::lobby_menu::fill_match_statistic	stack+16	selected player index	inferred
+0x0029f140	survarium::lobby_menu::fill_victory_screen_drop_item	EAX	the read record (an inventory_item_descr)	observed
+0x0029f140	survarium::lobby_menu::fill_victory_screen_drop_item	EDI	the lobby menu	observed
+0x0029f140	survarium::lobby_menu::fill_victory_screen_drop_item	stack+4	rarity (byte)	observed
 0x002a6470	survarium::player_equipment_sound_effect::on_player_sound_event	ECX	player_equipment_sound_effect (+3Ch player, +44h toe positions set); subscribed to the clip event channel player_sound_events of the player's animation player (player+750h) at 0x29562D..0x295658	observed
 0x002a6470	survarium::player_equipment_sound_effect::on_player_sound_event	entry ESP+4	animation_callback_params& (+0 the animated object, must be the player; +10h time; byte +20h the channel domain value: 0 and 1 on_foot_step for one toe or the other, 2 0x2A6580 rustle by movement id, 3 0x2A6630, 4 0x2A66C0)	observed
 0x002a6470	survarium::player_equipment_sound_effect::on_player_sound_event	at 0x2A6475	[ECX+3Ch]->+120h, the player's world core: an event whose +10h time is at or before its maximum_time (+18FC4h, the newest tick simulated once) is dropped (0x2A6485..0x2A6493), so a re-simulated tick plays no event; none when +120h is 0 (patch 101 relaxes it for steps)	observed

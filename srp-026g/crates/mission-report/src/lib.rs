@@ -15,13 +15,17 @@ mod write;
 #[cfg(test)]
 mod tests;
 
-pub use read::{Report, Tasks};
+pub use read::{Items, Report, Tasks};
 pub use write::write;
 
 /// The message's type among the lobby's (`ServerId::MissionReport`).
 pub const MESSAGE: u8 = 0xA8;
 /// No message has more tasks.
 pub const MOST_TASKS: usize = 32;
+/// A mission has at most three stashes, so no message has more stash items: the results screen's box holds three.
+pub const MOST_ITEMS: usize = 3;
+/// No stash item is longer: the longest item the lobby writes, eight modifications and three upgrades, is 111 bytes.
+pub const MOST_ITEM: usize = 128;
 /// No message is longer: more than the longest the writer makes (about 17 KiB, every string at its longest), with room
 /// for later fields.
 pub const MOST_BYTES: usize = 20 * 1024;
@@ -129,4 +133,12 @@ const LOST_THE_MISSION: u8 = 2;
 pub struct Stashes {
     pub found: u8,
     pub total: u8,
+}
+
+/// What this player got from one found stash: the item as the lobby's messages write one (`0x98`'s, the server's
+/// `item_bytes`), which the game's own reader takes, and the rarity it is shown with.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct StashItem<'a> {
+    pub rarity: u8,
+    pub item: &'a [u8],
 }

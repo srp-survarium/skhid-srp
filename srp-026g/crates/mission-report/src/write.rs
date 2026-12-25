@@ -1,13 +1,25 @@
 //! The server's side: a report as bytes.
 
-use crate::{Head, LOST_THE_MISSION, MOST_TASKS, MOST_TEXT, OPTIONAL, STASHES, Stashes, TASKS, TIME, Task, Time, HEAD};
+use crate::{
+    HEAD, Head, LOST_THE_MISSION, MOST_ITEM, MOST_ITEMS, MOST_TASKS, MOST_TEXT, OPTIONAL, STASHES, StashItem, Stashes,
+    TASKS, TIME, Task, Time,
+};
 
 /// Where the bytes go.
 type Sink<'s> = dyn FnMut(&[u8]) + 's;
 
 /// The message's body, past its type ([`crate::MESSAGE`]), given to `out` piece by piece: what [`crate::Report::read`]
-/// takes. Tasks past [`MOST_TASKS`] are left out.
-pub fn write(match_id: u32, head: &Head, time: &Time, tasks: &[Task], stashes: Option<Stashes>, out: &mut Sink) {
+/// takes. Tasks past [`MOST_TASKS`] are left out. `items`: what the player got from the stashes, one of each found;
+/// an item past [`MOST_ITEMS`] or longer than [`MOST_ITEM`] is left out.
+pub fn write(
+    match_id: u32,
+    head: &Head,
+    time: &Time,
+    tasks: &[Task],
+    stashes: Option<Stashes>,
+    items: &[StashItem],
+    out: &mut Sink,
+) {
     out(&match_id.to_le_bytes());
     part(HEAD, out, &mut |out| {
         text(head.title, out);
@@ -29,7 +41,15 @@ pub fn write(match_id: u32, head: &Head, time: &Time, tasks: &[Task], stashes: O
         }
     });
     if let Some(stashes) = stashes {
-        part(STASHES, out, &mut |out| out(&[stashes.found, stashes.total]));
+        part(STASHES, out, &mut |out| {
+            out(&[stashes.found, stashes.total]);
+            for stash in items.iter().filter(|stash| stash.item.len() <= MOST_ITEM).take(MOST_ITEMS) {
+                sized(out, &mut |out| {
+                    out(&[stash.rarity]);
+                    out(stash.item);
+                });
+            }
+        });
     }
 }
 
