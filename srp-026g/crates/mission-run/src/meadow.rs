@@ -104,6 +104,8 @@ pub struct Bell<'a> {
     /// Side tracks, each a name and the lines of its block. The head says which run from the start.
     pub tracks: &'a [(&'a str, &'a str)],
     pub talk: Option<(&'a str, &'a str)>,
+    /// A scene in the world.
+    pub scene: Option<(&'a str, &'a str)>,
     pub chapter: Option<Chapter<'a>>,
     /// The lines of `remarks.kdl`; none: the mission has no such file.
     pub remarks: &'a str,
@@ -154,6 +156,9 @@ impl Bell<'_> {
         if let Some((name, lines)) = self.talk {
             let talk = format!("talk {name} with=baker {{{lines}\n}}");
             write(&format!("bell/talks/{name}.kdl"), &talk);
+        }
+        if let Some((name, lines)) = self.scene {
+            write(&format!("bell/scenes/{name}.kdl"), &format!("scene {name} {{{lines}\n}}"));
         }
         if !self.remarks.is_empty() {
             write("bell/remarks.kdl", self.remarks);
@@ -286,8 +291,18 @@ impl Play {
         Play::begin(bell.compiled())
     }
 
+    /// The same with these posts held, each by the man of this number.
+    pub fn with_posts(bell: &Bell, held: impl IntoIterator<Item = (&'static str, usize)>) -> Play {
+        let holders = held.into_iter().map(|(post, man)| (name(post), man)).collect();
+        let world = Meadow { holders, ..Meadow::default() };
+        Play::in_world(bell.compiled(), world)
+    }
+
     pub fn begin(mission: Mission) -> Play {
-        let world = Meadow::default();
+        Play::in_world(mission, Meadow::default())
+    }
+
+    fn in_world(mission: Mission, world: Meadow) -> Play {
         let begun = Run::begin(drawn(mission), &world);
         let (run, round) = begun.unwrap_or_else(|why| panic!("{why}"));
         Play { run, world, round }

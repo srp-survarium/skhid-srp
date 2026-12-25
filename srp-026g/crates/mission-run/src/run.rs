@@ -38,6 +38,8 @@ mod round;
 mod search;
 #[cfg(test)]
 mod sequence_tests;
+#[cfg(test)]
+mod played_tests;
 mod sequences;
 mod state;
 #[cfg(test)]
