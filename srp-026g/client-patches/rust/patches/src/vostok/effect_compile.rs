@@ -503,14 +503,14 @@ pub fn bind_bloom_gather(ctx: &Context<'_>) {
     }
 }
 
-/// Binds the frame's G-buffer (linear depth, normals, albedo) as the night
-/// vision's inputs.
+/// Binds the night vision's inputs: the frame's G-buffer (linear depth, normals,
+/// albedo) and the frame as it was before the sights' marks were drawn.
 pub fn bind_gbuffer(ctx: &Context<'_>, site: CompileSite) {
     let compiler = compiler(ctx, site);
     // SAFETY: the live effect compiler has begun this pass on the resource
     // thread; every name is static.
     unsafe {
-        for (slot, target) in [(c"t_position", c"$user$position"), (c"t_normal", c"$user$normal"), (c"t_diffuse", c"$user$albedo")] {
+        for (slot, target) in [(c"t_position", c"$user$position"), (c"t_normal", c"$user$normal"), (c"t_diffuse", c"$user$albedo"), (c"t_before_marks", c"$user$generic1")] {
             raw::engine_set_texture(Some(compiler), slot.as_ptr().cast(), target.as_ptr().cast(), 0, u32::MAX, 0, 1.0, 0);
         }
     }

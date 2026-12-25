@@ -136,6 +136,21 @@ impl<'t> Director<'t> {
 const EYES_MODES: [u32; 2] = [0, 4];
 
 impl Player<'_> {
+    /// Its picture is a magnified scope's: the weapon it holds is in the scope's view and its optic takes the
+    /// gun's body out of the scene (a red dot or a holographic sight leaves it in).
+    pub fn looks_through_a_scope(&self) -> bool {
+        // SAFETY: the player is alive for the hook; the held item read as a client weapon only after its vtable
+        // says so, its optic lives with it.
+        unsafe {
+            self.alive()
+                && self.this.held_item().is_some_and(|held| {
+                    read(held.vtable()) == raw::image::WEAPON_VTABLE
+                        && read(held.weapon().scope_view()) != 0
+                        && held.weapon().optics().is_some_and(|optics| read(optics.hide_weapon_on_aim()) != 0)
+                })
+        }
+    }
+
     /// It is seen aiming: it lives, the camera on it looks through its eyes and the weapon it holds is aimed. The
     /// same rule as Research's `aiming` (research_arena/src/lib.rs).
     pub fn aims_through_the_eyes(&self) -> bool {

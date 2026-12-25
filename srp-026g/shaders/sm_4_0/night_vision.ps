@@ -10,8 +10,10 @@
 // x: the tube's power, 0 to 1. y: the grain's seed, 0 to 1. z: the display level the average of the scene
 // is amplified to. w: the most the tube amplifies.
 float4 filmic_tonemap_packed_parameters_0;
-// x: the infrared lamp's strength. y: its range in metres. z: the tube edge's inner radius, in screen
-// heights. w: the phosphor, 0 green to 1 white-green.
+// x: the infrared lamp's strength. y: its range in metres. z: where the tube's edge begins to darken, as a
+// share of the way from the middle to a corner (the same shape at every aspect); 0 in a magnified scope's
+// view, which has its own dark edge: no edge of the tube then, and no lamp on the scope itself. w: the
+// phosphor, 0 green to 1 white-green.
 float4 filmic_tonemap_packed_parameters_1;
 float4 bloom_parameters;
 
@@ -21,6 +23,7 @@ Texture2D t_frame_luminance;
 Texture2D t_position;   // linear view depth in x
 Texture2D t_normal;     // Lambert azimuthal view-space normal
 Texture2D t_diffuse;    // gamma-encoded albedo
+Texture2D t_before_marks;   // t_frame_color before the sights' marks (a red dot, a reticle) were drawn
 
 SamplerState s_material1;
 
@@ -30,12 +33,19 @@ struct pixel_input {
 };
 
 static const float3 TUBE_SENSITIVITY = float3(0.45, 0.45, 0.10); // red and green over blue, as a GaAs cathode
-static const float3 PHOSPHOR_GREEN = float3(0.16, 1.00, 0.22);
+static const float3 PHOSPHOR_GREEN = float3(0.40, 1.00, 0.46);   // not a pure green: that hides detail
 static const float3 PHOSPHOR_WHITE = float3(0.60, 1.00, 0.78);
 static const float2 ASSUMED_TAN_HALF_FOV = float2(0.78, 0.44);   // only for the lamp's facing term
 static const float NEAR_FLOOR = 1.5;    // the first person's hands and gun are drawn at a compressed depth
 static const float HALO = 0.35;         // how much of the lamps' and fires' bloom is added
 static const float BLACK = 0.004;       // the tube's own dark signal, so nothing is pure black
+static const float SKY = 0.45;          // the sky against lit ground: the horizon is read by it
+static const float CEILING = 0.72;      // the most light the phosphor gives: fires keep their shape
+static const float CONTRAST = 0.55;     // how much of an S curve the picture gets
+static const float EDGE_WIDTH = 0.42;   // of the way to a corner, from the first darkening to the darkest
+static const float EDGE_DARKEST = 0.12; // what is left of the light there
+static const float MARK_FULL = 0.2;     // so much light added to the frame is a sight's mark in full
+static const float MARK_LEVEL = 1.0;    // over CEILING: a lit mark is brighter than anything the tube shows
 
 float3 view_normal(float2 packed) {
     float2 e = packed * 4.0 - 2.0;
@@ -46,6 +56,7 @@ float3 view_normal(float2 packed) {
 // The infrared lamp beside the tube: inverse-square-like falloff, a soft cone, lit by albedo and facing.
 float lamp_light(int3 pixel, float2 uv, float range) {
     float depth = t_position.Load(pixel).x;
+    if (depth <= 0.0) return 0.0;   // the sky: no surface to light
     float distance_m = max(depth, NEAR_FLOOR);
     float3 to_eye = -normalize(float3((uv - 0.5) * float2(2.0, -2.0) * ASSUMED_TAN_HALF_FOV, 1.0));
     float facing = max(dot(view_normal(t_normal.Load(pixel).xy), to_eye), 0.0);
@@ -81,6 +92,11 @@ float4 main(pixel_input input) : SV_TARGET {
     t_position.GetDimensions(width, height);
 
     float3 frame = max(t_frame_color.Load(pixel).rgb, 0.0);
+    float3 before = max(t_before_marks.Load(pixel).rgb, 0.0);
+    // what a sight's mark added to this pixel (a lit dot), and how much of it a dark line took away
+    float3 added = max(frame - before, 0.0);
+    float mark = saturate(max(added.r, max(added.g, added.b)) / MARK_FULL);
+    float uncovered = saturate((dot(frame, TUBE_SENSITIVITY) + 1e-5) / (dot(before, TUBE_SENSITIVITY) + 1e-5));
     float3 bloom = max(t_bloom_combine.SampleLevel(s_material1, uv, 0).rgb, 0.0);
     frame = lerp(frame, bloom, bloom_parameters.x);
 
@@ -90,25 +106,32 @@ float4 main(pixel_input input) : SV_TARGET {
 
     float signal = dot(frame, TUBE_SENSITIVITY) * gain;
     signal += dot(bloom, TUBE_SENSITIVITY) * HALO * min(gain, 8.0);
-    signal += lamp_light(pixel, uv, lamp_range) * lamp_strength * lerp(0.4, 1.0, saturate(gain / gain_max));
+    float lamp = lamp_light(pixel, uv, lamp_range) * lamp_strength * lerp(0.4, 1.0, saturate(gain / gain_max));
+    if (edge_inner <= 0.0) lamp *= smoothstep(1.5, 3.0, t_position.Load(pixel).x);   // not on the scope's own body
+    signal += lamp * uncovered;     // the G-buffer has no marks: a dark line stays dark under the lamp
+    if (t_position.Load(pixel).x <= 0.0) signal *= SKY;
 
     // a soft shoulder: lamps and fires fill the phosphor without washing the rest
-    float level = 1.0 - exp(-signal);
+    float level = CEILING * (1.0 - exp(-signal / CEILING));
 
     // grain in display space: stronger the more the tube amplifies, strongest in the shadows
     float2 cell = floor(input.position.xy / max(1.0, height / 720.0));
     float grain = hash(cell, seed) + hash(cell + 17.0, seed) - 1.0;
     float display = pow(abs(level), 1.0 / 2.2);
+    display = lerp(display, display * display * (3.0 - 2.0 * display), CONTRAST);
     float amount = (0.035 + 0.075 * sqrt(gain / gain_max)) * (1.0 - 0.6 * display);
     display = saturate(display + grain * amount);
 
     // the tube's edge
     float2 from_centre = (uv - 0.5) * float2(width / height, 1.0);
-    float edge = 1.0 - smoothstep(edge_inner, edge_inner + 0.30, length(from_centre));
-    display *= lerp(0.06, 1.0, edge);
+    float to_corner = length(from_centre) / length(float2(0.5 * width / height, 0.5));
+    float edge = edge_inner > 0.0 ? 1.0 - smoothstep(edge_inner, edge_inner + EDGE_WIDTH, to_corner) : 1.0;
+    display *= lerp(EDGE_DARKEST, 1.0, edge);
 
     float light = pow(abs(display), 2.2) * power + BLACK;
     float3 tint = lerp(PHOSPHOR_GREEN, PHOSPHOR_WHITE, white);
-    float3 colour = light * lerp(tint, float3(1.0, 1.0, 1.0), saturate(light - 0.55) * 0.6);
+    float3 colour = light * lerp(tint, float3(1.0, 1.0, 1.0), saturate(light - 0.55) * 0.3);
+    // a lit mark over all of it: no grain, edge or shoulder on it, and no halo of its own
+    colour = lerp(colour, lerp(tint, float3(1.0, 1.0, 1.0), 0.6) * MARK_LEVEL * power, mark);
     return float4(colour, 0.0);
 }

@@ -30,10 +30,26 @@ enum Heard {
 static SOUNDS: Lock<Heard> = Lock::new(Heard::Unasked);
 static GOGGLES: GameCell<ThisMatch<Goggles>> = GameCell::new(ThisMatch::NONE);
 /// What the render thread draws the frame with.
-static DRAWN: Lock<Option<Tube>> = Lock::new(None);
+static DRAWN: Lock<Option<View>> = Lock::new(None);
 
-/// The tube's light in the frame being drawn: none while the goggles show nothing.
-pub fn drawn(thread: &Thread) -> Option<Tube> {
+/// What is behind the goggles.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Sight {
+    /// The eyes, over the gun or a red dot too.
+    Eyes,
+    /// A magnified scope's view, which has a dark edge of its own.
+    Scope,
+}
+
+/// The goggles' picture of one frame.
+#[derive(Clone, Copy)]
+pub struct View {
+    pub tube: Tube,
+    pub sight: Sight,
+}
+
+/// The goggles in the frame being drawn: none while they show nothing.
+pub fn drawn(thread: &Thread) -> Option<View> {
     DRAWN.with(thread, |drawn| *drawn)
 }
 
@@ -96,8 +112,10 @@ pub fn on_frame(ctx: &mut Context<'_>) -> Flow<NoExit> {
     GOGGLES.set(thread, ThisMatch::now(thread, worn));
     click(thread, Some(&world), heard);
     let has_eyes = !mission_scene::takes_camera(thread) && (playback == Playback::Replay || is_alive(&world));
-    let tube = picture(worn, has_eyes, now);
-    DRAWN.with(thread, |drawn| *drawn = tube);
+    let scoped = world.network_client().and_then(|client| client.local_player()).is_some_and(|player| player.looks_through_a_scope());
+    let sight = if scoped { Sight::Scope } else { Sight::Eyes };
+    let view = picture(worn, has_eyes, now).map(|tube| View { tube, sight });
+    DRAWN.with(thread, |drawn| *drawn = view);
     Flow::Continue
 }
 

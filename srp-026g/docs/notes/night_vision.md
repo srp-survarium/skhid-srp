@@ -31,6 +31,19 @@ them whenever the squad has them.
 
 The sound is the game's `weapons/show_hide_aimed_states/show_state`, asked for when a mission's match begins.
 
+## Sights
+
+- The marks (a red dot, a holographic reticle, a scope's cross) are drawn by patch 386 into the composed frame at
+  `postprocess.reticle`, before the blend, so the picture sees them. Intensified like the rest, a red dot would count
+  only in the red channel and drown against a lit wall. So just before the marks are drawn the frame is copied to
+  `$user$generic1` (a scratch nothing reads between there and the blend), and the difference tells the mark's pixels:
+  what a mark added is drawn at full light over grain, edge and shoulder, with no halo; where a mark darkened the
+  frame (a black line) the goggles' lamp is darkened as much, since the G-buffer does not know the mark.
+- A magnified scope's view (`weapon.scope_view` with an optic that hides the gun) has a dark edge of its own: the
+  tube's edge is not drawn then, and the lamp leaves what is nearer than 3 m, the scope's own body, unlit.
+- With post-processing off the blend does not run and there is no night vision picture at all. The stage's option
+  byte (opt+11Eh) is 1 by default; no setting of the game's menus is known to clear it.
+
 ## What the arms' motion needs (not built)
 
 `night_vision::PUT_ON` is the motion of the arms that brings the goggles to the eyes: its length, and the moment in
