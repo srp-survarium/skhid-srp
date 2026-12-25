@@ -1,6 +1,6 @@
 {
-  "form": 32,
-  "hash": "5939f8f03bd6b4c0154613118ef7e19b3770a98baee9b024874d6ec7b156390f",
+  "form": 35,
+  "hash": "16ba7216e948312cd04d91017b507c32be18213017c3cf9ea33a84cf8fd752b4",
   "mission": {
     "sources": "8e4bb835cce5ed3ab2de3ea8893753ab7df6733241e5bfccd0b6208cf9b46ed2",
     "head": {
@@ -1092,6 +1092,7 @@
         "spares": []
       }
     },
+    "targets": {},
     "objectives": {
       "find": {
         "order": 2,
@@ -1104,14 +1105,17 @@
     },
     "stages": {
       "crossing": {
+        "chapter": null,
         "goal": {
           "objective": "find",
           "marker": {
             "At": {
               "Point": "bridge"
             }
-          }
+          },
+          "timer": null
         },
+        "corpses": null,
         "rules": [
           {
             "line": 4,
@@ -1432,7 +1436,9 @@
         ]
       },
       "mill": {
+        "chapter": null,
         "goal": null,
+        "corpses": null,
         "rules": [
           {
             "line": 3,
@@ -1482,6 +1488,7 @@
         ]
       }
     },
+    "chapters": {},
     "talks": {
       "buy": {
         "with": "baker",

@@ -4922,6 +4922,7 @@ st_srp_reticle_size	Größe
 st_srp_reticle_size_action	Größe des Absehens ändern
 st_srp_reticle_switch	Beim Zielen Visier wechseln ({SCOPE_NEXT})
 st_srp_reticle_title	Absehen ändern:
+st_srp_rooms_accept	Annehmen
 st_srp_rooms_all	Alle
 st_srp_rooms_all_rooms	Alle Räume
 st_srp_rooms_any	Alle
@@ -4952,12 +4953,18 @@ st_srp_rooms_code_9	Bald Wartung.
 st_srp_rooms_code_label	Code
 st_srp_rooms_countdown	Start
 st_srp_rooms_create	Erstellen
+st_srp_rooms_decline	Ablehnen
 st_srp_rooms_enter_anyway	Trotzdem rein
 st_srp_rooms_enter_empty	In leeren Raum
 st_srp_rooms_exit	Abbrechen
 st_srp_rooms_experimental	exp.
+st_srp_rooms_free_place	Freier Platz
 st_srp_rooms_in_match	Läuft
 st_srp_rooms_in_queue	In der Warteschlange
+st_srp_rooms_invitation	Einladung
+st_srp_rooms_invite	Einladen
+st_srp_rooms_invited	Eingeladen
+st_srp_rooms_invites_you	%1$s lädt dich zu einer Mission ein
 st_srp_rooms_join	Beitreten
 st_srp_rooms_join_in	Ins Match in %1$s s, oder jetzt: Match beitreten
 st_srp_rooms_join_match	Match beitreten
@@ -4981,6 +4988,12 @@ st_srp_rooms_map_by_vote	Karte per Abstimmung
 st_srp_rooms_map_mode	Karte und Modus
 st_srp_rooms_maps	Karten
 st_srp_rooms_max	Max. Stufe
+st_srp_rooms_mission	Mission
+st_srp_rooms_mission_easy	Leicht
+st_srp_rooms_mission_hard	Schwer
+st_srp_rooms_mission_normal	Normal
+st_srp_rooms_mission_players	%1$s bis %2$s Spieler
+st_srp_rooms_mission_time	bis %1$s Minuten
 st_srp_rooms_modes	Modi
 st_srp_rooms_my_room	Mein Raum
 st_srp_rooms_name	Name
@@ -4990,6 +5003,7 @@ st_srp_rooms_need_pin	Gib eine 4-stellige PIN ein
 st_srp_rooms_new	Neuer Raum
 st_srp_rooms_next_map	Als Nächstes
 st_srp_rooms_next_match	nächstes Match
+st_srp_rooms_nobody_to_invite	Kein Freund und kein Teampartner ist in der Lobby
 st_srp_rooms_none	Noch keine Räume. Erstelle einen oder drücke Spielen.
 st_srp_rooms_none_no_play	Noch keine Räume. Erstelle einen.
 st_srp_rooms_none_quiet	Noch keine Räume.
@@ -5004,6 +5018,7 @@ st_srp_rooms_open	frei
 st_srp_rooms_open_slots	%1$s frei
 st_srp_rooms_owner_tag	Besitzer
 st_srp_rooms_part_bots	Mit Bots
+st_srp_rooms_part_mission	Missionen
 st_srp_rooms_part_open	Öffentliche Räume
 st_srp_rooms_part_pin	Mit PIN
 st_srp_rooms_pin	PIN

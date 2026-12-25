@@ -151,15 +151,16 @@ fn no_letters(sources: &Sources, game: &dyn GameData) -> Vec<FileFault> {
     let mut faults = Vec::new();
     for file in sources.files() {
         for (line, text) in shown_texts(file) {
-            faults.extend(lacks_letters(&text, game).map(|breach| file.fault(line, breach)));
+            faults.extend(
+                lacks_letters(&forms(&text).concat(), game).map(|breach| file.fault(line, breach)),
+            );
         }
     }
     faults
 }
 
-fn lacks_letters(text: &Text, game: &dyn GameData) -> Option<Breach> {
-    let forms = forms(text).concat();
-    let lacking: BTreeSet<char> = forms
+fn lacks_letters(shown: &str, game: &dyn GameData) -> Option<Breach> {
+    let lacking: BTreeSet<char> = shown
         .chars()
         .filter(|letter| game.width(*letter).is_none())
         .collect();
