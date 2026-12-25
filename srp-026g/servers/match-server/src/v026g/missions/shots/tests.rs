@@ -1,7 +1,5 @@
 use ::mission::cutscene::Shot;
-use ::mission::map::{Camera as Point, Position};
 use ::mission::story::Step;
-use ::mission::words::CamSide;
 use ::mission::{Mission, Seconds, kept_mission};
 use mission_shots::rows_of;
 

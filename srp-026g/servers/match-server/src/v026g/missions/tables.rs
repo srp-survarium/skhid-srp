@@ -24,7 +24,7 @@ use mission_rule::{
 };
 use survarium::v026g::match_msgs::static_info::MatchProfile;
 
-use super::{bots, motions, scenery, shots};
+use super::{bots, motions, scenery};
 
 /// The characters that a life can name, in the order of their rows.
 fn characters() -> impl Iterator<Item = Character> {
