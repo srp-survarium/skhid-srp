@@ -119,6 +119,6 @@ fn a_missions_end_pays_its_players_and_its_storys_bonus_when_it_is_won() {
         let [alice] = report.players.as_slice() else { panic!("one row: {}", report.players.len()) };
         assert_eq!((alice.account_id, alice.reward.won, alice.reward.forfeited), (10, won, false));
         assert_eq!(alice.reward.story_bonus, if won { 4_000 } else { 0 });
-        assert!(report.screen_for(10).expect("a screen").is_ok());
+        assert!(report.screen_for(10, 0).expect("a screen").is_ok());
     }
 }
