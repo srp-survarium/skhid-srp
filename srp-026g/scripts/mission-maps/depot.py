@@ -24,7 +24,13 @@ SHEET_HIGH = 1.29  # a sheet has 2 m; so high its notched top ends in the beam, 
 SHEET_EDGES, SHEET_CORNER = (-0.503, 0.498), 0.124
 DOOR_HIGH = 1.05  # the frame ends at the beam, and the leaf grows with it
 SILL = 0.042 * DOOR_HIGH
+LEAF_HALF_WIDE, LEAF_HALF_THICK = 0.55, 0.036  # the leaf's model, whose middle is its origin
+# From the pivot to the leaf's middle. The pivot stands half a thickness in from the leaf's edge, so that the leaf
+# turns past the jamb and not through it.
+LEAF_ARM = LEAF_HALF_WIDE - LEAF_HALF_THICK
+LEAF_POSES = 5  # mission_rule's Door::POSES: from shut to open in even turns
 ACROSS = -math.pi / 2  # a door's width is along its own z
+FRAME_ACROSS = -4.27  # the middle of the doorway, across the depot
 AJAR = 0.12  # radians that the open leaf lacks to a right angle with the wall
 SOUTH_STRIP = (-9.06, -6.08)  # what comes from the south stairs, between the outer wall and the pillar
 
@@ -66,8 +72,34 @@ class Piece(NamedTuple):
                 for part, (group, mask) in SOLID.items()]
 
 
+class Leaf(NamedTuple):
+    """A door's leaf, which turns about its pivot: its turn shut and open, as a Piece's. The map has it solid once in
+    each pose, each marked as a door's (`srp_door`): the game lets one of them answer and draws the leaf itself, and the
+    server's map data leaves them all out, for the server knows its doors by their rows."""
+    model: str
+    pivot: tuple
+    shut: float
+    open: float
+    scale: tuple
+
+    def pose(self, number):
+        turn = self.shut + (self.open - self.shut) * number / (LEAF_POSES - 1)
+        x, y, z = self.pivot
+        middle = x - LEAF_ARM * math.sin(turn), y, z + LEAF_ARM * math.cos(turn)
+        return Piece(self.model, middle, turn, self.scale)
+
+    def solid(self):
+        return [dict(part, srp_door=True) for number in range(LEAF_POSES) for part in self.pose(number).solid()]
+
+
+def courier_leaf():
+    """The leaf of the courier's room: hinged on the side of the pillar, shut in its frame, open into the room."""
+    pivot = in_the_world(FRAME_ACROSS - LEAF_ARM, UPPER_FLOOR + SILL, WALL)
+    return Leaf(DOOR + 'leaf', pivot, ASKEW + ACROSS, ASKEW - AJAR, (1.0, DOOR_HIGH, 1.0))
+
+
 def wall():
-    """The wall of the courier's room and its doorway, whose leaf stands open into the room.
+    """The wall of the courier's room and its doorway.
 
     By the pillar the rubble is too high for a leaf to swing over it, and by the outer wall a bracket of the beam comes
     down. So the door stands between the two, with a cut sheet on the pillar's side and a strip on the other."""
@@ -85,8 +117,7 @@ def wall():
     step = (right - left - wide * (SHEET_EDGES[1] - SHEET_EDGES[0])) / 2
     sheets = [sheet(left + step * k, wide, WALL + lap) for k, lap in enumerate((0.0, 0.03, 0.0))]
     return [
-        piece(DOOR + 'frame', -4.27, WALL, ACROSS, scale=(1.0, DOOR_HIGH, 1.0)),
-        piece(DOOR + 'leaf', -4.77, WALL + 0.57, ACROSS + math.pi / 2 - AJAR, SILL, (1.0, DOOR_HIGH, 1.0)),
+        piece(DOOR + 'frame', FRAME_ACROSS, WALL, ACROSS, scale=(1.0, DOOR_HIGH, 1.0)),
         sheet(-5.69, 0.86, turn=math.pi),  # its broken corner inside the frame's jamb
         piece(STRIP, -3.465, WALL, scale=(1.0, SHEET_HIGH, 1.0)),
         *sheets,

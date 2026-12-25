@@ -246,7 +246,8 @@ def at_the_depot(chemical_plant, first):
     that the first new visual will have."""
     pieces = depot.wall() + depot.seats()
     added = {'render_visuals': [piece.seen() for piece in pieces],
-             'collision_objects': [part for piece in pieces for part in piece.solid()], 'client_objects': []}
+             'collision_objects': [part for piece in pieces + [depot.courier_leaf()] for part in piece.solid()],
+             'client_objects': []}
     rows = {}
     for name, place in depot.LANTERNS.items():
         lantern = depot.lantern(chemical_plant, name, place)
@@ -319,8 +320,9 @@ def edits(live):
             "team 0 to the players' start and the two ammo crates to the depot's back room and the church's side room for "
             "both teams, and adds Team Deathmatch's two stairs of boxes to the depot's upper floor, the solid bodies of the "
             "radio on the camp's lorry (in the place of the lorry's own) and of the relay in the church's nave (pack "
-            "mission-radios), a burning campfire in the depot's yard with boxes to sit on, the courier's room over the depot's north end shut by a wall with a "
-            "door that stands open (pack courier-door), and two lanterns that a bullet breaks. The mission's config is "
+            "mission-radios), a burning campfire in the depot's yard with boxes to sit on, the courier's room over the "
+            "depot's north end shut by a wall with a door whose leaf the mission's rule turns (pack courier-door), and two "
+            "lanterns that a bullet breaks. The mission's config is "
             f"Team Deathmatch's with that day for its map, the missions' mode {MISSION_MODE} and its names, rule "
             f"{THING_RULE} with its one battery in the place of rule {TDM_RULE}, an hour of match time and no wait "
             "for a share of its places. "

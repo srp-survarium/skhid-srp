@@ -24,9 +24,12 @@ impl Footprint {
     /// little larger than the shape.
     const NEAR_M: f32 = 0.12;
 
-    fn is(&self, middle: [f32; 3], size: [f32; 3]) -> bool {
-        let near = |one: [f32; 3], other: [f32; 3]| one.iter().zip(other).all(|(one, other)| (one - other).abs() <= Self::NEAR_M);
-        near(self.middle, middle) && near(self.size, size)
+    /// How far a body's box is from this one: the most by which its middle or a size differs; none if that is too far
+    /// for it to be this one.
+    fn apart(&self, middle: [f32; 3], size: [f32; 3]) -> Option<f32> {
+        let ours = self.middle.iter().chain(&self.size);
+        let most = ours.zip(middle.iter().chain(&size)).fold(0.0_f32, |most, (one, other)| most.max((one - other).abs()));
+        (most <= Self::NEAR_M).then_some(most)
     }
 }
 
@@ -40,8 +43,8 @@ struct Body {
     mask: u16,
 }
 
-/// The most bodies the parts of a map have.
-const MOST: usize = 128;
+/// The most bodies the parts of a map have: two for each of five poses of sixteen leaves.
+const MOST: usize = 160;
 
 /// Where nothing is (metres): a body's box is put there and back to have its pairs made anew.
 const FAR_M: f32 = 1e4;
@@ -73,7 +76,12 @@ impl MapParts {
         self.bodies = BoundedVec::new();
         physics.for_each_object(|object| {
             let (middle, size) = (object.aabb.centre().coordinates(), object.aabb.size());
-            let Some(&(part, _)) = footprints.iter().find(|(_, footprint)| footprint.is(middle, size)) else { return };
+            // the poses of a leaf lie close: the nearest is the one
+            let nearest = footprints
+                .iter()
+                .filter_map(|&(part, footprint)| Some((footprint.apart(middle, size)?, part)))
+                .min_by(|(one, _), (other, _)| one.total_cmp(other));
+            let Some((_, part)) = nearest else { return };
             let raw = object.raw();
             // SAFETY: an object of the live world, in its broadphase (for_each_object's).
             unsafe {

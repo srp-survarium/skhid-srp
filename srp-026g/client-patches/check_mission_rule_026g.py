@@ -105,7 +105,7 @@ def kit_of(character):
 # The places whose lives the server gives out, a bit each: all but place 0, which is a player's.
 BODIES = ((1 << PLACES) - 2).to_bytes(3, "little")
 SOUNDS, BELL = 8, 1                      # the most a mission has; what each is (mission_rule::SoundKind)
-LAYOUT = b"\x1e"                          # of the rule's state (mission_rule::Layout::NOW)
+LAYOUT = b"\x22"                          # of the rule's state (mission_rule::Layout::NOW)
 
 
 # The motions of the kept runs (mission_rule::runs::motions): one played once, one held with its ways in and out.
@@ -589,8 +589,8 @@ STACKS = 0x36500000
 GRENADE_SET_TABLE, TRAP_SET_TABLE, GRENADE_SET_CLEAR, TRAP_SET_CLEAR = 0xA0B56C, 0xA044D4, 0x309E70, 0x306820
 PLAYERS_FROM, RESTART = 0x20, 0x21
 # In the rule's bytes (mission_rule::Layout): each lane's count, the stances, and the restarts with the players' row.
-LANES_AT, LANE, STANCES_AT, STANCE, RESTARTS_AT, DOWN = 374, 6, 494, 10, 1055, 1
-WORN_AT = 1422                                       # the character each place wears, a byte: none, or its row and one
+LANES_AT, LANE, STANCES_AT, STANCE, RESTARTS_AT, DOWN = 390, 6, 510, 10, 1071, 1
+WORN_AT = 1438                                       # the character each place wears, a byte: none, or its row and one
 
 
 def command(code, bits, count):

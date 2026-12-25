@@ -6,7 +6,7 @@ use super::motions::Told;
 use super::squad::{Help, Stance};
 use super::tables::{Character, Kit, Point};
 use super::*;
-use crate::doors::{DoorState, Turned};
+use crate::doors::{DoorState, Step, Turned};
 
 fn place(n: u8) -> Place {
     Place::new(n).unwrap()
@@ -688,8 +688,10 @@ fn the_worlds_bytes_are_these() {
     send(&mut state, 0, Command::Thing(Moved { to: ThingTo::Hands { place: place(4), strikes: false }, turn: true }));
     state.lets_go(place(4));
     (state.restarts, state.players_from) = (3, PointRow::new(0x234).unwrap());
-    state.doors[1] = DoorState { turned: Turned::Moved { open: false, at: 0x0403_0201 }, locked: true };
-    state.doors[15] = DoorState { turned: Turned::Shutting { opened: Some(0x0807_0605), until: 0x0C0B_0A09 }, locked: false };
+    let step = Some(Step { from: 1, to: 0, at: 0x0403_0201 });
+    state.doors[1] = DoorState { turned: Turned::Told { open: false }, locked: true, step };
+    let step = Some(Step { from: 4, to: 3, at: 0x0807_0605 });
+    state.doors[15] = DoorState { turned: Turned::Shutting { until: 0x0C0B_0A09 }, locked: false, step };
     let mut bytes = [0; State::BYTES];
     bytes[0] = 2;
     bytes[9..12].copy_from_slice(&[3, 0x55, 0xA9]);
@@ -700,20 +702,20 @@ fn the_worlds_bytes_are_these() {
     bytes[177..181].copy_from_slice(&[4, 3, 2, 1]);
     bytes[197] = 0b100_0000;
     bytes[222..226].copy_from_slice(&[4, 3, 2, 1]);
-    bytes[239..244].copy_from_slice(&[0x82, 1, 2, 3, 4]);
-    bytes[365..374].copy_from_slice(&[4, 5, 6, 7, 8, 9, 10, 11, 12]);
-    bytes[374..376].copy_from_slice(&[12, 0]);
-    bytes[488..494].copy_from_slice(&[0, 0x0F, 0x62, 0x7F, 0, 0]);
-    bytes[514..524].copy_from_slice(&[1, 1, 2, 3, 4, 4, 5, 6, 7, 8]);
-    bytes[694..700].copy_from_slice(&[0x01, 0, 0, 0, 0x02, 0]);
-    bytes[716..724].copy_from_slice(&[255, 128, 0, 1, 255, 255, 255, 255]);
-    bytes[869..872].copy_from_slice(&[7, 0b101, 5]);
-    bytes[1040..1052].copy_from_slice(&[1, 1, 2, 3, 4, 0x06, 0x4A, 0x01, 5, 6, 7, 8]);
-    bytes[1052..1055].copy_from_slice(&[3 + 4 + 8, 4, 0]);
-    bytes[1055..1058].copy_from_slice(&[3, 0x34, 0x02]);
-    bytes[1422 + 4] = 1;                                // the place that has entered wears character 0
+    bytes[240..250].copy_from_slice(&[0x82, 0x10, 1, 2, 3, 4, 0, 0, 0, 0]);
+    bytes[380..390].copy_from_slice(&[3, 0x43, 5, 6, 7, 8, 9, 10, 11, 12]);
+    bytes[390..392].copy_from_slice(&[12, 0]);
+    bytes[504..510].copy_from_slice(&[0, 0x0F, 0x62, 0x7F, 0, 0]);
+    bytes[530..540].copy_from_slice(&[1, 1, 2, 3, 4, 4, 5, 6, 7, 8]);
+    bytes[710..716].copy_from_slice(&[0x01, 0, 0, 0, 0x02, 0]);
+    bytes[732..740].copy_from_slice(&[255, 128, 0, 1, 255, 255, 255, 255]);
+    bytes[885..888].copy_from_slice(&[7, 0b101, 5]);
+    bytes[1056..1068].copy_from_slice(&[1, 1, 2, 3, 4, 0x06, 0x4A, 0x01, 5, 6, 7, 8]);
+    bytes[1068..1071].copy_from_slice(&[3 + 4 + 8, 4, 0]);
+    bytes[1071..1074].copy_from_slice(&[3, 0x34, 0x02]);
+    bytes[1438 + 4] = 1;                                // the place that has entered wears character 0
     assert_eq!(state.encode(), bytes);
-    assert_eq!(State::BYTES, 1490);
+    assert_eq!(State::BYTES, 1506);
 }
 
 /// A man of a match with the runs' motions, told these things at these times.
@@ -929,7 +931,7 @@ fn a_state_has_one_writing() {
 #[test]
 fn a_world_with_a_whole_command_still_coming_is_refused() {
     // the last lane's command
-    let lane = 455;
+    let lane = 471;
     for (whole, part) in [
         ([0x08, 0x40, 0x40, 0x40, 0], [0x08, 0x40, 0x40, 0, 0]),
         ([0x10, 0x41, 0, 0, 0], [0x10, 0, 0, 0, 0]),

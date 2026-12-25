@@ -191,7 +191,7 @@ impl State {
         blasts: [None; BLASTS as usize],
         lines: [None; LINES as usize],
         hits: [[0; SHOOTERS]; HIT_THINGS],
-        doors: [DoorState { turned: Turned::AsStarted, locked: false }; DOORS as usize],
+        doors: [DoorState { turned: Turned::AsStarted, locked: false, step: None }; DOORS as usize],
         lanes: [Lane {
             done: 0,
             coming: None,

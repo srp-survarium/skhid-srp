@@ -1,13 +1,17 @@
-//! A door of the map: a leaf that stands shut or open. The server says which it is to be. A door that is to shut
-//! waits until nothing stands in its doorway, which every game finds out in its own world alike, so no body is
-//! ever inside a shut leaf, whatever the server has heard of where the men stand.
+//! A door of the map: a leaf that stands shut or open. The server says which it is to be. The leaf goes there by
+//! [`Door::POSES`] standing poses, one every [`Door::STEP_MS`], and takes a step only if no man and no carried thing
+//! is where it goes. Every game finds that out in its own world alike, so no body is ever inside a leaf or pushed by
+//! one, whatever the server has heard of where the men stand.
+
+use core::cmp::Ordering;
 
 use crate::command::{DOORS, DoorRow};
 use crate::state::State;
 use crate::tables::{Point, Tables};
 
-/// One of the mission's doors, as the map has it. The map holds its leaf's body twice, in the shut pose and in the
-/// open one, and a game lets the body of the pose that the door stands in answer to what meets it.
+/// One of the mission's doors, as the map has it. The map holds its leaf's body once in each pose, and a game lets the
+/// body of the pose that the leaf stands in answer to what meets it. Pose [`Door::SHUT`] is shut, [`Door::OPEN`] is
+/// open, and each pose between lies half way between two others.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Door {
     /// The foot of the hinge the leaf turns about.
@@ -24,11 +28,17 @@ pub struct Door {
 
 impl Door {
     pub const HEIGHT_STEP_M: f32 = 0.02;
+    /// The poses a leaf stands in, from shut to open: a half of a half of the way apart.
+    pub const POSES: u8 = 5;
+    pub const SHUT: u8 = 0;
+    pub const OPEN: u8 = Self::POSES - 1;
+    /// How long a leaf stands in a pose before it may go to the next: a quarter turn takes a second.
+    pub const STEP_MS: u32 = 250;
     /// A leaf's thickness.
     pub const LEAF_THICK_M: f32 = 0.07;
     /// So long a shutting waits for its doorway.
     pub const WAITS_MS: u32 = 10_000;
-    /// How near to the middle line of the shut leaf the feet of a man may be: his capsule's radius, the leaf's half
+    /// How near to the middle line of a leaf the feet of a man may be: his capsule's radius, the leaf's half
     /// thickness and a margin.
     const MAN_REACH_M: f32 = 0.46;
     /// The same for a carried thing that lies there, whose body the leaf would push through the floor: the half
@@ -39,14 +49,20 @@ impl Door {
     /// What is this little under the hinge's foot, on a floor that is not level, is still in the doorway.
     const UNDER_FOOT_M: f32 = 0.3;
 
-    /// The box round the leaf in a pose, its middle and its size along each axis: by it a game finds the leaf's
-    /// bodies in the map. The leaf goes from the hinge through the middle of its foot to as far again.
-    pub fn leaf_box(&self, open: bool) -> ([f32; 3], [f32; 3]) {
-        let [x, foot, z] = self.leaf(open).position();
+    /// The middle of the leaf's foot in a pose.
+    pub fn middle(&self, pose: u8) -> [f32; 3] {
         let [hinge_x, _, hinge_z] = self.hinge.position();
-        let (half_x, half_z) = (x - hinge_x, z - hinge_z);
-        let half = root(half_x * half_x + half_z * half_z);
-        let (along_x, along_z) = if half > 0.0 { (half_x.abs() / half, half_z.abs() / half) } else { (1.0, 0.0) };
+        let [half_x, half_z] = self.half(pose);
+        let [_, foot, _] = self.shut.position();
+        [hinge_x + half_x, foot, hinge_z + half_z]
+    }
+
+    /// The box round the leaf in a pose, its middle and its size along each axis: by it a game finds the leaf's
+    /// bodies in the map.
+    pub fn leaf_box(&self, pose: u8) -> ([f32; 3], [f32; 3]) {
+        let [x, foot, z] = self.middle(pose);
+        let [half_x, half_z] = self.half(pose);
+        let [along_x, along_z] = scaled([half_x.abs(), half_z.abs()], 1.0);
         let high = f32::from(self.high) * Self::HEIGHT_STEP_M;
         let size = [
             2.0 * half_x.abs() + along_z * Self::LEAF_THICK_M,
@@ -56,38 +72,58 @@ impl Door {
         ([x, foot + 0.5 * high, z], size)
     }
 
-    /// The pose's leaf: [`shut`](Self::shut) or [`open`](Self::open).
-    pub fn leaf(&self, open: bool) -> Point {
-        if open { self.open } else { self.shut }
+    /// From the hinge to the middle of the leaf in a pose, seen from above. A pose between shut and open lies half way
+    /// between two others, so a square root is all it takes.
+    fn half(&self, pose: u8) -> [f32; 2] {
+        let [hinge_x, _, hinge_z] = self.hinge.position();
+        let from_hinge = |point: Point| {
+            let [x, _, z] = point.position();
+            [x - hinge_x, z - hinge_z]
+        };
+        let (mut before, mut after) = (from_hinge(self.shut), from_hinge(self.open));
+        let long = length(before);
+        let (mut low, mut high) = (Self::SHUT, Self::OPEN);
+        while pose > low && pose < high {
+            let middle = (low + high) / 2;
+            let between = scaled([before[0] + after[0], before[1] + after[1]], long);
+            if pose <= middle {
+                (high, after) = (middle, between);
+            } else {
+                (low, before) = (middle, between);
+            }
+        }
+        if pose <= low { before } else { after }
     }
 
-    fn man_in_the_way(&self, feet: [f32; 3]) -> bool {
-        self.stands_in(feet, Self::MAN_REACH_M, Self::MAN_HEIGHT_M)
+    fn man_in_the_way(&self, step: (u8, u8), feet: [f32; 3]) -> bool {
+        self.in_the_way(step, feet, Self::MAN_REACH_M, Self::MAN_HEIGHT_M)
     }
 
-    fn thing_in_the_way(&self, place: [f32; 3]) -> bool {
-        self.stands_in(place, Self::THING_REACH_M, 0.0)
+    fn thing_in_the_way(&self, step: (u8, u8), place: [f32; 3]) -> bool {
+        self.in_the_way(step, place, Self::THING_REACH_M, 0.0)
     }
 
-    /// Whether what stands at `at`, `tall` high, comes within `reach` of the shut leaf, seen from above.
-    fn stands_in(&self, at: [f32; 3], reach: f32, tall: f32) -> bool {
+    /// Whether what stands at `at`, `tall` high, is in the way of the leaf that goes from the first pose of `step` to the
+    /// second: within `reach` of where it comes to and nearer to that than to where it stands, or in the part of the
+    /// circle round the hinge that it crosses. What it goes away from does not hold it.
+    fn in_the_way(&self, step: (u8, u8), at: [f32; 3], reach: f32, tall: f32) -> bool {
         let [x, y, z] = at;
         let [hinge_x, floor, hinge_z] = self.hinge.position();
-        let [middle_x, _, middle_z] = self.shut.position();
         let top = floor + f32::from(self.high) * Self::HEIGHT_STEP_M;
         if y > top || y + tall < floor - Self::UNDER_FOOT_M {
             return false;
         }
-        // from the hinge to the free edge, and how far along it the nearest of the leaf is
-        let (along_x, along_z) = (2.0 * (middle_x - hinge_x), 2.0 * (middle_z - hinge_z));
-        let length = along_x * along_x + along_z * along_z;
-        let part = if length > 0.0 {
-            (((x - hinge_x) * along_x + (z - hinge_z) * along_z) / length).clamp(0.0, 1.0)
-        } else {
-            0.0
-        };
-        let (from_x, from_z) = (x - hinge_x - part * along_x, z - hinge_z - part * along_z);
-        from_x * from_x + from_z * from_z < reach * reach
+        let at = [x - hinge_x, z - hinge_z];
+        // from the hinge to the free edge, as the leaf stands and as it is to stand
+        let [stands, comes] = [step.0, step.1].map(|pose| self.half(pose).map(|half| 2.0 * half));
+        let near = apart(at, comes);
+        if near < reach * reach && near < apart(at, stands) {
+            return true;
+        }
+        let turns = cross(stands, comes);
+        let crossed = turns * cross(stands, at) > 0.0 && turns * cross(at, comes) > 0.0;
+        let out = length(stands) + reach;
+        crossed && at[0] * at[0] + at[1] * at[1] < out * out
     }
 }
 
@@ -98,7 +134,7 @@ pub enum DoorWord {
     Open,
     /// It is to shut as soon as its doorway is free, and gives that up after [`Door::WAITS_MS`].
     Shut,
-    /// It is to shut now, or not at all: inside a short scene nothing waits.
+    /// It is to shut now, in one step, or not at all: inside a short scene nothing waits.
     ShutAtOnce,
     /// It is locked once it is shut. After a shutting that was given up this does nothing.
     Lock,
@@ -123,91 +159,129 @@ impl DoorWord {
     }
 }
 
-/// How a door stands.
+/// What a door is told and has come to.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) enum Turned {
-    /// It stands as it started, and the server has said nothing that moves it or keeps it.
+    /// The server has said nothing that moves it or keeps it.
     #[default]
     AsStarted,
-    /// It moved last at `at`, the world's milliseconds, and stands so. At 0: it stands as it started, and the server has
-    /// said so.
-    Moved { open: bool, at: u32 },
-    /// It stands open and is to shut as soon as its doorway is free, unless that is not by `until`. `opened`: when it
-    /// last opened; none if it started open.
-    Shutting { opened: Option<u32>, until: u32 },
-    /// It stands open, a shutting given up. `opened` as of [`Turned::Shutting`].
-    Refused { opened: Option<u32> },
+    /// It is told to be open, and its leaf may still be on its way there; or it has shut.
+    Told { open: bool },
+    /// It is to shut as soon as its way is free, unless that is not by `until`.
+    Shutting { until: u32 },
+    /// It is to shut at this tick or not at all.
+    ShuttingAtOnce,
+    /// A shutting was given up, and it goes back to open.
+    Refused,
 }
 
 impl Turned {
+    /// Whether the door counts as open: it does until its leaf has shut.
     fn open(self, door: &Door) -> bool {
         match self {
             Turned::AsStarted => door.starts_open,
-            Turned::Moved { open, .. } => open,
-            Turned::Shutting { .. } | Turned::Refused { .. } => true,
+            Turned::Told { open } => open,
+            Turned::Shutting { .. } | Turned::ShuttingAtOnce | Turned::Refused => true,
         }
     }
 
-    /// When it last moved to where it stands, or, of one that stands open and was to shut, when it opened; none if it
-    /// started so.
-    fn moved(self) -> Option<u32> {
-        match self {
-            Turned::Moved { at, .. } => (at > 0).then_some(at),
-            Turned::AsStarted => None,
-            Turned::Shutting { opened, .. } | Turned::Refused { opened } => opened,
-        }
+    /// The pose that the leaf is to come to.
+    fn goal(self, door: &Door) -> u8 {
+        let open = match self {
+            Turned::Shutting { .. } | Turned::ShuttingAtOnce => false,
+            Turned::AsStarted | Turned::Told { .. } | Turned::Refused => self.open(door),
+        };
+        if open { Door::OPEN } else { Door::SHUT }
     }
 
-    /// Told to shut, to give that up at `until`.
-    fn told_shut(self, door: &Door, until: u32) -> Turned {
+    /// Told to shut: an open door goes into `shutting`.
+    fn told_shut(self, door: &Door, shutting: Turned) -> Turned {
         if self.open(door) {
-            Turned::Shutting { opened: self.moved(), until }
+            shutting
         } else if self == Turned::AsStarted {
-            Turned::Moved { open: false, at: 0 }
+            Turned::Told { open: false }
         } else {
             self
         }
     }
 
-    /// Told to open at `now`: what was to shut and is told to open stays as it was.
-    fn told_open(self, door: &Door, now: u32) -> Turned {
-        match self {
-            Turned::Shutting { opened, .. } => Turned::Moved { open: true, at: opened.unwrap_or(0) },
-            Turned::AsStarted if door.starts_open => Turned::Moved { open: true, at: 0 },
-            as_it_is if as_it_is.open(door) => as_it_is,
-            _ => Turned::Moved { open: true, at: now },
-        }
+    /// Told to open: after a shutting that was given up there is nothing left to say.
+    fn told_open(self) -> Turned {
+        if self == Turned::Refused { self } else { Turned::Told { open: true } }
     }
 }
 
-/// What the server has made of a door.
+/// The last step of a door's leaf: from pose `from` to pose `to`, at the world's milliseconds `at`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Step {
+    pub(crate) from: u8,
+    pub(crate) to: u8,
+    pub(crate) at: u32,
+}
+
+/// What the server has made of a door, and where its leaf is.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct DoorState {
     pub(crate) turned: Turned,
     /// Whether it is locked, which counts while it is shut.
     pub(crate) locked: bool,
+    /// None: the leaf stands where it started.
+    pub(crate) step: Option<Step>,
 }
 
 impl DoorState {
+    /// The pose that the leaf stands in.
+    fn pose(self, door: &Door) -> u8 {
+        self.step.map_or_else(|| Turned::AsStarted.goal(door), |step| step.to)
+    }
+
     fn told(self, door: &Door, word: DoorWord, now: u32) -> DoorState {
-        let DoorState { turned, locked } = self;
+        let turned = self.turned;
+        let until = now.saturating_add(Door::WAITS_MS);
         match word {
-            DoorWord::Open => DoorState { turned: turned.told_open(door, now), locked: false },
-            DoorWord::Shut => DoorState { turned: turned.told_shut(door, now.saturating_add(Door::WAITS_MS)), locked },
-            DoorWord::ShutAtOnce => DoorState { turned: turned.told_shut(door, now), locked },
-            DoorWord::Lock if matches!(turned, Turned::Refused { .. }) => self,
-            DoorWord::Lock => DoorState { turned, locked: true },
-            DoorWord::Unlock => DoorState { turned, locked: false },
+            DoorWord::Open => DoorState { turned: turned.told_open(), locked: false, ..self },
+            DoorWord::Shut => DoorState { turned: turned.told_shut(door, Turned::Shutting { until }), ..self },
+            DoorWord::ShutAtOnce => DoorState { turned: turned.told_shut(door, Turned::ShuttingAtOnce), ..self },
+            DoorWord::Lock if turned == Turned::Refused => self,
+            DoorWord::Lock => DoorState { locked: true, ..self },
+            DoorWord::Unlock => DoorState { locked: false, ..self },
         }
+    }
+
+    /// The door after a tick at `now`: its leaf goes a step towards where it is told, if it has stood long enough and
+    /// nothing is in the way (`free`: whether nothing is between two poses); a shutting at once goes the whole way or
+    /// gives up; one that has waited long enough gives up.
+    fn moved(mut self, door: &Door, now: u32, free: impl Fn((u8, u8)) -> bool) -> DoorState {
+        let (pose, goal) = (self.pose(door), self.turned.goal(door));
+        let rested = !matches!(self.step, Some(step) if now.saturating_sub(step.at) < Door::STEP_MS);
+        let at_once = self.turned == Turned::ShuttingAtOnce;
+        let next = match goal.cmp(&pose) {
+            Ordering::Equal => None,
+            _ if at_once => Some(goal),
+            Ordering::Greater => rested.then_some(pose + 1),
+            Ordering::Less => rested.then(|| pose - 1),
+        };
+        if let Some(to) = next.filter(|&to| free((pose, to))) {
+            self.step = Some(Step { from: pose, to, at: now });
+        }
+        let shut = self.pose(door) == Door::SHUT;
+        match self.turned {
+            Turned::Shutting { .. } | Turned::ShuttingAtOnce if shut => self.turned = Turned::Told { open: false },
+            Turned::Shutting { until } if now >= until => (self.turned, self.locked) = (Turned::Refused, false),
+            Turned::ShuttingAtOnce => (self.turned, self.locked) = (Turned::Refused, false),
+            _ => {}
+        }
+        self
     }
 
     /// Whether a door so has had `word`, or what stands against it for good.
     pub(crate) fn has(self, word: DoorWord) -> bool {
-        let refused = matches!(self.turned, Turned::Refused { .. });
+        let refused = self.turned == Turned::Refused;
         match word {
-            DoorWord::Open => refused || matches!(self.turned, Turned::Moved { open: true, .. }),
+            DoorWord::Open => refused || self.turned == (Turned::Told { open: true }),
             DoorWord::Shut | DoorWord::ShutAtOnce => {
-                refused || matches!(self.turned, Turned::Shutting { .. } | Turned::Moved { open: false, .. })
+                let shutting = matches!(self.turned, Turned::Shutting { .. } | Turned::ShuttingAtOnce);
+                refused || shutting || self.turned == (Turned::Told { open: false })
             }
             DoorWord::Lock => self.locked || refused,
             DoorWord::Unlock => !self.locked,
@@ -216,7 +290,8 @@ impl DoorState {
 }
 
 impl State {
-    /// Whether `door` stands open; none for a door the match has not.
+    /// Whether `door` counts as open, which it does from the word that opens it until its leaf has shut again; none for
+    /// a door the match has not. Where the leaf is, [`door_pose`](Self::door_pose) says.
     pub fn door_open(&self, tables: &Tables, door: DoorRow) -> Option<bool> {
         Some(self.door_state(door).turned.open(&tables.door(door)?))
     }
@@ -226,46 +301,81 @@ impl State {
         Some(self.door_state(door).locked && !self.door_open(tables, door)?)
     }
 
-    /// When `door` last moved, if it has: by it a game draws the leaf's swing.
+    /// The pose that `door`'s leaf stands in; none for a door the match has not.
+    pub fn door_pose(&self, tables: &Tables, door: DoorRow) -> Option<u8> {
+        Some(self.door_state(door).pose(&tables.door(door)?))
+    }
+
+    /// When `door`'s leaf last took a step, if it has.
     pub fn door_moved(&self, door: DoorRow) -> Option<u32> {
-        self.door_state(door).turned.moved()
+        self.door_state(door).step.map(|step| step.at)
+    }
+
+    /// Where `door`'s leaf is seen at `now`, from its hinge to the middle of its foot, seen from above: it turns from
+    /// the pose it left to the pose it stands in while that one rests. None for a door the match has not.
+    pub fn door_swing(&self, tables: &Tables, now: u32, door: DoorRow) -> Option<[f32; 2]> {
+        let row = tables.door(door)?;
+        let state = self.door_state(door);
+        let Some(step) = state.step else { return Some(row.half(state.pose(&row))) };
+        let part = (now.saturating_sub(step.at) as f32 / Door::STEP_MS as f32).min(1.0);
+        let (from, to) = (row.half(step.from), row.half(step.to));
+        let between = [from[0] + part * (to[0] - from[0]), from[1] + part * (to[1] - from[1])];
+        Some(scaled(between, length(to)))
     }
 
     pub(crate) fn door_state(&self, door: DoorRow) -> DoorState {
         self.doors[usize::from(door.get())]
     }
 
-    /// The server's `word` about `door`. A door that is to shut moves in [`shut_doors`](Self::shut_doors).
+    /// The server's `word` about `door`. The leaf moves in [`shut_doors`](Self::shut_doors).
     pub(crate) fn tell_door(&mut self, tables: &Tables, now: u32, door: DoorRow, word: DoorWord) {
         if let Some(row) = tables.door(door) {
             self.doors[usize::from(door.get())] = self.door_state(door).told(&row, word, now);
         }
     }
 
-    /// Shuts each door that is to shut and in whose doorway no man stands and no carried thing lies, and gives up the
-    /// shutting of one that has waited long enough. The games call it each tick with the feet of whoever is in their
-    /// world and with where such a thing is.
+    /// Takes each door's leaf a tick further on its way, shutting or opening: a step only where no man stands and no
+    /// carried thing lies, and a shutting that has waited long enough is given up. The games call it each tick with the
+    /// feet of whoever is in their world and with where such a thing is.
     pub fn shut_doors(&mut self, tables: &Tables, now: u32, men: &[[f32; 3]], things: &[[f32; 3]]) {
         for (door, state) in doors().zip(&mut self.doors) {
-            let Turned::Shutting { opened, until } = state.turned else { continue };
             let Some(row) = tables.door(door) else { continue };
-            let taken = men.iter().any(|&feet| row.man_in_the_way(feet))
-                || things.iter().any(|&place| row.thing_in_the_way(place));
-            if !taken {
-                state.turned = Turned::Moved { open: false, at: now };
-            } else if now >= until {
-                *state = DoorState { turned: Turned::Refused { opened }, locked: false };
-            }
+            *state = state.moved(&row, now, |step| {
+                !men.iter().any(|&feet| row.man_in_the_way(step, feet))
+                    && !things.iter().any(|&place| row.thing_in_the_way(step, place))
+            });
         }
     }
 }
 
-/// The square root of a leaf's half width squared, which is under a few metres: Newton's steps, as `core` has none.
+/// The square root of a length squared, which is under a few metres: Newton's steps, as `core` has none.
 fn root(square: f32) -> f32 {
     if square <= 0.0 {
         return 0.0;
     }
     (0..8).fold(square.max(1.0), |root, _| 0.5 * (root + square / root))
+}
+
+fn length([x, z]: [f32; 2]) -> f32 {
+    root(x * x + z * z)
+}
+
+/// The same way, `long` long; along x for no way at all.
+fn scaled(way: [f32; 2], long: f32) -> [f32; 2] {
+    let now = length(way);
+    if now > 0.0 { way.map(|part| part * long / now) } else { [long, 0.0] }
+}
+
+fn cross(one: [f32; 2], other: [f32; 2]) -> f32 {
+    one[0] * other[1] - one[1] * other[0]
+}
+
+/// How far `at` is from the line from the hinge, at the zero, to `edge`, squared.
+fn apart(at: [f32; 2], edge: [f32; 2]) -> f32 {
+    let square = edge[0] * edge[0] + edge[1] * edge[1];
+    let part = if square > 0.0 { ((at[0] * edge[0] + at[1] * edge[1]) / square).clamp(0.0, 1.0) } else { 0.0 };
+    let (x, z) = (at[0] - part * edge[0], at[1] - part * edge[1]);
+    x * x + z * z
 }
 
 /// Each door a mission can have.

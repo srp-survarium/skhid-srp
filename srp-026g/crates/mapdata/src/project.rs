@@ -718,16 +718,9 @@ impl MapData {
         let mut shapes = Vec::new();
         let mut objects = Vec::new();
         for object in children(&root, "collision_objects") {
-            let filter_value = |key: &str| -> Result<u16, Error> {
-                u16::try_from(object.i32_at(key)?)
-                    .map_err(|_| Error(format!("collision object {key} out of range")))
-            };
-            let (cgroup, cmask) = (filter_value("cgroup")?, filter_value("cmask")?);
-            if !CollisionFilter::WALKER.meets(cgroup, cmask)
-                && !CollisionFilter::BULLET.meets(cgroup, cmask)
-            {
+            let Some((cgroup, cmask)) = server_filter(object)? else {
                 continue;
-            }
+            };
             let lib_name = object.str_at("lib_name")?;
             let library = match names.get(lib_name) {
                 Some(&index) => index,
@@ -1049,6 +1042,19 @@ fn geometry_shapes(geometry: &ConfigValue) -> Vec<Shape> {
 }
 
 /// A position or angles, zero when missing.
+/// The group and mask of a placement that the server's map data holds: one that walkers or bullets meet. None also for
+/// a pose of a door's leaf (`srp_door`): the server knows its doors by their rows, and here every pose would stand.
+fn server_filter(object: &ConfigValue) -> Result<Option<(u16, u16)>, Error> {
+    let value = |key: &str| -> Result<u16, Error> {
+        u16::try_from(object.i32_at(key)?)
+            .map_err(|_| Error(format!("collision object {key} out of range")))
+    };
+    let (cgroup, cmask) = (value("cgroup")?, value("cmask")?);
+    let met = CollisionFilter::WALKER.meets(cgroup, cmask)
+        || CollisionFilter::BULLET.meets(cgroup, cmask);
+    Ok((met && !bool_or(object, "srp_door", false)).then_some((cgroup, cmask)))
+}
+
 fn point_at(value: &ConfigValue, key: &str) -> Vec3 {
     float3_or(value, key, Vec3::ZERO)
 }
@@ -1309,6 +1315,18 @@ mod tests {
         assert!(!CollisionFilter::BULLET.meets(2, 4));
         assert!(CollisionFilter::WALKER.meets(10, 20));
         assert!(CollisionFilter::BULLET.meets(10, 20));
+    }
+
+    #[test]
+    fn the_server_holds_what_walkers_or_bullets_meet_but_no_pose_of_a_doors_leaf() {
+        let held = |object: serde_json::Value| {
+            let config = binary_config_parser::BinaryConfig::parse_json(&object);
+            server_filter(&ConfigValue::parse(config.as_bytes()).unwrap()).unwrap()
+        };
+        assert_eq!(held(serde_json::json!({ "cgroup": 2, "cmask": 4 })), Some((2, 4)));
+        assert_eq!(held(serde_json::json!({ "cgroup": 8, "cmask": 16 })), Some((8, 16)));
+        assert_eq!(held(serde_json::json!({ "cgroup": 0, "cmask": 0 })), None);
+        assert_eq!(held(serde_json::json!({ "cgroup": 2, "cmask": 4, "srp_door": true })), None);
     }
 
     fn project_json() -> serde_json::Value {
