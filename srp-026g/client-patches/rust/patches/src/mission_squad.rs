@@ -13,6 +13,11 @@
 
 use mission_rule::{Act, Alive, MEDKITS, Medkit, Member, PLACES, Place, Stance, looks_past};
 
+// the hooks of the body of one who fell, under this patch's own names
+pub use crate::downed::{
+    on_fingers_word as on_downed_fingers_word, on_hand_word as on_downed_hand_word, on_stand_clips as on_downed_stand_clips,
+    on_stand_request as on_downed_stand_request, on_tick as on_downed_tick,
+};
 use crate::mission_rule::with_rule;
 use crate::vostok::artefact_hunt::RespawnTick;
 use crate::vostok::drug::{AppliedHit, HitType};

@@ -43,25 +43,25 @@ handler = "on_alive_tick"
 # the body of one who fell (downed.rs): his clips, picked after the calm man's, so that theirs win
 [[hook]]
 site = "calm_walk.stand_clips"
-handler = "crate::downed::on_stand_clips"
+handler = "on_downed_stand_clips"
 order = 2
 
 [[hook]]
 site = "calm_walk.stand_request"
-handler = "crate::downed::on_stand_request"
+handler = "on_downed_stand_request"
 order = 2
 
 [[hook]]
 site = "battery.carrier_tick"
-handler = "crate::downed::on_tick"
+handler = "on_downed_tick"
 order = 13
 
 [[hook]]
 site = "calm_hold.hand_word"
-handler = "crate::downed::on_hand_word"
+handler = "on_downed_hand_word"
 order = 2
 
 [[hook]]
 site = "calm_hold.fingers_word"
-handler = "crate::downed::on_fingers_word"
+handler = "on_downed_fingers_word"
 order = 2
