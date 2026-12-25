@@ -683,7 +683,10 @@ fn question_rows(talk: &Talk, run: &Run, scene: &Scene) -> Vec<Shown> {
     let mut answers: Vec<(Kind, Text, Choice)> = open
         .map(|(place, question)| {
             let (kind, label) = match question {
-                Question::Topic(topic) if run.was_asked(&topic.name) => (Kind::Asked, &topic.ask.label),
+                Question::Topic(topic) if run.was_asked(&topic.name) => {
+                    let kind = if topic.repeat { Kind::Again } else { Kind::Asked };
+                    (kind, &topic.ask.label)
+                }
                 Question::Topic(topic) => (Kind::Other, &topic.ask.label),
                 Question::Job(job) => (Kind::Takes, &job.ask),
             };
