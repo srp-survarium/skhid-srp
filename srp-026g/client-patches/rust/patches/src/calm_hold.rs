@@ -14,6 +14,8 @@
 //! from there back to its place on the gun: each at the time that the motion's row says ([`::mission_rule::HandTimes`]).
 //! Outside them a crouched man's is at the aiming place, which is where the game's own pick holds it.
 //!
+//! The calm place is the standing man's: it is made for the arms of the calm clips. A crouched man has no calm clip.
+//!
 //! His right forefinger lies on the side of the gun, out of the trigger guard: a row has it too.
 //!
 //! The calm place stands in the weapon where the lobby's does, which no clip of a match asks for. The
@@ -27,7 +29,7 @@
 pub(crate) mod arm;
 
 use calm_hold::Hold;
-use calm_walk::Plays;
+use calm_walk::{Doing, Plays};
 use ::mission_rule::{During, LeftHand};
 use weapon_modules::DictId;
 
@@ -108,6 +110,8 @@ fn rests_calmly(ctx: &Context<'_>) -> Option<Goes> {
             LeftHand::OnTheWeapon if motion.during == During::Crouches => Goes::Aiming,
             LeftHand::OnTheWeapon => Goes::Calm,
         }),
+        // a clip that a crouched man's tree still has: he stood a moment ago, or his motion is over
+        (Plays::Motion(_) | Plays::Calm(_), _) if doing == Doing::Crouches => None,
         (Plays::Motion(_) | Plays::Calm(_), _) => Some(Goes::Calm),
         (Plays::Plain | Plays::Walking | Plays::Other, _) => None,
     }
