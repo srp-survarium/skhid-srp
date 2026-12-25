@@ -82,7 +82,7 @@ mod tests {
 
     /// A fire with seats 1, 2 and 9 m from it, and a table.
     fn camp() -> Map {
-        let at = |x: f64, seat| Point { position: Position { x, y: 0.0, z: 0.0 }, yaw: None, entry: None, seat };
+        let at = |x: f64, seat| Point { position: Position { x, y: 0.0, z: 0.0 }, yaw: None, entry: None, seat, on_ground: false };
         let sits = |height, kind| Some(Seat { height: Metres(height), kind });
         let points = [
             ("fire", at(0.0, None)),
@@ -97,6 +97,7 @@ mod tests {
             respawn_groups: BTreeMap::new(),
             crates: BTreeMap::new(),
             cameras: BTreeMap::new(),
+            leaves: Vec::new(),
             areas: BTreeMap::new(),
             routes: BTreeMap::new(),
             sites: BTreeMap::new(),

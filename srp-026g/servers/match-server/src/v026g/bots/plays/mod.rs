@@ -2109,7 +2109,7 @@ impl Running {
     }
 
     /// The stop of his round at which a calm man stands.
-    pub(super) fn stop_of_a_round(&self) -> Option<&Stop> {
+    pub(super) fn stop_of_a_round(&self) -> Option<&round::Stop> {
         match self {
             Self::Round(state) => state.stands_at(),
             _ => None,

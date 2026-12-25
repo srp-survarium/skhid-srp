@@ -892,7 +892,7 @@ fn a_man_who_notices_a_player_drops_what_the_story_told_him_to_do() {
 fn a_man_is_shown_at_the_small_act_of_his_pastime_only_while_he_is_calm() {
     let mut weaver = CalmWeaver::at_the_bridge();
     let man = usize::from(weaver.place) - 1;
-    let acts = |game: &mut crate::v026g::game::Game, now| {
+    let acts = |game: &mut crate::v026g::game::Game, _, now| {
         game.shows_calm_life(vec![CalmHappens::Acts { man, act: name("lean_on") }], now);
     };
     weaver.tells(acts);

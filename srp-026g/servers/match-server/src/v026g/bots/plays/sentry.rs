@@ -228,7 +228,7 @@ mod tests {
     fn who_is_to_sit_has_turned_only_when_he_looks_as_his_seat_faces() {
         let north = Vec3::new(POST.x, 0.0, POST.z + 20.0);
         let sits_on = SitsOn { height_m: 0.4, rises: Duration::from_secs(2) };
-        let seat = Post { at: POST, looks: vec![north], pose: Some(Base::Crouch), seat: Some(sits_on) };
+        let seat = Post { at: POST, looks: vec![north], pace: None, pose: Some(Base::Crouch), seat: Some(sits_on) };
         assert!(seat.has_turned(POST, 0.0) && !seat.has_turned(POST, 0.3) && !seat.has_turned(POST, std::f32::consts::PI));
         assert!(Post { seat: None, ..seat }.has_turned(POST, 0.3), "who has no seat has nothing to turn to");
     }

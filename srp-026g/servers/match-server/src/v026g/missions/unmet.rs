@@ -10,7 +10,7 @@ use std::fmt;
 
 use mission::condition::{Condition, Quantity, Reading};
 use mission::encounter::Encounter;
-use mission::map::{Leg, Route, Site, Stop};
+use mission::map::{Leg, Route, Stop};
 use mission::shared::Said;
 use mission::story::{Deed, Event, Led, Order, Rule, Step};
 use mission::talk::Question;

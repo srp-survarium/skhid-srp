@@ -3,6 +3,7 @@
 
 #![forbid(unsafe_code)]
 
+use std::borrow::Cow;
 use std::time::Duration;
 
 use ::mission::Name;
@@ -39,12 +40,12 @@ impl People {
     }
 
     /// The post that this man holds himself: not the one beside whose holder he stands.
-    fn post_held(&self, man: usize) -> Option<&SitePost> {
+    fn post_held(&self, man: usize) -> Option<Cow<'_, SitePost>> {
         match self.standing.guards.of(&self.mission, &self.standing.holders, man) {
             Some(OnGuard::At(post)) => Some(post),
             Some(OnGuard::Beside { .. }) => None,
             None => match post_of(&self.mission, &self.standing.holders, man)? {
-                (post, Stand::At(_)) => Some(post),
+                (post, Stand::At(_)) => Some(Cow::Borrowed(post)),
                 (_, Stand::Beside(_)) => None,
             },
         }
@@ -85,6 +86,7 @@ impl People {
         Duty::Post(Post {
             at: bots::at(map, &seat),
             looks: bots::ahead(map, &seat).into_iter().collect(),
+            pace: post.pace,
             pose: Some(Base::Crouch),
             seat: Some(SitsOn { height_m: sits.height.0 as f32, rises }),
         })
