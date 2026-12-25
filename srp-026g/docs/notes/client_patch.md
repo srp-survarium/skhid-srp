@@ -7658,7 +7658,9 @@ destroyed it turns the row, and every game shows the broken model (patch 619).
 - **A blast** adds by the distance to the box's nearest point, from `splash_max_damage` at the centre to
   `splash_min_damage` at `splash_radius`, where the game's own trace (0x3393F0) says the splash reaches that point.
   Its thrower is the splash's inflictor's instigator (+4 the place).
-- **The box** is 5 cm larger than the model's body on every side, so that a bullet meets it before the body.
+- **The box** is 5 cm larger than the model's body on every side, so that a bullet meets it before the body. Where a bullet and a
+  blast meet it, and in how many points, is reckoned in one place, `mission_rule::StandingBox`; the patch only reads the
+  game's ray and blast.
 - **Not known:** whose place a booby trap's splash names.
 
 ### 3.176 A mission counts its players' fire on their own side (patch 621)

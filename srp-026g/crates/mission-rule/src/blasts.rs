@@ -22,7 +22,7 @@ pub enum Harm {
     /// It is only seen and heard.
     #[default]
     Harmless,
-    /// It hurts as a grenade does: `damage` at its point, in the points of which a man has [`MAN_POINTS`], less
+    /// It hurts as a grenade does: `damage` at its point, in the points of which a man has 100, less
     /// with the distance, nothing past `range_dm` decimetres, and nothing behind a wall.
     Hurts { range_dm: NonZeroU16, damage: NonZeroU16 },
 }
@@ -39,7 +39,7 @@ impl Harm {
 }
 
 /// A man's whole pool of health in the points of damage by which missions count, for a blast and for a thing.
-pub const MAN_POINTS: f32 = 100.0;
+pub(crate) const MAN_POINTS: f32 = 100.0;
 
 /// In metres above its point, from which a blast that hurts goes out: as high as a grenade lies, so that the floor
 /// under it is no wall to it. A choice.
@@ -127,6 +127,24 @@ mod tests {
         // A game that has loaded the world hurts in the same tick.
         let loaded = State::decode(Layout::NOW, &state.encode()).unwrap();
         assert!(loaded.splashes(&tables, 1_000).eq(state.splashes(&tables, 1_000)));
+    }
+
+    #[test]
+    fn a_blast_splashes_once_whatever_the_tick() {
+        let tables = Tables::of(Default::default(), &[Point::default()], &[Character::default()], &[]).unwrap();
+        let harm = Harm::hurts(10.0, 100).unwrap();
+        let tables = tables.with_blasts(&[Blast { point: Default::default(), harm }; 2]).unwrap();
+        for tick in [20, 25, 50] {
+            let mut state = State::EMPTY;
+            let mut splashes = 0;
+            for time in (0..3_000).step_by(tick) {
+                if time == 1_000 {
+                    set_off(&mut state, &tables, time);
+                }
+                splashes += state.splashes(&tables, time).count();
+            }
+            assert_eq!(splashes, 1, "ticks of {tick} ms");
+        }
     }
 
     #[test]
