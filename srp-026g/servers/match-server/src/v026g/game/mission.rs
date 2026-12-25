@@ -23,6 +23,7 @@ use thing::CarriedThing;
 use super::reentry::EntryWait;
 use super::story::Story;
 use super::{Game, Settings, TICK_MS, TooLate};
+use crate::v026g::beyond::Beyond;
 use crate::v026g::bots::{Bots, Carry, Duty, Ground, Job, Post, Strike, Told};
 use crate::v026g::bots::view::MatchView;
 use crate::v026g::missions::gesture_row;
@@ -703,9 +704,11 @@ fn feet(body: &Body) -> Vec3 {
 
 /// The life with which the body at `index` comes in at this point of its mission's map, in its outfit of this number. None: its games
 /// could not begin it, and a body that is in a match without a life ends every game of it, so this one stays out.
-fn life_of(formed: &Formed, index: usize, outfit: usize, at: &Name) -> Option<Life> {
-    let mission = formed.beyond.mission()?;
-    let life = life_at(&mission.map, at, outfit, &formed.profiles[index]);
+fn life_of(formed: &Formed, man: usize, index: usize, outfit: usize, at: &Name) -> Option<Life> {
+    let Beyond::Mission { drawn: mission, tables, .. } = &formed.beyond else {
+        return None;
+    };
+    let life = life_at(mission, tables, at, &mission.cast.men()[man], outfit, &formed.profiles[index]);
     let life = life.inspect_err(|why| {
         log::error!("Match {:#x}: player {index}, a body of the mission, stays out: {why}", formed.match_id);
     });
@@ -736,7 +739,7 @@ impl Game {
             let mut entered = Vec::new();
             for Entry { man, at } in entries {
                 let body = people.men.place_of(man).zip(people.men.outfit(man));
-                let Some((place, life)) = body.and_then(|(place, outfit)| Some((place, life_of(&game.formed, place, outfit, &at)?))) else {
+                let Some((place, life)) = body.and_then(|(place, outfit)| Some((place, life_of(&game.formed, man, place, outfit, &at)?))) else {
                     people.standing.bodies.refuse(man);
                     continue;
                 };

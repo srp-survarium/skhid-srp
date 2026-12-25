@@ -36,6 +36,8 @@ impl State {
             players_from: from,
             lanes: self.lanes.map(|lane| Lane { coming: None, ..lane }),
             held: self.held,
+            // whoever is still in the match stays who he was
+            worn: self.worn,
             ..State::EMPTY
         };
         Ok(())

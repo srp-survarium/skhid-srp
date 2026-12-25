@@ -55,7 +55,7 @@ pub fn compile(sources: &Sources, game: &dyn GameData) -> Result<Mission, Vec<Fi
         });
     }
     definitions.finish()?;
-    match rules::without_bodies(&mission) {
+    match rules::without_bodies(&mission).or_else(|| rules::name_too_long(&mission)) {
         Some(slip) => {
             let head = sources.head_file();
             let line = head.checked.lines().once("mission").node.line;

@@ -15,7 +15,7 @@ use mission_rule::tables::{Kit, Point};
 use mission_rule::{ClipSlots, Comes, Command, Entry, Fault, PLACES, Place, Playing, State, Stepped, Tables, TrapRow};
 use srp_validate::world::Stored;
 
-use crate::{mission_restart, mission_traps};
+use crate::{mission_men, mission_restart, mission_traps};
 use crate::vostok::artefact_hunt::RespawnTick;
 use crate::vostok::log::{self, Piece::{Dec, Text}};
 use crate::vostok::types::GameTime;
@@ -131,6 +131,7 @@ fn options_read(ctx: &Context<'_>, read: Option<OptionsRead<'_>>) -> Flow<NoExit
             *stored = read.as_ref().and_then(|read| read.stored(place));
         }
     });
+    mission_men::options_read(thread, read.as_ref());
     let mission = read.and_then(|read| begun(thread, read.srp_block_from(mission_rule::TAG)?));
     MISSION.with(thread, |now| *now = mission);
     Flow::Continue
@@ -163,6 +164,7 @@ pub fn on_load(ctx: &mut Context<'_>) -> Flow<NoExit> {
         let loaded = respawn::load::<{ State::BYTES }>(ctx).and_then(|bytes| State::decode(mission.tables.layout(), &bytes));
         let Some(rule) = loaded else { panic!("mission rule: a mission's world loaded without its rule") };
         mission.rule = rule;
+        mission_men::show(ctx.thread(), &mission.rule, &mission.tables);
     });
     Flow::Continue
 }
@@ -217,7 +219,15 @@ pub fn on_place_leaves(ctx: &mut Context<'_>) -> Flow<MissionRuleOnPlaceLeavesEx
 
 /// A place enters the match, in the tick of its entry and before that tick's spawns.
 pub fn on_entered(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    happened(ctx.thread(), respawn::entered(ctx), State::entered);
+    let thread = ctx.thread();
+    happened(thread, respawn::entered(ctx), State::entered);
+    with_rule(thread, |rule, tables| mission_men::show(thread, rule, tables));
+    Flow::Continue
+}
+
+/// Every frame: what a body is called, over its head.
+pub fn on_update_icons(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    with_rule(ctx.thread(), |rule, tables| mission_men::tell_names(ctx, rule, tables));
     Flow::Continue
 }
 

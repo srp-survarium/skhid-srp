@@ -27,6 +27,7 @@ mod command;
 mod health;
 mod held;
 mod motions;
+mod names;
 mod places;
 mod restart;
 #[cfg(any(test, feature = "runs"))]
@@ -45,6 +46,7 @@ pub use blow::Blow;
 pub use command::{CharacterRow, Comes, Command, Life, PointRow, SOUNDS, SoundRow, TRAPS, TrapRow, Verdict};
 pub use health::{Health, POOLS};
 pub use held::{FADE_MS, Lasts, Men, Showing, View};
+pub use names::{NAME_BYTES, NAMES, NameRow, ShownName};
 pub use motions::{CLIPS, ClipSlot, ClipSlots, During, LeftHand, MOTIONS, Motion, MotionRow, Part, Played, Playing};
 pub use places::Places;
 pub use shots::{Beside, Eye, Height, Lens, Look, SHOTS, Shot, ShotRow, Way};

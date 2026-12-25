@@ -12,6 +12,7 @@ use super::context::Context;
 use super::hook::Thread;
 use super::breadcrumbs::Match;
 use super::parse::Reader;
+use super::shown::{NAME_ROOM, Shown};
 use super::world::read;
 use crate::raw;
 
@@ -149,6 +150,21 @@ impl<'t> OptionsRead<'t> {
         // SAFETY: the options are alive for the hook; only the address of
         // their first place is taken.
         Places::at(unsafe { self.options.first_place() }.address())
+    }
+
+    /// How `place` is shown by its profile. None: the match has not this place.
+    pub fn shown(&self, place: u8) -> Option<Shown> {
+        if place >= self.places() {
+            return None;
+        }
+        // SAFETY: the options are alive for the hook, the place under their count, its name 64 bytes.
+        unsafe {
+            let record = self.options.first_place().at(usize::from(place));
+            let team = u8::try_from(read(record.team())).ok()?;
+            let mut name = [0; NAME_ROOM];
+            core::ptr::copy_nonoverlapping(record.name(), name.as_mut_ptr(), name.len());
+            Some(Shown { team, name })
+        }
     }
 
     /// What the items of `place`'s profile have in store as the match begins. None: the match has not this place.

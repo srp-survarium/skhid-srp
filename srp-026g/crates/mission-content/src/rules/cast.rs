@@ -1,10 +1,11 @@
-//! Whose side the players are on, and whether a match has bodies for its people.
+//! Whose side the players are on, and whether a match has bodies for its people and can tell who is in them.
 
 use std::fmt;
+use std::iter;
 
 use mission::bodies::NoBody;
 use mission::{Mission, Name};
-use mission_rule::Side;
+use mission_rule::{CharacterRow, NAME_BYTES, ShownName, Side};
 
 use super::Breach;
 use super::draws::Draws;
@@ -32,18 +33,37 @@ pub enum CastSlip {
     WaveSaidAgain,
     /// In a match of so many players at this level somebody never gets a body.
     NoBody { players: u8, level: Name, why: Box<NoBody> },
+    /// A match of so many players at this level has more kinds of man in its bodies than its table of characters.
+    TooManyCharacters { players: u8, level: Name, characters: usize },
+    /// A name over a head that a game cannot keep, in one of the mission's languages.
+    NameTooLong { name: String },
 }
 
-/// The first match that the mission offers in which somebody never gets a body.
+/// The first match that the mission offers in which somebody never gets a body, or whose bodies are too many kinds of
+/// man to be told apart.
 pub(crate) fn without_bodies(mission: &Mission) -> Option<CastSlip> {
     let humans = mission.head.humans;
     let players = (humans.least..=humans.most).filter_map(|players| u8::try_from(players).ok());
     let mut matches = players.flat_map(|players| mission.head.difficulties.iter().map(move |level| (players, level)));
     matches.find_map(|(players, level)| {
         let of_match = mission.clone().for_match(level, players).ok()?;
-        let why = of_match.wardrobe().err()?;
-        Some(CastSlip::NoBody { players, level: level.clone(), why: Box::new(why) })
+        let wardrobe = match of_match.wardrobe() {
+            Ok(wardrobe) => wardrobe,
+            Err(why) => return Some(CastSlip::NoBody { players, level: level.clone(), why: Box::new(why) }),
+        };
+        let characters = wardrobe.roles(&of_match.cast).len();
+        (characters > CharacterRow::COUNT).then(|| CastSlip::TooManyCharacters { players, level: level.clone(), characters })
     })
+}
+
+/// The first name over a head, in any language of the mission, that does not fit into a game's name of a place.
+pub(crate) fn name_too_long(mission: &Mission) -> Option<CastSlip> {
+    let names = mission.shared.shown_names.values().map(|name| &name.shown);
+    let written = names.flat_map(|shown| {
+        let translated = mission.translations.values().filter_map(|lines| lines.get(shown.written()));
+        iter::once(shown).chain(translated).map(|text| text.forms(|_| String::new()).concat())
+    });
+    written.into_iter().find(|name| ShownName::new(name).is_none()).map(|name| CastSlip::NameTooLong { name })
 }
 
 pub(super) fn faults(sources: &Sources) -> Vec<FileFault> {
@@ -187,6 +207,12 @@ impl fmt::Display for CastSlip {
             CastSlip::NoBody { players, level, why } => {
                 write!(f, "with {players} players at the level '{level}' {why}")
             }
+            CastSlip::TooManyCharacters { players, level, characters } => write!(
+                f,
+                "with {players} players at the level '{level}' the bodies are {characters} kinds of man, by side, name and outfit, and a match tells {} apart",
+                CharacterRow::COUNT
+            ),
+            CastSlip::NameTooLong { name } => write!(f, "the name '{name}' is longer than the {NAME_BYTES} bytes a game keeps"),
             CastSlip::WaveSaidAgain => f.write_str(
                 "this part of a talk can be said again, and a wave comes once: its men are in the cast once",
             ),

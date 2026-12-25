@@ -63,7 +63,7 @@ use crate::game::GameData;
 use crate::kdl::Value;
 use crate::lists::{Kind, Thing};
 use crate::shown_text::{checked, forms};
-pub(crate) use cast::without_bodies;
+pub(crate) use cast::{name_too_long, without_bodies};
 pub(crate) use men::Men;
 use tongue::Tongue;
 
