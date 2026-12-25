@@ -1,18 +1,29 @@
 //! What the story asks as it goes, and what of its own memory is ever asked again. The search keeps only that: two places that
 //! differ in nothing that anything asks go on alike, so they are one.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
+use std::rc::Rc;
+use std::sync::Arc;
 
 use mission::condition::{Condition, Quantity, Reading};
 use mission::story::{Deed, Event, Happening, Step};
 use mission::talk::{Question, Talk};
+use mission::words::OnOff;
 use mission::{Drawn, Mission, Name, Played};
 
 /// Every condition that can turn the story: of the rules, of the steps that rules, talks and scenes take, and of the
 /// questions of a talk.
 pub(super) fn conditions(mission: &Mission) -> Vec<&Condition> {
+    conditions_but(mission, &BTreeSet::new())
+}
+
+/// The same, without the rules of the tracks in `spent`.
+fn conditions_but<'a>(mission: &'a Mission, spent: &BTreeSet<Name>) -> Vec<&'a Condition> {
     let mut conditions = Vec::new();
-    for (_, rule) in mission.every_rule() {
+    for (within, rule) in mission.every_rule() {
+        if spent.contains(within) {
+            continue;
+        }
         if let Event::When(condition) = &rule.on {
             conditions.push(condition);
         }
@@ -58,6 +69,34 @@ fn of_steps<'a>(steps: &'a [Step], conditions: &mut Vec<&'a Condition>) {
     });
 }
 
+/// The tracks that some step switches on. One that is off and is not among these is off for good.
+pub(super) fn switched_on(mission: &Mission) -> BTreeSet<Name> {
+    let mut lists: Vec<&[Step]> = mission.every_rule().map(|(_, rule)| rule.steps.as_slice()).collect();
+    for talk in mission.talks.values() {
+        lists.extend([talk.greet.as_slice(), &talk.leave.steps, &talk.cleanup]);
+        lists.extend(talk.questions.iter().map(|question| match question {
+            Question::Topic(topic) => topic.ask.steps.as_slice(),
+            Question::Job(job) => &job.start.steps,
+        }));
+    }
+    lists.extend(mission.scenes.values().flat_map(|scene| [scene.steps.as_slice(), &scene.cleanup]));
+    for cutscene in mission.cutscenes.values() {
+        lists.extend(cutscene.shots.iter().map(|shot| shot.steps.as_slice()));
+        lists.push(&cutscene.captions_only);
+    }
+    let mut on = BTreeSet::new();
+    while let Some(steps) = lists.pop() {
+        Step::walk(steps, &mut |step| match step {
+            Step::Track { track, to: OnOff::On } => {
+                on.insert(track.clone());
+            }
+            Step::Sequence(steps) | Step::Beside { after: _, steps } | Step::Go { on_timeout: steps, .. } => lists.push(steps),
+            _ => {}
+        });
+    }
+    on
+}
+
 /// Whether something of the story reads a door: a condition asks how one stands, or a rule waits for one to be opened.
 pub(super) fn reads_doors(mission: &Mission) -> bool {
     let asked = conditions(mission).into_iter().flat_map(quantities);
@@ -83,6 +122,8 @@ pub(super) fn changes_the_story(steps: &[Step], reads_doors: bool) -> bool {
         Step::Encounter(_) => false,
         // What is switched on is seen in the match: no rule asks.
         Step::Switch { .. } => false,
+        // Pins, shown areas and music are seen and heard only: no condition asks and the search keeps none of them.
+        Step::Mark { .. } | Step::Unmark(_) | Step::Reveal { .. } | Step::Deed(Deed::Music { .. } | Deed::MusicOff { .. }) => false,
         Step::Sequence(steps) | Step::Beside { after: _, steps } => changes_the_story(steps, reads_doors),
         Step::Wait(_) => false,
         // Where a man goes is the match's; what comes if he is late may be the story's.
@@ -96,9 +137,6 @@ pub(super) fn changes_the_story(steps: &[Step], reads_doors: bool) -> bool {
         | Step::Timer { .. }
         | Step::Cancel(_)
         | Step::Objective { .. }
-        | Step::Mark { .. }
-        | Step::Unmark(_)
-        | Step::Reveal { .. }
         | Step::CutRadio(_)
         | Step::Treat { .. }
         | Step::Relation { .. }
@@ -108,8 +146,31 @@ pub(super) fn changes_the_story(steps: &[Step], reads_doors: bool) -> bool {
         | Step::Show(_)
         // The answer of a choice is kept.
         | Step::Ask(_)
-        | Step::Deed(Deed::Talk(_) | Deed::EndFight | Deed::Bring { .. } | Deed::Dismiss(_) | Deed::Music { .. } | Deed::MusicOff { .. }) => true,
+        | Step::Deed(Deed::Talk(_) | Deed::EndFight | Deed::Bring { .. } | Deed::Dismiss(_)) => true,
     })
+}
+
+/// What is still asked at a place of the search: it goes by the tracks that are off for good.
+pub(super) struct Memory {
+    mission: Arc<Drawn>,
+    /// The tracks that some step switches on.
+    switched_on: BTreeSet<Name>,
+    of: BTreeMap<BTreeSet<Name>, Rc<Remembered>>,
+}
+
+impl Memory {
+    pub fn new(mission: Arc<Drawn>) -> Memory {
+        let switched_on = switched_on(&mission);
+        Memory { mission, switched_on, of: BTreeMap::new() }
+    }
+
+    /// What is asked where these tracks are on.
+    pub fn with(&mut self, on: &[Name]) -> Rc<Remembered> {
+        let off = self.mission.tracks.keys().filter(|track| !on.contains(track) && !self.switched_on.contains(*track));
+        let spent: BTreeSet<Name> = off.cloned().collect();
+        let mission = &self.mission;
+        self.of.entry(spent).or_insert_with_key(|spent| Rc::new(Remembered::of(mission, spent))).clone()
+    }
 }
 
 /// The stashes, questions and talks of which something asks whether they have been found, asked or held.
@@ -118,15 +179,19 @@ pub(super) struct Remembered {
     stashes: Option<BTreeSet<Name>>,
     questions: BTreeSet<Name>,
     talks: BTreeSet<Name>,
+    /// The targets whose lives something asks, or whose harm a rule waits for.
+    targets: BTreeSet<Name>,
     doors: bool,
 }
 
 impl Remembered {
-    pub fn of(mission: &Drawn) -> Remembered {
+    /// `spent`: the tracks that are off for good, whose rules ask nothing any more.
+    pub fn of(mission: &Drawn, spent: &BTreeSet<Name>) -> Remembered {
         let (stashes, doors) = (Some(BTreeSet::new()), reads_doors(mission));
-        let mut remembered = Remembered { stashes, questions: BTreeSet::new(), talks: BTreeSet::new(), doors };
+        let (questions, talks, targets) = (BTreeSet::new(), BTreeSet::new(), BTreeSet::new());
+        let mut remembered = Remembered { stashes, questions, talks, targets, doors };
         let mut asked_tasks = BTreeSet::new();
-        for quantity in conditions(mission).into_iter().flat_map(quantities) {
+        for quantity in conditions_but(mission, spent).into_iter().flat_map(quantities) {
             if let Quantity::Done(task) | Quantity::Failed(task) = quantity {
                 asked_tasks.insert(task);
             }
@@ -139,8 +204,11 @@ impl Remembered {
                 remembered.note(&tally.counts);
             }
         }
-        for (_, rule) in mission.every_rule() {
+        for (_, rule) in mission.every_rule().filter(|(within, _)| !spent.contains(*within)) {
             match &rule.on {
+                Event::Happening(Happening::Damaged(target) | Happening::Mended(target) | Happening::Destroyed(target)) => {
+                    remembered.targets.insert(target.clone());
+                }
                 Event::Happening(Happening::Found(stash)) => remembered.note_stash(stash),
                 // A stage that begins looks back at the talks already held.
                 Event::Happening(Happening::Done(Played::Talk(talk))) => {
@@ -158,6 +226,9 @@ impl Remembered {
             Quantity::Reading(Reading::Stashes) => self.stashes = None,
             Quantity::Reading(Reading::Asked(question)) => {
                 self.questions.insert(question.clone());
+            }
+            Quantity::Reading(Reading::Lives(target)) => {
+                self.targets.insert(target.clone());
             }
             _ => {}
         }
@@ -179,6 +250,10 @@ impl Remembered {
 
     pub fn talk(&self, name: &Name) -> bool {
         self.talks.contains(name)
+    }
+
+    pub fn target(&self, name: &Name) -> bool {
+        self.targets.contains(name)
     }
 
     /// Whether something reads a door.

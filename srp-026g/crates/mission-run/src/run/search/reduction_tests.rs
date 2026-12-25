@@ -140,3 +140,23 @@ fn only_a_stash_that_something_asks_about_is_searched() {
     assert_eq!(one.shut, None);
     assert_eq!((two.shut, two.states), (None, one.states));
 }
+
+const GONG: &str = "target gong at=\"tree\" title=\"Gong\" lives=3 hurt-by=work";
+
+/// A pin is only seen: a rule that sets one may have fired or not.
+#[test]
+fn a_pin_does_not_tell_two_places_apart() {
+    let with = |step: &str| {
+        let stage = format!("\n    on enter=orchard {{\n        {step}\n    }}{WIN_AT_THE_BRIDGE}");
+        only_way(&Bell { stages: &[("crossing", &stage)], ..Bell::default() }).states
+    };
+    assert_eq!(with("marker at=tree label=\"Here\""), with("hint \"Here.\""));
+}
+
+#[test]
+fn the_harm_of_a_target_is_searched_only_where_something_asks_about_it() {
+    let states = |things, stage| only_way(&Bell { things, stages: &[("crossing", stage)], ..Bell::default() }).states;
+    assert_eq!(states(GONG, WIN_AT_THE_BRIDGE), states("", WIN_AT_THE_BRIDGE));
+    let stage = "\n    on destroyed=gong {\n        win\n    }";
+    assert_eq!(only_way(&Bell { things: GONG, stages: &[("crossing", stage)], ..Bell::default() }).shut, None);
+}

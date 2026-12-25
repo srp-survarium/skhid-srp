@@ -40,6 +40,9 @@ mod world;
 /// The most states of one way to draw a mission. One that has more is not searched to its end.
 pub const MOST_STATES: usize = 60_000;
 
+/// The most ways searched at once. A way of [`MOST_STATES`] holds about a gigabyte, so the cores are not the only bound.
+const MOST_AT_ONCE: usize = 4;
+
 /// The most tasks that may be open beside the goal: Tab's page has no room for more.
 pub const MOST_SIDE_TASKS: usize = 4;
 
@@ -183,9 +186,10 @@ fn way(level: Name, players: u8, drawn: Vec<Drawn>, riders: &[Rider]) -> (Way, B
     (Way { level, players, options, states, cut_short, stages, shut, crowded }, fired)
 }
 
-/// What each job gives, in the order of the jobs, worked on by three of every four cores: the machine stays usable.
+/// What each job gives, in the order of the jobs, worked on by three of every four cores and at most [`MOST_AT_ONCE`]:
+/// the machine stays usable, and its memory too.
 fn side_by_side<Job: Send, Done: Send>(jobs: Vec<Job>, work: impl Fn(Job) -> Done + Sync) -> Vec<Done> {
-    let cores = std::thread::available_parallelism().map_or(1, |cores| (cores.get() * 3).div_ceil(4));
+    let cores = std::thread::available_parallelism().map_or(1, |cores| (cores.get() * 3).div_ceil(4).min(MOST_AT_ONCE));
     let waiting = Mutex::new(jobs.into_iter().enumerate());
     let done = Mutex::new(Vec::new());
     std::thread::scope(|scope| {
