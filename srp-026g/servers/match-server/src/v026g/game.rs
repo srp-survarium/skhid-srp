@@ -1429,9 +1429,9 @@ pub(crate) struct Game {
     /// Anti-AFK: whether this match removes idle players, decided when it
     /// is made, and each player's time without input ([`afk_watch`]).
     afk: Watch,
-    /// The place held for the last player of a match against bots, who
-    /// timed out ([`rejoin_window`]).
+    /// The places held for players who timed out ([`rejoin_window`]).
     rejoin: rejoin_window::Window,
+    /// While it stands, the match's clock does ([`standstill`]).
     standstill: standstill::Standstill,
 }
 
@@ -1454,7 +1454,6 @@ impl Game {
         );
         log_unread_kits(&formed, 0);
         let drives = Self::new_drives(&formed);
-        let standstill = standstill::Standstill::of_at_most(settings.timing.mission_rejoin);
         Self {
             id: formed.match_id,
             port,
