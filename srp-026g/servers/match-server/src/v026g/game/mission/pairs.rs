@@ -4,8 +4,8 @@
 use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
 
-use ::mission::{Mission, Name};
-use ::mission::story::{Pairing, Partners, PlayersPart, Spot};
+use ::mission::{Mission, Name, Spot};
+use ::mission::story::{Pairing, Partners, PlayersPart};
 use mapdata::{Vec3, World};
 use mission_rule::Command;
 
