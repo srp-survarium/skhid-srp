@@ -1964,6 +1964,10 @@ mod tests {
         assert!(wire.contains(&cards), "{cards}");
         let level = format!("public static const LEVEL:int = FIRST + {};", ROOM_LEVEL_BASE - ROOMS_FIRST);
         assert!(wire.contains(&level), "{level}");
+        for (name, start) in [("INVITEES", ROOM_INVITEES), ("ACCEPT", ROOM_ACCEPT_BASE), ("DECLINE", ROOM_DECLINE_BASE)] {
+            let line = format!("public static const {name}:int = FIRST + {};", start - ROOMS_FIRST);
+            assert!(wire.contains(&line), "{line}");
+        }
     }
 
     #[test]
