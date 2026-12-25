@@ -151,15 +151,15 @@ route round {
 }
 route in {
     stop at=tree_1
-    stop at=room
+    stop at=bridge
 }
 route out {
-    stop at=room
+    stop at=bridge
     stop at=tree_1
 }
 ";
-    // The bridge and the room are in the yard, the tree is outside it.
-    let areas = "format 1\nmap \"meadow\"\narea yard circle at=bridge r=2\n";
+    // The bridge is in the yard, the tree is outside it.
+    let areas = "format 1\nmap \"meadow\"\narea bridge_end circle at=bridge r=5\narea yard circle at=bridge r=2\n";
     let told = |lies_at: &str, fallback: &str| {
         let things = format!("format 1\nthing sack carried at=\"{lies_at}\" carriers=\"baker\"\n");
         let order = format!("on entered {{\norder baker {{\ncarry thing=sack trail=yard fallback={fallback}\n}}\n}}");
