@@ -283,6 +283,7 @@ impl Game {
         Member::Alive(Alive {
             hit_dead: body.hit_dead,
             feet: body.feet.to_array(),
+            ahead: super::super::kin::forward(body.yaw),
             uses: uses.map(rule_place),
             medkit: medkits + military > 0,
         })
