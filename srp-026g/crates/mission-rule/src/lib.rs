@@ -60,8 +60,8 @@ pub use shots::{Beside, Eye, Height, Lens, Look, SHOTS, Shot, ShotRow, Way};
 pub use sides::{Side, Sides};
 pub use sounds::{Sound, SoundKind, Stroke, sounds};
 pub use squad::{
-    Act, Actions, Alive, DOWN_MS, DownedClip, HELP_MS, Help, MEDKITS, Medkit, Member, REACH_M, Stance, in_reach,
-    looks_past,
+    Act, Actions, Alive, DOWN_MS, SquadClip, HELP_MS, Help, MEDKITS, Medkit, Member, REACH_M, Stance, in_reach,
+    looks_past, Engaged, HelperStep, helper_step, room_probes,
 };
 pub use state::{Entry, Fault, State, Stepped};
 pub use sum::grown;
