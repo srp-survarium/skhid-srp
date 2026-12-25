@@ -496,7 +496,8 @@ mod tests {
             bell.compiled()
         };
         let told_of = |more: &str| told(&compiled(more));
-        assert_eq!(told_of(" timer=dusk\n    on entered {\n        end-fight\n    }"), None);
+        let clocked = " timer=dusk\n    on entered {\n        timer dusk 30\n        end-fight\n    }";
+        assert_eq!(told_of(clocked), None);
         let why = |asks| Some(format!("its chapter 'tower' asks for {asks}, and this server has nobody for it yet"));
         assert_eq!(told_of("\n    corpses fade=20"), why("`corpses`"));
         let asks = "\n    on enter=orchard {\n        fail \"No.\"\n    }";
