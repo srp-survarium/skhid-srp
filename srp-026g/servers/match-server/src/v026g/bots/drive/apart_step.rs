@@ -14,7 +14,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
     {
         let within_m = tuning.spacing.apart_m.get();
         let mate = apart::key_away(me, view, within_m);
-        let away = if mate.key != 0 { mate } else { apart::key_round(me, view, within_m, decision.keys) };
+        let away = if mate.key != 0 { mate } else { apart::key_round(me, view, decision.keys) };
         if away.key != 0 {
             let held_off = tight
                 || intent.hold != 0

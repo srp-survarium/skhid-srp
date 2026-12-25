@@ -27,6 +27,8 @@ use survarium::v026g::outfit::{self, GearTier, Outfit, OwnGun};
 struct Body {
     /// Over its head and in the kill list.
     name: String,
+    /// The same in each other language in which the mission has it.
+    called: BTreeMap<Language, String>,
     side: Side,
     outfits: Vec<Outfit>,
 }
@@ -167,8 +169,13 @@ impl Roster {
 
     /// Each of its bodies' profile in a match of this tier.
     pub(super) fn profiles(&self, tier: BotTier) -> Vec<MatchProfile> {
-        let profile = |Body { name, side, outfits }: &Body| outfit::profile(name, side.team(), outfits, tier, self.rushers);
+        let profile = |Body { name, side, outfits, called: _ }: &Body| outfit::profile(name, side.team(), outfits, tier, self.rushers);
         self.bodies.iter().map(profile).collect()
+    }
+
+    /// What each of them is called in the other languages, in the order of [`Self::profiles`].
+    pub(super) fn called(&self) -> impl Iterator<Item = &BTreeMap<Language, String>> {
+        self.bodies.iter().map(|body| &body.called)
     }
 }
 
@@ -179,9 +186,14 @@ impl Body {
             worn.map_err(|(kind, name)| Why::NotInGame { look: look.clone(), kind, name: name.to_owned() })
         });
         let shown = &mission.shared.shown_names[&dressed.shown_name].shown;
+        // Nothing is counted yet when it gets its name, and no name has a number.
+        let called = mission.translations.iter().filter_map(|(&language, lines)| {
+            let name = lines.get(shown.written())?.forms(|_| String::new()).concat();
+            Some((language, name))
+        });
         Ok(Body {
-            // Nothing is counted yet when it gets its name, and no name has a number.
             name: shown.forms(|_| String::new()).concat(),
+            called: called.collect(),
             side: Side::new(dressed.side).expect("a mission has no more sides than its rule"),
             outfits: outfits.collect::<Result<_, _>>()?,
         })

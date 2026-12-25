@@ -118,7 +118,8 @@ mod tests {
     #[test]
     fn a_man_inside_comes_out_when_all_who_were_outside_are_dead() {
         let (mission, bodies, sleeper) = asleep_at_the_lodge();
-        let all = mission.cast.men().len();
+        // With the men of the story's waves, whom a match adds to the cast.
+        let all = drawn(mission.clone()).cast.men().len();
         for (dead, wakes) in [(vec![sleeper - 2], vec![]), (vec![sleeper - 2, sleeper - 1], vec![(sleeper, Wakes::Alone)])] {
             let mut bodies = bodies.clone();
             kill(&mut bodies, &dead, all);

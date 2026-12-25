@@ -11,7 +11,7 @@ use mission::words::{Alarm, Alert, Bark, Relation};
 use mission::{Company, Member, Mission, Name, Who};
 
 use super::bodies::Presence;
-use super::crowd::{Crowd, Somebody, has_players};
+use super::crowd::{Crowd, Somebody};
 use mission_run::carried::{ThingAt, Things};
 use mission_run::in_play::Scene;
 use super::men_in_places::MenInPlaces;
@@ -310,7 +310,7 @@ impl Look<'_> {
         let cast = &self.crowd.mission.cast;
         match self.places.man_at(place) {
             Some(man) => cast.of(who).contains(&man),
-            None => has_players(cast, who),
+            None => cast.has_players(who),
         }
     }
 
