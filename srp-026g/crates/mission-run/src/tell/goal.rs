@@ -56,7 +56,11 @@ fn pin(marker: Option<&Whereabouts>, moment: Moment) -> Pin {
             let place = moment.around.place_of(name);
             place.map_or(Pin::Nowhere, Pin::On)
         }
-        // No compiled mission has a thing yet.
-        Some(Whereabouts::At(Spot::Thing(_)) | Whereabouts::NearestHuman) | None => Pin::Nowhere,
+        Some(Whereabouts::At(Spot::Thing(name))) => {
+            let thing = moment.things.get(name).copied().unwrap_or_default();
+            let lies = thing.lies().map(Pin::At);
+            lies.or_else(|| thing.carrier().map(Pin::On)).unwrap_or(Pin::Nowhere)
+        }
+        Some(Whereabouts::NearestHuman) | None => Pin::Nowhere,
     }
 }

@@ -425,25 +425,6 @@ fn task_lines(listed: &[tasks::Listed]) -> Vec<String> {
     listed.iter().map(|task| Line::Task(task).to_string()).collect()
 }
 
-fn pin(marker: Option<&Whereabouts>, moment: Moment) -> Pin {
-    let map = &moment.run.mission().map;
-    let point = |point: &Name| Pin::At(map.points[point].position);
-    match marker {
-        Some(Whereabouts::At(Spot::Point(name))) => point(name),
-        Some(Whereabouts::At(Spot::Crate(name))) => point(&map.crates[name]),
-        Some(Whereabouts::At(Spot::Character(name))) => {
-            let place = moment.around.place_of(name);
-            place.map_or(Pin::Nowhere, Pin::On)
-        }
-        Some(Whereabouts::At(Spot::Thing(name))) => {
-            let thing = moment.things.get(name).copied().unwrap_or_default();
-            let lies = thing.lies().map(Pin::At);
-            lies.or_else(|| thing.carrier().map(Pin::On)).unwrap_or(Pin::Nowhere)
-        }
-        Some(Whereabouts::NearestHuman) | None => Pin::Nowhere,
-    }
-}
-
 fn prompt_line(to: usize, language: Option<Language>, moment: Moment) -> String {
     let offered = moment.offered.get(&to);
     let line = offered.and_then(|offered| {

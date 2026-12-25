@@ -277,6 +277,7 @@ impl InPlay {
             round.deeds.push(Deed::Say {
                 speaker: Speaker::Character(said.speaker),
                 line: said.line,
+                gesture: None,
             });
         }
         // The talk's lines come first: what its speaker calls after it has to find the panel free of it. Then the found stash, before the

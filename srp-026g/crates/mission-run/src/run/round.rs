@@ -677,7 +677,7 @@ impl<'a> Playing<'a> {
     }
 
     /// Whether what a happening that lasts leaves is so: what the story knows itself, or else the match.
-    fn is_so(&self, happening: &Happening) -> bool {
+    fn is_still_so(&self, happening: &Happening) -> bool {
         match happening {
             Happening::Done(Played::Talk(talk)) => self.state.talked.contains(talk),
             Happening::Destroyed(target) => self.state.lives.get(target) == Some(&0),

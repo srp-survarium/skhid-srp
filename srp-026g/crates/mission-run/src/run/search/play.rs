@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use mission::story::{Deed, Event, Fires, Happening, Step};
 use mission::talk::Question;
-use mission::{Drawn, Name, Played, Who};
+use mission::{Company, Drawn, Name, Played, Spot, Who};
 
 use super::men::{Gone, Men, man_of};
 use super::world::{Free, Odometer, Values};
@@ -41,6 +41,8 @@ pub(super) struct Going {
     fight_over: bool,
     asked: BTreeSet<Name>,
     talked: BTreeSet<Name>,
+    /// The stashes that the squad has found.
+    stashes: BTreeSet<Name>,
     /// The talk that is open, and the stage it was opened in.
     open: Option<(Name, Name)>,
     dead: BTreeSet<Name>,
@@ -157,6 +159,10 @@ impl Search {
         let mut moves = vec![Move::Passes];
         moves.extend(mortal.map(|name| Move::Dies(name.clone())));
         moves.extend(self.on_targets(going));
+        let unfound = self.mission.stashes.iter().filter(|(name, _)| !going.stashes.contains(*name));
+        moves.extend(unfound.map(|(name, stash)| {
+            Move::Comes(Happening::Use { spot: Spot::Thing(name.clone()), hold: Some(stash.seconds) })
+        }));
         for live in live::rules(&self.mission, &going.stage, &going.tracks) {
             let rule = live.rule;
             if going.fired.contains(&live.at) {
@@ -167,6 +173,8 @@ impl Search {
                 Event::Happening(Happening::Done(Played::Talk(_))) => continue,
                 // A target is damaged and mended whether or not a rule waits for it, and the story destroys it itself.
                 Event::Happening(Happening::Damaged(_) | Happening::Mended(_) | Happening::Destroyed(_)) => continue,
+                // A stash is found by searching it, above.
+                Event::Happening(Happening::Found(_)) => continue,
                 // A character's death is told as he dies.
                 Event::Happening(Happening::Killed(Who::Character(_))) => continue,
                 // A man who is not there is not used and comes nowhere.
@@ -216,8 +224,13 @@ fn restored(going: &Going, one: &Move) -> (State, Duration) {
         // Words, which no rule asks.
         why_failed: BTreeMap::new(),
         lives: going.lives.clone(),
+        found: going.stashes.clone(),
         end: None,
         cut_radios: BTreeSet::new(),
+        // Who fights by which plan, and what was called for, are the match's to see: no rule asks.
+        encounters: BTreeMap::new(),
+        shaken: BTreeMap::new(),
+        called: BTreeSet::new(),
         clocks: clocks.collect(),
         moved: Duration::ZERO,
         fired: going.fired.iter().map(|&rule| (rule, Duration::ZERO)).collect(),
@@ -298,6 +311,11 @@ impl<'a> Playing<'a> {
                     for name in self.world.men.brought(&who) {
                         self.unbrought.remove(name);
                     }
+                }
+                // Its people are gone for the story: none of them talks or is used from here on.
+                Deed::Dismiss(group) => {
+                    let gone = Who::Company(Company::Group(group));
+                    self.unbrought.extend(self.world.men.brought(&gone).iter().cloned());
                 }
                 Deed::Hint(_) | Deed::Say { .. } | Deed::Order { .. } | Deed::Release(_) | Deed::Wave { .. } | Deed::EndFight => {}
             }
@@ -412,6 +430,7 @@ impl<'a> Playing<'a> {
             facts: state.facts.clone(),
             tasks: state.tasks.clone(),
             lives: state.lives.clone(),
+            stashes: state.found.clone(),
             clocks: state.clocks.iter().map(|(name, clock)| (name.clone(), clock.of)).collect(),
             fired,
             asked: state.asked.keys().cloned().collect(),
