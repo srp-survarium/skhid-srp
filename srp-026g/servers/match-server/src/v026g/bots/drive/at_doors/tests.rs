@@ -26,7 +26,7 @@ fn hands_at_a_handle_hold_a_man_turn_him_to_the_door_and_keep_his_fire() {
 
 #[test]
 fn a_man_who_is_to_take_a_door_walks_to_his_place_with_the_keys_that_lead_there() {
-    // Looking along +x: ahead is +x, and his left is -z.
+    // Looking along +x: ahead is +x, and his left is +z.
     let yaw = kin::yaw_of([1.0, 0.0]);
     let mut me = on_the_slab(52.0, yaw, 0.0);
     let mut bot = Bot::new(1, 0, Side::FIRST, None, &Tuning::default());
@@ -38,8 +38,8 @@ fn a_man_who_is_to_take_a_door_walks_to_his_place_with_the_keys_that_lead_there(
     };
     assert_eq!(pressed(&mut bot, &me, 1.0, 0.0), key::FORWARD);
     assert_eq!(pressed(&mut bot, &me, -1.0, 0.0), key::BACK);
-    assert_eq!(pressed(&mut bot, &me, 0.0, -1.0), key::LEFT);
-    assert_eq!(pressed(&mut bot, &me, 1.0, 1.0), key::FORWARD | key::RIGHT);
+    assert_eq!(pressed(&mut bot, &me, 0.0, -1.0), key::RIGHT);
+    assert_eq!(pressed(&mut bot, &me, 1.0, 1.0), key::FORWARD | key::LEFT);
     assert_eq!(pressed(&mut bot, &me, 0.01, -0.01), 0, "he is there");
     // At 1 m/s his stop takes him 0.125 m on.
     me.velocity = [1.0, 0.0];

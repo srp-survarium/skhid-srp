@@ -65,6 +65,9 @@ fn steps(world: &Arc<World>, start: Vec3, to: Vec3, yaw: f32) -> Option<u32> {
             bots.steps_to_door(0, to, yaw);
         }
         let view = bots.tracker.view(&Clock::running(clock, 600.0, 900.0), &bots.match_wide_tuning().kin, Some(world));
+        let floors = bots.match_wide_tuning().think.search_floors_per_poll as usize;
+        bots.features.searching.new_poll(floors, &crate::v026g::bots::search::living(&bots.bots, &bots.sides, &view));
+        bots.go_on_searching();
         let mut made = Vec::new();
         bots.ticks(0, PlayNow::On, &view, &mut made);
         for made in made {
