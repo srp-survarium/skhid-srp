@@ -25,9 +25,6 @@ use crate::vostok::{
     mission_rule as native, respawn,
 };
 
-/// The simulation tick of this exe, by which the respawn rule runs.
-const TICK_MS: u32 = 50;
-
 /// A match that is a mission.
 struct Mission {
     /// Part of the world.
@@ -328,8 +325,8 @@ fn teleport(tick: &RespawnTick<'_>, place: Place, to: Landing) {
 /// This tick's step of the man at `place` onto the spot of the motion that he begins, if he is on such a way.
 fn ease(tick: &RespawnTick<'_>, place: Place) {
     let thread = tick.thread();
-    tick.nudge(place.get(), |Footing { feet, yaw }| {
-        let eased = MISSION.with(thread, |mission| mission.as_ref()?.rule.eased(place, tick.time(), TICK_MS, feet, yaw))?;
+    tick.nudge(place.get(), |Footing { feet, yaw }, step_ms| {
+        let eased = MISSION.with(thread, |mission| mission.as_ref()?.rule.eased(place, tick.time(), step_ms, feet, yaw))?;
         Some(Footing { feet: eased.feet, yaw: eased.yaw })
     });
 }

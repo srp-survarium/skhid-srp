@@ -24,6 +24,7 @@ PLACE = 2
 EASE, SPAWN_CODE = 0x2D, 0x08
 EASE_MS, STEP_M, TURN_STEP = 250, 0.002, math.tau / 512
 HEAD = 0x2DA4B0
+CORE_TICK_MS = 0x18FBC                 # the match's tick length, in its core
 # The player's transform, feet, pitch, yaw and controller; the controller's capsule and position.
 FEET, PITCH, YAW, CONTROLLER_HOLDER = 0x43C, 0x48C, 0x490, 0x494
 CAPSULE, KIND, POSITION = 0x1D0, 0x1F0, 0xB0
@@ -60,6 +61,7 @@ def standing_body(exe, step):
     """A game in which the body at PLACE lives, with a controller, and the time of its next tick."""
     game = rule.Game(exe, *rule.mission(3, 3))
     game.emu.mem_write(HEAD, b"\xC3")
+    game.word(rule.respawn.CORE + CORE_TICK_MS, step)
     spawn = rule.command(SPAWN_CODE, PLACE | 1 << 5, 3)
     game.lanes({PLACE: [(step * (at + 1), value) for at, value in enumerate(spawn)]})
     time = step
