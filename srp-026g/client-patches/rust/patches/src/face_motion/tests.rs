@@ -1,7 +1,7 @@
 use super::*;
 
 /// Hawk's head: its eyeballs, the lids' line and their turn.
-const SHAPE: Shape = Shape { eye: [0.035387, 1.67262, 0.07997], lids: [1.672489, 0.071186], shut: 0.680678 };
+const SHAPE: Shape = Shape { eye: [0.035387, 1.6726, 0.0706], lids: [1.672489, 0.071186], shut: 0.680678 };
 
 fn near(a: &[f32], b: &[f32], by: f32) -> bool {
     a.iter().zip(b).all(|(a, b)| (a - b).abs() < by)
@@ -31,7 +31,9 @@ fn the_eyes_turn_to_one_in_front_and_no_further_than_eyes_can() {
     let aside = gaze([0.9, 0.0, 1.0], 0, 4);
     assert!(aside[0] / aside[2] <= ASIDE + DART && aside[0] > 0.3);
     let low = gaze([0.0, -1.0, 1.0], 0, 4);
-    assert!(low[1] / low[2] >= -UP_DOWN - DART && low[1] < -0.15);
+    assert!(low[1] / low[2] >= -DOWN - DART && low[1] < -0.15);
+    let high = gaze([0.0, 1.0, 1.0], 0, 4);
+    assert!(high[1] / high[2] <= UP + DART && high[1] > 0.05);
 }
 
 #[test]

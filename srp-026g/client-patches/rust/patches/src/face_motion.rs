@@ -149,9 +149,13 @@ pub fn blink(ms: u32, place: u32) -> f32 {
     down
 }
 
-/// The eyes turn this far at the most, as tangents: 25 degrees aside, 12 up or down.
+/// The eyes turn this far at the most, as tangents: 25 degrees aside, 12 down and 4 up. Up is short:
+/// no bone moves a lower lid, so an eye turned further up leaves white under its iris. A man who
+/// holds his head low, as in the idle stance, then looks a little under the eyes of one level with
+/// him.
 const ASIDE: f32 = 0.4663;
-const UP_DOWN: f32 = 0.2126;
+const DOWN: f32 = 0.2126;
+const UP: f32 = 0.0699;
 /// Past these the man does not look: 45 degrees aside (as a tangent).
 const BEHIND: f32 = 1.0;
 /// Living eyes do not hold one point: they jump this far (a tangent, about a degree), this often.
@@ -173,7 +177,7 @@ pub fn gaze(at: [f32; 3], ms: u32, place: u32) -> [f32; 3] {
     let pick = mixed(ms / DART_EVERY_MS, place ^ 0x55);
     let dart = |bits: u32| DART * ((bits % 201) as f32 / 100.0 - 1.0);
     let aside = (x / z).clamp(-ASIDE, ASIDE) + dart(pick);
-    let up = (y / z).clamp(-UP_DOWN, UP_DOWN) + 0.5 * dart(pick >> 8);
+    let up = (y / z).clamp(-DOWN, UP) + 0.5 * dart(pick >> 8);
     unit([aside, up, 1.0])
 }
 
