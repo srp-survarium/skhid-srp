@@ -4922,6 +4922,7 @@ st_srp_reticle_size	Size
 st_srp_reticle_size_action	Reticle size
 st_srp_reticle_switch	Switch sight while aiming ({SCOPE_NEXT})
 st_srp_reticle_title	Change reticle:
+st_srp_rooms_accept	Accept
 st_srp_rooms_all	All
 st_srp_rooms_all_rooms	All rooms
 st_srp_rooms_any	Any
@@ -4952,12 +4953,18 @@ st_srp_rooms_code_9	Maintenance soon.
 st_srp_rooms_code_label	code
 st_srp_rooms_countdown	Starts
 st_srp_rooms_create	Create
+st_srp_rooms_decline	Decline
 st_srp_rooms_enter_anyway	Enter anyway
 st_srp_rooms_enter_empty	Enter empty room
 st_srp_rooms_exit	Exit
 st_srp_rooms_experimental	exp.
+st_srp_rooms_free_place	Free place
 st_srp_rooms_in_match	Playing
 st_srp_rooms_in_queue	In queue
+st_srp_rooms_invitation	Invitation
+st_srp_rooms_invite	Invite
+st_srp_rooms_invited	Invited
+st_srp_rooms_invites_you	%1$s invites you to a mission
 st_srp_rooms_join	Join
 st_srp_rooms_join_in	Into the match in %1$s s, or now with Join match
 st_srp_rooms_join_match	Join match
@@ -4981,6 +4988,12 @@ st_srp_rooms_map_by_vote	Map chosen by vote
 st_srp_rooms_map_mode	Map and mode
 st_srp_rooms_maps	Maps
 st_srp_rooms_max	Max level
+st_srp_rooms_mission	Mission
+st_srp_rooms_mission_easy	Easy
+st_srp_rooms_mission_hard	Hard
+st_srp_rooms_mission_normal	Normal
+st_srp_rooms_mission_players	%1$s to %2$s players
+st_srp_rooms_mission_time	up to %1$s minutes
 st_srp_rooms_modes	Modes
 st_srp_rooms_my_room	My room
 st_srp_rooms_name	Name
@@ -4990,6 +5003,7 @@ st_srp_rooms_need_pin	Enter a 4-digit PIN
 st_srp_rooms_new	New room
 st_srp_rooms_next_map	Next
 st_srp_rooms_next_match	joins next match
+st_srp_rooms_nobody_to_invite	No friend or squad mate is in the lobby
 st_srp_rooms_none	No rooms yet. Make one, or press Play.
 st_srp_rooms_none_no_play	No rooms yet. Make one.
 st_srp_rooms_none_quiet	No rooms yet.
@@ -5004,6 +5018,7 @@ st_srp_rooms_open	open
 st_srp_rooms_open_slots	%1$s open
 st_srp_rooms_owner_tag	owner
 st_srp_rooms_part_bots	With bots
+st_srp_rooms_part_mission	Missions
 st_srp_rooms_part_open	Open rooms
 st_srp_rooms_part_pin	With a PIN
 st_srp_rooms_pin	PIN
