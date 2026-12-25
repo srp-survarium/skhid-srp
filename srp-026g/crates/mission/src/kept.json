@@ -1,8 +1,8 @@
 {
   "form": 50,
-  "hash": "24904c4d45184656d300d078ff2d4ab0c1d6230f1a08063b3081e2c4abb319af",
+  "hash": "f135c9a57a0a04ab31237a847b8bd13b355154a20757d847b62e1279f50ad728",
   "mission": {
-    "sources": "cc640b8e2980851ae5fbc68b4b51bb9db63422ccf7f6fa2f1146389fe032eecc",
+    "sources": "6c2ea5b9a970ef277d4f9b6c7565a22534fd353f826bac2a92e8f71abed2f567",
     "head": {
       "name": "first",
       "version": 1,
@@ -489,7 +489,7 @@
             "clip": "sit_idle",
             "length": 1.6,
             "mark": 0.9,
-            "way": "pull",
+            "way": "pull-right",
             "stand": {
               "face": 0.5,
               "aside": -0.6,
