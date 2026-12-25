@@ -1,0 +1,454 @@
+//! One move of the search: the story taken to a place, moved on by its own engine, and looked at where it has come.
+
+use std::cell::RefCell;
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::sync::Arc;
+use std::time::Duration;
+
+use mission::story::{Deed, Event, Fires, Happening, Step};
+use mission::talk::Question;
+use mission::{Company, Drawn, Name, Played, Spot, Who};
+
+use super::men::{Gone, Men, man_of};
+use super::world::{Free, Odometer, Values};
+use super::{Move, Pick};
+use super::super::live::{self, Clock, Layer, RuleAt};
+use super::super::{End, Happened, Noted, Round, Run, State, Task};
+
+/// A place the search can be at.
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub(super) enum Place {
+    Going(Going),
+    Won,
+    Lost,
+}
+
+/// What a story that is still going remembers, without its times, and who of its characters is not there.
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub(super) struct Going {
+    pub stage: Name,
+    /// The side tracks that are switched on, in the order in which they were.
+    tracks: Vec<Name>,
+    facts: BTreeMap<Name, i64>,
+    pub tasks: BTreeMap<Name, Task>,
+    /// What each target has left.
+    lives: BTreeMap<Name, u8>,
+    /// The clocks that run, and whose each is.
+    clocks: BTreeMap<Name, Layer>,
+    /// The live rules that have fired and fire no more.
+    fired: BTreeSet<RuleAt>,
+    /// The story has ended the fight.
+    fight_over: bool,
+    asked: BTreeSet<Name>,
+    talked: BTreeSet<Name>,
+    /// The scenes that were played: a move takes each to its end.
+    over: BTreeSet<Played>,
+    /// The stashes that the squad has found.
+    stashes: BTreeSet<Name>,
+    /// The talk that is open, and the stage it was opened in.
+    open: Option<(Name, Name)>,
+    dead: BTreeSet<Name>,
+    /// Those the story has not brought yet.
+    unbrought: BTreeSet<Name>,
+}
+
+/// What the moves have come across, on any way.
+#[derive(Default)]
+pub(super) struct Come {
+    /// Every rule that has fired, by stage and line.
+    pub fired: BTreeSet<(Name, u32)>,
+    pub stages: BTreeSet<Name>,
+}
+
+/// The search of one way to draw a mission, with so many players.
+pub(super) struct Search {
+    mission: Arc<Drawn>,
+    players: u8,
+    values: Values,
+    men: Men,
+    pub found: Come,
+}
+
+impl Search {
+    pub fn new(mission: Arc<Drawn>, players: u8) -> Search {
+        let values = Values::of(&mission);
+        let men = Men::of(&mission, values.readings());
+        Search { mission, players, values, men, found: Come::default() }
+    }
+
+    pub fn mission(&self) -> &Drawn {
+        &self.mission
+    }
+
+    /// Every place the story can be at once it has begun.
+    pub fn starts(&mut self) -> Vec<Place> {
+        let mut places = BTreeSet::new();
+        let odometer = RefCell::new(Odometer::default());
+        let dead = BTreeSet::new();
+        loop {
+            let gone = Gone { dead: &dead, unbrought: &self.men.unbrought };
+            let world = Free::new(&self.values, &self.men, gone, self.players, &odometer);
+            let (run, round) = Run::begin(self.mission.clone(), &world).expect("a compiled mission has a stage");
+            let mut playing = Playing::new(run, None, &world, &mut self.found);
+            playing.absorb(round);
+            playing.settle();
+            places.insert(playing.place());
+            if !odometer.borrow_mut().turn() {
+                return places.into_iter().collect();
+            }
+        }
+    }
+
+    /// The places that this move leads to from here, one for each way the world can answer while it is made.
+    pub fn after(&mut self, going: &Going, one: &Move) -> Vec<Place> {
+        let mut places = BTreeSet::new();
+        let odometer = RefCell::new(Odometer::default());
+        let mut dead = going.dead.clone();
+        if let Move::Dies(name) = one {
+            dead.insert(name.clone());
+        }
+        loop {
+            let gone = Gone { dead: &dead, unbrought: &going.unbrought };
+            let world = Free::new(&self.values, &self.men, gone, self.players, &odometer);
+            let (state, now) = restored(going, one);
+            let run = Run::resumed(self.mission.clone(), state);
+            let mut playing = Playing::new(run, going.open.clone(), &world, &mut self.found);
+            let is_made = match one {
+                Move::Comes(what) => {
+                    let came = vec![Happened { at: now, what: what.clone() }];
+                    let round = playing.run.round(now, came, &world);
+                    playing.absorb(round);
+                    true
+                }
+                Move::Dies(name) => {
+                    let what = Happening::Killed(Who::Character(name.clone()));
+                    let round = playing.run.round(now, vec![Happened { at: now, what }], &world);
+                    playing.absorb(round);
+                    true
+                }
+                Move::RunsOut(_) | Move::Passes | Move::StandsStill(_) => {
+                    let round = playing.run.round(now, Vec::new(), &world);
+                    playing.absorb(round);
+                    true
+                }
+                Move::Picks { pick, .. } => playing.picks(pick),
+            };
+            if is_made {
+                playing.settle();
+                places.insert(playing.place());
+            }
+            if !odometer.borrow_mut().turn() {
+                return places.into_iter().collect();
+            }
+        }
+    }
+
+    /// What can happen to the targets here: each that still stands may be damaged, and mended if it can be.
+    fn on_targets<'a>(&'a self, going: &'a Going) -> impl Iterator<Item = Move> + 'a {
+        let standing = going.lives.iter().filter(|(_, left)| **left > 0);
+        standing.flat_map(|(name, &left)| {
+            let target = &self.mission.targets[name];
+            let is_mended = target.mend.is_some() && left < target.lives;
+            let mended = is_mended.then(|| Happening::Mended(name.clone()));
+            [Some(Happening::Damaged(name.clone())), mended].into_iter().flatten().map(Move::Comes)
+        })
+    }
+
+    /// What the world can do here.
+    pub fn moves(&self, going: &Going) -> Vec<Move> {
+        let gone = Gone { dead: &going.dead, unbrought: &going.unbrought };
+        let mortal = self.men.mortal.iter().filter(|name| !gone.has(name));
+        let mut moves = vec![Move::Passes];
+        moves.extend(mortal.map(|name| Move::Dies(name.clone())));
+        moves.extend(self.on_targets(going));
+        let unfound = self.mission.stashes.iter().filter(|(name, _)| !going.stashes.contains(*name));
+        moves.extend(unfound.map(|(name, stash)| {
+            Move::Comes(Happening::Use { spot: Spot::Thing(name.clone()), hold: Some(stash.seconds) })
+        }));
+        for live in live::rules(&self.mission, &going.stage, &going.tracks) {
+            let rule = live.rule;
+            if going.fired.contains(&live.at) {
+                continue;
+            }
+            let one = match &rule.on {
+                // A talk's end comes with its last pick, and a scene is played to its end as it begins.
+                Event::Happening(Happening::Done(Played::Talk(_) | Played::Scene(_))) => continue,
+                // A target is damaged and mended whether or not a rule waits for it, and the story destroys it itself.
+                Event::Happening(Happening::Damaged(_) | Happening::Mended(_) | Happening::Destroyed(_)) => continue,
+                // A stash is found by searching it, above.
+                Event::Happening(Happening::Found(_)) => continue,
+                // A character's death is told as he dies.
+                Event::Happening(Happening::Killed(Who::Character(_))) => continue,
+                // A man who is not there is not used and comes nowhere.
+                Event::Happening(happening) if man_of(happening).is_some_and(|name| gone.has(name)) => continue,
+                Event::Happening(happening) => Move::Comes(happening.clone()),
+                Event::Timer(clock) if going.clocks.contains_key(clock) => Move::RunsOut(clock.clone()),
+                Event::NoProgress(apart) if apart.duration() < self.mission.head.time_limit.duration() => {
+                    Move::StandsStill(apart.duration())
+                }
+                Event::Entered | Event::When(_) | Event::Timer(_) | Event::NoProgress(_) => continue,
+            };
+            if !moves.contains(&one) {
+                moves.push(one);
+            }
+        }
+        if let Some((talk, _)) = &going.open {
+            let picks = self.mission.talks[talk].questions.iter().map(|question| match question {
+                Question::Topic(topic) => Pick::Asks(topic.name.clone()),
+                Question::Job(job) => Pick::Starts(job.name.clone()),
+            });
+            let picks = picks.chain([Pick::Leaves, Pick::Cut]);
+            moves.extend(picks.map(|pick| Move::Picks { talk: talk.clone(), pick }));
+        }
+        moves
+    }
+}
+
+/// The story as it is at a place, ready for a move, and the time of the move. Every clock that runs has far to go, but
+/// the one that runs out now; the story has not stood still, unless the move says for how long.
+fn restored(going: &Going, one: &Move) -> (State, Duration) {
+    let now = match one {
+        Move::StandsStill(apart) => *apart,
+        _ => Duration::ZERO,
+    };
+    let runs_out = |clock: &Name| matches!(one, Move::RunsOut(out) if out == clock);
+    let clocks = going.clocks.iter();
+    let clocks = clocks.map(|(clock, &of)| {
+        let ends = if runs_out(clock) { Duration::ZERO } else { Duration::MAX };
+        (clock.clone(), Clock { ends, of })
+    });
+    let state = State {
+        time: Duration::ZERO,
+        stage: going.stage.clone(),
+        tracks: going.tracks.clone(),
+        facts: going.facts.clone(),
+        tasks: going.tasks.clone(),
+        // Words, which no rule asks.
+        why_failed: BTreeMap::new(),
+        lives: going.lives.clone(),
+        found: going.stashes.clone(),
+        end: None,
+        cut_radios: BTreeSet::new(),
+        // Who fights by which plan, and what was called for, are the match's to see: no rule asks.
+        encounters: BTreeMap::new(),
+        shaken: BTreeMap::new(),
+        called: BTreeSet::new(),
+        clocks: clocks.collect(),
+        moved: Duration::ZERO,
+        fired: going.fired.iter().map(|&rule| (rule, Duration::ZERO)).collect(),
+        held: BTreeSet::new(),
+        asked: going.asked.iter().map(|question| (question.clone(), 1)).collect(),
+        talked: going.talked.clone(),
+        begun: going.over.clone(),
+        over: going.over.clone(),
+        parts: BTreeMap::new(),
+        // A round that goes back to a checkpoint ends the way ([`Playing::sent_back`]).
+        restarts_used: 0,
+        fight_over: going.fight_over,
+        // A move's round leaves no track waiting.
+        waiting: Vec::new(),
+        goes_on: None,
+        // A remark takes no step: the story goes the same way with it and without.
+        remarked: BTreeMap::new(),
+        remarks_held: BTreeSet::new(),
+        // Every move ends with none left.
+        sequences: Vec::new(),
+    };
+    (state, now)
+}
+
+/// The story as one move takes it on.
+struct Playing<'a> {
+    run: Run,
+    world: &'a Free<'a>,
+    open: Option<(Name, Name)>,
+    deeds: VecDeque<Deed>,
+    unbrought: BTreeSet<Name>,
+    /// The squad was sent back to a checkpoint: the way ends here as a lost one does, for it goes on from a place that
+    /// the search has been at.
+    sent_back: bool,
+    found: &'a mut Come,
+}
+
+/// More talks opened and closed by one move than this is a mistake of the mission.
+const MOST_DEEDS: usize = 64;
+
+impl<'a> Playing<'a> {
+    fn new(run: Run, open: Option<(Name, Name)>, world: &'a Free<'a>, found: &'a mut Come) -> Playing<'a> {
+        found.stages.insert(run.state().stage.clone());
+        let unbrought = world.gone.unbrought.clone();
+        Playing { run, world, open, deeds: VecDeque::new(), unbrought, sent_back: false, found }
+    }
+
+    fn absorb(&mut self, round: Round) {
+        for note in round.noted {
+            match note.what {
+                Noted::Fired { within, line, .. } => {
+                    self.found.fired.insert((within, line));
+                }
+                Noted::Stage(stage) => {
+                    self.found.stages.insert(stage);
+                }
+                _ => {}
+            }
+        }
+        self.sent_back |= round.restart.is_some();
+        self.deeds.extend(round.deeds);
+    }
+
+    /// What the story had others do, and what a stage's end or its speaker's death does to the open talk.
+    fn settle(&mut self) {
+        for _ in 0..MOST_DEEDS {
+            // The search asks what the story can come to and not when: what sequences would do later is done at once.
+            let later = self.run.finish_sequences(self.run.state().time, self.world);
+            self.absorb(later);
+            let state = self.run.state();
+            let is_over = |(_, stage): &(Name, Name)| state.stage != *stage || state.end.is_some();
+            if self.open.as_ref().is_some_and(is_over) {
+                self.close();
+                continue;
+            }
+            if self.open.as_ref().is_some_and(|(talk, _)| self.lacks_speaker(talk)) {
+                self.cut();
+                continue;
+            }
+            let Some(deed) = self.deeds.pop_front() else {
+                return;
+            };
+            match deed {
+                Deed::Talk(talk) => self.opens(talk),
+                Deed::Bring { who, .. } => {
+                    for name in self.world.men.brought(&who) {
+                        self.unbrought.remove(name);
+                    }
+                }
+                // Its people are gone for the story: none of them talks or is used from here on.
+                Deed::Dismiss(group) => {
+                    let gone = Who::Company(Company::Group(group));
+                    self.unbrought.extend(self.world.men.brought(&gone).iter().cloned());
+                }
+                Deed::Hint(_) | Deed::Say { .. } | Deed::Order { .. } | Deed::Release(_) | Deed::Wave { .. } | Deed::EndFight => {}
+            }
+        }
+        self.deeds.clear();
+    }
+
+    fn lacks_speaker(&self, talk: &Name) -> bool {
+        let speaker = &self.run.mission().talks[talk].with;
+        self.world.gone.dead.contains(speaker) || self.unbrought.contains(speaker)
+    }
+
+    fn opens(&mut self, talk: Name) {
+        if self.open.as_ref().is_some_and(|(open, _)| *open == talk) || self.run.state().end.is_some() {
+            return;
+        }
+        self.cut();
+        let mission = self.run.shared_mission();
+        // Without its speaker a talk is cut as it opens.
+        if self.lacks_speaker(&talk) {
+            self.take(&mission.talks[&talk].cleanup);
+            return;
+        }
+        self.open = Some((talk.clone(), self.run.state().stage.clone()));
+        self.take(&mission.talks[&talk].greet);
+    }
+
+    fn take(&mut self, steps: &[Step]) {
+        let round = self.run.take(steps, Duration::ZERO, self.world);
+        self.absorb(round);
+    }
+
+    /// The talk is held to its end: the story hears of it.
+    fn close(&mut self) {
+        let Some((talk, _)) = self.open.take() else {
+            return;
+        };
+        self.run.talk_ends(&talk);
+        let done = Happened { at: Duration::ZERO, what: Happening::Done(Played::Talk(talk)) };
+        let round = self.run.round(Duration::ZERO, vec![done], self.world);
+        self.absorb(round);
+    }
+
+    fn cut(&mut self) {
+        if let Some((talk, _)) = self.open.take() {
+            let mission = self.run.shared_mission();
+            self.take(&mission.talks[&talk].cleanup);
+        }
+    }
+
+    /// The pick of the open talk; false: it cannot be picked.
+    fn picks(&mut self, pick: &Pick) -> bool {
+        let Some((talk, _)) = self.open.clone() else {
+            return false;
+        };
+        let mission = self.run.shared_mission();
+        let talk = &mission.talks[&talk];
+        match pick {
+            Pick::Asks(question) => {
+                let topic = talk.questions.iter().find_map(|one| match one {
+                    Question::Topic(topic) if topic.name == *question => Some(topic),
+                    Question::Topic(_) | Question::Job(_) => None,
+                });
+                let Some(topic) = topic else {
+                    return false;
+                };
+                if topic.only_if.as_ref().is_some_and(|only_if| !self.run.holds(only_if, self.world)) {
+                    return false;
+                }
+                self.run.ask(question);
+                self.take(&topic.ask.steps);
+            }
+            Pick::Starts(job) => {
+                let start = talk.questions.iter().find_map(|one| match one {
+                    Question::Job(of) if of.name == *job => Some((of.only_if.as_ref(), &of.start)),
+                    Question::Topic(_) | Question::Job(_) => None,
+                });
+                let Some((only_if, start)) = start else {
+                    return false;
+                };
+                if only_if.is_some_and(|only_if| !self.run.holds(only_if, self.world)) {
+                    return false;
+                }
+                self.take(&start.steps);
+                self.close();
+            }
+            Pick::Leaves => {
+                self.take(&talk.leave.steps);
+                self.close();
+            }
+            Pick::Cut => self.cut(),
+        }
+        true
+    }
+
+    /// Where the move has taken the story.
+    fn place(&self) -> Place {
+        let state = self.run.state();
+        match &state.end {
+            Some(End::Won) => return Place::Won,
+            Some(End::Lost(_)) => return Place::Lost,
+            None if self.sent_back => return Place::Lost,
+            None => {}
+        }
+        let rules = live::rules(self.run.mission(), &state.stage, &state.tracks);
+        let spent = rules.filter(|live| !matches!(live.rule.fires, Fires::Again(_)));
+        let fired = spent.map(|live| live.at).filter(|rule| state.fired.contains_key(rule)).collect();
+        Place::Going(Going {
+            stage: state.stage.clone(),
+            tracks: state.tracks.clone(),
+            fight_over: state.fight_over,
+            facts: state.facts.clone(),
+            tasks: state.tasks.clone(),
+            lives: state.lives.clone(),
+            stashes: state.found.clone(),
+            clocks: state.clocks.iter().map(|(name, clock)| (name.clone(), clock.of)).collect(),
+            fired,
+            asked: state.asked.keys().cloned().collect(),
+            talked: state.talked.clone(),
+            over: state.over.clone(),
+            open: self.open.clone(),
+            dead: self.world.gone.dead.clone(),
+            unbrought: self.unbrought.clone(),
+        })
+    }
+}

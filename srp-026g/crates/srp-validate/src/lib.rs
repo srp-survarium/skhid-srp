@@ -90,9 +90,9 @@ pub mod mode {
     pub const WITH_BATTERIES: [u8; 2] = [BATTERIES, TIMED_BATTERIES];
     /// The modes whose batteries are in the registry of active objects (in
     /// modes 2 and 3 a player may carry one; mode 19's are never in the
-    /// world).
-    /// world; in mode 20 a place on the battery rung carries its own).
-    pub const CARRIED_BATTERIES: [u8; 4] = [BATTERIES, TIMED_BATTERIES, CATCH_THE_BATTERY, ARMS_RACE];
+    /// world; in mode 20 a place on the battery rung carries its own; a
+    /// mission's one is the thing that is carried).
+    pub const CARRIED_BATTERIES: [u8; 5] = [BATTERIES, TIMED_BATTERIES, CATCH_THE_BATTERY, ARMS_RACE, MISSION];
 }
 
 /// The timelimit rule's states (`rules::state` in the server); a world's

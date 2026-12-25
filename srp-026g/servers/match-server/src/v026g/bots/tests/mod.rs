@@ -85,6 +85,7 @@ mod drop_spots;
 mod entry_arrival;
 mod eye;
 mod false_walls;
+mod fallen_in_the_way;
 mod fights;
 mod fingerprint;
 mod fix_gap;

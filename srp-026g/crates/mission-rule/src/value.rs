@@ -1,6 +1,7 @@
 //! The bytes a command travels in: the mission's values of a profile input.
 
-use crate::command::Comes;
+use crate::command::{Comes, PointRow, RESTART_BITS};
+use crate::held::View;
 
 /// A number of `N` bits, eight at most.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -51,6 +52,18 @@ pub enum Code {
     BeginSound,
     /// [`Command::EndSound`](crate::Command::EndSound).
     EndSound,
+    /// [`Command::GoOn`](crate::Command::GoOn).
+    GoOn,
+    /// [`Command::Hold`](crate::Command::Hold).
+    Hold,
+    /// [`Command::Thing`](crate::Command::Thing), by where it is to be.
+    HideThing,
+    LayThing,
+    GiveThing,
+    /// [`Command::PlayersFrom`](crate::Command::PlayersFrom).
+    PlayersFrom,
+    /// [`Command::Restart`](crate::Command::Restart).
+    Restart,
 }
 
 const SPAWN: u8 = 0x08;
@@ -65,6 +78,13 @@ const BEGIN_SOUND: u8 = 0x16;
 const END_SOUND: u8 = 0x17;
 const SPAWN_AGAIN: u8 = 0x18;
 const SPAWN_AGAIN_LAST: u8 = SPAWN_AGAIN + (1 << SPAWN_CODE_BITS) - 1;
+const PLAYERS_FROM: u8 = 0x20;
+const RESTART: u8 = 0x21;
+const GO_ON: u8 = 0x22;
+const HOLD: u8 = 0x3F;
+const HIDE_THING: u8 = 0x23;
+const LAY_THING: u8 = 0x24;
+const GIVE_THING: u8 = 0x25;
 const DATA: u8 = 0x40;
 const AFTER_DATA: u8 = 0x80;
 
@@ -78,8 +98,15 @@ const CALM_DATA: u8 = 1;
 const FIGHT_ENDED_DATA: u8 = 1;
 const MOTION_DATA: u8 = 2;
 const SOUND_DATA: u8 = 1;
+const GO_ON_DATA: u8 = 1;
+const HOLD_DATA: u8 = View::BITS.div_ceil(DATA_BITS) as u8;
+const HIDE_THING_DATA: u8 = 1;
+const LAY_THING_DATA: u8 = 2;
+const GIVE_THING_DATA: u8 = 2;
+const PLAYERS_FROM_DATA: u8 = PointRow::BITS.div_ceil(DATA_BITS) as u8;
+const RESTART_DATA: u8 = RESTART_BITS.div_ceil(DATA_BITS) as u8;
 /// The most data values a command has.
-pub(crate) const MOST_DATA: usize = SPAWN_DATA as usize;
+pub(crate) const MOST_DATA: usize = HOLD_DATA as usize;
 /// The bits of a spawn that its data carry; its code carries the three above them.
 pub(crate) const SPAWN_DATA_BITS: u32 = SPAWN_DATA as u32 * DATA_BITS;
 
@@ -94,6 +121,13 @@ impl Code {
             Code::FightEnded => FIGHT_ENDED_DATA,
             Code::Motion => MOTION_DATA,
             Code::BeginSound | Code::EndSound => SOUND_DATA,
+            Code::GoOn => GO_ON_DATA,
+            Code::Hold => HOLD_DATA,
+            Code::HideThing => HIDE_THING_DATA,
+            Code::LayThing => LAY_THING_DATA,
+            Code::GiveThing => GIVE_THING_DATA,
+            Code::PlayersFrom => PLAYERS_FROM_DATA,
+            Code::Restart => RESTART_DATA,
         }
     }
 }
@@ -114,6 +148,13 @@ impl Value {
             MOTION => Some(Value::Code(Code::Motion)),
             BEGIN_SOUND => Some(Value::Code(Code::BeginSound)),
             END_SOUND => Some(Value::Code(Code::EndSound)),
+            GO_ON => Some(Value::Code(Code::GoOn)),
+            HOLD => Some(Value::Code(Code::Hold)),
+            HIDE_THING => Some(Value::Code(Code::HideThing)),
+            LAY_THING => Some(Value::Code(Code::LayThing)),
+            GIVE_THING => Some(Value::Code(Code::GiveThing)),
+            PLAYERS_FROM => Some(Value::Code(Code::PlayersFrom)),
+            RESTART => Some(Value::Code(Code::Restart)),
             DATA..AFTER_DATA => Some(Value::Data(Bits::low(u32::from(byte - DATA)))),
             _ => None,
         }
@@ -131,6 +172,13 @@ impl Value {
             Value::Code(Code::Motion) => MOTION,
             Value::Code(Code::BeginSound) => BEGIN_SOUND,
             Value::Code(Code::EndSound) => END_SOUND,
+            Value::Code(Code::GoOn) => GO_ON,
+            Value::Code(Code::Hold) => HOLD,
+            Value::Code(Code::HideThing) => HIDE_THING,
+            Value::Code(Code::LayThing) => LAY_THING,
+            Value::Code(Code::GiveThing) => GIVE_THING,
+            Value::Code(Code::PlayersFrom) => PLAYERS_FROM,
+            Value::Code(Code::Restart) => RESTART,
             Value::Data(bits) => DATA + bits.get(),
         }
     }

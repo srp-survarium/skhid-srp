@@ -1,0 +1,166 @@
+//! What a story remembers.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::time::Duration;
+
+use mission::words::TaskVerb;
+use mission::{Name, Played, Text};
+
+use super::live::{Clock, RuleAt};
+use super::sequences::Sequence;
+
+/// All that the story remembers. Every time in it is counted from the mission's start.
+#[derive(Clone, Debug, PartialEq)]
+pub struct State {
+    /// The last round's.
+    pub time: Duration,
+    pub stage: Name,
+    /// The side tracks that are switched on, in the order in which they were.
+    pub tracks: Vec<Name>,
+    pub facts: BTreeMap<Name, i64>,
+    pub tasks: BTreeMap<Name, Task>,
+    /// Why a task failed, of those that the story gave a reason.
+    pub why_failed: BTreeMap<Name, Text>,
+    /// What each target has left; none with no life is ever whole again.
+    pub lives: BTreeMap<Name, u8>,
+    /// The stashes that the squad has found.
+    pub(super) found: BTreeSet<Name>,
+    /// None while the mission is played.
+    pub end: Option<End>,
+    /// The sites whose radio is dead.
+    pub(super) cut_radios: BTreeSet<Name>,
+    /// By group, the encounter that it fights by.
+    pub(super) encounters: BTreeMap<Name, Name>,
+    /// By group, what breaks it in that encounter, as of the last round.
+    pub(super) shaken: BTreeMap<Name, Shaken>,
+    /// By encounter, its calls for help that were made: closed for the rest of the run.
+    pub(super) called: BTreeSet<(Name, Name)>,
+    /// The clocks that run.
+    pub(super) clocks: BTreeMap<Name, Clock>,
+    /// When it last went to another stage or ticked a task.
+    pub(super) moved: Duration,
+    /// When each live rule last fired.
+    pub(super) fired: BTreeMap<RuleAt, Duration>,
+    /// The live rules whose awaited condition held when it was last looked at.
+    pub(super) held: BTreeSet<RuleAt>,
+    /// How often each question of a talk was asked.
+    pub(super) asked: BTreeMap<Name, u32>,
+    /// The talks that were held to their end.
+    pub(super) talked: BTreeSet<Name>,
+    /// How often the squad has gone back to a checkpoint. No checkpoint keeps it.
+    pub restarts_used: u32,
+    /// The story has ended the fight, for good.
+    pub(super) fight_over: bool,
+    /// The tracks that are switched on and have not begun yet, in the order in which they were. A round leaves none;
+    /// a checkpoint that is met while some wait keeps them.
+    pub(super) waiting: Vec<Name>,
+    /// Set in what a stage's checkpoint keeps: the chapter that goes on when its stage begins again.
+    pub(super) goes_on: Option<Name>,
+    /// When each remark was last made, and by which of its lines. Unlike a rule's times they outlast the stage.
+    pub(super) remarked: BTreeMap<Name, Remarked>,
+    /// The remarks whose awaited condition held when it was last looked at.
+    pub(super) remarks_held: BTreeSet<Name>,
+    /// Those that run, in the order in which they began.
+    pub(super) sequences: Vec<Sequence>,
+    /// What plays under its own name and has begun: none begins twice in a run.
+    pub(super) begun: BTreeSet<Played>,
+    /// Those of them that played to their end.
+    pub(super) over: BTreeSet<Played>,
+    /// Who plays each part of a scene, by his place among the mission's people.
+    pub(super) parts: BTreeMap<Name, usize>,
+}
+
+impl State {
+    /// What a checkpoint keeps of it, as of `time`. Every field is named: a new one has to be decided here.
+    pub fn as_kept(&self, time: Duration, goes_on: Option<Name>) -> State {
+        State {
+            time,
+            stage: self.stage.clone(),
+            tracks: self.tracks.clone(),
+            facts: self.facts.clone(),
+            tasks: self.tasks.clone(),
+            why_failed: self.why_failed.clone(),
+            lives: self.lives.clone(),
+            end: self.end.clone(),
+            cut_radios: self.cut_radios.clone(),
+            encounters: self.encounters.clone(),
+            shaken: self.shaken.clone(),
+            called: self.called.clone(),
+            clocks: self.clocks.clone(),
+            moved: self.moved,
+            fired: self.fired.clone(),
+            held: self.held.clone(),
+            asked: self.asked.clone(),
+            talked: self.talked.clone(),
+            found: self.found.clone(),
+            restarts_used: 0,
+            remarked: self.remarked.clone(),
+            remarks_held: self.remarks_held.clone(),
+            sequences: self.sequences.clone(),
+            begun: self.begun.clone(),
+            over: self.over.clone(),
+            parts: self.parts.clone(),
+            fight_over: self.fight_over,
+            waiting: self.waiting.clone(),
+            goes_on,
+        }
+    }
+
+    /// When the clock of this name runs out; None while none of it runs.
+    pub fn clock_ends(&self, clock: &Name) -> Option<Duration> {
+        self.clocks.get(clock).map(|clock| clock.ends)
+    }
+}
+
+/// Whether a group is broken, and whether it can be anew.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) struct Shaken {
+    /// What breaks it held: it breaks again only once that has been otherwise.
+    pub(super) held: bool,
+    /// It does not attack before then.
+    pub(super) until: Duration,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct Remarked {
+    pub at: Duration,
+    pub line: usize,
+}
+
+/// How far the players are with an objective.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Task {
+    /// The players do not know of it.
+    Hidden,
+    Open,
+    Done,
+    Failed,
+}
+
+impl Task {
+    /// A task that has ended stays as it ended.
+    pub(super) fn after(self, verb: TaskVerb) -> Task {
+        match (self, verb) {
+            (Task::Done | Task::Failed, _) => self,
+            (Task::Hidden | Task::Open, TaskVerb::Show) => Task::Open,
+            (Task::Hidden | Task::Open, TaskVerb::Done) => Task::Done,
+            (Task::Hidden | Task::Open, TaskVerb::Failed) => Task::Failed,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum End {
+    Won,
+    Lost(Loss),
+}
+
+/// Why a mission is lost.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Loss {
+    TimeLimit,
+    /// The story says it, in these words.
+    Told(Text),
+    /// None of the players stands.
+    SquadDown,
+}
