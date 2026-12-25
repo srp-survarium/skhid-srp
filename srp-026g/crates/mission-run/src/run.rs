@@ -100,7 +100,7 @@ impl Run {
             moved: Duration::ZERO,
             fired: BTreeMap::new(),
             held: BTreeSet::new(),
-            asked: BTreeMap::new(),
+            asked: BTreeSet::new(),
             talked: BTreeSet::new(),
             restarts_used: 0,
             fight_over: false,
@@ -151,11 +151,11 @@ impl Run {
 
     /// A player has picked this question of a talk.
     pub fn ask(&mut self, question: &Name) {
-        *self.state.asked.entry(question.clone()).or_default() += 1;
+        self.state.asked.insert(question.clone());
     }
 
     pub fn was_asked(&self, question: &Name) -> bool {
-        self.state.asked.contains_key(question)
+        self.state.asked.contains(question)
     }
 
     /// The talk was held to its end.

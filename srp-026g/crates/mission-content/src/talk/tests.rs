@@ -36,7 +36,7 @@ talk buy with=baker {
         }
         back \"Back\"
     }
-    topic what \"What is in it?\" if=\"asked(who) == 1\" {
+    topic what \"What is in it?\" repeat=#true if=\"asked(who) == 1\" {
     }
     leave \"Goodbye.\" {
         hint \"Tomorrow.\"
@@ -79,11 +79,13 @@ fn a_talk_is_questions_and_what_ends_it() {
     let who = Topic {
         name: name("who"),
         ask: answer("What do you bake?", vec![say("Rye bread.")]),
+        repeat: false,
         only_if: None,
     };
     let what = Topic {
         name: name("what"),
         ask: answer("What is in it?", vec![]),
+        repeat: true,
         only_if: Some(Condition::Numbers {
             left: Quantity::Reading(Reading::Asked(name("who"))),
             is: Comparison::Equal,
@@ -205,12 +207,6 @@ fn a_row_without_a_text_is_about_the_time_or_the_pay() {
 #[test]
 fn what_a_talk_cannot_hold_yet_is_told_with_its_line() {
     for (old, new, line, form) in [
-        (
-            "who \"What do you bake?\"",
-            "who \"What do you bake?\" repeat=#true",
-            12,
-            "topic repeat=",
-        ),
         (
             "on-dead stop",
             "on-dead stop goto=crossing",

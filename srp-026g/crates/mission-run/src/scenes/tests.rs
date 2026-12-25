@@ -41,7 +41,11 @@ fn mission() -> Arc<Drawn> {
 }
 
 fn with_remarks(remarks: &str) -> Arc<Drawn> {
-    let talk = "
+    talking(TALK, remarks)
+}
+
+/// The baker's talk, as the tests of this file have it.
+const TALK: &str = "
     on-fight ignore
     on-away distance=8 stop-after=3 call=\"Come back.\"
     cleanup {
@@ -69,6 +73,8 @@ fn with_remarks(remarks: &str) -> Arc<Drawn> {
         back \"Back\"
     }
     leave \"Not now.\"";
+
+fn talking(talk: &str, remarks: &str) -> Arc<Drawn> {
     let stage = "
     on entered {
         talk chat
@@ -262,6 +268,19 @@ fn a_talk_is_asked_in_any_order_and_the_job_ends_it() {
     assert_eq!(show.at(19.0), ["T -|"]);
     // The story hears of it in its next round.
     assert_eq!(show.at(19.1), ["H 2|Go now."]);
+}
+
+#[test]
+fn a_question_with_repeat_can_be_asked_again() {
+    let who = "topic who \"Who are you?\"";
+    let talk = TALK.replace(who, &format!("{who} repeat=#true"));
+    let (mut show, _) = Show::of_mission(talking(&talk, ""));
+    let told = show.says(3.0, "P 1 1");
+    assert_eq!(told[2], "A 1 r 4|Who are you?");
+    let told = show.says(6.0, "P 1 1");
+    assert_eq!(told[..2], ["Q|Who are you?", "S - loner 1 1|Villager|The baker."]);
+    // It was asked, not asked twice: what waits for it stays in the list.
+    assert_eq!(told[3], "A 2 w 4 *|Why ring it?");
 }
 
 #[test]

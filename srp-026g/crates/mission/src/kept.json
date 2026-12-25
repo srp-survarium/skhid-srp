@@ -1,8 +1,8 @@
 {
-  "form": 36,
-  "hash": "7ec45c4bdd4781ff5b36df63dd339cd475ed59de64207d3e942819ff8d764e3a",
+  "form": 37,
+  "hash": "65e541aa9acb7e14cceb2573ae3774646e1d79bac0a721bbe93e29eb3e86a71f",
   "mission": {
-    "sources": "8a4390483913db5cca4fa23d4e34ffde7b4118f12dea1f71b3457fea36e4a7a3",
+    "sources": "01ca4430d19584336d7e95841972659c75ecb6d1d9bfdd7c95e3495fd643f3b4",
     "head": {
       "name": "first",
       "version": 1,
@@ -1670,6 +1670,7 @@
                   }
                 ]
               },
+              "repeat": false,
               "only_if": null
             }
           },
@@ -1730,6 +1731,7 @@
                 "label": "What is in it?",
                 "steps": []
               },
+              "repeat": true,
               "only_if": {
                 "Numbers": {
                   "left": {

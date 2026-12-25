@@ -459,14 +459,17 @@ pick 4
 pick 9
 = marked Who owns the mill?
 = sent L en
+; a question asked already is no pick, by the use key or by its number
 take
-take
+pick 2
+= sent L en
 pick 1
-= marked Who owns the mill?
-= sent L en, P 4 2
+pick 1
+= marked We will repair the wheel.
+= sent L en, P 4 1
 wait 1100
 pick 3
-= sent L en, P 4 2
+= sent L en, P 4 1
 < S - border 1 1|Miller|My father built it.
 < A 1 g 3|Who owns the mill?
 < A 2 w 3 *|What did your father leave in the cellar?
@@ -475,7 +478,18 @@ pick 3
 wait 400
 pick 3
 = marked Not now.
-= sent L en, P 4 2, P 4 3
+= sent L en, P 4 1, P 4 3
+
+[a question asked already that can be asked again is grey and picked like any other]
+< M|
+< T 4 border|Miller
+< S - border 1 1|Miller|Good morning. What brings you here?
+< A 1 r 2|Who owns the mill?
+< A 2 w 2 *|Not now.
+wait 400
+pick 1
+= marked Who owns the mill?
+= sent L en, P 4 1
 
 [a key pressed twice does not answer what has come meanwhile]
 < M|

@@ -72,7 +72,7 @@ fn state() -> State {
         moved: Duration::ZERO,
         fired: BTreeMap::new(),
         held: BTreeSet::new(),
-        asked: BTreeMap::new(),
+        asked: BTreeSet::new(),
         talked: BTreeSet::new(),
         restarts_used: 0,
         fight_over: false,

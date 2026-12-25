@@ -235,7 +235,7 @@ fn restored(going: &Going, one: &Move) -> (State, Duration) {
         moved: Duration::ZERO,
         fired: going.fired.iter().map(|&rule| (rule, Duration::ZERO)).collect(),
         held: BTreeSet::new(),
-        asked: going.asked.iter().map(|question| (question.clone(), 1)).collect(),
+        asked: going.asked.clone(),
         talked: going.talked.clone(),
         // A round that goes back to a checkpoint ends the way ([`Playing::sent_back`]).
         restarts_used: 0,
@@ -433,7 +433,7 @@ impl<'a> Playing<'a> {
             stashes: state.found.clone(),
             clocks: state.clocks.iter().map(|(name, clock)| (name.clone(), clock.of)).collect(),
             fired,
-            asked: state.asked.keys().cloned().collect(),
+            asked: state.asked.clone(),
             talked: state.talked.clone(),
             open: self.open.clone(),
             dead: self.world.gone.dead.clone(),
