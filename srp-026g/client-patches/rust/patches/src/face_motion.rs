@@ -104,11 +104,15 @@ const PAIRS_IN_A_HUNDRED: u32 = 18;
 /// The lids of an open eye at rest, a part of their way: a wide open eye stares.
 const RELAXED: f32 = 0.10;
 
+/// A spread of numbers from a slot of time and a place, the same everywhere. Its factors are small
+/// (the build reads a number from 0x10000 up as a game address).
 fn mixed(a: u32, b: u32) -> u32 {
-    let mut x = a.wrapping_mul(0x9E37_79B9) ^ b.wrapping_mul(0x85EB_CA6B);
-    x ^= x >> 15;
-    x = x.wrapping_mul(0x2C1B_3CCD);
-    x ^ (x >> 13)
+    let mut x = a.wrapping_mul(40_503) ^ b.wrapping_mul(52_967);
+    x ^= x >> 7;
+    x = x.wrapping_mul(0xD0E9);
+    x ^= x >> 11;
+    x = x.wrapping_mul(0xCA6B);
+    x ^ (x >> 16)
 }
 
 fn eased(u: f32) -> f32 {
