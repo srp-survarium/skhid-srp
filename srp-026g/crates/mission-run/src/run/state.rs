@@ -107,6 +107,11 @@ impl State {
         }
     }
 
+    /// How long it has been in this stage with no task ticked.
+    pub fn standstill(&self) -> Duration {
+        self.time.saturating_sub(self.moved)
+    }
+
     /// When the clock of this name runs out; None while none of it runs.
     pub fn clock_ends(&self, clock: &Name) -> Option<Duration> {
         self.clocks.get(clock).map(|clock| clock.ends)

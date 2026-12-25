@@ -46,6 +46,25 @@ pub const EXACT_RING_MS: u32 = 32 * TICK_MS;
 /// The initial world's time in the tests.
 pub const INITIAL_MS: u32 = 50;
 
+/// What an engine beside the clients made of a tick ([`Sim::shows`]).
+#[derive(Clone, Debug)]
+pub struct EngineTick {
+    /// By place.
+    pub players: Vec<EnginePlayer>,
+    /// The mission's rule, which knows the dead.
+    pub mission: mission_rule::State,
+}
+
+/// A player in such a tick.
+#[derive(Clone, Debug)]
+pub struct EnginePlayer {
+    pub head: PlayerState,
+    pub tail: motion::Tail,
+    /// What the gun in his hands holds, and what he carries for it.
+    pub magazine: u8,
+    pub spare: u16,
+}
+
 /// The stand-in for a client's simulation: its world at a tick, the same
 /// bytes on every client that has the same history.
 #[derive(Clone, Debug)]
@@ -113,6 +132,8 @@ pub struct Sim {
     /// recorded one, with its inventory), used as it is for a place whose
     /// head is in `player_states`.
     pub player_raw: Vec<Option<Vec<u8>>>,
+    /// By time, what an engine beside the clients made of the last ticks.
+    engine: BTreeMap<u32, EngineTick>,
     /// No world was loaded yet: the next is this game's first.
     first_world: bool,
     /// From a tick on the statistics have the tickets of the match's
@@ -213,6 +234,7 @@ impl Sim {
             player_states: vec![None; players],
             player_raw: Vec::new(),
             player_tails: vec![None; players],
+            engine: BTreeMap::new(),
             first_world: true,
             stale_tickets_from: None,
             kind: OptionsBeyond::Plain,
@@ -325,6 +347,13 @@ impl Sim {
         gun.copied().unwrap_or(InHands { slot, magazine: 0, spare: 0 })
     }
 
+    /// The world of the tick `time` has the players and the mission's rule as this engine made them, whatever else a test
+    /// says of them. An upload or a hash asks for no world older than [`EXACT_RING_MS`].
+    pub fn shows(&mut self, time: u32, tick: EngineTick) {
+        self.engine.insert(time, tick);
+        self.engine = self.engine.split_off(&time.saturating_sub(EXACT_RING_MS));
+    }
+
     /// The entries taken since the last snapshot: time, player.
     pub fn entries(&self) -> impl Iterator<Item = (u32, u8)> {
         let entries = self.events.iter().filter(|(_, _, entered)| *entered);
@@ -379,6 +408,7 @@ impl Sim {
     pub fn world(&self, time: u32) -> Vec<u8> {
         let since = |from: u32| from <= time;
         let rule = self.rule_at(time);
+        let engine = self.engine.get(&time);
         let mut players = vec![PlayerStatistics::default(); self.snapshot_players];
         let mut kills_deaths = vec![KillsDeaths::default(); self.snapshot_players];
         if let Some((_, kills)) = self.kills_from.filter(|(from, _)| since(*from)) {
@@ -559,7 +589,7 @@ impl Sim {
             gather,
             tdm,
             own: match self.kind {
-                OptionsBeyond::Mission(_) => SrpState::Mission(self.mission_at(time), Default::default()),
+                OptionsBeyond::Mission(_) => SrpState::Mission(engine.map_or_else(|| self.mission_at(time), |tick| tick.mission), Default::default()),
                 OptionsBeyond::Plain | OptionsBeyond::Range => SrpState::None,
             },
             research,
@@ -608,7 +638,8 @@ impl Sim {
             self.held.iter().rev().flatten().copied().chain(own_traps),
             map,
         ));
-        let mut states = self.player_states.clone();
+        let of_the_engine = engine.map(|tick| tick.players.iter().cloned().map(|player| (Some(player.head), Some(player.tail))).unzip());
+        let (mut states, tails) = of_the_engine.unwrap_or_else(|| (self.player_states.clone(), self.player_tails.clone()));
         if bullet_count != 0 && states.first().is_some_and(Option::is_none) {
             states[0] = Some(PlayerState {
                 current_index: 0,
@@ -661,13 +692,16 @@ impl Sim {
                                 place as u8,
                                 head.current_index,
                                 items,
-                                held.map(|(slot, _)| self.loaded_gun(place, head.current_index, slot)),
+                                held.map(|(slot, _)| match engine.and_then(|tick| tick.players.get(place)) {
+                                    Some(&EnginePlayer { magazine, spare, .. }) => InHands { slot, magazine, spare },
+                                    None => self.loaded_gun(place, head.current_index, slot),
+                                }),
                                 head.alive,
                             ));
                         }
                         // A state is whole: with no tail of its own, a player who
                         // stands where it entered.
-                        let tail = self.player_tails.get(place).and_then(Option::as_ref).cloned().unwrap_or(
+                        let tail = tails.get(place).and_then(Option::as_ref).cloned().unwrap_or(
                             motion::Tail {
                                 time_ms: time,
                                 speed: 0.0,

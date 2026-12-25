@@ -27,6 +27,8 @@ request, and who holds the clips.
    he is to play no more; not for one who aims, and never between two ticks of the world.
 7. A calm man who crouches in place has the clip of a motion for a crouched man, from the third table, and his
    tick asks for it; without one, or told one for a man who stands, he has the original's request.
+8. A calm man whom the rule lets jog has the calm jog when he goes, from a stand and from the walk, and his
+   tick asks for it; he who stands, or is let walk again, goes over to the walk.
 """
 import struct
 import sys
@@ -53,8 +55,8 @@ WEAPON_TABLE = 0xA04174
 MAN = 0x37000000
 PLAYER, INVENTORY, GUN, OWN, STATE, SELECTOR, REQUEST, TREE, CLIPS = (MAN + 0x10000 * at for at in range(9))
 CLIP_SIZE, REFERENCES, HOLDERS = 0x100, 0xDC, 1000   # a clip is a managed resource
-CALM, MOTIONS = clips.LISTS
-STAND, AHEAD, START, RIGHT, STOP = 0, 6, 12, 18, 48
+CALM, MOTIONS, DOWNED = clips.LISTS
+STAND, AHEAD, START, RIGHT, JOG, STOP = 0, 6, 12, 18, 30, 48
 SLOTS = 54                               # of each table
 TABLES = ("", " aimed", " crouched", " crouched aimed")  # of a list, on end
 CROUCH = 2 * SLOTS                       # the slot of a crouched man who is in place
@@ -63,7 +65,8 @@ FIRING, NOT_FIRING, IDLE = 5, 1, 3
 CROUCHED, ON_SITE, RUN = 1, 0, 2
 GAIT, NO_GROUP = 0, 0xFFFFFFFF           # the time groups
 ENDS, COMES = 0x102, 0x100               # the next weight events of a clip on its way out, and in
-SECONDS = {STAND: (13.3, 13.3), AHEAD: (0.63, 0.63), START: (2.05, 0.63), STOP: (0.63, 3.46), CROUCH: (13.3, 13.3)}
+SECONDS = {STAND: (13.3, 13.3), AHEAD: (0.63, 0.63), START: (2.05, 0.63), STOP: (0.63, 3.46), CROUCH: (13.3, 13.3),
+           JOG: (0.4, 0.4)}
 CLIPS_TREE = 0xE034                      # the registry's tree of clips, an empty one its own first node
 # A request from its animated object's key on, and what of it the patch sets.
 REQUEST_SIZE, FIRST_PIECE, GROUP, MOVES = 0x64, 0x3C, 0x4C, 0x60
@@ -83,12 +86,19 @@ TOLD_AT = 4000                           # the world's ms
 LIVES = rule.rules_of(rule.read_run("lives.txt"))
 PLACE = 1                                # its body lives, and is calm from 2200 ms on
 IS_TENSE, IS_CALM = LIVES[2150], LIVES[2200]
+CALM_AND_JOGS = 32                       # beside the calm mark of a man's row
 
 
 def told(motion):
     """The rule with the calm man told to play that motion."""
     at = 1 + 8 * PLACE + 3               # in the men's rows (mission-rule, wire.rs)
     return IS_CALM[:at] + struct.pack("<BI", motion + 1, TOLD_AT) + IS_CALM[at + 5:]
+
+
+def jogs():
+    """The rule with the calm man let jog."""
+    at = 1 + 8 * PLACE                   # as in `told`
+    return IS_CALM[:at] + bytes([IS_CALM[at] | CALM_AND_JOGS]) + IS_CALM[at + 1:]
 
 
 class Request:
@@ -123,7 +133,7 @@ class Game(clips.World):
     def _make_clips(self):
         """The clips of his gun's set and of the calm list, each with a name."""
         self.names = {}
-        for of, clip_set in (("own", OWN), ("calm", CALM), ("motion", MOTIONS)):
+        for of, clip_set in (("own", OWN), ("calm", CALM), ("motion", MOTIONS), ("downed", DOWNED)):
             for view, block in BLOCKS.items():
                 for slot in range(len(TABLES) * SLOTS):
                     clip = CLIPS + CLIP_SIZE * len(self.names)
@@ -367,6 +377,26 @@ def the_crouched(stock, tense, motions):
     print("ok: a calm man who crouches in place plays his motion for a crouched man, and the game's own clip without one")
 
 
+def the_jog(stock, calm, jogging):
+    stands, walks = False, True
+    own_walk, own_stand = stock.picks(True)[0], stock.picks(False)[0]
+    jogs_on = (CALM, JOG, 0, 0.3, 0)
+    for what, game, does, tree, slot, asked in (
+            ("he stood calmly", jogging, walks, (STANDS_CALMLY,), JOG, True),
+            ("he walked", jogging, walks, (WALKS_CALMLY,), JOG, True),
+            ("he jogs", jogging, walks, (jogs_on,), JOG, False),
+            ("he lets the key go", jogging, stands, (jogs_on,), AHEAD, True),
+            ("he is let walk again", calm, walks, (jogs_on,), AHEAD, True)):
+        game.plays(*tree)
+        request, held = game.picks(does)
+        pair = (f"calm {slot} eye", f"calm {slot} body")
+        own = own_walk if does else own_stand
+        assert request == Request(*pair, own.piece, GAIT, 1, own.rest), (what, request)
+        assert held == dict.fromkeys(pair, 1), (what, held)
+        assert game.is_asked_again(does) == asked, what
+    print("ok: a calm man who is let jog has the calm jog while he goes, and the walk as he stops or is let walk again")
+
+
 def main():
     if len(sys.argv) != 2:
         sys.exit(__doc__)
@@ -384,6 +414,7 @@ def main():
                for motion in (None, HALTS, SITS, SQUATS)}
     the_motions(stock, tense, motions)
     the_crouched(stock, tense, motions)
+    the_jog(stock, calm, Game(exe, *rule.MISSION, world=plain + jogs()))
 
 
 if __name__ == "__main__":
