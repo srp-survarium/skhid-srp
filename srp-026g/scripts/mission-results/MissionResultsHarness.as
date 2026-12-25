@@ -25,21 +25,22 @@ package
    {
       private static const SCALE:Number = 1.35;
 
-      // The mission's own words as its server would send them, in the languages the pictures are drawn in.
+      // The words that the game gives in the player's language: the mission's as its server would send them, and an
+      // item's name as the game's item data has it. In the languages the pictures are drawn in.
       private static const MISSION_WORDS:Object = {
-         english:{courier:"The Courier",city:"Dead City",scout:"Find the scout",camp:"Get into Scar's camp",
+         english:{silver:"Silver",courier:"The Courier",city:"Dead City",scout:"Find the scout",camp:"Get into Scar's camp",
             walk:"Walk Hawk to the church",hold:"Hold the church",died:"Hawk died on the way.",
             tunnels:"Go through the tunnels",square:"Take the square",wounded:"Free the wounded scout",
             late:"The courier got no help by the church"},
-         ukrainian:{courier:"Кур'єр",city:"Мертве місто",scout:"Знайти розвідника",camp:"Проникнути до табору Шрама",
+         ukrainian:{silver:"Срібло",courier:"Кур'єр",city:"Мертве місто",scout:"Знайти розвідника",camp:"Проникнути до табору Шрама",
             walk:"Провести Яструба до церкви",hold:"Утримати церкву",died:"Яструб загинув дорогою.",
             tunnels:"Пройти тунелями",square:"Захопити площу",wounded:"Звільнити пораненого розвідника",
             late:"Кур'єр не дочекався допомоги біля церкви"},
-         russian:{courier:"Курьер",city:"Мёртвый город",scout:"Найти разведчика",camp:"Проникнуть в лагерь Шрама",
+         russian:{silver:"Серебро",courier:"Курьер",city:"Мёртвый город",scout:"Найти разведчика",camp:"Проникнуть в лагерь Шрама",
             walk:"Провести Ястреба до церкви",hold:"Удержать церковь",died:"Ястреб погиб по дороге.",
             tunnels:"Пройти по туннелям",square:"Захватить площадь",wounded:"Освободить раненого разведчика",
             late:"Курьер не дождался помощи у старой церкви"},
-         german:{courier:"Der Kurier",city:"Tote Stadt",scout:"Den Späher finden",camp:"In Scars Lager eindringen",
+         german:{silver:"Silber",courier:"Der Kurier",city:"Tote Stadt",scout:"Den Späher finden",camp:"In Scars Lager eindringen",
             walk:"Hawk zur Kirche bringen",hold:"Die Kirche halten",died:"Hawk starb unterwegs.",
             tunnels:"Durch die Tunnel gehen",square:"Den Platz einnehmen",wounded:"Den verwundeten Späher befreien",
             late:"Der Kurier bekam an der Kirche keine Hilfe"}
@@ -209,7 +210,7 @@ package
       {
          var page:Object = this.allFound();
          page.items = [["AKS-74","weapons",1,false,1000000],["PM","weapons",16,false,1000000],
-            ["Silver","vouchers",5,true,8000]];
+            [words.silver,"vouchers",5,true,8000]];
          return page;
       }
 
@@ -263,7 +264,7 @@ package
       {
          return {head:[words.courier,map,"1","0","","872","1","2","2","3"],
             tasks:[task(1,0,words.scout),task(1,0,words.camp),task(1,0,words.walk),task(1,0,words.hold)],
-            items:[["AKS-74U","weapons",28,false,1000000],["Silver","vouchers",5,true,8000]]};
+            items:[["AKS-74U","weapons",28,false,1000000],[words.silver,"vouchers",5,true,8000]]};
       }
 
       // A won mission whose three stashes were all found, each giving a whole item as a drop card's roll does.
