@@ -313,7 +313,8 @@ impl Asks<'_> {
             | ReadingKind::FoesIn
             | ReadingKind::Failed
             | ReadingKind::Lives
-            | ReadingKind::Thrown => match &asked.form.gives {
+            | ReadingKind::Thrown
+            | ReadingKind::Stashes => match &asked.form.gives {
                 Kind::Number(Unit::Whole, range) => CanBe::Whole(*range),
                 Kind::Number(_, range) => CanBe::Measured(*range),
                 Kind::Word(list) => {

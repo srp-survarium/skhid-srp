@@ -496,6 +496,10 @@ pub(crate) enum Notice {
         name: String,
         vs_bots: bool,
     },
+    /// [`Inbox::put_out`].
+    PutOut {
+        account_id: u32,
+    },
 }
 
 /// What the other servers tell the lobby. The lobby's thread takes the
@@ -562,6 +566,11 @@ impl Inbox {
             name: name.to_owned(),
             vs_bots,
         });
+    }
+
+    /// The match server put the player of `account_id` out of a mission for firing on their own side: they are told.
+    pub fn put_out(&self, account_id: u32) {
+        self.notices.locked().push(Notice::PutOut { account_id });
     }
 
     /// Send messages to every client in the lobby now, in order. A client

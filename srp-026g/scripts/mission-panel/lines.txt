@@ -436,27 +436,26 @@ wait 1700
 = talk
 = gun there
 
-[the mark begins where the server says, goes past a closed answer and round the ends; a pick is told once]
+[the mark begins where the server says and goes round the ends; a pick is told once; a list grows after a reply]
 < M|
 ; the game is told whether a talk is open: it gives the talk its keys
 = talking 0
 < T 4 border|Miller
 = talking 0 1
 < S - border 1 1|Miller|Good morning. What brings you here?
-< A 1 y 4|We will repair the wheel.
-< A 2 g 4 *|Who owns the mill?
-< A 3 d 4|What is in the cellar?|He does not know you yet.
-< A 4 w 4|Not now.
+< A 1 y 3|We will repair the wheel.
+< A 2 g 3 *|Who owns the mill?
+< A 3 w 3|Not now.
 = marked Who owns the mill?
-= talk Miller / Settlers / Good morning. What brings you here? / 1 / We will repair the wheel. / 2 / Who owns the mill? / 3 / What is in the cellar? / He does not know you yet. / 4 / Not now. / E / choose / 1-4 / wheel / move
-shot talk-closed
+= talk Miller / Settlers / Good morning. What brings you here? / 1 / We will repair the wheel. / 2 / Who owns the mill? / 3 / Not now. / E / choose / 1-3 / wheel / move
+shot talk-asked
 turn 1
 = marked Not now.
 turn 1
 = marked We will repair the wheel.
 turn -2
 = marked Who owns the mill?
-pick 3
+pick 4
 pick 9
 = marked Who owns the mill?
 = sent L en
@@ -466,15 +465,17 @@ pick 1
 = marked Who owns the mill?
 = sent L en, P 4 2
 wait 1100
-pick 4
+pick 3
 = sent L en, P 4 2
 < S - border 1 1|Miller|My father built it.
-< A 1 g 2|Who owns the mill?
-< A 2 w 2|Not now.
+< A 1 g 3|Who owns the mill?
+< A 2 w 3 *|What did your father leave in the cellar?
+< A 3 w 3|Not now.
+= marked What did your father leave in the cellar?
 wait 400
-pick 2
+pick 3
 = marked Not now.
-= sent L en, P 4 2, P 4 2
+= sent L en, P 4 2, P 4 3
 
 [a key pressed twice does not answer what has come meanwhile]
 < M|
@@ -788,3 +789,69 @@ mate 1 24000
 = enemy Rook не може встати!
 shot fall-uk
 mate 1 -1
+
+[a vote runs under a talk: who picked what stands beside the answers, a pick can be changed, the winner stays lit]
+refused V o 100 300 0* 3|
+< M|
+list Olen ally, Marta ally, Rook ally
+< T 5 border|Miller
+< S - border 1 1|Miller|Good morning. What brings you here?
+< B 1 1 where|The old mill
+< A 1 y 2 *|Start the mission.
+< A 2 w 2|Back to the questions.
+< V o 200 300 0* 3|
+< V p 1 1,0*|
+< V p 2 2|
+= talk Miller / Settlers / Good morning. What brings you here? / Where / The old mill / 1 / Start the mission. / Marta / Olen / 2 / Back to the questions. / Rook / Most votes win. A tie: you decide. / E / choose / 1-2 / wheel / move
+refused V o 100 0 0* 3|
+refused V p 1 20|
+refused V w 2 3 0* x|
+refused V q 1|
+wait 400
+pick 2
+pick 1
+= sent L en, P 5 2, P 5 1
+shot vote-open
+< V o 100 300 1 2|
+= talk Miller / Settlers / Good morning. What brings you here? / Where / The old mill / 1 / Start the mission. / Marta / Olen / 2 / Back to the questions. / Rook / Marta decides. / E / choose / 1-2 / wheel / move
+< V x 1|
+shot vote-end
+
+[the vote waits for who is not near: after a minute who may has one answer more, apart, which is picked like any other]
+< M|
+list Olen ally, Marta ally, Rook ally
+< T 6 border|Miller
+< S - border 1 1|Miller|Good morning. What brings you here?
+< A 1 y 2 *|Start the mission.
+< A 2 w 2|Back to the questions.
+< V w 2 3 - 2|
+< V p 1 0*|
+= talk Miller / Settlers / Good morning. What brings you here? / 1 / Start the mission. / Olen / 2 / Back to the questions. / Waiting for the others: 2 of 3 here. / E / choose / 1-2 / wheel / move
+< V w 2 3 1 2|
+= talk Miller / Settlers / Good morning. What brings you here? / 1 / Start the mission. / Olen / 2 / Back to the questions. / Waiting for the others: 2 of 3 here. Marta may vote without Rook. / E / choose / 1-2 / wheel / move
+< V w 2 3 0* 2|
+= talk Miller / Settlers / Good morning. What brings you here? / 1 / Start the mission. / Olen / 2 / Back to the questions. / 3 / Vote without Rook / Waiting for the others: 2 of 3 here. / E / choose / 1-3 / wheel / move
+shot vote-owner
+< V w 2 3 * 2|
+= talk Miller / Settlers / Good morning. What brings you here? / 1 / Start the mission. / Olen / 2 / Back to the questions. / 3 / Vote without Rook / Waiting for the others: 2 of 3 here. You may vote without Rook. / E / choose / 1-3 / wheel / move
+turn -1
+= marked Vote without Rook
+wait 400
+take
+= sent L en, P 6 3
+shot vote-without
+< V -|
+= talk Miller / Settlers / Good morning. What brings you here? / 1 / Start the mission. / 2 / Back to the questions. / E / choose / 1-2 / wheel / move
+= marked Back to the questions.
+< T -|
+
+[the squad waits for this player: said in the goal's place for as long as it is so]
+< M|
+< V a @7|
+= goal Your squad is waiting for you
+wait 9000
+= goal Your squad is waiting for you
+shot vote-away
+< V -|
+wait 100
+= goal

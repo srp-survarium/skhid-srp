@@ -2,12 +2,15 @@
 
 use match_place::{PLACES, Place};
 
-use crate::command::{Command, Comes, Life, SOUNDS, TRAPS, TrapRow, Verdict};
+use crate::command::{Command, Comes, Life, PointRow, SOUNDS, TRAPS, TrapRow, Verdict};
+use crate::friendly::{FRIENDLY_PLAYERS, Friendly, Pain};
 use crate::health::Health;
+use crate::held::Held;
 use crate::motions::{MotionRow, Playing, Told};
 use crate::sides::Side;
 use crate::squad::Squad;
 use crate::tables::{Character, Point, Tables};
+use crate::thing::{Hold, Thing};
 use crate::value::{Bits, Code, DATA_BITS, Payload, Value};
 
 /// A mission match's rule in its world.
@@ -26,6 +29,15 @@ pub struct State {
     pub(crate) squad: Squad,
     /// Of each body's place, what the last man who left it alive had left. If he came back, he began his life with it.
     pub(crate) left_with: [Option<Health>; PLACES as usize],
+    /// None: the players are free.
+    pub(crate) held: Option<Held>,
+    pub(crate) thing: Thing,
+    /// How often the run has begun anew.
+    pub(crate) restarts: u8,
+    /// The row of the table of points at which the first player's life begins.
+    pub(crate) players_from: PointRow,
+    /// What players have done to the men on their own side ([`State::hurt_own`]).
+    pub(crate) friendly: Friendly,
 }
 
 /// How far the mission has come.
@@ -129,15 +141,19 @@ pub enum Fault {
     NotCalm,
     /// A motion that the match has not.
     NoMotion,
-    /// Another verdict than the one that stands.
+    /// A shot that the match has not, or one about other men than its row asks for.
+    NoShot,
+    /// Another verdict than the one that stands, or a restart of a mission that has ended.
     Decided(Verdict),
+    /// A restart that is not the next one.
+    NotNext,
 }
 
 /// Who comes in where the match server lets a place enter.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Entry {
-    /// A player: his life begins by the game's own rule.
-    Player,
+    /// A player: his life begins by the game's own rule, at this point if the tables lay the players' rows.
+    Player(Option<Point>),
     /// A body, for the life that waits for it.
     Body { point: Point, character: Character, comes: Comes },
     /// Nobody: the life of this body has not come whole, or names what the match has not. The place
@@ -158,6 +174,11 @@ impl State {
         outcome: Outcome::Playing,
         squad: Squad::EMPTY,
         left_with: [None; PLACES as usize],
+        held: None,
+        thing: Thing::NOWHERE,
+        restarts: 0,
+        players_from: PointRow::FIRST,
+        friendly: [[Pain { struck: 0, burst: 0 }; FRIENDLY_PLAYERS]; PLACES as usize],
     };
 
     /// `lane`'s value played at its tick `now`: the one transition, total over the values.
@@ -247,6 +268,17 @@ impl State {
                 }
             }
             Command::EndSound(sound) => self.sounds[usize::from(sound.get())] = None,
+            Command::Hold(view) => self.hold(tables, now, view)?,
+            Command::GoOn => self.go_on(now),
+            Command::Thing(moved) => {
+                self.thing.step(moved);
+                // He died while it was on its way.
+                if let Some(place) = self.carrier() && self.held(place) {
+                    self.thing.leaves(place);
+                }
+            }
+            Command::PlayersFrom(row) => self.players_begin_at(row),
+            Command::Restart { nth, from } => self.restart(nth, from)?,
         }
         Ok(command)
     }
@@ -278,6 +310,11 @@ impl State {
             },
             Command::BeginSound(sound) => self.sound(sound).is_some(),
             Command::EndSound(sound) => self.sound(sound).is_none(),
+            Command::Hold(view) => self.view().is_some_and(|(seen, _)| seen == view),
+            Command::GoOn => self.view().is_none(),
+            Command::Thing(moved) => self.thing.has(moved),
+            Command::PlayersFrom(row) => self.players_from == row,
+            Command::Restart { nth, .. } => self.restarts >= nth,
         }
     }
 
@@ -285,6 +322,7 @@ impl State {
     /// next life is a calm one only if the server says so anew; a player comes back by the game's own
     /// rule.
     pub fn died(&mut self, place: Place) {
+        self.thing.leaves(place);
         if let Some(body) = &mut self.bodies[usize::from(place.get())] {
             body.held = true;
             body.calm = false;
@@ -295,7 +333,7 @@ impl State {
     /// Who comes in if `place`, which is out of the match, enters it now.
     pub fn entry(&self, place: Place, tables: &Tables) -> Entry {
         if !tables.bodies().contains(place) {
-            return Entry::Player;
+            return Entry::Player(self.players_point(tables, place));
         }
         let Some(Body { life, stage: Stage::Waits(comes), .. }) = self.body(place) else { return Entry::Nobody };
         match tables.rows(life) {
@@ -319,6 +357,7 @@ impl State {
     /// `place`, which was in the match, left it: the life it had is over. One commanded meanwhile waits on. `health`: what he had
     /// left who lived there; none for a dead man.
     pub fn left(&mut self, place: Place, health: Option<Health>) {
+        self.thing.leaves(place);
         let at = usize::from(place.get());
         if let Some(body) = self.bodies[at] {
             self.left_with[at] = health;
@@ -385,6 +424,37 @@ impl State {
         let spares = tables.trap(trap).map(|(_, spares)| spares);
         side.zip(spares)
             .is_some_and(|(side, spares)| spares.contains(side))
+    }
+
+    /// Who has the thing in his hands, or is to have it: the game gives it to him while this says so.
+    pub fn carrier(&self) -> Option<Place> {
+        self.thing.carrier()
+    }
+
+    /// The point at which the server has the thing lie. None: it is nowhere, in somebody's hands, or where it fell from them.
+    pub fn thing_lies(&self) -> Option<PointRow> {
+        self.thing.point()
+    }
+
+    /// Whether the thing has left the hands that the server gave it into, and has not been laid or given anew: it is where the
+    /// game let it fall.
+    pub fn thing_fell(&self) -> bool {
+        self.thing.hold == Hold::LetGo
+    }
+
+    /// Whether the thing has been in its carrier's hands: from then on he does not get it back if it is not there.
+    pub fn thing_taken(&self) -> bool {
+        self.thing.hold == Hold::Taken
+    }
+
+    /// The thing is in the hands of whoever lives at `place`.
+    pub fn takes(&mut self, place: Place) {
+        self.thing.taken(place);
+    }
+
+    /// Whoever lives at `place` has let the thing go, or cannot hold it.
+    pub fn lets_go(&mut self, place: Place) {
+        self.thing.leaves(place);
     }
 
     /// How the mission ended, once it has.

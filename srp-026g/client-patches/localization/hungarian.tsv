@@ -4445,8 +4445,12 @@ st_srp_hud_down_give_up_key	{COMMIT_SUICIDE}
 st_srp_hud_down_help_stops	Ha a segítség abbamarad, meghalsz.
 st_srp_hud_down_helping	%1$s segít neked
 st_srp_hud_enemy_alarm	riadót fújt!
+st_srp_hud_enemy_attacking	támadásba lendül!
+st_srp_hud_enemy_calling_help	erősítést hív!
 st_srp_hud_enemy_calmed	megnyugodott
+st_srp_hud_enemy_falling_back	visszavonul
 st_srp_hud_enemy_grenade	gránátot dobott!
+st_srp_hud_enemy_holding	beássa magát
 st_srp_hud_enemy_noticed	észrevett valamit
 st_srp_hud_enemy_searching	téged keres
 st_srp_hud_faction_wars_attack	Támadás
@@ -4485,6 +4489,9 @@ st_srp_hud_mute_hide	Chat elrejtése
 st_srp_hud_mute_mask	Chat mutatása <muted> formában
 st_srp_hud_mute_not_sent	Nincs elküldve
 st_srp_hud_muted	Chat némítva
+st_srp_hud_own_fire_mate	%1$s %2$s tüzétől halt meg.
+st_srp_hud_own_fire_out	%2$s kiesik a küldetésből, mert másodszor is a sajátjaira lőtt.
+st_srp_hud_own_fire_you	A tüzed megölte: %1$s. Az első alkalom balesetnek számít. Ha még egyszer szándékosan teszed, fizetség nélkül kiesel a küldetésből.
 st_srp_hud_perf_cpu	CPU: renderelés %1$s%, játék %2$s%
 st_srp_hud_perf_frame	%1$s FPS, %2$s ms, legrosszabb képkocka %3$s ms
 st_srp_hud_perf_gpu	Várakozás: GPU %1$s%, Present %2$s%
@@ -4504,6 +4511,8 @@ st_srp_hud_radio	Rádió
 st_srp_hud_renaissance_faction	Az Újjászületés Hadserege
 st_srp_hud_scavengers_faction	Guberálók
 st_srp_hud_seconds	mp
+st_srp_hud_stash_found	Rejtekhely megtalálva: %1$s/%2$s
+st_srp_hud_stash_search	Rejtekhely átkutatása
 st_srp_hud_talk_choose	választás
 st_srp_hud_talk_move	sor
 st_srp_hud_talk_next	tovább
@@ -4539,6 +4548,15 @@ st_srp_hud_voice_muted	Hang némítva
 st_srp_hud_voice_not_muted	A hangcsevegés nem érhető el
 st_srp_hud_voice_unmute	Hang visszakapcsolása
 st_srp_hud_voice_unmuted	Hang visszakapcsolva
+st_srp_hud_vote_awaited	Az osztagod rád vár
+st_srp_hud_vote_decides	%1$s dönt.
+st_srp_hud_vote_decides_you	Te döntesz.
+st_srp_hud_vote_majority	A többség győz. Döntetlennél %1$s dönt.
+st_srp_hud_vote_majority_you	A többség győz. Döntetlennél te döntesz.
+st_srp_hud_vote_may	%1$s szavazhat %2$s nélkül.
+st_srp_hud_vote_may_you	Szavazhatsz %1$s nélkül.
+st_srp_hud_vote_waiting	Várjuk a többieket: %2$s főből %1$s van itt.
+st_srp_hud_vote_without	Szavazás %1$s nélkül
 st_srp_inv_ammo_range	Lőtávolság
 st_srp_inv_bullet_speed	Lövedéksebesség
 st_srp_inv_defuse_time	Hatástalanítási idő
@@ -4922,6 +4940,7 @@ st_srp_reticle_size	Méret
 st_srp_reticle_size_action	Célkép méretének váltása
 st_srp_reticle_switch	Irányzékváltás célzás közben ({SCOPE_NEXT})
 st_srp_reticle_title	Célkép módosítása:
+st_srp_rooms_accept	Elfogadás
 st_srp_rooms_all	Összes
 st_srp_rooms_all_rooms	Összes szoba
 st_srp_rooms_any	Bármelyik
@@ -4952,12 +4971,18 @@ st_srp_rooms_code_9	Hamarosan karbantartás.
 st_srp_rooms_code_label	kód
 st_srp_rooms_countdown	Kezdés
 st_srp_rooms_create	Létrehozás
+st_srp_rooms_decline	Elutasítás
 st_srp_rooms_enter_anyway	Belépés így is
 st_srp_rooms_enter_empty	Üres szobába
 st_srp_rooms_exit	Kilépés
 st_srp_rooms_experimental	kís.
+st_srp_rooms_free_place	Szabad hely
 st_srp_rooms_in_match	Játékban
 st_srp_rooms_in_queue	Sorban
+st_srp_rooms_invitation	Meghívó
+st_srp_rooms_invite	Meghívás
+st_srp_rooms_invited	Meghívva
+st_srp_rooms_invites_you	%1$s meghív egy küldetésre
 st_srp_rooms_join	Csatlakozás
 st_srp_rooms_join_in	Belépés %1$s mp múlva, vagy azonnal a Belépés a meccsbe gombbal
 st_srp_rooms_join_match	Belépés a meccsbe
@@ -4981,6 +5006,12 @@ st_srp_rooms_map_by_vote	A pályát szavazás dönti el
 st_srp_rooms_map_mode	Pálya és mód
 st_srp_rooms_maps	Pályák
 st_srp_rooms_max	Max. szint
+st_srp_rooms_mission	Küldetés
+st_srp_rooms_mission_easy	Könnyű
+st_srp_rooms_mission_hard	Nehéz
+st_srp_rooms_mission_normal	Normál
+st_srp_rooms_mission_players	%1$s–%2$s játékos
+st_srp_rooms_mission_time	max. %1$s perc
 st_srp_rooms_modes	Módok
 st_srp_rooms_my_room	Saját szoba
 st_srp_rooms_name	Név
@@ -4990,6 +5021,7 @@ st_srp_rooms_need_pin	Írj be egy 4 jegyű PIN-t
 st_srp_rooms_new	Új szoba
 st_srp_rooms_next_map	Következő
 st_srp_rooms_next_match	következő meccs
+st_srp_rooms_nobody_to_invite	Nincs barát vagy társ a váróteremben
 st_srp_rooms_none	Még nincs szoba. Hozz létre egyet, vagy nyomd meg a Játék gombot.
 st_srp_rooms_none_no_play	Még nincs szoba. Hozz létre egyet.
 st_srp_rooms_none_quiet	Még nincs szoba.
@@ -5004,6 +5036,7 @@ st_srp_rooms_open	szabad
 st_srp_rooms_open_slots	%1$s szabad
 st_srp_rooms_owner_tag	tulajdonos
 st_srp_rooms_part_bots	Botokkal
+st_srp_rooms_part_mission	Küldetések
 st_srp_rooms_part_open	Nyilvános szobák
 st_srp_rooms_part_pin	PIN-kóddal
 st_srp_rooms_pin	PIN

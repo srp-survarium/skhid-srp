@@ -99,6 +99,11 @@ pub(in super::super) fn one_floor(a: f32, b: f32) -> bool {
     (a - b).abs() < ONE_FLOOR_M
 }
 
+/// Whether `feet` are at this spot: so near it across the ground, and on its floor. Whoever is right under it is not.
+pub(in super::super) fn is_at(feet: Vec3, spot: Vec3, within_m: f32) -> bool {
+    feet.distance_xz(spot) <= within_m && one_floor(feet.y, spot.y)
+}
+
 /// The marked man as a side knows him.
 #[derive(Clone, Debug)]
 pub(super) struct Marked {
