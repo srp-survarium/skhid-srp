@@ -483,7 +483,10 @@ fn matches(lang: Lang, live: &[LiveMatch]) -> String {
     };
     let mut rows = String::new();
     for each in &open[..listed] {
+        let mission = each.kind == LiveKind::Mission;
         let (map, mode) = match maps::map_mode(each.map_id) {
+            // A mission is told as one, whatever name its map's config gives its mode.
+            Some(map) if mission => (map_name(lang, map), lobby_mode_name(lang, LobbyMode::Plain(map.mode))),
             Some(map) => (map_name(lang, map), mode_name(lang, map)),
             None => ("?".to_owned(), "?".to_owned()),
         };
@@ -500,7 +503,6 @@ fn matches(lang: Lang, live: &[LiveMatch]) -> String {
             let minutes = left.as_secs().div_ceil(60).max(1);
             lang.tf("&le; {minutes} min", &[("minutes", &minutes)])
         });
-        let mission = each.kind == LiveKind::Mission;
         let score = each
             .standing
             .filter(|standing| !mission && each.phase.shows_score(standing.age))
