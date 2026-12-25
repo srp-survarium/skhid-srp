@@ -854,8 +854,9 @@ fn a_man_turns_to_what_he_points_at_and_then_makes_the_gesture() {
 #[test]
 fn a_dead_man_makes_nothing_of_what_the_story_tells_him() {
     let mut weaver = CalmWeaver::at_the_bridge();
-    let at = Some(Whereabouts::At(Spot::Point(name("room"))));
-    let points = Gesturing { gesture: name("halt"), at };
+    // The only player is dead, so he has nobody to turn to and waits out his time for it: the server hears of his own
+    // death from the game's next world, well before that time is over.
+    let points = Gesturing { gesture: name("halt"), at: Some(Whereabouts::NearestHuman) };
     weaver.tells(|game, man, now| game.has_him_make(man, &points, now));
     show(&mut weaver.bench, weaver.place.into(), None);
     weaver.bench.run(5_000);
@@ -2083,7 +2084,9 @@ fn a_matchs_result_counts_the_stashes_found_by_its_verdict() {
     }
     let mut bench = bench_of_one_at_the_bridge(one);
     show(&mut bench, 0, Some([x, y, z - 1.4]));
-    bench.run(1_000);
+    bench.clients[0].say_on_panel(0, "L uk");
+    let prompt = |bench: &Bench| bench.clients[0].panel_lines().into_iter().rfind(|line| line.starts_with("U ") && !line.starts_with("U - "));
+    assert!(bench.until(5_000, |bench| prompt(bench).is_some()), "no key for what he looks at");
     uses_what_he_looks_at(&mut bench.clients[0]);
     assert!(bench.until(5_000, |bench| verdict(bench) == Some(Verdict::Won)));
     assert_eq!(ended_within(&mut bench, 20_000).stashes_found, 1);
@@ -2196,6 +2199,10 @@ fn a_man_whom_nobody_leads_walks_the_route_of_his_order_round() {
     let bridge_at = mission.map.points[&name("bridge")].position;
     let room = Position { z: bridge_at.z + 20.0, ..bridge_at };
     mission.map.points.get_mut(&name("room")).expect("a room").position = room;
+    // He goes on from each stop at once: how long a man of his kind stays at one is not what this is about.
+    for profile in mission.shared.profiles.values_mut() {
+        profile.calm.stop = None;
+    }
     let setup = roster(&mission, 1);
     let mut bench = patrol_bench_of(mission, setup, open_floor());
     let weaver = 2;
@@ -2205,7 +2212,7 @@ fn a_man_whom_nobody_leads_walks_the_route_of_his_order_round() {
 
     let [x, y, z] = bridge();
     show(&mut bench, 0, Some([x, y, z - 2.0]));
-    bench.run(1_000);
+    assert!(bench.until(5_000, |bench| bench.game().order_of(1).is_some()), "the weaver has no order");
     show(&mut bench, 0, Some([-20.0, 0.0, 20.0]));
     assert!(sets_off_when_shown_at(&mut bench, weaver, bridge_at), "with no player near");
     assert!(sets_off_when_shown_at(&mut bench, weaver, room), "and back from the far stop");
@@ -2220,6 +2227,7 @@ fn men_of_a_group_who_are_told_to_walk_one_route_go_behind_one_another() {
     let mission = with_rules(with_a_patrol(2), vec![at_the_bridge(vec![walks])]);
     let mut bench = patrol_bench(mission, open_floor());
     show(&mut bench, 0, None);
+    let_the_first_go_on(&mut bench);
     assert!(bench.until(10_000, |bench| [2, 3].iter().all(|place| bench.clients[0].entered().contains(place)) && plays(bench)));
     assert_eq!([bench.game().file_of(2), bench.game().file_of(3)], [None, None], "they have no order yet");
 
