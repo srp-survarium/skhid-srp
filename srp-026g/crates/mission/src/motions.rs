@@ -74,6 +74,13 @@ pub struct Work {
 /// The work that the panel has a word of its own for, at a man whom a use frees by it: "Untie".
 pub const UNTIE_WORK: &str = "untie";
 
+/// The acts by which a man takes what is carried, and puts it down: at a low place, and at a desk or a shelf. Each one's
+/// `mark` is the moment at which the thing changes hands.
+pub const TAKE_LOW_ACT: &str = "take_box";
+pub const PUT_LOW_ACT: &str = "put_box";
+pub const TAKE_HIGH_ACT: &str = "take_desk";
+pub const PUT_HIGH_ACT: &str = "put_desk";
+
 /// Two bodies in one motion.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Pair {

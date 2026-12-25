@@ -508,6 +508,15 @@ impl Bots {
         }
     }
 
+    /// The row of the motion that the hands of the bot at `place` are in at `now`, as it takes the thing or puts it down.
+    pub(crate) fn hands_move(&self, place: Place, now: u32) -> Option<MotionRow> {
+        let bot = self.bots.get(place).and_then(Option::as_ref).filter(|_| self.tracker.is_alive(place))?;
+        match &bot.playing.running {
+            Some(Running::Carry(state)) => state.moves_at(now),
+            _ => None,
+        }
+    }
+
     /// Whether the bot at `place` has found that it cannot walk a piece of the player's way that its duty has it go to the
     /// thing by.
     pub(crate) fn has_lost_his_way(&self, place: Place) -> bool {

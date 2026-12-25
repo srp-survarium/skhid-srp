@@ -186,6 +186,8 @@ mod tests {
         s.duty = Some(Duty::Carry(Carry {
             task: Task::Stays,
             takes_s: 3.0,
+            low: None,
+            high: None,
         }));
         s
     }

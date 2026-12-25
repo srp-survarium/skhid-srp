@@ -53,6 +53,8 @@ pub struct Due {
     pub gestures: Vec<(Name, Name)>,
     /// What players have done with a carried thing.
     pub handled: Vec<Handled>,
+    /// The players who are at a motion of their hands, all of them, by the newest look; none in what no look made.
+    pub working: Option<Vec<(usize, Name)>>,
     /// For the timeline of the match.
     pub noted: Vec<Note>,
     /// The mission has ended just now.
@@ -109,7 +111,7 @@ impl InPlay {
     /// Takes the mission on to the moment of this scene. After its end nothing comes of it.
     pub fn round(&mut self, scene: &Scene) -> Due {
         let had_ended = self.run.state().end.is_some();
-        let Seen { mut happened, told: words, handled, fates, takers } = self.watch.look(&scene.sight, &self.run, scene.world);
+        let Seen { mut happened, told: words, handled, working, fates, takers } = self.watch.look(&scene.sight, &self.run, scene.world);
         self.takers = takers;
         happened.extend(self.scenes.ended().into_iter().map(|talk| Happened {
             at: scene.sight.at,
@@ -135,6 +137,7 @@ impl InPlay {
         Due {
             words,
             handled,
+            working: Some(working),
             end: due.end.filter(|_| !had_ended),
             ..due
         }
