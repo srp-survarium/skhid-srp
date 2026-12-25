@@ -53,9 +53,6 @@ impl Look {
     }
 }
 
-    }
-}
-
 /// The looks of a kind in each of its states; none where nothing is there to see.
 const fn looks(kind: SceneryKind) -> [Option<Look>; STATES] {
     match kind {
