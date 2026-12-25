@@ -1,6 +1,6 @@
 {
-  "form": 1,
-  "hash": "81a819225687d9b5cd86a2d91cd1783399e64a58f5ddd4f783c8d174198c6c0f",
+  "form": 41,
+  "hash": "a22b268c95172affb01f1ef0ae2ea3d384d7465c21ee818584e686690dbd02bb",
   "mission": {
     "sources": "01ca4430d19584336d7e95841972659c75ecb6d1d9bfdd7c95e3495fd643f3b4",
     "head": {
@@ -1615,6 +1615,7 @@
                     "after": null,
                     "entry_wait": 20.0,
                     "wait_at_most": 30.0,
+                    "timing": "Now",
                     "order": {
                       "Stay": "bridge"
                     },

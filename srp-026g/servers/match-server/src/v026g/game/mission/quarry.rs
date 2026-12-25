@@ -31,6 +31,11 @@ pub(super) struct Quarries {
 }
 
 impl Quarries {
+    /// As a restart puts it back: the story's orders and plans stand, and where the others were is forgotten.
+    pub(super) fn as_kept(&self) -> Quarries {
+        Quarries { told: BTreeMap::new(), ..self.clone() }
+    }
+
     #[cfg(test)]
     pub(super) fn told_where(&self, group: &Name, of: &Who) -> Option<Vec3> {
         self.told.get(&(group.clone(), of.clone())).map(|word| word.ground.middle())

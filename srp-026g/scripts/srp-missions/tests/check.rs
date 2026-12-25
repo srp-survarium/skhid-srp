@@ -167,5 +167,6 @@ fn more_open_tasks_than_there_is_room_for_are_refused() {
     );
     change(&root, "first/stages/crossing.kdl", "on enter=bridge_end {\n        win\n    }", &rules);
     let told = check(&root, "first").unwrap_err();
-    assert_eq!(told, "at level 'normal' with 1 player: more than 4 tasks are open beside the goal from the start\n");
+    let tasks = "'task_1', 'task_2', 'task_3', 'task_4', 'task_5'";
+    assert_eq!(told, format!("at level 'normal' with 1 player: in stage 'crossing' more than 4 tasks can be open beside the goal: {tasks}\n"));
 }
