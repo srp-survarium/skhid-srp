@@ -18,9 +18,10 @@ const BUSY: u32 = MOVES | key::JUMP | key::FIRE | key::RELOAD | key::AIM | key::
 /// So fast he turns to the door at most, radians a second: the half turn takes him half a second.
 const TURN_RAD_PER_S: f32 = 6.0;
 
-/// One press of a tick moves a body that stands so far on, metres: its speed rises and falls along the blend of its
-/// steps, and no press is shorter.
-const TAP_M: f32 = 0.29;
+/// One press of a tick, the shortest there is, moves a body that stands so far on, metres. Its speed rises and falls
+/// along the client's blend of six steps, which makes 14/9 of a step of the one that the key is down: that long at the
+/// pace of a walk, 3.71 m/s.
+const TAP_M: f32 = 3.71 * kin::TICK_S * 14.0 / 9.0;
 
 /// Nearer than this to his place, metres, he is there.
 const NEAR_M: f32 = 0.03;
