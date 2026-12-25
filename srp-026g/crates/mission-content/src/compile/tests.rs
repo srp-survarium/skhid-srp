@@ -1,5 +1,5 @@
 use mission::cast::People;
-use mission::story::Fires;
+use mission::story::{Event, Fires, Happening};
 use mission::{FORM, KEPT_MISSION, Mission, Name, NameKind, Seconds, Text, TextHash, Unloadable};
 
 use crate::files::tests::{Game, files};
@@ -195,6 +195,21 @@ stage mill {
         texts.insert(path.to_owned(), text.to_owned());
     }
     texts
+}
+
+#[test]
+fn a_rule_can_wait_for_a_group_to_miss_a_mate_or_find_one_dead() {
+    let mut texts = texts();
+    let stage = texts.get_mut("first/stages/crossing.kdl").unwrap();
+    let rules = "on missing=villagers {\n        set bell_rung 1\n    }\n    on body-found=villagers {\n        set bell_rung 1\n    }\n    on entered {";
+    *stage = stage.replace("on entered {", rules);
+    let mission = compiled(&texts).unwrap();
+    let stage = &mission.stages[&Name::new("crossing").unwrap()];
+    let villagers = Name::new("villagers").unwrap();
+    let on: Vec<_> = stage.rules.iter().map(|rule| rule.on.clone()).collect();
+    for heard in [Happening::Missing(villagers.clone()), Happening::BodyFound(villagers)] {
+        assert!(on.contains(&Event::Happening(heard)), "{on:?}");
+    }
 }
 
 const REMARKS: &str = "format 1

@@ -179,8 +179,22 @@ fn every_man_who_tells_that_he_saw_a_player_is_heard_by_the_story() {
     a_match.places[3] = Reckoned::Dead;
     a_match.look(0, |look| {
         let scene = look.scene(&|_, _| true);
-        assert_eq!(scene.sight.has_seen, [villagers.clone(), villagers.clone()]);
+        let seen = Happening::Seen(villagers.clone());
+        assert_eq!(scene.sight.groups_call, [seen.clone(), seen]);
         assert_eq!(scene.done.len(), 4, "what the dead man did is told no more");
+    });
+}
+
+#[test]
+fn a_group_that_misses_a_mate_or_finds_one_dead_is_heard_by_the_story() {
+    let mut a_match = Match::new();
+    let villagers = a_match.mission.cast.men()[1].group.clone();
+    let did = |by, what| Did { by, what, caused_by: None, within_m: None };
+    a_match.done = vec![did(3, Bark::Missing), did(4, Bark::FoundBody), did(4, Bark::LostSight)];
+    a_match.look(0, |look| {
+        let scene = look.scene(&|_, _| true);
+        let called = [Happening::Missing(villagers.clone()), Happening::BodyFound(villagers.clone())];
+        assert_eq!(scene.sight.groups_call, called);
     });
 }
 
