@@ -200,6 +200,8 @@ enum ListGroup {
     /// A room with bots and a PIN ("BOT · PIN").
     WithBotsPin,
     Pin,
+    /// A mission's room, with a PIN or without.
+    Mission,
 }
 
 impl ListGroup {
@@ -220,6 +222,10 @@ impl ListGroup {
                 players: PrivatePlayers::Humans,
                 ..
             } => Self::Pin,
+            Door::Private {
+                players: PrivatePlayers::Mission { .. },
+                ..
+            } => Self::Mission,
             Door::Open { .. } if room.pool.iter().copied().all(free_for_all) => Self::FreeForAll,
             Door::Open { .. } if PublicBracket::UpTo15.contains(room) => Self::UpTo15,
             Door::Open { .. } if PublicBracket::UpTo10.contains(room) => Self::UpTo10,
