@@ -1,8 +1,8 @@
 //! The game's side: a report read once from the message's bytes, which it borrows.
 
 use crate::{
-    Counted, Difficulty, HEAD, Head, LOST_THE_MISSION, MOST_BYTES, MOST_TASKS, OPTIONAL, STASHES, State, Stashes, TASKS,
-    TIME, Task, Time, Why,
+    Counted, Difficulty, HEAD, Head, LOST_THE_MISSION, MOST_BYTES, MOST_ITEM, MOST_ITEMS, MOST_TASKS, OPTIONAL, STASHES,
+    StashItem, State, Stashes, TASKS, TIME, Task, Time, Why,
 };
 
 /// A read report. A part the message does not have is None, and no tasks are an empty list.
@@ -13,6 +13,31 @@ pub struct Report<'a> {
     pub time: Option<Time>,
     pub tasks: Tasks<'a>,
     pub stashes: Option<Stashes>,
+    pub items: Items<'a>,
+}
+
+/// A report's stash items. Every one of them was read when the report was.
+#[derive(Clone, Copy, Debug)]
+pub struct Items<'a> {
+    count: usize,
+    rows: Bytes<'a>,
+}
+
+impl<'a> Items<'a> {
+    const NONE: Items<'a> = Items { count: 0, rows: Bytes(&[]) };
+
+    pub fn len(&self) -> usize {
+        self.count
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.count == 0
+    }
+
+    pub fn iter(&self) -> impl Iterator<Item = StashItem<'a>> {
+        let mut rows = self.rows;
+        (0..self.count).filter_map(move |_| item(&mut rows))
+    }
 }
 
 /// A report's tasks, in the mission's order. Every one of them was read when the report was.
@@ -47,8 +72,14 @@ impl<'a> Report<'a> {
             return None;
         }
         let mut body = Bytes(body);
-        let mut report =
-            Report { match_id: body.number()?, head: None, time: None, tasks: Tasks::NONE, stashes: None };
+        let mut report = Report {
+            match_id: body.number()?,
+            head: None,
+            time: None,
+            tasks: Tasks::NONE,
+            stashes: None,
+            items: Items::NONE,
+        };
         while !body.0.is_empty() {
             let tag = body.byte()?;
             let mut part = body.sized()?;
@@ -56,7 +87,10 @@ impl<'a> Report<'a> {
                 HEAD => report.head = Some(head(&mut part)?),
                 TIME => report.time = Some(time(&mut part)?),
                 TASKS => report.tasks = tasks(&mut part)?,
-                STASHES => report.stashes = Some(Stashes { found: part.byte()?, total: part.byte()? }),
+                STASHES => {
+                    report.stashes = Some(Stashes { found: part.byte()?, total: part.byte()? });
+                    report.items = items(&mut part)?;
+                }
                 _ => {}
             }
         }
@@ -113,6 +147,23 @@ fn task<'a>(rows: &mut Bytes<'a>) -> Option<Task<'a>> {
         title,
         why,
     })
+}
+
+/// The items that stand to the part's end: none in a report written without them.
+fn items<'a>(part: &mut Bytes<'a>) -> Option<Items<'a>> {
+    let rows = *part;
+    let mut count = 0;
+    while !part.0.is_empty() {
+        item(part)?;
+        count += 1;
+    }
+    (count <= MOST_ITEMS).then_some(Items { count, rows })
+}
+
+fn item<'a>(rows: &mut Bytes<'a>) -> Option<StashItem<'a>> {
+    let mut row = rows.sized()?;
+    let rarity = row.byte()?;
+    (row.0.len() <= MOST_ITEM).then_some(StashItem { rarity, item: row.0 })
 }
 
 fn why<'a>(part: &mut Bytes<'a>) -> Option<Why<'a>> {

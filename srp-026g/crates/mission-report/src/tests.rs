@@ -23,7 +23,7 @@ fn tasks() -> [Task<'static>; 3] {
 
 fn written(tasks: &[Task], stashes: Option<Stashes>) -> Vec<u8> {
     let mut bytes = Vec::new();
-    write(0x0102_0304, &HEAD_OF, &TIME_OF, tasks, stashes, &mut |piece| bytes.extend_from_slice(piece));
+    write(0x0102_0304, &HEAD_OF, &TIME_OF, tasks, stashes, &[], &mut |piece| bytes.extend_from_slice(piece));
     bytes
 }
 
@@ -88,6 +88,32 @@ fn the_longest_report_the_writer_makes_is_read() {
     let task = Task { title: &long, why: Why::Told(&long), ..tasks()[0] };
     let mut bytes = Vec::new();
     let stashes = Some(Stashes { found: 3, total: 3 });
-    write(1, &head, &TIME_OF, &[task; MOST_TASKS + 1], stashes, &mut |piece| bytes.extend_from_slice(piece));
+    write(1, &head, &TIME_OF, &[task; MOST_TASKS + 1], stashes, &[], &mut |piece| bytes.extend_from_slice(piece));
     assert_eq!(Report::read(&bytes).unwrap().tasks.len(), MOST_TASKS);
+}
+
+#[test]
+fn a_stashs_items_come_after_the_count() {
+    let items = [StashItem { rarity: 2, item: &[1, 2, 3] }, StashItem { rarity: 0, item: &[4; MOST_ITEM] }];
+    let with = |items: &[StashItem]| {
+        let mut bytes = Vec::new();
+        let stashes = Some(Stashes { found: 2, total: 3 });
+        write(1, &HEAD_OF, &TIME_OF, &[], stashes, items, &mut |piece| bytes.extend_from_slice(piece));
+        bytes
+    };
+    let bytes = with(&items);
+    let report = Report::read(&bytes).unwrap();
+    assert_eq!(report.stashes, Some(Stashes { found: 2, total: 3 }));
+    assert_eq!(report.items.iter().collect::<Vec<_>>(), items);
+    // none in a report written without them
+    assert!(Report::read(&with(&[])).unwrap().items.is_empty());
+    // one too long is left out, not cut
+    let long = [StashItem { rarity: 1, item: &[0; MOST_ITEM + 1] }, items[0]];
+    assert_eq!(Report::read(&with(&long)).unwrap().items.iter().collect::<Vec<_>>(), [items[0]]);
+    assert_eq!(Report::read(&with(&[items[0]; MOST_ITEMS + 1])).unwrap().items.len(), MOST_ITEMS);
+    // a row past what is left, a row without its rarity
+    let cut = [1, 0, 0, 0, STASHES, 5, 0, 1, 3, 9, 0, 0];
+    assert!(Report::read(&cut).is_none());
+    let empty = [1, 0, 0, 0, STASHES, 4, 0, 1, 3, 0, 0];
+    assert!(Report::read(&empty).is_none());
 }

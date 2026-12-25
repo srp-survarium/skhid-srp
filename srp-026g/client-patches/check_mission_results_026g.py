@@ -6,7 +6,8 @@
 
 Requires Python `unicorn`. check_upgrade_value_026g.py's harness (the lobby menu and client, kernel32's log calls
 stubbed), the lobby movie's Invoke recorded by its base harness (check_hide_ui_026g.py), the game's allocator
-stubbed. The message's bytes are written here from the note.
+stubbed, the items dictionary's lookup (0x1F0090) and the drop item's builder (0x29F140) stood in for; the game's own
+item constructor and reader run. The message's bytes are written here from the note.
 
 - **The id**: the lobby's transport takes A8 (in the range its table object is built with, of the reliable,
   ordered class), so no transport patch is needed for it.
@@ -18,6 +19,9 @@ stubbed. The message's bytes are written here from the note.
   the movie root.srp_mission_report with its ten values, then root.srp_mission_task with seven for each task, in
   the message's order, and returns without the native dispatch; of another match, with no argument, or after an A8
   that is no report it gives nothing and returns the same way; another method reaches the native dispatch.
+- **A stash's items:** after the tasks each is read by the client's inventory_item_descr::deserialize (0x1F1350)
+  into a record the builder is given with the menu and its rarity; bytes that are no whole item of the dictionary's
+  reach neither, and the next item still goes.
 """
 import struct
 import sys
@@ -55,6 +59,24 @@ def part(tag, content):
     return struct.pack("<BH", tag, len(content)) + content
 
 
+# the lookup and the builder; the game's dictionary pointer and two entries of it (the stack flag at +22Ah)
+LOOKUP, BUILDER = 0x1F0090, 0x29F140
+DICTIONARY, ENTRIES = 0x40900000 + 0x6000, {18: 0x40900000 + 0x7000, 50: 0x40900000 + 0x8000}
+STACKS = {18: 0, 50: 1}
+
+
+def stash(rarity, item):
+    content = bytes([rarity]) + item
+    return struct.pack("<H", len(content)) + content
+
+
+# a stack of 30, and a weapon with one modification, in the lobby's form
+ROUNDS = struct.pack("<IHIBB", 7, 50, 30, 0, 0)
+WEAPON = struct.pack("<IHIIIBIBB", 8, 18, 1000000, 0, 0, 1, 1290, 0, 0)
+# what never reaches the game: a dict id its dictionary lacks, an item a byte short
+BAD = [struct.pack("<IHIBB", 9, 999, 1, 0, 0), WEAPON[:-1]]
+
+
 def task(state, flags, done, of, title, why, words=""):
     content = bytes([state, flags, done, of]) + string(title) + bytes([why]) + string(words)
     return struct.pack("<H", len(content)) + content
@@ -67,7 +89,9 @@ REPORT = struct.pack("<I", MATCH) \
     + part(1, string(TITLE) + string("level_01") + bytes([2, 4]) + string("The guide is dead")) \
     + part(2, struct.pack("<IBB", 872, 1, 2)) \
     + part(3, bytes([len(TASKS)]) + b"".join(TASKS)) \
-    + part(4, bytes([2, 3]))
+    + part(4, bytes([2, 3]) + stash(1, ROUNDS) + stash(4, BAD[0]) + stash(4, BAD[1]) + stash(3, WEAPON))
+# what the builder is given: rarity, item id, dict id, count or condition, the modifications
+BUILT = [(1, 7, 50, 30, []), (3, 8, 18, 1000000, [(1290, 0)])]
 TOLD = [
     (HEAD, [TITLE, "level_01", "2", "4", "The guide is dead", "872", "1", "2", "2", "3"]),
     (TASK, ["1", "0", "0", "0", "Find the guide", "0", ""]),
@@ -88,6 +112,30 @@ class Run(uv.Run):
         self.next_block, self.live = HEAP + 0x100, {}
         for at in (MALLOC, FREE):
             self.emu.hook_add(UC_HOOK_CODE, self.heap, begin=at, end=at)
+        self.built = []
+        for at in (LOOKUP, BUILDER):
+            self.emu.hook_add(UC_HOOK_CODE, self.item, begin=at, end=at)
+
+    def item(self, emu, address, size, _):
+        sp = emu.reg_read(UC_X86_REG_ESP)
+        argument = self.read(sp + 4)
+        if address == LOOKUP:
+            assert emu.reg_read(UC_X86_REG_EAX) == DICTIONARY, "the lookup in another dictionary"
+            emu.reg_write(UC_X86_REG_EAX, ENTRIES.get(argument & 0xFFFF, 0))
+        else:
+            record = emu.reg_read(UC_X86_REG_EAX)
+            assert emu.reg_read(UC_X86_REG_EDI) == uv.MENU, "the builder without the menu"
+            begin, end = self.read(record + 0x14), self.read(record + 0x18)
+            modifications = [(self.read(at), self.emu.mem_read(at + 4, 1)[0]) for at in range(begin, end, 8)]
+            self.built.append((argument & 0xFF, self.read(record), self.read(record + 4) & 0xFFFF,
+                               self.read(record + 8), modifications))
+        emu.reg_write(UC_X86_REG_ESP, sp + 8)
+        emu.reg_write(UC_X86_REG_EIP, self.read(sp))
+
+    def dictionary(self):
+        self.word(self.read(uv.MENU + 0x9C) + 0x53A4, DICTIONARY)
+        for dict_id, entry in ENTRIES.items():
+            self.emu.mem_write(entry + 0x22A, bytes([STACKS[dict_id]]))
 
     def heap(self, emu, address, size, _):
         sp = emu.reg_read(UC_X86_REG_ESP)
@@ -140,6 +188,7 @@ def main():
     for r in (stock, ours):
         r.lobby(uv.inventory())
         r.movie()
+        r.dictionary()
     failed = 0
 
     def report(ok, what, detail=""):
@@ -182,6 +231,8 @@ def main():
     ask_case("before any report: nothing", (uint(MATCH),), [])
     message_case("A8 (a report) taken; the original goes to its premium store", MESSAGE, REPORT, True)
     ask_case("its match's ask: the head, then each task", (uint(MATCH),), TOLD)
+    report(ours.built == BUILT, "then each stash's item, read by the game, to its builder", str(ours.built))
+    ours.built.clear()
     ask_case("asked again, as a Number", ((uv.GFX_NUMBER, float(MATCH)),), TOLD)
     ask_case("another match's ask: nothing", (uint(MATCH + 1),), [])
     ask_case("no argument: nothing", (), [])

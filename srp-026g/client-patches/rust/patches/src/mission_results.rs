@@ -2,12 +2,13 @@
 //! the premium store's, which srp's server never makes, is taken before the client's handlers and kept. The lobby movie asks for its match's
 //! report as it shows the results, `ExternalInterface.call("srp_mission_report", <match>)`, and is given it before
 //! the call returns: `root.srp_mission_report(...)`, then `root.srp_mission_task(...)` for each task, every value
-//! as text. A movie asked about another match, or one with no report, is given nothing.
+//! as text, and then what each found stash gave, as a drop card's item is given (`vostok::LobbyCall::show_item`). A
+//! movie asked about another match, or one with no report, is given nothing.
 #![forbid(unsafe_code)]
 
 use core::ffi::CStr;
 
-use mission_report::{MESSAGE, MOST_BYTES, MOST_TEXT, Report, Task, Why};
+use mission_report::{MESSAGE, MOST_BYTES, MOST_ITEM, MOST_TEXT, Report, Task, Why};
 
 use crate::vostok::log::{self, Piece};
 use crate::vostok::scope_reticle::LobbyMessage;
@@ -137,6 +138,26 @@ fn task_values(task: &Task, values: &mut Values) {
     values.reason(task.why);
 }
 
+/// One stash's item out of the kept report, for the game to read with the lock let go.
+struct Stash {
+    rarity: u8,
+    length: usize,
+    bytes: [u8; MOST_ITEM],
+}
+
+impl Stash {
+    fn of(report: &Report, index: usize) -> Option<Stash> {
+        let stash = report.items.iter().nth(index)?;
+        let mut bytes = [0; MOST_ITEM];
+        bytes.get_mut(..stash.item.len())?.copy_from_slice(stash.item);
+        Some(Stash { rarity: stash.rarity, length: stash.item.len(), bytes })
+    }
+
+    fn item(&self) -> &[u8] {
+        &self.bytes[..self.length]
+    }
+}
+
 /// Every lobby message: the report's is taken and kept, never given to the premium store's handler.
 pub fn on_lobby_message(ctx: &mut Context<'_>) -> Flow<MissionResultsOnLobbyMessageExit> {
     let Some(message) = LobbyMessage::at(ctx) else { return Flow::Continue };
@@ -161,12 +182,12 @@ pub fn on_lobby_call(ctx: &mut Context<'_>) -> Flow<MissionResultsOnLobbyCallExi
         let thread = call.thread();
         if let (Some(match_id), Some(movie)) = (call.uint_argument(0), call.movie()) {
             let mut values = Values::NONE;
-            let tasks = KEPT.with(thread, |kept| {
+            let counts = KEPT.with(thread, |kept| {
                 let report = kept.of(match_id)?;
                 head_values(&report, &mut values);
-                Some(report.tasks.len())
+                Some((report.tasks.len(), report.items.len()))
             });
-            if let Some(tasks) = tasks {
+            if let Some((tasks, items)) = counts {
                 movie.invoke_strings(HEAD, &values.list::<HEAD_VALUES>());
                 for index in 0..tasks {
                     values = Values::NONE;
@@ -176,6 +197,12 @@ pub fn on_lobby_call(ctx: &mut Context<'_>) -> Flow<MissionResultsOnLobbyCallExi
                         }
                     });
                     movie.invoke_strings(TASK, &values.list::<TASK_VALUES>());
+                }
+                for index in 0..items {
+                    let Some(stash) = KEPT.with(thread, |kept| Stash::of(&kept.of(match_id)?, index)) else { continue };
+                    if !call.show_item(stash.item(), stash.rarity) {
+                        log::refusal(thread, &[Piece::Text("mission results: a stash's item is none of the game's")]);
+                    }
                 }
             }
         }
@@ -190,7 +217,7 @@ mod tests {
     extern crate std;
     use std::vec::Vec;
 
-    use mission_report::{Difficulty, Head, State, Time, write};
+    use mission_report::{Difficulty, Head, StashItem, Stashes, State, Time, write};
 
     use super::*;
 
@@ -204,7 +231,9 @@ mod tests {
         let task =
             Task { state: State::Failed, optional: true, lost_the_mission: true, counted: None, title: "Hold", why: Why::Died("Hawk") };
         let mut length = 0;
-        write(match_id, &head, &time, &[task], None, &mut |piece| {
+        let stashes = Some(Stashes { found: 1, total: 3 });
+        let items = [StashItem { rarity: 2, item: &[1, 2, 3] }];
+        write(match_id, &head, &time, &[task], stashes, &items, &mut |piece| {
             out[length..length + piece.len()].copy_from_slice(piece);
             length += piece.len();
         });
@@ -222,7 +251,10 @@ mod tests {
         let report = kept.of(7).unwrap();
         let mut values = Values::NONE;
         head_values(&report, &mut values);
-        assert_eq!(values.list(), [c"The Courier", c"level_01", c"2", c"1", c"", c"872", c"1", c"2", c"", c""]);
+        assert_eq!(values.list(), [c"The Courier", c"level_01", c"2", c"1", c"", c"872", c"1", c"2", c"1", c"3"]);
+        let stash = Stash::of(&report, 0).unwrap();
+        assert_eq!((stash.rarity, stash.item()), (2, &[1, 2, 3][..]));
+        assert!(Stash::of(&report, 1).is_none());
         let mut values = Values::NONE;
         task_values(&report.tasks.iter().next().unwrap(), &mut values);
         assert_eq!(values.list(), [c"2", c"3", c"0", c"0", c"Hold", c"3", c"Hawk"]);

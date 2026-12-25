@@ -1765,6 +1765,9 @@ fn a_drop_and_the_daily_bonus() {
         &drop(&pistol(77), 5, 2, 3).unwrap(),
         "98 4D000000 1200 40420F00 00000000 00000000 00 00  05000000 02000000 03",
     );
+    // A stash's item in a mission's report is the same descriptor alone.
+    let body = drop(&pistol(77), 5, 2, 3).unwrap().body().to_vec();
+    assert_eq!(item_bytes(&pistol(77)).unwrap(), body[..body.len() - 9]);
     assert_eq!(
         drop(&ItemDescr::plain(1, 0, 1), 0, 0, 0),
         Err(WireError::UnknownItem(0))
