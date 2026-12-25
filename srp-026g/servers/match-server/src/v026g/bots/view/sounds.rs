@@ -9,6 +9,7 @@ use std::ops::Deref;
 
 use mapdata::Vec3;
 
+use super::super::geom::view_dir;
 use super::{Place, Sound};
 
 /// What happened in the last few seconds, in the order it came to the server.
@@ -41,6 +42,14 @@ pub(crate) struct QuietShot {
     /// Of his view, as [`super::PlaceView`] has them.
     pub(crate) yaw: f32,
     pub(crate) pitch: f32,
+}
+
+impl QuietShot {
+    /// Where the bullet comes nearest to `point`, if nothing stops it.
+    pub(crate) fn nearest_to(&self, point: Vec3) -> Vec3 {
+        let way = view_dir(self.yaw, self.pitch);
+        self.eye + way * (point - self.eye).dot(way).max(0.0)
+    }
 }
 
 impl Timed for QuietShot {

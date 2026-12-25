@@ -1255,6 +1255,7 @@ va	status	ref_021d	name
 0x00303f80	reviewed	0x001ec765	survarium::grenade_core::deserialize
 0x003052e0	reviewed	0x001ea2e5	survarium::booby_trap_core::serialize
 0x003053c0	reviewed	0x001ea39d	survarium::booby_trap_core::deserialize
+0x00309e70	reviewed	0x001ed15c	survarium::grenade_set_core::inventory_item_clear
 0x0030d750	reviewed	0x001b1cf4	survarium::computed_hide_animation_time_scale
 0x0030d750	reviewed	0x001b1cf4	survarium::computed_show_animation_time_scale
 0x0030d7f0	reviewed	0x001f114a	survarium::weapon_core_show_state::weapon_core_show_state

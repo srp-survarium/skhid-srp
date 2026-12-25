@@ -55,8 +55,18 @@ pub(crate) enum Unfit {
     NotYet(String),
     /// An order of so many lines, in place of one.
     Orders(usize),
+    /// A shot whose camera is told no way, or two.
+    ShotWay,
+    /// A shot on camera points that says nothing to look at, or a close one that does.
+    ShotLook,
     /// It names no area and nobody to attack.
     AttackOfNothing,
+    /// A document with nothing to read.
+    NoPage,
+    /// A document or a key that players have no name for.
+    NoTitle,
+    /// `trail=` without `fallback=`, or the other way round.
+    HalfTrail,
     /// A daily life that is neither one site nor one patrol.
     Life,
     /// The two sides of this relation have one already, at the line `first`.
@@ -168,8 +178,19 @@ impl fmt::Display for Unfit {
             Unfit::NotYet(form) => {
                 write!(f, "'{form}' cannot be compiled yet: nothing plays it")
             }
+            Unfit::ShotWay => f.write_str(
+                "a shot's camera goes one way: from= (with or without to=), along=, with= or close=",
+            ),
+            Unfit::ShotLook => f.write_str(
+                "a shot on camera points says look-at=, and a close shot looks at its man and says none",
+            ),
             Unfit::Orders(orders) => write!(f, "an order is one line, this one has {orders}"),
-            Unfit::AttackOfNothing => f.write_str("an attack goes somewhere: area="),
+            Unfit::HalfTrail => f.write_str(
+                "trail= and fallback= stand together: in a player's steps, and the way to take where those cannot be walked",
+            ),
+            Unfit::AttackOfNothing => f.write_str("an attack goes somewhere: area= or target="),
+            Unfit::NoPage => f.write_str("a document is read: it needs a page"),
+            Unfit::NoTitle => f.write_str("a document or a key needs title=, the name that players know it by"),
             Unfit::Life => f.write_str("people live at one site or walk one patrol"),
             Unfit::RelationTwice { first } => write!(
                 f,

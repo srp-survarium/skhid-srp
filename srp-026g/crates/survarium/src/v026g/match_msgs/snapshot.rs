@@ -33,7 +33,7 @@ use std::collections::HashMap;
 use super::super::arms_race;
 use super::super::catch_battery;
 use super::super::maps::{RuleMode, Sides};
-use srp_validate::world::{WorldBeyond, PlaceDeaths, SpawnHistory, death_block, departed_block};
+use srp_validate::world::{WorldBeyond, PlaceDeaths, SpawnHistory, death_block, departed_block, mission_thing_position, split_mission_thing};
 use super::{MAX_PLAYERS, players, rules};
 
 /// Score events (`match_stats_events_dict_enum` grew from 24 to 28).
@@ -1461,7 +1461,7 @@ impl Gather {
 }
 
 /// The state of srp's own that stands after the respawn rule, by what the match is beyond its mode.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub enum SrpState {
     /// None: a match of its mode and nothing else.
     #[default]
@@ -1469,14 +1469,34 @@ pub enum SrpState {
     /// A shooting range's weapon desk, as its bytes stand (`range_desk::State`).
     Desk([u8; range_desk::State::BYTES]),
     /// A mission's rule, its mode's own.
-    Mission(mission_rule::State),
+    Mission(mission_rule::State, ThingRecord),
+}
+
+/// What class 482 wrote of a mission's carried thing, behind the mission's rule
+/// ([`split_mission_thing`]), kept as it stands.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ThingRecord(Vec<u8>);
+
+impl Default for ThingRecord {
+    /// The thing does not lie in the world.
+    fn default() -> Self {
+        Self(vec![0])
+    }
 }
 
 impl SrpState {
     /// The mission's rule, in a mission.
-    pub fn mission(self) -> Option<mission_rule::State> {
+    pub fn mission(&self) -> Option<mission_rule::State> {
         match self {
-            Self::Mission(state) => Some(state),
+            Self::Mission(state, _) => Some(*state),
+            Self::None | Self::Desk(_) => None,
+        }
+    }
+
+    /// Where a mission's carried thing lies. None: it is out of the world, somebody has it, or this is no mission.
+    pub fn thing_position(&self) -> Option<[f32; 3]> {
+        match self {
+            Self::Mission(_, ThingRecord(record)) => mission_thing_position(record).map(|metres| metres.map(|metres| metres.get())),
             Self::None | Self::Desk(_) => None,
         }
     }
@@ -1591,14 +1611,19 @@ impl Rules {
             });
         // Where srp's own state starts: before the tdm rule, where the mode has it.
         let tdm_bytes = if game_mode == RuleMode::TeamDeathmatch { Tdm::LEN } else { 0 };
-        let state_at = middle.len().checked_sub(tdm_bytes + kind.state_bytes());
-        let own_bytes = state_at.and_then(|at| middle.get(at..));
+        // A mission's rule has behind it what class 482 writes of the carried thing.
+        let (before_thing, thing) = match kind {
+            WorldBeyond::Mission(_) => split_mission_thing(middle).unzip(),
+            WorldBeyond::Plain | WorldBeyond::Range => (Some(middle), None),
+        };
+        let state_at = before_thing.and_then(|before| before.len().checked_sub(tdm_bytes + kind.state_bytes()));
+        let own_bytes = state_at.and_then(|at| before_thing?.get(at..));
         let own = match kind {
             WorldBeyond::Plain => None,
             WorldBeyond::Range => own_bytes.and_then(|bytes| bytes.first_chunk()).map(|desk| SrpState::Desk(*desk)),
             WorldBeyond::Mission(tables) => {
                 let state = own_bytes.and_then(|bytes| bytes.get(..kind.state_bytes()));
-                state.and_then(|state| mission_rule::State::decode(tables.layout(), state)).map(SrpState::Mission)
+                state.and_then(|state| mission_rule::State::decode(tables.layout(), state)).zip(thing).map(|(state, thing)| SrpState::Mission(state, ThingRecord(thing.to_vec())))
             }
         }
         .unwrap_or_default();
@@ -1708,7 +1733,11 @@ impl Rules {
         match &self.own {
             SrpState::None => {}
             SrpState::Desk(desk) => mode_rule.extend_from_slice(desk),
-            SrpState::Mission(mission) => mode_rule.extend(mission.encode()),
+            SrpState::Mission(mission, ThingRecord(thing)) => {
+                mode_rule.extend(mission.encode());
+                mode_rule.extend_from_slice(thing);
+                mode_rule.extend(u16::try_from(thing.len()).expect("a battery's record").to_le_bytes());
+            }
         }
         if let Some(tdm) = &self.tdm {
             tdm.write(&mut mode_rule);
@@ -2970,10 +2999,10 @@ mod tests {
         let points = |rules: &Rules| rules.respawn.as_ref().map(|respawn| respawn.points.len());
         let mission = mission_rule::State::EMPTY;
         let tables = mission_rule::Tables::of(Default::default(), &[Default::default()], &[Default::default()], &[]).unwrap();
-        let bytes = [&TIMELIMIT[..], &RESPAWN, &mission.encode(), &KD_AND_FLAGS].concat();
+        let bytes = [&TIMELIMIT[..], &RESPAWN, &mission.encode(), &[0, 1, 0], &KD_AND_FLAGS].concat();
         let rules = Rules::decode(&bytes, TIME, 2, RuleMode::Mission, 0, WorldBeyond::Mission(&tables)).unwrap();
-        assert_eq!((points(&rules), rules.own, rules.tdm), (Some(3), SrpState::Mission(mission), None));
         assert_eq!(rules.to_bytes(), bytes);
+        assert_eq!((points(&rules), rules.own, rules.tdm), (Some(3), SrpState::Mission(mission, ThingRecord::default()), None));
         // Without the state no respawn rule is read.
         let bare = [&TIMELIMIT[..], &RESPAWN, &KD_AND_FLAGS].concat();
         let bare = Rules::decode(&bare, TIME, 2, RuleMode::Mission, 0, WorldBeyond::Mission(&tables)).unwrap();
@@ -3466,7 +3495,7 @@ mod tests {
     #[test]
     fn a_mission_has_no_standing() {
         let statistics = [&EMPTY_PLAYER[..], &EMPTY_PLAYER, &TAIL].concat();
-        let rules = [&TIMELIMIT[..], &RESPAWN, &mission_rule::State::EMPTY.encode(), &KD_AND_FLAGS].concat();
+        let rules = [&TIMELIMIT[..], &RESPAWN, &mission_rule::State::EMPTY.encode(), &[0, 1, 0], &KD_AND_FLAGS].concat();
         let body = body(&statistics, &rules);
         let layout = BatteryRecords::Patch92;
         let tables = mission_rule::Tables::of(Default::default(), &[Default::default()], &[Default::default()], &[]).unwrap();

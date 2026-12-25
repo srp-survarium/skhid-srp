@@ -130,6 +130,8 @@ fn game() -> Memory {
 fn a_project_checks_what_its_vegetation_names_and_every_match_startup_cfg() {
     let checked = Checked::of(&mut game()).unwrap();
     let paths: Vec<&str> = checked.paths_of("level_01/day").collect();
+    // A project composed with a part is the same files.
+    assert!(checked.paths_of("level_01/day-mission").eq(checked.paths_of("level_01/day")));
     assert_eq!(
         paths,
         [

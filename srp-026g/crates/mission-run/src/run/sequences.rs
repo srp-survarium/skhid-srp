@@ -1,0 +1,290 @@
+//! The sequences of a story: the steps of a `do`, which run one after another beside the rule that began them, and of
+//! which some wait. A sequence belongs to what the rule belongs to, as a clock does, and is cut with it. It is part of the
+//! story's state, so that a checkpoint keeps it where it stood.
+//!
+//! **A line** is waited for as long as it takes to read. The story knows no player's language: what runs the match says
+//! how long that is ([`Run::time_lines`]).
+//!
+//! **A short scene's** sequences ([`super::shown`]) run on the scene's own time, for the story's stands while the players
+//! are held: [`Run::show_goes_on`].
+
+use std::collections::VecDeque;
+use std::time::Duration;
+
+use mission::story::{After, Deed, Step};
+use mission::{Percent, Played, Speaker, Text};
+
+use super::live::Layer;
+use super::round::{Playing, Round};
+use super::shown::Camera;
+use super::{Run, World};
+
+#[derive(Clone, Debug, PartialEq)]
+pub(super) struct Sequence {
+    pub(super) ahead: VecDeque<Ahead>,
+    pub(super) of: Layer,
+    pub(super) next: Next,
+    /// What it is a part of, if that plays under its own name.
+    play: Option<Played>,
+    /// It takes no step while this holds.
+    is_held: bool,
+    /// Who said the last line of it, and the line.
+    last_said: Option<(Speaker, Text)>,
+    /// What the players see of the short scene that it shows.
+    pub(super) camera: Option<Camera>,
+    /// When the shot that it is in began, and when that one's time runs out.
+    pub(super) shot: (Duration, Duration),
+}
+
+/// What a sequence has still to do.
+#[derive(Clone, Debug, PartialEq)]
+pub(super) enum Ahead {
+    Step(Step),
+    /// From here on the players see this of a short scene.
+    Camera(Camera),
+    /// The shot at this place of the short scene begins: it waits until it is told how long it lasts
+    /// ([`Run::time_shots`]).
+    Shot(usize),
+    /// The shot's time runs out.
+    ShotEnd,
+}
+
+/// When the next step comes.
+#[derive(Clone, Debug, PartialEq)]
+pub(super) enum Next {
+    At(Duration),
+    /// When this line, said at this time of the sequence's, has been read: nobody has said yet how long that takes.
+    AfterLine(Text, Duration),
+    /// When the shot at this place has been told how long it lasts.
+    AfterShotTime(usize),
+    /// When the players have gathered for the short scene, or it has waited for them until this time.
+    Gather(Duration),
+}
+
+impl Sequence {
+    pub(super) fn new(steps: &[Step], of: Layer, at: Duration) -> Sequence {
+        Sequence {
+            ahead: steps.iter().cloned().map(Ahead::Step).collect(),
+            of,
+            next: Next::At(at),
+            play: None,
+            is_held: false,
+            last_said: None,
+            camera: None,
+            shot: (at, at),
+        }
+    }
+
+    /// Whether it is of a short scene, and so goes by the scene's own time.
+    fn is_shown(&self) -> bool {
+        matches!(self.play, Some(Played::Cutscene(_)))
+    }
+
+    pub(super) fn of_play(self, play: Option<Played>) -> Sequence {
+        Sequence { play, ..self }
+    }
+
+    pub(super) fn play(&self) -> Option<&Played> {
+        self.play.as_ref()
+    }
+
+    /// Takes the next step, if it stands at a share of the line before it.
+    fn at_share(&mut self) -> Option<(Percent, Vec<Step>)> {
+        let Some(Ahead::Step(Step::Beside { after: After::Share(share), steps })) = self.ahead.front() else {
+            return None;
+        };
+        let found = (*share, steps.clone());
+        self.ahead.pop_front();
+        Some(found)
+    }
+
+    pub(super) fn hold(&mut self) {
+        self.is_held = true;
+    }
+
+    /// Goes on from now. Whoever was held says `resume`, or without one his last line again, and then what was to come.
+    pub(super) fn take_up(&mut self, resume: Option<Text>, now: Duration) {
+        if !std::mem::replace(&mut self.is_held, false) {
+            return;
+        }
+        if let Some((speaker, last)) = self.last_said.clone() {
+            let line = resume.unwrap_or(last);
+            let again = Deed::Say {
+                speaker,
+                line,
+                gesture: None,
+            };
+            self.ahead.push_front(Ahead::Step(Step::Deed(again)));
+        }
+        self.next = Next::At(now);
+    }
+
+    fn is_due(&self, now: Duration) -> bool {
+        !self.is_held && matches!(self.next, Next::At(at) if at <= now)
+    }
+}
+
+/// How a sequence's waits are taken.
+#[derive(Clone, Copy, PartialEq)]
+pub(super) enum Pace {
+    Waits,
+    /// Every step at once, for one that asks what a sequence brings about and not when.
+    AtOnce,
+}
+
+/// By which time sequences are due.
+#[derive(Clone, Copy)]
+pub(super) enum Time {
+    /// The story's: every sequence but those of a short scene.
+    Story(Duration),
+    /// A short scene's own.
+    Shown(Duration),
+}
+
+impl Time {
+    fn now(self) -> Duration {
+        match self {
+            Time::Story(now) | Time::Shown(now) => now,
+        }
+    }
+
+    fn runs(self, sequence: &Sequence) -> bool {
+        matches!(self, Time::Shown(_)) == sequence.is_shown()
+    }
+}
+
+impl<'a> Playing<'a> {
+    /// Takes every step that has come by the story's time `now`.
+    pub(super) fn run_sequences(&mut self, now: Duration, pace: Pace) {
+        self.run_due(Time::Story(now), now, pace);
+        self.stop_scenes_of_the_dead(now);
+    }
+
+    /// Takes every step of the sequences of this time that has come. `story` is the story's time, by which its rules
+    /// and clocks go.
+    pub(super) fn run_due(&mut self, time: Time, story: Duration, pace: Pace) {
+        let now = time.now();
+        while self.state.end.is_none() {
+            let mut sequences = self.state.sequences.iter_mut();
+            let due = sequences.position(|one| match pace {
+                Pace::Waits => time.runs(one) && one.is_due(now),
+                Pace::AtOnce => !one.is_held,
+            });
+            let Some(at) = due else {
+                return;
+            };
+            if matches!(self.state.sequences[at].next, Next::Gather(_)) {
+                // Whoever asks what comes of it waits for nobody.
+                self.fill_reel(at, true, now);
+                continue;
+            }
+            let Some(ahead) = self.state.sequences[at].ahead.pop_front() else {
+                self.run_out(at, story);
+                continue;
+            };
+            let sequence = &mut self.state.sequences[at];
+            match ahead {
+                Ahead::Step(step) => self.take_in_sequence(at, step, now, story),
+                Ahead::Camera(camera) => sequence.camera = Some(camera),
+                Ahead::Shot(shot) => sequence.next = Next::AfterShotTime(shot),
+                Ahead::ShotEnd => sequence.next = Next::At(sequence.shot.1.max(now)),
+            }
+        }
+    }
+
+    /// The sequence at this place has no step left.
+    fn run_out(&mut self, at: usize, now: Duration) {
+        let Some(play) = self.state.sequences.remove(at).play else {
+            return;
+        };
+        let goes_on = self.state.sequences.iter();
+        if !goes_on.map(Sequence::play).any(|other| other == Some(&play)) {
+            self.played_to_end(play, now);
+        }
+    }
+
+    /// One step of the sequence at this place. A step that changes the stage may cut the sequence itself.
+    fn take_in_sequence(&mut self, at: usize, step: Step, now: Duration, story: Duration) {
+        let sequence = &mut self.state.sequences[at];
+        match step {
+            Step::Wait(time) => sequence.next = Next::At(now.saturating_add(time.duration())),
+            // What it decides between may wait, so its steps are the sequence's own.
+            Step::If {
+                only_if,
+                then,
+                otherwise,
+            } => {
+                let holds = self.asked().holds(&only_if);
+                let branch = if holds { then } else { otherwise };
+                for step in branch.into_iter().rev() {
+                    self.state.sequences[at].ahead.push_front(Ahead::Step(step));
+                }
+            }
+            Step::Beside { after, steps } => {
+                // A share of a line's time is taken where that line is timed; one that is still here waits for nothing.
+                let from = match after {
+                    After::Seconds(time) => sequence.shot.0.saturating_add(time.duration()),
+                    After::Share(_) => now,
+                };
+                let beside = Sequence::new(&steps, sequence.of, from).of_play(sequence.play.clone());
+                self.state.sequences.push(beside);
+            }
+            step => {
+                if let Step::Deed(Deed::Say { speaker, line, .. }) = &step {
+                    sequence.next = Next::AfterLine(line.clone(), now);
+                    sequence.last_said = Some((speaker.clone(), line.clone()));
+                }
+                let of = sequence.of;
+                // A `do` among its steps is a part of the same.
+                self.within = sequence.play.clone();
+                let turn = self.take(&step, of, story);
+                self.within = None;
+                self.settle(turn, story);
+            }
+        }
+    }
+}
+
+impl Run {
+    /// The lines that sequences have just said and wait for.
+    pub fn lines_to_time(&self) -> impl Iterator<Item = &Text> {
+        self.state
+            .sequences
+            .iter()
+            .filter_map(|sequence| match &sequence.next {
+                Next::AfterLine(line, _) => Some(line),
+                Next::At(_) | Next::AfterShotTime(_) | Next::Gather(_) => None,
+            })
+    }
+
+    /// Says how long from `now` each of [`Run::lines_to_time`] is read, in their order. A short scene's lines count
+    /// from when they were said, by the scene's own time.
+    pub fn time_lines(&mut self, now: Duration, read_for: impl IntoIterator<Item = Duration>) {
+        let untimed = self
+            .state
+            .sequences
+            .iter_mut()
+            .filter(|sequence| matches!(sequence.next, Next::AfterLine(..)));
+        let mut beside = Vec::new();
+        for (sequence, time) in untimed.zip(read_for) {
+            let from = match &sequence.next {
+                Next::AfterLine(_, said_at) if sequence.is_shown() => *said_at,
+                _ => now,
+            };
+            sequence.next = Next::At(from.saturating_add(time));
+            // What stands at a share of this line's time begins then, beside what comes after the line.
+            while let Some((share, steps)) = sequence.at_share() {
+                let start = from.saturating_add(time.mul_f64(share.0 / 100.0));
+                beside.push(Sequence::new(&steps, sequence.of, start).of_play(sequence.play.clone()));
+            }
+        }
+        self.state.sequences.extend(beside);
+    }
+
+    /// Takes all that the sequences still hold, without their waits.
+    pub(super) fn finish_sequences(&mut self, now: Duration, world: &dyn World) -> Round {
+        let mut playing = self.playing(world);
+        playing.run_sequences(now, Pace::AtOnce);
+        playing.round
+    }
+}
