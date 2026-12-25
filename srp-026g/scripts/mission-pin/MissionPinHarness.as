@@ -111,7 +111,7 @@ package
             {
                icons.mission_friends(0,1 << 5);
                icons.set_enemy_icon_ids([5]);
-               icons.set_player_icon_props({id:5,visible:true,rgb:0xff0000,name_visible:false});
+               icons.iconControl.set_player_icon_props({id:5,visible:true,rgb:0xff0000,name_visible:false});
                tag("a neutral's name in light blue","Hawk 9ccbf2");
                shown("an enemy's marker, were he one, stays off",true,false);
             },
