@@ -435,6 +435,7 @@ impl Core<'_> {
             } => self.important(who, &target_name, kind, &text, now),
             M::Friendship(action) => self.friendship(who, &action, now),
             M::RoomCreate(create) => self.room_create_text(who, create, now),
+            M::MissionAsk(ask) => self.mission_ask(who, ask, now),
             M::RangeAsk(ask) => self.range_ask(who, ask, now),
             M::Subscribe {
                 channel_ids,
@@ -712,6 +713,7 @@ fn starts_something(message: &ClientMessage) -> bool {
         ClientMessage::Play { .. }
             | ClientMessage::ClanPlay { .. }
             | ClientMessage::RoomCreate(_)
+            | ClientMessage::MissionAsk(_)
             | ClientMessage::AddSquadMember { .. }
             | ClientMessage::Important {
                 kind: important::SQUAD_INVITE | important::SQUAD_INVITE_ACCEPTED,

@@ -6,6 +6,7 @@ use mission::story::Happening;
 use mission::words::Word;
 use mission::{Name, Seconds, Spot};
 
+use super::super::carried::{ThingAt, Things};
 use super::super::meadow::{Bell, Play, name};
 use super::super::word::{Friend, FriendWord};
 use super::{Eye, Lying, Offer, Player, Press, Seen, Sight, Watch, offered};
@@ -40,6 +41,8 @@ struct Watched {
     play: Play,
     watch: Watch,
     baker: Position,
+    /// The groups of which a man has told of a player, for the next look.
+    has_seen: Vec<Name>,
     /// What the baker can be told now.
     word: Option<FriendWord>,
     /// A wall stands across the way so far to the east. The floor is at the height of the points.
@@ -47,6 +50,7 @@ struct Watched {
     /// Where the players lie, by their places, and the places of those who are dead.
     down: BTreeMap<usize, Lying>,
     dead: BTreeSet<usize>,
+    things: Things,
 }
 
 impl Watched {
@@ -81,10 +85,12 @@ impl Watched {
             play,
             watch: Watch::default(),
             baker: BAKER,
+            has_seen: Vec::new(),
             word: None,
             wall: None,
             down: BTreeMap::new(),
             dead: BTreeSet::new(),
+            things: Things::new(),
         }
     }
 
@@ -102,6 +108,8 @@ impl Watched {
             dead: self.dead.clone(),
             characters: BTreeMap::from([(name("baker"), self.baker)]),
             friends: BTreeMap::from([(name("baker"), Friend { offers: self.word, last: None })]),
+            has_seen: std::mem::take(&mut self.has_seen),
+            things: self.things.clone(),
             is_clear: &|from, to| {
                 let is_past = |wall: f64| (from.x < wall) != (to.x < wall);
                 to.y > 0.0 && !self.wall.is_some_and(is_past)
@@ -123,7 +131,11 @@ impl Watched {
                 Happening::Use { spot, hold } => {
                     format!("uses {}{}", word(spot), held(*hold))
                 }
+                Happening::Seen(group) => format!("{group} has seen a player"),
                 Happening::Human(what) => what.written().to_owned(),
+                Happening::Taken { thing, by: None } => format!("{thing} is taken"),
+                Happening::Dropped(thing) => format!("{thing} is dropped"),
+                Happening::Delivered { thing, by: None } => format!("{thing} is delivered"),
                 other => panic!("{other:?}"),
             };
             format!("{} {what}", happened.at.as_millis())
@@ -446,6 +458,15 @@ fn what_would_do_nothing_is_not_offered_and_cannot_be_used() {
 }
 
 #[test]
+fn each_man_who_tells_that_he_saw_a_player_is_one_happening() {
+    let mut watched = Watched::new();
+    watched.has_seen = vec![name("villagers"), name("villagers")];
+    let seen = "1000 villagers has seen a player";
+    assert_eq!(watched.look(1000, &[]), [seen, seen]);
+    assert_eq!(watched.look(1100, &[]), NOTHING);
+}
+
+#[test]
 fn beside_a_fallen_mate_the_key_is_for_him_and_not_for_the_story() {
     let mut watched = Watched::new();
     let he = player(4.0, BRIDGE);
@@ -500,4 +521,51 @@ fn what_became_of_a_player_before_a_restart_is_not_told_after_it() {
     watched.watch = watched.watch.as_kept();
     watched.dead = [0].into();
     assert_eq!(watched.look(100, &[]), NOTHING);
+}
+
+#[test]
+fn a_thing_is_taken_dropped_and_delivered_once_each_time() {
+    let mut watched = Watched::new();
+    let lies = ThingAt::Ground(BRIDGE);
+    for (second, is, told) in [
+        (0, ThingAt::Nowhere, None),
+        (1, lies, None),
+        (2, ThingAt::Hands(4), Some("taken")),
+        (3, ThingAt::Hands(4), None),
+        (4, lies, Some("dropped")),
+        (5, lies, None),
+        (6, ThingAt::Hands(4), Some("taken")),
+        // From hand to hand between two looks.
+        (7, ThingAt::Hands(0), Some("taken")),
+        (8, ThingAt::Delivered { at: BRIDGE, by: 0 }, Some("delivered")),
+        (9, ThingAt::Delivered { at: BRIDGE, by: 0 }, None),
+    ] {
+        watched.things = [(name("box"), is)].into();
+        let told: Vec<String> = told.map(|what| format!("{second}000 box is {what}")).into_iter().collect();
+        assert_eq!(watched.look(second * 1000, &[]), told, "{is:?}");
+    }
+}
+
+#[test]
+fn a_thing_is_used_where_it_lies_and_not_in_somebodys_hands() {
+    let mut watched = Watched::new();
+    let ring = "
+    on use=box hold=2 {
+        win
+    }";
+    watched.play = Play::of(&Bell {
+        things: "thing box carried at=tree title=\"A box\" carriers=baker",
+        stages: &[("ring", ring)],
+        ..Bell::default()
+    });
+    let he = [(0, player(4.5, BRIDGE))];
+    for (is, offered) in [
+        (ThingAt::Ground(BRIDGE), &["0 box for 2"][..]),
+        (ThingAt::Ground(TREE), &[]),
+        (ThingAt::Hands(0), &[]),
+        (ThingAt::Nowhere, &[]),
+    ] {
+        watched.things = [(name("box"), is)].into();
+        assert_eq!(offers(&mut watched, &he), offered, "{is:?}");
+    }
 }

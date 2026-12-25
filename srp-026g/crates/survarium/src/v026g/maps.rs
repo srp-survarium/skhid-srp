@@ -146,7 +146,9 @@ impl RuleMode {
             Self::TimedBatteries => &[93, 91, 89, 94],
             Self::TeamDeathmatch => &[93, 91, 90, 94],
             Self::Research => &[93, 91, 480, 94],
-            Self::FreeForAll | Self::FreezeTag | Self::Mission => &[93, 91, 94],
+            Self::FreeForAll | Self::FreezeTag => &[93, 91, 94],
+            // 482 makes the one battery that a mission's thing is (patch 617).
+            Self::Mission => &[93, 91, 482, 94],
             Self::ArtefactHunt => &[93, 91, 481, 94],
             Self::CatchTheBattery => super::catch_battery::RULE_CLASSES,
             Self::ArmsRace => super::arms_race::RULE_CLASSES,
@@ -2067,7 +2069,7 @@ mod tests {
     #[test]
     fn a_missions_map_is_offered_nowhere() {
         let [map] = missions().collect::<Vec<_>>()[..] else { panic!("the test data has one mission's map") };
-        assert_eq!((map.mode, map.project, map.rules), (GameMode::Mission, "level_01/day_mission", &[93, 91, 94][..]));
+        assert_eq!((map.mode, map.project, map.rules), (GameMode::Mission, "level_01/day_mission", &[93, 91, 482, 94][..]));
         assert_eq!((map.mode.sides(), map.mode.notice()), (Sides::Teams, None));
         assert_eq!(map.mode.lobby_number(), srp_validate::mode::MISSION);
         // An hour, begun by the first who enters: most of its places are the server's bodies.

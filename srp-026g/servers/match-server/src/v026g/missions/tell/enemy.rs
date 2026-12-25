@@ -190,6 +190,7 @@ mod tests {
                 around: &self.around,
                 offered: &BTreeMap::new(),
                 friends: &BTreeMap::new(),
+                things: &BTreeMap::new(),
             };
             let told = of(&mut self.teller, moment).into_iter();
             told.map(|told| (told.to, told.line)).collect()

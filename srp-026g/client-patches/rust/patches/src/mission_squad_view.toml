@@ -2,7 +2,7 @@
 # mission_squad_view.rs; the rule's state is patch 600's.
 name = "mission_squad_view"
 patch = 610
-uses = ["mission_squad"]
+uses = ["mission_squad", "mission_scene"]
 
 # a match begins: the camera and the held key of the one before are over
 [[hook]]
