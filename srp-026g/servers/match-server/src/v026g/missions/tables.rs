@@ -794,7 +794,7 @@ use mission::{Degrees, Metres};
         let steps = ["well", "barn", "well"].map(|at| goes_off(at, BlastHarm::Harmless));
         let mission = with_steps(on(points), steps.to_vec());
         let tables = tables(mission.clone()).expect("tables");
-        let at = |row: u8| Some(tables.blast(BlastRow::new(row).expect("a row"))?.position()[0]);
+        let at = |row: u8| Some(tables.blast(BlastRow::new(row).expect("a row"))?.0.position()[0]);
         assert_eq!([0, 1, 2].map(at), [Some(1.0), Some(3.0), None]);
         let row_of = |at: &str| blast_of_step(&mission, &name(at), BlastHarm::Harmless);
         assert_eq!(["barn", "well"].map(row_of), [BlastRow::new(0), BlastRow::new(1)]);

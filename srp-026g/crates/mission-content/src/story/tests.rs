@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use mission::condition::{Comparison, Condition, Quantity, Reading};
 use mission::story::{
-    Deed, Event, Fires, Gesturing, Goal, Happening, Led, Objective, Order, Rule, Stage, Step, Tally, Trail, Timing, Treats,
+    BlastHarm, Deed, Event, Fires, Gesturing, Goal, Happening, Led, Objective, Order, Rule, Stage, Step, Tally, Trail, Timing, Treats,
 };
 use mission::shared::Bearing;
 use mission::words::{Enemies, Gun, How, HumanEvent, Relation, TaskVerb};
