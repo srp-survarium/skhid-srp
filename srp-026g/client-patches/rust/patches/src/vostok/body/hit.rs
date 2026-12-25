@@ -423,7 +423,7 @@ impl<'t> Victim<'t> {
             drug_interrupt::on_hit(&applied);
             breath_hit::on_hit(&applied);
             self.stop(hit, bullet.filter(|_| first));
-            self.tell_zones(read(hit.raw.damage()));
+            zones::tell(self.raw, self.thread, Deed::Hit);
 
             let lost = pain_before - pain.health().now;
             events::hit(&player_events::Hit::new(self.player(), hit.now, hit.attacker(), lost, bullet, first));
@@ -466,11 +466,6 @@ impl<'t> Victim<'t> {
         let kit = unsafe { KitModifiers::of(medical::kit_modifiers(self.raw).expect("hit: a player's kit"), self.thread) };
         // SAFETY: a live player's own.
         unsafe { stamina::spend(self.raw.stamina(), self.thread, kit.applied(Modifier::StaminaLossOnHit, by)) };
-    }
-
-    /// The anomalies that a player is in hear of what hits them.
-    fn tell_zones(self, damage: f32) {
-        zones::tell(self.raw, self.thread, Deed::Hit, damage);
     }
 
     fn die(self, hit: Hit, bullet: Option<raw::Bullet>) {

@@ -17,6 +17,7 @@ from check_gun_026g import DOES, FALLING, HEARD, HEARD_SIZE, HELD, IDLE, KEYS, N
     WORLD_OF_A_GUN, Whole, stands_in
 from check_gun_life_026g import Life
 from check_gun_numbers_026g import ACTIONS, AIMED, ALIVE, BROKEN, CLIPS, KEPT, STAMINA, TIRED, WEAPON, floats, patched, word
+from check_player_events_026g import Zone
 from check_player_numbers_026g import LINK, LIST, LISTS, STAMINA_SIZE, node
 from check_world_things_026g import UPRIGHT
 
@@ -47,7 +48,7 @@ PART, PART_SIZE = JUMPING + 0x128, 0x34
 #: what is found of the clips that play, and who was told of a sprint: where the stand-ins have it
 FOUND, TOLD = HEARD + HEARD_SIZE, HEARD + HEARD_SIZE + 0x10
 #: the case's own calls: a clip tells something; and one is chosen for a part of a jump, as drawing them does
-CLIP_TELLS, CHOOSES, OF_A_HEARER, OF_A_CALL, STILL_FEELS = (calls.EXTRA + 0xC0 + 0x10 * n for n in range(5))
+CLIP_TELLS, CHOOSES, OF_A_CALL, STILL_FEELS = (calls.EXTRA + 0xC0 + 0x10 * n for n in range(4))
 CLIP_OVER, STEP, LEAPS = 1, 2, int.from_bytes(b"jump", "little")
 FORWARD, BACK, LEFT, RIGHT, SPRINT = 1, 2, 4, 8, 0x200
 WAYS = (FORWARD, BACK, LEFT, RIGHT, FORWARD | LEFT, FORWARD | RIGHT, BACK | LEFT, BACK | RIGHT)
@@ -92,12 +93,11 @@ class Moving(Whole):
         speeds = [rng.uniform(0.4, 1.6) for _ in range(13)] + [rng.uniform(0.1, 0.9) for _ in range(13)]
         leaps = [rng.uniform(1, 7) for _ in range(8)]
         self.runs, self.sprints = rng.uniform(2, 4), rng.uniform(4, 7)
-        hearer = [program.put(word(OF_A_HEARER) + bytes(12)) for _ in range(rng.choice((0, 1, 2)))]
-        heard = program.put(struct.pack(f"<{len(hearer)}I", *hearer) or bytes(4))
-        self.hearer = hearer
+        self.zones = [Zone(rng, program.put) for _ in range(rng.choice((0, 1, 2)))]
+        heard = program.put(b"".join(word(zone.hears) for zone in self.zones) or bytes(4))
         self.is_at(self.player, (SPEEDS, floats(*speeds)), (OF_A_LEAP + 4 * 5, floats(*leaps)),
                    (0x1E8, floats(self.runs, self.sprints, rng.uniform(0.2, 3), rng.uniform(0.2, 5))), (LEAST_JUMP, floats(rng.uniform(0.5, 5))),
-                   (HEARERS, word(heard) + word(heard + 4 * len(hearer))))
+                   (HEARERS, word(heard) + word(heard + 4 * len(self.zones))))
         self.goes = 0
 
     def is_made(self):
@@ -231,8 +231,8 @@ class Moving(Whole):
         self.listeners()
         for clip in self.clip:
             program.dump("clip", "how often a clip is kept", 4, esi=clip + 0xDC)
-        for one in self.hearer:
-            program.dump("hearer", "who hears of a jump", 0x10, esi=one)
+        for zone in self.zones:
+            zone.is_kept(program)
         program.dump("told", "who hears of a sprint", 0x10, esi=TOLD)
         program.dump("body", "their body", NUMBERS_SIZE, esi=self.controller + NUMBERS)
         program.dump("player", "the jump they are in", 4, esi=player + JUMP)
@@ -361,10 +361,8 @@ CHECK = Check(
 times 0xD0 - ($ - $$ - {extra}) db 0
     jmp chooses
 times 0xE0 - ($ - $$ - {extra}) db 0
-    dd hears_action
-times 0xF0 - ($ - $$ - {extra}) db 0
     dd nothing, is_called
-times 0x100 - ($ - $$ - {extra}) db 0
+times 0xF0 - ($ - $$ - {extra}) db 0
     jmp still_feels
 yes: mov al, 1
     ret
@@ -425,14 +423,6 @@ chooses:                                ; (the machine, a clip, an interval): of
     mov cl, [esp + 12]
     mov [eax + 0x24], cl
 .no: ret 12
-hears_action:                           ; (who does it, what, how much), ecx: who hears
-    mov eax, [esp + 8]
-    add [ecx + 4], eax
-    mov eax, [esp + 4]
-    mov [ecx + 8], eax
-    mov eax, [esp + 12]
-    mov [ecx + 12], eax
-    ret 12
 is_called:                              ; (what a functor holds)
     mov eax, [esp + 4]
     mov eax, [eax]

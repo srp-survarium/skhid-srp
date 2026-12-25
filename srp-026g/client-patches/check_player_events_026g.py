@@ -183,8 +183,8 @@ class Person:
         for gun in self.guns:
             program.fill(gun + GUN_ITEM + 0x250, struct.pack("<I", self.inventory))
         self.body, self.pools = self.a_body(rng, put)
-        self.zones = [match.zone() for _ in range(rng.choice((0, 1, 1, 2)))]
-        hears = put(struct.pack("<3I", *(zone + HEARS for zone, _ in self.zones), *(0,) * (3 - len(self.zones))))
+        self.zones = [Zone(rng, put) for _ in range(rng.choice((0, 1, 1, 2)))]
+        hears = put(struct.pack("<3I", *(zone.hears for zone in self.zones), *(0,) * (3 - len(self.zones))))
         held = put(thing(0x100, {0: HELD_TABLE}))
         self.simulated = put(thing(SIMULATED, {
             KEPT: 1000, HOLDER: HOLDER_TABLE, INVENTORY: self.inventory, SHOOTS: SHOOTS_TABLE, PLACE: bytes((place, self.kit)),
@@ -223,8 +223,23 @@ class Person:
         for name, pool in self.pools.items():
             program.keep("part", f"{name} of a body", pool, POOL_SIZE)
         program.keep("inventory", "an inventory", self.inventory, 0x190)
-        for _, anomaly in self.zones:
-            program.keep("anomaly", "an anomaly", anomaly, ANOMALY)
+        for zone in self.zones:
+            zone.is_kept(program)
+
+
+class Zone:
+    """A zone of an anomaly that hears whoever is in it."""
+
+    def __init__(self, rng, put):
+        self.anomaly = put(thing(ANOMALY, {
+            ANOMALY_HEARS: ANOMALY_HEARS_TABLE, FEELS: bytes([rng.random() < 0.8]), 0x150: rng.choice((0.0, 10.0, -1e-7)), 0x154: 100.0,
+            NUMBERS: struct.pack("<7I", *(rng.choice((0, 10, 200, 0xFFFFFFF0)) for _ in range(7)))}))
+        state = put(thing(0x30, {0x28: self.anomaly}))
+        group = put(thing(0x28, {0x20: state}))
+        self.hears = put(thing(GROUP + 8, {HEARS: HEARS_TABLE, GROUP: group})) + HEARS
+
+    def is_kept(self, program):
+        program.keep("anomaly", "an anomaly", self.anomaly, ANOMALY)
 
 
 class Match(statistics.Match):
@@ -275,16 +290,6 @@ class Match(statistics.Match):
         rng = self.rng
         return self.program.put(thing(ITEM_SIZE, {0: rng.choice(ITEM_TABLES), SLOT: rng.choice((13, OF_NO_SLOT)), ENTRY: self.entry(),
                                                   ICON: bytes([rng.randrange(256)])}))
-
-    def zone(self):
-        """A zone of an anomaly that hears whoever is in it."""
-        rng, put = self.rng, self.program.put
-        anomaly = put(thing(ANOMALY, {
-            ANOMALY_HEARS: ANOMALY_HEARS_TABLE, FEELS: bytes([rng.random() < 0.8]), 0x150: rng.choice((0.0, 10.0, -1e-7)), 0x154: 100.0,
-            NUMBERS: struct.pack("<7I", *(rng.choice((0, 10, 200, 0xFFFFFFF0)) for _ in range(7)))}))
-        state = put(thing(0x30, {0x28: anomaly}))
-        group = put(thing(0x28, {0x20: state}))
-        return put(thing(GROUP + 8, {HEARS: HEARS_TABLE, GROUP: group})), anomaly
 
     def bullet(self):
         """Of one of the guns, or a blow with it."""

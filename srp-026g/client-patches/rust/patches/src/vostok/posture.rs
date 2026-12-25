@@ -548,7 +548,7 @@ impl<'t> Leaping<'t> {
             stamina::jump(player.stamina(), self.moves.mover.thread);
             player.jump().write(self.leap() as u32);
             self.moves.stand_up();
-            zones::tell(player, self.moves.mover.thread, Deed::Jump, 0.0);
+            zones::tell(player, self.moves.mover.thread, Deed::Jump);
             controller.jumping().write(1);
         }
     }

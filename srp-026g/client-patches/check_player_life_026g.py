@@ -55,15 +55,17 @@ TAKES_LOCK, LEAVES_LOCK = 0x870114, 0x8700CC
 #: whether the game's log asks which lines it is to have
 LOG_FILTERED = 0x1F1D60C
 LOG_SIZE, SAVED = 0x1800, 0x300
-#: what other patches have in a world: before a player and after them
-BEFORE, AFTER = b"\x08" + bytes(28), b"\x02" + bytes(31)
+#: what other patches have in a world: before a player, and after them what they carry (47) and their second sights (249)
+BEFORE, AFTER = b"\x08" + bytes(28), b"\x02" + bytes(31) + bytes(10) + b"\x01"
 
+#: how a sound stops, and is let go of by the last who has it
+STOPS, FREES = 0x5AFE0, 0x5B390
 #: the game's own functions that are stand-ins here, by where they are
 INSTEAD = {
     BODY_IS_PUT: "body_is_put", 0x391BE0: "clips_forget", 0x2DE7F0: "effects_stop", 0x2D9690: "clips_are_chosen", 0x2DA4B0: "has_a_head",
     0x2DDAD0: "effects_saved", 0x2DDDF0: "effects_loaded", 0x2DE560: "effects_shown", 0x395AF0: "clips_copied", 0x395B50: "clips_restored",
     0x395690: "clips_know", 0x391DB0: "channel_ends", 0x39F360: "tree_says", 0x39ED10: "tree_ends", 0x758B0: "body_comes",
-    0x75A60: "body_goes", 0x111860: "is_logged",
+    0x75A60: "body_goes", 0x111860: "is_logged", STOPS: "sound_stops", FREES: "sound_ends",
 }
 #: the methods of what is a stand-in: a slot's place, and by whom it is done
 TABLES = {
@@ -71,15 +73,15 @@ TABLES = {
     "what is held": {0x10: "is_theirs", 0x14: "is_made_ready", 0x18: "is_taken", 0x1C: "is_put_away"},
     "what shows": {4: "shows_none", 8: "shown_saved", 0xC: "shown_loaded"},
     "what is used": {0x40: "is_used_no_more"},
-    "a sound": {0xC: "sound_stops", 0x20: "sound_ends"},
+    "a sound": {0xC: STOPS, 0x20: FREES},
     "who waits": {0: "nobody_waits"},
 }
 WORDS = {name: (max(slots) + 4) // 4 for name, slots in TABLES.items()}
 #: where they stand, after what other patches write and read: before all of the inventory check's
 OTHERS, OF = calls.EXTRA + 0x1000, {}
-WRITES_BEFORE, READS_BEFORE, WRITES_AFTER, READS_AFTER = (OTHERS + 0x20 * n for n in range(4))
+WRITES_BEFORE, READS_BEFORE, WRITES_AFTER, READS_AFTER, HAS_A_WORLD = (OTHERS + 0x20 * n for n in range(5))
 for name in TABLES:
-    OF[name] = OTHERS + 0x80 + 4 * sum(WORDS[other] for other in OF)
+    OF[name] = OTHERS + 0xA0 + 4 * sum(WORDS[other] for other in OF)
 
 
 def flag(text):
@@ -219,7 +221,12 @@ adds_after:                             ; edi: a writer
     mov eax, edi
     mov ecx, 2
     call writes
-    times 7 call wrote_none
+    times 9 call wrote_none
+    mov eax, edi
+    mov ecx, 0x10000
+    call writes
+    mov eax, [edi + 0x14]
+    sub dword [eax + 0xC], 1            ; a byte of the last word is not theirs
     lea esi, [esp + 0x30]
     push dword 0x2DB45A
     jmp 0x110520
@@ -245,6 +252,10 @@ times {READS_AFTER - calls.DATA} - ($ - $$) db 0
     mov [esi + 4], eax
     setnz al
     jmp 0x2DBA9B
+times {HAS_A_WORLD - calls.DATA} - ($ - $$) db 0
+    cmp dword [ecx + 0x14], 0           ; ecx: a walker
+    setne al
+    ret
 times {min(OF.values()) - calls.DATA} - ($ - $$) db 0
 """ + "".join("    dd " + ", ".join(str(slots.get(4 * n, "nothing")) for n in range(WORDS[name])) + "\n"
               for name, slots in TABLES.items()) + live.MEMORY
@@ -484,7 +495,7 @@ class Life(inventory.Carrier):
             program.dump(what, f"what of a player is {what}", one[1], esi=PLAYER + one[0])
         program.dump("walker", "a walker", 0x210, esi=WALKER)
         program.dump("walker's end", "a walker", 0x90, esi=WALKER + 0x2C700)
-        program.dump("contents", "how much is in the physics world", 0x10, COPY_AT, eax=live.WORLD + 0x3C)
+        program.gives(program.call(HAS_A_WORLD, ecx=WALKER), "whether a walker is in the physics world", BYTE)
         program.keep("match", "a match", self.match.at + CORE[0], CORE[1])
         for one in self.match.waits:
             program.keep("wait", "who waits for a tick", one, 0x18)
@@ -560,9 +571,9 @@ def of_two(rng):
 
 CHECK = Check(
     kinds=((of_a_life, 0.5), (of_a_world, 0.48), (of_two, 0.02)),
-    own={"walker": walk.OWN | {0x40, 0x44, 0x48}, "walker's end": {at - 0x2C700 for at in walk.OWN if at >= 0x2C700},
-         # its allocator's byte and how much there is room for
-         "contents": (0, 4, 0xC)},
+    own={"model": body.LEFT_OVER, "walker's end": {at - 0x2C700 for at in walk.OWN if at >= 0x2C700},
+         # its loose_ptr and its world, which each keeps somewhere else
+         "walker": walk.OWN | {8, 0x14, 0x40, 0x44, 0x48}},
     ported=((0x2D9930, 0x2D997C), (0x2D9980, 0x2D99BC), (0x2D99C0, 0x2D9A50), (0x2DA480, 0x2DA4A4),
             (0x2DA790, 0x2DA84D), (0x2DA850, 0x2DA99A), (0x2DAB70, 0x2DABFC), (0x2DAC00, 0x2DAF52), (0x2DAF60, 0x2DB487),
             (0x2DB490, 0x2DBB4E), (0x2DBED0, 0x2DBF36), (0x2DC0B0, 0x2DC0BD), (0x2DC0C0, 0x2DC0E6), (0x1F28E0, 0x1F2985)),

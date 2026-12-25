@@ -554,9 +554,10 @@ class Living(Moving):
         for of, what, at, size in (("player", "the player", self.player, PLAYER_SIZE), ("inventory", "what they have", self.inventory, 0x190),
                                    ("wounds", "their wounds", self.wounds, body.BODY), ("controller", "their body", self.controller, 0x210),
                                    ("tree", "where their clips have them", self.tree, 0x50),
-                                   *(("part", "a part of their body", part, body.PART) for part in self.flesh.parts),
-                                   *(("hearer", "who hears them", one, 0x10) for one in self.hearer)):
+                                   *(("part", "a part of their body", part, body.PART) for part in self.flesh.parts)):
             program.keep(of, what, at, size)
+        for zone in self.zones:
+            zone.is_kept(program)
 
 
 def made(rng, what):

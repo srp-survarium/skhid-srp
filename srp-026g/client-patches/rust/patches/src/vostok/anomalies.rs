@@ -107,19 +107,19 @@ impl<'t> Anomaly<'t> {
     }
 
     /// A player in one of its zones does something.
-    pub fn feels(self, deed: Deed, amount: f32) {
+    pub fn feels(self, deed: Deed) {
         // SAFETY: `of`'s contract: a number of its config for each deed.
-        let gives = unsafe {
+        let number = unsafe {
             read(match deed {
-                Deed::Walk => self.raw.by_walk(),
-                Deed::Run => self.raw.by_run(),
-                Deed::Sprint => self.raw.by_sprint(),
+                Deed::Walk(_) => self.raw.by_walk(),
+                Deed::Run(_) => self.raw.by_run(),
+                Deed::Sprint(_) => self.raw.by_sprint(),
                 Deed::Jump => self.raw.by_jump(),
                 Deed::Shot => self.raw.by_shooting(),
                 Deed::Hit => self.raw.by_hit(),
             })
         };
-        self.feed(gives as f32 * amount);
+        self.feed(deed.gives(number));
         if deed == Deed::Shot {
             self.set_stirred(Stirred { by_shot: true, ..self.stirred() });
         }

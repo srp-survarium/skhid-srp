@@ -31,9 +31,9 @@ THINGS = LEFT + LEFT_SIZE
 FRAME_SIZE = THINGS + THINGS_SIZE
 BEYOND = ROOM + ROOM_SIZE
 ARGS, RESULT, RESULT_FLOAT = 11, 0x50, 0x54
-#: the import slots of GetCurrentThreadId, CreateFileA and GetEnvironmentVariableA: a patch's line for the log finds no
-#: file to go to, and no switch is set
-THREAD_ID, CREATE_FILE, ENVIRONMENT = 0x870118, 0x870048, 0x8701B4
+#: the import slots of GetCurrentThreadId, CreateFileA, GetEnvironmentVariableA, GetCurrentProcessId, QueryPerformanceCounter and
+#: QueryPerformanceFrequency: a patch's line for the log finds no file to go to, no switch is set, and the clock stands still
+THREAD_ID, CREATE_FILE, ENVIRONMENT, PROCESS_ID, COUNTER, FREQUENCY = 0x870118, 0x870048, 0x8701B4, 0x8701B8, 0x870158, 0x870150
 #: what an op does: calls; calls what answers with a float on the x87's stack; copies words; copies them from where a
 #: pointer leads, or a pointer in what it leads to; takes memory; writes a word
 CALL, ASK, COPY, COPY_AT, COPY_AT_AT, TAKE, WRITE = 1, 2, 3, 4, 5, 6, 7
@@ -56,6 +56,9 @@ frame equ {FRAME}
     mov dword [{THREAD_ID:#x}], thread
     mov dword [{CREATE_FILE:#x}], no_file
     mov dword [{ENVIRONMENT:#x}], not_set
+    mov dword [{PROCESS_ID:#x}], thread
+    mov dword [{COUNTER:#x}], stands_still
+    mov dword [{FREQUENCY:#x}], stands_still
 {setup}
     mov ebp, frame
 .op:
@@ -147,7 +150,7 @@ bump:
 nothing:
     ret
 full: ud2
-thread:                                 ; which thread this is: our locks ask
+thread:                                 ; which thread this is, our locks ask, and which process
     mov eax, 1
     ret
 no_file:
@@ -156,6 +159,12 @@ no_file:
 not_set:
     xor eax, eax
     ret 12
+stands_still:                           ; (where the time goes, in two words)
+    mov eax, [esp + 4]
+    mov dword [eax], 1
+    mov dword [eax + 4], 0
+    mov eax, 1
+    ret 4
 give:                                   ; what is freed is written over: nobody reads it any more
     mov eax, [esp + 4]
     test eax, eax
@@ -223,8 +232,11 @@ class Program:
         assert self.left <= LEFT_SIZE
 
     def keep(self, of, what, at, size):
-        """Compares a thing that was put, as the calls leave it: no room is taken for it."""
-        self.compared.append((at - FRAME, size, of, what))
+        """Compares a thing as the calls leave it. For one that was put no room is taken."""
+        if FRAME + THINGS <= at and at + size <= FRAME + FRAME_SIZE:
+            self.compared.append((at - FRAME, size, of, what))
+        else:
+            self.dump(of, what, size, esi=at)
 
     def frame(self):
         made = b"".join(self.ops).ljust(LEFT, b"\0") + struct.pack("<I", UNTOUCHED) * (LEFT_SIZE // 4)

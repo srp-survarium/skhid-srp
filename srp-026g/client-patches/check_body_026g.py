@@ -371,7 +371,8 @@ def of_a_saved_body(rng):
 
 
 #: the rooms of the functions that two of a body's protectors are, past what they hold: whatever was on the stack
-ROOMS = [PLAYER + KIT + PROTECTOR + at + 4 * n for at in (0x28, 0x108) for n in range(4)]
+LEFT_OVER = [PROTECTOR + at + 4 * n for at in (0x28, 0x108) for n in range(4)]
+ROOMS = [PLAYER + KIT + at for at in LEFT_OVER]
 
 CHECK = Check(
     kinds=((of_a_body, 0.6), (of_a_saved_body, 0.4)),

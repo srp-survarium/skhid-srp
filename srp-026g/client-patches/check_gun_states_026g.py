@@ -10,6 +10,7 @@ on its clips tell those who asked for it that they are over, that they shoot or 
 keys, chooses another grenade or dies, and a world has it, which it is put back as. Compared are every step of what it does, who
 listens to the clips, the sounds that stop, what is shot, thrown and written, and the gun at last."""
 import calls_026g as calls
+import check_player_hit_026g as hit
 from calls_026g import COPY_AT, Check, Program
 from check_gun_026g import AT_HAND, CHAMBER, CHAMBERS, CLIP_OVER, COUNT, DOES, FIRE, FREES, GRENADE_SLOT, HIDE, HOLDS_NOTHING, KEYS, \
     LOADS_ITSELF, OWN, RELOAD, RESTS, ROUNDS, SHOOT, SPENT, STOP_SOUNDS, STRIKE, STRIKE_OVER, THROW, UPDATE, WANTED, stands_in
@@ -228,6 +229,7 @@ stops: opens 20                         ; esi: whose sounds stop
     put esi
     closes 0
 """,
+    room=hit.MORE_ROOM,
 )
 
 if __name__ == "__main__":

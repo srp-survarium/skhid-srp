@@ -37,6 +37,8 @@ MOST_HITS = 64
 OWN_PROTECTORS, NEXT = {"infection": 0x10, "pain": 0xF0}, 0x68
 #: the match, past what the calls take: its world, its statistics and options, its places
 WORLD, STATISTICS, OPTIONS, PLACES = (calls.ROOM + at for at in (0x20000, 0x3A000, 0x40000, 0x5C000))
+#: the end of the options, with what an event is worth, is past the room
+MORE_ROOM = OPTIONS + statistics.OPTIONS_SIZE - calls.BEYOND
 ON_A_BONE = calls.ROOM + 0x5F000
 #: who hits, if they are not whom they hit; and how many events there is room for
 THEM, PLACE_COUNT, ROOM_FOR = calls.FRAME + 0x2D000, 3, 16
@@ -165,10 +167,6 @@ wounded:                                ; (who, part, damage)
     log 12, [edx], eax, [ebx + 16]
     pop ebx
     ret
-zone:                                   ; ecx: an anomaly; (player, what, how much)
-    mov edx, esp
-    log 13, ecx, [edx + 4], [edx + 8], [edx + 12]
-    ret 12
 who_plays:                              ; (where to, a place): the player there, whom one more keeps
     movzx eax, byte [esp + 8]
     imul eax, eax, 0x30
@@ -230,7 +228,6 @@ plays:                                  ; edi: who; (an effect, time, two number
     mov ecx, [eax + 4]                  ; whether it is still there after that
     add [edx + 28], ecx
     ret 20
-zones: dd zone
 sees: times 16 dd 0
     dd {events.HIT}
 emitters: times 7 dd 0
@@ -252,7 +249,7 @@ NO_STATISTICS = f"""
     rep stosd
 """
 SETUP = body.setup(INSTEAD, LOG_SIZE) + "".join(
-    f"    mov dword [{TABLES + 4 * n}], {name}\n" for n, name in enumerate(("zones", "sees", "emitters", "clients"))) + NO_STATISTICS
+    f"    mov dword [{TABLES + 4 * n}], {name}\n" for n, name in enumerate(("sees", "emitters", "clients"))) + NO_STATISTICS
 
 
 class Target(Body):
@@ -276,8 +273,8 @@ class Target(Body):
         poke(HIT_MODEL, program.put(words(self.bones)) - 0x120)
         recent = program.put(b"", 16 * 8)
         poke(RECENT, recent, recent, recent + 16 * 8)
-        self.zones = [program.put(bytes(8)) for _ in range(rng.choice((0, 0, 1, 2)))]
-        zones = program.put(words(*self.zones))
+        self.zones = [events.Zone(rng, program.put) for _ in range(rng.choice((0, 0, 1, 2)))]
+        zones = program.put(words(*(zone.hears for zone in self.zones)))
         poke(SUBSCRIBERS, zones, zones + 4 * len(self.zones))
         self.emitter = program.put(words(0, rng.choice((0, 1))))
         self.effect = program.put(words(self.emitter, 0x11111111, 0x22222222, rng.uniform(0.1, 9)).rjust(0x118, b"\0"))
@@ -391,8 +388,8 @@ class Attacker:
         ammo = program.put(thing(0x60, {0xC: rng.uniform(0, 2), 0x10: rng.uniform(0, 9), 0x50: rng.choice((0, 9))}))
         self.gun = program.put(thing(0x52C, {0x10: GUN, 0x10 + ICON: 48, 0x10 + ENTRY: self.entry, 0x524: rng.uniform(0, 1),
                                              0x528: rng.uniform(0, 3)})) + 0x10
-        self.bullets = [self.thing(BULLET, number, 0x90, {0xC: self.gun, 0x40: ammo, 0x84: rng.choice((0, 0, 2)), 0x88: rng.randrange(2)})
-                        for number in rng.sample((1, 2, 3, 103, 160, NONE), 2)]
+        self.bullets = [self.thing(BULLET, number, 0x90, {0xC: self.gun, 0x40: ammo, 0x84: changes, 0x88: rng.randrange(min(changes, 1) + 1)})
+                        for number, changes in zip(rng.sample((1, 2, 3, 103, 160, NONE), 2), rng.choices((0, 0, 2), k=2))]
         self.grenade = self.thing(GRENADE, rng.choice((5, NONE)), 0x10)
         blast = words(0, *(0,) * 13, rng.uniform(0, 30), rng.uniform(0, 1))
         program.write(target.player + HOLDER, HOLDS)                        # they were the target's own
@@ -445,9 +442,8 @@ def of_a_hit(rng):
     target = Target(rng, program, names, kinds)
     attacker = Attacker(rng, program, target)
     match = Match(rng, program, target.player, target.place, attacker)
-    for n, at in enumerate((target.zones, [target.player], [target.emitter], [match.client])):
-        for one in at:
-            program.op(calls.COPY, ecx=1, esi=TABLES + 4 * n, edi=one)
+    for n, at in enumerate((target.player, target.emitter, match.client)):
+        program.op(calls.COPY, ecx=1, esi=TABLES + 4 * n, edi=at)
     now = rng.randrange(10000, 1 << 23)
     settings = program.put(words(*SETTINGS))
     program.call(MAKE, target.kit, eax=target.player + STAMINA, ecx=settings)
@@ -474,6 +470,8 @@ def of_a_hit(rng):
     program.dump("log", "all that is told", LOG_SIZE, esi=LOG)
     program.dump("body", "the player, their kit, their body, its parts and what hit them", target.end - target.start, esi=target.start)
     match.dump()
+    for zone in target.zones:
+        zone.is_kept(program)
     return program
 
 
@@ -498,6 +496,7 @@ CHECK = Check(
     setup=SETUP,
     extra=body.extra(HEARD, LOG_SIZE, MORE),
     patched=(statistics.goes(events.KNOWS_KILLS[0], FLAGS_OF, events.KNOWS_KILLS[1]),),
+    room=MORE_ROOM,
 )
 
 if __name__ == "__main__":

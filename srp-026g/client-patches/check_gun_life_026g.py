@@ -456,6 +456,7 @@ CHECK = Check(
     setup=SETUP + STANDS_STILL + hit.NO_STATISTICS + stands_in(BULLET, "bullet") + stands_in(0x3320AB, "save_run") + stands_in(0x332138, "load_run")
     + told_of(OF_A_GUN, (0x94, "lies"), (0xA4, "flash"), (0xA8, "shows"), (0xAC, "hides")),
     extra=TOLD,
+    room=hit.MORE_ROOM,
 )
 
 if __name__ == "__main__":

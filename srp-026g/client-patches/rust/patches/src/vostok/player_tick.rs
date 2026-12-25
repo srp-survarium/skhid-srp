@@ -330,16 +330,17 @@ impl<'t> Ticked<'t> {
         // SAFETY: as above; who hears a player leaves the list before they are gone.
         unsafe {
             let held = player.held_item();
+            let seconds = self.elapsed as f32 * MS;
             let goes = if held.is_some_and(|held| raw::engine_held_sprints(Some(held)) != 0) {
-                Deed::Sprint
+                Deed::Sprint(seconds)
             } else if HEARD_FROM > read(player.speed()).abs() {
                 return;
             } else if held.is_some_and(|held| raw::engine_held_crouches(Some(held)) != 0) {
-                Deed::Walk
+                Deed::Walk(seconds)
             } else {
-                Deed::Run
+                Deed::Run(seconds)
             };
-            zones::tell(player, self.player.thread(), goes, self.elapsed as f32 * MS);
+            zones::tell(player, self.player.thread(), goes);
         }
     }
 

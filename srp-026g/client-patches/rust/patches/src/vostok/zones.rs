@@ -191,8 +191,8 @@ impl<'t> Zone<'t> {
     }
 
     /// What a player in it does.
-    fn feels(self, deed: Deed, amount: f32) {
-        self.group().expect("zones: one that hears a player is an anomaly's").anomaly().feels(deed, amount);
+    fn feels(self, deed: Deed) {
+        self.group().expect("zones: one that hears a player is an anomaly's").anomaly().feels(deed);
     }
 
     /// Whether players in it are shown so.
@@ -396,11 +396,11 @@ impl Hearers {
 }
 
 /// The anomalies whose zones a player is in hear what they do.
-pub(super) fn tell(player: raw::Player, thread: &Thread, deed: Deed, amount: f32) {
+pub(super) fn tell(player: raw::Player, thread: &Thread, deed: Deed) {
     // SAFETY: a live player's, on the match's own thread.
     let zones = unsafe { Hearers(player.hearers()) }.zones();
     // SAFETY: as above.
-    zones.for_each(|zone| unsafe { Zone::of(zone, thread) }.feels(deed, amount));
+    zones.for_each(|zone| unsafe { Zone::of(zone, thread) }.feels(deed));
 }
 
 /// A player is in no zone: a new life or a load begins.

@@ -5,15 +5,26 @@ use engine_math::{GameTime, floor};
 
 use crate::order::Random;
 
-/// What players near an anomaly do that it feels. Its config has a number for a kill too, of which nobody tells one.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// What players near an anomaly do that it feels, for so many seconds or at once. Its config has a number for a kill too, of
+/// which nobody tells one.
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Deed {
-    Run,
-    Walk,
-    Sprint,
+    Run(f32),
+    Walk(f32),
+    Sprint(f32),
     Jump,
     Shot,
     Hit,
+}
+
+impl Deed {
+    /// The energy it gives of the config's number for it.
+    pub fn gives(self, number: u32) -> f32 {
+        match self {
+            Deed::Run(seconds) | Deed::Walk(seconds) | Deed::Sprint(seconds) => number as f32 * seconds,
+            Deed::Jump | Deed::Shot | Deed::Hit => number as f32,
+        }
+    }
 }
 
 /// An anomaly's energy with `more` of it. It has no more than `most`, unless that is 0.

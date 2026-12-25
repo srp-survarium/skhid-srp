@@ -286,7 +286,7 @@ impl<'t> Shot<'t> {
 
     /// The anomalies that the player is in hear it.
     pub fn stir(&self) {
-        zones::tell(self.player.this, self.player.thread, Deed::Shot, 0.0);
+        zones::tell(self.player.this, self.player.thread, Deed::Shot);
     }
 
     pub fn count(&self) {

@@ -626,7 +626,7 @@ pub(super) unsafe fn hear(model: Option<raw::MedicalDamage>, listeners: raw::Aff
 /// As [`hear`], but that they are in the lists.
 pub(super) unsafe fn hear_no_more(model: Option<raw::MedicalDamage>, listeners: raw::AffectListener) {
     let model = model.expect("body: whose");
-    for affect in Affect::ALL {
+    for affect in Affect::ALL.into_iter().rev() {
         // SAFETY: as in `hear`.
         unsafe {
             let (list, listener) = (model.affect_listeners().at(affect as usize), listeners.at(affect as usize));
