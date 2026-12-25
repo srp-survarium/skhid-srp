@@ -551,7 +551,7 @@ impl Open {
     }
 }
 
-fn moment<'a>(run: &'a Run, scene: &Scene<'a>, offered: &'a BTreeMap<usize, Offer<'a>>) -> Moment<'a> {
+fn moment<'a>(run: &'a Run, scene: &'a Scene<'a>, offered: &'a BTreeMap<usize, Offer<'a>>) -> Moment<'a> {
     Moment {
         run,
         world: scene.world,
