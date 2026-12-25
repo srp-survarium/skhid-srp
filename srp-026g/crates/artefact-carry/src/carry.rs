@@ -276,28 +276,26 @@ impl Carry {
             Event::Input { now, actions: raw, artefact } => {
                 let slot = self.slot(raw);
                 let named = slot.and(artefact);
-                if slot.is_some() && slot != self.slot(self.last_raw) {
-                    if let Some(artefact) = named {
-                        if let Phase::LoweringHand { token, .. } = self.phase && token.artefact == artefact {
-                            // Pressed again while it goes down: back up from here.
-                            self.phase = Phase::Raising { token, start: now, from: self.height(now) };
-                        } else if self.pending().or(self.artefact()) == Some(artefact) {
-                            self.cancel(now);
-                        } else {
-                            self.generation = self.generation.wrapping_add(1);
-                            let token = Token { artefact, generation: self.generation };
-                            self.phase = match self.phase {
-                                Phase::LoweringWeapon { start, from, .. } => Phase::LoweringWeapon { token, start, from },
-                                Phase::Raising { token: old, .. } | Phase::Offering(old) => Phase::Switching {
-                                    current: Some(old), next: token, start: now, from: self.height(now),
-                                },
-                                Phase::LoweringHand { token: old, start, from } => Phase::Switching { current: Some(old), next: token, start, from },
-                                Phase::LoweringEmptyHand { start, from } => Phase::Switching { current: None, next: token, start, from },
-                                Phase::Switching { current, start, from, .. } => Phase::Switching { current, next: token, start, from },
-                                Phase::RestoringWeapon { .. } | Phase::Stowed =>
-                                    Phase::LoweringWeapon { token, start: now, from: unit(self.presentation(now).arms) },
-                            };
-                        }
+                if let Some(artefact) = named && slot != self.slot(self.last_raw) {
+                    if let Phase::LoweringHand { token, .. } = self.phase && token.artefact == artefact {
+                        // Pressed again while it goes down: back up from here.
+                        self.phase = Phase::Raising { token, start: now, from: self.height(now) };
+                    } else if self.pending().or(self.artefact()) == Some(artefact) {
+                        self.cancel(now);
+                    } else {
+                        self.generation = self.generation.wrapping_add(1);
+                        let token = Token { artefact, generation: self.generation };
+                        self.phase = match self.phase {
+                            Phase::LoweringWeapon { start, from, .. } => Phase::LoweringWeapon { token, start, from },
+                            Phase::Raising { token: old, .. } | Phase::Offering(old) => Phase::Switching {
+                                current: Some(old), next: token, start: now, from: self.height(now),
+                            },
+                            Phase::LoweringHand { token: old, start, from } => Phase::Switching { current: Some(old), next: token, start, from },
+                            Phase::LoweringEmptyHand { start, from } => Phase::Switching { current: None, next: token, start, from },
+                            Phase::Switching { current, start, from, .. } => Phase::Switching { current, next: token, start, from },
+                            Phase::RestoringWeapon { .. } | Phase::Stowed =>
+                                Phase::LoweringWeapon { token, start: now, from: unit(self.presentation(now).arms) },
+                        };
                     }
                 } else if self.active() && (raw & CANCEL != 0 || (raw & CHORD == 0 && raw & QUICK != 0 && named.is_none())) {
                     self.cancel(now);
