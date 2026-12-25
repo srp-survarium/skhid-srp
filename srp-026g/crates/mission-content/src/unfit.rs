@@ -33,6 +33,11 @@ pub(crate) enum Unfit {
     },
     /// This word of `walk` speaks of those whom he takes along, and it takes nobody.
     NobodyLed(&'static str),
+    /// A follower keeps from `near` to `far`, each of the usual distance where it is left out.
+    FollowSpan {
+        near: f64,
+        far: f64,
+    },
     /// `either-way=` on a route that goes there and back.
     EitherWayBack,
     Fork {
@@ -127,6 +132,10 @@ impl fmt::Display for Unfit {
                 "a circle has at= and r= and no corners; a polygon has three corners or more, and no at= and r=",
             ),
             Unfit::NobodyLed(word) => write!(f, "{word}= says something about those whom he takes along: it needs with="),
+            Unfit::FollowSpan { near, far } => write!(
+                f,
+                "he follows from {near} m on, and no further than {far} m: near= is under far="
+            ),
             Unfit::Heights { low, high } => write!(
                 f,
                 "nobody is ever inside: low={low} is not under high={high}"

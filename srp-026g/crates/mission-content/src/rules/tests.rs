@@ -34,7 +34,7 @@ route round {
 ";
 
 /// The head of the small mission with these lines from line 11 on, before the order of its stages.
-fn head(more: &str) -> String {
+pub(super) fn head(more: &str) -> String {
     format!(
         "format 1
 mission first version=1 {{
@@ -655,7 +655,7 @@ fn no_wave_stands_in_a_stage_that_a_goto_leads_back_to() {
         }
         broken_with("", rules, &files)
     };
-    let again = "first/stages/barn.kdl:4: a wave in the stage 'barn', to which a goto leads back: its men are in the mission once, so the second time nobody would come";
+    let again = "first/stages/barn.kdl:4: a wave in the stage 'barn', which can be entered a second time: its men are in the mission once, so nobody would come then";
     assert_eq!(told(TO_BARN, "win", ""), [""; 0]);
     assert_eq!(told(TO_BARN, "goto crossing", ""), [again]);
     // What runs beside every stage leads back too.
@@ -679,7 +679,10 @@ fn no_wave_stands_in_a_stage_that_a_goto_leads_back_to() {
         ("first/cast.kdl", &*needed),
         ("first/stages/barn.kdl", &*barn),
     ];
-    assert_eq!(broken_with("", "", &files), [again]);
+    // He dies once, so a stage that only his death leads to is entered once, also with a way back from it.
+    assert_eq!(broken_with("", "", &files), [""; 0]);
+    let to_barn = "on enter=bridge_end {\ngoto barn\n}";
+    assert_eq!(broken_with("", to_barn, &files), [again]);
 }
 
 #[test]
@@ -712,7 +715,7 @@ fn a_talk_leads_on_from_the_stages_that_open_it() {
         broken_with("", here, &files)
     };
     assert_eq!(told(false), [""; 0]);
-    let again = "first/stages/barn.kdl:4: a wave in the stage 'barn', to which a goto leads back: its men are in the mission once, so the second time nobody would come";
+    let again = "first/stages/barn.kdl:4: a wave in the stage 'barn', which can be entered a second time: its men are in the mission once, so nobody would come then";
     assert_eq!(told(true), [again]);
 
     // A scene that a step of the last stage plays by the name of what is drawn.
