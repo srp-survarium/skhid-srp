@@ -173,6 +173,11 @@ package player_icons_fla
          this.iconControl.missionUnit = unit;
       }
 
+      public function mission_waits(... values) : void
+      {
+         this.iconControl.mission_waits(values);
+      }
+
       public function mission_mate(place:uint, ms:int) : void
       {
          this.iconControl.mission_mate(place,ms);

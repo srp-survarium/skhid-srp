@@ -48,7 +48,20 @@ package
                var name:String = over();
                if(name.length < 10 || name.substr(-4) != " 9 s" || name.indexOf("\u2026") < 0) _failures.push("a long name not cut: " + name);
             },
-            function():void { icons.mission_mate(3,-1); fallen("up again",""); }];
+            function():void { icons.mission_mate(3,-1); fallen("up again",""); },
+            // A friend who waits (mission_waits): told before their icon is made, then over their head alone.
+            function():void
+            {
+               icons.mission_waits(5);
+               icons.create_player_icon(5,0,1);
+               icons.set_player_icon_name(5,"Hawk");
+               icons.set_player_icon_pos(5,200,300,1);
+               icons.set_player_icon_visible(5,true);
+               see_bars("two bars over a waiting friend's name","there");
+            },
+            function():void { icons.mission_waits(3); see_bars("they go from the first, to another","gone"); },
+            function():void { icons.mission_waits(5); see_bars("and come back","there"); },
+            function():void { icons.mission_waits(); see_bars("nobody waits","gone"); }];
          _icons.uncaughtErrorEvents.addEventListener(UncaughtErrorEvent.UNCAUGHT_ERROR,
             function(e:UncaughtErrorEvent):void { e.preventDefault(); _failures.push(String(e.error)); });
          _icons.load(new URLRequest("player_icons.swf"),new LoaderContext(false,new ApplicationDomain()));
@@ -83,6 +96,23 @@ package
          {
             _failures.push(error.getStackTrace());
          }
+      }
+
+      // The two bars over the head of the player at place 5: the one dark-edged sign of their marker.
+      private function see_bars(what:String, wanted:String) : void
+      {
+         var marker:* = this.icons.iconControl.markersById[5];
+         var got:String = "gone";
+         for(var i:int = 0; i < marker.numChildren; i++)
+         {
+            var sign:Shape = marker.getChildAt(i) as Shape;
+            if(sign != null && sign.visible && sign.filters.length == 2)
+            {
+               got = sign.getBounds(marker).bottom <= marker.textField.y + 4 ? "there" : "over the name";
+            }
+         }
+         trace("PIN " + (got == wanted ? "ok " + what : "FAIL " + what + ": " + got + ", wanted " + wanted));
+         if(got != wanted) _failures.push(what);
       }
 
       // The text over a fallen mate's head, "" for none.

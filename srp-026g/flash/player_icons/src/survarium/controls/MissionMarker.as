@@ -76,8 +76,14 @@ package survarium.controls
          made.embedFonts = source.embedFonts;
          made.selectable = made.mouseEnabled = false;
          made.autoSize = TextFieldAutoSize.LEFT;
-         made.filters = [new GlowFilter(0,0.75,3,3,1.6,2),new DropShadowFilter(2,90,0,0.55,4,4,1)];
+         made.filters = edge();
          return made;
+      }
+
+      // The panel's dark edge, under its letters and its signs.
+      internal static function edge() : Array
+      {
+         return [new GlowFilter(0,0.75,3,3,1.6,2),new DropShadowFilter(2,90,0,0.55,4,4,1)];
       }
    }
 }

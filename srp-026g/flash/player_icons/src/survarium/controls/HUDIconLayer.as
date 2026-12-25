@@ -39,6 +39,8 @@ package survarium.controls
       // The fallen mates' seconds left, by place, and the word for seconds.
       private var _fallen:Object = {};
       private var _secondsUnit:String = "";
+      // The place of the mission's friend who waits, -1 nobody.
+      private var _waits:int = -1;
 
       public function freezeMarkers(mask:uint) : void
       {
@@ -234,6 +236,21 @@ package survarium.controls
          this._secondsUnit = value;
       }
 
+      // The friend of a mission who waits, by their place, or nobody (no value): told on a change, maybe before their
+      // icon is made.
+      public function mission_waits(values:Array) : void
+      {
+         var was:int = this._waits;
+         this._waits = values.length > 0 ? int(values[0]) : -1;
+         for each(var place:int in [was,this._waits])
+         {
+            if(place >= 0 && this._markers[place])
+            {
+               this._markers[place].waits = place == this._waits;
+            }
+         }
+      }
+
       private function showFallen(place:uint, marker:HUDMarker) : void
       {
          marker.fall(this._fallen[place] != undefined ? this._fallen[place] : -1,this._secondsUnit);
@@ -295,6 +312,7 @@ package survarium.controls
          renderer.visible = false;
          addChild(renderer);
          this.showFallen(id,renderer);
+         renderer.waits = int(id) == this._waits;
       }
       
       public function set_enemy_icon_ids(value:Array) : void

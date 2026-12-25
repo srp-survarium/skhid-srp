@@ -2,6 +2,7 @@ package survarium.controls
 {
    import flash.display.DisplayObject;
    import flash.display.MovieClip;
+   import flash.display.Shape;
    import flash.events.Event;
    import flash.events.TimerEvent;
    import flash.geom.ColorTransform;
@@ -58,6 +59,12 @@ package survarium.controls
       private static const FALLEN_WIDEST:Number = 260;
       private var _fallen:TextField = null;
       private var _left:String = "";
+      // A mate of a mission's squad who waits by a player's word (the game's mission_waits): two upright bars over
+      // their name, the sign of the hud's row, in white with the panel's dark edge.
+      private static const BARS_HIGH:Number = 17;
+      private static const BAR_WIDE:Number = 5;
+      private static const BAR_GAP:Number = 6;
+      private var _bars:Shape = null;
       // The game's carrier mark (modifier_visible, set_player_icon_container): a battery's carrier in
       // the game's modes, the artefact's in Artifact Hunt (artefactCarry).
       protected var _carrying:Boolean = false;
@@ -133,6 +140,30 @@ package survarium.controls
       {
          this._nameColor = value;
          this.applyNameColor();
+      }
+
+      public function set waits(value:Boolean) : void
+      {
+         if(this.textField == null)
+         {
+            return;
+         }
+         if(value && this._bars == null)
+         {
+            this._bars = new Shape();
+            this._bars.graphics.beginFill(0xFFFFFF);
+            this._bars.graphics.drawRect(0,0,BAR_WIDE,BARS_HIGH);
+            this._bars.graphics.drawRect(BAR_WIDE + BAR_GAP,0,BAR_WIDE,BARS_HIGH);
+            this._bars.graphics.endFill();
+            this._bars.filters = MissionMarker.edge();
+            this._bars.x = -Math.round(BAR_WIDE + BAR_GAP / 2);
+            this._bars.y = Math.round(this.textField.y - BARS_HIGH);
+            addChild(this._bars);
+         }
+         if(this._bars != null)
+         {
+            this._bars.visible = value;
+         }
       }
 
       // He lies with `seconds` left, 0 once they are over while he is helped; `unit`: the word for seconds. Below

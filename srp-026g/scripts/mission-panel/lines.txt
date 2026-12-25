@@ -580,10 +580,17 @@ map 0
 map 2
 = row-at 76 56
 map 1
+= bars 3
 < W comes 3 you -|Hawk
 = row Hawk is coming. Called by you
+= bars 3 -
 < W - - - -|
 = row
+< W waits 4 2 -|Hawk
+< W waits 4 2 -|Hawk
+< W waits 6 2 -|Crow
+< W - - - -|
+= bars 3 - 4 6 -
 
 [a friend's row with a teller the list does not name says who waits, a new panel drops it]
 < M|
