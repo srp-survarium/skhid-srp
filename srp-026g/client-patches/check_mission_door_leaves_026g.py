@@ -18,6 +18,7 @@ from pathlib import Path
 
 from unicorn.x86_const import UC_X86_REG_EAX, UC_X86_REG_ECX, UC_X86_REG_ESP
 
+import check_mission_doors_026g as doors
 import check_mission_rule_026g as rule
 import check_mission_scenery_026g as scenery
 import check_mission_squad_026g as squad
@@ -38,7 +39,7 @@ def beside(along_x, along_z):
 
 # shut along x, open along z, 2.2 m high, shut at the start
 DOOR = steps(*HINGE) + steps(*beside(HALF, 0)) + steps(*beside(0, HALF)) + bytes((110, 0))
-MISSION = squad.MISSION[0], *rule.mission(2, 1)[1:], (22, DOOR)
+MISSION = squad.MISSION[0], *rule.mission(2, 1)[1:], (doors.THE_DOORS, DOOR)
 
 
 class Eyes(scenery.Eyes):

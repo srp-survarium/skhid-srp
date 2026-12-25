@@ -37,6 +37,7 @@ PLAYERS_ALL = mission.PLACES * mission.KITS
 KEPT = struct.pack("<2I", 7, 9)          # a cache with an answer in it
 STATIC = 1
 DOOR_OPEN, DOOR_SHUT = 0, 1 << 4         # the command's data for door 0: its row, then the word
+THE_DOORS = 26                           # the options' entry of the doors' table (mission_rule::tables)
 WALKERS, BULLETS = (2, 4), (8, 16)       # group and mask of a level's two bodies
 BATTERY = (0xA18, 0x418)
 
@@ -84,7 +85,7 @@ def standing(pose):
 
 def tables(doors):
     entries = list(mission.mission(1, 1))
-    return [*entries, (26, DOOR)] if doors else entries
+    return [*entries, (THE_DOORS, DOOR)] if doors else entries
 
 
 class Game(mission.Game):
