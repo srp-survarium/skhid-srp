@@ -711,6 +711,8 @@ pub(super) struct BotFacts<'a> {
     pub(super) duty: Option<&'a duty::Duty>,
     /// What it has stopped its duty for, if anything.
     pub(super) errand: Option<super::alert::Errand>,
+    /// The ground that it holds, and leaves for its own life alone.
+    pub(super) ground: Option<&'a super::alert::Ground>,
     /// Where the enemies are who search or fight, if it goes with the players.
     pub(super) hunters: &'a [Vec3],
     /// What is known of the stops to which it wants to lead the players past calm enemies.

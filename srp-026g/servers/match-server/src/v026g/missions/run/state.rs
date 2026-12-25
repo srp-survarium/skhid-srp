@@ -14,10 +14,14 @@ pub struct State {
     pub stage: Name,
     pub facts: BTreeMap<Name, i64>,
     pub tasks: BTreeMap<Name, Task>,
+    /// What each target has left; none with no life is ever whole again.
+    pub lives: BTreeMap<Name, u8>,
     /// None while the mission is played.
     pub end: Option<End>,
     /// The sites whose radio is dead.
     pub(super) cut_radios: BTreeSet<Name>,
+    /// By group, the encounter that it fights by.
+    pub(super) encounters: BTreeMap<Name, Name>,
     /// The clocks that run, and when each runs out.
     pub(super) clocks: BTreeMap<Name, Duration>,
     /// When it last went to another stage or ticked a task.

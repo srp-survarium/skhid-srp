@@ -14,6 +14,7 @@ mod score_skill;
 mod sightings;
 mod support;
 mod swing;
+mod tasks;
 mod team_memory;
 mod team_push;
 mod team_signals;
@@ -139,7 +140,8 @@ const COMMANDER_STAGES: &[(Runs, Stage)] = &[
     (Runs::With(Has::Base), |pass| pass.stage_swing()),
     (Runs::With(Has::Base), |pass| pass.stage_research_plan()),
     (Runs::With(Has::Base), |pass| pass.stage_unit_answers()),
-    // Who of a mission's group goes to look, before the plays are offered.
+    // Who of a mission's group holds which ground, and who goes to look, before the plays are offered.
+    (Runs::With(Has::Mates), |pass| pass.stage_tasks()),
     (Runs::With(Has::Mates), |pass| pass.stage_outing()),
     // Who of it rings the bell, of those who do not go.
     (Runs::With(Has::Mates), |pass| pass.stage_bell()),
@@ -302,6 +304,7 @@ pub(super) fn bot_facts<'a>(
         last_ran: &bot.playing.last_ran,
         duty: bot.features.alert.keeps(bot.playing.duty.as_ref()),
         errand: bot.features.alert.errand(),
+        ground: bot.features.alert.ground(),
         hunters: bot.features.alert.hunters(),
         gaps: bot.features.alert.gaps(),
         partner: bot.playing.partner,
