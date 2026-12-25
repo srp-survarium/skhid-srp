@@ -29,10 +29,7 @@ and the log's kernel32. Checked:
   byte +8Ch) whether its stereo samples are forced to mono: a placed sound in a `force_mono`
   environment, the listener in another room (outdoors, or another geometry of that environment);
   not a hud sound, not from the listener's own room, not from a room without the flag; a looped
-  proxy's repeat leaves the byte. The mixer from its 3D gains (notify_listener2 0x5C3D1, after
-  calculate_3d_pan) to past its matrix site (0x5C6C9): the original and a proxy not forced give a
-  stereo sample [max(0.25, left), 0, 0, max(0.25, right)], a forced one [max(0.25, left), 0,
-  max(0.25, right), 0] (0.69d's 0x20062B93B); a mono sample's matrix is not touched;
+  proxy's repeat leaves the byte. What a forced stereo sample then sounds like is patch 540's: check_listening_026g.py;
 - the listener (game_world.listener): the camera's position without a living
   local player; entering the classroom asks its bed (a class 256 query of its
   path) after the beds' four scenes (class 38), the hall asks the hall's, back
@@ -60,8 +57,6 @@ LISTENER, LISTENER_SPAN = 0x1F7642, 6
 INSERT, INSERT_SPAN = 0x285750, 6
 REMOVED = 0x285614
 EMIT_PROXY, EMIT_PROXY_SPAN = 0x5D000, 7
-MATRIX, MATRIX_SPAN = 0x5C6C2, 7
-PANNED = 0x5C3D1                        # notify_listener2 after calculate_3d_pan: the gains at esp+44h, esp+48h
 QUERY, LISTENER_POSITION, PROXY_POSITION = 0xE5B60, 0x57560, 0x5C1F0
 THREAD_SLOT = 0x870118
 CREATE_FILE_SLOT, WRITE_FILE_SLOT, CLOSE_SLOT = 0x870048, 0x870108, 0x870040
@@ -69,7 +64,7 @@ ENVIRONMENT_SLOT = 0x8701B4             # GetEnvironmentVariableA (stdcall 3)
 HEAP, STUBS, STACK = 0x30000000, 0x31000000, 0x32000000
 CONFIGS, TEXTS = HEAP + 0x40000, HEAP + 0x80000
 GAME, WORLD, USER, GAME_WORLD, PROJECT, BINARY, PHYSICS, PROXY = (HEAP + 0x10000 + 0x2000 * i for i in range(8))
-ORDER, PROPAGATOR, VOICE = (HEAP + 0x20000 + 0x1000 * i for i in range(3))
+ORDER = HEAP + 0x20000
 COMPOSITE, ITEMS, SOUNDS = HEAP + 0x30000, HEAP + 0x31000, HEAP + 0x32000
 GET_EMITTER, PLAY = STUBS + 0x100, STUBS + 0x110
 DONE = STUBS + 0xF00
@@ -298,55 +293,6 @@ class Game:
         self.site(0x658D3, 0x658D8, {UC_X86_REG_EBX: PROXY, UC_X86_REG_EBP: args})
         return shifted
 
-    def voice(self, forced):
-        """A propagator with a voice, of a proxy with this force_mono byte."""
-        self.emu.mem_write(PROXY, bytes(0x100))
-        self.emu.mem_write(PROXY + 0x8C, bytes([forced]))
-        self.emu.mem_write(PROPAGATOR, bytes(0x50))
-        self.word(PROPAGATOR + 4, VOICE)
-        self.word(PROPAGATOR + 8, PROXY)
-        self.emu.mem_write(VOICE, bytes(0x40))
-
-    def mix(self, forced, left, right):
-        """notify_listener2 for a stereo sample, from its 3D gains to past its matrix site: the matrix."""
-        self.voice(forced)
-        frame = bytearray(0x100)
-        frame[0x13] = 2
-        frame[0x44:0x4C] = struct.pack("<2f", left, right)
-        frame[0x4C:0x5C] = struct.pack("<4f", 9.0, 9.0, 9.0, 9.0)
-        sp = STACK - 0x8000
-        self.emu.mem_write(sp, bytes(frame))
-        self.emu.reg_write(UC_X86_REG_EDI, PROPAGATOR)
-        self.emu.reg_write(UC_X86_REG_ESP, sp)
-        self.emu.emu_start(PANNED, MATRIX + MATRIX_SPAN, count=5_000_000)
-        assert self.emu.reg_read(UC_X86_REG_ESP) == sp
-        return struct.unpack("<4f", self.emu.mem_read(sp + 0x4C, 16))
-
-    def unpanned_stereo(self, forced, pan):
-        """Start at the engine's per-sample switch on a placed proxy."""
-        self.voice(forced)
-        sample = HEAP + 0x3E000
-        self.emu.mem_write(sample + 0x10, bytes([pan]))
-        self.emu.reg_write(UC_X86_REG_EDX, sample)
-        self.emu.reg_write(UC_X86_REG_EDI, PROPAGATOR)
-        self.emu.reg_write(UC_X86_REG_ECX, 2)
-        sp = STACK - 0x8000
-        self.emu.reg_write(UC_X86_REG_ESP, sp)
-        self.emu.emu_start(0x5C35D, MATRIX + MATRIX_SPAN, count=5_000_000)
-        assert self.emu.reg_read(UC_X86_REG_EIP) == MATRIX + MATRIX_SPAN
-        return struct.unpack("<4f", self.emu.mem_read(sp + 0x4C, 16))
-
-    def matrix_site(self, forced, channels, matrix):
-        """The matrix site alone on a sample of `channels`: the registers kept, and the matrix after."""
-        self.voice(forced)
-        frame = bytearray(0x5C)
-        frame[0x13] = channels
-        frame[0x4C:0x5C] = struct.pack("<4f", *matrix)
-        # the span: mov edx,[edi+4] / cmp byte [edx+24h],0
-        kept = self.site(MATRIX, MATRIX + MATRIX_SPAN, {UC_X86_REG_EDI: PROPAGATOR}, bytes(frame),
-                         lambda sp: {UC_X86_REG_EDX: VOICE})
-        return kept, struct.unpack("<4f", self.emu.mem_read(STACK - 0x8000 + 0x4C, 16))
-
     def insert(self, root):
         self.word(BINARY + 0x108, self.cfg(root))
         # the span: push ebp / mov ebp,esp / and esp,-8
@@ -391,10 +337,6 @@ def zones(version=1, geometry=True):
         }}}
 
 
-def f32(*values):
-    return struct.unpack(f"<{len(values)}f", struct.pack(f"<{len(values)}f", *values))
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("original")
@@ -416,10 +358,6 @@ def main():
     ):
         check(old.sample_pan(name, options) == 1 and new.sample_pan(name, options) == expected,
               f"{name}, {options}: cooked positional pan {expected}")
-
-    pan = new.sample_pan("v069d/foliage", {"pan_3d": False})
-    check(new.unpanned_stereo(False, pan) == (1, 0, 0, 1), "placed non-panned sample keeps its stereo image")
-    check(new.unpanned_stereo(True, pan) == (1, 0, 1, 0), "the cross-room rule still selects its left channel")
 
     print("the cook's items:")
     kept, class_byte = new.item_room("school_class")
@@ -489,18 +427,6 @@ def main():
     check(new.first_emit(inside)[1] == 1 and new.first_emit(other_class)[1] == 0, "the rooms now the other way")
     new.frame((30.0, 1.7, 30.0))
     check(old.first_emit(inside) == (True, 0x77), "the original exe writes nothing there")
-    loud, quiet = 0.9, 0.1
-    check(old.mix(1, loud, quiet) == f32(loud, 0.0, 0.0, 0.25),
-          "the original: a stereo sample's matrix [max(0.25, left), 0, 0, max(0.25, right)]")
-    check(new.mix(0, loud, quiet) == f32(loud, 0.0, 0.0, 0.25), "the patched exe, a proxy not forced: the same")
-    check(new.mix(1, loud, quiet) == f32(loud, 0.0, 0.25, 0.0),
-          "a forced proxy: the left channel to both speakers at the two gains, the right dropped")
-    check(new.mix(1, quiet, loud) == f32(0.25, 0.0, loud, 0.0), "and with the sound on the right")
-    kept, matrix = new.matrix_site(1, 2, (1.0, 0.0, 0.0, 1.0))
-    check(kept, "the matrix site returns with the registers as they were")
-    check(matrix == (1.0, 0.0, 1.0, 0.0), "a forced stereo sample played 2D ([1, 0, 0, 1]): [1, 0, 1, 0], as 0.69d")
-    check(new.matrix_site(1, 1, (0.7, 0.3, 9.0, 9.0))[1] == f32(0.7, 0.3, 9.0, 9.0),
-          "a mono sample of a forced proxy: untouched")
 
     print("the diagnostic (SKHID_ROOM_LOG):")
     check(b"room acoustics: the listener" not in new.logged, "off: no room lines")

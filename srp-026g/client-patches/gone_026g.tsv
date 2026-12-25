@@ -1,4 +1,9 @@
 from	to	functions	what
+0x57cc0	0x58760	2	vostok::sound::panning_direction; vostok::sound::sound_scene::calculate_3d_pan
+0x5c280	0x5cb00	2	vostok::sound::sound_scene::calculate_hdr_audio_frame
+0x5cd40	0x5cdc0	1	vostok::sound::new_sound_propagator::level
+0x5dc40	0x5ddc0	1	vostok::sound::voice_bridge::set_output_matrix_impl
+0x63360	0x63490	2	vostok::sound::sound_voice::set_low_pass_filter_params; vostok::sound::voice_bridge::set_volume_impl
 0x70bc0	0x70c00	1	vostok::collision::bone_collision_data::bone_collision_data
 0x72920	0x72a50	2	-
 0x73520	0x73d70	4	btCollisionWorld::RayResultCallback::needsCollision; btCollisionWorld::RayResultCallback, its method +0Ch: its own +14h, or the argument where that is -1; btCollisionWorld::AllHitsRayResultCallback::addSingleResult

@@ -195,7 +195,8 @@ pub mod file_check;
 pub mod module_watch;
 pub(crate) mod input_report;
 pub(crate) mod system_report;
-pub mod voices;
+pub mod listening;
+mod curves;
 pub mod voice;
 pub mod settings;
 mod sync;
@@ -255,6 +256,8 @@ mod generated {
     use super::controller::SteppedController;
     #[allow(unused_imports)]
     use super::physics_world::TickedWorld;
+    #[allow(unused_imports)]
+    use super::listening::HeardScene;
     #[allow(unused_imports)]
     use super::questions::{
         Answered, AskedWorld, FoundList, GamePlace, GamePoint, HeldShape, HitList, PlaceAnswer, RayAnswer, Requester,

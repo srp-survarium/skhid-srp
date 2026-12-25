@@ -54,6 +54,7 @@ dependencies = [
  "recoil",
  "second-sight",
  "sign-in-cipher",
+ "sound",
  "sponge",
  "srp-modifier-kinds",
  "srp-validate",
@@ -104,6 +105,13 @@ dependencies = [
 [[package]]
 name = "sign-in-cipher"
 version = "0.1.0"
+
+[[package]]
+name = "sound"
+version = "0.1.0"
+dependencies = [
+ "engine-math",
+]
 
 [[package]]
 name = "sponge"

@@ -23,3 +23,5 @@ The owner (2026-11-05): "too many bullets shooting break sound, and the sound di
   computes (no `simulation_changes.tsv` row).
 - **If tails still crowd:** the content fix is the ported composites' tail layer (a distance
   window like the stock `_m` composites', or a shorter sample), the owner's ears to decide.
+- **Since patch 540** the voice on demand is a line of what the listener hears (`crates/sound`, `voices`;
+  [sound-engine.md](sound-engine.md)): the same rule. The bounded search is still patch 96's three hooks.

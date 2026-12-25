@@ -9803,3 +9803,15 @@ va	name	location	role	basis
 0x002dddf0	survarium::game_effect_player::deserialize	entry ESP+4	the effects (a game_effect_player)	observed
 0x002dddf0	survarium::game_effect_player::deserialize	entry ESP+8	the world's reader	observed
 0x002dddf0	survarium::game_effect_player::deserialize	entry ESP+0Ch	the reader of what this game kept for its own, 0 none	observed
+0x000575f0	vostok::sound::sound_scene::get_listenet_orient_front	EAX	the sound scene: which way its listener looks, an atomic half3 at +128h, read by a locked cmpxchg8b that leaves it as it is	observed
+0x000575f0	vostok::sound::sound_scene::get_listenet_orient_front	ESI	the out float3	observed
+0x00057680	vostok::sound::sound_scene::get_listenet_orient_top	EAX	the sound scene: which way is up for its listener, an atomic half3 at +130h, read as the front (0x575F0)	observed
+0x00057680	vostok::sound::sound_scene::get_listenet_orient_top	ESI	the out float3	observed
+0x000574d0	vostok::sound::sound_instance_proxy_internal::get_direction	EAX	the proxy: its direction, an atomic half3 at +48h, read by a locked cmpxchg8b that leaves it as it is	observed
+0x000574d0	vostok::sound::sound_instance_proxy_internal::get_direction	ESI	the out float3	observed
+0x00063200	vostok::sound::sound_voice::start	EAX	the sound voice (+14h its bridge, +18h its propagator, +20h its recording); the only caller is notify_listener2 0x5C757	observed
+0x00064e40	vostok::sound::ogg_encoded_sound_interface::get_rms_by_time	ECX	the recording (ogg_encoded_sound_interface; slot +1Ch of its vtable 0x9E207C)	observed
+0x00064e40	vostok::sound::ogg_encoded_sound_interface::get_rms_by_time	entry ESP+4	the time in it, ms, a u64: its low half	observed
+0x00064e40	vostok::sound::ogg_encoded_sound_interface::get_rms_by_time	entry ESP+8	its high half	observed
+0x00064170	vostok::sound::single_sound::get_encoded_sound	ECX	the emitter (this): a single sound's propagator emitter (single_sound + 108h)	observed
+0x00064170	vostok::sound::single_sound::get_encoded_sound	entry ESP+4	the quality, not read (0 at 0x5CD72, 0x5CB4E)	observed

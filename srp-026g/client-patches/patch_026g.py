@@ -649,8 +649,11 @@ Patches:
   grenades: 0x303830 to 0x30429F, 0x309EB0 to 0x30A580) and booby traps
   (patch 499, traps: 0x304BD0 to 0x305732, 0x305EA0 to 0x306844), the same
   bytes saved and loaded;
+- what the listener hears of a scene's sounds (part 7a, patch 540, the Rust
+  patch listening: 0x5C280 whole): how loud, from which side, how dull and
+  with whose voice, with what patches 59, 96, 269 and 423 did in there;
 - the game's code that Rust took the place of, and what only that code
-  called, is int3 (gone_026g.tsv, gone_026g.py): 551 KB, Bullet whole;
+  called, is int3 (gone_026g.tsv, gone_026g.py): 572 KB, Bullet whole;
 - a part of a tick says a player's speed as a whole tick does (patch 168,
   in patch 489 now; docs/notes/fall_damage.md "A part of a tick:
   its least walk and the speed read from it"): only the step that ends a
@@ -1098,7 +1101,7 @@ ITEM_CONFIG_ARENAS = (
 # is never heard). 1024 of each: 0x400 x (90h + 50h) bytes from the
 # scene's unmanaged allocation, 224 KiB in all. Numbers, no relocation.
 # Patch 96 (docs/notes/sound_voices.md); it also hands voices on
-# (sound_voices.rs).
+# (crates/sound, voices.rs).
 SOUND_INSTANCES = 0x400
 SOUND_POOLS = (
     (0x1F8DB6, bytes.fromhex("c745f000020000"), bytes.fromhex("c745f0") + struct.pack("<I", SOUND_INSTANCES)),
@@ -2471,13 +2474,13 @@ ARTEFACTS_SIZES = (
 # (the owner, 2026-10-25: "I press 3 mid-fight to heal with the medkit, I
 # die, and I swap to my 3rd kit"; then: ignore them for 300 ms; 1 s since 2026-11-18).
 # The Rattle, artefact type 8 (patch 59 with the Sponge, README; client_patch.md
-# section 3.53; docs/notes/rattle.md): rattle_026g.asm's nine entries and
+# section 3.53; docs/notes/rattle.md): rattle_026g.asm's seven entries and
 # stubs, then the C code of rattle_026g.c and its constant data, in the
 # arena's block rattle.code; the C code's state (rt_g: the steps' pending
 # quiet) in rattle.state, zeroed. 0.20e left artefact_rattle_core's effect
 # as stubs (0.26g's vtable 0xA06124 too): the Rattle gets a vtable of its own
 # with an active of a duration, and quiets the sounds its carrier makes, for
-# others and for himself alike. Nine hooks, `call` or `jmp` to an entry:
+# others and for himself alike (patch 540 makes them quieter by it). Seven hooks, `call` or `jmp` to an entry:
 # - the artefact cook's case for type 8, `call 0x25FA10` at 0x25E72C:
 #   Rattle's constructor, then the Rattle's vtable and its config's numbers;
 # - on_player_sound_event 0x2A6470 (its entry, `mov eax,ecx / mov
@@ -2488,9 +2491,6 @@ ARTEFACTS_SIZES = (
 #   quiet (u16 at proxy+3Ah);
 # - play_sound_callback's point proxy (`call 0x65670` at 0x297F79): a fire
 #   state's marked with its weapon user's shot quiet;
-# - calculate_hdr_audio_frame (sound thread), its stores of a propagator's
-#   amplitude (`movss [esi+4Ch],xmm0` at 0x5CA37) and HDR loudness (`movss
-#   [esi+40h],xmm0` at 0x5C8BA): x the proxy's gain, + 20 log10 of it;
 # - the hud proxies of the same two (`call 0x65100` at 0x65803 and
 #   0x297F5E: one's own steps and shots in first person): marked as the
 #   point proxies.
@@ -2502,8 +2502,6 @@ RATTLE_HOOKS = (
     (0x1F3BB6, bytes.fromhex("e825c00400"), "rattle_landing", 0xE8),         # on_landing's step
     (0x065874, bytes.fromhex("e807f7ffff"), "rattle_point", 0xE8),           # 0x657C0's point proxy
     (0x297F79, bytes.fromhex("e8f2d6dcff"), "rattle_shot", 0xE8),            # play_sound_callback's point proxy
-    (0x05CA37, bytes.fromhex("f30f11464c"), "rattle_amplitude", 0xE9),       # a propagator's amplitude
-    (0x05C8BA, bytes.fromhex("f30f114640"), "rattle_loudness", 0xE9),        # its HDR loudness
     (0x065803, bytes.fromhex("e8f8f8ffff"), "rattle_hud", 0xE8),             # 0x657C0's hud proxy
     (0x297F5E, bytes.fromhex("e89dd1dcff"), "rattle_shot_hud", 0xE8),        # play_sound_callback's hud proxy
 )
@@ -2968,10 +2966,6 @@ INSTALLS = {
                        "rattle_hud, the new hud proxy marked with the pending quiet", None, None),
     0x297F5E: (CALLEE, "play_sound_callback's `call 0x65100` (the user in first person, `ret 10h`): "
                        "rattle_shot_hud, a fire state's hud proxy marked with its user's shot quiet", None, None),
-    0x05CA37: (JUMP, "calculate_hdr_audio_frame's `movss [esi+4Ch],xmm0` (a propagator's amplitude, sound "
-                     "thread): rattle_amplitude, x the proxy's gain", None, None),
-    0x05C8BA: (JUMP, "calculate_hdr_audio_frame's `movss [esi+40h],xmm0` (its HDR loudness): rattle_loudness, + "
-                     "20 log10(gain)", None, None),
     0x23B207: (CALLEE, "update_ui's update_player_icons, then the units' markers: icons", None, None),
     # the weapon kit, patch 68 (the Rust patch weapon_kit's one code hook)
     0x2F1771: (JUMP, "item_config_cook::translate_query 0x2F1750, its `call 0x2F2060` (esi the query's holder, edi "
@@ -3242,6 +3236,8 @@ INSTALLS[0xA33A0] = (ENTRY, "btCollisionWorld::rayTest: ray_cast (Rust `splice` 
 INSTALLS[0xA02D0] = (ENTRY, "btCollisionWorld::rayTestSingle: ray_cast (Rust `splice` hook)", None, None)
 # Patch 473 (the Rust patch walk_step): a body's walk step, by the physics crate
 INSTALLS[0x7B730] = (ENTRY, "bullet_character_controller::updateAction: walk_step (Rust `splice` hook)", None, None)
+# Patch 540 (the Rust patch listening): what the listener hears of a scene's sounds, by the sound crate
+INSTALLS[0x5C280] = (ENTRY, "sound_scene::notify_listener2: listening (Rust `splice` hook)", None, None)
 # Patch 474 (the Rust patch world_tick): a tick of the physics world, by the physics crate
 INSTALLS[0x75550] = (ENTRY, "bullet_physics_world::tick: world_tick (Rust `splice` hook)", None, None)
 # Patch 475 (the Rust patch world_questions): what the match asks its physics world, by the physics crate
@@ -3708,7 +3704,7 @@ ARENA_LIMIT = 0x500000
 ArenaBlock = linker.ArenaBlock
 
 ARENA = (
-    # the Rattle, patch 59: the asm's nine entries and stubs, then the C code
+    # the Rattle, patch 59: the asm's seven entries and stubs, then the C code
     ArenaBlock("rattle.code", "code", 0x1000, ("rattle_026g.asm", "rattle_026g.c")),
     ArenaBlock("rattle.state", "state", 0x10, ("rattle_026g.c",)),                  # rt_g: the steps' quiet
     ArenaBlock("match_stat_map.code", "code", 0x10, ("match_stat_map_026g.asm",)),

@@ -164,14 +164,6 @@ fn a_sound_is_forced_to_mono_from_a_force_mono_room_that_is_not_the_listeners() 
     assert_eq!(Geometry::new(u32::from(u16::MAX) + 1), None);
 }
 
-#[test]
-fn a_forced_stereo_sample_plays_its_left_channel_to_both_speakers() {
-    // 3D: [max(0.25, left gain), 0, 0, max(0.25, right gain)]
-    assert_eq!(left_only([0.9, 0.0, 0.0, 0.25]), [0.9, 0.0, 0.25, 0.0]);
-    // 2D: [1, 0, 0, 1]
-    assert_eq!(left_only([1.0, 0.0, 0.0, 1.0]), [1.0, 0.0, 1.0, 0.0]);
-}
-
 fn bed(name: &core::ffi::CStr, fade_in: u32, fade_out: u32) -> Bed {
     Bed { sound: BedSound::Single(TrackPath::new(name).unwrap()), fade_in: FadeMs::new(fade_in), fade_out: FadeMs::new(fade_out) }
 }

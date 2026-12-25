@@ -13,6 +13,8 @@ doctest = false
 workspace = true
 
 [dependencies]
+# patch 540's: what the listener hears of a scene's sounds, tested in its own crate
+sound = { path = "../../../crates/sound" }
 # patch 76's solver and corpses' machine: pure Rust, tested in its own crate
 ragdoll = { path = "../../../crates/ragdoll" }
 # the engine's float functions

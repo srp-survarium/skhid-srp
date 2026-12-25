@@ -4056,3 +4056,9 @@ va	name	source	ret_cleanup	result
 0x0033ffd0	survarium::player_game_core_game_effects_presenter::deserialize	manual	12	none
 0x0039ed10	vostok::animation::mixing::n_ary_tree::~n_ary_tree	manual	4	none: each node destroyed; its memory is not freed
 0x002dddf0	survarium::game_effect_player::deserialize	manual	12	none
+0x000575f0	vostok::sound::sound_scene::get_listenet_orient_front	manual	0	EAX: the out buffer (ESI)
+0x00057680	vostok::sound::sound_scene::get_listenet_orient_top	manual	0	EAX: the out buffer (ESI)
+0x000574d0	vostok::sound::sound_instance_proxy_internal::get_direction	manual	0	EAX: the out buffer (ESI)
+0x00063200	vostok::sound::sound_voice::start	manual	0	none; what is queued on its source voice is flushed, its cursor (+1Ch) set to where its propagator is, whole buffers of 90000 / (channels x bits) blocks, then refill_buffers (0x632A0), what is cached for it pushed (0x5DB30) and the source voice started (IXAudio2SourceVoice +4Ch)
+0x00064e40	vostok::sound::ogg_encoded_sound_interface::get_rms_by_time	manual	8	ST0: the recording's loudness there: [+40Ch][time / ceil(length +110h / the ms of one +408h)]
+0x00064170	vostok::sound::single_sound::get_encoded_sound	manual	4	EAX: this + 4, the address of the pointer to the recording

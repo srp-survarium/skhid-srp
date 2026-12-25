@@ -411,7 +411,7 @@ impl Zones {
 
     /// 0.69d's rule for a placed sound (0x20062A380, and inline wherever the
     /// game makes one, 0x2002BD0B8): its stereo samples play their left
-    /// channel alone ([`left_only`]) when its room's environment says
+    /// channel alone (`sound::speakers::Channels::LeftOfTwo`) when its room's environment says
     /// `force_mono` and its room is not the listener's, both taken once, as
     /// the sound starts. A room here is an environment and a geometry of it:
     /// 0.69d compares both words of the id. No zone ("default") forces
@@ -430,14 +430,6 @@ impl Default for Zones {
     fn default() -> Self {
         Self::new()
     }
-}
-
-/// A stereo sample's output matrix [left to left, right to left, left to
-/// right, right to right] when its sound is forced to mono (0.69d's mixer,
-/// 0x20062B93B): the left channel alone, to both speakers at the gains the
-/// two channels had. The right channel is dropped: not a downmix.
-pub fn left_only(matrix: [f32; 4]) -> [f32; 4] {
-    [matrix[0], 0.0, matrix[3], 0.0]
 }
 
 /// Which way a bed's volume goes.

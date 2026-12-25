@@ -25,7 +25,7 @@ use crate::vostok::config::{ConfigError, ConfigTable, ConfigValue};
 use crate::vostok::log::{self, Piece::{Dec, Text}};
 use crate::vostok::project::{self, ProjectKey};
 use crate::vostok::resources::{self, Arrived, QueryResults, QueryTag, Serial};
-use crate::vostok::room_sound::{FirstEmit, ForcedStereo, Heard, ItemPlay, ItemRead, Listening};
+use crate::vostok::room_sound::{FirstEmit, Heard, ItemPlay, ItemRead, Listening};
 use crate::vostok::sound::{BusScene, Emitter, SoundTick, SoundUser, TrackPath, Voice, Volume};
 use crate::vostok::{Context, Flow, Lock, NoExit, RoomAcousticsOnItemPlayExit, Thread};
 use model::{Bed, BedEvent, BedSound, Beds, Engine, Environment, FadeMs, Form, Geometry, ItemRoom, Mix, Place, RoomNames, Toward,
@@ -335,15 +335,6 @@ pub fn on_proxy_emit(ctx: &mut Context<'_>) -> Flow<NoExit> {
         }),
     };
     emit.set_force_mono(forced);
-    Flow::Continue
-}
-
-/// A voice's output matrix, each sound tick: a forced proxy's stereo sample
-/// plays its left channel alone.
-pub fn on_voice_matrix(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    if let Some(voice) = ForcedStereo::at(ctx) {
-        voice.set_matrix(model::left_only(voice.matrix()));
-    }
     Flow::Continue
 }
 

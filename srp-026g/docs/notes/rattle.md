@@ -132,6 +132,8 @@ Where the volume is scaled per emitting player
   unread: y (+3Ah). Every atomic read of the sound code was found (cmpxchg8b at 0x5715A,
   0x571AD, 0x574DE, 0x57571, 0x57601, 0x57691, 0x5C1FE, 0x5C295, 0x5D0BB) and none takes y; a
   plain read cannot be excluded statically.
+- Since patch 540 the sound thread's part below is a line of `listening` (sound-engine.md): the gain
+  is set times what the quiet leaves, and the HDR loudness is not reckoned at all.
 - So: the game thread marks the point proxy it makes for a carrier's step, rustle, landing or
   shot with a quiet q (u16 at +3Ah: gain 1 - q/65535, 0 the stock) before it plays; the sound
   thread multiplies the amplitude by the gain (0x5CA37) and adds 20 log10(gain) to the HDR

@@ -106,6 +106,8 @@ run on its bytes in Unicorn) unless marked.
     `set_listener_properties` 0x587D0 with the game world's +3Ch, +2Ch, +1Ch, for its sound scene
     +94h); every reader reads them with a locked `cmpxchg8b` that leaves them as they are
     (`get_listenet_position` 0x57560, `..._orient_front` 0x575F0, `..._orient_top` 0x57680).
+  - The rest here is the original's code; since patch 540 it is Rust, by the same rules
+    (sound-engine.md), and voice chat pans by them (`sound::speakers::sides`).
   - `notify_listener2` first has `calculate_hdr_audio_frame` 0x5C7A0 give every propagator its
     gain by distance and ask for voices, then gives each voice its pan and its volume.
 - **The gain by distance** (0x5C9B5..0x5CA37) is the sound's options' (`<sound>.raw_options`):
@@ -122,7 +124,7 @@ run on its bytes in Unicorn) unless marked.
   - It is 0.10b's `calculate_channel_matrix` (OpenAL Soft's table panning). The table
     (`panning_lut`, inside the sound world at +0CCh) is 512 directions of 9 speaker gains, filled
     once by its constructor 0x5E150 for two speakers at the sides.
-  - Run on the exe's bytes (`check_voice_pan_026g.py`): constant power; ahead and behind 0.707 in
+  - Run on the exe's bytes: constant power; ahead and behind 0.707 in
     both ears, 30 degrees to the right 0.499 / 0.867, at the side 0 / 1, above towards the centre;
     no gain by distance in it. The low-pass coefficient is 1 ahead and falls to 0.80 straight
     behind.
@@ -1247,15 +1249,9 @@ As built:
   radio anywhere and an opponent's never, the
   pan asked of the speaker's offset and its gains raised and lowered by the distance (1 to 1 m,
   `AT_9_M` at 9 m).
-- `check_voice_pan_026g.py` (Unicorn, `tools/check voice-pan`): the original exe's
-  `calculate_3d_pan` called as the patch calls it, on a scene whose listener the engine's own
-  `set_listener_properties` set and with the table its own constructor filled: the law (above),
-  a listener moved and turned, what it reads and writes; and `get_listenet_position` (0x57560)
-  as the patch calls it beside the pan every frame (the scene in EAX, the three floats' room in
-  ESI): the place the engine keeps, nothing read but the scene's +120h, nothing written but the
-  three floats. `check_engine_026g.py` holds the two new
-  engine functions' thunks to the re-kit's rows. The old `check_voice_026g.py` (Unicorn over the 2026-10-25 hooks) went with
-  those hooks; the lohooks' handlers are not run in Unicorn.
+- `check_listening_026g.py` (`tools/check listening`): the pan beside the original's `calculate_3d_pan`, as part of
+  patch 540. `check_engine_026g.py` holds the thunk of `get_listenet_position` (0x57560) to the re-kit's row. The old
+  `check_voice_026g.py` (Unicorn over the 2026-10-25 hooks) went with those hooks; the lohooks' handlers are not run in Unicorn.
 - The Windows/Wine DLL smoke test covers loading, the ABI, relay handshake, mute/volume updates,
   a radio utterance listed only while its slot's radio is heard, each key's START saying its
   channel, and stopping/restarting with PTT held. It uses a fake relay; the Rust integration above uses

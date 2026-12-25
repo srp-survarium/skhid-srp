@@ -227,6 +227,10 @@ engine_heap_free	0x870054	-	unsigned int engine_heap_free(void *heap, unsigned i
 engine_create_sound_voice	0x059e70	EAX:world ESP+4:scene ESP+8:propagator ESP+12:emitter	struct sound_voice *engine_create_sound_voice(struct sound_world *world, struct sound_scene *scene, struct new_sound_propagator *propagator, const void *emitter)	thunk	
 engine_detach_voice	0x05cb80	ESP+4:propagator	void engine_detach_voice(struct new_sound_propagator *propagator)	stdcall	
 engine_sound_options	vostok::sound::sound_propagator_emitter+0x8	ECX:emitter	const struct sound_options *engine_sound_options(const struct sound_propagator_emitter *emitter)	virtual	
+engine_encoded_sound	vostok::sound::sound_propagator_emitter+0x4	ECX:emitter ESP+4:quality	const struct encoded_slot *engine_encoded_sound(const struct sound_propagator_emitter *emitter, unsigned int quality)	virtual	
+engine_rms_by_time	0x064e40	ECX:recording ESP+4:low ESP+8:high	float engine_rms_by_time(const struct encoded_sound *sound, unsigned int low, unsigned int high)	thiscall	
+engine_start_voice	0x063200	EAX:voice	void engine_start_voice(struct sound_voice *voice)	thunk	
+engine_hear	0x05c280	ESP+4:scene ESP+8:ms	void engine_hear(struct sound_scene *scene, unsigned int elapsed)	stdcall	scene: HeardScene, elapsed: u32
 engine_buffer_reallocate	0x07ab70	ESI:mutable_buffer EDI:capacity	void engine_buffer_reallocate(void *buffer, unsigned int capacity)	thunk	
 engine_delete_folder	0x1e8da0	EAX:path	void engine_delete_folder(const struct buffer_string *path)	thunk	
 engine_baked_texture_resource	0x12de30	EAX:bytes	struct baked_texture_resource *engine_baked_texture_resource(void *memory)	thunk	
@@ -309,9 +313,11 @@ engine_render_u32_execute	0x3cd300	ECX:object ESP+4:arguments	void engine_render
 engine_message_box_a	0xaeff30	-	unsigned int engine_message_box_a(void *window, const char *text, const char *title, unsigned int flags)	import
 engine_exit_process	0x87020c	-	void engine_exit_process(unsigned int code)	import
 engine_respawn_points_push	0x3174c0	ESI:vector ESP+4:point	void engine_respawn_points_push(struct respawn_point_vector *vector, struct respawn_point_core *const *point)	thunk	
-engine_sound_pan	0x057d70	ESP+4:scene ESP+8:panning ESP+12:sound_type ESP+16:position ESP+20:distance ESP+24:matrix ESP+28:coefficient	void engine_sound_pan(struct sound_scene *scene, struct panning_lut *table, struct sound_instance_proxy *proxy, const float *position, float distance, float *matrix, float *coefficient)	thunk	
 engine_listener_position	0x057560	EAX:scene ESI:out	float *engine_listener_position(struct sound_scene *scene, float *out)	thunk	
+engine_listener_front	0x0575f0	EAX:scene ESI:out	float *engine_listener_front(struct sound_scene *scene, float *out)	thunk	
+engine_listener_top	0x057680	EAX:scene ESI:out	float *engine_listener_top(struct sound_scene *scene, float *out)	thunk	
 engine_proxy_position	0x05c1f0	EAX:proxy ESI:out	float *engine_proxy_position(struct sound_instance_proxy *proxy, float *out)	thunk
+engine_proxy_direction	0x0574d0	EAX:proxy ESI:out	float *engine_proxy_direction(struct sound_instance_proxy *proxy, float *out)	thunk	
 engine_battery_take_state	0x338940	ESI:room ESP+4:battery ESP+8:clips ESP+12:time	struct battery_state *engine_battery_take_state(void *room, struct victory_item_core *battery, const struct battery_clips *clips, float time)	thunk	
 engine_battery_carry_state	0x338be0	EAX:battery ESP+4:room ESP+8:clips	struct battery_state *engine_battery_carry_state(struct victory_item_core *battery, void *room, const struct battery_clips *clips)	thunk	
 engine_emit_bullet	0x322830	EDI:gun ESP+4:manager ESP+8:point ESP+12:velocity ESP+16:data ESP+20:time ESP+24:owner ESP+28:second ESP+32:silent	void engine_emit_bullet(struct weapon *gun, struct bullet_manager *manager, const float *point, const float *velocity, const void *data, unsigned int time, struct bullet_owner *owner, void *second, unsigned int silent)	thunk	
@@ -630,6 +636,9 @@ engine_input_priority_5	0x2080c0	ECX:handler	unsigned int engine_input_priority_
 engine_emit_point_sound	0x065670	ECX:emitter EAX:scene ESP+4:out ESP+8:user	struct sound_instance_proxy **engine_emit_point_sound(struct sound_emitter *emitter, struct sound_scene **scene, struct sound_instance_proxy **out, struct world_user *user)	thunk
 engine_proxy_set_position	0x05b200	ECX:proxy ESP+4:position	void engine_proxy_set_position(struct sound_instance_proxy *proxy, const float *position)	thiscall
 engine_source_voice_set_frequency_ratio	IXAudio2SourceVoice+0x68	-	unsigned int engine_source_voice_set_frequency_ratio(struct source_voice *voice, float ratio, unsigned int operation_set)	com
+engine_source_voice_set_filter	IXAudio2Voice+0x20	-	unsigned int engine_source_voice_set_filter(struct source_voice *voice, const void *filter, unsigned int operation_set)	com	
+engine_source_voice_set_volume	IXAudio2Voice+0x30	-	unsigned int engine_source_voice_set_volume(struct source_voice *voice, float volume, unsigned int operation_set)	com	
+engine_source_voice_set_matrix	IXAudio2Voice+0x40	-	unsigned int engine_source_voice_set_matrix(struct source_voice *voice, struct submix_voice *into, unsigned int channels, unsigned int sides, const float *matrix, unsigned int operation_set)	com	
 engine_bullet_add_decal	0x321fa0	EAX:manager ESP+4:decal ESP+8:size ESP+12:second ESP+16:position ESP+20:direction ESP+24:normal ESP+28:argument ESP+32:flag	void engine_bullet_add_decal(struct bullet_manager *manager, const void *decal, float size, float second_size, const float *position, const float *direction, const float *normal, const void *body, unsigned int flag)	thunk
 engine_scene_add_light	0x024750	ESP+4:receiver ESP+8:scene ESP+12:ID ESP+16:light_props	void engine_scene_add_light(struct scene_renderer *renderer, struct scene_reference *scene, unsigned int id, const void *props)	stdcall
 engine_scene_remove_light	0x024890	ESP+4:receiver ESP+8:scene ESP+12:ID	void engine_scene_remove_light(struct scene_renderer *renderer, struct scene_reference *scene, unsigned int id)	stdcall

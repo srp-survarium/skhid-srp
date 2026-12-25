@@ -1,0 +1,11 @@
+# Patch 540: what the listener hears of a scene's sounds is Rust (listening.rs over crates/sound):
+# sound_scene::notify_listener2 whole, with calculate_hdr_audio_frame, the panning table and the voices' values behind it.
+# Part 7a of docs/PLAN-RUST-ENGINE.md. With what patches 59, 96, 269 and 423 did in there.
+name = "listening"
+patch = 540
+
+# the sound thread's tick of a scene that has a listener
+[[hook]]
+site = "sound_scene.hear"
+handler = "on_hear"
+replaces = true

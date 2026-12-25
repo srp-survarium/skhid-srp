@@ -17,7 +17,7 @@ inventory slot and added_to_inventory slots, artefact_base::action 0x313300
 info 0x313880, serialize and deserialize 0x313670/0x313760 with the field
 writer 0x1F48A0, on_player_sound_event 0x2A6470, 0x657C0 to its point and
 hud proxies, play_sound_callback 0x297E20 to its point proxy,
-calculate_hdr_audio_frame's two stores (0x5CA37, 0x5C8BA). Intercepted
+what the listener hears of a proxy (0x5C280 whole: ours, patch 540). Intercepted
 (answered here): the allocator, the proxies' makers 0x64F80, 0x65670 and
 0x65100, a sound's and a scene's
 vtables, on_landing's step 0x23FBE0. With --pack (or SRP_RATTLE_PACK) the
@@ -55,7 +55,7 @@ import struct
 import sys
 
 from unicorn.x86_const import UC_X86_REG_EAX, UC_X86_REG_ECX, UC_X86_REG_EDX, UC_X86_REG_ESI, UC_X86_REG_EDI, \
-    UC_X86_REG_EBX, UC_X86_REG_ESP, UC_X86_REG_EBP, UC_X86_REG_XMM0, UC_X86_REG_FPSW
+    UC_X86_REG_EBX, UC_X86_REG_ESP, UC_X86_REG_EBP, UC_X86_REG_XMM0
 from unicorn import UC_HOOK_CODE
 
 import patch_026g as base
@@ -137,9 +137,9 @@ class SoundWorld:
     runs as the game's code: the animation event to the step's proxy, the
     shot's scheduled callback to its proxy, the point and hud proxies' makers
     (0x64F80, 0x65100) and constructors, their position and play, the
-    propagator's constructor 0x5CB00, the listener's frame 0x5C7A0 and the
-    voice's volume (notify_listener2 0x5C710..0x5C748, 0x633F0)."""
-    DISTANCE = 8.0                                  # metres: amplitude 2 / 8 = 0.25
+    propagator's constructor 0x5CB00 and the scene's tick for its listener
+    (notify_listener2 0x5C280, Rust in the build)."""
+    DISTANCE = 8.0                                  # metres to a point: amplitude 2 / 8 = 0.25; a hud sound's is 1
     VOLUME = 0.8                                    # the sound's own volume: a voice at 0.25 x 0.8 = 0.2
 
     def __init__(self, r, game):
@@ -149,12 +149,20 @@ class SoundWorld:
         r.word(0x870118, r.stub(lambda r: 1, 0))
         r.word(0x8701B4, r.stub(lambda r: 0, 12))
         r.word(0x870048, r.stub(lambda r: 0xFFFFFFFF, 28))  # CreateFileA, log unavailable
+        # room for the listener's list of propagators: the heap's in the build, the game's allocator in the original
+        r.word(0x870050, r.stub(lambda r: 1, 0))
+        r.word(0x87004C, r.stub(lambda r: r.allocate(r.arg(2)), 12))
+        r.word(0x870054, r.stub(lambda r: 1, 12))
+        allocator = r.allocate(4)
+        r.word(allocator, r.vtable({5: (lambda r: r.allocate(r.arg(1)), 0x18), 6: (lambda r: 0, 0x10)}))
+        r.word(0x1F1D35C, allocator)
+        r.stub(lambda r: 0, 0, at=0x420789, name="a type's name")
         self.made, self.played, self.voices = [], [], []
         # the world (+94h the sound scene, +9Ch the client; slot 13 the step manager, slot 7 the
         # materials), the client (+53ACh the camera, +5350h the sound world's holder), the scene's pool
         self.world = world = r.allocate(0x5000)
         # the scene whole: its listener not set (+2FAh), so patch 259 leaves a carrier's steps where
-        # they are (heard() puts every propagator at DISTANCE)
+        # they are (heard() has a scene of its own, DISTANCE from a point)
         client, scene, pool = r.allocate(0x6000), r.allocate(0x400), r.allocate(0x40)
         self.camera, holder, sound_world = r.allocate(0x10), r.allocate(0x10), r.allocate(0x200)
         steps = r.allocate(0x40)
@@ -207,16 +215,21 @@ class SoundWorld:
         r.word(envelope_vt + 0x1C, loud)
         r.word(envelope, envelope_vt)
         r.word(envelope + 0x110, 1000)
+        r.word(envelope + 0x118, 44100)
+        r.word(envelope + 0x11C, 2)                                   # a sample's bytes, all channels
+        r.emu.mem_write(envelope + 0x120, b"\1")
+        self.envelope = envelope
         r.word(holder_, envelope)
         self.interface = r.allocate(0x10)
         r.word(self.interface, r.vtable({1: (lambda r: holder_, 4), 2: (lambda r: self.description, 0)}))
         r.stub(self.voice, 0xC, at=0x59E70, name="the voice maker")
-        # XAudio2's source voice (the mixer's +10h): SetOutputVoices (vt+4) and SetVolume (vt+30h,
-        # its volume what the speakers get), recorded
+        # XAudio2's source voice (the mixer's +10h): SetOutputVoices (vt+4), SetVolume (vt+30h, its volume
+        # what the speakers get, recorded), SetOutputMatrix, Start, FlushSourceBuffers and GetState (three queued)
         self.set_volume = []
         self.xaudio = r.allocate(0x10)
         r.word(self.xaudio, r.vtable({1: (lambda r: 0, 8), 12: (lambda r: self.set_volume.append(
-            struct.unpack("<f", struct.pack("<I", r.arg(1)))[0]), 0xC)}))
+            struct.unpack("<f", struct.pack("<I", r.arg(1)))[0]), 0xC), 16: (lambda r: 0, 0x18), 19: (lambda r: 0, 0xC),
+            22: (lambda r: 0, 4), 25: (lambda r: r.word(r.arg(1) + 4, 3), 8)}))
         r.stub(lambda r: 0, 0, at=0x245430, name="the weapon's played events")
 
     def person(self, inventory, place):
@@ -279,7 +292,10 @@ class SoundWorld:
     def voice(self, r):
         voice, mixer = r.allocate(0x40), r.allocate(0x40)
         r.word(voice + 0x14, mixer)
+        r.word(voice + 0x18, r.arg(1))
+        r.word(voice + 0x20, self.envelope)
         r.word(mixer + 0x10, self.xaudio)
+        r.emu.mem_write(mixer + 8, b"\1")
         self.voices.append(mixer)
         return voice
 
@@ -329,30 +345,28 @@ class SoundWorld:
         return self.played[before:], cleanup
 
     def heard(self, proxy):
-        """a propagator of `proxy` (the game's 0x5CB00) at DISTANCE in a listener's frame (0x5C7A0),
-        its voice's volume (notify_listener2 0x5C710..0x5C748) and the voice started (0x5DB30, as
-        0x63200 starts a new one), to its XAudio2 SetVolume: (its proxy, amplitude, HDR loudness, the
-        voice's volume or None for no voice, the volume XAudio2 gets: 0 for no voice)"""
+        """a propagator of `proxy` (the game's 0x5CB00) in the tick of a scene for its listener (0x5C280), who is
+        DISTANCE from a point and where a hud sound is, to its XAudio2 SetVolume: (its proxy, amplitude, the voice's
+        volume or None for no voice, the volume XAudio2 gets: 0 for no voice)"""
         r = self.r
         propagator = r.allocate(0x60)
         r.call(0x5CB00, (0,), {UC_X86_REG_EAX: proxy, UC_X86_REG_ECX: self.interface, UC_X86_REG_ESI: propagator})
         r.word(propagator + 0x24, 10)                                 # started 10 ms ago
         r.word(propagator + 0x2C, 1000)
-        r.float(propagator + 0x38, self.DISTANCE)
-        listener, span, array = r.allocate(0x400), r.allocate(8), r.allocate(4)
-        r.word(array, propagator)
-        r.word(span, array)
-        r.word(span + 4, array + 4)
+        r.word(proxy + 0x58, propagator)
+        r.word(proxy + 0x60, 0)
+        scene = r.allocate(0x400)
+        r.word(scene + 0x2A8, proxy)
+        away = 0.0 if r.read(proxy + HUD_KIND) == 3 else self.DISTANCE
+        r.emu.mem_write(proxy + 0x40, struct.pack("<4e", away, 0.0, 0.0, 0.0))
+        r.emu.mem_write(scene + 0x120, struct.pack("<12e", 0, 0, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0))
         before = len(self.voices)
-        r.call(0x5C7A0, (listener, span), {UC_X86_REG_EAX: 16})
+        r.call(0x5C280, (scene, 16))
         volume, audible = None, 0.0
         if len(self.voices) > before:
-            r.span(0x5C710, 0x5C748, {UC_X86_REG_EDI: propagator}, [0] * 10 + [self.description] + [0] * 8)
             volume = r.readf(self.voices[-1] + 0x2C)
-            calls = len(self.set_volume)
-            r.call(0x5DB30, (), {UC_X86_REG_EAX: self.voices[-1]}, until=0x5DBA9)
-            audible = self.set_volume[-1] if len(self.set_volume) == calls + 1 else None
-        return r.read(propagator + 8), r.readf(propagator + 0x4C), r.readf(propagator + 0x40), volume, audible
+            audible = self.set_volume[-1]
+        return r.read(propagator + 8), r.readf(propagator + 0x4C), volume, audible
 
 
 def hold(emu, game, states):
@@ -560,22 +574,23 @@ def real_path(check, built, original, options, make):
         worlds[name] = (emu, game, SoundWorld(emu, game))
     r, game, w = worlds["build"]
     stock, stock_game, s = worlds["original"]
-    full = SoundWorld.VOLUME * 2.0 / SoundWorld.DISTANCE              # 0.2: what everyone hears unquieted
+    # what everyone hears unquieted: 0.2 of a point, 0.8 of a hud sound, by a proxy's kind
+    full = {0: SoundWorld.VOLUME * 2.0 / SoundWorld.DISTANCE, 3: SoundWorld.VOLUME}
     near = lambda a, b: a is not None and b is not None and abs(a - b) < 1e-4
 
     def one(world, played):
         """the one proxy played, made by the scene's pool, as a listener hears it: (the propagator's
-        proxy is it, its quiet, amplitude, HDR loudness, the voice's volume, its kind +80h: 0 a point
-        proxy, 3 a hud one, the volume XAudio2 gets)"""
+        proxy is it, its quiet, amplitude, the voice's volume, its kind +80h: 0 a point proxy, 3 a hud
+        one, the volume XAudio2 gets)"""
         if len(played) != 1 or played[0] != world.made[-1]:
             return None
-        proxy, amplitude, loudness, volume, audible = world.heard(played[0])
-        return (proxy == played[0], world.r.read(played[0] + QUIET, 2), amplitude, loudness, volume,
+        proxy, amplitude, volume, audible = world.heard(played[0])
+        return (proxy == played[0], world.r.read(played[0] + QUIET, 2), amplitude, volume,
                 world.r.read(played[0] + HUD_KIND), audible)
 
     def gains(*heard):
-        """the audible gain of each: the volume XAudio2 gets over the unquieted 0.2"""
-        return [h and h[6] is not None and round(h[6] / full, 4) for h in heard]
+        """the audible gain of each: the volume XAudio2 gets over the unquieted"""
+        return [h and h[5] is not None and round(h[5] / full[h[4]], 4) for h in heard]
 
     def sounds(make, kind, holds, label):
         """`make()` with the Rattles of each of `holds`, beside the original's with the last: the cases'
@@ -586,7 +601,7 @@ def real_path(check, built, original, options, make):
             heard[states] = one(w, make(w)[0])
         hold(stock, stock_game, holds[-1])
         original = one(s, make(s)[0])
-        whole = all(h and h[0] and h[5] == kind for h in list(heard.values()) + [original])
+        whole = all(h and h[0] and h[4] == kind for h in list(heard.values()) + [original])
         return [heard[k] for k in holds], original, whole
 
     steps = lambda own: (lambda world: world.step(first_person=own)[0:1])
@@ -597,14 +612,13 @@ def real_path(check, built, original, options, make):
         (none, passive, active), original, whole = sounds(steps(own), kind, ((), (3,), (4,)), "step")
         check(f"a step {where}, from his animation's foot event (on_player_sound_event 0x2A6470, on_foot_step, "
               "on_step 0x248AD0, play_sound 0x657C0, the proxy's constructor, position and play) to the volume "
-              "XAudio2 gets (the propagator 0x5CB00, calculate_hdr_audio_frame 0x5C7A0, the voice's volume "
-              "0x5C710..0x633F0, the voice started 0x5DB30, SetVolume): audible gain 1 with no Rattle (0.2 at 8 m, "
+              "XAudio2 gets (the propagator 0x5CB00, the scene's tick for its listener 0x5C280, the voice started "
+              "0x5DB30, SetVolume): audible gain 1 with no Rattle (a point's 0.2 at 8 m, "
               f"the original's too with an active one) and carried (no mark: its steps are patch 259's, how far), "
               f"{ACTIVE_STEPS:g} active (no voice)",
               whole and gains(none, passive, active, original) == [1.0, 1.0, ACTIVE_STEPS, 1.0]
-              and near(none[4], full) and near(none[6], full) and active[4] is None
-              and [none[1], passive[1], active[1], original[1]] == [0, 0, 0xFFFF, 0]
-              and abs(passive[3] - none[3]) < 1e-3,
+              and near(none[3], full[kind]) and near(none[5], full[kind]) and active[3] is None
+              and [none[1], passive[1], active[1], original[1]] == [0, 0, 0xFFFF, 0],
               f"audible {gains(none, passive, active, original)} (the last the original's)")
 
         hold(r, game, (3, 3))
@@ -616,7 +630,7 @@ def real_path(check, built, original, options, make):
         check(f"a landing {where}, from player::on_landing 0x1F3B30 (its step 0x23FBE0, on_step, 0x657C0): two "
               f"carried Rattles, audible gain 1 (not marked); one active and one carried, {ACTIVE_STEPS:g}; ret 4, "
               "nothing pending after",
-              landing and landing[0] and landing[5] == kind and gains(landing) == [1.0] and landing[1] == 0
+              landing and landing[0] and landing[4] == kind and gains(landing) == [1.0] and landing[1] == 0
               and active_landing and gains(active_landing) == [ACTIVE_STEPS] and active_landing[1] == 0xFFFF
               and cleanup == active_cleanup == 4 and r.read(STATE) == 0, str(gains(landing, active_landing)))
 
@@ -628,7 +642,7 @@ def real_path(check, built, original, options, make):
               "or two (no voice)",
               whole and gains(bare, passive_shot, active_shot, two_active, original) == [1.0, 1.0, ACTIVE_SHOTS,
                                                                                          ACTIVE_SHOTS, 1.0]
-              and active_shot[4] is None and two_active[4] is None and active_shot[1] == 0xFFFF,
+              and active_shot[3] is None and two_active[3] is None and active_shot[1] == 0xFFFF,
               f"audible {gains(bare, passive_shot, active_shot, two_active, original)}")
 
     # Another player's own game while the carrier's two Rattles are active: his own sounds as they were.
@@ -639,7 +653,7 @@ def real_path(check, built, original, options, make):
     his_shot = one(w, shot_played)
     check("another player's own step and shot in his own game (hud proxies), the carrier's two Rattles "
           "active: not marked, audible gain 1 each; eax 0, ret 4 and 10h, nothing pending after",
-          his_step and his_shot and his_step[0] and his_shot[0] and [his_step[5], his_shot[5]] == [3, 3]
+          his_step and his_shot and his_step[0] and his_shot[0] and [his_step[4], his_shot[4]] == [3, 3]
           and [his_step[1], his_shot[1]] == [0, 0] and gains(his_step, his_shot) == [1.0, 1.0]
           and (value, cleanup, shot_cleanup, r.read(STATE)) == (0, 4, 0x10, 0),
           f"audible {gains(his_step, his_shot)}")
@@ -1057,31 +1071,7 @@ def main():
           landing == [(1, 123456, struct.unpack("<I", struct.pack("<f", 7.5))[0], [11, 22, 33, 44], quiet_of(A))]
           and pending() == 0 and cleanup == 0x10, str(landing))
 
-    # 6. The sound thread: a propagator's amplitude and HDR loudness by its proxy's quiet.
-    propagator, proxy = r.allocate(0x50), r.allocate(0x90)
-    r.word(propagator + 8, proxy)
-
-    def sound_store(site, until, field, value, quiet):
-        r.emu.mem_write(proxy + QUIET, struct.pack("<H", quiet))
-        r.emu.reg_write(UC_X86_REG_XMM0, struct.unpack("<I", struct.pack("<f", value))[0])
-        top = (r.emu.reg_read(UC_X86_REG_FPSW) >> 11) & 7
-        eip, moved = r.span(site, until, {UC_X86_REG_ESI: propagator})
-        return eip, moved, r.readf(propagator + field), top == (r.emu.reg_read(UC_X86_REG_FPSW) >> 11) & 7
-
-    amps = [sound_store(0x5CA37, 0x5CA3C, 0x4C, 0.8, quiet) for quiet in (0, quiet_of(0.7), quiet_of(0.25), 0xFFFF)]
-    check("0x5CA37 (calculate_hdr_audio_frame, sound thread): the amplitude stored x the proxy's gain: 0.8 as it "
-          "was, x0.7, x0.25, 0 silent; on to 0x5CA3C, the stack and the x87 stack as they were",
-          all(a[0] == 0x5CA3C and a[1] == 0 and a[3] for a in amps)
-          and all(abs(a[2] - w) < 2e-5 for a, w in zip(amps, (0.8, 0.56, 0.2, 0.0))) and amps[0][2] == f32(0.8)
-          and amps[3][2] == 0.0, str([round(a[2], 6) for a in amps]))
-    louds = [sound_store(0x5C8BA, 0x5C8BF, 0x40, -20.0, quiet) for quiet in (0, quiet_of(0.7), quiet_of(0.5), 0xFFFF)]
-    want = [-20.0, -20.0 + 20 * math.log10(0.7), -20.0 + 20 * math.log10(0.5), -120.0]
-    check("0x5C8BA: the HDR loudness stored + 20 log10(gain): -20 dB as it was, -23.1, -26.0, -120 silent; on to "
-          "0x5C8BF, the stacks as they were",
-          all(a[0] == 0x5C8BF and a[1] == 0 and a[3] for a in louds)
-          and all(abs(a[2] - w) < 1e-3 for a, w in zip(louds, want)), str([round(a[2], 4) for a in louds]))
-
-    # 7. Each slot of ours that no case above reaches through the game's own caller.
+    # 6. Each slot of ours that no case above reaches through the game's own caller.
     print("  through the game's own call sites")
     shown = r.allocate(4)
     r.word(second + R_LEFT, 4321)

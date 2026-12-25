@@ -3,10 +3,6 @@ name = "metro_loop_audio"
 patch = 423
 
 [[hook]]
-site = "sound.tick_pitch"
-handler = "on_sound_tick_pitch"
-
-[[hook]]
 site = "sound.detach_voice"
 handler = "on_sound_detach_voice"
 
