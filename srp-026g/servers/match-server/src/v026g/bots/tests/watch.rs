@@ -64,6 +64,8 @@ struct Match {
     next_world: u32,
     /// Who has come in, by place. No world shows a man before that, and his life begins with the first that does.
     is_in: Vec<bool>,
+    /// He stays badly hurt, whatever he does about it.
+    badly_hurt: Option<Place>,
 }
 
 /// How a [`Match`] begins.
@@ -118,7 +120,7 @@ impl Setup {
         bots.map_ready(world.clone());
         let mut game = Game::seated(world, &seats, 5, None, None, None);
         game.respawn_rule = Some((NEVER_AGAIN_S, 0.0));
-        let mut begun = Match { bots, game, clock: 0, next_world: 1_000, is_in: vec![false; scopes.len()] };
+        let mut begun = Match { bots, game, clock: 0, next_world: 1_000, is_in: vec![false; scopes.len()], badly_hurt: None };
         for place in (0..4).filter(|&place| Some(place) != late) {
             begun.enters(place, if place == PLAYER { player } else { STANDS[place] });
         }
@@ -164,6 +166,9 @@ impl Match {
     /// 25 ms go by. What this man's hands do in them.
     fn step(&mut self, man: Place) -> u32 {
         self.clock += 25;
+        if let Some(man) = self.badly_hurt {
+            self.game.bodies[man].health = 0.1;
+        }
         while self.game.tick + TICK_MS <= self.clock {
             self.game.step();
         }
@@ -968,15 +973,17 @@ fn yard() -> Ground {
     Ground::round(at([32.0, 12.0]), 9.0)
 }
 
-/// A mate falls out of sight, 33 m from the guard. Without a plan both go there. Whoever holds the yard stays on it, and the third man, whose
-/// post is far off, comes to it.
+/// An enemy shows 32 m from the guard. Without a plan the guard and his mate go there. Whoever holds the yard stays on it, and the third man,
+/// whose post is far off and out of their shout, comes to it once the bell tells him of the enemy.
 #[test]
 fn a_group_that_holds_a_ground_goes_to_no_trouble_off_it() {
     for (does, stays) in [(Does::Keeps, false), (Does::Holds(yard().into()), true)] {
-        let mut game = Match::with_player_at(HIDDEN);
+        // With a player about, the third man would see him on his way and fight him where he stands.
+        let mut game = Setup::with_nobody_about().begins();
         plans(&mut game, does);
         game.goes_m([GUARD, MATE], 2_000);
         game.happens(GUARD, Event::Enemy(Where::At(at([10.0, 36.0]))));
+        game.happens(FAR, Event::Bell(Where::At(at([10.0, 36.0]))));
         game.goes_m([GUARD, MATE], STARTLE_MS + 500);
         let mut went_off = false;
         for _ in 0..200 {
@@ -1055,16 +1062,19 @@ fn the_story_s_word_to_a_man_stands_above_the_plan_of_his_group() {
     game.until_the_guard_is_on(&bank());
 }
 
-/// The plan would have one man of the three attack: the guard, who has the shortest way, unless he is badly hurt.
+/// The plan would have one man of the three attack: the guard, who has the shortest way, unless he is badly hurt; then his mate, who has the
+/// next shortest.
 #[test]
 fn who_is_badly_hurt_is_not_sent_to_attack() {
-    for (health, sent) in [(1.0, GUARD), (0.1, MATE)] {
-        let mut game = Match::with_player_at(HIDDEN);
-        game.game.bodies[GUARD].health = health;
-        game.bots.plans(GUARD, vec![Task { does: Does::Attacks(bank().into()), most: Some(1) }]);
-        game.goes_m([GUARD, MATE], 40_000);
-        let has_been = |man: Place| game.game.bodies[man].feet.distance_xz(at(STANDS[man])) > 5.0;
-        assert_eq!([GUARD, MATE].map(has_been), [GUARD, MATE].map(|man| man == sent));
+    for (hurt, sent) in [(None, GUARD), (Some(GUARD), MATE)] {
+        let mut game = Setup::with_nobody_about().begins();
+        game.badly_hurt = hurt;
+        // His mates know how he is once a world has shown him.
+        game.goes_m([GUARD, MATE], 2_000);
+        let ground = Ground::round(at([8.0, 24.0]), 9.0);
+        game.bots.plans(GUARD, vec![Task { does: Does::Attacks(ground.into()), most: Some(1) }]);
+        let farthest_m = game.goes_m([GUARD, MATE], 40_000);
+        assert_eq!(farthest_m.map(|far_m| far_m > 5.0), [GUARD, MATE].map(|man| man == sent), "{farthest_m:?}");
     }
 }
 
@@ -1102,13 +1112,14 @@ fn an_alarmed_group_calls_for_help_once_and_a_calm_one_not() {
 #[test]
 fn another_man_runs_for_help_when_the_first_is_lost() {
     let calls = |hurt: Option<Place>| {
-        let mut game = Match::with_player_at(HIDDEN);
+        // A player whom the runner makes out on his way keeps him there, and this is not about that.
+        let mut game = Setup::with_nobody_about().begins();
         asks_for_help(&mut game);
+        // Told before the first world shows him, he would forget it as his life begins.
+        game.goes_m([GUARD, MATE], 2_000);
         game.happens(GUARD, Event::Enemy(Where::At(at([10.0, 36.0]))));
         game.goes_m([GUARD, MATE], STARTLE_MS + 1_000);
-        if let Some(man) = hurt {
-            game.game.bodies[man].health = 0.1;
-        }
+        game.badly_hurt = hurt;
         calls_within_30_s(&mut game).expect("a call")
     };
     let first = calls(None);
@@ -1130,6 +1141,8 @@ fn says_of(game: &mut Match, does: Does) -> Vec<Bark> {
 #[test]
 fn a_man_of_the_group_says_each_change_of_its_plan_once() {
     let mut game = Match::with_player_at(HIDDEN);
+    // A man's life begins with the first world that shows him: what he is told before that is gone with it.
+    game.goes_m([GUARD, MATE], 2_000);
     game.happens(GUARD, Event::Enemy(Where::At(at([10.0, 36.0]))));
     game.goes_m([GUARD, MATE], STARTLE_MS + 500);
     assert_eq!(says_of(&mut game, Does::Holds(yard().into())), [Bark::DigsIn]);

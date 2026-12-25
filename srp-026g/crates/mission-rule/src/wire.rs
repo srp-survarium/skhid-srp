@@ -7,7 +7,7 @@
 //! | 3 | which of the mission's traps are laid | one bit each, the first trap's the lowest of the first byte |
 //! | 1 + 8 x 4 | which of the mission's sounds play, and since when | one bit each, as the traps; the world's ms, zero for one that is silent |
 //! | 20 x 6 | each lane: the commands done (1), the command coming (1), its data so far (4) | the values as they came on the wire, zero for those that have not; no data without a code |
-//! | 20 x 10 | each place's player: what he is (1), since when (4), who helps him (1), since when (4) | 0 stands, 1 down, 2 getting up, 3 dying; the helper's place and 1, 0 for none; the world's ms; zero for what the state has not |
+//! | 20 x 10 | each place's player: what he is (1), since when (4), who helps him (1), since when (4) | 0 stands, 1 down, 2 getting up, 3 dying; the helper's place and 1, 0 for none; the world's ms; zero for what the state has not. Of one who gets up, the mate who pulls him, with no time |
 //! | 3 + 3 | who was hit, and who gave up, since the last step | one bit a place, as the traps |
 //! | 20 x 8 | each body's place: what the last man who left it alive had left | his pools in 255ths of the most each holds; zero for all: nobody |
 //! | 20 x 9 | each place's player: how often he was helped up in this life (1), the hit that he is to die of (8) | of the hit: 1 there is one, 2 it has a distance, 4 a headshot, 8 the gun's stock, 16 through cover, 32 a ricochet, 64 he had a battery; whose it was, the place and 1, 0 nobody's; his kit; the weapon's category, its dict id (2), the decimetres (2); zero for all: none |
@@ -333,7 +333,7 @@ fn encode_stance(stance: Stance) -> [u8; PLAYER] {
     let (tag, since, help) = match stance {
         Stance::Stands => (STANDS, 0, None),
         Stance::Down { since, help } => (DOWN, since, help),
-        Stance::Rising { since } => (RISING, since, None),
+        Stance::Rising { since, by } => (RISING, since, by.map(|by| Help { by, since: 0 })),
         Stance::Dying => (DYING, 0, None),
     };
     let mut out = [0; PLAYER];
@@ -358,7 +358,8 @@ fn decode_stance(bytes: [u8; PLAYER]) -> Option<Stance> {
     match (tag, help) {
         (STANDS, None) if since == 0 => Some(Stance::Stands),
         (DOWN, help) => Some(Stance::Down { since, help }),
-        (RISING, None) => Some(Stance::Rising { since }),
+        (RISING, None) => Some(Stance::Rising { since, by: None }),
+        (RISING, Some(Help { by, since: 0 })) => Some(Stance::Rising { since, by: Some(by) }),
         (DYING, None) if since == 0 => Some(Stance::Dying),
         _ => None,
     }

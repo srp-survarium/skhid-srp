@@ -118,12 +118,12 @@ fn a_checkpoint_stands_whoever_of_the_players_lies() {
     let mut state = State::EMPTY;
     state.squad.stances[0] = Stance::Down { since: 40, help: None };
     state.squad.stances[1] = Stance::Dying;
-    state.squad.stances[2] = Stance::Rising { since: 50 };
+    state.squad.stances[2] = Stance::Rising { since: 50, by: None };
     state.squad.got_up[0] = 2;
     assert!(state.lies(place(0)) && state.lies(place(1)) && !state.lies(place(2)));
     send(&mut state, 0, Command::PlayersFrom(row(4)));
     assert_eq!(state.players_from(), row(4));
-    assert_eq!(state.squad.stances[..3], [Stance::Stands, Stance::Stands, Stance::Rising { since: 50 }]);
+    assert_eq!(state.squad.stances[..3], [Stance::Stands, Stance::Stands, Stance::Rising { since: 50, by: None }]);
     assert_eq!(state.squad.got_up[0], 0);
 }
 

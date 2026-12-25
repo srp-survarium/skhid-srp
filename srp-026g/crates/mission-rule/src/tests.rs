@@ -656,7 +656,7 @@ fn the_worlds_bytes_are_these() {
     let men = Men { followed: Some(place(4)), looked_at: None };
     let showing = Showing { shot: ShotRow::new(2).unwrap(), lasts: Lasts::of_ms(4_000).unwrap(), men };
     state.held = Some(Held { begun: 0x0403_0201, view: View { black: false, shot: Some(showing) }, since: 0x0807_0605 });
-    send(&mut state, 0, Command::Thing(Moved { to: ThingTo::Hands(place(4)), turn: true }));
+    send(&mut state, 0, Command::Thing(Moved { to: ThingTo::Hands { place: place(4), strikes: false }, turn: true }));
     state.lets_go(place(4));
     (state.restarts, state.players_from) = (3, PointRow::new(0x234).unwrap());
     let mut bytes = [0; State::BYTES];
@@ -813,7 +813,7 @@ fn a_state_has_one_writing() {
     send(&mut state, 0, Command::Thing(Moved { to: ThingTo::Point(PointRow::new(9).unwrap()), turn: false }));
     let help = Some(Help { by: place(6), since: 70_000 });
     state.squad.stances[5] = Stance::Down { since: 66_000, help };
-    state.squad.stances[7] = Stance::Rising { since: 80_000 };
+    state.squad.stances[7] = Stance::Rising { since: 80_000, by: Some(place(9)) };
     state.hit_dead(place(5), Blow { by: Some(place(2)), kit: 1, decimetres: Some(300), ..Blow::default() });
     let written = state.encode();
     let mut taken = 0;

@@ -4,7 +4,10 @@
 //! He stands, sets off, walks and stops. Setting off and stopping are clips of a moment between the
 //! two others, and they join by the step: the start ends as the walk's second step, the stop begins
 //! with its first. One who is told to jog goes at a player's walking pace with the same calm hands: he
-//! falls into it at once, as any man does, and comes out of it through the walk. Where he would stand he plays the motion that he was told, if any: a clip of another list.
+//! falls into it at once, as any man does, and comes out of it through the walk. Where he would stand
+//! he plays the motion that he was told, if any: a clip of another list. Crouched in place he plays a
+//! motion for a crouched man the same way; he has no calm clips there, so without one the game's own
+//! pick stays.
 //!
 //! Pure Rust, no engine pointers and no allocation: the exe patch asks it at the game's own pick of a
 //! man's clips, and the match server where it reckons a calm man's body.
@@ -13,7 +16,7 @@
 
 mod gait;
 
-use mission_rule::{CalmPace, ClipSlot};
+use mission_rule::{CalmPace, ClipSlot, During, TABLE};
 
 pub use gait::{Gait, Stride};
 
@@ -31,6 +34,8 @@ pub enum Clip {
 /// each is the same with the weapon firing.
 pub const STAND: u32 = 0;
 pub const FORWARD: u32 = 6;
+/// The same of a man who crouches in place: a list's two tables of a man who stands lie before it.
+pub const CROUCH: u32 = 2 * TABLE as u32;
 
 impl Clip {
     /// Its slot in the list. The start, the stop and the jog have the slots of ways that a calm man never
@@ -54,6 +59,8 @@ pub enum Doing {
     Walks,
     /// The same, for one who was told to jog.
     Jogs,
+    /// Crouched, in place.
+    Crouches,
 }
 
 impl Doing {
@@ -70,6 +77,16 @@ impl Doing {
         match self {
             Doing::Stands => STAND,
             Doing::Walks | Doing::Jogs => FORWARD,
+            Doing::Crouches => CROUCH,
+        }
+    }
+
+    /// What a motion's row has to say for him to play it while he does this.
+    pub const fn during(self) -> During {
+        match self {
+            Doing::Stands => During::Stands,
+            Doing::Walks | Doing::Jogs => During::Walks,
+            Doing::Crouches => During::Crouches,
         }
     }
 }
@@ -117,13 +134,17 @@ const GIVES_WAY: f32 = GIVES_WAY_MS as f32 / 1000.0;
 /// The stop joins the walk in its first step, and has to have taken over before that step ends.
 const TAKES_OVER: f32 = 0.3;
 
-/// The clip of what he does now, after what he plays. `motion` is the clip that one who stands plays of his motion
-/// [`GIVES_WAY_MS`] from now; none if it is over by then.
-pub fn next(doing: Doing, plays: Plays, motion: Option<ClipSlot>) -> Pick {
-    match (doing, next_calm(doing, plays), motion) {
+/// The clip that a calm man is given for what he does now, after what he plays; none where the game's own pick
+/// stays. `motion` is the clip that one who is in place plays of his motion [`GIVES_WAY_MS`] from now; none if it
+/// is over by then.
+pub fn next(doing: Doing, plays: Plays, motion: Option<ClipSlot>) -> Option<Pick> {
+    if doing == Doing::Crouches {
+        return motion.map(Pick::Motion);
+    }
+    Some(match (doing, next_calm(doing, plays), motion) {
         (Doing::Stands, Clip::Stand, Some(clip)) => Pick::Motion(clip),
         (_, clip, _) => Pick::Calm(clip),
-    }
+    })
 }
 
 fn next_calm(doing: Doing, plays: Plays) -> Clip {
@@ -203,7 +224,7 @@ fn next_calm(doing: Doing, plays: Plays) -> Clip {
                 Clip::Walk
             }
         }
-        (Doing::Stands, _) => Clip::Stand,
+        (Doing::Stands | Doing::Crouches, _) => Clip::Stand,
     }
 }
 
@@ -211,9 +232,9 @@ fn next_calm(doing: Doing, plays: Plays) -> Clip {
 /// more; or he is not calm and still plays a calm clip.
 pub fn outdated(calm: bool, doing: Doing, plays: Plays, motion: Option<ClipSlot>) -> bool {
     match plays {
-        Plays::Calm(playing) => !calm || next(doing, plays, motion) != Pick::Calm(playing.clip),
-        Plays::Motion(clip) => !calm || next(doing, plays, motion) != Pick::Motion(clip),
-        Plays::Plain => calm,
+        Plays::Calm(playing) => !calm || next(doing, plays, motion) != Some(Pick::Calm(playing.clip)),
+        Plays::Motion(clip) => !calm || next(doing, plays, motion) != Some(Pick::Motion(clip)),
+        Plays::Plain => calm && next(doing, plays, motion).is_some(),
         Plays::Walking | Plays::Other => false,
     }
 }
@@ -402,32 +423,54 @@ mod tests {
                 super::outdated(true, Doing::Stands, plays, motion),
             )
         };
-        assert_eq!(asked(stand, Some(halt)), (Pick::Motion(halt), true));
+        let motion_of = |clip| Some(Pick::Motion(clip));
+        assert_eq!(asked(stand, Some(halt)), (motion_of(halt), true));
         assert_eq!(
             asked(Plays::Motion(halt), Some(halt)),
-            (Pick::Motion(halt), false)
+            (motion_of(halt), false)
         );
         assert_eq!(
             asked(Plays::Motion(halt), Some(come)),
-            (Pick::Motion(come), true)
+            (motion_of(come), true)
         );
         assert_eq!(
             asked(Plays::Motion(halt), None),
-            (Pick::Calm(Clip::Stand), true)
+            (Some(Pick::Calm(Clip::Stand)), true)
         );
         // he comes to a stand first
         assert_eq!(
             asked(stop(3.0), Some(halt)),
-            (Pick::Calm(Clip::Stop), false)
+            (Some(Pick::Calm(Clip::Stop)), false)
         );
-        assert_eq!(asked(stop(0.4), Some(halt)), (Pick::Motion(halt), true));
+        assert_eq!(asked(stop(0.4), Some(halt)), (motion_of(halt), true));
+    }
+
+    #[test]
+    fn a_crouched_man_has_his_motion_or_the_games_own_clip() {
+        let squat = ClipSlot::new(CROUCH as u8).unwrap();
+        let asked = |calm, plays, motion| {
+            (
+                next(Doing::Crouches, plays, motion),
+                super::outdated(calm, Doing::Crouches, plays, motion),
+            )
+        };
+        let its = Some(Pick::Motion(squat));
+        assert_eq!(asked(true, Plays::Plain, Some(squat)), (its, true));
+        assert_eq!(asked(true, Plays::Motion(squat), Some(squat)), (its, false));
+        assert_eq!(asked(true, Plays::Motion(squat), None), (None, true));
+        assert_eq!(asked(false, Plays::Motion(squat), Some(squat)), (its, true));
+        assert_eq!(asked(true, Plays::Plain, None), (None, false));
+        assert_eq!(asked(true, Plays::Other, None), (None, false));
+        // he crouched out of the calm walk
+        let stand = playing(Clip::Stand, Step::First, 9.0, 22.0);
+        assert_eq!(asked(true, stand, None), (None, true));
     }
 
     #[test]
     fn a_motion_ends_when_he_sets_off_or_is_calm_no_more() {
         let halt = ClipSlot::new(0).unwrap();
         let walks = next(Doing::Walks, Plays::Motion(halt), Some(halt));
-        assert_eq!(walks, Pick::Calm(Clip::Start));
+        assert_eq!(walks, Some(Pick::Calm(Clip::Start)));
         for doing in [Doing::Stands, Doing::Walks] {
             assert!(super::outdated(
                 false,

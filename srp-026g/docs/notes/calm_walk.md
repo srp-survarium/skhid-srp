@@ -89,7 +89,8 @@ stand-in for the game.
 - **He alone jogs:** when he has more than `calm_jog_from_m` to go, and then on until he is there. With less to go he
   walks. A group on its round has no reason to hurry, however long its way.
 - **He goes by his clips** while he stands or goes straight ahead, without crouch, sprint, sights, fire or jump. Any other
-  move is every man's, and he goes over to it from the speed that he had.
+  move is every man's, and he goes over to it from the speed that he had. Crouched in place he plays a motion for a
+  crouched man, if he is told one; that moves him nowhere.
 - **A world does not say how far his clip is.** The server keeps it beside the feet of each tick, for his clips go by his
   keys alone, and goes on from there when a world corrects his place.
 - **`Estimate::lets_go`** says when to let the key go for a point ahead.

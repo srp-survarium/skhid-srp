@@ -17,6 +17,7 @@ use mission::words::Bark;
 
 use super::duty::{Duty, Told};
 use super::follow::{at_their_pace, cover_within, distance, waits, who_stand};
+use super::along_the_way::Way;
 use super::left_behind::LeftBehind;
 use super::round::{Leg, Stop};
 use super::sentry::Gaze;
@@ -50,6 +51,13 @@ pub(crate) struct Keeps {
     pub(crate) wait_beyond_m: f32,
 }
 
+impl Keeps {
+    /// A man goes on no further off than he halts, whatever is written: else he would halt and go on by turns, and wave each time.
+    pub(crate) fn new(ahead_m: f32, wait_beyond_m: f32) -> Self {
+        Self { ahead_m: ahead_m.min(wait_beyond_m), wait_beyond_m }
+    }
+}
+
 impl Default for Keeps {
     /// As one whose author says nothing of it.
     fn default() -> Self {
@@ -62,7 +70,7 @@ super::num::numbers! { Lead {
     AT_M = 1.0,
     /// He is on his way to the next stop when he is this near one that he goes past, metres.
     PASSES_M = 2.0,
-    /// A player is past him who is so much nearer to a stop that is to come, metres.
+    /// A player is past him who is so much further on his way, metres.
     PASSED_M = 3.0,
     /// So much of his way he counts for that, metres.
     LOOKS_FOR_THEM_M = 60.0,
@@ -140,11 +148,6 @@ impl Ahead {
             taken.into_iter().skip(1).rev().for_each(|stop| self.0.push_front(Leg::Stop(stop)));
         }
     }
-
-    /// Every stop that is left, of all the forks.
-    fn every(&self) -> impl Iterator<Item = &Stop> {
-        self.0.iter().flat_map(Leg::stops)
-    }
 }
 
 impl Lead {
@@ -200,6 +203,8 @@ pub(crate) struct State {
     /// The stop that he goes to, or stands at.
     stop: Stop,
     ahead: Ahead,
+    /// The stops that he has left, the latest last.
+    walked: Vec<Vec3>,
     does: Does,
     /// What he says now.
     says: Option<Bark>,
@@ -245,7 +250,7 @@ pub(super) fn start(_target: TargetRef, cx: &Ctx, rng: &mut Rng) -> State {
     // A way without a stop is where he stands.
     let nowhere = || (Stop { at: cx.me.feet, wait: None, looks: Vec::new() }, Ahead(VecDeque::new()));
     let (stop, ahead) = taken_up.unwrap_or_else(nowhere);
-    State { numbers: rng.fork(), stop, ahead, does: Does::Goes, says: None, signals: None, signalled: None, left: LeftBehind::default() }
+    State { numbers: rng.fork(), stop, ahead, walked: Vec::new(), does: Does::Goes, says: None, signals: None, signalled: None, left: LeftBehind::default() }
 }
 
 pub(super) fn step(state: &mut State, _target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> Step {
@@ -347,22 +352,15 @@ impl State {
         }
     }
 
-    /// Whether all who stand are further on the way than he: each is nearer to the stop next to him, of those that come next. A way may
-    /// come back to where it was, so whoever is near a later stop may as well be behind.
+    /// Whether all who stand are further on the way than he. A way may come back to where it was, so where the players are is asked of
+    /// what he has walked as well.
     fn have_passed(&self, squad: &Squad, cx: &Ctx) -> bool {
-        let to_come = std::iter::once(&self.stop).chain(self.ahead.every()).map(|stop| stop.at);
-        let goes_m = to_come.scan((cx.me.feet, 0.0), |(from, gone_m), to| {
-            *gone_m += distance(*from, to);
-            *from = to;
-            Some((to, *gone_m))
-        });
-        let near = goes_m.enumerate().take_while(|(n, (_, gone_m))| *n == 0 || *gone_m <= cx.num(n::LOOKS_FOR_THEM_M));
-        let to_come: Vec<Vec3> = near.map(|(_, (stop, _))| stop).collect();
-        let is_past = |player: &&PlaceView| {
-            let next_to_him = to_come.iter().min_by(|&&one, &&other| distance(player.feet, one).total_cmp(&distance(player.feet, other)));
-            next_to_him.is_some_and(|&stop| distance(player.feet, stop) + cx.num(n::PASSED_M) <= distance(cx.me.feet, stop))
-        };
-        !squad.stand.is_empty() && squad.stand.iter().all(is_past)
+        let to_come = std::iter::once(vec![std::slice::from_ref(&self.stop)]).chain(self.ahead.0.iter().map(|leg| match leg {
+            Leg::Stop(stop) => vec![std::slice::from_ref(stop)],
+            Leg::Fork(ways) => ways.iter().map(Vec::as_slice).collect(),
+        }));
+        let way = Way::of(&self.walked, cx.me.feet, to_come, cx.num(n::LOOKS_FOR_THEM_M));
+        !squad.stand.is_empty() && squad.stand.iter().all(|player| way.along_m(player.feet) >= cx.num(n::PASSED_M))
     }
 
     /// A stop that he finds no way to does not hold him.
@@ -423,6 +421,7 @@ impl State {
         };
         if let Some(next) = next {
             self.ahead.goes_to(&next);
+            self.walked.push(self.stop.at);
             (self.stop, self.does) = (next, Does::Goes);
         }
     }
@@ -597,7 +596,7 @@ mod tests {
     #[test]
     fn on_the_plain_way_he_signals_come_as_he_halts_and_halt_at_a_stop_of_the_story() {
         let signals = |thoughts: &[Intent]| thoughts.iter().filter_map(|intent| intent.signals).collect::<Vec<_>>();
-        let mut squad = Squad::of(Lead { keeps: Keeps { ahead_m: 15.0, wait_beyond_m: 10.0 }, ..leads(How::Plain) });
+        let mut squad = Squad::of(Lead { keeps: Keeps::new(15.0, 10.0), ..leads(How::Plain) });
         assert_eq!(signals(&squad.thinks(10)), [ArmSignal::Come], "the player stays where he is");
 
         let waits = Stop { wait: Some(Span { low: 8.0, high: 8.0 }), ..stop(COVERS[1]) };
@@ -644,6 +643,26 @@ mod tests {
         assert_eq!(squad.think().go, Go::Stay);
         squad.player_is_at(halted.x - 14.0);
         assert!(matches!(squad.think().go, Go::To { .. }));
+    }
+
+    /// The player is further on than he may fall behind, and nearer to the stop that the guide goes to than to any that comes after it.
+    #[test]
+    fn he_goes_on_to_a_player_who_is_further_along_his_way_than_he_is() {
+        let way = [5.0, 25.0, 105.0].map(|x| Leg::Stop(stop(at_x(x))));
+        let mut squad = Squad::of(Lead { way: way.into(), ..leads(How::Plain) });
+        squad.player_is_at(55.0);
+        let goes = squad.thinks(8);
+        assert!(goes.iter().skip(1).all(|intent| matches!(intent.go, Go::To { .. }) && intent.signals.is_none()), "{goes:?}");
+        assert!(squad.guide().x > 25.0, "{:?}", squad.guide());
+    }
+
+    /// The way comes back beside itself, and the player has stayed where it began.
+    #[test]
+    fn he_waits_for_a_player_behind_him_who_is_near_a_later_stretch_of_his_way() {
+        let way = [[5.0, 32.0], [25.0, 32.0], [25.0, 37.0], [3.0, 37.0]].map(|[x, z]| Leg::Stop(stop(Vec3::new(x, 0.0, z))));
+        let mut squad = Squad::of(Lead { way: way.into(), keeps: Keeps::new(8.0, 10.0), ..leads(How::Plain) });
+        squad.s.view.places[PLAYER].feet = Vec3::new(3.0, 0.0, 33.0);
+        assert_eq!(squad.thinks(10).last().map(|intent| intent.go), Some(Go::Stay), "at {:?}", squad.guide());
     }
 
     /// They are far beyond his next stop, or one of them is.
