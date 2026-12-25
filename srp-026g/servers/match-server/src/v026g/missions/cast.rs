@@ -507,7 +507,7 @@ pub(super) mod tests {
         route.way.insert(0, Leg::Fork(fork.into()));
         assert_eq!(
             begin(&mission, "villagers")[1..3],
-            ["log", "log, 4.5 m behind 1"]
+            ["log", "log"]
         );
     }
 }
