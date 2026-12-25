@@ -48,6 +48,8 @@ pub struct State {
     pub(super) unlocked: BTreeSet<(Name, u32)>,
     /// The ambushes that have been sprung.
     pub(super) sprung: BTreeSet<Name>,
+    /// The pressures whose last man has come.
+    pub(super) spent: BTreeSet<Name>,
     /// The levers that were thrown, by the name of their thing.
     pub(super) thrown: BTreeSet<Name>,
     /// The lever that each player holds, by his place. No checkpoint keeps it.
@@ -138,6 +140,7 @@ impl State {
             found: self.found.clone(),
             unlocked: self.unlocked.clone(),
             sprung: self.sprung.clone(),
+            spent: self.spent.clone(),
             thrown: self.thrown.clone(),
             pulled: BTreeMap::new(),
             restarts_used: 0,

@@ -15,6 +15,9 @@ fn pressed() -> Play {
     }
     on enter=orchard {
         goto second
+    }
+    on spent=press {
+        set rung 1
     }";
     let second = "
     goal ring_it
@@ -65,4 +68,20 @@ fn a_pressure_ends_with_the_stage_that_started_it() {
     play.wait_until(12);
     assert_eq!(play.round.called_off, [0]);
     assert_eq!(play.round.pressed, [0]);
+}
+
+/// `on spent=` is told once, when the last man of the pressure has come, and not when it is called off before.
+#[test]
+fn a_pressure_whose_men_have_all_come_is_spent() {
+    let mut play = pressed();
+    play.wait_until(2);
+    assert_eq!(play.fact("rung"), 0, "men are still to come");
+    play.world.waves.insert(0, WaveMen { fighting: 2, held: 0 });
+    play.wait_until(3);
+    assert_eq!(play.fact("rung"), 1);
+    let mut called_off = pressed();
+    called_off.enter(3, "orchard");
+    called_off.world.waves.insert(0, WaveMen { fighting: 0, held: 0 });
+    called_off.wait_until(12);
+    assert_eq!(called_off.fact("rung"), 0);
 }

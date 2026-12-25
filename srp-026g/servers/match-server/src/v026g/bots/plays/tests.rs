@@ -848,7 +848,7 @@ fn the_table_answers_for_every_play() {
     assert_eq!(of(PlayKind::keeps_alive), [Retreat, Heal, Evade, Shelter]);
     assert_eq!(of(PlayKind::attacks_container), [Sneak, LateDenial, Raid]);
     assert_eq!(of(|k| k.play().needs == Has::Itself), [Roam, Heal, TrapSpot, Grab, Evade, Strike, Prowl, Sentry, LookInto, Round, Follow, Lead, Carry, Shelter]);
-    assert_eq!(of(|k| k.play().needs == Has::Mates), [Flank, Crossfire, CoverHuman, PairUp, Trade, Buddy, Breach]);
+    assert_eq!(of(|k| k.play().needs == Has::Mates), [Intercept, Flank, Crossfire, CoverHuman, PairUp, Trade, Buddy, Breach]);
 }
 
 /// A party's bot is offered what needs its mates, and nothing that needs a base.

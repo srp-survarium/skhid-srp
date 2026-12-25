@@ -32,14 +32,18 @@
 //!   carry's two slots, so a better placed bot can still join it.
 //! - It ends when he no longer carries (dropped, home, dead), gives up
 //!   when he is lost, gets into his base, or after a time drawn per run.
+//! - **A man of a mission who hunts** goes by the same posts for whoever carries its thing ([`hunt`]).
 //! - **A man who can shoot** (Artifact Hunt's: his gun is in his hands) is not run at. As many go for him as the side's jobs say, each to a
 //!   post of its own by its slot ([`armed`]): ahead of him it holds a point of his way that it reaches before him and fights from there,
 //!   and one follows behind. One who stays where he is, or does not come, is attacked there ([`stays`]). Everyone's maps show him, so he
 //!   is never lost, and his delivery is an alarm for every one of them.
 
 mod armed;
+mod hunt;
 mod posts;
 mod stays;
+
+pub(crate) use hunt::Hunt;
 
 use super::{
     Candidate, Ctx, Family, Has, Input, Intent, Look, Pace, Place, Play, PlayKind, PlayTuning, Rank, Rng, Score, Step, TargetRef, Vec3,
@@ -135,7 +139,8 @@ pub(super) const PLAY: Play = Play {
     takes_post: false,
     keeps_alive: false,
     attacks_container: false,
-    needs: Has::Base,
+    // Who has mates: a team, and a mission's party, whose men may hunt.
+    needs: Has::Mates,
     tuning,
     numbers: NUMBERS,
 };
@@ -217,6 +222,9 @@ impl Ctx<'_> {
 
     /// The carry the target stands for, while an enemy carries.
     fn intercept_carry(&self, target: TargetRef) -> Option<Carry> {
+        if let Some(hunt) = self.hunt() {
+            return self.hunt_carry(hunt).filter(|carry| carry.carrier.map(TargetRef::Place) == Some(target));
+        }
         match target {
             TargetRef::Place(p) => self.enemy_carries().map(|it| it.carry).find(|carry| carry.carrier == Some(p)),
             TargetRef::Point(at) => {
@@ -262,6 +270,9 @@ impl Ctx<'_> {
 
     /// Where he brings it: his side's home; a thief's nobody knows, the home that is not ours.
     fn intercept_home(&self, carry: &Carry) -> Option<Vec3> {
+        if let Some(hunt) = self.hunt() {
+            return hunt.to;
+        }
         match carry.carrier.and_then(|p| self.view.place(p)) {
             Some(him) => self.home_of(him.side),
             None => self.home_of(Side::Team(self.me.side.team()?.other())),
@@ -489,6 +500,9 @@ impl Ctx<'_> {
 }
 
 pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
+    if let Some(hunt) = cx.hunt() {
+        return hunt::candidates(cx, hunt, out);
+    }
     if cx.view.objective().home().is_none() || cx.view.objective().carries(cx.me) || !cx.bot_can_offer(PlayKind::Intercept) {
         return;
     }
@@ -577,13 +591,15 @@ pub(crate) enum State {
     FullHands(FullHands, Run),
     /// He can.
     Armed(armed::State, Run),
+    /// He hunts, and knows of no carrier to take a post at.
+    Searching(hunt::Search, Run),
 }
 
 impl State {
     /// What it did at the stay of the man it goes for, if it is at one.
     pub(super) fn at_stay(&self) -> Option<&AtStay> {
         match self {
-            Self::FullHands(..) => None,
+            Self::FullHands(..) | Self::Searching(..) => None,
             Self::Armed(doing, _) => doing.at_stay(),
         }
     }
@@ -607,7 +623,9 @@ pub(super) fn start(target: TargetRef, cx: &Ctx, rng: &mut Rng) -> State {
         until: cx.now + (give_up * 1000.0) as u32,
         lead_s: rng.range(num(n::LEAD_MIN_S), num(n::LEAD_MAX_S)),
     };
-    if cx.intercept_carry(target).is_some_and(|carry| !carry.item.hands_full()) {
+    if cx.hunt().is_some() && matches!(target, TargetRef::Point(_)) {
+        State::Searching(hunt::Search::default(), run)
+    } else if cx.intercept_carry(target).is_some_and(|carry| !carry.item.hands_full()) {
         State::Armed(armed::State::Sent, run)
     } else {
         // Planned at the first step.
@@ -616,16 +634,19 @@ pub(super) fn start(target: TargetRef, cx: &Ctx, rng: &mut Rng) -> State {
 }
 
 pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> Step {
-    let Some(carry) = cx.intercept_carry(target) else {
-        return Step::Done("he no longer carries it");
-    };
-    let (State::FullHands(_, run) | State::Armed(_, run)) = *state;
-    if cx.now >= run.until {
-        return Step::Failed("he got away");
-    }
-    match state {
-        State::FullHands(doing, _) => cut_off(doing, run, target, &carry, cx),
-        State::Armed(doing, _) => armed::step(doing, run, &carry, cx),
+    let (State::FullHands(_, run) | State::Armed(_, run) | State::Searching(_, run)) = *state;
+    let is_late = cx.now >= run.until;
+    let got_away = Step::Failed("he got away");
+    match (state, cx.intercept_carry(target)) {
+        (State::Searching(search, _), _) => match cx.hunt() {
+            Some(_) if is_late => got_away,
+            Some(hunt) => hunt::search(search, hunt, cx),
+            None => Step::Done("the hunt is over"),
+        },
+        (State::FullHands(..) | State::Armed(..), None) => Step::Done("he no longer carries it"),
+        (State::FullHands(..) | State::Armed(..), Some(_)) if is_late => got_away,
+        (State::FullHands(doing, _), Some(carry)) => cut_off(doing, run, target, &carry, cx),
+        (State::Armed(doing, _), Some(carry)) => armed::step(doing, run, &carry, cx),
     }
 }
 

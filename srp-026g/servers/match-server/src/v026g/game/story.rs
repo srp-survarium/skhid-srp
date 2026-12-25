@@ -380,6 +380,7 @@ impl Game {
                 Course::Ended { .. } => game.tell_end_again(now),
                 Course::Waits | Course::Runs { .. } => {
                     game.run_ambushes(story, now);
+                    game.run_the_hunt(story, now);
                     let (dues, signals, pointed) = game.look_for(story, now)?;
                     for (place, signal) in signals {
                         game.make_gesture(place, signal.gesture(), now);

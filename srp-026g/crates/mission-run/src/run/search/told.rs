@@ -50,6 +50,7 @@ impl fmt::Display for Told<'_> {
             Happening::Killed(who) => write!(f, "{who:?} dies"),
             Happening::Tripped(trap) => write!(f, "the trap '{trap}' goes off"),
             Happening::Sprung(ambush) => write!(f, "the ambush '{ambush}' is sprung"),
+            Happening::Spent(pressure) => write!(f, "the last man of '{pressure}' has come"),
             Happening::Taken { thing, .. } => write!(f, "'{thing}' is taken up"),
             Happening::Dropped(thing) => write!(f, "'{thing}' is dropped"),
             Happening::Delivered { thing, .. } => write!(f, "'{thing}' is delivered"),

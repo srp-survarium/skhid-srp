@@ -199,7 +199,7 @@ pub(crate) fn fight_of(map: &Map, order: &Order, goes_at: &impl Fn(&Who, Option<
         Order::Hold(area) => Some(bots::Does::Holds(ground(map, area))),
         Order::Attack(area) => Some(bots::Does::Attacks(ground(map, area))),
         Order::AttackThem { target, area } => Some(goes_at(target, area.as_ref())),
-        Order::Man(_) | Order::Stay { .. } | Order::Follow { .. } | Order::Walk { .. } | Order::CallHelp { .. } | Order::Wreck { .. } | Order::Carry { .. } | Order::Ambush(_) => None,
+        Order::Man(_) | Order::Stay { .. } | Order::Follow { .. } | Order::Walk { .. } | Order::CallHelp { .. } | Order::Wreck { .. } | Order::Carry { .. } | Order::Ambush(_) | Order::Hunt(_) => None,
     }
 }
 

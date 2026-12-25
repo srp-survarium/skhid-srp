@@ -602,6 +602,7 @@ fn an_event_lasts_as_the_lists_say() {
         Event::Happening(Happening::Delivered { .. }) => "delivered",
         Event::Happening(Happening::Found(_)) => "found",
         Event::Happening(Happening::Sprung(_)) => "sprung",
+        Event::Happening(Happening::Spent(_)) => "spent",
         Event::Happening(Happening::Thrown(_)) => "thrown",
         Event::Happening(Happening::Pulled { .. }) => unreachable!("no rule waits for a pull"),
         Event::Happening(Happening::Opened { .. }) => "opened",
@@ -624,12 +625,12 @@ fn an_event_lasts_as_the_lists_say() {
         seen.insert(word);
     }
     assert_eq!(seen.len(), 12, "{seen:?}");
-    // The small mission has no target, trap, ambush or levers, and waits for no shot, blast or look.
+    // The small mission has no target, trap, ambush, pressure or levers, and waits for no shot, blast or look.
     let look = Happening::Look { at: Spot::Point(name("bridge")), within: Metres(40.0), hold: Seconds(1.0) };
     let looked = Event::Happening(look);
     assert_eq!(looked.lasts(), lasts["look"] == "lasting");
     let of_a_name = [Happening::Damaged, Happening::Mended, Happening::Destroyed, Happening::Tripped, Happening::Shot, Happening::Grenade,
-        Happening::Sprung, Happening::Thrown];
+        Happening::Sprung, Happening::Thrown, Happening::Spent];
     for happening in of_a_name {
         let on = Event::Happening(happening(name("relay")));
         let word = written(&on);

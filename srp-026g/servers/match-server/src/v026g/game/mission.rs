@@ -3,6 +3,7 @@
 mod blame;
 mod commands;
 mod doors;
+mod hunt;
 mod motions;
 mod quarry;
 mod shown;
@@ -24,6 +25,7 @@ use survarium::v026g::match_msgs::snapshot::Rules;
 
 use commands::{Commanded, named, settled};
 use doors::{Doors, HandDoes};
+use hunt::Hunting;
 use quarry::Quarries;
 use shown::ShownTargets;
 use thing::CarriedThing;
@@ -140,6 +142,8 @@ pub(super) struct Standing {
     quarries: Quarries,
     /// Which ambushes are sprung, and what their men do.
     ambushes: Ambushes,
+    /// What the men who hunt the thing's carrier are told. None: nobody hunts.
+    hunting: Option<Hunting>,
 }
 
 impl Standing {
@@ -157,12 +161,13 @@ impl Standing {
             calm: Calm::of(mission, match_id),
             quarries: Quarries::default(),
             ambushes: Ambushes::default(),
+            hunting: None,
         }
     }
 
     /// As a restart puts it back, taken at the story's time `at`. Every field is named: a new one has to be decided here.
     fn as_kept(&self, mission: &Mission, at: StoryTime) -> Standing {
-        let Standing { bodies, orders, stands_at, holders, guards, roll_calls, reliefs, calm, quarries, ambushes } = self;
+        let Standing { bodies, orders, stands_at, holders, guards, roll_calls, reliefs, calm, quarries, ambushes, hunting: _ } = self;
         Standing {
             bodies: bodies.as_kept(),
             orders: orders.clone(),
@@ -174,6 +179,8 @@ impl Standing {
             calm: calm.clone(),
             quarries: quarries.as_kept(),
             ambushes: ambushes.as_kept(),
+            // Where the thing was known is of the run that ends: the hunters are told anew where it is.
+            hunting: None,
         }
     }
 }
@@ -546,6 +553,9 @@ impl People {
                 is_anybody_sent = true;
             }
         }
+        if is_anybody_sent {
+            self.hunt_anew(order);
+        }
         if !is_anybody_sent {
             log::error!("The story sends the mission's wave {wave} at {time}, and nobody of it is left to come");
         }
@@ -829,6 +839,13 @@ impl People {
         let mut ground = None;
         let mut pose = None;
         let sent_to = match self.standing.orders[man].order() {
+            Some(Order::Hunt(_)) => match &self.standing.hunting {
+                Some(hunting) => {
+                    self.standing.stands_at[man] = None;
+                    return Duty::Hunt(hunting.told.clone());
+                }
+                None => self.standing.bodies.goes_to(man),
+            },
             Some(Order::Follow { .. }) => {
                 self.standing.stands_at[man] = None;
                 return Duty::Follow(self.numbers.follow(man, told));
@@ -894,7 +911,7 @@ impl People {
         });
         self.standing.stands_at[man] = match &duty {
             Duty::Post(post) => Some(post.at),
-            Duty::Round(_) | Duty::Follow(_) | Duty::Lead(_) | Duty::Carry(_) | Duty::LieInWait(_) => None,
+            Duty::Round(_) | Duty::Follow(_) | Duty::Lead(_) | Duty::Carry(_) | Duty::LieInWait(_) | Duty::Hunt(_) => None,
         };
         duty
     }
@@ -1319,6 +1336,7 @@ impl Game {
             people.standing.orders[man] = Orders::of_the_story(order);
             people.in_steps.forget(man);
         }
+        people.hunt_anew(order);
         self.has_new_duties(people, men);
     }
 
@@ -1477,7 +1495,7 @@ impl Game {
     }
 
     /// The server's bot that plays this man, who came in at `entry`, does his duty from now on.
-    fn has_a_duty(&mut self, people: &mut People, man: usize, entry: &Name) {
+    pub(super) fn has_a_duty(&mut self, people: &mut People, man: usize, entry: &Name) {
         let duty = people.duty(man, entry);
         if let (Some(walkers), Some(place)) = (self.walkers.as_mut(), people.men.place_of(man)) {
             walkers.bots.give_duty(place, Some(duty));

@@ -124,6 +124,7 @@ impl Run {
             found: BTreeSet::new(),
             unlocked: BTreeSet::new(),
             sprung: BTreeSet::new(),
+            spent: BTreeSet::new(),
             thrown: BTreeSet::new(),
             pulled: BTreeMap::new(),
             treats: BTreeMap::new(),

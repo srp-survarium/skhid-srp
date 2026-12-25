@@ -263,6 +263,7 @@ fn restored(going: &Going, one: &Move) -> (State, Duration) {
         shaken: BTreeMap::new(),
         called: BTreeSet::new(),
         sprung: BTreeSet::new(),
+        spent: BTreeSet::new(),
         clocks: clocks.collect(),
         moved: Duration::ZERO,
         fired: going.fired.iter().map(|&rule| (rule, Duration::ZERO)).collect(),
