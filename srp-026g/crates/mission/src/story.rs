@@ -337,6 +337,9 @@ pub enum Order {
         /// None: he comes to it by a way of his own.
         trail: Option<Trail>,
     },
+    /// Go at them to fight, by what is known of where they are. While nothing is known of any of them, `area` is attacked,
+    /// if the order names one.
+    AttackThem { target: Who, area: Option<Name> },
 }
 
 /// The way to a thing in the steps of the player who was at it first.
@@ -592,6 +595,10 @@ impl Asks for Order {
                 seconds: _,
             } => each(NameKind::Point, point),
             Order::Hold(area) | Order::Attack(area) => each(NameKind::Area, area),
+            Order::AttackThem { target, area } => {
+                target.asks(each);
+                all(NameKind::Area, area, each);
+            }
             Order::Man(site) => each(NameKind::Site, site),
             Order::Wreck { target, seconds: _ } => each(NameKind::Target, target),
             Order::Follow { who, listens: _ } => who.asks(each),
