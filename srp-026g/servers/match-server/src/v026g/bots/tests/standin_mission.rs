@@ -285,6 +285,7 @@ impl Game {
             feet: body.feet.to_array(),
             ahead: super::super::kin::forward(body.yaw),
             uses: uses.map(rule_place),
+            room: true,
             medkit: medkits + military > 0,
         })
     }

@@ -53,15 +53,15 @@ pub use friendly::{Friendly, PAIN_UNITS, Pain};
 pub use health::{Health, POOLS};
 pub use held::{FADE_MS, Lasts, Men, Showing, View};
 pub use hits::{HIT_THINGS, SHOOTERS, Sums};
-pub use motions::{CLIPS, ClipSlot, ClipSlots, During, LeftHand, MOTIONS, Motion, MotionRow, Part, Played, Playing, TABLE};
+pub use motions::{CLIPS, ClipSlot, ClipSlots, During, HAND_EASE_MS, HandTimes, LeftHand, MOTIONS, Motion, MotionRow, Part, Played, Playing, TABLE};
 pub use places::Places;
 pub use scenery::{HitBox, Scenery, SceneryKind, scenery_rows};
 pub use shots::{Beside, Eye, Height, Lens, Look, SHOTS, Shot, ShotRow, Way};
 pub use sides::{Side, Sides};
 pub use sounds::{Sound, SoundKind, Stroke, sounds};
 pub use squad::{
-    Act, Actions, Alive, DOWN_MS, DownedClip, HELP_MS, Help, MEDKITS, Medkit, Member, REACH_M, Stance, in_reach,
-    looks_past,
+    Act, Actions, Alive, DOWN_MS, SquadClip, HELP_MS, Help, MEDKITS, Medkit, Member, REACH_M, Stance, in_reach,
+    looks_past, Engaged, HelperStep, helper_step, room_probes,
 };
 pub use state::{Entry, Fault, State, Stepped};
 pub use sum::grown;

@@ -1,4 +1,4 @@
-use crate::rules::tests::broken_with;
+use crate::rules::tests::{broken_with, head};
 
 /// What is told of one test of the small mission with this in its head line and these lines in it.
 fn of_a_test(line: &str, lines: &str) -> Vec<String> {
@@ -71,10 +71,12 @@ fn a_test_draws_and_says_what_the_mission_can() {
 
 #[test]
 fn a_test_has_things_where_they_may_be_and_players_that_its_run_has() {
-    let things = "format 1\nthing sack carried at=\"bridge tree_1\" carriers=\"humans\"\nthing chest stash at=bridge\n";
+    let things = "format 1\nthing sack carried at=\"bridge tree_1\" carriers=\"humans\"\nthing chest stash at=\"bridge\"\n";
+    // For two, so that one player can fall and the other help.
+    let for_two = head("").replace("humans 1 1", "humans 1 2");
     let told = |humans: u32, lines: &str| {
         let test = format!("format 1\ntest run humans={humans} {{\n{lines}\n    expect within=60\n}}\n");
-        let files = [("first/things.kdl", things), ("first/tests/run.kdl", &*test)];
+        let files = [("first/mission.kdl", &*for_two), ("first/things.kdl", things), ("first/tests/run.kdl", &*test)];
         broken_with("", "", &files)
     };
     let at = |line: u32, what: &str| vec![format!("first/tests/run.kdl:{line}: {what}")];
