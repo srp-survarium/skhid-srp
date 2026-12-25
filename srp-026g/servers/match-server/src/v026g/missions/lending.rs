@@ -2,11 +2,13 @@
 //!
 //! A match has a body for as many men as it has places, and a mission may have more ([`mission::bodies`]). A man who is wanted and has
 //! none gets one that is free and that he can have. If there is none, a dead man's is taken away for him, the longest dead first: once
-//! it can neither be seen nor missed. Its place leaves the match, and as soon as no game has the dead man any more it is the next one's.
+//! it can neither be seen nor missed. Where the story lets the dead fade, one that has lain that long may go although it is seen, after
+//! those that nobody sees. Its place leaves the match, and as soon as no game has the dead man any more it is the next one's.
 
 use std::collections::BTreeMap;
 use std::time::Instant;
 
+use mission::Seconds;
 use mission::map::Position;
 
 use super::bodies::{News, Stands};
@@ -29,12 +31,14 @@ pub struct Lending {
     vacant: BTreeMap<usize, Instant>,
 }
 
-/// What the men of the match know of its dead, by their places.
+/// What the match knows of its dead, by their places.
 pub struct Fallen<'a> {
     /// Whether a mate of his can still find him or miss him.
     pub is_missed: &'a dyn Fn(usize) -> bool,
     /// Where he fell. The worlds come seconds apart, and he may have run on since the last that showed him alive.
     pub fell_at: &'a dyn Fn(usize) -> Option<Position>,
+    /// So long after his death a dead man may go here even in sight. None: never while he is seen.
+    pub fades_after: Option<Seconds>,
 }
 
 /// How the games have shown a man last.
@@ -67,14 +71,17 @@ impl Lending {
     /// first. `going`: the places that are being left anyway. `field`: the match as the world of the time `now` shows it. `look_on`: where the dead players fell, whose screens still show
     /// what is there.
     pub fn takes_away(&self, waiting: &[usize], going: &[usize], men: &MenInPlaces, fallen: &Fallen, field: &Field, look_on: &[Position], now: StoryTime) -> Vec<usize> {
-        let can_go = |&(since, place, at): &(StoryTime, usize, Position)| {
-            let lies_at = (fallen.fell_at)(place).unwrap_or(at);
-            since.saturating_add(LIES_FOR) <= now
-                && !self.vacant.contains_key(&place)
-                && !(fallen.is_missed)(place)
-                && is_unwatched(lies_at, field, look_on)
+        // Whether he may go, and if so whether that is before somebody's eyes.
+        let may_go = |(since, place, at): (StoryTime, usize, Position)| {
+            let has_lain = |time: u32| since.saturating_add(time) <= now;
+            if !has_lain(LIES_FOR) || self.vacant.contains_key(&place) || (fallen.is_missed)(place) {
+                return None;
+            }
+            let is_seen = !is_unwatched((fallen.fell_at)(place).unwrap_or(at), field, look_on);
+            let has_faded = || fallen.fades_after.is_some_and(|time| has_lain(millis(time)));
+            (!is_seen || has_faded()).then_some((is_seen, since, place))
         };
-        let mut dead: Vec<(StoryTime, usize)> = self.dead(men).filter(can_go).map(|(since, place, _)| (since, place)).collect();
+        let mut dead: Vec<(bool, StoryTime, usize)> = self.dead(men).filter_map(may_go).collect();
         dead.sort_unstable();
         let mut free: Vec<usize> = self.vacant.keys().chain(going).copied().collect();
         let mut goes = Vec::new();
@@ -82,8 +89,8 @@ impl Lending {
             let can_have = |place: usize| men.can_have(man, place);
             if let Some(at) = free.iter().position(|&place| can_have(place)) {
                 free.swap_remove(at);
-            } else if let Some(at) = dead.iter().position(|&(_, place)| can_have(place)) {
-                goes.push(dead.remove(at).1);
+            } else if let Some(at) = dead.iter().position(|&(.., place)| can_have(place)) {
+                goes.push(dead.remove(at).2);
             }
         }
         goes
@@ -116,6 +123,11 @@ impl Lending {
     pub fn is_taken(&mut self, place: usize) {
         self.vacant.remove(&place);
     }
+}
+
+/// In the story's milliseconds; what is too long for that never passes.
+fn millis(time: Seconds) -> u32 {
+    u32::try_from(time.duration().as_millis()).unwrap_or(u32::MAX)
 }
 
 /// Whether what is at this place of the map can go without being seen to: no player is near or has it in sight, and no
@@ -152,6 +164,8 @@ mod tests {
         ran_to: Option<(usize, Position)>,
         /// Where the dead players fell.
         look_on: Vec<Position>,
+        /// The story's word of how long the dead lie here even in sight.
+        fades_after: Option<Seconds>,
     }
 
     /// The raiders without a body.
@@ -165,7 +179,7 @@ mod tests {
             raiders.people.extend([1, 2].map(|wave| People::Wave { wave, count: 5, person: person.clone() }));
             let men = MenInPlaces::with(&cast, 10, (0..11).map(|place| place > 0));
             let stands = (0..14).map(|man| men.place_of(man).map_or(Stands::Nowhere, |place| Stands::At(at(place as f64)))).collect();
-            let mut game = Match { men, lending: Lending::among(14), time: 1_000, stands, ran_to: None, look_on: Vec::new() };
+            let mut game = Match { men, lending: Lending::among(14), time: 1_000, stands, ran_to: None, look_on: Vec::new(), fades_after: None };
             game.shows();
             game
         }
@@ -190,7 +204,8 @@ mod tests {
                 sees: &|player, man| player.distance(man) <= sees_m,
                 men: Vec::new(),
             };
-            let fallen = Fallen { is_missed, fell_at: &|place| self.ran_to.filter(|&(who, _)| who == place).map(|(_, at)| at) };
+            let fell_at = |place| self.ran_to.filter(|&(who, _)| who == place).map(|(_, at)| at);
+            let fallen = Fallen { is_missed, fell_at: &fell_at, fades_after: self.fades_after };
             self.lending.takes_away(&WAITING[..waiting], &[], &self.men, &fallen, &field, &self.look_on, StoryTime(time))
         }
     }
@@ -238,11 +253,56 @@ mod tests {
         assert_eq!(game.goes(1, 60_000, &[], 0.0, ALONE), NONE, "beside it");
     }
 
+    #[test]
+    fn where_the_dead_fade_one_who_has_lain_that_long_goes_although_he_is_seen_or_near() {
+        let mut game = Match::begin();
+        game.kill(5, 10_000);
+        game.look_on = vec![at(5.0)];
+        let goes = |game: &Match, time, is_missed: &dyn Fn(usize) -> bool| game.goes(1, time, &[5.0], 100.0, is_missed);
+        assert_eq!(goes(&game, 600_000, ALONE), NONE, "the story has no word: never while he is seen");
+        game.fades_after = Some(Seconds(15.0));
+        assert_eq!(goes(&game, 24_999, ALONE), NONE, "not yet the time");
+        assert_eq!(goes(&game, 25_000, ALONE), [5]);
+        assert_eq!(goes(&game, 25_000, &|place| place == 5), NONE, "still to be found");
+    }
+
+    #[test]
+    fn a_time_to_fade_that_is_shorter_than_every_dead_man_lies_does_not_cut_that_short() {
+        let mut game = Match::begin();
+        game.kill(5, 10_000);
+        game.fades_after = Some(Seconds(1.0));
+        assert_eq!(game.goes(1, 9_999 + LIES_FOR, &[5.0], 100.0, ALONE), NONE);
+        assert_eq!(game.goes(1, 10_000 + LIES_FOR, &[5.0], 100.0, ALONE), [5]);
+    }
+
+    #[test]
+    fn whom_nobody_sees_goes_before_a_longer_dead_man_who_is_seen() {
+        let mut game = Match::begin();
+        game.kill(2, 10_000);
+        game.kill(9, 11_000);
+        game.fades_after = Some(Seconds(15.0));
+        // A player stands far from both and sees only the first.
+        assert_eq!(game.goes(1, 60_000, &[-30.0], 33.0, ALONE), [9]);
+        assert_eq!(game.goes(2, 60_000, &[-30.0], 33.0, ALONE), [9, 2]);
+    }
+
+    #[test]
+    fn a_body_that_went_in_sight_is_lent_again() {
+        let mut game = Match::begin();
+        game.kill(5, 10_000);
+        game.fades_after = Some(Seconds(15.0));
+        let gone = game.goes(1, 60_000, &[5.0], 100.0, ALONE);
+        let now = Instant::now();
+        gone.iter().for_each(|&place| game.lending.leaves(place, now));
+        assert_eq!(game.lending.offers(&WAITING, &game.men), [(WAITING[0], 5, now)]);
+    }
+
     /// One of the players' side lends his to nobody.
     #[test]
     fn a_dead_friend_stays() {
         let mut game = Match::begin();
         game.kill(1, 10_000);
+        game.fades_after = Some(Seconds(15.0));
         assert_eq!(game.goes(4, 60_000, &[], 0.0, ALONE), NONE);
     }
 

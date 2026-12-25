@@ -9,7 +9,7 @@ use std::time::Instant;
 
 use ::mission::map::Position;
 use ::mission::story::Deed;
-use ::mission::{Company, Drawn, Mission, Name, Speaker, Who};
+use ::mission::{Company, Drawn, Mission, Name, Seconds, Speaker, Who};
 use mission_rule::Verdict;
 use srp_validate::panel::Line;
 
@@ -177,6 +177,14 @@ impl Story {
         self.clock
     }
 
+    /// After how long a dead body may go here even in sight ([`InPlay::corpses_fade`]).
+    pub(super) fn corpses_fade(&self) -> Option<Seconds> {
+        match &self.course {
+            Course::Runs { play, .. } => play.corpses_fade(),
+            Course::Waits | Course::Ended { .. } => None,
+        }
+    }
+
     /// Takes the story on to this time, or begins it, by what the server reckons of the match.
     fn look(&mut self, time: u32, reckoning: &Reckoning, is_clear: &dyn Fn(Position, Position) -> bool) -> Result<Vec<Due>, NoStage> {
         let at = self.clock.at(time).duration();
@@ -314,7 +322,7 @@ impl Game {
 
     fn do_due(&mut self, story: &mut Story, due: Due, now: Instant) {
         // The match keeps and puts back nothing yet: a mission that asks for it is refused (missions/unmet.rs).
-        let Due { deeds, told, plans, words, gestures, noted, end, checkpoint: _, restart: _ } = due;
+        let Due { deeds, told, plans, words, gestures, noted, end, handled, checkpoint: _, restart: _ } = due;
         for note in noted {
             log::info!("Match {:#x}: the story: {note}", self.id);
         }
@@ -326,6 +334,7 @@ impl Game {
         }
         let at = story.clock.at(self.clock(now));
         words.iter().for_each(|told| self.tell_a_friend(told, at));
+        handled.iter().for_each(|handled| self.handle_the_thing(handled, now));
         gestures.iter().for_each(|(man, gesture)| self.has_him_make(man, gesture, now));
         plans.iter().for_each(|plan| self.plan(plan));
         deeds.iter().for_each(|deed| self.do_deed(&story.mission, deed, at, now));
