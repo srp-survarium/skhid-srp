@@ -5,8 +5,8 @@
     python check_mission_results_026g.py <original survarium.exe>
 
 Requires Python `unicorn`. check_upgrade_value_026g.py's harness (the lobby menu and client, kernel32's log calls
-stubbed), the lobby movie's Invoke recorded by its base harness (check_hide_ui_026g.py). The message's bytes are
-written here from the note.
+stubbed), the lobby movie's Invoke recorded by its base harness (check_hide_ui_026g.py), the game's allocator
+stubbed. The message's bytes are written here from the note.
 
 - **The id**: the lobby's transport takes A8 (in the range its table object is built with, of the reliable,
   ordered class), so no transport patch is needed for it.
@@ -22,9 +22,9 @@ written here from the note.
 import struct
 import sys
 
-from unicorn import UC_PROT_ALL
+from unicorn import UC_HOOK_CODE, UC_PROT_ALL
 from unicorn.x86_const import UC_X86_REG_EAX, UC_X86_REG_EBX, UC_X86_REG_ECX, UC_X86_REG_EBP, \
-    UC_X86_REG_EDI, UC_X86_REG_ESI
+    UC_X86_REG_EDI, UC_X86_REG_ESI, UC_X86_REG_ESP, UC_X86_REG_EIP
 
 import patch_026g as base
 import check_hide_ui_026g as hide
@@ -35,6 +35,10 @@ MESSAGE = 0xA8
 # the lobby transport's table object as its constructor writes it (mov byte [esi+5],<last id>), and its class byte
 # per id (transport.md §4.1): 2 and 3 are reliable, unique and ordered
 RANGE, CLASSES = 0x26F15B, 0x26E2F0
+# the game's heap, where the report is kept: the allocator's slot, its malloc (ESI the allocator, EAX the size;
+# `ret 4`) and free (ECX the allocator, EAX the memory)
+ALLOCATOR, MALLOC, FREE = 0x1F1D9C4, 0x0E4F90, 0x1539D0
+HEAP = 0x40A00000
 EXTRA = 0x40900000
 READER, HOLDER, VIEW, MOVIE, BODY = EXTRA + 0x100, EXTRA + 0x1000, EXTRA + 0x2000, EXTRA + 0x3000, EXTRA + 0x4000
 MATCH = 0x80000123                  # past a signed 32-bit number
@@ -79,6 +83,25 @@ class Run(uv.Run):
     def __init__(self, data):
         super().__init__(data)
         self.emu.mem_map(EXTRA, 0x10000, UC_PROT_ALL)
+        self.emu.mem_map(HEAP, 0x100000, UC_PROT_ALL)
+        self.word(ALLOCATOR, HEAP)
+        self.next_block, self.live = HEAP + 0x100, {}
+        for at in (MALLOC, FREE):
+            self.emu.hook_add(UC_HOOK_CODE, self.heap, begin=at, end=at)
+
+    def heap(self, emu, address, size, _):
+        sp = emu.reg_read(UC_X86_REG_ESP)
+        if address == MALLOC:
+            length = emu.reg_read(UC_X86_REG_EAX)
+            self.live[self.next_block] = length
+            emu.reg_write(UC_X86_REG_EAX, self.next_block)
+            self.next_block += (length + 0xF) & ~0xF
+            pops = 4
+        else:
+            assert self.live.pop(emu.reg_read(UC_X86_REG_EAX), None) is not None, "freed twice"
+            pops = 0
+        emu.reg_write(UC_X86_REG_ESP, sp + 4 + pops)
+        emu.reg_write(UC_X86_REG_EIP, self.read(sp))
 
     def movie(self):
         self.word(uv.MENU + 0x690, HOLDER)
@@ -165,6 +188,8 @@ def main():
     message_case("A8 (a head alone) taken", MESSAGE, SHORT, True)
     ask_case("its match's ask: the head, nothing of the report before", (uint(7),), SHORT_TOLD)
     ask_case("the match before: gone", (uint(MATCH),), [])
+    report(list(ours.live.values()) == [len(SHORT)], "one report on the game's heap, the one before freed",
+           str(ours.live))
     message_case("A8 one byte short taken", MESSAGE, REPORT[:-1], True)
     ask_case("its match's ask: nothing", (uint(MATCH),), [])
 
