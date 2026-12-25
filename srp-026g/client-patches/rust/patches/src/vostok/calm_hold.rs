@@ -170,37 +170,26 @@ impl<'t> Hands<'t> {
     }
 }
 
-/// A man's left arm in the pose that is drawn, right after his hands were put on his weapon.
-pub struct LeftArm<'t> {
+/// Where a man's left hand is on its way as his pose is drawn, right after his hands were put on his weapon.
+pub struct PlacedHand<'t> {
     records: Records<'t>,
     solved: raw::HandIk,
     now: u32,
-    /// The upper arm, the forearm and the hand, each in the space of the bone before it.
-    bones: [raw::Float4x4; 3],
 }
 
-impl<'t> LeftArm<'t> {
+impl<'t> PlacedHand<'t> {
     /// At `calm_hold.hands_placed`; none if he holds nothing that hands are put on.
-    pub fn at(ctx: &'t Context<'_>) -> Option<LeftArm<'t>> {
+    pub fn at(ctx: &'t Context<'_>) -> Option<PlacedHand<'t>> {
         use raw::site::calm_hold_hands_placed as site;
         // SAFETY: process_hands_ik's frame and its arguments, as at `hands_ik.placed`: the held weapon (0 for
-        // none), the user's bones and his skeleton, alive while mt_draw's bone pass runs on this thread. The
-        // bones leave object_movement, the skeleton's first, out.
+        // none), alive while mt_draw's bone pass runs on this thread.
         unsafe {
             let (frame, args) = (site::frame(ctx)?, site::args(ctx)?);
             let weapon = frame.weapon()?;
             if read(weapon.hands_object_vtable()) != raw::image::FINGER_CORRECTION_VTABLE {
                 return None;
             }
-            let skeleton = Skeleton::at(ctx, args.skeleton()?.skeleton()?);
-            let all = args.bones()?;
-            let bone = |name| Some(all.at(skeleton.bone_index(name)?.checked_sub(1)? as usize));
-            Some(LeftArm {
-                records: Records::of(ctx.thread(), weapon),
-                solved: weapon.hand_ik(),
-                now: read(args.time()),
-                bones: [bone("LeftArm")?, bone("LeftForeArm")?, bone("LeftHand")?],
-            })
+            Some(PlacedHand { records: Records::of(ctx.thread(), weapon), solved: weapon.hand_ik(), now: read(args.time()) })
         }
     }
 
@@ -227,15 +216,34 @@ impl<'t> LeftArm<'t> {
             (false, false) => 0.0,
         }
     }
+}
+
+/// The bones of his left arm there: the upper arm, the forearm and the hand, each in the space of the bone
+/// before it.
+pub struct LeftArm([raw::Float4x4; 3]);
+
+impl LeftArm {
+    /// At `calm_hold.hands_placed`. It looks three names up in his skeleton.
+    pub fn at(ctx: &Context<'_>) -> Option<LeftArm> {
+        // SAFETY: the site's arguments, as in `PlacedHand::at`: the user's bones and his skeleton. The bones
+        // leave object_movement, the skeleton's first, out.
+        unsafe {
+            let args = raw::site::calm_hold_hands_placed::args(ctx)?;
+            let skeleton = Skeleton::at(ctx, args.skeleton()?.skeleton()?);
+            let all = args.bones()?;
+            let bone = |name| Some(all.at(skeleton.bone_index(name)?.checked_sub(1)? as usize));
+            Some(LeftArm([bone("LeftArm")?, bone("LeftForeArm")?, bone("LeftHand")?]))
+        }
+    }
 
     pub fn pose(&self) -> Arm {
         // SAFETY: three matrices of the user's bones, which the solver has just written.
-        let [upper, fore, hand] = self.bones.map(|bone| Affine::from_matrix(&unsafe { floats(bone.value()) }));
+        let [upper, fore, hand] = self.0.map(|bone| Affine::from_matrix(&unsafe { floats(bone.value()) }));
         Arm { upper, fore, hand }
     }
 
     pub fn put(&mut self, arm: &Arm) {
-        for (bone, place) in self.bones.iter().zip([&arm.upper, &arm.fore, &arm.hand]) {
+        for (bone, place) in self.0.iter().zip([&arm.upper, &arm.fore, &arm.hand]) {
             // SAFETY: as in `pose`; the bones that hang on these are made after the site.
             unsafe { write_floats(bone.value(), place.matrix()) };
         }
