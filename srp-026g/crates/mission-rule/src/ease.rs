@@ -68,12 +68,9 @@ fn part(value: f32, step: f32, bits: u32) -> u16 {
 /// How far `told` is from `value`, both in steps of `step`, by the nearest of all that `told` can mean.
 fn short_of(told: u16, value: f32, step: f32, bits: u32) -> f32 {
     let span = (1 << bits) as f32 * step;
-    let short = (f32::from(told) * step - value) % span;
-    match short {
-        _ if short > span / 2.0 => short - span,
-        _ if short < -span / 2.0 => short + span,
-        _ => short,
-    }
+    let short = f32::from(told) * step - value;
+    // Not the remainder of floats: the patch has no `fmodf` to link with.
+    short - nearest_whole(short / span) as f32 * span
 }
 
 impl Spot {
