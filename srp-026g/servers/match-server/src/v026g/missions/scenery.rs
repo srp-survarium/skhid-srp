@@ -24,7 +24,7 @@ pub fn rows_of(mission: &Drawn) -> Result<Vec<(Name, Scenery)>, Unfit> {
             continue;
         };
         let kind = mission.shared.props.get(model).and_then(|prop| kind_of(&prop.model));
-        let (point, kind) = row_at(&mission.map, find.place()).zip(kind).ok_or_else(|| Unfit::Find(name.clone()))?;
+        let (point, kind) = row_at(mission, find.place()).zip(kind).ok_or_else(|| Unfit::Find(name.clone()))?;
         let row = Scenery { point, kind, starts_second: false };
         rows.push((name.clone(), row));
     }

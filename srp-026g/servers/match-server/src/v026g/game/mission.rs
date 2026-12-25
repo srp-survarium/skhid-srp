@@ -126,7 +126,7 @@ impl Standing {
 
     /// As a restart puts it back, taken at the story's time `at`. Every field is named: a new one has to be decided here.
     fn as_kept(&self, mission: &Mission, at: StoryTime) -> Standing {
-        let Standing { bodies, orders, stands_at, holders, guards, roll_calls, reliefs, calm } = self;
+        let Standing { bodies, orders, stands_at, holders, guards, roll_calls, reliefs, calm, quarries } = self;
         Standing {
             bodies: bodies.as_kept(),
             orders: orders.clone(),
@@ -136,6 +136,7 @@ impl Standing {
             roll_calls: roll_calls.as_ref().map(|calls| calls.as_kept(mission, at)),
             reliefs: reliefs.clone(),
             calm: calm.clone(),
+            quarries: quarries.as_kept(),
         }
     }
 }
