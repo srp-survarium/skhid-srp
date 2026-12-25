@@ -4,7 +4,7 @@ use mapdata::Vec3;
 
 use super::super::alert::Gap;
 use super::super::foresight::Ground;
-use super::super::foresight::men::{Stand, Ways};
+use super::super::foresight::men::{STEP_MS, Stand, Ways};
 use super::super::foresight::passage::{Goer, Passage, Watcher, Will, steps_for};
 use super::super::plays::follow::players_who_stand;
 use super::super::plays::lead;
@@ -63,7 +63,7 @@ impl Bots {
     }
 
     /// For each of these stops whether these could go there with the guide now.
-    fn gaps_to(&self, view: &MatchView, guide: Place, goers: &[&PlaceView], stops: &[Vec3], ground: &mut Ground) -> Vec<Gap> {
+    pub(in super::super) fn gaps_to(&self, view: &MatchView, guide: Place, goers: &[&PlaceView], stops: &[Vec3], ground: &mut Ground) -> Vec<Gap> {
         let (Some(tactics), Some(guide)) = (self.tactics.as_ref(), view.place(guide)) else {
             return vec![Gap::NotKnownYet; stops.len()];
         };
@@ -90,7 +90,7 @@ impl Bots {
     }
 
     /// Those of these enemies who neither search nor fight, and what each will do in the next steps.
-    fn watchers<'a>(&'a self, view: &'a MatchView, foes: &[&'a PlaceView], steps: usize, ways: &mut Ways) -> Vec<Watcher<'a>> {
+    pub(in super::super) fn watchers<'a>(&'a self, view: &'a MatchView, foes: &[&'a PlaceView], steps: usize, ways: &mut Ways) -> Vec<Watcher<'a>> {
         let foes: Vec<(&'a PlaceView, &'a Bot)> = foes.iter().filter_map(|&foe| Some((foe, self.bots.get(foe.place)?.as_ref()?))).collect();
         let mut groups: Vec<Scope> = Vec::new();
         for (_, foe) in &foes {
@@ -103,7 +103,11 @@ impl Bots {
             let tuning = self.sides.tuning_of(foe.scope());
             let eyes = eyes(foe, self.sides.of(foe.scope()), &tuning.alert)?;
             let stands = ahead.iter().position(|(place, _)| *place == foe.place).map(|k| ahead.swap_remove(k).1);
-            let will = stands.map_or(Will::LookAnywhere, Will::Stand);
+            let will = if self.is_relieved_soon(foe.place, steps as u32 * STEP_MS, view.clock) {
+                Will::Relief
+            } else {
+                stands.map_or(Will::LookAnywhere, Will::Stand)
+            };
             Some(Watcher { man, senses: Senses::by(Some(&eyes), tuning), eyes, will })
         });
         watchers.collect()

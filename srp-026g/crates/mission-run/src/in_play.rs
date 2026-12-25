@@ -93,6 +93,12 @@ impl InPlay {
         Ok((play, due))
     }
 
+    /// For tests: the stage it is in.
+    #[cfg(test)]
+    pub fn stage(&self) -> &Name {
+        &self.run.state().stage
+    }
+
     /// Takes the mission on to the moment of this scene. After its end nothing comes of it.
     pub fn round(&mut self, scene: &Scene) -> Due {
         let had_ended = self.run.state().end.is_some();

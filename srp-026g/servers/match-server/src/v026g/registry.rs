@@ -491,12 +491,16 @@ fn range_roster(players: &[MatchPlayer]) -> bool {
         })
 }
 
+/// The players of a mission's match of this roster.
+fn players_of(roster: &[MatchPlayer]) -> u8 {
+    let players = roster.iter().filter(|player| !player.driven).count();
+    u8::try_from(players).expect("a match has fewer places than a byte can tell")
+}
+
 /// The mission at this difficulty with the men of a match of this roster.
 fn for_match(mission: &Mission, level: MissionLevel, roster: &[MatchPlayer]) -> Result<ForMatch, CreateError> {
-    let players = roster.iter().filter(|player| !player.driven).count();
-    let players = u8::try_from(players).expect("a match has fewer places than a byte can tell");
     let level = mission.head.difficulties.get(usize::from(level.0)).ok_or(CreateError::NoLevel)?;
-    mission.clone().for_match(level, players).map_err(|_| CreateError::NoLevel)
+    mission.clone().for_match(level, players_of(roster)).map_err(|_| CreateError::NoLevel)
 }
 
 /// Which of the mission's people has which place of this roster. Refuses one that is not the mission's: as many players as it is for, on
@@ -524,9 +528,8 @@ fn race_of(played: Played, seed: u32, pool_tier: arms_race::Tier) -> Result<arms
     arms_race::Race::draw(tier, &mut draws(seed)).ok_or(CreateError::NoLadder)
 }
 
-/// What the match with this id has of its mission.
-fn mission_of(match_id: u32, mission: ForMatch, men: MenInPlaces) -> Result<Beyond, CreateError> {
-    let drawn = drawn_for(match_id, mission);
+/// What a match has of the mission that is drawn for it.
+fn mission_of(drawn: Drawn, men: MenInPlaces) -> Result<Beyond, CreateError> {
     let tables = tables_of(&drawn).map_err(CreateError::Unfit)?;
     let tables = tables.of_bodies(men.bodies().filter_map(mission_rule::Place::of_index).collect());
     let numbers = BotNumbers::of(&drawn).map_err(CreateError::Unplayable)?;
@@ -813,6 +816,9 @@ pub struct MatchRegistry {
     pool_race_tier: arms_race::Tier,
     /// The missions that can be played ([`Self::with_missions`]); none unless given.
     missions: Missions,
+    /// TEST ONLY: the trial that a mission's matches are, at its level and with its draws.
+    #[cfg(test)]
+    trial: Option<mission::trial::Trial>,
     /// TEST ONLY: the stations every shooting range of this registry plays, whatever its map (the test data has no
     /// range map). Also in the tests of the crates that enable `test-support`.
     #[cfg(any(test, feature = "test-support"))]
@@ -851,7 +857,34 @@ impl MatchRegistry {
             missions: Missions::default(),
             #[cfg(any(test, feature = "test-support"))]
             test_range_stations: None,
+            #[cfg(test)]
+            trial: None,
         }
+    }
+
+    /// TEST ONLY: a mission's matches are this trial of it.
+    #[cfg(test)]
+    pub(crate) fn with_trial(mut self, trial: mission::trial::Trial) -> Self {
+        self.trial = Some(trial);
+        self
+    }
+
+    /// The mission with the men of a match of this roster, at the room's difficulty. A test's trial names its own.
+    fn for_match(&self, mission: &Mission, level: MissionLevel, roster: &[MatchPlayer]) -> Result<ForMatch, CreateError> {
+        #[cfg(test)]
+        if let Some(trial) = &self.trial {
+            return mission.clone().for_match(&trial.level, players_of(roster)).map_err(|_| CreateError::NoLevel);
+        }
+        for_match(mission, level, roster)
+    }
+
+    /// The mission as the match with this id plays it.
+    fn drawn(&self, match_id: u32, mission: ForMatch) -> Drawn {
+        #[cfg(test)]
+        if let Some(trial) = &self.trial {
+            return mission.draw_for(trial);
+        }
+        drawn_for(match_id, mission)
     }
 
     /// The missions a match of [`MatchKind::Mission`] is one of: that of its map.
@@ -972,7 +1005,7 @@ impl MatchRegistry {
             }
             MatchKind::Mission { level } => {
                 let mission = self.missions.on_map(map.id).ok_or(CreateError::NoMission(map.id))?;
-                let mission = for_match(mission, level, &setup.players)?;
+                let mission = self.for_match(mission, level, &setup.players)?;
                 let men = men_of_roster(&setup.players, &mission)?;
                 let respawn = mission.shared.difficulties[mission.level()].respawn;
                 for player in setup.players.iter_mut().filter(|player| !player.driven) {
@@ -1060,7 +1093,7 @@ impl MatchRegistry {
             Asked::Mission(mission, men) => {
                 // What is drawn for a match is more than judging the folder has tried. A fault in it must not stop the
                 // caller, who serves every other room too.
-                let made = catch_unwind(AssertUnwindSafe(|| mission_of(match_id, mission, men)));
+                let made = catch_unwind(AssertUnwindSafe(|| mission_of(self.drawn(match_id, mission), men)));
                 made.unwrap_or_else(|panic| Err(CreateError::Unplayable(panic_message(&*panic).to_owned())))?
             }
         };

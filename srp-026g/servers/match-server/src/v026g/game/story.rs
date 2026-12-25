@@ -87,6 +87,16 @@ impl Story {
         self.pages.get(&place)
     }
 
+    /// For tests: the mission as this match has it, and the stage it is in. None: the story has not begun, or it is over.
+    #[cfg(test)]
+    pub(super) fn now(&self) -> (&Mission, Option<&Name>) {
+        let stage = match &self.course {
+            Course::Runs { play, .. } => Some(play.stage()),
+            Course::Waits | Course::Ended(_) => None,
+        };
+        (&self.mission, stage)
+    }
+
     /// The panel of the player at this place says a line.
     pub(super) fn panel_says(&mut self, place: usize, line: &str) {
         self.said.push((place, line.to_owned()));
@@ -210,6 +220,12 @@ impl fmt::Display for Unplayable {
 }
 
 impl Game {
+    /// For tests: [`Story::now`] of this match, a mission's.
+    #[cfg(test)]
+    pub(crate) fn story_now(&self) -> (&Mission, Option<&Name>) {
+        self.own.story().expect("the match of a mission").now()
+    }
+
     /// Takes a mission's story on, from the beginning of play to its end. A mission that cannot be played ends its match
     /// without a verdict.
     pub(super) fn play_story(&mut self, now: Instant) {

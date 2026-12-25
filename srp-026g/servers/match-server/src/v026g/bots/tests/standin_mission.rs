@@ -11,8 +11,8 @@
 //! 3. everybody's move, shot and death, as in any match;
 //! 4. the deaths told to the rule.
 //!
-//! What a mission is to have and its rule has not yet: a checkpoint, where the players come back (here they come back where their team
-//! does).
+//! What a mission is to have and its rule has not yet: a checkpoint, where the players come back. Here they come back where they began
+//! ([`MissionRule::players_begin_at`]) or, if nobody said where that is, where their team does.
 
 use std::collections::VecDeque;
 
@@ -61,6 +61,8 @@ pub(crate) struct MissionRule {
     changes: VecDeque<(u32, Place, Change)>,
     /// By place.
     presence: Vec<Presence>,
+    /// Where the players begin, one after another.
+    starts: Vec<Point>,
     /// The values that the server never sends, each with its tick and its lane: a fault of whoever sent it.
     faults: Vec<(u32, Place, Fault)>,
 }
@@ -77,9 +79,20 @@ impl MissionRule {
             state: State::EMPTY,
             lanes: vec![VecDeque::new(); usize::from(PLACES)],
             changes: VecDeque::new(),
+            starts: Vec::new(),
             presence: (0..places).map(|place| if players.contains(&place) { Presence::In } else { Presence::Out }).collect(),
             faults: Vec::new(),
         }
+    }
+
+    pub(crate) fn players_begin_at(&mut self, starts: Vec<Point>) {
+        self.starts = starts;
+    }
+
+    /// Where the player at `place` begins; none for a body.
+    pub(super) fn start_of(&self, place: Place) -> Option<Point> {
+        let is_player = self.state.life(rule_place(place)).is_none();
+        is_player.then(|| self.starts.iter().cycle().nth(place).copied()).flatten()
     }
 
     /// `command` goes out on `lane`, its first value for the tick `first` and one a tick from there. The tick of its last value.
@@ -91,7 +104,7 @@ impl MissionRule {
     }
 
     /// One value on `lane` for `tick`. A game keeps one value a lane and tick, so it comes after all that are on their way there.
-    fn send_value(&mut self, lane: Place, tick: u32, value: Value) {
+    pub(crate) fn send_value(&mut self, lane: Place, tick: u32, value: Value) {
         let values = &mut self.lanes[lane];
         assert!(values.back().is_none_or(|&(last, _)| last < tick), "lane {lane} has a value for {tick} ms or later already");
         values.push_back((tick, value));
@@ -229,6 +242,10 @@ impl Game {
     /// A body's life begins at the point its command named, as the character it named. Whose side it is on is the place's own.
     fn arrive(&mut self, place: Place, point: Point, character: Character) {
         self.bodies[place].heal.kit_next = usize::from(character.kit.get());
+        self.begin_life_at(place, point);
+    }
+
+    pub(super) fn begin_life_at(&mut self, place: Place, point: Point) {
         let at = Vec3::from_array(point.position());
         let floor = self.floor_of_spawn(at, at);
         self.revive(place, floor, point.yaw());
