@@ -26,7 +26,11 @@ impl Bots {
 
     /// The bot at `place` walks to `to` and turns to `yaw`, for its hands to take a door there.
     pub(crate) fn steps_to_door(&mut self, place: Place, to: Vec3, yaw: f32) {
-        self.has_door_work(place, Some(DoorWork::Steps { to, yaw }));
+        let pressed = match self.bots[place].as_ref().and_then(|bot| bot.walking.door_work) {
+            Some(DoorWork::Steps { to: before, pressed, .. }) if before == to => pressed,
+            _ => None,
+        };
+        self.has_door_work(place, Some(DoorWork::Steps { to, yaw, pressed }));
     }
 
     /// The bot at `place`, turned to `yaw`, has its hands at a door until `until` of the match's clock.

@@ -25,24 +25,26 @@ fn hands_at_a_handle_hold_a_man_turn_him_to_the_door_and_keep_his_fire() {
 }
 
 #[test]
-fn a_man_who_is_to_take_a_door_walks_to_his_place_with_the_keys_that_lead_there() {
-    // Looking along +x: ahead is +x, and his left is +z.
-    let yaw = kin::yaw_of([1.0, 0.0]);
-    let mut me = on_the_slab(52.0, yaw, 0.0);
+fn a_man_who_is_to_take_a_door_walks_on_from_far_and_comes_by_single_presses_from_near() {
+    // Looking along +x, at a place so far ahead.
+    let ahead = kin::yaw_of([1.0, 0.0]);
+    let mut me = on_the_slab(52.0, ahead, 0.0);
     let mut bot = Bot::new(1, 0, Side::FIRST, None, &Tuning::default());
-    let pressed = |bot: &mut Bot, me: &PlaceView, x: f32, z: f32| {
-        bot.walking.door_work = Some(DoorWork::Steps { to: me.feet + Vec3::new(x, 0.0, z), yaw });
+    let steps = |bot: &mut Bot, me: &PlaceView, far: f32, clock: u32, pressed: Option<u32>| {
+        bot.walking.door_work = Some(DoorWork::Steps { to: me.feet + Vec3::new(far, 0.0, 0.0), yaw: ahead, pressed });
         let mut decision = Decision { keys: key::SPRINT | key::CROUCH | key::FIRE, turn: (0.0, 0.0) };
-        work(bot, me, 0, &mut decision);
-        decision.keys
+        work(bot, me, clock, &mut decision);
+        (decision.keys, decision.turn.0)
     };
-    assert_eq!(pressed(&mut bot, &me, 1.0, 0.0), key::FORWARD);
-    assert_eq!(pressed(&mut bot, &me, -1.0, 0.0), key::BACK);
-    assert_eq!(pressed(&mut bot, &me, 0.0, -1.0), key::RIGHT);
-    assert_eq!(pressed(&mut bot, &me, 1.0, 1.0), key::FORWARD | key::LEFT);
-    assert_eq!(pressed(&mut bot, &me, 0.01, -0.01), 0, "he is there");
-    // At 1 m/s his stop takes him 0.125 m on.
-    me.velocity = [1.0, 0.0];
-    assert_eq!(pressed(&mut bot, &me, 0.12, 0.0), 0, "he comes to rest there as he is");
-    assert_eq!(pressed(&mut bot, &me, 0.0, 0.0), key::BACK, "he would go past it");
+    me.velocity = [3.7, 0.0];
+    assert_eq!(steps(&mut bot, &me, 2.0, 1_000, Some(950)), (key::FORWARD, 0.0));
+    assert_eq!(steps(&mut bot, &me, 0.5, 1_000, Some(950)), (0, 0.0), "he lets the walk run out");
+    me.velocity = [0.0, 0.0];
+    assert_eq!(steps(&mut bot, &me, TAP_M, 1_000, Some(950)), (0, 0.0), "his press has not run out yet");
+    assert_eq!(steps(&mut bot, &me, TAP_M, 1_000, Some(500)), (key::FORWARD, 0.0));
+    assert!(matches!(bot.walking.door_work, Some(DoorWork::Steps { pressed: Some(1_000), .. })));
+    // Less than a press is left: he turns aside of it first, and presses when he looks there.
+    let (keys, turn) = steps(&mut bot, &me, 0.1, 1_000, None);
+    assert!(keys == 0 && turn.abs() == TURN_RAD_PER_S * kin::TICK_S, "{keys} {turn}");
+    assert_eq!(steps(&mut bot, &me, 0.02, 1_000, None), (0, 0.0), "he is there");
 }

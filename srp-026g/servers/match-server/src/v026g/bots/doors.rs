@@ -52,8 +52,9 @@ impl BotDoor {
 /// What a man's hands have to do with a door.
 #[derive(Clone, Copy, Debug)]
 pub(super) enum DoorWork {
-    /// He walks to the place from which they take the leaf, and turns to `yaw` there.
-    Steps { to: Vec3, yaw: f32 },
+    /// He walks to the place from which they take the leaf, and turns to `yaw` there. `pressed`: when he last pressed
+    /// a key of that way.
+    Steps { to: Vec3, yaw: f32, pressed: Option<u32> },
     /// They are at it until `until` of the match's clock, while he faces `yaw`.
     Works { yaw: f32, until: u32 },
 }
