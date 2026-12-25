@@ -86,11 +86,11 @@ pub fn motion_clips(thread: &Thread) -> ClipSlots {
     MISSION.with(thread, |mission| mission.as_ref().map(|mission| mission.tables.motion_clips()).unwrap_or_default())
 }
 
-/// What the calm body at `place` plays of his motion at `time`.
-pub fn motion(thread: &Thread, place: Place, time: GameTime) -> Option<Playing> {
+/// What the calm body at `place` plays of his motion at `time`, its clip picked `ahead` ms before it is seen.
+pub fn motion(thread: &Thread, place: Place, time: GameTime, ahead: u32) -> Option<Playing> {
     MISSION.with(thread, |mission| {
         let Mission { tables, rule } = mission.as_ref()?;
-        rule.motion(tables, place, time.0)
+        rule.motion(tables, place, time.0, ahead)
     })
 }
 

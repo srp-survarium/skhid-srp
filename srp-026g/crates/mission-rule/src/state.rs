@@ -249,7 +249,7 @@ impl State {
                 if body.calm.is_none() {
                     return Err(Fault::NotCalm);
                 }
-                let is_played = |told| plays(tables, told, now).is_some();
+                let is_played = |told| plays(tables, told, now, 0).is_some();
                 body.told = match (motion, body.told) {
                     // what is still played goes on, so a command that comes again changes nothing
                     (Some(row), Some(told @ Told::Plays { motion, .. })) if row == motion && is_played(told) => Some(told),
@@ -383,10 +383,11 @@ impl State {
         self.body(place).filter(|body| !body.held)?.calm
     }
 
-    /// What the body at `place` plays of his motion at the time `now`: a man who is not dead and calm.
-    pub fn motion(&self, tables: &Tables, place: Place, now: u32) -> Option<Playing> {
+    /// What the body at `place` plays of his motion at the time `now`: a man who is not dead and calm. The clip is
+    /// the one for `ahead` ms later, the left hand's place the one at `now`.
+    pub fn motion(&self, tables: &Tables, place: Place, now: u32, ahead: u32) -> Option<Playing> {
         let body = self.body(place).filter(|body| body.calm.is_some() && !body.held)?;
-        plays(tables, body.told?, now)
+        plays(tables, body.told?, now, ahead)
     }
 
     /// The motion that the body at `place` was told last, whether it is over or not.
@@ -483,6 +484,6 @@ impl State {
 }
 
 /// The clip that is played at `now` of what a man was `told`.
-fn plays(tables: &Tables, told: Told, now: u32) -> Option<Playing> {
-    tables.motion(told.motion())?.playing(told, now)
+fn plays(tables: &Tables, told: Told, now: u32, ahead: u32) -> Option<Playing> {
+    tables.motion(told.motion())?.playing(told, now, ahead)
 }

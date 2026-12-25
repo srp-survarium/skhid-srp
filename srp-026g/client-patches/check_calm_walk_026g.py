@@ -74,7 +74,8 @@ ONCE_MS = 1500
 HALTS, SITS, WAVES, SQUATS = range(4)
 HALT, SIT, SQUAT = SLOTS, 3, CROUCH      # their clips' slots
 LEFT_FREE, OF_A_CROUCHED_MAN = 8, 2
-ROWS = b"".join(struct.pack("<3BH3B", what, slot, 0xFF, ms, 0xFF, 0, 0)
+# (its last four bytes: a free hand's two times, none)
+ROWS = b"".join(struct.pack("<3BH3B4x", what, slot, 0xFF, ms, 0xFF, 0, 0)
                 for what, slot, ms in ((0, HALT, ONCE_MS), (4, SIT, 0), (4 | LEFT_FREE, SIT, 0),
                                        (4 | OF_A_CROUCHED_MAN, SQUAT, 0)))
 MISSION = rule.mission(1, 1, motions=ROWS)
