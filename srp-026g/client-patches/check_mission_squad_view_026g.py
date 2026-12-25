@@ -45,6 +45,7 @@ KILL_ONESELF, SUICIDE = 0x1F, squad.GIVE_UP
 TIME, NEWEST = respawn.CORE + 0x18FC0, respawn.CORE + 0x18FC4
 FIGHT_ENDED = 0x14, 0x40
 GFX_STRING = 6
+WHOLE = 30_000                           # how long a fallen player has
 CALLS = {f"root.mission_{call}": call for call in ("down", "help", "helping", "giving_up", "mate", "seconds_unit")}
 
 
@@ -196,13 +197,13 @@ def his_own_screen(exe):
     match = Match(exe, FALLEN)
     assert match.game.looks_on() == []
     match.he_falls()
-    assert match.shows() == ([("down", 30_000)], [])
+    assert match.shows() == ([("down", 30_000, WHOLE)], [])
     assert match.game.looks_on() == ["outside"] and match.game.looks_on() == []
     match.game.holds(MATE, squad.USE)
     match.step(rule.TICK_MS + 2_500)
-    assert match.shows() == ([("down", 28_000), ("helping", MATE, 0.5)], [])
+    assert match.shows() == ([("down", 28_000, WHOLE), ("helping", MATE, 0.5)], [])
     match.step(2_500)
-    assert match.shows() == ([("down", -1), ("helping", -1, 0)], [])
+    assert match.shows() == ([("down", -1, WHOLE), ("helping", -1, 0)], [])
     assert match.game.looks_on() == [], "he still gets up"
     match.step(squad.RISE)
     assert match.game.looks_on() == ["his own"] and match.game.looks_on() == []
@@ -229,7 +230,7 @@ def after_the_fight(exe):
     match.he_falls()
     match.shows()
     match.is_over()
-    assert match.shows() == ([("down", -2)], []), "he lies, and his time has no end"
+    assert match.shows() == ([("down", -2, WHOLE)], []), "he lies, and his time has no end"
     match.step(squad.DOWN)
     assert match.shows() == ([], [])
     assert match.game.input_after(16, True) == match.game.input_after(2_000, True) == 0

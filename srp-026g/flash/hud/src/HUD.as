@@ -1872,10 +1872,10 @@ package
       }
 
       // The squad's fallen, as the game tells them in a mission (each on a change): the player himself lies with
-      // `ms` left, -1 he does not.
-      public function mission_down(ms:int) : void
+      // `ms` left of the `whole` that a fallen player has, -1 he does not.
+      public function mission_down(ms:int, whole:int) : void
       {
-         this.mission.down(ms);
+         this.mission.down(ms,whole);
       }
 
       // Whom he could help up, -1 nobody; `medkit`: 0 neither has one, 1 the fallen player's would be taken, 2 his own.

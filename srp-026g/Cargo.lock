@@ -195,6 +195,9 @@ dependencies = [
 [[package]]
 name = "calm-walk"
 version = "0.1.0"
+dependencies = [
+ "mission-rule",
+]
 
 [[package]]
 name = "catch-battery-rule"

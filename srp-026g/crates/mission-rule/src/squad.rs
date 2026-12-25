@@ -53,6 +53,15 @@ pub struct Alive {
     pub medkit: bool,
 }
 
+/// Whose medkit a help would take: the fallen player's own first, else the helper's.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Medkit {
+    /// Neither has one, so no help begins.
+    Nobodys,
+    TheFallens,
+    TheHelpers,
+}
+
 /// How a player of the squad is.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Stance {
@@ -142,7 +151,31 @@ impl Squad {
     }
 }
 
+impl Squad {
+    /// Whether the player at `by`, who is as `helper` says, could help up the one at `fallen` if he looked at him and held
+    /// the use key: he is on his feet, the other lies, and he is near him. Whose medkit that would take.
+    fn could_help(&self, by: Place, helper: &Alive, fallen: Place, lies: &Alive) -> Option<Medkit> {
+        let stance = |place: Place| self.stances[usize::from(place.get())];
+        let could = stance(by) == Stance::Stands
+            && !helper.hit_dead
+            && matches!(stance(fallen), Stance::Down { .. })
+            && in_reach(helper.feet, lies.feet);
+        let medkit = match (lies.medkit, helper.medkit) {
+            (true, _) => Medkit::TheFallens,
+            (false, true) => Medkit::TheHelpers,
+            (false, false) => Medkit::Nobodys,
+        };
+        could.then_some(medkit)
+    }
+}
+
 impl State {
+    /// Whether the player at `by` could help up the one at `fallen` if he looked at him and held the use key, and whose
+    /// medkit that would take. The step asks the same before it lets him.
+    pub fn could_help(&self, by: Place, helper: &Alive, fallen: Place, lies: &Alive) -> Option<Medkit> {
+        self.squad.could_help(by, helper, fallen, lies)
+    }
+
     pub fn stance(&self, place: Place) -> Stance {
         self.squad.stances[usize::from(place.get())]
     }
@@ -261,11 +294,16 @@ impl Picture {
 
     /// A fallen player's step: the help goes on, begins or breaks off, and his time runs.
     fn lying(&self, fallen: Place, since: u32, help: Option<Help>, spent: &mut Places) -> (Stance, Option<Act>) {
-        if let Some(help) = help.filter(|help| self.helps(help.by, fallen)) {
+        if let Some((help, medkit)) = help.and_then(|help| Some((help, self.helps(help.by, fallen)?))) {
             if self.now.saturating_sub(help.since) < HELP_MS {
                 return (Stance::Down { since, help: Some(help) }, None);
             }
-            if let Some(whose) = self.pays(help.by, fallen) {
+            let whose = match medkit {
+                Medkit::Nobodys => None,
+                Medkit::TheFallens => Some(fallen),
+                Medkit::TheHelpers => Some(help.by),
+            };
+            if let Some(whose) = whose {
                 spent.put(whose);
                 return (Stance::Rising { since: self.now }, Some(Act::Rise));
             }
@@ -273,7 +311,7 @@ impl Picture {
         // No help runs: another who holds the key begins one, also in the step in which the last one broke off.
         let next = (0..PLACES)
             .filter_map(Place::new)
-            .find(|&by| self.helps(by, fallen) && self.pays(by, fallen).is_some())
+            .find(|&by| self.helps(by, fallen).is_some_and(|medkit| medkit != Medkit::Nobodys))
             .map(|by| Help { by, since: self.now });
         let late = self.now.saturating_sub(since) >= DOWN_MS && !self.fight_over;
         match next {
@@ -302,22 +340,12 @@ impl Picture {
         }
     }
 
-    /// Whether the player at `by` helps the one at `fallen` at this step.
-    fn helps(&self, by: Place, fallen: Place) -> bool {
-        let on_his_feet = matches!(self.before.stances[usize::from(by.get())], Stance::Stands);
-        let lies = self.players[usize::from(fallen.get())];
-        self.stands(by).zip(lies).is_some_and(|(helper, lies)| {
-            on_his_feet
-                && !self.before.hit.contains(by)
-                && helper.uses == Some(fallen)
-                && in_reach(helper.feet, lies.feet)
-        })
-    }
-
-    /// Whose medkit a help of `by` for `fallen` takes: the fallen player's own first, else the helper's.
-    fn pays(&self, by: Place, fallen: Place) -> Option<Place> {
-        let has = |place: &Place| self.players[usize::from(place.get())].is_some_and(|alive| alive.medkit);
-        [fallen, by].into_iter().find(has)
+    /// Whose medkit the player at `by` helps the one at `fallen` with at this step; none if he does not.
+    fn helps(&self, by: Place, fallen: Place) -> Option<Medkit> {
+        let there = |place: Place| self.players[usize::from(place.get())].as_ref();
+        let (helper, lies) = there(by).zip(there(fallen))?;
+        let does = helper.uses == Some(fallen) && !self.before.hit.contains(by);
+        self.before.could_help(by, helper, fallen, lies).filter(|_| does)
     }
 }
 

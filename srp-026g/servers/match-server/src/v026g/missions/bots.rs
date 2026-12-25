@@ -214,8 +214,8 @@ pub(crate) fn beside_post(mission: &Mission, post: &Post, footing: Footing, man:
 pub(crate) fn stops_of<'a>(map: &'a Map, post: &'a Post) -> impl Iterator<Item = Vec3> + 'a {
     let points: Vec<&Name> = match &post.place {
         PostPlace::Point(point) => vec![point],
-        PostPlace::Route(route) => {
-            let legs = map.routes[drawn_route(route)].way.iter();
+        PostPlace::Route(routes) => {
+            let legs = map.routes[drawn_route(routes)].way.iter();
             legs.flat_map(|leg| match leg {
                 Leg::Stop(stop) => vec![&stop.at],
                 Leg::Fork(ways) => ways.values().flatten().map(|stop| &stop.at).collect(),
