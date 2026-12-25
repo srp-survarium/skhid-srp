@@ -10,9 +10,9 @@ fn name(word: &str) -> Name {
 /// The kept mission with points `near` and `far` of one spot and ten metres from it.
 fn mission() -> Mission {
     let mut mission = kept_mission();
-    let point = mission.map.points.values().next().unwrap().clone();
+    let point = *mission.map.points.values().next().unwrap();
     for (word, x) in [("here", 0.0), ("near", 0.4), ("far", 10.0)] {
-        let mut one = point.clone();
+        let mut one = point;
         one.position = Position { x, y: 0.0, z: 0.0 };
         mission.map.points.insert(name(word), one);
     }
