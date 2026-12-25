@@ -49,6 +49,8 @@ pub(crate) enum GroupEvent {
     Fell { man: Place, to: Shot },
     /// Trouble elsewhere, over the radio: another group is raised, or gives no answer.
     Radio,
+    /// A man of it did not come where a mate waited for him.
+    Missed(Place),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -133,6 +135,10 @@ impl Group {
             // His group goes on reckoning with him until a mate says that he is gone.
             GroupEvent::Fell { man: _, to: Shot::Quiet } => {}
             GroupEvent::Radio => self.at_least(Guard::WARY_FOR_GOOD),
+            GroupEvent::Missed(man) => {
+                self.learns(man, Known::Missed);
+                self.at_least(Guard::WARY_FOR_GOOD);
+            }
         }
         self.highest = self.highest.max(self.alarm.level());
     }
@@ -161,9 +167,9 @@ impl Group {
         who_goes(men.saturating_sub(looking), hands)
     }
 
-    /// Who of `hands` goes after a silent group: one man.
-    pub(crate) fn sends_one(&self, hands: &[Hand]) -> Option<Place> {
-        who_goes(1, hands).first().copied()
+    /// Who of `hands` goes after those of whom nothing is heard: `count` of them.
+    pub(crate) fn sends_after(&self, count: usize, hands: &[Hand]) -> Vec<Place> {
+        who_goes(count, hands)
     }
 
     /// Whether it counts on `man`: on one who died and whom nobody has found or missed as on any other.

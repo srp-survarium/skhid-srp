@@ -1,3 +1,5 @@
+use mission::cast::Missing;
+
 use super::*;
 use crate::v026g::missions::posts::Stand;
 
@@ -32,19 +34,27 @@ fn camp() -> Posts {
 struct Scene {
     reliefs: Reliefs,
     posts: Posts,
+    /// How the men miss one who does not come.
+    missing: Option<Missing>,
+    /// Whom a holder has missed so far.
+    missed: Vec<Missed>,
 }
 
 impl Scene {
     fn new() -> Scene {
-        Scene { reliefs: gate(), posts: camp() }
+        Scene { reliefs: gate(), posts: camp(), missing: None, missed: Vec::new() }
     }
 
     fn look(&mut self, s: u64, come: bool, troubled: &[usize], dead: &[usize]) -> Vec<usize> {
-        let is_at_ease = |man: usize| !troubled.contains(&man);
+        let is_at_ease = |man: usize| !troubled.contains(&man) && !dead.contains(&man);
         let is_alive = |man: usize| !dead.contains(&man);
         let has_come = |_: usize, _: usize, _: &Name, _: &Name| come;
-        let look = Look { at: Duration::from_secs(s), is_at_ease: &is_at_ease, is_alive: &is_alive, has_come: &has_come };
-        self.reliefs.look(&look, &mut self.posts)
+        let missing = |_: usize| self.missing;
+        let at = Duration::from_secs(s);
+        let look = Look { at, is_at_ease: &is_at_ease, is_alive: &is_alive, has_come: &has_come, missing: &missing };
+        let looked = self.reliefs.look(&look, &mut self.posts);
+        self.missed.extend(looked.missed);
+        looked.changed
     }
 
     /// Who holds the gate and the fire, and who is on his way to the gate.
@@ -55,7 +65,17 @@ impl Scene {
 
     /// The man from the fire is on his way.
     fn walking() -> Scene {
+        Scene::sets_out(Scene::new())
+    }
+
+    /// As [`Scene::walking`], with men who miss one who does not come after twenty seconds and send two to look.
+    fn walking_counted() -> Scene {
         let mut scene = Scene::new();
+        scene.missing = Some(Missing { after: Span { low: 20.0, high: 20.0 }, send: 2 });
+        Scene::sets_out(scene)
+    }
+
+    fn sets_out(mut scene: Scene) -> Scene {
         assert!(scene.look(70, false, &[], &[]).is_empty());
         assert_eq!(scene.look(100, false, &[], &[]), [FIRE]);
         scene
@@ -145,4 +165,34 @@ fn a_relief_is_off_when_the_places_at_the_site_change_under_it() {
     let _ = camp.take(&[(YARD, Stand::At(name("gate"))), (GATE, Stand::At(name("yard")))]);
     assert_eq!(scene.look(101, true, &[], &[]), [FIRE]);
     assert_eq!(scene.told(), [Some(YARD), Some(FIRE), None]);
+}
+
+#[test]
+fn a_holder_misses_the_one_who_does_not_come_in_time_and_sends_to_his_post() {
+    let mut scene = Scene::walking_counted();
+    assert!(scene.look(119, false, &[], &[]).is_empty() && scene.missed.is_empty());
+    assert_eq!(scene.look(120, false, &[], &[]), [FIRE]);
+    let missed = Missed { by: GATE, mate: FIRE, site: name("camp"), from: name("fire"), send: 2 };
+    assert_eq!((scene.missed.as_slice(), scene.told()), ([missed].as_slice(), [Some(GATE), Some(FIRE), None]));
+}
+
+/// The match says nothing of a man killed unseen: who waits for him knows only that he does not come.
+#[test]
+fn a_man_killed_on_his_way_is_waited_for_until_he_is_missed() {
+    let mut scene = Scene::walking_counted();
+    assert!(scene.look(110, true, &[], &[FIRE]).is_empty());
+    assert_eq!(scene.look(120, true, &[], &[FIRE]), [FIRE]);
+    assert_eq!(scene.missed.len(), 1);
+}
+
+#[test]
+fn nobody_is_missed_where_the_holder_knows_of_trouble_or_nobody_counts_the_time() {
+    let mut troubled = Scene::walking_counted();
+    assert_eq!(troubled.look(120, false, &[GATE], &[]), [FIRE]);
+    assert!(troubled.missed.is_empty());
+
+    let mut uncounted = Scene::walking();
+    assert!(uncounted.look(219, false, &[], &[]).is_empty());
+    assert_eq!(uncounted.look(220, false, &[], &[]), [FIRE]);
+    assert!(uncounted.missed.is_empty());
 }

@@ -669,6 +669,20 @@ fn one_man_goes_after_a_group_that_does_not_answer() {
     }
 }
 
+/// The one who was to relieve the guard does not come. The mate goes where he would have come from while the guard stays, the one who did
+/// not come is missed, and the guard is wary from then on.
+#[test]
+fn a_man_goes_to_look_for_a_mate_who_does_not_come() {
+    const PLACE: [f32; 2] = [10.0, 30.0];
+    let mut game = Setup::with_nobody_about().begins();
+    game.until(2_000);
+    game.bots.misses_a_mate(GUARD, FAR, at(PLACE), 1, game.clock);
+    assert_eq!(game.known(FAR), Some(Known::Missed));
+    let [mate_m, guard_m] = game.goes_m([MATE, GUARD], 9_000);
+    assert!(mate_m > 6.0 && guard_m < 1.5, "{mate_m} m and {guard_m} m");
+    assert_eq!(game.level(GUARD), Alert::Wary);
+}
+
 /// He hears a noise on his way, looks into that, and goes on to where he was sent.
 #[test]
 fn a_noise_does_not_take_a_man_off_the_road() {
