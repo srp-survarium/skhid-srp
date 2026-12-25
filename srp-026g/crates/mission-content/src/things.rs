@@ -6,7 +6,7 @@ pub(crate) mod tests;
 use std::collections::{BTreeMap, BTreeSet};
 
 use mission::things::{Carried, Stash, Target, Trap};
-use mission::words::{ShownHow, ThingKind};
+use mission::words::ThingKind;
 use mission::{Name, Seconds};
 
 use crate::Fault;

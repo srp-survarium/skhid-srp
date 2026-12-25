@@ -2,7 +2,8 @@
 
 use mission::words::{
     Alarm, Armour, BarePart, Bark, Base, BodyPart, Bracket, Caption, Formation, Gun, How, HumanEvent, OnDead,
-    OnFight, OnOff, OpensFire, PlayerWord, PostKind, PropKind, Relation, Rest, Role, ShownHow, SkillFrom, TaskVerb,
+    OnFight, OnOff, OpensFire, PlayerWord, PostKind, PropKind, Relation, RevealHow, Rest, Role, ShownHow, SkillFrom,
+    TaskVerb,
     TestResult, ThingKind, Word,
 };
 use mission::{Degrees, Metres, Name, Seconds, Span, Text};
@@ -234,5 +235,5 @@ macro_rules! read_words_of_a_mission {
 
 read_words_of_a_mission! {
     Alarm Armour Bark Base BodyPart Bracket Caption Formation Gun How HumanEvent OnDead OnFight OnOff OpensFire
-    PlayerWord PostKind PropKind Relation Rest Role ShownHow SkillFrom TaskVerb TestResult ThingKind
+    PlayerWord PostKind PropKind Relation RevealHow Rest Role ShownHow SkillFrom TaskVerb TestResult ThingKind
 }

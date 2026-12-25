@@ -32,7 +32,8 @@ pub(super) fn faults(sources: &Sources) -> Vec<FileFault> {
         faults.push(file.fault(line.node.line, Breach::Reveal(slip)));
     }
     for file in sources.own_files() {
-        let reveals = file.checked.lines().deep().filter(|line| line.step() == Some(StepKind::Reveal));
+        let reveals = file.checked.lines().deep().into_iter();
+        let reveals = reveals.filter(|line| line.step() == Some(StepKind::Reveal));
         for line in reveals {
             let thing: Name = line.one("t");
             let is_said = line.at_most_one::<Metres>("within").is_some();

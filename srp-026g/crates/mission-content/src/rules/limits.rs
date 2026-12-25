@@ -41,7 +41,8 @@ pub(super) fn faults(sources: &Sources) -> Vec<FileFault> {
     faults
 }
 
-/// A pin is of a place: however often it is pinned, it is one. A marker sets one, and a thing whose place is known has one.
+/// A pin is of a place: however often it is pinned, it is one. A marker sets one, and a thing whose place is known
+/// has one.
 fn pins_without_room(sources: &Sources) -> Option<FileFault> {
     let mut places = BTreeSet::new();
     let mut first_without = None;
@@ -67,7 +68,8 @@ fn pinned(sources: &Sources) -> impl Iterator<Item = (&File, u32, String)> {
     let exact = sources.things().filter(|(_, line)| line.at_most_one::<ShownHow>("shown") == Some(ShownHow::Exact));
     let exact = exact.map(|(file, line)| (file, line.node.line, line.one::<Name>("id").to_string()));
     let revealed = sources.own_files().flat_map(|file| {
-        let lines = file.checked.lines().deep().filter(|line| line.step() == Some(StepKind::Reveal));
+        let lines = file.checked.lines().deep().into_iter();
+        let lines = lines.filter(|line| line.step() == Some(StepKind::Reveal));
         let exact = lines.filter(|line| line.one::<RevealHow>("how") == RevealHow::Exact);
         exact.map(move |line| (file, line.node.line, line.one::<Name>("t").to_string()))
     });
