@@ -1,4 +1,5 @@
-//! What is drawn when a match begins: one option of each variant, the posts of each camp that are manned, and the way of each patrol.
+//! What is drawn when a match begins: one option of each variant, the posts of each camp that are manned, the way of each patrol,
+//! and the place of each thing.
 
 mod camps;
 #[cfg(test)]
@@ -26,6 +27,7 @@ pub enum Draw {
     Options,
     Posts,
     Routes,
+    Places,
 }
 
 /// The way that a patrol or a post's walk was drawn. Who asks has a drawn mission, where `routes` has no more than that one.
@@ -46,6 +48,12 @@ impl ForMatch {
         // The site of a group, or its route, may hang on an option.
         camps::draw_posts(&mut drawn.mission, &mut |all| below(Draw::Posts, all));
         camps::draw_routes(&mut drawn.mission, &mut |all| below(Draw::Routes, all));
+        for thing in drawn.mission.carried.values_mut() {
+            let places = thing.at.iter().map(|_| 1);
+            let place = one_of(places, &mut |all| below(Draw::Places, all));
+            let place = place.expect("a thing has a place");
+            thing.at = vec![thing.at.swap_remove(place)];
+        }
         drawn
     }
 }
