@@ -434,6 +434,8 @@ impl People {
     /// command that lays the thing as it was.
     pub(super) fn put_back(&mut self, standing: Standing, thing: Option<KeptThing>, group: &Name, nth: u8, now: Instant) -> Option<Command> {
         self.standing = standing;
+        // The last run's steps are no one's way in this one.
+        self.in_steps = InSteps::of(&self.mission);
         let points = self.mission.map.respawn_groups.get(group).cloned().unwrap_or_default();
         let goes_along = |orders: &Orders| matches!(orders.order(), Some(Order::Follow { .. } | Order::Walk { led: Some(_), .. }));
         let friends = self.standing.orders.iter().enumerate().filter(|(_, orders)| goes_along(orders));
