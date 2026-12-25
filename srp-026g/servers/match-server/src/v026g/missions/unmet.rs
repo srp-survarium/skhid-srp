@@ -350,6 +350,7 @@ pub(super) fn without_effect(mission: &Mission) -> Vec<&'static str> {
         (!shared.barks.is_empty(), "the words and voices of the short lines"),
         (talks_of_a_fight(mission), "the talks' `on-fight`"),
         (goes_by_a_trail(mission), "the order `carry`'s `trail=`: he goes by its `fallback=`"),
+        (moves_at_a_use(mission), "the `motion=` of a use: its player keeps his gun and his body plays nothing"),
     ];
     let said = said.into_iter().filter(|(is_said, _)| *is_said);
     said.map(|(_, what)| what).collect()
@@ -369,6 +370,14 @@ impl fmt::Display for Layer {
             Layer::Track(name) => write!(f, "track '{name}'"),
         }
     }
+}
+
+/// Whether a use has its player make a motion: no motion is made for a player's body.
+fn moves_at_a_use(mission: &Mission) -> bool {
+    let chapters = mission.chapters.values().flat_map(|chapter| &chapter.rules);
+    let stages = mission.stages.values().flat_map(|stage| &stage.rules);
+    let tracks = mission.tracks.values().flat_map(|track| &track.rules);
+    chapters.chain(stages).chain(tracks).any(|rule| rule.motion.is_some())
 }
 
 /// Whether an order to carry has its man go in a player's steps: nobody here keeps them.

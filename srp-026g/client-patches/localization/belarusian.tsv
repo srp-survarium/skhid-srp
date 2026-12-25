@@ -4485,6 +4485,8 @@ st_srp_hud_language	be
 st_srp_hud_mate_down	не можа ўстаць!
 st_srp_hud_mates_down	%1$s і %2$s не могуць устаць!
 st_srp_hud_metres	м
+st_srp_hud_mission_found	Знойдзена: %1$s
+st_srp_hud_mission_search_papers	Прагледзець паперы
 st_srp_hud_mute_hide	Схаваць чат
 st_srp_hud_mute_mask	Паказваць чат як <muted>
 st_srp_hud_mute_not_sent	Не адпраўлена

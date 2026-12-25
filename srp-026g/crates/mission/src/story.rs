@@ -107,6 +107,10 @@ pub struct Rule {
     pub on: Event,
     /// What players read where a use calls the rule. None: the word that the panel has for a man, a thing or a crate.
     pub prompt: Option<Text>,
+    /// A key or a document that the squad has to have found, or the use that calls the rule does not happen.
+    pub needs: Option<Name>,
+    /// The motion of the player who holds the key for that use; None: he holds it as he is.
+    pub motion: Option<Name>,
     pub only_if: Option<Condition>,
     pub fires: Fires,
     pub steps: Vec<Step>,
@@ -207,7 +211,7 @@ pub enum Happening {
     Dropped(Name),
     /// The thing is put down for good; `by`: by one of these.
     Delivered { thing: Name, by: Option<Who> },
-    /// A player has found this stash. The story makes it of the use that searches it; the match never says it.
+    /// A player has found this stash, document or key. The story makes it of the use that takes it; the match never says it.
     Found(Name),
 }
 
@@ -426,12 +430,16 @@ impl Asks for Rule {
             line: _,
             on,
             prompt,
+            needs,
+            motion,
             only_if,
             fires: _,
             steps,
         } = self;
         on.asks(each);
         prompt.asks(each);
+        all(NameKind::Thing, needs, each);
+        all(NameKind::Work, motion, each);
         only_if.asks(each);
         steps.asks(each);
     }

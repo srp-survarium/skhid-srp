@@ -1,5 +1,5 @@
 //! What is drawn when a match begins: one option of each variant, the posts of each camp that are manned, the way of each patrol,
-//! and the place of each carried thing and of each stash.
+//! and the place of each carried thing and of each thing that is found.
 
 mod camps;
 #[cfg(test)]
@@ -83,10 +83,12 @@ impl ForMatch {
             let place = place.expect("a thing has a place");
             thing.at = vec![thing.at.swap_remove(place)];
         }
-        for stash in drawn.mission.stashes.values_mut() {
-            let points = i64::try_from(stash.at.len()).expect("a line holds a short list");
-            let at = usize::try_from(below(Draw::Stashes, points)).expect("a number from 0 up to the one asked with");
-            stash.at = vec![stash.at.swap_remove(at)];
+        for find in drawn.mission.finds.values_mut() {
+            // The stashes have numbers of their own.
+            let draw = if find.is_stash() { Draw::Stashes } else { Draw::Places };
+            let points = i64::try_from(find.at.len()).expect("a line holds a short list");
+            let at = usize::try_from(below(draw, points)).expect("a number from 0 up to the one asked with");
+            find.at = vec![find.at.swap_remove(at)];
         }
         drawn
     }

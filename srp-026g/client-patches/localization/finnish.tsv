@@ -4485,6 +4485,8 @@ st_srp_hud_language	fi
 st_srp_hud_mate_down	ei pääse ylös!
 st_srp_hud_mates_down	%1$s ja %2$s eivät pääse ylös!
 st_srp_hud_metres	m
+st_srp_hud_mission_found	Löytyi: %1$s
+st_srp_hud_mission_search_papers	Tutki paperit
 st_srp_hud_mute_hide	Piilota chat
 st_srp_hud_mute_mask	Näytä chat muodossa <muted>
 st_srp_hud_mute_not_sent	Ei lähetetty

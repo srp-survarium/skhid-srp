@@ -68,8 +68,8 @@ pub struct Run {
     state: State,
     /// Where the use key mends each target that can be mended: its point.
     mended_at: BTreeMap<Name, Spot>,
-    /// Every stash of the mission as something to use, in the order of their names.
-    stashes: Vec<Spot>,
+    /// Everything of the mission that is found, as something to use, in the order of their names.
+    finds: Vec<Spot>,
 }
 
 /// The mission has no stage to begin in.
@@ -118,8 +118,8 @@ impl Run {
     fn resumed(mission: Arc<Drawn>, state: State) -> Run {
         let mendable = mission.targets.iter().filter(|(_, target)| target.mend.is_some());
         let mended_at = mendable.map(|(name, target)| (name.clone(), Spot::Point(target.at.clone()))).collect();
-        let stashes = mission.stashes.keys().cloned().map(Spot::Thing).collect();
-        Run { mission, state, mended_at, stashes }
+        let finds = mission.finds.keys().cloned().map(Spot::Thing).collect();
+        Run { mission, state, mended_at, finds }
     }
 
     /// Takes the story on to this time, with what has happened since the last round. After the end nothing comes of it.
@@ -178,7 +178,8 @@ impl Run {
 
     /// Each stash of the mission, in the order of their names, and whether the squad has found it.
     pub fn stashes(&self) -> impl Iterator<Item = (&Name, bool)> {
-        self.mission.stashes.keys().map(|stash| (stash, self.state.found.contains(stash)))
+        let stashes = self.mission.finds.iter().filter(|(_, find)| find.is_stash());
+        stashes.map(|(name, _)| (name, self.state.found.contains(name)))
     }
 
     /// Takes the story back to a checkpoint ([`State::as_kept`]): one restart more is used. [`Run::resume`] goes on from

@@ -14,7 +14,7 @@ use crate::condition::Written;
 use crate::definitions::Definitions;
 use crate::files::{Layer, Part};
 use crate::forms::{EventKind, OrderKind, StepKind, WaveTiming};
-use crate::read::{Given, Lines};
+use crate::read::{Given, Lines, Read};
 use crate::reader::Reader;
 use crate::{Fault, Unfit};
 
@@ -122,17 +122,19 @@ fn rule(reader: &mut Reader, line: Given) -> Option<Rule> {
     Some(Rule {
         line: line.node.line,
         on: on?,
-        prompt: prompt(line.event()),
+        prompt: of_use(line.event(), "prompt"),
+        needs: of_use(line.event(), "needs"),
+        motion: of_use(line.event(), "motion"),
         only_if: only_if.map(|written| reader.condition(&written)),
         fires: fires(line),
         steps,
     })
 }
 
-/// Only a use has one.
-fn prompt(event: Given) -> Option<Text> {
+/// What only a use says.
+fn of_use<T: Read>(event: Given, slot: &str) -> Option<T> {
     match EventKind::of(event.word()) {
-        Some(EventKind::Use) => event.at_most_one("prompt"),
+        Some(EventKind::Use) => event.at_most_one(slot),
         _ => None,
     }
 }
@@ -159,7 +161,6 @@ pub(crate) fn event(reader: &mut Reader, line: Given) -> Option<Event> {
             Event::Happening(Happening::Enter(line.one("enter")))
         }
         EventKind::Use => {
-            reader.not_yet_values(line, &["motion", "needs"]);
             let spot = reader.one(line, "use");
             if let Spot::Crate(_) = spot {
                 let form = Unfit::NotYet("on use=<crate>".to_owned());

@@ -22,7 +22,7 @@ pub struct State {
     pub why_failed: BTreeMap<Name, Text>,
     /// What each target has left; none with no life is ever whole again.
     pub lives: BTreeMap<Name, u8>,
-    /// The stashes that the squad has found.
+    /// The stashes, documents and keys that the squad has found.
     pub(super) found: BTreeSet<Name>,
     /// None while the mission is played.
     pub end: Option<End>,

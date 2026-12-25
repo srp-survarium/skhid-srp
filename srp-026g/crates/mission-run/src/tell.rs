@@ -32,7 +32,9 @@ use std::time::Duration;
 
 use mission::cast::Person;
 use mission::map::Position;
+use mission::motions::UNTIE_WORK;
 use mission::story::Deed;
+use mission::things::Found;
 use mission::words::Bark;
 use mission::{Language, Name, Speaker, Spot, Text};
 use survarium::v026g::lobby::{MissionFacts, panel_language};
@@ -55,13 +57,16 @@ pub(super) use words::{filled_in, reading_time, time_to_read};
 /// A man who is further away, in metres, is heard by radio.
 pub(super) const HEARD_WITHIN: f64 = 20.0;
 
-/// The keys of the game's words for a stash: what its use is called, and what is read when one is found, with a place for
-/// how many are and one for how many there are.
+/// The keys of the game's words for what is found: what the use of a stash and of a document is called, what is read when a
+/// stash is found, with a place for how many are and one for how many there are, and when a key is, with a place for its
+/// name.
 const SEARCH_A_STASH: &str = "st_srp_hud_stash_search";
+const SEARCH_PAPERS: &str = "st_srp_hud_mission_search_papers";
 const STASH_FOUND: &str = "st_srp_hud_stash_found";
+const KEY_FOUND: &str = "st_srp_hud_mission_found";
 
-/// So long it is read that a stash is found.
-const STASH_FOUND_FOR: Duration = Duration::from_secs(3);
+/// So long it is read that something is found.
+const FOUND_FOR: Duration = Duration::from_secs(3);
 
 /// Where the story's people are in the match.
 pub trait Around {
@@ -136,6 +141,8 @@ enum Says {
     Told(Text),
     /// So many of the mission's stashes are found.
     Stashes { found: usize, of: usize },
+    /// The squad has this key.
+    Key(Text),
 }
 
 /// What somebody is just saying.
@@ -306,14 +313,21 @@ impl Teller {
         told
     }
 
-    /// What every panel reads in the round in which a stash is found, where its hint stands. A hint of the story's that
+    /// What every panel reads in the round in which something is found, where its hint stands. A hint of the story's that
     /// comes in the same round takes its place.
-    pub fn finds_a_stash(&mut self, moment: Moment) -> Vec<Told> {
+    pub fn finds(&mut self, thing: &Name, moment: Moment) -> Vec<Told> {
         if moment.run.state().end.is_some() {
             return Vec::new();
         }
-        let found = moment.run.stashes().filter(|&(_, is_found)| is_found).count();
-        let says = Says::Stashes { found, of: moment.run.stashes().count() };
+        let says = match &moment.run.mission().finds[thing].what {
+            Found::Stash => {
+                let found = moment.run.stashes().filter(|&(_, is_found)| is_found).count();
+                Says::Stashes { found, of: moment.run.stashes().count() }
+            }
+            Found::Key(named) => Says::Key(named.title.clone()),
+            // Its page stands in Tab.
+            Found::Document { .. } => return Vec::new(),
+        };
         self.hint = Some(Hint { says, given: moment.run.state().time });
         self.to_each(|_, language| self.hint_line(language, moment))
     }
@@ -342,7 +356,11 @@ impl Teller {
             Says::Stashes { found, of } => {
                 let words = game_word(language, STASH_FOUND);
                 let text = words.replace("%1$s", &found.to_string()).replace("%2$s", &of.to_string());
-                (text, seconds_until(hint.given + STASH_FOUND_FOR, moment)?)
+                (text, seconds_until(hint.given + FOUND_FOR, moment)?)
+            }
+            Says::Key(title) => {
+                let text = game_word(language, KEY_FOUND).replace("%1$s", &filled_in(title, language, moment));
+                (text, seconds_until(hint.given + FOUND_FOR, moment)?)
             }
         };
         Some(Line::Hint { seconds, text }.to_string())
@@ -435,21 +453,34 @@ fn prompt_line(to: usize, language: Option<Language>, moment: Moment) -> String 
                 return Some(Line::Prompt { word, hold: None });
             }
         };
+        if let Some(thing) = offered.lacks {
+            let title = &moment.run.mission().finds[thing].named()?.title;
+            let word = Prompt::Needs(filled_in(title, language, moment));
+            return Some(Line::Prompt { word, hold: None });
+        }
         let word = match (offered.prompt, offered.spot) {
             (Some(text), _) => Prompt::Own(filled_in(text, language, moment)),
             (None, _) if offered.mends.is_some() => Prompt::Repair,
+            (None, Spot::Character(_)) if offered.motion.is_some_and(|work| work.as_str() == UNTIE_WORK) => Prompt::Untie,
             (None, Spot::Character(_)) => Prompt::Talk,
-            (None, Spot::Thing(name)) => match moment.run.mission().carried.get(name) {
-                Some(thing) => Prompt::Own(filled_in(thing.title.as_ref()?, language, moment)),
-                // A stash has no words of the mission's: the game's own.
-                None => Prompt::Own(game_word(language, SEARCH_A_STASH).to_owned()),
-            },
+            (None, Spot::Thing(name)) => thing_word(name, language, moment)?,
             (None, Spot::Point(_) | Spot::Crate(_)) => return None,
         };
         let hold = offered.hold.map(|hold| whole_seconds(hold.duration()));
         Some(Line::Prompt { word, hold })
     });
     line.unwrap_or(Line::NoPrompt).to_string()
+}
+
+/// What the use of a thing is called where no rule says it.
+fn thing_word(name: &Name, language: Option<Language>, moment: Moment) -> Option<Prompt> {
+    let mission = moment.run.mission();
+    Some(match mission.finds.get(name).map(|find| &find.what) {
+        Some(Found::Stash) => Prompt::Own(game_word(language, SEARCH_A_STASH).to_owned()),
+        Some(Found::Document { .. }) => Prompt::Own(game_word(language, SEARCH_PAPERS).to_owned()),
+        Some(Found::Key(_)) => Prompt::Take,
+        None => Prompt::Own(filled_in(mission.carried.get(name)?.title.as_ref()?, language, moment)),
+    })
 }
 
 fn time_line(moment: Moment) -> String {

@@ -4485,6 +4485,8 @@ st_srp_hud_language	sr
 st_srp_hud_mate_down	ne može da ustane!
 st_srp_hud_mates_down	%1$s i %2$s ne mogu da ustanu!
 st_srp_hud_metres	m
+st_srp_hud_mission_found	Pronađeno: %1$s
+st_srp_hud_mission_search_papers	Pregledaj papire
 st_srp_hud_mute_hide	Sakrij čet
 st_srp_hud_mute_mask	Prikaži čet kao <muted>
 st_srp_hud_mute_not_sent	Nije poslato

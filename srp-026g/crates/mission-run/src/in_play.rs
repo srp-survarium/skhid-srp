@@ -280,10 +280,10 @@ impl InPlay {
                 gesture: None,
             });
         }
-        // The talk's lines come first: what its speaker calls after it has to find the panel free of it. Then the found stash, before the
+        // The talk's lines come first: what its speaker calls after it has to find the panel free of it. Then what was found, before the
         // story's deeds: a hint of the same round takes its place.
-        if round.found_a_stash {
-            told.extend(self.teller.finds_a_stash(moment));
+        for thing in &round.found {
+            told.extend(self.teller.finds(thing, moment));
         }
         told.extend(self.teller.round(&round.deeds, moment));
         let checkpoint = round.checkpoint.map(|mark| mark.map(|story| self.kept_with(story)));

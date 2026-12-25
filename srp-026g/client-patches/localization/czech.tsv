@@ -4485,6 +4485,8 @@ st_srp_hud_language	cs
 st_srp_hud_mate_down	nemůže vstát!
 st_srp_hud_mates_down	%1$s a %2$s nemohou vstát!
 st_srp_hud_metres	m
+st_srp_hud_mission_found	Nalezeno: %1$s
+st_srp_hud_mission_search_papers	Prohlédnout papíry
 st_srp_hud_mute_hide	Skrýt chat
 st_srp_hud_mute_mask	Zobrazit chat jako <muted>
 st_srp_hud_mute_not_sent	Neodesláno

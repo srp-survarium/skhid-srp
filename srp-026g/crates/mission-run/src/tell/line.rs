@@ -69,8 +69,14 @@ pub(super) enum Prompt {
     Talk,
     /// So has it for what a friend is told.
     Tell(FriendWord),
-    /// And for mending a thing.
+    /// And for mending a thing,
     Repair,
+    /// for untying a man,
+    Untie,
+    /// for taking what lies there,
+    Take,
+    /// and for a use that does not happen until the squad has found what is named here.
+    Needs(String),
     /// The mission's words.
     Own(String),
 }
@@ -133,6 +139,9 @@ impl fmt::Display for Line<'_> {
                     Prompt::Tell(FriendWord::Follow) => write!(f, "U follow {hold}|"),
                     Prompt::Tell(FriendWord::Lead) => write!(f, "U lead {hold}|"),
                     Prompt::Repair => write!(f, "U repair {hold}|"),
+                    Prompt::Untie => write!(f, "U untie {hold}|"),
+                    Prompt::Take => write!(f, "U take {hold}|"),
+                    Prompt::Needs(thing) => write!(f, "U needs {hold}|{thing}"),
                     Prompt::Own(text) => write!(f, "U own {hold}|{text}"),
                 }
             }

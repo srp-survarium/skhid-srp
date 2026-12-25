@@ -301,7 +301,10 @@ impl Before {
             };
             let held = press.up.unwrap_or(now).saturating_sub(press.down);
             used.extend(done(uses, spot, press.down, counted, held));
-            hold = press.up.is_none().then(|| Hold {
+            // A use that lacks something is read and not held: once it is there, the key is pressed anew.
+            let is_locked = !uses.iter().any(|one| one.spot == spot && one.lacks.is_none())
+                && uses.iter().any(|one| one.spot == spot);
+            hold = (press.up.is_none() && !is_locked).then(|| Hold {
                 spot: spot.clone(),
                 counted: held,
             });
@@ -391,7 +394,7 @@ fn done(
     counted: Option<Duration>,
     held: Duration,
 ) -> Vec<Happened> {
-    let here = uses.iter().filter(|one| one.spot == spot);
+    let here = uses.iter().filter(|one| one.spot == spot && one.lacks.is_none());
     let done = here.filter_map(|one| {
         let takes = one.hold.map_or(Duration::ZERO, Seconds::duration);
         let is_new = counted.is_none_or(|counted| takes > counted);
