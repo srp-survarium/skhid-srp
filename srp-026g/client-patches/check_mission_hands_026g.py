@@ -36,7 +36,7 @@ MISSION = rule.mission(1, 1, motions=ROWS)
 # The end of the rule's state: what each place was given to do (the row, since when), then whose guns are put away.
 JOB, JOBS, STOWED = 5, 20 * 5, 3
 WEAPON_SITE, DRAWN, SKIPPED = 0x2477C8, 0x2477CE, 0x2477DF
-RENDERER = 0x31000000
+RENDERER = 0x41000000
 RENDERS = (0x21CD0, 0x21F40, 0x22280)             # the scene's add, remove and update of a model
 
 
