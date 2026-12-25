@@ -21,11 +21,12 @@ use crate::{Fault, Unfit};
 pub(crate) fn objectives(definitions: &mut Definitions) -> BTreeMap<Name, Objective> {
     definitions.told("objectives", "objective", |reader, line| {
         let block = line.block();
-        let mut text = None;
+        let (mut text, mut text_at) = (None, Vec::new());
         for written in block.all("text") {
-            // A text for one drawn place alone: nothing draws a thing's place yet.
-            reader.not_yet_values(written, &["at"]);
-            text = Some(written.one("t"));
+            match written.at_most_one("at") {
+                Some(point) => text_at.push((point, written.one("t"))),
+                None => text = Some(written.one("t")),
+            }
         }
         // The two stand together: a task with one alone is refused before.
         let of = line.at_most_one::<i64>("count").zip(line.at_most_one::<String>("counts"));
@@ -39,6 +40,7 @@ pub(crate) fn objectives(definitions: &mut Definitions) -> BTreeMap<Name, Object
             goal: block.once("goal").one("t"),
             short: block.at_most_once("short").map(|short| short.one("t")),
             text,
+            text_at,
             is_optional: line.flag("optional"),
             is_ticked_at_win: line.has("at-win"),
             count,

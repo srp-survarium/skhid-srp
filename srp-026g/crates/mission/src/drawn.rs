@@ -90,6 +90,7 @@ impl ForMatch {
             let at = usize::try_from(below(draw, points)).expect("a number from 0 up to the one asked with");
             find.at = vec![find.at.swap_remove(at)];
         }
+        drawn.tell_places();
         drawn
     }
 
@@ -121,6 +122,21 @@ fn next(seed: &mut u64) -> u64 {
 }
 
 impl Drawn {
+    /// Gives each task whose texts are told apart by places the one for where its thing lies.
+    fn tell_places(&mut self) {
+        let Mission { objectives, carried, finds, .. } = &mut self.mission;
+        for (name, objective) in objectives {
+            let carried = carried.values().filter(|thing| thing.task.as_ref() == Some(name));
+            let named = finds.values().filter(|find| find.named().and_then(|named| named.task.as_ref()) == Some(name));
+            let lies = carried.map(|thing| &thing.at[0]).chain(named.map(|find| find.place()));
+            let text = lies.flat_map(|at| objective.text_at.iter().filter(move |(point, _)| point == at)).next();
+            if let Some((_, text)) = text {
+                objective.text = Some(text.clone());
+            }
+            objective.text_at.clear();
+        }
+    }
+
     /// With these options, by their variants, and all posts and routes.
     fn with(mission: ForMatch, options: BTreeMap<Name, Name>) -> Drawn {
         let ForMatch { mut mission, level, .. } = mission;

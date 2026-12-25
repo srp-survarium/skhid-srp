@@ -21,6 +21,9 @@ pub struct Objective {
     pub short: Option<Text>,
     /// What it asks, for Tab.
     pub text: Option<Text>,
+    /// The text for a run in which the task's thing lies at that point, so that a hint is true for the place drawn. A
+    /// drawn mission has none: the one of its place is its [`Objective::text`].
+    pub text_at: Vec<(Name, Text)>,
     pub is_optional: bool,
     /// An optional task that is still open at "win" is ticked by it.
     pub is_ticked_at_win: bool,
@@ -365,9 +368,13 @@ pub struct Led {
 
 impl Asks for Objective {
     fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
-        let Objective { order: _, goal, short, text, is_optional: _, is_ticked_at_win: _, count } = self;
+        let Objective { order: _, goal, short, text, text_at, is_optional: _, is_ticked_at_win: _, count } = self;
         goal.asks(each);
         for line in short.iter_mut().chain(text) {
+            line.asks(each);
+        }
+        for (point, line) in text_at {
+            each(NameKind::Point, point);
             line.asks(each);
         }
         if let Some(tally) = count {
