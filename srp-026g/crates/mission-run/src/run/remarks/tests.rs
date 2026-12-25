@@ -101,7 +101,7 @@ fn a_remark_that_warns_of_an_ambush_is_marked_as_such() {
     let mut play = Play::begin(with_a_foe(bell.compiled()));
     let mut tells = Vec::new();
     for (second, area) in [(1, "bank"), (2, "shed")] {
-        play.happens(Duration::from_secs(second), Happening::Enter(name(area)));
+        play.happens(Duration::from_secs(second), Happening::Enter { area: name(area), who: Who::Humans });
         tells.extend(play.round.remarks.iter().map(|said| said.is_tell));
     }
     assert_eq!(tells, [false, true]);
