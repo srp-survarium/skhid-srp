@@ -321,7 +321,7 @@ node | built | order | ambush | a:ambush | | - | Lie in wait at the ambush's pos
 node | built | order | carry |  | thing:thing! to:point trail:area fallback:route | - | Go to the thing and take it, if he does not hold it; his mates go with him. With "to": carry it there and put it down (Artifact Hunt's Bring and Escort). Without "to" he keeps it in his hands through the orders that follow. He may carry it only if the thing names him or his group. With "trail" he comes in a player's steps: round the area to where the first player at the thing came into it, and from there on that player's way. "fallback" is the route he takes when a bot cannot walk that way, or it is lost
 node | proposed | order | search | | area:area! | - | Search the area in rounds
 node | built | order | man | | site:site! | - | Hold the site's posts
-node | built | order | call-help | | at:point! seconds:seconds! | - | One man runs to the radio there and calls for so long. A special job: its task's "done" runs when he has finished
+node | built | order | call-help | | at:point! seconds:seconds! | - | One man runs to the radio there and calls for so long. A special job: its task's "done" runs when he has finished. It stands in a task alone
 node | built | order | look-for-missing | | | - | Go to look for a mate who did not come back, on the way he would have come. A special job
 
 # ---------------------------------------------------------------------------------------------------------
@@ -363,7 +363,7 @@ node | built | cutscene | captions-only | | | steps | The same words as plain ca
 # encounters
 # ---------------------------------------------------------------------------------------------------------
 node | built | encounters | encounter | id:def(encounter) | group:group! | encounter | What a group does, calm and in a fight, as a list of tasks. They are filled from the highest priority down
-node | built | encounter | task | id:def(task) | prio:int! count:int while:cond | task | One task: an order for so many of the group (all who are free, if no count), while its condition holds
+node | built | encounter | task | id:def(task) | prio:int! count:int[1..] while:cond | task | One task: an order for so many of the group (all who are free, if no count), while its condition holds. Of two with the same "prio" the one written first is filled first
 include | built | task | order | A task's order stands in its block
 node | built | task | done | | | steps | What happens when a special job is finished
 node | built | encounter | broken | | while:cond! for:seconds! | - | While this holds, and so long after, the group does not push
@@ -450,6 +450,7 @@ event | built | human       | @human-event        |                        | A p
 # ---------------------------------------------------------------------------------------------------------
 reading | built | alive           | one(group/side) | int[0..] | Members alive. Whoever belongs to the mission from its start is alive from the first second, with or without a body; whom a step brings is alive once he has come in
 reading | built | left            | one(group/side)  | int[0..] | The living, and those of waves and pressures that are ordered and have not come yet
+reading | built | counted         | group            | int[0..] | How many of its men the group itself counts on. Whoever died unseen is one of them until he is found or missed. A group's own encounter asks this: what "alive", "left" and "killed" say of its own men it cannot know
 reading | built | killed          | who              | int[0..] | Members dead; for one character 0 or 1
 reading | built | humans          |                  | int[1..3] | Players in the match
 reading | built | humans-standing |                  | int[0..3] | Players who are neither down nor dead

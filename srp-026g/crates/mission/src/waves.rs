@@ -14,8 +14,8 @@ pub(crate) struct Size {
 }
 
 impl Mission {
-    /// Gives each wave a number from 0 up, in the order of the stages by their names, then of the talks by theirs, and
-    /// in each of them as the steps stand.
+    /// Gives each wave a number from 0 up, in the order of the stages by their names, then of the talks and of the
+    /// encounters by theirs, and in each of them as the steps stand.
     pub fn number_waves(&mut self) {
         let mut next = 0;
         self.each_step(&mut |step| {
@@ -67,6 +67,11 @@ impl Mission {
             }
             all(&mut talk.leave.steps);
             all(&mut talk.cleanup);
+        }
+        for encounter in self.encounters.values_mut() {
+            for task in &mut encounter.tasks {
+                all(&mut task.done);
+            }
         }
     }
 }

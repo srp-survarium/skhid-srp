@@ -96,7 +96,13 @@ impl Orders {
                 led: Some(Led { listens: true, .. }),
                 ..
             } => FriendWord::Lead,
-            Order::Stay(_) | Order::Follow { .. } | Order::Walk { .. } => return None,
+            Order::Stay(_)
+            | Order::Follow { .. }
+            | Order::Walk { .. }
+            | Order::Hold(_)
+            | Order::Attack(_)
+            | Order::Man(_)
+            | Order::CallHelp { .. } => return None,
         };
         let is_settled = |last: &Spoken| now >= last.at + BETWEEN_WORDS;
         self.last

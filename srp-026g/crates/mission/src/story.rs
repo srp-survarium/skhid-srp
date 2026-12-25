@@ -136,6 +136,8 @@ pub enum Step {
     },
     /// The radio of this site is dead from now on.
     CutRadio(Name),
+    /// Its group fights by this list from now on, in place of any other.
+    Encounter(Name),
     Deed(Deed),
 }
 
@@ -186,6 +188,14 @@ pub enum Order {
     Follow { who: Who, listens: bool },
     /// Go this way; with `led`, before them and at their pace.
     Walk { route: Name, led: Option<Led> },
+    /// Fight inside this area and do not leave it.
+    Hold(Name),
+    /// Go to this area to fight there.
+    Attack(Name),
+    /// Keep the posts of this site.
+    Man(Name),
+    /// One man goes to the radio at this point and calls for so long.
+    CallHelp { at: Name, seconds: Seconds },
 }
 
 /// Whom a man who walks a route takes with him.
@@ -272,6 +282,7 @@ impl Asks for Step {
             Step::Set { fact, value: _ } | Step::Add { fact, by: _ } => each(NameKind::Fact, fact),
             Step::Objective { objective, verb: _ } => each(NameKind::Objective, objective),
             Step::CutRadio(site) => each(NameKind::Site, site),
+            Step::Encounter(encounter) => each(NameKind::Encounter, encounter),
             Step::Fail(why) => why.asks(each),
             Step::Deed(deed) => deed.asks(each),
             Step::Win | Step::Timer { .. } | Step::Cancel(_) => {}
@@ -318,7 +329,13 @@ impl Asks for Deed {
 impl Asks for Order {
     fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
         match self {
-            Order::Stay(point) => each(NameKind::Point, point),
+            Order::Stay(point)
+            | Order::CallHelp {
+                at: point,
+                seconds: _,
+            } => each(NameKind::Point, point),
+            Order::Hold(area) | Order::Attack(area) => each(NameKind::Area, area),
+            Order::Man(site) => each(NameKind::Site, site),
             Order::Follow { who, listens: _ } => who.asks(each),
             Order::Walk { route, led } => {
                 each(NameKind::Route, route);

@@ -331,7 +331,7 @@ fn what_is_not_compiled_yet_is_told_with_its_line() {
         (
             "follow humans",
             "attack target=humans",
-            vec![(16, "attack")],
+            vec![(16, "attack target=")],
         ),
         // Left out, too, the timing is paced, and that needs the director.
         (

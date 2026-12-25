@@ -32,6 +32,7 @@ mod check;
 mod compile;
 mod condition;
 mod definitions;
+mod encounter;
 mod fault;
 pub mod files;
 mod format;

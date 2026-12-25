@@ -179,6 +179,7 @@ fn in_reading(reading: &Reading) -> Option<&'static str> {
         | Reading::Radio(_)
         | Reading::Near(..)
         | Reading::Waiting(_) => None,
+        Reading::Counted(_) => Some("counted"),
         Reading::Carried(_) => Some("carried"),
         Reading::HeldBy { .. } => Some("held-by"),
         Reading::Delivered(_) => Some("delivered"),
@@ -192,8 +193,18 @@ fn in_reading(reading: &Reading) -> Option<&'static str> {
 }
 
 fn in_step(step: &Step) -> Option<&'static str> {
-    let Step::Deed(deed) = step else {
-        return None;
+    let deed = match step {
+        Step::Deed(deed) => deed,
+        Step::Encounter(_) => return Some("encounter"),
+        Step::Goto(_)
+        | Step::Win
+        | Step::Fail(_)
+        | Step::Set { .. }
+        | Step::Add { .. }
+        | Step::Timer { .. }
+        | Step::Cancel(_)
+        | Step::Objective { .. }
+        | Step::CutRadio(_) => return None,
     };
     match deed {
         Deed::Hint(_) | Deed::Say { .. } | Deed::Bring { .. } => None,
@@ -212,6 +223,10 @@ fn in_order(order: &Order) -> Option<&'static str> {
         Order::Walk { led: None, .. } => Some("walk <with nobody>"),
         Order::Walk { led: Some(Led { who: Who::Character(_) | Who::Company(_), .. }), .. } => Some("walk with=<who is no player>"),
         Order::Walk { led: Some(Led { who: Who::Humans, .. }), .. } => None,
+        Order::Hold(_) => Some("hold"),
+        Order::Attack(_) => Some("attack"),
+        Order::Man(_) => Some("man"),
+        Order::CallHelp { .. } => Some("call-help"),
     }
 }
 
@@ -307,6 +322,7 @@ mod tests {
         for (on, word) in [
             ("seen=villagers", "seen"),
             ("enter=orchard if=\"alert(villagers) == calm\"", "alert"),
+            ("enter=orchard if=\"counted(villagers) > 0\"", "counted"),
         ] {
             let rule = format!("on {on} {{\n        add rung 1\n    }}");
             let why = format!(
@@ -366,6 +382,14 @@ mod tests {
             (None, Some("walk <with nobody>")),
         ] {
             assert_eq!(wave(walk(led)), word);
+        }
+        for (order, word) in [
+            (Order::Hold(name("bank")), "hold"),
+            (Order::Attack(name("bank")), "attack"),
+            (Order::Man(name("lodge")), "man"),
+            (Order::CallHelp { at: name("tree"), seconds: mission::Seconds(6.0) }, "call-help"),
+        ] {
+            assert_eq!(wave(Some(order)), Some(word));
         }
     }
 

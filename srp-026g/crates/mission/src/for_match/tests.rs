@@ -86,7 +86,7 @@ fn a_match_has_a_level_that_the_mission_offers() {
 }
 
 /// The kept mission, which has the group `raiders` of two shares of one kind and one of another, and a wave of them in a
-/// stage (four, one more for each further player). A second wave of one is added to a talk.
+/// stage (four, one more for each further player). A wave of one is added to a talk, and one to an encounter.
 fn with_waves() -> Mission {
     let mut mission = kept();
     let wave = Step::Deed(Deed::Wave {
@@ -100,7 +100,9 @@ fn with_waves() -> Mission {
         per_player: None,
     });
     let talk = mission.talks.values_mut().next().unwrap();
-    talk.leave.steps.push(wave);
+    talk.leave.steps.push(wave.clone());
+    let encounter = mission.encounters.values_mut().next().unwrap();
+    encounter.tasks[0].done.push(wave);
     mission.number_waves();
     mission
 }
@@ -119,12 +121,24 @@ fn a_waves_people_are_in_the_cast_of_a_match_by_the_shares_of_its_mix() {
     // Four in shares of 2 to 1 are 2.67 and 1.33: the one man left over goes to the kind that was cut the most.
     assert_eq!(
         men(1),
-        [of(0, "raider", 3), of(0, "scout", 1), of(1, "raider", 1)].concat()
+        [
+            of(0, "raider", 3),
+            of(0, "scout", 1),
+            of(1, "raider", 1),
+            of(2, "raider", 1)
+        ]
+        .concat()
     );
-    // Five are 3.33 and 1.67; the stage's wave is numbered before the talk's.
+    // Five are 3.33 and 1.67; the stage's wave is numbered before the talk's, and that before the encounter's.
     assert_eq!(
         men(2),
-        [of(0, "raider", 3), of(0, "scout", 2), of(1, "raider", 1)].concat()
+        [
+            of(0, "raider", 3),
+            of(0, "scout", 2),
+            of(1, "raider", 1),
+            of(2, "raider", 1)
+        ]
+        .concat()
     );
 }
 

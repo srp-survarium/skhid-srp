@@ -7,6 +7,7 @@
 pub mod cast;
 pub mod condition;
 mod drawn;
+pub mod encounter;
 mod for_match;
 mod hash;
 mod head;
@@ -64,6 +65,7 @@ pub struct Mission {
     pub objectives: BTreeMap<Name, story::Objective>,
     pub stages: BTreeMap<Name, story::Stage>,
     pub talks: BTreeMap<Name, talk::Talk>,
+    pub encounters: BTreeMap<Name, encounter::Encounter>,
     pub trials: BTreeMap<Name, trial::Trial>,
     /// Lines that players read, in each language by the English line, letter for letter as it stands in the other
     /// tables. One that is not here is read in English.

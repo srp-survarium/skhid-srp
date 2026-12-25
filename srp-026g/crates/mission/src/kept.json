@@ -1,8 +1,8 @@
 {
-  "form": 29,
-  "hash": "11fd5e26d7a6238fac9d53cb794abc843080f64332a48704ef4577d3d66de767",
+  "form": 30,
+  "hash": "f24402ab081c56b22c875a1a7d616d9eb68b9448d41eb02e494349cbbd11262c",
   "mission": {
-    "sources": "b5a7711314f08e817ba5161413da59339457d6fb38453d6d2926dfb65e738258",
+    "sources": "f1a146dca39bd3308d3f3a3055b265d5cc9205410f1db85faa27018da61bcee2",
     "head": {
       "name": "first",
       "version": 1,
@@ -1439,11 +1439,14 @@
                     "per_player": 1.0
                   }
                 }
+              },
+              {
+                "Encounter": "defence"
               }
             ]
           },
           {
-            "line": 10,
+            "line": 11,
             "on": {
               "Happening": {
                 "Enter": "bridge_end"
@@ -1600,6 +1603,114 @@
             }
           }
         ]
+      }
+    },
+    "encounters": {
+      "defence": {
+        "group": "villagers",
+        "tasks": [
+          {
+            "name": "caller",
+            "count": 1,
+            "only_while": {
+              "Numbers": {
+                "left": {
+                  "Reading": {
+                    "Radio": "lodge"
+                  }
+                },
+                "is": "Equal",
+                "right": {
+                  "Number": 1.0
+                }
+              }
+            },
+            "order": {
+              "CallHelp": {
+                "at": "bridge",
+                "seconds": 6.0
+              }
+            },
+            "done": [
+              {
+                "Set": {
+                  "fact": "bell_rung",
+                  "value": 1
+                }
+              }
+            ]
+          },
+          {
+            "name": "yard",
+            "count": null,
+            "only_while": {
+              "All": [
+                {
+                  "Alert": {
+                    "group": "villagers",
+                    "is": "AtLeast",
+                    "level": {
+                      "Is": "fighting"
+                    }
+                  }
+                },
+                {
+                  "Numbers": {
+                    "left": {
+                      "Reading": {
+                        "Counted": "villagers"
+                      }
+                    },
+                    "is": "AtLeast",
+                    "right": {
+                      "Number": 2.0
+                    }
+                  }
+                }
+              ]
+            },
+            "order": {
+              "Hold": "bridge_end"
+            },
+            "done": []
+          },
+          {
+            "name": "out",
+            "count": 2,
+            "only_while": null,
+            "order": {
+              "Attack": "bridge_end"
+            },
+            "done": []
+          },
+          {
+            "name": "posts",
+            "count": null,
+            "only_while": null,
+            "order": {
+              "Man": "lodge"
+            },
+            "done": []
+          }
+        ],
+        "broken": {
+          "holds": {
+            "Numbers": {
+              "left": {
+                "Reading": {
+                  "Killed": {
+                    "Character": "baker"
+                  }
+                }
+              },
+              "is": "AtLeast",
+              "right": {
+                "Number": 1.0
+              }
+            }
+          },
+          "lasts": 20.0
+        }
       }
     },
     "trials": {

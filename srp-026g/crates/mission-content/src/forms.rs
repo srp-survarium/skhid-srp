@@ -56,7 +56,7 @@ forms! {
 
     /// What a condition asks.
     ReadingKind in Readings {
-        Alive = "alive", Killed = "killed", Humans = "humans", HumansStanding = "humans-standing",
+        Alive = "alive", Counted = "counted", Killed = "killed", Humans = "humans", HumansStanding = "humans-standing",
         HumansDown = "humans-down", HumansIn = "humans-in", Alert = "alert", WasAlarmed = "was-alarmed",
         Health = "health", Near = "near", Carried = "carried", Waiting = "waiting", HeldBy = "held-by",
         Relation = "relation", Delivered = "delivered", Found = "found", Armed = "armed", Open = "open",

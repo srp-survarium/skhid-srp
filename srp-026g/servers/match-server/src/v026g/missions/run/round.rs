@@ -231,6 +231,7 @@ impl<'a> Playing<'a> {
                     self.note(at, Noted::RadioCut(site.clone()));
                 }
             }
+            Step::Encounter(_) => unreachable!("a mission with {step:?} is refused as the server starts"),
             Step::Deed(deed) => self.round.deeds.push(deed.clone()),
         }
         None
