@@ -10,7 +10,9 @@
 //! (patch 605). In any other match this patch does nothing.
 #![forbid(unsafe_code)]
 
-use mission_rule::{Command, Entry, Fault, PLACES, Place, State, Stepped, Tables, TrapRow};
+use mission_rule::tables::Kit;
+use mission_rule::{Comes, Command, Entry, Fault, PLACES, Place, State, Stepped, Tables, TrapRow};
+use srp_validate::world::Stored;
 
 use crate::mission_traps;
 use crate::vostok::artefact_hunt::RespawnTick;
@@ -28,8 +30,21 @@ struct Mission {
     tables: Tables,
 }
 
+/// Who comes into a body's place.
+pub struct Man {
+    pub comes: Comes,
+    /// He comes in this kit.
+    pub kit: Kit,
+    /// What a new man of the place has in store.
+    pub stored: Stored,
+}
+
 /// The match whose options were read last; none if that is no mission.
 static MISSION: Lock<Option<Mission>> = Lock::new(None);
+
+/// What each place's profile had in store by the same options. The profile itself, which is their record, is what is
+/// left of it.
+static STORED: Lock<[Option<Stored>; PLACES as usize]> = Lock::new([None; PLACES as usize]);
 
 /// The tables of the match, if it is a mission.
 pub fn tables(thread: &Thread) -> Option<Tables> {
@@ -40,6 +55,18 @@ pub fn tables(thread: &Thread) -> Option<Tables> {
 /// find out for themselves; the match server's commands are played here alone.
 pub fn with_rule<R>(thread: &Thread, ask: impl FnOnce(&mut State, &Tables) -> R) -> Option<R> {
     MISSION.with(thread, |mission| mission.as_mut().map(|Mission { rule, tables }| ask(rule, tables)))
+}
+
+/// Who comes into `place`, which enters the match now, if it is a body's and his life waits.
+pub fn comes(thread: &Thread, place: srp_validate::Place) -> Option<Man> {
+    let place = Place::new(place.get())?;
+    let (comes, kit) = MISSION.with(thread, |mission| {
+        let Mission { rule, tables } = mission.as_ref()?;
+        let Entry::Body { character, comes, .. } = rule.entry(place, tables) else { return None };
+        Some((comes, character.kit))
+    })?;
+    let stored = STORED.with(thread, |stored| stored[usize::from(place.get())])?;
+    Some(Man { comes, kit, stored })
 }
 
 /// Whether the match is a mission.
@@ -71,6 +98,11 @@ pub fn on_replay_options(ctx: &mut Context<'_>) -> Flow<NoExit> {
 
 fn options_read(ctx: &Context<'_>, read: Option<OptionsRead<'_>>) -> Flow<NoExit> {
     let thread = ctx.thread();
+    STORED.with(thread, |stored| {
+        for (place, stored) in (0..PLACES).zip(stored) {
+            *stored = read.as_ref().and_then(|read| read.stored(place));
+        }
+    });
     let mission = read.and_then(|read| begun(thread, read.srp_block_from(mission_rule::TAG)?));
     MISSION.with(thread, |now| *now = mission);
     Flow::Continue
@@ -140,11 +172,18 @@ pub fn on_place_enters(ctx: &mut Context<'_>) -> Flow<MissionRuleOnPlaceEntersEx
     Flow::Exit(MissionRuleOnPlaceEntersExit::StaysAsItIs)
 }
 
-/// A place that is to leave the match, before anything of it is done. One that has stayed out has
-/// nothing to leave, and the game's own code asks no one.
+/// A place that is to leave the match, before anything of it is done: the rule hears of it. One that has
+/// stayed out has nothing to leave, and the game's own code asks no one.
 pub fn on_place_leaves(ctx: &mut Context<'_>) -> Flow<MissionRuleOnPlaceLeavesExit> {
-    let is_out = native::Turn::leaves(ctx).is_some_and(|turn| !turn.is_in());
-    if running(ctx.thread()) && is_out { Flow::Exit(MissionRuleOnPlaceLeavesExit::StaysAsItIs) } else { Flow::Continue }
+    let Some(turn) = native::Turn::leaves(ctx) else { return Flow::Continue };
+    MISSION.with(ctx.thread(), |mission| {
+        let Some(Mission { rule, .. }) = mission else { return Flow::Continue };
+        if !turn.is_in() {
+            return Flow::Exit(MissionRuleOnPlaceLeavesExit::StaysAsItIs);
+        }
+        rule.left(turn.place());
+        Flow::Continue
+    })
 }
 
 /// A place enters the match, in the tick of its entry and before that tick's spawns.

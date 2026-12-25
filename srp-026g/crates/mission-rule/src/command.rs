@@ -149,6 +149,15 @@ impl Life {
     }
 }
 
+/// Who begins a life at a place.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Comes {
+    /// Another man than the last there: he has what the place had as the match began.
+    New,
+    /// The man who left the place last, alive: he has what he left.
+    Again,
+}
+
 /// How the mission ended for its players.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Verdict {
@@ -178,8 +187,10 @@ impl Verdict {
 /// happened changes nothing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Command {
-    /// The next life of the body at `place`, good for one entry into the match.
-    Spawn { place: Place, life: Life },
+    /// The next life of the body at `place`, good for one entry into the match. The next one of a place that is to
+    /// leave is commanded once the games have played its leave: only then [`State::has`](crate::State::has) can tell
+    /// two lives of the same rows apart.
+    Spawn { place: Place, life: Life, comes: Comes },
     /// Whether the body at `place` walks calmly: in the life it lives or, while it is dead, in its
     /// next.
     Calm { place: Place, calm: bool },
@@ -250,10 +261,10 @@ impl Command {
 
     fn pack(self) -> (Code, Payload) {
         match self {
-            Command::Spawn { place, life } => {
+            Command::Spawn { place, life, comes } => {
                 let bits = u32::from(place.get()) | u32::from(life.bits()) << PLACE_BITS;
                 (
-                    Code::Spawn(Bits::low(bits >> SPAWN_DATA_BITS)),
+                    Code::Spawn(comes, Bits::low(bits >> SPAWN_DATA_BITS)),
                     Payload(bits),
                 )
             }
@@ -279,11 +290,11 @@ impl Command {
     pub(crate) fn unpack(code: Code, Payload(bits): Payload) -> Option<Command> {
         let place = Place::new((bits & ((1 << PLACE_BITS) - 1)) as u8);
         match code {
-            Code::Spawn(high) => {
+            Code::Spawn(comes, high) => {
                 let bits = bits | u32::from(high.get()) << SPAWN_DATA_BITS;
                 let place = place?;
                 let life = Life::of((bits >> PLACE_BITS) as u16);
-                Some(Command::Spawn { place, life })
+                Some(Command::Spawn { place, life, comes })
             }
             Code::Calm => Some(Command::Calm {
                 place: place?,

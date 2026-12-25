@@ -3,7 +3,7 @@
 //! | bytes | what | values |
 //! |---|---|---|
 //! | 1 | how far the mission has come | 0 playing, 1 won, 2 lost, 3 the fighting over and no verdict yet |
-//! | 20 x 8 | each place: what it is (1), its life (2, little-endian), the last sign he made (1), since when (4) | 0 no life yet and zero for the rest, else a sum: 1 a life, 2 held dead, 4 calm, 8 entered with this life; the point in the life's lowest 10 bits, the character above; 0 no sign, 1 halt, 2 come |
+//! | 20 x 8 | each place: what it is (1), its life (2, little-endian), the last sign he made (1), since when (4) | 0 no life yet and zero for the rest, else a sum: 1 a life, 2 held dead, 4 calm, 8 entered with this life, 16 it waits for the man who left the place last; the point in the life's lowest 10 bits, the character above; 0 no sign, 1 halt, 2 come |
 //! | 3 | which of the mission's traps are laid | one bit each, the first trap's the lowest of the first byte |
 //! | 1 + 8 x 4 | which of the mission's sounds play, and since when | one bit each, as the traps; the world's ms, zero for one that is silent |
 //! | 20 x 5 | each lane: the commands done (1), the command coming (1), its data so far (3) | the values as they came on the wire, zero for those that have not; no data without a code |
@@ -20,9 +20,9 @@
 use match_place::{PLACES, Place};
 
 use crate::Places;
-use crate::command::{Life, SOUNDS, Sign, TRAPS, Verdict};
+use crate::command::{Comes, Life, SOUNDS, Sign, TRAPS, Verdict};
 use crate::squad::{Help, Squad, Stance};
-use crate::state::{Body, Coming, Lane, Outcome, State};
+use crate::state::{Body, Coming, Lane, Outcome, Stage, State};
 use crate::value::{MOST_DATA, Value};
 
 /// One of the ways a state's bytes were laid out since missions were played.
@@ -31,7 +31,7 @@ pub struct Layout(u8);
 
 impl Layout {
     /// What this build writes.
-    pub const NOW: Layout = Layout(3);
+    pub const NOW: Layout = Layout(4);
 
     /// None for a number that this build does not know.
     pub(crate) fn of(number: u8) -> Option<Layout> {
@@ -68,10 +68,12 @@ const RISING: u8 = 2;
 const DYING: u8 = 3;
 
 const NO_BODY: u8 = 0;
-const A_BODY: u8 = 1;
 const HELD: u8 = 2;
 const CALM: u8 = 4;
-const BEGUN: u8 = 8;
+/// A body, by how far its life is.
+const WAITS: u8 = 1;
+const BEGUN: u8 = 1 + 8;
+const WAITS_AGAIN: u8 = 1 + 16;
 
 impl State {
     /// The bytes of a state as this build writes it, [`Layout::NOW`].
@@ -145,9 +147,14 @@ fn encode_body(body: &Option<Body>) -> [u8; BODY] {
     let Some(body) = body else {
         return out;
     };
-    let marks = [(body.held, HELD), (body.calm, CALM), (body.begun, BEGUN)];
+    let stage = match body.stage {
+        Stage::Waits(Comes::New) => WAITS,
+        Stage::Waits(Comes::Again) => WAITS_AGAIN,
+        Stage::Begun => BEGUN,
+    };
+    let marks = [(body.held, HELD), (body.calm, CALM)];
     let set = marks.iter().filter(|(is_so, _)| *is_so).map(|(_, mark)| mark);
-    out[0] = A_BODY + set.sum::<u8>();
+    out[0] = stage + set.sum::<u8>();
     out[1..3].copy_from_slice(&body.life.bits().to_le_bytes());
     if let Some((sign, since)) = body.sign {
         out[3] = sign.number();
@@ -164,9 +171,12 @@ fn decode_body(bytes: &[u8]) -> Option<Option<Body>> {
     if what == NO_BODY {
         return bytes.iter().all(|&byte| byte == 0).then_some(None);
     }
-    if what & !(HELD | CALM | BEGUN) != A_BODY {
-        return None;
-    }
+    let stage = match what & !(HELD | CALM) {
+        WAITS => Stage::Waits(Comes::New),
+        WAITS_AGAIN => Stage::Waits(Comes::Again),
+        BEGUN => Stage::Begun,
+        _ => return None,
+    };
     let since = u32::from_le_bytes([a, b, c, d]);
     let sign = match sign {
         0 if since == 0 => None,
@@ -177,7 +187,7 @@ fn decode_body(bytes: &[u8]) -> Option<Option<Body>> {
         life: Life::of(u16::from_le_bytes([low, high])),
         held: what & HELD != 0,
         calm: what & CALM != 0,
-        begun: what & BEGUN != 0,
+        stage,
         sign,
     }))
 }

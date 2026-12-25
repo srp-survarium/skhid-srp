@@ -11100,6 +11100,11 @@ stays out. The event stays in the game's list, so a value that still comes takes
 the game back to before the entry, and the body comes in at its tick as in every
 other game.
 
+A mission has more men than places. The command of a life says whether the one who left
+the place comes back or a new man takes it (`mission_rule::Comes`). Patch 425 asks it at the
+entry: the one who left gets what he left, a new man what the place's profile had at the match's
+start. The last man's dropped gun lies on.
+
 No end of a match reads the state. No other match is touched, and
 `simulation_changes.tsv` has no row. Checked: `tools/check mission-rule`
 (Unicorn: the options' read, the respawn rule's whole tick, spawn, kill, entry,

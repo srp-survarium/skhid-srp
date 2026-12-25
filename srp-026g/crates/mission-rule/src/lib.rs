@@ -34,7 +34,7 @@ pub mod tables;
 mod value;
 mod wire;
 
-pub use command::{CharacterRow, Command, Life, PointRow, SOUNDS, Sign, SoundRow, TRAPS, TrapRow, Verdict};
+pub use command::{CharacterRow, Comes, Command, Life, PointRow, SOUNDS, Sign, SoundRow, TRAPS, TrapRow, Verdict};
 pub use places::Places;
 pub use sides::{Side, Sides};
 pub use sounds::{Sound, SoundKind, Stroke, sounds};
