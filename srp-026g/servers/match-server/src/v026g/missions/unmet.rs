@@ -414,10 +414,13 @@ mod tests {
     use mission::map::PostPlace;
     use mission::kept_mission;
     use mission::story::Trail;
-    use mission::motions::Act;
+    use mission::motions::{Act, Pose};
+    use mission::shared::{Bearing, Prop};
+    use mission::words::{Base, Gun, PropKind};
 
     use mission_run::meadow::{self, Bell, Chapter, name};
     use super::*;
+    use super::super::motions::{held_row, pose_row, rows_of};
 
     /// A mission whose one stage has this rule before those that ring the bell and win.
     fn with(rule: &str) -> Mission {
@@ -473,6 +476,39 @@ mod tests {
         rule_of(&mut mission).steps.insert(0, acts("reload"));
         let why = told(&mission).expect("nobody commands a reload");
         assert!(why.contains("act <one without a clip>"), "{why}");
+    }
+
+    #[test]
+    fn a_pose_that_the_games_cannot_show_is_told_and_one_that_they_can_has_a_row_with_its_thing() {
+        let mut mission = with("");
+        let pose = |clip: &str| Pose {
+            clip: Some(clip.to_owned()),
+            base: Base::Stand,
+            stands_for: None,
+            on: None,
+            gun: None,
+            height: None,
+            room: None,
+            into: None,
+            out: None,
+            alarm: None,
+        };
+        mission.shared.motions.poses.insert(name("wait"), pose("srp_talk_long"));
+        mission.shared.motions.poses.insert(name("kneel"), pose("man_kneels"));
+        let cigarette = Prop { kind: PropKind::Hand, model: "cigarette".to_owned(), lies: None };
+        mission.shared.props.insert(name("cigarette"), cigarette);
+        let poses = |pose: &str, holding: Option<&str>| {
+            let bearing = Bearing { pose: name(pose), gun: Some(Gun::Down), holding: holding.map(name) };
+            Step::Deed(Deed::Pose { who: name("baker"), bearing })
+        };
+        rule_of(&mut mission).steps.insert(0, poses("wait", Some("cigarette")));
+        assert_eq!(told(&mission), None);
+        let held = held_row(&mission, &name("wait"), &name("cigarette")).expect("a row");
+        assert_eq!(usize::from(held.get()) + 1, rows_of(&mission).len(), "behind the shared rows");
+        assert_ne!(Some(held), pose_row(&mission.shared.motions, "wait"));
+        rule_of(&mut mission).steps.insert(0, poses("kneel", None));
+        let why = told(&mission).expect("the game has no clip of it");
+        assert!(why.contains("pose <one whose clip the game has not>"), "{why}");
     }
 
     #[test]
