@@ -40,6 +40,8 @@ struct Watched {
     play: Play,
     watch: Watch,
     baker: Position,
+    /// The groups of which a man has told of a player, for the next look.
+    has_seen: Vec<Name>,
     /// What the baker can be told now.
     word: Option<FriendWord>,
     /// A wall stands across the way so far to the east. The floor is at the height of the points.
@@ -81,6 +83,7 @@ impl Watched {
             play,
             watch: Watch::default(),
             baker: BAKER,
+            has_seen: Vec::new(),
             word: None,
             wall: None,
             down: BTreeMap::new(),
@@ -102,6 +105,7 @@ impl Watched {
             dead: self.dead.clone(),
             characters: BTreeMap::from([(name("baker"), self.baker)]),
             friends: BTreeMap::from([(name("baker"), Friend { offers: self.word, last: None })]),
+            has_seen: std::mem::take(&mut self.has_seen),
             is_clear: &|from, to| {
                 let is_past = |wall: f64| (from.x < wall) != (to.x < wall);
                 to.y > 0.0 && !self.wall.is_some_and(is_past)
@@ -123,6 +127,7 @@ impl Watched {
                 Happening::Use { spot, hold } => {
                     format!("uses {}{}", word(spot), held(*hold))
                 }
+                Happening::Seen(group) => format!("{group} has seen a player"),
                 Happening::Human(what) => what.written().to_owned(),
                 other => panic!("{other:?}"),
             };
@@ -446,6 +451,14 @@ fn what_would_do_nothing_is_not_offered_and_cannot_be_used() {
 }
 
 #[test]
+fn each_man_who_tells_that_he_saw_a_player_is_one_happening() {
+    let mut watched = Watched::new();
+    watched.has_seen = vec![name("villagers"), name("villagers")];
+    let seen = "1000 villagers has seen a player";
+    assert_eq!(watched.look(1000, &[]), [seen, seen]);
+    assert_eq!(watched.look(1100, &[]), NOTHING);
+}
+
 fn beside_a_fallen_mate_the_key_is_for_him_and_not_for_the_story() {
     let mut watched = Watched::new();
     let he = player(4.0, BRIDGE);

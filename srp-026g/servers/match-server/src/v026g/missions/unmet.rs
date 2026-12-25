@@ -13,7 +13,7 @@ use mission::condition::{Condition, Quantity, Reading};
 use mission::cast::Routine;
 use mission::map::{PostPlace, Site};
 use mission::shared::Profile;
-use mission::story::{Deed, Event, Happening, Led, Order, Rule, Step};
+use mission::story::{Deed, Event, Led, Order, Rule, Step};
 use mission::talk::Question;
 use mission::words::OnFight;
 use mission::{DeadEnd, Draw, Drawn, ForMatch, Mission, Name, Who};
@@ -170,18 +170,11 @@ fn in_stages(mission: &Mission) -> Option<Unmet> {
 fn in_rule(rule: &Rule) -> Option<&'static str> {
     let on = match &rule.on {
         Event::When(condition) => in_condition(condition),
-        Event::Happening(happening) => in_happening(happening),
-        Event::Entered | Event::Timer(_) | Event::NoProgress(_) => None,
+        // The match tells of everything that happens.
+        Event::Happening(_) | Event::Entered | Event::Timer(_) | Event::NoProgress(_) => None,
     };
     on.or_else(|| rule.only_if.as_ref().and_then(in_condition))
         .or_else(|| rule.steps.iter().find_map(in_step))
-}
-
-fn in_happening(happening: &Happening) -> Option<&'static str> {
-    match happening {
-        Happening::Enter(_) | Happening::Use { .. } | Happening::Arrived { .. } | Happening::Human(_) | Happening::Done(_) => None,
-        Happening::Seen(_) => Some("seen"),
-    }
 }
 
 fn in_condition(condition: &Condition) -> Option<&'static str> {
@@ -191,10 +184,12 @@ fn in_condition(condition: &Condition) -> Option<&'static str> {
         Condition::Numbers { left, is: _, right } => {
             [left, right].into_iter().find_map(in_quantity)
         }
-        Condition::Alert { .. } => Some("alert"),
-        Condition::Alarm { .. } => Some("was-alarmed"),
         Condition::Answered { .. } => Some("answer"),
-        Condition::Relation { .. } | Condition::Drawn { .. } | Condition::Difficulty(_) => None,
+        Condition::Alert { .. }
+        | Condition::Alarm { .. }
+        | Condition::Relation { .. }
+        | Condition::Drawn { .. }
+        | Condition::Difficulty(_) => None,
     }
 }
 
@@ -363,8 +358,8 @@ mod tests {
     #[test]
     fn what_nobody_answers_is_told_by_its_word_and_line() {
         for (on, word) in [
-            ("seen=villagers", "seen"),
-            ("enter=orchard if=\"alert(villagers) == calm\"", "alert"),
+            ("enter=orchard if=\"humans-down() > 0\"", "humans-down"),
+            ("enter=orchard if=\"humans-standing() == 0\"", "humans-standing"),
         ] {
             let rule = format!("on {on} {{\n        add rung 1\n    }}");
             let why = format!(
@@ -376,12 +371,12 @@ mod tests {
 
     #[test]
     fn a_condition_is_looked_through_to_its_last_part() {
-        let alert = "alert(villagers) == calm";
+        let down = "humans-down() > 0";
         let rule = format!(
-            "on enter=orchard if=\"alive(villagers) > 0 and {alert}\" {{\n        add rung 1\n    }}"
+            "on enter=orchard if=\"alive(villagers) > 0 and {down}\" {{\n        add rung 1\n    }}"
         );
         let unmet = first_unmet(&with(&rule)).expect("a part that nobody answers");
-        assert_eq!(unmet.word, "alert");
+        assert_eq!(unmet.word, "humans-down");
     }
 
     #[test]
