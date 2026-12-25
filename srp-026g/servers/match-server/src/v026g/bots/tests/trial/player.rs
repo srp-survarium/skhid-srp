@@ -174,7 +174,7 @@ impl Player {
             Hint::Start => Ok(Task::Answers(Answer::start(tick, mission))),
             Hint::Back => Ok(Task::Answers(Answer::back(tick, mission))),
             Hint::Search(stash) => {
-                let at = Whereabouts::At(Spot::Point(mission.stashes[stash].at[0].clone()));
+                let at = Whereabouts::At(Spot::Point(mission.finds[stash].at[0].clone()));
                 Use::begins(tick, &at, &reached, mission, sees).map(Task::Uses)
             }
             Hint::KeepNear { character, within } => {

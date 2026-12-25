@@ -62,8 +62,8 @@ impl ForMatch {
             if let Some(carried) = drawn.mission.carried.get_mut(thing) {
                 carried.at = vec![place.clone()];
             }
-            if let Some(stash) = drawn.mission.stashes.get_mut(thing) {
-                stash.at = vec![place.clone()];
+            if let Some(find) = drawn.mission.finds.get_mut(thing) {
+                find.at = vec![place.clone()];
             }
         }
         drawn
