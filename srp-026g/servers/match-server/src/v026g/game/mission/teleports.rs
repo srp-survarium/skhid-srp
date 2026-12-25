@@ -8,7 +8,7 @@ use ::mission::{Mission, Name, Who};
 use mission_run::teleport::{Feet, Move, Sight, Teleports};
 use mission_rule::{Command, PLACES, PointRow};
 
-use super::{Game, People, named};
+use super::{Game, named};
 use crate::v026g::missions::row_at;
 
 /// A point a man is to stand at: the tables' row of it, and where that is.
@@ -101,7 +101,7 @@ impl Game {
             for place in landed {
                 people.teleporting.landing.remove(&place);
                 if let Some(walkers) = game.walkers.as_mut() {
-                    walkers.bots.set_down(named(place));
+                    walkers.bots.set_down(place);
                 }
             }
         });

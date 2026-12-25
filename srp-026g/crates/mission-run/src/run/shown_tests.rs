@@ -239,3 +239,49 @@ fn a_scene_that_is_skipped_takes_its_music_with_it() {
     goes_on_to(&mut play, 3.1);
     assert_eq!(tracks(&play)[1..], [Deed::MusicOff { fade: Some(Seconds(0.5)) }]);
 }
+
+/// The scene with a teleport at the head of its second shot, which comes out of black.
+fn teleporting() -> Play {
+    let scene = CHAT.replace("through=black {", "through=black {\n        teleport baker at=\"bridge\"");
+    let bell = Bell {
+        head: "fact rung 0 min=0 max=99\nfact tolled 0 min=0 max=99\nfact ended 0 min=0 max=99",
+        stages: &[("low", STAGE)],
+        cutscene: Some(("chat", &scene)),
+        ..Bell::default()
+    };
+    Play::of(&bell)
+}
+
+fn teleports(play: &Play) -> usize {
+    play.round.deeds.iter().filter(|deed| matches!(deed, Deed::Teleport { .. })).count()
+}
+
+#[test]
+fn a_teleport_is_done_in_the_black_before_its_shot_and_a_skip_does_it_too() {
+    let mut play = teleporting();
+    gathered(&mut play, true);
+    goes_on_to(&mut play, 1.5);
+    assert_eq!(teleports(&play), 0, "not while the first shot is on");
+    let mut now = 1.5;
+    while teleports(&play) == 0 {
+        now += 0.1;
+        assert!(now < 12.0, "it is never done");
+        goes_on_to(&mut play, now);
+    }
+    assert_eq!(camera(&play), Some(Camera::Black { next: Some(1) }));
+
+    let mut skipped = teleporting();
+    gathered(&mut skipped, true);
+    goes_on_to(&mut skipped, 1.5);
+    skipped.run.skip(Duration::from_millis(1500));
+    goes_on_to(&mut skipped, 6.0);
+    assert_eq!((teleports(&skipped), camera(&skipped)), (1, None));
+}
+
+#[test]
+fn a_scene_that_is_captions_only_moves_nobody_by_its_shots() {
+    let mut play = teleporting();
+    gathered(&mut play, false);
+    goes_on_to(&mut play, 8.0);
+    assert_eq!(teleports(&play), 0);
+}
