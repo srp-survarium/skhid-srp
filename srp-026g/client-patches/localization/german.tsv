@@ -4134,6 +4134,7 @@ st_srp_bonus_tip_weight	Wie schwer der Gegenstand ist
 st_srp_bonus_tip_weight_limit	Gewicht, das du ohne Verlangsamung trägst
 st_srp_borderless_hint	Das Spielfenster füllt den Bildschirm ohne Rahmen.\n+ Mit Alt+Tab wechselst du das Fenster, ohne das Spiel zu minimieren\n- Aktiviere den Vollbildmodus und starte das Spiel neu
 st_srp_borderless_option	Randlos
+st_srp_call_companion_action	Begleiter rufen
 st_srp_chamber_speed	Repetiergeschwindigkeit
 st_srp_crate_refill_time	Auffüllzeit an der Munitionskiste
 st_srp_crosshair_dynamic	Dynamisches Visier
@@ -4434,6 +4435,9 @@ st_srp_hud_brief_time_value	bis zu %1$s Minuten
 st_srp_hud_brief_where	Wo
 st_srp_hud_brief_who	Wer
 st_srp_hud_by_radio	über Funk
+st_srp_hud_call_hold	%1$s halten, um ihn zu rufen
+st_srp_hud_call_key	{CALL_COMPANION}
+st_srp_hud_call_unbound	Ihn rufen: keine Taste, unter Verwaltung belegen
 st_srp_hud_catch_artifact_start	FFA: Fang das Artefakt\nFinde das Artefakt und halte es: Wer es als Erster insgesamt 3 Minuten hält, gewinnt!
 st_srp_hud_down	Du liegst am Boden: %1$s s
 st_srp_hud_down_give_up	Zum Aufgeben %1$s halten
@@ -4472,6 +4476,7 @@ st_srp_hud_friend_sent	Freundschaftsanfrage gesendet
 st_srp_hud_friend_told_by	Befohlen von
 st_srp_hud_friend_waits	%1$s wartet.
 st_srp_hud_friend_you	dir
+st_srp_hud_key_unbound	nicht belegt
 st_srp_hud_language	de
 st_srp_hud_mate_down	kann nicht aufstehen!
 st_srp_hud_mates_down	%1$s und %2$s können nicht aufstehen!

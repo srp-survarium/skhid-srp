@@ -4134,6 +4134,7 @@ st_srp_bonus_tip_weight	Quão pesado é o item
 st_srp_bonus_tip_weight_limit	Peso que você carrega sem ficar lento
 st_srp_borderless_hint	A janela do jogo ocupa a tela inteira, sem bordas.\n+ Alt+Tab troca de aplicativo sem minimizar o jogo\n- Ative a tela cheia e reinicie o jogo
 st_srp_borderless_option	Sem bordas
+st_srp_call_companion_action	Chamar companheiro
 st_srp_chamber_speed	Velocidade de engatilhar
 st_srp_crate_refill_time	Tempo de reabastecimento na caixa de munição
 st_srp_crosshair_dynamic	Mira dinâmica
@@ -4434,6 +4435,9 @@ st_srp_hud_brief_time_value	até %1$s minutos
 st_srp_hud_brief_where	Onde
 st_srp_hud_brief_who	Quem
 st_srp_hud_by_radio	por rádio
+st_srp_hud_call_hold	Mantém %1$s para o chamar
+st_srp_hud_call_key	{CALL_COMPANION}
+st_srp_hud_call_unbound	Chamar: sem tecla, define-a em Controles
 st_srp_hud_catch_artifact_start	FFA: Pegue o artefato\nEncontre o artefato e segure-o: vence quem segurá-lo primeiro por 3 minutos no total!
 st_srp_hud_down	Você está caído: %1$s s
 st_srp_hud_down_give_up	Segure %1$s para desistir
@@ -4472,6 +4476,7 @@ st_srp_hud_friend_sent	Pedido de amizade enviado
 st_srp_hud_friend_told_by	Ordem de:
 st_srp_hud_friend_waits	%1$s está à espera.
 st_srp_hud_friend_you	você
+st_srp_hud_key_unbound	sem tecla
 st_srp_hud_language	pt
 st_srp_hud_mate_down	não consegue levantar!
 st_srp_hud_mates_down	%1$s e %2$s não conseguem levantar!

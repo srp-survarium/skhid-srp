@@ -4134,6 +4134,7 @@ st_srp_bonus_tip_weight	How heavy the item is
 st_srp_bonus_tip_weight_limit	Weight you carry before slowing down
 st_srp_borderless_hint	Fills the screen with a borderless window.\n+ Alt+Tab switches apps without minimizing the game\n- Turn on Fullscreen and restart the game to use it
 st_srp_borderless_option	Borderless
+st_srp_call_companion_action	Call a companion
 st_srp_chamber_speed	Chambering speed
 st_srp_crate_refill_time	Ammo crate refill time
 st_srp_crosshair_dynamic	Dynamic crosshair
@@ -4434,6 +4435,9 @@ st_srp_hud_brief_time_value	up to %1$s minutes
 st_srp_hud_brief_where	Where
 st_srp_hud_brief_who	Who
 st_srp_hud_by_radio	by radio
+st_srp_hud_call_hold	Hold %1$s to call him
+st_srp_hud_call_key	{CALL_COMPANION}
+st_srp_hud_call_unbound	Call him: no key, set it in Controls
 st_srp_hud_catch_artifact_start	FFA: Catch the Artifact\nFind the artifact and hold it: the first to hold it for 3 minutes in total wins!
 st_srp_hud_down	You are down: %1$s s
 st_srp_hud_down_give_up	Hold %1$s to give up
@@ -4472,6 +4476,7 @@ st_srp_hud_friend_sent	Friend request sent
 st_srp_hud_friend_told_by	Told by
 st_srp_hud_friend_waits	%1$s waits.
 st_srp_hud_friend_you	you
+st_srp_hud_key_unbound	unbound
 st_srp_hud_language	en
 st_srp_hud_mate_down	is down!
 st_srp_hud_mates_down	%1$s and %2$s are down!

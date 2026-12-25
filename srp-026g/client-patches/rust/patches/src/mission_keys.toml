@@ -24,6 +24,12 @@ site = "hud.callback"
 handler = "on_hud_call"
 order = 5                           # after the calls of patches 86 and 66 (tab_cursor.toml, voice.toml)
 
+# the frame's keys are handed out: a call key with no event in it is let go (after patch 258's frame, order 0)
+[[hook]]
+site = "hold_keys.frame"
+handler = "on_frame"
+order = 1
+
 # The talk goes with its connection.
 [[hook]]
 site = "match_recovery.close"

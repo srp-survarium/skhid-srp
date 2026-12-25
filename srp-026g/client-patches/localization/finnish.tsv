@@ -4134,6 +4134,7 @@ st_srp_bonus_tip_weight	Kuinka painava esine on
 st_srp_bonus_tip_weight_limit	Paino, jonka kannat hidastumatta
 st_srp_borderless_hint	Reunaton peli-ikkuna täyttää koko näytön.\n+ Alt+Tab vaihtaa sovellusta pienentämättä peli-ikkunaa\n- Ota koko näytön tila käyttöön ja käynnistä peli uudelleen
 st_srp_borderless_option	Reunaton
+st_srp_call_companion_action	Kutsu seuralaista
 st_srp_chamber_speed	Latausliikkeen nopeus
 st_srp_crate_refill_time	Ammuslaatikolla täydentämisen aika
 st_srp_crosshair_dynamic	Dynaaminen tähtäin
@@ -4434,6 +4435,9 @@ st_srp_hud_brief_time_value	enintään %1$s min
 st_srp_hud_brief_where	Missä
 st_srp_hud_brief_who	Kuka
 st_srp_hud_by_radio	radiolla
+st_srp_hud_call_hold	Kutsu häntä: pidä %1$s
+st_srp_hud_call_key	{CALL_COMPANION}
+st_srp_hud_call_unbound	Kutsu häntä: ei näppäintä, aseta se välilehdellä Ohjaimet
 st_srp_hud_catch_artifact_start	FFA: Nappaa artefakti\nEtsi artefakti ja pidä se: voittaa se, joka ensimmäisenä pitää sitä yhteensä 3 minuuttia!
 st_srp_hud_down	Olet maassa: %1$s s
 st_srp_hud_down_give_up	Luovuta: pidä %1$s painettuna
@@ -4472,6 +4476,7 @@ st_srp_hud_friend_sent	Kaveripyyntö lähetetty
 st_srp_hud_friend_told_by	Käskijä:
 st_srp_hud_friend_waits	%1$s odottaa.
 st_srp_hud_friend_you	sinä
+st_srp_hud_key_unbound	ei näppäintä
 st_srp_hud_language	fi
 st_srp_hud_mate_down	ei pääse ylös!
 st_srp_hud_mates_down	%1$s ja %2$s eivät pääse ylös!

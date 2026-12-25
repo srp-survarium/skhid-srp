@@ -4134,6 +4134,7 @@ st_srp_bonus_tip_weight	Milyen nehéz a tárgy
 st_srp_bonus_tip_weight_limit	Súly, amit lassulás nélkül viszel
 st_srp_borderless_hint	A keret nélküli játékablak kitölti a képernyőt.\n+ Az Alt+Tab úgy vált ablakot, hogy a játék nyitva marad\n- Kapcsold be a teljes képernyős módot, és indítsd újra a játékot
 st_srp_borderless_option	Keret nélkül
+st_srp_call_companion_action	Társ hívása
 st_srp_chamber_speed	Csőre töltési sebesség
 st_srp_crate_refill_time	Feltöltési idő a lőszeresládánál
 st_srp_crosshair_dynamic	Dinamikus célkereszt
@@ -4434,6 +4435,9 @@ st_srp_hud_brief_time_value	legfeljebb %1$s perc
 st_srp_hud_brief_where	Hol
 st_srp_hud_brief_who	Ki
 st_srp_hud_by_radio	rádión
+st_srp_hud_call_hold	Tartsd: %1$s, hogy hívd
+st_srp_hud_call_key	{CALL_COMPANION}
+st_srp_hud_call_unbound	Hívd ide: nincs billentyű, állítsd be itt: Irányítás
 st_srp_hud_catch_artifact_start	FFA: Kapd el az artefaktumot\nTaláld meg az artefaktumot, és tartsd meg: az nyer, aki elsőként összesen 3 percig tartja!
 st_srp_hud_down	A földön fekszel: %1$s mp
 st_srp_hud_down_give_up	Feladás: tartsd nyomva: %1$s
@@ -4472,6 +4476,7 @@ st_srp_hud_friend_sent	Barátkérelem elküldve
 st_srp_hud_friend_told_by	Utasította:
 st_srp_hud_friend_waits	%1$s vár.
 st_srp_hud_friend_you	te
+st_srp_hud_key_unbound	nincs hozzárendelve
 st_srp_hud_language	hu
 st_srp_hud_mate_down	nem tud felállni!
 st_srp_hud_mates_down	%1$s és %2$s nem tudnak felállni!

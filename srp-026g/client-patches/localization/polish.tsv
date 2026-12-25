@@ -4134,6 +4134,7 @@ st_srp_bonus_tip_weight	Ile waży przedmiot
 st_srp_bonus_tip_weight_limit	Ciężar, który niesiesz bez spowolnienia
 st_srp_borderless_hint	Okno gry bez ramki zajmuje cały ekran.\n+ Alt+Tab przełącza okna bez minimalizowania gry\n- Włącz pełny ekran i uruchom grę ponownie
 st_srp_borderless_option	Bez ramki
+st_srp_call_companion_action	Przywołaj towarzysza
 st_srp_chamber_speed	Szybkość repetowania
 st_srp_crate_refill_time	Czas uzupełniania przy skrzyni z amunicją
 st_srp_crosshair_dynamic	Celownik dynamiczny
@@ -4434,6 +4435,9 @@ st_srp_hud_brief_time_value	do %1$s min
 st_srp_hud_brief_where	Gdzie
 st_srp_hud_brief_who	Kto
 st_srp_hud_by_radio	przez radio
+st_srp_hud_call_hold	Przytrzymaj %1$s, aby go przywołać
+st_srp_hud_call_key	{CALL_COMPANION}
+st_srp_hud_call_unbound	Przywołaj go: brak klawisza, przypisz w zakładce Klawiatura
 st_srp_hud_catch_artifact_start	FFA: Złap artefakt\nZnajdź artefakt i utrzymaj go: wygrywa ten, kto pierwszy utrzyma go łącznie przez 3 minuty!
 st_srp_hud_down	Jesteś powalony: %1$s s
 st_srp_hud_down_give_up	Aby się poddać, przytrzymaj %1$s
@@ -4472,6 +4476,7 @@ st_srp_hud_friend_sent	Zaproszenie do znajomych wysłane
 st_srp_hud_friend_told_by	Rozkaz:
 st_srp_hud_friend_waits	%1$s czeka.
 st_srp_hud_friend_you	od ciebie
+st_srp_hud_key_unbound	brak klawisza
 st_srp_hud_language	pl
 st_srp_hud_mate_down	nie może wstać!
 st_srp_hud_mates_down	%1$s i %2$s nie mogą wstać!

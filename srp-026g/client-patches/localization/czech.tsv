@@ -4134,6 +4134,7 @@ st_srp_bonus_tip_weight	Kolik předmět váží
 st_srp_bonus_tip_weight_limit	Váha, kterou uneseš bez zpomalení
 st_srp_borderless_hint	Herní okno bez rámečku vyplní celou obrazovku.\n+ Alt+Tab přepne okno bez minimalizace hry\n- Zapněte celou obrazovku a restartujte hru
 st_srp_borderless_option	Bez okrajů
+st_srp_call_companion_action	Přivolat společníka
 st_srp_chamber_speed	Rychlost nabití do komory
 st_srp_crate_refill_time	Doba doplnění u bedny s municí
 st_srp_crosshair_dynamic	Dynamický zaměřovač
@@ -4434,6 +4435,9 @@ st_srp_hud_brief_time_value	nejvýše %1$s min
 st_srp_hud_brief_where	Kde
 st_srp_hud_brief_who	Kdo
 st_srp_hud_by_radio	vysílačkou
+st_srp_hud_call_hold	Přivolej ho: podrž %1$s
+st_srp_hud_call_key	{CALL_COMPANION}
+st_srp_hud_call_unbound	Přivolej ho: chybí klávesa, nastav ji na kartě Ovládání
 st_srp_hud_catch_artifact_start	FFA: Chyť artefakt\nNajdi artefakt a udrž ho: vyhrává ten, kdo ho jako první udrží celkem 3 minuty!
 st_srp_hud_down	Jste na zemi: %1$s s
 st_srp_hud_down_give_up	Vzdát se: podržte %1$s
@@ -4472,6 +4476,7 @@ st_srp_hud_friend_sent	Žádost o přátelství odeslána
 st_srp_hud_friend_told_by	Rozkaz:
 st_srp_hud_friend_waits	%1$s čeká.
 st_srp_hud_friend_you	od vás
+st_srp_hud_key_unbound	nepřiřazeno
 st_srp_hud_language	cs
 st_srp_hud_mate_down	nemůže vstát!
 st_srp_hud_mates_down	%1$s a %2$s nemohou vstát!

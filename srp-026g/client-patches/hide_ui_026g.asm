@@ -396,6 +396,8 @@ reticle_previous_label:
     db "st_srp_reticle_previous_action", 0
 pump_weapon_label:
     db "st_kb_pump_weapon", 0
+call_companion_label:
+    db "st_srp_call_companion_action", 0
 
 ; A row of the controls: the action, its label's key, the group, the type, and
 ; two empty buffer_strings (begin, end, the buffer's end; 32 bytes).
@@ -489,6 +491,7 @@ controls:                          ; the rows in the order the options list them
                                    ; (its key button disabled, BindKeyRender.as); patch 66's push-to-talk is a game
                                    ; key, rebindable
     CONTROL PTT_ALL, ptt_all_label, 2, 1   ; st_ptt_all_action (I): patch 66's radio to all
+    CONTROL 0x63, call_companion_label, 2, 1   ; st_srp_call_companion_action (B): patch 611
 
     ; the interface and screenshots
     CONTROL TOGGLE_UI, hide_interface_label, 2, 1   ; st_hide_interface_action (F9)
