@@ -114,7 +114,7 @@ const STATIC_OBJECT: u32 = 1;
 /// Every controller's kept sweeps go, of every place's every kit: they tell of the world as it was, a man who comes
 /// back asks them again, and nothing else throws them away.
 fn forget_sweeps(world: &HuntWorld<'_>) {
-    let (core, _) = world.core();
+    let core = world.core();
     // SAFETY: the live core's places vector, bounded by its end; each place's three kit players are kept when its
     // player leaves; a controller's caches are its own, and its step is not running.
     unsafe {

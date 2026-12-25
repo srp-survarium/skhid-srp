@@ -254,7 +254,7 @@ impl<'t> CatchWorld<'t> {
 
     /// The same world as Artifact Hunt's view of it names.
     pub(in crate::vostok) fn of(world: &HuntWorld<'t>) -> CatchWorld<'t> {
-        let (core, thread) = world.core();
+        let (core, thread) = (world.core(), world.thread());
         CatchWorld { core, thread }
     }
 

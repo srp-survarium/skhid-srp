@@ -441,10 +441,6 @@ impl<'t> HuntWorld<'t> {
         HuntWorld { core, thread }
     }
 
-    pub(in crate::vostok) fn core(&self) -> (raw::CoreWorld, &'t Thread) {
-        (self.core, self.thread)
-    }
-
     /// The physics world of the match: the map's bodies and whatever moves among them.
     pub fn physics(&self) -> Option<super::world::PhysicsWorld<'t>> {
         // SAFETY: the live core's physics world, alive as long as it.
