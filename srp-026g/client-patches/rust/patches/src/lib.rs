@@ -325,6 +325,9 @@ pub mod composition_v044a;
 pub mod probe_tiers;
 pub mod ao_contact;
 pub mod faces;
+// patch 620: a face that moves (lids, brows, eyes and jaw on a face that has bones for them)
+pub mod face_motion;
+mod face_speech;
 // patch 217: an additional model with camo_available takes its item's camouflage (the exoskeletons' legs)
 pub mod additional_camo;
 // patch 349: the combined skin's name says each worn item's model (a piece's own camouflage draws another)

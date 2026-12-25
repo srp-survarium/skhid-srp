@@ -590,6 +590,18 @@ impl<'t> Player<'t> {
         Some([view[12], view[13], view[14]])
     }
 
+    /// Where the eyes of this game's own player are, for a man who looks at him: the camera's
+    /// place while it is on him, else a standing man's height above where he stands.
+    pub fn watcher_eye(&self) -> Option<[f32; 3]> {
+        // SAFETY: the player's world and game, its client's local player: alive for the hook.
+        let this = unsafe { self.this.game_world()?.game()?.network_client()?.local_player() }?;
+        let watcher = Player { this, thread: self.thread };
+        watcher.camera_eye().or_else(|| {
+            let at = watcher.transform();
+            Some([at[12], at[13] + 1.6, at[14]])
+        })
+    }
+
     /// The physics world (the level's ray).
     pub fn physics_world(&self) -> Option<PhysicsWorld<'t>> {
         // SAFETY: as inserted.
