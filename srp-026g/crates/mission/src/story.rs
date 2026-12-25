@@ -89,6 +89,12 @@ impl Mission {
         own.or_else(|| self.chapter_of(stage)?.goal.as_ref())
     }
 
+    /// After how long a dead body may go even in sight while this stage is the present one: by the stage's own word,
+    /// else by its chapter's. None: it stays while it is seen.
+    pub fn corpses_in(&self, stage: &Name) -> Option<Seconds> {
+        self.stages[stage].corpses.or_else(|| self.chapter_of(stage)?.corpses)
+    }
+
     /// Every rule of the mission with the name of the stage, chapter or track it stands in.
     pub fn every_rule(&self) -> impl Iterator<Item = (&Name, &Rule)> {
         let stages = self.stages.iter().map(|(name, stage)| (name, &stage.rules));

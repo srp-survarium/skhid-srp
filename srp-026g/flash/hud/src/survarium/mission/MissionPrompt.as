@@ -11,7 +11,7 @@ package survarium.mission
          talk:"st_srp_hud_use_talk",wait:"st_srp_hud_use_wait",follow:"st_srp_hud_use_follow",
          lead:"st_srp_hud_use_lead",take:"st_srp_hud_use_take",give:"st_srp_hud_use_give",
          open:"st_srp_hud_use_open",close:"st_srp_hud_use_close",untie:"st_srp_hud_use_untie",
-         repair:"st_srp_hud_use_repair",locked:"st_srp_hud_use_locked",own:"st_srp_hud_use_own",
+         put:"st_srp_hud_use_put",repair:"st_srp_hud_use_repair",locked:"st_srp_hud_use_locked",own:"st_srp_hud_use_own",
          needs:"st_srp_hud_use_needs",help:"st_srp_hud_use_help",help_own:"st_srp_hud_use_help_own",
          nokit:"st_srp_hud_use_nokit"};
 

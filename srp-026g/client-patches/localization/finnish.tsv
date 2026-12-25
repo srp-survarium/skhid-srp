@@ -4535,6 +4535,7 @@ st_srp_hud_use_nokit	Ei ensiapupakkausta
 st_srp_hud_use_open	Avaa ({USE})
 st_srp_hud_use_own	%1$s ({USE})
 st_srp_hud_use_progress	Edistyminen: %1$s%
+st_srp_hud_use_put	Laske alas ({USE})
 st_srp_hud_use_repair	Korjaa ({USE})
 st_srp_hud_use_take	Ota ({USE})
 st_srp_hud_use_talk	Puhu ({USE})
