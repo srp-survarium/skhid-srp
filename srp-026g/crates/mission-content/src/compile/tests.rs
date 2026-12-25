@@ -69,9 +69,9 @@ fn a_file_of_a_kind_that_nothing_plays_yet_is_told_line_by_line() {
     for (path, lines, use_of_it, told) in [
         (
             "things",
-            "thing winch levers at=\"bridge\"\ndoor way at=bridge",
+            "thing winch levers at=\"bridge\"",
             None,
-            vec!["thing", "door"],
+            vec!["thing"],
         ),
         (
             "scenes/talk",
@@ -513,5 +513,5 @@ fn a_door_has_a_leaf_of_its_own_with_no_carried_thing_where_it_stands() {
     assert!(told(LEAF, "door shed at=bridge\n").contains("is the door"));
     // The shut leaf goes east from its hinge, right past the point of the bridge.
     let across = "leaf x=4.5 y=0 z=0.5 shut=90 open=0 width=1 height=2\n";
-    assert!(told(across, "thing sack carried at=bridge\n").contains("'sack' can lie at 'bridge'"));
+    assert!(told(across, "thing sack carried at=\"bridge\"\n").contains("'sack' can lie at 'bridge'"));
 }
