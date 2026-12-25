@@ -91,7 +91,7 @@ fn said(play: &Play) -> usize {
 
 fn gathered(play: &mut Play, have_gathered: bool) {
     let now = play.run.state().time;
-    let came = play.run.gathered(have_gathered, now, &play.world);
+    let came = play.run.gathered(have_gathered.then(Vec::new), now, &play.world);
     play.round.append(came);
 }
 

@@ -39,6 +39,8 @@ pub(super) struct Sequence {
     last_said: Option<(Speaker, Text)>,
     /// What the players see of the short scene that it shows.
     pub(super) camera: Option<Camera>,
+    /// The places of the players who are actors of the short scene that it shows: `player_1` first.
+    pub(super) actors: Vec<usize>,
     /// When the shot that it is in began, and when that one's time runs out.
     pub(super) shot: (Duration, Duration),
 }
@@ -91,6 +93,7 @@ impl Sequence {
             held_at: None,
             last_said: None,
             camera: None,
+            actors: Vec::new(),
             shot: (at, at),
         }
     }

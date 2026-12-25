@@ -55,6 +55,7 @@ fn conditions_but<'a>(mission: &'a Mission, spent: &BTreeSet<Name>) -> Vec<&'a C
         for shot in &cutscene.shots {
             of_steps(&shot.steps, &mut conditions);
         }
+        of_steps(&cutscene.after, &mut conditions);
         of_steps(&cutscene.captions_only, &mut conditions);
     }
     conditions.extend(mission.clocks.values().map(|clock| &clock.condition));
@@ -82,6 +83,7 @@ pub(super) fn switched_on(mission: &Mission) -> BTreeSet<Name> {
     lists.extend(mission.scenes.values().flat_map(|scene| [scene.steps.as_slice(), &scene.cleanup]));
     for cutscene in mission.cutscenes.values() {
         lists.extend(cutscene.shots.iter().map(|shot| shot.steps.as_slice()));
+        lists.push(&cutscene.after);
         lists.push(&cutscene.captions_only);
     }
     let mut on = BTreeSet::new();

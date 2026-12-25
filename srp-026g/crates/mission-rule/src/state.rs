@@ -2,6 +2,7 @@
 
 use match_place::{PLACES, Place};
 
+use crate::directed::{Directed, Direction};
 use crate::ease::Ease;
 use crate::teleport::Blackout;
 use crate::command::{BLASTS, CalmPace, CharacterRow, Command, Comes, DOORS, Life, PointRow, SOUNDS, TRAPS, TrapRow, Verdict};
@@ -71,6 +72,8 @@ pub struct State {
     pub(crate) stowed: [bool; PLACES as usize],
     /// What the server last said of the music, and since when.
     pub(crate) music: Option<(Cue, u32)>,
+    /// What a short scene has its player actors do.
+    pub(crate) directed: Directed,
 }
 
 /// How far the mission has come.
@@ -224,6 +227,7 @@ impl State {
         jobs: [None; PLACES as usize],
         stowed: [false; PLACES as usize],
         music: None,
+        directed: Directed::NOBODY,
     };
 
     /// `lane`'s value played at its tick `now`: the one transition, total over the values.
@@ -303,6 +307,7 @@ impl State {
                 self.jobs[at] = told_next(self.jobs[at], motion, tables, now)?;
             }
             Command::Stow { place, stowed } => self.stowed[usize::from(place.get())] = stowed,
+            Command::Direct { place, direction } => self.directed.tell(place, direction),
             Command::Teleport { place, to: None } => self.black_out(place, now),
             // each game moves the body
             Command::Teleport { place, to: Some(_) } => self.leaves_where_he_was(place),
@@ -322,7 +327,10 @@ impl State {
             Command::Say(said) => self.speak(said, now),
             Command::Door(door, word) => self.tell_door(tables, now, door, word),
             Command::Hold(view) => self.hold(tables, now, view)?,
-            Command::GoOn => self.go_on(now),
+            Command::GoOn => {
+                self.go_on(now);
+                self.directed = Directed::NOBODY;
+            }
             Command::Guard(places) => self.guarded = places,
             Command::Music(cue) => self.cue_music(cue, now),
             Command::Thing(moved) => {
@@ -338,18 +346,24 @@ impl State {
         Ok(command)
     }
 
-    /// Both bodies begin their parts at `now`, or neither: each has a life, is calm and has a row for his part.
+    /// Both of the two begin their parts at `now`, or neither: each body has a life, is calm and has a row for his
+    /// part. A player, who has no body of the mission's, plays his part as work of his hands.
     fn begin_pair(&mut self, places: [Place; 2], motions: [MotionRow; 2], tables: &Tables, now: u32) -> Result<(), Fault> {
         for (place, motion) in places.into_iter().zip(motions) {
-            let body = self.bodies[usize::from(place.get())].as_ref().ok_or(Fault::NoLife)?;
-            if body.calm.is_none() {
-                return Err(Fault::NotCalm);
+            if tables.bodies().contains(place) {
+                let body = self.bodies[usize::from(place.get())].as_ref().ok_or(Fault::NoLife)?;
+                if body.calm.is_none() {
+                    return Err(Fault::NotCalm);
+                }
             }
             tables.motion(motion).ok_or(Fault::NoMotion)?;
         }
         for (place, motion) in places.into_iter().zip(motions) {
-            if let Some(body) = &mut self.bodies[usize::from(place.get())] {
-                body.told = Some(Told::Plays { motion, since: now });
+            let at = usize::from(place.get());
+            let told = Some(Told::Plays { motion, since: now });
+            match &mut self.bodies[at] {
+                Some(body) if tables.bodies().contains(place) => body.told = told,
+                _ => self.jobs[at] = told,
             }
         }
         Ok(())
@@ -384,11 +398,15 @@ impl State {
             Command::LayTrap(trap) => self.laid(trap),
             Command::TakeTrap(trap) => !self.laid(trap),
             Command::Motion { place, motion } => self.has_motion(place, motion),
-            Command::Pair { places, motions } => {
-                places.into_iter().zip(motions).all(|(place, motion)| self.has_motion(place, Some(motion)))
-            }
+            Command::Pair { places, motions } => places.into_iter().zip(motions).all(|(place, motion)| {
+                has_told(self.jobs[usize::from(place.get())], Some(motion)) || self.has_motion(place, Some(motion))
+            }),
             Command::Job { place, motion } => has_told(self.jobs[usize::from(place.get())], motion),
             Command::Stow { place, stowed } => self.stowed(place) == stowed,
+            // one who has more actors than a scene has places is not told, and is not asked again
+            Command::Direct { place, direction } => {
+                self.direction(place) == direction || direction.is_some() && self.directed.of(place).is_none() && self.directed.is_full()
+            }
             // one that got lost is not done late: by then the story may have him elsewhere
             Command::Teleport { .. } => true,
             // nor is he eased late: by then his motion has run on
@@ -416,6 +434,7 @@ impl State {
     pub fn died(&mut self, place: Place) {
         self.thing.leaves(place);
         self.jobs[usize::from(place.get())] = None;
+        self.directed.tell(place, None);
         self.eases[usize::from(place.get())] = None;
         self.falls_silent(place);
         if let Some(body) = &mut self.bodies[usize::from(place.get())] {
@@ -474,8 +493,12 @@ impl State {
         self.body(place).is_some_and(|body| body.held)
     }
 
-    /// How the body at `place` goes calmly; none for one that is dead or not calm, and for a player.
+    /// How the man at `place` goes calmly: a body that is calm and not dead, or a player who is a scene's actor, who
+    /// walks. None for anyone else.
     pub fn calm(&self, place: Place) -> Option<CalmPace> {
+        if self.direction(place).is_some() {
+            return Some(CalmPace::Walk);
+        }
         self.body(place).filter(|body| !body.held)?.calm
     }
 
@@ -500,6 +523,11 @@ impl State {
             Told::Plays { since, .. } => Some(since),
             Told::Ends { .. } => None,
         }
+    }
+
+    /// What a short scene has the player at `place` do; none: nothing.
+    pub fn direction(&self, place: Place) -> Option<Direction> {
+        self.directed.of(place).filter(|_| !self.lies(place))
     }
 
     /// Whether the man at `place` has no gun to be seen.

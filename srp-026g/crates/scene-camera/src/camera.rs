@@ -71,7 +71,8 @@ impl Camera {
                 pose.map(|pose| Shown { shot: showing.shot, followed, looked_at, pose })
             }
             // the black comes over what was, and hides the camera once it is whole
-            None if view.black => last,
+            // and before a shot through the eyes the camera goes home behind it
+            None if view.black && !(view.eyes && black >= 1.0) => last,
             None => None,
         };
         let cut = shown.is_some_and(|shown| last.is_none_or(|last| last.shot != shown.shot));

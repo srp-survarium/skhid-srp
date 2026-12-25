@@ -10,6 +10,7 @@ mod tests;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
+use crate::cutscene::player_name;
 use crate::cast::{Cast, People};
 use crate::story::Step;
 use crate::talk::Question;
@@ -298,6 +299,10 @@ impl Mission {
         // A part of a scene is named in its steps as a character is.
         let parts = scenes.values().flat_map(|scene| scene.roles.keys());
         let parts = parts.chain(cutscenes.values().flat_map(|cutscene| cutscene.roles.keys()));
+        // So are the players who are actors of a short scene.
+        let most = cutscenes.values().map(|cutscene| cutscene.players).max().unwrap_or(0);
+        let players: Vec<Name> = (1..=most).map(player_name).collect();
+        let parts = parts.chain(&players);
         let questions = talks.values().flat_map(|talk| &talk.questions);
         let topics = questions.map(|question| match question {
             Question::Topic(topic) => &topic.name,

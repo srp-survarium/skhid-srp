@@ -14,9 +14,9 @@ fn name(word: &str) -> Name {
 fn shot(eye: Eye, lasts: f64, steps: Vec<Step>) -> Shot {
     let look = match &eye {
         Eye::Along(_) => Some(Spot::Point(name("there"))),
-        Eye::With { .. } | Eye::Close(_) => None,
+        Eye::With { .. } | Eye::Close(_) | Eye::OwnEyes => None,
     };
-    Shot { eye, look, zoom: None, lasts: Seconds(lasts), through_black: false, steps }
+    Shot { eye, look, zoom: None, lasts: Seconds(lasts), through_black: false, with_players: None, steps }
 }
 
 /// The kept mission with one point and two camera points twenty metres apart, a character, and one scene of these
@@ -41,6 +41,8 @@ fn mission(shots: impl Fn(&Name) -> Vec<Shot>) -> (Mission, BTreeMap<Name, Cutsc
         roles: BTreeMap::new(),
         actors: vec![who.clone()],
         on_dead: None,
+        players: 0,
+        after: Vec::new(),
         shots: shots(&who),
         captions_only: Vec::new(),
     };

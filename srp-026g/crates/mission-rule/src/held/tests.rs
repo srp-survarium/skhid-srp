@@ -29,7 +29,7 @@ fn tables() -> Tables {
 
 fn shown(shot: u8, followed: Option<usize>, looked_at: Option<usize>) -> View {
     let men = Men { followed: followed.map(place), looked_at: looked_at.map(place) };
-    View { black: false, shot: Some(Showing { shot: row(shot), lasts: Lasts::of_ms(4_000).unwrap(), men }) }
+    View { shot: Some(Showing { shot: row(shot), lasts: Lasts::of_ms(4_000).unwrap(), men }), ..View::OWN }
 }
 
 /// `command` sent whole at `now`: what its last value did.

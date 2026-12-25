@@ -29,13 +29,14 @@ pub enum Camera {
     Shot { shot: usize, lasts: Duration },
 }
 
-/// All that a short scene does from its beginning to its end, when the players have gathered for it.
-fn reel(cutscene: &Cutscene) -> VecDeque<Ahead> {
+/// All that a short scene does from its beginning to its end, when the players have gathered for it, `actors` of them
+/// its own.
+fn reel(cutscene: &Cutscene, actors: u8) -> VecDeque<Ahead> {
     let wait = |time| Ahead::Step(Step::Wait(time));
     let mut reel = VecDeque::from([Ahead::Camera(Camera::Own), wait(OWN_FOR)]);
-    for (place, shot) in cutscene.shots.iter().enumerate() {
-        let is_from_black = shot.is_from_black(place);
-        let (in_black, in_shot) = split_off_what_is_placed(shot, is_from_black);
+    for (nth, (place, shot)) in cutscene.shown(actors).into_iter().enumerate() {
+        let is_from_black = shot.is_from_black(nth);
+        let (in_black, in_shot) = split_off_what_is_placed(&shot, is_from_black);
         if is_from_black {
             reel.push_back(Ahead::Camera(Camera::Black { next: Some(place) }));
             reel.extend(in_black.into_iter().map(Ahead::Step));
@@ -45,7 +46,9 @@ fn reel(cutscene: &Cutscene) -> VecDeque<Ahead> {
         reel.extend(in_shot.into_iter().map(Ahead::Step));
         reel.push_back(Ahead::ShotEnd);
     }
-    reel.extend([Ahead::Camera(Camera::Black { next: None }), wait(BLACK_FOR)]);
+    reel.push_back(Ahead::Camera(Camera::Black { next: None }));
+    reel.extend(cutscene.after_with(actors).into_iter().map(Ahead::Step));
+    reel.push_back(wait(BLACK_FOR));
     reel
 }
 
@@ -98,7 +101,9 @@ impl<'a> Playing<'a> {
         if self.take_parts(&cutscene.roles) {
             match &cutscene.needs {
                 Some(needs) => sequence.next = Next::Gather(at.saturating_add(needs.wait.duration())),
-                None => sequence.ahead = reel(cutscene),
+                // its actors are chosen by where they stand when it starts, which the match says
+                None if cutscene.players > 0 => sequence.next = Next::Gather(at),
+                None => sequence.ahead = reel(cutscene, 0),
             }
         }
         self.state.sequences.push(sequence);
@@ -126,19 +131,23 @@ impl<'a> Playing<'a> {
         self.stop_scenes_of_the_dead(now);
     }
 
-    /// The sequence at this place, which waits for the players, gets what it does: its shots if they have gathered, and
-    /// else the captions.
-    pub(super) fn fill_reel(&mut self, at: usize, have_gathered: bool, now: Duration) {
+    /// The sequence at this place, which waits for the players, gets what it does: its shots if they have `gathered`,
+    /// whose actors then are the players at these places, and else the captions.
+    pub(super) fn fill_reel(&mut self, at: usize, gathered: Option<Vec<usize>>, now: Duration) {
         let mission = self.mission;
         let sequence = &mut self.state.sequences[at];
         let Some(Played::Cutscene(name)) = sequence.play() else {
             return;
         };
         let cutscene = &mission.cutscenes[name];
-        sequence.ahead = if have_gathered {
-            reel(cutscene)
-        } else {
-            cutscene.captions_only.iter().cloned().map(Ahead::Step).collect()
+        sequence.ahead = match gathered {
+            Some(mut actors) => {
+                actors.truncate(usize::from(cutscene.players));
+                let ahead = reel(cutscene, actors.len() as u8);
+                sequence.actors = actors;
+                ahead
+            }
+            None => cutscene.captions_only.iter().cloned().map(Ahead::Step).collect(),
         };
         sequence.next = Next::At(now);
     }
@@ -154,12 +163,14 @@ impl Run {
         })
     }
 
-    /// The wait of the scene that [`Run::gathering`] names is over: the players have gathered, or it plays as captions.
-    pub fn gathered(&mut self, have_gathered: bool, now: Duration, world: &dyn World) -> Round {
+    /// The wait of the scene that [`Run::gathering`] names is over. `gathered`: the players have gathered, and those at
+    /// these places are its actors, `player_1` first; none of them in a scene that has none. None: it plays as
+    /// captions.
+    pub fn gathered(&mut self, gathered: Option<Vec<usize>>, now: Duration, world: &dyn World) -> Round {
         let mut playing = self.playing(world);
         let waits = |sequence: &Sequence| matches!(sequence.next, Next::Gather(_));
         if let Some(at) = playing.state.sequences.iter().position(waits) {
-            playing.fill_reel(at, have_gathered, now);
+            playing.fill_reel(at, gathered, now);
         }
         playing.round
     }
@@ -172,6 +183,12 @@ impl Run {
             _ => None,
         });
         shown.filter(|_| self.state.end.is_none())
+    }
+
+    /// The places of the players who are actors of the short scene whose camera holds the players: `player_1` first.
+    pub fn actors(&self) -> &[usize] {
+        let shown = self.state.sequences.iter().find(|sequence| sequence.camera.is_some() && !sequence.actors.is_empty());
+        shown.map_or(&[], |sequence| &sequence.actors)
     }
 
     /// The characters whom the short scenes that play keep from harm, with the camera or as captions.
@@ -230,9 +247,10 @@ impl Run {
         }
         let played = Played::Cutscene(name.clone());
         let is_of_it = |sequence: &Sequence| sequence.play() == Some(&played);
-        let Some(of) = self.state.sequences.iter().find(|one| is_of_it(one)).map(|one| one.of) else {
+        let Some(first) = self.state.sequences.iter().find(|one| is_of_it(one)) else {
             return;
         };
+        let (of, actors) = (first.of, first.actors.clone());
         let ahead = self.state.sequences.iter().filter(|one| is_of_it(one)).flat_map(|one| &one.ahead);
         let mut kept: Vec<Step> = ahead
             .filter_map(|ahead| match ahead {
@@ -247,6 +265,7 @@ impl Run {
         self.state.sequences.retain(|one| !is_of_it(one));
         let mut end = Sequence::new(&kept, of, now).of_play(Some(played));
         end.camera = Some(Camera::Black { next: None });
+        end.actors = actors;
         end.ahead.push_back(Ahead::Step(Step::Wait(BLACK_FOR)));
         self.state.sequences.push(end);
     }

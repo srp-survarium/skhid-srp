@@ -34,10 +34,12 @@ impl ShortScenes {
         let now = scene.sight.at + scene.held_for;
         if let Some((name, until)) = run.gathering() {
             let mission = run.shared_mission();
-            if has_gathered(&mission.cutscenes[name], run, scene) {
-                round.append(run.gathered(true, now, scene.world));
+            let cutscene = &mission.cutscenes[name];
+            if has_gathered(cutscene, run, scene) {
+                let actors = actors(cutscene, run, scene);
+                round.append(run.gathered(Some(actors), now, scene.world));
             } else if now >= until {
-                round.append(run.gathered(false, now, scene.world));
+                round.append(run.gathered(None, now, scene.world));
             }
         }
         round.append(run.show_goes_on(now, scene.world));
@@ -113,6 +115,22 @@ fn is_skipped(wish: &BTreeSet<usize>, readers: &Readers) -> bool {
         2 if readers.contains_key(&OWNER) => wish.contains(&OWNER),
         players => wish.len() * 2 > players,
     }
+}
+
+/// The places of the players who are the scene's actors: of the living who stand, the nearest to its mark first, and
+/// of two as near the one of the lower place. A scene with no mark takes them by their places.
+fn actors(cutscene: &Cutscene, run: &Run, scene: &Scene) -> Vec<usize> {
+    let mark = cutscene.mark.as_ref().map(|mark| run.mission().map.points[mark].position);
+    let away = |player: usize| mark.and_then(|mark| scene.around.away(player, mark));
+    let standing = scene.sight.players.keys().copied().filter(|player| !scene.sight.down.contains_key(player));
+    nearest(standing.map(|player| (player, away(player))), usize::from(cutscene.players))
+}
+
+/// The first `most` of these places, by how far each is, then by the place; one who is nowhere comes last.
+fn nearest(players: impl Iterator<Item = (usize, Option<f64>)>, most: usize) -> Vec<usize> {
+    let mut players: Vec<(usize, f64)> = players.map(|(place, away)| (place, away.unwrap_or(f64::INFINITY))).collect();
+    players.sort_by(|one, other| one.1.total_cmp(&other.1).then(one.0.cmp(&other.0)));
+    players.into_iter().take(most).map(|(place, _)| place).collect()
 }
 
 /// Whether what the scene needs holds: no player is down, no foe near its mark is alarmed, and every living player

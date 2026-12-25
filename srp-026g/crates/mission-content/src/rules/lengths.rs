@@ -74,6 +74,24 @@ fn too_long(cutscene: &Cutscene, mission: &Mission) -> Option<TooLongScene> {
     })
 }
 
+/// Of each scene that has players as actors: how long each of its forms lasts, in the language in which it takes
+/// longest.
+pub(crate) fn forms(mission: &Mission) -> Vec<String> {
+    let actors_scenes = mission.cutscenes.iter().filter(|(_, cutscene)| cutscene.players > 0);
+    let told = |(name, cutscene): (&Name, &Cutscene)| {
+        let languages = || std::iter::once(None).chain(mission.translations.keys().copied().map(Some));
+        let forms = cutscene.forms().map(|actors| {
+            let takes = languages().map(|language| cutscene.length_with(actors, &|line| read_for(mission, language, line)));
+            let shots = cutscene.shown(actors).len();
+            let takes = takes.max().unwrap_or_default().as_secs_f64();
+            format!("{takes:.1} s ({shots} shots) with {actors}")
+        });
+        let forms: Vec<String> = forms.collect();
+        format!("the scene '{name}' lasts by its number of players: {}", forms.join(", "))
+    };
+    actors_scenes.map(told).collect()
+}
+
 /// How long a line stays for a player of this language: in the longest of its forms.
 fn read_for(mission: &Mission, language: Option<Language>, line: &Text) -> Duration {
     let own =

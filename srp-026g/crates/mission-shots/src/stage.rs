@@ -250,7 +250,7 @@ impl<'a> Stage<'a> {
 pub(crate) fn followed(shot: &Shot) -> Option<&Name> {
     match &shot.eye {
         Eye::With { who, .. } | Eye::Close(who) => Some(who),
-        Eye::Along(_) => None,
+        Eye::Along(_) | Eye::OwnEyes => None,
     }
 }
 

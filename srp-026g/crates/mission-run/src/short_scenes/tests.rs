@@ -51,7 +51,26 @@ const CHAT: &str = "
         say baker \"Another time.\"
     }";
 
+/// A scene whose actors are up to three players.
+const WALK: &str = "
+    mark at=bridge
+    needs calm-within=30 together=10 wait=5
+    players most=3
+    actors baker
+    shot close=baker for=3 {
+        face player_1 at=baker
+        face player_2 at=baker
+    }
+    shot close=player_2 for=3
+    captions-only {
+        say baker \"Another time.\"
+    }";
+
 fn mission() -> Arc<Drawn> {
+    playing(CHAT)
+}
+
+fn playing(chat: &'static str) -> Arc<Drawn> {
     let stage = "
     on entered {
         show chat
@@ -64,7 +83,7 @@ fn mission() -> Arc<Drawn> {
     }";
     let bell = Bell {
         stages: &[("low", stage)],
-        cutscene: Some(("chat", CHAT)),
+        cutscene: Some(("chat", chat)),
         humans: Some((1, 3)),
         ..Bell::default()
     };
@@ -78,15 +97,20 @@ struct Show {
     /// All that the panels have been told since this was last looked at.
     told: Vec<(usize, String)>,
     camera: Option<Camera>,
+    actors: Vec<usize>,
 }
 
 impl Show {
     /// The story begins with a player at each place, so far from the mark, each with his panel.
     fn of(players: &[(usize, f64)]) -> Show {
+        Show::in_mission(mission(), players)
+    }
+
+    fn in_mission(mission: Arc<Drawn>, players: &[(usize, f64)]) -> Show {
         let ground = Ground { metres: players.iter().copied().collect(), ..Ground::default() };
-        let begun = scene(Duration::ZERO, &ground, |scene| InPlay::begin(mission(), scene));
+        let begun = scene(Duration::ZERO, &ground, |scene| InPlay::begin(mission, scene));
         let (play, _) = begun.unwrap_or_else(|why| panic!("{why}"));
-        let mut show = Show { play, ground, at: Duration::ZERO, told: Vec::new(), camera: None };
+        let mut show = Show { play, ground, at: Duration::ZERO, told: Vec::new(), camera: None, actors: Vec::new() };
         for &(place, _) in players {
             show.says(place, "L en");
         }
@@ -109,6 +133,7 @@ impl Show {
 
     fn takes(&mut self, due: Due) {
         self.camera = due.camera.map(|(_, camera)| camera);
+        self.actors = due.actors;
         self.told.extend(due.told.into_iter().map(|told| (told.to, told.line)));
     }
 
@@ -260,4 +285,29 @@ fn a_player_who_comes_back_during_it_is_told_the_count_again() {
     show.says(3, "L en");
     show.goes_on_to(1.2);
     assert_eq!(show.lines(3, "X"), ["X 1 2 1|"]);
+}
+
+#[test]
+fn its_actors_are_the_nearest_to_the_mark_and_a_shot_of_one_who_is_not_there_is_left_out() {
+    let shots = |players: &[(usize, f64)]| {
+        let mut show = Show::in_mission(playing(WALK), players);
+        let mut shots = Vec::new();
+        for tenth in 1..150 {
+            show.goes_on_to(f64::from(tenth) / 10.0);
+            if let Some(Camera::Shot { shot, .. }) = show.camera
+                && !shots.contains(&shot)
+            {
+                shots.push(shot);
+            }
+        }
+        (shots, show)
+    };
+    let (alone, _) = shots(&[(1, 3.0)]);
+    assert_eq!(alone, [0]);
+    let (two, _) = shots(&[(0, 3.0), (3, 1.0)]);
+    assert_eq!(two, [0, 1]);
+    let mut show = Show::in_mission(playing(WALK), &[(0, 2.0), (1, 2.0), (2, 1.0), (3, 0.5)]);
+    show.goes_on_to(1.0);
+    // as far: the one of the lower place
+    assert_eq!(show.actors, [3, 2, 0]);
 }

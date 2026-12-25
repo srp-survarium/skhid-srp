@@ -25,6 +25,9 @@ pub struct View {
     /// None: each player's own picture. In the black: the shot that comes after it, at whose beginning the camera
     /// already waits.
     pub shot: Option<Showing>,
+    /// A shot of the scene through each player's own eyes: his own picture, and the scene's still. Never with a
+    /// shot of the table. In the black: that shot comes after it.
+    pub eyes: bool,
 }
 
 /// A shot, as it is shown this time.
@@ -70,13 +73,15 @@ const FOLLOWED_AT: u32 = LASTS_AT + LASTS_BITS;
 const LOOKED_AT_AT: u32 = FOLLOWED_AT + PLACE_BITS;
 
 impl View {
-    pub const OWN: View = View { black: false, shot: None };
-    pub const BLACK: View = View { black: true, shot: None };
+    pub const OWN: View = View { black: false, shot: None, eyes: false };
+    pub const BLACK: View = View { black: true, shot: None, eyes: false };
+    pub const EYES: View = View { black: false, shot: None, eyes: true };
 
     /// The bits of a view: a command's and the world's.
     pub(crate) const BITS: u32 = LOOKED_AT_AT + PLACE_BITS;
 
     /// The black in the lowest bit; above it the shot's row and 1, how long, and each man's place and 1, 0 for none.
+    /// A shot through the eyes has no row and no time, and 1 where the time stands.
     pub(crate) fn bits(self) -> u32 {
         let man = |place: Option<Place>| place.map_or(0, |place| u32::from(place.get()) + 1);
         let shot = self.shot.map_or(0, |Showing { shot, lasts, men }| {
@@ -85,7 +90,7 @@ impl View {
                 | man(men.followed) << FOLLOWED_AT
                 | man(men.looked_at) << LOOKED_AT_AT
         });
-        u32::from(self.black) | shot
+        u32::from(self.black) | shot | u32::from(self.eyes) << LASTS_AT
     }
 
     /// The view that has these [`bits`](Self::bits); none if no view has them.
@@ -103,13 +108,19 @@ impl View {
                 men: Men { followed: man(FOLLOWED_AT)?, looked_at: man(LOOKED_AT_AT)? },
             }),
         };
-        let view = View { black: bits & 1 == 1, shot };
+        let eyes = shot.is_none() && part(LASTS_AT, LASTS_BITS) == 1;
+        let view = View { black: bits & 1 == 1, shot, eyes };
         (view.bits() == bits).then_some(view)
+    }
+
+    /// Whether a scene's picture is shown: not each player's own, black or not.
+    pub fn in_a_scene(self) -> bool {
+        self != View::OWN
     }
 
     /// Whether the match has its shot, and it names a man where that one has a man and nowhere else.
     pub fn fits(self, tables: &Tables) -> bool {
-        self.shot.is_none_or(|Showing { shot, men, .. }| {
+        !(self.eyes && self.shot.is_some()) && self.shot.is_none_or(|Showing { shot, men, .. }| {
             tables.shot(shot).is_some_and(|row| {
                 men.followed.is_some() == row.follows_a_man() && men.looked_at.is_some() == row.looks_at_a_man()
             })
