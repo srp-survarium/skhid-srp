@@ -4544,6 +4544,7 @@ st_srp_hud_use_nokit	Няма аптэчкі
 st_srp_hud_use_open	Адчыніць ({USE})
 st_srp_hud_use_own	%1$s ({USE})
 st_srp_hud_use_progress	Прагрэс: %1$s%
+st_srp_hud_use_put	Паставіць ({USE})
 st_srp_hud_use_repair	Адрамантаваць ({USE})
 st_srp_hud_use_take	Узяць ({USE})
 st_srp_hud_use_talk	Пагаварыць ({USE})

@@ -48,7 +48,7 @@ pub use round::{Happened, Mark, Round};
 pub use search::{MOST_SIDE_TASKS, MOST_STATES, Move, Pick, Report, Shut, Way, search};
 pub use state::{End, Loss, State, Task};
 pub use timeline::{Cause, Note, Noted};
-pub use uses::Use;
+pub use uses::{Does, Use};
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
@@ -58,10 +58,11 @@ use std::time::Duration;
 use mission::condition::Condition;
 use mission::story::{Order, Step, Tally};
 use mission::things::{Find, Found, Named};
-use mission::{Drawn, Name, Spot};
+use mission::{Drawn, Name, Seconds, Spot};
 
 use conditions::{Asked, has_radio};
 use round::Playing;
+use uses::PlayersThing;
 
 /// A mission that is being played.
 pub struct Run {
@@ -71,6 +72,8 @@ pub struct Run {
     mended_at: BTreeMap<Name, Spot>,
     /// Everything of the mission that is found, as something to use, in the order of their names.
     finds: Vec<Spot>,
+    /// The carried things that players may carry.
+    players_things: Vec<PlayersThing>,
 }
 
 /// The mission has no stage to begin in.
@@ -121,7 +124,8 @@ impl Run {
         let mendable = mission.targets.iter().filter(|(_, target)| target.mend.is_some());
         let mended_at = mendable.map(|(name, target)| (name.clone(), Spot::Point(target.at.clone()))).collect();
         let finds = mission.finds.keys().cloned().map(Spot::Thing).collect();
-        Run { mission, state, mended_at, finds }
+        let players_things = PlayersThing::all(&mission);
+        Run { mission, state, mended_at, finds, players_things }
     }
 
     /// Takes the story on to this time, with what has happened since the last round. After the end nothing comes of it.
@@ -176,6 +180,11 @@ impl Run {
 
     pub fn state(&self) -> &State {
         &self.state
+    }
+
+    /// [`Mission::corpses_in`] the present stage.
+    pub fn corpses_fade(&self) -> Option<Seconds> {
+        self.mission.corpses_in(&self.state.stage)
     }
 
     /// Everything of the mission that is found, in the order of their names, and whether the squad has found it. Until then

@@ -4544,6 +4544,7 @@ st_srp_hud_use_nokit	Kein Erste-Hilfe-Set
 st_srp_hud_use_open	Öffnen ({USE})
 st_srp_hud_use_own	%1$s ({USE})
 st_srp_hud_use_progress	Fortschritt: %1$s%
+st_srp_hud_use_put	Abstellen ({USE})
 st_srp_hud_use_repair	Reparieren ({USE})
 st_srp_hud_use_take	Nehmen ({USE})
 st_srp_hud_use_talk	Reden ({USE})

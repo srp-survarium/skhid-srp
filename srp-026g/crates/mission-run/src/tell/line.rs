@@ -90,8 +90,10 @@ pub(super) enum Prompt {
     Repair,
     /// for untying a man,
     Untie,
-    /// for taking what lies there,
+    /// for taking what lies there, or a carried thing up,
     Take,
+    /// for putting that down,
+    PutDown,
     /// and for a use that does not happen until the squad has found what is named here.
     Needs(String),
     /// The mission's words.
@@ -164,6 +166,7 @@ impl fmt::Display for Line<'_> {
                     Prompt::Repair => write!(f, "U repair {hold}|"),
                     Prompt::Untie => write!(f, "U untie {hold}|"),
                     Prompt::Take => write!(f, "U take {hold}|"),
+                    Prompt::PutDown => write!(f, "U put {hold}|"),
                     Prompt::Needs(thing) => write!(f, "U needs {hold}|{thing}"),
                     Prompt::Own(text) => write!(f, "U own {hold}|{text}"),
                 }

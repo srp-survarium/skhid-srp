@@ -15,11 +15,9 @@ use mission::map::Site;
 use mission::shared::Profile;
 use mission::story::{Deed, Event, Led, Order, Rule, Step};
 use mission::talk::Question;
-use mission::things::Carried;
 use mission::words::OnFight;
 use mission::{DeadEnd, Mission, Name, Who};
 
-use super::crowd::has_players;
 use crate::v026g::bots::Ground;
 
 /// Something that a mission asks for.
@@ -35,10 +33,7 @@ pub struct Unmet {
 enum Asks {
     Head,
     Character(Name),
-    Thing(Name),
     Talk(Name),
-    /// What a stage or a chapter says of itself, beside its rules.
-    Layer(Layer),
     Encounter(Name),
     Remark(Name),
     Rule {
@@ -61,7 +56,6 @@ pub(super) fn first_unmet(mission: &Mission) -> Option<Unmet> {
     in_head(mission)
         .or_else(|| in_cast(mission))
         .or_else(|| in_layers(mission))
-        .or_else(|| in_things(mission))
         .or_else(|| in_talks(mission))
         .or_else(|| in_encounters(mission))
         .or_else(|| in_remarks(mission))
@@ -122,18 +116,15 @@ fn in_cast(mission: &Mission) -> Option<Unmet> {
     })
 }
 
-/// The chapters, the stages and the tracks, each with how long its dead lie and its rules.
+/// The rules of the chapters, the stages and the tracks.
 fn in_layers(mission: &Mission) -> Option<Unmet> {
     let chapters = mission.chapters.iter();
-    let chapters = chapters.map(|(name, chapter)| (Layer::Chapter(name.clone()), chapter.corpses, &chapter.rules));
+    let chapters = chapters.map(|(name, chapter)| (Layer::Chapter(name.clone()), &chapter.rules));
     let stages = mission.stages.iter();
-    let stages = stages.map(|(name, stage)| (Layer::Stage(name.clone()), stage.corpses, &stage.rules));
+    let stages = stages.map(|(name, stage)| (Layer::Stage(name.clone()), &stage.rules));
     let tracks = mission.tracks.iter();
-    let tracks = tracks.map(|(name, track)| (Layer::Track(name.clone()), None, &track.rules));
-    chapters.chain(stages).chain(tracks).find_map(|(layer, corpses, rules)| {
-        if corpses.is_some() {
-            return Some(Unmet { asks: Asks::Layer(layer), word: "corpses" });
-        }
+    let tracks = tracks.map(|(name, track)| (Layer::Track(name.clone()), &track.rules));
+    chapters.chain(stages).chain(tracks).find_map(|(layer, rules)| {
         rules.iter().find_map(|rule| {
             let word = in_rule(mission, rule)?;
             let asks = Asks::Rule { layer: layer.clone(), line: rule.line };
@@ -179,16 +170,6 @@ fn in_task_order(mission: &Mission, order: &Order) -> Option<&'static str> {
         Order::Wreck { .. } => Some("wreck"),
         Order::Carry { .. } => Some("carry"),
     }
-}
-
-/// A thing that a player is to carry: the mission's men take one up, and nobody else has a way to yet.
-fn in_things(mission: &Mission) -> Option<Unmet> {
-    let is_for_players = |carried: &Carried| carried.deliver.is_some() || carried.carriers.iter().any(|who| has_players(&mission.cast, who));
-    let (thing, _) = mission.carried.iter().find(|(_, carried)| is_for_players(carried))?;
-    Some(Unmet {
-        asks: Asks::Thing(thing.clone()),
-        word: "carried by players",
-    })
 }
 
 fn in_rule(mission: &Mission, rule: &Rule) -> Option<&'static str> {
@@ -406,9 +387,7 @@ impl fmt::Display for Unmet {
             Asks::Head => write!(f, "its head asks for `{word}`")?,
             Asks::Character(name) => write!(f, "its character '{name}' asks for `{word}`")?,
             Asks::Remark(name) => write!(f, "its remark '{name}' asks for `{word}`")?,
-            Asks::Thing(name) => write!(f, "its thing '{name}' is `{word}`")?,
             Asks::Talk(name) => write!(f, "its talk '{name}' asks for `{word}`")?,
-            Asks::Layer(layer) => write!(f, "its {layer} asks for `{word}`")?,
             Asks::Encounter(name) => write!(f, "its encounter '{name}' asks for `{word}`")?,
             Asks::Rule { layer, line } => write!(f, "its {layer} asks for `{word}` at line {line}")?,
         }
@@ -491,7 +470,7 @@ mod tests {
         assert_eq!(told(&mission).as_deref(), Some(why));
     }
 
-    /// A chapter is looked through as a stage is: its goal's clock and its end of the fight are played, `corpses` is not.
+    /// A chapter is looked through as a stage is: its goal's clock, its end of the fight and its word of the dead are played.
     #[test]
     fn a_chapters_lines_are_looked_at_as_a_stages_are() {
         let compiled = |more: &str| {
@@ -507,7 +486,7 @@ mod tests {
         let told_of = |more: &str| told(&compiled(more));
         assert_eq!(told_of(" timer=dusk\n    on entered {\n        end-fight\n    }"), None);
         let why = |asks| Some(format!("its chapter 'tower' asks for {asks}, and this server has nobody for it yet"));
-        assert_eq!(told_of("\n    corpses fade=20"), why("`corpses`"));
+        assert_eq!(told_of("\n    corpses fade=20"), None);
         let asks = "\n    on enter=orchard {\n        fail \"No.\"\n    }";
         let mut mission = compiled(asks);
         mission.chapters.get_mut(&name("tower")).expect("its chapter").rules[0].only_if = Some(is_open());
@@ -532,18 +511,6 @@ mod tests {
         mission.tracks.get_mut(&name("side")).expect("its track").rules[0].only_if = Some(is_open());
         let why = "its track 'side' asks for `open` at line 3, and this server has nobody for it yet";
         assert_eq!(told(&mission).as_deref(), Some(why));
-    }
-
-    #[test]
-    fn a_thing_that_players_are_to_carry_is_told_and_one_for_a_man_is_taken() {
-        let mut mission = with("");
-        mission.carried = kept_mission().carried;
-        let why = "its thing 'sack' is `carried by players`, and this server has nobody for it yet";
-        assert_eq!(told(&mission).as_deref(), Some(why));
-        for carried in mission.carried.values_mut() {
-            (carried.carriers, carried.deliver) = (vec![Who::Character(name("baker"))], None);
-        }
-        assert_eq!(told(&mission), None);
     }
 
     #[test]
