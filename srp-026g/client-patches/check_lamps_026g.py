@@ -121,6 +121,7 @@ class Game:
         u.hook_add(UC_HOOK_CODE, self.decal, begin=0x321fa0, end=0x321fa0)
         u.hook_add(UC_HOOK_CODE, self.reach, begin=0x3393f0, end=0x3393f0)
         u.hook_add(UC_HOOK_CODE, self.particle_system, begin=0x22660, end=0x22660)
+        u.hook_add(UC_HOOK_CODE, self.query, begin=0xe5b60, end=0xe5b60)
         self.w(PROJECT + 0x17c, CONFIG); self.w(CONFIG + 0x108, CFG)
         self.w(PROJECT + 0x180, SCENE); self.w(SCENE + 0x98, CAMERA)
         self.w(SCENE + 0x9c, GAME); self.w(GAME + 0x5360, RENDERER)
@@ -230,6 +231,12 @@ class Game:
         esp = self.u.reg_read(UC_X86_REG_ESP)
         self.u.reg_write(UC_X86_REG_EIP, self.r(esp))
         self.u.reg_write(UC_X86_REG_ESP, esp + 4 + cleanup)
+
+    def query(self, u, _va, _size, _data):
+        """Another patch asks for its sounds in a match's first step (patch 196): they never come."""
+        esp = u.reg_read(UC_X86_REG_ESP)
+        u.reg_write(UC_X86_REG_EIP, self.r(esp))
+        u.reg_write(UC_X86_REG_ESP, esp + 4)
 
     def endpoint(self, u, va, _size, _data):
         esp = u.reg_read(UC_X86_REG_ESP)
