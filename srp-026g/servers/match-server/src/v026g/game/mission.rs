@@ -791,7 +791,7 @@ impl Game {
 
     /// Has the man at `place` make this gesture of the mission's as he stands there. The games play it only for a man whom they
     /// have calm; a mission whose motions lack it shows none.
-    pub(super) fn make_gesture(&mut self, place: usize, gesture: &str, now: Instant) {
+    pub(crate) fn make_gesture(&mut self, place: usize, gesture: &str, now: Instant) {
         let Some(mut people) = self.own.take_people() else {
             return;
         };

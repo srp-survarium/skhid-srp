@@ -515,6 +515,9 @@ mod tests {
     use super::super::Go;
     use super::super::tests::Scenario;
     use super::*;
+    use mission::Span;
+
+    use crate::v026g::bots::alert::Signal;
     use crate::v026g::bots::know::Source;
     use crate::v026g::bots::objective::Mode;
     use crate::v026g::bots::view::Place;
@@ -588,6 +591,21 @@ mod tests {
             let last = *self.thinks(seconds).last().expect("he thinks");
             assert_eq!(last.go, Go::Stay, "he still goes, at {:?}", self.guide());
             self.state.stop.at
+        }
+    }
+
+    #[test]
+    fn on_the_plain_way_he_signals_come_as_he_halts_and_halt_at_a_stop_of_the_story() {
+        let signals = |thoughts: &[Intent]| thoughts.iter().filter_map(|intent| intent.signals).collect::<Vec<_>>();
+        let mut squad = Squad::of(Lead { keeps: Keeps { ahead_m: 15.0, wait_beyond_m: 10.0 }, ..leads(How::Plain) });
+        assert_eq!(signals(&squad.thinks(10)), [Signal::Come], "the player stays where he is");
+
+        let waits = Stop { wait: Some(Span { low: 8.0, high: 8.0 }), ..stop(COVERS[1]) };
+        for (told, seen) in [(Told::ToCome, vec![Signal::Halt]), (Told::ToWait, vec![])] {
+            let way = vec![Leg::Stop(stop(COVERS[0])), Leg::Stop(waits.clone()), Leg::Stop(stop(COVERS[2]))];
+            let mut squad = Squad::of(Lead { way, told, ..leads(How::Plain) });
+            squad.player_is_at(20.0);
+            assert_eq!(signals(&squad.thinks(10)), seen, "{told:?}");
         }
     }
 
