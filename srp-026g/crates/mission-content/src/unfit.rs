@@ -174,7 +174,7 @@ impl fmt::Display for Unfit {
             Unfit::HalfTrail => f.write_str(
                 "trail= and fallback= stand together: in a player's steps, and the way to take where those cannot be walked",
             ),
-            Unfit::AttackOfNothing => f.write_str("an attack goes somewhere: area="),
+            Unfit::AttackOfNothing => f.write_str("an attack goes somewhere: area= or target="),
             Unfit::Life => f.write_str("people live at one site or walk one patrol"),
             Unfit::RelationTwice { first } => write!(
                 f,

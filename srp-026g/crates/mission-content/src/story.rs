@@ -468,14 +468,18 @@ fn carry(reader: &mut Reader, order: Given) -> Order {
     }
 }
 
-/// None: it names no area.
+/// None: it names neither an area nor somebody.
 fn attack(reader: &mut Reader, order: Given) -> Option<Order> {
-    reader.not_yet_values(order, &["target"]);
     let area = order.at_most_one("area");
-    if area.is_none() && !order.has("target") {
-        reader.fault(Fault::new(order.node.line, Unfit::AttackOfNothing));
+    match reader.at_most_one(order, "target") {
+        Some(target) => Some(Order::AttackThem { target, area }),
+        None => {
+            if area.is_none() {
+                reader.fault(Fault::new(order.node.line, Unfit::AttackOfNothing));
+            }
+            area.map(Order::Attack)
+        }
     }
-    Some(Order::Attack(area?))
 }
 
 /// The words about those whom he takes with him say nothing when he takes nobody.

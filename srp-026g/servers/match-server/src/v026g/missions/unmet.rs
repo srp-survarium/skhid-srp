@@ -163,7 +163,7 @@ fn in_encounter(mission: &Mission, encounter: &Encounter) -> Option<&'static str
 fn in_task_order(mission: &Mission, order: &Order) -> Option<&'static str> {
     match order {
         Order::Man(_) | Order::CallHelp { .. } => None,
-        Order::Hold(_) | Order::Attack(_) => in_order(mission, order),
+        Order::Hold(_) | Order::Attack(_) | Order::AttackThem { .. } => in_order(mission, order),
         Order::Stay(_) => Some("stay"),
         Order::Follow { .. } => Some("follow"),
         Order::Walk { .. } => Some("walk"),
@@ -284,7 +284,8 @@ fn in_order(mission: &Mission, order: &Order) -> Option<&'static str> {
         Order::Walk { led: Some(Led { who: Who::Character(_) | Who::Company(_), .. }), .. } => Some("walk with=<who is no player>"),
         Order::Walk { led: Some(Led { who: Who::Humans, .. }), .. } => None,
         Order::Hold(area) => has_no_floor(mission, area).then_some("hold <an area without a point in it>"),
-        Order::Attack(area) => has_no_floor(mission, area).then_some("attack <an area without a point in it>"),
+        Order::Attack(area) | Order::AttackThem { area: Some(area), .. } => has_no_floor(mission, area).then_some("attack <an area without a point in it>"),
+        Order::AttackThem { area: None, .. } => None,
         Order::Man(_) => Some("man"),
         Order::CallHelp { .. } => Some("call-help"),
         Order::Wreck { .. } => None,

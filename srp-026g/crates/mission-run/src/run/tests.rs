@@ -497,12 +497,15 @@ fn a_group_that_is_broken_does_not_attack_for_so_long() {
     task out prio=3 {
         attack area=bank
     }
+    task after prio=2 {
+        attack target=humans
+    }
     broken when=\"counted(villagers) < 4\" for=20";
     let mut play = Play::of(&Bell { stages: &[("ring", ring)], encounter: Some(("defence", plan)), ..Bell::default() });
     let open = |play: &Play| play.run.plans(&play.world)[0].tasks.iter().map(|task| task.name.to_string()).collect::<Vec<_>>();
     play.world.counted = 4;
     play.enter(1, "orchard");
-    assert_eq!(open(&play), ["out", "posts"]);
+    assert_eq!(open(&play), ["out", "after", "posts"]);
     play.world.counted = 3;
     play.wait_until(10);
     assert_eq!(open(&play), ["posts"]);
@@ -510,7 +513,7 @@ fn a_group_that_is_broken_does_not_attack_for_so_long() {
     play.wait_until(21);
     assert_eq!(open(&play), ["posts"]);
     play.wait_until(22);
-    assert_eq!(open(&play), ["out", "posts"]);
+    assert_eq!(open(&play), ["out", "after", "posts"]);
 }
 
 #[test]

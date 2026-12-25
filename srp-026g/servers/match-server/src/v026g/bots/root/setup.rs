@@ -479,6 +479,11 @@ impl Bots {
         self.tracker.treat(place, treated);
     }
 
+    #[cfg(test)]
+    pub(crate) fn is_chosen_last(&self, place: Place) -> bool {
+        self.tracker.is_chosen_last(place)
+    }
+
     /// The duty that the bot at `place` has from now on; none takes it from him.
     pub(crate) fn give_duty(&mut self, place: Place, duty: Option<Duty>) {
         if let Some(bot) = &mut self.bots[place] {

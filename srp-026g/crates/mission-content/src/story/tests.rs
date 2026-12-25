@@ -390,11 +390,6 @@ fn everything_in_an_objective_and_a_stage_is_compiled_or_told() {
 fn what_is_not_compiled_yet_is_told_with_its_line() {
     let not_yet = |form: &str| format!("'{form}' cannot be compiled yet: nothing plays it");
     for (old, new, told) in [
-        (
-            "follow humans",
-            "attack target=humans",
-            vec![(16, "attack target=")],
-        ),
         // Left out, too, the timing is paced, and that needs the director.
         (
             "        win\n",

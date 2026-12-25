@@ -1,6 +1,7 @@
 //! A mission's people in its match: what a world shows of them, and what the games are told so that they come in.
 
 mod commands;
+mod quarry;
 mod thing;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -18,6 +19,7 @@ use session::v026g::pvb;
 use survarium::v026g::match_msgs::snapshot::Rules;
 
 use commands::{Commanded, named, settled};
+use quarry::Quarries;
 use thing::CarriedThing;
 
 use super::reentry::EntryWait;
@@ -26,7 +28,6 @@ use super::{Game, Settings, TICK_MS, TooLate};
 use crate::v026g::bots::{Bots, Carry, Duty, Ground, Job, Post, Strike, Told};
 use crate::v026g::bots::view::MatchView;
 use crate::v026g::missions::gesture_row;
-use crate::v026g::bots::side::Treated;
 use mission_run::carried::Things;
 use crate::v026g::missions::story_clock::{StoryClock, StoryTime};
 use crate::v026g::missions::unseen::{Sight, can_be_at, on_map, position, sees};
@@ -97,6 +98,8 @@ struct Standing {
     reliefs: Option<Reliefs>,
     /// The pastimes at the sites' gatherings.
     calm: Calm,
+    /// What the groups were told of those whom they are to go at.
+    quarries: Quarries,
 }
 
 impl Standing {
@@ -112,6 +115,7 @@ impl Standing {
             roll_calls: None,
             reliefs: None,
             calm: Calm::of(mission, match_id),
+            quarries: Quarries::default(),
         }
     }
 }
@@ -327,6 +331,7 @@ impl People {
         for (man, member) in self.mission.cast.men().into_iter().enumerate() {
             if member.wave == Some(wave) && self.standing.bodies.send(man, &its_way, due) {
                 log::info!("The story brings the mission's man {man} at {due}: he waits for an entry");
+                self.standing.quarries.is_ordered(member.group, order);
                 self.standing.orders[man] = Orders::of_the_story(order);
                 is_anybody_sent = true;
             }
@@ -477,6 +482,11 @@ impl People {
             Some(Order::Wreck { target, seconds: _ }) => Some(&self.mission.targets[target].at),
             Some(Order::Hold(area) | Order::Attack(area)) => {
                 ground = Ground::of(map, area);
+                None
+            }
+            // Where he was told that they are, or the area to attack until he is told; with neither he lives as before.
+            Some(Order::AttackThem { .. }) => {
+                ground = self.fights(man).and_then(|does| does.ground().map(|ground| Ground::clone(ground)));
                 None
             }
             // What this server does not play refuses its mission as the server starts: given here all the same, such an order
@@ -816,6 +826,7 @@ impl Game {
     pub(super) fn order(&mut self, men: &[usize], order: Option<&Order>) {
         self.with_people(|game, people| {
             for &man in men {
+                people.standing.quarries.is_ordered(people.mission.cast.men()[man].group, order);
                 people.standing.orders[man] = Orders::of_the_story(order);
             }
             for man in people.whom_it_concerns(men) {
@@ -860,10 +871,12 @@ impl Game {
         let Some(people) = self.own.people_mut() else {
             return;
         };
+        people.standing.quarries.has_plan(plan);
         let men = people.mission.cast.men().into_iter().enumerate();
         let mut places = men.filter(|(_, man)| *man.group == plan.group).filter_map(|(man, _)| people.men.place_of(man));
-        if let (Some(walkers), Some(place)) = (self.walkers.as_mut(), places.next()) {
-            walkers.bots.plans(place, bots::tasks(&people.mission.map, &plan.tasks));
+        let place = places.next();
+        if let (Some(walkers), Some(place)) = (self.walkers.as_mut(), place) {
+            walkers.bots.plans(place, people.tasks_of(&plan.group, &plan.tasks));
         }
     }
 
@@ -903,8 +916,7 @@ impl Game {
                 let men = (0..mission.cast.men().len()).filter_map(|man| Some((man, people.men.place_of(man)?)));
                 for (man, place) in men {
                     // While he carries it his enemies go for him as for anybody.
-                    let treated = if holder == Some(place) { Treated::default() } else { bots::treated(&mission, man) };
-                    walkers.bots.treat(place, treated);
+                    walkers.bots.treat(place, people.treated(man));
                 }
             }
             for &(man, ..) in &carriers {
@@ -949,8 +961,7 @@ impl Game {
             walkers.bots.give_duty(place, Some(duty));
             walkers.bots.orders_to_wreck(place, people.job_of(man));
             walkers.bots.has_an_order(place, !people.is_free(man));
-            let fights = people.standing.orders[man].order().and_then(|order| bots::fight_of(&people.mission.map, order));
-            walkers.bots.is_told_to(place, fights);
+            walkers.bots.is_told_to(place, people.fights(man));
         }
         self.is_with_his_mates(people, man);
     }
@@ -1158,6 +1169,18 @@ impl Game {
                 game.command_again(people, again, now);
             }
         });
+    }
+
+    /// For the tests: where this group was told that one of those is whom `of` names.
+    #[cfg(test)]
+    pub(crate) fn told_where(&self, group: &Name, of: &::mission::Who) -> Option<Vec3> {
+        self.own.people()?.standing.quarries.told_where(group, of)
+    }
+
+    /// For the tests: whether the enemies pick the man at this place last.
+    #[cfg(test)]
+    pub(crate) fn is_chosen_last(&self, place: usize) -> bool {
+        self.walkers.as_ref().is_some_and(|walkers| walkers.bots.is_chosen_last(place))
     }
 
     /// For the tests: where this man has his post.
