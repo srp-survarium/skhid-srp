@@ -48,6 +48,23 @@ impl ForMatch {
         camps::draw_routes(&mut drawn.mission, &mut |all| below(Draw::Routes, all));
         drawn
     }
+
+    /// The mission with each choice of an option of each variant, for whoever tries them all. All its posts are manned
+    /// and all its routes kept, as none of those is drawn.
+    pub fn every_draw(&self) -> Vec<Drawn> {
+        let draws = self.head.variants.iter().fold(vec![BTreeMap::new()], |draws, variant| {
+            let with = |draw: &BTreeMap<Name, Name>| {
+                let each = variant.options.iter().map(|option| {
+                    let mut draw = draw.clone();
+                    draw.insert(variant.name.clone(), option.name.clone());
+                    draw
+                });
+                each.collect::<Vec<_>>()
+            };
+            draws.iter().flat_map(with).collect()
+        });
+        draws.into_iter().map(|options| Drawn::with(self.clone(), options)).collect()
+    }
 }
 
 impl Drawn {
@@ -79,6 +96,11 @@ impl Drawn {
     /// The level that the match is played at.
     pub fn level(&self) -> &Name {
         &self.level
+    }
+
+    /// The option of each variant, by the variants' names.
+    pub fn options(&self) -> &BTreeMap<Name, Name> {
+        &self.options
     }
 
     /// Whether this option of the variant was drawn.

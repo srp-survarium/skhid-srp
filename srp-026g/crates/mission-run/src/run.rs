@@ -20,6 +20,7 @@
 
 mod conditions;
 mod round;
+mod search;
 mod state;
 #[cfg(test)]
 mod tests;
@@ -28,6 +29,7 @@ mod uses;
 
 pub use conditions::World;
 pub use round::{Happened, Round};
+pub use search::{MOST_SIDE_TASKS, MOST_STATES, Move, Pick, Report, Shut, Way, search};
 pub use state::{End, Loss, State, Task};
 pub use timeline::{Cause, Note, Noted};
 pub use uses::Use;
@@ -77,11 +79,16 @@ impl Run {
             asked: BTreeMap::new(),
             talked: BTreeSet::new(),
         };
-        let mendable = mission.targets.iter().filter(|(_, target)| target.mend.is_some());
-        let mended_at = mendable.map(|(name, target)| (name.clone(), Spot::Point(target.at.clone()))).collect();
-        let mut run = Run { mission, state, mended_at };
+        let mut run = Run::resumed(mission, state);
         let round = run.playing(world).begin(&first);
         Ok((run, round))
+    }
+
+    /// The mission as it stands in this state.
+    fn resumed(mission: Arc<Drawn>, state: State) -> Run {
+        let mendable = mission.targets.iter().filter(|(_, target)| target.mend.is_some());
+        let mended_at = mendable.map(|(name, target)| (name.clone(), Spot::Point(target.at.clone()))).collect();
+        Run { mission, state, mended_at }
     }
 
     /// Takes the story on to this time, with what has happened since the last round. After the end nothing comes of it.

@@ -1,0 +1,227 @@
+//! Whether a mission can be finished: its rules are played without a world.
+//!
+//! What the story keeps itself is kept: the stage, the facts, the tasks, the clocks that run, the rules that have fired,
+//! what was asked and talked, and the talk that is open. Of the world two things are kept too: which characters are dead,
+//! and which have no body yet. Everything else is the world's, and the world is free: whatever a live rule waits for may
+//! come at any moment, a character may die and a target be damaged at any moment, and whatever a condition asks of the match may be so or not.
+//! The story is played by its own engine, so the search and a match cannot read a rule in two ways. From the start every
+//! state that can be reached so is visited, and each is asked whether a win can still be reached from it. That is done for
+//! every way to draw the mission, at every level it offers, with the fewest players it takes and with the most.
+//!
+//! The free world is kind, and this is not seen: places (a key behind a wall), sight and fights (a man nobody can reach or
+//! kill), that unnamed men once dead stay dead (only characters do), and counts of players between the fewest and the most.
+//! A mission takes one to three.
+
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::sync::Arc;
+use std::time::Duration;
+
+use mission::{Drawn, Mission, Name};
+
+use super::Task;
+use play::{Place, Search};
+
+mod men;
+mod play;
+#[cfg(test)]
+mod tests;
+mod told;
+mod world;
+
+/// The most states of one way to draw a mission. One that has more is not searched to its end.
+pub const MOST_STATES: usize = 60_000;
+
+/// The most tasks that may be open beside the goal: Tab's page has no room for more.
+pub const MOST_SIDE_TASKS: usize = 4;
+
+/// What the search found of a mission.
+#[derive(Debug)]
+pub struct Report {
+    /// Of each way to draw it, at each level that it offers, with the fewest players and with the most.
+    pub ways: Vec<Way>,
+    /// The rules that fire on no way through the mission, by stage and line.
+    pub unfired: BTreeSet<(Name, u32)>,
+}
+
+/// What the search found of the mission drawn one way, at one level, with so many players.
+#[derive(Debug)]
+pub struct Way {
+    pub level: Name,
+    pub players: u8,
+    /// The option of each variant.
+    pub options: BTreeMap<Name, Name>,
+    pub states: usize,
+    /// It stopped at [`MOST_STATES`], so a place with no way to a win may have been missed.
+    pub cut_short: bool,
+    /// The stages that some way reaches.
+    pub stages: BTreeSet<Name>,
+    pub shut: Option<Shut>,
+    /// These moves, from the start, leave more than [`MOST_SIDE_TASKS`] open beside the goal.
+    pub crowded: Option<Vec<Move>>,
+}
+
+/// How a mission is shut.
+#[derive(Debug, PartialEq)]
+pub enum Shut {
+    /// No way ends in a win.
+    NoWin,
+    /// These moves, from one of the places the story can be at as it begins, come to a place from which no win can be
+    /// reached any more.
+    DeadEnd(Vec<Move>),
+}
+
+/// Something that the world does, as the search tries it.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Move {
+    Comes(mission::story::Happening),
+    /// The character dies, and stays dead.
+    Dies(Name),
+    RunsOut(Name),
+    /// Time passes: a rule that waits for a condition looks.
+    Passes,
+    /// The story has not moved for so long.
+    StandsStill(Duration),
+    Picks { talk: Name, pick: Pick },
+}
+
+/// What can come of an open talk.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Pick {
+    Asks(Name),
+    Starts(Name),
+    Leaves,
+    /// It is cut before its end: the players walk away, or a fight begins.
+    Cut,
+}
+
+/// The mission searched: every way to draw it, at every level that it offers, with the fewest players and the most.
+pub fn search(mission: &Mission) -> Report {
+    let humans = mission.head.humans;
+    let mut counts = [humans.least, humans.most].map(|count| u8::try_from(count).unwrap_or(u8::MAX)).to_vec();
+    counts.dedup();
+    let mut ways = Vec::new();
+    let mut fired = BTreeSet::new();
+    for level in &mission.head.difficulties {
+        for &players in &counts {
+            let of_match = mission.clone().for_match(level, players).expect("a level that it offers");
+            for drawn in of_match.every_draw() {
+                let options = drawn.options().clone();
+                let mut search = Search::new(Arc::new(drawn), players);
+                let Graph { places, next, cut_short } = Graph::of(&mut search);
+                ways.push(Way {
+                    level: level.clone(),
+                    players,
+                    options,
+                    states: places.len(),
+                    cut_short,
+                    shut: shut(&places, &next),
+                    crowded: crowded(search.mission(), &places),
+                    stages: std::mem::take(&mut search.found.stages),
+                });
+                fired.append(&mut search.found.fired);
+            }
+        }
+    }
+    let rules = mission.stages.iter().flat_map(|(stage, of)| of.rules.iter().map(move |rule| (stage.clone(), rule.line)));
+    let unfired = rules.filter(|rule| !fired.contains(rule)).collect();
+    Report { ways, unfired }
+}
+
+/// A place, and the place and the move that first led to it; None: it is a start.
+type Found = (Place, Option<(usize, Move)>);
+
+/// The places that can be reached, in the order of the fewest moves that lead to them, and where each leads.
+struct Graph {
+    places: Vec<Found>,
+    /// Of the places that were gone on from; the rest were left when the search stopped.
+    next: Vec<Vec<usize>>,
+    cut_short: bool,
+}
+
+impl Graph {
+    fn of(search: &mut Search) -> Graph {
+        let mut places: Vec<Found> = Vec::new();
+        let mut number: BTreeMap<Place, usize> = BTreeMap::new();
+        let mut next: Vec<Vec<usize>> = Vec::new();
+        let mut cut_short = false;
+        let mut note = |places: &mut Vec<Found>, place: Place, from: Option<(usize, Move)>| {
+            *number.entry(place).or_insert_with_key(|place| {
+                places.push((place.clone(), from));
+                places.len() - 1
+            })
+        };
+        for start in search.starts() {
+            note(&mut places, start, None);
+        }
+        let mut at = 0;
+        while at < places.len() {
+            let mut leads = Vec::new();
+            if let Place::Going(going) = places[at].0.clone() {
+                if places.len() >= MOST_STATES {
+                    cut_short = true;
+                    break;
+                }
+                for one in search.moves(&going) {
+                    for place in search.after(&going, &one) {
+                        leads.push(note(&mut places, place, Some((at, one.clone()))));
+                    }
+                }
+            }
+            next.push(leads);
+            at += 1;
+        }
+        Graph { places, next, cut_short }
+    }
+}
+
+/// Whether a win can be reached from every place. Of the places that were not gone on from, nothing is known.
+fn shut(places: &[Found], next: &[Vec<usize>]) -> Option<Shut> {
+    let mut before = vec![Vec::new(); places.len()];
+    for (from, leads) in next.iter().enumerate() {
+        for &to in leads {
+            before[to].push(from);
+        }
+    }
+    let mut can_win: Vec<bool> = places.iter().map(|(place, _)| *place == Place::Won).collect();
+    can_win.iter_mut().skip(next.len()).for_each(|unknown| *unknown = true);
+    let mut to_tell: VecDeque<usize> = (0..places.len()).filter(|&place| can_win[place]).collect();
+    while let Some(place) = to_tell.pop_front() {
+        for &from in &before[place] {
+            if !can_win[from] {
+                can_win[from] = true;
+                to_tell.push_back(from);
+            }
+        }
+    }
+    let is_won = places.iter().any(|(place, _)| *place == Place::Won);
+    let whole = next.len() == places.len();
+    if !is_won && whole {
+        return Some(Shut::NoWin);
+    }
+    let dead = (0..next.len()).find(|&place| !can_win[place] && places[place].0 != Place::Lost)?;
+    Some(Shut::DeadEnd(way_to(places, dead)))
+}
+
+/// The moves that first led to this place.
+fn way_to(places: &[Found], mut at: usize) -> Vec<Move> {
+    let mut moves = Vec::new();
+    while let Some((from, one)) = &places[at].1 {
+        moves.push(one.clone());
+        at = *from;
+    }
+    moves.reverse();
+    moves
+}
+
+/// The way to the first place that has more open beside the goal than Tab has room for.
+fn crowded(mission: &Drawn, places: &[Found]) -> Option<Vec<Move>> {
+    let is_crowded = |(place, _): &Found| {
+        let Place::Going(going) = place else {
+            return false;
+        };
+        let goal = mission.stages[&going.stage].goal.as_ref().map(|goal| &goal.objective);
+        let beside = going.tasks.iter().filter(|(task, is)| **is == Task::Open && Some(*task) != goal);
+        beside.count() > MOST_SIDE_TASKS
+    };
+    places.iter().position(is_crowded).map(|at| way_to(places, at))
+}

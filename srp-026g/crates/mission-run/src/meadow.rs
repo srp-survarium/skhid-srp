@@ -96,6 +96,8 @@ pub struct Bell<'a> {
     pub things: &'a str,
     pub stages: &'a [(&'a str, &'a str)],
     pub talk: Option<(&'a str, &'a str)>,
+    /// The fewest players and the most; None: one player.
+    pub humans: Option<(u8, u8)>,
 }
 
 impl Bell<'_> {
@@ -126,12 +128,13 @@ impl Bell<'_> {
 
     fn head(&self) -> String {
         let stages: Vec<_> = self.stages.iter().map(|(name, _)| *name).collect();
+        let (least, most) = self.humans.unwrap_or((1, 1));
         format!(
             "mission bell version=1 {{
     title \"The bell\"
     about \"Ring it.\"
     map \"meadow\"
-    humans 1 1
+    humans {least} {most}
     time-limit 600
     restarts 0
     start at=meadow_start
