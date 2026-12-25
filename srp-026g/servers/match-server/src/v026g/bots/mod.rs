@@ -46,7 +46,7 @@ macro_rules! bench {
 pub(super) mod accuracy;
 mod aim_settle;
 mod aimpoint;
-#[cfg_attr(not(test), expect(dead_code, unused_imports, reason = "what a mission's men make of a body, an order or the bell is not told them yet"))]
+#[cfg_attr(not(test), expect(dead_code, reason = "what a mission's men make of a body or the bell is not told them yet"))]
 mod alert;
 pub mod anomalies;
 mod apart;
@@ -187,9 +187,11 @@ mod pair_counts;
 mod polls;
 mod rays;
 mod root;
+pub(crate) use root::GroupsKept;
 #[cfg(test)]
 mod route_twins;
 mod search;
+mod seated;
 mod think;
 
 use std::sync::Arc;
@@ -202,7 +204,8 @@ use survarium::v026g::match_msgs::PlayerInput;
 
 use crate::v026g::drive::half_value;
 use crate::v026g::drive::key;
-pub(super) use alert::Kind;
+pub(super) use alert::{Job, Kind};
+pub(crate) use alert::ArmSignal;
 use body::Fix;
 use control::Driver;
 pub(super) use counters::MatchCounts;
@@ -250,6 +253,8 @@ use plays::Pace;
 use plays::PlayKind;
 use plays::Running;
 use plays::Step;
+pub(super) use alert::{Does, Ground, Task};
+pub(super) use plays::carry::{Carry, Task as CarryTask};
 pub(super) use plays::duty::Duty;
 pub(super) use plays::duty::Told;
 pub(super) use plays::follow::Follow;
@@ -273,6 +278,7 @@ use search::Searching;
 #[cfg(test)]
 use search::TEAM_NO_WAY_KEEP_MS;
 use search::long_kept;
+pub(crate) use seated::Seated;
 use sense::RayBudget;
 use side::Crew;
 use side::MatchShape;
@@ -562,6 +568,8 @@ pub(super) struct Bots {
     loading: Option<Box<Loading>>,
     /// Whether `Self::step_load` already ran a load slice for the current poll (so `Self::poll` does not run a second).
     load_stepped: bool,
+    /// The story holds the players, so no bot plays.
+    held_by_the_story: bool,
     /// [carrier ahead] The carriers' static ways home searched ahead of the ask, in the polls after the load
     /// (`carrier_ahead.rs`): begun when the load ends.
     carrier_ahead: Option<Box<carrier_ahead::CarrierAhead>>,
@@ -754,6 +762,11 @@ impl Bots {
         notes
     }
 
+    /// A trusted world's word that the body of `place` lies fallen at `at`, or that it does not lie.
+    pub(super) fn lies(&mut self, place: Place, at: Option<Vec3>) {
+        self.tracker.lies(place, at);
+    }
+
     /// A trusted world's word on one place's body.
     pub(super) fn fixed(&mut self, place: Place, fix: Fix, health: Option<f32>) -> Vec<Note> {
         let mut ctx = self.fix_read(place, fix, health);
@@ -871,13 +884,14 @@ impl Bots {
         let view = self
             .tracker
             .view(&clock, &self.sides.match_wide().kin, world.as_deref());
-        let play = view.play_now(clock.match_runs);
+        let play = if self.held_by_the_story { PlayNow::Held } else { view.play_now(clock.match_runs) };
         self.commanders(play, &view, |bots, slot| {
             bench!(bench_work::set(bench_work::Who::Side(bots.sides.state(slot).side())));
             bots.commander(slot, &view, &mut notes);
             bench!(bench_work::set(bench_work::Who::Shared));
         });
         self.friends_join_the_fight(&view);
+        self.friends_take_their_ease(&view);
         self.the_bells_are_heard();
         self.guides_look_ahead(&view);
         let mut rays = RayBudget::new(self.sides.match_wide().think.rays_per_poll);
