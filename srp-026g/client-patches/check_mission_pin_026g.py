@@ -198,11 +198,11 @@ def main():
     frame_tells("20 m ahead", pin(500, 500, 20, 0))
     other = frame.OTHER_ICONS
     frame_tells("another icons movie", [(other, UNIT, ["m"])] + pin(500, 500, 20, 0, movie=other), other)
-    say("a second pin, with what it is called", 2, "Radio lorry", *from_eye(0.0, -2.0, 10.0))
-    frame_tells("its label, then it", label(2, "Radio lorry", other) + pin(500, 500, 10, 0, slot=2, movie=other), other)
-    say("the last one", 8, "The courier", 3)
+    say("a second pin, with what it is called", 2, "Water tower", *from_eye(0.0, -2.0, 10.0))
+    frame_tells("its label, then it", label(2, "Water tower", other) + pin(500, 500, 10, 0, slot=2, movie=other), other)
+    say("the last one", 8, "The drifter", 3)
     patched.stands(PERSON, 5.0, -2.0, 10.0)
-    frame_tells("on a person", label(8, "The courier", other) + pin(750, 500, 11, 0, slot=8, movie=other), other)
+    frame_tells("on a person", label(8, "The drifter", other) + pin(750, 500, 11, 0, slot=8, movie=other), other)
     say("the second is called anew", 2, "Cabinet", *from_eye(0.0, -2.0, 10.0))
     frame_tells("the new label alone", label(2, "Cabinet", other), other)
     patched.aims(1)
@@ -217,7 +217,7 @@ def main():
     third = other + 0x100                                        # any other address is another movie
     frame_tells("a new movie is told all anew",
                 [(third, UNIT, ["m"])] + pin(500, 500, 20, 0, movie=third) + label(2, "Cabinet", third)
-                + pin(500, 500, 10, 0, slot=2, movie=third) + label(8, "The courier", third)
+                + pin(500, 500, 10, 0, slot=2, movie=third) + label(8, "The drifter", third)
                 + pin(750, 500, 11, 0, slot=8, movie=third), third)
     say("the second goes", 2, "")
     say("and the last", 8, "")

@@ -30,20 +30,20 @@ package
             // Pins beside the goal's, with their labels; the goal's lies over them.
             function():void
             {
-               icons.mission_pin_label(1,"Radio lorry");
-               icons.mission_pin_label(8,"The courier");
+               icons.mission_pin_label(1,"Water tower");
+               icons.mission_pin_label(8,"The drifter");
                icons.mission_pin(1,320,190,120,0);
                icons.mission_pin(8,130,90,35,0);
                icons.mission_pin(0,510,140,47,0);
-               see("two more pins with what they are called","130 90 35 m The courier, 320 190 120 m Radio lorry, 510 140 47 m");
+               see("two more pins with what they are called","130 90 35 m The drifter, 320 190 120 m Water tower, 510 140 47 m");
                trace("PIN SHOT marks");
                pause(3000);
             },
             function():void
             {
                icons.mission_pin(8);
-               icons.mission_pin_label(1,"Power cabinet");
-               see("one goes, one is called anew","320 190 120 m Power cabinet, 510 140 47 m");
+               icons.mission_pin_label(1,"Broken bridge");
+               see("one goes, one is called anew","320 190 120 m Broken bridge, 510 140 47 m");
                icons.mission_pin(1);
                icons.mission_pin(0);
                see("all gone","");
