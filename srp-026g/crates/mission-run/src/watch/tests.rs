@@ -533,7 +533,7 @@ fn what_became_of_a_player_before_a_restart_is_not_told_after_it() {
 fn a_hit_breaks_off_a_mending() {
     let mut play = Play::of(&Bell {
         things: "target bell at=\"tree\" title=\"The bell\" lives=2 mend=5",
-        stages: &[("ring", "on enter=bank {\n win\n }")],
+        stages: &[("ring", "\n on enter=bank {\n win\n }")],
         ..Bell::default()
     });
     play.happens(Duration::from_secs(1), Happening::Damaged(name("bell")));

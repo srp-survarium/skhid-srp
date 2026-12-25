@@ -13,7 +13,7 @@ fn briefed_by(picker: usize, players: &[(usize, f64)]) -> (Show, Vec<(usize, Str
     for &(place, _) in players {
         show.hears(place, 0.0, "L en");
     }
-    let told = show.hears(picker, 3.0, "P 1 3");
+    let told = show.hears(picker, 3.0, "P 1 2");
     (show, told)
 }
 
