@@ -40,7 +40,7 @@ stage crossing {
         timer brew 25.5
         hint \"More flour.\"
         bring villagers at=bridge
-        bring baker; teleport baker at=\"bridge\" black=#false
+        bring baker
     }
     on enter=bridge_end if=\"bell_rung == 1\" again=0 {
         talk buy
@@ -203,11 +203,6 @@ fn a_stage_has_a_goal_and_rules() {
         Step::Deed(Deed::Bring {
             who: baker(),
             at: None,
-        }),
-        Step::Deed(Deed::Teleport {
-            who: baker(),
-            at: vec![name("bridge")],
-            black: false,
         }),
     ];
     let enter = vec![
@@ -931,4 +926,23 @@ fn a_relation_step_changes_how_two_sides_stand() {
     let step = Step::Relation { sides: [name("guards"), name("locals")], to: Relation::Neutral };
     let rules = stages.values().flat_map(|stage| &stage.rules);
     assert_eq!(rules.filter(|rule| rule.steps.contains(&step)).count(), 1);
+}
+
+#[test]
+fn a_teleport_names_its_people_its_points_and_whether_a_players_picture_goes_black() {
+    let lines = "        teleport baker at=bridge
+        teleport villagers at="bridge meeting" black=#false
+";
+    let got = body_steps(lines).unwrap();
+    assert_eq!(
+        got[..2],
+        [
+            Deed::Teleport { who: Who::Character(name("baker")), at: vec![name("bridge")], black: true },
+            Deed::Teleport {
+                who: Who::Company(Company::Group(name("villagers"))),
+                at: vec![name("bridge"), name("meeting")],
+                black: false,
+            },
+        ]
+    );
 }
