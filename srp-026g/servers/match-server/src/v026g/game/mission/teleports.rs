@@ -116,7 +116,7 @@ impl Game {
             let map = people.map();
             let stands_beside = |spot, aside| beside(map.as_deref()?, spot, aside);
             for one in people.teleporting.waiting.due(time, &living, |spot| spot.feet, stands_beside) {
-                game.takes_away(people, one.place, now);
+                game.leaves_his_work(people, one.place, now);
                 let landing = Landing { point: one.to.row, aside: one.aside };
                 log::info!("Match {:#x}: player {} is set down at {landing:?}", game.id, one.place);
                 let command = Command::Teleport { place: named(one.place), to: Some(landing) };
@@ -135,7 +135,7 @@ impl Game {
     }
 
     /// What the man at `place` was about where he stood is over, on the server's side: his pair and his hand at a door.
-    fn takes_away(&mut self, people: &mut People, place: usize, now: Instant) {
+    fn leaves_his_work(&mut self, people: &mut People, place: usize, now: Instant) {
         self.part_pairs_of(people, place, now);
         let Some(man) = people.men.man_at(place) else { return };
         if people.doors.is_taken_away(man) {
@@ -168,7 +168,7 @@ mod tests {
             velocity: [0.0, 0.0],
             keys: 0,
             health: 1.0,
-            spawned: true,
+            spawned: 1,
             kills: 0,
             deaths: 0,
             streak: 0,
@@ -176,7 +176,7 @@ mod tests {
             seen_at: 0,
             late_ms: 0,
             known_at: 0,
-            quiet_steps: 0,
+            quiet_steps: 0.0,
             capsule_crouched: false,
             seat_height_m: None,
             fix_feet: None,

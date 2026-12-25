@@ -39,7 +39,7 @@ fn point(mission: &Mission, point: &str) -> [f32; 3] {
 /// in and every game shows them: the players at the bridge's end, the weavers off the way. The weavers' places follow the
 /// players' and the baker's, who has no body.
 fn told_at_the_bridge(humans: u8, weavers: usize, step: Step) -> (Bench, Mission) {
-    let mission = with_rules(mission(Humans { least: humans, most: 3 }, weavers), vec![at_the_bridge(vec![step])]);
+    let mission = with_rules(mission(Humans { least: humans.into(), most: 3 }, weavers), vec![at_the_bridge(vec![step])]);
     let setup = roster(&mission, humans.into());
     let mut bench = patrol_bench_of(mission.clone(), setup, open_floor());
     for player in 1..usize::from(humans) {
