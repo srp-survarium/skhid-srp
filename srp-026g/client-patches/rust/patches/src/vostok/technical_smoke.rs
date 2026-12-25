@@ -129,7 +129,7 @@ pub(super) unsafe fn smoke_grenade(grenade: raw::GrenadeCore) -> bool {
 ///
 /// # Safety
 /// `item` is a live item.
-unsafe fn grenade_set(item: raw::Item) -> Option<raw::GrenadeSet> {
+pub(super) unsafe fn grenade_set(item: raw::Item) -> Option<raw::GrenadeSet> {
     // SAFETY: the item's own vtable word; the cast only after it is a grenade set's.
     unsafe {
         let table = read(item.vtable());
@@ -381,6 +381,24 @@ unsafe fn clouds(player: raw::Player) -> impl Iterator<Item = (raw::GrenadeCore,
                 Some((grenade, cloud(grenade)?))
             })
         })
+    }
+}
+
+/// Ends `grenade`'s smoke, whether it is up or not: the toxic cloud, and the pictures in `scene`, held or playing.
+///
+/// # Safety
+/// `grenade` is a live grenade object and `scene` its world's.
+pub(super) unsafe fn end_smoke(thread: &Thread, scene: &Scene, grenade: raw::GrenadeCore) {
+    // SAFETY: the caller's live grenade; its instances live with it. Removing one that is not in the scene does nothing.
+    unsafe {
+        let toxic = ours(grenade).and_then(|grenade| {
+            set_cloud(grenade, None);
+            grenade.toxic_particle()
+        });
+        for instance in [grenade.particle(), toxic].into_iter().flatten() {
+            release_hold(thread, instance);
+            scene.remove_instance(instance);
+        }
     }
 }
 

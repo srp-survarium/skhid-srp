@@ -14,11 +14,15 @@
 //! | 18 | 1 to 8 sounds of 3 bytes: the row of the point (2, little-endian), what sounds (1) | once, if there are any |
 //! | 19 | 1 to 31 motions of 8 bytes: what the man does under it (0 stands, 1 walks, 2 crouches) and 4 if it is held and 8 if his left hand is free of his weapon; the slot of its clip, the one that is held; the slot of the way in (255: none) and its ms (2, little-endian), for one that is played once 255 and the clip's own ms; the same of the way out | as often as the table is long, each full but the last |
 //! | 20 | one shot of 6 bytes and more: the lens at its beginning and at its end (1 each, degrees); what it looks at (3: 0 and the row of the point, little-endian, or 1, how high above a man's feet and 0); where the camera is, 0 and the rows of 1 to 8 points of its way (2 each, little-endian) or 1 and its place by a man: ahead, to his right (1 each, signed) and up (1), in steps of 5 cm like the height | once a shot, up to 31 |
+//! | 21 | how many rows of the points the players share from the row that the rule names, one a player (1 to 20) | once, if the match says where its players begin |
 //!
 //! Whoever walks the block hands over at the first tag and goes on after the run; the others are
 //! no one else's to know. The same tables have one run.
 
 use core::f32::consts::TAU;
+use core::num::NonZeroU8;
+
+use match_place::PLACES;
 
 use crate::command::{CharacterRow, Life, PointRow, SOUNDS, SoundRow, TRAPS, TrapRow};
 use crate::motions::{ClipSlots, MOTIONS, Motion, MotionRow};
@@ -38,6 +42,7 @@ const MISSIONS_TRAPS: u8 = 17;
 const SOUNDS_THERE: u8 = 18;
 const MENS_MOTIONS: u8 = 19;
 const A_SHOT: u8 = 20;
+const PLAYERS_ROWS: u8 = 21;
 
 /// The first entry: the layout and the bodies.
 const HEAD: usize = 1 + Places::BYTES;
@@ -229,6 +234,7 @@ pub struct Tables {
     sounds: Rows<Sound, { SOUNDS as usize }>,
     motions: Rows<Motion, { MOTIONS as usize }>,
     shots: Rows<Shot, { SHOTS as usize }>,
+    player_rows: Option<NonZeroU8>,
 }
 
 impl Tables {
@@ -242,6 +248,7 @@ impl Tables {
             sounds: Rows::none(),
             motions: Rows::none(),
             shots: Rows::none(),
+            player_rows: None,
         }
     }
 
@@ -304,6 +311,19 @@ impl Tables {
     }
 
     /// How the rule's state is laid out in the worlds of the match.
+    /// The same tables, saying that the players share `rows` rows of the points, from the one that the rule names
+    /// ([`State::players_from`](crate::State::players_from)). None for no rows, more than a match has places, or more
+    /// than the table has points.
+    pub fn with_player_rows(self, rows: u8) -> Option<Tables> {
+        let player_rows = Some(players_rows(rows, self.points.all().len())?);
+        Some(Tables { player_rows, ..self })
+    }
+
+    /// How many rows the players share; none where the tables lay none for them.
+    pub fn player_rows(&self) -> Option<NonZeroU8> {
+        self.player_rows
+    }
+
     pub fn layout(&self) -> Layout {
         self.layout
     }
@@ -384,12 +404,15 @@ impl Tables {
             out(&[A_SHOT, bytes.all().len() as u8]);
             out(bytes.all());
         }
+        if let Some(rows) = self.player_rows {
+            out(&[PLAYERS_ROWS, 1, rows.get()]);
+        }
     }
 
     /// The tables whose run `block` begins with, and what follows it; none if it begins with none.
     pub fn read(block: &[u8]) -> Option<(Tables, &[u8])> {
         let mut tables = Tables::none();
-        let (layout, bodies, rest) = walk(
+        let (layout, bodies, player_rows, rest) = walk(
             block,
             |point| tables.points.add(point),
             |character| tables.characters.add(character),
@@ -398,17 +421,18 @@ impl Tables {
             |motion| tables.motions.add(motion),
             |shot| tables.shots.add(shot),
         )?;
-        Some((Tables { layout, bodies, ..tables }, rest))
+        Some((Tables { layout, bodies, player_rows, ..tables }, rest))
     }
 
     /// What follows the run that `block` begins with, for whoever has no room for the tables; none
     /// where [`read`](Self::read) finds none.
     pub fn skip(block: &[u8]) -> Option<&[u8]> {
-        walk(block, |_| Some(()), |_| Some(()), |_| Some(()), |_| Some(()), |_| Some(()), |_| Some(())).map(|(_, _, rest)| rest)
+        walk(block, |_| Some(()), |_| Some(()), |_| Some(()), |_| Some(()), |_| Some(()), |_| Some(())).map(|(.., rest)| rest)
     }
 }
 
-/// Hands on the rows of the run that `block` begins with, and gives its layout, its bodies and what follows it.
+/// Hands on the rows of the run that `block` begins with, and gives its layout, its bodies, how many rows its players
+/// share and what follows it.
 /// None if it begins with no run, or as soon as a row is not taken.
 fn walk(
     block: &[u8],
@@ -418,7 +442,7 @@ fn walk(
     mut sound: impl FnMut(Sound) -> Option<()>,
     mut motion: impl FnMut(Motion) -> Option<()>,
     mut shot: impl FnMut(Shot) -> Option<()>,
-) -> Option<(Layout, Places, &[u8])> {
+) -> Option<(Layout, Places, Option<NonZeroU8>, &[u8])> {
     let (head, rest) = entry(block, TAG)?;
     let (&layout, bodies) = head.split_first()?;
     let layout = Layout::of(layout)?;
@@ -467,7 +491,22 @@ fn walk(
         shot(one)?;
         rest = after;
     }
-    Some((layout, bodies, rest))
+    let mut player_rows = None;
+    if rest.first() == Some(&PLAYERS_ROWS) {
+        let (bytes, after) = entry(rest, PLAYERS_ROWS)?;
+        let &[rows] = bytes else {
+            return None;
+        };
+        player_rows = Some(players_rows(rows, count)?);
+        rest = after;
+    }
+    Some((layout, bodies, player_rows, rest))
+}
+
+/// A run of players' rows: at least one, a player's each at most, and all of them points of the table.
+fn players_rows(rows: u8, points: usize) -> Option<NonZeroU8> {
+    let fits = rows <= PLACES && usize::from(rows) <= points;
+    NonZeroU8::new(rows).filter(|_| fits)
 }
 
 /// Hands on the rows of the entries of this tag that `block` begins with, each entry full but the last, and gives their

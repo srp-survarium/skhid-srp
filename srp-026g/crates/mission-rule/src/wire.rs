@@ -13,6 +13,7 @@
 //! | 20 x 9 | each place's player: how often he was helped up in this life (1), the hit that he is to die of (8) | of the hit: 1 there is one, 2 it has a distance, 4 a headshot, 8 the gun's stock, 16 through cover, 32 a ricochet, 64 he had a battery; whose it was, the place and 1, 0 nobody's; his kit; the weapon's category, its dict id (2), the decimetres (2); zero for all: none |
 //! | 1 + 4 + 3 + 4 | whether the players are held (1), since when (4), what they see (3, little-endian), since when (4) | 0 or 1, and zero for the rest if they are free; the bits of a view as in its command |
 //! | 3 | the thing that is carried: what the server commanded of it last (1), the number of its point or its place (2, little-endian) | 0 nothing yet and zero for the rest, 1 nowhere, 2 at a point, 3 in the hands of a place; and 4 the command's turn, 8 it has left those hands or 16 it has been in them |
+//! | 1 + 2 | how often the run has begun anew, and the row of the table of points at which the players begin (little-endian) | |
 //!
 //! Which layout a match's worlds have is said by its options ([`Tables::layout`](crate::Tables::layout)): a
 //! recording outlives the build that made it, and its worlds cannot be split without the size of the state.
@@ -25,7 +26,7 @@ use match_place::{PLACES, Place};
 
 use crate::Places;
 use crate::blow::Blow;
-use crate::command::{Comes, Life, SOUNDS, TRAPS, Verdict};
+use crate::command::{Comes, Life, PointRow, SOUNDS, TRAPS, Verdict};
 use crate::health::{Health, POOLS};
 use crate::held::{Held, View};
 use crate::motions::{MotionRow, Told};
@@ -40,7 +41,7 @@ pub struct Layout(u8);
 
 impl Layout {
     /// What this build writes.
-    pub const NOW: Layout = Layout(10);
+    pub const NOW: Layout = Layout(11);
 
     /// None for a number that this build does not know.
     pub(crate) fn of(number: u8) -> Option<Layout> {
@@ -72,6 +73,8 @@ const DEATH: usize = 1 + Blow::BYTES;
 const DEATHS: usize = PLACES as usize * DEATH;
 const VIEW: usize = View::BITS.div_ceil(8) as usize;
 const HOLDS: usize = 1 + 4 + VIEW + 4;
+/// The restarts and the players' row.
+const RESTARTS: usize = 1 + 2;
 
 /// The head's number of a fight that is over with no verdict yet; a verdict is its own number.
 const FIGHT_OVER: u8 = 3;
@@ -93,7 +96,7 @@ const ENDS: u8 = 0x80;
 
 impl State {
     /// The bytes of a state as this build writes it, [`Layout::NOW`].
-    pub const BYTES: usize = HEAD + PLACES as usize * (BODY + LANE) + LAID + HEARD + SQUAD + LEFT_WITH + DEATHS + HOLDS + Thing::BYTES;
+    pub const BYTES: usize = HEAD + PLACES as usize * (BODY + LANE) + LAID + HEARD + SQUAD + LEFT_WITH + DEATHS + HOLDS + Thing::BYTES + RESTARTS;
 
     pub fn encode(&self) -> [u8; Self::BYTES] {
         let mut out = [0; Self::BYTES];
@@ -105,7 +108,8 @@ impl State {
         let (squad, rest) = rest.split_at_mut(SQUAD);
         let (left_with, rest) = rest.split_at_mut(LEFT_WITH);
         let (deaths, rest) = rest.split_at_mut(DEATHS);
-        let (holds, thing) = rest.split_at_mut(HOLDS);
+        let (holds, rest) = rest.split_at_mut(HOLDS);
+        let (thing, restarts) = rest.split_at_mut(Thing::BYTES);
         head.copy_from_slice(&[encode_outcome(self.outcome)]);
         for (out, body) in bodies.chunks_exact_mut(BODY).zip(&self.bodies) {
             out.copy_from_slice(&encode_body(body));
@@ -133,6 +137,8 @@ impl State {
         }
         holds.copy_from_slice(&encode_held(self.held));
         thing.copy_from_slice(&self.thing.encode());
+        let [low, high] = self.players_from.get().to_le_bytes();
+        restarts.copy_from_slice(&[self.restarts, low, high]);
         out
     }
 
@@ -149,7 +155,8 @@ impl State {
         let (squad, rest) = rest.split_at(SQUAD);
         let (left_with, rest) = rest.split_at(LEFT_WITH);
         let (deaths, rest) = rest.split_at(DEATHS);
-        let (holds, thing) = rest.split_at(HOLDS);
+        let (holds, rest) = rest.split_at(HOLDS);
+        let (thing, restarts) = rest.split_at(Thing::BYTES);
         let mut state = State::EMPTY;
         state.outcome = decode_outcome(*head.first()?)?;
         state.squad = decode_squad(squad)?;
@@ -181,6 +188,11 @@ impl State {
         }
         state.held = decode_held(holds.try_into().ok()?)?;
         state.thing = Thing::decode(thing.try_into().ok()?)?;
+        let &[nth, low, high] = restarts else {
+            return None;
+        };
+        state.restarts = nth;
+        state.players_from = PointRow::new(u16::from_le_bytes([low, high]))?;
         Some(state)
     }
 }
