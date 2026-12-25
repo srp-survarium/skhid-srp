@@ -43,7 +43,7 @@ the PR that changes it: **open**, **in work**, **built**, **played**, **released
 | 2n | The match: batteries: who takes one, carries it, strikes with it, throws it and puts it in, and the teams' containers | **written**, not run (patches 515, 516) |
 | 2o | The match: what a player has: the slots of a kit, its weight, its keys, what comes of it from the profile and goes back, a crate's fill | **written**, not run (patches 517, 518) |
 | 2p | The match: a player's life: they come into the world, die and go out of it, what a world has of them, and what a match is told of a hit, a kill and a shot | **written** (patches 519 to 521) |
-| A1 | Animation: the pose the clips make, and where they bring their object | **written** (patch 560) |
+| A1 | Animation: the pose the clips make, and where they bring their object | **written**, not run (patch 560) |
 | 2 | The rest of the match: movement, damage, weapons, bullets, equipment, map objects, modes | open |
 | 3 | Networking and rollback | open, first part on an old branch |
 | 4 | Interface without Scaleform | in work on `feat/rust-ui`, `feat/native-ui-kit` |
@@ -655,7 +655,8 @@ In this order, because each uses the ones before:
 - Taken in: patch 296 (a bone's layers found in one walk), and of patch 136 the arc tangent. The rest of patch 136, and
   patch 299, still serve the tree's own steps and the particles.
 - Still the game's: the tree itself, how weights and times go on, its events, how it is saved, built and taken apart.
-- Proof: `check_poses_026g.py`.
+- Proof: `check_poses_026g.py` (40,000 trees of clips, all five questions, every bone the same bits; all of the original's 177
+  changed sums, products and branches are noticed).
 
 **Done when** a 32-bit program with no window and no original code plays the reference replays
 and gives the same worlds as the live game of that release, byte for byte. This is the centre of
