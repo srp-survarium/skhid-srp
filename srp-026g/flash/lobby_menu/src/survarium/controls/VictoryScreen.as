@@ -1489,7 +1489,7 @@ package survarium.controls
          }
          if(value.game_mode == GameMode.MISSION)
          {
-            this.mission.open(this,value.match_id,this._victory);
+            this.mission.open(this,value.match_id);
          }
       }
       

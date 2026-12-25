@@ -37,13 +37,6 @@ package survarium.controls
       // The header's left part fades into dark, so that the mission's name is read on any map's picture: from the
       // left edge to nothing at this part of its width.
       private static const FADE:Number = 0.45;
-      // The box under the columns, painted in the screen's background, for a card's find. A won mission with stashes
-      // has nothing to show there yet, so it is covered in the panel's colour and the columns' line runs down; a
-      // lost one keeps the empty box.
-      private static const BOX:Rectangle = new Rectangle(3.9,557.8,593.3,117.8);
-      private static const PANEL:uint = 0x151A1F;
-      private static const DIVIDER_AT:Number = 301;
-      private static const DIVIDER:uint = 0x26292F;
       private static const COLUMN:Number = 322;
       private static const WIDTH:Number = 254;
       private static const HEADING:Number = 236;
@@ -91,13 +84,13 @@ package survarium.controls
       }
 
       // Asks for the match's report and draws what comes.
-      public function open(screen:VictoryScreen, matchId:uint, won:Boolean) : void
+      public function open(screen:VictoryScreen, matchId:uint) : void
       {
          this.close();
          ExternalInterface.call("srp_mission_report",matchId);
          if(_head != null)
          {
-            this.draw(screen,won);
+            this.draw(screen);
          }
       }
 
@@ -128,7 +121,7 @@ package survarium.controls
          this.removeChildren();
       }
 
-      private function draw(screen:VictoryScreen, won:Boolean) : void
+      private function draw(screen:VictoryScreen) : void
       {
          _font = screen.totalScore.columns.textFieldMoney.defaultTextFormat;
          this.hideStock(screen);
@@ -137,10 +130,6 @@ package survarium.controls
          // Over the stock header and its band, under the plate and all that stands over the screen.
          screen.addChildAt(_backdrop,screen.getChildIndex(screen.victoryPlate));
          screen.addChildAt(this,screen.getChildIndex(_backdrop) + 1);
-         if(won && int(_head[9]) > 0)
-         {
-            this.coverBox();
-         }
          this.title(level);
          this.text(this,LocalizationData.getName("st_srp_results_objectives"),COLUMN,HEADING,WIDTH,15,GREY);
          var list:Sprite = this.fitted();
@@ -217,17 +206,6 @@ package survarium.controls
          box.addChild(mask);
          cut.mask = mask;
          return box;
-      }
-
-      private function coverBox() : void
-      {
-         var cover:Shape = new Shape();
-         cover.graphics.beginFill(PANEL);
-         cover.graphics.drawRect(BOX.x,BOX.y,BOX.width,BOX.height);
-         cover.graphics.beginFill(DIVIDER);
-         cover.graphics.drawRect(DIVIDER_AT,BOX.y,1.5,BOX.height);
-         cover.graphics.endFill();
-         addChild(cover);
       }
 
       private function title(level:int) : void

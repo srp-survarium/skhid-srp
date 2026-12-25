@@ -49,8 +49,8 @@ in the screen's own table. Without a report the screen is as stock.
 - The column takes six rows. When the tasks do not fit, the oldest done ones become one row ("7 tasks done"), the
   two latest still named where that fits; then the reasons of lost optional tasks go; then as many tasks as fit
   are listed, and "and 3 more". The task that lost the mission is always among them.
-- Stashes are one more row, with how many were found. Opening them is not built: a won mission with stashes draws
-  no card box, a lost one keeps it empty.
+- Stashes are one more row, with how many were found. Opening them is not built: the box under the columns, where
+  the game shows a card's find, stays empty.
 
 Checked in Ruffle by `scripts/mission-results/check.sh`.
 
