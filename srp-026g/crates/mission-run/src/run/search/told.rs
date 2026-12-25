@@ -37,6 +37,9 @@ impl fmt::Display for Told<'_> {
             Happening::Done(Played::Talk(name) | Played::Scene(name) | Played::Cutscene(name)) => {
                 write!(f, "'{name}' ends")
             }
+            Happening::Damaged(target) => write!(f, "'{target}' is damaged"),
+            Happening::Mended(target) => write!(f, "'{target}' is mended"),
+            Happening::Destroyed(target) => write!(f, "'{target}' is destroyed"),
             Happening::Arrived { who, at } => write!(f, "'{who}' arrives at '{at}'"),
             Happening::Human(HumanEvent::Down) => f.write_str("a player goes down"),
             Happening::Human(HumanEvent::Helped) => f.write_str("a player is helped up"),

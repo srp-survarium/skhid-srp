@@ -28,6 +28,8 @@ pub(super) struct Going {
     pub stage: Name,
     facts: BTreeMap<Name, i64>,
     pub tasks: BTreeMap<Name, Task>,
+    /// What each target has left.
+    lives: BTreeMap<Name, u8>,
     /// The clocks that run.
     clocks: BTreeSet<Name>,
     /// The rules of the stage that have fired and fire no more.
@@ -100,7 +102,7 @@ impl Search {
             let gone = Gone { dead: &dead, unbrought: &going.unbrought };
             let world = Free::new(&self.values, &self.men, gone, self.players, &odometer);
             let (state, now) = restored(going, one);
-            let run = Run { mission: self.mission.clone(), state };
+            let run = Run::resumed(self.mission.clone(), state);
             let mut playing = Playing::new(run, going.open.clone(), &world, &mut self.found);
             let is_made = match one {
                 Move::Comes(what) => {
@@ -126,12 +128,24 @@ impl Search {
         }
     }
 
+    /// What can happen to the targets here: each that still stands may be damaged, and mended if it can be.
+    fn on_targets<'a>(&'a self, going: &'a Going) -> impl Iterator<Item = Move> + 'a {
+        let standing = going.lives.iter().filter(|(_, left)| **left > 0);
+        standing.flat_map(|(name, &left)| {
+            let target = &self.mission.targets[name];
+            let is_mended = target.mend.is_some() && left < target.lives;
+            let mended = is_mended.then(|| Happening::Mended(name.clone()));
+            [Some(Happening::Damaged(name.clone())), mended].into_iter().flatten().map(Move::Comes)
+        })
+    }
+
     /// What the world can do here.
     pub fn moves(&self, going: &Going) -> Vec<Move> {
         let gone = Gone { dead: &going.dead, unbrought: &going.unbrought };
         let mortal = self.men.mortal.iter().filter(|name| !gone.has(name));
         let mut moves = vec![Move::Passes];
         moves.extend(mortal.map(|name| Move::Dies(name.clone())));
+        moves.extend(self.on_targets(going));
         let rules = &self.mission.stages[&going.stage].rules;
         for (place, rule) in rules.iter().enumerate() {
             if going.fired.contains(&place) {
@@ -140,6 +154,8 @@ impl Search {
             let one = match &rule.on {
                 // A talk's end comes with its last pick.
                 Event::Happening(Happening::Done(Played::Talk(_))) => continue,
+                // A target is damaged and mended whether or not a rule waits for it, and the story destroys it itself.
+                Event::Happening(Happening::Damaged(_) | Happening::Mended(_) | Happening::Destroyed(_)) => continue,
                 // A man who is not there is not used and comes nowhere.
                 Event::Happening(happening) if man_of(happening).is_some_and(|name| gone.has(name)) => continue,
                 Event::Happening(happening) => Move::Comes(happening.clone()),
@@ -180,6 +196,7 @@ fn restored(going: &Going, one: &Move) -> (State, Duration) {
         stage: going.stage.clone(),
         facts: going.facts.clone(),
         tasks: going.tasks.clone(),
+        lives: going.lives.clone(),
         end: None,
         cut_radios: BTreeSet::new(),
         clocks: clocks.collect(),
@@ -250,7 +267,7 @@ impl<'a> Playing<'a> {
                         self.unbrought.remove(name);
                     }
                 }
-                Deed::Hint(_) | Deed::Say { .. } | Deed::Order { .. } | Deed::Release(_) | Deed::Wave { .. } => {}
+                Deed::Hint(_) | Deed::Say { .. } | Deed::Order { .. } | Deed::Release(_) | Deed::Wave { .. } | Deed::EndFight => {}
             }
         }
         self.deeds.clear();
@@ -356,6 +373,7 @@ impl<'a> Playing<'a> {
             stage: state.stage.clone(),
             facts: state.facts.clone(),
             tasks: state.tasks.clone(),
+            lives: state.lives.clone(),
             clocks: state.clocks.keys().cloned().collect(),
             fired,
             asked: state.asked.keys().cloned().collect(),

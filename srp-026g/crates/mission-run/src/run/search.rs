@@ -3,7 +3,7 @@
 //! What the story keeps itself is kept: the stage, the facts, the tasks, the clocks that run, the rules that have fired,
 //! what was asked and talked, and the talk that is open. Of the world two things are kept too: which characters are dead,
 //! and which have no body yet. Everything else is the world's, and the world is free: whatever a live rule waits for may
-//! come at any moment, a character may die at any moment, and whatever a condition asks of the match may be so or not.
+//! come at any moment, a character may die and a target be damaged at any moment, and whatever a condition asks of the match may be so or not.
 //! The story is played by its own engine, so the search and a match cannot read a rule in two ways. From the start every
 //! state that can be reached so is visited, and each is asked whether a win can still be reached from it. That is done for
 //! every way to draw the mission, at every level it offers, with the fewest players it takes and with the most.

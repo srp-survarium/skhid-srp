@@ -168,3 +168,13 @@ fn every_way_to_draw_a_mission_is_searched() {
     let shut: Vec<_> = report.ways.iter().map(|way| (way.options[&name("side")].clone(), way.shut.is_some())).collect();
     assert_eq!(shut, [(name("north"), false), (name("south"), true)]);
 }
+
+/// The win asks for a bell that is whole, and nobody can mend it: once it is damaged there is no way to it.
+#[test]
+fn a_target_may_be_damaged_at_any_moment() {
+    let stage = "\n    on enter=bank if=\"lives(bell) == 2\" {\n        win\n    }";
+    let things = "target bell at=\"tree\" title=\"The bell\" lives=2";
+    let report = found(&Bell { things, stages: &[("crossing", stage)], ..Bell::default() });
+    let way = vec![Move::Comes(Happening::Damaged(name("bell")))];
+    assert_eq!(shut(&report), Some(&Shut::DeadEnd(way)));
+}
