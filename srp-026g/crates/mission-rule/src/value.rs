@@ -64,6 +64,8 @@ pub enum Code {
     PlayersFrom,
     /// [`Command::Restart`](crate::Command::Restart).
     Restart,
+    /// [`Command::Stow`](crate::Command::Stow).
+    Stow,
 }
 
 const SPAWN: u8 = 0x08;
@@ -81,6 +83,7 @@ const SPAWN_AGAIN_LAST: u8 = SPAWN_AGAIN + (1 << SPAWN_CODE_BITS) - 1;
 const PLAYERS_FROM: u8 = 0x20;
 const RESTART: u8 = 0x21;
 const GO_ON: u8 = 0x22;
+const STOW: u8 = 0x2B;
 const HOLD: u8 = 0x3F;
 const HIDE_THING: u8 = 0x23;
 const LAY_THING: u8 = 0x24;
@@ -99,6 +102,7 @@ const FIGHT_ENDED_DATA: u8 = 1;
 const MOTION_DATA: u8 = 2;
 const SOUND_DATA: u8 = 1;
 const GO_ON_DATA: u8 = 1;
+const STOW_DATA: u8 = 1;
 const HOLD_DATA: u8 = View::BITS.div_ceil(DATA_BITS) as u8;
 const HIDE_THING_DATA: u8 = 1;
 const LAY_THING_DATA: u8 = 2;
@@ -128,6 +132,7 @@ impl Code {
             Code::GiveThing => GIVE_THING_DATA,
             Code::PlayersFrom => PLAYERS_FROM_DATA,
             Code::Restart => RESTART_DATA,
+            Code::Stow => STOW_DATA,
         }
     }
 }
@@ -155,6 +160,7 @@ impl Value {
             GIVE_THING => Some(Value::Code(Code::GiveThing)),
             PLAYERS_FROM => Some(Value::Code(Code::PlayersFrom)),
             RESTART => Some(Value::Code(Code::Restart)),
+            STOW => Some(Value::Code(Code::Stow)),
             DATA..AFTER_DATA => Some(Value::Data(Bits::low(u32::from(byte - DATA)))),
             _ => None,
         }
@@ -179,6 +185,7 @@ impl Value {
             Value::Code(Code::GiveThing) => GIVE_THING,
             Value::Code(Code::PlayersFrom) => PLAYERS_FROM,
             Value::Code(Code::Restart) => RESTART,
+            Value::Code(Code::Stow) => STOW,
             Value::Data(bits) => DATA + bits.get(),
         }
     }

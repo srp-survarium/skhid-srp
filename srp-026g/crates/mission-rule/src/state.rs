@@ -35,6 +35,8 @@ pub struct State {
     pub(crate) restarts: u8,
     /// The row of the table of points at which the first player's life begins.
     pub(crate) players_from: PointRow,
+    /// Whose gun is not to be seen.
+    pub(crate) stowed: [bool; PLACES as usize],
 }
 
 /// How far the mission has come.
@@ -175,6 +177,7 @@ impl State {
         thing: Thing::NOWHERE,
         restarts: 0,
         players_from: PointRow::FIRST,
+        stowed: [false; PLACES as usize],
     };
 
     /// `lane`'s value played at its tick `now`: the one transition, total over the values.
@@ -258,6 +261,7 @@ impl State {
                     (None, told) => told,
                 };
             }
+            Command::Stow { place, stowed } => self.stowed[usize::from(place.get())] = stowed,
             Command::BeginSound(sound) => {
                 if self.stroke(tables, sound, now).is_none() {
                     self.sounds[usize::from(sound.get())] = Some(now);
@@ -309,6 +313,7 @@ impl State {
             Command::Hold(view) => self.view().is_some_and(|(seen, _)| seen == view),
             Command::GoOn => self.view().is_none(),
             Command::Thing(moved) => self.thing.has(moved),
+            Command::Stow { place, stowed } => self.stowed(place) == stowed,
             Command::PlayersFrom(row) => self.players_from == row,
             Command::Restart { nth, .. } => self.restarts >= nth,
         }
@@ -382,6 +387,11 @@ impl State {
     pub fn motion(&self, tables: &Tables, place: Place, now: u32) -> Option<Playing> {
         let body = self.body(place).filter(|body| body.calm && !body.held)?;
         plays(tables, body.told?, now)
+    }
+
+    /// Whether the man at `place` has no gun to be seen.
+    pub fn stowed(&self, place: Place) -> bool {
+        self.stowed[usize::from(place.get())]
     }
 
     /// The motion that the body at `place` was told last, whether it is over or not.

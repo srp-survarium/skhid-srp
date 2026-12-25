@@ -152,6 +152,20 @@ fn a_calm_for_the_next_life_is_missing_until_it_comes() {
 }
 
 #[test]
+fn a_gun_that_is_put_away_stays_so_until_it_is_given_back() {
+    let stow = |at, stowed| Command::Stow { place: place(at), stowed };
+    let mut state = State::EMPTY;
+    assert!(state.has(stow(19, false)) && !state.has(stow(19, true)));
+    send(&mut state, 0, stow(19, true));
+    send(&mut state, 0, stow(0, true));
+    let mut state = through_the_world(&state);
+    assert!(state.stowed(place(19)) && state.stowed(place(0)) && !state.stowed(place(1)));
+    send(&mut state, 0, stow(19, false));
+    assert!(state.has(stow(19, false)) && state.stowed(place(0)));
+    assert!(stow(6, false).replaces(stow(6, true)) && !stow(6, false).replaces(stow(7, true)));
+}
+
+#[test]
 fn a_command_replaces_an_earlier_one_about_the_same_thing() {
     let kinds = |at| {
         let trap = Command::LayTrap(trap(at));
