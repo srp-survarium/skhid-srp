@@ -76,7 +76,7 @@ pub fn on_input_end(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let thread = ctx.thread();
     let Some(mut handler) = InputHandler::at_builder_end(ctx) else { return Flow::Continue };
     let live = handler.game_world().filter(|world| world.playback() == Playback::Match);
-    let own = live.and_then(|world| world.network_client()?.local_place()).and_then(Place::new);
+    let own = live.as_ref().and_then(|world| world.network_client()?.local_place()).and_then(Place::new);
     let now = live.and_then(|world| world.newest_time());
     let held = own.zip(now).and_then(|(own, now)| with_rule(thread, |rule, tables| rule.holds_still(tables, own, now.0)));
     if held == Some(true) {
