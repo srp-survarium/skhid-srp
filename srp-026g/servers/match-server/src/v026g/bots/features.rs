@@ -104,12 +104,12 @@ features! {
         dead_links: dead_links::DeadLinks,
         /// Active `FLM1` napalm fire pools from the latest trusted world (`field_source::fire_pools`).
         fire_pools: Vec<srp_validate::world::FirePoolWire>,
+        /// What the friends who guide the players past calm enemies have asked (`foresight`).
+        guides: foresight::Guides,
         /// Catch the Artifact: who held the artefact, and what came to pass round him, for the match log (`holds`).
         holds: holds::Holds,
         /// Kit choices made since they were last taken (`Bots::take_kit_choices`): the place and the kit's index.
         kit_choices: Vec<(Place, u8)>,
-        /// What the friends who guide the players past calm enemies have asked (`foresight`).
-        guides: foresight::Guides,
         /// How the teams' own traps went off (`trap_know`).
         own_traps: trap_know::OwnTrapCounts,
         /// [press forecast] This poll's one forecast of a press and the links the match learned (`body::PressMatch`,

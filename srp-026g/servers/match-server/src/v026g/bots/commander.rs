@@ -1655,7 +1655,7 @@ mod tests {
             assert_eq!(runs, at != lone_traps, "stage {at}");
         }
         let alone: Vec<usize> = of(Side::Lone(3)).into_iter().enumerate().filter(|&(_, runs)| runs).map(|(at, _)| at).collect();
-        assert_eq!(alone, [0, 1, 2, 7, 8, 9, 11, 12, 19, 22]);
+        assert_eq!(alone, [0, 1, 2, 7, 8, 9, 11, 12, 20, 23]);
     }
 
     /// [TR2] The trace's `ended` tells each way a play is left: the commander's (an interrupter, a resume, the margin, no

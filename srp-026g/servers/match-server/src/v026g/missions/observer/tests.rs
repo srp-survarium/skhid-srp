@@ -12,7 +12,7 @@ use super::super::men_in_places::MenInPlaces;
 use super::super::tell::Does;
 use super::super::watch::{Eye, Press};
 use super::super::word::{Friend, FriendWord, LastWord};
-use super::{Observer, Reckoned};
+use super::{Observer, Reckoned, Reckoning};
 use crate::v026g::bots::Did;
 
 fn name(word: &str) -> Name {
@@ -68,9 +68,14 @@ impl Match {
         let last = self.told.map(|word| LastWord { word, by: 0, ago: Duration::ZERO });
         let baker = self.mission.cast.man(&name("baker"));
         let friend = |man| (man == baker).then_some(Friend { offers: None, last });
-        let look = self
-            .observer
-            .look(&self.mission, &self.men, at, &self.places, |man| presence[man], friend, &self.done);
+        let reckoning = Reckoning {
+            places: &self.men,
+            reckoned: &self.places,
+            presence: &|man| presence[man],
+            friends: &friend,
+            done: &self.done,
+        };
+        let look = self.observer.look(&self.mission, at, &reckoning);
         asks(&look)
     }
 

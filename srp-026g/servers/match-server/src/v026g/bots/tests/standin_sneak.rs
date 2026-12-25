@@ -15,7 +15,7 @@
 //! The man of these two tables has no alarm, as the bots of a match between players. The same ways before men on a mission's watch are
 //! in [`watch`].
 
-use std::collections::VecDeque;
+use std::collections::{BTreeMap, VecDeque};
 use std::sync::OnceLock;
 
 use survarium::v026g::maps::RuleMode;
@@ -359,16 +359,24 @@ fn table(bracket: SkillBracket) -> String {
     table
 }
 
-/// The rows that `got` has otherwise than `was`, each known by its way: gone, changed, new.
+/// The rows of `got` that are not those of `was`. A row is known by its way and, in a table that goes over its ways more than
+/// once, by which time that is.
 fn changes(was: &str, got: &str) -> String {
-    fn way(row: &str) -> &str {
-        row.split(" | ").next().unwrap_or(row)
+    fn rows(table: &str) -> Vec<((&str, usize), &str)> {
+        let mut times = BTreeMap::new();
+        let known = |row| {
+            let way = str::split(row, " | ").next().unwrap_or(row);
+            let time = times.entry(way).and_modify(|time| *time += 1).or_insert(0);
+            ((way, *time), row)
+        };
+        table.lines().map(known).collect()
     }
-    let of_was = was.lines().filter_map(|row| match got.lines().find(|now| way(now) == way(row)) {
+    let (was, got) = (rows(was), rows(got));
+    let of_was = was.iter().filter_map(|(key, row)| match got.iter().find(|(of, _)| of == key) {
         None => Some(format!("gone {row}\n")),
-        Some(now) => (now != row).then(|| format!("was  {row}\nnow  {now}\n")),
+        Some((_, now)) => (now != row).then(|| format!("was  {row}\nnow  {now}\n")),
     });
-    let new = got.lines().filter(|now| was.lines().all(|row| way(row) != way(now))).map(|now| format!("new  {now}\n"));
+    let new = got.iter().filter(|(key, _)| was.iter().all(|(of, _)| of != key)).map(|(_, now)| format!("new  {now}\n"));
     of_was.chain(new).collect()
 }
 
@@ -378,6 +386,9 @@ fn a_changed_row_is_told_by_its_way() {
     assert_eq!(changes(was, was), "");
     assert_eq!(changes(was, "a | 1\nc | 3\nb | 4\n"), "was  b | 2\nnow  b | 4\nnew  c | 3\n");
     assert_eq!(changes(was, "b | 2\n"), "gone a | 1\n");
+    let twice = "a | 1\n\na | 2\n";
+    assert_eq!(changes(twice, twice), "");
+    assert_eq!(changes(twice, "a | 1\n\na | 3\n"), "was  a | 2\nnow  a | 3\n");
 }
 
 /// Holds the table `got` to the kept one, `data/<file>`, whose text is `kept`.
