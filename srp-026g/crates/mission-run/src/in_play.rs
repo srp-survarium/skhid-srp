@@ -10,15 +10,16 @@ mod tests;
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
+use std::time::Duration;
 
 use mission::story::{Deed, Happening};
-use mission::{Drawn, Name, Played, Speaker};
+use mission::{Drawn, Language, Name, Played, Speaker, Text};
 
 use super::run::{End, Happened, Loss, Mark, NoStage, Note, Noted, Plan, Round, Run, State, World};
-use super::scenes::{Pick, Scenes};
+use super::scenes::{Pick, Readers, Scenes};
 use survarium::v026g::lobby::MissionFacts;
 
-use super::tell::{Around, Does, Moment, Pauses, Teller, Told, said_language};
+use super::tell::{Around, Does, Moment, Pauses, Teller, Told, filled_in, reading_time, said_language};
 use super::watch::{Offer, Seen, Sight, ToldAFriend, Watch, offered};
 use super::word::FriendWord;
 
@@ -256,6 +257,19 @@ impl InPlay {
         self.plans = now;
     }
 
+    /// A line that a sequence says is waited for by all who read it, as long as the slowest of their languages takes.
+    fn time_the_sequences(&mut self, readers: &Readers, scene: &Scene) {
+        let offered = BTreeMap::new();
+        let moment = moment(&self.run, scene, &offered);
+        let read_for = |line: &Text| {
+            let time = |language: Option<Language>| reading_time(&filled_in(line, language, moment));
+            let slowest = readers.values().map(|language| time(*language)).max();
+            Duration::from_secs(slowest.unwrap_or_else(|| time(None)))
+        };
+        let times: Vec<_> = self.run.lines_to_time().map(read_for).collect();
+        self.run.time_lines(scene.sight.at, times);
+    }
+
     fn people(&mut self, scene: &Scene) -> Vec<Told> {
         let offered = offered(&scene.sight, &self.run, scene.world);
         let moment = moment(&self.run, scene, &offered);
@@ -267,6 +281,7 @@ impl InPlay {
         let mut told = self.scenes.round(&mut self.run, scene, &readers, &mut round);
         told.retain(|told| readers.contains_key(&told.to));
         self.teller.talks_with(self.scenes.hearers());
+        self.time_the_sequences(&readers, scene);
         let offered = offered(&scene.sight, &self.run, scene.world);
         let moment = moment(&self.run, scene, &offered);
         // A remark waits for no room: it is dropped over a talk or another line.
