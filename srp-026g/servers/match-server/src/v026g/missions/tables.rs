@@ -5,14 +5,17 @@
 //! - a character is a kit on a side: the kits of the players' side by their numbers, then those of the next side, and so on;
 //! - a trap is one place of a trap of the mission: the traps in the order of their names, and each one's places as its file
 //!   has them;
-//! - a sound is the bell of a site: in the order of the sites' names, one that several sites have once;
+//! - a sound is the bell of a site, in the order of the sites' names, one that several sites have once; after the
+//!   bells, each sound that a step plays at a point, in the order of the points' names and the sounds';
 //! - a motion is one of the mission's shared ones that the game has clips for ([`super::motions`]).
 
+use std::collections::BTreeSet;
 use std::fmt;
 
 use mapdata::Vec3;
 
 use mission::map::{Map, Point as MapPoint};
+use mission::story::{Deed, Step};
 use mission::{Drawn, Mission, Name};
 use mission_rule::tables::{Character, Kit, Point, Trap};
 use mission_rule::{
@@ -46,8 +49,10 @@ pub enum Unfit {
     Traps(usize),
     /// The point of a site's bell that the map has not.
     Bell(Name),
-    /// More bells than a match has sounds.
-    Bells(usize),
+    /// A step plays a sound that no game knows, or at a point that the map has not.
+    Sound(Name),
+    /// More bells and sounds of steps than a match has sounds.
+    Sounds(usize),
     /// More motions than a match's table has room for.
     Motions(usize),
 }
@@ -69,8 +74,14 @@ pub fn tables_of(mission: &Drawn) -> Result<Tables, Unfit> {
         let point = row_at(&mission.map, bell).ok_or_else(|| Unfit::Bell((*bell).clone()))?;
         Ok(Sound { point, kind: SoundKind::Bell })
     };
-    let sounds = bells.iter().map(sound).collect::<Result<Vec<Sound>, Unfit>>()?;
-    let tables = tables.with_sounds(&sounds).ok_or(Unfit::Bells(sounds.len()))?;
+    let mut sounds = bells.iter().map(sound).collect::<Result<Vec<Sound>, Unfit>>()?;
+    for (at, name) in step_sounds(mission) {
+        let unfit = || Unfit::Sound(name.clone());
+        let point = row_at(&mission.map, at).ok_or_else(unfit)?;
+        let kind = SoundKind::named(name.as_str()).ok_or_else(unfit)?;
+        sounds.push(Sound { point, kind });
+    }
+    let tables = tables.with_sounds(&sounds).ok_or(Unfit::Sounds(sounds.len()))?;
     let motions = motions::rows_of(&mission.shared.motions);
     tables.with_motions(&motions).ok_or(Unfit::Motions(motions.len()))
 }
@@ -84,6 +95,23 @@ fn bells(map: &Map) -> Vec<&Name> {
         }
     }
     bells
+}
+
+/// The points and names of the sounds that steps play, each once, in the order of their rows.
+fn step_sounds(mission: &Mission) -> BTreeSet<(&Name, &Name)> {
+    let mut sounds = BTreeSet::new();
+    mission.for_each_step(&mut |step| {
+        if let Step::Deed(Deed::Sound { name, at }) = step {
+            sounds.insert((at, name));
+        }
+    });
+    sounds
+}
+
+/// The row of the sound that a step plays so.
+pub(crate) fn sound_of_step(mission: &Mission, at: &Name, name: &Name) -> Option<SoundRow> {
+    let row = step_sounds(mission).iter().position(|&one| one == (at, name))?;
+    SoundRow::new(u8::try_from(bells(&mission.map).len() + row).ok()?)
 }
 
 /// The sound of the bell that hangs there.
@@ -175,7 +203,12 @@ impl fmt::Display for Unfit {
                 write!(f, "its traps have {count} places, and a match has {TRAPS} traps")
             }
             Unfit::Bell(point) => write!(f, "a bell hangs at the point '{point}', which its map has not"),
-            Unfit::Bells(count) => write!(f, "its sites have {count} bells, and a match has {SOUNDS} sounds"),
+            Unfit::Sound(name) => {
+                write!(f, "a step plays the sound '{name}', which no game plays, or at a point that its map has not")
+            }
+            Unfit::Sounds(count) => {
+                write!(f, "its sites' bells and its steps' sounds are {count}, and a match has {SOUNDS} sounds")
+            }
             Unfit::Motions(count) => write!(
                 f,
                 "its shared motions are {count} with a clip of the game's, and a match has room for {MOTIONS}: take out those that \
@@ -429,6 +462,46 @@ mod tests {
         assert_eq!(["well", "barn", "mill"].map(row_of), [SoundRow::new(0), SoundRow::new(1), None]);
     }
 
+    /// The mission's story with these steps in place of the first rule's.
+    fn with_steps(mut mission: Mission, steps: Vec<Step>) -> Mission {
+        mission.chapters.values_mut().for_each(|chapter| chapter.rules.clear());
+        mission.stages.values_mut().for_each(|stage| stage.rules.truncate(1));
+        mission.tracks.clear();
+        mission.talks.clear();
+        mission.encounters.clear();
+        let mut steps = Some(steps);
+        let rules = mission.stages.values_mut().flat_map(|stage| &mut stage.rules);
+        rules.for_each(|rule| rule.steps = steps.take().unwrap_or_default());
+        mission
+    }
+
+    fn plays(sound: &str, at: &str) -> Step {
+        Step::Deed(Deed::Sound { name: name(sound), at: name(at) })
+    }
+
+    #[test]
+    fn a_sound_that_steps_play_is_a_row_after_the_bells() {
+        let points = [("barn", 1.0), ("mill", 2.0), ("well", 3.0)].map(|(at, x)| (name(at), point(x, None)));
+        let steps = vec![plays("cable_cut", "well"), plays("cable_cut", "barn"), plays("cable_cut", "well")];
+        let mission = with_steps(with_bells(on(points), &["mill"]), steps);
+        let tables = tables_of(&drawn(mission.clone())).expect("tables");
+        let row = |row: u8| {
+            let (point, kind) = tables.sound(SoundRow::new(row).expect("a row"))?;
+            Some((point.position()[0], kind))
+        };
+        let cut = SoundKind::CableCut;
+        let rows = [Some((2.0, SoundKind::Bell)), Some((1.0, cut)), Some((3.0, cut)), None];
+        assert_eq!([0, 1, 2, 3].map(row), rows);
+        let row_of = |at: &str| sound_of_step(&mission, &name(at), &name("cable_cut"));
+        assert_eq!(["barn", "well", "mill"].map(row_of), [SoundRow::new(1), SoundRow::new(2), None]);
+    }
+
+    #[test]
+    fn a_sound_that_no_game_plays_is_refused() {
+        let mission = with_steps(on([(name("barn"), point(1.0, None))]), vec![plays("crow", "barn")]);
+        assert_eq!(tables_of(&drawn(mission)), Err(Unfit::Sound(name("crow"))));
+    }
+
     #[test]
     fn bells_that_a_match_cannot_have_are_refused() {
         let points: Vec<String> = (0..=SOUNDS).map(|n| format!("p{n}")).collect();
@@ -438,7 +511,7 @@ mod tests {
             tables_of(&drawn(with_bells(on(map), &bells)))
         };
         assert!(with(&points[1..]).is_ok());
-        assert_eq!(with(&points), Err(Unfit::Bells(points.len())));
+        assert_eq!(with(&points), Err(Unfit::Sounds(points.len())));
         assert_eq!(with(&["island".to_owned()]), Err(Unfit::Bell(name("island"))));
     }
 

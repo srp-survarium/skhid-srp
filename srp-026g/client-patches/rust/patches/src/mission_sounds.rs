@@ -18,19 +18,24 @@ use crate::vostok::sound::Emitter;
 use crate::vostok::world::{GameWorld, Playback};
 use crate::vostok::{Context, Flow, GameCell, Lock, NoExit, Thread, mission_sounds_on_loaded_entry};
 
-/// The bell's takes (content pack alarm-bell): four short strikes, and one that rings out.
-const TAKES: [&CStr; 5] = [
+/// The takes of every sound: the bell's four short strikes and the one that rings out (content pack alarm-bell),
+/// then the game's own blade on thin metal and its charger's crackle of current.
+const TAKES: [&CStr; 7] = [
     c"props/alarm_bell_srp/strike_0",
     c"props/alarm_bell_srp/strike_1",
     c"props/alarm_bell_srp/strike_2",
     c"props/alarm_bell_srp/strike_3",
     c"props/alarm_bell_srp/ring_out",
+    c"material/melee_hit/metal_thin_hit/melee_metal_thin_01",
+    c"devices/electric_device_charger/random_work_01",
 ];
 /// The take of each of the bell's strokes.
 const BELL: [usize; 8] = [0, 1, 2, 3, 0, 1, 2, 4];
+const CABLE_CUT: [usize; 2] = [5, 6];
 const _: () = assert!(BELL.len() == SoundKind::Bell.strokes().1 as usize);
+const _: () = assert!(CABLE_CUT.len() == SoundKind::CableCut.strokes().1 as usize);
 
-/// A take: asked for in the first mission with a bell, kept for the process.
+/// A take: asked for in the first mission with a sound, kept for the process.
 enum Take {
     Unasked,
     Asked,
@@ -95,9 +100,11 @@ fn row_by_row<T: Copy>(of: impl Fn(mission_rule::SoundRow) -> Option<T>) -> [Opt
 }
 
 fn play(thread: &Thread, world: &GameWorld<'_>, kind: SoundKind, stroke: Stroke, point: Point) {
-    let take = match kind {
-        SoundKind::Bell => BELL.get(stroke.number as usize),
+    let takes: &[usize] = match kind {
+        SoundKind::Bell => &BELL,
+        SoundKind::CableCut => &CABLE_CUT,
     };
+    let take = takes.get(stroke.number as usize);
     let Some((&take, at)) = take.zip(WorldPoint::parse(point.position())) else { return };
     LOADED.with(thread, |takes| {
         if let Take::Ready(sound) = &takes[take] {
@@ -131,7 +138,7 @@ pub fn on_loaded(results: QueryResults<'_>, tag: QueryTag) {
     let Arrived::Track(arrived, sound) = results.arrived(tag) else { return };
     let Some(take) = (0..TAKES.len()).find(|&take| serial(take) == arrived) else { return };
     if sound.is_none() {
-        log::line(&[Text("mission sounds: a stroke of the bell did not load, so it is silent")]);
+        log::line(&[Text("mission sounds: a take did not load, so it is silent")]);
     }
     LOADED.with(results.thread(), |takes| takes[take] = sound.map_or(Take::Missing, Take::Ready));
 }

@@ -508,6 +508,20 @@ fn a_radio_is_cut_by_the_name_of_its_site() {
 }
 
 #[test]
+fn a_sound_of_the_game_is_played_at_a_point() {
+    let mut texts = texts();
+    let stage = texts.get_mut("first/stages/crossing.kdl").unwrap();
+    *stage = stage.replace("        win\n", "        sound \"crow\" at=bridge\n");
+    let stages = compiled(&texts, stages).unwrap();
+    let rules = stages.values().flat_map(|stage| &stage.rules);
+    let heard = Step::Deed(Deed::Sound {
+        name: name("crow"),
+        at: name("bridge"),
+    });
+    assert_eq!(rules.filter(|rule| rule.steps == [heard.clone()]).count(), 1);
+}
+
+#[test]
 fn an_order_is_one_line() {
     for (order, count) in [
         ("", 0),

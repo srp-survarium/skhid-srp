@@ -240,7 +240,9 @@ impl Teller {
                     );
                 }
                 // The talk itself shows what it has ([`super::scenes`]).
+                // It is heard, and no panel says anything of it.
                 Deed::Talk(_)
+                | Deed::Sound { .. }
                 | Deed::Bring { .. }
                 | Deed::Wave { .. }
                 | Deed::Order { .. }

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Patch 614 (mission_sounds): a mission's bell is heard from its place (docs/notes/client_patch.md).
+"""Patch 614 (mission_sounds): a mission's bell, or another of its sounds, is heard from its place (docs/notes/client_patch.md).
 
     python check_mission_sounds_026g.py <original survarium.exe>
 
@@ -14,7 +14,8 @@ the game's play_sound (0x25B940) is given is written down.
 3. A game whose world is sent anew in the middle of a stroke, its clock at 50 ms for a frame, hears no stroke twice. A
    recording that is wound back plays them again.
 4. A bell that is ended falls silent, and one begun anew rings from its first stroke.
-5. A mission without a sound asks for no take, and another match for none and plays none.
+5. A cut cable is heard once from its point: the blade, then the crackle of the game's own current.
+6. A mission without a sound asks for no take, and another match for none and plays none.
 """
 import math
 import struct
@@ -35,12 +36,16 @@ CLIENT_OF_A_RECORDING = 0x9FF344
 SINGLE_SOUND, TAKES = 256, "props/alarm_bell_srp/"
 ORDER = ("strike_0", "strike_1", "strike_2", "strike_3", "strike_0", "strike_1", "strike_2", "ring_out")
 STROKES, EVERY = len(ORDER), 750
+CUT = ("material/melee_hit/metal_thin_hit/melee_metal_thin_01", "devices/electric_device_charger/random_work_01")
+CUT_EVERY = 300
 BEGIN, END, NUMBER = 0x16, 0x17, 0x40   # a sound's commands and its number (mission_rule::Value)
 LANE = 5
 SOUNDS, RESULTS, FUNCTION = squad.SCRATCH + 0x2000, squad.SCRATCH + 0x3000, squad.SCRATCH + 0x3400
 # Two bells, each at a point of its own (check_mission_rule_026g.py's point).
 POINT = [tuple(rule.near(0.02 * step) for step in struct.unpack("<3hb", rule.point(row))[:3]) for row in range(2)]
-MISSION = squad.MISSION[0], *rule.mission(len(POINT), 1)[1:], (18, b"".join(struct.pack("<HB", row, rule.BELL) for row in range(len(POINT))))
+CABLE_CUT = 2                                           # mission_rule::SoundKind
+SOUND_ROWS = ((0, rule.BELL), (1, rule.BELL), (0, CABLE_CUT))   # the point and the kind of each
+MISSION = squad.MISSION[0], *rule.mission(len(POINT), 1)[1:], (18, b"".join(struct.pack("<HB", *row) for row in SOUND_ROWS))
 
 
 class Ears(view.Screen):
@@ -54,7 +59,7 @@ class Ears(view.Screen):
     def _query(self, emu, *_):
         request, sp = emu.reg_read(UC_X86_REG_EAX), emu.reg_read(UC_X86_REG_ESP)
         path = self.text(self.read(request)).decode()
-        if path.startswith(TAKES):
+        if path.startswith(TAKES) or path in CUT:
             assert (self.read(request + 4), emu.reg_read(UC_X86_REG_ECX)) == (SINGLE_SOUND, 1)
             self.asked.append((path.removeprefix(TAKES), self.read(self.read(sp + 4), 0x20)))
         self.leave(emu, 0)
@@ -211,6 +216,16 @@ def the_end(exe):
     print("ok: a bell that is ended falls silent")
 
 
+def a_cut_cable(exe):
+    match = Match(exe, *MISSION)
+    begun = match.says(BEGIN, 2)
+    (heard,) = match.plays(5_000)
+    first = math.ceil(begun / rule.TICK_MS) * rule.TICK_MS
+    second = math.ceil((begun + CUT_EVERY) / rule.TICK_MS) * rule.TICK_MS
+    assert heard == [(first, CUT[0], POINT[0]), (second, CUT[1], POINT[0])], heard
+    print("ok: a cut cable is heard from its point, the blade and then the crackle")
+
+
 def who_hears_none(exe):
     for entries in (squad.MISSION, ()):
         match = Match(exe, *entries)
@@ -232,6 +247,7 @@ def main():
     a_world_sent_anew(exe)
     a_recording(exe)
     the_end(exe)
+    a_cut_cable(exe)
     who_hears_none(exe)
 
 
