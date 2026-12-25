@@ -32,9 +32,10 @@ package survarium.mission
       // The friend who waits, or comes, by a player's word, as the last W line told him: null: none.
       private var _waits:MissionWaits;
       private var _friend:MissionFriend = null;
-      // The mission's named friends, a bit for each place (an F line), and what the game was told of them last.
+      // The mission's named friends, a bit for each place (an F line), and what the game was told of them last: with
+      // nothing told, it has none.
       private var _named:uint = 0;
-      private var _friendsTold:String = "";
+      private var _friendsTold:String = "0";
       private var _tabHeld:Boolean = false;
       // The call key's hold (mission_call): since when (the hud's clock), NaN while none runs, and for how long.
       private var _callSince:Number = NaN;
@@ -548,6 +549,7 @@ package survarium.mission
          _goal.clear();
          _caption.clear();
          _enemy.clear();
+         _named = 0;
          noFriend();
          _clock.stop();
          _time = new MissionTime();

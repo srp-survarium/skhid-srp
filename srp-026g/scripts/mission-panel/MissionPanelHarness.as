@@ -254,7 +254,6 @@ package
          _case = name;
          _sent = [];
          _talking = [];
-         _friends = [];
          _hud.set_localization_data(TEXTS);
          _hud.reset();
          _hud.set_game_type(mode);
@@ -264,6 +263,8 @@ package
          _hud.set_minimap_props({map:"level_01"});
          _hud.update_local_player(0,0,0,0);
          _hud.update_players([]);
+         // only what the panel tells from here on: the reset above takes the last case's friends back
+         _friends = [];
          _hud.mission.call = function(name:String, ... values):void
          {
             if(name == "srp_mission_pin") _pin = values.join(" ");
