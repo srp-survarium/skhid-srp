@@ -4,6 +4,11 @@
 name = "mission_thing"
 patch = 617
 
+# the case's own options, and so its own model, in place of the battery's
+[[hook]]
+site = "cook.battery_path"
+handler = "on_battery_path"
+
 # the hands hold it though no use asked for it
 [[hook]]
 site = "arms_race.may_take"

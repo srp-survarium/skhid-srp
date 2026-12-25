@@ -987,7 +987,7 @@ impl Game {
         }
     }
 
-    /// Gives the mission's thing to the man who has got down at it, and takes it from him who has got down where it is to
+    /// Gives the mission's thing to the man who has been at it long enough, and takes it from him who has, where it is to
     /// be; and has whoever carries go by where it is now.
     pub(super) fn carry_things(&mut self, now: Instant) {
         let time = self.clock(now);
@@ -1004,11 +1004,11 @@ impl Game {
                 return;
             };
             let lost: Vec<_> = carriers.iter().filter(|(_, place, _)| walkers.bots.has_lost_his_way(*place)).collect();
-            let got_down: Vec<_> = carriers.iter().filter(|(_, place, _)| walkers.bots.has_got_down(*place, time)).collect();
-            for (_, place, to) in got_down {
+            let done: Vec<_> = carriers.iter().filter(|(_, place, _)| walkers.bots.has_done_with_the_thing(*place, time)).collect();
+            for (_, place, to) in done {
                 let to = to.as_ref().and_then(|to| Some((row_at(&mission, to)?, mission.map.points[to].position)));
-                if let Some(command) = people.thing.as_mut().and_then(|thing| thing.got_down(*place, to)) {
-                    log::info!("Match {:#x}: the player {place}, a mission's man, has got down with its thing: {command:?}", game.id);
+                if let Some(command) = people.thing.as_mut().and_then(|thing| thing.done_by(*place, to)) {
+                    log::info!("Match {:#x}: the player {place}, a mission's man, has done with its thing: {command:?}", game.id);
                     game.command(people, command, now);
                 }
             }
