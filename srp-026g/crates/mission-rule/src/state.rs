@@ -3,6 +3,7 @@
 use match_place::{PLACES, Place};
 
 use crate::command::{Command, Comes, Life, SOUNDS, Sign, TRAPS, TrapRow, Verdict};
+use crate::health::Health;
 use crate::sides::Side;
 use crate::squad::{Squad, Stance};
 use crate::tables::{Character, Point, Tables};
@@ -22,6 +23,8 @@ pub struct State {
     pub(crate) outcome: Outcome,
     /// The players: who has fallen and who helps him.
     pub(crate) squad: Squad,
+    /// Of each body's place, what the last man who left it alive had left. If he came back, he began his life with it.
+    pub(crate) left_with: [Option<Health>; PLACES as usize],
 }
 
 /// How far the mission has come.
@@ -149,6 +152,7 @@ impl State {
         }; PLACES as usize],
         outcome: Outcome::Playing,
         squad: Squad::EMPTY,
+        left_with: [None; PLACES as usize],
     };
 
     /// `lane`'s value played at its tick `now`: the one transition, total over the values.
@@ -282,6 +286,9 @@ impl State {
     /// `place` entered the match: a body's new life.
     pub fn entered(&mut self, place: Place) {
         if let Some(body) = &mut self.bodies[usize::from(place.get())] {
+            if body.stage == Stage::Waits(Comes::New) {
+                self.left_with[usize::from(place.get())] = None;
+            }
             body.stage = Stage::Begun;
             body.held = false;
         }
@@ -289,12 +296,21 @@ impl State {
         self.squad.stances[usize::from(place.get())] = Stance::Stands;
     }
 
-    /// `place`, which was in the match, left it: the life it had is over. One commanded meanwhile waits on.
-    pub fn left(&mut self, place: Place) {
-        let body = &mut self.bodies[usize::from(place.get())];
-        if body.is_some_and(|body| body.stage == Stage::Begun) {
-            *body = None;
+    /// `place`, which was in the match, left it: the life it had is over. One commanded meanwhile waits on. `health`: what he had
+    /// left who lived there; none for a dead man.
+    pub fn left(&mut self, place: Place, health: Option<Health>) {
+        let at = usize::from(place.get());
+        if let Some(body) = self.bodies[at] {
+            self.left_with[at] = health;
+            if body.stage == Stage::Begun {
+                self.bodies[at] = None;
+            }
         }
+    }
+
+    /// What the man at the body's place `place`, who has just entered, begins his life with. None: whole.
+    pub fn begins_with(&self, place: Place) -> Option<Health> {
+        self.left_with[usize::from(place.get())]
     }
 
     /// Whether `place` is a body that died and must not come back by itself.

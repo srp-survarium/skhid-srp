@@ -161,7 +161,7 @@ mod tests {
                 }
                 Event::Leaves(place) => {
                     if std::mem::take(&mut self.present[usize::from(place.get())]) {
-                        self.state.left(place);
+                        self.state.left(place, None);
                     }
                 }
                 Event::Dies(place) => self.state.died(place),

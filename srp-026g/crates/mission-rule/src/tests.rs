@@ -408,19 +408,47 @@ fn a_leave_ends_the_life_that_has_begun_and_no_other() {
     let body = place(7);
     let mut state = State::EMPTY;
     send(&mut state, 0, spawn(7, 0, 0));
-    state.left(body);
+    state.left(body, None);
     assert!(state.has(spawn(7, 0, 0)), "it waits still");
     state.entered(body);
     state.died(body);
-    state.left(body);
+    state.left(body, None);
     assert_eq!(state, State { lanes: state.lanes, ..State::EMPTY });
     assert!(!state.has(spawn(7, 0, 0)));
     // one that was commanded before the leave waits on
     send(&mut state, 0, spawn(7, 0, 0));
     state.entered(body);
     send(&mut state, 0, spawn(7, 1, 1));
-    state.left(body);
+    state.left(body, None);
     assert!(state.has(spawn(7, 1, 1)) && state.entry(body, &tables()) != Entry::Nobody);
+}
+
+#[test]
+fn the_man_who_left_alive_comes_back_as_hurt_as_he_went() {
+    let body = place(7);
+    let hurt = Health::of([0.5, 1.0, 1.0, 0.0, 1.0, 1.0, 0.25, 1.0]);
+    let entered = |command: Command| {
+        let mut state = State::EMPTY;
+        send(&mut state, 0, spawn(7, 0, 0));
+        state.entered(body);
+        state.left(body, hurt);
+        send(&mut state, 0, command);
+        let mut state = through_the_world(&state);
+        state.entered(body);
+        through_the_world(&state)
+    };
+    let mut back = entered(again(7, 1, 1));
+    assert_eq!(back.begins_with(body), hurt);
+    assert_eq!(entered(spawn(7, 1, 1)).begins_with(body), None, "another man");
+    // the next one who is told to come back is not he, for he has died
+    back.died(body);
+    back.left(body, None);
+    send(&mut back, 0, again(7, 1, 1));
+    back.entered(body);
+    assert_eq!(back.begins_with(body), None);
+    // a player's health is no matter of the rule's
+    back.left(place(0), hurt);
+    assert_eq!(back.begins_with(place(0)), None);
 }
 
 /// The tables say who is a player, and not what the lanes have brought.
@@ -578,6 +606,7 @@ fn the_worlds_bytes_are_these() {
     state.squad.stances[2] = Stance::Down { since: 0x0403_0201, help };
     state.hit(place(0));
     state.gives_up(place(9));
+    state.left_with[2] = Health::of([1.0, 0.5, 0.0, 0.001, 1.0, 1.0, 1.0, 1.0]);
     let mut bytes = [0; State::BYTES];
     bytes[0] = 2;
     bytes[9..12].copy_from_slice(&[3, 0x55, 0xA9]);
@@ -589,9 +618,10 @@ fn the_worlds_bytes_are_these() {
     bytes[197..199].copy_from_slice(&[10, 0]);
     bytes[292..297].copy_from_slice(&[0, 0x0F, 0x62, 0x7F, 0]);
     bytes[317..327].copy_from_slice(&[1, 1, 2, 3, 4, 4, 5, 6, 7, 8]);
-    bytes[497..].copy_from_slice(&[0x01, 0, 0, 0, 0x02, 0]);
+    bytes[497..503].copy_from_slice(&[0x01, 0, 0, 0, 0x02, 0]);
+    bytes[519..527].copy_from_slice(&[255, 128, 0, 1, 255, 255, 255, 255]);
     assert_eq!(state.encode(), bytes);
-    assert_eq!(State::BYTES, 503);
+    assert_eq!(State::BYTES, 663);
 }
 
 #[test]
