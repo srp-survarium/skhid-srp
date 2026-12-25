@@ -27,7 +27,7 @@ use super::story::Story;
 use super::{Game, Settings, TICK_MS, TooLate};
 use crate::v026g::bots::{Bots, Carry, CarryWay, Duty, Ground, Job, Post, Strike, Told};
 use crate::v026g::bots::view::MatchView;
-use crate::v026g::missions::{Shown, ShownThings, gesture_row, smokes_at};
+use crate::v026g::missions::{SceneryThing, ShownThings, gesture_row, smokes_at};
 use mission_run::carried::Things;
 use crate::v026g::missions::story_clock::{StoryClock, StoryTime};
 use crate::v026g::missions::unseen::{Sight, can_be_at, on_map, position, sees};
@@ -1165,8 +1165,8 @@ impl Game {
     pub(super) fn show_things(&mut self, story: &Story, now: Instant) {
         let time = self.clock(now);
         self.with_people(|game, people| {
-            let finds = story.finds().map(|(name, is_found)| (Shown::Find(name.clone()), is_found));
-            let effects = story.effects().map(|(name, on)| (Shown::Effect(name.clone()), !on));
+            let finds = story.finds().map(|(name, is_found)| (SceneryThing::Find(name.clone()), is_found));
+            let effects = story.effects().map(|(name, on)| (SceneryThing::Effect(name.clone()), !on));
             for command in people.shown_things.turns(story.restarts_used(), finds.chain(effects)) {
                 game.command(people, command, now);
             }

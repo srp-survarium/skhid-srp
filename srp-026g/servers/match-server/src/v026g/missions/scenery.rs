@@ -13,7 +13,7 @@ use super::unseen::on_map;
 
 /// What a row of the table shows, by its name among its kind.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Shown {
+pub enum SceneryThing {
     Find(Name),
     Effect(Name),
 }
@@ -38,21 +38,21 @@ fn kind_of_effect(effect: EffectKind) -> SceneryKind {
 
 /// The rows of the mission's table: the finds that have a model, then the effects, each in the order of their names.
 /// A find's second state is taken, an effect's is off.
-pub fn rows_of(mission: &Drawn) -> Result<Vec<(Shown, Scenery)>, Unfit> {
+pub fn rows_of(mission: &Drawn) -> Result<Vec<(SceneryThing, Scenery)>, Unfit> {
     let mut rows = Vec::new();
     for (name, find) in &mission.finds {
         let Some(model) = find.named().and_then(|named| named.model.as_ref()) else {
             continue;
         };
         let kind = mission.shared.props.get(model).and_then(|prop| kind_of(&prop.model));
-        let (point, kind) = row_at(&mission.map, find.place()).zip(kind).ok_or_else(|| Unfit::Find(name.clone()))?;
+        let (point, kind) = row_at(mission, find.place()).zip(kind).ok_or_else(|| Unfit::Find(name.clone()))?;
         let row = Scenery { point, kind, starts_second: false };
-        rows.push((Shown::Find(name.clone()), row));
+        rows.push((SceneryThing::Find(name.clone()), row));
     }
     for (name, &Effect { kind, ref at, on }) in &mission.effects {
-        let point = row_at(&mission.map, at).ok_or_else(|| Unfit::Effect(name.clone()))?;
+        let point = row_at(mission, at).ok_or_else(|| Unfit::Effect(name.clone()))?;
         let row = Scenery { point, kind: kind_of_effect(kind), starts_second: !on };
-        rows.push((Shown::Effect(name.clone()), row));
+        rows.push((SceneryThing::Effect(name.clone()), row));
     }
     if rows.len() > usize::from(SCENERY) {
         return Err(Unfit::Scenery(rows.len()));
@@ -70,7 +70,7 @@ pub fn smokes_at<'a>(mission: &Drawn, effects: impl Iterator<Item = (&'a Name, b
 /// A row as the games were last told of it.
 #[derive(Debug)]
 struct Told {
-    shown: Shown,
+    shown: SceneryThing,
     starts_second: bool,
     turned: bool,
 }
@@ -94,7 +94,7 @@ impl ShownThings {
 
     /// What the games are to be commanded, now that the story says which things are in their second state. A restart
     /// has turned every row back in the games, so after one they are told anew.
-    pub fn turns(&mut self, restarts: u32, states: impl Iterator<Item = (Shown, bool)>) -> Vec<Command> {
+    pub fn turns(&mut self, restarts: u32, states: impl Iterator<Item = (SceneryThing, bool)>) -> Vec<Command> {
         if restarts != self.restarts {
             self.restarts = restarts;
             self.rows.iter_mut().for_each(|row| row.turned = false);
@@ -132,6 +132,15 @@ mod tests {
 
     /// The kept mission with these finds, each of a prop with this model word, all at its first point.
     fn with(finds: &[(&str, Option<&str>)]) -> Drawn {
+        with_both(finds, &[])
+    }
+
+    /// The kept mission with these effects, each at its first point, and no finds.
+    fn lit(effects: &[(&str, EffectKind, bool)]) -> Drawn {
+        with_both(&[], effects)
+    }
+
+    fn with_both(finds: &[(&str, Option<&str>)], effects: &[(&str, EffectKind, bool)]) -> Drawn {
         let mut mission = mission::kept_mission();
         let point = mission.map.points.keys().next().expect("a point").clone();
         mission.finds.clear();
@@ -147,21 +156,16 @@ mod tests {
             };
             mission.finds.insert(name(thing), Find { at: vec![point.clone()], seconds: Seconds(1.0), what });
         }
+        mission.effects = effects
+            .iter()
+            .map(|&(effect, kind, on)| (name(effect), Effect { kind, at: point.clone(), on }))
+            .collect();
         let level = mission.head.difficulties.first().expect("a level").clone();
         mission.for_match(&level, 1).expect("the level").draw(&mut |_, _| 0)
     }
 
-    fn find(word: &str) -> Shown {
-        Shown::Find(name(word))
-    }
-
-    /// The kept mission with these effects, each at its first point.
-    fn lit(effects: &[(&str, EffectKind, bool)]) -> Drawn {
-        let mut mission = with(&[]);
-        let at = mission.map.points.keys().next().expect("a point").clone();
-        mission.effects =
-            effects.iter().map(|&(effect, kind, on)| (name(effect), Effect { kind, at: at.clone(), on })).collect();
-        mission
+    fn find(word: &str) -> SceneryThing {
+        SceneryThing::Find(name(word))
     }
 
     #[test]
@@ -177,7 +181,7 @@ mod tests {
         let mission = lit(&[("fire", EffectKind::Fire, true), ("mist", EffectKind::Smoke, false)]);
         let mut shown = ShownThings::of(&mission);
         let states = |fire: bool, mist: bool| {
-            [(Shown::Effect(name("fire")), !fire), (Shown::Effect(name("mist")), !mist)].into_iter()
+            [(SceneryThing::Effect(name("fire")), !fire), (SceneryThing::Effect(name("mist")), !mist)].into_iter()
         };
         let row = |row: u8| SceneryRow::new(row).expect("a row");
         assert_eq!(shown.turns(0, states(true, false)), []);
@@ -220,7 +224,7 @@ mod tests {
         let (archive, safe) = (name("archive"), name("safe"));
         let row = SceneryRow::new(1).expect("a row");
         let found =
-            |is_found| [(Shown::Find(archive.clone()), false), (Shown::Find(safe.clone()), is_found)].into_iter();
+            |is_found| [(SceneryThing::Find(archive.clone()), false), (SceneryThing::Find(safe.clone()), is_found)].into_iter();
         assert_eq!(lying.turns(0, found(false)), []);
         assert_eq!(lying.turns(0, found(true)), [Command::Turn { row, turned: true }]);
         assert_eq!(lying.turns(0, found(true)), []);

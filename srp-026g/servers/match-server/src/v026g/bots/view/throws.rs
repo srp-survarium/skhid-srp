@@ -258,6 +258,7 @@ impl Tracker {
         });
         if was == Placed::Arc || moved >= BODY_NOTE_M {
             let from = match was {
+                Placed::Mission => "the mission's point",
                 Placed::Arc => "the arc's rest",
                 Placed::DeadHand => "the dead thrower's body",
                 Placed::Switch => "the dead thrower's body (Dead Man's Switch)",

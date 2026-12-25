@@ -370,12 +370,17 @@ pub(super) struct Cloud {
     pub(super) shape: CloudShape,
 }
 
+/// How long a mission's smoke stays full, ms: longer than any match (24 days), so it goes only when the mission ends
+/// it, and still far enough from the end of `u32` for a time to be added to it.
+const UNTIL_ENDED_MS: u32 = u32::MAX / 2;
+
 impl Cloud {
     /// The `nth` of the smokes that a mission pours at a place until it ends them: a smoke grenade's cloud that stays
     /// full. No place of the match threw it, so it is nobody's, and no bot is told of it.
     pub(super) fn of_mission(nth: usize, centre: Vec3, from: MatchMs) -> Self {
-        let by = usize::from(match_place::PLACES) + nth;
-        let shape = CloudShape { full_ms: u32::MAX, gone_ms: u32::MAX, ..SmokeGrenade::of_game_data().cloud };
+        let by = srp_validate::MAX_PLAYERS + nth;
+        let stock = SmokeGrenade::of_game_data().cloud;
+        let shape = CloudShape { full_ms: UNTIL_ENDED_MS, gone_ms: UNTIL_ENDED_MS, ..stock };
         Self { by, side: Side::Lone(by), placed: Placed::Mission, centre, thrown: from, pours: from, shape }
     }
 }

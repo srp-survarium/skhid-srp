@@ -266,6 +266,7 @@ fn in_step(mission: &Mission, step: &Step) -> Option<&'static str> {
         | Step::CutRadio(_)
         | Step::Track { .. }
         | Step::Encounter(_)
+        | Step::Switch { .. }
         // The steps of a sequence are asked one by one, and the story does its waits.
         | Step::Sequence(_)
         | Step::Wait(_) => return None,
