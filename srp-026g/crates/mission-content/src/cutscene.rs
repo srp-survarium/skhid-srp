@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use mission::cutscene::{Cutscene, Eye, Needs, Shot};
 use mission::scene::Dead;
 use mission::story::{After, Step};
-use mission::{Name, Spot};
+use mission::{Name, Spot, Whereabouts};
 
 use crate::definitions::Definitions;
 use crate::read::{Given, Lines};
@@ -48,7 +48,7 @@ fn needs(line: Given) -> Needs {
 /// None: the shot does not name one way for its camera.
 fn shot(reader: &mut Reader, line: Given) -> Option<Shot> {
     let eye = eye(reader, line);
-    let look: Option<Spot> = reader.at_most_one(line, "look-at");
+    let look = look(reader, line);
     let is_told_what_to_look_at = match &eye {
         Some(Eye::Along(_)) => look.is_some(),
         // A close shot looks at its man, and no other place can be asked of it.
@@ -66,6 +66,17 @@ fn shot(reader: &mut Reader, line: Given) -> Option<Shot> {
         through_black: line.at_most_one::<mission::words::Cut>("through").is_some(),
         steps: shot_steps(reader, line.block()),
     })
+}
+
+/// What `look-at` names. It is a place: the nearest player is none that a camera can be set on beforehand.
+fn look(reader: &mut Reader, line: Given) -> Option<Spot> {
+    match reader.at_most_one(line, "look-at")? {
+        Whereabouts::At(spot) => Some(spot),
+        Whereabouts::NearestHuman => {
+            reader.fault(Fault::new(line.node.line, Unfit::ShotLook));
+            None
+        }
+    }
 }
 
 /// The one way that the line names: `from` (with or without `to`), `along`, `with` or `close`.

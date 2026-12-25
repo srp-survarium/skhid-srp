@@ -578,6 +578,7 @@ dependencies = [
  "mission",
  "mission-rule",
  "mission-run",
+ "mission-shots",
  "on-foot",
  "range-desk",
  "recoil",
@@ -644,6 +645,7 @@ dependencies = [
  "mission",
  "mission-report",
  "mission-rule",
+ "mission-shots",
 ]
 
 [[package]]
@@ -668,6 +670,16 @@ dependencies = [
  "mission-content",
  "mission-rule",
  "survarium",
+]
+
+[[package]]
+name = "mission-shots"
+version = "0.1.0"
+dependencies = [
+ "mission",
+ "mission-rule",
+ "ragdoll",
+ "scene-camera",
 ]
 
 [[package]]

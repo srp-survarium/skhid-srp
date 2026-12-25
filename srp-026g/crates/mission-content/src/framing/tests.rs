@@ -1,0 +1,86 @@
+use mission::map::Position;
+
+use super::*;
+use crate::files::read;
+use crate::files::tests::{Game, files};
+
+/// Flat ground at the height 0, and if `wall`, a wall along x = `WALL_AT`.
+struct Ground {
+    /// A wall along x, or across the way north along z.
+    wall: Option<f64>,
+    across: Option<f64>,
+}
+
+impl Floors for Ground {
+    fn nearest(&self, place: Position) -> Position {
+        place
+    }
+
+    fn nearest_with_a_way(&self, place: Position) -> Position {
+        place
+    }
+
+    fn is_any_with_a_way(&self, _: &dyn Fn(Position) -> bool) -> bool {
+        true
+    }
+
+    fn hurts(&self, _: Position) -> bool {
+        false
+    }
+
+    fn meets(&self, from: Position, to: Position) -> Option<Position> {
+        let cross = |from: f64, to: f64, at: f64| ((from - at) * (to - at) <= 0.0).then(|| (from - at) / (from - to));
+        let ground = cross(from.y, to.y, 0.0);
+        let wall = self.wall.and_then(|at| cross(from.x, to.x, at));
+        let across = self.across.and_then(|at| cross(from.z, to.z, at));
+        let share = [ground, wall, across].into_iter().flatten().reduce(f64::min)?;
+        let at = |from: f64, to: f64| from + (to - from) * share;
+        Some(Position { x: at(from.x, to.x), y: at(from.y, to.y), z: at(from.z, to.z) })
+    }
+
+    fn on_foot(&self, _: Position, _: Position) -> Option<f64> {
+        None
+    }
+}
+
+const SCENE: &str = "format 1
+cutscene look most=20 always=#true {
+    shot from=cam_high look-at=mark for=4
+    shot from=cam_low look-at=mark for=4
+}
+";
+
+/// The small mission with a scene of two shots of a point 10 m north: from 2 m over the ground, and from 1 m.
+fn told(wall: Option<f64>) -> Vec<String> {
+    seen(Ground { wall, across: None })
+}
+
+fn told_across(z: f64) -> Vec<String> {
+    seen(Ground { wall: None, across: Some(z) })
+}
+
+fn seen(ground: Ground) -> Vec<String> {
+    let mut texts = files();
+    let points = texts.get_mut("maps/meadow/points.kdl").expect("points");
+    points.push_str("point mark x=0 y=0 z=10\n");
+    let cameras = "format 1\nmap \"meadow\"\ncamera cam_high x=0 y=2 z=0\ncamera cam_low x=1 y=1 z=0\n";
+    texts.insert("maps/meadow/cameras.kdl".to_owned(), cameras.to_owned());
+    texts.insert("first/scenes/look.kdl".to_owned(), SCENE.to_owned());
+    let sources = read(&texts, "first", &Game).unwrap_or_else(|faults| panic!("{faults:?}"));
+    answer(&sources, &ground).faults.iter().map(ToString::to_string).collect()
+}
+
+#[test]
+fn a_low_camera_is_told_at_its_shot() {
+    let low = "first/scenes/look.kdl:4: the camera comes lower than 1.5 m over the ground";
+    assert_eq!(told(None), [low]);
+}
+
+#[test]
+fn a_camera_at_a_wall_and_a_place_behind_one_are_told() {
+    let near = "first/scenes/look.kdl:4: the camera comes within 0.3 m of a wall or another solid thing";
+    assert!(told(Some(1.1)).iter().any(|line| line == near), "{:?}", told(Some(1.1)));
+    let hidden = "first/scenes/look.kdl:3: a wall or another solid thing hides 'mark' from the camera";
+    // Between the two camera places and the mark, which the wall crosses on the way north.
+    assert!(told_across(5.0).iter().any(|line| line == hidden), "{:?}", told_across(5.0));
+}

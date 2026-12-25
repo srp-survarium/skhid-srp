@@ -1,6 +1,9 @@
+use ::mission::cutscene::Shot;
 use ::mission::map::{Camera as Point, Position};
 use ::mission::story::Step;
-use ::mission::{Degrees, Mission, Seconds, kept_mission};
+use ::mission::words::CamSide;
+use ::mission::{Mission, Seconds, kept_mission};
+use mission_shots::rows_of;
 
 use super::*;
 
@@ -27,39 +30,20 @@ fn cutscene(shots: Vec<Shot>) -> Cutscene {
     }
 }
 
-/// The kept mission with two camera points, and one of its characters.
+/// The kept mission and one of its characters.
 fn mission() -> (Mission, Name) {
-    let mut mission = kept_mission();
-    for (camera, x, fov) in [("loft", 1.0, Some(Degrees(40.0))), ("yard", 2.0, None)] {
-        let position = Position { x, y: 3.0, z: 0.0 };
-        mission.map.cameras.insert(name(camera), Point { position, field_of_view: fov });
-    }
+    let mission = kept_mission();
     let men = mission.cast.men();
     let who = men.iter().find_map(|man| man.character).expect("a character").name.clone();
     (mission, who)
 }
 
 #[test]
-fn each_shot_of_each_scene_has_a_row_in_the_order_of_the_scenes_names() {
+fn a_command_says_the_row_of_the_shot_and_the_men_it_is_taken_by() {
     let (mission, who) = mission();
-    let point = mission.map.points.keys().next().unwrap().clone();
-    let glide = Eye::Along(vec![name("loft"), name("yard")]);
-    let beside = Eye::With { who: who.clone(), side: CamSide::Before, back: None, up: None };
-    let cutscenes = BTreeMap::from([
-        (name("second"), cutscene(vec![shot(Eye::Close(who.clone()), None)])),
-        (name("first"), cutscene(vec![shot(glide, Some(Spot::Point(point))), shot(beside, None)])),
-    ]);
-    let rows = rows_of(&mission.map, &cutscenes).expect("rows");
-    let [glide, beside, close] = &rows[..] else {
-        panic!("{rows:?}");
-    };
-    let points = u16::try_from(mission.map.points.len()).unwrap();
-    let way = [points, points + 1].map(|row| PointRow::new(row).unwrap());
-    assert_eq!(glide.eye, mission_rule::Eye::On(Way::through(&way).unwrap()));
-    assert_eq!(glide.lens.map(Lens::degrees), [40, 40]);
-    assert!(beside.follows_a_man() && beside.looks_at_a_man());
-    assert!(close.follows_a_man() && close.looks_at_a_man());
-
+    let close = || shot(Eye::Close(who.clone()), None);
+    let cutscenes =
+        BTreeMap::from([(name("second"), cutscene(vec![close()])), (name("first"), cutscene(vec![close(), close()]))]);
     let men = MenInPlaces::behind(1, &mission.cast);
     let parts = BTreeMap::new();
     let meant = Meant { cast: &mission.cast, parts: &parts, men: &men };
@@ -101,5 +85,5 @@ fn a_shot_that_no_row_can_say_is_told_by_its_scene() {
     let (mission, _) = mission();
     let nine = Eye::Along(vec![name("loft"); 9]);
     let cutscenes = BTreeMap::from([(name("long"), cutscene(vec![shot(nine, Some(Spot::Point(name("nowhere"))))]))]);
-    assert_eq!(rows_of(&mission.map, &cutscenes), Err(&name("long")));
+    assert_eq!(rows_of(&mission.map, |_| None, 0, &cutscenes), Err(&name("long")));
 }

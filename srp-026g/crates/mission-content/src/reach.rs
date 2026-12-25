@@ -22,6 +22,7 @@ use mission::map::Position;
 use mission::{Head, Name};
 
 use crate::files::{File, FileFault, Sources};
+use crate::framing;
 use crate::lists::Thing;
 use crate::map::{area, position};
 use crate::names::{Found, words};
@@ -146,10 +147,11 @@ pub fn answer(sources: &Sources, floors: &dyn Floors) -> Answer {
         Some(file.fault(line.node.line, unreached))
     });
     let legs = legs::answer(sources, floors);
-    let unreached = faults.chain(empty_areas(sources, floors)).chain(legs.unreached);
+    let framing = framing::answer(sources, floors);
+    let unreached = faults.chain(empty_areas(sources, floors)).chain(legs.unreached).chain(framing.faults);
     Answer {
         unreached: unreached.collect(),
-        remarks: legs.remarks,
+        remarks: legs.remarks.into_iter().chain(framing.cuts).collect(),
     }
 }
 

@@ -1,0 +1,97 @@
+use std::collections::BTreeMap;
+
+use mission::cutscene::{Cutscene, Eye, Shot};
+use mission::map::{Camera, Position};
+use mission::story::{Deed, Step};
+use mission::{Arrival, Mission, Name, Seconds, Spot, Who, kept_mission};
+
+use super::*;
+
+fn name(word: &str) -> Name {
+    Name::new(word).unwrap()
+}
+
+fn shot(eye: Eye, lasts: f64, steps: Vec<Step>) -> Shot {
+    let look = match &eye {
+        Eye::Along(_) => Some(Spot::Point(name("there"))),
+        Eye::With { .. } | Eye::Close(_) => None,
+    };
+    Shot { eye, look, zoom: None, lasts: Seconds(lasts), through_black: false, steps }
+}
+
+/// The kept mission with one point and two camera points twenty metres apart, a character, and one scene of these
+/// shots.
+fn mission(shots: impl Fn(&Name) -> Vec<Shot>) -> (Mission, BTreeMap<Name, Cutscene>, Name) {
+    let mut mission = kept_mission();
+    let mut there = mission.map.points.values().next().unwrap().clone();
+    there.position = Position { x: 0.0, y: 0.0, z: 10.0 };
+    mission.map.points.insert(name("there"), there);
+    for (camera, x) in [("near", 0.0), ("far", 20.0)] {
+        let position = Position { x, y: 2.0, z: 0.0 };
+        mission.map.cameras.insert(name(camera), Camera { position, field_of_view: None });
+    }
+    let men = mission.cast.men();
+    let who = men.iter().find_map(|man| man.character).expect("a character").name.clone();
+    let scene = Cutscene {
+        most: Seconds(20.0),
+        always: true,
+        mark: Some(name("there")),
+        needs: None,
+        protect: Vec::new(),
+        roles: BTreeMap::new(),
+        actors: vec![who.clone()],
+        on_dead: None,
+        shots: shots(&who),
+        captions_only: Vec::new(),
+    };
+    (mission, BTreeMap::from([(name("first"), scene)]), who)
+}
+
+fn along(camera: &str) -> Eye {
+    Eye::Along(vec![name(camera)])
+}
+
+#[test]
+fn a_camera_by_a_man_stands_where_the_scene_has_him() {
+    let (mission, cutscenes, who) = mission(|who| {
+        let bring = Deed::Bring { who: Who::Character(who.clone()), at: Some(Arrival::Point(name("there"))) };
+        vec![shot(along("near"), 4.0, Vec::new()), shot(Eye::Close(who.clone()), 4.0, vec![Step::Deed(bring)])]
+    });
+    let stage = Stage::new(&mission.map, &mission.cast, &cutscenes).expect("a stage");
+    let men: Vec<Stood> = stage.men(&name("first"), 1).into_iter().map(|places| places[0].clone()).collect();
+    assert_eq!(men.iter().map(|man| (&man.who, man.feet)).collect::<Vec<_>>(), [(&who, [0.0, 0.0, 10.0])]);
+    let picture = stage.picture(&name("first"), 1, 0.0, &men).expect("a picture");
+    assert!((picture.pose.eye.y - 1.65).abs() < 0.1, "at his eyes: {:?}", picture.pose.eye);
+    assert!(picture.pose.eye.z > 10.5, "before him, who looks north: {:?}", picture.pose.eye);
+    assert_eq!(stage.picture(&name("first"), 1, 0.0, &[]), None, "without the man there is no picture");
+}
+
+#[test]
+fn a_cut_is_straight_when_it_is_near_or_asked_ahead_and_a_man_who_is_brought_needs_black() {
+    let (mission, cutscenes, who) = mission(|who| {
+        let bring = Deed::Bring { who: Who::Character(who.clone()), at: Some(Arrival::Point(name("there"))) };
+        vec![
+            shot(along("near"), 4.0, Vec::new()),
+            shot(along("near"), 1.0, Vec::new()),
+            shot(along("far"), 4.0, Vec::new()),
+            shot(along("near"), 4.0, Vec::new()),
+            shot(along("near"), 4.0, vec![Step::Deed(bring)]),
+        ]
+    });
+    let stage = Stage::new(&mission.map, &mission.cast, &cutscenes).expect("a stage");
+    let cuts = cuts(&stage, &name("first"));
+    assert_eq!(cuts[..2], [Ok(Cut::Begins), Ok(Cut::Near { metres: 0.0 })]);
+    assert!(matches!(cuts[2], Err(CutFault::TooSoon { seconds: 1.0, .. })), "{:?}", cuts[2]);
+    assert!(matches!(cuts[3], Ok(Cut::AskedAhead { seconds: 4.0, .. })), "{:?}", cuts[3]);
+    assert_eq!(cuts[4], Err(CutFault::Moves(who)));
+}
+
+#[test]
+fn the_camera_points_have_their_rows_behind_the_points_of_the_table() {
+    let (mission, cutscenes, _) = mission(|_| vec![shot(Eye::Along(vec![name("far"), name("near")]), 4.0, Vec::new())]);
+    let row = |row| mission_rule::PointRow::new(row).unwrap();
+    let rows = rows_of(&mission.map, |_| Some(row(1)), 7, &cutscenes).expect("rows");
+    // by the names: far, then near
+    let way = mission_rule::Way::through(&[row(7), row(8)]).unwrap();
+    assert_eq!(rows[0].eye, mission_rule::Eye::On(way));
+}

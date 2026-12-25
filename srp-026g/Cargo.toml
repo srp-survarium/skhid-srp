@@ -27,6 +27,7 @@ members = [
   "crates/mission-content",
   "crates/mission-rule",
   "crates/mission-run",
+  "crates/mission-shots",
   "crates/scene-camera",
   "crates/mission-report",
   "crates/second-sight",
@@ -122,6 +123,7 @@ ban-reason = { path = "crates/ban-reason" }
 mission = { path = "crates/mission" }
 mission-content = { path = "crates/mission-content" }
 mission-run = { path = "crates/mission-run" }
+mission-shots = { path = "crates/mission-shots" }
 sign-in-cipher = { path = "crates/sign-in-cipher" }
 session = { path = "crates/session" }
 srp-validate = { path = "crates/srp-validate" }

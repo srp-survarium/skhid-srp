@@ -115,7 +115,9 @@ pub fn tables_of(mission: &Drawn) -> Result<Tables, Unfit> {
     let tables = tables.with_scenery(&lying).ok_or(Unfit::Finds(lying.len()))?;
     let motions = motions::rows_of(&mission.shared.motions);
     let tables = tables.with_motions(&motions).ok_or(Unfit::Motions(motions.len()))?;
-    let shots = shots::rows_of(&mission.map, &mission.cutscenes).map_err(|name| Unfit::Shot(name.clone()))?;
+    let first_camera = runs(mission).count() * run_rows(mission) + mission.map.points.len();
+    let shots = mission_shots::rows_of(&mission.map, |name| row_at(mission, name), first_camera, &mission.cutscenes)
+        .map_err(|name| Unfit::Shot(name.clone()))?;
     tables.with_shots(&shots).ok_or(Unfit::Shots(shots.len()))
 }
 
