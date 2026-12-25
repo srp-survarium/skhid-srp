@@ -792,26 +792,24 @@ impl Game {
     /// Has the man at `place` make this gesture of the mission's as he stands there. The games play it only for a man whom they
     /// have calm; a mission whose motions lack it shows none.
     pub(crate) fn make_gesture(&mut self, place: usize, gesture: &str, now: Instant) {
-        let Some(mut people) = self.own.take_people() else {
-            return;
-        };
-        let is_calm = self.walkers.as_ref().is_some_and(|walkers| walkers.bots.is_told_calm(place));
-        match gesture_row(&people.mission.shared.motions, gesture) {
-            Some((row, lasts)) if is_calm && people.has_body(place) => {
-                let time = self.clock(now);
-                let after = self.command(&mut people, Command::Motion { place: named(place), motion: Some(row) }, now);
-                if let Some(walkers) = self.walkers.as_mut() {
-                    walkers.bots.plays_a_gesture(place, time, after + lasts.as_millis() as u32);
+        self.with_people(|game, people| {
+            let is_calm = game.walkers.as_ref().is_some_and(|walkers| walkers.bots.is_told_calm(place));
+            match gesture_row(&people.mission.shared.motions, gesture) {
+                Some((row, lasts)) if is_calm && people.has_body(place) => {
+                    let time = game.clock(now);
+                    let after = game.command(people, Command::Motion { place: named(place), motion: Some(row) }, now);
+                    if let Some(walkers) = game.walkers.as_mut() {
+                        walkers.bots.plays_a_gesture(place, time, after + lasts.as_millis() as u32);
+                    }
+                }
+                Some(_) => {}
+                None => {
+                    if let Some(walkers) = game.walkers.as_mut() {
+                        walkers.bots.gives_a_signal_up(place);
+                    }
                 }
             }
-            Some(_) => {}
-            None => {
-                if let Some(walkers) = self.walkers.as_mut() {
-                    walkers.bots.gives_a_signal_up(place);
-                }
-            }
-        }
-        self.own.put_people(people);
+        });
     }
 
     /// The man of this name makes this gesture, if he is in the match.
