@@ -74,6 +74,7 @@ HOLDER, UI, MOVIE, BINDER, KEYS = 0x20040000, 0x20041000, 0x20042000, 0x20050000
 STACK, SENTINEL = 0x21000000, 0x22000000
 CLOSE = 0x27A790, 0x27A796                          # close_current_match's start, and past its hooks
 CLOSING = 0x33000000                                # its network client, which the hooks read 2 MB into
+CLOSE_STACK, CLOSE_STACK_SIZE = 0x23000000, 0x100000   # they want a stack of the game's size
 # kernel32's imports the patches' shared code reaches at a hook (the Lock's
 # GetCurrentThreadId; patch 88's clock, QueryPerformanceCounter / -Frequency; the log's CreateFileA):
 # one thread, the counter 0 at 10 MHz; a harness of its own sets them anew
@@ -206,9 +207,11 @@ class Run:
 
     def match_closes(self):
         """The match's close, the patches' hooks run (the start of close_current_match)."""
-        if CLOSING not in {start for start, *_ in self.emu.mem_regions()}:
-            self.emu.mem_map(CLOSING, 0x200000, UC_PROT_ALL)
-        sp = STACK + 0x8000
+        mapped = {start for start, *_ in self.emu.mem_regions()}
+        for at, size in ((CLOSING, 0x200000), (CLOSE_STACK, CLOSE_STACK_SIZE)):
+            if at not in mapped:
+                self.emu.mem_map(at, size, UC_PROT_ALL)
+        sp = CLOSE_STACK + CLOSE_STACK_SIZE - 0x1000
         self.word(sp, SENTINEL)
         self.run(CLOSE[0], CLOSE[1:], sp, {**GAME, UC_X86_REG_ECX: CLOSING})
         assert self.stopped == CLOSE[1]
