@@ -26,7 +26,7 @@ pub(super) struct Way(Vec<Stretch>);
 
 impl Way {
     /// Of a man at `me` who has left these places behind, the latest last, and has these stops to come: one list of ways for each leg,
-    /// more than one where the way forks. Of what is to come he counts the next stop, and what ends within `far_m` of him.
+    /// more than one where the way forks. Of what is to come he counts the stretches that begin within `far_m` of him.
     pub(super) fn of<'a>(walked: &[Vec3], me: Vec3, to_come: impl Iterator<Item = Vec<&'a [Stop]>>, far_m: f32) -> Self {
         let mut stretches = Vec::new();
         let (mut to, mut begins_m) = (me, 0.0);
@@ -36,14 +36,15 @@ impl Way {
             to = from;
         }
         let mut ends = vec![(me, 0.0_f32)];
-        for (leg, ways) in to_come.enumerate() {
+        for ways in to_come {
             let mut next_ends = Vec::new();
             for &(end, gone_m) in &ends {
                 for way in &ways {
                     let (mut from, mut begins_m) = (end, gone_m);
-                    for (n, stop) in way.iter().enumerate() {
+                    for stop in way.iter() {
                         let ends_m = begins_m + from.distance_xz(stop.at);
-                        if (leg, n) == (0, 0) || ends_m <= far_m {
+                        // A long stretch that begins near him counts though it ends far off.
+                        if begins_m <= far_m {
                             stretches.push(Stretch { from, to: stop.at, begins_m });
                         }
                         (from, begins_m) = (stop.at, ends_m);
