@@ -18,4 +18,4 @@ handler = "on_text_loaded"
 [[hook]]
 site = "game_world.after_move"
 handler = "on_frame"
-order = 22
+order = 24
