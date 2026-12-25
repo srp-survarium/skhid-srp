@@ -138,8 +138,9 @@ class Squad(rule.Game):
     def feet(self, place):
         return struct.unpack("<3f", self.emu.mem_read(self.at(place, FEET), 12))
 
-    def walks(self, place, ms=STEP):
-        """A step of his body that its clips take nowhere: where the game then walks him, x and z."""
+    def walks(self, place, time, ms=STEP):
+        """A step of his body, ending at `time`, that its clips take nowhere: where the game then walks him, x and z."""
+        self.word(self.at(place, TIME), time)
         sp, arguments = hide.STACK + 0x7000, hide.STACK + 0x9000
         x, y, z = self.feet(place)
         self.emu.mem_write(sp + 0x70, struct.pack("<3f", x, y, z))
@@ -488,7 +489,7 @@ def the_helper(exe):
                           game.place(MATE, EYE, -1.0, 1.6, 0.0), game.looks(MATE, 1.0, -1.6, 0.0),
                           game.word(game.at(MATE, HELD_ITEM), SCRATCH)))
     both.killed()
-    assert both.do(lambda game: game.walks(MATE)) == (-1.0, 0.0), "he is nobody's helper yet"
+    assert both.do(lambda game: game.walks(MATE, both.time + STEP)) == (-1.0, 0.0), "he is nobody's helper yet"
     both.helps()
     both.do(lambda game: game.holds(MATE, USE | FORWARD))
     both.step()
@@ -498,15 +499,15 @@ def the_helper(exe):
     assert both.do(lambda game: game.lives_on(MATE))
     assert both.do(lambda game: game.read(game.at(MATE, ACTIONS))) == USE, "the keys he had are let go but the help's"
     # He kneels 0.05 to the fallen one's left and 0.89 ahead of him, a sixteenth of the way at the first step.
-    assert both.do(lambda game: game.walks(MATE)) == (-0.941, 0.056)
+    assert both.do(lambda game: game.walks(MATE, both.time + STEP)) == (-0.941, 0.056)
     assert both.stays.turned and both.stays.turned[-1][0] == both.stays.at(MATE, 0)
     both.for_ms(HELP - STEP)
-    assert both.do(lambda game: game.walks(MATE)) == (-0.05, 0.89), "he has arrived"
+    assert both.do(lambda game: game.walks(MATE, both.time + STEP)) == (-0.05, 0.89), "he has arrived"
     both.do(lambda game: game.place(MATE, FEET, -0.05, 0.0, 0.89))
     both.step()
     assert both.left() == (1, 3)
     both.for_ms(1_000)
-    assert both.do(lambda game: game.walks(MATE)) != (-0.05, 0.89), "and then by the way of the pull"
+    assert both.do(lambda game: game.walks(MATE, both.time + STEP)) != (-0.05, 0.89), "and then by the way of the pull"
     assert both.do(lambda game: game.lives_on(MATE) and game.read(game.at(MATE, ACTIONS))) == 0
 
     # The ground where they would stand is a step higher than under him: he gets up alone.
