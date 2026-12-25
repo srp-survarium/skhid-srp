@@ -1101,6 +1101,8 @@ fn another_man_runs_for_help_when_the_first_is_lost() {
     let calls = |hurt: Option<Place>| {
         let mut game = Match::with_player_at(HIDDEN);
         asks_for_help(&mut game);
+        // Told before the first world shows him, he would forget it as his life begins.
+        game.goes_m([GUARD, MATE], 2_000);
         game.happens(GUARD, Event::Enemy(Where::At(at([10.0, 36.0]))));
         game.goes_m([GUARD, MATE], STARTLE_MS + 1_000);
         if let Some(man) = hurt {
@@ -1127,6 +1129,8 @@ fn says_of(game: &mut Match, does: Does) -> Vec<Bark> {
 #[test]
 fn a_man_of_the_group_says_each_change_of_its_plan_once() {
     let mut game = Match::with_player_at(HIDDEN);
+    // A man's life begins with the first world that shows him: what he is told before that is gone with it.
+    game.goes_m([GUARD, MATE], 2_000);
     game.happens(GUARD, Event::Enemy(Where::At(at([10.0, 36.0]))));
     game.goes_m([GUARD, MATE], STARTLE_MS + 500);
     assert_eq!(says_of(&mut game, Does::Holds(yard().into())), [Bark::DigsIn]);
