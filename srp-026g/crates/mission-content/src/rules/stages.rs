@@ -128,6 +128,13 @@ fn leads_on(steps: Lines) -> bool {
                 other.is_some_and(|other| leads_on(line.block()) && leads_on(other.block()))
             }
             Some(StepKind::Else) => false,
+            // Whichever answer is taken has to lead on.
+            Some(StepKind::Ask) => line.inner().is_some_and(|answers| {
+                let mut answers = answers.every().peekable();
+                answers.peek().is_some() && answers.all(|answer| answer.inner().is_some_and(leads_on))
+            }),
+            // The time may never be up.
+            Some(StepKind::OnTimeout) => false,
             _ => line.inner().is_some_and(leads_on),
         })
 }

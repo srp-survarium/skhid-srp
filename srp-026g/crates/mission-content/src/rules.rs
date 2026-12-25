@@ -94,12 +94,12 @@ pub enum Breach {
     },
 }
 
-/// Every breach in the mission and on its map, in the order of the files and their lines.
 /// What is told of a mission that keeps the rules: what may yet leave it stuck.
 pub(crate) fn warnings(sources: &Sources) -> Vec<FileFault> {
     stages::warnings(sources)
 }
 
+/// Every breach in the mission and on its map, in the order of the files and their lines.
 pub(crate) fn faults(sources: &Sources, game: &dyn GameData) -> Vec<FileFault> {
     let mut faults = facts::faults(sources);
     faults.extend(props::faults(sources));

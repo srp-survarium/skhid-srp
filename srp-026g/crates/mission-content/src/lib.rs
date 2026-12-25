@@ -61,12 +61,12 @@ mod unfit;
 pub use compile::compile;
 pub use files::FileFault;
 pub use game::GameData;
+pub use reach::{Floors, players_start, project, unreached};
+
+pub(crate) use fault::Fault;
+pub(crate) use unfit::Unfit;
 
 /// What is told of a mission that is compiled and may yet be stuck: not faults, each with its file and line.
 pub fn warnings(sources: &files::Sources) -> Vec<FileFault> {
     rules::warnings(sources)
 }
-pub use reach::{Floors, players_start, project, unreached};
-
-pub(crate) use fault::Fault;
-pub(crate) use unfit::Unfit;

@@ -165,6 +165,20 @@ fn second_ends<'a>(
                 ended = then || otherwise;
                 place += usize::from(other.is_some());
             }
+            // One answer of the question is taken: each is a way of its own.
+            Some(StepKind::Ask) => {
+                let answers = line.inner().into_iter().flat_map(Lines::every);
+                let before = ended;
+                for answer in answers.filter_map(Given::inner) {
+                    ended |= ends_on_beside(answer, before, slips);
+                }
+            }
+            // Done only if the time is up: a way of its own beside the steps that follow.
+            Some(StepKind::OnTimeout) => {
+                ended |= line
+                    .inner()
+                    .is_some_and(|inner| ends_on_beside(inner, ended, slips));
+            }
             _ => {
                 ended = line
                     .inner()
@@ -174,6 +188,18 @@ fn second_ends<'a>(
         place += 1;
     }
     ended
+}
+
+/// The second ends in a block that stands beside the steps that follow it. Whether it goes on to them with an end of
+/// its own: a `goto` may, while after `win` or `fail` the mission is over and nothing follows.
+fn ends_on_beside<'a>(
+    steps: Lines<'a>,
+    ended: bool,
+    slips: &mut Vec<(Given<'a>, RuleSlip)>,
+) -> bool {
+    second_ends(steps, ended, slips);
+    let mut steps = steps.deep().into_iter();
+    steps.any(|step| step.step() == Some(StepKind::Goto))
 }
 
 /// The `if` right before this place.
