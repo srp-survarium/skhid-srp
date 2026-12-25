@@ -7523,3 +7523,21 @@ PROVEN in the code, run under Unicorn (`check_mission_scenery_026g.py`). Not see
   instance of its own, asked for when it is first to be seen and kept for the process. A model that is not there shows
   nothing and the log says so.
 - **Nothing is computed with them.** No collision, no ray finds them; the use prompt and the taking are the server's.
+
+### 3.172 Bullets and grenades at a mission's things (patch 620)
+
+A mission's thing that fire hurts is a row of its match's scenery whose kind has a box (`mission_rule::SceneryKind::
+hit_box`). Each game finds the hits in its own simulation and adds their points to the mission rule's state
+(`mission_rule::State::hit`), which is in every world: so all games count alike, a rollback counts nothing twice, and
+the match server reads the sums. The server alone decides what they cost: it tells the story, and once the thing is
+destroyed it turns the row, and every game shows the broken model (patch 619).
+
+- **Where:** `bullet.ray_traced` (0x32D627), once for each step of a bullet's way, and `bullet_manager.explode`
+  (0x339630), every blast.
+- **A bullet** adds its damage at the step's start (`bullet` +70h), once: on the step that begins outside the box and
+  enters it before what the ray struck. A blow (a stock, a battery) adds nothing; a flamethrower's cone adds nothing.
+- **A blast** adds by the distance to the box's nearest point, from `splash_max_damage` at the centre to
+  `splash_min_damage` at `splash_radius`, where the game's own trace (0x3393F0) says the splash reaches that point.
+  Its thrower is the splash's inflictor's instigator (+4 the place).
+- **The box** is 5 cm larger than the model's body on every side, so that a bullet meets it before the body.
+- **Not known:** whose place a booby trap's splash names.
