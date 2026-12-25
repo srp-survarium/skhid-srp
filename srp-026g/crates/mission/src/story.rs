@@ -327,6 +327,13 @@ pub enum Deed {
         gesture: Option<Name>,
     },
     Talk(Name),
+    /// A sound of the game, heard from a point.
+    Sound {
+        name: Name,
+        at: Name,
+    },
+    /// A blast at a point, seen and heard: it hurts nobody.
+    Blast(Name),
     /// The fight is over for good: no more waves, the enemies who are left break off, nobody can be hurt.
     EndFight,
     /// They get bodies now; None: at an entry that nobody sees.
@@ -681,6 +688,7 @@ impl Asks for Deed {
             }
             Deed::Release(who) => who.asks(each),
             Deed::Dismiss(group) => each(NameKind::Group, group),
+            Deed::Sound { name: _, at } | Deed::Blast(at) => each(NameKind::Point, at),
             Deed::EndFight => {}
             Deed::Wave {
                 wave: _,

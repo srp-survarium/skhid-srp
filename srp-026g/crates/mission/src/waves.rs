@@ -49,6 +49,35 @@ impl Mission {
         waves
     }
 
+    /// Every step of the mission, wherever it stands: a rule, a talk or a group's task.
+    pub fn for_each_step<'a>(&'a self, each: &mut dyn FnMut(&'a Step)) {
+        let mut all = |steps: &'a [Step]| Step::walk(steps, each);
+        let chapters = self.chapters.values().map(|chapter| &chapter.rules);
+        let stages = self.stages.values().map(|stage| &stage.rules);
+        let tracks = self.tracks.values().map(|track| &track.rules);
+        for rules in chapters.chain(stages).chain(tracks) {
+            for rule in rules {
+                all(&rule.steps);
+            }
+        }
+        for talk in self.talks.values() {
+            all(&talk.greet);
+            for question in &talk.questions {
+                all(match question {
+                    Question::Topic(topic) => &topic.ask.steps,
+                    Question::Job(job) => &job.start.steps,
+                });
+            }
+            all(&talk.leave.steps);
+            all(&talk.cleanup);
+        }
+        for encounter in self.encounters.values() {
+            for task in &encounter.tasks {
+                all(&task.done);
+            }
+        }
+    }
+
     pub(crate) fn each_step(&mut self, each: &mut dyn FnMut(&mut Step)) {
         let mut all = |steps: &mut Vec<Step>| Step::walk_mut(steps, each);
         let chapters = self.chapters.values_mut().map(|chapter| &mut chapter.rules);

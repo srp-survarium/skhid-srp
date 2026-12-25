@@ -358,16 +358,17 @@ impl Game {
 
     fn do_due(&mut self, story: &mut Story, due: Due, now: Instant) {
         // The match puts back nothing yet: a mission that asks for it is refused (missions/unmet.rs).
-        let Due { deeds, released, told, plans, words, gestures, noted, end, handled, checkpoint, restart: _ } = due;
+        let Due { deeds, released, told, voices, spoken, plans, words, gestures, noted, end, handled, checkpoint, restart: _ } = due;
         for note in noted {
             log::info!("Match {:#x}: the story: {note}", self.id);
         }
-        for Told { to, line } in told {
+        for Told { to, line } in told.into_iter().chain(spoken) {
             match Line::new(&line) {
                 Some(line) => self.tell_panel(to, line),
                 None => log::error!("Match {:#x}: player {to}'s panel cannot be told {line:?}", self.id),
             }
         }
+        self.says_lines(&voices, now);
         let at = story.clock.at(self.clock(now));
         words.iter().for_each(|told| self.tell_a_friend(told, at));
         handled.iter().for_each(|handled| self.handle_the_thing(handled, now));
@@ -428,6 +429,8 @@ impl Game {
             Deed::Say { speaker: Speaker::Character(man), gesture: Some(gesture), .. } => self.has_him_make(man, gesture, now),
             // The panels have been told, and the talk is the story's own.
             Deed::Hint(_) | Deed::Say { .. } | Deed::Talk(_) => {}
+            Deed::Sound { name, at } => self.sound_from(mission, at, name, now),
+            Deed::Blast(at) => self.blast_at(mission, at, now),
             Deed::Order { who, order } => self.order(&mission.cast.of(who), Some(order)),
             Deed::Release(who) => self.order(&mission.cast.of(who), None),
             Deed::EndFight => self.end_fight(now),

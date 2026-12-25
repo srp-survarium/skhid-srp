@@ -19,6 +19,7 @@ use mission::{Drawn, Language, Name, Played, Seconds, Speaker, Text};
 use super::director::Director;
 use super::run::{End, Happened, Loss, Mark, NoStage, Note, Noted, Plan, Round, Run, State, World};
 use super::scenes::{Pick, Readers, Scenes};
+use super::speech::{Voiced, Voices};
 use survarium::v026g::lobby::MissionFacts;
 
 use super::tell::{Around, Does, Moment, Pauses, Teller, Told, filled_in, reading_time, said_language};
@@ -45,6 +46,10 @@ pub struct Due {
     pub released: Option<u16>,
     /// What the panels are told, in this order.
     pub told: Vec<Told>,
+    /// The recorded lines that the men begin to say now.
+    pub voices: Vec<Voiced>,
+    /// The recorded lines of text that the games are to play now.
+    pub spoken: Vec<Told>,
     /// The groups whose plan for a fight has changed.
     pub plans: Vec<Plan>,
     /// What players have told the friends who go with them.
@@ -70,6 +75,7 @@ pub struct InPlay {
     teller: Teller,
     scenes: Scenes,
     director: Director,
+    voices: Voices,
     /// The traps that have gone off since the last look.
     tripped: Vec<Name>,
     /// The plans as the match was last told of them.
@@ -97,6 +103,7 @@ impl InPlay {
             teller: Teller::default(),
             scenes: Scenes::default(),
             director: Director::default(),
+            voices: Voices::default(),
             tripped: Vec::new(),
             plans: Vec::new(),
             takers: BTreeMap::new(),
@@ -129,6 +136,9 @@ impl InPlay {
         // After the story's round, so that a wave that it has just sent can come at once.
         due.released = self.director.round(&scene.sight).filter(|_| due.end.is_none());
         due.told.extend(self.people(scene));
+        due.voices = self.voices(scene);
+        due.spoken = self.scenes.spoken();
+        due.spoken.extend(self.teller.spoken());
         // In the timeline, what became of the players stands before what the story made of it.
         let fates = fates.into_iter().map(|(place, fate)| Note { at: scene.sight.at, what: Noted::Player { place, fate } });
         due.noted.splice(0..0, fates);
@@ -195,6 +205,7 @@ impl InPlay {
             teller,
             scenes: _,
             director,
+            voices: _,
             // What the match has told and the story not yet taken is of the moment, not of the story.
             tripped: _,
             plans: _,
@@ -222,6 +233,7 @@ impl InPlay {
         self.watch = watch;
         self.teller.goes_on_from(pauses, &self.run);
         self.scenes.forget();
+        self.voices = Voices::default();
         self.tripped.clear();
     }
 
@@ -258,6 +270,8 @@ impl InPlay {
         }
         Due {
             told,
+            voices: Vec::new(),
+            spoken: Vec::new(),
             words: called(from, line, scene).into_iter().collect(),
             ..Due::default()
         }
@@ -321,6 +335,11 @@ impl InPlay {
         self.teller.people(scene.done, moment)
     }
 
+    fn voices(&mut self, scene: &Scene) -> Vec<Voiced> {
+        let offered = offered(&scene.sight, &self.run, scene.world);
+        self.voices.say(scene.done, moment(&self.run, scene, &offered))
+    }
+
     fn due(&mut self, mut round: Round, scene: &Scene) -> Due {
         let readers = self.teller.readers();
         let mut told = self.scenes.round(&mut self.run, scene, &readers, &mut round);
@@ -356,6 +375,8 @@ impl InPlay {
             released: None,
             gestures: self.scenes.gestures(),
             told,
+            voices: Vec::new(),
+            spoken: Vec::new(),
             plans: Vec::new(),
             words: Vec::new(),
             handled: Vec::new(),

@@ -2,7 +2,8 @@
 
 use match_place::{PLACES, Place};
 
-use crate::command::{CalmPace, Command, Comes, Life, PointRow, SOUNDS, TRAPS, TrapRow, Verdict};
+use crate::command::{BLASTS, CalmPace, Command, Comes, Life, PointRow, SOUNDS, TRAPS, TrapRow, Verdict};
+use crate::voices::{LINES, Line};
 use crate::health::Health;
 use crate::held::Held;
 use crate::motions::{MotionRow, Playing, Told};
@@ -23,6 +24,10 @@ pub struct State {
     pub(crate) sounds: [Option<u32>; SOUNDS as usize],
     /// Which rows of the mission's scenery the server has turned, a bit each.
     pub(crate) turned: u32,
+    /// When each of the mission's blasts last went off.
+    pub(crate) blasts: [Option<u32>; BLASTS as usize],
+    /// The recorded lines that the men speak or spoke last.
+    pub(crate) lines: [Option<Line>; LINES as usize],
     /// The commands travel as the profile inputs of a place, any place's: its lane.
     pub(crate) lanes: [Lane; PLACES as usize],
     pub(crate) outcome: Outcome,
@@ -167,6 +172,8 @@ impl State {
         laid: [false; TRAPS as usize],
         sounds: [None; SOUNDS as usize],
         turned: 0,
+        blasts: [None; BLASTS as usize],
+        lines: [None; LINES as usize],
         lanes: [Lane {
             done: 0,
             coming: None,
@@ -268,6 +275,8 @@ impl State {
             }
             Command::EndSound(sound) => self.sounds[usize::from(sound.get())] = None,
             Command::Turn { row, turned } => self.turn(row, turned),
+            Command::Blast(blast) => self.blasts[usize::from(blast.get())] = Some(now),
+            Command::Say(said) => self.speak(said, now),
             Command::Hold(view) => self.hold(tables, now, view)?,
             Command::GoOn => self.go_on(now),
             Command::Thing(moved) => {
@@ -311,6 +320,9 @@ impl State {
             Command::BeginSound(sound) => self.sound(sound).is_some(),
             Command::EndSound(sound) => self.sound(sound).is_none(),
             Command::Turn { row, turned } => self.turned(row) == turned,
+            Command::Blast(blast) => self.blast(blast).is_some(),
+            // one that got lost is not said late
+            Command::Say(_) => true,
             Command::Hold(view) => self.view().is_some_and(|(seen, _)| seen == view),
             Command::GoOn => self.view().is_none(),
             Command::Thing(moved) => self.thing.has(moved),
@@ -324,6 +336,7 @@ impl State {
     /// rule.
     pub fn died(&mut self, place: Place) {
         self.thing.leaves(place);
+        self.falls_silent(place);
         if let Some(body) = &mut self.bodies[usize::from(place.get())] {
             body.held = true;
             body.calm = None;
@@ -359,6 +372,7 @@ impl State {
     /// left who lived there; none for a dead man.
     pub fn left(&mut self, place: Place, health: Option<Health>) {
         self.thing.leaves(place);
+        self.falls_silent(place);
         let at = usize::from(place.get());
         if let Some(body) = self.bodies[at] {
             self.left_with[at] = health;

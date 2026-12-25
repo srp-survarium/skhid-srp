@@ -1,0 +1,21 @@
+# Patch 625: the recorded lines of a mission's men (docs/notes/client_patch.md). The logic is mission_voices.rs; who
+# says what when is the crate mission-rule's, its state patch 600's.
+name = "mission_voices"
+patch = 625
+uses = ["mission_sounds"]
+
+# a take's query: it is kept
+[[hook]]
+site = "resources.query_done"
+handler = "on_loaded"
+
+# the query of a recording of text: only the latest is played
+[[hook]]
+site = "resources.query_done"
+handler = "on_text_loaded"
+
+# every frame after the simulation's move
+[[hook]]
+site = "game_world.after_move"
+handler = "on_frame"
+order = 22
