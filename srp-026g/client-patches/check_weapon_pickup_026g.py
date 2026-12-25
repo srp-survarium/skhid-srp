@@ -184,7 +184,7 @@ class Run(hide.Run):
             self.word(sp + 4 + 4 * n, value)
         self.emu.reg_write(UC_X86_REG_ECX, ecx)
         self.emu.reg_write(UC_X86_REG_ESP, sp)
-        self.stops, self.started = (hide.SENTINEL,), False
+        self.stops = (hide.SENTINEL,)
         self.emu.emu_start(va, hide.SENTINEL, count=2_000_000)
 
     # ---- the made-up match -----------------------------------------------------------------
@@ -3906,7 +3906,7 @@ class Alone(Death):
         top = BIG_STACK + 0xF0000
         for reg, value in {**hide.GAME, UC_X86_REG_EBX: WORLD, UC_X86_REG_ESP: top}.items():
             self.emu.reg_write(reg, value)
-        self.stops, self.stopped, self.started, self.calls, self.invoked = (STEP_AFTER,), None, False, [], []
+        self.stops, self.stopped, self.calls, self.invoked = (STEP_AFTER,), None, [], []
         self.emu.emu_start(STEP_SITE, 0, count=50_000_000)          # the ragdolls' physics: many instructions
         assert self.stopped == STEP_AFTER and self.emu.reg_read(UC_X86_REG_ESP) == top, hex(self.stopped or 0)
 
