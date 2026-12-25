@@ -98,6 +98,8 @@ pub(super) struct Player<'a> {
     pub order_id: u32,
     /// The match (the queue's id) it was sent to, while it lasts.
     pub in_match: Option<u32>,
+    /// Since when that match goes on without it (`dead_line`).
+    pub gone_since: Option<Instant>,
     /// A 0x82 waiting for the client state sent before it (by its serial)
     /// to be acked (see `play`).
     pub connect: Option<(Option<u64>, ServerMessage)>,
@@ -711,6 +713,7 @@ impl<'a> Core<'a> {
             queued_since: None,
             order_id: 0,
             in_match,
+            gone_since: None,
             connect: None,
             lobby_pick: None,
             squad_sent: None,
@@ -990,6 +993,7 @@ impl<'a> Core<'a> {
         self.room_tick(now);
         self.room_chat_tick();
         self.range_tick(now);
+        self.free_who_lost_the_line(now);
         let online = self.online_counts();
         let accounts = self.accounts.len();
         if accounts != self.ranked.0 {
