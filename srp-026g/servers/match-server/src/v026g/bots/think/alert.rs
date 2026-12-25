@@ -197,6 +197,8 @@ struct Company {
     gaps: Vec<(Vec3, Gap)>,
     /// Whether he walks calmly.
     ease: Ease,
+    /// How far he has yet to go in this tick, metres; none while he does not go calmly anywhere.
+    to_go_m: Option<f32>,
 }
 
 /// A word to a man to go and look, and when his group no longer waits for him to set out.
@@ -408,13 +410,28 @@ impl BotState {
 
     /// He is a friend of the players from now on, who do not fight.
     pub(crate) fn goes_with_the_players(&mut self, ease: Ease) {
-        self.goes_by = GoesBy::Players(Company { gun: Gun::Down, hunters: Vec::new(), gaps: Vec::new(), ease });
+        self.goes_by = GoesBy::Players(Company { gun: Gun::Down, hunters: Vec::new(), gaps: Vec::new(), ease, to_go_m: None });
     }
 
     /// What a man who goes with the players has around him now.
     pub(crate) fn takes_stock(&mut self, now: Time, around: Around, settles: Duration) {
         if let GoesBy::Players(company) = &mut self.goes_by {
             company.ease.step(now, around, settles);
+        }
+    }
+
+    /// The way that lies before him in this tick. Only a man who goes with the players has a reason to mind it: a
+    /// group on its round never hurries.
+    pub(crate) fn has_to_go(&mut self, metres: Option<f32>) {
+        if let GoesBy::Players(company) = &mut self.goes_by {
+            company.to_go_m = metres;
+        }
+    }
+
+    pub(crate) fn to_go_m(&self) -> Option<f32> {
+        match &self.goes_by {
+            GoesBy::Players(company) => company.to_go_m,
+            _ => None,
         }
     }
 

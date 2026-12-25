@@ -3,7 +3,7 @@
 //! | bytes | what | values |
 //! |---|---|---|
 //! | 1 | how far the mission has come | 0 playing, 1 won, 2 lost, 3 the fighting over and no verdict yet |
-//! | 20 x 8 | each place: what it is (1), its life (2, little-endian), what he was told last of a motion (1), since when (4) | 0 no life yet and zero for the rest, else a sum: 1 a life, 2 held dead, 4 calm, 8 entered with this life, 16 it waits for the man who left the place last; the point in the life's lowest 10 bits, the character above; 0 nothing, else the row of the motion and 1 in the lowest 7 bits, the highest one if he was told to end it |
+//! | 20 x 8 | each place: what it is (1), its life (2, little-endian), what he was told last of a motion (1), since when (4) | 0 no life yet and zero for the rest, else a sum: 1 a life, 2 held dead, 4 calm, 8 entered with this life, 16 it waits for the man who left the place last, 32 calm and he jogs; the point in the life's lowest 10 bits, the character above; 0 nothing, else the row of the motion and 1 in the lowest 7 bits, the highest one if he was told to end it |
 //! | 3 | which of the mission's traps are laid | one bit each, the first trap's the lowest of the first byte |
 //! | 1 + 8 x 4 | which of the mission's sounds play, and since when | one bit each, as the traps; the world's ms, zero for one that is silent |
 //! | 20 x 6 | each lane: the commands done (1), the command coming (1), its data so far (4) | the values as they came on the wire, zero for those that have not; no data without a code |
@@ -27,7 +27,7 @@ use match_place::{PLACES, Place};
 
 use crate::Places;
 use crate::blow::Blow;
-use crate::command::{Comes, Life, PointRow, SCENERY, SOUNDS, TRAPS, Verdict};
+use crate::command::{CalmPace, Comes, Life, PointRow, SCENERY, SOUNDS, TRAPS, Verdict};
 use crate::health::{Health, POOLS};
 use crate::held::{Held, View};
 use crate::motions::{MotionRow, Told};
@@ -42,7 +42,7 @@ pub struct Layout(u8);
 
 impl Layout {
     /// What this build writes.
-    pub const NOW: Layout = Layout(15);
+    pub const NOW: Layout = Layout(16);
 
     /// None for a number that this build does not know.
     pub(crate) fn of(number: u8) -> Option<Layout> {
@@ -90,6 +90,8 @@ const DYING: u8 = 3;
 const NO_BODY: u8 = 0;
 const HELD: u8 = 2;
 const CALM: u8 = 4;
+/// Beside [`CALM`]: he jogs where a calm man walks.
+const JOGS: u8 = 32;
 /// A body, by how far its life is.
 const WAITS: u8 = 1;
 const BEGUN: u8 = 1 + 8;
@@ -240,7 +242,7 @@ fn encode_body(body: &Option<Body>) -> [u8; BODY] {
         Stage::Waits(Comes::Again) => WAITS_AGAIN,
         Stage::Begun => BEGUN,
     };
-    let marks = [(body.held, HELD), (body.calm, CALM)];
+    let marks = [(body.held, HELD), (body.calm.is_some(), CALM), (body.calm == Some(CalmPace::Jog), JOGS)];
     let set = marks.iter().filter(|(is_so, _)| *is_so).map(|(_, mark)| mark);
     out[0] = stage + set.sum::<u8>();
     out[1..3].copy_from_slice(&body.life.bits().to_le_bytes());
@@ -263,7 +265,7 @@ fn decode_body(bytes: &[u8]) -> Option<Option<Body>> {
     if what == NO_BODY {
         return bytes.iter().all(|&byte| byte == 0).then_some(None);
     }
-    let stage = match what & !(HELD | CALM) {
+    let stage = match what & !(HELD | CALM | JOGS) {
         WAITS => Stage::Waits(Comes::New),
         WAITS_AGAIN => Stage::Waits(Comes::Again),
         BEGUN => Stage::Begun,
@@ -278,14 +280,20 @@ fn decode_body(bytes: &[u8]) -> Option<Option<Body>> {
             Some(if told & ENDS == 0 { Told::Plays { motion, since } } else { Told::Ends { motion, since } })
         }
     };
+    let calm = match (what & CALM != 0, what & JOGS != 0) {
+        (false, false) => None,
+        (true, false) => Some(CalmPace::Walk),
+        (true, true) => Some(CalmPace::Jog),
+        (false, true) => return None,
+    };
     // Only a calm man is told a motion.
-    if told.is_some() && what & CALM == 0 {
+    if told.is_some() && calm.is_none() {
         return None;
     }
     Some(Some(Body {
         life: Life::of(u16::from_le_bytes([low, high])),
         held: what & HELD != 0,
-        calm: what & CALM != 0,
+        calm,
         stage,
         told,
     }))

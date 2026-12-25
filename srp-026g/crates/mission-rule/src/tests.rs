@@ -37,7 +37,7 @@ fn again(at: u8, point: u16, character: u8) -> Command {
 fn calm(at: u8, calm: bool) -> Command {
     Command::Calm {
         place: place(at),
-        calm,
+        calm: calm.then_some(CalmPace::Walk),
     }
 }
 
@@ -513,10 +513,44 @@ fn a_calm_comes_as_it_was_sent_to_one_body_and_takes_two_ticks() {
         let mut state = everyone;
         assert_eq!(calm(at, true).values().count(), 2);
         assert_eq!(send(&mut state, 1, calm(at, true)), Stepped::Done(calm(at, true)));
-        assert!(places().all(|other| state.calm(other) == (other == place(at))));
+        assert!(places().all(|other| state.calm(other).is_some() == (other == place(at))));
         assert_eq!(send(&mut state, 1, calm(at, false)), Stepped::Done(calm(at, false)));
-        assert!(places().all(|other| !state.calm(other)));
+        assert!(places().all(|other| state.calm(other).is_none()));
     }
+}
+
+#[test]
+fn a_calm_man_jogs_and_walks_as_he_is_told_and_no_other_number_is_a_calm() {
+    let mut state = State::EMPTY;
+    let body = place(7);
+    let goes = |calm| Command::Calm { place: body, calm };
+    send(&mut state, 0, spawn(7, 37, 5));
+    for calm in [Some(CalmPace::Jog), Some(CalmPace::Walk), Some(CalmPace::Jog), None] {
+        assert!(!state.has(goes(calm)));
+        assert_eq!(send(&mut state, 1, goes(calm)), Stepped::Done(goes(calm)));
+        assert!(state.has(goes(calm)));
+        assert_eq!(through_the_world(&state).calm(body), calm);
+    }
+    // every calm command is two values, and nothing stands over the place of one who jogs
+    let jogs = goes(Some(CalmPace::Jog));
+    assert_eq!([None, Some(CalmPace::Walk)].map(|calm| goes(calm).values().count()), [2, 2]);
+    assert_eq!(jogs.values().count(), 2);
+    let before = state;
+    let [code, ..] = jogs.values().collect::<Vec<_>>()[..] else { panic!("no code") };
+    let sent = [code, Value::parse(0x40 | 7 | 1 << 5).unwrap()];
+    let last = sent.map(|value| state.step(everybody(), 1, body, value))[1];
+    assert_eq!(last, Stepped::Fault(Fault::NoCommand));
+    assert_eq!(state, before);
+}
+
+/// Who is told another pace goes on with the motion that he holds: he plays it wherever he stands.
+#[test]
+fn another_pace_leaves_a_man_his_motion() {
+    let mut man = Actor::new();
+    let goes = |calm| Command::Calm { place: place(7), calm: Some(calm) };
+    man.told(0, motion(7, HELD));
+    man.told(100, goes(CalmPace::Jog));
+    assert_eq!(man.0.told(place(7)), HELD);
 }
 
 /// A next life that is commanded early does not wake him who walks calmly now.
@@ -528,11 +562,11 @@ fn calm_ends_with_the_life_and_not_with_the_next_ones_command() {
     state.entered(body);
     send(&mut state, 0, calm(7, true));
     send(&mut state, 0, spawn(7, 40, 6));
-    assert!(state.calm(body));
+    assert_eq!(state.calm(body), Some(CalmPace::Walk));
     state.died(body);
-    assert!(!state.calm(body));
+    assert_eq!(state.calm(body), None);
     state.entered(body);
-    assert!(!state.calm(body));
+    assert_eq!(state.calm(body), None);
 }
 
 #[test]
@@ -542,10 +576,10 @@ fn a_dead_body_made_calm_is_calm_from_its_next_lifes_first_moment() {
     send(&mut state, 0, spawn(7, 37, 5));
     state.died(body);
     send(&mut state, 0, calm(7, true));
-    assert!(!state.calm(body));
+    assert_eq!(state.calm(body), None);
     let mut state = through_the_world(&state);
     state.entered(body);
-    assert!(state.calm(body));
+    assert_eq!(state.calm(body), Some(CalmPace::Walk));
 }
 
 #[test]

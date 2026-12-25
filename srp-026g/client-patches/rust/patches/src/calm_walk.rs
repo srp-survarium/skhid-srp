@@ -2,9 +2,10 @@
 //!
 //! The mission's rule says who is calm. While he stands or walks forward with his sights down, the
 //! game's own pick of his clips takes them from the calm list instead of his weapon's: he stands,
-//! sets off, walks, stops (the crate calm-walk says which). Where he would stand he plays the motion that
-//! the rule has him play, from the list of motions. Crouched in place he plays a motion for a crouched man
-//! the same way. With his sights up, firing, sprinting or going another way he moves as any man.
+//! sets off, walks, stops, or jogs if the rule says so (the crate calm-walk says which). Where he would stand
+//! he plays the motion that the rule has him play, from the list of motions. Crouched in place he plays a
+//! motion for a crouched man the same way. With his sights up, firing, sprinting or going another way he
+//! moves as any man.
 //!
 //! What he plays now is read from his own tree of clips, which is part of the world, so nothing is
 //! kept here. The game picks again only when something of the man changes; a clip of a moment that
@@ -40,12 +41,14 @@ pub fn on_run_clips(ctx: &mut Context<'_>) -> Flow<NoExit> {
 fn picked(picked: Option<Picked<'_>>) {
     let Some(picked) = picked else { return };
     let thread = picked.thread();
-    if !mission_rule::calm(thread, picked.place()) {
+    let pace = mission_rule::calm(thread, picked.place());
+    if pace.is_none() {
         return;
     }
     if let Some(lists) = calm_clips::lists(thread) {
         let motion = motion(thread, picked.place(), picked.time(), picked.doing());
-        if let Some(pick) = next(picked.doing(), picked.plays(lists, motion), motion) {
+        let doing = picked.doing().at(pace);
+        if let Some(pick) = next(doing, picked.plays(doing, lists, motion), motion) {
             picked.take(lists, pick);
         }
     }
@@ -89,9 +92,9 @@ pub fn on_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let thread = ctx.thread();
     let Some(lists) = calm_clips::lists(thread) else { return Flow::Continue };
     if let Some(ticked) = Ticked::at(ctx) {
-        let calm = mission_rule::calm(thread, ticked.place());
-        let motion = motion(thread, ticked.place(), ticked.time(), ticked.doing());
-        if outdated(calm, ticked.doing(), ticked.plays(lists, motion), motion) {
+        let (pace, motion) = (mission_rule::calm(thread, ticked.place()), motion(thread, ticked.place(), ticked.time(), ticked.doing()));
+        let doing = ticked.doing().at(pace);
+        if outdated(pace.is_some(), doing, ticked.plays(doing, lists, motion), motion) {
             ticked.pick_again();
         }
     }
