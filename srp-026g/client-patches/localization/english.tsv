@@ -4922,6 +4922,7 @@ st_srp_reticle_size	Size
 st_srp_reticle_size_action	Reticle size
 st_srp_reticle_switch	Switch sight while aiming ({SCOPE_NEXT})
 st_srp_reticle_title	Change reticle:
+st_srp_rooms_accept	Accept
 st_srp_rooms_all	All
 st_srp_rooms_all_rooms	All rooms
 st_srp_rooms_any	Any
@@ -4952,6 +4953,7 @@ st_srp_rooms_code_9	Maintenance soon.
 st_srp_rooms_code_label	code
 st_srp_rooms_countdown	Starts
 st_srp_rooms_create	Create
+st_srp_rooms_decline	Decline
 st_srp_rooms_enter_anyway	Enter anyway
 st_srp_rooms_enter_empty	Enter empty room
 st_srp_rooms_exit	Exit
@@ -4959,6 +4961,10 @@ st_srp_rooms_experimental	exp.
 st_srp_rooms_free_place	Free place
 st_srp_rooms_in_match	Playing
 st_srp_rooms_in_queue	In queue
+st_srp_rooms_invitation	Invitation
+st_srp_rooms_invite	Invite
+st_srp_rooms_invited	Invited
+st_srp_rooms_invites_you	%1$s invites you to a mission
 st_srp_rooms_join	Join
 st_srp_rooms_join_in	Into the match in %1$s s, or now with Join match
 st_srp_rooms_join_match	Join match
@@ -4997,6 +5003,7 @@ st_srp_rooms_need_pin	Enter a 4-digit PIN
 st_srp_rooms_new	New room
 st_srp_rooms_next_map	Next
 st_srp_rooms_next_match	joins next match
+st_srp_rooms_nobody_to_invite	No friend or squad mate is in the lobby
 st_srp_rooms_none	No rooms yet. Make one, or press Play.
 st_srp_rooms_none_no_play	No rooms yet. Make one.
 st_srp_rooms_none_quiet	No rooms yet.

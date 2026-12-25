@@ -116,6 +116,7 @@ use super::missions::{Offered, Roster};
 use super::play::{MatchPlayer, Running, match_profile};
 
 
+pub mod invite;
 #[cfg(feature = "client-test")]
 pub mod test_room;
 
@@ -745,6 +746,7 @@ impl Core<'_> {
                 | RoomRequest::Members { .. }
                 | RoomRequest::Friends
                 | RoomRequest::Offer { .. }
+                | RoomRequest::Invitees
         ) {
             self.room_shown(who.account_id);
         }
@@ -795,6 +797,8 @@ impl Core<'_> {
                 self.send_made(who.addr, wire::pin_answer());
             }
             RoomRequest::Play => self.room_play_pressed(who, now),
+            RoomRequest::Invitees => self.send_invitees(who, now),
+            RoomRequest::Invitation { number, accept } => self.answer_invitation(who, number, accept, now),
             RoomRequest::Level { level } => {
                 self.room_level_pressed(who, MissionLevel(level));
                 self.send_room_state(who, RoomCode::None, now);
@@ -1282,6 +1286,7 @@ impl Core<'_> {
     pub(super) fn mission_ask(&mut self, who: &Who, ask: Result<MissionAsk, BadMissionAsk>, now: Instant) {
         let made = match ask {
             Ok(MissionAsk::List { language }) => return self.send_mission_list(who, &language),
+            Ok(MissionAsk::Invite { account }) => return self.room_invite(who, account, now),
             Ok(MissionAsk::Make { pin, map }) => self.make_mission_room(who, pin, map, now),
             Err(BadMissionAsk) => Err(RoomCode::Bad),
         };
@@ -2100,7 +2105,8 @@ impl Core<'_> {
             (code, _) => code,
         };
         let queued = self.rooms.queue_place(who.account_id);
-        self.send_made(who.addr, wire::room_state(view.as_ref(), code, queued));
+        let invitation = self.invitation_to(who, now);
+        self.send_made(who.addr, wire::room_state(view.as_ref(), code, queued, invitation.as_ref()));
     }
 
     /// The asker's friends who are members of a room (not waiting in a

@@ -78,7 +78,7 @@ fn with_rules(mut mission: Mission, rules: Vec<Rule>) -> Mission {
     mission.head.stages.retain(|stage| *stage == first);
     mission.stages.retain(|stage, _| *stage == first);
     let stage = mission.stages.get_mut(&first).expect("the stage it begins in");
-    *stage = Stage { goal: None, rules };
+    *stage = Stage { chapter: None, goal: None, corpses: None, rules };
     mission
 }
 

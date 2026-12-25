@@ -4922,6 +4922,7 @@ st_srp_reticle_size	Розмір
 st_srp_reticle_size_action	Змінити розмір мітки
 st_srp_reticle_switch	Змінити приціл під час прицілювання ({SCOPE_NEXT})
 st_srp_reticle_title	Зміни мітки:
+st_srp_rooms_accept	Прийняти
 st_srp_rooms_all	Усі
 st_srp_rooms_all_rooms	Усі кімнати
 st_srp_rooms_any	Будь-який
@@ -4952,6 +4953,7 @@ st_srp_rooms_code_9	Скоро технічні роботи.
 st_srp_rooms_code_label	код
 st_srp_rooms_countdown	Старт
 st_srp_rooms_create	Створити
+st_srp_rooms_decline	Відхилити
 st_srp_rooms_enter_anyway	Увійти так
 st_srp_rooms_enter_empty	У порожню кімнату
 st_srp_rooms_exit	Вийти
@@ -4959,6 +4961,10 @@ st_srp_rooms_experimental	експ.
 st_srp_rooms_free_place	Вільне місце
 st_srp_rooms_in_match	Грають
 st_srp_rooms_in_queue	У черзі
+st_srp_rooms_invitation	Запрошення
+st_srp_rooms_invite	Запросити
+st_srp_rooms_invited	Запрошено
+st_srp_rooms_invites_you	%1$s запрошує вас на місію
 st_srp_rooms_join	Увійти
 st_srp_rooms_join_in	У матч за %1$s с, або зараз: «Увійти в матч»
 st_srp_rooms_join_match	Увійти в матч
@@ -4997,6 +5003,7 @@ st_srp_rooms_need_pin	Введіть PIN із 4 цифр
 st_srp_rooms_new	Нова кімната
 st_srp_rooms_next_map	Далі
 st_srp_rooms_next_match	наступний матч
+st_srp_rooms_nobody_to_invite	У лобі немає друзів і напарника
 st_srp_rooms_none	Кімнат ще немає. Створіть або натисніть «Грати».
 st_srp_rooms_none_no_play	Кімнат ще немає. Створіть.
 st_srp_rooms_none_quiet	Кімнат ще немає.

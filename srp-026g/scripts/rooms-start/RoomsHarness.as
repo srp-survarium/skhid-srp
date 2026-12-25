@@ -574,6 +574,29 @@ package
          if(kicks[true] != kicks[false] + 1)
             failures.push("mission room: " + (kicks[true] - kicks[false]) + " to take out for its owner, not 1");
          trace("ROOMS mission room: " + said.join(" | "));
+         // A free seat invites: whom the server says we may, each asked once it is not invited yet.
+         tellMission(true,0,2,1);
+         pressNamed("inviteSeat");
+         tell(["S1;H;2","H;11;0;Bob","H;12;1;Carol"]);
+         if(named(win,/^invite:/).length != 2 || textsSaying(say.st_srp_rooms_invited) != 1)
+            failures.push("invite list: " + named(win,/^invite:/).length + " rows");
+         pressButton(say.st_srp_rooms_back);
+         if(named(win,/^invite:/).length != 0)
+            failures.push("invite list: not shut by Back");
+         // An invitation opens the window on it, with its mission, and a state without it takes it away.
+         tell(["S1;N;0;0;0"]);
+         tell(["S1;L;0;0"]);
+         Object(win).show(false);
+         tell(["S1;N;0;0;0","V;5;60;61;Alice"]);
+         var invitation:Array = [];
+         walk(win,[],invitation,0,0,[]);
+         var invite:Array = invitation.map(function(t:Object, ... rest):String { return t.text; });
+         trace("ROOMS an invitation: " + invite.join(" | "));
+         if(!Object(win).visible || invite.join().indexOf("Alice invites you to a mission") < 0 || invite.join().indexOf("The courier") < 0)
+            failures.push("invitation: not shown with its mission");
+         tell(["S1;N;0;0;0"]);
+         if(textsSaying("Alice invites you to a mission") != 0)
+            failures.push("invitation: stays after the server took it back");
          tell(["S1;N;0;0;0"]);
          tell(["S1;L;1;0","2001;15;0;3;2;0;0;61;4;Alice;0;1"]);
          texts = [];
@@ -587,6 +610,8 @@ package
          pressNamed("bots:-1");
          if(named(win,/^mission:61$/).length != 1 || named(win,/^mode:/).length != 0)
             failures.push("New room: a mission's form without its mission, or with modes");
+         if(buttonSaying(say.st_srp_rooms_play_now) != null)
+            failures.push("New room: Play now for a mission");
          pressButton("Back");
          tell(["S1;Q;0"]);
          if(!pressButton(say.st_srp_rooms_new))
@@ -633,6 +658,22 @@ package
             tell(["S1;M;9;0;6.8;8;6;10","0;61;8;5;2;0;1","1;62;13;1;3;1;1","2;63;12;3;6;0;1","3;117;1;1;4;0;1","4;184;8;1;5;0;1",
                "5;12;7;1;8;0;1","6;300;1;1;13;0;1","7;710;1;1;21;0;1","8;301;1;1;12;0;1"]);
             tellMissions("Кур'єр і загублені ліки з церкви");
+            tellMission(true,0,2,1);
+            misses = misses.concat(overlaps(language + ", mission with a free seat"));
+            // Over a popup the page shows dimmed: what is looked for is a word cut.
+            var cutOnly:Function = function(text:String, ... rest):Boolean { return text.indexOf(" cut: ") >= 0; };
+            pressNamed("inviteSeat");
+            tell(["S1;H;2","H;11;0;Сергій_Коваленко","H;12;1;xX_Very_Long_Nickname_Here_Xx"]);
+            misses = misses.concat(overlaps(language + ", invite list").filter(cutOnly));
+            tell(["S1;H;0"]);
+            misses = misses.concat(overlaps(language + ", invite list, nobody").filter(cutOnly));
+            pressButton(say.st_srp_rooms_back);
+            tell(["S1;N;0;0;0"]);
+            tell(["S1;L;0;0"]);
+            tellMissions("The courier");
+            tell(["S1;N;0;0;0","V;5;60;61;Сергій_Коваленко"]);
+            misses = misses.concat(overlaps(language + ", invitation").filter(cutOnly));
+            tell(["S1;N;0;0;0"]);
             for each(var mine:Boolean in [true, false])
             {
                tellMission(mine,0,3,2);
@@ -2360,6 +2401,24 @@ package
             failures.push("a mission's room asks \"" + missionAsks.join() + "\"");
          tellMission(true,0,1,1);
          askedOnce(asked, "a difficulty", named(win, /^difficulty:2$/)[0], wire("LEVEL") + 2, wire("LEVEL") + 3);
+         askedOnce(asked, "the invite list", named(win, /^inviteSeat$/)[0], wire("INVITEES"), wire("INVITEES") + 1);
+         tell(["S1;H;1","H;11;0;Bob"]);
+         asked.length = 0;
+         pressNamed("invite:0");
+         if(asked.filter(function(call:String, ... rest):Boolean { return call.indexOf("find_players") == 0; }).join() != "find_players S1M;I;11")
+            failures.push("an invite asks \"" + asked.join() + "\"");
+         pressButton(say.st_srp_rooms_back);
+         tell(["S1;N;0;0;0"]);
+         for each(var answer:Array in [[say.st_srp_rooms_accept, "ACCEPT", 5], [say.st_srp_rooms_decline, "DECLINE", 6]])
+         {
+            tell(["S1;N;0;0;0","V;" + answer[2] + ";60;61;Alice"]);
+            asked.length = 0;
+            pressButton(answer[0]);
+            var answered:String = "request_players_range " + (wire(answer[1]) + answer[2]) + " 1";
+            trace("ROOMS " + answer[0] + " asks: " + asked.join(", "));
+            if(asked.indexOf(answered) < 0)
+               failures.push(answer[0] + " does not ask " + answered);
+         }
          checkStays();
       }
 
@@ -2606,19 +2665,26 @@ package
       // Presses the window's button labelled `label`.
       private function pressButton(label:String) : Boolean
       {
+         var b:* = buttonSaying(label);
+         if(b == null)
+         {
+            failures.push("create: no " + label + " button");
+            return false;
+         }
+         var ButtonEvent:Class = loader.contentLoaderInfo.applicationDomain.getDefinition("scaleform.clik.events.ButtonEvent") as Class;
+         b.dispatchEvent(new ButtonEvent(ButtonEvent["CLICK"]));
+         return true;
+      }
+
+      // The window's button labelled `label`, or null.
+      private function buttonSaying(label:String) : *
+      {
          var buttons:Array = [];
          walk(win,[],[],0,0,buttons);
          for each(var b:* in buttons)
-         {
             if(b.label == label)
-            {
-               var ButtonEvent:Class = loader.contentLoaderInfo.applicationDomain.getDefinition("scaleform.clik.events.ButtonEvent") as Class;
-               b.dispatchEvent(new ButtonEvent(ButtonEvent["CLICK"]));
-               return true;
-            }
-         }
-         failures.push("create: no " + label + " button");
-         return false;
+               return b;
+         return null;
       }
 
       // The selected room requires a PIN. A leaked Enter would show the
