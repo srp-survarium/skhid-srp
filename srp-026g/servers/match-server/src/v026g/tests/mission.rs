@@ -1413,36 +1413,70 @@ fn sends(wave: u16, count: i64) -> Step {
     Step::Deed(Deed::Wave { wave, group, from, after, entry_wait, wait_at_most, order, count, per_player })
 }
 
-/// Of the match's 19 bodies 18 belong to men whom the story never brings, the last to the man of the first wave. The man of the second
-/// wave comes once that one is dead, in his place, for the match has nobody else's to give.
-#[test]
-fn a_man_for_whom_no_body_is_left_comes_in_the_place_of_one_who_is_dead() {
+/// The place of the match's last body.
+const LAST_BODY: usize = 19;
+
+/// In a match of one player, a mission whose story sends two waves of one raider each as it begins. Of the match's 19 bodies 18
+/// belong to men whom the story never brings, so the second raider waits for the body of the first, at [`LAST_BODY`].
+fn with_one_body_for_two() -> Mission {
     let mut mission = with_rules(without_traps(), vec![Rule { on: Event::Entered, ..at_the_bridge(vec![sends(0, 1), sends(1, 1)]) }]);
     mission.cast.groups.get_mut(&name("villagers")).expect("villagers").people.truncate(1);
     let raiders = mission.cast.groups.get_mut(&name("raiders")).expect("raiders");
     let person = raiders.mix[0].person.clone();
     raiders.people = vec![People::Unnamed { count: 17, per_player: None, person }];
+    mission
+}
+
+/// Whether the man at this place came in (true) or left (false), each time.
+fn comings(bench: &Bench, place: usize) -> Vec<bool> {
+    let events = bench.game().events().iter();
+    events.filter(|(_, who, _)| *who == place).map(|&(_, _, entered)| entered).collect()
+}
+
+/// The man of the second wave comes once that of the first is dead, in his place, for the match has nobody else's to give.
+#[test]
+fn a_man_for_whom_no_body_is_left_comes_in_the_place_of_one_who_is_dead() {
+    let mission = with_one_body_for_two();
     let of_match = mission.clone().for_match(&name("normal"), 1).expect("its level");
     assert_eq!((of_match.cast.men().len(), of_match.wardrobe().expect("a body for everybody").bodies().len()), (20, 19));
     let setup = roster(&of_match, 1);
     let mut bench = patrol_bench_of(mission, setup, open_floor());
-    let place = 19;
-    let comings = |bench: &Bench| -> Vec<bool> {
-        bench.game().events().iter().filter(|(_, who, _)| *who == place).map(|&(_, _, entered)| entered).collect()
-    };
+    let place = LAST_BODY;
     assert!(bench.until(3_000, plays));
     show(&mut bench, 0, None);
-    assert!(bench.until(10_000, |bench| comings(bench) == [true]), "{:?}", bench.game().events());
+    assert!(bench.until(10_000, |bench| comings(bench, place) == [true]), "{:?}", bench.game().events());
     show(&mut bench, place, Some([3.0, 0.0, 0.0]));
     bench.run(5_000);
-    assert_eq!(comings(&bench), [true], "he lives");
+    assert_eq!(comings(&bench, place), [true], "he lives");
     show(&mut bench, place, None);
-    assert!(bench.until(20_000, |bench| comings(bench) == [true, false, true]), "{:?}", comings(&bench));
+    assert!(bench.until(20_000, |bench| comings(bench, place) == [true, false, true]), "{:?}", comings(&bench, place));
     show(&mut bench, place, Some([3.0, 0.0, 0.0]));
     bench.run(3_000);
     let walks = bench.clients[0].relays_of(place as u8).len();
     bench.run(3_000);
     assert!(bench.clients[0].relays_of(place as u8).len() > walks, "the next man's bot plays him");
+    bench.assert_no_faults();
+}
+
+/// The stage lets the dead fade, so the dead raider's body goes to the one who waits although the player stands beside him.
+#[test]
+fn where_the_story_lets_the_dead_fade_a_body_goes_before_a_players_eyes() {
+    let mut mission = with_one_body_for_two();
+    mission.stages.get_mut(&name("crossing")).expect("the stage it begins in").corpses = Some(Seconds(8.0));
+    let of_match = mission.clone().for_match(&name("normal"), 1).expect("its level");
+    let mut bench = patrol_bench_of(mission, roster(&of_match, 1), open_floor());
+    let place = LAST_BODY;
+    assert!(bench.until(3_000, plays));
+    // Dead until the man is in: on the open floor a player who stands would see him come.
+    show(&mut bench, 0, None);
+    assert!(bench.until(10_000, |bench| comings(bench, place) == [true]), "{:?}", bench.game().events());
+    show(&mut bench, place, Some([3.0, 0.0, 0.0]));
+    show(&mut bench, 0, Some([3.0, 0.0, 2.0]));
+    bench.run(3_000);
+    show(&mut bench, place, None);
+    bench.run(6_000);
+    assert_eq!(comings(&bench, place), [true], "not yet the time");
+    assert!(bench.until(10_000, |bench| comings(bench, place).starts_with(&[true, false])), "{:?}", comings(&bench, place));
     bench.assert_no_faults();
 }
 
