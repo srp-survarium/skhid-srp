@@ -40,8 +40,7 @@ stage crossing {
         timer brew 25.5
         hint \"More flour.\"
         bring villagers at=bridge
-        bring baker
-        teleport baker at=\"bridge\" black=#false
+        bring baker; teleport baker at=\"bridge\" black=#false
     }
     on enter=bridge_end if=\"bell_rung == 1\" again=0 {
         talk buy
