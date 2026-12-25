@@ -88,6 +88,7 @@ impl Match {
             watch: &|man| watch[man],
             counts_on: &|man| counted[man],
             done: &self.done,
+            threatened: &Default::default(),
             things: &self.things,
         };
         let look = self.observer.look(&self.mission, at, &reckoning);
