@@ -50,9 +50,9 @@ impl Gives<'_> {
         self.view.place(man).filter(|him| him.alive)
     }
 
-    /// How the man whose turn it is stands. None: he cannot go on.
+    /// How the man whose turn it is stands. None: he is dead, or the thing is his no more.
     fn worker(&self, man: Place, job: &Job) -> Option<Worker> {
-        let him = self.living(man).filter(|_| self.is_open(job) && self.men_of(job).any(|mate| mate.man == man))?;
+        let him = self.living(man).filter(|_| self.men_of(job).any(|mate| mate.man == man))?;
         let is_at_it = him.feet.distance_xz(job.at) <= THERE_M && one_floor(him.feet.y, job.at.y);
         Some(Worker { health: him.health, is_at_it })
     }
@@ -72,9 +72,11 @@ impl Gives<'_> {
     /// The turn at the thing from now on, and whether it has just lost a part.
     fn turn(&self, before: Turn, job: &Job) -> (Turn, bool) {
         let rest = Duration::from_secs_f32(self.tuning.alert.wreck.rest_s.get());
-        let him = before.man().and_then(|man| self.worker(man, job));
+        let is_open = self.is_open(job);
+        // He who is at it gives it up where an enemy has come to watch it.
+        let him = before.man().filter(|_| is_open).and_then(|man| self.worker(man, job));
         let (turn, is_done) = before.step(self.now, job.takes, rest, him);
-        let next = (turn.can_be_taken(self.now) && self.is_open(job)).then(|| self.next_man(job)).flatten();
+        let next = (turn.can_be_taken(self.now) && is_open).then(|| self.next_man(job)).flatten();
         (next.map_or(turn, |(man, health)| turn.taken_by(man, health, self.now)), is_done)
     }
 }
@@ -84,6 +86,9 @@ impl CommanderPass<'_> {
     pub(super) fn stage_wreck(&mut self) {
         let Self { slot, now, view, tactics, tuning, .. } = *self;
         let clock = Time::of_clock(now);
+        if self.sides.state_mut(slot).features.alert.is_none() {
+            return;
+        }
         let enemies = self.enemies_sensed_within((tuning.alert.wreck.seen_s.get() * 1000.0) as u32);
         let SideState { features, .. } = self.sides.state_mut(slot);
         let Some(watch) = features.alert.as_mut() else {
