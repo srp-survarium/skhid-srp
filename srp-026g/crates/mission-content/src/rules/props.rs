@@ -18,7 +18,7 @@ pub(super) fn faults(sources: &Sources) -> Vec<FileFault> {
         let props = file.checked.lines().all("prop");
         let idle = props.filter(|prop| match prop.one("kind") {
             PropKind::Hand => false,
-            PropKind::Carried | PropKind::Find => prop.has("lies"),
+            PropKind::Carried | PropKind::Find | PropKind::Target => prop.has("lies"),
         });
         faults.extend(idle.map(|prop| file.fault(prop.node.line, Breach::Prop(IdleLies))));
     }

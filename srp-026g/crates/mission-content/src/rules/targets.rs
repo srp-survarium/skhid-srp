@@ -4,6 +4,7 @@ use std::collections::BTreeSet;
 use std::fmt;
 
 use mission::Name;
+use mission::words::PropKind;
 
 use super::Breach;
 use crate::files::{FileFault, Sources};
@@ -16,6 +17,8 @@ pub enum TargetSlip {
     IdleLife,
     /// An order to work at a target that only fire hurts.
     WorkInVain,
+    /// Fire hurts it, and it has no model of the kind that has a body.
+    NoBody,
 }
 
 pub(super) fn faults(sources: &Sources) -> Vec<FileFault> {
@@ -27,7 +30,21 @@ pub(super) fn faults(sources: &Sources) -> Vec<FileFault> {
         faults.extend(idle.map(|target| file.fault(target.node.line, Breach::Target(TargetSlip::IdleLife))));
     }
     faults.extend(work_in_vain(sources));
+    faults.extend(no_body(sources));
     faults
+}
+
+fn no_body(sources: &Sources) -> Vec<FileFault> {
+    let props = sources.files().iter().filter(|file| file.checked.block() == "props");
+    let props = props.flat_map(|file| file.checked.lines().all("prop"));
+    let bodies = props.filter(|prop| prop.one("kind") == PropKind::Target);
+    let bodies: BTreeSet<Name> = bodies.map(|prop| prop.one("id")).collect();
+    let targets = sources.lines_of("things", "target");
+    let bare = targets.filter(|(_, target)| {
+        let model: Option<Name> = target.at_most_one("model");
+        is_hurt_by_fire(*target) && !model.is_some_and(|model| bodies.contains(&model))
+    });
+    bare.map(|(file, target)| file.fault(target.node.line, Breach::Target(TargetSlip::NoBody))).collect()
 }
 
 fn work_in_vain(sources: &Sources) -> Vec<FileFault> {
@@ -60,6 +77,9 @@ impl fmt::Display for TargetSlip {
                 "life= counts the damage of shots and blasts, and only work hurts this target: hurt-by=fire or hurt-by=both"
             }
             TargetSlip::WorkInVain => "work does not hurt this target, only shots and blasts do: hurt-by=both",
+            TargetSlip::NoBody => {
+                "shots and blasts hurt this target, so the game shows it with a body: model= of a prop of the kind 'target'"
+            }
         })
     }
 }

@@ -152,7 +152,7 @@ pub(crate) fn targets(definitions: &mut Definitions) -> BTreeMap<Name, Target> {
 }
 
 fn target(reader: &mut Reader, line: Given) -> Option<Target> {
-    reader.not_yet_values(line, &["model", "wrecked"]);
+    reader.not_yet_values(line, &["wrecked"]);
     let not_yet = |reader: &mut Reader, what: &str| reader.fault(Fault::new(line.node.line, Unfit::NotYet(what.to_owned())));
     let hurt_by = line.at_most_one("hurt-by").unwrap_or(HurtBy::Work);
     let life: Option<i64> = line.at_most_one("life");
@@ -173,6 +173,7 @@ fn target(reader: &mut Reader, line: Given) -> Option<Target> {
         lives: u8::try_from(lives).ok()?,
         by_work: hurt_by != HurtBy::Fire,
         fire_life: life.filter(|_| hurt_by != HurtBy::Work).and_then(|life| u16::try_from(life).ok()),
+        model: line.at_most_one("model"),
         mend: line.at_most_one("mend"),
         work: line.at_most_one("work"),
         of: line.at_most_one("of"),

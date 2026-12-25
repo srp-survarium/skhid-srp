@@ -59,6 +59,8 @@ pub struct Target {
     pub by_work: bool,
     /// The points of the game's own damage that all its lives together bear. None: bullets and grenades do not hurt it.
     pub fire_life: Option<u16>,
+    /// The prop that the game shows it by, whole and broken. None: it is scenery of the map.
+    pub model: Option<Name>,
     /// So long a player holds the use key at it for one life back; None: nobody mends it.
     pub mend: Option<Seconds>,
     /// The motion of a man who works at it. None: the table's usual one.
@@ -78,10 +80,11 @@ impl Target {
 
 impl Asks for Target {
     fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
-        let Target { at, title, lives: _, by_work: _, fire_life: _, mend: _, work, of, task } = self;
+        let Target { at, title, lives: _, by_work: _, fire_life: _, model, mend: _, work, of, task } = self;
         each(NameKind::Point, at);
         title.asks(each);
-        for (kind, name) in [(NameKind::Work, work), (NameKind::Side, of), (NameKind::Objective, task)] {
+        let names = [(NameKind::Prop, model), (NameKind::Work, work), (NameKind::Side, of), (NameKind::Objective, task)];
+        for (kind, name) in names {
             if let Some(name) = name {
                 each(kind, name);
             }

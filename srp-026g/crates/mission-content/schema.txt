@@ -89,7 +89,7 @@ node | built | factions,props,looks,profiles,difficulties,pastimes,motions,encou
 # shared/factions.kdl, shared/props.kdl: rows of data, not words of the language
 # ---------------------------------------------------------------------------------------------------------
 node | built | factions | faction | id:def(faction) | emblem:game(emblem) dress:game(dress) voice:game(voice) | - | A faction: the emblem beside a speaker's name, whose clothes its people wear, and whose recorded lines they speak. Without "voice" their lines are text. A new faction is a new row here, not a new format
-node | built | props | prop | id:def(prop) kind:@prop-kind | model:game(model)! lies:game(model) | - | A model: of a thing carried in both hands, of a thing held in one hand while a pose lasts, or of a thing that lies to be found. A new model is a new row here, not a new format. "lies", for a thing in the hand: the model that is left lying where the man is, from the mark of the motion that ends his pose on (a rope that falls off, a bottle put down); it lies there for the rest of the match, and a restart takes it away with everything else. Left out: the thing is simply gone when the pose ends
+node | built | props | prop | id:def(prop) kind:@prop-kind | model:game(model)! lies:game(model) | - | A model: of a thing carried in both hands, of a thing held in one hand while a pose lasts, of a thing that lies to be found, or of a target: a thing with lives that stands, whose body the game knows. A new model is a new row here, not a new format. "lies", for a thing in the hand: the model that is left lying where the man is, from the mark of the motion that ends his pose on (a rope that falls off, a bottle put down); it lies there for the rest of the match, and a restart takes it away with everything else. Left out: the thing is simply gone when the pose ends
 
 # ---------------------------------------------------------------------------------------------------------
 # shared/looks.kdl
@@ -518,7 +518,7 @@ enum | built | cut            | black                               | How a shot
 enum | built | shown-how      | exact area hidden                   | How a thing is shown to the players
 enum | built | reveal-how     | area exact                          | What a hidden thing becomes when it is revealed
 enum | built | effect-kind    | lamp fire smoke                     | What a step can switch
-enum | built | prop-kind      | carried hand find                   | What a model is for
+enum | built | prop-kind      | carried hand find target            | What a model is for
 enum | built | if-nobody      | skip ~without                        | What a scene does when nobody can play a part
 enum | built | on-off         | on off                              | A switch
 enum | built | paused         | stands back zero                    | What a clock with "while" does while its condition does not hold: it stands still (left out: the same), it runs back at the speed it runs, or it falls to nothing at once

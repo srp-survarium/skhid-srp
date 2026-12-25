@@ -503,8 +503,8 @@ fn a_rule_takes_no_time_and_every_step_of_it_can_come() {
 fn a_target_that_no_fire_hurts_counts_no_damage() {
     let slip = "life= counts the damage of shots and blasts, and only work hurts this target: hurt-by=fire or hurt-by=both";
     for (values, is_right) in [
-        ("life=300 hurt-by=fire", true),
-        ("life=300 hurt-by=both", true),
+        ("life=300 hurt-by=fire model=drum", true),
+        ("life=300 hurt-by=both model=drum", true),
         ("hurt-by=work", true),
         ("life=300 hurt-by=work", false),
         ("life=300", false),
@@ -513,12 +513,30 @@ fn a_target_that_no_fire_hurts_counts_no_damage() {
             format!("format 1\ntarget drums at=\"bridge\" title=\"The drums\" lives=2 {values}\n");
         let rule = "on destroyed=drums {\nwin\n}";
         let told = (!is_right).then(|| format!("first/things.kdl:2: {slip}"));
-        let files = [("first/things.kdl", &*things)];
+        let files = [("first/things.kdl", &*things), ("shared/props.kdl", PROPS_WITH_A_BODY)];
         assert_eq!(
             broken_with("", rule, &files),
             Vec::from_iter(told),
             "{values}"
         );
+    }
+}
+
+const PROPS_WITH_A_BODY: &str = "format 1\nprop drum target model=\"relay\"\nprop note find model=\"papers\"\n";
+
+#[test]
+fn a_thing_that_fire_hurts_is_shown_with_a_model_that_has_a_body() {
+    let slip = "shots and blasts hurt this target, so the game shows it with a body: model= of a prop of the kind 'target'";
+    for (values, is_right) in [
+        ("life=300 hurt-by=fire model=drum", true),
+        ("life=300 hurt-by=fire", false),
+        ("life=300 hurt-by=both model=note", false),
+        ("hurt-by=work", true),
+    ] {
+        let things = format!("format 1\ntarget drums at=\"bridge\" title=\"The drums\" lives=2 {values}\n");
+        let files = [("first/things.kdl", &*things), ("shared/props.kdl", PROPS_WITH_A_BODY)];
+        let told = broken_with("", "on destroyed=drums {\nwin\n}", &files);
+        assert_eq!(told.iter().any(|fault| fault.ends_with(slip)), !is_right, "{values}: {told:?}");
     }
 }
 
