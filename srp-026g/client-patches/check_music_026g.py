@@ -81,6 +81,8 @@ FUNCTION_VTABLE, PARAMS_HELPER = 0x9DB9E0, 0x9FC7C0
 QPC_SLOT, QPF_SLOT, THREAD_SLOT = 0x870158, 0x870150, 0x870118
 CREATE_FILE_SLOT, WRITE_FILE_SLOT, CLOSE_SLOT = 0x870048, 0x870108, 0x870040   # the log's kernel32
 DELETE_FILE_SLOT = 0x87021C             # DeleteFileA: patch 83's DXVK marker, at the login screen
+ENVIRONMENT_SLOT = 0x8701B4             # GetEnvironmentVariableA: other patches of the configs.start chain ask it
+MODULE_SLOT, PROCEDURE_SLOT = 0x87003C, 0x870084   # GetModuleHandleA, GetProcAddress: the console's paste, on the lobby's chain
 FREQUENCY = 10_000_000
 HEAP, STUBS, STACK = 0x30000000, 0x31000000, 0x32000000
 GAME, WORLD, USER, SCENE, RESULTS, UI, PROPAGATOR, ENCODED = (HEAP + 0x10000 * i for i in range(8))
@@ -132,6 +134,13 @@ class Game:
         emu.mem_write(STUBS + 0xC0, b"\xB8\x01\x00\x00\x00\xC2\x04\x00")
         emu.hook_add(UC_HOOK_CODE, lambda emu, *_: self.deleted.append(self.text(self.read(emu.reg_read(UC_X86_REG_ESP) + 4))),
                      begin=STUBS + 0xC0, end=STUBS + 0xC0)
+        # GetEnvironmentVariableA (stdcall 3): no variable is set
+        self.word(ENVIRONMENT_SLOT, STUBS + 0xD0)
+        emu.mem_write(STUBS + 0xD0, b"\x31\xC0\xC2\x0C\x00")
+        # GetModuleHandleA (stdcall 1), GetProcAddress (stdcall 2): there is no such module
+        for slot, stub, pops in ((MODULE_SLOT, STUBS + 0xE0, 4), (PROCEDURE_SLOT, STUBS + 0xF0, 8)):
+            self.word(slot, stub)
+            emu.mem_write(stub, b"\x31\xC0\xC2" + struct.pack("<H", pops))
         self.calls = []
         self.proxies = 0
         for stub in (QUERY, EMIT, PLAY, FREE_VOICE, RELEASE, SSCANF, INVALID):
@@ -184,7 +193,7 @@ class Game:
         if address == QUERY:              # eax requests, ecx count; (&function, allocator, &user data, parent, flag)
             requests, count = reg(UC_X86_REG_EAX), reg(UC_X86_REG_ECX)
             function = self.read(arg(1), 0x20)
-            user = self.read(arg(3))                        # the first request's user data: a variant or 0
+            user = self.read(arg(3)) if arg(3) else 0       # the first request's user data: a variant, or none
             variant = self.read(user, 0x30) if user else None
             self.calls.append(("query", self.text(self.read(requests)), self.read(requests + 4), count, function,
                                arg(2), user, variant, arg(4), arg(5)))
@@ -410,10 +419,10 @@ def main():
     calls = game.callback(bus_function + 8, results(SCENE))
     main_q = calls[0] if calls else None
     check(game.read(SCENE + 0xD0) == 2 and len(calls) == 1 and main_q[1:4] == ("music/main_theme", 256, 1)
-          and struct.unpack_from("<4xI", main_q[4])[0] == 0 and struct.unpack_from("<8xII", main_q[4])[1] == 3
+          and struct.unpack_from("<4xI", main_q[4])[0] == 0 and struct.unpack_from("<8xII", main_q[4])[1] == 5
           and main_q[6] == 0,
           "the bus arrives (its scene taken: one reference more); the waiting main theme asked: "
-          "music/main_theme (class 256), tag 3 (the first track's, after the bus's 0 and the game effect's 1), "
+          "music/main_theme (class 256), tag 5 (the first track's, after the four words of the other kinds of query), "
           "no user data")
     half = lambda at: struct.unpack("<3H", game.read(at, 6))
     check(game.read(SCENE + 0x2FA, 1) == b"\x01" and half(SCENE + 0x120) == (0, 0, 0)
