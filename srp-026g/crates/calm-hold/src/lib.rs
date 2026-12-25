@@ -1,16 +1,21 @@
 //! The calm holds (docs/notes/calm_walk.md): for each kind of gun, where the left hand of a calm man of a
 //! mission lies on it, how its fingers close, how his left elbow stands and where his right forefinger lies.
+//! A pistol is held in one hand, so its row has the forefinger only, and whose clips its man plays.
 //!
-//! A row is one shape of handguard; its guns are the items of that shape. The numbers are made for a
+//! A row of a long gun is one shape of handguard; its guns are the items of that shape. The numbers are made for a
 //! man who carries the gun across his body with the muzzle low: the hand lies under the handguard in
 //! line with the forearm that comes from there (docs/notes/calm_walk.md). The clips have the AK-74N's
 //! left elbow; a row says by how much its own gun's is turned from where the game then has it.
 //!
-//! Pure Rust, no engine pointers and no allocation: exe patch 608 puts the hands there, and srp's servers
-//! ask whether a gun that they give to a calm man has a hold. A gun without a row is held as for aiming,
+//! The clips that a calm man or a fallen one plays go by the gun too ([`Clips`], [`CLIP_LISTS`]).
+//!
+//! Pure Rust, no engine pointers and no allocation: exe patch 608 puts the hands there, patch 607 loads the
+//! lists, and srp's servers number their clips and ask whether a gun that they give to a calm man has a hold. A gun without a row is held as for aiming,
 //! which folds the wrist of a man who carries it low.
 
 #![cfg_attr(not(test), no_std)]
+
+use core::ffi::CStr;
 
 use weapon_modules::{Affine, DictId, FINGERS};
 
@@ -40,21 +45,103 @@ const JOINTS: [[f32; 3]; FINGERS] = [
 /// The same of the right forefinger.
 const FOREFINGER: [[f32; 3]; 3] = [[-0.08133, -0.00918, 0.02666], [-0.03954, 0.0, 0.0], [-0.02965, 0.0, 0.0]];
 
-/// How a calm man's hands lie on a gun. It is kept as turns, a third of the matrices' size: the game's program
-/// has little room for our tables.
-pub struct Hold {
+/// The pistols by the layer that the game lays on a man's body clip while he holds one. The layers differ so much
+/// that each needs clips of its own (scripts/pistols/).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Pistols {
+    Tt33,
+    Magnum,
+    Mauser,
+}
+
+/// The `user_animations` lists of a mission, by [`Clips::index`]: how a calm man stands and walks, his motions,
+/// and a fallen player's clips. A mission's game asks for them and its server numbers their clips in this order.
+pub const CLIP_LISTS: [[&CStr; 3]; Clips::ALL.len()] = [
+    [
+        c"gameplay/srp/calm_walk.user_animations",
+        c"gameplay/srp/motions.user_animations",
+        c"gameplay/srp/downed.user_animations",
+    ],
+    [
+        c"gameplay/srp/pistols/tt33/calm_walk.user_animations",
+        c"gameplay/srp/pistols/tt33/motions.user_animations",
+        c"gameplay/srp/pistols/tt33/downed.user_animations",
+    ],
+    [
+        c"gameplay/srp/pistols/magnum/calm_walk.user_animations",
+        c"gameplay/srp/pistols/magnum/motions.user_animations",
+        c"gameplay/srp/pistols/magnum/downed.user_animations",
+    ],
+    [
+        c"gameplay/srp/pistols/mauser/calm_walk.user_animations",
+        c"gameplay/srp/pistols/mauser/motions.user_animations",
+        c"gameplay/srp/pistols/mauser/downed.user_animations",
+    ],
+];
+
+/// Whose clips a calm man or a fallen one plays.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Clips {
+    LongGun,
+    Pistol(Pistols),
+}
+
+impl Clips {
+    pub const ALL: [Clips; 4] =
+        [Clips::LongGun, Clips::Pistol(Pistols::Tt33), Clips::Pistol(Pistols::Magnum), Clips::Pistol(Pistols::Mauser)];
+
+    /// Its place in [`Clips::ALL`].
+    pub fn index(self) -> usize {
+        match self {
+            Clips::LongGun => 0,
+            Clips::Pistol(family) => 1 + family as usize,
+        }
+    }
+
+    /// The clips of a man with `gun` in his hands. One who holds nothing that has a hold plays the long guns'.
+    pub fn of(gun: Option<DictId>) -> Clips {
+        gun.and_then(Hold::of).map_or(Clips::LongGun, Hold::clips)
+    }
+}
+
+/// How a calm man's hands lie on a gun.
+#[derive(Clone, Copy)]
+pub enum Hold {
+    Long(&'static LongHold),
+    Pistol(&'static PistolHold),
+}
+
+/// Where the left hand of a calm man lies on a long gun.
+pub struct LeftGrip {
+    /// The wrist, on the bone of the gun's model that its aiming place hangs on.
+    pub hand: Affine,
+    /// The fingers, each joint in the one before it, as the finger corrector has them.
+    pub fingers: [Affine; FINGERS],
+    /// By how many degrees the elbow is turned about the line from shoulder to hand.
+    pub elbow: f32,
+}
+
+/// A long gun's row. It is kept as turns, a third of the matrices' size: the game's program has little room for
+/// our tables.
+pub struct LongHold {
     /// The dict ids of the guns.
     guns: &'static [u16],
     hand: (Turn, [f32; 3]),
     fingers: [Turn; FINGERS],
-    /// By how many degrees the left elbow is turned about the line from shoulder to hand.
-    pub elbow: f32,
+    elbow: f32,
     forefinger: [Turn; 3],
 }
 
-static HOLDS: [Hold; 15] = [
+/// A pistol's row.
+pub struct PistolHold {
+    gun: u16,
+    family: Pistols,
+    forefinger: [Turn; 3],
+}
+
+static LONG_GUNS: [LongHold; 15] = [
     // AK-74N
-    Hold::new(
+    LongHold::new(
         &[306],
         ([0.05324, 0.21119, 0.1895, -0.95742], [0.0741, -0.00079, -0.29195]),
         [
@@ -78,7 +165,7 @@ static HOLDS: [Hold; 15] = [
         [[0.98232, -0.05092, 0.18004, 0.00702], [0.99875, 0.00517, -0.04721, -0.01559], [0.99925, 0.00943, -0.03023, -0.02232]],
     ),
     // AKMN
-    Hold::new(
+    LongHold::new(
         &[80],
         ([0.05348, 0.21113, 0.18838, -0.95764], [0.0741, -0.00077, -0.29661]),
         [
@@ -102,7 +189,7 @@ static HOLDS: [Hold; 15] = [
         [[0.98203, -0.05103, 0.18153, 0.00773], [0.99873, 0.00431, -0.03938, -0.03113], [0.99863, 0.01497, -0.04797, 0.0143]],
     ),
     // AK-74U
-    Hold::new(
+    LongHold::new(
         &[13],
         ([0.08746, 0.19015, 0.11238, -0.97137], [0.07119, 0.00395, -0.26072]),
         [
@@ -126,7 +213,7 @@ static HOLDS: [Hold; 15] = [
         [[0.98231, -0.0511, 0.17998, 0.00797], [0.99875, 0.00516, -0.0472, -0.01543], [0.99926, 0.00955, -0.03064, -0.02138]],
     ),
     // RPK
-    Hold::new(
+    LongHold::new(
         &[222],
         ([0.04154, 0.22089, 0.17234, -0.95905], [0.07315, -0.00225, -0.31084]),
         [
@@ -150,7 +237,7 @@ static HOLDS: [Hold; 15] = [
         [[0.98276, -0.05072, 0.17771, 0.00567], [0.99849, 0.00598, -0.05467, -0.00083], [0.99815, 0.00381, -0.01222, -0.05937]],
     ),
     // Vityaz
-    Hold::new(
+    LongHold::new(
         &[19],
         ([0.06327, 0.20334, 0.14604, -0.96609], [0.07442, 0.0062, -0.28914]),
         [
@@ -174,7 +261,7 @@ static HOLDS: [Hold; 15] = [
         [[0.98464, -0.04231, 0.16031, 0.05472], [0.9931, -0.00047, 0.00433, -0.11723], [0.99829, 0.01614, -0.05174, 0.0221]],
     ),
     // SKS
-    Hold::new(
+    LongHold::new(
         &[109],
         ([0.01036, -0.23177, -0.17689, 0.9565], [0.07055, 0.0, -0.30838]),
         [
@@ -198,7 +285,7 @@ static HOLDS: [Hold; 15] = [
         [[0.97881, -0.04206, 0.19018, -0.06313], [0.99827, 0.00703, -0.05736, -0.01125], [0.99868, 0.01675, -0.04811, 0.00652]],
     ),
     // MP-153
-    Hold::new(
+    LongHold::new(
         &[110],
         ([0.01621, 0.20942, 0.16226, -0.96413], [0.07308, 0.00078, -0.28369]),
         [
@@ -222,7 +309,7 @@ static HOLDS: [Hold; 15] = [
         [[0.96931, -0.06154, 0.17617, 0.16004], [0.99351, 0.0, 0.0, -0.11376], [0.99843, 0.01617, -0.04961, 0.02059]],
     ),
     // SPAS-12
-    Hold::new(
+    LongHold::new(
         &[124],
         ([0.09619, 0.2021, 0.12621, -0.96642], [0.07464, -0.01555, -0.28507]),
         [
@@ -246,7 +333,7 @@ static HOLDS: [Hold; 15] = [
         [[0.96969, -0.05875, 0.18845, 0.144], [0.98823, -0.00209, 0.01815, -0.1519], [0.99668, 0.02039, -0.06218, 0.04848]],
     ),
     // REM 700
-    Hold::new(
+    LongHold::new(
         &[14],
         ([0.0272, 0.23816, 0.15421, -0.95852], [0.07149, -0.01326, -0.29989]),
         [
@@ -270,7 +357,7 @@ static HOLDS: [Hold; 15] = [
         [[0.94625, -0.0666, 0.31516, 0.02905], [0.99334, 0.0, 0.0, -0.11519], [0.99831, 0.01786, -0.05415, 0.01136]],
     ),
     // SV-98
-    Hold::new(
+    LongHold::new(
         &[149],
         ([0.06071, 0.22621, 0.16327, -0.95838], [0.07282, -0.0396, -0.3152]),
         [
@@ -294,7 +381,7 @@ static HOLDS: [Hold; 15] = [
         [[0.9777, -0.0788, 0.19333, -0.02284], [0.99811, 0.00207, -0.02055, -0.05793], [0.9936, 0.02173, -0.07532, 0.08136]],
     ),
     // VSK-94
-    Hold::new(
+    LongHold::new(
         &[305],
         ([0.04594, 0.07144, 0.14721, -0.98545], [0.0795, 0.00699, -0.22374]),
         [
@@ -318,7 +405,7 @@ static HOLDS: [Hold; 15] = [
         [[0.97809, -0.03775, 0.19349, -0.06685], [0.99839, 0.00593, -0.04866, -0.02863], [0.9991, 0.01207, -0.03489, -0.02097]],
     ),
     // AK-12
-    Hold::new(
+    LongHold::new(
         &[363],
         ([0.09793, 0.20536, 0.17867, -0.95724], [0.07477, 0.01966, -0.28497]),
         [
@@ -342,7 +429,7 @@ static HOLDS: [Hold; 15] = [
         [[0.99081, -0.04617, 0.12598, -0.01685], [0.99873, 0.0055, -0.04701, -0.0175], [0.9894, 0.02983, -0.08965, 0.11029]],
     ),
     // UMP45
-    Hold::new(
+    LongHold::new(
         &[324],
         ([0.18908, 0.12085, 0.21383, -0.95075], [0.08449, 0.04627, -0.2498]),
         [
@@ -366,7 +453,7 @@ static HOLDS: [Hold; 15] = [
         [[0.97966, -0.04521, 0.19346, -0.02819], [0.99845, 0.00607, -0.05108, -0.02106], [0.99909, 0.01047, -0.03097, -0.02745]],
     ),
     // Kiparis
-    Hold::new(
+    LongHold::new(
         &[88],
         ([0.14715, 0.0452, 0.26874, -0.95083], [0.08793, 0.05369, -0.22501]),
         [
@@ -390,7 +477,7 @@ static HOLDS: [Hold; 15] = [
         [[0.95426, -0.05951, 0.26671, -0.12129], [0.98928, 0.01361, -0.11104, 0.0939], [0.99535, 0.02541, -0.07302, 0.05738]],
     ),
     // AS Val
-    Hold::new(
+    LongHold::new(
         &[307],
         ([0.02137, 0.145, 0.17543, -0.97352], [0.07702, 0.00845, -0.2546]),
         [
@@ -415,35 +502,130 @@ static HOLDS: [Hold; 15] = [
     ),
 ];
 
+static PISTOLS: [PistolHold; 13] = [
+    // TT-33
+    PistolHold {
+        gun: 18,
+        family: Pistols::Tt33,
+        forefinger: [[0.97826, -0.02295, 0.08573, -0.18744], [0.99791, 0.00354, -0.02985, -0.05718], [0.99852, 0.01658, -0.0492, 0.01613]],
+    },
+    // the revolver magnum
+    PistolHold {
+        gun: 56,
+        family: Pistols::Magnum,
+        forefinger: [[0.99294, -0.04355, 0.08894, -0.06534], [0.99872, 0.00436, -0.03899, -0.03179], [0.99898, 0.01362, -0.04273, 0.00534]],
+    },
+    // Fort-17
+    PistolHold {
+        gun: 64,
+        family: Pistols::Tt33,
+        forefinger: [[0.9893, -0.02545, 0.04531, -0.13633], [0.99316, 0.0, 0.0, -0.11675], [0.99892, 0.01464, -0.04379, 0.0055]],
+    },
+    // PM
+    PistolHold {
+        gun: 89,
+        family: Pistols::Tt33,
+        forefinger: [[0.97883, -0.02565, 0.10071, -0.1763], [0.99869, 0.00535, -0.04659, -0.02056], [0.99923, 0.01029, -0.0315, -0.02101]],
+    },
+    // APS
+    PistolHold {
+        gun: 126,
+        family: Pistols::Tt33,
+        forefinger: [[0.98979, -0.02293, 0.06238, -0.12608], [0.98854, -0.00192, 0.01628, -0.15008], [0.99647, 0.02164, -0.06446, 0.04914]],
+    },
+    // CZ 75
+    PistolHold {
+        gun: 2280,
+        family: Pistols::Tt33,
+        forefinger: [[0.97556, -0.02548, 0.12419, -0.17948], [0.9986, 0.00552, -0.04807, -0.02143], [0.99796, 0.01819, -0.05564, 0.02532]],
+    },
+    // MP-443
+    PistolHold {
+        gun: 2281,
+        family: Pistols::Tt33,
+        forefinger: [[0.97849, -0.0205, 0.11455, -0.17033], [0.99858, 0.00556, -0.04672, -0.02488], [0.99915, 0.01286, -0.03801, -0.00948]],
+    },
+    // Beretta 93R
+    PistolHold {
+        gun: 2282,
+        family: Pistols::Tt33,
+        forefinger: [[0.98789, -0.02127, 0.07491, -0.13417], [0.98577, -0.00288, 0.02417, -0.16631], [0.99447, 0.02548, -0.07512, 0.06889]],
+    },
+    // Glock 17
+    PistolHold {
+        gun: 2283,
+        family: Pistols::Tt33,
+        forefinger: [[0.98911, -0.02671, 0.03511, -0.14044], [0.99318, 0.0, 0.0, -0.11655], [0.99828, 0.01735, -0.052, 0.02075]],
+    },
+    // Colt M1911
+    PistolHold {
+        gun: 2284,
+        family: Pistols::Tt33,
+        forefinger: [[0.97604, -0.02067, 0.10887, -0.18726], [0.99802, 0.00391, -0.03274, -0.05349], [0.99595, 0.02314, -0.06828, 0.05366]],
+    },
+    // Mauser M712
+    PistolHold {
+        gun: 2293,
+        family: Pistols::Mauser,
+        forefinger: [[0.9902, -0.04721, 0.12975, -0.02076], [0.99832, 0.00557, -0.044, -0.03717], [0.99516, 0.02597, -0.07228, 0.06125]],
+    },
+    // the Metro Stallion
+    PistolHold {
+        gun: 4506,
+        family: Pistols::Tt33,
+        forefinger: [[0.96214, -0.02148, 0.13011, -0.23855], [0.99851, 0.00508, -0.04262, -0.03369], [0.99729, 0.02042, -0.06028, 0.03682]],
+    },
+    // the Metro revolver
+    PistolHold {
+        gun: 4508,
+        family: Pistols::Magnum,
+        forefinger: [[0.98747, -0.05325, 0.14856, -0.0001], [0.99764, 0.00244, -0.02206, -0.06496], [0.99903, 0.01317, -0.04176, 0.0042]],
+    },
+];
+
 impl Hold {
-    pub fn of(gun: DictId) -> Option<&'static Hold> {
-        HOLDS.iter().find(|hold| hold.guns.contains(&gun.get()))
+    pub fn of(gun: DictId) -> Option<Hold> {
+        let long = LONG_GUNS.iter().find(|row| row.guns.contains(&gun.get()));
+        long.map(Hold::Long).or_else(|| PISTOLS.iter().find(|row| row.gun == gun.get()).map(Hold::Pistol))
     }
 
+    pub fn clips(self) -> Clips {
+        match self {
+            Hold::Long(_) => Clips::LongGun,
+            Hold::Pistol(row) => Clips::Pistol(row.family),
+        }
+    }
+
+    /// None for a pistol: the left hand hangs with his arm, where his clip has it.
+    pub fn left(self) -> Option<LeftGrip> {
+        let Hold::Long(row) = self else { return None };
+        let (turn, place) = row.hand;
+        Some(LeftGrip {
+            hand: placed(turn, place),
+            fingers: core::array::from_fn(|at| placed(row.fingers[at], JOINTS[at])),
+            elbow: row.elbow,
+        })
+    }
+
+    /// The right hand's forefinger on the side of the gun, each joint in the one before it.
+    pub fn forefinger(self) -> [Affine; 3] {
+        let turns = match self {
+            Hold::Long(row) => &row.forefinger,
+            Hold::Pistol(row) => &row.forefinger,
+        };
+        core::array::from_fn(|at| placed(turns[at], FOREFINGER[at]))
+    }
+}
+
+impl LongHold {
     const fn new(
         guns: &'static [u16],
         hand: (Turn, [f32; 3]),
         fingers: [Turn; FINGERS],
         elbow: f32,
         forefinger: [Turn; 3],
-    ) -> Hold {
-        Hold { guns, hand, fingers, elbow, forefinger }
-    }
-
-    /// The left hand, on the bone of the gun's model that its aiming place hangs on.
-    pub fn hand(&self) -> Affine {
-        let (turn, place) = self.hand;
-        placed(turn, place)
-    }
-
-    /// The left hand's fingers, each joint in the one before it, as the finger corrector has them.
-    pub fn fingers(&self) -> [Affine; FINGERS] {
-        core::array::from_fn(|at| placed(self.fingers[at], JOINTS[at]))
-    }
-
-    /// The right hand's forefinger on the side of the gun, each joint in the one before it.
-    pub fn forefinger(&self) -> [Affine; 3] {
-        core::array::from_fn(|at| placed(self.forefinger[at], FOREFINGER[at]))
+    ) -> LongHold {
+        LongHold { guns, hand, fingers, elbow, forefinger }
     }
 }
 
@@ -461,23 +643,42 @@ fn placed([w, x, y, z]: Turn, t: [f32; 3]) -> Affine {
 mod tests {
     use super::*;
 
+    fn guns() -> Vec<u16> {
+        let long = LONG_GUNS.iter().flat_map(|row| row.guns).copied();
+        long.chain(PISTOLS.iter().map(|row| row.gun)).collect()
+    }
+
     /// The game copies these matrices into bones as they are: one that is no turn would bend the hand's
     /// mesh. A gun in two rows would have the first one's hold and hide the other.
     #[test]
     fn every_row_is_a_hand_and_every_gun_has_one() {
         let dot = |a: [f32; 3], b: [f32; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-        for hold in &HOLDS {
-            let matrices = core::iter::once(hold.hand()).chain(hold.fingers()).chain(hold.forefinger());
-            for Affine { x, y, z, .. } in matrices {
+        for gun in guns() {
+            let hold = Hold::of(DictId::new(gun).expect("a gun")).expect("its own row");
+            let left = hold.left().into_iter().flat_map(|left| core::iter::once(left.hand).chain(left.fingers));
+            for Affine { x, y, z, .. } in left.chain(hold.forefinger()) {
                 for (a, b, want) in [(x, x, 1.0), (y, y, 1.0), (z, z, 1.0), (x, y, 0.0), (y, z, 0.0), (z, x, 0.0)] {
-                    assert!((dot(a, b) - want).abs() < 1e-3, "{:?}: {a:?} {b:?}", hold.guns);
+                    assert!((dot(a, b) - want).abs() < 1e-3, "{gun}: {a:?} {b:?}");
                 }
             }
         }
-        let mut guns: Vec<u16> = HOLDS.iter().flat_map(|hold| hold.guns).copied().collect();
+        let mut guns = guns();
         let count = guns.len();
         guns.sort_unstable();
         guns.dedup();
         assert_eq!(guns.len(), count, "a gun has two calm holds");
+    }
+
+    /// A man with a pistol plays the clips that are made for the game's layer on it, and has no left hand on it.
+    #[test]
+    fn a_pistol_is_held_in_one_hand_and_has_its_familys_clips() {
+        let clips = |gun| Clips::of(DictId::new(gun));
+        let [tt, magnum, mauser] = [Pistols::Tt33, Pistols::Magnum, Pistols::Mauser].map(Clips::Pistol);
+        assert_eq!([clips(89), clips(56), clips(2293), clips(306)], [tt, magnum, mauser, Clips::LongGun]);
+        assert_eq!(Clips::of(None), Clips::LongGun);
+        for row in &PISTOLS {
+            assert!(Hold::Pistol(row).left().is_none());
+        }
+        assert_eq!(Clips::ALL.map(Clips::index), [0, 1, 2, 3]);
     }
 }

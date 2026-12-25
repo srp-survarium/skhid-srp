@@ -92,16 +92,18 @@ fn take(items: &mut [BotKitItem], (gun, rounds): Arms) {
     }
 }
 
+/// The profile of a body that goes by this name in a match of this tier: one kit for each outfit in which somebody has it, by
+/// the outfits' order.
+pub fn profile(name: &str, team: u8, outfits: &[Outfit], tier: BotTier, rushers: RusherKits) -> MatchProfile {
+    let kits: Vec<_> = outfits.iter().map(|outfit| outfit.worn(tier, rushers)).collect();
+    let kits = kits.iter().map(|(kit, skills)| (kit, *skills));
+    MatchProfile::from_kits(name, team, kits, Dictionary::shared(), 1)
+}
+
 impl Outfit {
-    /// The profile of the man who wears it, in a match of this tier. He has one kit, the first of his
-    /// role's, and the skills of his tier, whatever the level of a piece of his own is.
-    pub fn profile(
-        &self,
-        name: &str,
-        team: u8,
-        tier: BotTier,
-        rushers: RusherKits,
-    ) -> MatchProfile {
+    /// The kit of the man who wears it, in a match of this tier: the first of his role's; and the skills of his tier,
+    /// whatever the level of a piece of his own is.
+    fn worn(&self, tier: BotTier, rushers: RusherKits) -> (Loadout, [f32; MODIFIERS]) {
         let tier = self.tier.in_match_of(tier);
         let equipment = BotEquipment::of(tier, rushers);
         let skills = BotSkillTier::for_gear_level(*tier.levels().end()).modifiers();
@@ -113,7 +115,7 @@ impl Outfit {
         {
             kit = self.kit(equipment, Some(vest));
         }
-        MatchProfile::from_loadouts(name, team, &[&kit], skills, Dictionary::shared(), 1)
+        (kit, skills)
     }
 
     /// Whether his own gun takes the rounds of his kit, whatever tier the match has.
@@ -191,7 +193,7 @@ mod tests {
 
     use super::*;
     use crate::v026g::clothes::OwnPiece;
-    use crate::v026g::loadouts::{POCKET_SLOTS, RusherKit, SlotItem, bot_profile};
+    use crate::v026g::loadouts::{POCKET_SLOTS, RusherKit, SlotItem, bot_profile, category};
 
     const PACK: usize = 3;
     const GUN: usize = WEAPON as usize;
@@ -222,7 +224,7 @@ mod tests {
 
     impl Outfit {
         fn worn_by_scar(&self, tier: BotTier) -> MatchProfile {
-            self.profile("Scar", 1, tier, RusherKits::default())
+            profile("Scar", 1, std::slice::from_ref(self), tier, RusherKits::default())
         }
     }
 
@@ -333,24 +335,32 @@ mod tests {
             .flatten()
             .collect();
         assert!(without.is_empty(), "no row in crates/calm-hold: {without:?}");
-        let with_a_pistol = with_the_gun(BotRole::Support, "pm");
-        assert_eq!(with_a_pistol.guns_without_a_hold(RusherKits::default()).next(), Some("pm"));
+        let with_a_short_one = with_the_gun(BotRole::Support, "sr3m");
+        assert_eq!(with_a_short_one.guns_without_a_hold(RusherKits::default()).next(), Some("sr3m"));
     }
 
-    /// Whatever the rusher of the bots wears, a pistol too.
+    /// A pistol is held in one hand, so a calm man keeps whichever he was given.
+    #[test]
+    fn a_calm_man_can_hold_every_pistol() {
+        let pistols = Dictionary::shared().items.iter().filter(|item| item.category == category::PISTOLS);
+        let without: Vec<_> = pistols.filter(|item| !has_a_hold(item.dict_id)).map(|item| &item.name).collect();
+        assert!(without.is_empty(), "no row in crates/calm-hold: {without:?}");
+    }
+
+    /// Whatever the rusher of the bots wears.
     #[test]
     fn a_gun_that_a_calm_man_cannot_hold_is_another_of_his_level_with_its_own_rounds() {
         let arms = |role, tier, kit| {
-            let man = with_own(role, &[]).profile("Scar", 1, tier, RusherKits::both(kit));
+            let man = profile("Scar", 1, &[with_own(role, &[])], tier, RusherKits::both(kit));
             [GUN, usize::from(ROUNDS)].map(|slot| held(&man, slot).expect("a gun and its rounds"))
         };
         let [ump45, val, ak_12] = [["ump45", "ammo_45acp"], ["val", "ammo_sp6"], ["ak_12", "ammo_6.5x39"]];
         assert_eq!(arms(BotRole::Flanker, BotTier::Mid, RusherKit::Control), ump45, "a PP-2000");
         assert_eq!(arms(BotRole::Flanker, BotTier::High, RusherKit::Control), val, "an SR-3M");
-        for kit in [RusherKit::Smg, RusherKit::Alt, RusherKit::Pistol] {
+        for kit in [RusherKit::Smg, RusherKit::Alt] {
             assert_eq!(arms(BotRole::Rusher, BotTier::Mid, kit), ump45, "{kit:?}");
         }
-        assert_eq!(arms(BotRole::Rusher, BotTier::High, RusherKit::Pistol), ak_12);
+        assert_eq!(arms(BotRole::Rusher, BotTier::Mid, RusherKit::Pistol)[0], "fort_17", "a pistol is his to keep");
         assert_eq!(in_place_of("fn_p90", BotTier::High).0, "ak_12");
     }
 

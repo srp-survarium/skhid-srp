@@ -48,6 +48,7 @@ use std::sync::Arc;
 use std::sync::mpsc::{Receiver, TryRecvError};
 
 use mapdata::{Vec3, World};
+use ::mission::Drawn;
 use session::v026g::match_kind::ServerPlaces;
 use survarium::v026g::arms_race::{Gun as RungGun, Ladder};
 use survarium::v026g::match_msgs::snapshot::{Battery, Decoded};
@@ -56,8 +57,9 @@ use survarium::v026g::match_msgs::static_info::MatchProfile;
 use weapon_pickup::{Recipe, WeaponSlot};
 
 use super::*;
+use crate::v026g::bots::Kind;
 use crate::v026g::bots::body::{Carried, Fix};
-use crate::v026g::bots::guns::{first_kit, on_rung, picked_rung};
+use crate::v026g::bots::guns::{ArmError, first_kit, on_rung, picked_rung};
 use crate::v026g::bots::legs::LegDamage;
 use crate::v026g::bots::hazards::Marking;
 use crate::v026g::bots::maps::{MapState, Maps};
@@ -74,9 +76,9 @@ use crate::v026g::bots::switch_log;
 use crate::v026g::bots::tactics::TacticsBase;
 use crate::v026g::bots::trace::Trace;
 use crate::v026g::bots::view::{ArtefactOnMap, BatteryState, Clock, HuntArtefact, KnownEnd, MatchTime, RoundShown, WorldFacts};
-use crate::v026g::bots::{Bots, Note};
+use crate::v026g::bots::{Bots, Note, Seated};
 use crate::v026g::drive::{self, Drive};
-use crate::v026g::missions;
+use crate::v026g::missions::{self, MenInPlaces};
 use crate::v026g::shown::{Body, Shown};
 use crate::v026g::registry::{BotIdentity, Equipment};
 
@@ -104,8 +106,11 @@ pub(crate) fn world_period(bots: &Bots, every: Duration, playing: Duration) -> D
 /// built, as before. The owner's 14 matches (2026-11-08): 9 built their map in the match, 18-47 s on a PC, against the 20 s
 /// countdown, and every bot stood 8-26 s after play began; the players' host is slower (one core). 60 s is the report's
 /// proposal (GUESS: one countdown and a half; the clients' own wait for missing players is 5 minutes). A mission has nothing to
-/// play without its map: after this long it is not made.
+/// play without its map: no time limit ends its wait, only a read that fails.
 pub(super) const MAP_HOLD_CAP: Duration = Duration::from_secs(60);
+
+/// While a mission waits for its map, its log says so this often.
+const MAP_WAIT_LINE_EVERY: Duration = Duration::from_secs(15);
 
 /// A room's match whose bots make room for newcomers can start with one human. Even a slow map must finish loading
 /// before the bots spawn. Dedicated PvB retains its countdown and time limit.
@@ -123,11 +128,12 @@ enum MapWait {
 pub(super) enum MapHold {
     /// No client simulates yet: nobody enters.
     NotYet,
-    /// The bots have no map yet: their places do not enter, since then.
-    Holding { since: Instant },
+    /// The bots have no map yet: their places do not enter, since then. A mission's next log line about it is due at
+    /// `line_due`.
+    Holding { since: Instant, line_due: Instant },
     /// They enter: their map was ready (or will never be), the countdown began without them, or the cap passed.
     Released,
-    /// A mission whose map was not read within the cap, or cannot be read: nobody enters it, and it is not made.
+    /// A mission whose map cannot be read: nobody enters it, and it is not made.
     GivenUp,
 }
 
@@ -155,6 +161,8 @@ pub(super) enum HoldEnd {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum HoldStep {
     Began,
+    /// A mission still waits, and a line about it is due.
+    Waits { after: Duration },
     Ended { after: Duration, why: HoldEnd },
     /// [`MapHold::GivenUp`].
     GaveUp { after: Duration },
@@ -162,23 +170,27 @@ pub(super) enum HoldStep {
 
 impl MapHold {
     /// With a client simulating: release when the map is read, or when it never will be and the match can go on without it. A
-    /// mission cannot: its hold is given up then, and when the cap passes.
+    /// mission cannot: it waits for as long as the map is being read, and its hold is given up when the map cannot be.
     fn poll(self, now: Instant, map: MapRead, wait: MapWait) -> (Self, Option<HoldStep>) {
         let ready = map != MapRead::Reading;
         let end = |since: Instant, why| (Self::Released, Some(HoldStep::Ended { after: now.saturating_duration_since(since), why }));
         let over = |since: Instant| now.saturating_duration_since(since) >= MAP_HOLD_CAP;
         let is_mission = wait == MapWait::MissionOpens;
-        let is_lost = |since: Instant| is_mission && (map == MapRead::Never || (map == MapRead::Reading && over(since)));
+        let is_lost = is_mission && map == MapRead::Never;
         let give_up = |since: Instant| (Self::GivenUp, Some(HoldStep::GaveUp { after: now.saturating_duration_since(since) }));
         match self {
             Self::Released | Self::GivenUp => (self, None),
-            Self::NotYet if is_mission && map == MapRead::Never => give_up(now),
-            Self::Holding { since } if is_lost(since) => give_up(since),
+            Self::NotYet if is_lost => give_up(now),
+            Self::Holding { since, .. } if is_lost => give_up(since),
             Self::NotYet if ready || wait == MapWait::EnterNow => (Self::Released, None),
-            Self::NotYet => (Self::Holding { since: now }, Some(HoldStep::Began)),
-            Self::Holding { since } if ready => end(since, HoldEnd::Ready),
-            Self::Holding { since } if wait == MapWait::EnterNow => end(since, HoldEnd::NotTheirs),
-            Self::Holding { since } if wait == MapWait::BeforeCountdown && over(since) => end(since, HoldEnd::Cap),
+            Self::NotYet => (Self::Holding { since: now, line_due: now + MAP_WAIT_LINE_EVERY }, Some(HoldStep::Began)),
+            Self::Holding { since, .. } if ready => end(since, HoldEnd::Ready),
+            Self::Holding { since, .. } if wait == MapWait::EnterNow => end(since, HoldEnd::NotTheirs),
+            Self::Holding { since, .. } if wait == MapWait::BeforeCountdown && over(since) => end(since, HoldEnd::Cap),
+            Self::Holding { since, line_due } if is_mission && now >= line_due => (
+                Self::Holding { since, line_due: line_due + MAP_WAIT_LINE_EVERY },
+                Some(HoldStep::Waits { after: now.saturating_duration_since(since) }),
+            ),
             Self::Holding { .. } => (self, None),
         }
     }
@@ -245,6 +257,8 @@ pub(super) struct Walkers {
     /// Since when the map waits for room in the store
     /// ([`MapState::Waiting`]), for the log.
     waiting: Option<std::time::Instant>,
+    /// Players wait for the map before their match begins: a mission's.
+    is_awaited: bool,
     /// The roster events handed to the bots so far.
     events_seen: usize,
     /// Whether their entry waits for their map ([`MAP_HOLD_CAP`]).
@@ -308,11 +322,14 @@ impl Walkers {
                 return None;
             }
         };
-        let (scopes, relations) = match &formed.beyond {
-            Beyond::Mission { drawn, men, .. } => {
-                (missions::bots::scopes(&drawn.cast, men, &sides), missions::bots::relations(&drawn.cast, men, &sides))
+        // `later`: those whose men may all come later, in the bodies of others.
+        let (scopes, later, relations) = match &formed.beyond {
+            Beyond::Mission { drawn, men_at_start: men, .. } => {
+                let groups = missions::bots::groups(&drawn.cast).into_iter().map(|group| missions::bots::scope_of(&drawn.cast, group));
+                let relations = missions::bots::relations(&drawn.cast, men, &sides);
+                (missions::bots::scopes(&drawn.cast, men, &sides), groups.collect(), relations)
             }
-            Beyond::Plain | Beyond::Range(_) => (sides.into_iter().map(Scope::whole).collect(), Relations::default()),
+            Beyond::Plain | Beyond::Range(_) => (sides.into_iter().map(Scope::whole).collect(), Vec::new(), Relations::default()),
         };
         let loaded = settings.bot_tuning.for_match();
         let tuning = loaded.tuning().clone();
@@ -345,7 +362,13 @@ impl Walkers {
         );
         log::info!("Match {id:#x}: {}", switch_log::env_switches());
         let project = session::v026g::pvb::bot_project(formed.played.map());
-        maps.request(project);
+        // A mission's players wait outside it for this map.
+        let is_awaited = formed.beyond.mission().is_some();
+        if is_awaited {
+            maps.get_awaited(project);
+        } else {
+            maps.request(project);
+        }
         let identities: Vec<Option<BotIdentity>> = formed.places.iter().map(|place| place.bot_identity).collect();
         log::info!(
             "Match {id:#x}: the bots' roles by place {:?}, equipment {:?}",
@@ -400,6 +423,7 @@ impl Walkers {
             crate::v026g::bots::tuning::CrewTunings::new(tuning),
             trace,
         )
+        .with_scopes(later)
         .with_container_teams(formed.played.map().container_teams)
         // [A241] The players' clients sway the bots' aimed automatic shots as their own.
         .with_client_sway(crate::v026g::bots::recoil::ClientSway::Live);
@@ -434,6 +458,7 @@ impl Walkers {
             tactics: None,
             absent: false,
             waiting: None,
+            is_awaited,
             events_seen: 0,
             hold: MapHold::NotYet,
             #[cfg(test)]
@@ -447,12 +472,12 @@ impl Walkers {
         })
         .map(|mut walkers| {
             walkers.bots.set_relations(relations);
-            if let Beyond::Mission { drawn: mission, men, .. } = &formed.beyond {
+            if let Beyond::Mission { drawn: mission, .. } = &formed.beyond {
                 if let Err(why) = missions::bots::times(mission).and_then(|times| walkers.bots.keep_watch(&times)) {
                     log::error!("Match {id:#x}: the mission's people go by no alarm: {why}");
                 }
-                for (place, at) in missions::bots::bells(mission, men) {
-                    walkers.bots.hang_the_bell(place, at);
+                for (scope, at) in missions::bots::bells(mission) {
+                    walkers.bots.hang_the_bell(scope, at);
                 }
             }
             walkers.bots.set_weapons(weapons);
@@ -498,8 +523,55 @@ impl Walkers {
             let var = std::env::var_os("SRP_BOT_GRASS");
             let grass = grass_of(id, project, var.as_deref(), walkers.maps.dir()).unwrap_or_default();
             walkers.bots.set_leaves(Leaves::new(plants, grass));
+            // The men behind what is told of every place: each is told with the kit in which he comes.
+            if let Beyond::Mission { drawn, men_at_start, numbers, .. } = &formed.beyond {
+                for man in 0..drawn.cast.men().len() {
+                    if let Some(Err(why)) = walkers.seat(formed, drawn, men_at_start, man, numbers.kind(man)) {
+                        log::error!("Match {id:#x}: the mission's man {man} cannot be armed: {why}");
+                    }
+                }
+            }
             walkers
         })
+    }
+
+    /// This man of the mission has the body from now on that is his in `men`. Or why he cannot be armed. None: he has none.
+    pub(super) fn seat(&mut self, formed: &Formed, mission: &Drawn, men: &MenInPlaces, man: usize, kind: Kind) -> Option<Result<(), ArmError>> {
+        let (place, outfit) = men.place_of(man).zip(men.outfit(man))?;
+        let profile = &formed.profiles[place];
+        let him = Seated {
+            scope: missions::bots::scope_of(&mission.cast, mission.cast.men()[man].group),
+            kind,
+            treated: missions::bots::treated(mission, man),
+            profile,
+            identity: formed.places[place].bot_identity,
+            kit: outfit,
+            seed: formed.match_id ^ u32::try_from(man).expect("a mission has few men").rotate_left(16),
+        };
+        if let Err(why) = self.bots.seat(place, him) {
+            return Some(Err(why));
+        }
+        self.bots.set_zone_armour(place, zone_armour_of(profile, outfit));
+        self.bots.set_speed_bonuses(place, kit_speed_bonuses(profile, outfit));
+        self.bots.set_quiet_steps(place, kit_quiet_steps(profile, outfit));
+        self.armour_kits[place] = u8::try_from(outfit).expect("a profile has few kits");
+        Some(Ok(()))
+    }
+
+    /// Where the map stands in the store; its load starts if none runs.
+    fn read_map(&self) -> MapState {
+        if self.is_awaited { self.maps.get_awaited(self.project) } else { self.maps.get(self.project) }
+    }
+
+    /// What a match that waits for its map waits for, for its log.
+    fn waits_for(&self) -> String {
+        if self.tactics.is_some() {
+            return "its bots' tactics are being made".to_owned();
+        }
+        match self.read_map() {
+            MapState::Waiting(why) => format!("no room for it yet: {why}"),
+            _ => self.maps.reading(self.project).unwrap_or_else(|| "its read is about to start".to_owned()),
+        }
     }
 
     /// The map's walk grid, once built, and the bots' tactics on it (built
@@ -534,7 +606,7 @@ impl Walkers {
             }
         }
         if self.world.is_none() && !self.absent {
-            match self.maps.get(self.project) {
+            match self.read_map() {
                 MapState::Ready(base) => {
                     if let Some(since) = self.waiting.take() {
                         log::info!(
@@ -1351,6 +1423,7 @@ impl Game {
                     });
                 walkers.bots.world_reload(place, snapshot.time, clip);
             }
+            walkers.bots.lies(place, fix.feet.filter(|_| mission_view::is_down(mission.as_ref(), place)));
             let notes = walkers.bots.fixed(place, fix, health);
             log_notes(id, notes);
             // [Gap 8] Its spawn protection (the damage model's invulnerability end and fade).
@@ -1459,6 +1532,9 @@ impl Game {
             .traps_from_world(decoded.sections.objects, snapshot.time);
         // [A302] Each trap that went off, with the body nearest it: the game's own log has no such event.
         for off in walkers.bots.take_traps_went_off() {
+            if let Some(story) = self.own.story_mut() {
+                story.trap_went_off(missions::unseen::position(off.at));
+            }
             let by = off.by.map_or_else(|| "no bot's team knows whose".to_string(), |(side, place)| format!("player {place}'s ({side})"));
             let under = off.under.map_or_else(|| "nobody seen within 3 m".to_string(), |place| format!("player {place}"));
             log::info!(
@@ -1662,9 +1738,14 @@ impl Game {
         walkers.hold = hold;
         match step {
             Some(HoldStep::Began) if wait == MapWait::MissionOpens => log::info!(
-                "Match {id:#x}: its mission waits for its map {}: nobody is in it before the map is read ({} s at most)",
+                "Match {id:#x}: its mission waits for its map {}: nobody is in it before the map is read",
+                walkers.project
+            ),
+            Some(HoldStep::Waits { after }) => log::info!(
+                "Match {id:#x}: its mission still waits for its map {} after {:.0} s: {}",
                 walkers.project,
-                MAP_HOLD_CAP.as_secs()
+                after.as_secs_f32(),
+                walkers.waits_for()
             ),
             Some(HoldStep::Began) if wait == MapWait::UntilLoaded => log::info!(
                 "Match {id:#x}: the room's bots wait for their map {} before entering", walkers.project
@@ -1684,9 +1765,9 @@ impl Game {
             }
             Some(HoldStep::GaveUp { after }) => {
                 log::error!(
-                    "Match {id:#x}: its mission cannot be played without its map {} ({}): the match is not made",
+                    "Match {id:#x}: its mission cannot be played without its map {}, which the server cannot read (after {:.1} s): the match is not made",
                     walkers.project,
-                    if walkers.absent { "the server cannot read it".to_owned() } else { format!("not read in {:.1} s", after.as_secs_f32()) }
+                    after.as_secs_f32()
                 );
                 self.finish(MatchEnd::NotMade, now);
                 return false;
@@ -1723,6 +1804,7 @@ impl Game {
             }
             self.let_people_in(entry_now);
             self.tell_who_is_calm(entry_now);
+            self.call_men_out(entry_now);
             self.post_guards(entry_now);
             self.sound_struck_bells(entry_now);
             self.make_roll_calls(entry_now);
@@ -2307,7 +2389,8 @@ mod tests {
             "a room's, or the countdown began"
         );
         let (held, step) = MapHold::NotYet.poll(t0, MapRead::Reading, MapWait::BeforeCountdown);
-        assert_eq!((held, step), (MapHold::Holding { since: t0 }, Some(HoldStep::Began)));
+        let holding = MapHold::Holding { since: t0, line_due: t0 + MAP_WAIT_LINE_EVERY };
+        assert_eq!((held, step), (holding, Some(HoldStep::Began)));
         assert!(!held.released());
         assert_eq!(
             held.poll(at(30), MapRead::Reading, MapWait::BeforeCountdown),
@@ -2335,22 +2418,24 @@ mod tests {
             MapHold::Released.poll(at(70), MapRead::Reading, MapWait::BeforeCountdown),
             (MapHold::Released, None)
         );
-        // A mission waits for its map as long, and then nobody ever enters it.
-        let cap = MAP_HOLD_CAP.as_secs();
-        let (held, _) = MapHold::NotYet.poll(t0, MapRead::Reading, MapWait::MissionOpens);
-        assert_eq!(held.poll(at(cap - 1), MapRead::Reading, MapWait::MissionOpens), (held, None));
-        assert_eq!(held.poll(at(cap - 1), MapRead::Read, MapWait::MissionOpens), ended(cap - 1, HoldEnd::Ready));
-        assert_eq!(
-            held.poll(at(cap), MapRead::Reading, MapWait::MissionOpens),
-            (MapHold::GivenUp, Some(HoldStep::GaveUp { after: MAP_HOLD_CAP }))
-        );
+        // A mission waits for as long as its map is read, and a line says every 15 s that it still does.
+        let (mut held, _) = MapHold::NotYet.poll(t0, MapRead::Reading, MapWait::MissionOpens);
+        for line in 1..=40 {
+            let due = line * MAP_WAIT_LINE_EVERY.as_secs();
+            assert_eq!(held.poll(at(due - 1), MapRead::Reading, MapWait::MissionOpens), (held, None));
+            let step;
+            (held, step) = held.poll(at(due), MapRead::Reading, MapWait::MissionOpens);
+            assert_eq!(step, Some(HoldStep::Waits { after: Duration::from_secs(due) }));
+        }
+        assert!(!held.released());
+        assert_eq!(held.poll(at(601), MapRead::Read, MapWait::MissionOpens), ended(601, HoldEnd::Ready));
         assert!(!MapHold::GivenUp.released());
         // A map that will never come: a mission gives up at once, and every other match goes on without it.
         let gave_up = (MapHold::GivenUp, Some(HoldStep::GaveUp { after: Duration::ZERO }));
         assert_eq!(MapHold::NotYet.poll(t0, MapRead::Never, MapWait::MissionOpens), gave_up);
         assert_eq!(held.poll(at(3), MapRead::Never, MapWait::MissionOpens).0, MapHold::GivenUp);
         assert_eq!(held.poll(at(3), MapRead::Never, MapWait::UntilLoaded), ended(3, HoldEnd::Ready));
-        assert_eq!(MapHold::GivenUp.poll(at(cap + 1), MapRead::Read, MapWait::MissionOpens), (MapHold::GivenUp, None));
+        assert_eq!(MapHold::GivenUp.poll(at(61), MapRead::Read, MapWait::MissionOpens), (MapHold::GivenUp, None));
     }
 
     /// What the other bots believe of a bot's weapon: its role's, but the

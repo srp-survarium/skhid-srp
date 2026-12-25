@@ -269,6 +269,10 @@ impl<'t> CatchWorld<'t> {
         (unsafe { read(self.core.active_places()) }.count_ones() as usize).min(PLACE_BITS)
     }
 
+    pub(in crate::vostok) fn core(&self) -> raw::CoreWorld {
+        self.core
+    }
+
     /// The world of the match being played (a live match or a replay).
     pub fn of_match(thread: &'t Thread) -> Option<CatchWorld<'t>> {
         Some(CatchWorld { core: super::artefact_skills::match_core()?, thread })

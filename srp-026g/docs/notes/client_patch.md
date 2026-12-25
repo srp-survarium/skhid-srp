@@ -7220,17 +7220,31 @@ options' entry and the commands put in, 61 worlds of which hold the rule of thei
 
 ### 3.165 A player who falls and is helped up (patch 609)
 
-PROVEN in the code, run under Unicorn (`check_mission_squad_026g.py`). Not run in a game.
+PROVEN in the code, run under Unicorn (`check_mission_squad_026g.py`: the sites, the help, the turn). Not run in a game: how
+the clips look, the hands, the look layer and the cut are unproven.
 
 - **What it is.** A player of a mission who is hit dead falls instead of dying, if a mate stands and somebody of the
   squad has a medkit. A mate who holds the use key on him helps him up; one whom nobody helps dies. Who falls, for how
-  long and what a help takes is `mission_rule::State::step_squad`'s, and its state is part of patch 600's. The body
-  stands as it was for now: there are no clips of a lying man yet.
+  long and what a help takes is `mission_rule::State::step_squad`'s, and its state is part of patch 600's. He is seen to
+  fall, lie, and get up: pulled by a mate who stands at his belly or feet, else alone.
 - **A deadly hit is put off by the game itself.** `on_affect` 0x2DA480 sets the mark (+33Dh), and `base_player::tick`
   kills by it at its next run (0x2DAA74, the vtable's +4Ch). The mark is in the saved world, and `hit_impl` returns at once
-  for a player who has it (0x2D9BA9). So one who is down keeps his mark, which spares him every other hit, and his tick
-  is passed over (`freeze.player_tick`) with his input (`carry.input`), as Freeze Tag holds a frozen player. To die he
-  only gets his tick again.
+  for a player who has it (0x2D9BA9). So one who is down keeps his mark, which spares him every other hit, and each tick
+  passes the death by (`squad.death_due` 0x2DAA87, on to 0x2DAA8F). To die he only gets that death again.
+- **The tick goes on, for his clips.** His input is not taken (`carry.input`), and the keys he had are let go at his first
+  held tick (+330h 0): he would walk or fire on with them. He looks level (+48Ch 0), or the look layer would bend him.
+  Past his clips the tick leaves out what a living man's does (`squad.alive_tick` 0x2DAAE0, on to 0x2DAB19): the damage
+  model, the use and the stamina, which stand still for him as when the whole tick was passed over.
+- **His clips** (`downed.rs`; which and since when: `Stance::clip`). The list `gameplay/srp/downed.user_animations` is the
+  third that a mission's world asks for (patch 607), and the server counts it. The game's pick of a standing man's clips
+  (0x335A87, patch 606's site) takes the fall, the lie or the rise from it, 0.4 s before the last one ends (each holds still
+  that long), and its request starts at the clip's start and moves the body (+60h 1). So what he plays is in his tree, part
+  of the world. Where a clip leaves him is `scripts/downed/clips.tsv`.
+- **His hands** are told to go where the clip has them (patch 608's free target, both hands and their fingers), and hear no
+  clip's word meanwhile; in the still end of a rise they go back where each was before.
+- **As he stands** he is turned by the game's own `apply_rotation` 0x2D8AD0 by the clip's turn, so he faces as the clip left
+  him, and the stand's pick takes over at once (its interpolator's duration 0.001 s for 0.3 s): a fade between a pose
+  turned with him and the new stand would swing him round.
 - **A death is counted when he dies.** The game books a kill at the hit, in two places: every rule of the match hears of it
   (`rules_on_event` 0x2D1EA0, called at 0x2D9EF7: the respawn rule 0x316AA0 gives the time of the next life, +138h, and
   `kd_stats_rule` 0x3237E0 counts the kill and the death that a match's results show), and the statistics are told
@@ -7255,7 +7269,7 @@ PROVEN in the code, run under Unicorn (`check_mission_squad_026g.py`). Not run i
   health breaks it (`player.hit_applied`) if it was a blow: a bullet, a melee hit, a trap or a blast.
 - **The medkit** is one of the four that heal, out of the first pocket that has one. It goes as its own key takes it
   (`medkit::action` 0x33D74A..0x33D776: the stack's count, and the inventory told), without the healing.
-- **Up again.** The body is made whole as Freeze Tag's thaw does it, and nobody can hurt him for a second
+- **Up again.** The body is made whole as Freeze Tag's thaw does it (its clips and clock never stopped), and nobody can hurt him for a second
   (the damage model's +32Ch).
 - **The key that kills one's own player** is bit 24 of the input. It is read as the input comes, since a held player's is not
   kept. In a standing player it makes a deadly hit like any other, so the rule is told of the key, and he dies.
@@ -7318,6 +7332,33 @@ PROVEN in the code, run under Unicorn (`check_mission_sounds_026g.py`). Not hear
   mission that has a bell and kept for the process. The pack's own curve makes them half as loud at 88 m and silent at
   200 m; a loud shot's far layer ends at 240 m.
 - **Who else hears it.** Nobody of the match server's: what its men make of a bell is the server's story.
+
+### 3.169 The camera of a mission's short scene (patch 616)
+
+PROVEN in the code, run under Unicorn (`check_mission_scene_026g.py`). Not seen in a game.
+
+- **What it is.** The match server's command `Hold(view)` holds a mission's players and says what they see: their own
+  picture, black, or a shot of a short scene; `GoOn` lets them go. The view and since when are part of the rule's state
+  (layout 9). A shot is a row of the match's tables (tag 20 of the options): the camera goes through up to eight points
+  on one smooth curve or keeps a place by a man, looks at a point or a man, and its lens goes from one angle to
+  another. The command says how long the shot lasts and which men it is about. The server is the scene's clock.
+- **The camera** is for the picture alone (`scene_camera::Camera`, pure Rust): each game works it out every frame after
+  the simulation's move and writes it where patch 176 does (`camera.apply`), view and the two terms of the projection
+  that are the lens; how near and far it sees and the jitter stay the game's. A man's place is followed with 0.3 s
+  smoothing, since late inputs set bodies elsewhere. Each game eases the black by itself, 0.7 s either way, and changes
+  the camera's place only once the black is whole; one that comes in is at once where the others are. At a cut the eye's
+  adaptation is reset.
+- **Held** is one state for this and for a restart from a checkpoint. A held player's PC builds the input of one who
+  touches nothing (the input builder's end, 0x2421B0), so what he had begun ends in every game as if he had let go: he
+  stops, lowers his sights, stands up, and a grenade with its pin out is thrown. Nobody is hurt (patch 613). A fallen
+  player's time stands still and is moved on as they go on.
+- **The player is seen as others see him.** While a scene's camera is drawn, patch 610's camera from outside is taken,
+  since in the first person the game draws his own hands and no body. A dead player sees the scene too.
+- **Sound** follows the drawn camera by itself. The room that is heard is the camera's, not the player's (the room
+  acoustics).
+- **The movies** are told `root.mission_scene(on, black)`. The HUD movie has no such function yet: until it does, a scene
+  shows the match's own panel, has no black and no bars, and its cuts are seen.
+- **A recording's viewer** keeps his own camera.
 
 ### 3.162 The clips of a calm man (patch 607)
 
@@ -7444,3 +7485,40 @@ PROVEN in the code and in the game's own physics under Unicorn; not run in a gam
   whichever a game has, the ray goes on to the body. The battery's own tick does the same again a little later, which
   changes nothing: no solver runs in between.
 - **When.** Only in a step in which a bullet moves: on the 50 ms grid (0x321D29) and with one in the air.
+
+### 3.170 A thing that a mission has carried in both hands (patch 617)
+
+PROVEN in the game's code under Unicorn (`check_mission_thing_026g.py`); not run in a game.
+
+- **What it is.** The game's own battery, one in every mission's match: class 482 (patch 270's object and cook) stands
+  in a mission's rules list, its cook makes the one battery from the mode config's `victory_items_count`, and
+  `set_game_world_core` registers it as object 120 in every game. Its hands, its weight, its drop and its fall are the
+  game's; nothing new is drawn.
+- **The world.** After the respawn rule's bytes (the mission rule among them), 482's: one byte, whether it lies; its own
+  record (`victory_item_core::serialize`) if so; two bytes, the length of those. A carried one is in its carrier's own
+  state. `srp_validate::world::split_mission_thing` cuts it off.
+- **Who decides.** The mission's rule (patch 600) says where it is to be: nowhere, at a point, in a place's hands, or
+  where it fell from them. Each tick takes the battery one step towards that, from what the world holds: it is laid,
+  taken out of the world, put into the hands (the pending object, as a use does) or out of them (a switch to the gun),
+  and the rule hears that it was taken or has left them.
+- **What is off in a mission.** It cannot be taken by a press and has no prompt, there is no "bring it to your base",
+  no mark on its carrier, and no blow is swung with it (patch 143).
+
+### 3.171 A squad that begins again from its checkpoint (patch 600)
+
+PROVEN in the game's code under Unicorn (`check_mission_rule_026g.py`); not run in a game.
+
+- **What it is.** Two commands of the mission's rule (patch 600). A checkpoint moves where the players' lives begin, and
+  whoever of them lies or is dead begins one there. A restart makes the rule that of the match's first tick again, but
+  for the number of restarts, that row, what each lane has done and who is held.
+- **Where a player begins.** The mission's tables may lay a run of rows for players. The players share it in the order
+  of their places, from the row that the last checkpoint named. Without the run the game chooses the point, as before.
+- **What the game keeps beside the rule** ends in the tick of the restart, for every place, in the match or out of it:
+  - the mission's traps that lie, and the players' own (trap set clear 0x306820);
+  - every grenade that flies or is armed in a hand (grenade set clear 0x309E70, which is a blast's end without the
+    blast: a respawn calls neither), with its smoke: both particle instances (0x229D0) and a toxic cloud;
+  - dropped guns, in patch 85's records and in patch 425's notes of those who are out, or the next man of such a place
+    would bring the gun back;
+  - Sponge clouds.
+- **Lives.** A body's time of a life is voided: the server takes it out of the match in the same tick. Every player
+  begins a life, standing, lying or dead.

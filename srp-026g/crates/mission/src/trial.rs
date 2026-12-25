@@ -1,14 +1,20 @@
-//! A run of a mission by test players in the stand-in game.
+//! A run of a mission by test players in a match.
 
 use serde::{Deserialize, Serialize};
 
 use crate::names::{Asks, NameKind, all};
-use crate::words::TestResult;
+use crate::words::{PlayerWord, TestResult};
 use crate::{Name, Seconds, Whereabouts};
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Trial {
     pub humans: i64,
+    /// The difficulty it is played at, one that the mission offers.
+    pub level: Name,
+    /// Of whatever the match draws that the test does not name, and of its men's chances.
+    pub seed: u64,
+    /// The options of variants that it names: a variant and its option.
+    pub draws: Vec<(Name, Name)>,
     /// The stage it starts from; None: the first.
     pub from: Option<Name>,
     /// Done to the world at the start.
@@ -34,6 +40,11 @@ pub enum Hint {
         to: Name,
         avoid: Option<Name>,
     },
+    /// Walk there unseen: crouched, waiting for the gaps in the watch, and where there is room no nearer than 3 m to a
+    /// man. The run fails if anybody of a hostile side becomes more alert than he was as a sneak began.
+    Sneak {
+        to: Name,
+    },
     Use(Whereabouts),
     /// Fight that group until none is left.
     Clear(Name),
@@ -42,6 +53,12 @@ pub enum Hint {
     Start,
     /// Go back to the questions, in the open brief.
     Back,
+    /// Walk to him until the panel offers the word and say it; "follow" from afar too, with the call key. The run fails
+    /// if he is dead or a foe by then.
+    Tell {
+        character: Name,
+        word: PlayerWord,
+    },
 }
 
 /// Something to pick in an open talk or question.
@@ -56,12 +73,17 @@ pub enum Pick {
 pub struct Expect {
     pub result: Option<TestResult>,
     pub within: Option<Seconds>,
+    /// The players die so many times in all at the most; None: as often as they like.
+    pub deaths: Option<i64>,
 }
 
 impl Asks for Trial {
     fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
         let Trial {
             humans: _,
+            level,
+            seed: _,
+            draws,
             from,
             acts,
             posts,
@@ -69,6 +91,11 @@ impl Asks for Trial {
             stages,
             expect: _,
         } = self;
+        each(NameKind::Difficulty, level);
+        for (variant, option) in draws {
+            each(NameKind::Variant, variant);
+            each(NameKind::Option, option);
+        }
         all(NameKind::Stage, from, each);
         all(NameKind::Post, posts, each);
         all(NameKind::Route, routes, each);
@@ -99,6 +126,8 @@ impl Asks for Hint {
             Hint::Clear(group) => each(NameKind::Group, group),
             Hint::Answer(Pick::Topic(topic)) => each(NameKind::Topic, topic),
             Hint::Answer(Pick::Answer(answer)) => each(NameKind::Answer, answer),
+            Hint::Sneak { to } => each(NameKind::Point, to),
+            Hint::Tell { character, word: _ } => each(NameKind::Character, character),
             Hint::Start | Hint::Back => {}
         }
     }
