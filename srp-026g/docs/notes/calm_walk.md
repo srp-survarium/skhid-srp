@@ -101,6 +101,7 @@ The game's last step puts a man's hands and fingers on the places that his weapo
   | 11 to 15 | SR-3M 4.4 (2.0), Vector 5.3 (2.0), 80 m | AS Val 4.6 (1.7), 80 m |
   | 11 to 15 | P90 4.0 (1.8), 240 m | AK-12 3.9 (1.9), 240 m |
 
+  A gun that a look names (`gun=`) is never exchanged: it takes the rounds of its role's own gun, or the lobby refuses it.
 - **No man of a mission has a gun without a row.** A test goes through every role's kits (`outfit.rs`), and the lobby asks
   the same of each mission when it starts, with the game data that it has: it does not start with a mission whose look
   names such a gun (`gun=`) or could draw one.

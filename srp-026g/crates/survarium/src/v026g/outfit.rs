@@ -144,14 +144,15 @@ impl Outfit {
         let [new, upgrades] = [loadouts::new_kit(), loadouts::upgrades_on()];
         let mut items =
             loadouts::kit_items(equipment, self.role, 0, &clothes, new, upgrades, pockets);
-        let own = items.iter().find(|item| item.slot == WEAPON).expect("a kit has a gun").name;
-        if !Dictionary::shared().item_named(own).is_some_and(|gun| has_a_hold(gun.dict_id)) {
-            take(&mut items, in_place_of(own, equipment.tier));
-        }
         if let Some(OwnGun(name)) = self.gun {
-            // The upgrades are of the gun that he leaves behind.
+            // It takes the rounds of his role's gun. The upgrades are of the gun that he leaves behind.
             let gun = items.iter_mut().filter(|item| item.slot == WEAPON);
             gun.for_each(|gun| (gun.name, gun.mods) = (name, &[]));
+        } else {
+            let own = items.iter().find(|item| item.slot == WEAPON).expect("a kit has a gun").name;
+            if !Dictionary::shared().item_named(own).is_some_and(|gun| has_a_hold(gun.dict_id)) {
+                take(&mut items, in_place_of(own, equipment.tier));
+            }
         }
         match self.grenades {
             Some(true) => give_grenades(&mut items),
@@ -279,7 +280,7 @@ mod tests {
         for (kits, (role, tier)) in
             [RusherKits::owners(), RusherKits::default()].into_iter().flat_map(|kits| roles_and_tiers().map(move |man| (kits, man)))
         {
-            let gun = held(&with_own(role, &[]).profile("Scar", 1, tier, kits), GUN).expect("a bot has a gun");
+            let gun = held(&bot_profile(1, 1, role, BotEquipment::of(tier, kits)), GUN).expect("a bot has a gun");
             let man = Outfit { tier: GearTier::Always(tier), ..with_the_gun(role, gun) };
             assert!(man.can_load_its_gun(kits), "{role} {tier} {gun}");
         }
@@ -351,6 +352,17 @@ mod tests {
         }
         assert_eq!(arms(BotRole::Rusher, BotTier::High, RusherKit::Pistol), ak_12);
         assert_eq!(in_place_of("fn_p90", BotTier::High).0, "ak_12");
+    }
+
+    /// The PP-2000 of his role is exchanged with its rounds, and the Vityaz takes the PP-2000's.
+    #[test]
+    fn a_gun_of_his_own_has_the_rounds_of_his_role_and_not_of_the_exchange() {
+        let man = Outfit { tier: GearTier::Always(BotTier::Mid), ..with_the_gun(BotRole::Flanker, "vityaz") };
+        assert!(man.can_load_its_gun(RusherKits::default()));
+        let his_roles = bot_profile(1, 1, BotRole::Flanker, BotEquipment::of(BotTier::Mid, RusherKits::default()));
+        let rounds = |who: &MatchProfile| held(who, usize::from(ROUNDS));
+        assert_eq!(rounds(&man.worn_by_scar(BotTier::Mid)), rounds(&his_roles));
+        assert_eq!(man.guns_without_a_hold(RusherKits::default()).next(), None);
     }
 
     #[test]
