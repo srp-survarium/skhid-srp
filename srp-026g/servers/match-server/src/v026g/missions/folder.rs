@@ -263,7 +263,7 @@ fn check(mission: &Mission) -> Result<(), Refused> {
 }
 
 /// Every match that the mission offers, with its level and the number of its players.
-pub(super) fn matches_of(mission: &Mission) -> impl Iterator<Item = (&Name, u8, ForMatch)> {
+fn matches_of(mission: &Mission) -> impl Iterator<Item = (&Name, u8, ForMatch)> {
     let Humans { least, most } = mission.head.humans;
     let players = (least..=most).map(|players| u8::try_from(players).unwrap_or(u8::MAX));
     let levels = mission.head.difficulties.iter();

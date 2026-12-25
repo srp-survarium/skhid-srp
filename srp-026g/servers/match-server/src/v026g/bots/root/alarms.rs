@@ -54,6 +54,11 @@ impl Bots {
         })
     }
 
+    /// Whether the group of the bot at `place` has been told of an enemy, and is not through with him at `now` of the match's clock.
+    pub(crate) fn is_raised(&self, place: Place, now: u32) -> bool {
+        self.watch_of(place).is_some_and(|(_, watch)| watch.is_raised(now))
+    }
+
     /// Whether the man of a group at `place` knows of no trouble: he is calm if he lives, and his group does not stand on guard.
     /// None: he is no man of a group on watch.
     pub(crate) fn is_at_ease(&self, place: Place, now: u32) -> Option<bool> {

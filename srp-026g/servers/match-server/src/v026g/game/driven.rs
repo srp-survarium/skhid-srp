@@ -1764,6 +1764,7 @@ impl Game {
             }
             self.let_people_in(entry_now);
             self.tell_who_is_calm(entry_now);
+            self.call_men_out(entry_now);
             self.post_guards(entry_now);
             self.sound_struck_bells(entry_now);
             self.make_roll_calls(entry_now);

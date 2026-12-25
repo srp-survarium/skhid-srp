@@ -28,8 +28,8 @@ use mission_run::run::Plan;
 use mission_run::watch::ToldAFriend;
 use mission_run::word::{Friend, FriendWord, Orders};
 use crate::v026g::missions::{
-    APART, Asked, Bodies, Calm, CalmHappens, CalmLook, Entry, Field, Footing, Guards, MenInPlaces, News, OnGuard, Posts, Presence, ReliefLook, Reliefs, Radio, RollCalls,
-    Said, Stands, Wave, BotNumbers, bots, comes_to, goes_to, laid_at_the_start, life_at, pairs, posts_at_start, sound_of_bell, spots, starts_at,
+    APART, Asked, Bodies, Calm, CalmHappens, CalmLook, Entry, Field, Footing, Guards, InsideLook, MenInPlaces, News, OnGuard, Posts, Presence, ReliefLook, Reliefs, Radio, RollCalls,
+    Said, Stands, Wave, BotNumbers, bots, comes_to, goes_to, laid_at_the_start, life_at, pairs, posts_at_start, sound_of_bell, spots, starts_at, who_wakes,
 };
 use crate::v026g::registry::Formed;
 use crate::v026g::shown::{Body, Shown};
@@ -40,6 +40,11 @@ const AT_POST_M: f32 = 1.5;
 const MEET_M: f32 = 3.5;
 /// And no higher or lower than this: there, and at a spot of his own.
 const MEET_HEIGHT_M: f32 = 2.0;
+
+/// Whether a man whose feet are here has come so near to a place, on its floor.
+fn is_near(feet: Vec3, place: Vec3, metres: f32) -> bool {
+    feet.distance_xz(place) <= metres && (feet.y - place.y).abs() <= MEET_HEIGHT_M
+}
 
 /// The people of a mission, each told by his place in its list ([`::mission::cast::Cast::men`]).
 pub(super) struct People {
@@ -246,7 +251,7 @@ impl People {
                 Presence::Dead => true,
                 Presence::Alive => {
                     let shown = view.places.get(place).zip(stands_at[man]).filter(|(shown, _)| shown.alive);
-                    bodies.has_body(man) && shown.is_some_and(|(shown, post)| shown.feet.distance_xz(post) <= AT_POST_M)
+                    bodies.has_body(man) && shown.is_some_and(|(shown, post)| is_near(shown.feet, post, AT_POST_M))
                 }
                 Presence::Awaited | Presence::Coming | Presence::NeverCame => false,
             }
@@ -380,7 +385,8 @@ impl People {
     }
 
     /// What this man does from his entry at the point `entry` on while nothing is wrong. The story's word comes first, then his place
-    /// on guard, then the life of his group and his own line. Whoever has no place at all goes off the entry, so that the next one can come in.
+    /// on guard, then the life of his group and his own line. Whoever has no place at all goes off the entry, so that the next one can come in,
+    /// and looks the way that the entry does.
     fn duty(&mut self, man: usize, entry: &Name) -> Duty {
         let world = self.sight.map();
         let map = &self.mission.map;
@@ -422,7 +428,7 @@ impl People {
             let his_point = sent_to.or_else(|| starts_at(&men[man]));
             let point = his_point.map(|point| bots::at(map, point));
             let near = point.unwrap_or_else(|| bots::at(map, entry));
-            let looks = his_point.and_then(|point| bots::ahead(map, point));
+            let looks = bots::ahead(map, his_point.unwrap_or(entry));
             Duty::Post(Post { at: self.free_spot(world.as_deref(), man, point, near), looks: looks.into_iter().collect() })
         });
         self.standing.stands_at[man] = match &duty {
@@ -494,14 +500,13 @@ impl People {
         let has_come = |one: usize, other: usize, site: &Name, post: &Name| {
             let Some(here) = feet(one) else { return false };
             if let Some(spot) = stands_at[one] {
-                return here.distance_xz(spot) <= AT_POST_M && (here.y - spot.y).abs() <= MEET_HEIGHT_M;
+                return is_near(here, spot, AT_POST_M);
             }
-            let is_near = |there: Vec3| here.distance_xz(there) <= MEET_M && (here.y - there.y).abs() <= MEET_HEIGHT_M;
             if let Some(there) = feet(other).filter(|_| is_alive(other)) {
-                return is_near(there);
+                return is_near(here, there, MEET_M);
             }
             let post = mission.map.sites[site].posts.iter().find(|one| one.name == *post);
-            post.is_some_and(|post| bots::stops_of(&mission.map, post).any(is_near))
+            post.is_some_and(|post| bots::stops_of(&mission.map, post).any(|stop| is_near(here, stop, MEET_M)))
         };
         let look = ReliefLook { at: at.duration(), is_at_ease: &is_at_ease, is_alive: &is_alive, has_come: &has_come };
         reliefs.look(&look, holders)
@@ -511,6 +516,23 @@ impl People {
     fn relieved_from(&self, man: usize) -> Option<StoryTime> {
         let from = self.standing.reliefs.as_ref()?.takes_part(man, &self.standing.holders)?;
         Some(StoryTime(u32::try_from(from.as_millis()).unwrap_or(u32::MAX)))
+    }
+
+    /// Whoever sleeps inside and is needed, by what the bots know at `now` of the match's clock, comes in where his site's people do. `at`:
+    /// that time as the story counts it.
+    fn call_out(&mut self, bots: &Bots, now: u32, at: StoryTime, match_id: u32) {
+        let Self { mission, men, standing: Standing { bodies, orders, .. }, .. } = self;
+        let by_his_group = |man: usize, asked: &dyn Fn(usize) -> bool| men.place_of(man).is_some_and(asked);
+        let look = InsideLook {
+            is_ordered: &|man| orders[man].order().is_some(),
+            fights: &|man| by_his_group(man, &|place| bots.is_raised(place, now)),
+            stays_on_guard: &|man| by_his_group(man, &|place| bots.has_settled_on_guard(place, now)),
+        };
+        let all = mission.cast.men();
+        for (man, why) in who_wakes(mission, bodies, &look) {
+            log::info!("Match {match_id:#x}: the mission's man {man} comes out from inside at {now} ms: {why}");
+            bodies.call_out(man, comes_to(mission, &all[man], None).to_vec(), at);
+        }
     }
 
     /// The groups that have settled on guard for the rest of the run take their places. Gives the men of those whose places have changed,
@@ -525,7 +547,8 @@ impl People {
             if !place_of(group[0].0).is_some_and(|place| bots.has_settled_on_guard(place, now)) {
                 continue;
             }
-            let is_there = |&man: &usize| self.is_free(man) && place_of(man).is_some_and(|place| bots.is_counted_on(place) == Some(true));
+            let is_awake = |man: usize| self.standing.bodies.asleep().all(|sleeper| sleeper != man);
+            let is_there = |&man: &usize| self.is_free(man) && is_awake(man) && place_of(man).is_some_and(|place| bots.is_counted_on(place) == Some(true));
             let there: Vec<usize> = numbers().filter(is_there).collect();
             let Standing { guards, holders, .. } = &mut self.standing;
             let Some(moved) = guards.take_places(&mission, holders, group[0].1.group, there) else {
@@ -766,6 +789,16 @@ impl Game {
                 }
             }
         });
+    }
+
+    /// Whoever of a mission's people sleeps inside comes out if he is needed.
+    pub(super) fn call_men_out(&mut self, now: Instant) {
+        let now = self.clock(now);
+        let (people, story) = self.own.people_and_story();
+        let (Some(people), Some(story), Some(walkers)) = (people, story, self.walkers.as_ref()) else {
+            return;
+        };
+        people.call_out(&walkers.bots, now, story.clock().at(now), self.id);
     }
 
     /// A bell of a mission's site is struck: the games let it ring from where it hangs, and the log says when on the match's clock.
