@@ -38,6 +38,8 @@ fn player(place: u32, loadout: &loadouts::Loadout) -> MatchPlayer {
         ),
         bot: false,
         driven: false,
+        language: None,
+        called: Default::default(),
     }
 }
 

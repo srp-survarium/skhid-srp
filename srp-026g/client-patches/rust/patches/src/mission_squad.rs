@@ -82,9 +82,15 @@ fn member(player: &Player<'_>, looked_at: impl FnOnce() -> Option<Place>) -> Mem
     Member::Alive(Alive {
         hit_dead: player.hit_dead(),
         feet: player.feet(),
+        ahead: level(player.view().look),
         uses: player.holds_use().then(looked_at).flatten(),
         medkit: player.inventory().is_some_and(|pockets| pockets.has_medicine(&MEDKITS)),
     })
+}
+
+/// The level part of a view: which way he faces.
+fn level([x, _, z]: [f32; 3]) -> [f32; 2] {
+    [x, z]
 }
 
 /// Which of the fallen `player` looks at most exactly, `clear` of the map between them. Each of `fallen` with where

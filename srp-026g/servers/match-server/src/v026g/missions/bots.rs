@@ -216,7 +216,7 @@ pub(crate) fn lead(mission: &Mission, man: usize, route: &Name, led: &Led, told:
             Some(How::Quiet) => bots::How::Quiet,
         },
         // Whom he would wait for he is not to leave behind either.
-        keeps: bots::Keeps { ahead_m: metres(his.ahead, usual.ahead_m).min(wait_beyond_m), wait_beyond_m },
+        keeps: bots::Keeps::new(metres(his.ahead, usual.ahead_m), wait_beyond_m),
         told,
     }
 }

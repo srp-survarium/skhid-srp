@@ -4,12 +4,15 @@ package survarium.mission
    import flash.text.TextField;
 
    // Where captions stand, low in the middle: a speaker's name and his words. One at a time: a newer
-   // one replaces the one before it.
+   // one replaces the one before it. In a short scene they stand in its lower bar, which is their ground.
    public class MissionCaption extends Sprite
    {
       private static const WORDS_SIZE:Number = 33;
       // The name's field reaches so far into the words' (their margins).
       private static const OVERLAP:Number = 5;
+      // In a scene's bar the name is a little smaller and stands closer to the words.
+      private static const BAR_SPEAKER:Number = 22;
+      private static const BAR_OVERLAP:Number = 7;
 
       // The words' foot over the screen's; over the open chat's lines while one types.
       private static const FOOT:Number = 118;
@@ -34,10 +37,13 @@ package survarium.mission
       private var _screenHeight:Number = 0;
       // What else stands where the captions do has its top here, and the caption stands over it; NaN: nothing.
       private var _floor:Number = NaN;
+      // The height of the scene's bar the caption stands in; NaN: it stands over the match.
+      private var _bar:Number = NaN;
 
-      public function MissionCaption(letters:MissionLetters)
+      // `inBar`: the caption of a short scene's lower bar, whose height `bar` then says.
+      public function MissionCaption(letters:MissionLetters, inBar:Boolean = false)
       {
-         _speaker = new MissionSpeaker(letters);
+         _speaker = new MissionSpeaker(letters,inBar ? BAR_SPEAKER : MissionSpeaker.SIZE);
          _words = letters.field(WORDS_SIZE,MissionLetters.WHITE);
          _ground.alpha = GROUND_ALPHA;
          visible = false;
@@ -81,6 +87,13 @@ package survarium.mission
          }
       }
 
+      public function set bar(high:Number) : void
+      {
+         _bar = high;
+         _ground.visible = false;
+         lay();
+      }
+
       public function set overChat(value:Boolean) : void
       {
          _overChat = value;
@@ -114,15 +127,29 @@ package survarium.mission
 
       private function lay() : void
       {
-         var foot:Number = this.foot;
          MissionLetters.fill(_words,_words.text,Math.min(WIDEST,_screenWidth * SHARE_OF_SCREEN));
          MissionLetters.balance(_words);
          MissionLetters.centre(_words,_screenWidth / 2);
-         _words.y = Math.round(foot - _words.height);
          _speaker.x = Math.round(_screenWidth / 2);
+         if(!isNaN(_bar))
+         {
+            layInBar();
+            return;
+         }
+         var foot:Number = this.foot;
+         _words.y = Math.round(foot - _words.height);
          _speaker.y = Math.round(_words.y - _speaker.lineHeight + OVERLAP);
          _ground.cover((_screenWidth - _words.textWidth) / 2 - GROUND_SIDE,_speaker.y - GROUND_ABOVE,
             _words.textWidth + 2 * GROUND_SIDE,foot - _speaker.y + GROUND_ABOVE + GROUND_BELOW);
+      }
+
+      // Name and words in the middle of the bar, a little over it.
+      private function layInBar() : void
+      {
+         var toWords:Number = _speaker.lineHeight - BAR_OVERLAP;
+         var top:Number = _screenHeight - _bar + Math.max(3,(_bar - toWords - _words.height) / 2 - 2);
+         _speaker.y = Math.round(top);
+         _words.y = Math.round(top + toWords);
       }
    }
 }

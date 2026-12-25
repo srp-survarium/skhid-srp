@@ -11166,7 +11166,7 @@ match is touched, and no world is: `simulation_changes.tsv` has no row. Checked:
 The match server holds a mission's players and says what they see: a shot of the match's tables, black, or their own
 picture. Each game draws the camera of the shot for itself and takes the held player's keys; nobody is hurt meanwhile.
 `rust/patches/src/mission_scene.toml` binds the frame after the simulation's move, the drawn camera, the input builder's
-end and the icons' update. The black and the bars are the HUD movie's, which has no part for them yet. No other match is
+end and the icons' update. The black, the bars, the caption and the line to skip are the HUD movie's ([the note](../docs/notes/mission_panel.md)). No other match is
 touched. Checked: `tools/check mission-rule` (`check_mission_scene_026g.py`, Unicorn). Not seen in a game. See
 [the note](../docs/notes/client_patch.md#3169-the-camera-of-a-missions-short-scene-patch-616).
 

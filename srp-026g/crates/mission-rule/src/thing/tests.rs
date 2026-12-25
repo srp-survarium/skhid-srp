@@ -15,7 +15,10 @@ fn point(n: u16) -> ThingTo {
 }
 
 fn hands() -> ThingTo {
-    ThingTo::Hands(place(CARRIER))
+    ThingTo::Hands {
+        place: place(CARRIER),
+        strikes: false,
+    }
 }
 
 fn moved(to: ThingTo, turn: bool) -> Command {
@@ -187,4 +190,18 @@ fn the_world_holds_all_of_it_and_nothing_else() {
     ] {
         assert_eq!(Thing::decode(bytes), None, "{bytes:?}");
     }
+}
+
+#[test]
+fn it_strikes_only_in_the_hands_that_were_given_it_to_strike_with() {
+    let armed = ThingTo::Hands {
+        place: place(CARRIER),
+        strikes: true,
+    };
+    assert!(!after(&[moved(hands(), false)]).thing_strikes());
+    let mut state = after(&[moved(armed, false)]);
+    assert!(state.thing_strikes());
+    assert_eq!(Thing::decode(state.thing.encode()), Some(state.thing));
+    state.lets_go(place(CARRIER));
+    assert!(!state.thing_strikes(), "it has left his hands");
 }

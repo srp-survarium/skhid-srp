@@ -4507,6 +4507,9 @@ st_srp_hud_perf_worst	Worst in %3$s s: %1$s FPS, frame %2$s ms
 st_srp_hud_radio	Radio
 st_srp_hud_renaissance_faction	The Renaissance Army
 st_srp_hud_scavengers_faction	Scavengers
+st_srp_hud_scene_skip	Hold %1$s to skip
+st_srp_hud_scene_skip_vote	Skip: %1$s of %2$s.  Hold %3$s
+st_srp_hud_scene_skipped	Skip: %1$s of %2$s
 st_srp_hud_seconds	s
 st_srp_hud_stash_found	Stash found: %1$s of %2$s
 st_srp_hud_stash_search	Search the stash
@@ -4535,6 +4538,7 @@ st_srp_hud_use_nokit	No medkit
 st_srp_hud_use_open	Open ({USE})
 st_srp_hud_use_own	%1$s ({USE})
 st_srp_hud_use_progress	Progress: %1$s%
+st_srp_hud_use_put	Put down ({USE})
 st_srp_hud_use_repair	Repair ({USE})
 st_srp_hud_use_take	Take ({USE})
 st_srp_hud_use_talk	Talk ({USE})

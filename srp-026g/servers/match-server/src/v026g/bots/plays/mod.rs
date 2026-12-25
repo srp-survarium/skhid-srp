@@ -34,6 +34,7 @@ mod bring;
 mod buddy;
 pub(super) mod capture;
 pub(super) mod carry;
+mod along_the_way;
 pub(super) mod clear_first;
 pub(super) mod collect;
 pub(super) mod contest;
