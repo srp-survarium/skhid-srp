@@ -74,3 +74,21 @@ fn a_goal_whose_thing_only_its_tasks_text_tells_of_says_to_read_it() {
     assert_eq!(goal_of("    text \"It lies under the tree.\"\n"), "G 0 - - h|Find it.");
     assert_eq!(goal_of(""), "G 0 - -|Find it.", "nothing to read");
 }
+
+#[test]
+fn what_is_found_has_a_pin_or_a_circle_as_its_line_says_until_it_is_taken() {
+    let things = "thing latch key at=\"bridge\" title=\"A latch key\" shown=exact\n\
+                  thing note key at=\"bridge\" title=\"A note\" shown=area within=10\n\
+                  thing spare key at=\"bridge\" title=\"A spare key\"";
+    let mut play = Play::of(&Bell { things, ..Bell::default() });
+    let told = |play: &Play| {
+        let offered = BTreeMap::new();
+        let things = BTreeMap::new();
+        let moment = Moment { things: &things, ..moment(play, &Nobody, &offered) };
+        [pins_line(None, moment), circles_line(moment)]
+    };
+    assert_eq!(told(&play), ["I 500,0,0|", "O 500,200,1000|"]);
+    let spot = Spot::Thing(name("latch"));
+    play.happens(Duration::from_secs(3), Happening::Use { spot, hold: Some(Seconds(3.0)) });
+    assert_eq!(told(&play), ["I -|", "O 500,200,1000|"]);
+}

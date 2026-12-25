@@ -35,6 +35,9 @@ pub enum SceneryKind {
     SpecksAfar,
     /// The same over a thing that is somewhere in a marked area: seen only from near, so that a search ends.
     SpecksNear,
+    /// The same as [`SceneryKind::SpecksAfar`] over the thing that is carried: they stand where it lies, wherever it
+    /// has come to lie in the game's world, and nowhere while somebody has it. The row's point is where it begins.
+    SpecksOnCarried,
 }
 
 /// The box in which the hits on a thing are counted: it stands on the row's point, turned by the point's heading, its
@@ -49,7 +52,7 @@ pub struct HitBox {
 
 impl SceneryKind {
     /// All of them, in the order of their numbers.
-    pub const ALL: [SceneryKind; 10] = [
+    pub const ALL: [SceneryKind; 11] = [
         SceneryKind::Papers,
         SceneryKind::Pass,
         SceneryKind::Key,
@@ -57,6 +60,7 @@ impl SceneryKind {
         SceneryKind::Radio,
         SceneryKind::SpecksAfar,
         SceneryKind::SpecksNear,
+        SceneryKind::SpecksOnCarried,
         SceneryKind::Lamp,
         SceneryKind::Fire,
         SceneryKind::Smoke,
@@ -84,6 +88,7 @@ impl SceneryKind {
             | SceneryKind::Key
             | SceneryKind::SpecksAfar
             | SceneryKind::SpecksNear
+            | SceneryKind::SpecksOnCarried
             | SceneryKind::Lamp
             | SceneryKind::Fire
             | SceneryKind::Smoke => None,
@@ -102,7 +107,7 @@ impl SceneryKind {
             | SceneryKind::Lamp
             | SceneryKind::Fire
             | SceneryKind::Smoke => None
-            SceneryKind::SpecksAfar => Some(15.0),
+            SceneryKind::SpecksAfar | SceneryKind::SpecksOnCarried => Some(15.0),
             SceneryKind::SpecksNear => Some(5.0),
         }
     }
@@ -119,6 +124,8 @@ impl SceneryKind {
             SceneryKind::Lamp => 8,
             SceneryKind::Fire => 9,
             SceneryKind::Smoke => 10,
+            // 8 to 10 are the lamps', fires' and smokes'.
+            SceneryKind::SpecksOnCarried => 11,
         }
     }
 

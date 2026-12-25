@@ -42,7 +42,7 @@ CLEANUPS = {ADD_MODEL: 16, REMOVE_MODEL: 8, UPDATE_MODEL: 16, PLAY_PARTICLE: 28,
             EMIT_POINT: 8, SET_POSITION: 4, PLAY_VOICE: 12, FREE_VOICE: 0}
 MODEL_CLASS, MODELS = 15, "props/mission/"
 FLAME, SMOKE, CRACKLE = "fx/lights/bonfire", "fx/explosions/smoke_grenade", "scapes/lobby/fire"
-EFFECT_CLASSES = {FLAME: 61, SMOKE: 61, CRACKLE: 257, "fx/artifacts/wood_shain": 61}
+EFFECT_CLASSES = {FLAME: 61, SMOKE: 61, CRACKLE: 257, "fx/mission/find_glow": 61}
 LOOPED = 1
 SOUND_SCENE_FIELD, SOUND_WORLD_FIELD, LOGIC_USER_FIELD = 0x94, 0x5350, 0xB0
 REFERENCES, PROXY_REFERENCES = 0xD0, 0x28
@@ -54,7 +54,7 @@ RESULTS, FUNCTION = squad.SCRATCH + 0x3000, squad.SCRATCH + 0x3400
 OURS, OURS_SIZE = 0x37000000, 0x300000     # the game, its renderers and the models
 PAPERS, PASS, KEY, SPECKS_AFAR, SPECKS_NEAR, STARTS_SECOND = 1, 2, 3, 6, 7, 0x80
 LAMP, FIRE, SMOKES = 8, 9, 10
-SPECKS = "fx/artifacts/wood_shain"
+SPECKS = "fx/mission/find_glow"
 # camera.viewed, the instruction after the view's update in update_camera: EBX the camera's player
 VIEWED, VIEWED_END = 0x1F3650, 0x1F3656
 CAMERA_HANDLER, HANDLER_VIEW, TRANSFORM = 0xF470, 0x48, 0x40C

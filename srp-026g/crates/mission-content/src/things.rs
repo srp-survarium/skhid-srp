@@ -120,14 +120,15 @@ fn key(reader: &mut Reader, line: Given) -> Option<Find> {
 
 /// What a document and a key have alike.
 fn named(reader: &mut Reader, line: Given) -> Option<Named> {
-    let unbuilt = ["within", "carriers", "hands", "strike", "deliver", "copies", "together"];
+    let unbuilt = ["carriers", "hands", "strike", "deliver", "copies", "together"];
     reader.not_yet_values(line, &unbuilt);
     let Some(title) = line.at_most_one("title") else {
         reader.fault(Fault::new(line.node.line, Unfit::NoTitle));
         return None;
     };
     let shown = line.at_most_one("shown");
-    Some(Named { title, model: line.at_most_one("model"), task: line.at_most_one("task"), shown })
+    let within = line.at_most_one("within");
+    Some(Named { title, model: line.at_most_one("model"), task: line.at_most_one("task"), shown, within })
 }
 
 fn found(line: Given, what: Found) -> Find {

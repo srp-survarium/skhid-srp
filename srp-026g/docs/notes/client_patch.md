@@ -7604,10 +7604,15 @@ PROVEN in the code, run under Unicorn (`check_mission_scenery_026g.py`). Not see
   whole when the row is turned again. A lamp that a bullet broke stays broken. The lit glass of the game's kerosene
   lantern is a model of its own and there is no unlit one, so a switched-off lantern shows its frame without glass.
 - **Specks over a thing.** A thing that the players are told of (`shown=exact` or `area`) has a row more, of a kind
-  with nothing to it but light: the artefact's idle particle `fx/artifacts/wood_shain`, 0.1 m over the thing's foot. The
+  with nothing to it but light: `fx/mission/find_glow` (pack `mission-glow`, a soft yellow copy of the lying
+  artefact's idle particle, `scripts/mission-glow/make_pack.py`), 0.1 m over the thing's foot. The
   patch keeps the eye of the frame's view (`camera.viewed`) and plays the particle only within 15 m (`exact`) or 5 m
   (`area`), a metre more before it stops it again. The match server turns the row away when the thing is taken, and
   while the task that the thing names is not open.
+- **Specks on the carried thing.** The same for a carried thing with `shown=exact`, a row of its own kind: the patch
+  plays it where the thing lies in this game's world (`mission_thing::lies_at`), moves it as the thing falls or rolls,
+  and stops it while somebody has it. The match server turns the row away once the thing is put down for good, and while
+  its task is not open. So a game that comes back, and every game after a restart, shows the same.
 
 ### 3.174 A blast of a mission (patch 618)
 

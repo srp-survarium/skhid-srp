@@ -1784,10 +1784,11 @@ impl Game {
         people.call_out(&walkers.bots, now, story.clock().at(now), self.id);
     }
 
-    /// The games are told which things that lay to be found have been taken, or lie again.
-    pub(super) fn show_found(&mut self, story: &Story, now: Instant) {
+    /// The games are told which of the rows over things that are looked for are gone, or are there again.
+    pub(super) fn show_sought(&mut self, story: &Story, now: Instant) {
         self.with_people(|game, people| {
-            for command in people.lying_things.turns(story.finds()) {
+            let things = people.things();
+            for command in people.lying_things.turns(story.sought(&things)) {
                 game.command(people, command, now);
             }
         });

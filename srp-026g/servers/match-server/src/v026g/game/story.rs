@@ -28,6 +28,7 @@ use crate::v026g::missions::shots::{self, Meant};
 use crate::v026g::missions::{Presence, run_of};
 use mission_run::doors::DoorNow;
 use mission_run::blame::Fire;
+use mission_run::carried::{ThingAt, Things};
 use mission_run::in_play::{Due, InPlay, Kept};
 use mission_run::run::Camera;
 use crate::v026g::missions::observer::{Observer, Reckoning};
@@ -321,14 +322,22 @@ impl Story {
         })
     }
 
-    /// The mission's finds as they stand. None of them unless the story runs.
-    pub(super) fn finds(&self) -> impl Iterator<Item = Sought<'_>> {
+    /// What the mission's world shows until it is found or put down for good, as it stands: its finds, and its carried
+    /// things as `things` has them. Nothing unless the story runs.
+    pub(super) fn sought<'a>(&'a self, things: &'a Things) -> impl Iterator<Item = Sought<'a>> {
         let play = match &self.course {
             Course::Runs { play, .. } => Some(play),
             Course::Waits | Course::Ended { .. } => None,
         };
-        play.into_iter().flat_map(|play| {
-            play.finds().map(|(name, find, is_found)| Sought { name, is_found, is_asked_for: play.is_asked_for(find) })
+        play.into_iter().flat_map(move |play| {
+            let finds = play.finds().map(|(name, find, is_found)| {
+                Sought { name, is_done: is_found, is_asked_for: play.is_asked_for(find) }
+            });
+            let carried = things.iter().map(|(name, &at)| {
+                let is_done = matches!(at, ThingAt::Delivered { .. });
+                Sought { name, is_done, is_asked_for: play.is_carried_asked_for(name) }
+            });
+            finds.chain(carried)
         })
     }
 
@@ -494,7 +503,7 @@ impl Game {
                             story.door_opened(door, by);
                         }
                         game.call_off_the_wrecking(|target| story.is_destroyed(target));
-                        game.show_found(story, now);
+                        game.show_sought(story, now);
                         game.show_effects(story, now);
                         game.show_destroyed(|target| story.is_destroyed(target), now);
                         game.spare_the_things(|target| story.is_destroyed(target));
