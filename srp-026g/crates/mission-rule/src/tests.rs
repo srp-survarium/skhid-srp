@@ -724,7 +724,7 @@ fn a_motion_is_played_once_and_ends_by_itself_or_with_the_next() {
 #[test]
 fn a_free_hand_is_called_back_before_the_motions_last_clip_ends() {
     let part = |slot, ms| Part { clip: ClipSlot::new(slot).unwrap(), ms };
-    let free = |played| Motion { during: During::Stands, left: LeftHand::Free, played };
+    let free = |played| Motion { left: LeftHand::Free, played, ..Motion::default() };
     let once = free(Played::Once(part(0, 2_000)));
     let held = ClipSlot::new(2).unwrap();
     let held = free(Played::Held { into: Some(part(1, 1_000)), held, out: Some(part(3, 800)) });
