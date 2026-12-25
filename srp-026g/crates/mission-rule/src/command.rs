@@ -5,7 +5,7 @@ use core::iter::once;
 use match_place::Place;
 
 use crate::held::View;
-use crate::motions::MotionRow;
+use crate::motions::{MOTIONS, MotionRow};
 use crate::thing::{Moved, ThingTo};
 use crate::doors::DoorWord;
 use crate::voices::{Speaker, Take, Utterance, VoiceKind};
@@ -319,8 +319,11 @@ const _: () = assert!(DOORS as u32 <= 1 << DOOR_ROW_BITS);
 /// Of a command about the thing, below what it names.
 const TURN_BITS: u32 = 1;
 const NTH_BITS: u32 = u8::BITS;
+/// The bits of a motion's number in a command about two bodies, which has to be as short as the longest command.
+const MOTION_BITS: u32 = 7;
+const _: () = assert!(MOTIONS < 1 << MOTION_BITS);
 /// The bits of a command about two bodies: both places below both motions.
-pub(crate) const PAIR_BITS: u32 = 2 * (PLACE_BITS + u8::BITS);
+pub(crate) const PAIR_BITS: u32 = 2 * (PLACE_BITS + MOTION_BITS);
 /// The bits of a restart.
 pub(crate) const RESTART_BITS: u32 = NTH_BITS + PointRow::BITS;
 
@@ -441,7 +444,7 @@ impl Command {
             }
             Command::Pair { places: [first, second], motions: [one, other] } => {
                 let places = u32::from(first.get()) | u32::from(second.get()) << PLACE_BITS;
-                let motions = u32::from(MotionRow::number(Some(one))) | u32::from(MotionRow::number(Some(other))) << u8::BITS;
+                let motions = u32::from(MotionRow::number(Some(one))) | u32::from(MotionRow::number(Some(other))) << MOTION_BITS;
                 (Code::Pair, Payload(places | motions << (2 * PLACE_BITS)))
             }
             Command::Stow { place, stowed } => {
@@ -507,7 +510,7 @@ impl Command {
             Code::Pair => {
                 let second = Place::new(((bits >> PLACE_BITS) & ((1 << PLACE_BITS) - 1)) as u8)?;
                 let motions = bits >> (2 * PLACE_BITS);
-                let [one, other] = [motions, motions >> u8::BITS].map(|number| MotionRow::of_number(number as u8));
+                let [one, other] = [motions, motions >> MOTION_BITS].map(|number| MotionRow::of_number((number & ((1 << MOTION_BITS) - 1)) as u8));
                 let places = [place?, second];
                 (places[0] != second).then_some(Command::Pair { places, motions: [one?, other?] })
             }
