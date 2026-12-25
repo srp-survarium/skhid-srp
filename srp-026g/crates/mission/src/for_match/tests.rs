@@ -167,8 +167,8 @@ fn a_wave_behind_an_if_brings_its_men_too() {
     let men = mission.cast.men();
     let waves: Vec<u16> = men.iter().filter_map(|man| man.wave).collect();
     let numbered: BTreeSet<u16> = waves.iter().copied().collect();
-    // Four of the stage's own wave and one of each other.
-    assert_eq!((numbered, waves.len()), ((0..5).collect(), 8));
+    // Four of the stage's own wave and one of each other: the talk's, the encounter's and the three of the branches.
+    assert_eq!((numbered, waves.len()), ((0..6).collect(), 9));
 }
 
 #[test]
