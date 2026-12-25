@@ -305,6 +305,11 @@ fn a_value_that_is_not_of_its_kind_is_refused() {
 }
 
 #[test]
+fn a_mission_asks_for_no_more_restarts_than_a_match_counts() {
+    assert_eq!(said("restarts 2", "restarts 256"), ["mission.kdl:9: restarts 256: none to 255"]);
+}
+
+#[test]
 fn a_mission_has_one_to_three_players_and_facts_inside_their_ranges() {
     for (least, most) in [(0, 3), (3, 1), (1, 4)] {
         let message =

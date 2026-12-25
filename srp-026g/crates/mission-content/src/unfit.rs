@@ -8,6 +8,8 @@ use mission::{Fact, Humans, Name};
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Unfit {
     Humans(Humans),
+    /// Fewer restarts than none, or more than a match counts.
+    Restarts(i64),
     FactBounds(Fact),
     FactStart(Fact),
     /// The option does not give an alias that another option of its variant gives.
@@ -114,6 +116,9 @@ impl fmt::Display for Unfit {
                     f,
                     "humans {least} {most}: one to three players, the least first"
                 )
+            }
+            Unfit::Restarts(restarts) => {
+                write!(f, "restarts {restarts}: none to 255")
             }
             Unfit::FactBounds(Fact { name, min, max, .. }) => {
                 write!(

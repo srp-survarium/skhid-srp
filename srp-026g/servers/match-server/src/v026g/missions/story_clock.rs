@@ -90,7 +90,6 @@ impl StoryClock {
     }
 
     /// The story's time is `to` again at this time of the match, as after a restart. A held one stays held.
-    #[cfg_attr(not(test), expect(dead_code, reason = "a restart from a checkpoint sets it back"))]
     pub fn set_back(&mut self, to: StoryTime, time: u32) {
         match self.0 {
             Course::NotBegun => {}

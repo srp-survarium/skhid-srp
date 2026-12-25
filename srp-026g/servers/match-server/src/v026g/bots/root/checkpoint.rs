@@ -17,9 +17,13 @@ impl Bots {
         GroupsKept(watches.map(|watch| watch.map(|watch| watch.as_kept(now))).collect())
     }
 
+    /// From now on, or no more, the story holds the players: nobody of the bots senses, calls out or shoots meanwhile.
+    pub(crate) fn holds_for_the_story(&mut self, holds: bool) {
+        self.held_by_the_story = holds;
+    }
+
     /// Every group begins anew at `now`, holding what was kept of it: no sign, no noise, nobody missed and nobody seen.
     /// The smoke and the grenades that the bots time by themselves are gone too.
-    #[expect(dead_code, reason = "the restart calls it")]
     pub(crate) fn begin_anew(&mut self, kept: &GroupsKept, now: u32) {
         let now = Time::of_clock(now);
         for (slot, kept) in self.sides.slots().zip(&kept.0) {

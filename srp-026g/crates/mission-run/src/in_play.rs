@@ -364,6 +364,8 @@ impl InPlay {
         self.voices = Voices::default();
         self.tripped.clear();
         self.shot.clear();
+        // The match's groups are new ones: every plan is told them again.
+        self.plans.clear();
     }
 
     /// Goes on from the checkpoint that the mission was put back to: what stands behind it is done again.

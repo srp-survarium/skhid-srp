@@ -9,6 +9,8 @@ mod quarry;
 mod shown;
 mod thing;
 
+pub(super) use thing::KeptThing;
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -102,6 +104,8 @@ pub(super) struct People {
     /// For tests: how many commands the games did not get, and were sent again.
     #[cfg(test)]
     commands_lost: usize,
+    /// How often the run has begun anew. A world whose rule has had fewer restarts shows the run that ended.
+    restarts: u8,
     /// The players who lie, by the newest trusted world in which the rule read, each with where.
     lying: BTreeMap<usize, Position>,
     /// The players whom that world's rule has let the game kill.
@@ -144,6 +148,8 @@ pub(super) struct Standing {
     ambushes: Ambushes,
     /// What the men who hunt the thing's carrier are told. None: nobody hunts.
     hunting: Option<Hunting>,
+    /// The story has ended the fight.
+    fight_over: bool,
 }
 
 impl Standing {
@@ -162,12 +168,13 @@ impl Standing {
             quarries: Quarries::default(),
             ambushes: Ambushes::default(),
             hunting: None,
+            fight_over: false,
         }
     }
 
     /// As a restart puts it back, taken at the story's time `at`. Every field is named: a new one has to be decided here.
     fn as_kept(&self, mission: &Mission, at: StoryTime) -> Standing {
-        let Standing { bodies, orders, stands_at, holders, guards, roll_calls, reliefs, calm, quarries, ambushes, hunting: _ } = self;
+        let Standing { bodies, orders, stands_at, holders, guards, roll_calls, reliefs, calm, quarries, ambushes, hunting: _, fight_over } = self;
         Standing {
             bodies: bodies.as_kept(),
             orders: orders.clone(),
@@ -181,6 +188,7 @@ impl Standing {
             ambushes: ambushes.as_kept(),
             // Where the thing was known is of the run that ends: the hunters are told anew where it is.
             hunting: None,
+            fight_over: *fight_over,
         }
     }
 }
@@ -188,7 +196,7 @@ impl Standing {
 /// Which traps lay armed at the last checkpoint. The worlds come seconds behind the match, so the server reads it from
 /// the first world of the checkpoint's time or later. A trap that goes off or is disarmed between the two is taken for
 /// one that was gone before.
-#[expect(dead_code, reason = "the restart lays them")]
+#[derive(Clone)]
 enum TrapsThen {
     /// No world of the time `from` or later has come.
     Awaited { from: u32 },
@@ -318,6 +326,7 @@ impl People {
             news: None,
             #[cfg(test)]
             commands_lost: 0,
+            restarts: 0,
             lying: BTreeMap::new(),
             killed: BTreeSet::new(),
             medkits: BTreeSet::new(),
@@ -348,6 +357,10 @@ impl People {
 
     /// A world that the match trusts, of this time: each place as it shows it, and its rules.
     pub(super) fn world(&mut self, time: u32, shown: Vec<Shown>, rules: &Rules, armed: &[TrapRow]) {
+        // The run that ended: its squad, still down there, is nobody's any more.
+        if rules.own.mission().is_some_and(|rule| rule.restarts() < self.restarts) {
+            return;
+        }
         if matches!(self.traps_then, Some(TrapsThen::Awaited { from }) if time >= from) {
             self.traps_then = Some(TrapsThen::Armed(armed.to_vec()));
         }
@@ -393,13 +406,68 @@ impl People {
 
     /// The mission has come to a checkpoint at `time` of the match, `at` of the story's: how it stands with the people,
     /// as a restart puts it back. `is_start`: it is where the mission begins, and every trap lies.
-    pub(super) fn keep(&mut self, time: u32, at: StoryTime, is_start: bool) -> Standing {
+    pub(super) fn keep(&mut self, time: u32, at: StoryTime, is_start: bool) -> (Standing, Option<KeptThing>) {
         self.traps_then = Some(if is_start || laid_at_the_start(&self.mission).next().is_none() {
             TrapsThen::Armed(laid_at_the_start(&self.mission).collect())
         } else {
             TrapsThen::Awaited { from: time }
         });
-        self.standing.as_kept(&self.mission, at)
+        let thing = self.thing.as_ref().map(|thing| thing.keep(&self.men));
+        (self.standing.as_kept(&self.mission, at), thing)
+    }
+
+    /// Nothing of what the games were commanded matters any more.
+    pub(super) fn give_commands_up(&mut self) {
+        self.commanded.give_all_up();
+    }
+
+    /// Takes the newest world for a restart: how often its rule has begun anew, and what of the commands it lacks. None:
+    /// no world has come since the last was taken, or its rule did not read.
+    pub(super) fn take_restarts_shown(&mut self) -> Option<(u8, Vec<Command>)> {
+        let news = self.news.take()?;
+        let restarts = news.rule.as_ref()?.restarts();
+        Some((restarts, self.lost(&news)))
+    }
+
+    /// The games have begun anew for the `nth` time: how it stands with the people is `standing` again, as the checkpoint
+    /// kept it, no body is anybody's, and the friends who go with the players come in at the points of `group`. Gives the
+    /// command that lays the thing as it was.
+    pub(super) fn put_back(&mut self, standing: Standing, thing: Option<KeptThing>, group: &Name, nth: u8, now: Instant) -> Option<Command> {
+        self.standing = standing;
+        let points = self.mission.map.respawn_groups.get(group).cloned().unwrap_or_default();
+        let goes_along = |orders: &Orders| matches!(orders.order(), Some(Order::Follow { .. } | Order::Walk { led: Some(_), .. }));
+        let friends = self.standing.orders.iter().enumerate().filter(|(_, orders)| goes_along(orders));
+        for ((man, _), point) in friends.zip(points.iter().cycle()) {
+            self.standing.bodies.returns_at(man, point);
+        }
+        self.traps = match self.traps_then.clone() {
+            Some(TrapsThen::Armed(armed)) => armed,
+            // The restart came before a world of the checkpoint's time: every trap of the start lies.
+            Some(TrapsThen::Awaited { .. }) | None => laid_at_the_start(&self.mission).collect(),
+        };
+        self.men.vacate_all();
+        // What a man knew of the run that ends is nobody's news in this one.
+        self.remembered.clear();
+        self.lending = Lending::among(self.mission.cast.men().len());
+        for place in self.men.bodies() {
+            self.lending.leaves(place, now);
+        }
+        (self.news, self.restarts) = (None, nth);
+        self.lying.clear();
+        self.medkits.clear();
+        Some(self.thing.as_mut()?.put_back(thing?))
+    }
+
+    /// Whether everybody who had a body at the checkpoint is in again, as far as the match has bodies for them.
+    pub(super) fn is_everybody_back(&self) -> bool {
+        let waiting: Vec<usize> = self.standing.bodies.returning().collect();
+        let is_lent = waiting.iter().any(|&man| self.men.place_of(man).is_some());
+        !is_lent && self.lending.offers(&waiting, &self.men).is_empty() && !self.standing.bodies.is_anybody_told()
+    }
+
+    /// The command that gives the thing back to whoever had it in his hands at the checkpoint, once he is there.
+    pub(super) fn give_thing_back(&mut self, kept: KeptThing) -> Option<Command> {
+        self.thing.as_mut()?.give_back(kept, &self.men)
     }
 
     /// What comes of the sites' gatherings at the story's time `at`. `now`: the match's clock, by which alarms run.
@@ -1256,7 +1324,12 @@ impl Game {
             people.remembered.extend(remembered.map(|remembered| (man, remembered)));
             people.men.vacate(man);
         }
-        let at = self.roster_change(None, place, false, self.leave_tick(place, now), now);
+        self.takes_away_at(people, place, self.leave_tick(place, now), now);
+    }
+
+    /// [`Game::takes_away`] at this tick of the match.
+    pub(super) fn takes_away_at(&mut self, people: &mut People, place: usize, tick: u32, now: Instant) {
+        let at = self.roster_change(None, place, false, tick, now);
         // What he was still to be told would only come to the next man of the place.
         people.commanded.give_up(place);
         people.lending.leaves(place, now);
@@ -1386,6 +1459,7 @@ impl Game {
     pub(super) fn end_fight(&mut self, now: Instant) {
         self.with_people(|game, people| {
             game.command(people, Command::FightEnded, now);
+            people.standing.fight_over = true;
             let men = people.mission.cast.men();
             for (man, member) in men.iter().enumerate() {
                 if member.wave.is_some() {
@@ -1399,6 +1473,17 @@ impl Game {
             game.has_new_duties(people, &broke_off);
         });
         self.call_off_the_wrecking(|_| true);
+    }
+
+    /// A fight that was over at the checkpoint is over for the games and the bots that began anew.
+    pub(super) fn tell_the_end_of_the_fight_again(&mut self, people: &mut People, now: Instant) {
+        if !people.standing.fight_over {
+            return;
+        }
+        self.command(people, Command::FightEnded, now);
+        if let Some(walkers) = self.walkers.as_mut() {
+            walkers.bots.end_the_fight();
+        }
     }
 
     /// What a group does in a fight from now on. One of whom nobody has a place in this match does nothing.
@@ -1418,6 +1503,10 @@ impl Game {
     /// Gives the mission's thing to the man who has been at it long enough, and takes it from him who has, where it is to
     /// be; and has whoever carries go by where it is now.
     pub(super) fn carry_things(&mut self, now: Instant) {
+        // The games still hold the run that ends.
+        if self.is_restart_unshown() {
+            return;
+        }
         let time = self.clock(now);
         self.with_people(|game, people| {
             let mission = people.mission.clone();
@@ -1888,12 +1977,17 @@ impl Game {
 
     /// Commands the games. Gives the time after the last value of the command: a body whose life it is may enter then.
     pub(super) fn command(&mut self, people: &mut People, command: Command, now: Instant) -> u32 {
+        self.command_from(people, command, 0, now)
+    }
+
+    /// [`Game::command`] with no value of it before the tick `free_from`.
+    pub(super) fn command_from(&mut self, people: &mut People, command: Command, free_from: u32, now: Instant) -> u32 {
         let lane = people.commanded.lane_of(command, &people.men.bodies().collect::<Vec<_>>());
         let Some(lane) = lane else {
             log::error!("Match {:#x}: {command:?} is of no body of the mission, and its games are not told it", self.id);
             return self.own_values_from(0, now);
         };
-        let after = self.relay_own(lane, command.values().map(Value::byte), 0, TooLate::IsGivenUp, now);
+        let after = self.relay_own(lane, command.values().map(Value::byte), free_from, TooLate::IsGivenUp, now);
         people.commanded.add(after, command);
         if let Command::Motion { place, .. } | Command::Calm { place, calm: None } | Command::Spawn { place, .. } = command {
             people.posed.remove(&usize::from(place.get()));

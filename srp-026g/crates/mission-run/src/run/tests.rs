@@ -1459,3 +1459,14 @@ fn a_relation_step_holds_at_once_either_way_round_and_a_checkpoint_keeps_it() {
     assert!(run.holds(&asked, world), "the match does not show it yet");
     assert_eq!(run.state().as_kept(Duration::ZERO, None).relations.len(), 1);
 }
+
+#[test]
+fn one_player_alone_goes_back_only_where_the_mission_has_restarts() {
+    for (restarts, goes_back) in [(1, true), (0, false)] {
+        let mut play = restartable(restarts, "", &[("ring", "on enter=bank { win }")]);
+        play.world.squad = (1, 0);
+        play.wait_until(1);
+        assert_eq!(play.round.restart, goes_back.then_some(Loss::SquadDown), "{restarts}");
+        assert_eq!(play.run.state().end, None);
+    }
+}

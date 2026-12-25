@@ -11,7 +11,7 @@ use mission_rule::{Command, Moved, Place, PointRow, State, ThingTo};
 
 use crate::v026g::bots::{Carry, CarryTask, CarryWay};
 use mission_run::carried::ThingAt;
-use crate::v026g::missions::row_at;
+use crate::v026g::missions::{MenInPlaces, row_at};
 use mission_run::watch::{Handled, Handling};
 
 /// Where it lies no further from where it lay, it lies there still, metres.
@@ -19,6 +19,23 @@ const SAME_PLACE_M: f64 = 0.5;
 
 fn vec3(at: Position) -> Vec3 {
     Vec3::new(at.x as f32, at.y as f32, at.z as f32)
+}
+
+/// What a checkpoint keeps of the thing.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(in super::super) struct KeptThing {
+    is: ThingAt,
+    /// Where it is laid at a restart: the row the rule knows, and the place of it on the map.
+    lies: (PointRow, Position),
+    /// Who had it in his hands.
+    holder: Option<Holder>,
+}
+
+/// Whoever had the thing: a player by his place, or one of the mission's people, who may come back in another place.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Holder {
+    Player(usize),
+    Man(usize),
 }
 
 pub(super) struct CarriedThing {
@@ -61,6 +78,37 @@ impl CarriedThing {
             has_been_held: false,
             told_of: (None, ThingAt::Nowhere),
         })
+    }
+
+    /// As it is now. A thing that lies elsewhere than at a point of the mission, or is in somebody's hands, is laid where it
+    /// begins: the rule lays it at the rows of the mission's points alone.
+    pub(super) fn keep(&self, men: &MenInPlaces) -> KeptThing {
+        let lies = match (self.is, self.delivery) {
+            (ThingAt::Delivered { .. }, Some(delivery)) => delivery,
+            _ => self.starts,
+        };
+        let holder = self.holder().map(|place| men.man_at(place).map_or(Holder::Player(place), Holder::Man));
+        let is = match self.is {
+            ThingAt::Delivered { .. } => self.is,
+            ThingAt::Nowhere | ThingAt::Ground(_) | ThingAt::Hands(_) => ThingAt::Ground(lies.1),
+        };
+        KeptThing { is, lies, holder }
+    }
+
+    /// Lays it as the checkpoint kept it, and gives the command that does so in the games, which have nothing of it any more.
+    pub(super) fn put_back(&mut self, kept: KeptThing) -> Command {
+        (self.is, self.has_fallen) = (kept.is, false);
+        self.has_been_held = kept.holder.is_some();
+        self.told_of = (None, ThingAt::Nowhere);
+        self.command(ThingTo::Point(kept.lies.0))
+    }
+
+    /// The command that gives it back to whoever had it at the checkpoint; none if nobody did, or he is not there.
+    pub(super) fn give_back(&mut self, kept: KeptThing, men: &MenInPlaces) -> Option<Command> {
+        match kept.holder? {
+            Holder::Player(place) => self.take_up(place),
+            Holder::Man(man) => self.take_up(men.place_of(man)?),
+        }
     }
 
     /// The command that lays it where the mission has it begin; none once it has been given.

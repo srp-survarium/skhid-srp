@@ -31,7 +31,6 @@ pub struct Unmet {
 /// What of the mission asks for it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Asks {
-    Head,
     Character(Name),
     Talk(Name),
     Scene(Name),
@@ -56,8 +55,7 @@ enum Layer {
 
 /// The first thing that nobody here answers or does.
 pub(super) fn first_unmet(mission: &Mission) -> Option<Unmet> {
-    in_head(mission)
-        .or_else(|| in_cast(mission))
+    in_cast(mission)
         .or_else(|| in_layers(mission))
         .or_else(|| in_clocks(mission))
         .or_else(|| in_talks(mission))
@@ -130,25 +128,12 @@ fn in_cutscenes(mission: &Mission) -> Option<Unmet> {
     })
 }
 
-fn in_head(mission: &Mission) -> Option<Unmet> {
-    let word = if mission.head.restarts > 0 {
-        "restarts"
-    } else {
-        return None;
-    };
-    Some(Unmet {
-        asks: Asks::Head,
-        word,
-    })
-}
-
 fn in_cast(mission: &Mission) -> Option<Unmet> {
     let men = mission.cast.men().into_iter();
     let mut characters = men.filter_map(|man| man.character);
     characters.find_map(|character| {
         let word = match character.needed.as_ref()? {
-            DeadEnd::Fail(_) => return None,
-            DeadEnd::Restart(_) => "if-dead=restart",
+            DeadEnd::Fail(_) | DeadEnd::Restart(_) => return None,
             DeadEnd::Stage(_) => "if-dead=<stage>",
         };
         let asks = Asks::Character(character.name.clone());
@@ -297,8 +282,8 @@ fn in_step(mission: &Mission, step: &Step) -> Option<&'static str> {
     let deed = match step {
         Step::Deed(deed) => deed,
         Step::If { only_if, .. } => return in_condition(only_if),
-        Step::Checkpoint { .. } => return Some("checkpoint"),
-        Step::Goto(_)
+        Step::Checkpoint { .. }
+        | Step::Goto(_)
         | Step::Win
         | Step::Fail(_)
         | Step::Set { .. }
@@ -425,7 +410,6 @@ impl fmt::Display for Unmet {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let Unmet { asks, word } = self;
         match asks {
-            Asks::Head => write!(f, "its head asks for `{word}`")?,
             Asks::Character(name) => write!(f, "its character '{name}' asks for `{word}`")?,
             Asks::Remark(name) => write!(f, "its remark '{name}' asks for `{word}`")?,
             Asks::Clock(name) => write!(f, "its clock '{name}' asks for `{word}`")?,
@@ -733,7 +717,7 @@ mod tests {
         };
         let why = || Text::read("The baker is dead.").expect("a line");
         assert_eq!(word(DeadEnd::Fail(why())), None);
-        assert_eq!(word(DeadEnd::Restart(why())), Some("if-dead=restart"));
+        assert_eq!(word(DeadEnd::Restart(why())), None);
         assert_eq!(word(DeadEnd::Stage(name("ring"))), Some("if-dead=<stage>"));
     }
 
@@ -764,13 +748,5 @@ mod tests {
         his.fight.keep_behind = true;
         his.fight.fire = Some(OpensFire::Free);
         assert_eq!(without_effect(&mission), Vec::<&str>::new(), "every one of these is gone by");
-    }
-
-    #[test]
-    fn a_restart_is_told_before_the_match_needs_it() {
-        let mut mission = with("");
-        mission.head.restarts = 1;
-        let why = "its head asks for `restarts`, and this server has nobody for it yet";
-        assert_eq!(told(&mission).as_deref(), Some(why));
     }
 }

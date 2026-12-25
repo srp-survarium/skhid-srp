@@ -15,7 +15,7 @@ use ::mission::things::{Find, Found, Target, Trap, is_in_reach};
 use ::mission::words::{Base, BodyPart, Formation, How};
 use ::mission::{Arrival, Company, DeadEnd, Humans, Language, Metres, Mission, Name, Seconds, Span, Spot, Text, Whereabouts, Who};
 use mapdata::motion::keys;
-use mission_rule::{Comes, Command, Life, Place, Side, SoundRow, TrapRow, Value, Verdict};
+use mission_rule::{Comes, Command, Life, Place, Side, SoundRow, TrapRow, Value, Verdict, View};
 use session::v026g::match_kind::{MatchKind, MissionLevel};
 use srp_validate::panel::Line;
 use survarium::v026g::maps::{self, MapId};
@@ -2842,4 +2842,39 @@ fn a_player_who_kills_a_needed_friend_twice_is_out_and_cannot_come_back() {
     let result = ended_within(&mut bench, 60_000);
     let his = &result.players[0];
     assert!(his.left && !his.present_at_end, "{his:?}");
+}
+
+/// The whole squad is down and the mission has a restart left: the games begin the run anew behind the black, the
+/// mission's people leave and come in again, and the players are let go with a life more to pay their supplies by.
+#[test]
+fn a_squad_that_is_down_goes_back_and_everybody_comes_in_again() {
+    let mut mission = the_mission();
+    mission.head.restarts = 1;
+    let setup = roster(&mission, 2);
+    let mut bench = bench_of(mission, setup, Settings::default());
+    bench.join(0);
+    bench.join(1);
+    assert!(bench.until(3_000, two_play), "{:?}", bench.clients[0].entered());
+    let squad = |bench: &mut Bench, stands: Option<[f32; 3]>| {
+        for (game, player) in [(0, 0), (0, 1), (1, 0), (1, 1)] {
+            show_in(bench, game, player, stands);
+        }
+    };
+    squad(&mut bench, Some(bridge()));
+    bench.run(5_000);
+    let in_match = |bench: &Bench| bench.clients[0].sim.rule_at(bench.clock()).mask;
+    let before = in_match(&bench);
+    let restarts = |bench: &Bench| bench.clients[0].sim.mission_at(bench.clock()).restarts();
+    let view = |bench: &Bench| bench.clients[0].sim.mission_at(bench.clock()).view().map(|(view, _)| view);
+
+    squad(&mut bench, None);
+    assert!(bench.until(40_000, |bench| restarts(bench) == 1));
+    assert_eq!(view(&bench), Some(View::BLACK));
+    squad(&mut bench, Some(bridge()));
+    assert!(bench.until(40_000, |bench| view(bench).is_none()));
+    bench.run(10_000);
+    assert_eq!(in_match(&bench), before, "everybody is in again");
+    assert_eq!(restarts(&bench), 1);
+    assert_eq!(bench.game().lives_by_restarts(), 1);
+    bench.assert_no_faults();
 }

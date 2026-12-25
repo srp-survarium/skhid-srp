@@ -126,6 +126,7 @@ impl Bots {
             loading: None,
             players_eyes: Default::default(),
             load_stepped: false,
+            held_by_the_story: false,
             carrier_ahead: None,
             bases: Vec::new(),
             base_counts: (0, 0),

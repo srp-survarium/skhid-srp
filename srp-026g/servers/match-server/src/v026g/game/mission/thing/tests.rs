@@ -163,3 +163,23 @@ fn a_player_is_given_it_where_it_lies_and_puts_it_down_where_it_is_for() {
     assert_eq!(case.told().1, ThingAt::Delivered { at: WHERE_IT_FELL, by: MAN });
     assert_eq!(case.handled(&by(other, Handling::TakeUp)), None, "for good");
 }
+
+#[test]
+fn a_restart_lays_it_where_it_began_and_gives_it_back_to_whoever_had_it() {
+    let men = MenInPlaces::behind(2, &::mission::kept_mission().cast);
+    let player = Place::of_index(0).expect("a place");
+    let mut case = case();
+    let row = case.starts.0;
+    let laid = case.lay_out().expect("the first command");
+    let taken = case.command(hands(0));
+    let mut rule = rule_after(&[laid, taken]);
+    rule.takes(player);
+    case.seen(&rule, None);
+    let kept = case.keep(&men);
+
+    let back = case.put_back(kept);
+    assert!(matches!(back, Command::Thing(Moved { to: ThingTo::Point(at), .. }) if at == row), "{back:?}");
+    assert_eq!(case.told().1, ThingAt::Ground(START));
+    let given = case.give_back(kept, &men);
+    assert!(matches!(given, Some(Command::Thing(Moved { to: ThingTo::Hands { place, .. }, .. })) if place == player), "{given:?}");
+}
