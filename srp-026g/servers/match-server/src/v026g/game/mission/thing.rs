@@ -48,14 +48,14 @@ impl CarriedThing {
     pub(super) fn of(mission: &Drawn) -> Option<CarriedThing> {
         let (name, carried) = mission.carried.iter().next()?;
         let at = carried.at.first()?;
-        let row = row_at(&mission.map, at)?;
+        let row = row_at(mission, at)?;
         Some(CarriedThing {
             name: name.clone(),
             starts: (row, mission.map.points[at].position),
             moved: None,
             is: ThingAt::Nowhere,
             down_s: carried.seconds.duration().as_secs_f32(),
-            delivery: carried.deliver.as_ref().and_then(|at| Some((row_at(&mission.map, at)?, mission.map.points[at].position))),
+            delivery: carried.deliver.as_ref().and_then(|at| Some((row_at(mission, at)?, mission.map.points[at].position))),
             strikes: carried.strike,
             has_fallen: false,
             has_been_held: false,

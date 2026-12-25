@@ -12,7 +12,7 @@ use ::mission::cast::Man;
 use ::mission::words::{Alert, Bark};
 use ::mission::map::Position;
 use ::mission::story::Order;
-use ::mission::{Arrival, Drawn, Name, Seconds};
+use ::mission::{Arrival, Drawn, Mission, Name, Seconds};
 use mapdata::{Vec3, World};
 use mission_rule::{Comes, Command, Life, Stance, State, TrapRow, Value, Verdict};
 use session::v026g::pvb;
@@ -64,6 +64,8 @@ pub(super) struct People {
     /// When the games were told to lay them, by the match's clock.
     traps_laid_ms: u32,
     lying_things: LyingThings,
+    /// None: the mission has not come to a checkpoint.
+    traps_then: Option<TrapsThen>,
     /// The thing that is carried, if the mission has one.
     thing: Option<CarriedThing>,
     men: MenInPlaces,
@@ -84,7 +86,7 @@ pub(super) struct People {
 /// earlier moment can be put back with the clock set back to it; the ticks at which a man was told to come in and came in are the
 /// match's, as the worlds are.
 #[derive(Clone, Debug, PartialEq)]
-struct Standing {
+pub(super) struct Standing {
     bodies: Bodies,
     /// What the story has ordered each man, whether he has come yet or not. None: he lives his own life.
     orders: Vec<Orders>,
@@ -120,6 +122,31 @@ impl Standing {
             quarries: Quarries::default(),
         }
     }
+
+    /// As a restart puts it back, taken at the story's time `at`. Every field is named: a new one has to be decided here.
+    fn as_kept(&self, mission: &Mission, at: StoryTime) -> Standing {
+        let Standing { bodies, orders, stands_at, holders, guards, roll_calls, reliefs, calm } = self;
+        Standing {
+            bodies: bodies.as_kept(),
+            orders: orders.clone(),
+            stands_at: stands_at.clone(),
+            holders: holders.clone(),
+            guards: guards.clone(),
+            roll_calls: roll_calls.as_ref().map(|calls| calls.as_kept(mission, at)),
+            reliefs: reliefs.clone(),
+            calm: calm.clone(),
+        }
+    }
+}
+
+/// Which traps lay armed at the last checkpoint. The worlds come seconds behind the match, so the server reads it from
+/// the first world of the checkpoint's time or later. A trap that goes off or is disarmed between the two is taken for
+/// one that was gone before.
+#[expect(dead_code, reason = "the restart lays them")]
+enum TrapsThen {
+    /// No world of the time `from` or later has come.
+    Awaited { from: u32 },
+    Armed(Vec<TrapRow>),
 }
 
 /// A mission's men as the radio reaches them.
@@ -222,6 +249,7 @@ impl People {
             traps: laid_at_the_start(&mission).collect(),
             traps_laid_ms: 0,
             lying_things: LyingThings::of(&mission),
+            traps_then: None,
             thing: CarriedThing::of(&mission),
             standing,
             lending: Lending::among(mission.cast.men().len()),
@@ -236,7 +264,10 @@ impl People {
     }
 
     /// A world that the match trusts, of this time: each place as it shows it, and its rules.
-    pub(super) fn world(&mut self, time: u32, shown: Vec<Shown>, rules: &Rules) {
+    pub(super) fn world(&mut self, time: u32, shown: Vec<Shown>, rules: &Rules, armed: &[TrapRow]) {
+        if matches!(self.traps_then, Some(TrapsThen::Awaited { from }) if time >= from) {
+            self.traps_then = Some(TrapsThen::Armed(armed.to_vec()));
+        }
         if let Some(rule) = rules.own.mission() {
             let places = shown.iter().enumerate();
             let places = places.filter(|&(place, _)| matches!(rule.stance(named(place)), Stance::Down { .. }));
@@ -258,6 +289,17 @@ impl People {
             in_match: rules.timelimit.players_mask,
             rule: rules.own.mission(),
         });
+    }
+
+    /// The mission has come to a checkpoint at `time` of the match, `at` of the story's: how it stands with the people,
+    /// as a restart puts it back. `is_start`: it is where the mission begins, and every trap lies.
+    pub(super) fn keep(&mut self, time: u32, at: StoryTime, is_start: bool) -> Standing {
+        self.traps_then = Some(if is_start || laid_at_the_start(&self.mission).next().is_none() {
+            TrapsThen::Armed(laid_at_the_start(&self.mission).collect())
+        } else {
+            TrapsThen::Awaited { from: time }
+        });
+        self.standing.as_kept(&self.mission, at)
     }
 
     /// What comes of the sites' gatherings at the story's time `at`. `now`: the match's clock, by which alarms run.
@@ -347,7 +389,8 @@ impl People {
     /// Whether somebody comes in as soon as a world shows that he can, or a world has to show what the games have.
     pub(super) fn need_world(&self) -> bool {
         let is_waiting = (self.standing.bodies.is_anybody_waiting() || self.is_anybody_leaving()) && self.sight.has_map_data();
-        self.standing.bodies.is_anybody_told() || !self.commanded.is_empty() || is_waiting
+        let is_awaited = matches!(self.traps_then, Some(TrapsThen::Awaited { .. }));
+        self.standing.bodies.is_anybody_told() || !self.commanded.is_empty() || is_waiting || is_awaited
     }
 
     /// Which of the mission's people has which place of the match.
@@ -392,7 +435,8 @@ impl People {
     /// left.
     fn round(&mut self, present: &[bool], fallen: &Fallen, enters: u32, clock: StoryClock) -> Round {
         let (mut again, mut leaves) = (Vec::new(), Vec::new());
-        let mut entries = self.standing.bodies.first(enters);
+        let men = &self.men;
+        let mut entries = self.standing.bodies.first(&|man| men.place_of(man).is_some(), enters);
         self.standing.bodies.waves_come(clock.at(enters));
         if !self.sight.has_map_data() {
             self.standing.bodies.shut();
@@ -718,7 +762,7 @@ fn feet(body: &Body) -> Vec3 {
 /// could not begin it, and a body that is in a match without a life ends every game of it, so this one stays out.
 fn life_of(formed: &Formed, index: usize, outfit: usize, at: &Name) -> Option<Life> {
     let mission = formed.beyond.mission()?;
-    let life = life_at(&mission.map, at, outfit, &formed.profiles[index]);
+    let life = life_at(mission, at, outfit, &formed.profiles[index]);
     let life = life.inspect_err(|why| {
         log::error!("Match {:#x}: player {index}, a body of the mission, stays out: {why}", formed.match_id);
     });
@@ -901,7 +945,7 @@ impl Game {
             };
             let got_down: Vec<_> = carriers.iter().filter(|(_, place, _)| walkers.bots.has_got_down(*place, time)).collect();
             for (_, place, to) in got_down {
-                let to = to.as_ref().and_then(|to| Some((row_at(&mission.map, to)?, mission.map.points[to].position)));
+                let to = to.as_ref().and_then(|to| Some((row_at(&mission, to)?, mission.map.points[to].position)));
                 if let Some(command) = people.thing.as_mut().and_then(|thing| thing.got_down(*place, to)) {
                     log::info!("Match {:#x}: the player {place}, a mission's man, has got down with its thing: {command:?}", game.id);
                     game.command(people, command, now);
@@ -1209,7 +1253,7 @@ impl Game {
     }
 
     /// Commands the games. Gives the time after the last value of the command: a body whose life it is may enter then.
-    fn command(&mut self, people: &mut People, command: Command, now: Instant) -> u32 {
+    pub(super) fn command(&mut self, people: &mut People, command: Command, now: Instant) -> u32 {
         let lane = people.commanded.lane_of(command, &people.men.bodies().collect::<Vec<_>>());
         let Some(lane) = lane else {
             log::error!("Match {:#x}: {command:?} is of no body of the mission, and its games are not told it", self.id);

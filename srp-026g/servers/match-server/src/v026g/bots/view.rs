@@ -490,6 +490,15 @@ impl Tracker {
         self.human_at_calls.get()
     }
 
+    /// Forgets every grenade and smoke that it times by itself, thrown or in a hand: a restart takes them all.
+    pub(super) fn forget_grenades(&mut self) {
+        self.grenades.clear();
+        self.smoke_throws.clear();
+        self.clouds.clear();
+        self.flown.clear();
+        self.spent_frags.clear();
+    }
+
     /// [A318] The map's walker walls, built with its tactics (`TacticsBase`), so no tick or world builds them.
     pub(super) fn set_walker_walls(&mut self, walls: Arc<RayTree>) {
         self.walker = Some(walls);

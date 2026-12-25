@@ -223,7 +223,7 @@ impl Bots {
     }
 
     /// The bot at `place`, a man of a mission's group, goes by the alarm of his group, or by the players' fight if his group has none.
-    fn joins_his_group(&mut self, place: Place) {
+    pub(super) fn joins_his_group(&mut self, place: Place) {
         let Some(bot) = &mut self.bots[place] else {
             return;
         };

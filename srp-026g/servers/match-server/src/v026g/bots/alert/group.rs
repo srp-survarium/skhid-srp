@@ -6,6 +6,7 @@
 mod tests;
 
 use std::collections::BTreeMap;
+use std::time::Duration;
 
 use mission::words::{Alarm, Alert};
 
@@ -58,6 +59,22 @@ pub(crate) enum Shot {
     Quiet,
 }
 
+/// What a checkpoint keeps of a group: how watchful it is, no higher than wary, and the most that it ever was.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct KeptGroup {
+    guard: KeptGuard,
+    highest: Alarm,
+}
+
+/// A [`Guard`] that does not name a moment of the match.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum KeptGuard {
+    Calm,
+    /// So much of a small scare was left.
+    Wary { left: Duration },
+    WaryForGood,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Group {
     alarm: GroupAlarm,
@@ -91,6 +108,29 @@ impl Group {
     pub(crate) fn new(men: impl IntoIterator<Item = Place>, guard: Guard) -> Self {
         let alarm = GroupAlarm::OnGuard(guard);
         Self { alarm, highest: alarm.level(), vain: None, men: men.into_iter().map(|man| (man, Known::Present)).collect(), outing: None }
+    }
+
+    /// As of `now`. Its men, the looks that found nothing and whoever was out are of the moment: nobody of it is in the
+    /// match as a restart begins it anew. Every field is named: a new one has to be decided here.
+    pub(crate) fn as_kept(&self, now: Time) -> KeptGroup {
+        let Group { alarm, highest, vain: _, men: _, outing: _ } = self;
+        let guard = match *alarm {
+            GroupAlarm::OnGuard(Guard::Wary { until: Until::At(end) }) if end > now => KeptGuard::Wary { left: end.since(now) },
+            GroupAlarm::OnGuard(Guard::Calm | Guard::Wary { until: Until::At(_) }) => KeptGuard::Calm,
+            GroupAlarm::OnGuard(Guard::Wary { until: Until::EndOfRun }) | GroupAlarm::Raised { .. } => KeptGuard::WaryForGood,
+        };
+        KeptGroup { guard, highest: *highest }
+    }
+
+    /// Goes on from what was kept of it, at `now`.
+    pub(crate) fn goes_on_from(&mut self, kept: KeptGroup, now: Time) {
+        let guard = match kept.guard {
+            KeptGuard::Calm => Guard::Calm,
+            KeptGuard::Wary { left } => Guard::Wary { until: Until::At(now.after(left)) },
+            KeptGuard::WaryForGood => Guard::WARY_FOR_GOOD,
+        };
+        self.alarm = GroupAlarm::OnGuard(guard);
+        self.highest = kept.highest;
     }
 
     /// A man of it comes in at this place. Who was there before him is forgotten.

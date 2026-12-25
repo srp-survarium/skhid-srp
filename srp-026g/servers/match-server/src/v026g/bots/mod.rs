@@ -187,6 +187,7 @@ mod pair_counts;
 mod polls;
 mod rays;
 mod root;
+pub(crate) use root::GroupsKept;
 #[cfg(test)]
 mod route_twins;
 mod search;

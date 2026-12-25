@@ -38,7 +38,7 @@ pub(crate) use eyes::{Act, Eyes, Figure, Kind, ManSkill, Stance};
 pub(crate) use friend::{Gap, SquadFight};
 pub(crate) use ground::Ground;
 pub(crate) use quarry::{LastKnown, Quarry};
-pub(crate) use group::{Group, GroupAlarm, GroupEvent, Known, Shot};
+pub(crate) use group::{Group, GroupAlarm, GroupEvent, KeptGroup, Known, Shot};
 pub(crate) use man::Man;
 pub(crate) use outing::{Goes, Hand};
 pub(crate) use signs::{News, Noise, Sign, SignKind, Strength};
