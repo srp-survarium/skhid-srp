@@ -434,6 +434,8 @@ impl Game {
             // The panels have been told, and the talk is the story's own.
             Deed::Hint(_) | Deed::Say { .. } | Deed::Talk(_) => {}
             Deed::Spring(ambush) => self.spring_ambush(ambush, at.duration()),
+            Deed::Sound { name, at } => self.sound_from(mission, at, name, now),
+            Deed::Blast(at) => self.blast_at(mission, at, now),
             Deed::Order { who, order } => self.order(&mission.cast.of(who), Some(order)),
             Deed::Release(who) => self.order(&mission.cast.of(who), None),
             Deed::EndFight => self.end_fight(now),

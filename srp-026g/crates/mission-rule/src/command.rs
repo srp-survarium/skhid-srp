@@ -81,6 +81,27 @@ impl TrapRow {
 /// The sounds at a place that a mission can have.
 pub const SOUNDS: u8 = 8;
 
+/// The places of a mission's map where a blast can go off.
+pub const BLASTS: u8 = 8;
+
+/// A row of the match's table of blasts.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct BlastRow(u8);
+
+impl BlastRow {
+    pub const fn new(row: u8) -> Option<BlastRow> {
+        if row < BLASTS {
+            Some(BlastRow(row))
+        } else {
+            None
+        }
+    }
+
+    pub const fn get(self) -> u8 {
+        self.0
+    }
+}
+
 /// A row of the match's table of sounds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct SoundRow(u8);
@@ -217,6 +238,8 @@ pub enum Command {
     EndSound(SoundRow),
     /// The row of scenery is in the other state than it began in, or back in that one.
     Turn { row: SceneryRow, turned: bool },
+    /// The blast goes off at its point, now.
+    Blast(BlastRow),
     /// The players are held and nobody is hurt from now on, and they see this.
     Hold(View),
     /// The players are free again and see their own pictures.
@@ -260,6 +283,7 @@ impl Command {
             | Command::BeginSound(_)
             | Command::EndSound(_)
             | Command::Turn { .. }
+            | Command::Blast(_)
             | Command::Hold(_)
             | Command::GoOn
             | Command::Thing(_)
@@ -294,6 +318,7 @@ impl Command {
                 matches!(earlier, Command::BeginSound(of) | Command::EndSound(of) if of == sound)
             }
             Command::Turn { row, .. } => matches!(earlier, Command::Turn { row: of, .. } if of == row),
+            Command::Blast(blast) => matches!(earlier, Command::Blast(of) if of == blast),
             Command::Hold(_) | Command::GoOn => matches!(earlier, Command::Hold(_) | Command::GoOn),
             Command::PlayersFrom(_) => matches!(earlier, Command::PlayersFrom(_)),
             // nothing of what was commanded before stands, but whether the players are held and how it has ended
@@ -329,6 +354,7 @@ impl Command {
                 let bits = u32::from(row.0) | u32::from(turned) << SceneryRow::BITS;
                 (Code::Turn, Payload(bits))
             }
+            Command::Blast(blast) => (Code::Blast, Payload(u32::from(blast.0))),
             Command::Hold(view) => (Code::Hold, Payload(view.bits())),
             Command::GoOn => (Code::GoOn, Payload(0)),
             Command::Thing(Moved { to, turn }) => {
@@ -380,6 +406,7 @@ impl Command {
                 let turned = bits >> SceneryRow::BITS;
                 (turned <= 1).then_some(Command::Turn { row, turned: turned == 1 })
             }
+            Code::Blast => BlastRow::new(bits as u8).map(Command::Blast),
             Code::Hold => View::of(bits).map(Command::Hold),
             Code::GoOn => (bits == 0).then_some(Command::GoOn),
             Code::HideThing | Code::LayThing | Code::GiveThing => {

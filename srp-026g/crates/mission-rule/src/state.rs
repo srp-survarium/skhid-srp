@@ -2,7 +2,7 @@
 
 use match_place::{PLACES, Place};
 
-use crate::command::{CalmPace, CharacterRow, Command, Comes, Life, PointRow, SOUNDS, TRAPS, TrapRow, Verdict};
+use crate::command::{BLASTS, CalmPace, CharacterRow, Command, Comes, Life, PointRow, SOUNDS, TRAPS, TrapRow, Verdict};
 use crate::health::Health;
 use crate::held::Held;
 use crate::motions::{MotionRow, Playing, Told};
@@ -23,6 +23,8 @@ pub struct State {
     pub(crate) sounds: [Option<u32>; SOUNDS as usize],
     /// Which rows of the mission's scenery the server has turned, a bit each.
     pub(crate) turned: u32,
+    /// When each of the mission's blasts last went off.
+    pub(crate) blasts: [Option<u32>; BLASTS as usize],
     /// The commands travel as the profile inputs of a place, any place's: its lane.
     pub(crate) lanes: [Lane; PLACES as usize],
     pub(crate) outcome: Outcome,
@@ -170,6 +172,7 @@ impl State {
         laid: [false; TRAPS as usize],
         sounds: [None; SOUNDS as usize],
         turned: 0,
+        blasts: [None; BLASTS as usize],
         lanes: [Lane {
             done: 0,
             coming: None,
@@ -272,6 +275,7 @@ impl State {
             }
             Command::EndSound(sound) => self.sounds[usize::from(sound.get())] = None,
             Command::Turn { row, turned } => self.turn(row, turned),
+            Command::Blast(blast) => self.blasts[usize::from(blast.get())] = Some(now),
             Command::Hold(view) => self.hold(tables, now, view)?,
             Command::GoOn => self.go_on(now),
             Command::Thing(moved) => {
@@ -315,6 +319,7 @@ impl State {
             Command::BeginSound(sound) => self.sound(sound).is_some(),
             Command::EndSound(sound) => self.sound(sound).is_none(),
             Command::Turn { row, turned } => self.turned(row) == turned,
+            Command::Blast(blast) => self.blast(blast).is_some(),
             Command::Hold(view) => self.view().is_some_and(|(seen, _)| seen == view),
             Command::GoOn => self.view().is_none(),
             Command::Thing(moved) => self.thing.has(moved),

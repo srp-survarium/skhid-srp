@@ -155,6 +155,7 @@ pub mod mission_squad_view;
 // patch 613: nobody in a mission is hurt once its fight is over
 pub mod mission_harm;
 // patch 614: the sounds of a mission that are heard at a place
+pub mod mission_blasts;
 pub mod mission_sounds;
 // patch 619: the things of a mission that the world shows in one of two states
 pub mod mission_scenery;

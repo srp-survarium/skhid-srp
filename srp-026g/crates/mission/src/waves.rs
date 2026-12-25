@@ -53,9 +53,9 @@ impl Mission {
         waves
     }
 
-    /// Every step of the mission, those inside an "if" too.
-    pub fn every_step(&self, mut each: impl FnMut(&Step)) {
-        let mut all = |steps: &[Step]| Step::walk(steps, &mut each);
+    /// Every step of the mission, wherever it stands: a rule, a talk or a group's task, those inside an "if" too.
+    pub fn every_step<'a>(&'a self, mut each: impl FnMut(&'a Step)) {
+        let mut all = |steps: &'a [Step]| Step::walk(steps, &mut each);
         for rule in self.rules() {
             all(&rule.steps);
         }

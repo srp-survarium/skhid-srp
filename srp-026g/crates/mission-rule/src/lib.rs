@@ -22,6 +22,7 @@
 #![cfg_attr(not(any(test, feature = "runs")), no_std)]
 #![forbid(unsafe_code)]
 
+mod blasts;
 mod blow;
 mod command;
 mod health;
@@ -44,7 +45,7 @@ mod value;
 mod wire;
 
 pub use blow::Blow;
-pub use command::{CalmPace, CharacterRow, Comes, Command, Life, PointRow, SCENERY, SOUNDS, SceneryRow, SoundRow, TRAPS, TrapRow, Verdict};
+pub use command::{BLASTS, BlastRow, CalmPace, CharacterRow, Comes, Command, Life, PointRow, SCENERY, SOUNDS, SceneryRow, SoundRow, TRAPS, TrapRow, Verdict};
 pub use health::{Health, POOLS};
 pub use held::{FADE_MS, Lasts, Men, Showing, View};
 pub use names::{NAME_BYTES, NAMES, NameRow, ShownName};
@@ -53,6 +54,7 @@ pub use places::Places;
 pub use scenery::{Scenery, SceneryKind, scenery_rows};
 pub use shots::{Beside, Eye, Height, Lens, Look, SHOTS, Shot, ShotRow, Way};
 pub use sides::{Side, Sides};
+pub use blasts::{Blast, blasts};
 pub use sounds::{Sound, SoundKind, Stroke, sounds};
 pub use squad::{
     Act, Actions, Alive, DOWN_MS, DownedClip, HELP_MS, Help, MEDKITS, Medkit, Member, REACH_M, Stance, in_reach,

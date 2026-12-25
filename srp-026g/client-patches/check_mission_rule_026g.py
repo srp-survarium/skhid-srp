@@ -587,8 +587,8 @@ STACKS = 0x36500000
 GRENADE_SET_TABLE, TRAP_SET_TABLE, GRENADE_SET_CLEAR, TRAP_SET_CLEAR = 0xA0B56C, 0xA044D4, 0x309E70, 0x306820
 PLAYERS_FROM, RESTART = 0x20, 0x21
 # In the rule's bytes (mission_rule::Layout): each lane's count, the stances, and the restarts with the players' row.
-LANES_AT, LANE, STANCES_AT, STANCE, RESTARTS_AT, DOWN = 197, 6, 317, 10, 878, 1
-WORN_AT = 885                                        # the character each place wears, a byte: none, or its row and one
+LANES_AT, LANE, STANCES_AT, STANCE, RESTARTS_AT, DOWN = 230, 6, 350, 10, 911, 1
+WORN_AT = 918                                        # the character each place wears, a byte: none, or its row and one
 
 
 def command(code, bits, count):
