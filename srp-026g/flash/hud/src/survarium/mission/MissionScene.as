@@ -27,7 +27,7 @@ package survarium.mission
       public function MissionScene(letters:MissionLetters, skip:Function)
       {
          mouseEnabled = mouseChildren = false;
-         _caption = new MissionCaption(letters);
+         _caption = new MissionCaption(letters,true);
          _skip = new MissionSkip(letters,skip);
          _black.alpha = 0;
          _framed.visible = false;
