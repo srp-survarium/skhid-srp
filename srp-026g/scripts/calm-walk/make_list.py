@@ -22,8 +22,8 @@ CALM_LIST = 'gameplay/srp/calm_walk.user_animations'
 RIFLES_CLIPS = 'resources/animations/single/weapons/ak/player/stand/3rd_view/'
 
 
-def clip_entries(rifles):
-    """The entries of the calm list that name a calm clip: for the others' eyes and for his own."""
+def clip_entries(rifles, path=CALM_LIST, folder=calm_clips.CLIP_FOLDER):
+    """The entries of a calm list at `path` that name a calm clip of `folder`: for the others' eyes and for his own."""
     out = []
     for table in ('stand', 'stand_hud'):
         for name, clip in calm_clips.CLIPS.items():
@@ -33,8 +33,8 @@ def clip_entries(rifles):
             for slot, replaces in entries:
                 if rifles[table][slot] != RIFLES_CLIPS + replaces:
                     raise ValueError(f'{RIFLES_LIST} {table}[{slot}] is {rifles[table][slot]}, not {replaces}')
-                out.append({'file': CALM_LIST, 'path': f'{table}[{slot}]', 'from': RIFLES_CLIPS + replaces,
-                            'to': f'resources/{calm_clips.CLIP_FOLDER}{name}'})
+                out.append({'file': path, 'path': f'{table}[{slot}]', 'from': RIFLES_CLIPS + replaces,
+                            'to': f'resources/{folder}{name}'})
     return out
 
 
