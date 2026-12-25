@@ -27,6 +27,8 @@ cutscene the_gate most=20 {
 
     // The porter hands the first of them what he has for them. He begins before the line.
     shot with=porter side=before back=3 up=1.6 for=5 {
+        // Empty hands for it: his gun is on his back until the scene lets him go.
+        pose player_1 stand gun=hidden
         pair porter player_1 timeout=4
         say porter "Take it. It is yours."
     }

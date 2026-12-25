@@ -23,6 +23,7 @@ project \"valley/day\"
 ";
 
 const MOTIONS: &str = "format 1
+pose stand
 pose sit clip=\"sit_idle\"
 pair hand clip=\"sit_down\" second=\"sit_down\" length=3 mark=1.5 apart=1.2 usual=#true
 ";
