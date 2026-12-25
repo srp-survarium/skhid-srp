@@ -32,7 +32,7 @@ mod folder;
 mod guard;
 pub mod in_play;
 #[cfg(test)]
-mod meadow;
+pub(crate) mod meadow;
 mod men_in_places;
 pub mod observer;
 mod posts;
