@@ -111,8 +111,7 @@ impl Squad {
         let [first, second] = starts_z.map(|z| [BEHIND_X, z]);
         let setup = Setup { friend: Some(MATE), second: Some(second), solids: solids.concat(), seed, ..Setup::with_player_at(first) };
         let mut game = setup.begins();
-        game.stands_at(MATE, at(FIRST));
-        game.bots.give_duty(MATE, Some(Duty::Lead(lead)));
+        game.leads(at(FIRST), lead);
         let mut chances = Rng::new(seed.into());
         let players = [0, 1].map(|n| Follower {
             place: [PLAYER, SECOND][n],

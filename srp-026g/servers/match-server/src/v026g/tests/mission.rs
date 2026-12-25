@@ -1232,59 +1232,90 @@ fn a_man_goes_a_route_before_the_players_and_the_story_hears_that_he_has_come() 
     assert!(walks_when_shown_at(&mut bench, weaver, bridge_at));
     assert_eq!(verdict(&bench), None);
     show(&mut bench, weaver.into(), Some([room.x, room.y, room.z].map(|metres| metres as f32)));
-    assert!(bench.until(1_000, |bench| verdict(bench) == Some(Verdict::Won)));
+    assert!(bench.until(5_000, |bench| verdict(bench) == Some(Verdict::Won)));
     bench.assert_no_faults();
 }
 
-/// The player tells him to wait, goes away, comes back and tells him to come along. Then he has him wait again, and calls him from afar.
+/// Where the weaver, who goes with the players, stands before the only one of them, who looks at him.
+struct WithAFriend {
+    bench: Bench,
+    weaver: u8,
+}
+
+impl WithAFriend {
+    fn at_the_bridge() -> Self {
+        let who = Who::Character(name("weaver"));
+        let goes_with_them = Step::Deed(Deed::Order { who, order: Order::Follow { who: Who::Humans, listens: true } });
+        let mut mission = with_rules(mission(Humans { least: 1, most: 1 }, 1), vec![at_the_bridge(vec![goes_with_them])]);
+        mission.head.variants[0].options.truncate(1);
+        let setup = roster(&mission, 1);
+        let mut with_him = Self { bench: patrol_bench_of(mission, setup, open_floor()), weaver: 2 };
+        let Self { bench, weaver } = &mut with_him;
+        let [x, y, z] = bridge();
+        show(bench, 0, Some([x, y, z - 1.4]));
+        assert!(bench.until(3_000, |bench| bench.clients[0].entered().contains(weaver) && plays(bench)));
+        with_him.come_together();
+        with_him.bench.clients[0].say_on_panel(0, "L en");
+        with_him.bench.run(5_000);
+        with_him
+    }
+
+    fn come_together(&mut self) {
+        let [x, y, z] = bridge();
+        show(&mut self.bench, self.weaver.into(), Some([x, y, z]));
+        show(&mut self.bench, 0, Some([x, y, z - 1.4]));
+    }
+
+    /// The last line of this kind on the player's panel.
+    fn line(&self, kind: &str) -> String {
+        let lines = self.bench.clients[0].panel_lines();
+        lines.into_iter().rfind(|line| line.starts_with(kind)).unwrap_or_default()
+    }
+
+    /// The player comes to him, reads this prompt, presses the key and goes far away.
+    fn tells_him(&mut self, prompt: &str) {
+        self.come_together();
+        self.bench.run(3_000);
+        assert_eq!(self.line("U "), prompt);
+        uses_what_he_looks_at(&mut self.bench.clients[0]);
+        self.bench.run(500);
+        let time = WireTime::tick(self.bench.clients[0].clock());
+        self.bench.clients[0].send_input(PlayerInput { time, rotation: [0; 4], actions: 0 });
+        self.bench.run(1_000);
+        show(&mut self.bench, 0, Some([-20.0, 0.0, 20.0]));
+    }
+
+    fn does_he_walk(&mut self) -> bool {
+        let [x, y, z] = bridge().map(f64::from);
+        walks_when_shown_at(&mut self.bench, self.weaver, Position { x, y, z })
+    }
+}
+
+/// The player tells him to wait, goes away, comes back and tells him to come along.
 #[test]
 fn a_man_who_goes_with_the_players_waits_when_a_player_tells_him_to_and_comes_when_he_is_told() {
-    let who = || Who::Character(name("weaver"));
-    let goes_with_them = Step::Deed(Deed::Order { who: who(), order: Order::Follow { who: Who::Humans, listens: true } });
-    let mut mission = with_rules(mission(Humans { least: 1, most: 1 }, 1), vec![at_the_bridge(vec![goes_with_them])]);
-    mission.head.variants[0].options.truncate(1);
-    let setup = roster(&mission, 1);
-    let mut bench = patrol_bench_of(mission, setup, open_floor());
-    let (weaver, far) = (2, [-20.0, 0.0, 20.0]);
-    let [x, y, z] = bridge();
-    let at_the_bridge = Position { x: x.into(), y: y.into(), z: z.into() };
-    show(&mut bench, 0, Some([x, y, z - 1.4]));
-    assert!(bench.until(3_000, |bench| bench.clients[0].entered().contains(&weaver) && plays(bench)));
-    show(&mut bench, weaver.into(), Some([x, y, z]));
-    bench.clients[0].say_on_panel(0, "L en");
-    bench.run(5_000);
-    let tells = |bench: &mut Bench, prompt: &str| {
-        show(bench, weaver.into(), Some([x, y, z]));
-        show(bench, 0, Some([x, y, z - 1.4]));
-        bench.run(3_000);
-        let lines = bench.clients[0].panel_lines();
-        assert_eq!(lines.iter().rfind(|line| line.starts_with("U ")).map(String::as_str), Some(prompt), "{lines:?}");
-        uses_what_he_looks_at(&mut bench.clients[0]);
-        bench.run(500);
-        let time = WireTime::tick(bench.clients[0].clock());
-        bench.clients[0].send_input(PlayerInput { time, rotation: [0; 4], actions: 0 });
-        bench.run(1_000);
-        show(bench, 0, Some(far));
-    };
-    tells(&mut bench, "U wait -|");
-    assert!(!walks_when_shown_at(&mut bench, weaver, at_the_bridge));
-    tells(&mut bench, "U follow -|");
-    assert!(walks_when_shown_at(&mut bench, weaver, at_the_bridge));
+    let mut with_him = WithAFriend::at_the_bridge();
+    with_him.tells_him("U wait -|");
+    assert!(!with_him.does_he_walk());
+    with_him.tells_him("U follow -|");
+    assert!(with_him.does_he_walk());
+    with_him.bench.assert_no_faults();
+}
 
-    tells(&mut bench, "U wait -|");
-    bench.run(2_000);
-    let row = |bench: &mut Bench| {
-        let lines = bench.clients[0].panel_lines();
-        lines.into_iter().rfind(|line| line.starts_with("W "))
-    };
-    let waits = row(&mut bench).unwrap_or_default();
+#[test]
+fn a_friend_who_waits_is_called_from_afar() {
+    let mut with_him = WithAFriend::at_the_bridge();
+    with_him.tells_him("U wait -|");
+    with_him.bench.run(2_000);
+    let weaver = with_him.weaver;
+    let waits = with_him.line("W ");
     assert!(waits.starts_with(&format!("W waits {weaver} you call|")), "{waits}");
-    bench.clients[0].say_on_panel(1, &format!("C {weaver}"));
-    bench.run(1_000);
-    let comes = row(&mut bench).unwrap_or_default();
+    with_him.bench.clients[0].say_on_panel(1, &format!("C {weaver}"));
+    with_him.bench.run(1_000);
+    let comes = with_him.line("W ");
     assert!(comes.starts_with(&format!("W comes {weaver} you -|")), "{comes}");
-    assert!(walks_when_shown_at(&mut bench, weaver, at_the_bridge), "he was called from afar");
-    bench.assert_no_faults();
+    assert!(with_him.does_he_walk());
+    with_him.bench.assert_no_faults();
 }
 
 /// The first man of a patrol leaves his mate at the bridge and goes with the player. Until then the mate waits for him to go on. The

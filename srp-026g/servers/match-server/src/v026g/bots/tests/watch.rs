@@ -142,6 +142,14 @@ impl Match {
         (self.game.bodies[place].feet, self.game.bodies[place].node) = (feet, node);
     }
 
+    /// [`MATE`] stands there from now on and leads the players this way, as the quiet guide. He fires only in a fight of theirs: with a
+    /// free hand he would shoot at a guard whom he sees, and that is no quiet way.
+    fn leads(&mut self, starts: Vec3, lead: Lead) {
+        self.stands_at(MATE, starts);
+        self.bots.set_kind(MATE, FIRES_WITH_PLAYERS);
+        self.bots.give_duty(MATE, Some(Duty::Lead(lead)));
+    }
+
     /// 25 ms go by. What this man's hands do in them.
     fn step(&mut self, man: Place) -> u32 {
         self.clock += 25;
@@ -1100,12 +1108,10 @@ fn a_missions_dial_counts_the_men_killed_in_a_fight_alone() {
 #[test]
 fn the_guide_says_now_when_the_guard_looks_away_and_never_while_he_looks_at_the_way() {
     let said = |guard_looks_at: [f32; 2]| {
-        let mut game = Setup { friend: Some(MATE), ..Setup::with_player_at([46.0, 16.0]) }.begins();
+        let mut game = Setup { friend: Some(MATE), late: Some(FAR), ..Setup::with_player_at([46.0, 16.0]) }.begins();
         game.bots.give_duty(GUARD, Some(Duty::Post(Post { at: at(STANDS[GUARD]), looks: vec![at(guard_looks_at)] })));
         let [starts, next] = [[44.0, 18.0], [22.0, 34.0]].map(at);
-        (game.game.bodies[MATE].feet, game.game.bodies[MATE].node) = (starts, game.game.world.grid.locate(starts, 1.0));
-        let way = [starts, next].map(|at| Leg::Stop(Stop { at, wait: None, looks: Vec::new() }));
-        game.bots.give_duty(MATE, Some(Duty::Lead(Lead { way: way.into(), how: How::Quiet, keeps: Keeps::default(), told: Told::ToCome })));
+        game.leads(starts, guided::quiet([starts, next].map(|at| Leg::Stop(Stop { at, wait: None, looks: Vec::new() })).into()));
         let mut said = Vec::new();
         while game.clock < 20_000 {
             game.step(MATE);
@@ -1121,13 +1127,11 @@ fn the_guide_says_now_when_the_guard_looks_away_and_never_while_he_looks_at_the_
 /// Calm men overlook this guide, so while no player is beside him nobody would be noticed. The guard looks at the way all the time.
 #[test]
 fn a_guide_whom_nobody_notices_says_nothing_of_the_way_before_the_players_are_beside_him() {
-    let mut game = Setup { friend: Some(MATE), ..Setup::with_player_at([46.0, 6.0]) }.begins();
+    let mut game = Setup { friend: Some(MATE), late: Some(FAR), ..Setup::with_player_at([46.0, 6.0]) }.begins();
     game.bots.treat(MATE, Treated { unnoticed: true, ..Treated::default() });
     game.bots.give_duty(GUARD, Some(Duty::Post(Post { at: at(STANDS[GUARD]), looks: vec![at([38.0, 33.0])] })));
     let [starts, next] = [[44.0, 18.0], [22.0, 34.0]].map(at);
-    (game.game.bodies[MATE].feet, game.game.bodies[MATE].node) = (starts, game.game.world.grid.locate(starts, 1.0));
-    let way = [starts, next].map(|at| Leg::Stop(Stop { at, wait: None, looks: Vec::new() }));
-    game.bots.give_duty(MATE, Some(Duty::Lead(Lead { way: way.into(), how: How::Quiet, keeps: Keeps::default(), told: Told::ToCome })));
+    game.leads(starts, guided::quiet([starts, next].map(|at| Leg::Stop(Stop { at, wait: None, looks: Vec::new() })).into()));
     let said = |game: &mut Match, until: u32| {
         while game.clock < until {
             game.step(MATE);
@@ -1143,13 +1147,11 @@ fn a_guide_whom_nobody_notices_says_nothing_of_the_way_before_the_players_are_be
 /// He walks his round close behind the wall that hides the stretch from him, and looks that way often enough.
 #[test]
 fn a_man_who_walks_behind_a_wall_keeps_no_guide_waiting() {
-    let mut game = Setup { friend: Some(MATE), ..Setup::with_player_at([45.0, 10.0]) }.begins();
+    let mut game = Setup { friend: Some(MATE), late: Some(FAR), ..Setup::with_player_at([45.0, 10.0]) }.begins();
     let round = [[34.0, 4.0], [34.0, 20.0]].map(|stop| Leg::Stop(Stop { at: at(stop), wait: None, looks: Vec::new() }));
     game.bots.give_duty(GUARD, Some(Duty::Round(Round { way: round.into(), order: Order::ThereAndBack, behind: None })));
     let [starts, next] = [[44.0, 6.0], [60.0, 6.0]].map(at);
-    (game.game.bodies[MATE].feet, game.game.bodies[MATE].node) = (starts, game.game.world.grid.locate(starts, 1.0));
-    let way = [starts, next].map(|at| Leg::Stop(Stop { at, wait: None, looks: Vec::new() }));
-    game.bots.give_duty(MATE, Some(Duty::Lead(Lead { way: way.into(), how: How::Quiet, keeps: Keeps::default(), told: Told::ToCome })));
+    game.leads(starts, guided::quiet([starts, next].map(|at| Leg::Stop(Stop { at, wait: None, looks: Vec::new() })).into()));
     let says_now = |game: &mut Match| game.bots.take_done().iter().any(|did| did.by == MATE && did.what == Bark::GuideNow);
     while !says_now(&mut game) {
         game.step(MATE);
