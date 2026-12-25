@@ -120,7 +120,7 @@ impl People {
                         Some(place) => Some(Faced::Man(place)),
                         None => is.lies().map(|at| Faced::Point(on_map(at))),
                     },
-                    None => point(self.mission.stashes.get(name)?.place()),
+                    None => point(self.mission.finds.get(name)?.place()),
                 }
             }
         }

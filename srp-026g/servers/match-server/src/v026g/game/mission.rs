@@ -32,7 +32,6 @@ use super::{Game, Settings, TICK_MS, TooLate};
 use crate::v026g::bots::{Bots, Carry, CarryWay, Duty, Ground, Job, Means, Post, Strike, Told};
 use crate::v026g::bots::view::{MatchView, ThingStrike};
 use crate::v026g::missions::{LyingThings, pose_row};
-use crate::v026g::bots::side::Treated;
 use mission_run::carried::Things;
 use crate::v026g::missions::story_clock::{StoryClock, StoryTime};
 use crate::v026g::missions::unseen::{Sight, can_be_at, on_map, position, sees};
@@ -1513,7 +1512,7 @@ impl Game {
         };
         let after = self.relay_own(lane, command.values().map(Value::byte), 0, TooLate::IsGivenUp, now);
         people.commanded.add(after, command);
-        if let Command::Motion { place, .. } | Command::Calm { place, calm: false } | Command::Spawn { place, .. } = command {
+        if let Command::Motion { place, .. } | Command::Calm { place, calm: None } | Command::Spawn { place, .. } = command {
             people.posed.remove(&usize::from(place.get()));
         }
         after
