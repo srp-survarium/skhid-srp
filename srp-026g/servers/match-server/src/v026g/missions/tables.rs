@@ -474,7 +474,7 @@ mod tests {
     use std::collections::BTreeSet;
     use std::f32::consts::FRAC_PI_2;
 
-use mission::{Degrees, Metres};
+    use mission::{Degrees, Metres, words};
     use mission::text::Translated;
     use mission::map::{Position, Site};
     use mission::things::Trap as MissionsTrap;
