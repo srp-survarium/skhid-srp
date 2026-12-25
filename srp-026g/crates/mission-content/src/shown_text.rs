@@ -11,7 +11,7 @@ use mission::{Name, Text};
 use crate::lists::{Kind, Thing};
 
 /// What stands for a number where letters are counted: it has two digits at the most.
-const DIGITS: &str = "00";
+pub(crate) const DIGITS: &str = "00";
 
 /// A text that has been checked before.
 pub fn checked(written: &str) -> Text {

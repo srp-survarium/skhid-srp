@@ -225,6 +225,7 @@ package
          checkInSquad();
          checkBotsLine();
          checkPistols();
+         checkMission();
          checkFit();
          checkBigPool();
          checkDropCardRooms();
@@ -512,6 +513,115 @@ package
       // of its phases and hints, and the create window, each text on its line where it is drawn,
       // none running into another on the same line and none cut at its field's end. Prints a
       // "ROOMS OVERLAP" line for each miss.
+      // The window told the offered missions, one on map 61 with `title` and a story of two pieces.
+      private function tellMissions(title:String) : void
+      {
+         tell(["S1;Q;0","M;61;1;3;17;easy,normal,hard","T;" + title,"A;The scout found the stolen medicine. ",
+            "A;Take it to the radio in the church before the others come for it."]);
+      }
+
+      // The window told a mission's room on map 61 of `members` of its 3 seats, at difficulty `level`.
+      private function tellMission(owner:Boolean, phase:int, members:int, level:int) : void
+      {
+         var rows:Array = ["S1;R;1007;15;0;3;30;" + phase + ";0;" + (owner ? 1 : 0) + ";1;" + members + ";1007;0;63;1;0","C;0;61;0;0"];
+         for(var i:int = 0; i < members; i++)
+            rows.push(["P",i,15,i == 0 ? 1 : 0,i == (owner ? 0 : 1) ? 1 : 0,0,0,0,WHO[i]].join(";"));
+         rows.push("M;" + level,"L;0");
+         tell(rows);
+      }
+
+      // How many texts of the window are `value`.
+      private function textsSaying(value:String) : int
+      {
+         var texts:Array = [];
+         walk(win,[],texts,0,0,[]);
+         var n:int = 0;
+         for each(var t:Object in texts)
+            if(t.text == value)
+               n++;
+         return n;
+      }
+
+      // A mission's room (rooms.md, "Mission rooms"): its card, difficulties, players and free places,
+      // the owner's way to take another out, no level or teams; the list's part and name for it; New
+      // room's Mission choice where the server offers one.
+      private function checkMission() : void
+      {
+         var say:Object = HarnessText.DATA.english;
+         tell(["S1;N;0;0;0"]);
+         tell(["S1;M;2;0;6.8;8;6.8;10","0;117;2;1;4;0;1;1","1;61;1;1;14;0;0;0"]);
+         tellMissions("The courier");
+         var kicks:Object = {};
+         for each(var owner:Boolean in [false, true])
+         {
+            tellMission(owner,0,2,1);
+            kicks[owner] = textsSaying("×");
+         }
+         var texts:Array = [];
+         walk(win,[],texts,0,0,[]);
+         var said:Array = texts.map(function(t:Object, ... rest):String { return t.text; });
+         if(said.indexOf("The courier") < 0)
+            failures.push("mission room: no title");
+         if(!said.some(function(text:String, ... rest):Boolean { return text.indexOf("up to 17 minutes  ·  1 to 3 players") >= 0; }))
+            failures.push("mission room: no time and players");
+         if(textsSaying(say.st_srp_rooms_free_place) != 1)
+            failures.push("mission room of 2 in 3 seats: " + textsSaying(say.st_srp_rooms_free_place) + " free places");
+         if(said.some(function(text:String, ... rest):Boolean
+            { return text.indexOf(say.st_srp_rooms_level + " ") == 0 || text.indexOf(say.st_srp_rooms_team_1.toUpperCase()) == 0; }))
+            failures.push("mission room: a level or a team");
+         if(named(win,/^difficulty:/).length != 3)
+            failures.push("mission room: not three difficulties");
+         if(kicks[true] != kicks[false] + 1)
+            failures.push("mission room: " + (kicks[true] - kicks[false]) + " to take out for its owner, not 1");
+         trace("ROOMS mission room: " + said.join(" | "));
+         // A free seat invites: whom the server says we may, each asked once it is not invited yet.
+         tellMission(true,0,2,1);
+         pressNamed("inviteSeat");
+         tell(["S1;H;2","H;11;0;Bob","H;12;1;Carol"]);
+         if(named(win,/^invite:/).length != 2 || textsSaying(say.st_srp_rooms_invited) != 1)
+            failures.push("invite list: " + named(win,/^invite:/).length + " rows");
+         pressButton(say.st_srp_rooms_back);
+         if(named(win,/^invite:/).length != 0)
+            failures.push("invite list: not shut by Back");
+         // An invitation opens the window on it, with its mission, and a state without it takes it away.
+         tell(["S1;N;0;0;0"]);
+         tell(["S1;L;0;0"]);
+         Object(win).show(false);
+         tell(["S1;N;0;0;0","V;5;60;61;Alice"]);
+         var invitation:Array = [];
+         walk(win,[],invitation,0,0,[]);
+         var invite:Array = invitation.map(function(t:Object, ... rest):String { return t.text; });
+         trace("ROOMS an invitation: " + invite.join(" | "));
+         if(!Object(win).visible || invite.join().indexOf("Alice invites you to a mission") < 0 || invite.join().indexOf("The courier") < 0)
+            failures.push("invitation: not shown with its mission");
+         tell(["S1;N;0;0;0"]);
+         if(textsSaying("Alice invites you to a mission") != 0)
+            failures.push("invitation: stays after the server took it back");
+         tell(["S1;N;0;0;0"]);
+         tell(["S1;L;1;0","2001;15;0;3;2;0;0;61;4;Alice;0;1"]);
+         texts = [];
+         walk(win,[],texts,0,0,[]);
+         var row:Object = rowOf(texts,say.st_srp_rooms_mission + " · The courier");
+         trace("ROOMS a mission's row: " + (row != null ? row.cells.join(", ") : "none"));
+         if(row == null || textsSaying(say.st_srp_rooms_part_mission) != 1)
+            failures.push("list: no mission's row or part");
+         if(!pressButton(say.st_srp_rooms_new))
+            return;
+         pressNamed("bots:-1");
+         if(named(win,/^mission:61$/).length != 1 || named(win,/^mode:/).length != 0)
+            failures.push("New room: a mission's form without its mission, or with modes");
+         if(buttonSaying(say.st_srp_rooms_play_now) != null)
+            failures.push("New room: Play now for a mission");
+         pressButton("Back");
+         tell(["S1;Q;0"]);
+         if(!pressButton(say.st_srp_rooms_new))
+            return;
+         tell(["S1;Q;0"]);
+         if(named(win,/^bots:-1$/).length != 0)
+            failures.push("New room: Mission offered with no mission");
+         pressButton("Back");
+      }
+
       private function checkFit() : void
       {
          var Loc:Object = loader.contentLoaderInfo.applicationDomain.getDefinition("survarium.data.LocalizationData");
@@ -544,6 +654,32 @@ package
             {
                tellRoom(s[1], s[2], s[3], s[4], s[5], s[6], s[7]);
                misses = misses.concat(overlaps(language + ", " + s[0]));
+            }
+            tell(["S1;M;9;0;6.8;8;6;10","0;61;8;5;2;0;1","1;62;13;1;3;1;1","2;63;12;3;6;0;1","3;117;1;1;4;0;1","4;184;8;1;5;0;1",
+               "5;12;7;1;8;0;1","6;300;1;1;13;0;1","7;710;1;1;21;0;1","8;301;1;1;12;0;1"]);
+            tellMissions("Кур'єр і загублені ліки з церкви");
+            tellMission(true,0,2,1);
+            misses = misses.concat(overlaps(language + ", mission with a free seat"));
+            // Over a popup the page shows dimmed: what is looked for is a word cut.
+            var cutOnly:Function = function(text:String, ... rest):Boolean { return text.indexOf(" cut: ") >= 0; };
+            pressNamed("inviteSeat");
+            tell(["S1;H;2","H;11;0;Сергій_Коваленко","H;12;1;xX_Very_Long_Nickname_Here_Xx"]);
+            misses = misses.concat(overlaps(language + ", invite list").filter(cutOnly));
+            tell(["S1;H;0"]);
+            misses = misses.concat(overlaps(language + ", invite list, nobody").filter(cutOnly));
+            pressButton(say.st_srp_rooms_back);
+            tell(["S1;N;0;0;0"]);
+            tell(["S1;L;0;0"]);
+            tellMissions("The courier");
+            tell(["S1;N;0;0;0","V;5;60;61;Сергій_Коваленко"]);
+            misses = misses.concat(overlaps(language + ", invitation").filter(cutOnly));
+            tell(["S1;N;0;0;0"]);
+            for each(var mine:Boolean in [true, false])
+            {
+               tellMission(mine,0,3,2);
+               misses = misses.concat(overlaps(language + ", mission, owner " + mine));
+               tellMission(mine,2,1,0);
+               misses = misses.concat(overlaps(language + ", mission in match, owner " + mine));
             }
             for each(var reason:Array in REASONS)
             {
@@ -2251,6 +2387,38 @@ package
          askedOnce(asked, "a vote", cards[1], wire("VOTE") + 1, wire("VOTE") + 2);
          tellRoom(1001, true, true, 0, "01010", 0, []);
          askedOnce(asked, "a member's move", named(win, /^»0$/)[0], wire("MOVE"), wire("MOVE") + wire("MEMBERS_MAX") * wire("KICK_CHECKS"));
+         tell(["S1;N;0;0;0"]);
+         tell(["S1;L;0;0"]);
+         asked.length = 0;
+         if(!pressButton(say.st_srp_rooms_new))
+            return;
+         tellMissions("The courier");
+         pressNamed("bots:-1");
+         pressButton(say.st_srp_rooms_create);
+         var missionAsks:Array = asked.filter(function(call:String, ... rest):Boolean { return call.indexOf("find_players") == 0; });
+         trace("ROOMS a mission's room asks: " + missionAsks.join(", "));
+         if(missionAsks.join() != "find_players S1M;L;en,find_players S1M;N;61")
+            failures.push("a mission's room asks \"" + missionAsks.join() + "\"");
+         tellMission(true,0,1,1);
+         askedOnce(asked, "a difficulty", named(win, /^difficulty:2$/)[0], wire("LEVEL") + 2, wire("LEVEL") + 3);
+         askedOnce(asked, "the invite list", named(win, /^inviteSeat$/)[0], wire("INVITEES"), wire("INVITEES") + 1);
+         tell(["S1;H;1","H;11;0;Bob"]);
+         asked.length = 0;
+         pressNamed("invite:0");
+         if(asked.filter(function(call:String, ... rest):Boolean { return call.indexOf("find_players") == 0; }).join() != "find_players S1M;I;11")
+            failures.push("an invite asks \"" + asked.join() + "\"");
+         pressButton(say.st_srp_rooms_back);
+         tell(["S1;N;0;0;0"]);
+         for each(var answer:Array in [[say.st_srp_rooms_accept, "ACCEPT", 5], [say.st_srp_rooms_decline, "DECLINE", 6]])
+         {
+            tell(["S1;N;0;0;0","V;" + answer[2] + ";60;61;Alice"]);
+            asked.length = 0;
+            pressButton(answer[0]);
+            var answered:String = "request_players_range " + (wire(answer[1]) + answer[2]) + " 1";
+            trace("ROOMS " + answer[0] + " asks: " + asked.join(", "));
+            if(asked.indexOf(answered) < 0)
+               failures.push(answer[0] + " does not ask " + answered);
+         }
          checkStays();
       }
 
@@ -2325,7 +2493,8 @@ package
          open();
          where();
          where();
-         var looks:Array = ["sound_play "];
+         // New room also asks for the offered missions, which changes nothing.
+         var looks:Array = ["sound_play ", "find_players S1M;L;"];
          for each(var name:String in ["STATE", "LIST", "POOL", "SETTINGS", "FRIEND_ROOMS"])
             looks.push("request_players_range " + wire(name) + " ");
          var said:Array = asked.filter(function(call:String, ... rest):Boolean
@@ -2496,19 +2665,26 @@ package
       // Presses the window's button labelled `label`.
       private function pressButton(label:String) : Boolean
       {
+         var b:* = buttonSaying(label);
+         if(b == null)
+         {
+            failures.push("create: no " + label + " button");
+            return false;
+         }
+         var ButtonEvent:Class = loader.contentLoaderInfo.applicationDomain.getDefinition("scaleform.clik.events.ButtonEvent") as Class;
+         b.dispatchEvent(new ButtonEvent(ButtonEvent["CLICK"]));
+         return true;
+      }
+
+      // The window's button labelled `label`, or null.
+      private function buttonSaying(label:String) : *
+      {
          var buttons:Array = [];
          walk(win,[],[],0,0,buttons);
          for each(var b:* in buttons)
-         {
             if(b.label == label)
-            {
-               var ButtonEvent:Class = loader.contentLoaderInfo.applicationDomain.getDefinition("scaleform.clik.events.ButtonEvent") as Class;
-               b.dispatchEvent(new ButtonEvent(ButtonEvent["CLICK"]));
-               return true;
-            }
-         }
-         failures.push("create: no " + label + " button");
-         return false;
+               return b;
+         return null;
       }
 
       // The selected room requires a PIN. A leaked Enter would show the

@@ -44,6 +44,7 @@ pub mod faces;
 pub mod item_names;
 pub mod lobby_pick;
 mod mission;
+pub mod missions;
 pub mod presets;
 pub mod push;
 pub mod range;
@@ -64,7 +65,7 @@ pub use requests::{ClientMessage, ParseError, parse};
 pub use results::*;
 pub use social::*;
 pub use lobby_pick::LobbyPick;
-pub use mission::{PanelSpoke, panel_language};
+pub use mission::{Level, MissionFacts, MissionPage, PanelSpoke, Reason, TaskFacts, TaskState, panel_language};
 
 /// The first and last id the client's lobby table takes from the server
 /// (`transport.md` §4.1: getter+4/+5 of the table object at 0xA07FA8).

@@ -4445,8 +4445,12 @@ st_srp_hud_down_give_up_key	{COMMIT_SUICIDE}
 st_srp_hud_down_help_stops	Калі дапамога спыніцца, вы загінеце.
 st_srp_hud_down_helping	%1$s вам дапамагае
 st_srp_hud_enemy_alarm	падняў трывогу!
+st_srp_hud_enemy_attacking	пайшоў у атаку!
+st_srp_hud_enemy_calling_help	кліча падмогу!
 st_srp_hud_enemy_calmed	супакоіўся
+st_srp_hud_enemy_falling_back	адыходзіць
 st_srp_hud_enemy_grenade	кінуў гранату!
+st_srp_hud_enemy_holding	заняў абарону
 st_srp_hud_enemy_noticed	нешта заўважыў
 st_srp_hud_enemy_searching	шукае вас
 st_srp_hud_faction_wars_attack	Атака
@@ -4504,6 +4508,8 @@ st_srp_hud_radio	Рацыя
 st_srp_hud_renaissance_faction	Армія Адраджэння
 st_srp_hud_scavengers_faction	Бадзягі
 st_srp_hud_seconds	с
+st_srp_hud_stash_found	Знойдзена схованка: %1$s з %2$s
+st_srp_hud_stash_search	Абшукаць схованку
 st_srp_hud_talk_choose	выбраць
 st_srp_hud_talk_move	радок
 st_srp_hud_talk_next	далей
@@ -4529,6 +4535,7 @@ st_srp_hud_use_nokit	Няма аптэчкі
 st_srp_hud_use_open	Адчыніць ({USE})
 st_srp_hud_use_own	%1$s ({USE})
 st_srp_hud_use_progress	Прагрэс: %1$s%
+st_srp_hud_use_put	Паставіць ({USE})
 st_srp_hud_use_repair	Адрамантаваць ({USE})
 st_srp_hud_use_take	Узяць ({USE})
 st_srp_hud_use_talk	Пагаварыць ({USE})
@@ -4539,6 +4546,15 @@ st_srp_hud_voice_muted	Голас заглушаны
 st_srp_hud_voice_not_muted	Галасавы чат недаступны
 st_srp_hud_voice_unmute	Уключыць голас
 st_srp_hud_voice_unmuted	Голас уключаны
+st_srp_hud_vote_awaited	Атрад чакае вас
+st_srp_hud_vote_decides	Вырашае %1$s.
+st_srp_hud_vote_decides_you	Вырашаеце вы.
+st_srp_hud_vote_majority	Перамагае большасць. Калі пароўну, вырашае %1$s.
+st_srp_hud_vote_majority_you	Перамагае большасць. Калі пароўну, вырашаеце вы.
+st_srp_hud_vote_may	%1$s можа галасаваць без %2$s.
+st_srp_hud_vote_may_you	Вы можаце галасаваць без %1$s.
+st_srp_hud_vote_waiting	Чакаем астатніх: тут %1$s з %2$s.
+st_srp_hud_vote_without	Галасаваць без %1$s
 st_srp_inv_ammo_range	Далёкасць
 st_srp_inv_bullet_speed	Хуткасць кулі
 st_srp_inv_defuse_time	Час абясшкоджвання
@@ -4922,6 +4938,7 @@ st_srp_reticle_size	Памер
 st_srp_reticle_size_action	Змяніць памер маркі
 st_srp_reticle_switch	Змяніць прыцэл падчас прыцэльвання ({SCOPE_NEXT})
 st_srp_reticle_title	Змена маркі:
+st_srp_rooms_accept	Прыняць
 st_srp_rooms_all	Усе
 st_srp_rooms_all_rooms	Усе пакоі
 st_srp_rooms_any	Любы
@@ -4952,12 +4969,18 @@ st_srp_rooms_code_9	Хутка тэхнічныя работы.
 st_srp_rooms_code_label	код
 st_srp_rooms_countdown	Старт
 st_srp_rooms_create	Стварыць
+st_srp_rooms_decline	Адхіліць
 st_srp_rooms_enter_anyway	Увайсці так
 st_srp_rooms_enter_empty	У пусты пакой
 st_srp_rooms_exit	Выйсці
 st_srp_rooms_experimental	досв.
+st_srp_rooms_free_place	Вольнае месца
 st_srp_rooms_in_match	Гуляюць
 st_srp_rooms_in_queue	У чарзе
+st_srp_rooms_invitation	Запрашэнне
+st_srp_rooms_invite	Запрасіць
+st_srp_rooms_invited	Запрошаны
+st_srp_rooms_invites_you	%1$s запрашае вас на місію
 st_srp_rooms_join	Увайсці
 st_srp_rooms_join_in	У матч праз %1$s с, або зараз: «Увайсці ў матч»
 st_srp_rooms_join_match	Увайсці ў матч
@@ -4981,6 +5004,12 @@ st_srp_rooms_map_by_vote	Карта выбіраецца галасаванне�
 st_srp_rooms_map_mode	Карта і рэжым
 st_srp_rooms_maps	Карты
 st_srp_rooms_max	Макс. узровень
+st_srp_rooms_mission	Місія
+st_srp_rooms_mission_easy	Лёгка
+st_srp_rooms_mission_hard	Цяжка
+st_srp_rooms_mission_normal	Звычайна
+st_srp_rooms_mission_players	ад %1$s да %2$s гульцоў
+st_srp_rooms_mission_time	да %1$s хвілін
 st_srp_rooms_modes	Рэжымы
 st_srp_rooms_my_room	Мой пакой
 st_srp_rooms_name	Назва
@@ -4990,6 +5019,7 @@ st_srp_rooms_need_pin	Увядзіце PIN з 4 лічбаў
 st_srp_rooms_new	Новы пакой
 st_srp_rooms_next_map	Далей
 st_srp_rooms_next_match	наступны матч
+st_srp_rooms_nobody_to_invite	У лобі няма сяброў і напарніка
 st_srp_rooms_none	Пакояў пакуль няма. Стварыце або націсніце «Гуляць».
 st_srp_rooms_none_no_play	Пакояў пакуль няма. Стварыце.
 st_srp_rooms_none_quiet	Пакояў пакуль няма.
@@ -5004,6 +5034,7 @@ st_srp_rooms_open	вольна
 st_srp_rooms_open_slots	вольна: %1$s
 st_srp_rooms_owner_tag	уладальнік
 st_srp_rooms_part_bots	З ботамі
+st_srp_rooms_part_mission	Місіі
 st_srp_rooms_part_open	Адкрытыя пакоі
 st_srp_rooms_part_pin	З PIN
 st_srp_rooms_pin	PIN

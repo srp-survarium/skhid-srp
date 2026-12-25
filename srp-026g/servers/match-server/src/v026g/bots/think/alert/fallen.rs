@@ -11,7 +11,7 @@ use super::super::super::view::{Death, MatchView, Place, PlaceView, Sound, Sound
 use super::super::Due;
 use super::Watch;
 
-/// A man who died, and where he lies: for as long as the match lasts, whatever becomes of his body in the games.
+/// A man who died, and where he lies: for as long as the match lasts, or until his body is given to another man.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Fallen {
     pub(super) whose: Whose,
@@ -27,6 +27,8 @@ pub(super) enum Whose {
     ItsOwn,
     /// A man of another group that stands with this one. `is_found`: a man of this group has told the others of him.
     OfItsAllies { is_found: bool },
+    /// Nobody's: his body is another man's now.
+    Gone,
 }
 
 /// In metres over the place where a man died: the middle of him as he falls, and as he lies.
@@ -63,6 +65,20 @@ impl Watch {
             if let Whose::OfItsAllies { is_found } = &mut fallen.whose {
                 *is_found = true;
             }
+        }
+    }
+
+    /// Whether nobody of it has found or missed the dead man of this place yet, be he its own or one of its allies.
+    pub(crate) fn can_still_find(&self, man: Place) -> bool {
+        let is_unfound = |fallen: &Fallen| fallen.man == man && fallen.whose == Whose::OfItsAllies { is_found: false };
+        self.group.counts_on(man) || self.fallen.iter().any(is_unfound)
+    }
+
+    /// The body of the dead man of this place goes. What a man has learnt of him he knows; nobody finds him any more.
+    pub(crate) fn has_no_more(&mut self, man: Place) {
+        self.group.has_no_more(man);
+        for fallen in self.fallen.iter_mut().filter(|fallen| fallen.man == man) {
+            fallen.whose = Whose::Gone;
         }
     }
 
@@ -115,6 +131,7 @@ pub(super) fn events(due: &Due, eyes: Option<&Eyes>, watch: &Watch, with: Compan
         let is_known = match fallen.whose {
             Whose::ItsOwn => watch.group.known(fallen.man) == Some(Known::Dead),
             Whose::OfItsAllies { is_found } => is_found,
+            Whose::Gone => return None,
         };
         if is_known {
             return Some(Event::Dead(fallen.man));
@@ -224,7 +241,9 @@ mod tests {
             let seen = |kind| Vec::from_iter(sees_him.then_some(sign(kind)));
             assert_eq!(learns(&watch, 0), seen(SignKind::MateFell(MATE)), "{ahead_m} m ahead");
             assert_eq!(learns(&watch, 1), seen(SignKind::Body(MATE)), "{ahead_m} m ahead");
+            assert!(watch.can_still_find(MATE));
             watch.has_found(MATE);
+            assert!(!watch.can_still_find(MATE));
             assert_eq!(learns(&watch, 1), [Event::Dead(MATE)]);
         }
     }

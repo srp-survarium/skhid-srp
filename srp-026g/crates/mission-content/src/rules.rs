@@ -3,6 +3,7 @@
 mod answers;
 mod blasts;
 mod calm;
+mod carries;
 mod cast;
 mod clocks;
 mod draws;
@@ -31,6 +32,7 @@ mod uses;
 pub use answers::AnswerSlip;
 pub use blasts::UnclearBlast;
 pub use calm::CalmSlip;
+pub use carries::CarrySlip;
 pub use cast::CastSlip;
 pub use clocks::AlwaysRuns;
 pub use encounters::EncounterSlip;
@@ -61,6 +63,7 @@ use crate::game::GameData;
 use crate::kdl::Value;
 use crate::lists::{Kind, Thing};
 use crate::shown_text::{checked, forms};
+pub(crate) use cast::without_bodies;
 pub(crate) use men::Men;
 use tongue::Tongue;
 
@@ -76,6 +79,7 @@ pub enum Breach {
     Clash(Clash),
     Blast(UnclearBlast),
     Calm(CalmSlip),
+    Carry(CarrySlip),
     Cast(CastSlip),
     Clock(AlwaysRuns),
     Encounter(EncounterSlip),
@@ -115,6 +119,7 @@ pub(crate) fn faults(sources: &Sources, game: &dyn GameData) -> Vec<FileFault> {
     faults.extend(together::faults(sources));
     faults.extend(blasts::faults(sources));
     faults.extend(calm::faults(sources));
+    faults.extend(carries::faults(sources));
     faults.extend(cast::faults(sources));
     faults.extend(needed::faults(sources));
     faults.extend(clocks::faults(sources));
@@ -134,7 +139,7 @@ pub(crate) fn faults(sources: &Sources, game: &dyn GameData) -> Vec<FileFault> {
     faults.extend(unused::faults(sources));
     let men = Men::of(sources);
     faults.extend(calm::sites_against_men(sources, &men));
-    faults.extend(limits::faults(sources, &men));
+    faults.extend(limits::faults(sources));
     for file in sources.own_files() {
         for (line, text, written) in conditions(file) {
             let seen = sources.seen_from(file);
@@ -151,15 +156,16 @@ fn no_letters(sources: &Sources, game: &dyn GameData) -> Vec<FileFault> {
     let mut faults = Vec::new();
     for file in sources.files() {
         for (line, text) in shown_texts(file) {
-            faults.extend(lacks_letters(&text, game).map(|breach| file.fault(line, breach)));
+            faults.extend(
+                lacks_letters(&forms(&text).concat(), game).map(|breach| file.fault(line, breach)),
+            );
         }
     }
     faults
 }
 
-fn lacks_letters(text: &Text, game: &dyn GameData) -> Option<Breach> {
-    let forms = forms(text).concat();
-    let lacking: BTreeSet<char> = forms
+fn lacks_letters(shown: &str, game: &dyn GameData) -> Option<Breach> {
+    let lacking: BTreeSet<char> = shown
         .chars()
         .filter(|letter| game.width(*letter).is_none())
         .collect();
@@ -198,6 +204,7 @@ impl fmt::Display for Breach {
             Breach::Clash(clash) => clash.fmt(f),
             Breach::Blast(slip) => slip.fmt(f),
             Breach::Calm(slip) => slip.fmt(f),
+            Breach::Carry(slip) => slip.fmt(f),
             Breach::Cast(slip) => slip.fmt(f),
             Breach::Clock(slip) => slip.fmt(f),
             Breach::Encounter(slip) => slip.fmt(f),

@@ -22,9 +22,6 @@ use survarium::v026g::match_msgs::static_info::MatchProfile;
 
 use super::{bots, motions};
 
-/// The kit that a man of a mission brings.
-const FIRST: Kit = Kit::ALL[0];
-
 /// The characters that a life can name, in the order of their rows.
 fn characters() -> impl Iterator<Item = Character> {
     let sides = (0..Side::COUNT).filter_map(Side::new);
@@ -120,7 +117,8 @@ pub fn laid_at_the_start(mission: &Mission) -> impl Iterator<Item = TrapRow> {
 }
 
 /// The row of this point of the map.
-fn row_at(map: &Map, point: &Name) -> Option<PointRow> {
+/// The row of the tables that this point of the map is.
+pub(crate) fn row_at(map: &Map, point: &Name) -> Option<PointRow> {
     let row = map.points.keys().position(|name| name == point)?;
     PointRow::new(u16::try_from(row).ok()?)
 }
@@ -130,20 +128,20 @@ fn row_at(map: &Map, point: &Name) -> Option<PointRow> {
 pub enum NoLife {
     /// The map's tables have no such point.
     UnknownPoint(Name),
-    /// The place has no first kit, so the games have made no body for it.
-    NoKit,
+    /// The place has no outfit of this number, so the games have made no body for it.
+    NoOutfit(usize),
     /// The place's team is that of no side.
     UnknownSide(u8),
 }
 
-/// A life in the first kit that begins at this point of the map, for the place with this profile. He is of the side
-/// whose team his place is in: the game goes by the place's team, a mission's trap by his side, and so they agree.
-pub fn life_at(map: &Map, point: &Name, profile: &MatchProfile) -> Result<Life, NoLife> {
+/// A life in the outfit of this number that begins at this point of the map, for the place with this profile. He is of the
+/// side whose team his place is in: the game goes by the place's team, a mission's trap by his side, and so they agree.
+pub fn life_at(map: &Map, point: &Name, outfit: usize, profile: &MatchProfile) -> Result<Life, NoLife> {
     let point = row_at(map, point).ok_or_else(|| NoLife::UnknownPoint(point.clone()))?;
-    let kit = profile.loaded_kit(usize::from(FIRST.get()));
-    kit.ok_or(NoLife::NoKit)?;
+    let kit = Kit::ALL.into_iter().nth(outfit).filter(|_| profile.loaded_kit(outfit).is_some());
+    let kit = kit.ok_or(NoLife::NoOutfit(outfit))?;
     let side = Side::of_team(profile.team);
-    let character = side.and_then(|side| row_of(Character { kit: FIRST, side }));
+    let character = side.and_then(|side| row_of(Character { kit, side }));
     let character = character.ok_or(NoLife::UnknownSide(profile.team))?;
     Ok(Life { point, character })
 }
@@ -191,7 +189,7 @@ impl fmt::Display for NoLife {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             NoLife::UnknownPoint(name) => write!(f, "the map's tables have no point '{name}'"),
-            NoLife::NoKit => f.write_str("its place has no first kit"),
+            NoLife::NoOutfit(outfit) => write!(f, "its place has no outfit {outfit}, counted from 0"),
             NoLife::UnknownSide(team) => write!(f, "its place is in team {team}, which is no side's"),
         }
     }
@@ -307,13 +305,15 @@ mod tests {
             (name("barn"), point(1.0, None)),
             (name("mill"), point(2.0, None)),
         ]);
-        let life_at = |point, kits| life_at(&map, &name(point), &profile(1, kits));
-        assert!(life_at("mill", &[KIT_USABLE]).is_ok());
+        let life_at = |point, outfit, kits| life_at(&map, &name(point), outfit, &profile(1, kits));
+        assert!(life_at("mill", 0, &[KIT_USABLE]).is_ok());
         let no_point = NoLife::UnknownPoint(name("well"));
-        assert_eq!(life_at("well", &[KIT_USABLE]), Err(no_point));
+        assert_eq!(life_at("well", 0, &[KIT_USABLE]), Err(no_point));
         let second_kit_alone = [KIT_NOT_LOADED, KIT_USABLE];
-        assert_eq!(life_at("mill", &second_kit_alone), Err(NoLife::NoKit));
-        assert_eq!(life_at("mill", &[]), Err(NoLife::NoKit));
+        assert_eq!(life_at("mill", 0, &second_kit_alone), Err(NoLife::NoOutfit(0)));
+        assert!(life_at("mill", 1, &second_kit_alone).is_ok());
+        assert_eq!(life_at("mill", 2, &second_kit_alone), Err(NoLife::NoOutfit(2)));
+        assert_eq!(life_at("mill", 3, &[KIT_USABLE; 4]), Err(NoLife::NoOutfit(3)), "no life can name it");
     }
 
     /// A trap that spares the players' side would let a foe pass whose life named a character of theirs.
@@ -324,15 +324,15 @@ mod tests {
             (name("mill"), point(2.0, None)),
         ]);
         let tables = tables_of(&drawn(mission.clone())).expect("tables");
-        let lives_as = |team| -> Result<(f32, u8, Kit), NoLife> {
-            let life = life_at(&mission.map, &name("mill"), &profile(team, &[KIT_USABLE]))?;
+        let lives_as = |team, outfit| -> Result<(f32, u8, Kit), NoLife> {
+            let life = life_at(&mission.map, &name("mill"), outfit, &profile(team, &[KIT_USABLE; 3]))?;
             let (point, character) = tables.rows(life).expect("the rows of a life");
             Ok((point.position()[0], character.side.team(), character.kit))
         };
-        for team in [0, 1, 4, 9] {
-            assert_eq!(lives_as(team), Ok((2.0, team, FIRST)));
+        for (team, outfit) in [(0, 0), (1, 2), (4, 1), (9, 0)] {
+            assert_eq!(lives_as(team, outfit), Ok((2.0, team, Kit::ALL[outfit])));
         }
-        assert_eq!(lives_as(2), Err(NoLife::UnknownSide(2)));
+        assert_eq!(lives_as(2, 0), Err(NoLife::UnknownSide(2)));
     }
 
     /// The game turns by `(-sin yaw, 0, cos yaw)` from north, a mission's file by `(sin yaw, 0, cos yaw)`.
@@ -389,6 +389,7 @@ mod tests {
         MissionsTrap {
             at: at.map(name).into(),
             spares: spares.map(Name::clone).into(),
+            told: Default::default(),
         }
     }
 
@@ -396,7 +397,7 @@ mod tests {
     fn traps_that_a_match_cannot_have_are_refused() {
         let with = |at: Vec<Name>| {
             let mut mission = on([(name("barn"), point(1.0, None))]);
-            mission.traps = [(name("yard"), MissionsTrap { at, spares: Default::default() })].into();
+            mission.traps = [(name("yard"), MissionsTrap { at, spares: Default::default(), told: Default::default() })].into();
             tables_of(&drawn(mission.clone()))
         };
         let most = usize::from(TRAPS);
