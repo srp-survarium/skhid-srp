@@ -78,7 +78,8 @@ stand-in for the game.
   commands his games so (`Command::Calm`) and tells the reckoning the same for the command's last tick
   (`BodyTrack::tell_calm`), 0.35 s ahead of the clock and so before the bot decides that tick.
 - **He goes by his clips** while he stands or goes straight ahead, without crouch, sprint, sights, fire or jump. Any other
-  move is every man's, and he goes over to it from the speed that he had.
+  move is every man's, and he goes over to it from the speed that he had. Crouched in place he plays a motion for a
+  crouched man, if he is told one; that moves him nowhere.
 - **A world does not say how far his clip is.** The server keeps it beside the feet of each tick, for his clips go by his
   keys alone, and goes on from there when a world corrects his place.
 - **`Estimate::lets_go`** says when to let the key go for a point ahead.
