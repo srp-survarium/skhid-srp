@@ -263,7 +263,8 @@ mod tests {
 
     fn tables() -> Tables {
         let characters = KITS.map(|kit| Character { kit: Kit::new(kit).expect("a kit"), ..Default::default() });
-        Tables::of(runs::bodies(), &points(), &characters, &[]).expect("rows that a life can name")
+        let tables = Tables::of(runs::bodies(), &points(), &characters, &[]);
+        tables.and_then(|tables| tables.with_motions(&runs::motions())).expect("rows that a life can name")
     }
 
     fn spawn(place: Place, point: u16, character: u8) -> Command {
@@ -440,9 +441,11 @@ mod tests {
         let mut game = play(&runs::commands());
         let faults: Vec<Fault> = rule(&mut game).faults().iter().map(|&(_, _, fault)| fault).collect();
         let done = Fault::Decided(Verdict::Won);
-        // Place 1 is a player's: neither calm nor a sign is for him.
-        let (calm, sign) = (Fault::NoLife, Fault::NoLife);
-        assert_eq!(faults, [Fault::Dropped, Fault::DataWithoutCode, done, Fault::NoCommand, calm, sign]);
+        // Place 1 is a player's: neither calm nor a motion is for him. Place 2 is told a motion before he is calm, and one that
+        // the match has not.
+        let (calm, motion) = (Fault::NoLife, Fault::NoLife);
+        let first = [Fault::Dropped, Fault::DataWithoutCode, done, Fault::NoCommand];
+        assert_eq!(faults, [&first[..], &[calm, Fault::NotCalm, Fault::NoMotion, motion]].concat());
     }
 
     #[test]

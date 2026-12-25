@@ -2,7 +2,7 @@
 
 use mission::shared::SaidBy;
 use mission::trial::Pick;
-use mission::{Arrival, Company, Name, Played, Speaker, Spot, Whereabouts, Who};
+use mission::{Arrival, Company, Member, Name, Played, Speaker, Spot, Whereabouts, Who};
 
 use super::Found;
 use crate::lists::{Kind, Thing};
@@ -49,6 +49,7 @@ macro_rules! one_of {
 
 one_of! {
     Company { "group" => Group, "side" => Side }
+    Member { "character" => Character, "group" => Group }
     Spot { "point" => Point, "character" => Character, "crate" => Crate, "thing" => Thing }
     Arrival { "point" => Point, "site" => Site }
     Played { "talk" => Talk, "scene" => Scene, "cutscene" => Cutscene }

@@ -20,6 +20,13 @@ pub enum Company {
     Side(Name),
 }
 
+/// One man of a group, or the whole of it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Member {
+    Character(Name),
+    Group(Name),
+}
+
 /// Whose line it is.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Speaker {
@@ -84,6 +91,15 @@ impl Asks for Company {
         match self {
             Company::Group(name) => each(NameKind::Group, name),
             Company::Side(name) => each(NameKind::Side, name),
+        }
+    }
+}
+
+impl Asks for Member {
+    fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
+        match self {
+            Member::Character(name) => each(NameKind::Character, name),
+            Member::Group(name) => each(NameKind::Group, name),
         }
     }
 }

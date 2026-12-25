@@ -513,6 +513,19 @@ impl Inbox {
         Arc::new(Self::default())
     }
 
+    /// TEST ONLY: the matches the lobby has been told are over and has not yet taken.
+    #[cfg(feature = "test-support")]
+    pub fn matches_told_over(&self) -> Vec<u32> {
+        let notices = self.notices.locked();
+        notices
+            .iter()
+            .filter_map(|notice| match notice {
+                Notice::MatchFinished(finished) => Some(finished.match_id),
+                _ => None,
+            })
+            .collect()
+    }
+
     /// The match is over: its seats are freed and its players' clients are
     /// told they are in the lobby (`85 00`).
     pub fn match_finished(&self, finished: MatchFinished) {

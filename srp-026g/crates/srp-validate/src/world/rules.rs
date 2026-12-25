@@ -1008,6 +1008,9 @@ fn mission_rule_back(middle: &[u8], tables: &mission_rule::Tables) -> Result<(us
         if rule.life(place).is_some_and(|life| tables.rows(life).is_none()) {
             return Err(Reason::MissionLife { place: usize::from(place.get()) });
         }
+        if rule.told(place).is_some_and(|motion| tables.motion(motion).is_none()) {
+            return Err(Reason::MissionMotion { place: usize::from(place.get()) });
+        }
     }
     for trap in (0..mission_rule::TRAPS).filter_map(mission_rule::TrapRow::new) {
         if rule.laid(trap) && tables.trap(trap).is_none() {
@@ -1885,7 +1888,7 @@ mod tests {
     /// A mission's rule as the exe writes it after the respawn rule (`State::encode`), in the middle
     /// of a command and with a body held dead, reads back whole as the mode's rule and is written
     /// again as it was; a mission's world without it, with another version of it, with Team
-    /// Deathmatch's rule after it or with a life or a laid trap that is in no table is refused, and so
+    /// Deathmatch's rule after it or with a life, a laid trap, a sound or a motion that is in no table is refused, and so
     /// are its bytes in any other match.
     #[test]
     fn a_mission_world_has_its_rule_as_the_modes() {
@@ -1904,20 +1907,26 @@ mod tests {
             let points = &all_points[..points];
             mission_rule::Tables::of(Default::default(), points, &all_characters[..characters], &all_traps[..traps]).unwrap()
         };
+        let with_sound = |tables: mission_rule::Tables| tables.with_sounds(&[Default::default()]).unwrap();
+        let with_motion = |tables: mission_rule::Tables| tables.with_motions(&[Default::default()]).unwrap();
         let a_body = Reason::MissionLife { place: 7 };
         let short_tables = [
-            (tables(300, 10, 6), a_body),
-            (tables(301, 9, 6), a_body),
-            (tables(301, 10, 5), Reason::MissionTrap { trap: 5 }),
-            (tables(301, 10, 6), Reason::MissionSound { sound: 0 }),
+            (with_motion(tables(300, 10, 6)), a_body),
+            (with_motion(tables(301, 9, 6)), a_body),
+            (with_motion(tables(301, 10, 5)), Reason::MissionTrap { trap: 5 }),
+            (with_motion(tables(301, 10, 6)), Reason::MissionSound { sound: 0 }),
+            (with_sound(tables(301, 10, 6)), Reason::MissionMotion { place: 10 }),
         ];
-        let whole_tables = tables(301, 10, 6).with_sounds(&[Default::default()]).unwrap();
-        let of_two_bodies = whole_tables.clone().of_bodies([7, 8].map(place).into_iter().collect());
+        let whole_tables = with_motion(with_sound(tables(301, 10, 6)));
+        let of_three_bodies = whole_tables.clone().of_bodies([7, 8, 10].map(place).into_iter().collect());
         let mut rule = mission_rule::State::EMPTY;
         let trap = mission_rule::Command::LayTrap(mission_rule::TrapRow::new(5).unwrap());
         let sound = mission_rule::Command::BeginSound(mission_rule::SoundRow::new(0).unwrap());
-        for value in spawn(7).values().chain(trap.values()).chain(sound.values()).chain(spawn(8).values().take(2)) {
-            rule.step(&of_two_bodies, 0, place(0), value);
+        let calm = mission_rule::Command::Calm { place: place(10), calm: true };
+        let motion = mission_rule::Command::Motion { place: place(10), motion: mission_rule::MotionRow::new(0) };
+        let commands = [spawn(7), spawn(10), trap, sound, calm, motion].into_iter().flat_map(mission_rule::Command::values);
+        for value in commands.chain(spawn(8).values().take(2)) {
+            rule.step(&of_three_bodies, 0, place(0), value);
         }
         rule.died(place(7));
         let whole = bytes(&rule.encode());
@@ -1940,7 +1949,7 @@ mod tests {
 
         // Whoever is in the match: a player needs no life of the rule's, a body one, and the next life of the one
         // at place 8 is still coming.
-        let mission = of(mode::MISSION, WorldBeyond::Mission(&of_two_bodies));
+        let mission = of(mode::MISSION, WorldBeyond::Mission(&of_three_bodies));
         let bodies_of = |mask: u32| {
             let blocks = [1, 0, 0, 0].repeat(mask.count_ones() as usize);
             let world = [&mask.to_le_bytes()[..], &blocks, &[0; 8], &length, &whole, &[0; 2]].concat();

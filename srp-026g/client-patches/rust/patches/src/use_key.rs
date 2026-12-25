@@ -5,7 +5,8 @@
 //! computes of it. The movies show one prompt, that of whoever has the key.
 #![forbid(unsafe_code)]
 
-use crate::mission_squad::Medkit;
+use mission_rule::Medkit;
+
 use crate::use_scan::rule::Found;
 use crate::vostok::Context;
 use crate::vostok::world::Player;

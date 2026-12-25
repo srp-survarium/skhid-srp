@@ -114,10 +114,10 @@ package survarium.mission
       }
 
       // The player himself lies with `ms` left; -2: he lies and no clock runs; -1: he does not.
-      public function down(ms:int) : void
+      public function down(ms:int, whole:int) : void
       {
          var lay:Boolean = _down.lies;
-         _down.tell(ms,getTimer());
+         _down.tell(ms,whole,getTimer());
          if(lay != _down.lies)
          {
             if(_down.lies)
@@ -566,7 +566,7 @@ package survarium.mission
          _clock.stop();
          _time = new MissionTime();
          _prompt = MissionPrompt.NONE;
-         _down.tell(-1,0);
+         _down.tell(-1,0,0);
          _fallen.clear();
          _helpPlace = -1;
          _helpDone = 0;

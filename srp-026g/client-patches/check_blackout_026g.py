@@ -153,7 +153,7 @@ class Run(hide.Run):
         self.options_payload(payload, stale)
         world = hide.WORLD
         self.emu.mem_write(world, bytes(0x10000))
-        sp = hide.STACK + 0x8000
+        sp = hide.STACK + 0xE000                         # a mission's tables are read by value
         self.emu.mem_write(sp, bytes(0x100))
         self.word(sp + 0x40, OPTIONS)
         self.word(sp + 0x44, 0)

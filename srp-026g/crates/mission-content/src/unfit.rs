@@ -55,6 +55,8 @@ pub(crate) enum Unfit {
     NotYet(String),
     /// An order of so many lines, in place of one.
     Orders(usize),
+    /// It names no area and nobody to attack.
+    AttackOfNothing,
     /// A daily life that is neither one site nor one patrol.
     Life,
     /// The two sides of this relation have one already, at the line `first`.
@@ -167,6 +169,7 @@ impl fmt::Display for Unfit {
                 write!(f, "'{form}' cannot be compiled yet: nothing plays it")
             }
             Unfit::Orders(orders) => write!(f, "an order is one line, this one has {orders}"),
+            Unfit::AttackOfNothing => f.write_str("an attack goes somewhere: area="),
             Unfit::Life => f.write_str("people live at one site or walk one patrol"),
             Unfit::RelationTwice { first } => write!(
                 f,

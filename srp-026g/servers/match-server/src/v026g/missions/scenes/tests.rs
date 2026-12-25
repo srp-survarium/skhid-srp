@@ -117,10 +117,10 @@ impl Show {
     }
 }
 
-/// Without the lines of the goal, the time and the use key.
+/// Without the lines of the goal, the time, the use key and where the friends are.
 fn of_the_talk(due: Due) -> Vec<String> {
     let lines = due.told.into_iter().map(|told| told.line);
-    lines.filter(|line| !line.starts_with(['G', 'N', 'U'])).collect()
+    lines.filter(|line| !line.starts_with(['F', 'G', 'N', 'U'])).collect()
 }
 
 fn scene<T>(at: Duration, metres: f64, does: impl FnOnce(&Scene) -> T) -> T {

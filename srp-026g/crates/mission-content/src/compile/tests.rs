@@ -3,7 +3,9 @@ use mission::{FORM, KEPT_MISSION, Mission, Name, NameKind, Text, TextHash, Unloa
 
 use crate::files::tests::{Game, files};
 use crate::files::{Texts, read};
-use crate::{FileFault, cast, compile, map, shared, story, talk, things, translations, trial};
+use crate::{
+    FileFault, cast, compile, encounter, map, shared, story, talk, things, translations, trial,
+};
 
 /// The small mission without what cannot be compiled yet.
 fn texts() -> Texts {
@@ -149,6 +151,7 @@ stage mill {
                 stay at=bridge
             }
         }
+        encounter defence
     }
     on enter=bridge_end {
         win
@@ -165,6 +168,7 @@ stage mill {
         shared::tests::PROFILES
     );
     let sites = map::tests::SITES.replace("site herd", "site lodge");
+    let encounters = encounter::tests::ENCOUNTERS.replace("mill", "lodge");
     let trials = trial::tests::TRIALS.replace("        answer stay\n", "");
     for (path, text) in [
         ("shared/factions.kdl", shared::tests::FACTIONS),
@@ -188,6 +192,7 @@ stage mill {
         ("first/stages/crossing.kdl", &stage),
         ("first/stages/mill.kdl", mill),
         ("first/talks/buy.kdl", &talk),
+        ("first/encounters/defence.kdl", &encounters),
         ("first/tests/run.kdl", &trials),
         ("first/text/de.tsv", translations::tests::TABLE),
     ] {

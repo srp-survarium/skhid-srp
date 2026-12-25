@@ -16,12 +16,12 @@ use srp_validate::panel::{Line, Said};
 use srp_validate::report::Report;
 use srp_validate::world::{Death, Held, Item, death_block, own_gun_id};
 use weapon_pickup::WeaponSlot;
-use survarium::v026g::match_msgs::static_info::{OptionsBeyond, MatchProfile, Start};
+use survarium::v026g::match_msgs::static_info::{MatchKit, MatchProfile, OptionsBeyond, Start};
 use survarium::v026g::maps::{self, RuleMode};
 use survarium::v026g::match_msgs::client_model::{ClientModel, Skip, Taken};
 use survarium::v026g::match_msgs::late_join::{CONNECT_CAPABILITY, Prepare, Prepared, Status};
 use survarium::v026g::match_msgs::motion;
-use survarium::v026g::match_msgs::players::{self, PlayerState};
+use survarium::v026g::match_msgs::players::{self, InHands, PlayerState};
 use survarium::v026g::match_msgs::rules::{
     END_DELAY_MS, RESEARCH_POINT, TimelimitParams, TimelimitRule, state,
 };
@@ -33,6 +33,7 @@ use survarium::v026g::match_msgs::snapshot::{
 use survarium::v026g::match_msgs::{
     PlayerInput, ServerMessage, TICK_MS, UploadWanted, WireTime, id, tick_byte, upload,
 };
+use survarium::v026g::weapons::weapon;
 use udp_transport::seq::{Recorded, Window};
 use udp_transport::wire::{self, low_level};
 use udp_transport::{Class, Direction, Table, ack};
@@ -95,6 +96,8 @@ pub struct Sim {
     /// By place, its kits' items as its game cooked them: a player's state
     /// saves its current kit's.
     kits: Vec<[Vec<Item<'static>>; 3]>,
+    /// By place and kit, its guns as a spawn loads them.
+    loaded: Vec<[Vec<InHands>; 3]>,
     /// From a tick on the world's game objects have this many zero bytes
     /// more in front: objects no game of the match has.
     pub stray_objects_from: Option<(u32, usize)>,
@@ -205,6 +208,7 @@ impl Sim {
             profile_items: Vec::new(),
             held: Vec::new(),
             kits: Vec::new(),
+            loaded: Vec::new(),
             stray_objects_from: None,
             player_states: vec![None; players],
             player_raw: Vec::new(),
@@ -304,6 +308,13 @@ impl Sim {
             mission.entered(place);
         }
         comes
+    }
+
+    /// The gun in this weapon slot of a place's kit, with the rounds of a spawn: nobody fires in these worlds.
+    fn loaded_gun(&self, place: usize, kit: u8, slot: u8) -> InHands {
+        let guns = self.loaded.get(place).and_then(|kits| kits.get(usize::from(kit)));
+        let gun = guns.and_then(|guns| guns.iter().find(|gun| gun.slot == slot));
+        gun.copied().unwrap_or(InHands { slot, magazine: 0, spare: 0 })
     }
 
     /// The entries taken since the last snapshot: time, player.
@@ -642,7 +653,7 @@ impl Sim {
                                 place as u8,
                                 head.current_index,
                                 items,
-                                held.map(|(slot, _)| slot),
+                                held.map(|(slot, _)| self.loaded_gun(place, head.current_index, slot)),
                                 head.alive,
                             ));
                         }
@@ -731,6 +742,22 @@ impl Sim {
 fn kits_of(profile: &MatchProfile) -> [Vec<Item<'static>>; 3] {
     let kit = |kit| profile.inventory(kit, Dictionary::shared()).unwrap_or_default();
     [kit(0), kit(1), kit(2)]
+}
+
+/// A profile's guns by kit, each loaded from its ammunition as at a spawn. The game loads what fits of what its owner has.
+fn loaded_of(profile: &MatchProfile) -> [Vec<InHands>; 3] {
+    let in_slot = |kit: &MatchKit, slot: u8| kit.slots.get(usize::from(slot)).copied().flatten();
+    let loaded = |kit: &MatchKit, slot: u8| {
+        let (gun, _) = in_slot(kit, slot)?;
+        let capacity = weapon(profile.items.get(usize::from(gun))?.dict_id)?.magazine_capacity;
+        let carried = in_slot(kit, slot + 1).map_or(0, |(_, rounds)| rounds);
+        let magazine = u32::from(carried).min(capacity) as u8;
+        Some(InHands { slot, magazine, spare: carried - u16::from(magazine) })
+    };
+    std::array::from_fn(|kit| {
+        let slots = [WeaponSlot::First, WeaponSlot::Second].into_iter().map(WeaponSlot::slot);
+        profile.kits.get(kit).map_or_else(Vec::new, |kit| slots.filter_map(|slot| loaded(kit, slot)).collect())
+    })
 }
 
 /// Native state through its inventory header, before the items and the
@@ -1010,6 +1037,7 @@ impl Client {
                 self.sim.profile_items.push(prepare.profile.items.len());
                 self.sim.held.push(prepare.profile.held().collect());
                 self.sim.kits.push(kits_of(&prepare.profile));
+                self.sim.loaded.push(loaded_of(&prepare.profile));
                 self.sim.players = options.players.len();
                 self.sim.player_states.resize(self.sim.players, None);
                 self.sim.player_tails.resize(self.sim.players, None);
@@ -1483,6 +1511,7 @@ impl Client {
                 .map(|profile| profile.held().collect())
                 .collect();
             self.sim.kits = options.players.iter().map(kits_of).collect();
+            self.sim.loaded = options.players.iter().map(loaded_of).collect();
         }
         match &taken.message {
             ServerMessage::Ports { min, max } => {
