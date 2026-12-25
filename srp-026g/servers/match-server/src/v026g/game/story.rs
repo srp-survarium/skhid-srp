@@ -96,7 +96,7 @@ impl Story {
         let mut there = sites.filter(|(_, site)| site.radio.as_ref() == Some(point));
         there.all(|(site, _)| match &self.course {
             Course::Runs { play, .. } => play.has_radio(site),
-            Course::Waits | Course::Ended(_) => true,
+            Course::Waits | Course::Ended { .. } => true,
         })
     }
 

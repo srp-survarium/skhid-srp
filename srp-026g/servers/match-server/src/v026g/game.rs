@@ -6065,7 +6065,7 @@ impl Game {
     /// The moment the players of a match over at `now` are judged at, and its end. A mission's verdict settles both:
     /// whoever goes while it is shown, or all of them, was there for it (and no longer a match everyone deserted).
     fn judged(&self, end: MatchEnd, now: Moment) -> (MatchEnd, Moment) {
-        match self.story.as_ref().and_then(story::Story::verdict_moment) {
+        match self.own.story().and_then(story::Story::verdict_moment) {
             Some(at) => (MatchEnd::ModeRule, at.clone()),
             None => (end, now),
         }
@@ -6238,8 +6238,8 @@ impl Game {
             kind: self.formed.kind,
             story_bonus: self
                 .formed
-                .mission
-                .as_ref()
+                .beyond
+                .mission()
                 .and_then(|mission| mission.head.bonus)
                 .map_or(0, |silver| u32::try_from(silver).unwrap_or(0)),
         }
