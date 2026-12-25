@@ -6,6 +6,7 @@
 //! | 20 x 8 | each place: what it is (1), its life (2, little-endian), what he was told last of a motion (1), since when (4) | 0 no life yet and zero for the rest, else a sum: 1 a life, 2 held dead, 4 calm, 8 entered with this life, 16 it waits for the man who left the place last; the point in the life's lowest 10 bits, the character above; 0 nothing, else the row of the motion and 1 in the lowest 7 bits, the highest one if he was told to end it |
 //! | 3 | which of the mission's traps are laid | one bit each, the first trap's the lowest of the first byte |
 //! | 1 + 8 x 4 | which of the mission's sounds play, and since when | one bit each, as the traps; the world's ms, zero for one that is silent |
+//! | 16 x 5 | each of the mission's doors: how it stands (1), since when (4) | 0 as it started, 1 open, 2 shut, 3 to shut and never moved, 4 to shut since it opened; the world's ms of its last move, zero for 0 and 3 |
 //! | 20 x 6 | each lane: the commands done (1), the command coming (1), its data so far (4) | the values as they came on the wire, zero for those that have not; no data without a code |
 //! | 20 x 10 | each place's player: what he is (1), since when (4), who helps him (1), since when (4) | 0 stands, 1 down, 2 getting up, 3 dying; the helper's place and 1, 0 for none; the world's ms; zero for what the state has not |
 //! | 3 + 3 | who was hit, and who gave up, since the last step | one bit a place, as the traps |
@@ -26,7 +27,8 @@ use match_place::{PLACES, Place};
 
 use crate::Places;
 use crate::blow::Blow;
-use crate::command::{Comes, Life, PointRow, SOUNDS, TRAPS, Verdict};
+use crate::command::{Comes, DOORS, Life, PointRow, SOUNDS, TRAPS, Verdict};
+use crate::doors::Turned;
 use crate::health::{Health, POOLS};
 use crate::held::{Held, View};
 use crate::motions::{MotionRow, Told};
@@ -41,7 +43,7 @@ pub struct Layout(u8);
 
 impl Layout {
     /// What this build writes.
-    pub const NOW: Layout = Layout(11);
+    pub const NOW: Layout = Layout(13);
 
     /// None for a number that this build does not know.
     pub(crate) fn of(number: u8) -> Option<Layout> {
@@ -65,6 +67,9 @@ const LAID: usize = TRAPS as usize / 8;
 const _: () = assert!(LAID * 8 == TRAPS as usize);
 const HEARD: usize = 1 + SOUNDS as usize * 4;
 const _: () = assert!(SOUNDS == 8);
+/// One of the mission's doors: how it stands (1), since when (4).
+const DOOR: usize = 5;
+const TURNED: usize = DOORS as usize * DOOR;
 const LANE: usize = 2 + MOST_DATA;
 const PLAYER: usize = 10;
 const SQUAD: usize = PLACES as usize * PLAYER + 2 * Places::BYTES;
@@ -78,6 +83,13 @@ const RESTARTS: usize = 1 + 2;
 
 /// The head's number of a fight that is over with no verdict yet; a verdict is its own number.
 const FIGHT_OVER: u8 = 3;
+
+const AS_STARTED: u8 = 0;
+const MOVED_OPEN: u8 = 1;
+const MOVED_SHUT: u8 = 2;
+/// Open and to shut: since it started, or since it last opened.
+const SHUTTING_AS_STARTED: u8 = 3;
+const SHUTTING: u8 = 4;
 
 const STANDS: u8 = 0;
 const DOWN: u8 = 1;
@@ -96,7 +108,7 @@ const ENDS: u8 = 0x80;
 
 impl State {
     /// The bytes of a state as this build writes it, [`Layout::NOW`].
-    pub const BYTES: usize = HEAD + PLACES as usize * (BODY + LANE) + LAID + HEARD + SQUAD + LEFT_WITH + DEATHS + HOLDS + Thing::BYTES + RESTARTS;
+    pub const BYTES: usize = HEAD + PLACES as usize * (BODY + LANE) + LAID + HEARD + TURNED + SQUAD + LEFT_WITH + DEATHS + HOLDS + Thing::BYTES + RESTARTS;
 
     pub fn encode(&self) -> [u8; Self::BYTES] {
         let mut out = [0; Self::BYTES];
@@ -104,6 +116,7 @@ impl State {
         let (bodies, rest) = rest.split_at_mut(PLACES as usize * BODY);
         let (laid, rest) = rest.split_at_mut(LAID);
         let (heard, rest) = rest.split_at_mut(HEARD);
+        let (doors, rest) = rest.split_at_mut(TURNED);
         let (lanes, rest) = rest.split_at_mut(PLACES as usize * LANE);
         let (squad, rest) = rest.split_at_mut(SQUAD);
         let (left_with, rest) = rest.split_at_mut(LEFT_WITH);
@@ -123,6 +136,9 @@ impl State {
                 playing[0] |= 1 << sound;
                 out.copy_from_slice(&begun.to_le_bytes());
             }
+        }
+        for (out, turned) in doors.chunks_exact_mut(DOOR).zip(&self.doors) {
+            out.copy_from_slice(&encode_door(*turned));
         }
         for (out, lane) in lanes.chunks_exact_mut(LANE).zip(&self.lanes) {
             out.copy_from_slice(&encode_lane(lane));
@@ -151,6 +167,7 @@ impl State {
         let (bodies, rest) = rest.split_at(PLACES as usize * BODY);
         let (laid, rest) = rest.split_at(LAID);
         let (heard, rest) = rest.split_at(HEARD);
+        let (doors, rest) = rest.split_at(TURNED);
         let (lanes, rest) = rest.split_at(PLACES as usize * LANE);
         let (squad, rest) = rest.split_at(SQUAD);
         let (left_with, rest) = rest.split_at(LEFT_WITH);
@@ -175,6 +192,9 @@ impl State {
                 _ => Some(begun),
             };
         }
+        for (turned, bytes) in state.doors.iter_mut().zip(doors.chunks_exact(DOOR)) {
+            *turned = decode_door(bytes)?;
+        }
         for (lane, bytes) in state.lanes.iter_mut().zip(lanes.chunks_exact(LANE)) {
             *lane = decode_lane(bytes)?;
         }
@@ -194,6 +214,33 @@ impl State {
         state.restarts = nth;
         state.players_from = PointRow::new(u16::from_le_bytes([low, high]))?;
         Some(state)
+    }
+}
+
+fn encode_door(turned: Turned) -> [u8; DOOR] {
+    let (how, since) = match turned {
+        Turned::AsStarted => (AS_STARTED, 0),
+        Turned::Moved { open: true, at } => (MOVED_OPEN, at),
+        Turned::Moved { open: false, at } => (MOVED_SHUT, at),
+        Turned::Shutting { opened: None } => (SHUTTING_AS_STARTED, 0),
+        Turned::Shutting { opened: Some(at) } => (SHUTTING, at),
+    };
+    let [a, b, c, d] = since.to_le_bytes();
+    [how, a, b, c, d]
+}
+
+fn decode_door(bytes: &[u8]) -> Option<Turned> {
+    let &[how, a, b, c, d] = bytes else {
+        return None;
+    };
+    let at = u32::from_le_bytes([a, b, c, d]);
+    match how {
+        AS_STARTED => (at == 0).then_some(Turned::AsStarted),
+        MOVED_OPEN => Some(Turned::Moved { open: true, at }),
+        MOVED_SHUT => Some(Turned::Moved { open: false, at }),
+        SHUTTING_AS_STARTED => (at == 0).then_some(Turned::Shutting { opened: None }),
+        SHUTTING => Some(Turned::Shutting { opened: Some(at) }),
+        _ => None,
     }
 }
 

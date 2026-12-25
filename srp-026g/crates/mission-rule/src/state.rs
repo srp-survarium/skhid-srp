@@ -2,7 +2,8 @@
 
 use match_place::{PLACES, Place};
 
-use crate::command::{Command, Comes, Life, PointRow, SOUNDS, TRAPS, TrapRow, Verdict};
+use crate::command::{Command, Comes, DOORS, Life, PointRow, SOUNDS, TRAPS, TrapRow, Verdict};
+use crate::doors::Turned;
 use crate::health::Health;
 use crate::held::Held;
 use crate::motions::{MotionRow, Playing, Told};
@@ -21,6 +22,8 @@ pub struct State {
     pub(crate) laid: [bool; TRAPS as usize],
     /// Since when each of the mission's sounds plays.
     pub(crate) sounds: [Option<u32>; SOUNDS as usize],
+    /// What the server has made of each of the mission's doors.
+    pub(crate) doors: [Turned; DOORS as usize],
     /// The commands travel as the profile inputs of a place, any place's: its lane.
     pub(crate) lanes: [Lane; PLACES as usize],
     pub(crate) outcome: Outcome,
@@ -164,6 +167,7 @@ impl State {
         bodies: [None; PLACES as usize],
         laid: [false; TRAPS as usize],
         sounds: [None; SOUNDS as usize],
+        doors: [Turned::AsStarted; DOORS as usize],
         lanes: [Lane {
             done: 0,
             coming: None,
@@ -264,6 +268,8 @@ impl State {
                 }
             }
             Command::EndSound(sound) => self.sounds[usize::from(sound.get())] = None,
+            Command::OpenDoor(door) => self.turn_door(tables, now, door, true),
+            Command::ShutDoor(door) => self.turn_door(tables, now, door, false),
             Command::Hold(view) => self.hold(tables, now, view)?,
             Command::GoOn => self.go_on(now),
             Command::Thing(moved) => {
@@ -306,6 +312,10 @@ impl State {
             },
             Command::BeginSound(sound) => self.sound(sound).is_some(),
             Command::EndSound(sound) => self.sound(sound).is_none(),
+            Command::OpenDoor(door) => matches!(self.turned(door), Turned::Moved { open: true, .. }),
+            Command::ShutDoor(door) => {
+                matches!(self.turned(door), Turned::Moved { open: false, .. } | Turned::Shutting { .. })
+            }
             Command::Hold(view) => self.view().is_some_and(|(seen, _)| seen == view),
             Command::GoOn => self.view().is_none(),
             Command::Thing(moved) => self.thing.has(moved),

@@ -80,6 +80,8 @@ impl TrapRow {
 
 /// The sounds at a place that a mission can have.
 pub const SOUNDS: u8 = 8;
+/// The doors a mission can have.
+pub const DOORS: u8 = 16;
 
 /// A row of the match's table of sounds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -89,6 +91,24 @@ impl SoundRow {
     pub const fn new(row: u8) -> Option<SoundRow> {
         if row < SOUNDS {
             Some(SoundRow(row))
+        } else {
+            None
+        }
+    }
+
+    pub const fn get(self) -> u8 {
+        self.0
+    }
+}
+
+/// A row of the match's table of doors.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct DoorRow(u8);
+
+impl DoorRow {
+    pub const fn new(row: u8) -> Option<DoorRow> {
+        if row < DOORS {
+            Some(DoorRow(row))
         } else {
             None
         }
@@ -183,6 +203,10 @@ pub enum Command {
     /// has strokes goes on.
     BeginSound(SoundRow),
     EndSound(SoundRow),
+    /// The door is to be open from now on.
+    OpenDoor(DoorRow),
+    /// The door is to shut as soon as its doorway is free.
+    ShutDoor(DoorRow),
     /// The players are held and nobody is hurt from now on, and they see this.
     Hold(View),
     /// The players are free again and see their own pictures.
@@ -199,6 +223,9 @@ pub enum Command {
 }
 
 const PLACE_BITS: u32 = 5;
+/// Of a command about a door, below what it is to be.
+const DOOR_ROW_BITS: u32 = 4;
+const _: () = assert!(DOORS as u32 <= 1 << DOOR_ROW_BITS);
 /// Of a command about the thing, below what it names.
 const TURN_BITS: u32 = 1;
 const NTH_BITS: u32 = u8::BITS;
@@ -225,6 +252,8 @@ impl Command {
             | Command::TakeTrap(_)
             | Command::BeginSound(_)
             | Command::EndSound(_)
+            | Command::OpenDoor(_)
+            | Command::ShutDoor(_)
             | Command::Hold(_)
             | Command::GoOn
             | Command::Thing(_)
@@ -258,6 +287,9 @@ impl Command {
             Command::BeginSound(sound) | Command::EndSound(sound) => {
                 matches!(earlier, Command::BeginSound(of) | Command::EndSound(of) if of == sound)
             }
+            Command::OpenDoor(door) | Command::ShutDoor(door) => {
+                matches!(earlier, Command::OpenDoor(of) | Command::ShutDoor(of) if of == door)
+            }
             Command::Hold(_) | Command::GoOn => matches!(earlier, Command::Hold(_) | Command::GoOn),
             Command::PlayersFrom(_) => matches!(earlier, Command::PlayersFrom(_)),
             // nothing of what was commanded before stands, but whether the players are held and how it has ended
@@ -288,6 +320,8 @@ impl Command {
             }
             Command::BeginSound(sound) => (Code::BeginSound, Payload(u32::from(sound.0))),
             Command::EndSound(sound) => (Code::EndSound, Payload(u32::from(sound.0))),
+            Command::OpenDoor(door) => (Code::Door, Payload(u32::from(door.0) | 1 << DOOR_ROW_BITS)),
+            Command::ShutDoor(door) => (Code::Door, Payload(u32::from(door.0))),
             Command::Hold(view) => (Code::Hold, Payload(view.bits())),
             Command::GoOn => (Code::GoOn, Payload(0)),
             Command::Thing(Moved { to, turn }) => {
@@ -328,6 +362,14 @@ impl Command {
             }),
             Code::BeginSound => SoundRow::new(bits as u8).map(Command::BeginSound),
             Code::EndSound => SoundRow::new(bits as u8).map(Command::EndSound),
+            Code::Door => {
+                let door = DoorRow::new((bits & ((1 << DOOR_ROW_BITS) - 1)) as u8)?;
+                match bits >> DOOR_ROW_BITS {
+                    0 => Some(Command::ShutDoor(door)),
+                    1 => Some(Command::OpenDoor(door)),
+                    _ => None,
+                }
+            }
             Code::Hold => View::of(bits).map(Command::Hold),
             Code::GoOn => (bits == 0).then_some(Command::GoOn),
             Code::HideThing | Code::LayThing | Code::GiveThing => {
