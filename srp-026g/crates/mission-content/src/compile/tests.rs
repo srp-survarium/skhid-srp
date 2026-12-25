@@ -178,7 +178,11 @@ stage mill {
     );
     let sites = map::tests::SITES.replace("site herd", "site lodge");
     let encounters = encounter::tests::ENCOUNTERS.replace("mill", "lodge");
-    let trials = trial::tests::TRIALS.replace("        answer stay\n", "");
+    // What this mission does not have: the answer, the searched stash and a restart that could be used.
+    let trials = trial::tests::TRIALS
+        .replace("        answer stay\n", "")
+        .replace("        search sack\n", "")
+        .replace("    expect holds=\"restarts-used() == 0\"\n", "");
     for (path, text) in [
         ("shared/factions.kdl", shared::tests::FACTIONS),
         ("shared/props.kdl", &props),

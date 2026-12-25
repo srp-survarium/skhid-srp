@@ -45,7 +45,7 @@ test run humans=2 difficulty=normal from=crossing seed=7 {
     expect result=won within=600
     expect result=won deaths=0
     expect stage=crossing restarts-used=1 never=stuck
-    expect holds=\"restarts-used == 0\"
+    expect holds=\"restarts-used() == 0\"
     expect never=shortage-of-bodies
     expect never=command-lost
     expect never=over-budget
