@@ -150,7 +150,7 @@ impl People {
 impl Game {
     /// Keeps the orders to go at somebody: tells a group where they are once that can be said, gives its men the places that
     /// those have by now, and has their enemies treat whom an order names as any other.
-    pub(super) fn go_after_quarries(&mut self, now: Instant) {
+    pub(in super::super) fn go_after_quarries(&mut self, now: Instant) {
         let time = self.clock(now);
         let clock = self.bots_clock(time);
         self.with_people(|game, people| {

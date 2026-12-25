@@ -381,6 +381,8 @@ impl Feature for BotState {
             road,
             does,
             arrived,
+            mark,
+            turns_to_it,
             // Whoever gave these takes them.
             told: _,
             has_an_order: _,
@@ -391,7 +393,7 @@ impl Feature for BotState {
         *gestures = Gestures::default();
         (*knows, *sent, *post, *out, *bell, *help, *radio, *road, *does, *talks_with) = (None, None, None, None, None, None, None, None, None, None);
         (*job, *wrecks) = (None, None);
-        *arrived = false;
+        (*arrived, *mark, *turns_to_it) = (false, None, false);
         mates_sent.clear();
     }
 }

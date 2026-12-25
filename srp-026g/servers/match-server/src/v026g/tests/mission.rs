@@ -1459,7 +1459,7 @@ fn whom_an_order_names_is_not_picked_last() {
     mission.cast.groups.get_mut(&name("raiders")).expect("raiders").people.truncate(1);
     let his = mission.cast.groups[&name("villagers")].people.iter().find_map(|people| match people {
         People::Character(him) => Some(him.person.profile.clone()),
-        People::Unnamed { .. } => None,
+        People::Unnamed { .. } | People::Wave { .. } => None,
     });
     mission.shared.profiles.get_mut(&his.expect("the weaver")).expect("his profile").fight.chosen_last = true;
     let setup = roster(&mission, 1);
