@@ -553,9 +553,10 @@ fn with_mission_map(files: &mut BTreeMap<String, Vec<u8>>, projects: &mut BTreeM
     let in_config = in_config.chain(settings.iter().map(|added| &added["files"][0]));
     let in_config = in_config.chain(list("replace_string").iter().map(|replaced| &replaced["files"]));
     assert!(in_config.into_iter().all(|file| *file == config["to"]), "the config's edits change the config alone");
-    let edited: Vec<_> = edits.as_object().expect("the edit list is a table").keys().map(String::as_str).collect();
+    let edited: std::collections::BTreeSet<_> =
+        edits.as_object().expect("the edit list is a table").keys().map(String::as_str).collect();
     assert_eq!(
-        edited,
+        edited.into_iter().collect::<Vec<_>>(),
         ["_about", "add_entry", "add_value", "copy", "replace_string", "set"],
         "the test data makes these edits of the missions' list"
     );
