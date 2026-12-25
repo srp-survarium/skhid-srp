@@ -109,7 +109,7 @@ impl MatchHost for TestHost {
             start: survarium::v026g::match_msgs::static_info::Start::Countdown,
             // As the registry says it: a mission by the match, a shooting range by the map.
             kind: match setup.kind {
-                MatchKind::Mission => {
+                MatchKind::Mission { .. } => {
                     let tables = mission_rule::Tables::of(Default::default(), &[Default::default()], &[Default::default()], &[]);
                     OptionsBeyond::Mission(tables.expect("tables of one row").into())
                 }

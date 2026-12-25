@@ -42,14 +42,8 @@ fn is_sensed(shot: &QuietShot, percepts: &[Percept]) -> bool {
 
 /// Whether the bullet passes him so close that it was meant for him, with no wall before that.
 fn passes(due: &Due, shot: &QuietShot) -> bool {
-    let nearest = nearest_to(due.me.chest(), shot);
+    let nearest = shot.nearest_to(due.me.chest());
     (due.me.chest() - nearest).length() <= due.tuning.alert.hears.near_miss_m.get() && rays::visible(&due.tactics.world.sight, shot.eye, nearest)
-}
-
-/// Where the bullet comes nearest to `point`, if nothing stops it.
-fn nearest_to(point: Vec3, shot: &QuietShot) -> Vec3 {
-    let way = view_dir(shot.yaw, shot.pitch);
-    shot.eye + way * (point - shot.eye).dot(way).max(0.0)
 }
 
 /// The floor by the thing that the bullet strikes, if he hears it.
@@ -57,7 +51,7 @@ fn strikes(due: &Due, shot: &QuietShot) -> Option<Vec3> {
     let (sight, ear) = (&due.tactics.world.sight, due.me.eye());
     let is_near = |point: Vec3| (ear - point).length() <= due.tuning.alert.hears.bullet_strike_m.get();
     // Most bullets go nowhere near him.
-    if !is_near(nearest_to(ear, shot)) {
+    if !is_near(shot.nearest_to(ear)) {
         return None;
     }
     let way = view_dir(shot.yaw, shot.pitch);

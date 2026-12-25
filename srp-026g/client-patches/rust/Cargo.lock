@@ -71,6 +71,7 @@ dependencies = [
  "ragdoll",
  "range-desk",
  "recoil",
+ "scene-camera",
  "second-sight",
  "sign-in-cipher",
  "sponge",
@@ -102,6 +103,14 @@ dependencies = [
 [[package]]
 name = "recoil"
 version = "0.1.0"
+
+[[package]]
+name = "scene-camera"
+version = "0.1.0"
+dependencies = [
+ "mission-rule",
+ "ragdoll",
+]
 
 [[package]]
 name = "second-sight"
