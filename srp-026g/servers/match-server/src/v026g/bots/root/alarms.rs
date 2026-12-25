@@ -10,7 +10,7 @@ use mission::words::{Alarm, Alert, Bark};
 use super::super::alert::{BELL_RUNS, Does, Job, Signal, Task, Time, Where};
 use super::super::side::{Part, Scope};
 use super::super::think::alert::{BotState, Did, Strike, Watch};
-use super::super::view::{Death, MatchView, Place, SoundKind};
+use super::super::view::{Blast, Death, MatchView, Place, SoundKind};
 use super::super::{Bot, Bots};
 
 impl Bots {
@@ -29,6 +29,11 @@ impl Bots {
         if let Some(bot) = &mut self.bots[place] {
             bot.features.alert.has_job(job);
         }
+    }
+
+    /// The story sets something off at `at`, at `now` of the match's clock: the men of the groups hear it.
+    pub(crate) fn goes_off(&mut self, at: Vec3, now: u32) {
+        self.tracker.goes_off(Blast { at, time: now, by: None });
     }
 
     /// The things at which a man has done his work since the last call: each has lost a life.

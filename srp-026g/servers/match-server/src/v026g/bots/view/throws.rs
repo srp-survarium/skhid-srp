@@ -4,7 +4,7 @@
 use mapdata::{Vec3, World};
 use survarium::v026g::match_msgs::grenades::{GrenadeBody, Motion};
 
-use super::{Place, PlaceState, Tracker};
+use super::{Blast, Place, PlaceState, Tracker};
 use super::super::arc::{self, Flight, Grenade, Mesh};
 #[cfg(test)]
 use super::super::live_grenades::LiveGrenade;
@@ -386,6 +386,7 @@ impl Tracker {
             .retain(|&(blast, _)| clock <= blast.saturating_add(super::super::smoke::LATE_BLAST_MS));
         for mut grenade in grenades {
             if !grenade.live_at(clock) {
+                self.went_off(&grenade);
                 if let Phase::Flying { rest, .. } | Phase::InDeadHand { at: rest, .. } = grenade.phase
                     && grenade.whose == Whose::Human
                     && clock <= grenade.blast_at().saturating_add(super::super::smoke::LATE_BLAST_MS)
@@ -449,6 +450,23 @@ impl Tracker {
     /// The smoke grenades due to leave the hand at `clock` become clouds where the arc puts them to rest (as a
     /// frag's landing, with the smoke's throw speed), or at the thrower's feet when cooked in hand until fuse
     /// expiry; clouds past their end go. With no map a released smoke not yet past its fuse stays in the hand.
+    /// A listed frag has gone off: where it lay, or else where its thrower has it in his hand. One that the server assumes and no
+    /// game throws is nothing.
+    fn went_off(&mut self, grenade: &LiveGrenade) {
+        let at = match grenade.phase {
+            Phase::Flying { rest, .. } | Phase::InDeadHand { at: rest, .. } => Some(rest),
+            Phase::Pressed { .. } => self.last_feet(grenade.by),
+        };
+        if let Some(at) = at.filter(|_| grenade.whose != Whose::Assumed) {
+            self.goes_off(Blast { at, time: grenade.blast_at(), by: Some(grenade.by) });
+        }
+    }
+
+    /// Something has gone off.
+    pub(crate) fn goes_off(&mut self, blast: Blast) {
+        self.blasts.push(blast);
+    }
+
     fn launch_smoke(&mut self, clock: u32, world: Option<&World>) {
         let now = MatchMs(clock);
         self.clouds.retain(|cloud| cloud.live_at(now));
