@@ -43,7 +43,7 @@ pub use props::IdleLies;
 pub use rule::RuleSlip;
 pub use stages::StageSlip;
 pub use tab::TabSlip;
-pub use targets::IdleLife;
+pub use targets::TargetSlip;
 pub use tasks::TaskSlip;
 pub use together::Clash;
 pub use translations::TranslationSlip;
@@ -87,7 +87,7 @@ pub enum Breach {
     Limit(LimitSlip),
     Needed(NeededSlip),
     Tab(TabSlip),
-    Target(IdleLife),
+    Target(TargetSlip),
     Use(UseSlip),
     Treat(TreatSlip),
     Trap(TrapSlip),

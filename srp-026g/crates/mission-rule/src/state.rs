@@ -9,6 +9,7 @@ use crate::motions::{MotionRow, Playing, Told};
 use crate::sides::Side;
 use crate::squad::Squad;
 use crate::tables::{Character, Point, Tables};
+use crate::hits::{HIT_THINGS, SHOOTERS, Sums};
 use crate::thing::{Hold, Thing};
 use crate::value::{Bits, Code, DATA_BITS, Payload, Value};
 
@@ -23,6 +24,8 @@ pub struct State {
     pub(crate) sounds: [Option<u32>; SOUNDS as usize],
     /// Which rows of the mission's scenery the server has turned, a bit each.
     pub(crate) turned: u32,
+    /// What bullets and grenades have done to the things that they hurt.
+    pub(crate) hits: [Sums; HIT_THINGS],
     /// The commands travel as the profile inputs of a place, any place's: its lane.
     pub(crate) lanes: [Lane; PLACES as usize],
     pub(crate) outcome: Outcome,
@@ -167,6 +170,7 @@ impl State {
         laid: [false; TRAPS as usize],
         sounds: [None; SOUNDS as usize],
         turned: 0,
+        hits: [[0; SHOOTERS]; HIT_THINGS],
         lanes: [Lane {
             done: 0,
             coming: None,

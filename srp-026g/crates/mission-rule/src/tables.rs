@@ -25,6 +25,7 @@ use core::num::NonZeroU8;
 
 use match_place::PLACES;
 
+use crate::hits::HIT_THINGS;
 use crate::command::{CharacterRow, Life, PointRow, SCENERY, SOUNDS, SceneryRow, SoundRow, TRAPS, TrapRow};
 use crate::motions::{ClipSlots, MOTIONS, Motion, MotionRow};
 use crate::places::Places;
@@ -337,6 +338,8 @@ impl Tables {
             self.point(row.point)?;
             self.scenery.add(row)?;
         }
+        let hurt = scenery.iter().filter(|row| row.kind.hit_box().is_some()).count();
+        (hurt <= HIT_THINGS).then_some(())?;
         Some(self)
     }
 

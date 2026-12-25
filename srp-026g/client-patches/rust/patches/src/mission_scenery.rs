@@ -29,6 +29,9 @@ const fn models(kind: SceneryKind) -> [Option<&'static CStr>; STATES] {
         SceneryKind::Papers => [Some(c"props/mission/papers"), None],
         SceneryKind::Pass => [Some(c"props/mission/pass"), None],
         SceneryKind::Key => [Some(c"props/mission/key"), None],
+        // What fire hurts stands broken in its second state.
+        SceneryKind::Relay => [Some(c"props/mission/relay"), Some(c"props/mission/relay_wrecked")],
+        SceneryKind::Radio => [Some(c"props/mission/radio"), Some(c"props/mission/radio_wrecked")],
     }
 }
 

@@ -231,6 +231,8 @@ fn restored(going: &Going, one: &Move) -> (State, Duration) {
         // Words, which no rule asks.
         why_failed: BTreeMap::new(),
         lives: going.lives.clone(),
+        // What fire has taken towards a life: no rule asks.
+        hurt: BTreeMap::new(),
         found: going.found.clone(),
         end: None,
         cut_radios: going.cut_radios.clone(),

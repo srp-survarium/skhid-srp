@@ -60,7 +60,7 @@ use std::time::Duration;
 
 use mission::condition::Condition;
 use mission::story::{Order, Step, Tally};
-use mission::things::{Find, Found, Named};
+use mission::things::{Find, Found, Named, Target};
 use mission::{Drawn, Name, Seconds, Spot};
 
 use conditions::{Asked, has_radio};
@@ -97,6 +97,7 @@ impl Run {
             tasks: tasks.map(|task| (task.clone(), Task::Hidden)).collect(),
             why_failed: BTreeMap::new(),
             lives: mission.targets.iter().map(|(name, target)| (name.clone(), target.lives)).collect(),
+            hurt: BTreeMap::new(),
             found: BTreeSet::new(),
             unlocked: BTreeSet::new(),
             end: None,
@@ -174,6 +175,19 @@ impl Run {
     }
 
     /// The mission by itself, for whoever takes the story on while he reads it.
+    /// `points` of damage of shots and blasts have reached `target`. How many lives that takes, with what had reached
+    /// it before: none of a thing that fire does not hurt, that is destroyed, or once the fight is over.
+    pub fn take_fire(&mut self, target: &Name, points: u32) -> u8 {
+        let per_life = self.mission.targets.get(target).and_then(Target::fire_per_life);
+        let left = self.state.lives.get(target).copied().unwrap_or(0);
+        let Some(per_life) = per_life.map(u32::from).filter(|_| left > 0 && !self.state.fight_over) else {
+            return 0;
+        };
+        let reached = points.saturating_add(self.state.hurt.get(target).copied().map_or(0, u32::from));
+        self.state.hurt.insert(target.clone(), (reached % per_life) as u16);
+        (reached / per_life).min(u32::from(left)) as u8
+    }
+
     pub fn shared_mission(&self) -> Arc<Drawn> {
         self.mission.clone()
     }

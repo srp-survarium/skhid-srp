@@ -432,6 +432,9 @@ survarium::lobby_callback_frame	count	0x10	u32	their count
 scaleform::invoke_frame	method	0x4	ptr<u8>	Scaleform::GFx::Movie::Invoke's first argument (by the site's ESP at its start, the return address at +0): the method's path, a C string (root.setup_inventory_data, 0xA0A458)
 survarium::player_profile	chosen_kit	0x4632	u8	the kit chosen in the lobby (weapon_preview_026g.asm CHOSEN_KIT)
 survarium::explosion_params	splash_radius	0x28	f32	the blast's splash_radius, after its thrower's modifier 0Ch (grenade_set_core +2A0h read at 0x309BDD, the copy's +28h at 0x30A3DC): bullet_manager::explode's objects within it (0x33963D) take damage
+survarium::explosion_params	inflictor	0x0	ptr<survarium::hit_inflictor>	whose blast it is (splash_parameters +0, the params being one): a grenade's core, a trap's
+survarium::explosion_params	splash_min_damage	0x2C	f32	the damage at the splash radius (splash_parameters +2Ch; modifier 11)
+survarium::explosion_params	splash_max_damage	0x30	f32	the damage at the centre (splash_parameters +30h; modifier 11)
 survarium::explosion_params	splash_pierce	0x34	f32	its splash_pierce (grenade_set_core +2ACh, 0x309C49): the strength the splash keeps through the materials between (0x3393F0 at 0x3397CB)
 survarium::explode_frame	manager	0x4	ptr<survarium::bullet_manager>	bullet_manager::explode's first stack argument: the core world's bullet manager (game_world_core +18F58h; 0x30A4CF, 0x305711)
 survarium::explode_frame	centre	0x8	ptr<f32>	its second: the blast's centre, a float3 (a grenade's transform +30h 0x30A4E6, a trap's +1D0h 0x30571E)
@@ -3032,6 +3035,7 @@ survarium::image	lifebone_regeneration	0x312590	u32	artefact_lifebone_core::rege
 survarium::hit_inflictor	vtable	0x0	u32	hit_inflictor {vt, id, the instigator, the item} (0.28's +3C4h; grenade_core's at its +0): its vtable
 survarium::hit_inflictor	id	0x4	u32	the id of its hits, FFFFFFFFh none (grenade_core's constructor 0x303653): damage_model::hit_body_part 0x2E50BF hands it to body_part_parameters::hit_by_type, which keeps a part's largest damage of each other id and takes a later hit of that id only past it, until the part regenerates (0x32A136..0x32A19B)
 survarium::hit_inflictor	instigator	0x8	ptr<survarium::hit_instigator>	the hit's instigator (the thrower's game object)
+survarium::hit_instigator	place	0x4	u8	the place of whoever made the hit: a grenade's instigator is its thrower's player +110h, a bullet_owner (0x30A21A)
 survarium::hit_inflictor	item	0xC	ptr<survarium::artefact>	the item
 survarium::hit_inflictor	position	0x10	f32	where it is (3 f32): the position getter 0x346480 (lea eax,[ecx+10h]) the Sponge's vtable names reads it
 vostok::boost_function	vtable	0x0	u32	a boost::function in place: its manager's vtable plus 1 (trivially copied)

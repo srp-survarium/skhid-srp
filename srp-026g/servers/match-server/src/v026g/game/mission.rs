@@ -2,6 +2,7 @@
 
 mod commands;
 mod quarry;
+mod shown;
 mod thing;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -20,6 +21,7 @@ use survarium::v026g::match_msgs::snapshot::Rules;
 
 use commands::{Commanded, named, settled};
 use quarry::Quarries;
+use shown::ShownTargets;
 use thing::CarriedThing;
 
 use super::reentry::EntryWait;
@@ -80,6 +82,8 @@ pub(super) struct People {
     /// The places that have a medkit by the last world that the match trusts.
     medkits: BTreeSet<usize>,
     sight: Sight,
+    /// The targets that the world shows.
+    shown: ShownTargets,
 }
 
 /// How it stands with the people at a moment of their mission: all that is the mission's own of it. Which places they have, what their
@@ -253,6 +257,7 @@ impl People {
             lying_things: LyingThings::of(&mission),
             traps_then: None,
             thing: CarriedThing::of(&mission),
+            shown: ShownTargets::of(&mission),
             in_steps: InSteps::of(&mission),
             standing,
             lending: Lending::among(mission.cast.men().len()),
@@ -264,6 +269,11 @@ impl People {
             medkits: BTreeSet::new(),
             sight: Sight::of(settings.maps.clone(), pvb::bot_project(formed.played.map()), formed.match_id),
         }
+    }
+
+    /// What the targets that the world shows have taken since the last call, by the worlds that the match trusts.
+    pub(super) fn take_shot_targets(&mut self) -> Vec<(Name, u32)> {
+        self.shown.take()
     }
 
     /// A world that the match trusts, of this time: each place as it shows it, and its rules.
@@ -280,6 +290,9 @@ impl People {
                     Shown::Dead | Shown::Unseen => None,
                 })
                 .collect();
+        }
+        if let Some(rule) = rules.own.mission() {
+            self.shown.seen(&rule);
         }
         // Before the thing is looked at anew: whoever takes it up was at it where it lay.
         let lies = self.thing.as_ref().and_then(CarriedThing::lies);
@@ -954,6 +967,15 @@ impl Game {
         if !men.is_empty() {
             self.order(&men, None);
         }
+    }
+
+    /// The games show as destroyed what the story has destroyed.
+    pub(super) fn show_destroyed(&mut self, is_destroyed: impl Fn(&Name) -> bool, now: Instant) {
+        self.with_people(|game, people| {
+            for command in people.shown.turns(is_destroyed) {
+                game.command(people, command, now);
+            }
+        });
     }
 
     /// The story has ended the fight. The games let nobody come to harm from now on and stop the time of whoever lies, no

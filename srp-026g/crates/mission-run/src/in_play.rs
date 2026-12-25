@@ -72,6 +72,8 @@ pub struct InPlay {
     director: Director,
     /// The traps that have gone off since the last look.
     tripped: Vec<Name>,
+    /// The lives that shots and blasts have taken since the last look, each target once for each of its own.
+    shot: Vec<Name>,
     /// The plans as the match was last told of them.
     plans: Vec<Plan>,
     /// Who took what was taken at the last look, by the thing.
@@ -98,6 +100,7 @@ impl InPlay {
             scenes: Scenes::default(),
             director: Director::default(),
             tripped: Vec::new(),
+            shot: Vec::new(),
             plans: Vec::new(),
             takers: BTreeMap::new(),
         };
@@ -115,7 +118,8 @@ impl InPlay {
             at: scene.sight.at,
             what: Happening::Done(Played::Talk(talk)),
         }));
-        happened.extend(scene.wrecked.iter().map(|target| Happened {
+        let shot = std::mem::take(&mut self.shot);
+        happened.extend(scene.wrecked.iter().chain(&shot).map(|target| Happened {
             at: scene.sight.at,
             what: Happening::Damaged(target.clone()),
         }));
@@ -148,6 +152,13 @@ impl InPlay {
     /// Whether the thing of this name has lost all its lives.
     pub fn is_destroyed(&self, target: &Name) -> bool {
         self.run.state().lives.get(target) == Some(&0)
+    }
+
+    /// Shots and blasts have done `points` of damage to `target` ([`Run::take_fire`]). The story takes the lives that
+    /// go by it at its next round.
+    pub fn target_shot(&mut self, target: &Name, points: u32) {
+        let lives = self.run.take_fire(target, points);
+        self.shot.extend(std::iter::repeat_n(target.clone(), usize::from(lives)));
     }
 
     /// A trap of the mission has gone off. The story takes it at its next round.
@@ -197,6 +208,7 @@ impl InPlay {
             director,
             // What the match has told and the story not yet taken is of the moment, not of the story.
             tripped: _,
+            shot: _,
             plans: _,
             takers: _,
         } = self;
@@ -223,6 +235,7 @@ impl InPlay {
         self.teller.goes_on_from(pauses, &self.run);
         self.scenes.forget();
         self.tripped.clear();
+        self.shot.clear();
     }
 
     /// Goes on from the checkpoint that the mission was put back to: what stands behind it is done again.

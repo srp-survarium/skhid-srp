@@ -56,6 +56,7 @@ impl Distance {
     pub fn parse(value: f32) -> Option<Self> {
         (value.is_finite() && value >= 0.0).then_some(Self(value))
     }
+    pub fn metres(self) -> f32 { self.0 }
     /// Both lengths end to end.
     pub fn plus(self, other: Self) -> Option<Self> { Self::parse(self.0 + other.0) }
 }

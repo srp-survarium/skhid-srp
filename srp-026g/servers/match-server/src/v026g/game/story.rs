@@ -142,6 +142,13 @@ impl Story {
         }
     }
 
+    /// Shots and blasts have done this damage to targets.
+    pub(super) fn targets_shot(&mut self, taken: Vec<(Name, u32)>) {
+        if let Course::Runs { play, .. } = &mut self.course {
+            taken.iter().for_each(|(target, points)| play.target_shot(target, *points));
+        }
+    }
+
     /// How many stashes the squad had found at the verdict; 0 without one.
     pub(super) fn stashes_found(&self) -> u8 {
         match self.course {
@@ -273,6 +280,7 @@ impl Game {
                     dues.into_iter().for_each(|due| game.do_due(story, due, now));
                     game.call_off_the_wrecking(|target| story.is_destroyed(target));
                     game.show_found(story, now);
+                    game.show_destroyed(|target| story.is_destroyed(target), now);
                 }
             }
             let talk = match &story.course {
@@ -313,6 +321,7 @@ impl Game {
         }
         let reckoned = reckoned(&view, |place| people.lies(place), |place| people.has_medkit(place));
         let is_clear = |from, to| is_clear(&map, from, to);
+        story.targets_shot(people.take_shot_targets());
         let done = walkers.bots.take_done();
         let wrecked = walkers.bots.take_wrecked();
         let threatened = walkers.bots.threatened(&view);
