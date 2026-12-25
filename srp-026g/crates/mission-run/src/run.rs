@@ -27,7 +27,7 @@ mod timeline;
 mod uses;
 
 pub use conditions::World;
-pub use round::{Happened, Round};
+pub use round::{Happened, Mark, Round};
 pub use state::{End, Loss, State, Task};
 pub use timeline::{Cause, Note, Noted};
 pub use uses::Use;
@@ -77,11 +77,12 @@ impl Run {
             held: BTreeSet::new(),
             asked: BTreeMap::new(),
             talked: BTreeSet::new(),
+            restarts_used: 0,
         };
         let mendable = mission.targets.iter().filter(|(_, target)| target.mend.is_some());
         let mended_at = mendable.map(|(name, target)| (name.clone(), Spot::Point(target.at.clone()))).collect();
         let mut run = Run { mission, state, mended_at };
-        let round = run.playing(world).begin(&first);
+        let round = run.playing(world).begin();
         Ok((run, round))
     }
 
@@ -122,9 +123,16 @@ impl Run {
         &self.state
     }
 
-    /// Takes the story back to what it once remembered ([`Run::state`]).
-    pub fn put_back(&mut self, state: State) {
-        self.state = state;
+    /// Takes the story back to a checkpoint ([`State::as_kept`]): one restart more is used. [`Run::resume`] goes on from
+    /// there.
+    pub fn put_back(&mut self, kept: State) {
+        let restarts_used = self.state.restarts_used + 1;
+        self.state = State { restarts_used, ..kept };
+    }
+
+    /// The stage of the checkpoint begins again, so what stands behind the `checkpoint` is done as it was.
+    pub fn resume(&mut self, world: &dyn World) -> Round {
+        self.playing(world).begin_the_stage_again()
     }
 
     pub fn holds(&self, condition: &Condition, world: &dyn World) -> bool {

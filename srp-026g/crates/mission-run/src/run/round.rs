@@ -27,6 +27,42 @@ pub struct Round {
     pub deeds: Vec<Deed>,
     /// For the timeline of the match.
     pub noted: Vec<Note>,
+    /// The round came to a checkpoint. Of two the later one counts.
+    pub checkpoint: Option<Mark<State>>,
+    /// The squad is to go back to the last checkpoint, and why.
+    pub restart: Option<Loss>,
+}
+
+/// A checkpoint among the deeds of a round, with what is kept at it.
+#[derive(Debug, PartialEq)]
+pub struct Mark<Kept> {
+    pub kept: Kept,
+    /// How many of the round's deeds stand before it: the match does these before it keeps its own part.
+    pub deeds_before: usize,
+    /// The respawn group where the players begin from here on.
+    pub group: Name,
+}
+
+impl<Kept> Mark<Kept> {
+    /// The same place, with more kept at it.
+    pub fn map<More>(self, more: impl FnOnce(Kept) -> More) -> Mark<More> {
+        let Mark { kept, deeds_before, group } = self;
+        Mark { kept: more(kept), deeds_before, group }
+    }
+}
+
+impl Round {
+    /// Adds what came of a later round of the same moment: its deeds stand behind these.
+    pub fn append(&mut self, later: Round) {
+        let Round { deeds, noted, checkpoint, restart } = later;
+        if let Some(mark) = checkpoint {
+            let deeds_before = self.deeds.len() + mark.deeds_before;
+            self.checkpoint = Some(Mark { deeds_before, ..mark });
+        }
+        self.restart = self.restart.take().or(restart);
+        self.deeds.extend(deeds);
+        self.noted.extend(noted);
+    }
 }
 
 /// A round in work.
@@ -63,10 +99,27 @@ impl<'a> Playing<'a> {
         }
     }
 
-    pub fn begin(mut self, first: &Name) -> Round {
-        let turn = self.enter(first, Duration::ZERO);
-        self.settle(turn, Duration::ZERO);
+    /// The first stage begins. The mission's start is a checkpoint like any other.
+    pub fn begin(mut self) -> Round {
+        let mission = self.mission;
+        self.mark_checkpoint(&mission.head.start, Duration::ZERO);
+        self.begin_the_stage_again()
+    }
+
+    /// The present stage begins at the story's present time.
+    pub fn begin_the_stage_again(mut self) -> Round {
+        let (stage, at) = (self.state.stage.clone(), self.state.time);
+        let turn = self.enter(&stage, at);
+        self.settle(turn, at);
         self.round
+    }
+
+    fn mark_checkpoint(&mut self, group: &Name, at: Duration) {
+        self.round.checkpoint = Some(Mark {
+            kept: self.state.as_kept(at),
+            deeds_before: self.round.deeds.len(),
+            group: group.clone(),
+        });
     }
 
     pub fn take_steps(mut self, steps: &'a [Step], now: Duration) -> Round {
@@ -208,17 +261,36 @@ impl<'a> Playing<'a> {
         if self.state.end.is_some() {
             return;
         }
-        let characters = self.mission.cast.men().into_iter();
-        let mut characters = characters.filter_map(|man| man.character);
-        let lost = characters.find_map(|character| match &character.needed {
-            Some(DeadEnd::Fail(why)) => {
-                let is_dead = Reading::Killed(Who::Character(character.name.clone()));
-                (self.world.number(&is_dead) > 0.0).then_some(why)
+        let mission = self.mission;
+        let characters = mission.cast.men().into_iter();
+        for character in characters.filter_map(|man| man.character) {
+            let (why, may_restart) = match &character.needed {
+                Some(DeadEnd::Fail(why)) => (why, false),
+                Some(DeadEnd::Restart(why)) => (why, true),
+                Some(DeadEnd::Stage(_)) | None => continue,
+            };
+            let is_dead = Reading::Killed(Who::Character(character.name.clone()));
+            if self.world.number(&is_dead) == 0.0 {
+                continue;
             }
-            Some(DeadEnd::Restart(_) | DeadEnd::Stage(_)) | None => None,
-        });
-        if let Some(why) = lost {
-            self.end(End::Lost(Loss::Told(why.clone())), now);
+            if may_restart {
+                self.restart_or_lose(Loss::Told(why.clone()), now);
+            } else {
+                self.end(End::Lost(Loss::Told(why.clone())), now);
+            }
+            if self.state.end.is_some() {
+                return;
+            }
+        }
+    }
+
+    /// The squad goes back to the last checkpoint while the mission has a restart left for it, and else it is lost.
+    fn restart_or_lose(&mut self, why: Loss, now: Duration) {
+        if i64::from(self.state.restarts_used) >= self.mission.head.restarts {
+            self.end(End::Lost(why), now);
+        } else if self.round.restart.is_none() {
+            self.note(now, Noted::Restart(why.clone()));
+            self.round.restart = Some(why);
         }
     }
 
@@ -229,7 +301,7 @@ impl<'a> Playing<'a> {
             && self.world.number(&Reading::Humans) >= 2.0
             && self.world.number(&Reading::HumansStanding) == 0.0;
         if is_down {
-            self.end(End::Lost(Loss::SquadDown), now);
+            self.restart_or_lose(Loss::SquadDown, now);
         }
     }
 
@@ -312,6 +384,10 @@ impl<'a> Playing<'a> {
             }
             // No mission with one is offered.
             Step::Encounter(_) => log::error!("A mission has the step {step:?}, which no match of this server plays"),
+            Step::Checkpoint { name, group } => {
+                self.mark_checkpoint(group, at);
+                self.note(at, Noted::Checkpoint(name.clone()));
+            }
             Step::Deed(deed) => self.round.deeds.push(deed.clone()),
             Step::If { only_if, then, otherwise } => {
                 let steps = if self.asked().holds(only_if) { then } else { otherwise };
@@ -468,6 +544,8 @@ impl<'a> Playing<'a> {
             self.tick_what_a_win_ticks(at);
         }
         self.state.end = Some(end.clone());
+        // What has ended does not begin again.
+        self.round.restart = None;
         self.note(at, Noted::End(end));
     }
 

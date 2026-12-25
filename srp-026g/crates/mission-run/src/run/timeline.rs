@@ -36,6 +36,9 @@ pub enum Noted {
         task: Task,
     },
     RadioCut(Name),
+    Checkpoint(Name),
+    /// The squad is to go back to the last checkpoint, for this.
+    Restart(Loss),
     /// What has become of the player at this place in the match. A fall is no death: he dies, if at all, in a line of
     /// its own.
     Player {
@@ -105,9 +108,17 @@ impl fmt::Display for Noted {
                 write!(f, "    player {place}: {fate}")
             }
             Noted::End(End::Won) => f.write_str("won"),
-            Noted::End(End::Lost(Loss::TimeLimit)) => f.write_str("lost: the time limit"),
-            Noted::End(End::Lost(Loss::Told(why))) => write!(f, "lost: {}", why.written()),
-            Noted::End(End::Lost(Loss::SquadDown)) => f.write_str("lost: nobody of the squad stands"),
+            Noted::End(End::Lost(loss)) => write!(f, "lost: {}", reason(loss)),
+            Noted::Checkpoint(name) => write!(f, "    checkpoint {name}"),
+            Noted::Restart(why) => write!(f, "back to the checkpoint: {}", reason(why)),
         }
+    }
+}
+
+fn reason(loss: &Loss) -> &str {
+    match loss {
+        Loss::TimeLimit => "the time limit",
+        Loss::Told(why) => why.written(),
+        Loss::SquadDown => "nobody of the squad stands",
     }
 }

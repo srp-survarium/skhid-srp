@@ -874,3 +874,115 @@ fn a_targets_lives_go_and_come_back_and_the_last_destroys_it_for_good() {
     play.happens(at(7), Happening::Mended(name("bell")));
     assert_eq!((left(&play), play.fact("mends"), play.fact("gone")), (0, 1, 1));
 }
+
+/// A mission of these stages with this many restarts, played by two players who both stand.
+fn restartable(restarts: i64, facts: &str, stages: &[(&str, &str)]) -> Play {
+    let bell = Bell {
+        head: facts,
+        stages,
+        ..Bell::default()
+    };
+    let mut mission = bell.compiled();
+    mission.head.restarts = restarts;
+    let mut play = Play::begin(mission);
+    play.world.squad = (2, 2);
+    play
+}
+
+#[test]
+fn a_restart_goes_back_to_the_stage_as_it_began_and_the_last_one_loses_the_mission() {
+    let ring = "
+    on entered {
+        checkpoint ford at=meadow_start
+        add a 1
+    }
+    on enter=bank {
+        add b 1
+    }
+    on enter=orchard {
+        win
+    }";
+    let mut play = restartable(1, &facts(&["a", "b"]), &[("ring", ring)]);
+    let kept = play.round.checkpoint.take().expect("the stage's checkpoint").kept;
+    assert_eq!((kept.facts[&name("a")], play.fact("a")), (0, 1), "what stands behind it is not in what it keeps");
+
+    play.enter(2, "bank");
+    play.world.squad = (2, 0);
+    play.wait_until(3);
+    assert_eq!((play.round.restart.take(), &play.run.state().end), (Some(Loss::SquadDown), &None));
+
+    play.run.put_back(kept.clone());
+    play.world.inside.clear();
+    let again = play.run.resume(&play.world);
+    assert_eq!((play.fact("a"), play.fact("b"), play.run.state().restarts_used), (1, 0, 1));
+    assert_eq!(again.checkpoint.expect("met again").kept, kept, "two restarts in a row would be equal");
+
+    play.wait_until(5);
+    assert_eq!((play.round.restart.take(), play.run.state().end.clone()), (None, Some(End::Lost(Loss::SquadDown))));
+}
+
+#[test]
+fn the_missions_start_is_a_checkpoint_and_a_talks_stage_keeps_its_place_among_the_deeds() {
+    let ring = "
+    on enter=bank {
+        hint \"Go.\"
+        goto deep
+    }";
+    let deep = "
+    on entered {
+        checkpoint ford at=meadow_start
+        hint \"Deep.\"
+    }
+    on enter=orchard {
+        win
+    }";
+    let mut play = restartable(1, "", &[("ring", ring), ("deep", deep)]);
+    let start = play.round.checkpoint.take().expect("the start");
+    assert_eq!((start.deeds_before, start.kept.time, start.group), (0, Duration::ZERO, name("meadow_start")));
+
+    play.enter(2, "bank");
+    let mark = play.round.checkpoint.take().expect("the next stage's");
+    let after: Vec<_> = play.round.deeds[mark.deeds_before..].iter().collect();
+    assert_eq!((mark.deeds_before, after), (1, vec![&Deed::Hint(text("Deep."))]));
+    assert_eq!((mark.kept.stage, mark.kept.time), (name("deep"), Duration::from_secs(2)));
+}
+
+#[test]
+fn a_needed_characters_death_goes_back_while_a_restart_is_left() {
+    let ring = "
+    on enter=bank {
+        win
+    }";
+    let why = text("The baker is dead.");
+    for (restarts, goes_back) in [(1, true), (0, false)] {
+        let bell = Bell {
+            stages: &[("ring", ring)],
+            ..Bell::default()
+        };
+        let mut mission = bell.compiled();
+        mission.head.restarts = restarts;
+        let villagers = mission.cast.groups.get_mut(&name("villagers")).unwrap();
+        let People::Character(baker) = &mut villagers.people[0] else {
+            panic!("the baker is the first of them");
+        };
+        baker.needed = Some(DeadEnd::Restart(why.clone()));
+        let mut play = Play::begin(mission);
+        play.world.dead.push(name("baker"));
+        play.wait_until(1);
+        let lost = Loss::Told(why.clone());
+        assert_eq!(play.round.restart, goes_back.then(|| lost.clone()));
+        assert_eq!(play.run.state().end, (!goes_back).then_some(End::Lost(lost)));
+    }
+}
+
+#[test]
+fn nothing_begins_again_after_the_time_limit() {
+    let ring = "
+    on enter=bank {
+        win
+    }";
+    let mut play = restartable(1, "", &[("ring", ring)]);
+    play.world.squad = (2, 0);
+    play.happens(Duration::from_secs(600), Happening::Enter(name("orchard")));
+    assert_eq!((play.round.restart, &play.run.state().end), (None, &Some(End::Lost(Loss::TimeLimit))));
+}

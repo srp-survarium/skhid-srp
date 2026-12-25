@@ -34,6 +34,30 @@ pub struct State {
     pub(super) asked: BTreeMap<Name, u32>,
     /// The talks that were held to their end.
     pub(super) talked: BTreeSet<Name>,
+    /// How often the squad has gone back to a checkpoint. No checkpoint keeps it.
+    pub restarts_used: u32,
+}
+
+impl State {
+    /// What a checkpoint keeps of it, as of `time`. Every field is named: a new one has to be decided here.
+    pub fn as_kept(&self, time: Duration) -> State {
+        State {
+            time,
+            stage: self.stage.clone(),
+            facts: self.facts.clone(),
+            tasks: self.tasks.clone(),
+            lives: self.lives.clone(),
+            end: self.end.clone(),
+            cut_radios: self.cut_radios.clone(),
+            clocks: self.clocks.clone(),
+            moved: self.moved,
+            fired: self.fired.clone(),
+            held: self.held.clone(),
+            asked: self.asked.clone(),
+            talked: self.talked.clone(),
+            restarts_used: 0,
+        }
+    }
 }
 
 /// How far the players are with an objective.

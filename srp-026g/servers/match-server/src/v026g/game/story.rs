@@ -256,7 +256,8 @@ impl Game {
     }
 
     fn do_due(&mut self, story: &mut Story, due: Due, now: Instant) {
-        let Due { deeds, told, words, noted, end } = due;
+        // The match keeps and puts back nothing yet: a mission that asks for it is refused (missions/unmet.rs).
+        let Due { deeds, told, words, noted, end, checkpoint: _, restart: _ } = due;
         for note in noted {
             log::info!("Match {:#x}: the story: {note}", self.id);
         }

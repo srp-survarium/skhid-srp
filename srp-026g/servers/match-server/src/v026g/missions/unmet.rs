@@ -260,6 +260,7 @@ fn in_step(step: &Step) -> Option<&'static str> {
         Step::Deed(deed) => deed,
         Step::If { only_if, .. } => return in_condition(only_if),
         Step::Encounter(_) => return Some("encounter"),
+        Step::Checkpoint { .. } => return Some("checkpoint"),
         Step::Goto(_)
         | Step::Win
         | Step::Fail(_)
