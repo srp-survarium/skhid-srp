@@ -20,6 +20,7 @@ mod signs;
 #[cfg(test)]
 mod tests;
 mod times;
+mod wreck;
 
 use mapdata::Vec3;
 
@@ -35,6 +36,7 @@ pub(crate) use man::Man;
 pub(crate) use outing::{Goes, Hand};
 pub(crate) use signs::{News, Noise, Sign, SignKind, Strength};
 pub(crate) use times::{Guard, Numbers, Time, Until};
+pub(crate) use wreck::{Job, Turn, Worker};
 
 /// Where a man thinks a thing is.
 #[derive(Clone, Copy, Debug, PartialEq)]

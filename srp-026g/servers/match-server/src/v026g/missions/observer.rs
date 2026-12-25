@@ -7,7 +7,7 @@ use std::time::Duration;
 use mission::condition::Reading;
 use mission::map::Position;
 use mission::story::Happening;
-use mission::words::{Alarm, Alert, Relation};
+use mission::words::{Alarm, Alert, Bark, Relation};
 use mission::{Mission, Name};
 
 use super::bodies::Presence;
@@ -52,8 +52,14 @@ pub struct Reckoning<'a> {
     pub presence: &'a dyn Fn(usize) -> Presence,
     /// The same for those who go with the players.
     pub friends: &'a dyn Fn(usize) -> Option<Friend>,
-    /// What the bots who play the people have done since the last look; what the dead have done is told no more.
+    /// How alert the group of each of the mission's people is now, and how alarmed it ever was; None: he is no man of a group
+    /// on watch.
+    pub watch: &'a dyn Fn(usize) -> Option<(Alert, Alarm)>,
+    /// What the bots who play the people have done since the last look. The players read no more of what the dead have done;
+    /// the story still hears that one saw a player, if he told of it while he lived.
     pub done: &'a [Did],
+    /// The things that they have wrecked a part of since the last look.
+    pub wrecked: &'a [Name],
 }
 
 /// What is kept of a match between two looks at it.
@@ -79,7 +85,7 @@ impl Observer {
 
     /// The match at this time of the story.
     pub fn look<'m>(&mut self, mission: &'m Mission, at: Duration, reckoning: &Reckoning) -> Look<'m> {
-        let Reckoning { places, reckoned, presence, friends, done } = *reckoning;
+        let Reckoning { places, reckoned, presence, friends, watch, done, wrecked } = *reckoning;
         let there = |place: usize| reckoned.get(place).copied().unwrap_or(Reckoned::Empty);
         let men: Vec<Somebody> = (places.of_men().enumerate())
             .map(|(man, place)| Somebody {
@@ -119,9 +125,9 @@ impl Observer {
             };
             let feet = feet(now);
             players.push(Somebody { presence, feet });
-            if let Reckoned::Alive { feet, eye, medkit, .. } = now {
+            if let Reckoned::Alive { feet, eye, medkit, health, .. } = now {
                 let presses = self.presses.get(&place).cloned().unwrap_or_default();
-                living.insert(place, Player { feet, eye, medkit, presses });
+                living.insert(place, Player { feet, eye, medkit, health, presses });
             }
         }
         for presses in self.presses.values_mut() {
@@ -160,9 +166,24 @@ impl Observer {
                 within: did.within_m.map(f64::from),
             })
         };
+        let cast = mission.cast.men();
+        let mut watches = BTreeMap::new();
+        for (man, someone) in cast.iter().enumerate() {
+            if let Some(watch) = watch(man) {
+                watches.entry(someone.group.clone()).or_insert(watch);
+            }
+        }
+        // A man names whom he saw. A deed that names nobody was of no sight (a hit from nowhere), and one that names another of the
+        // mission's people was of no player.
+        let of_a_player = |did: &&Did| did.caused_by.is_some_and(|place| places.man_at(place).is_none());
+        let has_seen = done.iter().filter(|did| did.what == Bark::SawYou).filter(of_a_player);
+        let has_seen = has_seen.filter_map(|did| Some(cast[places.man_at(did.by)?].group.clone()));
         Look {
             at,
+            watches,
+            has_seen: has_seen.collect(),
             done: done.iter().filter_map(does).collect(),
+            wrecked: wrecked.to_vec(),
             characters: characters.collect(),
             friends: friends.collect(),
             living,
@@ -197,7 +218,12 @@ struct Character {
 /// ([`super::unmet`]).
 pub struct Look<'m> {
     at: Duration,
+    /// By group: how alert it is now, and how alarmed it ever was.
+    watches: BTreeMap<Name, (Alert, Alarm)>,
+    /// The groups of which a man has just told of a player that he saw him, a name for each who told.
+    has_seen: Vec<Name>,
     done: Vec<Does>,
+    wrecked: Vec<Name>,
     crowd: Crowd<'m>,
     /// The players who live and stand, by their places.
     living: BTreeMap<usize, Player>,
@@ -222,11 +248,13 @@ impl Look<'_> {
                 dead: self.dead.clone(),
                 characters: characters.collect(),
                 friends: self.friends.clone(),
+                has_seen: self.has_seen.clone(),
                 is_clear,
             },
             world: self,
             around: self,
             done: &self.done,
+            wrecked: &self.wrecked,
         }
     }
 
@@ -254,16 +282,21 @@ impl World for Look<'_> {
             Reading::Health(character) => self.health(character),
             Reading::Waiting(character) => f64::from(u8::from(self.waits(character))),
             reading => (self.crowd.number(reading, &|sides| self.relation(sides)))
-                .unwrap_or_else(|| unreachable!("a mission that asks {reading:?} is not played")),
+                .unwrap_or_else(|| {
+                    // No mission that asks it is offered.
+                    log::error!("A mission asks {reading:?}, which no match of this server answers: it reads 0");
+                    0.0
+                }),
         }
     }
 
+    /// A group none of whose men is on watch knows of nobody.
     fn alert(&self, group: &Name) -> Alert {
-        unreachable!("a mission that asks how alert '{group}' is is not played")
+        self.watches.get(group).map_or(Alert::Calm, |&(alert, _)| alert)
     }
 
     fn alarm(&self, group: &Name) -> Alarm {
-        unreachable!("a mission that asks for the alarm of '{group}' is not played")
+        self.watches.get(group).map_or(Alarm::Calm, |&(_, alarm)| alarm)
     }
 
     fn relation(&self, sides: &[Name; 2]) -> Relation {
@@ -288,6 +321,8 @@ impl World for Look<'_> {
             }
             // Nothing is played to its end yet, and what else happens does not last.
             Happening::Done(_) | Happening::Use { .. } | Happening::Seen(_) | Happening::Human(_) => false,
+            // What a target has left the story keeps itself.
+            Happening::Damaged(_) | Happening::Mended(_) | Happening::Destroyed(_) => false,
         }
     }
 }

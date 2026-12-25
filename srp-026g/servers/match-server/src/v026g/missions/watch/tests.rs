@@ -31,6 +31,7 @@ fn player(x: f64, looks_at: Position) -> Player {
             ahead: at(east / far, up / far),
         },
         medkit: false,
+        health: 1.0,
         presses: Vec::new(),
     }
 }
@@ -40,6 +41,8 @@ struct Watched {
     play: Play,
     watch: Watch,
     baker: Position,
+    /// The groups of which a man has told of a player, for the next look.
+    has_seen: Vec<Name>,
     /// What the baker can be told now.
     word: Option<FriendWord>,
     /// A wall stands across the way so far to the east. The floor is at the height of the points.
@@ -81,6 +84,7 @@ impl Watched {
             play,
             watch: Watch::default(),
             baker: BAKER,
+            has_seen: Vec::new(),
             word: None,
             wall: None,
             down: BTreeMap::new(),
@@ -102,6 +106,7 @@ impl Watched {
             dead: self.dead.clone(),
             characters: BTreeMap::from([(name("baker"), self.baker)]),
             friends: BTreeMap::from([(name("baker"), Friend { offers: self.word, last: None })]),
+            has_seen: std::mem::take(&mut self.has_seen),
             is_clear: &|from, to| {
                 let is_past = |wall: f64| (from.x < wall) != (to.x < wall);
                 to.y > 0.0 && !self.wall.is_some_and(is_past)
@@ -123,6 +128,7 @@ impl Watched {
                 Happening::Use { spot, hold } => {
                     format!("uses {}{}", word(spot), held(*hold))
                 }
+                Happening::Seen(group) => format!("{group} has seen a player"),
                 Happening::Human(what) => what.written().to_owned(),
                 other => panic!("{other:?}"),
             };
@@ -446,6 +452,15 @@ fn what_would_do_nothing_is_not_offered_and_cannot_be_used() {
 }
 
 #[test]
+fn each_man_who_tells_that_he_saw_a_player_is_one_happening() {
+    let mut watched = Watched::new();
+    watched.has_seen = vec![name("villagers"), name("villagers")];
+    let seen = "1000 villagers has seen a player";
+    assert_eq!(watched.look(1000, &[]), [seen, seen]);
+    assert_eq!(watched.look(1100, &[]), NOTHING);
+}
+
+#[test]
 fn beside_a_fallen_mate_the_key_is_for_him_and_not_for_the_story() {
     let mut watched = Watched::new();
     let he = player(4.0, BRIDGE);
@@ -500,4 +515,26 @@ fn what_became_of_a_player_before_a_restart_is_not_told_after_it() {
     watched.watch = watched.watch.as_kept();
     watched.dead = [0].into();
     assert_eq!(watched.look(100, &[]), NOTHING);
+}
+
+/// A player who is hit while he mends a thing loses what he has done, and has to press anew.
+#[test]
+fn a_hit_breaks_off_a_mending() {
+    let mut play = Play::of(&Bell {
+        things: "target bell at=\"tree\" title=\"The bell\" lives=2 mend=5",
+        stages: &[("ring", "on enter=bank {\n win\n }")],
+        ..Bell::default()
+    });
+    play.happens(Duration::from_secs(1), Happening::Damaged(name("bell")));
+    let mut watched = Watched { play, ..Watched::new() };
+    let mends = |watched: &mut Watched, millis, player: Player| {
+        let seen = watched.with_sight(millis, &[(0, player)], |watch, play, sight| watch.look(sight, &play.run, &play.world));
+        seen.happened.iter().any(|happened| matches!(happened.what, Happening::Mended(_)))
+    };
+    let held = |health, down| Player { health, presses: since(down).to_vec(), ..player(0.5, TREE) };
+    assert!(!mends(&mut watched, 2000, held(1.0, 2000)));
+    assert!(!mends(&mut watched, 4000, held(0.5, 2000)), "hit");
+    assert!(!mends(&mut watched, 9000, held(0.5, 2000)), "the old press counts no more");
+    assert!(!mends(&mut watched, 10_000, held(0.5, 10_000)));
+    assert!(mends(&mut watched, 15_100, held(0.5, 10_000)));
 }

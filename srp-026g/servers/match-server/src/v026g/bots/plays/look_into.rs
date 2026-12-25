@@ -70,6 +70,7 @@ pub(super) fn step(state: &mut State, _target: TargetRef, cx: &Ctx, _rng: &mut R
         Errand::Searches(of) => state.searches(of, cx),
         Errand::StandsTo(at) => stands_to(at, cx),
         Errand::Rings(bell) => goes_and_stands(bell, Pace::Run, cx),
+        Errand::Wrecks(thing) => works_at(thing, cx),
         Errand::Calls(radio) => goes_and_stands(radio, Pace::Calm(Then::Stands), cx),
     })
 }
@@ -96,6 +97,14 @@ fn goes(at: Vec3, cx: &Ctx) -> Intent {
 fn goes_and_stands(thing: Vec3, pace: Pace, cx: &Ctx) -> Intent {
     let look = if cx.me.feet.distance_xz(thing) <= THERE_M { Look::At(thing) } else { Look::Path };
     Intent::to(thing, pace).within(THERE_M).looking(look)
+}
+
+/// He runs to a thing and crouches at it. His hands are at it: he does not shoot there.
+fn works_at(thing: Vec3, cx: &Ctx) -> Intent {
+    if cx.me.feet.distance_xz(thing) > THERE_M {
+        return goes_and_stands(thing, Pace::Run, cx);
+    }
+    Intent::stay().crouched().hold_fire().looking(Look::At(thing))
 }
 
 /// He goes back to his post if he is off it.

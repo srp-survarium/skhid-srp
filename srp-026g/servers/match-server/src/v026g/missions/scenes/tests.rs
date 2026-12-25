@@ -141,6 +141,7 @@ fn scene_without<T>(at: Duration, metres: f64, is_dead: bool, does: impl FnOnce(
             ahead: Position { x: 1.0, y: 0.0, z: 0.0 },
         },
         medkit: false,
+        health: 1.0,
         presses: Vec::new(),
     };
     does(&Scene {
@@ -154,11 +155,13 @@ fn scene_without<T>(at: Duration, metres: f64, is_dead: bool, does: impl FnOnce(
             dead: is_dead.then_some(PLAYER).into_iter().collect(),
             characters: BTreeMap::new(),
             friends: BTreeMap::new(),
+            has_seen: Vec::new(),
             is_clear: &|_, _| true,
         },
         world: &Meadow::default(),
         around: &Baker { metres },
         done: &[],
+        wrecked: &[],
     })
 }
 

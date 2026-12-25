@@ -44,6 +44,8 @@ pub struct Sight<'a> {
     pub characters: BTreeMap<Name, Position>,
     /// Those of the story's characters who go with the players.
     pub friends: BTreeMap<Name, Friend>,
+    /// The groups of which a man has just told of a player that he saw him, a name for each who told.
+    pub has_seen: Vec<Name>,
     /// Whether nothing of the map stands between two places.
     pub is_clear: &'a dyn Fn(Position, Position) -> bool,
 }
@@ -53,6 +55,8 @@ pub struct Player {
     pub feet: Position,
     pub eye: Eye,
     pub medkit: bool,
+    /// What the server reckons of his health: a hit takes from it.
+    pub health: f64,
     /// Every press of the use key that has not ended before the last look, in their order.
     pub presses: Vec<Press>,
 }
@@ -93,6 +97,7 @@ struct Before {
     /// began before the last look.
     pressed: Duration,
     hold: Option<Hold>,
+    health: f64,
 }
 
 /// The key is held at the spot, and has been counted for so long.
@@ -148,10 +153,18 @@ impl Watch {
         seen.fates = self.fates(sight).collect();
         let told = |&(_, what): &(usize, HumanEvent)| Happened { at: sight.at, what: Happening::Human(what) };
         happened.extend(seen.fates.iter().map(told));
+        // A target is mended by one player at a time: who holds the key at it keeps it from the others.
+        let mends = |spot: &Spot| uses.iter().any(|one| one.mends.is_some() && one.spot == spot);
+        let holds = self.players.iter().filter_map(|(place, before)| Some((before.hold.as_ref()?.spot.clone(), *place)));
+        let mut mending: BTreeMap<Spot, usize> = holds.filter(|(spot, _)| mends(spot)).collect();
         let mut players = BTreeMap::new();
         for (place, player) in &sight.players {
             let before = self.players.remove(place);
-            let before = before.unwrap_or_else(|| Before::first_after(self.looked));
+            let mut before = before.unwrap_or_else(|| Before::first_after(self.looked, player.health));
+            // A hit while he mends loses what he has done, as when a mate is helped up.
+            if player.health < before.health && before.hold.as_ref().is_some_and(|hold| mends(&hold.spot)) {
+                before.hold = None;
+            }
             let inside = areas_at(map, player.feet);
             let entered = inside.difference(&before.inside).cloned();
             happened.extend(entered.map(|area| Happened {
@@ -159,7 +172,12 @@ impl Watch {
                 what: Happening::Enter(area),
             }));
             let looks_at = player.looks_at(spots(&uses, &friends), sight, map);
+            mending.retain(|spot, holder| holder != place || looks_at == Some(spot));
+            let looks_at = looks_at.filter(|spot| mending.get(*spot).is_none_or(|holder| holder == place));
             let (hold, used) = before.goes_on(&player.presses, looks_at, sight.at, &uses);
+            if let Some(hold) = hold.as_ref().filter(|hold| mends(&hold.spot)) {
+                mending.insert(hold.spot.clone(), *place);
+            }
             happened.extend(used);
             if let Some((friend, word)) = looks_at.and_then(|spot| word_at(spot, sight, &friends))
                 && player.presses.iter().any(|press| press.down > before.pressed)
@@ -176,6 +194,7 @@ impl Watch {
                 inside,
                 pressed,
                 hold,
+                health: player.health,
             };
             players.insert(*place, his);
         }
@@ -191,6 +210,10 @@ impl Watch {
             }));
         }
         self.characters.retain(|who, _| sight.characters.contains_key(who));
+        happened.extend(sight.has_seen.iter().map(|group| Happened {
+            at: sight.at,
+            what: Happening::Seen(group.clone()),
+        }));
         self.looked = sight.at;
         self.stood = players.keys().copied().collect();
         self.players = players;
@@ -226,11 +249,12 @@ impl Player {
 
 impl Before {
     /// A player who was not there at the last look. A key that was down by then is none that he presses now.
-    fn first_after(looked: Duration) -> Before {
+    fn first_after(looked: Duration, health: f64) -> Before {
         Before {
             inside: BTreeSet::new(),
             pressed: looked,
             hold: None,
+            health,
         }
     }
 
@@ -346,9 +370,9 @@ fn done(
         let is_new = counted.is_none_or(|counted| takes > counted);
         (is_new && takes <= held).then(|| Happened {
             at: down.saturating_add(takes),
-            what: Happening::Use {
-                spot: spot.clone(),
-                hold: one.hold,
+            what: match one.mends {
+                Some(target) => Happening::Mended(target.clone()),
+                None => Happening::Use { spot: spot.clone(), hold: one.hold },
             },
         })
     });

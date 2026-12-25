@@ -13,7 +13,7 @@ use mission::condition::{Condition, Quantity, Reading};
 use mission::cast::Routine;
 use mission::map::{PostPlace, Site};
 use mission::shared::Profile;
-use mission::story::{Deed, Event, Happening, Led, Order, Rule, Step};
+use mission::story::{Deed, Event, Led, Order, Rule, Step};
 use mission::talk::Question;
 use mission::words::OnFight;
 use mission::{DeadEnd, Draw, Drawn, ForMatch, Mission, Name, Who};
@@ -35,6 +35,8 @@ enum Asks {
     Head,
     Character(Name),
     Talk(Name),
+    Stage(Name),
+    Chapter(Name),
     /// In some match that the mission offers a man of this group can hold it.
     Post { group: Name, post: Name },
     Rule {
@@ -48,6 +50,7 @@ enum Asks {
 pub(super) fn first_unmet(mission: &Mission) -> Option<Unmet> {
     in_head(mission)
         .or_else(|| in_cast(mission))
+        .or_else(|| in_chapters(mission))
         .or_else(|| in_stages(mission))
         .or_else(|| in_talks(mission))
 }
@@ -154,8 +157,20 @@ fn numbers_of_each(rows: impl Iterator<Item = impl Iterator<Item = i64>>) -> BTr
     first_numbers.chain([0]).collect()
 }
 
+/// What the stages of a folder share is not yet live in them.
+fn in_chapters(mission: &Mission) -> Option<Unmet> {
+    let name = mission.chapters.keys().next()?;
+    let asks = Asks::Chapter(name.clone());
+    Some(Unmet { asks, word: "chapter" })
+}
+
 fn in_stages(mission: &Mission) -> Option<Unmet> {
     mission.stages.iter().find_map(|(name, stage)| {
+        let of_its_own = stage.corpses.map(|_| "corpses").or_else(|| stage.goal.as_ref()?.timer.as_ref().map(|_| "timer="));
+        if let Some(word) = of_its_own {
+            let asks = Asks::Stage(name.clone());
+            return Some(Unmet { asks, word });
+        }
         stage.rules.iter().find_map(|rule| {
             let word = in_rule(rule)?;
             let (stage, line) = (name.clone(), rule.line);
@@ -170,18 +185,11 @@ fn in_stages(mission: &Mission) -> Option<Unmet> {
 fn in_rule(rule: &Rule) -> Option<&'static str> {
     let on = match &rule.on {
         Event::When(condition) => in_condition(condition),
-        Event::Happening(happening) => in_happening(happening),
-        Event::Entered | Event::Timer(_) | Event::NoProgress(_) => None,
+        // The match tells of everything that happens.
+        Event::Happening(_) | Event::Entered | Event::Timer(_) | Event::NoProgress(_) => None,
     };
     on.or_else(|| rule.only_if.as_ref().and_then(in_condition))
         .or_else(|| in_steps(&rule.steps))
-}
-
-fn in_happening(happening: &Happening) -> Option<&'static str> {
-    match happening {
-        Happening::Enter(_) | Happening::Use { .. } | Happening::Arrived { .. } | Happening::Human(_) | Happening::Done(_) => None,
-        Happening::Seen(_) => Some("seen"),
-    }
 }
 
 fn in_condition(condition: &Condition) -> Option<&'static str> {
@@ -191,10 +199,12 @@ fn in_condition(condition: &Condition) -> Option<&'static str> {
         Condition::Numbers { left, is: _, right } => {
             [left, right].into_iter().find_map(in_quantity)
         }
-        Condition::Alert { .. } => Some("alert"),
-        Condition::Alarm { .. } => Some("was-alarmed"),
         Condition::Answered { .. } => Some("answer"),
-        Condition::Relation { .. } | Condition::Drawn { .. } | Condition::Difficulty(_) => None,
+        Condition::Alert { .. }
+        | Condition::Alarm { .. }
+        | Condition::Relation { .. }
+        | Condition::Drawn { .. }
+        | Condition::Difficulty(_) => None,
     }
 }
 
@@ -231,7 +241,8 @@ fn in_reading(reading: &Reading) -> Option<&'static str> {
         Reading::Found(_) => Some("found"),
         Reading::Armed(_) => Some("armed"),
         Reading::Open(_) => Some("open"),
-        Reading::Lives(_) => Some("lives"),
+        // The story keeps them.
+        Reading::Lives(_) => None,
         Reading::Thrown(_) => Some("thrown"),
     }
 }
@@ -264,6 +275,7 @@ fn in_step(step: &Step) -> Option<&'static str> {
         Deed::Wave { order, .. } => order.as_ref().and_then(in_order),
         Deed::Order { who: _, order } => in_order(order),
         Deed::Release(_) => None,
+        Deed::EndFight => Some("end-fight"),
     }
 }
 
@@ -279,15 +291,28 @@ fn in_order(order: &Order) -> Option<&'static str> {
         Order::Attack(_) => Some("attack"),
         Order::Man(_) => Some("man"),
         Order::CallHelp { .. } => Some("call-help"),
+        Order::Wreck { .. } => None,
     }
 }
 
-/// The sites where somebody lives.
+/// The sites where somebody lives; of a home that is drawn, each that can be.
 fn homes_of(mission: &Mission) -> impl Iterator<Item = &Site> {
-    mission.cast.groups.values().filter_map(|group| match &group.life {
-        Some(Routine::Site(site)) => Some(&mission.map.sites[site]),
+    let homes = mission.cast.groups.values().filter_map(|group| match &group.life {
+        Some(Routine::Site(site)) => Some(site),
         Some(Routine::Patrol(_)) | None => None,
-    })
+    });
+    let is_home = move |site: &Name| {
+        let mut homes = homes.clone();
+        homes.any(|home| home == site || can_be_drawn_as(mission, home, site))
+    };
+    mission.map.sites.iter().filter(move |(name, _)| is_home(name)).map(|(_, site)| site)
+}
+
+/// Whether some option has this alias stand for the `thing`.
+fn can_be_drawn_as(mission: &Mission, alias: &Name, thing: &Name) -> bool {
+    let options = mission.head.variants.iter().flat_map(|variant| &variant.options);
+    let mut aliases = options.flat_map(|option| &option.aliases);
+    aliases.any(|own| own.name == *alias && own.names == *thing)
 }
 
 /// What the mission says of its people, their sites and its levels that changes nothing yet: its story goes on without it.
@@ -329,6 +354,8 @@ impl fmt::Display for Unmet {
             Asks::Head => write!(f, "its head asks for `{word}`")?,
             Asks::Character(name) => write!(f, "its character '{name}' asks for `{word}`")?,
             Asks::Talk(name) => write!(f, "its talk '{name}' asks for `{word}`")?,
+            Asks::Stage(name) => write!(f, "its stage '{name}' asks for `{word}`")?,
+            Asks::Chapter(name) => write!(f, "its chapter '{name}' is a `{word}`")?,
             Asks::Post { group, post } => {
                 write!(f, "its group '{group}' holds the post '{post}', which is `{word}`")?
             }
@@ -385,34 +412,23 @@ mod tests {
 
     #[test]
     fn what_nobody_answers_is_told_by_its_word_and_line() {
-        for (on, word) in [
-            ("seen=villagers", "seen"),
-            ("enter=orchard if=\"alert(villagers) == calm\"", "alert"),
-            ("enter=orchard if=\"counted(villagers) > 0\"", "counted"),
-        ] {
-            let rule = format!("on {on} {{\n        add rung 1\n    }}");
-            let why = format!(
-                "its stage 'ring' asks for `{word}` at line 3, and this server has nobody for it yet"
-            );
-            assert_eq!(told(&with(&rule)), Some(why));
-        }
+        let rule = "on enter=orchard if=\"counted(villagers) > 0\" {\n        add rung 1\n    }";
+        let why = "its stage 'ring' asks for `counted` at line 3, and this server has nobody for it yet";
+        assert_eq!(told(&with(rule)).as_deref(), Some(why));
     }
 
     #[test]
     fn a_condition_is_looked_through_to_its_last_part() {
-        let alert = "alert(villagers) == calm";
-        let rule = format!(
-            "on enter=orchard if=\"alive(villagers) > 0 and {alert}\" {{\n        add rung 1\n    }}"
-        );
-        let unmet = first_unmet(&with(&rule)).expect("a part that nobody answers");
-        assert_eq!(unmet.word, "alert");
+        let rule = "on enter=orchard if=\"alive(villagers) > 0 and counted(villagers) > 0\" {\n        add rung 1\n    }";
+        let unmet = first_unmet(&with(rule)).expect("a part that nobody answers");
+        assert_eq!(unmet.word, "counted");
     }
 
     #[test]
     fn a_talk_is_led_and_a_step_in_it_that_nobody_does_is_told() {
         assert_eq!(first_unmet(meadow::whole().run.mission()), None);
         let talk = "
-    topic who \"Who?\" if=\"alert(villagers) == calm\" closed=\"Not now.\" {
+    topic who \"Who?\" if=\"counted(villagers) > 0\" closed=\"Not now.\" {
         say baker \"Me.\"
     }
     leave \"Yes.\"";
@@ -428,8 +444,8 @@ mod tests {
             talk: Some(("chat", talk)),
             ..Bell::default()
         };
-        let unmet = first_unmet(&bell.compiled()).expect("nobody knows how alert they are");
-        assert_eq!(unmet.word, "alert");
+        let unmet = first_unmet(&bell.compiled()).expect("nobody counts them");
+        assert_eq!(unmet.word, "counted");
         assert!(matches!(unmet.asks, Asks::Talk(name) if name.as_str() == "chat"));
     }
 
@@ -534,6 +550,22 @@ mod tests {
         mission.cast.groups.get_mut(&name("herd")).expect("a herd").life = Some(Routine::Site(name("lodge")));
         let all = ["the sites' `boss-inside`"];
         assert_eq!(of_the_map(&mission), all);
+
+        // The herd lives at the lodge or at a meadow, as it is drawn, and only the lodge has something to say.
+        let lodge = mission.map.sites[&name("lodge")].clone();
+        mission.map.sites.insert(name("meadow"), Site { when_wary: None, ..lodge });
+        mission.cast.groups.get_mut(&name("herd")).expect("a herd").life = Some(Routine::Site(name("home")));
+        let mut lives_at = |sites: &[&str]| {
+            let option = |site: &&str| Choice {
+                name: name(site),
+                weight: None,
+                aliases: vec![Alias { name: name("home"), names: name(site) }],
+            };
+            mission.head.variants = vec![Variant { name: name("where"), options: sites.iter().map(option).collect() }];
+            of_the_map(&mission)
+        };
+        assert_eq!(lives_at(&["meadow"]), Vec::<&str>::new());
+        assert_eq!(lives_at(&["meadow", "lodge"]), all);
     }
 
     #[test]

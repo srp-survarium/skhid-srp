@@ -6,14 +6,15 @@ mod bullets;
 mod did;
 mod fallen;
 
-use std::collections::VecDeque;
+use std::collections::{BTreeMap, VecDeque};
 use std::time::Duration;
 
 use mapdata::Vec3;
+use mission::Name;
 use mission::words::{Alarm, Alert, Bark};
 
 use super::super::alert::{
-    Awareness, Bearing, Bell, Call, Errand, Event, Eyes, Gap, Goes, Group, GroupAlarm, GroupEvent, Guard, Gun, Kind, LookPhase, Man, Noise, Numbers,
+    Awareness, Bearing, Bell, Call, Errand, Job, Order, Turn, Event, Eyes, Gap, Goes, Group, GroupAlarm, GroupEvent, Guard, Gun, Kind, LookPhase, Man, Noise, Numbers,
     Sign, SignKind, Tell, Time, Trouble, Where,
 };
 use super::super::features::{Feature, Life};
@@ -63,6 +64,10 @@ pub(crate) struct BotState {
     bell: Option<BellRun>,
     /// The bell that he has struck, until the match takes it.
     struck: Option<Strike>,
+    /// What he is to wreck.
+    job: Option<Job>,
+    /// Where the thing is at which it is his turn.
+    wrecks: Option<Vec3>,
     /// The radio at which he is to speak.
     radio: Option<Vec3>,
     /// He is out after a silent group, until he is back within a shout of his post.
@@ -160,6 +165,8 @@ pub(crate) struct Mate {
     pub(crate) is_out: bool,
     /// He has just been told to go and look.
     pub(crate) is_sent: bool,
+    /// What he is to wreck.
+    pub(crate) job: Option<Job>,
 }
 
 /// A group's part.
@@ -177,6 +184,10 @@ pub(crate) struct Watch {
     bell: Option<Bell>,
     /// Another group did not answer, until it is settled who goes to look.
     unanswered: Option<Unanswered>,
+    /// Whose turn it is at each thing that its men are to wreck.
+    turns: BTreeMap<Name, Turn>,
+    /// The things at which a man of it has done his work, until the match takes them: each lost a life.
+    wrecked: Vec<Name>,
     /// The match's stream for its men's own times.
     draws: Rng,
 }
@@ -235,6 +246,8 @@ impl Feature for BotState {
             out,
             bell,
             struck: _,
+            job,
+            wrecks,
             radio,
             road,
         } = self;
@@ -242,6 +255,7 @@ impl Feature for BotState {
             *man = Man::at_post(Guard::Calm);
         }
         (*knows, *sent, *post, *out, *bell, *radio, *road) = (None, None, None, None, None, None, None);
+        (*job, *wrecks) = (None, None);
         mates_sent.clear();
     }
 }
@@ -369,6 +383,26 @@ impl BotState {
         }
     }
 
+    /// [`Bots::orders_to_wreck`](super::super::Bots::orders_to_wreck).
+    pub(crate) fn has_job(&mut self, job: Option<Job>) {
+        if job.is_none() {
+            self.wrecks = None;
+        }
+        self.job = job;
+    }
+
+    /// It is his turn at the thing there, or not any more.
+    pub(crate) fn goes_to_wreck(&mut self, at: Option<Vec3>) {
+        self.wrecks = at;
+    }
+
+    /// What a man is to wreck who stands at his post with nothing to do: he goes out against it, and searches the ground round it.
+    fn sets_out_against(&self) -> Option<Event> {
+        let is_idle = matches!(self.man()?.awareness(), Awareness::AtPost { .. });
+        let job = self.job.as_ref().filter(|_| is_idle)?;
+        Some(Event::Order(Order::Against(Where::At(job.at))))
+    }
+
     /// For whom he rings the bell now, once he has been at it for as long as that takes.
     fn rings(&mut self, me: &PlaceView, now: Time, numbers: &Numbers) -> Option<Where> {
         let is_at = |bell: Vec3| me.feet.distance_xz(bell) <= THERE_M && one_floor(me.feet.y, bell.y);
@@ -444,12 +478,16 @@ impl BotState {
         if let (Some(run), Awareness::Searching { tell: Tell::Told, .. }) = (self.bell, awareness) {
             return Some(Errand::Rings(run.at));
         }
+        let is_startled = matches!(awareness, Awareness::Searching { tell: Tell::Startled { .. }, .. } | Awareness::Fighting { tell: Tell::Startled { .. }, .. });
+        if let Some(thing) = self.wrecks.filter(|_| !is_startled) {
+            return Some(Errand::Wrecks(thing));
+        }
         if let (Some(radio), Awareness::AtPost { .. }) = (self.radio, awareness) {
             return Some(Errand::Calls(radio));
         }
         let errand = awareness.errand();
         match errand {
-            Some(errand) if self.out.is_none() => Some(errand.at_his_post()),
+            Some(errand) if self.out.is_none() && self.job.is_none() => Some(errand.at_his_post()),
             None | Some(Errand::Searches(_)) => self.halts_before(awareness).or(errand),
             Some(_) => errand,
         }
@@ -457,6 +495,10 @@ impl BotState {
 
     /// What a man does who would go on, after an enemy or to a trouble, and is as far from his post as he goes. None: he goes on.
     fn halts_before(&self, awareness: &Awareness) -> Option<Errand> {
+        // Whoever has a thing to wreck was sent from wherever he stood.
+        if self.job.is_some() {
+            return None;
+        }
         let (Awareness::Fighting { enemy: trouble, .. } | Awareness::Searching { round: trouble, .. }) = *awareness else {
             return None;
         };
@@ -611,7 +653,7 @@ impl Watch {
     /// Of a group with these men, calm.
     pub(crate) fn new(men: impl IntoIterator<Item = Place>, numbers: Numbers, draws: Rng) -> Self {
         let group = Group::new(men, Guard::Calm);
-        Self { group, numbers, calls: Vec::new(), fallen: Vec::new(), faced: None, bell: None, unanswered: None, draws }
+        Self { group, numbers, calls: Vec::new(), fallen: Vec::new(), faced: None, bell: None, unanswered: None, turns: BTreeMap::new(), wrecked: Vec::new(), draws }
     }
 
     /// How long a man of it searches, drawn as he begins: no two of them tire together.
@@ -627,7 +669,7 @@ impl Watch {
     /// `bot` as his mates have him at `now`; none if they do not count on him. This is the one answer to who is left of a group: it asks
     /// what the group knows, and never who is alive.
     pub(crate) fn mate(&self, bot: &Bot, now: Time) -> Option<Mate> {
-        let BotState { sent, stood, post, kind, out, .. } = &bot.features.alert;
+        let BotState { sent, stood, post, kind, out, job, .. } = &bot.features.alert;
         let man = bot.features.alert.man().filter(|_| self.group.counts_on(bot.place))?;
         Some(Mate {
             man: bot.place,
@@ -637,6 +679,7 @@ impl Watch {
             awareness: man.by_now(now, &self.numbers),
             is_out: out.is_some(),
             is_sent: sent.is_some_and(|sent| now < sent.lapses),
+            job: job.clone(),
         })
     }
 
@@ -648,6 +691,29 @@ impl Watch {
     /// Whether nothing worries this man of it, nor his group: he takes over its guard at his next think.
     pub(crate) fn leaves_calm(&self, man: &BotState) -> bool {
         man.level() == Some(Alert::Calm) && self.group.guard() == Guard::Calm
+    }
+
+    /// Whose turn it is at this thing; anybody's from `now` on where nobody has had one.
+    pub(crate) fn turn_at(&self, target: &Name, now: Time) -> Turn {
+        self.turns.get(target).copied().unwrap_or(Turn::Free { from: now })
+    }
+
+    pub(crate) fn has_turn(&mut self, target: Name, turn: Turn) {
+        self.turns.insert(target, turn);
+    }
+
+    /// Forgets the turns at the things that nobody is to wreck.
+    pub(crate) fn turns_only_at(&mut self, is_wanted: impl Fn(&Name) -> bool) {
+        self.turns.retain(|target, _| is_wanted(target));
+    }
+
+    pub(crate) fn has_wrecked(&mut self, target: Name) {
+        self.wrecked.push(target);
+    }
+
+    /// The things that its men have wrecked a part of since it was last asked.
+    pub(crate) fn take_wrecked(&mut self) -> Vec<Name> {
+        std::mem::take(&mut self.wrecked)
     }
 
     pub(crate) fn bell(&self) -> Option<Bell> {
@@ -735,6 +801,7 @@ pub(super) fn stage(due: &Due, bot: &mut Bot, state: &mut SideState, percepts: &
     let rung = watch.heard_the_bell().filter(|_| !had.bell);
     events.extend(rung.map(Event::Bell));
     events.push(Event::Group(watch.group.guard()));
+    events.extend(bot.features.alert.sets_out_against());
     let round = bot.features.alert.keeps(bot.playing.duty.as_ref()).and_then(Duty::round);
     let with = fallen::Company { beside: &bot.playing.beside, follows: round.and_then(|round| round.behind).map(|behind| behind.first) };
     let of_the_dead = fallen::events(due, eyes.as_ref(), watch, with, had.fallen);
@@ -760,7 +827,10 @@ pub(super) fn stage(due: &Due, bot: &mut Bot, state: &mut SideState, percepts: &
     let glimpsed = half_seen.last().map(|enemy| enemy.place);
     let sent = bot.features.alert.sent.take();
     let sent_after = sent.and_then(|sent| sent.caused_by);
-    let stirred_by = senses(Source::Seen).or(fired).or(glimpsed).or_else(|| senses(Source::Heard)).or(killer).or(sent_after);
+    // Of all whom he is sure of, a player is the one to tell of: the players read of him, and the story asks who saw one of them.
+    let is_player = |place| view.place(place).is_some_and(|there| !there.bot);
+    let player = percepts.iter().rfind(|percept| sure_of(percept) && is_player(percept.who)).map(|percept| percept.who);
+    let stirred_by = player.or_else(|| senses(Source::Seen)).or(fired).or(glimpsed).or_else(|| senses(Source::Heard)).or(killer).or(sent_after);
     let called = calls.iter().rev().find_map(|said| said.caused_by);
     let is_at_ease = matches!(bot.features.alert.man().map(Man::awareness), Some(Awareness::AtPost { .. }));
     bot.features.alert.record.stirs(stirred_by, called, is_at_ease);
