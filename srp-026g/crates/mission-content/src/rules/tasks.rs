@@ -25,6 +25,15 @@ pub enum TaskSlip {
     NothingLeft(Name),
     NeverEnds(Name),
     NeverShown(Name),
+    /// It names a number without what is counted, or what is counted without a number.
+    HalfCount(Name),
+    /// A number more for each player, of a task that counts nothing.
+    MoreOfNothing(Name),
+    /// A win ticks the present goal anyway: only an optional task needs to say so.
+    AtWinNotOptional(Name),
+    TwoTexts(Name),
+    /// A reason on a step that does not fail its task.
+    ReasonUnheard(Name),
 }
 
 /// The first line that does something with a task.
@@ -105,6 +114,47 @@ pub(super) fn faults(sources: &Sources) -> Vec<FileFault> {
         }
     }
     faults.extend(nothing_left(sources));
+    faults.extend(lines_at_odds(sources));
+    faults.extend(reasons_unheard(sources));
+    faults
+}
+
+/// The tasks whose own words do not go together.
+fn lines_at_odds(sources: &Sources) -> Vec<FileFault> {
+    let mut faults = Vec::new();
+    for file in sources.own_files() {
+        if file.checked.block() != "objectives" {
+            continue;
+        }
+        for line in file.checked.lines().all("objective") {
+            let texts = line.block().all("text").filter(|text| !text.has("at"));
+            let slips: [(bool, fn(Name) -> TaskSlip); 4] = [
+                (line.has("count") != line.has("counts"), TaskSlip::HalfCount),
+                (line.has("per-player") && !line.has("counts"), TaskSlip::MoreOfNothing),
+                (line.has("at-win") && !line.flag("optional"), TaskSlip::AtWinNotOptional),
+                (texts.count() > 1, TaskSlip::TwoTexts),
+            ];
+            let found = slips.into_iter().filter(|(is_so, _)| *is_so);
+            faults.extend(found.map(|(_, slip)| {
+                file.fault(line.node.line, Breach::Task(slip(line.one("id"))))
+            }));
+        }
+    }
+    faults
+}
+
+/// The reasons given to steps that fail nothing: no screen would ever show them.
+fn reasons_unheard(sources: &Sources) -> Vec<FileFault> {
+    let mut faults = Vec::new();
+    for file in sources.own_files() {
+        let lines = file.checked.lines().deep().into_iter();
+        for step in lines.filter(|line| line.step() == Some(StepKind::Objective)) {
+            if step.has("why") && !matches!(step.one("verb"), TaskVerb::Failed) {
+                let slip = TaskSlip::ReasonUnheard(step.one("id"));
+                faults.push(file.fault(step.node.line, Breach::Task(slip)));
+            }
+        }
+    }
     faults
 }
 
@@ -150,6 +200,26 @@ impl fmt::Display for TaskSlip {
             TaskSlip::NeverShown(task) => write!(
                 f,
                 "the task '{task}' is ticked or failed, and nothing ever shows it"
+            ),
+            TaskSlip::HalfCount(task) => write!(
+                f,
+                "the task '{task}': count= and counts= stand together, the number and what is counted"
+            ),
+            TaskSlip::MoreOfNothing(task) => write!(
+                f,
+                "the task '{task}': per-player= adds to count=, and the task counts nothing"
+            ),
+            TaskSlip::AtWinNotOptional(task) => write!(
+                f,
+                "the task '{task}': at-win= is for an optional task, and a win ticks the present goal anyway"
+            ),
+            TaskSlip::TwoTexts(task) => write!(
+                f,
+                "the task '{task}' has two texts, and Tab shows one"
+            ),
+            TaskSlip::ReasonUnheard(task) => write!(
+                f,
+                "the task '{task}': why= is shown of a failed task alone"
             ),
         }
     }

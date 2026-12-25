@@ -68,10 +68,12 @@ impl Field<'_> {
 
     fn is_unseen(&self, point: &Point) -> bool {
         let own = point.entry.and_then(|entry| entry.min_distance);
-        let far_enough = own.map_or(FAR_ENOUGH, |metres| metres.0);
-        self.players.iter().all(|&player| {
-            player.distance(point.position) >= far_enough && !(self.sees)(player, point.position)
-        })
+        self.is_out_of_sight(point.position, own.map_or(FAR_ENOUGH, |metres| metres.0))
+    }
+
+    /// Whether no player sees a man at this place, and none is nearer to it than this, in metres.
+    pub fn is_out_of_sight(&self, at: Position, metres: f64) -> bool {
+        self.players.iter().all(|&player| player.distance(at) >= metres && !(self.sees)(player, at))
     }
 }
 

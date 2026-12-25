@@ -4,6 +4,7 @@ mod check;
 mod folder;
 mod game;
 mod given;
+mod proof;
 mod reach;
 mod refusal;
 mod walked;
@@ -66,8 +67,8 @@ fn run(command: &Command) -> Result<String, Refusal> {
             let mission = check::check(given, out.as_deref())?;
             let head = &mission.head;
             Ok(format!(
-                "{} version {}: no fault found. Not looked at: whether it can be won, and what its tests ask, \
-                 which nothing plays yet. The hash of its files is {}",
+                "{} version {}: no fault found, and it can be won in every order of play. Not looked at: places, sight \
+                 and fights, nor what its tests ask, which nothing plays yet. The hash of its files is {}",
                 head.name, head.version, mission.sources
             ))
         }

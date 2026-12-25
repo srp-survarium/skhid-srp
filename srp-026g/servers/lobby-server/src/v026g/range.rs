@@ -475,6 +475,8 @@ pub fn range_match(setup: &RangeSetup, account_id: u32) -> Result<MatchSetup, St
         profile,
         bot: false,
         driven: false,
+        language: None,
+        called: Default::default(),
     };
     let targets = (1..=TARGETS).map(|n| MatchPlayer {
         session_id: 0,
@@ -482,6 +484,8 @@ pub fn range_match(setup: &RangeSetup, account_id: u32) -> Result<MatchSetup, St
         profile: target_profile(n, equipment),
         bot: false,
         driven: true,
+        language: None,
+        called: Default::default(),
     });
     Ok(MatchSetup {
         pool: QueuePool::GrowingRoster,
