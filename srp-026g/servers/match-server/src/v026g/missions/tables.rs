@@ -7,6 +7,7 @@
 //!   has them;
 //! - a sound is the bell of a site, in the order of the sites' names, one that several sites have once; after the
 //!   bells, each sound that a step plays at a point, in the order of the points' names and the sounds';
+//! - a blast is a point at which a step sets one off, in the order of the points' names;
 //! - a motion is one of the mission's shared ones that the game has clips for ([`super::motions`]).
 
 use std::collections::BTreeSet;
@@ -19,7 +20,7 @@ use mission::story::{Deed, Step};
 use mission::{Drawn, Mission, Name};
 use mission_rule::tables::{Character, Kit, Point, Trap};
 use mission_rule::{
-    CharacterRow, Life, MOTIONS, Places, PointRow, SOUNDS, Side, Sides, Sound, SoundKind, SoundRow, TRAPS, Tables, TrapRow,
+    BLASTS, Blast, BlastRow, CharacterRow, Life, MOTIONS, Places, PointRow, SOUNDS, Side, Sides, Sound, SoundKind, SoundRow, TRAPS, Tables, TrapRow,
 };
 use survarium::v026g::match_msgs::static_info::MatchProfile;
 
@@ -53,6 +54,10 @@ pub enum Unfit {
     Sound(Name),
     /// More bells and sounds of steps than a match has sounds.
     Sounds(usize),
+    /// A step sets off a blast at a point that the map has not.
+    Blast(Name),
+    /// More points with blasts than a match has blasts.
+    Blasts(usize),
     /// More motions than a match's table has room for.
     Motions(usize),
 }
@@ -82,6 +87,12 @@ pub fn tables_of(mission: &Drawn) -> Result<Tables, Unfit> {
         sounds.push(Sound { point, kind });
     }
     let tables = tables.with_sounds(&sounds).ok_or(Unfit::Sounds(sounds.len()))?;
+    let blast = |at: &&Name| {
+        let point = row_at(&mission.map, at).ok_or_else(|| Unfit::Blast((*at).clone()))?;
+        Ok(Blast { point })
+    };
+    let blasts = step_blasts(mission).iter().map(blast).collect::<Result<Vec<Blast>, Unfit>>()?;
+    let tables = tables.with_blasts(&blasts).ok_or(Unfit::Blasts(blasts.len()))?;
     let motions = motions::rows_of(&mission.shared.motions);
     tables.with_motions(&motions).ok_or(Unfit::Motions(motions.len()))
 }
@@ -112,6 +123,23 @@ fn step_sounds(mission: &Mission) -> BTreeSet<(&Name, &Name)> {
 pub(crate) fn sound_of_step(mission: &Mission, at: &Name, name: &Name) -> Option<SoundRow> {
     let row = step_sounds(mission).iter().position(|&one| one == (at, name))?;
     SoundRow::new(u8::try_from(bells(&mission.map).len() + row).ok()?)
+}
+
+/// The points at which steps set off blasts, each once, in the order of their rows.
+fn step_blasts(mission: &Mission) -> BTreeSet<&Name> {
+    let mut blasts = BTreeSet::new();
+    mission.for_each_step(&mut |step| {
+        if let Step::Deed(Deed::Blast(at)) = step {
+            blasts.insert(at);
+        }
+    });
+    blasts
+}
+
+/// The row of the blast that a step sets off there.
+pub(crate) fn blast_of_step(mission: &Mission, at: &Name) -> Option<BlastRow> {
+    let row = step_blasts(mission).iter().position(|&one| one == at)?;
+    BlastRow::new(u8::try_from(row).ok()?)
 }
 
 /// The sound of the bell that hangs there.
@@ -209,6 +237,8 @@ impl fmt::Display for Unfit {
             Unfit::Sounds(count) => {
                 write!(f, "its sites' bells and its steps' sounds are {count}, and a match has {SOUNDS} sounds")
             }
+            Unfit::Blast(point) => write!(f, "a blast goes off at the point '{point}', which its map has not"),
+            Unfit::Blasts(count) => write!(f, "its steps set off blasts at {count} points, and a match has {BLASTS} blasts"),
             Unfit::Motions(count) => write!(
                 f,
                 "its shared motions are {count} with a clip of the game's, and a match has room for {MOTIONS}: take out those that \
@@ -494,6 +524,18 @@ mod tests {
         assert_eq!([0, 1, 2, 3].map(row), rows);
         let row_of = |at: &str| sound_of_step(&mission, &name(at), &name("cable_cut"));
         assert_eq!(["barn", "well", "mill"].map(row_of), [SoundRow::new(1), SoundRow::new(2), None]);
+    }
+
+    #[test]
+    fn a_point_with_blasts_is_one_row() {
+        let points = [("barn", 1.0), ("well", 3.0)].map(|(at, x)| (name(at), point(x, None)));
+        let steps = ["well", "barn", "well"].map(|at| Step::Deed(Deed::Blast(name(at))));
+        let mission = with_steps(on(points), steps.to_vec());
+        let tables = tables_of(&drawn(mission.clone())).expect("tables");
+        let at = |row: u8| Some(tables.blast(BlastRow::new(row).expect("a row"))?.position()[0]);
+        assert_eq!([0, 1, 2].map(at), [Some(1.0), Some(3.0), None]);
+        let row_of = |at: &str| blast_of_step(&mission, &name(at));
+        assert_eq!(["barn", "well"].map(row_of), [BlastRow::new(0), BlastRow::new(1)]);
     }
 
     #[test]

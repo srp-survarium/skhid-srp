@@ -522,6 +522,17 @@ fn a_sound_of_the_game_is_played_at_a_point() {
 }
 
 #[test]
+fn a_harmless_blast_goes_off_at_a_point() {
+    let mut texts = texts();
+    let stage = texts.get_mut("first/stages/crossing.kdl").unwrap();
+    *stage = stage.replace("        win\n", "        blast at=bridge harmless=#true\n");
+    let stages = compiled(&texts, stages).unwrap();
+    let rules = stages.values().flat_map(|stage| &stage.rules);
+    let goes_off = Step::Deed(Deed::Blast(name("bridge")));
+    assert_eq!(rules.filter(|rule| rule.steps == [goes_off.clone()]).count(), 1);
+}
+
+#[test]
 fn an_order_is_one_line() {
     for (order, count) in [
         ("", 0),

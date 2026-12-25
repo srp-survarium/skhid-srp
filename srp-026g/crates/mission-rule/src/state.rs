@@ -2,7 +2,7 @@
 
 use match_place::{PLACES, Place};
 
-use crate::command::{Command, Comes, Life, PointRow, SOUNDS, TRAPS, TrapRow, Verdict};
+use crate::command::{BLASTS, Command, Comes, Life, PointRow, SOUNDS, TRAPS, TrapRow, Verdict};
 use crate::health::Health;
 use crate::held::Held;
 use crate::motions::{MotionRow, Playing, Told};
@@ -21,6 +21,8 @@ pub struct State {
     pub(crate) laid: [bool; TRAPS as usize],
     /// Since when each of the mission's sounds plays.
     pub(crate) sounds: [Option<u32>; SOUNDS as usize],
+    /// When each of the mission's blasts last went off.
+    pub(crate) blasts: [Option<u32>; BLASTS as usize],
     /// The commands travel as the profile inputs of a place, any place's: its lane.
     pub(crate) lanes: [Lane; PLACES as usize],
     pub(crate) outcome: Outcome,
@@ -164,6 +166,7 @@ impl State {
         bodies: [None; PLACES as usize],
         laid: [false; TRAPS as usize],
         sounds: [None; SOUNDS as usize],
+        blasts: [None; BLASTS as usize],
         lanes: [Lane {
             done: 0,
             coming: None,
@@ -264,6 +267,7 @@ impl State {
                 }
             }
             Command::EndSound(sound) => self.sounds[usize::from(sound.get())] = None,
+            Command::Blast(blast) => self.blasts[usize::from(blast.get())] = Some(now),
             Command::Hold(view) => self.hold(tables, now, view)?,
             Command::GoOn => self.go_on(now),
             Command::Thing(moved) => {
@@ -306,6 +310,7 @@ impl State {
             },
             Command::BeginSound(sound) => self.sound(sound).is_some(),
             Command::EndSound(sound) => self.sound(sound).is_none(),
+            Command::Blast(blast) => self.blast(blast).is_some(),
             Command::Hold(view) => self.view().is_some_and(|(seen, _)| seen == view),
             Command::GoOn => self.view().is_none(),
             Command::Thing(moved) => self.thing.has(moved),

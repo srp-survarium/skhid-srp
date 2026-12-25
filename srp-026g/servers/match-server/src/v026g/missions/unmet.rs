@@ -288,7 +288,7 @@ fn in_step(mission: &Mission, step: &Step) -> Option<&'static str> {
         | Step::Encounter(_) => return None,
     };
     match deed {
-        Deed::Hint(_) | Deed::Say { .. } | Deed::Talk(_) | Deed::Bring { .. } => None,
+        Deed::Hint(_) | Deed::Say { .. } | Deed::Talk(_) | Deed::Bring { .. } | Deed::Blast(_) => None,
         Deed::Sound { name, at: _ } => SoundKind::named(name.as_str()).is_none().then_some("a sound that no game plays"),
         Deed::Wave { order, .. } => order.as_ref().and_then(|order| in_order(mission, order)),
         Deed::Order { who: _, order } => in_order(mission, order),

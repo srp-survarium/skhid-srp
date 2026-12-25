@@ -92,7 +92,7 @@ impl State {
 }
 
 /// By so much a game may begin a stroke late: a few ticks of a game that hangs, and too little to be heard as late.
-const LATE_MS: u32 = 250;
+pub(crate) const LATE_MS: u32 = 250;
 
 /// Each sound of a mission.
 pub fn sounds() -> impl Iterator<Item = SoundRow> {

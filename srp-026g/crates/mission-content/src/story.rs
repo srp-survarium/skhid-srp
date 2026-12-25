@@ -304,6 +304,11 @@ fn step(reader: &mut Reader, line: Given) -> Option<Step> {
             to: line.one("state"),
         },
         StepKind::CutRadio => Step::CutRadio(line.one("s")),
+        StepKind::Blast => {
+            // A blast that hurts is not compiled yet.
+            reader.not_yet_values(line, &["range", "damage"]);
+            Step::Deed(Deed::Blast(line.one("at")))
+        }
         StepKind::Sound => Step::Deed(Deed::Sound {
             name: line.one("name"),
             at: line.one("at"),
@@ -322,7 +327,6 @@ fn step(reader: &mut Reader, line: Given) -> Option<Step> {
         | StepKind::Marker
         | StepKind::Unmark
         | StepKind::Reveal
-        | StepKind::Blast
         | StepKind::Switch
         | StepKind::Kill
         | StepKind::Spring

@@ -35,24 +35,25 @@ const CABLE_CUT: [usize; 2] = [5, 6];
 const _: () = assert!(BELL.len() == SoundKind::Bell.strokes().1 as usize);
 const _: () = assert!(CABLE_CUT.len() == SoundKind::CableCut.strokes().1 as usize);
 
-/// A take: asked for in the first mission with a sound, kept for the process.
-enum Take {
+/// A thing of the game's data that a mission's sounds and blasts show: asked for when the first mission has a use
+/// for it, kept for the process.
+pub(crate) enum Asset<T> {
     Unasked,
     Asked,
-    Ready(Emitter),
-    /// Not in the game's data: it is silent.
+    Ready(T),
+    /// Not in the game's data: nothing is heard or seen of it.
     Missing,
 }
 
-static LOADED: Lock<[Take; TAKES.len()]> = Lock::new([const { Take::Unasked }; TAKES.len()]);
+static LOADED: Lock<[Asset<Emitter>; TAKES.len()]> = Lock::new([const { Asset::Unasked }; TAKES.len()]);
 
 /// A stroke of each of the mission's sounds, if it has one.
-type Strokes = [Option<Stroke>; SOUNDS as usize];
+pub(crate) type Strokes = [Option<Stroke>; SOUNDS as usize];
 
 /// Which of the strokes that begin now this game has not heard; `last` is the latest it has heard of each sound. The
 /// clock goes back when a match's world is sent anew, to 50 ms and then to that world's time, so in a match only a
 /// later stroke is new. A recording that is wound back is heard again.
-fn unheard(playback: Playback, last: Strokes, begins: Strokes) -> Strokes {
+pub(crate) fn unheard(playback: Playback, last: Strokes, begins: Strokes) -> Strokes {
     core::array::from_fn(|row| {
         begins[row].filter(|stroke| {
             last[row].is_none_or(|last| match playback {
@@ -107,7 +108,7 @@ fn play(thread: &Thread, world: &GameWorld<'_>, kind: SoundKind, stroke: Stroke,
     let take = takes.get(stroke.number as usize);
     let Some((&take, at)) = take.zip(WorldPoint::parse(point.position())) else { return };
     LOADED.with(thread, |takes| {
-        if let Take::Ready(sound) = &takes[take] {
+        if let Asset::Ready(sound) = &takes[take] {
             world.play_sound_at(sound, at);
         }
     });
@@ -120,9 +121,9 @@ fn serial(take: usize) -> Serial {
 /// The takes are asked for once.
 fn ask(thread: &Thread) {
     let unasked = LOADED.with(thread, |takes| {
-        let unasked = matches!(takes[0], Take::Unasked);
+        let unasked = matches!(takes[0], Asset::Unasked);
         if unasked {
-            *takes = [const { Take::Asked }; TAKES.len()];
+            *takes = [const { Asset::Asked }; TAKES.len()];
         }
         unasked
     });
@@ -140,7 +141,7 @@ pub fn on_loaded(results: QueryResults<'_>, tag: QueryTag) {
     if sound.is_none() {
         log::line(&[Text("mission sounds: a take did not load, so it is silent")]);
     }
-    LOADED.with(results.thread(), |takes| takes[take] = sound.map_or(Take::Missing, Take::Ready));
+    LOADED.with(results.thread(), |takes| takes[take] = sound.map_or(Asset::Missing, Asset::Ready));
 }
 
 #[cfg(test)]
