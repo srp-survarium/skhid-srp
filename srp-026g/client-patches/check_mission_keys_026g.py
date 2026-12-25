@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run patch 603, the keys of a mission's talk (rust/patches/src/mission_keys.rs; ../docs/notes/mission_panel.md), in
+"""Run patch 603, the keys of a mission's talk and notes (rust/patches/src/mission_keys.rs; ../docs/notes/mission_panel.md), in
 the default build beside the original exe.
 
     python check_mission_keys_026g.py <original survarium.exe>
@@ -33,6 +33,7 @@ USE_MEDKIT, QUICK_4 = 0x4E, 0x3C
 NEXT, PREVIOUS, FIRE, MELEE = 0x24, 0x25, 0x26, 0x21
 GFX_NUMBER = 5
 PICK, TURN, USED = "root.mission_talk_pick", "root.mission_talk_turn", "root.mission_use"
+NOTE_PICK, NOTE_TURN, SHOT = "root.mission_note_pick", "root.mission_note_turn", "root.mission_shot"
 CALL_COMPANION, CALLS = 0x63, "root.mission_call"      # patch 611's action, and what the movie hears of it
 CALL = holds.MENU + 0x80000
 
@@ -53,7 +54,7 @@ class Game(holds.Game):
         number = count == 1 and self.read(values + 4) == GFX_NUMBER
         value = struct.unpack("<d", bytes(emu.mem_read(values + 8, 8)))[0] if number else None
         super().stub(emu, address, size, user)
-        if movie == hide.HUD_MOVIE and method in (PICK, TURN, USED, CALLS):
+        if movie == hide.HUD_MOVIE and method in (PICK, TURN, USED, NOTE_PICK, NOTE_TURN, SHOT, CALLS):
             self.said.append((method, [value] if number else list(self.invoked[-1])))
 
     def start(self):
@@ -61,7 +62,7 @@ class Game(holds.Game):
         self.match()
         for action, name in ((WEAPON_1, b"k1"), (WEAPON_2, b"k2"), (QUICK_1, b"k3"), (GRENADE, b"kG"), (USE, b"kE"),
                              (FORWARD, b"kW"), (NEXT, b"mouse_wheel_up"), (PREVIOUS, b"mouse_wheel_down"),
-                             (MELEE, b"mouse4")):
+                             (MELEE, b"mouse4"), (FIRE, b"mouse1")):
             self.bind(action, name)
 
     def code(self, name):
@@ -146,7 +147,7 @@ def main():
         """Nothing for the game (where the original has its events), the movie told `told`."""
         want, _ = do(stock)
         got, said = do(patched)
-        case(f"{what}: the talk's, the movie told {list(told)}", any(want) and not any(got) and said == list(told),
+        case(f"{what}: the panel's, the movie told {list(told)}", any(want) and not any(got) and said == list(told),
              f"{want} {got} {said}")
 
     for game in (stock, patched):
@@ -190,6 +191,30 @@ def main():
     patched.says("srp_mission_talk", 0)
     taken("let go after it", lambda game: game.press(b"k2", ((), (False,))))
     as_stock("2 pressed again", lambda game: game.press(b"k2"))
+
+    print("Tab shows a mission's notes")
+    patched.says("srp_mission_talk", 0)
+    case("the movie says so: answered (0x233D73)", patched.says("srp_mission_page", 1) == (ANSWERED, 0))
+    taken("the key 1", lambda game: game.press(b"k1"), [(NOTE_PICK, [1])])
+    taken("the key 3 (a quick slot's)", lambda game: game.press(b"k3"), [(NOTE_PICK, [3])])
+    taken("the wheel up", lambda game: game.wheel(120), [(NOTE_TURN, [-1.0])])
+    taken("the wheel down, two notches at once", lambda game: game.wheel(-240), [(NOTE_TURN, [1.0])])
+    as_stock("the grenade's key", lambda game: game.press(b"kG"))
+    as_stock("the use key", lambda game: game.press(b"kE"), used)
+    patched.says("srp_mission_page", 0)
+    as_stock("the key 1 with Tab let go", lambda game: game.press(b"k1"))
+
+    print("the finder's note open")
+    case("the movie says so: answered (0x233D73)", patched.says("srp_mission_card", 1) == (ANSWERED, 0))
+    taken("the use key", lambda game: game.press(b"kE"), used)
+    as_stock("the key 1", lambda game: game.press(b"k1"))
+    as_stock("the wheel up", lambda game: game.wheel(120))
+    as_stock("a shot", lambda game: game.button(b"mouse1", 0), [(SHOT, [])])
+    as_stock("its release", lambda game: game.button(b"mouse1", 1))
+    patched.says("srp_mission_card", 0)
+    as_stock("a shot with no note open", lambda game: game.button(b"mouse1", 0))
+    for game in (stock, patched):
+        game.button(b"mouse1", 1)
 
     print("the call key (patch 611)")
     patched.bind(CALL_COMPANION, b"kB")               # only the build's binder reaches the action
@@ -263,6 +288,7 @@ def main():
 
     print("the match's close")
     patched.says("srp_mission_talk", 1)
+    patched.says("srp_mission_page", 1)
     patched.close()
     as_stock("the key 1 after it", lambda game: game.press(b"k1"))
     as_stock("the wheel after it", lambda game: game.wheel(-120))

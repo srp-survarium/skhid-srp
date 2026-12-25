@@ -406,9 +406,10 @@ build_maps_bin() {
 }
 
 # The final two components of a dump's name are <weather>_<mode>: day_2, or day_ah (Artifact Hunt's).
-# Everything before them is the project folder, including version and weather prefixes.
+# Everything before them is the project folder, including version and weather prefixes. A map composed with a part
+# of its project ends in -<part> (day_2-mission).
 bot_map_project() {
-    [[ $1 =~ ^mapdata/([a-z0-9_]+)_([a-z]+_[a-z0-9]+)\.mapdata$ ]] || return 1
+    [[ $1 =~ ^mapdata/([a-z0-9_]+)_([a-z]+_[a-z0-9]+(-[a-z]+)?)\.mapdata$ ]] || return 1
     printf '%s/%s\n' "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}"
 }
 

@@ -1,8 +1,8 @@
 {
-  "form": 31,
-  "hash": "78e3fa2f8e48d0f80fe5bb5bce5c9092e3f95c930613cf8e6b070c54fb385fa4",
+  "form": 43,
+  "hash": "5d08ca3347a919d8b8c6c89c7ec6e95eb6f12ddc480bb0788c9050fbea7900dc",
   "mission": {
-    "sources": "61184a2d3806ca862ae059834d35532f8c1ff8fe5f4a3e7942e4371da5ed6dc5",
+    "sources": "a978a53c87826b0ecb2c82c79c9c8039068a314630fdc603d0bf01c87d269704",
     "head": {
       "name": "first",
       "version": 1,
@@ -377,6 +377,11 @@
           "kind": "find",
           "model": "bottle",
           "lies": null
+        },
+        "pack": {
+          "kind": "carried",
+          "model": "bottle",
+          "lies": null
         }
       },
       "motions": {
@@ -550,7 +555,8 @@
           "entry": {
             "min_distance": null
           },
-          "seat": null
+          "seat": null,
+          "on_ground": false
         },
         "log": {
           "position": {
@@ -563,7 +569,8 @@
           "seat": {
             "height": 0.42,
             "kind": "seat"
-          }
+          },
+          "on_ground": false
         },
         "pit": {
           "position": {
@@ -573,7 +580,8 @@
           },
           "yaw": null,
           "entry": null,
-          "seat": null
+          "seat": null,
+          "on_ground": false
         },
         "room": {
           "position": {
@@ -585,7 +593,8 @@
           "entry": {
             "min_distance": 12.0
           },
-          "seat": null
+          "seat": null,
+          "on_ground": false
         },
         "tree_1": {
           "position": {
@@ -595,7 +604,8 @@
           },
           "yaw": null,
           "entry": null,
-          "seat": null
+          "seat": null,
+          "on_ground": false
         },
         "well": {
           "position": {
@@ -605,7 +615,8 @@
           },
           "yaw": null,
           "entry": null,
-          "seat": null
+          "seat": null,
+          "on_ground": false
         }
       },
       "respawn_groups": {
@@ -933,7 +944,8 @@
             "boss_inside": true
           }
         }
-      }
+      },
+      "leaves": []
     },
     "cast": {
       "sides": [
@@ -1077,47 +1089,105 @@
         ],
         "spares": [
           "millers"
+        ],
+        "told": [
+          "weaver"
         ]
       },
       "gate": {
         "at": [
           "well"
         ],
-        "spares": []
+        "spares": [],
+        "told": []
       }
     },
+    "targets": {},
+    "carried": {
+      "sack": {
+        "at": [
+          "bridge",
+          "tree_1"
+        ],
+        "model": "pack",
+        "title": "A sack",
+        "shown": "exact",
+        "task": "find",
+        "seconds": 2.0,
+        "carriers": [
+          "Humans",
+          {
+            "Character": "baker"
+          }
+        ],
+        "deliver": "bridge",
+        "strike": false
+      }
+    },
+    "finds": {},
+    "doors": {},
     "objectives": {
       "find": {
         "order": 2,
-        "goal": "Find the oven."
+        "goal": "Find the oven.",
+        "short": null,
+        "text": null,
+        "text_at": [],
+        "is_optional": false,
+        "is_ticked_at_win": false,
+        "count": null
       },
       "wait": {
         "order": 1,
-        "goal": "Let it rise."
+        "goal": "Let it rise.",
+        "short": "The dough",
+        "text": "Wait until it has risen.",
+        "text_at": [],
+        "is_optional": true,
+        "is_ticked_at_win": true,
+        "count": {
+          "of": 2,
+          "per_player": 1.0,
+          "counts": {
+            "Reading": {
+              "Killed": {
+                "Company": {
+                  "Group": "villagers"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "stages": {
       "crossing": {
+        "chapter": null,
         "goal": {
           "objective": "find",
           "marker": {
             "At": {
               "Point": "bridge"
             }
-          }
+          },
+          "timer": null
         },
+        "corpses": null,
         "rules": [
           {
             "line": 4,
             "on": "Entered",
             "prompt": null,
+            "needs": null,
+            "motion": null,
             "only_if": null,
             "fires": "Once",
             "steps": [
               {
                 "Objective": {
                   "objective": "find",
-                  "verb": "show"
+                  "verb": "show",
+                  "why": null
                 }
               },
               {
@@ -1165,6 +1235,8 @@
               }
             },
             "prompt": null,
+            "needs": null,
+            "motion": null,
             "only_if": {
               "Numbers": {
                 "left": {
@@ -1197,7 +1269,8 @@
                     "speaker": {
                       "Character": "baker"
                     },
-                    "line": "Hot!"
+                    "line": "Hot!",
+                    "gesture": null
                   }
                 }
               },
@@ -1254,6 +1327,8 @@
               }
             },
             "prompt": null,
+            "needs": null,
+            "motion": null,
             "only_if": null,
             "fires": "Once",
             "steps": [
@@ -1273,6 +1348,8 @@
               }
             },
             "prompt": "Go in",
+            "needs": null,
+            "motion": null,
             "only_if": null,
             "fires": "Once",
             "steps": [
@@ -1289,6 +1366,8 @@
               }
             },
             "prompt": null,
+            "needs": null,
+            "motion": null,
             "only_if": null,
             "fires": "Once",
             "steps": [
@@ -1296,14 +1375,16 @@
                 "Deed": {
                   "Say": {
                     "speaker": "Radio",
-                    "line": "The bell rings at noon."
+                    "line": "The bell rings at noon.",
+                    "gesture": null
                   }
                 }
               },
               {
                 "Objective": {
                   "objective": "wait",
-                  "verb": "show"
+                  "verb": "show",
+                  "why": null
                 }
               }
             ]
@@ -1314,6 +1395,8 @@
               "Timer": "brew"
             },
             "prompt": null,
+            "needs": null,
+            "motion": null,
             "only_if": null,
             "fires": "Once",
             "steps": [
@@ -1325,7 +1408,8 @@
               {
                 "Objective": {
                   "objective": "wait",
-                  "verb": "done"
+                  "verb": "done",
+                  "why": null
                 }
               }
             ]
@@ -1346,6 +1430,8 @@
               }
             },
             "prompt": null,
+            "needs": null,
+            "motion": null,
             "only_if": null,
             "fires": "Once",
             "steps": [
@@ -1366,13 +1452,16 @@
               }
             },
             "prompt": null,
+            "needs": null,
+            "motion": null,
             "only_if": null,
             "fires": "Once",
             "steps": [
               {
                 "Objective": {
                   "objective": "find",
-                  "verb": "done"
+                  "verb": "done",
+                  "why": null
                 }
               }
             ]
@@ -1383,6 +1472,8 @@
               "NoProgress": 120.0
             },
             "prompt": null,
+            "needs": null,
+            "motion": null,
             "only_if": null,
             "fires": "Once",
             "steps": [
@@ -1406,6 +1497,8 @@
               }
             },
             "prompt": "Climb",
+            "needs": null,
+            "motion": null,
             "only_if": null,
             "fires": "OnceFromNow",
             "steps": [
@@ -1422,16 +1515,99 @@
                 "Fail": "Burnt."
               }
             ]
+          },
+          {
+            "line": 51,
+            "on": {
+              "Happening": {
+                "Taken": {
+                  "thing": "sack",
+                  "by": {
+                    "Character": "baker"
+                  }
+                }
+              }
+            },
+            "prompt": null,
+            "needs": null,
+            "motion": null,
+            "only_if": null,
+            "fires": "Once",
+            "steps": [
+              {
+                "Deed": {
+                  "Hint": "He has it."
+                }
+              }
+            ]
+          },
+          {
+            "line": 54,
+            "on": {
+              "Happening": {
+                "Dropped": "sack"
+              }
+            },
+            "prompt": null,
+            "needs": null,
+            "motion": null,
+            "only_if": null,
+            "fires": "Once",
+            "steps": [
+              {
+                "Deed": {
+                  "Order": {
+                    "who": {
+                      "Character": "baker"
+                    },
+                    "order": {
+                      "Carry": {
+                        "thing": "sack",
+                        "to": "bridge",
+                        "trail": null
+                      }
+                    }
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "line": 59,
+            "on": {
+              "Happening": {
+                "Delivered": {
+                  "thing": "sack",
+                  "by": null
+                }
+              }
+            },
+            "prompt": null,
+            "needs": null,
+            "motion": null,
+            "only_if": null,
+            "fires": "Once",
+            "steps": [
+              {
+                "Deed": {
+                  "Hint": "It is there."
+                }
+              }
+            ]
           }
         ]
       },
       "mill": {
+        "chapter": null,
         "goal": null,
+        "corpses": null,
         "rules": [
           {
             "line": 3,
             "on": "Entered",
             "prompt": null,
+            "needs": null,
+            "motion": null,
             "only_if": null,
             "fires": "Once",
             "steps": [
@@ -1446,6 +1622,8 @@
                     ],
                     "after": null,
                     "entry_wait": 20.0,
+                    "wait_at_most": 30.0,
+                    "timing": "Now",
                     "order": {
                       "Stay": "bridge"
                     },
@@ -1467,15 +1645,39 @@
               }
             },
             "prompt": null,
+            "needs": null,
+            "motion": null,
             "only_if": null,
             "fires": "Once",
             "steps": [
               "Win"
             ]
+          },
+          {
+            "line": 14,
+            "on": {
+              "Happening": {
+                "Tripped": "gate"
+              }
+            },
+            "prompt": null,
+            "needs": null,
+            "motion": null,
+            "only_if": null,
+            "fires": "Once",
+            "steps": [
+              {
+                "Deed": {
+                  "Hint": "Mind the grass."
+                }
+              }
+            ]
           }
         ]
       }
     },
+    "chapters": {},
+    "tracks": {},
     "talks": {
       "buy": {
         "with": "baker",
@@ -1486,7 +1688,8 @@
                 "speaker": {
                   "Character": "baker"
                 },
-                "line": "Good morning."
+                "line": "Good morning.",
+                "gesture": null
               }
             }
           }
@@ -1504,20 +1707,22 @@
                         "speaker": {
                           "Character": "baker"
                         },
-                        "line": "Rye bread."
+                        "line": "Rye bread.",
+                        "gesture": null
                       }
                     }
                   }
                 ]
               },
-              "only_if": null,
-              "closed": null
+              "repeat": false,
+              "only_if": null
             }
           },
           {
             "Job": {
               "name": "take",
               "ask": "I buy one.",
+              "only_if": null,
               "brief": [
                 {
                   "Row": {
@@ -1529,7 +1734,8 @@
                     "speaker": {
                       "Character": "baker"
                     },
-                    "line": "Fresh today."
+                    "line": "Fresh today.",
+                    "gesture": null
                   }
                 },
                 {
@@ -1569,6 +1775,7 @@
                 "label": "What is in it?",
                 "steps": []
               },
+              "repeat": true,
               "only_if": {
                 "Numbers": {
                   "left": {
@@ -1581,8 +1788,7 @@
                     "Number": 1.0
                   }
                 }
-              },
-              "closed": "Ask what he bakes first."
+              }
             }
           }
         ],
@@ -1616,6 +1822,25 @@
               }
             }
           }
+        ]
+      }
+    },
+    "remarks": {
+      "well": {
+        "speaker": "baker",
+        "on": {
+          "Happening": {
+            "Enter": "bridge_end"
+          }
+        },
+        "only_if": null,
+        "fires": {
+          "Again": 30.0
+        },
+        "calm": true,
+        "lines": [
+          "Hm.",
+          "Well."
         ]
       }
     },
@@ -1732,6 +1957,10 @@
     "trials": {
       "idle": {
         "humans": 1,
+        "level": "normal",
+        "seed": 1,
+        "draws": [],
+        "lies": [],
         "from": null,
         "acts": [],
         "posts": [
@@ -1746,16 +1975,48 @@
         "expect": [
           {
             "result": null,
-            "within": 60.0
+            "within": 60.0,
+            "deaths": null,
+            "stage": null,
+            "restarts_used": null,
+            "never": null,
+            "holds": null
           }
         ]
       },
       "run": {
         "humans": 2,
+        "level": "normal",
+        "seed": 7,
+        "draws": [
+          [
+            "way",
+            "right"
+          ]
+        ],
+        "lies": [
+          [
+            "sack",
+            "tree_1"
+          ]
+        ],
         "from": "crossing",
         "acts": [
           {
             "Kill": "baker"
+          },
+          "KillHumans",
+          {
+            "Hurt": {
+              "character": "baker",
+              "to": 35.0
+            }
+          },
+          {
+            "Disconnect": {
+              "player": 2,
+              "away": 40.0
+            }
           }
         ],
         "posts": [],
@@ -1792,18 +2053,98 @@
                 }
               },
               "Start",
-              "Back"
+              "Back",
+              {
+                "Sneak": {
+                  "to": "tree_1"
+                }
+              },
+              {
+                "Tell": {
+                  "character": "baker",
+                  "word": "wait"
+                }
+              },
+              {
+                "KeepNear": {
+                  "character": "baker",
+                  "within": 10.0
+                }
+              },
+              {
+                "Defend": "bridge_end"
+              },
+              {
+                "Idle": 5.0
+              },
+              {
+                "Fall": {
+                  "player": 2
+                }
+              },
+              {
+                "Help": {
+                  "player": 2
+                }
+              },
+              "Skip"
             ]
           ]
         ],
         "expect": [
           {
             "result": "won",
-            "within": 600.0
+            "within": 600.0,
+            "deaths": null,
+            "stage": null,
+            "restarts_used": null,
+            "never": null,
+            "holds": null
           },
           {
             "result": "won",
-            "within": null
+            "within": null,
+            "deaths": 0,
+            "stage": null,
+            "restarts_used": null,
+            "never": null,
+            "holds": null
+          },
+          {
+            "result": null,
+            "within": null,
+            "deaths": null,
+            "stage": "crossing",
+            "restarts_used": 1,
+            "never": "stuck",
+            "holds": null
+          },
+          {
+            "result": null,
+            "within": null,
+            "deaths": null,
+            "stage": null,
+            "restarts_used": null,
+            "never": "shortage-of-bodies",
+            "holds": null
+          },
+          {
+            "result": null,
+            "within": null,
+            "deaths": null,
+            "stage": null,
+            "restarts_used": null,
+            "never": "command-lost",
+            "holds": null
+          },
+          {
+            "result": null,
+            "within": null,
+            "deaths": null,
+            "stage": null,
+            "restarts_used": null,
+            "never": "over-budget",
+            "holds": null
           }
         ]
       }

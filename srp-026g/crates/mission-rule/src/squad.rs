@@ -16,12 +16,14 @@ use crate::state::State;
 use crate::tables::Tables;
 use crate::Places;
 
+mod helper;
+
+pub use helper::{Engaged, HelperStep, helper_step, room_probes};
+
 /// How long a fallen player lies before he dies, unless somebody is helping him then.
 pub const DOWN_MS: u32 = 30_000;
 /// How long a mate holds the use key to help him up.
 pub const HELP_MS: u32 = 5_000;
-/// How long he then takes to get up.
-pub const RISE_MS: u32 = 1_900;
 /// The medicines that a help takes one of, by their ids in the game's dictionary: the Medikit, the Military, the
 /// Science and the Black Market Medkit.
 pub const MEDKITS: [u16; 4] = [67, 390, 391, 1196];
@@ -31,6 +33,10 @@ pub const REACH_M: f32 = 1.8;
 /// than this distance.
 const MIDDLE_M: f32 = 1.0;
 const PAST_M: f32 = 0.5;
+/// The half round a fallen player from which a mate pulls him up by the hand is that of his belly and his feet, as
+/// he lies in his clip. Its middle is 61 degrees to the left of the way he faced as he fell (measured on the clip):
+/// here as that angle's cosine and sine, to the right.
+const PULL_SIDE: (f32, f32) = (0.485, -0.875);
 
 /// One place at a step, as every game has it.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -47,8 +53,14 @@ pub struct Alive {
     /// The game's deferred death is set: he was hit dead.
     pub hit_dead: bool,
     pub feet: [f32; 3],
-    /// The fallen mate he holds the use key on, seen by him with a clear line: the game's test.
+    /// The way his body faces, level: x and z, a unit vector. A fallen player's stays as it was when he fell.
+    pub ahead: [f32; 2],
+    /// The fallen mate he holds the use key on: seen by him with a clear line, or the one he is helping already, at
+    /// whom the rule has turned him. The game's test.
     pub uses: Option<Place>,
+    /// Where he helps a mate, nothing stands in the way of pulling that one up and the ground is level: the game's
+    /// rays over [`room_probes`].
+    pub room: bool,
     /// He has a medkit in a pocket.
     pub medkit: bool,
 }
@@ -69,10 +81,90 @@ pub enum Stance {
     Stands,
     /// Fallen since then.
     Down { since: u32, help: Option<Help> },
-    /// Helped, and getting up since then. He counts as standing.
-    Rising { since: u32 },
+    /// Helped, and saved: pulled up since then by the mate at `by`, or getting up alone by a clip that began then.
+    /// He counts as standing.
+    Rising { since: u32, by: Option<Place> },
     /// The rule has let the game kill him.
     Dying,
+}
+
+/// A clip that a fallen player or his helper plays in place of his own. They stand in this order in the standing
+/// table of their list of clips, which the content makes (scripts/downed/clips.tsv).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SquadClip {
+    Fall,
+    /// A loop: it goes on until a mate has helped him, or his time is over.
+    Lie,
+    /// Up by the helper's hand.
+    Pulled,
+    Alone,
+    /// The end of the lie while a mate helps: it begins as the key goes down and ends as the help is done, in the pose
+    /// from which `Pulled` goes on.
+    Helped,
+    /// The helper walks in, kneels and works.
+    Kneel,
+    /// The helper rises, walks round to the feet and pulls.
+    Pull,
+}
+
+impl SquadClip {
+    pub const ALL: [SquadClip; 7] = [
+        SquadClip::Fall,
+        SquadClip::Lie,
+        SquadClip::Pulled,
+        SquadClip::Alone,
+        SquadClip::Helped,
+        SquadClip::Kneel,
+        SquadClip::Pull,
+    ];
+
+    /// How long the clip is; of the loop, one round.
+    pub const fn ms(self) -> u32 {
+        match self {
+            SquadClip::Fall => 2_533,
+            SquadClip::Lie => 5_967,
+            SquadClip::Pulled => 6_633,
+            SquadClip::Alone => 3_567,
+            SquadClip::Helped | SquadClip::Kneel => 5_400,
+            SquadClip::Pull => 6_633,
+        }
+    }
+
+    /// Where he faces at the clip's end, in degrees to the right of the way his body faces as it plays: the fallen
+    /// player's as he fell, the helper's as he kneels.
+    pub const fn turn_degrees(self) -> i16 {
+        match self {
+            SquadClip::Fall | SquadClip::Lie | SquadClip::Helped => -87,
+            SquadClip::Pulled => -154,
+            SquadClip::Alone => -79,
+            SquadClip::Kneel => 0,
+            SquadClip::Pull => 136,
+        }
+    }
+}
+
+impl Stance {
+    /// The clip that one who is down or getting up plays at the time `now`, and since when. A helper's is not in his
+    /// own stance: [`State::clip`].
+    fn clip(self, now: u32) -> Option<(SquadClip, u32)> {
+        match self {
+            Stance::Down { help: Some(help), .. } => Some((SquadClip::Helped, help.since)),
+            Stance::Down { since, .. } if now.saturating_sub(since) < SquadClip::Fall.ms() => {
+                Some((SquadClip::Fall, since))
+            }
+            Stance::Down { since, .. } => Some((SquadClip::Lie, since.saturating_add(SquadClip::Fall.ms()))),
+            Stance::Rising { since, by } => Some((rise(by), since)),
+            Stance::Stands | Stance::Dying => None,
+        }
+    }
+}
+
+/// How one gets up whom the mate at `by` pulls, or nobody.
+const fn rise(by: Option<Place>) -> SquadClip {
+    match by {
+        Some(_) => SquadClip::Pulled,
+        None => SquadClip::Alone,
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -157,6 +249,7 @@ impl Squad {
     fn could_help(&self, by: Place, helper: &Alive, fallen: Place, lies: &Alive) -> Option<Medkit> {
         let stance = |place: Place| self.stances[usize::from(place.get())];
         let could = stance(by) == Stance::Stands
+            && !matches!(self.engaged(by), Some(Engaged::Pulls { .. }))
             && !helper.hit_dead
             && matches!(stance(fallen), Stance::Down { .. })
             && in_reach(helper.feet, lies.feet);
@@ -229,8 +322,8 @@ impl State {
         let squad = Picture {
             players: core::array::from_fn(|at| Place::new(at as u8).and_then(player)),
             before,
-            // From the verdict or the end of the fight on, no clock and no key kills.
-            fight_over: self.fight_over(),
+            // No clock and no key kills where nobody is hurt.
+            harmless: self.harmless(),
             now,
         };
         let mut actions = Actions {
@@ -256,6 +349,7 @@ impl State {
                 Some(Act::Die) => actions.blows[at] = self.squad.blows[at].take(),
             }
         }
+        self.squad.break_off(&squad.players, now);
         self.squad.hit = Places::NONE;
         self.squad.gave_up = Places::NONE;
         actions
@@ -266,14 +360,14 @@ impl State {
 struct Picture {
     players: [Option<Alive>; PLACES as usize],
     before: Squad,
-    fight_over: bool,
+    harmless: bool,
     now: u32,
 }
 
 impl Picture {
     /// What the player at `place` is after the step, and what the games do with him.
     fn next(&self, place: Place, alive: Alive, spent: &mut Places) -> (Stance, Option<Act>) {
-        let gave_up = self.before.gave_up.contains(place) && !self.fight_over;
+        let gave_up = self.before.gave_up.contains(place) && !self.harmless;
         match self.before.stances[usize::from(place.get())] {
             Stance::Stands if !alive.hit_dead => (Stance::Stands, None),
             Stance::Stands if !gave_up && self.may_fall(place) => {
@@ -282,7 +376,7 @@ impl Picture {
             Stance::Stands => (Stance::Dying, Some(Act::Die)),
             Stance::Down { .. } if gave_up => (Stance::Dying, Some(Act::Die)),
             Stance::Down { since, help } => self.lying(place, since, help, spent),
-            Stance::Rising { since } if self.now.saturating_sub(since) >= RISE_MS => {
+            Stance::Rising { since, by } if self.now.saturating_sub(since) >= rise(by).ms() => {
                 (Stance::Stands, Some(Act::Stand))
             }
             rising @ Stance::Rising { .. } => (rising, None),
@@ -305,7 +399,8 @@ impl Picture {
             };
             if let Some(whose) = whose {
                 spent.put(whose);
-                return (Stance::Rising { since: self.now }, Some(Act::Rise));
+                let by = self.pulls(help.by, fallen).then_some(help.by);
+                return (Stance::Rising { since: self.now, by }, Some(Act::Rise));
             }
         }
         // No help runs: another who holds the key begins one, also in the step in which the last one broke off.
@@ -313,11 +408,18 @@ impl Picture {
             .filter_map(Place::new)
             .find(|&by| self.helps(by, fallen).is_some_and(|medkit| medkit != Medkit::Nobodys))
             .map(|by| Help { by, since: self.now });
-        let late = self.now.saturating_sub(since) >= DOWN_MS && !self.fight_over;
+        let late = self.now.saturating_sub(since) >= DOWN_MS && !self.harmless;
         match next {
             None if late => (Stance::Dying, Some(Act::Die)),
             help => (Stance::Down { since, help }, None),
         }
+    }
+
+    /// Whether the mate at `by` is where he can pull the one at `fallen` up by the hand, with room for it: else that
+    /// one gets up alone.
+    fn pulls(&self, by: Place, fallen: Place) -> bool {
+        let there = |place: Place| self.players[usize::from(place.get())].as_ref();
+        there(by).zip(there(fallen)).is_some_and(|(helper, lies)| helper.room && on_pull_side(lies, helper.feet))
     }
 
     /// Whether a player who is hit dead falls: another stands, and somebody of the squad has a medkit.
@@ -353,6 +455,16 @@ impl Picture {
 pub fn in_reach(one: [f32; 3], other: [f32; 3]) -> bool {
     let squared: f32 = one.iter().zip(other).map(|(a, b)| (a - b) * (a - b)).sum();
     squared <= REACH_M * REACH_M
+}
+
+/// Whether one whose feet are here stands on the side of the fallen `lies` from which he is pulled up: not behind
+/// his back and not beyond his head.
+fn on_pull_side(lies: &Alive, feet: [f32; 3]) -> bool {
+    let [x, z] = lies.ahead;
+    let (cos, sin) = PULL_SIDE;
+    // To the right of the way (x, z) is (z, -x).
+    let side = [cos * x + sin * z, cos * z - sin * x];
+    side[0] * (feet[0] - lies.feet[0]) + side[1] * (feet[2] - lies.feet[2]) > 0.0
 }
 
 /// How far, squared, the view from `eye` along `look`, a unit vector, goes past the middle of a fallen player whose

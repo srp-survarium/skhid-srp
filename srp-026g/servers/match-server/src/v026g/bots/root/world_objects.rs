@@ -9,7 +9,6 @@ use survarium::v026g::match_msgs::traps::TrapState;
 
 use super::super::side::Scope;
 use super::super::view::Clock;
-#[cfg(test)]
 use super::super::view::Place;
 use super::super::{Bots, artefact_know, field_source, trap_know, trap_react, traps};
 #[cfg(test)]
@@ -115,14 +114,16 @@ impl Bots {
         }
     }
 
-    /// [G61] The bench's stand-in human at `place` put a trap down that his team is not told of (`SRP_BENCH_HUMAN_TRAPS_KNOWN=off`, the
-    /// live way): he knows it, as a live player knows the trap he laid, so he keeps off it and does not take it for another's
-    /// (`traps::BotState::mine`); his field is built again at once, as a bot's own release makes it at its next think.
-    #[cfg(test)]
-    pub(crate) fn bench_placer_knows_trap(&mut self, place: Place, at: Vec3, released: u32) {
+    /// The bot at `place` alone knows of the trap laid at `at` at `released`: a mission's man who was told of it, or the bench's
+    /// stand-in human who put it down ([G61]). He knows it as a placer knows his own, so he keeps off it and does not take it for
+    /// another's (`traps::BotState::mine`); his field is built again at once, as a bot's own release makes it at its next think.
+    pub(crate) fn man_knows_trap(&mut self, place: Place, at: Vec3, released: u32) {
         let Some(Some(bot)) = self.bots.get_mut(place) else {
             return;
         };
+        if bot.features.traps.mine.standing().any(|trap| trap.at.distance_xz(at) < trap_know::SAME_M) {
+            return;
+        }
         bot.features.traps.mine.promise(place, at, released);
         let tuning = self.sides.tuning_of(bot.scope()).clone();
         if let Some(tactics) = self.tactics.as_ref() {

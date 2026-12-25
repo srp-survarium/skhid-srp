@@ -92,16 +92,18 @@ fn take(items: &mut [BotKitItem], (gun, rounds): Arms) {
     }
 }
 
+/// The profile of a body that goes by this name in a match of this tier: one kit for each outfit in which somebody has it, by
+/// the outfits' order.
+pub fn profile(name: &str, team: u8, outfits: &[Outfit], tier: BotTier, rushers: RusherKits) -> MatchProfile {
+    let kits: Vec<_> = outfits.iter().map(|outfit| outfit.worn(tier, rushers)).collect();
+    let kits = kits.iter().map(|(kit, skills)| (kit, *skills));
+    MatchProfile::from_kits(name, team, kits, Dictionary::shared(), 1)
+}
+
 impl Outfit {
-    /// The profile of the man who wears it, in a match of this tier. He has one kit, the first of his
-    /// role's, and the skills of his tier, whatever the level of a piece of his own is.
-    pub fn profile(
-        &self,
-        name: &str,
-        team: u8,
-        tier: BotTier,
-        rushers: RusherKits,
-    ) -> MatchProfile {
+    /// The kit of the man who wears it, in a match of this tier: the first of his role's; and the skills of his tier,
+    /// whatever the level of a piece of his own is.
+    fn worn(&self, tier: BotTier, rushers: RusherKits) -> (Loadout, [f32; MODIFIERS]) {
         let tier = self.tier.in_match_of(tier);
         let equipment = BotEquipment::of(tier, rushers);
         let skills = BotSkillTier::for_gear_level(*tier.levels().end()).modifiers();
@@ -113,7 +115,7 @@ impl Outfit {
         {
             kit = self.kit(equipment, Some(vest));
         }
-        MatchProfile::from_loadouts(name, team, &[&kit], skills, Dictionary::shared(), 1)
+        (kit, skills)
     }
 
     /// Whether his own gun takes the rounds of his kit, whatever tier the match has.
@@ -222,7 +224,7 @@ mod tests {
 
     impl Outfit {
         fn worn_by_scar(&self, tier: BotTier) -> MatchProfile {
-            self.profile("Scar", 1, tier, RusherKits::default())
+            profile("Scar", 1, std::slice::from_ref(self), tier, RusherKits::default())
         }
     }
 
@@ -341,7 +343,7 @@ mod tests {
     #[test]
     fn a_gun_that_a_calm_man_cannot_hold_is_another_of_his_level_with_its_own_rounds() {
         let arms = |role, tier, kit| {
-            let man = with_own(role, &[]).profile("Scar", 1, tier, RusherKits::both(kit));
+            let man = profile("Scar", 1, &[with_own(role, &[])], tier, RusherKits::both(kit));
             [GUN, usize::from(ROUNDS)].map(|slot| held(&man, slot).expect("a gun and its rounds"))
         };
         let [ump45, val, ak_12] = [["ump45", "ammo_45acp"], ["val", "ammo_sp6"], ["ak_12", "ammo_6.5x39"]];
