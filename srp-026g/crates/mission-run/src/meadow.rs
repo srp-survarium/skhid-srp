@@ -77,7 +77,7 @@ group villagers side=locals {
 ];
 
 /// The villagers beside the baker, in a story that has a plan for their fight.
-const FIGHTERS: &str = "    characters 3 look=villager profile=man name=villager";
+const FIGHTERS: &str = "    character miller name=villager look=villager profile=man {\n        starts at=bridge\n    }\n    character carter name=villager look=villager profile=man {\n        starts at=bridge\n    }\n    character thatcher name=villager look=villager profile=man {\n        starts at=bridge\n    }";
 
 /// The game has whatever these missions name.
 struct Game;
