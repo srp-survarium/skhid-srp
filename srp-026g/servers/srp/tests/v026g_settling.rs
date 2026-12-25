@@ -2,6 +2,7 @@
 //! database that stands still holds neither the matches nor what anybody has, the lobby hears at once that they are
 //! over, and nobody is shown a result before it is kept.
 
+use std::path::Path;
 use std::sync::Arc;
 use std::time::{Duration, Instant, UNIX_EPOCH};
 
@@ -10,7 +11,7 @@ use match_server::v026g::{MatchEnd, MatchResult, PlayerResult, ResultsSink};
 use session::v026g::match_kind::{BotsFrom, MatchKind};
 use session::v026g::replays::ReplayId;
 use session::v026g::rewards::Results;
-use session::v026g::{Account, GameAccounts, MemoryGameRepository};
+use session::v026g::{Account, GameAccounts, GameRepository, MemoryGameRepository, SqliteGameRepository};
 use session::{LockExt, SessionStore};
 use srp::v026g::Settler;
 use srp::v026g::settling::Settling;
@@ -20,15 +21,15 @@ use survarium::v026g::match_msgs::snapshot::{PlayerStatistics, event};
 const ALICE: u32 = 7;
 const MINUTE: Duration = Duration::from_secs(60);
 
-/// The accounts kept on `disk`, and their results: as a server that opens it finds them.
-fn opened(disk: &MemoryGameRepository) -> (Arc<GameAccounts>, Arc<Results>) {
-    let accounts = Arc::new(GameAccounts::with_repository(Box::new(disk.clone())).unwrap());
+/// The accounts kept in `repository`, and their results: as a server that opens it finds them.
+fn opened(repository: impl GameRepository + 'static) -> (Arc<GameAccounts>, Arc<Results>) {
+    let accounts = Arc::new(GameAccounts::with_repository(Box::new(repository)).unwrap());
     let results = Results::attached(&accounts);
     (accounts, results)
 }
 
-/// A server's end of matches, on a disk the test can hold still ([`MemoryGameRepository::hold_saves`]): the writing
-/// waits at its first account.
+/// A server's end of matches. On a [`MemoryGameRepository`] the test can hold the disk still
+/// ([`MemoryGameRepository::hold_saves`]): the writing waits at its first account.
 struct Server {
     accounts: Arc<GameAccounts>,
     results: Arc<Results>,
@@ -38,8 +39,8 @@ struct Server {
 }
 
 impl Server {
-    fn new(disk: &MemoryGameRepository) -> Self {
-        let (accounts, results) = opened(disk);
+    fn new(repository: impl GameRepository + 'static) -> Self {
+        let (accounts, results) = opened(repository);
         accounts.get_or_create(ALICE, "Alice").locked().quest_faction = 1;
         let (inbox, settling) = (Inbox::new(), Settling::start().unwrap());
         let settler = Settler::new(
@@ -114,7 +115,7 @@ impl Server {
 #[test]
 fn a_disk_that_stands_still_holds_neither_the_matches_nor_what_a_player_has() {
     let disk = MemoryGameRepository::default();
-    let mut server = Server::new(&disk);
+    let mut server = Server::new(disk.clone());
     let stands = disk.hold_saves();
     let held = [server.ends(1), server.ends(2)];
     assert!(held.iter().all(|&held| held < Duration::from_secs(1)), "{held:?}");
@@ -137,7 +138,7 @@ fn a_disk_that_stands_still_holds_neither_the_matches_nor_what_a_player_has() {
     assert_eq!(unseen.report.match_id, 2, "the last to end is the one shown");
     server.accounts.flush();
 
-    let (kept, results) = opened(&disk);
+    let (kept, results) = opened(disk);
     assert_eq!(*kept.get(ALICE).unwrap().locked(), after);
     assert!([1, 2].iter().all(|&id| results.find(id).is_some()), "both reports are kept");
 }
@@ -146,7 +147,7 @@ fn a_disk_that_stands_still_holds_neither_the_matches_nor_what_a_player_has() {
 #[test]
 fn a_server_that_stops_writes_the_ends_that_wait_first() {
     let disk = MemoryGameRepository::default();
-    let mut server = Server::new(&disk);
+    let mut server = Server::new(disk.clone());
     let stands = disk.hold_saves();
     server.ends(1);
     let paid = server.account();
@@ -158,7 +159,28 @@ fn a_server_that_stops_writes_the_ends_that_wait_first() {
     assert!(stopping.join().unwrap());
     server.accounts.flush();
 
-    let (kept, results) = opened(&disk);
+    let (kept, results) = opened(disk);
     assert_eq!(*kept.get(ALICE).unwrap().locked(), paid);
     assert_eq!(results.take_unseen(ALICE).expect("not shown before the stop").report.match_id, 1);
+}
+
+/// The same through the server's database: what the writing thread keeps is there when the file is opened again, the
+/// player's history with it.
+#[test]
+fn an_end_is_in_the_database_when_it_is_opened_again() {
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("srp-settling-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let database = || SqliteGameRepository::open(&dir.join("srp.db")).unwrap();
+    let mut server = Server::new(database());
+    server.ends(1);
+    let paid = server.account();
+    assert!(server.settling.finish(MINUTE));
+
+    let (kept, results) = opened(database());
+    assert_eq!(*kept.get(ALICE).unwrap().locked(), paid);
+    assert!(results.find(1).is_some(), "the report is kept");
+    assert!(kept.history().unwrap().player(ALICE).unwrap().is_some(), "and the player's history");
+    drop((server, kept, results));
+    std::fs::remove_dir_all(&dir).unwrap();
 }
