@@ -1743,10 +1743,11 @@ fn a_talk_is_held_to_its_start_while_a_mate_walks_away() {
     // The mate walks off; whoever stays holds the talk, so it is not cut.
     show(&mut bench, 1, stands(30.0));
     bench.run(3_000);
-    picks(&mut bench, "P 1 3");
+    // The job, back to the questions, and the job again.
+    picks(&mut bench, "P 1 2");
     assert!(has(&bench, 0, "|Mind the rope.") && has(&bench, 0, "|Start"), "{:?}", bench.clients[0].panel_lines());
     picks(&mut bench, "P 1 2");
-    picks(&mut bench, "P 1 3");
+    picks(&mut bench, "P 1 2");
     assert_eq!(verdict(&bench), None);
     assert!(!has(&bench, 0, "T -|") && !has(&bench, 0, "|Come back."), "{:?}", bench.clients[0].panel_lines());
     picks(&mut bench, "P 1 1");
