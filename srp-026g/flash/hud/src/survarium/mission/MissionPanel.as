@@ -236,6 +236,10 @@ package survarium.mission
          _friendsTold = "";
          noFriend();
          tellTalking(false);
+         // Nor its pins beside the goal's: the server tells again those that stand.
+         _sidePins = [];
+         forgetToldPins();
+         showPin();
          tell("L " + LocalizationData.getName("st_srp_hud_language"));
       }
 
@@ -647,6 +651,15 @@ package survarium.mission
          for each(var map:Object in _maps)
          {
             map.setMissionPins(goal,_sidePins);
+         }
+      }
+
+      // What the game holds in its slots is not known: each is told anew.
+      private function forgetToldPins() : void
+      {
+         for(var slot:int = 0; slot <= MOST_SIDE_PINS; slot++)
+         {
+            _toldPins[slot] = "?";
          }
       }
 

@@ -259,7 +259,7 @@ players 3 10 -20
 < I 4000,0,0 @3|The weir|The baker
 = pins 53.4 49.4
 = marks 40 0, 10 -20
-= tab-marks 40 0, 10 -20
+= tab-marks 40 0
 = world-pin 53.4 1.2 -49.4
 = world-marks 1 The weir 40 0 0, 2 The baker 3
 players 3 12 -22
