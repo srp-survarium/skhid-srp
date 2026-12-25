@@ -7322,6 +7322,9 @@ PROVEN in the code, run under Unicorn (`check_mission_sounds_026g.py`). Not hear
 - **The bell.** Eight strokes, one each 750 ms. The takes are single sounds (class 256), asked for in the first frame of a
   mission that has a bell and kept for the process. The pack's own curve makes them half as loud at 88 m and silent at
   200 m; a loud shot's far layer ends at 240 m.
+- **The cut cable.** Two strokes, 300 ms apart, of the game's own single sounds: a melee blade on thin metal, then a
+  crackle of its electric device charger. A mission's step `sound "cable_cut"` plays it; its row stands after the
+  bells'.
 - **Who else hears it.** Nobody of the match server's: what its men make of a bell is the server's story.
 
 ### 3.169 The camera of a mission's short scene (patch 616)
@@ -7496,9 +7499,13 @@ PROVEN in the game's code under Unicorn (`check_mission_thing_026g.py`); not run
   where it fell from them. Each tick takes the battery one step towards that, from what the world holds: it is laid,
   taken out of the world, put into the hands (the pending object, as a use does) or out of them (a switch to the gun),
   and the rule hears that it was taken or has left them.
-- **What is off in a mission.** It cannot be taken by a press and has no prompt, there is no "bring it to your base",
-  no mark on its carrier, and no blow is swung with it (patch 143) unless the command that gave it says that its
-  carrier may strike (the mission's `strike=#true`).
+- **What is off in a mission.** It cannot be taken by a press and has no prompt; a take tells nobody (the whole of
+  `on_victory_item_put_take` 0x237720: the team's feed line with the battery's icon and "bring it to your base"); its
+  carrier has no mark; no blow is swung with it (patch 143) unless the command that gave it says that its carrier may
+  strike (the mission's `strike=#true`), and such a blow's kill keeps the game's own icon in the feed, not the
+  battery's. Spotting it shows nothing with no change (read in the code): world icons over a battery need the battery
+  modes' own rule, the minimap's battery objects are modes 2 and 3 alone, and without that rule the statistics count
+  no spot.
 
 ### 3.171 A squad that begins again from its checkpoint (patch 600)
 
@@ -7543,3 +7550,27 @@ PROVEN in the code, run under Unicorn (`check_mission_scenery_026g.py`). Not see
   instance of its own, asked for when it is first to be seen and kept for the process. A model that is not there shows
   nothing and the log says so.
 - **Nothing is computed with them.** No collision, no ray finds them; the use prompt and the taking are the server's.
+
+### 3.174 A blast of a mission (patch 618)
+
+PROVEN in the code, run under Unicorn (`check_mission_blasts_026g.py`). Not seen in a game.
+
+- **What it is.** The match server's command `Blast(row)` sets a blast off; the rule's state keeps when each last went
+  off (layout 18), its point is in the match's options (tag 25). Each game shows it once, in the frame after the tick
+  that brought the command, or less than 250 ms later.
+- **What is shown** is the game's frag grenade: the particle system `fx/explosions/grenade_exp` (class 61, an instance
+  for each row, taken out of the scene and played anew at each going off) and the composite sound `weapons/f1`
+  (class 257) at the point.
+- **It hurts nobody.** `bullet_manager::explode` (0x339630) is not called, so no body, thing or lamp is hit. A blast
+  that hurts would have to call it in the tick, with a splash of the form a grenade set makes (0x30A350).
+
+### 3.175 The recorded lines of a mission's men (patch 625)
+
+PROVEN in the code, the crate's tests and `check_mission_sounds_026g.py`. Not heard in a game.
+
+- **What it is.** The match server's command `Say` says who speaks which take; the rule's state keeps a row a line
+  with when it began (patch 600's part of the world), so every game hears the same line from the same man.
+- **How it is heard.** From the speaker's head, to 50 m; cut when he dies or says something else. A game begins a line
+  only within 250 ms of its start, and the server never sends one again.
+- **Lines of text.** A talk's, the story's and the radio's lines may have a recording too: the server names it beside
+  the caption (patch 601). A game without the file shows the caption alone.

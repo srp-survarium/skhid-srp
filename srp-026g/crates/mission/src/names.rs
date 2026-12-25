@@ -11,6 +11,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 use crate::cast::{Cast, People};
+use crate::story::Step;
 use crate::talk::Question;
 use crate::{Company, Mission, Name};
 
@@ -31,6 +32,7 @@ pub enum NameKind {
     Encounter,
     Fact,
     Faction,
+    Gathering,
     Gesture,
     Group,
     Look,
@@ -88,6 +90,7 @@ impl fmt::Display for NameKind {
             NameKind::Encounter => "encounter",
             NameKind::Fact => "fact",
             NameKind::Faction => "faction",
+            NameKind::Gathering => "gathering",
             NameKind::Gesture => "gesture",
             NameKind::Group => "group",
             NameKind::Look => "look",
@@ -187,7 +190,8 @@ impl Mission {
 
     /// A name that asks for something the mission does not have, if there is one.
     pub(crate) fn unknown(&mut self) -> Option<(NameKind, Name)> {
-        let given = self.given();
+        let mut given = self.given();
+        given.extend(self.asked_of_the_players());
         let variants = self.head.variants.clone();
         let mut unknown = None;
         self.asks(&mut |kind, name| {
@@ -202,6 +206,19 @@ impl Mission {
             }
         });
         unknown
+    }
+
+    /// The questions that steps put to the players, and their answers.
+    fn asked_of_the_players(&mut self) -> [(NameKind, BTreeSet<Name>); 2] {
+        let mut questions = BTreeSet::new();
+        let mut answers = BTreeSet::new();
+        self.each_step(&mut |step| {
+            if let Step::Ask(ask) = step {
+                questions.insert(ask.question.clone());
+                answers.extend(ask.answers.iter().map(|offered| offered.name.clone()));
+            }
+        });
+        [(NameKind::Question, questions), (NameKind::Answer, answers)]
     }
 
     /// Everything that can be asked for and is there. Of the kinds that are left out no mission can be compiled yet that
@@ -265,6 +282,7 @@ impl Mission {
             (NameKind::Encounter, keys(encounters)),
             (NameKind::Fact, facts.collect()),
             (NameKind::Faction, keys(&shared.factions)),
+            (NameKind::Gathering, map.sites.values().flat_map(|site| keys(&site.gatherings)).collect()),
             (NameKind::Gesture, keys(&motions.gestures)),
             (NameKind::Group, keys(&cast.groups)),
             (NameKind::Look, keys(&shared.looks)),

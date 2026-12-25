@@ -40,13 +40,44 @@ impl PartialEq for Seconds {
 
 impl Eq for Seconds {}
 
-/// A length, as the files give it.
+/// A share of a whole in a hundred parts, as the files give it.
 #[derive(Clone, Copy, Debug, PartialEq, PartialOrd, Serialize, Deserialize)]
+pub struct Percent(pub f64);
+
+impl Percent {
+    /// That share of a time.
+    pub fn of(self, time: Duration) -> Duration {
+        time.mul_f64((self.0 / 100.0).clamp(0.0, 1.0))
+    }
+}
+
+/// A length, as the files give it.
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 pub struct Metres(pub f64);
 
 /// A share of a whole, from 0 to 100.
 #[derive(Clone, Copy, Debug, PartialEq, PartialOrd, Serialize, Deserialize)]
 pub struct Percent(pub f64);
+
+impl Ord for Metres {
+    fn cmp(&self, other: &Metres) -> Ordering {
+        self.0.total_cmp(&other.0)
+    }
+}
+
+impl PartialOrd for Metres {
+    fn partial_cmp(&self, other: &Metres) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl PartialEq for Metres {
+    fn eq(&self, other: &Metres) -> bool {
+        self.cmp(other).is_eq()
+    }
+}
+
+impl Eq for Metres {}
 
 /// A turn, as the files give it.
 #[derive(Clone, Copy, Debug, PartialEq, PartialOrd, Serialize, Deserialize)]

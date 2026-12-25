@@ -66,7 +66,9 @@ fn split_off_what_is_placed(shot: &Shot, is_from_black: bool) -> (Vec<Step>, Vec
 fn kept_at_a_skip(step: &Step) -> Vec<Step> {
     let all = |steps: &[Step]| steps.iter().flat_map(kept_at_a_skip).collect::<Vec<_>>();
     match step {
-        Step::Deed(Deed::Say { .. }) | Step::Wait(_) => Vec::new(),
+        // A line's shares are steps of the world, and are done although the line is not said.
+        Step::Deed(Deed::Say { shares, .. }) => shares.iter().flat_map(|share| all(&share.steps)).collect(),
+        Step::Wait(_) => Vec::new(),
         Step::Sequence(steps) | Step::Beside { after: _, steps } => all(steps),
         Step::If { only_if, then, otherwise } => vec![Step::If {
             only_if: only_if.clone(),

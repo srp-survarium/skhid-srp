@@ -146,7 +146,7 @@ impl Show {
 
     fn said(&self) -> Vec<&str> {
         let lines = self.play.round.deeds.iter().filter_map(|deed| match deed {
-            Deed::Say { line, .. } => Some(line.as_str()),
+            Deed::Say { line, .. } => Some(line.written()),
             _ => None,
         });
         lines.collect()

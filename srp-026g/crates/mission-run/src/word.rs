@@ -9,6 +9,7 @@ use std::time::Duration;
 
 use mission::story::{Led, Order};
 use mission::words::GoPace;
+use mission::Name;
 
 /// So long after a word he takes no other: two players cannot pull him to and fro.
 const BETWEEN_WORDS: Duration = Duration::from_secs(2);
@@ -76,7 +77,7 @@ impl Orders {
     pub fn going(to: &Name, pace: Option<GoPace>) -> Self {
         Self {
             pace,
-            ..Self::of_the_story(Some(&Order::Stay(to.clone())))
+            ..Self::of_the_story(Some(&Order::Stay { at: to.clone(), pose: None }))
         }
     }
 
@@ -112,7 +113,7 @@ impl Orders {
                 led: Some(Led { listens: true, .. }),
                 ..
             } => FriendWord::Lead,
-            Order::Stay(_)
+            Order::Stay { .. }
             | Order::Follow { .. }
             | Order::Walk { .. }
             | Order::Hold(_)
@@ -195,7 +196,7 @@ mod tests {
 
     #[test]
     fn who_does_not_go_with_the_players_or_is_not_to_listen_takes_no_word() {
-        let stays = Order::Stay(Name::new("tree").unwrap());
+        let stays = Order::Stay { at: Name::new("tree").unwrap(), pose: None };
         for order in [None, Some(stays), Some(follows(false)), Some(leads(false))] {
             assert!(!Orders::of_the_story(order.as_ref()).hears(FriendWord::Wait, 3, secs(5)), "{order:?}");
         }

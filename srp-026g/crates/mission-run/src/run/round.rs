@@ -5,7 +5,7 @@ use std::time::Duration;
 use mission::condition::{Condition, Reading};
 use mission::story::{Deed, Event, Fires, Happening, Objective, Step};
 use mission::words::{OnOff, TaskVerb};
-use mission::{DeadEnd, Drawn, Name, Played, Seconds, Speaker, Spot, Text, Who};
+use mission::{Company, DeadEnd, Drawn, Name, Played, Seconds, Speaker, Spot, Text, Who};
 
 use super::conditions::{Asked, World};
 use super::live::{self, Clock, Layer, LiveRule, RuleAt};
@@ -89,6 +89,8 @@ pub(super) struct Playing<'a> {
     begun: usize,
     /// What the step that is being taken is a part of, if that plays under its own name.
     pub(super) within: Option<Played>,
+    /// The time at which that step is taken, by the clock that its sequence goes by.
+    pub(super) said_at: Duration,
 }
 
 /// Something that rules wait for and that comes at its own time. Of two at one moment the lesser one counts as the first.
@@ -114,6 +116,7 @@ impl<'a> Playing<'a> {
             changes: 0,
             begun: 0,
             within: None,
+            said_at: Duration::ZERO,
         }
     }
 
@@ -468,6 +471,9 @@ impl<'a> Playing<'a> {
             Step::Deed(Deed::Wave { .. }) if self.state.fight_over => {}
             Step::Deed(deed) => {
                 self.state.fight_over |= *deed == Deed::EndFight;
+                if let Deed::Say { line, shares, .. } = deed {
+                    self.run_beside_line(line, shares, of);
+                }
                 self.round.deeds.push(deed.clone());
             }
             Step::If { only_if, then, otherwise } => {
@@ -488,7 +494,7 @@ impl<'a> Playing<'a> {
                 self.round.deeds.push(Deed::Go { who, to, pace: *pace });
             }
             // Only a sequence waits; outside one there is nothing to wait with.
-            Step::Wait(_) => {}
+            Step::Wait(_) | Step::Ask(_) => {}
         }
         None
     }
@@ -767,6 +773,10 @@ impl<'a> Playing<'a> {
             return waited == came;
         };
         match (waits_for, happening) {
+            // A player who comes in comes as one of the players' side too.
+            (Happening::Enter { area, who: Who::Company(Company::Side(side)) }, Happening::Enter { area: came, who: Who::Humans }) => {
+                area == came && *side == self.mission.cast.players
+            }
             (Happening::Taken { thing, by: Some(_) }, Happening::Taken { thing: taken, by: None }) => {
                 thing == taken && self.world.is_so(waits_for)
             }

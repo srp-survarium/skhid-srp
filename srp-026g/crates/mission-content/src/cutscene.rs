@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use mission::cutscene::{Cutscene, Eye, Needs, Shot};
 use mission::scene::Dead;
-use mission::story::{After, Step};
+use mission::story::Step;
 use mission::{Name, Spot};
 
 use crate::definitions::Definitions;
@@ -102,13 +102,11 @@ fn eye(reader: &mut Reader, line: Given) -> Option<Eye> {
 
 /// What stands `at` a second runs beside the shot's own run of steps, from the shot's beginning on.
 fn shot_steps(reader: &mut Reader, block: Lines) -> Vec<Step> {
-    reader.in_shot(|reader| {
-        let beside = block.all("at").map(|at| Step::Beside {
-            after: After::Seconds(at.one("s")),
-            steps: steps(reader, at.block()),
-        });
-        let mut all: Vec<Step> = beside.collect();
-        all.extend(steps_among(reader, block.without(&["at"])));
-        all
-    })
+    let beside = block.all("at").map(|at| Step::Beside {
+        after: at.one("s"),
+        steps: steps(reader, at.block()),
+    });
+    let mut all: Vec<Step> = beside.collect();
+    all.extend(steps_among(reader, block.without(&["at"])));
+    all
 }

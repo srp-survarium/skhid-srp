@@ -48,11 +48,15 @@ pub(super) fn is_kept_off(talk: &Talk, hearers: &BTreeSet<usize>, scene: &Scene)
 impl Scenes {
     /// Closes the open talk when a fight comes near, and opens it again when it has been quiet for a while.
     pub(super) fn heed_the_fight(&mut self, run: &mut Run, scene: &Scene, readers: &Readers, round: &mut Round) {
+        // The story's own choices are not a talk with a man: no fight closes them.
+        let Some(name) = self.talk_name() else {
+            return;
+        };
         let Some(open) = &mut self.open else {
             return;
         };
         let mission = run.shared_mission();
-        let talk = &mission.talks[&open.name];
+        let talk = &mission.talks[&name];
         let Some(held_off) = &mut open.held_off else {
             if is_kept_off(talk, &open.hearers, scene) {
                 match on_fight(talk) {
@@ -78,11 +82,14 @@ impl Scenes {
 
     /// Closes the open talk until the fight is over; it stays where it is.
     fn holds_off(&mut self, scene: &Scene, round: &mut Round) {
+        let Some(name) = self.talk_name() else {
+            return;
+        };
         self.tell_the_end();
         let Some(open) = &mut self.open else {
             return;
         };
-        note(round, scene, &open.name, false);
+        note(round, scene, &name, false);
         open.hearers.clear();
         open.away_since = None;
         open.held_off = Some(HeldOff::new(scene.sight.at, true));
@@ -116,5 +123,6 @@ fn say(speaker: mission::Speaker, line: Text) -> Step {
         speaker,
         line,
         gesture: None,
+        shares: Vec::new(),
     })
 }

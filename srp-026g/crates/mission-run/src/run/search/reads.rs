@@ -48,23 +48,25 @@ pub(super) fn conditions(mission: &Drawn) -> Vec<&Condition> {
 }
 
 fn of_steps<'a>(steps: &'a [Step], conditions: &mut Vec<&'a Condition>) {
-    for step in steps {
-        if let Step::If { only_if, then, otherwise } = step {
+    Step::walk(steps, &mut |step| {
+        if let Step::If { only_if, .. } = step {
             conditions.push(only_if);
-            of_steps(then, conditions);
-            of_steps(otherwise, conditions);
         }
         if let Step::Sequence(steps) | Step::Beside { after: _, steps } | Step::Go { on_timeout: steps, .. } = step {
             of_steps(steps, conditions);
         }
-    }
+    });
 }
 
 /// Whether taking these steps can leave the story other than it found it. A rule that only has others do something may have
 /// fired or not: it is all the same to what comes.
 pub(super) fn changes_the_story(steps: &[Step]) -> bool {
     steps.iter().any(|step| match step {
-        Step::Deed(Deed::Hint(_) | Deed::Say { .. } | Deed::Order { .. } | Deed::Release(_) | Deed::Wave { .. } | Deed::Go { .. }) => false,
+        Step::Deed(Deed::Say { shares, .. }) => shares.iter().any(|share| changes_the_story(&share.steps)),
+        Step::Deed(
+            Deed::Hint(_) | Deed::Order { .. } | Deed::Release(_) | Deed::Wave { .. } | Deed::Go { .. } | Deed::Sound { .. } | Deed::Blast(_),
+        ) => false,
+        Step::Deed(Deed::Gesture { .. } | Deed::Face { .. } | Deed::Act { .. } | Deed::Pastime { .. } | Deed::PastimeFree(_)) => false,
         // Which plan a group fights by is the match's to see: no rule asks.
         Step::Encounter(_) => false,
         Step::Sequence(steps) | Step::Beside { after: _, steps } => changes_the_story(steps),
@@ -85,6 +87,8 @@ pub(super) fn changes_the_story(steps: &[Step]) -> bool {
         | Step::Track { .. }
         | Step::Play(_)
         | Step::Show(_)
+        // The answer of a choice is kept.
+        | Step::Ask(_)
         | Step::Deed(Deed::Talk(_) | Deed::EndFight | Deed::Bring { .. } | Deed::Dismiss(_)) => true,
     })
 }

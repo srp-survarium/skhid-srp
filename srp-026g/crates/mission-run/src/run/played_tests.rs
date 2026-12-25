@@ -199,3 +199,26 @@ fn a_held_walk_keeps_the_time_that_it_had_left() {
     play.wait_until(27);
     assert_eq!(play.fact("tolled"), 10);
 }
+
+const ASKING: &str = "
+    role keeper holder-of=door if-nobody=skip
+    ask case keeper \"Open the case for me?\" vote=#true no-result=keep {
+        answer use \"Use it.\" {
+            add tolled 1
+        }
+        answer keep \"Keep it.\" {
+            add tolled 2
+        }
+    }";
+
+#[test]
+fn a_held_scenes_question_leaves_and_comes_back() {
+    let mut play = play(ASKING, true);
+    let asked = |play: &Play| play.run.choice().map(|ask| ask.question.clone());
+    assert_eq!(asked(&play), Some(name("case")));
+    play.run.hold(&chat(), Duration::ZERO);
+    assert_eq!(asked(&play), None);
+    play.run.take_up(&chat(), None, Duration::from_secs(4));
+    play.wait_until(4);
+    assert_eq!(asked(&play), Some(name("case")));
+}
