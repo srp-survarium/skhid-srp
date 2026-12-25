@@ -21,6 +21,8 @@ pub struct State {
     pub(crate) laid: [bool; TRAPS as usize],
     /// Since when each of the mission's sounds plays.
     pub(crate) sounds: [Option<u32>; SOUNDS as usize],
+    /// Which rows of the mission's scenery the server has turned, a bit each.
+    pub(crate) turned: u32,
     /// The commands travel as the profile inputs of a place, any place's: its lane.
     pub(crate) lanes: [Lane; PLACES as usize],
     pub(crate) outcome: Outcome,
@@ -164,6 +166,7 @@ impl State {
         bodies: [None; PLACES as usize],
         laid: [false; TRAPS as usize],
         sounds: [None; SOUNDS as usize],
+        turned: 0,
         lanes: [Lane {
             done: 0,
             coming: None,
@@ -264,6 +267,7 @@ impl State {
                 }
             }
             Command::EndSound(sound) => self.sounds[usize::from(sound.get())] = None,
+            Command::Turn { row, turned } => self.turn(row, turned),
             Command::Hold(view) => self.hold(tables, now, view)?,
             Command::GoOn => self.go_on(now),
             Command::Thing(moved) => {
@@ -306,6 +310,7 @@ impl State {
             },
             Command::BeginSound(sound) => self.sound(sound).is_some(),
             Command::EndSound(sound) => self.sound(sound).is_none(),
+            Command::Turn { row, turned } => self.turned(row) == turned,
             Command::Hold(view) => self.view().is_some_and(|(seen, _)| seen == view),
             Command::GoOn => self.view().is_none(),
             Command::Thing(moved) => self.thing.has(moved),

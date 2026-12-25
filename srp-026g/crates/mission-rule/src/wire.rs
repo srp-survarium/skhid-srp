@@ -14,6 +14,7 @@
 //! | 1 + 4 + 3 + 4 | whether the players are held (1), since when (4), what they see (3, little-endian), since when (4) | 0 or 1, and zero for the rest if they are free; the bits of a view as in its command |
 //! | 3 | the thing that is carried: what the server commanded of it last (1), the number of its point or its place (2, little-endian) | 0 nothing yet and zero for the rest, 1 nowhere, 2 at a point, 3 in the hands of a place; and 4 the command's turn, 8 it has left those hands or 16 it has been in them |
 //! | 1 + 2 | how often the run has begun anew, and the row of the table of points at which the players begin (little-endian) | |
+//! | 4 | which rows of the mission's scenery are turned from how they began (little-endian) | one bit a row, the first row's the lowest |
 //!
 //! Which layout a match's worlds have is said by its options ([`Tables::layout`](crate::Tables::layout)): a
 //! recording outlives the build that made it, and its worlds cannot be split without the size of the state.
@@ -26,7 +27,7 @@ use match_place::{PLACES, Place};
 
 use crate::Places;
 use crate::blow::Blow;
-use crate::command::{Comes, Life, PointRow, SOUNDS, TRAPS, Verdict};
+use crate::command::{Comes, Life, PointRow, SCENERY, SOUNDS, TRAPS, Verdict};
 use crate::health::{Health, POOLS};
 use crate::held::{Held, View};
 use crate::motions::{MotionRow, Told};
@@ -41,7 +42,7 @@ pub struct Layout(u8);
 
 impl Layout {
     /// What this build writes.
-    pub const NOW: Layout = Layout(11);
+    pub const NOW: Layout = Layout(15);
 
     /// None for a number that this build does not know.
     pub(crate) fn of(number: u8) -> Option<Layout> {
@@ -75,6 +76,8 @@ const VIEW: usize = View::BITS.div_ceil(8) as usize;
 const HOLDS: usize = 1 + 4 + VIEW + 4;
 /// The restarts and the players' row.
 const RESTARTS: usize = 1 + 2;
+const SCENERY_TURNED: usize = size_of::<u32>();
+const _: () = assert!(SCENERY_TURNED * 8 == SCENERY as usize);
 
 /// The head's number of a fight that is over with no verdict yet; a verdict is its own number.
 const FIGHT_OVER: u8 = 3;
@@ -96,7 +99,8 @@ const ENDS: u8 = 0x80;
 
 impl State {
     /// The bytes of a state as this build writes it, [`Layout::NOW`].
-    pub const BYTES: usize = HEAD + PLACES as usize * (BODY + LANE) + LAID + HEARD + SQUAD + LEFT_WITH + DEATHS + HOLDS + Thing::BYTES + RESTARTS;
+    pub const BYTES: usize = HEAD + PLACES as usize * (BODY + LANE) + LAID + HEARD + SQUAD + LEFT_WITH + DEATHS + HOLDS + Thing::BYTES + RESTARTS
+        + SCENERY_TURNED;
 
     pub fn encode(&self) -> [u8; Self::BYTES] {
         let mut out = [0; Self::BYTES];
@@ -109,7 +113,8 @@ impl State {
         let (left_with, rest) = rest.split_at_mut(LEFT_WITH);
         let (deaths, rest) = rest.split_at_mut(DEATHS);
         let (holds, rest) = rest.split_at_mut(HOLDS);
-        let (thing, restarts) = rest.split_at_mut(Thing::BYTES);
+        let (thing, rest) = rest.split_at_mut(Thing::BYTES);
+        let (restarts, turned) = rest.split_at_mut(RESTARTS);
         head.copy_from_slice(&[encode_outcome(self.outcome)]);
         for (out, body) in bodies.chunks_exact_mut(BODY).zip(&self.bodies) {
             out.copy_from_slice(&encode_body(body));
@@ -139,6 +144,7 @@ impl State {
         thing.copy_from_slice(&self.thing.encode());
         let [low, high] = self.players_from.get().to_le_bytes();
         restarts.copy_from_slice(&[self.restarts, low, high]);
+        turned.copy_from_slice(&self.turned.to_le_bytes());
         out
     }
 
@@ -156,7 +162,8 @@ impl State {
         let (left_with, rest) = rest.split_at(LEFT_WITH);
         let (deaths, rest) = rest.split_at(DEATHS);
         let (holds, rest) = rest.split_at(HOLDS);
-        let (thing, restarts) = rest.split_at(Thing::BYTES);
+        let (thing, rest) = rest.split_at(Thing::BYTES);
+        let (restarts, turned) = rest.split_at(RESTARTS);
         let mut state = State::EMPTY;
         state.outcome = decode_outcome(*head.first()?)?;
         state.squad = decode_squad(squad)?;
@@ -193,6 +200,7 @@ impl State {
         };
         state.restarts = nth;
         state.players_from = PointRow::new(u16::from_le_bytes([low, high]))?;
+        state.turned = u32::from_le_bytes(turned.try_into().ok()?);
         Some(state)
     }
 }

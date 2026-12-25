@@ -1,0 +1,124 @@
+//! The things of a mission that lie in its world to be found: which row of the match's table shows each, and what the
+//! games are commanded as they are taken.
+
+use mission::{Drawn, Name};
+use mission_rule::{Command, SCENERY, Scenery, SceneryKind, SceneryRow};
+
+use super::tables::{Unfit, row_at};
+
+/// The kind that shows a prop with this model word.
+fn kind_of(model: &str) -> Option<SceneryKind> {
+    match model {
+        "papers" => Some(SceneryKind::Papers),
+        "pass" => Some(SceneryKind::Pass),
+        "key" => Some(SceneryKind::Key),
+        _ => None,
+    }
+}
+
+/// The rows of the mission's things, in their order: the finds that have a model, by their names.
+pub fn rows_of(mission: &Drawn) -> Result<Vec<(Name, Scenery)>, Unfit> {
+    let mut rows = Vec::new();
+    for (name, find) in &mission.finds {
+        let Some(model) = find.named().and_then(|named| named.model.as_ref()) else {
+            continue;
+        };
+        let kind = mission.shared.props.get(model).and_then(|prop| kind_of(&prop.model));
+        let (point, kind) = row_at(&mission.map, find.place()).zip(kind).ok_or_else(|| Unfit::Find(name.clone()))?;
+        let row = Scenery { point, kind, starts_second: false };
+        rows.push((name.clone(), row));
+    }
+    if rows.len() > usize::from(SCENERY) {
+        return Err(Unfit::Finds(rows.len()));
+    }
+    Ok(rows)
+}
+
+/// Which of the rows the games were last told are gone.
+#[derive(Debug, Default)]
+pub struct LyingThings {
+    /// In the order of the rows.
+    things: Vec<(Name, bool)>,
+}
+
+impl LyingThings {
+    /// As the mission begins: all lie. A mission whose rows do not fit has no tables and no match.
+    pub fn of(mission: &Drawn) -> LyingThings {
+        let rows = rows_of(mission).unwrap_or_default();
+        LyingThings { things: rows.into_iter().map(|(name, _)| (name, false)).collect() }
+    }
+
+    /// What the games are to be commanded, now that the story says which finds are found. One that a restart from a
+    /// checkpoint has taken back lies again.
+    pub fn turns<'a>(&mut self, finds: impl Iterator<Item = (&'a Name, bool)>) -> Vec<Command> {
+        let mut commands = Vec::new();
+        for (name, is_found) in finds {
+            let row = self.things.iter().position(|(thing, _)| thing == name);
+            let Some((index, row)) = row.zip(row.and_then(|row| SceneryRow::new(u8::try_from(row).ok()?))) else {
+                continue;
+            };
+            let (_, is_gone) = &mut self.things[index];
+            if *is_gone != is_found {
+                *is_gone = is_found;
+                commands.push(Command::Turn { row, turned: is_found });
+            }
+        }
+        commands
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use mission::{Seconds, Text};
+    use mission::shared::Prop;
+    use mission::words::PropKind;
+    use mission::things::{Find, Found, Named};
+
+    use super::*;
+
+    fn name(word: &str) -> Name {
+        Name::new(word).expect("a name")
+    }
+
+    /// The kept mission with these finds, each of a prop with this model word, all at its first point.
+    fn with(finds: &[(&str, Option<&str>)]) -> Drawn {
+        let mut mission = mission::kept_mission();
+        let point = mission.map.points.keys().next().expect("a point").clone();
+        mission.finds.clear();
+        for &(thing, model) in finds {
+            let what = match model {
+                Some(word) => {
+                    let prop = Prop { kind: PropKind::Find, model: word.to_owned(), lies: None };
+                    mission.shared.props.insert(name(word), prop);
+                    let title = Text::read(thing).expect("a text");
+                    Found::Key(Named { title, model: Some(name(word)), task: None })
+                }
+                None => Found::Stash,
+            };
+            mission.finds.insert(name(thing), Find { at: vec![point.clone()], seconds: Seconds(1.0), what });
+        }
+        let level = mission.head.difficulties.first().expect("a level").clone();
+        mission.for_match(&level, 1).expect("the level").draw(&mut |_, _| 0)
+    }
+
+    #[test]
+    fn a_find_with_a_model_has_a_row_of_its_kind_in_the_order_of_names_and_a_stash_none() {
+        let mission = with(&[("safe", Some("key")), ("archive", Some("papers")), ("cache", None), ("badge", Some("pass"))]);
+        let rows = rows_of(&mission).expect("rows");
+        let kinds: Vec<_> = rows.iter().map(|(thing, row)| (thing.as_str(), row.kind)).collect();
+        assert_eq!(kinds, [("archive", SceneryKind::Papers), ("badge", SceneryKind::Pass), ("safe", SceneryKind::Key)]);
+        assert_eq!(rows_of(&with(&[("jar", Some("jam"))])), Err(Unfit::Find(name("jar"))), "no game can show it");
+    }
+
+    #[test]
+    fn the_games_are_told_once_when_a_thing_is_taken_and_again_when_it_lies_again() {
+        let mut lying = LyingThings::of(&with(&[("archive", Some("papers")), ("safe", Some("key"))]));
+        let (archive, safe) = (name("archive"), name("safe"));
+        let row = SceneryRow::new(1).expect("a row");
+        let found = |is_found| [(&archive, false), (&safe, is_found)].into_iter();
+        assert_eq!(lying.turns(found(false)), []);
+        assert_eq!(lying.turns(found(true)), [Command::Turn { row, turned: true }]);
+        assert_eq!(lying.turns(found(true)), []);
+        assert_eq!(lying.turns(found(false)), [Command::Turn { row, turned: false }]);
+    }
+}

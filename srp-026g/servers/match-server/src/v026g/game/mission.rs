@@ -27,7 +27,8 @@ use super::story::Story;
 use super::{Game, Settings, TICK_MS, TooLate};
 use crate::v026g::bots::{Bots, Carry, Duty, Ground, Job, Post, Strike, Told};
 use crate::v026g::bots::view::MatchView;
-use crate::v026g::missions::gesture_row;
+use crate::v026g::missions::{LyingThings, gesture_row};
+use crate::v026g::bots::side::Treated;
 use mission_run::carried::Things;
 use crate::v026g::missions::story_clock::{StoryClock, StoryTime};
 use crate::v026g::missions::unseen::{Sight, can_be_at, on_map, position, sees};
@@ -62,6 +63,7 @@ pub(super) struct People {
     traps: Vec<TrapRow>,
     /// When the games were told to lay them, by the match's clock.
     traps_laid_ms: u32,
+    lying_things: LyingThings,
     /// The thing that is carried, if the mission has one.
     thing: Option<CarriedThing>,
     men: MenInPlaces,
@@ -219,6 +221,7 @@ impl People {
             commanded: Commanded::default(),
             traps: laid_at_the_start(&mission).collect(),
             traps_laid_ms: 0,
+            lying_things: LyingThings::of(&mission),
             thing: CarriedThing::of(&mission),
             standing,
             lending: Lending::among(mission.cast.men().len()),
@@ -1042,6 +1045,15 @@ impl Game {
             return;
         };
         people.call_out(&walkers.bots, now, story.clock().at(now), self.id);
+    }
+
+    /// The games are told which things that lay to be found have been taken, or lie again.
+    pub(super) fn show_found(&mut self, story: &Story, now: Instant) {
+        self.with_people(|game, people| {
+            for command in people.lying_things.turns(story.finds()) {
+                game.command(people, command, now);
+            }
+        });
     }
 
     /// A bell of a mission's site is struck: the games let it ring from where it hangs, and the log says when on the match's clock.

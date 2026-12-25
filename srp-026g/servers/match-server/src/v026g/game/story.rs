@@ -150,6 +150,15 @@ impl Story {
         })
     }
 
+    /// The mission's finds by their names, and whether each is found. None of them unless the story runs.
+    pub(super) fn finds(&self) -> impl Iterator<Item = (&Name, bool)> {
+        let play = match &self.course {
+            Course::Runs { play, .. } => Some(play),
+            Course::Waits | Course::Ended { .. } => None,
+        };
+        play.into_iter().flat_map(|play| play.finds().map(|(name, _, is_found)| (name, is_found)))
+    }
+
     fn is_due(&self, time: u32) -> bool {
         match self.course {
             Course::Waits => true,
@@ -234,6 +243,7 @@ impl Game {
                     }
                     dues.into_iter().for_each(|due| game.do_due(story, due, now));
                     game.call_off_the_wrecking(|target| story.is_destroyed(target));
+                    game.show_found(story, now);
                 }
             }
             let talk = match &story.course {

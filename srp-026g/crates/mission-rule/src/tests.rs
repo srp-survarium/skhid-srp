@@ -644,7 +644,7 @@ fn the_worlds_bytes_are_these() {
     bytes[875..878].copy_from_slice(&[3 + 4 + 8, 4, 0]);
     bytes[878..881].copy_from_slice(&[3, 0x34, 0x02]);
     assert_eq!(state.encode(), bytes);
-    assert_eq!(State::BYTES, 881);
+    assert_eq!(State::BYTES, 885);
 }
 
 /// A man of a match with the runs' motions, told these things at these times.
