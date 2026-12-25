@@ -5,3 +5,7 @@
 # stance	clip	length in ms	left hand
 stand	man_free_gesture_stand_halt	2800	free
 stand	man_freegun_gesture_stand_comehere_0	3000	free
+stand	srp_gun_look	5200	weapon
+stand	srp_nod	2200	weapon
+stand	srp_talk_long	6400	free
+stand	srp_talk_short	4200	free
