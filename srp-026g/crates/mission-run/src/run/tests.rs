@@ -1196,6 +1196,8 @@ fn a_document_and_a_key_are_found_as_a_stash_is_and_no_stash_is_counted_for_them
     search(&mut play, 3, "latch");
     assert_eq!(play.run.state().end, Some(End::Won));
     assert_eq!(play.run.stashes().count(), 1, "neither is a stash");
+    let found: Vec<_> = play.run.finds().filter(|&(_, _, is_found)| is_found).map(|(thing, ..)| thing).collect();
+    assert_eq!(found, [&name("latch"), &name("letter")]);
 }
 
 #[test]

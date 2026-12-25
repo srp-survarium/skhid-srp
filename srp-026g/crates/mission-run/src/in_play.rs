@@ -12,6 +12,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use mission::story::{Deed, Happening};
+use mission::things::Find;
 use mission::{Drawn, Name, Played, Speaker};
 
 use super::run::{End, Happened, Loss, Mark, NoStage, Note, Noted, Plan, Round, Run, State, World};
@@ -131,6 +132,11 @@ impl InPlay {
     /// A trap of the mission has gone off. The story takes it at its next round.
     pub fn trap_tripped(&mut self, trap: Name) {
         self.tripped.push(trap);
+    }
+
+    /// [`Run::finds`].
+    pub fn finds(&self) -> impl Iterator<Item = (&Name, &Find, bool)> {
+        self.run.finds()
     }
 
     /// [`Run::stashes`].

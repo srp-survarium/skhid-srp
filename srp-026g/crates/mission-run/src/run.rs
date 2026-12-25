@@ -57,6 +57,7 @@ use std::time::Duration;
 
 use mission::condition::Condition;
 use mission::story::{Order, Step, Tally};
+use mission::things::Find;
 use mission::{Drawn, Name, Spot};
 
 use conditions::{Asked, has_radio};
@@ -176,10 +177,16 @@ impl Run {
         &self.state
     }
 
+    /// Everything of the mission that is found, in the order of their names, and whether the squad has found it. Until then
+    /// it lies at its place ([`Find::place`]).
+    pub fn finds(&self) -> impl Iterator<Item = (&Name, &Find, bool)> {
+        self.mission.finds.iter().map(|(name, find)| (name, find, self.state.found.contains(name)))
+    }
+
     /// Each stash of the mission, in the order of their names, and whether the squad has found it.
     pub fn stashes(&self) -> impl Iterator<Item = (&Name, bool)> {
-        let stashes = self.mission.finds.iter().filter(|(_, find)| find.is_stash());
-        stashes.map(|(name, _)| (name, self.state.found.contains(name)))
+        let stashes = self.finds().filter(|(_, find, _)| find.is_stash());
+        stashes.map(|(name, _, is_found)| (name, is_found))
     }
 
     /// Takes the story back to a checkpoint ([`State::as_kept`]): one restart more is used. [`Run::resume`] goes on from
