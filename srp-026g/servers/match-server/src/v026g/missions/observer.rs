@@ -288,6 +288,8 @@ impl World for Look<'_> {
             }
             // Nothing is played to its end yet, and what else happens does not last.
             Happening::Done(_) | Happening::Use { .. } | Happening::Seen(_) | Happening::Human(_) => false,
+            // No match of a mission with a target is played ([`super::unmet`]).
+            Happening::Damaged(_) | Happening::Mended(_) | Happening::Destroyed(_) => false,
         }
     }
 }

@@ -190,8 +190,10 @@ impl World for Meadow {
         match happening {
             Happening::Enter(area) => self.inside.contains(area),
             Happening::Done(played) => self.ended.contains(played),
-            Happening::Arrived { .. } => false,
-            Happening::Use { .. } | Happening::Seen(_) | Happening::Human(_) => panic!("{happening:?} does not last"),
+            Happening::Arrived { .. } | Happening::Destroyed(_) => false,
+            Happening::Use { .. } | Happening::Seen(_) | Happening::Human(_) | Happening::Damaged(_) | Happening::Mended(_) => {
+                panic!("{happening:?} does not last")
+            }
         }
     }
 }
