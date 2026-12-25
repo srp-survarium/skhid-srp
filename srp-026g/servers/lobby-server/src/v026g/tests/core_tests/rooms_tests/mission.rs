@@ -2,7 +2,7 @@
 //! the mission's people stand beside the players and against them.
 
 use ::mission::cast::People;
-use ::mission::{Humans, Language, Mission, Name, Seconds, Text, text::Translated};
+use ::mission::{Humans, Language, Mission, Name, Seconds, text::Translated};
 use session::v026g::match_kind::{MatchKind, MissionLevel};
 use survarium::v026g::dictionary::Dictionary;
 use survarium::v026g::lobby::rooms::{PoolPick, PrivateKind, RoomCreate};
