@@ -497,12 +497,15 @@ fn a_group_that_is_broken_does_not_attack_for_so_long() {
     task out prio=3 {
         attack area=bank
     }
+    task after prio=2 {
+        attack target=humans
+    }
     broken when=\"counted(villagers) < 4\" for=20";
     let mut play = Play::of(&Bell { stages: &[("ring", ring)], encounter: Some(("defence", plan)), ..Bell::default() });
     let open = |play: &Play| play.run.plans(&play.world)[0].tasks.iter().map(|task| task.name.to_string()).collect::<Vec<_>>();
     play.world.counted = 4;
     play.enter(1, "orchard");
-    assert_eq!(open(&play), ["out", "posts"]);
+    assert_eq!(open(&play), ["out", "after", "posts"]);
     play.world.counted = 3;
     play.wait_until(10);
     assert_eq!(open(&play), ["posts"]);
@@ -510,7 +513,7 @@ fn a_group_that_is_broken_does_not_attack_for_so_long() {
     play.wait_until(21);
     assert_eq!(open(&play), ["posts"]);
     play.wait_until(22);
-    assert_eq!(open(&play), ["out", "posts"]);
+    assert_eq!(open(&play), ["out", "after", "posts"]);
 }
 
 #[test]
@@ -945,7 +948,7 @@ fn a_targets_lives_go_and_come_back_and_the_last_destroys_it_for_good() {
     };
     let mut play = Play::of(&bell);
     let left = |play: &Play| play.run.state().lives[&name("bell")];
-    let mendable = |play: &Play| play.run.uses(play.run.state().time, &play.world).iter().any(|one| one.mends.is_some());
+    let mendable = |play: &Play| play.run.uses(play.run.state().time, &play.world).iter().any(|one| matches!(one.does, super::Does::Mends(_)));
     let at = Duration::from_secs;
     assert_eq!((left(&play), mendable(&play)), (2, false), "whole");
     // Nothing is mended while it is whole.
@@ -962,6 +965,52 @@ fn a_targets_lives_go_and_come_back_and_the_last_destroys_it_for_good() {
     assert_eq!((left(&play), play.fact("hits"), play.fact("gone"), mendable(&play)), (0, 2, 1, false));
     play.happens(at(7), Happening::Mended(name("bell")));
     assert_eq!((left(&play), play.fact("mends"), play.fact("gone")), (0, 1, 1));
+}
+
+/// Fire takes a life for each equal share of the points, however they come; what is short of one stays, also through a
+/// mending, and a checkpoint keeps it.
+#[test]
+fn the_points_of_fire_take_a_life_for_each_full_share_and_the_rest_stays() {
+    let ring = "
+    on destroyed=bell {
+        win
+    }";
+    let bell = Bell {
+        things: "target bell at=\"tree\" title=\"The bell\" lives=3 hurt-by=both life=900 mend=5",
+        stages: &[("ring", ring)],
+        ..Bell::default()
+    };
+    let mut play = Play::of(&bell);
+    let bell = name("bell");
+    let left = |play: &Play| play.run.state().lives[&name("bell")];
+    assert_eq!(play.run.take_fire(&bell, 299), 0);
+    assert_eq!(play.run.take_fire(&bell, 1), 1);
+    play.happens(Duration::from_secs(1), Happening::Damaged(bell.clone()));
+    assert_eq!(left(&play), 2);
+    assert_eq!(play.run.take_fire(&bell, 200), 0);
+    let kept = play.run.state().as_kept(Duration::from_secs(2), None);
+    play.happens(Duration::from_secs(3), Happening::Mended(bell.clone()));
+    assert_eq!(left(&play), 3);
+    assert_eq!(play.run.take_fire(&bell, 100), 1, "what was short of a life stayed through the mending");
+    // Back to the checkpoint: the 200 points are there again, and no more.
+    play.run.put_back(kept);
+    assert_eq!(play.run.take_fire(&bell, 99), 0);
+    assert_eq!(play.run.take_fire(&bell, 1), 1);
+    assert_eq!(play.run.take_fire(&bell, 5_000), 2, "never more lives than are left");
+}
+
+#[test]
+fn no_fire_takes_a_life_of_what_only_work_hurts() {
+    let ring = "
+    on destroyed=bell {
+        win
+    }";
+    let bell = Bell {
+        things: "target bell at=\"tree\" title=\"The bell\" lives=2",
+        stages: &[("ring", ring)],
+        ..Bell::default()
+    };
+    assert_eq!(Play::of(&bell).run.take_fire(&name("bell"), 60_000), 0);
 }
 
 /// A mission of these stages with this many restarts, played by two players who both stand.
@@ -1065,6 +1114,36 @@ fn a_needed_characters_death_goes_back_while_a_restart_is_left() {
 }
 
 #[test]
+fn the_restart_for_a_death_that_put_a_player_out_is_given_and_not_counted_once() {
+    let ring = "
+    on enter=bank {
+        win
+    }";
+    let why = text("The baker is dead.");
+    let mut mission = Bell { stages: &[("ring", ring)], ..Bell::default() }.compiled();
+    mission.head.restarts = 0;
+    let villagers = mission.cast.groups.get_mut(&name("villagers")).unwrap();
+    let People::Character(baker) = &mut villagers.people[0] else {
+        panic!("the baker is the first of them");
+    };
+    baker.needed = Some(DeadEnd::Restart(why.clone()));
+    let mut play = Play::begin(mission);
+    let kept = play.round.checkpoint.take().expect("the start").kept;
+    let lost = Loss::Told(why);
+    play.run.pardon(name("baker"));
+    play.world.dead.push(name("baker"));
+    play.wait_until(1);
+    assert_eq!((play.round.restart.take(), &play.run.state().end), (Some(lost.clone()), &None));
+
+    play.run.put_back(kept);
+    assert_eq!(play.run.state().restarts_used, 0);
+    play.run.pardon(name("baker"));
+    play.world.dead.push(name("baker"));
+    play.wait_until(2);
+    assert_eq!(play.run.state().end, Some(End::Lost(lost)));
+}
+
+#[test]
 fn nothing_begins_again_after_the_time_limit() {
     let ring = "
     on enter=bank {
@@ -1135,6 +1214,30 @@ fn a_stash_is_found_once_and_the_story_hears_of_it() {
     assert_eq!(play.run.state().end, None);
     search(&mut play, 3, "sack");
     assert_eq!(play.run.state().end, Some(End::Won));
+}
+
+/// What gives its items at the end is what is found when the mission is won.
+#[test]
+fn a_restart_takes_back_the_stashes_found_since_the_checkpoint() {
+    let walk = "
+    on enter=bank {
+        goto ring
+    }";
+    let ring = "
+    on entered {
+        checkpoint ford at=meadow_start
+    }
+    on enter=orchard {
+        win
+    }";
+    let mut play = two_stashes("", &[("walk", walk), ("ring", ring)]);
+    search(&mut play, 1, "box");
+    play.enter(2, "bank");
+    let kept = play.round.checkpoint.take().expect("the checkpoint").kept;
+    search(&mut play, 3, "sack");
+    play.run.put_back(kept);
+    let [sack, chest] = ["box", "sack"].map(name);
+    assert_eq!(play.run.stashes().collect::<Vec<_>>(), [(&sack, true), (&chest, false)]);
 }
 
 #[test]

@@ -1300,6 +1300,9 @@ impl Core<'_> {
 
     fn send_mission_list(&mut self, who: &Who, language: &str) {
         let language = Language::of(language);
+        if let Some(player) = self.player_mut(who.addr) {
+            player.mission_language = language;
+        }
         let missions = &self.settings.rooms.missions;
         let cards: Vec<_> = missions.iter().map(|(&map, offered)| offered.card(map, language)).collect();
         let list = wire_missions::mission_list(self.settings.rooms.mission_needs_pin, &cards);
@@ -2031,7 +2034,7 @@ impl Core<'_> {
         // back from it): free in the lobby, it goes back to it as Play
         // takes it, whatever the match takes now (`room_late_join`).
         if room.in_match.contains(&who.account_id) {
-            return Ok(self.room_free(who.account_id).map(|_| left()));
+            return Ok(self.room_free(who.account_id).map(|_| if self.room_is_to_take_back(who.account_id) { left() } else { 0 }));
         }
         if self.member_fit(who.account_id) != Fit::Yes {
             return Ok(None);
@@ -2630,6 +2633,30 @@ impl Core<'_> {
         .then_some(addr)
     }
 
+    /// Whether the member is free and its room takes it back to its place in
+    /// the match by itself.
+    fn room_is_to_take_back(&self, account_id: u32) -> bool {
+        self.room_free(account_id).is_some() && !self.was_sent_in_vain(account_id)
+    }
+
+    /// Whether the member was sent back to its match and did not get there
+    /// (`dead_line`): it goes when it asks.
+    fn was_sent_in_vain(&self, account_id: u32) -> bool {
+        let seat = self.store.matchmaking().seat_of_account(account_id);
+        let player = self.by_account.get(&account_id).and_then(|&addr| self.player(addr));
+        seat.zip(player).is_some_and(|((match_id, _), player)| player.line.has_not_reached(match_id))
+    }
+
+    /// Whether the account's room plays this match with it and takes it back
+    /// there by itself once it is free.
+    pub(super) fn room_sends_back(&self, account_id: u32, match_id: u32) -> bool {
+        self.rooms.of(account_id).is_some_and(|room| {
+            matches!(room.stage, Stage::InMatch { match_id: played, .. } if played == match_id)
+                && room.in_match.contains(&account_id)
+                && !self.was_sent_in_vain(account_id)
+        })
+    }
+
     /// The member as its room's match takes it as a new place: free in the
     /// lobby, with no place kept in a match, its active kit one Play would
     /// take, its game of the pool. The PvB cooldown only limits starting
@@ -2749,7 +2776,7 @@ impl Core<'_> {
                 room.members
                     .iter()
                     .filter(|&&member| {
-                        !room.in_match.contains(&member) || self.room_free(member).is_some()
+                        !room.in_match.contains(&member) || self.room_is_to_take_back(member)
                     })
                     .copied()
                     .collect::<Vec<_>>()
@@ -3266,6 +3293,8 @@ impl Core<'_> {
                     },
                     bot: self.accounts.is_bot_name(&account.name),
                     driven: false,
+                    language: self.mission_language_of(each.player.session_id),
+                    called: Default::default(),
                 })
             })
             .collect();

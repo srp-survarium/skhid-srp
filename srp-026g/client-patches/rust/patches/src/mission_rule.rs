@@ -12,10 +12,10 @@
 #![forbid(unsafe_code)]
 
 use mission_rule::tables::{Kit, Point};
-use mission_rule::{ClipSlots, Comes, Command, Entry, Fault, PLACES, Place, Playing, State, Stepped, Tables, TrapRow};
+use mission_rule::{CalmPace, ClipSlots, Comes, Command, Entry, Fault, PLACES, Place, Playing, State, Stepped, Tables, TrapRow};
 use srp_validate::world::Stored;
 
-use crate::{mission_restart, mission_traps};
+use crate::{mission_doors, mission_restart, mission_traps};
 use crate::vostok::artefact_hunt::RespawnTick;
 use crate::vostok::log::{self, Piece::{Dec, Text}};
 use crate::vostok::types::GameTime;
@@ -76,9 +76,9 @@ pub fn running(thread: &Thread) -> bool {
     MISSION.with(thread, |mission| mission.is_some())
 }
 
-/// Whether the one who lives at `place` is a body of a mission that walks calmly.
-pub fn calm(thread: &Thread, place: Place) -> bool {
-    MISSION.with(thread, |mission| mission.as_ref().is_some_and(|mission| mission.rule.calm(place)))
+/// How the one who lives at `place` goes calmly; none for whoever is no calm body of a mission.
+pub fn calm(thread: &Thread, place: Place) -> Option<CalmPace> {
+    MISSION.with(thread, |mission| mission.as_ref()?.rule.calm(place))
 }
 
 /// The clips of the motions that the match's men can be told to play.
@@ -268,6 +268,7 @@ pub fn on_respawn_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
     } else if checkpoint {
         mission_restart::stand_up(&tick, &rule);
     }
+    mission_doors::on_tick(&tick);
     Flow::Continue
 }
 

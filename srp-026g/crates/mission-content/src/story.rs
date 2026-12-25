@@ -6,7 +6,7 @@ pub(crate) mod tests;
 use std::collections::BTreeMap;
 
 use mission::story::{
-    Chapter, Deed, Event, Fires, Goal, Happening, Led, Objective, Order, Rule, Stage, Step, Tally, Track, Trail,
+    Chapter, Deed, DoorWord, Event, Fires, Goal, Happening, Led, Objective, Order, Rule, Stage, Step, Tally, Timing, Track, Trail,
 };
 use mission::{Company, Name, Seconds, Speaker, Spot, Text, Who};
 
@@ -313,12 +313,17 @@ fn step(reader: &mut Reader, line: Given) -> Option<Step> {
             group: line.one("at"),
         },
         StepKind::Release => Step::Deed(Deed::Release(reader.one(line, "w"))),
+        StepKind::Open => Step::Deed(door(reader, line, DoorWord::Open)),
+        StepKind::Shut => Step::Deed(door(reader, line, DoorWord::Shut)),
+        StepKind::Lock => Step::Deed(door(reader, line, DoorWord::Lock)),
+        StepKind::Unlock => Step::Deed(door(reader, line, DoorWord::Unlock)),
         StepKind::Dismiss => Step::Deed(Deed::Dismiss(line.one("g"))),
         StepKind::Wave => Step::Deed(wave(reader, line)?),
         // Read with the "if" before them, in [`steps`].
         StepKind::If | StepKind::Else => return None,
-        StepKind::Do
-        | StepKind::Marker
+        StepKind::Do => Step::Sequence(steps(reader, line.block())),
+        StepKind::Wait => Step::Wait(line.one("s")),
+        StepKind::Marker
         | StepKind::Unmark
         | StepKind::Reveal
         | StepKind::Sound
@@ -335,14 +340,9 @@ fn step(reader: &mut Reader, line: Given) -> Option<Step> {
         | StepKind::Gesture
         | StepKind::Act
         | StepKind::Pair
-        | StepKind::Open
-        | StepKind::Shut
-        | StepKind::Lock
-        | StepKind::Unlock
         | StepKind::Music
         | StepKind::MusicOff
         | StepKind::Face
-        | StepKind::Wait
         | StepKind::Until
         | StepKind::Go
         | StepKind::Ask
@@ -356,6 +356,14 @@ fn step(reader: &mut Reader, line: Given) -> Option<Step> {
     })
 }
 
+/// A man who opens or shuts it with his motion, "who", is not built yet.
+fn door(reader: &mut Reader, line: Given, word: DoorWord) -> Deed {
+    if matches!(word, DoorWord::Open | DoorWord::Shut) {
+        reader.not_yet_values(line, &["who"]);
+    }
+    Deed::Door { door: line.one("d"), word }
+}
+
 /// Seconds that a wave waits for an entry of its own before it takes any that nobody sees.
 const ENTRY_WAIT: f64 = 20.0;
 
@@ -363,10 +371,10 @@ const ENTRY_WAIT: f64 = 20.0;
 const WAIT_AT_MOST: f64 = 30.0;
 
 fn wave(reader: &mut Reader, line: Given) -> Option<Deed> {
-    if line.at_most_one::<WaveTiming>("timing") != Some(WaveTiming::Now) {
-        let form = Unfit::NotYet("wave timing=paced".to_owned());
-        reader.fault(Fault::new(line.node.line, form));
-    }
+    let timing = match line.at_most_one::<WaveTiming>("timing") {
+        Some(WaveTiming::Now) => Timing::Now,
+        Some(WaveTiming::Paced) | None => Timing::Paced,
+    };
     reader.not_yet_values(line, &["times", "every"]);
     let order = match line.block().at_most_once("order") {
         Some(own) => Some(order(reader, own)?),
@@ -384,6 +392,7 @@ fn wave(reader: &mut Reader, line: Given) -> Option<Deed> {
         wait_at_most: line
             .at_most_one("wait-at-most")
             .unwrap_or(Seconds(WAIT_AT_MOST)),
+        timing,
         order,
         count: line.one("count"),
         per_player: line.at_most_one("per-player"),
@@ -438,15 +447,7 @@ pub(crate) fn order_among(reader: &mut Reader, line: Given, orders: Vec<Given>) 
             seconds: order.one("seconds"),
         },
         OrderKind::Carry => carry(reader, *order),
-        // Without seconds it is the order at a target that fire hurts, which is not built.
-        OrderKind::Wreck => match order.at_most_one("seconds") {
-            Some(seconds) => Order::Wreck { target: order.one("target"), seconds },
-            None => {
-                let form = Unfit::NotYet("wreck without seconds=".to_owned());
-                reader.fault(Fault::new(order.node.line, form));
-                return None;
-            }
-        },
+        OrderKind::Wreck => Order::Wreck { target: order.one("target"), seconds: order.at_most_one("seconds") },
         OrderKind::Hunt | OrderKind::Ambush | OrderKind::LookForMissing => {
             reader.not_yet(*order);
             return None;
@@ -471,14 +472,18 @@ fn carry(reader: &mut Reader, order: Given) -> Order {
     }
 }
 
-/// None: it names no area.
+/// None: it names neither an area nor somebody.
 fn attack(reader: &mut Reader, order: Given) -> Option<Order> {
-    reader.not_yet_values(order, &["target"]);
     let area = order.at_most_one("area");
-    if area.is_none() && !order.has("target") {
-        reader.fault(Fault::new(order.node.line, Unfit::AttackOfNothing));
+    match reader.at_most_one(order, "target") {
+        Some(target) => Some(Order::AttackThem { target, area }),
+        None => {
+            if area.is_none() {
+                reader.fault(Fault::new(order.node.line, Unfit::AttackOfNothing));
+            }
+            area.map(Order::Attack)
+        }
     }
-    Some(Order::Attack(area?))
 }
 
 /// The words about those whom he takes with him say nothing when he takes nobody.

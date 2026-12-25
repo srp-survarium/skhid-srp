@@ -1,8 +1,8 @@
 //! Patch 607: a mission's match has the clips of a calm man (docs/notes/client_patch.md).
 //!
 //! They are lists of their own, as every weapon and the battery have one, and no item names them: how he stands and
-//! walks, and the motions that he can be told to play. A
-//! mission's world asks for both in the one query for its rules and players, so the match waits for them.
+//! walks, the motions that he can be told to play, and what a fallen player plays. A
+//! mission's world asks for all three in the one query for its rules and players, so the match waits for them.
 //! Their clips get their numbers with those of the rules, before any player's. A world names the clips
 //! that its players play by these numbers, so every game of a mission has to have them alike: the one
 //! that joins late and the one that plays a recording too, as both make their world in the same way. A
@@ -19,19 +19,27 @@ use crate::vostok::calm_walk::{Lists, Motions};
 use crate::vostok::log::{Piece::Text, line};
 use crate::vostok::{Context, Flow, Lock, NoExit, Thread};
 
-/// How he stands and walks, and his motions.
-const PATHS: [&CStr; 2] = [c"gameplay/srp/calm_walk.user_animations", c"gameplay/srp/motions.user_animations"];
+/// How he stands and walks, his motions, and a fallen player's clips.
+const PATHS: [&CStr; 3] = [
+    c"gameplay/srp/calm_walk.user_animations",
+    c"gameplay/srp/motions.user_animations",
+    c"gameplay/srp/downed.user_animations",
+];
 
 /// The lists of the match whose world was made last, by [`PATHS`]; none if that is no mission. They are kept as long
 /// as that world's clips can be asked for.
-static LISTS: Lock<Option<[ClipList; 2]>> = Lock::new(None);
+static LISTS: Lock<Option<[ClipList; 3]>> = Lock::new(None);
 
 /// The clips of a calm man in this match; none if it is no mission.
 pub fn lists(thread: &Thread) -> Option<Lists<'_>> {
     let slots = mission_rule::motion_clips(thread);
     LISTS.with(thread, |kept| {
-        let [calm, motions] = kept.as_ref()?;
-        Some(Lists { calm: calm.clips(thread), motions: Motions { clips: motions.clips(thread), slots } })
+        let [calm, motions, downed] = kept.as_ref()?;
+        Some(Lists {
+            calm: calm.clips(thread),
+            motions: Motions { clips: motions.clips(thread), slots },
+            downed: downed.clips(thread),
+        })
     })
 }
 

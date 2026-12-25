@@ -36,7 +36,7 @@ use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
 use lobby_server::v026g::missions::Offered;
-use lobby_server::v026g::{self as lobby, Inbox, Lobby, MatchFinished, MatchHost};
+use lobby_server::v026g::{self as lobby, HeldPlace, Inbox, Lobby, MatchFinished, MatchHost};
 use login_server::sealed::ServerKey;
 use login_server::offline_sync::Profile;
 use login_server::v026g::{self as login, Endpoint, RevisionGate};
@@ -177,6 +177,8 @@ pub fn match_setup(setup: lobby::MatchSetup) -> (session::QueuePool, matches::Ma
                 profile: player.profile,
                 bot: player.bot,
                 driven: player.driven,
+                language: player.language,
+                called: player.called,
             })
             .collect(),
         // The game's own weights: the ones the rewards are counted
@@ -213,6 +215,8 @@ impl MatchHost for RegistryHost {
                 profile: player.profile,
                 bot: player.bot,
                 driven: player.driven,
+                language: player.language,
+                called: player.called,
             })
             .collect();
         self.0.join_running_group(match_id, players).is_ok()
@@ -256,16 +260,9 @@ impl MatchHost for RegistryHost {
         self.0.reseat(match_id, account_id, session_id).is_some()
     }
 
-    fn rejoin_hold(
-        &self,
-        match_id: u32,
-        place: usize,
-        now: std::time::Instant,
-    ) -> Option<Duration> {
-        self.0
-            .rejoin_hold(match_id)
-            .filter(|hold| usize::from(hold.place) == place)
-            .map(|hold| now.saturating_duration_since(hold.since))
+    fn held_place(&self, match_id: u32, place: usize) -> Option<HeldPlace> {
+        let hold = self.0.rejoin_hold(match_id, place)?;
+        Some(HeldPlace { since: hold.since, until: hold.until })
     }
 }
 
@@ -297,6 +294,7 @@ pub fn match_result(result: matches::MatchResult) -> Option<rewards::MatchResult
         trusted_by: result.trusted_by,
         paid_as,
         story_bonus: result.story_bonus,
+        stashes_found: result.stashes_found,
         players: result
             .players
             .into_iter()
@@ -534,6 +532,10 @@ impl matches::ResultsSink for Settler {
             &removed.name,
             removed.vs_bots,
         );
+    }
+
+    fn put_out(&mut self, removed: matches::PutOut) {
+        self.inbox.put_out(removed.account_id);
     }
 }
 

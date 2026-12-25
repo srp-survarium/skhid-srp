@@ -10,6 +10,8 @@ use mission::{DeadEnd, Drawn, Name, Played, Seconds, Spot, Who};
 use super::conditions::{Asked, World};
 use super::live::{self, Clock, Layer, LiveRule, RuleAt};
 use super::remarks::Said;
+use super::sequences::{Pace, Sequence};
+use super::state::Pardon;
 use super::{Cause, End, Loss, Note, Noted, State, Task};
 
 /// More changes of the stage than this in one round are a mistake of the mission: stages that lead to each other for ever.
@@ -93,7 +95,7 @@ enum Came {
 }
 
 /// Where the steps of an event's rules take the story.
-enum Turn<'a> {
+pub(super) enum Turn<'a> {
     Goto(&'a Name),
     End(End),
 }
@@ -125,6 +127,7 @@ impl<'a> Playing<'a> {
         let turn = self.enter(&stage, goes_on.as_ref(), at);
         let turn = turn.or_else(|| self.look_back_at_the_chapter(goes_on.as_ref(), at));
         self.settle(turn, at);
+        self.run_sequences(at, Pace::Waits);
         self.round
     }
 
@@ -145,6 +148,7 @@ impl<'a> Playing<'a> {
             let turn = self.take(step, Layer::Stage, now);
             self.settle(turn, now);
         }
+        self.run_sequences(now, Pace::Waits);
         self.round
     }
 
@@ -157,6 +161,7 @@ impl<'a> Playing<'a> {
         self.lose_with_the_dead(now);
         self.lose_with_the_squad(now);
         self.keep_the_time_limit(now);
+        self.run_sequences(now, Pace::Waits);
         self.state.time = now;
         self.round
     }
@@ -321,7 +326,10 @@ impl<'a> Playing<'a> {
             if self.world.number(&is_dead) == 0.0 {
                 continue;
             }
-            if may_restart {
+            if may_restart && self.state.pardon == Pardon::Waits(character.name.clone()) {
+                self.state.pardon = Pardon::Due;
+                self.ask_restart(Loss::Told(why.clone()), now);
+            } else if may_restart {
                 self.restart_or_lose(Loss::Told(why.clone()), now);
             } else {
                 self.end(End::Lost(Loss::Told(why.clone())), now);
@@ -336,7 +344,13 @@ impl<'a> Playing<'a> {
     fn restart_or_lose(&mut self, why: Loss, now: Duration) {
         if i64::from(self.state.restarts_used) >= self.mission.head.restarts {
             self.end(End::Lost(why), now);
-        } else if self.round.restart.is_none() {
+        } else {
+            self.ask_restart(why, now);
+        }
+    }
+
+    fn ask_restart(&mut self, why: Loss, now: Duration) {
+        if self.round.restart.is_none() {
             self.note(now, Noted::Restart(why.clone()));
             self.round.restart = Some(why);
         }
@@ -370,6 +384,9 @@ impl<'a> Playing<'a> {
                 continue;
             }
             self.state.fired.insert(live.at, at);
+            if live.rule.needs.is_some() {
+                self.state.unlocked.insert((live.within.clone(), live.rule.line));
+            }
             let fired = Noted::Fired {
                 within: live.within.clone(),
                 line: live.rule.line,
@@ -388,7 +405,7 @@ impl<'a> Playing<'a> {
 
     /// The first step that leads somewhere counts, and none behind it takes its place. What stands behind a "goto" is still
     /// done; a mission that is won or lost does nothing more.
-    fn take_all(&mut self, steps: &'a [Step], of: Layer, at: Duration) -> Option<Turn<'a>> {
+    fn take_all<'s>(&mut self, steps: &'s [Step], of: Layer, at: Duration) -> Option<Turn<'s>> {
         let mut turn = None;
         for step in steps {
             if matches!(turn, Some(Turn::End(_))) {
@@ -401,7 +418,7 @@ impl<'a> Playing<'a> {
     }
 
     /// `of`: whose the rule is that takes the step.
-    fn take(&mut self, step: &'a Step, of: Layer, at: Duration) -> Option<Turn<'a>> {
+    pub(super) fn take<'s>(&mut self, step: &'s Step, of: Layer, at: Duration) -> Option<Turn<'s>> {
         match step {
             Step::Goto(stage) => return Some(Turn::Goto(stage)),
             Step::Win => return Some(Turn::End(End::Won)),
@@ -461,6 +478,11 @@ impl<'a> Playing<'a> {
                 let steps = if self.asked().holds(only_if) { then } else { otherwise };
                 return self.take_all(steps, of, at);
             }
+            Step::Sequence(steps) => {
+                self.state.sequences.push(Sequence::new(steps, of, at));
+            }
+            // Only a sequence waits; outside one there is nothing to wait with.
+            Step::Wait(_) => {}
         }
         None
     }
@@ -521,7 +543,7 @@ impl<'a> Playing<'a> {
 
     /// Goes where the rules of an event lead, and on from there while the first rules of a stage lead further; then
     /// begins the tracks that were switched on, which may lead on again.
-    fn settle(&mut self, turn: Option<Turn<'a>>, at: Duration) {
+    pub(super) fn settle(&mut self, turn: Option<Turn<'_>>, at: Duration) {
         let mut next = turn;
         loop {
             next = match next {
@@ -604,6 +626,7 @@ impl<'a> Playing<'a> {
         self.state.clocks.retain(|_, clock| !is_gone(clock.of));
         self.state.fired.retain(|rule, _| !is_gone(rule.layer));
         self.state.held.retain(|rule| !is_gone(rule.layer));
+        self.state.sequences.retain(|sequence| !is_gone(sequence.of));
     }
 
     /// Whether the track of this rule is still on. A stage and a chapter are left only when an event's rules are done.

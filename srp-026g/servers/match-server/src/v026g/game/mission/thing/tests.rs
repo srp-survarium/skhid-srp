@@ -21,11 +21,18 @@ fn case() -> CarriedThing {
         starts: (PointRow::new(0).expect("a row"), START),
         moved: None,
         is: ThingAt::Nowhere,
-        down_s: 3.0,
+        takes_s: 3.0,
+        delivery: None,
+        strikes: false,
         has_fallen: false,
         has_been_held: false,
         told_of: (None, ThingAt::Nowhere),
     }
+}
+
+fn hands(place: usize) -> ThingTo {
+    let place = Place::of_index(place).expect("a place");
+    ThingTo::Hands { place, strikes: false }
 }
 
 /// The rule of games that have had these commands.
@@ -60,7 +67,7 @@ fn it_is_laid_at_its_point_once_and_is_there_before_any_world() {
 fn it_is_in_hands_once_the_world_shows_them_taken_and_then_lies_where_it_fell() {
     let mut case = case();
     let laid = case.lay_out().expect("the first command");
-    let given = case.command(ThingTo::Hands(Place::of_index(MAN).expect("a place")));
+    let given = case.command(hands(MAN));
     assert_ne!(laid, given);
     let mut rule = rule_after(&[laid, given]);
     case.seen(&rule, Some(START));
@@ -79,10 +86,10 @@ fn it_is_in_hands_once_the_world_shows_them_taken_and_then_lies_where_it_fell() 
 
 #[test]
 fn the_man_takes_it_up_by_his_way_the_first_time_only_and_puts_it_down_for_good() {
-    let way = vec![Vec3::new(1.0, 0.0, 0.0)];
+    let way = CarryWay::InSteps(vec![Vec3::new(1.0, 0.0, 0.0)]);
     let to = (PointRow::new(1).expect("a row"), WHERE_IT_FELL);
     let (mut case, place) = (case(), Place::of_index(MAN).expect("a place"));
-    let task = |case: &CarriedThing| case.carry(MAN, None, way.clone()).map(|carry| carry.task);
+    let task = |case: &CarriedThing| case.carry(MAN, None, || way.clone()).map(|carry| carry.task);
     assert_eq!(task(&case), None, "it is not laid yet");
     let laid = case.lay_out().expect("the first command");
     assert_eq!(
@@ -92,9 +99,9 @@ fn the_man_takes_it_up_by_his_way_the_first_time_only_and_puts_it_down_for_good(
             at: vec3(START)
         })
     );
-    let given = case.got_down(MAN, Some(to)).expect("he is given it");
+    let given = case.done_by(MAN, Some(to)).expect("he is given it");
     assert_eq!(
-        (case.holder(), case.got_down(MAN, Some(to))),
+        (case.holder(), case.done_by(MAN, Some(to))),
         (Some(MAN), None),
         "once"
     );
@@ -104,7 +111,7 @@ fn the_man_takes_it_up_by_his_way_the_first_time_only_and_puts_it_down_for_good(
     rule.lets_go(place);
     case.seen(&rule, None);
     assert_eq!(
-        (case.holder(), case.got_down(MAN, Some(to))),
+        (case.holder(), case.done_by(MAN, Some(to))),
         (None, None),
         "it has fallen: nothing to put down"
     );
@@ -112,16 +119,16 @@ fn the_man_takes_it_up_by_his_way_the_first_time_only_and_puts_it_down_for_good(
     assert_eq!(
         task(&case),
         Some(CarryTask::Take {
-            way: Vec::new(),
+            way: CarryWay::Route(Vec::new()),
             at: vec3(WHERE_IT_FELL)
         })
     );
-    let again = case.got_down(MAN, Some(to)).expect("he is given it anew");
+    let again = case.done_by(MAN, Some(to)).expect("he is given it anew");
     assert_ne!(again, given);
     let mut rule = rule_after(&[laid, given, again]);
     rule.takes(place);
     case.seen(&rule, None);
-    assert!(case.got_down(MAN, Some(to)).is_some());
+    assert!(case.done_by(MAN, Some(to)).is_some());
     assert_eq!(
         case.told().1,
         ThingAt::Delivered {
@@ -130,4 +137,29 @@ fn the_man_takes_it_up_by_his_way_the_first_time_only_and_puts_it_down_for_good(
         }
     );
     assert_eq!((case.holder(), task(&case)), (None, Some(CarryTask::Stays)));
+}
+
+#[test]
+fn a_player_is_given_it_where_it_lies_and_puts_it_down_where_it_is_for() {
+    let (mut case, other) = (case(), MAN + 1);
+    let to = (PointRow::new(1).expect("a row"), WHERE_IT_FELL);
+    (case.delivery, case.strikes) = (Some(to), true);
+    let laid = case.lay_out().expect("the first command");
+    let by = |by, handling| Handled { by, handling };
+    assert_eq!(case.handled(&by(MAN, Handling::PutDown)), None, "he has nothing");
+    let given = case.handled(&by(MAN, Handling::TakeUp)).expect("he is given it");
+    let armed = ThingTo::Hands {
+        place: Place::of_index(MAN).expect("a place"),
+        strikes: true,
+    };
+    assert!(matches!(given, Command::Thing(Moved { to, .. }) if to == armed));
+    assert_eq!(case.handled(&by(other, Handling::TakeUp)), None, "it is another's");
+    let mut rule = rule_after(&[laid, given]);
+    rule.takes(Place::of_index(MAN).expect("a place"));
+    case.seen(&rule, None);
+    assert_eq!(case.handled(&by(other, Handling::PutDown)), None, "not his to put down");
+    let put = case.handled(&by(MAN, Handling::PutDown)).expect("it stands there");
+    assert!(matches!(put, Command::Thing(Moved { to: ThingTo::Point(row), .. }) if row == to.0));
+    assert_eq!(case.told().1, ThingAt::Delivered { at: WHERE_IT_FELL, by: MAN });
+    assert_eq!(case.handled(&by(other, Handling::TakeUp)), None, "for good");
 }

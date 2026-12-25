@@ -88,7 +88,9 @@ impl Match {
             watch: &|man| watch[man],
             counts_on: &|man| counted[man],
             done: &self.done,
+            threatened: &Default::default(),
             things: &self.things,
+            under_fire: &Default::default(),
         };
         let look = self.observer.look(&self.mission, at, &reckoning);
         asks(&look)
@@ -164,6 +166,7 @@ fn what_a_man_did_is_told_of_where_he_is_while_he_lives() {
 fn a_call_for_help_that_nobody_is_near_enough_to_know_of_is_not_told() {
     for (nearer_at, told) in [(25.0, 1), (-15.0, 0)] {
         let mut a_match = Match::new();
+        a_match.places[0] = alive(-30.0);
         a_match.places[1] = alive(nearer_at);
         a_match.done = vec![Did { by: 2, what: Bark::CallsHelp, caused_by: None, within_m: None }];
         a_match.look(0, |look| assert_eq!(look.scene(&|_, _| true).done.len(), told, "{nearer_at}"));
@@ -276,6 +279,10 @@ fn a_player_who_comes_back_counts_as_standing_until_his_life_shows() {
     assert_eq!(standing(&mut a_match), 2.0);
     a_match.places[1] = Reckoned::Dead;
     assert_eq!(standing(&mut a_match), 1.0, "he died in the match");
+    a_match.places[1] = Reckoned::Empty;
+    assert_eq!(standing(&mut a_match), 1.0);
+    a_match.places[1] = Reckoned::Killed;
+    assert_eq!(standing(&mut a_match), 1.0, "he died while he was away");
 }
 
 #[test]

@@ -2,13 +2,17 @@
 
 use match_place::{PLACES, Place};
 
-use crate::command::{Command, Comes, Life, PointRow, SOUNDS, TRAPS, TrapRow, Verdict};
+use crate::command::{CalmPace, Command, Comes, DOORS, Life, PointRow, SOUNDS, TRAPS, TrapRow, Verdict};
+use crate::doors::{DoorState, Turned};
+use crate::friendly::{Friendly, Pain};
+use crate::tables::RANKED_PLAYERS;
 use crate::health::Health;
 use crate::held::Held;
 use crate::motions::{MotionRow, Playing, Told};
 use crate::sides::Side;
 use crate::squad::Squad;
 use crate::tables::{Character, Point, Tables};
+use crate::hits::{HIT_THINGS, SHOOTERS, Sums};
 use crate::thing::{Hold, Thing};
 use crate::value::{Bits, Code, DATA_BITS, Payload, Value};
 
@@ -23,6 +27,10 @@ pub struct State {
     pub(crate) sounds: [Option<u32>; SOUNDS as usize],
     /// Which rows of the mission's scenery the server has turned, a bit each.
     pub(crate) turned: u32,
+    /// What bullets and grenades have done to the things that they hurt.
+    pub(crate) hits: [Sums; HIT_THINGS],
+    /// What the server has made of each of the mission's doors.
+    pub(crate) doors: [DoorState; DOORS as usize],
     /// The commands travel as the profile inputs of a place, any place's: its lane.
     pub(crate) lanes: [Lane; PLACES as usize],
     pub(crate) outcome: Outcome,
@@ -37,6 +45,8 @@ pub struct State {
     pub(crate) restarts: u8,
     /// The row of the table of points at which the first player's life begins.
     pub(crate) players_from: PointRow,
+    /// What players have done to the men on their own side ([`State::hurt_own`]).
+    pub(crate) friendly: Friendly,
 }
 
 /// How far the mission has come.
@@ -56,8 +66,8 @@ pub(crate) struct Body {
     pub(crate) stage: Stage,
     /// It died and has not entered the match since.
     pub(crate) held: bool,
-    /// It walks calmly in the life it lives or, while it is held, in its next.
-    pub(crate) calm: bool,
+    /// How it goes calmly in the life it lives or, while it is held, in its next; none: it does not.
+    pub(crate) calm: Option<CalmPace>,
     /// The last that he was told of a motion since he was called calm.
     pub(crate) told: Option<Told>,
 }
@@ -167,6 +177,8 @@ impl State {
         laid: [false; TRAPS as usize],
         sounds: [None; SOUNDS as usize],
         turned: 0,
+        hits: [[0; SHOOTERS]; HIT_THINGS],
+        doors: [DoorState { turned: Turned::AsStarted, locked: false }; DOORS as usize],
         lanes: [Lane {
             done: 0,
             coming: None,
@@ -178,6 +190,7 @@ impl State {
         thing: Thing::NOWHERE,
         restarts: 0,
         players_from: PointRow::FIRST,
+        friendly: [[Pain { struck: 0, burst: 0 }; RANKED_PLAYERS]; PLACES as usize],
     };
 
     /// `lane`'s value played at its tick `now`: the one transition, total over the values.
@@ -220,7 +233,7 @@ impl State {
                     life,
                     stage: Stage::Waits(comes),
                     held: false,
-                    calm: false,
+                    calm: None,
                     told: None,
                 });
                 body.life = life;
@@ -229,7 +242,7 @@ impl State {
             Command::Calm { place, calm } => {
                 let body = self.bodies[usize::from(place.get())].as_mut().ok_or(Fault::NoLife)?;
                 body.calm = calm;
-                if !calm {
+                if calm.is_none() {
                     body.told = None;
                 }
             }
@@ -246,7 +259,7 @@ impl State {
             Command::TakeTrap(trap) => self.laid[usize::from(trap.get())] = false,
             Command::Motion { place, motion } => {
                 let body = self.bodies[usize::from(place.get())].as_mut().ok_or(Fault::NoLife)?;
-                if !body.calm {
+                if body.calm.is_none() {
                     return Err(Fault::NotCalm);
                 }
                 let is_played = |told| plays(tables, told, now).is_some();
@@ -268,6 +281,7 @@ impl State {
             }
             Command::EndSound(sound) => self.sounds[usize::from(sound.get())] = None,
             Command::Turn { row, turned } => self.turn(row, turned),
+            Command::Door(door, word) => self.tell_door(tables, now, door, word),
             Command::Hold(view) => self.hold(tables, now, view)?,
             Command::GoOn => self.go_on(now),
             Command::Thing(moved) => {
@@ -311,6 +325,7 @@ impl State {
             Command::BeginSound(sound) => self.sound(sound).is_some(),
             Command::EndSound(sound) => self.sound(sound).is_none(),
             Command::Turn { row, turned } => self.turned(row) == turned,
+            Command::Door(door, word) => self.door_state(door).has(word),
             Command::Hold(view) => self.view().is_some_and(|(seen, _)| seen == view),
             Command::GoOn => self.view().is_none(),
             Command::Thing(moved) => self.thing.has(moved),
@@ -326,7 +341,7 @@ impl State {
         self.thing.leaves(place);
         if let Some(body) = &mut self.bodies[usize::from(place.get())] {
             body.held = true;
-            body.calm = false;
+            body.calm = None;
             body.told = None;
         }
     }
@@ -378,14 +393,14 @@ impl State {
         self.body(place).is_some_and(|body| body.held)
     }
 
-    /// Whether `place` is a body that is not dead and walks calmly.
-    pub fn calm(&self, place: Place) -> bool {
-        self.body(place).is_some_and(|body| body.calm && !body.held)
+    /// How the body at `place` goes calmly; none for one that is dead or not calm, and for a player.
+    pub fn calm(&self, place: Place) -> Option<CalmPace> {
+        self.body(place).filter(|body| !body.held)?.calm
     }
 
     /// What the body at `place` plays of his motion at the time `now`: a man who is not dead and calm.
     pub fn motion(&self, tables: &Tables, place: Place, now: u32) -> Option<Playing> {
-        let body = self.body(place).filter(|body| body.calm && !body.held)?;
+        let body = self.body(place).filter(|body| body.calm.is_some() && !body.held)?;
         plays(tables, body.told?, now)
     }
 
@@ -446,6 +461,11 @@ impl State {
     /// Whether the thing has been in its carrier's hands: from then on he does not get it back if it is not there.
     pub fn thing_taken(&self) -> bool {
         self.thing.hold == Hold::Taken
+    }
+
+    /// Whether whoever carries the thing may strike with it.
+    pub fn thing_strikes(&self) -> bool {
+        self.thing.strikes()
     }
 
     /// The thing is in the hands of whoever lives at `place`.

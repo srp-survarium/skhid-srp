@@ -1,21 +1,21 @@
-//! The things of a mission that lie in its world to be found: which rows of the match's table show each, and what the
-//! games are commanded as they are asked for and taken. A thing has a row for its body if it has a model, and one for
-//! the specks over it if the players are told where it is.
+//! The things of a mission that its world shows in one of two states, as rows of the match's table: first those of the
+//! finds that lie to be found (a row for a find's body if it has a model, and one for the specks over it if the players
+//! are told where it is), with what the games are commanded as they are asked for and taken; after them the targets
+//! that have a model, whole until they are destroyed.
 
+use mapdata::Vec3;
+use mission::things::Target;
 use mission::words::ShownHow;
 use mission::{Drawn, Name};
-use mission_rule::{Command, SCENERY, Scenery, SceneryKind, SceneryRow};
+use mission_rule::{Command, PointRow, SCENERY, Scenery, SceneryKind, SceneryRow};
 
+use super::bots::{at, side_of};
 use super::tables::{Unfit, row_at};
+use crate::v026g::bots::view::SparedThing;
 
-/// The kind that shows a prop with this model word.
+/// The kind that shows a find's prop with this model word: none that fire hurts, which only a target stands as.
 fn kind_of(model: &str) -> Option<SceneryKind> {
-    match model {
-        "papers" => Some(SceneryKind::Papers),
-        "pass" => Some(SceneryKind::Pass),
-        "key" => Some(SceneryKind::Key),
-        _ => None,
-    }
+    SceneryKind::of_model(model).filter(|kind| kind.hit_box().is_none())
 }
 
 /// The specks over a thing that is shown so; none where nothing shows it.
@@ -48,7 +48,7 @@ pub fn rows_of(mission: &Drawn) -> Result<Vec<(Name, Scenery)>, Unfit> {
             kind.ok_or_else(|| Unfit::Find(name.clone()))
         });
         for kind in body.into_iter().chain(specks_of(named.shown).map(Ok)) {
-            let point = row_at(&mission.map, find.place()).ok_or_else(|| Unfit::Find(name.clone()))?;
+            let point = row_at(mission, find.place()).ok_or_else(|| Unfit::Find(name.clone()))?;
             rows.push((name.clone(), Scenery { point, kind: kind?, starts_second: false }));
         }
     }
@@ -56,6 +56,63 @@ pub fn rows_of(mission: &Drawn) -> Result<Vec<(Name, Scenery)>, Unfit> {
         return Err(Unfit::Finds(rows.len()));
     }
     Ok(rows)
+}
+
+/// A target that the world shows.
+pub(crate) struct ShownTarget {
+    pub name: Name,
+    pub row: SceneryRow,
+    /// The middle of its foot.
+    pub foot: Vec3,
+    /// What the bots of its own side spare: none of a target that is nobody's or that fire does not hurt.
+    pub spared: Option<SparedThing>,
+}
+
+/// The targets that have a model, in the order of their rows.
+fn modelled(mission: &Drawn) -> impl Iterator<Item = (&Name, &Target, &Name)> {
+    let targets = mission.targets.iter();
+    targets.filter_map(|(name, target)| Some((name, target, target.model.as_ref()?)))
+}
+
+fn target_kind(mission: &Drawn, model: &Name) -> Option<SceneryKind> {
+    mission.shared.props.get(model).and_then(|prop| SceneryKind::of_model(&prop.model))
+}
+
+fn spared(mission: &Drawn, target: &Target, model: &Name, foot: Vec3) -> Option<SparedThing> {
+    let of = side_of(&mission.cast, target.of.as_ref()?);
+    let hit_box = target_kind(mission, model)?.hit_box().filter(|_| target.fire_life.is_some())?;
+    Some(SparedThing { of, foot, radius_m: hit_box.half_width.max(hit_box.half_depth), height_m: hit_box.height })
+}
+
+/// The targets that the world shows, with their rows: the finds' rows come before them.
+pub(crate) fn shown_targets(mission: &Drawn) -> Vec<ShownTarget> {
+    // A mission whose rows do not fit has no tables and no match.
+    let lying = rows_of(mission).map_or(0, |rows| rows.len());
+    let rows = (0..u8::MAX).filter_map(SceneryRow::new).skip(lying);
+    let shown = modelled(mission).zip(rows);
+    let of_target = |((name, target, model), row): ((&Name, &Target, &Name), SceneryRow)| {
+        let foot = at(&mission.map, &target.at);
+        ShownTarget { name: name.clone(), row, foot, spared: spared(mission, target, model, foot) }
+    };
+    shown.map(of_target).collect()
+}
+
+/// The point of a target that is fired at: half way up its box. Its foot, if it is shown by nothing that has one.
+pub(crate) fn middle_of(mission: &Drawn, target: &Name) -> Vec3 {
+    let target = &mission.targets[target];
+    let hit_box = target.model.as_ref().and_then(|model| target_kind(mission, model)?.hit_box());
+    at(&mission.map, &target.at) + Vec3::new(0.0, hit_box.map_or(0.0, |hit_box| hit_box.height / 2.0), 0.0)
+}
+
+/// The targets' rows of the match's table, in the order of [`shown_targets`].
+pub(super) fn target_rows(mission: &Drawn) -> Result<Vec<Scenery>, Unfit> {
+    let rows = modelled(mission).map(|(_, target, model)| {
+        let kind = target_kind(mission, model).ok_or_else(|| Unfit::Model(model.clone()))?;
+        let point: Option<PointRow> = row_at(mission, &target.at);
+        let point = point.ok_or_else(|| Unfit::Model(model.clone()))?;
+        Ok(Scenery { point, kind, starts_second: false })
+    });
+    rows.collect()
 }
 
 /// Which of the rows the games were last told are gone.

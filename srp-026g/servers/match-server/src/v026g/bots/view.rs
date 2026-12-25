@@ -37,12 +37,14 @@ mod moment;
 pub(super) mod research;
 mod rounds;
 mod sounds;
+mod things;
 mod throws;
 
 use std::collections::VecDeque;
 use std::sync::Arc;
 
 use mapdata::{RayTree, Vec3, World};
+use mission_rule::CalmPace;
 use srp_validate::world::PlaceDeaths;
 use survarium::v026g::maps::SpawnProtection;
 
@@ -73,6 +75,7 @@ use moment::is_silenced;
 pub(crate) use research::{Shown, UnitShown, UnitsShown};
 pub(crate) use rounds::{NextRound, PlayNow, RestartShown, RestartStep, RoundClock, RoundShown};
 pub(crate) use sounds::{Heard, QuietShot, Recent, Sounds};
+pub(crate) use things::{SparedThing, ThingStrike};
 
 /// A body this far over or under another is not beside it, metres.
 const NEAR_FLOOR_M: f32 = 1.5;
@@ -359,6 +362,9 @@ pub(super) struct Tracker {
     bodies_read: bool,
     sounds: Sounds,
     quiet_shots: Recent<QuietShot>,
+    /// A mission's, as [`Self::thing_strikes`]: empty in any other match.
+    spared_things: Vec<SparedThing>,
+    thing_strikes: Recent<ThingStrike>,
     /// By place, the reach of a shot of its weapon 1 ([`super::shot_reach`]),
     /// where known.
     shot_reach: Vec<Option<f32>>,
@@ -452,6 +458,8 @@ impl Tracker {
             bodies_read: false,
             sounds: Sounds::default(),
             quiet_shots: Recent::default(),
+            spared_things: Vec::new(),
+            thing_strikes: Recent::default(),
             shot_reach: Vec::new(),
             respawn_at: Vec::new(),
             protection: Vec::new(),
@@ -487,6 +495,15 @@ impl Tracker {
     #[cfg(test)]
     fn human_at_calls(&self) -> u64 {
         self.human_at_calls.get()
+    }
+
+    /// Forgets every grenade and smoke that it times by itself, thrown or in a hand: a restart takes them all.
+    pub(super) fn forget_grenades(&mut self) {
+        self.grenades.clear();
+        self.smoke_throws.clear();
+        self.clouds.clear();
+        self.flown.clear();
+        self.spent_frags.clear();
     }
 
     /// [A318] The map's walker walls, built with its tactics (`TacticsBase`), so no tick or world builds them.
@@ -617,7 +634,7 @@ impl Tracker {
     }
 
     /// [`BodyTrack::tell_calm`] of the body at `place`; nobody else's is calm.
-    pub(super) fn tell_calm(&mut self, place: Place, from: u32, calm: bool) {
+    pub(super) fn tell_calm(&mut self, place: Place, from: u32, calm: Option<CalmPace>) {
         if let Some(state) = self.places.get_mut(place) {
             state.body_mut().tell_calm(from, calm);
         }
@@ -1186,6 +1203,7 @@ impl Tracker {
         }
         self.sounds.forget(clock.saturating_sub(SOUNDS_KEPT_MS));
         self.quiet_shots.forget(clock.saturating_sub(SOUNDS_KEPT_MS));
+        self.thing_strikes.forget(clock.saturating_sub(SOUNDS_KEPT_MS));
         while self
             .deaths
             .front()
@@ -1453,6 +1471,16 @@ impl Tracker {
         self.relations = relations;
     }
 
+    /// The things that stand now and that their own sides spare.
+    pub(super) fn spare_things(&mut self, things: Vec<SparedThing>) {
+        self.spared_things = things;
+    }
+
+    /// Fire has reached these things since the last call.
+    pub(super) fn things_struck(&mut self, strikes: impl IntoIterator<Item = ThingStrike>) {
+        self.thing_strikes.extend(strikes);
+    }
+
     pub(super) fn end_the_fight(&mut self) {
         self.relations.end_the_fight();
     }
@@ -1460,6 +1488,11 @@ impl Tracker {
     /// How his enemies treat the man at `place` from now on.
     pub(super) fn treat(&mut self, place: Place, treated: Treated) {
         self.relations.treat(place, treated);
+    }
+
+    #[cfg(test)]
+    pub(super) fn is_chosen_last(&self, place: Place) -> bool {
+        self.relations.treated(place).chosen_last
     }
 
     /// Everyone was put at a spawn point for a new round: those who died in the round before are no news any more.
@@ -1640,6 +1673,8 @@ impl Tracker {
             containers,
             sounds: self.sounds.clone(),
             quiet_shots: self.quiet_shots.clone(),
+            spared_things: self.spared_things.clone(),
+            thing_strikes: self.thing_strikes.clone(),
             deaths: self.deaths.iter().copied().collect(),
             world_time: self.world_time,
             battery_clock: self.battery_clock,

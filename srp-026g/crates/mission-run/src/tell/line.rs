@@ -22,6 +22,23 @@ pub(super) enum Line<'a> {
     NoGoal,
     /// One task's row on Tab's page.
     Task(&'a Listed),
+    /// A note that the squad has found: its number among the mission's finds, whether its task is done, its name and what
+    /// is written in it. Told again as that changes.
+    Note {
+        number: usize,
+        is_done: bool,
+        name: String,
+        words: String,
+    },
+    /// A checkpoint that was gone back to has taken this note from the squad again.
+    NoNote(usize),
+    /// A note has just been found, by the player of this panel or by a mate.
+    NoteFound {
+        number: usize,
+        own: bool,
+    },
+    /// The names of the keys that the squad has and something still needs.
+    Keys(Vec<String>),
     /// What stands beside the player's crosshair: what the use key does now, and for how many seconds it has to be held.
     Prompt {
         word: Prompt,
@@ -38,8 +55,11 @@ pub(super) enum Line<'a> {
         name: String,
     },
     NoFriend,
-    /// The places of the mission's named friends.
-    Named(Vec<usize>),
+    /// The places of the mission's named friends, and of its named people who are neither enemy nor mate.
+    Named {
+        friends: Vec<usize>,
+        neutrals: Vec<usize>,
+    },
     /// So many seconds are left of the mission's time, and it runs, or stands: the mission has ended.
     Time {
         left: u64,
@@ -73,8 +93,10 @@ pub(super) enum Prompt {
     Repair,
     /// for untying a man,
     Untie,
-    /// for taking what lies there,
+    /// for taking what lies there, or a carried thing up,
     Take,
+    /// for putting that down,
+    PutDown,
     /// and for a use that does not happen until the squad has found what is named here.
     Needs(String),
     /// The mission's words.
@@ -109,6 +131,22 @@ pub(super) enum Heard {
     ByRadio,
 }
 
+/// Places of the match, as a line lists them: by commas, `-` for none.
+struct Places<'a>(&'a [usize]);
+
+impl fmt::Display for Places<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if self.0.is_empty() {
+            return f.write_str("-");
+        }
+        for (n, place) in self.0.iter().enumerate() {
+            let comma = if n == 0 { "" } else { "," };
+            write!(f, "{comma}{place}")?;
+        }
+        Ok(())
+    }
+}
+
 impl fmt::Display for Line<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
@@ -131,6 +169,12 @@ impl fmt::Display for Line<'_> {
                 let (done, of) = facts.counted.map_or((0, 0), |(done, of)| (done, of.get()));
                 write!(f, "K {number} {state} {flags} {done} {of}|{}|{asks}", facts.title)
             }
+            Line::Note { number, is_done, name, words } => {
+                write!(f, "D {number} {}|{name}|{words}", u8::from(*is_done))
+            }
+            Line::NoNote(number) => write!(f, "D {number} -|"),
+            Line::NoteFound { number, own } => write!(f, "R {number} {}|", if *own { "own" } else { "mate" }),
+            Line::Keys(names) => write!(f, "Y |{}", names.join("|")),
             Line::Prompt { word, hold } => {
                 let hold = hold.map_or("-".to_owned(), |seconds| seconds.to_string());
                 match word {
@@ -141,6 +185,7 @@ impl fmt::Display for Line<'_> {
                     Prompt::Repair => write!(f, "U repair {hold}|"),
                     Prompt::Untie => write!(f, "U untie {hold}|"),
                     Prompt::Take => write!(f, "U take {hold}|"),
+                    Prompt::PutDown => write!(f, "U put {hold}|"),
                     Prompt::Needs(thing) => write!(f, "U needs {hold}|{thing}"),
                     Prompt::Own(text) => write!(f, "U own {hold}|{text}"),
                 }
@@ -156,11 +201,7 @@ impl fmt::Display for Line<'_> {
                 write!(f, "W {does} {place} {by} {call}|{name}")
             }
             Line::NoFriend => f.write_str("W - - - -|"),
-            Line::Named(places) if places.is_empty() => f.write_str("F -|"),
-            Line::Named(places) => {
-                let places: Vec<String> = places.iter().map(usize::to_string).collect();
-                write!(f, "F {}|", places.join(","))
-            }
+            Line::Named { friends, neutrals } => write!(f, "F {} {}|", Places(friends), Places(neutrals)),
             Line::Time { left, stands } => write!(f, "N {left} {}|", if *stands { 's' } else { 'r' }),
             Line::Hint { seconds, text } => write!(f, "H {seconds}|{text}"),
             Line::Caption {

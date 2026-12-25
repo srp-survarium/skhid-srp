@@ -17,7 +17,9 @@ mod friend;
 mod goal;
 mod line;
 mod named;
+mod notes;
 mod report;
+mod strikes;
 pub mod talk;
 mod tasks;
 pub mod vote;
@@ -40,7 +42,7 @@ use mission::{Language, Name, Speaker, Spot, Text};
 use survarium::v026g::lobby::{MissionFacts, panel_language};
 
 use super::carried::Things;
-use super::run::{Run, World};
+use super::run::{Does as ComesOfAUse, Run, World};
 use super::watch::Offer;
 use super::word::Friend;
 use dictionary::game_word;
@@ -113,6 +115,8 @@ pub struct Teller {
     has_told_the_end: bool,
     /// The players in a talk: its words are all that they are shown of speech.
     talking: BTreeSet<usize>,
+    /// The documents that were found, in the order of finding.
+    found: Vec<Name>,
 }
 
 /// The lines of state that a panel shows, and the language of its player. None: English.
@@ -121,8 +125,12 @@ struct Panel {
     goal: Option<ShownGoal>,
     /// Tab's rows of the tasks.
     rows: Vec<String>,
+    /// Tab's notes, the oldest first.
+    notes: Vec<notes::Listed>,
+    /// The line of the keys that the squad holds.
+    keys: String,
     prompt: String,
-    /// The places of the mission's named friends.
+    /// The places of the mission's named friends and neutrals.
     named: String,
     /// The friend who waits, or comes, by a player's word.
     friend: String,
@@ -171,22 +179,30 @@ impl Teller {
         let prompt = prompt_line(from, language, moment);
         let friend = friend_line(from, language, moment);
         let named = named_line(moment);
-        // A panel that shows nothing yet has no such row, and knows of no named friend. Who the named friends are
-        // goes first: what follows may be of them.
-        let friends = (named != Line::Named(Vec::new()).to_string()).then(|| named.clone());
+        // A panel that shows nothing yet has no such row, and knows of no named man. Who the named are goes first: what
+        // follows may be of them.
+        let nobody = Line::Named { friends: Vec::new(), neutrals: Vec::new() };
+        let friends = (named != nobody.to_string()).then(|| named.clone());
         let row = (friend != Line::NoFriend.to_string()).then(|| friend.clone());
         let listed = tasks::listed(language, moment);
         let rows = task_lines(&listed);
+        let notes = notes::listed(language, &self.found, moment);
+        let keys = notes::keys_line(language, moment);
+        let held = (keys != Line::Keys(Vec::new()).to_string()).then(|| keys.clone());
         let facts = report::facts(language, moment, &listed);
         let goal_row = goal_line(goal.as_ref(), moment.run.state().time);
         let lines = friends.into_iter().chain([goal_row, time_line(moment), prompt.clone()]).chain(row);
         let lines = lines.chain(rows.clone());
+        let written: Vec<String> = notes.iter().map(|note| note.line.clone()).collect();
+        let lines = lines.chain(written).chain(held);
         let lines = lines.chain(self.hint_line(language, moment));
         let lines = lines.chain(self.caption_line(from, language, moment));
         let panel = Panel {
             language,
             goal,
             rows,
+            notes,
+            keys,
             prompt,
             named,
             friend,
@@ -253,7 +269,8 @@ impl Teller {
                 | Deed::Order { .. }
                 | Deed::Release(_)
                 | Deed::Dismiss(_)
-                | Deed::EndFight => {}
+                | Deed::EndFight
+                | Deed::Door { .. } => {}
             }
         }
         told.extend(self.tells_the_end(moment));
@@ -297,6 +314,13 @@ impl Teller {
             let news = rows.iter().filter(|row| !panel.rows.contains(row));
             told.extend(news.map(|line| Told { to, line: line.clone() }));
             panel.rows = rows;
+            let notes = notes::listed(panel.language, &self.found, moment);
+            let gone = panel.notes.iter().filter(|shown| notes.iter().all(|note| note.number != shown.number));
+            let gone = gone.map(|note| Line::NoNote(note.number).to_string());
+            let new = notes.iter().filter(|note| !panel.notes.contains(note)).map(|note| note.line.clone());
+            let keys = changed(&mut panel.keys, notes::keys_line(panel.language, moment));
+            told.extend(gone.chain(new).chain(keys).map(|line| Told { to, line }));
+            panel.notes = notes;
             panel.facts = report::facts(panel.language, moment, &listed);
         }
         told
@@ -313,9 +337,15 @@ impl Teller {
         told
     }
 
-    /// What every panel reads in the round in which something is found, where its hint stands. A hint of the story's that
-    /// comes in the same round takes its place.
-    pub fn finds(&mut self, thing: &Name, moment: Moment) -> Vec<Told> {
+    /// What every panel is told in the round in which the player at the place `by` finds something. A stash or a key is
+    /// read where the hint stands (a hint of the story's that comes in the same round takes its place); a note goes to
+    /// Tab, and each panel is told whether it was its own player who found it.
+    pub fn finds(&mut self, thing: &Name, by: Option<usize>, moment: Moment) -> Vec<Told> {
+        if matches!(moment.run.mission().finds[thing].what, Found::Document { .. }) {
+            // Found anew after a restart, it is the newest again.
+            self.found.retain(|found| found != thing);
+            self.found.push(thing.clone());
+        }
         if moment.run.state().end.is_some() {
             return Vec::new();
         }
@@ -325,11 +355,23 @@ impl Teller {
                 Says::Stashes { found, of: moment.run.stashes().count() }
             }
             Found::Key(named) => Says::Key(named.title.clone()),
-            // Its page stands in Tab.
-            Found::Document { .. } => return Vec::new(),
+            Found::Document { .. } => return self.tells_of_a_note(thing, by, moment),
         };
         self.hint = Some(Hint { says, given: moment.run.state().time });
         self.to_each(|_, language| self.hint_line(language, moment))
+    }
+
+    /// The note's line, before the news that it was found: the panel shows what it has.
+    fn tells_of_a_note(&mut self, thing: &Name, by: Option<usize>, moment: Moment) -> Vec<Told> {
+        let number = notes::number(thing, moment);
+        let mut told = Vec::new();
+        for (&to, panel) in &mut self.panels {
+            panel.notes = notes::listed(panel.language, &self.found, moment);
+            let note = panel.notes.iter().find(|note| note.number == number).map(|note| note.line.clone());
+            let news = Line::NoteFound { number, own: by == Some(to) }.to_string();
+            told.extend(note.into_iter().chain([news]).map(|line| Told { to, line }));
+        }
+        told
     }
 
     fn hints(&mut self, hint: &Text, moment: Moment) {
@@ -458,13 +500,17 @@ fn prompt_line(to: usize, language: Option<Language>, moment: Moment) -> String 
             let word = Prompt::Needs(filled_in(title, language, moment));
             return Some(Line::Prompt { word, hold: None });
         }
-        let word = match (offered.prompt, offered.spot) {
-            (Some(text), _) => Prompt::Own(filled_in(text, language, moment)),
-            (None, _) if offered.mends.is_some() => Prompt::Repair,
-            (None, Spot::Character(_)) if offered.motion.is_some_and(|work| work.as_str() == UNTIE_WORK) => Prompt::Untie,
-            (None, Spot::Character(_)) => Prompt::Talk,
-            (None, Spot::Thing(name)) => thing_word(name, language, moment)?,
-            (None, Spot::Point(_) | Spot::Crate(_)) => return None,
+        let word = match offered.does {
+            ComesOfAUse::Mends(_) => Prompt::Repair,
+            ComesOfAUse::TakesUp(_) => Prompt::Take,
+            ComesOfAUse::PutsDown(_) => Prompt::PutDown,
+            ComesOfAUse::Fires(Some(text)) => Prompt::Own(filled_in(text, language, moment)),
+            ComesOfAUse::Fires(None) => match offered.spot {
+                Spot::Character(_) if offered.motion.is_some_and(|work| work.as_str() == UNTIE_WORK) => Prompt::Untie,
+                Spot::Character(_) => Prompt::Talk,
+                Spot::Thing(name) => thing_word(name, language, moment)?,
+                Spot::Point(_) | Spot::Crate(_) => return None,
+            },
         };
         let hold = offered.hold.map(|hold| whole_seconds(hold.duration()));
         Some(Line::Prompt { word, hold })

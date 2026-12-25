@@ -50,6 +50,7 @@ package
       private var loader:Loader = new Loader();
       private var domain:ApplicationDomain;
       private var screen:*;
+      private var hold:Sprite;
       private var frames:int = 0;
       private var report:Object;
       private var asked:Array = [];
@@ -156,7 +157,7 @@ package
          screen = this.create("SrvVictoryScreenReskin");
          // as the lobby does (LobbyMenu): prepare() hides it
          screen.registerHintRenderer(this.create("InventoryItemHint"));
-         var hold:Sprite = new Sprite();
+         hold = new Sprite();
          hold.x = (1920 - 1199 * SCALE) / 2;
          hold.y = 40;
          addChild(hold);
@@ -254,11 +255,28 @@ package
             items:[["AKS-74U","weapons",28,false,1000000],["Silver","vouchers",5,true,8000]]};
       }
 
+      // A won mission whose three stashes were all found, each giving a whole item as a drop card's roll does.
+      private function allFound() : Object
+      {
+         var page:Object = this.won();
+         page.head[8] = "3";
+         page.items = [["AKS-74U","weapons",28,false,1000000],["AKS-74","weapons",1,false,1000000],
+            ["MP-133","weapons",12,false,1000000]];
+         return page;
+      }
+
       // The approved lost page.
       private function lost() : Object
       {
          return {head:[words.courier,map,"1","4",words.died,"1060","2","2","1","3"],
             tasks:[task(1,0,words.scout),task(1,0,words.camp),task(0,2,words.walk),task(0,0,words.hold)]};
+      }
+
+      // A player who left before the verdict: the tasks as they stood, no reason.
+      private function left() : Object
+      {
+         return {head:[words.courier,map,"1","0","","412","0","2","0","3"],
+            tasks:[task(1,0,words.scout),task(0,0,words.camp),task(0,0,words.walk),task(0,0,words.hold)]};
       }
 
       // Ten tasks, more than the column has rows.
@@ -327,12 +345,13 @@ package
       private function draw(name:String) : void
       {
          var cases:Object = {won:this.won,lost:this.lost,more:this.many,long:this.long,under:this.under,
-            undermany:this.underMany,donelost:this.doneLost,label:this.label};
-         // the won page with both found stashes opened
-         var opened:Boolean = name == "opened";
-         name = opened ? "won" : name;
-         report = cases[name] != null ? cases[name]() : null;
-         this.results(name == "won" || name == "more");
+             undermany:this.underMany,donelost:this.doneLost,label:this.label,all:this.allFound,left:this.left};
+          // the won page, or the one with all found, with its found stashes opened
+          var opened:Boolean = name == "opened" || name == "allopened";
+          name = name == "opened" ? "won" : name == "allopened" ? "all" : name;
+          report = cases[name] != null ? cases[name]() : null;
+          // `team`: a match of teams that no side won, the game's own screen
+          this.results(name == "won" || name == "more" || name == "all",name == "team" ? 4 : 200);
          if(opened)
          {
             for each(var cover:Sprite in this.covers())
@@ -458,8 +477,46 @@ package
          return out;
       }
 
+      // The screen of a match that is no mission's holds nothing of the movie's own drawing: its plate says
+      // the match's end in the player's language. Opened and closed, with nothing of a mission ever drawn.
+      private function others() : void
+      {
+         report = null;
+         for each(var language:String in ["ukrainian","russian","english"])
+         {
+            this.speak(language);
+            var wrong:Array = [];
+            // every mode of GameMode but the mission's
+            for each(var mode:int in [2,3,4,5,6,8,12,13,19,20,21])
+            {
+               for each(var won:Boolean in [false,true])
+               {
+                  try
+                  {
+                     this.results(won,mode);
+                     if(screen.victoryPlate.textField.text != game[won ? "victory" : "defeat"] || !screen.totalScore.visible
+                        || screen.mission.parent != null)
+                     {
+                        wrong.push("mode " + mode + (won ? " won" : " not won") + ": " + screen.victoryPlate.textField.text);
+                     }
+                     screen.closeWindow();
+                     hold.addChild(screen);
+                  }
+                  catch(error:Error)
+                  {
+                     wrong.push("mode " + mode + (won ? " won: " : " not won: ") + error);
+                  }
+               }
+            }
+            this.expect(language + ": every other match's screen is its own" + (wrong.length > 0 ? ": " + wrong.join("; ") : ""),
+               wrong.length == 0);
+         }
+         this.speak("english");
+      }
+
       private function check() : void
       {
+         this.others();
          this.draw("more");
          this.expect("the screen asks for its match's report",asked.length == 1 && asked[0] == 4242);
          this.expectWords("many tasks: the oldest done in one row, the two latest named",["MISSION","Dead City","Objectives",
@@ -480,6 +537,10 @@ package
          this.expectWords("a stack with how many, then all are open",["AKS-74U","Silver  8 000","not found"]);
          this.expect("all open: the items are said to be in the inventory",this.shownAll());
          this.expect("an item after the report is a card's",!screen.mission.stash(this.item(["Late","weapons",28,false,1])));
+         this.draw("allopened");
+         this.expectWords("three found stashes: an item in each slot",["AKS-74U","AKS-74","MP-133"]);
+         this.expect("three of three, all open",this.texts().indexOf("3 of 3") >= 0 && this.shownAll()
+            && this.faults().length == 0);
          // names longer than a slot is wide, a weapon's and a stack's
          report = this.won();
          report.items = [["Модернизированная снайперская винтовка Драгунова СВДМ-2","weapons",28,false,1],
@@ -552,7 +613,7 @@ package
          {
             this.speak(language);
             var found:Array = [];
-            for each(var name:String in ["won","lost","more","long","under","undermany","donelost"])
+            for each(var name:String in ["won","lost","left","more","long","under","undermany","donelost"])
             {
                this.draw(name);
                for each(var fault:String in this.faults())

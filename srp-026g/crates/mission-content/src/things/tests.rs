@@ -42,7 +42,7 @@ fn a_trap_has_its_places_and_the_sides_that_it_spares() {
     assert_eq!(*told, [name("baker")].into());
 }
 
-/// A thing with lives that work takes is compiled; what fire would do to it is not built.
+/// A thing with lives says what takes them; fire asks for the points that all its lives bear.
 #[test]
 fn a_target_hurt_by_work_has_its_place_its_lives_and_who_mends_it() {
     let targets = |line: &str| {
@@ -63,8 +63,30 @@ fn a_target_hurt_by_work_has_its_place_its_lives_and_who_mends_it() {
         assert_eq!(targets(line).map(|targets| targets.len()), Err(vec![told]), "{line}");
     };
     let relay = "at=\"tree_1\" title=\"The relay\" lives=3";
-    not_built(&format!("{relay} hurt-by=fire"), "target hurt-by=fire");
+    not_built(&format!("{relay} hurt-by=fire"), "a target that fire hurts without life=");
+    not_built(&format!("{relay} hurt-by=both"), "a target that fire hurts without life=");
     not_built("at=\"tree_1 bridge\" title=\"The relay\" lives=3", "a target at several places");
+}
+
+#[test]
+fn a_target_that_fire_hurts_has_the_points_that_its_lives_bear() {
+    let target = |line: &str| {
+        let mut texts = files();
+        let things = format!("format 1\ntarget relay at=\"tree_1\" title=\"The relay\" lives=3 {line}\n");
+        texts.insert("first/things.kdl".to_owned(), things);
+        let stage = "format 1\nstage crossing {\n    on enter=bridge_end {\n        win\n    }\n}\n";
+        texts.insert("first/stages/crossing.kdl".to_owned(), stage.to_owned());
+        let relay = Name::new("relay").unwrap();
+        compiled(&texts, super::targets).map(|mut targets| targets.remove(&relay).unwrap())
+    };
+    let name_of = |line: &str| {
+        let target = target(line).unwrap();
+        (target.by_work, target.fire_life, target.fire_per_life())
+    };
+    assert_eq!(name_of("hurt-by=both life=900"), (true, Some(900), Some(300)));
+    assert_eq!(name_of("hurt-by=fire life=200"), (false, Some(200), Some(66)));
+    assert_eq!(name_of("hurt-by=work"), (true, None, None));
+    assert_eq!(name_of(""), (true, None, None));
 }
 
 /// What the line of one thing is compiled into, in a mission with a task.
@@ -101,6 +123,7 @@ fn a_carried_thing_has_its_places_and_those_who_may_carry_it() {
         seconds: Seconds(3.0),
         carriers: vec![Who::Humans],
         deliver: None,
+        strike: false,
     };
     let line = "thing sack carried at=\"bridge\" carriers=\"humans\"";
     assert_eq!(carried(line), Ok(least.clone()));
@@ -117,9 +140,10 @@ fn a_carried_thing_has_its_places_and_those_who_may_carry_it() {
             Who::Company(Company::Group(name("villagers"))),
         ],
         deliver: Some(name("tree_1")),
+        strike: true,
     };
     let line = "thing sack carried at=\"bridge tree_1\" model=pack title=\"A sack\" shown=exact task=find seconds=2 \
-                carriers=\"baker villagers\" deliver=tree_1";
+                carriers=\"baker villagers\" deliver=tree_1 strike=#true";
     assert_eq!(carried(line), Ok(whole));
 }
 
@@ -127,7 +151,6 @@ fn a_carried_thing_has_its_places_and_those_who_may_carry_it() {
 fn what_no_carried_thing_has_yet_is_told() {
     let line = "thing sack carried at=\"bridge\" carriers=\"humans\"";
     for (value, form) in [
-        ("strike=#true", "thing strike="),
         ("within=20", "thing within="),
         ("shown=area", "thing shown=<not exact>"),
         ("shown=hidden", "thing shown=<not exact>"),
@@ -143,6 +166,8 @@ fn what_no_carried_thing_has_yet_is_told() {
 fn finds(line: &str) -> Result<BTreeMap<Name, Find>, Vec<String>> {
     let mut texts = files();
     texts.insert("first/things.kdl".to_owned(), format!("format 1\n{line}\n"));
+    let props = "format 1\nprop pack find model=\"bottle\"\n";
+    texts.insert("shared/props.kdl".to_owned(), props.to_owned());
     let stage = "format 1\nstage crossing {\n    on enter=bridge_end {\n        win\n    }\n}\n";
     texts.insert("first/stages/crossing.kdl".to_owned(), stage.to_owned());
     texts.insert("first/objectives.kdl".to_owned(), crate::story::tests::OBJECTIVES.to_owned());

@@ -11,7 +11,7 @@ use mission::map::{Leg, Map, Position, Post, PostPlace, Route, Stop};
 use mission::shared::{Difficulty, Fight, Profile, Skill};
 use mission::story::{Led, Order};
 use mission::words::{Bracket, How, Relation, SkillFrom};
-use mission::{Drawn, Mission, Name, Span, drawn_route};
+use mission::{Drawn, Mission, Name, Span, Who, drawn_route};
 
 use super::cast::{Walker, on_patrol, pairs, post_of};
 use super::entries::APART;
@@ -36,8 +36,12 @@ pub(crate) fn scopes(cast: &Cast, places: &MenInPlaces, sides: &[Side]) -> Vec<S
 /// Whose knowledge the men of this group share.
 pub(crate) fn scope_of(cast: &Cast, group: &Name) -> Scope {
     let number = cast.groups.keys().position(|name| name == group).and_then(|number| u8::try_from(number).ok());
-    let side = mission_rule::Side::new(cast.side_number(&cast.groups[group].side)).expect("a mission has no more sides than its rule");
-    Scope::of(Side::of_party(side), Part::Group(number.expect("one of the cast's groups, and they are few")))
+    Scope::of(side_of(cast, &cast.groups[group].side), Part::Group(number.expect("one of the cast's groups, and they are few")))
+}
+
+/// The bots' side of the mission's side of this name.
+pub(crate) fn side_of(cast: &Cast, name: &Name) -> Side {
+    Side::of_party(mission_rule::Side::new(cast.side_number(name)).expect("a mission has no more sides than its rule"))
 }
 
 /// Every group of which somebody is in the match, now or later.
@@ -181,22 +185,27 @@ fn profile(mission: &Mission, man: usize) -> &Profile {
     &mission.shared.profiles[&mission.cast.men()[man].person.profile]
 }
 
-/// What this order has a man do in a fight. None: it says nothing of it.
-pub(crate) fn fight_of(map: &Map, order: &Order) -> Option<bots::Does> {
-    let ground = |area: &Name| Arc::new(bots::Ground::of(map, area).unwrap_or_else(|| panic!("the area '{area}' has a point in it")));
+/// The ground of an area of the map.
+pub(crate) fn ground(map: &Map, area: &Name) -> Arc<bots::Ground> {
+    Arc::new(bots::Ground::of(map, area).unwrap_or_else(|| panic!("the area '{area}' has a point in it")))
+}
+
+/// What this order has a man do in a fight. None: it says nothing of it. `goes_at`: what going at somebody is in this match.
+pub(crate) fn fight_of(map: &Map, order: &Order, goes_at: &impl Fn(&Who, Option<&Name>) -> bots::Does) -> Option<bots::Does> {
     match order {
-        Order::Hold(area) => Some(bots::Does::Holds(ground(area))),
-        Order::Attack(area) => Some(bots::Does::Attacks(ground(area))),
+        Order::Hold(area) => Some(bots::Does::Holds(ground(map, area))),
+        Order::Attack(area) => Some(bots::Does::Attacks(ground(map, area))),
+        Order::AttackThem { target, area } => Some(goes_at(target, area.as_ref())),
         Order::Man(_) | Order::Stay(_) | Order::Follow { .. } | Order::Walk { .. } | Order::CallHelp { .. } | Order::Wreck { .. } | Order::Carry { .. } => None,
     }
 }
 
 /// What a group does in a fight by these tasks. A mission that asks for more is refused as the server starts ([`super::unmet`]).
-pub(crate) fn tasks(map: &Map, tasks: &[Task]) -> Vec<bots::Task> {
+pub(crate) fn tasks(map: &Map, tasks: &[Task], goes_at: &impl Fn(&Who, Option<&Name>) -> bots::Does) -> Vec<bots::Task> {
     let does = |order: &Order| match order {
         Order::Man(_) => bots::Does::Keeps,
         Order::CallHelp { at: radio, seconds } => bots::Does::Calls { at: at(map, radio), takes: seconds.duration() },
-        other => fight_of(map, other).unwrap_or_else(|| unreachable!("a mission with the task {other:?} is refused as the server starts")),
+        other => fight_of(map, other, goes_at).unwrap_or_else(|| unreachable!("a mission with the task {other:?} is refused as the server starts")),
     };
     let most = |count: i64| usize::try_from(count).unwrap_or(usize::MAX);
     tasks.iter().map(|task| bots::Task { does: does(&task.order), most: task.count.map(most) }).collect()
@@ -216,7 +225,7 @@ pub(crate) fn lead(mission: &Mission, man: usize, route: &Name, led: &Led, told:
             Some(How::Quiet) => bots::How::Quiet,
         },
         // Whom he would wait for he is not to leave behind either.
-        keeps: bots::Keeps { ahead_m: metres(his.ahead, usual.ahead_m).min(wait_beyond_m), wait_beyond_m },
+        keeps: bots::Keeps::new(metres(his.ahead, usual.ahead_m), wait_beyond_m),
         told,
     }
 }

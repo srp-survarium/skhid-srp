@@ -5,28 +5,31 @@
 //! Where it is to be is the mission's rule's ([`mission_rule::State`], which the match server commands): nowhere, at a
 //! point, in somebody's hands, or where it fell from them. Each tick of the world the battery is taken one step towards
 //! that, decided by [`step`] from what the world holds alone, so a game that loads, rolls back or comes back does the
-//! same as every other. Nobody takes it by a press, and none of the battery modes' hints, marks and blows are shown.
+//! same as every other. Nobody takes it by a press, none of the battery modes' hints and marks are shown, and whoever
+//! carries it strikes with it only where the command that gave it says that he may.
 #![forbid(unsafe_code)]
 
 use catch_battery_rule::{Field, Value};
 use ::mission_rule::{PLACES, Place};
 
 use crate::mission_rule;
-use crate::vostok::artefact_hunt::{RuleQuery, RuleReader, RuleWriter};
+use crate::vostok::artefact_hunt::{HuntWorld, RuleQuery, RuleReader, RuleWriter};
 use crate::vostok::arms_race::Ask;
 use crate::vostok::catch_battery::{self as native, CatchWorld, CtbCook, CtbRule, RuleKey};
 use crate::vostok::log::{self, Piece::{Dec, Text}};
 use crate::vostok::world::Player;
 use crate::vostok::{
     Context, Flow, Lock, MissionThingOnBringToBaseExit, MissionThingOnCanUseExit, MissionThingOnMarkExit,
-    MissionThingOnMaySwitchExit, MissionThingOnMayTakeExit, MissionThingOnUseInfoExit, mission_thing as engine,
+    MissionThingOnMaySwitchExit, MissionThingOnMayTakeExit, MissionThingOnUseInfoExit, NoExit, Thread, mission_thing as engine,
 };
 
 /// How far over a point or a man's feet it is put: it falls onto the floor (a pick, by look).
 const LIFT: f32 = 0.3;
 
-/// A thing that was laid at a point and lies no farther from it than this is left where it rolled (metres; a pick).
+/// A thing that was laid at a point and lies no farther from it than this is left where it rolled (metres; a pick),
 const AT_THE_POINT: f32 = 1.5;
+/// unless it lies so much lower than the point: it has missed what the point is on, a desk or a shelf (metres; a pick).
+const UNDER_THE_POINT: f32 = 0.5;
 
 /// The match's rule object of class 482, when the match is a mission.
 static RULE: Lock<Option<RuleKey>> = Lock::new(None);
@@ -94,11 +97,26 @@ fn step(wanted: Wanted, is: Is) -> Step {
 
 fn near(at: [f32; 3], point: [f32; 3]) -> bool {
     let square: f32 = at.iter().zip(point).map(|(at, point)| (at - point) * (at - point)).sum();
-    square <= AT_THE_POINT * AT_THE_POINT
+    let [_, under, _] = [0, 1, 2].map(|axis| point[axis] - at[axis]);
+    square <= AT_THE_POINT * AT_THE_POINT && under <= UNDER_THE_POINT
 }
 
 fn lifted([x, y, z]: [f32; 3]) -> [f32; 3] {
     [x, y + LIFT, z]
+}
+
+// ---- the look -------------------------------------------------------------------
+
+/// The options of the thing a mission has carried: the battery's, with the case for its models. The server goes by the
+/// battery's own for its body in the world, which these keep.
+const OPTIONS: &core::ffi::CStr = c"gameplay/victory_items/carried.options";
+
+/// The cook is about to ask for the batteries of a mission: it asks for the carried thing's options.
+pub fn on_battery_path(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    if mission_rule::running(ctx.thread()) {
+        engine::ask_for(ctx, OPTIONS);
+    }
+    Flow::Continue
 }
 
 // ---- the cook and the rule's slots (handed over by patch 270) ------------------
@@ -171,6 +189,12 @@ fn refused(what: &'static str) -> ! {
 }
 
 // ---- the tick ------------------------------------------------------------------
+
+/// Where the carried thing lies in `world`, if the match has one and nobody has it.
+pub fn lies_at(thread: &Thread, world: &HuntWorld<'_>) -> Option<[f32; 3]> {
+    let rule = RULE.with(thread, |kept| *kept)?;
+    engine::lies_in(world, rule)
+}
 
 /// The one who lives at `place`, if he is in the match.
 fn player<'t>(world: &CatchWorld<'t>, place: Place) -> Option<Player<'t>> {
@@ -247,6 +271,12 @@ pub fn on_tick(rule: &CtbRule<'_>) {
 }
 
 // ---- what the game may do with it ------------------------------------------------
+
+/// Whether a carrier of a battery may strike with it: any in a battery's mode, in a mission whoever was given its thing to
+/// strike with.
+pub fn may_strike(thread: &Thread) -> bool {
+    !mission_rule::running(thread) || mission_rule::with_rule(thread, |rule, _| rule.thing_strikes()) == Some(true)
+}
 
 /// Whether the hands of the player that tick_active_object asks about are to hold the thing: then the battery's own ask,
 /// which says yes only through a use, is not asked.
