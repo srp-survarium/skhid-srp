@@ -20,7 +20,50 @@ pub fn hit_dead<'t>(ctx: &'t Context<'_>) -> Option<Player<'t>> {
     Player::of(ctx, unsafe { raw::site::player_hit_dead::victim(ctx) })
 }
 
+/// Whose death is due at this tick.
+pub fn death_due<'t>(ctx: &'t Context<'_>) -> Option<Player<'t>> {
+    // SAFETY: the site's EBX, base_player::tick's live player.
+    Player::of(ctx, unsafe { raw::site::squad_death_due::player(ctx) }?)
+}
+
+/// Whose tick is past his clips.
+pub fn alive_tick<'t>(ctx: &'t Context<'_>) -> Option<Player<'t>> {
+    // SAFETY: the same.
+    Player::of(ctx, unsafe { raw::site::squad_alive_tick::player(ctx) }?)
+}
+
 impl Player<'_> {
+    /// No key of his is down any more, and his clips are picked anew for that.
+    pub fn let_go_of_keys(&mut self) {
+        // SAFETY: a live player's own words, on the simulation's thread.
+        unsafe {
+            if read(self.this.actions()) != 0 {
+                self.this.actions().write(0);
+                self.this.need_to_select_animations().write(1);
+            }
+        }
+    }
+
+    /// He looks neither up nor down: the layer that bends a looking man would bend a lying one.
+    pub fn look_level(&mut self) {
+        // SAFETY: the same.
+        unsafe { self.this.look_pitch().write(0.0) };
+    }
+
+    /// Turns him `right` radians to the right, as his own mouse would. One with nothing in his hands is not turned:
+    /// the game's turn hands the pitch to what he holds.
+    pub fn turn(&self, right: f32) {
+        // His yaw grows to the left.
+        let by = [-right, 0.0];
+        // SAFETY: a live player with an item in his hands, turned on the simulation's thread by the game's own
+        // turn (apply_rotation), which reads two floats.
+        unsafe {
+            if self.this.held_item().is_some() {
+                raw::engine_player_turn(Some(self.this), by.as_ptr());
+            }
+        }
+    }
+
     /// The view the use scan goes by (detect_usable_object 0x2D84FF: from +47Ch along +46Ch).
     pub fn view(&self) -> View {
         let eye = self.eye_transform();
