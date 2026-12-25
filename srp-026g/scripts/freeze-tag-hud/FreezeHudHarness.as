@@ -65,6 +65,7 @@ package
       private var timelineTexts:Object = {};
       private var timelineLow:Object = {};
       private var timelineSeen:Object = {};
+      private var timelineLooks:Object = {};
       // The notices' shots (phase 5): the one under way, its start, the battery message's text.
       public static const PLACES:Array = ["battery","reveal","reveal-mode-notice","round-won","victory","onyx-reveal"];
       private var place:int = 0;
@@ -404,10 +405,12 @@ package
          if(clip.currentFrame != 15) timelineLow[name] = -clip.currentFrame;
       }
 
-      // Whether a message was seen in [from, to) (its gone checks).
+      // Whether a message was seen in [from, to) (its gone checks), and how many frames looked there.
       private function seen(name:String, t:int, from:int, to:int, shown:Boolean) : void
       {
-         if(t >= from && t < to && shown) timelineSeen[name] = true;
+         if(t < from || t >= to) return;
+         timelineLooks[name] = int(timelineLooks[name]) + 1;
+         if(shown) timelineSeen[name] = true;
       }
 
       private function timeline() : void
@@ -442,7 +445,9 @@ package
          }
          for each(name in ["counting gone","revealed gone","welcome gone","verdict gone"])
          {
-            check(!timelineSeen[name],"the timeline: " + name + " after its fade");
+            // a window no frame fell into has shown nothing either way
+            check(int(timelineLooks[name]) > 0 && !timelineSeen[name],"the timeline: " + name + " after its fade (looked " +
+               int(timelineLooks[name]) + " times)");
          }
          check(!timelineSeen["shared off the display list"],"the timeline: the shared message stays on the display list");
          check(!timelineSeen["over one another"],"the timeline: the reveal's popup and the shared message never over one another");
