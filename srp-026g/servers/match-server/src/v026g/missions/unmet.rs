@@ -84,10 +84,7 @@ fn in_talks(mission: &Mission) -> Option<Unmet> {
             .into_iter()
             .chain(questions)
             .flatten();
-        let conditions = talk.questions.iter().filter_map(|question| match question {
-            Question::Topic(topic) => topic.only_if.as_ref(),
-            Question::Job(_) => None,
-        });
+        let conditions = talk.questions.iter().filter_map(Question::only_if);
         let word = steps
             .find_map(in_step)
             .or_else(|| conditions.into_iter().find_map(in_condition))?;
@@ -493,7 +490,7 @@ mod tests {
     fn a_talk_is_led_and_a_step_in_it_that_nobody_does_is_told() {
         assert_eq!(first_unmet(meadow::whole().run.mission()), None);
         let talk = "
-    topic who \"Who?\" if=\"counted(villagers) > 0\" closed=\"Not now.\" {
+    topic who \"Who?\" if=\"counted(villagers) > 0\" {
         say baker \"Me.\"
     }
     leave \"Yes.\"";

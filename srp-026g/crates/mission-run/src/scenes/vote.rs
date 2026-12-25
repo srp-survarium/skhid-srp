@@ -21,8 +21,6 @@ const WITHOUT: usize = ANSWERS + 1;
 const LIT: Duration = Duration::from_secs(1);
 
 pub(super) struct Voting {
-    /// The place of the job among the talk's questions.
-    job: usize,
     ballot: Ballot,
     /// The answer that has won, and until when it is shown.
     won: Option<(usize, Duration)>,
@@ -84,10 +82,9 @@ impl Shows {
 }
 
 impl Voting {
-    /// The brief of the job at this place is up from now. `reading`: the time it takes to read.
-    pub(super) fn new(job: usize, at: Duration, reading: Duration) -> Voting {
+    /// The brief is up from now. `reading`: the time it takes to read.
+    pub(super) fn new(at: Duration, reading: Duration) -> Voting {
         Voting {
-            job,
             ballot: Ballot::new(at, reading),
             won: None,
             told: BTreeMap::new(),
@@ -313,14 +310,12 @@ impl Scenes {
             return;
         };
         self.told.extend(voting.ends());
-        let place = voting.job;
-        if answer == START {
-            let mission = run.shared_mission();
-            let steps = job(&mission.talks[&open.name], place).start.steps.clone();
-            open.follows(None, steps, Then::Close, scene.sight.at);
-        } else {
-            open.follows(None, Vec::new(), Then::Questions, scene.sight.at);
-            // The words are told anew: the rows of the brief go with them.
+        let Some((_, choice)) = open.answer_in(answer) else {
+            return;
+        };
+        self.chooses(choice, run, scene, readers);
+        // The words are told anew: the rows of the brief go with them.
+        if matches!(choice, Choice::Back) {
             self.tell(Part::Words, run, scene, readers);
         }
     }

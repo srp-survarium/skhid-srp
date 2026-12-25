@@ -37,14 +37,21 @@ pub enum Question {
     Job(Job),
 }
 
+impl Question {
+    pub fn only_if(&self) -> Option<&Condition> {
+        match self {
+            Question::Topic(topic) => topic.only_if.as_ref(),
+            Question::Job(job) => job.only_if.as_ref(),
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Topic {
     pub name: Name,
     pub ask: Answer,
-    /// While this does not hold the question is shown dark.
+    /// While this does not hold the question is not in the list.
     pub only_if: Option<Condition>,
-    /// Why it is dark.
-    pub closed: Option<Text>,
 }
 
 /// The answer that takes the job on. It starts nothing yet: the brief comes first.
@@ -52,6 +59,8 @@ pub struct Topic {
 pub struct Job {
     pub name: Name,
     pub ask: Text,
+    /// While this does not hold the job is not in the list.
+    pub only_if: Option<Condition>,
     pub brief: Vec<BriefLine>,
     pub start: Answer,
     /// The answer that goes back to the questions.
@@ -137,11 +146,9 @@ impl Asks for Topic {
             name: _,
             ask,
             only_if,
-            closed,
         } = self;
         ask.asks(each);
         only_if.asks(each);
-        closed.asks(each);
     }
 }
 
@@ -150,11 +157,13 @@ impl Asks for Job {
         let Job {
             name: _,
             ask,
+            only_if,
             brief,
             start,
             back,
         } = self;
         ask.asks(each);
+        only_if.asks(each);
         brief.asks(each);
         start.asks(each);
         back.asks(each);

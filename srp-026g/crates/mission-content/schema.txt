@@ -329,8 +329,8 @@ node | built | order | look-for-missing | | | - | Go to look for a mate who did 
 # ---------------------------------------------------------------------------------------------------------
 node | built | talk-file | talk | id:def(talk) | with:character! | talk | A talk. The player asks in any order; every reply comes back to the list. It never stops the match
 node | built | talk | greet | | | steps | What the speaker says when the talk opens
-node | built | talk | topic | id:def(topic) ask:text[..60] | repeat:bool if:cond closed:text[..40] | steps | A question (white). Its reply, then back to the list. Asked once it turns grey; with "repeat" it can be asked again. If "if" does not hold it is shown dark with the reason
-node | built | talk | job | id:def(topic) ask:text[..60] | if:cond closed:text[..40] | job | The answer that takes the job on (yellow). It starts nothing yet: the brief comes, then "start" and "back"
+node | built | talk | topic | id:def(topic) ask:text[..60] | repeat:bool if:cond | steps | A question (white). Its reply, then back to the list. Asked once it turns grey; with "repeat" it can be asked again. It is in the list only while "if" holds
+node | built | talk | job | id:def(topic) ask:text[..60] | if:cond | job | The answer that takes the job on (yellow). It starts nothing yet: the brief comes, then "start" and "back". It is in the list only while "if" holds
 node | built | job | brief | | | brief | The brief: lines, up to four rows of things to know, and the map's lens over a place
 node | built | brief | row | w:@brief-word t:text[..60]? | | - | One short row of things to know, behind its grey word, which stands once in a brief. Numbers in it are filled from the cast for this match. "where" and "who" need the text. "time" and "pay" without one show the mission's own: its time limit, and what it pays
 node | built | brief | lens | | at:point! | - | The minimap's lens shows this place

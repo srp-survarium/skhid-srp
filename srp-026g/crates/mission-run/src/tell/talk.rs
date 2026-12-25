@@ -41,8 +41,6 @@ pub enum Kind {
     Other,
     /// A question that was asked already.
     Asked,
-    /// Shown dark, with the reason.
-    Closed,
 }
 
 impl Kind {
@@ -75,8 +73,6 @@ pub enum TalkLine {
         /// The mark begins here.
         is_marked: bool,
         label: String,
-        /// Why it is closed.
-        reason: String,
     },
     /// One row of the brief behind its grey word.
     Brief {
@@ -105,20 +101,14 @@ impl fmt::Display for TalkLine {
                 rows,
                 is_marked,
                 label,
-                reason,
             } => {
                 let letter = match kind {
                     Kind::Takes => "y",
                     Kind::Other => "w",
                     Kind::Asked => "g",
-                    Kind::Closed => "d",
                 };
                 let mark = if *is_marked { " *" } else { "" };
-                write!(f, "A {row} {letter} {rows}{mark}|{label}")?;
-                if *kind == Kind::Closed {
-                    write!(f, "|{reason}")?;
-                }
-                Ok(())
+                write!(f, "A {row} {letter} {rows}{mark}|{label}")
             }
             TalkLine::Brief { row, rows, word, text } => write!(f, "B {row} {rows} {word}|{text}"),
         }

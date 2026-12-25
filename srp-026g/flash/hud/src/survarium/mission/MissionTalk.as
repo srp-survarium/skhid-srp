@@ -67,7 +67,7 @@ package survarium.mission
          {
             return rows;
          }
-         return rows.concat(new MissionAnswer(MissionAnswer.APART,_vote.without,"",false));
+         return rows.concat(new MissionAnswer(MissionAnswer.APART,_vote.without,false));
       }
 
       public function get vote() : MissionVote
@@ -170,21 +170,13 @@ package survarium.mission
          return 0;
       }
 
-      // The wheel: the mark goes on by so many rows, round the list's ends, past the closed ones.
+      // The wheel: the mark goes on by so many rows, round the list's ends.
       public function turn(steps:int) : void
       {
-         var rows:Array = this.answers;
-         var way:int = steps < 0 ? -1 : 1;
-         for(var left:int = Math.abs(steps); left > 0 && rows.length > 0; left--)
+         var count:int = this.answers.length;
+         if(count > 0)
          {
-            for(var tried:int = 0; tried < rows.length; tried++)
-            {
-               _mark = (_mark + way + rows.length) % rows.length;
-               if(rows[_mark].open)
-               {
-                  break;
-               }
-            }
+            _mark = ((_mark + steps) % count + count) % count;
          }
          _changed();
       }
@@ -193,7 +185,7 @@ package survarium.mission
       public function pick(number:int) : void
       {
          var rows:Array = this.answers;
-         if(mayPick() && number >= 1 && number <= rows.length && rows[number - 1].open)
+         if(mayPick() && number >= 1 && number <= rows.length)
          {
             _mark = number - 1;
             tell(number);

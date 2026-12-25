@@ -1,8 +1,8 @@
 {
-  "form": 33,
-  "hash": "3bfed5ada5e06f52540bf59f61c7c905eed16371341406a13df0948006f6425c",
+  "form": 35,
+  "hash": "96c67737caf6ba7f8618a4079efa19b258b0dbdc6a8e86e3dc6862c213ff58b9",
   "mission": {
-    "sources": "e6c88af2dd16f27eb79987414e0f3bda051fbc0aa963bd7f9501ca75eb8c502f",
+    "sources": "d504d6bb42f26eb8fc8216ed0604d85694a18254881f6e9c97fbf3afac4973c7",
     "head": {
       "name": "first",
       "version": 1,
@@ -1086,6 +1086,7 @@
         "spares": []
       }
     },
+    "targets": {},
     "objectives": {
       "find": {
         "order": 2,
@@ -1098,14 +1099,17 @@
     },
     "stages": {
       "crossing": {
+        "chapter": null,
         "goal": {
           "objective": "find",
           "marker": {
             "At": {
               "Point": "bridge"
             }
-          }
+          },
+          "timer": null
         },
+        "corpses": null,
         "rules": [
           {
             "line": 4,
@@ -1426,7 +1430,9 @@
         ]
       },
       "mill": {
+        "chapter": null,
         "goal": null,
+        "corpses": null,
         "rules": [
           {
             "line": 3,
@@ -1476,6 +1482,7 @@
         ]
       }
     },
+    "chapters": {},
     "talks": {
       "buy": {
         "with": "baker",
@@ -1510,14 +1517,14 @@
                   }
                 ]
               },
-              "only_if": null,
-              "closed": null
+              "only_if": null
             }
           },
           {
             "Job": {
               "name": "take",
               "ask": "I buy one.",
+              "only_if": null,
               "brief": [
                 {
                   "Row": {
@@ -1581,8 +1588,7 @@
                     "Number": 1.0
                   }
                 }
-              },
-              "closed": "Ask what he bakes first."
+              }
             }
           }
         ],
@@ -1616,25 +1622,6 @@
               }
             }
           }
-        ]
-      }
-    },
-    "remarks": {
-      "well": {
-        "speaker": "baker",
-        "on": {
-          "Happening": {
-            "Enter": "bridge_end"
-          }
-        },
-        "only_if": null,
-        "fires": {
-          "Again": 30.0
-        },
-        "calm": true,
-        "lines": [
-          "Hm.",
-          "Well."
         ]
       }
     },

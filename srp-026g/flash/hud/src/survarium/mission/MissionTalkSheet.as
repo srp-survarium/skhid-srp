@@ -37,8 +37,6 @@ package survarium.mission
       private static const LABEL_SIZE:Number = 28;
       private static const LABEL_LEFT:Number = 40;
       private static const NUMBER_SIZE:Number = 24;
-      private static const REASON_SIZE:Number = 21;
-      private static const REASON_COLOUR:uint = 0xC08F7D;
       private static const MARK:BitmapData = new MissionMark();
       // The answer that is not the server's stands so much lower, a thin rule in the gap.
       private static const APART_GAP:Number = 23;
@@ -274,10 +272,6 @@ package survarium.mission
          add(String(number),NUMBER_SIZE,answer.goes ? colour : marked ? MissionLetters.WHITE : MissionLetters.GREY,_left,top + 6);
          var label:TextField = add(answer.label,LABEL_SIZE,colour,_left + LABEL_LEFT,top);
          label.y = Math.round(top + (ROW - label.height) / 2);
-         if(answer.reason.length > 0)
-         {
-            add(answer.reason,REASON_SIZE,REASON_COLOUR,label.x + label.width + 12,label.y + 8);
-         }
          if(_vote != null)
          {
             addVoters(_vote.picked(number),label.x + label.width + VOTER_GAP,label.y + 8);
