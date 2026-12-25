@@ -221,14 +221,10 @@ pub struct ServerMessage {
 
 impl ServerMessage {
     /// A message from a body made elsewhere (a relay, a test). The id is
-    /// still one the client accepts.
-    ///
-    /// # Panics
-    ///
-    /// For a mission's report, which [`ServerMessage::mission_report`] alone
-    /// makes.
-    pub fn from_parts(id: ServerId, body: Vec<u8>) -> Self {
-        assert!(id != ServerId::MissionReport, "a mission report is made with PanelSpoke");
+    /// still one the client accepts. This module's alone: a mission's report
+    /// is made only with proof of the panel
+    /// ([`ServerMessage::mission_report`]).
+    pub(in crate::v026g::lobby) fn from_parts(id: ServerId, body: Vec<u8>) -> Self {
         Self { id, body }
     }
 

@@ -345,9 +345,9 @@ pub enum Decoded {
     AdminText(String, String),
     AdminTextClear,
     MatchReticle { seed: u32, shared: super::reticles::Shared },
-    /// `A9`: srp's scope reticles ([`super::reticles`]).
     /// A mission's report, one `mission_report::Report::read` takes.
     MissionReport { body: Vec<u8> },
+    /// `A9`: srp's scope reticles ([`super::reticles`]).
     ScopeReticles {
         lists: Vec<DecodedReticleLists>,
         items: Vec<(u32, u16, Numbers)>,
