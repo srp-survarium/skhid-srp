@@ -8,6 +8,8 @@ workspace = true
 
 [dependencies]
 mission.workspace = true
+# What a match has room for: the checker asks by the rule's own numbers.
+mission-rule = { path = "../mission-rule" }
 
 [dev-dependencies]
 kdl.workspace = true

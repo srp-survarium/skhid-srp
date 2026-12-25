@@ -161,7 +161,8 @@ impl fmt::Display for Unfit {
             ),
             Unfit::Points(count) => write!(
                 f,
-                "its map has {count} points, and a match can have 1 to 1024"
+                "its map has {count} points, and a match can have 1 to {}",
+                PointRow::COUNT
             ),
             Unfit::Trap(name) => write!(
                 f,

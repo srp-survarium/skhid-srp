@@ -3,16 +3,13 @@
 use std::fmt;
 
 use mission::Name;
+use mission_rule::Side;
 
 use super::Breach;
 use super::draws::Draws;
 use crate::files::{FileFault, Sources};
 use crate::forms::StepKind;
 use crate::read::{Given, Mention};
-
-/// So many sides a mission has at the most: a trap keeps a bit for each side that it spares, all of them in one byte of
-/// the match's options.
-const MOST_SIDES: usize = 8;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum CastSlip {
@@ -43,7 +40,7 @@ pub(super) fn faults(sources: &Sources) -> Vec<FileFault> {
         sides.map(move |side| (file, side))
     });
     let sides: Vec<_> = sides.collect();
-    if let Some((file, side)) = sides.get(MOST_SIDES) {
+    if let Some((file, side)) = sides.get(usize::from(Side::COUNT)) {
         let slip = CastSlip::TooManySides {
             side: side.one("id"),
             sides: sides.len(),
@@ -157,7 +154,8 @@ impl fmt::Display for CastSlip {
             ),
             CastSlip::TooManySides { side, sides } => write!(
                 f,
-                "no room for the side '{side}': the cast has {sides}, and a mission has {MOST_SIDES} at the most, the players' own among them"
+                "no room for the side '{side}': the cast has {sides}, and a mission has {} at the most, the players' own among them",
+                Side::COUNT
             ),
             CastSlip::PeopleInTemplate { group } => write!(
                 f,

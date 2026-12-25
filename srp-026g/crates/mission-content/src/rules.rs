@@ -7,6 +7,7 @@ mod cast;
 mod clocks;
 mod draws;
 mod facts;
+mod limits;
 mod men;
 mod needed;
 mod props;
@@ -32,6 +33,7 @@ pub use calm::CalmSlip;
 pub use cast::CastSlip;
 pub use clocks::AlwaysRuns;
 pub use facts::FactMisuse;
+pub use limits::LimitSlip;
 pub use needed::NeededSlip;
 pub use props::IdleLies;
 pub use rule::RuleSlip;
@@ -75,6 +77,7 @@ pub enum Breach {
     Cast(CastSlip),
     Clock(AlwaysRuns),
     Answer(AnswerSlip),
+    Limit(LimitSlip),
     Needed(NeededSlip),
     Tab(TabSlip),
     Target(IdleLife),
@@ -122,6 +125,7 @@ pub(crate) fn faults(sources: &Sources, game: &dyn GameData) -> Vec<FileFault> {
     faults.extend(unused::faults(sources));
     let men = Men::of(sources);
     faults.extend(calm::crowded_sites(sources, &men));
+    faults.extend(limits::faults(sources, &men));
     for file in sources.own_files() {
         for (line, text, written) in conditions(file) {
             let seen = sources.seen_from(file);
@@ -188,6 +192,7 @@ impl fmt::Display for Breach {
             Breach::Cast(slip) => slip.fmt(f),
             Breach::Clock(slip) => slip.fmt(f),
             Breach::Answer(slip) => slip.fmt(f),
+            Breach::Limit(slip) => slip.fmt(f),
             Breach::Needed(slip) => slip.fmt(f),
             Breach::Tab(slip) => slip.fmt(f),
             Breach::Target(slip) => slip.fmt(f),

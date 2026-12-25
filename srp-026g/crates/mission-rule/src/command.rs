@@ -13,7 +13,7 @@ pub struct PointRow(u16);
 impl PointRow {
     const BITS: u32 = 10;
     /// The rows a table of points can have.
-    pub(crate) const COUNT: usize = 1 << Self::BITS;
+    pub const COUNT: usize = 1 << Self::BITS;
 
     pub const fn new(row: u16) -> Option<PointRow> {
         if row < 1 << Self::BITS {

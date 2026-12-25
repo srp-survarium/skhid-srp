@@ -53,8 +53,11 @@ pub struct Point {
 }
 
 impl Point {
+    /// As far from the middle of the map as a point can lie, along each axis, in metres.
+    pub const FARTHEST_M: f32 = i16::MAX as f32 * POSITION_STEP;
+
     /// The point nearest to `position`, in metres of the map, that looks along `yaw`, in radians as
-    /// the game has it: 0 looks along z, a quarter turn on against x. None beyond 655 m.
+    /// the game has it: 0 looks along z, a quarter turn on against x. None beyond [`Point::FARTHEST_M`].
     pub fn at(position: [f32; 3], yaw: f32) -> Option<Point> {
         let steps = position.map(|metres| i16::try_from(nearest(metres / POSITION_STEP)?).ok());
         let [Some(x), Some(y), Some(z)] = steps else {
