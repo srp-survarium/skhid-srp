@@ -306,6 +306,43 @@ fn the_player_is_told_what_the_guard_who_sees_him_does() {
     assert!(game.bots.take_done().iter().all(|did| did.by == GUARD), "a man who was told shows nothing new");
 }
 
+/// The guard's post is where `post` is, and he looks at `looks`.
+fn posts_the_guard(game: &mut Match, post: [f32; 2], looks: [f32; 2]) {
+    let feet = at(post);
+    let node = game.game.world.grid.locate(feet, 1.0);
+    (game.game.bodies[GUARD].feet, game.game.bodies[GUARD].node) = (feet, node);
+    game.bots.give_duty(GUARD, Some(Duty::Post(Post { at: feet, looks: vec![at(looks)] })));
+}
+
+/// What the players are told of a man's doing is told the player who caused it at any distance: so it names him from 47 m as from 20.
+#[test]
+fn what_a_man_does_about_a_player_far_off_names_the_player() {
+    const WHERE: [f32; 2] = [23.0, 32.0];
+    let mut game = Match::with_player_at(WHERE);
+    posts_the_guard(&mut game, [70.0, 32.0], WHERE);
+    while !game.bots.bots[GUARD].as_ref().is_some_and(|bot| bot.features.alert.has_told()) {
+        game.step(GUARD);
+        assert!(game.clock < 20_000, "he does not see the player: {:?}", game.level(GUARD));
+    }
+    let done: Vec<_> = game.bots.take_done().into_iter().filter(|did| did.by == GUARD).map(|did| (did.what, did.caused_by)).collect();
+    assert!(!done.is_empty() && done.iter().all(|&(_, by)| by == Some(PLAYER)), "{done:?}");
+}
+
+/// A shot near enough to alarm him is the shooter's doing, and the players read that he searches.
+#[test]
+fn a_man_whom_a_shot_alarms_is_reported_with_the_shooter() {
+    let mut game = Match::with_player_at([20.0, 32.0]);
+    posts_the_guard(&mut game, [70.0, 32.0], [79.0, 32.0]);
+    game.until(2_000);
+    assert_eq!(game.level(GUARD), Alert::Calm);
+    game.player_fires(240.0);
+    game.until(5_000);
+    let done: Vec<_> = game.bots.take_done().into_iter().filter(|did| did.by == GUARD).map(|did| (did.what, did.caused_by)).collect();
+    // He may go on to see the shooter: that is the shooter's doing too.
+    assert_eq!(done.first(), Some(&(Bark::LostSight, Some(PLAYER))), "{done:?}");
+    assert!(done.iter().all(|&(_, by)| by == Some(PLAYER)), "{done:?}");
+}
+
 /// Men whom one thing sets searching give up each in his own time: none before the search's shortest, 25 s of the level's 30, none
 /// after its longest, 40 s, and not all at once.
 #[test]
