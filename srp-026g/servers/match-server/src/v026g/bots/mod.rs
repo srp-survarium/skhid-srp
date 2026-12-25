@@ -187,6 +187,7 @@ mod pair_counts;
 mod polls;
 mod rays;
 mod root;
+pub(crate) use root::GroupsKept;
 #[cfg(test)]
 mod route_twins;
 mod search;
@@ -252,8 +253,8 @@ use plays::Pace;
 use plays::PlayKind;
 use plays::Running;
 use plays::Step;
-pub(super) use alert::{Does, Ground, Task};
-pub(super) use plays::carry::{Carry, Task as CarryTask};
+pub(super) use alert::{Does, Ground, LastKnown, Quarry, Task};
+pub(super) use plays::carry::{Carry, Task as CarryTask, Way as CarryWay};
 pub(super) use plays::duty::Duty;
 pub(super) use plays::duty::Told;
 pub(super) use plays::follow::Follow;

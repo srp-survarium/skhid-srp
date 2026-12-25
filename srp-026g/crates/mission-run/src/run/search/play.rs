@@ -44,8 +44,8 @@ pub(super) struct Going {
     /// Of the questions and the talks, those of which something asks.
     asked: BTreeSet<Name>,
     talked: BTreeSet<Name>,
-    /// Of the stashes that the squad has found, those of which something asks.
-    stashes: BTreeSet<Name>,
+    /// Of what the squad has found, that of which something asks.
+    found: BTreeSet<Name>,
     /// The talk that is open, and the stage it was opened in.
     open: Option<(Name, Name)>,
     dead: BTreeSet<Name>,
@@ -164,11 +164,11 @@ impl Search {
         let mut moves = vec![Move::Passes];
         moves.extend(mortal.map(|name| Move::Dies(name.clone())));
         moves.extend(self.on_targets(going));
-        let unfound = self.mission.stashes.iter().filter(|(name, _)| !going.stashes.contains(*name));
+        let unfound = self.mission.finds.iter().filter(|(name, _)| !going.found.contains(*name));
         // A search that nothing asks about changes nothing: it is as time that passes.
         let unfound = unfound.filter(|(name, _)| self.remembered.stash(name));
-        moves.extend(unfound.map(|(name, stash)| {
-            Move::Comes(Happening::Use { spot: Spot::Thing(name.clone()), hold: Some(stash.seconds) })
+        moves.extend(unfound.map(|(name, find)| {
+            Move::Comes(Happening::Use { spot: Spot::Thing(name.clone()), hold: Some(find.seconds) })
         }));
         for live in live::rules(&self.mission, &going.stage, &going.tracks) {
             let rule = live.rule;
@@ -180,7 +180,7 @@ impl Search {
                 Event::Happening(Happening::Done(Played::Talk(_))) => continue,
                 // A target is damaged and mended whether or not a rule waits for it, and the story destroys it itself.
                 Event::Happening(Happening::Damaged(_) | Happening::Mended(_) | Happening::Destroyed(_)) => continue,
-                // A stash is found by searching it, above.
+                // What is found is found by taking it, above.
                 Event::Happening(Happening::Found(_)) => continue,
                 // A character's death is told as he dies.
                 Event::Happening(Happening::Killed(Who::Character(_))) => continue,
@@ -231,7 +231,7 @@ fn restored(going: &Going, one: &Move) -> (State, Duration) {
         // Words, which no rule asks.
         why_failed: BTreeMap::new(),
         lives: going.lives.clone(),
-        found: going.stashes.clone(),
+        found: going.found.clone(),
         end: None,
         cut_radios: going.cut_radios.clone(),
         // Who fights by which plan, and what was called for, are the match's to see: no rule asks.
@@ -242,7 +242,9 @@ fn restored(going: &Going, one: &Move) -> (State, Duration) {
         moved: Duration::ZERO,
         fired: going.fired.iter().map(|&rule| (rule, Duration::ZERO)).collect(),
         held: BTreeSet::new(),
-        asked: going.asked.iter().map(|question| (question.clone(), 1)).collect(),
+        // What a fired rule no longer wants a key for is only the panel's to show: no rule asks.
+        unlocked: BTreeSet::new(),
+        asked: going.asked.clone(),
         talked: going.talked.clone(),
         // A round that goes back to a checkpoint ends the way ([`Playing::sent_back`]).
         restarts_used: 0,
@@ -253,6 +255,8 @@ fn restored(going: &Going, one: &Move) -> (State, Duration) {
         // A remark takes no step: the story goes the same way with it and without.
         remarked: BTreeMap::new(),
         remarks_held: BTreeSet::new(),
+        // Every move ends with none left.
+        sequences: Vec::new(),
     };
     (state, now)
 }
@@ -299,6 +303,9 @@ impl<'a> Playing<'a> {
     /// What the story had others do, and what a stage's end or its speaker's death does to the open talk.
     fn settle(&mut self) {
         for _ in 0..MOST_DEEDS {
+            // The search asks what the story can come to and not when: what sequences would do later is done at once.
+            let later = self.run.finish_sequences(self.run.state().time, self.world);
+            self.absorb(later);
             let state = self.run.state();
             let is_over = |(_, stage): &(Name, Name)| state.stage != *stage || state.end.is_some();
             if self.open.as_ref().is_some_and(is_over) {
@@ -438,10 +445,10 @@ impl<'a> Playing<'a> {
             tasks: state.tasks.clone(),
             lives: state.lives.clone(),
             cut_radios: state.cut_radios.clone(),
-            stashes: state.found.iter().filter(|stash| remembered.stash(stash)).cloned().collect(),
+            found: state.found.iter().filter(|find| remembered.stash(find)).cloned().collect(),
             clocks: state.clocks.iter().map(|(name, clock)| (name.clone(), clock.of)).collect(),
             fired,
-            asked: state.asked.keys().filter(|question| remembered.question(question)).cloned().collect(),
+            asked: state.asked.iter().filter(|question| remembered.question(question)).cloned().collect(),
             talked: state.talked.iter().filter(|talk| remembered.talk(talk)).cloned().collect(),
             open: self.open.clone(),
             dead: self.world.gone.dead.clone(),

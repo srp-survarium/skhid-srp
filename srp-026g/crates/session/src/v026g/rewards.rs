@@ -104,7 +104,8 @@
 //! - **A mission** ([`MatchResult::paid_as`]): pays silver and experience as a match against bots, to the same
 //!   screen, whose rows are its players alone (`servers/srp`): nothing unless it came to its own end with its player
 //!   in it, the same quests and daily bonus, no rating, no drop card, and no gift at its end
-//!   ([`pay::MISSION_GIFT`]). Two other differences. **Won**, everyone there at its end has the finishers' silver
+//!   ([`pay::MISSION_GIFT`]); what it gives at random is what the squad found in it: each found stash, at a won
+//!   mission's end, one roll as a drop card's for every player there ([`Results::settle`]). Two other differences. **Won**, everyone there at its end has the finishers' silver
 //!   and the floor, however little they shot (a mission rewards slipping past), and the bonus its story names
 //!   ([`MatchResult::story_bonus`]), on the quests' row. **Lost**, it asks for actions as a match against bots does,
 //!   and pays the finishers' silver only after [`pay::MISSION_LOST_FINISH_AFTER_MS`] of play (it can be lost on
@@ -169,7 +170,7 @@ use survarium::v026g::dictionary::{Dictionary, MatchLevel};
 use survarium::v026g::equipment_level::EquipmentLevel;
 use survarium::v026g::drops::{self, DropTable, Drops, Rng};
 use survarium::v026g::lobby::{
-    MissionPage,
+    MissionPage, StashItem,
     self, AccountBody, BonusColumn, FULL_CONDITION, FullResult, ItemDescr, ResultRow,
     ServerMessage, TitleHolder, WireError, limits,
 };
@@ -464,6 +465,9 @@ pub struct MatchResult {
     /// Silver for each player who is there when it is won, on top of what its kind pays, as the match's story names
     /// it: a mission's bonus. 0 in a match whose story names none.
     pub story_bonus: u32,
+    /// How many of a mission's stashes the squad had found at its verdict: each gives every player of a won mission who
+    /// is there at its end an item. 0 in any other match.
+    pub stashes_found: u8,
 }
 
 /// What a Blackout match's score and pay are worth: the owner's of
@@ -980,6 +984,9 @@ pub(crate) fn drop_stale_upgrades(report: &mut MatchReport) -> usize {
         if let Some(dropped) = &mut player.full.dropped {
             clean(dropped);
         }
+        for item in player.mission_page.iter_mut().flat_map(MissionPage::stash_descriptions_mut) {
+            clean(item);
+        }
         for item in &mut player.body.items {
             clean(item);
         }
@@ -1017,6 +1024,9 @@ pub(crate) fn replace_retired_rolls(report: &mut MatchReport) -> usize {
         if let Some(dropped) = &mut player.full.dropped {
             replace(dropped);
         }
+        for item in player.mission_page.iter_mut().flat_map(MissionPage::stash_descriptions_mut) {
+            replace(item);
+        }
         for item in &mut player.body.items {
             replace(item);
         }
@@ -1047,7 +1057,8 @@ pub(crate) fn retired_items_to_plain(report: &mut MatchReport) -> usize {
             changed += usize::from(now != drop.dict_id);
             drop.dict_id = now;
         }
-        for item in player.full.dropped.iter_mut().chain(&mut player.body.items) {
+        let stashed = player.mission_page.iter_mut().flat_map(MissionPage::stash_descriptions_mut);
+        for item in player.full.dropped.iter_mut().chain(stashed).chain(&mut player.body.items) {
             let before = item.dict_id;
             restore_descriptor(item, dictionary);
             changed += usize::from(item.dict_id != before);
@@ -1631,6 +1642,7 @@ impl Results {
                         level,
                         rng,
                     );
+                    let stash_items = self.give_stashes(result, player.account_id, &mut account, &reward, level, rng);
                     let body = wire::account_body(&account);
                     drop(account);
                     accounts.mark_dirty(player.account_id);
@@ -1641,7 +1653,7 @@ impl Results {
                         full,
                         body,
                         notices,
-                        mission_page: player.mission_page.clone(),
+                        mission_page: player.mission_page.clone().map(|page| page.with_stash_items(stash_items)),
                     }
                 }
                 // No 0.26g account: a row of the screen and nothing else.
@@ -1706,6 +1718,51 @@ impl Results {
                 failures: 0,
             }));
         Some(report)
+    }
+
+    /// What the stashes give a player of a won mission who is there at its end: for each that the squad found, one roll
+    /// of `drop_card_drop` at his level, as a drop card's. Once a match for an account: the mark is the one a drop card
+    /// leaves, which a mission takes none of, and it is kept in the write that keeps the items.
+    fn give_stashes(
+        &self,
+        result: &MatchResult,
+        account_id: u32,
+        account: &mut Account,
+        reward: &Reward,
+        level: EquipmentLevel,
+        rng: &mut Rng,
+    ) -> Vec<StashItem> {
+        let earned = result.paid_as == PaidAs::Mission && reward.won && !reward.forfeited;
+        if !earned || result.stashes_found == 0 || account.drop_cards.contains(&result.match_id) {
+            return Vec::new();
+        }
+        let table = &Drops::shared().drop_card;
+        let items = (0..result.stashes_found)
+            .filter_map(|_| {
+                let rolled = drops::match_drop(table, Dictionary::shared(), &account.owned_dict_ids(), level, rng)?;
+                let (dropped, item) = give_drop(account, &rolled, rng);
+                log::info!(
+                    "Match {:#x}: a stash gave account {:#x} {} of item {}",
+                    result.match_id,
+                    account_id,
+                    dropped.count,
+                    dropped.dict_id
+                );
+                Some(StashItem { item, rarity: dropped.rarity })
+            })
+            .collect();
+        self.mark_random_item_taken(account, result.match_id);
+        items
+    }
+
+    /// Marks the match as one whose random item the account has had. The marks of reports no longer kept go with it: a
+    /// card for a match not kept is refused anyway, and such a match is settled no more.
+    fn mark_random_item_taken(&self, account: &mut Account, match_id: u32) {
+        let inner = self.inner.locked();
+        account.drop_cards.retain(|&id| inner.find(id).is_some());
+        if let Err(at) = account.drop_cards.binary_search(&match_id) {
+            account.drop_cards.insert(at, match_id);
+        }
     }
 
     /// What the account's client has not been shown, once: call it when the
@@ -1857,19 +1914,7 @@ impl Results {
         card_item_id: u32,
         rng: &mut Rng,
     ) -> Result<(u16, Result<DropCardUse, WireError>), DropCardRefusal> {
-        let (report, kept) = {
-            let inner = self.inner.locked();
-            let report = inner.find(match_id).ok_or(DropCardRefusal::NoMatch)?;
-            // The marks of reports no longer kept go with the next card: a
-            // card for a match not kept is refused anyway.
-            let kept: Vec<u32> = account
-                .drop_cards
-                .iter()
-                .copied()
-                .filter(|&id| inner.find(id).is_some())
-                .collect();
-            (report, kept)
-        };
+        let report = self.inner.locked().find(match_id).ok_or(DropCardRefusal::NoMatch)?;
         let reward = &report
             .player(account_id)
             .filter(|_| account_id != 0)
@@ -1893,10 +1938,7 @@ impl Results {
         let used = use_card(account, card_item_id, level, table, rng)?;
         // Marked even when its `98` cannot be written: the card is spent
         // and the item given.
-        account.drop_cards = kept;
-        if let Err(at) = account.drop_cards.binary_search(&match_id) {
-            account.drop_cards.insert(at, match_id);
-        }
+        self.mark_random_item_taken(account, match_id);
         Ok((report.match_level, used))
     }
 }

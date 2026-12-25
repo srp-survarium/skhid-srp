@@ -44,6 +44,10 @@ pub struct Sight<'a> {
     pub dead: BTreeSet<usize>,
     /// The mission's people who are dead, by their places among them ([`mission::cast::Cast::men`]).
     pub dead_men: BTreeSet<usize>,
+    /// Where the feet of the mission's people are who live in the match, by the same places.
+    pub men: BTreeMap<usize, Position>,
+    /// The places of the players at whom somebody has just been shooting.
+    pub under_fire: BTreeSet<usize>,
     /// Where the feet of the story's characters are who live in the match.
     pub characters: BTreeMap<Name, Position>,
     /// Those of the story's characters who go with the players.
@@ -51,6 +55,8 @@ pub struct Sight<'a> {
     /// What men have just called out for their groups: that one saw a player, misses a mate or found one dead. One for
     /// each man who called.
     pub groups_call: Vec<Happening>,
+    /// The places of the match whose bodies a foe sees now, or by whom a shot has just fallen.
+    pub threatened: BTreeSet<usize>,
     pub things: Things,
     /// Whether nothing of the map stands between two places.
     pub is_clear: &'a dyn Fn(Position, Position) -> bool,
@@ -121,6 +127,8 @@ struct Hold {
 pub struct Seen {
     pub happened: Vec<Happened>,
     pub told: Vec<ToldAFriend>,
+    /// The player who has just taken a thing with the use key, by the thing; of two at once the one at the earlier place.
+    pub takers: BTreeMap<Name, usize>,
     /// What players have done with a carried thing. The story hears of it as the world shows it changing hands.
     pub handled: Vec<Handled>,
     /// What has become of players, each with his place in the match; the story hears the same without the places.
@@ -208,7 +216,12 @@ impl Watch {
             }
             for (at, one) in used {
                 let what = match one.does {
-                    Does::Fires(_) => Happening::Use { spot: one.spot.clone(), hold: one.hold },
+                    Does::Fires(_) => {
+                        if let Spot::Thing(thing) = &one.spot {
+                            seen.takers.entry(thing.clone()).or_insert(*place);
+                        }
+                        Happening::Use { spot: one.spot.clone(), hold: one.hold }
+                    }
                     Does::Mends(target) => Happening::Mended(target.clone()),
                     Does::TakesUp(_) => {
                         seen.handled.push(Handled { by: *place, handling: Handling::TakeUp });
@@ -333,7 +346,10 @@ impl Before {
             };
             let held = press.up.unwrap_or(now).saturating_sub(press.down);
             used.extend(done(uses, spot, press.down, counted, held));
-            hold = press.up.is_none().then(|| Hold {
+            // A use that lacks something is read and not held: once it is there, the key is pressed anew.
+            let is_locked = !uses.iter().any(|one| one.spot == spot && one.lacks.is_none())
+                && uses.iter().any(|one| one.spot == spot);
+            hold = (press.up.is_none() && !is_locked).then(|| Hold {
                 spot: spot.clone(),
                 counted: held,
             });
@@ -430,7 +446,7 @@ fn done<'u>(
     counted: Option<Duration>,
     held: Duration,
 ) -> Vec<(Duration, Use<'u>)> {
-    let here = uses.iter().filter(|one| one.spot == spot);
+    let here = uses.iter().filter(|one| one.spot == spot && one.lacks.is_none());
     let done = here.filter_map(|&one| {
         let takes = one.hold.map_or(Duration::ZERO, Seconds::duration);
         let is_new = counted.is_none_or(|counted| takes > counted);

@@ -41,13 +41,18 @@ package survarium.mission
          _letters = letters;
       }
 
+      // A note in the task's place: its name and what is written in it.
+      public function drawNote(note:MissionNote) : void
+      {
+         clear();
+         var y:Number = wrapped(note.title,NAME_SIZE,MissionLetters.WHITE,0).height + 3;
+         wrapped(note.words,ASKS_SIZE,ASKS_COLOUR,y);
+      }
+
       // `name` and `asks` of the present task ("" for none of either), and the tasks listed under them.
       public function draw(name:String, asks:String, tasks:Array) : void
       {
-         while(numChildren > 0)
-         {
-            removeChildAt(0);
-         }
+         clear();
          var y:Number = 0;
          if(name.length > 0)
          {
@@ -92,6 +97,14 @@ package survarium.mission
                return;
             }
             y += step;
+         }
+      }
+
+      private function clear() : void
+      {
+         while(numChildren > 0)
+         {
+            removeChildAt(0);
          }
       }
 

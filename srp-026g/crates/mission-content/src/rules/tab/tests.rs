@@ -168,10 +168,11 @@ fn the_page_of_a_goal_stays_on_its_ground() {
         told(&light("Fill it."), &["one", "two", "three"], ""),
         [""; 0]
     );
-    // The highest of its texts counts.
+    // The highest of its texts counts. A text for a place is one of the place where the task's thing lies.
+    let paper = "thing paper document at=\"bridge\" title=\"A letter\" task=light {\npage \"Yes.\"\n}\n";
     let two_texts = long.replace("\ntext", "\ntext \"Fill it.\" at=bridge\ntext");
     assert_eq!(
-        told(&two_texts, &["one", "two", "three"], ""),
+        told(&two_texts, &["one", "two", "three"], paper),
         too_high(499, 3)
     );
     // The stashes have a row, too.

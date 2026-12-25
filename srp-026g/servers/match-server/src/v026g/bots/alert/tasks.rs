@@ -8,7 +8,7 @@ use mapdata::Vec3;
 
 use super::super::view::Place;
 use super::outing::who_goes;
-use super::{Ground, Hand};
+use super::{Ground, Hand, Quarry};
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Does {
@@ -18,8 +18,21 @@ pub(crate) enum Does {
     Holds(Arc<Ground>),
     /// He goes to the ground to fight there, wherever his post is, and holds it once he has been on it.
     Attacks(Arc<Ground>),
+    /// He goes at these, to where one of them was last known to be, and holds the ground there until he knows better.
+    GoesAt(Quarry),
     /// One man runs to the radio there and is on it for so long. Who runs is settled apart from the other tasks (`commander/runners.rs`).
     Calls { at: Vec3, takes: Duration },
+}
+
+impl Does {
+    /// The ground that he holds or goes to as this begins. None: he has none, or does not know yet where to go.
+    pub(crate) fn ground(&self) -> Option<&Arc<Ground>> {
+        match self {
+            Self::Holds(ground) | Self::Attacks(ground) => Some(ground),
+            Self::GoesAt(quarry) => quarry.told.as_ref().map(|word| &word.ground).or(quarry.otherwise.as_ref()),
+            Self::Keeps | Self::Calls { .. } => None,
+        }
+    }
 }
 
 /// Something for so many of the group.

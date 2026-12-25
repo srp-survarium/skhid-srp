@@ -1,4 +1,6 @@
-use mission::things::{Carried, Stash};
+use std::collections::BTreeMap;
+
+use mission::things::{Carried, Find, Found};
 use mission::words::ShownHow;
 use mission::{Company, Name, Seconds, Text, Who};
 
@@ -135,23 +137,58 @@ fn what_no_carried_thing_has_yet_is_told() {
         assert_eq!(carried(&format!("{line} {value}")), Err(vec![told]));
     }
     let told = "first/things.kdl:2: 'thing' cannot be compiled yet: nothing plays it".to_owned();
-    assert_eq!(carried("thing sack key at=\"bridge\""), Err(vec![told]));
+    assert_eq!(carried("thing sack levers at=\"bridge tree_1\""), Err(vec![told]));
+}
+
+/// The things that are found, of a mission whose one stage has nothing to say of them.
+fn finds(line: &str) -> Result<BTreeMap<Name, Find>, Vec<String>> {
+    let mut texts = files();
+    texts.insert("first/things.kdl".to_owned(), format!("format 1\n{line}\n"));
+    let props = "format 1\nprop pack find model=\"bottle\"\n";
+    texts.insert("shared/props.kdl".to_owned(), props.to_owned());
+    let stage = "format 1\nstage crossing {\n    on enter=bridge_end {\n        win\n    }\n}\n";
+    texts.insert("first/stages/crossing.kdl".to_owned(), stage.to_owned());
+    texts.insert("first/objectives.kdl".to_owned(), crate::story::tests::OBJECTIVES.to_owned());
+    compiled(&texts, |definitions| super::things(definitions).1)
+}
+
+fn name(word: &str) -> Name {
+    Name::new(word).unwrap()
+}
+
+fn not_yet(form: &str) -> Vec<String> {
+    vec![format!("first/things.kdl:2: '{form}' cannot be compiled yet: nothing plays it")]
 }
 
 #[test]
 fn a_stash_has_its_places_and_the_time_of_its_search_and_nothing_else_yet() {
-    let stashes = |line: &str| {
-        let mut texts = files();
-        texts.insert("first/things.kdl".to_owned(), format!("format 1\n{line}\n"));
-        let stage = "format 1\nstage crossing {\n    on enter=bridge_end {\n        win\n    }\n}\n";
-        texts.insert("first/stages/crossing.kdl".to_owned(), stage.to_owned());
-        compiled(&texts, |definitions| super::things(definitions).1)
-    };
-    let name = |word| Name::new(word).unwrap();
-    let read = stashes("thing sack stash at=\"tree_1 bridge\"").unwrap();
-    assert_eq!(read[&name("sack")], Stash { at: ["tree_1", "bridge"].map(name).to_vec(), seconds: Seconds(3.0) });
-    assert_eq!(stashes("thing sack stash at=\"bridge\" seconds=5").unwrap()[&name("sack")].seconds, Seconds(5.0));
-    let not_yet = |form: &str| vec![format!("first/things.kdl:2: '{form}' cannot be compiled yet: nothing plays it")];
-    assert_eq!(stashes("thing sack stash at=\"bridge\" copies=2").map(|_| ()), Err(not_yet("thing copies=")));
-    assert_eq!(stashes("thing sack key at=\"bridge\" title=\"A key\"").map(|_| ()), Err(not_yet("thing")));
+    let read = finds("thing sack stash at=\"tree_1 bridge\"").unwrap();
+    let at = ["tree_1", "bridge"].map(name).to_vec();
+    assert_eq!(read[&name("sack")], Find { at, seconds: Seconds(3.0), what: Found::Stash });
+    assert_eq!(finds("thing sack stash at=\"bridge\" seconds=5").unwrap()[&name("sack")].seconds, Seconds(5.0));
+    assert_eq!(finds("thing sack stash at=\"bridge\" copies=2").map(|_| ()), Err(not_yet("thing copies=")));
+}
+
+#[test]
+fn a_document_has_a_name_and_a_page_and_a_key_a_name() {
+    let line = "thing paper document at=\"tree_1\" model=pack title=\"A letter\" shown=hidden task=find {\n    page \"Come at dawn.\"\n}";
+    let read = finds(line).unwrap();
+    let Found::Document { page, shows } = &read[&name("paper")].what else { panic!("{read:?}") };
+    assert_eq!(page.written(), "Come at dawn.");
+    assert_eq!((shows.title.written(), &shows.task), ("A letter", &Some(name("find"))));
+    let read = finds("thing latch key at=\"tree_1\" title=\"A latch key\" seconds=2").unwrap();
+    assert_eq!(read[&name("latch")].seconds, Seconds(2.0));
+    assert!(matches!(&read[&name("latch")].what, Found::Key(named) if named.title.written() == "A latch key"));
+}
+
+#[test]
+fn what_players_could_not_read_or_call_is_refused() {
+    let told = |line: &str| finds(line).map(|_| ()).unwrap_err();
+    let page = "thing paper document at=\"tree_1\" title=\"A letter\"";
+    assert_eq!(told(page), ["first/things.kdl:2: a document is read: it needs a page"]);
+    let no_title = "first/things.kdl:2: a document or a key needs title=, the name that players know it by";
+    assert_eq!(told("thing latch key at=\"tree_1\""), [no_title]);
+    assert_eq!(told(&format!("{page} shown=exact {{\n    page \"Yes.\"\n}}")), not_yet("a document or a key with shown=<not hidden>"));
+    let two = format!("{page} {{\n    page \"One.\"\n    page \"Two.\"\n}}");
+    assert_eq!(told(&two), ["first/things.kdl:4: 'page' cannot be compiled yet: nothing plays it"]);
 }

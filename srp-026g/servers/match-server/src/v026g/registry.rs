@@ -1319,7 +1319,7 @@ impl MatchRegistry {
             gift(&mut profile, next.keeper);
             profile
         }));
-        for (offset, player) in players.into_iter().enumerate() {
+        for player in players {
             next.places.push(Place {
                 session_id: player.session_id,
                 account_id: player.account_id,
@@ -1331,13 +1331,6 @@ impl MatchRegistry {
                 language: player.language,
                 called: player.called,
             });
-            inner.seats.insert(
-                player.session_id,
-                Seat {
-                    match_id,
-                    place: (first + offset) as u8,
-                },
-            );
         }
         let options = MatchOptions {
             players: next.profiles.clone(),
@@ -1353,6 +1346,16 @@ impl MatchRegistry {
         };
         next.info = StaticInfo::new(&options, Dictionary::shared()).map_err(JoinError::StaticInfo)?;
         next.translated = roster_language::translated(&options, &next.places).map_err(JoinError::StaticInfo)?;
+        // The seats are taken last: nothing above that can fail may leave one behind.
+        for (offset, place) in next.places.iter().enumerate().skip(first) {
+            inner.seats.insert(
+                place.session_id,
+                Seat {
+                    match_id,
+                    place: offset as u8,
+                },
+            );
+        }
         let count = next.places.len() - first;
         inner.matches.insert(match_id, std::sync::Arc::new(next));
         // Closed until the match says otherwise of the grown roster.
@@ -1858,6 +1861,8 @@ pub struct MatchResult {
     /// Silver for winning it, as its story names it (a mission's `pay bonus`);
     /// 0 where none does.
     pub story_bonus: u32,
+    /// How many of its mission's stashes were found by the verdict; 0 without a mission.
+    pub stashes_found: u8,
 }
 
 /// Where finished matches go: the lobby's results and rewards code.

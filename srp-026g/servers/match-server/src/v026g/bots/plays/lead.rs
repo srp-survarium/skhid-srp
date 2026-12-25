@@ -3,7 +3,8 @@
 //!
 //! From cover to cover ([`How::Cover`]) every stop is a cover. He looks ahead from it, crouched, and leaves it for the next one when the
 //! players are near; on the way between two covers he never halts. The quiet guide ([`How::Quiet`]) does the same, and leaves a cover only
-//! when nobody would notice the players who go with him: he tells them "wait" and "now" ([`Gap`]). Else he walks the way through, and halts
+//! when nobody would notice the players who go with him: he tells them "wait" and "now" ([`Gap`]). Where he takes up his way off its
+//! stops, he does so from where he stands before he goes to one. Else he walks the way through, and halts
 //! wherever they have fallen behind. Whoever is far behind is asked to catch up, once at each stop.
 //!
 //! Told to wait, he goes to cover near by, if there is any. The quiet guide who is on his way goes on to the next stop: the gap was
@@ -16,12 +17,12 @@ use std::collections::VecDeque;
 use mission::words::Bark;
 
 use super::duty::{Duty, Told};
-use super::follow::{cover_within, distance, waits, who_stand};
+use super::follow::{at_their_pace, cover_within, distance, waits, who_stand};
 use super::along_the_way::Way;
 use super::left_behind::LeftBehind;
 use super::round::{Leg, Stop};
 use super::sentry::Gaze;
-use super::{Candidate, Ctx, Family, Has, Intent, Look, Pace, PlaceView, Play, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Vec3};
+use super::{Candidate, Ctx, Family, Has, Intent, Look, Pace, PlaceView, Play, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Then, Vec3};
 use crate::v026g::bots::alert::{Gap, ArmSignal};
 use crate::v026g::bots::geom::flat_to_segment_hypot;
 
@@ -190,6 +191,22 @@ impl Lead {
             None => Some((stop, ahead)),
         }
     }
+
+    /// Where a man who takes up the way `at` this place begins. The quiet guide sets out on no stretch that he has not asked about, the
+    /// first one neither: off his stops, he begins where he stands, and the stop that he would go to is still ahead of him.
+    fn begins(&self, at: Vec3, near_m: f32) -> Option<(Stop, Ahead)> {
+        let (stop, mut ahead) = self.taken_up(at, near_m)?;
+        if self.how != How::Quiet || distance(stop.at, at) <= near_m {
+            return Some((stop, ahead));
+        }
+        ahead.0.push_front(Leg::Stop(stop));
+        Some((bare(at), ahead))
+    }
+}
+
+/// A stop that no author made: he neither has to stay there nor to look anywhere.
+fn bare(at: Vec3) -> Stop {
+    Stop { at, wait: None, looks: Vec::new() }
 }
 
 /// What is known of a stop to which the quiet guide wants to lead the players.
@@ -246,10 +263,9 @@ struct Waits {
 }
 
 pub(super) fn start(_target: TargetRef, cx: &Ctx, rng: &mut Rng) -> State {
-    let taken_up = given(cx).and_then(|lead| lead.taken_up(cx.me.feet, cx.num(n::AT_M)));
+    let begins = given(cx).and_then(|lead| lead.begins(cx.me.feet, cx.num(n::AT_M)));
     // A way without a stop is where he stands.
-    let nowhere = || (Stop { at: cx.me.feet, wait: None, looks: Vec::new() }, Ahead(VecDeque::new()));
-    let (stop, ahead) = taken_up.unwrap_or_else(nowhere);
+    let (stop, ahead) = begins.unwrap_or_else(|| (bare(cx.me.feet), Ahead(VecDeque::new())));
     State { numbers: rng.fork(), stop, ahead, walked: Vec::new(), does: Does::Goes, says: None, signals: None, signalled: None, left: LeftBehind::default() }
 }
 
@@ -504,7 +520,7 @@ impl State {
         } else if lead.how == How::Quiet || squad.nearest.is_some_and(|(player, _)| player.crouched()) {
             Pace::Sneak
         } else {
-            Pace::Walk
+            at_their_pace(Then::Stands, cx)
         }
     }
 }
@@ -550,8 +566,12 @@ mod tests {
 
     impl Squad {
         fn of(lead: Lead) -> Self {
+            Self::with_guide_at(COVERS[0], lead)
+        }
+
+        fn with_guide_at(guide: Vec3, lead: Lead) -> Self {
             let mut s = Scenario::field(Mode::Mission);
-            s.bot(GUIDE, 0, COVERS[0]);
+            s.bot(GUIDE, 0, guide);
             s.human(PLAYER, 0, at_x(3.0));
             s.human(OTHER, 0, at_x(3.0)).alive = false;
             s.duty = Some(Duty::Lead(lead));
@@ -782,6 +802,21 @@ mod tests {
         let goes = squad.think();
         assert_eq!((goes.says, goes.pace), (Some(Bark::GuideNow), Pace::Sneak));
         assert!(squad.thinks(3).iter().all(|intent| matches!(intent.go, Go::To { .. }) && intent.says.is_none()));
+    }
+
+    #[test]
+    fn the_quiet_guide_asks_for_a_gap_before_he_goes_to_his_first_stop_too() {
+        let before_it = at_x(-3.0);
+        let mut squad = Squad::with_guide_at(before_it, leads(How::Quiet));
+        let waits = squad.thinks(10);
+        assert_eq!(said(&waits), [Bark::GuideWait]);
+        assert!(waits.iter().all(|intent| intent.go == Go::Stay && intent.crouch));
+        assert_eq!(squad.state.wants_a_gap_to(&leads(How::Quiet)), [COVERS[0]]);
+        squad.s.gaps = vec![(COVERS[0], Gap::Free)];
+        let goes = squad.think();
+        assert!(goes.says == Some(Bark::GuideNow) && matches!(goes.go, Go::To { at, .. } if at == COVERS[0]), "{goes:?}");
+        let mut squad = Squad::with_guide_at(before_it, leads(How::Cover));
+        assert!(matches!(squad.think().go, Go::To { at, .. } if at == COVERS[0]), "no other guide asks");
     }
 
     #[test]

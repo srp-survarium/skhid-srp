@@ -995,6 +995,17 @@ impl<'t> ArtefactScene<'t> {
             self.scene.present(model.0, &placed(at));
         }
     }
+    /// The model at `at`, upright and turned to `yaw` (0 looks along z, a quarter turn on against x), added or moved
+    /// there.
+    pub fn show_turned(&self, model: super::resources::KeptModel, at: [f32; 3], yaw: f32) {
+        let (sin, cos) = ::ragdoll::math::sin_cos(yaw);
+        let matrix = [cos, 0.0, sin, 0.0, 0.0, 1.0, 0.0, 0.0, -sin, 0.0, cos, 0.0, at[0], at[1], at[2], 1.0];
+        // SAFETY: as show.
+        unsafe {
+            super::carry_runtime::Scene::as_world(model.0);
+            self.scene.present(model.0, &matrix);
+        }
+    }
     /// The model out of the scene (nothing when it is not in it).
     pub fn hide(&self, model: super::resources::KeptModel) {
         // SAFETY: as show; the remove guarded by the model's own in-scene bit.

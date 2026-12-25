@@ -98,6 +98,13 @@ impl RollCalls {
         Self(mission.cast.roll_calls.iter().map(begins).collect())
     }
 
+    /// The calls as a restart puts them back: whoever is silent stays so, whoever came too late stays late, and every
+    /// call rests until a time that is drawn anew.
+    pub fn as_kept(&self, mission: &Mission, now: StoryTime) -> RollCalls {
+        let calls = mission.cast.roll_calls.iter().zip(&self.0);
+        RollCalls(calls.map(|(call, state)| state.as_kept(call, now)).collect())
+    }
+
     /// What is done and said up to `now`.
     pub fn step(&mut self, mission: &Mission, now: StoryTime, radio: &dyn Radio) -> Vec<Said> {
         let calls = mission.cast.roll_calls.iter().zip(&mut self.0);
@@ -174,6 +181,14 @@ impl State {
                 said
             }
         }
+    }
+
+    /// [`RollCalls::as_kept`]. Every field is named: a new one has to be decided here.
+    fn as_kept(&self, call: &RollCall, now: StoryTime) -> State {
+        let State { now: _, silent, late, chance } = self;
+        let mut chance = chance.clone();
+        let rests = Now::Rests { until: next_call(call, now, &mut chance) };
+        State { now: rests, silent: silent.clone(), late: late.clone(), chance }
     }
 
     fn to_ask(&self, call: &RollCall, radio: &dyn Radio) -> VecDeque<Name> {
@@ -320,6 +335,23 @@ mod tests {
         let call = [(65, Said::Asks(7)), (68, Said::Answers(1)), (68, Said::Asks(7)), (71, Said::Answers(4)), (71, Said::Leaves(7))];
         assert_eq!(camp.says(65, 130), call);
         assert_eq!(camp.says(131, 131), [(131, goes())]);
+    }
+
+    /// The man is on his way to the radio when the run is kept: the copy has no call under way, and one is made again after
+    /// its time. Who was silent is not asked for again.
+    #[test]
+    fn a_kept_call_rests_and_the_silent_stay_silent() {
+        let mut camp = Camp::new();
+        camp.air.villagers = Asked::IsSilent;
+        camp.says(0, 100);
+        camp.air.is_there = Some(false);
+        assert_eq!(camp.says(101, 131).last().map(|(_, said)| said.clone()), Some(goes()));
+        camp.calls = camp.calls.as_kept(&camp.mission, StoryTime(131_000));
+        camp.air.is_there = Some(true);
+        assert_eq!(camp.says(132, 190), []);
+        let said = camp.says(191, 260);
+        assert_eq!(said.first(), Some(&(191, goes())));
+        assert!(said.iter().all(|(_, said)| !matches!(said, Said::HearsNothing { .. })), "{said:?}");
     }
 
     #[test]

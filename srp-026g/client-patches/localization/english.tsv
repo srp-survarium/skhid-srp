@@ -4485,10 +4485,19 @@ st_srp_hud_language	en
 st_srp_hud_mate_down	is down!
 st_srp_hud_mates_down	%1$s and %2$s are down!
 st_srp_hud_metres	m
+st_srp_hud_mission_found	Found: %1$s
+st_srp_hud_mission_search_papers	Search the papers
 st_srp_hud_mute_hide	Hide chat
 st_srp_hud_mute_mask	Show chat as <muted>
 st_srp_hud_mute_not_sent	Not sent
 st_srp_hud_muted	Chat muted
+st_srp_hud_note	Note
+st_srp_hud_note_close	close
+st_srp_hud_note_found	Note found
+st_srp_hud_note_have	You have
+st_srp_hud_note_hold_tab	Hold Tab to read it
+st_srp_hud_note_page	Page
+st_srp_hud_note_task	Task
 st_srp_hud_perf_cpu	CPU: render %1$s%, game %2$s%
 st_srp_hud_perf_frame	%1$s FPS, %2$s ms, worst frame %3$s ms
 st_srp_hud_perf_gpu	Waiting: GPU %1$s%, Present %2$s%
@@ -4507,6 +4516,9 @@ st_srp_hud_perf_worst	Worst in %3$s s: %1$s FPS, frame %2$s ms
 st_srp_hud_radio	Radio
 st_srp_hud_renaissance_faction	The Renaissance Army
 st_srp_hud_scavengers_faction	Scavengers
+st_srp_hud_scene_skip	Hold %1$s to skip
+st_srp_hud_scene_skip_vote	Skip: %1$s of %2$s.  Hold %3$s
+st_srp_hud_scene_skipped	Skip: %1$s of %2$s
 st_srp_hud_seconds	s
 st_srp_hud_stash_found	Stash found: %1$s of %2$s
 st_srp_hud_stash_search	Search the stash

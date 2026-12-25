@@ -29,7 +29,7 @@ impl Fall {
         let body = &sees.game.bodies[place];
         let foes = sees.enemies_of(place);
         let living = foes.iter().map(|foe| sees.game.bodies[foe.place].feet);
-        let nearest = living.min_by(|one, other| one.distance(body.feet).total_cmp(&other.distance(body.feet)));
+        let nearest = living.min_by(|one, other| one.distance_xz(body.feet).total_cmp(&other.distance_xz(body.feet)));
         // Nobody to walk up to yet: they may come.
         let Some(to) = nearest else { return Now::Goes(Decision::default()) };
         let goes = self.chase.goes_on(tick, &sees.game.world.grid, body, to);
@@ -69,7 +69,7 @@ impl Help {
                     return stands;
                 }
                 let body = &sees.game.bodies[place];
-                if body.feet.distance(lies.feet) > KNEELS_M {
+                if (body.feet - lies.feet).length() > KNEELS_M {
                     let goes = self.chase.goes_on(tick, &sees.game.world.grid, body, lies.feet);
                     return goes.map_or_else(|| Now::Fails(format!("no way leads to him from {:?}", body.feet)), Now::Goes);
                 }

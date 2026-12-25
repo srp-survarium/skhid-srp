@@ -20,7 +20,9 @@
 //! - [`spots`]: where each stands when several have one point;
 //! - [`crowd`]: who lives and who is where, as a condition asks of it;
 //! - [`observer`]: the match around a mission at one moment, as the server reckons it;
+//! - [`trail`]: the players' steps to the carried thing, and the way of a man who is to come in them;
 //! - [`motions`]: which clips of the game its men's motions are;
+//! - [`scenery`]: which things lie in its world to be found, and whether they still do;
 //! - the story, its talk, what the panels show of it and what the players do: crate `mission_run`;
 //! - [`unmet`]: what a mission can ask for that this server has nobody for yet.
 
@@ -42,8 +44,10 @@ pub mod observer;
 mod posts;
 mod respawn;
 mod roll_call;
+mod scenery;
 pub(super) mod spots;
 mod tables;
+mod trail;
 mod unmet;
 pub(super) mod unseen;
 
@@ -64,5 +68,7 @@ pub use posts::{PostTable, Posts, Stand};
 pub use relief::{Look as ReliefLook, Reliefs};
 pub(crate) use respawn::comes_back_after;
 pub use roll_call::{Asked, Radio, RollCalls, Said};
-pub(crate) use tables::{row_at, sound_of_bell};
+pub(crate) use scenery::LyingThings;
+pub(crate) use tables::{row_at, run_of, sound_of_bell};
 pub use tables::{Unfit, laid_at_the_start, life_at, tables_of};
+pub(crate) use trail::InSteps;

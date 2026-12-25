@@ -10,16 +10,19 @@ mod tests;
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
+use std::time::Duration;
 
 use mission::condition::Condition;
-use mission::story::{Deed, Happening};
-use mission::{Drawn, Name, Played, Seconds, Speaker};
+use mission::story::{Deed, Happening, Timing};
+use mission::things::Find;
+use mission::{Drawn, Language, Name, Played, Seconds, Speaker, Text};
 
+use super::director::Director;
 use super::run::{End, Happened, Loss, Mark, NoStage, Note, Noted, Plan, Round, Run, State, World};
-use super::scenes::{Pick, Scenes};
+use super::scenes::{Pick, Readers, Scenes};
 use survarium::v026g::lobby::MissionFacts;
 
-use super::tell::{Around, Does, Moment, Pauses, Teller, Told, said_language};
+use super::tell::{Around, Does, Moment, Pauses, Teller, Told, filled_in, reading_time, said_language};
 use super::watch::{Handled, Offer, Seen, Sight, ToldAFriend, Watch, offered};
 use super::word::FriendWord;
 
@@ -39,6 +42,8 @@ pub struct Scene<'a> {
 pub struct Due {
     /// What the story has others do, in this order.
     pub deeds: Vec<Deed>,
+    /// The paced wave that the director lets come now. It was sent among the deeds of this moment or of an earlier one.
+    pub released: Option<u16>,
     /// What the panels are told, in this order.
     pub told: Vec<Told>,
     /// The groups whose plan for a fight has changed.
@@ -65,10 +70,13 @@ pub struct InPlay {
     watch: Watch,
     teller: Teller,
     scenes: Scenes,
+    director: Director,
     /// The traps that have gone off since the last look.
     tripped: Vec<Name>,
     /// The plans as the match was last told of them.
     plans: Vec<Plan>,
+    /// Who took what was taken at the last look, by the thing.
+    takers: BTreeMap<Name, usize>,
 }
 
 /// All that a mission remembers, as of one moment. Not what was just being said or shown, and no key that was held: whoever goes on from
@@ -78,6 +86,7 @@ pub struct Kept {
     story: State,
     watch: Watch,
     pauses: Pauses,
+    director: Director,
 }
 
 impl InPlay {
@@ -88,8 +97,10 @@ impl InPlay {
             watch: Watch::default(),
             teller: Teller::default(),
             scenes: Scenes::default(),
+            director: Director::default(),
             tripped: Vec::new(),
             plans: Vec::new(),
+            takers: BTreeMap::new(),
         };
         let mut due = play.due(round, scene);
         play.tell_plans(scene, &mut due);
@@ -114,7 +125,8 @@ impl InPlay {
     /// Takes the mission on to the moment of this scene. After its end nothing comes of it.
     pub fn round(&mut self, scene: &Scene) -> Due {
         let had_ended = self.run.state().end.is_some();
-        let Seen { mut happened, told: words, handled, fates } = self.watch.look(&scene.sight, &self.run, scene.world);
+        let Seen { mut happened, told: words, handled, fates, takers } = self.watch.look(&scene.sight, &self.run, scene.world);
+        self.takers = takers;
         happened.extend(self.scenes.ended().into_iter().map(|talk| Happened {
             at: scene.sight.at,
             what: Happening::Done(Played::Talk(talk)),
@@ -130,6 +142,8 @@ impl InPlay {
         let round = self.run.round(scene.sight.at, happened, scene.world);
         let mut due = self.due(round, scene);
         self.tell_plans(scene, &mut due);
+        // After the story's round, so that a wave that it has just sent can come at once.
+        due.released = self.director.round(&scene.sight).filter(|_| due.end.is_none());
         due.told.extend(self.people(scene));
         // In the timeline, what became of the players stands before what the story made of it.
         let fates = fates.into_iter().map(|(place, fate)| Note { at: scene.sight.at, what: Noted::Player { place, fate } });
@@ -155,6 +169,11 @@ impl InPlay {
     /// A trap of the mission has gone off. The story takes it at its next round.
     pub fn trap_tripped(&mut self, trap: Name) {
         self.tripped.push(trap);
+    }
+
+    /// [`Run::finds`].
+    pub fn finds(&self) -> impl Iterator<Item = (&Name, &Find, bool)> {
+        self.run.finds()
     }
 
     /// [`Run::stashes`].
@@ -191,14 +210,17 @@ impl InPlay {
             watch,
             teller,
             scenes: _,
+            director,
             // What the match has told and the story not yet taken is of the moment, not of the story.
             tripped: _,
             plans: _,
+            takers: _,
         } = self;
         Kept {
             story,
             watch: watch.as_kept(),
             pauses: teller.pauses().clone(),
+            director: director.as_kept(),
         }
     }
 
@@ -209,8 +231,10 @@ impl InPlay {
             story,
             watch,
             pauses,
+            director,
         } = kept;
         self.run.put_back(story);
+        self.director = director;
         self.watch = watch;
         self.teller.goes_on_from(pauses, &self.run);
         self.scenes.forget();
@@ -280,6 +304,33 @@ impl InPlay {
         self.plans = now;
     }
 
+    /// The director holds the paced waves among these deeds, and none once the fight is over.
+    fn direct(&mut self, deeds: &[Deed], at: Duration) {
+        for deed in deeds {
+            match deed {
+                Deed::Wave { wave, timing: Timing::Paced, after, .. } => {
+                    let after = after.map_or(Duration::ZERO, |after| after.duration());
+                    self.director.holds(*wave, at.saturating_add(after));
+                }
+                Deed::EndFight => self.director.calls_off(),
+                _ => {}
+            }
+        }
+    }
+
+    /// A line that a sequence says is waited for by all who read it, as long as the slowest of their languages takes.
+    fn time_the_sequences(&mut self, readers: &Readers, scene: &Scene) {
+        let offered = BTreeMap::new();
+        let moment = moment(&self.run, scene, &offered);
+        let read_for = |line: &Text| {
+            let time = |language: Option<Language>| reading_time(&filled_in(line, language, moment));
+            let slowest = readers.values().map(|language| time(*language)).max();
+            Duration::from_secs(slowest.unwrap_or_else(|| time(None)))
+        };
+        let times: Vec<_> = self.run.lines_to_time().map(read_for).collect();
+        self.run.time_lines(scene.sight.at, times);
+    }
+
     fn people(&mut self, scene: &Scene) -> Vec<Told> {
         let offered = offered(&scene.sight, &self.run, scene.world);
         let moment = moment(&self.run, scene, &offered);
@@ -291,6 +342,7 @@ impl InPlay {
         let mut told = self.scenes.round(&mut self.run, scene, &readers, &mut round);
         told.retain(|told| readers.contains_key(&told.to));
         self.teller.talks_with(self.scenes.hearers());
+        self.time_the_sequences(&readers, scene);
         let offered = offered(&scene.sight, &self.run, scene.world);
         let moment = moment(&self.run, scene, &offered);
         // A remark waits for no room: it is dropped over a talk or another line.
@@ -304,18 +356,20 @@ impl InPlay {
                 gesture: None,
             });
         }
-        // The talk's lines come first: what its speaker calls after it has to find the panel free of it. Then the found stash, before the
+        // The talk's lines come first: what its speaker calls after it has to find the panel free of it. Then what was found, before the
         // story's deeds: a hint of the same round takes its place.
-        if round.found_a_stash {
-            told.extend(self.teller.finds_a_stash(moment));
+        for thing in &round.found {
+            told.extend(self.teller.finds(thing, self.takers.get(thing).copied(), moment));
         }
         told.extend(self.teller.round(&round.deeds, moment));
+        self.direct(&round.deeds, scene.sight.at);
         let checkpoint = round.checkpoint.map(|mark| mark.map(|story| self.kept_with(story)));
         let end = self.run.state().end.clone();
         Due {
             restart: round.restart.filter(|_| end.is_none()),
             checkpoint,
             deeds: round.deeds,
+            released: None,
             gestures: self.scenes.gestures(),
             told,
             plans: Vec::new(),

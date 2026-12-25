@@ -68,8 +68,8 @@ impl Bots {
         let track = self.tracker.body(bot.place)?;
         let now = track.estimate()?;
         let level = track.level();
-        let legs = match now.calm_gait() {
-            Some(gait) => Legs::Calm { gait, level },
+        let legs = match now.calm_pace().zip(now.calm_gait()) {
+            Some((pace, gait)) => Legs::Calm { pace, gait, level },
             None => Legs::Plain { mps: self.sides.match_wide().kin.walk[0] * level },
         };
         let walk = bot.routing.route.as_ref().map(|(route, to)| Walk::from(route.clone(), *to, feet));

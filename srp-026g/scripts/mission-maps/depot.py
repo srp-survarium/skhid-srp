@@ -1,0 +1,131 @@
+"""What a mission's Rudnya adds to the depot: the wall and the door of the courier's room, seats by the camp's fire,
+and two lanterns.
+
+The courier's room lies over the depot's north end and is open on two sides. The wall stands under the concrete beam
+that crosses it and shuts both. The depot stands askew in the world, so the wall's places are in the depot's own axes.
+"""
+import math
+from typing import NamedTuple
+
+# A solid part of a model and its group and mask: what stops bullets and looks, and what stops bodies.
+SOLID = {'collision': (8, 16), 'walker_collision': (2, 4)}
+
+# The depot's axes: across it, up, and along it to the north, from the middle of its upper building.
+ORIGIN = (-45.895, 22.325, -88.109)
+ASKEW = 0.54  # radians, from the world's x towards its z
+UPPER_FLOOR = 2.67
+
+DOOR = 'props/courier_door/'  # pack courier-door
+SHEET, STRIP = 'props/cover/plywood_01', 'props/cover/plywood_04'
+WALL = 9.45  # the beam's middle, along the depot
+SHEET_HIGH = 1.29  # a sheet has 2 m; so high its notched top ends in the beam, 2.49 m over the floor
+# The sheet's model, in its own metres: its two side edges, and the width of the corner broken off at the bottom of the
+# first edge. Whatever stands there must hide that corner, or one looks through the wall.
+SHEET_EDGES, SHEET_CORNER = (-0.503, 0.498), 0.124
+DOOR_HIGH = 1.05  # the frame ends at the beam, and the leaf grows with it
+SILL = 0.042 * DOOR_HIGH
+ACROSS = -math.pi / 2  # a door's width is along its own z
+AJAR = 0.12  # radians that the open leaf lacks to a right angle with the wall
+SOUTH_STRIP = (-9.06, -6.08)  # what comes from the south stairs, between the outer wall and the pillar
+
+STEEL_BOX = 'props/box/steel_box'
+LANTERN = 'props/light/stand_group_batlamp'  # the frame's model; the lit glass is one of its own
+
+
+def in_the_world(across, up, along):
+    c, s = math.cos(ASKEW), math.sin(ASKEW)
+    x, y, z = ORIGIN
+    return x + across * c - along * s, y + up, z + across * s + along * c
+
+
+# Where a lantern stands, by its name in the project.
+LANTERNS = {
+    'lantern_hall': (-38.15, 23.28, -95.5),  # on the hall's workbench, at the end away from the case
+    'lantern_courier': in_the_world(-7.3, UPPER_FLOOR, WALL + 1.3),  # behind the wall, clear of the way in
+}
+
+
+class Piece(NamedTuple):
+    model: str
+    position: tuple
+    turn: float  # radians, from the world's x towards its z
+    scale: tuple = (1.0, 1.0, 1.0)
+
+    def _placed(self):
+        return {'position': [round(p, 3) for p in self.position], 'rotation': [0.0, round(self.turn, 4), 0.0],
+                'scale': list(self.scale)}
+
+    def seen(self):
+        return dict(self._placed(), lib_name=self.model, visual_name=self.model)
+
+    def solid(self):
+        # The engine makes a scaled shape by its name, which has the scale to two digits.
+        scaled = ''.join(f'[{s:.2f}]' for s in self.scale)
+        name = f'#{scaled}' if self.scale != (1.0, 1.0, 1.0) else ''
+        return [dict(self._placed(), lib_name=f'resources/models/{self.model}.model/{part}{name}', cgroup=group, cmask=mask)
+                for part, (group, mask) in SOLID.items()]
+
+
+def wall():
+    """The wall of the courier's room and its doorway, whose leaf stands open into the room.
+
+    By the pillar the rubble is too high for a leaf to swing over it, and by the outer wall a bracket of the beam comes
+    down. So the door stands between the two, with a cut sheet on the pillar's side and a strip on the other."""
+    def piece(model, across, along, turn=0.0, up=0.0, scale=(1.0, 1.0, 1.0)):
+        return Piece(model, in_the_world(across, UPPER_FLOOR + up, along), ASKEW + turn, scale)
+
+    def sheet(left, wide, along=WALL, turn=0.0):
+        """A sheet from `left` across the depot, `wide` times its model's width; turned round, it changes its edges."""
+        edge = SHEET_EDGES[0] if not turn else -SHEET_EDGES[1]
+        return piece(SHEET, left - edge * wide, along, turn, scale=(wide, SHEET_HIGH, 1.0))
+
+    # Three sheets, each hiding the broken corner of the next; the first one's goes into the outer wall.
+    first, last = SOUTH_STRIP
+    left, right, wide = first - 0.15, last + 0.04, 1.17
+    step = (right - left - wide * (SHEET_EDGES[1] - SHEET_EDGES[0])) / 2
+    sheets = [sheet(left + step * k, wide, WALL + lap) for k, lap in enumerate((0.0, 0.03, 0.0))]
+    return [
+        piece(DOOR + 'frame', -4.27, WALL, ACROSS, scale=(1.0, DOOR_HIGH, 1.0)),
+        piece(DOOR + 'leaf', -4.77, WALL + 0.57, ACROSS + math.pi / 2 - AJAR, SILL, (1.0, DOOR_HIGH, 1.0)),
+        sheet(-5.69, 0.86, turn=math.pi),  # its broken corner inside the frame's jamb
+        piece(STRIP, -3.465, WALL, scale=(1.0, SHEET_HIGH, 1.0)),
+        *sheets,
+    ]
+
+
+def seats():
+    """Steel boxes, 0.39 m high, where the yard by the fire is level: two in a row west of it, for two men, and one on the
+    mound south-east of it."""
+    return [Piece(STEEL_BOX, (-28.6, 22.4, -87.42), math.pi / 2 + 0.06),
+            Piece(STEEL_BOX, (-28.64, 22.41, -88.4), math.pi / 2 - 0.09),
+            Piece(STEEL_BOX, (-24.5, 22.93, -89.5), math.pi / 4)]
+
+
+class Lantern(NamedTuple):
+    """A lit kerosene lantern of the game, whole: its frame and glass, their solid parts, its flame, and its row in
+    the table of what a bullet breaks (docs/notes/breakable_lamps.md)."""
+    seen: list
+    solid: list
+    flame: dict
+    row: dict
+
+
+def lantern(source, name, place):
+    """The lantern of `source`, a project that has one, at `place`. The row's `visuals` are the caller's to fill."""
+    seen = [v for v in source['render_visuals'] if v['lib_name'].startswith(LANTERN)]
+    solid = [c for c in source['collision_objects'] if f'/{LANTERN}' in c['lib_name']]
+    flames = [o for o in source['client_objects'] if o['lib_name'] == 'fx/lights/oil_lamp']
+    table = source['srp_lamps']
+    rows = [r for r in table['lamps'].values() if 'particles' in r]
+    if [len(found) for found in (seen, solid, flames, rows)] != [2, 2, 1, 1]:
+        raise ValueError('the source has not exactly one lantern')
+    moved = [to - at for to, at in zip(place, seen[0]['position'])]
+
+    def there(entry):
+        return dict(entry, position=[p + m for p, m in zip(entry['position'], moved)])
+
+    flame = there(flames[0]) | {'name': 'oil_lamp', 'full_name': f'srp/mission/{name}/oil_lamp'}
+    row = {key: value + moved['xyz'.index(key[-1])] for key, value in rows[0].items() if key[-2:] in ('_x', '_y', '_z')}
+    row |= {'break_material': table['break_material'], 'effect_material': table['effect_material'], 'leftover': 'glass',
+            'lights': {}, 'particles': {'particle0': dict(zip('xyz', flame['position']), name=flame['full_name'])}}
+    return Lantern([there(v) for v in seen], [there(c) for c in solid], flame, row)

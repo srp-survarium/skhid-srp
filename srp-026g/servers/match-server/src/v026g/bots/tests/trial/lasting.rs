@@ -82,7 +82,7 @@ impl Defend {
         self.way = None;
         let foes = sees.enemies_of(place);
         let living = foes.iter().map(|foe| &sees.game.bodies[foe.place]).filter(|foe| foe.alive);
-        let nearest = living.min_by(|one, other| one.feet.distance(body.feet).total_cmp(&other.feet.distance(body.feet)));
+        let nearest = living.min_by(|one, other| one.feet.distance_xz(body.feet).total_cmp(&other.feet.distance_xz(body.feet)));
         match nearest {
             // He looks where they are.
             Some(foe) => {

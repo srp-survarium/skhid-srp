@@ -32,6 +32,16 @@ impl Signal {
         Self { at, is: Ringing::Still { runs } }
     }
 
+    /// As a checkpoint keeps it: whether it has rung and how many may still run for it. Whoever was on his way had not
+    /// rung it, and his run is given back.
+    pub(crate) fn as_kept(self) -> Self {
+        let is = match self.is {
+            Ringing::Awaits { runner: _, runs } => Ringing::Still { runs: runs.saturating_add(1) },
+            is @ (Ringing::Still { .. } | Ringing::Rung(_)) => is,
+        };
+        Self { is, ..self }
+    }
+
     pub(crate) fn hangs_at(self) -> Vec3 {
         self.at
     }
