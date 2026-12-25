@@ -36,8 +36,8 @@ pub struct Sight<'a> {
     pub at: Duration,
     /// The players who live and stand, by their places in the match.
     pub players: BTreeMap<usize, Player>,
-    /// Where the feet of the players are who lie and wait to be helped up, by their places.
-    pub down: BTreeMap<usize, Position>,
+    /// The players who lie and wait to be helped up, by their places.
+    pub down: BTreeMap<usize, Lying>,
     /// The places of the players who are shown dead.
     pub dead: BTreeSet<usize>,
     /// Where the feet of the story's characters are who live in the match.
@@ -52,8 +52,16 @@ pub struct Sight<'a> {
 pub struct Player {
     pub feet: Position,
     pub eye: Eye,
+    pub medkit: bool,
     /// Every press of the use key that has not ended before the last look, in their order.
     pub presses: Vec<Press>,
+}
+
+/// A player who lies and waits to be helped up.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Lying {
+    pub feet: Position,
+    pub medkit: bool,
 }
 
 /// The use key went down, and up again if it is not held any more.
@@ -204,7 +212,8 @@ impl Player {
     /// Of these spots the one that the use key is for.
     fn looks_at<'a>(&self, spots: impl Iterator<Item = &'a Spot>, sight: &Sight, map: &Map) -> Option<&'a Spot> {
         let mut lying = sight.down.values();
-        let helps = lying.any(|&mate| self.eye.is_at_a_mate(self.feet, mate, sight));
+        // a help takes the medkit of either
+        let helps = lying.any(|mate| (self.medkit || mate.medkit) && self.eye.is_at_a_mate(self.feet, mate.feet, sight));
         if helps { None } else { self.eye.looks_at(spots, sight, map) }
     }
 }

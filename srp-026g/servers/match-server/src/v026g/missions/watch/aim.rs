@@ -38,8 +38,8 @@ impl Eye {
         nearest.map(|(_, _, spot)| spot)
     }
 
-    /// Whether the player whose eye this is and whose feet are here could help the mate up who lies with his feet there.
-    /// Whether anybody has a medkit is not asked.
+    /// Whether the player whose eye this is and whose feet are here is at the mate who lies with his feet there, near enough to
+    /// help him up.
     pub(super) fn is_at_a_mate(&self, feet: Position, mate: Position, sight: &Sight) -> bool {
         let looks_at = looks_past(numbers(self.at), numbers(self.ahead), numbers(mate)).is_some();
         in_reach(numbers(feet), numbers(mate)) && looks_at && (sight.is_clear)(self.at, over(mate, PARTS[0]))

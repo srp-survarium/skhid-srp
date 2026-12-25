@@ -199,7 +199,7 @@ impl Game {
             // Poses, gestures and lines are not shown yet: the men stand at their posts.
             log::debug!("Match {:#x}: at the sites: {happens:?}", self.id);
         }
-        let reckoned = reckoned(&view, |place| people.lies(place));
+        let reckoned = reckoned(&view, |place| people.lies(place), |place| people.has_medkit(place));
         let is_clear = |from, to| is_clear(&map, from, to);
         let done = walkers.bots.take_done();
         let reckoning = Reckoning {

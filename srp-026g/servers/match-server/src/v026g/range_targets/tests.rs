@@ -186,6 +186,7 @@ impl Game {
                         yaw: body.yaw,
                         speed: Some(if body.moving { SPEED } else { 0.0 }),
                         life: body.life,
+                        medkit: false,
                     }),
                 })
                 .collect();
@@ -410,7 +411,7 @@ fn a_target_not_shown_lets_go() {
     let (start, _) = SPAWNS[6];
     let mut targets = RangeTargets::new(1, stations(), [false, true]);
     targets.entered(1);
-    let alive = Shown::Alive(Body { feet: start, yaw: 0.0, speed: None, life: 100 });
+    let alive = Shown::Alive(Body { feet: start, yaw: 0.0, speed: None, life: 100, medkit: false });
     targets.world(1_000, &[Shown::Unseen, alive]);
     let walk = targets.due(1_000);
     assert_eq!(walk.last().map(|input| input.keys), Some(Keys::Walk));

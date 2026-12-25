@@ -10,7 +10,7 @@ use mission::kept_mission;
 use super::super::bodies::Presence;
 use super::super::men_in_places::MenInPlaces;
 use super::super::tell::Does;
-use super::super::watch::{Eye, Press};
+use super::super::watch::{Eye, Lying, Press};
 use super::super::word::{Friend, FriendWord, LastWord};
 use super::{Observer, Reckoned, Reckoning};
 use crate::v026g::bots::Did;
@@ -29,6 +29,7 @@ fn alive(x: f64) -> Reckoned {
         feet: at(x),
         eye: Eye { at: at(x), ahead },
         health: 60.0,
+        medkit: false,
     }
 }
 
@@ -256,11 +257,11 @@ fn whoever_is_dead_keeps_no_press_that_has_ended() {
 #[test]
 fn the_sight_tells_which_player_lies_and_which_is_dead() {
     let mut a_match = Match::new();
-    a_match.places[0] = Reckoned::Fallen { feet: at(6.0) };
+    a_match.places[0] = Reckoned::Fallen(Lying { feet: at(6.0), medkit: true });
     a_match.places[1] = Reckoned::Dead;
     a_match.look(0, |look| {
         let sight = look.scene(&|_, _| true).sight;
         assert!(sight.players.is_empty());
-        assert_eq!((sight.down, sight.dead), ([(0, at(6.0))].into(), [1].into()));
+        assert_eq!((sight.down, sight.dead), ([(0, Lying { feet: at(6.0), medkit: true })].into(), [1].into()));
     });
 }
