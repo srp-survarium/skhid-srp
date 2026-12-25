@@ -29,6 +29,7 @@ request, and who holds the clips.
    tick asks for it; without one, or told one for a man who stands, he has the original's request.
 8. A calm man whom the rule lets jog has the calm jog when he goes, from a stand and from the walk, and his
    tick asks for it; he who stands, or is let walk again, goes over to the walk.
+9. A calm man with a pistol has the clips of its family's list, standing and setting off.
 """
 import struct
 import sys
@@ -55,7 +56,8 @@ WEAPON_TABLE = 0xA04174
 MAN = 0x37000000
 PLAYER, INVENTORY, GUN, OWN, STATE, SELECTOR, REQUEST, TREE, CLIPS = (MAN + 0x10000 * at for at in range(9))
 CLIP_SIZE, REFERENCES, HOLDERS = 0x100, 0xDC, 1000   # a clip is a managed resource
-CALM, MOTIONS, DOWNED = clips.LISTS
+CALM, MOTIONS, DOWNED, PISTOL_CALM = clips.LISTS[:4]     # a rifle's three, and the TT-33 family's first
+ITEM, PISTOL = MAN + 0xF0000, 89         # a gun's item, and a Makarov's number in the dictionary
 STAND, AHEAD, START, RIGHT, JOG, STOP = 0, 6, 12, 18, 30, 48
 SLOTS = 54                               # of each table
 TABLES = ("", " aimed", " crouched", " crouched aimed")  # of a list, on end
@@ -149,6 +151,16 @@ class Game(clips.World):
             self.word(at, value)
         self.emu.mem_write(PLAYER + 0x33C, b"\1")
         self.emu.mem_write(PLAYER + 0x114, bytes([PLACE]))
+
+    def takes_a_pistol(self):
+        """His gun is a Makarov, whose family's list has its own calm stand, start, walk and stop."""
+        self.word(GUN + 0x10 + 0x25C, ITEM)
+        self.emu.mem_write(ITEM, struct.pack("<H", PISTOL))
+        for view, block in BLOCKS.items():
+            for slot in (STAND, AHEAD, START, STOP):
+                clip = CLIPS + CLIP_SIZE * len(self.names)
+                self.names[clip] = f"pistol {slot} {view}"
+                self.word(PISTOL_CALM + block + 4 * slot, clip)
 
     # ---- played for the game
 
@@ -398,6 +410,18 @@ def the_jog(stock, calm, jogging):
     print("ok: a calm man who is let jog has the calm jog while he goes, and the walk as he stops or is let walk again")
 
 
+def a_pistol_has_its_own(stock, pistol):
+    pistol.takes_a_pistol()
+    stands, walks = False, True
+    for what, does, tree, slot in (("he stood in his own way", stands, (STOOD,), STAND),
+                                   ("he stood", walks, ((PISTOL_CALM, STAND, 0, 9.0, 0),), START)):
+        pistol.plays(*tree)
+        request, held = pistol.picks(does)
+        pair = (f"pistol {slot} eye", f"pistol {slot} body")
+        assert request.pair == pair and held == dict.fromkeys(pair, 1), (what, request, held)
+    print("ok: a calm man with a pistol stands and sets off with his pistol's clips")
+
+
 def main():
     if len(sys.argv) != 2:
         sys.exit(__doc__)
@@ -416,6 +440,7 @@ def main():
     the_motions(stock, tense, motions)
     the_crouched(stock, tense, motions)
     the_jog(stock, calm, Game(exe, *rule.MISSION, world=plain + jogs()))
+    a_pistol_has_its_own(stock, Game(exe, *rule.MISSION, world=plain + IS_CALM))
 
 
 if __name__ == "__main__":

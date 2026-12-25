@@ -193,7 +193,7 @@ mod tests {
 
     use super::*;
     use crate::v026g::clothes::OwnPiece;
-    use crate::v026g::loadouts::{POCKET_SLOTS, RusherKit, SlotItem, bot_profile};
+    use crate::v026g::loadouts::{POCKET_SLOTS, RusherKit, SlotItem, bot_profile, category};
 
     const PACK: usize = 3;
     const GUN: usize = WEAPON as usize;
@@ -335,11 +335,19 @@ mod tests {
             .flatten()
             .collect();
         assert!(without.is_empty(), "no row in crates/calm-hold: {without:?}");
-        let with_a_pistol = with_the_gun(BotRole::Support, "pm");
-        assert_eq!(with_a_pistol.guns_without_a_hold(RusherKits::default()).next(), Some("pm"));
+        let with_a_short_one = with_the_gun(BotRole::Support, "sr3m");
+        assert_eq!(with_a_short_one.guns_without_a_hold(RusherKits::default()).next(), Some("sr3m"));
     }
 
-    /// Whatever the rusher of the bots wears, a pistol too.
+    /// A pistol is held in one hand, so a calm man keeps whichever he was given.
+    #[test]
+    fn a_calm_man_can_hold_every_pistol() {
+        let pistols = Dictionary::shared().items.iter().filter(|item| item.category == category::PISTOLS);
+        let without: Vec<_> = pistols.filter(|item| !has_a_hold(item.dict_id)).map(|item| &item.name).collect();
+        assert!(without.is_empty(), "no row in crates/calm-hold: {without:?}");
+    }
+
+    /// Whatever the rusher of the bots wears.
     #[test]
     fn a_gun_that_a_calm_man_cannot_hold_is_another_of_his_level_with_its_own_rounds() {
         let arms = |role, tier, kit| {
@@ -349,10 +357,10 @@ mod tests {
         let [ump45, val, ak_12] = [["ump45", "ammo_45acp"], ["val", "ammo_sp6"], ["ak_12", "ammo_6.5x39"]];
         assert_eq!(arms(BotRole::Flanker, BotTier::Mid, RusherKit::Control), ump45, "a PP-2000");
         assert_eq!(arms(BotRole::Flanker, BotTier::High, RusherKit::Control), val, "an SR-3M");
-        for kit in [RusherKit::Smg, RusherKit::Alt, RusherKit::Pistol] {
+        for kit in [RusherKit::Smg, RusherKit::Alt] {
             assert_eq!(arms(BotRole::Rusher, BotTier::Mid, kit), ump45, "{kit:?}");
         }
-        assert_eq!(arms(BotRole::Rusher, BotTier::High, RusherKit::Pistol), ak_12);
+        assert_eq!(arms(BotRole::Rusher, BotTier::Mid, RusherKit::Pistol)[0], "fort_17", "a pistol is his to keep");
         assert_eq!(in_place_of("fn_p90", BotTier::High).0, "ak_12");
     }
 

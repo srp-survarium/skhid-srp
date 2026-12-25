@@ -41,7 +41,7 @@ pub fn on_run_clips(ctx: &mut Context<'_>) -> Flow<NoExit> {
 fn picked(picked: Option<Picked<'_>>) {
     let Some(picked) = picked else { return };
     let thread = picked.thread();
-    let Some(lists) = calm_clips::lists(thread) else { return };
+    let Some(lists) = calm_clips::lists(thread, picked.gun()) else { return };
     // The work of his hands is his whether he is calm or not.
     if let Some(job) = job(thread, picked.place(), picked.time(), picked.doing()) {
         picked.take(lists, Pick::Motion(job));
@@ -83,7 +83,8 @@ fn motion(thread: &Thread, place: Place, now: GameTime, doing: Doing) -> Option<
 /// A standing man's request: the stop, and the walk that goes on to it, play as walking clips though
 /// his keys are up.
 pub fn on_stand_request(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    if let Some(request) = calm_clips::lists(ctx.thread()).and_then(|lists| Request::standing(ctx, lists.calm))
+    let kinds = calm_clips::every_kind(ctx.thread());
+    if let Some(request) = kinds.and_then(|kinds| Request::standing(ctx, kinds.map(|lists| lists.calm)))
         && matches!(request.clip(), Clip::Stop | Clip::Walk)
     {
         request.play_as_a_walk();
@@ -94,7 +95,8 @@ pub fn on_stand_request(ctx: &mut Context<'_>) -> Flow<NoExit> {
 /// A walking man's request: the start begins with its first step. (The game begins its forward clips
 /// with their second.)
 pub fn on_run_request(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    if let Some(request) = calm_clips::lists(ctx.thread()).and_then(|lists| Request::walking(ctx, lists.calm))
+    let kinds = calm_clips::every_kind(ctx.thread());
+    if let Some(request) = kinds.and_then(|kinds| Request::walking(ctx, kinds.map(|lists| lists.calm)))
         && request.clip() == Clip::Start
     {
         request.begin_with_the_first_step();
@@ -105,8 +107,9 @@ pub fn on_run_request(ctx: &mut Context<'_>) -> Flow<NoExit> {
 /// A player's tick before his animations.
 pub fn on_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let thread = ctx.thread();
-    let Some(lists) = calm_clips::lists(thread) else { return Flow::Continue };
-    if let Some(ticked) = Ticked::at(ctx) {
+    if let Some(ticked) = Ticked::at(ctx)
+        && let Some(lists) = calm_clips::lists(thread, ticked.gun())
+    {
         if let Some(job) = job(thread, ticked.place(), ticked.time(), ticked.doing()) {
             if ticked.plays(ticked.doing(), lists, Some(job)) != Plays::Motion(job) {
                 ticked.pick_again();

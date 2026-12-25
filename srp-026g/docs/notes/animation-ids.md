@@ -189,8 +189,8 @@ What registers, in order (the batch numbering above):
   patches' Catch the Battery and Arms Race rules are gather rules) each battery
   (`victory_item_core::register_animations` 0x3018E0: its set, then each of its
   states, the battery hit's too); TDM's and the respawn rule's nothing (0x75AF0). These have their ids with the first kit's;
-- in a mission the calm men's set (`gameplay/srp/calm_walk.user_animations`, `calm_walk.md`), right after the rules and
-  so in the same batch (patch 607). A server whose data has a mission's map and not this set does not start;
+- in a mission its own sets (`calm_hold::CLIP_LISTS`, in that order; `calm_walk.md`), right after the rules and so in
+  the same batch (patch 607). A server whose data has a mission's map and lacks one of them refuses a mission's match;
 - each place in roster order, each kit it has a player for: its slot 7 and 10 guns
   (`weapon_core::register_animations` 0x2DF720): the gun's set (0x3388A0: the 290 slots, the first
   view's clip with the body's, then the deaths), its states (vtable +1Ch: each state's

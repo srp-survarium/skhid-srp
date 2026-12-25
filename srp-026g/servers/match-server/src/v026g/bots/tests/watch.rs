@@ -1377,19 +1377,19 @@ fn nobody_fires_whom_the_games_still_show_calm() {
     }
 }
 
-/// The games hear of a man only what they do not have of him yet.
+/// The games hear of a man only what they do not have of him yet. A man with a pistol goes calmly as one with a rifle does.
 #[test]
-fn a_calm_man_goes_calmly_but_not_with_a_pistol() {
+fn a_man_with_a_pistol_goes_calmly_too_and_each_is_told_once() {
     let mut game = Match::with_player_at(HIDDEN);
     for (man, item) in [(GUARD, "ak_74m"), (MATE, "tt_33"), (FAR, "ak_74m")] {
         game.holds(man, item);
     }
-    assert_eq!(game.bots.calm_to_tell(), [(GUARD, WALKS), (FAR, WALKS)]);
+    assert_eq!(game.bots.calm_to_tell(), [(GUARD, WALKS), (MATE, WALKS), (FAR, WALKS)]);
     game.bots.tell_calm(GUARD, 400, WALKS);
     game.bots.tell_calm(FAR, 400, WALKS);
+    assert_eq!(game.bots.calm_to_tell(), [(MATE, WALKS)]);
+    game.bots.tell_calm(MATE, 400, WALKS);
     assert_eq!(game.bots.calm_to_tell(), []);
-    game.holds(FAR, "tt_33");
-    assert_eq!(game.bots.calm_to_tell(), [(FAR, None)]);
 }
 
 /// He falls 9 m behind the guard's back, to a gun that nobody hears. For his group he is at his post until the guard turns and finds him:

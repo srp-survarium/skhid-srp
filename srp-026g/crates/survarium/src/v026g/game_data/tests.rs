@@ -7,10 +7,11 @@ fn the_test_archive_is_0_26g_with_the_test_patches() {
     // 0.26g's 508, the Bandit balaclava's config of patch 15, the English
     // and Ukrainian localizations, srp's own configs (SRP_TABLES, the shop's
     // and the sets', TEST_SETS), the two battery variants' 24 each, the
-    // free-for-alls' 24 (FREE_FOR_ALL_EDITS), the missions' map (MISSION_EDITS) and clip sets (MISSION_SET_EDITS), and 0.26g's sounds' options and materials: 52
-    // presets, 128 composites, 607 collections, 4843 recordings' options and the 2 materials' files
-    // (SOUND_OPTIONS, SOUND_MATERIALS).
-    assert_eq!(data.len(), 511 + 5632 + SRP_TABLES.len() + 2 + 3 * 24 + 1 + MISSION_SET_EDITS.len());
+    // free-for-alls' 24 (FREE_FOR_ALL_EDITS), the missions' map (MISSION_EDITS) and clip sets
+    // (MISSION_SET_EDITS), and 0.26g's sounds' options and materials: 52 presets, 128 composites, 607
+    // collections, 4843 recordings' options and the 2 materials' files (SOUND_OPTIONS, SOUND_MATERIALS).
+    let mission_sets = calm_hold::CLIP_LISTS.as_flattened().len();
+    assert_eq!(data.len(), 511 + 5632 + SRP_TABLES.len() + 2 + 3 * 24 + 1 + mission_sets);
     assert!(data.file("localization/ukrainian/localization").is_some());
     assert!(
         data.file("gameplay/items/armour/mask/bandit_026.options")

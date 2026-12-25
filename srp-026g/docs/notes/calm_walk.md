@@ -78,14 +78,30 @@ A gesture, a pose that he holds, a small act: a clip each, of a list of their ow
 - **When it is over** is the rule's word (`mission_rule::Motion`), by the clip's length in the row, which the pack's maker
   measures. The next clip is taken 0.4 s before, so the last 0.4 s of a gesture have to be the calm stand already.
 
+## A man with a pistol
+
+He carries it in the right hand beside the thigh, the muzzle down and a little ahead, the left arm hanging. A pistol in
+both hands before the belt was looked at too: it reads as a man on guard.
+
+The game lays a layer on his arms while he holds a pistol (`.../<family>/player/stand/3rd_view/on_site/hands_only/idle`),
+of three kinds: that of the TT-33's family, of the revolver `magnum`'s and of the Mauser's. They differ by up to 50
+degrees a bone, so each family has a calm list, a motions' list and a fallen player's of its own
+(`content-edit/pistols-1.json`), with clips that are the long gun's in the legs and the body and, with the layer on them,
+the pistol man's in the arms (pack `pistols`, `scripts/pistols/`). The server measures and moves him by the long gun's
+numbers, which the pack builder checks.
+
+A mission's game loads all twelve lists with its world (`calm_hold::CLIP_LISTS`: the long gun's three and each
+family's) and takes a man's by the gun in his hands (`calm_hold::Clips`). Its left hand is not put on the pistol while
+he is calm, and its right forefinger lies along the frame. While a player is down the clips have both of his hands, the
+pistol's way too.
+
 ## Where the match server has him
 
 The server reckons every man of its own from his keys, tick by tick, between two worlds of the game. A calm man goes by
 the crate's metres there (`bots/body/calm.rs`), in the game's own body and in the simple one, and in the bench's
 stand-in for the game.
 
-- **A man of a mission goes calmly as long as his alarm is calm** and he holds no pistol: the clips' arms are a rifle's,
-  and with a pistol his left arm would fold back at the elbow (`Bots::calm_to_tell`). When that changes, the match
+- **A man of a mission goes calmly as long as his alarm is calm** (`Bots::calm_to_tell`). When that changes, the match
   commands his games so (`Command::Calm`, with his pace) and tells the reckoning the same for the command's last tick
   (`BodyTrack::tell_calm`), 0.35 s ahead of the clock and so before the bot decides that tick.
 - **A friend of the players goes calmly while he is at ease** (`bots/alert/ease.rs`): nobody worries him, and he and the
@@ -153,8 +169,7 @@ The game's last step puts a man's hands and fingers on the places that his weapo
   400 ms in every frame came to the same worlds.
 - **A machine gun** (RPK, the same day, in a house and on rubble): both hands on it, lowered in every step, up at an
   alarm and down again.
-- **A pistol does not go with these clips** (APS, the same day): their arms are a rifle's, his left arm folds back at the
-  elbow and the hand is gone. Whoever calls a man calm must not do it while he holds a pistol. Mending it takes a
-  lowered pose of its own and a second list.
+- **A pistol does not go with a long gun's clips** (APS, the same day): their arms are a rifle's, his left arm folds
+  back at the elbow and the hand is gone. So each family of pistols has lists and clips of its own (below).
 - **Not seen:** the list in a match with a server; shotguns and long rifles; slopes over 5 degrees, on which the game
   does not set boots to the ground.

@@ -592,24 +592,25 @@ fn with_mission_map(files: &mut BTreeMap<String, Vec<u8>>, projects: &mut BTreeM
 
 /// The clip sets of a mission's own, how its calm men walk, their motions and a fallen player's, as the content
 /// patch makes them (`docs/notes/calm_walk.md`).
-const MISSION_SET_EDITS: [&str; 3] = [
+const MISSION_SET_EDITS: [&str; 4] = [
     include_str!("../../../../scripts/content-edit/calm-walk-1.json"),
     include_str!("../../../../scripts/content-edit/motions-1.json"),
     include_str!("../../../../scripts/content-edit/downed-1.json"),
+    include_str!("../../../../scripts/content-edit/pistols-1.json"),
 ];
 
 /// `files` with the sets of [`MISSION_SET_EDITS`].
 fn with_mission_sets(files: &mut BTreeMap<String, Vec<u8>>) {
     for edits in MISSION_SET_EDITS {
-        with_clip_set(files, edits);
+        with_clip_sets(files, edits);
     }
 }
 
-/// `files` with the set that `edits` make: a copy of the rifles' with clips of its own (`<block>[<slot>]`).
-fn with_clip_set(files: &mut BTreeMap<String, Vec<u8>>, edits: &str) {
+/// `files` with the sets that `edits` make: copies of the rifles' with clips of their own (`<block>[<slot>]`).
+fn with_clip_sets(files: &mut BTreeMap<String, Vec<u8>>, edits: &str) {
     #[derive(serde::Deserialize)]
     struct Edits {
-        copy: [Copied; 1],
+        copy: Vec<Copied>,
         set_string: Vec<Set>,
     }
     #[derive(serde::Deserialize)]
@@ -625,21 +626,25 @@ fn with_clip_set(files: &mut BTreeMap<String, Vec<u8>>, edits: &str) {
         to: String,
     }
 
-    let Edits { copy: [copied], set_string } = serde_json::from_str(edits).expect("the edit list reads");
-    let mut set = ConfigValue::parse(&files[&copied.from]).expect("the rifles' set parses");
-    let ConfigValue::Named(blocks) = &mut set else { panic!("a set is a named table") };
-    for edit in set_string {
-        let (block, slot) = edit.path.strip_suffix(']').and_then(|path| path.split_once('[')).expect("a block's slot");
-        let slot: usize = slot.parse().expect("a slot");
-        let clip = blocks.iter_mut().find(|(name, _)| name == block).and_then(|(_, clips)| match clips {
-            ConfigValue::Indexed(clips) => clips.get_mut(slot),
-            _ => None,
-        });
-        let clip = clip.expect("a slot of the set");
-        assert_eq!((&edit.file, clip.as_str()), (&copied.to, Some(edit.from.as_str())), "a stale edit of {}", edit.path);
-        *clip = ConfigValue::String(edit.to);
+    let Edits { copy, set_string } = serde_json::from_str(edits).expect("the edit list reads");
+    let copied_to = |file: &str| copy.iter().any(|copied| copied.to == file);
+    assert!(set_string.iter().all(|edit| copied_to(&edit.file)), "an edit of a set that is not the list's own");
+    for copied in &copy {
+        let mut set = ConfigValue::parse(&files[&copied.from]).expect("the rifles' set parses");
+        let ConfigValue::Named(blocks) = &mut set else { panic!("a set is a named table") };
+        for edit in set_string.iter().filter(|edit| edit.file == copied.to) {
+            let (block, slot) = edit.path.strip_suffix(']').and_then(|path| path.split_once('[')).expect("a block's slot");
+            let slot: usize = slot.parse().expect("a slot");
+            let clip = blocks.iter_mut().find(|(name, _)| name == block).and_then(|(_, clips)| match clips {
+                ConfigValue::Indexed(clips) => clips.get_mut(slot),
+                _ => None,
+            });
+            let clip = clip.expect("a slot of the set");
+            assert_eq!(clip.as_str(), Some(edit.from.as_str()), "a stale edit of {}", edit.path);
+            *clip = ConfigValue::String(edit.to.clone());
+        }
+        files.insert(copied.to.clone(), set.to_bytes().expect("a config"));
     }
-    files.insert(copied.to, set.to_bytes().expect("a config"));
 }
 
 /// Free for all's maps as the content patch makes them of the live files

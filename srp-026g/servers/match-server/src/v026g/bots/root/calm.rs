@@ -10,7 +10,6 @@ use super::super::drive::STANDS_MPS;
 use super::super::kin::forward;
 use super::super::plays::sentry::Post;
 use super::super::plays::duty::Duty;
-use super::super::reflex::WeaponKind;
 use super::super::side::Part;
 use super::super::view::{MatchView, Place, PlaceView};
 use super::super::{Bot, Bots};
@@ -154,14 +153,14 @@ impl Bots {
         }
     }
 
-    /// A man of a group goes calmly as long as nothing worries them, a friend of the players while he is at ease, if he can
-    /// with his weapon.
+    /// A man of a group goes calmly as long as nothing worries them, a friend of the players while he is at ease, with a weapon
+    /// in his hands.
     fn calm_pace(&self, bot: &Bot) -> Option<CalmPace> {
         let holds = || bot.weapon(&self.features.weapons, self.sides.tuning_of(bot.scope()));
         // Who lies in wait is down behind his gun, and no calm man.
         let lies = bot.playing.duty.as_ref().is_some_and(Duty::lies_in_wait);
         let at_ease = !bot.features.alert.keeps_gun_ready && self.is_at_peace(bot) && !lies;
-        (at_ease && holds().is_some_and(suits_a_calm_man)).then(|| self.gait_of(bot))
+        (at_ease && holds().is_some()).then(|| self.gait_of(bot))
     }
 
     /// Nothing worries a man of a group or his mates; a friend of the players is at ease.
@@ -207,11 +206,6 @@ fn gait(to_go_m: Option<f32>, jogs: bool, far_m: f32) -> CalmPace {
         Some(left_m) if jogs || left_m > far_m => CalmPace::Jog,
         _ => CalmPace::Walk,
     }
-}
-
-/// The arms of the calm clips are a rifle's: with a pistol his left arm would fold back at the elbow.
-fn suits_a_calm_man(weapon: WeaponKind) -> bool {
-    weapon != WeaponKind::Pistol
 }
 
 #[cfg(test)]

@@ -8,6 +8,7 @@
 
 use calm_walk::{Clip, Doing, FORWARD, Pick, Playing, Plays, Step};
 use mission_rule::{ClipSlot, ClipSlots, Place};
+use weapon_modules::DictId;
 
 use super::context::Context;
 use super::hook::Thread;
@@ -176,6 +177,16 @@ impl Motions<'_> {
 
 /// Whether the man of `battery.carrier_tick` has a motion's clip in his tree, one that is on its way out too.
 pub fn has_a_motion(ctx: &Context<'_>, motions: Motions<'_>) -> bool {
+    in_his_tree(ctx, |plays| motions.slot_of(plays).is_some())
+}
+
+/// The same of a clip of the calm walk, by which a calm man stands or walks.
+pub fn has_a_calm_clip(ctx: &Context<'_>, calm: List<'_>) -> bool {
+    in_his_tree(ctx, |plays| clips(Doing::Stands).iter().any(|clip| calm.clip(clip.slot()) == Some(plays)))
+}
+
+/// Whether `is_it` says yes to a clip that the tree of the man of `battery.carrier_tick` has.
+fn in_his_tree(ctx: &Context<'_>, is_it: impl Fn(u32) -> bool) -> bool {
     // SAFETY: base_player::tick's live player; his tree, as in `plays`.
     unsafe {
         let tree = raw::site::battery_carrier_tick::player(ctx).and_then(|player| player.animation_tree());
@@ -183,8 +194,23 @@ pub fn has_a_motion(ctx: &Context<'_>, motions: Motions<'_>) -> bool {
         (0..read(tree.animation_count()) as usize).any(|at| {
             let animation = animations.at(at);
             let clip = animation.node().and_then(|node| node.intervals()?.at(read(animation.interval()) as usize).clip());
-            clip.is_some_and(|clip| motions.slot_of(clip.address()).is_some())
+            clip.is_some_and(|clip| is_it(clip.address()))
         })
+    }
+}
+
+/// The dictionary's id of the gun in the player's hands; none for what else he holds.
+///
+/// # Safety
+/// `player` is alive and what he holds is changed by no one meanwhile.
+pub(in crate::vostok) unsafe fn gun(player: raw::Player) -> Option<DictId> {
+    // SAFETY: the caller's; a weapon's item and its entry in the dictionary live with the weapon.
+    unsafe {
+        let held = player.held_item()?;
+        if ![raw::image::WEAPON_VTABLE, raw::image::WEAPON_CORE_VTABLE].contains(&read(held.vtable())) {
+            return None;
+        }
+        DictId::new(read(held.weapon().item().entry()?.dict_id()))
     }
 }
 
@@ -198,6 +224,7 @@ pub struct Picked<'t> {
     pair: raw::ClipPair,
     doing: Doing,
     place: Place,
+    gun: Option<DictId>,
     thread: &'t Thread,
 }
 
@@ -251,7 +278,7 @@ impl<'t> Picked<'t> {
                 return None;
             }
             let player = state.player()?;
-            Some(Picked { player, pair, doing, place: Place::new(read(player.place()))?, thread })
+            Some(Picked { player, pair, doing, place: Place::new(read(player.place()))?, gun: gun(player), thread })
         }
     }
 
@@ -261,6 +288,10 @@ impl<'t> Picked<'t> {
 
     pub fn place(&self) -> Place {
         self.place
+    }
+
+    pub fn gun(&self) -> Option<DictId> {
+        self.gun
     }
 
     /// By his keys alone: how fast he goes is the rule's to say.
@@ -314,24 +345,25 @@ pub struct Request {
 }
 
 impl Request {
-    /// At `calm_walk.stand_request`; none for a clip that is not the list's.
-    pub fn standing(ctx: &Context<'_>, calm: List<'_>) -> Option<Request> {
+    /// At `calm_walk.stand_request`; none for a clip that is not one of `calm`'s lists.
+    pub fn standing<'t>(ctx: &Context<'_>, calm: impl IntoIterator<Item = List<'t>>) -> Option<Request> {
         // SAFETY: the site's EDI, the filled request.
         unsafe { Request::of(raw::site::calm_walk_stand_request::parameters(ctx)?, calm) }
     }
 
     /// At `calm_walk.run_request`, the same.
-    pub fn walking(ctx: &Context<'_>, calm: List<'_>) -> Option<Request> {
+    pub fn walking<'t>(ctx: &Context<'_>, calm: impl IntoIterator<Item = List<'t>>) -> Option<Request> {
         // SAFETY: as `standing`.
         unsafe { Request::of(raw::site::calm_walk_run_request::parameters(ctx)?, calm) }
     }
 
     /// # Safety
     /// `parameters` are a live request's, its pieces made.
-    unsafe fn of(parameters: raw::LexemeParameters, calm: List<'_>) -> Option<Request> {
+    unsafe fn of<'t>(parameters: raw::LexemeParameters, calm: impl IntoIterator<Item = List<'t>>) -> Option<Request> {
         // SAFETY: the caller's; a clip has a piece at least.
         let plays = unsafe { parameters.intervals()?.at(0).clip()?.address() };
-        let clip = clips(Doing::Stands).into_iter().find(|clip| calm.clip(clip.slot()) == Some(plays))?;
+        let of = |list: List<'t>| clips(Doing::Stands).into_iter().find(|clip| list.clip(clip.slot()) == Some(plays));
+        let clip = calm.into_iter().find_map(of)?;
         Some(Request { parameters, clip })
     }
 
@@ -369,6 +401,7 @@ pub struct Ticked {
     place: Place,
     doing: Doing,
     time: GameTime,
+    gun: Option<DictId>,
     /// His weapon's clip set.
     own: Option<raw::LocomotionClips>,
     at_rest: bool,
@@ -401,7 +434,8 @@ impl Ticked {
                 _ => return None,
             };
             let at_rest = read(weapon.state()?.id()) == IDLE && read(weapon.aimed()) == 0;
-            Some(Ticked { player, place: Place::new(read(player.place()))?, doing, time, own: animations.clips(), at_rest })
+            let (place, own) = (Place::new(read(player.place()))?, animations.clips());
+            Some(Ticked { player, place, doing, time, gun: gun(player), own, at_rest })
         }
     }
 
@@ -416,6 +450,10 @@ impl Ticked {
 
     pub fn time(&self) -> GameTime {
         self.time
+    }
+
+    pub fn gun(&self) -> Option<DictId> {
+        self.gun
     }
 
     /// What he plays before this tick; `doing` is [`Self::doing`] at his pace, `motion` as in [`plays`].

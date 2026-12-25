@@ -101,7 +101,7 @@ fn seen_at(thread: &Thread, player: &Player<'_>) -> Option<Playing> {
     let act = act_in_time(thread, place, now)?;
     let has_taken_him = mission_rule::began(thread, place).is_none_or(|began| now.0.wrapping_sub(began) >= BLEND_MS);
     let plays = |motions: Motions<'_>| motions.is_played_by(player);
-    (has_taken_him && calm_clips::lists(thread).is_some_and(|lists| plays(lists.motions))).then_some(act)
+    (has_taken_him && calm_clips::every_kind(thread).is_some_and(|kinds| kinds.iter().any(|lists| plays(lists.motions)))).then_some(act)
 }
 
 /// Whether `player`'s gun is not to be seen.
