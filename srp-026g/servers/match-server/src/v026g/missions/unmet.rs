@@ -265,6 +265,7 @@ fn in_step(mission: &Mission, step: &Step) -> Option<&'static str> {
         | Step::Objective { .. }
         | Step::CutRadio(_)
         | Step::Treat { .. }
+        | Step::Relation { .. }
         | Step::Track { .. }
         | Step::Encounter(_) => return None,
     };

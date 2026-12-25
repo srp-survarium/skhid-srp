@@ -3,6 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
 
+use mission::cast::Changed;
 use mission::story::Treats;
 use mission::words::TaskVerb;
 use mission::{Name, Text};
@@ -41,6 +42,8 @@ pub struct State {
     pub end: Option<End>,
     /// What steps have said of how enemies treat friends of the players, by character.
     pub(super) treats: BTreeMap<Name, Treats>,
+    /// How sides stand to each other where steps have changed it.
+    pub(super) relations: Changed,
     /// The sites whose radio is dead.
     pub(super) cut_radios: BTreeSet<Name>,
     /// By group, the encounter that it fights by.
@@ -89,6 +92,7 @@ impl State {
             lives: self.lives.clone(),
             end: self.end.clone(),
             treats: self.treats.clone(),
+            relations: self.relations.clone(),
             cut_radios: self.cut_radios.clone(),
             encounters: self.encounters.clone(),
             shaken: self.shaken.clone(),

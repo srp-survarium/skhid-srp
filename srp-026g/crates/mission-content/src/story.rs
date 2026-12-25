@@ -310,6 +310,13 @@ fn step(reader: &mut Reader, line: Given) -> Option<Step> {
             group: line.one("at"),
         },
         StepKind::Release => Step::Deed(Deed::Release(reader.one(line, "w"))),
+        StepKind::Relation => {
+            let sides: [Name; 2] = [line.one("a"), line.one("b")];
+            if sides[0] == sides[1] {
+                reader.fault(Fault::new(line.node.line, Unfit::RelationToItself));
+            }
+            Step::Relation { sides, to: line.one("kind") }
+        }
         StepKind::Treat => Step::Treat {
             who: line.one("c"),
             treats: Treats {
@@ -332,7 +339,6 @@ fn step(reader: &mut Reader, line: Given) -> Option<Step> {
         | StepKind::Spring
         | StepKind::Pastime
         | StepKind::PastimeFree
-        | StepKind::Relation
         | StepKind::Play
         | StepKind::Show
         | StepKind::Pose

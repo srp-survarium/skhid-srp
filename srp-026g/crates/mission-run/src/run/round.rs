@@ -2,6 +2,7 @@
 
 use std::time::Duration;
 
+use mission::cast::Cast;
 use mission::condition::{Condition, Reading};
 use mission::story::{Deed, Event, Fires, Happening, Objective, Step};
 use mission::words::{OnOff, TaskVerb};
@@ -439,6 +440,9 @@ impl<'a> Playing<'a> {
                 if self.state.cut_radios.insert(site.clone()) {
                     self.note(at, Noted::RadioCut(site.clone()));
                 }
+            }
+            Step::Relation { sides: [one, other], to } => {
+                self.state.relations.insert(Cast::pair(one, other), *to);
             }
             Step::Treat { who, treats } => {
                 let told = self.state.treats.entry(who.clone()).or_default();

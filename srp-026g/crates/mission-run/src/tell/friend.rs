@@ -16,7 +16,7 @@ fn row<'a>(does: &Does, moment: Moment<'a>) -> Option<(&'a BarkRule, Repeated)> 
     let man = mission.cast.men().into_iter().nth(does.man)?;
     let side = &mission.cast.groups[man.group].side;
     let players = &mission.cast.players;
-    if side != players && mission.cast.relation(players, side) != Relation::Allied {
+    if side != players && moment.run.relation(players, side) != Relation::Allied {
         return None;
     }
     let is_his = |rule: &&BarkRule| rule.event == does.what && rule.by == SaidBy::Friend;

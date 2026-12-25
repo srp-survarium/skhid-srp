@@ -1,5 +1,6 @@
 use std::time::Duration;
 
+use mission::cast::Changed;
 use mission::condition::Reading;
 use mission::map::Position;
 use mission::story::Happening;
@@ -89,6 +90,7 @@ impl Match {
             counts_on: &|man| counted[man],
             done: &self.done,
             things: &self.things,
+            relations: &Changed::new(),
         };
         let look = self.observer.look(&self.mission, at, &reckoning);
         asks(&look)

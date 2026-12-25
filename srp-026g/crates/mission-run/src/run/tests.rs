@@ -1,8 +1,9 @@
 use std::time::Duration;
 
+use mission::condition::Condition;
 use mission::story::{Deed, Happening, Step, Treats};
 use mission::cast::People;
-use mission::words::Alert;
+use mission::words::{Alert, Relation};
 use mission::{DeadEnd, Played, Seconds, Speaker, Spot, Text};
 
 use super::super::meadow::{self, Bell, Meadow, Play, drawn, name};
@@ -1239,4 +1240,18 @@ fn what_treat_steps_say_adds_up() {
     let told = Treats { unnoticed: Some(true), chosen_last: Some(false) };
     assert_eq!(play.run.treats()[&name("baker")], told);
     assert_eq!(play.run.state().as_kept(Duration::ZERO, None).treats[&name("baker")], told);
+}
+
+#[test]
+fn a_relation_step_holds_at_once_either_way_round_and_a_checkpoint_keeps_it() {
+    let mut play = Play::of(&Bell { stages: &[("ring", "")], ..Bell::default() });
+    let [locals, guests] = ["locals", "guests"].map(name);
+    assert_eq!(play.run.relation(&locals, &guests), Relation::Hostile);
+    let steps = [Step::Relation { sides: [locals.clone(), guests.clone()], to: Relation::Allied }];
+    let Play { run, world, .. } = &mut play;
+    run.take(&steps, Duration::from_secs(1), world);
+    assert_eq!(run.relation(&guests, &locals), Relation::Allied);
+    let asked = Condition::Relation { sides: [guests, locals], is: Relation::Allied };
+    assert!(run.holds(&asked, world), "the match does not show it yet");
+    assert_eq!(run.state().as_kept(Duration::ZERO, None).relations.len(), 1);
 }

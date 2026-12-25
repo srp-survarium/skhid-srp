@@ -55,7 +55,9 @@ use std::fmt;
 use std::sync::Arc;
 use std::time::Duration;
 
+use mission::cast::Changed;
 use mission::condition::Condition;
+use mission::words::Relation;
 use mission::story::{Order, Step, Tally, Treats};
 use mission::{Drawn, Name, Seconds, Spot};
 
@@ -99,6 +101,7 @@ impl Run {
             thrown: BTreeSet::new(),
             pulled: BTreeMap::new(),
             treats: BTreeMap::new(),
+            relations: BTreeMap::new(),
             end: None,
             cut_radios: BTreeSet::new(),
             encounters: BTreeMap::new(),
@@ -187,12 +190,22 @@ impl Run {
         &self.state
     }
 
-    /// [`Mission::corpses_in`] the present stage.
+    /// How sides stand to each other where steps have changed it.
+    pub fn relations(&self) -> &Changed {
+        &self.state.relations
+    }
+
+    /// How these two sides stand to each other now.
+    pub fn relation(&self, one: &Name, other: &Name) -> Relation {
+        self.mission.cast.relation_since(&self.state.relations, one, other)
+    }
+
     /// How steps have said so far that enemies treat friends of the players.
     pub fn treats(&self) -> &BTreeMap<Name, Treats> {
         &self.state.treats
     }
 
+    /// [`Mission::corpses_in`] the present stage.
     pub fn corpses_fade(&self) -> Option<Seconds> {
         self.mission.corpses_in(&self.state.stage)
     }

@@ -5,7 +5,7 @@ use mission::story::{
     Treats,
     Deed, Event, Fires, Goal, Happening, Led, Objective, Order, Rule, Stage, Step, Tally, Trail,
 };
-use mission::words::{How, HumanEvent, TaskVerb};
+use mission::words::{How, HumanEvent, Relation, TaskVerb};
 use mission::{
     Arrival, Company, Metres, Name, Played, Seconds, Speaker, Spot, Text, Whereabouts, Who,
 };
@@ -719,6 +719,17 @@ fn a_treat_step_says_how_enemies_treat_a_friend() {
     *stage = stage.replace("        win\n", "        treat porter unnoticed=#false\n");
     let stages = compiled(&texts, stages).unwrap();
     let step = Step::Treat { who: name("porter"), treats: Treats { unnoticed: Some(false), chosen_last: None } };
+    let rules = stages.values().flat_map(|stage| &stage.rules);
+    assert_eq!(rules.filter(|rule| rule.steps.contains(&step)).count(), 1);
+}
+
+#[test]
+fn a_relation_step_changes_how_two_sides_stand() {
+    let mut texts = texts();
+    let stage = texts.get_mut("first/stages/crossing.kdl").unwrap();
+    *stage = stage.replace("        win\n", "        relation guards locals neutral\n");
+    let stages = compiled(&texts, stages).unwrap();
+    let step = Step::Relation { sides: [name("guards"), name("locals")], to: Relation::Neutral };
     let rules = stages.values().flat_map(|stage| &stage.rules);
     assert_eq!(rules.filter(|rule| rule.steps.contains(&step)).count(), 1);
 }

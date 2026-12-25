@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::condition::{Condition, Quantity};
 use crate::names::{Asks, NameKind, all};
-use crate::words::{How, HumanEvent, OnOff, TaskVerb};
+use crate::words::{How, HumanEvent, OnOff, Relation, TaskVerb};
 use crate::{Arrival, Metres, Mission, Name, Played, Seconds, Speaker, Spot, Text, Whereabouts, Who};
 
 /// Something that is asked of the players.
@@ -277,6 +277,8 @@ pub enum Step {
     Treat { who: Name, treats: Treats },
     /// Its group fights by this list from now on, in place of any other.
     Encounter(Name),
+    /// How these two sides stand to each other from now on.
+    Relation { sides: [Name; 2], to: Relation },
     /// The run is kept here for a restart, and from now on the players begin at this respawn group.
     Checkpoint {
         name: Name,
@@ -560,6 +562,7 @@ impl Asks for Step {
             Step::Track { track, to: _ } => each(NameKind::Track, track),
             Step::Fail(why) => why.asks(each),
             Step::Treat { who, treats: _ } => each(NameKind::Character, who),
+            Step::Relation { sides, to: _ } => all(NameKind::Side, sides, each),
             Step::Deed(deed) => deed.asks(each),
             Step::If {
                 only_if,

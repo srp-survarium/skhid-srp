@@ -11,6 +11,7 @@ mod tests;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+use mission::cast::Changed;
 use mission::story::{Deed, Happening, Treats};
 use mission::{Drawn, Name, Played, Seconds, Speaker};
 
@@ -126,12 +127,17 @@ impl InPlay {
         }
     }
 
-    /// [`Run::corpses_fade`].
+    /// [`Run::relations`].
+    pub fn relations(&self) -> &Changed {
+        self.run.relations()
+    }
+
     /// [`Run::treats`].
     pub fn treats(&self) -> &BTreeMap<Name, Treats> {
         self.run.treats()
     }
 
+    /// [`Run::corpses_fade`].
     pub fn corpses_fade(&self) -> Option<Seconds> {
         self.run.corpses_fade()
     }

@@ -7,6 +7,7 @@ use std::time::Duration;
 use mission::condition::Reading;
 use mission::map::Position;
 use mission::story::Happening;
+use mission::cast::Changed;
 use mission::words::{Alarm, Alert, Bark, Relation};
 use mission::{Company, Member, Mission, Name, Who};
 
@@ -65,6 +66,8 @@ pub struct Reckoning<'a> {
     /// The things that they have wrecked a part of since the last look.
     pub wrecked: &'a [Name],
     pub things: &'a Things,
+    /// How sides stand to each other where the story's steps have changed it.
+    pub relations: &'a Changed,
 }
 
 /// What is kept of a match between two looks at it.
@@ -90,7 +93,7 @@ impl Observer {
 
     /// The match at this time of the story.
     pub fn look<'m>(&mut self, mission: &'m Mission, at: Duration, reckoning: &Reckoning<'m>) -> Look<'m> {
-        let Reckoning { places, reckoned, presence, friends, watch, counts_on, done, wrecked, things } = *reckoning;
+        let Reckoning { places, reckoned, presence, friends, watch, counts_on, done, wrecked, things, relations } = *reckoning;
         let there = |place: usize| reckoned.get(place).copied().unwrap_or(Reckoned::Empty);
         let men: Vec<Somebody> = (places.of_men().enumerate())
             .map(|(man, place)| Somebody {
@@ -207,6 +210,7 @@ impl Observer {
             counted_on: (0..cast.len()).map(counts_on).collect(),
             places,
             things,
+            relations,
             done: done.iter().filter_map(does).collect(),
             wrecked: wrecked.to_vec(),
             characters: characters.collect(),
@@ -252,6 +256,7 @@ pub struct Look<'m> {
     groups_call: Vec<Happening>,
     places: &'m MenInPlaces,
     things: &'m Things,
+    relations: &'m Changed,
     done: Vec<Does>,
     wrecked: Vec<Name>,
     crowd: Crowd<'m>,
@@ -368,7 +373,7 @@ impl World for Look<'_> {
 
     fn relation(&self, sides: &[Name; 2]) -> Relation {
         let [one, other] = sides;
-        self.crowd.mission.cast.relation(one, other)
+        self.crowd.mission.cast.relation_since(self.relations, one, other)
     }
 
     fn answer(&self, _: &Name) -> Option<Name> {

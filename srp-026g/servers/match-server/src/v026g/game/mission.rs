@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use ::mission::cast::Man;
+use ::mission::cast::{Changed, Man};
 use ::mission::words::{Alert, Bark};
 use ::mission::map::Position;
 use ::mission::story::{Order, Treats};
@@ -77,6 +77,8 @@ pub(super) struct People {
     sight: Sight,
     /// What the story's steps have said of how enemies treat friends of the players.
     treats: BTreeMap<Name, Treats>,
+    /// How sides stand to each other where the story's steps have changed it.
+    relations: Changed,
 }
 
 /// How it stands with the people at a moment of their mission: all that is the mission's own of it. Which places they have, what their
@@ -229,6 +231,7 @@ impl People {
             medkits: BTreeSet::new(),
             sight: Sight::of(settings.maps.clone(), pvb::bot_project(formed.played.map()), formed.match_id),
             treats: BTreeMap::new(),
+            relations: Changed::new(),
         }
     }
 
@@ -842,6 +845,19 @@ impl Game {
             people.treats = told.clone();
             if let Some(walkers) = game.walkers.as_mut() {
                 people.treats_them(walkers);
+            }
+        });
+    }
+
+    /// The bots' sides stand to each other as the story's steps have left them.
+    pub(super) fn stands_anew(&mut self, changed: &Changed) {
+        self.with_people(|game, people| {
+            if people.relations == *changed {
+                return;
+            }
+            people.relations = changed.clone();
+            if let Some(walkers) = game.walkers.as_mut() {
+                walkers.bots.set_relations(bots::relations(&people.mission.cast, changed));
             }
         });
     }

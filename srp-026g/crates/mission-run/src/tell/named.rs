@@ -13,7 +13,7 @@ pub(super) fn named_line(moment: Moment) -> String {
     let mut places: Vec<usize> = cast
         .men()
         .into_iter()
-        .filter(|man| cast.relation(&cast.players, &cast.groups[man.group].side) == Relation::Allied)
+        .filter(|man| moment.run.relation(&cast.players, &cast.groups[man.group].side) == Relation::Allied)
         .filter_map(|man| moment.around.place_of(&man.character?.name))
         .collect();
     places.sort_unstable();

@@ -50,6 +50,7 @@ use std::sync::mpsc::{Receiver, TryRecvError};
 
 use mapdata::{Vec3, World};
 use ::mission::Drawn;
+use ::mission::cast::Changed;
 use session::v026g::match_kind::ServerPlaces;
 use survarium::v026g::arms_race::{Gun as RungGun, Ladder};
 use survarium::v026g::match_msgs::snapshot::{Battery, Decoded};
@@ -327,7 +328,7 @@ impl Walkers {
         let (scopes, later, relations) = match &formed.beyond {
             Beyond::Mission { drawn, men_at_start: men, .. } => {
                 let groups = missions::bots::groups(&drawn.cast).into_iter().map(|group| missions::bots::scope_of(&drawn.cast, group));
-                let relations = missions::bots::relations(&drawn.cast, men, &sides);
+                let relations = missions::bots::relations(&drawn.cast, &Changed::new());
                 (missions::bots::scopes(&drawn.cast, men, &sides), groups.collect(), relations)
             }
             Beyond::Plain | Beyond::Range(_) => (sides.into_iter().map(Scope::whole).collect(), Vec::new(), Relations::default()),

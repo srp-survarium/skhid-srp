@@ -2,6 +2,7 @@
 
 use std::time::Duration;
 
+use mission::cast::Cast;
 use mission::condition::{Condition, Level, Quantity, Reading};
 use mission::story::{Fires, Happening};
 use mission::words::{Alarm, Alert, Relation};
@@ -87,7 +88,11 @@ impl Asked<'_> {
                 let alarm = |group: &Name| self.world.alarm(group);
                 is.holds(Some(alarm(group).cmp(&of(level, alarm))))
             }
-            Condition::Relation { sides, is } => self.world.relation(sides) == *is,
+            Condition::Relation { sides: [one, other], is } => {
+                // What a step of this very round has changed the match does not show yet.
+                let changed = self.state.relations.get(&Cast::pair(one, other)).copied();
+                changed.unwrap_or_else(|| self.world.relation(&[one.clone(), other.clone()])) == *is
+            }
             Condition::Drawn { variant, option } => self.mission.has(variant, option),
             Condition::Answered { question, answer } => self.world.answer(question) == *answer,
             Condition::Difficulty(level) => self.mission.level() == level,

@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use mapdata::Vec3;
-use mission::cast::{Cast, Routine};
+use mission::cast::{Cast, Changed, Routine};
 use mission::encounter::Task;
 use mission::map::{Leg, Map, Position, Post, PostPlace, Route, Stop};
 use mission::shared::{Difficulty, Fight, Profile, Skill};
@@ -36,8 +36,13 @@ pub(crate) fn scopes(cast: &Cast, places: &MenInPlaces, sides: &[Side]) -> Vec<S
 /// Whose knowledge the men of this group share.
 pub(crate) fn scope_of(cast: &Cast, group: &Name) -> Scope {
     let number = cast.groups.keys().position(|name| name == group).and_then(|number| u8::try_from(number).ok());
-    let side = mission_rule::Side::new(cast.side_number(&cast.groups[group].side)).expect("a mission has no more sides than its rule");
-    Scope::of(Side::of_party(side), Part::Group(number.expect("one of the cast's groups, and they are few")))
+    Scope::of(side_of(cast, &cast.groups[group].side), Part::Group(number.expect("one of the cast's groups, and they are few")))
+}
+
+/// The side of the match that this side of the mission is.
+fn side_of(cast: &Cast, side: &Name) -> Side {
+    let number = mission_rule::Side::new(cast.side_number(side)).expect("a mission has no more sides than its rule");
+    Side::of_party(number)
 }
 
 /// Every group of which somebody is in the match, now or later.
@@ -57,16 +62,12 @@ pub(crate) fn bells(mission: &Mission) -> Vec<(Scope, Vec3)> {
     groups(&mission.cast).into_iter().filter_map(hangs).collect()
 }
 
-/// How the sides of a mission stand to each other as it begins. `sides`: as for [`scopes`].
-pub(crate) fn relations(cast: &Cast, places: &MenInPlaces, sides: &[Side]) -> Relations {
-    let men = cast.men();
-    let players = places.players().map(|place| (&cast.players, sides[place]));
-    let people = men.iter().zip(places.of_men()).filter_map(|(man, place)| Some((&cast.groups[man.group].side, sides[place?])));
-    let named: BTreeMap<&Name, Side> = players.chain(people).collect();
+/// How the sides of a mission stand to each other, where `changed` by its steps and else as it begins.
+pub(crate) fn relations(cast: &Cast, changed: &Changed) -> Relations {
     let those = |relation: Relation| {
-        let pairs = named.iter().flat_map(|one| named.iter().map(move |other| [one, other]));
-        let are_so = pairs.filter(move |[(one, _), (other, _)]| one < other && cast.relation(one, other) == relation);
-        are_so.map(|pair| pair.map(|(_, &side)| side))
+        let pairs = cast.sides.iter().flat_map(|one| cast.sides.iter().map(move |other| [one, other]));
+        let are_so = pairs.filter(move |[one, other]| one < other && cast.relation_since(changed, one, other) == relation);
+        are_so.map(|pair| pair.map(|side| side_of(cast, side)))
     };
     Relations::with_peace_between(those(Relation::Neutral)).with_allies(those(Relation::Allied))
 }
@@ -463,7 +464,7 @@ mod tests {
     fn two_sides_are_foes_unless_the_mission_says_otherwise() {
         let mut cast = with_a_herd(1).cast;
         let [locals, millers] = [0, 1].map(Side::party);
-        let relations = |cast: &Cast| relations(cast, &MenInPlaces::behind(2, cast), &sides(cast));
+        let relations = |cast: &Cast| relations(cast, &Changed::new());
         let are_foes = |cast: &Cast| relations(cast).foes(locals, millers);
         for (relation, foes, allies) in [(Relation::Hostile, true, false), (Relation::Neutral, false, false), (Relation::Allied, false, true)] {
             cast.relations[0].relation = relation;
@@ -472,6 +473,9 @@ mod tests {
         }
         cast.relations.clear();
         assert!(are_foes(&cast), "two of whom it says nothing");
+        let [one, other] = ["locals", "millers"].map(|side| Name::new(side).unwrap());
+        let truce = Changed::from([(Cast::pair(&one, &other), Relation::Neutral)]);
+        assert!(!super::relations(&cast, &truce).foes(locals, millers), "a step has made a truce");
     }
 
     /// The lodge has a door at the bridge, a fire at the log and a bed inside, and no post for a fourth. The fire's has nothing to
