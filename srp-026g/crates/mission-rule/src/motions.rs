@@ -184,6 +184,16 @@ impl HandThing {
     }
 }
 
+/// When a free left hand is off the weapon. Each of the two ways takes [`HAND_EASE_MS`].
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct HandTimes {
+    /// It sets off this many ms after the motion began.
+    pub leaves: u16,
+    /// It is on the weapon again this many ms into the motion's last clip. None: a standing man's is there when that
+    /// clip gives way; a crouched man's is left to the game's own pick, which takes him then.
+    pub back: Option<NonZeroU16>,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Played {
     Once(Part),

@@ -838,11 +838,11 @@ fn a_thing_passes_from_one_hand_to_the_other_at_one_moment() {
         assert_eq!(Motion::decode(row.encode()), Some(row));
     }
     // A span that ends before it begins, and a span or a grip without a thing.
-    let [what, main, into, a, b, out, ..] = gives.encode();
-    assert_eq!(Motion::decode([what, main, into, a, b, out, 25, 25]), None);
+    let [what, main, into, a, b, out, _, _, e, f, g, h] = gives.encode();
+    assert_eq!(Motion::decode([what, main, into, a, b, out, 25, 25, e, f, g, h]), None);
     let [none, ..] = Motion { thing: None, ..gives }.encode();
-    assert_eq!(Motion::decode([none, main, into, a, b, out, 8, 25]), None);
-    assert_eq!(Motion::decode([none, main, into, a, b, out, 0, 0]), None);
+    assert_eq!(Motion::decode([none, main, into, a, b, out, 8, 25, e, f, g, h]), None);
+    assert_eq!(Motion::decode([none, main, into, a, b, out, 0, 0, e, f, g, h]), None);
 }
 
 #[test]
@@ -1049,7 +1049,7 @@ fn the_work_of_hands_is_played_by_any_man_calm_or_not_until_he_ends_it_or_cannot
         send(&mut state, 2, work(at, HELD));
         assert!(state.has(work(at, HELD)) && !state.has(work(at, None)));
         assert!(state.job(everybody(), place(at), 100).is_some());
-        assert_eq!(state.motion(everybody(), place(at), 100), None, "not a calm man's motion");
+        assert_eq!(state.motion(everybody(), place(at), 100, 0), None, "not a calm man's motion");
     }
     assert_eq!(state.began(place(0)), Some(0));
     assert_eq!(through_the_world(&state), state);
