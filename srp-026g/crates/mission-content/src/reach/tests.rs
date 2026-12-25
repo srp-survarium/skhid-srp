@@ -11,6 +11,8 @@ struct Map {
     with_a_way: usize,
     /// The numbers of the floors that are in a fire.
     fires: &'static [usize],
+    /// Level plates, as wide as a table: the middle of each. Under all is the ground, at the height 0.
+    tables: &'static [[f64; 3]],
 }
 
 /// Under the two points of the small mission.
@@ -18,6 +20,7 @@ const MEADOW: Map = Map {
     floors: &[[0.0, 0.0, 0.0], [5.0, 0.0, 0.0]],
     with_a_way: 2,
     fires: &[],
+    tables: &[],
 };
 
 const POINTS: &str = "maps/meadow/points.kdl";
@@ -38,6 +41,22 @@ impl Floors for Map {
 
     fn hurts(&self, place: Position) -> bool {
         self.is_among(self.fires, place)
+    }
+
+    fn meets(&self, from: Position, to: Position) -> Option<Position> {
+        const HALF: f64 = 0.4;
+        // How much of the line lies before a plate at this height, and where it comes to it.
+        let comes_to = |height: f64| {
+            let part = (height - from.y) / (to.y - from.y);
+            let along = |from: f64, to: f64| from + (to - from) * part;
+            let at = Position { x: along(from.x, to.x), y: height, z: along(from.z, to.z) };
+            (0.0..=1.0).contains(&part).then_some((part, at))
+        };
+        let tables = self.tables.iter().filter_map(|&[x, y, z]| {
+            comes_to(y).filter(|(_, at)| (at.x - x).abs() <= HALF && (at.z - z).abs() <= HALF)
+        });
+        let met = tables.chain(comes_to(0.0)).min_by(|(one, _), (other, _)| one.total_cmp(other));
+        met.map(|(_, at)| at)
     }
 }
 
@@ -113,6 +132,34 @@ fn a_man_does_not_stay_in_a_fire() {
     assert_eq!(told(&stays, &MEADOW), [""; 0]);
     let hurts = "maps/meadow/points.kdl:4: a man stays at 'bridge', and what is there hurts him";
     assert_eq!(told(&stays, &in_a_fire), [hurts]);
+}
+
+/// The desk stands a metre from the floor where a player comes to it.
+#[test]
+fn a_player_lays_a_hand_on_something_that_he_sees_and_not_on_the_ground_beside_it() {
+    let stage = "first/stages/crossing.kdl";
+    let at_a_desk = |place: &str| {
+        let takes = "stage crossing {\n    on use=desk prompt=\"Take it\" {\n        win\n    }\n";
+        let mut texts = with(stage, "stage crossing {\n", takes);
+        texts.get_mut(POINTS).unwrap().push_str(&format!("point desk {place}\n"));
+        told(&texts, &Map { tables: &[[6.0, 0.9, 0.0]], ..MEADOW })
+    };
+    let nothing = "maps/meadow/points.kdl:9: a player lays a hand on 'desk', and whoever stands before it sees nothing there but the ground: put the point on the thing itself, or say on-ground=#true if it lies there on purpose";
+    assert_eq!(at_a_desk("x=5.9 y=0.95 z=0"), [""; 0]);
+    assert_eq!(at_a_desk("x=5 y=0 z=0.9"), [nothing], "on the ground beside it");
+    assert_eq!(at_a_desk("x=5 y=1.2 z=0.9"), [nothing], "in the air beside it");
+    assert_eq!(at_a_desk("x=6 y=0 z=0"), [nothing], "under it");
+    assert_eq!(at_a_desk("x=5 y=0 z=0.9 on-ground=#true"), [""; 0], "a hatch");
+}
+
+/// From the step he looks down at ground that is not the height of his own floor.
+#[test]
+fn the_ground_beside_a_step_is_ground() {
+    let takes = "stage crossing {\n    on use=bridge prompt=\"Take it\" {\n        win\n    }\n";
+    let texts = with("first/stages/crossing.kdl", "stage crossing {\n", takes);
+    let with_a_step = Map { floors: &[[0.0, 0.0, 0.0], [5.0, 0.0, 0.0], [5.0, 0.6, 0.9]], with_a_way: 3, ..MEADOW };
+    let nothing = "maps/meadow/points.kdl:4: a player lays a hand on 'bridge', and whoever stands before it sees nothing there but the ground: put the point on the thing itself, or say on-ground=#true if it lies there on purpose";
+    assert_eq!(told(&texts, &with_a_step), [nothing]);
 }
 
 #[test]

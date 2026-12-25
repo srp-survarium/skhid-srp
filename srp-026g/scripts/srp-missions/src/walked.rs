@@ -1,19 +1,20 @@
-//! The map as the server's bots know it: the floors that they walk on, the ways between them, and what hurts.
+//! The map as the server's bots know it: the floors that they walk on, the ways between them, what hurts, and what stops a look.
 
 use std::fmt;
 use std::path::{Path, PathBuf};
 
 use mapdata::grid::STANDING_JUMP_M;
 use mapdata::project::{MapData, Zone};
-use mapdata::{Body, DistanceMap, Error, NodeId, Vec3, WalkGrid};
+use mapdata::{Body, DistanceMap, Error, NodeId, RayTree, Vec3, WalkGrid};
 use mission::map::Position;
 use mission_content::Floors;
 
-/// A walk grid, with every way that leads from one of its floors, and the zones of its map.
+/// A walk grid, with every way that leads from one of its floors, and the zones and the solid things of its map.
 pub struct Walked {
     grid: WalkGrid,
     ways: DistanceMap,
     zones: Vec<Zone>,
+    solid: RayTree,
 }
 
 /// Why there is no grid to ask.
@@ -24,29 +25,31 @@ pub enum NoGrid {
     Unreadable(Error),
     /// The grid in this file has no floor.
     NoFloor(PathBuf),
+    /// The map in this file is not the mission's.
+    OtherMap { file: PathBuf, holds: String, wanted: String },
 }
 
 impl Walked {
-    /// The grid in a `file` of the bots' maps, with the ways from the floor that is nearest to `start`, and the zones of the `map` that it was
-    /// built of.
-    pub fn read(file: &Path, map: &Path, start: Position) -> Result<Walked, NoGrid> {
+    /// The grid in a `file` of the bots' maps, with the ways from the floor that is nearest to `start`, and what else is asked of the map
+    /// that it was built of: its file, and the project that has to be in it.
+    pub fn read(file: &Path, (map_file, project): (&Path, &str), start: Position) -> Result<Walked, NoGrid> {
         let key = key(file).ok_or_else(|| NoGrid::Name(file.to_owned()))?;
         let grid = WalkGrid::read(file, key, body()).map_err(NoGrid::Unreadable)?;
         let first = nearest(&grid, start, |_| true);
         let first = first.ok_or_else(|| NoGrid::NoFloor(file.to_owned()))?;
         let ways = grid.distances_from(&[first]);
-        let zones = MapData::read(map).map_err(NoGrid::Unreadable)?.zones;
-        Ok(Walked { grid, ways, zones })
+        let map = MapData::read(map_file).map_err(NoGrid::Unreadable)?;
+        if map.project != project {
+            let (file, wanted) = (map_file.to_owned(), project.to_owned());
+            return Err(NoGrid::OtherMap { file, holds: map.project, wanted });
+        }
+        let solid = RayTree::build(&map.bullet_triangles());
+        Ok(Walked { grid, ways, zones: map.zones, solid })
     }
 
     fn place(&self, floor: Option<NodeId>) -> Position {
         let floor = floor.unwrap_or_else(|| panic!("a grid without floors was read"));
-        let Vec3 { x, y, z } = self.grid.position(floor);
-        Position {
-            x: x.into(),
-            y: y.into(),
-            z: z.into(),
-        }
+        place(self.grid.position(floor))
     }
 }
 
@@ -68,6 +71,22 @@ impl Floors for Walked {
     fn hurts(&self, place: Position) -> bool {
         let touches = |zone: &Zone| zone.shapes.iter().any(|shape| shape.distance(vector(place)) <= body().radius);
         self.zones.iter().any(|zone| zone.damage.is_some() && touches(zone))
+    }
+
+    fn meets(&self, from: Position, to: Position) -> Option<Position> {
+        let (from, way) = (vector(from), vector(to) - vector(from));
+        let far = way.length();
+        let ahead = way * far.recip();
+        let met = self.solid.ray_cast(from, ahead, far)?;
+        Some(place(from + ahead * met))
+    }
+}
+
+fn place(Vec3 { x, y, z }: Vec3) -> Position {
+    Position {
+        x: x.into(),
+        y: y.into(),
+        z: z.into(),
     }
 }
 
@@ -109,6 +128,9 @@ impl fmt::Display for NoGrid {
             ),
             NoGrid::Unreadable(why) => why.fmt(f),
             NoGrid::NoFloor(file) => write!(f, "{}: this grid has no floor", file.display()),
+            NoGrid::OtherMap { file, holds, wanted } => {
+                write!(f, "{}: this is the map of {holds}, and the mission is played on {wanted}", file.display())
+            }
         }
     }
 }

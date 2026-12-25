@@ -11,13 +11,17 @@ use mission::{Name, Spot};
 use super::Breach;
 use crate::files::{File, FileFault, Sources};
 use crate::forms::EventKind;
-use crate::read::Given;
+use crate::reach::{points, stands_for};
+use crate::names::words;
+use crate::read::{Given, Held};
 
 /// A use of which players would not know what it is, or what it asks of them.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum UseSlip {
     /// A man, a thing and a crate have words of their own, and a point has none.
     NoPrompt { point: Name },
+    /// It lies on the bare ground, and no pin leads there.
+    NoPin { point: Name },
     /// It asks for something that nobody finds and keeps.
     NotFound { thing: Name },
     /// What it asks for has no words to call it by.
@@ -35,10 +39,14 @@ pub(super) fn faults(sources: &Sources) -> Vec<FileFault> {
         for event in uses(&lines, "on") {
             let slips = match spot(sources, file, event) {
                 Spot::Crate(_) => at_crate(event),
-                spot => [no_prompt(&spot, event), of_what_it_needs(sources, event)]
-                    .into_iter()
-                    .flatten()
-                    .collect(),
+                spot => [
+                    no_prompt(&spot, event),
+                    no_pin(sources, file, event),
+                    of_what_it_needs(sources, event),
+                ]
+                .into_iter()
+                .flatten()
+                .collect(),
             };
             let line = event.node.line;
             let slips = slips.into_iter();
@@ -86,6 +94,29 @@ fn no_prompt(spot: &Spot, event: Given) -> Option<UseSlip> {
     }
 }
 
+/// Nobody looks at the bare ground without a pin there: the goal's, or one that a step sets.
+fn no_pin(sources: &Sources, file: &File, event: Given) -> Option<UseSlip> {
+    let point: Name = event.one("use");
+    let of_it = stands_for(sources.head(), point.clone());
+    let is_on_ground = |line: Given| line.word() == "point" && line.flag("on-ground");
+    let mut on_ground = points(sources).filter(|(_, line)| is_on_ground(*line));
+    if !on_ground.any(|(_, line)| of_it.contains(&line.one("id"))) {
+        return None;
+    }
+    let mut pins = file.checked.values.iter().filter(|held| {
+        matches!(
+            (held.word, held.key),
+            ("goal", Some("marker")) | ("marker", Some("at"))
+        )
+    });
+    let is_of_it = |held: &Held| {
+        let mut named = words(held.kind, &held.value).into_iter();
+        named.any(|(_, word)| word == point.as_str())
+    };
+    let has_pin = pins.any(is_of_it);
+    (!has_pin).then_some(UseSlip::NoPin { point })
+}
+
 fn of_what_it_needs(sources: &Sources, event: Given) -> Option<UseSlip> {
     let thing: Name = event.at_most_one("needs")?;
     let line = sources.thing(&thing);
@@ -105,6 +136,10 @@ impl fmt::Display for UseSlip {
             UseSlip::NoPrompt { point } => write!(
                 f,
                 "a use of the point '{point}' needs prompt=, the few words that players read there"
+            ),
+            UseSlip::NoPin { point } => write!(
+                f,
+                "'{point}' lies on the ground, where nobody looks: the goal of this stage, or a step of it, has to set marker={point}"
             ),
             UseSlip::NotFound { thing } => write!(
                 f,

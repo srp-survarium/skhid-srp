@@ -13,6 +13,7 @@ mod head;
 #[cfg(any(test, feature = "test-support"))]
 mod kept;
 mod language;
+pub mod hand;
 pub mod map;
 pub mod motions;
 mod name;

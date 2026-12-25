@@ -139,7 +139,7 @@ node | built | motions | opening | id:def(opening) | clip:game(clip)! length:sec
 # ---------------------------------------------------------------------------------------------------------
 node | built | points,cameras,seats,areas,routes,sites | map | id:string | | - | The map these files belong to
 node | built | points | project | p:game(project) | | - | The game's map project in which these points were measured and the mission is played
-node | built | points | point | id:def(point) | x:number! y:number! z:number! yaw:degrees entry:bool min-distance:metres | - | A named position. "entry": a body may appear here when no player has a line to it and none is within 25 m (or min-distance, never under 10)
+node | built | points | point | id:def(point) | x:number! y:number! z:number! yaw:degrees entry:bool min-distance:metres on-ground:bool | - | A named position. "entry": a body may appear here when no player has a line to it and none is within 25 m (or min-distance, never under 10). "on-ground": it lies on the bare ground on purpose, so whoever is to use it finds it by a pin alone
 node | built | points | respawn-group | id:def(respawn-group) | | list(point) | Points at which players come back
 node | built | points | crate | id:def(crate) | at:point! | - | An ammo crate of the mission's map project stands here. It serves every side and fills medkits too
 node | built | cameras | camera | id:def(camera) | x:number! y:number! z:number! fov:degrees | - | Where a short scene's camera can stand. What it looks at is said by the shot

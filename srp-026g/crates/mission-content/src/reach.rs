@@ -5,13 +5,16 @@
 //! given for a man to be there. An area is for who is in it, so somebody has to be able to get inside.
 //!
 //! Where a man stays, nothing may hurt him: not a fire.
+//! And what a player lays a hand on he has to look at: nobody looks for it on the bare ground beside it.
 
 #[cfg(test)]
 mod tests;
 
-use std::collections::BTreeMap;
+use std::cell::Cell;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
+use mission::hand::{EYES_M, NEAR_M, clear_to, is_in_reach};
 use mission::map::Position;
 use mission::{Head, Name};
 
@@ -31,6 +34,8 @@ pub trait Floors {
     fn is_any_with_a_way(&self, holds: &dyn Fn(Position) -> bool) -> bool;
     /// Whether whoever stands here loses health by it.
     fn hurts(&self, place: Position) -> bool;
+    /// The first solid thing on the straight line from one place to the other.
+    fn meets(&self, from: Position, to: Position) -> Option<Position>;
 }
 
 /// Something about the map that keeps people from where they are needed.
@@ -46,6 +51,8 @@ pub(crate) enum Unreached {
     EmptyArea(Name),
     /// A man stays there, in a fire or whatever else hurts.
     Hurts(Name),
+    /// A player lays a hand on it, and whoever stands before it sees nothing there but the ground.
+    NothingThere(Name),
 }
 
 /// A floor that is too far from a point.
@@ -63,9 +70,17 @@ enum Need {
     /// He comes there and goes on, or something lies there.
     Stand,
     Use,
+    /// A player looks at it and presses the use key.
+    Touch,
 }
 
 const POINT: Thing = Thing("point");
+
+struct Place {
+    at: Position,
+    /// Its author says that it lies on the bare ground.
+    on_ground: bool,
+}
 
 /// Where the first of the players begins.
 pub fn players_start(sources: &Sources) -> Result<Position, Vec<FileFault>> {
@@ -83,16 +98,25 @@ pub fn players_start(sources: &Sources) -> Result<Position, Vec<FileFault>> {
     Ok(position(first))
 }
 
+/// The project of the mission's map, by which the game's data name it.
+pub fn project(sources: &Sources) -> String {
+    let (_, line) = lines(sources, "points", "project").next().unwrap_or_else(|| panic!("a checked map names its project"));
+    line.one("p")
+}
+
 /// The points that people have to come to and cannot, each told where it is given.
 pub fn unreached(sources: &Sources, floors: &dyn Floors) -> Vec<FileFault> {
     let needs = needs(sources);
     let faults = points(sources).filter_map(|(file, line)| {
         let point: Name = line.one("id");
-        let need = match line.word() {
-            "seat" => Need::Stay,
-            _ => *needs.get(&point)?,
+        let seat = [Need::Stay].into();
+        let is_seat = line.word() == "seat";
+        let needs = if is_seat { &seat } else { needs.get(&point)? };
+        let place = Place {
+            at: position(line),
+            on_ground: !is_seat && line.flag("on-ground"),
         };
-        let unreached = Unreached::of(point, need, position(line), floors)?;
+        let unreached = Unreached::of(point, needs, place, floors)?;
         Some(file.fault(line.node.line, unreached))
     });
     faults.chain(empty_areas(sources, floors)).collect()
@@ -117,7 +141,7 @@ fn empty_areas<'a>(
 }
 
 /// Every line that gives a point, with its file.
-fn points(sources: &Sources) -> impl Iterator<Item = (&File, Given<'_>)> {
+pub(crate) fn points(sources: &Sources) -> impl Iterator<Item = (&File, Given<'_>)> {
     lines(sources, "points", "point").chain(lines(sources, "seats", "seat"))
 }
 
@@ -137,8 +161,8 @@ fn lines<'a>(
 }
 
 /// What is done at each point where somebody is needed.
-fn needs(sources: &Sources) -> BTreeMap<Name, Need> {
-    let mut needs = BTreeMap::new();
+fn needs(sources: &Sources) -> BTreeMap<Name, BTreeSet<Need>> {
+    let mut needs = BTreeMap::<Name, BTreeSet<Need>>::new();
     for file in sources.files() {
         let names = sources.seen_from(file);
         let of_points = |held: &&Held| held.kind.things().contains(&POINT);
@@ -153,8 +177,7 @@ fn needs(sources: &Sources) -> BTreeMap<Name, Need> {
                 Err(why) => panic!("a name that was looked up: {why}"),
             });
             for point in named.flat_map(|name| stands_for(sources.head(), name)) {
-                let nearest = needs.entry(point).or_insert(need);
-                *nearest = need.min(*nearest);
+                needs.entry(point).or_default().insert(need);
             }
         }
     }
@@ -162,7 +185,7 @@ fn needs(sources: &Sources) -> BTreeMap<Name, Need> {
 }
 
 /// What the name of a point stands for: itself or, if it is an alias, a point for each option.
-fn stands_for(head: &Head, name: Name) -> Vec<Name> {
+pub(crate) fn stands_for(head: &Head, name: Name) -> Vec<Name> {
     let options = head.variants.iter().flat_map(|variant| &variant.options);
     let aliases = options.flat_map(|option| &option.aliases);
     let of_name = aliases.filter(|alias| alias.name == name);
@@ -189,7 +212,8 @@ fn need(word: &str, key: Option<&str>) -> Option<Need> {
         | ("thing", "deliver")
         | ("wave" | "pressure", "from")
         | ("go" | "lead" | "flee" | "carry" | "then" | "walk" | "sneak", "to") => Some(Need::Stand),
-        ("crate" | "target" | "use", "at") | ("on" | "remark", "use") => Some(Need::Use),
+        ("crate" | "target" | "use", "at") => Some(Need::Use),
+        ("on" | "remark", "use") => Some(Need::Touch),
         (
             "area" | "effect" | "text" | "marker" | "unmark" | "sound" | "blast" | "gesture"
             | "face" | "say" | "lens",
@@ -214,16 +238,63 @@ impl Need {
             // A walk grid has one floor for a square of 0.25 m, with one height.
             Need::Stay | Need::Stand => 0.5,
             // The reach of the use key.
-            Need::Use => 2.0,
+            Need::Use | Need::Touch => 2.0,
         }
     }
 }
 
+/// Whether a player finds a thing at this place: from some floor within reach of it his look meets something there, and not the ground.
+fn is_looked_at(place: Position, floors: &dyn Floors) -> bool {
+    /// Whatever is no higher over the ground than this, in metres, is stepped on in passing.
+    const STEP: f64 = 0.35;
+    let ground = ground_beside(place, floors);
+    floors.is_any_with_a_way(&|floor| {
+        let eyes = Position {
+            y: floor.y + EYES_M,
+            ..floor
+        };
+        if !is_in_reach(eyes, place) || floors.meets(eyes, clear_to(place)).is_some() {
+            return false;
+        }
+        let met = floors.meets(eyes, past(eyes, place));
+        met.is_some_and(|met| met.distance(place) <= NEAR_M && met.y - ground > STEP)
+    })
+}
+
+/// The height of the ground beside a place: of the lowest floor there. Whoever looks from a kerb or a crate stands higher.
+fn ground_beside(place: Position, floors: &dyn Floors) -> f64 {
+    /// On the plane, and down, in metres: a table's width, and less than a storey.
+    const BESIDE: f64 = 1.0;
+    const DOWN: f64 = 2.0;
+    let lowest = Cell::new(place.y);
+    floors.is_any_with_a_way(&|floor| {
+        let is_beside = (floor.x - place.x).hypot(floor.z - place.z) <= BESIDE;
+        if is_beside && (place.y - DOWN..lowest.get()).contains(&floor.y) {
+            lowest.set(floor.y);
+        }
+        false
+    });
+    lowest.get()
+}
+
+/// As far behind the place as something may lie that is still looked at with it.
+fn past(eyes: Position, place: Position) -> Position {
+    let longer = 1.0 + NEAR_M / eyes.distance(place);
+    let along = |from: f64, to: f64| from + (to - from) * longer;
+    Position {
+        x: along(eyes.x, place.x),
+        y: along(eyes.y, place.y),
+        z: along(eyes.z, place.z),
+    }
+}
+
 impl Unreached {
-    fn of(point: Name, need: Need, place: Position, floors: &dyn Floors) -> Option<Unreached> {
+    fn of(point: Name, needs: &BTreeSet<Need>, place: Place, floors: &dyn Floors) -> Option<Unreached> {
+        let Place { at: place, on_ground } = place;
+        let nearest = needs.first()?;
         let too_far = |at: Position| {
             let metres = place.distance(at);
-            (metres > need.within()).then_some(Floor { at, metres })
+            (metres > nearest.within()).then_some(Floor { at, metres })
         };
         if let Some(floor) = too_far(floors.nearest(place)) {
             return Some(Unreached::OffFloor { point, floor });
@@ -231,9 +302,13 @@ impl Unreached {
         if let Some(floor) = too_far(floors.nearest_with_a_way(place)) {
             return Some(Unreached::ShutOff { point, floor });
         }
-        match need {
-            Need::Stay if floors.hurts(place) => Some(Unreached::Hurts(point)),
-            Need::Stay | Need::Stand | Need::Use => None,
+        let [stays, touches] = [Need::Stay, Need::Touch].map(|need| needs.contains(&need));
+        if stays && floors.hurts(place) {
+            Some(Unreached::Hurts(point))
+        } else if touches && !on_ground && !is_looked_at(place, floors) {
+            Some(Unreached::NothingThere(point))
+        } else {
+            None
         }
     }
 }
@@ -252,6 +327,10 @@ impl fmt::Display for Unreached {
                 "nobody can get into the area '{area}': no floor with a way from the players' start lies inside it"
             ),
             Unreached::Hurts(point) => write!(f, "a man stays at '{point}', and what is there hurts him"),
+            Unreached::NothingThere(point) => write!(
+                f,
+                "a player lays a hand on '{point}', and whoever stands before it sees nothing there but the ground: put the point on the thing itself, or say on-ground=#true if it lies there on purpose"
+            ),
             Unreached::ShutOff { point, floor } => write!(
                 f,
                 "no way leads from the players' start to '{point}': the nearest floor with one is {floor}"
