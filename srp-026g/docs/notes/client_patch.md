@@ -7359,7 +7359,17 @@ PROVEN in the code at the addresses given and under Unicorn (`check_calm_hold_02
 - **A clip that says "idle" again.** The clip by which a man holds an AK-74N, AK-74U, AKMN, RPK or Vityaz, and those of the
   SR-2M, SR-3M and UMP-45, say so each time they begin anew. The hand would twitch. At a hand that is at the calm hold the
   word is not heard (0x392DE3, 0x390B02); a reload's is.
-- **What it leaves alone:** the right hand, the idle and the reload places, a gun without a row, a gun with a grip fitted
+- **The left elbow** (`calm_hold/arm.rs`). The hand solver leaves it in the plane where the clip has it (0x3931A0), and the
+  calm clips are made with an AK-74N. On a gun whose hold is nearer to him the forearm would go into his vest. So a row
+  has a turn of the elbow about the line from shoulder to hand. It is made after `process_hands_ik`'s call of the solver
+  (0x295B1C), smoothly over the hand's own 300 ms: 0 at the aiming place, all of it at the calm one. The bones there
+  are each in the space of the bone before it (0x397B40 goes up that chain), so the hand's own matrix is made anew for the
+  turned forearm; every bone's place in the man is reckoned later (0x39F7F0).
+- **The right forefinger** lies on the side of the gun, out of the trigger guard: three joints a row. His right fingers go
+  to the lobby's set by the same change of a target, from the aiming set alone; that set gets the row's forefinger and
+  the other fingers of the aiming set. (The lobby's own forefinger lies at the receiver's lower edge: on a lowered gun it
+  looks as if it hung beside it.)
+- **What it leaves alone:** the place of the right hand, the idle and the reload places, a gun without a row, a gun with a grip fitted
   for the left hand, and every match that is no mission. The bullets' bones (0x2DA5B0, 0x2DA71C) are made without the hands'
   places, calm or not.
 
