@@ -1,15 +1,15 @@
 # The missions' maps
 
-A mission plays a map project of its own, as Free for All does, so no other mode's map changes with it. The
-first is Rudnya by day.
+A mission plays the same project as a mode of the engine does, with a part of its own composed into it
+([Parts](#parts)), so no other mode's map changes with it and no map is copied. The first is Rudnya by day.
 
 | | |
 |---|---|
 | Map | 800 in `maps_dict`; the missions' ids start there, past every mode's |
 | Config | `gameplay/game_modes/mission/level_01_day.options`: Team Deathmatch's with `mode/mode` 200 and its names, `mode/rules` 93, 91, 94, 3600 s and `wait_player_percent` 0 |
-| Project | `level_01/day_mission`, a copy of Batteries' day (`level_01/day_2`) |
+| Project | `level_01/day_2`, Batteries' day, with its part `srp_parts/mission` |
 | Edit list | `content-edit/mission-rudnya-1.json`, made by `scripts/mission-maps/make_rudnya.py` |
-| Bots' files | the project's own row in `bot-projects.tsv`, its files in `release/bot-data.tsv` |
+| Bots' files | those of `level_01/day_2-mission`: its row in `bot-projects.tsv`, its files in `release/bot-data.tsv` |
 
 A mission is a mode of its own, number 200 (`srp_validate::mode::MISSION`). Its map can be played and is offered nowhere: no
 pool, vote, list of the bots' maps, board or wiki page has it (`MapMode::is_offered`). Of the engine's rules it
@@ -28,18 +28,51 @@ The time's rule keeps everybody waiting until a share of the match's places has 
   project. Batteries has a drop down at both places and no way up, for a player or for a bot.
 - **The two ammo crates** stand in the depot's south back room and in the church's side room. Their zones are
   team 2's, which serves both teams (`ffa.md`, "Resupply").
-- **A campfire** burns in the depot's yard. It is Training Camp's: bonfire, flame, sound, light, and a zone of
-  0.8 m that burns the legs of whoever stands in it.
+- **A campfire** is laid in the depot's yard, not lit: the logs of Training Camp's bonfire without their glow. A
+  mission lights it and puts it out (`client_patch.md`, 3.173): a flame and a crackle, which hurt nobody. The map's
+  Training Camp light does not come with it, since nothing switches a map's light off with the flame.
+- **Three steel boxes to sit on by the fire,** 0.39 m high, where the yard is level: two in a row 2.5 m west of it and
+  one on the mound 2.3 m south-east of it. They stop bodies and bullets.
+- **The courier's room,** over the depot's north end, is shut by a wall of plywood under the beam that crosses it, with
+  one doorway of 1.10 by 2.31 m. Its door is London's pale one made dirty, with a texture, a material and two models of
+  its own (pack `courier-door`, `scripts/courier-door/make_pack.py`), so London's stays as it is. **The leaf stands open
+  into the room and is solid there.** Nothing moves it yet.
+- **Three lanterns,** on the hall's workbench, behind the courier's wall and on the ground beside the way into the
+  yard: the Chemical Plant's lit kerosene lantern, whole, with its row in `srp_lamps`, so a bullet breaks its glass
+  and puts out its flame ([breakable lamps](breakable_lamps.md)). The flame is the lantern's light. A mission can
+  switch one off and on again (`client_patch.md`, 3.173).
 
 ## Changing it
 
-Change the numbers at the top of `make_rudnya.py`, run it over the files the rows above the list leave, then
+Change the numbers at the top of `make_rudnya.py`, or in `depot.py` for the wall, the seats and the lanterns, run it over the files the rows above the list leave, then
 build the map's files anew: whatever stands or moves in a project gives its walk grid another key.
 
 ```
 python3 -I srp-026g/scripts/mission-maps/make_rudnya.py --live <folder>
-mapdata-dump --db <resources.db> --patch <...> --project level_01/day_mission --out <mapdata>
-srp-build-maps <mapdata> <built> level_01/day_mission
+mapdata-dump --db <resources.db> --patch <...> --project level_01/day_2-mission --out <mapdata>
+srp-build-maps <mapdata> <built> level_01/day_2-mission
 ```
 
+A breakable names its visual in the project by its index. The part's lanterns count from the day's visuals that
+stay, and the generator stops if a visual that leaves comes before one that a lamp of the day names.
+
 A crate or a prop must leave every respawn point free: a body appears there whatever stands on it.
+
+## Parts
+
+A project can hold parts, under its root key `srp_parts`. Only a match that switches a part on builds it into the
+map; every other reader looks the project's lists up by name and never sees it.
+
+```
+srp_parts/<part> = { add:  { <the project's own paths> },   -- lists go at the lists' ends, new keys join the tables
+                     drop: { <a list's path>: [matchers] } } -- an item goes when it has every value of a matcher
+```
+
+A mission's match switches on the part `mission`. The rule is the crate `map-part`, and both sides use it, so both
+build one map:
+
+- the game (patch 623) moves the loaded config's root to a composed one before `create_game_objects` reads it, and
+  moves it back when that project is destroyed;
+- the server calls the composed map `<project>-mission` (`level_01/day_2-mission`): the name of its bots' row and
+  map data. `mapdata-dump` composes the same when it is asked for that name, and the server's game data keeps each
+  project's parts.

@@ -469,10 +469,25 @@ impl Snapshot {
     pub fn count(&self) -> LampCount { self.count }
 }
 
+/// Of the fixtures, each with its place, the one nearest to `point` within `reach`.
+pub fn nearest<T>(point: WorldPoint, fixtures: impl Iterator<Item = (WorldPoint, T)>, reach: Distance) -> Option<T> {
+    let near = fixtures.filter(|&(place, _)| point.within(place, reach));
+    near.min_by(|a, b| point.square_distance(a.0).total_cmp(&point.square_distance(b.0))).map(|(_, fixture)| fixture)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     fn point(v: [f32; 3]) -> WorldPoint { WorldPoint::parse(v).unwrap() }
+    #[test]
+    fn a_point_names_the_nearest_fixture_within_reach_and_none_past_it() {
+        let reach = Distance::parse(3.0).unwrap();
+        let fixtures = || [([2.0, 0.0, 0.0], 'a'), ([0.0, 1.0, 0.0], 'b'), ([9.0, 0.0, 0.0], 'c')]
+            .map(|(place, name)| (point(place), name)).into_iter();
+        assert_eq!(nearest(point([0.0; 3]), fixtures(), reach), Some('b'));
+        assert_eq!(nearest(point([8.0, 0.0, 0.0]), fixtures(), reach), Some('c'));
+        assert_eq!(nearest(point([5.5, 0.0, 0.0]), fixtures(), reach), None);
+    }
     fn ray(start: [f32; 3], direction: [f32; 3], length: f32, hit: Option<[f32; 3]>) -> BulletSegment {
         BulletSegment::clipped(point(start), RayDirection::parse(direction).unwrap(), Distance::parse(length).unwrap(), hit.map(point)).unwrap()
     }

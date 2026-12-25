@@ -21,12 +21,14 @@ pub enum NameKind {
     Answer,
     Area,
     Character,
+    Chapter,
     /// Whatever a line can count: a fact, the people of a group or of a side, the lives of a target.
     Counted,
     Crate,
     Cutscene,
     Difficulty,
     Door,
+    Effect,
     Encounter,
     Fact,
     Faction,
@@ -56,6 +58,7 @@ pub enum NameKind {
     Track,
     Trap,
     Variant,
+    Work,
 }
 
 /// What a line for players counts under a name ([`NameKind::Counted`]).
@@ -65,6 +68,8 @@ pub enum Counted {
     Fact,
     /// Those of them who live.
     Living(Company),
+    /// What the target of this name has left.
+    Lives,
 }
 
 /// As the language calls it.
@@ -75,11 +80,13 @@ impl fmt::Display for NameKind {
             NameKind::Answer => "answer",
             NameKind::Area => "area",
             NameKind::Character => "character",
+            NameKind::Chapter => "chapter",
             NameKind::Counted => "number",
             NameKind::Crate => "crate",
             NameKind::Cutscene => "cutscene",
             NameKind::Difficulty => "difficulty",
             NameKind::Door => "door",
+            NameKind::Effect => "effect",
             NameKind::Encounter => "encounter",
             NameKind::Fact => "fact",
             NameKind::Faction => "faction",
@@ -109,6 +116,7 @@ impl fmt::Display for NameKind {
             NameKind::Track => "track",
             NameKind::Trap => "trap",
             NameKind::Variant => "variant",
+            NameKind::Work => "work",
         })
     }
 }
@@ -175,7 +183,8 @@ impl Mission {
         let groups = groups.keys().map(living(Company::Group));
         let facts = self.head.facts.iter();
         let facts = facts.map(|fact| (fact.name.clone(), Counted::Fact));
-        sides.chain(groups).chain(facts).collect()
+        let targets = self.targets.keys().map(|name| (name.clone(), Counted::Lives));
+        sides.chain(groups).chain(targets).chain(facts).collect()
     }
 
     /// A name that asks for something the mission does not have, if there is one.
@@ -213,9 +222,17 @@ impl Mission {
             map,
             cast,
             traps,
+            targets,
+            carried,
+            finds,
+            effects,
+            doors,
             objectives,
             stages,
+            chapters,
+            tracks,
             talks,
+            remarks: _,
             encounters,
             trials: _,
             translations: _,
@@ -238,6 +255,7 @@ impl Mission {
         let all = [
             (NameKind::Act, keys(&motions.acts)),
             (NameKind::Area, keys(&map.areas)),
+            (NameKind::Chapter, keys(chapters)),
             (NameKind::Character, characters.collect()),
             (NameKind::Counted, keys(&counted)),
             (NameKind::Crate, keys(&map.crates)),
@@ -253,6 +271,7 @@ impl Mission {
                 NameKind::Option,
                 options.map(|option| &option.name).collect(),
             ),
+            (NameKind::Door, keys(doors)),
             (NameKind::Pastime, keys(&shared.pastimes)),
             (NameKind::Point, keys(&map.points)),
             (NameKind::Pose, keys(&motions.poses)),
@@ -266,12 +285,18 @@ impl Mission {
             (NameKind::Site, keys(&map.sites)),
             (NameKind::Stage, keys(stages)),
             (NameKind::Talk, keys(talks)),
+            (NameKind::Target, keys(targets)),
+            // The things of a mission: those that are carried and those that are found.
+            (NameKind::Thing, keys(carried).into_iter().chain(keys(finds)).collect()),
             (NameKind::Topic, topics.collect()),
+            (NameKind::Track, keys(tracks)),
             (NameKind::Trap, keys(traps)),
+            (NameKind::Effect, keys(effects)),
             (
                 NameKind::Variant,
                 head.variants.iter().map(|variant| &variant.name).collect(),
             ),
+            (NameKind::Work, keys(&motions.works)),
         ];
         let owned = all.into_iter().map(|(kind, names)| {
             let names = names.into_iter().cloned();
@@ -290,9 +315,17 @@ impl Asks for Mission {
             map,
             cast,
             traps,
+            targets,
+            carried,
+            finds,
+            effects,
+            doors,
             objectives,
             stages,
+            chapters,
+            tracks,
             talks,
+            remarks,
             encounters,
             trials,
             translations,
@@ -302,9 +335,17 @@ impl Asks for Mission {
         map.asks(each);
         cast.asks(each);
         traps.asks(each);
+        targets.asks(each);
+        carried.asks(each);
+        finds.asks(each);
+        effects.asks(each);
+        doors.asks(each);
         objectives.asks(each);
         stages.asks(each);
+        chapters.asks(each);
+        tracks.asks(each);
         talks.asks(each);
+        remarks.asks(each);
         encounters.asks(each);
         trials.asks(each);
         translations.asks(each);

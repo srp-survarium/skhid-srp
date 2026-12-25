@@ -9,7 +9,8 @@ impl WorldPoint {
         value.iter().all(|v| v.is_finite()).then_some(Self(value))
     }
     pub fn coordinates(self) -> [f32; 3] { self.0 }
-    fn square_distance(self, other: Self) -> f32 {
+    /// The square of the distance to `other`, to tell the nearer of two.
+    pub fn square_distance(self, other: Self) -> f32 {
         let mut square = 0.0;
         for k in 0..3 { square += (other.0[k] - self.0[k]) * (other.0[k] - self.0[k]); }
         square
@@ -56,6 +57,7 @@ impl Distance {
     pub fn parse(value: f32) -> Option<Self> {
         (value.is_finite() && value >= 0.0).then_some(Self(value))
     }
+    pub fn metres(self) -> f32 { self.0 }
     /// Both lengths end to end.
     pub fn plus(self, other: Self) -> Option<Self> { Self::parse(self.0 + other.0) }
 }
@@ -137,6 +139,10 @@ impl Aabb {
     /// Whether `point` is in the box.
     pub fn holds(self, point: WorldPoint) -> bool {
         box_within(self.low.0, self.high.0, point.0, 0.0)
+    }
+    /// How long the box is along each axis.
+    pub fn size(self) -> [f32; 3] {
+        core::array::from_fn(|k| self.high.0[k] - self.low.0[k])
     }
     /// The box's middle.
     pub fn centre(self) -> WorldPoint {

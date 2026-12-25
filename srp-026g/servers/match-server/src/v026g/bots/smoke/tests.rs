@@ -78,6 +78,16 @@ fn cloud(at: Vec3) -> Cloud {
 /// [smoke.forming_client] A forming cloud hides from the client's 1.24 s after the blast, not the shape's 0.7 s;
 /// once formed the two read alike.
 #[test]
+fn a_missions_smoke_forms_as_a_grenades_and_then_stays_full() {
+    let cloud = Cloud::of_mission(0, Vec3::ZERO, MatchMs(1_000));
+    let full = Some(SmokeGrenade::of_game_data().cloud.radius_m);
+    assert_eq!(cloud.radius_at(MatchMs(1_000)), None, "not yet formed");
+    assert_eq!(cloud.radius_at(MatchMs(6_000)), full);
+    assert_eq!(cloud.radius_at(MatchMs(3_600_000)), full, "an hour later it is as it was");
+    assert!(cloud.live_at(MatchMs(3_600_000)));
+}
+
+#[test]
 fn with_the_client_forming_a_cloud_hides_from_its_client_time() {
     let c = cloud(Vec3::ZERO);
     let pours = c.pours.0;

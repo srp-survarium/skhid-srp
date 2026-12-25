@@ -18,6 +18,7 @@ use crate::vostok::log::Piece::Text;
 use crate::vostok::project::{BindingError, MethodTables, Presentation, ProjectPlan, ProjectRegistry, ProjectView,
                              VisualIndex, VisualTransform};
 use ::ragdoll::math::{Pose, Vec3};
+use mission_rule::SCENERY;
 use model::{bell_seed, shot_seed, Bell, BellEvent, Bodies, Bounds, BreakEffect, BulletSegment, Condition, Distance, Fixture, GlassLine, LampCount,
             LampEvent, LampId, MAX_LAMPS, MAX_PIECES, PieceKind, RayDirection, RingEvery, Snapshot, Visibility,
             Perch, WareAxis, WareShape, WorldPoint, pane_frame};
@@ -86,14 +87,28 @@ struct Lamps {
     now: f32,
     /// The breaking rows' conditions.
     state: Snapshot,
+    /// The lamps that the match's mission has switched off.
+    dark: Dark,
 }
+
+/// The lamps that are switched off: each of them one of a mission's rows.
+type Dark = [Option<LampId>; SCENERY as usize];
+
+/// How near a switched-off lamp's point the lamp of the map must be, m: a mission's point names the lamp's place, not
+/// its very glass.
+const SWITCH_REACH_M: f32 = 3.0;
+
 impl Presentation<Binding> for Lamps {
     fn visibility(&self, binding: Binding) -> Visibility {
         let (lamp, visible_when) = match binding {
             Binding::Part { lamp, visible_when } => (lamp, visible_when),
             Binding::Loose { piece } => (self.piece(piece).lamp, Condition::Broken),
         };
-        if self.state.condition(lamp) == visible_when { Visibility::Visible } else { Visibility::Hidden }
+        // A switched-off lamp looks as a broken one does, its broken model being it without its glass; its pieces
+        // stay where they are.
+        let is_off = matches!(binding, Binding::Part { .. }) && self.dark.contains(&Some(lamp));
+        let condition = if is_off { Condition::Broken } else { self.state.condition(lamp) };
+        if condition == visible_when { Visibility::Visible } else { Visibility::Hidden }
     }
     fn placement(&self, binding: Binding) -> Option<VisualTransform> {
         let Binding::Loose { piece } = binding else { return None };
@@ -115,6 +130,18 @@ fn piece_point(pose: Pose) -> Option<WorldPoint> {
 }
 impl Lamps {
     fn piece(&self, index: usize) -> &Piece { self.pieces.get(index).expect("a bound piece") }
+    /// The lamp nearest to each point within [`SWITCH_REACH_M`] is switched off, and every other lamp is on.
+    fn switch_off(&mut self, points: &[Option<WorldPoint>; SCENERY as usize]) {
+        let rows = &self.rows;
+        let reach = Distance::parse(SWITCH_REACH_M).expect("a finite, non-negative distance");
+        self.dark = points.map(|point| {
+            let lamps = rows.iter().filter_map(|row| match row.reaction {
+                Reaction::Break { lamp, .. } => Some((row.fixture.glass.middle(), lamp)),
+                Reaction::Ring(_) => None,
+            });
+            model::nearest(point?, lamps, reach)
+        });
+    }
     fn shoot(&mut self, segment: BulletSegment, seed: u32, shatter: impl FnMut(GlassLine, RayDirection, Look),
              knock: impl FnMut(WorldPoint, RayDirection, Look)) {
         self.hit(|bounds| bounds.intersects(segment), |_| segment.direction(), seed, shatter);
@@ -520,7 +547,7 @@ fn prepare(project: ProjectView<'_>) -> Result<Option<ProjectPlan<'_, Lamps, Bin
         }
     }
     Ok(Some(plan.with_data(Lamps { rows: table, pieces, bodies: Bodies::new(), clock: FrameClock::UNSTARTED, now: 0.0,
-                                   state: Snapshot::intact(count) })))
+                                   state: Snapshot::intact(count), dark: [None; SCENERY as usize] })))
 }
 
 pub fn on_bind(ctx: &mut Context<'_>) -> Flow<NoExit> {
@@ -537,7 +564,8 @@ pub fn on_present(ctx: &mut Context<'_>) -> Flow<NoExit> {
     // world's own (the ragdolls', patch 76), the frame the real time.
     if let Some(world) = GameWorld::at_after_move(ctx) && let Some(physics) = world.physics_world() {
         let thread = ctx.thread();
-        let rings = PROJECT.with_physics(thread, physics.id(), |lamps| {
+        let project = physics.id();
+        let rings = PROJECT.with_physics(thread, project, |lamps| {
             let dt = lamps.clock.tick(thread);
             lamps.now += dt;
             if !lamps.pieces.is_empty() { lamps.fly(dt, &mut crate::ragdoll::GameLevel::new(Some(physics), PIECE_RAYS)); }
@@ -545,6 +573,9 @@ pub fn on_present(ctx: &mut Context<'_>) -> Flow<NoExit> {
         }).flatten();
         // the rings outside the registry's lock, on the game's thread
         if let Some(rings) = rings { play_rings(thread, &world, &rings); }
+        // the mission's lock is taken and left before the registry's
+        let off = crate::mission_scenery::lamps_off(thread);
+        PROJECT.with_physics(thread, project, |lamps| lamps.switch_off(&off));
     }
     PROJECT.present(ctx);
     Flow::Continue

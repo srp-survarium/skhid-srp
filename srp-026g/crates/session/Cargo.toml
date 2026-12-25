@@ -26,6 +26,8 @@ unicode-general-category = { workspace = true }
 [dev-dependencies]
 # A map the game data adds (`survarium::v026g::maps::fixtures`).
 survarium = { workspace = true, features = ["fixtures"] }
+# What a mission panel says, which makes a report's proof.
+srp-validate = { workspace = true }
 
 [features]
 # `create_session` without a sign-in, for other crates' tests (their
