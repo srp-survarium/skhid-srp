@@ -4,24 +4,30 @@
 //! rule cannot see or do itself: who looks at whom with the use key held, and what becomes of a body.
 //!
 //! The game puts a deadly hit off: it marks the player and kills him in his next tick. The mark is part of
-//! the world, and no other hit reaches a marked player. So one who is down keeps his mark and his tick is
-//! passed over; to die he only has to get his tick again. The game's rules and the statistics are told of the
+//! the world, and no other hit reaches a marked player. So one who is down keeps his mark, and each tick
+//! passes over the death it stands for: the tick goes on, so his clips play (downed.rs), but takes none of
+//! his keys, and his health and what he uses stand still. To die he only has to get that death again. The game's rules and the statistics are told of the
 //! kill at the hit; here they are when he dies, and never if he is helped up. The kill feed names the hit, and
 //! so the fall. In any other match this patch does nothing.
 #![forbid(unsafe_code)]
 
 use mission_rule::{Act, Alive, MEDKITS, Medkit, Member, PLACES, Place, Stance, looks_past};
 
+// the hooks of the body of one who fell, under this patch's own names
+pub use crate::downed::{
+    on_fingers_word as on_downed_fingers_word, on_hand_word as on_downed_hand_word, on_stand_clips as on_downed_stand_clips,
+    on_stand_request as on_downed_stand_request, on_tick as on_downed_tick,
+};
 use crate::mission_rule::with_rule;
 use crate::vostok::artefact_hunt::RespawnTick;
 use crate::vostok::drug::{AppliedHit, HitType};
-use crate::vostok::freeze::{self, World};
-use crate::vostok::mission_squad::{Input, View, hit_dead};
+use crate::vostok::freeze::World;
+use crate::vostok::mission_squad::{Input, View, alive_tick, death_due, hit_dead};
 use crate::vostok::weapon_stats::{Killed, blow_at};
 use crate::vostok::world::Player;
 use crate::vostok::{
-    Context, Flow, MissionSquadOnHitDeadExit, MissionSquadOnInputExit, MissionSquadOnKilledExit, MissionSquadOnPlayerTickExit,
-    NoExit, Thread,
+    Context, Flow, MissionSquadOnAliveTickExit, MissionSquadOnDeathDueExit, MissionSquadOnHitDeadExit, MissionSquadOnInputExit,
+    MissionSquadOnKilledExit, NoExit, Thread,
 };
 use crate::weapon_stats;
 
@@ -49,8 +55,14 @@ pub fn on_respawn_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
         match actions.act(place) {
             Some(Act::Fall | Act::Rise) | None => {}
             Some(Act::Stand) => {
+                // The clip that he got up by ends turned away from the way he fell, which he still faces.
+                if let Some(turn) = rule.stance(place).clip(tick.time()).map(|(clip, _)| clip.turn_degrees())
+                    && let Some(player) = player
+                {
+                    player.turn(f32::from(turn).to_radians());
+                }
                 if let Some(place) = own(place) {
-                    world.thaw(place);
+                    world.stand_up(place);
                     world.spare(place, SPARED_MS);
                 }
             }
@@ -82,9 +94,15 @@ fn member(player: &Player<'_>, looked_at: impl FnOnce() -> Option<Place>) -> Mem
     Member::Alive(Alive {
         hit_dead: player.hit_dead(),
         feet: player.feet(),
+        ahead: level(player.view().look),
         uses: player.holds_use().then(looked_at).flatten(),
         medkit: player.inventory().is_some_and(|pockets| pockets.has_medicine(&MEDKITS)),
     })
+}
+
+/// The level part of a view: which way he faces.
+fn level([x, _, z]: [f32; 3]) -> [f32; 2] {
+    [x, z]
 }
 
 /// Which of the fallen `player` looks at most exactly, `clear` of the map between them. Each of `fallen` with where
@@ -177,14 +195,25 @@ pub fn on_input(ctx: &mut Context<'_>) -> Flow<MissionSquadOnInputExit> {
     if held == Some(true) { Flow::Exit(MissionSquadOnInputExit::Held) } else { Flow::Continue }
 }
 
-/// A player's tick, before the death that a hit has put off: one whom the rule holds has none.
-pub fn on_player_tick(ctx: &mut Context<'_>) -> Flow<MissionSquadOnPlayerTickExit> {
-    let Some((mut player, time)) = freeze::Player::at_tick(ctx) else { return Flow::Continue };
-    let Some(place) = Place::new(player.place().get()) else { return Flow::Continue };
-    let held = with_rule(ctx.thread(), |rule, tables| rule.holds(tables, place, player.lethal()));
-    if held != Some(true) {
-        return Flow::Continue;
+/// A player's tick, at the death that a hit has put off: one whom the rule holds has none, and goes on without keys,
+/// looking level.
+pub fn on_death_due(ctx: &mut Context<'_>) -> Flow<MissionSquadOnDeathDueExit> {
+    let Some(mut player) = death_due(ctx).filter(|player| is_held(player)) else { return Flow::Continue };
+    player.let_go_of_keys();
+    player.look_level();
+    Flow::Exit(MissionSquadOnDeathDueExit::Held)
+}
+
+/// A player's tick past his clips: of one whom the rule holds, nothing of a living man's goes on.
+pub fn on_alive_tick(ctx: &mut Context<'_>) -> Flow<MissionSquadOnAliveTickExit> {
+    if alive_tick(ctx).is_some_and(|player| is_held(&player)) {
+        Flow::Exit(MissionSquadOnAliveTickExit::Held)
+    } else {
+        Flow::Continue
     }
-    player.hold(time);
-    Flow::Exit(MissionSquadOnPlayerTickExit::Frozen)
+}
+
+fn is_held(player: &Player<'_>) -> bool {
+    let Some(place) = Place::new(player.place()) else { return false };
+    with_rule(player.thread(), |rule, tables| rule.holds(tables, place, player.hit_dead())) == Some(true)
 }

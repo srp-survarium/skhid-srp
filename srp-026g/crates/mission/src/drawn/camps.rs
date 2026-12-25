@@ -12,12 +12,12 @@ use crate::map::{Post, PostPlace, Site};
 use crate::{Mission, Name};
 
 /// Leaves each site as many posts as it has men when the match begins: those that are always manned, and of the others as many as
-/// are missing, each as often as its weight says.
-pub(super) fn draw_posts(mission: &mut Mission, below: &mut dyn FnMut(i64) -> i64) {
+/// are missing, each as often as its weight says. Those of them that are `named` are manned before any that is drawn.
+pub(super) fn draw_posts(mission: &mut Mission, named: &[Name], below: &mut dyn FnMut(i64) -> i64) {
     let men = men_at(&mission.cast);
     for (name, site) in &mut mission.map.sites {
         let men = men.get(name).copied().unwrap_or(0);
-        let nobodys = not_drawn(site, men, below);
+        let nobodys = not_drawn(site, men, named, below);
         leave_out(site, &nobodys);
     }
     let sites = &mission.map.sites;
@@ -34,8 +34,9 @@ pub(super) fn draw_posts(mission: &mut Mission, below: &mut dyn FnMut(i64) -> i6
     }
 }
 
-/// Leaves each patrol, and each post that is a walk, one way. No two have the same while another is left.
-pub(super) fn draw_routes(mission: &mut Mission, below: &mut dyn FnMut(i64) -> i64) {
+/// Leaves each patrol, and each post that is a walk, one way: a `named` one where it has one, else a drawn one. No two
+/// have the same while another is left.
+pub(super) fn draw_routes(mission: &mut Mission, named: &[Name], below: &mut dyn FnMut(i64) -> i64) {
     let groups = mission.cast.groups.values_mut();
     let of_patrols = groups.filter_map(|group| match &mut group.life {
         Some(Routine::Patrol(patrol)) => Some(&mut patrol.routes),
@@ -50,7 +51,8 @@ pub(super) fn draw_routes(mission: &mut Mission, below: &mut dyn FnMut(i64) -> i
     // Whoever has no choice comes first, so that the others know of his way.
     walks.sort_by_key(|routes| routes.len());
     let ways: Vec<Vec<Name>> = walks.iter().map(|routes| routes.to_vec()).collect();
-    let mut taken = BTreeSet::new();
+    // A named route is kept for the walk that has it, so no other draws it.
+    let mut taken: BTreeSet<Name> = named.iter().cloned().collect();
     for (nth, routes) in walks.into_iter().enumerate() {
         let is_free = |route: &&Name| !taken.contains(*route);
         let leaves_the_others_one = |route: &&Name| {
@@ -64,7 +66,7 @@ pub(super) fn draw_routes(mission: &mut Mission, below: &mut dyn FnMut(i64) -> i
         ];
         let free = choices.into_iter().find(|routes| !routes.is_empty()).expect("a walk has a route");
         let drawn = one_of(free.iter().map(|_| 1), below).expect("a walk has a route");
-        let drawn = free[drawn].clone();
+        let drawn = routes.iter().find(|route| named.contains(route)).unwrap_or(free[drawn]).clone();
         taken.insert(drawn.clone());
         *routes = vec![drawn];
     }
@@ -91,14 +93,22 @@ fn men_at(cast: &Cast) -> BTreeMap<Name, usize> {
 }
 
 /// The posts of a site that nobody mans in a match with so many men there.
-fn not_drawn(site: &Site, men: usize, below: &mut dyn FnMut(i64) -> i64) -> BTreeSet<Name> {
+fn not_drawn(site: &Site, men: usize, named: &[Name], below: &mut dyn FnMut(i64) -> i64) -> BTreeSet<Name> {
     let calm = site.manned_while_calm();
     let (always, mut left): (Vec<&Post>, Vec<&Post>) = calm.partition(|post| post.always);
-    let drawn = men.saturating_sub(always.len()).min(left.len());
-    for _ in 0..drawn {
-        let post = one_of(left.iter().map(|post| post.weight), below).expect("a post has a weight");
-        left.remove(post);
-    }
+    let count = men.saturating_sub(always.len()).min(left.len());
+    // Drawn whether or not posts are named, so that naming those of one site leaves the draws of the others as they were.
+    let mut chance = left.clone();
+    let picked: Vec<&Name> = (0..count)
+        .map(|_| {
+            let post = one_of(chance.iter().map(|post| post.weight), below).expect("a post has a weight");
+            &chance.remove(post).name
+        })
+        .collect();
+    let wanted: Vec<&Name> = left.iter().map(|post| &post.name).filter(|post| named.contains(post)).collect();
+    let others = picked.into_iter().filter(|post| !named.contains(post));
+    let manned: BTreeSet<&Name> = wanted.iter().copied().chain(others).take(count.max(wanted.len())).collect();
+    left.retain(|post| !manned.contains(&post.name));
     left.into_iter().map(|post| post.name.clone()).collect()
 }
 

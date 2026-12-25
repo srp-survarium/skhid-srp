@@ -92,7 +92,7 @@ impl Camera {
                     false,
                     3,
                 ) if owned == world.this.address() => {
-                    clear_camera_input(handler);
+                    clear_input(handler);
                     raw::engine_switch_to_player_camera(
                         Some(world.this),
                         u8::from(matches!(restore, PlayerView::FirstPerson)),
@@ -109,7 +109,7 @@ impl Camera {
                     restore: PlayerView::FirstPerson,
                 },
                 (_, true, 0 | 2) => {
-                    clear_camera_input(handler);
+                    clear_input(handler);
                     raw::engine_switch_to_warmup_camera(Some(world.this));
                     Self::Frozen {
                         world: world.this.address(),
@@ -126,9 +126,11 @@ impl Camera {
     }
 }
 
+/// No key is down, and neither the mouse nor the wheel has moved.
+///
 /// # Safety
-/// The camera transition owns this live input handler for the current tick.
-unsafe fn clear_camera_input(handler: raw::PlayerInputHandler) {
+/// The caller has this live input handler for the current tick.
+pub(super) unsafe fn clear_input(handler: raw::PlayerInputHandler) {
     unsafe {
         handler.turn().write(0);
         handler.actions().write(0);
@@ -367,6 +369,20 @@ impl<'t> World<'t> {
             player.pending_death().write(0);
             player.need_to_select_animations().write(1);
             player.time().write(self.time);
+            player.input_rotation().write(0);
+            player.actions().write(0);
+        }
+    }
+    /// A player whose tick went on while he was held stands: whole, unmarked, and free of the keys he had. His
+    /// clips and his clock never stopped.
+    pub fn stand_up(&mut self, place: Place) {
+        let player = player_at(self.core, place).expect("a body that stands up is in the world");
+        // SAFETY: as `thaw`.
+        unsafe {
+            let damage = player.damage_model().expect("an inserted player's damage model");
+            raw::engine_freeze_reset_health(Some(damage), self.time);
+            player.pending_death().write(0);
+            player.need_to_select_animations().write(1);
             player.input_rotation().write(0);
             player.actions().write(0);
         }

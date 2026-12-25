@@ -91,6 +91,9 @@ pub(super) struct Player<'a> {
     /// The game's language, as `4F` and `45` give it (0 English, 1
     /// Russian, 2 Ukrainian, 3 German, 4 Polish); `None` before either.
     pub language: Option<u8>,
+    /// The language whose words the game asked for with the offered missions; `None` for English and before it asked.
+    /// A mission's men are called in it.
+    pub mission_language: Option<mission::Language>,
     /// Since when it waits for a match (a clan team's wait) or is sent to
     /// one, while it does.
     pub queued_since: Option<Instant>,
@@ -98,6 +101,8 @@ pub(super) struct Player<'a> {
     pub order_id: u32,
     /// The match (the queue's id) it was sent to, while it lasts.
     pub in_match: Option<u32>,
+    /// Its line to that match.
+    pub line: super::dead_line::Line,
     /// A 0x82 waiting for the client state sent before it (by its serial)
     /// to be acked (see `play`).
     pub connect: Option<(Option<u64>, ServerMessage)>,
@@ -254,6 +259,8 @@ pub(super) struct Core<'a> {
     pub replays: Option<&'a Replays>,
     /// The rooms (`rooms`).
     pub rooms: session::v026g::rooms::Rooms,
+    /// The invitations into rooms that are out (`rooms::invite`).
+    pub invitations: super::rooms::invite::Invitations,
     /// The room matches being made, by the queue's match id (`rooms`,
     /// `play::launch`).
     pub room_launching: HashMap<u32, super::rooms::RoomLaunch>,
@@ -323,6 +330,7 @@ impl<'a> Core<'a> {
             pvb_launching: HashMap::new(),
             replays: None,
             rooms: Default::default(),
+            invitations: Default::default(),
             room_launching: HashMap::new(),
             room_notes: HashMap::new(),
             room_join_at: HashMap::new(),
@@ -347,6 +355,15 @@ impl<'a> Core<'a> {
             Stage::Player(player) => Some(player),
             _ => None,
         }
+    }
+
+    /// [`Player::mission_language`] of the player with this session, if it is linked.
+    pub fn mission_language_of(&self, session_id: u32) -> Option<mission::Language> {
+        let mut links = self.links.values();
+        links.find_map(|link| match &link.stage {
+            Stage::Player(player) if player.session_id == session_id => player.mission_language,
+            _ => None,
+        })
     }
 
     pub fn who(&self, addr: Peer) -> Option<Who> {
@@ -713,9 +730,11 @@ impl<'a> Core<'a> {
             arrival: Arrival::of(from),
             channel_ids: [0; 10],
             language: None,
+            mission_language: None,
             queued_since: None,
             order_id: 0,
             in_match,
+            line: super::dead_line::Line::default(),
             connect: None,
             lobby_pick: None,
             squad_sent: None,
@@ -992,6 +1011,8 @@ impl<'a> Core<'a> {
         self.log_predictions(now);
         self.collect_away(now);
         self.clan_matches(now);
+        // Before the rooms: whose wait for a member begins with the pass that frees it, as it is told.
+        self.free_who_lost_the_line(now);
         self.room_tick(now);
         #[cfg(feature = "client-test")]
         self.test_room_tick(now);

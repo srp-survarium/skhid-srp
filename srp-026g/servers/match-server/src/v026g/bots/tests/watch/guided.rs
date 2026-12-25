@@ -132,7 +132,7 @@ impl Squad {
     /// This man has his post there and looks at one thing.
     fn posts(&mut self, man: Place, stands: [f32; 2], looks_at: [f32; 2]) {
         self.game.stands_at(man, at(stands));
-        self.game.bots.give_duty(man, Some(Duty::Post(Post { at: at(stands), looks: vec![at(looks_at)] })));
+        self.game.bots.give_duty(man, Some(Duty::Post(Post { at: at(stands), looks: vec![at(looks_at)], pose: None })));
     }
 
     /// 25 ms go by.
@@ -195,6 +195,22 @@ fn he_leads_them_the_way_that_is_free_and_the_shorter_one_if_both_are() {
         squad.goes_on(15);
         assert!(squad.guide_is_at(goes_to), "the guard looks at {guard_looks_at:?}, and the guide is at {:?}", squad.guide());
         assert_eq!(squad.game.level(GUARD), Alert::Calm);
+    }
+}
+
+/// The guard looks away all the time, and from 10 s on he is to be relieved.
+#[test]
+fn he_waits_while_the_guard_near_the_way_is_relieved_and_not_for_one_far_off() {
+    for (relieved, waits) in [(GUARD, true), (FAR, false)] {
+        let mut squad = Squad::begins(1, PLAYERS_Z[0], quiet([FIRST, NEXT].map(stop).into()));
+        squad.posts(GUARD, [16.0, 14.0], [6.0, 14.0]);
+        squad.game.bots.expect_relief(relieved, Some(10_000));
+        squad.goes_on(25);
+        assert_eq!(squad.first_said(Bark::GuideNow).is_none(), waits, "place {relieved} is relieved: {:?}", squad.said);
+        if waits {
+            squad.game.bots.expect_relief(relieved, None);
+            squad.sets_out(10);
+        }
     }
 }
 
