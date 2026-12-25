@@ -1,6 +1,6 @@
-# Patch 612: two bars over a mission's friend who waits (docs/notes/mission_panel.md). Only the decisions: which
-# sites, and the handlers. The sites are sites_026g.tsv's; the logic is mission_waits.rs.
-name = "mission_waits"
+# Patch 612: a mission's named friends in the world (docs/notes/mission_panel.md). Only the decisions: which
+# sites, and the handlers. The sites are sites_026g.tsv's; the logic is mission_friends.rs.
+name = "mission_friends"
 patch = 612
 
 [[hook]]

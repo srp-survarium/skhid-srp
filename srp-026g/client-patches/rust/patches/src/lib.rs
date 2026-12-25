@@ -427,5 +427,5 @@ pub mod mission_pin;
 pub mod mission_keys;
 // what a patch keeps for one match, forgotten at its close (patch 602's pin, the movies' memory)
 pub mod this_match;
-// patch 612: two bars over a mission's friend who waits
-pub mod mission_waits;
+// patch 612: a mission's named friends in the world: their tag, and two bars over one who waits
+pub mod mission_friends;

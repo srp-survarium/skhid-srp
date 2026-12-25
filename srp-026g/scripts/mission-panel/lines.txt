@@ -584,7 +584,7 @@ mode 4
 = clock
 = pins
 
-[a friend who waits by a player's word stands under the minimap, the one who told him in the squad's green, and the game is told over whom to draw the bars]
+[a friend who waits by a player's word stands under the minimap, the one who told him in the squad's green]
 < M|
 list Ann ally, Rook ally, Marta ally
 < W waits 3 2 call|Hawk
@@ -595,17 +595,34 @@ map 0
 map 2
 = row-at 76 56
 map 1
-= bars - 3
+= friends 0 0+3
 < W comes 3 you -|Hawk
 = row Hawk is coming. Called by you
-= bars - 3 -
+= friends 0 0+3 0
 < W - - - -|
 = row
 < W waits 4 2 -|Hawk
 < W waits 4 2 -|Hawk
 < W waits 6 2 -|Crow
 < W - - - -|
-= bars - 3 - 4 6 -
+= friends 0 0+3 0 0+4 0+6 0
+
+[the game is told the named friends' places, and over whom the bars stand; a new panel says none first]
+< M|
+= friends 0
+< F 3,4|
+< F 3,4|
+= friends 0 24
+< W waits 3 2 -|Hawk
+= friends 0 24 24+3
+< W comes 3 2 -|Hawk
+< F -|
+= friends 0 24 24+3 24 0
+refused F 20|
+refused F 3,|
+refused F x|
+refused F |
+refused F 3|extra
 
 [a friend's row with a teller the list does not name says who waits, a new panel drops it]
 < M|

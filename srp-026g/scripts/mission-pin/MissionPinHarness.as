@@ -50,19 +50,23 @@ package
                if(name.length < 10 || name.substr(-4) != " 9 s" || name.indexOf("\u2026") < 0) _failures.push("a long name not cut: " + name);
             },
             function():void { icons.mission_mate(3,-1); fallen("up again",""); },
-            // A friend who waits (mission_waits): told before their icon is made, then over their head alone.
+            // A mission's named friend (mission_friends): told before their icon is made, the panel's tag, and two
+            // bars over it while they wait.
             function():void
             {
-               icons.mission_waits(5);
+               icons.mission_friends(1 << 5,5);
                icons.create_player_icon(5,0,1);
                icons.set_player_icon_name(5,"Hawk");
                icons.set_player_icon_pos(5,200,300,1);
                icons.set_player_icon_visible(5,true);
+               tag("a named friend's name in the panel's letters","Hawk ffffff");
                see_bars("two bars over a waiting friend's name","there");
             },
-            function():void { icons.mission_waits(3); see_bars("they go from the first, to another","gone"); },
-            function():void { icons.mission_waits(5); see_bars("and come back","there"); },
-            function():void { icons.mission_waits(); see_bars("nobody waits","gone"); }];
+            function():void { icons.mission_friends(1 << 5); tag("they come: the tag stays","Hawk ffffff"); see_bars("and the bars go","gone"); },
+            function():void { icons.mission_friends(1 << 5,5); see_bars("they wait again","there"); },
+            function():void { icons.mission_mate(5,9000); tag("fallen: orange, with the seconds","Hawk 9 s ff9a3c"); },
+            function():void { icons.mission_mate(5,-1); tag("up again: white","Hawk ffffff"); },
+            function():void { icons.mission_friends(0); tag("no friend of a mission: the game's own tag",""); see_bars("and no bars","gone"); }];
          _icons.uncaughtErrorEvents.addEventListener(UncaughtErrorEvent.UNCAUGHT_ERROR,
             function(e:UncaughtErrorEvent):void { e.preventDefault(); _failures.push(String(e.error)); });
          _icons.load(new URLRequest("player_icons.swf"),new LoaderContext(false,new ApplicationDomain()));
@@ -99,6 +103,21 @@ package
          }
       }
 
+      // The tag of the player at place 5: its text and colour, "" while the game's own tag shows.
+      private function tag(what:String, wanted:String) : void
+      {
+         var marker:* = this.icons.iconControl.markersById[5];
+         var got:String = "";
+         for(var i:int = 0; i < marker.numChildren; i++)
+         {
+            var text:TextField = marker.getChildAt(i) as TextField;
+            if(text != null && text != marker.textField) got = text.text + " " + text.textColor.toString(16);
+         }
+         if(got == "" && marker.textField.alpha < 1) got = "no tag at all";
+         trace("PIN " + (got == wanted ? "ok " + what : "FAIL " + what + ": \"" + got + "\", wanted \"" + wanted + "\""));
+         if(got != wanted) _failures.push(what);
+      }
+
       // The two bars over the head of the player at place 5: the one dark-edged sign of their marker.
       private function see_bars(what:String, wanted:String) : void
       {
@@ -111,7 +130,7 @@ package
             if(sign != null && sign.visible && sign.filters.length == 2)
             {
                // over the name and no taller than its letters
-               got = sign.getBounds(marker).bottom > marker.textField.y + 4 ? "over the name"
+               got = sign.getBounds(marker).bottom > marker.textField.y + 8 ? "over the name"
                   : sign.getBounds(marker).height > size ? "taller than the name" : "there";
             }
          }

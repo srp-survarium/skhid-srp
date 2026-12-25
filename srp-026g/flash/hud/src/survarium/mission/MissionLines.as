@@ -7,6 +7,8 @@ package survarium.mission
    {
       // No number of a line has more digits.
       private static const DIGITS:int = 6;
+      // The places of a match.
+      private static const PLACES:int = 20;
 
       public static function tell(line:String, panel:MissionPanel) : Boolean
       {
@@ -32,6 +34,8 @@ package survarium.mission
                return tellPrompt(fields,text,panel);
             case "W":
                return tellFriend(fields,text,panel);
+            case "F":
+               return tellNamed(fields,text,panel);
             case "N":
                return tellTime(fields,panel);
             case "S":
@@ -127,6 +131,27 @@ package survarium.mission
             return false;
          }
          panel.friend(comes,name,by,whole(fields[2]),fields[4] == "call");
+         return true;
+      }
+
+      // F <the named friends' places, by commas, or ->|
+      private static function tellNamed(fields:Array, text:String, panel:MissionPanel) : Boolean
+      {
+         if(fields.length != 2 || text != "")
+         {
+            return false;
+         }
+         var places:uint = 0;
+         for each(var field:String in fields[1] == "-" ? [] : fields[1].split(","))
+         {
+            var place:Number = whole(field);
+            if(!(place < PLACES))
+            {
+               return false;
+            }
+            places |= 1 << place;
+         }
+         panel.namedFriends(places);
          return true;
       }
 
