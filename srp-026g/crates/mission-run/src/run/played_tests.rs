@@ -4,7 +4,6 @@ use std::time::Duration;
 
 use mission::story::Deed;
 use mission::words::GoPace;
-use mission::words::GoPace;
 use mission::{Played, Who};
 
 use super::super::meadow::{Bell, Play, name};
