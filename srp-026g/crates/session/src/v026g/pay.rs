@@ -129,6 +129,16 @@ pub const FLOOR_MIN_SCORE: u32 = 30;
 /// a test bot get none.
 pub const FINISH_SILVER: u32 = 30_000;
 
+// A mission's match pays as one against the server's bots, plus the bonus its story names. The two figures below are
+// the recommended ones until the owner says otherwise (`private/pve-missions/build/end/PAGE.md`).
+
+/// The kills, assists and twice the batteries asked of a player of a **won** mission for [`FINISH_SILVER`], the floor
+/// and a drop: none, everyone who is there at its end has them. A mission rewards slipping past.
+pub const MISSION_WON_MIN_ACTIONS: u32 = 0;
+/// A **lost** mission pays [`FINISH_SILVER`] only if it was played this long (ms): a mission, unlike a match against
+/// bots, can be lost on purpose, again and again.
+pub const MISSION_LOST_FINISH_AFTER_MS: u32 = 8 * 60_000;
+
 /// A multiplier of `match_levels_dict` as the decimal the data means: the
 /// file's f32 for 1.05 is a hair under it, and 20 × 1.05 must be 21.
 pub fn multiplier(k: f32) -> f64 {

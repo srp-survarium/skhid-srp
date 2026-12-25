@@ -36,6 +36,8 @@ fn historical_terms(row: usize) -> Terms {
         kill: pay::KILL,
         finish_silver: 0,
         pvb_min_actions: 0,
+        mission_won_min_actions: pay::MISSION_WON_MIN_ACTIONS,
+        mission_lost_finish_after_ms: pay::MISSION_LOST_FINISH_AFTER_MS,
         counts: Counts::QuestsAndDailyBonus,
     }
 }
@@ -96,6 +98,7 @@ fn result(players: Vec<PlayerResult>) -> MatchResult {
         trusted_by: 2,
         players,
         paid_as: PaidAs::Normal,
+        story_bonus: 0,
     }
 }
 
@@ -2441,7 +2444,7 @@ fn hold_a_quest(store: &GameAccounts, account_id: u32, quest: &survarium::v026g:
 
 /// A match of one player against the server's bots ("Player vs Bots"), played to its end, is settled as the same match
 /// of players is, number by number: the pay, the quest it meets, the day's victory and its doubling. Only the balance
-/// rating is not moved (a bot of the server's is in it).
+/// rating is not moved (a bot of the server's is in it). So is a won mission, its story's bonus aside.
 #[test]
 fn a_match_against_bots_counts_quests_and_the_daily_bonus_as_any_match() {
     // Win with the base not robbed: this match meets it.
@@ -2460,8 +2463,9 @@ fn a_match_against_bots_counts_quests_and_the_daily_bonus_as_any_match() {
         assert!(report.screen_for(10).unwrap().is_ok());
         (report.players[0].clone(), account(&store, 10))
     };
-    for fresh_day in [true, false] {
-        let (alice, after) = settle(PaidAs::WithBots, fresh_day);
+    let kinds = [PaidAs::WithBots, PaidAs::Mission];
+    for (kind, fresh_day) in kinds.into_iter().flat_map(|kind| [(kind, true), (kind, false)]) {
+        let (alice, after) = settle(kind, fresh_day);
         let (plain, plain_after) = settle(PaidAs::Normal, fresh_day);
         assert_eq!(alice.reward, plain.reward);
         assert_eq!(alice.full, plain.full);
@@ -4605,36 +4609,81 @@ fn a_settled_match_is_kept_for_the_history_without_its_bots() {
     assert!(alice.experience.is_some_and(|experience| experience > 0));
 }
 
-/// A mission's end as a match against the server's bots would pay it, won and
-/// played to its end: the screen's rows, nothing paid, nothing counted, no drop
-/// card, no history row.
-#[test]
-fn a_missions_end_is_shown_and_pays_and_counts_nothing() {
-    let players = alice_and_bob();
-    let store = accounts(&players);
-    let card = Dictionary::shared().item_named(DROP_CARD).unwrap().dict_id;
-    let cards = store.get(10).unwrap().locked().add_item(card, 3);
-    let before = [account(&store, 10), account(&store, 11)];
-    let results = Results::new();
-    let outcome = MatchResult { paid_as: PaidAs::Mission, ..result(players) };
-    let report = results.settle(&outcome, &store, &terms(), &mut Rng::new(3)).unwrap();
-
-    for (kept, before) in report.players.iter().zip(&before) {
-        let reward = &kept.reward;
-        assert_eq!(
-            (reward.standing, reward.experience, reward.money, reward.reputation, reward.quest_money),
-            (Standing::Finished, 0, 0, 0, 0)
-        );
-        assert_eq!((reward.daily_bonus, reward.forfeited, reward.drop.is_some()), (false, false, false));
-        let after = account(&store, kept.account_id);
-        assert_eq!((after.exp_total, after.balance, after.extras.bonus), (before.exp_total, before.balance, before.extras.bonus));
+/// A mission's end with its two players, both on team 0: Alice fought, Bob did nothing that counts (a mission
+/// rewards slipping past). Its people are no rows of the result (`servers/srp`); its story's bonus is 4,000.
+fn mission_of(winner: u8, played_ms: u32) -> MatchResult {
+    let mut players = alice_and_bob();
+    players[1] = player(1, 0, "Bob", counters_of(0, &[]));
+    MatchResult {
+        paid_as: PaidAs::Mission,
+        winner: Some(winner),
+        played_ms: Some(played_ms),
+        story_bonus: 4_000,
+        ..result(players)
     }
+}
+
+/// Each player of `outcome` with the silver its account got, `finish_silver` being the finishers'.
+fn settle_mission(outcome: &MatchResult, finish_silver: u32) -> Vec<(PlayerReport, u32)> {
+    let store = accounts(&outcome.players);
+    let silver = |account_id| account(&store, account_id).generic_money;
+    let before: Vec<u32> = outcome.players.iter().map(|player| silver(player.account_id)).collect();
+    let common = Terms { finish_silver, pvb_min_actions: 2, ..terms() };
+    let report = Results::new().settle(outcome, &store, &common, &mut Rng::new(3)).unwrap();
     assert!(report.screen_for(10).expect("a screen").is_ok());
-    assert!(history_of(&results).is_empty());
-    assert_eq!(
-        use_card_of(&results, &store, MATCH, 10, cards, &mut Rng::new(5)),
-        Err(DropCardRefusal::Mission)
-    );
+    let got = |(kept, before): (&PlayerReport, u32)| (kept.clone(), silver(kept.account_id) - before);
+    report.players.iter().zip(before).map(got).collect()
+}
+
+#[test]
+fn a_won_mission_pays_everyone_there_and_the_storys_bonus() {
+    // Five minutes: a won one has no least time.
+    let won = mission_of(0, 300_000);
+    let unpromised = MatchResult { story_bonus: 0, ..won.clone() };
+    let paid = settle_mission(&won, pay::FINISH_SILVER);
+    let plain = settle_mission(&unpromised, pay::FINISH_SILVER);
+    let bare = settle_mission(&unpromised, 0);
+    for (((kept, got), (without, got_without)), (bare, _)) in paid.iter().zip(&plain).zip(&bare) {
+        let reward = &kept.reward;
+        assert!(reward.won && !reward.forfeited, "{}", kept.account_id);
+        assert_eq!(reward.money, bare.reward.money + pay::FINISH_SILVER, "{}", kept.account_id);
+        assert_eq!((reward.story_bonus, without.reward.story_bonus), (4_000, 0));
+        // On the screen's quests row, and in the account.
+        assert_eq!(kept.full.quest_money, without.full.quest_money + 4_000);
+        assert_eq!(*got, got_without + 4_000);
+        assert!(reward.drop.is_some(), "{}", kept.account_id);
+    }
+}
+
+/// A mission can be lost on purpose, again and again: so its finishers' silver asks for eight minutes of play.
+#[test]
+fn a_lost_mission_pays_its_finishers_silver_only_after_eight_minutes() {
+    let after = pay::MISSION_LOST_FINISH_AFTER_MS;
+    for (played_ms, silver) in [(after - 1, 0), (after, pay::FINISH_SILVER)] {
+        let lost = mission_of(1, played_ms);
+        let paid = settle_mission(&lost, pay::FINISH_SILVER);
+        let bare = settle_mission(&lost, 0);
+        let (alice, bob) = (&paid[0].0.reward, &paid[1].0.reward);
+        assert!(!alice.won && !alice.forfeited && alice.story_bonus == 0, "{played_ms}");
+        assert_eq!(alice.money, bare[0].0.reward.money + silver, "{played_ms}");
+        assert!(alice.drop.is_some(), "{played_ms}");
+        // As against bots: nothing of these to one who did nothing.
+        assert_eq!(bob.money, bare[1].0.reward.money, "{played_ms}");
+        assert!(bob.drop.is_none(), "{played_ms}");
+    }
+}
+
+#[test]
+fn a_mission_deserted_or_left_pays_nothing() {
+    for (end, left) in [(MatchEnd::Deserted, false), (MatchEnd::ModeRule, true)] {
+        let mut outcome = MatchResult { end, ..mission_of(0, 600_000) };
+        (outcome.players[0].left, outcome.players[0].present_at_end) = (left, !left);
+        let (alice, got) = &settle_mission(&outcome, pay::FINISH_SILVER)[0];
+        let reward = &alice.reward;
+        assert!(reward.forfeited, "{end:?}");
+        assert_eq!((reward.money, reward.story_bonus, reward.experience, *got), (0, 0, 0, 0), "{end:?}");
+        assert!(reward.drop.is_none(), "{end:?}");
+    }
 }
 
 #[test]

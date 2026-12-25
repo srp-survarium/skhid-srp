@@ -6214,6 +6214,12 @@ impl Game {
             trusted_by: state.map_or(0, |state| state.vouchers),
             players,
             kind: self.formed.kind,
+            story_bonus: self
+                .formed
+                .mission
+                .as_ref()
+                .and_then(|mission| mission.head.bonus)
+                .map_or(0, |silver| u32::try_from(silver).unwrap_or(0)),
         }
     }
 

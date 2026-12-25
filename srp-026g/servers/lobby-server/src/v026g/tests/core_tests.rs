@@ -2386,6 +2386,7 @@ impl World {
             trusted_by: 2,
             players,
             paid_as: setup.kind.paid_as().expect("a match the lobby makes is paid"),
+            story_bonus: 0,
         };
         let terms = Terms::at(session::v026g::quests::now());
         let report = self
@@ -2462,6 +2463,7 @@ impl World {
             trusted_by: 0,
             players,
             paid_as: setup.kind.paid_as().expect("a match the lobby makes is paid"),
+            story_bonus: 0,
         };
         let terms = Terms::at(session::v026g::quests::now());
         let report = self

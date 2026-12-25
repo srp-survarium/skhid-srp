@@ -1718,6 +1718,9 @@ pub struct MatchResult {
     pub players: Vec<PlayerResult>,
     /// [`MatchSetup::kind`].
     pub kind: MatchKind,
+    /// Silver for winning it, as its story names it (a mission's `pay bonus`);
+    /// 0 where none does.
+    pub story_bonus: u32,
 }
 
 /// Where finished matches go: the lobby's results and rewards code.

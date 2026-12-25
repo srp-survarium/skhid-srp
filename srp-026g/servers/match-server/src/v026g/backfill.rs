@@ -557,6 +557,7 @@ impl MatchFacts {
             trusted_by: self.result.trusted_by,
             players,
             paid_as: PaidAs::Normal,
+            story_bonus: 0,
         })
     }
 
@@ -730,6 +731,7 @@ mod tests {
             kind: session::v026g::match_kind::MatchKind::WithBots(
                 session::v026g::match_kind::BotsFrom::Play,
             ),
+            story_bonus: 0,
         };
         let note: ResultNote = serde_json::from_value(super::super::game::result_note(&result))
             .expect("a result note");

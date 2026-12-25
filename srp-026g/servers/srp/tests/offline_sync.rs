@@ -331,6 +331,7 @@ fn settled(journal: Option<Arc<Journal>>, stays: &[u32]) -> (Reward, Account) {
             trusted_by: 1,
             players,
             kind: MatchKind::WithBots(BotsFrom::Play),
+            story_bonus: 0,
         });
     let report = results.find(MATCH).expect("a settled match");
     assert_eq!(report.players.len(), 1, "her latest place alone");
