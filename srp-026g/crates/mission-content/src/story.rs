@@ -254,6 +254,7 @@ fn step(reader: &mut Reader, line: Given) -> Option<Step> {
         StepKind::CutRadio => Step::CutRadio(line.one("s")),
         StepKind::Encounter => Step::Encounter(line.one("id")),
         StepKind::Release => Step::Deed(Deed::Release(reader.one(line, "w"))),
+        StepKind::Dismiss => Step::Deed(Deed::Dismiss(line.one("g"))),
         StepKind::Wave => Step::Deed(wave(reader, line)?),
         // Read with the "if" before them, in [`steps`].
         StepKind::If | StepKind::Else => return None,
@@ -266,7 +267,6 @@ fn step(reader: &mut Reader, line: Given) -> Option<Step> {
         | StepKind::Sound
         | StepKind::Blast
         | StepKind::Switch
-        | StepKind::Dismiss
         | StepKind::Kill
         | StepKind::Spring
         | StepKind::Pastime
