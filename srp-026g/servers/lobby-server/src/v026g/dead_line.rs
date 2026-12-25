@@ -113,7 +113,7 @@ impl Core<'_> {
             };
             let (account_id, language) = (player.account_id, player.language);
             let turn = player.line.hears(match_id, is_there, player.in_match == Some(match_id), now);
-            let goes_at_once = kind == MatchKind::Mission;
+            let goes_at_once = matches!(kind, MatchKind::Mission { .. });
             match turn {
                 None => {}
                 Some(Turn::IsLost) => {

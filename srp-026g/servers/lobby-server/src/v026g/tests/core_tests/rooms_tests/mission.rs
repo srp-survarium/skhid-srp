@@ -239,7 +239,7 @@ fn after_a_mission_its_room_is_there_and_starts_it_again() {
 #[test]
 fn a_player_whose_line_went_dead_goes_back_into_his_mission_by_himself_once() {
     let (mut world, map, _) = with_a_mission(&a_mission());
-    let alice = room(&mut world, &["Alice", "Bob"], Some(PIN), WITH_BOTS, map)[0];
+    let alice = room(&mut world, &["Alice", "Bob"], Some(PIN), map)[0];
     press_start(&mut world, alice);
     let ticket = world.host.made.locked().last().expect("a match").0;
     let is_there = |world: &World, present| world.host.live.locked().insert(ticket, LiveView { present, ..LiveView::default() });
