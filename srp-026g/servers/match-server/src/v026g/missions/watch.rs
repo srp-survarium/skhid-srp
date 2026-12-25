@@ -7,6 +7,9 @@
 //!
 //! Only what fires a rule now can be used ([`Run::uses`]), and just that is offered to whoever looks at it ([`offered`]).
 //!
+//! **A fallen mate goes first**: while a player looks at one within his reach the key is for helping him up, as in the
+//! player's own game, and nothing of the story's is offered to him or used by him.
+//!
 //! **At a friend** who takes a player's word and at whom no rule waits for a use, the key is that word.
 
 #![forbid(unsafe_code)]
@@ -33,8 +36,8 @@ pub struct Sight<'a> {
     pub at: Duration,
     /// The players who live and stand, by their places in the match.
     pub players: BTreeMap<usize, Player>,
-    /// The places of the players who lie and wait to be helped up.
-    pub down: BTreeSet<usize>,
+    /// Where the feet of the players are who lie and wait to be helped up, by their places.
+    pub down: BTreeMap<usize, Position>,
     /// The places of the players who are shown dead.
     pub dead: BTreeSet<usize>,
     /// Where the feet of the story's characters are who live in the match.
@@ -144,9 +147,7 @@ impl Watch {
                 at: sight.at,
                 what: Happening::Enter(area),
             }));
-            let looks_at = player
-                .eye
-                .looks_at(spots(&uses, &friends), sight, map);
+            let looks_at = player.looks_at(spots(&uses, &friends), sight, map);
             let (hold, used) = before.goes_on(&player.presses, looks_at, sight.at, &uses);
             happened.extend(used);
             if let Some((friend, word)) = looks_at.and_then(|spot| word_at(spot, sight, &friends))
@@ -182,7 +183,7 @@ impl Watch {
         self.looked = sight.at;
         self.stood = players.keys().copied().collect();
         self.players = players;
-        self.down.clone_from(&sight.down);
+        self.down = sight.down.keys().copied().collect();
         seen
     }
 
@@ -190,12 +191,21 @@ impl Watch {
     /// is dead for good, also if he has left the match.
     fn fates<'a>(&'a self, sight: &'a Sight) -> impl Iterator<Item = HumanEvent> + 'a {
         let stood = self.stood.iter().filter_map(|place| {
-            let fell = sight.down.contains(place).then_some(HumanEvent::Down);
+            let fell = sight.down.contains_key(place).then_some(HumanEvent::Down);
             fell.or_else(|| sight.dead.contains(place).then_some(HumanEvent::Died))
         });
-        let lay = self.down.iter().filter(|place| !sight.down.contains(place));
+        let lay = self.down.iter().filter(|place| !sight.down.contains_key(place));
         let lay = lay.map(|place| if sight.players.contains_key(place) { HumanEvent::Helped } else { HumanEvent::Died });
         stood.chain(lay)
+    }
+}
+
+impl Player {
+    /// Of these spots the one that the use key is for.
+    fn looks_at<'a>(&self, spots: impl Iterator<Item = &'a Spot>, sight: &Sight, map: &Map) -> Option<&'a Spot> {
+        let mut lying = sight.down.values();
+        let helps = lying.any(|&mate| self.eye.is_at_a_mate(self.feet, mate, sight));
+        if helps { None } else { self.eye.looks_at(spots, sight, map) }
     }
 }
 
@@ -255,7 +265,7 @@ pub fn offered<'a>(sight: &Sight, run: &'a Run, world: &dyn World) -> BTreeMap<u
     let friends = friends(sight, &uses);
     let before = |player: &Player| {
         let map = &run.mission().map;
-        let spot = player.eye.looks_at(spots(&uses, &friends), sight, map)?;
+        let spot = player.looks_at(spots(&uses, &friends), sight, map)?;
         if let Some(&one) = uses.iter().find(|one| one.spot == spot) {
             return Some(Offer::Use(one));
         }

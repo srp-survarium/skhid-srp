@@ -22,6 +22,7 @@
 #![cfg_attr(not(any(test, feature = "runs")), no_std)]
 #![forbid(unsafe_code)]
 
+mod blow;
 mod command;
 mod health;
 mod places;
@@ -35,12 +36,13 @@ pub mod tables;
 mod value;
 mod wire;
 
+pub use blow::Blow;
 pub use command::{CharacterRow, Comes, Command, Life, PointRow, SOUNDS, Sign, SoundRow, TRAPS, TrapRow, Verdict};
 pub use health::{Health, POOLS};
 pub use places::Places;
 pub use sides::{Side, Sides};
 pub use sounds::{Sound, SoundKind, Stroke, sounds};
-pub use squad::{Act, Actions, Alive, DOWN_MS, HELP_MS, Help, MEDKITS, Member, REACH_M, RISE_MS, Stance, in_reach};
+pub use squad::{Act, Actions, Alive, DOWN_MS, HELP_MS, Help, MEDKITS, Member, REACH_M, RISE_MS, Stance, in_reach, looks_past};
 pub use state::{Entry, Fault, State, Stepped};
 pub use tables::{TAG, Tables};
 pub use value::{Bits, Code, Value};

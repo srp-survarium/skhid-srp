@@ -607,6 +607,8 @@ fn the_worlds_bytes_are_these() {
     state.hit(place(0));
     state.gives_up(place(9));
     state.left_with[2] = Health::of([1.0, 0.5, 0.0, 0.001, 1.0, 1.0, 1.0, 1.0]);
+    state.hit_dead(place(1), Blow { by: Some(place(4)), headshot: true, ..Blow::default() });
+    state.squad.got_up[1] = 7;
     let mut bytes = [0; State::BYTES];
     bytes[0] = 2;
     bytes[9..12].copy_from_slice(&[3, 0x55, 0xA9]);
@@ -620,8 +622,9 @@ fn the_worlds_bytes_are_these() {
     bytes[317..327].copy_from_slice(&[1, 1, 2, 3, 4, 4, 5, 6, 7, 8]);
     bytes[497..503].copy_from_slice(&[0x01, 0, 0, 0, 0x02, 0]);
     bytes[519..527].copy_from_slice(&[255, 128, 0, 1, 255, 255, 255, 255]);
+    bytes[672..675].copy_from_slice(&[7, 0b101, 5]);
     assert_eq!(state.encode(), bytes);
-    assert_eq!(State::BYTES, 663);
+    assert_eq!(State::BYTES, 843);
 }
 
 #[test]
@@ -688,6 +691,7 @@ fn a_state_has_one_writing() {
     let help = Some(Help { by: place(6), since: 70_000 });
     state.squad.stances[5] = Stance::Down { since: 66_000, help };
     state.squad.stances[7] = Stance::Rising { since: 80_000 };
+    state.hit_dead(place(5), Blow { by: Some(place(2)), kit: 1, decimetres: Some(300), ..Blow::default() });
     let written = state.encode();
     let mut taken = 0;
     for at in 0..State::BYTES {

@@ -10,6 +10,7 @@
 //! | 20 x 10 | each place's player: what he is (1), since when (4), who helps him (1), since when (4) | 0 stands, 1 down, 2 getting up, 3 dying; the helper's place and 1, 0 for none; the world's ms; zero for what the state has not |
 //! | 3 + 3 | who was hit, and who gave up, since the last step | one bit a place, as the traps |
 //! | 20 x 8 | each body's place: what the last man who left it alive had left | his pools in 255ths of the most each holds; zero for all: nobody |
+//! | 20 x 9 | each place's player: how often he was helped up in this life (1), the hit that he is to die of (8) | of the hit: 1 there is one, 2 it has a distance, 4 a headshot, 8 the gun's stock, 16 through cover, 32 a ricochet, 64 he had a battery; whose it was, the place and 1, 0 nobody's; his kit; the weapon's category, its dict id (2), the decimetres (2); zero for all: none |
 //!
 //! Which layout a match's worlds have is said by its options ([`Tables::layout`](crate::Tables::layout)): a
 //! recording outlives the build that made it, and its worlds cannot be split without the size of the state.
@@ -21,6 +22,7 @@
 use match_place::{PLACES, Place};
 
 use crate::Places;
+use crate::blow::Blow;
 use crate::command::{Comes, Life, SOUNDS, Sign, TRAPS, Verdict};
 use crate::health::{Health, POOLS};
 use crate::squad::{Help, Squad, Stance};
@@ -33,7 +35,7 @@ pub struct Layout(u8);
 
 impl Layout {
     /// What this build writes.
-    pub const NOW: Layout = Layout(5);
+    pub const NOW: Layout = Layout(6);
 
     /// None for a number that this build does not know.
     pub(crate) fn of(number: u8) -> Option<Layout> {
@@ -61,6 +63,7 @@ const LANE: usize = 2 + MOST_DATA;
 const PLAYER: usize = 10;
 const SQUAD: usize = PLACES as usize * PLAYER + 2 * Places::BYTES;
 const LEFT_WITH: usize = PLACES as usize * POOLS;
+const DEATH: usize = 1 + Blow::BYTES;
 
 /// The head's number of a fight that is over with no verdict yet; a verdict is its own number.
 const FIGHT_OVER: u8 = 3;
@@ -80,7 +83,7 @@ const WAITS_AGAIN: u8 = 1 + 16;
 
 impl State {
     /// The bytes of a state as this build writes it, [`Layout::NOW`].
-    pub const BYTES: usize = HEAD + PLACES as usize * (BODY + LANE) + LAID + HEARD + SQUAD + LEFT_WITH;
+    pub const BYTES: usize = HEAD + PLACES as usize * (BODY + LANE) + LAID + HEARD + SQUAD + LEFT_WITH + PLACES as usize * DEATH;
 
     pub fn encode(&self) -> [u8; Self::BYTES] {
         let mut out = [0; Self::BYTES];
@@ -89,7 +92,8 @@ impl State {
         let (laid, rest) = rest.split_at_mut(LAID);
         let (heard, rest) = rest.split_at_mut(HEARD);
         let (lanes, rest) = rest.split_at_mut(PLACES as usize * LANE);
-        let (squad, left_with) = rest.split_at_mut(SQUAD);
+        let (squad, rest) = rest.split_at_mut(SQUAD);
+        let (left_with, deaths) = rest.split_at_mut(LEFT_WITH);
         head.copy_from_slice(&[encode_outcome(self.outcome)]);
         for (out, body) in bodies.chunks_exact_mut(BODY).zip(&self.bodies) {
             out.copy_from_slice(&encode_body(body));
@@ -111,6 +115,10 @@ impl State {
         for (out, health) in left_with.chunks_exact_mut(POOLS).zip(&self.left_with) {
             out.copy_from_slice(&health.map_or([0; POOLS], Health::encode));
         }
+        for (at, out) in deaths.chunks_exact_mut(DEATH).enumerate() {
+            out[0] = self.squad.got_up[at];
+            out[1..].copy_from_slice(&self.squad.blows[at].map_or([0; Blow::BYTES], Blow::encode));
+        }
         out
     }
 
@@ -124,7 +132,8 @@ impl State {
         let (laid, rest) = rest.split_at(LAID);
         let (heard, rest) = rest.split_at(HEARD);
         let (lanes, rest) = rest.split_at(PLACES as usize * LANE);
-        let (squad, left_with) = rest.split_at(SQUAD);
+        let (squad, rest) = rest.split_at(SQUAD);
+        let (left_with, deaths) = rest.split_at(LEFT_WITH);
         let mut state = State::EMPTY;
         state.outcome = decode_outcome(*head.first()?)?;
         state.squad = decode_squad(squad)?;
@@ -148,6 +157,11 @@ impl State {
         }
         for (health, bytes) in state.left_with.iter_mut().zip(left_with.chunks_exact(POOLS)) {
             *health = Health::decode(bytes.try_into().ok()?);
+        }
+        for (at, bytes) in deaths.chunks_exact(DEATH).enumerate() {
+            let (&got_up, blow) = bytes.split_first()?;
+            state.squad.got_up[at] = got_up;
+            state.squad.blows[at] = Blow::decode(blow.try_into().ok()?)?;
         }
         Some(state)
     }

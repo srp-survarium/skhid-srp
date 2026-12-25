@@ -55,6 +55,7 @@ STATE_STATISTICS = 0xB76BC               # a kept state's: the first byte, the r
 
 NEW, AGAIN = 0x08, 0x18                  # the first value of a life's command (mission_rule::Code::Spawn)
 TOOK, LEFT_OVER = 10, 3
+DEATH = 9                                # the bytes of a place at the end of the rule (mission_rule::Blow, and one)
 
 
 def profile(place):
@@ -261,8 +262,8 @@ def a_new_man_and_the_same_one(exe):
         assert game.came == lives and not game.said, (game.came, game.said)
         notes = game.notes()
         left = [departed.note(place, departed.NONE, after(start_of(place)), kit) for place, kit in ((1, 0), (2, 1))]
-        # the rule's last bytes: of each place, what a man who left it alive had left
-        of_places = game.worlds()[1350][1][-len(MAXIMA) * PLACES:]
+        # of each place, what a man who left it alive had left: the rule's last bytes but those of the players' deaths
+        of_places = game.worlds()[1350][1][-(len(MAXIMA) + DEATH) * PLACES:-DEATH * PLACES]
         kept = [of_places[len(MAXIMA) * place:len(MAXIMA) * (place + 1)] for place in (1, 2)]
         assert kept == [bytes(len(MAXIMA)), bytes([102, 255, 255, 0, 255, 255, 255, 230])], kept
         assert game.health(1, 2) == (WHOLE, 0.0), game.health(1, 2)
