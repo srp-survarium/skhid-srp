@@ -282,6 +282,9 @@ fn a_player_who_goes_while_he_is_held_is_not_let_in() {
 #[test]
 fn a_mission_plays_at_once() {
     let mut bench = mission_bench(2);
+    // The page outside the match server counts its players, no body of its people.
+    let players = |bench: &Bench| bench.registry.live_matches(bench.now()).iter().map(|live| live.players).collect::<Vec<_>>();
+    assert_eq!(players(&bench), [[2, 0]]);
     bench.join(0);
     bench.join(1);
     let options = bench.clients[0].model.options.as_ref().expect("the static info");
@@ -293,6 +296,7 @@ fn a_mission_plays_at_once() {
     let world_in_play = |bench: &Bench| bench.game().observed().is_some_and(|(time, _)| time > 30_000);
     assert!(bench.until(120_000, world_in_play), "{:?}", bench.game().observed());
     assert_eq!([0, 1].map(|player| bench.game().uploads_refused(player)), [0, 0]);
+    assert_eq!(players(&bench), [[2, 0]], "its people are in");
     bench.assert_no_faults();
 }
 
@@ -1348,6 +1352,26 @@ fn an_end_that_comes_late_is_still_shown_in_time() {
     // The result comes the end delay after the time the end is stamped with, which is when a game has it at the
     // soonest: the limit stands clear of the delay, and only stops a match that never ends.
     assert_eq!(result_within(&mut bench, 9_000), (MatchEnd::ModeRule, Some(0)));
+}
+
+/// Who is there at the verdict was there for it: the only player leaves while "Victory" stands, and the match is still
+/// the won one, which pays them, not one that everybody deserted.
+#[test]
+fn a_player_who_leaves_while_the_verdict_stands_was_there_for_it() {
+    let mut bench = bench_at_the_bridge(vec![at_the_bridge(vec![Step::Win])]);
+    assert!(bench.until(5_000, |bench| verdict(bench) == Some(Verdict::Won)));
+    bench.clients[0].leave();
+    let latest = bench.ms + 20_000;
+    let result = loop {
+        if let Ok(result) = bench.results.try_recv() {
+            break result;
+        }
+        assert!(bench.ms < latest, "the match goes on");
+        bench.step(5);
+    };
+    assert_eq!((result.end, result.winner), (MatchEnd::ModeRule, Some(0)));
+    let player = &result.players[0];
+    assert_eq!((player.present_at_end, player.left), (true, false));
 }
 
 /// The use key goes down. His eyes stay on what [`show`] has him look at: [`Client::input`] would turn them away.

@@ -438,6 +438,7 @@ impl World {
             trusted_snapshot_ms: Some(690_000),
             trusted_by: 2,
             paid_as: session::v026g::match_kind::PaidAs::Normal,
+            story_bonus: 0,
             players: vec![PlayerResult {
                 place: 0,
                 session_id,

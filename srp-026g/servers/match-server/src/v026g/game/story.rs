@@ -14,7 +14,7 @@ use srp_validate::panel::Line;
 
 use super::driven::MAP_HOLD_CAP;
 use super::mission_view::reckoned;
-use super::{Game, MatchEnd};
+use super::{Game, MatchEnd, Moment};
 use crate::v026g::missions::in_play::{Due, InPlay};
 use crate::v026g::missions::observer::{Observer, Reckoning};
 use crate::v026g::missions::run::{End, NoStage};
@@ -40,7 +40,8 @@ enum Course {
     /// It has not begun.
     Waits,
     Runs { play: InPlay, began: u32, next_look: u32 },
-    Ended(Verdict),
+    /// `at`: the match as it stood at the verdict, which its result judges the players by.
+    Ended { verdict: Verdict, at: Moment },
 }
 
 impl Story {
@@ -75,8 +76,16 @@ impl Story {
     /// story has no verdict, and nobody has won.
     pub(super) fn winner(&self) -> Option<u8> {
         match self.course {
-            Course::Ended(Verdict::Won) => Some(0),
-            Course::Ended(Verdict::Lost) => Some(1),
+            Course::Ended { verdict: Verdict::Won, .. } => Some(0),
+            Course::Ended { verdict: Verdict::Lost, .. } => Some(1),
+            Course::Waits | Course::Runs { .. } => None,
+        }
+    }
+
+    /// The match as it stood at the story's verdict; `None`: it has none.
+    pub(super) fn verdict_moment(&self) -> Option<&Moment> {
+        match &self.course {
+            Course::Ended { at, .. } => Some(at),
             Course::Waits | Course::Runs { .. } => None,
         }
     }
@@ -95,7 +104,7 @@ impl Story {
         match self.course {
             Course::Waits => true,
             Course::Runs { next_look, .. } => next_look <= time,
-            Course::Ended(_) => false,
+            Course::Ended { .. } => false,
         }
     }
 
@@ -103,7 +112,7 @@ impl Story {
     fn reached(&self, time: u32) -> Duration {
         let began = match self.course {
             Course::Runs { began, .. } => began,
-            Course::Waits | Course::Ended(_) => time,
+            Course::Waits | Course::Ended { .. } => time,
         };
         Duration::from_millis(time.saturating_sub(began).into())
     }
@@ -163,7 +172,7 @@ impl Game {
             return;
         };
         match story.course {
-            Course::Ended(_) => self.tell_end_again(now),
+            Course::Ended { .. } => self.tell_end_again(now),
             Course::Waits | Course::Runs { .. } => match self.look_for(&mut story, now) {
                 Ok(dues) => dues.into_iter().for_each(|due| self.do_due(&mut story, due, now)),
                 Err(why) => {
@@ -231,7 +240,7 @@ impl Game {
                 End::Won => Verdict::Won,
                 End::Lost(_) => Verdict::Lost,
             };
-            story.course = Course::Ended(verdict);
+            story.course = Course::Ended { verdict, at: self.moment(now) };
             self.end_mission(verdict, now);
         }
     }

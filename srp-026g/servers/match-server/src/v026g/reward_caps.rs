@@ -35,8 +35,8 @@ impl Objectives {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Farming {
     Capped,
-    /// A match against the server's bots with one human in it: nobody to
-    /// feed.
+    /// A match against the server's bots, or a mission, with one human in it:
+    /// nobody to feed.
     Alone,
 }
 
@@ -45,9 +45,8 @@ impl Farming {
     /// (neither the server's bots nor test bots).
     pub fn of(kind: MatchKind, humans: usize) -> Self {
         match kind {
-            MatchKind::WithBots(_) if humans <= 1 => Self::Alone,
-            // The shooting range's and a mission's results are never settled (`MatchKind::paid_as`): capped like any
-            // other.
+            MatchKind::WithBots(_) | MatchKind::Mission if humans <= 1 => Self::Alone,
+            // The shooting range's results are never settled (`MatchKind::paid_as`): capped like any other.
             MatchKind::Normal
             | MatchKind::PrivateRoom
             | MatchKind::WithBots(_)

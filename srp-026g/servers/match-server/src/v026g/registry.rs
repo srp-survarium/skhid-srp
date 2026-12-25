@@ -1535,8 +1535,24 @@ impl MatchRegistry {
         Some(Self::live_of(formed, inner.live.get(&match_id), now))
     }
 
+    /// The players a match shows outside, of `players` who have not left (`present`: by roster place). A mission
+    /// shows its players alone: the bodies of its story's people are none.
+    fn shown_players(formed: &Formed, players: [u8; 2], present: u32) -> [u8; 2] {
+        if formed.kind != MatchKind::Mission {
+            return players;
+        }
+        let mut shown = [0; 2];
+        for (index, place) in formed.places.iter().enumerate() {
+            if !place.driven && present.checked_shr(index as u32).is_some_and(|bits| bits & 1 != 0) {
+                shown[usize::from(place.team.min(1))] += 1;
+            }
+        }
+        shown
+    }
+
     fn live_of(formed: &Formed, live: Option<&Live>, now: Instant) -> LiveMatch {
         let Some(live) = live else {
+            let present = (1_u32 << formed.places.len().min(31)) - 1;
             let mut players = [0; 2];
             for place in &formed.places {
                 players[usize::from(place.team.min(1))] += 1;
@@ -1546,8 +1562,8 @@ impl MatchRegistry {
                 map_id: formed.played.map().id,
                 kind: formed.kind,
                 phase: LivePhase::Gathering,
-                players,
-                present: (1_u32 << formed.places.len().min(31)) - 1,
+                players: Self::shown_players(formed, players, present),
+                present,
                 kills: [0; 2],
                 played: None,
                 time_left: None,
@@ -1560,7 +1576,7 @@ impl MatchRegistry {
             map_id: formed.played.map().id,
             kind: formed.kind,
             phase: live.phase,
-            players: live.players,
+            players: Self::shown_players(formed, live.players, live.present),
             present: live.present,
             kills: live.kills,
             played: live.played.map(|played| played + since),
@@ -1760,6 +1776,9 @@ pub struct MatchResult {
     pub players: Vec<PlayerResult>,
     /// [`MatchSetup::kind`].
     pub kind: MatchKind,
+    /// Silver for winning it, as its story names it (a mission's `pay bonus`);
+    /// 0 where none does.
+    pub story_bonus: u32,
 }
 
 /// Where finished matches go: the lobby's results and rewards code.

@@ -79,4 +79,6 @@ fn a_match_with_bots_is_capped_once_a_second_human_is_in_it() {
     assert_eq!(Farming::of(room, 10), Farming::Capped);
     assert_eq!(Farming::of(MatchKind::Normal, 1), Farming::Capped);
     assert_eq!(Farming::of(MatchKind::PrivateRoom, 2), Farming::Capped);
+    // A mission is as a match against bots.
+    assert_eq!((Farming::of(MatchKind::Mission, 1), Farming::of(MatchKind::Mission, 2)), (Farming::Alone, Farming::Capped));
 }

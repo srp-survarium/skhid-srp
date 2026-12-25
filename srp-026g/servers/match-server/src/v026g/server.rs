@@ -1500,6 +1500,7 @@ impl Server {
                     trusted_snapshot_ms: None,
                     trusted_by: 0,
                     kind: formed.kind,
+                    story_bonus: 0,
                     players: formed
                         .places
                         .iter()

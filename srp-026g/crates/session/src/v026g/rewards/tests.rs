@@ -36,6 +36,9 @@ fn historical_terms(row: usize) -> Terms {
         kill: pay::KILL,
         finish_silver: 0,
         pvb_min_actions: 0,
+        mission_won_min_actions: pay::MISSION_WON_MIN_ACTIONS,
+        mission_lost_finish_after_ms: pay::MISSION_LOST_FINISH_AFTER_MS,
+        mission_gift: pay::MISSION_GIFT,
         counts: Counts::QuestsAndDailyBonus,
     }
 }
@@ -96,6 +99,7 @@ fn result(players: Vec<PlayerResult>) -> MatchResult {
         trusted_by: 2,
         players,
         paid_as: PaidAs::Normal,
+        story_bonus: 0,
     }
 }
 
@@ -2441,7 +2445,8 @@ fn hold_a_quest(store: &GameAccounts, account_id: u32, quest: &survarium::v026g:
 
 /// A match of one player against the server's bots ("Player vs Bots"), played to its end, is settled as the same match
 /// of players is, number by number: the pay, the quest it meets, the day's victory and its doubling. Only the balance
-/// rating is not moved (a bot of the server's is in it).
+/// rating is not moved (a bot of the server's is in it). So is a won mission, its story's bonus aside and with the gift of
+/// a match's end turned on for it.
 #[test]
 fn a_match_against_bots_counts_quests_and_the_daily_bonus_as_any_match() {
     // Win with the base not robbed: this match meets it.
@@ -2453,15 +2458,17 @@ fn a_match_against_bots_counts_quests_and_the_daily_bonus_as_any_match() {
             store.get(10).unwrap().locked().extras.bonus = spent_day();
         }
         let outcome = MatchResult { paid_as, ..against_bots(MatchEnd::ModeRule, true) };
+        let common = Terms { mission_gift: pay::Gift::AsAgainstBots, ..terms() };
         let report = Results::new()
-            .settle(&outcome, &store, &terms(), &mut Rng::new(1))
+            .settle(&outcome, &store, &common, &mut Rng::new(1))
             .unwrap();
         // The screen of the player comes out.
         assert!(report.screen_for(10).unwrap().is_ok());
         (report.players[0].clone(), account(&store, 10))
     };
-    for fresh_day in [true, false] {
-        let (alice, after) = settle(PaidAs::WithBots, fresh_day);
+    let kinds = [PaidAs::WithBots, PaidAs::Mission];
+    for (kind, fresh_day) in kinds.into_iter().flat_map(|kind| [(kind, true), (kind, false)]) {
+        let (alice, after) = settle(kind, fresh_day);
         let (plain, plain_after) = settle(PaidAs::Normal, fresh_day);
         assert_eq!(alice.reward, plain.reward);
         assert_eq!(alice.full, plain.full);
@@ -4605,36 +4612,158 @@ fn a_settled_match_is_kept_for_the_history_without_its_bots() {
     assert!(alice.experience.is_some_and(|experience| experience > 0));
 }
 
-/// A mission's end as a match against the server's bots would pay it, won and
-/// played to its end: the screen's rows, nothing paid, nothing counted, no drop
-/// card, no history row.
+/// A mission's end with its two players, both on team 0: Alice fought, Bob did nothing that counts (a mission
+/// rewards slipping past). Its people are no rows of the result (`servers/srp`); its story's bonus is 4,000.
+fn mission_of(winner: u8, played_ms: u32) -> MatchResult {
+    let mut players = alice_and_bob();
+    players[1] = player(1, 0, "Bob", counters_of(0, &[]));
+    MatchResult {
+        paid_as: PaidAs::Mission,
+        winner: Some(winner),
+        played_ms: Some(played_ms),
+        story_bonus: 4_000,
+        ..result(players)
+    }
+}
+
+/// Each player of `outcome` with the silver its account got, `finish_silver` being the finishers'.
+fn settle_mission(outcome: &MatchResult, finish_silver: u32) -> Vec<(PlayerReport, u32)> {
+    let store = accounts(&outcome.players);
+    let silver = |account_id| account(&store, account_id).generic_money;
+    let before: Vec<u32> = outcome.players.iter().map(|player| silver(player.account_id)).collect();
+    let common = Terms { finish_silver, pvb_min_actions: 2, ..terms() };
+    let report = Results::new().settle(outcome, &store, &common, &mut Rng::new(3)).unwrap();
+    assert!(report.screen_for(10).expect("a screen").is_ok());
+    let got = |(kept, before): (&PlayerReport, u32)| (kept.clone(), silver(kept.account_id) - before);
+    report.players.iter().zip(before).map(got).collect()
+}
+
 #[test]
-fn a_missions_end_is_shown_and_pays_and_counts_nothing() {
-    let players = alice_and_bob();
-    let store = accounts(&players);
+fn a_won_mission_pays_everyone_there_and_the_storys_bonus() {
+    // Five minutes: a won one has no least time.
+    let won = mission_of(0, 300_000);
+    let unpromised = MatchResult { story_bonus: 0, ..won.clone() };
+    let paid = settle_mission(&won, pay::FINISH_SILVER);
+    let plain = settle_mission(&unpromised, pay::FINISH_SILVER);
+    let bare = settle_mission(&unpromised, 0);
+    for (((kept, got), (without, got_without)), (bare, _)) in paid.iter().zip(&plain).zip(&bare) {
+        let reward = &kept.reward;
+        assert!(reward.won && !reward.forfeited, "{}", kept.account_id);
+        assert_eq!(reward.money, bare.reward.money + pay::FINISH_SILVER, "{}", kept.account_id);
+        assert_eq!((reward.story_bonus, without.reward.story_bonus), (4_000, 0));
+        // On the screen's quests row, and in the account.
+        assert_eq!(kept.full.quest_money, without.full.quest_money + 4_000);
+        assert_eq!(*got, got_without + 4_000);
+    }
+}
+
+/// The gift of a match's end is off in a mission, and one setting turns it on: a won one then asks no score for it.
+#[test]
+fn a_mission_gives_the_gift_of_a_match_only_when_it_is_set_to() {
+    let outcome = mission_of(0, 300_000);
+    for (mission_gift, given) in [(pay::MISSION_GIFT, false), (pay::Gift::AsAgainstBots, true)] {
+        let store = accounts(&outcome.players);
+        let common = Terms { mission_gift, ..terms() };
+        let report = Results::new().settle(&outcome, &store, &common, &mut Rng::new(3)).unwrap();
+        for kept in &report.players {
+            assert_eq!(kept.reward.drop.is_some(), given, "{}: {mission_gift:?}", kept.account_id);
+        }
+    }
+}
+
+/// Everyone there at a won end has the floor too, however little they shot: the quiet one, whom a lost end or another
+/// kind of match asks 30 points of.
+#[test]
+fn a_won_missions_quiet_player_is_topped_up_to_the_floor() {
+    let mut won = mission_of(0, 300_000);
+    let mut carol = won.players[0].clone();
+    (carol.place, carol.session_id, carol.account_id, carol.name) = (2, 102, 12, "Carol".to_owned());
+    won.players.push(carol);
+    let paid = settle_mission(&won, 0);
+    let (alice, bob) = (&paid[0].0.reward, &paid[1].0.reward);
+    assert_eq!((bob.score, bob.won), (0, true));
+    // The median is one of the two who fought, and they are paid alike.
+    assert_eq!(bob.money, (f64::from(alice.money) * pay::FLOOR_OF_MEDIAN) as u32, "{alice:?} {bob:?}");
+
+    let lost = MatchResult { winner: Some(1), ..won };
+    let paid = settle_mission(&lost, 0);
+    let (alice, bob) = (&paid[0].0.reward, &paid[1].0.reward);
+    assert!(f64::from(bob.money) < f64::from(alice.money) * pay::FLOOR_OF_MEDIAN, "{alice:?} {bob:?}");
+}
+
+/// The stashes of a mission are what it gives at random: no card is used on its screen, and none is taken.
+#[test]
+fn a_mission_takes_no_drop_card() {
+    let outcome = mission_of(0, 300_000);
+    let store = accounts(&outcome.players);
     let card = Dictionary::shared().item_named(DROP_CARD).unwrap().dict_id;
     let cards = store.get(10).unwrap().locked().add_item(card, 3);
-    let before = [account(&store, 10), account(&store, 11)];
     let results = Results::new();
-    let outcome = MatchResult { paid_as: PaidAs::Mission, ..result(players) };
-    let report = results.settle(&outcome, &store, &terms(), &mut Rng::new(3)).unwrap();
+    results.settle(&outcome, &store, &terms(), &mut Rng::new(3)).unwrap();
+    let used = use_card_of(&results, &store, MATCH, 10, cards, &mut Rng::new(5));
+    assert_eq!(used, Err(DropCardRefusal::Mission));
+}
 
-    for (kept, before) in report.players.iter().zip(&before) {
-        let reward = &kept.reward;
-        assert_eq!(
-            (reward.standing, reward.experience, reward.money, reward.reputation, reward.quest_money),
-            (Standing::Finished, 0, 0, 0, 0)
-        );
-        assert_eq!((reward.daily_bonus, reward.forfeited, reward.drop.is_some()), (false, false, false));
-        let after = account(&store, kept.account_id);
-        assert_eq!((after.exp_total, after.balance, after.extras.bonus), (before.exp_total, before.balance, before.extras.bonus));
+/// A mission can be lost on purpose, again and again: so its finishers' silver asks for eight minutes of play.
+#[test]
+fn a_lost_mission_pays_its_finishers_silver_only_after_eight_minutes() {
+    let after = pay::MISSION_LOST_FINISH_AFTER_MS;
+    for (played_ms, silver) in [(after - 1, 0), (after, pay::FINISH_SILVER)] {
+        let lost = mission_of(1, played_ms);
+        let paid = settle_mission(&lost, pay::FINISH_SILVER);
+        let bare = settle_mission(&lost, 0);
+        let (alice, bob) = (&paid[0].0.reward, &paid[1].0.reward);
+        assert!(!alice.won && !alice.forfeited && alice.story_bonus == 0, "{played_ms}");
+        assert_eq!(alice.money, bare[0].0.reward.money + silver, "{played_ms}");
+        // As against bots: nothing of these to one who did nothing.
+        assert_eq!(bob.money, bare[1].0.reward.money, "{played_ms}");
+        assert!(alice.drop.is_none() && bob.drop.is_none(), "{played_ms}");
     }
-    assert!(report.screen_for(10).expect("a screen").is_ok());
-    assert!(history_of(&results).is_empty());
-    assert_eq!(
-        use_card_of(&results, &store, MATCH, 10, cards, &mut Rng::new(5)),
-        Err(DropCardRefusal::Mission)
-    );
+}
+
+#[test]
+fn a_mission_deserted_or_left_pays_nothing() {
+    for (end, left) in [(MatchEnd::Deserted, false), (MatchEnd::ModeRule, true)] {
+        let mut outcome = MatchResult { end, ..mission_of(0, 600_000) };
+        (outcome.players[0].left, outcome.players[0].present_at_end) = (left, !left);
+        let (alice, got) = &settle_mission(&outcome, pay::FINISH_SILVER)[0];
+        let reward = &alice.reward;
+        assert!(reward.forfeited, "{end:?}");
+        assert_eq!((reward.money, reward.story_bonus, reward.experience, *got), (0, 0, 0, 0), "{end:?}");
+        assert!(reward.drop.is_none(), "{end:?}");
+    }
+}
+
+/// Paid once: to an account that left a mission and came back, its latest place's pay and one bonus; and a report kept
+/// over a restart is shown again as a mission's, with nothing to pay it from.
+#[test]
+fn a_mission_is_paid_once_to_one_who_came_back_and_once_over_a_restart() {
+    let once = mission_of(0, 300_000);
+    let mut twice = once.clone();
+    let mut back = twice.players[0].clone();
+    (back.place, back.session_id) = (2, back.session_id + 100);
+    (twice.players[0].left, twice.players[0].present_at_end) = (true, false);
+    twice.players.push(back);
+    let settle = |outcome: &MatchResult| {
+        let store = accounts(&once.players);
+        let before = account(&store, 10).generic_money;
+        let results = Results::new();
+        let report = results.settle(outcome, &store, &terms(), &mut Rng::new(3)).unwrap();
+        let alice: Vec<Reward> =
+            report.players.iter().filter(|kept| kept.account_id == 10).map(|kept| kept.reward.clone()).collect();
+        (alice, account(&store, 10).generic_money - before, results)
+    };
+    let (plain, plain_silver, _) = settle(&once);
+    let (alice, silver, results) = settle(&twice);
+    assert_eq!(alice.len(), 1, "one row");
+    assert_eq!((alice[0].story_bonus, alice[0].money, silver), (4_000, plain[0].money, plain_silver));
+
+    let mut repository = MemoryGameRepository::default();
+    results.save_changes(&mut repository);
+    let restored = Results::restored(repository.load_results().unwrap());
+    let report = restored.take_unseen(10).expect("its screen").report;
+    assert_eq!((report.match_id, report.paid_as), (MATCH, PaidAs::Mission));
+    assert!(restored.take_unseen(10).is_none(), "shown once");
 }
 
 #[test]
@@ -5297,3 +5426,139 @@ fn a_reward_is_one_line_of_the_log_with_its_mode_and_time() {
     let saloon = Armed::Cowboy(survarium::v026g::cowboy::Variation::Colt);
     assert!(line(Some(saloon)).ends_with("mode 10, paid as WithBots)"), "{}", line(Some(saloon)));
 }
+
+/// What every other kind of match pays, to the coin, is what it paid before missions were paid: the figures were
+/// written down by this test on the code of before. Five players: one who fought, one of the other team who did, one who
+/// did nothing, one who left, one who came late; in a match against bots a bot besides.
+#[test]
+fn a_missions_pay_moves_no_other_kinds_by_a_coin() {
+    let quest = Quests::shared().quest(10101).unwrap();
+    let fought = &[(event::KILL, 12), (event::ASSIST, 3), (event::DEATH, 4)][..];
+    let mut players = vec![
+        player(0, 0, "Alice", counters_of(0, fought)),
+        player(1, 1, "Bob", counters_of(0, &[(event::KILL, 4), (event::DEATH, 12)])),
+        player(2, 0, "Carol", counters_of(0, &[(event::DEATH, 2)])),
+        player(3, 0, "Dave", counters_of(0, fought)),
+        player(4, 1, "Erin", counters_of(0, &[(event::KILL, 3), (event::DEATH, 1)])),
+    ];
+    (players[3].left, players[3].present_at_end) = (true, false);
+    players[4].time_in_match_ms = 100_000;
+    let mut got = String::new();
+    for paid_as in [PaidAs::Normal, PaidAs::PrivateRoom, PaidAs::WithBots] {
+        for (end, winner) in [
+            (MatchEnd::ModeRule, Some(0)),
+            (MatchEnd::ModeRule, Some(1)),
+            (MatchEnd::TimeLimit, Some(2)),
+            (MatchEnd::Deserted, None),
+        ] {
+            let mut players = players.clone();
+            if paid_as == PaidAs::WithBots {
+                let mut bot = player(5, 1, "Bot", counters_of(0, fought));
+                (bot.driven, bot.account_id, bot.session_id) = (true, 0, 0);
+                players.push(bot);
+            }
+            let store = accounts(&players[..5]);
+            hold_a_quest(&store, 10, quest);
+            hold_a_quest(&store, 12, quest);
+            let before: Vec<Account> = (10..15).map(|id| account(&store, id)).collect();
+            let outcome = MatchResult { paid_as, end, winner, ..result(players) };
+            let report = Results::new().settle(&outcome, &store, &Terms::at(NOW), &mut Rng::new(7)).unwrap();
+            got += &format!("{paid_as:?} {end:?} {winner:?}\n");
+            for (kept, before) in report.players.iter().filter(|kept| kept.account_id != 0).zip(&before) {
+                let (reward, after) = (&kept.reward, account(&store, kept.account_id));
+                got += &format!(
+                    "  {} money {} quests {}/{} exp {}/{} reputation {}/{} daily {} forfeited {} drop {:?} silver +{}\n",
+                    kept.account_id,
+                    reward.money,
+                    reward.quest_money,
+                    kept.full.quest_money,
+                    reward.experience,
+                    after.exp_total - before.exp_total,
+                    reward.reputation,
+                    after.reputation(1) - before.reputation(1),
+                    reward.daily_bonus,
+                    reward.forfeited,
+                    reward.drop.map(|drop| (drop.dict_id, drop.count)),
+                    after.generic_money - before.generic_money,
+                );
+            }
+        }
+    }
+    println!("{got}");
+    assert_eq!(got, TODAY);
+}
+
+/// Written by [`a_missions_pay_moves_no_other_kinds_by_a_coin`] on the code of before missions were paid.
+const TODAY: &str = r"Normal ModeRule Some(0)
+  10 money 53918 quests 508/508 exp 2014/2014 reputation 104/410 daily true forfeited false drop Some((258, 1)) silver +55426
+  11 money 38100 quests 0/0 exp 434/434 reputation 0/0 daily false forfeited false drop Some((59, 1)) silver +38100
+  12 money 32776 quests 508/508 exp 1250/1250 reputation 14/320 daily true forfeited false drop Some((155, 1)) silver +33784
+  13 money 21142 quests 0/0 exp 382/382 reputation 0/0 daily false forfeited false drop None silver +21142
+  14 money 36422 quests 0/0 exp 403/403 reputation 0/0 daily false forfeited false drop Some((258, 1)) silver +36422
+Normal ModeRule Some(1)
+  10 money 52530 quests 0/0 exp 694/694 reputation 48/48 daily false forfeited false drop Some((40, 1)) silver +52530
+  11 money 39488 quests 0/0 exp 747/747 reputation 0/0 daily false forfeited false drop Some((15, 1)) silver +39488
+  12 money 31388 quests 0/0 exp 312/312 reputation 3/3 daily false forfeited false drop Some((41, 1)) silver +31388
+  13 money 21142 quests 0/0 exp 382/382 reputation 0/0 daily false forfeited false drop None silver +21142
+  14 money 37810 quests 0/0 exp 716/716 reputation 0/0 daily false forfeited false drop Some((161, 1)) silver +37810
+Normal TimeLimit Some(2)
+  10 money 52530 quests 0/0 exp 694/694 reputation 48/48 daily false forfeited false drop Some((40, 1)) silver +52530
+  11 money 38100 quests 0/0 exp 434/434 reputation 0/0 daily false forfeited false drop Some((15, 1)) silver +38100
+  12 money 31388 quests 0/0 exp 312/312 reputation 3/3 daily false forfeited false drop Some((41, 1)) silver +31388
+  13 money 21142 quests 0/0 exp 382/382 reputation 0/0 daily false forfeited false drop None silver +21142
+  14 money 36422 quests 0/0 exp 403/403 reputation 0/0 daily false forfeited false drop Some((161, 1)) silver +36422
+Normal Deserted None
+  10 money 52530 quests 0/0 exp 694/694 reputation 48/48 daily false forfeited false drop Some((40, 1)) silver +52530
+  11 money 38100 quests 0/0 exp 434/434 reputation 0/0 daily false forfeited false drop Some((15, 1)) silver +38100
+  12 money 31388 quests 0/0 exp 312/312 reputation 3/3 daily false forfeited false drop Some((41, 1)) silver +31388
+  13 money 21142 quests 0/0 exp 382/382 reputation 0/0 daily false forfeited false drop None silver +21142
+  14 money 36422 quests 0/0 exp 403/403 reputation 0/0 daily false forfeited false drop Some((161, 1)) silver +36422
+PrivateRoom ModeRule Some(0)
+  10 money 0 quests 0/0 exp 0/0 reputation 0/0 daily false forfeited false drop None silver +0
+  11 money 0 quests 0/0 exp 0/0 reputation 0/0 daily false forfeited false drop None silver +0
+  12 money 0 quests 0/0 exp 0/0 reputation 0/0 daily false forfeited false drop None silver +0
+  13 money 0 quests 0/0 exp 0/0 reputation 0/0 daily false forfeited false drop None silver +0
+  14 money 0 quests 0/0 exp 0/0 reputation 0/0 daily false forfeited false drop None silver +0
+PrivateRoom ModeRule Some(1)
+  10 money 0 quests 0/0 exp 0/0 reputation 0/0 daily false forfeited false drop None silver +0
+  11 money 0 quests 0/0 exp 0/0 reputation 0/0 daily false forfeited false drop None silver +0
+  12 money 0 quests 0/0 exp 0/0 reputation 0/0 daily false forfeited false drop None silver +0
+  13 money 0 quests 0/0 exp 0/0 reputation 0/0 daily false forfeited false drop None silver +0
+  14 money 0 quests 0/0 exp 0/0 reputation 0/0 daily false forfeited false drop None silver +0
+PrivateRoom TimeLimit Some(2)
+  10 money 0 quests 0/0 exp 0/0 reputation 0/0 daily false forfeited false drop None silver +0
+  11 money 0 quests 0/0 exp 0/0 reputation 0/0 daily false forfeited false drop None silver +0
+  12 money 0 quests 0/0 exp 0/0 reputation 0/0 daily false forfeited false drop None silver +0
+  13 money 0 quests 0/0 exp 0/0 reputation 0/0 daily false forfeited false drop None silver +0
+  14 money 0 quests 0/0 exp 0/0 reputation 0/0 daily false forfeited false drop None silver +0
+PrivateRoom Deserted None
+  10 money 0 quests 0/0 exp 0/0 reputation 0/0 daily false forfeited false drop None silver +0
+  11 money 0 quests 0/0 exp 0/0 reputation 0/0 daily false forfeited false drop None silver +0
+  12 money 0 quests 0/0 exp 0/0 reputation 0/0 daily false forfeited false drop None silver +0
+  13 money 0 quests 0/0 exp 0/0 reputation 0/0 daily false forfeited false drop None silver +0
+  14 money 0 quests 0/0 exp 0/0 reputation 0/0 daily false forfeited false drop None silver +0
+WithBots ModeRule Some(0)
+  10 money 53918 quests 508/508 exp 2014/2014 reputation 104/410 daily true forfeited false drop Some((258, 1)) silver +55426
+  11 money 8100 quests 0/0 exp 434/434 reputation 0/0 daily false forfeited false drop None silver +8100
+  12 money 2776 quests 508/508 exp 1250/1250 reputation 14/320 daily true forfeited false drop None silver +3784
+  13 money 0 quests 0/0 exp 0/0 reputation 0/0 daily false forfeited true drop None silver +0
+  14 money 36422 quests 0/0 exp 403/403 reputation 0/0 daily false forfeited false drop Some((183, 1)) silver +36422
+WithBots ModeRule Some(1)
+  10 money 52530 quests 0/0 exp 694/694 reputation 48/48 daily false forfeited false drop Some((40, 1)) silver +52530
+  11 money 9488 quests 0/0 exp 747/747 reputation 0/0 daily false forfeited false drop None silver +9488
+  12 money 1388 quests 0/0 exp 312/312 reputation 3/3 daily false forfeited false drop None silver +1388
+  13 money 0 quests 0/0 exp 0/0 reputation 0/0 daily false forfeited true drop None silver +0
+  14 money 37810 quests 0/0 exp 716/716 reputation 0/0 daily false forfeited false drop Some((15, 1)) silver +37810
+WithBots TimeLimit Some(2)
+  10 money 52530 quests 0/0 exp 694/694 reputation 48/48 daily false forfeited false drop Some((40, 1)) silver +52530
+  11 money 8100 quests 0/0 exp 434/434 reputation 0/0 daily false forfeited false drop None silver +8100
+  12 money 1388 quests 0/0 exp 312/312 reputation 3/3 daily false forfeited false drop None silver +1388
+  13 money 0 quests 0/0 exp 0/0 reputation 0/0 daily false forfeited true drop None silver +0
+  14 money 36422 quests 0/0 exp 403/403 reputation 0/0 daily false forfeited false drop Some((15, 1)) silver +36422
+WithBots Deserted None
+  10 money 0 quests 0/0 exp 0/0 reputation 0/0 daily false forfeited true drop None silver +0
+  11 money 0 quests 0/0 exp 0/0 reputation 0/0 daily false forfeited true drop None silver +0
+  12 money 0 quests 0/0 exp 0/0 reputation 0/0 daily false forfeited true drop None silver +0
+  13 money 0 quests 0/0 exp 0/0 reputation 0/0 daily false forfeited true drop None silver +0
+  14 money 0 quests 0/0 exp 0/0 reputation 0/0 daily false forfeited true drop None silver +0
+";

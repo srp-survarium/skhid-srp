@@ -1,5 +1,5 @@
-//! What reaches the rewards of a match's end by its kind: nothing of a shooting range's; of a mission's its players,
-//! whose results screen shows it with nothing paid.
+//! What reaches the rewards of a match's end by its kind: nothing of a shooting range's; of a mission's its players
+//! and its story's bonus, settled and shown on the results screen.
 
 use std::sync::Arc;
 
@@ -31,6 +31,7 @@ fn ended(kind: MatchKind) -> MatchResult {
         trusted_by: 0,
         players: Vec::new(),
         kind,
+        story_bonus: 0,
     }
 }
 
@@ -94,7 +95,7 @@ fn a_missions_people_are_no_players_of_its_result() {
 }
 
 #[test]
-fn a_missions_end_gives_its_players_a_screen_with_nothing_paid() {
+fn a_missions_end_pays_its_players_and_its_storys_bonus_when_it_is_won() {
     for (winner, won) in [(0, true), (1, false)] {
         let accounts = Arc::new(GameAccounts::new());
         accounts.get_or_create(10, "Alice");
@@ -106,6 +107,7 @@ fn a_missions_end_gives_its_players_a_screen_with_nothing_paid() {
             winner: Some(winner),
             trusted_by: 1,
             players: vec![place(0, 10, false), place(1, 0, true)],
+            story_bonus: 4_000,
             ..ended(MatchKind::Mission)
         };
         settler.match_ended(ended);
@@ -114,7 +116,8 @@ fn a_missions_end_gives_its_players_a_screen_with_nothing_paid() {
         let mode = RuleMode::Mission.number();
         assert_eq!((report.paid_as, report.stats.game_mode, report.stats.winner_team), (PaidAs::Mission, mode, winner));
         let [alice] = report.players.as_slice() else { panic!("one row: {}", report.players.len()) };
-        assert_eq!((alice.account_id, alice.reward.won, alice.reward.money, alice.reward.experience), (10, won, 0, 0));
+        assert_eq!((alice.account_id, alice.reward.won, alice.reward.forfeited), (10, won, false));
+        assert_eq!(alice.reward.story_bonus, if won { 4_000 } else { 0 });
         assert!(report.screen_for(10).expect("a screen").is_ok());
     }
 }
