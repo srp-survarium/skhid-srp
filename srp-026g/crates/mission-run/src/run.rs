@@ -104,6 +104,7 @@ impl Run {
             asked: BTreeMap::new(),
             talked: BTreeSet::new(),
             restarts_used: 0,
+            pardon: Pardon::None,
             fight_over: false,
             waiting: Vec::new(),
             goes_on: None,
