@@ -1,6 +1,8 @@
 //! The native side of a mission's squad: what a player holds, looks at and has been hit with, and his input
 //! as it comes.
 
+use ::ragdoll::math::atan2;
+
 use super::context::Context;
 use super::freeze::{clear, player_at};
 use super::input::ActionMask;
@@ -102,7 +104,7 @@ impl Player<'_> {
     pub fn turn_toward(&self, [to_x, to_z]: [f32; 2], share: f32) {
         let [x, z] = self.facing();
         // To the right of the way (x, z) is (z, -x).
-        let right = (to_x * z - to_z * x).atan2(to_x * x + to_z * z);
+        let right = atan2(to_x * z - to_z * x, to_x * x + to_z * z);
         if right.abs() > 0.001 {
             self.turn(right * share);
         }
