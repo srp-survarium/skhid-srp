@@ -135,7 +135,7 @@ fn in_each_draw(of_match: ForMatch) -> impl Iterator<Item = Drawn> {
             of_match.clone().draw(&mut |which, all| match which {
                 Draw::Options => option % all,
                 Draw::Posts => post % all,
-                Draw::Routes => 0,
+                Draw::Routes | Draw::Stashes => 0,
             })
         })
     })
@@ -179,7 +179,7 @@ fn in_rule(rule: &Rule) -> Option<&'static str> {
 
 fn in_happening(happening: &Happening) -> Option<&'static str> {
     match happening {
-        Happening::Enter(_) | Happening::Use { .. } | Happening::Arrived { .. } | Happening::Human(_) | Happening::Done(_) => None,
+        Happening::Enter(_) | Happening::Use { .. } | Happening::Arrived { .. } | Happening::Human(_) | Happening::Done(_) | Happening::Found(_) => None,
         Happening::Seen(_) => Some("seen"),
     }
 }
@@ -221,6 +221,8 @@ fn in_reading(reading: &Reading) -> Option<&'static str> {
         | Reading::FoesIn(_)
         | Reading::Health(_)
         | Reading::Radio(_)
+        | Reading::Found(_)
+        | Reading::Stashes
         | Reading::Near(..)
         | Reading::Waiting(_)
         | Reading::Asked(_) => None,
@@ -228,7 +230,6 @@ fn in_reading(reading: &Reading) -> Option<&'static str> {
         Reading::Carried(_) => Some("carried"),
         Reading::HeldBy { .. } => Some("held-by"),
         Reading::Delivered(_) => Some("delivered"),
-        Reading::Found(_) => Some("found"),
         Reading::Armed(_) => Some("armed"),
         Reading::Open(_) => Some("open"),
         Reading::Lives(_) => Some("lives"),

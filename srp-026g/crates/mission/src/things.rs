@@ -4,7 +4,7 @@ use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
 
-use crate::{Mission, Name};
+use crate::{Mission, Name, Seconds};
 use crate::map::{Map, Position};
 use crate::names::{Asks, NameKind, all};
 
@@ -34,6 +34,29 @@ impl Trap {
     pub fn catches(&self, side: &Name, feet: Position, map: &Map) -> bool {
         let mut traps = self.at.iter().map(|point| map.points[point].position);
         !self.spares.contains(side) && traps.any(|trap| is_in_reach(trap, feet))
+    }
+}
+
+/// A stash: it lies hidden at one of its points until a player searches it, and then the whole squad has found it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Stash {
+    /// Of several points a match draws one, so that in a match there is one.
+    pub at: Vec<Name>,
+    /// So long the use key is held to search it.
+    pub seconds: Seconds,
+}
+
+impl Stash {
+    /// Where it lies in a match.
+    pub fn place(&self) -> &Name {
+        &self.at[0]
+    }
+}
+
+impl Asks for Stash {
+    fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
+        let Stash { at, seconds: _ } = self;
+        all(NameKind::Point, at, each);
     }
 }
 

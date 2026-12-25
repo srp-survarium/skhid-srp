@@ -34,7 +34,7 @@ fn an_option_is_drawn_as_often_as_its_weight_says() {
                 assert_eq!(all, 4);
                 number
             }
-            Draw::Posts | Draw::Routes => 0,
+            Draw::Posts | Draw::Routes | Draw::Stashes => 0,
         });
         drawn.has(&name("way"), &name("left"))
     };
@@ -82,7 +82,7 @@ fn with_posts(mission: Mission, numbers: &[i64]) -> Drawn {
     let mut numbers = numbers.iter();
     let drawn = for_match(mission).draw(&mut |which, all| match which {
         Draw::Posts => *numbers.next().expect("a draw less").min(&(all - 1)),
-        Draw::Options | Draw::Routes => 0,
+        Draw::Options | Draw::Routes | Draw::Stashes => 0,
     });
     assert_eq!(numbers.len(), 0, "a draw more");
     drawn

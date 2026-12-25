@@ -78,7 +78,7 @@ impl Event {
     pub fn lasts(&self) -> bool {
         match self {
             Event::Happening(
-                Happening::Enter(_) | Happening::Done(_) | Happening::Arrived { .. },
+                Happening::Enter(_) | Happening::Done(_) | Happening::Arrived { .. } | Happening::Found(_),
             ) => true,
             Event::Entered
             | Event::Timer(_)
@@ -107,6 +107,8 @@ pub enum Happening {
     Arrived { who: Name, at: Name },
     /// This has become of a player.
     Human(HumanEvent),
+    /// A player has found this stash. The story makes it of the use that searches it; the match never says it.
+    Found(Name),
 }
 
 /// Everything but a [`Deed`] is done by the story itself.
@@ -279,6 +281,7 @@ impl Asks for Happening {
                 each(NameKind::Point, at);
             }
             Happening::Human(_) => {}
+            Happening::Found(thing) => each(NameKind::Thing, thing),
         }
     }
 }

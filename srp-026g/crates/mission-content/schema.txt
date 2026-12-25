@@ -457,6 +457,7 @@ reading | built | killed          | who              | int[0..] | Members dead; 
 reading | built | humans          |                  | int[1..3] | Players in the match
 reading | built | humans-standing |                  | int[0..3] | Players who are neither down nor dead
 reading | built | humans-down     |                  | int[0..3] | Players who lie and wait for help
+reading | built | stashes         |                  | int[0..] | Stashes the squad has found
 reading | built | humans-in       | area             | int[0..3] | Living players inside an area
 reading | built | foes-in         | area             | int[0..] | Living people of sides that are hostile to the players now, inside an area, with or without a body
 reading | built | alert | group | @alert | Now: the higher of the group's alarm and its most aware man. A man inside his two seconds counts as looking: nobody else knows yet. So "alert(g) >= fighting" says that the group is raised

@@ -830,3 +830,68 @@ fn an_if_inside_a_rule_that_fires_once_spends_it() {
     }
     assert_eq!(play.fact("rung"), 6);
 }
+
+/// A mission with two stashes, both at the bridge.
+fn two_stashes(stages: &[(&str, &str)]) -> Play {
+    let things = "thing box stash at=\"bridge\"\nthing sack stash at=\"bridge\"";
+    Play::of(&Bell { head: &facts(&["rung"]), things, stages, ..Bell::default() })
+}
+
+fn search(play: &mut Play, second: u64, stash: &str) {
+    let spot = Spot::Thing(name(stash));
+    play.happens(Duration::from_secs(second), Happening::Use { spot, hold: Some(Seconds(3.0)) });
+}
+
+#[test]
+fn a_stash_is_found_once_and_the_story_hears_of_it() {
+    let ring = "
+    on found=box again=0 {
+        add rung 1
+    }
+    on when=\"stashes() == 2 and found(sack) == 1\" {
+        win
+    }";
+    let mut play = two_stashes(&[("ring", ring)]);
+    search(&mut play, 1, "box");
+    search(&mut play, 2, "box");
+    assert_eq!(play.fact("rung"), 1, "searched a second time it is not found anew");
+    let [sack, chest] = ["box", "sack"].map(name);
+    assert_eq!(play.run.stashes().collect::<Vec<_>>(), [(&sack, true), (&chest, false)]);
+    assert_eq!(play.run.state().end, None);
+    search(&mut play, 3, "sack");
+    assert_eq!(play.run.state().end, Some(End::Won));
+}
+
+#[test]
+fn a_stash_found_in_an_earlier_stage_counts_in_a_later_one() {
+    let walk = "
+    on enter=bank {
+        goto ring
+    }";
+    let ring = "
+    on found=box {
+        win
+    }";
+    let mut play = two_stashes(&[("walk", walk), ("ring", ring)]);
+    search(&mut play, 1, "box");
+    assert_eq!(play.run.state().end, None);
+    play.enter(2, "bank");
+    assert_eq!(play.run.state().end, Some(End::Won));
+}
+
+#[test]
+fn a_stash_offers_itself_until_it_is_found_whatever_the_stage() {
+    let ring = "
+    on enter=orchard {
+        win
+    }";
+    let mut play = two_stashes(&[("ring", ring)]);
+    let offered = |play: &Play| {
+        let uses = play.run.uses(Duration::ZERO, &play.world);
+        uses.iter().map(|one| (one.spot.clone(), one.hold)).collect::<Vec<_>>()
+    };
+    let [first, second] = ["box", "sack"].map(|stash| (Spot::Thing(name(stash)), Some(Seconds(3.0))));
+    assert_eq!(offered(&play), [first, second.clone()]);
+    search(&mut play, 1, "box");
+    assert_eq!(offered(&play), [second]);
+}

@@ -14,6 +14,8 @@ pub struct State {
     pub stage: Name,
     pub facts: BTreeMap<Name, i64>,
     pub tasks: BTreeMap<Name, Task>,
+    /// The stashes that the squad has found.
+    pub(super) found: BTreeSet<Name>,
     /// None while the mission is played.
     pub end: Option<End>,
     /// The sites whose radio is dead.

@@ -520,12 +520,13 @@ fn race_of(played: Played, seed: u32, pool_tier: arms_race::Tier) -> Result<arms
 /// The mission as the match with this id plays it, whenever it asks.
 fn drawn_for(match_id: u32, mission: ForMatch) -> Drawn {
     let mut seeds = draws(match_id);
-    let [mut options, mut posts, mut routes] = [(); 3].map(|()| draws(seeds(u32::MAX as usize) as u32));
+    let [mut options, mut posts, mut routes, mut stashes] = [(); 4].map(|()| draws(seeds(u32::MAX as usize) as u32));
     mission.draw(&mut |which, all| {
         let below = match which {
             Draw::Options => &mut options,
             Draw::Posts => &mut posts,
             Draw::Routes => &mut routes,
+            Draw::Stashes => &mut stashes,
         };
         below(all as usize) as i64
     })

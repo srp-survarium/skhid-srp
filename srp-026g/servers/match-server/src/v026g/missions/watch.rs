@@ -26,7 +26,7 @@ use std::time::Duration;
 use mission::map::Position;
 use mission::story::Happening;
 use mission::words::HumanEvent;
-use mission::{Map, Name, Seconds, Spot};
+use mission::{Map, Mission, Name, Seconds, Spot};
 
 use super::run::{Happened, Run, Use, World};
 use super::word::{Friend, FriendWord};
@@ -158,7 +158,7 @@ impl Watch {
                 at: sight.at,
                 what: Happening::Enter(area),
             }));
-            let looks_at = player.looks_at(spots(&uses, &friends), sight, map);
+            let looks_at = player.looks_at(spots(&uses, &friends), sight, run.mission());
             let (hold, used) = before.goes_on(&player.presses, looks_at, sight.at, &uses);
             happened.extend(used);
             if let Some((friend, word)) = looks_at.and_then(|spot| word_at(spot, sight, &friends))
@@ -216,11 +216,11 @@ impl Watch {
 
 impl Player {
     /// Of these spots the one that the use key is for.
-    fn looks_at<'a>(&self, spots: impl Iterator<Item = &'a Spot>, sight: &Sight, map: &Map) -> Option<&'a Spot> {
+    fn looks_at<'a>(&self, spots: impl Iterator<Item = &'a Spot>, sight: &Sight, mission: &Mission) -> Option<&'a Spot> {
         let mut lying = sight.down.values();
         // a help takes the medkit of either
         let helps = lying.any(|mate| (self.medkit || mate.medkit) && self.eye.is_at_a_mate(self.feet, mate.feet, sight));
-        if helps { None } else { self.eye.looks_at(spots, sight, map) }
+        if helps { None } else { self.eye.looks_at(spots, sight, mission) }
     }
 }
 
@@ -279,8 +279,7 @@ pub fn offered<'a>(sight: &Sight, run: &'a Run, world: &dyn World) -> BTreeMap<u
     let uses = run.uses(sight.at, world);
     let friends = friends(sight, &uses);
     let before = |player: &Player| {
-        let map = &run.mission().map;
-        let spot = player.looks_at(spots(&uses, &friends), sight, map)?;
+        let spot = player.looks_at(spots(&uses, &friends), sight, run.mission())?;
         if let Some(&one) = uses.iter().find(|one| one.spot == spot) {
             return Some(Offer::Use(one));
         }
