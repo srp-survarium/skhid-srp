@@ -38,6 +38,7 @@ fn historical_terms(row: usize) -> Terms {
         pvb_min_actions: 0,
         mission_won_min_actions: pay::MISSION_WON_MIN_ACTIONS,
         mission_lost_finish_after_ms: pay::MISSION_LOST_FINISH_AFTER_MS,
+        mission_gift: pay::MISSION_GIFT,
         counts: Counts::QuestsAndDailyBonus,
     }
 }
@@ -2444,7 +2445,8 @@ fn hold_a_quest(store: &GameAccounts, account_id: u32, quest: &survarium::v026g:
 
 /// A match of one player against the server's bots ("Player vs Bots"), played to its end, is settled as the same match
 /// of players is, number by number: the pay, the quest it meets, the day's victory and its doubling. Only the balance
-/// rating is not moved (a bot of the server's is in it). So is a won mission, its story's bonus aside.
+/// rating is not moved (a bot of the server's is in it). So is a won mission, its story's bonus aside and with the gift of
+/// a match's end turned on for it.
 #[test]
 fn a_match_against_bots_counts_quests_and_the_daily_bonus_as_any_match() {
     // Win with the base not robbed: this match meets it.
@@ -2456,8 +2458,9 @@ fn a_match_against_bots_counts_quests_and_the_daily_bonus_as_any_match() {
             store.get(10).unwrap().locked().extras.bonus = spent_day();
         }
         let outcome = MatchResult { paid_as, ..against_bots(MatchEnd::ModeRule, true) };
+        let common = Terms { mission_gift: pay::Gift::AsAgainstBots, ..terms() };
         let report = Results::new()
-            .settle(&outcome, &store, &terms(), &mut Rng::new(1))
+            .settle(&outcome, &store, &common, &mut Rng::new(1))
             .unwrap();
         // The screen of the player comes out.
         assert!(report.screen_for(10).unwrap().is_ok());
@@ -4651,7 +4654,20 @@ fn a_won_mission_pays_everyone_there_and_the_storys_bonus() {
         // On the screen's quests row, and in the account.
         assert_eq!(kept.full.quest_money, without.full.quest_money + 4_000);
         assert_eq!(*got, got_without + 4_000);
-        assert!(reward.drop.is_some(), "{}", kept.account_id);
+    }
+}
+
+/// The gift of a match's end is off in a mission, and one setting turns it on: a won one then asks no score for it.
+#[test]
+fn a_mission_gives_the_gift_of_a_match_only_when_it_is_set_to() {
+    let outcome = mission_of(0, 300_000);
+    for (mission_gift, given) in [(pay::MISSION_GIFT, false), (pay::Gift::AsAgainstBots, true)] {
+        let store = accounts(&outcome.players);
+        let common = Terms { mission_gift, ..terms() };
+        let report = Results::new().settle(&outcome, &store, &common, &mut Rng::new(3)).unwrap();
+        for kept in &report.players {
+            assert_eq!(kept.reward.drop.is_some(), given, "{}: {mission_gift:?}", kept.account_id);
+        }
     }
 }
 
@@ -4699,10 +4715,9 @@ fn a_lost_mission_pays_its_finishers_silver_only_after_eight_minutes() {
         let (alice, bob) = (&paid[0].0.reward, &paid[1].0.reward);
         assert!(!alice.won && !alice.forfeited && alice.story_bonus == 0, "{played_ms}");
         assert_eq!(alice.money, bare[0].0.reward.money + silver, "{played_ms}");
-        assert!(alice.drop.is_some(), "{played_ms}");
         // As against bots: nothing of these to one who did nothing.
         assert_eq!(bob.money, bare[1].0.reward.money, "{played_ms}");
-        assert!(bob.drop.is_none(), "{played_ms}");
+        assert!(alice.drop.is_none() && bob.drop.is_none(), "{played_ms}");
     }
 }
 

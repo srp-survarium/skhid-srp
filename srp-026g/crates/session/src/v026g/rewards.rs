@@ -101,13 +101,14 @@
 //!   too: no experience, silver, reputation, quest, daily bonus or drop, and
 //!   takes nothing (no supplies used, no autobuy after it). Its screen opens with the match's numbers and
 //!   nothing paid, and takes no drop card.
-//! - **A mission** ([`MatchResult::paid_as`]): pays as a match against bots, won or lost, to the same screen,
-//!   whose rows are its players alone (`servers/srp`): nothing unless it came to its own end with its player in
-//!   it, the same quests and daily bonus, no rating, and no drop card. Two other differences. **Won**, everyone there at its end has the
-//!   finishers' silver, the floor and a drop, however little they shot (a mission rewards slipping past), and the
-//!   bonus its story names ([`MatchResult::story_bonus`]), on the quests' row. **Lost**, it asks for actions as a
-//!   match against bots does, and pays the finishers' silver only after [`pay::MISSION_LOST_FINISH_AFTER_MS`] of
-//!   play (it can be lost on purpose). The history keeps it as a mission's, which the site serves in no list.
+//! - **A mission** ([`MatchResult::paid_as`]): pays silver and experience as a match against bots, to the same
+//!   screen, whose rows are its players alone (`servers/srp`): nothing unless it came to its own end with its player
+//!   in it, the same quests and daily bonus, no rating, no drop card, and no gift at its end
+//!   ([`pay::MISSION_GIFT`]). Two other differences. **Won**, everyone there at its end has the finishers' silver
+//!   and the floor, however little they shot (a mission rewards slipping past), and the bonus its story names
+//!   ([`MatchResult::story_bonus`]), on the quests' row. **Lost**, it asks for actions as a match against bots does,
+//!   and pays the finishers' silver only after [`pay::MISSION_LOST_FINISH_AFTER_MS`] of play (it can be lost on
+//!   purpose). The history keeps it as a mission's, which the site serves in no list.
 //! - **No wear** (the owner's choice of 2026-10-13, and no repair since
 //!   2026-11-08): a match wears no item.
 //! - **A drop**: for a player who stayed to the end, always one roll of
@@ -547,6 +548,8 @@ pub struct Terms {
     pub mission_won_min_actions: u32,
     /// [`pay::MISSION_LOST_FINISH_AFTER_MS`].
     pub mission_lost_finish_after_ms: u32,
+    /// [`pay::MISSION_GIFT`].
+    pub mission_gift: pay::Gift,
     pub counts: Counts,
 }
 
@@ -586,6 +589,7 @@ impl Terms {
             pvb_min_actions: super::pvb::min_actions(),
             mission_won_min_actions: pay::MISSION_WON_MIN_ACTIONS,
             mission_lost_finish_after_ms: pay::MISSION_LOST_FINISH_AFTER_MS,
+            mission_gift: pay::MISSION_GIFT,
             counts: Counts::QuestsAndDailyBonus,
         }
     }
@@ -2539,13 +2543,17 @@ impl<'a> Shared<'a> {
     /// ([`Reward::score`], the results screen's) finds its drop: always, but
     /// against the server's bots only with a score above 0 (the owner's of
     /// 2026-12-03: "if you end up with score 0, you don't get any loot"), and
-    /// so in a lost mission; a won one asks no score.
+    /// so in a lost mission, a won one asking no score, where a mission gives
+    /// the gift at all ([`Terms::mission_gift`]).
     fn gives_drop(&self, score: u32, won: bool) -> bool {
         match self.result.paid_as {
             PaidAs::Normal => true,
             PaidAs::WithBots => score > 0,
             PaidAs::PrivateRoom => false,
-            PaidAs::Mission => won || score > 0,
+            PaidAs::Mission => match self.terms.mission_gift {
+                pay::Gift::None => false,
+                pay::Gift::AsAgainstBots => won || score > 0,
+            },
         }
     }
 
