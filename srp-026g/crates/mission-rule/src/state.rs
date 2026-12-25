@@ -178,7 +178,7 @@ impl State {
         sounds: [None; SOUNDS as usize],
         turned: 0,
         hits: [[0; SHOOTERS]; HIT_THINGS],
-        doors: [DoorState { turned: Turned::AsStarted, locked: false }; DOORS as usize],
+        doors: [DoorState { turned: Turned::AsStarted, locked: false, step: None }; DOORS as usize],
         lanes: [Lane {
             done: 0,
             coming: None,
