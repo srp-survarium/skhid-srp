@@ -48,7 +48,7 @@ impl Bots {
     }
 
     /// Who goes when this guide says "now": the players who are near enough to be told, and he himself, unless calm men overlook him.
-    /// Nobody while no player is near enough.
+    /// One whom they notice goes by his own gap also when no player is near enough: the players may have gone first.
     fn goers<'a>(&self, view: &'a MatchView, guide: Place) -> Vec<&'a PlaceView> {
         let Some(guide) = view.place(guide) else {
             return Vec::new();
@@ -56,7 +56,7 @@ impl Bots {
         let told_m = self.sides.match_wide().number(lead::n::TOLD_M);
         let told = players_who_stand(view, guide.side).filter(|player| (player.feet - guide.feet).length() <= told_m);
         let mut goers: Vec<&PlaceView> = told.collect();
-        if !goers.is_empty() && !view.relations.treated(guide.place).unnoticed {
+        if !view.relations.treated(guide.place).unnoticed {
             goers.push(guide);
         }
         goers
