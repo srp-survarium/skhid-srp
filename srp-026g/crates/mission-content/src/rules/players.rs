@@ -131,3 +131,6 @@ impl fmt::Display for PlayerSlip {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

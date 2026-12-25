@@ -4,7 +4,7 @@
 //!
 //! A step about an actor who is not there does nothing: one who left in the middle, and, in captions, everybody.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::f32::consts::TAU;
 use std::time::{Duration, Instant};
 
