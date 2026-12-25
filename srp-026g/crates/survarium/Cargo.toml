@@ -31,6 +31,8 @@ weapon-kit = { workspace = true }
 # A weapon's fitted modules: the table and `resolve` the client's arena builds too
 # (`v026g::weapon_modules`, patch 161).
 weapon-modules = { workspace = true }
+# How a calm man of a mission holds each gun (exe patch 608): which guns he can have.
+calm-hold = { workspace = true }
 binary-config-parser = { workspace = true }
 # Artifact Hunt (mode 13): its maps' parameters and its rule in a world.
 artefact-hunt-rule = { workspace = true }

@@ -11250,7 +11250,7 @@ in the original and the build). See
 
 The game puts a man's hands on the places that his weapon has for aiming, whatever his clip does with his arms. On a
 weapon that is carried low the left wrist would be folded to the side. So a calm man of a mission (patches 600, 606) has a
-place of his own for his left hand and its fingers, one a kind of gun: `rust/patches/src/calm_hold/holds.rs`. A gun without
+place of his own for his left hand and its fingers, one a kind of gun: the crate `crates/calm-hold`. A gun without
 one, or with a grip fitted for that hand, is held as ever.
 
 `rust/patches/src/calm_hold.toml` binds the player's tick, which sends the hand to its calm place and back by the game's own

@@ -54,7 +54,7 @@ HANDS_PLACED, HANDS_DONE = 0x295B00, 0x295B21    # process_hands_ik from its han
 ARM = walk.MAN + 0xC0000                         # the skeleton, the bones and the frame of the drawn pose
 RELOADS = 4
 
-SOURCE = Path(__file__).parent / "rust/patches/src/calm_hold/holds.rs"
+SOURCE = Path(__file__).parent / "../crates/calm-hold/src/lib.rs"
 
 
 def the_table():
