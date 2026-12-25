@@ -16,6 +16,10 @@ use crate::state::State;
 use crate::tables::Tables;
 use crate::Places;
 
+mod helper;
+
+pub use helper::{Engaged, HelperStep, helper_step, room_probes};
+
 /// How long a fallen player lies before he dies, unless somebody is helping him then.
 pub const DOWN_MS: u32 = 30_000;
 /// How long a mate holds the use key to help him up.
@@ -49,10 +53,14 @@ pub struct Alive {
     /// The game's deferred death is set: he was hit dead.
     pub hit_dead: bool,
     pub feet: [f32; 3],
-    /// The way he faces, level: x and z, of any length. A fallen player's stays as it was when he fell.
+    /// The way his body faces, level: x and z, a unit vector. A fallen player's stays as it was when he fell.
     pub ahead: [f32; 2],
-    /// The fallen mate he holds the use key on, seen by him with a clear line: the game's test.
+    /// The fallen mate he holds the use key on: seen by him with a clear line, or the one he is helping already, at
+    /// whom the rule has turned him. The game's test.
     pub uses: Option<Place>,
+    /// Where he helps a mate, nothing stands in the way of pulling that one up and the ground is level: the game's
+    /// rays over [`room_probes`].
+    pub room: bool,
     /// He has a medkit in a pocket.
     pub medkit: bool,
 }
@@ -73,55 +81,78 @@ pub enum Stance {
     Stands,
     /// Fallen since then.
     Down { since: u32, help: Option<Help> },
-    /// Helped, and getting up since then: pulled up by the mate at `by`, or else alone. He counts as standing.
+    /// Helped, and saved: pulled up since then by the mate at `by`, or getting up alone by a clip that began then.
+    /// He counts as standing.
     Rising { since: u32, by: Option<Place> },
     /// The rule has let the game kill him.
     Dying,
 }
 
-/// A clip that a fallen player plays. They stand in this order in the standing table of their list of clips, which
-/// the content makes (scripts/downed/clips.tsv).
+/// A clip that a fallen player or his helper plays in place of his own. They stand in this order in the standing
+/// table of their list of clips, which the content makes (scripts/downed/clips.tsv).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum DownedClip {
+pub enum SquadClip {
     Fall,
     /// A loop: it goes on until a mate has helped him, or his time is over.
     Lie,
     /// Up by the helper's hand.
     Pulled,
     Alone,
+    /// The end of the lie while a mate helps: it begins as the key goes down and ends as the help is done, in the pose
+    /// from which `Pulled` goes on.
+    Helped,
+    /// The helper walks in, kneels and works.
+    Kneel,
+    /// The helper rises, walks round to the feet and pulls.
+    Pull,
 }
 
-impl DownedClip {
-    pub const ALL: [DownedClip; 4] = [DownedClip::Fall, DownedClip::Lie, DownedClip::Pulled, DownedClip::Alone];
+impl SquadClip {
+    pub const ALL: [SquadClip; 7] = [
+        SquadClip::Fall,
+        SquadClip::Lie,
+        SquadClip::Pulled,
+        SquadClip::Alone,
+        SquadClip::Helped,
+        SquadClip::Kneel,
+        SquadClip::Pull,
+    ];
 
     /// How long the clip is; of the loop, one round.
     pub const fn ms(self) -> u32 {
         match self {
-            DownedClip::Fall => 2_533,
-            DownedClip::Lie => 5_967,
-            DownedClip::Pulled => 6_633,
-            DownedClip::Alone => 3_567,
+            SquadClip::Fall => 2_533,
+            SquadClip::Lie => 5_967,
+            SquadClip::Pulled => 6_633,
+            SquadClip::Alone => 3_567,
+            SquadClip::Helped | SquadClip::Kneel => 5_400,
+            SquadClip::Pull => 6_633,
         }
     }
 
-    /// Where he faces at the clip's end, in degrees to the right of the way he faced as he fell.
+    /// Where he faces at the clip's end, in degrees to the right of the way his body faces as it plays: the fallen
+    /// player's as he fell, the helper's as he kneels.
     pub const fn turn_degrees(self) -> i16 {
         match self {
-            DownedClip::Fall | DownedClip::Lie => -87,
-            DownedClip::Pulled => -154,
-            DownedClip::Alone => -79,
+            SquadClip::Fall | SquadClip::Lie | SquadClip::Helped => -87,
+            SquadClip::Pulled => -154,
+            SquadClip::Alone => -79,
+            SquadClip::Kneel => 0,
+            SquadClip::Pull => 136,
         }
     }
 }
 
 impl Stance {
-    /// The clip that the player plays at the time `now`, and since when. None: he moves as any man.
-    pub fn clip(self, now: u32) -> Option<(DownedClip, u32)> {
+    /// The clip that one who is down or getting up plays at the time `now`, and since when. A helper's is not in his
+    /// own stance: [`State::clip`].
+    fn clip(self, now: u32) -> Option<(SquadClip, u32)> {
         match self {
-            Stance::Down { since, .. } if now.saturating_sub(since) < DownedClip::Fall.ms() => {
-                Some((DownedClip::Fall, since))
+            Stance::Down { help: Some(help), .. } => Some((SquadClip::Helped, help.since)),
+            Stance::Down { since, .. } if now.saturating_sub(since) < SquadClip::Fall.ms() => {
+                Some((SquadClip::Fall, since))
             }
-            Stance::Down { since, .. } => Some((DownedClip::Lie, since.saturating_add(DownedClip::Fall.ms()))),
+            Stance::Down { since, .. } => Some((SquadClip::Lie, since.saturating_add(SquadClip::Fall.ms()))),
             Stance::Rising { since, by } => Some((rise(by), since)),
             Stance::Stands | Stance::Dying => None,
         }
@@ -129,10 +160,10 @@ impl Stance {
 }
 
 /// How one gets up whom the mate at `by` pulls, or nobody.
-const fn rise(by: Option<Place>) -> DownedClip {
+const fn rise(by: Option<Place>) -> SquadClip {
     match by {
-        Some(_) => DownedClip::Pulled,
-        None => DownedClip::Alone,
+        Some(_) => SquadClip::Pulled,
+        None => SquadClip::Alone,
     }
 }
 
@@ -218,6 +249,7 @@ impl Squad {
     fn could_help(&self, by: Place, helper: &Alive, fallen: Place, lies: &Alive) -> Option<Medkit> {
         let stance = |place: Place| self.stances[usize::from(place.get())];
         let could = stance(by) == Stance::Stands
+            && !matches!(self.engaged(by), Some(Engaged::Pulls { .. }))
             && !helper.hit_dead
             && matches!(stance(fallen), Stance::Down { .. })
             && in_reach(helper.feet, lies.feet);
@@ -317,6 +349,7 @@ impl State {
                 Some(Act::Die) => actions.blows[at] = self.squad.blows[at].take(),
             }
         }
+        self.squad.break_off(&squad.players, now);
         self.squad.hit = Places::NONE;
         self.squad.gave_up = Places::NONE;
         actions
@@ -382,10 +415,11 @@ impl Picture {
         }
     }
 
-    /// Whether the mate at `by` is where he can pull the one at `fallen` up by the hand: else that one gets up alone.
+    /// Whether the mate at `by` is where he can pull the one at `fallen` up by the hand, with room for it: else that
+    /// one gets up alone.
     fn pulls(&self, by: Place, fallen: Place) -> bool {
         let there = |place: Place| self.players[usize::from(place.get())].as_ref();
-        there(by).zip(there(fallen)).is_some_and(|(helper, lies)| on_pull_side(lies, helper.feet))
+        there(by).zip(there(fallen)).is_some_and(|(helper, lies)| helper.room && on_pull_side(lies, helper.feet))
     }
 
     /// Whether a player who is hit dead falls: another stands, and somebody of the squad has a medkit.

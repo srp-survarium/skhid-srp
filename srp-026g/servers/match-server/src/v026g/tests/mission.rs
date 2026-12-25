@@ -35,7 +35,7 @@ use crate::v026g::bots::maps::{MapState, Maps};
 use crate::v026g::drive::key;
 use crate::v026g::game::{BOTS_ALONE, Handover};
 use mission_run::meadow::Bell;
-use crate::v026g::missions::{APART, Missions};
+use crate::v026g::missions::{APART, Missions, row_at};
 use crate::v026g::registry::{CreateError, JoinError, MatchPlayer};
 use crate::v026g::{MatchEnd, MatchRegistry, MatchResult, MatchSetup, Settings, record, world_check};
 
@@ -396,6 +396,12 @@ fn life(bench: &Bench, player: usize, body: u8) -> Option<Life> {
     bench.clients[player].sim.mission_at(bench.clock()).life(body)
 }
 
+/// The row of the match's tables that a life at this point of the map names. The rows of the players' respawns come before
+/// the map's points.
+fn row_of_point(mission: &Mission, point: &str) -> Option<usize> {
+    row_at(mission, &name(point)).map(|row| usize::from(row.get()))
+}
+
 /// Each of its people enters where the mission has him, in his first kit. The man whom the story brings has no body yet.
 #[test]
 fn a_missions_people_begin_at_their_points() {
@@ -680,7 +686,7 @@ fn a_man_whom_a_player_would_see_come_comes_in_elsewhere_and_walks_to_his_place(
     let log = &mut mission.map.points.get_mut(&name("log")).expect("a log").position;
     *log = Position { x: 5.0, y: 0.0, z: 15.0 };
     let (log, room) = (*log, mission.map.points[&name("room")].position);
-    let row_of_the_log = mission.map.points.keys().position(|point| *point == name("log"));
+    let row_of_the_log = row_of_point(&mission, "log");
     let mut bench = patrol_bench(mission, walled_map_of(missions_map()));
     let baker = 1;
     assert!(bench.until(3_000, |bench| bench.clients[0].entered().contains(&2) && plays(bench)));
@@ -1096,7 +1102,7 @@ fn a_man_who_sleeps_inside_comes_out_behind_the_wall_when_his_group_fights() {
     lodge.posts.iter_mut().for_each(|post| post.always = ["door", "bed"].contains(&post.name.as_str()));
     lodge.entries = vec![name("room")];
     lodge.when_wary.as_mut().expect("what changes on guard").man.clear();
-    let row_of_the_room = mission.map.points.keys().position(|point| *point == name("room"));
+    let row_of_the_room = row_of_point(&mission, "room");
     let mut bench = patrol_bench(mission, walled_map_of(missions_map()));
     let [guard, sleeper] = [first + 1, first + 2].map(|place| u8::try_from(place).expect("a place"));
     assert!(bench.until(3_000, |bench| bench.clients[0].entered().contains(&guard) && plays(bench)));
@@ -1756,7 +1762,8 @@ fn whom_an_order_names_is_not_picked_last() {
         People::Unnamed { .. } | People::Wave { .. } => None,
     });
     mission.shared.profiles.get_mut(&his.expect("the weaver")).expect("his profile").fight.chosen_last = true;
-    let setup = roster(&mission, 1);
+    // The wave's men have their places from the start, so the roster is that of the mission as its match has it.
+    let setup = roster(&mission.clone().for_match(&mission.head.difficulties[0], 1).expect("its level"), 1);
     let mut bench = patrol_bench_of(mission, setup, open_floor());
     let (weaver_at, far) = (2, [-20.0, 0.0, 20.0]);
     show(&mut bench, 0, Some(far));

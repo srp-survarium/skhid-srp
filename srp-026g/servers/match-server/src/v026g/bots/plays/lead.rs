@@ -807,7 +807,13 @@ mod tests {
     #[test]
     fn the_quiet_guide_asks_for_a_gap_before_he_goes_to_his_first_stop_too() {
         let before_it = at_x(-3.0);
-        let mut squad = Squad::with_guide_at(before_it, leads(How::Quiet));
+        // The player is behind him: one who is past him needs no guide, and is hurried after without a word.
+        let behind_him = |how| {
+            let mut squad = Squad::with_guide_at(before_it, leads(how));
+            squad.player_is_at(-6.0);
+            squad
+        };
+        let mut squad = behind_him(How::Quiet);
         let waits = squad.thinks(10);
         assert_eq!(said(&waits), [Bark::GuideWait]);
         assert!(waits.iter().all(|intent| intent.go == Go::Stay && intent.crouch));
@@ -815,7 +821,7 @@ mod tests {
         squad.s.gaps = vec![(COVERS[0], Gap::Free)];
         let goes = squad.think();
         assert!(goes.says == Some(Bark::GuideNow) && matches!(goes.go, Go::To { at, .. } if at == COVERS[0]), "{goes:?}");
-        let mut squad = Squad::with_guide_at(before_it, leads(How::Cover));
+        let mut squad = behind_him(How::Cover);
         assert!(matches!(squad.think().go, Go::To { at, .. } if at == COVERS[0]), "no other guide asks");
     }
 

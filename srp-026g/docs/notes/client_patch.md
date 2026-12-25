@@ -7226,7 +7226,8 @@ the clips look, the hands, the look layer and the cut are unproven.
 - **What it is.** A player of a mission who is hit dead falls instead of dying, if a mate stands and somebody of the
   squad has a medkit. A mate who holds the use key on him helps him up; one whom nobody helps dies. Who falls, for how
   long and what a help takes is `mission_rule::State::step_squad`'s, and its state is part of patch 600's. He is seen to
-  fall, lie, and get up: pulled by a mate who stands at his belly or feet, else alone.
+  fall, lie, and get up: pulled by a mate who stands at his belly or feet and has room for it, else alone. The mate is
+  seen to walk in, kneel, work and pull.
 - **A deadly hit is put off by the game itself.** `on_affect` 0x2DA480 sets the mark (+33Dh), and `base_player::tick`
   kills by it at its next run (0x2DAA74, the vtable's +4Ch). The mark is in the saved world, and `hit_impl` returns at once
   for a player who has it (0x2D9BA9). So one who is down keeps his mark, which spares him every other hit, and each tick
@@ -7235,7 +7236,20 @@ the clips look, the hands, the look layer and the cut are unproven.
   held tick (+330h 0): he would walk or fire on with them. He looks level (+48Ch 0), or the look layer would bend him.
   Past his clips the tick leaves out what a living man's does (`squad.alive_tick` 0x2DAAE0, on to 0x2DAB19): the damage
   model, the use and the stamina, which stand still for him as when the whole tick was passed over.
-- **His clips** (`downed.rs`; which and since when: `Stance::clip`). The list `gameplay/srp/downed.user_animations` is the
+- **The helper** (`mission_helper.rs`). Nothing is kept of him: `State::engaged` reads it from the fallen player's
+  stance. While the bar runs, an input of his is taken only if it lets the use key go (or has bit 24), and while he
+  pulls none; the keys he had are let go at his tick, and he looks level. A blow on the helper, his fall, death or
+  leaving breaks the pull off: the other is saved and goes on by the clip of getting up alone, begun at the moment
+  most like where he is (`start_seconds` of its request), with the request's own fade.
+- **His body is walked.** `set_physics_controller_walk_vector` 0x2D9060 walks a body from its feet to where its clips'
+  `object_movement` takes it, cut to the player's speed. At 0x2D90EC, after that place is made and before the walk
+  (`movement.walk_target`), a helper's x and z are replaced by the rule's (`helper_step`): evenly from where he is to
+  0.05 m left and 0.89 m ahead of the fallen player in 0.8 s, then by the steps of `scripts/downed/way.tsv`; he is
+  turned to face 162 degrees left of the fall's heading by `apply_rotation`. Walls and ground are the controller's.
+- **Room to pull** is asked while the bar runs and read when it is full: at both `room_probes`, a level ray at 0.8 m
+  from the fallen player, no ground 0.1 to 0.5 m above his, and ground within 0.1 m of it.
+- **A body's heading** is the third row of its transform (+40Ch): the eye's follows bone Item, and so the clips.
+- **His clips** (`downed.rs`; which and since when: `State::clip`). The list `gameplay/srp/downed.user_animations` is the
   third that a mission's world asks for (patch 607), and the server counts it. The game's pick of a standing man's clips
   (0x335A87, patch 606's site) takes the fall, the lie or the rise from it, 0.4 s before the last one ends (each holds still
   that long), and its request starts at the clip's start and moves the body (+60h 1). So what he plays is in his tree, part

@@ -149,7 +149,8 @@ pub mod mission_rule;
 pub mod mission_doors;
 pub mod mission_restart;
 // patch 609: a player of a mission falls, and a mate helps him up
-pub mod mission_squad;
+pub mod mission_helper;
+mod mission_squad;
 // patch 609: the body of a fallen player, his clips and his hands
 pub mod downed;
 // patch 610: what a player sees and does while his squad has fallen
