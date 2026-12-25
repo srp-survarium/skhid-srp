@@ -34,6 +34,7 @@ The text is in the player's language, its numbers filled in, and runs to the lin
 | `Q\|<question>` | The question that the next words answer |
 | `A <row> <kind> <rows> [*]\|<answer>` | One row of the list of answers and how many rows it has. Kind: `y` takes the job on, starts or moves the mission; `w` any other; `g` a question asked already; `d` closed, and the text is `<answer>\|<reason>`. `*`: the mark begins here |
 | `B <row> <rows> <word>\|<text>` | One row of the brief behind its grey word: `where`, `who`, `time`, `pay`. For the last two the text may be the number alone (minutes, silver), and the panel words it. |
+| `Z <x>,<z>` | The place that the brief's small map shows, in centimetres. It comes with the brief's rows and goes with them |
 | `V w <here> <of> <without> <away>\|` | The squad\'s vote under the open talk waits: `here` of `of` players are near. `<without>`: who may now start it without those who are not near: `-` nobody, the room owner\'s place, or `*` any of those near (the owner is one of the away). `<away>`: their places |
 | `V o <left> <whole> <decides> <voters>\|` | The vote runs, `left` of `whole` tenths of a second. `decides`: the place of who decides between two, and a tie between more |
 | `V x <answer>\|` | The vote is over and this answer of the list won it |

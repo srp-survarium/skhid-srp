@@ -1,5 +1,6 @@
 package survarium.mission
 {
+   import flash.geom.Point;
    import flash.utils.getTimer;
 
    // The match server's lines of a mission (docs/notes/mission_panel.md):
@@ -55,6 +56,7 @@ package survarium.mission
             case "Q":
             case "A":
             case "B":
+            case "Z":
                return tellInTalk(fields,text,panel.talk);
             default:
                return false;
@@ -301,6 +303,8 @@ package survarium.mission
                return tellAnswer(fields,text,talk);
             case "B":
                return tellBrief(fields,text,talk);
+            case "Z":
+               return tellLens(fields,talk);
             default:
                return false;
          }
@@ -347,6 +351,18 @@ package survarium.mission
          }
          var count:Number = MissionBriefRow.isCounted(word) ? whole(text) : NaN;
          talk.brief(number,rows,isNaN(count) ? new MissionBriefRow(word,text) : MissionBriefRow.counted(word,count));
+         return true;
+      }
+
+      // Z <x>,<z> in centimetres: the place that the brief's small map shows
+      private static function tellLens(fields:Array, talk:MissionTalk) : Boolean
+      {
+         var place:Array = fields.length == 2 ? fields[1].split(",").map(centimetres) : [];
+         if(place.length != 2 || place.some(isNotNumber))
+         {
+            return false;
+         }
+         talk.lens = new Point(place[0] / 100,place[1] / 100);
          return true;
       }
 

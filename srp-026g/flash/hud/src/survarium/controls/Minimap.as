@@ -9,6 +9,7 @@ package survarium.controls
    import flash.utils.Dictionary;
    import scaleform.clik.layout.LayoutData;
    import survarium.mission.MissionCircle;
+   import survarium.mission.MissionLens;
    import survarium.mission.MissionMapCircles;
    import survarium.mission.MissionMapSidePin;
    import survarium.mission.MissionMapPin;
@@ -432,6 +433,17 @@ package survarium.controls
       }
 
       // The name of the player at `place`, "" where the list has no row for it.
+      // The brief's small map over this place (metres: x, z); null before the match's map is known.
+      public function lensOf(place:Point) : MissionLens
+      {
+         if(!this.hasMap)
+         {
+            return null;
+         }
+         var onMap:Point = new Point(place.x * this._cx - this._map_ox,-place.y * this._cy - this._map_oy);
+         return new MissionLens(currentMap,onMap,this._cx,this._cy);
+      }
+
       public function nameOf(place:int) : String
       {
          return this._names != null && this._names[place] != undefined ? this._names[place] : "";

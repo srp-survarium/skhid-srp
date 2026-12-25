@@ -190,7 +190,7 @@ impl fmt::Display for Line<'_> {
     }
 }
 
-fn centimetres(metres: f64) -> i64 {
+pub(super) fn centimetres(metres: f64) -> i64 {
     (metres * 100.0).round() as i64
 }
 

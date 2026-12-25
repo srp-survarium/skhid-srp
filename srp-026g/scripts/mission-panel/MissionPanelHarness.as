@@ -417,6 +417,7 @@ package
             case "world-pin": return _pin;
             case "world-marks": return worldMarks();
             case "circles": return circles(_hud.minimap);
+            case "lens": return lens(_hud.mission);
             case "marks": return pins(_hud.minimap,"survarium.mission::MissionMapSidePin");
             case "tab-marks": return pins(_hud.player_list.minimap,"survarium.mission::MissionMapSidePin");
             case "friends": return _friends.join(" ");
@@ -790,6 +791,23 @@ package
       }
 
       // Each pin of this kind on a map: its place in the map's metres.
+      // Where the brief's small map stands, "" while there is none.
+      private function lens(within:DisplayObjectContainer) : String
+      {
+         for(var i:int = 0; i < within.numChildren; i++)
+         {
+            var child:DisplayObject = within.getChildAt(i);
+            if(getQualifiedClassName(child) == "survarium.mission::MissionLens" && child.visible)
+            {
+               var box:Rectangle = child.getBounds(_hud.mission);
+               return box.left > stage.stageWidth / 2 ? "right of the rows" : "at " + box.left;
+            }
+            var inner:DisplayObjectContainer = child as DisplayObjectContainer;
+            if(inner != null && inner.visible && lens(inner).length > 0) return lens(inner);
+         }
+         return "";
+      }
+
       // "<x> <z> <radius>, ..." of the circles that the map draws.
       private static function circles(map:*) : String
       {

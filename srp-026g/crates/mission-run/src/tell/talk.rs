@@ -2,8 +2,10 @@
 
 use std::fmt;
 
+use mission::map::Position;
 use mission::{Language, Speaker};
 
+use super::line::centimetres;
 use super::{Moment, shown_name};
 
 /// Who is seen in a talk: the emblem of the faction, by the game's own word, and the name. A voice with no body has
@@ -49,7 +51,7 @@ impl Kind {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum TalkLine {
     /// A talk is open: the number that its picks name, and whom it is with.
     Open {
@@ -81,6 +83,8 @@ pub enum TalkLine {
         word: &'static str,
         text: String,
     },
+    /// The place that the brief's small map shows.
+    Lens(Position),
 }
 
 impl fmt::Display for TalkLine {
@@ -111,6 +115,7 @@ impl fmt::Display for TalkLine {
                 write!(f, "A {row} {letter} {rows}{mark}|{label}")
             }
             TalkLine::Brief { row, rows, word, text } => write!(f, "B {row} {rows} {word}|{text}"),
+            TalkLine::Lens(Position { x, z, .. }) => write!(f, "Z {},{}", centimetres(*x), centimetres(*z)),
         }
     }
 }

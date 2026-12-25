@@ -91,7 +91,7 @@ package survarium.mission
          _caption = new MissionCaption(look);
          _enemy = new MissionEnemy(look);
          _clock = new MissionClock(clock);
-         _sheet = new MissionTalkSheet(look,minimap.nameOf);
+         _sheet = new MissionTalkSheet(look,minimap.nameOf,minimap.lensOf);
          _waits = new MissionWaits(look);
          _down = new MissionDown(look);
          _minimap = minimap;
