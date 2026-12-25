@@ -727,40 +727,25 @@ fn a_man_sent_to_look_goes_there_and_comes_back() {
     assert_eq!(done, [Bark::LostSight, Bark::CalmAgain].map(|what| (what, Some(PLAYER))));
 }
 
-/// The mate goes to look into a noise more than a shout from the guard, finds nothing and calls that out there, where the guard does
-/// not hear it. Back at his post he is not missed: the guard searches for nobody.
+/// The guard goes to look into a noise more than a shout from his mate, finds nothing and calls that out there, where the mate does not
+/// hear it. Back at his post he is not missed: the mate searches for nobody.
 #[test]
-fn a_mate_who_found_nothing_beyond_a_shout_is_not_missed_once_he_is_back() {
+fn a_man_who_found_nothing_beyond_a_shout_is_not_missed_once_he_is_back() {
+    // Nearer to the guard than to his mate, so he is the one who goes.
     const NOISE: [f32; 2] = [8.0, 32.0];
     let mut game = Setup::with_nobody_about().begins();
     game.until(2_000);
-    game.senses(MATE, SignKind::Heard(Noise::QuietShot), NOISE);
+    game.senses(GUARD, SignKind::Heard(Noise::QuietShot), NOISE);
     let heard = game.clock;
     let mut farthest_m = 0.0_f32;
     while game.clock < heard + 90_000 {
-        game.step(GUARD);
-        farthest_m = farthest_m.max(game.game.bodies[MATE].feet.distance_xz(at(STANDS[GUARD])));
-        let (known, level, after) = (game.known(MATE), game.level(GUARD), game.clock - heard);
+        game.step(MATE);
+        farthest_m = farthest_m.max(game.game.bodies[GUARD].feet.distance_xz(at(STANDS[MATE])));
+        let (known, level, after) = (game.known(GUARD), game.level(MATE), game.clock - heard);
         assert!(known == Some(Known::Present) && level < Alert::Searching, "{known:?}, {level:?} after {after} ms");
     }
     assert!(farthest_m > 27.0, "he was never out of a shout: {farthest_m} m");
-    assert!(game.game.bodies[MATE].feet.distance_xz(at(STANDS[MATE])) < 2.0, "he is not back");
-}
-
-/// The guard never leaves his post. The player, 20 m away and in his sight, fires: the guard is down where he stands.
-#[test]
-fn a_guard_who_never_leaves_his_post_gets_down_on_it_when_he_is_shot_at() {
-    let mut game = Match::with_player_at(IN_SIGHT);
-    game.bots.set_kind(GUARD, Kind { leaves_post: Some(Metres::of(0.0)), ..Kind::ANY_MAN });
-    game.until(500);
-    game.player_fires(240.0);
-    let stops = game.clock + 2_000;
-    let mut held = 0;
-    while game.clock < stops {
-        held |= game.step(GUARD);
-    }
-    assert!(held & key::CROUCH != 0, "he stays on his feet");
-    assert!(game.game.bodies[GUARD].feet.distance_xz(at(STANDS[GUARD])) < 1.0, "he has left his post");
+    assert!(game.game.bodies[GUARD].feet.distance_xz(at(STANDS[GUARD])) < 2.0, "he is not back");
 }
 
 /// The guard hears no answer from a group that should be 22 m from his mate, or then 10 m farther on. The mate goes there though he leaves

@@ -873,7 +873,8 @@ fn a_gun_hidden_for_a_pose_is_out_of_the_picture_and_back_after_it() {
     assert!(!is_stowed(&weaver.bench, place));
     assert!(weaver.bench.until(25_000, |bench| is_stowed(bench, place)), "out of the picture for the pose");
     weaver.bench.run(2_000);
-    assert!(is_stowed(&weaver.bench, place) && weaver.told() == Some(LEANS), "as long as he holds it");
+    let plays_it = weaver.bench.clients[0].sim.motion_at(weaver.bench.clock(), Place::new(place).expect("a place")).is_some();
+    assert!(is_stowed(&weaver.bench, place) && plays_it, "as long as he holds it");
     assert!(weaver.bench.until(10_000, |bench| !is_stowed(bench, place)), "back after it");
     weaver.bench.assert_no_faults();
 }
