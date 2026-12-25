@@ -109,7 +109,7 @@ impl CommanderPass<'_> {
 
     /// Where the enemies were whom its bots have sensed themselves within so many milliseconds.
     fn enemies_sensed_within(&self, ms: u32) -> Vec<Vec3> {
-        let sensed = self.bots.iter().flat_map(|bot| bot.told().filter_map(|told| told.own));
+        let sensed = self.bots.iter().flat_map(|bot| bot.told().iter().filter_map(|told| told.own));
         sensed.filter(|&(_, time)| self.now.saturating_sub(time) <= ms).map(|(at, _)| at).collect()
     }
 }

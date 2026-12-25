@@ -207,11 +207,11 @@ impl Game {
         let reckoned = reckoned(&view, |place| people.lies(place), |place| people.has_medkit(place));
         let is_clear = |from, to| is_clear(&map, from, to);
         let done = walkers.bots.take_done();
+        let wrecked = walkers.bots.take_wrecked();
         let men = people.men();
         let watch = |man: usize| {
             men.place_of(man).and_then(|place| Some((walkers.bots.alert_of(place, time)?, walkers.bots.was_alarmed(place)?)))
         };
-        let wrecked = walkers.bots.take_wrecked();
         let reckoning = Reckoning {
             places: men,
             reckoned: &reckoned,

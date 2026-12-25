@@ -1,5 +1,7 @@
 //! The men of a mission's group on watch ([`Bots::keep_watch`]): what a player who comes into their sight has of their alarm.
 
+use std::time::Duration;
+
 use mission::Span;
 use mission::map::Round as Order;
 use mission::words::{Alarm, Alert, Bark, Bracket};
