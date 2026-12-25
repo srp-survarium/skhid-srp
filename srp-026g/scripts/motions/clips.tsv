@@ -28,3 +28,4 @@ stand	man_free_gesture_stand_pointfwd	3200	free	held	-
 stand	man_free_gesture_stand_hello	2500	free	held	-
 crouch	06_bridge_prisoner_release_knee	10600	free	held	-
 crouch	06_bridge_prisoner_free_1	9333	free	held	-
+stand	doors/door_01_open_front_nowpn	3000	free	off-hands	-

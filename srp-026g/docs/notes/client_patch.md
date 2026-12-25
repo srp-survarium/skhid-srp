@@ -7361,9 +7361,12 @@ PROVEN in the code, run under Unicorn (`check_mission_sounds_026g.py`). Not hear
   crackle of its electric device charger. A mission's step `sound "cable_cut"` plays it; its row stands after the
   bells'.
 - **Who else hears it.** Nobody of the match server's: what its men make of a bell is the server's story.
-- **A door.** Where the rule says that a door moved less than a second ago, each game plays one of the game's own takes
-  from the middle of its leaf: `scapes/level_02/door_upstairs_01` for one that is open now, `door_closed` for one that
-  is shut. Both are stereo files; they were chosen by their names, and no one has heard them in the game.
+- **A door.** Where the rule says that a door moved less than a second ago, each game plays a take from the middle of its
+  leaf: `props/mission_door_srp/opens` for one that is open now, `shuts` for one that is shut. They are the game's own
+  `scapes/level_02/door_upstairs_01` and `door_closed`, of its School's ambient sounds, mixed to mono (content pack
+  mission-door-sounds, `scripts/mission-door-sounds/make_pack.py`): the game pans no stereo recording. They were chosen
+  by their names, and no one has heard them in the game. `opens` is at its loudest 1.7 s after it begins, when the leaf
+  already stands open.
 
 ### 3.169 The camera of a mission's short scene (patch 616)
 

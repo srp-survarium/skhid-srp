@@ -20,7 +20,8 @@ use crate::vostok::world::{GameWorld, Playback};
 use crate::vostok::{Context, Flow, GameCell, Lock, NoExit, Thread, mission_sounds_on_loaded_entry};
 
 /// The takes of every sound: the bell's four short strikes and the one that rings out (content pack alarm-bell),
-/// then the game's own blade on thin metal and its charger's crackle of current, then its door that opens and shuts.
+/// then the game's own blade on thin metal and its charger's crackle of current, then its door that opens and shuts, mixed to
+/// mono (content pack mission-door-sounds).
 const TAKES: [&CStr; 9] = [
     c"props/alarm_bell_srp/strike_0",
     c"props/alarm_bell_srp/strike_1",
@@ -29,8 +30,8 @@ const TAKES: [&CStr; 9] = [
     c"props/alarm_bell_srp/ring_out",
     c"material/melee_hit/metal_thin_hit/melee_metal_thin_01",
     c"devices/electric_device_charger/random_work_01",
-    c"scapes/level_02/door_upstairs_01",
-    c"scapes/level_02/door_closed",
+    c"props/mission_door_srp/opens",
+    c"props/mission_door_srp/shuts",
 ];
 const DOOR_OPENS: usize = 7;
 const DOOR_SHUTS: usize = 8;
