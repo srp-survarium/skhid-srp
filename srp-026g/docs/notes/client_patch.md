@@ -7479,7 +7479,12 @@ PROVEN in the game's code under Unicorn (`check_mission_thing_026g.py`); not run
 - **What it is.** The game's own battery, one in every mission's match: class 482 (patch 270's object and cook) stands
   in a mission's rules list, its cook makes the one battery from the mode config's `victory_items_count`, and
   `set_game_world_core` registers it as object 120 in every game. Its hands, its weight, its drop and its fall are the
-  game's; nothing new is drawn.
+  game's.
+- **Its look.** In a mission the cook of the batteries is asked for `gameplay/victory_items/carried.options` in the
+  place of `default.options` (the address of the path in its frame, at 0x2F2621, before `query_resource`): the content's
+  edit list `carried-case-1.json` makes it the battery's options with the models of pack `carried-case`, a case of
+  the battery's size with a handle at each end where the battery has its own, so the hold, the clips and the collision
+  box stay the battery's. Outside a mission the battery is as it was.
 - **The world.** After the respawn rule's bytes (the mission rule among them), 482's: one byte, whether it lies; its own
   record (`victory_item_core::serialize`) if so; two bytes, the length of those. A carried one is in its carrier's own
   state. `srp_validate::world::split_mission_thing` cuts it off.
