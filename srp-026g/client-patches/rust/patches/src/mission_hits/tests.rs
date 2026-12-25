@@ -37,15 +37,15 @@ fn the_box_is_turned_by_the_points_heading() {
 fn a_blast_counts_by_the_distance_to_the_boxs_nearest_point() {
     let near = body(0.0).nearest([13.0, 0.5, 0.0]);
     assert!((near[0] - 10.4).abs() < 1e-5 && (near[1] - 0.5).abs() < 1e-5 && near[2].abs() < 1e-5);
-    assert_eq!(blast_points((50.0, 250.0), 10.0, 0.0), 250);
-    assert_eq!(blast_points((50.0, 250.0), 10.0, 5.0), 150);
-    assert_eq!(blast_points((50.0, 250.0), 10.0, 10.0), 50);
-    assert_eq!(blast_points((50.0, 250.0), 10.0, 10.5), 0);
+    assert_eq!(blast_points((0.5, 2.5), 10.0, 0.0), 250);
+    assert_eq!(blast_points((0.5, 2.5), 10.0, 5.0), 150);
+    assert_eq!(blast_points((0.5, 2.5), 10.0, 10.0), 50);
+    assert_eq!(blast_points((0.5, 2.5), 10.0, 10.5), 0);
 }
 
 #[test]
-fn a_bullet_counts_a_whole_number_and_one_at_the_least() {
-    assert_eq!([37.9, 0.2, 0.0, f32::NAN].map(bullet_points), [37, 1, 0, 0]);
+fn a_bullet_counts_in_the_points_of_which_a_man_has_a_hundred_and_one_at_the_least() {
+    assert_eq!([0.4, 0.375, 0.001, 0.0, f32::NAN].map(bullet_points), [40, 38, 1, 0, 0]);
 }
 
 #[test]

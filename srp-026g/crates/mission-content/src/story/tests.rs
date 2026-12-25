@@ -563,7 +563,19 @@ fn a_harmless_blast_goes_off_at_a_point() {
     *stage = stage.replace("        win\n", "        blast at=bridge harmless=#true\n");
     let stages = compiled(&texts, stages).unwrap();
     let rules = stages.values().flat_map(|stage| &stage.rules);
-    let goes_off = Step::Deed(Deed::Blast(name("bridge")));
+    let goes_off = Step::Deed(Deed::Blast { at: name("bridge"), harm: BlastHarm::Harmless });
+    assert_eq!(rules.filter(|rule| rule.steps == [goes_off.clone()]).count(), 1);
+}
+
+#[test]
+fn a_blast_that_hurts_is_compiled_with_its_range_and_damage() {
+    let mut texts = texts();
+    let stage = texts.get_mut("first/stages/crossing.kdl").unwrap();
+    *stage = stage.replace("        win\n", "        blast at=bridge range=7.5 damage=130\n");
+    let stages = compiled(&texts, stages).unwrap();
+    let rules = stages.values().flat_map(|stage| &stage.rules);
+    let harm = BlastHarm::Hurts { range: Metres(7.5), damage: 130 };
+    let goes_off = Step::Deed(Deed::Blast { at: name("bridge"), harm });
     assert_eq!(rules.filter(|rule| rule.steps == [goes_off.clone()]).count(), 1);
 }
 

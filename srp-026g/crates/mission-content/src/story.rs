@@ -6,7 +6,7 @@ pub(crate) mod tests;
 use std::collections::BTreeMap;
 
 use mission::story::{
-    Ask, AtShare, Chapter, Deed, DoorWord, Event, Fires, Gesturing, Goal, Happening, Led, Objective, Offered, Order, Pairing, Pressure,
+    Ask, AtShare, BlastHarm, Chapter, Deed, DoorWord, Event, Fires, Gesturing, Goal, Happening, Led, Objective, Offered, Order, Pairing, Pressure,
     Rule, RunsWhile, Stage, Step, Tally, Timing, Track, Trail, Treats,
 };
 use mission::shared::Bearing;
@@ -383,11 +383,7 @@ fn step(reader: &mut Reader, line: Given) -> Option<Step> {
             within: line.at_most_one("within"),
         },
         StepKind::CutRadio => Step::CutRadio(line.one("s")),
-        StepKind::Blast => {
-            // A blast that hurts is not compiled yet.
-            reader.not_yet_values(line, &["range", "damage"]);
-            Step::Deed(Deed::Blast(line.one("at")))
-        }
+        StepKind::Blast => Step::Deed(Deed::Blast { at: line.one("at"), harm: blast_harm(line) }),
         StepKind::Sound => Step::Deed(Deed::Sound {
             // The game names its sounds as a mission names its things, and the check has found this one in its data.
             name: Name::new(&line.one::<String>("name")).expect("a sound of the game is named by a word"),
@@ -598,6 +594,17 @@ pub(crate) fn say(reader: &mut Reader, line: Given) -> Said {
         line: line.one("t"),
         gesture: gesture.map(|gesture| Gesturing { gesture, at }),
         shares,
+    }
+}
+
+/// What the blast of a line does: the rules have held it to both numbers or to "harmless".
+fn blast_harm(line: Given) -> BlastHarm {
+    let damage: Option<i64> = line.at_most_one("damage");
+    // The lists hold it to what a damage can be.
+    let damage = damage.and_then(|damage| u16::try_from(damage).ok());
+    match (line.at_most_one("range"), damage) {
+        (Some(range), Some(damage)) => BlastHarm::Hurts { range, damage },
+        _ => BlastHarm::Harmless,
     }
 }
 

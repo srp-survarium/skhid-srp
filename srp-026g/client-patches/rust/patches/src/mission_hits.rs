@@ -10,7 +10,7 @@
 #![forbid(unsafe_code)]
 
 use mission_rule::tables::Tables;
-use mission_rule::{HitBox, Place, SceneryRow, scenery_rows};
+use mission_rule::{HitBox, MAN_POINTS, Place, SceneryRow, scenery_rows};
 
 use crate::mission_rule::with_rule;
 use crate::vostok::bullet::BulletRay;
@@ -94,9 +94,14 @@ fn reached(origin: [f32; 3], direction: [f32; 3], length: f32, struck: Option<[f
     struck.map_or(length, |hit| to_struck(hit).min(length))
 }
 
-/// A bullet's points: its damage cut to a whole number, one at the least.
+/// The points of a damage that the game reckons as a share of a man's pool of health, to the nearest whole one.
+fn points(damage: f32) -> u16 {
+    (damage * MAN_POINTS + 0.5) as u16
+}
+
+/// A bullet's points, one at the least.
 fn bullet_points(damage: f32) -> u16 {
-    if damage > 0.0 { (damage as u16).max(1) } else { 0 }
+    if damage > 0.0 { points(damage).max(1) } else { 0 }
 }
 
 /// A blast's points this far from its centre, by the game's own rule: from `most` at the centre down to `least` at
@@ -105,7 +110,7 @@ fn blast_points((least, most): (f32, f32), radius: f32, distance: f32) -> u16 {
     if !(radius > 0.0 && distance <= radius) {
         return 0;
     }
-    (least + (most - least) * (radius - distance) / radius) as u16
+    points(least + (most - least) * (radius - distance) / radius)
 }
 
 /// A step of a bullet's way has just been traced.

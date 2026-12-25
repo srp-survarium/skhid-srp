@@ -13,7 +13,7 @@
 //! | 23 | a name of 1 to 63 bytes of UTF-8 | once a name, up to 64, if the mission's men go by names of their own |
 //! | 17 | 1 to 24 traps of 3 bytes: the row of the point (2, little-endian), the sides it lets pass (1, a bit each, side 0's the lowest) | once, if there are any |
 //! | 18 | 1 to 8 sounds of 3 bytes: the row of the point (2, little-endian), what sounds (1) | once, if there are any |
-//! | 25 | 1 to 8 blasts of 2 bytes: the row of the point (little-endian) | once, if there are any |
+//! | 25 | 1 to 8 blasts of 6 bytes: the row of the point, the range in decimetres and the damage in points (each 2 bytes, little-endian; the last two both 0 for a harmless one) | once, if there are any |
 //! | 26 | 1 to 16 doors of 23 bytes: three points, the hinge's foot and the middle of the leaf's foot shut and open (7 each), the height in 2 cm (1), whether it starts open (1) | as often as the doors need, if there are any; after the blasts |
 //! | 19 | 1 to 31 motions of 8 bytes: what the man does under it (0 stands, 1 walks, 2 crouches) and 4 if it is held and 8 if his left hand is free of his weapon; the slot of its clip, the one that is held; the slot of the way in (255: none) and its ms (2, little-endian), for one that is played once 255 and the clip's own ms; the same of the way out | as often as the table is long, each full but the last |
 //! | 20 | one shot of 6 bytes and more: the lens at its beginning and at its end (1 each, degrees); what it looks at (3: 0 and the row of the point, little-endian, or 1, how high above a man's feet and 0); where the camera is, 0 and the rows of 1 to 8 points of its way (2 each, little-endian) or 1 and its place by a man: ahead, to his right (1 each, signed) and up (1), in steps of 5 cm like the height | once a shot, up to 31 |
@@ -24,11 +24,11 @@
 //! no one else's to know. The same tables have one run.
 
 use core::f32::consts::TAU;
-use core::num::NonZeroU8;
+use core::num::{NonZeroU16, NonZeroU8};
 
 use match_place::{PLACES, Place};
 
-use crate::blasts::Blast;
+use crate::blasts::{Blast, Harm};
 use crate::command::{BLASTS, BlastRow, CharacterRow, DOORS, DoorRow, Life, PointRow, SCENERY, SOUNDS, SceneryRow, SoundRow, TRAPS, TrapRow};
 use crate::doors::Door;
 use crate::hits::HIT_THINGS;
@@ -66,7 +66,7 @@ const SCENERY_BYTES: usize = 3;
 /// Beside the number of what a row looks like.
 const STARTS_SECOND: u8 = 0x80;
 const CHARACTER_BYTES: usize = 2;
-const BLAST_BYTES: usize = 2;
+const BLAST_BYTES: usize = 6;
 const DOOR_BYTES: usize = 3 * POINT_BYTES + 2;
 
 /// The rows of a full entry of a long table: the most whose bytes its length byte can tell.
@@ -293,13 +293,22 @@ impl Scenery {
 
 impl Blast {
     fn encode(self) -> [u8; BLAST_BYTES] {
-        self.point.get().to_le_bytes()
+        let (range_dm, damage) = match self.harm {
+            Harm::Harmless => (0, 0),
+            Harm::Hurts { range_dm, damage } => (range_dm.get(), damage.get()),
+        };
+        let [[a, b], [c, d], [e, f]] = [self.point.get(), range_dm, damage].map(u16::to_le_bytes);
+        [a, b, c, d, e, f]
     }
 
-    fn decode(bytes: [u8; BLAST_BYTES]) -> Option<Blast> {
-        Some(Blast {
-            point: PointRow::new(u16::from_le_bytes(bytes))?,
-        })
+    fn decode([a, b, c, d, e, f]: [u8; BLAST_BYTES]) -> Option<Blast> {
+        let [point, range_dm, damage] = [[a, b], [c, d], [e, f]].map(u16::from_le_bytes);
+        let harm = match (NonZeroU16::new(range_dm), NonZeroU16::new(damage)) {
+            (None, None) => Harm::Harmless,
+            (Some(range_dm), Some(damage)) => Harm::Hurts { range_dm, damage },
+            _ => return None,
+        };
+        Some(Blast { point: PointRow::new(point)?, harm })
     }
 }
 
@@ -527,10 +536,10 @@ impl Tables {
         Some((self.point(scenery.point)?, scenery))
     }
 
-    /// Where `blast` goes off; none if the mission has fewer.
-    pub fn blast(&self, blast: BlastRow) -> Option<Point> {
-        let Blast { point } = *self.blasts.all().get(usize::from(blast.get()))?;
-        self.point(point)
+    /// Where `blast` goes off and what it does there; none if the mission has fewer.
+    pub fn blast(&self, blast: BlastRow) -> Option<(Point, Harm)> {
+        let Blast { point, harm } = *self.blasts.all().get(usize::from(blast.get()))?;
+        Some((self.point(point)?, harm))
     }
 
     /// None if the mission has fewer.
@@ -816,6 +825,18 @@ mod tests {
     use match_place::Place;
 
     use super::*;
+
+    #[test]
+    fn a_blasts_harm_goes_through_the_options_and_half_a_harm_is_refused() {
+        let hurts = Blast { point: PointRow::default(), harm: Harm::hurts(10.0, 130).unwrap() };
+        assert_eq!(hurts.encode(), [0, 0, 100, 0, 130, 0]);
+        for blast in [hurts, Blast::default()] {
+            assert_eq!(Blast::decode(blast.encode()), Some(blast));
+        }
+        for half in [[0, 0, 100, 0, 0, 0], [0, 0, 0, 0, 1, 0]] {
+            assert_eq!(Blast::decode(half), None);
+        }
+    }
     use core::num::NonZeroU16;
 
     use crate::motions::{ClipSlot, During, Grip, HandThing, HandTimes, InHand, LeftHand, Part, Played, RowGun};

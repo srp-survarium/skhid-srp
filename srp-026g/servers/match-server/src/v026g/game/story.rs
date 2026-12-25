@@ -729,7 +729,7 @@ impl Game {
                 self.meet(mission, pairing, men, at.duration());
             }
             Deed::Sound { name, at } => self.sound_from(mission, at, name, now),
-            Deed::Blast(at) => self.blast_at(mission, at, now),
+            Deed::Blast { at, harm } => self.blast_at(mission, at, *harm, now),
             Deed::Gesture { who, gesture } => self.has_him_make(meant_man(&mission.cast, parts, who), gesture, now),
             Deed::Face { who, at } => self.has_him_face(meant_man(&mission.cast, parts, who), at),
             Deed::Act { who, act } => self.has_him_act(meant_man(&mission.cast, parts, who), act, now),

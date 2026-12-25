@@ -1,17 +1,21 @@
 //! Patch 618: the blasts of a mission (docs/notes/client_patch.md): the burst and the bang of the game's own frag
 //! grenade, seen and heard where the match server sets one off. The rule's state, patch 600's part of the world,
 //! says when each last went off, so every game shows it at the same time. A game shows each going off once, as it
-//! plays a stroke of a sound (patch 614). Nothing is hit: nobody is hurt and nothing breaks.
+//! plays a stroke of a sound (patch 614). A harmless blast hits nothing. One that hurts is, in the tick it goes off,
+//! the game's own splash of a grenade with the blast's range and damage, with nobody behind it: every game runs it in
+//! its simulation, so a rollback, a game that comes back and a restart reckon the same.
 #![forbid(unsafe_code)]
 
 use core::ffi::CStr;
 
 use mission_rule::tables::Point;
-use mission_rule::{BLASTS, BlastRow, SOUNDS, blasts};
+use mission_rule::{BLASTS, BlastRow, SOUNDS, Splash, blasts};
 
 use crate::mission_rule::with_rule;
 use crate::mission_sounds::{Asset, Strokes, unheard};
 use crate::this_match::ThisMatch;
+use crate::vostok::artefact_hunt::RespawnTick;
+use crate::vostok::explosion::{self, NobodysBlast};
 use crate::vostok::geometry::WorldPoint;
 use crate::vostok::log::{self, Piece::Text};
 use crate::vostok::resources::{self, Arrived, KeptParticle, QueryResults, QueryTag, Serial};
@@ -22,6 +26,10 @@ use crate::vostok::{Context, Flow, GameCell, Lock, NoExit, Thread, mission_blast
 /// What the game's frag grenades burst with and sound like (their `particle_explosion` and `sound_explosion`).
 const BURST: &CStr = c"fx/explosions/grenade_exp";
 const BANG: &CStr = c"weapons/f1";
+/// The shape of the splash of the game's frag grenade (`splash_pierce` and `splash_affected_bodies` of
+/// `rgd-5.options`): the chest, both arms and both legs, and the head.
+const PIERCE: f32 = 0.15;
+const STRUCK: [i32; 8] = [6, 0, 1, 7, 11, 12, -1, -1];
 
 // The strokes of the sounds hold one for each blast.
 const _: () = assert!(BLASTS == SOUNDS);
@@ -45,7 +53,7 @@ pub fn on_frame(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let Some(world) = GameWorld::at_after_move(ctx) else { return Flow::Continue };
     let due = world.newest_time().and_then(|now| {
         with_rule(thread, |rule, tables| {
-            let places: [Option<Point>; BLASTS as usize] = row_by_row(|row| tables.blast(row));
+            let places: [Option<Point>; BLASTS as usize] = row_by_row(|row| Some(tables.blast(row)?.0));
             (places, row_by_row(|row| rule.blast_to_show(tables, row, now.0)))
         })
     });
@@ -63,6 +71,23 @@ pub fn on_frame(ctx: &mut Context<'_>) -> Flow<NoExit> {
         }
     }
     Flow::Continue
+}
+
+/// The respawn rule's tick, after the match server's commands of the tick: the blasts among them that hurt.
+pub fn on_tick(tick: &RespawnTick<'_>) {
+    // Taken out of the rule first: a splash asks the rule about whoever it hits.
+    let due = with_rule(tick.thread(), |rule, tables| {
+        let mut due = [None::<Splash>; BLASTS as usize];
+        for (slot, splash) in due.iter_mut().zip(rule.splashes(tables, tick.time())) {
+            *slot = Some(splash);
+        }
+        due
+    });
+    let Some((due, world)) = due.zip(tick.world()) else { return };
+    for Splash { centre, radius, damage } in due.into_iter().flatten() {
+        let blast = NobodysBlast { centre, radius, damage, pierce: PIERCE, bodies: STRUCK };
+        explosion::splash(&world, &blast, tick.time());
+    }
 }
 
 fn row_by_row<T: Copy>(of: impl Fn(BlastRow) -> Option<T>) -> [Option<T>; BLASTS as usize] {
