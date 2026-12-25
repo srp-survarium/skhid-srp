@@ -4539,6 +4539,15 @@ st_srp_hud_voice_muted	Голас заглушаны
 st_srp_hud_voice_not_muted	Галасавы чат недаступны
 st_srp_hud_voice_unmute	Уключыць голас
 st_srp_hud_voice_unmuted	Голас уключаны
+st_srp_hud_vote_awaited	Атрад чакае вас
+st_srp_hud_vote_decides	Вырашае %1$s.
+st_srp_hud_vote_decides_you	Вырашаеце вы.
+st_srp_hud_vote_majority	Перамагае большасць. Калі пароўну, вырашае %1$s.
+st_srp_hud_vote_majority_you	Перамагае большасць. Калі пароўну, вырашаеце вы.
+st_srp_hud_vote_may	%1$s можа галасаваць без %2$s.
+st_srp_hud_vote_may_you	Вы можаце галасаваць без %1$s.
+st_srp_hud_vote_waiting	Чакаем астатніх: тут %1$s з %2$s.
+st_srp_hud_vote_without	Галасаваць без %1$s
 st_srp_inv_ammo_range	Далёкасць
 st_srp_inv_bullet_speed	Хуткасць кулі
 st_srp_inv_defuse_time	Час абясшкоджвання

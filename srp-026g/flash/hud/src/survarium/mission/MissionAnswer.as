@@ -11,6 +11,8 @@ package survarium.mission
       private static const ASKED:String = "g";
       // Cannot be given now; the reason stands beside it.
       public static const CLOSED:String = "d";
+      // Not the server's: the vote without those who are not near, apart under the answers.
+      public static const APART:String = "v";
 
       public static const KINDS:Array = [GO,PLAIN,ASKED,CLOSED];
 
@@ -54,6 +56,11 @@ package survarium.mission
       public function get open() : Boolean
       {
          return _kind != CLOSED;
+      }
+
+      public function get apart() : Boolean
+      {
+         return _kind == APART;
       }
 
       public function get goes() : Boolean

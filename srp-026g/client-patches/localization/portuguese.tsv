@@ -4539,6 +4539,15 @@ st_srp_hud_voice_muted	Voz silenciada
 st_srp_hud_voice_not_muted	Chat de voz indisponível
 st_srp_hud_voice_unmute	Reativar voz
 st_srp_hud_voice_unmuted	Voz reativada
+st_srp_hud_vote_awaited	Seu esquadrão está esperando por você
+st_srp_hud_vote_decides	%1$s decide.
+st_srp_hud_vote_decides_you	Você decide.
+st_srp_hud_vote_majority	Vence a maioria. Em caso de empate, %1$s decide.
+st_srp_hud_vote_majority_you	Vence a maioria. Em caso de empate, você decide.
+st_srp_hud_vote_may	%1$s pode votar sem %2$s.
+st_srp_hud_vote_may_you	Você pode votar sem %1$s.
+st_srp_hud_vote_waiting	Esperando os outros: %1$s de %2$s aqui.
+st_srp_hud_vote_without	Votar sem %1$s
 st_srp_inv_ammo_range	Alcance
 st_srp_inv_bullet_speed	Velocidade da bala
 st_srp_inv_defuse_time	Tempo de desarme
