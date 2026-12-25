@@ -4509,6 +4509,9 @@ st_srp_hud_talk_move	move
 st_srp_hud_talk_next	next
 st_srp_hud_talk_use	{USE}
 st_srp_hud_talk_wheel	wheel
+st_srp_hud_task_optional	optional
+st_srp_hud_tasks_done	%1$s done
+st_srp_hud_tasks_more_done	%1$s more done
 st_srp_hud_time_left	Time left
 st_srp_hud_time_left_five_minutes	5 minutes left
 st_srp_hud_time_left_one_minute	1 minute left

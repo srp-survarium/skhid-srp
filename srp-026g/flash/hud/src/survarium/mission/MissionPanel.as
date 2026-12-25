@@ -359,10 +359,12 @@ package survarium.mission
          }
       }
 
-      // The texts were handed again (the game does after a key is bound anew): the friend's row is laid with them.
+      // The texts were handed again (the game does after a key is bound anew): the friend's row and Tab's tasks
+      // are laid with them.
       public function textsChanged() : void
       {
          showFriend();
+         _tab.draw();
       }
 
       // The call key, pressed with the player's hold time (ms) or let go (0): held so long, it calls a friend
@@ -448,9 +450,15 @@ package survarium.mission
          }
          _task = task;
          _line = line;
-         _tab.goal = line;
+         _tab.goal(task,line);
          _goal.setGoal(line,getTimer());
          follow();
+      }
+
+      // A task's row of Tab's page, new or changed.
+      public function task(told:MissionTask) : void
+      {
+         _tab.task(told);
       }
 
       public function runClock(seconds:int) : void
@@ -531,7 +539,9 @@ package survarium.mission
       public function reset() : void
       {
          _missed = false;
-         _tab.goal = _line = "";
+         _tab.clear();
+         _task = -1;
+         _line = "";
          _goal.clear();
          _caption.clear();
          _enemy.clear();

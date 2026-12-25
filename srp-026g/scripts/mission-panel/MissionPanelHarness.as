@@ -42,7 +42,8 @@ package
          st_srp_hud_friend_waits:"%1$s waits.",st_srp_hud_friend_coming:"%1$s is coming.",
          st_srp_hud_friend_told_by:"Told by",st_srp_hud_friend_called_by:"Called by",st_srp_hud_friend_you:"you",
          st_srp_hud_call_hold:"Hold %1$s to call him",st_srp_hud_call_unbound:"Call him: no key, set it in Controls",
-         st_srp_hud_call_key:"B",st_srp_hud_key_unbound:"unbound"};
+         st_srp_hud_call_key:"B",st_srp_hud_key_unbound:"unbound",st_srp_hud_task_optional:"optional",
+         st_srp_hud_tasks_done:"%1$s done",st_srp_hud_tasks_more_done:"%1$s more done"};
 
       private var _loader:Loader = new Loader();
       private var _hud:*;
@@ -316,6 +317,12 @@ package
             _hud.mission_mate(2,-1);
             _hud.mission_line("W waits 3 2 -|Hawk");
             named("row",["Hawk","Marta"]);
+            for(var i:int = 0; i < 16; i++) _hud.mission_line("K " + i + " 1 0 0 0|Task " + i + "|");
+            _hud.mission_line("K 16 0 1 1 3|" + String(real.st_srp_hud_call_unbound) + "|");
+            _hud.show_player_list(true);
+            named("tab-tasks",[String(real.st_srp_hud_task_optional),"1 / 3"]);
+            named("tab-foot",["in"]);
+            _hud.show_player_list(false);
          }
       }
 
@@ -396,7 +403,9 @@ package
             case "tab-pins": return pins(_hud.player_list.minimap);
             case "world-pin": return _pin;
             case "bars": return _bars.join(" ");
-            case "tab-goal": return _hud.mission.tab.visible ? textOn(_hud.mission.tab,0).text : "";
+            case "tab-goal": return _hud.mission.tab.visible ? taskName() : "";
+            case "tab-tasks": return _hud.mission.tab.visible ? tasksUnder() : "";
+            case "tab-foot": return tasksFoot();
             case "tab-time": return timeLeft();
             case "tab-names": return names(_hud.player_list.players.team1list) + " / " + names(_hud.player_list.players.team2list);
             case "tab-places": return places();
@@ -420,9 +429,76 @@ package
          for(var i:int = 0; i < _hud.mission.tab.numChildren; i++)
          {
             var row:Sprite = _hud.mission.tab.getChildAt(i) as Sprite;
-            if(row != null && row.visible) return textOn(row,0).text + " " + textOn(row,1).text;
+            if(row != null && row.visible && row != tasksColumn()) return textOn(row,0).text + " " + textOn(row,1).text;
          }
          return "";
+      }
+
+      // The left column of Tab's page.
+      private function tasksColumn() : DisplayObjectContainer
+      {
+         for(var i:int = 0; i < _hud.mission.tab.numChildren; i++)
+         {
+            var child:DisplayObject = _hud.mission.tab.getChildAt(i);
+            if(getQualifiedClassName(child) == "survarium.mission::MissionTaskColumn") return child as DisplayObjectContainer;
+         }
+         return null;
+      }
+
+      // The present task's name, the text over everything else in the column; "" where the column has none.
+      private function taskName() : String
+      {
+         var column:DisplayObjectContainer = tasksColumn();
+         return column.numChildren > 0 && column.getChildAt(0) is TextField ? TextField(column.getChildAt(0)).text : "";
+      }
+
+      // What stands under the name, from the top: what the task asks, "--" for the line, then each row as its
+      // box ("[x]" done, "[ ]" not, "[-]" crossed), its text and, after "|", what stands at its end.
+      private function tasksUnder() : String
+      {
+         var column:DisplayObjectContainer = tasksColumn();
+         var said:Array = [];
+         for(var i:int = taskName().length > 0 ? 1 : 0; i < column.numChildren; i++)
+         {
+            var child:DisplayObject = column.getChildAt(i);
+            said.push(child is TextField ? TextField(child).text : child is Shape ? "--" : taskRow(Sprite(child)));
+         }
+         return said.join("; ");
+      }
+
+      private static function taskRow(row:Sprite) : String
+      {
+         var box:String = "[ ]";
+         var words:Array = [];
+         for(var i:int = 0; i < row.numChildren; i++)
+         {
+            var child:DisplayObject = row.getChildAt(i);
+            if(child is Bitmap && getQualifiedClassName(Bitmap(child).bitmapData) == "MissionBoxDone") box = "[x]";
+            if(child is Shape) box = "[-]";
+            // the row's own text is the last of its texts: it comes first here
+            if(child is TextField) words.unshift(TextField(child).text);
+         }
+         return box + " " + words.join(" | ");
+      }
+
+      // Whether the column ends on the page's ground, as far under the screen's middle as it begins over it, and
+      // no row's text reaches what stands at its end.
+      private function tasksFoot() : String
+      {
+         var column:DisplayObjectContainer = tasksColumn();
+         var foot:Number = _hud.globalToLocal(new Point(0,column.getBounds(_hud.stage).bottom)).y;
+         if(foot > 540 + 248) return "under the ground: " + Math.round(foot);
+         for(var i:int = 0; i < column.numChildren; i++)
+         {
+            var row:Sprite = column.getChildAt(i) as Sprite;
+            var texts:Array = [];
+            for(var j:int = 0; row != null && j < row.numChildren; j++)
+               if(row.getChildAt(j) is TextField) texts.push(row.getChildAt(j));
+            var own:TextField = texts.length > 0 ? texts.pop() : null;
+            for each(var end:TextField in texts)
+               if(own.x + own.textWidth + 4 > end.x) return "over a row's end: " + own.text;
+         }
+         return "in";
       }
 
       // Who stands in a column of the Tab list, "-" for nobody.
