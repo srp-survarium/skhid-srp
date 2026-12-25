@@ -1,8 +1,8 @@
 {
-  "form": 35,
-  "hash": "ac65a401a4a05a10ca4ff4040ff3ba6b0532682195b233b43f02a5f301fdf39d",
+  "form": 36,
+  "hash": "caecd9b3ef1717fbd3af30cbc845e329c89929d852b2c394d0d5aad6c2a072d4",
   "mission": {
-    "sources": "8e4bb835cce5ed3ab2de3ea8893753ab7df6733241e5bfccd0b6208cf9b46ed2",
+    "sources": "efcd606a16b37696ba6d0e119e779f9bb62e1b5afbb073287e9b77a9f6ac579d",
     "head": {
       "name": "first",
       "version": 1,
@@ -1090,11 +1090,33 @@
     "objectives": {
       "find": {
         "order": 2,
-        "goal": "Find the oven."
+        "goal": "Find the oven.",
+        "short": null,
+        "text": null,
+        "is_optional": false,
+        "is_ticked_at_win": false,
+        "count": null
       },
       "wait": {
         "order": 1,
-        "goal": "Let it rise."
+        "goal": "Let it rise.",
+        "short": "The dough",
+        "text": "Wait until it has risen.",
+        "is_optional": true,
+        "is_ticked_at_win": true,
+        "count": {
+          "of": 2,
+          "per_player": 1.0,
+          "counts": {
+            "Reading": {
+              "Killed": {
+                "Company": {
+                  "Group": "villagers"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "stages": {
@@ -1121,7 +1143,8 @@
               {
                 "Objective": {
                   "objective": "find",
-                  "verb": "show"
+                  "verb": "show",
+                  "why": null
                 }
               },
               {
@@ -1307,7 +1330,8 @@
               {
                 "Objective": {
                   "objective": "wait",
-                  "verb": "show"
+                  "verb": "show",
+                  "why": null
                 }
               }
             ]
@@ -1329,7 +1353,8 @@
               {
                 "Objective": {
                   "objective": "wait",
-                  "verb": "done"
+                  "verb": "done",
+                  "why": null
                 }
               }
             ]
@@ -1376,7 +1401,8 @@
               {
                 "Objective": {
                   "objective": "find",
-                  "verb": "done"
+                  "verb": "done",
+                  "why": null
                 }
               }
             ]
