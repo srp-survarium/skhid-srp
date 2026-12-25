@@ -38,6 +38,12 @@ allowed, stashes found, stashes total)` and then `root.srp_mission_task(state, f
 why words)` for each task, every value as text; a value of a part the report does not have is empty. A movie asked
 about another match, or with no report kept, is given nothing. Checked by `check_mission_results_026g.py`.
 
+Then what each found stash gave, one item a stash: the report carries the item as the lobby's `0x98` writes it,
+and the patch gives it to the client's own item reader (`inventory_item_descr::deserialize` 0x1F1350) and drop-card
+builder (0x29F140), which calls `root.fill_victory_screen_drop_item` with the item's modifiers, as for a drop card
+(`vostok/drop_item.rs`). The inventory is not touched: the items reach it with the results. Bytes that are no whole
+item of the game's dictionary reach neither.
+
 ## The results screen
 
 `flash/lobby_menu` (`MissionResults.as`), over the game's own screen, for a mission's match with a report: the
@@ -49,8 +55,11 @@ in the screen's own table. Without a report the screen is as stock.
 - The column takes six rows. When the tasks do not fit, the oldest done ones become one row ("7 tasks done"), the
   two latest still named where that fits; then the reasons of lost optional tasks go; then as many tasks as fit
   are listed, and "and 3 more". The task that lost the mission is always among them.
-- Stashes are one more row, with how many were found. Opening them is not built: the box under the columns, where
-  the game shows a card's find, stays empty.
+- Stashes are one more row, with how many were found. Under the columns, where the game shows a card's find, a won
+  mission has a round slot a stash (`StashBox.as`): a found one closed with a magnifier until a press shows its
+  item, which is in the inventory already; one not found dim. "Everything is in your inventory" once all are open.
+  The box holds three slots, the most stashes a mission has; a lost mission keeps it empty. A mission takes no
+  drop card.
 
 Checked in Ruffle by `scripts/mission-results/check.sh`.
 
@@ -75,7 +84,7 @@ at a part's end.
 | 1 | head | string: the mission's title; string: the map, by its folder's name (`level_01`, worded by the movie); u8 difficulty (0 easy, 1 normal, 2 hard); u8 why the mission was lost (0 nothing to say, 1 time is out, 2 nobody left standing, 4 the mission's words); string: the words with 4 |
 | 2 | time | u32 seconds played; u8 restarts used; u8 restarts allowed |
 | 3 | tasks | u8 count, 0 to 32, in the mission's order; then each task as below |
-| 4 | stashes | u8 found; u8 total. Left out while a mission has none |
+| 4 | stashes | u8 found; u8 total; then, for each item given (to the part's end): u16 length, u8 rarity level, the item as `0x98` writes it (`survarium`'s `item_bytes`). Left out while a mission has none |
 
 A task:
 

@@ -16,6 +16,7 @@ package survarium.controls
    import flash.text.TextFormat;
    import flash.utils.getDefinitionByName;
    import survarium.Picture;
+   import survarium.data.ItemData;
    import survarium.data.LocalizationData;
    import survarium.rooms.MapPictures;
    import survarium.rooms.RoomsText;
@@ -62,9 +63,11 @@ package survarium.controls
          "treasureTextfield","noDroppedItemDescr","progressIndicator","txEnemy","txAlly","item_slot_renderer",
          "item_slot2_renderer","buyTreasureMaps"];
 
-      // The values of srp_mission_report, and of each srp_mission_task after it.
+      // The values of srp_mission_report, and of each srp_mission_task after it, and what the found stashes
+      // gave.
       private var _head:Array;
       private var _tasks:Array = [];
+      private var _items:Array = [];
       private var _hidden:Array = [];
       private var _backdrop:Sprite;
       private var _picture:Loader;
@@ -76,11 +79,24 @@ package survarium.controls
       {
          _head = values;
          _tasks = [];
+         _items = [];
       }
 
       public function task(values:Array) : void
       {
          _tasks.push(values);
+      }
+
+      // What a found stash gave, which the game gives after the tasks as it gives a drop card's item (exe
+      // patch 615). False when no stash of this report waits for it: the item is a card's then.
+      public function stash(item:ItemData) : Boolean
+      {
+         if(_head == null || _items.length >= int(_head[8]))
+         {
+            return false;
+         }
+         _items.push(item);
+         return true;
       }
 
       // Asks for the match's report and draws what comes.
@@ -99,6 +115,7 @@ package survarium.controls
       {
          _head = null;
          _tasks = [];
+         _items = [];
          for each(var part:DisplayObject in _hidden)
          {
             part.visible = true;
@@ -140,6 +157,12 @@ package survarium.controls
          line.graphics.drawRect(COLUMN,y,WIDTH,1);
          addChild(line);
          this.facts(y + 12);
+         var stashes:int = int(_head[9]);
+         // a lost mission loses its stashes: the box stays empty
+         if(stashes > 0 && stashes <= StashBox.MOST && int(_head[3]) == 0)
+         {
+            addChild(new StashBox(_items,stashes,this.text,screen.hintItem));
+         }
       }
 
       private function hideStock(screen:VictoryScreen) : void

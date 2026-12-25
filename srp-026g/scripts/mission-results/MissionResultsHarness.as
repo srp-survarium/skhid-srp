@@ -7,12 +7,14 @@ package
    import flash.display.StageAlign;
    import flash.display.StageScaleMode;
    import flash.events.Event;
+   import flash.events.MouseEvent;
    import flash.events.UncaughtErrorEvent;
    import flash.geom.Rectangle;
    import flash.net.URLRequest;
    import flash.system.ApplicationDomain;
    import flash.system.LoaderContext;
    import flash.text.TextField;
+   import flash.utils.getQualifiedClassName;
 
    // The results screen of a mission's match, with a report as the game gives it (docs/notes/mission_report.md).
    // `shot=<case>` (with `language=<dictionary>`) leaves that case on the stage for a picture instead of
@@ -145,6 +147,9 @@ package
          }
          var external:Object = domain.getDefinition("HarnessExternal");
          external.answer = this.answer;
+         var icons:Class = domain.getDefinition("survarium.data.IconContainer") as Class;
+         new icons("weapons",171,83,this.create("LobbyMenu_WeaponIcons"),true,0,0,8,false);
+         new icons("vouchers",171,83,this.create("LobbyMenu_VoucherIcons"),true,0,0,8,false);
          Object(domain.getDefinition("MainScene")).layout = this.create("scaleform.clik.layout.Layout");
          Object(domain.getDefinition("survarium.controls.PlayerInfo")).nickname = "Olen";
          this.speak(loaderInfo.parameters.language != null ? loaderInfo.parameters.language : "english");
@@ -173,8 +178,47 @@ package
             {
                screen.mission.task(task);
             }
+            for each(var item:Array in report.items)
+            {
+               this.expect("the screen takes a stash's item",screen.mission.stash(this.item(item)));
+            }
          }
          return null;
+      }
+
+      // An item as the lobby makes it: {name, icons, cell, stack, value}.
+      private function item(given:Array) : *
+      {
+         var made:* = this.create("survarium.data.ItemData");
+         var icons:Object = domain.getDefinition("survarium.data.IconContainer");
+         made.name = given[0];
+         made.icon = icons.getInstance(given[1]).getIcon(given[2]);
+         made.dragIcon = made.icon.clone();
+         made.messIcon = made.icon.clone();
+         made.isStack = given[3];
+         made.value = given[4];
+         return made;
+      }
+
+      // The box's slot covers, the closed found stashes, from the left.
+      private function covers() : Array
+      {
+         var out:Array = [];
+         for(var i:int = 0; i < screen.mission.numChildren; i++)
+         {
+            var box:DisplayObjectContainer = screen.mission.getChildAt(i) as DisplayObjectContainer;
+            for(var j:int = 0; box != null && getQualifiedClassName(box).indexOf("StashBox") >= 0 && j < box.numChildren; j++)
+            {
+               var child:Sprite = box.getChildAt(j) as Sprite;
+               if(child != null && child.buttonMode && getQualifiedClassName(child) == "flash.display::Sprite") out.push(child);
+            }
+         }
+         return out;
+      }
+
+      private static function press(control:Sprite) : void
+      {
+         control.dispatchEvent(new MouseEvent(MouseEvent.MOUSE_DOWN,true));
       }
 
       private function results(won:Boolean, mode:int = 200) : void
@@ -206,7 +250,8 @@ package
       private function won() : Object
       {
          return {head:[words.courier,map,"1","0","","872","1","2","2","3"],
-            tasks:[task(1,0,words.scout),task(1,0,words.camp),task(1,0,words.walk),task(1,0,words.hold)]};
+            tasks:[task(1,0,words.scout),task(1,0,words.camp),task(1,0,words.walk),task(1,0,words.hold)],
+            items:[["AKS-74U","weapons",28,false,1000000],["Silver","vouchers",5,true,8000]]};
       }
 
       // The approved lost page.
@@ -283,8 +328,18 @@ package
       {
          var cases:Object = {won:this.won,lost:this.lost,more:this.many,long:this.long,under:this.under,
             undermany:this.underMany,donelost:this.doneLost,label:this.label};
+         // the won page with both found stashes opened
+         var opened:Boolean = name == "opened";
+         name = opened ? "won" : name;
          report = cases[name] != null ? cases[name]() : null;
          this.results(name == "won" || name == "more");
+         if(opened)
+         {
+            for each(var cover:Sprite in this.covers())
+            {
+               press(cover);
+            }
+         }
       }
 
       private function fields(box:DisplayObjectContainer, out:Array) : Array
@@ -296,7 +351,9 @@ package
             {
                out.push(child);
             }
-            else if(child is DisplayObjectContainer)
+            // a stash's slot and its magnifier are the game's own parts, their texts not the page's
+            else if(child is DisplayObjectContainer && getQualifiedClassName(child) != "vs_fla::drop_11"
+               && getQualifiedClassName(child) != "SearchIconButton")
             {
                this.fields(DisplayObjectContainer(child),out);
             }
@@ -309,6 +366,15 @@ package
          return this.fields(screen.mission,[]).map(function(f:TextField, i:int, all:Array) : String
          {
             return f.text;
+         });
+      }
+
+      // Whether the line about the inventory shows.
+      private function shownAll() : Boolean
+      {
+         return this.fields(screen.mission,[]).some(function(f:TextField, i:int, all:Array) : Boolean
+         {
+            return f.visible && f.text == "Everything is in your inventory";
          });
       }
 
@@ -336,8 +402,10 @@ package
       // Where a field's letters stand.
       private static function ink(f:TextField) : Rectangle
       {
-         var right:Boolean = f.defaultTextFormat.align == "right";
-         return new Rectangle(right ? f.x + f.width - f.textWidth : f.x,f.y + 2,f.textWidth,f.textHeight);
+         var align:String = f.defaultTextFormat.align;
+         var left:Number = align == "right" ? f.x + f.width - f.textWidth :
+            align == "center" ? f.x + (f.width - f.textWidth) / 2 : f.x;
+         return new Rectangle(left,f.y + 2,f.textWidth,f.textHeight);
       }
 
       // No word cut in two, nothing past its box, no two texts over each other; says nothing when all is well.
@@ -371,8 +439,9 @@ package
                out.push("\"" + f.text + "\" past its box");
             }
             var here:Rectangle = ink(f);
-            // the column ends above the box the screen keeps under it, the title left of the plate
-            if(here.y >= 230 ? here.left < 321 || here.right > 577 || here.bottom > 560 : here.right > 480)
+            // the column ends above the box the screen keeps under it (the stashes'), the title left of the plate
+            if(here.y >= 570 ? here.left < 29 || here.right > 580 || here.bottom > 668 :
+               here.y >= 230 ? here.left < 321 || here.right > 577 || here.bottom > 560 : here.right > 480)
             {
                out.push("\"" + f.text + "\" out of its place " + here);
             }
@@ -398,7 +467,20 @@ package
             "Find the stashes","Time","14:32","Restarts used","1 / 2"]);
          this.expect("the stock parts a mission has no use for are away",!screen.iconsTeam2.visible && !screen.txAlly.visible
             && !screen.treasureItem.visible && screen.totalScore.visible);
+         this.draw("won");
+         this.expectWords("a won mission: a closed slot a found stash, a dim one for the other",["Stashes","2 of 3",
+            "Click to open","Click to open","not found"]);
+         var covers:Array = this.covers();
+         this.expect("two closed slots take a press",covers.length == 2);
+         press(covers[0]);
+         press(covers[0]);
+         this.expectWords("a press shows the item under its slot, once",["AKS-74U","Click to open","not found"]);
+         this.expect("not all open: nothing said of the inventory",!this.shownAll());
+         press(covers[1]);
+         this.expectWords("a stack with how many, then all are open",["AKS-74U","Silver  8 000","not found"]);
+         this.expect("all open: the items are said to be in the inventory",this.shownAll());
          this.draw("lost");
+         this.expect("a lost mission keeps the box empty",this.texts().indexOf("Stashes") < 0 && this.covers().length == 0);
          this.expectWords("a lost mission: its reason under the task that lost it, without the full stop",["The Courier",
             "Find the scout","Get into Scar's camp","Walk Hawk to the church","Hawk died on the way","Hold the church",
             "1 / 3","Find the stashes","17:40","2 / 2"]);
