@@ -42,6 +42,10 @@ impl World for Match {
         Relation::Neutral
     }
 
+    fn holder(&self, _: &Name) -> Option<usize> {
+        None
+    }
+
     fn answer(&self, question: &Name) -> Option<Name> {
         (*question == name("which_way")).then(|| name("left"))
     }
@@ -82,6 +86,9 @@ fn state() -> State {
         remarked: BTreeMap::new(),
         remarks_held: BTreeSet::new(),
         sequences: Vec::new(),
+        begun: BTreeSet::new(),
+        over: BTreeSet::new(),
+        parts: BTreeMap::new(),
     }
 }
 

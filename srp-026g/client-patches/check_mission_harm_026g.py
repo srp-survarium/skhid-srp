@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Patch 613 (mission_harm): nobody in a mission is hurt once its fight is over (docs/notes/client_patch.md).
+"""Patch 613 (mission_harm): nobody in a mission is hurt once its fight is over, and those whom the server keeps from
+harm are not hurt at all (docs/notes/client_patch.md).
 
     python check_mission_harm_026g.py <original survarium.exe>
 
@@ -13,7 +14,8 @@ a bullet's (0x2D9A60), the slot that takes every other hit (0x2D9AE0) and the la
    fall and the key that kills one's own player are taken; from that step on none of them, by nobody. So it is after a
    verdict.
 3. A shot does not change that: it ends a protection that a spawn has given, and this is none.
-4. In another match all of them are taken, whatever a list holds.
+4. A body that the server keeps from harm takes none of it, and everybody else does, until the server keeps none.
+5. In another match all of them are taken, whatever a list holds.
 """
 import struct
 import sys
@@ -36,6 +38,7 @@ FATAL_SPEED, HARMFUL_SPEED = 0x30C, 0x310
 KINDS = {"the suicide key": 0, "a blow": 1, "a trap": 2, "a blast": 3, "poison": 4, "radiation": 5, "fire": 6, "a shock": 7}
 # The values of the commands, on a lane of their own.
 LANE, FIGHT_ENDED, LOST = 5, (0x14, 0x40), (0x10, 0x42)
+GUARD = 0x28
 HURT = 1.0
 
 
@@ -129,6 +132,28 @@ def after_a_shot(exe):
     print("ok: it is the same with a protection that a shot has ended, one that is over and one that runs")
 
 
+def guard(*places):
+    """The command that keeps the bodies at these places from harm: a bit a place, six bits a value."""
+    bits = sum(1 << place for place in places)
+    return (GUARD, *(0x40 + (bits >> shift & 0x3F) for shift in range(0, 24, 6)))
+
+
+def kept_from_harm(exe):
+    both = Both(exe)
+
+    def says(values):
+        both.is_told(*values)
+        both.step(len(values))
+
+    says(guard(squad.FALLEN))
+    for game in both.games:
+        assert not any(game.harms(squad.FALLEN, both.time).values()), "the one kept from harm takes something"
+        assert all(game.harms(squad.MATE, both.time).values()), "another one is kept from harm too"
+    says(guard())
+    assert both.hurts()
+    print("ok: a body that the server keeps from harm takes none of it, and another one all of it, until none is kept")
+
+
 def in_another_match(exe):
     both = Both(exe, entries=())
     both.is_told(*FIGHT_ENDED)
@@ -147,6 +172,7 @@ def main():
     one_way(original)
     the_end(exe)
     after_a_shot(exe)
+    kept_from_harm(exe)
     in_another_match(exe)
 
 

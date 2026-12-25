@@ -228,6 +228,8 @@ impl Mission {
             chapters,
             tracks,
             talks,
+            scenes,
+            cutscenes,
             remarks: _,
             encounters,
             trials: _,
@@ -243,6 +245,9 @@ impl Mission {
             People::Character(character) => Some(&character.name),
             People::Unnamed { .. } | People::Wave { .. } => None,
         });
+        // A part of a scene is named in its steps as a character is.
+        let parts = scenes.values().flat_map(|scene| scene.roles.keys());
+        let parts = parts.chain(cutscenes.values().flat_map(|cutscene| cutscene.roles.keys()));
         let questions = talks.values().flat_map(|talk| &talk.questions);
         let topics = questions.map(|question| match question {
             Question::Topic(topic) => &topic.name,
@@ -252,9 +257,10 @@ impl Mission {
             (NameKind::Act, keys(&motions.acts)),
             (NameKind::Area, keys(&map.areas)),
             (NameKind::Chapter, keys(chapters)),
-            (NameKind::Character, characters.collect()),
+            (NameKind::Character, characters.chain(parts).collect()),
             (NameKind::Counted, keys(&counted)),
             (NameKind::Crate, keys(&map.crates)),
+            (NameKind::Cutscene, keys(cutscenes)),
             (NameKind::Difficulty, keys(&shared.difficulties)),
             (NameKind::Encounter, keys(encounters)),
             (NameKind::Fact, facts.collect()),
@@ -275,6 +281,7 @@ impl Mission {
             (NameKind::Prop, keys(&shared.props)),
             (NameKind::RespawnGroup, keys(&map.respawn_groups)),
             (NameKind::Route, keys(&map.routes)),
+            (NameKind::Scene, keys(scenes)),
             (NameKind::ShownName, keys(&shared.shown_names)),
             (NameKind::Side, cast.sides.iter().collect()),
             (NameKind::Site, keys(&map.sites)),
@@ -317,6 +324,8 @@ impl Asks for Mission {
             chapters,
             tracks,
             talks,
+            scenes,
+            cutscenes,
             remarks,
             encounters,
             trials,
@@ -335,6 +344,8 @@ impl Asks for Mission {
         chapters.asks(each);
         tracks.asks(each);
         talks.asks(each);
+        scenes.asks(each);
+        cutscenes.asks(each);
         remarks.asks(each);
         encounters.asks(each);
         trials.asks(each);

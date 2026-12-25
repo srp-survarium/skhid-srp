@@ -8,7 +8,7 @@
 #[cfg(test)]
 mod tests;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -17,8 +17,9 @@ use mission::things::Find;
 use mission::{Drawn, Language, Name, Played, Seconds, Speaker, Text};
 
 use super::director::Director;
-use super::run::{End, Happened, Loss, Mark, NoStage, Note, Noted, Plan, Round, Run, State, World};
+use super::run::{Camera, End, Happened, Loss, Mark, NoStage, Note, Noted, Plan, Round, Run, State, World};
 use super::scenes::{Pick, Readers, Scenes};
+use super::short_scenes::ShortScenes;
 use survarium::v026g::lobby::MissionFacts;
 
 use super::tell::{Around, Does, Moment, Pauses, Teller, Told, filled_in, reading_time, said_language};
@@ -34,6 +35,9 @@ pub struct Scene<'a> {
     pub done: &'a [Does],
     /// The things that the mission's people have wrecked a part of since the last look, each once for each part.
     pub wrecked: &'a [Name],
+    /// So long has the story's time, [`Sight::at`], stood still while the players are held for a short scene. The scene
+    /// goes on by the two together.
+    pub held_for: Duration,
 }
 
 /// What the match does for the mission now.
@@ -61,6 +65,11 @@ pub struct Due {
     pub checkpoint: Option<Mark<Kept>>,
     /// The squad is to go back to the last checkpoint, and why.
     pub restart: Option<Loss>,
+    /// The short scene whose camera holds the players now, and what they see; None: nobody is held. While it is some,
+    /// the story's time is to stand.
+    pub camera: Option<(Name, Camera)>,
+    /// The characters who are not to be hurt now.
+    pub protected: BTreeSet<Name>,
 }
 
 /// A mission that is being played.
@@ -69,6 +78,7 @@ pub struct InPlay {
     watch: Watch,
     teller: Teller,
     scenes: Scenes,
+    short_scenes: ShortScenes,
     director: Director,
     /// The traps that have gone off since the last look.
     tripped: Vec<Name>,
@@ -96,6 +106,7 @@ impl InPlay {
             watch: Watch::default(),
             teller: Teller::default(),
             scenes: Scenes::default(),
+            short_scenes: ShortScenes::default(),
             director: Director::default(),
             tripped: Vec::new(),
             plans: Vec::new(),
@@ -138,6 +149,16 @@ impl InPlay {
             end: due.end.filter(|_| !had_ended),
             ..due
         }
+    }
+
+    /// [`Due::camera`].
+    fn camera(&self) -> Option<(Name, Camera)> {
+        self.run.camera().map(|(name, camera)| (name.clone(), camera))
+    }
+
+    /// [`Run::parts`].
+    pub fn parts(&self) -> &BTreeMap<Name, usize> {
+        self.run.parts()
     }
 
     /// [`Run::corpses_fade`].
@@ -194,6 +215,7 @@ impl InPlay {
             watch,
             teller,
             scenes: _,
+            short_scenes: _,
             director,
             // What the match has told and the story not yet taken is of the moment, not of the story.
             tripped: _,
@@ -222,6 +244,7 @@ impl InPlay {
         self.watch = watch;
         self.teller.goes_on_from(pauses, &self.run);
         self.scenes.forget();
+        self.short_scenes = ShortScenes::default();
         self.tripped.clear();
     }
 
@@ -249,16 +272,29 @@ impl InPlay {
                 ..due
             };
         }
+        // The panel's word that its player wants to skip the short scene.
+        if line == "X" {
+            let had_ended = self.run.state().end.is_some();
+            self.short_scenes.wants_to_skip(from, &self.run);
+            let due = self.due(Round::default(), scene);
+            return Due {
+                end: due.end.filter(|_| !had_ended),
+                ..due
+            };
+        }
         let offered = offered(&scene.sight, &self.run, scene.world);
         let moment = moment(&self.run, scene, &offered);
         let mut told = self.teller.hears(from, line, moment);
         if said_language(line).is_some() {
             let language = self.teller.readers().remove(&from).flatten();
             told.extend(self.scenes.shown_to(from, language, &self.run, scene));
+            self.short_scenes.forget_panel(from);
         }
         Due {
             told,
             words: called(from, line, scene).into_iter().collect(),
+            camera: self.camera(),
+            protected: self.run.protected(),
             ..Due::default()
         }
     }
@@ -271,6 +307,7 @@ impl InPlay {
     /// The panel of the player at this place is gone, or another has taken its place.
     pub fn panel_leaves(&mut self, from: usize) {
         self.teller.leaves(from);
+        self.short_scenes.forget_panel(from);
     }
 
     /// Tells the match of every group whose open tasks are others than before.
@@ -304,14 +341,7 @@ impl InPlay {
 
     /// A line that a sequence says is waited for by all who read it, as long as the slowest of their languages takes.
     fn time_the_sequences(&mut self, readers: &Readers, scene: &Scene) {
-        let offered = BTreeMap::new();
-        let moment = moment(&self.run, scene, &offered);
-        let read_for = |line: &Text| {
-            let time = |language: Option<Language>| reading_time(&filled_in(line, language, moment));
-            let slowest = readers.values().map(|language| time(*language)).max();
-            Duration::from_secs(slowest.unwrap_or_else(|| time(None)))
-        };
-        let times: Vec<_> = self.run.lines_to_time().map(read_for).collect();
+        let times: Vec<_> = self.run.lines_to_time().map(|line| slowest_reading(line, &self.run, scene, readers)).collect();
         self.run.time_lines(scene.sight.at, times);
     }
 
@@ -326,11 +356,18 @@ impl InPlay {
         let mut told = self.scenes.round(&mut self.run, scene, &readers, &mut round);
         told.retain(|told| readers.contains_key(&told.to));
         self.teller.talks_with(self.scenes.hearers());
+        self.short_scenes.round(&mut self.run, scene, &mut round);
         self.time_the_sequences(&readers, scene);
+        let read_for = |run: &Run, line: &Text| slowest_reading(line, run, scene, &readers);
+        self.short_scenes.time_the_shots(&mut self.run, scene, &mut round, &read_for);
+        // A shot's first line, just said, is timed as the others are.
+        self.time_the_sequences(&readers, scene);
+        told.extend(self.short_scenes.count_the_wishes(&mut self.run, scene, &readers));
         let offered = offered(&scene.sight, &self.run, scene.world);
         let moment = moment(&self.run, scene, &offered);
         // A remark waits for no room: it is dropped over a talk or another line.
         let is_taken = self.scenes.is_open()
+            || self.run.camera().is_some()
             || self.teller.is_speaking(moment)
             || round.deeds.iter().any(|deed| matches!(deed, Deed::Say { .. }));
         if let Some(said) = round.remarks.into_iter().next().filter(|_| !is_taken) {
@@ -350,6 +387,8 @@ impl InPlay {
         let checkpoint = round.checkpoint.map(|mark| mark.map(|story| self.kept_with(story)));
         let end = self.run.state().end.clone();
         Due {
+            camera: self.camera(),
+            protected: self.run.protected(),
             restart: round.restart.filter(|_| end.is_none()),
             checkpoint,
             deeds: round.deeds,
@@ -363,6 +402,15 @@ impl InPlay {
             end,
         }
     }
+}
+
+/// How long the slowest of the players' languages takes to read the line.
+fn slowest_reading(line: &Text, run: &Run, scene: &Scene, readers: &Readers) -> Duration {
+    let offered = BTreeMap::new();
+    let moment = moment(run, scene, &offered);
+    let time = |language: Option<Language>| reading_time(&filled_in(line, language, moment));
+    let slowest = readers.values().map(|language| time(*language)).max();
+    Duration::from_secs(slowest.unwrap_or_else(|| time(None)))
 }
 
 /// `C 7`: a living player calls the friend at place 7 of the match, from however far, who waits by a player's word. None: the line says

@@ -31,13 +31,20 @@ mod chapter_tests;
 mod track_tests;
 mod conditions;
 mod live;
+mod played;
 mod plans;
 mod remarks;
 mod round;
 mod search;
 #[cfg(test)]
 mod sequence_tests;
+#[cfg(test)]
+mod played_tests;
 mod sequences;
+mod shown;
+pub use shown::Camera;
+#[cfg(test)]
+mod shown_tests;
 mod state;
 #[cfg(test)]
 mod tests;
@@ -110,6 +117,9 @@ impl Run {
             held: BTreeSet::new(),
             asked: BTreeSet::new(),
             talked: BTreeSet::new(),
+            begun: BTreeSet::new(),
+            over: BTreeSet::new(),
+            parts: BTreeMap::new(),
             restarts_used: 0,
             fight_over: false,
             waiting: Vec::new(),

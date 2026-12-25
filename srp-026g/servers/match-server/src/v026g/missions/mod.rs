@@ -46,6 +46,7 @@ mod respawn;
 mod roll_call;
 mod scenery;
 pub(super) mod spots;
+pub(crate) mod shots;
 mod tables;
 mod trail;
 mod unmet;

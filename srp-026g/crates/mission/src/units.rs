@@ -44,6 +44,10 @@ impl Eq for Seconds {}
 #[derive(Clone, Copy, Debug, PartialEq, PartialOrd, Serialize, Deserialize)]
 pub struct Metres(pub f64);
 
+/// A share of a whole, from 0 to 100.
+#[derive(Clone, Copy, Debug, PartialEq, PartialOrd, Serialize, Deserialize)]
+pub struct Percent(pub f64);
+
 /// A turn, as the files give it.
 #[derive(Clone, Copy, Debug, PartialEq, PartialOrd, Serialize, Deserialize)]
 pub struct Degrees(pub f64);

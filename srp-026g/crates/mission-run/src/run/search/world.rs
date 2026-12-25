@@ -293,6 +293,11 @@ impl World for Free<'_> {
         Relation::Neutral
     }
 
+    /// Every post that a part asks for is held: what a skipped scene leaves out, a played one has.
+    fn holder(&self, _: &Name) -> Option<usize> {
+        Some(0)
+    }
+
     fn answer(&self, question: &Name) -> Option<Name> {
         let answers = self.values.answers.iter().filter(|(of, _)| of == question);
         let answers: Vec<&Name> = answers.map(|(_, answer)| answer).collect();

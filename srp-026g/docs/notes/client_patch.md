@@ -7292,6 +7292,8 @@ PROVEN in the code, run under Unicorn (`check_mission_harm_026g.py`). Not run in
 - **What it is.** From the step in which the fight of a mission is over (`mission_rule::State::fight_over`) until the
   match ends nothing takes health from anybody, player or not. A grenade in the air and a trap on the ground still go
   off, and do nothing.
+- **Kept from harm.** The bodies that the server names (`mission_rule::Command::Guard`: a scene's protected, while it
+  plays) take nothing either; the patch asks the rule for the victim's place (`mission_rule::State::spares`).
 - **One way for all harm.** Health is taken by `damage_model::hit_body_part` 0x2E5080, whose one caller is
   `base_player::hit_impl` 0x2D9B90 (at 0x2D9CA4). That one has two: a bullet's hit (0x2D9AC6) and the hit receiver's slot
   +20h (0x2D9AE0), which a blow, a blast, a trap, a zone, a fall (0x2D834F, 0x2D849A) and the suicide key (0x2D8C66) use.

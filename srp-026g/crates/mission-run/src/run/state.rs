@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
 
 use mission::words::TaskVerb;
-use mission::{Name, Text};
+use mission::{Name, Played, Text};
 
 use super::live::{Clock, RuleAt};
 use super::sequences::Sequence;
@@ -65,6 +65,12 @@ pub struct State {
     pub(super) remarks_held: BTreeSet<Name>,
     /// Those that run, in the order in which they began.
     pub(super) sequences: Vec<Sequence>,
+    /// What plays under its own name and has begun: none begins twice in a run.
+    pub(super) begun: BTreeSet<Played>,
+    /// Those of them that played to their end.
+    pub(super) over: BTreeSet<Played>,
+    /// Who plays each part of a scene, by his place among the mission's people.
+    pub(super) parts: BTreeMap<Name, usize>,
 }
 
 impl State {
@@ -95,6 +101,9 @@ impl State {
             remarked: self.remarked.clone(),
             remarks_held: self.remarks_held.clone(),
             sequences: self.sequences.clone(),
+            begun: self.begun.clone(),
+            over: self.over.clone(),
+            parts: self.parts.clone(),
             fight_over: self.fight_over,
             waiting: self.waiting.clone(),
             goes_on,

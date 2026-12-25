@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use crate::condition::{Condition, Quantity};
 use crate::names::{Asks, NameKind, all};
 use crate::words::{How, HumanEvent, OnOff, TaskVerb};
-use crate::{Arrival, Metres, Mission, Name, Played, Seconds, Speaker, Spot, Text, Whereabouts, Who};
+use crate::{Arrival, Metres, Mission, Name, Percent, Played, Seconds, Speaker, Spot, Text, Whereabouts, Who};
 
 /// Something that is asked of the players.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -270,6 +270,15 @@ pub enum Step {
     Deed(Deed),
     /// Steps that run one after another beside the rule, some of them waiting: a `do`.
     Sequence(Vec<Step>),
+    /// A scene in the world begins, unless it was played before.
+    Play(Name),
+    /// A short scene with the camera begins, unless it was shown before.
+    Show(Name),
+    /// Steps that run beside those of a shot of a short scene, from a moment in it on.
+    Beside {
+        after: After,
+        steps: Vec<Step>,
+    },
     /// So long before the next step of its sequence.
     Wait(Seconds),
     /// The steps of `then` if this holds as the story comes to them, and otherwise the others.
@@ -278,6 +287,15 @@ pub enum Step {
         then: Vec<Step>,
         otherwise: Vec<Step>,
     },
+}
+
+/// When the steps beside a shot's own begin.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub enum After {
+    /// So long into the shot.
+    Seconds(Seconds),
+    /// At this share of the time of the line that stands before it.
+    Share(Percent),
 }
 
 /// What the story has others do.
@@ -526,7 +544,7 @@ impl Step {
                 Step::walk(then, each);
                 Step::walk(otherwise, each);
             }
-            if let Step::Sequence(steps) = step {
+            if let Step::Sequence(steps) | Step::Beside { steps, .. } = step {
                 Step::walk(steps, each);
             }
         }
@@ -543,7 +561,7 @@ impl Step {
                 Step::walk_mut(then, each);
                 Step::walk_mut(otherwise, each);
             }
-            if let Step::Sequence(steps) = step {
+            if let Step::Sequence(steps) | Step::Beside { steps, .. } = step {
                 Step::walk_mut(steps, each);
             }
         }
@@ -577,6 +595,9 @@ impl Asks for Step {
                 otherwise.asks(each);
             }
             Step::Sequence(steps) => steps.asks(each),
+            Step::Play(scene) => each(NameKind::Scene, scene),
+            Step::Show(cutscene) => each(NameKind::Cutscene, cutscene),
+            Step::Beside { after: _, steps } => steps.asks(each),
             Step::Win | Step::Timer { .. } | Step::Cancel(_) | Step::Wait(_) => {}
         }
     }
