@@ -451,7 +451,6 @@ impl matches::ResultsSink for Settler {
             self.inbox.match_finished(MatchFinished { match_id, not_made });
             let accounts = self.accounts.clone();
             self.settling.then(move || {
-                log::logger().flush();
                 accounts.flush();
             });
             return;
@@ -501,9 +500,6 @@ impl matches::ResultsSink for Settler {
             if let (Some(journal), Some(report)) = (&journal, &report) {
                 keep_for_the_real_server(journal, &result, report, terms.now);
             }
-            // The log's buffered lines to the file now: a server closed with its window has no exit path that flushes it,
-            // and the settle line of the last match of a run was lost so (3 of 16 local matches on 2026-11-18).
-            log::logger().flush();
             // Written before anyone is shown it: what a player is shown is kept.
             accounts.flush();
             drop(held);
