@@ -83,6 +83,8 @@ pub(crate) use effects::smokes_at;
 #[cfg(test)]
 pub(crate) use effects::mission_with as mission_with_effects;
 pub(crate) use scenery::{LyingThings, Sought, first_effect_row, middle_of, shown_targets};
-pub(crate) use tables::{blast_of_step, camera_row_at, row_at, run_of, sound_of_bell, sound_of_step};
+#[cfg(test)]
+pub(crate) use tables::camera_row_at;
+pub(crate) use tables::{blast_of_step, row_at, run_of, sound_of_bell, sound_of_step};
 pub use tables::{Unfit, laid_at_the_start, life_at, tables_in, tables_of};
 pub(crate) use trail::InSteps;

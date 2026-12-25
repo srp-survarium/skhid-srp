@@ -43,7 +43,7 @@ SAVE_SITE, LOAD_SITE = 0x316FB8, 0x317038
 # bytes each), the players' two sums of two bytes on every body (20 places, 4 players), a byte for what each place
 # wears, the recorded lines, five of each place for the work of its hands and three of the guns put away.
 STATE_BYTES = len(mission.EMPTY)
-AT_END = 3 + 3 + 4 + 4 * 5 * 2 + 20 * 4 * 4 + mission.PLACES + 8 * 6 + 20 * 5 + 3
+AT_END = 3 + 3 + 4 + 4 * 5 * 2 + 20 * 4 * 4 + mission.PLACES + 8 * 6 + 20 * 5 + 3 + 6
 AT_A_POINT, IN_HANDS, LET_GO, TAKEN = 2, 3, 8, 16
 # battery can_use and use_info, and tick_active_object's ask before a take: (site, goes on, the patch's answer)
 CAN_USE = (0x300715, 0x30071D, 0x30075C)

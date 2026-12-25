@@ -35,7 +35,7 @@ use mission_rule::{
 };
 use survarium::v026g::match_msgs::static_info::MatchProfile;
 
-use super::{bots, effects, motions, scenery, shots};
+use super::{bots, effects, motions, scenery};
 
 /// What a man of this shown name goes by, as the mission's files write it. None: a game cannot keep it.
 fn name_of(mission: &Mission, shown_name: &Name) -> Option<ShownName> {
