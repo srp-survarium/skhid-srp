@@ -1,0 +1,27 @@
+# Patch 609: a player of a mission who is hit dead falls, and a mate helps him up
+# (docs/notes/client_patch.md). The logic is mission_squad.rs over the crate mission-rule, whose state is
+# patch 600's. Every site is another patch's too; no match runs two of them.
+name = "mission_squad"
+patch = 609
+
+# every step of the world, after the commands of its tick (patch 600's 2)
+[[hook]]
+site = "respawn.tick"
+handler = "on_respawn_tick"
+order = 3
+
+[[hook]]
+site = "player.hit_applied"
+handler = "on_hit_applied"
+order = 2
+
+# before patch 78's carry (order 2) sees it
+[[hook]]
+site = "carry.input"
+handler = "on_input"
+order = 1
+
+[[hook]]
+site = "freeze.player_tick"
+handler = "on_player_tick"
+order = 4

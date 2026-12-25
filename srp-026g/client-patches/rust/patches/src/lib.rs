@@ -145,6 +145,10 @@ pub mod weapon_pickup;
 pub mod range_desk;
 // patch 600: a mission's rule, part of its world
 pub mod mission_rule;
+// patch 609: a player of a mission falls, and a mate helps him up
+pub mod mission_squad;
+// patch 610: what a player sees and does while his squad has fallen
+pub mod mission_squad_view;
 // patch 605: a mission's own traps, which its rule lays
 pub mod mission_traps;
 // patch 605: a bear trap that belongs to nobody
@@ -416,3 +420,5 @@ pub mod metro_loop_audio;
 pub mod mission_pin;
 // patch 603: the keys of a mission's talk
 pub mod mission_keys;
+// what a patch keeps for one match, forgotten at its close (patch 602's pin, the movies' memory)
+pub mod this_match;
