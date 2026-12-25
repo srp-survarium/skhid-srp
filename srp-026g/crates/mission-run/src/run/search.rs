@@ -65,7 +65,8 @@ pub struct Way {
 pub enum Shut {
     /// No way ends in a win.
     NoWin,
-    /// These moves, from the start, come to a place from which no win can be reached any more.
+    /// These moves, from one of the places the story can be at as it begins, come to a place from which no win can be
+    /// reached any more.
     DeadEnd(Vec<Move>),
 }
 

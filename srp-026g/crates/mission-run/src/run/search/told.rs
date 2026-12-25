@@ -3,6 +3,7 @@
 use std::fmt;
 
 use mission::story::Happening;
+use mission::words::HumanEvent;
 use mission::{Played, Spot};
 
 use super::{Move, Pick};
@@ -37,7 +38,9 @@ impl fmt::Display for Told<'_> {
                 write!(f, "'{name}' ends")
             }
             Happening::Arrived { who, at } => write!(f, "'{who}' arrives at '{at}'"),
-            Happening::Human(event) => write!(f, "a player {event:?}"),
+            Happening::Human(HumanEvent::Down) => f.write_str("a player goes down"),
+            Happening::Human(HumanEvent::Helped) => f.write_str("a player is helped up"),
+            Happening::Human(HumanEvent::Died) => f.write_str("a player dies"),
         }
     }
 }
