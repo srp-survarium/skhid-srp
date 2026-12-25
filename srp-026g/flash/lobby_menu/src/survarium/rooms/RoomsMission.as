@@ -17,20 +17,20 @@ package survarium.rooms
         private static const CARD_X:Number = 44;
         private static const CARD_W:Number = 372;
         // Down from the banner: the card's caption, title, facts and story, and the difficulties
-        // (lower when the story is long). The caption and the title share the players' caption's and
-        // first seat's middles; the facts stand between seats.
-        private static const CAPTION:Number = 40;
+        // (lower when the story is long). The caption shares the players' caption's middle and the
+        // facts the second seat's, the title stands between seats (RowMeasure.as holds the rows).
+        private static const CAPTION:Number = 33;
         private static const TITLE:Number = 71;
-        private static const FACTS:Number = 99;
-        private static const STORY:Number = 128;
-        private static const CHIPS:Number = 207;
+        private static const FACTS:Number = 96;
+        private static const STORY:Number = 119;
+        private static const CHIPS:Number = 193;
         private static const CHIP_W:Number = 132;
         private static const CHIP_H:int = 36;
         // The players' column, from the window's right edge, and its rows.
-        private static const PLAYERS_W:Number = 353;
-        private static const PLAYERS_RIGHT:Number = 49;
-        private static const ROWS:Number = 54;
-        private static const ROW_H:int = 35;
+        private static const PLAYERS_W:Number = 340;
+        private static const PLAYERS_RIGHT:Number = 47;
+        private static const ROWS:Number = 47;
+        private static const ROW_H:int = 33;
         // The difficulties that have a word; any other shows its name.
         private static const DIFFICULTIES:Array = ["easy", "normal", "hard"];
 
@@ -88,8 +88,8 @@ package survarium.rooms
             facts.push(LocalizationData.format("st_srp_rooms_mission_time", mission.minutes),
                 mission.least == mission.most ? LocalizationData.format("st_srp_pvb_players", mission.most)
                     : LocalizationData.format("st_srp_rooms_mission_players", mission.least, mission.most));
-            look.rowText(look._content, facts.join("  ·  "), CARD_X, top + FACTS, CARD_W, 13, RoomsLook.GREY, "left", 10);
-            var story:TextField = look.text(look._content, "", CARD_X, top + STORY, CARD_W, 15, RoomsLook.LIGHT);
+            look.rowText(look._content, facts.join("  ·  "), CARD_X, top + FACTS, CARD_W, 12, RoomsLook.GREY, "left", 10);
+            var story:TextField = look.text(look._content, "", CARD_X, top + STORY, CARD_W, 18, RoomsLook.LIGHT);
             story.multiline = true;
             story.wordWrap = true;
             story.text = mission.about;

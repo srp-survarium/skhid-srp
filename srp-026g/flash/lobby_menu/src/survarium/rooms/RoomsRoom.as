@@ -296,7 +296,11 @@ package survarium.rooms
             // The creator is named only in a private room: a public room (made from Play) has no owner
             // (the owner, 2026-11-15: "we should also remove from public lobbies ... the (owner) tag",
             // "since there are no room owners right now").
-            RoomsLook.fitName(nameField, member.name, member.owner && RoomKind.isPrivate(room.kind) ? "  (" + win.say("st_srp_rooms_owner_tag") + ")" : "");
+            var tag:String = member.owner && RoomKind.isPrivate(room.kind) ? "(" + win.say("st_srp_rooms_owner_tag") + ")" : "";
+            RoomsLook.fitName(nameField, member.name, tag != "" && !mission ? "  " + tag : "");
+            // A mission's room says it small and dim after the name.
+            if (mission && tag != "")
+                look.textBeside(nameField, tag, nameX + nameField.textWidth + iconW + 14, 100, 12, RoomsLook.DIM);
             if (!mission)
                 look.textBeside(nameField, String(Util.equipmentLevel(member.gear)), mx, 26, 14, member.fit == RoomFit.GEAR ? RoomsLook.RED : RoomsLook.DIM, "right");
             look.squadIcon(inner, nameField, member.squad, member.squad == RoomsLook.ourSquad(room.members), 16);

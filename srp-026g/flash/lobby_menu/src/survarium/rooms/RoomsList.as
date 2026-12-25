@@ -213,7 +213,10 @@ package survarium.rooms
                     win.modeName(e.mode), RoomsLook.GREY);
             else if (!mission)
                 look.textBeside(name, win.say("st_srp_rooms_map_by_vote"), columnX(1, tw), columnW(1, tw), 14, RoomsLook.GREY, "left", 11);
-            twoLines(row, 2, tw, sizeText(room), RoomsLook.LIGHT, mission ? "" : win.say(fillKey(room)), RoomsLook.GREY);
+            if (mission)
+                look.textBeside(name, sizeText(room), columnX(2, tw), columnW(2, tw), 14, RoomsLook.LIGHT, "left", 11);
+            else
+                twoLines(row, 2, tw, sizeText(room), RoomsLook.LIGHT, win.say(fillKey(room)), RoomsLook.GREY);
             // Its players, and what a newcomer finds: free places in the
             // match, or the next one.
             twoLines(row, 3, tw, RoomsLook.fill(room, room.players), RoomsLook.LIGHT,
