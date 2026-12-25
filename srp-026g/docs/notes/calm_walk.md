@@ -81,8 +81,13 @@ stand-in for the game.
 
 - **A man of a mission goes calmly as long as his alarm is calm** and he holds no pistol: the clips' arms are a rifle's,
   and with a pistol his left arm would fold back at the elbow (`Bots::calm_to_tell`). When that changes, the match
-  commands his games so (`Command::Calm`, with his pace: he walks, for nobody has a reason to hurry yet) and tells the reckoning the same for the command's last tick
+  commands his games so (`Command::Calm`, with his pace) and tells the reckoning the same for the command's last tick
   (`BodyTrack::tell_calm`), 0.35 s ahead of the clock and so before the bot decides that tick.
+- **A friend of the players goes calmly while he is at ease** (`bots/alert/ease.rs`): nobody worries him, and he and the
+  players beside him have for a while stood or gone no faster than a player's walk, upright. Following or leading them at
+  their pace he asks for the calm pace, rifle low; one who sprints after them or before them does not.
+- **He alone jogs:** when he has more than `calm_jog_from_m` to go, and then on until he is there. With less to go he
+  walks. A group on its round has no reason to hurry, however long its way.
 - **He goes by his clips** while he stands or goes straight ahead, without crouch, sprint, sights, fire or jump. Any other
   move is every man's, and he goes over to it from the speed that he had.
 - **A world does not say how far his clip is.** The server keeps it beside the feet of each tick, for his clips go by his
