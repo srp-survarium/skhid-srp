@@ -459,6 +459,13 @@ impl Standing {
     }
 }
 
+/// A body that lies fallen: out of the fight, and still in the way of its foes.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Lying {
+    pub(crate) side: Side,
+    pub(crate) at: Vec3,
+}
+
 /// The match at one moment.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct MatchView {
@@ -471,6 +478,7 @@ pub(crate) struct MatchView {
     /// Who fights whom.
     pub(crate) relations: Relations,
     pub(crate) places: Vec<PlaceView>,
+    pub(crate) lying: Vec<Lying>,
     pub(crate) batteries: Vec<BatteryState>,
     /// By battery number: the HUD masks that came with the batteries
     /// (`WorldFacts::marks`); empty when that world gave none.
@@ -573,6 +581,11 @@ impl MatchView {
         self.places
             .iter()
             .filter(move |p| p.present && p.alive && !self.is_foe(side, p))
+    }
+
+    /// Where the foes of `side` lie fallen.
+    pub(crate) fn lying_foes(&self, side: Side) -> impl Iterator<Item = Vec3> + '_ {
+        self.lying.iter().filter(move |body| self.relations.foes(side, body.side)).map(|body| body.at)
     }
 
     /// The living of `scope`: each knows where the others are and what they do, so a play may count on them. Not everybody a shot must
