@@ -4,6 +4,7 @@
 
 use std::time::Instant;
 
+use session::v026g::match_kind::MatchKind;
 use survarium::v026g::match_msgs::ServerMessage;
 use survarium::v026g::match_msgs::rules;
 use survarium::v026g::match_msgs::snapshot::{self, event};
@@ -150,7 +151,13 @@ impl Game {
             .places
             .get(index)
             .map(|place| (place.account_id, place.name.clone()));
+        let mission = matches!(self.formed.kind, MatchKind::Mission { .. });
         let why = match reason {
+            RemoveReason::NoInput { limit } if mission => format!(
+                "gave no input (a move key, a view turn or another key going down or up; FIRE, JUMP, CROUCH and SPRINT \
+                 alone do not count) in its last {} s of play: the mission's anti-AFK rule",
+                limit.as_secs()
+            ),
             // [RL2] Against bots, the input rule and its limit; other matches keep their line.
             RemoveReason::NoInput { limit } if vs_bots => format!(
                 "gave no input (a move key, a view turn or another key going down or up; FIRE, JUMP, CROUCH and SPRINT \

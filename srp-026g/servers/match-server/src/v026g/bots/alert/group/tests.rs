@@ -124,9 +124,9 @@ fn the_nearest_runs_to_the_bell_who_does_not_go_to_a_trouble_with_one_other() {
             group.step(seconds(0.0), called(3, news), &numbers());
         }
         let hands: Vec<Hand> = hands(0..4).into_iter().map(|hand| Hand { is_out: out.contains(&hand.man), ..hand }).collect();
-        assert_eq!(group.sends_to_ring(&hands), runs, "{news:?}");
+        assert_eq!(group.sends_to_run(&hands), runs, "{news:?}");
         let all_out: Vec<Hand> = hands.into_iter().filter(|hand| hand.is_out).collect();
-        assert_eq!(group.sends_to_ring(&all_out), runs.filter(|&man| out.contains(&man)), "{news:?}, nobody else");
+        assert_eq!(group.sends_to_run(&all_out), runs.filter(|&man| out.contains(&man)), "{news:?}, nobody else");
     }
 }
 
