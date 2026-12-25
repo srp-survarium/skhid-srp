@@ -588,7 +588,7 @@ class Run(language.Run):
         world = hide.WORLD
         self.emu.mem_write(world, bytes(0x10000))
         if replay:
-            sp = hide.STACK + 0x8000
+            sp = hide.STACK + 0xE000                     # a mission's tables are read by value
             self.emu.mem_write(sp, bytes(0x100))
             self.word(sp + 0x40, MATCH_OPTIONS)
             self.word(sp, 0x55555555)

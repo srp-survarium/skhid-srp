@@ -3,7 +3,7 @@
 //! | bytes | what | values |
 //! |---|---|---|
 //! | 1 | how far the mission has come | 0 playing, 1 won, 2 lost, 3 the fighting over and no verdict yet |
-//! | 20 x 8 | each place: what it is (1), its life (2, little-endian), the last sign he made (1), since when (4) | 0 no life yet and zero for the rest, else a sum: 1 a life, 2 held dead, 4 calm, 8 entered with this life, 16 it waits for the man who left the place last; the point in the life's lowest 10 bits, the character above; 0 no sign, 1 halt, 2 come |
+//! | 20 x 8 | each place: what it is (1), its life (2, little-endian), what he was told last of a motion (1), since when (4) | 0 no life yet and zero for the rest, else a sum: 1 a life, 2 held dead, 4 calm, 8 entered with this life, 16 it waits for the man who left the place last; the point in the life's lowest 10 bits, the character above; 0 nothing, else the row of the motion and 1 in the lowest 7 bits, the highest one if he was told to end it |
 //! | 3 | which of the mission's traps are laid | one bit each, the first trap's the lowest of the first byte |
 //! | 1 + 8 x 4 | which of the mission's sounds play, and since when | one bit each, as the traps; the world's ms, zero for one that is silent |
 //! | 20 x 5 | each lane: the commands done (1), the command coming (1), its data so far (3) | the values as they came on the wire, zero for those that have not; no data without a code |
@@ -23,8 +23,9 @@ use match_place::{PLACES, Place};
 
 use crate::Places;
 use crate::blow::Blow;
-use crate::command::{Comes, Life, SOUNDS, Sign, TRAPS, Verdict};
+use crate::command::{Comes, Life, SOUNDS, TRAPS, Verdict};
 use crate::health::{Health, POOLS};
+use crate::motions::{MotionRow, Told};
 use crate::squad::{Help, Squad, Stance};
 use crate::state::{Body, Coming, Lane, Outcome, Stage, State};
 use crate::value::{MOST_DATA, Value};
@@ -35,7 +36,7 @@ pub struct Layout(u8);
 
 impl Layout {
     /// What this build writes.
-    pub const NOW: Layout = Layout(6);
+    pub const NOW: Layout = Layout(7);
 
     /// None for a number that this build does not know.
     pub(crate) fn of(number: u8) -> Option<Layout> {
@@ -80,6 +81,8 @@ const CALM: u8 = 4;
 const WAITS: u8 = 1;
 const BEGUN: u8 = 1 + 8;
 const WAITS_AGAIN: u8 = 1 + 16;
+/// Beside the number of a motion: he was told to end it.
+const ENDS: u8 = 0x80;
 
 impl State {
     /// The bytes of a state as this build writes it, [`Layout::NOW`].
@@ -181,8 +184,12 @@ fn encode_body(body: &Option<Body>) -> [u8; BODY] {
     let set = marks.iter().filter(|(is_so, _)| *is_so).map(|(_, mark)| mark);
     out[0] = stage + set.sum::<u8>();
     out[1..3].copy_from_slice(&body.life.bits().to_le_bytes());
-    if let Some((sign, since)) = body.sign {
-        out[3] = sign.number();
+    if let Some(told) = body.told {
+        let (ends, since) = match told {
+            Told::Plays { since, .. } => (0, since),
+            Told::Ends { since, .. } => (ENDS, since),
+        };
+        out[3] = MotionRow::number(Some(told.motion())) | ends;
         out[4..].copy_from_slice(&since.to_le_bytes());
     }
     out
@@ -190,7 +197,7 @@ fn encode_body(body: &Option<Body>) -> [u8; BODY] {
 
 /// None for bytes that no body and no empty place writes.
 fn decode_body(bytes: &[u8]) -> Option<Option<Body>> {
-    let &[what, low, high, sign, a, b, c, d] = bytes else {
+    let &[what, low, high, told, a, b, c, d] = bytes else {
         return None;
     };
     if what == NO_BODY {
@@ -203,17 +210,24 @@ fn decode_body(bytes: &[u8]) -> Option<Option<Body>> {
         _ => return None,
     };
     let since = u32::from_le_bytes([a, b, c, d]);
-    let sign = match sign {
+    let told = match told {
         0 if since == 0 => None,
         0 => return None,
-        number => Some((Sign::of(number)?, since)),
+        told => {
+            let motion = MotionRow::of_number(told & !ENDS)?;
+            Some(if told & ENDS == 0 { Told::Plays { motion, since } } else { Told::Ends { motion, since } })
+        }
     };
+    // Only a calm man is told a motion.
+    if told.is_some() && what & CALM == 0 {
+        return None;
+    }
     Some(Some(Body {
         life: Life::of(u16::from_le_bytes([low, high])),
         held: what & HELD != 0,
         calm: what & CALM != 0,
         stage,
-        sign,
+        told,
     }))
 }
 

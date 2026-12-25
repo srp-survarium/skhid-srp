@@ -845,7 +845,7 @@ class Pick(Run):
         self.emu.mem_write(PROFILE + 0xF4 + 4 * index, struct.pack("<f", value))
 
     def lohook(self, site, after, regs, stops=None, sp=None):
-        top = sp or hide.STACK + 0x9000
+        top = sp or hide.STACK + 0xE000                          # the world check has a mission's tables by value
         out, esp = self.run(site, stops or (after,), top, {**hide.GAME, **regs})
         assert self.stopped in (stops or (after,)), (hex(site), hex(self.stopped or 0))
         return out, esp

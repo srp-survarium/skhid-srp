@@ -45,8 +45,8 @@ pub enum Code {
     Calm,
     /// [`Command::FightEnded`](crate::Command::FightEnded).
     FightEnded,
-    /// [`Command::Sign`](crate::Command::Sign).
-    Sign,
+    /// [`Command::Motion`](crate::Command::Motion).
+    Motion,
     /// [`Command::BeginSound`](crate::Command::BeginSound).
     BeginSound,
     /// [`Command::EndSound`](crate::Command::EndSound).
@@ -60,7 +60,7 @@ const LAY_TRAP: u8 = 0x11;
 const TAKE_TRAP: u8 = 0x12;
 const CALM: u8 = 0x13;
 const FIGHT_ENDED: u8 = 0x14;
-const SIGN: u8 = 0x15;
+const MOTION: u8 = 0x15;
 const BEGIN_SOUND: u8 = 0x16;
 const END_SOUND: u8 = 0x17;
 const SPAWN_AGAIN: u8 = 0x18;
@@ -76,7 +76,7 @@ const END_DATA: u8 = 1;
 const TRAP_DATA: u8 = 1;
 const CALM_DATA: u8 = 1;
 const FIGHT_ENDED_DATA: u8 = 1;
-const SIGN_DATA: u8 = 1;
+const MOTION_DATA: u8 = 2;
 const SOUND_DATA: u8 = 1;
 /// The most data values a command has.
 pub(crate) const MOST_DATA: usize = SPAWN_DATA as usize;
@@ -92,7 +92,7 @@ impl Code {
             Code::LayTrap | Code::TakeTrap => TRAP_DATA,
             Code::Calm => CALM_DATA,
             Code::FightEnded => FIGHT_ENDED_DATA,
-            Code::Sign => SIGN_DATA,
+            Code::Motion => MOTION_DATA,
             Code::BeginSound | Code::EndSound => SOUND_DATA,
         }
     }
@@ -111,7 +111,7 @@ impl Value {
             TAKE_TRAP => Some(Value::Code(Code::TakeTrap)),
             CALM => Some(Value::Code(Code::Calm)),
             FIGHT_ENDED => Some(Value::Code(Code::FightEnded)),
-            SIGN => Some(Value::Code(Code::Sign)),
+            MOTION => Some(Value::Code(Code::Motion)),
             BEGIN_SOUND => Some(Value::Code(Code::BeginSound)),
             END_SOUND => Some(Value::Code(Code::EndSound)),
             DATA..AFTER_DATA => Some(Value::Data(Bits::low(u32::from(byte - DATA)))),
@@ -128,7 +128,7 @@ impl Value {
             Value::Code(Code::TakeTrap) => TAKE_TRAP,
             Value::Code(Code::Calm) => CALM,
             Value::Code(Code::FightEnded) => FIGHT_ENDED,
-            Value::Code(Code::Sign) => SIGN,
+            Value::Code(Code::Motion) => MOTION,
             Value::Code(Code::BeginSound) => BEGIN_SOUND,
             Value::Code(Code::EndSound) => END_SOUND,
             Value::Data(bits) => DATA + bits.get(),

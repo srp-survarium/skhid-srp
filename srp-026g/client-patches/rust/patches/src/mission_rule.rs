@@ -271,7 +271,9 @@ fn meaning(fault: Fault) -> &'static str {
         Fault::DataWithoutCode => "data with no command coming",
         Fault::NoCommand => "a code with data that are no command",
         Fault::NoBody => "a life for a player's place",
-        Fault::NoLife => "calm or a sign for a place that has had no life",
+        Fault::NoLife => "calm or a motion for a place that has had no life",
+        Fault::NotCalm => "a motion for a man who is not calm",
+        Fault::NoMotion => "a motion that the match has not",
         Fault::Decided(_) => "another verdict than the one that stands",
     }
 }
