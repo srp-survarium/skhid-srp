@@ -419,7 +419,7 @@ impl QueueLogger {
     fn flush_within(&self, within: Duration) -> bool {
         let waiting = self.queue.waiting();
         let turns = waiting.turns;
-        let (_, waited) = self
+        let (_waiting, waited) = self
             .queue
             .written
             .wait_timeout_while(waiting, within, |waiting| waiting.written < turns)
