@@ -1583,7 +1583,7 @@ impl Game {
     /// Whether the players wait outside this match for its map: a mission opens to them once the server has read it
     /// ([`MapWait::MissionOpens`]).
     pub(super) fn holds_the_players(&self) -> bool {
-        self.formed.mission.is_some() && self.waiting_for_bot_map()
+        self.formed.beyond.mission().is_some() && self.waiting_for_bot_map()
     }
 
     /// A mission's players who were in step while its map was read: they enter now, as one whose game has just loaded does.
@@ -1604,7 +1604,7 @@ impl Game {
     /// that has waited its cap is finished here, not made.
     fn bots_may_enter(&mut self, now: Instant, clock: u32) -> bool {
         let id = self.id;
-        let wait = if self.formed.mission.is_some() {
+        let wait = if self.formed.beyond.mission().is_some() {
             MapWait::MissionOpens
         } else if self.replaces_bots() {
             MapWait::UntilLoaded
@@ -1691,7 +1691,7 @@ impl Game {
         }
         let entry_now = now + started.elapsed();
         if may_enter {
-            if self.formed.mission.is_some() {
+            if self.formed.beyond.mission().is_some() {
                 self.let_the_players_in(entry_now);
             }
             self.let_people_in(entry_now);
