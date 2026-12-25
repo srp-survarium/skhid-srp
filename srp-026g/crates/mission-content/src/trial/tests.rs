@@ -167,8 +167,8 @@ fn a_trial_says_what_players_do_and_what_must_come_out() {
             Expect {
                 holds: Some(Condition::Numbers {
                     left: Quantity::RestartsUsed,
-                    is: Comparison::Is,
-                    right: Quantity::Number(0),
+                    is: Comparison::Equal,
+                    right: Quantity::Number(0.0),
                 }),
                 ..nothing()
             },
@@ -234,7 +234,7 @@ fn every_hint_and_act_is_compiled_or_told() {
         super::hint(&mut reader, line);
     }
     for line in sample::lines(&sample::every("test-acts"), "test-acts").every() {
-        super::act(&mut reader, line);
+        super::act(line);
     }
     assert_eq!(asked::missed("hints"), [""; 0]);
     assert_eq!(asked::missed("test-acts"), [""; 0]);
