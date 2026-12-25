@@ -267,7 +267,7 @@ fn the_dead_fade_by_the_stages_word_and_else_by_its_chapters() {
     on enter=orchard {
         goto away
     }";
-    // A way back, so that the stage is one that the mission can be in again.
+    // Every stage needs a way out.
     let away = "
     on enter=bank {
         goto low
@@ -276,6 +276,8 @@ fn the_dead_fade_by_the_stages_word_and_else_by_its_chapters() {
     assert_eq!(play.run.corpses_fade(), Some(Seconds(20.0)), "its chapter's");
     play.enter(1, "bank");
     assert_eq!(play.run.corpses_fade(), Some(Seconds(5.0)), "its own");
+    // The players have left the bank: the stage that follows looks back at where they are.
+    play.world.inside.clear();
     play.enter(2, "orchard");
     assert_eq!(play.run.corpses_fade(), None, "a stage that has no word of them, outside the chapter");
 }
