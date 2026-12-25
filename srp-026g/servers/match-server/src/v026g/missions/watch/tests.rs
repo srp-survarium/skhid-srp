@@ -111,7 +111,7 @@ impl Watched {
 
     /// What the watch tells at this time, when these players live.
     fn look(&mut self, millis: u64, players: &[(usize, Player)]) -> Vec<String> {
-        let Seen { happened, told } = self.with_sight(millis, players, |watch, play, sight| {
+        let Seen { happened, told, .. } = self.with_sight(millis, players, |watch, play, sight| {
             watch.look(sight, &play.run, &play.world)
         });
         let told = told.iter().map(|told| format!("{millis} {} tells {} {:?}", told.by, told.friend, told.word));

@@ -96,6 +96,8 @@ struct Hold {
 pub struct Seen {
     pub happened: Vec<Happened>,
     pub told: Vec<ToldAFriend>,
+    /// What has become of players, each with his place in the match; the story hears the same without the places.
+    pub fates: Vec<(usize, HumanEvent)>,
 }
 
 /// The player at this place in the match tells this character something.
@@ -132,8 +134,9 @@ impl Watch {
         let friends = friends(sight, &uses);
         let mut seen = Seen::default();
         let happened = &mut seen.happened;
-        let told = |what| Happened { at: sight.at, what: Happening::Human(what) };
-        happened.extend(self.fates(sight).map(told));
+        seen.fates = self.fates(sight).collect();
+        let told = |&(_, what): &(usize, HumanEvent)| Happened { at: sight.at, what: Happening::Human(what) };
+        happened.extend(seen.fates.iter().map(told));
         let mut players = BTreeMap::new();
         for (place, player) in &sight.players {
             let before = self.players.remove(place);
@@ -188,13 +191,16 @@ impl Watch {
 
     /// What has become of the players who stood or lay at the last look. One who lay and is neither lying nor standing now
     /// is dead for good, also if he has left the match.
-    fn fates<'a>(&'a self, sight: &'a Sight) -> impl Iterator<Item = HumanEvent> + 'a {
+    fn fates<'a>(&'a self, sight: &'a Sight) -> impl Iterator<Item = (usize, HumanEvent)> + 'a {
         let stood = self.stood.iter().filter_map(|place| {
             let fell = sight.down.contains(place).then_some(HumanEvent::Down);
-            fell.or_else(|| sight.dead.contains(place).then_some(HumanEvent::Died))
+            Some((*place, fell.or_else(|| sight.dead.contains(place).then_some(HumanEvent::Died))?))
         });
         let lay = self.down.iter().filter(|place| !sight.down.contains(place));
-        let lay = lay.map(|place| if sight.players.contains_key(place) { HumanEvent::Helped } else { HumanEvent::Died });
+        let lay = lay.map(|place| {
+            let fate = if sight.players.contains_key(place) { HumanEvent::Helped } else { HumanEvent::Died };
+            (*place, fate)
+        });
         stood.chain(lay)
     }
 }
