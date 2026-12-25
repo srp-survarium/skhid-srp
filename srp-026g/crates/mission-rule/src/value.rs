@@ -52,6 +52,8 @@ pub enum Code {
     BeginSound,
     /// [`Command::EndSound`](crate::Command::EndSound).
     EndSound,
+    /// [`Command::Blast`](crate::Command::Blast).
+    Blast,
     /// [`Command::GoOn`](crate::Command::GoOn).
     GoOn,
     /// [`Command::Hold`](crate::Command::Hold).
@@ -66,6 +68,7 @@ pub enum Code {
     Restart,
 }
 
+const BLAST: u8 = 0x07;
 const SPAWN: u8 = 0x08;
 const SPAWN_LAST: u8 = SPAWN + (1 << SPAWN_CODE_BITS) - 1;
 const END: u8 = 0x10;
@@ -98,6 +101,7 @@ const CALM_DATA: u8 = 1;
 const FIGHT_ENDED_DATA: u8 = 1;
 const MOTION_DATA: u8 = 2;
 const SOUND_DATA: u8 = 1;
+const BLAST_DATA: u8 = 1;
 const GO_ON_DATA: u8 = 1;
 const HOLD_DATA: u8 = View::BITS.div_ceil(DATA_BITS) as u8;
 const HIDE_THING_DATA: u8 = 1;
@@ -121,6 +125,7 @@ impl Code {
             Code::FightEnded => FIGHT_ENDED_DATA,
             Code::Motion => MOTION_DATA,
             Code::BeginSound | Code::EndSound => SOUND_DATA,
+            Code::Blast => BLAST_DATA,
             Code::GoOn => GO_ON_DATA,
             Code::Hold => HOLD_DATA,
             Code::HideThing => HIDE_THING_DATA,
@@ -148,6 +153,7 @@ impl Value {
             MOTION => Some(Value::Code(Code::Motion)),
             BEGIN_SOUND => Some(Value::Code(Code::BeginSound)),
             END_SOUND => Some(Value::Code(Code::EndSound)),
+            BLAST => Some(Value::Code(Code::Blast)),
             GO_ON => Some(Value::Code(Code::GoOn)),
             HOLD => Some(Value::Code(Code::Hold)),
             HIDE_THING => Some(Value::Code(Code::HideThing)),
@@ -172,6 +178,7 @@ impl Value {
             Value::Code(Code::Motion) => MOTION,
             Value::Code(Code::BeginSound) => BEGIN_SOUND,
             Value::Code(Code::EndSound) => END_SOUND,
+            Value::Code(Code::Blast) => BLAST,
             Value::Code(Code::GoOn) => GO_ON,
             Value::Code(Code::Hold) => HOLD,
             Value::Code(Code::HideThing) => HIDE_THING,

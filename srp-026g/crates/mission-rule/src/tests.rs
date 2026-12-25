@@ -613,6 +613,7 @@ fn the_worlds_bytes_are_these() {
     };
     later(motion(4, HELD));
     later(Command::BeginSound(sound(3)));
+    later(Command::Blast(BlastRow::new(6).unwrap()));
     let help = Some(Help { by: place(3), since: 0x0807_0605 });
     state.squad.stances[2] = Stance::Down { since: 0x0403_0201, help };
     state.hit(place(0));
@@ -634,17 +635,19 @@ fn the_worlds_bytes_are_these() {
     bytes[161..164].copy_from_slice(&[0x01, 0x02, 0x80]);
     bytes[164] = 0b1000;
     bytes[177..181].copy_from_slice(&[4, 3, 2, 1]);
-    bytes[197..199].copy_from_slice(&[11, 0]);
-    bytes[311..317].copy_from_slice(&[0, 0x0F, 0x62, 0x7F, 0, 0]);
-    bytes[337..347].copy_from_slice(&[1, 1, 2, 3, 4, 4, 5, 6, 7, 8]);
-    bytes[517..523].copy_from_slice(&[0x01, 0, 0, 0, 0x02, 0]);
-    bytes[539..547].copy_from_slice(&[255, 128, 0, 1, 255, 255, 255, 255]);
-    bytes[692..695].copy_from_slice(&[7, 0b101, 5]);
-    bytes[863..875].copy_from_slice(&[1, 1, 2, 3, 4, 0x06, 0x4A, 0x01, 5, 6, 7, 8]);
-    bytes[875..878].copy_from_slice(&[3 + 4 + 8, 4, 0]);
-    bytes[878..881].copy_from_slice(&[3, 0x34, 0x02]);
+    bytes[197] = 0b100_0000;
+    bytes[222..226].copy_from_slice(&[4, 3, 2, 1]);
+    bytes[230..232].copy_from_slice(&[12, 0]);
+    bytes[344..350].copy_from_slice(&[0, 0x0F, 0x62, 0x7F, 0, 0]);
+    bytes[370..380].copy_from_slice(&[1, 1, 2, 3, 4, 4, 5, 6, 7, 8]);
+    bytes[550..556].copy_from_slice(&[0x01, 0, 0, 0, 0x02, 0]);
+    bytes[572..580].copy_from_slice(&[255, 128, 0, 1, 255, 255, 255, 255]);
+    bytes[725..728].copy_from_slice(&[7, 0b101, 5]);
+    bytes[896..908].copy_from_slice(&[1, 1, 2, 3, 4, 0x06, 0x4A, 0x01, 5, 6, 7, 8]);
+    bytes[908..911].copy_from_slice(&[3 + 4 + 8, 4, 0]);
+    bytes[911..914].copy_from_slice(&[3, 0x34, 0x02]);
     assert_eq!(state.encode(), bytes);
-    assert_eq!(State::BYTES, 881);
+    assert_eq!(State::BYTES, 914);
 }
 
 /// A man of a match with the runs' motions, told these things at these times.

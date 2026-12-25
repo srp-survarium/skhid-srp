@@ -12,6 +12,7 @@
 //! | 16 | 1 to 64 characters of 1 byte: the number of the kit in the lowest 2 bits, that of the side above it | once |
 //! | 17 | 1 to 24 traps of 3 bytes: the row of the point (2, little-endian), the sides it lets pass (1, a bit each, side 0's the lowest) | once, if there are any |
 //! | 18 | 1 to 8 sounds of 3 bytes: the row of the point (2, little-endian), what sounds (1) | once, if there are any |
+//! | 22 | 1 to 8 blasts of 2 bytes: the row of the point (little-endian) | once, if there are any |
 //! | 19 | 1 to 31 motions of 8 bytes: what the man does under it (0 stands, 1 walks, 2 crouches) and 4 if it is held and 8 if his left hand is free of his weapon; the slot of its clip, the one that is held; the slot of the way in (255: none) and its ms (2, little-endian), for one that is played once 255 and the clip's own ms; the same of the way out | as often as the table is long, each full but the last |
 //! | 20 | one shot of 6 bytes and more: the lens at its beginning and at its end (1 each, degrees); what it looks at (3: 0 and the row of the point, little-endian, or 1, how high above a man's feet and 0); where the camera is, 0 and the rows of 1 to 8 points of its way (2 each, little-endian) or 1 and its place by a man: ahead, to his right (1 each, signed) and up (1), in steps of 5 cm like the height | once a shot, up to 31 |
 //! | 21 | how many rows of the points the players share from the row that the rule names, one a player (1 to 20) | once, if the match says where its players begin |
@@ -24,7 +25,8 @@ use core::num::NonZeroU8;
 
 use match_place::PLACES;
 
-use crate::command::{CharacterRow, Life, PointRow, SOUNDS, SoundRow, TRAPS, TrapRow};
+use crate::blasts::Blast;
+use crate::command::{BLASTS, BlastRow, CharacterRow, Life, PointRow, SOUNDS, SoundRow, TRAPS, TrapRow};
 use crate::motions::{ClipSlots, MOTIONS, Motion, MotionRow};
 use crate::places::Places;
 use crate::shots::{SHOTS, Shot, ShotRow};
@@ -43,12 +45,14 @@ const SOUNDS_THERE: u8 = 18;
 const MENS_MOTIONS: u8 = 19;
 const A_SHOT: u8 = 20;
 const PLAYERS_ROWS: u8 = 21;
+const BLASTS_THERE: u8 = 22;
 
 /// The first entry: the layout and the bodies.
 const HEAD: usize = 1 + Places::BYTES;
 const POINT_BYTES: usize = 7;
 const TRAP_BYTES: usize = 3;
 const SOUND_BYTES: usize = 3;
+const BLAST_BYTES: usize = 2;
 
 /// The rows of a full entry of a long table: the most whose bytes its length byte can tell.
 const fn an_entry(row_bytes: usize) -> usize {
@@ -222,6 +226,18 @@ impl Sound {
     }
 }
 
+impl Blast {
+    fn encode(self) -> [u8; BLAST_BYTES] {
+        self.point.get().to_le_bytes()
+    }
+
+    fn decode(bytes: [u8; BLAST_BYTES]) -> Option<Blast> {
+        Some(Blast {
+            point: PointRow::new(u16::from_le_bytes(bytes))?,
+        })
+    }
+}
+
 /// The bodies of a match, its points and characters, one of each at least, its mission's traps and
 /// sounds, each at one of the points, the motions of its men and the shots of its scenes.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -232,6 +248,7 @@ pub struct Tables {
     characters: Rows<Character, { CharacterRow::COUNT }>,
     traps: Rows<Trap, { TRAPS as usize }>,
     sounds: Rows<Sound, { SOUNDS as usize }>,
+    blasts: Rows<Blast, { BLASTS as usize }>,
     motions: Rows<Motion, { MOTIONS as usize }>,
     shots: Rows<Shot, { SHOTS as usize }>,
     player_rows: Option<NonZeroU8>,
@@ -246,6 +263,7 @@ impl Tables {
             characters: Rows::none(),
             traps: Rows::none(),
             sounds: Rows::none(),
+            blasts: Rows::none(),
             motions: Rows::none(),
             shots: Rows::none(),
             player_rows: None,
@@ -282,6 +300,17 @@ impl Tables {
         for &sound in sounds {
             self.point(sound.point)?;
             self.sounds.add(sound)?;
+        }
+        Some(self)
+    }
+
+    /// These tables with the mission's blasts. None if there are more than [`BLASTS`], or one at a point that is
+    /// not there.
+    pub fn with_blasts(mut self, blasts: &[Blast]) -> Option<Tables> {
+        self.blasts = Rows::none();
+        for &blast in blasts {
+            self.point(blast.point)?;
+            self.blasts.add(blast)?;
         }
         Some(self)
     }
@@ -352,6 +381,12 @@ impl Tables {
         Some((self.point(point)?, kind))
     }
 
+    /// Where `blast` goes off; none if the mission has fewer.
+    pub fn blast(&self, blast: BlastRow) -> Option<Point> {
+        let Blast { point } = *self.blasts.all().get(usize::from(blast.get()))?;
+        self.point(point)
+    }
+
     /// None if the mission has fewer.
     pub fn motion(&self, motion: MotionRow) -> Option<Motion> {
         self.motions.all().get(usize::from(motion.get())).copied()
@@ -395,6 +430,11 @@ impl Tables {
             out(&[SOUNDS_THERE, (sounds.len() * SOUND_BYTES) as u8]);
             sounds.iter().for_each(|sound| out(&sound.encode()));
         }
+        let blasts = self.blasts.all();
+        if !blasts.is_empty() {
+            out(&[BLASTS_THERE, (blasts.len() * BLAST_BYTES) as u8]);
+            blasts.iter().for_each(|blast| out(&blast.encode()));
+        }
         for motions in self.motions.all().chunks(an_entry(Motion::BYTES)) {
             out(&[MENS_MOTIONS, (motions.len() * Motion::BYTES) as u8]);
             motions.iter().for_each(|motion| out(&motion.encode()));
@@ -418,6 +458,7 @@ impl Tables {
             |character| tables.characters.add(character),
             |trap| tables.traps.add(trap),
             |sound| tables.sounds.add(sound),
+            |blast| tables.blasts.add(blast),
             |motion| tables.motions.add(motion),
             |shot| tables.shots.add(shot),
         )?;
@@ -427,7 +468,7 @@ impl Tables {
     /// What follows the run that `block` begins with, for whoever has no room for the tables; none
     /// where [`read`](Self::read) finds none.
     pub fn skip(block: &[u8]) -> Option<&[u8]> {
-        walk(block, |_| Some(()), |_| Some(()), |_| Some(()), |_| Some(()), |_| Some(()), |_| Some(())).map(|(.., rest)| rest)
+        walk(block, |_| Some(()), |_| Some(()), |_| Some(()), |_| Some(()), |_| Some(()), |_| Some(()), |_| Some(())).map(|(.., rest)| rest)
     }
 }
 
@@ -440,6 +481,7 @@ fn walk(
     mut character: impl FnMut(Character) -> Option<()>,
     mut trap: impl FnMut(Trap) -> Option<()>,
     mut sound: impl FnMut(Sound) -> Option<()>,
+    mut blast: impl FnMut(Blast) -> Option<()>,
     mut motion: impl FnMut(Motion) -> Option<()>,
     mut shot: impl FnMut(Shot) -> Option<()>,
 ) -> Option<(Layout, Places, Option<NonZeroU8>, &[u8])> {
@@ -476,6 +518,16 @@ fn walk(
         }
         rest = after;
     } else if rest.first() == Some(&SOUNDS_THERE) {
+        return None;
+    }
+    if let Some((bytes, after)) = entry(rest, BLASTS_THERE) {
+        for &bytes in rows::<BLAST_BYTES>(bytes, BLASTS)? {
+            let one = Blast::decode(bytes)?;
+            (usize::from(one.point.get()) < count).then_some(())?;
+            blast(one)?;
+        }
+        rest = after;
+    } else if rest.first() == Some(&BLASTS_THERE) {
         return None;
     }
     let (motions, rest) = long(rest, MENS_MOTIONS, |bytes| motion(Motion::decode(bytes)?))?;

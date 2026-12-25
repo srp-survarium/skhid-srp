@@ -11,7 +11,7 @@ use ::mission::cast::Man;
 use ::mission::words::{Alert, Bark};
 use ::mission::map::Position;
 use ::mission::story::Order;
-use ::mission::{Arrival, Drawn, Name, Seconds};
+use ::mission::{Arrival, Drawn, Mission, Name, Seconds};
 use mapdata::{Vec3, World};
 use mission_rule::{Comes, Command, Life, Stance, State, TrapRow, Value, Verdict};
 use session::v026g::pvb;
@@ -36,7 +36,7 @@ use mission_run::word::{Friend, FriendWord, Orders};
 use crate::v026g::missions::{
     APART, Asked, Bodies, Calm, CalmHappens, CalmLook, Entry, Fallen, Field, Footing, Guards, InsideLook, Lending, MenInPlaces, News, OnGuard, Posts, Presence,
     Radio, ReliefLook, Reliefs, RollCalls, Said, Stands, Wave, BotNumbers, bots, comes_to, goes_to, laid_at_the_start, life_at, pairs,
-    posts_at_start, row_at, sound_of_bell, spots, starts_at, is_unwatched, who_wakes,
+    posts_at_start, blast_of_step, row_at, sound_of_bell, sound_of_step, spots, starts_at, is_unwatched, who_wakes,
 };
 use crate::v026g::registry::Formed;
 use crate::v026g::shown::{Body, Shown};
@@ -1031,6 +1031,26 @@ impl Game {
             return;
         };
         people.call_out(&walkers.bots, now, story.clock().at(now), self.id);
+    }
+
+    /// A step plays a sound: the games hear it from its point.
+    pub(super) fn sound_from(&mut self, mission: &Mission, at: &Name, name: &Name, now: Instant) {
+        self.with_people(|game, people| {
+            if let Some(sound) = sound_of_step(mission, at, name) {
+                log::info!("Match {:#x}: the sound '{name}' is played at the point '{at}'", game.id);
+                game.command(people, Command::BeginSound(sound), now);
+            }
+        });
+    }
+
+    /// A step sets off a blast: the games show it at its point.
+    pub(super) fn blast_at(&mut self, mission: &Mission, at: &Name, now: Instant) {
+        self.with_people(|game, people| {
+            if let Some(blast) = blast_of_step(mission, at) {
+                log::info!("Match {:#x}: a blast goes off at the point '{at}'", game.id);
+                game.command(people, Command::Blast(blast), now);
+            }
+        });
     }
 
     /// A bell of a mission's site is struck: the games let it ring from where it hangs, and the log says when on the match's clock.

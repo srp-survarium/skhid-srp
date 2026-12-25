@@ -7320,6 +7320,9 @@ PROVEN in the code, run under Unicorn (`check_mission_sounds_026g.py`). Not hear
 - **The bell.** Eight strokes, one each 750 ms. The takes are single sounds (class 256), asked for in the first frame of a
   mission that has a bell and kept for the process. The pack's own curve makes them half as loud at 88 m and silent at
   200 m; a loud shot's far layer ends at 240 m.
+- **The cut cable.** Two strokes, 300 ms apart, of the game's own single sounds: a melee blade on thin metal, then a
+  crackle of its electric device charger. A mission's step `sound "cable_cut"` plays it; its row stands after the
+  bells'.
 - **Who else hears it.** Nobody of the match server's: what its men make of a bell is the server's story.
 
 ### 3.169 The camera of a mission's short scene (patch 616)
@@ -7516,3 +7519,16 @@ PROVEN in the game's code under Unicorn (`check_mission_rule_026g.py`); not run 
   - Sponge clouds.
 - **Lives.** A body's time of a life is voided: the server takes it out of the match in the same tick. Every player
   begins a life, standing, lying or dead.
+
+### 3.172 A blast of a mission (patch 618)
+
+PROVEN in the code, run under Unicorn (`check_mission_blasts_026g.py`). Not seen in a game.
+
+- **What it is.** The match server's command `Blast(row)` sets a blast off; the rule's state keeps when each last went
+  off (layout 12), its point is in the match's options (tag 22). Each game shows it once, in the frame after the tick
+  that brought the command, or less than 250 ms later.
+- **What is shown** is the game's frag grenade: the particle system `fx/explosions/grenade_exp` (class 61, an instance
+  for each row, taken out of the scene and played anew at each going off) and the composite sound `weapons/f1`
+  (class 257) at the point.
+- **It hurts nobody.** `bullet_manager::explode` (0x339630) is not called, so no body, thing or lamp is hit. A blast
+  that hurts would have to call it in the tick, with a splash of the form a grenade set makes (0x30A350).
