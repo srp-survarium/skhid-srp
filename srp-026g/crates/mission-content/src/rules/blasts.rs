@@ -23,7 +23,7 @@ pub(super) fn faults(sources: &Sources) -> Vec<FileFault> {
     faults
 }
 
-fn is_clear(blast: Given) -> bool {
+pub(crate) fn is_clear(blast: Given) -> bool {
     let hurts = [blast.has("range"), blast.has("damage")];
     hurts == [!blast.flag("harmless"); 2]
 }

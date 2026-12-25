@@ -109,6 +109,8 @@ pub struct InPlay {
     shot: Vec<Name>,
     /// The plans as the match was last told of them.
     plans: Vec<Plan>,
+    /// The next telling tells every group of its plan, also one whose plan reads as it did.
+    plans_due_anew: bool,
     /// Who took what was taken at the last look, by the thing.
     takers: BTreeMap<Name, usize>,
     blame: Blame,
@@ -144,6 +146,7 @@ impl InPlay {
             opened: Vec::new(),
             shot: Vec::new(),
             plans: Vec::new(),
+            plans_due_anew: false,
             takers: BTreeMap::new(),
             blame: Blame::default(),
             strikes: Vec::new(),
@@ -331,6 +334,7 @@ impl InPlay {
             shot: _,
             opened: _,
             plans: _,
+            plans_due_anew: _,
             takers: _,
             sprung: _,
             // A strike is its player's for the whole match: no checkpoint takes it back.
@@ -364,8 +368,8 @@ impl InPlay {
         self.voices = Voices::default();
         self.tripped.clear();
         self.shot.clear();
-        // The match's groups are new ones: every plan is told them again.
-        self.plans.clear();
+        // The match's groups are new ones: every plan is told them again, and whoever had one and has none now hears that.
+        self.plans_due_anew = true;
     }
 
     /// Goes on from the checkpoint that the mission was put back to: what stands behind it is done again.
@@ -439,7 +443,8 @@ impl InPlay {
         let has_none = |old: &&Plan| now.iter().all(|plan| plan.group != old.group);
         let without: Vec<Plan> = self.plans.iter().filter(has_none).map(|old| Plan { group: old.group.clone(), tasks: Vec::new() }).collect();
         now.extend(without);
-        for plan in now.iter().filter(|plan| !self.plans.contains(plan)) {
+        let all_anew = std::mem::take(&mut self.plans_due_anew);
+        for plan in now.iter().filter(|plan| all_anew || !self.plans.contains(plan)) {
             let (group, tasks) = (plan.group.clone(), plan.tasks.iter().map(|task| task.name.clone()).collect());
             due.noted.push(Note { at: scene.sight.at, what: Noted::Plan { group, tasks } });
             due.plans.push(plan.clone());

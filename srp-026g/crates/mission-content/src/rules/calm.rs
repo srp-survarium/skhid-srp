@@ -15,6 +15,7 @@ use super::draws::Draws;
 use super::{Breach, Men};
 use crate::files::{File, FileFault, Sources};
 use crate::forms::{OrderKind, StepKind};
+use crate::map::posts_named_by;
 use crate::read::{Given, Lines, Mention};
 
 /// Calm men who would stand about, or not do what they are there for.
@@ -166,10 +167,7 @@ fn bosses_left_out(site: Given) -> Option<(Given, CalmSlip)> {
         return None;
     }
     let is_boss = |name: &Name| name.as_str() == WhenWary::BOSS;
-    let arranged = ["keep", "man", "leave"].into_iter().any(|word| {
-        let posts: Vec<Name> = wary.at_most_one(word).unwrap_or_default();
-        posts.iter().any(is_boss)
-    });
+    let arranged = posts_named_by(wary).iter().any(is_boss);
     let boss = site.block().all("post").find(|post| is_boss(&post.one("id")));
     let why = match boss {
         None => StaysOut::NoBossPost,

@@ -82,8 +82,12 @@ fn group(reader: &mut Reader, line: Given) -> Group {
     line.flag("template");
     let people = block.in_order(&["character", "characters"]);
     let people = people.map(|line| people_of(reader, line)).collect();
-    let life = block.at_most_once("life").and_then(|line| life(reader, line));
-    let missing = block.at_most_once("missing").and_then(|line| missing(reader, line, life.as_ref()));
+    let written_life = block.at_most_once("life");
+    let life = written_life.and_then(|line| life(reader, line));
+    // A life that does not read has been told: what else the group could do with it is not judged.
+    let told = written_life.is_some() && life.is_none();
+    let written_missing = block.at_most_once("missing").filter(|_| !told);
+    let missing = written_missing.and_then(|line| missing(reader, line, life.as_ref()));
     Group { side: line.one("side"), people, mix: block.all("mix").map(mix).collect(), life, missing }
 }
 

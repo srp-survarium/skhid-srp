@@ -203,7 +203,7 @@ fn site(line: Given) -> Result<Site, Fault> {
 }
 
 /// The posts that this line of a site's block speaks of.
-fn posts_named_by(line: Given) -> Vec<Name> {
+pub(crate) fn posts_named_by(line: Given) -> Vec<Name> {
     match line.word() {
         "gather" => line.one("posts"),
         "relief" => vec![line.one("post")],
