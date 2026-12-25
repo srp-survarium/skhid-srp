@@ -15,7 +15,7 @@ use mapdata::Vec3;
 use mission::{Name, Who};
 use mission::words::{Alarm, Alert, Bark};
 
-use super::super::alert::{Around, Ease, Gestures};
+use super::super::alert::{Around, Ease, Gestures, Posing};
 use super::super::alert::{
     Awareness, Bearing, Call, Does, Errand, Event, Eyes, Gap, Goes, Ground, Group, GroupAlarm, GroupEvent, Guard, Gun, HELP_RUNS, Job, Kind, LookPhase, Man,
     Noise, Numbers, Order, Quarry, Sign, SignKind, Signal, Task, Tell, Time, Trouble, Turn, Where, LastKnown,
@@ -53,6 +53,8 @@ pub(crate) struct BotState {
     /// The player with whom he talks.
     pub(crate) talks_with: Option<Place>,
     pub(crate) gestures: Gestures,
+    /// Set by each poll for a man whose post has a pose.
+    pub(crate) posing: Posing,
     /// The last hit that he has made something of, by its time.
     felt: Option<u32>,
     /// What his group sends him to look into, until his next think.
@@ -366,6 +368,7 @@ impl Feature for BotState {
             record: _,
             talks_with,
             gestures,
+            posing,
             felt: _,
             sent,
             mates_sent,
@@ -391,6 +394,7 @@ impl Feature for BotState {
             *man = Man::at_post(Guard::Calm);
         }
         *gestures = Gestures::default();
+        *posing = Posing::No;
         (*knows, *sent, *post, *out, *bell, *help, *radio, *road, *does, *talks_with) = (None, None, None, None, None, None, None, None, None, None);
         (*job, *wrecks) = (None, None);
         (*arrived, *mark, *turns_to_it) = (false, None, false);
@@ -1316,7 +1320,7 @@ mod tests {
     }
 
     fn keeps_post(state: &BotState) -> bool {
-        state.keeps(Some(&Duty::Post(Post { at: Vec3::ZERO, looks: Vec::new() }))).is_some()
+        state.keeps(Some(&Duty::Post(Post { at: Vec3::ZERO, looks: Vec::new(), pose: None }))).is_some()
     }
 
     const ENEMY: Event = Event::Enemy(Where::At(Vec3::new(20.0, 0.0, 0.0)));

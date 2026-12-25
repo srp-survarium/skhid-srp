@@ -51,6 +51,18 @@ impl Ease {
     }
 }
 
+/// What a man whose post has a pose does about it now.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum Posing {
+    /// He has none, or something worries him.
+    #[default]
+    No,
+    /// Nothing worries him: he takes it once he is at his post.
+    Takes,
+    /// He stands still in it, and the games can show its motion.
+    Holds,
+}
+
 /// A sign that a man who goes before the players gives them with his arm.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum ArmSignal {

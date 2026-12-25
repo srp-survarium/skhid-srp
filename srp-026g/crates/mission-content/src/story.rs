@@ -418,10 +418,7 @@ pub(crate) fn order_among(reader: &mut Reader, line: Given, orders: Vec<Given>) 
         return None;
     };
     Some(match kind {
-        OrderKind::Stay => {
-            reader.not_yet_values(*order, &["pose"]);
-            Order::Stay(order.one("at"))
-        }
+        OrderKind::Stay => Order::Stay { at: order.one("at"), pose: order.at_most_one("pose") },
         OrderKind::Follow => {
             reader.not_yet_values(*order, &["place", "enemies"]);
             Order::Follow {

@@ -8,7 +8,7 @@ use super::{
 use super::client_tests;
 #[cfg(test)]
 use super::{Assignment, Pace};
-use super::alert::{Eyes, Gun};
+use super::alert::{Eyes, Gun, Posing};
 use super::commander::Wake;
 use super::side_states::SideState;
 use know::noticing::{self, GivenAway, Look, Open};
@@ -1202,6 +1202,7 @@ fn decide(
             slot: bot.playing.assignment.as_ref().and_then(|a| a.slot),
             last_ran: &bot.playing.last_ran,
             duty: bot.features.alert.keeps(bot.playing.duty.as_ref()),
+            at_peace: bot.features.alert.posing != Posing::No,
             hit_ms: bot.hits.fight_hit_ms,
             errand: bot.features.alert.errand(),
             ground: bot.features.alert.ground(),
