@@ -567,6 +567,10 @@ impl People {
             self.standing.stands_at[man] = None;
             return Duty::Carry(carry);
         }
+        if let Some(door) = self.doors.goes_to(man) {
+            self.standing.stands_at[man] = None;
+            return Duty::Post(Post { at: on_map(door), looks: Vec::new() });
+        }
         let world = self.sight.map();
         let map = &self.mission.map;
         let told = if self.standing.orders[man].waits() { Told::ToWait } else { Told::ToCome };
@@ -1319,9 +1323,12 @@ impl Game {
     /// The man of this name is to open or shut the door with his own hands.
     pub(super) fn has_him_turn(&mut self, man: &Name, door: &Name, word: DoorWord, now: Instant) {
         let time = self.clock(now);
-        self.with_people(|_, people| {
+        self.with_people(|game, people| {
             let man = people.mission.cast.man(man);
             people.doors.sends(door, word, man, time);
+            if let Some(entry) = people.standing.bodies.entry_of(man).cloned() {
+                game.has_a_duty(people, man, &entry);
+            }
         });
     }
 
@@ -1338,7 +1345,7 @@ impl Game {
             // Bots that stand at a door ask for it; the hands below open it.
             for (place, row) in walkers.bots.take_door_asks() {
                 if let (Some(man), Some(door)) = (people.men.man_at(place), people.doors.named(row).cloned()) {
-                    people.doors.sends(&door, DoorWord::Open, man, time);
+                    people.doors.asks(&door, DoorWord::Open, man, time);
                 }
             }
             let cast = people.mission.cast.men();
@@ -1356,6 +1363,11 @@ impl Game {
             };
             for does in people.doors.hands(time, mark, feet) {
                 match does {
+                    HandDoes::IsFree { man } => {
+                        if let Some(entry) = people.standing.bodies.entry_of(man).cloned() {
+                            game.has_a_duty(people, man, &entry);
+                        }
+                    }
                     HandDoes::Begins { man } => {
                         if let (Some(place), Some((row, lasts))) = (people.men.place_of(man), by_hand.motion) {
                             game.plays(people, place, row, lasts, now);

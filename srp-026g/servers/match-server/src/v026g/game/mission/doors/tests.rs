@@ -57,7 +57,7 @@ fn a_man_takes_the_handle_when_he_is_at_his_door_and_the_leaf_moves_at_the_mark(
     let mut doors = Doors::of(&with_a_door(false));
     let far = Position { x: 5.5, y: 0.0, z: 8.0 };
     let near = Position { x: 5.5, y: 0.0, z: 1.0 };
-    doors.sends(&name("hut"), DoorWord::Open, 3, 1000);
+    doors.asks(&name("hut"), DoorWord::Open, 3, 1000);
     assert_eq!(doors.hands(1100, 900, |_| Some(far)), []);
     assert_eq!(doors.hands(2000, 900, |_| Some(near)), [HandDoes::Begins { man: 3 }]);
     assert_eq!(doors.hands(2500, 900, |_| Some(near)), []);
@@ -70,10 +70,10 @@ fn a_man_takes_the_handle_when_he_is_at_his_door_and_the_leaf_moves_at_the_mark(
 fn a_man_who_dies_or_never_comes_to_the_door_leaves_it_as_it_is() {
     let mut doors = Doors::of(&with_a_door(false));
     let far = Position { x: 5.5, y: 0.0, z: 8.0 };
-    doors.sends(&name("hut"), DoorWord::Shut, 3, 0);
+    doors.asks(&name("hut"), DoorWord::Shut, 3, 0);
     assert_eq!(doors.hands(mission_rule::Door::WAITS_MS, 900, |_| Some(far)), []);
     assert!(doors.hands.is_empty());
-    doors.sends(&name("hut"), DoorWord::Open, 3, 0);
+    doors.asks(&name("hut"), DoorWord::Open, 3, 0);
     assert_eq!(doors.hands(10, 900, |_| None), []);
     assert!(doors.hands.is_empty());
 }
@@ -92,8 +92,22 @@ fn a_party_that_asks_for_one_door_has_it_opened_by_one_of_them() {
     let mut doors = Doors::of(&with_a_door(false));
     let near = Position { x: 5.5, y: 0.0, z: 1.0 };
     for man in [3, 4, 5] {
-        doors.sends(&name("hut"), DoorWord::Open, man, 1000);
+        doors.asks(&name("hut"), DoorWord::Open, man, 1000);
     }
     assert_eq!(doors.hands(2000, 900, |_| Some(near)), [HandDoes::Begins { man: 3 }]);
     assert_eq!(doors.hands(2900, 900, |_| Some(near)).len(), 1);
+}
+
+#[test]
+fn a_man_whom_the_story_sends_goes_to_the_door_and_is_free_when_the_leaf_has_moved() {
+    let mut doors = Doors::of(&with_a_door(false));
+    let near = Position { x: 5.5, y: 0.0, z: 1.0 };
+    let far = Position { x: 5.5, y: 0.0, z: 30.0 };
+    doors.sends(&name("hut"), DoorWord::Open, 3, 1000);
+    assert_eq!(doors.goes_to(3), Some(near));
+    assert_eq!(doors.hands(30_000, 900, |_| Some(far)), [], "he has longer than one who stands at it and asks");
+    assert_eq!(doors.hands(40_000, 900, |_| Some(near)), [HandDoes::Begins { man: 3 }]);
+    let done = doors.hands(40_900, 900, |_| Some(near));
+    assert!(matches!(done[..], [HandDoes::Moves { man: 3, .. }, HandDoes::IsFree { man: 3 }]));
+    assert_eq!(doors.goes_to(3), None);
 }

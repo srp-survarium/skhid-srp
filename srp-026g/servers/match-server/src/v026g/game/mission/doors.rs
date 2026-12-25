@@ -15,6 +15,9 @@ use mission_run::doors::DoorNow;
 use crate::v026g::bots::BotDoor;
 use crate::v026g::missions::tables_of;
 
+/// So long a man whom the story sends has to come to his door, ms.
+const SENT_MS: u32 = 60_000;
+
 /// How near to the middle of the shut leaf a man's feet must be to take its handle, metres.
 const AT_THE_HANDLE_M: f64 = 1.6;
 
@@ -22,6 +25,8 @@ struct OfTheMission {
     row: DoorRow,
     /// The middle of the shut leaf's foot.
     at: Position,
+    /// The mission's point of the door: where a man who is sent to it goes.
+    point: Position,
     /// Where the newest trusted world has its leaf, and whether that is open: the mission's start before any.
     leaf: Leaf,
     is_open: bool,
@@ -33,9 +38,28 @@ struct Hand {
     word: DoorWord,
     /// By the mission's list of its people.
     man: usize,
+    errand: Errand,
     since: u32,
     /// When his motion has moved the leaf; none: he has not begun it.
     moves_at: Option<u32>,
+}
+
+/// Why a man is to take a door's handle.
+#[derive(Clone, Copy, PartialEq)]
+enum Errand {
+    /// He stands at it on his way and asks.
+    Asked,
+    /// The story sends him to it, from wherever he is.
+    Sent,
+}
+
+impl Errand {
+    fn lasts_ms(self) -> u32 {
+        match self {
+            Errand::Asked => Door::WAITS_MS,
+            Errand::Sent => SENT_MS,
+        }
+    }
 }
 
 /// What a man's hand at a door comes to.
@@ -45,6 +69,8 @@ pub(super) enum HandDoes {
     Begins { man: usize },
     /// The leaf moves now.
     Moves { man: usize, door: Name, word: DoorWord },
+    /// One whom the story sent has done at his door, or given it up: he has his own duty again.
+    IsFree { man: usize },
 }
 
 pub(super) struct Doors {
@@ -85,7 +111,7 @@ impl Doors {
             let leaf = &mission.map.leaves[door.leaf(&mission.map)?];
             let row = DoorRow::new(u8::try_from(row).ok()?)?;
             let stands = tables.as_ref()?.door(row)?.leaf_line(door.starts_open);
-            Some((name.clone(), OfTheMission { row, at: leaf.middle(false), leaf: stands, is_open: door.starts_open }))
+            Some((name.clone(), OfTheMission { row, at: leaf.middle(false), point: mission.map.points[&door.at].position, leaf: stands, is_open: door.starts_open }))
         });
         let doors: BTreeMap<_, _> = doors.collect();
         let now = mission.doors.iter().map(|(name, door)| {
@@ -166,22 +192,40 @@ impl Doors {
         self.doors.iter().map(of_door).collect()
     }
 
-    /// This man is to open or shut the door with his own hands, as soon as he is at it.
-    pub(super) fn sends(&mut self, door: &Name, word: DoorWord, man: usize, time: u32) {
-        let is_at_it_already = self.hands.iter().any(|hand| hand.door == *door && hand.word == word);
-        if !is_at_it_already && self.doors.contains_key(door) {
-            self.hands.push(Hand { door: door.clone(), word, man, since: time, moves_at: None });
+    /// This man, who stands at the door, is to open or shut it, unless somebody is about to.
+    pub(super) fn asks(&mut self, door: &Name, word: DoorWord, man: usize, time: u32) {
+        let is_about_to_be_done = self.hands.iter().any(|hand| hand.door == *door && hand.word == word);
+        if !is_about_to_be_done {
+            self.takes_up(door, word, man, Errand::Asked, time);
         }
     }
 
+    /// The story sends this man to the door, to open or shut it with his own hands.
+    pub(super) fn sends(&mut self, door: &Name, word: DoorWord, man: usize, time: u32) {
+        self.hands.retain(|hand| hand.man != man && (hand.door != *door || hand.word != word));
+        self.takes_up(door, word, man, Errand::Sent, time);
+    }
+
+    fn takes_up(&mut self, door: &Name, word: DoorWord, man: usize, errand: Errand, time: u32) {
+        if self.doors.contains_key(door) {
+            self.hands.push(Hand { door: door.clone(), word, man, errand, since: time, moves_at: None });
+        }
+    }
+
+    /// Where a man whom the story sends to a door is to go.
+    pub(super) fn goes_to(&self, man: usize) -> Option<Position> {
+        let sent = self.hands.iter().find(|hand| hand.man == man && hand.errand == Errand::Sent)?;
+        Some(self.doors[&sent.door].point)
+    }
+
     /// What the hands do at this time; `feet`: where a man of the mission stands who lives; `mark_ms`: so long after he
-    /// takes the handle the leaf moves. One who is not at his door in the time that a shutting waits is let off.
+    /// takes the handle the leaf moves. One who is not at his door in the time that his errand lasts is let off.
     pub(super) fn hands(&mut self, time: u32, mark_ms: u32, feet: impl Fn(usize) -> Option<Position>) -> Vec<HandDoes> {
         let mut does = Vec::new();
         let doors = &self.doors;
         self.hands.retain_mut(|hand| {
             let Some(feet) = feet(hand.man) else { return false };
-            match hand.moves_at {
+            let goes_on = match hand.moves_at {
                 Some(at) if time >= at => {
                     does.push(HandDoes::Moves { man: hand.man, door: hand.door.clone(), word: hand.word });
                     false
@@ -192,8 +236,12 @@ impl Doors {
                     does.push(HandDoes::Begins { man: hand.man });
                     true
                 }
-                None => time.saturating_sub(hand.since) < Door::WAITS_MS,
+                None => time.saturating_sub(hand.since) < hand.errand.lasts_ms(),
+            };
+            if !goes_on && hand.errand == Errand::Sent {
+                does.push(HandDoes::IsFree { man: hand.man });
             }
+            goes_on
         });
         does
     }
