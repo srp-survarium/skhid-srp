@@ -35,23 +35,30 @@ enum Asks {
     Head,
     Character(Name),
     Talk(Name),
-    Stage(Name),
-    Chapter(Name),
+    /// What a stage or a chapter says of itself, beside its rules.
+    Layer(Layer),
     /// In some match that the mission offers a man of this group can hold it.
     Post { group: Name, post: Name },
     Rule {
-        stage: Name,
-        /// Where it begins in the file of its stage.
+        layer: Layer,
+        /// Where it begins in the file of its layer.
         line: u32,
     },
+}
+
+/// Where rules stand.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Layer {
+    Stage(Name),
+    Chapter(Name),
+    Track(Name),
 }
 
 /// The first thing that nobody here answers or does.
 pub(super) fn first_unmet(mission: &Mission) -> Option<Unmet> {
     in_head(mission)
         .or_else(|| in_cast(mission))
-        .or_else(|| in_chapters(mission))
-        .or_else(|| in_stages(mission))
+        .or_else(|| in_layers(mission))
         .or_else(|| in_talks(mission))
 }
 
@@ -81,8 +88,6 @@ fn in_talks(mission: &Mission) -> Option<Unmet> {
 fn in_head(mission: &Mission) -> Option<Unmet> {
     let word = if mission.head.restarts > 0 {
         "restarts"
-    } else if !mission.head.tracks.is_empty() {
-        "tracks"
     } else {
         return None;
     };
@@ -157,27 +162,22 @@ fn numbers_of_each(rows: impl Iterator<Item = impl Iterator<Item = i64>>) -> BTr
     first_numbers.chain([0]).collect()
 }
 
-/// What the stages of a folder share is not yet live in them.
-fn in_chapters(mission: &Mission) -> Option<Unmet> {
-    let name = mission.chapters.keys().next()?;
-    let asks = Asks::Chapter(name.clone());
-    Some(Unmet { asks, word: "chapter" })
-}
-
-fn in_stages(mission: &Mission) -> Option<Unmet> {
-    mission.stages.iter().find_map(|(name, stage)| {
-        let of_its_own = stage.corpses.map(|_| "corpses").or_else(|| stage.goal.as_ref()?.timer.as_ref().map(|_| "timer="));
-        if let Some(word) = of_its_own {
-            let asks = Asks::Stage(name.clone());
-            return Some(Unmet { asks, word });
+/// The chapters, the stages and the tracks, each with how long its dead lie and its rules.
+fn in_layers(mission: &Mission) -> Option<Unmet> {
+    let chapters = mission.chapters.iter();
+    let chapters = chapters.map(|(name, chapter)| (Layer::Chapter(name.clone()), chapter.corpses, &chapter.rules));
+    let stages = mission.stages.iter();
+    let stages = stages.map(|(name, stage)| (Layer::Stage(name.clone()), stage.corpses, &stage.rules));
+    let tracks = mission.tracks.iter();
+    let tracks = tracks.map(|(name, track)| (Layer::Track(name.clone()), None, &track.rules));
+    chapters.chain(stages).chain(tracks).find_map(|(layer, corpses, rules)| {
+        if corpses.is_some() {
+            return Some(Unmet { asks: Asks::Layer(layer), word: "corpses" });
         }
-        stage.rules.iter().find_map(|rule| {
+        rules.iter().find_map(|rule| {
             let word = in_rule(rule)?;
-            let (stage, line) = (name.clone(), rule.line);
-            Some(Unmet {
-                asks: Asks::Rule { stage, line },
-                word,
-            })
+            let asks = Asks::Rule { layer: layer.clone(), line: rule.line };
+            Some(Unmet { asks, word })
         })
     })
 }
@@ -269,14 +269,14 @@ fn in_step(step: &Step) -> Option<&'static str> {
         | Step::Timer { .. }
         | Step::Cancel(_)
         | Step::Objective { .. }
-        | Step::CutRadio(_) => return None,
+        | Step::CutRadio(_)
+        | Step::Track { .. } => return None,
     };
     match deed {
         Deed::Hint(_) | Deed::Say { .. } | Deed::Talk(_) | Deed::Bring { .. } => None,
         Deed::Wave { order, .. } => order.as_ref().and_then(in_order),
         Deed::Order { who: _, order } => in_order(order),
-        Deed::Release(_) => None,
-        Deed::EndFight => Some("end-fight"),
+        Deed::Release(_) | Deed::EndFight => None,
     }
 }
 
@@ -348,6 +348,16 @@ fn is_voted_on(mission: &Mission) -> bool {
     mission.head.humans.most > 1 && questions.any(|question| matches!(question, Question::Job(_)))
 }
 
+impl fmt::Display for Layer {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Layer::Stage(name) => write!(f, "stage '{name}'"),
+            Layer::Chapter(name) => write!(f, "chapter '{name}'"),
+            Layer::Track(name) => write!(f, "track '{name}'"),
+        }
+    }
+}
+
 impl fmt::Display for Unmet {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let Unmet { asks, word } = self;
@@ -355,14 +365,11 @@ impl fmt::Display for Unmet {
             Asks::Head => write!(f, "its head asks for `{word}`")?,
             Asks::Character(name) => write!(f, "its character '{name}' asks for `{word}`")?,
             Asks::Talk(name) => write!(f, "its talk '{name}' asks for `{word}`")?,
-            Asks::Stage(name) => write!(f, "its stage '{name}' asks for `{word}`")?,
-            Asks::Chapter(name) => write!(f, "its chapter '{name}' is a `{word}`")?,
+            Asks::Layer(layer) => write!(f, "its {layer} asks for `{word}`")?,
             Asks::Post { group, post } => {
                 write!(f, "its group '{group}' holds the post '{post}', which is `{word}`")?
             }
-            Asks::Rule { stage, line } => {
-                write!(f, "its stage '{stage}' asks for `{word}` at line {line}")?
-            }
+            Asks::Rule { layer, line } => write!(f, "its {layer} asks for `{word}` at line {line}")?,
         }
         f.write_str(", and this server has nobody for it yet")
     }
@@ -376,7 +383,7 @@ mod tests {
     use mission::cast::People;
     use mission::kept_mission;
 
-    use mission_run::meadow::{self, Bell, name};
+    use mission_run::meadow::{self, Bell, Chapter, name};
     use super::*;
 
     /// A mission whose one stage has this rule before those that ring the bell and win.
@@ -416,6 +423,43 @@ mod tests {
         let rule = "on enter=orchard if=\"counted(villagers) > 0\" {\n        add rung 1\n    }";
         let why = "its stage 'ring' asks for `counted` at line 3, and this server has nobody for it yet";
         assert_eq!(told(&with(rule)).as_deref(), Some(why));
+    }
+
+    /// A chapter is looked through as a stage is: its goal's clock and its end of the fight are played, `corpses` is not.
+    #[test]
+    fn a_chapters_lines_are_looked_at_as_a_stages_are() {
+        let told_of = |more: &str| {
+            let lines = format!("\n    goal ring_it{more}");
+            let bell = Bell {
+                tasks: "objective ring_it order=1 {\n    goal \"Ring the bell.\"\n}",
+                stages: &[("ring", "\n    on enter=bank {\n        win\n    }")],
+                chapter: Some(Chapter { name: "tower", lines: &lines, stages: &["ring"] }),
+                ..Bell::default()
+            };
+            told(&bell.compiled())
+        };
+        assert_eq!(told_of(" timer=dusk\n    on entered {\n        end-fight\n    }"), None);
+        let why = |asks| Some(format!("its chapter 'tower' asks for {asks}, and this server has nobody for it yet"));
+        assert_eq!(told_of("\n    corpses fade=20"), why("`corpses`"));
+        let counts = "\n    on enter=orchard if=\"counted(villagers) > 0\" {\n        fail \"No.\"\n    }";
+        assert_eq!(told_of(counts), why("`counted` at line 4"));
+    }
+
+    #[test]
+    fn a_tracks_lines_are_looked_at_as_a_stages_are() {
+        let told_of = |track: &str| {
+            let bell = Bell {
+                head: "tracks side",
+                stages: &[("ring", "\n    on enter=bank {\n        win\n    }")],
+                tracks: &[("side", track)],
+                ..Bell::default()
+            };
+            told(&bell.compiled())
+        };
+        assert_eq!(told_of("\n    on killed=baker {\n        track side off\n    }"), None);
+        let counts = "\n    on enter=orchard if=\"counted(villagers) > 0\" {\n        fail \"No.\"\n    }";
+        let why = "its track 'side' asks for `counted` at line 3, and this server has nobody for it yet";
+        assert_eq!(told_of(counts).as_deref(), Some(why));
     }
 
     #[test]

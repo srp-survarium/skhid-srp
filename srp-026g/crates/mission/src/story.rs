@@ -7,8 +7,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::condition::{Condition, Quantity};
 use crate::names::{Asks, NameKind, all};
-use crate::words::{How, HumanEvent, TaskVerb};
-use crate::{Arrival, Metres, Name, Played, Seconds, Speaker, Spot, Text, Whereabouts, Who};
+use crate::words::{How, HumanEvent, OnOff, TaskVerb};
+use crate::{Arrival, Metres, Mission, Name, Played, Seconds, Speaker, Spot, Text, Whereabouts, Who};
 
 /// Something that is asked of the players.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -59,6 +59,14 @@ pub struct Chapter {
     pub rules: Vec<Rule>,
 }
 
+/// A side track: rules that run beside the main line from the moment it is switched on until it is switched off,
+/// over every change of the stage.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Track {
+    /// From top to bottom, as they are asked.
+    pub rules: Vec<Rule>,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Goal {
     pub objective: Name,
@@ -66,6 +74,20 @@ pub struct Goal {
     pub marker: Option<Whereabouts>,
     /// The clock that is shown with it.
     pub timer: Option<Name>,
+}
+
+impl Mission {
+    /// What the stage shares with the others of its folder, if the folder shares anything.
+    pub fn chapter_of(&self, stage: &Name) -> Option<&Chapter> {
+        let chapter = self.stages[stage].chapter.as_ref();
+        chapter.map(|chapter| &self.chapters[chapter])
+    }
+
+    /// The goal while this stage is the present one: the stage's own, else its chapter's.
+    pub fn goal_in(&self, stage: &Name) -> Option<&Goal> {
+        let own = self.stages[stage].goal.as_ref();
+        own.or_else(|| self.chapter_of(stage)?.goal.as_ref())
+    }
 }
 
 /// On this event, if this holds, these steps.
@@ -112,7 +134,11 @@ impl Event {
     pub fn lasts(&self) -> bool {
         match self {
             Event::Happening(
-                Happening::Enter(_) | Happening::Done(_) | Happening::Arrived { .. } | Happening::Destroyed(_),
+                Happening::Enter(_)
+                | Happening::Done(_)
+                | Happening::Arrived { .. }
+                | Happening::Destroyed(_)
+                | Happening::Killed(_),
             ) => true,
             Event::Entered
             | Event::Timer(_)
@@ -147,6 +173,8 @@ pub enum Happening {
     Mended(Name),
     /// The target has lost its last life.
     Destroyed(Name),
+    /// A man of them has died: a character, or any member of a group.
+    Killed(Who),
 }
 
 /// Everything but a [`Deed`] is done by the story itself.
@@ -186,6 +214,11 @@ pub enum Step {
     Checkpoint {
         name: Name,
         group: Name,
+    },
+    /// Switches this side track on or off.
+    Track {
+        track: Name,
+        to: OnOff,
     },
     Deed(Deed),
     /// The steps of `then` if this holds as the story comes to them, and otherwise the others.
@@ -309,6 +342,13 @@ impl Asks for Chapter {
     }
 }
 
+impl Asks for Track {
+    fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
+        let Track { rules } = self;
+        rules.asks(each);
+    }
+}
+
 impl Asks for Goal {
     fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
         // A clock's name is asked for by nobody: it is there while it runs.
@@ -364,6 +404,7 @@ impl Asks for Happening {
             Happening::Damaged(target) | Happening::Mended(target) | Happening::Destroyed(target) => {
                 each(NameKind::Target, target);
             }
+            Happening::Killed(who) => who.asks(each),
         }
     }
 }
@@ -412,6 +453,7 @@ impl Asks for Step {
             Step::CutRadio(site) => each(NameKind::Site, site),
             Step::Encounter(encounter) => each(NameKind::Encounter, encounter),
             Step::Checkpoint { name: _, group } => each(NameKind::RespawnGroup, group),
+            Step::Track { track, to: _ } => each(NameKind::Track, track),
             Step::Fail(why) => why.asks(each),
             Step::Deed(deed) => deed.asks(each),
             Step::If {

@@ -13,6 +13,8 @@ pub(super) enum Line<'a> {
     /// The present goal: the task's number in the mission, its pin and its line.
     Goal {
         task: usize,
+        /// So many seconds are left on the clock that the goal shows, and it runs.
+        left: Option<u64>,
         pin: Pin,
         text: String,
     },
@@ -74,7 +76,7 @@ pub(super) enum Prompt {
 }
 
 /// Where a goal's pin stands.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq)]
 pub(super) enum Pin {
     Nowhere,
     At(Position),
@@ -104,8 +106,14 @@ pub(super) enum Heard {
 impl fmt::Display for Line<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            // No goal has a clock of its own yet.
-            Line::Goal { task, pin, text } => write!(f, "G {task} - {pin}|{text}"),
+            Line::Goal { task, left, pin, text } => {
+                write!(f, "G {task} ")?;
+                match left {
+                    Some(left) => write!(f, "{left}")?,
+                    None => f.write_str("-")?,
+                }
+                write!(f, " {pin}|{text}")
+            }
             Line::NoGoal => f.write_str("G 0 - -|"),
             Line::Task(Listed { number, facts, asks }) => {
                 let state = match facts.state {

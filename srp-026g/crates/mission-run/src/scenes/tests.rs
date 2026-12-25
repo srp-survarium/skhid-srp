@@ -153,6 +153,7 @@ fn scene_without<T>(at: Duration, metres: f64, is_dead: bool, does: impl FnOnce(
                 .collect(),
             down: BTreeMap::new(),
             dead: is_dead.then_some(PLAYER).into_iter().collect(),
+            dead_men: Default::default(),
             characters: BTreeMap::new(),
             friends: BTreeMap::new(),
             has_seen: Vec::new(),

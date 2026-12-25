@@ -62,12 +62,6 @@ fn a_file_of_a_kind_that_nothing_plays_yet_is_told_line_by_line() {
             vec!["remark"],
         ),
         (
-            "tracks/jars",
-            "track jars {\n}",
-            Some("track jars on"),
-            vec!["track"],
-        ),
-        (
             "scenes/talk",
             "scene talk {\n}",
             Some("play talk"),

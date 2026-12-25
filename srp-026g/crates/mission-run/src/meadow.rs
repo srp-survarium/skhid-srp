@@ -40,6 +40,7 @@ look villager faction=loners role=camper wears=\"Pack-01\"
 project \"valley/day\"
 point tree x=0 y=0 z=0
 point bridge x=5 y=0 z=0
+point far_shed x=500 y=0 z=0
 respawn-group meadow_start {
     tree
 }
@@ -50,6 +51,7 @@ respawn-group meadow_start {
         "map \"meadow\"
 area bank circle at=bridge r=5
 area orchard circle at=tree r=5
+area shed circle at=far_shed r=5
 ",
     ),
     (
@@ -95,7 +97,17 @@ pub struct Bell<'a> {
     /// Lines of `things.kdl`.
     pub things: &'a str,
     pub stages: &'a [(&'a str, &'a str)],
+    /// Side tracks, each a name and the lines of its block. The head says which run from the start.
+    pub tracks: &'a [(&'a str, &'a str)],
     pub talk: Option<(&'a str, &'a str)>,
+    pub chapter: Option<Chapter<'a>>,
+}
+
+/// A folder of stages: its name, the lines of its `chapter.kdl`, and which of the mission's stages are in it.
+pub struct Chapter<'a> {
+    pub name: &'a str,
+    pub lines: &'a str,
+    pub stages: &'a [&'a str],
 }
 
 impl Bell<'_> {
@@ -114,7 +126,16 @@ impl Bell<'_> {
         }
         for (name, lines) in self.stages {
             let stage = format!("stage {name} {{{lines}\n}}");
-            write(&format!("bell/stages/{name}.kdl"), &stage);
+            let folder = self.chapter.as_ref().filter(|chapter| chapter.stages.contains(name));
+            let folder = folder.map(|chapter| format!("{}/", chapter.name)).unwrap_or_default();
+            write(&format!("bell/stages/{folder}{name}.kdl"), &stage);
+        }
+        for (name, lines) in self.tracks {
+            write(&format!("bell/tracks/{name}.kdl"), &format!("track {name} {{{lines}\n}}"));
+        }
+        if let Some(Chapter { name, lines, .. }) = &self.chapter {
+            let chapter = format!("chapter {name} {{{lines}\n}}");
+            write(&format!("bell/stages/{name}/chapter.kdl"), &chapter);
         }
         if let Some((name, lines)) = self.talk {
             let talk = format!("talk {name} with=baker {{{lines}\n}}");
@@ -196,6 +217,7 @@ impl World for Meadow {
             Happening::Enter(area) => self.inside.contains(area),
             Happening::Done(played) => self.ended.contains(played),
             Happening::Arrived { .. } | Happening::Destroyed(_) => false,
+            Happening::Killed(_) => panic!("the story asks by the reading"),
             Happening::Use { .. } | Happening::Seen(_) | Happening::Human(_) | Happening::Damaged(_) | Happening::Mended(_) => {
                 panic!("{happening:?} does not last")
             }

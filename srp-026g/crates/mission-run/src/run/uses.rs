@@ -5,7 +5,7 @@ use std::time::Duration;
 use mission::story::{Event, Happening};
 use mission::{Name, Seconds, Spot, Text};
 
-use super::{Run, World};
+use super::{Run, World, live};
 
 /// A use of this spot, held for so long, fires a rule now.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -28,17 +28,16 @@ impl Run {
         }
         let asked = self.asked(world);
         let mut uses: Vec<Use> = Vec::new();
-        let rules = &self.mission.stages[&self.state.stage].rules;
-        for (place, rule) in rules.iter().enumerate() {
-            let Event::Happening(Happening::Use { spot, hold }) = &rule.on else {
+        for live in live::rules(&self.mission, &self.state.stage, &self.state.tracks) {
+            let Event::Happening(Happening::Use { spot, hold }) = &live.rule.on else {
                 continue;
             };
             let is_known = uses.iter().any(|one| (one.spot, one.hold) == (spot, *hold));
-            if !is_known && asked.may_fire(place, rule, at) {
+            if !is_known && asked.may_fire(&live, at) {
                 uses.push(Use {
                     spot,
                     hold: *hold,
-                    prompt: rule.prompt.as_ref(),
+                    prompt: live.rule.prompt.as_ref(),
                     mends: None,
                 });
             }

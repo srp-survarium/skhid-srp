@@ -4,7 +4,7 @@ use std::fmt;
 use std::time::Duration;
 
 use mission::Name;
-use mission::words::HumanEvent;
+use mission::words::{HumanEvent, OnOff, Word};
 
 use super::{End, Loss, Task};
 
@@ -21,9 +21,16 @@ pub enum Noted {
     Stage(Name),
     /// The round had changed the stage too often already, so this one did not begin.
     NotEntered(Name),
-    /// The rule at this line of the stage's file has fired.
+    /// A side track is switched on and begins, or is switched off.
+    Track {
+        track: Name,
+        to: OnOff,
+    },
+    /// Tracks had begun too often in the round already, so this one did not.
+    NotBegun(Name),
+    /// The rule at this line of the file of the stage, chapter or track `within` has fired.
     Fired {
-        stage: Name,
+        within: Name,
         line: u32,
         cause: Cause,
     },
@@ -71,18 +78,20 @@ impl fmt::Display for Noted {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Noted::Stage(stage) => write!(f, "stage {stage}"),
+            Noted::Track { track, to } => write!(f, "    track {track} {}", to.written()),
+            Noted::NotBegun(track) => write!(f, "    track {track} not begun: tracks switch each other for ever"),
             Noted::NotEntered(stage) => {
                 write!(
                     f,
                     "stage {stage} does not begin: too many changes in one round"
                 )
             }
-            Noted::Fired { stage, line, cause } => {
+            Noted::Fired { within, line, cause } => {
                 let why = match cause {
                     Cause::Came => "",
                     Cause::AlreadySo => ", already so",
                 };
-                write!(f, "  rule {stage}:{line}{why}")
+                write!(f, "  rule {within}:{line}{why}")
             }
             Noted::Fact { fact, value } => write!(f, "    {fact} = {value}"),
             Noted::Task { objective, task } => {

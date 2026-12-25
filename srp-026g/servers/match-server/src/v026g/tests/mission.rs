@@ -1386,6 +1386,15 @@ fn the_storys_end_ends_the_match_with_its_verdict() {
     }
 }
 
+/// The games stop all harm and the time of whoever lies by this; the mission goes on.
+#[test]
+fn the_storys_end_of_the_fight_reaches_the_games() {
+    let mut bench = bench_at_the_bridge(vec![at_the_bridge(vec![Step::Deed(Deed::EndFight)])]);
+    assert!(bench.until(5_000, |bench| bench.clients[0].sim.mission_at(bench.clock()).fight_over()));
+    assert_eq!(verdict(&bench), None);
+    bench.assert_no_faults();
+}
+
 /// The line to the only game carries nothing when the end is told. The game has it all the same before the match is over.
 #[test]
 fn an_end_that_comes_late_is_still_shown_in_time() {

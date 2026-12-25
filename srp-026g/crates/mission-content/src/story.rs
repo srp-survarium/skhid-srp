@@ -6,9 +6,9 @@ pub(crate) mod tests;
 use std::collections::BTreeMap;
 
 use mission::story::{
-    Chapter, Deed, Event, Fires, Goal, Happening, Led, Objective, Order, Rule, Stage, Step, Tally,
+    Chapter, Deed, Event, Fires, Goal, Happening, Led, Objective, Order, Rule, Stage, Step, Tally, Track,
 };
-use mission::{Name, Seconds, Speaker, Spot, Text};
+use mission::{Company, Name, Seconds, Speaker, Spot, Text, Who};
 
 use crate::condition::Written;
 use crate::definitions::Definitions;
@@ -81,13 +81,28 @@ pub(crate) fn stages(
     stages.into_iter().collect()
 }
 
+pub(crate) fn tracks(definitions: &mut Definitions) -> BTreeMap<Name, Track> {
+    definitions.told("track-file", "track", |reader, line| {
+        let block = line.block();
+        // A track's own goal would be a second present task beside the stage's: no panel shows one.
+        reader.not_yet_lines(block, &["goal", "corpses", "leash"]);
+        Track {
+            rules: rules(reader, block),
+        }
+    })
+}
+
 /// What a stage holds, and a chapter for its stages: the goal, how long the dead lie and the rules.
 fn lasting(reader: &mut Reader, block: Lines) -> (Option<Goal>, Option<Seconds>, Vec<Rule>) {
     reader.not_yet_lines(block, &["leash"]);
     let goal = block.at_most_once("goal").map(|line| goal(reader, line));
     let corpses = block.at_most_once("corpses").map(|line| line.one("fade"));
+    (goal, corpses, rules(reader, block))
+}
+
+fn rules(reader: &mut Reader, block: Lines) -> Vec<Rule> {
     let rules = block.all("on").filter_map(|line| rule(reader, line));
-    (goal, corpses, rules.collect())
+    rules.collect()
 }
 
 fn goal(reader: &mut Reader, line: Given) -> Goal {
@@ -169,12 +184,21 @@ fn event(reader: &mut Reader, line: Given) -> Option<Event> {
         EventKind::Damaged => Event::Happening(Happening::Damaged(line.one("damaged"))),
         EventKind::Mended => Event::Happening(Happening::Mended(line.one("mended"))),
         EventKind::Destroyed => Event::Happening(Happening::Destroyed(line.one("destroyed"))),
+        EventKind::Killed => {
+            let who = reader.one(line, "killed");
+            // The match tells of the deaths of characters and of group members.
+            if !matches!(who, Who::Character(_) | Who::Company(Company::Group(_))) {
+                let form = Unfit::NotYet("on killed=<humans or a side>".to_owned());
+                reader.fault(Fault::new(line.node.line, form));
+                return None;
+            }
+            Event::Happening(Happening::Killed(who))
+        }
         EventKind::Leave
         | EventKind::Stay
         | EventKind::Shot
         | EventKind::Grenade
         | EventKind::Look
-        | EventKind::Killed
         | EventKind::Missing
         | EventKind::BodyFound
         | EventKind::Taken
@@ -265,6 +289,10 @@ fn step(reader: &mut Reader, line: Given) -> Option<Step> {
             who: reader.one(line, "w"),
             order: order(reader, line)?,
         }),
+        StepKind::Track => Step::Track {
+            track: line.one("id"),
+            to: line.one("state"),
+        },
         StepKind::CutRadio => Step::CutRadio(line.one("s")),
         StepKind::Encounter => Step::Encounter(line.one("id")),
         StepKind::Checkpoint => Step::Checkpoint {
@@ -276,6 +304,7 @@ fn step(reader: &mut Reader, line: Given) -> Option<Step> {
         // Read with the "if" before them, in [`steps`].
         StepKind::If | StepKind::Else => return None,
         StepKind::Track
+        | StepKind::Checkpoint
         | StepKind::Do
         | StepKind::Marker
         | StepKind::Unmark

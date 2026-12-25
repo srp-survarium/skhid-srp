@@ -1,4 +1,4 @@
-//! The story of a mission as it runs: its present stage, what the rules of it have fired, the facts, clocks and tasks.
+//! The story of a mission as it runs: its present stage, what the live rules have fired, the facts, clocks and tasks.
 //!
 //! The story knows no body and no map. What happens in the match comes to it as [`Happening`]s, what a condition asks of
 //! the match it asks the [`World`], and what others are to do for it goes back to them as [`Deed`]s. Nothing in it is left
@@ -15,10 +15,22 @@
 //! **The next stage** begins in the same round, when all rules of the event that led to it are done. First come its rules on
 //! `entered`; then those that wait for what is already so, as if it had just come. What is left of the round goes to the
 //! rules of the new stage; what the old one has seen does not come again.
+//!
+//! **A chapter** is what the stages of its folder share. Its rules are live in each of them and asked before theirs. From
+//! stage to stage of it, what it has fired and its clocks stay; it is entered once.
+//!
+//! **A side track** runs beside the stages from when it is switched on until it is switched off; its rules are asked
+//! after the stage's. One that is switched on begins when the rules of that event, and the stage they lead to, are done.
+//! One that is switched off is gone at once, with its clocks and with what it has fired.
 
 #![forbid(unsafe_code)]
 
+#[cfg(test)]
+mod chapter_tests;
+#[cfg(test)]
+mod track_tests;
 mod conditions;
+mod live;
 mod round;
 mod state;
 #[cfg(test)]
@@ -65,6 +77,7 @@ impl Run {
         let state = State {
             time: Duration::ZERO,
             stage: first.clone(),
+            tracks: Vec::new(),
             facts: facts.map(|fact| (fact.name.clone(), fact.start)).collect(),
             tasks: tasks.map(|task| (task.clone(), Task::Hidden)).collect(),
             why_failed: BTreeMap::new(),
@@ -78,6 +91,9 @@ impl Run {
             asked: BTreeMap::new(),
             talked: BTreeSet::new(),
             restarts_used: 0,
+            fight_over: false,
+            waiting: Vec::new(),
+            goes_on: None,
         };
         let mendable = mission.targets.iter().filter(|(_, target)| target.mend.is_some());
         let mended_at = mendable.map(|(name, target)| (name.clone(), Spot::Point(target.at.clone()))).collect();

@@ -119,7 +119,7 @@ impl InPlay {
 
     pub fn keep(&self) -> Kept {
         let state = self.run.state();
-        self.kept_with(state.as_kept(state.time))
+        self.kept_with(state.as_kept(state.time, None))
     }
 
     /// What is kept beside this state of the story.

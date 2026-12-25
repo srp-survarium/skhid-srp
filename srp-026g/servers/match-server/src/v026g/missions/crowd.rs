@@ -1,5 +1,7 @@
 //! Who lives and who is where, as a mission's conditions ask of it.
 
+use std::collections::BTreeSet;
+
 use mission::cast::Man;
 use mission::condition::Reading;
 use mission::map::Position;
@@ -60,6 +62,13 @@ impl Crowd<'_> {
             | Reading::Thrown(_) => return None,
         };
         Some(count as f64)
+    }
+
+    /// The mission's people who are dead, by their places among them.
+    pub fn dead_men(&self) -> BTreeSet<usize> {
+        let men = self.men.iter().enumerate();
+        let dead = men.filter(|(_, man)| man.presence == Presence::Dead);
+        dead.map(|(place, _)| place).collect()
     }
 
     fn count_of(&self, company: &Company, counted: &[Presence]) -> usize {
@@ -244,6 +253,7 @@ mod tests {
         crowd.men[3].presence = Presence::Dead;
         crowd.men[4].presence = Presence::Dead;
         crowd.players[1].presence = Presence::Dead;
+        assert_eq!(crowd.dead_men(), [3, 4].into(), "the mission's people alone");
         let killed = |who| number(&crowd, Reading::Killed(who));
         assert_eq!(killed(Who::Character(name("weaver"))), 1.0);
         assert_eq!(killed(Who::Character(name("baker"))), 0.0);

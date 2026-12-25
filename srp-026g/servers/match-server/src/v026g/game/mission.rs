@@ -646,6 +646,23 @@ impl Game {
         }
     }
 
+    /// The story has ended the fight. The games let nobody come to harm from now on and stop the time of whoever lies, no
+    /// wave that is still to come does, and the mission's people fight nobody.
+    pub(super) fn end_fight(&mut self, now: Instant) {
+        self.with_people(|game, people| {
+            game.command(people, Command::FightEnded, now);
+            let men = people.mission.cast.men();
+            for (man, member) in men.iter().enumerate() {
+                if member.wave.is_some() {
+                    people.standing.bodies.call_off(man);
+                }
+            }
+            if let Some(walkers) = game.walkers.as_mut() {
+                walkers.bots.end_the_fight();
+            }
+        });
+    }
+
     /// A player tells a friend to wait where he is, or to come along, at this time of the story.
     pub(super) fn tell_a_friend(&mut self, told: &ToldAFriend, at: StoryTime) {
         let ToldAFriend { by, friend, word } = told;

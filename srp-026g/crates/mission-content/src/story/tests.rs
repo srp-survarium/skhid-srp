@@ -360,8 +360,8 @@ fn what_is_not_compiled_yet_is_told_with_its_line() {
     for (old, new, told) in [
         (
             "    on seen=villagers {",
-            "    on killed=villagers {",
-            vec![(29, "killed")],
+            "    on missing=villagers {",
+            vec![(29, "missing")],
         ),
         (
             "follow humans",
@@ -519,6 +519,7 @@ fn an_event_lasts_as_the_lists_say() {
         Event::Happening(Happening::Damaged(_)) => "damaged",
         Event::Happening(Happening::Mended(_)) => "mended",
         Event::Happening(Happening::Destroyed(_)) => "destroyed",
+        Event::Happening(Happening::Killed(_)) => "killed",
     };
     let schema = include_str!("../../schema.txt").lines();
     let rows = schema.map(|row| row.split('|').map(str::trim).collect::<Vec<_>>());

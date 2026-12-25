@@ -164,6 +164,11 @@ words! {
         Carried = "carried", Hand = "hand", Find = "find",
     }
 
+    /// Whether something is started or ended.
+    OnOff in "on-off" {
+        On = "on", Off = "off",
+    }
+
     /// What happens to a task.
     TaskVerb in "objective-verb" {
         Show = "show", Done = "done", Failed = "failed",

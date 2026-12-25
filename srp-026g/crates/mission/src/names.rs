@@ -224,6 +224,7 @@ impl Mission {
             objectives,
             stages,
             chapters,
+            tracks,
             talks,
             encounters,
             trials: _,
@@ -278,6 +279,7 @@ impl Mission {
             (NameKind::Talk, keys(talks)),
             (NameKind::Target, keys(targets)),
             (NameKind::Topic, topics.collect()),
+            (NameKind::Track, keys(tracks)),
             (NameKind::Trap, keys(traps)),
             (
                 NameKind::Variant,
@@ -306,6 +308,7 @@ impl Asks for Mission {
             objectives,
             stages,
             chapters,
+            tracks,
             talks,
             encounters,
             trials,
@@ -320,6 +323,7 @@ impl Asks for Mission {
         objectives.asks(each);
         stages.asks(each);
         chapters.asks(each);
+        tracks.asks(each);
         talks.asks(each);
         encounters.asks(each);
         trials.asks(each);

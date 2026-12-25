@@ -184,6 +184,15 @@ impl Bodies {
         is_out
     }
 
+    /// Whoever is still to come with a wave or by the story's word never comes. One whom the games have been told to let
+    /// in comes all the same.
+    pub fn call_off(&mut self, man: usize) {
+        let member = &mut self.0[man];
+        if matches!(member.state, State::Sent { .. } | State::Looks { .. }) {
+            member.state = State::NeverCame;
+        }
+    }
+
     /// Whoever was sent for this time or an earlier one looks for an entry from now on.
     pub fn waves_come(&mut self, now: StoryTime) {
         for member in &mut self.0 {
@@ -792,6 +801,18 @@ mod tests {
         assert_eq!(play.round(), NOBODY, "the bridge is taken and the log seen");
         play.hear(1);
         assert_eq!(play.round(), [at(0, "room")]);
+    }
+
+    #[test]
+    fn a_wave_that_is_called_off_never_comes() {
+        let mut play = Play::begin();
+        let from = vec![name("log")];
+        let due = StoryTime(play.now + 5_000);
+        play.bodies.send(0, &Wave { from, entry_wait: 20_000 }, due);
+        play.bodies.call_off(0);
+        play.bodies.waves_come(due);
+        assert_eq!(play.round(), NOBODY);
+        assert_eq!(play.bodies.presence(0), Presence::NeverCame);
     }
 
     #[test]

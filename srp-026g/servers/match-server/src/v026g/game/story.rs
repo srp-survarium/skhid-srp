@@ -269,7 +269,7 @@ impl Game {
         }
         let at = story.clock.at(self.clock(now));
         words.iter().for_each(|told| self.tell_a_friend(told, at));
-        deeds.iter().for_each(|deed| self.do_deed(&story.mission, deed, at));
+        deeds.iter().for_each(|deed| self.do_deed(&story.mission, deed, at, now));
         if let Some(end) = end {
             // Those who are here are shown the mission as it stands at its verdict.
             for (place, spoke) in self.panels_that_spoke() {
@@ -284,15 +284,14 @@ impl Game {
         }
     }
 
-    /// `at`: the story's time.
-    fn do_deed(&mut self, mission: &Mission, deed: &Deed, at: StoryTime) {
+    /// `at`: the story's time; `now`: the server's, at which the games are told what is commanded.
+    fn do_deed(&mut self, mission: &Mission, deed: &Deed, at: StoryTime, now: Instant) {
         match deed {
             // The panels have been told, and the talk is the story's own.
             Deed::Hint(_) | Deed::Say { .. } | Deed::Talk(_) => {}
             Deed::Order { who, order } => self.order(&mission.cast.of(who), Some(order)),
             Deed::Release(who) => self.order(&mission.cast.of(who), None),
-            // No mission that ends the fight is offered yet ([`crate::v026g::missions::unmet`]).
-            Deed::EndFight => log::error!("Match {:#x}: the story ends the fight, which no match does yet", self.id),
+            Deed::EndFight => self.end_fight(now),
             Deed::Bring { who, at: arrival } => {
                 if let Some(people) = self.own.people_mut() {
                     people.bring(&mission.cast.of(who), arrival.as_ref(), at);
