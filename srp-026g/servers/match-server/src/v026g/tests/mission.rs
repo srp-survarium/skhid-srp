@@ -483,8 +483,8 @@ fn a_man_of_a_mission_keeps_to_his_place() {
     show(&mut bench, 0, None);
     let bridge = kept.map.points[&name("bridge")].position;
     let away = |metres: f64| Position { x: bridge.x - metres, ..bridge };
-    assert!(!walks_when_shown_at(&mut bench, 2, away(0.0)));
-    assert!(walks_when_shown_at(&mut bench, 2, away(8.0)));
+    assert!(stands_when_shown_at(&mut bench, 2, away(0.0)));
+    assert!(sets_off_when_shown_at(&mut bench, 2, away(8.0)));
     bench.assert_no_faults();
 }
 
@@ -516,13 +516,26 @@ fn a_man_gets_no_spot_on_a_trap_that_does_not_spare_him() {
     assert!(!is_in_reach(spot, other) && other.distance(bridge) >= APART, "{other:?} after {spot:?}");
 }
 
-/// Whether the body at this place walks when the game of player 0 shows it here for a while.
-fn walks_when_shown_at(bench: &mut Bench, place: u8, at: Position) -> bool {
-    show(bench, place.into(), Some([at.x, at.y, at.z].map(|metres| metres as f32)));
+/// Whether the man at this place stands where the game of player 0 shows his body: once he has had 5 s to come to rest, he presses no
+/// key to walk for as long again.
+fn stands_when_shown_at(bench: &mut Bench, place: u8, at: Position) -> bool {
+    show_at(bench, place, at);
     bench.run(5_000);
     let before = bench.clients[0].relays_of(place).len();
     bench.run(5_000);
-    walks_since(bench, place, before)
+    !walks_since(bench, place, before)
+}
+
+/// Whether he sets off from there within 10 s. The game shows his body where it was all the while, so he soon takes himself for stuck and
+/// may stand again: he has set off all the same.
+fn sets_off_when_shown_at(bench: &mut Bench, place: u8, at: Position) -> bool {
+    show_at(bench, place, at);
+    let before = bench.clients[0].relays_of(place).len();
+    bench.until(10_000, |bench| walks_since(bench, place, before))
+}
+
+fn show_at(bench: &mut Bench, place: u8, at: Position) {
+    show(bench, place.into(), Some([at.x, at.y, at.z].map(|metres| metres as f32)));
 }
 
 /// Whether the body at this place has pressed a key to walk since so many of its inputs.
@@ -555,8 +568,8 @@ fn a_man_whom_a_player_would_see_come_comes_in_elsewhere_and_walks_to_his_place(
     let came_in_at = life(&bench, 0, baker).expect("his life").point;
     assert_ne!(Some(usize::from(came_in_at.get())), row_of_the_log);
     // At his place first: a body that is shown still while he walks is reckoned ahead of where it is, and he never comes to stand.
-    assert!(!walks_when_shown_at(&mut bench, baker, log));
-    assert!(walks_when_shown_at(&mut bench, baker, room));
+    assert!(stands_when_shown_at(&mut bench, baker, log));
+    assert!(sets_off_when_shown_at(&mut bench, baker, room));
     bench.assert_no_faults();
 }
 
@@ -1272,12 +1285,12 @@ fn a_man_goes_with_the_players_as_long_as_the_story_orders_it() {
     let at_his_post = Position { x, y, z };
     show(&mut bench, 0, Some(far));
     assert!(bench.until(3_000, |bench| bench.clients[0].entered().contains(&weaver) && plays(bench)));
-    assert!(!walks_when_shown_at(&mut bench, weaver, at_his_post));
+    assert!(stands_when_shown_at(&mut bench, weaver, at_his_post));
 
     show(&mut bench, 0, Some(bridge()));
     bench.run(5_000);
     show(&mut bench, 0, Some(far));
-    assert!(walks_when_shown_at(&mut bench, weaver, at_his_post));
+    assert!(sets_off_when_shown_at(&mut bench, weaver, at_his_post));
 
     // Before the player, who looks at him, and not so near that he steps aside.
     let [x, y, z] = far;
@@ -1285,7 +1298,7 @@ fn a_man_goes_with_the_players_as_long_as_the_story_orders_it() {
     bench.run(5_000);
     uses_what_he_looks_at(&mut bench.clients[0]);
     bench.run(1_000);
-    assert!(!walks_when_shown_at(&mut bench, weaver, at_his_post));
+    assert!(stands_when_shown_at(&mut bench, weaver, at_his_post));
     bench.assert_no_faults();
 }
 
@@ -1306,11 +1319,11 @@ fn a_man_goes_a_route_before_the_players_and_the_story_hears_that_he_has_come() 
     let weaver = 2;
     show(&mut bench, 0, Some([-20.0, 0.0, 20.0]));
     assert!(bench.until(3_000, |bench| bench.clients[0].entered().contains(&weaver) && plays(bench)));
-    assert!(!walks_when_shown_at(&mut bench, weaver, bridge_at));
+    assert!(stands_when_shown_at(&mut bench, weaver, bridge_at));
 
     let [x, y, z] = bridge();
     show(&mut bench, 0, Some([x, y, z - 2.0]));
-    assert!(walks_when_shown_at(&mut bench, weaver, bridge_at));
+    assert!(sets_off_when_shown_at(&mut bench, weaver, bridge_at));
     assert_eq!(verdict(&bench), None);
     show(&mut bench, weaver.into(), Some([room.x, room.y, room.z].map(|metres| metres as f32)));
     assert!(bench.until(5_000, |bench| verdict(bench) == Some(Verdict::Won)));
@@ -1366,9 +1379,14 @@ impl WithAFriend {
         show(&mut self.bench, 0, Some([-20.0, 0.0, 20.0]));
     }
 
-    fn does_he_walk(&mut self) -> bool {
+    fn stands(&mut self) -> bool {
         let [x, y, z] = bridge().map(f64::from);
-        walks_when_shown_at(&mut self.bench, self.weaver, Position { x, y, z })
+        stands_when_shown_at(&mut self.bench, self.weaver, Position { x, y, z })
+    }
+
+    fn sets_off(&mut self) -> bool {
+        let [x, y, z] = bridge().map(f64::from);
+        sets_off_when_shown_at(&mut self.bench, self.weaver, Position { x, y, z })
     }
 }
 
@@ -1377,9 +1395,9 @@ impl WithAFriend {
 fn a_man_who_goes_with_the_players_waits_when_a_player_tells_him_to_and_comes_when_he_is_told() {
     let mut with_him = WithAFriend::at_the_bridge();
     with_him.tells_him("U wait -|");
-    assert!(!with_him.does_he_walk());
+    assert!(with_him.stands());
     with_him.tells_him("U follow -|");
-    assert!(with_him.does_he_walk());
+    assert!(with_him.sets_off());
     with_him.bench.assert_no_faults();
 }
 
@@ -1395,7 +1413,7 @@ fn a_friend_who_waits_is_called_from_afar() {
     with_him.bench.run(1_000);
     let comes = with_him.line("W ");
     assert!(comes.starts_with(&format!("W comes {weaver} you -|")), "{comes}");
-    assert!(with_him.does_he_walk());
+    assert!(with_him.sets_off());
     with_him.bench.assert_no_faults();
 }
 
