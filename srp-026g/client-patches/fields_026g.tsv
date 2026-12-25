@@ -710,6 +710,8 @@ survarium::victory_item_status	size	0x100	size	a battery's record (on_event 0x33
 survarium::victory_item_status	last_taker	0xFD	u8	last player to take it from a container, FF nobody (on_event 0x334B4D writes; 0x334C74 compares for event 26); native save/load omit it, battery.save/load preserve it
 survarium::gather_victory_items_rule_core	items_begin	0x110	ptr<survarium::inventory_slot>	its batteries, a vector of item pointers (on_event's search 0x334AF4; serialize 0x313D76)
 survarium::gather_victory_items_rule_core	items_end	0x114	ptr<survarium::inventory_slot>	the vector's end (0x313D70)
+survarium::player	shown_name	0xF4E4	u8	its copy of its place's name, 64 bytes with its zero, taken when it was built (0x1F29D0 makes its head icons with it)
+vostok::physics::bullet_character_controller	side	0x2C781	u8	its player's team (ctor 0x356A40 from player creation 0x2D6EC3, written at 0x7B5C4); two controllers of one side pass through each other (0x757E0)
 survarium::match_place	team	0x45EC	u32	the place's team, 0 or 1 (on_event 0x334AE3, is_solo_delivery 0x334D28)
 survarium::match_place	is_local	0x45F0	u8	nonzero for the local player's place: process_static_match_info sets it by the message's local index (0x27BE5F, abi_inputs.tsv)
 scaleform::drawable_image_capture_notify	context	-0x8	obj<scaleform::drawable_image_context>	the DrawableImageContext this ContextCaptureNotify base is part of (context+8: OnNextCapture 0x572660's ECX, kept in ESI)
