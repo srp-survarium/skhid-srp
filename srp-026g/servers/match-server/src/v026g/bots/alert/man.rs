@@ -176,6 +176,27 @@ impl Man {
         }
     }
 
+    /// Another man is at the place of this mate from now on: he has said nothing of that one, and waits for no word of him.
+    /// He has nothing on his mind that he must see through: he is at his post, waits for nobody and is calm.
+    pub(crate) fn has_nothing_on(&self) -> bool {
+        matches!(self.awareness, Awareness::AtPost { .. }) && self.waits_for.is_empty() && self.level() == Alert::Calm
+    }
+
+    /// Whether he waits to hear from the mate at this place.
+    pub(crate) fn waits_for_mate(&self, mate: Place) -> bool {
+        self.waits_for.iter().any(|awaited| awaited.mate == mate)
+    }
+
+    /// He forgets of whom he has said that they are gone: he knows them by their places, and another man may have one by now.
+    pub(crate) fn forgets_whom_he_has_lost(&mut self) {
+        self.gone.clear();
+    }
+
+    pub(crate) fn knows_no_more_of(&mut self, mate: Place) {
+        self.waits_no_longer_for(mate);
+        self.gone.retain(|news| news.mate() != Some(mate));
+    }
+
     fn waits_no_longer_for(&mut self, mate: Place) {
         self.waits_for.retain(|awaited| awaited.mate != mate);
     }

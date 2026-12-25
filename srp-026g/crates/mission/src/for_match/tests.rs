@@ -2,9 +2,9 @@ use std::collections::BTreeSet;
 
 use super::*;
 use crate::Seconds;
-use crate::condition::Condition;
+use crate::condition::{Condition, Quantity, Reading};
 use crate::kept_mission;
-use crate::story::{Deed, Step};
+use crate::story::{Deed, Pressure, Step, Tally, Timing};
 use crate::words::Relation;
 
 fn name(word: &str) -> Name {
@@ -98,6 +98,8 @@ fn with_waves() -> Mission {
         from: vec![name("bridge")],
         after: None,
         entry_wait: Seconds(20.0),
+        wait_at_most: Seconds(30.0),
+        timing: Timing::Now,
         order: None,
         count: 1,
         per_player: None,
@@ -177,4 +179,46 @@ fn a_wave_of_nobody_is_not_lost_in_silence() {
     let mut mission = with_waves();
     mission.cast.groups.remove(&name("raiders"));
     let _ = mission.for_match(&name("normal"), 1);
+}
+
+/// The raiders are the players' foes: how many a pressure keeps in the fight grows with the players and takes the level's
+/// factor, as a count of men does, and how many come at most takes neither.
+#[test]
+fn a_pressure_keeps_more_men_of_a_harder_level_and_never_brings_more() {
+    let mut mission = with_waves();
+    let level = name("normal");
+    mission.shared.difficulties.get_mut(&level).unwrap().count = 2.0;
+    let talk = mission.talks.values_mut().next().unwrap();
+    let Some(Step::Deed(Deed::Wave { timing, count, .. })) = talk.leave.steps.last_mut() else {
+        panic!("the talk's wave");
+    };
+    let pressure = Pressure { keep: 2, per_player: Some(1.0), holds: Condition::All(Vec::new()), every: None };
+    (*timing, *count) = (Timing::Pressure(pressure), 7);
+    let mission = mission.for_match(&level, 2).unwrap();
+    let mut kept = Vec::new();
+    mission.every_step(|step| {
+        if let Step::Deed(Deed::Wave { timing: Timing::Pressure(pressure), .. }) = step {
+            kept.push((pressure.keep, pressure.per_player));
+        }
+    });
+    assert_eq!(kept, [(6, None)]);
+    assert_eq!(mission.cast.men().iter().filter(|man| man.wave == Some(1)).count(), 7);
+}
+
+#[test]
+fn a_counted_task_asks_more_of_more_players_and_the_same_at_every_level() {
+    let mut mission = kept_mission();
+    let level = name("normal");
+    mission.shared.difficulties.get_mut(&level).unwrap().count = 2.0;
+    let task = mission.objectives.values_mut().next().unwrap();
+    task.count = Some(Tally {
+        of: 3,
+        per_player: Some(1.0),
+        counts: Quantity::Reading(Reading::HumansDown),
+    });
+    let order = task.order;
+    let mission = mission.for_match(&level, 3).unwrap();
+    let task = mission.objectives.values().find(|task| task.order == order).unwrap();
+    let count = task.count.as_ref().unwrap();
+    assert_eq!((count.of, count.per_player), (5, None));
 }

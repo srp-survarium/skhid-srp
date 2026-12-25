@@ -1,6 +1,7 @@
 //! The bytes a command travels in: the mission's values of a profile input.
 
-use crate::command::Comes;
+use crate::command::{Comes, DOOR_BITS, PointRow, RESTART_BITS, SceneryRow};
+use crate::held::View;
 
 /// A number of `N` bits, eight at most.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -41,8 +42,11 @@ pub enum Code {
     LayTrap,
     /// [`Command::TakeTrap`](crate::Command::TakeTrap).
     TakeTrap,
-    /// [`Command::Calm`](crate::Command::Calm).
+    /// [`Command::Calm`](crate::Command::Calm) of a body that walks, or that is calm no more.
     Calm,
+    /// [`Command::Calm`](crate::Command::Calm) of a body that jogs: a code of its own, so that every calm command
+    /// stays two values.
+    Jogs,
     /// [`Command::FightEnded`](crate::Command::FightEnded).
     FightEnded,
     /// [`Command::Motion`](crate::Command::Motion).
@@ -51,8 +55,32 @@ pub enum Code {
     BeginSound,
     /// [`Command::EndSound`](crate::Command::EndSound).
     EndSound,
+    /// [`Command::Turn`](crate::Command::Turn).
+    Turn,
+    /// [`Command::Blast`](crate::Command::Blast).
+    Blast,
+    /// [`Command::Say`](crate::Command::Say).
+    Say,
+    /// [`Command::Door`](crate::Command::Door).
+    Door,
+    /// [`Command::GoOn`](crate::Command::GoOn).
+    GoOn,
+    /// [`Command::Hold`](crate::Command::Hold).
+    Hold,
+    /// [`Command::Thing`](crate::Command::Thing), by where it is to be.
+    HideThing,
+    LayThing,
+    GiveThing,
+    /// [`Command::PlayersFrom`](crate::Command::PlayersFrom).
+    PlayersFrom,
+    /// [`Command::Restart`](crate::Command::Restart).
+    Restart,
 }
 
+const BLAST: u8 = 0x07;
+const SAY: u8 = 0x27;
+/// Under 3 a value would change a player's next kit.
+const DOOR: u8 = 0x06;
 const SPAWN: u8 = 0x08;
 const SPAWN_LAST: u8 = SPAWN + (1 << SPAWN_CODE_BITS) - 1;
 const END: u8 = 0x10;
@@ -65,6 +93,15 @@ const BEGIN_SOUND: u8 = 0x16;
 const END_SOUND: u8 = 0x17;
 const SPAWN_AGAIN: u8 = 0x18;
 const SPAWN_AGAIN_LAST: u8 = SPAWN_AGAIN + (1 << SPAWN_CODE_BITS) - 1;
+const PLAYERS_FROM: u8 = 0x20;
+const RESTART: u8 = 0x21;
+const GO_ON: u8 = 0x22;
+const TURN: u8 = 0x26;
+const HIDE_THING: u8 = 0x23;
+const LAY_THING: u8 = 0x24;
+const GIVE_THING: u8 = 0x25;
+const JOGS: u8 = 0x3E;
+const HOLD: u8 = 0x3F;
 const DATA: u8 = 0x40;
 const AFTER_DATA: u8 = 0x80;
 
@@ -78,8 +115,19 @@ const CALM_DATA: u8 = 1;
 const FIGHT_ENDED_DATA: u8 = 1;
 const MOTION_DATA: u8 = 2;
 const SOUND_DATA: u8 = 1;
+const BLAST_DATA: u8 = 1;
+const SAY_DATA: u8 = 2;
+const DOOR_DATA: u8 = DOOR_BITS.div_ceil(DATA_BITS) as u8;
+const GO_ON_DATA: u8 = 1;
+const TURN_DATA: u8 = (SceneryRow::BITS + 1).div_ceil(DATA_BITS) as u8;
+const HOLD_DATA: u8 = View::BITS.div_ceil(DATA_BITS) as u8;
+const HIDE_THING_DATA: u8 = 1;
+const LAY_THING_DATA: u8 = 2;
+const GIVE_THING_DATA: u8 = 2;
+const PLAYERS_FROM_DATA: u8 = PointRow::BITS.div_ceil(DATA_BITS) as u8;
+const RESTART_DATA: u8 = RESTART_BITS.div_ceil(DATA_BITS) as u8;
 /// The most data values a command has.
-pub(crate) const MOST_DATA: usize = SPAWN_DATA as usize;
+pub(crate) const MOST_DATA: usize = HOLD_DATA as usize;
 /// The bits of a spawn that its data carry; its code carries the three above them.
 pub(crate) const SPAWN_DATA_BITS: u32 = SPAWN_DATA as u32 * DATA_BITS;
 
@@ -90,10 +138,21 @@ impl Code {
             Code::Spawn(..) => SPAWN_DATA,
             Code::End => END_DATA,
             Code::LayTrap | Code::TakeTrap => TRAP_DATA,
-            Code::Calm => CALM_DATA,
+            Code::Calm | Code::Jogs => CALM_DATA,
             Code::FightEnded => FIGHT_ENDED_DATA,
             Code::Motion => MOTION_DATA,
             Code::BeginSound | Code::EndSound => SOUND_DATA,
+            Code::Blast => BLAST_DATA,
+            Code::Say => SAY_DATA,
+            Code::Door => DOOR_DATA,
+            Code::GoOn => GO_ON_DATA,
+            Code::Turn => TURN_DATA,
+            Code::Hold => HOLD_DATA,
+            Code::HideThing => HIDE_THING_DATA,
+            Code::LayThing => LAY_THING_DATA,
+            Code::GiveThing => GIVE_THING_DATA,
+            Code::PlayersFrom => PLAYERS_FROM_DATA,
+            Code::Restart => RESTART_DATA,
         }
     }
 }
@@ -110,10 +169,22 @@ impl Value {
             LAY_TRAP => Some(Value::Code(Code::LayTrap)),
             TAKE_TRAP => Some(Value::Code(Code::TakeTrap)),
             CALM => Some(Value::Code(Code::Calm)),
+            JOGS => Some(Value::Code(Code::Jogs)),
             FIGHT_ENDED => Some(Value::Code(Code::FightEnded)),
             MOTION => Some(Value::Code(Code::Motion)),
             BEGIN_SOUND => Some(Value::Code(Code::BeginSound)),
             END_SOUND => Some(Value::Code(Code::EndSound)),
+            BLAST => Some(Value::Code(Code::Blast)),
+            SAY => Some(Value::Code(Code::Say)),
+            DOOR => Some(Value::Code(Code::Door)),
+            GO_ON => Some(Value::Code(Code::GoOn)),
+            TURN => Some(Value::Code(Code::Turn)),
+            HOLD => Some(Value::Code(Code::Hold)),
+            HIDE_THING => Some(Value::Code(Code::HideThing)),
+            LAY_THING => Some(Value::Code(Code::LayThing)),
+            GIVE_THING => Some(Value::Code(Code::GiveThing)),
+            PLAYERS_FROM => Some(Value::Code(Code::PlayersFrom)),
+            RESTART => Some(Value::Code(Code::Restart)),
             DATA..AFTER_DATA => Some(Value::Data(Bits::low(u32::from(byte - DATA)))),
             _ => None,
         }
@@ -127,10 +198,22 @@ impl Value {
             Value::Code(Code::LayTrap) => LAY_TRAP,
             Value::Code(Code::TakeTrap) => TAKE_TRAP,
             Value::Code(Code::Calm) => CALM,
+            Value::Code(Code::Jogs) => JOGS,
             Value::Code(Code::FightEnded) => FIGHT_ENDED,
             Value::Code(Code::Motion) => MOTION,
             Value::Code(Code::BeginSound) => BEGIN_SOUND,
             Value::Code(Code::EndSound) => END_SOUND,
+            Value::Code(Code::Blast) => BLAST,
+            Value::Code(Code::Say) => SAY,
+            Value::Code(Code::Door) => DOOR,
+            Value::Code(Code::GoOn) => GO_ON,
+            Value::Code(Code::Turn) => TURN,
+            Value::Code(Code::Hold) => HOLD,
+            Value::Code(Code::HideThing) => HIDE_THING,
+            Value::Code(Code::LayThing) => LAY_THING,
+            Value::Code(Code::GiveThing) => GIVE_THING,
+            Value::Code(Code::PlayersFrom) => PLAYERS_FROM,
+            Value::Code(Code::Restart) => RESTART,
             Value::Data(bits) => DATA + bits.get(),
         }
     }

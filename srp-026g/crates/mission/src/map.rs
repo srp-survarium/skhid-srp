@@ -24,6 +24,41 @@ pub struct Map {
     pub areas: BTreeMap<Name, Area>,
     pub routes: BTreeMap<Name, Route>,
     pub sites: BTreeMap<Name, Site>,
+    /// The leaves of its doors, in the order the files give them.
+    pub leaves: Vec<Leaf>,
+}
+
+/// A door's leaf, as the map's project holds it: in its shut pose and in its open one. It turns about its hinge.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Leaf {
+    /// The foot of the hinge.
+    pub hinge: Position,
+    /// Where the shut leaf leads from its hinge, as a compass: 0 north, 90 east.
+    pub shut: Degrees,
+    /// The same of the open leaf.
+    pub open: Degrees,
+    pub width: Metres,
+    pub height: Metres,
+}
+
+impl Leaf {
+    /// The middle of the foot of the leaf in a pose.
+    pub fn middle(&self, open: bool) -> Position {
+        let (sin, cos) = if open { self.open } else { self.shut }.0.to_radians().sin_cos();
+        let half = 0.5 * self.width.0;
+        let Position { x, y, z } = self.hinge;
+        Position { x: x + half * sin, y, z: z + half * cos }
+    }
+
+    /// How far `place` is, over the ground, from the leaf in a pose.
+    pub fn distance(&self, place: Position, open: bool) -> f64 {
+        let middle = self.middle(open);
+        let (along_x, along_z) = (2.0 * (middle.x - self.hinge.x), 2.0 * (middle.z - self.hinge.z));
+        let (from_x, from_z) = (place.x - self.hinge.x, place.z - self.hinge.z);
+        let square = along_x * along_x + along_z * along_z;
+        let part = if square > 0.0 { ((from_x * along_x + from_z * along_z) / square).clamp(0.0, 1.0) } else { 0.0 };
+        (from_x - part * along_x).hypot(from_z - part * along_z)
+    }
 }
 
 /// In metres: `x` is east, `y` is up, `z` is north.
@@ -43,6 +78,8 @@ pub struct Point {
     pub entry: Option<Entry>,
     /// A man can sit here, or stand at a table.
     pub seat: Option<Seat>,
+    /// It lies on the bare ground on purpose, as a hatch does: a pin has to show it, since nobody looks for a thing there.
+    pub on_ground: bool,
 }
 
 /// Where a body may appear while no player sees it.
@@ -207,6 +244,55 @@ impl Position {
     }
 }
 
+impl Area {
+    /// Whether somebody can stand in this area and in `other` at once.
+    pub fn meets(&self, other: &Area, point: impl Fn(&Name) -> Position) -> bool {
+        let is_above = |one: &Area, two: &Area| one.low.zip(two.high).is_some_and(|(low, high)| low > high);
+        if is_above(self, other) || is_above(other, self) {
+            return false;
+        }
+        match (&self.ground, &other.ground) {
+            (Ground::Circle { at, r }, Ground::Circle { at: centre, r: reach }) => {
+                let [one, two] = [point(at), point(centre)];
+                (one.x - two.x).hypot(one.z - two.z) <= r.0 + reach.0
+            }
+            (Ground::Circle { at, r }, Ground::Polygon(corners))
+            | (Ground::Polygon(corners), Ground::Circle { at, r }) => {
+                let centre = point(at);
+                is_among(corners, centre) || sides(corners).any(|side| from_side(centre, side) <= r.0)
+            }
+            (Ground::Polygon(one), Ground::Polygon(two)) => {
+                let holds_a_corner = |of: &[[f64; 2]], others: &[[f64; 2]]| {
+                    others.iter().any(|&[x, z]| is_among(of, Position { x, y: 0.0, z }))
+                };
+                holds_a_corner(one, two)
+                    || holds_a_corner(two, one)
+                    || sides(one).any(|side| sides(two).any(|other| is_cut(side, other)))
+            }
+        }
+    }
+}
+
+/// The sides of the polygon with these corners.
+fn sides(corners: &[[f64; 2]]) -> impl Iterator<Item = [[f64; 2]; 2]> + '_ {
+    let next = corners.iter().cycle().skip(1);
+    corners.iter().zip(next).map(|(&from, &to)| [from, to])
+}
+
+/// The metres over the ground from there to the nearest place of the side.
+fn from_side(Position { x, z, .. }: Position, [[ax, az], [bx, bz]]: [[f64; 2]; 2]) -> f64 {
+    let (dx, dz) = (bx - ax, bz - az);
+    let length = dx * dx + dz * dz;
+    let along = if length > 0.0 { (((x - ax) * dx + (z - az) * dz) / length).clamp(0.0, 1.0) } else { 0.0 };
+    (x - ax - along * dx).hypot(z - az - along * dz)
+}
+
+/// Whether the two sides cross.
+fn is_cut([a, b]: [[f64; 2]; 2], [c, d]: [[f64; 2]; 2]) -> bool {
+    let turn = |[ox, oz]: [f64; 2], [px, pz]: [f64; 2], [qx, qz]: [f64; 2]| (px - ox) * (qz - oz) - (pz - oz) * (qx - ox);
+    turn(a, b, c) * turn(a, b, d) < 0.0 && turn(c, d, a) * turn(c, d, b) < 0.0
+}
+
 impl Map {
     /// Whether somebody whose feet are here is inside the area.
     pub fn is_inside(&self, area: &Name, feet: Position) -> bool {
@@ -253,6 +339,7 @@ impl Asks for Map {
             areas,
             routes,
             sites,
+            leaves: _,
         } = self;
         all(NameKind::Point, respawn_groups.values_mut().flatten(), each);
         all(NameKind::Point, crates.values_mut(), each);

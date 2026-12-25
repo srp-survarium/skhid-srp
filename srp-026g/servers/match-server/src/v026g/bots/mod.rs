@@ -46,12 +46,13 @@ macro_rules! bench {
 pub(super) mod accuracy;
 mod aim_settle;
 mod aimpoint;
-#[cfg_attr(not(test), expect(dead_code, unused_imports, reason = "what a mission's men make of a body, an order or the bell is not told them yet"))]
+#[cfg_attr(not(test), expect(dead_code, reason = "what a mission's men make of a body or the bell is not told them yet"))]
 mod alert;
 pub mod anomalies;
 mod apart;
 mod arc;
 mod artefact_know;
+mod bangs;
 pub(super) mod body;
 mod breach;
 mod carrier_ahead;
@@ -67,7 +68,7 @@ mod concede;
 mod contact;
 mod control;
 #[cfg(test)]
-mod cpu_time;
+pub(super) mod cpu_time;
 mod crossing;
 mod curve;
 mod dead_links;
@@ -186,10 +187,13 @@ mod pace;
 mod pair_counts;
 mod polls;
 mod rays;
+mod remembered;
 mod root;
+pub(crate) use root::GroupsKept;
 #[cfg(test)]
 mod route_twins;
 mod search;
+mod seated;
 mod think;
 
 use std::sync::Arc;
@@ -202,7 +206,9 @@ use survarium::v026g::match_msgs::PlayerInput;
 
 use crate::v026g::drive::half_value;
 use crate::v026g::drive::key;
-pub(super) use alert::Kind;
+pub(super) use alert::{Faced, Job, Kind, Means};
+pub(crate) use alert::ArmSignal;
+pub(crate) use bangs::Bangs;
 use body::Fix;
 use control::Driver;
 pub(super) use counters::MatchCounts;
@@ -250,6 +256,8 @@ use plays::Pace;
 use plays::PlayKind;
 use plays::Running;
 use plays::Step;
+pub(super) use alert::{Does, Ground, LastKnown, Quarry, Task};
+pub(super) use plays::carry::{Carry, Task as CarryTask, Way as CarryWay};
 pub(super) use plays::duty::Duty;
 pub(super) use plays::duty::Told;
 pub(super) use plays::follow::Follow;
@@ -262,6 +270,7 @@ pub(super) use plays::round::Leg;
 pub(super) use plays::round::Round;
 pub(super) use plays::round::Stop;
 pub(super) use plays::sentry::Post;
+pub(super) use remembered::Remembered;
 use reflex::Reflex;
 use rng::Rng;
 use route_end::RouteEnd;
@@ -273,6 +282,8 @@ use search::Searching;
 #[cfg(test)]
 use search::TEAM_NO_WAY_KEEP_MS;
 use search::long_kept;
+pub(crate) use seated::Seated;
+pub(crate) use pools::lethal_pool;
 use sense::RayBudget;
 use side::Crew;
 use side::MatchShape;
@@ -549,6 +560,8 @@ pub(super) struct Bots {
     #[cfg(test)]
     bench_route_hash: [u64; 2],
     tracker: Tracker,
+    /// What each player has made out of the men who lie in wait (`root/noticed.rs`).
+    players_eyes: std::collections::BTreeMap<Place, know::noticing::Noticing>,
     /// TEST ONLY: the jump test for the real client (`jump_test.rs`).
     #[cfg(feature = "jump-test")]
     pub(super) jump_test: Option<jump_test::JumpTest>,
@@ -754,6 +767,11 @@ impl Bots {
         notes
     }
 
+    /// A trusted world's word that the body of `place` lies fallen at `at`, or that it does not lie.
+    pub(super) fn lies(&mut self, place: Place, at: Option<Vec3>) {
+        self.tracker.lies(place, at);
+    }
+
     /// A trusted world's word on one place's body.
     pub(super) fn fixed(&mut self, place: Place, fix: Fix, health: Option<f32>) -> Vec<Note> {
         let mut ctx = self.fix_read(place, fix, health);
@@ -865,6 +883,7 @@ impl Bots {
         self.tracker.note_listings(true);
         self.tell_kit();
         self.tracker.launch_grenades(now, world.as_deref());
+        self.pass_shouts();
         if let Some(tactics) = self.clocked_tactics() {
             tactics.hazards.advance(now);
         }
@@ -878,6 +897,10 @@ impl Bots {
             bench!(bench_work::set(bench_work::Who::Shared));
         });
         self.friends_join_the_fight(&view);
+        self.friends_take_their_ease(&view);
+        self.men_take_their_poses(&view);
+        self.men_turn_as_told(&view);
+        self.friends_warn_of_hazards(&view);
         self.the_bells_are_heard();
         self.guides_look_ahead(&view);
         let mut rays = RayBudget::new(self.sides.match_wide().think.rays_per_poll);

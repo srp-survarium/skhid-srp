@@ -4,12 +4,13 @@
 
 use std::time::Duration;
 
-use super::super::alert::{Awareness, Gun, Hand, LookPhase, Time, Where};
+use super::super::alert::{Awareness, Gun, Hand, LookPhase, Sign, SignKind, Time, Where};
 use super::super::breach::walk_m;
 use super::super::know::Word;
 use super::super::plays::crossfire::WALK_M_S;
 use super::super::tactics::Tactics;
-use super::super::think::alert::{Faced, Mate, Unanswered};
+use super::super::side_states::ScopeBots;
+use super::super::think::alert::{Awaited, Faced, Mate, Unanswered};
 use super::super::{Place, Vec3};
 use super::CommanderPass;
 
@@ -61,7 +62,7 @@ impl CommanderPass<'_> {
         // Those who believe in an enemy, and whose mates know it. Whoever may go only a part of the way goes that far.
         let to = watch.group().outing_to();
         let believers = mates.iter().filter(|mate| mate.awareness.gun() == Gun::Free);
-        let way = |mate: &Mate| to.map_or(Some(0.0), |to| way_m(tactics, mate.stands, to)).filter(|_| mate.kind.may_leave());
+        let way = |mate: &Mate| to.map_or(Some(0.0), |to| way_m(tactics, mate.stands, to)).filter(|_| mate.comes(to));
         let hands: Vec<Hand> = believers.map(|mate| mate.hand(way(mate))).collect();
         let out = watch.group().sends(&hands);
         let goes = watch.group().goes();
@@ -75,7 +76,7 @@ impl CommanderPass<'_> {
             // How far he leaves his post for an alarm of his own does not count where he is told to go, but one who never leaves it stays.
             let can_go = mates.iter().filter(|mate| mate.man != by && mate.can_look() && mate.kind.may_leave());
             let hands: Vec<Hand> = can_go.map(|mate| mate.hand(walk_m(tactics, mate.stands, places[0]))).collect();
-            let goes = watch.group().sends_one(&hands);
+            let goes = watch.group().sends_after(1, &hands).first().copied();
             match goes.and_then(|man| mates.iter().find(|mate| mate.man == man)) {
                 Some(mate) => {
                     let until = now.after(time_there_and_back(tactics, mate, &places, tuning.alert.look_s.get()));
@@ -91,6 +92,19 @@ impl CommanderPass<'_> {
             }
         }
 
+        // Those who go after a mate who did not come where he was waited for.
+        if let Some(Awaited { by, at, send }) = watch.awaited() {
+            // The one who waited stays where he is.
+            let can_go = mates.iter().filter(|mate| mate.man != by && mate.can_look() && mate.kind.may_leave());
+            let hands: Vec<Hand> = can_go.map(|mate| mate.hand(walk_m(tactics, mate.stands, at))).collect();
+            let sent = watch.group().sends_after(send, &hands);
+            if sent.is_empty() {
+                log::info!("{side}: nobody can go to look for the man who did not come");
+            }
+            let sign = Sign { kind: SignKind::NoAnswer, at: Where::At(at), time: now };
+            send_to_look(&mut self.bots, by, &sent, &mates, sign, None, now);
+        }
+
         // Whoever has turned to a sign, and his mates in hearing of him.
         let Some(faced) = watch.faced() else {
             return;
@@ -98,18 +112,23 @@ impl CommanderPass<'_> {
         let Faced { by, stands, sign, caused_by } = faced;
         let in_hearing = state.knowledge.reach(Word::Call, stands);
         let can_go = mates.iter().filter(|mate| mate.can_look() && in_hearing.reaches(mate.stands));
-        let can_go = can_go.filter(|mate| mate.kind.goes_as_far_as(sign.at, mate.post));
+        let can_go = can_go.filter(|mate| mate.goes_as_far_as(sign.at));
         let hands: Vec<Hand> = can_go.map(|mate| mate.hand(way_m(tactics, mate.stands, sign.at))).collect();
         let looking = mates.iter().filter(|mate| mate.looks()).count();
         let sent: Vec<Place> = watch.group().sends_to_look(looking, &hands);
-        for bot in self.bots.iter_mut().filter(|bot| sent.contains(&bot.place)) {
-            bot.features.alert.send(sign, caused_by, now);
-        }
-        // He waits for the others to set out: one who does not is missed.
-        if let Some(bot) = self.bots.get_mut(by) {
-            for mate in mates.iter().filter(|mate| mate.man != by && sent.contains(&mate.man)) {
-                bot.features.alert.mate_is_sent(mate.man, mate.stands);
-            }
+        send_to_look(&mut self.bots, by, &sent, &mates, sign, caused_by, now);
+    }
+}
+
+/// Sends these of the `mates` to look into `sign`. The man `by`, at whose word they go, waits for the others among them to set out:
+/// one who does not is missed.
+fn send_to_look(bots: &mut ScopeBots, by: Place, sent: &[Place], mates: &[Mate], sign: Sign, caused_by: Option<Place>, now: Time) {
+    for bot in bots.iter_mut().filter(|bot| sent.contains(&bot.place)) {
+        bot.features.alert.send(sign, caused_by, now);
+    }
+    if let Some(bot) = bots.get_mut(by) {
+        for mate in mates.iter().filter(|mate| mate.man != by && sent.contains(&mate.man)) {
+            bot.features.alert.mate_is_sent(mate.man, mate.stands);
         }
     }
 }

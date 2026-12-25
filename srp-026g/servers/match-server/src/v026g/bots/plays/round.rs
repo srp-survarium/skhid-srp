@@ -19,6 +19,7 @@ use super::goals::no_way_near;
 use super::sentry::Gaze;
 use super::{Candidate, Ctx, Family, Has, Intent, Pace, Play, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Then, Vec3};
 use crate::v026g::bots::drive::STANDS_MPS;
+use crate::v026g::bots::know::is_at;
 use crate::v026g::bots::view::{Place, PlaceView};
 
 /// A way round, and how a man goes it.
@@ -132,7 +133,22 @@ impl Round {
     }
 
     fn nearest(&self, at: Vec3) -> Option<&Stop> {
-        self.stops().min_by(|one, other| one.at.distance_xz(at).total_cmp(&other.at.distance_xz(at)))
+        let away = |stop: &Stop| (stop.at - at).length();
+        self.stops().min_by(|one, other| away(one).total_cmp(&away(other)))
+    }
+}
+
+/// Where a man was on his round: the stop that he went to or stood at, and what came after it.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Resume {
+    round: Round,
+    stop: Stop,
+    pass: Pass,
+}
+
+impl State {
+    pub(in super::super) fn resume(&self) -> Resume {
+        Resume { round: self.round.clone(), stop: self.stop.clone(), pass: self.pass.clone() }
     }
 }
 
@@ -148,7 +164,7 @@ fn first<'a>(round: &'a Round, cx: &'a Ctx) -> Option<First<'a>> {
     let Behind { first, gap } = round.behind?;
     let him = cx.view.place(first).filter(|him| him.present)?;
     let claim = cx.team.claims_of_others(cx.me.place, cx.now).find(|claim| claim.who == first);
-    let stop = claim.and_then(|claim| round.nearest(claim.at).filter(|stop| stop.at.distance_xz(claim.at) < cx.num(n::SHORTEST_M)));
+    let stop = claim.and_then(|claim| round.nearest(claim.at).filter(|stop| is_at(claim.at, stop.at, cx.num(n::SHORTEST_M))));
     Some(First { him, gap, stop })
 }
 
@@ -163,6 +179,12 @@ struct Pass {
 }
 
 impl Pass {
+    /// Of one who takes up his round at `stop`: who left off there goes on as he would have gone.
+    fn from(resume: Option<&Resume>, round: &Round, stop: &Stop, rng: &mut Rng) -> Self {
+        let resume = resume.filter(|resume| resume.stop == *stop && round.is_the_way_of(&resume.round));
+        resume.map_or_else(|| Self::begins(round, stop, rng), |resume| resume.pass.clone())
+    }
+
     /// Of one who begins at `stop`.
     fn begins(round: &Round, stop: &Stop, rng: &mut Rng) -> Self {
         let forks = round.way.iter().map(|leg| match leg {
@@ -213,7 +235,7 @@ impl Pass {
         // The rest of this pass, and one more.
         for _ in 0..2 {
             while let Some(stop) = self.ahead.pop_front() {
-                if cx.me.feet.distance_xz(stop.at) >= cx.num(n::SHORTEST_M) {
+                if !is_at(cx.me.feet, stop.at, cx.num(n::SHORTEST_M)) {
                     return Some(stop);
                 }
             }
@@ -257,7 +279,7 @@ pub(super) fn start(_target: TargetRef, cx: &Ctx, rng: &mut Rng) -> State {
     let stop = first(&round, cx).and_then(|first| first.stop).or_else(|| round.nearest(cx.me.feet));
     let stop = stop.cloned().unwrap_or(nowhere);
     let mut numbers = rng.fork();
-    let pass = Pass::begins(&round, &stop, &mut numbers);
+    let pass = Pass::from(cx.bot.resumes, &round, &stop, &mut numbers);
     State { round, numbers, pass, spot: stop.at, stop, does: Does::Walks }
 }
 
@@ -307,10 +329,10 @@ impl State {
     }
 
     fn is_there(&self, cx: &Ctx) -> bool {
-        let left = cx.me.feet.distance_xz(self.spot);
+        let is_within = |metres| is_at(cx.me.feet, self.spot, metres);
         match self.stop.wait {
-            Some(_) => left < cx.num(n::SHORTEST_M) && cx.me.speed() <= STANDS_MPS,
-            None => left <= cx.num(n::PASSES_M),
+            Some(_) => is_within(cx.num(n::SHORTEST_M)) && cx.me.speed() <= STANDS_MPS,
+            None => is_within(cx.num(n::PASSES_M)),
         }
     }
 
@@ -532,6 +554,21 @@ mod tests {
     }
 
     #[test]
+    fn who_left_off_on_his_way_back_goes_on_back_from_there() {
+        let round = square(Order::ThereAndBack);
+        let stop = stop(CORNERS[2]);
+        let mut rng = Rng::new(1);
+        let mut pass = Pass::begins(&round, &stop, &mut rng);
+        pass.again(&round, &mut rng);
+        assert!(pass.back);
+        let resume = Resume { round: round.clone(), stop: stop.clone(), pass: pass.clone() };
+        assert_eq!(Pass::from(Some(&resume), &round, &stop, &mut rng), pass);
+        assert!(!Pass::from(None, &round, &stop, &mut rng).back, "a new man begins with there");
+        let elsewhere = self::stop(CORNERS[1]);
+        assert!(!Pass::from(Some(&resume), &round, &elsewhere, &mut rng).back, "he is not where he left off");
+    }
+
+    #[test]
     fn he_goes_either_way_round_or_there_and_back() {
         let steps = |order| {
             let mut yard = Yard::new(vec![square(order)], 3);
@@ -557,6 +594,16 @@ mod tests {
         yard.runs(200);
         let corners = yard.corners(0);
         assert!(corners.len() > 6 && corners.iter().enumerate().all(|(n, &corner)| corner == [0, 2][n % 2]), "{corners:?}");
+    }
+
+    /// The second stop is right above the first.
+    #[test]
+    fn a_stop_on_the_floor_above_is_not_where_he_stands_already() {
+        let landing = CORNERS[0] + Vec3::new(0.0, 3.0, 0.0);
+        let way = vec![Leg::Stop(stop(CORNERS[0])), Leg::Stop(stop(landing))];
+        let mut yard = Yard::new(vec![Round { way, order: Order::OneWay, behind: None }], 1);
+        yard.runs(20);
+        assert_eq!(yard.men[0].did.last().expect("he has begun").1.place, landing);
     }
 
     #[test]

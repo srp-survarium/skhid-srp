@@ -229,6 +229,15 @@ impl Bot {
         true
     }
 
+    /// It has its kit of this number for as long as it is there, and no other to change to.
+    pub(super) fn keeps_to(&mut self, kit: usize) {
+        self.wear(kit);
+        self.gear.kit_chosen = kit;
+        for (_, other) in self.gear.kits.iter_mut().enumerate().filter(|&(number, _)| number != kit) {
+            *other = None;
+        }
+    }
+
     /// [Arms Race] A world shows the gun of rung `gun` of the ladder as its weapon 1: the client put it in its hands with
     /// `carried` rounds in all (`None`: the world does not say, a life's whole count). Its kit is the one with that gun from
     /// here on, the next lives' too. Whether it moved: not for the rung it has, nor in a match with no ladder.
@@ -285,6 +294,15 @@ impl Bot {
             Some(kit) => guns::HandTimes { holster_ms: kit.arms.primary.0.hide_ms, technical: self.gear.technical },
             None => guns::HandTimes::default(),
         }
+    }
+
+    /// Whether it has all that it came with: nobody has hurt it, and it has fired, thrown and used nothing. A new life in its
+    /// body would be no different.
+    pub(super) fn is_as_it_came(&self) -> bool {
+        let is_whole = self.features.stock.pools.is_none_or(|pools| pools.is_full()) && self.hits.hurt.last_hit_ms.is_none();
+        let has_fired_nothing = self.gear.worn().is_none_or(|kit| self.kit_left(self.gear.kit) >= kit.left);
+        let has_used_nothing = self.features.stock.pantry.counts().pressed.iter().all(|&presses| presses == 0);
+        is_whole && has_fired_nothing && has_used_nothing && self.reflex.thrown() == 0
     }
 
     /// Its weapon 1's ammo and what a resupply could bring it to; none for

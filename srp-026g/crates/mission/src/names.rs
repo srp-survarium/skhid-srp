@@ -11,6 +11,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 use crate::cast::{Cast, People};
+use crate::story::Step;
 use crate::talk::Question;
 use crate::{Company, Mission, Name};
 
@@ -18,9 +19,11 @@ use crate::{Company, Mission, Name};
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum NameKind {
     Act,
+    Ambush,
     Answer,
     Area,
     Character,
+    Chapter,
     /// Whatever a line can count: a fact, the people of a group or of a side, the lives of a target.
     Counted,
     Crate,
@@ -30,6 +33,7 @@ pub enum NameKind {
     Encounter,
     Fact,
     Faction,
+    Gathering,
     Gesture,
     Group,
     Look,
@@ -42,6 +46,7 @@ pub enum NameKind {
     Profile,
     Prop,
     Question,
+    Remark,
     RespawnGroup,
     Route,
     Scene,
@@ -56,6 +61,7 @@ pub enum NameKind {
     Track,
     Trap,
     Variant,
+    Work,
 }
 
 /// What a line for players counts under a name ([`NameKind::Counted`]).
@@ -65,6 +71,8 @@ pub enum Counted {
     Fact,
     /// Those of them who live.
     Living(Company),
+    /// What the target of this name has left.
+    Lives,
 }
 
 /// As the language calls it.
@@ -72,9 +80,11 @@ impl fmt::Display for NameKind {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
             NameKind::Act => "act",
+            NameKind::Ambush => "ambush",
             NameKind::Answer => "answer",
             NameKind::Area => "area",
             NameKind::Character => "character",
+            NameKind::Chapter => "chapter",
             NameKind::Counted => "number",
             NameKind::Crate => "crate",
             NameKind::Cutscene => "cutscene",
@@ -83,6 +93,7 @@ impl fmt::Display for NameKind {
             NameKind::Encounter => "encounter",
             NameKind::Fact => "fact",
             NameKind::Faction => "faction",
+            NameKind::Gathering => "gathering",
             NameKind::Gesture => "gesture",
             NameKind::Group => "group",
             NameKind::Look => "look",
@@ -95,6 +106,7 @@ impl fmt::Display for NameKind {
             NameKind::Profile => "profile",
             NameKind::Prop => "prop",
             NameKind::Question => "question",
+            NameKind::Remark => "remark",
             NameKind::RespawnGroup => "respawn-group",
             NameKind::Route => "route",
             NameKind::Scene => "scene",
@@ -109,6 +121,7 @@ impl fmt::Display for NameKind {
             NameKind::Track => "track",
             NameKind::Trap => "trap",
             NameKind::Variant => "variant",
+            NameKind::Work => "work",
         })
     }
 }
@@ -175,12 +188,14 @@ impl Mission {
         let groups = groups.keys().map(living(Company::Group));
         let facts = self.head.facts.iter();
         let facts = facts.map(|fact| (fact.name.clone(), Counted::Fact));
-        sides.chain(groups).chain(facts).collect()
+        let targets = self.targets.keys().map(|name| (name.clone(), Counted::Lives));
+        sides.chain(groups).chain(targets).chain(facts).collect()
     }
 
     /// A name that asks for something the mission does not have, if there is one.
     pub(crate) fn unknown(&mut self) -> Option<(NameKind, Name)> {
-        let given = self.given();
+        let mut given = self.given();
+        given.extend(self.asked_of_the_players());
         let variants = self.head.variants.clone();
         let mut unknown = None;
         self.asks(&mut |kind, name| {
@@ -195,6 +210,19 @@ impl Mission {
             }
         });
         unknown
+    }
+
+    /// The questions that steps put to the players, and their answers.
+    fn asked_of_the_players(&mut self) -> [(NameKind, BTreeSet<Name>); 2] {
+        let mut questions = BTreeSet::new();
+        let mut answers = BTreeSet::new();
+        self.each_step(&mut |step| {
+            if let Step::Ask(ask) = step {
+                questions.insert(ask.question.clone());
+                answers.extend(ask.answers.iter().map(|offered| offered.name.clone()));
+            }
+        });
+        [(NameKind::Question, questions), (NameKind::Answer, answers)]
     }
 
     /// Everything that can be asked for and is there. Of the kinds that are left out no mission can be compiled yet that
@@ -213,10 +241,19 @@ impl Mission {
             map,
             cast,
             traps,
+            targets,
+            carried,
+            finds,
+            levers,
+            doors,
             objectives,
             stages,
+            chapters,
+            tracks,
             talks,
+            remarks,
             encounters,
+            ambushes,
             trials: _,
             translations: _,
         } = self;
@@ -237,7 +274,9 @@ impl Mission {
         });
         let all = [
             (NameKind::Act, keys(&motions.acts)),
+            (NameKind::Ambush, keys(ambushes)),
             (NameKind::Area, keys(&map.areas)),
+            (NameKind::Chapter, keys(chapters)),
             (NameKind::Character, characters.collect()),
             (NameKind::Counted, keys(&counted)),
             (NameKind::Crate, keys(&map.crates)),
@@ -245,6 +284,7 @@ impl Mission {
             (NameKind::Encounter, keys(encounters)),
             (NameKind::Fact, facts.collect()),
             (NameKind::Faction, keys(&shared.factions)),
+            (NameKind::Gathering, map.sites.values().flat_map(|site| keys(&site.gatherings)).collect()),
             (NameKind::Gesture, keys(&motions.gestures)),
             (NameKind::Group, keys(&cast.groups)),
             (NameKind::Look, keys(&shared.looks)),
@@ -253,12 +293,14 @@ impl Mission {
                 NameKind::Option,
                 options.map(|option| &option.name).collect(),
             ),
+            (NameKind::Door, keys(doors)),
             (NameKind::Pastime, keys(&shared.pastimes)),
             (NameKind::Point, keys(&map.points)),
             (NameKind::Pose, keys(&motions.poses)),
             (NameKind::Post, posts.map(|post| &post.name).collect()),
             (NameKind::Profile, keys(&shared.profiles)),
             (NameKind::Prop, keys(&shared.props)),
+            (NameKind::Remark, keys(remarks)),
             (NameKind::RespawnGroup, keys(&map.respawn_groups)),
             (NameKind::Route, keys(&map.routes)),
             (NameKind::ShownName, keys(&shared.shown_names)),
@@ -266,12 +308,17 @@ impl Mission {
             (NameKind::Site, keys(&map.sites)),
             (NameKind::Stage, keys(stages)),
             (NameKind::Talk, keys(talks)),
+            (NameKind::Target, keys(targets)),
+            // The things of a mission: those that are carried, those that are found and the levers.
+            (NameKind::Thing, keys(carried).into_iter().chain(keys(finds)).chain(keys(levers)).collect()),
             (NameKind::Topic, topics.collect()),
+            (NameKind::Track, keys(tracks)),
             (NameKind::Trap, keys(traps)),
             (
                 NameKind::Variant,
                 head.variants.iter().map(|variant| &variant.name).collect(),
             ),
+            (NameKind::Work, keys(&motions.works)),
         ];
         let owned = all.into_iter().map(|(kind, names)| {
             let names = names.into_iter().cloned();
@@ -290,10 +337,19 @@ impl Asks for Mission {
             map,
             cast,
             traps,
+            targets,
+            carried,
+            finds,
+            levers,
+            doors,
             objectives,
             stages,
+            chapters,
+            tracks,
             talks,
+            remarks,
             encounters,
+            ambushes,
             trials,
             translations,
         } = self;
@@ -302,10 +358,19 @@ impl Asks for Mission {
         map.asks(each);
         cast.asks(each);
         traps.asks(each);
+        targets.asks(each);
+        carried.asks(each);
+        finds.asks(each);
+        levers.asks(each);
+        doors.asks(each);
         objectives.asks(each);
         stages.asks(each);
+        chapters.asks(each);
+        tracks.asks(each);
         talks.asks(each);
+        remarks.asks(each);
         encounters.asks(each);
+        ambushes.asks(each);
         trials.asks(each);
         translations.asks(each);
     }

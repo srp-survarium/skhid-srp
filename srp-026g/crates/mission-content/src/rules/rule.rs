@@ -11,11 +11,10 @@ use crate::forms::{EventKind, StepKind};
 use crate::read::{Given, Lines};
 
 /// Steps that wait for something: they stand in a sequence.
-const WAIT: [StepKind; 7] = [
+const WAIT: [StepKind; 6] = [
     StepKind::Wait,
     StepKind::Until,
     StepKind::Go,
-    StepKind::Ask,
     StepKind::Together,
     StepKind::Pair,
     StepKind::Act,
@@ -94,9 +93,26 @@ fn slips(file: &File) -> Vec<(Given<'_>, RuleSlip)> {
         .map(|(line, _)| line.node.line)
         .collect();
     slips.retain(|(line, slip)| *slip != RuleSlip::SecondEnd || !behind.contains(&line.node.line));
+    let asked = asked_at_once(lines).into_iter();
+    slips.extend(asked.map(|line| (line, RuleSlip::Waits(line.word()))));
     let misplaced = misplaced_checkpoints(file, &all).into_iter();
     slips.extend(misplaced.map(|line| (line, RuleSlip::CheckpointPlace)));
     slips
+}
+
+/// The choices that stand outside a sequence. Only a sequence waits for one: in a talk too, where other steps may wait.
+fn asked_at_once(lines: Lines) -> Vec<Given> {
+    let mut asked = Vec::new();
+    for line in lines.every() {
+        let is_sequence = line.step() == Some(StepKind::Do) || line.word() == "scene";
+        if line.step() == Some(StepKind::Ask) {
+            asked.push(line);
+        }
+        if let Some(inner) = line.inner().filter(|_| !is_sequence) {
+            asked.extend(asked_at_once(inner));
+        }
+    }
+    asked
 }
 
 fn rules<'a>(lines: &[Given<'a>]) -> impl Iterator<Item = Given<'a>> {
@@ -113,13 +129,16 @@ fn misplaced_checkpoints<'a>(file: &File, lines: &[Given<'a>]) -> Vec<Given<'a>>
         file.layer,
         Layer::Mission(Part::Stage { .. } | Part::Chapter(_))
     );
-    let entries = rules(lines).filter(|rule| begins_a_part && is_entry(*rule));
-    let first_steps = entries.filter_map(|rule| rule.block().every().next());
-    let places: BTreeSet<u32> = first_steps.map(|step| step.node.line).collect();
+    // A restart begins the stage again, so nothing of the stage may run before the checkpoint, and nothing may keep
+    // the steps behind it from running a second time.
+    let first_entry = rules(lines).find(|rule| is_entry(*rule));
+    let always_taken = first_entry.filter(|rule| begins_a_part && !rule.has("if"));
+    let first_step = always_taken.and_then(|rule| rule.block().every().next());
+    let place = first_step.map(|step| step.node.line);
     let checkpoints = lines
         .iter()
         .filter(|line| line.step() == Some(StepKind::Checkpoint));
-    let misplaced = checkpoints.filter(|line| !places.contains(&line.node.line));
+    let misplaced = checkpoints.filter(|line| Some(line.node.line) != place);
     misplaced.copied().collect()
 }
 
@@ -375,7 +394,8 @@ impl fmt::Display for RuleSlip {
             ),
             RuleSlip::ElseAlone => f.write_str("'else' stands right behind an 'if'"),
             RuleSlip::CheckpointPlace => f.write_str(
-                "a checkpoint is the first step of a stage's or a chapter's 'on entered' and stands nowhere else",
+                "a checkpoint is the first step of the first 'on entered' of a stage or a chapter, which has no 'if', \
+                 and stands nowhere else",
             ),
             RuleSlip::EntersItself => {
                 f.write_str("the stage goes to itself as it begins: it would begin without end")

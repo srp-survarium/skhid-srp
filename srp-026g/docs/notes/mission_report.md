@@ -24,9 +24,13 @@ A game without the patch would read the body as a premium offer and open that wi
 patch, `mission_panel.md`); the handler's patch ships in the release that first has missions, and a test build's
 exe and server are made of the same commit.
 
-The server holds this in a type: outside `survarium::v026g::lobby` the message is made only by
-`ServerMessage::mission_report`, with a `PanelSpoke` that the panel's first word gives and the session that asks
-must match.
+The server holds this in a type: the message is made only by `MissionPage::message`, whose `MissionPage` holds a
+`PanelSpoke` that the panel's first word gives, and only for the session that asks if it is that one.
+
+The match server takes a player's `MissionPage` when the player leaves, or at the verdict for those who are there
+(`game/story.rs`, `Story::keep_page`), with the mission as it stood (`missions/tell/report.rs`); it goes with the
+match's result into the kept report, and `MatchReport::screen_for` puts `0xA8` before `0x97` wherever the screen is
+sent.
 
 ## The game's side (patch 615)
 
@@ -43,6 +47,11 @@ and the patch gives it to the client's own item reader (`inventory_item_descr::d
 builder (0x29F140), which calls `root.fill_victory_screen_drop_item` with the item's modifiers, as for a drop card
 (`vostok/drop_item.rs`). The inventory is not touched: the items reach it with the results. Bytes that are no whole
 item of the game's dictionary reach neither.
+
+The server rolls them as the match is settled (`session`'s `rewards`): at a won mission's end, one roll of
+`drop_card_drop` at the player's equipment level for each stash the squad had found, for every player who is there,
+once a match (the mark is the account's drop card mark, which a mission makes no other use of). The report's
+`found` is the number of items given, so a player who left early, or whose mission was lost, is told of none.
 
 ## The results screen
 

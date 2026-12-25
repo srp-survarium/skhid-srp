@@ -125,7 +125,7 @@ pub fn effect_capacity(ctx: &mut Context<'_>, name: &CStr, instances: u32) {
         };
         let resolved = query.resolved();
         let asked = if resolved.is_null() { query.requested() } else { resolved };
-        // byte by byte, its NUL included (no strlen in the arena)
+        // byte by byte, its NUL included: the other string is read only as far as the two agree
         if !asked.is_null() && name.to_bytes_with_nul().iter().enumerate().all(|(i, byte)| *asked.add(i) == *byte) {
             ctx.set_reg(Reg::Esi, ctx.reg(Reg::Esi).max(instances));
         }

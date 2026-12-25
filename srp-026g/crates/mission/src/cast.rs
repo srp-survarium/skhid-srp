@@ -6,8 +6,11 @@ use std::iter;
 use serde::{Deserialize, Serialize};
 
 use crate::names::{Asks, NameKind, all};
-use crate::words::{Formation, Relation};
+use crate::words::{Formation, Gun, Relation};
 use crate::{Company, DeadEnd, Metres, Name, Span, Who};
+
+/// How sides stand to each other since steps have changed it, by [`Cast::pair`].
+pub type Changed = BTreeMap<[Name; 2], Relation>;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Cast {
@@ -33,7 +36,7 @@ pub struct RollCall {
     pub every: Span,
 }
 
-/// Somebody of a mission's people. His body is his own for the whole of the match.
+/// Somebody of a mission's people. Which bodies he can have: [`crate::bodies`].
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Man<'a> {
     pub group: &'a Name,
@@ -55,6 +58,15 @@ impl Man<'_> {
 }
 
 impl Cast {
+    /// Whether every player is one of these.
+    pub fn has_players(&self, who: &Who) -> bool {
+        match who {
+            Who::Humans => true,
+            Who::Company(Company::Side(side)) => *side == self.players,
+            Who::Company(Company::Group(_)) | Who::Character(_) => false,
+        }
+    }
+
     /// Everybody, in the order of the match's bodies: the players' own side first, then the others;
     /// among them by the groups' names, and in a group as its file has them.
     pub fn men(&self) -> Vec<Man<'_>> {
@@ -118,6 +130,19 @@ impl Cast {
         said.map_or(Relation::Hostile, |standing| standing.relation)
     }
 
+    /// The same after steps have changed some of it (`changed`, by [`Cast::pair`]).
+    pub fn relation_since(&self, changed: &Changed, one: &Name, other: &Name) -> Relation {
+        let said = changed.get(&Cast::pair(one, other)).copied();
+        said.unwrap_or_else(|| self.relation(one, other))
+    }
+
+    /// Two sides as they are a key of [`Changed`]: the same either way round.
+    pub fn pair(one: &Name, other: &Name) -> [Name; 2] {
+        let mut pair = [one.clone(), other.clone()];
+        pair.sort();
+        pair
+    }
+
     /// The place among [`Cast::men`] of a character of this cast.
     pub fn man(&self, character: &Name) -> usize {
         let men = self.men();
@@ -163,6 +188,16 @@ pub struct Group {
     pub mix: Vec<Mix>,
     /// Where they live while nothing is wrong; None: where they are.
     pub life: Option<Routine>,
+    /// How they take it when one of them does not come where he is waited for. None: they wait for nobody.
+    pub missing: Option<Missing>,
+}
+
+/// A man who is waited for and does not come is missed after a time of `after`, in seconds, from when he set out; the group is on
+/// guard from then on, and `send` of its men go to look on the way that he would have come.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Missing {
+    pub after: Span,
+    pub send: i64,
 }
 
 /// A kind of person of a template group, and how many of a wave are of it: `share` of the group's shares.
@@ -214,6 +249,8 @@ pub struct Start {
     pub at: Name,
     /// False: he has no body until the story brings him.
     pub has_body: bool,
+    /// Where he has his gun as the mission begins; none: as any man has it.
+    pub gun: Option<Gun>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -283,6 +320,7 @@ impl Asks for Group {
             people,
             mix,
             life,
+            missing: _,
         } = self;
         each(NameKind::Side, side);
         people.asks(each);
@@ -342,7 +380,7 @@ impl Asks for Character {
 
 impl Asks for Start {
     fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
-        let Start { at, has_body: _ } = self;
+        let Start { at, has_body: _, gun: _ } = self;
         each(NameKind::Point, at);
     }
 }
@@ -402,6 +440,7 @@ mod tests {
             people,
             mix: Vec::new(),
             life: None,
+            missing: None,
         };
         Cast {
             sides: [name("millers"), name("guests")].into(),

@@ -10,6 +10,8 @@ workspace = true
 mission.workspace = true
 # What a match has room for: the checker asks by the rule's own numbers.
 mission-rule = { path = "../mission-rule" }
+# A mission has no more stashes than its report to a player holds.
+mission-report = { path = "../mission-report" }
 
 [dev-dependencies]
 kdl.workspace = true

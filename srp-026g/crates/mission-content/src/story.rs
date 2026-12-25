@@ -6,47 +6,114 @@ pub(crate) mod tests;
 use std::collections::BTreeMap;
 
 use mission::story::{
-    Deed, Event, Fires, Goal, Happening, Led, Objective, Order, Rule, Stage, Step,
+    Ask, AtShare, Chapter, Deed, DoorWord, Event, Fires, Gesturing, Goal, Happening, Led, Objective, Offered, Order, Pressure,
+    Rule, Stage, Step, Tally, Timing, Track, Trail, Treats,
 };
-use mission::{Name, Seconds, Speaker, Spot, Text};
+use mission::talk::Answer;
+use mission::{Company, Metres, Name, Seconds, Speaker, Spot, Text, Whereabouts, Who};
 
 use crate::condition::Written;
 use crate::definitions::Definitions;
+use crate::files::{Layer, Part};
 use crate::forms::{EventKind, OrderKind, StepKind, WaveTiming};
-use crate::read::{Given, Lines};
+use crate::read::{Given, Lines, Read};
 use crate::reader::Reader;
 use crate::{Fault, Unfit};
 
 pub(crate) fn objectives(definitions: &mut Definitions) -> BTreeMap<Name, Objective> {
     definitions.told("objectives", "objective", |reader, line| {
-        let not_yet = ["optional", "count", "counts", "per-player", "at-win"];
-        reader.not_yet_values(line, &not_yet);
-        reader.not_yet_lines(line.block(), &["short", "text"]);
+        let block = line.block();
+        let (mut text, mut text_at) = (None, Vec::new());
+        for written in block.all("text") {
+            match written.at_most_one("at") {
+                Some(point) => text_at.push((point, written.one("t"))),
+                None => text = Some(written.one("t")),
+            }
+        }
+        // The two stand together: a task with one alone is refused before.
+        let of = line.at_most_one::<i64>("count").zip(line.at_most_one::<String>("counts"));
+        let count = of.map(|(of, reading)| Tally {
+            of,
+            per_player: line.at_most_one("per-player"),
+            counts: reader.counted(&reading),
+        });
         Objective {
             order: line.one("order"),
-            goal: line.block().once("goal").one("t"),
+            goal: block.once("goal").one("t"),
+            short: block.at_most_once("short").map(|short| short.one("t")),
+            text,
+            text_at,
+            is_optional: line.flag("optional"),
+            is_ticked_at_win: line.has("at-win"),
+            count,
         }
     })
 }
 
-pub(crate) fn stages(definitions: &mut Definitions) -> BTreeMap<Name, Stage> {
-    definitions.told("stage-file", "stage", |reader, line| {
-        let block = line.block();
-        reader.not_yet_lines(block, &["leash", "corpses"]);
-        let goal = block.at_most_once("goal").map(|line| goal(reader, line));
-        let rules = block.all("on").filter_map(|line| rule(reader, line));
-        Stage {
+pub(crate) fn chapters(definitions: &mut Definitions) -> BTreeMap<Name, Chapter> {
+    definitions.told("chapter-file", "chapter", |reader, line| {
+        let (goal, corpses, rules) = lasting(reader, line.block());
+        Chapter {
             goal,
-            rules: rules.collect(),
+            corpses,
+            rules,
         }
     })
+}
+
+/// Each stage with the chapter of its folder, if that is one of `chapters`.
+pub(crate) fn stages(
+    definitions: &mut Definitions,
+    chapters: &BTreeMap<Name, Chapter>,
+) -> BTreeMap<Name, Stage> {
+    let stages = definitions.each_file("stage-file", |reader, file| {
+        let line = file.checked.lines().once("stage");
+        let folder = match &file.layer {
+            Layer::Mission(Part::Stage { chapter, .. }) => chapter.as_deref(),
+            Layer::Shared | Layer::Map(_) | Layer::Mission(_) => None,
+        };
+        let chapter = chapters.keys().find(|name| Some(name.as_str()) == folder);
+        let (goal, corpses, rules) = lasting(reader, line.block());
+        let stage = Stage {
+            chapter: chapter.cloned(),
+            goal,
+            corpses,
+            rules,
+        };
+        (line.one("id"), stage)
+    });
+    stages.into_iter().collect()
+}
+
+pub(crate) fn tracks(definitions: &mut Definitions) -> BTreeMap<Name, Track> {
+    definitions.told("track-file", "track", |reader, line| {
+        let block = line.block();
+        // A track's own goal would be a second present task beside the stage's: no panel shows one.
+        reader.not_yet_lines(block, &["goal", "corpses", "leash"]);
+        Track {
+            rules: rules(reader, block),
+        }
+    })
+}
+
+/// What a stage holds, and a chapter for its stages: the goal, how long the dead lie and the rules.
+fn lasting(reader: &mut Reader, block: Lines) -> (Option<Goal>, Option<Seconds>, Vec<Rule>) {
+    reader.not_yet_lines(block, &["leash"]);
+    let goal = block.at_most_once("goal").map(|line| goal(reader, line));
+    let corpses = block.at_most_once("corpses").map(|line| line.one("fade"));
+    (goal, corpses, rules(reader, block))
+}
+
+fn rules(reader: &mut Reader, block: Lines) -> Vec<Rule> {
+    let rules = block.all("on").filter_map(|line| rule(reader, line));
+    rules.collect()
 }
 
 fn goal(reader: &mut Reader, line: Given) -> Goal {
-    reader.not_yet_values(line, &["timer"]);
     Goal {
         objective: line.one("id"),
         marker: reader.at_most_one(line, "marker"),
+        timer: line.at_most_one("timer"),
     }
 }
 
@@ -59,22 +126,24 @@ fn rule(reader: &mut Reader, line: Given) -> Option<Rule> {
     Some(Rule {
         line: line.node.line,
         on: on?,
-        prompt: prompt(line.event()),
+        prompt: of_use(line.event(), "prompt"),
+        needs: of_use(line.event(), "needs"),
+        motion: of_use(line.event(), "motion"),
         only_if: only_if.map(|written| reader.condition(&written)),
         fires: fires(line),
         steps,
     })
 }
 
-/// Only a use has one.
-fn prompt(event: Given) -> Option<Text> {
+/// What only a use says.
+fn of_use<T: Read>(event: Given, slot: &str) -> Option<T> {
     match EventKind::of(event.word()) {
-        Some(EventKind::Use) => event.at_most_one("prompt"),
+        Some(EventKind::Use) => event.at_most_one(slot),
         _ => None,
     }
 }
 
-fn fires(line: Given) -> Fires {
+pub(crate) fn fires(line: Given) -> Fires {
     let from_now = line.flag("from-now");
     match line.at_most_one("again") {
         Some(apart) => Fires::Again(apart),
@@ -83,7 +152,7 @@ fn fires(line: Given) -> Fires {
     }
 }
 
-fn event(reader: &mut Reader, line: Given) -> Option<Event> {
+pub(crate) fn event(reader: &mut Reader, line: Given) -> Option<Event> {
     // One that is only proposed has no kind; the same for steps and orders below.
     let Some(kind) = EventKind::of(line.word()) else {
         reader.not_yet(line);
@@ -92,23 +161,28 @@ fn event(reader: &mut Reader, line: Given) -> Option<Event> {
     Some(match kind {
         EventKind::Entered => Event::Entered,
         EventKind::Enter => {
-            reader.not_yet_values(line, &["who", "by"]);
-            Event::Happening(Happening::Enter(line.one("enter")))
+            reader.not_yet_values(line, &["by"]);
+            let who = reader.at_most_one(line, "who").unwrap_or(Who::Humans);
+            Event::Happening(Happening::Enter { area: line.one("enter"), who })
         }
         EventKind::Use => {
-            reader.not_yet_values(line, &["motion", "needs"]);
-            let spot = reader.one(line, "use");
-            if let Spot::Crate(_) = spot {
-                let form = Unfit::NotYet("on use=<crate>".to_owned());
-                reader.fault(Fault::new(line.node.line, form));
-                return None;
-            }
+            let spot = spot_on_the_map(reader, line, "use")?;
             Event::Happening(Happening::Use {
                 spot,
                 hold: line.at_most_one("hold"),
             })
         }
+        EventKind::Shot => Event::Happening(Happening::Shot(line.one("shot"))),
+        EventKind::Grenade => Event::Happening(Happening::Grenade(line.one("grenade"))),
+        EventKind::Look => Event::Happening(Happening::Look {
+            at: spot_on_the_map(reader, line, "look")?,
+            within: line.at_most_one("within").unwrap_or(LOOKS_FROM),
+            hold: line.at_most_one("hold").unwrap_or(LOOKS_FOR),
+        }),
         EventKind::Seen => Event::Happening(Happening::Seen(line.one("seen"))),
+        EventKind::Missing => Event::Happening(Happening::Missing(line.one("missing"))),
+        EventKind::BodyFound => Event::Happening(Happening::BodyFound(line.one("body-found"))),
+        EventKind::Tripped => Event::Happening(Happening::Tripped(line.one("tripped"))),
         EventKind::Timer => Event::Timer(line.one("timer")),
         EventKind::When => Event::When(reader.condition(&line.one("when"))),
         EventKind::Done => Event::Happening(Happening::Done(reader.one(line, "done"))),
@@ -118,32 +192,56 @@ fn event(reader: &mut Reader, line: Given) -> Option<Event> {
         }),
         EventKind::NoProgress => Event::NoProgress(line.one("no-progress")),
         EventKind::Human => Event::Happening(Happening::Human(line.one("human"))),
+        EventKind::Damaged => Event::Happening(Happening::Damaged(line.one("damaged"))),
+        EventKind::Mended => Event::Happening(Happening::Mended(line.one("mended"))),
+        EventKind::Destroyed => Event::Happening(Happening::Destroyed(line.one("destroyed"))),
+        EventKind::Killed => {
+            let who = reader.one(line, "killed");
+            // The match tells of the deaths of characters and of group members.
+            if !matches!(who, Who::Character(_) | Who::Company(Company::Group(_))) {
+                let form = Unfit::NotYet("on killed=<humans or a side>".to_owned());
+                reader.fault(Fault::new(line.node.line, form));
+                return None;
+            }
+            Event::Happening(Happening::Killed(who))
+        }
+        EventKind::Taken => Event::Happening(Happening::Taken {
+            thing: line.one("taken"),
+            by: reader.at_most_one(line, "who"),
+        }),
+        EventKind::Dropped => Event::Happening(Happening::Dropped(line.one("dropped"))),
+        EventKind::Delivered => Event::Happening(Happening::Delivered {
+            thing: line.one("delivered"),
+            by: reader.at_most_one(line, "who"),
+        }),
+        EventKind::Found => Event::Happening(Happening::Found(line.one("found"))),
+        EventKind::Sprung => Event::Happening(Happening::Sprung(line.one("sprung"))),
+        EventKind::Thrown => Event::Happening(Happening::Thrown(line.one("thrown"))),
         EventKind::Leave
         | EventKind::Stay
-        | EventKind::Shot
-        | EventKind::Grenade
-        | EventKind::Look
-        | EventKind::Killed
-        | EventKind::Missing
-        | EventKind::BodyFound
-        | EventKind::Taken
-        | EventKind::Dropped
-        | EventKind::Delivered
-        | EventKind::Found
-        | EventKind::Tripped
         | EventKind::Disarmed
         | EventKind::Opened
-        | EventKind::Sprung
         | EventKind::Left
-        | EventKind::Spent
-        | EventKind::Damaged
-        | EventKind::Destroyed
-        | EventKind::Mended
-        | EventKind::Thrown => {
+        | EventKind::Spent => {
             reader.not_yet(line);
             return None;
         }
     })
+}
+
+/// From how near a player sees what a rule waits for him to look at, and for how long, where its line says neither.
+const LOOKS_FROM: Metres = Metres(40.0);
+const LOOKS_FOR: Seconds = Seconds(1.0);
+
+/// What this word of an event names for a player to use or look at. No match knows yet where a crate of the game stands.
+fn spot_on_the_map(reader: &mut Reader, line: Given, word: &str) -> Option<Spot> {
+    let spot = reader.one(line, word);
+    if let Spot::Crate(_) = spot {
+        let form = Unfit::NotYet(format!("on {word}=<crate>"));
+        reader.fault(Fault::new(line.node.line, form));
+        return None;
+    }
+    Some(spot)
 }
 
 /// The steps in a block, without those that are not compiled yet.
@@ -197,18 +295,32 @@ fn step(reader: &mut Reader, line: Given) -> Option<Step> {
             }
         }
         StepKind::Cancel => Step::Cancel(line.one("id")),
-        StepKind::Objective => {
-            reader.not_yet_values(line, &["why"]);
-            Step::Objective {
-                objective: line.one("id"),
-                verb: line.one("verb"),
-            }
-        }
+        StepKind::EndFight => Step::Deed(Deed::EndFight),
+        StepKind::Objective => Step::Objective {
+            objective: line.one("id"),
+            verb: line.one("verb"),
+            why: line.at_most_one("why"),
+        },
         StepKind::Hint => Step::Deed(Deed::Hint(line.one("t"))),
         StepKind::Say => {
-            let (speaker, line) = say(reader, line);
-            Step::Deed(Deed::Say { speaker, line })
+            let Said { speaker, line, gesture, shares } = say(reader, line);
+            Step::Deed(Deed::Say { speaker, line, gesture, shares })
         }
+        StepKind::Gesture => Step::Deed(Deed::Gesture {
+            who: line.one("c"),
+            gesture: Gesturing {
+                gesture: line.one("g"),
+                at: reader.at_most_one(line, "at"),
+            },
+        }),
+        StepKind::Face => Step::Deed(Deed::Face { who: line.one("c"), at: reader.one(line, "at") }),
+        StepKind::Act => Step::Deed(Deed::Act { who: line.one("c"), act: line.one("a") }),
+        StepKind::Pastime => Step::Deed(Deed::Pastime {
+            gathering: line.one("g"),
+            pastime: line.one("p"),
+            kept: line.flag("keep"),
+        }),
+        StepKind::PastimeFree => Step::Deed(Deed::PastimeFree(line.one("g"))),
         StepKind::Talk => Step::Deed(Deed::Talk(line.one("t"))),
         StepKind::Bring => Step::Deed(Deed::Bring {
             who: reader.one(line, "w"),
@@ -218,66 +330,101 @@ fn step(reader: &mut Reader, line: Given) -> Option<Step> {
             who: reader.one(line, "w"),
             order: order(reader, line)?,
         }),
+        StepKind::Track => Step::Track {
+            track: line.one("id"),
+            to: line.one("state"),
+        },
+        StepKind::Marker => Step::Mark {
+            at: pinned(reader, line, "marker at=nearest-human")?,
+            label: line.one("label"),
+        },
+        StepKind::Unmark => Step::Unmark(pinned(reader, line, "unmark at=nearest-human")?),
+        StepKind::Reveal => Step::Reveal {
+            thing: line.one("thing"),
+            how: line.one("how"),
+            within: line.at_most_one("within"),
+        },
         StepKind::CutRadio => Step::CutRadio(line.one("s")),
+        StepKind::Blast => {
+            // A blast that hurts is not compiled yet.
+            reader.not_yet_values(line, &["range", "damage"]);
+            Step::Deed(Deed::Blast(line.one("at")))
+        }
+        StepKind::Sound => Step::Deed(Deed::Sound {
+            name: line.one("name"),
+            at: line.one("at"),
+        }),
         StepKind::Encounter => Step::Encounter(line.one("id")),
+        StepKind::Checkpoint => Step::Checkpoint {
+            name: line.one("id"),
+            group: line.one("at"),
+        },
         StepKind::Release => Step::Deed(Deed::Release(reader.one(line, "w"))),
+        StepKind::Relation => {
+            let sides: [Name; 2] = [line.one("a"), line.one("b")];
+            if sides[0] == sides[1] {
+                reader.fault(Fault::new(line.node.line, Unfit::RelationToItself));
+            }
+            Step::Relation { sides, to: line.one("kind") }
+        }
+        StepKind::Treat => Step::Treat {
+            who: line.one("c"),
+            treats: Treats {
+                unnoticed: line.at_most_one("unnoticed"),
+                chosen_last: line.at_most_one("chosen-last"),
+            },
+        },
+        StepKind::Open => Step::Deed(door(reader, line, DoorWord::Open)),
+        StepKind::Shut => Step::Deed(door(reader, line, DoorWord::Shut)),
+        StepKind::Lock => Step::Deed(door(reader, line, DoorWord::Lock)),
+        StepKind::Unlock => Step::Deed(door(reader, line, DoorWord::Unlock)),
+        StepKind::Dismiss => Step::Deed(Deed::Dismiss(line.one("g"))),
+        StepKind::Spring => Step::Deed(Deed::Spring(line.one("a"))),
         StepKind::Wave => Step::Deed(wave(reader, line)?),
+        StepKind::Pressure => Step::Deed(pressure(reader, line)?),
         // Read with the "if" before them, in [`steps`].
         StepKind::If | StepKind::Else => return None,
-        StepKind::Checkpoint
-        | StepKind::EndFight
-        | StepKind::Track
-        | StepKind::Do
-        | StepKind::Marker
-        | StepKind::Unmark
-        | StepKind::Reveal
-        | StepKind::Sound
-        | StepKind::Blast
-        | StepKind::Switch
-        | StepKind::Dismiss
+        StepKind::Do => Step::Sequence(steps(reader, line.block())),
+        StepKind::Wait => Step::Wait(line.one("s")),
+        StepKind::Ask => Step::Ask(Box::new(ask(reader, line))),
+        StepKind::Switch
         | StepKind::Kill
-        | StepKind::Spring
-        | StepKind::Pastime
-        | StepKind::PastimeFree
-        | StepKind::Relation
         | StepKind::Play
         | StepKind::Show
         | StepKind::Pose
-        | StepKind::Gesture
-        | StepKind::Act
         | StepKind::Pair
-        | StepKind::Open
-        | StepKind::Shut
-        | StepKind::Lock
-        | StepKind::Unlock
         | StepKind::Music
         | StepKind::MusicOff
-        | StepKind::Face
-        | StepKind::Wait
         | StepKind::Until
         | StepKind::Go
-        | StepKind::Ask
         | StepKind::Together
-        | StepKind::OnTimeout
-        | StepKind::Pressure
-        | StepKind::Treat => {
+        | StepKind::OnTimeout => {
             reader.not_yet(line);
             return None;
         }
     })
 }
 
+/// A man who opens or shuts it with his motion, "who", is not built yet.
+fn door(reader: &mut Reader, line: Given, word: DoorWord) -> Deed {
+    if matches!(word, DoorWord::Open | DoorWord::Shut) {
+        reader.not_yet_values(line, &["who"]);
+    }
+    Deed::Door { door: line.one("d"), word }
+}
+
 /// Seconds that a wave waits for an entry of its own before it takes any that nobody sees.
 const ENTRY_WAIT: f64 = 20.0;
 
-/// Every man of a wave has a body of his own in the match, so the director has nothing to choose and no wait for a free
-/// body arises: `wait-at-most=` would be kept by nothing.
+/// Seconds that a wave waits for bodies before it comes with those it has.
+const WAIT_AT_MOST: f64 = 30.0;
+
 fn wave(reader: &mut Reader, line: Given) -> Option<Deed> {
-    if line.at_most_one::<WaveTiming>("timing") != Some(WaveTiming::Now) {
-        let form = Unfit::NotYet("wave timing=paced".to_owned());
-        reader.fault(Fault::new(line.node.line, form));
-    }
-    reader.not_yet_values(line, &["times", "every", "wait-at-most"]);
+    let timing = match line.at_most_one::<WaveTiming>("timing") {
+        Some(WaveTiming::Now) => Timing::Now,
+        Some(WaveTiming::Paced) | None => Timing::Paced,
+    };
+    reader.not_yet_values(line, &["times", "every"]);
     let order = match line.block().at_most_once("order") {
         Some(own) => Some(order(reader, own)?),
         None => None,
@@ -291,17 +438,104 @@ fn wave(reader: &mut Reader, line: Given) -> Option<Deed> {
         entry_wait: line
             .at_most_one("entry-wait")
             .unwrap_or(Seconds(ENTRY_WAIT)),
+        wait_at_most: line
+            .at_most_one("wait-at-most")
+            .unwrap_or(Seconds(WAIT_AT_MOST)),
+        timing,
         order,
         count: line.one("count"),
         per_player: line.at_most_one("per-player"),
     })
 }
 
-/// Who says it, and the line.
-pub(crate) fn say(reader: &mut Reader, line: Given) -> (Speaker, Text) {
-    reader.not_yet_values(line, &["to", "gesture", "at"]);
-    reader.not_yet_lines(line.block(), &["at-share"]);
-    (reader.one(line, "a"), line.one("t"))
+/// A pressure is a wave whose men come one by one, so it is compiled as one, of as many men as come at most.
+fn pressure(reader: &mut Reader, line: Given) -> Option<Deed> {
+    let order = match line.block().at_most_once("order") {
+        Some(own) => Some(order(reader, own)?),
+        None => None,
+    };
+    let holds: Written = line.one("while");
+    let pressure = Pressure {
+        keep: line.one("keep"),
+        per_player: line.at_most_one("per-player"),
+        holds: reader.condition(&holds),
+        every: line.at_most_one("every"),
+    };
+    Some(Deed::Wave {
+        // `Mission::number_waves` gives it its number.
+        wave: 0,
+        group: reader.one(line, "g"),
+        from: line.one("from"),
+        after: None,
+        entry_wait: Seconds(ENTRY_WAIT),
+        wait_at_most: Seconds(WAIT_AT_MOST),
+        timing: Timing::Pressure(pressure),
+        order,
+        count: line.one("at-most"),
+        per_player: None,
+    })
+}
+
+fn ask(reader: &mut Reader, line: Given) -> Ask {
+    let answers = line.block().all("answer").map(|answer| Offered {
+        name: answer.one("id"),
+        answer: Answer {
+            label: answer.one("label"),
+            steps: steps(reader, answer.block()),
+        },
+    });
+    let answers = answers.collect();
+    Ask {
+        question: line.one("id"),
+        speaker: reader.one(line, "a"),
+        text: line.one("t"),
+        is_voted: line.one("vote"),
+        near: line.at_most_one("near"),
+        no_result: line.one("no-result"),
+        answers,
+    }
+}
+
+/// What a "say" line holds.
+pub(crate) struct Said {
+    pub speaker: Speaker,
+    pub line: Text,
+    /// The gesture that he makes as he says it.
+    pub gesture: Option<Gesturing>,
+    /// What is done while the line is read.
+    pub shares: Vec<AtShare>,
+}
+
+pub(crate) fn say(reader: &mut Reader, line: Given) -> Said {
+    reader.not_yet_values(line, &["to"]);
+    let gesture: Option<Name> = line.at_most_one("gesture");
+    let at = reader.at_most_one(line, "at");
+    if gesture.is_none() && at.is_some() {
+        reader.fault(Fault::new(line.node.line, Unfit::PointsWithoutGesture));
+    }
+    let shares = line.block().all("at-share").map(|share| AtShare {
+        percent: share.one("p"),
+        steps: steps(reader, share.block()),
+    });
+    let shares = shares.collect();
+    Said {
+        speaker: reader.one(line, "a"),
+        line: line.one("t"),
+        gesture: gesture.map(|gesture| Gesturing { gesture, at }),
+        shares,
+    }
+}
+
+/// Where a step sets a pin or takes it away. A pin does not follow whoever is nearest.
+fn pinned(reader: &mut Reader, line: Given, refused: &str) -> Option<Spot> {
+    match reader.one(line, "at") {
+        Whereabouts::At(spot) => Some(spot),
+        Whereabouts::NearestHuman => {
+            let form = Unfit::NotYet(refused.to_owned());
+            reader.fault(Fault::new(line.node.line, form));
+            None
+        }
+    }
 }
 
 /// The one order in the block of a line.
@@ -321,10 +555,7 @@ pub(crate) fn order_among(reader: &mut Reader, line: Given, orders: Vec<Given>) 
         return None;
     };
     Some(match kind {
-        OrderKind::Stay => {
-            reader.not_yet_values(*order, &["pose"]);
-            Order::Stay(order.one("at"))
-        }
+        OrderKind::Stay => Order::Stay { at: order.one("at"), pose: order.at_most_one("pose") },
         OrderKind::Follow => {
             reader.not_yet_values(*order, &["place", "enemies"]);
             Order::Follow {
@@ -336,29 +567,49 @@ pub(crate) fn order_among(reader: &mut Reader, line: Given, orders: Vec<Given>) 
         OrderKind::Hold => Order::Hold(order.one("area")),
         OrderKind::Attack => attack(reader, *order)?,
         OrderKind::Man => Order::Man(order.one("site")),
+        OrderKind::Ambush => Order::Ambush(order.one("a")),
         OrderKind::CallHelp => Order::CallHelp {
             at: order.one("at"),
             seconds: order.one("seconds"),
         },
-        OrderKind::Hunt
-        | OrderKind::Ambush
-        | OrderKind::Carry
-        | OrderKind::LookForMissing
-        | OrderKind::Wreck => {
+        OrderKind::Carry => carry(reader, *order),
+        OrderKind::Wreck => Order::Wreck { target: order.one("target"), seconds: order.at_most_one("seconds") },
+        OrderKind::Hunt | OrderKind::LookForMissing => {
             reader.not_yet(*order);
             return None;
         }
     })
 }
 
-/// None: it names no area.
-fn attack(reader: &mut Reader, order: Given) -> Option<Order> {
-    reader.not_yet_values(order, &["target"]);
-    let area = order.at_most_one("area");
-    if area.is_none() && !order.has("target") {
-        reader.fault(Fault::new(order.node.line, Unfit::AttackOfNothing));
+/// The steps of a player can be lost, and nobody can walk everywhere a player did: so he needs a way besides, and only then.
+fn carry(reader: &mut Reader, order: Given) -> Order {
+    let trail = match (order.at_most_one("trail"), order.at_most_one("fallback")) {
+        (Some(area), Some(fallback)) => Some(Trail { area, fallback }),
+        (None, None) => None,
+        (Some(_), None) | (None, Some(_)) => {
+            reader.fault(Fault::new(order.node.line, Unfit::HalfTrail));
+            None
+        }
+    };
+    Order::Carry {
+        thing: order.one("thing"),
+        to: order.at_most_one("to"),
+        trail,
     }
-    Some(Order::Attack(area?))
+}
+
+/// None: it names neither an area nor somebody.
+fn attack(reader: &mut Reader, order: Given) -> Option<Order> {
+    let area = order.at_most_one("area");
+    match reader.at_most_one(order, "target") {
+        Some(target) => Some(Order::AttackThem { target, area }),
+        None => {
+            if area.is_none() {
+                reader.fault(Fault::new(order.node.line, Unfit::AttackOfNothing));
+            }
+            area.map(Order::Attack)
+        }
+    }
 }
 
 /// The words about those whom he takes with him say nothing when he takes nobody.

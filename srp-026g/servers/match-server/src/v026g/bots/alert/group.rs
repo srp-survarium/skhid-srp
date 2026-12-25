@@ -6,6 +6,7 @@
 mod tests;
 
 use std::collections::BTreeMap;
+use std::time::Duration;
 
 use mission::words::{Alarm, Alert};
 
@@ -49,6 +50,8 @@ pub(crate) enum GroupEvent {
     Fell { man: Place, to: Shot },
     /// Trouble elsewhere, over the radio: another group is raised, or gives no answer.
     Radio,
+    /// A man of it did not come where a mate waited for him.
+    Missed(Place),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -56,6 +59,22 @@ pub(crate) enum Shot {
     /// Every man heard it, and one of them does not answer.
     Loud,
     Quiet,
+}
+
+/// What a checkpoint keeps of a group: how watchful it is, no higher than wary, and the most that it ever was.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct KeptGroup {
+    guard: KeptGuard,
+    highest: Alarm,
+}
+
+/// A [`Guard`] that does not name a moment of the match.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum KeptGuard {
+    Calm,
+    /// So much of a small scare was left.
+    Wary { left: Duration },
+    WaryForGood,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -93,6 +112,39 @@ impl Group {
         Self { alarm, highest: alarm.level(), vain: None, men: men.into_iter().map(|man| (man, Known::Present)).collect(), outing: None }
     }
 
+    /// As of `now`. Its men, the looks that found nothing and whoever was out are of the moment: nobody of it is in the
+    /// match as a restart begins it anew. Every field is named: a new one has to be decided here.
+    pub(crate) fn as_kept(&self, now: Time) -> KeptGroup {
+        let Group { alarm, highest, vain: _, men: _, outing: _ } = self;
+        let guard = match *alarm {
+            GroupAlarm::OnGuard(Guard::Wary { until: Until::At(end) }) if end > now => KeptGuard::Wary { left: end.since(now) },
+            GroupAlarm::OnGuard(Guard::Calm | Guard::Wary { until: Until::At(_) }) => KeptGuard::Calm,
+            GroupAlarm::OnGuard(Guard::Wary { until: Until::EndOfRun }) | GroupAlarm::Raised { .. } => KeptGuard::WaryForGood,
+        };
+        KeptGroup { guard, highest: *highest }
+    }
+
+    /// Goes on from what was kept of it, at `now`.
+    pub(crate) fn goes_on_from(&mut self, kept: KeptGroup, now: Time) {
+        let guard = match kept.guard {
+            KeptGuard::Calm => Guard::Calm,
+            KeptGuard::Wary { left } => Guard::Wary { until: Until::At(now.after(left)) },
+            KeptGuard::WaryForGood => Guard::WARY_FOR_GOOD,
+        };
+        self.alarm = GroupAlarm::OnGuard(guard);
+        self.highest = kept.highest;
+    }
+
+    /// A man of it comes in at this place. Who was there before him is forgotten.
+    pub(crate) fn is_joined_by(&mut self, man: Place) {
+        self.men.insert(man, Known::Present);
+    }
+
+    /// Nobody of it is at this place any more.
+    pub(crate) fn has_no_more(&mut self, man: Place) {
+        self.men.remove(&man);
+    }
+
     pub(crate) fn step(&mut self, now: Time, event: GroupEvent, numbers: &Numbers) {
         self.time_passes(now, numbers);
         match event {
@@ -123,6 +175,10 @@ impl Group {
             // His group goes on reckoning with him until a mate says that he is gone.
             GroupEvent::Fell { man: _, to: Shot::Quiet } => {}
             GroupEvent::Radio => self.at_least(Guard::WARY_FOR_GOOD),
+            GroupEvent::Missed(man) => {
+                self.learns(man, Known::Missed);
+                self.at_least(Guard::WARY_FOR_GOOD);
+            }
         }
         self.highest = self.highest.max(self.alarm.level());
     }
@@ -151,9 +207,9 @@ impl Group {
         who_goes(men.saturating_sub(looking), hands)
     }
 
-    /// Who of `hands` goes after a silent group: one man.
-    pub(crate) fn sends_one(&self, hands: &[Hand]) -> Option<Place> {
-        who_goes(1, hands).first().copied()
+    /// Who of `hands` goes after those of whom nothing is heard: `count` of them.
+    pub(crate) fn sends_after(&self, count: usize, hands: &[Hand]) -> Vec<Place> {
+        who_goes(count, hands)
     }
 
     /// Whether it counts on `man`: on one who died and whom nobody has found or missed as on any other.
@@ -178,8 +234,8 @@ impl Group {
         self.outing.map_or_else(|| hands.iter().map(|hand| hand.man).collect(), |outing| outing.takes(hands))
     }
 
-    /// Who of `hands`, whose ways are those to the bell, runs to ring it: the nearest who does not go to a trouble with one other man.
-    pub(crate) fn sends_to_ring(&self, hands: &[Hand]) -> Option<Place> {
+    /// Who of `hands`, whose ways are those to the bell or the radio, runs to it: the nearest who does not go to a trouble with one other man.
+    pub(crate) fn sends_to_run(&self, hands: &[Hand]) -> Option<Place> {
         let may_leave_the_others = self.outing.is_none_or(Outing::takes_everybody);
         let free = hands.iter().filter(|hand| may_leave_the_others || !hand.is_out);
         let free: Vec<Hand> = free.map(|&hand| Hand { is_out: false, ..hand }).collect();

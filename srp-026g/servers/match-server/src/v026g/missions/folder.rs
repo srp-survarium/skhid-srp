@@ -1,17 +1,22 @@
 //! The missions a server has: a folder of compiled ones (`srp-missions check --out`), which `SRP_MISSIONS` names. A
 //! server without it, or with an empty one, has none and plays none. A map can have one mission, the one that a room
 //! which chooses the map gets.
+//!
+//! A mission with a fault never keeps the server from starting: it is not offered, and the fault is kept with its reason
+//! ([`Folder::faults`]). Here alone is it decided which missions of a folder a server offers.
 
 use std::collections::BTreeMap;
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::{fmt, fs, io};
 
+use mission::bodies::NoBody;
 use mission::{ForMatch, Humans, Mission, Name, Unloadable};
-use srp_validate::MAX_PLAYERS;
-use survarium::v026g::maps::{self, MapId, MapMode};
+use survarium::v026g::maps::{self, MapId};
 
 use super::bots;
+use crate::v026g::server::panic_message;
 use super::tables::{self, Unfit};
 use super::unmet::{Unmet, first_unmet, without_effect};
 
@@ -21,7 +26,14 @@ pub struct Missions {
     by_map: BTreeMap<MapId, Arc<Mission>>,
 }
 
-/// Why a server does not start with a folder of missions.
+/// What a server has of a folder of missions: those that it offers, and why it does not offer the others.
+#[derive(Debug, Default)]
+pub struct Folder {
+    pub missions: Missions,
+    pub faults: Vec<Refused>,
+}
+
+/// Why a server does not offer a mission of its folder.
 #[derive(Debug)]
 pub enum Refused {
     Unreadable {
@@ -41,10 +53,12 @@ pub enum Refused {
         mission: Name,
         why: Unfit,
     },
+    /// A respawn group of its map has no point: whoever begins there would have nowhere to stand.
+    EmptyGroup { mission: Name, group: Name },
     /// It asks for something that no match of this server has.
     Unmet { mission: Name, what: Unmet },
-    /// It has more people than a match has bodies beside its players.
-    Crowded { mission: Name, seats: Seats },
+    /// In its match of so many players at this level one of its people can never have a body.
+    NoBody { mission: Name, level: Name, players: u8, why: Box<NoBody> },
     /// At this level it has nobody. The games are told what happens on the lines of its people alone, so nobody could be told
     /// how it ends.
     Nobody { mission: Name, level: Name },
@@ -60,6 +74,10 @@ pub enum Refused {
         profile: Name,
         why: String,
     },
+    /// The server's parts outside its matches cannot take it: its rooms, or its map's files. Their words name the mission.
+    Elsewhere(String),
+    /// Judging it panicked: a fault of the server's own, which must not keep it from starting.
+    Panicked { path: PathBuf, why: String },
     /// A room chooses a map and gets its mission: nobody could choose between two on one.
     OneMap {
         map: MapId,
@@ -67,26 +85,19 @@ pub enum Refused {
     },
 }
 
-/// The people of a match that has too few bodies for them.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Seats {
-    level: Name,
-    players: u8,
-    people: usize,
-    /// So many of the people come in waves.
-    in_waves: usize,
-}
-
-impl Missions {
-    /// Those of `SRP_MISSIONS`.
-    pub fn from_env() -> Result<Missions, Refused> {
+impl Folder {
+    /// That of `SRP_MISSIONS`, with each fault and each map without a mission in the log. `also`: as for [`Self::read`].
+    pub fn from_env(also: impl FnMut(MapId, &Mission) -> Result<(), String>) -> Folder {
         let folder = std::env::var_os("SRP_MISSIONS").filter(|folder| !folder.is_empty());
         let Some(folder) = folder else {
-            return Ok(Missions::default());
+            return Folder::default();
         };
-        let missions = Missions::read(Path::new(&folder))?;
+        let folder = Folder::read(Path::new(&folder), also);
+        for fault in &folder.faults {
+            log::error!("A mission is not offered: {fault}");
+        }
         for map in maps::missions() {
-            match missions.by_map.get(&map.id) {
+            match folder.missions.on_map(map.id) {
                 Some(mission) => {
                     log::info!("Map {}: the mission '{}'", map.id, mission.head.name)
                 }
@@ -96,63 +107,90 @@ impl Missions {
                 ),
             }
         }
-        Ok(missions)
+        folder
     }
 
-    /// Every `.json` file of the folder, for the missions' maps of the game data.
-    pub fn read(folder: &Path) -> Result<Missions, Refused> {
+    /// Every `.json` file of the folder, in the order of their names, for the missions' maps of the game data. `also`: what
+    /// the server's parts outside its matches ask of a mission on its map; the error says why one of them cannot take it, and
+    /// names it. It is asked
+    /// of a mission that a match can have, the last thing before the mission is offered.
+    pub fn read(folder: &Path, mut also: impl FnMut(MapId, &Mission) -> Result<(), String>) -> Folder {
         let unreadable = |path: &Path| {
             let path = path.to_owned();
             move |why| Refused::Unreadable { path, why }
         };
-        let mut missions = Vec::new();
-        for file in fs::read_dir(folder).map_err(unreadable(folder))? {
-            let path = file.map_err(unreadable(folder))?.path();
-            if path.extension().is_none_or(|ending| ending != "json") {
-                continue;
+        let mut read = Folder::default();
+        let files = fs::read_dir(folder).and_then(|files| files.map(|file| Ok(file?.path())).collect::<io::Result<Vec<_>>>());
+        let mut files = match files {
+            Ok(files) => files,
+            Err(why) => {
+                read.faults.push(unreadable(folder)(why));
+                return read;
             }
-            let text = fs::read_to_string(&path).map_err(unreadable(&path))?;
-            let mission = Mission::load(&text).map_err(|why| Refused::Unloadable { path, why })?;
-            let name = &mission.head.name;
-            if let Some(what) = first_unmet(&mission) {
-                let mission = name.clone();
-                return Err(Refused::Unmet { mission, what });
-            }
-            for what in without_effect(&mission) {
-                log::warn!("The mission '{name}': nobody on this server goes by {what} yet");
-            }
-            missions.push(mission);
+        };
+        files.retain(|path| path.extension().is_some_and(|ending| ending == "json"));
+        files.sort();
+        let maps: BTreeMap<&str, MapId> = maps::missions().map(|map| (map.project, map.id)).collect();
+        for path in files {
+            let judged = catch_unwind(AssertUnwindSafe(|| {
+                let text = fs::read_to_string(&path).map_err(unreadable(&path))?;
+                let mission = Mission::load(&text).map_err(|why| Refused::Unloadable { path: path.clone(), why })?;
+                read.missions.take(mission, &maps, &mut also)
+            }));
+            let refused = judged.unwrap_or_else(|panic| {
+                let why = panic_message(&*panic).to_owned();
+                Err(Refused::Panicked { path: path.clone(), why })
+            });
+            read.faults.extend(refused.err());
         }
-        Missions::on(missions, maps::missions())
+        read
     }
+}
 
-    fn on(
-        missions: Vec<Mission>,
-        maps: impl Iterator<Item = &'static MapMode>,
-    ) -> Result<Missions, Refused> {
-        let maps: BTreeMap<&str, MapId> = maps.map(|map| (map.project, map.id)).collect();
-        let mut by_map: BTreeMap<MapId, Arc<Mission>> = BTreeMap::new();
-        for mission in missions {
-            let name = mission.head.name.clone();
-            let Some(&map) = maps.get(mission.map.project.as_str()) else {
-                return Err(Refused::NoMap {
-                    mission: name,
-                    project: mission.map.project,
-                });
-            };
-            check(&mission)?;
-            if let Some(before) = by_map.insert(map, Arc::new(mission)) {
-                let missions = [before.head.name.clone(), name];
-                return Err(Refused::OneMap { map, missions });
-            }
+impl Missions {
+    /// Takes this mission onto the map of its project, if a server can offer it. `maps`: the missions' maps, by their
+    /// projects.
+    fn take(
+        &mut self,
+        mission: Mission,
+        maps: &BTreeMap<&str, MapId>,
+        also: &mut impl FnMut(MapId, &Mission) -> Result<(), String>,
+    ) -> Result<(), Refused> {
+        let name = mission.head.name.clone();
+        if let Some(what) = first_unmet(&mission) {
+            return Err(Refused::Unmet { mission: name, what });
         }
-        Ok(Missions { by_map })
+        for what in without_effect(&mission) {
+            log::warn!("The mission '{name}': nobody on this server goes by {what} yet");
+        }
+        let Some(&map) = maps.get(mission.map.project.as_str()) else {
+            return Err(Refused::NoMap {
+                mission: name,
+                project: mission.map.project,
+            });
+        };
+        check(&mission)?;
+        if let Some(before) = self.by_map.get(&map) {
+            let missions = [before.head.name.clone(), name];
+            return Err(Refused::OneMap { map, missions });
+        }
+        also(map, &mission).map_err(Refused::Elsewhere)?;
+        self.by_map.insert(map, Arc::new(mission));
+        Ok(())
     }
 
     /// This mission alone, on this map, which its project need not be: for the tests of what a match does with it.
     #[cfg(test)]
     pub(crate) fn one(map: MapId, mission: Mission) -> Missions {
         check(&mission).expect("a mission that a server takes");
+        Missions {
+            by_map: [(map, Arc::new(mission))].into(),
+        }
+    }
+
+    /// This mission on this map with nothing judged: what a match makes of one that judging let through.
+    #[cfg(test)]
+    pub(crate) fn unjudged(map: MapId, mission: Mission) -> Missions {
         Missions {
             by_map: [(map, Arc::new(mission))].into(),
         }
@@ -171,26 +209,22 @@ impl Missions {
 /// Whether a match can have this mission: bodies for its people, the numbers of its levels and its profiles, and its tables.
 fn check(mission: &Mission) -> Result<(), Refused> {
     let name = || mission.head.name.clone();
+    if let Some((group, _)) = mission.map.respawn_groups.iter().find(|(_, points)| points.is_empty()) {
+        return Err(Refused::EmptyGroup { mission: name(), group: group.clone() });
+    }
     for (level, players, of_match) in matches_of(mission) {
-        let men = of_match.cast.men();
-        if men.is_empty() {
+        if of_match.cast.men().is_empty() {
             return Err(Refused::Nobody {
                 mission: name(),
                 level: level.clone(),
             });
         }
-        let seats = Seats {
+        of_match.wardrobe().map_err(|why| Refused::NoBody {
+            mission: name(),
             level: level.clone(),
             players,
-            people: men.len(),
-            in_waves: men.iter().filter(|man| man.wave.is_some()).count(),
-        };
-        if seats.people > seats.bodies() {
-            return Err(Refused::Crowded {
-                mission: name(),
-                seats,
-            });
-        }
+            why: Box::new(why),
+        })?;
     }
     for level in &mission.head.difficulties {
         let times = &mission.shared.difficulties[level];
@@ -212,12 +246,13 @@ fn check(mission: &Mission) -> Result<(), Refused> {
     let Some((_, _, first)) = matches_of(mission).next() else {
         return Ok(());
     };
-    let tables = tables::tables_of(&first.draw(&mut |_, _| 0));
+    let wardrobe = first.wardrobe().expect("dealt above");
+    let tables = tables::tables_of(&first.draw(&mut |_, _| 0), &wardrobe);
     tables.map(|_| ()).map_err(|why| Refused::Unfit { mission: name(), why })
 }
 
 /// Every match that the mission offers, with its level and the number of its players.
-pub(super) fn matches_of(mission: &Mission) -> impl Iterator<Item = (&Name, u8, ForMatch)> {
+fn matches_of(mission: &Mission) -> impl Iterator<Item = (&Name, u8, ForMatch)> {
     let Humans { least, most } = mission.head.humans;
     let players = (least..=most).map(|players| u8::try_from(players).unwrap_or(u8::MAX));
     let levels = mission.head.difficulties.iter();
@@ -226,12 +261,6 @@ pub(super) fn matches_of(mission: &Mission) -> impl Iterator<Item = (&Name, u8, 
         let of_match = mission.clone().for_match(level, players);
         (level, players, of_match.expect("a level that the mission offers"))
     })
-}
-
-impl Seats {
-    fn bodies(&self) -> usize {
-        MAX_PLAYERS.saturating_sub(self.players.into())
-    }
 }
 
 impl std::error::Error for Refused {}
@@ -248,19 +277,16 @@ impl fmt::Display for Refused {
                 "the mission '{mission}' is made for the map project '{project}', and no map of the missions has it"
             ),
             Refused::Unfit { mission, why } => write!(f, "the mission '{mission}': {why}"),
+            Refused::EmptyGroup { mission, group } => {
+                write!(f, "the mission '{mission}': the respawn group '{group}' of its map has no point")
+            }
             Refused::Unmet { mission, what } => write!(f, "the mission '{mission}': {what}"),
             Refused::Nobody { mission, level } => {
                 write!(f, "the mission '{mission}' has nobody at the level '{level}'")
             }
-            Refused::Crowded { mission, seats } => write!(
-                f,
-                "the mission '{mission}' has {} people with {} players at the level '{}', {} of them in its waves, and such a match has {} bodies for them",
-                seats.people,
-                seats.players,
-                seats.level,
-                seats.in_waves,
-                seats.bodies()
-            ),
+            Refused::NoBody { mission, level, players, why } => {
+                write!(f, "the mission '{mission}' at its level '{level}' with {players} players: {why}")
+            }
             Refused::Level {
                 mission,
                 level,
@@ -271,12 +297,14 @@ impl fmt::Display for Refused {
                 profile,
                 why,
             } => write!(f, "the mission '{mission}' has the profile '{profile}': {why}"),
+            Refused::Elsewhere(why) => f.write_str(why),
+            Refused::Panicked { path, why } => write!(f, "{}: judging it panicked: {why}", path.display()),
             Refused::OneMap {
                 map,
                 missions: [first, second],
             } => write!(
                 f,
-                "the missions '{first}' and '{second}' are both on map {map}, and a map can have one"
+                "the missions '{first}' and '{second}' are both on map {map}, and a map can have one: '{second}' is left out"
             ),
         }
     }
@@ -285,15 +313,45 @@ impl fmt::Display for Refused {
 #[cfg(test)]
 mod tests {
     use mission::cast::People;
+    use mission::story::Step;
     use mission::{Humans, Seconds};
+    use survarium::v026g::maps::MapMode;
 
     use super::*;
 
     fn mission(name: &str, project: &str) -> Mission {
-        let mut mission = mission::kept_mission();
+        let mut mission = kept_as_offered();
         mission.head.name = Name::new(name).expect("a name");
         mission.map.project = project.to_owned();
         mission
+    }
+
+    /// The kept mission has everything that a mission can have: here without what no server plays yet, so that it is offered.
+    fn kept_as_offered() -> Mission {
+        let mut mission = mission::kept_mission();
+        let people = mission.cast.groups.values_mut().flat_map(|group| &mut group.people);
+        for person in people {
+            if let People::Character(character) = person {
+                character.needed = None;
+            }
+        }
+        // Nor do the players' friends fight by a plan yet.
+        mission.encounters.clear();
+        let rules = mission.stages.values_mut().flat_map(|stage| &mut stage.rules);
+        for rule in rules {
+            rule.steps.retain(|step| !matches!(step, Step::Encounter(_)));
+        }
+        mission
+    }
+
+    /// These missions taken one after the other, as from a folder, or why the first that is refused is.
+    fn on(missions: Vec<Mission>, maps: impl Iterator<Item = &'static MapMode>) -> Result<Missions, Refused> {
+        let maps = maps.map(|map| (map.project, map.id)).collect();
+        let mut taken = Missions::default();
+        for mission in missions {
+            taken.take(mission, &maps, &mut |_, _| Ok(()))?;
+        }
+        Ok(taken)
     }
 
     /// Two maps of the game, in the place of the missions' own.
@@ -310,7 +368,7 @@ mod tests {
     fn a_mission_stands_on_the_map_of_its_project() {
         let [here, elsewhere] = two_maps();
         let missions = vec![mission("yard", elsewhere.project)];
-        let missions = Missions::on(missions, two_maps().into_iter()).expect("one mission");
+        let missions = on(missions, two_maps().into_iter()).expect("one mission");
         let by_map = missions.by_map();
         let told: Vec<_> = by_map
             .map(|(map, mission)| (map, mission.head.name.as_str()))
@@ -322,7 +380,7 @@ mod tests {
 
     /// What the server says of missions that it does not take.
     fn refused(missions: Vec<Mission>) -> String {
-        match Missions::on(missions, two_maps().into_iter()) {
+        match on(missions, two_maps().into_iter()) {
             Ok(_) => panic!("taken"),
             Err(refused) => refused.to_string(),
         }
@@ -341,6 +399,16 @@ mod tests {
             mission("barn", here.project),
         ]);
         assert!(two.contains("'yard'") && two.contains("'barn'"), "{two}");
+    }
+
+    #[test]
+    fn a_mission_with_a_respawn_group_that_has_no_point_is_refused() {
+        let [here, _] = two_maps();
+        let mut yard = mission("yard", here.project);
+        let start = yard.head.start.clone();
+        yard.map.respawn_groups.get_mut(&start).expect("the start's group").clear();
+        let told = format!("the mission 'yard': the respawn group '{start}' of its map has no point");
+        assert_eq!(refused(vec![yard]), told);
     }
 
     #[test]
@@ -382,9 +450,10 @@ mod tests {
         assert_eq!(refused(vec![yard]), format!("the mission 'yard' has nobody at the level '{level}'"));
     }
 
-    /// The kept mission has a wave of four and four other people, two of them without a name. It is asked for one player here.
+    /// The kept mission has a wave of four and four other people, two of them without a name. A match of one player has 19 bodies: a
+    /// man of the wave can come after another one, and who is there from the start cannot.
     #[test]
-    fn a_mission_with_a_man_too_many_is_refused_with_both_numbers() {
+    fn a_mission_with_a_man_who_can_never_have_a_body_is_refused() {
         let [here, _] = two_maps();
         let with_unnamed = |unnamed: i64| {
             let mut mission = mission("yard", here.project);
@@ -397,32 +466,87 @@ mod tests {
             }
             mission
         };
-        assert!(Missions::on(vec![with_unnamed(13)], two_maps().into_iter()).is_ok());
-        let crowded = refused(vec![with_unnamed(14)]);
-        assert!(
-            crowded.contains("'yard' has 20 people with 1 players")
-                && crowded.contains("4 of them in its waves")
-                && crowded.contains("has 19 bodies"),
-            "{crowded}"
-        );
+        assert!(on(vec![with_unnamed(14)], two_maps().into_iter()).is_ok());
+        let crowded = with_unnamed(18);
+        let level = crowded.head.difficulties[0].clone();
+        let told = refused(vec![crowded]);
+        assert!(told.starts_with(&format!("the mission 'yard' at its level '{level}' with 1 players: ")), "{told}");
+        assert!(told.contains("there from its start"), "{told}");
     }
 
-    /// A server that was given a mission it cannot read does not start as if it had none.
-    #[test]
-    fn a_folder_is_read_whole_or_refused() {
-        let folder = std::env::temp_dir().join(format!("srp-missions-{}", std::process::id()));
+    /// A folder of its own for one test, with these files.
+    fn folder_of(test: &str, files: &[(&str, &str)]) -> PathBuf {
+        let folder = std::env::temp_dir().join(format!("srp-missions-{test}-{}", std::process::id()));
         fs::create_dir_all(&folder).expect("a folder");
-        fs::write(folder.join("notes.txt"), "no mission").expect("a file");
-        let empty = Missions::read(&folder);
-        fs::write(folder.join("broken.json"), "{").expect("a file");
-        let broken = Missions::read(&folder);
+        for (name, text) in files {
+            fs::write(folder.join(name), text).expect("a file");
+        }
+        folder
+    }
+
+    fn told(folder: &Folder) -> Vec<String> {
+        folder.faults.iter().map(Refused::to_string).collect()
+    }
+
+    fn offered(folder: &Folder) -> Vec<&str> {
+        folder.missions.by_map().map(|(_, mission)| mission.head.name.as_str()).collect()
+    }
+
+    #[test]
+    fn a_faulty_mission_is_not_offered_and_the_others_are() {
+        let project = maps::missions().next().expect("a map of the missions").project;
+        let good = mission("yard", project).save();
+        let mut empty = mission("barn", project);
+        empty.cast.groups.values_mut().for_each(|group| group.people.clear());
+        empty.stages.values_mut().for_each(|stage| stage.rules.clear());
+        // Nor anything else that asks for one of them by name: the file would not load.
+        empty.talks.clear();
+        empty.encounters.clear();
+        empty.trials.clear();
+        empty.traps.clear();
+        empty.carried.clear();
+        empty.remarks.clear();
+        let level = empty.head.difficulties[0].clone();
+        let files = [("a-empty.json", empty.save()), ("b-broken.json", "{".to_owned()), ("c-good.json", good), ("notes.txt", "no mission".to_owned())];
+        let files = files.iter().map(|(name, text)| (*name, text.as_str())).collect::<Vec<_>>();
+        let folder = folder_of("faulty", &files);
+        let read = Folder::read(&folder, |_, _| Ok(()));
         fs::remove_dir_all(&folder).expect("the folder goes");
-        let gone = Missions::read(&folder);
-        assert_eq!(empty.expect("no mission in it").by_map().count(), 0);
-        assert!(
-            matches!(broken, Err(Refused::Unloadable { .. })),
-            "{broken:?}"
-        );
-        assert!(matches!(gone, Err(Refused::Unreadable { .. })), "{gone:?}");
+        assert_eq!(offered(&read), ["yard"]);
+        let faults = told(&read);
+        assert_eq!(faults[0], format!("the mission 'barn' has nobody at the level '{level}'"));
+        assert!(faults[1].contains("b-broken.json"), "{faults:?}");
+        assert_eq!(faults.len(), 2, "{faults:?}");
+    }
+
+    /// What is asked outside the matches, and a panic of the server's own at it, refuse a mission like any other fault. A
+    /// mission that is refused does not hold its map against the next one.
+    #[test]
+    fn a_mission_that_the_rest_of_the_server_cannot_take_is_not_offered() {
+        let project = maps::missions().next().expect("a map of the missions").project;
+        let [first, second, third] = ["first", "second", "third"].map(|name| mission(name, project).save());
+        let folder = folder_of("elsewhere", &[("1.json", first.as_str()), ("2.json", &second), ("3.json", &third)]);
+        let read = Folder::read(&folder, |_, mission| match mission.head.name.as_str() {
+            "first" => Err("the mission 'first': no room can have it".to_owned()),
+            "second" => panic!("a fault of the server's own"),
+            _ => Ok(()),
+        });
+        fs::remove_dir_all(&folder).expect("the folder goes");
+        assert_eq!(offered(&read), ["third"]);
+        let faults = told(&read);
+        assert_eq!(faults[0], "the mission 'first': no room can have it");
+        assert!(faults[1].contains("2.json: judging it panicked: a fault of the server's own"), "{faults:?}");
+        assert_eq!(faults.len(), 2, "{faults:?}");
+    }
+
+    #[test]
+    fn a_folder_that_is_not_there_is_a_fault_and_offers_nothing() {
+        let folder = folder_of("gone", &[]);
+        let empty = Folder::read(&folder, |_, _| Ok(()));
+        fs::remove_dir_all(&folder).expect("the folder goes");
+        let gone = Folder::read(&folder, |_, _| Ok(()));
+        assert!(offered(&empty).is_empty() && empty.faults.is_empty(), "{:?}", empty.faults);
+        assert!(matches!(gone.faults[..], [Refused::Unreadable { .. }]), "{:?}", gone.faults);
+        assert!(offered(&gone).is_empty());
     }
 }

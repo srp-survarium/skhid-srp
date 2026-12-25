@@ -379,6 +379,8 @@ pub(super) struct BotPlaying {
     pub(super) duty: Option<plays::duty::Duty>,
     /// The mates it walks or sits with on its duty ([`Bots::put_beside`](super::Bots::put_beside)).
     pub(super) beside: Vec<Place>,
+    /// Where it was on its round when its man last left the match ([`Bots::recalls`](super::Bots::recalls)).
+    pub(super) resumes: Option<plays::round::Resume>,
     /// From when on, by the match's clock, it takes part in a change of guard ([`Bots::expect_relief`](super::Bots::expect_relief)).
     pub(super) relieved_from: Option<u32>,
     pub(super) partner: Option<Place>,
@@ -400,6 +402,7 @@ impl BotPlaying {
             held_choke: None,
             duty: None,
             beside: Vec::new(),
+            resumes: None,
             relieved_from: None,
             partner: None,
             paired: false,
@@ -428,6 +431,8 @@ impl BotPlaying {
             // Its duty, with whom it has it and the change of guard are his to take who gave them.
             duty: _,
             beside: _,
+            // Its man's, who had it before this life.
+            resumes: _,
             relieved_from: _,
             // Its partner is the commander's to change.
             partner: _,

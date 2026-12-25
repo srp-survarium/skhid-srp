@@ -486,9 +486,22 @@ impl MatchProfile {
         dictionary: &Dictionary,
         first_instance_id: u32,
     ) -> Self {
+        let kits = loadouts.iter().map(|&loadout| (loadout, modifiers));
+        Self::from_kits(name, team, kits, dictionary, first_instance_id)
+    }
+
+    /// As [`MatchProfile::from_loadouts`], but each kit carries skills of its own: whoever plays the place in one kit is
+    /// not who plays it in another.
+    pub fn from_kits<'a>(
+        name: &str,
+        team: u8,
+        loadouts: impl IntoIterator<Item = (&'a Loadout, [f32; MODIFIERS])>,
+        dictionary: &Dictionary,
+        first_instance_id: u32,
+    ) -> Self {
         let mut items = Vec::new();
         let mut kits = Vec::new();
-        for (index, loadout) in loadouts.iter().take(MAX_KITS).enumerate() {
+        for (index, (loadout, modifiers)) in loadouts.into_iter().take(MAX_KITS).enumerate() {
             let mut slots = [None; PROFILE_SLOTS];
             for item in &loadout.items {
                 let Some(slot) = slots.get_mut(usize::from(item.slot)) else {

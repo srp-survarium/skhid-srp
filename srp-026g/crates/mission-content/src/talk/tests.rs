@@ -30,13 +30,14 @@ talk buy with=baker {
             row who \"One baker\"
             row time
             row pay \"A bun\"
+            lens at=bridge
         }
         start \"Start\" {
             set bell_rung 1
         }
         back \"Back\"
     }
-    topic what \"What is in it?\" if=\"asked(who) == 1\" closed=\"Ask what he bakes first.\" {
+    topic what \"What is in it?\" repeat=#true if=\"asked(who) == 1\" {
     }
     leave \"Goodbye.\" {
         hint \"Tomorrow.\"
@@ -69,6 +70,8 @@ fn a_talk_is_questions_and_what_ends_it() {
         Step::Deed(Deed::Say {
             speaker: baker(),
             line: text(line),
+            gesture: None,
+            shares: Vec::new(),
         })
     };
     let answer = |label, steps| Answer {
@@ -78,18 +81,18 @@ fn a_talk_is_questions_and_what_ends_it() {
     let who = Topic {
         name: name("who"),
         ask: answer("What do you bake?", vec![say("Rye bread.")]),
+        repeat: false,
         only_if: None,
-        closed: None,
     };
     let what = Topic {
         name: name("what"),
         ask: answer("What is in it?", vec![]),
+        repeat: true,
         only_if: Some(Condition::Numbers {
             left: Quantity::Reading(Reading::Asked(name("who"))),
             is: Comparison::Equal,
             right: Quantity::Number(1.0),
         }),
-        closed: Some(text("Ask what he bakes first.")),
     };
     let set = Step::Set {
         fact: name("bell_rung"),
@@ -98,16 +101,19 @@ fn a_talk_is_questions_and_what_ends_it() {
     let take = Job {
         name: name("take"),
         ask: text("I buy one."),
+        only_if: None,
         brief: vec![
             BriefLine::Row(Row::Where(text("The mill"))),
             BriefLine::Say {
                 speaker: baker(),
                 line: text("Fresh today."),
+                gesture: None,
             },
             BriefLine::Row(Row::Who(text("One baker"))),
             BriefLine::Row(Row::Time(None)),
             BriefLine::Row(Row::Pay(Some(text("A bun")))),
         ],
+        lens: Some(name("bridge")),
         start: answer("Start", vec![set]),
         back: text("Back"),
     };
@@ -205,18 +211,6 @@ fn a_row_without_a_text_is_about_the_time_or_the_pay() {
 fn what_a_talk_cannot_hold_yet_is_told_with_its_line() {
     for (old, new, line, form) in [
         (
-            "who \"What do you bake?\"",
-            "who \"What do you bake?\" repeat=#true",
-            12,
-            "topic repeat=",
-        ),
-        (
-            "take \"I buy one.\"",
-            "take \"I buy one.\" closed=\"No.\"",
-            15,
-            "job closed=",
-        ),
-        (
             "on-dead stop",
             "on-dead stop goto=crossing",
             5,
@@ -228,22 +222,20 @@ fn what_a_talk_cannot_hold_yet_is_told_with_its_line() {
             17,
             "lens",
         ),
-        (
-            "\"Fresh today.\"",
-            "\"Fresh today.\" at=bridge",
-            18,
-            "say at=",
-        ),
-        (
-            "\"Fresh today.\"",
-            "\"Fresh today.\" {\n                at-share 5 {\n                }\n            }",
-            19,
-            "at-share",
-        ),
     ] {
         assert_eq!(TALK.matches(old).count(), 1, "{old}");
         let told = format!("{PATH}:{line}: '{form}' cannot be compiled yet: nothing plays it");
         let talk = compiled(&texts(&TALK.replace(old, new)), super::read);
         assert_eq!(talk, Err(vec![told]), "{new}");
     }
+}
+
+/// A brief stands until its reader goes on, so nothing in it has a share of a line's time.
+#[test]
+fn a_briefs_line_has_no_steps_at_a_share_of_its_time() {
+    let line = "\"Fresh today.\"";
+    let with = "\"Fresh today.\" {\n                at-share 5 {\n                }\n            }";
+    assert_eq!(TALK.matches(line).count(), 1);
+    let told = compiled(&texts(&TALK.replace(line, with)), super::read).unwrap_err();
+    assert!(told[0].contains("at-share belongs to a line that is timed"), "{told:?}");
 }
