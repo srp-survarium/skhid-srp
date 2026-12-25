@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use super::{Cutscene, Shot};
 use crate::Text;
-use crate::story::{After, Deed, Step};
+use crate::story::{AtShare, Deed, Step};
 use crate::units::Seconds;
 
 /// So long the players are held with their own picture before it goes black.
@@ -70,13 +70,15 @@ fn taken(steps: &[Step], read_for: &dyn Fn(&Text) -> Duration) -> Taken {
     let mut in_turn = Duration::ZERO;
     // The end of the last line so far, of those in turn and of those beside them.
     let mut spoken: Option<Duration> = None;
-    // When the last line in turn began, and how long it takes: what a share is taken of.
-    let (mut line_from, mut line_takes) = (Duration::ZERO, Duration::ZERO);
     for step in steps {
         match step {
-            Step::Deed(Deed::Say { line, .. }) => {
-                (line_from, line_takes) = (in_turn, read_for(line));
-                in_turn += line_takes;
+            Step::Deed(Deed::Say { line, shares, .. }) => {
+                let takes = read_for(line);
+                for AtShare { percent, steps } in shares {
+                    let from = in_turn + percent.of(takes);
+                    spoken = spoken.max(taken(steps, read_for).spoken.map(|end| from + end));
+                }
+                in_turn += takes;
                 spoken = spoken.max(Some(in_turn));
             }
             Step::Wait(time) => in_turn += time.duration(),
@@ -93,10 +95,7 @@ fn taken(steps: &[Step], read_for: &dyn Fn(&Text) -> Duration) -> Taken {
                 spoken = spoken.max(taken(steps, read_for).spoken.map(|end| in_turn + end))
             }
             Step::Beside { after, steps } => {
-                let from = match after {
-                    After::Seconds(time) => time.duration(),
-                    After::Share(share) => line_from + line_takes.mul_f64(share.0 / 100.0),
-                };
+                let from = after.duration();
                 spoken = spoken.max(taken(steps, read_for).spoken.map(|end| from + end));
             }
             _ => {}

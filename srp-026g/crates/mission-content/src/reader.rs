@@ -13,8 +13,6 @@ use crate::{Fault, Unfit};
 pub(crate) struct Reader<'a> {
     names: Seen<'a>,
     faults: Vec<Fault>,
-    /// The steps that are read are those of a short scene's shot.
-    in_shot: bool,
 }
 
 impl<'a> Reader<'a> {
@@ -22,20 +20,7 @@ impl<'a> Reader<'a> {
         Reader {
             names,
             faults: Vec::new(),
-            in_shot: false,
         }
-    }
-
-    /// Reads with `read` what stands in a short scene's shot.
-    pub fn in_shot<T>(&mut self, read: impl FnOnce(&mut Self) -> T) -> T {
-        let was = std::mem::replace(&mut self.in_shot, true);
-        let value = read(self);
-        self.in_shot = was;
-        value
-    }
-
-    pub fn is_in_shot(&self) -> bool {
-        self.in_shot
     }
 
     /// What the word in a slot that is never left out stands for.

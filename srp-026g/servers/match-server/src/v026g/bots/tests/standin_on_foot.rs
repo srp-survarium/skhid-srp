@@ -87,7 +87,7 @@ fn a_friend_leaps_a_gully_after_the_players_and_arrives_whole() {
 #[test]
 fn a_guard_whose_post_lies_over_a_gully_stands_before_it() {
     for begins in BEGINS {
-        let (feet, health) = after_half_a_minute(begins, Duty::Post(Post { at: PLAYER, looks: Vec::new() }));
+        let (feet, health) = after_half_a_minute(begins, Duty::Post(Post { at: PLAYER, looks: Vec::new(), pose: None }));
         assert!(feet.x < EDGE_M && feet.y > -0.1, "from {begins:?} he is at {feet:?}");
         assert_eq!(health, 1.0, "from {begins:?}");
     }

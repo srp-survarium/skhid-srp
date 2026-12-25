@@ -23,7 +23,7 @@ fn wave(wave: u16, count: i64, shown_name: &str, look: &str) -> People {
 /// Hawk, who goes with the players, and these bandits.
 fn cast(bandits: Vec<People>) -> Cast {
     let hawk = Character { name: name("hawk"), person: person("hawk", "scout"), prefers: None, starts: None, needed: None };
-    let group = |side, people| Group { side: name(side), people, mix: Vec::new(), life: None };
+    let group = |side, people| Group { side: name(side), people, mix: Vec::new(), life: None, missing: None };
     let groups = [("friends", group("squad", vec![People::Character(hawk)])), ("camp", group("bandits", bandits))];
     Cast {
         sides: [name("bandits"), name("squad")].into(),
@@ -86,7 +86,7 @@ fn a_man_whom_no_body_can_be_is_told_with_his_wave() {
     );
     let mut turned = cast(vec![camp(2, "rifle")]);
     turned.sides.insert(name("deserters"));
-    let deserters = Group { side: name("deserters"), people: vec![wave(1, 1, "bandit", "rifle")], mix: Vec::new(), life: None };
+    let deserters = Group { side: name("deserters"), people: vec![wave(1, 1, "bandit", "rifle")], mix: Vec::new(), life: None, missing: None };
     turned.groups.insert(name("deserters"), deserters);
     assert_eq!(Wardrobe::deal(&turned, 3).expect_err("the camp's are on another side").group, name("deserters"));
     let friends = cast(vec![wave(1, 1, "hawk", "scout")]);

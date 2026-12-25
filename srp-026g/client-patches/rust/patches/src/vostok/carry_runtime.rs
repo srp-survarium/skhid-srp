@@ -235,6 +235,21 @@ impl Bones {
     }
 }
 
+impl super::world::GameWorld<'_> {
+    /// `particle` played from its beginning at `at`, upright; what is left of its last play goes.
+    pub fn play_particle_anew(&self, particle: super::resources::KeptParticle, at: super::geometry::WorldPoint) {
+        let [x, y, z] = at.coordinates();
+        let placed = [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, x, y, z, 1.0];
+        // SAFETY: the live game world, on the game's thread; a particle system kept for the process.
+        unsafe {
+            if let Some(scene) = Scene::of_world(self.this) {
+                scene.stop_particle(particle.0);
+                scene.play_particle(particle.0, &placed, Bones::NONE);
+            }
+        }
+    }
+}
+
 impl Scene {
     pub(super) unsafe fn of_world(world: raw::GameWorld) -> Option<Self> {
         // SAFETY: live client world from a client callback/draw argument.

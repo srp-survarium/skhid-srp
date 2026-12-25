@@ -1,7 +1,7 @@
 use mission::cast::People;
 use mission::cutscene::Eye;
-use mission::story::{After, Deed, Event, Fires, Happening, Step};
-use mission::{FORM, KEPT_MISSION, Mission, Name, NameKind, Percent, Seconds, Text, TextHash, Unloadable};
+use mission::story::{Deed, Event, Fires, Happening, Step};
+use mission::{FORM, KEPT_MISSION, Metres, Mission, Name, NameKind, Seconds, Text, TextHash, Unloadable};
 
 use crate::files::tests::{Game, files};
 use crate::files::{Texts, read};
@@ -510,11 +510,16 @@ fn a_short_scene_is_compiled_with_its_shots_and_what_stands_beside_them() {
     assert_eq!(first.eye, Eye::Along(vec![name("loft"), name("floor")]));
     assert!(!first.through_black && close.through_black);
     assert_eq!(close.eye, Eye::Close(name("baker")));
-    let after: Vec<After> = first.steps.iter().filter_map(|step| match step {
+    let after: Vec<Seconds> = first.steps.iter().filter_map(|step| match step {
         Step::Beside { after, steps: _ } => Some(*after),
         _ => None,
     }).collect();
-    assert_eq!(after, [After::Seconds(Seconds(2.0)), After::Share(Percent(50.0))]);
+    assert_eq!(after, [Seconds(2.0)]);
+    let shares = first.steps.iter().find_map(|step| match step {
+        Step::Deed(Deed::Say { shares, .. }) => Some(shares.len()),
+        _ => None,
+    });
+    assert_eq!(shares, Some(1));
     assert_eq!(arrival.captions_only.len(), 1);
     assert!(arrival.needs.is_some() && !arrival.always);
 }
@@ -549,16 +554,37 @@ fn a_shot_that_its_waits_hold_longer_counts_with_them() {
     assert!(faults.iter().any(|fault| fault.contains("the scene takes 17.8 s")), "{faults:?}");
 }
 
-#[test]
-fn a_share_of_a_line_is_compiled_in_a_shot_alone() {
-    let mut texts = texts();
-    let stage = texts.get_mut("first/stages/crossing.kdl").unwrap();
-    let line = "say baker \"Look.\" {\n            at-share 50 {\n                set bell_rung 2\n            }\n        }";
-    *stage = stage.replace("set bell_rung 1", line);
-    let faults = compiled(&texts).unwrap_err();
-    assert!(faults.iter().any(|fault| fault.contains("'at-share' cannot be compiled yet")), "{faults:?}");
-}
-
 fn name(word: &str) -> Name {
     Name::new(word).unwrap()
+}
+
+#[test]
+fn a_choice_is_compiled_and_loaded_with_the_rules_that_ask_its_answer() {
+    let mut texts = texts();
+    let stage = texts.get_mut("first/stages/crossing.kdl").unwrap();
+    let ask = "set bell_rung 1
+        do {
+            ask toll radio \"Do you pay?\" vote=#true near=10 no-result=stay {
+                answer pay \"Yes, gladly.\" {
+                    set bell_rung 0
+                }
+                answer stay \"No, thanks.\" {
+                }
+            }
+        }
+    }
+    on when=\"answer(toll) == pay\" {
+        hint \"Paid.\"";
+    *stage = stage.replace("set bell_rung 1", ask);
+    let mission = compiled(&texts).unwrap();
+    let mut asked = Vec::new();
+    for (_, rule) in mission.every_rule() {
+        Step::walk(&rule.steps, &mut |step| {
+            if let Step::Ask(ask) = step {
+                asked.push((ask.is_voted, ask.near, ask.answers.len(), ask.answers[0].answer.steps.len()));
+            }
+        });
+    }
+    assert_eq!(asked, [(true, Some(Metres(10.0)), 2, 1)]);
+    assert_eq!(Mission::load(&mission.save()), Ok(mission));
 }

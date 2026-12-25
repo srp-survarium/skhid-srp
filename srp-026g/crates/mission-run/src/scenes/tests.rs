@@ -11,6 +11,7 @@ use super::super::tell::Around;
 use super::super::watch::{Eye, Player, Sight};
 use super::Pick;
 
+mod choice;
 mod fight;
 mod vote;
 
@@ -20,11 +21,13 @@ const PLAYER: usize = 3;
 /// The baker has the body at place 7, so far from each player.
 struct Baker<'a> {
     metres: &'a BTreeMap<usize, f64>,
+    /// He has no body any more.
+    is_gone: bool,
 }
 
 impl Around for Baker<'_> {
     fn place_of(&self, _: &Name) -> Option<usize> {
-        Some(7)
+        (!self.is_gone).then_some(7)
     }
 
     fn distance(&self, player: usize, _: &Name) -> Option<f64> {
@@ -106,6 +109,7 @@ struct Show {
     dead: BTreeSet<usize>,
     /// The places that a foe threatens.
     threatened: BTreeSet<usize>,
+    is_baker_gone: bool,
 }
 
 impl Show {
@@ -137,26 +141,30 @@ impl Show {
     fn begins(mission: Arc<Drawn>, players: &[(usize, f64)], threatened: BTreeSet<usize>) -> Show {
         let metres: BTreeMap<usize, f64> = players.iter().copied().collect();
         let dead = BTreeSet::new();
-        let begun = scene(Duration::ZERO, &metres, &dead, &threatened, |scene| InPlay::begin(mission, scene));
+        let around = Baker { metres: &metres, is_gone: false };
+        let begun = scene(Duration::ZERO, &around, &dead, &threatened, |scene| InPlay::begin(mission, scene));
         let (play, _) = begun.unwrap_or_else(|why| panic!("{why}"));
         Show {
             play,
             metres,
             dead,
             threatened,
+            is_baker_gone: false,
         }
     }
 
     /// The lines that the panels get at this second, of the talk, its vote and hints, with whom each is for.
     fn round(&mut self, second: f64) -> Vec<(usize, String)> {
         let at = Duration::from_secs_f64(second);
-        let due = scene(at, &self.metres, &self.dead, &self.threatened, |scene| self.play.round(scene));
+        let around = Baker { metres: &self.metres, is_gone: self.is_baker_gone };
+        let due = scene(at, &around, &self.dead, &self.threatened, |scene| self.play.round(scene));
         of_the_talk(due)
     }
 
     fn hears(&mut self, from: usize, second: f64, line: &str) -> Vec<(usize, String)> {
         let at = Duration::from_secs_f64(second);
-        let due = scene(at, &self.metres, &self.dead, &self.threatened, |scene| {
+        let around = Baker { metres: &self.metres, is_gone: self.is_baker_gone };
+        let due = scene(at, &around, &self.dead, &self.threatened, |scene| {
             self.play.panel_says(from, line, scene)
         });
         of_the_talk(due)
@@ -180,7 +188,7 @@ fn of_the_talk(due: Due) -> Vec<(usize, String)> {
 /// A dead player is not among those whom a scene has.
 fn scene<T>(
     at: Duration,
-    metres: &BTreeMap<usize, f64>,
+    around: &Baker,
     dead: &BTreeSet<usize>,
     threatened: &BTreeSet<usize>,
     does: impl FnOnce(&Scene) -> T,
@@ -203,7 +211,8 @@ fn scene<T>(
     does(&Scene {
         sight: Sight {
             at,
-            players: metres
+            players: around
+                .metres
                 .keys()
                 .filter(|place| !dead.contains(place))
                 .map(|&place| (place, player.clone()))
@@ -215,13 +224,15 @@ fn scene<T>(
             under_fire: Default::default(),
             characters: BTreeMap::new(),
             friends: BTreeMap::new(),
+            shots: Vec::new(),
+            blasts: Vec::new(),
             groups_call: Vec::new(),
             threatened: threatened.clone(),
             things: BTreeMap::new(),
             is_clear: &|_, _| true,
         },
         world: &Meadow::default(),
-        around: &Baker { metres },
+        around,
         done: &[],
         wrecked: &[],
         held_for: Duration::ZERO,
@@ -330,6 +341,44 @@ fn whoever_walks_away_is_called_and_the_talk_is_cut() {
     assert_eq!(cut, ["T -|", "H 2|He turns away.", "S 2 loner n|Villager|Come back."]);
     // A cut talk was not held, so nothing comes of it.
     assert_eq!(show.at(6.1), [""; 0]);
+}
+
+/// A talk with this greeting opens as the story begins.
+fn greeting(greet: &str) -> Show {
+    let talk = format!("\n    greet {{\n        {greet}\n    }}\n    leave \"Not now.\"");
+    let stage = "
+    on entered {
+        talk chat
+    }
+    on enter=orchard {
+        win
+    }";
+    let bell = Bell {
+        stages: &[("talking", stage)],
+        talk: Some(("chat", &talk)),
+        ..Bell::default()
+    };
+    Show::of_mission(drawn(bell.compiled())).0
+}
+
+/// The first of the tenths of a second at which a panel gets a line that ends so.
+fn told_at(show: &mut Show, ending: &str) -> Option<u32> {
+    (1..200).find(|&tenth| show.at(f64::from(tenth) / 10.0).iter().any(|line| line.ends_with(ending)))
+}
+
+#[test]
+fn a_line_of_a_talk_has_its_steps_at_their_share_of_its_time() {
+    let say = "say baker \"Ring it for me.\" {\n at-share 0 {\n hint \"Now.\"\n }\n at-share 100 {\n hint \"Then.\"\n }\n }";
+    let mut show = greeting(say);
+    let now = told_at(&mut show, "|Now.").expect("as the line begins");
+    let then = told_at(&mut greeting(say), "|Then.").expect("as it has been read");
+    assert!(now == 1 && then > 10, "{now} {then}");
+}
+
+#[test]
+fn a_talk_waits_to_the_mark_of_an_act() {
+    let mut show = greeting("act baker pick\n say baker \"Done.\"");
+    assert_eq!(told_at(&mut show, "|Done."), Some(20));
 }
 
 #[test]

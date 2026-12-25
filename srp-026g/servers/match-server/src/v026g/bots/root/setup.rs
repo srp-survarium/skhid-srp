@@ -13,7 +13,7 @@ use survarium::v026g::twist::Armed;
 
 use crate::v026g::registry::BotIdentity;
 
-use super::super::alert::{Ease, Kind, Numbers};
+use super::super::alert::{Ease, Kind, Numbers, Posing};
 use super::super::rng::Rng;
 use super::super::bot_state::NextKit;
 use super::super::counters::MatchCounts;
@@ -487,6 +487,10 @@ impl Bots {
     /// The duty that the bot at `place` has from now on; none takes it from him.
     pub(crate) fn give_duty(&mut self, place: Place, duty: Option<Duty>) {
         if let Some(bot) = &mut self.bots[place] {
+            // what he did about the pose of the post that he had says nothing of another one
+            if bot.playing.duty != duty {
+                bot.features.alert.posing = Posing::No;
+            }
             bot.playing.duty = duty;
         }
     }

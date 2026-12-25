@@ -6,7 +6,7 @@ pub(crate) mod tests;
 use std::collections::BTreeMap;
 
 use mission::cast::{
-    Character, Group, Mix, Patrol, People, Person, RollCall, Routine, Standing, Start,
+    Character, Group, Missing, Mix, Patrol, People, Person, RollCall, Routine, Standing, Start,
 };
 use mission::{Cast, DeadEnd, Name};
 
@@ -79,16 +79,21 @@ fn group(reader: &mut Reader, line: Given) -> Group {
     let block = line.block();
     // A template is a group with a mix, so the word says nothing more; the rules hold the two together.
     line.flag("template");
-    reader.not_yet_lines(block, &["missing"]);
     let people = block.in_order(&["character", "characters"]);
-    Group {
-        side: line.one("side"),
-        people: people.map(|line| people_of(reader, line)).collect(),
-        mix: block.all("mix").map(mix).collect(),
-        life: block
-            .at_most_once("life")
-            .and_then(|line| life(reader, line)),
+    let people = people.map(|line| people_of(reader, line)).collect();
+    let life = block.at_most_once("life").and_then(|line| life(reader, line));
+    let missing = block.at_most_once("missing").and_then(|line| missing(reader, line, life.as_ref()));
+    Group { side: line.one("side"), people, mix: block.all("mix").map(mix).collect(), life, missing }
+}
+
+fn missing(reader: &mut Reader, line: Given, life: Option<&Routine>) -> Option<Missing> {
+    // Only a change of guard has somebody wait yet: who walks a route stops to meet nobody.
+    if !matches!(life, Some(Routine::Site(_))) {
+        let form = Unfit::NotYet("missing in a group that holds no site".to_owned());
+        reader.fault(Fault::new(line.node.line, form));
+        return None;
     }
+    Some(Missing { after: line.one("after"), send: line.at_most_one("send").unwrap_or(1) })
 }
 
 fn mix(line: Given) -> Mix {

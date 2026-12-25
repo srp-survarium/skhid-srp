@@ -28,10 +28,13 @@
 #[cfg(test)]
 mod chapter_tests;
 #[cfg(test)]
+mod choice_tests;
+#[cfg(test)]
 mod track_tests;
 mod conditions;
 mod live;
 mod played;
+mod looks;
 mod plans;
 mod remarks;
 mod round;
@@ -52,13 +55,14 @@ mod timeline;
 mod uses;
 
 pub use conditions::World;
+pub use looks::LookedFor;
 pub use plans::Plan;
 pub use remarks::Said;
 pub use round::{Happened, Mark, Round};
 pub use search::{Crowd, MOST_SIDE_TASKS, MOST_STATES, Move, Pick, Report, Shut, Way, search};
 pub use state::{End, Loss, State, Task};
 pub use timeline::{Cause, Note, Noted};
-pub use uses::{Does, Use};
+pub use uses::{UseDoes, Use};
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
@@ -120,6 +124,7 @@ impl Run {
             begun: BTreeSet::new(),
             over: BTreeSet::new(),
             parts: BTreeMap::new(),
+            answers: BTreeMap::new(),
             restarts_used: 0,
             fight_over: false,
             waiting: Vec::new(),

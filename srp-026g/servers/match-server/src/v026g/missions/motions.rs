@@ -9,6 +9,7 @@
 use std::sync::LazyLock;
 use std::time::Duration;
 
+use mission::Name;
 use mission::motions::{Act, Motions, Pose};
 use mission::words::Base;
 use mission_rule::{CLIPS as MOST_CLIPS, ClipSlot, During, LeftHand, Motion, MotionRow, Part, Played};
@@ -74,15 +75,39 @@ pub(super) fn rows_of(motions: &Motions) -> Vec<Motion> {
     poses.chain(gestures).chain(acts).chain(works).flatten().collect()
 }
 
+/// The row of the pose of this name. None: the game has no clip for it, and whoever is in it only stands or crouches.
+pub(crate) fn pose_row(motions: &Motions, name: &str) -> Option<MotionRow> {
+    let mut poses = motions.poses.iter().filter(|(_, pose)| holds(motions, pose).is_some());
+    let row = poses.position(|(of, _)| of.as_str() == name)?;
+    MotionRow::new(u8::try_from(row).ok()?)
+}
+
 /// The row of the gesture of this name, and how long it plays. None: the game has no clip for it, and nobody can be told it.
 pub(crate) fn gesture_row(motions: &Motions, name: &str) -> Option<(MotionRow, Duration)> {
-    let poses = motions.poses.values().filter_map(|pose| holds(motions, pose)).count();
-    let gestures = motions.gestures.iter().filter_map(|(name, gesture)| Some((name, once(gesture.clip.as_ref())?)));
-    let (before, (_, motion)) = gestures.enumerate().find(|(_, (of, _))| of.as_str() == name)?;
+    let gestures = motions.gestures.iter().map(|(name, gesture)| (name, gesture.clip.as_ref()));
+    row_of_one(rows_of_poses(motions), gestures, name)
+}
+
+/// The same of the act of this name.
+pub(crate) fn act_row(motions: &Motions, name: &str) -> Option<(MotionRow, Duration)> {
+    let gestures = motions.gestures.values().filter_map(|gesture| once(gesture.clip.as_ref())).count();
+    let acts = motions.acts.iter().map(|(name, act)| (name, act.clip.as_ref()));
+    row_of_one(rows_of_poses(motions) + gestures, acts, name)
+}
+
+fn rows_of_poses(motions: &Motions) -> usize {
+    motions.poses.values().filter_map(|pose| holds(motions, pose)).count()
+}
+
+/// The row of the motion of this name among these of one kind, which is made once and has `before` rows of other kinds before
+/// its own, and how long it plays.
+fn row_of_one<'a>(before: usize, kind: impl Iterator<Item = (&'a Name, Option<&'a String>)>, name: &str) -> Option<(MotionRow, Duration)> {
+    let listed = kind.filter_map(|(of, clip)| Some((of, once(clip)?)));
+    let (place, (_, motion)) = listed.enumerate().find(|(_, (of, _))| of.as_str() == name)?;
     let Played::Once(part) = motion.played else {
         return None;
     };
-    let row = MotionRow::new(u8::try_from(poses + before).ok()?)?;
+    let row = MotionRow::new(u8::try_from(before + place).ok()?)?;
     Some((row, Duration::from_millis(part.ms.into())))
 }
 
@@ -118,7 +143,7 @@ mod tests {
 
     use mission::motions::Gesture;
     use mission::words::BodyPart;
-    use mission::{Name, Seconds};
+    use mission::Seconds;
 
     use super::*;
 
@@ -155,6 +180,39 @@ mod tests {
         let row = |name| gesture_row(&motions, name).map(|(row, lasts)| (row.get(), lasts.as_millis()));
         assert_eq!((row("come"), row("halt")), (Some((0, 3_000)), Some((1, 2_800))));
         assert_eq!((row("nod"), row("dance")), (None, None));
+    }
+
+    #[test]
+    fn an_act_has_its_row_behind_the_gestures() {
+        let act = |clip: Option<&str>| Act { clip: clip.map(str::to_owned), length: None, mark: None, from: None, to: None, gun: None };
+        let gestures = [(name("halt"), gesture(Some("man_free_gesture_stand_halt")))];
+        let acts = [("reload", None), ("yes", Some("srp_nod"))].map(|(says, clip)| (name(says), act(clip)));
+        let motions = Motions { gestures: gestures.into(), acts: acts.into(), ..none() };
+        let row = |name| act_row(&motions, name).map(|(row, _)| row.get());
+        assert_eq!([row("yes"), row("reload"), row("halt")], [Some(1), None, None]);
+    }
+
+    /// The game has a clip for the second and the third of these poses only; a recording's clip serves as one that is held.
+    #[test]
+    fn a_pose_has_its_row_among_the_poses_that_the_game_has_a_clip_for() {
+        let pose = |clip: Option<&str>| Pose {
+            clip: clip.map(str::to_owned),
+            base: Base::Stand,
+            stands_for: None,
+            on: None,
+            gun: None,
+            height: None,
+            room: None,
+            into: None,
+            out: None,
+            alarm: None,
+        };
+        let poses = [("lean", None), ("wait", Some("srp_talk_long")), ("watch", Some("srp_gun_look"))];
+        let poses = poses.map(|(says, clip)| (name(says), pose(clip)));
+        let motions = Motions { poses: poses.into(), ..none() };
+        let row = |name| pose_row(&motions, name).map(MotionRow::get);
+        assert_eq!([row("lean"), row("wait"), row("watch"), row("sit")], [None, Some(0), Some(1), None]);
+        assert_eq!(rows_of(&motions).len(), 2);
     }
 
     #[test]

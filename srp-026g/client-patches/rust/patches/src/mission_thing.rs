@@ -19,7 +19,7 @@ use crate::vostok::catch_battery::{self as native, CatchWorld, CtbCook, CtbRule,
 use crate::vostok::log::{self, Piece::{Dec, Text}};
 use crate::vostok::world::Player;
 use crate::vostok::{
-    Context, Flow, Lock, MissionThingOnBringToBaseExit, MissionThingOnCanUseExit, MissionThingOnMarkExit,
+    Context, Flow, Lock, MissionThingOnCanUseExit, MissionThingOnItemLineExit, MissionThingOnMarkExit,
     MissionThingOnMaySwitchExit, MissionThingOnMayTakeExit, MissionThingOnUseInfoExit, Thread, mission_thing as engine,
 };
 
@@ -290,9 +290,9 @@ pub fn on_use_info(ctx: &mut Context<'_>) -> Flow<MissionThingOnUseInfoExit> {
     Flow::Exit(MissionThingOnUseInfoExit::Empty)
 }
 
-/// There is no base to bring it to.
-pub fn on_bring_to_base(ctx: &mut Context<'_>) -> Flow<MissionThingOnBringToBaseExit> {
-    if mission_rule::running(ctx.thread()) { Flow::Exit(MissionThingOnBringToBaseExit::Quiet) } else { Flow::Continue }
+/// Nobody is told of its take as of a battery's: no line with the battery's icon, no base to bring it to.
+pub fn on_item_line(ctx: &mut Context<'_>) -> Flow<MissionThingOnItemLineExit> {
+    if mission_rule::running(ctx.thread()) { Flow::Exit(MissionThingOnItemLineExit::Quiet) } else { Flow::Continue }
 }
 
 /// Its carrier has no mark through walls.

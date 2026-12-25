@@ -34,6 +34,8 @@ fn fire(pastimes: Vec<(Name, Pastime)>) -> Calm {
             name: name("fire"),
             posts: ["east", "north", "west"].map(name).to_vec(),
             sat: BTreeSet::new(),
+            drawn: pastimes.len(),
+            told: None,
             pastimes,
             draws: Draws::named(7, &["camp", "fire"]),
             state: State::Idle { not_before: Duration::ZERO, last: None },
@@ -176,4 +178,49 @@ fn a_gathering_is_of_those_who_hold_its_posts_now() {
     assert_eq!(camp.take(&[(7, Stand::At(name("east")))]), [7]);
     assert_eq!(camp.leave(3), [3, 7]);
     assert_eq!(look_at(&mut calm, &posts, 0, &[3, 5, 7], &[], &[]), [begins("talk", &[7, 5])]);
+}
+
+fn starts(calm: &mut Calm, word: &str, kept: bool) {
+    let (name_of_it, kind) = pastime(word, 2.0);
+    calm.start(&name("fire"), &name_of_it, &kind, kept);
+}
+
+#[test]
+fn what_the_story_starts_takes_the_place_of_the_pastime_at_once() {
+    let mut calm = fire(vec![pastime("talk", 2.0)]);
+    assert_eq!(look(&mut calm, 0, &[3, 5], true), [begins("talk", &[3, 5])]);
+    starts(&mut calm, "song", false);
+    assert_eq!(look(&mut calm, 1, &[3, 5], true), [ends("talk"), begins("song", &[3, 5])]);
+    // Once: its time ends it, and the gathering's own are drawn again.
+    assert_eq!(look(&mut calm, 11, &[3, 5], true), [ends("song")]);
+    assert_eq!(look(&mut calm, 12, &[3, 5], true), [begins("talk", &[3, 5])]);
+}
+
+#[test]
+fn a_kept_pastime_goes_on_until_the_gathering_is_freed() {
+    let mut calm = fire(vec![pastime("talk", 2.0)]);
+    starts(&mut calm, "song", true);
+    assert_eq!(look(&mut calm, 0, &[3, 5], true), [begins("song", &[3, 5])]);
+    assert!(look(&mut calm, 30, &[3, 5], true).iter().all(|happens| *happens != ends("song")));
+    calm.free(&name("fire"));
+    assert_eq!(look(&mut calm, 31, &[3, 5], true), [ends("song")]);
+    assert_eq!(look(&mut calm, 32, &[3, 5], true), [begins("talk", &[3, 5])]);
+}
+
+#[test]
+fn a_kept_pastime_is_taken_up_again_after_trouble() {
+    let mut calm = fire(vec![pastime("talk", 2.0)]);
+    starts(&mut calm, "song", true);
+    assert_eq!(look(&mut calm, 0, &[3, 5], true), [begins("song", &[3, 5])]);
+    assert_eq!(look(&mut calm, 1, &[3, 5], false), [ends("song")]);
+    assert_eq!(look(&mut calm, 2, &[3, 5], true), [], "they wait after the trouble");
+    assert_eq!(look(&mut calm, 30, &[3, 5], true), [begins("song", &[3, 5])]);
+}
+
+#[test]
+fn a_started_pastime_waits_until_enough_men_are_there() {
+    let mut calm = fire(vec![pastime("talk", 1.0)]);
+    starts(&mut calm, "song", false);
+    assert_eq!(look(&mut calm, 0, &[3], true), []);
+    assert_eq!(look(&mut calm, 1, &[3, 5], true), [begins("song", &[3, 5])]);
 }
