@@ -853,6 +853,35 @@ mod tests {
     }
 
     #[test]
+    fn a_man_who_is_sent_out_before_he_came_waits_for_nothing() {
+        let mut play = Play::with_entries(&["log"]);
+        play.bodies.bring(0, vec![name("log")], None, StoryTime(play.now));
+        play.bodies.dismiss(0);
+        assert_eq!(play.bodies.presence(0), Presence::Dismissed);
+        assert_eq!(play.round(), NOBODY);
+        assert!(!play.bodies.bring(0, vec![name("log")], None, StoryTime(play.now)), "the story is done with him");
+    }
+
+    #[test]
+    fn a_man_who_is_sent_out_keeps_his_body_until_it_has_left_and_comes_no_more() {
+        let mut play = Play::with_entries(&["log"]);
+        play.bodies.bring(0, vec![name("log")], None, StoryTime(play.now));
+        assert_eq!(play.round(), [at(0, "log")]);
+        play.show(0, 0.0, "log");
+        play.hear(5_000);
+        assert_eq!(play.bodies.presence(0), Presence::Alive);
+
+        play.bodies.dismiss(0);
+        assert_eq!(play.bodies.presence(0), Presence::Dismissed);
+        assert!(play.bodies.has_body(0));
+        assert_eq!(play.bodies.leaving().collect::<Vec<_>>(), [0]);
+        play.bodies.has_left(0);
+        assert!(!play.bodies.has_body(0));
+        assert_eq!(play.bodies.leaving().count(), 0);
+        assert_eq!(play.bodies.presence(0), Presence::Dismissed);
+    }
+
+    #[test]
     fn a_world_from_before_his_entry_does_not_show_a_man() {
         let mut play = Play::with_entries(&["log"]);
         play.bodies.bring(0, vec![name("log")], None, StoryTime(play.now));
