@@ -8,8 +8,9 @@
 //! state that can be reached so is visited, and each is asked whether a win can still be reached from it. That is done for
 //! every way to draw the mission, at every level it offers, with the fewest players it takes and with the most.
 //!
-//! Only what something asks is kept and only answers that are told apart are tried ([`reads`], [`world`]), so that a story
-//! of a mission's full size is searched to its end. The ways are searched side by side.
+//! Only what something asks is kept, only answers that are told apart are tried, and side tracks that only ride along are
+//! searched one at a time ([`reads`], [`world`], [`riders`]), so that a story of a mission's full size is searched to its
+//! end. The ways are searched side by side.
 //!
 //! The free world is kind, and this is not seen: places (a key behind a wall), sight and fights (a man nobody can reach or
 //! kill), that unnamed men once dead stay dead (only characters do), and counts of players between the fewest and the most.
@@ -23,10 +24,12 @@ use mission::{Drawn, Mission, Name};
 
 use super::Task;
 use play::{Place, Search};
+use riders::Rider;
 
 mod men;
 mod play;
 mod reads;
+mod riders;
 #[cfg(test)]
 mod tests;
 mod told;
@@ -54,14 +57,21 @@ pub struct Way {
     pub players: u8,
     /// The option of each variant.
     pub options: BTreeMap<Name, Name>,
+    /// Of the story by itself and, once more, with each track that only rides along.
     pub states: usize,
     /// It stopped at [`MOST_STATES`], so a place with no way to a win may have been missed.
     pub cut_short: bool,
     /// The stages that some way reaches.
     pub stages: BTreeSet<Name>,
     pub shut: Option<Shut>,
-    /// These moves, from the start, leave more than [`MOST_SIDE_TASKS`] open beside the goal.
-    pub crowded: Option<Vec<Move>>,
+    pub crowded: Option<Crowd>,
+}
+
+/// More than [`MOST_SIDE_TASKS`] can be open beside the goal at once: these, while the story is in this stage.
+#[derive(Debug, PartialEq)]
+pub struct Crowd {
+    pub stage: Name,
+    pub tasks: BTreeSet<Name>,
 }
 
 /// How a mission is shut.
@@ -101,17 +111,28 @@ pub enum Pick {
 /// The mission searched: every way to draw it, at every level that it offers, with the fewest players and the most.
 pub fn search(mission: &Mission) -> Report {
     let story = story_of(mission);
+    let riders = riders::of(&story);
+    let mut parts = vec![riders::muted(&story, &riders, None)];
+    parts.extend(riders.iter().map(|rider| riders::muted(&story, &riders, Some(&rider.track))));
     let humans = mission.head.humans;
     let mut counts = [humans.least, humans.most].map(|count| u8::try_from(count).unwrap_or(u8::MAX)).to_vec();
     counts.dedup();
     let mut jobs = Vec::new();
     for level in &mission.head.difficulties {
         for &players in &counts {
-            let of_match = story.clone().for_match(level, players).expect("a level that it offers");
-            jobs.extend(of_match.every_draw().into_iter().map(|drawn| (level.clone(), players, drawn)));
+            let draws = |part: &Mission| part.clone().for_match(level, players).expect("a level that it offers").every_draw();
+            // Every part has the mission's variants, so its draws come in the same order.
+            let mut of_parts: Vec<_> = parts.iter().map(|part| draws(part).into_iter()).collect();
+            loop {
+                let drawn: Vec<Drawn> = of_parts.iter_mut().filter_map(Iterator::next).collect();
+                if drawn.is_empty() {
+                    break;
+                }
+                jobs.push((level.clone(), players, drawn));
+            }
         }
     }
-    let searched = side_by_side(jobs, |(level, players, drawn)| way(level, players, drawn));
+    let searched = side_by_side(jobs, |(level, players, drawn)| way(level, players, drawn, &riders));
     let mut fired = BTreeSet::new();
     let ways = searched.into_iter().map(|(way, mut its_fired)| {
         fired.append(&mut its_fired);
@@ -132,22 +153,32 @@ fn story_of(mission: &Mission) -> Mission {
     story
 }
 
-/// The search of one way, and the rules that fired on it.
-fn way(level: Name, players: u8, drawn: Drawn) -> (Way, BTreeSet<(Name, u32)>) {
-    let options = drawn.options().clone();
-    let mut search = Search::new(Arc::new(drawn), players);
-    let Graph { places, next, cut_short } = Graph::of(&mut search);
-    let way = Way {
-        level,
-        players,
-        options,
-        states: places.len(),
-        cut_short,
-        shut: shut(&places, &next),
-        crowded: crowded(search.mission(), &places),
-        stages: std::mem::take(&mut search.found.stages),
-    };
-    (way, search.found.fired)
+/// The search of one way, and the rules that fired on it. `drawn`: the story by itself, then with each of the riders.
+fn way(level: Name, players: u8, drawn: Vec<Drawn>, riders: &[Rider]) -> (Way, BTreeSet<(Name, u32)>) {
+    let mut drawn = drawn.into_iter();
+    let story = drawn.next().expect("the story by itself");
+    let options = story.options().clone();
+    let mut search = Search::new(Arc::new(story), players);
+    let Graph { places, next, mut cut_short } = Graph::of(&mut search);
+    let mut states = places.len();
+    let shut = shut(&places, &next);
+    let is_the_storys = |task: &Name| !riders.iter().any(|rider| rider.tasks.contains(task));
+    let mut open = most_open(search.mission(), &places, is_the_storys);
+    let mut fired = std::mem::take(&mut search.found.fired);
+    for (rider, with_it) in riders.iter().zip(drawn) {
+        let mut search = Search::new(Arc::new(with_it), players);
+        let graph = Graph::of(&mut search);
+        states += graph.places.len();
+        cut_short |= graph.cut_short;
+        fired.append(&mut search.found.fired);
+        for (stage, tasks) in most_open(search.mission(), &graph.places, |task| rider.tasks.contains(task)) {
+            open.entry(stage).or_default().extend(tasks);
+        }
+    }
+    let crowded = open.into_iter().find(|(_, tasks)| tasks.len() > MOST_SIDE_TASKS);
+    let crowded = crowded.map(|(stage, tasks)| Crowd { stage, tasks });
+    let stages = std::mem::take(&mut search.found.stages);
+    (Way { level, players, options, states, cut_short, stages, shut, crowded }, fired)
 }
 
 /// What each job gives, in the order of the jobs, worked on by three of every four cores: the machine stays usable.
@@ -258,15 +289,20 @@ fn way_to(places: &[Found], mut at: usize) -> Vec<Move> {
     moves
 }
 
-/// The way to the first place that has more open beside the goal than Tab has room for.
-fn crowded(mission: &Drawn, places: &[Found]) -> Option<Vec<Move>> {
-    let is_crowded = |(place, _): &Found| {
+/// Of each stage, the most tasks that one place has open beside the goal, of those that `counted` takes.
+fn most_open(mission: &Drawn, places: &[Found], counted: impl Fn(&Name) -> bool) -> BTreeMap<Name, BTreeSet<Name>> {
+    let mut most: BTreeMap<Name, BTreeSet<Name>> = BTreeMap::new();
+    for (place, _) in places {
         let Place::Going(going) = place else {
-            return false;
+            continue;
         };
         let goal = mission.goal_in(&going.stage).map(|goal| &goal.objective);
-        let beside = going.tasks.iter().filter(|(task, is)| **is == Task::Open && Some(*task) != goal);
-        beside.count() > MOST_SIDE_TASKS
-    };
-    places.iter().position(is_crowded).map(|at| way_to(places, at))
+        let beside = going.tasks.iter().filter(|(task, is)| **is == Task::Open && Some(*task) != goal && counted(task));
+        let beside: BTreeSet<Name> = beside.map(|(task, _)| task.clone()).collect();
+        let kept = most.entry(going.stage.clone()).or_default();
+        if beside.len() > kept.len() {
+            *kept = beside;
+        }
+    }
+    most
 }

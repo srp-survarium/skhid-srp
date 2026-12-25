@@ -138,7 +138,7 @@ impl Remembered {
 }
 
 /// Every quantity that the condition holds against another.
-fn quantities(condition: &Condition) -> Vec<&Quantity> {
+pub(super) fn quantities(condition: &Condition) -> Vec<&Quantity> {
     match condition {
         Condition::All(parts) | Condition::Any(parts) => parts.iter().flat_map(quantities).collect(),
         Condition::Not(part) => quantities(part),
