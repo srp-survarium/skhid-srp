@@ -13,7 +13,7 @@ pub(in crate::v026g::bots) fn turn_time_s(turn_s: Option<f32>) -> f32 {
     TURN_TIME_S * turn_s.unwrap_or(1.0)
 }
 /// Slower than this he stands, m/s: a calm stop ends in steps too small to see.
-pub(in crate::v026g::bots) const STANDS_MPS: f32 = 0.1;
+pub(in crate::v026g) const STANDS_MPS: f32 = 0.1;
 
 const MOVES: u32 = key::FORWARD | key::BACK | key::LEFT | key::RIGHT;
 

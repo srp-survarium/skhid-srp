@@ -121,6 +121,11 @@ words! {
         Pale = "pale", OldLeft = "old-left", OldRight = "old-right",
     }
 
+    /// How a leaf turns against the man who takes it: away from him, or towards him.
+    Way in "way" {
+        Push = "push", Pull = "pull",
+    }
+
     /// What a gesture moves.
     BodyPart in "body-part" {
         Arms = "arms", Whole = "whole",

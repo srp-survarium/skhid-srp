@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 use crate::names::{Asks, NameKind, all};
-use crate::words::{Base, BodyPart, Gun, Rest};
+use crate::words::{Base, BodyPart, Gun, Rest, Way};
 use crate::{Metres, Name, Seconds, Span};
 
 impl Act {
@@ -104,16 +104,30 @@ pub struct Pair {
     pub usual: bool,
 }
 
-/// A man opens a door.
+/// A man opens or shuts a door.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Opening {
-    pub clip: String,
+    /// None: the game has no clip for it, and he is shown standing.
+    pub clip: Option<String>,
     pub length: Seconds,
-    /// When the door stops nothing any more.
+    /// When the leaf begins to move.
     pub mark: Seconds,
+    pub way: Way,
+    pub stand: HandPlace,
     pub gun: Option<Gun>,
     /// Taken where nothing names one.
     pub usual: bool,
+}
+
+/// Where a man stands so that the motion's hand meets the leaf: square to it, on the side that he takes it from.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct HandPlace {
+    /// How far ahead of him the near face of the leaf is.
+    pub face: Metres,
+    /// How far to his left the hand meets the leaf; to his right below zero.
+    pub aside: Metres,
+    /// How far that point of the leaf is from its free edge, toward the hinge.
+    pub handle: Metres,
 }
 
 impl Asks for Motions {

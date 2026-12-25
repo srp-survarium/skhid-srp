@@ -37,6 +37,7 @@ PLAYERS_ALL = mission.PLACES * mission.KITS
 KEPT = struct.pack("<2I", 7, 9)          # a cache with an answer in it
 STATIC = 1
 DOOR_OPEN, DOOR_SHUT = 0, 1 << 4         # the command's data for door 0: its row, then the word
+OPEN_SECOND = 6 << 4                      # open by the second leaf alone
 WALKERS, BULLETS = (2, 4), (8, 16)       # group and mask of a level's two bodies
 BATTERY = (0xA18, 0x418)
 
@@ -95,6 +96,12 @@ def standing(groups, pose):
     """What the bodies answer while the door stands in `pose`: its leaves' own, and of the other poses none."""
     return {name: as_put if name in ("frame", "battery") or name.split()[1] == str(pose) else (0, 0)
             for name, as_put in groups.items()}
+
+
+def standing_by_leaf(groups, poses):
+    """[`standing`] where the first leaf and the second each stand in a pose of their own."""
+    return {name: as_put if name in ("frame", "battery") or name.split()[1] == str(poses[int(name.split()[2])])
+            else (0, 0) for name, as_put in groups.items()}
 
 
 def tables(door):
@@ -279,6 +286,15 @@ def main(exe):
     double.stands(1, (3.0, 0.0, 3.0))
     assert [pose for pose, _ in double.turns()] == [2, 3, 4]
     print("ok: the two leaves of a double door switch together, and a man in the way of either holds both")
+
+    one = Game(exe, TWO_LEAVES)
+    one.step()
+    one.stands(1, (0.56, 0.0, 0.36))                      # before the first leaf, which is to stay shut
+    one.step(OPEN_SECOND)
+    for _ in range(2 * POSES * STEP_MS // mission.TICK_MS):
+        one.step()
+    assert one.groups() == standing_by_leaf(one.as_put, (SHUT, OPEN)), one.groups()
+    print("ok: told to open by its second leaf alone, a double door's first leaf stays shut before a man")
 
     plain = Game(exe, NO_DOOR)
     plain.step()

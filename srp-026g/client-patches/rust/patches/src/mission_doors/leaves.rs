@@ -65,8 +65,8 @@ fn wanted(thread: &Thread) -> [Option<Drawn>; LEAVES] {
     with_rule(thread, |rule, tables| {
         for (wanted, row) in wanted.chunks_exact_mut(Door::LEAVES).zip(doors()) {
             let Some(door) = tables.door(row) else { continue };
-            for (wanted, leaf) in wanted.iter_mut().zip(door.leaves()) {
-                *wanted = rule.door_swing(tables, now, row, &leaf).map(|swing| placed(&leaf, swing));
+            for (number, (wanted, leaf)) in wanted.iter_mut().zip(door.leaves()).enumerate() {
+                *wanted = rule.door_swing(tables, now, row, number).map(|swing| placed(&leaf, swing));
             }
         }
     });

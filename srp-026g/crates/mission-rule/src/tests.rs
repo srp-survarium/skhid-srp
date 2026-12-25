@@ -6,7 +6,7 @@ use super::motions::Told;
 use super::squad::{Help, Stance};
 use super::tables::{Character, Kit, Point};
 use super::*;
-use crate::doors::{DoorState, Step, Turned};
+use crate::doors::{DoorState, Leaves, Step, Turned};
 
 fn place(n: u8) -> Place {
     Place::new(n).unwrap()
@@ -689,9 +689,10 @@ fn the_worlds_bytes_are_these() {
     state.lets_go(place(4));
     (state.restarts, state.players_from) = (3, PointRow::new(0x234).unwrap());
     let step = Some(Step { from: 1, to: 0, at: 0x0403_0201 });
-    state.doors[1] = DoorState { turned: Turned::Told { open: false }, locked: true, step };
+    state.doors[1] = DoorState { turned: Turned::Shut(Leaves::All), locked: true, step };
     let step = Some(Step { from: 4, to: 3, at: 0x0807_0605 });
-    state.doors[15] = DoorState { turned: Turned::Shutting { until: 0x0C0B_0A09 }, locked: false, step };
+    let turned = Turned::Shutting { until: 0x0C0B_0A09, leaves: Leaves::All };
+    state.doors[15] = DoorState { turned, locked: false, step };
     state.guarded = Places::of(0x805).unwrap();
     let mut bytes = [0; State::BYTES];
     bytes[0] = 2;

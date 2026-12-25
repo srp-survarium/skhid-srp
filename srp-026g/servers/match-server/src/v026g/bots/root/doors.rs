@@ -24,10 +24,24 @@ impl Bots {
         tactics.doors.stand(&tactics.world.grid, doors);
     }
 
-    /// The bot at `place` has its hands at the door whose shut middle is `at` until `until` of the match's clock.
-    pub(crate) fn works_at_door(&mut self, place: Place, at: Vec3, until: u32) {
+    /// The bot at `place` walks to `to` and turns to `yaw`, for its hands to take a door there.
+    pub(crate) fn steps_to_door(&mut self, place: Place, to: Vec3, yaw: f32) {
+        self.has_door_work(place, Some(DoorWork::Steps { to, yaw }));
+    }
+
+    /// The bot at `place`, turned to `yaw`, has its hands at a door until `until` of the match's clock.
+    pub(crate) fn works_at_door(&mut self, place: Place, yaw: f32, until: u32) {
+        self.has_door_work(place, Some(DoorWork::Works { yaw, until }));
+    }
+
+    /// The bot at `place` is busy with a door no more.
+    pub(crate) fn lets_door_go(&mut self, place: Place) {
+        self.has_door_work(place, None);
+    }
+
+    fn has_door_work(&mut self, place: Place, work: Option<DoorWork>) {
         if let Some(bot) = &mut self.bots[place] {
-            bot.walking.door_work = Some(DoorWork { at, until });
+            bot.walking.door_work = work;
         }
     }
 

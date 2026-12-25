@@ -3,7 +3,7 @@
 use mission::words::{
     Alarm, Armour, Audience, BarePart, Bark, Base, BodyPart, Bracket, CamSide, Caption, Cut, EffectKind, Enemies, Formation, GoPace, Gun, How,
     HumanEvent, LeafModel, Never, OnDead, OnFight, OnOff, OpensFire, PlayerWord, PostKind, PropKind, Relation, RevealHow, Rest, Role, ShownHow,
-    SkillFrom, TaskVerb, TestResult, ThingKind, Word,
+    SkillFrom, TaskVerb, TestResult, ThingKind, Way, Word,
 };
 use mission::{Degrees, Metres, Name, Percent, Seconds, Span, Text};
 
@@ -238,5 +238,5 @@ read_words_of_a_mission! {
     Alarm Armour Audience Bark Base BodyPart Bracket CamSide Caption Cut EffectKind Enemies Formation GoPace Gun How HumanEvent LeafModel Never OnDead OnFight
     OnOff
     OpensFire
-    PlayerWord PostKind PropKind Relation RevealHow Rest Role ShownHow SkillFrom TaskVerb TestResult ThingKind
+    PlayerWord PostKind PropKind Relation RevealHow Rest Role ShownHow SkillFrom TaskVerb TestResult ThingKind Way
 }

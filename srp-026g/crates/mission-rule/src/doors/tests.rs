@@ -62,7 +62,7 @@ fn open(state: &State, door: u8) -> bool {
 }
 
 fn pose(state: &State, door: u8) -> u8 {
-    state.door_pose(&tables(), row(door)).unwrap()
+    state.door_pose(&tables(), row(door), 0).unwrap()
 }
 
 /// Ticks of 50 ms from `from` for `ms`, with these men; the poses that `door` stood in, each once.
@@ -88,7 +88,7 @@ fn a_door_stands_as_it_starts_until_the_server_says() {
     let mut state = State::EMPTY;
     assert_eq!((open(&state, 0), open(&state, 1), state.door_moved(row(0))), (false, true, None));
     assert_eq!((pose(&state, 0), pose(&state, 1)), (Door::SHUT, Door::OPEN));
-    assert_eq!((state.door_open(&tables(), row(2)), state.door_pose(&tables(), row(2))), (None, None));
+    assert_eq!((state.door_open(&tables(), row(2)), state.door_pose(&tables(), row(2), 0)), (None, None));
     state.shut_doors(&tables(), 500, &[], &[]);
     assert_eq!(state, State::EMPTY);
 }
@@ -275,7 +275,7 @@ fn a_run_that_begins_anew_has_its_doors_as_they_started() {
 fn a_leaf_is_seen_to_turn_from_the_pose_it_left_to_the_one_it_stands_in() {
     let mut state = State::EMPTY;
     let seen = |state: &State, now| {
-        let [x, z] = state.door_swing(&tables(), now, row(0), &leaf(false).leaf).unwrap();
+        let [x, z] = state.door_swing(&tables(), now, row(0), 0).unwrap();
         assert!((x * x + z * z - 0.56 * 0.56).abs() < 0.001, "as long as ever: {x} {z}");
         z.atan2(x).to_degrees()
     };
@@ -309,7 +309,7 @@ fn pose_after(state: &mut State, from: u32, men: &[[f32; 3]]) -> u8 {
     for now in (from..from + 2_000).step_by(50) {
         state.shut_doors(&double(), now, men, &[]);
     }
-    state.door_pose(&double(), row(0)).unwrap()
+    state.door_pose(&double(), row(0), 0).unwrap()
 }
 
 #[test]
@@ -339,6 +339,58 @@ fn both_leaves_of_a_double_door_stand_where_the_door_is() {
         state.step(&double(), 100, Place::new(0).unwrap(), value);
     }
     near(edges(&state), [[0.0, 0.0, 1.12], [2.24, 0.0, 1.12]]);
+}
+
+fn says_to_the_double(state: &mut State, now: u32, word: DoorWord) {
+    for value in Command::Door(row(0), word).values() {
+        state.step(&double(), now, Place::new(0).unwrap(), value);
+    }
+}
+
+/// The poses of the double door's two leaves after two seconds with these men.
+fn poses_after(state: &mut State, from: u32, men: &[[f32; 3]]) -> [u8; 2] {
+    pose_after(state, from, men);
+    [0, 1].map(|leaf| state.door_pose(&double(), row(0), leaf).unwrap())
+}
+
+#[test]
+fn one_leaf_of_a_double_door_opens_alone_past_a_man_before_the_other() {
+    let mut state = State::EMPTY;
+    says_to_the_double(&mut state, 100, DoorWord::OpenFirst);
+    // Before the shut second leaf, past the first one's free edge: he would hold the second, not the first.
+    let before_the_other = [1.7, 0.0, 0.36];
+    assert!(!double().door(row(0)).unwrap().second.unwrap().leaves_room_for(before_the_other, true));
+    assert_eq!(poses_after(&mut state, 100, &[before_the_other]), [Door::OPEN, Door::SHUT]);
+    let edges: Vec<_> = state.door_leaves(&double(), row(0)).unwrap().map(|leaf| leaf.edge).collect();
+    assert!((edges[0][2] - 1.12).abs() < 0.02 && (edges[1][0] - 1.12).abs() < 0.02, "{edges:?}");
+
+    // An open door is opened no further: nothing of the other leaf is suddenly elsewhere.
+    says_to_the_double(&mut state, 3_000, DoorWord::Open);
+    assert_eq!(poses_after(&mut state, 3_000, &[]), [Door::OPEN, Door::SHUT]);
+    says_to_the_double(&mut state, 6_000, DoorWord::Shut);
+    assert_eq!(poses_after(&mut state, 6_000, &[]), [Door::SHUT, Door::SHUT]);
+    says_to_the_double(&mut state, 9_000, DoorWord::Open);
+    assert_eq!(poses_after(&mut state, 9_000, &[]), [Door::OPEN, Door::OPEN]);
+}
+
+#[test]
+fn a_door_that_is_open_by_one_leaf_is_read_back_from_its_bytes() {
+    let mut state = State::EMPTY;
+    says_to_the_double(&mut state, 100, DoorWord::OpenSecond);
+    poses_after(&mut state, 100, &[]);
+    let read = State::decode(Layout::NOW, &state.encode()).expect("its own bytes");
+    assert_eq!(read, state);
+    assert_eq!([0, 1].map(|leaf| read.door_pose(&double(), row(0), leaf).unwrap()), [Door::SHUT, Door::OPEN]);
+}
+
+#[test]
+fn a_leaf_leaves_room_for_a_man_past_its_free_edge_and_none_for_one_in_its_way() {
+    let leaf = leaf(false).leaf;
+    assert!(leaf.leaves_room_for([1.65, 0.0, 0.36], true));
+    assert!(!leaf.leaves_room_for([0.8, 0.0, 0.36], true));
+    // Behind it, it turns away from him as it opens, and comes at him as it shuts.
+    assert!(leaf.leaves_room_for([0.8, 0.0, -0.4], true));
+    assert!(!leaf.leaves_room_for([0.8, 0.0, -0.4], false));
 }
 
 #[test]

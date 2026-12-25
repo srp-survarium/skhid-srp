@@ -1,5 +1,5 @@
-use mission::motions::{Act, Gesture, Opening, Pair, Pose, Work};
-use mission::words::{Base, BodyPart};
+use mission::motions::{Act, Gesture, HandPlace, Opening, Pair, Pose, Work};
+use mission::words::{Base, BodyPart, Way};
 use mission::{Metres, Motions, Seconds};
 
 use crate::definitions::Definitions;
@@ -91,9 +91,11 @@ fn pair(line: Given) -> Result<Pair, Fault> {
 fn opening(line: Given) -> Result<Opening, Fault> {
     let length = line.one("length");
     Ok(Opening {
-        clip: line.one("clip"),
+        clip: line.at_most_one("clip"),
         length,
         mark: mark(line, Some(length), line.one("mark"))?,
+        way: line.at_most_one("way").unwrap_or(Way::Push),
+        stand: HandPlace { face: line.one("face"), aside: Metres(line.one("aside")), handle: line.one("handle") },
         gun: line.at_most_one("gun"),
         usual: line.flag("usual"),
     })

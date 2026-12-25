@@ -53,13 +53,16 @@ pub fn on_tick(tick: &RespawnTick<'_>) {
                 }
             });
         }
-        leaves.set(&world, &physics, |part| stands[door_of(part)] == pose_of(part));
+        leaves.set(&world, &physics, |part| stands[door_of(part)][leaf_of(part)] == pose_of(part));
     });
 }
 
+/// The pose that each leaf of each door stands in.
+type Stands = [[u8; Door::LEAVES]; DOORS as usize];
+
 /// Takes each door that may a step further, by where the men and the carried thing are in this game's world. Returns
-/// the pose that each door stands in.
-fn move_leaves(thread: &Thread, world: &HuntWorld<'_>, now: u32) -> Option<[u8; DOORS as usize]> {
+/// where its leaves stand then.
+fn move_leaves(thread: &Thread, world: &HuntWorld<'_>, now: u32) -> Option<Stands> {
     let mut men = [[0.0; 3]; PLACES as usize];
     let mut count = 0;
     for player in (0..PLACES).filter_map(|place| world.player(place)) {
@@ -71,9 +74,11 @@ fn move_leaves(thread: &Thread, world: &HuntWorld<'_>, now: u32) -> Option<[u8; 
     let thing = mission_thing::lies_at(thread, world);
     mission_rule::with_rule(thread, |rule, tables| {
         rule.shut_doors(tables, now, &men[..count], thing.as_slice());
-        let mut stands = [Door::SHUT; DOORS as usize];
+        let mut stands = [[Door::SHUT; Door::LEAVES]; DOORS as usize];
         for (stands, door) in stands.iter_mut().zip(doors()) {
-            *stands = rule.door_pose(tables, door).unwrap_or(Door::SHUT);
+            for (leaf, stands) in stands.iter_mut().enumerate() {
+                *stands = rule.door_pose(tables, door, leaf).unwrap_or(Door::SHUT);
+            }
         }
         stands
     })
@@ -88,6 +93,10 @@ fn part(door: usize, leaf: usize, pose: u8) -> u8 {
 
 fn door_of(part: u8) -> usize {
     usize::from(part / Door::POSES) / Door::LEAVES
+}
+
+fn leaf_of(part: u8) -> usize {
+    usize::from(part / Door::POSES) % Door::LEAVES
 }
 
 fn pose_of(part: u8) -> u8 {
@@ -126,7 +135,7 @@ mod tests {
     fn a_part_names_its_door_and_its_pose() {
         for (door, leaf, pose) in [(0, 0, 0), (0, 1, 4), (1, 0, 0), (DOORS as usize - 1, Door::LEAVES - 1, Door::OPEN)] {
             let part = part(door, leaf, pose);
-            assert_eq!((door_of(part), pose_of(part)), (door, pose), "leaf {leaf}");
+            assert_eq!((door_of(part), leaf_of(part), pose_of(part)), (door, leaf, pose));
         }
     }
 }

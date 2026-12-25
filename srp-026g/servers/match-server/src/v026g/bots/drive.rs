@@ -59,7 +59,7 @@ use super::{
 #[cfg(test)]
 use super::{Route, UnstickKind, arc, search, smoke, tactics, team, view};
 
-pub(super) use calm::STANDS_MPS;
+pub(in crate::v026g) use calm::STANDS_MPS;
 use gait::{
     apply_calm_sprint_gate, carrier_keys, crossing_held_line, held_line_dash_override, slow_pace, sprint_block, sprint_link_pace,
     tick_sprint_block, urgent,

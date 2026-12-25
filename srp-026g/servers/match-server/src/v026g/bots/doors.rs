@@ -49,11 +49,13 @@ impl BotDoor {
     }
 }
 
-/// A man's hands at a door's handle: the middle of the shut door, and the match's clock at which he is done.
+/// What a man's hands have to do with a door.
 #[derive(Clone, Copy, Debug)]
-pub(super) struct DoorWork {
-    pub at: Vec3,
-    pub until: u32,
+pub(super) enum DoorWork {
+    /// He walks to the place from which they take the leaf, and turns to `yaw` there.
+    Steps { to: Vec3, yaw: f32 },
+    /// They are at it until `until` of the match's clock, while he faces `yaw`.
+    Works { yaw: f32, until: u32 },
 }
 
 /// What opening a shut door costs a route, as metres of walking: about a second and a half of a man's walk (the hand's
