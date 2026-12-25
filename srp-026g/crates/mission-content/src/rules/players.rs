@@ -3,7 +3,7 @@
 
 use std::fmt;
 
-use mission::cutscene::{Cutscene, players_named};
+use mission::cutscene::{Cutscene, players_in_mission, players_in_step};
 use mission::story::{Deed, Step};
 use mission::{Mission, Name, Who};
 
