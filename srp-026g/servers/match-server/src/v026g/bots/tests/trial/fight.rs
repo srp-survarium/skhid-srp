@@ -58,6 +58,7 @@ impl Fight {
         let goes = self.chase.goes_on(tick, &sees.game.world.grid, body, to);
         goes.map_or_else(|| Now::Fails(format!("no way leads from {:?} to the man at {to:?}", body.feet)), Now::Goes)
     }
+}
 
 impl Shooting {
     /// What he does to shoot the nearest foe whom he sees; None: he sees none.
