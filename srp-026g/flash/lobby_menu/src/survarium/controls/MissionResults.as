@@ -6,9 +6,11 @@ package survarium.controls
    import flash.display.Loader;
    import flash.display.Shape;
    import flash.display.Sprite;
+   import flash.display.GradientType;
    import flash.external.ExternalInterface;
    import flash.filters.GlowFilter;
    import flash.geom.ColorTransform;
+   import flash.geom.Matrix;
    import flash.geom.Rectangle;
    import flash.text.TextField;
    import flash.text.TextFormat;
@@ -32,6 +34,15 @@ package survarium.controls
       // The screen's places, in its units.
       private static const BANNER:Rectangle = new Rectangle(4,8,1189,218);
       private static const PICTURE_TOP:Number = 150;
+      // The header's left part fades into dark, so that the mission's name is read on any map's picture: from the
+      // left edge to nothing at this part of its width.
+      private static const FADE:Number = 0.45;
+      // The box under the columns, painted in the screen's background, for a card's find. A mission with stashes
+      // has nothing to show there yet, so it is covered in the panel's colour and the columns' line runs down.
+      private static const BOX:Rectangle = new Rectangle(3.9,557.8,593.3,117.8);
+      private static const PANEL:uint = 0x151A1F;
+      private static const DIVIDER_AT:Number = 301;
+      private static const DIVIDER:uint = 0x26292F;
       private static const COLUMN:Number = 322;
       private static const WIDTH:Number = 254;
       private static const HEADING:Number = 236;
@@ -53,7 +64,7 @@ package survarium.controls
 
       // The stock screen's parts a mission has no use for.
       private static const UNUSED:Array = ["best_players_container","iconsTeam2","dropChanceLabel","dropChanceValueLabel",
-         "percentSprite","treasureItem","droppedItem","searchIcon","spriteArrow","spriteTreasure","treasureCount",
+         "percentSprite","treasureItem","droppedItem","searchIcon","spriteArrow","spriteTreasure","treasureCount","hintChanceArea",
          "treasureTextfield","noDroppedItemDescr","progressIndicator","txEnemy","txAlly","item_slot_renderer",
          "item_slot2_renderer","buyTreasureMaps"];
 
@@ -122,8 +133,13 @@ package survarium.controls
          this.hideStock(screen);
          var level:int = _head[1].indexOf("level_") == 0 ? int(_head[1].substr(6)) : 0;
          _backdrop = this.banner(level);
+         // Over the stock header and its band, under the plate and all that stands over the screen.
          screen.addChildAt(_backdrop,screen.getChildIndex(screen.victoryPlate));
-         screen.addChildAt(this,screen.getChildIndex(screen.players_list) + 1);
+         screen.addChildAt(this,screen.getChildIndex(_backdrop) + 1);
+         if(int(_head[9]) > 0)
+         {
+            this.coverBox();
+         }
          this.title(level);
          this.text(this,LocalizationData.getName("st_srp_results_objectives"),COLUMN,HEADING,WIDTH,15,GREY);
          var list:Sprite = this.fitted();
@@ -184,6 +200,12 @@ package survarium.controls
          _picture.y = BANNER.y - PICTURE_TOP;
          _picture.scaleX = _picture.scaleY = BANNER.width / Object(picture).WIDTH;
          cut.addChild(_picture);
+         var fade:Shape = new Shape();
+         var across:Matrix = new Matrix();
+         across.createGradientBox(BANNER.width * FADE,BANNER.height,0,BANNER.x,BANNER.y);
+         fade.graphics.beginGradientFill(GradientType.LINEAR,[0x0A1110,0x0A1110,0x0A1110],[0.85,0.65,0],[0,140,255],across);
+         fade.graphics.drawRect(BANNER.x,BANNER.y,BANNER.width * FADE,BANNER.height);
+         cut.addChild(fade);
          var shade:Bitmap = new Bitmap(new MissionShade(),"auto",true);
          shade.x = BANNER.x;
          shade.y = BANNER.y - BANNER.height * 0.33;
@@ -194,6 +216,17 @@ package survarium.controls
          box.addChild(mask);
          cut.mask = mask;
          return box;
+      }
+
+      private function coverBox() : void
+      {
+         var cover:Shape = new Shape();
+         cover.graphics.beginFill(PANEL);
+         cover.graphics.drawRect(BOX.x,BOX.y,BOX.width,BOX.height);
+         cover.graphics.beginFill(DIVIDER);
+         cover.graphics.drawRect(DIVIDER_AT,BOX.y,1.5,BOX.height);
+         cover.graphics.endFill();
+         addChild(cover);
       }
 
       private function title(level:int) : void
@@ -452,8 +485,9 @@ package survarium.controls
          var below:String = this.under();
          if(below != "")
          {
-            var lost:TextField = this.text(box,below,COLUMN + 30,y - 6,WIDTH - 30,15,RED,"left",true,0);
-            y += lost.textHeight + 5;
+            // the whole mission's, so at the list's left edge and a row apart from the tasks
+            var lost:TextField = this.text(box,below,COLUMN,y + 18,WIDTH,15,RED,"left",true,0);
+            y += 18 + lost.textHeight + 5;
          }
          _end = y;
          return box;
