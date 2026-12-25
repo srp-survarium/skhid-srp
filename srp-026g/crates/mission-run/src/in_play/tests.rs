@@ -105,6 +105,25 @@ fn with_done<T>(at: Duration, east: f64, presses: &[Press], done: &[Does], does:
     })
 }
 
+/// A scene in which the baker stands at the bridge, where the player looks.
+fn with_baker<T>(at: Duration, does: impl FnOnce(&Scene) -> T) -> T {
+    with_scene(at, 5.5, &[], |scene| {
+        let sight = Sight {
+            at,
+            players: scene.sight.players.clone(),
+            down: Default::default(),
+            dead: Default::default(),
+            dead_men: Default::default(),
+            characters: BTreeMap::from([(name("baker"), Position { x: 5.0, y: 0.0, z: 0.0 })]),
+            friends: BTreeMap::new(),
+            groups_call: Vec::new(),
+            things: BTreeMap::new(),
+            is_clear: scene.sight.is_clear,
+        };
+        does(&Scene { sight, world: scene.world, around: scene.around, done: &[], wrecked: &[] })
+    })
+}
+
 /// The baker stands at place 7, out of everybody's sight.
 struct Baker;
 
@@ -421,4 +440,51 @@ fn a_search_of_three_seconds_finds_a_stash_and_every_panel_reads_how_many_are() 
     assert_eq!(found(&play), ["box"]);
     assert!(lines(&due).contains(&"H 3|Stash found: 1 of 2"), "{:?}", lines(&due));
     assert!(lines(&due).contains(&"U - -|"), "no prompt at what is found: {:?}", lines(&due));
+}
+
+/// The things of a mission at the bridge, one of each kind that is found, and a use there that needs the key.
+fn with_finds(things: &str, rules: &str) -> InPlay {
+    let wait = format!("\n    on enter=orchard {{\n        win\n    }}\n{rules}");
+    let mission = Bell { stages: &[("wait", &wait)], things, ..Bell::default() }.compiled();
+    let begun = with_scene(Duration::ZERO, 5.5, &[], |scene| InPlay::begin(drawn(mission), scene));
+    begun.unwrap_or_else(|why| panic!("{why}")).0
+}
+
+fn opened(play: &mut InPlay) -> Due {
+    with_scene(Duration::from_secs(1), 5.5, &[], |scene| play.panel_says(PLAYER, "L en", scene))
+}
+
+#[test]
+fn papers_are_searched_and_a_key_is_taken_and_every_panel_reads_that_the_key_is_found() {
+    let letter = "thing letter document at=\"bridge\" title=\"A letter\" {\n    page \"Come at dawn.\"\n}";
+    let mut play = with_finds(letter, "");
+    let due = opened(&mut play);
+    assert!(lines(&due).contains(&"U own 3|Search the papers"), "{:?}", lines(&due));
+
+    let mut play = with_finds("thing latch key at=\"bridge\" title=\"A latch key\"", "");
+    let due = opened(&mut play);
+    assert!(lines(&due).contains(&"U take 3|"), "{:?}", lines(&due));
+    searches(&mut play, 2, 2);
+    let due = searches(&mut play, 5, 2);
+    assert!(lines(&due).contains(&"H 3|Found: A latch key"), "{:?}", lines(&due));
+}
+
+#[test]
+fn a_use_that_lacks_a_key_says_what_it_needs_and_holding_the_key_does_nothing() {
+    let things = "thing latch key at=\"far_shed\" title=\"A latch key\"";
+    let rules = "    on use=bridge prompt=\"Open the hatch\" hold=3 needs=latch {\n        win\n    }";
+    let mut play = with_finds(things, rules);
+    let due = opened(&mut play);
+    assert!(lines(&due).contains(&"U needs -|A latch key"), "{:?}", lines(&due));
+    searches(&mut play, 2, 2);
+    let due = searches(&mut play, 6, 2);
+    assert!(due.end.is_none(), "{:?}", due.end);
+}
+
+#[test]
+fn a_tied_man_is_offered_to_be_untied() {
+    let rules = "    on use=baker hold=3 motion=untie {\n        win\n    }";
+    let mut play = with_finds("", rules);
+    let due = with_baker(Duration::from_secs(1), |scene| play.panel_says(PLAYER, "L en", scene));
+    assert!(lines(&due).contains(&"U untie 3|"), "{:?}", lines(&due));
 }
