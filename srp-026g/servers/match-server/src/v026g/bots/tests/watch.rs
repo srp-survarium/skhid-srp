@@ -1059,16 +1059,19 @@ fn the_story_s_word_to_a_man_stands_above_the_plan_of_his_group() {
     game.until_the_guard_is_on(&bank());
 }
 
-/// The plan would have one man of the three attack: the guard, who has the shortest way, unless he is badly hurt.
+/// The plan would have one man of the three attack: the guard, who has the shortest way, unless he is badly hurt; then his mate, who has the
+/// next shortest.
 #[test]
 fn who_is_badly_hurt_is_not_sent_to_attack() {
-    for (health, sent) in [(1.0, GUARD), (0.1, MATE)] {
-        let mut game = Match::with_player_at(HIDDEN);
-        game.game.bodies[GUARD].health = health;
-        game.bots.plans(GUARD, vec![Task { does: Does::Attacks(bank().into()), most: Some(1) }]);
-        game.goes_m([GUARD, MATE], 40_000);
-        let has_been = |man: Place| game.game.bodies[man].feet.distance_xz(at(STANDS[man])) > 5.0;
-        assert_eq!([GUARD, MATE].map(has_been), [GUARD, MATE].map(|man| man == sent));
+    for (hurt, sent) in [(None, GUARD), (Some(GUARD), MATE)] {
+        let mut game = Setup::with_nobody_about().begins();
+        game.badly_hurt = hurt;
+        // His mates know how he is once a world has shown him.
+        game.goes_m([GUARD, MATE], 2_000);
+        let ground = Ground::round(at([8.0, 24.0]), 9.0);
+        game.bots.plans(GUARD, vec![Task { does: Does::Attacks(ground.into()), most: Some(1) }]);
+        let farthest_m = game.goes_m([GUARD, MATE], 40_000);
+        assert_eq!(farthest_m.map(|far_m| far_m > 5.0), [GUARD, MATE].map(|man| man == sent), "{farthest_m:?}");
     }
 }
 
