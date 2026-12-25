@@ -4,6 +4,7 @@ use super::*;
 use crate::cast::{Patrol, People, Routine};
 use crate::kept_mission;
 use crate::map::{self, PostPlace, Site, WhenWary};
+use crate::Alias;
 use crate::trial::Trial;
 
 fn name(word: &str) -> Name {
@@ -205,6 +206,7 @@ fn a_test_has_the_options_it_names_and_the_rest_by_its_seed() {
         level: name("normal"),
         seed,
         draws,
+        lies: Vec::new(),
         from: None,
         acts: Vec::new(),
         posts: Vec::new(),
@@ -240,6 +242,7 @@ fn a_test_mans_the_posts_that_it_names_and_draws_the_others() {
             level: name("normal"),
             seed,
             draws: Vec::new(),
+            lies: Vec::new(),
             from: None,
             acts: Vec::new(),
             posts: names("loft"),
@@ -262,6 +265,7 @@ fn a_test_walks_the_route_that_it_names_and_no_other_walk_draws_it() {
             level: name("normal"),
             seed,
             draws: Vec::new(),
+            lies: Vec::new(),
             from: None,
             acts: Vec::new(),
             posts: Vec::new(),
@@ -297,4 +301,32 @@ fn a_thing_lies_at_one_of_its_places() {
         [0, 1, 2].map(places),
         ["bridge", "tree_1", "well"].map(names)
     );
+}
+
+#[test]
+fn a_test_has_a_thing_where_it_says_and_reads_an_alias_as_the_draw_gives_it() {
+    let mut mission = with_a_mill("door weir yard loft roof", |_| {});
+    mission.carried.get_mut(&name("sack")).unwrap().at = names("bridge tree_1 well");
+    for option in &mut mission.head.variants[0].options {
+        option.aliases.push(Alias { name: name("high"), names: name("roof") });
+        option.aliases.push(Alias { name: name("deep"), names: name("well") });
+    }
+    for seed in 0..32 {
+        let trial = Trial {
+            humans: 1,
+            level: name("normal"),
+            seed,
+            draws: Vec::new(),
+            lies: vec![(name("sack"), name("deep"))],
+            from: None,
+            acts: Vec::new(),
+            posts: names("high"),
+            routes: Vec::new(),
+            stages: Vec::new(),
+            expect: Vec::new(),
+        };
+        let drawn = for_match(mission.clone()).draw_for(&trial);
+        assert_eq!(drawn.carried[&name("sack")].at, names("well"), "{seed}");
+        assert!(posts(&drawn).contains(&"roof"), "{seed}: {:?}", posts(&drawn));
+    }
 }

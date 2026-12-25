@@ -169,7 +169,7 @@ fn rings_a_bell(hangs: Hangs, comes: Hint) -> Outcome {
 fn plays_in_the_yard(mission: Mission, hints: Vec<Hint>) -> Outcome {
     let stages = vec![(name("yard"), hints)];
     let level = mission.head.difficulties[0].clone();
-    let trial = Trial { humans: 1, level, seed: 1, draws: Vec::new(), from: None, acts: Vec::new(), posts: Vec::new(), routes: Vec::new(), stages, expect: Vec::new() };
+    let trial = Trial { humans: 1, level, seed: 1, draws: Vec::new(), lies: Vec::new(), from: None, acts: Vec::new(), posts: Vec::new(), routes: Vec::new(), stages, expect: Vec::new() };
     play(missions_map(), mission, &trial, open_floor())
 }
 

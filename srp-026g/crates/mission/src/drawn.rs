@@ -56,7 +56,17 @@ impl ForMatch {
         // A trial may name a post or a route by an alias, which stands for another thing with each option.
         let mut named = trial.clone();
         in_place_of_aliases(&mut named, &self.things(&options));
-        self.finished(options, &named.posts, &named.routes, &mut |_, all| below(all))
+        let mut drawn = self.finished(options, &named.posts, &named.routes, &mut |_, all| below(all));
+        // A thing that the trial says lies at a place lies there, whatever was drawn for it.
+        for (thing, place) in &named.lies {
+            if let Some(carried) = drawn.mission.carried.get_mut(thing) {
+                carried.at = vec![place.clone()];
+            }
+            if let Some(stash) = drawn.mission.stashes.get_mut(thing) {
+                stash.at = vec![place.clone()];
+            }
+        }
+        drawn
     }
 
     /// What each alias stands for with these options.
