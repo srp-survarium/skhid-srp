@@ -177,8 +177,10 @@ impl State {
             self.stand = cover_on(ground, trouble, cx).map(|at| Stand { at, from: trouble });
         }
         let (is_on_it, at) = (ground.has(cx.me.feet), self.stand.map_or(ground.middle(), |stand| stand.at));
-        let (pace, look) = if is_on_it { (Pace::Walk, Look::At(trouble)) } else { (Pace::Run, Look::Path) };
-        Intent::to(at, pace).within(APART_M).looking(look)
+        // Off it he has not arrived, however near the spot is: short of a spot by the edge he would still be outside.
+        let (pace, within_m, look) =
+            if is_on_it { (Pace::Walk, APART_M, Look::At(trouble)) } else { (Pace::Run, 0.0, Look::Path) };
+        Intent::to(at, pace).within(within_m).looking(look)
     }
 }
 
@@ -290,6 +292,17 @@ mod tests {
         assert!(does(&mut s, 60).iter().all(|intent| intent.look == Look::At(THING)));
         assert!(s.view.places[0].feet.distance_xz(post) <= THERE_M);
         assert!(does(&mut s, 20).iter().all(|intent| intent.go == Go::Stay));
+    }
+
+    /// He is off the ground by less than he keeps from a spot on it.
+    #[test]
+    fn he_has_not_arrived_at_his_ground_while_he_is_off_it() {
+        let mut s = field(Errand::Holds(Where::At(THING)));
+        let ground = Ground::round(STANDS + Vec3::new(1.3, 0.0, 0.0), 1.0);
+        assert!(!ground.has(STANDS));
+        s.ground = Some(ground);
+        let Go::To { at, within_m } = does(&mut s, 1)[0].go else { panic!("he stands") };
+        assert!(STANDS.distance_xz(at) > within_m, "he stops {} m from {at:?}", STANDS.distance_xz(at));
     }
 
     /// He goes on for as long as he is told to, at one place after another, and to the new place when it moves.

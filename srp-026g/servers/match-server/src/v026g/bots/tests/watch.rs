@@ -988,7 +988,17 @@ fn a_group_that_holds_a_ground_goes_to_no_trouble_off_it() {
             went_off |= [GUARD, MATE].iter().any(|&man| !yard().has(game.game.bodies[man].feet));
         }
         assert_eq!(went_off, !stays);
-        assert_eq!(yard().has(game.game.bodies[FAR].feet), stays, "{:?}", game.game.bodies[FAR].feet);
+        let is_in = |game: &Match| yard().has(game.game.bodies[FAR].feet);
+        // The third man's way is long, round the end of the wall: he is given the time of it, and has to be there still a while later.
+        if stays {
+            let began = game.clock;
+            while !is_in(&game) {
+                game.until(game.clock + 100);
+                assert!(game.clock < began + 20_000, "he is at {:?}", game.game.bodies[FAR].feet);
+            }
+            game.until(game.clock + 5_000);
+        }
+        assert_eq!(is_in(&game), stays, "{:?}", game.game.bodies[FAR].feet);
     }
 }
 
