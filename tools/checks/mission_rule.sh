@@ -17,5 +17,6 @@ nix develop -c bash -c '
     python3 -u check_mission_squad_view_026g.py "$2"
     python3 -u check_mission_harm_026g.py "$2"
     python3 -u check_mission_sounds_026g.py "$2"
+    python3 -u check_mission_scenery_026g.py "$2"
     python3 -u check_mission_scene_026g.py "$2"
 ' mission-rule "$unicorn" "$exe"
