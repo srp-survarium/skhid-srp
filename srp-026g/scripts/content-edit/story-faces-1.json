@@ -3,7 +3,7 @@
  "append_entry": [
   {
    "file": "gameplay/bodyparts/default",
-   "list": "body_parts.heads",
+   "list": "body_parts/heads",
    "expected_count": 10,
    "unique_key": null,
    "vectors": true,
