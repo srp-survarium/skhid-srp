@@ -16,7 +16,7 @@ fn row<'a>(does: &Does, moment: Moment<'a>) -> Option<(&'a BarkRule, Repeated)> 
     let man = mission.cast.men().into_iter().nth(does.man)?;
     let side = &mission.cast.groups[man.group].side;
     let players = &mission.cast.players;
-    if side != players && mission.cast.relation(players, side) != Relation::Allied {
+    if side != players && moment.run.relation(players, side) != Relation::Allied {
         return None;
     }
     let is_his = |rule: &&BarkRule| rule.event == does.what && rule.by == SaidBy::Friend;
@@ -47,6 +47,7 @@ impl Teller {
             since: now,
             heard_by: Some(heard_by),
         });
+        self.plays_the_caption(moment);
         self.to_each(|to, language| self.caption_line(to, language, moment))
     }
 
@@ -135,6 +136,7 @@ mod tests {
                 offered: &BTreeMap::new(),
                 friends: &BTreeMap::new(),
                 things: &BTreeMap::new(),
+                at_work: &[],
             };
             of(&mut self.teller, moment).into_iter().map(|told| (told.to, told.line)).collect()
         }

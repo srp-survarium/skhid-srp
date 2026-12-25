@@ -11,11 +11,10 @@ use crate::forms::{EventKind, StepKind};
 use crate::read::{Given, Lines};
 
 /// Steps that wait for something: they stand in a sequence.
-const WAIT: [StepKind; 7] = [
+const WAIT: [StepKind; 6] = [
     StepKind::Wait,
     StepKind::Until,
     StepKind::Go,
-    StepKind::Ask,
     StepKind::Together,
     StepKind::Pair,
     StepKind::Act,
@@ -94,9 +93,26 @@ fn slips(file: &File) -> Vec<(Given<'_>, RuleSlip)> {
         .map(|(line, _)| line.node.line)
         .collect();
     slips.retain(|(line, slip)| *slip != RuleSlip::SecondEnd || !behind.contains(&line.node.line));
+    let asked = asked_at_once(lines).into_iter();
+    slips.extend(asked.map(|line| (line, RuleSlip::Waits(line.word()))));
     let misplaced = misplaced_checkpoints(file, &all).into_iter();
     slips.extend(misplaced.map(|line| (line, RuleSlip::CheckpointPlace)));
     slips
+}
+
+/// The choices that stand outside a sequence. Only a sequence waits for one: in a talk too, where other steps may wait.
+fn asked_at_once(lines: Lines) -> Vec<Given> {
+    let mut asked = Vec::new();
+    for line in lines.every() {
+        let is_sequence = line.step() == Some(StepKind::Do) || line.word() == "scene";
+        if line.step() == Some(StepKind::Ask) {
+            asked.push(line);
+        }
+        if let Some(inner) = line.inner().filter(|_| !is_sequence) {
+            asked.extend(asked_at_once(inner));
+        }
+    }
+    asked
 }
 
 fn rules<'a>(lines: &[Given<'a>]) -> impl Iterator<Item = Given<'a>> {

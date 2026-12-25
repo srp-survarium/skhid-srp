@@ -6,6 +6,7 @@
 
 #![forbid(unsafe_code)]
 
+use std::num::NonZeroU16;
 use std::sync::LazyLock;
 use std::time::Duration;
 
@@ -13,7 +14,9 @@ use mission::Name;
 use mission::motions::{Act, Motions, Pose};
 use mission::words::{Base, Gun};
 use crate::v026g::bots::HandMove;
-use mission_rule::{CLIPS as MOST_CLIPS, ClipSlot, During, Grip, HandThing, InHand, LeftHand, Motion, MotionRow, Part, Played, RowGun};
+use mission_rule::{
+    CLIPS as MOST_CLIPS, ClipSlot, During, Grip, HAND_EASE_MS, HandThing, HandTimes, InHand, LeftHand, Motion, MotionRow, Part, Played, RowGun,
+};
 
 /// The game's list of these clips, which the content is built from too.
 const CLIPS: &str = include_str!("../../../../../scripts/motions/clips.tsv");
@@ -29,6 +32,9 @@ struct Listed {
     left: LeftHand,
     gun: RowGun,
     thing: Option<InHand>,
+    /// Of a free hand: when it leaves the weapon, if a motion begins with this clip, and when it is back, if it ends
+    /// with it.
+    times: HandTimes,
 }
 
 static LIST: LazyLock<Vec<Listed>> = LazyLock::new(|| read(CLIPS).unwrap_or_else(|why| panic!("scripts/motions/clips.tsv: {why}")));
@@ -36,8 +42,12 @@ static LIST: LazyLock<Vec<Listed>> = LazyLock::new(|| read(CLIPS).unwrap_or_else
 fn read(list: &'static str) -> Result<Vec<Listed>, String> {
     let mut read: Vec<Listed> = Vec::new();
     for line in list.lines().filter(|line| !line.starts_with('#')) {
-        let no_row = || format!("'{line}' is no stance, clip, length, left hand, gun and thing");
-        let [stance, name, ms, left, gun, thing] = line.split('\t').collect::<Vec<_>>()[..] else { return Err(no_row()) };
+        let no_row = || format!("'{line}' is no stance, clip, length, left hand, gun and thing, with or without the hand's two times");
+        let (stance, name, ms, left, gun, thing, times) = match line.split('\t').collect::<Vec<_>>()[..] {
+            [stance, name, ms, left, gun, thing] => (stance, name, ms, left, gun, thing, None),
+            [stance, name, ms, left, gun, thing, leaves, back] => (stance, name, ms, left, gun, thing, Some((leaves, back))),
+            _ => return Err(no_row()),
+        };
         let base = mission::words::Word::of(stance).ok_or_else(no_row)?;
         let before = read.iter().filter(|listed| listed.base == base).count();
         if before == OF_A_STANCE {
@@ -73,7 +83,12 @@ fn read(list: &'static str) -> Result<Vec<Listed>, String> {
         if gun == RowGun::Away && left != LeftHand::Free {
             return Err(format!("'{line}': a gun that is away has no hand on it"));
         }
-        read.push(Listed { base, name, part, left, gun, thing });
+        let times = match times {
+            None => HandTimes::default(),
+            Some(_) if left == LeftHand::OnTheWeapon => return Err(format!("'{line}': a hand on the weapon has no times")),
+            Some((leaves, back)) => hand_times(leaves, back, part.ms).map_err(|why| format!("'{line}': {why}"))?,
+        };
+        read.push(Listed { base, name, part, left, gun, thing, times });
     }
     Ok(read)
 }
@@ -95,6 +110,24 @@ fn in_hand(says: &str) -> Option<InHand> {
     };
     let thing = HandThing::ALL.into_iter().find(|thing| thing.word() == word)?;
     Some(InHand { thing, grip, between })
+}
+
+/// A free hand's times in a clip of `ms`, each a number of ms or `-` for none. It is called back an ease before it is to
+/// be on the weapon, and that has to come after it was told to leave.
+fn hand_times(leaves: &str, back: &str, ms: u16) -> Result<HandTimes, String> {
+    let time = |word: &str| match word {
+        "-" => Ok(None),
+        _ => match word.parse::<u16>() {
+            Ok(time) if time <= ms => Ok(Some(time)),
+            _ => Err(format!("'{word}' is no time in a clip of {ms} ms")),
+        },
+    };
+    let (leaves, back) = (time(leaves)?.unwrap_or(0), time(back)?);
+    if u32::from(leaves) + HAND_EASE_MS >= u32::from(back.unwrap_or(ms)) {
+        return Err(format!("the hand has to leave more than {HAND_EASE_MS} ms before it is to be back"));
+    }
+    // a time of 0 ms for `back` is refused above
+    Ok(HandTimes { leaves, back: back.and_then(NonZeroU16::new) })
 }
 
 fn listed(base: Base, name: Option<&String>) -> Option<&'static Listed> {
@@ -133,9 +166,29 @@ fn row_named(motions: &Motions, kind: Kind, name: &str) -> Option<(MotionRow, Mo
     Some((MotionRow::new(u8::try_from(at).ok()?)?, row))
 }
 
+/// The row of the pose of this name. None: the game has no clip for it, and whoever is in it only stands or crouches.
+pub(crate) fn pose_row(motions: &Motions, name: &str) -> Option<MotionRow> {
+    let mut poses = motions.poses.iter().filter(|(_, pose)| holds(motions, pose).is_some());
+    let row = poses.position(|(of, _)| of.as_str() == name)?;
+    MotionRow::new(u8::try_from(row).ok()?)
+}
+
 /// The row of the gesture of this name, and how long it plays. None: the game has no clip for it, and nobody can be told it.
 pub(crate) fn gesture_row(motions: &Motions, name: &str) -> Option<(MotionRow, Duration)> {
-    let (row, motion) = row_named(motions, Kind::Gesture, name)?;
+    once_row(motions, Kind::Gesture, name)
+}
+
+/// The same of the act of this name.
+pub(crate) fn act_row(motions: &Motions, name: &str) -> Option<(MotionRow, Duration)> {
+    once_row(motions, Kind::Act, name)
+}
+
+/// The row of a motion that is played once, and how long it plays.
+fn once_row(motions: &Motions, kind: Kind, name: &str) -> Option<(MotionRow, Duration)> {
+    let (row, motion) = row_named(motions, kind, name)?;
+    let Played::Once(part) = motion.played else {
+        return None;
+    };
     let Played::Once(part) = motion.played else {
         return None;
     };
@@ -149,42 +202,49 @@ pub(crate) fn work_row(motions: &Motions, name: &str) -> Option<MotionRow> {
 
 /// The motion by which a man handles a thing: the act of this name, if the game has its clip.
 pub(crate) fn hand_move(motions: &Motions, name: &str) -> Option<HandMove> {
-    let (row, motion) = row_named(motions, Kind::Act, name)?;
-    let Played::Once(part) = motion.played else {
-        return None;
-    };
-    let lasts_s = f32::from(part.ms) / 1000.0;
+    let (row, lasts) = act_row(motions, name)?;
+    let lasts_s = lasts.as_secs_f32();
     let mark = motions.acts.iter().find(|(called, _)| called.as_str() == name)?.1.mark;
     let grip_s = mark.map_or(lasts_s, |mark| mark.duration().as_secs_f32().min(lasts_s));
     Some(HandMove { row, grip_s, lasts_s })
 }
 
-/// `clip` is the row's own, beside its ways in and out: his left hand is where it has it all the time.
-fn row(clip: &Listed, played: Played) -> Motion {
+/// `clip` is the row's own, beside its ways in and out: his hands and gun are where it has them all the time. `times`
+/// are those of the motion's first clip and of its last.
+fn row(clip: &Listed, times: HandTimes, played: Played) -> Motion {
     let during = match clip.base {
         Base::Stand => During::Stands,
         Base::Crouch => During::Crouches,
     };
-    Motion { during, left: clip.left, gun: clip.gun, thing: clip.thing, played }
+    Motion { during, left: clip.left, gun: clip.gun, thing: clip.thing, times, played }
 }
 
 /// A gesture and a small act are for a man who stands.
 fn once(name: Option<&String>) -> Option<Motion> {
     let clip = listed(Base::Stand, name)?;
-    Some(row(clip, Played::Once(clip.part)))
+    Some(row(clip, clip.times, Played::Once(clip.part)))
 }
 
 /// None too if one of its ways has a clip that the list lacks: he would be in the pose, or out of it, with a jerk.
 fn holds(motions: &Motions, pose: &Pose) -> Option<Motion> {
     let held = listed(pose.base, pose.clip.as_ref())?;
     let way = |act: Option<&mission::Name>| match act.and_then(|act| motions.acts.get(act)) {
-        Some(Act { clip: Some(name), .. }) => listed(pose.base, Some(name)).map(|clip| Some(clip.part)),
+        Some(Act { clip: Some(name), .. }) => listed(pose.base, Some(name)).map(Some),
         Some(Act { clip: None, .. }) | None => Some(None),
     };
     let (into, out) = (way(pose.into.as_ref())?, way(pose.out.as_ref())?);
-    let row = row(held, Played::Held { into, held: held.part.clip, out });
+    let row = holding(held, into, out);
     // A pose may put the gun away whatever its clip would do with it.
     Some(if pose.gun == Some(Gun::Hidden) { Motion { gun: RowGun::Away, left: LeftHand::Free, ..row } } else { row })
+}
+
+/// The row of a held clip and its ways: the hand leaves at the time of the first that he plays, and is back at the time
+/// of the way out.
+fn holding(held: &Listed, into: Option<&Listed>, out: Option<&Listed>) -> Motion {
+    let leaves = into.unwrap_or(held).times.leaves;
+    let back = out.and_then(|out| out.times.back);
+    let [into, out] = [into, out].map(|way| way.map(|clip| clip.part));
+    row(held, HandTimes { leaves, back }, Played::Held { into, held: held.part.clip, out })
 }
 
 #[cfg(test)]
@@ -225,6 +285,7 @@ mod tests {
             left: LeftHand::Free,
             gun: RowGun::Held,
             thing: None,
+            times: HandTimes::default(),
             played: Played::Once(Part { clip: ClipSlot::new(clip).unwrap(), ms }),
         };
         let motions = Motions { gestures: gestures.into(), ..none() };
@@ -232,6 +293,68 @@ mod tests {
         let row = |name| gesture_row(&motions, name).map(|(row, lasts)| (row.get(), lasts.as_millis()));
         assert_eq!((row("come"), row("halt")), (Some((0, 3_000)), Some((1, 2_800))));
         assert_eq!((row("nod"), row("dance")), (None, None));
+    }
+
+    #[test]
+    fn an_act_has_its_row_behind_the_gestures() {
+        let act = |clip: Option<&str>| Act { clip: clip.map(str::to_owned), length: None, mark: None, from: None, to: None, gun: None };
+        let gestures = [(name("halt"), gesture(Some("man_free_gesture_stand_halt")))];
+        let acts = [("reload", None), ("yes", Some("srp_nod"))].map(|(says, clip)| (name(says), act(clip)));
+        let motions = Motions { gestures: gestures.into(), acts: acts.into(), ..none() };
+        let row = |name| act_row(&motions, name).map(|(row, _)| row.get());
+        assert_eq!([row("yes"), row("reload"), row("halt")], [Some(1), None, None]);
+    }
+
+    /// The game has a clip for the second and the third of these poses only; a recording's clip serves as one that is held.
+    #[test]
+    fn a_pose_has_its_row_among_the_poses_that_the_game_has_a_clip_for() {
+        let pose = |clip: Option<&str>| Pose {
+            clip: clip.map(str::to_owned),
+            base: Base::Stand,
+            stands_for: None,
+            on: None,
+            gun: None,
+            height: None,
+            room: None,
+            into: None,
+            out: None,
+            alarm: None,
+        };
+        let poses = [("lean", None), ("wait", Some("srp_talk_long")), ("watch", Some("srp_gun_look"))];
+        let poses = poses.map(|(says, clip)| (name(says), pose(clip)));
+        let motions = Motions { poses: poses.into(), ..none() };
+        let row = |name| pose_row(&motions, name).map(MotionRow::get);
+        assert_eq!([row("lean"), row("wait"), row("watch"), row("sit")], [None, Some(0), Some(1), None]);
+        assert_eq!(rows_of(&motions).len(), 2);
+    }
+
+    #[test]
+    fn a_free_hands_times_are_those_of_the_motions_first_clip_and_of_its_last() {
+        let list = read(
+            "crouch\tdown\t2000\tfree\t600\t-\ncrouch\tsits\t9000\tfree\ncrouch\tup\t3000\tfree\t-\t2200\n",
+        )
+        .expect("a list");
+        let [down, sits, up] = &list[..] else { panic!("three clips") };
+        let squat = holding(sits, Some(down), Some(up));
+        assert_eq!((squat.times.leaves, squat.times.back), (600, NonZeroU16::new(2_200)));
+        assert_eq!(holding(sits, None, None).times, HandTimes::default());
+    }
+
+    #[test]
+    fn times_out_of_order_or_outside_the_clip_are_refused() {
+        let of = |left: &str, leaves: &str, back: &str| {
+            let list = format!("stand\tclip\t2000\t{left}\t{leaves}\t{back}");
+            read(list.leak()).map(|list| list[0].times)
+        };
+        for (leaves, back) in [("-", "-"), ("0", "2000"), ("1699", "-"), ("100", "401"), ("-", "301")] {
+            assert!(of("free", leaves, back).is_ok(), "{leaves} {back}");
+        }
+        for (leaves, back) in [("1700", "-"), ("100", "400"), ("900", "800"), ("-", "300"), ("-", "2001"), ("2001", "-")] {
+            assert!(of("free", leaves, back).is_err(), "{leaves} {back}");
+        }
+        assert!(of("free", "soon", "-").is_err());
+        assert!(of("weapon", "-", "-").is_err(), "a hand on the weapon has no times");
+        assert!(read("stand\tclip\t2000\tfree\t100").is_err(), "one time alone");
     }
 
     #[test]

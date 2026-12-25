@@ -12,8 +12,9 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::Duration;
 
+use mission::cast::Changed;
 use mission::condition::Condition;
-use mission::story::{Deed, Happening, Timing};
+use mission::story::{Deed, Gesturing, Happening, Timing, Treats};
 use mission::things::Find;
 use mission::{Drawn, Language, Name, Played, Seconds, Speaker, Text};
 
@@ -21,6 +22,7 @@ use super::blame::{Blame, Fire, Strike, Victim};
 use super::director::Director;
 use super::run::{End, Happened, Loss, Mark, NoStage, Note, Noted, Plan, Round, Run, State, World};
 use super::scenes::{Pick, Readers, Scenes};
+use super::speech::{Voiced, Voices};
 use survarium::v026g::lobby::MissionFacts;
 
 use super::tell::{Around, Does, Moment, Pauses, Teller, Told, filled_in, reading_time, said_language};
@@ -36,6 +38,8 @@ pub struct Scene<'a> {
     pub done: &'a [Does],
     /// The things that the mission's people have wrecked a part of since the last look, each once for each part.
     pub wrecked: &'a [Name],
+    /// The things at which they work now, each with the time that the work still takes.
+    pub at_work: &'a [(Name, Duration)],
 }
 
 /// What the match does for the mission now.
@@ -45,14 +49,22 @@ pub struct Due {
     pub deeds: Vec<Deed>,
     /// The paced wave that the director lets come now. It was sent among the deeds of this moment or of an earlier one.
     pub released: Option<u16>,
+    /// The waves of pressures of which one more man comes now.
+    pub pressed: Vec<u16>,
+    /// The waves of which whoever has not come yet never does.
+    pub called_off: Vec<u16>,
     /// What the panels are told, in this order.
     pub told: Vec<Told>,
+    /// The recorded lines that the men begin to say now.
+    pub voices: Vec<Voiced>,
+    /// The recorded lines of text that the games are to play now.
+    pub spoken: Vec<Told>,
     /// The groups whose plan for a fight has changed.
     pub plans: Vec<Plan>,
     /// What players have told the friends who go with them.
     pub words: Vec<ToldAFriend>,
     /// Men who have begun a line of a talk with a gesture, each with the gesture.
-    pub gestures: Vec<(Name, Name)>,
+    pub gestures: Vec<(Name, Gesturing)>,
     /// What players have done with a carried thing.
     pub handled: Vec<Handled>,
     /// The players who are at a motion of their hands, all of them, by the newest look; none in what no look made.
@@ -76,8 +88,11 @@ pub struct InPlay {
     teller: Teller,
     scenes: Scenes,
     director: Director,
+    voices: Voices,
     /// The traps that have gone off since the last look.
     tripped: Vec<Name>,
+    /// The ambushes that the match has sprung since the last round.
+    sprung: Vec<Name>,
     /// The lives that shots and blasts have taken since the last look, each target once for each of its own.
     shot: Vec<Name>,
     /// The plans as the match was last told of them.
@@ -110,7 +125,9 @@ impl InPlay {
             teller: Teller::default(),
             scenes: Scenes::default(),
             director: Director::default(),
+            voices: Voices::default(),
             tripped: Vec::new(),
+            sprung: Vec::new(),
             shot: Vec::new(),
             plans: Vec::new(),
             takers: BTreeMap::new(),
@@ -168,6 +185,10 @@ impl InPlay {
             at: scene.sight.at,
             what: Happening::Damaged(target.clone()),
         }));
+        happened.extend(std::mem::take(&mut self.sprung).into_iter().map(|ambush| Happened {
+            at: scene.sight.at,
+            what: Happening::Sprung(ambush),
+        }));
         happened.extend(std::mem::take(&mut self.tripped).into_iter().map(|trap| Happened {
             at: scene.sight.at,
             what: Happening::Tripped(trap),
@@ -178,6 +199,9 @@ impl InPlay {
         // After the story's round, so that a wave that it has just sent can come at once.
         due.released = self.director.round(&scene.sight).filter(|_| due.end.is_none());
         due.told.extend(self.people(scene));
+        due.voices = self.voices(scene);
+        due.spoken = self.scenes.spoken();
+        due.spoken.extend(self.teller.spoken());
         // In the timeline, what became of the players stands before what the story made of it.
         let fates = fates.into_iter().map(|(place, fate)| Note { at: scene.sight.at, what: Noted::Player { place, fate } });
         due.noted.splice(0..0, fates);
@@ -188,6 +212,16 @@ impl InPlay {
             end: due.end.filter(|_| !had_ended),
             ..due
         }
+    }
+
+    /// [`Run::relations`].
+    pub fn relations(&self) -> &Changed {
+        self.run.relations()
+    }
+
+    /// [`Run::treats`].
+    pub fn treats(&self) -> &BTreeMap<Name, Treats> {
+        self.run.treats()
     }
 
     /// [`Run::corpses_fade`].
@@ -208,6 +242,11 @@ impl InPlay {
     }
 
     /// A trap of the mission has gone off. The story takes it at its next round.
+    /// The match says that this ambush is sprung.
+    pub fn ambush_sprung(&mut self, ambush: Name) {
+        self.sprung.push(ambush);
+    }
+
     pub fn trap_tripped(&mut self, trap: Name) {
         self.tripped.push(trap);
     }
@@ -252,11 +291,13 @@ impl InPlay {
             teller,
             scenes: _,
             director,
+            voices: _,
             // What the match has told and the story not yet taken is of the moment, not of the story.
             tripped: _,
             shot: _,
             plans: _,
             takers: _,
+            sprung: _,
             // A strike is its player's for the whole match: no checkpoint takes it back.
             blame: _,
             strikes: _,
@@ -284,6 +325,7 @@ impl InPlay {
         self.watch = watch;
         self.teller.goes_on_from(pauses, &self.run);
         self.scenes.forget();
+        self.voices = Voices::default();
         self.tripped.clear();
         self.shot.clear();
     }
@@ -296,8 +338,8 @@ impl InPlay {
 
     /// With whom a talk is held now, and one of the players who talk with him, by his place in the match.
     pub fn talk(&self) -> Option<(Name, usize)> {
-        let (talk, player) = self.scenes.held()?;
-        Some((self.run.shared_mission().talks[talk].with.clone(), player))
+        let (speaker, player) = self.scenes.held()?;
+        Some((speaker.clone(), player))
     }
 
     /// The panel of the player at this place in the match says a line.
@@ -321,6 +363,8 @@ impl InPlay {
         }
         Due {
             told,
+            voices: Vec::new(),
+            spoken: Vec::new(),
             words: called(from, line, scene).into_iter().collect(),
             ..Due::default()
         }
@@ -384,6 +428,11 @@ impl InPlay {
         self.teller.people(scene.done, moment)
     }
 
+    fn voices(&mut self, scene: &Scene) -> Vec<Voiced> {
+        let offered = offered(&scene.sight, &self.run, scene.world);
+        self.voices.say(scene.done, moment(&self.run, scene, &offered))
+    }
+
     fn due(&mut self, mut round: Round, scene: &Scene) -> Due {
         let readers = self.teller.readers();
         let mut told = self.scenes.round(&mut self.run, scene, &readers, &mut round);
@@ -392,15 +441,19 @@ impl InPlay {
         self.time_the_sequences(&readers, scene);
         let offered = offered(&scene.sight, &self.run, scene.world);
         let moment = moment(&self.run, scene, &offered);
-        // A remark waits for no room: it is dropped over a talk or another line.
+        // A remark waits for no room: it is dropped over a talk or another line. One that warns of an ambush is not.
         let is_taken = self.scenes.is_open()
             || self.teller.is_speaking(moment)
             || round.deeds.iter().any(|deed| matches!(deed, Deed::Say { .. }));
-        if let Some(said) = round.remarks.into_iter().next().filter(|_| !is_taken) {
+        for (place, said) in std::mem::take(&mut round.remarks).into_iter().enumerate() {
+            if !(said.is_tell || place == 0 && !is_taken) {
+                continue;
+            }
             round.deeds.push(Deed::Say {
                 speaker: Speaker::Character(said.speaker),
                 line: said.line,
                 gesture: None,
+                shares: Vec::new(),
             });
         }
         // The talk's lines come first: what its speaker calls after it has to find the panel free of it. Then what was found, before the
@@ -430,8 +483,12 @@ impl InPlay {
             checkpoint,
             deeds: round.deeds,
             released: None,
+            pressed: round.pressed,
+            called_off: round.called_off,
             gestures: self.scenes.gestures(),
             told,
+            voices: Vec::new(),
+            spoken: Vec::new(),
             plans: Vec::new(),
             words: Vec::new(),
             handled: Vec::new(),
@@ -469,5 +526,6 @@ fn moment<'a>(
         offered,
         friends: &scene.sight.friends,
         things: &scene.sight.things,
+        at_work: scene.at_work,
     }
 }

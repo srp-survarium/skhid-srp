@@ -52,6 +52,7 @@ pub mod anomalies;
 mod apart;
 mod arc;
 mod artefact_know;
+mod bangs;
 pub(super) mod body;
 mod breach;
 mod carrier_ahead;
@@ -186,6 +187,7 @@ mod pace;
 mod pair_counts;
 mod polls;
 mod rays;
+mod remembered;
 mod root;
 pub(crate) use root::GroupsKept;
 #[cfg(test)]
@@ -204,8 +206,9 @@ use survarium::v026g::match_msgs::PlayerInput;
 
 use crate::v026g::drive::half_value;
 use crate::v026g::drive::key;
-pub(super) use alert::{Job, Kind, Means};
+pub(super) use alert::{Faced, Job, Kind, Means};
 pub(crate) use alert::ArmSignal;
+pub(crate) use bangs::Bangs;
 use body::Fix;
 use control::Driver;
 pub(super) use counters::MatchCounts;
@@ -267,6 +270,7 @@ pub(super) use plays::round::Leg;
 pub(super) use plays::round::Round;
 pub(super) use plays::round::Stop;
 pub(super) use plays::sentry::Post;
+pub(super) use remembered::Remembered;
 use reflex::Reflex;
 use rng::Rng;
 use route_end::RouteEnd;
@@ -556,6 +560,8 @@ pub(super) struct Bots {
     #[cfg(test)]
     bench_route_hash: [u64; 2],
     tracker: Tracker,
+    /// What each player has made out of the men who lie in wait (`root/noticed.rs`).
+    players_eyes: std::collections::BTreeMap<Place, know::noticing::Noticing>,
     /// TEST ONLY: the jump test for the real client (`jump_test.rs`).
     #[cfg(feature = "jump-test")]
     pub(super) jump_test: Option<jump_test::JumpTest>,
@@ -877,6 +883,7 @@ impl Bots {
         self.tracker.note_listings(true);
         self.tell_kit();
         self.tracker.launch_grenades(now, world.as_deref());
+        self.pass_shouts();
         if let Some(tactics) = self.clocked_tactics() {
             tactics.hazards.advance(now);
         }
@@ -891,6 +898,9 @@ impl Bots {
         });
         self.friends_join_the_fight(&view);
         self.friends_take_their_ease(&view);
+        self.men_take_their_poses(&view);
+        self.men_turn_as_told(&view);
+        self.friends_warn_of_hazards(&view);
         self.the_bells_are_heard();
         self.guides_look_ahead(&view);
         let mut rays = RayBudget::new(self.sides.match_wide().think.rays_per_poll);

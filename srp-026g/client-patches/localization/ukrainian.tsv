@@ -4480,6 +4480,8 @@ st_srp_hud_friend_sent	Заявку в друзі надіслано
 st_srp_hud_friend_told_by	Наказ:
 st_srp_hud_friend_waits	%1$s чекає.
 st_srp_hud_friend_you	ваш
+st_srp_hud_goal_hint	Підказка: утримуйте Tab
+st_srp_hud_goal_in_circle	Десь у колі на карті
 st_srp_hud_key_unbound	клавішу не призначено
 st_srp_hud_language	uk
 st_srp_hud_mate_down	не може встати!
@@ -4535,6 +4537,7 @@ st_srp_hud_talk_wheel	коліщатко
 st_srp_hud_task_optional	додатково
 st_srp_hud_tasks_done	Виконано: %1$s
 st_srp_hud_tasks_more_done	Виконано ще: %1$s
+st_srp_hud_thing_loses	%1$s втратить деталь через %2$s с
 st_srp_hud_time_left	Лишилося часу
 st_srp_hud_time_left_five_minutes	Лишилося 5 хвилин
 st_srp_hud_time_left_one_minute	Лишилася 1 хвилина

@@ -1,5 +1,6 @@
 use std::time::Duration;
 
+use mission::cast::Changed;
 use mission::condition::Reading;
 use mission::map::Position;
 use mission::story::Happening;
@@ -81,9 +82,14 @@ impl Match {
         let friend = |man| (man == baker).then_some(Friend { offers: None, last });
         let reckoning = Reckoning {
             wrecked: &[],
+            shots: &[],
+            blasts: &[],
+            at_work: &[],
             places: &self.men,
+            away: &|_| None,
             reckoned: &self.places,
             presence: &|man| presence[man],
+            is_held: &|_| false,
             friends: &friend,
             watch: &|man| watch[man],
             counts_on: &|man| counted[man],
@@ -91,6 +97,7 @@ impl Match {
             threatened: &Default::default(),
             things: &self.things,
             under_fire: &Default::default(),
+            relations: &Changed::new(),
         };
         let look = self.observer.look(&self.mission, at, &reckoning);
         asks(&look)
@@ -242,7 +249,7 @@ fn a_condition_is_asked_of_the_people_as_they_are_reckoned() {
     assert_eq!(a_match.number(Reading::Humans), 2.0);
     let inside = || Reading::HumansIn(name("bridge_end"));
     assert_eq!(a_match.number(inside()), 1.0);
-    let enters = Happening::Enter(name("bridge_end"));
+    let enters = Happening::Enter { area: name("bridge_end"), who: mission::Who::Humans };
     let is_so =
         |a_match: &mut Match| a_match.look(0, |look| look.scene(&|_, _| true).world.is_so(&enters));
     assert!(is_so(&mut a_match));
@@ -250,8 +257,12 @@ fn a_condition_is_asked_of_the_people_as_they_are_reckoned() {
     let has_come =
         |a_match: &mut Match| a_match.look(0, |look| look.scene(&|_, _| true).world.is_so(&comes));
     assert!(!has_come(&mut a_match));
+    let weaver_is_in = Happening::Enter { area: name("bridge_end"), who: mission::Who::Character(name("weaver")) };
+    let is_he_in = |a_match: &mut Match| a_match.look(0, |look| look.scene(&|_, _| true).world.is_so(&weaver_is_in));
+    assert!(!is_he_in(&mut a_match), "the player who is there is not he");
     a_match.places[5] = alive(6.0);
     assert!(has_come(&mut a_match));
+    assert!(is_he_in(&mut a_match));
     a_match.places[0] = Reckoned::Unseen;
     assert_eq!(a_match.number(Reading::Humans), 2.0, "he has just come in");
     assert_eq!(a_match.number(inside()), 0.0);

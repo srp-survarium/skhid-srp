@@ -24,6 +24,8 @@ mod tasks;
 #[cfg(test)]
 mod tests;
 mod times;
+mod turns;
+mod warned;
 mod wreck;
 
 use mapdata::Vec3;
@@ -32,7 +34,8 @@ use super::tuning::Metres;
 pub(crate) use awareness::{Awareness, Event, Gun, LookPhase, Order, Tell};
 pub(crate) use signal::{BELL_RUNS, HELP_RUNS, Signal};
 pub(crate) use calls::{Call, Trouble};
-pub(crate) use ease::{Around, ArmSignal, Ease, Gestures};
+pub(crate) use turns::{Faced, Turns};
+pub(crate) use ease::{Around, ArmSignal, Ease, Gestures, Posing};
 pub(crate) use errand::Errand;
 pub(crate) use eyes::{Act, Eyes, Figure, Kind, ManSkill, Stance};
 pub(crate) use friend::{Gap, SquadFight};
@@ -44,6 +47,7 @@ pub(crate) use outing::{Goes, Hand};
 pub(crate) use signs::{News, Noise, Sign, SignKind, Strength};
 pub(crate) use tasks::{Does, Task, share_out};
 pub(crate) use times::{Guard, Numbers, Time, Until};
+pub(crate) use warned::Warned;
 pub(crate) use wreck::{Job, Mark, Means, Turn, Worker};
 
 /// Where a man thinks a thing is.

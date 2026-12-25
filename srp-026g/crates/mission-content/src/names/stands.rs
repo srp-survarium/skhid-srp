@@ -58,7 +58,9 @@ one_of! {
 
 impl Stands for Who {
     fn reads(kind: &Kind) -> bool {
-        *kind == Kind::Who
+        // Also a place of the lists that takes no "humans": it asks for one of those that can be somebody.
+        let somebody = |thing: &Thing| ["character", "group", "side"].contains(&thing.0);
+        *kind == Kind::Who || matches!(kind, Kind::NameOf(things) if things.iter().all(somebody))
     }
 
     fn of(found: Found) -> Option<Who> {

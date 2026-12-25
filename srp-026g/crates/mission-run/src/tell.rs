@@ -18,10 +18,14 @@ mod goal;
 mod line;
 mod named;
 mod notes;
+mod pins;
 mod report;
+pub(crate) mod spoken;
 mod strikes;
+mod things;
 pub mod talk;
 mod tasks;
+mod thing;
 pub mod vote;
 #[cfg(test)]
 mod tests;
@@ -42,7 +46,7 @@ use mission::{Language, Name, Speaker, Spot, Text};
 use survarium::v026g::lobby::{MissionFacts, panel_language};
 
 use super::carried::Things;
-use super::run::{Does as ComesOfAUse, Run, World};
+use super::run::{Run, UseDoes, World};
 use super::watch::Offer;
 use super::word::Friend;
 use dictionary::game_word;
@@ -52,6 +56,9 @@ pub use enemy::{Does, Pauses};
 use goal::{ShownGoal, goal_line};
 use line::{Heard, Line, Prompt, Voice};
 use named::named_line;
+use pins::{no_pins, pins_line};
+use thing::thing_line;
+use things::{circles_line, no_circles};
 pub use verdict::VERDICT_SECONDS;
 use waits::friend_line;
 pub(super) use words::{filled_in, reading_time, time_to_read};
@@ -93,6 +100,8 @@ pub struct Moment<'a> {
     /// Those who go with the players.
     pub friends: &'a BTreeMap<Name, Friend>,
     pub things: &'a Things,
+    /// The things with lives at which a man works, each with the time that his work still takes.
+    pub at_work: &'a [(Name, Duration)],
 }
 
 /// A line for the panel of the player at this place in the match.
@@ -117,12 +126,20 @@ pub struct Teller {
     talking: BTreeSet<usize>,
     /// The documents that were found, in the order of finding.
     found: Vec<Name>,
+    /// The recordings that the games are to play, since this was last asked.
+    spoken: Vec<Told>,
 }
 
 /// The lines of state that a panel shows, and the language of its player. None: English.
 struct Panel {
     language: Option<Language>,
     goal: Option<ShownGoal>,
+    /// The small line about a thing with lives.
+    thing: String,
+    /// The pins beside the goal's.
+    pins: String,
+    /// The circles to search in.
+    circles: String,
     /// Tab's rows of the tasks.
     rows: Vec<String>,
     /// Tab's notes, the oldest first.
@@ -179,11 +196,17 @@ impl Teller {
         let prompt = prompt_line(from, language, moment);
         let friend = friend_line(from, language, moment);
         let named = named_line(moment);
+        let pins = pins_line(language, moment);
+        let circles = circles_line(moment);
         // A panel that shows nothing yet has no such row, and knows of no named man. Who the named are goes first: what
         // follows may be of them.
         let nobody = Line::Named { friends: Vec::new(), neutrals: Vec::new() };
         let friends = (named != nobody.to_string()).then(|| named.clone());
         let row = (friend != Line::NoFriend.to_string()).then(|| friend.clone());
+        let beside = (pins != no_pins()).then(|| pins.clone());
+        let around = (circles != no_circles()).then(|| circles.clone());
+        let thing = thing_line(language, moment);
+        let small = (thing != Line::NoThing.to_string()).then(|| thing.clone());
         let listed = tasks::listed(language, moment);
         let rows = task_lines(&listed);
         let notes = notes::listed(language, &self.found, moment);
@@ -192,7 +215,7 @@ impl Teller {
         let facts = report::facts(language, moment, &listed);
         let goal_row = goal_line(goal.as_ref(), moment.run.state().time);
         let lines = friends.into_iter().chain([goal_row, time_line(moment), prompt.clone()]).chain(row);
-        let lines = lines.chain(rows.clone());
+        let lines = lines.chain(beside).chain(around).chain(small).chain(rows.clone());
         let written: Vec<String> = notes.iter().map(|note| note.line.clone()).collect();
         let lines = lines.chain(written).chain(held);
         let lines = lines.chain(self.hint_line(language, moment));
@@ -200,6 +223,9 @@ impl Teller {
         let panel = Panel {
             language,
             goal,
+            thing,
+            pins,
+            circles,
             rows,
             notes,
             keys,
@@ -256,20 +282,30 @@ impl Teller {
                     self.hints(text, moment);
                     told.extend(self.to_each(|_, language| self.hint_line(language, moment)));
                 }
-                Deed::Say { speaker, line, gesture: _ } => {
+                Deed::Say { speaker, line, gesture: _, shares: _ } => {
                     self.speaks(speaker, line, moment);
+                    self.plays_the_caption(moment);
                     told.extend(
                         self.to_each(|to, language| self.caption_line(to, language, moment)),
                     );
                 }
                 // The talk itself shows what it has ([`super::scenes`]).
+                // They are heard and seen, and no panel says anything of them.
                 Deed::Talk(_)
+                | Deed::Sound { .. }
+                | Deed::Blast(_)
+                | Deed::Gesture { .. }
+                | Deed::Face { .. }
+                | Deed::Act { .. }
+                | Deed::Pastime { .. }
+                | Deed::PastimeFree(_)
                 | Deed::Bring { .. }
                 | Deed::Wave { .. }
                 | Deed::Order { .. }
                 | Deed::Release(_)
                 | Deed::Dismiss(_)
                 | Deed::EndFight
+                | Deed::Spring(_)
                 | Deed::Door { .. } => {}
             }
         }
@@ -304,6 +340,9 @@ impl Teller {
             let news = [
                 changed(&mut panel.named, named_line(moment)),
                 goal_news,
+                changed(&mut panel.thing, thing_line(panel.language, moment)),
+                changed(&mut panel.pins, pins_line(panel.language, moment)),
+                changed(&mut panel.circles, circles_line(moment)),
                 changed(&mut panel.prompt, prompt_line(to, panel.language, moment)),
                 changed(&mut panel.friend, friend_line(to, panel.language, moment)),
             ];
@@ -425,6 +464,32 @@ impl Teller {
         });
     }
 
+    /// Those who are shown what is just being said are to hear it too.
+    fn plays_the_caption(&mut self, moment: Moment) {
+        let Some(caption) = &self.caption else {
+            return;
+        };
+        let speaker = match &caption.by {
+            SpokenBy::Story(speaker) => Some(speaker.clone()),
+            SpokenBy::Man(man, _) => {
+                let man = moment.run.mission().cast.men().into_iter().nth(*man);
+                man.and_then(|man| man.character).map(|character| Speaker::Character(character.name.clone()))
+            }
+        };
+        let Some(speaker) = speaker else {
+            return;
+        };
+        let hears = |to: &usize| !self.talking.contains(to) && caption.heard_by.as_ref().is_none_or(|heard_by| heard_by.contains(to));
+        let told = self.panels.keys().copied().filter(hears);
+        let told = told.map(|to| Told { to, line: spoken::play_line(&speaker, &caption.line, to, moment) });
+        self.spoken.extend(told);
+    }
+
+    /// The recordings that the games are to play, since this was last asked.
+    pub(super) fn spoken(&mut self) -> Vec<Told> {
+        std::mem::take(&mut self.spoken)
+    }
+
     fn to_each(&self, line: impl Fn(usize, Option<Language>) -> Option<String>) -> Vec<Told> {
         let told = self.panels.iter().filter_map(|(&to, panel)| {
             let line = line(to, panel.language)?;
@@ -501,11 +566,12 @@ fn prompt_line(to: usize, language: Option<Language>, moment: Moment) -> String 
             return Some(Line::Prompt { word, hold: None });
         }
         let word = match offered.does {
-            ComesOfAUse::Mends(_) => Prompt::Repair,
-            ComesOfAUse::TakesUp(_) => Prompt::Take,
-            ComesOfAUse::PutsDown(_) => Prompt::PutDown,
-            ComesOfAUse::Fires(Some(text)) => Prompt::Own(filled_in(text, language, moment)),
-            ComesOfAUse::Fires(None) => match offered.spot {
+            UseDoes::Mends(_) => Prompt::Repair,
+            UseDoes::TakesUp(_) => Prompt::Take,
+            UseDoes::PutsDown(_) => Prompt::PutDown,
+            UseDoes::Pulls(levers) => Prompt::Own(filled_in(&moment.run.mission().levers[levers].title, language, moment)),
+            UseDoes::Fires(Some(text)) => Prompt::Own(filled_in(text, language, moment)),
+            UseDoes::Fires(None) => match offered.spot {
                 Spot::Character(_) if offered.motion.is_some_and(|work| work.as_str() == UNTIE_WORK) => Prompt::Untie,
                 Spot::Character(_) => Prompt::Talk,
                 Spot::Thing(name) => thing_word(name, language, moment)?,

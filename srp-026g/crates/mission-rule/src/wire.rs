@@ -6,6 +6,7 @@
 //! | 20 x 8 | each place: what it is (1), its life (2, little-endian), what he was told last of a motion (1), since when (4) | 0 no life yet and zero for the rest, else a sum: 1 a life, 2 held dead, 4 calm, 8 entered with this life, 16 it waits for the man who left the place last, 32 calm and he jogs; the point in the life's lowest 10 bits, the character above; 0 nothing, else the row of the motion and 1 in the lowest 7 bits, the highest one if he was told to end it |
 //! | 3 | which of the mission's traps are laid | one bit each, the first trap's the lowest of the first byte |
 //! | 1 + 8 x 4 | which of the mission's sounds play, and since when | one bit each, as the traps; the world's ms, zero for one that is silent |
+//! | 1 + 8 x 4 | which of the mission's blasts have gone off, and when each last did | as the sounds |
 //! | 16 x 9 | each of the mission's doors: how it stands (1), since when (4), until when a shutting waits (4) | 0 as it started, 1 open, 2 shut, 3 to shut and never moved, 4 to shut since it opened, 5 and 6 as 3 and 4 with the shutting given up; 80h more while locked; the world's ms of its last move, zero for 0, 3 and 5, and of 3's and 4's end of waiting |
 //! | 20 x 6 | each lane: the commands done (1), the command coming (1), its data so far (4) | the values as they came on the wire, zero for those that have not; no data without a code |
 //! | 20 x 10 | each place's player: what he is (1), since when (4), who helps him (1), since when (4) | 0 stands, 1 down, 2 getting up, 3 dying; the helper's place and 1, 0 for none; the world's ms; zero for what the state has not. Of one who gets up, the mate who pulls him, with no time |
@@ -18,6 +19,8 @@
 //! | 4 | which rows of the mission's scenery are turned from how they began (little-endian) | one bit a row, the first row's the lowest |
 //! | 4 × 5 × 2 | the points of damage of the things that bullets and grenades hurt, by shooter (little-endian) | |
 //! | 20 x 4 x 4 | each place: what each of the first four players took off the body there, by what struck it (2) and what burst near it (2) | ten-thousandths of a pool of pain, little-endian; zero for none |
+//! | 20 x 1 | each place: the character of the man who is there or lay there last | 0 none, else its row and 1 |
+//! | 8 x 6 | the recorded lines of the men: each one's command bits (2, little-endian) and since when (4) | the bits of its command and 1 above the place's, the voice's, the kind's and the take's; zero for all: none |
 //! | 20 x 5 | each place: what it was told last of the work of its hands (1), since when (4) | as a body's motion |
 //! | 3 | whose gun is put away | one bit a place, as the traps |
 //!
@@ -32,7 +35,7 @@ use match_place::{PLACES, Place};
 
 use crate::Places;
 use crate::blow::Blow;
-use crate::command::{CalmPace, Comes, DOORS, Life, PointRow, SCENERY, SOUNDS, TRAPS, Verdict};
+use crate::command::{BLASTS, CalmPace, CharacterRow, Comes, DOORS, Life, PointRow, SCENERY, SOUNDS, TRAPS, Verdict};
 use crate::doors::{DoorState, Turned};
 use crate::friendly::Friendly;
 use crate::tables::RANKED_PLAYERS;
@@ -44,6 +47,7 @@ use crate::squad::{Help, Squad, Stance};
 use crate::state::{Body, Coming, Lane, Outcome, Stage, State};
 use crate::thing::Thing;
 use crate::value::{MOST_DATA, Value};
+use crate::voices::{LINES, Line, Utterance};
 
 /// One of the ways a state's bytes were laid out since missions were played.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -73,8 +77,9 @@ const BODY: usize = 8;
 /// One bit a trap.
 const LAID: usize = TRAPS as usize / 8;
 const _: () = assert!(LAID * 8 == TRAPS as usize);
-const HEARD: usize = 1 + SOUNDS as usize * 4;
-const _: () = assert!(SOUNDS == 8);
+/// Which of eight happen, one bit each, and since when.
+const SINCE: usize = 1 + 8 * 4;
+const _: () = assert!(SOUNDS == 8 && BLASTS == 8);
 /// One of the mission's doors: how it stands, and whether it is locked (1), since when (4), until when a shutting waits
 /// (4).
 const DOOR: usize = 9;
@@ -93,6 +98,10 @@ const SCENERY_TURNED: usize = size_of::<u32>();
 /// What was told of a motion, and since when.
 const TOLD: usize = 1 + 4;
 const _: () = assert!(SCENERY_TURNED * 8 == SCENERY as usize);
+/// A row of a recorded line: the line's bits plus one, so that zeros are no line, and when it began.
+const LINE: usize = 2 + 4;
+const SPOKEN: usize = LINES as usize * LINE;
+const WORN: usize = PLACES as usize;
 const HITS: usize = HIT_THINGS * SHOOTERS * 2;
 /// A player's two sums on one body.
 const PAIN: usize = 2 + 2;
@@ -129,17 +138,44 @@ const WAITS_AGAIN: u8 = 1 + 16;
 /// Beside the number of a motion: he was told to end it.
 const ENDS: u8 = 0x80;
 
+/// Writes [`SINCE`] bytes: a bit for each of the eight that has a time, then each one's time, zero for the rest.
+fn encode_since(times: &[Option<u32>; 8], out: &mut [u8]) {
+    let (which, since) = out.split_at_mut(1);
+    for (row, (out, time)) in since.chunks_exact_mut(4).zip(times).enumerate() {
+        if let Some(time) = time {
+            which[0] |= 1 << row;
+            out.copy_from_slice(&time.to_le_bytes());
+        }
+    }
+}
+
+/// The times of [`encode_since`]'s bytes; none if they are not as it writes them.
+fn decode_since(bytes: &[u8]) -> Option<[Option<u32>; 8]> {
+    let (&which, since) = bytes.split_first()?;
+    let mut times = [None; 8];
+    for (row, (time, bytes)) in times.iter_mut().zip(since.chunks_exact(4)).enumerate() {
+        let since = u32::from_le_bytes(bytes.try_into().ok()?);
+        *time = match which >> row & 1 {
+            0 if since == 0 => None,
+            0 => return None,
+            _ => Some(since),
+        };
+    }
+    Some(times)
+}
+
 impl State {
     /// The bytes of a state as this build writes it, [`Layout::NOW`].
-    pub const BYTES: usize = HEAD + PLACES as usize * (BODY + LANE) + LAID + HEARD + TURNED + SQUAD + LEFT_WITH + DEATHS + HOLDS
-        + Thing::BYTES + RESTARTS + SCENERY_TURNED + HITS + FRIENDLY + PLACES as usize * TOLD + Places::BYTES;
+    pub const BYTES: usize = HEAD + PLACES as usize * (BODY + LANE) + LAID + 2 * SINCE + TURNED + SQUAD + LEFT_WITH + DEATHS + HOLDS + Thing::BYTES
+        + RESTARTS + SCENERY_TURNED + HITS + FRIENDLY + WORN + SPOKEN + PLACES as usize * TOLD + Places::BYTES;
 
     pub fn encode(&self) -> [u8; Self::BYTES] {
         let mut out = [0; Self::BYTES];
         let (head, rest) = out.split_at_mut(HEAD);
         let (bodies, rest) = rest.split_at_mut(PLACES as usize * BODY);
         let (laid, rest) = rest.split_at_mut(LAID);
-        let (heard, rest) = rest.split_at_mut(HEARD);
+        let (heard, rest) = rest.split_at_mut(SINCE);
+        let (blasted, rest) = rest.split_at_mut(SINCE);
         let (doors, rest) = rest.split_at_mut(TURNED);
         let (lanes, rest) = rest.split_at_mut(PLACES as usize * LANE);
         let (squad, rest) = rest.split_at_mut(SQUAD);
@@ -151,6 +187,8 @@ impl State {
         let (turned, rest) = rest.split_at_mut(SCENERY_TURNED);
         let (hits, rest) = rest.split_at_mut(HITS);
         let (friendly, rest) = rest.split_at_mut(FRIENDLY);
+        let (worn, rest) = rest.split_at_mut(WORN);
+        let (spoken, rest) = rest.split_at_mut(SPOKEN);
         let (jobs, stowed) = rest.split_at_mut(PLACES as usize * TOLD);
         encode_friendly(&self.friendly, friendly);
         head.copy_from_slice(&[encode_outcome(self.outcome)]);
@@ -160,13 +198,8 @@ impl State {
         for (trap, _) in self.laid.iter().enumerate().filter(|&(_, &laid)| laid) {
             laid[trap / 8] |= 1 << (trap % 8);
         }
-        let (playing, since) = heard.split_at_mut(1);
-        for (sound, (out, begun)) in since.chunks_exact_mut(4).zip(&self.sounds).enumerate() {
-            if let Some(begun) = begun {
-                playing[0] |= 1 << sound;
-                out.copy_from_slice(&begun.to_le_bytes());
-            }
-        }
+        encode_since(&self.sounds, heard);
+        encode_since(&self.blasts, blasted);
         for (out, turned) in doors.chunks_exact_mut(DOOR).zip(&self.doors) {
             out.copy_from_slice(&encode_door(*turned));
         }
@@ -195,6 +228,12 @@ impl State {
         for (out, sum) in hits.chunks_exact_mut(2).zip(self.hits.as_flattened()) {
             out.copy_from_slice(&sum.to_le_bytes());
         }
+        for (out, row) in worn.iter_mut().zip(self.worn) {
+            *out = row.map_or(0, |row| row.get() + 1);
+        }
+        for (out, line) in spoken.chunks_exact_mut(LINE).zip(&self.lines) {
+            out.copy_from_slice(&encode_line(*line));
+        }
         out
     }
 
@@ -206,7 +245,8 @@ impl State {
         let (head, rest) = bytes.split_at(HEAD);
         let (bodies, rest) = rest.split_at(PLACES as usize * BODY);
         let (laid, rest) = rest.split_at(LAID);
-        let (heard, rest) = rest.split_at(HEARD);
+        let (heard, rest) = rest.split_at(SINCE);
+        let (blasted, rest) = rest.split_at(SINCE);
         let (doors, rest) = rest.split_at(TURNED);
         let (lanes, rest) = rest.split_at(PLACES as usize * LANE);
         let (squad, rest) = rest.split_at(SQUAD);
@@ -218,6 +258,8 @@ impl State {
         let (turned, rest) = rest.split_at(SCENERY_TURNED);
         let (hits, rest) = rest.split_at(HITS);
         let (friendly, rest) = rest.split_at(FRIENDLY);
+        let (worn, rest) = rest.split_at(WORN);
+        let (spoken, rest) = rest.split_at(SPOKEN);
         let (jobs, stowed) = rest.split_at(PLACES as usize * TOLD);
         let mut state = State::EMPTY;
         state.outcome = decode_outcome(*head.first()?)?;
@@ -228,15 +270,8 @@ impl State {
         for (trap, is_laid) in state.laid.iter_mut().enumerate() {
             *is_laid = laid[trap / 8] >> (trap % 8) & 1 == 1;
         }
-        let (&playing, since) = heard.split_first()?;
-        for (sound, (plays, bytes)) in state.sounds.iter_mut().zip(since.chunks_exact(4)).enumerate() {
-            let begun = u32::from_le_bytes(bytes.try_into().ok()?);
-            *plays = match playing >> sound & 1 {
-                0 if begun == 0 => None,
-                0 => return None,
-                _ => Some(begun),
-            };
-        }
+        state.sounds = decode_since(heard)?;
+        state.blasts = decode_since(blasted)?;
         for (turned, bytes) in state.doors.iter_mut().zip(doors.chunks_exact(DOOR)) {
             *turned = decode_door(bytes)?;
         }
@@ -263,6 +298,15 @@ impl State {
             *sum = u16::from_le_bytes(bytes.try_into().ok()?);
         }
         state.friendly = decode_friendly(friendly);
+        for (row, &byte) in state.worn.iter_mut().zip(worn) {
+            *row = match byte.checked_sub(1) {
+                None => None,
+                Some(row) => Some(CharacterRow::new(row)?),
+            };
+        }
+        for (line, bytes) in state.lines.iter_mut().zip(spoken.chunks_exact(LINE)) {
+            *line = decode_line(bytes.try_into().ok()?)?;
+        }
         for (job, bytes) in state.jobs.iter_mut().zip(jobs.chunks_exact(TOLD)) {
             *job = decode_told(bytes.try_into().ok()?)?;
         }
@@ -274,6 +318,27 @@ impl State {
             return None;
         }
         Some(state)
+    }
+}
+
+fn encode_line(line: Option<Line>) -> [u8; LINE] {
+    let mut out = [0; LINE];
+    if let Some(Line { said, begun }) = line {
+        out[..2].copy_from_slice(&(said.bits() + 1).to_le_bytes());
+        out[2..].copy_from_slice(&begun.to_le_bytes());
+    }
+    out
+}
+
+/// None for bytes that nobody writes.
+fn decode_line(bytes: [u8; LINE]) -> Option<Option<Line>> {
+    let [low, high, a, b, c, d] = bytes;
+    match u16::from_le_bytes([low, high]).checked_sub(1) {
+        None => (bytes == [0; LINE]).then_some(None),
+        Some(bits) => {
+            let begun = u32::from_le_bytes([a, b, c, d]);
+            Some(Some(Line { said: Utterance::of(bits)?, begun }))
+        }
     }
 }
 

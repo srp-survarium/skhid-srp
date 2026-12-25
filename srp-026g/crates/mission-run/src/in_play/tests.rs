@@ -100,8 +100,11 @@ fn with_done<T>(at: Duration, east: f64, presses: &[Press], done: &[Does], does:
             under_fire: Default::default(),
             characters: BTreeMap::new(),
             friends: BTreeMap::new(),
+            shots: Vec::new(),
+            blasts: Vec::new(),
             groups_call: Vec::new(),
             threatened: Default::default(),
+            threatened_men: Default::default(),
             things: BTreeMap::new(),
             is_clear: &|_, _| true,
         },
@@ -109,6 +112,7 @@ fn with_done<T>(at: Duration, east: f64, presses: &[Press], done: &[Does], does:
         around: &Nobody,
         done,
         wrecked: &[],
+        at_work: &[],
     })
 }
 
@@ -125,12 +129,15 @@ fn with_baker<T>(at: Duration, does: impl FnOnce(&Scene) -> T) -> T {
             under_fire: Default::default(),
             characters: BTreeMap::from([(name("baker"), Position { x: 5.0, y: 0.0, z: 0.0 })]),
             friends: BTreeMap::new(),
+            shots: Vec::new(),
+            blasts: Vec::new(),
             groups_call: Vec::new(),
             things: BTreeMap::new(),
             threatened: Default::default(),
+            threatened_men: Default::default(),
             is_clear: scene.sight.is_clear,
         };
-        does(&Scene { sight, world: scene.world, around: scene.around, done: &[], wrecked: &[] })
+        does(&Scene { sight, world: scene.world, around: scene.around, done: &[], wrecked: &[], at_work: &[] })
     })
 }
 
@@ -156,7 +163,7 @@ fn a_living_player_calls_a_friend_who_waits_from_wherever_he_is() {
     let called = |from: usize, line: &str, offers: Option<FriendWord>| {
         with_scene(Duration::from_secs(9), 20.0, &[], |scene| {
             let friends = BTreeMap::from([(name("baker"), Friend { offers, last: None })]);
-            let sight = Sight { friends, players: scene.sight.players.clone(), down: scene.sight.down.clone(), dead: scene.sight.dead.clone(), dead_men: Default::default(), men: Default::default(), under_fire: Default::default(), characters: BTreeMap::new(), groups_call: Vec::new(), things: BTreeMap::new(), threatened: scene.sight.threatened.clone(), ..scene.sight };
+            let sight = Sight { friends, players: scene.sight.players.clone(), down: scene.sight.down.clone(), dead: scene.sight.dead.clone(), dead_men: Default::default(), shots: Vec::new(), blasts: Vec::new(), men: Default::default(), under_fire: Default::default(), characters: BTreeMap::new(), groups_call: Vec::new(), things: BTreeMap::new(), threatened: scene.sight.threatened.clone(), threatened_men: scene.sight.threatened_men.clone(), ..scene.sight };
             begun().panel_says(from, line, &Scene { sight, around: &Baker, ..*scene }).words
         })
     };
@@ -264,7 +271,7 @@ fn logged(play: &mut InPlay, second: u64, is: &str) -> Vec<String> {
         let down = (is == "lies").then_some((PLAYER, Lying { feet, medkit: true })).into_iter().collect();
         let dead = (is == "dead").then_some(PLAYER).into_iter().collect();
         let players = if is == "stands" { scene.sight.players.clone() } else { BTreeMap::new() };
-        let sight = Sight { players, down, dead, dead_men: Default::default(), men: Default::default(), under_fire: Default::default(), characters: BTreeMap::new(), friends: BTreeMap::new(), groups_call: Vec::new(), things: BTreeMap::new(), threatened: scene.sight.threatened.clone(), ..scene.sight };
+        let sight = Sight { players, down, dead, dead_men: Default::default(), shots: Vec::new(), blasts: Vec::new(), men: Default::default(), under_fire: Default::default(), characters: BTreeMap::new(), friends: BTreeMap::new(), groups_call: Vec::new(), things: BTreeMap::new(), threatened: scene.sight.threatened.clone(), threatened_men: scene.sight.threatened_men.clone(), ..scene.sight };
         let due = play.round(&Scene { sight, ..*scene });
         let his = due.noted.iter().filter(|note| matches!(note.what, Noted::Player { .. }));
         his.map(|note| note.what.to_string().trim().to_owned()).collect()

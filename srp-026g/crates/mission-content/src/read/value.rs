@@ -2,7 +2,7 @@
 
 use mission::words::{
     Alarm, Armour, BarePart, Bark, Base, BodyPart, Bracket, Caption, Formation, Gun, How, HumanEvent, Never, OnDead,
-    OnFight, OnOff, OpensFire, PlayerWord, PostKind, PropKind, Relation, Rest, Role, ShownHow, SkillFrom, TaskVerb,
+    OnFight, OnOff, OpensFire, PlayerWord, PostKind, PropKind, Relation, RevealHow, Rest, Role, ShownHow, SkillFrom, TaskVerb,
     TestResult, ThingKind, Word,
 };
 use mission::{Degrees, Metres, Name, Percent, Seconds, Span, Text};
@@ -200,9 +200,9 @@ macro_rules! read_numbers {
 read_numbers! {
     Plain as f64 = f64::from;
     Seconds as Seconds = Seconds;
+    Percent as Percent = Percent;
     Metres as Metres = Metres;
     Degrees as Degrees = Degrees;
-    Percent as Percent = Percent;
 }
 
 macro_rules! read_words {
@@ -236,5 +236,5 @@ macro_rules! read_words_of_a_mission {
 
 read_words_of_a_mission! {
     Alarm Armour Bark Base BodyPart Bracket Caption Formation Gun How HumanEvent Never OnDead OnFight OnOff OpensFire
-    PlayerWord PostKind PropKind Relation Rest Role ShownHow SkillFrom TaskVerb TestResult ThingKind
+    PlayerWord PostKind PropKind Relation RevealHow Rest Role ShownHow SkillFrom TaskVerb TestResult ThingKind
 }

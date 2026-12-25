@@ -4,7 +4,7 @@ use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
 
-use crate::{Mission, Name, Seconds, Text, Who};
+use crate::{Metres, Mission, Name, Seconds, Text, Who};
 use crate::map::{Leaf, Map, Position};
 use crate::names::{Asks, NameKind, all};
 use crate::words::ShownHow;
@@ -209,9 +209,38 @@ impl Mission {
     }
 }
 
+/// Two or three levers, each at a place of its own, that players have to hold at once. A player takes hold of one with the use
+/// key and holds it for a while; one player holds one. Once enough are held they are thrown, for good.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Levers {
+    /// A point for each lever.
+    pub at: Vec<Name>,
+    /// So long the use key is held to take hold of one.
+    pub seconds: Seconds,
+    /// So long it stays held from then on.
+    pub together: Seconds,
+    /// What players read at each.
+    pub title: Text,
+}
+
+impl Levers {
+    /// How many have to be held at once: as many as there are, but never more than the players who stand.
+    pub fn needed(&self, standing: usize) -> usize {
+        self.at.len().min(standing).max(1)
+    }
+}
+
+impl Asks for Levers {
+    fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
+        let Levers { at, seconds: _, together: _, title } = self;
+        all(NameKind::Point, at, each);
+        title.asks(each);
+    }
+}
+
 /// A thing that is carried in both hands, with the gun put away. It lies where its carrier falls, and anybody who may carry it
 /// can take it up there.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Carried {
     /// The points it can lie at when a match begins. In a drawn mission it is one.
     pub at: Vec<Name>,
@@ -221,6 +250,8 @@ pub struct Carried {
     pub title: Option<Text>,
     /// None: nothing shows where it is.
     pub shown: Option<ShownHow>,
+    /// The width of the circle on the maps, if it is shown as an area.
+    pub within: Option<Metres>,
     /// It is shown only while this task is open.
     pub task: Option<Name>,
     /// How long it takes to take it up, and to put it down for good.
@@ -240,6 +271,7 @@ impl Asks for Carried {
             model,
             title,
             shown: _,
+            within: _,
             task,
             seconds: _,
             carriers,

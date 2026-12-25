@@ -11,7 +11,8 @@
 //! the hand there: about the line from shoulder to hand, which moves neither.
 //!
 //! Under a motion that has his left hand off the weapon it goes where the clip has it, whatever gun he holds, and
-//! from there back to its place on the gun.
+//! from there back to its place on the gun: each at the time that the motion's row says ([`::mission_rule::HandTimes`]).
+//! Outside them a crouched man's is at the aiming place, which is where the game's own pick holds it.
 //!
 //! His right forefinger lies on the side of the gun, out of the trigger guard: a row has it too.
 //!
@@ -27,7 +28,7 @@ pub(crate) mod arm;
 
 use calm_hold::Hold;
 use calm_walk::Plays;
-use ::mission_rule::LeftHand;
+use ::mission_rule::{During, LeftHand};
 use weapon_modules::DictId;
 
 use crate::vostok::calm_hold::{Goes, Hands, LeftArm, PlacedHand, Word, fingers_stay, fingers_stay_free, hand_stays, hand_stays_free};
@@ -60,11 +61,11 @@ pub fn on_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
             hands.right_goes_back(|| leaves_a_motion(ctx));
         }
         match rests {
-            Some(LeftHand::Free) => hands.left_goes(Goes::Free),
-            Some(LeftHand::OnTheWeapon) if hold.is_some() && !attachments::has_a_grip(thread, hands.weapon()) => {
+            Some(Goes::Free) => hands.left_goes(Goes::Free),
+            Some(Goes::Calm) if hold.is_some() && !attachments::has_a_grip(thread, hands.weapon()) => {
                 hands.left_goes(Goes::Calm);
             }
-            Some(LeftHand::OnTheWeapon) | None => {
+            Some(Goes::Calm | Goes::Aiming) | None => {
                 if !free {
                     hands.left_goes_back(|| leaves_a_motion(ctx));
                 }
@@ -104,16 +105,21 @@ fn leaves_a_motion(ctx: &Context<'_>) -> bool {
     calm_clips::lists(ctx.thread()).is_some_and(|lists| has_a_motion(ctx, lists.motions))
 }
 
-/// Where the left hand is of a calm man who plays the calm clips or a motion, his weapon at rest; none for any other.
-fn rests_calmly(ctx: &Context<'_>) -> Option<LeftHand> {
+/// Where the left hand is to be of a calm man who plays the calm clips or a motion, his weapon at rest; none for any
+/// other.
+fn rests_calmly(ctx: &Context<'_>) -> Option<Goes> {
     let thread = ctx.thread();
     let (lists, ticked) = (calm_clips::lists(thread)?, Ticked::at(ctx)?);
     let pace = mission_rule::calm(thread, ticked.place()).filter(|_| ticked.is_at_rest())?;
     let doing = ticked.doing().at(Some(pace));
     let motion = motion_in_time(thread, ticked.place(), ticked.time()).filter(|motion| motion.during == doing.during());
     match (ticked.plays(doing, lists, motion.map(|motion| motion.clip)), motion) {
-        (Plays::Motion(_), Some(motion)) => Some(motion.left),
-        (Plays::Motion(_) | Plays::Calm(_), _) => Some(LeftHand::OnTheWeapon),
+        (Plays::Motion(_), Some(motion)) => Some(match motion.left {
+            LeftHand::Free => Goes::Free,
+            LeftHand::OnTheWeapon if motion.during == During::Crouches => Goes::Aiming,
+            LeftHand::OnTheWeapon => Goes::Calm,
+        }),
+        (Plays::Motion(_) | Plays::Calm(_), _) => Some(Goes::Calm),
         (Plays::Plain | Plays::Walking | Plays::Other, _) => None,
     }
 }

@@ -1,9 +1,10 @@
 use std::time::Duration;
 
-use mission::story::{Deed, Happening, Step};
+use mission::condition::Condition;
+use mission::story::{Deed, Happening, Step, Treats};
 use mission::cast::People;
-use mission::words::Alert;
-use mission::{DeadEnd, Played, Seconds, Speaker, Spot, Text};
+use mission::words::{Alert, Relation};
+use mission::{DeadEnd, Played, Seconds, Speaker, Spot, Text, Who};
 
 use super::super::meadow::{self, Bell, Meadow, Play, drawn, name};
 use super::{End, Happened, Loss, NoStage, Plan, Round, Run, Task};
@@ -199,7 +200,7 @@ fn what_came_in_a_round_is_taken_by_its_time_and_a_clock_before_a_happening() {
     let mut play = play(&facts(&["rung"]), &[("ring", ring)]);
     let enters = |millis: u64, area: &str| Happened {
         at: Duration::from_millis(millis),
-        what: Happening::Enter(name(area)),
+        what: Happening::Enter { area: name(area), who: Who::Humans },
     };
     let happened = vec![
         enters(1000, "orchard"),
@@ -325,7 +326,7 @@ fn a_clock_that_was_started_anew_just_before_it_would_run_out_goes_on() {
     let mut play = play("", &[("ring", ring)]);
     let enters = Happened {
         at: Duration::from_millis(950),
-        what: Happening::Enter(name("bank")),
+        what: Happening::Enter { area: name("bank"), who: Who::Humans },
     };
     play.round(Duration::from_secs(1), vec![enters]);
     play.wait_until(5);
@@ -576,7 +577,7 @@ fn what_others_are_to_do_comes_in_the_order_of_the_steps() {
     }";
     let mut play = play("", &[("ring", ring)]);
     play.enter(1, "bank");
-    let say = Deed::Say { speaker: Speaker::Character(name("baker")), line: text("Mind the rope."), gesture: None };
+    let say = Deed::Say { speaker: Speaker::Character(name("baker")), line: text("Mind the rope."), gesture: None, shares: Vec::new() };
     let hint = Deed::Hint(text("It hangs at the bridge."));
     assert_eq!(play.round.deeds, [say, hint]);
 }
@@ -845,7 +846,7 @@ fn a_whole_mission_is_played_to_its_end() {
 ";
     assert_eq!(play.timeline(), told);
     let baker = || Speaker::Character(name("baker"));
-    let say = |speaker, line| Deed::Say { speaker, line: text(line), gesture: None };
+    let say = |speaker, line| Deed::Say { speaker, line: text(line), gesture: None, shares: Vec::new() };
     let deeds = [
         Deed::Hint(text("He waits at the bridge.")),
         say(baker(), "Over here!"),
@@ -918,7 +919,7 @@ fn an_if_inside_a_rule_that_fires_once_spends_it() {
     }";
     let mut play = Play::of(&Bell { head: "fact rung 0 min=0 max=9", stages: &[("ring", ring)], ..Bell::default() });
     for (second, area) in [(1, "orchard"), (2, "bank"), (3, "orchard")] {
-        play.happens(Duration::from_secs(second), Happening::Enter(name(area)));
+        play.happens(Duration::from_secs(second), Happening::Enter { area: name(area), who: Who::Humans });
     }
     assert_eq!(play.fact("rung"), 6);
 }
@@ -948,7 +949,7 @@ fn a_targets_lives_go_and_come_back_and_the_last_destroys_it_for_good() {
     };
     let mut play = Play::of(&bell);
     let left = |play: &Play| play.run.state().lives[&name("bell")];
-    let mendable = |play: &Play| play.run.uses(play.run.state().time, &play.world).iter().any(|one| matches!(one.does, super::Does::Mends(_)));
+    let mendable = |play: &Play| play.run.uses(play.run.state().time, &play.world).iter().any(|one| matches!(one.does, super::UseDoes::Mends(_)));
     let at = Duration::from_secs;
     assert_eq!((left(&play), mendable(&play)), (2, false), "whole");
     // Nothing is mended while it is whole.
@@ -1151,7 +1152,7 @@ fn nothing_begins_again_after_the_time_limit() {
     }";
     let mut play = restartable(1, "", &[("ring", ring)]);
     play.world.squad = (2, 0);
-    play.happens(Duration::from_secs(600), Happening::Enter(name("orchard")));
+    play.happens(Duration::from_secs(600), Happening::Enter { area: name("orchard"), who: Who::Humans });
     assert_eq!((play.round.restart, &play.run.state().end), (None, &Some(End::Lost(Loss::TimeLimit))));
 }
 
@@ -1323,4 +1324,138 @@ fn a_use_that_needs_a_key_is_offered_as_lacking_it_and_does_not_happen_until_it_
     assert_eq!(lacks(&play), None);
     play.happens(Duration::from_secs(3), Happening::Use { spot: spot.clone(), hold: None });
     assert_eq!(play.run.state().end, Some(End::Won));
+}
+
+/// Men who lie in wait beside the bank, and a remark at the shed that warns of them.
+fn with_an_ambush(stages: &[(&str, &str)]) -> Play {
+    Play::of(&Bell {
+        stages,
+        remarks: "remark quiet baker enter=shed again=5 {\n    line \"Too quiet.\"\n}",
+        ambush: "ambush den group=villagers {\n    post at=bridge face=tree\n    kill area=bank\n    spring near=4\n    tell remark=quiet\n}",
+        ..Bell::default()
+    })
+}
+
+#[test]
+fn a_step_springs_an_ambush_and_the_story_hears_of_it_once_for_good() {
+    let first = "
+    on enter=orchard {
+        spring den
+    }
+    on sprung=den {
+        hint \"Ambush!\"
+        goto later
+    }";
+    // What has been sprung stays so: a stage that begins afterwards counts it.
+    let later = "
+    on sprung=den {
+        win
+    }";
+    let mut play = with_an_ambush(&[("first", first), ("later", later)]);
+    play.enter(1, "orchard");
+    assert_eq!(play.round.deeds, [Deed::Spring(name("den"))]);
+    play.happens(Duration::from_secs(2), Happening::Sprung(name("den")));
+    assert_eq!(play.round.deeds, [Deed::Hint(text("Ambush!"))]);
+    assert_eq!(play.run.state().end, Some(End::Won));
+}
+
+#[test]
+fn an_ambush_that_is_sprung_again_says_nothing_more() {
+    let first = "
+    on sprung=den again=1 {
+        hint \"Ambush!\"
+    }
+    on enter=shed {
+        win
+    }";
+    let mut play = with_an_ambush(&[("first", first)]);
+    let sprung = |play: &mut Play, second| {
+        play.happens(Duration::from_secs(second), Happening::Sprung(name("den")));
+        play.round.deeds.len()
+    };
+    assert_eq!([sprung(&mut play, 1), sprung(&mut play, 5)], [1, 0]);
+}
+
+/// A mission with two levers that stay held for six seconds, and a rule on their being thrown.
+fn two_levers() -> Play {
+    let things = "thing power levers at=\"bridge tree\" seconds=1 together=6 title=\"Power switch\"";
+    let ring = "
+    on thrown=power {
+        add rung 1
+    }
+    on when=\"thrown(power) == 1 and rung == 1\" {
+        win
+    }";
+    let head = facts(&["rung"]);
+    Play::of(&Bell { head: &head, things, stages: &[("ring", ring)], ..Bell::default() })
+}
+
+/// The player at this place takes hold of the lever at this point, while so many players stand.
+fn pull(play: &mut Play, second: u64, by: usize, at: &str, standing: usize) {
+    let what = Happening::Pulled { levers: name("power"), at: name(at), by, standing };
+    play.happens(Duration::from_secs(second), what);
+}
+
+#[test]
+fn two_players_throw_two_levers_by_holding_them_at_once() {
+    let mut play = two_levers();
+    pull(&mut play, 1, 0, "bridge", 2);
+    pull(&mut play, 2, 1, "bridge", 2);
+    assert_eq!(play.fact("rung"), 0, "two players at one lever hold one");
+    pull(&mut play, 8, 0, "tree", 2);
+    assert_eq!(play.fact("rung"), 0, "the other was let go six seconds after it was taken");
+    pull(&mut play, 9, 1, "bridge", 2);
+    assert_eq!(play.run.state().end, Some(End::Won));
+}
+
+#[test]
+fn a_player_holds_one_lever_so_one_of_two_cannot_throw_them() {
+    let mut play = two_levers();
+    pull(&mut play, 1, 0, "bridge", 2);
+    pull(&mut play, 2, 0, "tree", 2);
+    assert_eq!(play.fact("rung"), 0);
+}
+
+#[test]
+fn a_player_who_stands_alone_throws_them_with_one_and_they_stay_thrown() {
+    let mut play = two_levers();
+    let offered = |play: &Play| play.run.uses(Duration::ZERO, &play.world).len();
+    assert_eq!(offered(&play), 2);
+    pull(&mut play, 1, 0, "tree", 1);
+    assert_eq!(play.run.state().end, Some(End::Won));
+    pull(&mut play, 2, 0, "tree", 1);
+    assert_eq!(play.fact("rung"), 1, "thrown for good");
+    assert_eq!(offered(&play), 0);
+}
+
+/// A later step changes only what it says, and a checkpoint keeps what was said.
+#[test]
+fn what_treat_steps_say_adds_up() {
+    let ring = "
+    on enter=bank {
+        treat baker unnoticed=#true chosen-last=#true
+    }
+    on enter=orchard {
+        treat baker chosen-last=#false
+    }";
+    let mut play = Play::of(&Bell { stages: &[("ring", ring)], ..Bell::default() });
+    play.enter(1, "bank");
+    play.enter(2, "orchard");
+    let told = Treats { unnoticed: Some(true), chosen_last: Some(false) };
+    assert_eq!(play.run.treats()[&name("baker")], told);
+    assert_eq!(play.run.state().as_kept(Duration::ZERO, None).treats[&name("baker")], told);
+}
+
+#[test]
+fn a_relation_step_holds_at_once_either_way_round_and_a_checkpoint_keeps_it() {
+    let mut play = Play::of(&Bell { stages: &[("ring", "")], ..Bell::default() });
+    let [locals, guests] = ["locals", "guests"].map(name);
+    assert_eq!(play.run.relation(&locals, &guests), Relation::Hostile);
+    let steps = [Step::Relation { sides: [locals.clone(), guests.clone()], to: Relation::Allied }];
+    let Play { run, world, .. } = &mut play;
+    run.take(&steps, Duration::from_secs(1), world);
+    assert_eq!(run.relation(&guests, &locals), Relation::Allied);
+    let asked = Condition::Relation { sides: [guests, locals], is: Relation::Allied };
+    assert!(run.holds(&asked, world), "the match does not show it yet");
+    assert_eq!(run.state().as_kept(Duration::ZERO, None).relations.len(), 1);
 }

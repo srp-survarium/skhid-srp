@@ -73,12 +73,13 @@ fn a_restart_is_the_matchs_first_state_but_for_the_players_row_the_lanes_and_who
     // a command of another lane that is not whole yet is dropped with the rest
     state.step(&tables(), 100, place(3), spawn(9).values().next().unwrap());
     let done = [state.commands_done(place(0)), state.commands_done(place(1))];
-    let held = state.held;
+    let (held, worn) = (state.held, state.worn);
     assert!(held.is_some());
 
     assert!(matches!(send(&mut state, 1, restart(1, 5)), Stepped::Done(_)));
 
-    let mut first = State { restarts: 1, players_from: row(5), held, ..State::EMPTY };
+    // A man of the mission stays in his body until its next entry.
+    let mut first = State { restarts: 1, players_from: row(5), held, worn, ..State::EMPTY };
     first.lanes[0].done = done[0];
     first.lanes[1].done = done[1] + 1;
     assert_eq!(state, first);

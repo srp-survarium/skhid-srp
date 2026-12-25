@@ -40,10 +40,10 @@ CARRIED = 0x178
 SAVE_SITE, LOAD_SITE = 0x316FB8, 0x317038
 # mission_rule's state: all zeroes is a mission just begun. After the carried thing's three bytes stand the restarts'
 # and the players' row's three, the four of the turned rows, the points of damage on things (4 of them, 5 shooters, two
-# bytes each), the players' two sums of two bytes on every body (20 places, 4 players), five of each place for the work of
-# its hands and three of the guns put away.
+# bytes each), the players' two sums of two bytes on every body (20 places, 4 players), a byte for what each place
+# wears, the recorded lines, five of each place for the work of its hands and three of the guns put away.
 STATE_BYTES = len(mission.EMPTY)
-AT_END = 3 + 3 + 4 + 4 * 5 * 2 + 20 * 4 * 4 + 20 * 5 + 3
+AT_END = 3 + 3 + 4 + 4 * 5 * 2 + 20 * 4 * 4 + mission.PLACES + 8 * 6 + 20 * 5 + 3
 AT_A_POINT, IN_HANDS, LET_GO, TAKEN = 2, 3, 8, 16
 # battery can_use and use_info, and tick_active_object's ask before a take: (site, goes on, the patch's answer)
 CAN_USE = (0x300715, 0x30071D, 0x30075C)

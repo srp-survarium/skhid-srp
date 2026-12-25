@@ -29,11 +29,10 @@ handler = "on_can_use"
 site = "battery.use_info"
 handler = "on_use_info"
 
-# no "bring the battery to your base": there are no bases
+# no word of a battery at its take: neither the feed line nor "bring it to your base"
 [[hook]]
-site = "game_world_ui.bring_to_base"
-handler = "on_bring_to_base"
-order = 2
+site = "game_world_ui.victory_item_line"
+handler = "on_item_line"
 
 # its carrier has no mark through walls
 [[hook]]

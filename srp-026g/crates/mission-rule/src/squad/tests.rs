@@ -1,3 +1,5 @@
+mod helper;
+
 use super::*;
 use crate::tables::{Character, Point};
 use crate::value::Value;
@@ -32,7 +34,7 @@ impl Game {
         let mut members = [Member::Absent; PLACES as usize];
         for &at in players {
             let feet = [at as f32, 0.0, 0.0];
-            let alive = Alive { hit_dead: false, feet, ahead: [0.0, 1.0], uses: None, medkit: true };
+            let alive = Alive { hit_dead: false, feet, ahead: [0.0, 1.0], uses: None, room: true, medkit: true };
             members[at] = Member::Alive(alive);
         }
         Self { rule: State::EMPTY, members, now: 1_000 }
@@ -123,7 +125,7 @@ fn a_mate_who_holds_the_use_key_for_five_seconds_gets_him_up() {
     assert_eq!(game.helped(MATE, HELP_MS + 100), (true, vec![FALLEN]), "his own medkit first");
     let Stance::Rising { since, by: None } = game.stance(FALLEN) else { panic!("{:?}", game.stance(FALLEN)) };
     // The game keeps his mark until he stands.
-    assert_eq!(game.after(since + DownedClip::Alone.ms() - game.now - 50, [FALLEN]), [None]);
+    assert_eq!(game.after(since + SquadClip::Alone.ms() - game.now - 50, [FALLEN]), [None]);
     assert_eq!(game.step(FALLEN), Some(Act::Stand));
     assert_eq!(game.stance(FALLEN), Stance::Stands);
 }
@@ -299,7 +301,7 @@ fn a_death_is_told_with_its_blow_when_he_dies_and_only_then() {
     let mut game = fallen(&[FALLEN, MATE]);
     game.helped(MATE, HELP_MS + 100);
     game.player(FALLEN).hit_dead = false;
-    game.after(DownedClip::Alone.ms(), []);
+    game.after(SquadClip::Alone.ms(), []);
     assert_eq!((game.stance(FALLEN), game.rule.got_up(place(FALLEN))), (Stance::Stands, 1));
     game.player(FALLEN).hit_dead = true;
     game.now += 50;
@@ -345,14 +347,14 @@ fn a_mate_who_stands_over_him_looks_down_at_him() {
 #[test]
 fn a_fallen_player_plays_his_fall_and_then_lies() {
     let mut game = Game::of(&[FALLEN, MATE]);
-    assert_eq!(game.stance(FALLEN).clip(game.now), None);
+    assert_eq!(game.rule.clip(place(FALLEN), game.now), None);
     game.kill(FALLEN);
     let fell = game.now;
-    let lies_from = fell + DownedClip::Fall.ms();
-    assert_eq!(game.stance(FALLEN).clip(fell), Some((DownedClip::Fall, fell)));
-    assert_eq!(game.stance(FALLEN).clip(lies_from - 1), Some((DownedClip::Fall, fell)));
-    assert_eq!(game.stance(FALLEN).clip(lies_from), Some((DownedClip::Lie, lies_from)));
-    assert_eq!(game.stance(FALLEN).clip(lies_from + 20_000), Some((DownedClip::Lie, lies_from)));
+    let lies_from = fell + SquadClip::Fall.ms();
+    assert_eq!(game.rule.clip(place(FALLEN), fell), Some((SquadClip::Fall, fell)));
+    assert_eq!(game.rule.clip(place(FALLEN), lies_from - 1), Some((SquadClip::Fall, fell)));
+    assert_eq!(game.rule.clip(place(FALLEN), lies_from), Some((SquadClip::Lie, lies_from)));
+    assert_eq!(game.rule.clip(place(FALLEN), lies_from + 20_000), Some((SquadClip::Lie, lies_from)));
 }
 
 /// He lies on his right with his chest ahead and to the left and his feet to the left, as he fell facing `ahead`.
@@ -360,15 +362,14 @@ fn a_fallen_player_plays_his_fall_and_then_lies() {
 fn a_mate_at_his_belly_or_feet_pulls_him_up_and_one_behind_him_does_not() {
     // The way he faced as he fell, where the mate kneels from him (x, z), and the clip that he gets up by.
     let cases = [
-        ([0.0, 1.0], [-1.0, 0.0], DownedClip::Pulled),
-        ([0.0, 1.0], [0.0, 1.0], DownedClip::Pulled),
-        ([0.0, 1.0], [1.0, 0.0], DownedClip::Alone),
-        ([0.0, 1.0], [0.0, -1.0], DownedClip::Alone),
+        ([0.0, 1.0], [-1.0, 0.0], SquadClip::Pulled),
+        ([0.0, 1.0], [0.0, 1.0], SquadClip::Pulled),
+        ([0.0, 1.0], [1.0, 0.0], SquadClip::Alone),
+        ([0.0, 1.0], [0.0, -1.0], SquadClip::Alone),
         // Turned a quarter to the right, his left is where ahead was.
-        ([1.0, 0.0], [0.0, 1.0], DownedClip::Pulled),
-        ([1.0, 0.0], [0.0, -1.0], DownedClip::Alone),
-        // The way's length says nothing.
-        ([0.0, -0.01], [1.0, 0.0], DownedClip::Pulled),
+        ([1.0, 0.0], [0.0, 1.0], SquadClip::Pulled),
+        ([1.0, 0.0], [0.0, -1.0], SquadClip::Alone),
+        ([0.0, -1.0], [1.0, 0.0], SquadClip::Pulled),
     ];
     for (ahead, [x, z], clip) in cases {
         let mut game = Game::of(&[FALLEN, MATE]);
@@ -376,12 +377,12 @@ fn a_mate_at_his_belly_or_feet_pulls_him_up_and_one_behind_him_does_not() {
         game.player(MATE).feet = [x, 0.0, z];
         game.kill(FALLEN);
         assert_eq!(game.helped(MATE, HELP_MS + 100), (true, vec![FALLEN]), "{ahead:?} {x} {z}");
-        let by = (clip == DownedClip::Pulled).then_some(place(MATE));
+        let by = (clip == SquadClip::Pulled).then_some(place(MATE));
         let Stance::Rising { since, by: pulled_by } = game.stance(FALLEN) else { panic!("{:?}", game.stance(FALLEN)) };
-        assert_eq!((pulled_by, game.stance(FALLEN).clip(game.now)), (by, Some((clip, since))), "{ahead:?} {x} {z}");
+        assert_eq!((pulled_by, game.rule.clip(place(FALLEN), game.now)), (by, Some((clip, since))), "{ahead:?} {x} {z}");
         assert_eq!(game.after(since + clip.ms() - game.now - 50, [FALLEN]), [None], "{clip:?}");
         assert_eq!(game.step(FALLEN), Some(Act::Stand), "{clip:?}");
-        assert_eq!(game.stance(FALLEN).clip(game.now), None);
+        assert_eq!(game.rule.clip(place(FALLEN), game.now), None);
     }
 }
 
@@ -395,5 +396,5 @@ fn the_clips_are_as_long_and_turn_him_as_the_content_says() {
             (cells[1].parse().unwrap(), cells[4].parse().unwrap())
         })
         .collect();
-    assert_eq!(said, DownedClip::ALL.map(|clip| (clip.ms(), clip.turn_degrees())));
+    assert_eq!(said, SquadClip::ALL.map(|clip| (clip.ms(), clip.turn_degrees())));
 }

@@ -58,9 +58,9 @@ fn picked(picked: Option<Picked<'_>>) {
 }
 
 /// What a man at `place` is to play of his motion at the tick `now`, whatever he does meanwhile: a clip that ends
-/// gives way before it is over.
+/// gives way before it is over. The left hand's place is that of `now`.
 pub(crate) fn motion_in_time(thread: &Thread, place: Place, now: GameTime) -> Option<Playing> {
-    mission_rule::motion(thread, place, GameTime(now.0.wrapping_add(GIVES_WAY_MS)))
+    mission_rule::motion(thread, place, now, GIVES_WAY_MS)
 }
 
 /// What a man at `place` is to be at, at the tick `now`: the work of his hands, or else his motion.

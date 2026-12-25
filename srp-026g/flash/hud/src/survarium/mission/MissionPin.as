@@ -13,6 +13,12 @@ package survarium.mission
          return new PointPin(x,y,z);
       }
 
+      // At a point of the map where a man works at a thing with lives: it stands out until he stops.
+      public static function worked(x:Number, y:Number, z:Number) : MissionPin
+      {
+         return new PointPin(x,y,z,true);
+      }
+
       // On the person with that place in the match.
       public static function on(place:int) : MissionPin
       {
@@ -25,6 +31,11 @@ package survarium.mission
       public function onMap(players:Object) : Point
       {
          return null;
+      }
+
+      public function get isWorked() : Boolean
+      {
+         return false;
       }
 
       // What the game is told of it, for the pin in the world: nothing, the point's x, y and z, or the
@@ -43,11 +54,18 @@ class PointPin extends MissionPin
 {
    private var _at:Point;
    private var _inWorld:Array;
+   private var _isWorked:Boolean;
 
-   public function PointPin(x:Number, y:Number, z:Number)
+   public function PointPin(x:Number, y:Number, z:Number, isWorked:Boolean = false)
    {
       _at = new Point(x,-z);
       _inWorld = [x,y,z];
+      _isWorked = isWorked;
+   }
+
+   override public function get isWorked() : Boolean
+   {
+      return _isWorked;
    }
 
    override public function get inWorld() : Array

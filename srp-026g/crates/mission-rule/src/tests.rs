@@ -1,3 +1,4 @@
+use core::num::NonZeroU16;
 use std::sync::OnceLock;
 
 use super::held::Held;
@@ -203,6 +204,28 @@ fn a_trap_is_laid_until_it_is_taken_away() {
     }
 }
 
+/// The man who is at a place, or lay there last, is told apart from the one who is to come.
+#[test]
+fn a_place_wears_its_man_from_his_entry_to_the_next_ones() {
+    let at = place(7);
+    let mut state = State::EMPTY;
+    let wears = |state: &State| state.wears(at).map(|row| row.get());
+    send(&mut state, 0, spawn(7, 0, 1));
+    assert_eq!(wears(&state), None, "a life that waits changes nothing");
+    state.entered(at);
+    assert_eq!(wears(&state), Some(1));
+    send(&mut state, 0, spawn(7, 0, 2));
+    assert_eq!(wears(&state), Some(1), "the next life came early");
+    state.died(at);
+    state.left(at, None);
+    assert_eq!(wears(&state), Some(1), "what he left behind is still booked to him");
+    assert_eq!(wears(&through_the_world(&state)), Some(1));
+    state.entered(at);
+    assert_eq!(wears(&state), Some(2));
+    state.restart(1, PointRow::new(0).unwrap()).unwrap();
+    assert_eq!(wears(&state), Some(2), "whoever is in the match stays who he was");
+}
+
 /// A trap goes by the side of whoever lives at a place, and by nothing else about him.
 #[test]
 fn a_trap_lets_pass_whom_the_mission_says() {
@@ -211,6 +234,7 @@ fn a_trap_lets_pass_whom_the_mission_says() {
     let characters = sides.map(|side| Character {
         kit: Default::default(),
         side,
+        name: Default::default(),
     });
     let traps = [vec![], vec![sides[0]], vec![sides[1]], sides.to_vec()].map(|spares| Trap {
         point: PointRow::new(0).unwrap(),
@@ -220,6 +244,7 @@ fn a_trap_lets_pass_whom_the_mission_says() {
     let mut state = State::EMPTY;
     for (at, character) in [(4, 0), (5, 1), (6, 2), (7, 3)] {
         send(&mut state, 0, spawn(at, 0, character));
+        state.entered(place(at));
     }
     let who_passes = |row| {
         let row = trap(row);
@@ -425,7 +450,8 @@ fn a_leave_ends_the_life_that_has_begun_and_no_other() {
     state.entered(body);
     state.died(body);
     state.left(body, None);
-    assert_eq!(state, State { lanes: state.lanes, ..State::EMPTY });
+    // Who the body was shown as stays until its next entry.
+    assert_eq!(state, State { lanes: state.lanes, worn: state.worn, ..State::EMPTY });
     assert!(!state.has(spawn(7, 0, 0)));
     // one that was commanded before the leave waits on
     send(&mut state, 0, spawn(7, 0, 0));
@@ -648,6 +674,7 @@ fn the_worlds_bytes_are_these() {
     };
     later(motion(4, HELD));
     later(Command::BeginSound(sound(3)));
+    later(Command::Blast(BlastRow::new(6).unwrap()));
     let help = Some(Help { by: place(3), since: 0x0807_0605 });
     state.squad.stances[2] = Stance::Down { since: 0x0403_0201, help };
     state.hit(place(0));
@@ -671,19 +698,22 @@ fn the_worlds_bytes_are_these() {
     bytes[161..164].copy_from_slice(&[0x01, 0x02, 0x80]);
     bytes[164] = 0b1000;
     bytes[177..181].copy_from_slice(&[4, 3, 2, 1]);
-    bytes[341..343].copy_from_slice(&[11, 0]);
-    bytes[455..461].copy_from_slice(&[0, 0x0F, 0x62, 0x7F, 0, 0]);
-    bytes[481..491].copy_from_slice(&[1, 1, 2, 3, 4, 4, 5, 6, 7, 8]);
-    bytes[661..667].copy_from_slice(&[0x01, 0, 0, 0, 0x02, 0]);
-    bytes[683..691].copy_from_slice(&[255, 128, 0, 1, 255, 255, 255, 255]);
-    bytes[836..839].copy_from_slice(&[7, 0b101, 5]);
-    bytes[1007..1019].copy_from_slice(&[1, 1, 2, 3, 4, 0x06, 0x4A, 0x01, 5, 6, 7, 8]);
-    bytes[1019..1022].copy_from_slice(&[3 + 4 + 8, 4, 0]);
-    bytes[1022..1025].copy_from_slice(&[3, 0x34, 0x02]);
-    bytes[206..211].copy_from_slice(&[0x82, 1, 2, 3, 4]);
-    bytes[332..341].copy_from_slice(&[4, 5, 6, 7, 8, 9, 10, 11, 12]);
+    bytes[197] = 0b100_0000;
+    bytes[222..226].copy_from_slice(&[4, 3, 2, 1]);
+    bytes[239..244].copy_from_slice(&[0x82, 1, 2, 3, 4]);
+    bytes[365..374].copy_from_slice(&[4, 5, 6, 7, 8, 9, 10, 11, 12]);
+    bytes[374..376].copy_from_slice(&[12, 0]);
+    bytes[488..494].copy_from_slice(&[0, 0x0F, 0x62, 0x7F, 0, 0]);
+    bytes[514..524].copy_from_slice(&[1, 1, 2, 3, 4, 4, 5, 6, 7, 8]);
+    bytes[694..700].copy_from_slice(&[0x01, 0, 0, 0, 0x02, 0]);
+    bytes[716..724].copy_from_slice(&[255, 128, 0, 1, 255, 255, 255, 255]);
+    bytes[869..872].copy_from_slice(&[7, 0b101, 5]);
+    bytes[1040..1052].copy_from_slice(&[1, 1, 2, 3, 4, 0x06, 0x4A, 0x01, 5, 6, 7, 8]);
+    bytes[1052..1055].copy_from_slice(&[3 + 4 + 8, 4, 0]);
+    bytes[1055..1058].copy_from_slice(&[3, 0x34, 0x02]);
+    bytes[1422 + 4] = 1;                                // the place that has entered wears character 0
     assert_eq!(state.encode(), bytes);
-    assert_eq!(State::BYTES, 1389);
+    assert_eq!(State::BYTES, 1490);
 }
 
 /// A man of a match with the runs' motions, told these things at these times.
@@ -704,7 +734,7 @@ impl Actor {
     /// The slot of the clip that he plays at each of these times, and when it began.
     fn plays<const N: usize>(&self, at: [u32; N]) -> [Option<(u8, u32)>; N] {
         at.map(|now| {
-            let playing = through_the_world(&self.0).motion(everybody(), place(7), now)?;
+            let playing = through_the_world(&self.0).motion(everybody(), place(7), now, 0)?;
             assert_eq!(playing.during, During::Stands);
             Some((playing.clip.get(), playing.since))
         })
@@ -726,22 +756,63 @@ fn a_motion_is_played_once_and_ends_by_itself_or_with_the_next() {
     assert_eq!(man.plays([2_899, 2_900]), [None; 2]);
 }
 
+/// Played once for 2 s, and held with a way in of 1 s and a way out of 0.8 s; both of a standing man with a free hand,
+/// told to him at 1000 and, the held one's end, at 5000.
+fn free_hands(times: HandTimes) -> ([Motion; 2], [Told; 2]) {
+    let part = |slot, ms| Part { clip: ClipSlot::new(slot).unwrap(), ms };
+    let free = |played| Motion { left: LeftHand::Free, times, played, ..Motion::default() };
+    let held = Played::Held { into: Some(part(1, 1_000)), held: ClipSlot::new(2).unwrap(), out: Some(part(3, 800)) };
+    let row = MotionRow::new(0).unwrap();
+    let told = [Told::Plays { motion: row, since: 1_000 }, Told::Ends { motion: row, since: 5_000 }];
+    ([free(Played::Once(part(0, 2_000))), free(held)], told)
+}
+
+fn hand<const N: usize>(motion: Motion, told: Told, ahead: u32, at: [u32; N]) -> [LeftHand; N] {
+    at.map(|now| motion.playing(told, now, ahead).unwrap().left)
+}
+
+const ON: LeftHand = LeftHand::OnTheWeapon;
+const OFF: LeftHand = LeftHand::Free;
+
 #[test]
 fn a_free_hand_is_called_back_before_the_motions_last_clip_ends() {
-    let part = |slot, ms| Part { clip: ClipSlot::new(slot).unwrap(), ms };
-    let free = |played| Motion { left: LeftHand::Free, played, ..Motion::default() };
-    let once = free(Played::Once(part(0, 2_000)));
-    let held = ClipSlot::new(2).unwrap();
-    let held = free(Played::Held { into: Some(part(1, 1_000)), held, out: Some(part(3, 800)) });
-    let row = MotionRow::new(0).unwrap();
-    let plays = Told::Plays { motion: row, since: 1_000 };
-    let ends = Told::Ends { motion: row, since: 5_000 };
-    let hand = |motion: Motion, told, at: [u32; 2]| at.map(|now| motion.playing(told, now).unwrap().left);
-    assert_eq!(hand(once, plays, [2_699, 2_700]), [LeftHand::Free, LeftHand::OnTheWeapon]);
-    assert_eq!(hand(held, plays, [1_999, 90_000]), [LeftHand::Free; 2], "its way in flows into what is held");
-    assert_eq!(hand(held, ends, [5_499, 5_500]), [LeftHand::Free, LeftHand::OnTheWeapon]);
+    let ([once, held], [plays, ends]) = free_hands(HandTimes::default());
+    assert_eq!(hand(once, plays, 0, [1_000, 2_699, 2_700]), [OFF, OFF, ON]);
+    assert_eq!(hand(once, plays, 400, [2_299, 2_300]), [OFF, ON], "the next clip takes over earlier, and the hand with it");
+    assert_eq!(hand(held, plays, 0, [1_999, 90_000]), [OFF; 2], "its way in flows into what is held");
+    assert_eq!(hand(held, ends, 0, [5_499, 5_500]), [OFF, ON]);
     let crouched = Motion { during: During::Crouches, ..once };
-    assert_eq!(hand(crouched, plays, [2_700, 2_999]), [LeftHand::Free; 2], "the game's own pick takes him then");
+    assert_eq!(hand(crouched, plays, 0, [2_700, 2_999]), [OFF; 2], "the game's own pick takes him then");
+}
+
+#[test]
+fn a_free_hand_leaves_the_weapon_and_is_back_at_the_rows_own_times() {
+    let ([once, held], [plays, ends]) = free_hands(HandTimes { leaves: 500, back: NonZeroU16::new(700) });
+    for during in [During::Stands, During::Crouches] {
+        let (once, held) = (Motion { during, ..once }, Motion { during, ..held });
+        assert_eq!(hand(once, plays, 0, [1_000, 1_499]), [ON; 2]);
+        let back = Motion { times: HandTimes { leaves: 500, back: NonZeroU16::new(1_500) }, ..once };
+        assert_eq!(hand(back, plays, 0, [1_500, 2_199, 2_200]), [OFF, OFF, ON], "on the weapon by 2500");
+        assert_eq!(hand(held, plays, 0, [1_499, 1_500, 90_000]), [ON, OFF, OFF]);
+        assert_eq!(hand(held, ends, 0, [5_399, 5_400]), [OFF, ON], "on the weapon by 5700, whenever it left");
+    }
+}
+
+#[test]
+fn the_hand_goes_by_the_time_that_is_and_the_clip_by_the_one_ahead() {
+    let ([_, held], [plays, _]) = free_hands(HandTimes { leaves: 800, back: None });
+    let at = |now| held.playing(plays, now, 400).map(|playing| (playing.clip.get(), playing.left));
+    assert_eq!([at(1_600), at(1_799), at(1_800)], [Some((2, ON)), Some((2, ON)), Some((2, OFF))]);
+}
+
+#[test]
+fn a_hand_on_the_weapon_has_no_times() {
+    let ([once, _], _) = free_hands(HandTimes { leaves: 500, back: None });
+    let on_the_weapon = Motion { left: ON, times: HandTimes::default(), ..once };
+    for row in [once, on_the_weapon] {
+        assert_eq!(Motion::decode(row.encode()), Some(row));
+    }
+    assert_eq!(Motion::decode(Motion { left: ON, ..once }.encode()), None);
 }
 
 #[test]
@@ -754,7 +825,7 @@ fn a_thing_passes_from_one_hand_to_the_other_at_one_moment() {
         ..Motion::default()
     };
     let plays = Told::Plays { motion: MotionRow::new(0).unwrap(), since: 1_000 };
-    let at = |motion: Motion, now| motion.playing(plays, now).unwrap();
+    let at = |motion: Motion, now| motion.playing(plays, now, 0).unwrap();
     let (gives, takes) = (holds(8, 25), holds(25, 40));
     let map = Some((HandThing::Map, Grip::UnderPalm));
     assert_eq!([1_799, 1_800, 3_499, 3_500].map(|now| at(gives, now).thing), [None, map, map, None]);

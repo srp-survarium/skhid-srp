@@ -14,7 +14,7 @@ use survarium::v026g::twist::Armed;
 
 use crate::v026g::registry::BotIdentity;
 
-use super::super::alert::{Ease, Kind, Numbers};
+use super::super::alert::{Ease, Kind, Numbers, Posing};
 use super::super::rng::Rng;
 use super::super::bot_state::NextKit;
 use super::super::counters::MatchCounts;
@@ -122,6 +122,7 @@ impl Bots {
             polls: Default::default(),
             tactics: None,
             loading: None,
+            players_eyes: Default::default(),
             load_stepped: false,
             carrier_ahead: None,
             bases: Vec::new(),
@@ -208,7 +209,7 @@ impl Bots {
     /// This man of a mission has the body at `place` from now on: a bot of its own, calm, of whom nothing is left that another man of the
     /// place was or knew. This is the one place where the bots learn who a man is. Or why he cannot be armed.
     pub(crate) fn seat(&mut self, place: Place, him: Seated) -> Result<(), ArmError> {
-        let Seated { scope, kind, treated, profile, identity, kit, seed } = him;
+        let Seated { scope, kind, treated, hides_gun, profile, identity, kit, seed } = him;
         let slot = self.sides.slot_of(scope);
         let mut bot = Bot::new(seed, place, scope, identity.map(|bot| bot.role), self.sides.tuning(slot));
         bot.arm_issued(profile, None)?;
@@ -216,6 +217,9 @@ impl Bots {
         bot.gear.client_sway = recoil::ClientSway::Live;
         bot.features.stock.pantry = stock::Pantry::of_profile(profile);
         self.tracker.belongs_to(place, scope);
+        if hides_gun {
+            bot.features.alert.hides_gun();
+        }
         self.bots[place] = Some(bot);
         self.joins_his_group(place);
         self.set_kind(place, kind);
@@ -223,7 +227,8 @@ impl Bots {
         Ok(())
     }
 
-    /// The bot at `place`, a man of a mission's group, goes by the alarm of his group, or by the players' fight if his group has none.
+    /// The bot at `place`, a man of a mission's group, goes by the alarm of his group, or by the players' fight if his group has none. One
+    /// without a gun takes no part in his group's alarm, and his mates do not count on him.
     pub(super) fn joins_his_group(&mut self, place: Place) {
         let Some(bot) = &mut self.bots[place] else {
             return;
@@ -234,6 +239,7 @@ impl Bots {
         let (soonest, latest) = (tuning.calm_again_soonest_s.get(), tuning.calm_again_latest_s.get());
         let rest = Rng::for_bot(self.static_seed, place).fork().range(soonest, latest);
         match self.sides.state_mut(slot).features.alert.as_mut() {
+            Some(_) if bot.features.alert.is_unarmed() => bot.features.alert.stands_aside(),
             Some(watch) => {
                 bot.features.alert.stands_guard();
                 watch.is_joined_by(place);
@@ -388,9 +394,24 @@ impl Bots {
         }
     }
 
-    /// How the sides stand to each other from now on. What a side knows of one that was its foe stays with it.
+    /// The sides stand to each other so from now on. Where two are foes no longer, the men of each forget those of the other,
+    /// as a player who has left the match is forgotten: nobody is to be hunted where he stood.
     pub(crate) fn set_relations(&mut self, relations: Relations) {
-        self.tracker.set_relations(relations);
+        let before = self.tracker.set_relations(relations);
+        let places: Vec<(Place, Side)> = self.tracker.sides_of_places().collect();
+        let relations = self.tracker.relations();
+        let made_peace = |mine: Side, his: Side| before.foes(mine, his) && !relations.foes(mine, his);
+        for bot in self.bots.iter_mut().flatten() {
+            for &(place, _) in places.iter().filter(|&&(_, side)| made_peace(bot.side, side)) {
+                bot.memory.forget(place);
+            }
+        }
+        for state in self.sides.iter_mut() {
+            let mine = state.side();
+            for &(place, _) in places.iter().filter(|&&(_, side)| made_peace(mine, side)) {
+                state.knowledge.forget(place);
+            }
+        }
     }
 
     /// Nobody fights anybody from now on ([`Relations::end_the_fight`]).
@@ -498,6 +519,10 @@ impl Bots {
     /// The duty that the bot at `place` has from now on; none takes it from him.
     pub(crate) fn give_duty(&mut self, place: Place, duty: Option<Duty>) {
         if let Some(bot) = &mut self.bots[place] {
+            // what he did about the pose of the post that he had says nothing of another one
+            if bot.playing.duty != duty {
+                bot.features.alert.posing = Posing::No;
+            }
             bot.playing.duty = duty;
         }
     }

@@ -60,7 +60,7 @@ A gesture, a pose that he holds, a small act: a clip each, of a list of their ow
 
 | | |
 |---|---|
-| Rows | `scripts/motions/clips.tsv`: stance, clip, length, whether the left hand is on the weapon, whether the gun is in the picture, the thing in the right hand (patch 626, client_patch.md 3.174). The match server reads it too |
+| Rows | `scripts/motions/clips.tsv`: stance, clip, length, whether the left hand is on the weapon, whether the gun is in the picture, the thing in the right hand (patch 626, client_patch.md 3.174), and when a free left hand leaves the weapon and is back. The match server reads it too |
 | Clips | pack `motions` (`scripts/motions/make_pack.py`), `animations/single/weapons/srp_motions/player/` |
 | Clip list | `gameplay/srp/motions.user_animations`, a copy of the rifles' with the clips in the first places of its tables (`content-edit/motions-1.json`, by `scripts/motions/make_list.py`) |
 
@@ -72,6 +72,9 @@ A gesture, a pose that he holds, a small act: a clip each, of a list of their ow
 - **His left hand** is on the calm hold of his gun, or free where the clip has it. The right one always has the weapon.
   The clips are made with one gun, so a free hand is called back before a motion's last clip ends, by the time of the
   game's ease (0.3 s): it goes straight to the calm place of the gun that he holds.
+- **A motion whose clip is still near the gun while the hand is free** says in its rows when the hand leaves the gun and
+  when it is back (`leaves`, `back`): until then, and from then on, the hand is on the gun that he holds (a crouched
+  man's at its aiming place), and it goes to the clip and from it by the same ease.
 - **When it is over** is the rule's word (`mission_rule::Motion`), by the clip's length in the row, which the pack's maker
   measures. The next clip is taken 0.4 s before, so the last 0.4 s of a gesture have to be the calm stand already.
 

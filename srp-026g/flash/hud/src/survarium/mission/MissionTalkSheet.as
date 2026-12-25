@@ -1,5 +1,6 @@
 package survarium.mission
 {
+   import flash.geom.Point;
    import flash.display.Bitmap;
    import flash.display.BitmapData;
    import flash.display.PixelSnapping;
@@ -93,12 +94,15 @@ package survarium.mission
       private var _bar:Shape = null;
       private var _vote:MissionVote = null;
       private var _players:Function;
+      private var _lensOf:Function;
 
       // `nameOf`: a player's name by his place.
-      public function MissionTalkSheet(letters:MissionLetters, nameOf:Function)
+      // `lensOf`: the brief's small map over a place.
+      public function MissionTalkSheet(letters:MissionLetters, nameOf:Function, lensOf:Function)
       {
          _letters = letters;
          _players = nameOf;
+         _lensOf = lensOf;
          visible = false;
       }
 
@@ -142,7 +146,7 @@ package survarium.mission
             top = addFoot(_vote.foot,keys - FOOT_KEYS_GAP,top);
          }
          top = addAnswers(talk.answers,talk.mark,top - 8);
-         top = addBrief(talk.briefRows,top);
+         top = addBrief(talk.briefRows,talk.lens,top);
          top = addWords(talk.words,top) - HEAD;
          addHead(talk,top);
          _high = _screenHeight - top + ABOVE;
@@ -297,7 +301,7 @@ package survarium.mission
          addChild(mark);
       }
 
-      private function addBrief(rows:Array, foot:Number) : Number
+      private function addBrief(rows:Array, place:Point, foot:Number) : Number
       {
          if(rows.length == 0)
          {
@@ -314,7 +318,24 @@ package survarium.mission
          {
             add(rows[i].text,BRIEF_SIZE,MissionLetters.WHITE,_left + widest + BRIEF_GAP,top + i * BRIEF_ROW);
          }
+         if(place != null)
+         {
+            addLens(place,top + rows.length * BRIEF_ROW / 2);
+         }
          return top - BRIEF_ABOVE;
+      }
+
+      // At the right of the brief's rows, in their middle.
+      private function addLens(place:Point, middle:Number) : void
+      {
+         var lens:MissionLens = _lensOf(place);
+         if(lens == null)
+         {
+            return;
+         }
+         lens.x = _left + WIDE - MissionLens.RADIUS;
+         lens.y = Math.round(middle);
+         addChild(lens);
       }
 
       private function addWords(words:MissionWords, foot:Number) : Number

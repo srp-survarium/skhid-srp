@@ -8,7 +8,7 @@ use super::{
 use super::client_tests;
 #[cfg(test)]
 use super::{Assignment, Pace};
-use super::alert::{Eyes, Gun};
+use super::alert::{Eyes, Gun, Posing};
 use super::commander::Wake;
 use super::side_states::SideState;
 use know::noticing::{self, GivenAway, Look, Open};
@@ -95,6 +95,12 @@ impl Bots {
         // [dead tracks] No percept of a dead man is shared or remembered (`know::living`): its own senses', and the
         // callouts and sounds made before he died.
         let mut sensed = sense(&due, bot, self.sides.state(slot), rays);
+        if bot.features.alert.level() == Some(mission::words::Alert::Calm) {
+            let stranger = stranger_before(&due, bot, rays);
+            bot.features.alert.notices(bot.place, stranger);
+        } else {
+            bot.features.alert.stranger = None;
+        }
         let reads_of_deaths = self.sides.state(slot).knowledge.reads_of_deaths();
         // A man of a group who does not know that a foe is dead goes by what he heard of him before.
         let living = |percepts, me| if reads_of_deaths { know::living(percepts, view, me) } else { percepts };
@@ -515,6 +521,22 @@ fn man_in_sight(due: &Due, at: Vec3, rays: &mut RayBudget) -> bool {
         && rays.take(me.place)
         && tactics.sees(eye, chest)
         && !noticing::would_hide(&tactics.leaves, tuning.sense.leaves_s, eye, at)
+}
+
+/// The nearest man of another side who is no foe of the bot's and no ally, and whom it has in sight, with how far he is.
+fn stranger_before(due: &Due, bot: &Bot, rays: &mut RayBudget) -> Option<(Place, f32)> {
+    let Due { view, me, .. } = *due;
+    let is_stranger = |him: &&PlaceView| {
+        him.present && him.alive && !view.is_foe(bot.side, him) && !view.relations.are_allies(bot.side, him.side)
+    };
+    let mut strangers: Vec<(Place, f32, Vec3)> = view
+        .places
+        .iter()
+        .filter(is_stranger)
+        .map(|him| (him.place, (him.feet - me.feet).length(), him.feet))
+        .collect();
+    strangers.sort_by(|one, other| one.1.total_cmp(&other.1));
+    strangers.into_iter().find(|&(_, _, feet)| man_in_sight(due, feet, rays)).map(|(place, away_m, _)| (place, away_m))
 }
 
 /// What the bot's team learns from what it sensed and what the team tells the bot: the callouts, an enemy carrying a battery, the
@@ -1203,11 +1225,14 @@ fn decide(
             slot: bot.playing.assignment.as_ref().and_then(|a| a.slot),
             last_ran: &bot.playing.last_ran,
             duty: bot.features.alert.keeps(bot.playing.duty.as_ref()),
+            at_peace: bot.features.alert.posing != Posing::No,
+            resumes: bot.playing.resumes.as_ref(),
             hit_ms: bot.hits.fight_hit_ms,
             errand: bot.features.alert.errand(),
             ground: bot.features.alert.ground(),
             hunters: bot.features.alert.hunters(),
             at_ease: bot.features.alert.is_at_ease(),
+            is_unarmed: bot.features.alert.is_unarmed(),
             gaps: bot.features.alert.gaps(),
             partner: bot.playing.partner,
             paired: bot.playing.paired,
@@ -1360,10 +1385,9 @@ fn decide(
             state.clock.wake(Wake::At(now));
         }
         Step::Continue(mut intent) => {
-            // Who stands and is talked to turns to who talks to him.
-            let talker = bot.features.alert.talks_with.and_then(|place| view.place(place));
-            if let Some(talker) = talker.filter(|_| intent.go == Go::Stay) {
-                intent.look = plays::Look::At(talker.feet);
+            // Who stands turns where the story has turned him, or to who talks to him.
+            if let Some(at) = bot.features.alert.looks_at(view).filter(|_| intent.go == Go::Stay) {
+                intent.look = plays::Look::At(at);
             }
             bot.keying.press |= intent.press;
             // [take.on_the_move] A press the drive made is the play's to read while it asks for one; then it is gone.

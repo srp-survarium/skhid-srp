@@ -8,7 +8,10 @@
 # thing: "-", or what he has in his right hand, drawn on the bone RightHand: cigarette, bottle, sheet, map, rope. One whose
 # gun is held can have none. "map@9-39": only from 0.9 to 3.9 seconds after the clip begins, for one that is played once.
 # ":under" after it: his palm is down on the thing, as when he takes it from above (also only played once).
-# stance	clip	length in ms	left hand	gun	thing
+# A free hand may have two times, both or `-`, in ms into the clip: when it leaves the weapon, read of a motion's first
+# clip, and by when it is on it again, read of its last. Each way takes 300 ms. Without them it is off from the start, and
+# a standing man's is back by the time the next clip takes over.
+# stance	clip	length in ms	left hand	gun	thing	leaves	back
 stand	man_free_gesture_stand_halt	2800	free	held	-
 stand	man_freegun_gesture_stand_comehere_0	3000	free	held	-
 stand	srp_gun_look	5200	weapon	held	-
@@ -17,3 +20,6 @@ stand	srp_talk_long	6400	free	held	-
 stand	srp_talk_short	4200	free	held	-
 stand	srp_give_flat	7767	free	off-hands	map@23-38
 stand	srp_take_flat	7767	free	off-hands	map@38-52:under
+crouch	srp_fire_in	5333	free	held	-	2800	-
+crouch	srp_fire_hold	9733	free	held	-
+crouch	srp_fire_out	3100	free	held	-	-	800

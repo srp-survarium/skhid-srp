@@ -86,8 +86,11 @@ pub fn on_melee_falloff_user(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
-/// The kill event's weapon icon: the battery's for a strike's kill.
+/// The kill event's weapon icon: the battery's for a strike's kill. A mission's thing is not shown as a battery, so
+/// there the game's own icon stays.
 pub fn on_kill_feed_icon(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    battery::kill_feed_icon(ctx);
+    if !crate::mission_rule::running(ctx.thread()) {
+        battery::kill_feed_icon(ctx);
+    }
     Flow::Continue
 }

@@ -1,6 +1,6 @@
 use mission::cast::People;
 use mission::story::{Deed, DoorWord, Event, Fires, Happening, Step};
-use mission::{FORM, KEPT_MISSION, Mission, Name, NameKind, Seconds, Text, TextHash, Unloadable};
+use mission::{FORM, KEPT_MISSION, Metres, Mission, Name, NameKind, Seconds, Text, TextHash, Unloadable};
 
 use crate::files::tests::{Game, files};
 use crate::files::{Texts, read};
@@ -9,7 +9,7 @@ use crate::{
 };
 
 /// The small mission without what cannot be compiled yet.
-fn texts() -> Texts {
+pub(crate) fn texts() -> Texts {
     let mut texts = files();
     texts.remove("first/things.kdl");
     let stage = "format 1
@@ -28,7 +28,7 @@ stage crossing {
     texts
 }
 
-fn compiled(texts: &Texts) -> Result<Mission, Vec<String>> {
+pub(crate) fn compiled(texts: &Texts) -> Result<Mission, Vec<String>> {
     let sources = read(texts, "first", &Game).unwrap_or_else(|faults| panic!("{faults:?}"));
     let told = |faults: Vec<FileFault>| faults.iter().map(ToString::to_string).collect();
     compile(&sources, &Game).map_err(told)
@@ -64,26 +64,41 @@ fn a_mission_in_which_somebody_never_gets_a_body_is_not_compiled() {
     }
 }
 
+/// Fourteen drifters and the villagers hold all but one of the bodies of a match of two players, so the raiders' wave
+/// can come only in bodies of drifters, who are of another side than theirs. A body of the players' side is lent to
+/// nobody.
+#[test]
+fn a_wave_comes_in_the_bodies_of_another_side_but_not_of_the_players() {
+    let with_drifters_on = |side: &str| {
+        let mut texts = full_texts();
+        let cast = texts.get_mut("first/cast.kdl").unwrap();
+        let drifters = format!(
+            "side wild\ngroup drifters side={side} {{\n    characters 14 look=villager profile=raider name=villager\n    life {{\n        \
+             patrol route=brook formation=pair-lead gap=\"3 6\"\n    }}\n}}\ngroup raiders"
+        );
+        *cast = cast.replacen("group raiders", &drifters, 1);
+        compiled(&texts).map(drop)
+    };
+    assert_eq!(with_drifters_on("wild"), Ok(()));
+    let Err(faults) = with_drifters_on("locals") else { panic!("the players' drifters lend their bodies") };
+    let [fault] = &faults[..] else { panic!("{faults:?}") };
+    assert!(fault.contains("a man of 'raiders' in the wave"), "{fault}");
+}
+
 #[test]
 fn a_file_of_a_kind_that_nothing_plays_yet_is_told_line_by_line() {
     for (path, lines, use_of_it, told) in [
         (
             "things",
-            "thing winch levers at=\"bridge\"\ndoor way at=bridge",
+            "thing winch levers at=\"bridge\"",
             None,
-            vec!["thing", "door"],
+            vec!["thing"],
         ),
         (
             "scenes/talk",
             "scene talk {\n}",
             Some("play talk"),
             vec!["scene"],
-        ),
-        (
-            "encounters/herd",
-            "ambush brook group=villagers {\n    kill area=bridge_end\n    spring near=5\n    post at=bridge face=bridge\n    tell remark=well\n}",
-            Some("spring brook"),
-            vec!["ambush"],
         ),
     ] {
         let mut texts = texts();
@@ -94,10 +109,6 @@ fn a_file_of_a_kind_that_nothing_plays_yet_is_told_line_by_line() {
                 "set bell_rung 1",
                 &format!("set bell_rung 1\n        {step}"),
             );
-        }
-        if path == "encounters/herd" {
-            let remark = "format 1\nremark well baker entered {\n    line \"Hm.\"\n}\n";
-            texts.insert("first/remarks.kdl".to_owned(), remark.to_owned());
         }
         let own = format!("first/{path}.kdl:");
         let faults = compiled(&texts).unwrap_err();
@@ -469,6 +480,37 @@ fn a_chapter_is_compiled_with_what_its_stages_share() {
     assert_eq!(Mission::load(&mission.save()), Ok(mission));
 }
 
+#[test]
+fn a_choice_is_compiled_and_loaded_with_the_rules_that_ask_its_answer() {
+    let mut texts = texts();
+    let stage = texts.get_mut("first/stages/crossing.kdl").unwrap();
+    let ask = "set bell_rung 1
+        do {
+            ask toll radio \"Do you pay?\" vote=#true near=10 no-result=stay {
+                answer pay \"Yes, gladly.\" {
+                    set bell_rung 0
+                }
+                answer stay \"No, thanks.\" {
+                }
+            }
+        }
+    }
+    on when=\"answer(toll) == pay\" {
+        hint \"Paid.\"";
+    *stage = stage.replace("set bell_rung 1", ask);
+    let mission = compiled(&texts).unwrap();
+    let mut asked = Vec::new();
+    for (_, rule) in mission.every_rule() {
+        Step::walk(&rule.steps, &mut |step| {
+            if let Step::Ask(ask) = step {
+                asked.push((ask.is_voted, ask.near, ask.answers.len(), ask.answers[0].answer.steps.len()));
+            }
+        });
+    }
+    assert_eq!(asked, [(true, Some(Metres(10.0)), 2, 1)]);
+    assert_eq!(Mission::load(&mission.save()), Ok(mission));
+}
+
 /// The full mission with a door before the bridge, these lines of leaves on its map and these lines more among its
 /// things.
 fn with_doors(leaves: &str, things: &str) -> Texts {
@@ -511,7 +553,7 @@ fn a_door_has_a_leaf_of_its_own_with_no_carried_thing_where_it_stands() {
     let far = "leaf x=50 y=0 z=2 shut=90 open=0 width=1 height=2\n";
     assert!(told(far, "").contains("the door 'hut' has no leaf"));
     assert!(told(LEAF, "door shed at=bridge\n").contains("is the door"));
-    // The shut leaf goes east from its hinge, right past the point of the bridge.
+    // The shut leaf goes east from its hinge, right past the point of the bridge, where the sack can lie.
     let across = "leaf x=4.5 y=0 z=0.5 shut=90 open=0 width=1 height=2\n";
-    assert!(told(across, "thing sack carried at=bridge\n").contains("'sack' can lie at 'bridge'"));
+    assert!(told(across, "").contains("'sack' can lie at 'bridge'"));
 }

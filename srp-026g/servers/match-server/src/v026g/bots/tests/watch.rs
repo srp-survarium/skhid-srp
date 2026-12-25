@@ -11,7 +11,8 @@ use mission_rule::CalmPace;
 use survarium::v026g::loadouts::{BotEquipment, BotRole, BotTier, RusherKits, bot_profile};
 use survarium::v026g::match_msgs::{PlayerInput, WireTime};
 
-use super::alert::{Does, Errand, Event, Ground, Job, Kind, Known, LastKnown, Noise, Quarry, Shot, Sign, SignKind, Task, Time, Where};
+use super::alert::{Call, Does, Errand, Event, Ground, Job, Kind, Known, LastKnown, Noise, Quarry, Shot, Sign, SignKind, Task, Time, Where};
+use super::pools::Pools;
 use super::geom::yaw_to;
 use super::kin::wrap;
 use super::objective::{Mode, TeamMode};
@@ -19,7 +20,7 @@ use super::plays::duty::{Duty, Told};
 use super::plays::lead::{How, Keeps, Lead};
 use super::plays::round::{Behind, Leg, Round, Stop};
 use super::plays::sentry::Post;
-use super::side::{Party, Scope, Treated};
+use super::side::{Party, Relations, Scope, Treated};
 use super::soak::party_points;
 use super::tactics::tests::field_with_solids;
 use super::tuning::{CrewTunings, LevelTimes, Metres, Positive};
@@ -58,6 +59,11 @@ fn group() -> Scope {
     Scope::of_group(Party::numbered(1), 1)
 }
 
+/// The group of a man of another side.
+fn other_group() -> Scope {
+    Scope::of_group(Party::numbered(2), 2)
+}
+
 /// One match of the three men and a player who only stands there, or two.
 struct Match {
     bots: Bots,
@@ -88,13 +94,15 @@ struct Setup {
     seed: u32,
     /// He is of the men's side and a group of his own.
     apart: Option<Place>,
+    /// He is a group of another side.
+    stranger: Option<Place>,
 }
 
 impl Setup {
     fn with_player_at(player: [f32; 2]) -> Self {
         let mode = Mode::Teams(TeamMode::TeamDeathmatch);
         let (scope, tuning) = (group(), Tuning::bench());
-        Self { mode, player, scope, tuning, late: None, friend: None, second: None, solids: Vec::new(), seed: 0x7A1, apart: None }
+        Self { mode, player, scope, tuning, late: None, friend: None, second: None, solids: Vec::new(), seed: 0x7A1, apart: None, stranger: None }
     }
 
     /// The men are alone: a man who searches looks round, and there is no place out of all their sight.
@@ -103,7 +111,7 @@ impl Setup {
     }
 
     fn begins(self) -> Match {
-        let Self { mode, player, scope, tuning, late, friend, second, solids, seed, apart } = self;
+        let Self { mode, player, scope, tuning, late, friend, second, solids, seed, apart, stranger } = self;
         let mut scopes = vec![Scope::whole(Side::party(0)), scope, scope, scope];
         scopes.extend(second.map(|_| Scope::whole(Side::party(0))));
         if let Some(friend) = friend {
@@ -111,6 +119,9 @@ impl Setup {
         }
         if let Some(apart) = apart {
             scopes[apart] = Scope::of_group(Party::numbered(1), 2);
+        }
+        if let Some(stranger) = stranger {
+            scopes[stranger] = other_group();
         }
         let tunings = CrewTunings::new(Arc::new(tuning));
         let seats: Vec<Seat> = scopes.iter().map(|scope| Seat { side: scope.side(), crew: tunings.crew_of(scope.side()) }).collect();
@@ -142,7 +153,7 @@ impl Match {
     fn enters(&mut self, place: Place, stands: [f32; 2]) {
         let feet = at(stands);
         self.comes_in(place, feet);
-        self.bots.give_duty(place, Some(Duty::Post(Post { at: feet, looks: vec![at(LOOKS[place])] })));
+        self.bots.give_duty(place, Some(Duty::Post(Post { at: feet, looks: vec![at(LOOKS[place])], pose: None })));
     }
 
     fn comes_in(&mut self, place: Place, feet: Vec3) {
@@ -206,7 +217,7 @@ impl Match {
     /// The player kills this man, who stands at `at` then: with a shot that everybody hears, or with none.
     fn kills(&mut self, man: Place, stands: [f32; 2], to: Shot) {
         self.game.bodies[man].feet = at(stands);
-        self.bots.give_duty(man, Some(Duty::Post(Post { at: at(stands), looks: vec![at(LOOKS[man])] })));
+        self.bots.give_duty(man, Some(Duty::Post(Post { at: at(stands), looks: vec![at(LOOKS[man])], pose: None })));
         self.until(self.clock + 1_500);
         if to == Shot::Loud {
             self.player_fires(240.0);
@@ -317,7 +328,7 @@ fn a_man_stopped_inside_his_two_seconds_calls_nothing_and_his_mate_calls_for_him
         assert!(game.clock < 8_000, "he does not see the player");
     }
     // His mate turns round from the wall only now: he has no time to be sure of the player before the guard falls.
-    game.bots.give_duty(MATE, Some(Duty::Post(Post { at: at(STANDS[MATE]), looks: vec![at(STANDS[GUARD])] })));
+    game.bots.give_duty(MATE, Some(Duty::Post(Post { at: at(STANDS[MATE]), looks: vec![at(STANDS[GUARD])], pose: None })));
     game.until(game.clock + STARTLE_MS / 2);
     game.game.kill(GUARD, PLAYER, standin::Kill::Enemy, game.game.tick);
     game.until(game.clock + 15_000);
@@ -375,7 +386,7 @@ fn posts_the_guard(game: &mut Match, post: [f32; 2], looks: [f32; 2]) {
     let feet = at(post);
     let node = game.game.world.grid.locate(feet, 1.0);
     (game.game.bodies[GUARD].feet, game.game.bodies[GUARD].node) = (feet, node);
-    game.bots.give_duty(GUARD, Some(Duty::Post(Post { at: feet, looks: vec![at(looks)] })));
+    game.bots.give_duty(GUARD, Some(Duty::Post(Post { at: feet, looks: vec![at(looks)], pose: None })));
 }
 
 /// What the players are told of a man's doing is told the player who caused it at any distance: so it names him from 47 m as from 20.
@@ -460,7 +471,7 @@ fn a_body_is_the_doing_of_the_killer() {
     game.kills(MATE, STANDS[MATE], Shot::Quiet);
     // He turns only when it is over: else he sees him fall.
     game.until(game.clock + 2_000);
-    game.bots.give_duty(GUARD, Some(Duty::Post(Post { at: at(STANDS[GUARD]), looks: vec![at(STANDS[MATE])] })));
+    game.bots.give_duty(GUARD, Some(Duty::Post(Post { at: at(STANDS[GUARD]), looks: vec![at(STANDS[MATE])], pose: None })));
     while !game.bots.bots[GUARD].as_ref().is_some_and(|bot| bot.features.alert.has_told()) {
         game.step(GUARD);
         assert!(game.clock < 16_000, "he does not find him");
@@ -536,7 +547,7 @@ fn a_friend_goes_calmly_while_everybody_stands_and_nobody_fights() {
     game.bots.set_kind(MATE, FIRES_WITH_PLAYERS);
     for man in [GUARD, FAR] {
         game.stands_at(man, at([78.0, 1.0]));
-        game.bots.give_duty(man, Some(Duty::Post(Post { at: at([78.0, 1.0]), looks: vec![at([79.0, 1.0])] })));
+        game.bots.give_duty(man, Some(Duty::Post(Post { at: at([78.0, 1.0]), looks: vec![at([79.0, 1.0])], pose: None })));
     }
     let calm = |game: &Match| game.bots.calm_to_tell().contains(&(MATE, WALKS));
     game.until(1_000);
@@ -581,7 +592,7 @@ fn the_next_man_of_a_body_has_nothing_of_the_last() {
     let equipment = BotEquipment::of(BotTier::Low, RusherKits::default());
     let profile = bot_profile(1, 1, BotRole::ALL[0], equipment);
     game.bots.takes_away(GUARD);
-    let him = Seated { scope: group(), kind, treated: Treated::default(), profile: &profile, identity: None, kit: 0, seed: 1 };
+    let him = Seated { scope: group(), kind, treated: Treated::default(), hides_gun: false, profile: &profile, identity: None, kit: 0, seed: 1 };
     game.bots.seat(GUARD, him).expect("a kit of the game data");
     let bot = game.bots.bots[GUARD].as_ref().expect("a bot");
     assert_eq!((bot.features.alert.kind(), bot.features.alert.level()), (kind, Some(Alert::Calm)));
@@ -589,6 +600,57 @@ fn the_next_man_of_a_body_has_nothing_of_the_last() {
     let view = game.bots.view(&Clock::running(game.clock, 600.0, 900.0));
     assert_eq!(view.relations.treated(GUARD), Treated::default());
     assert_eq!(game.known(GUARD), Some(Known::Present));
+}
+
+/// The guard with a kit of the game data, calm on his post with nobody about.
+fn a_guard_at_rest() -> Match {
+    let mut game = Setup::with_nobody_about().begins();
+    let equipment = BotEquipment::of(BotTier::Low, RusherKits::default());
+    let profile = bot_profile(1, 1, BotRole::ALL[0], equipment);
+    game.bots.takes_away(GUARD);
+    let him = Seated { scope: group(), kind: Kind::ANY_MAN, treated: Treated::default(), hides_gun: false, profile: &profile, identity: None, kit: 0, seed: 1 };
+    game.bots.seat(GUARD, him).expect("a kit of the game data");
+    game.until(3_000);
+    game
+}
+
+#[test]
+fn a_man_at_rest_can_give_up_his_body_and_one_who_is_hurt_or_has_fired_cannot() {
+    let mut game = a_guard_at_rest();
+    assert!(game.bots.can_give_up(GUARD, game.clock));
+    game.bots.stand_in_pools(GUARD, Pools { head: 0.1, ..Pools::FULL });
+    assert!(!game.bots.can_give_up(GUARD, game.clock), "hurt");
+    game.bots.stand_in_pools(GUARD, Pools::FULL);
+    let bot = game.bots.bots[GUARD].as_mut().expect("a bot");
+    let arms = bot.gear.worn().expect("a kit").arms;
+    bot.reflex.rearm(arms, bot.gear.life_carried - 1);
+    assert!(!game.bots.can_give_up(GUARD, game.clock), "a round short");
+}
+
+#[test]
+fn a_man_who_fights_or_is_waited_for_keeps_his_body() {
+    let mut game = a_guard_at_rest();
+    let sign = Sign { kind: SignKind::Heard(Noise::Step), at: Where::At(at(HIDDEN)), time: Time::of_clock(game.clock) };
+    game.happens(MATE, Event::Heard { by: GUARD, call: Call::Look(sign) });
+    assert!(!game.bots.can_give_up(GUARD, game.clock), "his mate waits to hear of him");
+    let mut game = a_guard_at_rest();
+    game.makes_out(GUARD, HIDDEN);
+    assert!(!game.bots.can_give_up(GUARD, game.clock), "he fights");
+}
+
+#[test]
+fn who_comes_back_knows_what_he_knew() {
+    let mut game = a_guard_at_rest();
+    let remembered = game.bots.remembers(GUARD).expect("a man of a group");
+    let before = game.bots.bots[GUARD].as_ref().expect("a bot").features.alert.man().cloned();
+    game.bots.takes_away(GUARD);
+    let equipment = BotEquipment::of(BotTier::Low, RusherKits::default());
+    let profile = bot_profile(1, 1, BotRole::ALL[0], equipment);
+    let him = Seated { scope: group(), kind: Kind::ANY_MAN, treated: Treated::default(), hides_gun: false, profile: &profile, identity: None, kit: 0, seed: 2 };
+    game.bots.seat(GUARD, him).expect("a kit of the game data");
+    assert_ne!(game.bots.bots[GUARD].as_ref().expect("a bot").features.alert.man().cloned(), before);
+    game.bots.recalls(GUARD, remembered);
+    assert_eq!(game.bots.bots[GUARD].as_ref().expect("a bot").features.alert.man().cloned(), before);
 }
 
 /// A player who stops the guard inside his two seconds has given nothing away: all that his group knows then of its enemies, to the last
@@ -703,6 +765,20 @@ fn one_man_goes_after_a_group_that_does_not_answer() {
             assert!(game.game.bodies[MATE].feet.distance_xz(at(STANDS[MATE])) < 2.0, "he is not back");
         }
     }
+}
+
+/// The one who was to relieve the guard does not come. The mate goes where he would have come from while the guard stays, the one who did
+/// not come is missed, and the guard is wary from then on.
+#[test]
+fn a_man_goes_to_look_for_a_mate_who_does_not_come() {
+    const PLACE: [f32; 2] = [10.0, 30.0];
+    let mut game = Setup::with_nobody_about().begins();
+    game.until(2_000);
+    game.bots.misses_a_mate(GUARD, FAR, at(PLACE), 1, game.clock);
+    assert_eq!(game.known(FAR), Some(Known::Missed));
+    let [mate_m, guard_m] = game.goes_m([MATE, GUARD], 9_000);
+    assert!(mate_m > 6.0 && guard_m < 1.5, "{mate_m} m and {guard_m} m");
+    assert_eq!(game.level(GUARD), Alert::Wary);
 }
 
 /// He hears a noise on his way, looks into that, and goes on to where he was sent.
@@ -941,7 +1017,7 @@ fn a_friend_of_the_player_fires_in_his_fight_and_at_nobody_who_has_noticed_nothi
     let begins = || {
         let mut game = Setup { friend: Some(MATE), ..Setup::with_player_at(HIDDEN) }.begins();
         game.bots.set_kind(MATE, FIRES_WITH_PLAYERS);
-        game.bots.give_duty(MATE, Some(Duty::Post(Post { at: at(STANDS[MATE]), looks: vec![at(STANDS[GUARD])] })));
+        game.bots.give_duty(MATE, Some(Duty::Post(Post { at: at(STANDS[MATE]), looks: vec![at(STANDS[GUARD])], pose: None })));
         game
     };
     let fires_within = |game: &mut Match, ms: u32| {
@@ -1258,7 +1334,7 @@ fn a_man_of_the_group_says_each_change_of_its_plan_once() {
 fn a_man_on_the_way_to_his_post_is_not_held_by_how_far_he_leaves_it() {
     let mut game = Match::with_player_at(HIDDEN);
     game.bots.set_kind(GUARD, Kind { leaves_post: Some(Metres::of(6.0)), ..Kind::ANY_MAN });
-    game.bots.give_duty(GUARD, Some(Duty::Post(Post { at: at(IN_SIGHT), looks: Vec::new() })));
+    game.bots.give_duty(GUARD, Some(Duty::Post(Post { at: at(IN_SIGHT), looks: Vec::new(), pose: None })));
     game.goes_m([GUARD, MATE], 1_000);
     let comes_from = game.game.bodies[GUARD].feet;
     game.senses(GUARD, SignKind::MateFell(FAR), [28.0, 36.0]);
@@ -1311,7 +1387,7 @@ fn a_man_who_dies_unnoticed_is_missed_by_nobody_until_he_is_found() {
     game.until(8_000);
     assert_eq!((game.level(GUARD), game.level(FAR), game.known(MATE)), (Alert::Calm, Alert::Calm, Some(Known::Present)));
 
-    game.bots.give_duty(GUARD, Some(Duty::Post(Post { at: at(STANDS[GUARD]), looks: vec![at(STANDS[MATE])] })));
+    game.bots.give_duty(GUARD, Some(Duty::Post(Post { at: at(STANDS[GUARD]), looks: vec![at(STANDS[MATE])], pose: None })));
     while game.level(GUARD) == Alert::Calm {
         game.step(GUARD);
         assert!(game.clock < 14_000, "he does not find him");
@@ -1380,7 +1456,7 @@ fn a_man_who_comes_in_after_a_fight_goes_after_nobody() {
     game.until(75_000);
     game.enters(FAR, [43.0, 14.0]);
     // As he comes in. Turning round he would look at the player.
-    game.bots.give_duty(FAR, Some(Duty::Post(Post { at: at([43.0, 14.0]), looks: vec![at([41.0, 14.0])] })));
+    game.bots.give_duty(FAR, Some(Duty::Post(Post { at: at([43.0, 14.0]), looks: vec![at([41.0, 14.0])], pose: None })));
     while game.clock < 80_000 {
         game.step(FAR);
         assert!(game.level(FAR) <= Alert::Wary, "{:?} at {} ms", game.level(FAR), game.clock);
@@ -1577,7 +1653,7 @@ fn a_missions_dial_counts_the_men_killed_in_a_fight_alone() {
 fn the_guide_says_now_when_the_guard_looks_away_and_never_while_he_looks_at_the_way() {
     let said = |guard_looks_at: [f32; 2]| {
         let mut game = Setup { friend: Some(MATE), late: Some(FAR), ..Setup::with_player_at([46.0, 16.0]) }.begins();
-        game.bots.give_duty(GUARD, Some(Duty::Post(Post { at: at(STANDS[GUARD]), looks: vec![at(guard_looks_at)] })));
+        game.bots.give_duty(GUARD, Some(Duty::Post(Post { at: at(STANDS[GUARD]), looks: vec![at(guard_looks_at)], pose: None })));
         let [starts, next] = [[44.0, 18.0], [22.0, 34.0]].map(at);
         game.leads(starts, guided::quiet([starts, next].map(|at| Leg::Stop(Stop { at, wait: None, looks: Vec::new() })).into()));
         let mut said = Vec::new();
@@ -1598,7 +1674,7 @@ fn the_guide_says_now_when_the_guard_looks_away_and_never_while_he_looks_at_the_
 fn a_guide_whom_nobody_notices_says_nothing_of_the_way_before_the_players_are_beside_him() {
     let mut game = Setup { friend: Some(MATE), late: Some(FAR), ..Setup::with_player_at([46.0, 6.0]) }.begins();
     game.bots.treat(MATE, Treated { unnoticed: true, ..Treated::default() });
-    game.bots.give_duty(GUARD, Some(Duty::Post(Post { at: at(STANDS[GUARD]), looks: vec![at([38.0, 33.0])] })));
+    game.bots.give_duty(GUARD, Some(Duty::Post(Post { at: at(STANDS[GUARD]), looks: vec![at([38.0, 33.0])], pose: None })));
     let [starts, next] = [[44.0, 18.0], [22.0, 34.0]].map(at);
     game.leads(starts, guided::quiet([starts, next].map(|at| Leg::Stop(Stop { at, wait: None, looks: Vec::new() })).into()));
     let said = |game: &mut Match, until: u32| {
@@ -1709,4 +1785,48 @@ fn nobody_goes_to_a_thing_that_an_enemy_watches() {
         assert_eq!(at_work(&game), [] as [Place; 0], "at {} ms", game.clock);
     }
     assert!(game.bots.take_wrecked().is_empty());
+}
+
+/// Whether a man of an allied side, 9 m from the guard, has heard the guard's shout.
+fn has_heard_the_guard(allied: bool) -> bool {
+    let mut game = Setup { stranger: Some(MATE), ..Setup::with_player_at(IN_SIGHT) }.begins();
+    let [theirs, others] = [group(), other_group()].map(|scope| scope.side());
+    let relations = if allied {
+        Relations::default().with_allies([[theirs, others]])
+    } else {
+        Relations::with_peace_between([[theirs, others]])
+    };
+    game.bots.set_relations(relations);
+    game.until(8_000);
+    let watch = game.bots.sides.state(game.bots.sides.slot_of(other_group())).features.alert.as_ref();
+    watch.expect("a group on watch").callers().contains(&GUARD)
+}
+
+#[test]
+fn a_shout_reaches_the_men_of_an_allied_side_and_of_no_other() {
+    assert!(has_heard_the_guard(true));
+    assert!(!has_heard_the_guard(false));
+}
+
+#[test]
+fn a_man_who_is_no_enemy_is_not_fought_and_is_told_to_keep_away_once() {
+    let near = [25.0, 10.0];
+    let mut game = Match::with_player_at(near);
+    game.bots.set_relations(Relations::with_peace_between([[Side::party(0), group().side()]]));
+    game.until(8_000);
+    assert_eq!(game.level(GUARD), Alert::Calm);
+    let told: Vec<Place> = game.bots.take_done().iter().filter(|did| did.what == Bark::Stranger).map(|did| did.by).collect();
+    assert_eq!(told.iter().filter(|&&by| by == GUARD).count(), 1, "{told:?}");
+}
+
+#[test]
+fn a_truce_makes_the_men_forget_those_whom_they_fought() {
+    let mut game = Match::with_player_at(IN_SIGHT);
+    let has_him_in_sight = |game: &Match| game.bots.bots[GUARD].as_ref().is_some_and(|bot| bot.memory.has_in_sight(PLAYER));
+    while !has_him_in_sight(&game) {
+        game.step(GUARD);
+        assert!(game.clock < 8_000, "the guard does not see the player");
+    }
+    game.bots.set_relations(Relations::with_peace_between([[Side::party(0), group().side()]]));
+    assert!(!has_him_in_sight(&game));
 }

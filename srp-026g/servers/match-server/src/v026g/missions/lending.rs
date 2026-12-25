@@ -3,7 +3,8 @@
 //! A match has a body for as many men as it has places, and a mission may have more ([`mission::bodies`]). A man who is wanted and has
 //! none gets one that is free and that he can have. If there is none, a dead man's is taken away for him, the longest dead first: once
 //! it can neither be seen nor missed. Where the story lets the dead fade, one that has lain that long may go although it is seen, after
-//! those that nobody sees. Its place leaves the match, and as soon as no game has the dead man any more it is the next one's.
+//! those that nobody sees. Its place leaves the match, and as soon as no game has the dead man any more it is the next one's. With no
+//! dead man to take from, one who lives far from every player gives up his body ([`super::far`]).
 
 use std::collections::BTreeMap;
 use std::time::Instant;
@@ -13,6 +14,7 @@ use mission::map::Position;
 
 use super::bodies::{News, Stands};
 use super::entries::Field;
+use super::far::Spare;
 use super::story_clock::StoryTime;
 use super::men_in_places::MenInPlaces;
 
@@ -67,10 +69,12 @@ impl Lending {
         }
     }
 
-    /// The places whose dead men go now, so that everybody who waits for a body gets one. `waiting`: these men, the first of them
+    /// The places whose men go now, the dead before the living, so that everybody who waits for a body gets one. `spare`: who
+    /// may give up his body while he lives. `waiting`: these men, the first of them
     /// first. `going`: the places that are being left anyway. `field`: the match as the world of the time `now` shows it. `look_on`: where the dead players fell, whose screens still show
     /// what is there.
-    pub fn takes_away(&self, waiting: &[usize], going: &[usize], men: &MenInPlaces, fallen: &Fallen, field: &Field, look_on: &[Position], now: StoryTime) -> Vec<usize> {
+    #[allow(clippy::too_many_arguments)]
+    pub fn takes_away(&self, waiting: &[usize], going: &[usize], men: &MenInPlaces, spare: &mut Spare, fallen: &Fallen, field: &Field, look_on: &[Position], now: StoryTime) -> Vec<usize> {
         // Whether he may go, and if so whether that is before somebody's eyes.
         let may_go = |(since, place, at): (StoryTime, usize, Position)| {
             let has_lain = |time: u32| since.saturating_add(time) <= now;
@@ -91,6 +95,9 @@ impl Lending {
                 free.swap_remove(at);
             } else if let Some(at) = dead.iter().position(|&(.., place)| can_have(place)) {
                 goes.push(dead.remove(at).2);
+            } else {
+                let can_give = |other: usize| men.place_of(other).is_some_and(can_have);
+                goes.extend(spare.take(can_give).and_then(|other| men.place_of(other)));
             }
         }
         goes
@@ -140,8 +147,9 @@ pub fn is_unwatched(at: Position, field: &Field, look_on: &[Position]) -> bool {
 #[cfg(test)]
 mod tests {
     use mission::cast::People;
-    use mission::{Name, kept_mission};
+    use mission::{Distances, Name, kept_mission};
 
+    use super::super::far::Far;
     use super::*;
 
     const HERE: Position = Position { x: 0.0, y: 0.0, z: 0.0 };
@@ -206,7 +214,7 @@ mod tests {
             };
             let fell_at = |place| self.ran_to.filter(|&(who, _)| who == place).map(|(_, at)| at);
             let fallen = Fallen { is_missed, fell_at: &fell_at, fades_after: self.fades_after };
-            self.lending.takes_away(&WAITING[..waiting], &[], &self.men, &fallen, &field, &self.look_on, StoryTime(time))
+            self.lending.takes_away(&WAITING[..waiting], &[], &self.men, &mut Spare::default(), &fallen, &field, &self.look_on, StoryTime(time))
         }
     }
 
@@ -304,6 +312,27 @@ mod tests {
         game.kill(1, 10_000);
         game.fades_after = Some(Seconds(15.0));
         assert_eq!(game.goes(4, 60_000, &[], 0.0, ALONE), NONE);
+    }
+
+    #[test]
+    fn a_living_man_far_away_gives_up_his_body_only_when_no_dead_man_has_one() {
+        let mut game = Match::begin();
+        game.kill(5, 10_000);
+        let mut far = Far::of(Some(Distances { near: None, far: None, floor: Some(0) }), 14);
+        let away = game.men.man_at(9).expect("a man");
+        far.weighs(StoryTime(0), |man| (man == away).then_some(500.0));
+        let group = Name::new("raiders").expect("a name");
+        let spare = || far.spare(StoryTime(60_000), |_| Some(&group), |_| true);
+        let map = kept_mission().map;
+        let field = Field { map: &map, players: Vec::new(), sees: &|_, _| false, men: Vec::new() };
+        let fallen = Fallen { is_missed: ALONE, fell_at: &|_| None, fades_after: None };
+        let goes = |waiting: usize, spare: &mut Spare| {
+            game.lending.takes_away(&WAITING[..waiting], &[], &game.men, spare, &fallen, &field, &[], StoryTime(60_000))
+        };
+        assert_eq!(goes(1, &mut spare()), [5]);
+        let mut both = spare();
+        assert_eq!(goes(2, &mut both), [5, 9]);
+        assert_eq!(both.taken(), [away]);
     }
 
     #[test]

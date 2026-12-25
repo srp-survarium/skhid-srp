@@ -4,13 +4,13 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 
 use mission::condition::{Comparison, Condition, Level, Quantity, Reading};
-use mission::story::{Event, Happening};
+use mission::story::{Ask, Event, Happening};
 use mission::words::{Alarm, Alert, Relation};
 use mission::{Drawn, Name};
 
 use super::men::{Gone, Men};
 use super::reads::conditions;
-use super::super::World;
+use super::super::{WaveMen, World};
 
 /// The choices of one playing of a move, turned like an odometer until every way the world can answer has been played.
 #[derive(Default)]
@@ -49,7 +49,6 @@ pub(super) struct Values {
     numbers: Vec<(Reading, Vec<f64>)>,
     alerts: Vec<(Name, Vec<Alert>)>,
     alarms: Vec<(Name, Vec<Alarm>)>,
-    answers: Vec<(Name, Name)>,
 }
 
 const ALERTS: [Alert; 6] = [Alert::Calm, Alert::Wary, Alert::Suspicious, Alert::Looking, Alert::Searching, Alert::Fighting];
@@ -135,7 +134,6 @@ struct Asks {
     numbers: Vec<(Reading, Held<f64>)>,
     alerts: BTreeMap<Name, Held<Alert>>,
     alarms: BTreeMap<Name, Held<Alarm>>,
-    answers: Vec<(Name, Name)>,
 }
 
 impl Asks {
@@ -146,12 +144,10 @@ impl Asks {
             Condition::Numbers { left, is, right } => self.holds_against(left, *is, right),
             Condition::Alert { group, is, level } => held_level(&mut self.alerts, group, *is, level),
             Condition::Alarm { group, is, level } => held_level(&mut self.alarms, group, *is, level),
-            Condition::Answered { question, answer: Some(answer) } => {
-                self.answers.push((question.clone(), answer.clone()));
-            }
-            Condition::Relation { .. }
+            // The story keeps the answers itself: the search picks them as the story puts its choices.
+            Condition::Answered { .. }
+            | Condition::Relation { .. }
             | Condition::Drawn { .. }
-            | Condition::Answered { answer: None, .. }
             | Condition::Difficulty(_) => {}
         }
     }
@@ -212,7 +208,7 @@ impl Asks {
         let numbers = numbers.collect();
         let alerts = self.alerts.into_iter().map(|(group, held)| (group, held.told_apart(ALERTS.into_iter())));
         let alarms = self.alarms.into_iter().map(|(group, held)| (group, held.told_apart(ALARMS.into_iter())));
-        Values { numbers, alerts: alerts.collect(), alarms: alarms.collect(), answers: self.answers }
+        Values { numbers, alerts: alerts.collect(), alarms: alarms.collect() }
     }
 }
 
@@ -256,6 +252,12 @@ impl<'a> Free<'a> {
         Free { values, men, gone, players, odometer, said: RefCell::default() }
     }
 
+    /// Which of its answers the players give to the choice that the story puts to them.
+    pub fn chooses<'b>(&self, ask: &'b Ask) -> &'b Name {
+        let picked = self.one_of(Asked::Answer(ask.question.clone()), ask.answers.len());
+        &ask.answers[picked].name
+    }
+
     fn one_of(&self, asked: Asked, of: usize) -> usize {
         if let Some((_, picked)) = self.said.borrow().iter().find(|(one, _)| *one == asked) {
             return *picked;
@@ -293,15 +295,12 @@ impl World for Free<'_> {
         Relation::Neutral
     }
 
-    fn answer(&self, question: &Name) -> Option<Name> {
-        let answers = self.values.answers.iter().filter(|(of, _)| of == question);
-        let answers: Vec<&Name> = answers.map(|(_, answer)| answer).collect();
-        let picked = self.one_of(Asked::Answer(question.clone()), answers.len() + 1);
-        picked.checked_sub(1).map(|place| answers[place].clone())
-    }
-
     // That a talk is done the story knows itself.
     fn is_so(&self, happening: &Happening) -> bool {
         self.one_of(Asked::So(happening.clone()), 2) == 1
+    }
+
+    fn wave(&self, _: u16) -> WaveMen {
+        WaveMen::default()
     }
 }

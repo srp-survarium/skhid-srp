@@ -4,7 +4,7 @@ use std::fmt;
 
 use mission::story::Happening;
 use mission::words::HumanEvent;
-use mission::{Played, Spot};
+use mission::{Played, Spot, Who};
 
 use super::{Move, Pick};
 
@@ -31,7 +31,11 @@ struct Told<'a>(&'a Happening);
 impl fmt::Display for Told<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self.0 {
-            Happening::Enter(area) => write!(f, "a player comes into '{area}'"),
+            Happening::Enter { area, who: Who::Humans } => write!(f, "a player comes into '{area}'"),
+            Happening::Enter { area, who } => write!(f, "{who:?} comes into '{area}'"),
+            Happening::Shot(area) => write!(f, "a player fires in '{area}'"),
+            Happening::Grenade(area) => write!(f, "a grenade goes off in '{area}'"),
+            Happening::Look { at, .. } => write!(f, "a player looks at {}", Named(at)),
             Happening::Use { spot, .. } => write!(f, "a player uses {}", Named(spot)),
             Happening::Seen(group) => write!(f, "'{group}' sees a player"),
             Happening::Done(Played::Talk(name) | Played::Scene(name) | Played::Cutscene(name)) => {
@@ -44,10 +48,13 @@ impl fmt::Display for Told<'_> {
             Happening::BodyFound(group) => write!(f, "'{group}' finds a body"),
             Happening::Killed(who) => write!(f, "{who:?} dies"),
             Happening::Tripped(trap) => write!(f, "the trap '{trap}' goes off"),
+            Happening::Sprung(ambush) => write!(f, "the ambush '{ambush}' is sprung"),
             Happening::Taken { thing, .. } => write!(f, "'{thing}' is taken up"),
             Happening::Dropped(thing) => write!(f, "'{thing}' is dropped"),
             Happening::Delivered { thing, .. } => write!(f, "'{thing}' is delivered"),
             Happening::Found(thing) => write!(f, "'{thing}' is found"),
+            Happening::Thrown(levers) => write!(f, "'{levers}' are thrown"),
+            Happening::Pulled { levers, .. } => write!(f, "'{levers}' are pulled"),
             Happening::Arrived { who, at } => write!(f, "'{who}' arrives at '{at}'"),
             Happening::Human(HumanEvent::Down) => f.write_str("a player goes down"),
             Happening::Human(HumanEvent::Helped) => f.write_str("a player is helped up"),

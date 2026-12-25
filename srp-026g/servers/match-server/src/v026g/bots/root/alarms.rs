@@ -10,8 +10,8 @@ use mission::words::{Alarm, Alert, Bark};
 
 use super::super::alert::{BELL_RUNS, Does, Job, Signal, Task, Time, Where};
 use super::super::side::{Part, Scope};
-use super::super::think::alert::{BotState, Did, Strike, Watch};
-use super::super::view::{Death, MatchView, Place, SoundKind};
+use super::super::think::alert::{Awaited, BotState, Did, Strike, Watch};
+use super::super::view::{Blast, Death, MatchView, Place, SoundKind};
 use super::super::{Bot, Bots};
 
 /// In milliseconds: so long after a shot at him a player is still being shot at. It bridges the gaps between the presses
@@ -36,11 +36,47 @@ impl Bots {
         }
     }
 
+    /// The story sets something off at `at`, at `now` of the match's clock: the men of the groups hear it.
+    pub(crate) fn goes_off(&mut self, at: Vec3, now: u32) {
+        self.tracker.goes_off(Blast { at, time: now, by: None });
+    }
+
     /// The things at which a man has done his work since the last call: each has lost a life.
     pub(crate) fn take_wrecked(&mut self) -> Vec<Name> {
         let slots: Vec<_> = self.sides.slots().collect();
         let of_slot = |slot| self.sides.state_mut(slot).features.alert.as_mut().map(Watch::take_wrecked);
         slots.into_iter().filter_map(of_slot).flatten().collect()
+    }
+
+    /// What the men of one side have shouted since the last call of this reaches the men of the sides allied with it.
+    pub(in super::super) fn pass_shouts(&mut self) {
+        let slots: Vec<_> = self.sides.slots().collect();
+        let mut shouts = Vec::new();
+        for &slot in &slots {
+            let state = self.sides.state_mut(slot);
+            let side = state.side();
+            if let Some(watch) = state.features.alert.as_mut() {
+                shouts.extend(watch.shouts_to_pass_on().into_iter().map(|said| (side, said)));
+            }
+        }
+        for (side, said) in shouts {
+            for &slot in &slots {
+                let state = self.sides.state_mut(slot);
+                if state.side() != side
+                    && self.tracker.relations().are_allies(state.side(), side)
+                    && let Some(watch) = state.features.alert.as_mut()
+                {
+                    watch.hears_an_ally(said);
+                }
+            }
+        }
+    }
+
+    /// The things at which men work at `now` of the match's clock, each with the time that the work still takes.
+    pub(crate) fn at_work(&self, now: u32) -> Vec<(Name, Duration)> {
+        let watches = self.sides.slots().filter_map(|slot| self.sides.state(slot).features.alert.as_ref());
+        let works = watches.flat_map(|watch| watch.at_work(Time::of_clock(now)));
+        works.map(|(target, left)| (target.clone(), left)).collect()
     }
 
     /// Who has called for help over a radio since the last call of this, as the plan of his group had him.
@@ -207,6 +243,18 @@ impl Bots {
         let slot = self.sides.slot_of(bot.scope());
         if let Some(watch) = self.sides.state_mut(slot).features.alert.as_mut() {
             watch.hears_no_answer(place, places, Time::of_clock(now));
+        }
+    }
+
+    /// The bot at `place` waits in vain, at `now` of the match's clock, for its mate at `mate`: `send` of its group go to look for
+    /// that one at `at`.
+    pub(crate) fn misses_a_mate(&mut self, place: Place, mate: Place, at: Vec3, send: usize, now: u32) {
+        let Some(bot) = &self.bots[place] else {
+            return;
+        };
+        let slot = self.sides.slot_of(bot.scope());
+        if let Some(watch) = self.sides.state_mut(slot).features.alert.as_mut() {
+            watch.misses(mate, Awaited { by: place, at, send }, Time::of_clock(now));
         }
     }
 

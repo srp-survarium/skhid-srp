@@ -1,14 +1,14 @@
 //! From a mission's files to the mission as it is played.
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 use mission::Mission;
 
 use crate::files::{FileFault, Sources};
 use crate::rules::Breach;
 use crate::{
-    GameData, cast, encounter, map, remarks, rules, shared, story, talk, things, translations,
+    GameData, ambush, cast, encounter, map, remarks, rules, shared, story, talk, things, translations,
     trial,
 };
 
@@ -25,7 +25,7 @@ pub fn compile(sources: &Sources, game: &dyn GameData) -> Result<Mission, Vec<Fi
     let mut definitions = sources.definitions();
     let chapters = story::chapters(&mut definitions);
     // One walk over the lines of the things, which tells what of them is not built yet.
-    let (carried, finds) = things::things(&mut definitions);
+    let things::ThingsOf { carried, finds, levers } = things::things(&mut definitions);
     let mut mission = Mission {
         sources: sources.hash().clone(),
         head: sources.head().clone(),
@@ -36,6 +36,7 @@ pub fn compile(sources: &Sources, game: &dyn GameData) -> Result<Mission, Vec<Fi
         traps: things::traps(&mut definitions),
         targets: things::targets(&mut definitions),
         finds,
+        levers,
         doors: things::doors(&mut definitions),
         objectives: story::objectives(&mut definitions),
         stages: story::stages(&mut definitions, &chapters),
@@ -44,6 +45,7 @@ pub fn compile(sources: &Sources, game: &dyn GameData) -> Result<Mission, Vec<Fi
         talks: talk::read(&mut definitions),
         remarks: remarks::read(&mut definitions),
         encounters: encounter::read(&mut definitions),
+        ambushes: ambush::read(&mut definitions),
         trials: trial::read(&mut definitions, &sources.head().difficulties[0]),
         translations: translations::read(&mut definitions),
     };
@@ -56,6 +58,10 @@ pub fn compile(sources: &Sources, game: &dyn GameData) -> Result<Mission, Vec<Fi
         });
     }
     definitions.finish()?;
+    let breaches = rules::of_the_compiled(sources, &mission);
+    if !breaches.is_empty() {
+        return Err(breaches);
+    }
     let doors = rules::doors_of_mission(&mission, sources);
     if !doors.is_empty() {
         return Err(doors);

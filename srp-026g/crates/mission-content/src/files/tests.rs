@@ -17,6 +17,8 @@ impl GameData for Game {
             ("sound", "crow"),
             ("voice", "loner"),
             ("model", "bottle"),
+            ("model", "relay"),
+            ("model", "papers"),
             ("clip", "sit_down"),
             ("project", "valley/day"),
             ("take", "calm"),

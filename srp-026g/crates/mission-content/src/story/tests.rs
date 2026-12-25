@@ -2,15 +2,15 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use mission::condition::{Comparison, Condition, Quantity, Reading};
 use mission::story::{
-    Deed, Event, Fires, Goal, Happening, Led, Objective, Order, Rule, Stage, Step, Tally, Trail, Timing,
+    Deed, Event, Fires, Gesturing, Goal, Happening, Led, Objective, Order, Rule, Stage, Step, Tally, Trail, Timing, Treats,
 };
-use mission::words::{How, HumanEvent, TaskVerb};
+use mission::words::{How, HumanEvent, Relation, TaskVerb};
 use mission::{
-    Arrival, Company, Metres, Name, Played, Seconds, Speaker, Spot, Text, Whereabouts, Who,
+    Arrival, Company, Metres, Name, Percent, Played, Seconds, Speaker, Spot, Text, Whereabouts, Who,
 };
 
 use crate::definitions::Definitions;
-use crate::files::tests::{compiled, files};
+use crate::files::tests::{compiled, files, said};
 use crate::files::{Layer, Part, Texts};
 use crate::lists::{Line, lists};
 use crate::names::Seen;
@@ -213,6 +213,7 @@ fn a_stage_has_a_goal_and_rules() {
             speaker: Speaker::Character(name("baker")),
             line: text("Hot!"),
             gesture: None,
+            shares: Vec::new(),
         }),
         Step::Deed(Deed::Order {
             who: villagers(),
@@ -223,7 +224,7 @@ fn a_stage_has_a_goal_and_rules() {
         }),
         Step::Deed(Deed::Order {
             who: baker(),
-            order: Order::Stay(name("meeting")),
+            order: Order::Stay { at: name("meeting"), pose: None },
         }),
         Step::Deed(Deed::Release(Who::Company(Company::Side(name("locals"))))),
     ];
@@ -267,6 +268,7 @@ fn a_stage_has_a_goal_and_rules() {
         speaker: Speaker::Radio,
         line: text("The bell rings at noon."),
         gesture: None,
+        shares: Vec::new(),
     });
     let show_wait = Step::Objective {
         objective: name("wait"),
@@ -296,7 +298,7 @@ fn a_stage_has_a_goal_and_rules() {
             rule(4, Event::Entered, entered),
             Rule {
                 line: 11,
-                on: Event::Happening(Happening::Enter(name("bridge_end"))),
+                on: Event::Happening(Happening::Enter { area: name("bridge_end"), who: Who::Humans }),
                 prompt: None,
                 needs: None,
                 motion: None,
@@ -413,6 +415,11 @@ fn what_is_not_compiled_yet_is_told_with_its_line() {
             "brew 25.5 paused=back",
             vec![(6, "timer paused=")],
         ),
+        (
+            "        win\n",
+            "        marker at=nearest-human label=\"Run\"\n        unmark at=nearest-human\n",
+            vec![(24, "marker at=nearest-human"), (25, "unmark at=nearest-human")],
+        ),
     ] {
         let mut texts = texts();
         let motions = "format 1\npose sit\nwork mend clip=\"sit_idle\" round=1 apart=1\n";
@@ -426,6 +433,29 @@ fn what_is_not_compiled_yet_is_told_with_its_line() {
             .collect();
         assert_eq!(compiled(&texts, stages), Err(expected), "{new}");
     }
+}
+
+#[test]
+fn a_rule_waits_for_shots_blasts_looks_and_for_whoever_it_names() {
+    let mut texts = texts();
+    let stage = texts.get_mut("first/stages/crossing.kdl").unwrap();
+    let body = stage.trim_end().strip_suffix('}').expect("a stage is one block");
+    let rules = ["enter=bridge_end who=baker", "shot=bridge_end", "grenade=bridge_end", "look=baker", "look=bridge within=12 hold=2"];
+    let added: String = rules.iter().map(|rule| format!("    on {rule} {{\n        win\n    }}\n")).collect();
+    *stage = format!("{body}{added}}}\n");
+    let stages = compiled(&texts, stages).unwrap();
+    let written = &stages[&name("crossing")].rules;
+    let added: Vec<&Event> = written[written.len() - rules.len()..].iter().map(|rule| &rule.on).collect();
+    let enter = Happening::Enter { area: name("bridge_end"), who: Who::Character(name("baker")) };
+    let look = |at, within, hold| Happening::Look { at, within: Metres(within), hold: Seconds(hold) };
+    let expected = [
+        enter,
+        Happening::Shot(name("bridge_end")),
+        Happening::Grenade(name("bridge_end")),
+        look(Spot::Character(name("baker")), 40.0, 1.0),
+        look(Spot::Point(name("bridge")), 12.0, 2.0),
+    ];
+    assert_eq!(added, expected.map(Event::Happening).iter().collect::<Vec<_>>());
 }
 
 #[test]
@@ -474,7 +504,7 @@ fn a_wave_has_its_entries_its_times_and_its_order() {
         &["bridge", "tree_1"],
         Some(Seconds(4.0)),
         10.0,
-        Some(Order::Stay(name("bridge"))),
+        Some(Order::Stay { at: name("bridge"), pose: None }),
         3,
         Some(0.5),
     );
@@ -498,6 +528,31 @@ fn a_radio_is_cut_by_the_name_of_its_site() {
     let rules = stages.values().flat_map(|stage| &stage.rules);
     let cut = rules.filter(|rule| rule.steps == [Step::CutRadio(name("mill"))]);
     assert_eq!(cut.count(), 1);
+}
+
+#[test]
+fn a_sound_of_the_game_is_played_at_a_point() {
+    let mut texts = texts();
+    let stage = texts.get_mut("first/stages/crossing.kdl").unwrap();
+    *stage = stage.replace("        win\n", "        sound \"crow\" at=bridge\n");
+    let stages = compiled(&texts, stages).unwrap();
+    let rules = stages.values().flat_map(|stage| &stage.rules);
+    let heard = Step::Deed(Deed::Sound {
+        name: name("crow"),
+        at: name("bridge"),
+    });
+    assert_eq!(rules.filter(|rule| rule.steps == [heard.clone()]).count(), 1);
+}
+
+#[test]
+fn a_harmless_blast_goes_off_at_a_point() {
+    let mut texts = texts();
+    let stage = texts.get_mut("first/stages/crossing.kdl").unwrap();
+    *stage = stage.replace("        win\n", "        blast at=bridge harmless=#true\n");
+    let stages = compiled(&texts, stages).unwrap();
+    let rules = stages.values().flat_map(|stage| &stage.rules);
+    let goes_off = Step::Deed(Deed::Blast(name("bridge")));
+    assert_eq!(rules.filter(|rule| rule.steps == [goes_off.clone()]).count(), 1);
 }
 
 #[test]
@@ -526,7 +581,10 @@ fn an_event_lasts_as_the_lists_say() {
         Event::Timer(_) => "timer",
         Event::When(_) => "when",
         Event::NoProgress(_) => "no-progress",
-        Event::Happening(Happening::Enter(_)) => "enter",
+        Event::Happening(Happening::Enter { .. }) => "enter",
+        Event::Happening(Happening::Shot(_)) => "shot",
+        Event::Happening(Happening::Grenade(_)) => "grenade",
+        Event::Happening(Happening::Look { .. }) => "look",
         Event::Happening(Happening::Use { .. }) => "use",
         Event::Happening(Happening::Seen(_)) => "seen",
         Event::Happening(Happening::Missing(_)) => "missing",
@@ -543,6 +601,9 @@ fn an_event_lasts_as_the_lists_say() {
         Event::Happening(Happening::Dropped(_)) => "dropped",
         Event::Happening(Happening::Delivered { .. }) => "delivered",
         Event::Happening(Happening::Found(_)) => "found",
+        Event::Happening(Happening::Sprung(_)) => "sprung",
+        Event::Happening(Happening::Thrown(_)) => "thrown",
+        Event::Happening(Happening::Pulled { .. }) => unreachable!("no rule waits for a pull"),
     };
     let schema = include_str!("../../schema.txt").lines();
     let rows = schema.map(|row| row.split('|').map(str::trim).collect::<Vec<_>>());
@@ -562,8 +623,13 @@ fn an_event_lasts_as_the_lists_say() {
         seen.insert(word);
     }
     assert_eq!(seen.len(), 12, "{seen:?}");
-    // The small mission has no target and no trap.
-    for happening in [Happening::Damaged, Happening::Mended, Happening::Destroyed, Happening::Tripped] {
+    // The small mission has no target, trap, ambush or levers, and waits for no shot, blast or look.
+    let look = Happening::Look { at: Spot::Point(name("bridge")), within: Metres(40.0), hold: Seconds(1.0) };
+    let looked = Event::Happening(look);
+    assert_eq!(looked.lasts(), lasts["look"] == "lasting");
+    let of_a_name = [Happening::Damaged, Happening::Mended, Happening::Destroyed, Happening::Tripped, Happening::Shot, Happening::Grenade,
+        Happening::Sprung, Happening::Thrown];
+    for happening in of_a_name {
         let on = Event::Happening(happening(name("relay")));
         let word = written(&on);
         assert_eq!(on.lasts(), lasts[word] == "lasting", "{word}");
@@ -662,6 +728,25 @@ fn a_walk_takes_somebody_along_or_nobody_and_a_follower_listens_unless_told() {
 }
 
 #[test]
+fn who_stays_somewhere_may_be_told_how_to_hold_himself_by_a_pose_of_the_motions() {
+    let stays = |pose| {
+        vec![Order::Stay {
+            at: name("bridge"),
+            pose,
+        }]
+    };
+    assert_eq!(order("stay at=bridge"), Ok(stays(None)));
+    assert_eq!(order("stay at=bridge pose=sit"), Ok(stays(Some(name("sit")))));
+    // A name that nothing has is told as the files are read, before anything is compiled.
+    let mut texts = texts();
+    let stage = texts.get_mut("first/stages/crossing.kdl").unwrap();
+    *stage = stage.replace("follow humans", "stay at=bridge pose=headstand");
+    let told = said(&texts);
+    assert_eq!(told.len(), 1, "{told:?}");
+    assert!(told[0].contains("headstand"), "{}", told[0]);
+}
+
+#[test]
 fn what_becomes_of_a_player_is_an_event_of_its_own_for_each_word() {
     let mut texts = texts();
     let stage = texts.get_mut("first/stages/crossing.kdl").unwrap();
@@ -715,4 +800,94 @@ fn a_wave_is_paced_unless_it_says_now() {
         let is_it = |step: &Step| matches!(step, Step::Deed(Deed::Wave { timing, .. }) if *timing == expected);
         assert!(steps.any(is_it), "{written:?}");
     }
+}
+
+/// The steps of the stage with these in the place of the baker's line, in a mission whose men have motions and a fire.
+fn body_steps(lines: &str) -> Result<Vec<Deed>, Vec<String>> {
+    let mut texts = texts();
+    for (path, text) in [
+        ("shared/motions.kdl", "format 1\ngesture nod length=1\nact bow clip=\"srp_nod\" length=4\n"),
+        ("shared/pastimes.kdl", "format 1\npastime talk men=\"2 4\" lasts=\"40 120\" {\n}\n"),
+        (
+            "maps/meadow/sites.kdl",
+            "format 1\nmap \"meadow\"\nsite camp center=bridge {\n    post fire sit prio=10 at=bridge behind=0.75\n    gather fire posts=\"fire\" kinds=\"talk\"\n}\n",
+        ),
+    ] {
+        texts.insert(path.to_owned(), text.to_owned());
+    }
+    let said = "        say baker \"Hot!\"\n";
+    let stage = texts.get_mut("first/stages/crossing.kdl").unwrap();
+    assert_eq!(stage.matches(said).count(), 1);
+    *stage = stage.replace(said, lines);
+    let stages = compiled(&texts, stages)?;
+    let steps = &stages[&name("crossing")].rules[1].steps;
+    let deeds = steps.iter().filter_map(|step| match step {
+        Step::Deed(deed) => Some(deed.clone()),
+        _ => None,
+    });
+    // Behind the talk that the rule opens and before its orders.
+    Ok(deeds.skip(1).take_while(|deed| !matches!(deed, Deed::Order { .. })).collect())
+}
+
+#[test]
+fn what_a_man_does_with_his_body_is_compiled() {
+    let lines = "        face baker at=nearest-human
+        gesture baker nod
+        act baker bow
+        pastime fire talk keep=#true
+        pastime-free fire
+        say baker \"Hot!\" gesture=nod at=bridge {
+            at-share 50 {
+                face baker at=bridge
+            }
+        }
+";
+    let baker = || name("baker");
+    let at_bridge = || Whereabouts::At(Spot::Point(name("bridge")));
+    let got = body_steps(lines).unwrap();
+    assert_eq!(
+        got[..5],
+        [
+            Deed::Face { who: baker(), at: Whereabouts::NearestHuman },
+            Deed::Gesture { who: baker(), gesture: Gesturing { gesture: name("nod"), at: None } },
+            Deed::Act { who: baker(), act: name("bow") },
+            Deed::Pastime { gathering: name("fire"), pastime: name("talk"), kept: true },
+            Deed::PastimeFree(name("fire")),
+        ]
+    );
+    let Deed::Say { gesture, shares, .. } = &got[5] else {
+        panic!("{got:?}");
+    };
+    assert_eq!(*gesture, Some(Gesturing { gesture: name("nod"), at: Some(at_bridge()) }));
+    let [share] = &shares[..] else { panic!("{shares:?}") };
+    assert_eq!(share.percent, Percent(50.0));
+    assert_eq!(share.steps, [Step::Deed(Deed::Face { who: baker(), at: at_bridge() })]);
+}
+
+#[test]
+fn a_line_points_only_with_an_arm() {
+    let told = body_steps("        say baker \"Hot!\" at=bridge\n").unwrap_err();
+    assert!(told[0].contains("needs gesture="), "{told:?}");
+}
+
+#[test]
+fn a_treat_step_says_how_enemies_treat_a_friend() {
+    let mut texts = texts();
+    let stage = texts.get_mut("first/stages/crossing.kdl").unwrap();
+    *stage = stage.replace("        win\n", "        treat porter unnoticed=#false\n");
+    let stages = compiled(&texts, stages).unwrap();
+    let step = Step::Treat { who: name("porter"), treats: Treats { unnoticed: Some(false), chosen_last: None } };
+    let rules = stages.values().flat_map(|stage| &stage.rules);
+    assert_eq!(rules.filter(|rule| rule.steps.contains(&step)).count(), 1);
+}
+
+#[test]
+fn a_relation_step_changes_how_two_sides_stand() {
+    let mut texts = texts();
+    let stage = texts.get_mut("first/stages/crossing.kdl").unwrap();
+    *stage = stage.replace("        win\n", "        relation guards locals neutral\n");
+    let stages = compiled(&texts, stages).unwrap();
+    let step = Step::Relation { sides: [name("guards"), name("locals")], to: Relation::Neutral };
+    let rules = stages.values().flat_map(|stage| &stage.rules);
+    assert_eq!(rules.filter(|rule| rule.steps.contains(&step)).count(), 1);
 }

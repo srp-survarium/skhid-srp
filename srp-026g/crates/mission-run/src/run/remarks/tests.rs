@@ -1,5 +1,6 @@
 use std::time::Duration;
 
+use mission::Who;
 use mission::story::Happening;
 
 use super::super::super::meadow::{Bell, Play, name, with_a_foe};
@@ -31,7 +32,7 @@ fn said(play: &Play) -> Vec<String> {
 /// A player comes into the bank anew at this second.
 fn comes(play: &mut Play, second: u64) {
     let at = Duration::from_secs(second);
-    play.happens(at, Happening::Enter(name("bank")));
+    play.happens(at, Happening::Enter { area: name("bank"), who: Who::Humans });
 }
 
 #[test]
@@ -76,7 +77,7 @@ fn a_calm_remark_waits_for_the_fight_to_be_over() {
 #[test]
 fn a_remark_hears_a_story_that_stands_still_in_any_stage() {
     let mut play = play("remark slow baker no-progress=60 {\n    line \"We cannot wait.\"\n}");
-    play.happens(Duration::from_secs(5), Happening::Enter(name("orchard")));
+    play.happens(Duration::from_secs(5), Happening::Enter { area: name("orchard"), who: Who::Humans });
     play.wait_until(64);
     assert_eq!(said(&play), [""; 0]);
     play.wait_until(200);
@@ -89,4 +90,19 @@ fn a_dead_man_makes_no_remark() {
     play.world.dead.push(name("baker"));
     comes(&mut play, 1);
     assert_eq!(said(&play), [""; 0]);
+}
+
+#[test]
+fn a_remark_that_warns_of_an_ambush_is_marked_as_such() {
+    let remarks = "remark view baker enter=bank {\n    line \"Look.\"\n}\nremark quiet baker enter=shed again=5 {\n    line \"Too quiet.\"\n}";
+    let ambush = "ambush den group=villagers {\n    post at=bridge face=tree\n    kill area=bank\n    spring near=4\n    tell remark=quiet\n}";
+    let stages = [("first", "\n    on enter=orchard {\n        spring den\n    }"), ("later", LATER)];
+    let bell = Bell { stages: &stages, remarks, ambush, ..Bell::default() };
+    let mut play = Play::begin(with_a_foe(bell.compiled()));
+    let mut tells = Vec::new();
+    for (second, area) in [(1, "bank"), (2, "shed")] {
+        play.happens(Duration::from_secs(second), Happening::Enter { area: name(area), who: Who::Humans });
+        tells.extend(play.round.remarks.iter().map(|said| said.is_tell));
+    }
+    assert_eq!(tells, [false, true]);
 }

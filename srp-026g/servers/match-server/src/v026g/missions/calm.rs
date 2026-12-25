@@ -1,5 +1,5 @@
 //! What the calm men of a site do beyond holding their posts: at each gathering one pastime after another, drawn by
-//! chance and broken off at the first sign of trouble.
+//! chance or told by the story, and broken off at the first sign of trouble.
 //!
 //! The draws are the match's: each gathering has a stream of its own from the match's id and its name, so that a new
 //! line in a map's file changes nothing that the others draw. The whole is a value, which a checkpoint can keep.
@@ -31,10 +31,22 @@ struct Gathering {
     posts: Vec<Name>,
     /// Those of its men who sat there at the last look at which each lived.
     sat: BTreeSet<usize>,
-    /// The pastimes that it draws from, each by its name.
+    /// The pastimes that it can take up, each by its name: first the `drawn` that it draws from by chance, then any other
+    /// that the story has had it take up.
     pastimes: Vec<(Name, Pastime)>,
+    drawn: usize,
+    /// What the story has it take up.
+    told: Option<Told>,
     draws: Draws,
     state: State,
+}
+
+/// A pastime that the story has a gathering take up, by its number in the gathering's list.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Told {
+    pastime: usize,
+    /// It takes up no other until it is freed, and its time does not end this one. Else it takes it up once.
+    kept: bool,
 }
 
 /// What a gathering is at.
@@ -85,6 +97,8 @@ impl Calm {
                     name: name.clone(),
                     posts: gathering.posts.clone(),
                     sat: BTreeSet::new(),
+                    drawn: gathering.pastimes.len(),
+                    told: None,
                     pastimes: pastimes.collect(),
                     draws: Draws::named(match_id, &[site.as_str(), name.as_str()]),
                     state: State::Idle { not_before: Duration::ZERO, last: None },
@@ -101,9 +115,37 @@ impl Calm {
         }
         happens
     }
+
+    /// The men of the gathering of this name take this pastime up: now if they are at ease and enough of them are there,
+    /// else as soon as they are.
+    pub(crate) fn start(&mut self, gathering: &Name, name: &Name, kind: &Pastime, kept: bool) {
+        if let Some(gathering) = self.gatherings.iter_mut().find(|one| one.name == *gathering) {
+            gathering.start(name, kind, kept);
+        }
+    }
+
+    /// The gathering of this name draws its pastimes by chance again.
+    pub(crate) fn free(&mut self, gathering: &Name) {
+        if let Some(gathering) = self.gatherings.iter_mut().find(|one| one.name == *gathering) {
+            gathering.told = None;
+        }
+    }
 }
 
 impl Gathering {
+    fn start(&mut self, name: &Name, kind: &Pastime, kept: bool) {
+        let known = self.pastimes.iter().position(|(own, _)| own == name);
+        let pastime = known.unwrap_or_else(|| {
+            self.pastimes.push((name.clone(), kind.clone()));
+            self.pastimes.len() - 1
+        });
+        self.told = Some(Told { pastime, kept });
+        // What the story says is not put off by the wait after the last one.
+        if let State::Idle { not_before, .. } = &mut self.state {
+            *not_before = Duration::ZERO;
+        }
+    }
+
     fn look(&mut self, look: &Look, happens: &mut Vec<Happens>) {
         let at = look.at;
         let table = look.posts.get(&self.site);
@@ -135,11 +177,19 @@ impl Gathering {
                     self.begins(at, &men, last, happens);
                 }
             }
+            &mut State::Doing { pastime, .. } if self.told.is_some_and(|told| told.pastime != pastime) => {
+                happens.push(self.ends(pastime));
+                self.state = State::Idle { not_before: at, last: Some(pastime) };
+                self.begins(at, &men, Some(pastime), happens);
+            }
             State::Doing { pastime, men: taking_part, until, next_line, said } => {
                 let pastime = *pastime;
                 taking_part.retain(|man| men.contains(man));
+                // One that it is told to take up once, and is at, it has taken up.
+                self.told = self.told.filter(|told| told.kept);
                 let kind = &self.pastimes[pastime].1;
-                if at >= *until || (taking_part.len() as f64) < kind.men.low {
+                let is_over = self.told.is_none() && at >= *until;
+                if is_over || (taking_part.len() as f64) < kind.men.low {
                     happens.push(self.ends(pastime));
                     self.state = State::Idle { not_before: at, last: Some(pastime) };
                 } else if let Some(due) = next_line.filter(|&due| at >= due) {
@@ -156,17 +206,25 @@ impl Gathering {
         }
     }
 
-    /// One of its pastimes that those who stand there are enough for, drawn by chance; the last one only if no other is.
+    /// What it is told to take up, once those who stand there are enough for it. Told nothing, one of its own that they are
+    /// enough for, drawn by chance; the last one only if no other is.
     fn begins(&mut self, at: Duration, men: &[usize], last: Option<usize>, happens: &mut Vec<Happens>) {
         let fits = |number: &usize| self.pastimes[*number].1.men.low <= men.len() as f64;
-        let mut fitting: Vec<usize> = (0..self.pastimes.len()).filter(fits).collect();
-        if fitting.len() > 1 {
-            fitting.retain(|&number| Some(number) != last);
-        }
-        if fitting.is_empty() {
-            return;
-        }
-        let pastime = fitting[self.draws.below(fitting.len())];
+        let pastime = match self.told {
+            Some(told) if fits(&told.pastime) => told.pastime,
+            Some(_) => return,
+            None => {
+                let mut fitting: Vec<usize> = (0..self.drawn).filter(fits).collect();
+                if fitting.len() > 1 {
+                    fitting.retain(|&number| Some(number) != last);
+                }
+                if fitting.is_empty() {
+                    return;
+                }
+                fitting[self.draws.below(fitting.len())]
+            }
+        };
+        self.told = self.told.filter(|told| told.kept);
         let (name, kind) = &self.pastimes[pastime];
         let until = at + self.draws.within(kind.lasts);
         let talk = kind.line.and(kind.talk.as_ref());

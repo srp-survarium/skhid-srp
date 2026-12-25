@@ -8,6 +8,7 @@ use crate::held::View;
 use crate::motions::MotionRow;
 use crate::thing::{Moved, ThingTo};
 use crate::doors::DoorWord;
+use crate::voices::{Speaker, Take, Utterance, VoiceKind};
 use crate::value::{Bits, Code, Payload, SPAWN_DATA, SPAWN_DATA_BITS, Value};
 
 /// A row of the match's table of points: where a life begins or a trap lies, and which way it faces.
@@ -42,7 +43,7 @@ pub struct CharacterRow(u8);
 impl CharacterRow {
     const BITS: u32 = 6;
     /// The rows a table of characters can have.
-    pub(crate) const COUNT: usize = 1 << Self::BITS;
+    pub const COUNT: usize = 1 << Self::BITS;
 
     pub const fn new(row: u8) -> Option<CharacterRow> {
         if row < 1 << Self::BITS {
@@ -83,6 +84,27 @@ impl TrapRow {
 pub const SOUNDS: u8 = 8;
 /// The doors a mission can have.
 pub const DOORS: u8 = 16;
+
+/// The places of a mission's map where a blast can go off.
+pub const BLASTS: u8 = 8;
+
+/// A row of the match's table of blasts.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct BlastRow(u8);
+
+impl BlastRow {
+    pub const fn new(row: u8) -> Option<BlastRow> {
+        if row < BLASTS {
+            Some(BlastRow(row))
+        } else {
+            None
+        }
+    }
+
+    pub const fn get(self) -> u8 {
+        self.0
+    }
+}
 
 /// A row of the match's table of sounds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -143,6 +165,23 @@ impl DoorRow {
     }
 }
 const _: () = assert!(SCENERY == 1 << SceneryRow::BITS);
+
+impl Utterance {
+    /// The place in the lowest bits, above it the voice, the kind and the take: a command's and the world's.
+    pub(crate) fn bits(self) -> u16 {
+        let soldier = u16::from(self.speaker == Speaker::Soldier);
+        u16::from(self.place.get()) | soldier << PLACE_BITS | (self.kind as u16) << SAY_KIND | u16::from(self.take.get()) << SAY_TAKE
+    }
+
+    /// The line of [`bits`](Self::bits); none for a place or a take that there is not.
+    pub(crate) fn of(bits: u16) -> Option<Utterance> {
+        let place = Place::new((bits & ((1 << PLACE_BITS) - 1)) as u8)?;
+        let speaker = if bits >> PLACE_BITS & 1 == 1 { Speaker::Soldier } else { Speaker::Bandit };
+        let kind = VoiceKind::ALL[usize::from(bits >> SAY_KIND & 7)];
+        let take = Take::new(u8::try_from(bits >> SAY_TAKE).ok()?)?;
+        Some(Utterance { place, speaker, kind, take })
+    }
+}
 
 /// Where a body's life begins, and as whom.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -243,6 +282,10 @@ pub enum Command {
     EndSound(SoundRow),
     /// The row of scenery is in the other state than it began in, or back in that one.
     Turn { row: SceneryRow, turned: bool },
+    /// The blast goes off at its point, now.
+    Blast(BlastRow),
+    /// The man says this recorded line from now on; it ends by itself, or with his life.
+    Say(Utterance),
     /// What is to be of a door.
     Door(DoorRow, DoorWord),
     /// The players are held and nobody is hurt from now on, and they see this.
@@ -261,6 +304,9 @@ pub enum Command {
 }
 
 const PLACE_BITS: u32 = 5;
+/// Where a spoken line's kind and take stand in its bits, above the place and the voice.
+const SAY_KIND: u32 = PLACE_BITS + 1;
+const SAY_TAKE: u32 = SAY_KIND + 3;
 /// Of a command about a door, below what it says of it.
 const DOOR_ROW_BITS: u32 = 4;
 const DOOR_WORD_BITS: u32 = 3;
@@ -291,6 +337,7 @@ impl Command {
             | Command::Motion { place, .. }
             | Command::Job { place, .. }
             | Command::Stow { place, .. } => Some(place),
+            Command::Say(said) => Some(said.place),
             Command::End(_)
             | Command::FightEnded
             | Command::LayTrap(_)
@@ -298,6 +345,7 @@ impl Command {
             | Command::BeginSound(_)
             | Command::EndSound(_)
             | Command::Turn { .. }
+            | Command::Blast(_)
             | Command::Door(..)
             | Command::Hold(_)
             | Command::GoOn
@@ -335,6 +383,8 @@ impl Command {
                 matches!(earlier, Command::BeginSound(of) | Command::EndSound(of) if of == sound)
             }
             Command::Turn { row, .. } => matches!(earlier, Command::Turn { row: of, .. } if of == row),
+            Command::Blast(blast) => matches!(earlier, Command::Blast(of) if of == blast),
+            Command::Say(said) => matches!(earlier, Command::Say(of) if of.place == said.place),
             Command::Door(door, word) => matches!(earlier, Command::Door(of, said) if of == door && word.replaces(said)),
             Command::Hold(_) | Command::GoOn => matches!(earlier, Command::Hold(_) | Command::GoOn),
             Command::PlayersFrom(_) => matches!(earlier, Command::PlayersFrom(_)),
@@ -378,6 +428,8 @@ impl Command {
                 let bits = u32::from(row.0) | u32::from(turned) << SceneryRow::BITS;
                 (Code::Turn, Payload(bits))
             }
+            Command::Blast(blast) => (Code::Blast, Payload(u32::from(blast.0))),
+            Command::Say(said) => (Code::Say, Payload(u32::from(said.bits()))),
             Command::Door(door, word) => (Code::Door, Payload(u32::from(door.0) | (word as u32) << DOOR_ROW_BITS)),
             Command::Hold(view) => (Code::Hold, Payload(view.bits())),
             Command::GoOn => (Code::GoOn, Payload(0)),
@@ -435,6 +487,8 @@ impl Command {
                 let turned = bits >> SceneryRow::BITS;
                 (turned <= 1).then_some(Command::Turn { row, turned: turned == 1 })
             }
+            Code::Blast => BlastRow::new(bits as u8).map(Command::Blast),
+            Code::Say => Utterance::of(u16::try_from(bits).ok()?).map(Command::Say),
             Code::Door => {
                 let door = DoorRow::new((bits & ((1 << DOOR_ROW_BITS) - 1)) as u8)?;
                 DoorWord::of(bits >> DOOR_ROW_BITS).map(|word| Command::Door(door, word))

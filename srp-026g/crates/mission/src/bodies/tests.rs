@@ -23,7 +23,7 @@ fn wave(wave: u16, count: i64, shown_name: &str, look: &str) -> People {
 /// Hawk, who goes with the players, and these bandits.
 fn cast(bandits: Vec<People>) -> Cast {
     let hawk = Character { name: name("hawk"), person: person("hawk", "scout"), prefers: None, starts: None, needed: None };
-    let group = |side, people| Group { side: name(side), people, mix: Vec::new(), life: None };
+    let group = |side, people| Group { side: name(side), people, mix: Vec::new(), life: None, missing: None };
     let groups = [("friends", group("squad", vec![People::Character(hawk)])), ("camp", group("bandits", bandits))];
     Cast {
         sides: [name("bandits"), name("squad")].into(),
@@ -52,7 +52,7 @@ fn everybody_has_a_body_of_his_own_while_there_are_enough() {
 }
 
 #[test]
-fn the_later_wave_comes_in_the_bodies_of_others_who_go_by_its_mens_name() {
+fn the_later_wave_comes_in_the_bodies_of_others() {
     let cast = cast(vec![camp(2, "rifle"), wave(2, 2, "bandit", "marksman"), wave(1, 1, "bandit", "smg")]);
     assert_eq!(dealt(&cast, 4), ["hawk: scout", "bandit: rifle marksman", "bandit: rifle marksman", "bandit: smg"]);
     let wardrobe = Wardrobe::deal(&cast, 4).expect("enough");
@@ -76,21 +76,43 @@ fn a_wave_that_only_some_bodies_are_left_for_comes_in_as_many_as_it_has_men() {
     assert_eq!(dealt(&cast, 5), ["hawk: scout", "bandit: rifle smg", "bandit: rifle", "bandit: smg", "bandit: smg"]);
 }
 
-/// A friend's body is lent to nobody, and nobody comes under another's name or on another side.
+/// The camp's two, and a wave of soldiers of another side and name.
+fn with_soldiers(look: &str) -> Cast {
+    let mut cast = cast(vec![camp(2, "rifle")]);
+    cast.sides.insert(name("army"));
+    let soldiers = Group { side: name("army"), people: vec![wave(1, 2, "soldier", look)], mix: Vec::new(), life: None, missing: None };
+    cast.groups.insert(name("army"), soldiers);
+    cast
+}
+
+#[test]
+fn a_man_of_another_side_and_name_comes_in_a_freed_body() {
+    let cast = with_soldiers("greatcoat");
+    // The army's side has the number 1 and the bandits' 2.
+    let wardrobe = Wardrobe::deal(&cast, 3).expect("the camp's bodies are lent to them");
+    let looks: Vec<usize> = wardrobe.bodies().iter().map(|body| body.looks.len()).collect();
+    assert_eq!(looks, [1, 2, 2], "the friend's body, the first, is lent to nobody");
+    let told = |role: &Role| format!("{} {} {}", role.side, role.shown_name, role.outfit);
+    let roles: Vec<String> = wardrobe.roles(&cast).iter().map(told).collect();
+    assert_eq!(roles, ["0 hawk 0", "1 soldier 1", "2 bandit 0"]);
+}
+
 #[test]
 fn a_man_whom_no_body_can_be_is_told_with_his_wave() {
-    let soldiers = cast(vec![camp(2, "rifle"), wave(4, 2, "soldier", "rifle")]);
+    let mut full = cast(vec![camp(1, "rifle"), wave(1, 1, "bandit", "smg"), wave(2, 1, "bandit", "marksman")]);
+    full.sides.insert(name("army"));
+    let soldiers = Group { side: name("army"), people: vec![wave(4, 1, "soldier", "greatcoat")], mix: Vec::new(), life: None, missing: None };
+    full.groups.insert(name("army"), soldiers);
     assert_eq!(
-        Wardrobe::deal(&soldiers, 3).expect_err("no soldier's").to_string(),
-        "a man of 'camp' in the wave 4 never gets a body: all are taken, and no other man's of his side goes by the name 'soldier' and has room for the look 'rifle'"
+        Wardrobe::deal(&full, 2).expect_err("the only body to lend has three looks").to_string(),
+        "a man of 'army' in the wave 4 never gets a body: all are taken, and none that is lent has room for the look 'greatcoat' of 'soldier'"
     );
-    let mut turned = cast(vec![camp(2, "rifle")]);
-    turned.sides.insert(name("deserters"));
-    let deserters = Group { side: name("deserters"), people: vec![wave(1, 1, "bandit", "rifle")], mix: Vec::new(), life: None };
-    turned.groups.insert(name("deserters"), deserters);
-    assert_eq!(Wardrobe::deal(&turned, 3).expect_err("the camp's are on another side").group, name("deserters"));
     let friends = cast(vec![wave(1, 1, "hawk", "scout")]);
     assert_eq!(Wardrobe::deal(&friends, 1).expect_err("the friend's alone").wave, Some(1));
+    let mut turned = cast(vec![camp(1, "rifle")]);
+    let joiners = Group { side: name("squad"), people: vec![wave(1, 1, "hawk", "rifle")], mix: Vec::new(), life: None, missing: None };
+    turned.groups.insert(name("joiners"), joiners);
+    assert_eq!(Wardrobe::deal(&turned, 2).expect_err("nobody joins the players' side").group, name("joiners"));
     let too_many = Wardrobe::deal(&cast(vec![camp(3, "rifle")]), 3).expect_err("one short");
     assert_eq!(
         too_many.to_string(),

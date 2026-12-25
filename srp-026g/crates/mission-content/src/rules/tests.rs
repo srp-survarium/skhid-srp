@@ -543,7 +543,7 @@ fn a_thing_that_fire_hurts_is_shown_with_a_model_that_has_a_body() {
 #[test]
 fn work_is_not_ordered_at_a_thing_that_only_fire_hurts() {
     let slip = "work does not hurt this target, only shots and blasts do: hurt-by=both";
-    let rule = "on enter=bridge_end {\norder guard {\nwreck target=drums seconds=4\n}\n}";
+    let rule = "on enter=bridge_end {\norder watch {\nwreck target=drums seconds=4\n}\n}";
     for (values, is_right) in [("hurt-by=work", true), ("life=300 hurt-by=both", true), ("life=300 hurt-by=fire", false)] {
         let things = format!("format 1\ntarget drums at=\"bridge\" title=\"The drums\" lives=2 {values}\n");
         let files = [("first/things.kdl", &*things)];
@@ -555,7 +555,7 @@ fn work_is_not_ordered_at_a_thing_that_only_fire_hurts() {
 #[test]
 fn a_thing_that_fire_does_not_hurt_is_not_ordered_to_be_fired_at() {
     let slip = "shots and blasts do not hurt this target, only work does: seconds= on the order, or hurt-by=fire or hurt-by=both";
-    let rule = "on enter=bridge_end {\norder guard {\nwreck target=drums\n}\n}";
+    let rule = "on enter=bridge_end {\norder watch {\nwreck target=drums\n}\n}";
     for (values, is_right) in [("life=300 hurt-by=fire", true), ("life=300 hurt-by=both", true), ("hurt-by=work", false)] {
         let things = format!("format 1\ntarget drums at=\"bridge\" title=\"The drums\" lives=2 {values}\n");
         let files = [("first/things.kdl", &*things)];
@@ -1618,4 +1618,23 @@ fn a_checkpoint_stands_in_the_first_entry_of_its_stage_which_is_always_taken() {
     assert_eq!(slips(&conditional), [format!("4: {place}")]);
     let second = format!("on entered {{\nhint \"Ring the bell.\"\n}}\non entered {{\n{checkpoint}\n}}");
     assert_eq!(slips(&second), [format!("7: {place}")]);
+}
+
+#[test]
+fn a_choice_in_a_talk_stands_in_a_sequence() {
+    let ask = "ask toll porter \"Do you pay?\" vote=#true no-result=stay {
+            answer pay \"Yes, gladly.\" {
+            }
+            answer stay \"No, thanks.\" {
+            }
+        }";
+    let talk = |steps: &str| format!("format 1\ntalk toll_talk with=porter {{\n    topic oven \"The oven?\" {{\n        {steps}\n    }}\n    leave \"Bye.\"\n}}\n");
+    let told = |steps: &str| {
+        let way_out = "    on enter=bridge_end {\n        win\n    }";
+        let told = broken_with("", way_out, &[("first/talks/toll_talk.kdl", &talk(steps))]);
+        told.into_iter().filter(|told| told.contains("waits")).collect::<Vec<_>>()
+    };
+    let waits = "first/talks/toll_talk.kdl:4: 'ask' waits, and a rule takes no time: put the steps that take time into do { }";
+    assert_eq!(told(ask), [waits]);
+    assert_eq!(told(&format!("do {{\n        {ask}\n        }}")), Vec::<String>::new());
 }

@@ -2,6 +2,7 @@
 
 use std::time::Duration;
 
+use mission::cast::Cast;
 use mission::condition::{Condition, Level, Quantity, Reading};
 use mission::story::{Fires, Happening, Rule};
 use mission::words::{Alarm, Alert, Relation};
@@ -15,7 +16,7 @@ mod tests;
 
 /// The match around the story, as it is at this moment.
 pub trait World {
-    /// What the reading says, but for [`Reading::Radio`], [`Reading::Found`] and [`Reading::Stashes`], which the story knows.
+    /// What the reading says, but for [`Reading::Radio`], [`Reading::Found`], [`Reading::Stashes`] and [`Reading::Thrown`], which the story knows.
     /// Where it asks whether something is so: 1 or 0.
     fn number(&self, reading: &Reading) -> f64;
 
@@ -27,11 +28,20 @@ pub trait World {
 
     fn relation(&self, sides: &[Name; 2]) -> Relation;
 
-    /// What was answered to the question; None while nothing was.
-    fn answer(&self, question: &Name) -> Option<Name>;
-
     /// Whether what this happening leaves is so. Asked only of one that lasts ([`mission::story::Event::lasts`]).
     fn is_so(&self, happening: &Happening) -> bool;
+
+    /// Where the men of the wave of this number stand.
+    fn wave(&self, wave: u16) -> WaveMen;
+}
+
+/// The men of one wave.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct WaveMen {
+    /// Who has been let come and is not dead or gone: in the match or on the way into it.
+    pub fighting: usize,
+    /// Who waits to be let come.
+    pub held: usize,
 }
 
 /// Everything that a condition can ask.
@@ -97,9 +107,13 @@ impl Asked<'_> {
                 let alarm = |group: &Name| self.world.alarm(group);
                 is.holds(Some(alarm(group).cmp(&of(level, alarm))))
             }
-            Condition::Relation { sides, is } => self.world.relation(sides) == *is,
+            Condition::Relation { sides: [one, other], is } => {
+                // What a step of this very round has changed the match does not show yet.
+                let changed = self.state.relations.get(&Cast::pair(one, other)).copied();
+                changed.unwrap_or_else(|| self.world.relation(&[one.clone(), other.clone()])) == *is
+            }
             Condition::Drawn { variant, option } => self.mission.has(variant, option),
-            Condition::Answered { question, answer } => self.world.answer(question) == *answer,
+            Condition::Answered { question, answer } => self.state.answers.get(question) == answer.as_ref(),
             Condition::Difficulty(level) => self.mission.level() == level,
         }
     }
@@ -121,6 +135,7 @@ impl Asked<'_> {
                 let is_stash = |name: &&Name| self.mission.finds[*name].is_stash();
                 self.state.found.iter().filter(is_stash).count() as f64
             }
+            Quantity::Reading(Reading::Thrown(thing)) => f64::from(u8::from(self.state.thrown.contains(thing))),
             Quantity::Reading(reading) => self.world.number(reading),
         }
     }

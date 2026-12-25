@@ -1,5 +1,6 @@
 //! The lines that players read, in the other languages.
 
+pub(crate) mod rewrite;
 #[cfg(test)]
 pub(crate) mod tests;
 

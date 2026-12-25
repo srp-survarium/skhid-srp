@@ -47,9 +47,14 @@ const MOST: usize = 128;
 const FAR_M: f32 = 1e4;
 
 /// The bodies of a map's parts in the world that is played.
-#[derive(Default)]
 pub struct MapParts {
     bodies: BoundedVec<Body, MOST>,
+}
+
+impl Default for MapParts {
+    fn default() -> MapParts {
+        MapParts::new()
+    }
 }
 
 impl MapParts {
