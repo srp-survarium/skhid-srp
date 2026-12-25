@@ -51,7 +51,7 @@ pub struct Orders {
     last: Option<Spoken>,
 }
 
-/// A word, of which player, and when it was spoken by the match's clock.
+/// A word, of which player, and when it was spoken in the story's time.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Spoken {
     word: FriendWord,
