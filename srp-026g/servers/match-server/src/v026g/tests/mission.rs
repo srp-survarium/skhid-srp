@@ -418,8 +418,13 @@ fn run_with_lives(bench: &mut Bench, first_body: u8, ms: u64) {
 
 /// From now on the game of place 0 shows this place's body standing here, or dead.
 fn show(bench: &mut Bench, place: usize, stands: Option<[f32; 3]>) {
+    show_in(bench, 0, place, stands);
+}
+
+/// The same in the game of place `game`: two games that play have to show the same, or neither is believed.
+fn show_in(bench: &mut Bench, game: usize, place: usize, stands: Option<[f32; 3]>) {
     let items = bench.untouched_items(place);
-    let sim = &mut bench.clients[0].sim;
+    let sim = &mut bench.clients[game].sim;
     sim.player_states[place] = Some(PlayerState {
         current_index: 0,
         target_index: 0,
@@ -1727,9 +1732,14 @@ fn a_talk_is_held_to_its_start_while_a_mate_walks_away() {
     bench.clients[0].say_on_panel(0, "L en");
     bench.clients[1].say_on_panel(0, "L en");
     bench.run(500);
-    show(&mut bench, 0, stands(-1.0));
-    show(&mut bench, 1, stands(1.0));
-    show(&mut bench, usize::from(baker), stands(0.0));
+    let shown_to_both = |bench: &mut Bench, place: usize, at: Option<[f32; 3]>| {
+        for game in 0..2 {
+            show_in(bench, game, place, at);
+        }
+    };
+    shown_to_both(&mut bench, 0, stands(-1.0));
+    shown_to_both(&mut bench, 1, stands(1.0));
+    shown_to_both(&mut bench, usize::from(baker), stands(0.0));
     let has = |bench: &Bench, player: usize, line: &str| bench.clients[player].panel_lines().iter().any(|one| one.ends_with(line));
     // The talk is opened once the baker and the players have been shown: a speaker whom no game shows is heard by nobody.
     let heard = bench.until(15_000, |bench| has(bench, 0, "|Ring it for me.") && has(bench, 1, "|Ring it for me."));
@@ -1744,7 +1754,7 @@ fn a_talk_is_held_to_its_start_while_a_mate_walks_away() {
     assert!(has(&bench, 0, "|The baker."), "{:?}", bench.clients[0].panel_lines());
 
     // The mate walks off; whoever stays holds the talk, so it is not cut.
-    show(&mut bench, 1, stands(30.0));
+    shown_to_both(&mut bench, 1, stands(30.0));
     bench.run(3_000);
     // The job, back to the questions, and the job again.
     picks(&mut bench, "P 1 2");
