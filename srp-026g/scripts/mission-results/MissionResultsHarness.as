@@ -571,16 +571,9 @@ package
          }
          this.speak("english");
          this.draw("fullwon");
-         var last:TextField = null;
          var time:TextField = null;
-         for each(var field:TextField in this.fields(screen.players_list,[]))
-         {
-            if(field.text == "Rook")
-            {
-               last = field;
-            }
-         }
-         for each(field in this.fields(screen.mission,[]))
+         var last:TextField = this.said(screen,"Rook");
+         for each(var field:TextField in this.fields(screen.mission,[]))
          {
             if(field.text == "Time")
             {
@@ -591,6 +584,32 @@ package
             + " " + (time != null ? time.getBounds(screen) : "none"),last != null && time != null
             && time.getBounds(screen).y > last.getBounds(screen).bottom + 2 * last.getBounds(screen).height
             && time.getBounds(screen).right < 300);
+      }
+
+      // The visible text field under `box` that says `value`, null where none does.
+      private function said(box:DisplayObjectContainer, value:String) : TextField
+      {
+         for(var i:int = 0; i < box.numChildren; i++)
+         {
+            var child:DisplayObject = box.getChildAt(i);
+            if(child == null || !child.visible)
+            {
+               continue;
+            }
+            if(child is TextField && TextField(child).text == value)
+            {
+               return TextField(child);
+            }
+            if(child is DisplayObjectContainer)
+            {
+               var found:TextField = this.said(DisplayObjectContainer(child),value);
+               if(found != null)
+               {
+                  return found;
+               }
+            }
+         }
+         return null;
       }
 
       // Where a field's letters stand.

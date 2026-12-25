@@ -57,7 +57,7 @@ package survarium.controls
       private static const SIZES:Array = [
          {name:17,side:14,why:15,leading:-2,pitch:30,pad:11,crowdedPitch:27,crowdedPad:8,box:1,beside:14,whyUp:6,whyUnder:5},
          {name:15,side:12,why:14,leading:-2,pitch:22,pad:4,crowdedPitch:22,crowdedPad:4,box:1,beside:8,whyUp:4,whyUnder:3},
-         {name:14,side:11,why:13,leading:-3,pitch:21,pad:3,crowdedPitch:21,crowdedPad:3,box:0.85,beside:8,whyUp:3,whyUnder:2}];
+         {name:14,side:11,why:13,leading:-3,pitch:20.5,pad:2.5,crowdedPitch:20.5,crowdedPad:2.5,box:0.85,beside:4,whyUp:3,whyUnder:2}];
 
       // A task's state in a report.
       private static const OPEN:int = 0;
