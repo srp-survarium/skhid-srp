@@ -3,6 +3,7 @@ package
    import flash.display.*;
    import flash.events.*;
    import flash.net.URLLoader;
+   import flash.geom.Matrix;
    import flash.geom.Point;
    import flash.geom.Rectangle;
    import flash.net.URLRequest;
@@ -161,7 +162,8 @@ package
                _hud.chat.text_inpput.text = rest;
                break;
             case "down":
-               _hud.mission_down(int(rest));
+               var lies:Array = rest.split(" ");
+               _hud.mission_down(int(lies[0]),lies.length > 1 ? int(lies[1]) : 30000);
                break;
             case "help":
                _hud.mission_help(int(rest.split(" ")[0]),int(rest.split(" ")[1]));
@@ -386,6 +388,7 @@ package
             case "fall-over-talk": return overTalk();
             case "chat-over-line": return chatOverLine();
             case "down": return fallenWords();
+            case "down-bar": return secondsBar();
             case "down-place": return fallenPlace();
             case "fallen": return fallenPlaces();
             case "dots": _watching = false; return _faintest < 0.5 ? "blink" : _faintest < 1 ? "faint " + _faintest : "steady";
@@ -444,6 +447,21 @@ package
             if(getQualifiedClassName(child) == "survarium.mission::MissionTaskColumn") return child as DisplayObjectContainer;
          }
          return null;
+      }
+
+      // How much of the fallen player's bar of seconds is filled, "80%": its drawn pixels, the fill opaque over its
+      // faint ground. It is the upper of the block's two bars.
+      private function secondsBar() : String
+      {
+         var bars:Shape = part("MissionDown").getChildAt(1) as Shape;
+         var area:Rectangle = bars.getBounds(bars);
+         if(area.width == 0) return "none";
+         var drawn:BitmapData = new BitmapData(Math.ceil(area.width),Math.ceil(area.height),true,0);
+         drawn.draw(bars,new Matrix(1,0,0,1,-area.x,-area.y));
+         var filled:int = 0;
+         for(var x:int = 0; x < drawn.width; x++)
+            if((drawn.getPixel32(x,1) >>> 24) > 200) filled++;
+         return Math.round(100 * filled / drawn.width) + "%";
       }
 
       // The present task's name, the text over everything else in the column; "" where the column has none.

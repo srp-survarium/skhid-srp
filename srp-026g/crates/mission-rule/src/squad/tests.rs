@@ -247,6 +247,33 @@ fn a_player_who_is_gone_is_forgotten_and_the_storys_bodies_never_fall() {
     assert_eq!(game.kill(MATE), Some(Act::Die), "neither the one who left nor the story's body stands by him");
 }
 
+/// What the games show a player is what the step lets him do.
+#[test]
+fn who_is_told_that_he_could_help_can_and_nobody_else() {
+    type Change = fn(&mut Game);
+    let cases: [(&str, Change, Option<Medkit>); 8] = [
+        ("the fallen player has a medkit", |_| {}, Some(Medkit::TheFallens)),
+        ("the helper alone has one", |game| game.player(FALLEN).medkit = false, Some(Medkit::TheHelpers)),
+        ("neither has one", |game| (game.player(FALLEN).medkit, game.player(MATE).medkit) = (false, false), Some(Medkit::Nobodys)),
+        ("too far", |game| game.player(MATE).feet = [REACH_M + 1.1, 0.0, 0.0], None),
+        ("he is hit dead himself", |game| game.player(MATE).hit_dead = true, None),
+        ("the other stands", |game| game.rule.squad.stances[FALLEN] = Stance::Stands, None),
+        ("the other gets up", |game| game.rule.squad.stances[FALLEN] = Stance::Rising { since: 0 }, None),
+        ("he gets up himself", |game| game.rule.squad.stances[MATE] = Stance::Rising { since: 0 }, None),
+    ];
+    for (what, change, told) in cases {
+        let mut game = Game::of(&[FALLEN, MATE, THIRD]);
+        game.kill(FALLEN);
+        change(&mut game);
+        let (lies, helper) = (*game.player(FALLEN), *game.player(MATE));
+        assert_eq!(game.rule.could_help(place(MATE), &helper, place(FALLEN), &lies), told, "{what}");
+        game.player(MATE).uses = Some(place(FALLEN));
+        game.step(FALLEN);
+        let begins = matches!(game.stance(FALLEN), Stance::Down { help: Some(Help { by, .. }), .. } if by == place(MATE));
+        assert_eq!(begins, told.is_some_and(|medkit| medkit != Medkit::Nobodys), "{what}");
+    }
+}
+
 /// What he was hit dead with is his death's as he dies of it, whoever hit him is gone by then, and nobody's if he is helped up.
 #[test]
 fn a_death_is_told_with_its_blow_when_he_dies_and_only_then() {

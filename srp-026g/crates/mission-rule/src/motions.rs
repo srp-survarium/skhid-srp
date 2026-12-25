@@ -1,0 +1,251 @@
+//! The motions that a calm body can be told to play: the rows of the match's table of them.
+//!
+//! A motion is a clip or three of the match's own list of clips. One that is played once is over by
+//! itself. One that is held goes on until the server ends it; it may have a way in and a way out.
+
+/// The motions that a match can have: all that a command can name beside none.
+pub const MOTIONS: u8 = 127;
+/// A table of a list of the game's clips.
+pub const TABLE: u8 = 54;
+/// The clips that a match's list of motions has room for: a man who stands has two tables, with his sights down and up,
+/// and one who crouches has two.
+pub const CLIPS: u8 = 4 * TABLE;
+
+/// A row of the match's table of motions.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct MotionRow(u8);
+
+impl MotionRow {
+    pub const fn new(row: u8) -> Option<MotionRow> {
+        if row < MOTIONS { Some(MotionRow(row)) } else { None }
+    }
+
+    pub const fn get(self) -> u8 {
+        self.0
+    }
+
+    /// The number of a row or of none, 0, in the bits of a command and in the world.
+    pub(crate) const fn number(row: Option<MotionRow>) -> u8 {
+        match row {
+            Some(MotionRow(row)) => row + 1,
+            None => 0,
+        }
+    }
+
+    /// The row of a [`number`](Self::number) below 128.
+    pub(crate) const fn of_number(number: u8) -> Option<MotionRow> {
+        match number.checked_sub(1) {
+            Some(row) => MotionRow::new(row),
+            None => None,
+        }
+    }
+}
+
+/// A clip of the match's list of motions.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ClipSlot(u8);
+
+impl ClipSlot {
+    pub const fn new(slot: u8) -> Option<ClipSlot> {
+        if slot < CLIPS { Some(ClipSlot(slot)) } else { None }
+    }
+
+    pub const fn get(self) -> u8 {
+        self.0
+    }
+
+    /// The table of the list that has it, and its entry there.
+    pub const fn entry(self) -> (u8, u8) {
+        (self.0 / TABLE, self.0 % TABLE)
+    }
+}
+
+/// The slots of the list that a match's motions have. The others of a list are the clips that every list has there.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ClipSlots([u64; (CLIPS as usize).div_ceil(64)]);
+
+impl ClipSlots {
+    pub fn iter(self) -> impl Iterator<Item = ClipSlot> {
+        let has = move |slot: &u8| self.0[usize::from(slot / 64)] >> (slot % 64) & 1 != 0;
+        (0..CLIPS).filter(has).map(ClipSlot)
+    }
+}
+
+impl FromIterator<ClipSlot> for ClipSlots {
+    fn from_iter<I: IntoIterator<Item = ClipSlot>>(slots: I) -> Self {
+        let mut all = ClipSlots::default();
+        for ClipSlot(slot) in slots {
+            all.0[usize::from(slot / 64)] |= 1 << (slot % 64);
+        }
+        all
+    }
+}
+
+/// A clip that is played once, and how long that takes.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Part {
+    pub clip: ClipSlot,
+    pub ms: u16,
+}
+
+/// What a man does under his motion.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum During {
+    #[default]
+    Stands,
+    Walks,
+    Crouches,
+}
+
+/// Where a man's left hand is under his motion. His right one always has his weapon.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum LeftHand {
+    #[default]
+    OnTheWeapon,
+    /// Where the clip has it.
+    Free,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Played {
+    Once(Part),
+    Held { into: Option<Part>, held: ClipSlot, out: Option<Part> },
+}
+
+impl Default for Played {
+    fn default() -> Self {
+        Played::Once(Part::default())
+    }
+}
+
+/// A row of the table.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Motion {
+    pub during: During,
+    pub left: LeftHand,
+    pub played: Played,
+}
+
+/// The clip that a man plays of his motion.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Playing {
+    pub during: During,
+    pub left: LeftHand,
+    pub clip: ClipSlot,
+    /// The world's ms at which this clip began.
+    pub since: u32,
+}
+
+/// What a body was told last, and when.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Told {
+    Plays { motion: MotionRow, since: u32 },
+    /// To end this one, which is held.
+    Ends { motion: MotionRow, since: u32 },
+}
+
+impl Told {
+    pub(crate) fn motion(self) -> MotionRow {
+        match self {
+            Told::Plays { motion, .. } | Told::Ends { motion, .. } => motion,
+        }
+    }
+}
+
+impl During {
+    const fn number(self) -> u8 {
+        match self {
+            During::Stands => 0,
+            During::Walks => 1,
+            During::Crouches => 2,
+        }
+    }
+
+    const fn of(number: u8) -> Option<During> {
+        match number {
+            0 => Some(During::Stands),
+            1 => Some(During::Walks),
+            2 => Some(During::Crouches),
+            _ => None,
+        }
+    }
+}
+
+/// In the first byte of a row, above what he does under it.
+const HELD: u8 = 4;
+const LEFT_FREE: u8 = 8;
+/// In the place of a clip: he has no such part.
+const NO_CLIP: u8 = 0xFF;
+
+impl Motion {
+    pub(crate) const BYTES: usize = 8;
+
+    pub(crate) fn encode(self) -> [u8; Self::BYTES] {
+        let (held, main, first, last) = match self.played {
+            Played::Once(Part { clip, ms }) => {
+                let [low, high] = ms.to_le_bytes();
+                (0, clip, [NO_CLIP, low, high], encode_part(None))
+            }
+            Played::Held { into, held, out } => (HELD, held, encode_part(into), encode_part(out)),
+        };
+        let ([into, a, b], [out, c, d]) = (first, last);
+        let left = match self.left {
+            LeftHand::OnTheWeapon => 0,
+            LeftHand::Free => LEFT_FREE,
+        };
+        [self.during.number() | held | left, main.0, into, a, b, out, c, d]
+    }
+
+    /// None for bytes that no row writes.
+    pub(crate) fn decode([what, main, into, a, b, out, c, d]: [u8; Self::BYTES]) -> Option<Motion> {
+        let clip = ClipSlot::new(main)?;
+        let played = if what & HELD != 0 {
+            Played::Held { into: decode_part([into, a, b])?, held: clip, out: decode_part([out, c, d])? }
+        } else {
+            (into == NO_CLIP && decode_part([out, c, d])?.is_none()).then_some(())?;
+            Played::Once(Part { clip, ms: u16::from_le_bytes([a, b]) })
+        };
+        let left = if what & LEFT_FREE != 0 { LeftHand::Free } else { LeftHand::OnTheWeapon };
+        Some(Motion { during: During::of(what & !(HELD | LEFT_FREE))?, left, played })
+    }
+
+    /// All that he can play of it.
+    pub(crate) fn clips(self) -> impl Iterator<Item = ClipSlot> {
+        let (one, into, out) = match self.played {
+            Played::Once(Part { clip, .. }) => (clip, None, None),
+            Played::Held { into, held, out } => (held, into, out),
+        };
+        [into, out].into_iter().flatten().map(|part| part.clip).chain([one])
+    }
+
+    /// The clip of `told`, which is of this row, at the time `now`. None: it is over.
+    pub(crate) fn playing(self, told: Told, now: u32) -> Option<Playing> {
+        let Motion { during, left, .. } = self;
+        let part = |Part { clip, ms }: Part, since: u32| {
+            (now.checked_sub(since)? < u32::from(ms)).then_some(Playing { during, left, clip, since })
+        };
+        match (told, self.played) {
+            (Told::Plays { since, .. }, Played::Once(once)) => part(once, since),
+            (Told::Plays { since, .. }, Played::Held { into, held, .. }) => {
+                let held_from = since.saturating_add(into.map_or(0, |into| u32::from(into.ms)));
+                into.and_then(|into| part(into, since)).or(Some(Playing { during, left, clip: held, since: held_from }))
+            }
+            (Told::Ends { since, .. }, Played::Held { out, .. }) => part(out?, since),
+            (Told::Ends { .. }, Played::Once(_)) => None,
+        }
+    }
+}
+
+fn encode_part(part: Option<Part>) -> [u8; 3] {
+    let Some(Part { clip, ms }) = part else { return [NO_CLIP, 0, 0] };
+    let [low, high] = ms.to_le_bytes();
+    [clip.0, low, high]
+}
+
+fn decode_part([clip, low, high]: [u8; 3]) -> Option<Option<Part>> {
+    let ms = u16::from_le_bytes([low, high]);
+    if clip == NO_CLIP {
+        return (ms == 0).then_some(None);
+    }
+    Some(Some(Part { clip: ClipSlot::new(clip)?, ms }))
+}

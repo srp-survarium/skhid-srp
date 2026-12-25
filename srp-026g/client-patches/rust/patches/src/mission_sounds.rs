@@ -28,6 +28,7 @@ const TAKES: [&CStr; 5] = [
 ];
 /// The take of each of the bell's strokes.
 const BELL: [usize; 8] = [0, 1, 2, 3, 0, 1, 2, 4];
+const _: () = assert!(BELL.len() == SoundKind::Bell.strokes().1 as usize);
 
 /// A take: asked for in the first mission with a bell, kept for the process.
 enum Take {

@@ -47,8 +47,12 @@ fn sound(n: u8) -> SoundRow {
     SoundRow::new(n).unwrap()
 }
 
-fn sign(at: u8, sign: Sign) -> Command {
-    Command::Sign { place: place(at), sign }
+/// The motions of the runs' match: one that is played once, one that is held.
+const ONCE: Option<MotionRow> = MotionRow::new(0);
+const HELD: Option<MotionRow> = MotionRow::new(1);
+
+fn motion(at: u8, motion: Option<MotionRow>) -> Command {
+    Command::Motion { place: place(at), motion }
 }
 
 fn trap(n: u8) -> TrapRow {
@@ -77,7 +81,7 @@ fn places() -> impl Iterator<Item = Place> {
 fn tables() -> Tables {
     let points = [1.0, 2.0].map(|x| Point::at([x, 0.0, 0.0], 0.0).unwrap());
     let characters = Kit::ALL.map(|kit| Character { kit, ..Default::default() });
-    Tables::of((4..PLACES).map(place).collect(), &points, &characters, &[]).unwrap()
+    Tables::of((4..PLACES).map(place).collect(), &points, &characters, &[]).unwrap().with_motions(&runs::motions()).unwrap()
 }
 
 /// A match in which every place is a body's.
@@ -150,14 +154,14 @@ fn a_command_replaces_an_earlier_one_about_the_same_thing() {
     let kinds = |at| {
         let trap = Command::LayTrap(trap(at));
         let sound = Command::BeginSound(sound(at));
-        [spawn(at, 37, 5), calm(at, true), Command::End(Verdict::Won), trap, sign(at, Sign::Halt), sound]
+        [spawn(at, 37, 5), calm(at, true), Command::End(Verdict::Won), trap, motion(at, ONCE), sound]
     };
     let earlier = [
         spawn(6, 1, 1),
         calm(6, false),
         Command::End(Verdict::Lost),
         Command::TakeTrap(trap(6)),
-        sign(6, Sign::Come),
+        motion(6, None),
         Command::EndSound(sound(6)),
     ];
     for (number, command) in kinds(6).into_iter().enumerate() {
@@ -165,10 +169,12 @@ fn a_command_replaces_an_earlier_one_about_the_same_thing() {
         assert_eq!(replaced, std::array::from_fn(|of| of == number), "{command:?}");
     }
     let take = Command::TakeTrap(trap(6));
-    let others = [take, sign(6, Sign::Halt), Command::EndSound(sound(6))];
+    let others = [take, motion(6, ONCE), Command::EndSound(sound(6))];
     for command in [spawn(6, 37, 5), calm(6, true), Command::LayTrap(trap(6))].into_iter().chain(others) {
         assert!(kinds(7).into_iter().all(|earlier| !command.replaces(earlier)));
     }
+    let not_calm = calm(6, false);
+    assert!(not_calm.replaces(motion(6, HELD)) && !not_calm.replaces(motion(7, HELD)) && !calm(6, true).replaces(motion(6, HELD)));
     assert!(take.replaces(take) && take.replaces(Command::LayTrap(trap(6))));
 }
 
@@ -232,12 +238,15 @@ fn a_command_sent_again_changes_nothing_but_the_count() {
         Command::End(Verdict::Won),
         Command::LayTrap(trap(5)),
         Command::TakeTrap(trap(5)),
-        sign(7, Sign::Come),
+        motion(7, ONCE),
+        motion(7, HELD),
+        motion(7, None),
         Command::BeginSound(sound(3)),
         Command::EndSound(sound(3)),
     ] {
         let mut state = State::EMPTY;
         send(&mut state, 2, spawn(7, 37, 5));
+        send(&mut state, 2, calm(7, true));
         send(&mut state, 0, command);
         let once = state;
         assert_eq!(send(&mut state, 1, command), Stepped::Done(command));
@@ -600,7 +609,7 @@ fn the_worlds_bytes_are_these() {
         let values = command.values();
         values.map(|value| state.step(everybody(), 0x0102_0304, place(0), value)).last().unwrap()
     };
-    later(sign(4, Sign::Come));
+    later(motion(4, HELD));
     later(Command::BeginSound(sound(3)));
     let help = Some(Help { by: place(3), since: 0x0807_0605 });
     state.squad.stances[2] = Stance::Down { since: 0x0403_0201, help };
@@ -627,23 +636,92 @@ fn the_worlds_bytes_are_these() {
     assert_eq!(State::BYTES, 843);
 }
 
+/// A man of a match with the runs' motions, told these things at these times.
+struct Actor(State);
+
+impl Actor {
+    fn new() -> Actor {
+        let mut actor = Actor(State::EMPTY);
+        actor.told(0, spawn(7, 1, 1));
+        actor.told(0, calm(7, true));
+        actor
+    }
+
+    fn told(&mut self, now: u32, command: Command) -> Stepped {
+        command.values().map(|value| self.0.step(everybody(), now, place(0), value)).last().unwrap()
+    }
+
+    /// The slot of the clip that he plays at each of these times, and when it began.
+    fn plays<const N: usize>(&self, at: [u32; N]) -> [Option<(u8, u32)>; N] {
+        at.map(|now| {
+            let playing = through_the_world(&self.0).motion(everybody(), place(7), now)?;
+            assert_eq!(playing.during, During::Stands);
+            Some((playing.clip.get(), playing.since))
+        })
+    }
+}
+
 #[test]
-fn a_sign_is_made_once_and_ends_by_itself_or_with_the_life() {
-    let mut state = State::EMPTY;
-    let mut at = |now: u32, command: Command| command.values().map(|value| state.step(everybody(), now, place(0), value)).last();
-    assert_eq!(at(100, sign(7, Sign::Halt)), Some(Stepped::Fault(Fault::NoLife)));
-    at(100, spawn(7, 1, 1));
-    at(1_000, sign(7, Sign::Halt));
-    at(1_200, sign(7, Sign::Halt));
-    let made = |state: &State, now| state.sign(place(7), now);
-    assert_eq!(made(&state, 1_000 + 1_499), Some(Sign::Halt));
-    assert_eq!(made(&state, 1_000 + 1_500), None, "one that came again does not begin anew");
-    let mut at = |now: u32, command: Command| command.values().map(|value| state.step(everybody(), now, place(0), value)).last();
-    at(3_000, sign(7, Sign::Come));
-    at(3_100, sign(7, Sign::Halt));
-    assert_eq!(made(&through_the_world(&state), 4_550), Some(Sign::Halt), "the newer one");
-    state.died(place(7));
-    assert_eq!(made(&state, 3_200), None);
+fn a_motion_is_played_once_and_ends_by_itself_or_with_the_next() {
+    let mut man = Actor::new();
+    man.told(1_000, motion(7, ONCE));
+    man.told(1_200, motion(7, ONCE));
+    assert_eq!(man.plays([999, 1_000, 2_499, 2_500]), [None, Some((0, 1_000)), Some((0, 1_000)), None], "told again he goes on");
+    man.told(2_500, motion(7, ONCE));
+    assert_eq!(man.plays([2_600]), [Some((0, 2_500))], "it was over");
+    man.told(2_700, motion(7, HELD));
+    assert_eq!(man.plays([2_700]), [Some((1, 2_700))]);
+    man.told(2_800, motion(7, ONCE));
+    man.told(2_900, motion(7, None));
+    assert_eq!(man.plays([2_899, 2_900]), [None; 2]);
+}
+
+#[test]
+fn a_motion_is_held_until_it_is_ended() {
+    let mut man = Actor::new();
+    man.told(1_000, motion(7, HELD));
+    let into_it = [Some((1, 1_000)), Some((2, 2_000)), Some((2, 2_000))];
+    assert_eq!(man.plays([1_999, 2_000, 90_000]), into_it);
+    man.told(90_000, motion(7, HELD));
+    assert_eq!(man.plays([90_000]), [Some((2, 2_000))]);
+    man.told(91_000, motion(7, None));
+    man.told(91_100, motion(7, None));
+    assert_eq!(man.plays([91_000, 91_799, 91_800]), [Some((3, 91_000)), Some((3, 91_000)), None]);
+}
+
+#[test]
+fn only_a_calm_man_plays_a_motion_that_the_match_has() {
+    let mut man = Actor::new();
+    assert_eq!(man.told(100, motion(8, ONCE)), Stepped::Fault(Fault::NoLife));
+    man.told(100, motion(7, HELD));
+    assert_eq!(man.told(150, motion(7, MotionRow::new(2))), Stepped::Fault(Fault::NoMotion));
+    assert_eq!(man.plays([200]), [Some((1, 100))]);
+    let calm_no_more = |man: &mut Actor| man.told(300, calm(7, false));
+    let dies = |man: &mut Actor| {
+        man.0.died(place(7));
+        Stepped::Done(calm(7, false))
+    };
+    for ends in [calm_no_more as fn(&mut Actor) -> Stepped, dies] {
+        let mut man = Actor(man.0);
+        ends(&mut man);
+        assert_eq!(man.plays([400]), [None]);
+        assert_eq!(man.told(500, motion(7, ONCE)), Stepped::Fault(Fault::NotCalm));
+        man.told(500, calm(7, true));
+        assert_eq!(man.plays([600]), [None], "it does not come back");
+    }
+}
+
+#[test]
+fn a_motion_that_got_lost_is_known_and_told_late() {
+    let mut man = Actor::new();
+    assert!(!man.0.has(motion(7, HELD)) && man.0.has(motion(7, None)));
+    man.told(100, motion(7, HELD));
+    assert!(man.0.has(motion(7, HELD)) && !man.0.has(motion(7, None)) && !man.0.has(motion(7, ONCE)));
+    man.told(200, motion(7, None));
+    assert!(man.0.has(motion(7, None)) && !man.0.has(motion(7, HELD)));
+    man.0.entered(place(7));
+    man.0.died(place(7));
+    assert!(man.0.has(motion(7, HELD)) && man.0.has(motion(7, None)), "to a dead man it does not matter");
 }
 
 #[test]
@@ -683,7 +761,7 @@ fn a_state_has_one_writing() {
     for value in spawn(2, 700, 40).values().take(2) {
         state.step(everybody(), 0, place(3), value);
     }
-    for command in [sign(1, Sign::Halt), Command::BeginSound(sound(2))] {
+    for command in [calm(1, true), motion(1, ONCE), Command::BeginSound(sound(2))] {
         command.values().for_each(|value| {
             state.step(everybody(), 5_000, place(0), value);
         });
