@@ -145,6 +145,10 @@ impl Observer {
             let character = someone.character?;
             Some((character.name.clone(), friends(man)?))
         });
+        let threatened_men = named().filter_map(|(man, someone)| {
+            let is_one = places.place_of(man).is_some_and(|place| threatened.contains(&place));
+            someone.character.filter(|_| is_one).map(|character| character.name.clone())
+        });
         let characters = named().filter_map(|(man, someone)| {
             let name = someone.character?.name.clone();
             let is_there = men[man].presence == Presence::Alive;
@@ -207,6 +211,7 @@ impl Observer {
             watches,
             groups_call,
             threatened: threatened.clone(),
+            threatened_men: threatened_men.collect(),
             counted_on: (0..cast.len()).map(counts_on).collect(),
             places,
             things,
@@ -254,6 +259,7 @@ pub struct Look<'m> {
     /// The groups of which a man has just told of a player that he saw him, a name for each who told.
     groups_call: Vec<Happening>,
     threatened: BTreeSet<usize>,
+    threatened_men: BTreeSet<Name>,
     places: &'m MenInPlaces,
     things: &'m Things,
     done: Vec<Does>,
@@ -285,6 +291,7 @@ impl Look<'_> {
                 friends: self.friends.clone(),
                 groups_call: self.groups_call.clone(),
                 threatened: self.threatened.clone(),
+                threatened_men: self.threatened_men.clone(),
                 things: self.things.clone(),
                 is_clear,
             },

@@ -48,6 +48,8 @@ pub struct Sight<'a> {
     pub characters: BTreeMap<Name, Position>,
     /// Those of the story's characters who go with the players.
     pub friends: BTreeMap<Name, Friend>,
+    /// Those of the story's characters who are themselves among the bodies that a fight threatens ([`Sight::threatened`]).
+    pub threatened_men: BTreeSet<Name>,
     /// What men have just called out for their groups: that one saw a player, misses a mate or found one dead. One for
     /// each man who called.
     pub groups_call: Vec<Happening>,
@@ -175,7 +177,6 @@ impl Watch {
     pub fn look(&mut self, sight: &Sight, run: &Run, world: &dyn World) -> Seen {
         let map = &run.mission().map;
         let uses = run.uses(sight.at, world);
-        let friends = friends(sight, &uses);
         let mut seen = Seen::default();
         let happened = &mut seen.happened;
         seen.fates = self.fates(sight).collect();
@@ -201,6 +202,7 @@ impl Watch {
                 what: Happening::Enter(area),
             }));
             let his_uses = open_to(&uses, *place, sight);
+            let friends = friends(sight, &his_uses);
             let looks_at = player.looks_at(spots(&his_uses, &friends), sight, run.mission());
             mending.retain(|spot, holder| holder != place || looks_at == Some(spot));
             let looks_at = looks_at.filter(|spot| mending.get(*spot).is_none_or(|holder| holder == place));
@@ -363,9 +365,9 @@ impl Before {
 /// For each living player what he could do with the key now, if he looks at something of the kind.
 pub fn offered<'a>(sight: &Sight, run: &'a Run, world: &dyn World) -> BTreeMap<usize, Offer<'a>> {
     let uses = run.uses(sight.at, world);
-    let friends = friends(sight, &uses);
     let before = |place: usize, player: &Player| {
         let his_uses = open_to(&uses, place, sight);
+        let friends = friends(sight, &his_uses);
         let spot = player.looks_at(spots(&his_uses, &friends), sight, run.mission())?;
         if let Some(&one) = his_uses.iter().find(|one| one.spot == spot) {
             return Some(Offer::Use(one));
@@ -379,8 +381,18 @@ pub fn offered<'a>(sight: &Sight, run: &'a Run, world: &dyn World) -> BTreeMap<u
 
 /// Those of these uses that the player at this place could do now.
 fn open_to<'a>(uses: &[Use<'a>], place: usize, sight: &Sight) -> Vec<Use<'a>> {
-    let his = uses.iter().filter(|one| one.is_open_to(place, &sight.things));
+    let his = uses.iter().filter(|one| one.is_open_to(place, &sight.things) && !is_held_off(one, place, sight));
     his.copied().collect()
+}
+
+/// In a fight near him no talk is offered at a friend who takes a player's word, so that the key is for the word.
+fn is_held_off(one: &Use, place: usize, sight: &Sight) -> bool {
+    let Spot::Character(name) = one.spot else {
+        return false;
+    };
+    let takes_a_word = sight.friends.get(name).is_some_and(|friend| friend.offers.is_some());
+    let is_in_a_fight = sight.threatened.contains(&place) || sight.threatened_men.contains(name);
+    one.opens_talk && takes_a_word && is_in_a_fight
 }
 
 /// The friends at whom the key is a player's word: no rule waits for a use at them.

@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 
-use mission::story::{Event, Happening};
+use mission::story::{Deed, Event, Happening, Step};
 use mission::{Drawn, Name, Seconds, Spot, Text};
 
 use super::{Run, World, live};
@@ -15,6 +15,8 @@ pub struct Use<'a> {
     /// None: as long as every use takes.
     pub hold: Option<Seconds>,
     pub does: Does<'a>,
+    /// A rule that waits for it opens a talk.
+    pub opens_talk: bool,
 }
 
 /// What comes of a use.
@@ -79,26 +81,26 @@ impl Run {
             let Event::Happening(Happening::Use { spot, hold }) = &live.rule.on else {
                 continue;
             };
-            let is_known = uses.iter().any(|one| (one.spot, one.hold) == (spot, *hold));
-            if !is_known && asked.may_fire(&live, at) {
-                uses.push(Use {
-                    spot,
-                    hold: *hold,
-                    does: Does::Fires(live.rule.prompt.as_ref()),
-                });
+            if !asked.may_fire(&live, at) {
+                continue;
+            }
+            let opens_talk = opens_talk(&live.rule.steps);
+            match uses.iter_mut().find(|one| (one.spot, one.hold) == (spot, *hold)) {
+                Some(known) => known.opens_talk |= opens_talk,
+                None => uses.push(Use { spot, hold: *hold, does: Does::Fires(live.rule.prompt.as_ref()), opens_talk }),
             }
         }
         for (name, spot) in &self.mended_at {
             let (target, left) = (&self.mission.targets[name], self.state.lives[name]);
             if left > 0 && left < target.lives {
-                uses.push(Use { spot, hold: target.mend, does: Does::Mends(name) });
+                uses.push(Use { spot, hold: target.mend, does: Does::Mends(name), opens_talk: false });
             }
         }
         for thing in &self.players_things {
             let hold = Some(thing.hold);
-            uses.push(Use { spot: &thing.lies, hold, does: Does::TakesUp(&thing.name) });
+            uses.push(Use { spot: &thing.lies, hold, does: Does::TakesUp(&thing.name), opens_talk: false });
             if let Some(delivery) = &thing.delivery {
-                uses.push(Use { spot: delivery, hold, does: Does::PutsDown(&thing.name) });
+                uses.push(Use { spot: delivery, hold, does: Does::PutsDown(&thing.name), opens_talk: false });
             }
         }
         // A stash offers itself until it is found, whatever the stage.
@@ -106,9 +108,15 @@ impl Run {
             let Spot::Thing(name) = spot else { continue };
             if !self.state.found.contains(name) {
                 let hold = Some(self.mission.stashes[name].seconds);
-                uses.push(Use { spot, hold, does: Does::Fires(None) });
+                uses.push(Use { spot, hold, does: Does::Fires(None), opens_talk: false });
             }
         }
         uses
     }
+}
+
+fn opens_talk(steps: &[Step]) -> bool {
+    let mut opens = false;
+    Step::walk(steps, &mut |step| opens |= matches!(step, Step::Deed(Deed::Talk(_))));
+    opens
 }
