@@ -95,7 +95,8 @@ impl Core<'_> {
         let Some(room) = self.invites_into(who.account_id) else {
             return Vec::new();
         };
-        let mut asked: Vec<u32> = who.account.locked().friends.clone();
+        let account = self.store.account(who.account_id);
+        let mut asked = account.map(|account| account.locked().friends.clone()).unwrap_or_default();
         asked.extend(self.store.squads().mate_of(who.account_id));
         asked.sort_unstable();
         asked.dedup();

@@ -277,7 +277,7 @@ package survarium.rooms
 
         // The table's columns (name, map and mode, size, players, level, state) as shares of its
         // width: each as wide as its texts are in every language, the name the rest (cut to it).
-        private static const COLS:Array = [0, 0.163, 0.475, 0.641, 0.774, 0.859, 1];
+        private static const COLS:Array = [0, 0.205, 0.475, 0.641, 0.774, 0.859, 1];
 
         private static function columnX(c:int, w:Number):Number
         {

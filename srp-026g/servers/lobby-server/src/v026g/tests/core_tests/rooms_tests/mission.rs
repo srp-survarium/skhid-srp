@@ -6,6 +6,7 @@ use ::mission::{Humans, Language, Mission, Name, Seconds, Text};
 use session::v026g::match_kind::{MatchKind, MissionLevel};
 use survarium::v026g::dictionary::Dictionary;
 use survarium::v026g::lobby::rooms::{PoolPick, PrivateKind, RoomCreate};
+use survarium::v026g::lobby::ChatMuteMode;
 use survarium::v026g::lobby::rooms::{
     ROOM_ACCEPT_BASE, ROOM_DECLINE_BASE, ROOM_INVITEES, ROOM_LEVEL_BASE, ROOM_MOVE_BASE, move_start,
 };
@@ -319,7 +320,7 @@ fn an_invited_friend_comes_into_a_missions_room_past_its_pin() {
     let [alice_id, bob_id, carol_id, dave_id] = [alice, bob, carol, dave].map(|index| world.ids[index].0);
     // Carol is no friend of hers, and Dave ignores her.
     world.core.store.account(alice_id).expect("an account").locked().friends = vec![bob_id, dave_id];
-    world.core.store.account(dave_id).expect("an account").locked().ignored = vec![alice_id];
+    world.core.store.account(dave_id).expect("an account").locked().ignored.set(alice_id, Some(ChatMuteMode::Hidden));
     let bobs = |invited: u8| vec!["S1;H;1".to_owned(), format!("H;{bob_id};{invited};Bob")];
     assert_eq!(rows(&mut world, alice, ROOM_INVITEES, 1), bobs(0));
 
