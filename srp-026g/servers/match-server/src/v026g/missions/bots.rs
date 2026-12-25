@@ -36,8 +36,12 @@ pub(crate) fn scopes(cast: &Cast, places: &MenInPlaces, sides: &[Side]) -> Vec<S
 /// Whose knowledge the men of this group share.
 pub(crate) fn scope_of(cast: &Cast, group: &Name) -> Scope {
     let number = cast.groups.keys().position(|name| name == group).and_then(|number| u8::try_from(number).ok());
-    let side = mission_rule::Side::new(cast.side_number(&cast.groups[group].side)).expect("a mission has no more sides than its rule");
-    Scope::of(Side::of_party(side), Part::Group(number.expect("one of the cast's groups, and they are few")))
+    Scope::of(side_of(cast, &cast.groups[group].side), Part::Group(number.expect("one of the cast's groups, and they are few")))
+}
+
+/// The bots' side of the mission's side of this name.
+pub(crate) fn side_of(cast: &Cast, name: &Name) -> Side {
+    Side::of_party(mission_rule::Side::new(cast.side_number(name)).expect("a mission has no more sides than its rule"))
 }
 
 /// Every group of which somebody is in the match, now or later.

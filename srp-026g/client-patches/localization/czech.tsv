@@ -4498,6 +4498,11 @@ st_srp_hud_note_have	Máte
 st_srp_hud_note_hold_tab	Podržte Tab a přečtěte si ho
 st_srp_hud_note_page	Strana
 st_srp_hud_note_task	Úkol
+st_srp_hud_own_fire_mate	%1$s padl palbou hráče %2$s.
+st_srp_hud_own_fire_out	%2$s vypadává z mise, protože podruhé střílel do vlastních.
+st_srp_hud_own_fire_you	Vaše palba zabila: %1$s. Poprvé se to bere jako nehoda. Uděláte-li to znovu úmyslně, vypadáte z mise bez odměny.
+st_srp_hud_own_thing_mate	Zničeno palbou hráče %2$s: %1$s.
+st_srp_hud_own_thing_you	Vaše palba zničila: %1$s. Poprvé se to bere jako nehoda. Uděláte-li to znovu úmyslně, vypadáte z mise bez odměny.
 st_srp_hud_perf_cpu	CPU: vykreslování %1$s%, hra %2$s%
 st_srp_hud_perf_frame	%1$s FPS, %2$s ms, nejhorší snímek %3$s ms
 st_srp_hud_perf_gpu	Čekání: GPU %1$s%, Present %2$s%

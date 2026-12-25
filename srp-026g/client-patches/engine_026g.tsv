@@ -656,3 +656,4 @@ engine_trap_set_transform	0x3049c0	ESP+4:trap ESP+8:transform	void engine_trap_s
 engine_trap_lie	0x306030	ECX:point EDI:normal ESI:output ESP+4:facing	float *engine_trap_lie(const float *point, const float *normal, float *output, const float *facing)	thunk	
 engine_register_clip_list	0x3388a0	EDI:set ESP+4:registry	void engine_register_clip_list(struct locomotion_clips *set, struct animations_registry *registry)	thunk
 engine_release_clip_list	0x011540	ECX:pointer	void engine_release_clip_list(struct locomotion_clips **pointer)	thunk
+engine_broadphase_set_box	0x094c00	ECX:broadphase ESP+4:proxy ESP+8:aabbMin ESP+12:aabbMax ESP+16:dispatcher	void engine_broadphase_set_box(struct bt_axis_sweep *broadphase, struct bt_broadphase_proxy *handle, const float *low, const float *high, struct bt_dispatcher *dispatcher)	thiscall	

@@ -1075,6 +1075,7 @@ fn shown(checked: &world_validation::Checked) -> Vec<Shown> {
                     yaw: motion.rotation_y,
                     speed: motion.damage.as_ref().map(|damage| damage.linear_horizontal_speed),
                     life: motion.inserted_time_ms,
+                    health: motion.damage.as_ref().and_then(|damage| crate::v026g::bots::lethal_pool(&damage.part_health)).unwrap_or(1.0),
                     medkit: has_medkit(&world.supplies),
                 })
             }),
@@ -1222,7 +1223,13 @@ impl Game {
             range.world(snapshot.time, &shown(checked));
         }
         if let (Some(people), Some(rules)) = (self.own.people_mut(), &decoded.rules) {
-            people.world(snapshot.time, shown(checked), rules, &checked.armed_traps);
+            let shown = shown(checked);
+            // Before the world is the newest: where a dead friend fell stands in the one before.
+            let fire = people.own_fire(&shown, rules);
+            people.world(snapshot.time, shown, rules, &checked.armed_traps);
+            if let Some(fire) = fire {
+                self.hear_own_fire(&fire);
+            }
         }
         let Some(walkers) = self.walkers.as_mut() else {
             return;

@@ -13,7 +13,7 @@ use catch_battery_rule::{Field, Value};
 use ::mission_rule::{PLACES, Place};
 
 use crate::mission_rule;
-use crate::vostok::artefact_hunt::{RuleQuery, RuleReader, RuleWriter};
+use crate::vostok::artefact_hunt::{HuntWorld, RuleQuery, RuleReader, RuleWriter};
 use crate::vostok::arms_race::Ask;
 use crate::vostok::catch_battery::{self as native, CatchWorld, CtbCook, CtbRule, RuleKey};
 use crate::vostok::log::{self, Piece::{Dec, Text}};
@@ -189,6 +189,12 @@ fn refused(what: &'static str) -> ! {
 }
 
 // ---- the tick ------------------------------------------------------------------
+
+/// Where the carried thing lies in `world`, if the match has one and nobody has it.
+pub fn lies_at(thread: &Thread, world: &HuntWorld<'_>) -> Option<[f32; 3]> {
+    let rule = RULE.with(thread, |kept| *kept)?;
+    engine::lies_in(world, rule)
+}
 
 /// The one who lives at `place`, if he is in the match.
 fn player<'t>(world: &CatchWorld<'t>, place: Place) -> Option<Player<'t>> {

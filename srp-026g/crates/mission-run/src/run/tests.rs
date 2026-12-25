@@ -967,6 +967,52 @@ fn a_targets_lives_go_and_come_back_and_the_last_destroys_it_for_good() {
     assert_eq!((left(&play), play.fact("mends"), play.fact("gone")), (0, 1, 1));
 }
 
+/// Fire takes a life for each equal share of the points, however they come; what is short of one stays, also through a
+/// mending, and a checkpoint keeps it.
+#[test]
+fn the_points_of_fire_take_a_life_for_each_full_share_and_the_rest_stays() {
+    let ring = "
+    on destroyed=bell {
+        win
+    }";
+    let bell = Bell {
+        things: "target bell at=\"tree\" title=\"The bell\" lives=3 hurt-by=both life=900 mend=5",
+        stages: &[("ring", ring)],
+        ..Bell::default()
+    };
+    let mut play = Play::of(&bell);
+    let bell = name("bell");
+    let left = |play: &Play| play.run.state().lives[&name("bell")];
+    assert_eq!(play.run.take_fire(&bell, 299), 0);
+    assert_eq!(play.run.take_fire(&bell, 1), 1);
+    play.happens(Duration::from_secs(1), Happening::Damaged(bell.clone()));
+    assert_eq!(left(&play), 2);
+    assert_eq!(play.run.take_fire(&bell, 200), 0);
+    let kept = play.run.state().as_kept(Duration::from_secs(2), None);
+    play.happens(Duration::from_secs(3), Happening::Mended(bell.clone()));
+    assert_eq!(left(&play), 3);
+    assert_eq!(play.run.take_fire(&bell, 100), 1, "what was short of a life stayed through the mending");
+    // Back to the checkpoint: the 200 points are there again, and no more.
+    play.run.put_back(kept);
+    assert_eq!(play.run.take_fire(&bell, 99), 0);
+    assert_eq!(play.run.take_fire(&bell, 1), 1);
+    assert_eq!(play.run.take_fire(&bell, 5_000), 2, "never more lives than are left");
+}
+
+#[test]
+fn no_fire_takes_a_life_of_what_only_work_hurts() {
+    let ring = "
+    on destroyed=bell {
+        win
+    }";
+    let bell = Bell {
+        things: "target bell at=\"tree\" title=\"The bell\" lives=2",
+        stages: &[("ring", ring)],
+        ..Bell::default()
+    };
+    assert_eq!(Play::of(&bell).run.take_fire(&name("bell"), 60_000), 0);
+}
+
 /// A mission of these stages with this many restarts, played by two players who both stand.
 fn restartable(restarts: i64, facts: &str, stages: &[(&str, &str)]) -> Play {
     let bell = Bell {
@@ -1065,6 +1111,36 @@ fn a_needed_characters_death_goes_back_while_a_restart_is_left() {
         assert_eq!(play.round.restart, goes_back.then(|| lost.clone()));
         assert_eq!(play.run.state().end, (!goes_back).then_some(End::Lost(lost)));
     }
+}
+
+#[test]
+fn the_restart_for_a_death_that_put_a_player_out_is_given_and_not_counted_once() {
+    let ring = "
+    on enter=bank {
+        win
+    }";
+    let why = text("The baker is dead.");
+    let mut mission = Bell { stages: &[("ring", ring)], ..Bell::default() }.compiled();
+    mission.head.restarts = 0;
+    let villagers = mission.cast.groups.get_mut(&name("villagers")).unwrap();
+    let People::Character(baker) = &mut villagers.people[0] else {
+        panic!("the baker is the first of them");
+    };
+    baker.needed = Some(DeadEnd::Restart(why.clone()));
+    let mut play = Play::begin(mission);
+    let kept = play.round.checkpoint.take().expect("the start").kept;
+    let lost = Loss::Told(why);
+    play.run.pardon(name("baker"));
+    play.world.dead.push(name("baker"));
+    play.wait_until(1);
+    assert_eq!((play.round.restart.take(), &play.run.state().end), (Some(lost.clone()), &None));
+
+    play.run.put_back(kept);
+    assert_eq!(play.run.state().restarts_used, 0);
+    play.run.pardon(name("baker"));
+    play.world.dead.push(name("baker"));
+    play.wait_until(2);
+    assert_eq!(play.run.state().end, Some(End::Lost(lost)));
 }
 
 #[test]

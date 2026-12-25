@@ -35,6 +35,7 @@ fn map() -> Map {
     Map {
         project: String::new(),
         points: points.into(),
+        leaves: Vec::new(),
         respawn_groups: BTreeMap::new(),
         crates: BTreeMap::new(),
         cameras: BTreeMap::new(),
