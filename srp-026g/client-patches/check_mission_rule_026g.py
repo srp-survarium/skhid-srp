@@ -1077,7 +1077,8 @@ def a_late_line_names_the_men_of_the_death(exe):
     guard, carrier, ambusher = (name.decode() for name in NAMES_OF)
     friend_fell, enemy_fell = game.dies_of(1, 2, 1), game.dies_of(2, 1, 2)
     alone, by_the_player = game.dies_of(2, 0xFF, 3), game.dies_of(2, 0, 4)
-    on_time = game.line(friend_fell, 1, 2, viewer=0)
+    # another event of such a death, told at once; the feed shows a death once (patch 281), so it is not told again
+    on_time = game.line(game.dies_of(1, 2, 6), 1, 2, viewer=0)
     assert on_time == (carrier, 1, guard, 0), on_time
 
     lives_until(game, run, 500 + TICK_MS, 1100)   # place 2 is the ambusher's now
