@@ -8,12 +8,9 @@ use mission::Mission;
 use crate::files::{FileFault, Sources};
 use crate::rules::Breach;
 use crate::{
-    GameData, ambush, cast, encounter, map, remarks, rules, shared, story, talk, things, translations,
-    trial,
+    GameData, ambush, cast, cutscene, encounter, map, remarks, rules, scene, shared, story, talk, things,
+    translations, trial,
 };
-
-/// The kinds of file whose lines are not compiled yet.
-const NOT_YET: [&str; 1] = ["scene-file"];
 
 /// A mission that breaks a rule is not compiled. In one that keeps them all, what the language has and nothing
 /// plays yet is told, each form where it stands.
@@ -43,6 +40,8 @@ pub fn compile(sources: &Sources, game: &dyn GameData) -> Result<Mission, Vec<Fi
         chapters,
         tracks: story::tracks(&mut definitions),
         talks: talk::read(&mut definitions),
+        scenes: scene::read(&mut definitions),
+        cutscenes: cutscene::read(&mut definitions),
         remarks: remarks::read(&mut definitions),
         encounters: encounter::read(&mut definitions),
         ambushes: ambush::read(&mut definitions),
@@ -50,14 +49,11 @@ pub fn compile(sources: &Sources, game: &dyn GameData) -> Result<Mission, Vec<Fi
         translations: translations::read(&mut definitions),
     };
     mission.number_waves();
-    for block in NOT_YET {
-        definitions.files(block, |reader, lines| {
-            for line in lines.every().filter(|line| line.word() != "format") {
-                reader.not_yet(line);
-            }
-        });
-    }
     definitions.finish()?;
+    let overlong = rules::lengths(sources, &mission);
+    if !overlong.is_empty() {
+        return Err(overlong);
+    }
     let breaches = rules::of_the_compiled(sources, &mission);
     if !breaches.is_empty() {
         return Err(breaches);

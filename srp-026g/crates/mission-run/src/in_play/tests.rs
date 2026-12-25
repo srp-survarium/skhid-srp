@@ -32,6 +32,10 @@ impl Around for Nobody {
         None
     }
 
+    fn is_foe_alarmed_within(&self, _: Position, _: f64) -> bool {
+        false
+    }
+
     fn away(&self, _: usize, _: Position) -> Option<f64> {
         None
     }
@@ -112,6 +116,7 @@ fn with_done<T>(at: Duration, east: f64, presses: &[Press], done: &[Does], does:
         around: &Nobody,
         done,
         wrecked: &[],
+        held_for: Duration::ZERO,
         at_work: &[],
     })
 }
@@ -137,7 +142,7 @@ fn with_baker<T>(at: Duration, does: impl FnOnce(&Scene) -> T) -> T {
             threatened_men: Default::default(),
             is_clear: scene.sight.is_clear,
         };
-        does(&Scene { sight, world: scene.world, around: scene.around, done: &[], wrecked: &[], at_work: &[] })
+        does(&Scene { sight, world: scene.world, around: scene.around, done: &[], wrecked: &[], at_work: &[], held_for: scene.held_for })
     })
 }
 
@@ -151,6 +156,10 @@ impl Around for Baker {
 
     fn distance(&self, _: usize, _: &Name) -> Option<f64> {
         Some(300.0)
+    }
+
+    fn is_foe_alarmed_within(&self, _: Position, _: f64) -> bool {
+        false
     }
 
     fn away(&self, _: usize, _: Position) -> Option<f64> {

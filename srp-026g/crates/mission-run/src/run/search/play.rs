@@ -44,6 +44,8 @@ pub(super) struct Going {
     /// Of the questions and the talks, those of which something asks.
     asked: BTreeSet<Name>,
     talked: BTreeSet<Name>,
+    /// The scenes that were played: a move takes each to its end.
+    over: BTreeSet<Played>,
     /// What each asked choice was answered with.
     answers: BTreeMap<Name, Name>,
     /// Of what the squad has found, that of which something asks.
@@ -186,8 +188,8 @@ impl Search {
                 continue;
             }
             let one = match &rule.on {
-                // A talk's end comes with its last pick.
-                Event::Happening(Happening::Done(Played::Talk(_))) => continue,
+                // A talk's end comes with its last pick, and a scene is played to its end as it begins.
+                Event::Happening(Happening::Done(Played::Talk(_) | Played::Scene(_))) => continue,
                 // A target is damaged and mended whether or not a rule waits for it, and the story destroys it itself.
                 Event::Happening(Happening::Damaged(_) | Happening::Mended(_) | Happening::Destroyed(_)) => continue,
                 // What is found is found by taking it, above.
@@ -269,6 +271,9 @@ fn restored(going: &Going, one: &Move) -> (State, Duration) {
         unlocked: BTreeSet::new(),
         asked: going.asked.clone(),
         talked: going.talked.clone(),
+        begun: going.over.clone(),
+        over: going.over.clone(),
+        parts: BTreeMap::new(),
         answers: going.answers.clone(),
         // A round that goes back to a checkpoint ends the way ([`Playing::sent_back`]).
         restarts_used: 0,
@@ -488,6 +493,7 @@ impl<'a> Playing<'a> {
             fired,
             asked: state.asked.iter().filter(|question| remembered.question(question)).cloned().collect(),
             talked: state.talked.iter().filter(|talk| remembered.talk(talk)).cloned().collect(),
+            over: state.over.clone(),
             answers: state.answers.clone(),
             open: self.open.clone(),
             dead: self.world.gone.dead.clone(),

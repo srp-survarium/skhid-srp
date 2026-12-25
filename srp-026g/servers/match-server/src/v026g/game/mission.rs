@@ -586,6 +586,12 @@ impl People {
         &self.men
     }
 
+    /// Who holds this post now and lives, by his number in the mission's list.
+    pub(super) fn holder(&self, post: &Name) -> Option<usize> {
+        let holder = self.standing.holders.values().find_map(|table| table.holder(post));
+        holder.filter(|&man| self.presence(man) == Presence::Alive)
+    }
+
     pub(super) fn presence(&self, man: usize) -> Presence {
         self.standing.bodies.presence(man)
     }

@@ -191,6 +191,11 @@ words! {
         Pause = "pause", Stop = "stop", Ignore = "ignore",
     }
 
+    /// Who reads the lines of a scene: the players near their speaker, or every player.
+    Audience in "audience" {
+        Near = "near", All = "all",
+    }
+
     /// How a man who knows the way walks it with the players; none of these: plainly, at their pace.
     How in "how" {
         Cover = "cover", Quiet = "quiet",
@@ -201,6 +206,16 @@ words! {
     /// help him, or he left while he was down.
     HumanEvent in "human-event" {
         Died = "died", Down = "down", Helped = "helped",
+    }
+
+    /// Where a shot's camera keeps by the man it goes with.
+    CamSide in "cam-side" {
+        Behind = "behind", Before = "before", Beside = "beside",
+    }
+
+    /// How a shot says it is cut to, where it asks for more than a direct cut.
+    Cut in "cut" {
+        Black = "black",
     }
 
     /// What the death of an actor does.

@@ -92,6 +92,10 @@ pub(super) struct Playing<'a> {
     changes: usize,
     /// How many tracks have begun in it.
     begun: usize,
+    /// What the step that is being taken is a part of, if that plays under its own name.
+    pub(super) within: Option<Played>,
+    /// The time at which that step is taken, by the clock that its sequence goes by.
+    pub(super) said_at: Duration,
 }
 
 /// Something that rules wait for and that comes at its own time. Of two at one moment the lesser one counts as the first.
@@ -116,6 +120,8 @@ impl<'a> Playing<'a> {
             round: Round::default(),
             changes: 0,
             begun: 0,
+            within: None,
+            said_at: Duration::ZERO,
         }
     }
 
@@ -394,7 +400,7 @@ impl<'a> Playing<'a> {
     }
 
     /// One event for these rules: each that may fire does its steps. Of two that lead somewhere the last one counts.
-    fn fire(&mut self, rules: Vec<LiveRule<'a>>, cause: Cause, at: Duration) -> Option<Turn<'a>> {
+    pub(super) fn fire(&mut self, rules: Vec<LiveRule<'a>>, cause: Cause, at: Duration) -> Option<Turn<'a>> {
         let mut turn = None;
         for live in rules {
             if !self.is_live(&live) || !self.asked().may_fire(&live, at) {
@@ -520,8 +526,13 @@ impl<'a> Playing<'a> {
                 return self.take_all(steps, of, at);
             }
             Step::Sequence(steps) => {
-                self.state.sequences.push(Sequence::new(steps, of, at));
+                let sequence = Sequence::new(steps, of, at).of_play(self.within.clone());
+                self.state.sequences.push(sequence);
             }
+            Step::Play(scene) => self.play_scene(scene, of, at),
+            Step::Show(cutscene) => self.show_cutscene(cutscene, of, at),
+            // Only a short scene's shots have steps beside theirs, and they run in its sequences.
+            Step::Beside { after: _, steps } => return self.take_all(steps, of, at),
             // Only a sequence waits; outside one there is nothing to wait with.
             Step::Wait(_) | Step::Ask(_) => {}
         }
@@ -629,7 +640,7 @@ impl<'a> Playing<'a> {
         };
         self.state.stage = stage.clone();
         self.state.moved = at;
-        self.forget(begins_anew);
+        self.forget(begins_anew, at);
         self.note(at, Noted::Stage(stage.clone()));
         if let Some(goal) = self.mission.goal_in(stage) {
             self.tick(&goal.objective, TaskVerb::Show, at);
@@ -667,16 +678,27 @@ impl<'a> Playing<'a> {
         };
         self.state.tracks.remove(place);
         let own = live::layer_of(self.mission, track);
-        self.forget(|layer| layer == own);
+        self.forget(|layer| layer == own, at);
         self.note(at, Noted::Track { track: track.clone(), to: OnOff::Off });
     }
 
-    /// Drops the clocks of these layers and what their rules have fired.
-    fn forget(&mut self, is_gone: impl Fn(Layer) -> bool) {
+    /// Drops the clocks of these layers and what their rules have fired, and cuts their sequences.
+    fn forget(&mut self, is_gone: impl Fn(Layer) -> bool, at: Duration) {
         self.state.clocks.retain(|_, clock| !is_gone(clock.of));
         self.state.fired.retain(|rule, _| !is_gone(rule.layer));
         self.state.held.retain(|rule| !is_gone(rule.layer));
-        self.state.sequences.retain(|sequence| !is_gone(sequence.of));
+        let sequences = std::mem::take(&mut self.state.sequences);
+        let (cut, kept): (Vec<_>, Vec<_>) = sequences.into_iter().partition(|one| is_gone(one.of));
+        self.state.sequences = kept;
+        let mut plays: Vec<_> = cut.iter().filter_map(Sequence::play).collect();
+        plays.sort_unstable();
+        plays.dedup();
+        for play in plays {
+            // The stage is changing as it is: a step that would change it says nothing here.
+            for step in self.cut_play(play) {
+                self.take(step, Layer::Stage, at);
+            }
+        }
         let ends: Vec<u16> = self.state.pressures.iter().filter(|(_, running)| is_gone(running.of)).map(|(&wave, _)| wave).collect();
         ends.into_iter().for_each(|wave| self.end_pressure(wave));
     }
@@ -755,6 +777,7 @@ impl<'a> Playing<'a> {
     fn is_still_so(&self, happening: &Happening) -> bool {
         match happening {
             Happening::Done(Played::Talk(talk)) => self.state.talked.contains(talk),
+            Happening::Done(played) => self.state.over.contains(played),
             Happening::Destroyed(target) => self.state.lives.get(target) == Some(&0),
             Happening::Killed(who) => self.world.number(&Reading::Killed(who.clone())) > 0.0,
             Happening::Found(thing) => self.state.found.contains(thing),
@@ -792,7 +815,7 @@ impl<'a> Playing<'a> {
         live::rules(self.mission, &self.state.stage, &self.state.tracks)
     }
 
-    fn rules_on(&self, event: &Event) -> Vec<LiveRule<'a>> {
+    pub(super) fn rules_on(&self, event: &Event) -> Vec<LiveRule<'a>> {
         self.rules().filter(|live| self.answers(&live.rule.on, event)).collect()
     }
 

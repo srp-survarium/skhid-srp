@@ -8,8 +8,8 @@ use mission::story::{Deed, Event, Happening, Step};
 use mission::talk::{Question, Talk};
 use mission::{Drawn, Name, Played};
 
-/// Every condition that can turn the story: of the rules, of the steps that rules and talks take, and of the questions of a
-/// talk.
+/// Every condition that can turn the story: of the rules, of the steps that rules, talks and scenes take, and of the
+/// questions of a talk.
 pub(super) fn conditions(mission: &Drawn) -> Vec<&Condition> {
     let mut conditions = Vec::new();
     for (_, rule) in mission.every_rule() {
@@ -33,6 +33,17 @@ pub(super) fn conditions(mission: &Drawn) -> Vec<&Condition> {
             of_steps(&answer.steps, &mut conditions);
         }
     }
+    for scene in mission.scenes.values() {
+        for steps in [&scene.steps, &scene.cleanup] {
+            of_steps(steps, &mut conditions);
+        }
+    }
+    for cutscene in mission.cutscenes.values() {
+        for shot in &cutscene.shots {
+            of_steps(&shot.steps, &mut conditions);
+        }
+        of_steps(&cutscene.captions_only, &mut conditions);
+    }
     conditions
 }
 
@@ -40,6 +51,9 @@ fn of_steps<'a>(steps: &'a [Step], conditions: &mut Vec<&'a Condition>) {
     Step::walk(steps, &mut |step| {
         if let Step::If { only_if, .. } = step {
             conditions.push(only_if);
+        }
+        if let Step::Sequence(steps) | Step::Beside { after: _, steps } = step {
+            of_steps(steps, conditions);
         }
     });
 }
@@ -55,7 +69,7 @@ pub(super) fn changes_the_story(steps: &[Step]) -> bool {
         Step::Deed(Deed::Spring(_) | Deed::Sound { .. } | Deed::Blast(_)) => false,
         // Which plan a group fights by is the match's to see: no rule asks.
         Step::Encounter(_) => false,
-        Step::Sequence(steps) => changes_the_story(steps),
+        Step::Sequence(steps) | Step::Beside { after: _, steps } => changes_the_story(steps),
         Step::Wait(_) => false,
         Step::If { only_if: _, then, otherwise } => changes_the_story(then) || changes_the_story(otherwise),
         Step::Goto(_)
@@ -74,6 +88,8 @@ pub(super) fn changes_the_story(steps: &[Step]) -> bool {
         | Step::Relation { .. }
         | Step::Checkpoint { .. }
         | Step::Track { .. }
+        | Step::Play(_)
+        | Step::Show(_)
         // The answer of a choice is kept.
         | Step::Ask(_)
         | Step::Deed(Deed::Talk(_) | Deed::EndFight | Deed::Bring { .. } | Deed::Dismiss(_)) => true,

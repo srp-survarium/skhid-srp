@@ -328,6 +328,15 @@ pub enum Step {
     Deed(Deed),
     /// Steps that run one after another beside the rule, some of them waiting: a `do`.
     Sequence(Vec<Step>),
+    /// A scene in the world begins, unless it was played before.
+    Play(Name),
+    /// A short scene with the camera begins, unless it was shown before.
+    Show(Name),
+    /// Steps that run beside those of a shot of a short scene, from a moment in it on.
+    Beside {
+        after: Seconds,
+        steps: Vec<Step>,
+    },
     /// So long before the next step of its sequence.
     Wait(Seconds),
     /// A choice that the players make: its sequence waits for it, and goes on with the steps of the answer.
@@ -697,7 +706,7 @@ impl Step {
                     Step::walk(then, each);
                     Step::walk(otherwise, each);
                 }
-                Step::Sequence(steps) => Step::walk(steps, each),
+                Step::Sequence(steps) | Step::Beside { steps, .. } => Step::walk(steps, each),
                 Step::Deed(Deed::Say { shares, .. }) => {
                     for share in shares {
                         Step::walk(&share.steps, each);
@@ -722,7 +731,7 @@ impl Step {
                     Step::walk_mut(then, each);
                     Step::walk_mut(otherwise, each);
                 }
-                Step::Sequence(steps) => Step::walk_mut(steps, each),
+                Step::Sequence(steps) | Step::Beside { steps, .. } => Step::walk_mut(steps, each),
                 Step::Deed(Deed::Say { shares, .. }) => {
                     for share in shares {
                         Step::walk_mut(&mut share.steps, each);
@@ -774,6 +783,9 @@ impl Asks for Step {
                 otherwise.asks(each);
             }
             Step::Sequence(steps) => steps.asks(each),
+            Step::Play(scene) => each(NameKind::Scene, scene),
+            Step::Show(cutscene) => each(NameKind::Cutscene, cutscene),
+            Step::Beside { after: _, steps } => steps.asks(each),
             Step::Ask(ask) => ask.asks(each),
             Step::Win | Step::Timer { .. } | Step::Cancel(_) | Step::Wait(_) => {}
         }

@@ -59,6 +59,10 @@ pub(crate) enum Unfit {
     NotYet(String),
     /// An order of so many lines, in place of one.
     Orders(usize),
+    /// A shot whose camera is told no way, or two.
+    ShotWay,
+    /// A shot on camera points that says nothing to look at, or a close one that does.
+    ShotLook,
     /// "at=" on a line that has no gesture to point with.
     PointsWithoutGesture,
     /// Steps at a share of the time of a brief's line, which has none: its reader pages it.
@@ -184,6 +188,12 @@ impl fmt::Display for Unfit {
             Unfit::NotYet(form) => {
                 write!(f, "'{form}' cannot be compiled yet: nothing plays it")
             }
+            Unfit::ShotWay => f.write_str(
+                "a shot's camera goes one way: from= (with or without to=), along=, with= or close=",
+            ),
+            Unfit::ShotLook => f.write_str(
+                "a shot on camera points says look-at=, and a close shot looks at its man and says none",
+            ),
             Unfit::Orders(orders) => write!(f, "an order is one line, this one has {orders}"),
             Unfit::PointsWithoutGesture => write!(f, "at= names what a pointing arm points at: the line needs gesture="),
             Unfit::ShareInBrief => write!(f, "a brief's line waits for its reader: at-share belongs to a line that is timed"),

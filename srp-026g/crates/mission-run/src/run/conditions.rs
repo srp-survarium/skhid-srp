@@ -28,6 +28,9 @@ pub trait World {
 
     fn relation(&self, sides: &[Name; 2]) -> Relation;
 
+    /// Who holds this post now, by his place among the mission's people; None: nobody.
+    fn holder(&self, post: &Name) -> Option<usize>;
+
     /// Whether what this happening leaves is so. Asked only of one that lasts ([`mission::story::Event::lasts`]).
     fn is_so(&self, happening: &Happening) -> bool;
 

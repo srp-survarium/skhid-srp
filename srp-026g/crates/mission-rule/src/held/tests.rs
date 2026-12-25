@@ -130,3 +130,18 @@ fn one_who_falls_while_held_has_all_his_time_after() {
     send(&mut state, 9_000, Command::GoOn);
     assert_eq!(state.stance(place(PLAYER)), Stance::Down { since: 9_000, help: None });
 }
+
+#[test]
+fn a_guarded_body_is_spared_until_no_body_is_guarded_or_the_run_begins_anew() {
+    let mut state = State::EMPTY;
+    let guard = Command::Guard([place(BODY)].into_iter().collect());
+    send(&mut state, 1_000, guard);
+    assert_eq!((state.spares(place(BODY)), state.spares(place(MATE)), state.harmless()), (true, false, false));
+    assert!(state.has(guard) && !state.has(Command::Guard(crate::Places::NONE)));
+    assert_eq!(State::decode(crate::Layout::NOW, &state.encode()), Some(state));
+    send(&mut state, 2_000, Command::Guard(crate::Places::NONE));
+    assert!(!state.spares(place(BODY)));
+    send(&mut state, 3_000, guard);
+    send(&mut state, 4_000, Command::Restart { nth: 1, from: PointRow::new(0).unwrap() });
+    assert!(!state.spares(place(BODY)));
+}

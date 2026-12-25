@@ -33,6 +33,7 @@ mod choice_tests;
 mod track_tests;
 mod conditions;
 mod live;
+mod played;
 mod looks;
 mod plans;
 mod pressure;
@@ -41,7 +42,13 @@ mod round;
 mod search;
 #[cfg(test)]
 mod sequence_tests;
+#[cfg(test)]
+mod played_tests;
 mod sequences;
+mod shown;
+pub use shown::Camera;
+#[cfg(test)]
+mod shown_tests;
 mod sight;
 mod state;
 #[cfg(test)]
@@ -130,6 +137,9 @@ impl Run {
             held: BTreeSet::new(),
             asked: BTreeSet::new(),
             talked: BTreeSet::new(),
+            begun: BTreeSet::new(),
+            over: BTreeSet::new(),
+            parts: BTreeMap::new(),
             answers: BTreeMap::new(),
             restarts_used: 0,
             pardon: Pardon::None,

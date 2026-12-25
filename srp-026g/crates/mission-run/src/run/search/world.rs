@@ -295,6 +295,11 @@ impl World for Free<'_> {
         Relation::Neutral
     }
 
+    /// Every post that a part asks for is held: what a skipped scene leaves out, a played one has.
+    fn holder(&self, _: &Name) -> Option<usize> {
+        Some(0)
+    }
+
     // That a talk is done the story knows itself.
     fn is_so(&self, happening: &Happening) -> bool {
         self.one_of(Asked::So(happening.clone()), 2) == 1

@@ -165,6 +165,11 @@ impl State {
     pub fn harmless(&self) -> bool {
         self.fight_over() || self.held.is_some()
     }
+
+    /// Whether the one at `place` is not hurt now: nobody is, or he is one of the bodies kept from harm.
+    pub fn spares(&self, place: Place) -> bool {
+        self.harmless() || self.guarded.contains(place)
+    }
 }
 
 const _: () = assert!(PLACES < 1 << PLACE_BITS);

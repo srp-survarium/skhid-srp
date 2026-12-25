@@ -36,6 +36,8 @@ enum Asks {
     Head,
     Character(Name),
     Talk(Name),
+    Scene(Name),
+    Cutscene(Name),
     Encounter(Name),
     Remark(Name),
     Rule {
@@ -59,6 +61,8 @@ pub(super) fn first_unmet(mission: &Mission) -> Option<Unmet> {
         .or_else(|| in_cast(mission))
         .or_else(|| in_layers(mission))
         .or_else(|| in_talks(mission))
+        .or_else(|| in_scenes(mission))
+        .or_else(|| in_cutscenes(mission))
         .or_else(|| in_encounters(mission))
         .or_else(|| in_remarks(mission))
 }
@@ -88,6 +92,31 @@ fn in_talks(mission: &Mission) -> Option<Unmet> {
             .find_map(|step| in_step(mission, step))
             .or_else(|| conditions.into_iter().find_map(in_condition))?;
         let asks = Asks::Talk(name.clone());
+        Some(Unmet { asks, word })
+    })
+}
+
+/// So are the steps of a scene.
+fn in_scenes(mission: &Mission) -> Option<Unmet> {
+    mission.scenes.iter().find_map(|(name, scene)| {
+        let mut steps = scene.steps.iter().chain(&scene.cleanup);
+        let word = steps.find_map(|step| in_step(mission, step))?;
+        let asks = Asks::Scene(name.clone());
+        Some(Unmet { asks, word })
+    })
+}
+
+/// And those of the short scenes.
+fn in_cutscenes(mission: &Mission) -> Option<Unmet> {
+    mission.cutscenes.iter().find_map(|(name, cutscene)| {
+        let shots = cutscene.shots.iter().flat_map(|shot| &shot.steps);
+        let mut steps = shots.chain(&cutscene.captions_only);
+        let word = steps.find_map(|step| {
+            let mut found = None;
+            Step::walk(std::slice::from_ref(step), &mut |step| found = found.or_else(|| in_step(mission, step)));
+            found
+        })?;
+        let asks = Asks::Cutscene(name.clone());
         Some(Unmet { asks, word })
     })
 }
@@ -275,9 +304,12 @@ fn in_step(mission: &Mission, step: &Step) -> Option<&'static str> {
         | Step::Relation { .. }
         | Step::Track { .. }
         | Step::Encounter(_)
-        // The steps of a sequence and of a choice's answers are asked one by one, and the story does its waits.
+        // The story's own: the walk goes through a `do` and a choice's answers, and a scene's steps are looked at with the scenes.
         | Step::Sequence(_)
         | Step::Wait(_)
+        | Step::Play(_)
+        | Step::Show(_)
+        | Step::Beside { .. }
         | Step::Ask(_) => return None,
     };
     match deed {
@@ -354,6 +386,7 @@ pub(super) fn without_effect(mission: &Mission) -> Vec<&'static str> {
         (!shared.pastimes.is_empty(), "the pastimes' poses, gestures, small acts and lines"),
         (has_unrecorded_lines(mission), "a voice or a kind of take that nobody has recorded"),
         (talks_of_a_fight(mission), "the talks' `on-fight`"),
+        (!mission.scenes.is_empty(), "the scenes' `on-fight`, `on-away`, `on-dead` and `heard=near`"),
         (moves_at_a_use(mission), "the `motion=` of a use: its player keeps his gun and his body plays nothing"),
     ];
     let said = said.into_iter().filter(|(is_said, _)| *is_said);
@@ -403,6 +436,8 @@ impl fmt::Display for Unmet {
             Asks::Character(name) => write!(f, "its character '{name}' asks for `{word}`")?,
             Asks::Remark(name) => write!(f, "its remark '{name}' asks for `{word}`")?,
             Asks::Talk(name) => write!(f, "its talk '{name}' asks for `{word}`")?,
+            Asks::Scene(name) => write!(f, "its scene '{name}' asks for `{word}`")?,
+            Asks::Cutscene(name) => write!(f, "its short scene '{name}' asks for `{word}`")?,
             Asks::Encounter(name) => write!(f, "its encounter '{name}' asks for `{word}`")?,
             Asks::Rule { layer, line } => write!(f, "its {layer} asks for `{word}` at line {line}")?,
         }

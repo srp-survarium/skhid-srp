@@ -246,7 +246,15 @@ fn spot_on_the_map(reader: &mut Reader, line: Given, word: &str) -> Option<Spot>
 
 /// The steps in a block, without those that are not compiled yet.
 pub(crate) fn steps(reader: &mut Reader, lines: Lines) -> Vec<Step> {
-    let mut lines = lines.every().peekable();
+    steps_among(reader, lines.every())
+}
+
+/// The same for these lines of a block, which may hold other things beside its steps.
+pub(crate) fn steps_among<'a>(
+    reader: &mut Reader,
+    lines: impl Iterator<Item = Given<'a>>,
+) -> Vec<Step> {
+    let mut lines = lines.peekable();
     let mut steps = Vec::new();
     while let Some(line) = lines.next() {
         if StepKind::of(line.word()) == Some(StepKind::If) {
@@ -386,11 +394,11 @@ fn step(reader: &mut Reader, line: Given) -> Option<Step> {
         StepKind::If | StepKind::Else => return None,
         StepKind::Do => Step::Sequence(steps(reader, line.block())),
         StepKind::Wait => Step::Wait(line.one("s")),
+        StepKind::Play => Step::Play(line.one("s")),
+        StepKind::Show => Step::Show(line.one("c")),
         StepKind::Ask => Step::Ask(Box::new(ask(reader, line))),
         StepKind::Switch
         | StepKind::Kill
-        | StepKind::Play
-        | StepKind::Show
         | StepKind::Pose
         | StepKind::Pair
         | StepKind::Music

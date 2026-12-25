@@ -42,6 +42,10 @@ impl World for Match {
         Relation::Neutral
     }
 
+    fn holder(&self, _: &Name) -> Option<usize> {
+        None
+    }
+
     fn is_so(&self, _: &Happening) -> bool {
         false
     }
@@ -93,6 +97,9 @@ fn state() -> State {
         remarked: BTreeMap::new(),
         remarks_held: BTreeSet::new(),
         sequences: Vec::new(),
+        begun: BTreeSet::new(),
+        over: BTreeSet::new(),
+        parts: BTreeMap::new(),
     }
 }
 
