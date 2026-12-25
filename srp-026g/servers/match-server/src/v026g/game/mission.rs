@@ -29,7 +29,7 @@ use super::reentry::EntryWait;
 use super::story::Story;
 use super::{Game, Settings, TICK_MS, TooLate};
 use crate::v026g::bots::{Bots, Carry, CarryWay, Duty, Ground, Job, Means, Post, Strike, Told};
-use crate::v026g::bots::view::MatchView;
+use crate::v026g::bots::view::{MatchView, ThingStrike};
 use crate::v026g::missions::{LyingThings, gesture_row};
 use mission_run::carried::Things;
 use crate::v026g::missions::story_clock::{StoryClock, StoryTime};
@@ -283,6 +283,11 @@ impl People {
     /// What the targets that the world shows have taken since the last call, by the worlds that the match trusts.
     pub(super) fn take_shot_targets(&mut self) -> Vec<(Name, u32)> {
         self.shown.take()
+    }
+
+    /// The players' hits on things since the last call, as the bots are to hear them at `time` of their clock.
+    pub(super) fn take_struck_things(&mut self, time: u32) -> Vec<ThingStrike> {
+        self.shown.take_struck(time)
     }
 
     /// A world that the match trusts, of this time: each place as it shows it, and its rules.

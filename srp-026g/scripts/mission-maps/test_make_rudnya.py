@@ -8,7 +8,7 @@ import make_rudnya as m
 
 ROOM = 0.6  # free ground between a crate and a place where bodies appear, m
 CRATE_HALF = (0.85, 0.6)  # a crate's foot, half its length and half its depth, m
-DAY_VISUALS = 839  # the day's visuals that stay under a mission
+DAY_VISUALS = 838  # the day's visuals that stay under a mission
 STAIRS = ('render_visuals', 'collision_objects')
 LANGUAGES = sorted((m.HERE.parents[1] / 'client-patches/localization').glob('*.tsv'))
 
@@ -77,6 +77,21 @@ class Rudnya(unittest.TestCase):
         # All of team 0's leave, and the four at the start keep the first ids, so they stay without a gap.
         self.assertEqual([p['point_id'] for p in points], sorted(dropped)[:len(m.STARTS)])
 
+    def test_the_camps_radio_stands_in_the_place_of_the_lorrys_own(self):
+        for section in ('render_visuals', 'collision_objects'):
+            gone = [e for e in self.part('drop')[section] if m.LORRY_RADIO in e.get('lib_name', '')]
+            self.assertEqual(len(gone), 1, section)
+        # Both sets stop bullets and bodies where their missions' points stand, and face the points' way.
+        for model, (place, heading) in m.SETS.items():
+            with self.subTest(set=model):
+                bodies = [c for c in self.part('add')['collision_objects'] if c['lib_name'].startswith(m.model_files(model))]
+                self.assertEqual({(c['lib_name'].rpartition('/')[2], c['cgroup'], c['cmask']) for c in bodies},
+                                 {('collision', 8, 16), ('walker_collision', 2, 4)})
+                for body in bodies:
+                    for got, wanted in zip(body['position'], place):
+                        self.assertAlmostEqual(got, wanted, delta=0.001)
+                    self.assertAlmostEqual(body['rotation'][1], -math.radians(heading), places=3)
+
     def test_no_base_and_no_battery_search_is_left(self):
         dropped = self.part('drop')
         gone = {o['full_name'].rpartition('/')[2] for o in dropped['client_objects']}
@@ -96,7 +111,7 @@ class Rudnya(unittest.TestCase):
                 for piece in new:
                     self.assertLess(math.dist(piece['position'], place), 1.2)
         for section in STAIRS:
-            moved = [e['lib_name'] for e in self.part('drop')[section]]
+            moved = [e['lib_name'] for e in self.part('drop')[section] if m.LORRY_RADIO not in e['lib_name']]
             self.assertEqual(len(moved), len(m.CRATES))
             for name, (place, _) in zip(moved, m.CRATES.values()):
                 self.assertIn((name, list(place)),

@@ -8,7 +8,6 @@ use mission::words::{Alarm, Alert, Relation};
 use mission::{Drawn, Name};
 
 use super::super::super::meadow::{Bell, drawn, name};
-use super::super::state::Pardon;
 use super::super::{State, Task};
 use super::{Asked, World};
 
@@ -78,7 +77,7 @@ fn state() -> State {
         asked: BTreeSet::new(),
         talked: BTreeSet::new(),
         restarts_used: 0,
-        pardon: Pardon::None,
+        pardon: Default::default(),
         fight_over: false,
         waiting: Vec::new(),
         goes_on: None,

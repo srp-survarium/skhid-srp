@@ -25,7 +25,10 @@ What the part adds:
   teams (team 2);
 - the camp's fire, made as Training Camp's: the bonfire, its flame, sound and light, and the zone
   that burns whoever stands in it;
-- the wall and the door of the courier's room, seats by the fire and two lanterns (depot.py).
+- the wall and the door of the courier's room, seats by the fire and two lanterns (depot.py);
+- the solid bodies of the two sets that fire can hurt, the radio on the camp's lorry and the relay in the church's
+  nave. The sets themselves are shown by the game, whole or wrecked (exe patch 619; pack mission-radios). The lorry's
+  own radio leaves: the camp's stands in its place.
 
 The config is Team Deathmatch's with Batteries' day for its map, the missions' mode and its names, and in the place of Team
 Deathmatch's rule, for a mission ends by its own verdict, the rule that makes the one battery a mission carries.
@@ -88,6 +91,14 @@ CRATES = {
 }
 # The crate that stands upright: both are set up as its pieces stand to one another.
 UPRIGHT = 'logic/vip/team1/resupply'
+
+# The sets that fire can hurt: the middle of each one's foot, and the way its front faces in degrees from +z towards +x,
+# as the missions' points say it. A mission shows each at a point of the same place and heading.
+SETS = {
+    'props/mission/radio': ((-31.62, 23.774, -78.159), 48),  # in the place of the lorry's own radio, facing as it did
+    'props/mission/relay': ((-49.3, 22.0, 18.6), 0),
+}
+LORRY_RADIO = 'props/electric/radio_b'
 
 FIRE = (-26.1, 22.55, -87.9)  # the depot's yard, in the corner between the wall and the fence
 TRAINING_FIRE = 'srp/campfires/cs_training_camp_00/'
@@ -187,6 +198,23 @@ def crates(batteries):
     return old, {path: [entry for _, entry in sorted(found, key=lambda f: f[0])] for path, found in new.items()}
 
 
+def lorry_radio_gone(batteries):
+    """The lorry's own radio and its body: {the list's path: matchers}."""
+    radio = one([v for v in batteries['render_visuals']
+                 if v['lib_name'] == LORRY_RADIO and math.dist(v['position'], SETS['props/mission/radio'][0]) < 0.1],
+                'radios on the lorry')
+    body = one([c for c in batteries['collision_objects']
+                if c['lib_name'].startswith(model_files(LORRY_RADIO)) and c['position'] == radio['position']],
+               "bodies of the lorry's radio")
+    return {('render_visuals',): [placed(radio)], ('collision_objects',): [placed(body)]}
+
+
+def set_bodies():
+    """The solid bodies of the two sets: {the project's list: its new entries}."""
+    pieces = [depot.Piece(model, place, -math.radians(heading)) for model, (place, heading) in SETS.items()]
+    return {'collision_objects': [part for piece in pieces for part in piece.solid()]}
+
+
 def campfire(training_camp):
     """The fire's pieces, Training Camp's first fire moved: {the project's list: its new entries}."""
     objects = {o['full_name']: o for o in training_camp['client_objects']}
@@ -268,15 +296,15 @@ def mission_part(trees):
     batteries = trees[BATTERIES]
     left, start = starts(batteries)
     crates_left, crates_new = crates(batteries)
-    dropped = merged(gone(batteries), crates_left, left)
+    dropped = merged(gone(batteries), crates_left, left, lorry_radio_gone(batteries))
 
     def by_list(sections):
         return {(section,): entries for section, entries in sections.items()}
 
     stepped = merged(by_list(stairs(trees[TEAM_DEATHMATCH])), crates_new, by_list(campfire(trees[TRAINING_CAMP])))
-    first = left_in_place(batteries, crates_left[('render_visuals',)]) + len(stepped[('render_visuals',)])
+    first = left_in_place(batteries, dropped[('render_visuals',)]) + len(stepped[('render_visuals',)])
     depots, lanterns = at_the_depot(trees[CHEMICAL_PLANT], first)
-    added = merged(stepped, by_list(depots), start)
+    added = merged(stepped, by_list(depots), by_list(set_bodies()), start)
     added |= {('srp_lamps', 'lamps', name): row for name, row in lanterns.items()}
     return {'drop': nested(dropped), 'add': nested(added)}
 
@@ -290,9 +318,11 @@ def edits(live):
             "Rudnya for the missions (map 800): the part srp_parts/mission of Batteries' day, which a mission's match "
             "alone composes into it. It drops the battery search and the bases' protection, moves four respawn points of "
             "team 0 to the players' start and the two ammo crates to the depot's back room and the church's side room for "
-            "both teams, and adds Team Deathmatch's two stairs of boxes to the depot's upper floor, a burning campfire in "
-            "the depot's yard with boxes to sit on, the courier's room over the depot's north end shut by a wall with a "
-            "door whose leaf the mission's rule turns (pack courier-door), and two lanterns that a bullet breaks. The mission's config is "
+            "both teams, and adds Team Deathmatch's two stairs of boxes to the depot's upper floor, the solid bodies of the "
+            "radio on the camp's lorry (in the place of the lorry's own) and of the relay in the church's nave (pack "
+            "mission-radios), a burning campfire in the depot's yard with boxes to sit on, the courier's room over the "
+            "depot's north end shut by a wall with a door whose leaf the mission's rule turns (pack courier-door), and two "
+            "lanterns that a bullet breaks. The mission's config is "
             f"Team Deathmatch's with that day for its map, the missions' mode {MISSION_MODE} and its names, rule "
             f"{THING_RULE} with its one battery in the place of rule {TDM_RULE}, an hour of match time and no wait "
             "for a share of its places. "
