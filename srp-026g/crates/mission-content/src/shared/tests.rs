@@ -445,7 +445,7 @@ fn a_mark_lies_inside_its_motion() {
         (7, "length=3.5 mark=2", "length=3.5 mark=3.6"),
         (7, "length=3.5 mark=2", "mark=2"),
         (10, "length=4.5 mark=2.5", "length=4.5 mark=5"),
-        (12, "mark=0.9 gun=down", "mark=2 gun=down"),
+        (12, "mark=0.9 way=pull", "mark=2 way=pull"),
     ] {
         let mut texts = texts();
         let motions = texts.get_mut("shared/motions.kdl").unwrap();
