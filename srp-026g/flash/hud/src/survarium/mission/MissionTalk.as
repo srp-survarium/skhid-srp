@@ -1,5 +1,6 @@
 package survarium.mission
 {
+   import flash.geom.Point;
    import flash.utils.getTimer;
 
    // An open talk with somebody of the mission: what he says, what one can answer, and the mark on one
@@ -18,24 +19,31 @@ package survarium.mission
       private var _name:String;
       private var _tell:Function;
       private var _changed:Function;
+      private var _nameOf:Function;
+      // The squad's vote under it; null while none is told.
+      private var _vote:MissionVote = null;
       // The question told last, for the words that answer it.
       private var _question:String = "";
       private var _words:MissionWords = MissionWords.NONE;
       private var _brief:MissionRows = new MissionRows();
+      // The place of the brief's small map, in metres; null: it has none.
+      private var _lens:Point = null;
       private var _answers:MissionRows = new MissionRows();
       private var _mark:int = 0;
       // No key picks before this time (getTimer); after a pick none at all until something new comes.
       private var _mayPick:Number = 0;
 
       // `tell`: called with the talk's number and the row picked. `changed`: called when what it shows has
-      // changed.
-      public function MissionTalk(number:int, emblem:String, name:String, tell:Function, changed:Function)
+      // changed. `nameOf`: a player's name by his place.
+      public function MissionTalk(number:int, emblem:String, name:String, tell:Function, changed:Function,
+         nameOf:Function)
       {
          _number = number;
          _emblem = emblem;
          _name = name;
          _tell = tell;
          _changed = changed;
+         _nameOf = nameOf;
       }
 
       public function get emblem() : String
@@ -53,10 +61,21 @@ package survarium.mission
          return _words;
       }
 
-      // The rows under his words; none while he has more to say.
+      // The rows under his words; none while he has more to say. Who may start the vote without the absent
+      // has that as one more row.
       public function get answers() : Array
       {
-         return _words.isLast ? _answers.whole : [];
+         var rows:Array = _words.isLast ? _answers.whole : [];
+         if(rows.length == 0 || _vote == null || _vote.without.length == 0)
+         {
+            return rows;
+         }
+         return rows.concat(new MissionAnswer(MissionAnswer.APART,_vote.without,false));
+      }
+
+      public function get vote() : MissionVote
+      {
+         return _vote;
       }
 
       // The rows between his words and the answers.
@@ -66,6 +85,17 @@ package survarium.mission
       }
 
       // The marked answer's place among them, from 0.
+      public function get lens() : Point
+      {
+         return _words.isLast ? _lens : null;
+      }
+
+      public function set lens(place:Point) : void
+      {
+         _lens = place;
+         showNew();
+      }
+
       public function get mark() : int
       {
          return _mark;
@@ -80,7 +110,9 @@ package survarium.mission
       public function say(text:String, page:int, pages:int) : void
       {
          _words = new MissionWords(text,_question,page,pages);
+         _vote = null;
          _brief.clear();
+         _lens = null;
          _answers.clear();
          if(_words.isLast)
          {
@@ -102,6 +134,38 @@ package survarium.mission
          showNew();
       }
 
+      // The vote for a V line to tell, begun by the first one.
+      public function tellVote() : MissionVote
+      {
+         if(_vote == null)
+         {
+            _vote = new MissionVote(_nameOf);
+         }
+         return _vote;
+      }
+
+      // Where the vote stands has been told: its rows may be others.
+      public function voteChanged() : void
+      {
+         _mark = Math.max(0,Math.min(_mark,this.answers.length - 1));
+         showNew();
+      }
+
+      // Who picked what has been told: no row has changed, and the keys go on picking.
+      public function picksChanged() : void
+      {
+         _changed();
+      }
+
+      public function voteEnds() : void
+      {
+         if(_vote != null)
+         {
+            _vote = null;
+            voteChanged();
+         }
+      }
+
       private function showNew() : void
       {
          _mayPick = getTimer() + NEW_MS;
@@ -121,21 +185,13 @@ package survarium.mission
          return 0;
       }
 
-      // The wheel: the mark goes on by so many rows, round the list's ends, past the closed ones.
+      // The wheel: the mark goes on by so many rows, round the list's ends.
       public function turn(steps:int) : void
       {
-         var rows:Array = this.answers;
-         var way:int = steps < 0 ? -1 : 1;
-         for(var left:int = Math.abs(steps); left > 0 && rows.length > 0; left--)
+         var count:int = this.answers.length;
+         if(count > 0)
          {
-            for(var tried:int = 0; tried < rows.length; tried++)
-            {
-               _mark = (_mark + way + rows.length) % rows.length;
-               if(rows[_mark].open)
-               {
-                  break;
-               }
-            }
+            _mark = ((_mark + steps) % count + count) % count;
          }
          _changed();
       }
@@ -144,7 +200,7 @@ package survarium.mission
       public function pick(number:int) : void
       {
          var rows:Array = this.answers;
-         if(mayPick() && number >= 1 && number <= rows.length && rows[number - 1].open)
+         if(mayPick() && number >= 1 && number <= rows.length)
          {
             _mark = number - 1;
             tell(number);
@@ -170,9 +226,13 @@ package survarium.mission
          return getTimer() >= _mayPick;
       }
 
+      // In a vote a pick can be changed; else nothing is picked until something new comes.
       private function tell(row:int) : void
       {
-         _mayPick = Number.POSITIVE_INFINITY;
+         if(_vote == null)
+         {
+            _mayPick = Number.POSITIVE_INFINITY;
+         }
          _tell(_number,row);
       }
    }

@@ -30,13 +30,14 @@ talk buy with=baker {
             row who \"One baker\"
             row time
             row pay \"A bun\"
+            lens at=bridge
         }
         start \"Start\" {
             set bell_rung 1
         }
         back \"Back\"
     }
-    topic what \"What is in it?\" if=\"asked(who) == 1\" closed=\"Ask what he bakes first.\" {
+    topic what \"What is in it?\" if=\"asked(who) == 1\" {
     }
     leave \"Goodbye.\" {
         hint \"Tomorrow.\"
@@ -69,6 +70,7 @@ fn a_talk_is_questions_and_what_ends_it() {
         Step::Deed(Deed::Say {
             speaker: baker(),
             line: text(line),
+            gesture: None,
         })
     };
     let answer = |label, steps| Answer {
@@ -79,7 +81,6 @@ fn a_talk_is_questions_and_what_ends_it() {
         name: name("who"),
         ask: answer("What do you bake?", vec![say("Rye bread.")]),
         only_if: None,
-        closed: None,
     };
     let what = Topic {
         name: name("what"),
@@ -89,7 +90,6 @@ fn a_talk_is_questions_and_what_ends_it() {
             is: Comparison::Equal,
             right: Quantity::Number(1.0),
         }),
-        closed: Some(text("Ask what he bakes first.")),
     };
     let set = Step::Set {
         fact: name("bell_rung"),
@@ -98,16 +98,19 @@ fn a_talk_is_questions_and_what_ends_it() {
     let take = Job {
         name: name("take"),
         ask: text("I buy one."),
+        only_if: None,
         brief: vec![
             BriefLine::Row(Row::Where(text("The mill"))),
             BriefLine::Say {
                 speaker: baker(),
                 line: text("Fresh today."),
+                gesture: None,
             },
             BriefLine::Row(Row::Who(text("One baker"))),
             BriefLine::Row(Row::Time(None)),
             BriefLine::Row(Row::Pay(Some(text("A bun")))),
         ],
+        lens: Some(name("bridge")),
         start: answer("Start", vec![set]),
         back: text("Back"),
     };
@@ -211,22 +214,10 @@ fn what_a_talk_cannot_hold_yet_is_told_with_its_line() {
             "topic repeat=",
         ),
         (
-            "take \"I buy one.\"",
-            "take \"I buy one.\" closed=\"No.\"",
-            15,
-            "job closed=",
-        ),
-        (
             "on-dead stop",
             "on-dead stop goto=crossing",
             5,
             "on-dead goto=",
-        ),
-        (
-            "            row where \"The mill\"\n",
-            "            lens at=bridge\n",
-            17,
-            "lens",
         ),
         (
             "\"Fresh today.\"",

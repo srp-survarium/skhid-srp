@@ -1,5 +1,5 @@
-//! What a match has room for: the numbers are the rule's own ([`mission_rule`]). A mission that asks for more would be
-//! refused by the server as it starts.
+//! What a match has room for on its map: the numbers are the rule's own ([`mission_rule`]). A mission that asks for more would be
+//! refused by the server as it starts. Whether its people have bodies is asked of each match that it offers ([`super::cast`]).
 
 #[cfg(test)]
 mod tests;
@@ -7,14 +7,18 @@ mod tests;
 use std::collections::BTreeSet;
 use std::fmt;
 
+use mission::words::{RevealHow, ShownHow};
 use mission::Name;
 use mission::map::Position;
+use mission::story::MOST_PINS;
 use mission_rule::tables::Point;
-use mission_rule::{PLACES, PointRow, SOUNDS};
+use mission_rule::{PointRow, SOUNDS};
 
-use super::{Breach, Men};
-use crate::files::{FileFault, Sources};
+use super::Breach;
+use crate::files::{File, FileFault, Sources};
+use crate::forms::StepKind;
 use crate::map::position;
+use crate::names::words;
 use crate::reach::points;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -25,16 +29,51 @@ pub enum LimitSlip {
     Points(usize),
     /// The bell of this site is the first for which there is no room, of so many.
     Bells(usize),
-    /// So many men have no bodies in a match with so many players.
-    Men { men: i64, players: i64 },
+    /// This is the first marked place for whose pin a panel has no room, of so many.
+    Pins(usize),
 }
 
-pub(super) fn faults(sources: &Sources, men: &Men) -> Vec<FileFault> {
+pub(super) fn faults(sources: &Sources) -> Vec<FileFault> {
     let mut faults = far_points(sources);
     faults.extend(points_without_room(sources));
     faults.extend(bells_without_room(sources));
-    faults.extend(men_without_bodies(sources, men));
+    faults.extend(pins_without_room(sources));
     faults
+}
+
+/// A pin is of a place: however often it is pinned, it is one. A marker sets one, and a thing whose place is known
+/// has one.
+fn pins_without_room(sources: &Sources) -> Option<FileFault> {
+    let mut places = BTreeSet::new();
+    let mut first_without = None;
+    for (file, line, place) in pinned(sources) {
+        places.insert(place);
+        if places.len() > MOST_PINS {
+            first_without.get_or_insert((file, line));
+        }
+    }
+    let (file, line) = first_without?;
+    Some(file.fault(line, Breach::Limit(LimitSlip::Pins(places.len()))))
+}
+
+/// Each place that the files can have pinned, with the line that does so.
+fn pinned(sources: &Sources) -> impl Iterator<Item = (&File, u32, String)> {
+    let marked = sources.own_files().flat_map(|file| {
+        let markers = file.checked.values.iter().filter(|held| (held.word, held.key) == ("marker", Some("at")));
+        markers.flat_map(move |held| {
+            let places = words(held.kind, &held.value).into_iter();
+            places.map(move |(_, place)| (file, held.line, place.to_owned()))
+        })
+    });
+    let exact = sources.things().filter(|(_, line)| line.at_most_one::<ShownHow>("shown") == Some(ShownHow::Exact));
+    let exact = exact.map(|(file, line)| (file, line.node.line, line.one::<Name>("id").to_string()));
+    let revealed = sources.own_files().flat_map(|file| {
+        let lines = file.checked.lines().deep().into_iter();
+        let lines = lines.filter(|line| line.step() == Some(StepKind::Reveal));
+        let exact = lines.filter(|line| line.one::<RevealHow>("how") == RevealHow::Exact);
+        exact.map(move |line| (file, line.node.line, line.one::<Name>("t").to_string()))
+    });
+    marked.chain(exact).chain(revealed)
 }
 
 fn far_points(sources: &Sources) -> Vec<FileFault> {
@@ -73,20 +112,14 @@ fn bells_without_room(sources: &Sources) -> Option<FileFault> {
     Some(file.fault(line, Breach::Limit(LimitSlip::Bells(bells.len()))))
 }
 
-/// The match with the most players has the most men and the fewest bodies for them.
-fn men_without_bodies(sources: &Sources, men: &Men) -> Option<FileFault> {
-    let (men, players) = (men.everybody()?, sources.head().humans.most);
-    if men + players <= i64::from(PLACES) {
-        return None;
-    }
-    let head = sources.head_file();
-    let line = head.checked.lines().once("mission").block().once("humans");
-    Some(head.fault(line.node.line, Breach::Limit(LimitSlip::Men { men, players })))
-}
-
 impl fmt::Display for LimitSlip {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            LimitSlip::Pins(places) => write!(
+                f,
+                "no room for this pin: the mission can pin {places} places, and a panel shows {MOST_PINS} pins beside \
+                 the goal's"
+            ),
             LimitSlip::TooFar(point) => write!(
                 f,
                 "the point '{point}' lies too far out: a match can have one up to {:.0} m from the middle of its map, \
@@ -101,12 +134,6 @@ impl fmt::Display for LimitSlip {
             LimitSlip::Bells(bells) => write!(
                 f,
                 "no room for this bell: the map's sites have {bells}, and a match has {SOUNDS} of them"
-            ),
-            LimitSlip::Men { men, players } => write!(
-                f,
-                "the mission has {men} men at its hardest level, those of every wave among them, and beside its players \
-                 ({players}) a match has bodies for {}",
-                i64::from(PLACES) - players
             ),
         }
     }

@@ -9,10 +9,13 @@ package survarium.controls
    import flash.text.TextFieldAutoSize;
    import flash.text.TextFormat;
 
-   // The goal of a mission where it is in the world (docs/notes/mission_panel.md): the minimaps' pin with
-   // its foot at the place, and under it how far that is. HUDIconLayer.mission_pin places it.
+   // A mission's pin in the world (docs/notes/mission_panel.md): the minimaps' pin with its foot at the
+   // place, under it how far that is and what it is called. The goal's is yellow and has no label; those
+   // beside it are white. HUDIconLayer.mission_pin places it.
    public class MissionMarker extends Sprite
    {
+      // The goal's and the eight that a mission can set beside it (mission::story::MOST_PINS).
+      public static const SLOTS:int = 9;
       // The pin's picture is so many times as large as the pin on the screen, for screens larger than
       // 1080 lines.
       private static const PICTURE_SCALE:Number = 4;
@@ -21,21 +24,35 @@ package survarium.controls
 
       private static const TEXT_TOP:Number = 12;
       private static const TEXT_SIZE:Number = 20;
+      private static const LABEL_TOP:Number = 36;
+      private static const LABEL_SIZE:Number = 17;
 
       private var _far:TextField;
+      private var _label:TextField;
       private var _unit:String = "";
 
-      public function MissionMarker()
+      public function MissionMarker(isGoal:Boolean)
       {
-         var pin:Bitmap = new Bitmap(new MissionWorldPin(),PixelSnapping.NEVER,true);
+         var picture:* = isGoal ? new MissionWorldPin() : new MissionWorldMark();
+         var pin:Bitmap = new Bitmap(picture,PixelSnapping.NEVER,true);
          pin.scaleX = pin.scaleY = 1 / PICTURE_SCALE;
          pin.x = -pin.width / 2;
          pin.y = FOOT / PICTURE_SCALE - pin.height;
          _far = letters(TEXT_SIZE,0xFFFFFF);
          _far.y = TEXT_TOP;
+         _label = letters(LABEL_SIZE,0xFFFFFF);
+         _label.y = LABEL_TOP;
          visible = false;
          addChild(pin);
          addChild(_far);
+         addChild(_label);
+      }
+
+      // What the pin is called; "" for none.
+      public function set label(value:String) : void
+      {
+         _label.text = value;
+         _label.x = -_label.width / 2;
       }
 
       // The word for metres in the player's language.

@@ -10,7 +10,7 @@ use super::super::{known_enemies, path};
 /// The way round the lanes held by enemy shooters, in place of a route long exposed to them, where it is not much longer.
 pub(super) fn run(ctx: &mut SearchCtx<'_>) -> ControlFlow<()> {
     let SearchCtx {
-        ref bot, me, tactics, tuning, time, grid, side, objective, at, grant: Grant { ref mut floors, ref mut overdraft, .. },
+        ref bot, me, view, tactics, tuning, time, grid, side, objective, at, grant: Grant { ref mut floors, ref mut overdraft, .. },
         ref hard, ends, there, escaping, ref mut route, ref left,
         ..
     } = *ctx;
@@ -65,7 +65,7 @@ pub(super) fn run(ctx: &mut SearchCtx<'_>) -> ControlFlow<()> {
                 // weighs the lanes and the soft rules as costs.
                 let soft = traps::soften(
                     bot,
-                    hard.clone().avoiding(bot.stuck.avoided_for(time, at).collect()),
+                    hard.clone().avoiding(bot.stuck.avoided_for(time, at).chain(view.lying_foes(bot.side)).collect()),
                     Some(n0),
                 )
                 .keeping_to(Arc::new(room), tactics.region_lookup());
