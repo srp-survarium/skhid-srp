@@ -629,3 +629,21 @@ fn two_leaves_that_meet_are_one_door_with_both_their_places_clear() {
     let held = compiled(&with_doors(&format!("{far}{near}"), "thing sack carried at=bridge\n"));
     assert!(held.is_err_and(|faults| faults.join("\n").contains("'sack' can lie at 'bridge'")));
 }
+
+#[test]
+fn a_short_scene_shuts_its_doors_at_once_and_opens_them_as_any_story_does() {
+    let mut texts = with_doors(LEAF, "");
+    let shot = "shot close=baker for=4 {\n        shut hut\n        at 1 {\n            shut hut who=baker\n        }\n        open hut who=baker\n    }";
+    let cutscene = format!("format 1\ncutscene arrival most=16 {{\n    actors baker\n    {shot}\n}}\n");
+    texts.insert("first/scenes/arrival.kdl".to_owned(), cutscene);
+    let stage = texts.get_mut("first/stages/crossing.kdl").unwrap();
+    *stage = stage.replace("set bell_rung 1", "set bell_rung 1\n        show arrival");
+    let mission = compiled(&texts).unwrap_or_else(|faults| panic!("{faults:?}"));
+    let mut words = Vec::new();
+    Step::walk(&mission.cutscenes[&name("arrival")].shots[0].steps, &mut |step| {
+        if let Step::Deed(Deed::Door { word, who, .. }) = step {
+            words.push((*word, who.is_some()));
+        }
+    });
+    assert_eq!(words, [(DoorWord::ShutAtOnce, true), (DoorWord::ShutAtOnce, false), (DoorWord::Open, true)]);
+}
