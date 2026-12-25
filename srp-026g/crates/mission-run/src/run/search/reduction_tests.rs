@@ -124,7 +124,7 @@ fn a_cut_radio_stays_cut() {
 #[test]
 fn an_answer_between_two_that_conditions_ask_is_tried() {
     // His death loses the mission: else it would be a place from which this win cannot be reached.
-    let between = "\n    on enter=bank if=\"health(baker) > 30 and health(baker) < 60\" {\n        win\n    }\n    on killed=baker {\n        fail why=\"He is dead.\"\n    }";
+    let between = "\n    on enter=bank if=\"health(baker) > 30 and health(baker) < 60\" {\n        win\n    }\n    on killed=baker {\n        fail \"He is dead.\"\n    }";
     assert_eq!(only_way_of(&needed(&Bell { stages: &[("crossing", between)], ..Bell::default() })).shut, None);
     // A condition that no health at all meets is refused by the compiler. This one only the search can see through.
     let nowhere = "\n    on enter=bank if=\"health(baker) > 60 and killed(baker) == 1\" {\n        win\n    }";
