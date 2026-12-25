@@ -842,6 +842,12 @@ vostok::sound::new_sound_propagator	elapsed	0x24	u32	the ms since it was emitted
 vostok::sound::new_sound_propagator	level	0x44	f32	its sample's amplitude at its playing offset this frame, 0.01 to 1 (0x5CD40, stored at 0x5C850)
 vostok::sound::new_sound_propagator	hold	0x48	u32	ms, set to 2000 when the HDR cull takes its voice (0x5CAD9), counted down by the proxy's tick (0x5B529)
 vostok::sound::new_sound_propagator	gain	0x4C	f32	its gain by distance this frame, 0 to 1 (calculate_hdr_audio_frame 0x5CA37); a voice is given above 0.01 (0x5CA87)
+vostok::sound::new_sound_propagator	length	0x2C	u32	its sample's length in ms (the constructor 0x5CB53, 0x5CB62: the encoded sound's +110h)
+vostok::sound::new_sound_propagator	state	0x30	u32	3 new (0x5CB25), 0 playing (the first tick 0x5B51E, which zeroes elapsed too), 2 finished (0x5B542, 0x5879A)
+vostok::sound::sound_scene	first_proxy	0x2A8	ptr<vostok::sound::sound_instance_proxy>	the first of its proxies with a propagator, 0 none (added 0x5D271, removed 0x5D57F; the tick's walk 0x57C64)
+vostok::sound::sound_instance_proxy	next_proxy	0x60	ptr<vostok::sound::sound_instance_proxy>	the next proxy of its scene, 0 the last (0x57C88, 0x5D28C)
+vostok::sound::sound_instance_proxy	first_propagator	0x58	ptr<vostok::sound::new_sound_propagator>	its first propagator, 0 none (0x642D8, the tick 0x5B503)
+vostok::sound::encoded_sound	rate	0x118	u32	its samples a second (ogg attach 0x64DF6; the start cursor 0x63249)
 vostok::sound::hdr_frame	propagators	0xC	ptr<vostok::sound::propagator_list>	calculate_hdr_audio_frame's second argument ([ebp+0Ch], 0x5C9A4): the scene's propagators this tick, notify_listener2's vector
 vostok::sound::propagator_list	begin	0x0	ptr<vostok::sound::propagator_slot>	the first (0x5CA4E)
 vostok::sound::propagator_list	end	0x4	ptr<vostok::sound::propagator_slot>	past the last (0x5C7F8)
