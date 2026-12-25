@@ -53,7 +53,7 @@ pub use friendly::{Friendly, PAIN_UNITS, Pain};
 pub use health::{Health, POOLS};
 pub use held::{FADE_MS, Lasts, Men, Showing, View};
 pub use hits::{HIT_THINGS, SHOOTERS, Sums};
-pub use motions::{CLIPS, ClipSlot, ClipSlots, During, LeftHand, MOTIONS, Motion, MotionRow, Part, Played, Playing, TABLE};
+pub use motions::{CLIPS, ClipSlot, ClipSlots, During, HAND_EASE_MS, HandTimes, LeftHand, MOTIONS, Motion, MotionRow, Part, Played, Playing, TABLE};
 pub use places::Places;
 pub use scenery::{HitBox, Scenery, SceneryKind, scenery_rows};
 pub use shots::{Beside, Eye, Height, Lens, Look, SHOTS, Shot, ShotRow, Way};
