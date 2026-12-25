@@ -27,10 +27,10 @@ fn a_way_counts_where_it_enters_the_box_from_outside_and_nowhere_else() {
 #[test]
 fn the_box_is_turned_by_the_points_heading() {
     let east = [1.0, 0.0, 0.0];
-    // 0.35 beside the point: within half the width, beyond half the depth.
+    // 0.35 off the point towards +z: within half the width, beyond half the depth. A box of yaw 0 has its depth along z.
     let beside = [0.0, 0.5, 0.35];
-    assert!(body(0.0).is_entered(beside, east, 50.0));
-    assert!(!body(FRAC_PI_2).is_entered(beside, east, 50.0));
+    assert!(!body(0.0).is_entered(beside, east, 50.0));
+    assert!(body(FRAC_PI_2).is_entered(beside, east, 50.0));
 }
 
 #[test]
