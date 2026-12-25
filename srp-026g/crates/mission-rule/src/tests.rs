@@ -226,6 +226,40 @@ fn a_place_wears_its_man_from_his_entry_to_the_next_ones() {
     assert_eq!(wears(&state), Some(2), "whoever is in the match stays who he was");
 }
 
+/// What a death's event takes with it names its men however often the bodies are lent on before it is told.
+#[test]
+fn a_death_keeps_its_men_when_their_bodies_are_lent_on() {
+    let (fallen, shooter, player) = (place(7), place(8), place(0));
+    let mut state = State::EMPTY;
+    send(&mut state, 0, spawn(7, 0, 1));
+    send(&mut state, 0, spawn(8, 0, 3));
+    state.entered(fallen);
+    state.entered(shooter);
+    let death = state.death_men(fallen, Some(shooter)).marks();
+    let own = state.death_men(fallen, None).marks();
+    let by_a_player = state.death_men(fallen, Some(player)).marks();
+
+    for (body, at, character) in [(fallen, 7, 2), (shooter, 8, 4)] {
+        state.died(body);
+        state.left(body, None);
+        send(&mut state, 0, spawn(at, 0, character));
+        state.entered(body);
+    }
+    assert_eq!(state.wears(fallen).map(|row| row.get()), Some(2), "another man has it now");
+
+    let told = |marks| {
+        let men = DeathMen::of_marks(marks);
+        (men.victim.map(|row| row.get()), men.killer.map(|row| row.get()))
+    };
+    assert_eq!(told(death), (Some(1), Some(3)));
+    assert_eq!(told(own), (Some(1), Some(1)), "no killer: the line names him twice");
+    assert_eq!(told(by_a_player), (Some(1), None), "a player wears nobody");
+    assert_eq!(told([0, 0]), (None, None), "a new event");
+    let last = CharacterRow::new(CharacterRow::COUNT as u8 - 1);
+    let men = DeathMen { victim: last, killer: CharacterRow::new(0) };
+    assert_eq!(DeathMen::of_marks(men.marks()), men);
+}
+
 /// A trap goes by the side of whoever lives at a place, and by nothing else about him.
 #[test]
 fn a_trap_lets_pass_whom_the_mission_says() {

@@ -937,6 +937,25 @@ class Shown(Game):
         return icons
 
 
+def lives(game, run, start, last):
+    """Plays the kept lives' entries, leaves and ticks from `start` to `last`: every tick, since the commands come in
+    between the entries. Gives each tick's time and who entered at it."""
+    for time in range(start, last + TICK_MS, TICK_MS):
+        happens = {what: [int(place) for event, place, *_ in run.get(time, ()) if event == what]
+                   for what in ("enters", "leaves")}
+        for place in happens["leaves"]:
+            game.leaves(place, time)
+        for place in happens["enters"]:
+            game.enters(place, time)
+        game.tick(time)
+        yield time, happens["enters"]
+
+
+def lives_until(game, run, start, last):
+    for _ in lives(game, run, start, last):
+        pass
+
+
 def a_body_is_shown_as_the_man_it_wears(exe):
     run = read_run("lives.txt")
     start = mission(3, 3, foes={1, 2}, names=NAMES_OF)
@@ -953,17 +972,9 @@ def a_body_is_shown_as_the_man_it_wears(exe):
 
     worn = {}
     game.lanes(lanes_of(run))
-    for time in range(TICK_MS, 1100 + TICK_MS, TICK_MS):  # every tick: the commands come in between the entries
-        happens = {what: [int(place) for event, place, *_ in run.get(time, ()) if event == what]
-                   for what in ("enters", "leaves")}
-        for place in happens["leaves"]:
-            game.leaves(place, time)
-        for place in happens["enters"]:
-            game.enters(place, time)
-        game.tick(time)
+    for time, enters in lives(game, run, TICK_MS, 1100):
         if time not in (500, 1100):
             continue
-        enters = happens["enters"]
         worn.update({1: 0, 2: 1} if time == 500 else {2: 2})
         for place, character in worn.items():
             team, name = int(character > 0), NAMES_OF[character]
@@ -993,6 +1004,103 @@ def a_body_is_shown_as_the_man_it_wears(exe):
           "names, and over its head; a loaded world shows its own")
 
 
+# The kill feed: generate_killed_event from after its event's allocation to its queueing, and on_player_killed whole.
+EVENT_FROM, EVENT_QUEUE, LINE = 0x2DA3AD, 0x2DA3DA, 0x237C70
+SET_TEXT, CREATE_OBJECT = 0x2AF7B0, 0x511700    # GFx: a string value, an object (its calls the harness answers)
+LINE_OBJECTS = 0x3D000000
+EVENT, UI, UI_HOLDER, MOVIE_HOLDER, LOCAL, VIEW_TABLE, SET_MEMBER, TEXTS, UI_WORLD, UI_CLIENT, UI_GAME_OF = (
+    LINE_OBJECTS + 0x1000 * n for n in range(11))       # the last one is read at +53ACh
+
+
+class Feed(Shown):
+    """A game whose kill feed writes its lines: the movie takes the description's members down."""
+
+    def __init__(self, exe, *entries):
+        super().__init__(exe, *entries)
+        self.emu.mem_map(LINE_OBJECTS, 0x20000, UC_PROT_ALL)
+        for at, value in ((UI + 8, UI_HOLDER), (UI_HOLDER + 0x108, MOVIE_HOLDER), (MOVIE_HOLDER + 4, MOVIE_HOLDER),
+                          (UI + 0x18, UI_WORLD), (UI + 0x1C, blackout.OPTIONS), (UI_WORLD + 0x9C, UI_GAME_OF),
+                          (UI_GAME_OF + 0x53AC, UI_CLIENT), (UI_CLIENT + 4, LOCAL), (LOCAL + 0xD0, 1),
+                          (VIEW_TABLE + 0x14, SET_MEMBER)):
+            self.word(at, value)
+        for at in (SET_TEXT, CREATE_OBJECT, SET_MEMBER):
+            self.emu.hook_add(UC_HOOK_CODE, self._movie_calls, begin=at, end=at)
+
+    def _movie_calls(self, emu, address, *_):
+        sp = emu.reg_read(UC_X86_REG_ESP)
+        if address == CREATE_OBJECT:
+            emu.mem_write(self.read(sp + 4), struct.pack("<3I", VIEW_TABLE + 0x100, 8, 0))
+            self.word(VIEW_TABLE + 0x100, VIEW_TABLE)
+            return self.leave(emu, 16)
+        if address == SET_TEXT:
+            value, text = emu.reg_read(UC_X86_REG_ESI), self.text(emu.reg_read(UC_X86_REG_EDI)).decode()
+            at = TEXTS + 0x100 * len(self.texts)
+            self.texts.append(text)
+            emu.mem_write(at, text.encode() + b"\0")
+            emu.mem_write(value, struct.pack("<3I", 0, 6, at))
+            return self.leave(emu, 0)
+        name, value = self.text(self.read(sp + 8)).decode(), self.read(sp + 12)
+        data = self.read(value + 8)
+        self.members[name] = self.text(data).decode() if self.read(value + 4) == 6 else data
+        emu.reg_write(UC_X86_REG_EAX, 1)
+        return self.leave(emu, 16)
+
+    def dies_of(self, victim, killer, life):
+        """The kill event of `victim`'s death by `killer` (0xFF: none), as generate_killed_event writes it."""
+        node = EVENT + 0x40 * life
+        self.emu.mem_write(node, bytes(0x40))
+        player = self.player(victim, 0)
+        self.word(player + 0x328, life)
+        sp = hide.STACK + 0x8000
+        self.emu.mem_write(sp, bytes(0x80))
+        self.word(sp + 0x48, killer)
+        registers = {**hide.GAME, UC_X86_REG_EAX: node, UC_X86_REG_ESI: player, UC_X86_REG_EBP: 0,
+                     UC_X86_REG_EBX: 0}
+        self.run(EVENT_FROM, (EVENT_QUEUE,), sp, registers)
+        assert self.stopped == EVENT_QUEUE, hex(self.stopped or 0)
+        return node
+
+    def line(self, node, victim, killer, viewer):
+        """What the movie is told of that death's line, the local player at `viewer`."""
+        record = blackout.OPTIONS + viewer * OPTIONS_RECORD
+        self.emu.mem_write(LOCAL + 0x114, bytes([viewer]))
+        self.word(LOCAL + 0x6B8, record)
+        self.texts, self.members = [], {}
+        sp = hide.STACK + 0x8000
+        self.emu.mem_write(sp, struct.pack("<6I", respawn.RETURN, UI, victim, killer, 0, 0))
+        _, sp_after = self.run(LINE, (respawn.RETURN,), sp, {**hide.GAME, UC_X86_REG_EDI: node})
+        assert self.stopped == respawn.RETURN and sp_after == sp + 24, hex(self.stopped or 0)
+        return tuple(self.members[name] for name in ("who_name", "who_team", "victim_name", "victim_team"))
+
+
+def a_late_line_names_the_men_of_the_death(exe):
+    run = read_run("lives.txt")
+    start = mission(3, 3, foes={1, 2}, names=NAMES_OF)
+    game = Feed(exe, *start)
+    player = game.shown(0)[0][1].decode()
+    game.lanes(lanes_of(run))
+    lives_until(game, run, TICK_MS, 500)          # place 1 wears the guard, a friend; place 2 the carrier, an enemy
+    guard, carrier, ambusher = (name.decode() for name in NAMES_OF)
+    friend_fell, enemy_fell = game.dies_of(1, 2, 1), game.dies_of(2, 1, 2)
+    alone, by_the_player = game.dies_of(2, 0xFF, 3), game.dies_of(2, 0, 4)
+    # another event of such a death, told at once; the feed shows a death once (patch 281), so it is not told again
+    on_time = game.line(game.dies_of(1, 2, 6), 1, 2, viewer=0)
+    assert on_time == (carrier, 1, guard, 0), on_time
+
+    lives_until(game, run, 500 + TICK_MS, 1100)   # place 2 is the ambusher's now
+    worn = [game.shown(place) for place in (1, 2)]
+    assert worn[1][0][1] == NAMES_OF[2], worn
+    for node, victim, killer, told in (
+            (friend_fell, 1, 2, (carrier, 1, guard, 0)),
+            (enemy_fell, 2, 1, (guard, 0, carrier, 1)),
+            (alone, 2, 0xFF, (carrier, 1, carrier, 1)),
+            (by_the_player, 2, 0, (player, 2, carrier, 1)),
+            (game.dies_of(2, 1, 5), 2, 1, (guard, 0, ambusher, 1))):
+        assert game.line(node, victim, killer, viewer=0) == told, (game.members, told)
+        assert [game.shown(place) for place in (1, 2)] == worn, "who is worn now is put back"
+    print("ok: a kill's line, however late, names and colours the men whom the bodies wore at its death")
+
+
 def main():
     if len(sys.argv) != 2:
         sys.exit(__doc__)
@@ -1009,6 +1117,7 @@ def main():
     a_checkpoint_and_a_restart(exe)
     whom_a_trap_catches(exe)
     a_body_is_shown_as_the_man_it_wears(exe)
+    a_late_line_names_the_men_of_the_death(exe)
 
 
 if __name__ == "__main__":

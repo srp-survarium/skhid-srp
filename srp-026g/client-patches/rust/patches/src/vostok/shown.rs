@@ -27,6 +27,11 @@ pub fn show(place: u8, shown: &Shown) {
     write_players(usize::from(place), shown);
 }
 
+/// Shows `place` so in its record alone, which the lines and lists that are written from now on read.
+pub fn show_in_record(place: u8, shown: &Shown) {
+    write_record(place, shown);
+}
+
 /// The record of `place` in the options of the game's match.
 fn write_record(place: u8, shown: &Shown) {
     // SAFETY: the image's engine world slot, the engine world, its game and the game's network client live while the

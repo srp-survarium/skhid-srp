@@ -1,9 +1,10 @@
 //! Patch 600: how a mission's bodies are shown. A body is lent to men of other sides and names than its profile's,
 //! and every game shows the man who lives in it: from his entry until the body's next one, so a dead one lies there
 //! as he was. Who a place shows is decided here alone: it is written where the game reads it as it goes, and told to
-//! the movies that have made something of it before.
+//! the movies that have made something of it before. A line of the kill feed is written later than its death: while it
+//! is written, its two bodies are the men of the death's time, which the death's event carries.
 
-use mission_rule::{CharacterRow, PLACES, Place, Side, State, Tables};
+use mission_rule::{CharacterRow, DeathMen, PLACES, Place, Side, State, Tables};
 
 use crate::this_match::{ThisMatch, Told};
 use crate::vostok::shown::{self, NAME_ROOM, Shown};
@@ -44,6 +45,19 @@ pub fn show(thread: &Thread, rule: &State, tables: &Tables) {
     for place in (0..PLACES).filter_map(Place::new).filter(|&place| tables.bodies().contains(place)) {
         if let Some(profile) = profiles[usize::from(place.get())] {
             shown::show(place.get(), &worn_as(profile, rule.wears(place), tables));
+        }
+    }
+}
+
+/// The records of a death's bodies name the men of its time, for the kill feed's line about it, which reads them for
+/// the names and the friend-or-foe colour. [`show`] puts back who is worn once the line is written. `killer`: none for
+/// a death without one, whose line names the victim twice.
+pub fn show_line(thread: &Thread, tables: &Tables, victim: Place, killer: Option<Place>, men: DeathMen) {
+    let profiles = PROFILES.with(thread, |profiles| *profiles);
+    let line = [Some((victim, men.victim)), killer.map(|killer| (killer, men.killer))];
+    for (place, man) in line.into_iter().flatten().filter(|&(place, _)| tables.bodies().contains(place)) {
+        if let Some(profile) = profiles[usize::from(place.get())] {
+            shown::show_in_record(place.get(), &worn_as(profile, man, tables));
         }
     }
 }

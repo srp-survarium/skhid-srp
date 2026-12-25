@@ -26,6 +26,7 @@ mod blasts;
 mod blow;
 pub mod calm_eyes;
 mod command;
+mod death_men;
 mod doors;
 mod friendly;
 mod health;
@@ -54,6 +55,7 @@ mod wire;
 
 pub use blow::Blow;
 pub use command::{BLASTS, BlastRow, CalmPace, CharacterRow, Comes, Command, DOORS, DoorRow, Life, PointRow, SCENERY, SOUNDS, SceneryRow, SoundRow, TRAPS, TrapRow, Verdict};
+pub use death_men::DeathMen;
 pub use doors::{Door, DoorWord, Leaf, doors};
 pub use friendly::{Friendly, PAIN_UNITS, Pain};
 pub use restart::BACK_SAFE_MS;

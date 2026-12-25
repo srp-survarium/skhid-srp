@@ -12,15 +12,18 @@
 #![forbid(unsafe_code)]
 
 use mission_rule::tables::{Kit, Point};
-use mission_rule::{CalmPace, ClipSlots, Comes, Command, Entry, Fault, PLACES, Place, Playing, State, Stepped, Tables, TrapRow};
+use mission_rule::{
+    CalmPace, ClipSlots, Comes, Command, DeathMen, Entry, Fault, PLACES, Place, Playing, State, Stepped, Tables, TrapRow,
+};
 use srp_validate::world::Stored;
 
 use crate::{mission_blasts, mission_doors, mission_men, mission_restart, mission_traps};
 use crate::vostok::artefact_hunt::RespawnTick;
 use crate::vostok::log::{self, Piece::{Dec, Text}};
 use crate::vostok::types::GameTime;
+use crate::vostok::world_event;
 use crate::vostok::{
-    Context, Flow, Lock, MissionRuleOnPlaceEntersExit, MissionRuleOnPlaceLeavesExit, NoExit, OptionsRead, Thread,
+    Context, Flow, Lock, MissionRuleOnKillLineExit, MissionRuleOnPlaceEntersExit, MissionRuleOnPlaceLeavesExit, NoExit, OptionsRead, Thread,
     mission_rule as native, respawn,
 };
 
@@ -239,6 +242,33 @@ pub fn on_place_leaves(ctx: &mut Context<'_>) -> Flow<MissionRuleOnPlaceLeavesEx
 pub fn on_entered(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let thread = ctx.thread();
     happened(thread, respawn::entered(ctx), State::entered);
+    with_rule(thread, |rule, tables| mission_men::show(thread, rule, tables));
+    Flow::Continue
+}
+
+/// generate_killed_event filling its event: who the two bodies are at the death's time goes with it.
+pub fn on_kill_event(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    world_event::note_men(ctx, |victim, killer| {
+        with_rule(ctx.thread(), |rule, _| Some(rule.death_men(Place::new(victim)?, Place::new(killer)).marks()))?
+    });
+    Flow::Continue
+}
+
+/// on_player_killed's start, for a line that is shown: the bodies are the men of the death's time while the game
+/// writes it.
+pub fn on_kill_line(ctx: &mut Context<'_>) -> Flow<MissionRuleOnKillLineExit> {
+    let thread = ctx.thread();
+    let Some(death) = world_event::line_kill(ctx) else { return Flow::Continue };
+    let Some(victim) = Place::new(death.victim) else { return Flow::Continue };
+    with_rule(thread, |_, tables| {
+        mission_men::show_line(thread, tables, victim, Place::new(death.killer), DeathMen::of_marks(death.marks));
+    });
+    Flow::Continue
+}
+
+/// The line's names and sides are written: the bodies are who is worn now again.
+pub fn on_kill_line_built(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    let thread = ctx.thread();
     with_rule(thread, |rule, tables| mission_men::show(thread, rule, tables));
     Flow::Continue
 }

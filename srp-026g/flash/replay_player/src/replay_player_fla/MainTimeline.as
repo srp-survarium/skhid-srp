@@ -475,7 +475,13 @@ package replay_player_fla
             {
                row.team = team;
                row.name = name;
+               var x:Number = this.freeViewButton.x;
+               var y:Number = this.freeViewButton.y;
                this.set_players_list(this._rows);
+               // A list told anew places the free view's button on the bar's last rows: it stays where it
+               // was, or goes under a bar that has grown over that place.
+               this.freeViewButton.x = x;
+               this.freeViewButton.y = y < this.playersBar.y ? y : Math.max(y,this.playersBar.y + this.playersBar.height + 4);
                return;
             }
          }
