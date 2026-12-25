@@ -21,13 +21,15 @@ pub(crate) struct Follow {
     pub(crate) near_m: f32,
     /// He lets nobody who stands be further away than this, and hurries when he is.
     pub(crate) far_m: f32,
+    /// Told to wait, he calls out once every player who stands is far past this.
+    pub(crate) wait_beyond_m: f32,
     pub(crate) told: Told,
 }
 
 impl Default for Follow {
     /// As one whose author says nothing of it.
     fn default() -> Self {
-        Self { near_m: 4.0, far_m: 9.0, told: Told::ToCome }
+        Self { near_m: 4.0, far_m: 9.0, wait_beyond_m: Keeps::default().wait_beyond_m, told: Told::ToCome }
     }
 }
 
@@ -115,7 +117,7 @@ pub(super) fn step(state: &mut State, _target: TargetRef, cx: &Ctx, _rng: &mut R
             *state = State::waits_at(cover_within(cx.num(n::WAITS_WITHIN_M), cx).unwrap_or(cx.me.feet));
         }
         if let State::Waits { at, left } = state {
-            return Step::Continue(waits(*at, cx).saying(left.says(Keeps::default().wait_beyond_m, cx)));
+            return Step::Continue(waits(*at, cx).saying(left.says(follow.wait_beyond_m, cx)));
         }
     }
     Step::Continue(match (leader(whom, follow.far_m, cx), &mut *state) {
@@ -277,11 +279,12 @@ mod tests {
     use crate::v026g::bots::objective::Mode;
     use crate::v026g::bots::side::{Relations, Side};
     use crate::v026g::drive::key;
+    use mission::words::Bark;
 
     const FRIEND: Place = 0;
     const PLAYER: Place = 1;
     const OTHER: Place = 2;
-    const FOLLOW: Follow = Follow { near_m: 5.0, far_m: 10.0, told: Told::ToCome };
+    const FOLLOW: Follow = Follow { near_m: 5.0, far_m: 10.0, wait_beyond_m: 25.0, told: Told::ToCome };
     const THINK_MS: u32 = 250;
     const WALK_MPS: f32 = 3.0;
 
@@ -412,6 +415,17 @@ mod tests {
         squad.s.duty = Some(Duty::Follow(FOLLOW));
         squad.thinks(20);
         assert!(squad.apart() <= FOLLOW.far_m, "{}", squad.apart());
+    }
+
+    /// The player is 30 m off: far for one who may fall 10 m behind, near for one who may fall 25 m behind.
+    #[test]
+    fn told_to_wait_he_calls_out_by_his_own_distance() {
+        for (wait_beyond_m, calls) in [(10.0, true), (25.0, false)] {
+            let mut squad = Squad::of(Vec3::new(10.0, 0.0, 30.0), Vec3::new(40.0, 0.0, 30.0));
+            squad.s.duty = Some(Duty::Follow(Follow { told: Told::ToWait, wait_beyond_m, ..FOLLOW }));
+            let called = squad.thinks(30).iter().any(|intent| intent.says == Some(Bark::StillHere));
+            assert_eq!(called, calls, "{wait_beyond_m} m");
+        }
     }
 
     /// The stair turns back, so that its upper end lies over the place where the friend stands.

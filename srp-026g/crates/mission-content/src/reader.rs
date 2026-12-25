@@ -1,6 +1,7 @@
-use mission::condition::Condition;
+use mission::condition::{Condition, Quantity};
 
-use crate::condition::{Written, condition};
+use crate::condition::{Asked, Written, condition, counted};
+use crate::lists::Kind;
 use crate::names::{Seen, Stands};
 use crate::read::{Given, Lines, Mention};
 use crate::{Fault, Unfit};
@@ -32,14 +33,36 @@ impl<'a> Reader<'a> {
         mention.map(|mention| self.stands(line, slot, mention))
     }
 
+    /// What each word stands for in a slot that holds several.
+    pub fn several<T: Stands>(&self, line: Given, slot: &str) -> Vec<T> {
+        let Kind::Names(kind) = line.kind(slot) else {
+            panic!("'{slot}' of '{}' holds one name", line.word());
+        };
+        let mentions: Option<Vec<Mention>> = line.at_most_one(slot);
+        let mentions = mentions.into_iter().flatten();
+        mentions
+            .map(|Mention(word)| self.read(kind, &word))
+            .collect()
+    }
+
     fn stands<T: Stands>(&self, line: Given, slot: &str, Mention(word): Mention) -> T {
-        let stands = self.names.read(line.kind(slot), &word);
+        self.read(line.kind(slot), &word)
+    }
+
+    fn read<T: Stands>(&self, kind: &Kind, word: &str) -> T {
+        let stands = self.names.read(kind, word);
         stands.unwrap_or_else(|why| panic!("a name that was looked up: {why}"))
     }
 
     pub fn condition(&self, written: &Written) -> Condition {
         let condition = condition(written, self.names);
         condition.unwrap_or_else(|why| panic!("a condition that was looked at: {why}"))
+    }
+
+    /// What a reading that is counted asks.
+    pub fn counted(&self, reading: &str) -> Quantity {
+        let quantity = counted(&Asked::checked(reading), self.names);
+        quantity.unwrap_or_else(|why| panic!("a reading that was looked at: {why}"))
     }
 
     pub fn fault(&mut self, fault: Fault) {
