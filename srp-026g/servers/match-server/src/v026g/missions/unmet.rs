@@ -286,7 +286,7 @@ fn in_step(mission: &Mission, step: &Step) -> Option<&'static str> {
         | Step::CutRadio(_)
         | Step::Track { .. }
         | Step::Encounter(_)
-        // What stands in these is walked step by step; the story waits and asks of itself.
+        // The steps of a sequence and of a choice's answers are asked one by one, and the story does its waits.
         | Step::Sequence(_)
         | Step::Wait(_)
         | Step::Ask(_) => return None,
