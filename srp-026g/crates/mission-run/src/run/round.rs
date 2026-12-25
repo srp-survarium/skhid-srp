@@ -9,7 +9,7 @@ use mission::words::{OnOff, TaskVerb};
 use mission::{Company, DeadEnd, Drawn, Name, Played, Seconds, Spot, Text, Who};
 
 use super::conditions::{Asked, World};
-use super::live::{self, Clock, Layer, LiveRule, RuleAt};
+use super::live::{self, Clock, ClockTime, Layer, LiveRule, RuleAt};
 use super::remarks::Said;
 use super::sequences::{Pace, Sequence};
 use super::state::Pardon;
@@ -141,6 +141,7 @@ impl<'a> Playing<'a> {
         let turn = turn.or_else(|| self.look_back_at_the_chapter(goes_on.as_ref(), at));
         self.settle(turn, at);
         self.run_sequences(at, Pace::Waits);
+        self.keep_clocks(at);
         self.round
     }
 
@@ -162,11 +163,14 @@ impl<'a> Playing<'a> {
             self.settle(turn, now);
         }
         self.run_sequences(now, Pace::Waits);
+        self.keep_clocks(now);
         self.round
     }
 
     pub fn go_on(mut self, now: Duration, happened: Vec<Happened>) -> Round {
         self.keep_pressures(now);
+        // What a clock runs while may hang on the world, which no happening tells of.
+        self.keep_clocks(now);
         self.take_what_came(now, happened);
         self.tick_the_counted(now);
         self.look_round(now);
@@ -176,8 +180,26 @@ impl<'a> Playing<'a> {
         self.lose_with_the_squad(now);
         self.keep_the_time_limit(now);
         self.run_sequences(now, Pace::Waits);
+        self.keep_clocks(now);
         self.state.time = now;
         self.round
+    }
+
+    /// A clock that runs only while something holds stands from when that ceases, and goes on from when it holds again.
+    fn keep_clocks(&mut self, at: Duration) {
+        if self.state.end.is_some() {
+            return;
+        }
+        let kept = self.state.clocks.iter().filter_map(|(name, clock)| {
+            let runs = self.mission.clocks.get(name)?;
+            Some((name.clone(), clock.time.from(at, self.asked().holds(&runs.condition))))
+        });
+        let kept: Vec<(Name, ClockTime)> = kept.collect();
+        for (name, time) in kept {
+            if let Some(clock) = self.state.clocks.get_mut(&name) {
+                clock.time = time;
+            }
+        }
     }
 
     /// A group whose plan's `broken` has begun to hold does not attack for as long as that says.
@@ -201,47 +223,52 @@ impl<'a> Playing<'a> {
             if self.state.end.is_some() {
                 return;
             }
-            let event = match came {
-                Came::RanOut(clock) if self.state.clock_ends(&clock) == Some(at) => {
-                    self.state.clocks.remove(&clock);
-                    Event::Timer(clock)
-                }
-                // This round has stopped it, started it anew or left its stage.
-                Came::RanOut(_) => continue,
-                // The use that takes what is found is the story's own: it is found once, and the rules hear of that.
-                Came::Happening(Happening::Use { spot: Spot::Thing(thing), .. }) if self.mission.finds.contains_key(&thing) => {
-                    if !self.state.found.insert(thing.clone()) {
-                        continue;
-                    }
-                    self.round.found.push(thing.clone());
-                    self.note(at, Noted::Found(thing.clone()));
-                    Event::Happening(Happening::Found(thing))
-                }
-                // An ambush is sprung once.
-                Came::Happening(Happening::Sprung(ambush)) if !self.state.sprung.insert(ambush.clone()) => continue,
-                Came::Happening(Happening::Pulled { levers, at: point, by, standing }) => {
-                    if !self.pull(levers.clone(), point, by, standing, at) {
-                        continue;
-                    }
-                    self.note(at, Noted::Thrown(levers.clone()));
-                    Event::Happening(Happening::Thrown(levers))
-                }
-                Came::Happening(happening) if !self.changes_a_target(&happening) => Event::Happening(happening),
-                Came::Happening(Happening::Damaged(target)) => {
-                    self.damage(target, at);
-                    continue;
-                }
-                Came::Happening(happening) => {
-                    if !self.mend(&happening) {
-                        continue;
-                    }
-                    Event::Happening(happening)
-                }
-            };
-            let turn = self.fire(self.rules_on(&event), Cause::Came, at);
-            self.settle(turn, at);
-            self.remark_on(&event, at);
+            self.take_one(came, at);
+            self.keep_clocks(at);
         }
+    }
+
+    fn take_one(&mut self, came: Came, at: Duration) {
+        let event = match came {
+            Came::RanOut(clock) if self.state.clock(&clock) == Some(ClockTime::Runs(at)) => {
+                self.state.clocks.remove(&clock);
+                Event::Timer(clock)
+            }
+            // This round has stopped it, halted it, started it anew or left its stage.
+            Came::RanOut(_) => return,
+            // The use that takes what is found is the story's own: it is found once, and the rules hear of that.
+            Came::Happening(Happening::Use { spot: Spot::Thing(thing), .. }) if self.mission.finds.contains_key(&thing) => {
+                if !self.state.found.insert(thing.clone()) {
+                    return;
+                }
+                self.round.found.push(thing.clone());
+                self.note(at, Noted::Found(thing.clone()));
+                Event::Happening(Happening::Found(thing))
+            }
+            // An ambush is sprung once.
+            Came::Happening(Happening::Sprung(ambush)) if !self.state.sprung.insert(ambush.clone()) => return,
+            Came::Happening(Happening::Pulled { levers, at: point, by, standing }) => {
+                if !self.pull(levers.clone(), point, by, standing, at) {
+                    return;
+                }
+                self.note(at, Noted::Thrown(levers.clone()));
+                Event::Happening(Happening::Thrown(levers))
+            }
+            Came::Happening(happening) if !self.changes_a_target(&happening) => Event::Happening(happening),
+            Came::Happening(Happening::Damaged(target)) => {
+                self.damage(target, at);
+                return;
+            }
+            Came::Happening(happening) => {
+                if !self.mend(&happening) {
+                    return;
+                }
+                Event::Happening(happening)
+            }
+        };
+        let turn = self.fire(self.rules_on(&event), Cause::Came, at);
+        self.settle(turn, at);
+        self.remark_on(&event, at);
     }
 
     /// What has happened that the story finds by itself, and the match does not say.
@@ -287,8 +314,10 @@ impl<'a> Playing<'a> {
 
     /// The clocks that ran out and what happened. A clock that is started and runs out within one round comes in the next one.
     fn in_order(&self, now: Duration, happened: Vec<Happened>) -> Vec<(Duration, Came)> {
-        let ran_out = self.state.clocks.iter().filter(|(_, clock)| clock.ends <= now);
-        let ran_out = ran_out.map(|(name, clock)| (clock.ends, Came::RanOut(name.clone())));
+        let ran_out = self.state.clocks.iter().filter_map(|(name, clock)| match clock.time {
+            ClockTime::Runs(ends) if ends <= now => Some((ends, Came::RanOut(name.clone()))),
+            ClockTime::Runs(_) | ClockTime::Stands(_) => None,
+        });
         let happened = happened.into_iter();
         let happened = happened.map(|happened| (happened.at, Came::Happening(happened.what)));
         let mut came: Vec<_> = ran_out.chain(happened).collect();
@@ -461,8 +490,8 @@ impl<'a> Playing<'a> {
             // Its track was switched off by a step before this one: the clock would be nobody's.
             Step::Timer { .. } if !self.has_owner(of) => {}
             Step::Timer { clock, runs } => {
-                let ends = at.saturating_add(runs.duration());
-                self.state.clocks.insert(clock.clone(), Clock { ends, of });
+                let time = ClockTime::Runs(at.saturating_add(runs.duration()));
+                self.state.clocks.insert(clock.clone(), Clock { time, of });
             }
             Step::Cancel(clock) => {
                 self.state.clocks.remove(clock);

@@ -250,6 +250,7 @@ impl Mission {
             stages,
             chapters,
             tracks,
+            clocks: _,
             talks,
             scenes,
             cutscenes,
@@ -353,6 +354,7 @@ impl Asks for Mission {
             stages,
             chapters,
             tracks,
+            clocks,
             talks,
             scenes,
             cutscenes,
@@ -376,6 +378,7 @@ impl Asks for Mission {
         stages.asks(each);
         chapters.asks(each);
         tracks.asks(each);
+        clocks.asks(each);
         talks.asks(each);
         scenes.asks(each);
         cutscenes.asks(each);

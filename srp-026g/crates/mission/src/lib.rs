@@ -78,6 +78,8 @@ pub struct Mission {
     /// By the folder of their stages.
     pub chapters: BTreeMap<Name, story::Chapter>,
     pub tracks: BTreeMap<Name, story::Track>,
+    /// The clocks that run only while something holds, by their names.
+    pub clocks: BTreeMap<Name, story::RunsWhile>,
     pub talks: BTreeMap<Name, talk::Talk>,
     pub scenes: BTreeMap<Name, scene::Scene>,
     pub cutscenes: BTreeMap<Name, cutscene::Cutscene>,

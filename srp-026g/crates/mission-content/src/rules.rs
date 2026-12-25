@@ -39,8 +39,7 @@ pub use calm::CalmSlip;
 pub use carries::CarrySlip;
 pub use reveals::RevealSlip;
 pub use cast::CastSlip;
-pub use ambushes::AmbushSlip;
-pub use clocks::AlwaysRuns;
+pub use clocks::ClockSlip;
 pub use doors::DoorSlip;
 pub use encounters::EncounterSlip;
 pub use facts::FactMisuse;
@@ -92,7 +91,7 @@ pub enum Breach {
     Calm(CalmSlip),
     Carry(CarrySlip),
     Cast(CastSlip),
-    Clock(AlwaysRuns),
+    Clock(ClockSlip),
     Door(DoorSlip),
     Encounter(EncounterSlip),
     Answer(AnswerSlip),

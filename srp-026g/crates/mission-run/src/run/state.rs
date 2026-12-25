@@ -8,7 +8,7 @@ use mission::story::Treats;
 use mission::words::TaskVerb;
 use mission::{Name, Played, Spot, Text};
 
-use super::live::{Clock, RuleAt};
+use super::live::{Clock, ClockTime, RuleAt};
 use super::sequences::Sequence;
 use super::pressure::Running;
 use super::sight::Revealed;
@@ -163,9 +163,9 @@ impl State {
         self.time.saturating_sub(self.moved)
     }
 
-    /// When the clock of this name runs out; None while none of it runs.
-    pub fn clock_ends(&self, clock: &Name) -> Option<Duration> {
-        self.clocks.get(clock).map(|clock| clock.ends)
+    /// Where the clock of this name is; None if none of it was started, or it has run out or been stopped.
+    pub fn clock(&self, clock: &Name) -> Option<ClockTime> {
+        self.clocks.get(clock).map(|clock| clock.time)
     }
 }
 

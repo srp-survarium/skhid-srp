@@ -30,6 +30,8 @@ mod chapter_tests;
 #[cfg(test)]
 mod choice_tests;
 #[cfg(test)]
+mod clock_tests;
+#[cfg(test)]
 mod track_tests;
 mod conditions;
 mod live;
@@ -57,6 +59,7 @@ mod timeline;
 mod uses;
 
 pub use conditions::{WaveMen, World};
+pub use live::ClockTime;
 pub use looks::LookedFor;
 pub use plans::Plan;
 pub use remarks::Said;

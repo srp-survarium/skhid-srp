@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 
 use mission::story::{
     Ask, AtShare, Chapter, Deed, DoorWord, Event, Fires, Gesturing, Goal, Happening, Led, Objective, Offered, Order, Pressure,
-    Rule, Stage, Step, Tally, Timing, Track, Trail, Treats,
+    Rule, RunsWhile, Stage, Step, Tally, Timing, Track, Trail, Treats,
 };
 use mission::talk::Answer;
 use mission::{Company, Metres, Name, Seconds, Speaker, Spot, Text, Whereabouts, Who};
@@ -94,6 +94,23 @@ pub(crate) fn tracks(definitions: &mut Definitions) -> BTreeMap<Name, Track> {
             rules: rules(reader, block),
         }
     })
+}
+
+/// The clocks that run only while something holds, by their names. The rules have seen that every line of one name
+/// says the same.
+pub(crate) fn clocks(definitions: &mut Definitions) -> BTreeMap<Name, RunsWhile> {
+    let clocks = definitions.every_file(|reader, lines| {
+        let lines = lines.deep().into_iter();
+        let timers = lines.filter(|line| line.step() == Some(StepKind::Timer));
+        let clocks = timers.filter_map(|line| {
+            let written: Written = line.at_most_one("while")?;
+            let condition = reader.condition(&written);
+            let why = line.at_most_one("why");
+            Some((line.one("id"), RunsWhile { condition, why }))
+        });
+        clocks.collect::<Vec<_>>()
+    });
+    clocks.into_iter().flatten().collect()
 }
 
 /// What a stage holds, and a chapter for its stages: the goal, how long the dead lie and the rules.
@@ -299,7 +316,8 @@ fn step(reader: &mut Reader, line: Given) -> Option<Step> {
             by: line.one("n"),
         },
         StepKind::Timer => {
-            reader.not_yet_values(line, &["while", "paused", "why"]);
+            // What it runs while, and what is read while it stands, are the clock's own: [`clocks`].
+            reader.not_yet_values(line, &["paused"]);
             Step::Timer {
                 clock: line.one("id"),
                 runs: line.one("s"),

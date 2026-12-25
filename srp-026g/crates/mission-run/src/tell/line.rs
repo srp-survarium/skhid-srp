@@ -14,8 +14,8 @@ pub(super) enum Line<'a> {
     /// The present goal: the task's number in the mission, its pin and its line.
     Goal {
         task: usize,
-        /// So many seconds are left on the clock that the goal shows, and it runs.
-        left: Option<u64>,
+        /// The clock that the goal shows.
+        clock: Option<Clock>,
         pin: Pin,
         /// How the goal's thing is to be looked for, when no pin shows it.
         search: Option<Search>,
@@ -95,6 +95,13 @@ pub(super) enum Line<'a> {
         at: Position,
         name: String,
     },
+}
+
+/// The goal's clock, in the seconds that are left on it.
+pub(super) enum Clock {
+    Runs(u64),
+    /// It waits for what it runs while, and this is read under it.
+    Stands { left: u64, why: String },
 }
 
 /// What a use is called.
@@ -179,19 +186,25 @@ impl fmt::Display for Places<'_> {
 impl fmt::Display for Line<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Line::Goal { task, left, pin, search, text } => {
+            Line::Goal { task, clock, pin, search, text } => {
                 write!(f, "G {task} ")?;
-                match left {
-                    Some(left) => write!(f, "{left}")?,
-                    None => f.write_str("-")?,
-                }
+                match clock {
+                    Some(Clock::Runs(left)) => write!(f, "{left}"),
+                    // `=`: these seconds do not run down, and what is read under them follows the goal's line.
+                    Some(Clock::Stands { left, .. }) => write!(f, "={left}"),
+                    None => f.write_str("-"),
+                }?;
                 write!(f, " {pin}")?;
                 match search {
                     Some(Search::Circle) => f.write_str(" c")?,
                     Some(Search::Hint) => f.write_str(" h")?,
                     None => {}
                 }
-                write!(f, "|{text}")
+                write!(f, "|{text}")?;
+                match clock {
+                    Some(Clock::Stands { why, .. }) => write!(f, "|{why}"),
+                    Some(Clock::Runs(_)) | None => Ok(()),
+                }
             }
             Line::NoGoal => f.write_str("G 0 - -|"),
             Line::Pins(pins) if pins.is_empty() => f.write_str("I -|"),
