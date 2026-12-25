@@ -625,6 +625,7 @@ version = "0.1.0"
 dependencies = [
  "kdl",
  "mission",
+ "mission-rule",
 ]
 
 [[package]]
