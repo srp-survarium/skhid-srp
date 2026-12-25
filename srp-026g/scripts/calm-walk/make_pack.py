@@ -36,7 +36,8 @@ def measured(clip, names):
     return end, second_piece, way.evaluate(end) - way.evaluate(0)
 
 
-def pack_files(folder):
+def pack_files(folder, in_game=calm_clips.CLIP_FOLDER):
+    """The clips of `folder`, each measured, by the game paths that they get under `in_game`."""
     files = {}
     for name, want in calm_clips.CLIPS.items():
         clip, names = ((folder / f'{name}.{kind}').read_bytes() for kind in ('b-spline', 'bones_names'))
@@ -45,8 +46,8 @@ def pack_files(folder):
         if (abs(frames - want.frames) > FRAMES_OFF or abs(second_piece - want.second_piece) > FRAMES_OFF
                 or abs(metres - want.metres) > METRES_OFF):
             sys.exit(f'{name}: not the clip calm_clips.py describes ({want})')
-        files[f'{calm_clips.CLIP_FOLDER}{name}.b-spline'] = clip
-        files[f'{calm_clips.CLIP_FOLDER}{name}.bones_names'] = names
+        files[f'{in_game}{name}.b-spline'] = clip
+        files[f'{in_game}{name}.bones_names'] = names
     return files
 
 
