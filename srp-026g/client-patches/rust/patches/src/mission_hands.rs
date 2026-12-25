@@ -88,7 +88,7 @@ static SHOWN: GameCell<InScene> = GameCell::new([None; MEN]);
 /// Whether the hands of the man at `place` are let go of his gun at `now`: it is put away, or what he is at has it out of
 /// the picture.
 pub(crate) fn hands_are_free(thread: &Thread, place: Place, now: GameTime) -> bool {
-    mission_rule::stowed(thread, place) || act_in_time(thread, place, now).is_some_and(|act| act.gun == RowGun::Away)
+    mission_rule::stowed(thread, place) || act_in_time(thread, place, now).is_some_and(|act| act.gun != RowGun::Held)
 }
 
 /// What `player` is seen to be at: a clip of a motion that he is to play, which his tree has and which has had time to

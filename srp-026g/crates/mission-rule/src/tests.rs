@@ -740,6 +740,33 @@ fn a_free_hand_is_called_back_before_the_motions_last_clip_ends() {
 }
 
 #[test]
+fn a_thing_passes_from_one_hand_to_the_other_at_one_moment() {
+    let holds = |from, until| Motion {
+        left: LeftHand::Free,
+        gun: RowGun::OffHands,
+        thing: Some(InHand { thing: HandThing::Map, between: Some((from, until)) }),
+        played: Played::Once(Part { clip: ClipSlot::new(0).unwrap(), ms: 4_500 }),
+        ..Motion::default()
+    };
+    let plays = Told::Plays { motion: MotionRow::new(0).unwrap(), since: 1_000 };
+    let at = |motion: Motion, now| motion.playing(plays, now).unwrap();
+    let (gives, takes) = (holds(8, 25), holds(25, 40));
+    let map = Some(HandThing::Map);
+    assert_eq!([1_799, 1_800, 3_499, 3_500].map(|now| at(gives, now).thing), [None, map, map, None]);
+    assert_eq!([3_499, 3_500, 4_999, 5_000].map(|now| at(takes, now).thing), [None, map, map, None]);
+    // The hands stay with the clip to its end: the weapon is on his back, not before him.
+    assert_eq!(at(gives, 5_400).left, LeftHand::Free);
+    for row in [gives, takes, Motion { thing: None, ..gives }, Motion { gun: RowGun::Away, ..gives }] {
+        assert_eq!(Motion::decode(row.encode()), Some(row));
+    }
+    // A span that ends before it begins, and a span without a thing.
+    let [what, main, into, a, b, out, ..] = gives.encode();
+    assert_eq!(Motion::decode([what, main, into, a, b, out, 25, 25]), None);
+    let [none, ..] = Motion { thing: None, ..gives }.encode();
+    assert_eq!(Motion::decode([none, main, into, a, b, out, 8, 25]), None);
+}
+
+#[test]
 fn a_motion_is_held_until_it_is_ended() {
     let mut man = Actor::new();
     man.told(1_000, motion(7, HELD));

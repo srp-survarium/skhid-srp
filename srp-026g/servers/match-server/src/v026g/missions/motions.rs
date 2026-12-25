@@ -11,7 +11,7 @@ use std::time::Duration;
 
 use mission::motions::{Act, Motions, Pose};
 use mission::words::{Base, Gun};
-use mission_rule::{CLIPS as MOST_CLIPS, ClipSlot, During, HandThing, LeftHand, Motion, MotionRow, Part, Played, RowGun};
+use mission_rule::{CLIPS as MOST_CLIPS, ClipSlot, During, HandThing, InHand, LeftHand, Motion, MotionRow, Part, Played, RowGun};
 
 /// The game's list of these clips, which the content is built from too.
 const CLIPS: &str = include_str!("../../../../../scripts/motions/clips.tsv");
@@ -26,7 +26,7 @@ struct Listed {
     part: Part,
     left: LeftHand,
     gun: RowGun,
-    thing: Option<HandThing>,
+    thing: Option<InHand>,
 }
 
 static LIST: LazyLock<Vec<Listed>> = LazyLock::new(|| read(CLIPS).unwrap_or_else(|why| panic!("scripts/motions/clips.tsv: {why}")));
@@ -58,11 +58,12 @@ fn read(list: &'static str) -> Result<Vec<Listed>, String> {
         let gun = match gun {
             "held" => RowGun::Held,
             "away" => RowGun::Away,
+            "off-hands" => RowGun::OffHands,
             _ => return Err(no_row()),
         };
         let thing = match thing {
             "-" => None,
-            word => Some(HandThing::ALL.into_iter().find(|thing| thing.word() == word).ok_or_else(no_row)?),
+            says => Some(in_hand(says).ok_or_else(no_row)?),
         };
         if thing.is_some() && gun == RowGun::Held {
             return Err(format!("'{line}': his right hand has his gun, and cannot have a thing too"));
@@ -70,6 +71,20 @@ fn read(list: &'static str) -> Result<Vec<Listed>, String> {
         read.push(Listed { base, name, part, left, gun, thing });
     }
     Ok(read)
+}
+
+/// "map" all the time, or "map@9-39": from 0.9 to 3.9 seconds after the clip begins.
+fn in_hand(says: &str) -> Option<InHand> {
+    let (word, between) = match says.split_once('@') {
+        Some((word, span)) => {
+            let (from, until) = span.split_once('-')?;
+            let (from, until) = (from.parse().ok()?, until.parse().ok()?);
+            (word, Some((from < until).then_some((from, until))?))
+        }
+        None => (says, None),
+    };
+    let thing = HandThing::ALL.into_iter().find(|thing| thing.word() == word)?;
+    Some(InHand { thing, between })
 }
 
 fn listed(base: Base, name: Option<&String>) -> Option<&'static Listed> {
@@ -193,6 +208,7 @@ mod tests {
             "stand\tclip\t100\tfree\tdropped\t-",
             "stand\tclip\t100\tfree\taway\tmug",
             "stand\tclip\t100\tfree\theld\tbottle",
+            "stand\tclip\t100\tfree\taway\tbottle@30-20",
         ] {
             assert!(read(wrong).is_err(), "{wrong}");
         }
