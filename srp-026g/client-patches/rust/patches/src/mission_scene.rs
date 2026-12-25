@@ -111,9 +111,7 @@ pub fn on_post(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let ctx = &*ctx;
     let frames = FRAMES.with(ctx.thread(), |frames| *frames);
     if frames != Frames::NONE {
-        film_pass::draw(ctx, |view, projection, width, height| {
-            scene_camera::pass(&frames.of_view(view)?, view, projection, width, height)
-        });
+        film_pass::draw(ctx, |view| frames.of_view(view));
     }
     Flow::Continue
 }

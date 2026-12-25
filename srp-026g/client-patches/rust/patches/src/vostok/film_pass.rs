@@ -9,8 +9,9 @@
 
 use core::ffi::c_void;
 use core::ptr::{null, null_mut};
+use core::sync::atomic::{AtomicU32, Ordering};
 
-use scene_camera::Pass;
+use scene_camera::{Framed, Pass};
 
 use super::context::Context;
 use super::log::{self, Piece::*};
@@ -89,6 +90,9 @@ enum Held {
 unsafe impl Send for Held {}
 
 static HELD: Lock<Held> = Lock::new(Held::Nothing);
+
+/// The shot whose frame was drawn last, as its row and one (0: none).
+static DRAWN: AtomicU32 = AtomicU32::new(0);
 
 fn made(result: u32, object: *mut c_void) -> Option<Own> {
     let own = (!object.is_null()).then(|| Own(object));
@@ -220,9 +224,10 @@ unsafe fn run(tools: &mut Tools, device: *mut c_void, immediate: raw::ImmediateC
     Some(())
 }
 
-/// The frame that the post-process is about to read, at `postprocess.start`: `pass` is asked what to do with the
-/// view and projection it was drawn with and its size, and it is done.
-pub fn draw(ctx: &Context<'_>, pass: impl FnOnce(&[f32; 16], &[f32; 16], u32, u32) -> Option<Pass>) {
+/// The frame that the post-process is about to read, at `postprocess.start`: `framed` says which scene's camera the
+/// view is, if any, and what is seen through it is drawn. At the first frame of a shot the post-process is given that
+/// frame's own view as the one before, so that it does not smear the cut as a motion.
+pub fn draw(ctx: &Context<'_>, framed: impl FnOnce(&[f32; 16]) -> Option<Framed>) {
     // SAFETY: the site's EBP is the post stage executing on the render thread: its renderer context, the frame's
     // matrices (16 floats each) and targets, all alive for the frame.
     let (targets, view, projection, immediate) = unsafe {
@@ -241,10 +246,26 @@ pub fn draw(ctx: &Context<'_>, pass: impl FnOnce(&[f32; 16], &[f32; 16], u32, u3
         let Some(immediate) = raw::image::device_global().device().and_then(|device| device.context()) else { return };
         (Targets { picture, depth, normal, albedo }, matrix(context.view()), matrix(context.projection()), immediate)
     };
+    let Some(framed) = framed(&view) else {
+        DRAWN.store(0, Ordering::Relaxed);
+        return;
+    };
+    let shot = u32::from(framed.shot.get()) + 1;
+    if DRAWN.swap(shot, Ordering::Relaxed) != shot {
+        // SAFETY: the site's stage, its 16 floats that its passes read later in this frame, on the render thread.
+        unsafe {
+            if let Some(stage) = raw::site::postprocess_start::stage(ctx) {
+                let before = stage.previous_view();
+                for (i, part) in view.iter().enumerate() {
+                    before.add(i).write(*part);
+                }
+            }
+        }
+    }
     let mut size = TextureDesc::default();
     // SAFETY: the composed frame is a 2D texture; its desc into ours.
     unsafe { raw::engine_texture2d_get_desc(Some(targets.picture), (&raw mut size).cast()) };
-    let Some(pass) = pass(&view, &projection, size.width, size.height) else { return };
+    let Some(pass) = scene_camera::pass(&framed, &view, &projection, size.width, size.height) else { return };
     // SAFETY: the composed frame is alive.
     let Some(device) = (unsafe { device_of(targets.picture) }) else { return };
     let id = device as usize as u32;

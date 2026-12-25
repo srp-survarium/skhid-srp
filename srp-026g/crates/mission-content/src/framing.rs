@@ -2,13 +2,17 @@
 //! enough over the ground and clear of walls, no wall hides the man whom the shot names or the place it looks at, and
 //! he is in the picture. The camera is walked through the whole shot, by the reckoning that a player's game runs.
 
+mod film;
+pub(crate) use film::Remark;
 #[cfg(test)]
 mod tests;
 
 use std::fmt;
+use std::time::Duration;
 
 use mission::map::Position;
-use mission::{Name, Spot};
+use mission::reading::reading_time;
+use mission::{Name, Spot, Text};
 use mission_shots::{Picture, Stage, Stood, cuts};
 
 use crate::files::{File, FileFault, Sources};
@@ -49,6 +53,8 @@ pub(crate) enum Unframed {
 pub(crate) struct Framing {
     pub faults: Vec<FileFault>,
     pub cuts: Vec<FileFault>,
+    /// What an editor would say of the shots.
+    pub film: Vec<FileFault>,
 }
 
 pub(crate) fn answer(sources: &Sources, floors: &dyn Floors) -> Framing {
@@ -71,6 +77,9 @@ pub(crate) fn answer(sources: &Sources, floors: &dyn Floors) -> Framing {
                 Ok(cut) => framing.cuts.push(file.fault(line, Told(cut))),
                 Err(why) => framing.faults.push(file.fault(line, Unframed::Cut(why))),
             }
+            let shot = &stage.cutscenes[scene].shots[place];
+            let needs = shot.camera_time(&read_for).as_secs_f32();
+            framing.film.extend(film::remarks(&stage, scene, place, needs).into_iter().map(|what| file.fault(line, what)));
         }
     }
     framing
@@ -161,6 +170,12 @@ fn shot_faults(stage: &Stage, floors: &dyn Floors, scene: &Name, place: usize) -
         }
     }
     faults
+}
+
+/// How long a line stays, by its longest form in the language it is written in.
+fn read_for(line: &Text) -> Duration {
+    let forms = line.forms(|_| "7".to_owned());
+    Duration::from_secs(forms.iter().map(|words| reading_time(words)).max().unwrap_or(0))
 }
 
 fn is_near_a_wall(floors: &dyn Floors, eye: Position) -> bool {

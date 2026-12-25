@@ -189,7 +189,7 @@ pub fn answer(sources: &Sources, floors: &dyn Floors) -> Answer {
     let unreached = unreached.chain(quiet::faults(sources, floors)).chain(traps::faults(sources, floors));
     Answer {
         unreached: unreached.collect(),
-        remarks: legs.remarks.into_iter().chain(framing.cuts).collect(),
+        remarks: legs.remarks.into_iter().chain(framing.cuts).chain(framing.film).collect(),
     }
 }
 

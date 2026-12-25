@@ -132,6 +132,7 @@ impl Camera {
     /// The camera and what is seen through it, for the picture's own pass.
     pub fn framed(&self) -> Option<Framed> {
         self.shown.map(|shown| Framed {
+            shot: shown.shot,
             eye: shown.pose.eye,
             forward: shown.pose.forward,
             optics: shown.optics,

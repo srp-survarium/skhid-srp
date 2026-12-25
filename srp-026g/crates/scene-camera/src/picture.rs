@@ -5,6 +5,7 @@
 //! game is kept here with what is to be seen through it, and the pass finds its own by the view that the frame is
 //! drawn with. A frame of any other camera finds none and is left as it is.
 
+use mission_rule::ShotRow;
 use ragdoll::math::Vec3;
 
 use crate::optics::{Light, Optics};
@@ -17,6 +18,8 @@ const KEPT: usize = 4;
 /// A camera and what is seen through it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Framed {
+    /// The shot it is of: where it is another one than the last frame's, the picture has been cut.
+    pub shot: ShotRow,
     pub eye: Vec3,
     pub forward: Vec3,
     pub optics: Option<Optics>,
@@ -124,7 +127,7 @@ mod tests {
     fn framed(eye: Vec3, forward: Vec3) -> Framed {
         let optics = Some(Optics { focus: 2.0, aperture: 0.0188 });
         let light = Some(Light { position: eye + forward * 3.0, colour: [1.0; 3], radius: 2.0 });
-        Framed { eye, forward, optics, light }
+        Framed { shot: ShotRow::new(0).expect("a row"), eye, forward, optics, light }
     }
 
     #[test]
