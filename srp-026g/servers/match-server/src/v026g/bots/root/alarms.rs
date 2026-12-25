@@ -1,5 +1,5 @@
-//! How alarmed a mission's groups are: for the story, which asks it (`missions::run::World`), for the posts of their sites
-//! (`missions::guard`) and for the men who go with the players; and what their men do that the players are told of (`missions::tell`).
+//! How alarmed a mission's groups are: for the story, which asks it (`mission_run::run::World`), for the posts of their sites
+//! (`missions::guard`) and for the men who go with the players; and what their men do that the players are told of (`mission_run::tell`).
 
 use std::time::Duration;
 
@@ -73,7 +73,6 @@ impl Bots {
 
     /// How sure of somebody the group of the bot at `place` is at `now` of the match's clock: its alarm or its most aware man who lives,
     /// whichever is higher. A man whose gun still comes up only looks. None: he is no man of a group on watch.
-    #[cfg_attr(not(test), expect(dead_code, reason = "a mission that asks it is not played yet"))]
     pub(crate) fn alert_of(&self, place: Place, now: u32) -> Option<Alert> {
         let (bot, watch) = self.watch_of(place)?;
         Some(watch.alert(self.living_mates(bot), now))
@@ -81,7 +80,6 @@ impl Bots {
 
     /// The highest that the group of the bot at `place` has been told in the match. A man who was stopped before he told anybody has not
     /// moved it. None: as for [`Self::alert_of`].
-    #[cfg_attr(not(test), expect(dead_code, reason = "a mission that asks it is not played yet"))]
     pub(crate) fn was_alarmed(&self, place: Place) -> Option<Alarm> {
         Some(self.watch_of(place)?.1.was_alarmed())
     }

@@ -40,6 +40,8 @@ struct Watched {
     play: Play,
     watch: Watch,
     baker: Position,
+    /// The groups of which a man has told of a player, for the next look.
+    groups_call: Vec<Happening>,
     /// What the baker can be told now.
     word: Option<FriendWord>,
     /// A wall stands across the way so far to the east. The floor is at the height of the points.
@@ -81,6 +83,7 @@ impl Watched {
             play,
             watch: Watch::default(),
             baker: BAKER,
+            groups_call: Vec::new(),
             word: None,
             wall: None,
             down: BTreeMap::new(),
@@ -102,6 +105,7 @@ impl Watched {
             dead: self.dead.clone(),
             characters: BTreeMap::from([(name("baker"), self.baker)]),
             friends: BTreeMap::from([(name("baker"), Friend { offers: self.word, last: None })]),
+            groups_call: std::mem::take(&mut self.groups_call),
             is_clear: &|from, to| {
                 let is_past = |wall: f64| (from.x < wall) != (to.x < wall);
                 to.y > 0.0 && !self.wall.is_some_and(is_past)
@@ -123,6 +127,9 @@ impl Watched {
                 Happening::Use { spot, hold } => {
                     format!("uses {}{}", word(spot), held(*hold))
                 }
+                Happening::Seen(group) => format!("{group} has seen a player"),
+                Happening::Missing(group) => format!("{group} misses a mate"),
+                Happening::BodyFound(group) => format!("{group} has found a body"),
                 Happening::Human(what) => what.written().to_owned(),
                 other => panic!("{other:?}"),
             };
@@ -443,6 +450,18 @@ fn what_would_do_nothing_is_not_offered_and_cannot_be_used() {
     assert_eq!(told, NOTHING, "the rope hangs");
     let told = watched.uses(1400, &at_the_bridge, &since(1400));
     assert_eq!(told, ["1400 uses bridge"]);
+}
+
+#[test]
+fn what_a_man_calls_out_for_his_group_is_a_happening_each_time() {
+    let mut watched = Watched::new();
+    watched.groups_call = vec![Happening::Seen(name("villagers")), Happening::Seen(name("villagers"))];
+    let seen = "1000 villagers has seen a player";
+    assert_eq!(watched.look(1000, &[]), [seen, seen]);
+    assert_eq!(watched.look(1100, &[]), NOTHING);
+    watched.groups_call = vec![Happening::Missing(name("villagers")), Happening::BodyFound(name("villagers"))];
+    let called = ["1200 villagers misses a mate", "1200 villagers has found a body"];
+    assert_eq!(watched.look(1200, &[]), called);
 }
 
 #[test]

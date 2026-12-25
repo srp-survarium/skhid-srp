@@ -216,6 +216,7 @@ impl Mission {
             objectives,
             stages,
             talks,
+            remarks: _,
             encounters,
             trials: _,
             translations: _,
@@ -293,6 +294,7 @@ impl Asks for Mission {
             objectives,
             stages,
             talks,
+            remarks,
             encounters,
             trials,
             translations,
@@ -305,6 +307,7 @@ impl Asks for Mission {
         objectives.asks(each);
         stages.asks(each);
         talks.asks(each);
+        remarks.asks(each);
         encounters.asks(each);
         trials.asks(each);
         translations.asks(each);

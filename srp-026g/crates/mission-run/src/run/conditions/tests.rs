@@ -67,6 +67,8 @@ fn state() -> State {
         held: BTreeSet::new(),
         asked: BTreeMap::new(),
         talked: BTreeSet::new(),
+        remarked: BTreeMap::new(),
+        remarks_held: BTreeSet::new(),
     }
 }
 

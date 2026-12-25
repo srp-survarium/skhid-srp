@@ -84,7 +84,13 @@ impl Event {
             | Event::Timer(_)
             | Event::When(_)
             | Event::NoProgress(_)
-            | Event::Happening(Happening::Use { .. } | Happening::Seen(_) | Happening::Human(_)) => {
+            | Event::Happening(
+                Happening::Use { .. }
+                | Happening::Seen(_)
+                | Happening::Missing(_)
+                | Happening::BodyFound(_)
+                | Happening::Human(_),
+            ) => {
                 false
             }
         }
@@ -101,6 +107,10 @@ pub enum Happening {
     Use { spot: Spot, hold: Option<Seconds> },
     /// A member of this group has seen a player and told it.
     Seen(Name),
+    /// This group has missed one of its own.
+    Missing(Name),
+    /// A member of this group has found a dead mate.
+    BodyFound(Name),
     /// It has ended.
     Done(Played),
     /// The character has come to the point.
@@ -272,7 +282,9 @@ impl Asks for Happening {
         match self {
             Happening::Enter(area) => each(NameKind::Area, area),
             Happening::Use { spot, hold: _ } => spot.asks(each),
-            Happening::Seen(group) => each(NameKind::Group, group),
+            Happening::Seen(group) | Happening::Missing(group) | Happening::BodyFound(group) => {
+                each(NameKind::Group, group);
+            }
             Happening::Done(played) => played.asks(each),
             Happening::Arrived { who, at } => {
                 each(NameKind::Character, who);

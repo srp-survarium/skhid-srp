@@ -74,7 +74,7 @@ fn prompt(event: Given) -> Option<Text> {
     }
 }
 
-fn fires(line: Given) -> Fires {
+pub(crate) fn fires(line: Given) -> Fires {
     let from_now = line.flag("from-now");
     match line.at_most_one("again") {
         Some(apart) => Fires::Again(apart),
@@ -83,7 +83,7 @@ fn fires(line: Given) -> Fires {
     }
 }
 
-fn event(reader: &mut Reader, line: Given) -> Option<Event> {
+pub(crate) fn event(reader: &mut Reader, line: Given) -> Option<Event> {
     // One that is only proposed has no kind; the same for steps and orders below.
     let Some(kind) = EventKind::of(line.word()) else {
         reader.not_yet(line);
@@ -109,6 +109,8 @@ fn event(reader: &mut Reader, line: Given) -> Option<Event> {
             })
         }
         EventKind::Seen => Event::Happening(Happening::Seen(line.one("seen"))),
+        EventKind::Missing => Event::Happening(Happening::Missing(line.one("missing"))),
+        EventKind::BodyFound => Event::Happening(Happening::BodyFound(line.one("body-found"))),
         EventKind::Timer => Event::Timer(line.one("timer")),
         EventKind::When => Event::When(reader.condition(&line.one("when"))),
         EventKind::Done => Event::Happening(Happening::Done(reader.one(line, "done"))),
@@ -124,8 +126,6 @@ fn event(reader: &mut Reader, line: Given) -> Option<Event> {
         | EventKind::Grenade
         | EventKind::Look
         | EventKind::Killed
-        | EventKind::Missing
-        | EventKind::BodyFound
         | EventKind::Taken
         | EventKind::Dropped
         | EventKind::Delivered
