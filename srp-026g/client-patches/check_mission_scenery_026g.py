@@ -120,7 +120,7 @@ class Eyes(view.Screen):
 
     def _particle(self, emu, address):
         if address == PLAY_PARTICLE:
-            name, number = self.effects[self.read(self.read_stack(3))]
+            name, number = self.effects[self.read_stack(3)]
             at = tuple(map(rule.near, struct.unpack("<3f", self.read(self.read_stack(4) + 48, 12))))
             self.drawn.append(("play", name, number, at))
         else:

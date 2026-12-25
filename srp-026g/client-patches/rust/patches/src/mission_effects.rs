@@ -111,6 +111,10 @@ struct Stage<'a, 't> {
 
 /// The scene is made to show and sound what is wanted of each row.
 pub fn show<'t>(thread: &'t Thread, world: &GameWorld<'t>, wanted: [Option<Wanted>; ROWS]) {
+    // A match without them, and every match that is no mission's, is not touched.
+    if wanted.iter().all(Option::is_none) && !is_running(thread) {
+        return;
+    }
     let Some(now) = world.newest_time() else { return };
     ask(thread, &wanted);
     let Some(scene) = ArtefactScene::of(world, thread) else { return };
@@ -124,12 +128,19 @@ pub fn show<'t>(thread: &'t Thread, world: &GameWorld<'t>, wanted: [Option<Wante
 
 /// The match's scene is left: nothing of ours stays in it.
 pub fn end<'t>(thread: &'t Thread, world: &GameWorld<'t>) {
+    if !is_running(thread) {
+        return;
+    }
     let Some(scene) = ArtefactScene::of(world, thread) else { return };
     EFFECTS.with(thread, |effects| {
         for row in 0..ROWS {
             effects.end_row(&scene, row);
         }
     });
+}
+
+fn is_running(thread: &Thread) -> bool {
+    EFFECTS.with(thread, |effects| effects.running.iter().any(Option::is_some))
 }
 
 impl Effects {
