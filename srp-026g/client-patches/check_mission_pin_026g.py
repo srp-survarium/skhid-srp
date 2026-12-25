@@ -216,7 +216,7 @@ def main():
     frame_tells("still none", [])
     waits("he waits", 3)
     frame_tells("there again", bars(3))
-    patched.close()
+    patched.match_closes()
     frame_tells("the match closed: nothing is told for it", [])
     waits("the next match's friend, the same place", 3)
     frame_tells("its icons movie stands where the last did: told anew", bars(3))
