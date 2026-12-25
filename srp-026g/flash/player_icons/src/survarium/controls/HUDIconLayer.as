@@ -36,6 +36,9 @@ package survarium.controls
       // Freeze Tag (patch 160): the places frozen, a bit each; their names and arrows are drawn ice blue
       // (HUDMarker.frozen), a marker made later included.
       private var _freezeMask:uint = 0;
+      // The fallen mates' seconds left, by place, and the word for seconds.
+      private var _fallen:Object = {};
+      private var _secondsUnit:String = "";
 
       public function freezeMarkers(mask:uint) : void
       {
@@ -208,6 +211,34 @@ package survarium.controls
          this._missionMarker.unit = value;
       }
 
+      // A mate of the squad at `place` lies with `ms` left, below 0 he does not: told on a change, maybe before his
+      // icon is made.
+      public function mission_mate(place:uint, ms:int) : void
+      {
+         if(ms < 0)
+         {
+            delete this._fallen[place];
+         }
+         else
+         {
+            this._fallen[place] = Math.ceil(ms / 1000);
+         }
+         if(this._markers[place])
+         {
+            this.showFallen(place,this._markers[place]);
+         }
+      }
+
+      public function set missionSecondsUnit(value:String) : void
+      {
+         this._secondsUnit = value;
+      }
+
+      private function showFallen(place:uint, marker:HUDMarker) : void
+      {
+         marker.fall(this._fallen[place] != undefined ? this._fallen[place] : -1,this._secondsUnit);
+      }
+
       protected function setResearchAiming(aiming:Boolean) : void
       {
          var target:Number = aiming ? 0 : 1;
@@ -263,6 +294,7 @@ package survarium.controls
          this.markersById[id] = renderer;
          renderer.visible = false;
          addChild(renderer);
+         this.showFallen(id,renderer);
       }
       
       public function set_enemy_icon_ids(value:Array) : void
