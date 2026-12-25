@@ -35,6 +35,7 @@ ROWS = b"".join(struct.pack("<3BH3B", what, slot, 0xFF, 0, 0xFF, 0, 0)
 MISSION = rule.mission(1, 1, motions=ROWS)
 # The end of the rule's state: what each place was given to do (the row, since when), then whose guns are put away.
 JOB, JOBS, STOWED = 5, 20 * 5, 3
+PAST = 6 + 8 * 20                        # what of the rule is after them: the music, and the ways of eased men
 WEAPON_SITE, DRAWN, SKIPPED = 0x2477C8, 0x2477CE, 0x2477DF
 RENDERER = 0x41000000
 RENDERS = (0x21CD0, 0x21F40, 0x22280)             # the scene's add, remove and update of a model
@@ -42,7 +43,7 @@ RENDERS = (0x21CD0, 0x21F40, 0x22280)             # the scene's add, remove and 
 
 def with_job(state, motion):
     """The rule's `state` with the man given that motion to play."""
-    at = len(state) - STOWED - JOBS + JOB * walk.PLACE
+    at = len(state) - PAST - STOWED - JOBS + JOB * walk.PLACE
     return state[:at] + struct.pack("<BI", motion + 1, walk.TOLD_AT) + state[at + JOB:]
 
 
