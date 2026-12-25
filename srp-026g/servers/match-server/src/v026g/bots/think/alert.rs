@@ -767,7 +767,8 @@ impl BotState {
     }
 
     /// What a man does who holds this ground, and is off it or knows of a trouble off it. None: he does as every man, on that ground. One
-    /// who never leaves his post does not leave it for a ground either.
+    /// who never leaves his post does not leave it for a ground either. Nor does one come to it who knows of nothing: out of earshot and
+    /// told by nobody, he stays where he is.
     fn holds(&self, ground: &Ground, awareness: &Awareness) -> Option<Errand> {
         let (Awareness::Fighting { tell: Tell::Told, .. } | Awareness::Searching { tell: Tell::Told, .. }) = awareness else {
             return None;
