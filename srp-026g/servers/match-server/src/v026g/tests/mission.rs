@@ -762,6 +762,8 @@ fn a_calm_man_is_told_to_make_a_gesture_that_the_mission_has_and_no_other() {
 struct CalmWeaver {
     bench: Bench,
     place: u8,
+    /// His number in the mission's cast.
+    man: usize,
 }
 
 impl CalmWeaver {
@@ -797,13 +799,13 @@ impl CalmWeaver {
         bench.server.games.get_mut(&bench.match_id).expect("the match is running").order(&[weaver], Some(&stays));
         show(&mut bench, place.into(), Some(bridge()));
         bench.run(5_000);
-        Self { bench, place }
+        Self { bench, place, man: weaver }
     }
 
     /// Has the story do this now.
-    fn tells(&mut self, does: impl FnOnce(&mut crate::v026g::game::Game, Instant)) {
+    fn tells(&mut self, does: impl FnOnce(&mut crate::v026g::game::Game, usize, Instant)) {
         let now = self.bench.now();
-        does(self.bench.server.games.get_mut(&self.bench.match_id).expect("the match is running"), now);
+        does(self.bench.server.games.get_mut(&self.bench.match_id).expect("the match is running"), self.man, now);
     }
 
     /// The row of the motion that he was told last.
@@ -822,7 +824,7 @@ const LEANS_ON: u8 = 2;
 fn a_man_acts_as_the_story_tells_and_then_holds_the_pose_the_act_leads_to() {
     let mut weaver = CalmWeaver::at_the_bridge();
     assert_eq!(weaver.told(), None);
-    weaver.tells(|game, now| game.has_him_act(&name("weaver"), &name("lean_on"), now));
+    weaver.tells(|game, man, now| game.has_him_act(man, &name("lean_on"), now));
     weaver.bench.run(500);
     assert_eq!(weaver.told(), Some(LEANS_ON));
     weaver.bench.run(5_000);
@@ -835,7 +837,7 @@ fn a_man_turns_to_what_he_points_at_and_then_makes_the_gesture() {
     let mut weaver = CalmWeaver::at_the_bridge();
     let at = Some(Whereabouts::At(Spot::Point(name("room"))));
     let points = Gesturing { gesture: name("halt"), at };
-    weaver.tells(|game, now| game.has_him_make(&name("weaver"), &points, now));
+    weaver.tells(|game, man, now| game.has_him_make(man, &points, now));
     weaver.bench.run(3_000);
     assert_eq!(weaver.told(), Some(HALTS));
     weaver.bench.assert_no_faults();
@@ -847,13 +849,13 @@ fn a_dead_man_makes_nothing_of_what_the_story_tells_him() {
     let mut weaver = CalmWeaver::at_the_bridge();
     let at = Some(Whereabouts::At(Spot::Point(name("room"))));
     let points = Gesturing { gesture: name("halt"), at };
-    weaver.tells(|game, now| game.has_him_make(&name("weaver"), &points, now));
+    weaver.tells(|game, man, now| game.has_him_make(man, &points, now));
     show(&mut weaver.bench, weaver.place.into(), None);
     weaver.bench.run(5_000);
     let commands = calm_and_commands(&weaver.bench, weaver.place).1;
-    weaver.tells(|game, now| game.has_him_act(&name("weaver"), &name("lean_on"), now));
-    weaver.tells(|game, now| game.has_him_make(&name("weaver"), &Gesturing { gesture: name("halt"), at: None }, now));
-    weaver.tells(|game, _| game.has_him_face(&name("weaver"), &Whereabouts::NearestHuman));
+    weaver.tells(|game, man, now| game.has_him_act(man, &name("lean_on"), now));
+    weaver.tells(|game, man, now| game.has_him_make(man, &Gesturing { gesture: name("halt"), at: None }, now));
+    weaver.tells(|game, man, _| game.has_him_face(man, &Whereabouts::NearestHuman));
     weaver.bench.run(3_000);
     assert_eq!(calm_and_commands(&weaver.bench, weaver.place).1, commands);
     assert_ne!(weaver.told(), Some(HALTS));
@@ -872,8 +874,8 @@ fn a_man_who_notices_a_player_drops_what_the_story_told_him_to_do() {
         weaver.bench.until(5_000, |bench| !calm_and_commands(bench, place).0)
     });
     assert!(is_noticed);
-    weaver.tells(|game, now| game.has_him_make(&name("weaver"), &Gesturing { gesture: name("halt"), at: None }, now));
-    weaver.tells(|game, now| game.has_him_act(&name("weaver"), &name("lean_on"), now));
+    weaver.tells(|game, man, now| game.has_him_make(man, &Gesturing { gesture: name("halt"), at: None }, now));
+    weaver.tells(|game, man, now| game.has_him_act(man, &name("lean_on"), now));
     weaver.bench.run(1_000);
     assert_ne!(weaver.told(), Some(HALTS));
     assert_ne!(weaver.told(), Some(LEANS_ON));
