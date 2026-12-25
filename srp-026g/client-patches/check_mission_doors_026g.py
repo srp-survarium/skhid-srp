@@ -187,13 +187,13 @@ def main(exe):
 
     game.step(DOOR_OPEN)
     game.switched(OPEN)
-    world = game.serialize()
     print("ok: told to open, the open pose answers and the shut one not; every kit's nine caches are emptied and the "
           "moving body's pairs made anew")
 
     game.stands(1, (0.5, 0.0, 0.3))
     game.step(DOOR_SHUT)
     game.left_alone(OPEN)
+    world = game.serialize()                              # the shutting waits in it
     game.step()
     game.left_alone(OPEN)
     game.stands(1, (0.5, 0.0, 0.3), alive=False)
