@@ -252,12 +252,12 @@ impl Bodies {
     }
 
     /// Takes what a world shows. Gives the men whose lives are over by it: whoever was let in and is not in the match, who
-    /// comes again, and whoever has died.
+    /// comes again, and whoever has died. A man of whom the news says nothing stays as he was.
     pub fn hear(&mut self, news: &News) -> Vec<usize> {
-        let members = self.0.iter_mut().enumerate();
-        let over = members.filter_map(|(man, member)| {
+        let members = self.0.iter_mut().zip(&news.men).enumerate();
+        let over = members.filter_map(|(man, (member, &stands))| {
             let had_body = member.has_body();
-            member.hears(man, news.men[man], news);
+            member.hears(man, stands, news);
             (had_body && !member.has_body()).then_some(man)
         });
         over.collect()
