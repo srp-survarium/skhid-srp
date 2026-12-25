@@ -1972,7 +1972,7 @@ mod tests {
             lasts: mission_rule::Lasts::of_ms(1_000).unwrap(),
             men: Default::default(),
         };
-        let shot = mission_rule::Command::Hold(mission_rule::View { black: false, shot: Some(showing) });
+        let shot = mission_rule::Command::Hold(mission_rule::View { shot: Some(showing), ..mission_rule::View::OWN });
         let commands = [spawn(7), spawn(10), trap, sound, calm, motion, shot].into_iter().flat_map(mission_rule::Command::values);
         for value in commands.chain(spawn(8).values().take(2)) {
             rule.step(&of_three_bodies, 0, place(0), value);

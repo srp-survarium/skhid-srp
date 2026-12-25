@@ -21,6 +21,7 @@ pub struct Camera {
     black: f32,
     shown: Option<Shown>,
     cut: bool,
+    eyes: bool,
 }
 
 /// A shot's picture, and the men it is taken by as the camera follows them.
@@ -76,7 +77,7 @@ impl Camera {
             None => None,
         };
         let cut = shown.is_some_and(|shown| last.is_none_or(|last| last.shot != shown.shot));
-        (held.is_some() || black > 0.0).then_some(Camera { at_ms: now, black, shown, cut })
+        (held.is_some() || black > 0.0).then_some(Camera { at_ms: now, black, shown, cut, eyes: view.eyes })
     }
 
     /// How black the picture is, 0 to 1.
@@ -87,6 +88,11 @@ impl Camera {
     /// Where the camera is; none while each player has his own picture.
     pub fn pose(&self) -> Option<Pose> {
         self.shown.map(|shown| shown.pose)
+    }
+
+    /// Whether the scene is seen through each player's own eyes now: no camera, and the scene's picture still.
+    pub fn through_eyes(&self) -> bool {
+        self.eyes
     }
 
     /// Whether the camera has gone to another shot at this frame: what carries over from the picture before is to
