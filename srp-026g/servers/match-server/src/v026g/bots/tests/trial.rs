@@ -9,7 +9,7 @@ use survarium::v026g::maps::MapId;
 
 use super::maps::{AtLoad, Maps};
 use super::*;
-use crate::v026g::missions::Missions;
+use crate::v026g::missions::Folder;
 use crate::v026g::missions::meadow::{Bell, name, with_a_foe};
 use crate::v026g::tests::mission::{missions_map, open_floor};
 
@@ -253,10 +253,11 @@ fn every_trial_of_these_missions_comes_out_as_it_says() {
     let maps = real_maps::dir().expect("SRP_MAPDATA_DIR");
     let built = std::env::var("SRP_MAPDATA_BUILT").expect("SRP_MAPDATA_BUILT");
     let maps = crate::v026g::bot_maps(maps, 1, 1, Some(built.into()), &Tuning::default(), AtLoad::Refuse);
-    let missions = Missions::from_env().expect("missions that a server takes");
+    let folder = Folder::from_env(|_, _| Ok(()));
+    assert!(folder.faults.is_empty(), "missions that a server refuses: {:?}", folder.faults);
     let seeds: u64 = std::env::var("SRP_TRIAL_SEEDS").map_or(1, |seeds| seeds.parse().expect("a number of runs"));
     let mut otherwise = Vec::new();
-    for (map, mission) in missions.by_map() {
+    for (map, mission) in folder.missions.by_map() {
         for (name, trial) in &mission.trials {
             for seed in (trial.seed..).take(seeds as usize) {
                 let trial = &Trial { seed, ..trial.clone() };
