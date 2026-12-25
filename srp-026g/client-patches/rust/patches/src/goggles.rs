@@ -41,7 +41,7 @@ fn goggles(thread: &Thread) -> Goggles {
     GOGGLES.get(thread).of(thread).unwrap_or_default()
 }
 
-fn click(thread: &Thread, world: Option<GameWorld<'_>>, click: Option<Click>) {
+fn click(thread: &Thread, world: Option<&GameWorld<'_>>, click: Option<Click>) {
     // the one sound serves both ways
     let Some((Click::On | Click::Off, world)) = click.zip(world) else { return };
     SOUNDS.with(thread, |heard| {
@@ -94,7 +94,7 @@ pub fn on_frame(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let now = clock::milliseconds(thread);
     let (worn, heard) = goggles(thread).step(Event::Told(told), now);
     GOGGLES.set(thread, ThisMatch::now(thread, worn));
-    click(thread, Some(world), heard);
+    click(thread, Some(&world), heard);
     let has_eyes = !mission_scene::takes_camera(thread) && (playback == Playback::Replay || is_alive(&world));
     let tube = picture(worn, has_eyes, now);
     DRAWN.with(thread, |drawn| *drawn = tube);
@@ -108,7 +108,7 @@ fn pressed(thread: &Thread, world: Option<GameWorld<'_>>) {
     }
     let (worn, heard) = goggles(thread).step(Event::Pressed, clock::milliseconds(thread));
     GOGGLES.set(thread, ThisMatch::now(thread, worn));
-    click(thread, world, heard);
+    click(thread, world.as_ref(), heard);
 }
 
 pub fn on_key(ctx: &mut Context<'_>) -> Flow<NoExit> {
