@@ -73,18 +73,26 @@ package survarium.mission
          }
       }
 
+      // The words under a goal whose thing no pin shows, by the mark of its line.
+      private static const SEARCH_WORDS:Object = {
+         "c":"st_srp_hud_goal_in_circle",
+         "h":"st_srp_hud_goal_hint"
+      };
+
       // G <task> <seconds left or -> <pin>|<the goal's line>
       private static function tellGoal(fields:Array, text:String, panel:MissionPanel) : Boolean
       {
          var task:Number = whole(fields[1]);
          var timed:Boolean = fields[2] != "-";
          var seconds:Number = timed ? whole(fields[2]) : 0;
-         var goalPin:MissionPin = fields.length == 4 ? pin(fields[3]) : null;
-         if(isNaN(task) || isNaN(seconds) || goalPin == null)
+         var goalPin:MissionPin = fields.length == 4 || fields.length == 5 ? pin(fields[3]) : null;
+         // c: the goal's thing is somewhere in a circle on the map; h: its task's page tells a hint
+         var search:String = fields.length < 5 ? "" : SEARCH_WORDS[fields[4]];
+         if(isNaN(task) || isNaN(seconds) || goalPin == null || search == null)
          {
             return false;
          }
-         panel.setGoal(task,text,goalPin);
+         panel.setGoal(task,text,goalPin,search);
          if(timed)
          {
             panel.runClock(seconds);
@@ -606,8 +614,14 @@ package survarium.mission
             var place:Number = whole(field.substr(1));
             return isNaN(place) ? null : MissionPin.on(place);
          }
-         var point:Array = field.split(",").map(centimetres);
-         return point.length != 3 || point.some(isNotNumber) ? null : MissionPin.at(point[0] / 100,point[1] / 100,point[2] / 100);
+         var worked:Boolean = field.charAt(0) == "!";
+         var point:Array = (worked ? field.substr(1) : field).split(",").map(centimetres);
+         if(point.length != 3 || point.some(isNotNumber))
+         {
+            return null;
+         }
+         var make:Function = worked ? MissionPin.worked : MissionPin.at;
+         return make(point[0] / 100,point[1] / 100,point[2] / 100);
       }
 
       private static function centimetres(value:String, index:int, all:Array) : Number

@@ -10,25 +10,30 @@ use crate::carried::ThingAt;
 use crate::run::{Sight, Task};
 
 /// A thing that lies where it can be found, and how it is shown.
-struct Lying<'a> {
-    name: &'a Name,
+pub(super) struct Lying<'a> {
+    pub name: &'a Name,
+    /// The task whose thing it is.
+    pub task: Option<&'a Name>,
     at: Position,
-    sight: Sight,
+    pub sight: Sight,
 }
 
 /// The carried things that lie on the ground, and the stashes, documents and keys that nobody has found.
-fn lying(moment: Moment) -> impl Iterator<Item = Lying> {
+pub(super) fn lying(moment: Moment) -> impl Iterator<Item = Lying> {
     let (mission, state) = (moment.run.mission(), moment.run.state());
     let is_open = move |task: Option<&Name>| task.is_none_or(|task| state.tasks.get(task) == Some(&Task::Open));
     let carried = mission.carried.iter().filter_map(move |(name, thing)| {
         let ThingAt::Ground(at) = moment.things.get(name).copied()? else { return None };
-        is_open(thing.task.as_ref()).then_some((name, at))
+        is_open(thing.task.as_ref()).then_some((name, thing.task.as_ref(), at))
     });
     let finds = moment.run.finds().filter(move |(_, find, is_found)| {
         !is_found && is_open(find.named().and_then(|named| named.task.as_ref()))
     });
-    let finds = finds.map(move |(name, find, _)| (name, mission.map.points[find.place()].position));
-    carried.chain(finds).map(move |(name, at)| Lying { name, at, sight: moment.run.sight(name) })
+    let finds = finds.map(move |(name, find, _)| {
+        let task = find.named().and_then(|named| named.task.as_ref());
+        (name, task, mission.map.points[find.place()].position)
+    });
+    carried.chain(finds).map(move |(name, task, at)| Lying { name, task, at, sight: moment.run.sight(name) })
 }
 
 /// The places of the things whose place is known, but for those that are among `pinned` already.

@@ -17,6 +17,8 @@ pub(super) enum Line<'a> {
         /// So many seconds are left on the clock that the goal shows, and it runs.
         left: Option<u64>,
         pin: Pin,
+        /// How the goal's thing is to be looked for, when no pin shows it.
+        search: Option<Search>,
         text: String,
     },
     /// There is no goal now.
@@ -122,6 +124,17 @@ pub(super) enum Pin {
     At(Position),
     /// On the person at this place in the match, and it goes with him.
     On(usize),
+    /// At a thing with lives at which a man works: it stands out until he stops.
+    Worked(Position),
+}
+
+/// How a thing that no pin shows is looked for.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) enum Search {
+    /// Somewhere in a circle on the map.
+    Circle,
+    /// By the hint that its task's page tells.
+    Hint,
 }
 
 /// Who is seen to speak.
@@ -162,13 +175,19 @@ impl fmt::Display for Places<'_> {
 impl fmt::Display for Line<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Line::Goal { task, left, pin, text } => {
+            Line::Goal { task, left, pin, search, text } => {
                 write!(f, "G {task} ")?;
                 match left {
                     Some(left) => write!(f, "{left}")?,
                     None => f.write_str("-")?,
                 }
-                write!(f, " {pin}|{text}")
+                write!(f, " {pin}")?;
+                match search {
+                    Some(Search::Circle) => f.write_str(" c")?,
+                    Some(Search::Hint) => f.write_str(" h")?,
+                    None => {}
+                }
+                write!(f, "|{text}")
             }
             Line::NoGoal => f.write_str("G 0 - -|"),
             Line::Pins(pins) if pins.is_empty() => f.write_str("I -|"),
@@ -263,6 +282,7 @@ impl fmt::Display for Pin {
                 write!(f, "{x},{y},{z}")
             }
             Pin::On(place) => write!(f, "@{place}"),
+            Pin::Worked(at) => write!(f, "!{}", Pin::At(*at)),
         }
     }
 }

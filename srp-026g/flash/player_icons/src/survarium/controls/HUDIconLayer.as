@@ -204,8 +204,8 @@ package survarium.controls
       }
 
       // One of a mission's pins in the world, told by the game at each change: its slot, then its place on the
-      // screen in pixels, its distance in metres and whether the player aims (the pins fade then, as
-      // Research's markers); the slot alone while there is none or it is not on the screen.
+      // screen in pixels, its distance in metres, whether the player aims (the pins fade then, as
+      // Research's markers) and whether a man works at the thing under it; the slot alone while there is none or it is not on the screen.
       public function mission_pin(values:Array) : void
       {
          var marker:MissionMarker = this._missionMarkers[values[0]];
@@ -215,7 +215,7 @@ package survarium.controls
          }
          else
          {
-            marker.show(values[1],values[2],values[3]);
+            marker.show(values[1],values[2],values[3],values[5] != 0);
             this.setResearchAiming(values[4] != 0);
          }
       }
