@@ -68,6 +68,7 @@ def the_jobs(stock, games):
     stock.plays(walk.STOOD)
     games["tense", STANDS].plays(walk.STOOD)
     assert games["tense", STANDS].picks(True) == stock.picks(True)
+    games["tense", SQUATS].plays(walk.STOOD)
     assert games["tense", SQUATS].picks(False) == stock.picks(False)
     print("ok: a man plays the motion of the job that he was given, calm or not, standing or crouched as it is; one who "
           "walks does not")
