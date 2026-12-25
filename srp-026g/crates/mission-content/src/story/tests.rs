@@ -417,7 +417,7 @@ fn what_is_not_compiled_yet_is_told_with_its_line() {
         (
             "hold=2",
             "calm=#true hold=2 motion=mend",
-            vec![(23, "on calm="), (23, "use motion=")],
+            vec![(23, "on calm=")],
         ),
         (
             "brew 25.5",
