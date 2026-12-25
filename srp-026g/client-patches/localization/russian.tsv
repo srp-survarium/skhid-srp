@@ -4539,6 +4539,15 @@ st_srp_hud_voice_muted	Голос заглушён
 st_srp_hud_voice_not_muted	Голосовой чат недоступен
 st_srp_hud_voice_unmute	Включить голос
 st_srp_hud_voice_unmuted	Голос включён
+st_srp_hud_vote_awaited	Отряд ждёт вас
+st_srp_hud_vote_decides	Решает %1$s.
+st_srp_hud_vote_decides_you	Решаете вы.
+st_srp_hud_vote_majority	Решает большинство. Если поровну, решает %1$s.
+st_srp_hud_vote_majority_you	Решает большинство. Если поровну, решаете вы.
+st_srp_hud_vote_may	%1$s может голосовать без %2$s.
+st_srp_hud_vote_may_you	Вы можете голосовать без %1$s.
+st_srp_hud_vote_waiting	Ждём остальных: здесь %1$s из %2$s.
+st_srp_hud_vote_without	Голосовать без %1$s
 st_srp_inv_ammo_range	Дальность
 st_srp_inv_bullet_speed	Скорость пули
 st_srp_inv_defuse_time	Время обезвреживания

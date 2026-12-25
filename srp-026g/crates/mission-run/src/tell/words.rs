@@ -3,6 +3,8 @@
 #[cfg(test)]
 mod tests;
 
+use std::time::Duration;
+
 use mission::condition::Reading;
 use mission::text::Number;
 use mission::{Company, Counted, Language, Name, Text, Who};
@@ -72,6 +74,12 @@ fn now(counted: &Name, moment: Moment) -> i64 {
             0
         }
     }
+}
+
+/// How long these words take to read, with no floor and no ceiling.
+pub fn time_to_read(words: &str) -> Duration {
+    let centiseconds = words.split_whitespace().count() * READING_A_WORD;
+    Duration::from_millis(centiseconds as u64 * 10)
 }
 
 /// How many seconds these words stay.

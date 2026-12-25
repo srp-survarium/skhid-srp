@@ -4539,6 +4539,15 @@ st_srp_hud_voice_muted	Hang némítva
 st_srp_hud_voice_not_muted	A hangcsevegés nem érhető el
 st_srp_hud_voice_unmute	Hang visszakapcsolása
 st_srp_hud_voice_unmuted	Hang visszakapcsolva
+st_srp_hud_vote_awaited	Az osztagod rád vár
+st_srp_hud_vote_decides	%1$s dönt.
+st_srp_hud_vote_decides_you	Te döntesz.
+st_srp_hud_vote_majority	A többség győz. Döntetlennél %1$s dönt.
+st_srp_hud_vote_majority_you	A többség győz. Döntetlennél te döntesz.
+st_srp_hud_vote_may	%1$s szavazhat %2$s nélkül.
+st_srp_hud_vote_may_you	Szavazhatsz %1$s nélkül.
+st_srp_hud_vote_waiting	Várjuk a többieket: %2$s főből %1$s van itt.
+st_srp_hud_vote_without	Szavazás %1$s nélkül
 st_srp_inv_ammo_range	Lőtávolság
 st_srp_inv_bullet_speed	Lövedéksebesség
 st_srp_inv_defuse_time	Hatástalanítási idő

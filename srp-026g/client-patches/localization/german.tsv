@@ -4539,6 +4539,15 @@ st_srp_hud_voice_muted	Stimme stummgeschaltet
 st_srp_hud_voice_not_muted	Sprachchat nicht verfügbar
 st_srp_hud_voice_unmute	Stimme einschalten
 st_srp_hud_voice_unmuted	Stimme eingeschaltet
+st_srp_hud_vote_awaited	Dein Trupp wartet auf dich
+st_srp_hud_vote_decides	%1$s entscheidet.
+st_srp_hud_vote_decides_you	Du entscheidest.
+st_srp_hud_vote_majority	Die Mehrheit gewinnt. Bei Gleichstand entscheidet %1$s.
+st_srp_hud_vote_majority_you	Die Mehrheit gewinnt. Bei Gleichstand entscheidest du.
+st_srp_hud_vote_may	%1$s darf ohne %2$s abstimmen.
+st_srp_hud_vote_may_you	Du darfst ohne %1$s abstimmen.
+st_srp_hud_vote_waiting	Warten auf die anderen: %1$s von %2$s sind hier.
+st_srp_hud_vote_without	Ohne %1$s abstimmen
 st_srp_inv_ammo_range	Reichweite
 st_srp_inv_bullet_speed	Geschossgeschwindigkeit
 st_srp_inv_defuse_time	Entschärfzeit

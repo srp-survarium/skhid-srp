@@ -6,6 +6,8 @@
 //! Every other step is the story's, and is taken at once. A line that is said elsewhere is a caption, and no business of
 //! the talk.
 //!
+//! **Under a job's brief the squad votes** whether it starts ([`vote`]): who comes near by then hears the talk too.
+//!
 //! **A talk ends** when its steps end it, or when its stage ends: then what was chosen is carried out without waits. It is
 //! **cut** when its speaker is gone, when nobody is left who hears it, or when they walk away: its `cleanup` is taken, and
 //! the story does not count it as held.
@@ -14,6 +16,7 @@
 
 #[cfg(test)]
 mod tests;
+mod vote;
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::slice;
@@ -27,7 +30,8 @@ use super::in_play::Scene;
 use super::run::{Note, Noted, Round, Run};
 use super::watch::Offer;
 use super::tell::talk::{Kind, Seen, TalkLine};
-use super::tell::{HEARD_WITHIN, Moment, Told, filled_in, reading_time};
+use super::tell::{HEARD_WITHIN, Moment, Told, filled_in, reading_time, time_to_read};
+use vote::Voting;
 
 /// What a panel of a player says who picks: `P <talk> <row>`, row 0 for "go on" while there is more to read.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -131,18 +135,13 @@ enum Then {
     Close,
 }
 
-#[derive(Clone, Copy)]
 enum Waits {
     /// The words are being read until this time.
     Read(Duration),
-    /// The list waits for a pick.
-    Pick(List),
-}
-
-#[derive(Clone, Copy)]
-enum List {
-    Questions,
-    Brief(usize),
+    /// The list of the questions waits for a pick.
+    Pick,
+    /// The squad votes under a job's brief.
+    Vote(Voting),
 }
 
 impl Scenes {
@@ -185,19 +184,26 @@ impl Scenes {
         if pick.talk != open.number || !open.hearers.contains(&from) {
             return;
         }
-        match (pick.row, open.waits) {
+        match (pick.row, &open.waits) {
             (0, Waits::Read(_)) => open.waits = Waits::Read(scene.sight.at),
-            (0, Waits::Pick(_)) => {}
-            (row, Waits::Pick(list)) => self.picks(list, row, run, scene, readers),
-            (_, Waits::Read(_)) => {}
+            (0, Waits::Pick | Waits::Vote(_)) | (_, Waits::Read(_)) => {}
+            (row, Waits::Pick) => self.picks(row, run, scene, readers),
+            (row, Waits::Vote(_)) => self.votes(from, row, run, scene),
         }
     }
 
-    /// All that the panel of the player at this place shows of the talk, for one that has nothing of it yet.
-    pub fn shown_to(&self, place: usize, language: Option<Language>, run: &Run, scene: &Scene) -> Vec<Told> {
-        let Some(open) = self.open.as_ref().filter(|open| open.hearers.contains(&place)) else {
+    /// All that the panel of the player at this place shows of the talk, for one that has nothing of it yet. How a
+    /// vote stands, he is told at the next round.
+    pub fn shown_to(&mut self, place: usize, language: Option<Language>, run: &Run, scene: &Scene) -> Vec<Told> {
+        let Some(open) = &mut self.open else {
             return Vec::new();
         };
+        if let Waits::Vote(voting) = &mut open.waits {
+            voting.forget(place);
+        }
+        if !open.hearers.contains(&place) {
+            return Vec::new();
+        }
         let offered = BTreeMap::new();
         let moment = moment(run, scene, &offered);
         let parts = [Part::Opening, Part::Question, Part::Words, Part::Rows];
@@ -211,13 +217,10 @@ impl Scenes {
 
     /// The story is taken back to an earlier moment: what is open is gone, and whoever heard it is told so.
     pub fn forget(&mut self) {
-        let Some(open) = self.open.take() else {
-            return;
-        };
-        let end = TalkLine::End.to_string();
-        let told = open.hearers.into_iter().map(|to| Told { to, line: end.clone() });
-        self.told.extend(told);
-        self.ended.clear();
+        self.tell_the_end();
+        if self.open.take().is_some() {
+            self.ended.clear();
+        }
     }
 
     /// The talks that were held to their end since the last call: the story hears of them in its next round.
@@ -264,9 +267,15 @@ impl Scenes {
     /// Takes the steps of the open talk as far as they go at this moment.
     fn go_on(&mut self, run: &mut Run, scene: &Scene, readers: &Readers, round: &mut Round) {
         while let Some(open) = &mut self.open {
-            match open.waits {
-                Waits::Read(until) if until <= scene.sight.at => {}
-                Waits::Read(_) | Waits::Pick(_) => return,
+            match &open.waits {
+                Waits::Read(until) if *until <= scene.sight.at => {}
+                Waits::Read(_) | Waits::Pick => return,
+                Waits::Vote(_) => {
+                    if self.holds_vote(run, scene, readers) {
+                        continue;
+                    }
+                    return;
+                }
             }
             match open.ahead.pop_front() {
                 Some(Step::Deed(Deed::Say { speaker, line })) => {
@@ -316,17 +325,23 @@ impl Scenes {
         };
         let mission = run.shared_mission();
         let talk = &mission.talks[&open.name];
-        let (rows, list) = match open.then {
-            Then::Questions => (question_rows(talk, run, scene), List::Questions),
-            Then::Brief(place) => (brief_rows(job(talk, place), &mission), List::Brief(place)),
+        match open.then {
+            Then::Questions => {
+                open.rows = question_rows(talk, run, scene);
+                open.waits = Waits::Pick;
+            }
+            Then::Brief(place) => {
+                open.rows = brief_rows(job(talk, place), &mission);
+                let reading = open.reading(run, scene, readers);
+                open.waits = Waits::Vote(Voting::new(place, scene.sight.at, reading));
+            }
             Then::Close => return self.close(run, scene, round),
-        };
-        open.rows = rows;
-        open.waits = Waits::Pick(list);
+        }
         self.tell(Part::Rows, run, scene, readers);
     }
 
-    fn picks(&mut self, list: List, row: usize, run: &mut Run, scene: &Scene, readers: &Readers) {
+    /// The player picks a row of the list of the questions.
+    fn picks(&mut self, row: usize, run: &mut Run, scene: &Scene, readers: &Readers) {
         let Some(open) = &mut self.open else {
             return;
         };
@@ -340,32 +355,19 @@ impl Scenes {
         }
         let mission = run.shared_mission();
         let talk = &mission.talks[&open.name];
-        let (question, ahead, then) = match list {
-            List::Questions => match talk.questions.get(row - 1) {
-                Some(Question::Topic(topic)) => {
-                    run.ask(&topic.name);
-                    let steps = topic.ask.steps.clone();
-                    (Some(&topic.ask.label), steps, Then::Questions)
-                }
-                Some(Question::Job(job)) => {
-                    let said = job.brief.iter().filter_map(said);
-                    (Some(&job.ask), said.collect(), Then::Brief(row - 1))
-                }
-                None => (None, talk.leave.steps.clone(), Then::Close),
-            },
-            List::Brief(place) if row == 1 => {
-                let steps = job(talk, place).start.steps.clone();
-                (None, steps, Then::Close)
+        let (question, ahead, then) = match talk.questions.get(row - 1) {
+            Some(Question::Topic(topic)) => {
+                run.ask(&topic.name);
+                let steps = topic.ask.steps.clone();
+                (Some(&topic.ask.label), steps, Then::Questions)
             }
-            List::Brief(_) => (None, Vec::new(), Then::Questions),
+            Some(Question::Job(job)) => {
+                let said = job.brief.iter().filter_map(said);
+                (Some(&job.ask), said.collect(), Then::Brief(row - 1))
+            }
+            None => (None, talk.leave.steps.clone(), Then::Close),
         };
-        open.pages = pages(&ahead);
-        open.page = 0;
-        // Its words answer it; a question without words has none to stand over.
-        open.question = question.cloned().filter(|_| open.pages > 0);
-        open.ahead = ahead.into();
-        open.then = then;
-        open.waits = Waits::Read(scene.sight.at);
+        open.follows(question, ahead, then, scene.sight.at);
         self.tell(Part::Question, run, scene, readers);
     }
 
@@ -477,6 +479,9 @@ impl Scenes {
         let Some(open) = &self.open else {
             return;
         };
+        if let Waits::Vote(voting) = &open.waits {
+            self.told.extend(voting.ends());
+        }
         let end = TalkLine::End.to_string();
         let told = open.hearers.iter().map(|&to| Told { to, line: end.clone() });
         self.told.extend(told);
@@ -484,6 +489,17 @@ impl Scenes {
 }
 
 impl Open {
+    /// Goes on with these steps, which answer this question, and then with what comes after them.
+    fn follows(&mut self, question: Option<&Text>, ahead: Vec<Step>, then: Then, at: Duration) {
+        self.pages = pages(&ahead);
+        self.page = 0;
+        // Its words answer it; a question without words has none to stand over.
+        self.question = question.cloned().filter(|_| self.pages > 0);
+        self.ahead = ahead.into();
+        self.then = then;
+        self.waits = Waits::Read(at);
+    }
+
     /// The lines of this part as a reader of this language gets them.
     fn worded(&self, part: Part, language: Option<Language>, moment: Moment) -> Vec<TalkLine> {
         let words = |text: &Text| filled_in(text, language, moment);

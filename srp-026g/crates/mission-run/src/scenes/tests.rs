@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -11,25 +11,27 @@ use super::super::tell::Around;
 use super::super::watch::{Eye, Player, Sight};
 use super::Pick;
 
-/// The only player, at place 3 of the match.
+mod vote;
+
+/// The player of the talks that one plays, at place 3 of the match.
 const PLAYER: usize = 3;
 
-/// The baker has the body at place 7, so far from every player.
-struct Baker {
-    metres: f64,
+/// The baker has the body at place 7, so far from each player.
+struct Baker<'a> {
+    metres: &'a BTreeMap<usize, f64>,
 }
 
-impl Around for Baker {
+impl Around for Baker<'_> {
     fn place_of(&self, _: &Name) -> Option<usize> {
         Some(7)
     }
 
-    fn distance(&self, _: usize, _: &Name) -> Option<f64> {
-        Some(self.metres)
+    fn distance(&self, player: usize, _: &Name) -> Option<f64> {
+        self.metres.get(&player).copied()
     }
 
-    fn away(&self, _: usize, _: Position) -> Option<f64> {
-        Some(self.metres)
+    fn away(&self, player: usize, _: Position) -> Option<f64> {
+        self.metres.get(&player).copied()
     }
 }
 
@@ -81,54 +83,65 @@ fn mission() -> Arc<Drawn> {
     drawn(bell.compiled())
 }
 
-/// A mission under way, and how far the player is from the baker.
+/// A mission under way, how far each player is from the baker, and which of them are dead.
 struct Show {
     play: InPlay,
-    metres: f64,
-    is_dead: bool,
+    metres: BTreeMap<usize, f64>,
+    dead: BTreeSet<usize>,
 }
 
 impl Show {
-    /// The story has begun and the player's panel is there.
+    /// The story has begun and the one player's panel is there.
     fn begun() -> (Show, Vec<String>) {
-        let begun = scene(Duration::ZERO, 2.0, |scene| InPlay::begin(mission(), scene));
-        let (play, _) = begun.unwrap_or_else(|why| panic!("{why}"));
-        let mut show = Show {
-            play,
-            metres: 2.0,
-            is_dead: false,
-        };
+        let (mut show, _) = Show::of(&[(PLAYER, 2.0)]);
         let shown = show.says(0.0, "L en");
         (show, shown)
     }
 
-    /// The lines that the panel gets at this second, of the talk and of hints.
-    fn at(&mut self, second: f64) -> Vec<String> {
+    /// The story has begun with a player at each place, so far from the baker. No panel has said its language yet.
+    fn of(players: &[(usize, f64)]) -> (Show, ()) {
+        let metres: BTreeMap<usize, f64> = players.iter().copied().collect();
+        let dead = BTreeSet::new();
+        let begun = scene(Duration::ZERO, &metres, &dead, |scene| InPlay::begin(mission(), scene));
+        let (play, _) = begun.unwrap_or_else(|why| panic!("{why}"));
+        (Show { play, metres, dead }, ())
+    }
+
+    /// The lines that the panels get at this second, of the talk, its vote and hints, with whom each is for.
+    fn round(&mut self, second: f64) -> Vec<(usize, String)> {
         let at = Duration::from_secs_f64(second);
-        let dead = self.is_dead;
-        let due = scene_without(at, self.metres, dead, |scene| self.play.round(scene));
+        let due = scene(at, &self.metres, &self.dead, |scene| self.play.round(scene));
         of_the_talk(due)
     }
 
-    fn says(&mut self, second: f64, line: &str) -> Vec<String> {
+    fn hears(&mut self, from: usize, second: f64, line: &str) -> Vec<(usize, String)> {
         let at = Duration::from_secs_f64(second);
-        let due = scene(at, self.metres, |scene| self.play.panel_says(PLAYER, line, scene));
+        let due = scene(at, &self.metres, &self.dead, |scene| self.play.panel_says(from, line, scene));
         of_the_talk(due)
+    }
+
+    fn at(&mut self, second: f64) -> Vec<String> {
+        self.round(second).into_iter().map(|(_, line)| line).collect()
+    }
+
+    fn says(&mut self, second: f64, line: &str) -> Vec<String> {
+        self.hears(PLAYER, second, line).into_iter().map(|(_, line)| line).collect()
     }
 }
 
 /// Without the lines of the goal, the time, the use key and where the friends are.
-fn of_the_talk(due: Due) -> Vec<String> {
-    let lines = due.told.into_iter().map(|told| told.line);
-    lines.filter(|line| !line.starts_with(['F', 'G', 'N', 'U'])).collect()
-}
-
-fn scene<T>(at: Duration, metres: f64, does: impl FnOnce(&Scene) -> T) -> T {
-    scene_without(at, metres, false, does)
+fn of_the_talk(due: Due) -> Vec<(usize, String)> {
+    let lines = due.told.into_iter().map(|told| (told.to, told.line));
+    lines.filter(|(_, line)| !line.starts_with(['F', 'G', 'N', 'U'])).collect()
 }
 
 /// A dead player is not among those whom a scene has.
-fn scene_without<T>(at: Duration, metres: f64, is_dead: bool, does: impl FnOnce(&Scene) -> T) -> T {
+fn scene<T>(
+    at: Duration,
+    metres: &BTreeMap<usize, f64>,
+    dead: &BTreeSet<usize>,
+    does: impl FnOnce(&Scene) -> T,
+) -> T {
     let feet = Position {
         x: 20.0,
         y: 0.0,
@@ -147,12 +160,13 @@ fn scene_without<T>(at: Duration, metres: f64, is_dead: bool, does: impl FnOnce(
     does(&Scene {
         sight: Sight {
             at,
-            players: BTreeMap::from([(PLAYER, player)])
-                .into_iter()
-                .filter(|_| !is_dead)
+            players: metres
+                .keys()
+                .filter(|place| !dead.contains(place))
+                .map(|&place| (place, player.clone()))
                 .collect(),
             down: BTreeMap::new(),
-            dead: is_dead.then_some(PLAYER).into_iter().collect(),
+            dead: dead.clone(),
             dead_men: Default::default(),
             characters: BTreeMap::new(),
             friends: BTreeMap::new(),
@@ -228,7 +242,11 @@ fn a_talk_is_asked_in_any_order_and_the_job_ends_it() {
     let told = show.says(10.0, "P 1 3");
     assert_eq!(told[0], "Q|I will ring it.");
     assert_eq!(told[1..], with_list("S - loner 1 1|Villager|Mind the rope.", &brief));
-    assert_eq!(show.says(13.0, "P 1 2")[0], "A 1 g 4|Who are you?");
+    // Back to the list: the words are told anew, which takes the rows of the brief away.
+    assert_eq!(
+        show.says(13.0, "P 1 2")[..2],
+        ["S - loner 1 1|Villager|Mind the rope.", "A 1 g 4|Who are you?"]
+    );
     show.says(14.0, "P 1 3");
     assert_eq!(show.says(17.0, "P 1 1"), ["S - loner 1 1|Villager|Off you go."]);
     assert_eq!(show.at(19.0), ["T -|"]);
@@ -248,7 +266,7 @@ fn a_panel_that_comes_back_is_shown_the_talk_as_it_stands() {
 #[test]
 fn whoever_walks_away_is_called_and_the_talk_is_cut() {
     let (mut show, _) = Show::begun();
-    show.metres = 9.0;
+    show.metres.insert(PLAYER, 9.0);
     assert_eq!(show.at(3.0), [""; 0]);
     assert_eq!(show.at(5.9), [""; 0]);
     let cut = show.at(6.0);
@@ -260,6 +278,6 @@ fn whoever_walks_away_is_called_and_the_talk_is_cut() {
 #[test]
 fn whoever_dies_in_a_talk_is_told_that_it_is_over() {
     let (mut show, _) = Show::begun();
-    show.is_dead = true;
+    show.dead.insert(PLAYER);
     assert_eq!(show.at(1.0), ["T -|", "H 2|He turns away."]);
 }
