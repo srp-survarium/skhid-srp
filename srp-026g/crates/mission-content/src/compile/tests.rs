@@ -511,7 +511,7 @@ fn a_door_has_a_leaf_of_its_own_with_no_carried_thing_where_it_stands() {
     let far = "leaf x=50 y=0 z=2 shut=90 open=0 width=1 height=2\n";
     assert!(told(far, "").contains("the door 'hut' has no leaf"));
     assert!(told(LEAF, "door shed at=bridge\n").contains("is the door"));
-    // The shut leaf goes east from its hinge, right past the point of the bridge.
+    // The shut leaf goes east from its hinge, right past the point of the bridge, where the sack can lie.
     let across = "leaf x=4.5 y=0 z=0.5 shut=90 open=0 width=1 height=2\n";
-    assert!(told(across, "thing barrel carried at=\"bridge\"\n").contains("'barrel' can lie at 'bridge'"));
+    assert!(told(across, "").contains("'sack' can lie at 'bridge'"));
 }

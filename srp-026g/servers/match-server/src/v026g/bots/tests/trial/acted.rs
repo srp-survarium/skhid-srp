@@ -395,13 +395,12 @@ impl Acted {
                 game.take_input_of(bots, place, time, &input);
             }
         };
-        // Each game is told of the others only, so one game's news is not in the order of the match: all of it is put in order first.
-        let mut changes = Vec::new();
-        let mut goes = |place: u8, time: u32, enters: bool| {
+        let mut goes = |game: &mut Game, place: u8, time: u32, enters: bool| {
             let change = (time, usize::from(place), enters);
             if !entered.contains(&change) {
                 entered.push(change);
-                changes.push(change);
+                let mission = game.mission.as_mut().expect("a mission");
+                if enters { mission.enter(change.1, time) } else { mission.leave(change.1, time) }
             }
         };
         for message in bench.clients.iter().zip(heard.iter()).flat_map(|(client, &heard)| &client.taken[heard..]) {
@@ -412,8 +411,8 @@ impl Acted {
                         moves(game, input.player, PlayerInput { time: *time, rotation: input.rotation, actions: input.actions });
                     }
                 }
-                ServerMessage::PlayerEntered { tick, player } => goes(*player, tick_of(*tick), true),
-                ServerMessage::PlayerLeft { tick, player } => goes(*player, tick_of(*tick), false),
+                ServerMessage::PlayerEntered { tick, player } => goes(game, *player, tick_of(*tick), true),
+                ServerMessage::PlayerLeft { tick, player } => goes(game, *player, tick_of(*tick), false),
                 ServerMessage::ProfileInputRelay { tick, player, value } => {
                     let (lane, time) = (usize::from(*player), tick_of(*tick));
                     if let Some(value) = Value::parse(*value).filter(|_| time > values_until[lane]) {
@@ -423,11 +422,6 @@ impl Acted {
                 }
                 _ => {}
             }
-        }
-        changes.sort_by_key(|&(time, ..)| time);
-        for (time, place, enters) in changes {
-            let mission = game.mission.as_mut().expect("a mission");
-            if enters { mission.enter(place, time) } else { mission.leave(place, time) }
         }
         for (client, heard) in bench.clients.iter().zip(heard) {
             *heard = client.taken.len();
