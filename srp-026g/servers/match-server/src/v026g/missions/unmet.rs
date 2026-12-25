@@ -361,7 +361,7 @@ mod tests {
     use mission::cast::People;
     use mission::kept_mission;
 
-    use super::super::meadow::{self, Bell, name};
+    use mission_run::meadow::{self, Bell, name};
     use super::*;
 
     /// A mission whose one stage has this rule before those that ring the bell and win.

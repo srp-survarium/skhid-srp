@@ -439,7 +439,7 @@ mod tests {
     use mission::kept_mission;
 
     use super::super::cast::posts_at_start;
-    use super::super::meadow::drawn;
+    use mission_run::meadow::drawn;
     use super::*;
 
     const NOBODY: [(usize, String); 0] = [];
