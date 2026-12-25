@@ -591,6 +591,27 @@ mod tests {
     }
 
     #[test]
+    fn he_stands_low_at_a_stop_that_has_him_low_and_upright_on_his_way() {
+        let mut round = square(Order::OneWay);
+        let Leg::Stop(low) = &mut round.way[0] else { panic!("no stop") };
+        low.crouches = true;
+        let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
+        s.bot(0, 0, CORNERS[0]);
+        s.duty = Some(Duty::Round(round.clone()));
+        let mut rng = Rng::new(1);
+        let target = round.target().expect("a stop");
+        let mut state = start(target, &s.cx(0), &mut rng);
+        assert_eq!(state.stands_at(), None, "he has not stopped yet");
+        let Step::Continue(stays) = step(&mut state, target, &s.cx(0), &mut rng) else { panic!("over") };
+        assert_eq!(state.stands_at().map(|stop| stop.at), Some(CORNERS[0]));
+        assert!(stays.crouch);
+        s.view.clock += 20_000;
+        let Step::Continue(walks) = step(&mut state, target, &s.cx(0), &mut rng) else { panic!("over") };
+        assert_eq!(state.stands_at(), None);
+        assert!(!walks.crouch);
+    }
+
+    #[test]
     fn at_a_fork_he_never_goes_the_same_way_twice_in_a_row() {
         let [first, one, last, other] = CORNERS.map(stop);
         let way = vec![Leg::Stop(first), Leg::Fork(vec![vec![one], vec![other]]), Leg::Stop(last)];
