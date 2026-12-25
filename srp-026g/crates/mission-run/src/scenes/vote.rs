@@ -1,26 +1,30 @@
-//! The vote on a job's brief: whether the mission is started is the squad's to say. Who comes near hears the talk, who
-//! is not near is told that he is waited for, and each panel is told how the vote stands.
+//! The vote of the squad, under a job's brief or on a choice of the story ([`super::choice`]). Who comes near hears
+//! it, who is not near is told that he is waited for, and each panel is told how the vote stands.
 
 use std::collections::BTreeMap;
 use std::time::Duration;
-
-use mission::Name;
 
 use super::super::tell::talk::TalkLine;
 use super::super::tell::vote::{VoteLine, Voter, Without};
 use super::super::vote::{Ballot, May, Outcome, ROOM_OWNER, Squad, Stands};
 use super::*;
 
-/// The answers under a brief, in their order.
-const START: usize = 1;
-const BACK: usize = 2;
-const ANSWERS: usize = 2;
-/// The panel's row after them, for who may: the vote without those who are not near.
-const WITHOUT: usize = ANSWERS + 1;
 /// The answer that has won stays lit for so long before it is carried out.
 const LIT: Duration = Duration::from_secs(1);
 
+/// What the squad votes on: the rows of the panel's list, from 1.
+#[derive(Clone, Copy)]
+pub(super) struct Put {
+    pub answers: usize,
+    /// The row that goes back and starts nothing: it needs no vote while none runs.
+    pub back: Option<usize>,
+    /// The answer that is taken when the time ends and none has won. None: the question stays, and the next pick asks
+    /// anew.
+    pub otherwise: Option<usize>,
+}
+
 pub(super) struct Voting {
+    put: Put,
     ballot: Ballot,
     /// The answer that has won, and until when it is shown.
     won: Option<(usize, Duration)>,
@@ -32,8 +36,8 @@ pub(super) struct Voting {
 #[derive(Clone, Default, PartialEq)]
 struct View {
     state: Shows,
-    /// Who stands beside each answer.
-    picked: [Vec<Voter>; ANSWERS],
+    /// Who stands beside each answer; nothing while no vote is told.
+    picked: Vec<Vec<Voter>>,
 }
 
 #[derive(Clone, Default, PartialEq)]
@@ -82,9 +86,10 @@ impl Shows {
 }
 
 impl Voting {
-    /// The brief is up from now. `reading`: the time it takes to read.
-    pub(super) fn new(at: Duration, reading: Duration) -> Voting {
+    /// The question is up from now. `reading`: the time it takes to read.
+    pub(super) fn new(put: Put, at: Duration, reading: Duration) -> Voting {
         Voting {
+            put,
             ballot: Ballot::new(at, reading),
             won: None,
             told: BTreeMap::new(),
@@ -139,10 +144,8 @@ impl Voting {
         let picked = if matches!(state, Shows::Nothing | Shows::Awaited { .. }) {
             Default::default()
         } else {
-            std::array::from_fn(|answer| {
-                let by = self.ballot.picked(answer + 1);
-                by.map(|place| Voter::of(place, reader)).collect()
-            })
+            let by = |answer| self.ballot.picked(answer).map(|place| Voter::of(place, reader)).collect();
+            (1..=self.put.answers).map(by).collect()
         };
         View { state, picked }
     }
@@ -159,26 +162,13 @@ impl View {
         if matches!(self.state, Shows::Nothing | Shows::Awaited { .. }) {
             return lines;
         }
-        let answers = self.picked.iter().zip(&old.picked).enumerate();
-        let changed = answers.filter(|(_, (by, before))| by != before);
-        lines.extend(changed.map(|(answer, (by, _))| VoteLine::Picked {
+        let answers = self.picked.iter().enumerate();
+        let changed = answers.filter(|&(answer, by)| *by != old.picked.get(answer).map_or(&[][..], Vec::as_slice));
+        lines.extend(changed.map(|(answer, by)| VoteLine::Picked {
             answer: answer + 1,
             by: by.clone(),
         }));
         lines
-    }
-}
-
-/// Who stands, and who of them is near enough to the speaker to be asked.
-fn squad(speaker: &Name, scene: &Scene) -> Squad {
-    let standing = scene.sight.players.keys().copied();
-    let is_near = |place: &usize| {
-        let distance = scene.around.distance(*place, speaker);
-        distance.is_some_and(|metres| metres <= HEARD_WITHIN)
-    };
-    Squad {
-        standing: standing.clone().collect(),
-        near: standing.filter(is_near).collect(),
     }
 }
 
@@ -197,79 +187,21 @@ impl Open {
             });
             time_to_read(&text.collect::<Vec<_>>().join(" "))
         };
-        let heard = readers.iter().filter(|(to, _)| self.hearers.contains(to));
+        // Before anybody hears it, any of them may come to.
+        let heard = readers.iter().filter(|(to, _)| self.hearers.is_empty() || self.hearers.contains(to));
         let slowest = heard.map(|(_, &language)| time(language)).max();
         slowest.unwrap_or_else(|| time(None))
     }
 }
 
 impl Scenes {
-    /// Takes the vote on to this moment; whether the talk goes on at once.
-    pub(super) fn holds_vote(&mut self, run: &mut Run, scene: &Scene, readers: &Readers) -> bool {
-        let Some(open) = &self.open else {
-            return false;
-        };
-        let speaker = run.mission().talks[&open.name].with.clone();
-        let squad = squad(&speaker, scene);
-        self.gathers(&squad, run, scene, readers);
-        let Some(Open { waits: Waits::Vote(voting), .. }) = &mut self.open else {
-            return false;
-        };
-        let at = scene.sight.at;
-        if voting.won.is_none() {
-            match voting.ballot.look(at, &squad) {
-                Some(Outcome::Won(answer)) => {
-                    // Alone there is no vote: the pick is carried out as it is made.
-                    let lit = if squad.standing.len() > 1 { LIT } else { Duration::ZERO };
-                    voting.won = Some((answer, at + lit));
-                }
-                Some(Outcome::NoResult) => voting.ballot.lapse(),
-                None => {}
-            }
-        }
-        match voting.won {
-            Some((answer, until)) if until <= at => {
-                self.carries_out(answer, run, scene, readers);
-                true
-            }
-            _ => {
-                let speaker = scene.around.place_of(&speaker);
-                self.tells_vote(&squad, speaker, at, readers);
-                false
-            }
-        }
-    }
-
-    /// The player at this place picks under the brief.
-    pub(super) fn votes(&mut self, from: usize, row: usize, run: &Run, scene: &Scene) {
-        let Some(Open { name, waits: Waits::Vote(voting), .. }) = &mut self.open else {
-            return;
-        };
-        if voting.won.is_some() {
-            return;
-        }
-        let squad = squad(&run.mission().talks[name].with, scene);
-        let at = scene.sight.at;
-        match row {
-            // While no vote runs, going back is nobody's vote to give.
-            BACK if !voting.ballot.is_open() => voting.won = Some((BACK, at)),
-            START | BACK => voting.ballot.cast(at, from, row, &squad),
-            WITHOUT => voting.ballot.start_without(at, from, &squad),
-            _ => {}
-        }
-    }
-
-    /// Who has come near hears the talk from now on. While no vote runs, who has walked away hears it no more: he is not
-    /// there, and is told that he is waited for.
-    fn gathers(&mut self, squad: &Squad, run: &Run, scene: &Scene, readers: &Readers) {
+    /// Who has come near hears what is open from now on. `drops_the_far`: who has walked away hears it no more, for he
+    /// is not there, and is told that he is waited for.
+    pub(super) fn gathers(&mut self, squad: &Squad, drops_the_far: bool, run: &Run, scene: &Scene, readers: &Readers) {
         let Some(open) = &mut self.open else {
             return;
         };
-        let Waits::Vote(voting) = &open.waits else {
-            return;
-        };
-        // With nobody near, the talk's own rule for those who walk away holds.
-        if !voting.ballot.is_open() && !squad.near.is_empty() {
+        if drops_the_far {
             let far: Vec<usize> = open.hearers.difference(&squad.near).copied().collect();
             open.hearers.retain(|place| squad.near.contains(place));
             let end = TalkLine::End.to_string();
@@ -281,6 +213,71 @@ impl Scenes {
             let language = readers.get(&place).copied().flatten();
             let shown = self.shown_to(place, language, run, scene);
             self.told.extend(shown);
+        }
+    }
+
+    /// Takes the vote on to this moment; whether what is open goes on at once.
+    pub(super) fn holds_vote(&mut self, run: &mut Run, scene: &Scene, readers: &Readers, round: &mut Round) -> bool {
+        let Some(open) = &self.open else {
+            return false;
+        };
+        let squad = open.squad(scene);
+        let speaker = open.speaker_place(scene);
+        let is_vote_open = matches!(&open.waits, Waits::Vote(voting) if voting.ballot.is_open());
+        // With nobody near, the talk's own rule for those who walk away holds.
+        self.gathers(&squad, !is_vote_open && !squad.near.is_empty(), run, scene, readers);
+        let Some(Open { waits: Waits::Vote(voting), .. }) = &mut self.open else {
+            return false;
+        };
+        let at = scene.sight.at;
+        if voting.won.is_none() {
+            let winner = match voting.ballot.look(at, &squad) {
+                Some(Outcome::Won(answer)) => Some(answer),
+                Some(Outcome::NoResult) if voting.put.otherwise.is_none() => {
+                    voting.ballot.lapse();
+                    None
+                }
+                Some(Outcome::NoResult) => voting.put.otherwise,
+                None => None,
+            };
+            // Alone there is no vote: the pick is carried out as it is made.
+            let lit = if squad.standing.len() > 1 { LIT } else { Duration::ZERO };
+            voting.won = winner.map(|answer| (answer, at + lit));
+        }
+        match voting.won {
+            Some((answer, until)) if until <= at => {
+                self.decides(answer, run, scene, readers, round);
+                true
+            }
+            _ => {
+                self.tells_vote(&squad, speaker, at, readers);
+                false
+            }
+        }
+    }
+
+    /// The player at this place picks a row of what is voted on.
+    pub(super) fn votes(&mut self, from: usize, row: usize, scene: &Scene) {
+        let Some(open) = &mut self.open else {
+            return;
+        };
+        let squad = open.squad(scene);
+        let Waits::Vote(voting) = &mut open.waits else {
+            return;
+        };
+        if voting.won.is_some() {
+            return;
+        }
+        let at = scene.sight.at;
+        let Put { answers, back, .. } = voting.put;
+        // While no vote runs, going back is nobody's vote to give.
+        if back == Some(row) && !voting.ballot.is_open() {
+            voting.won = Some((row, at));
+        } else if (1..=answers).contains(&row) {
+            voting.ballot.cast(at, from, row, &squad);
+        } else if row == answers + 1 {
+            // The panel's row after them, for who may: the vote without those who are not near.
+            voting.ballot.start_without(at, from, &squad);
         }
     }
 
@@ -301,22 +298,4 @@ impl Scenes {
         }
     }
 
-    /// The vote is decided: the talk goes on with what was chosen.
-    fn carries_out(&mut self, answer: usize, run: &mut Run, scene: &Scene, readers: &Readers) {
-        let Some(open) = &mut self.open else {
-            return;
-        };
-        let Waits::Vote(voting) = &open.waits else {
-            return;
-        };
-        self.told.extend(voting.ends());
-        let Some((_, choice)) = open.answer_in(answer) else {
-            return;
-        };
-        self.chooses(choice, run, scene, readers);
-        // The words are told anew: the rows of the brief go with them.
-        if matches!(choice, Choice::Back) {
-            self.tell(Part::Words, run, scene, readers);
-        }
-    }
 }

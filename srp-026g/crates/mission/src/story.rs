@@ -6,6 +6,7 @@ mod tests;
 use serde::{Deserialize, Serialize};
 
 use crate::condition::{Condition, Quantity};
+use crate::talk::Answer;
 use crate::names::{Asks, NameKind, all};
 use crate::words::{How, HumanEvent, OnOff, TaskVerb};
 use crate::{Arrival, Metres, Mission, Name, Played, Seconds, Speaker, Spot, Text, Whereabouts, Who};
@@ -259,12 +260,37 @@ pub enum Step {
     Sequence(Vec<Step>),
     /// So long before the next step of its sequence.
     Wait(Seconds),
+    /// A choice that the players make: its sequence waits for it, and goes on with the steps of the answer.
+    Ask(Box<Ask>),
     /// The steps of `then` if this holds as the story comes to them, and otherwise the others.
     If {
         only_if: Condition,
         then: Vec<Step>,
         otherwise: Vec<Step>,
     },
+}
+
+/// A choice in the middle of the story, as it is put to the players.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Ask {
+    /// By which conditions ask what was answered.
+    pub question: Name,
+    pub speaker: Speaker,
+    pub text: Text,
+    /// The squad votes on it; otherwise the first pick decides.
+    pub is_voted: bool,
+    /// Who is this near the speaker is asked. None: as near as a talk is heard.
+    pub near: Option<Metres>,
+    /// The answer that is taken if nobody picks in time.
+    pub no_result: Name,
+    pub answers: Vec<Offered>,
+}
+
+/// One of the answers of a choice.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Offered {
+    pub name: Name,
+    pub answer: Answer,
 }
 
 /// What the story has others do.
@@ -495,6 +521,11 @@ impl Step {
             if let Step::Sequence(steps) = step {
                 Step::walk(steps, each);
             }
+            if let Step::Ask(ask) = step {
+                for offered in &ask.answers {
+                    Step::walk(&offered.answer.steps, each);
+                }
+            }
         }
     }
 
@@ -511,6 +542,11 @@ impl Step {
             }
             if let Step::Sequence(steps) = step {
                 Step::walk_mut(steps, each);
+            }
+            if let Step::Ask(ask) = step {
+                for offered in &mut ask.answers {
+                    Step::walk_mut(&mut offered.answer.steps, each);
+                }
             }
         }
     }
@@ -543,7 +579,30 @@ impl Asks for Step {
                 otherwise.asks(each);
             }
             Step::Sequence(steps) => steps.asks(each),
+            Step::Ask(ask) => ask.asks(each),
             Step::Win | Step::Timer { .. } | Step::Cancel(_) | Step::Wait(_) => {}
+        }
+    }
+}
+
+impl Asks for Ask {
+    fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
+        let Ask {
+            question,
+            speaker,
+            text,
+            is_voted: _,
+            near: _,
+            no_result,
+            answers,
+        } = self;
+        each(NameKind::Question, question);
+        speaker.asks(each);
+        text.asks(each);
+        each(NameKind::Answer, no_result);
+        for offered in answers {
+            each(NameKind::Answer, &mut offered.name);
+            offered.answer.asks(each);
         }
     }
 }

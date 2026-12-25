@@ -241,10 +241,6 @@ impl World for Meadow {
         Relation::Neutral
     }
 
-    fn answer(&self, _: &Name) -> Option<Name> {
-        None
-    }
-
     fn is_so(&self, happening: &Happening) -> bool {
         match happening {
             Happening::Enter(area) => self.inside.contains(area),

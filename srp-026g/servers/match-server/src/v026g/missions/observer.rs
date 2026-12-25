@@ -371,10 +371,6 @@ impl World for Look<'_> {
         self.crowd.mission.cast.relation(one, other)
     }
 
-    fn answer(&self, _: &Name) -> Option<Name> {
-        None
-    }
-
     fn is_so(&self, happening: &Happening) -> bool {
         match happening {
             Happening::Enter(area) => {

@@ -41,6 +41,7 @@ pub(super) struct Going {
     fight_over: bool,
     asked: BTreeSet<Name>,
     talked: BTreeSet<Name>,
+    answers: BTreeMap<Name, Name>,
     /// The stashes that the squad has found.
     stashes: BTreeSet<Name>,
     /// The talk that is open, and the stage it was opened in.
@@ -237,6 +238,7 @@ fn restored(going: &Going, one: &Move) -> (State, Duration) {
         held: BTreeSet::new(),
         asked: going.asked.iter().map(|question| (question.clone(), 1)).collect(),
         talked: going.talked.clone(),
+        answers: going.answers.clone(),
         // A round that goes back to a checkpoint ends the way ([`Playing::sent_back`]).
         restarts_used: 0,
         fight_over: going.fight_over,
@@ -297,6 +299,14 @@ impl<'a> Playing<'a> {
             // The search asks what the story can come to and not when: what sequences would do later is done at once.
             let later = self.run.finish_sequences(self.run.state().time, self.world);
             self.absorb(later);
+            if let Some(ask) = self.run.choice().cloned() {
+                // A choice has answers: the checker of its lines has seen to it.
+                if let Some(answer) = self.world.chooses(&ask) {
+                    let chosen = self.run.choose(&ask.question, answer, self.run.state().time, self.world);
+                    self.absorb(chosen);
+                    continue;
+                }
+            }
             let state = self.run.state();
             let is_over = |(_, stage): &(Name, Name)| state.stage != *stage || state.end.is_some();
             if self.open.as_ref().is_some_and(is_over) {
@@ -440,6 +450,7 @@ impl<'a> Playing<'a> {
             fired,
             asked: state.asked.keys().cloned().collect(),
             talked: state.talked.clone(),
+            answers: state.answers.clone(),
             open: self.open.clone(),
             dead: self.world.gone.dead.clone(),
             unbrought: self.unbrought.clone(),

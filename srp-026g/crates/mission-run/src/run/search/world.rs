@@ -3,7 +3,7 @@
 use std::cell::RefCell;
 
 use mission::condition::{Condition, Quantity, Reading};
-use mission::story::{Event, Happening};
+use mission::story::{Ask, Event, Happening};
 use mission::words::{Alarm, Alert, Relation};
 use mission::{Drawn, Name};
 
@@ -44,12 +44,11 @@ impl Odometer {
 /// What a condition of the mission can ask of the match, and which answers can make a difference.
 pub(super) struct Values {
     numbers: Vec<(Reading, Vec<f64>)>,
-    answers: Vec<(Name, Name)>,
 }
 
 impl Values {
     pub fn of(mission: &Drawn) -> Values {
-        let mut values = Values { numbers: Vec::new(), answers: Vec::new() };
+        let mut values = Values { numbers: Vec::new() };
         for (_, rule) in mission.every_rule() {
             if let Event::When(condition) = &rule.on {
                 values.ask(condition);
@@ -92,14 +91,12 @@ impl Values {
                     }
                 }
             }
-            Condition::Answered { question, answer: Some(answer) } => {
-                self.answers.push((question.clone(), answer.clone()));
-            }
-            Condition::Alert { .. }
+            // The story keeps the answers itself: the search picks them as the story puts its choices.
+            Condition::Answered { .. }
+            | Condition::Alert { .. }
             | Condition::Alarm { .. }
             | Condition::Relation { .. }
             | Condition::Drawn { .. }
-            | Condition::Answered { answer: None, .. }
             | Condition::Difficulty(_) => {}
         }
     }
@@ -142,6 +139,12 @@ pub(super) struct Free<'a> {
 impl<'a> Free<'a> {
     pub fn new(values: &'a Values, men: &'a Men, gone: Gone<'a>, players: u8, odometer: &'a RefCell<Odometer>) -> Free<'a> {
         Free { values, men, gone, players, odometer, said: RefCell::default() }
+    }
+
+    /// Which of its answers the players give to the choice that the story puts to them.
+    pub fn chooses<'b>(&self, ask: &'b Ask) -> Option<&'b Name> {
+        let picked = self.one_of(Asked::Answer(ask.question.clone()), ask.answers.len());
+        ask.answers.get(picked).map(|offered| &offered.name)
     }
 
     fn one_of(&self, asked: Asked, of: usize) -> usize {
@@ -188,13 +191,6 @@ impl World for Free<'_> {
     // No step that a compiled mission holds changes how two sides stand.
     fn relation(&self, _: &[Name; 2]) -> Relation {
         Relation::Neutral
-    }
-
-    fn answer(&self, question: &Name) -> Option<Name> {
-        let answers = self.values.answers.iter().filter(|(of, _)| of == question);
-        let answers: Vec<&Name> = answers.map(|(_, answer)| answer).collect();
-        let picked = self.one_of(Asked::Answer(question.clone()), answers.len() + 1);
-        picked.checked_sub(1).map(|place| answers[place].clone())
     }
 
     // That a talk is done the story knows itself.

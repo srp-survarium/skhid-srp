@@ -47,6 +47,8 @@ pub struct State {
     pub(super) asked: BTreeMap<Name, u32>,
     /// The talks that were held to their end.
     pub(super) talked: BTreeSet<Name>,
+    /// What the players answered to the choices that the story has put to them, by the question.
+    pub(super) answers: BTreeMap<Name, Name>,
     /// How often the squad has gone back to a checkpoint. No checkpoint keeps it.
     pub restarts_used: u32,
     /// The story has ended the fight, for good.
@@ -86,6 +88,7 @@ impl State {
             held: self.held.clone(),
             asked: self.asked.clone(),
             talked: self.talked.clone(),
+            answers: self.answers.clone(),
             found: self.found.clone(),
             restarts_used: 0,
             remarked: self.remarked.clone(),
