@@ -416,7 +416,7 @@ fn each_player_hears_a_man_himself_or_by_radio() {
     show.lines();
     show.after(|play| play.enter(2, "bank"));
     // the baker has a body now, so both panels are told where the named friend is (this one's lines come first)
-    let told = "  2.0 F 7|
+    let told = "  2.0 F 7 -|
   2.0 S 2 loner n|Villager|Mind the rope.
   2.0 to 4: S 2 loner r|Villager|Mind the rope.
 ";
@@ -454,7 +454,7 @@ fn a_goal_is_told_again_when_its_pin_or_its_number_changes() {
     show.around = Box::new(Baker { metres: 2.0 });
     show.wait_until(3);
     show.after(|play| play.enter(4, "bank"));
-    let told = "  3.0 F 7|
+    let told = "  3.0 F 7 -|
   3.0 G 0 - @7|Find him: 0 traces.
   4.0 G 0 - @7|Find him: one trace.
 ";

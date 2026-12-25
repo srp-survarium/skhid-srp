@@ -33,10 +33,11 @@ package survarium.mission
       // The friend who waits, or comes, by a player's word, as the last W line told him: null: none.
       private var _waits:MissionWaits;
       private var _friend:MissionFriend = null;
-      // The mission's named friends, a bit for each place (an F line), and what the game was told of them last: with
-      // nothing told, it has none.
+      // The mission's named friends and named neutrals, a bit for each place (an F line), and what the game was told of
+      // them last: with nothing told, it has none.
       private var _named:uint = 0;
-      private var _friendsTold:String = "0";
+      private var _neutral:uint = 0;
+      private var _friendsTold:String = "0 0";
       private var _tabHeld:Boolean = false;
       // The call key's hold (mission_call): since when (the hud's clock), NaN while none runs, and for how long.
       private var _callSince:Number = NaN;
@@ -256,6 +257,7 @@ package survarium.mission
          _scene.notSkippable();
          // The game's side may still hold the talk, and the friends, of a hud before this one.
          _named = 0;
+         _neutral = 0;
          _friendsTold = "";
          noFriend();
          tellTalking(false);
@@ -383,10 +385,11 @@ package survarium.mission
          tellFriends();
       }
 
-      // The mission's named friends stand at these places, a bit each.
-      public function namedFriends(places:uint) : void
+      // The mission's named friends and named neutrals stand at these places, a bit each.
+      public function namedPeople(friends:uint, neutrals:uint) : void
       {
-         _named = places;
+         _named = friends;
+         _neutral = neutrals;
          tellFriends();
       }
 
@@ -401,7 +404,7 @@ package survarium.mission
       // To the game, which has the named friends' tags drawn in the world, and two bars over the one who waits.
       private function tellFriends() : void
       {
-         var values:Array = [_named];
+         var values:Array = [_named,_neutral];
          if(_friend != null && !_friend.comes)
          {
             values.push(_friend.place);
@@ -644,6 +647,7 @@ package survarium.mission
          _caption.clear();
          _enemy.clear();
          _named = 0;
+         _neutral = 0;
          noFriend();
          _clock.stop();
          _scene.clear();

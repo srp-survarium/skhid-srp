@@ -160,25 +160,37 @@ package survarium.mission
          return true;
       }
 
-      // F <the named friends' places, by commas, or ->|
+      // F <the named friends' places, by commas, or -> <the named neutrals' places, the same way>|
       private static function tellNamed(fields:Array, text:String, panel:MissionPanel) : Boolean
       {
-         if(fields.length != 2 || text != "")
+         if(fields.length != 3 || text != "")
          {
             return false;
          }
-         var places:uint = 0;
-         for each(var field:String in fields[1] == "-" ? [] : fields[1].split(","))
+         var friends:Number = places(fields[1]);
+         var neutrals:Number = places(fields[2]);
+         if(isNaN(friends) || isNaN(neutrals))
+         {
+            return false;
+         }
+         panel.namedPeople(friends,neutrals);
+         return true;
+      }
+
+      // A bit for each place of a list by commas, - for none; NaN for anything else.
+      private static function places(list:String) : Number
+      {
+         var bits:uint = 0;
+         for each(var field:String in list == "-" ? [] : list.split(","))
          {
             var place:Number = whole(field);
             if(!(place < PLACES))
             {
-               return false;
+               return NaN;
             }
-            places |= 1 << place;
+            bits |= 1 << place;
          }
-         panel.namedFriends(places);
-         return true;
+         return bits;
       }
 
       // N <seconds left> <r: it runs, s: it stands>|
