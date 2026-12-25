@@ -16,7 +16,7 @@ fn hands_at_a_handle_hold_a_man_turn_him_to_the_door_and_keep_his_fire() {
     work(&mut bot, &me, 1_000, &mut decision);
     assert_eq!(decision.keys, key::CROUCH, "he stays down, and neither walks nor shoots");
     assert_eq!(decision.turn.1, 0.0);
-    assert!(decision.turn.0.abs() == TURN_RAD, "the door is a quarter turn aside");
+    assert!(decision.turn.0.abs() == TURN_RAD_PER_S * kin::TICK_S, "the door is a quarter turn aside");
 
     decision = Decision { keys: wants, turn: (0.0, 0.1) };
     work(&mut bot, &me, 2_000, &mut decision);

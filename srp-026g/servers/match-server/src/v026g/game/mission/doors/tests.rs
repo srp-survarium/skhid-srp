@@ -211,6 +211,19 @@ fn an_open_leaf_is_pushed_shut_from_behind_it() {
 }
 
 #[test]
+fn the_leaf_moves_at_the_motions_mark_whatever_the_length_of_a_tick() {
+    for tick_ms in [20, 25, 50] {
+        let mut doors = doors_of(&with_a_door(false));
+        doors.asks(&name("hut"), DoorWord::Open, 3, 0);
+        let stand = steps_to(&looks(&mut doors, 0, stands(SOUTH, 0.0)));
+        looks(&mut doors, 100, there(stand));
+        let moved = (1..).map(|ticks| 100 + ticks * tick_ms).find(|&time| !looks(&mut doors, time, there(stand)).is_empty());
+        let mark = 900;
+        assert!(moved.is_some_and(|at| (100 + mark..100 + mark + tick_ms).contains(&at)), "{tick_ms}: {moved:?}");
+    }
+}
+
+#[test]
 fn a_man_who_cannot_be_at_his_place_in_time_gives_the_door_up() {
     let mut doors = doors_of(&with_a_door(false));
     doors.asks(&name("hut"), DoorWord::Open, 3, 0);

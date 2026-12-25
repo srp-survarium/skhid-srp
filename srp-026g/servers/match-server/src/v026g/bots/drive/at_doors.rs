@@ -15,11 +15,11 @@ const MOVES: u32 = key::FORWARD | key::BACK | key::LEFT | key::RIGHT | key::SPRI
 /// What a man does not press while a hand is at a door: nothing that moves him or that takes a hand.
 const BUSY: u32 = MOVES | key::JUMP | key::FIRE | key::RELOAD | key::AIM | key::MELEE | key::GRENADE | key::QUICK_ALL | key::WEAPON_1 | key::WEAPON_2;
 
-/// So far he turns to the door in one tick at most, radians: the half turn takes him a third of a second.
-const TURN_RAD: f32 = 0.3;
+/// So fast he turns to the door at most, radians a second: the half turn takes him half a second.
+const TURN_RAD_PER_S: f32 = 6.0;
 
-/// A walking body whose keys are let go comes on by its speed times this, seconds: its stop takes six ticks, in which the
-/// speed falls evenly.
+/// A walking body whose keys are let go comes on by its speed times this, seconds: its stop takes 300 ms, in which the speed
+/// falls evenly.
 const COASTS_S: f32 = 0.125;
 
 /// Nearer than this to his place along either of his ways, metres, he presses no key of that way.
@@ -38,7 +38,8 @@ pub(super) fn work(bot: &mut Bot, me: &PlaceView, clock: u32, decision: &mut Dec
         }
         DoorWork::Works { yaw, .. } => (yaw, None),
     };
-    let turn = kin::wrap(yaw - me.yaw).clamp(-TURN_RAD, TURN_RAD);
+    let most = TURN_RAD_PER_S * kin::TICK_S;
+    let turn = kin::wrap(yaw - me.yaw).clamp(-most, most);
     decision.turn = (turn, 0.0);
     decision.keys &= !BUSY;
     if let Some(to) = to {

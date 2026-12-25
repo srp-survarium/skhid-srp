@@ -374,6 +374,23 @@ fn one_leaf_of_a_double_door_opens_alone_past_a_man_before_the_other() {
 }
 
 #[test]
+fn one_leaf_swings_as_long_whatever_the_length_of_a_tick() {
+    for tick_ms in [20, 25, 50] {
+        let mut state = State::EMPTY;
+        says_to_the_double(&mut state, 100, DoorWord::OpenFirst);
+        let mut now = 100;
+        while state.door_pose(&double(), row(0), 0).unwrap() != Door::OPEN {
+            state.shut_doors(&double(), now, &[], &[]);
+            now += tick_ms;
+        }
+        // The first step is taken at once, each next one when the last has had its time.
+        let swings = u32::from(Door::OPEN - 1) * Door::STEP_MS;
+        assert!((100 + swings..=100 + swings + u32::from(Door::OPEN) * tick_ms).contains(&now), "{tick_ms}: {now}");
+        assert_eq!(state.door_pose(&double(), row(0), 1).unwrap(), Door::SHUT);
+    }
+}
+
+#[test]
 fn a_door_that_is_open_by_one_leaf_is_read_back_from_its_bytes() {
     let mut state = State::EMPTY;
     says_to_the_double(&mut state, 100, DoorWord::OpenSecond);
