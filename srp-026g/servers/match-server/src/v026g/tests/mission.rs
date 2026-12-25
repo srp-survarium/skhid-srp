@@ -11,7 +11,7 @@ use ::mission::cast::{Character, Group, People, RollCall, Routine, Start};
 use ::mission::map::{Entry as MayEnter, Point, Position};
 use ::mission::motions::Gesture;
 use ::mission::story::{Deed, Event, Fires, Happening, Led, Order, Rule, Stage, Step, Timing};
-use ::mission::things::{Stash, Trap, is_in_reach};
+use ::mission::things::{Find, Found, Trap, is_in_reach};
 use ::mission::words::{BodyPart, Formation, How};
 use ::mission::{Arrival, Company, DeadEnd, Humans, Language, Metres, Mission, Name, Seconds, Span, Spot, Text, Who};
 use mapdata::motion::keys;
@@ -1479,13 +1479,13 @@ fn a_group_that_goes_at_somebody_is_told_once_where_they_are() {
 fn whom_an_order_names_is_not_picked_last() {
     let weaver = || Who::Character(name("weaver"));
     let raiders = || Who::Company(Company::Group(name("raiders")));
-    let Step::Deed(Deed::Wave { wave, group, from, after, entry_wait, wait_at_most, count, per_player, .. }) =
+    let Step::Deed(Deed::Wave { wave, group, from, after, entry_wait, wait_at_most, count, per_player, timing, .. }) =
         the_wave(&[name("bridge"), name("tree_1")])
     else {
         unreachable!("a wave");
     };
     let order = Some(Order::AttackThem { target: weaver(), area: None });
-    let sent = Step::Deed(Deed::Wave { wave, group, from, after, entry_wait, wait_at_most, order, count, per_player });
+    let sent = Step::Deed(Deed::Wave { wave, group, from, after, entry_wait, wait_at_most, order, count, per_player, timing });
     let uses = Happening::Use { spot: Spot::Character(name("weaver")), hold: None };
     let released = once(uses, vec![Step::Deed(Deed::Release(raiders()))]);
     let mut mission = with_rules(mission(Humans { least: 1, most: 1 }, 1), vec![at_the_bridge(vec![sent]), released]);
@@ -1723,7 +1723,7 @@ fn a_matchs_result_counts_the_stashes_found_by_its_verdict() {
     let lies = one.map.points.get_mut(&name("room")).expect("a room");
     lies.position = Position { x: x.into(), y: f64::from(y) + 1.5, z: z.into() };
     for (stash, point) in [("box", "room"), ("sack", "bridge_end")] {
-        one.stashes.insert(name(stash), Stash { at: vec![name(point)], seconds: Seconds(3.0) });
+        one.finds.insert(name(stash), Find { at: vec![name(point)], seconds: Seconds(3.0), what: Found::Stash });
     }
     let mut bench = bench_of_one_at_the_bridge(one);
     show(&mut bench, 0, Some([x, y, z - 1.4]));
