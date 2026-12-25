@@ -18,10 +18,6 @@ const BUSY: u32 = MOVES | key::JUMP | key::FIRE | key::RELOAD | key::AIM | key::
 /// So fast he turns to the door at most, radians a second: the half turn takes him half a second.
 const TURN_RAD_PER_S: f32 = 6.0;
 
-/// A walking body whose keys are let go comes on by its speed times this, seconds: its stop takes 300 ms, in which the
-/// speed falls evenly.
-const COASTS_S: f32 = 0.125;
-
 /// One press of a tick moves a body that stands so far on, metres: its speed rises and falls along the blend of its
 /// steps, and no press is shorter.
 const TAP_M: f32 = 0.29;
