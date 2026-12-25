@@ -1,5 +1,5 @@
 //! The match's tables: which places are bodies, where lives begin and as whom, which a [`Life`] names
-//! rows of, and the mission's own traps, which a [`TrapRow`] does. A mission match's options carry
+//! rows of, the mission's own traps, which a [`TrapRow`] does, and the motions of its men, which a [`MotionRow`] does. A mission match's options carry
 //! them, so every game has the same ones for the whole of the match.
 //!
 //! They travel in srp's block of the options as a run of its entries, each a tag, a length byte and
@@ -7,19 +7,24 @@
 //!
 //! | tag | bytes | how often |
 //! |---|---|---|
-//! | [`TAG`] | the places that are bodies (3 bytes, little-endian), a bit each, the first place's the lowest | once, in every mission |
+//! | [`TAG`] | the number of the layout of the rule's state in the match's worlds (1, [`Layout`]), the places that are bodies (3, little-endian), a bit each, the first place's the lowest | once, in every mission |
 //! | 15 | 1 to 36 points of 7 bytes: x, y and z (2 each, signed, little-endian, in steps of 2 cm), the heading (1, in 256 steps a turn) | as often as the table is long, each full but the last |
 //! | 16 | 1 to 64 characters of 1 byte: the number of the kit in the lowest 2 bits, that of the side above it | once |
 //! | 17 | 1 to 24 traps of 3 bytes: the row of the point (2, little-endian), the sides it lets pass (1, a bit each, side 0's the lowest) | once, if there are any |
+//! | 18 | 1 to 8 sounds of 3 bytes: the row of the point (2, little-endian), what sounds (1) | once, if there are any |
+//! | 19 | 1 to 31 motions of 8 bytes: what the man does under it (0 stands, 1 walks, 2 crouches) and 4 if it is held; the slot of its clip, the one that is held; the slot of the way in (255: none) and its ms (2, little-endian), for one that is played once 255 and the clip's own ms; the same of the way out | as often as the table is long, each full but the last |
 //!
 //! Whoever walks the block hands over at the first tag and goes on after the run; the others are
 //! no one else's to know. The same tables have one run.
 
 use core::f32::consts::TAU;
 
-use crate::command::{CharacterRow, Life, PointRow, TRAPS, TrapRow};
+use crate::command::{CharacterRow, Life, PointRow, SOUNDS, SoundRow, TRAPS, TrapRow};
+use crate::motions::{MOTIONS, Motion, MotionRow};
 use crate::places::Places;
 use crate::sides::{Side, Sides};
+use crate::sounds::{Sound, SoundKind};
+use crate::wire::Layout;
 
 /// The tag of a mission's first entry in srp's block of the match options.
 pub const TAG: u8 = 14;
@@ -28,11 +33,19 @@ const POINTS: u8 = 15;
 /// else gets another tag, or a recording of a match with these would be read wrongly.
 const CHARACTERS: u8 = 16;
 const MISSIONS_TRAPS: u8 = 17;
+const SOUNDS_THERE: u8 = 18;
+const MENS_MOTIONS: u8 = 19;
 
+/// The first entry: the layout and the bodies.
+const HEAD: usize = 1 + Places::BYTES;
 const POINT_BYTES: usize = 7;
 const TRAP_BYTES: usize = 3;
-/// The points of a full entry: the most whose bytes its length byte can tell.
-const POINTS_AN_ENTRY: usize = u8::MAX as usize / POINT_BYTES;
+const SOUND_BYTES: usize = 3;
+
+/// The rows of a full entry of a long table: the most whose bytes its length byte can tell.
+const fn an_entry(row_bytes: usize) -> usize {
+    u8::MAX as usize / row_bytes
+}
 
 /// In metres.
 const POSITION_STEP: f32 = 0.02;
@@ -184,23 +197,43 @@ impl<T: Copy + Default, const MOST: usize> Rows<T, MOST> {
     }
 }
 
-/// The bodies of a match, its points and characters, one of each at least, and its mission's traps,
-/// each at one of the points.
+impl Sound {
+    fn encode(self) -> [u8; SOUND_BYTES] {
+        let [low, high] = self.point.get().to_le_bytes();
+        [low, high, self.kind.number()]
+    }
+
+    fn decode([low, high, kind]: [u8; SOUND_BYTES]) -> Option<Sound> {
+        Some(Sound {
+            point: PointRow::new(u16::from_le_bytes([low, high]))?,
+            kind: SoundKind::of(kind)?,
+        })
+    }
+}
+
+/// The bodies of a match, its points and characters, one of each at least, its mission's traps and
+/// sounds, each at one of the points, and the motions of its men.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Tables {
+    layout: Layout,
     bodies: Places,
     points: Rows<Point, { PointRow::COUNT }>,
     characters: Rows<Character, { CharacterRow::COUNT }>,
     traps: Rows<Trap, { TRAPS as usize }>,
+    sounds: Rows<Sound, { SOUNDS as usize }>,
+    motions: Rows<Motion, { MOTIONS as usize }>,
 }
 
 impl Tables {
     fn none() -> Tables {
         Tables {
+            layout: Layout::NOW,
             bodies: Places::default(),
             points: Rows::none(),
             characters: Rows::none(),
             traps: Rows::none(),
+            sounds: Rows::none(),
+            motions: Rows::none(),
         }
     }
 
@@ -227,9 +260,34 @@ impl Tables {
         (!points.is_empty() && !characters.is_empty()).then_some(tables)
     }
 
+    /// These tables with the mission's sounds. None if there are more than [`SOUNDS`], or one at a point that is
+    /// not there.
+    pub fn with_sounds(mut self, sounds: &[Sound]) -> Option<Tables> {
+        self.sounds = Rows::none();
+        for &sound in sounds {
+            self.point(sound.point)?;
+            self.sounds.add(sound)?;
+        }
+        Some(self)
+    }
+
+    /// These tables with the motions of the mission's men. None if there are more than [`MOTIONS`].
+    pub fn with_motions(mut self, motions: &[Motion]) -> Option<Tables> {
+        self.motions = Rows::none();
+        for &motion in motions {
+            self.motions.add(motion)?;
+        }
+        Some(self)
+    }
+
     /// The same rows in a match with these bodies.
     pub fn of_bodies(self, bodies: Places) -> Tables {
         Tables { bodies, ..self }
+    }
+
+    /// How the rule's state is laid out in the worlds of the match.
+    pub fn layout(&self) -> Layout {
+        self.layout
     }
 
     /// The places whose lives the match server gives out. Whoever is at any other is a player.
@@ -250,15 +308,26 @@ impl Tables {
         Some((self.point(point)?, spares))
     }
 
+    /// Where `sound` is heard from, and what it is; none if the mission has fewer.
+    pub fn sound(&self, sound: SoundRow) -> Option<(Point, SoundKind)> {
+        let Sound { point, kind } = *self.sounds.all().get(usize::from(sound.get()))?;
+        Some((self.point(point)?, kind))
+    }
+
+    /// None if the mission has fewer.
+    pub fn motion(&self, motion: MotionRow) -> Option<Motion> {
+        self.motions.all().get(usize::from(motion.get())).copied()
+    }
+
     fn point(&self, row: PointRow) -> Option<Point> {
         self.points.all().get(usize::from(row.get())).copied()
     }
 
     /// Hands the bytes of the tables' run to `out`, piece by piece.
     pub fn write(&self, mut out: impl FnMut(&[u8])) {
-        out(&[TAG, Places::BYTES as u8]);
+        out(&[TAG, HEAD as u8, self.layout.number()]);
         out(&self.bodies.encode());
-        for points in self.points.all().chunks(POINTS_AN_ENTRY) {
+        for points in self.points.all().chunks(an_entry(POINT_BYTES)) {
             out(&[POINTS, (points.len() * POINT_BYTES) as u8]);
             points.iter().for_each(|point| out(&point.encode()));
         }
@@ -272,50 +341,53 @@ impl Tables {
             out(&[MISSIONS_TRAPS, (traps.len() * TRAP_BYTES) as u8]);
             traps.iter().for_each(|trap| out(&trap.encode()));
         }
+        let sounds = self.sounds.all();
+        if !sounds.is_empty() {
+            out(&[SOUNDS_THERE, (sounds.len() * SOUND_BYTES) as u8]);
+            sounds.iter().for_each(|sound| out(&sound.encode()));
+        }
+        for motions in self.motions.all().chunks(an_entry(Motion::BYTES)) {
+            out(&[MENS_MOTIONS, (motions.len() * Motion::BYTES) as u8]);
+            motions.iter().for_each(|motion| out(&motion.encode()));
+        }
     }
 
     /// The tables whose run `block` begins with, and what follows it; none if it begins with none.
     pub fn read(block: &[u8]) -> Option<(Tables, &[u8])> {
         let mut tables = Tables::none();
-        let (bodies, rest) = walk(
+        let (layout, bodies, rest) = walk(
             block,
             |point| tables.points.add(point),
             |character| tables.characters.add(character),
             |trap| tables.traps.add(trap),
+            |sound| tables.sounds.add(sound),
+            |motion| tables.motions.add(motion),
         )?;
-        Some((tables.of_bodies(bodies), rest))
+        Some((Tables { layout, bodies, ..tables }, rest))
     }
 
     /// What follows the run that `block` begins with, for whoever has no room for the tables; none
     /// where [`read`](Self::read) finds none.
     pub fn skip(block: &[u8]) -> Option<&[u8]> {
-        walk(block, |_| Some(()), |_| Some(()), |_| Some(())).map(|(_, rest)| rest)
+        walk(block, |_| Some(()), |_| Some(()), |_| Some(()), |_| Some(()), |_| Some(())).map(|(_, _, rest)| rest)
     }
 }
 
-/// Hands on the rows of the run that `block` begins with, and gives its bodies and what follows it.
+/// Hands on the rows of the run that `block` begins with, and gives its layout, its bodies and what follows it.
 /// None if it begins with no run, or as soon as a row is not taken.
 fn walk(
     block: &[u8],
     mut point: impl FnMut(Point) -> Option<()>,
     mut character: impl FnMut(Character) -> Option<()>,
     mut trap: impl FnMut(Trap) -> Option<()>,
-) -> Option<(Places, &[u8])> {
-    let (bodies, mut rest) = entry(block, TAG)?;
+    mut sound: impl FnMut(Sound) -> Option<()>,
+    mut motion: impl FnMut(Motion) -> Option<()>,
+) -> Option<(Layout, Places, &[u8])> {
+    let (head, rest) = entry(block, TAG)?;
+    let (&layout, bodies) = head.split_first()?;
+    let layout = Layout::of(layout)?;
     let bodies = Places::decode(bodies.try_into().ok()?)?;
-    let mut count = 0;
-    while let Some((bytes, after)) = entry(rest, POINTS) {
-        let (points, half) = bytes.as_chunks::<POINT_BYTES>();
-        let the_last_was_full = count % POINTS_AN_ENTRY == 0;
-        if !the_last_was_full || points.is_empty() || !half.is_empty() {
-            return None;
-        }
-        for &bytes in points {
-            point(Point::decode(bytes))?;
-        }
-        count += points.len();
-        rest = after;
-    }
+    let (count, rest) = long(rest, POINTS, |bytes| point(Point::decode(bytes)))?;
     let (characters, rest) = entry(rest, CHARACTERS)?;
     for &byte in characters {
         character(Character::decode(byte)?)?;
@@ -325,22 +397,59 @@ fn walk(
     if !fit {
         return None;
     }
-    if rest.first() != Some(&MISSIONS_TRAPS) {
-        return Some((bodies, rest));
-    }
-    let (bytes, rest) = entry(rest, MISSIONS_TRAPS)?;
-    let (traps, half) = bytes.as_chunks::<TRAP_BYTES>();
-    if !(1..=TRAPS as usize).contains(&traps.len()) || !half.is_empty() {
+    let mut rest = rest;
+    if let Some((bytes, after)) = entry(rest, MISSIONS_TRAPS) {
+        for &bytes in rows::<TRAP_BYTES>(bytes, TRAPS)? {
+            let one = Trap::decode(bytes)?;
+            (usize::from(one.point.get()) < count).then_some(())?;
+            trap(one)?;
+        }
+        rest = after;
+    } else if rest.first() == Some(&MISSIONS_TRAPS) {
         return None;
     }
-    for &bytes in traps {
-        let one = Trap::decode(bytes)?;
-        if usize::from(one.point.get()) >= count {
+    if let Some((bytes, after)) = entry(rest, SOUNDS_THERE) {
+        for &bytes in rows::<SOUND_BYTES>(bytes, SOUNDS)? {
+            let one = Sound::decode(bytes)?;
+            (usize::from(one.point.get()) < count).then_some(())?;
+            sound(one)?;
+        }
+        rest = after;
+    } else if rest.first() == Some(&SOUNDS_THERE) {
+        return None;
+    }
+    let (motions, rest) = long(rest, MENS_MOTIONS, |bytes| motion(Motion::decode(bytes)?))?;
+    (motions <= usize::from(MOTIONS)).then_some((layout, bodies, rest))
+}
+
+/// Hands on the rows of the entries of this tag that `block` begins with, each entry full but the last, and gives their
+/// number and what follows them. None if one is empty or cut in a row, or as soon as a row is not taken.
+fn long<const BYTES: usize>(
+    block: &[u8],
+    tag: u8,
+    mut row: impl FnMut([u8; BYTES]) -> Option<()>,
+) -> Option<(usize, &[u8])> {
+    let (mut count, mut rest) = (0, block);
+    while rest.first() == Some(&tag) {
+        let (bytes, after) = entry(rest, tag)?;
+        let (rows, half) = bytes.as_chunks::<BYTES>();
+        let the_last_was_full = count % an_entry(BYTES) == 0;
+        if !the_last_was_full || rows.is_empty() || !half.is_empty() {
             return None;
         }
-        trap(one)?;
+        for &bytes in rows {
+            row(bytes)?;
+        }
+        count += rows.len();
+        rest = after;
     }
-    Some((bodies, rest))
+    Some((count, rest))
+}
+
+/// The rows of an entry that has from one to `most` of them; none of one that has not, or is cut in a row.
+fn rows<const BYTES: usize>(entry: &[u8], most: u8) -> Option<&[[u8; BYTES]]> {
+    let (rows, cut) = entry.as_chunks::<BYTES>();
+    (cut.is_empty() && (1..=usize::from(most)).contains(&rows.len())).then_some(rows)
 }
 
 /// The bytes of the entry of this tag that `block` begins with, and what follows it.
@@ -354,9 +463,10 @@ fn entry(block: &[u8], tag: u8) -> Option<(&[u8], &[u8])> {
 
 #[cfg(test)]
 mod tests {
-    use weapon_pickup::Place;
+    use match_place::Place;
 
     use super::*;
+    use crate::motions::{ClipSlot, During, Part, Played};
 
     fn point(x: f32, yaw: f32) -> Point {
         Point::at([x, 12.5, -80.0], yaw).unwrap()
@@ -478,6 +588,32 @@ mod tests {
         assert_eq!(of(&[trap(2, &[])]), None);
     }
 
+    fn part(clip: u8, ms: u16) -> Part {
+        Part { clip: ClipSlot::new(clip).unwrap(), ms }
+    }
+
+    /// Played once, held with a way in and out, held with neither.
+    fn motions() -> [Motion; 3] {
+        let held = |during, into, out| Motion {
+            during,
+            played: Played::Held { into, held: ClipSlot::new(2).unwrap(), out },
+        };
+        [
+            Motion { during: During::Stands, played: Played::Once(part(0, 1_500)) },
+            held(During::Crouches, Some(part(1, 1_000)), Some(part(215, 800))),
+            held(During::Walks, None, None),
+        ]
+    }
+
+    #[test]
+    fn a_table_of_motions_has_no_more_than_a_command_can_name() {
+        let rows = vec![motions()[0]; usize::from(MOTIONS)];
+        let full = tables(1, 1, 0).unwrap().with_motions(&rows).unwrap();
+        assert_eq!(full.motion(MotionRow::new(MOTIONS - 1).unwrap()), Some(rows[0]));
+        assert_eq!(tables(1, 1, 0).unwrap().motion(MotionRow::new(0).unwrap()), None);
+        assert_eq!(full.with_motions(&[rows.as_slice(), &rows[..1]].concat()), None);
+    }
+
     /// The bytes the exe patch, srp-validate and the server agree on.
     #[test]
     fn the_options_bytes_are_these() {
@@ -490,15 +626,21 @@ mod tests {
             &[trap(36, &[0, 5]), trap(1, &[])],
         )
         .unwrap();
+        let bell = Sound { point: PointRow::new(36).unwrap(), kind: SoundKind::Bell };
+        let tables = tables.with_sounds(&[bell]).unwrap().with_motions(&motions()).unwrap();
         let run = run(&tables);
-        assert_eq!(run[..7], [14, 3, 0b10, 0b10, 0b1000, 15, 252]);
+        assert_eq!(run[..8], [14, 4, 7, 0b10, 0b10, 0b1000, 15, 252]);
         let after_the_full_entry = [
             [15, 7].as_slice(),
             &[50, 0, 0xFF, 0xFF, 0x98, 0x3A, 0xC0],
             &[16, 2, 0, 0x16],
             &[17, 6, 36, 0, 0x21, 1, 0, 0],
+            &[18, 3, 36, 0, 1],
+            &[19, 24, 0, 0, 0xFF, 0xDC, 5, 0xFF, 0, 0],
+            &[6, 2, 1, 0xE8, 3, 215, 0x20, 3],
+            &[5, 2, 0xFF, 0, 0, 0xFF, 0, 0],
         ];
-        assert_eq!(run[7 + 252..], after_the_full_entry.concat());
+        assert_eq!(run[8 + 252..], after_the_full_entry.concat());
     }
 
     #[test]
@@ -511,9 +653,16 @@ mod tests {
             (1024, 64, 24),
         ] {
             let tables = tables(points, characters, traps).unwrap();
-            let block = [run(&tables), vec![5, 1, 9]].concat();
-            assert_eq!(Tables::skip(&block), Some(&[5, 1, 9][..]));
-            assert_eq!(Tables::read(&block), Some((tables, &[5, 1, 9][..])));
+            let sounding = tables.clone().with_sounds(&[Sound::default(); SOUNDS as usize]).unwrap();
+            let moving = [1, 31, 32, 127].map(|count| {
+                let motions: Vec<Motion> = motions().into_iter().cycle().take(count).collect();
+                sounding.clone().with_motions(&motions).unwrap()
+            });
+            for tables in [tables, sounding].into_iter().chain(moving) {
+                let block = [run(&tables), vec![5, 1, 9]].concat();
+                assert_eq!(Tables::skip(&block), Some(&[5, 1, 9][..]));
+                assert_eq!(Tables::read(&block), Some((tables, &[5, 1, 9][..])));
+            }
         }
     }
 
@@ -531,19 +680,26 @@ mod tests {
 
     #[test]
     fn what_no_tables_write_is_no_run() {
-        let bodies = || vec![14, 3, 2, 0, 0];
+        let bodies = || vec![14, 4, Layout::NOW.number(), 2, 0, 0];
         let points = |count: usize| [vec![15, (count * 7) as u8], vec![0; count * 7]].concat();
         let characters = |rows: &[u8]| [&[16, rows.len() as u8], rows].concat();
         let traps = |rows: &[u8]| [&[17, rows.len() as u8], rows].concat();
+        let sounds = |rows: &[u8]| [&[18, rows.len() as u8], rows].concat();
+        let motions = |rows: &[u8]| [&[19, rows.len() as u8], rows].concat();
+        let once = [0, 3, 0xFF, 0xDC, 5, 0xFF, 0, 0];
         for (why, entries) in [
             ("no bodies", vec![points(1), characters(&[0])]),
             (
                 "a body at place 20",
-                vec![vec![14, 3, 0, 0, 0x10], points(1), characters(&[0])],
+                vec![vec![14, 4, Layout::NOW.number(), 0, 0, 0x10], points(1), characters(&[0])],
             ),
             (
                 "bodies that are cut",
-                vec![vec![14, 2, 2, 0], points(1), characters(&[0])],
+                vec![vec![14, 3, Layout::NOW.number(), 2, 0], points(1), characters(&[0])],
+            ),
+            (
+                "a layout that is not known",
+                vec![vec![14, 4, Layout::NOW.number() + 1, 2, 0, 0], points(1), characters(&[0])],
             ),
             ("the bodies alone", vec![bodies()]),
             ("no points", vec![bodies(), characters(&[0])]),
@@ -600,6 +756,58 @@ mod tests {
             (
                 "a trap too many",
                 vec![bodies(), points(1), characters(&[0]), traps(&[0; 75])],
+            ),
+            (
+                "an entry of no motion",
+                vec![bodies(), points(1), characters(&[0]), motions(&[])],
+            ),
+            (
+                "a motion after an entry that is not full",
+                vec![bodies(), points(1), characters(&[0]), motions(&once), motions(&once)],
+            ),
+            (
+                "a motion too many",
+                [vec![bodies(), points(1), characters(&[0])], vec![motions(&once.repeat(31)); 4], vec![motions(&once.repeat(4))]].concat(),
+            ),
+            (
+                "a motion under what no man does",
+                vec![bodies(), points(1), characters(&[0]), motions(&[3, 3, 0xFF, 0, 0, 0xFF, 0, 0])],
+            ),
+            (
+                "a clip past the list's",
+                vec![bodies(), points(1), characters(&[0]), motions(&[0, 216, 0xFF, 0, 0, 0xFF, 0, 0])],
+            ),
+            (
+                "a way out of what is played once",
+                vec![bodies(), points(1), characters(&[0]), motions(&[0, 3, 0xFF, 0, 0, 1, 0, 0])],
+            ),
+            (
+                "the length of a way in that is not there",
+                vec![bodies(), points(1), characters(&[0]), motions(&[4, 3, 0xFF, 1, 0, 0xFF, 0, 0])],
+            ),
+            (
+                "an entry of no sound",
+                vec![bodies(), points(1), characters(&[0]), sounds(&[])],
+            ),
+            (
+                "half a sound",
+                vec![bodies(), points(1), characters(&[0]), sounds(&[0; 4])],
+            ),
+            (
+                "a sound too many",
+                vec![bodies(), points(1), characters(&[0]), sounds(&[0, 0, 1].repeat(9))],
+            ),
+            (
+                "a sound that is none",
+                vec![bodies(), points(1), characters(&[0]), sounds(&[0, 0, 2])],
+            ),
+            (
+                "a sound at a point that is not there",
+                vec![bodies(), points(2), characters(&[0]), sounds(&[2, 0, 1])],
+            ),
+            (
+                "an entry of sounds that is cut",
+                vec![bodies(), points(1), characters(&[0]), vec![18, 3, 0]],
             ),
             (
                 "a trap at a point that is not there",

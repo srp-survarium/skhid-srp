@@ -386,6 +386,9 @@ engine_register_hunt_cook	0x102d10	EDI:cook	void engine_register_hunt_cook(struc
 engine_hunt_rule_base	0x313900	EAX:this ESP+4:game_match_rule_type	struct hunt_rule *engine_hunt_rule_base(void *rule, unsigned int type)	thunk	
 engine_player_remove	0x1f2870	ECX:player ESP+4:flag	void engine_player_remove(struct player *player, unsigned int flag)	thiscall	
 engine_spawn_player	0x316da0	ECX:rule ESP+4:place ESP+8:point ESP+12:time	void engine_spawn_player(struct player_respawn_rule_base *rule, unsigned int place, const unsigned int *point, unsigned int time)	thiscall	
+engine_rules_on_event	0x2d1ea0	EDI:core ESP+4:event ESP+8:data	void engine_rules_on_event(struct core_world *core, unsigned int event, const unsigned char *data)	thunk	
+engine_statistics_on_player_killed	0x2f4eb0	EAX:statistics ESP+4:time ESP+8:killer ESP+12:killer_kit ESP+16:victim ESP+20:victim_kit ESP+24:headshot ESP+28:melee ESP+32:carrier ESP+36:category ESP+40:hurt	void engine_statistics_on_player_killed(struct shared_statistics *statistics, unsigned int time, unsigned int killer, unsigned int killer_kit, unsigned int victim, unsigned int victim_kit, unsigned int headshot, unsigned int melee, unsigned int carrier, unsigned int category, unsigned int hurt)	thunk	
+engine_statistics_badly_hurt	0x2f59e0	EAX:core	unsigned int engine_statistics_badly_hurt(struct core_world *core)	thunk	
 engine_set_hud_icon_type	0x23bea0	ESP+4:ui ESP+8:id ESP+12:type	void engine_set_hud_icon_type(struct game_world_ui *ui, unsigned int id, unsigned int type)	thunk	
 engine_reload_event	0x30db60	ECX:state ESP+4:parameters	unsigned int engine_reload_event(struct animation_end_aware_state *state, struct animation_callback_params *params)	thiscall	state: ReloadEventState, params: AnimationEvent -> u32
 engine_reload_commit	0x310e40	ECX:state ESP+4:unused ESP+8:done	void engine_reload_commit(struct animation_end_aware_state *state, unsigned char *unused, unsigned char *done)	thiscall	

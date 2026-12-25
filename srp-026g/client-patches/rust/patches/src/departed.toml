@@ -4,6 +4,7 @@
 # logic is departed.rs.
 name = "departed"
 patch = 425
+uses = ["mission_rule"]
 
 [[hook]]
 site = "world_core.place_left"

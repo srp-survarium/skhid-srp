@@ -53,6 +53,15 @@ area orchard circle at=tree r=5
 ",
     ),
     (
+        "maps/meadow/sites.kdl",
+        "map \"meadow\"
+site mill center=bridge {
+    post door guard prio=40 at=bridge
+    radio at=tree
+}
+",
+    ),
+    (
         "bell/cast.kdl",
         "side locals with-players=#true
 group villagers side=locals {
@@ -144,6 +153,8 @@ pub struct Meadow {
     pub ended: Vec<Played>,
     /// The characters who are dead.
     pub dead: Vec<Name>,
+    /// How many players are in the match, and how many of them stand.
+    pub squad: (u8, u8),
 }
 
 impl World for Meadow {
@@ -153,6 +164,8 @@ impl World for Meadow {
             Reading::Killed(Who::Character(name)) => f64::from(u8::from(self.dead.contains(name))),
             Reading::Alive(Company::Group(_)) => 1.0,
             Reading::Alive(Company::Side(_)) => 2.0,
+            Reading::Humans => f64::from(self.squad.0),
+            Reading::HumansStanding => f64::from(self.squad.1),
             other => panic!("no story here asks for {other:?}"),
         }
     }
@@ -177,7 +190,8 @@ impl World for Meadow {
         match happening {
             Happening::Enter(area) => self.inside.contains(area),
             Happening::Done(played) => self.ended.contains(played),
-            Happening::Use { .. } | Happening::Seen(_) => panic!("{happening:?} does not last"),
+            Happening::Arrived { .. } => false,
+            Happening::Use { .. } | Happening::Seen(_) | Happening::Human(_) => panic!("{happening:?} does not last"),
         }
     }
 }

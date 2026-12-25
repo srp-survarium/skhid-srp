@@ -81,6 +81,20 @@ FEET_OF_A_PLAYER = (12.0, 3.0, -7.0)
 SOON = 300                                               # so long before its tick a message comes in time
 
 
+# The rule's state (crates/mission-rule/src/wire.rs): a byte, then what is of each place, which begins with his life.
+HEAD, OF_A_PLACE, LIFE = 1, 8, 3
+
+
+def life_at(place):
+    return HEAD + OF_A_PLACE * place
+
+
+def life_in(world, place):
+    """What the rule's state in `world` (one of Match.worlds) says of the life of `place`."""
+    state = world[1][-len(rule.EMPTY):]
+    return state[life_at(place):life_at(place) + LIFE]
+
+
 class Match(rule.Game):
     """A match with the options' `entries`, played by the game's core. `deaths`: (time, place) of who dies, the match's own
     hits: whoever lives then dies then, each time it is played. All times are a run's."""
@@ -328,7 +342,7 @@ PLAYER = None
 # By the tick, who comes: each body with the rows its command named, a player where the game puts him.
 COMES = {
     "lives.txt": {500: {1: (0, 0), 2: (1, 1)}, 1100: {2: (2, 2)}, 1300: {1: (1, 0)}, 1900: {1: (0, 1)}, 2700: {1: (0, 1)}},
-    "entries.txt": {400: {1: (0, 0)}, 1500: {1: (1, 1)}, 1950: {1: (2, 2)}, 2000: {0: PLAYER}, 2250: {0: PLAYER}},
+    "entries.txt": {400: {1: (0, 0)}, 1500: {1: (1, 1)}, 1950: {1: (2, 2)}, 2000: {0: PLAYER}, 2250: {0: PLAYER}, 2550: {1: (1, 2)}},
 }
 # The entries of the runs for which nobody comes: with no life, a part of one, one it has had, at a point and as a character
 # that are not there.
@@ -440,7 +454,7 @@ def twice_and_undone(exe):
     play(game, [*messages(run), *next_life, [400, ("enters", 2), 800]], 1200)
     assert game.present() == [1, 2] and game.came == [life(1, 500, (0, 0)), life(2, 500, (1, 1))], game.came
     a_life = 1                                               # and not begun: it waits for his next entry
-    assert game.worlds()[1200][1][-len(rule.EMPTY):][2 + 3 * 2:2 + 3 * 3] == bytes([a_life, 2, 0])
+    assert life_in(game.worlds()[1200], 2) == bytes([a_life, 2, 0])
     print("ok: a place that is let in twice before either is played comes once: a body, a player, a body whose next life waits")
 
     # The game goes back to a world of 300 ms in which place 2 has no life, and all after it is played anew.
@@ -451,9 +465,9 @@ def twice_and_undone(exe):
     while game.read(state + TIME) < FIRST + 300:
         state = game.read(state + NEWER)
     first, _, size = struct.unpack("<3I", game.emu.mem_read(state + STATE_RULES, 12))
-    of_place_2 = first + size - len(rule.EMPTY) + 2 + 3 * 2
+    of_place_2 = first + size - len(rule.EMPTY) + life_at(2)
     assert game.emu.mem_read(of_place_2, 1) == b"\x01"
-    game.emu.mem_write(of_place_2, bytes(3))
+    game.emu.mem_write(of_place_2, bytes(LIFE))
     game.value(6, 0x13, 350)                                 # a value that brings the game back to that world
     game.take_out(2, 750)
     for now in (750, 800):
@@ -475,7 +489,7 @@ def the_order_within_a_tick(exe):
     game.deaths = {(800, 2)}
     play(game, [*messages(run), *another, *calm, *entries], 900)
     assert game.came == [life(2, 300, (1, 1))] and game.present() == [2] and game.said == [told(1)], (game.came, game.said)
-    of_place_2 = lambda time: game.worlds()[time][1][-len(rule.EMPTY):][2 + 3 * 2:2 + 3 * 3]
+    of_place_2 = lambda time: life_in(game.worlds()[time], 2)
     a_life, held = 1, 2                                      # and neither calm nor begun: the next one, at point 2, waits
     assert of_place_2(300) == bytes([a_life, 2, 0]) and of_place_2(800) == bytes([a_life | held, 2, 0]), of_place_2(800).hex()
     print("ok: a life that is whole in the tick of the entry is too late for it, one commanded then is the next, and a death "

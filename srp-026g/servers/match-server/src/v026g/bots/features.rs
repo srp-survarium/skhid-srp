@@ -18,8 +18,8 @@
 //! name, and the macro keeps the fields, the `Default` and the reset in the one list the compiler checks.
 
 use super::{
-    Place, alert, artefact_know, body, crossing, dead_links, grenade_threat, guns, holds, lane_draw, plays, reflex, search, stock,
-    think, threat, trap_know, traps,
+    Place, alert, artefact_know, body, crossing, dead_links, foresight, grenade_threat, guns, holds, lane_draw, plays, reflex, search,
+    stock, think, threat, trap_know, traps,
 };
 
 /// What a feature may need to know at the start of a bot's new life.
@@ -108,6 +108,8 @@ features! {
         holds: holds::Holds,
         /// Kit choices made since they were last taken (`Bots::take_kit_choices`): the place and the kit's index.
         kit_choices: Vec<(Place, u8)>,
+        /// What the friends who guide the players past calm enemies have asked (`foresight`).
+        guides: foresight::Guides,
         /// How the teams' own traps went off (`trap_know`).
         own_traps: trap_know::OwnTrapCounts,
         /// [press forecast] This poll's one forecast of a press and the links the match learned (`body::PressMatch`,

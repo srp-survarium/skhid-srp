@@ -431,6 +431,10 @@ impl<'t> HuntWorld<'t> {
         WorldKey::of(self.core)
     }
 
+    pub(in crate::vostok) fn core(&self) -> raw::CoreWorld {
+        self.core
+    }
+
     /// The world of a core (another mode's rule reads its players so: patch
     /// 270's).
     pub(in crate::vostok) fn of_core(core: raw::CoreWorld, thread: &'t Thread) -> HuntWorld<'t> {
@@ -810,6 +814,17 @@ impl<'t> RespawnTick<'t> {
             // SAFETY: the rule's twenty respawn times, the place below twenty.
             unsafe { self.rule.times().add(usize::from(place)).write_volatile(NO_RESPAWN) };
         }
+    }
+    /// `place` dies now of a hit that was put off, `by` the one at that place: every rule of the match hears of the kill as
+    /// it does of a hit that kills at once (0x2D9EF7). The respawn rule gives him the time of his next life by it. The
+    /// rule that counts kills asks for both players (0x3237E0), so of a killer who has gone only the death is told.
+    pub fn killed(&self, place: u8, by: Option<u8>) {
+        const KILL: u32 = 1;
+        const NOBODY: u8 = 0xFF;
+        let Some(world) = self.world().filter(|world| world.player(place).is_some()) else { return };
+        let by = by.filter(|&by| world.player(by).is_some()).unwrap_or(NOBODY);
+        // SAFETY: the tick's live core; a kill's data, the killer and the victim, ours and read before the call returns.
+        unsafe { raw::engine_rules_on_event(Some(world.core), KILL, [by, place].as_ptr()) };
     }
     /// Every Sponge's cloud ends (`sponge::round_start`), before this tick's spawns.
     pub fn end_sponge_clouds(&self) {

@@ -13,6 +13,7 @@ impl GameData for Game {
             ("dress", "loner"),
             ("clip", "sit_idle"),
             ("piece", "Pack-01"),
+            ("gun", "carbine"),
             ("sound", "crow"),
             ("voice", "loner"),
             ("model", "bottle"),

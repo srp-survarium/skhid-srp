@@ -3,7 +3,7 @@
 
 use super::duty::Duty;
 use super::search_area::{next_spot, search_spots};
-use super::{Candidate, Ctx, Family, Has, Intent, Look, Pace, Play, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Vec3};
+use super::{Candidate, Ctx, Family, Has, Intent, Look, Pace, Play, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Then, Vec3};
 use crate::v026g::bots::alert::{Bearing, Errand, Where};
 use crate::v026g::bots::kin::forward;
 
@@ -69,22 +69,33 @@ pub(super) fn step(state: &mut State, _target: TargetRef, cx: &Ctx, _rng: &mut R
         Errand::LooksRound(at) => looks_round(place_of(at, cx), cx),
         Errand::Searches(of) => state.searches(of, cx),
         Errand::StandsTo(at) => stands_to(at, cx),
+        Errand::Rings(bell) => goes_and_stands(bell, Pace::Run, cx),
+        Errand::Calls(radio) => goes_and_stands(radio, Pace::Calm(Then::Stands), cx),
     })
 }
 
 fn place_of(at: Where, cx: &Ctx) -> Vec3 {
     match at {
         Where::At(place) => place,
-        Where::Towards(Bearing(yaw)) => {
-            let [x, z] = forward(yaw);
-            cx.me.feet + Vec3::new(x, 0.0, z) * FAR_M
-        }
+        Where::Towards(side) => far_towards(side, cx),
     }
+}
+
+/// A place far off on that side of him.
+pub(super) fn far_towards(Bearing(yaw): Bearing, cx: &Ctx) -> Vec3 {
+    let [x, z] = forward(yaw);
+    cx.me.feet + Vec3::new(x, 0.0, z) * FAR_M
 }
 
 fn goes(at: Vec3, cx: &Ctx) -> Intent {
     let look = if cx.me.feet.distance_xz(at) <= cx.num(n::WATCHES_M) { Look::Watch(at) } else { Look::Path };
     Intent::to(at, Pace::Walk).within(THERE_M).looking(look)
+}
+
+/// He goes to a thing that he has to use, and has his eyes on it there.
+fn goes_and_stands(thing: Vec3, pace: Pace, cx: &Ctx) -> Intent {
+    let look = if cx.me.feet.distance_xz(thing) <= THERE_M { Look::At(thing) } else { Look::Path };
+    Intent::to(thing, pace).within(THERE_M).looking(look)
 }
 
 /// He goes back to his post if he is off it.
@@ -172,6 +183,16 @@ mod tests {
         assert!(s.view.places[0].feet.distance_xz(THING) <= THERE_M);
         let ways: Vec<Look> = looks.chunk_by(|a, b| a == b).map(|same| same[0]).collect();
         assert_eq!(ways, [Look::Path, Look::Watch(THING)]);
+    }
+
+    #[test]
+    fn he_runs_to_the_bell_and_stays_there() {
+        let mut s = field(Errand::Rings(THING));
+        let first = does(&mut s, 1);
+        assert!(matches!(first[..], [Intent { pace: Pace::Run, look: Look::Path, .. }]), "{first:?}");
+        does(&mut s, 100);
+        assert!(s.view.places[0].feet.distance_xz(THING) <= THERE_M);
+        assert!(does(&mut s, 20).iter().all(|intent| intent.look == Look::At(THING)));
     }
 
     #[test]

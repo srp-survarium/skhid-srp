@@ -1,0 +1,34 @@
+# Patch 610: what a player sees and does while his squad has fallen (docs/notes/client_patch.md). The logic is
+# mission_squad_view.rs; the rule's state is patch 600's.
+name = "mission_squad_view"
+patch = 610
+uses = ["mission_squad"]
+
+# a match begins: the camera and the held key of the one before are over
+[[hook]]
+site = "static_info.options_read"
+handler = "on_static_info"
+order = 14
+
+[[hook]]
+site = "replay.options_read"
+handler = "on_replay_options"
+order = 14
+
+# after the simulation's move: the camera of one who lies
+[[hook]]
+site = "game_world.after_move"
+handler = "on_frame"
+order = 18
+
+# the frame's keys are there, its input not yet built (after patch 258's 0 and patch 603's 1)
+[[hook]]
+site = "hold_keys.frame"
+handler = "on_keys"
+order = 2
+
+# before the icons' own 40 ms, after patch 602's pin (13)
+[[hook]]
+site = "player_icons.update_start"
+handler = "on_hud"
+order = 14

@@ -77,7 +77,7 @@ fn main() {
                         dict_ids: None,
                         artefact_hunt: None,
                         catch_the_battery: None,
-                        kind: srp_validate::world::Kind::Plain,
+                        kind: srp_validate::world::WorldBeyond::Plain,
                         clips: None,
                     };
                     match world::validate(body, &context) {

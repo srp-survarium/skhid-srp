@@ -82,7 +82,7 @@ fn context(time: u32, game_mode: u8, batteries: usize, respawn: usize) -> Contex
         dict_ids: None,
         artefact_hunt: None,
         catch_the_battery: None,
-        kind: srp_validate::world::Kind::Plain,
+        kind: srp_validate::world::WorldBeyond::Plain,
         clips: None,
     }
 }

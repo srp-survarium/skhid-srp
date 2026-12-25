@@ -2808,7 +2808,8 @@ CONTROLS_ADDED = ((0x19, "st_hide_interface_action"), (0x23, "st_hold_artifact_a
                   (0x5E, "st_srp_reticle_colour_action"),
                   (0x5F, "st_srp_reticle_brighter_action"),
                   (0x60, "st_srp_reticle_dimmer_action"),
-                  (0x62, "st_kb_pump_weapon"))
+                  (0x62, "st_kb_pump_weapon"),
+                  (0x63, "st_srp_call_companion_action"))  # patch 611, default B
 
 # A key per item type uses it (patch 149, README; client_patch.md section
 # 3.105; the rules: ../docs/notes/item-hotkeys.md). The game's action table (60
@@ -2830,7 +2831,7 @@ CONTROLS_ADDED = ((0x19, "st_hide_interface_action"), (0x23, "st_hold_artifact_a
 # is under a count.
 ITEM_HOTKEYS_TABLE = 0xA74AF0
 ITEM_HOTKEYS_GAME_ROWS = 60
-ITEM_HOTKEYS_ROWS = 85
+ITEM_HOTKEYS_ROWS = 86
 ITEM_HOTKEYS_TABLE_REFS = (
     (0x20755B, bytes.fromhex("b8f04aa700"), 1, 0x0),           # the binder's construction: mov eax,table
     (0x2078AB, bytes.fromhex("8b83004ba700"), 2, 0x10),        # set_default_controls: mov eax,[ebx+table+10h]
@@ -3983,7 +3984,8 @@ ARENA_VA = 0xA42D000                            # weapon_camo_va + .srpw's three
 # the shared shaders' table (patch 419: 64 KiB of state) to 0x410000,
 # the range desk's display and asynchronous weapon preparation to 0x420000,
 # and the mechanism, flamethrower, 3D projectile and loop audio patches (420..423) to 0x440000.
-ARENA_LIMIT = 0x440000
+# The missions' patches (600..614) took it to 0x450000.
+ARENA_LIMIT = 0x450000
 ArenaBlock = linker.ArenaBlock
 
 ARENA = (

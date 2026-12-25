@@ -285,6 +285,7 @@ pub mod shot_sound;
 pub mod technical_return_to_sender;
 pub mod technical_dead_man;
 pub mod mission_rule;
+pub mod mission_squad;
 pub mod mission_traps;
 pub mod nobodys_trap;
 pub mod calm_clips;

@@ -136,7 +136,7 @@ impl MissionRule {
         for (lane, values) in self.lanes.iter_mut().enumerate() {
             while let Some((at, value)) = values.pop_front_if(|&mut (at, _)| at <= tick) {
                 assert_eq!(at, tick, "a value on lane {lane} for a tick already played");
-                if let Stepped::Fault(fault) = self.state.step(rule_place(lane), value) {
+                if let Stepped::Fault(fault) = self.state.step(&self.tables, tick, rule_place(lane), value) {
                     self.faults.push((tick, lane, fault));
                 }
             }
@@ -152,7 +152,7 @@ impl MissionRule {
                 Change::Enters => match self.state.entry(rule_place(place), &self.tables) {
                     Entry::Nobody => continue,
                     Entry::Player => Moved::Player,
-                    Entry::Body { point, character } => Moved::Body(point, character),
+                    Entry::Body { point, character, .. } => Moved::Body(point, character),
                 },
                 Change::Leaves => Moved::Left,
             };
@@ -161,6 +161,7 @@ impl MissionRule {
                 self.state.entered(rule_place(place));
             } else {
                 self.presence[place] = Presence::Out;
+                self.state.left(rule_place(place), None);
             }
             moved.push((place, how));
         }
@@ -238,7 +239,7 @@ impl Game {
 mod tests {
     use mission_rule::runs::{self, Event, Tick};
     use mission_rule::tables::Kit;
-    use mission_rule::{CharacterRow, Life, PointRow, Verdict};
+    use mission_rule::{CharacterRow, Comes, Life, PointRow, Verdict};
 
     use super::super::super::body::{BodyTrack, Fix};
     use super::super::super::guns::Arms;
@@ -267,7 +268,7 @@ mod tests {
 
     fn spawn(place: Place, point: u16, character: u8) -> Command {
         let life = Life { point: PointRow::new(point).expect("a row"), character: CharacterRow::new(character).expect("a row") };
-        Command::Spawn { place: rule_place(place), life }
+        Command::Spawn { place: rule_place(place), life, comes: Comes::New }
     }
 
     /// A mission with one player, at place 0, and `bodies` bodies after him.
@@ -439,7 +440,9 @@ mod tests {
         let mut game = play(&runs::commands());
         let faults: Vec<Fault> = rule(&mut game).faults().iter().map(|&(_, _, fault)| fault).collect();
         let done = Fault::Decided(Verdict::Won);
-        assert_eq!(faults, [Fault::Dropped, Fault::DataWithoutCode, done, Fault::NoCommand, Fault::NoLife]);
+        // Place 1 is a player's: neither calm nor a sign is for him.
+        let (calm, sign) = (Fault::NoLife, Fault::NoLife);
+        assert_eq!(faults, [Fault::Dropped, Fault::DataWithoutCode, done, Fault::NoCommand, calm, sign]);
     }
 
     #[test]
@@ -454,7 +457,7 @@ mod tests {
     fn a_run_of_entries_leaves_the_worlds_it_says() {
         let mut game = play(&runs::entries());
         assert_eq!(rule(&mut game).faults(), []);
-        assert_arrived(&game, 1, 2, SCOUT);
+        assert_arrived(&game, 1, 1, SCOUT);
         assert!(game.bodies[0].alive, "the player has come back");
     }
 }

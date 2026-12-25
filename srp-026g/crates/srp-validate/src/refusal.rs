@@ -240,6 +240,10 @@ pub enum Reason {
     MissionBody { place: usize },
     /// A trap laid in a mission's world that the match's tables do not have.
     MissionTrap { trap: u8 },
+    /// A sound that plays in a mission's world and that the match's tables do not have.
+    MissionSound { sound: u8 },
+    /// A motion that a mission's body was told and that the match's tables do not have.
+    MissionMotion { place: usize },
     NoFreezeTagRule,
     /// Freeze Tag's restart deadline or end against the world's time.
     FreezeTagTime,
@@ -767,6 +771,12 @@ impl fmt::Display for Reason {
             Reason::MissionBody { place } => write!(f, "a mission's body at place {place} is in the match without a life"),
             Reason::MissionTrap { trap } => {
                 write!(f, "a mission's trap {trap} is laid, which the match's tables do not have")
+            }
+            Reason::MissionSound { sound } => {
+                write!(f, "a mission's sound {sound} plays, which the match's tables do not have")
+            }
+            Reason::MissionMotion { place } => {
+                write!(f, "a mission's body at place {place} was told a motion that the match's tables do not have")
             }
             Reason::NoFreezeTagRule => f.write_str("invalid Freeze Tag state"),
             Reason::FreezeTagTime => f.write_str("the Freeze Tag rule's time is not of the world's"),

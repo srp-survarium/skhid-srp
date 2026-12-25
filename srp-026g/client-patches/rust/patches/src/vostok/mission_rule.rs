@@ -5,13 +5,16 @@
 //! A place that is out has no tick of its own, so the lists are read in the respawn rule's tick,
 //! which every step of the world makes (atomic_tick 0x2D1E20, its list 0).
 
+use core::ffi::CStr;
+
 use mission_rule::tables::Kit;
-use mission_rule::{Place, Value};
+use mission_rule::{Health, POOLS, Place, Value};
 use technical_skills::dead_mans_switch::Tick;
 
 use super::context::Context;
+use super::freeze::player_at;
 use super::hook::Thread;
-use super::world::read;
+use super::world::{Player, read};
 use crate::raw;
 
 /// More inputs than a list holds: its nodes come from a pool of 128.
@@ -39,6 +42,20 @@ pub fn values<'t>(ctx: &'t Context<'_>) -> impl Iterator<Item = (Place, Value)> 
             Some((lane, value))
         })
     })
+}
+
+/// A man's pools, in the order in which the rule keeps what is left in them.
+const OF_A_MAN: [&CStr; POOLS] =
+    [c"body", c"head", c"right_leg", c"left_leg", c"right_hand", c"left_hand", c"pain", c"infection"];
+
+/// The pool of `player` with this name.
+///
+/// # Safety
+/// `player` is a live player.
+unsafe fn pool(player: raw::Player, name: &CStr) -> Option<raw::MedicalPool> {
+    let name = name.as_ptr().cast::<u8>();
+    // SAFETY: the caller's player owns the model; the look-up reads the name before it returns.
+    unsafe { raw::engine_find_pool(Some(player.damage_model()?.pools()), &name) }
 }
 
 /// More kept masks than there are: each is of a time at which somebody entered or left.
@@ -86,6 +103,23 @@ impl<'t> Turn<'t> {
         unsafe { read(self.core.active_places()) & self.bit() != 0 }
     }
 
+    /// What the man at the place has left of his health; none for a dead one.
+    pub fn health(&self) -> Option<Health> {
+        // SAFETY: the live core and, of a place that is in, the live player of the kit in use, with his pools.
+        unsafe {
+            let player = player_at(self.core, srp_validate::Place::new(self.place.get())?)?;
+            if read(player.alive()) == 0 {
+                return None;
+            }
+            let mut shares = [1.0; POOLS];
+            for (share, name) in shares.iter_mut().zip(OF_A_MAN) {
+                let pool = pool(player, name)?;
+                *share = read(pool.health()) / read(pool.maximum());
+            }
+            Health::of(shares)
+        }
+    }
+
     /// Whether the place brought this kit into the match.
     pub fn has_kit(&self, kit: Kit) -> bool {
         // SAFETY: the core's vector of places, bounded by its end; a place has room for as many kits.
@@ -108,6 +142,20 @@ impl<'t> Turn<'t> {
             let kept = core::iter::successors(self.core.kept_presence(), |kept| kept.older());
             for kept in kept.take(MOST_KEPT).take_while(|kept| read(kept.time()) >= self.time) {
                 kept.places().write(read(kept.places()) & !self.bit());
+            }
+        }
+    }
+}
+
+/// `player`, whose life has just begun whole, has no more than `health` left at the time `now`.
+pub fn begin_with(player: &Player<'_>, health: Health, now: u32) {
+    for (share, name) in health.shares().into_iter().zip(OF_A_MAN).filter(|&(share, _)| share < 1.0) {
+        // SAFETY: a live player on the simulation's thread, his pool with him. The game's own healing then finds what the
+        // pool's new state does to his pace.
+        unsafe {
+            if let Some(pool) = pool(player.this, name) {
+                pool.health().write(share * read(pool.maximum()));
+                raw::engine_increase_health(Some(pool), now, 0.0);
             }
         }
     }

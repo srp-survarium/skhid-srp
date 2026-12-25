@@ -5873,17 +5873,20 @@ va	name	location	role	basis
 0x0026da00	survarium::base_game_statistics_handler::on_player_killed	entry ESP+4..+44h	17 args from generate_killed_event (0x2DA46C): time, killer place (0FFh none), bullet+58h or -1, the damage source dict id (word [[source+25Ch]]), its item_category, killer position, killer flag ([+2E4h] > 0), killer kit, victim place, victim position, victim flag, victim kit, the killer item instance id (profile item of the bullet weapon slot, 0 without a bullet), headshot, melee, the victim carried a battery, the bullet	observed
 0x0026da50	survarium::base_game_statistics_handler::on_player_damaged	entry ESP+4..+28h	10 args from generate_hit_event (0x2DA164): time, attacker place, attacker kit, bullet+58h, victim place, damage f32, the attacker item instance id (by the bullet weapon slot, 0 without a bullet), a flag 0x2F5450 requires, bullet+5Ch (m_born_time_in_ms), melee; passes AL attacker, EDX ECX+8 and (kit, victim, flag, melee) to 0x2F5450	observed
 0x0026da80	survarium::base_game_statistics_handler::on_player_weapon_firing	entry ESP+4..+14h	5 args from base_player::on_fire (0x2D78A5): place, kit, the item instance id of the inventory selected slot, weapon_core::player_stance, the bullet count; passes AL place, EDX ECX+8 and (kit, count) to 0x2F5500	observed
-0x002f4eb0	survarium::shared_statistics::on_player_killed	EAX, entry ESP+4..+28h	the shared statistics; time, killer, killer kit, victim, victim kit, headshot (event 15), melee (13), carrier kill (10), the damage source item_category (25 when [[1F1DA1Ch]]), one more; no weapon id	observed
 0x002f4eb0	survarium::shared_statistics::on_player_killed	EAX	the shared statistics: a player's record 1F8h at +place*1F8h; the teams at [+31C8h] + place*45FCh + 45ECh	observed
 0x002f4eb0	survarium::shared_statistics::on_player_killed	entry ESP+8	u8 the killer's place, 0xFF none: none, or the victim himself (a suicide, event 3, 0x2F4F38), or one of his team (a team kill, event 4, 0x2F5049) credits no kill; else KILL (event 0) to him (0x2F5084)	observed
-0x002f4eb0	survarium::shared_statistics::on_player_killed	entry ESP+12	u8 the killer's kit (his events' column)	observed
+0x002f4eb0	survarium::shared_statistics::on_player_killed	entry ESP+12	u8 killer_kit, the killer's kit (his events' column)	observed
 0x002f4eb0	survarium::shared_statistics::on_player_killed	entry ESP+16	u8 the victim's place: DEATH (event 2) to him always	observed
-0x002f4eb0	survarium::shared_statistics::on_player_killed	entry ESP+20	u8 the victim's kit	observed
-0x002f4eb0	survarium::shared_statistics::on_player_killed	entry ESP+24	u8 a head shot (HEADSHOT_KILL, event 15)	observed
-0x002f4eb0	survarium::shared_statistics::on_player_killed	entry ESP+32	u8 event 10 to the killer when set	observed
+0x002f4eb0	survarium::shared_statistics::on_player_killed	entry ESP+20	u8 victim_kit, the victim's kit	observed
+0x002f4eb0	survarium::shared_statistics::on_player_killed	entry ESP+24	u8 headshot (HEADSHOT_KILL, event 15)	observed
+0x002f4eb0	survarium::shared_statistics::on_player_killed	entry ESP+32	u8 carrier: the victim had a battery; event 10 to the killer	observed
 0x002f4eb0	survarium::shared_statistics::on_player_killed	entry ESP+36	u8 the weapon's category: GRENADE_KILL (event 25) when it is the grenades' ([0x1F1DA1C], 0x2F514A)	observed
+0x002f4eb0	survarium::shared_statistics::on_player_killed	entry ESP+4	the kill's time, ms (kept at +1E8h, 0x2F52A1; compared with the last hits' and the last kill's + 2000)	observed
+0x002f4eb0	survarium::shared_statistics::on_player_killed	entry ESP+28	u8 melee: the kill is by the gun's own stock (event 13, 0x2F518B)	observed
+0x002f4eb0	survarium::shared_statistics::on_player_killed	entry ESP+40	who is badly hurt, 0x2F59E0's bits: event 8 to the killer if the one whom the victim hit last, within 2 s, is one of them (0x2F51D2..0x2F520B)	observed
 0x002f5450	survarium::shared_statistics::on_player_damaged	AL, EDX, entry ESP+4..+10h	attacker place, the shared statistics, attacker kit, victim place, a flag, melee: event 23 +1 at [record + kit x 2 + 8Ah] for another team, the flag set, not melee	observed
 0x002f5500	survarium::shared_statistics::on_player_weapon_firing	AL, EDX, entry ESP+4, ESP+8	place, the shared statistics, kit, count: event 22 + count at [record + kit x 2 + 84h]	observed
+0x002f59e0	survarium::shared_statistics::badly_hurt_players	EAX	the world core (mov esi,eax; its active players by 0x2D0AB0); the handler's on_player_killed calls it for the last argument of 0x2F4EB0 (0x26DA03..0x26DA16)	observed
 0x002d7800	survarium::base_player::on_fire	ECX, entry ESP+4	the player + 110h (vtable 0xA10B1C; called by instant_fire through [weapon+594h] slot +4 at 0x2E258D), the pellet count; held weapon [ECX+18h], inventory [ECX-4] selected slot +170h	observed
 0x002d9f40	survarium::base_player::generate_hit_event	EBP at 0x2DA10C	the bullet or 0 (its +0Ch the weapon core + 10h, +58h player_stance at the shot, +5Ch m_born_time_in_ms); ESI the victim, EBX the victim place, [ESP+24h] the attacker, [ESP+34h] the melee byte, [ESP+38h] the flag 0x2F5450 needs	observed
 0x002e23a0	survarium::weapon_core::instant_fire	EBX at 0x2E2578	the weapon core (+538h its ammo config, +2ACh the pellet count; +594h its user + 110h; +10h its inventory item: +254h slot, +25Ch the dictionary entry, dict_id at +0, item_category at +228h, is_stack at +22Ah)	observed
@@ -7100,7 +7103,7 @@ va	name	location	role	basis
 0x00317700	survarium::blackboard::get<bool> [descriptive]	entry ESP+4	out pointer to the bool	observed
 0x00316aa0	survarium::player_respawn_rule_base::on_event	ECX	the respawn rule: +110h the blackboard, +114h respawn_time ms (an int of the config x 1000), +118h a factor (1.0), +134h the core, +138h the places' respawn times	observed
 0x00316aa0	survarium::player_respawn_rule_base::on_event	entry ESP+4	the event's type; only 1 (a death) is handled	observed
-0x00316aa0	survarium::player_respawn_rule_base::on_event	entry ESP+8	{u8 killer, u8 victim}	observed
+0x00316aa0	survarium::player_respawn_rule_base::on_event	entry ESP+8	its data {u8 killer, u8 victim}	observed
 0x00316aa0	survarium::player_respawn_rule_base::on_event	entry ESP+12	the event's time ([core+18FC0h]: the last finished step's)	observed
 0x00316aa0	survarium::player_respawn_rule_base::on_event	at 0x316AFA..0x316B04	the victim's team's blackboard entry (index: team != 0) read through get<bool>; false: no time is set (exit 0x316BAA)	observed
 0x00316aa0	survarium::player_respawn_rule_base::on_event	at 0x316B6B	EAX the delay ms = floor(apply_modifier(kit, index 60, respawn_time ms, 1.0) x [rule+118h] + 0.5); EDI the rule, EBX the victim's player, [ESP+20h] the event's time, [ESP+1Ch] the data; then time + delay is put on the grid ([core+18FBCh] + 50 k, at or after it) and stored at +138h + 4 x victim (0x316BA3)	observed

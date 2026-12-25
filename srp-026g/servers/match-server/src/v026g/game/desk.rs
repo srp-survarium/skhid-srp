@@ -41,7 +41,7 @@ impl Game {
     /// every game at the next free ticks.
     pub(super) fn desk_request(&mut self, index: usize, request: Request, now: Instant) {
         let id = self.id;
-        let Some(mut desk) = self.desk.take() else {
+        let Some(mut desk) = self.own.take_desk() else {
             log::warn!("Match {id:#x}: player {index} asked the weapon desk for a build outside a shooting range: refused");
             return;
         };
@@ -67,7 +67,7 @@ impl Game {
             }
             desk.free_from = self.relay_own(index, values.into_iter().map(Value::byte), desk.free_from, TooLate::StillGoes, now);
         }
-        self.desk = Some(desk);
+        self.own.put_desk(desk);
     }
 
     /// What the server commits for `build` at the desk now: the lobby's rule for a range build

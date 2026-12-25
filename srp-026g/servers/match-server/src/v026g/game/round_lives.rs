@@ -42,7 +42,7 @@ impl RoundLives {
 #[cfg(test)]
 mod tests {
     use srp_validate::world::freeze::FreezeTag;
-    use survarium::v026g::match_msgs::snapshot::{Rules, Timelimit};
+    use survarium::v026g::match_msgs::snapshot::{Rules, SrpState, Timelimit};
 
     use super::super::{MatchEnd, Observed, RetireOrder, Settings};
     use super::*;
@@ -74,7 +74,7 @@ mod tests {
                 respawn: None,
                 gather: None,
                 tdm: None,
-                mission: None,
+                own: SrpState::None,
                 research: None,
                 free_for_all: None,
                 freeze_tag: Some(rule),

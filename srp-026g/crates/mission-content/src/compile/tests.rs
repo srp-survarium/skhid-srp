@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
 use mission::cast::People;
-use mission::{KEPT_MISSION, Mission, Name, NameKind, NotDrawn, Text, Unloadable};
+use mission::{FORM, KEPT_MISSION, Mission, Name, NameKind, NotDrawn, Text, TextHash, Unloadable};
 
 use crate::files::tests::{Game, files};
 use crate::files::{Texts, read};
@@ -123,14 +123,14 @@ fn full_texts() -> Texts {
     let cast = cast.replace(" prefers=door", "");
     // What asks for a name in few places asks for one here.
     let weaver = "        starts at=bridge\n    }";
-    let cast = cast.replace(
-        weaver,
-        &format!("        needed if-dead=crossing\n{weaver}"),
-    );
+    let cast = cast.replace(weaver, &format!("        needed if-dead=mill\n{weaver}"));
     // The brief has a row about the pay.
     let offered = "    difficulties normal\n";
     let pays = format!("{offered}    pay bonus=500\n");
     let head = texts["first/mission.kdl"].replace(offered, &pays);
+    let head = head.replace("stages crossing", "stages crossing mill");
+    // The kept tests are for up to two players.
+    let head = head.replace("humans 1 1", "humans 1 2");
     let talk = talk::tests::TALK.replace("hint \"The shop is closed.\"", "release villagers");
     // Profiles for the template group's mix: those of the friends would be refused for hostile people.
     let cast = cast.replace(
@@ -141,11 +141,27 @@ fn full_texts() -> Texts {
         "profile=guide name=villager share=1",
         "profile=scout name=villager share=1",
     );
-    let entered = "    on entered {\n";
-    let wave = format!(
-        "{entered}        wave raiders count=4 per-player=1 from=\"bridge tree_1\" timing=now {{\n            order {{\n                stay at=bridge\n            }}\n        }}\n"
-    );
-    let stage = story::tests::STAGE.replace(entered, &wave);
+    // A wave stands in a stage that nothing leads back to.
+    let stage = story::tests::STAGE.replace("goto crossing", "goto mill");
+    let mill = "format 1
+stage mill {
+    on entered {
+        wave raiders count=4 per-player=1 from=\"bridge tree_1\" timing=now {
+            order {
+                stay at=bridge
+            }
+        }
+    }
+    on enter=bridge_end {
+        win
+    }
+}
+";
+    // No trap lies where another one does or where somebody comes in, whatever is drawn.
+    let new = "point well x=9 y=0 z=0\npoint pit x=12 y=0 z=0\n";
+    let points = format!("{}{new}", map::tests::POINTS);
+    let things = things::tests::THINGS.replace("gate at=\"bridge\"", "gate at=\"well\"");
+    let things = things.replace("at=\"room meeting\"", "at=\"room pit\"");
     let profiles = format!(
         "{}profile raider {{\n}}\nprofile scout {{\n}}\n",
         shared::tests::PROFILES
@@ -161,7 +177,7 @@ fn full_texts() -> Texts {
         ("shared/pastimes.kdl", shared::tests::PASTIMES),
         ("shared/barks.tsv", shared::tests::BARKS),
         ("shared/motions.kdl", shared::tests::MOTIONS),
-        ("maps/meadow/points.kdl", map::tests::POINTS),
+        ("maps/meadow/points.kdl", &points),
         ("maps/meadow/cameras.kdl", map::tests::CAMERAS),
         ("maps/meadow/seats.kdl", map::tests::SEATS),
         ("maps/meadow/areas.kdl", map::tests::AREAS),
@@ -169,9 +185,10 @@ fn full_texts() -> Texts {
         ("maps/meadow/sites.kdl", &sites),
         ("first/mission.kdl", &head),
         ("first/cast.kdl", &cast),
-        ("first/things.kdl", things::tests::THINGS),
+        ("first/things.kdl", &things),
         ("first/objectives.kdl", story::tests::OBJECTIVES),
         ("first/stages/crossing.kdl", &stage),
+        ("first/stages/mill.kdl", mill),
         ("first/talks/buy.kdl", &talk),
         ("first/tests/run.kdl", &trials),
         ("first/text/de.tsv", translations::tests::TABLE),
@@ -322,4 +339,59 @@ fn an_alias_becomes_what_the_drawn_option_names() {
     }
     let none = BTreeMap::new();
     assert_eq!(mission.drawn(&none), Err(NotDrawn(name("way"))));
+}
+
+/// The lists of the language without what they say of their rows, and the checker's rules and refusals without
+/// their comments.
+fn rules_as_written() -> String {
+    let lists = include_str!("../../schema.txt").lines();
+    let lists = lists.filter(|line| !line.starts_with('#'));
+    let mut written: String = lists
+        .filter_map(|line| line.rsplit_once('|'))
+        .map(|(form, _meaning)| format!("{}\n", form.trim_end()))
+        .collect();
+    let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let mut files = vec![src.join("rules.rs"), src.join("unfit.rs")];
+    let mut folders = vec![src.join("rules")];
+    while let Some(folder) = folders.pop() {
+        for entry in std::fs::read_dir(folder).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                folders.push(path);
+            } else if path.file_name().is_some_and(|name| name != "tests.rs") {
+                files.push(path);
+            }
+        }
+    }
+    files.sort();
+    for file in files {
+        let text = std::fs::read_to_string(file).unwrap();
+        let code = text.lines().map(str::trim);
+        let code = code.filter(|line| !line.is_empty() && !line.starts_with("//"));
+        written.extend(code.map(|line| format!("{line}\n")));
+    }
+    written
+}
+
+/// A server trusts a compiled mission by its form number and hash alone, so the number changes with the rules.
+/// `SRP_WRITE_RULES=1` writes the record anew.
+#[test]
+fn a_change_of_the_rules_raises_the_form_number() {
+    const RECORD: &str = include_str!("rules.kept");
+    let digest = TextHash::of(&rules_as_written()).to_string();
+    let now = format!("{FORM} {digest}\n");
+    let (form, recorded) = RECORD.trim_end().split_once(' ').unwrap_or_default();
+    assert!(
+        recorded == digest || form != FORM.to_string(),
+        "a rule of the compiler changed: raise FORM in the crate `mission`, then write the record with SRP_WRITE_RULES=1"
+    );
+    if std::env::var_os("SRP_WRITE_RULES").is_some() {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/compile/rules.kept");
+        std::fs::write(path, &now).unwrap();
+    }
+    assert_eq!(
+        now.trim_end(),
+        RECORD.trim_end(),
+        "write the record anew with SRP_WRITE_RULES=1"
+    );
 }

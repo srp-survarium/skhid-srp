@@ -7097,7 +7097,8 @@ PROVEN in the code, run under Unicorn (`check_departed_026g.py`). The other half
 - **The place is the player.** A place keeps its profile and its kits' players for the match: the match server appends a
   newcomer's place and never gives a used one again (`registry.rs`, "Appended slots are never reused"), so a newcomer
   who comes for a bot has a place of their own, and the bot's stays out. A stand-in of the server's (`start.rs`) enters
-  a place with that place's own profile: the note is right for its body, and its leave is noted again.
+  a place with that place's own profile: the note is right for its body, and its leave is noted again. A body's place
+  in a mission has one man after another: section 3.160, "Who takes a body's place".
 - **Leaves of every kind.** Twice: the later note, for the first went with the entry; told again while the place is out,
   the first stands. Dead with the gun on the ground: the drop, lying alone, as the removal of the body leaves it. At a
   round's change: what the place had at the leave; what a round gives the profiles while it is away does not matter.
@@ -7125,7 +7126,9 @@ options' entry and the commands put in, 61 worlds of which hold the rule of thei
   step is played here and by the stand-in game of the bots' tests; the match server sends the values, and the world
   check reads the state.
 - **Which match.** A mission's options carry its tables in srp's block, which of its places are bodies, its points, its
-  characters and its own traps, one run of entries that begins with the tag 14 (`mission_rule::Tables`). They are read at the match's start and at a replay's
+  characters and its own traps, one run of entries that begins with the tag 14 (`mission_rule::Tables`). That entry also
+  has the number of the layout of the rule's state (`mission_rule::Layout`), so whoever reads a world of the match, a
+  recording's too, knows how many bytes the state has. They are read at the match's start and at a replay's
   (`OptionsRead::srp_block_from`), and are no part of the world. Each read begins a rule of its own; without the run,
   or with one that does not read, there is none, and every hook goes on as if it were not there.
 - **In the world.** After the respawn rule's own bytes, where a shooting range has its desk, a free-for-all its spawns
@@ -7178,6 +7181,25 @@ options' entry and the commands put in, 61 worlds of which hold the rule of thei
 - **The server's side of it.** The last value of a life at a tick before the entry's: a tick's events are played before
   its values. No leave before the entry can no longer change: a game in which the place has stayed out drops it
   (0x2D1B9D), and a value that came after it would bring the body in for good.
+- **Who takes a body's place** (`check_mission_return_026g.py`). A mission has fewer places than men, so a place goes
+  from one man to another. The command of a life says who comes: the one who left the place, or a new man. The one who
+  left gets the note of patch 425 (3.159) back. A new man would get it too, and with it a dead man's empty magazines. He
+  gets what the place's profile had in store when the match began, his own kit from the start and guns as new. A
+  place's profile is its record in the match's options (player +6B8h points into them) and holds what is left, so patch
+  600 keeps the numbers of each place's items as the options are read, before any life. They come to the same in every
+  game: nobody's options change between the server and there, and a newcomer reads them as the first ones did. Of the last man
+  the drop alone stays, for it is a thing of the world: his gun lies on while the new man lives. The note goes with the
+  entry, whoever comes. Told to take back a man whom nobody has seen leave, every game lets a new one in and says so in the log.
+- **As hurt as he went.** At a leave (0x2D2040, before the removal) the rule's state takes what a living body has in each of his
+  eight pools (`damage_model.md`), in 255ths of its most, rounded up, so a pool that is not empty never counts as empty.
+  Another man's entry forgets it. The spawn makes a body whole (`damage_model::reset` 0x2E5290: every pool full, no wound,
+  no hit); then, in the same tick, the one who came back gets his pools again. The health is written and the game's own
+  healing called with nothing to give (0x32A420): it does nothing for a full pool, and for any other it finds what the
+  pool's thresholds do to his pace (0x32A9C0), as after a hit. A wound itself (`leg_damage`, `hand_damage`) is not taken along: it
+  ends 8 s after the last hit. The pools heal from his first tick on, for the reset leaves no last hit.
+- **A leave ends a life.** The life that has begun goes from the rule's state as the place leaves (0x2D2040), so what
+  is commanded later can be told from it, though it names the same point and the same character. One that was commanded
+  before the leave waits on.
 - **A body's life** begins in the respawn rule's tick, before the tick's commands and before it reads any place's time. A
   place is due when its time (+138h) is the tick's: from an entry (0x316BC0) or from the game's own death handler. For
   a due body the patch does what the tick does at 0x31697F..0x3169B9: the player out of the
@@ -7195,6 +7217,107 @@ options' entry and the commands put in, 61 worlds of which hold the rule of thei
   time is read, each held place's time goes back to -1 (`RespawnTick::void`), so the game never brings a body back. An
   entry of the place (0x316BC0, the tick's, before its spawns) ends the hold and is due at once. The body's corpse lies
   in the world until the server takes the place out of the match, which removes it (0x316BE0).
+
+### 3.165 A player who falls and is helped up (patch 609)
+
+PROVEN in the code, run under Unicorn (`check_mission_squad_026g.py`). Not run in a game.
+
+- **What it is.** A player of a mission who is hit dead falls instead of dying, if a mate stands and somebody of the
+  squad has a medkit. A mate who holds the use key on him helps him up; one whom nobody helps dies. Who falls, for how
+  long and what a help takes is `mission_rule::State::step_squad`'s, and its state is part of patch 600's. The body
+  stands as it was for now: there are no clips of a lying man yet.
+- **A deadly hit is put off by the game itself.** `on_affect` 0x2DA480 sets the mark (+33Dh), and `base_player::tick`
+  kills by it at its next run (0x2DAA74, the vtable's +4Ch). The mark is in the saved world, and `hit_impl` returns at once
+  for a player who has it (0x2D9BA9). So one who is down keeps his mark, which spares him every other hit, and his tick
+  is passed over (`freeze.player_tick`) with his input (`carry.input`), as Freeze Tag holds a frozen player. To die he
+  only gets his tick again.
+- **A death is counted when he dies.** The game books a kill at the hit, in two places: every rule of the match hears of it
+  (`rules_on_event` 0x2D1EA0, called at 0x2D9EF7: the respawn rule 0x316AA0 gives the time of the next life, +138h, and
+  `kd_stats_rule` 0x3237E0 counts the kill and the death that a match's results show), and the statistics are told
+  (`on_player_killed` 0x26DA00, from 0x2DA46C), with patch 165's tables beside them. For a death that the rule puts off both are
+  left out at the hit. What the statistics would have been told (who, in which kit, with what, how and from how far) goes into the
+  rule's state (`mission_rule::Blow`), so a rollback and a game that comes in have it. As he dies of it both are told
+  it, by the same functions; if he is helped up or leaves, or the match ends while he lies, nobody is told, and nobody has died or
+  killed.
+  - The place that killed him may be empty by then. The statistics count by the place's record, which stays. `kd_stats_rule` asks for
+    the killer's player, so of one who has gone it is told as of nobody: the death counts, the kill does not.
+  - The kill feed's line is the hit's, and so stands at the fall; there is none at the death. The feed shows one line a
+    life (patch 281); one who was helped up counts there as having a new one, so each of his falls has its line.
+- **The use key is his first.** While a player looks at a fallen mate whom he could help, the key is for that and for nothing
+  else: the prompt is the help's, and a gun, a grenade, a battery, a crate, a door or a point of the story near him has to
+  wait. Once the mate stands or is dead, or the player looks past him, they have their turn. Who goes before whom is one
+  list (`use_key.rs`): the mate, the story's prompt, the artefact of a round, a live grenade, a teammate's artefact, what the
+  game's own scan takes, a gun, the range's desk. The mate's part of it runs in every game, before the use scan (patch 23) and an
+  artefact's take; the match server asks the same of the crate (`looks_past`, `in_reach`) before it offers a point of the story.
+- **The help.** The use key is a bit of the input (+330h, bit 21) of a player who is free to act. He looks at the one
+  who lies if his view (+47Ch along +46Ch, as the use scan goes) passes within 0.5 m of the line from the other's feet to 1 m above
+  them, and nothing of the map is between the two. How near he has to look and to be, and for how long, is the crate's. A hit that took
+  health breaks it (`player.hit_applied`) if it was a blow: a bullet, a melee hit, a trap or a blast.
+- **The medkit** is one of the four that heal, out of the first pocket that has one. It goes as its own key takes it
+  (`medkit::action` 0x33D74A..0x33D776: the stack's count, and the inventory told), without the healing.
+- **Up again.** The body is made whole as Freeze Tag's thaw does it, and nobody can hurt him for a second
+  (the damage model's +32Ch).
+- **The key that kills one's own player** is bit 24 of the input. It is read as the input comes, since a held player's is not
+  kept. In a standing player it makes a deadly hit like any other, so the rule is told of the key, and he dies.
+
+### 3.166 What a player sees of a fallen squad (patch 610)
+
+PROVEN in the code, run under Unicorn (`check_mission_squad_view_026g.py`). Not run in a game.
+
+- **What it is.** A player who lies or gets up is seen from outside, as before a match's start. He gives up by holding
+  the key that kills one's own player for a second. The hud movie and the icons movie are told of the squad when
+  something of it changes: who lies and the seconds left, whom the player could help and with whose medkit, and how
+  far a help and a giving up have come. It is all read from the rule's state of this game's world (patch 609).
+- **The camera** is the one of the warmup (mode 3), which Freeze Tag uses for a frozen player. It is taken and given back
+  after the simulation's move (`game_world.after_move`). Who has it is one type's for both (`OutsideCamera`), which
+  forgets it as a match's options are read: the game world is one object for every match, so a player who left as he lay
+  would else lose the next match's own opening view.
+- **The key.** That camera builds no input of the keys (0x2411EE). But what stands in the handler's keys (+33Ch) is sent
+  whatever the camera is (0x1F78DC), and it is emptied before the next frame's keys (0x2410D1). So the patch puts the
+  bit there once the key has been held long enough. A help that begins to run does not stop it.
+- **Whom he could help** is asked with the rule's own words: the same look, the same reach and the same medkits. It is
+  asked of this game's newest world, so the prompt can be a moment ahead of the rule.
+- **Once the fight is over** nobody's time runs any more: a movie is told that he lies and has no seconds, and the key
+  does nothing. A help still works.
+- **The next match.** The patch keeps what it told each movie last and tells the differences, so the first frame of the
+  next match takes back what still stood.
+
+### 3.167 Nobody is hurt after the fight (patch 613)
+
+PROVEN in the code, run under Unicorn (`check_mission_harm_026g.py`). Not run in a game.
+
+- **What it is.** From the step in which the fight of a mission is over (`mission_rule::State::fight_over`) until the
+  match ends nothing takes health from anybody, player or not. A grenade in the air and a trap on the ground still go
+  off, and do nothing.
+- **One way for all harm.** Health is taken by `damage_model::hit_body_part` 0x2E5080, whose one caller is
+  `base_player::hit_impl` 0x2D9B90 (at 0x2D9CA4). That one has two: a bullet's hit (0x2D9AC6) and the hit receiver's slot
+  +20h (0x2D9AE0), which a blow, a blast, a trap, a zone, a fall (0x2D834F, 0x2D849A) and the suicide key (0x2D8C66) use.
+  0.26g has no bleeding: a wound slows and weakens, and takes no health.
+- **Where.** `hit_impl` returns for a dead victim, for one who is already hit dead, and for one whom a spawn or a base
+  still protects. The patch asks the rule between the second and the third of these (0x2D9BB6) and leaves to the same
+  end (0x2D9F1A).
+- **Why not the game's own protection time** (the damage model's +32Ch), written anew at every step: a shot ends that
+  time (patch 179), so whoever fired after the end could be hurt again in the same step.
+- **Who was hit dead before the end** is not saved by it. A player of the squad falls or dies as the rule says (3.165), a
+  body dies.
+
+### 3.168 A sound at a place of a mission (patch 614)
+
+PROVEN in the code, run under Unicorn (`check_mission_sounds_026g.py`). Not heard in a game.
+
+- **What it is.** The rule's state keeps for each of a mission's sounds since when it plays (patch 600's part of the
+  world, set by the match server's command). Its point and its kind are in the match's options. Every frame each game asks
+  the crate which stroke begins at the newest time it has simulated (core +18FC4h, which a rollback does not take back),
+  or began less than 250 ms ago, and plays one that is later than the last it has played in this match. A world that is
+  sent anew takes that time back, to 50 ms (0x2D0550) and then to the world's own (0x2D0B70); no stroke is heard twice for
+  it. In a recording, which can be wound back, any other stroke than the last is played.
+- **How it is played.** By `game_world::play_sound` 0x25B940, what a bullet's hit comes to: a point sound of the world's
+  scene. The game can start such a sound only at its beginning, so a game that comes in while a stroke rings hears the
+  next one, and a long sound has to come in pieces.
+- **The bell.** Eight strokes, one each 750 ms. The takes are single sounds (class 256), asked for in the first frame of a
+  mission that has a bell and kept for the process. The pack's own curve makes them half as loud at 88 m and silent at
+  200 m; a loud shot's far layer ends at 240 m.
+- **Who else hears it.** Nobody of the match server's: what its men make of a bell is the server's story.
 
 ### 3.162 The clips of a calm man (patch 607)
 
@@ -7271,7 +7394,17 @@ PROVEN in the code at the addresses given and under Unicorn (`check_calm_hold_02
 - **A clip that says "idle" again.** The clip by which a man holds an AK-74N, AK-74U, AKMN, RPK or Vityaz, and those of the
   SR-2M, SR-3M and UMP-45, say so each time they begin anew. The hand would twitch. At a hand that is at the calm hold the
   word is not heard (0x392DE3, 0x390B02); a reload's is.
-- **What it leaves alone:** the right hand, the idle and the reload places, a gun without a row, a gun with a grip fitted
+- **The left elbow** (`calm_hold/arm.rs`). The hand solver leaves it in the plane where the clip has it (0x3931A0), and the
+  calm clips are made with an AK-74N. On a gun whose hold is nearer to him the forearm would go into his vest. So a row
+  has a turn of the elbow about the line from shoulder to hand. It is made after `process_hands_ik`'s call of the solver
+  (0x295B1C), smoothly over the hand's own 300 ms: 0 at the aiming place, all of it at the calm one. The bones there
+  are each in the space of the bone before it (0x397B40 goes up that chain), so the hand's own matrix is made anew for the
+  turned forearm; every bone's place in the man is reckoned later (0x39F7F0).
+- **The right forefinger** lies on the side of the gun, out of the trigger guard: three joints a row. His right fingers go
+  to the lobby's set by the same change of a target, from the aiming set alone; that set gets the row's forefinger and
+  the other fingers of the aiming set. (The lobby's own forefinger lies at the receiver's lower edge: on a lowered gun it
+  looks as if it hung beside it.)
+- **What it leaves alone:** the place of the right hand, the idle and the reload places, a gun without a row, a gun with a grip fitted
   for the left hand, and every match that is no mission. The bullets' bones (0x2DA5B0, 0x2DA71C) are made without the hands'
   places, calm or not.
 

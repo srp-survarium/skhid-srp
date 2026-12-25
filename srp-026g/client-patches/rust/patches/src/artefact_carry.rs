@@ -14,6 +14,7 @@ use crate::vostok::inventory::ContainerSpace;
 use crate::vostok::draw::{self, DrawnBones};
 use crate::vostok::world::Player;
 use crate::vostok::breadcrumbs::{self, Reading};
+use crate::use_key::{self, Claim};
 
 mod pose;
 
@@ -43,17 +44,7 @@ static HIDDEN: Lock<HiddenWeapons> = Lock::new(HiddenWeapons::NEW);
 static CHORD: GameCell<carry::Chord> = GameCell::new(carry::Chord::Idle);
 static CARRY_KEY: GameCell<CarryKey> = GameCell::new(CarryKey::Up);
 /// The offer the hud movie (by its id) was told last: None for none told to it.
-static HINT: GameCell<Option<(usize, Option<Offer>)>> = GameCell::new(None);
-
-/// What the prompt offers, in on_hud's order.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Offer {
-    Grenade(crate::technical_return_to_sender::Prompt),
-    Teammate,
-    Gun(crate::weapon_pickup::Prompt),
-    /// The shooting range's weapon desk (`range_desk::aims`).
-    Desk,
-}
+static HINT: GameCell<Option<(usize, Option<Claim>)>> = GameCell::new(None);
 
 fn machine(player: &Player<'_>, ctx: &Context<'_>) -> Carry {
     player.carry_key().and_then(|key| OWNERS.with(ctx.thread(), |o| o.get(key).map(|o| o.carry))).unwrap_or_default()
@@ -102,7 +93,7 @@ pub fn on_input(ctx: &mut Context<'_>) -> Flow<ArtefactCarryOnInputExit> {
     }
     // Use is ours only when a take happens; otherwise the game has it
     // (a battery, a trap, a native pickup).
-    if before.use_pressed(actions) {
+    if before.use_pressed(actions) && !use_key::a_mate_goes_first(&player) {
         let taken = match target(&player, ctx) {
             // Resolve once more at commit: native world owns the current kit,
             // and the exact generation must still be offered.
@@ -270,32 +261,15 @@ pub fn on_input_end(ctx: &mut Context<'_>) -> Flow<NoExit> {
 }
 
 pub fn on_hud(ctx: &Context<'_>) {
-    // Patch 78's: shown only when Use would take (otherwise the native hint stays).
-    // Artifact Hunt's artefact first (the owner: "picking up arti should take
-    // a priority over weapon"): while Use would take it or put it in, nothing
-    // here is aimed or shown, so no gun pickup goes into the input (Use stays
-    // Use, which the hunt takes at carry.input in every game) and the hunt's
-    // prompt is the one shown. Then patch 180's live enemy grenade (it is about
-    // to explode), then patch 78's own targets, then patch 85's gun.
     let local = native::local_player(ctx);
-    if local.as_ref().is_some_and(|player| crate::artefact_hunt::offers(player) || crate::catch_battery::offers(player)) {
-        crate::weapon_pickup::aim(ctx, None);
-        crate::range_desk::aimed(ctx.thread(), None);
+    let claim = use_key::claim(ctx, local.as_ref());
+    // That patch tells the movie its own prompt.
+    if claim == Some(Claim::Round) {
         HINT.set(ctx.thread(), None);
         return;
     }
-    let grenade = crate::technical_return_to_sender::aim(ctx, local.as_ref());
-    let carry = grenade.is_none() && local.as_ref().is_some_and(|p| target(p, ctx).is_some() || ground_target(p).is_some());
-    let gun = crate::weapon_pickup::aim(ctx, local.as_ref().filter(|_| !carry && grenade.is_none()));
-    // Then the range desk (`shooting-range-desk.md`, 2.10).
-    let desk = (gun.is_none() && !carry && grenade.is_none()).then(|| crate::range_desk::aims(ctx.thread(), local.as_ref())).flatten();
-    crate::range_desk::aimed(ctx.thread(), desk);
-    let desk = desk.is_some();
-    let offer = match grenade {
-        Some(grenade) => Some(Offer::Grenade(grenade)),
-        None if carry => Some(Offer::Teammate),
-        None => gun.map(Offer::Gun).or(desk.then_some(Offer::Desk)),
-    };
+    // So do the two whose prompts are a mission's: here nothing is shown then.
+    let offer = claim.filter(|claim| !matches!(claim, Claim::Mate | Claim::Story));
     let Some(ui) = crate::vostok::GameWorldUi::at_update_icons(ctx) else { return };
     if let Some(movie) = ui.hud_movie() {
         crate::range_desk::notify(ctx.thread(), &movie);
@@ -308,19 +282,19 @@ pub fn on_hud(ctx: &Context<'_>) {
         }
         let mut text = [0u8; 0x200];
         let shown = match offer {
-            Some(Offer::Grenade(crate::technical_return_to_sender::Prompt(name))) => {
+            Some(Claim::Grenade(crate::technical_return_to_sender::Prompt(name))) => {
                 let name = if name.get().is_empty() { c"" } else { ui.translate(name.get(), &mut text) };
                 movie.invoke_strings(c"root.show_artefact_offer", &[c"st_weapon_pick_up", name])
             }
-            Some(Offer::Teammate) => movie.invoke_text(c"root.show_artefact_offer", c"st_artefact_take_teammate"),
-            Some(Offer::Gun(crate::weapon_pickup::Prompt::Take(name))) => {
+            Some(Claim::Artefact) => movie.invoke_text(c"root.show_artefact_offer", c"st_artefact_take_teammate"),
+            Some(Claim::Gun(crate::weapon_pickup::Prompt::Take(name))) => {
                 let name = if name.get().is_empty() { c"" } else { ui.translate(name.get(), &mut text) };
                 movie.invoke_strings(c"root.show_artefact_offer", &[c"st_weapon_pick_up", name])
             }
             // Why it cannot be taken (none is silent).
-            Some(Offer::Gun(crate::weapon_pickup::Prompt::Cannot(key))) => movie.invoke_text(c"root.show_artefact_offer", key),
-            Some(Offer::Desk) => movie.invoke_text(c"root.show_artefact_offer", c"st_srp_desk_change"),
-            None => movie.invoke_text(c"root.show_artefact_offer", c""),
+            Some(Claim::Gun(crate::weapon_pickup::Prompt::Cannot(key))) => movie.invoke_text(c"root.show_artefact_offer", key),
+            Some(Claim::Desk) => movie.invoke_text(c"root.show_artefact_offer", c"st_srp_desk_change"),
+            Some(Claim::Mate | Claim::Story | Claim::Round) | None => movie.invoke_text(c"root.show_artefact_offer", c""),
         };
         if shown { HINT.set(ctx.thread(), Some((movie.id(), offer))); }
     }
@@ -353,6 +327,11 @@ fn reachable(recipient: &Player<'_>, donor: &Player<'_>) -> bool {
     // The native level collision filter, also used by the foot IK. Dynamic
     // player hit bodies must not make their own offered hand an obstruction.
     physics.ray_test(eye, [ray.x, ray.y, ray.z], distance, 0x24, 2).is_none()
+}
+
+/// Whether Use would take an artefact here, a teammate's or one that lies there.
+pub fn offers(ctx: &Context<'_>, player: &Player<'_>) -> bool {
+    target(player, ctx).is_some() || ground_target(player).is_some()
 }
 
 /// The offer Use would take: none without a free container.

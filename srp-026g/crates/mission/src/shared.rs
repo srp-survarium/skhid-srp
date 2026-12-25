@@ -48,7 +48,8 @@ pub struct Look {
     pub faction: Name,
     pub role: Role,
     pub gear: Gear,
-    /// None, here and below: as the outfit has it.
+    /// The gun in his hands, by the game's own name: it takes the rounds of the outfit's. None, here and below: as the outfit has it.
+    pub gun: Option<String>,
     pub armour: Option<Armour>,
     pub mask: Option<bool>,
     /// Pieces of clothing, by the game's own names, each in place of the outfit's.
@@ -116,6 +117,12 @@ pub struct Follow {
     pub wait_beyond: Option<Metres>,
     /// A guide is never further before the nearest of them.
     pub ahead: Option<Metres>,
+}
+
+impl Follow {
+    /// What `near` and `far` are where a profile leaves them out.
+    pub const NEAR: Metres = Metres(4.0);
+    pub const FAR: Metres = Metres(9.0);
 }
 
 /// How a man walks while nothing is wrong.
@@ -274,6 +281,7 @@ impl Asks for Look {
             faction,
             role: _,
             gear: _,
+            gun: _,
             armour: _,
             mask: _,
             wears: _,

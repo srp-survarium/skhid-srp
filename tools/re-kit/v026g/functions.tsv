@@ -2272,6 +2272,7 @@ va	status	ref_021d	name
 0x0026da80	reviewed	0x0019c22d	survarium::base_game_statistics_handler::on_player_weapon_firing
 0x002f4eb0	reviewed	0x001ddc36	survarium::shared_statistics::on_player_killed
 0x002f5450	reviewed	0x001dde52	survarium::shared_statistics::on_player_damaged
+0x002f59e0	reviewed	0x001de057	survarium::shared_statistics::badly_hurt_players
 0x002f58e0	observed		survarium::shared_statistics::add_received_damage
 0x002f5940	observed		survarium::shared_statistics::on_trap_hit
 0x002d7800	reviewed	0x001d3980	survarium::base_player::on_fire

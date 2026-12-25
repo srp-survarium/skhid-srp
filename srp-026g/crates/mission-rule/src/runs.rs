@@ -24,9 +24,9 @@ use std::format;
 use std::string::String;
 use std::vec::Vec;
 
-use weapon_pickup::{PLACES, Place};
+use match_place::{PLACES, Place};
 
-use crate::{Places, State, Value};
+use crate::{ClipSlot, During, Motion, Part, Places, Played, State, Value};
 
 /// The length of a game's tick.
 pub const TICK_MS: u32 = 50;
@@ -70,6 +70,14 @@ pub fn entries() -> Vec<Tick> {
 /// The bodies of a run's match.
 pub fn bodies() -> Places {
     (1..PLACES).filter_map(Place::new).collect()
+}
+
+/// The motions of a run's match: one that is played once, one that is held and has its ways in and out.
+pub fn motions() -> [Motion; 2] {
+    let part = |clip, ms| Part { clip, ms };
+    let [once, into, held, out] = [0, 1, 2, 3].map(|slot| ClipSlot::new(slot).expect("a slot"));
+    let sits = Played::Held { into: Some(part(into, 1_000)), held, out: Some(part(out, 800)) };
+    [Played::Once(part(once, 1_500)), sits].map(|played| Motion { during: During::Stands, played })
 }
 
 /// The ticks of a run. It panics at a line that is none: the runs are the crate's own.
@@ -141,16 +149,16 @@ mod tests {
         fn begin() -> Match {
             let tables = Tables::of(bodies(), &[Default::default(); 3], &[Default::default(); 3], &[]);
             Match {
-                tables: tables.unwrap(),
+                tables: tables.unwrap().with_motions(&motions()).unwrap(),
                 state: State::EMPTY,
                 present: [false; PLACES as usize],
             }
         }
 
-        fn play(&mut self, event: Event) {
+        fn play(&mut self, ms: u32, event: Event) {
             match event {
                 Event::Value { lane, value } => {
-                    self.state.step(lane, value);
+                    self.state.step(&self.tables, ms, lane, value);
                 }
                 Event::Enters(place) => {
                     let present = &mut self.present[usize::from(place.get())];
@@ -159,7 +167,11 @@ mod tests {
                         self.state.entered(place);
                     }
                 }
-                Event::Leaves(place) => self.present[usize::from(place.get())] = false,
+                Event::Leaves(place) => {
+                    if std::mem::take(&mut self.present[usize::from(place.get())]) {
+                        self.state.left(place, None);
+                    }
+                }
                 Event::Dies(place) => self.state.died(place),
             }
         }
@@ -177,7 +189,8 @@ mod tests {
                     written += &format!("{ms}world {}", hex(&game.state.encode()));
                 }
                 (None, Some(event)) => {
-                    game.play(event);
+                    let (ms, _) = line.split_once(' ').expect(line);
+                    game.play(ms.parse().expect(line), event);
                     written += line;
                 }
                 (None, None) => written += line,
@@ -191,11 +204,14 @@ mod tests {
     /// is enough for a new one.
     #[test]
     fn the_worlds_of_the_runs_are_the_rules() {
-        for (name, run) in [("commands.txt", COMMANDS), ("lives.txt", LIVES), ("entries.txt", ENTRIES)] {
-            let written = with_worlds(run);
-            if let Some(folder) = std::env::var_os("SRP_WRITE_GOLDEN") {
-                std::fs::write(std::path::Path::new(&folder).join(name), &written).unwrap();
+        let runs = [("commands.txt", COMMANDS), ("lives.txt", LIVES), ("entries.txt", ENTRIES)];
+        let written = runs.map(|(name, run)| (name, run, with_worlds(run)));
+        if let Some(folder) = std::env::var_os("SRP_WRITE_GOLDEN") {
+            for (name, _, written) in &written {
+                std::fs::write(std::path::Path::new(&folder).join(name), written).unwrap();
             }
+        }
+        for (name, run, written) in written {
             assert_eq!(written, run, "{name}: write the runs anew if this is meant");
         }
     }
@@ -206,7 +222,7 @@ mod tests {
             let mut game = Match::begin();
             for tick in run {
                 for &event in tick.events.iter().rev() {
-                    game.play(event);
+                    game.play(tick.ms, event);
                 }
                 assert_eq!(hex(&game.state.encode()), hex(&tick.world), "{} ms", tick.ms);
             }
@@ -219,7 +235,7 @@ mod tests {
         let mut game = Match::begin();
         for tick in lives() {
             for event in tick.events {
-                game.play(event);
+                game.play(tick.ms, event);
                 if let Event::Enters(place) = event {
                     assert!(game.present[usize::from(place.get())], "{} ms", tick.ms);
                 }

@@ -2503,6 +2503,7 @@ va	name	source	ret_cleanup	result
 0x0026da80	survarium::base_game_statistics_handler::on_player_weapon_firing	manual	20	
 0x002f4eb0	survarium::shared_statistics::on_player_killed	manual	40	killer: killstreak +1EEh +1, last_killed_enemy_ms +1E8h := the kill's time (0x2F52A4); every place not of the victim's team whose last_hit_enemy_id is the victim: last_hit_ms[victim] := 0 and last_hit_enemy_id := the argmax of its last_hit_ms (0xFF when all 0) (0x2F5310..0x2F53CD); the victim's last_hit_ms, last_hit_enemy_id (0xFF), last_killed_enemy_ms, received_damage and killstreak cleared (0x2F53D3..0x2F5439)
 0x002f5450	survarium::shared_statistics::on_player_damaged	manual	16	
+0x002f59e0	survarium::shared_statistics::badly_hurt_players	manual	0	EAX: a bit a place, set for each of the 20 whose player lives (+33Ch) and has less of his pain pool ([0x9FB1EC]) left than the share at 0x927A44 (0x2F5A36..0x2F5A5C)
 0x002f5500	survarium::shared_statistics::on_player_weapon_firing	manual	8	
 0x002d7800	survarium::base_player::on_fire	manual	4	
 0x0023a430	survarium::game_world_ui::set_using_progress_message	manual	8	none; a progress of 0 gives nothing, else root.set_context(st_using_progress_message, the progress x 100, 500); never reads or writes ui+334h (the prompt cache set_using_info_message compares)
