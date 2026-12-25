@@ -1385,6 +1385,10 @@ fn decide(
             state.clock.wake(Wake::At(now));
         }
         Step::Continue(mut intent) => {
+            // Who gets up from a seat does nothing else meanwhile, and stays low until he has.
+            if bot.features.alert.rises_until.is_some() {
+                intent = plays::Intent::stay().crouched();
+            }
             // Who stands turns where the story has turned him, or to who talks to him.
             if let Some(at) = bot.features.alert.looks_at(view).filter(|_| intent.go == Go::Stay) {
                 intent.look = plays::Look::At(at);
@@ -1868,6 +1872,7 @@ mod phase_tests {
             known_at: 0,
             quiet_steps: 0.0,
             capsule_crouched: false,
+            seat_height_m: None,
             fix_feet: None,
             colliding_with_player: false,
         }

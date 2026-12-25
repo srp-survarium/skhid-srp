@@ -2,12 +2,15 @@
 //! ([`Post`], `Bots::give_duty`), and as long as he has one he is offered nothing that he would rather do. Who lies in
 //! wait there gets down at it and does not fire.
 
+use std::time::Duration;
+
 use mission::words::Base;
 
 use super::duty::Duty;
 use super::look_into::far_towards;
 use super::{Candidate, Ctx, Family, Has, Intent, Look, Pace, Play, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Then, Vec3};
 use crate::v026g::bots::alert::Bearing;
+use crate::v026g::bots::kin::forward;
 use crate::v026g::bots::know::is_at;
 use ::mission::words::GoPace;
 use crate::v026g::bots::tuning::Tuning;
@@ -22,18 +25,49 @@ pub(crate) struct Post {
     pub(crate) pace: Option<GoPace>,
     /// The stance of the pose in which he stays there while nothing is wrong. None: he has no pose, and only stands.
     pub(crate) pose: Option<Base>,
+    /// The seat on which he has that pose. Then `at` is where his boots are, and the one thing of `looks` is ahead of it.
+    pub(crate) seat: Option<SitsOn>,
+}
+
+/// A seat of the map, as a man sits on it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct SitsOn {
+    /// Over his boots, metres.
+    pub(crate) height_m: f32,
+    /// How long he takes to get up from it.
+    pub(crate) rises: Duration,
 }
 
 impl Post {
     /// Whether whoever stands at `feet` is at it.
     pub(in super::super) fn is_there(&self, feet: Vec3, tuning: &Tuning) -> bool {
-        is_at(feet, self.at, tuning.number(n::AT_M))
+        is_at(feet, self.at, self.at_m(tuning))
+    }
+
+    fn at_m(&self, tuning: &Tuning) -> f32 {
+        tuning.number(if self.seat.is_some() { n::SEAT_AT_M } else { n::AT_M })
+    }
+
+    /// Whether whoever stands at `feet` and looks `yaw` has turned as he is to before he sits. Who has no seat has nothing
+    /// to turn to.
+    pub(in super::super) fn has_turned(&self, feet: Vec3, yaw: f32) -> bool {
+        let Some(&ahead) = self.seat.and_then(|_| self.looks.first()) else {
+            return true;
+        };
+        let [x, z] = forward(yaw);
+        let (to_x, to_z) = (ahead.x - feet.x, ahead.z - feet.z);
+        x * to_x + z * to_z >= to_x.hypot(to_z) * TURNED
     }
 }
+
+/// He has turned as his seat faces when he looks within this of it: the cosine of 10 degrees.
+const TURNED: f32 = 0.985;
 
 super::num::numbers! { Sentry {
     /// He stands at his post when he is this near it, metres.
     AT_M = 1.0,
+    /// On a seat he has to be this near, or he sits beside it, metres.
+    SEAT_AT_M = 0.2,
     /// He looks at one thing for a time between these two, seconds.
     LOOK_MIN_S = 3.0,
     LOOK_MAX_S = 8.0,
@@ -150,10 +184,10 @@ pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rn
     };
     let lies = Duty::now(cx).is_some_and(Duty::lies_in_wait);
     let intent = if !post.is_there(cx.me.feet, cx.tuning) {
-        Intent::to(post.at, legs(post.pace)).within(cx.num(n::AT_M))
+        Intent::to(post.at, legs(post.pace)).within(post.at_m(cx.tuning))
     } else {
         let stands = Intent::stay().looking(state.rests_on(&post.looks, cx));
-        let crouches = lies || post.pose == Some(Base::Crouch) && cx.bot.at_peace;
+        let crouches = lies || post.pose == Some(Base::Crouch) && cx.bot.at_peace && post.has_turned(cx.me.feet, cx.me.yaw);
         if crouches { stands.crouched() } else { stands }
     };
     Step::Continue(if lies { intent.hold_fire() } else { intent })
@@ -176,7 +210,7 @@ mod tests {
     fn field(looks: &[Vec3]) -> Scenario {
         let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
         s.bot(0, 0, Vec3::new(10.0, 0.0, 30.0));
-        s.duty = Some(Duty::Post(Post { at: POST, looks: looks.to_vec(), pace: None, pose: None }));
+        s.duty = Some(Duty::Post(Post { at: POST, looks: looks.to_vec(), pace: None, pose: None, seat: None }));
         s
     }
 
@@ -188,6 +222,15 @@ mod tests {
                 Step::Done(why) | Step::Failed(why) => panic!("{why}"),
             })
             .collect()
+    }
+
+    #[test]
+    fn who_is_to_sit_has_turned_only_when_he_looks_as_his_seat_faces() {
+        let north = Vec3::new(POST.x, 0.0, POST.z + 20.0);
+        let sits_on = SitsOn { height_m: 0.4, rises: Duration::from_secs(2) };
+        let seat = Post { at: POST, looks: vec![north], pose: Some(Base::Crouch), seat: Some(sits_on) };
+        assert!(seat.has_turned(POST, 0.0) && !seat.has_turned(POST, 0.3) && !seat.has_turned(POST, std::f32::consts::PI));
+        assert!(Post { seat: None, ..seat }.has_turned(POST, 0.3), "who has no seat has nothing to turn to");
     }
 
     #[test]
@@ -228,7 +271,7 @@ mod tests {
     fn at_his_post_he_crouches_in_a_crouched_pose_only_while_nothing_worries_him() {
         let crouches = |pose, at_peace| {
             let mut s = field(&[GATE]);
-            s.duty = Some(Duty::Post(Post { at: POST, looks: vec![GATE], pace: None, pose }));
+            s.duty = Some(Duty::Post(Post { at: POST, looks: vec![GATE], pace: None, pose, seat: None }));
             s.at_peace = at_peace;
             s.view.places[0].feet = POST;
             let steps = s.run(0, PlayKind::Sentry, TargetRef::Point(POST), 10, 100, 1.5);
@@ -245,7 +288,7 @@ mod tests {
     fn right_under_his_post_he_is_not_there_and_goes_up() {
         let upstairs = POST + Vec3::new(0.0, 3.0, 0.0);
         let mut s = field(&[GATE]);
-        s.duty = Some(Duty::Post(Post { at: upstairs, looks: vec![GATE], pace: None, pose: None }));
+        s.duty = Some(Duty::Post(Post { at: upstairs, looks: vec![GATE], pace: None, pose: None, seat: None }));
         let mut goes_from = |feet| {
             s.view.places[0].feet = feet;
             match s.run(0, PlayKind::Sentry, TargetRef::Point(upstairs), 1, 100, 0.0)[..] {

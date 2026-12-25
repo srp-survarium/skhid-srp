@@ -1649,6 +1649,8 @@ impl Tracker {
                             .body
                             .capsule_or_legs_crouched(&e, world.map(|world| &*world.grid))
                     }),
+                    // The play layer says who sits (`Bots::shows_who_sits`).
+                    seat_height_m: None,
                     fix_feet: state
                         .body
                         .fix()

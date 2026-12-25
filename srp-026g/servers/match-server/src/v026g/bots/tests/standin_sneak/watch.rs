@@ -143,7 +143,7 @@ fn on_watch(way: &Way, chance: Chance, state: State, company: Company) -> Sneak<
             let stop = |at, looks| RoundLeg::Stop(Stop { at, wait: Some(Span { low: 4.0, high: 8.0 }), looks: vec![looks] });
             Duty::Round(Round { way: vec![stop(way.post, way.look()), stop(far, beyond)], order: Order::ThereAndBack, behind: None })
         } else {
-            Duty::Post(Post { at, looks: vec![looks], pace: None, pose: None })
+            Duty::Post(Post { at, looks: vec![looks], pace: None, pose: None, seat: None })
         };
         bots.give_duty(man, Some(duty));
         if state == State::Wary {

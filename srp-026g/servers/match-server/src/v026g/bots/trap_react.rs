@@ -1410,6 +1410,7 @@ mod tests {
             known_at: 1_000,
             quiet_steps: 0.0,
             capsule_crouched: false,
+            seat_height_m: None,
             fix_feet: None,
             colliding_with_player: false,
         }
