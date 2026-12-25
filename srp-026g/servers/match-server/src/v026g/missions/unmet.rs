@@ -37,6 +37,7 @@ enum Asks {
     Character(Name),
     Thing(Name),
     Talk(Name),
+    Scene(Name),
     /// What a stage or a chapter says of itself, beside its rules.
     Layer(Layer),
     Encounter(Name),
@@ -63,6 +64,7 @@ pub(super) fn first_unmet(mission: &Mission) -> Option<Unmet> {
         .or_else(|| in_layers(mission))
         .or_else(|| in_things(mission))
         .or_else(|| in_talks(mission))
+        .or_else(|| in_scenes(mission))
         .or_else(|| in_encounters(mission))
         .or_else(|| in_remarks(mission))
 }
@@ -92,6 +94,16 @@ fn in_talks(mission: &Mission) -> Option<Unmet> {
             .find_map(|step| in_step(mission, step))
             .or_else(|| conditions.into_iter().find_map(in_condition))?;
         let asks = Asks::Talk(name.clone());
+        Some(Unmet { asks, word })
+    })
+}
+
+/// So are the steps of a scene.
+fn in_scenes(mission: &Mission) -> Option<Unmet> {
+    mission.scenes.iter().find_map(|(name, scene)| {
+        let mut steps = scene.steps.iter().chain(&scene.cleanup);
+        let word = steps.find_map(|step| in_step(mission, step))?;
+        let asks = Asks::Scene(name.clone());
         Some(Unmet { asks, word })
     })
 }
@@ -350,6 +362,7 @@ pub(super) fn without_effect(mission: &Mission) -> Vec<&'static str> {
         (!shared.barks.is_empty(), "the words and voices of the short lines"),
         (talks_of_a_fight(mission), "the talks' `on-fight`"),
         (goes_by_a_trail(mission), "the order `carry`'s `trail=`: he goes by its `fallback=`"),
+        (!mission.scenes.is_empty(), "the scenes' `on-fight`, `on-away`, `on-dead` and `heard=near`"),
     ];
     let said = said.into_iter().filter(|(is_said, _)| *is_said);
     said.map(|(_, what)| what).collect()
@@ -399,6 +412,7 @@ impl fmt::Display for Unmet {
             Asks::Remark(name) => write!(f, "its remark '{name}' asks for `{word}`")?,
             Asks::Thing(name) => write!(f, "its thing '{name}' is `{word}`")?,
             Asks::Talk(name) => write!(f, "its talk '{name}' asks for `{word}`")?,
+            Asks::Scene(name) => write!(f, "its scene '{name}' asks for `{word}`")?,
             Asks::Layer(layer) => write!(f, "its {layer} asks for `{word}`")?,
             Asks::Encounter(name) => write!(f, "its encounter '{name}' asks for `{word}`")?,
             Asks::Rule { layer, line } => write!(f, "its {layer} asks for `{word}` at line {line}")?,
