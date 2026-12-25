@@ -494,6 +494,17 @@ in a run, as it may after the lit probe. #2412's bright strip (London
 `hall_2_floor(4)`, 0.049) was a lamp probe dimmed below its neighbours; its
 stand-in, `hall_1_floor(18)`, is 0.128.
 
+## A mission's lamps and fires
+
+A mission switches lamps off and fires on and off (docs/notes/client_patch.md 3.173); the map's table has what that
+needs, and a client without these keys leaves them out.
+
+- A row's `unlit` lists visuals (`index`) drawn while the lamp is switched off and whole: the lantern's glass without
+  its glow. A broken lamp shows neither glass.
+- `hearths`, beside `lamps`: a fire's place that gives light, each with its `lights` (`x`, `y`, `z`; the first is its
+  place), at most 8. Its lights are drawn only while a mission's fire burns within 1.5 m of it, so in no other match.
+  Bullets and the history know nothing of hearths.
+
 ## Rust implementation and ownership
 
 `client-patches/rust/patches/src/lamps.rs` and `lamps/model.rs` implement the

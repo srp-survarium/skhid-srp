@@ -42,6 +42,25 @@ pub struct Fixture { pub bounds: Bounds, pub glass: GlassLine }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Condition { Intact, Broken }
 
+/// When a part that is bound to a fixture is drawn.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Drawn {
+    /// While the fixture is in this condition. One that is switched off looks as a broken one does.
+    While(Condition),
+    /// While it is switched off and whole: the unlit glass in the place of the lit one.
+    SwitchedOff,
+}
+
+impl Drawn {
+    pub fn visibility(self, condition: Condition, is_off: bool) -> Visibility {
+        let is_drawn = match self {
+            Self::While(when) => when == if is_off { Condition::Broken } else { condition },
+            Self::SwitchedOff => is_off && condition == Condition::Intact,
+        };
+        if is_drawn { Visibility::Visible } else { Visibility::Hidden }
+    }
+}
+
 #[derive(Clone, Copy, Debug)]
 pub enum LampEvent { Hit, Restore(Condition) }
 
@@ -479,6 +498,16 @@ pub fn nearest<T>(point: WorldPoint, fixtures: impl Iterator<Item = (WorldPoint,
 mod tests {
     use super::*;
     fn point(v: [f32; 3]) -> WorldPoint { WorldPoint::parse(v).unwrap() }
+    #[test]
+    fn a_switched_off_lamp_shows_its_unlit_glass_until_it_is_broken() {
+        use Condition::{Broken, Intact};
+        let drawn = |part: Drawn| [(Intact, false), (Intact, true), (Broken, false), (Broken, true)]
+            .map(|(condition, is_off)| part.visibility(condition, is_off) == Visibility::Visible);
+        assert_eq!(drawn(Drawn::While(Intact)), [true, false, false, false], "the lit glass and the flame");
+        assert_eq!(drawn(Drawn::While(Broken)), [false, true, true, true], "what is left without glass");
+        assert_eq!(drawn(Drawn::SwitchedOff), [false, true, false, false]);
+    }
+
     #[test]
     fn a_point_names_the_nearest_fixture_within_reach_and_none_past_it() {
         let reach = Distance::parse(3.0).unwrap();

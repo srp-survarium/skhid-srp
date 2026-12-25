@@ -24,7 +24,8 @@ What the part adds:
 - the two ammo crates, moved to the depot's back room and the church's side room. They serve both
   teams (team 2);
 - the camp's fire, laid and not lit: the logs of Training Camp's first fire, without their glow. The
-  mission lights it and puts it out (patch 619): its flame and crackle, which hurt nobody;
+  mission lights it and puts it out (patch 619): its flame and crackle, which hurt nobody, and the light of
+  that first fire, which the game draws only while the mission's fire burns;
 - the wall and the door of the courier's room, seats by the fire and three lanterns (depot.py);
 - the solid bodies of the two sets that fire can hurt, the radio on the camp's lorry and the relay in the church's
   nave. The sets themselves are shown by the game, whole or wrecked (exe patch 619; pack mission-radios). The lorry's
@@ -102,6 +103,7 @@ LORRY_RADIO = 'props/electric/radio_b'
 
 FIRE = (-26.1, 22.55, -87.9)  # the depot's yard, in the corner between the wall and the fence
 TRAINING_FIRE = 'srp/campfires/cs_training_camp_00/'
+HEARTH = 'camp_fire'
 LIT_LOGS, LOGS = 'props/light/bonefire_01_on', 'props/light/bonefire_01'
 
 
@@ -213,10 +215,24 @@ def set_bodies():
     return {'collision_objects': [part for piece in pieces for part in piece.solid()]}
 
 
+def training_fire(training_camp):
+    """The flame of Training Camp's first fire, and how its pieces move to the depot's yard."""
+    flame = one([o for o in training_camp['client_objects'] if o['full_name'] == f'{TRAINING_FIRE}bonfire'], 'flame')
+    return flame, layouts.Move(flame['position'], FIRE, 0)
+
+
+def hearth(training_camp):
+    """The light of Training Camp's first fire moved, and its row in the table of hearths: a mission's match draws it
+    only while the mission's fire burns there (docs/notes/breakable_lamps.md)."""
+    _, move = training_fire(training_camp)
+    light = one([o for o in training_camp['client_objects'] if o['full_name'] == f'{TRAINING_FIRE}fire_light'], 'light')
+    moved = dict(light, position=move.place(light['position']), full_name=f'srp/mission/{HEARTH}/fire_light')
+    return moved, {'lights': {'light0': dict(zip('xyz', moved['position']))}}
+
+
 def campfire(training_camp):
     """The logs of Training Camp's first fire moved, cold: {the project's list: its new entries}."""
-    flame = one([o for o in training_camp['client_objects'] if o['full_name'] == f'{TRAINING_FIRE}bonfire'], 'flame')
-    move = layouts.Move(flame['position'], FIRE, 0)
+    flame, move = training_fire(training_camp)
 
     def cold(entry):
         """The lit logs' entry at the camp, of the unlit logs, whose solid parts have the same names."""
@@ -241,10 +257,11 @@ def at_the_depot(chemical_plant, first):
     rows = {}
     for name, place in depot.LANTERNS.items():
         lantern = depot.lantern(chemical_plant, name, place)
-        glass = one([k for k, v in enumerate(lantern.seen) if v['lib_name'] != depot.LANTERN], f'glass of {name}')
-        index = first + len(added['render_visuals']) + glass
-        rows[name] = lantern.row | {'visuals': {'intact0': {'index': index, 'state': 0}}}
-        added['render_visuals'] += lantern.seen
+        start = first + len(added['render_visuals'])
+        glass = lantern.seen.index(depot.one_glass(lantern.seen))
+        rows[name] = lantern.row | {'visuals': {'intact0': {'index': start + glass, 'state': 0}},
+                                    'unlit': {'unlit0': {'index': start + len(lantern.seen)}}}
+        added['render_visuals'] += lantern.seen + [lantern.unlit]
         added['collision_objects'] += lantern.solid
         added['client_objects'].append(lantern.flame)
     return added, rows
@@ -296,6 +313,9 @@ def mission_part(trees):
     depots, lanterns = at_the_depot(trees[CHEMICAL_PLANT], first)
     added = merged(stepped, by_list(depots), by_list(set_bodies()), start)
     added |= {('srp_lamps', 'lamps', name): row for name, row in lanterns.items()}
+    light, row = hearth(trees[TRAINING_CAMP])
+    added[('client_objects',)] = added[('client_objects',)] + [light]
+    added[('srp_lamps', 'hearths', HEARTH)] = row
     return {'drop': nested(dropped), 'add': nested(added)}
 
 
@@ -312,7 +332,8 @@ def edits(live):
             "radio on the camp's lorry (in the place of the lorry's own) and of the relay in the church's nave (pack "
             "mission-radios), a campfire laid cold in the depot's yard with boxes to sit on, the courier's room over the "
             "depot's north end shut by a wall with a door whose leaf the mission's rule turns (pack courier-door), and three "
-            "lanterns that a bullet breaks. The mission's config is "
+            "lanterns that a bullet breaks (unlit glass for one that is switched off, pack mission-lantern), and "
+            "the campfire's light, drawn only while the mission's fire burns. The mission's config is "
             f"Team Deathmatch's with that day for its map, the missions' mode {MISSION_MODE} and its names, rule "
             f"{THING_RULE} with its one battery in the place of rule {TDM_RULE}, an hour of match time and no wait "
             "for a share of its places. "

@@ -29,8 +29,8 @@ The time's rule keeps everybody waiting until a share of the match's places has 
 - **The two ammo crates** stand in the depot's south back room and in the church's side room. Their zones are
   team 2's, which serves both teams (`ffa.md`, "Resupply").
 - **A campfire** is laid in the depot's yard, not lit: the logs of Training Camp's bonfire without their glow. A
-  mission lights it and puts it out (`client_patch.md`, 3.173): a flame and a crackle, which hurt nobody. The map's
-  Training Camp light does not come with it, since nothing switches a map's light off with the flame.
+  mission lights it and puts it out (`client_patch.md`, 3.173): a flame and a crackle, which hurt nobody, and Training
+  Camp's light of that fire, a hearth of `srp_lamps`, drawn only while the fire burns.
 - **Three steel boxes to sit on by the fire,** 0.39 m high, where the yard is level: two in a row 2.5 m west of it and
   one on the mound 2.3 m south-east of it. They stop bodies and bullets.
 - **The courier's room,** over the depot's north end, is shut by a wall of plywood under the beam that crosses it, with
@@ -40,7 +40,8 @@ The time's rule keeps everybody waiting until a share of the match's places has 
 - **Three lanterns,** on the hall's workbench, behind the courier's wall and on the ground beside the way into the
   yard: the Chemical Plant's lit kerosene lantern, whole, with its row in `srp_lamps`, so a bullet breaks its glass
   and puts out its flame ([breakable lamps](breakable_lamps.md)). The flame is the lantern's light. A mission can
-  switch one off and on again (`client_patch.md`, 3.173).
+  switch one off and on again (`client_patch.md`, 3.173); its glass is then the unlit one (pack `mission-lantern`,
+  `scripts/mission-lantern/make_pack.py`).
 
 ## Changing it
 

@@ -19,14 +19,16 @@ use crate::vostok::project::{BindingError, MethodTables, Presentation, ProjectPl
                              VisualIndex, VisualTransform};
 use ::ragdoll::math::{Pose, Vec3};
 use mission_rule::SCENERY;
-use model::{bell_seed, shot_seed, Bell, BellEvent, Bodies, Bounds, BreakEffect, BulletSegment, Condition, Distance, Fixture, GlassLine, LampCount,
+use model::{bell_seed, shot_seed, Bell, BellEvent, Bodies, Bounds, BreakEffect, BulletSegment, Condition, Distance, Drawn, Fixture, GlassLine, LampCount,
             LampEvent, LampId, MAX_LAMPS, MAX_PIECES, PieceKind, RayDirection, RingEvery, Snapshot, Visibility,
             Perch, WareAxis, WareShape, WorldPoint, pane_frame};
 
 #[derive(Clone, Copy)]
 enum Binding {
-    /// Drawn while its fixture is in `visible_when` (a model, a light).
-    Part { lamp: LampId, visible_when: Condition },
+    /// A model, a light or a particle of a fixture.
+    Part { lamp: LampId, drawn: Drawn },
+    /// A light of hearth `hearth`: drawn while a mission's fire burns there.
+    Hearth { hearth: usize },
     /// A broken fixture's loose piece, `pieces[piece]`: drawn where its flight is.
     Loose { piece: usize },
 }
@@ -89,10 +91,24 @@ struct Lamps {
     state: Snapshot,
     /// The lamps that the match's mission has switched off.
     dark: Dark,
+    /// The places where a mission can light a fire that gives light, and whether one burns there now.
+    hearths: Hearths,
 }
+
+/// A fire's place in the map (its light's), and whether it is lit.
+#[derive(Clone, Copy)]
+struct Hearth { at: WorldPoint, is_lit: bool }
+
+type Hearths = BoundedVec<Hearth, MAX_HEARTHS>;
+
+/// The most hearths a project's table may have.
+const MAX_HEARTHS: usize = 8;
 
 /// The lamps that are switched off: each of them one of a mission's rows.
 type Dark = [Option<LampId>; SCENERY as usize];
+
+/// How near a mission's burning fire a hearth must be, m: the fire's point is on the ground, the light above the logs.
+const HEARTH_REACH_M: f32 = 1.5;
 
 /// How near a switched-off lamp's point the lamp of the map must be, m: a mission's point names the lamp's place, not
 /// its very glass.
@@ -100,15 +116,19 @@ const SWITCH_REACH_M: f32 = 3.0;
 
 impl Presentation<Binding> for Lamps {
     fn visibility(&self, binding: Binding) -> Visibility {
-        let (lamp, visible_when) = match binding {
-            Binding::Part { lamp, visible_when } => (lamp, visible_when),
-            Binding::Loose { piece } => (self.piece(piece).lamp, Condition::Broken),
-        };
-        // A switched-off lamp looks as a broken one does, its broken model being it without its glass; its pieces
-        // stay where they are.
-        let is_off = matches!(binding, Binding::Part { .. }) && self.dark.contains(&Some(lamp));
-        let condition = if is_off { Condition::Broken } else { self.state.condition(lamp) };
-        if condition == visible_when { Visibility::Visible } else { Visibility::Hidden }
+        match binding {
+            Binding::Part { lamp, drawn } => {
+                drawn.visibility(self.state.condition(lamp), self.dark.contains(&Some(lamp)))
+            }
+            // Switching a lamp off knocks nothing off it: its pieces stay where they are.
+            Binding::Loose { piece } => {
+                Drawn::While(Condition::Broken).visibility(self.state.condition(self.piece(piece).lamp), false)
+            }
+            Binding::Hearth { hearth } => {
+                let is_lit = self.hearths.get(hearth).is_some_and(|hearth| hearth.is_lit);
+                if is_lit { Visibility::Visible } else { Visibility::Hidden }
+            }
+        }
     }
     fn placement(&self, binding: Binding) -> Option<VisualTransform> {
         let Binding::Loose { piece } = binding else { return None };
@@ -141,6 +161,13 @@ impl Lamps {
             });
             model::nearest(point?, lamps, reach)
         });
+    }
+    /// Each hearth with a fire within [`HEARTH_REACH_M`] is lit, and every other one is not.
+    fn light_hearths(&mut self, fires: &[Option<WorldPoint>; SCENERY as usize]) {
+        let reach = Distance::parse(HEARTH_REACH_M).expect("a finite, non-negative distance");
+        for hearth in self.hearths.iter_mut() {
+            hearth.is_lit = fires.iter().flatten().any(|fire| fire.within(hearth.at, reach));
+        }
     }
     fn shoot(&mut self, segment: BulletSegment, seed: u32, shatter: impl FnMut(GlassLine, RayDirection, Look),
              knock: impl FnMut(WorldPoint, RayDirection, Look)) {
@@ -495,7 +522,15 @@ fn prepare(project: ProjectView<'_>) -> Result<Option<ProjectPlan<'_, Lamps, Bin
         for visual in row.required(c"visuals")?.entries()?.iter() {
             let visual = visual?.table()?;
             let visible_when = Condition::parse(visual.required(c"state")?.integer()?).ok_or(MetadataError::Condition)?;
-            plan.visual(VisualIndex::from(visual.required(c"index")?.integer()?), Binding::Part { lamp, visible_when })?;
+            let binding = Binding::Part { lamp, drawn: Drawn::While(visible_when) };
+            plan.visual(VisualIndex::from(visual.required(c"index")?.integer()?), binding)?;
+        }
+        // The unlit glass of a lamp that a mission can switch off: few fixtures have one.
+        if let Some(unlit) = row.get(c"unlit")? {
+            for visual in unlit.entries()?.iter() {
+                let index = VisualIndex::from(visual?.table()?.required(c"index")?.integer()?);
+                plan.visual(index, Binding::Part { lamp, drawn: Drawn::SwitchedOff })?;
+            }
         }
         // A piece that comes off when the fixture breaks (a skeleton's cap, a
         // bottle's shards, a whole tin can): a visual of its own, drawn while
@@ -518,21 +553,21 @@ fn prepare(project: ProjectView<'_>) -> Result<Option<ProjectPlan<'_, Lamps, Bin
         }
         for light in row.required(c"lights")?.entries()?.iter() {
             let position = position(&light?.table()?, [c"x", c"y", c"z"])?;
-            plan.light_at(position, Binding::Part { lamp, visible_when: Condition::Intact })?;
+            plan.light_at(position, Binding::Part { lamp, drawn: Drawn::While(Condition::Intact) })?;
         }
         // A glow that is an ambient light (an alarm lamp's): few fixtures
         // have one, the others' rows have no table.
         if let Some(lights) = row.get(c"ambient_lights")? {
             for light in lights.entries()?.iter() {
                 let position = position(&light?.table()?, [c"x", c"y", c"z"])?;
-                plan.ambient_light_at(position, Binding::Part { lamp, visible_when: Condition::Intact })?;
+                plan.ambient_light_at(position, Binding::Part { lamp, drawn: Drawn::While(Condition::Intact) })?;
             }
         }
         // A kerosene lamp's flame, a particle: the same, in a table of its own.
         if let Some(particles) = row.get(c"particles")? {
             for particle in particles.entries()?.iter() {
                 let position = position(&particle?.table()?, [c"x", c"y", c"z"])?;
-                plan.particle_at(position, Binding::Part { lamp, visible_when: Condition::Intact })?;
+                plan.particle_at(position, Binding::Part { lamp, drawn: Drawn::While(Condition::Intact) })?;
             }
         }
         // The room's environment probe a lamp's light is baked into is drawn
@@ -541,13 +576,29 @@ fn prepare(project: ProjectView<'_>) -> Result<Option<ProjectPlan<'_, Lamps, Bin
         for (table, visible_when) in [(c"probes", Condition::Intact), (c"stand_ins", Condition::Broken)] {
             if let Some(probes) = row.get(table)? {
                 for probe in probes.entries()?.iter() {
-                    plan.probe_at(position(&probe?.table()?, [c"x", c"y", c"z"])?, Binding::Part { lamp, visible_when })?;
+                    let binding = Binding::Part { lamp, drawn: Drawn::While(visible_when) };
+                    plan.probe_at(position(&probe?.table()?, [c"x", c"y", c"z"])?, binding)?;
                 }
             }
         }
     }
+    // The lights of the fires that a mission lights and puts out: each hearth's place is its first light's.
+    let mut hearths = Hearths::new();
+    if let Some(table) = spec.get(c"hearths")? {
+        for hearth in table.entries()?.iter() {
+            let number = hearths.len();
+            let mut at = None;
+            for light in hearth?.table()?.required(c"lights")?.entries()?.iter() {
+                let position = position(&light?.table()?, [c"x", c"y", c"z"])?;
+                at.get_or_insert(position);
+                plan.light_at(position, Binding::Hearth { hearth: number })?;
+            }
+            let at = at.ok_or(MetadataError::Count)?;
+            hearths.push(Hearth { at, is_lit: false }).map_err(|_| MetadataError::Count)?;
+        }
+    }
     Ok(Some(plan.with_data(Lamps { rows: table, pieces, bodies: Bodies::new(), clock: FrameClock::UNSTARTED, now: 0.0,
-                                   state: Snapshot::intact(count), dark: [None; SCENERY as usize] })))
+                                   state: Snapshot::intact(count), dark: [None; SCENERY as usize], hearths })))
 }
 
 pub fn on_bind(ctx: &mut Context<'_>) -> Flow<NoExit> {
@@ -575,7 +626,11 @@ pub fn on_present(ctx: &mut Context<'_>) -> Flow<NoExit> {
         if let Some(rings) = rings { play_rings(thread, &world, &rings); }
         // the mission's lock is taken and left before the registry's
         let off = crate::mission_scenery::lamps_off(thread);
-        PROJECT.with_physics(thread, project, |lamps| lamps.switch_off(&off));
+        let fires = crate::mission_scenery::fires_on(thread);
+        PROJECT.with_physics(thread, project, |lamps| {
+            lamps.switch_off(&off);
+            lamps.light_hearths(&fires);
+        });
     }
     PROJECT.present(ctx);
     Flow::Continue

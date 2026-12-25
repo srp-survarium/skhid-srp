@@ -7599,10 +7599,15 @@ PROVEN in the code, run under Unicorn (`check_mission_scenery_026g.py`). Not see
   which is thrown once and lasts 29 s: it is played again every 14.5 s, two particle systems of a row in turn, so the
   next cloud is whole before the last thins. Turned off, both are removed at once, the puffs with them. A fire hurts
   nobody and a smoke is only seen here: the match server tells its bots' eyes of the cloud.
+- **A wisp over a destroyed set.** A relay or radio row in its second state has the map's exhaust smoke
+  `fx/environment/disel_smoke` over the wreck, half the set's height up. The picture only: the bots are not told of it.
+- **The camp fire's light** is a hearth of the map's lamp table (docs/notes/breakable_lamps.md): drawn while a fire row
+  that is on stands within 1.5 m of it (`lamps.rs`), in no match otherwise.
 - **Lamps** are the map's own breakable lamps. A row of the lamp kind that is turned off darkens the lamp whose glass is
   nearest to the row's point, within 3 m: it is drawn as a broken one (`lamps.rs`), without the break, and comes back
   whole when the row is turned again. A lamp that a bullet broke stays broken. The lit glass of the game's kerosene
-  lantern is a model of its own and there is no unlit one, so a switched-off lantern shows its frame without glass.
+  lantern is a model of its own, so a lantern that a mission can switch off has a second glass in the map, without the
+  glow (pack `mission-lantern`), drawn while it is off and whole (the row's `unlit`).
 - **Specks over a thing.** A thing that the players are told of (`shown=exact` or `area`) has a row more, of a kind
   with nothing to it but light: `fx/mission/find_glow` (pack `mission-glow`, a soft yellow copy of the lying
   artefact's idle particle, `scripts/mission-glow/make_pack.py`), 0.1 m over the thing's foot. The
