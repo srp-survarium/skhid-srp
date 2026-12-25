@@ -284,6 +284,13 @@ class Rudnya(unittest.TestCase):
         for light in lights:
             self.assertLess(math.dist(light['position'], m.FIRE), 1, 'over the logs')
 
+    def test_the_days_environment_has_the_moons_and_the_stars_textures_for_a_missions_night(self):
+        dropped = [o for o in self.part('drop')['client_objects'] if o['full_name'] == m.ENVIRONMENT]
+        self.assertEqual(len(dropped), 1)
+        environment = [o for o in self.added()['client_objects'] if o['full_name'] == m.ENVIRONMENT]
+        self.assertEqual(len(environment), 1)
+        self.assertEqual({key: environment[0]['properties'][key] for key in m.NIGHT_SKY}, m.NIGHT_SKY)
+
     def test_who_sits_by_the_fire_is_near_it_and_does_not_burn(self):
         for seat in depot.seats():
             self.assertTrue(1.5 < math.dist(seat.position, m.FIRE) < 3, seat)
