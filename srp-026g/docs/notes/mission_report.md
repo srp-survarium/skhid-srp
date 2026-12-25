@@ -42,7 +42,7 @@ at a part's end.
 
 | Tag | Part | Fields |
 |---|---|---|
-| 1 | head | string: the mission's title; string: the map, by its folder's name (`level_01`, worded by the movie); u8 difficulty (0 easy, 1 normal, 2 hard); u8 why the mission was lost (0 nothing to say, 1 time is out, 4 the mission's words); string: the words with 4 |
+| 1 | head | string: the mission's title; string: the map, by its folder's name (`level_01`, worded by the movie); u8 difficulty (0 easy, 1 normal, 2 hard); u8 why the mission was lost (0 nothing to say, 1 time is out, 2 nobody left standing, 4 the mission's words); string: the words with 4 |
 | 2 | time | u32 seconds played; u8 restarts used; u8 restarts allowed |
 | 3 | tasks | u8 count, 0 to 32, in the mission's order; then each task as below |
 | 4 | stashes | u8 found; u8 total. Left out while a mission has none |
@@ -62,5 +62,6 @@ string  with 3: their shown name; with 4: the words; else empty
 
 The reasons 1 to 3 are worded by the movie (`st_srp_*`), 4 is the mission's own text.
 
-A message is at most 16 KiB. What fits on the screen is the movie's matter: the server sends every task and folds
+A message is at most 20 KiB, more than the longest the writer makes. A reason number a reader does not know is
+read as nothing to say. What fits on the screen is the movie's matter: the server sends every task and folds
 nothing.
