@@ -55,10 +55,6 @@ impl Window {
         !self.held.is_empty()
     }
 
-    pub(super) fn holds_place(&self, index: usize) -> bool {
-        self.held.iter().any(|held| held.index == index)
-    }
-
     fn take(&mut self, index: usize) -> Option<Held> {
         let at = self.held.iter().position(|held| held.index == index)?;
         Some(self.held.remove(at))
