@@ -42,6 +42,7 @@ def in_the_world(across, up, along):
 LANTERNS = {
     'lantern_hall': (-38.15, 23.28, -95.5),  # on the hall's workbench, at the end away from the case
     'lantern_courier': in_the_world(-7.3, UPPER_FLOOR, WALL + 1.3),  # behind the wall, clear of the way in
+    'lantern_gate': (-23.2, 22.54, -76.4),  # on the ground by the broken fence, beside the way into the yard
 }
 
 

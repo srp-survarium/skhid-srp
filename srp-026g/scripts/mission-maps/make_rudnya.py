@@ -23,9 +23,9 @@ What the part adds:
   where Batteries has only a drop down;
 - the two ammo crates, moved to the depot's back room and the church's side room. They serve both
   teams (team 2);
-- the camp's fire, made as Training Camp's: the bonfire, its flame, sound and light, and the zone
-  that burns whoever stands in it;
-- the wall and the door of the courier's room, seats by the fire and two lanterns (depot.py).
+- the camp's fire, laid and not lit: the logs of Training Camp's first fire, without their glow. The
+  mission lights it and puts it out (patch 619): its flame and crackle, which hurt nobody;
+- the wall and the door of the courier's room, seats by the fire and three lanterns (depot.py).
 
 The config is Team Deathmatch's with Batteries' day for its map, the missions' mode and its names, and in the place of Team
 Deathmatch's rule, for a mission ends by its own verdict, the rule that makes the one battery a mission carries.
@@ -91,9 +91,7 @@ UPRIGHT = 'logic/vip/team1/resupply'
 
 FIRE = (-26.1, 22.55, -87.9)  # the depot's yard, in the corner between the wall and the fence
 TRAINING_FIRE = 'srp/campfires/cs_training_camp_00/'
-BONFIRE = 'props/light/bonefire_01_on'
-FIRE_NAME = 'srp/mission/campfire/'
-FIRE_ZONE = ('logic/fire_damage/fire_collision', 'logic/fire_damage/fire_damage_zone')
+LIT_LOGS, LOGS = 'props/light/bonefire_01_on', 'props/light/bonefire_01'
 
 
 def model_files(model):
@@ -188,28 +186,20 @@ def crates(batteries):
 
 
 def campfire(training_camp):
-    """The fire's pieces, Training Camp's first fire moved: {the project's list: its new entries}."""
-    objects = {o['full_name']: o for o in training_camp['client_objects']}
-    flame = objects[f'{TRAINING_FIRE}bonfire']
-    shape, zone = (objects[name] for name in FIRE_ZONE)
-    # Training Camp's shape has a ball for each of its fires, the first at its own place.
-    shape = dict(shape, meshes=shape['meshes'][:1])
+    """The logs of Training Camp's first fire moved, cold: {the project's list: its new entries}."""
+    flame = one([o for o in training_camp['client_objects'] if o['full_name'] == f'{TRAINING_FIRE}bonfire'], 'flame')
     move = layouts.Move(flame['position'], FIRE, 0)
 
-    def at_the_camp(entry, name=None):
-        named = {'name': name, 'full_name': FIRE_NAME + name} if name else {}
-        return dict(entry, position=move.place(entry['position']), **named)
+    def cold(entry):
+        """The lit logs' entry at the camp, of the unlit logs, whose solid parts have the same names."""
+        names = {key: entry[key].replace(LIT_LOGS, LOGS) for key in ('lib_name', 'visual_name') if key in entry}
+        return dict(entry, position=move.place(entry['position']), **names)
 
     return {
-        'render_visuals': [at_the_camp(v) for v in training_camp['render_visuals']
-                           if v['lib_name'] == BONFIRE and v['position'] == flame['position']],
-        'collision_objects': [at_the_camp(c) for c in training_camp['collision_objects']
-                              if c['lib_name'].startswith(model_files(BONFIRE)) and c['position'] == flame['position']],
-        'client_objects': [
-            *(at_the_camp(o, o['name']) for name, o in objects.items() if name.startswith(TRAINING_FIRE)),
-            at_the_camp(shape, 'fire_collision'),
-            dict(at_the_camp(zone, 'fire_damage_zone'), collision_geometries=[{'name': f'{FIRE_NAME}fire_collision'}]),
-        ],
+        'render_visuals': [cold(v) for v in training_camp['render_visuals']
+                           if v['lib_name'] == LIT_LOGS and v['position'] == flame['position']],
+        'collision_objects': [cold(c) for c in training_camp['collision_objects']
+                              if c['lib_name'].startswith(model_files(LIT_LOGS)) and c['position'] == flame['position']],
     }
 
 
