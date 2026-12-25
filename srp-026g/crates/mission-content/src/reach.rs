@@ -206,13 +206,13 @@ fn need(word: &str, key: Option<&str>) -> Option<Need> {
         ) => Some(Need::Stay),
         ("respawn-group", "")
         | (
-            "entry" | "thing" | "trap" | "door" | "call-help" | "mark" | "on" | "remark",
+            "entry" | "trap" | "door" | "call-help" | "mark" | "on" | "remark",
             "at",
         )
         | ("thing", "deliver")
         | ("wave" | "pressure", "from")
         | ("go" | "lead" | "flee" | "carry" | "then" | "walk" | "sneak", "to") => Some(Need::Stand),
-        ("crate" | "target" | "use", "at") => Some(Need::Use),
+        ("crate" | "target" | "thing" | "use", "at") => Some(Need::Use),
         ("on" | "remark", "use") => Some(Need::Touch),
         (
             "area" | "effect" | "text" | "marker" | "unmark" | "sound" | "blast" | "gesture"

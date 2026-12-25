@@ -85,6 +85,11 @@ impl InPlay {
         }
     }
 
+    /// [`Run::stashes`].
+    pub fn stashes(&self) -> impl Iterator<Item = (&Name, bool)> {
+        self.run.stashes()
+    }
+
     /// [`Run::has_radio`].
     pub fn has_radio(&self, site: &Name) -> bool {
         self.run.has_radio(site)
@@ -136,7 +141,9 @@ impl InPlay {
     fn due(&mut self, round: Round, scene: &Scene) -> Due {
         let offered = offered(&scene.sight, &self.run, scene.world);
         let moment = moment(&self.run, scene, &offered);
-        let told = self.teller.round(&round.deeds, moment);
+        // Before the story's deeds: a hint of the same round takes its place.
+        let mut told = if round.found_a_stash { self.teller.finds_a_stash(moment) } else { Vec::new() };
+        told.extend(self.teller.round(&round.deeds, moment));
         Due {
             deeds: round.deeds,
             told,

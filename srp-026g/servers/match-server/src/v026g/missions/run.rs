@@ -38,7 +38,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use mission::condition::Condition;
-use mission::{Drawn, Name};
+use mission::{Drawn, Name, Spot};
 
 use conditions::{Asked, has_radio};
 use round::Playing;
@@ -47,6 +47,8 @@ use round::Playing;
 pub struct Run {
     mission: Arc<Drawn>,
     state: State,
+    /// Every stash of the mission as something to use, in the order of their names.
+    stashes: Vec<Spot>,
 }
 
 /// The mission has no stage to begin in.
@@ -64,6 +66,7 @@ impl Run {
             stage: first.clone(),
             facts: facts.map(|fact| (fact.name.clone(), fact.start)).collect(),
             tasks: tasks.map(|task| (task.clone(), Task::Hidden)).collect(),
+            found: BTreeSet::new(),
             end: None,
             cut_radios: BTreeSet::new(),
             clocks: BTreeMap::new(),
@@ -71,7 +74,8 @@ impl Run {
             fired: BTreeMap::new(),
             held: BTreeSet::new(),
         };
-        let mut run = Run { mission, state };
+        let stashes = mission.stashes.keys().cloned().map(Spot::Thing).collect();
+        let mut run = Run { mission, state, stashes };
         let round = run.playing(world).begin(&first);
         Ok((run, round))
     }
@@ -87,6 +91,11 @@ impl Run {
 
     pub fn state(&self) -> &State {
         &self.state
+    }
+
+    /// Each stash of the mission, in the order of their names, and whether the squad has found it.
+    pub fn stashes(&self) -> impl Iterator<Item = (&Name, bool)> {
+        self.mission.stashes.keys().map(|stash| (stash, self.state.found.contains(stash)))
     }
 
     /// Takes the story back to what it once remembered ([`Run::state`]).

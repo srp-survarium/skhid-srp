@@ -1,4 +1,5 @@
-use mission::Name;
+use mission::{Name, Seconds};
+use mission::things::Stash;
 
 use crate::files::tests::{compiled, files};
 
@@ -35,4 +36,22 @@ fn a_trap_has_its_places_and_the_sides_that_it_spares() {
     }
     let told = "first/things.kdl:2: 'trap told=' cannot be compiled yet: nothing plays it";
     assert_eq!(traps("told=\"baker\""), Err(vec![told.to_owned()]));
+}
+
+#[test]
+fn a_stash_has_its_places_and_the_time_of_its_search_and_nothing_else_yet() {
+    let stashes = |line: &str| {
+        let mut texts = files();
+        texts.insert("first/things.kdl".to_owned(), format!("format 1\n{line}\n"));
+        let stage = "format 1\nstage crossing {\n    on enter=bridge_end {\n        win\n    }\n}\n";
+        texts.insert("first/stages/crossing.kdl".to_owned(), stage.to_owned());
+        compiled(&texts, super::stashes)
+    };
+    let name = |word| Name::new(word).unwrap();
+    let read = stashes("thing sack stash at=\"tree_1 bridge\"").unwrap();
+    assert_eq!(read[&name("sack")], Stash { at: ["tree_1", "bridge"].map(name).to_vec(), seconds: Seconds(3.0) });
+    assert_eq!(stashes("thing sack stash at=\"bridge\" seconds=5").unwrap()[&name("sack")].seconds, Seconds(5.0));
+    let not_yet = |form: &str| vec![format!("first/things.kdl:2: '{form}' cannot be compiled yet: nothing plays it")];
+    assert_eq!(stashes("thing sack stash at=\"bridge\" copies=2").map(|_| ()), Err(not_yet("thing copies=")));
+    assert_eq!(stashes("thing sack key at=\"bridge\" title=\"A key\"").map(|_| ()), Err(not_yet("thing")));
 }

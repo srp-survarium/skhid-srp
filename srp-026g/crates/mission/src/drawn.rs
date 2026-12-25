@@ -33,7 +33,14 @@ impl ForMatch {
             Some((variant.name.clone(), option.name.clone()))
         });
         let options = options.collect();
-        Drawn::of(self, options)
+        let mut drawn = Drawn::of(self, options);
+        // After the variants, so that a mission's stashes change nothing of what else a match draws.
+        for stash in drawn.mission.stashes.values_mut() {
+            let points = i64::try_from(stash.at.len()).expect("a line holds a short list");
+            let at = usize::try_from(below(points)).expect("a number from 0 up to the one asked with");
+            stash.at = vec![stash.at.swap_remove(at)];
+        }
+        drawn
     }
 
     /// The mission with these options drawn, by their variants.

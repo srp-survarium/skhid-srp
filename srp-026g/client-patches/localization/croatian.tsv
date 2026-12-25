@@ -4504,6 +4504,8 @@ st_srp_hud_radio	Radio
 st_srp_hud_renaissance_faction	Vojska preporoda
 st_srp_hud_scavengers_faction	Skupljači
 st_srp_hud_seconds	s
+st_srp_hud_stash_found	Pronađeno skrovište: %1$s od %2$s
+st_srp_hud_stash_search	Pretraži skrovište
 st_srp_hud_talk_choose	odaberi
 st_srp_hud_talk_move	red
 st_srp_hud_talk_next	dalje

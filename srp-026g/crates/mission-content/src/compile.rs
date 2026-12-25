@@ -32,6 +32,7 @@ pub fn compile(sources: &Sources, game: &dyn GameData) -> Result<Mission, Vec<Fi
         map: map::read(&mut definitions),
         cast: cast::read(&mut definitions),
         traps: things::traps(&mut definitions),
+        stashes: things::stashes(&mut definitions),
         objectives: story::objectives(&mut definitions),
         stages: story::stages(&mut definitions),
         talks: talk::read(&mut definitions),

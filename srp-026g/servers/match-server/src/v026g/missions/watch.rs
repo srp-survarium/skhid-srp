@@ -146,7 +146,7 @@ impl Watch {
             }));
             let looks_at = player
                 .eye
-                .looks_at(spots(&uses, &friends), sight, map);
+                .looks_at(spots(&uses, &friends), sight, run.mission());
             let (hold, used) = before.goes_on(&player.presses, looks_at, sight.at, &uses);
             happened.extend(used);
             if let Some((friend, word)) = looks_at.and_then(|spot| word_at(spot, sight, &friends))
@@ -254,8 +254,7 @@ pub fn offered<'a>(sight: &Sight, run: &'a Run, world: &dyn World) -> BTreeMap<u
     let uses = run.uses(sight.at, world);
     let friends = friends(sight, &uses);
     let before = |player: &Player| {
-        let map = &run.mission().map;
-        let spot = player.eye.looks_at(spots(&uses, &friends), sight, map)?;
+        let spot = player.eye.looks_at(spots(&uses, &friends), sight, run.mission())?;
         if let Some(&one) = uses.iter().find(|one| one.spot == spot) {
             return Some(Offer::Use(one));
         }

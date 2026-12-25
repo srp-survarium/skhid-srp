@@ -30,6 +30,8 @@ pub enum UseSlip {
     AtRemark(&'static str),
     /// A rule on a crate says this. The use key there is the game's, and the rule only watches it.
     AtCrate(&'static str),
+    /// A stash is searched by its own prompt, and a rule waits for what comes of it.
+    AtStash { thing: Name },
 }
 
 pub(super) fn faults(sources: &Sources) -> Vec<FileFault> {
@@ -39,6 +41,7 @@ pub(super) fn faults(sources: &Sources) -> Vec<FileFault> {
         for event in uses(&lines, "on") {
             let slips = match spot(sources, file, event) {
                 Spot::Crate(_) => at_crate(event),
+                Spot::Thing(thing) if is_stash(sources, &thing) => vec![UseSlip::AtStash { thing }],
                 spot => [
                     no_prompt(&spot, event),
                     no_pin(sources, file, event),
@@ -76,6 +79,10 @@ fn spot(sources: &Sources, file: &File, event: Given) -> Spot {
         .seen_from(file)
         .read(event.kind("use"), word.as_str());
     spot.unwrap_or_else(|why| panic!("a name that was looked up: {why}"))
+}
+
+fn is_stash(sources: &Sources, thing: &Name) -> bool {
+    sources.thing(thing).one::<ThingKind>("kind") == ThingKind::Stash
 }
 
 /// The use key at a crate is the game's resupply: it takes no words and no hold of the mission's.
@@ -152,6 +159,10 @@ impl fmt::Display for UseSlip {
             UseSlip::AtRemark(key) => write!(
                 f,
                 "{key}= at a remark: it only listens, and the rule that offers the use says it"
+            ),
+            UseSlip::AtStash { thing } => write!(
+                f,
+                "use={thing}: a stash is searched by its own prompt; a rule waits for it with on found={thing}"
             ),
             UseSlip::AtCrate(key) => write!(
                 f,

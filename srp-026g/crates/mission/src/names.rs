@@ -211,6 +211,7 @@ impl Mission {
             map,
             cast,
             traps,
+            stashes,
             objectives,
             stages,
             talks,
@@ -262,6 +263,8 @@ impl Mission {
             (NameKind::Site, keys(&map.sites)),
             (NameKind::Stage, keys(stages)),
             (NameKind::Talk, keys(talks)),
+            // Of the things a mission can have, stashes are compiled.
+            (NameKind::Thing, keys(stashes)),
             (NameKind::Topic, topics.collect()),
             (NameKind::Trap, keys(traps)),
             (
@@ -286,6 +289,7 @@ impl Asks for Mission {
             map,
             cast,
             traps,
+            stashes,
             objectives,
             stages,
             talks,
@@ -297,6 +301,7 @@ impl Asks for Mission {
         map.asks(each);
         cast.asks(each);
         traps.asks(each);
+        stashes.asks(each);
         objectives.asks(each);
         stages.asks(each);
         talks.asks(each);

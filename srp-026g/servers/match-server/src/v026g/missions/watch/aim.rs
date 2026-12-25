@@ -2,7 +2,7 @@
 
 use mission::hand::{NEAR_M, REACH_M, clear_to};
 use mission::map::Position;
-use mission::{Map, Spot};
+use mission::{Mission, Name, Spot};
 
 use super::Sight;
 
@@ -24,10 +24,10 @@ impl Eye {
         &self,
         spots: impl Iterator<Item = &'a Spot>,
         sight: &Sight,
-        map: &Map,
+        mission: &Mission,
     ) -> Option<&'a Spot> {
         let places = spots.flat_map(|spot| {
-            let places = places_of(spot, sight, map).into_iter();
+            let places = places_of(spot, sight, mission).into_iter();
             places.map(move |place| (self.passes(place.at), place.clear_to, spot))
         });
         let near = places.filter(|(distance, clear_to, _)| {
@@ -54,12 +54,13 @@ struct Place {
 }
 
 /// Where the spot is. A character who has no body is nowhere.
-fn places_of(spot: &Spot, sight: &Sight, map: &Map) -> Vec<Place> {
+fn places_of(spot: &Spot, sight: &Sight, mission: &Mission) -> Vec<Place> {
+    let lies_at = |point: &Name| {
+        let at = mission.map.points[point].position;
+        vec![Place { at, clear_to: clear_to(at) }]
+    };
     match spot {
-        Spot::Point(name) => {
-            let at = map.points[name].position;
-            vec![Place { at, clear_to: clear_to(at) }]
-        }
+        Spot::Point(name) => lies_at(name),
         Spot::Character(name) => {
             let feet = sight.characters.get(name);
             let part = |feet: Position, height| {
@@ -69,8 +70,10 @@ fn places_of(spot: &Spot, sight: &Sight, map: &Map) -> Vec<Place> {
             let parts = feet.map(|feet| PARTS.map(|height| part(*feet, height)));
             parts.into_iter().flatten().collect()
         }
-        // At an ammo crate the use key is the game's own: it fills up ammunition. No compiled mission has a thing yet.
-        Spot::Crate(_) | Spot::Thing(_) => Vec::new(),
+        // At an ammo crate the use key is the game's own: it fills up ammunition.
+        Spot::Crate(_) => Vec::new(),
+        // Of the things a compiled mission has stashes.
+        Spot::Thing(name) => lies_at(mission.stashes[name].place()),
     }
 }
 

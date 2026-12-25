@@ -287,6 +287,8 @@ impl World for Look<'_> {
             }
             // Nothing is played to its end yet, and what else happens does not last.
             Happening::Done(_) | Happening::Use { .. } | Happening::Seen(_) | Happening::Human(_) => false,
+            // The story knows what has been found, and asks nobody.
+            Happening::Found(_) => false,
         }
     }
 }

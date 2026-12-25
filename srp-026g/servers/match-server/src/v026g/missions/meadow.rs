@@ -94,6 +94,8 @@ pub struct Bell<'a> {
     pub tasks: &'a str,
     pub stages: &'a [(&'a str, &'a str)],
     pub talk: Option<(&'a str, &'a str)>,
+    /// Lines of the mission's things.
+    pub things: &'a str,
 }
 
 impl Bell<'_> {
@@ -107,6 +109,9 @@ impl Bell<'_> {
         }
         write("bell/mission.kdl", &self.head());
         write("bell/objectives.kdl", self.tasks);
+        if !self.things.is_empty() {
+            write("bell/things.kdl", self.things);
+        }
         for (name, lines) in self.stages {
             let stage = format!("stage {name} {{{lines}\n}}");
             write(&format!("bell/stages/{name}.kdl"), &stage);
@@ -192,6 +197,7 @@ impl World for Meadow {
             Happening::Done(played) => self.ended.contains(played),
             Happening::Arrived { .. } => false,
             Happening::Use { .. } | Happening::Seen(_) | Happening::Human(_) => panic!("{happening:?} does not last"),
+            Happening::Found(_) => panic!("{happening:?} is the story's to know"),
         }
     }
 }

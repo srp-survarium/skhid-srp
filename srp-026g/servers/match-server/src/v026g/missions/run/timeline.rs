@@ -35,6 +35,8 @@ pub enum Noted {
         task: Task,
     },
     RadioCut(Name),
+    /// This stash has been found.
+    Found(Name),
     End(End),
 }
 
@@ -80,6 +82,7 @@ impl fmt::Display for Noted {
                 write!(f, "    {objective} {task}")
             }
             Noted::RadioCut(site) => write!(f, "    the radio of {site} is dead"),
+            Noted::Found(stash) => write!(f, "    stash {stash} found"),
             Noted::End(End::Won) => f.write_str("won"),
             Noted::End(End::Lost(Loss::TimeLimit)) => f.write_str("lost: the time limit"),
             Noted::End(End::Lost(Loss::Told(why))) => write!(f, "lost: {}", why.written()),

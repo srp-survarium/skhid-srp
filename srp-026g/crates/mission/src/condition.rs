@@ -105,6 +105,8 @@ pub enum Reading {
     Humans,
     HumansStanding,
     HumansDown,
+    /// How many stashes the squad has found.
+    Stashes,
     HumansIn(Name),
     /// In per cent.
     Health(Name),
@@ -212,7 +214,7 @@ impl Asks for Reading {
             Reading::Asked(topic) => each(NameKind::Topic, topic),
             Reading::Radio(site) => each(NameKind::Site, site),
             Reading::Lives(target) => each(NameKind::Target, target),
-            Reading::Humans | Reading::HumansStanding | Reading::HumansDown => {}
+            Reading::Humans | Reading::HumansStanding | Reading::HumansDown | Reading::Stashes => {}
         }
     }
 }
