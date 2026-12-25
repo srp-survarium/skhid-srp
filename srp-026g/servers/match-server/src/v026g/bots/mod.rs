@@ -890,6 +890,7 @@ impl Bots {
         });
         self.friends_join_the_fight(&view);
         self.friends_take_their_ease(&view);
+        self.men_take_their_poses(&view);
         self.the_bells_are_heard();
         self.guides_look_ahead(&view);
         let mut rays = RayBudget::new(self.sides.match_wide().think.rays_per_poll);

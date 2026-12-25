@@ -1,11 +1,14 @@
 //! A man at his post: he goes to it, stands there, and looks at one thing after another. Which post he has is given to him
 //! ([`Post`], `Bots::give_duty`), and as long as he has one he is offered nothing that he would rather do.
 
+use mission::words::Base;
+
 use super::duty::Duty;
 use super::look_into::far_towards;
 use super::{Candidate, Ctx, Family, Has, Intent, Look, Pace, Play, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Vec3};
 use crate::v026g::bots::alert::Bearing;
 use crate::v026g::bots::know::is_at;
+use crate::v026g::bots::tuning::Tuning;
 
 /// A place to stand, and what there is to see from it.
 #[derive(Clone, Debug, PartialEq)]
@@ -13,6 +16,15 @@ pub(crate) struct Post {
     pub(crate) at: Vec3,
     /// The things he looks at by turns, each its place on the ground. None: he looks about.
     pub(crate) looks: Vec<Vec3>,
+    /// The stance of the pose in which he stays there while nothing is wrong. None: he has no pose, and only stands.
+    pub(crate) pose: Option<Base>,
+}
+
+impl Post {
+    /// Whether whoever stands at `feet` is at it.
+    pub(in super::super) fn is_there(&self, feet: Vec3, tuning: &Tuning) -> bool {
+        is_at(feet, self.at, tuning.number(n::AT_M))
+    }
 }
 
 super::num::numbers! { Sentry {
@@ -123,10 +135,12 @@ pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rn
     let Some(post) = given(cx).filter(|post| target == TargetRef::Point(post.at)) else {
         return Step::Done("the post is his no more");
     };
-    if !is_at(cx.me.feet, post.at, cx.num(n::AT_M)) {
+    if !post.is_there(cx.me.feet, cx.tuning) {
         return Step::Continue(Intent::to(post.at, Pace::Walk).within(cx.num(n::AT_M)));
     }
-    Step::Continue(Intent::stay().looking(state.rests_on(&post.looks, cx)))
+    let stays = Intent::stay().looking(state.rests_on(&post.looks, cx));
+    let crouches = post.pose == Some(Base::Crouch) && cx.bot.at_peace;
+    Step::Continue(if crouches { stays.crouched() } else { stays })
 }
 
 #[cfg(test)]
@@ -146,7 +160,7 @@ mod tests {
     fn field(looks: &[Vec3]) -> Scenario {
         let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
         s.bot(0, 0, Vec3::new(10.0, 0.0, 30.0));
-        s.duty = Some(Duty::Post(Post { at: POST, looks: looks.to_vec() }));
+        s.duty = Some(Duty::Post(Post { at: POST, looks: looks.to_vec(), pose: None }));
         s
     }
 
@@ -194,12 +208,28 @@ mod tests {
         assert!((7..=20).contains(&about.len()) && about.iter().all(|look| matches!(look, Look::At(_))), "a minute: {about:?}");
     }
 
+    #[test]
+    fn at_his_post_he_crouches_in_a_crouched_pose_only_while_nothing_worries_him() {
+        let crouches = |pose, at_peace| {
+            let mut s = field(&[GATE]);
+            s.duty = Some(Duty::Post(Post { at: POST, looks: vec![GATE], pose }));
+            s.at_peace = at_peace;
+            s.view.places[0].feet = POST;
+            let steps = s.run(0, PlayKind::Sentry, TargetRef::Point(POST), 10, 100, 1.5);
+            let Some(Step::Continue(intent)) = steps.last() else { panic!("{steps:?}") };
+            intent.crouch
+        };
+        assert!(crouches(Some(Base::Crouch), true));
+        assert!(!crouches(Some(Base::Crouch), false), "a trouble has come");
+        assert!(!crouches(Some(Base::Stand), true) && !crouches(None, true));
+    }
+
     /// The post is a storey above him: he is as near to it across the ground as whoever stands there.
     #[test]
     fn right_under_his_post_he_is_not_there_and_goes_up() {
         let upstairs = POST + Vec3::new(0.0, 3.0, 0.0);
         let mut s = field(&[GATE]);
-        s.duty = Some(Duty::Post(Post { at: upstairs, looks: vec![GATE] }));
+        s.duty = Some(Duty::Post(Post { at: upstairs, looks: vec![GATE], pose: None }));
         let mut goes_from = |feet| {
             s.view.places[0].feet = feet;
             match s.run(0, PlayKind::Sentry, TargetRef::Point(upstairs), 1, 100, 0.0)[..] {
