@@ -44,6 +44,14 @@ pub(crate) fn side_of(cast: &Cast, name: &Name) -> Side {
     Side::of_party(mission_rule::Side::new(cast.side_number(name)).expect("a mission has no more sides than its rule"))
 }
 
+/// Where the mission's traps lie that spare a side, each once with every such side.
+pub(crate) fn traps_that_spare(mission: &Mission) -> impl Iterator<Item = (Side, Vec3)> {
+    mission.traps.values().flat_map(move |trap| {
+        let spared = trap.spares.iter().map(|side| side_of(&mission.cast, side));
+        spared.flat_map(move |side| trap.at.iter().map(move |point| (side, at(&mission.map, point))))
+    })
+}
+
 /// Every group of which somebody is in the match, now or later.
 pub(crate) fn groups(cast: &Cast) -> BTreeSet<&Name> {
     cast.men().into_iter().map(|man| man.group).collect()

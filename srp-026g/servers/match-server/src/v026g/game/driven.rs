@@ -479,6 +479,9 @@ impl Walkers {
                 for (scope, at) in missions::bots::bells(mission) {
                     walkers.bots.hang_the_bell(scope, at);
                 }
+                for (side, at) in missions::bots::traps_that_spare(mission) {
+                    walkers.bots.trap_spares(side, at);
+                }
             }
             walkers.bots.set_weapons(weapons);
             walkers.bots.set_enemy_shots(enemy_shots);
