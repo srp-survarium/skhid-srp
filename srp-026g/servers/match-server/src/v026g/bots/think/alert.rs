@@ -5,6 +5,7 @@
 mod bullets;
 mod did;
 mod fallen;
+mod late_word;
 mod shouts;
 
 pub(crate) use bullets::passes_close;
@@ -64,6 +65,8 @@ pub(crate) struct BotState {
     record: did::Record,
     /// What he says while he fights.
     shouts: shouts::Shouts,
+    /// What mates have still to tell him who said it beyond his shout.
+    late_word: late_word::LateWord,
     /// The player with whom he talks.
     pub(crate) talks_with: Option<Place>,
     /// Where the story has turned him.
@@ -425,6 +428,7 @@ impl Feature for BotState {
             thing_strikes: _,
             record: _,
             shouts,
+            late_word,
             talks_with,
             turns,
             stranger,
@@ -462,6 +466,7 @@ impl Feature for BotState {
         }
         *gestures = Gestures::default();
         *shouts = shouts::Shouts::default();
+        late_word.clear();
         *turns = Turns::default();
         *posing = Posing::No;
         (*sits, *rises_until) = (None, None);
@@ -617,6 +622,18 @@ impl BotState {
 
     pub(crate) fn kind(&self) -> Kind {
         self.kind
+    }
+
+    /// Of the `calls` newly made, those that reach him, and what he hears late of a mate who is back ([`late_word`]).
+    /// `carries`: from a place to him.
+    fn hears(&mut self, calls: impl Iterator<Item = Said>, carries: impl Fn(Vec3) -> bool, view: &MatchView) -> Vec<Said> {
+        let man = match &self.goes_by {
+            GoesBy::Alarm(man) => Some(man),
+            GoesBy::Himself | GoesBy::Players(_) | GoesBy::Aside => None,
+        };
+        let waits_for = |mate| man.is_some_and(|man| man.waits_for_mate(mate));
+        let stands = |mate| view.place(mate).filter(|mate| mate.alive).map(|mate| mate.feet);
+        self.late_word.hears(calls, carries, waits_for, stands)
     }
 
     /// Whether his kind has him never leave his post.
@@ -1374,8 +1391,8 @@ pub(super) fn stage(due: &Due, bot: &mut Bot, state: &mut SideState, percepts: &
     let mates_sent = std::mem::take(&mut bot.features.alert.mates_sent);
     let mut events: Vec<Event> = mates_sent.into_iter().map(|(mate, at)| Event::MateSent { mate, stands: Where::At(at) }).collect();
     let had = bot.features.alert.catches_up(watch, &view.blasts);
-    let reaches_him = |said: &&Said| said.by_radio || knowledge.reach(Word::Call, said.from).reaches(me.feet);
-    let calls: Vec<Said> = watch.called_since(had.calls, bot.place).filter(reaches_him).copied().collect();
+    let carries = |from: Vec3| knowledge.reach(Word::Call, from).reaches(me.feet);
+    let calls = bot.features.alert.hears(watch.called_since(had.calls, bot.place).copied(), carries, view);
     events.extend(calls.iter().map(|said| Event::Heard { by: said.by, call: said.call }));
     let rung = watch.heard_the_bell().filter(|_| !had.bell);
     events.extend(rung.map(Event::Bell));
