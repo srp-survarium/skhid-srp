@@ -5,6 +5,7 @@ mod commands;
 mod doors;
 mod hunt;
 mod motions;
+mod pairs;
 mod posture;
 mod quarry;
 mod shown;
@@ -56,7 +57,7 @@ use mission_run::watch::{Handled, ToldAFriend};
 use mission_run::word::{Friend, FriendWord, Orders};
 use crate::v026g::missions::{
     APART, Asked, Bodies, InSteps, Calm, CalmHappens, CalmLook, Entry, Fallen, Far, Field, Footing, Guards, InsideLook, Lending, MenInPlaces, News, OnGuard, Posts, Presence,
-    Looked, Missed, Radio, ReliefLook, Reliefs, RollCalls, Said, Stands, Wave, BotNumbers, bots, comes_to, goes_to, laid_at_the_start, life_at, pairs,
+    Looked, Meetings, Missed, Radio, ReliefLook, Reliefs, RollCalls, Said, Stands, Wave, BotNumbers, bots, comes_to, goes_to, laid_at_the_start, life_at, pairs,
     way_out,
     middle_of, posts_at_start, blast_of_step, row_at, sound_of_bell, sound_of_step, spots, starts_at, is_unwatched, who_wakes,
 };
@@ -91,6 +92,8 @@ pub(super) struct People {
     doors: Doors,
     /// The work of whose hands the games were told of last, by place.
     at_work: BTreeMap<usize, MotionRow>,
+    /// The motions of two that the story has asked for.
+    meetings: Meetings,
     /// For a man who is to come to it in a player's steps.
     in_steps: InSteps,
     men: MenInPlaces,
@@ -319,6 +322,7 @@ impl People {
             commanded: Commanded::default(),
             posed: BTreeMap::new(),
             stows: Stows::default(),
+            meetings: Meetings::default(),
             traps: laid_at_the_start(&mission).collect(),
             traps_laid_ms: 0,
             lying_things: LyingThings::of(&mission),
@@ -912,6 +916,10 @@ impl People {
     /// on guard, then the life of his group and his own line. Whoever has no place at all goes off the entry, so that the next one can come in,
     /// and looks the way that the entry does.
     fn duty(&mut self, man: usize, entry: &Name) -> Duty {
+        if let Some(meets) = self.meets(man) {
+            self.standing.stands_at[man] = None;
+            return meets;
+        }
         if let Some(carry) = self.carry(man) {
             self.standing.stands_at[man] = None;
             return Duty::Carry(carry);
@@ -998,7 +1006,7 @@ impl People {
         }
         self.standing.stands_at[man] = match &duty {
             Duty::Post(post) => Some(post.at),
-            Duty::Round(_) | Duty::Follow(_) | Duty::Lead(_) | Duty::Carry(_) | Duty::LieInWait(_) | Duty::Hunt(_) => None,
+            Duty::Round(_) | Duty::Follow(_) | Duty::Lead(_) | Duty::Carry(_) | Duty::LieInWait(_) | Duty::Hunt(_) | Duty::Meet(_) => None,
         };
         duty
     }
@@ -2083,6 +2091,11 @@ impl Game {
         people.commanded.add(after, command);
         if let Command::Motion { place, .. } | Command::Calm { place, calm: None } | Command::Spawn { place, .. } = command {
             people.posed.remove(&usize::from(place.get()));
+        }
+        if let Command::Pair { places, .. } = command {
+            for place in places {
+                people.posed.remove(&usize::from(place.get()));
+            }
         }
         after
     }

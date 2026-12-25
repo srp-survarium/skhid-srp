@@ -13,7 +13,7 @@ use std::num::NonZeroU16;
 use std::sync::LazyLock;
 use std::time::Duration;
 
-use mission::motions::{Act, Motions, Pose};
+use mission::motions::{Act, Motions, Pair, Pose};
 use mission::shared::{Prop, Shared};
 use mission::words::{Base, Gun, PropKind};
 use mission::{Mission, Name};
@@ -21,6 +21,7 @@ use mission_rule::{
     CLIPS as MOST_CLIPS, ClipSlot, During, Grip, HAND_EASE_MS, HandThing, HandTimes, InHand, LeftHand, Motion, MotionRow, Part, Played, RowGun,
 };
 
+use super::pairs::PairAct;
 use crate::v026g::bots::HandMove;
 
 /// The models of a mission's shared table, by their names.
@@ -151,6 +152,8 @@ enum Kind {
     Act,
     Work,
     Opening,
+    /// The first man's part of a motion of two, and the second's.
+    Pair(usize),
 }
 
 /// The rows of a mission's motions, in their order, each with what it is called.
@@ -164,7 +167,10 @@ fn named_rows(motions: &Motions) -> impl Iterator<Item = (Kind, &Name, Motion)> 
         (Kind::Work, name, row)
     });
     let openings = motions.openings.iter().map(|(name, opening)| (Kind::Opening, name, once(Some(&opening.clip))));
-    poses.chain(gestures).chain(acts).chain(works).chain(openings).filter_map(|(kind, name, row)| Some((kind, name, row?)))
+    let pairs = motions.pairs.iter().flat_map(|(name, pair)| {
+        pair.clips.iter().enumerate().map(move |(part, clip)| (Kind::Pair(part), name, once(Some(clip))))
+    });
+    poses.chain(gestures).chain(acts).chain(works).chain(openings).chain(pairs).filter_map(|(kind, name, row)| Some((kind, name, row?)))
 }
 
 /// The rows of a mission's table of motions, in their order.
@@ -282,6 +288,29 @@ pub(crate) fn act_row(motions: &Motions, name: &str) -> Option<(MotionRow, Durat
     made_once(motions, Kind::Act, name)
 }
 
+/// The motion of two that a `pair` step makes: the pair of the table that it names, else the one whose clips show its
+/// thing, else the usual one. None: the game has no clips for it, or they do not show the thing.
+pub(crate) fn pair_act(motions: &Motions, motion: Option<&Name>, thing: Option<&Name>) -> Option<PairAct> {
+    let shows = |pair: &Pair| {
+        let held = |clip| listed(Base::Stand, Some(clip))?.thing;
+        thing.is_none_or(|thing| pair.clips.iter().any(|clip| held(clip).is_some_and(|held| held.thing.word() == thing.as_str())))
+    };
+    let mut named = motions.pairs.iter().filter(|&(name, pair)| {
+        motion.map_or(thing.is_some() || pair.usual, |motion| motion == name) && shows(pair)
+    });
+    // of several that show the thing, the usual one
+    let first = named.next()?;
+    let (name, pair) = if first.1.usual { first } else { named.find(|(_, pair)| pair.usual).unwrap_or(first) };
+    let [one, other] = [0, 1].map(|part| row_named(motions, Kind::Pair(part), name.as_str()));
+    Some(PairAct {
+        rows: [one?.0, other?.0],
+        lasts: pair.length.duration(),
+        mark: pair.mark.duration(),
+        apart_m: pair.apart.0 as f32,
+        aside_m: pair.aside.0 as f32,
+    })
+}
+
 /// The row of the work of this name, which is held while it lasts. None: the game has no clip for it.
 pub(crate) fn work_row(motions: &Motions, name: &str) -> Option<MotionRow> {
     row_named(motions, Kind::Work, name).map(|(row, _)| row)
@@ -289,11 +318,8 @@ pub(crate) fn work_row(motions: &Motions, name: &str) -> Option<MotionRow> {
 
 /// The motion by which a man handles a thing: the act of this name, if the game has its clip.
 pub(crate) fn hand_move(motions: &Motions, name: &str) -> Option<HandMove> {
-    let (row, motion) = row_named(motions, Kind::Act, name)?;
-    let Played::Once(part) = motion.played else {
-        return None;
-    };
-    let lasts_s = f32::from(part.ms) / 1000.0;
+    let (row, lasts) = act_row(motions, name)?;
+    let lasts_s = lasts.as_secs_f32();
     let mark = motions.acts.iter().find(|(called, _)| called.as_str() == name)?.1.mark;
     let grip_s = mark.map_or(lasts_s, |mark| mark.duration().as_secs_f32().min(lasts_s));
     Some(HandMove { row, grip_s, lasts_s })

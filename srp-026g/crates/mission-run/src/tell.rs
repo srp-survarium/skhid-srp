@@ -302,6 +302,7 @@ impl Teller {
                 | Deed::Face { .. }
                 | Deed::Act { .. }
                 | Deed::Pose { .. }
+                | Deed::Pair(_)
                 | Deed::Pastime { .. }
                 | Deed::PastimeFree(_)
                 | Deed::Bring { .. }

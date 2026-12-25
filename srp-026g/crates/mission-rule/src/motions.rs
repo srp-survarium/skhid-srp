@@ -402,7 +402,7 @@ impl Motion {
         let called_back = last.is_some_and(|end| {
             // A standing man's next clip takes over `ahead` before this one ends, with the hand at the weapon where its
             // own clip had it, which is not the place of every weapon: there by then, unless the row says when.
-            let at_its_end = (self.during != During::Crouches).then(|| u32::from(end.ms).saturating_sub(ahead));
+            let at_its_end = (self.gun == RowGun::Held && self.during != During::Crouches).then(|| u32::from(end.ms).saturating_sub(ahead));
             let back = self.times.back.map(|back| u32::from(back.get())).or(at_its_end);
             back.is_some_and(|back| at.saturating_add(HAND_EASE_MS) >= back)
         });

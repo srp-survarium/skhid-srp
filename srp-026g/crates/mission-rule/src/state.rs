@@ -285,6 +285,7 @@ impl State {
                 }
                 body.told = told_next(body.told, motion, tables, now)?;
             }
+            Command::Pair { places, motions } => self.begin_pair(places, motions, tables, now)?,
             Command::Job { place, motion } => {
                 let at = usize::from(place.get());
                 self.jobs[at] = told_next(self.jobs[at], motion, tables, now)?;
@@ -316,6 +317,33 @@ impl State {
         Ok(command)
     }
 
+    /// Both bodies begin their parts at `now`, or neither: each has a life, is calm and has a row for his part.
+    fn begin_pair(&mut self, places: [Place; 2], motions: [MotionRow; 2], tables: &Tables, now: u32) -> Result<(), Fault> {
+        for (place, motion) in places.into_iter().zip(motions) {
+            let body = self.bodies[usize::from(place.get())].as_ref().ok_or(Fault::NoLife)?;
+            if body.calm.is_none() {
+                return Err(Fault::NotCalm);
+            }
+            tables.motion(motion).ok_or(Fault::NoMotion)?;
+        }
+        for (place, motion) in places.into_iter().zip(motions) {
+            if let Some(body) = &mut self.bodies[usize::from(place.get())] {
+                body.told = Some(Told::Plays { motion, since: now });
+            }
+        }
+        Ok(())
+    }
+
+    /// Whether the body at `place` plays what [`Command::Motion`] tells him, or has no use for it any more: his death has
+    /// ended it too, and one that got lost while he lives is played late.
+    fn has_motion(&self, place: Place, motion: Option<MotionRow>) -> bool {
+        match self.body(place) {
+            None => motion.is_none(),
+            Some(body) if body.held && body.stage == Stage::Begun => true,
+            Some(body) => has_told(body.told, motion),
+        }
+    }
+
     /// Whether the games of this state have had `command`, or one that stands against it for good.
     pub fn has(&self, command: Command) -> bool {
         match command {
@@ -334,12 +362,10 @@ impl State {
             Command::FightEnded => self.fight_over(),
             Command::LayTrap(trap) => self.laid(trap),
             Command::TakeTrap(trap) => !self.laid(trap),
-            // his death has ended it here too; one that got lost while he lives is played late
-            Command::Motion { place, motion } => match (self.body(place), motion) {
-                (None, motion) => motion.is_none(),
-                (Some(body), _) if body.held && body.stage == Stage::Begun => true,
-                (Some(body), motion) => has_told(body.told, motion),
-            },
+            Command::Motion { place, motion } => self.has_motion(place, motion),
+            Command::Pair { places, motions } => {
+                places.into_iter().zip(motions).all(|(place, motion)| self.has_motion(place, Some(motion)))
+            }
             Command::Job { place, motion } => has_told(self.jobs[usize::from(place.get())], motion),
             Command::Stow { place, stowed } => self.stowed(place) == stowed,
             Command::BeginSound(sound) => self.sound(sound).is_some(),

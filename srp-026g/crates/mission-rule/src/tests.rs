@@ -827,7 +827,7 @@ fn a_thing_passes_from_one_hand_to_the_other_at_one_moment() {
         ..Motion::default()
     };
     let plays = Told::Plays { motion: MotionRow::new(0).unwrap(), since: 1_000 };
-    let at = |motion: Motion, now| motion.playing(plays, now).unwrap();
+    let at = |motion: Motion, now| motion.playing(plays, now, 0).unwrap();
     let (gives, takes) = (holds(8, 25), holds(25, 40));
     let map = Some((HandThing::Map, Grip::UnderPalm));
     assert_eq!([1_799, 1_800, 3_499, 3_500].map(|now| at(gives, now).thing), [None, map, map, None]);
@@ -840,11 +840,11 @@ fn a_thing_passes_from_one_hand_to_the_other_at_one_moment() {
         assert_eq!(Motion::decode(row.encode()), Some(row));
     }
     // A span that ends before it begins, and a span or a grip without a thing.
-    let [what, main, into, a, b, out, ..] = gives.encode();
-    assert_eq!(Motion::decode([what, main, into, a, b, out, 25, 25]), None);
+    let [what, main, into, a, b, out, _, _, e, f, g, h] = gives.encode();
+    assert_eq!(Motion::decode([what, main, into, a, b, out, 25, 25, e, f, g, h]), None);
     let [none, ..] = Motion { thing: None, ..gives }.encode();
-    assert_eq!(Motion::decode([none, main, into, a, b, out, 8, 25]), None);
-    assert_eq!(Motion::decode([none, main, into, a, b, out, 0, 0]), None);
+    assert_eq!(Motion::decode([none, main, into, a, b, out, 8, 25, e, f, g, h]), None);
+    assert_eq!(Motion::decode([none, main, into, a, b, out, 0, 0, e, f, g, h]), None);
 }
 
 #[test]
@@ -1060,6 +1060,36 @@ fn the_work_of_hands_is_played_by_any_man_calm_or_not_until_he_ends_it_or_cannot
     assert_eq!(state.began(place(0)), None);
     state.died(place(2));
     assert_eq!(state.job(everybody(), place(2), 100), None);
+}
+
+#[test]
+fn two_calm_men_begin_a_motion_of_two_on_one_tick_or_neither_does() {
+    let pair = Command::Pair { places: [place(7), place(8)], motions: [ONCE, HELD].map(Option::unwrap) };
+    let mut man = Actor::new();
+    man.told(0, spawn(8, 1, 1));
+    assert_eq!(man.told(100, pair), Stepped::Fault(Fault::NotCalm), "one of the two is not calm");
+    assert_eq!(man.plays([100]), [None]);
+    man.told(200, calm(8, true));
+    man.told(300, pair);
+    let began = |at| through_the_world(&man.0).motion(everybody(), place(at), 300, 0).map(|playing| playing.since);
+    assert_eq!([began(7), began(8)], [Some(300); 2]);
+    assert!(man.0.has(pair));
+    // a shot: the server ends both parts
+    man.told(400, motion(8, None));
+    assert!(!man.0.has(pair));
+    assert!(motion(7, None).replaces(pair) && motion(8, None).replaces(pair) && calm(8, false).replaces(pair));
+    assert!(pair.replaces(motion(8, ONCE)) && !pair.replaces(motion(9, ONCE)));
+}
+
+#[test]
+fn a_restart_leaves_no_half_of_a_motion_of_two() {
+    let pair = Command::Pair { places: [place(7), place(8)], motions: [ONCE.unwrap(); 2] };
+    let mut man = Actor::new();
+    man.told(0, spawn(8, 1, 1));
+    man.told(0, calm(8, true));
+    man.told(100, pair);
+    man.told(200, Command::Restart { nth: 1, from: PointRow::new(0).unwrap() });
+    assert!([7, 8].into_iter().all(|at| man.0.motion(everybody(), place(at), 200, 0).is_none()));
 }
 
 #[test]

@@ -54,7 +54,7 @@ pub(super) fn walks(map: &World, from: Vec3, way: Vec3, metres: f32) -> Option<V
 }
 
 /// Where a step takes whoever stands `at`. None: a wall is in the way, or there is no floor.
-fn goes_on(map: &World, at: Vec3, step: Vec3) -> Option<Vec3> {
+pub(crate) fn goes_on(map: &World, at: Vec3, step: Vec3) -> Option<Vec3> {
     let next = at + step;
     let floor = map.grid.locate(next, STEP / 2.0)?;
     let next = Vec3::new(next.x, map.grid.position(floor).y, next.z);

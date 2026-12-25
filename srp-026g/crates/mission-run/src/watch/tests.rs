@@ -785,9 +785,9 @@ fn a_player_takes_the_thing_up_where_it_lies_and_puts_it_down_where_it_is_for() 
 
 #[test]
 fn a_use_with_a_motion_has_its_player_at_work_while_he_holds_it_and_a_hit_ends_that() {
-    let mut watched = Watched::waiting_for(&format!("{RING}\n    on use=tree hold=2 motion=untie {{\n        add rung 1\n    }}"));
+    let mut watched = Watched::waiting_for(&format!("{RING}\n    on use=tree prompt=\"Untie\" hold=2 motion=untie {{\n        add rung 1\n    }}"));
     let working = |watched: &mut Watched, millis, health: f64| {
-        let player = Player { health, presses: since(1000).to_vec(), ..player(4.5, TREE) };
+        let player = Player { health, presses: since(1000).to_vec(), ..player(0.5, TREE) };
         let seen = watched.with_sight(millis, &[(0, player)], |watch, play, sight| watch.look(sight, &play.run, &play.world));
         seen.working.into_iter().map(|(place, work)| (place, work.to_string())).collect::<Vec<_>>()
     };

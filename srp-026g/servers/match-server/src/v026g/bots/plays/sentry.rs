@@ -31,6 +31,8 @@ impl Post {
 super::num::numbers! { Sentry {
     /// He stands at his post when he is this near it, metres.
     AT_M = 1.0,
+    /// And at the spot of a motion of two when he is this near it: the hands of the two have to meet.
+    MEET_AT_M = 0.1,
     /// He looks at one thing for a time between these two, seconds.
     LOOK_MIN_S = 3.0,
     LOOK_MAX_S = 8.0,
@@ -137,7 +139,10 @@ pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rn
         return Step::Done("the post is his no more");
     };
     let lies = Duty::now(cx).is_some_and(Duty::lies_in_wait);
-    let intent = if !post.is_there(cx.me.feet, cx.tuning) {
+    let meets = matches!(Duty::now(cx), Some(Duty::Meet(_)));
+    let intent = if meets && !is_at(cx.me.feet, post.at, cx.num(n::MEET_AT_M)) {
+        Intent { exact_arrive_m: Some(cx.num(n::MEET_AT_M)), ..Intent::to(post.at, Pace::Walk).within(0.0) }
+    } else if !meets && !post.is_there(cx.me.feet, cx.tuning) {
         Intent::to(post.at, Pace::Walk).within(cx.num(n::AT_M))
     } else {
         let stands = Intent::stay().looking(state.rests_on(&post.looks, cx));

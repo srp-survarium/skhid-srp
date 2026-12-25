@@ -345,6 +345,13 @@ impl Story {
         }
     }
 
+    /// The motion of these two is over, or will never be. `at`: the story's time.
+    pub(super) fn pair_is_over(&mut self, men: &[Name; 2], at: std::time::Duration) {
+        if let Course::Runs { play, .. } = &mut self.course {
+            play.pair_is_over(men, at);
+        }
+    }
+
     pub(super) fn clock(&self) -> StoryClock {
         self.clock
     }
@@ -469,6 +476,7 @@ impl Game {
                             game.treats_friends(play.treats());
                             game.stands_anew(play.relations());
                         }
+                        game.go_on_with_pairs(story, now);
                         let found = story.finds().filter(|(_, is_found)| *is_found).map(|(name, _)| name.clone()).collect();
                         for (door, by) in game.work_doors(&found, now) {
                             story.door_opened(door, by);
@@ -666,6 +674,10 @@ impl Game {
             // The panels have been told, and the talk is the story's own.
             Deed::Hint(_) | Deed::Say { .. } | Deed::Talk(_) => {}
             Deed::Spring(ambush) => self.spring_ambush(ambush, at.duration()),
+            Deed::Pair(pairing) => {
+                let men = pairing.men.each_ref().map(|name| meant_man(&mission.cast, parts, name));
+                self.meet(mission, pairing, men, at.duration());
+            }
             Deed::Sound { name, at } => self.sound_from(mission, at, name, now),
             Deed::Blast(at) => self.blast_at(mission, at, now),
             Deed::Gesture { who, gesture } => self.has_him_make(meant_man(&mission.cast, parts, who), gesture, now),

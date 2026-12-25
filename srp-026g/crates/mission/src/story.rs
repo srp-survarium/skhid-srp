@@ -431,6 +431,8 @@ pub enum Deed {
         who: Name,
         bearing: Bearing,
     },
+    /// Two men make one motion of the motions' table together.
+    Pair(Pairing),
     /// The men of the gathering start this pastime now; `kept`: and draw no other until the gathering is freed.
     Pastime {
         gathering: Name,
@@ -516,6 +518,19 @@ pub struct Pressure {
     pub holds: Condition,
     /// Seconds from one man to the next, at the least. None: the next one comes as soon as he is wanted.
     pub every: Option<Span>,
+}
+
+/// Two men and one motion of both.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Pairing {
+    /// The first has the thing until the motion's mark, and the second from then on.
+    pub men: [Name; 2],
+    /// A pair of the motions' table. None: the usual one, or one whose clips show the thing.
+    pub motion: Option<Name>,
+    /// A prop in the hand.
+    pub thing: Option<Name>,
+    /// So long at the most the story waits for them.
+    pub within: Seconds,
 }
 
 /// A gesture of the motions' table as a man is told to make it.
@@ -892,6 +907,11 @@ impl Asks for Deed {
             Deed::Pose { who, bearing } => {
                 each(NameKind::Character, who);
                 bearing.asks(each);
+            }
+            Deed::Pair(Pairing { men, motion, thing, within: _ }) => {
+                men.iter_mut().for_each(|man| each(NameKind::Character, man));
+                motion.iter_mut().for_each(|motion| each(NameKind::Pair, motion));
+                thing.iter_mut().for_each(|thing| each(NameKind::Prop, thing));
             }
             Deed::Pastime { gathering, pastime, kept: _ } => {
                 each(NameKind::Gathering, gathering);

@@ -131,14 +131,14 @@ impl Default for Kinematics {
 }
 
 /// The ground direction a body faces at `yaw` (map frame, x and z).
-pub(super) fn forward(yaw: f32) -> [f32; 2] {
+pub(crate) fn forward(yaw: f32) -> [f32; 2] {
     let (s, c) = yaw.sin_cos();
     [-s, c]
 }
 
 /// The yaw that faces the ground direction `(x, z)`; the inverse of
 /// [`forward`], in `(-π, π]`.
-pub(super) fn yaw_of(direction: [f32; 2]) -> f32 {
+pub(crate) fn yaw_of(direction: [f32; 2]) -> f32 {
     (-direction[0]).atan2(direction[1])
 }
 

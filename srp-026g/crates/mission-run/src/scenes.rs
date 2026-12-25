@@ -163,6 +163,8 @@ enum Then {
 enum Waits {
     /// The words are being read until this time.
     Read(Duration),
+    /// Two men make their motion, and at this time at the latest the scene goes on.
+    Pair([Name; 2], Duration),
     /// The list of the questions waits for a pick.
     Pick,
     /// The squad votes, under a job's brief or on a choice.
@@ -246,7 +248,7 @@ impl Scenes {
         }
         match (pick.row, &open.waits) {
             (0, Waits::Read(_)) => open.waits = Waits::Read(scene.sight.at),
-            (0, Waits::Pick | Waits::Vote(_) | Waits::First { .. }) | (_, Waits::Read(_)) => {}
+            (0, Waits::Pick | Waits::Vote(_) | Waits::First { .. }) | (_, Waits::Read(_) | Waits::Pair(..)) => {}
             (row, Waits::Pick) => self.picks(row, run, scene, readers),
             (row, Waits::Vote(_)) => self.votes(from, row, scene),
             (row, Waits::First { .. }) => self.picks_first(from, row, scene),
@@ -291,6 +293,15 @@ impl Scenes {
             return None;
         };
         Some((speaker, *open.hearers.first()?))
+    }
+
+    /// The motion of these two is over, or will never be: an open scene that waits for it goes on with its next round.
+    pub fn pair_is_over(&mut self, men: &[Name; 2], now: Duration) {
+        if let Some(open) = &mut self.open
+            && matches!(&open.waits, Waits::Pair(of, _) if of == men)
+        {
+            open.waits = Waits::Read(now);
+        }
     }
 
     /// Who has begun a line with a gesture since the last call, each with the gesture.
@@ -365,8 +376,8 @@ impl Scenes {
     fn go_on(&mut self, run: &mut Run, scene: &Scene, readers: &Readers, round: &mut Round) {
         while let Some(open) = self.open.as_mut().filter(|open| open.held_off.is_none()) {
             match &open.waits {
-                Waits::Read(until) if *until <= scene.sight.at => {}
-                Waits::Read(_) | Waits::Pick => return,
+                Waits::Read(until) | Waits::Pair(_, until) if *until <= scene.sight.at => {}
+                Waits::Read(_) | Waits::Pair(..) | Waits::Pick => return,
                 Waits::Vote(_) => {
                     if self.holds_vote(run, scene, readers, round) {
                         continue;
@@ -399,6 +410,10 @@ impl Scenes {
                     let waited = run.shared_mission().shared.motions.acts[&act].waited();
                     open.waits = Waits::Read(scene.sight.at + waited);
                     take(&Step::Deed(Deed::Act { who, act }), run, scene, round);
+                }
+                Some(Step::Deed(Deed::Pair(pairing))) => {
+                    open.waits = Waits::Pair(pairing.men.clone(), scene.sight.at + pairing.within.duration());
+                    take(&Step::Deed(Deed::Pair(pairing)), run, scene, round);
                 }
                 Some(step) => {
                     take(&step, run, scene, round);

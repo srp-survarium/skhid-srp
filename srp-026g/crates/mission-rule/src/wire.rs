@@ -98,6 +98,9 @@ const RESTARTS: usize = 1 + 2;
 const SCENERY_TURNED: usize = size_of::<u32>();
 /// What was told of a motion, and since when.
 const TOLD: usize = 1 + 4;
+/// What the bytes of a world carry behind the lines.
+#[cfg(test)]
+pub(crate) const AFTER_THE_LINES: usize = PLACES as usize * TOLD + Places::BYTES;
 const _: () = assert!(SCENERY_TURNED * 8 == SCENERY as usize);
 /// A row of a recorded line: the line's bits plus one, so that zeros are no line, and when it began.
 const LINE: usize = 2 + 4;
