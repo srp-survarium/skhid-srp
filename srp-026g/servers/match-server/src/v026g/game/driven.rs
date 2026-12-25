@@ -1222,7 +1222,7 @@ impl Game {
             range.world(snapshot.time, &shown(checked));
         }
         if let (Some(people), Some(rules)) = (self.own.people_mut(), &decoded.rules) {
-            people.world(snapshot.time, shown(checked), rules);
+            people.world(snapshot.time, shown(checked), rules, &checked.armed_traps);
         }
         let Some(walkers) = self.walkers.as_mut() else {
             return;

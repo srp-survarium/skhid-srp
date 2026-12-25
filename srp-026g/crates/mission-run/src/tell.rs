@@ -192,7 +192,8 @@ impl Teller {
         let goal_row = goal_line(goal.as_ref(), moment.run.state().time);
         let lines = friends.into_iter().chain([goal_row, time_line(moment), prompt.clone()]).chain(row);
         let lines = lines.chain(rows.clone());
-        let lines = lines.chain(notes.iter().map(|note| note.line.clone())).chain(held);
+        let written: Vec<String> = notes.iter().map(|note| note.line.clone()).collect();
+        let lines = lines.chain(written).chain(held);
         let lines = lines.chain(self.hint_line(language, moment));
         let lines = lines.chain(self.caption_line(from, language, moment));
         let panel = Panel {

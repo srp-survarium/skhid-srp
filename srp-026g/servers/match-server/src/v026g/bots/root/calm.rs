@@ -3,6 +3,8 @@
 
 use std::time::Duration;
 
+use mission_rule::CalmPace;
+
 use super::super::alert::{Around, ArmSignal, Posing, Time};
 use super::super::drive::STANDS_MPS;
 use super::super::kin::forward;
@@ -13,11 +15,15 @@ use super::super::side::Part;
 use super::super::view::{MatchView, Place, PlaceView};
 use super::super::{Bot, Bots};
 
+/// The fastest at which anybody still goes calmly, m/s: a player's plain walk, 3.71, and the calm jog's own pace, with
+/// room for what a world's two feet measure; a sprint is well above it.
+const CALM_JOG_MPS: f32 = 4.0;
+
 impl Bots {
-    /// The bots whom the games show otherwise than they go from now on, each with whether he goes calmly now.
-    pub(crate) fn calm_to_tell(&self) -> Vec<(Place, bool)> {
-        let bots = self.bots.iter().flatten().map(|bot| (bot.place, self.goes_calmly(bot)));
-        let is_news = |&(place, calm): &(Place, bool)| self.tracker.body(place).is_some_and(|body| body.is_told_calm() != calm);
+    /// The bots whom the games show otherwise than they go from now on, each with how he goes calmly now, if he does.
+    pub(crate) fn calm_to_tell(&self) -> Vec<(Place, Option<CalmPace>)> {
+        let bots = self.bots.iter().flatten().map(|bot| (bot.place, self.calm_pace(bot)));
+        let is_news = |&(place, calm): &(Place, Option<CalmPace>)| self.tracker.body(place).is_some_and(|body| body.told_calm() != calm);
         bots.filter(is_news).collect()
     }
 
@@ -34,13 +40,13 @@ impl Bots {
             let is_enemy = |who: Place| view.enemies_of(bot.side).any(|enemy| enemy.place == who);
             let of_enemies = || bot.memory.tracks().iter().filter(|track| is_enemy(track.who));
             let beside_m = tuning.calm_beside_m.get();
-            let mut beside = view.places.iter().filter(|one| is_player_of(me, one) && me.feet.distance_xz(one.feet) <= beside_m);
+            let beside = view.places.iter().filter(|one| is_player_of(me, one) && me.feet.distance_xz(one.feet) <= beside_m);
             // He who stays in a pose goes with nobody meanwhile: it matters only that he himself is not on his way.
-            let all_stand = if posed_post(bot).is_some() { me.speed() <= STANDS_MPS } else { has_calm_gait(me) && beside.all(has_calm_gait) };
+            let calm_paced = if posed_post(bot).is_some() { me.speed() <= STANDS_MPS } else { has_calm_gait(me) && beside.into_iter().all(has_calm_gait) };
             let around = Around {
                 danger: fight || of_enemies().any(|track| is_near(track.at)) || bot.features.alert.hunters().iter().any(|&at| is_near(at)),
                 sensed_ms: of_enemies().map(|track| track.time).max(),
-                all_stand,
+                calm_paced,
                 gestures: bot.features.alert.gestures.plays(now) || bot.features.alert.gestures.wanted(now).is_some(),
             };
             let settles = Duration::from_secs_f32(tuning.calm_settles_s.get());
@@ -103,7 +109,7 @@ impl Bots {
     }
 
     pub(crate) fn is_told_calm(&self, place: Place) -> bool {
-        self.tracker.body(place).is_some_and(|body| body.is_told_calm())
+        self.tracker.body(place).is_some_and(|body| body.told_calm().is_some())
     }
 
     /// The games have been told to play a gesture of the bot at `place`, which lasts until `until` of the match's clock.
@@ -123,10 +129,11 @@ impl Bots {
         }
     }
 
-    /// A man goes calmly while nothing worries him, if he can with his weapon.
-    fn goes_calmly(&self, bot: &Bot) -> bool {
+    /// A man of a group goes calmly as long as nothing worries them, a friend of the players while he is at ease, if he can
+    /// with his weapon.
+    fn calm_pace(&self, bot: &Bot) -> Option<CalmPace> {
         let holds = || bot.weapon(&self.features.weapons, self.sides.tuning_of(bot.scope()));
-        self.is_at_peace(bot) && holds().is_some_and(suits_a_calm_man)
+        (self.is_at_peace(bot) && holds().is_some_and(suits_a_calm_man)).then(|| self.gait_of(bot))
     }
 
     /// Nothing worries a man of a group or his mates; a friend of the players is at ease.
@@ -135,8 +142,15 @@ impl Bots {
         of_a_group || bot.features.alert.is_at_ease()
     }
 
+    /// A friend with far to go jogs, and jogs on until he is there; whoever else is calm walks.
+    fn gait_of(&self, bot: &Bot) -> CalmPace {
+        let far_m = self.sides.tuning_of(bot.scope()).alert.calm_jog_from_m.get();
+        let jogs = self.tracker.body(bot.place).is_some_and(|body| body.told_calm() == Some(CalmPace::Jog));
+        gait(bot.features.alert.to_go_m(), jogs, far_m)
+    }
+
     /// The games have been told so of the bot at `place`, for the tick `from` and those after it.
-    pub(crate) fn tell_calm(&mut self, place: Place, from: u32, calm: bool) {
+    pub(crate) fn tell_calm(&mut self, place: Place, from: u32, calm: Option<CalmPace>) {
         self.tracker.tell_calm(place, from, calm);
     }
 }
@@ -156,10 +170,36 @@ fn is_player_of(man: &PlaceView, one: &PlaceView) -> bool {
 
 /// The only calm gait that a man who goes with the players can use is the one for standing: the calm walk is too slow for them.
 fn has_calm_gait(man: &PlaceView) -> bool {
-    !man.crouched() && man.speed() <= STANDS_MPS
+    !man.crouched() && man.speed() <= CALM_JOG_MPS
+}
+
+/// The calm gait of a man with this way before him, who `jogs` already or does not.
+fn gait(to_go_m: Option<f32>, jogs: bool, far_m: f32) -> CalmPace {
+    match to_go_m {
+        Some(left_m) if jogs || left_m > far_m => CalmPace::Jog,
+        _ => CalmPace::Walk,
+    }
 }
 
 /// The arms of the calm clips are a rifle's: with a pistol his left arm would fold back at the elbow.
 fn suits_a_calm_man(weapon: WeaponKind) -> bool {
     weapon != WeaponKind::Pistol
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_man_with_far_to_go_jogs_until_he_is_there_and_one_who_is_near_walks() {
+        for (to_go_m, jogs, pace) in [
+            (None, false, CalmPace::Walk),
+            (Some(3.0), false, CalmPace::Walk),
+            (Some(12.0), false, CalmPace::Jog),
+            (Some(3.0), true, CalmPace::Jog),
+            (None, true, CalmPace::Walk),
+        ] {
+            assert_eq!(gait(to_go_m, jogs, 8.0), pace, "{to_go_m:?} to go, jogs: {jogs}");
+        }
+    }
 }

@@ -265,7 +265,10 @@ fn in_step(mission: &Mission, step: &Step) -> Option<&'static str> {
         | Step::Objective { .. }
         | Step::CutRadio(_)
         | Step::Track { .. }
-        | Step::Encounter(_) => return None,
+        | Step::Encounter(_)
+        // The steps of a sequence are asked one by one, and the story does its waits.
+        | Step::Sequence(_)
+        | Step::Wait(_) => return None,
     };
     match deed {
         Deed::Hint(_) | Deed::Say { .. } | Deed::Talk(_) | Deed::Bring { .. } => None,
@@ -330,7 +333,6 @@ pub(super) fn without_effect(mission: &Mission) -> Vec<&'static str> {
         (!shared.pastimes.is_empty(), "the pastimes' poses, gestures, small acts and lines"),
         (!shared.barks.is_empty(), "the words and voices of the short lines"),
         (talks_of_a_fight(mission), "the talks' `on-fight`"),
-        (goes_by_a_trail(mission), "the order `carry`'s `trail=`: he goes by its `fallback=`"),
         (moves_at_a_use(mission), "the `motion=` of a use: its player keeps his gun and his body plays nothing"),
     ];
     let said = said.into_iter().filter(|(is_said, _)| *is_said);
@@ -361,25 +363,6 @@ fn moves_at_a_use(mission: &Mission) -> bool {
     chapters.chain(stages).chain(tracks).any(|rule| rule.motion.is_some())
 }
 
-/// Whether an order to carry has its man go in a player's steps: nobody here keeps them.
-fn goes_by_a_trail(mission: &Mission) -> bool {
-    let mut is_so = false;
-    let chapters = mission.chapters.values().flat_map(|chapter| &chapter.rules);
-    let stages = mission.stages.values().flat_map(|stage| &stage.rules);
-    let tracks = mission.tracks.values().flat_map(|track| &track.rules);
-    for rule in chapters.chain(stages).chain(tracks) {
-        Step::walk(&rule.steps, &mut |step| {
-            let order = match step {
-                Step::Deed(Deed::Order { order, .. }) => Some(order),
-                Step::Deed(Deed::Wave { order, .. }) => order.as_ref(),
-                _ => None,
-            };
-            is_so |= matches!(order, Some(Order::Carry { trail: Some(_), .. }));
-        });
-    }
-    is_so
-}
-
 impl fmt::Display for Unmet {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let Unmet { asks, word } = self;
@@ -405,7 +388,6 @@ mod tests {
     use mission::cast::People;
     use mission::map::PostPlace;
     use mission::kept_mission;
-    use mission::story::Trail;
 
     use mission_run::meadow::{self, Bell, Chapter, name};
     use super::*;
@@ -515,18 +497,6 @@ mod tests {
     }
 
     #[test]
-    fn a_trail_in_a_players_steps_is_said_to_change_nothing() {
-        let mut mission = with("");
-        let said = |mission: &Mission| without_effect(mission).iter().any(|what| what.contains("`trail=`"));
-        assert!(!said(&mission));
-        let trail = Trail { area: name("orchard"), fallback: name("loop") };
-        let order = Order::Carry { thing: name("box"), to: None, trail: Some(trail) };
-        let rules = &mut mission.stages.get_mut(&name("ring")).expect("its stage").rules;
-        rules[0].steps.push(Step::Deed(Deed::Order { who: Who::Character(name("baker")), order }));
-        assert!(said(&mission));
-    }
-
-    #[test]
     fn a_condition_is_looked_through_to_its_last_part() {
         let mut mission = with("on enter=orchard if=\"counted(villagers) > 0\" {\n        add rung 1\n    }");
         assert_eq!(told(&mission), None);
@@ -618,6 +588,7 @@ mod tests {
                 after: None,
                 entry_wait: mission::Seconds(20.0),
                 wait_at_most: mission::Seconds(30.0),
+                timing: mission::story::Timing::Now,
                 order,
                 count: 1,
                 per_player: None,

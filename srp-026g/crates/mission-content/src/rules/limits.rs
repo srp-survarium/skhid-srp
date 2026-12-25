@@ -1,4 +1,5 @@
-//! What a match has room for on its map: the numbers are the rule's own ([`mission_rule`]). A mission that asks for more would be
+//! What a match has room for on its map: the numbers are the rule's own ([`mission_rule`]), and the stashes' is that of the
+//! report a player is sent at its end ([`mission_report`]). A mission that asks for more would be
 //! refused by the server as it starts. Whether its people have bodies is asked of each match that it offers ([`super::cast`]).
 
 #[cfg(test)]
@@ -8,6 +9,7 @@ use std::collections::BTreeSet;
 use std::fmt;
 
 use mission::Name;
+use mission::words::ThingKind;
 use mission::map::Position;
 use mission_rule::tables::Point;
 use mission_rule::{PointRow, SOUNDS};
@@ -25,12 +27,15 @@ pub enum LimitSlip {
     Points(usize),
     /// The bell of this site is the first for which there is no room, of so many.
     Bells(usize),
+    /// The mission has so many stashes, more than the results screen holds.
+    Stashes(usize),
 }
 
 pub(super) fn faults(sources: &Sources) -> Vec<FileFault> {
     let mut faults = far_points(sources);
     faults.extend(points_without_room(sources));
     faults.extend(bells_without_room(sources));
+    faults.extend(stashes_without_room(sources));
     faults
 }
 
@@ -70,6 +75,12 @@ fn bells_without_room(sources: &Sources) -> Option<FileFault> {
     Some(file.fault(line, Breach::Limit(LimitSlip::Bells(bells.len()))))
 }
 
+fn stashes_without_room(sources: &Sources) -> Option<FileFault> {
+    let stashes = sources.things_of(ThingKind::Stash);
+    let (file, line) = stashes.get(mission_report::MOST_ITEMS)?;
+    Some(file.fault(line.node.line, Breach::Limit(LimitSlip::Stashes(stashes.len()))))
+}
+
 impl fmt::Display for LimitSlip {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
@@ -87,6 +98,11 @@ impl fmt::Display for LimitSlip {
             LimitSlip::Bells(bells) => write!(
                 f,
                 "no room for this bell: the map's sites have {bells}, and a match has {SOUNDS} of them"
+            ),
+            LimitSlip::Stashes(stashes) => write!(
+                f,
+                "no room for this stash: the mission has {stashes}, and its results screen shows {}",
+                mission_report::MOST_ITEMS
             ),
         }
     }

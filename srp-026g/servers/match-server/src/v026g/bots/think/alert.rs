@@ -6,6 +6,8 @@ mod bullets;
 mod did;
 mod fallen;
 
+pub(crate) use bullets::passes_close;
+
 use std::collections::{BTreeMap, VecDeque};
 use std::mem;
 use std::sync::Arc;
@@ -17,7 +19,7 @@ use mission::words::{Alarm, Alert, Bark};
 
 use super::super::alert::{Around, Ease, Gestures, Posing};
 use super::super::alert::{
-    Awareness, Bearing, Call, Does, Errand, Event, Eyes, Gap, Goes, Ground, Group, GroupAlarm, GroupEvent, Guard, Gun, HELP_RUNS, Job, Kind, LookPhase, Man,
+    Awareness, Bearing, Call, Does, Errand, Event, Eyes, Gap, Goes, Ground, Group, GroupAlarm, GroupEvent, Guard, Gun, HELP_RUNS, Job, KeptGroup, Kind, LookPhase, Man,
     Noise, Numbers, Order, Quarry, Sign, SignKind, Signal, Task, Tell, Time, Trouble, Turn, Where, LastKnown,
 };
 use super::super::features::{Feature, Life};
@@ -197,6 +199,8 @@ struct Company {
     gaps: Vec<(Vec3, Gap)>,
     /// Whether he walks calmly.
     ease: Ease,
+    /// How far he has yet to go in this tick, metres; none while he does not go calmly anywhere.
+    to_go_m: Option<f32>,
 }
 
 /// A word to a man to go and look, and when his group no longer waits for him to set out.
@@ -251,6 +255,13 @@ impl Mate {
 /// Whether a thing is on the ground. Of one of which he knows only the way it came from nobody can say so.
 fn has(ground: &Ground, thing: Where) -> bool {
     matches!(thing, Where::At(place) if ground.has(place))
+}
+
+/// What a checkpoint keeps of a group's watch.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct KeptWatch {
+    group: KeptGroup,
+    bell: Option<Signal>,
 }
 
 /// A group's part.
@@ -410,13 +421,28 @@ impl BotState {
 
     /// He is a friend of the players from now on, who do not fight.
     pub(crate) fn goes_with_the_players(&mut self, ease: Ease) {
-        self.goes_by = GoesBy::Players(Company { gun: Gun::Down, hunters: Vec::new(), gaps: Vec::new(), ease });
+        self.goes_by = GoesBy::Players(Company { gun: Gun::Down, hunters: Vec::new(), gaps: Vec::new(), ease, to_go_m: None });
     }
 
     /// What a man who goes with the players has around him now.
     pub(crate) fn takes_stock(&mut self, now: Time, around: Around, settles: Duration) {
         if let GoesBy::Players(company) = &mut self.goes_by {
             company.ease.step(now, around, settles);
+        }
+    }
+
+    /// The way that lies before him in this tick. Only a man who goes with the players has a reason to mind it: a
+    /// group on its round never hurries.
+    pub(crate) fn has_to_go(&mut self, metres: Option<f32>) {
+        if let GoesBy::Players(company) = &mut self.goes_by {
+            company.to_go_m = metres;
+        }
+    }
+
+    pub(crate) fn to_go_m(&self) -> Option<f32> {
+        match &self.goes_by {
+            GoesBy::Players(company) => company.to_go_m,
+            _ => None,
         }
     }
 
@@ -949,6 +975,18 @@ impl Watch {
         Self { group, numbers, calls: Vec::new(), fallen: Vec::new(), faced: None, bell: None, help: None, called: None, unanswered: None, tasks: Vec::new(), course: None, to_say: None, turns: BTreeMap::new(), wrecked: Vec::new(), draws }
     }
 
+    pub(crate) fn as_kept(&self, now: Time) -> KeptWatch {
+        KeptWatch { group: self.group.as_kept(now), bell: self.bell.map(Signal::as_kept) }
+    }
+
+    /// The watch made anew at `now`, with nobody of it in the match and nothing called out, holding what was kept.
+    pub(crate) fn begun_anew(&self, kept: KeptWatch, now: Time) -> Watch {
+        let mut anew = Watch::new([], self.numbers.clone(), self.draws.clone());
+        anew.group.goes_on_from(kept.group, now);
+        anew.bell = kept.bell;
+        anew
+    }
+
     /// How long a man of it searches, drawn as he begins: no two of them tire together.
     fn draws_search(&mut self) -> Duration {
         let (soonest, latest) = (self.numbers.search_soonest.as_secs_f32(), self.numbers.search_latest.as_secs_f32());
@@ -1280,7 +1318,7 @@ fn passes(due: &Due, shooter: &PlaceView) -> Option<Metres> {
 
 #[cfg(test)]
 mod tests {
-    use super::super::super::alert::{News, Shot, Trouble};
+    use super::super::super::alert::{News, Shot, Trouble, Until};
     use super::super::super::objective::{Mode, TeamMode};
     use super::super::super::plays::tests::Scenario;
     use super::super::super::plays::sentry::Post;
@@ -1289,6 +1327,34 @@ mod tests {
     use super::super::super::view::Sound;
     use super::fallen::Whose;
     use super::*;
+
+    /// A group that fought is on guard after it, has no man until one comes in, and keeps the most it was. Its bell is as
+    /// it was: whoever was on his way to ring it has his run again.
+    #[test]
+    fn a_group_made_anew_is_no_more_than_wary_and_its_bell_is_as_it_was() {
+        let now = Time::of_clock(10_000);
+        let mut watch = Watch::for_test([0, 1]);
+        watch.has_bell(Signal::at(Vec3::ZERO, 1));
+        watch.group.step(now, GroupEvent::EnemyAbout, &watch.numbers);
+        let mut bell = watch.bell().expect("a bell");
+        bell.is_run_for_by(0);
+        watch.has_bell(bell);
+        let anew = watch.begun_anew(watch.as_kept(now), Time::of_clock(90_000));
+        assert_eq!(anew.group.alarm(), GroupAlarm::OnGuard(Guard::WARY_FOR_GOOD));
+        assert_eq!(anew.group.was_alarmed(), Alarm::Fighting);
+        assert_eq!(anew.group.known(0), None);
+        assert_eq!(anew.bell(), Some(Signal::at(Vec3::ZERO, 1)));
+    }
+
+    /// The rest of a small scare is kept as a span, not as a moment of the match.
+    #[test]
+    fn a_small_scare_has_as_long_left_as_it_had() {
+        let until = |ms| Guard::Wary { until: Until::At(Time::of_clock(ms)) };
+        let kept = Group::new([0], until(70_000)).as_kept(Time::of_clock(10_000));
+        let mut anew = Group::new([], Guard::Calm);
+        anew.goes_on_from(kept, Time::of_clock(200_000));
+        assert_eq!(anew.alarm(), GroupAlarm::OnGuard(until(260_000)));
+    }
 
     /// The two men of a group, and what stands with it.
     struct Pair {

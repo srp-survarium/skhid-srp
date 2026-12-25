@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use mission::condition::{Comparison, Condition, Quantity, Reading};
 use mission::story::{
-    Deed, Event, Fires, Goal, Happening, Led, Objective, Order, Rule, Stage, Step, Tally, Trail,
+    Deed, Event, Fires, Goal, Happening, Led, Objective, Order, Rule, Stage, Step, Tally, Trail, Timing,
 };
 use mission::words::{How, HumanEvent, TaskVerb};
 use mission::{
@@ -174,6 +174,8 @@ fn a_stage_has_a_goal_and_rules() {
         line,
         on,
         prompt: None,
+        needs: None,
+        motion: None,
         only_if: None,
         fires: Fires::Once,
         steps,
@@ -296,6 +298,8 @@ fn a_stage_has_a_goal_and_rules() {
                 line: 11,
                 on: Event::Happening(Happening::Enter(name("bridge_end"))),
                 prompt: None,
+                needs: None,
+                motion: None,
                 only_if: Some(bell_rung()),
                 fires: Fires::Again(Seconds(0.0)),
                 steps: enter,
@@ -394,17 +398,6 @@ fn everything_in_an_objective_and_a_stage_is_compiled_or_told() {
 fn what_is_not_compiled_yet_is_told_with_its_line() {
     let not_yet = |form: &str| format!("'{form}' cannot be compiled yet: nothing plays it");
     for (old, new, told) in [
-        // Left out, too, the timing is paced, and that needs the director.
-        (
-            "        win\n",
-            "        wave villagers count=2 from=\"bridge\"\n",
-            vec![(24, "wave timing=paced")],
-        ),
-        (
-            "        win\n",
-            "        wave villagers count=2 from=\"bridge\" timing=paced\n",
-            vec![(24, "wave timing=paced")],
-        ),
         (
             "        win\n",
             "        wave villagers count=2 from=\"bridge\" timing=now times=3 every=\"5 10\"\n",
@@ -413,7 +406,7 @@ fn what_is_not_compiled_yet_is_told_with_its_line() {
         (
             "hold=2",
             "calm=#true hold=2 motion=mend",
-            vec![(23, "on calm="), (23, "use motion=")],
+            vec![(23, "on calm=")],
         ),
         (
             "brew 25.5",
@@ -471,6 +464,7 @@ fn a_wave_has_its_entries_its_times_and_its_order() {
             after,
             entry_wait: Seconds(entry_wait),
             wait_at_most: Seconds(30.0),
+            timing: Timing::Now,
             order,
             count,
             per_player,
@@ -725,4 +719,19 @@ fn a_character_who_arrives_at_a_point_is_something_that_lasts() {
 /// The stages of a mission that has no chapter.
 fn stages(definitions: &mut Definitions) -> BTreeMap<Name, Stage> {
     super::stages(definitions, &BTreeMap::new())
+}
+
+#[test]
+fn a_wave_is_paced_unless_it_says_now() {
+    let timings = [("", Timing::Paced), (" timing=paced", Timing::Paced), (" timing=now", Timing::Now)];
+    for (written, expected) in timings {
+        let mut texts = texts();
+        let stage = texts.get_mut("first/stages/crossing.kdl").unwrap();
+        let wave = format!("        wave villagers count=2 from=\"bridge\"{written}\n");
+        *stage = stage.replace("        win\n", &wave);
+        let stages = compiled(&texts, stages).unwrap();
+        let mut steps = stages[&name("crossing")].rules.iter().flat_map(|rule| &rule.steps);
+        let is_it = |step: &Step| matches!(step, Step::Deed(Deed::Wave { timing, .. }) if *timing == expected);
+        assert!(steps.any(is_it), "{written:?}");
+    }
 }

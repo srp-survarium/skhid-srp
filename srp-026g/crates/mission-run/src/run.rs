@@ -35,6 +35,9 @@ mod plans;
 mod remarks;
 mod round;
 mod search;
+#[cfg(test)]
+mod sequence_tests;
+mod sequences;
 mod state;
 #[cfg(test)]
 mod tests;
@@ -45,7 +48,7 @@ pub use conditions::World;
 pub use plans::Plan;
 pub use remarks::Said;
 pub use round::{Happened, Mark, Round};
-pub use search::{MOST_SIDE_TASKS, MOST_STATES, Move, Pick, Report, Shut, Way, search};
+pub use search::{Crowd, MOST_SIDE_TASKS, MOST_STATES, Move, Pick, Report, Shut, Way, search};
 pub use state::{End, Loss, State, Task};
 pub use timeline::{Cause, Note, Noted};
 pub use uses::{Does, Use};
@@ -105,7 +108,7 @@ impl Run {
             moved: Duration::ZERO,
             fired: BTreeMap::new(),
             held: BTreeSet::new(),
-            asked: BTreeMap::new(),
+            asked: BTreeSet::new(),
             talked: BTreeSet::new(),
             restarts_used: 0,
             fight_over: false,
@@ -113,6 +116,7 @@ impl Run {
             goes_on: None,
             remarked: BTreeMap::new(),
             remarks_held: BTreeSet::new(),
+            sequences: Vec::new(),
         };
         let mut run = Run::resumed(mission, state);
         let round = run.playing(world).begin();
@@ -157,11 +161,11 @@ impl Run {
 
     /// A player has picked this question of a talk.
     pub fn ask(&mut self, question: &Name) {
-        *self.state.asked.entry(question.clone()).or_default() += 1;
+        self.state.asked.insert(question.clone());
     }
 
     pub fn was_asked(&self, question: &Name) -> bool {
-        self.state.asked.contains_key(question)
+        self.state.asked.contains(question)
     }
 
     /// The talk was held to its end.

@@ -10,8 +10,8 @@ use std::time::{Duration, Instant};
 use ::mission::cast::{Character, Group, People, RollCall, Routine, Start};
 use ::mission::map::{Entry as MayEnter, Point, Position};
 use ::mission::motions::{Gesture, Pose};
-use ::mission::story::{Deed, Event, Fires, Happening, Led, Order, Rule, Stage, Step};
-use ::mission::things::{Trap, is_in_reach};
+use ::mission::story::{Deed, Event, Fires, Happening, Led, Order, Rule, Stage, Step, Timing};
+use ::mission::things::{Find, Found, Trap, is_in_reach};
 use ::mission::words::{Base, BodyPart, Formation, How};
 use ::mission::{Arrival, Company, DeadEnd, Humans, Language, Metres, Mission, Name, Seconds, Span, Spot, Text, Who};
 use mapdata::motion::keys;
@@ -688,7 +688,7 @@ fn a_man_whom_a_player_would_see_come_comes_in_elsewhere_and_walks_to_his_place(
 fn calm_and_commands(bench: &Bench, body: u8) -> (bool, u8) {
     let rule = bench.clients[0].sim.mission_at(bench.clock());
     let place = Place::new(body).expect("a place");
-    (rule.calm(place), rule.commands_done(place))
+    (rule.calm(place).is_some(), rule.commands_done(place))
 }
 
 /// A man of the hostile side who is not posted on guard goes calmly until he notices a player, and the games are told each once. The player is dead before
@@ -891,11 +891,14 @@ fn who_comes_to_relieve_a_dead_man_misses_him_and_takes_no_post_from_him() {
     bench.assert_no_faults();
 }
 
-/// The player stands on every side of the man at the bridge by turns, 4 m from him.
+/// The player stands on every side of the man at the bridge by turns, so near that the man feels him whatever way he looks: a calm
+/// man looks about, and farther off one side or another can be behind his back all the while.
 fn is_seen_from_the_bridge(bench: &mut Bench, man: usize) {
+    /// In metres, within the reach at which a man notices who stands at his back.
+    const NEAR: f32 = 1.5;
     let [x, y, z] = bridge();
     show(bench, man, Some([x, y, z]));
-    for (east, north) in [(4.0, 0.0), (0.0, 4.0), (-4.0, 0.0), (0.0, -4.0)] {
+    for (east, north) in [(NEAR, 0.0), (0.0, NEAR), (-NEAR, 0.0), (0.0, -NEAR)] {
         show(bench, 0, Some([x + east, y, z + north]));
         bench.run(5_000);
     }
@@ -1379,6 +1382,7 @@ fn the_wave(from: &[Name]) -> Step {
         after: None,
         entry_wait: Seconds(20.0),
         wait_at_most: Seconds(30.0),
+        timing: Timing::Now,
         order: None,
         count: 4,
         per_player: None,
@@ -1433,11 +1437,11 @@ fn a_waves_men_come_in_one_after_the_other_at_one_entry() {
 
 /// So many raiders of the wave of this number.
 fn sends(wave: u16, count: i64) -> Step {
-    let Step::Deed(Deed::Wave { group, from, after, entry_wait, wait_at_most, order, per_player, .. }) = the_wave(&[name("bridge")])
+    let Step::Deed(Deed::Wave { group, from, after, entry_wait, wait_at_most, timing, order, per_player, .. }) = the_wave(&[name("bridge")])
     else {
         unreachable!("a wave");
     };
-    Step::Deed(Deed::Wave { wave, group, from, after, entry_wait, wait_at_most, order, count, per_player })
+    Step::Deed(Deed::Wave { wave, group, from, after, entry_wait, wait_at_most, timing, order, count, per_player })
 }
 
 /// The story has the weaver go at the players as one of them comes to the bridge: his group is told where that player stands, once.
@@ -1475,13 +1479,13 @@ fn a_group_that_goes_at_somebody_is_told_once_where_they_are() {
 fn whom_an_order_names_is_not_picked_last() {
     let weaver = || Who::Character(name("weaver"));
     let raiders = || Who::Company(Company::Group(name("raiders")));
-    let Step::Deed(Deed::Wave { wave, group, from, after, entry_wait, wait_at_most, count, per_player, .. }) =
+    let Step::Deed(Deed::Wave { wave, group, from, after, entry_wait, wait_at_most, count, per_player, timing, .. }) =
         the_wave(&[name("bridge"), name("tree_1")])
     else {
         unreachable!("a wave");
     };
     let order = Some(Order::AttackThem { target: weaver(), area: None });
-    let sent = Step::Deed(Deed::Wave { wave, group, from, after, entry_wait, wait_at_most, order, count, per_player });
+    let sent = Step::Deed(Deed::Wave { wave, group, from, after, entry_wait, wait_at_most, order, count, per_player, timing });
     let uses = Happening::Use { spot: Spot::Character(name("weaver")), hold: None };
     let released = once(uses, vec![Step::Deed(Deed::Release(raiders()))]);
     let mut mission = with_rules(mission(Humans { least: 1, most: 1 }, 1), vec![at_the_bridge(vec![sent]), released]);
@@ -1706,6 +1710,28 @@ fn a_player_who_leaves_while_the_verdict_stands_was_there_for_it() {
     assert_eq!((result.end, result.winner), (MatchEnd::ModeRule, Some(0)));
     let player = &result.players[0];
     assert_eq!((player.present_at_end, player.left), (true, false));
+}
+
+/// The result says how many stashes the squad had found by the verdict: what gives each player there his items.
+#[test]
+fn a_matchs_result_counts_the_stashes_found_by_its_verdict() {
+    let found = once(Happening::Found(name("box")), vec![Step::Win]);
+    let mut one = with_rules(mission(Humans { least: 1, most: 1 }, 1), vec![found]);
+    one.head.variants[0].options.truncate(1);
+    let [x, y, z] = bridge();
+    // At his eyes, straight before him; the second stash is left alone.
+    let lies = one.map.points.get_mut(&name("room")).expect("a room");
+    lies.position = Position { x: x.into(), y: f64::from(y) + 1.5, z: z.into() };
+    for (stash, point) in [("box", "room"), ("sack", "bridge_end")] {
+        one.finds.insert(name(stash), Find { at: vec![name(point)], seconds: Seconds(3.0), what: Found::Stash });
+    }
+    let mut bench = bench_of_one_at_the_bridge(one);
+    show(&mut bench, 0, Some([x, y, z - 1.4]));
+    bench.run(1_000);
+    uses_what_he_looks_at(&mut bench.clients[0]);
+    assert!(bench.until(5_000, |bench| verdict(bench) == Some(Verdict::Won)));
+    assert_eq!(ended_within(&mut bench, 20_000).stashes_found, 1);
+    bench.assert_no_faults();
 }
 
 /// The use key goes down. His eyes stay on what [`show`] has him look at: [`Client::input`] would turn them away.

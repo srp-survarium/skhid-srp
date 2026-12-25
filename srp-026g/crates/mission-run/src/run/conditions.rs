@@ -114,7 +114,7 @@ impl Asked<'_> {
             Quantity::Reading(Reading::Radio(site)) => f64::from(u8::from(has_radio(self.mission, self.state, site))),
             Quantity::Reading(Reading::Lives(target)) => f64::from(self.state.lives[target]),
             Quantity::Reading(Reading::Asked(question)) => {
-                f64::from(self.state.asked.get(question).copied().unwrap_or(0))
+                f64::from(u8::from(self.state.asked.contains(question)))
             }
             Quantity::Reading(Reading::Found(thing)) => f64::from(u8::from(self.state.found.contains(thing))),
             Quantity::Reading(Reading::Stashes) => {

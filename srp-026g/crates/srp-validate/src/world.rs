@@ -353,6 +353,12 @@ pub fn bodies(frame: &Frame<'_>, context: &Context<'_>) -> Result<(), Refusal> {
     Ok(())
 }
 
+/// [`objects::armed_own_traps`] of this world. Nothing where the context has no list of objects.
+pub fn own_traps_armed<'a>(frame: &Frame<'a>, context: &Context<'a>, own: usize) -> impl Iterator<Item = bool> + use<'a> {
+    let section = frame.objects();
+    context.objects.into_iter().flat_map(move |list| objects::armed_own_traps(&section, list, own))
+}
+
 /// What is wrong with the notes of the places that are out (exe patch 425),
 /// the first found; `None`: nothing, or no notes. Beside a block that does
 /// not read: a place with a note has no state in the world (a game notes it

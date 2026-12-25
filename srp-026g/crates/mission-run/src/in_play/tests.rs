@@ -3,9 +3,9 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use mission::map::Position;
-use mission::story::Deed;
+use mission::story::{Deed, Timing};
 use mission::words::Bark;
-use mission::{Drawn, Mission, Name};
+use mission::{Drawn, Mission, Name, Seconds};
 
 use super::super::meadow::{Bell, Meadow, PLANS, drawn, name, with_a_foe};
 use super::super::run::{End, Noted, Plan};
@@ -92,9 +92,12 @@ fn with_done<T>(at: Duration, east: f64, presses: &[Press], done: &[Does], does:
             down: Default::default(),
             dead: Default::default(),
             dead_men: Default::default(),
+            men: Default::default(),
+            under_fire: Default::default(),
             characters: BTreeMap::new(),
             friends: BTreeMap::new(),
             groups_call: Vec::new(),
+            threatened: Default::default(),
             things: BTreeMap::new(),
             is_clear: &|_, _| true,
         },
@@ -114,10 +117,13 @@ fn with_baker<T>(at: Duration, does: impl FnOnce(&Scene) -> T) -> T {
             down: Default::default(),
             dead: Default::default(),
             dead_men: Default::default(),
+            men: Default::default(),
+            under_fire: Default::default(),
             characters: BTreeMap::from([(name("baker"), Position { x: 5.0, y: 0.0, z: 0.0 })]),
             friends: BTreeMap::new(),
             groups_call: Vec::new(),
             things: BTreeMap::new(),
+            threatened: Default::default(),
             is_clear: scene.sight.is_clear,
         };
         does(&Scene { sight, world: scene.world, around: scene.around, done: &[], wrecked: &[] })
@@ -146,7 +152,7 @@ fn a_living_player_calls_a_friend_who_waits_from_wherever_he_is() {
     let called = |from: usize, line: &str, offers: Option<FriendWord>| {
         with_scene(Duration::from_secs(9), 20.0, &[], |scene| {
             let friends = BTreeMap::from([(name("baker"), Friend { offers, last: None })]);
-            let sight = Sight { friends, players: scene.sight.players.clone(), down: scene.sight.down.clone(), dead: scene.sight.dead.clone(), dead_men: Default::default(), characters: BTreeMap::new(), groups_call: Vec::new(), things: BTreeMap::new(), ..scene.sight };
+            let sight = Sight { friends, players: scene.sight.players.clone(), down: scene.sight.down.clone(), dead: scene.sight.dead.clone(), dead_men: Default::default(), men: Default::default(), under_fire: Default::default(), characters: BTreeMap::new(), groups_call: Vec::new(), things: BTreeMap::new(), threatened: scene.sight.threatened.clone(), ..scene.sight };
             begun().panel_says(from, line, &Scene { sight, around: &Baker, ..*scene }).words
         })
     };
@@ -196,7 +202,7 @@ fn logged(play: &mut InPlay, second: u64, is: &str) -> Vec<String> {
         let down = (is == "lies").then_some((PLAYER, Lying { feet, medkit: true })).into_iter().collect();
         let dead = (is == "dead").then_some(PLAYER).into_iter().collect();
         let players = if is == "stands" { scene.sight.players.clone() } else { BTreeMap::new() };
-        let sight = Sight { players, down, dead, dead_men: Default::default(), characters: BTreeMap::new(), friends: BTreeMap::new(), groups_call: Vec::new(), things: BTreeMap::new(), ..scene.sight };
+        let sight = Sight { players, down, dead, dead_men: Default::default(), men: Default::default(), under_fire: Default::default(), characters: BTreeMap::new(), friends: BTreeMap::new(), groups_call: Vec::new(), things: BTreeMap::new(), threatened: scene.sight.threatened.clone(), ..scene.sight };
         let due = play.round(&Scene { sight, ..*scene });
         let his = due.noted.iter().filter(|note| matches!(note.what, Noted::Player { .. }));
         his.map(|note| note.what.to_string().trim().to_owned()).collect()
@@ -440,6 +446,7 @@ fn a_search_of_three_seconds_finds_a_stash_and_every_panel_reads_how_many_are() 
     assert_eq!(found(&play), ["box"]);
     assert!(lines(&due).contains(&"H 3|Stash found: 1 of 2"), "{:?}", lines(&due));
     assert!(lines(&due).contains(&"U - -|"), "no prompt at what is found: {:?}", lines(&due));
+    assert_eq!(play.facts(PLAYER).expect("a panel that spoke").stashes, 2, "his results have a slot for each");
 }
 
 /// The things of a mission at the bridge, one of each kind that is found, and a use there that needs the key.
@@ -518,4 +525,27 @@ fn a_tied_man_is_offered_to_be_untied() {
     let mut play = with_finds("", rules);
     let due = with_baker(Duration::from_secs(1), |scene| play.panel_says(PLAYER, "L en", scene));
     assert!(lines(&due).contains(&"U untie 3|"), "{:?}", lines(&due));
+}
+
+/// The story's paced waves go to the director, and its `end-fight` takes them back.
+#[test]
+fn a_paced_wave_of_the_story_is_let_come_and_a_wave_of_now_is_not_the_directors() {
+    let wave = |wave, timing| Deed::Wave {
+        wave,
+        group: name("raiders"),
+        from: vec![name("bridge")],
+        after: Some(Seconds(2.0)),
+        entry_wait: Seconds(20.0),
+        wait_at_most: Seconds(30.0),
+        timing,
+        order: None,
+        count: 1,
+        per_player: None,
+    };
+    let look = |play: &mut InPlay, second| with_scene(Duration::from_secs(second), 20.0, &[], |scene| play.round(scene).released);
+    let mut play = begun();
+    play.direct(&[wave(0, Timing::Now), wave(1, Timing::Paced)], Duration::from_secs(1));
+    assert_eq!([2, 3, 4].map(|second| look(&mut play, second)), [None, Some(1), None], "two seconds after it was sent");
+    play.direct(&[wave(2, Timing::Paced), Deed::EndFight], Duration::from_secs(5));
+    assert_eq!([30, 31].map(|second| look(&mut play, second)), [None, None]);
 }

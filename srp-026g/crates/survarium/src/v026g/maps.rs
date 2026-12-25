@@ -2101,7 +2101,8 @@ mod tests {
         let data = GameData::test_archive();
         let day = ConfigValue::parse(data.project(batteries.project).unwrap()).unwrap();
         let points = day.get(resources_db::server::SERVER_OBJECTS).and_then(|objects| objects.get("respawn_points"));
-        let of_team_0 = points.unwrap().children().iter().filter(|point| point.get("team").and_then(ConfigValue::as_i32) == Some(0));
+        let points = points.unwrap().children();
+        let of_team_0 = points.iter().filter(|point| point.get("team").and_then(ConfigValue::as_i32) == Some(0));
         assert_eq!(mission.respawn_points, batteries.respawn_points - (of_team_0.count() - 4));
     }
 

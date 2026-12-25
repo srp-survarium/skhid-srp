@@ -86,10 +86,10 @@ fn it_is_in_hands_once_the_world_shows_them_taken_and_then_lies_where_it_fell() 
 
 #[test]
 fn the_man_takes_it_up_by_his_way_the_first_time_only_and_puts_it_down_for_good() {
-    let way = vec![Vec3::new(1.0, 0.0, 0.0)];
+    let way = CarryWay::InSteps(vec![Vec3::new(1.0, 0.0, 0.0)]);
     let to = (PointRow::new(1).expect("a row"), WHERE_IT_FELL);
     let (mut case, place) = (case(), Place::of_index(MAN).expect("a place"));
-    let task = |case: &CarriedThing| case.carry(MAN, None, way.clone()).map(|carry| carry.task);
+    let task = |case: &CarriedThing| case.carry(MAN, None, || way.clone()).map(|carry| carry.task);
     assert_eq!(task(&case), None, "it is not laid yet");
     let laid = case.lay_out().expect("the first command");
     assert_eq!(
@@ -119,7 +119,7 @@ fn the_man_takes_it_up_by_his_way_the_first_time_only_and_puts_it_down_for_good(
     assert_eq!(
         task(&case),
         Some(CarryTask::Take {
-            way: Vec::new(),
+            way: CarryWay::Route(Vec::new()),
             at: vec3(WHERE_IT_FELL)
         })
     );

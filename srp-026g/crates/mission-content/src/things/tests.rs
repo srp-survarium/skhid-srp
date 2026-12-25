@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use mission::things::{Carried, Find, Found};
 use mission::words::ShownHow;
 use mission::{Company, Name, Seconds, Text, Who};
@@ -142,6 +144,8 @@ fn what_no_carried_thing_has_yet_is_told() {
 fn finds(line: &str) -> Result<BTreeMap<Name, Find>, Vec<String>> {
     let mut texts = files();
     texts.insert("first/things.kdl".to_owned(), format!("format 1\n{line}\n"));
+    let props = "format 1\nprop pack find model=\"bottle\"\n";
+    texts.insert("shared/props.kdl".to_owned(), props.to_owned());
     let stage = "format 1\nstage crossing {\n    on enter=bridge_end {\n        win\n    }\n}\n";
     texts.insert("first/stages/crossing.kdl".to_owned(), stage.to_owned());
     texts.insert("first/objectives.kdl".to_owned(), crate::story::tests::OBJECTIVES.to_owned());

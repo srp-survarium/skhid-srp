@@ -223,7 +223,7 @@ impl Bots {
     }
 
     /// The bot at `place`, a man of a mission's group, goes by the alarm of his group, or by the players' fight if his group has none.
-    fn joins_his_group(&mut self, place: Place) {
+    pub(super) fn joins_his_group(&mut self, place: Place) {
         let Some(bot) = &mut self.bots[place] else {
             return;
         };
@@ -508,6 +508,18 @@ impl Bots {
         };
         match (&bot.playing.running, &bot.playing.duty) {
             (Some(Running::Carry(state)), Some(Duty::Carry(carry))) => state.has_got_down(carry, now),
+            _ => false,
+        }
+    }
+
+    /// Whether the bot at `place` has found that it cannot walk a piece of the player's way that its duty has it go to the
+    /// thing by.
+    pub(crate) fn has_lost_his_way(&self, place: Place) -> bool {
+        let Some(bot) = self.bots.get(place).and_then(Option::as_ref).filter(|_| self.tracker.is_alive(place)) else {
+            return false;
+        };
+        match (&bot.playing.running, &bot.playing.duty) {
+            (Some(Running::Carry(state)), Some(Duty::Carry(carry))) => state.has_lost_his_way(carry),
             _ => false,
         }
     }

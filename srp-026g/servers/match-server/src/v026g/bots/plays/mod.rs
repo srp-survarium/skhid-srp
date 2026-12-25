@@ -531,6 +531,8 @@ pub(super) struct Intent {
     /// [objective way] The goal is a waypoint of a way drawn already, from the humans' routes (`objective_way::Via`) or for a calm man
     /// (`round`): the leg is walked by the plain search, with no second lane drawn on top of it (`lane_room`), as Roam's are.
     pub(super) way_drawn: bool,
+    /// How far he has to go in all, metres, for a play whose `go` names only the next step of a longer way.
+    pub(super) whole_way_m: Option<f32>,
     /// A take's stand this step gave up at (`collect`): the bot keeps it,
     /// so its next take of that battery stands elsewhere.
     pub(super) failed_stand: Option<collect::FailedStand>,
@@ -571,6 +573,7 @@ impl Intent {
             off_edge: false,
             zone_ok: false,
             way_drawn: false,
+            whole_way_m: None,
             failed_stand: None,
             resupplied: None,
             exact_arrive_m: None,
@@ -602,6 +605,10 @@ impl Intent {
             look: Look::Path,
             ..Self::stay()
         }
+    }
+
+    pub(super) fn of_a_way(self, whole_way_m: f32) -> Self {
+        Self { whole_way_m: Some(whole_way_m), ..self }
     }
 
     pub(super) fn looking(self, look: Look) -> Self {
@@ -735,6 +742,8 @@ pub(super) struct BotFacts<'a> {
     pub(super) ground: Option<&'a super::alert::Ground>,
     /// Where the enemies are who search or fight, if it goes with the players.
     pub(super) hunters: &'a [Vec3],
+    /// Whether it is a man who goes with the players and is at ease: he keeps their pace calmly.
+    pub(super) at_ease: bool,
     /// What is known of the stops to which it wants to lead the players past calm enemies.
     pub(super) gaps: &'a [(Vec3, super::alert::Gap)],
     /// Its partner (play 21), if it has one.

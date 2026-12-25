@@ -9,7 +9,7 @@ use super::evade::shelter;
 use super::lead::Keeps;
 use super::left_behind::LeftBehind;
 use super::search_area::search_spots;
-use super::{Candidate, Ctx, Family, Has, Intent, Look, Pace, PlaceView, Play, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Vec3};
+use super::{Candidate, Ctx, Family, Has, Intent, Look, Pace, PlaceView, Play, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Then, Vec3};
 use crate::v026g::bots::drive::STANDS_MPS;
 use crate::v026g::bots::side::Side;
 use crate::v026g::bots::view::{MatchView, Place};
@@ -188,9 +188,9 @@ impl Trail {
             } else if left_m > follow.far_m {
                 Pace::Cruise
             } else {
-                Pace::Walk
+                at_their_pace(Then::GoesOn, cx)
             };
-            self.along(leader, left_m, follow.near_m, pace, cx)
+            self.along(leader, left_m, follow.near_m, pace, cx).of_a_way(left_m - follow.near_m)
         } else {
             Intent::stay().looking(Look::Around)
         };
@@ -236,6 +236,11 @@ impl Trail {
         // The next step may lie past the place where he is to halt.
         Intent::to(at, pace).within((gone_m - halts_after_m).max(1.0))
     }
+}
+
+/// The pace of a man who goes as the players do: calm, rifle low, while he is at ease.
+pub(super) fn at_their_pace(then: Then, cx: &Ctx) -> Pace {
+    if cx.bot.at_ease { Pace::Calm(then) } else { Pace::Walk }
 }
 
 /// The nearest place that is cover, or the best sheltered one if none is.
@@ -382,6 +387,15 @@ mod tests {
         assert!((FOLLOW.near_m - 0.1..=FOLLOW.far_m).contains(&squad.apart()), "{}", squad.apart());
         assert!(squad.thinks(5).iter().all(|intent| intent.go == Go::Stay));
         assert_eq!(squad.feet(FRIEND), halted);
+    }
+
+    #[test]
+    fn a_friend_at_ease_keeps_their_pace_calmly_and_knows_how_far_he_has_in_all() {
+        let mut squad = Squad::of(Vec3::new(5.0, 0.0, 30.0), Vec3::new(14.0, 0.0, 30.0));
+        squad.s.at_ease = true;
+        let intent = squad.thinks(1).remove(0);
+        assert_eq!(intent.pace, Pace::Calm(Then::GoesOn));
+        assert_eq!(intent.whole_way_m, Some(9.0 - FOLLOW.near_m));
     }
 
     #[test]

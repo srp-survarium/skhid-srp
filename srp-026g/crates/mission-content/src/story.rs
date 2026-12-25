@@ -6,7 +6,7 @@ pub(crate) mod tests;
 use std::collections::BTreeMap;
 
 use mission::story::{
-    Chapter, Deed, Event, Fires, Goal, Happening, Led, Objective, Order, Rule, Stage, Step, Tally, Track, Trail,
+    Chapter, Deed, Event, Fires, Goal, Happening, Led, Objective, Order, Rule, Stage, Step, Tally, Timing, Track, Trail,
 };
 use mission::{Company, Name, Seconds, Speaker, Spot, Text, Who};
 
@@ -317,8 +317,9 @@ fn step(reader: &mut Reader, line: Given) -> Option<Step> {
         StepKind::Wave => Step::Deed(wave(reader, line)?),
         // Read with the "if" before them, in [`steps`].
         StepKind::If | StepKind::Else => return None,
-        StepKind::Do
-        | StepKind::Marker
+        StepKind::Do => Step::Sequence(steps(reader, line.block())),
+        StepKind::Wait => Step::Wait(line.one("s")),
+        StepKind::Marker
         | StepKind::Unmark
         | StepKind::Reveal
         | StepKind::Sound
@@ -342,7 +343,6 @@ fn step(reader: &mut Reader, line: Given) -> Option<Step> {
         | StepKind::Music
         | StepKind::MusicOff
         | StepKind::Face
-        | StepKind::Wait
         | StepKind::Until
         | StepKind::Go
         | StepKind::Ask
@@ -363,10 +363,10 @@ const ENTRY_WAIT: f64 = 20.0;
 const WAIT_AT_MOST: f64 = 30.0;
 
 fn wave(reader: &mut Reader, line: Given) -> Option<Deed> {
-    if line.at_most_one::<WaveTiming>("timing") != Some(WaveTiming::Now) {
-        let form = Unfit::NotYet("wave timing=paced".to_owned());
-        reader.fault(Fault::new(line.node.line, form));
-    }
+    let timing = match line.at_most_one::<WaveTiming>("timing") {
+        Some(WaveTiming::Now) => Timing::Now,
+        Some(WaveTiming::Paced) | None => Timing::Paced,
+    };
     reader.not_yet_values(line, &["times", "every"]);
     let order = match line.block().at_most_once("order") {
         Some(own) => Some(order(reader, own)?),
@@ -384,6 +384,7 @@ fn wave(reader: &mut Reader, line: Given) -> Option<Deed> {
         wait_at_most: line
             .at_most_one("wait-at-most")
             .unwrap_or(Seconds(WAIT_AT_MOST)),
+        timing,
         order,
         count: line.one("count"),
         per_player: line.at_most_one("per-player"),

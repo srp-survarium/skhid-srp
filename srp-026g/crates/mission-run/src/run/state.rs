@@ -7,9 +7,10 @@ use mission::words::TaskVerb;
 use mission::{Name, Text};
 
 use super::live::{Clock, RuleAt};
+use super::sequences::Sequence;
 
 /// All that the story remembers. Every time in it is counted from the mission's start.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct State {
     /// The last round's.
     pub time: Duration,
@@ -45,8 +46,8 @@ pub struct State {
     pub(super) fired: BTreeMap<RuleAt, Duration>,
     /// The live rules whose awaited condition held when it was last looked at.
     pub(super) held: BTreeSet<RuleAt>,
-    /// How often each question of a talk was asked.
-    pub(super) asked: BTreeMap<Name, u32>,
+    /// The questions of a talk that were asked.
+    pub(super) asked: BTreeSet<Name>,
     /// The talks that were held to their end.
     pub(super) talked: BTreeSet<Name>,
     /// How often the squad has gone back to a checkpoint. No checkpoint keeps it.
@@ -62,6 +63,8 @@ pub struct State {
     pub(super) remarked: BTreeMap<Name, Remarked>,
     /// The remarks whose awaited condition held when it was last looked at.
     pub(super) remarks_held: BTreeSet<Name>,
+    /// Those that run, in the order in which they began.
+    pub(super) sequences: Vec<Sequence>,
 }
 
 impl State {
@@ -91,6 +94,7 @@ impl State {
             restarts_used: 0,
             remarked: self.remarked.clone(),
             remarks_held: self.remarks_held.clone(),
+            sequences: self.sequences.clone(),
             fight_over: self.fight_over,
             waiting: self.waiting.clone(),
             goes_on,

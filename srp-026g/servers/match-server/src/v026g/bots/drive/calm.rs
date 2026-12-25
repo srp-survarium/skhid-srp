@@ -21,6 +21,11 @@ const MOVES: u32 = key::FORWARD | key::BACK | key::LEFT | key::RIGHT;
 /// and he lets the key go as long before his goal as he needs to stop.
 pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
     let DriveCtx { ref mut bot, ref me, view, intent, goal, aim, ref mut decision, .. } = *ctx;
+    let to_go = match (intent.pace, goal) {
+        (Pace::Calm(_), Some(at)) => Some(intent.whole_way_m.unwrap_or_else(|| left_m(bot, me.feet, at))),
+        _ => None,
+    };
+    bot.features.alert.has_to_go(to_go);
     // While his gesture plays he stands: a man who walks would not be seen to make it.
     let is_shown_calm = bot.reckoning.reckoned.is_some_and(|(body, _)| body.is_calm());
     if is_shown_calm && bot.features.alert.gestures.plays(Time::of_clock(view.clock)) {

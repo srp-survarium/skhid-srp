@@ -97,11 +97,10 @@ fn leaves_a_motion(ctx: &Context<'_>) -> bool {
 fn rests_calmly(ctx: &Context<'_>) -> Option<LeftHand> {
     let thread = ctx.thread();
     let (lists, ticked) = (calm_clips::lists(thread)?, Ticked::at(ctx)?);
-    if !ticked.is_at_rest() || !mission_rule::calm(thread, ticked.place()) {
-        return None;
-    }
-    let motion = motion_in_time(thread, ticked.place(), ticked.time()).filter(|motion| motion.during == ticked.doing().during());
-    match (ticked.plays(lists, motion.map(|motion| motion.clip)), motion) {
+    let pace = mission_rule::calm(thread, ticked.place()).filter(|_| ticked.is_at_rest())?;
+    let doing = ticked.doing().at(Some(pace));
+    let motion = motion_in_time(thread, ticked.place(), ticked.time()).filter(|motion| motion.during == doing.during());
+    match (ticked.plays(doing, lists, motion.map(|motion| motion.clip)), motion) {
         (Plays::Motion(_), Some(motion)) => Some(motion.left),
         (Plays::Motion(_) | Plays::Calm(_), _) => Some(LeftHand::OnTheWeapon),
         (Plays::Plain | Plays::Walking | Plays::Other, _) => None,

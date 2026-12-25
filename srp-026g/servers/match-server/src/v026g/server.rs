@@ -1486,6 +1486,7 @@ impl Server {
                     trusted_by: 0,
                     kind: formed.kind,
                     story_bonus: 0,
+                    stashes_found: 0,
                     players: formed
                         .places
                         .iter()
