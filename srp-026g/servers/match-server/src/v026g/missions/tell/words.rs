@@ -15,11 +15,19 @@ const READING_A_WORD: usize = 35;
 const SHORTEST: usize = 2;
 const LONGEST: usize = 7;
 
-/// The line as a player of this language reads it: in his own where somebody has translated it, or else in English.
+/// The line as a player of this language reads it: in his own where somebody has translated it, or else in English. Of a
+/// line with a number he reads the form that his language has for it, by the first number of the English line.
 pub fn filled_in(text: &Text, language: Option<Language>, moment: Moment) -> String {
     let translations = &moment.run.mission().translations;
-    let own = language.and_then(|language| translations.get(&language)?.get(text.written()));
-    filled(own.unwrap_or(text), moment)
+    let own = language.and_then(|language| {
+        let said = translations.get(&language)?.get(text.written())?;
+        let number = text.numbers().next().map(|number| value(number, moment));
+        let form = number.map_or(0, |number| language.form_of(number));
+        said.forms(|number| value(number, moment).to_string())
+            .into_iter()
+            .nth(form)
+    });
+    own.unwrap_or_else(|| filled(text, moment))
 }
 
 /// The line with its numbers as they are at this moment, in the form for one or for more by the first of them.
@@ -51,6 +59,7 @@ fn now(counted: &Name, moment: Moment) -> i64 {
     match moment.run.mission().counted(counted) {
         Some(Counted::Fact) => moment.run.state().facts[counted],
         Some(Counted::Living(company)) => moment.world.number(&Reading::Alive(company)) as i64,
+        Some(Counted::Lives) => i64::from(moment.run.state().lives[counted]),
         None => panic!("the mission counts nothing under the name '{counted}'"),
     }
 }
