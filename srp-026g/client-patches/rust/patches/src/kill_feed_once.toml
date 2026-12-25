@@ -15,6 +15,7 @@ order = 1
 [[hook]]
 site = "kill_feed.line"
 handler = "on_line"
+order = 0
 
 # initialize_match's start, once a match: nothing shown yet
 [[hook]]

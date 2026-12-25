@@ -7169,11 +7169,17 @@ options' entry and the commands put in, 61 worlds of which hold the rule of thei
   load, so a game that went back shows its world's. What was made of a place before the change is told at the next frame
   (`root.mission_man(place, side, name)`, the side as the lists send it, 1 the players' and 2 an enemy's): the icons
   movie (the marker's name and its enemy list), the hud's lists (the Tab list's rows and its map) and, in a replay, the
-  players bar (where each body keeps a button of its own, whatever its name). The kill feed reads the record when it
-  shows a line, 500 ms after the event at the earliest (0x237C70's one caller), and a dead man's body is not given away
-  for 5 s (`missions::lending`), so his line has his name. Not covered: a game that runs more than 4.5 s of the match in
-  one frame could show such a line under the next man's name; the kill event has its time, and the proper way is to set
-  `who_name` and `victim_name` by that time where `add_log_message` is invoked (0x2381A5, a new hook site).
+  players bar (where each body keeps a button of its own, whatever its name).
+- **A kill's line names the men of its death** (PROVEN, read in the exe and run under Unicorn; not seen in a game). The
+  line is written from the places' records at least 500 ms after the event (0x237C70's one caller, the replay's too),
+  and a game that runs seconds of its match in one frame may by then have lent the body to the next man. So
+  generate_killed_event's event takes both bodies' characters along, in its unused bytes +6 and +7 (a row and 1, 0
+  none: `mission_rule::DeathMen`; events are no part of the saved world). While on_player_killed writes a line that is
+  shown (from its start to the push of `root.add_log_message`'s arguments, `kill_feed.line_built` 0x238185) the two
+  records name those men, so the game's own code makes `who_name`, `victim_name` and, for friend or foe, `who_team`
+  and `victim_team` of them; then they name who is worn again. The chat reads the record as a message arrives, and a
+  mission's bodies send none. The colour is still seen from the side that the viewer's record names: a player's, which
+  is never lent, unless a replay views a body that was lent on in between.
 - **Who comes into the match.** A place enters by a flag of an event in the core's list (`insert_impl` 0x2D1100), and
   0x2D1EF0 plays it: the one caller is `process_events` (0x2D21A7), the one before that `tick_events`. Nothing else acts
   on the server's message, and all that an entry does comes after that function's start: the kept masks of who was in

@@ -91,6 +91,44 @@ pub fn line_death(ctx: &Context<'_>) -> Option<Death> {
     Some(Death { place: Place::new(u32::from(place))?, life: Life(life) })
 }
 
+/// Writes `marks` of the victim's place and the killer's (a place or 0xFF) into the kill event that
+/// generate_killed_event is filling (`kill_feed.weapon_icon`); None writes nothing.
+pub fn note_men(ctx: &Context<'_>, marks: impl FnOnce(u8, u8) -> Option<[u8; 2]>) {
+    use raw::site::kill_feed_weapon_icon as site;
+    // SAFETY: the site's EAX, the event new_world_event just made, and the function's frame, both alive while
+    // generate_killed_event runs, on its thread.
+    let (Some(event), Some(frame)) = (unsafe { site::event(ctx) }, unsafe { site::frame(ctx) }) else { return };
+    // SAFETY: as above: the event's victim, written already, and the function's second argument.
+    let (victim, killer) = unsafe { (read(event.victim()), read(frame.killer())) };
+    let Some([victim, killer]) = marks(victim, killer) else { return };
+    // SAFETY: as above: the event's own +6 and +7, ours.
+    unsafe {
+        event.victim_man().write_volatile(victim);
+        event.killer_man().write_volatile(killer);
+    }
+}
+
+/// The death of the kill feed's line: its places (the killer's a place or 0xFF) and what [`note_men`] wrote.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LineKill {
+    pub victim: u8,
+    pub killer: u8,
+    pub marks: [u8; 2],
+}
+
+/// The death that the kill feed's line is about to tell of (`kill_feed.line`).
+pub fn line_kill(ctx: &Context<'_>) -> Option<LineKill> {
+    // SAFETY: the site's EDI, the kill event on_world_event hands the line, a node of the world's list, alive while
+    // the walker walks it.
+    let event = unsafe { raw::site::kill_feed_line::event(ctx) }?;
+    // SAFETY: as above.
+    let (kind, victim, killer, marks) = unsafe {
+        let marks = [read(event.victim_man()), read(event.killer_man())];
+        (read(event.kind()), read(event.victim()), read(event.killer()), marks)
+    };
+    (Kind::parse(kind) == Some(Kind::Kill)).then_some(LineKill { victim, killer, marks })
+}
+
 /// A shown line that changes the local player's headshot count.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LocalLine {

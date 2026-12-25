@@ -56,3 +56,20 @@ order = 2
 site = "player_icons.update_start"
 handler = "on_update_icons"
 order = 17
+
+# the kill feed. generate_killed_event filling its event: who the two bodies are goes with it
+[[hook]]
+site = "kill_feed.weapon_icon"
+handler = "on_kill_event"
+order = 3
+
+# on_player_killed's start, only for a line that is shown (after patch 281's): their records name those men
+[[hook]]
+site = "kill_feed.line"
+handler = "on_kill_line"
+order = 1
+
+# the line's names and sides written: the records are who is worn now again
+[[hook]]
+site = "kill_feed.line_built"
+handler = "on_kill_line_built"
