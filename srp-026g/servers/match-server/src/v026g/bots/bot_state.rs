@@ -425,9 +425,10 @@ impl BotPlaying {
             intent_for: _,
             use_pressed,
             held_choke,
-            // Its duty, and with whom it has it, is his to take who gave it.
+            // Its duty, with whom it has it and the change of guard are his to take who gave them.
             duty: _,
             beside: _,
+            relieved_from: _,
             // Its partner is the commander's to change.
             partner: _,
             paired: _,
