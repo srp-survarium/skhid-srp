@@ -15,10 +15,8 @@ use srp_validate::panel::Line;
 use super::driven::MAP_HOLD_CAP;
 use super::mission_view::reckoned;
 use super::{Game, MatchEnd};
-use crate::v026g::bots::Did;
-use crate::v026g::missions::{MenInPlaces, Presence};
 use crate::v026g::missions::in_play::{Due, InPlay};
-use crate::v026g::missions::observer::{Observer, Reckoned};
+use crate::v026g::missions::observer::{Observer, Reckoning};
 use crate::v026g::missions::run::{End, NoStage};
 use crate::v026g::missions::tell::Told;
 use crate::v026g::missions::unseen::is_clear;
@@ -111,21 +109,10 @@ impl Story {
         Duration::from_millis(time.saturating_sub(began).into())
     }
 
-    /// Takes the story on to this time, or begins it, by what the server reckons of the match's places. `men`: which of the
-    /// mission's people has which. `presence`: how it stands with each of them. `done`: what the bots who play them have done
-    /// since the last look.
-    fn look(
-        &mut self,
-        time: u32,
-        men: &MenInPlaces,
-        reckoned: &[Reckoned],
-        presence: impl Fn(usize) -> Presence,
-        friends: impl Fn(usize) -> Option<Friend>,
-        done: &[Did],
-        is_clear: &dyn Fn(Position, Position) -> bool,
-    ) -> Result<Vec<Due>, NoStage> {
+    /// Takes the story on to this time, or begins it, by what the server reckons of the match.
+    fn look(&mut self, time: u32, reckoning: &Reckoning, is_clear: &dyn Fn(Position, Position) -> bool) -> Result<Vec<Due>, NoStage> {
         let at = self.reached(time);
-        let look = self.observer.look(&self.mission, men, at, reckoned, presence, friends, done);
+        let look = self.observer.look(&self.mission, at, reckoning);
         let scene = look.scene(is_clear);
         let mut dues = Vec::new();
         if let Course::Waits = self.course {
@@ -216,7 +203,14 @@ impl Game {
         let reckoned = reckoned(&view, |place| people.lies(place));
         let is_clear = |from, to| is_clear(&map, from, to);
         let done = walkers.bots.take_done();
-        let dues = story.look(time, people.men(), &reckoned, |man| people.presence(man), |man| people.friend(man, time), &done, &is_clear);
+        let reckoning = Reckoning {
+            places: people.men(),
+            reckoned: &reckoned,
+            presence: &|man| people.presence(man),
+            friends: &|man| people.friend(man, time),
+            done: &done,
+        };
+        let dues = story.look(time, &reckoning, &is_clear);
         dues.map_err(Unplayable::NoStage)
     }
 

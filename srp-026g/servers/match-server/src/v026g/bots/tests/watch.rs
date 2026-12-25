@@ -1135,8 +1135,8 @@ fn the_guide_says_now_when_the_guard_looks_away_and_never_while_he_looks_at_the_
         said
     };
     assert_eq!(said([38.0, 33.0]), [Bark::GuideWait]);
-    let of_the_guard = said(LOOKS[GUARD]).into_iter().filter(|what| [Bark::GuideWait, Bark::GuideNow].contains(what));
-    assert_eq!(of_the_guard.last(), Some(Bark::GuideNow));
+    let last_of_the_guard = said(LOOKS[GUARD]).into_iter().rfind(|what| [Bark::GuideWait, Bark::GuideNow].contains(what));
+    assert_eq!(last_of_the_guard, Some(Bark::GuideNow));
 }
 
 /// Calm men overlook this guide, so while no player is beside him nobody would be noticed. The guard looks at the way all the time.

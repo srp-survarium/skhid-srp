@@ -42,17 +42,17 @@ struct Held {
 /// To whom a post is given.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Given {
-    ToAnybody,
+    Anybody,
     /// Only to a group that stands on guard.
-    ToGuards,
+    Guards,
     /// Closed: no calm man moves to it or claims it any more, and with the last who is there it is gone.
-    ToNobody,
+    Nobody,
 }
 
 impl PostTable {
     /// These posts, each with its holder.
     pub fn filled(posts: impl IntoIterator<Item = (Name, Option<usize>)>) -> PostTable {
-        let held = |holder: Option<usize>| Held { given: Given::ToAnybody, men: holder.into_iter().collect(), claimant: None };
+        let held = |holder: Option<usize>| Held { given: Given::Anybody, men: holder.into_iter().collect(), claimant: None };
         PostTable(posts.into_iter().map(|(post, holder)| (post, held(holder))).collect())
     }
 
@@ -118,14 +118,14 @@ impl PostTable {
     /// [`Self::take`] can still send men to it as long as somebody is.
     pub fn close(&mut self, post: &Name) {
         if let Some(held) = self.0.get_mut(post) {
-            (held.given, held.claimant) = (Given::ToNobody, None);
+            (held.given, held.claimant) = (Given::Nobody, None);
         }
         self.sweep();
     }
 
     /// A post that is manned only on guard is there from now on, for those who are on guard.
     pub fn open(&mut self, post: &Name) {
-        let held = Held { given: Given::ToGuards, men: Vec::new(), claimant: None };
+        let held = Held { given: Given::Guards, men: Vec::new(), claimant: None };
         self.0.entry(post.clone()).or_insert(held);
     }
 
@@ -138,7 +138,7 @@ impl PostTable {
     /// The man leaves his place for this post. Nobody's place changes if it is not free for him.
     #[must_use = "each of these men needs another duty"]
     pub fn move_up(&mut self, man: usize, post: &Name) -> Vec<usize> {
-        if !self.0.get(post).is_some_and(|held| held.given == Given::ToAnybody && held.men.is_empty()) {
+        if !self.0.get(post).is_some_and(|held| held.given == Given::Anybody && held.men.is_empty()) {
             return Vec::new();
         }
         self.changing(|table| {
@@ -151,7 +151,7 @@ impl PostTable {
     /// or it is given to nobody.
     pub fn claim(&mut self, post: &Name, man: usize) -> bool {
         let is_free_to_claim = |held: &Held| {
-            held.given == Given::ToAnybody && held.claimant.is_none() && held.men.first().is_some_and(|&holder| holder != man)
+            held.given == Given::Anybody && held.claimant.is_none() && held.men.first().is_some_and(|&holder| holder != man)
         };
         if !self.0.get(post).is_some_and(is_free_to_claim) {
             return false;
@@ -191,7 +191,7 @@ impl PostTable {
             table.lift(goes);
             table.stand_first(post, comes);
             match left {
-                Some(Stand::At(own)) if table.0.get(&own).is_some_and(|held| held.given == Given::ToAnybody) => {
+                Some(Stand::At(own)) if table.0.get(&own).is_some_and(|held| held.given == Given::Anybody) => {
                     table.stand_first(&own, goes);
                 }
                 _ => table.0.get_mut(post).into_iter().for_each(|held| held.men.push(goes)),
@@ -216,7 +216,7 @@ impl PostTable {
     }
 
     fn sweep(&mut self) {
-        self.0.retain(|_, held| held.given != Given::ToNobody || !held.men.is_empty());
+        self.0.retain(|_, held| held.given != Given::Nobody || !held.men.is_empty());
     }
 }
 

@@ -41,6 +41,20 @@ pub enum Reckoned {
     },
 }
 
+/// What the server reckons of a match, for one look at it.
+#[derive(Clone, Copy)]
+pub struct Reckoning<'a> {
+    /// Which of the mission's people has which place.
+    pub places: &'a MenInPlaces,
+    pub reckoned: &'a [Reckoned],
+    /// How it stands with each of the mission's people.
+    pub presence: &'a dyn Fn(usize) -> Presence,
+    /// The same for those who go with the players.
+    pub friends: &'a dyn Fn(usize) -> Option<Friend>,
+    /// What the bots who play the people have done since the last look; what the dead have done is told no more.
+    pub done: &'a [Did],
+}
+
 /// What is kept of a match between two looks at it.
 #[derive(Default)]
 pub struct Observer {
@@ -62,19 +76,9 @@ impl Observer {
         }
     }
 
-    /// The match at this time of the story. `places`: which of the mission's people has which. `presence`: how it stands with each
-    /// of them. `friends`: the same for those who go with the players. `done`: what the bots who play them have done since the
-    /// last look; what the dead have done is told no more.
-    pub fn look<'m>(
-        &mut self,
-        mission: &'m Mission,
-        places: &MenInPlaces,
-        at: Duration,
-        reckoned: &[Reckoned],
-        presence: impl Fn(usize) -> Presence,
-        friends: impl Fn(usize) -> Option<Friend>,
-        done: &[Did],
-    ) -> Look<'m> {
+    /// The match at this time of the story.
+    pub fn look<'m>(&mut self, mission: &'m Mission, at: Duration, reckoning: &Reckoning) -> Look<'m> {
+        let Reckoning { places, reckoned, presence, friends, done } = *reckoning;
         let there = |place: usize| reckoned.get(place).copied().unwrap_or(Reckoned::Empty);
         let men: Vec<Somebody> = (places.of_men().enumerate())
             .map(|(man, place)| Somebody {

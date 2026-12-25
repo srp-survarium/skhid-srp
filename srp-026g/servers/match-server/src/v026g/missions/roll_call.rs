@@ -397,9 +397,9 @@ mod tests {
         let places = |road: &[(&str, f64)], life: &str| {
             let mut mission = kept_mission();
             let call = herd_calls(&mut mission);
-            let any = mission.map.points[&name("log")].clone();
+            let any = mission.map.points[&name("log")];
             let at = mission.map.points[&name("log")].position;
-            let point = |away: f64| Point { position: Position { x: at.x + away, ..at }, ..any.clone() };
+            let point = |away: f64| Point { position: Position { x: at.x + away, ..at }, ..any };
             for &(stop, away) in road.iter().chain(&[("gate", 12.8), ("north", 15.8)]) {
                 mission.map.points.insert(name(stop), point(away));
             }
