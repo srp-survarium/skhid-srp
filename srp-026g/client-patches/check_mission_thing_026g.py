@@ -47,6 +47,9 @@ AT_A_POINT, IN_HANDS, LET_GO, TAKEN = 2, 3, 8, 16
 CAN_USE = (0x300715, 0x30071D, 0x30075C)
 USE_INFO = (0x300775, 0x30077D, 0x30078B)
 MAY_TAKE = (0x2D7668, 0x2D766D, 0x2D767F)
+# the gather cook's translate_query with the batteries' options path stored: (site, goes on), and the game's own path
+ASK = (0x2F2621, 0x2F262A)
+GAME_OPTIONS = 0xA12970
 NO_TEXT = 0x9DB708
 RECORD = b"BTRY"                # this harness's battery record: the word, then where it is
 
@@ -142,6 +145,15 @@ class Run(catch.Run):
     def may_take(self, player, item):
         return self.answers(MAY_TAKE, {UC_X86_REG_ESI: player, UC_X86_REG_ECX: item})
 
+    def asks_for(self):
+        """The options that the gather cook goes on to ask the batteries under."""
+        frame = self.allocate(0x200) + 0x100
+        self.word(frame - 0x80, GAME_OPTIONS)
+        start, on = ASK
+        eip, _ = self.span(start, on, {UC_X86_REG_EBP: frame})
+        assert eip == on, hex(eip)
+        return bytes(self.emu.mem_read(self.read(frame - 0x80), 64)).split(b"\0")[0].decode()
+
     def command(self, what=0, number=0):
         """Loads a mission just begun whose thing the server commanded so."""
         state = bytes(STATE_BYTES - AT_END) + bytes([what]) + struct.pack("<H", number) + bytes(AT_END - 3)
@@ -228,8 +240,13 @@ def main():
         print(f"  {'ok' if ok else 'FAIL'}  {what}" + (f": {detail}" if detail else ""))
 
     check("with no mission the game's own can_use and use_info go on", not run.can_use() and not run.use_info())
+    check("with no mission the cook asks for the game's own battery options",
+          run.asks_for() == "gameplay/victory_items/default.options", run.asks_for())
     run.begin()
     check("in a mission a battery cannot be used and has no prompt", run.can_use() and run.use_info())
+
+    check("in a mission it asks for the carried thing's", run.asks_for() == "gameplay/victory_items/carried.options",
+          run.asks_for())
 
     rule, battery = made(run)
     vtable = catch.SYMBOLS["catch_battery_rule_vtable"] + 4
