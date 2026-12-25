@@ -18,6 +18,11 @@ pub enum Refusal {
     /// Some order of play does not do for the mission what every order has to.
     Unproven(Vec<String>),
     NoGrid(NoGrid),
+    /// No match could show the short scenes.
+    Unstageable(mission_shots::Unstageable),
+    NoScene(String),
+    /// The program that draws the pictures ended so.
+    NotDrawn(std::process::ExitStatus),
 }
 
 impl From<Unusable> for Refusal {
@@ -47,6 +52,9 @@ impl From<NoGrid> for Refusal {
 impl fmt::Display for Refusal {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            Refusal::Unstageable(why) => why.fmt(f),
+            Refusal::NoScene(scene) => write!(f, "the mission has no short scene '{scene}'"),
+            Refusal::NotDrawn(status) => write!(f, "the pictures were not drawn: {status}"),
             Refusal::NoName(path) => write!(
                 f,
                 "'{}' does not end with the name of a mission's folder",

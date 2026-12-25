@@ -11,6 +11,9 @@ clap.workspace = true
 mapdata = { path = "../../crates/mapdata" }
 mission.workspace = true
 mission-content.workspace = true
+# Where the short scenes' men and cameras are, for their pictures.
+mission-shots.workspace = true
+serde_json.workspace = true
 # The story as a match plays it: whether a mission can be won is found by playing it.
 mission-run.workspace = true
 # What "on foot" is, one list with the match server.

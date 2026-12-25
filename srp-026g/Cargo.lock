@@ -1004,7 +1004,9 @@ dependencies = [
  "mission",
  "mission-content",
  "mission-run",
+ "mission-shots",
  "on-foot",
+ "serde_json",
 ]
 
 [[package]]
