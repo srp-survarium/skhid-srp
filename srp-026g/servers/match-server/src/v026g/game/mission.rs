@@ -13,7 +13,7 @@ use ::mission::map::Position;
 use ::mission::story::Order;
 use ::mission::{Arrival, Drawn, Name, Seconds};
 use mapdata::{Vec3, World};
-use mission_rule::{Comes, Command, Life, Stance, State, TrapRow, Value, Verdict};
+use mission_rule::{Comes, Command, Life, MotionRow, Stance, State, TrapRow, Value, Verdict};
 use session::v026g::pvb;
 use survarium::v026g::match_msgs::snapshot::Rules;
 
@@ -25,7 +25,7 @@ use super::story::Story;
 use super::{Game, Settings, TICK_MS, TooLate};
 use crate::v026g::bots::{Bots, Carry, Duty, Ground, Job, Post, Strike, Told};
 use crate::v026g::bots::view::MatchView;
-use crate::v026g::missions::gesture_row;
+use crate::v026g::missions::{gesture_row, pose_row};
 use crate::v026g::bots::side::Treated;
 use mission_run::carried::Things;
 use crate::v026g::missions::story_clock::{StoryClock, StoryTime};
@@ -67,6 +67,9 @@ pub(super) struct People {
     lending: Lending,
     numbers: BotNumbers,
     commanded: Commanded,
+    /// The row of the pose that the games were last told a man takes, by his place. None: they were told of no pose of his, or
+    /// something of him since that ends it or plays over it.
+    posed: BTreeMap<usize, MotionRow>,
     /// The newest world, until it has been looked at.
     news: Option<Trusted>,
     /// The players who lie, by the newest trusted world in which the rule read, each with where.
@@ -213,6 +216,7 @@ impl People {
         }
         People {
             commanded: Commanded::default(),
+            posed: BTreeMap::new(),
             traps: laid_at_the_start(&mission).collect(),
             traps_laid_ms: 0,
             thing: CarriedThing::of(&mission),
@@ -482,6 +486,7 @@ impl People {
         }
         // Who is to hold or to attack an area goes into it and has his post there.
         let mut ground = None;
+        let mut pose = None;
         let sent_to = match self.standing.orders[man].order() {
             Some(Order::Follow { .. }) => {
                 self.standing.stands_at[man] = None;
@@ -496,7 +501,10 @@ impl People {
                 let footing = self.standing.guards.footing(&self.mission, man);
                 return bots::round_of(&self.mission, man, footing, route, self.goes_behind(man));
             }
-            Some(Order::Stay(point)) => Some(point),
+            Some(Order::Stay { at, pose: told }) => {
+                pose = told.as_ref().map(|told| self.mission.shared.motions.poses[told].base);
+                Some(at)
+            }
             // By the thing: that is where he comes back to from what he finds there.
             Some(Order::Wreck { target, seconds: _ }) => Some(&self.mission.targets[target].at),
             Some(Order::Hold(area) | Order::Attack(area)) => {
@@ -516,20 +524,29 @@ impl People {
         let duty = his.unwrap_or_else(|| {
             if let Some(ground) = &ground {
                 let at = self.free_spot(world.as_deref(), man, None, ground.middle());
-                return Duty::Post(Post { at, looks: Vec::new() });
+                return Duty::Post(Post { at, looks: Vec::new(), pose: None });
             }
             let men = self.mission.cast.men();
             let his_point = sent_to.or_else(|| starts_at(&men[man]));
             let point = his_point.map(|point| bots::at(map, point));
             let near = point.unwrap_or_else(|| bots::at(map, entry));
             let looks = bots::ahead(map, his_point.unwrap_or(entry));
-            Duty::Post(Post { at: self.free_spot(world.as_deref(), man, point, near), looks: looks.into_iter().collect() })
+            Duty::Post(Post { at: self.free_spot(world.as_deref(), man, point, near), looks: looks.into_iter().collect(), pose })
         });
         self.standing.stands_at[man] = match &duty {
             Duty::Post(post) => Some(post.at),
             Duty::Round(_) | Duty::Follow(_) | Duty::Lead(_) | Duty::Carry(_) => None,
         };
         duty
+    }
+
+    /// The row of the pose in which the story has the man at this place stay, if the game has a clip for it.
+    fn pose_of(&self, place: usize) -> Option<MotionRow> {
+        let man = self.men.man_at(place)?;
+        let Some(Order::Stay { pose: Some(pose), .. }) = self.standing.orders[man].order() else {
+            return None;
+        };
+        pose_row(&self.mission.shared.motions, pose.as_str())
     }
 
     /// What this man is to wreck, by the story's order.
@@ -836,7 +853,7 @@ impl Game {
     }
 
     /// The story gives these men this order; None: they go back to their own lives. Whoever has not come yet does it once he comes.
-    pub(super) fn order(&mut self, men: &[usize], order: Option<&Order>) {
+    pub(crate) fn order(&mut self, men: &[usize], order: Option<&Order>) {
         self.with_people(|game, people| {
             for &man in men {
                 people.standing.orders[man] = Orders::of_the_story(order);
@@ -1106,6 +1123,25 @@ impl Game {
         });
     }
 
+    /// Has each man whose post has a pose play its motion while he holds it, and end it when he does so no more. A trouble ends
+    /// it by itself: a man who is calm no more plays no motion.
+    pub(super) fn tell_who_holds_a_pose(&mut self, now: Instant) {
+        self.with_people(|game, people| {
+            let places: Vec<usize> = people.men.bodies().filter(|&place| people.has_body(place)).collect();
+            for place in places {
+                let holds = game.walkers.as_ref().is_some_and(|walkers| walkers.bots.holds_pose(place));
+                let pose = people.pose_of(place).filter(|_| holds);
+                if pose == people.posed.get(&place).copied() {
+                    continue;
+                }
+                game.command(people, Command::Motion { place: named(place), motion: pose }, now);
+                if let Some(row) = pose {
+                    people.posed.insert(place, row);
+                }
+            }
+        });
+    }
+
     /// The man with whom a talk is held turns to who talks with him.
     pub(super) fn turn_to_the_talker(&mut self, talk: Option<(Name, usize)>) {
         let held = talk.and_then(|(man, player)| {
@@ -1202,6 +1238,9 @@ impl Game {
         };
         let after = self.relay_own(lane, command.values().map(Value::byte), 0, TooLate::IsGivenUp, now);
         people.commanded.add(after, command);
+        if let Command::Motion { place, .. } | Command::Calm { place, calm: false } | Command::Spawn { place, .. } = command {
+            people.posed.remove(&usize::from(place.get()));
+        }
         after
     }
 }

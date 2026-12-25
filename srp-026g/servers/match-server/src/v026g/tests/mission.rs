@@ -9,10 +9,10 @@ use std::time::{Duration, Instant};
 
 use ::mission::cast::{Character, Group, People, RollCall, Routine, Start};
 use ::mission::map::{Entry as MayEnter, Point, Position};
-use ::mission::motions::Gesture;
+use ::mission::motions::{Gesture, Pose};
 use ::mission::story::{Deed, Event, Fires, Happening, Led, Order, Rule, Stage, Step};
 use ::mission::things::{Trap, is_in_reach};
-use ::mission::words::{BodyPart, Formation, How};
+use ::mission::words::{Base, BodyPart, Formation, How};
 use ::mission::{Arrival, Company, DeadEnd, Humans, Metres, Mission, Name, Seconds, Span, Spot, Text, Who};
 use mapdata::motion::keys;
 use mission_rule::{Comes, Command, Life, Place, Side, SoundRow, TrapRow, Value, Verdict};
@@ -1716,6 +1716,55 @@ fn men_of_a_group_who_are_told_to_walk_one_route_go_behind_one_another() {
     show(&mut bench, 0, Some(bridge()));
     assert!(bench.until(5_000, |bench| bench.game().file_of(3) == Some(2)));
     assert_eq!(bench.game().file_of(2), None, "the first goes before");
+    bench.assert_no_faults();
+}
+
+/// The pose of the row is one that the game has a clip for: a recording's clip serves as one that is held.
+#[test]
+fn a_man_who_stays_in_a_pose_plays_it_while_he_is_calm_and_until_he_is_told_otherwise() {
+    let man = 2;
+    let mut mission = with_calm_men(with_a_patrol(1));
+    mission.cast.groups.get_mut(&name("villagers")).expect("villagers").side = name("millers");
+    let lean = Pose {
+        clip: Some("srp_talk_long".to_owned()),
+        base: Base::Stand,
+        stands_for: None,
+        on: None,
+        gun: None,
+        height: None,
+        room: None,
+        into: None,
+        out: None,
+        alarm: None,
+    };
+    mission.shared.motions.poses.insert(name("lean"), lean);
+    let villagers = mission.cast.of(&Who::Company(Company::Group(name("villagers"))));
+    let mut bench = patrol_bench(mission, open_floor());
+    show(&mut bench, 0, None);
+    assert!(bench.until(3_000, |bench| bench.clients[0].entered().contains(&man) && plays(bench)));
+    let at = bridge();
+    show(&mut bench, usize::from(man), Some(at));
+    bench.run(5_000);
+    let plays_it = |bench: &Bench| bench.clients[0].sim.motion_at(bench.clock(), Place::new(man).expect("a place")).is_some();
+    assert!(!plays_it(&bench), "he has been told of no pose");
+
+    let order_to_stay = |bench: &mut Bench, pose: Option<Name>| {
+        let stays = Order::Stay { at: name("bridge"), pose };
+        bench.server.games.get_mut(&bench.match_id).expect("the match is running").order(&villagers, Some(&stays));
+    };
+    for (pose, holds) in [(Some(name("lean")), true), (None, false), (Some(name("lean")), true)] {
+        order_to_stay(&mut bench, pose.clone());
+        assert!(bench.until(10_000, |bench| plays_it(bench) == holds), "{pose:?}");
+    }
+
+    // A trouble: wherever he looks, the player comes to stand there.
+    let [x, y, z] = at;
+    let round = [(4.0, 0.0), (0.0, 4.0), (-4.0, 0.0), (0.0, -4.0)];
+    let is_noticed = round.into_iter().any(|(east, north)| {
+        show(&mut bench, 0, Some([x + east, y, z + north]));
+        bench.until(5_000, |bench| !calm_and_commands(bench, man).0)
+    });
+    assert!(is_noticed && !plays_it(&bench));
     bench.assert_no_faults();
 }
 

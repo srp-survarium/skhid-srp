@@ -217,7 +217,7 @@ fn a_stage_has_a_goal_and_rules() {
         }),
         Step::Deed(Deed::Order {
             who: baker(),
-            order: Order::Stay(name("meeting")),
+            order: Order::Stay { at: name("meeting"), pose: None },
         }),
         Step::Deed(Deed::Release(Who::Company(Company::Side(name("locals"))))),
     ];
@@ -481,7 +481,7 @@ fn a_wave_has_its_entries_its_times_and_its_order() {
         &["bridge", "tree_1"],
         Some(Seconds(4.0)),
         10.0,
-        Some(Order::Stay(name("bridge"))),
+        Some(Order::Stay { at: name("bridge"), pose: None }),
         3,
         Some(0.5),
     );
@@ -666,6 +666,21 @@ fn a_walk_takes_somebody_along_or_nobody_and_a_follower_listens_unless_told() {
         assert!(told[0].ends_with("it needs with="), "{key}: {}", told[0]);
         assert!(told[0].contains(key), "{}", told[0]);
     }
+}
+
+#[test]
+fn who_stays_somewhere_may_be_told_how_to_hold_himself_by_a_pose_of_the_motions() {
+    let stays = |pose| {
+        vec![Order::Stay {
+            at: name("bridge"),
+            pose,
+        }]
+    };
+    assert_eq!(order("stay at=bridge"), Ok(stays(None)));
+    assert_eq!(order("stay at=bridge pose=sit"), Ok(stays(Some(name("sit")))));
+    let told = order("stay at=bridge pose=headstand").unwrap_err();
+    assert_eq!(told.len(), 1, "{told:?}");
+    assert!(told[0].contains("headstand"), "{}", told[0]);
 }
 
 #[test]

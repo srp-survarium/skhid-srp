@@ -313,8 +313,8 @@ pub enum Deed {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Order {
-    /// Go to this point and stay.
-    Stay(Name),
+    /// Go to this point and stay. With `pose` he holds himself so there while nothing is wrong: a row of the motions' poses.
+    Stay { at: Name, pose: Option<Name> },
     /// Keep to them, behind. `listens`: a player's word holds him.
     Follow { who: Who, listens: bool },
     /// Go this way; with `led`, before them and at their pace.
@@ -586,11 +586,11 @@ impl Asks for Deed {
 impl Asks for Order {
     fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
         match self {
-            Order::Stay(point)
-            | Order::CallHelp {
-                at: point,
-                seconds: _,
-            } => each(NameKind::Point, point),
+            Order::Stay { at, pose } => {
+                each(NameKind::Point, at);
+                all(NameKind::Pose, pose, each);
+            }
+            Order::CallHelp { at, seconds: _ } => each(NameKind::Point, at),
             Order::Hold(area) | Order::Attack(area) => each(NameKind::Area, area),
             Order::Man(site) => each(NameKind::Site, site),
             Order::Wreck { target, seconds: _ } => each(NameKind::Target, target),
