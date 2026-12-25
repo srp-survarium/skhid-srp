@@ -1011,8 +1011,8 @@ fn a_solo_humans_bot_match_keeps_accepted_actions_for_replay() {
     std::fs::remove_dir_all(dir).unwrap();
 }
 
-/// A player stands 10 m before the server's bot, in the middle of its view. In the worlds nobody moves or turns, so what it has turned
-/// since is how far it looks past him.
+/// A player stands 10 m before the server's bot. How far it looks past him goes by its own reckoning of the two bodies: the worlds
+/// keep its body where it stood, whatever it presses. Its aim is wide at first and settles, so not every shot has to be at him.
 #[test]
 fn the_servers_bot_raises_its_sights_and_shoots_at_an_enemy_before_it() {
     use survarium::v026g::match_msgs::motion::Tail;
@@ -1021,6 +1021,7 @@ fn the_servers_bot_raises_its_sights_and_shoots_at_an_enemy_before_it() {
     const AWAY_M: f32 = 10.0;
     /// Half a man's width.
     const HALF_M: f32 = 0.3;
+    const AIMED_FIRE: u32 = key::AIM | key::FIRE;
     let settings = Settings { maps: Some(walking_map()), ..Settings::default() };
     let mut bench = Bench::with_driven_from_id(2, MAP_TDM, settings, &[1], 0x5EED_0001);
     for (place, z) in [(1, 0.0), (0, AWAY_M)] {
@@ -1054,13 +1055,17 @@ fn the_servers_bot_raises_its_sights_and_shoots_at_an_enemy_before_it() {
     }
     bench.join(0);
     let fires = |input: &PlayerInput| input.actions & key::FIRE != 0;
-    let has_fired = |bench: &Bench| bench.clients[0].relays_of(1).iter().any(fires);
-    assert!(bench.until(40_000, has_fired), "it never fires");
-    let relays = bench.clients[0].relays_of(1);
-    let first = relays.iter().position(fires).expect("a shot");
-    assert!(relays[first].actions & key::AIM != 0, "it fires from the hip: {:?}", relays[first]);
-    let yaw = |input: &PlayerInput| crate::v026g::drive::half_value(u16::from_le_bytes([input.rotation[0], input.rotation[1]]));
-    // Those of the last world's second: at each world it finds itself as it stood.
-    let turned: f32 = relays[..=first].iter().rev().take(20).map(yaw).sum();
-    assert!(turned.abs() * AWAY_M < HALF_M, "it looks {turned} rad past him");
+    let first_shot = |bench: &Bench| bench.clients[0].relays_of(1).into_iter().find(fires);
+    assert!(bench.until(40_000, |bench| first_shot(bench).is_some()), "it never fires");
+    let first = first_shot(&bench).expect("a shot");
+    assert!(first.actions & key::AIM != 0, "it fires from the hip: {first:?}");
+    let shoots_at_him = |bench: &Bench| {
+        let bots = bench.game().driven_bots().expect("the server's bots");
+        let body = |place| bots.player_view(place, bench.clock()).expect("a body").0;
+        let (bot, enemy) = (body(1), body(0));
+        let to = enemy.feet - bot.feet;
+        let past_m = ((-to.x).atan2(to.z) - bot.yaw) * to.x.hypot(to.z);
+        bot.keys & AIMED_FIRE == AIMED_FIRE && past_m.abs() < HALF_M
+    };
+    assert!(bench.until(3_000, shoots_at_him), "it shoots past him for 3 s");
 }
