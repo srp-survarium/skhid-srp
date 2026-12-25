@@ -7667,3 +7667,17 @@ PROVEN in the code, the crate's tests and `check_mission_sounds_026g.py`. Not he
   only within 250 ms of its start, and the server never sends one again.
 - **Lines of text.** A talk's, the story's and the radio's lines may have a recording too: the server names it beside
   the caption (patch 601). A game without the file shows the caption alone.
+
+### 3.179 A mission sets a living player down at a point (patch 600)
+
+PROVEN in the code; the calls run under Unicorn (`check_mission_teleport_026g.py`), the adapter not. Not seen in a game.
+
+- **The command** `Teleport(place, point)` is applied by every game and the server at its tick, to a player who is in the
+  match and alive.
+- **What is written**, with the game's own functions: `base_player::set_transform` (0x2DAB70: feet, yaw, pitch and the
+  head), then, as his deserialize does for a living player (0x2DB901..0x2DB934), the physics matrix of that transform
+  (0x74470) into his capsule (`bullet_character_controller::set_transform`, 0x7F6D0, which also moves it in the
+  broadphase). The capsule's speed, jump and ceiling slide are ended.
+- **Why it holds.** All of this is the world's saved state, so a rollback puts it back and applies the command again.
+  His inputs carry how far the look turned, not where it points, so the yaw stays. The tick's own assign (0x2D93A0)
+  reads the capsule back into the transform and moves his hit body.
