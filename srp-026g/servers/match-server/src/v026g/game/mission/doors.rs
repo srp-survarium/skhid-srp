@@ -190,6 +190,15 @@ impl Doors {
         &self.now
     }
 
+    /// For the tests: where the man of this number walks to, to take his door.
+    #[cfg(test)]
+    pub(super) fn stand_of(&self, man: usize) -> Option<Stand> {
+        self.hands.iter().filter(|hand| hand.man == man).find_map(|hand| match hand.reach {
+            Reach::Stepping { plan, .. } => Some(plan.stand),
+            _ => None,
+        })
+    }
+
     /// The commands that lock the doors that begin locked; none once they have been given.
     pub(super) fn lay_out(&mut self) -> Vec<Command> {
         if std::mem::replace(&mut self.is_laid, true) {

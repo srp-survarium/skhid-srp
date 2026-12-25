@@ -5,6 +5,8 @@ use std::time::{Duration, Instant};
 use ::mission::Name;
 use ::mission::story::Gesturing;
 use ::mission::{Spot, Whereabouts};
+#[cfg(test)]
+use mapdata::Vec3;
 use mission_rule::{Command, MotionRow};
 
 use super::commands::named;
@@ -17,6 +19,15 @@ use crate::v026g::missions::{act_row, gesture_row};
 use crate::v026g::missions::unseen::on_map;
 
 impl Game {
+    /// For the tests: where the man at `place` is to stand for a motion of two or at a door, and the yaw that he looks along.
+    #[cfg(test)]
+    pub(crate) fn stand_of_place(&self, place: usize) -> Option<(Vec3, f32)> {
+        let people = self.own.people()?;
+        let man = people.men.man_at(place)?;
+        let with_another = people.meetings.stand_of(man).map(|stand| (stand.at, yaw_of([stand.way.x, stand.way.z])));
+        with_another.or_else(|| people.doors.stand_of(man).map(|stand| (on_map(stand.at), yaw_of(stand.ahead.map(|part| part as f32)))))
+    }
+
     /// Has the man at `place` make this gesture of the mission's as he stands there. The games play it only for a man whom they
     /// have calm; a mission whose motions lack it shows none.
     pub(crate) fn make_gesture(&mut self, place: usize, gesture: &str, now: Instant) {

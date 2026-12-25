@@ -40,6 +40,20 @@ fn point(mission: &Mission, point: &str) -> [f32; 3] {
 /// in and every game shows them: the players at the bridge's end, the weavers off the way. The weavers' places follow the
 /// players' and the baker's, who has no body.
 fn told_at_the_bridge(humans: u8, weavers: usize, step: Step) -> (Bench, Mission) {
+    let (mut bench, mission) = ready_by_the_bridge(humans, weavers, step);
+    come_to_the_bridge(&mut bench, humans);
+    (bench, mission)
+}
+
+fn come_to_the_bridge(bench: &mut Bench, humans: u8) {
+    let [x, y, z] = bridge();
+    for player in 0..humans {
+        shows(bench, humans, player.into(), Some([x, y, z + 1.5 * f32::from(player)]));
+    }
+}
+
+/// [`told_at_the_bridge`] before the players have come to it.
+fn ready_by_the_bridge(humans: u8, weavers: usize, step: Step) -> (Bench, Mission) {
     let mission = with_rules(mission(Humans { least: humans.into(), most: 3 }, weavers), vec![at_the_bridge(vec![step])]);
     let setup = roster(&mission, humans.into());
     let mut bench = patrol_bench_of(mission.clone(), setup, open_floor());
@@ -50,10 +64,6 @@ fn told_at_the_bridge(humans: u8, weavers: usize, step: Step) -> (Bench, Mission
     assert!(bench.until(5_000, |bench| bench.clients[0].entered().len() == usize::from(humans) + weavers && plays(bench)));
     for weaver in 0..weavers {
         shows(&mut bench, humans, first + weaver, Some([-10.0 - 2.0 * weaver as f32, 0.0, 10.0]));
-    }
-    let [x, y, z] = bridge();
-    for player in 0..humans {
-        shows(&mut bench, humans, player.into(), Some([x, y, z + 1.5 * f32::from(player)]));
     }
     (bench, mission)
 }
@@ -216,4 +226,143 @@ fn a_scene_that_plays_as_captions_moves_whom_its_captions_move_and_no_other() {
         assert_eq!(teleports(&bench).len(), expected.len(), "nobody's picture goes black");
         bench.assert_no_faults();
     }
+}
+
+/// From now on, or no more, nothing that the server commands reaches the game of place 0; the rest of its line carries on.
+fn deaf(bench: &mut Bench, is_deaf: bool) {
+    let is_a_value = move |datagram: &[u8]| datagram.windows(3).any(|bytes| bytes[0] == id::PROFILE_INPUT_RELAY && bytes[2] < mission_rule::PLACES);
+    bench.clients[0].lose = is_deaf.then(|| Box::new(move |datagram: &[u8]| is_a_value(datagram)) as _);
+}
+
+/// The blacks that the game has played, by their ticks.
+fn blacks(bench: &Bench) -> Vec<u32> {
+    teleports(bench).into_iter().filter(|one| one.2.is_none()).map(|one| one.0).collect()
+}
+
+fn lands_at(bench: &Bench) -> Vec<u32> {
+    teleports(bench).into_iter().filter(|one| one.2.is_some()).map(|one| one.0).collect()
+}
+
+#[test]
+fn a_landing_that_got_lost_is_sent_again_once() {
+    let (mut bench, mission) = ready_by_the_bridge(1, 1, teleport(Who::Character(name("weaver")), &["log"]));
+    deaf(&mut bench, true);
+    come_to_the_bridge(&mut bench, 1);
+    let from = bench.clock();
+    bench.run(1_600);
+    deaf(&mut bench, false);
+    assert!(bench.until(8_000, |bench| !landings(bench).is_empty()), "he is never set down");
+    bench.run(6_000);
+    assert_eq!(landings(&bench), [(2, on(&mission, "log"))]);
+    assert!(lands_at(&bench)[0] > from + 1_000, "it is the second one: {:?}", teleports(&bench));
+    bench.assert_no_faults();
+}
+
+#[test]
+fn a_black_that_got_lost_is_sent_again_and_whole_before_the_landing() {
+    let (mut bench, mission) = ready_by_the_bridge(1, 1, teleport(Who::Humans, &["log"]));
+    deaf(&mut bench, true);
+    come_to_the_bridge(&mut bench, 1);
+    let from = bench.clock();
+    bench.run(1_600);
+    assert_eq!(teleports(&bench), []);
+    deaf(&mut bench, false);
+    assert!(bench.until(8_000, |bench| !landings(bench).is_empty()), "he is never set down");
+    bench.run(6_000);
+    let (black, landing) = (blacks(&bench), lands_at(&bench));
+    assert_eq!((black.len(), landing.len()), (1, 1), "{:?}", teleports(&bench));
+    assert!(black[0] > from + 1_000, "it is a new one");
+    assert!(landing[0] >= black[0] + FADE_MS && landing[0] < black[0] + mission_rule::BLACKOUT_MS, "{:?}", teleports(&bench));
+    assert_eq!(landings(&bench), [(0, on(&mission, "log"))]);
+    bench.assert_no_faults();
+}
+
+#[test]
+fn a_player_whose_landing_got_lost_goes_black_again_before_he_is_moved() {
+    let (mut bench, _) = told_at_the_bridge(1, 1, teleport(Who::Humans, &["log"]));
+    assert!(bench.until(5_000, |bench| !blacks(bench).is_empty()), "no black");
+    deaf(&mut bench, true);
+    bench.run(2_000);
+    assert_eq!(landings(&bench), []);
+    deaf(&mut bench, false);
+    assert!(bench.until(8_000, |bench| !landings(bench).is_empty()), "he is never set down");
+    bench.run(6_000);
+    let (black, landing) = (blacks(&bench), lands_at(&bench));
+    assert_eq!((black.len(), landing.len()), (2, 1), "{:?}", teleports(&bench));
+    assert!(landing[0] >= black[1] + FADE_MS && landing[0] < black[1] + mission_rule::BLACKOUT_MS, "{:?}", teleports(&bench));
+    bench.assert_no_faults();
+}
+
+#[test]
+fn a_landing_that_got_lost_twice_arrives_the_third_time() {
+    let (mut bench, mission) = ready_by_the_bridge(1, 1, teleport(Who::Character(name("weaver")), &["log"]));
+    deaf(&mut bench, true);
+    come_to_the_bridge(&mut bench, 1);
+    bench.run(3_200);
+    deaf(&mut bench, false);
+    assert!(bench.until(8_000, |bench| !landings(bench).is_empty()), "he is never set down");
+    bench.run(6_000);
+    assert_eq!(landings(&bench), [(2, on(&mission, "log"))]);
+    bench.assert_no_faults();
+}
+
+#[test]
+fn a_move_that_is_always_lost_is_given_up_and_not_done_late() {
+    let (mut bench, _) = ready_by_the_bridge(1, 1, teleport(Who::Character(name("weaver")), &["log"]));
+    deaf(&mut bench, true);
+    come_to_the_bridge(&mut bench, 1);
+    bench.run(12_000);
+    deaf(&mut bench, false);
+    bench.run(10_000);
+    assert_eq!(teleports(&bench), [], "none late");
+    assert!(plays(&bench), "the mission goes on");
+    bench.assert_no_faults();
+}
+
+#[test]
+fn a_scene_waits_in_its_black_for_a_landing_that_got_lost() {
+    let (mut bench, landing) = scene_that_moves("", -1.0);
+    assert!(bench.until(30_000, |bench| is_black(bench, bench.clock())), "no black before the second shot");
+    deaf(&mut bench, true);
+    bench.run(1_600);
+    assert_eq!(teleports(&bench), []);
+    deaf(&mut bench, false);
+    assert!(bench.until(10_000, |bench| !teleports(bench).is_empty()), "he is never set down");
+    bench.run(100);
+    let [(at, 1, Some(to))] = teleports(&bench)[..] else { panic!("{:?}", teleports(&bench)) };
+    assert_eq!((to, is_black(&bench, at)), (landing, true), "behind the black that was to hide it");
+    assert!(bench.until(15_000, |bench| bench.clients[0].sim.mission_at(bench.clock()).view().is_none()), "the scene never ends");
+    bench.assert_no_faults();
+}
+
+/// The player holds the key at a use with work of his hands, and is moved away from it.
+#[test]
+fn a_player_who_is_moved_from_his_work_is_told_to_end_it() {
+    let mut mission = mission(Humans { least: 1, most: 1 }, 1);
+    let uses = Happening::Use { spot: Spot::Character(name("weaver")), hold: Some(Seconds(30.0)) };
+    let works = Rule { motion: Some(name("untie")), prompt: Some(Text::read("Untie").expect("a text")), ..once(uses, Vec::new()) };
+    let moves = at_the_bridge(vec![Step::Wait(Seconds(3.0)), teleport(Who::Humans, &["log"])]);
+    mission = with_rules(mission, vec![works, moves]);
+    let setup = roster(&mission, 1);
+    let mut bench = patrol_bench_of(mission.clone(), setup, open_floor());
+    assert!(bench.until(5_000, |bench| bench.clients[0].entered().len() == 2 && plays(bench)));
+    let [x, y, z] = bridge();
+    show(&mut bench, 2, Some([x, y, z]));
+    show(&mut bench, 0, Some([x - 1.8, y, z]));
+    bench.run(500);
+    uses_what_he_looks_at(&mut bench.clients[0]);
+    let jobs = |bench: &Bench| {
+        let commands = bench.clients[0].sim.commands_until(bench.clock()).into_iter();
+        let jobs = commands.filter_map(|(_, command)| match command {
+            Command::Job { place, motion } => Some((place.get(), motion.is_some())),
+            _ => None,
+        });
+        jobs.collect::<Vec<_>>()
+    };
+    assert!(bench.until(2_000, |bench| jobs(bench) == [(0, true)]), "{:?}", jobs(&bench));
+    assert!(bench.until(8_000, |bench| !landings(bench).is_empty()), "he is never set down");
+    let [x, y, z] = point(&mission, "log");
+    show(&mut bench, 0, Some([x, y, z]));
+    assert!(bench.until(5_000, |bench| jobs(bench) == [(0, true), (0, false)]), "{:?}", jobs(&bench));
+    bench.assert_no_faults();
 }
