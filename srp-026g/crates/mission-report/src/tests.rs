@@ -72,3 +72,22 @@ fn a_long_string_is_cut_at_a_letters_end() {
     let title = Report::read(&bytes).unwrap().tasks.iter().next().unwrap().title;
     assert_eq!(title, "ї".repeat(127), "254 bytes: 255 would cut a letter in two");
 }
+
+#[test]
+fn a_reason_of_a_later_number_is_no_reason() {
+    // one task: its state, flags, count, an empty title and reason 9 with a word
+    let later = [1, 0, 0, 0, TASKS, 10, 0, 1, 7, 0, 2, 0, 0, 0, 0, 9, 0];
+    let task = Report::read(&later).unwrap().tasks.iter().next().unwrap();
+    assert_eq!((task.state, task.why), (State::Failed, Why::Nothing));
+}
+
+#[test]
+fn the_longest_report_the_writer_makes_is_read() {
+    let long = "a".repeat(MOST_TEXT);
+    let head = Head { title: &long, map: &long, difficulty: Difficulty::Hard, lost: Why::Told(&long) };
+    let task = Task { title: &long, why: Why::Told(&long), ..tasks()[0] };
+    let mut bytes = Vec::new();
+    let stashes = Some(Stashes { found: 3, total: 3 });
+    write(1, &head, &TIME_OF, &[task; MOST_TASKS + 1], stashes, &mut |piece| bytes.extend_from_slice(piece));
+    assert_eq!(Report::read(&bytes).unwrap().tasks.len(), MOST_TASKS);
+}

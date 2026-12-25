@@ -22,8 +22,9 @@ pub use write::write;
 pub const MESSAGE: u8 = 0xA8;
 /// No message has more tasks.
 pub const MOST_TASKS: usize = 32;
-/// No message is longer.
-pub const MOST_BYTES: usize = 16 * 1024;
+/// No message is longer: more than the longest the writer makes (about 17 KiB, every string at its longest), with room
+/// for later fields.
+pub const MOST_BYTES: usize = 20 * 1024;
 /// No string is longer; the writer cuts a longer one at a letter's end.
 pub const MOST_TEXT: usize = u8::MAX as usize;
 
@@ -71,15 +72,15 @@ impl<'a> Why<'a> {
         }
     }
 
-    fn of(code: u8, words: &'a str) -> Option<Why<'a>> {
-        Some(match code {
-            0 => Why::Nothing,
+    /// A number this reader does not know is no reason: a game shows a later server's report without it.
+    fn of(code: u8, words: &'a str) -> Why<'a> {
+        match code {
             1 => Why::TimeOut,
             2 => Why::NobodyStanding,
             3 => Why::Died(words),
             4 => Why::Told(words),
-            _ => return None,
-        })
+            _ => Why::Nothing,
+        }
     }
 }
 
