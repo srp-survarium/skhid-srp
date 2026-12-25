@@ -337,7 +337,11 @@ fn wave(reader: &mut Reader, line: Given) -> Option<Deed> {
 pub(crate) fn say(reader: &mut Reader, line: Given) -> (Speaker, Text, Option<Name>) {
     reader.not_yet_values(line, &["to", "at"]);
     reader.not_yet_lines(line.block(), &["at-share"]);
-    (reader.one(line, "a"), line.one("t"), line.at_most_one("gesture"))
+    (
+        reader.one(line, "a"),
+        line.one("t"),
+        line.at_most_one("gesture"),
+    )
 }
 
 /// The one order in the block of a line.

@@ -612,11 +612,7 @@ fn said(line: &BriefLine) -> Option<Step> {
     let BriefLine::Say { speaker, line, gesture } = line else {
         return None;
     };
-    Some(Step::Deed(Deed::Say {
-        speaker: speaker.clone(),
-        line: line.clone(),
-        gesture: gesture.clone(),
-    }))
+    Some(Step::Deed(Deed::Say { speaker: speaker.clone(), line: line.clone(), gesture: gesture.clone() }))
 }
 
 fn job(talk: &Talk, place: usize) -> &Job {

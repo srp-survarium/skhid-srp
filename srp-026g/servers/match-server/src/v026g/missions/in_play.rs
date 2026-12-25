@@ -181,14 +181,7 @@ impl InPlay {
         let moment = moment(&self.run, scene, &offered);
         // The talk's lines come first: what its speaker calls after it has to find the panel free of it.
         told.extend(self.teller.round(&round.deeds, moment));
-        Due {
-            deeds: round.deeds,
-            gestures: self.scenes.gestures(),
-            told,
-            words: Vec::new(),
-            noted: round.noted,
-            end: self.run.state().end.clone(),
-        }
+        Due { deeds: round.deeds, gestures: self.scenes.gestures(), told, words: Vec::new(), noted: round.noted, end: self.run.state().end.clone() }
     }
 }
 

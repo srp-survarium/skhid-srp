@@ -1,8 +1,8 @@
 use std::ops::ControlFlow;
 
 use super::ctx::DriveCtx;
-use super::super::alert::Time;
 use super::{Bot, Decision, Pace, Vec3, key};
+use super::super::alert::Time;
 use super::super::plays::Then;
 
 /// The time constant of a calm man's turns, seconds: a quarter turn takes him about one.
