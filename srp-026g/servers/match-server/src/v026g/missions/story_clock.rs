@@ -95,7 +95,7 @@ impl StoryClock {
         match self.0 {
             Course::NotBegun => {}
             Course::Runs { .. } => self.0 = Course::Runs { zero: time.saturating_sub(to.0) },
-            Course::Held { .. } => self.0 = Course::Held { at: to },
+            Course::Held { since, .. } => self.0 = Course::Held { at: to, since },
         }
     }
 }
@@ -129,6 +129,17 @@ mod tests {
         clock.go_on(65_000);
         clock.go_on(70_000);
         assert_eq!(clock.at(66_000), StoryTime(4_000));
+    }
+
+    #[test]
+    fn a_held_story_says_how_long_it_has_stood() {
+        let mut clock = begun();
+        assert_eq!(clock.held_for(3_000), Duration::ZERO);
+        clock.hold(3_000);
+        clock.set_back(StoryTime(500), 4_000);
+        assert_eq!(clock.held_for(4_500), Duration::from_millis(1_500));
+        clock.go_on(5_000);
+        assert_eq!(clock.held_for(6_000), Duration::ZERO);
     }
 
     #[test]
