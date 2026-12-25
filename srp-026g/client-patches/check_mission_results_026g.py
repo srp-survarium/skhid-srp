@@ -73,8 +73,20 @@ def stash(rarity, item):
 # a stack of 30, and a weapon with one modification, in the lobby's form
 ROUNDS = struct.pack("<IHIBB", 7, 50, 30, 0, 0)
 WEAPON = struct.pack("<IHIIIBIBB", 8, 18, 1000000, 0, 0, 1, 1290, 0, 0)
-# what never reaches the game: a dict id its dictionary lacks, an item a byte short
-BAD = [struct.pack("<IHIBB", 9, 999, 1, 0, 0), WEAPON[:-1]]
+# the dictionary's two tables of modification rows (+140h and +148h, 2Ch each, the id first): state 0 and the rest
+MODIFICATIONS, DEFECTS, ROW = 0x40900000 + 0x9000, 0x40900000 + 0x9800, 0x2C
+ROLLED, DEFECT = [1290], [77]
+
+
+def weapon(modification, state):
+    return struct.pack("<IHIIIBIBB", 8, 18, 1000000, 0, 0, 1, modification, state, 0)
+
+
+# a weapon with a defect
+DEFECTIVE = weapon(77, 1)
+# what never reaches the game: a dict id its dictionary lacks, an item a byte short, a modification its table of
+# that state lacks (an unknown id; a modification's id as a defect; a defect's id as a modification)
+BAD = [struct.pack("<IHIBB", 9, 999, 1, 0, 0), WEAPON[:-1], weapon(1291, 0), weapon(1290, 1), weapon(77, 0)]
 
 
 def task(state, flags, done, of, title, why, words=""):
@@ -89,11 +101,13 @@ REPORT = struct.pack("<I", MATCH) \
     + part(1, string(TITLE) + string("level_01") + bytes([2, 4]) + string("The guide is dead")) \
     + part(2, struct.pack("<IBB", 872, 1, 2)) \
     + part(3, bytes([len(TASKS)]) + b"".join(TASKS)) \
-    + part(4, bytes([2, 3]) + stash(1, ROUNDS) + stash(4, BAD[0]) + stash(4, BAD[1]) + stash(3, WEAPON))
+    + part(4, bytes([3, 3]) + stash(1, ROUNDS) + stash(3, WEAPON) + stash(2, DEFECTIVE))
+# the same bytes' places taken by those, one report each (a report holds three)
+REFUSED = [struct.pack("<I", MATCH) + part(4, bytes([1, 3]) + stash(4, item)) for item in BAD]
 # what the builder is given: rarity, item id, dict id, count or condition, the modifications
-BUILT = [(1, 7, 50, 30, []), (3, 8, 18, 1000000, [(1290, 0)])]
+BUILT = [(1, 7, 50, 30, []), (3, 8, 18, 1000000, [(1290, 0)]), (2, 8, 18, 1000000, [(77, 1)])]
 TOLD = [
-    (HEAD, [TITLE, "level_01", "2", "4", "The guide is dead", "872", "1", "2", "2", "3"]),
+    (HEAD, [TITLE, "level_01", "2", "4", "The guide is dead", "872", "1", "2", "3", "3"]),
     (TASK, ["1", "0", "0", "0", "Find the guide", "0", ""]),
     (TASK, ["2", "2", "3", "5", LONG, "3", "Hawk"]),
     (TASK, ["0", "1", "0", "0", "Search", "0", ""]),
@@ -134,6 +148,11 @@ class Run(uv.Run):
 
     def dictionary(self):
         self.word(self.read(uv.MENU + 0x9C) + 0x53A4, DICTIONARY)
+        for at, ids, table in ((0x140, ROLLED, MODIFICATIONS), (0x148, DEFECT, DEFECTS)):
+            self.word(DICTIONARY + at, table)
+            self.word(DICTIONARY + at + 4, len(ids))
+            for row, one in enumerate(ids):
+                self.word(table + row * ROW, one)
         for dict_id, entry in ENTRIES.items():
             self.emu.mem_write(entry + 0x22A, bytes([STACKS[dict_id]]))
 
@@ -233,6 +252,12 @@ def main():
     ask_case("its match's ask: the head, then each task", (uint(MATCH),), TOLD)
     report(ours.built == BUILT, "then each stash's item, read by the game, to its builder", str(ours.built))
     ours.built.clear()
+    for number, refused in enumerate(REFUSED):
+        ours.dispatch(MESSAGE, refused)
+        ours.ask((uint(MATCH),))
+        report(ours.built == [], f"item {number} that is not the game's: not to its reader or builder", str(ours.built))
+        ours.built.clear()
+    ours.dispatch(MESSAGE, REPORT)
     ask_case("asked again, as a Number", ((uv.GFX_NUMBER, float(MATCH)),), TOLD)
     ask_case("another match's ask: nothing", (uint(MATCH + 1),), [])
     ask_case("no argument: nothing", (), [])
