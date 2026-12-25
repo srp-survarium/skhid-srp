@@ -39,8 +39,9 @@
 //!   (`super::super::range_targets`), which stand, crouch and walk their stations and do
 //!   nothing else; such a match has no script ([`PlaceDriver::Target`]) and no fighting bot;
 //! - in a mission (`MatchKind::Mission`): its people enter where its story has them. With its map's data the bots play them
-//!   (`super::super::missions::bots`), and without it they stand ([`PlaceDriver::Body`]). Until the map is read nobody is in
-//!   the match, its player neither: its clock, its story and its people begin together ([`MapWait::MissionOpens`]).
+//!   (`super::super::missions::bots`), and on a server with no maps folder they stand ([`PlaceDriver::Body`]). Until the map
+//!   is read nobody is in the match, its player neither: its clock, its story and its people begin together. A map that the
+//!   folder cannot give makes no match ([`MapWait::MissionOpens`]).
 
 use std::borrow::Cow;
 use std::sync::Arc;

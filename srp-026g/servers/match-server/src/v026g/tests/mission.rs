@@ -135,9 +135,12 @@ fn open_floor() -> Arc<Maps> {
     MAPS.get_or_init(|| walking_map_of(missions_map())).clone()
 }
 
-/// The match of this roster on a server that has this mission, and [`open_floor`] unless the settings name other maps.
+/// The match of this roster on a server that has this mission. Unless the settings name other maps: a match on the missions' map
+/// has [`open_floor`], and one on another map a store with nothing in it. It must not ask the floor's store, which would drop the
+/// floor, under the tests beside it, to make room.
 fn bench_of(mission: Mission, setup: MatchSetup, settings: Settings) -> Bench {
-    let settings = Settings { maps: settings.maps.clone().or_else(|| Some(open_floor())), ..settings };
+    let own_maps = || if setup.played.map().id == missions_map() { open_floor() } else { Maps::new(None) };
+    let settings = Settings { maps: settings.maps.clone().or_else(|| Some(own_maps())), ..settings };
     let places = setup.players.iter().enumerate();
     let bodies: Vec<usize> = places.filter(|(_, player)| player.driven).map(|(place, _)| place).collect();
     Bench::with_registry(registry(mission), setup, settings, &[], &bodies, true)
@@ -242,18 +245,6 @@ fn a_held_player_who_uploads_nothing_is_not_dropped_as_stalled() {
     assert!(bench.results.try_recv().is_err(), "the match is over");
     hand_the_map(&mut bench, Handover::Now);
     assert!(bench.until(3_000, plays));
-}
-
-/// A mission whose map the server cannot read is not made: nobody waits for what never comes.
-#[test]
-fn a_mission_whose_map_cannot_be_read_is_not_made() {
-    let mission = the_mission();
-    let setup = roster(&mission, 1);
-    let settings = Settings { maps: Some(walking_map_of(MAP_TDM)), ..Settings::default() };
-    let mut bench = bench_of(mission, setup, settings);
-    come(&mut bench);
-    assert_eq!(result_within(&mut bench, 10_000), (MatchEnd::NotMade, None));
-    assert_eq!(bench.clients[0].entered(), [] as [u8; 0]);
 }
 
 /// A second player who comes while the first is held is held too, and when the map is there each is let in once.
@@ -1547,13 +1538,18 @@ fn a_mission_without_a_man_whom_it_needs_is_over_and_nobody_has_won_it() {
     assert_eq!(result_within(&mut bench, 5_000), (MatchEnd::Deserted, None));
 }
 
+/// A mission whose map the server cannot read, for want of a folder or of its file in it, is not made: nobody waits for what
+/// never comes, and nobody is in it.
 #[test]
-fn a_mission_whose_map_the_server_cannot_read_is_over_and_nobody_has_won_it() {
-    let mission = the_mission();
-    let setup = roster(&mission, 1);
-    let mut bench = bench_of(mission, setup, Settings { maps: Some(Maps::new(None)), ..Settings::default() });
-    come(&mut bench);
-    assert_eq!(result_within(&mut bench, 5_000), (MatchEnd::Deserted, None));
+fn a_mission_whose_map_the_server_cannot_read_is_not_made() {
+    for maps in [Maps::new(None), walking_map_of(MAP_TDM)] {
+        let mission = the_mission();
+        let setup = roster(&mission, 1);
+        let mut bench = bench_of(mission, setup, Settings { maps: Some(maps), ..Settings::default() });
+        come(&mut bench);
+        assert_eq!(result_within(&mut bench, 10_000), (MatchEnd::NotMade, None));
+        assert_eq!(bench.clients[0].entered(), [] as [u8; 0]);
+    }
 }
 
 /// A match of a mission with the lines its panels are told.
