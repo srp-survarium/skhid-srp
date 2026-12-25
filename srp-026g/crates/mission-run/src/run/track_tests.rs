@@ -157,3 +157,17 @@ fn the_kept_copy_holds_the_tracks() {
     play.wait_until(10);
     assert_eq!(play.fact("tolled"), 1);
 }
+
+/// The head's tracks have not begun when the mission's start is kept.
+#[test]
+fn a_restart_to_the_missions_start_begins_the_heads_tracks_again() {
+    let track = "
+    on entered {
+        add rung 1
+    }";
+    let mut play = play("tracks side", "", track);
+    let kept = play.round.checkpoint.take().expect("the mission's start").kept;
+    play.run.put_back(kept);
+    play.run.resume(&play.world);
+    assert_eq!((play.run.state().tracks.clone(), play.fact("rung")), (vec![name("side")], 1));
+}

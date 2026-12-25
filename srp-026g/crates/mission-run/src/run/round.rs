@@ -3,7 +3,7 @@
 use std::time::Duration;
 
 use mission::condition::{Condition, Reading};
-use mission::story::{Deed, Event, Fires, Happening, Step};
+use mission::story::{Deed, Event, Fires, Happening, Objective, Step};
 use mission::words::{OnOff, TaskVerb};
 use mission::{DeadEnd, Drawn, Name, Played, Seconds, Who};
 

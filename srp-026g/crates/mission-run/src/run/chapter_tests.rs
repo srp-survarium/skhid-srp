@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 
-use mission::story::{Deed, Step};
+use mission::story::{Deed, Happening, Step};
 
 use super::super::meadow::{Bell, Chapter, Play, name};
 use super::{End, Task};
@@ -178,4 +178,76 @@ fn after_the_end_of_the_fight_no_wave_comes_and_a_squad_that_lies_is_saved() {
     play.wait_until(2);
     assert_eq!(play.run.state().end, None::<End>);
     assert_eq!(play.run.state().time, Duration::from_secs(2));
+}
+
+/// Goes back to the checkpoint that the round came to, as the match does when the squad is down.
+fn restart(play: &mut Play) {
+    let kept = play.round.checkpoint.take().expect("a checkpoint").kept;
+    play.run.put_back(kept);
+    play.world.inside.clear();
+    play.round = play.run.resume(&play.world);
+}
+
+#[test]
+fn a_restart_at_a_stages_checkpoint_does_not_enter_its_chapter_again() {
+    let chapter = "
+    on entered {
+        add rung 1
+    }";
+    let low = "
+    on entered {
+        checkpoint ford at=meadow_start
+        add tolled 1
+    }";
+    let mut play = play(chapter, &["low"], &[("low", low)]);
+    restart(&mut play);
+    assert_eq!((play.fact("rung"), play.fact("tolled")), (1, 1));
+}
+
+#[test]
+fn a_restart_at_a_chapters_own_checkpoint_enters_it_again() {
+    let chapter = "
+    on entered {
+        checkpoint ford at=meadow_start
+        add rung 1
+    }";
+    let mut play = play(chapter, &["low"], &[("low", "")]);
+    restart(&mut play);
+    assert_eq!(play.fact("rung"), 1);
+}
+
+/// The chapter looks back after its stage's checkpoint was met, so a restart has to look back again.
+#[test]
+fn what_a_chapter_waited_for_after_a_checkpoint_is_done_again_by_a_restart() {
+    let chapter = format!(
+        "
+    on destroyed=bell {{
+        add tolled 1
+    }}{ALWAYS}"
+    );
+    let gate = "
+    on enter=bank {
+        goto low
+    }";
+    let low = "
+    on entered {
+        checkpoint ford at=meadow_start
+    }";
+    let mut play = Play::of(&Bell {
+        head: "fact rung 0 min=0 max=99\nfact tolled 0 min=0 max=99",
+        tasks: "objective ring_it order=1 {\n    goal \"Ring the bell.\"\n}",
+        things: "target bell at=\"tree\" title=\"The bell\" lives=1",
+        stages: &[("gate", gate), ("low", low)],
+        chapter: Some(Chapter {
+            name: "tower",
+            lines: &chapter,
+            stages: &["low"],
+        }),
+        ..Bell::default()
+    });
+    play.happens(Duration::from_secs(1), Happening::Damaged(name("bell")));
+    play.enter(2, "bank");
+    assert_eq!(play.fact("tolled"), 1);
+    restart(&mut play);
+    assert_eq!(play.fact("tolled"), 1);
 }
