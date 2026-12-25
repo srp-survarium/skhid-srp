@@ -76,11 +76,13 @@ site herd center=bridge {
     alarm at=bridge
     entry at=room
     entry at=bridge
-    when-wary keep=\"door\" man=\"round\" pairs=#true boss-inside=#true leave=\"fire bed\"
+    when-wary keep=\"door\" man=\"round\" pairs=#true leave=\"fire bed\"
 }
 site barn center=room {
     post stall inside prio=1
-    when-wary keep=\"stall\"
+    post boss stand prio=2 at=room
+    entry at=log
+    when-wary keep=\"stall\" boss-inside=#true
 }
 ";
 
@@ -319,23 +321,26 @@ fn a_site_has_posts_and_what_changes_after_an_alarm() {
             man: names(&["round"]),
             leave: names(&["fire", "bed"]),
             pairs: true,
-            boss_inside: true,
+            boss_inside: false,
         }),
     };
     let barn = Site {
         center: name("room"),
-        posts: vec![post("stall", PostKind::Inside, 1, PostPlace::Inside)],
+        posts: vec![
+            post("stall", PostKind::Inside, 1, PostPlace::Inside),
+            post("boss", PostKind::Stand, 2, PostPlace::Point(name("room"))),
+        ],
         gatherings: [].into(),
         reliefs: vec![],
         radio: None,
         alarm: None,
-        entries: vec![],
+        entries: names(&["log"]),
         when_wary: Some(WhenWary {
             keep: names(&["stall"]),
             man: vec![],
             leave: vec![],
             pairs: false,
-            boss_inside: false,
+            boss_inside: true,
         }),
     };
     assert_eq!(

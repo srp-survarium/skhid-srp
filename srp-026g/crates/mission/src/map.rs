@@ -225,7 +225,13 @@ pub struct WhenWary {
     pub man: Vec<Name>,
     pub leave: Vec<Name>,
     pub pairs: bool,
+    /// The holder of the post [`WhenWary::BOSS`] goes into the house: to the entry of the site nearest to that post.
     pub boss_inside: bool,
+}
+
+impl WhenWary {
+    /// The post that `boss-inside` is about.
+    pub const BOSS: &str = "boss";
 }
 
 impl Site {

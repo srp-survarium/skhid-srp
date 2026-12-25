@@ -691,10 +691,10 @@ impl People {
     /// None: his group does not stay on guard, or its site has no place for him.
     fn duty_on_guard(&self, man: usize, world: Option<&World>) -> Option<Duty> {
         match self.standing.guards.of(&self.mission, &self.standing.holders, man)? {
-            OnGuard::At(post) => bots::at_post(&self.mission, post, Footing::OnGuard, man),
+            OnGuard::At(post) => bots::at_post(&self.mission, &post, Footing::OnGuard, man),
             OnGuard::Beside { post, first } => {
                 let spot = |point| self.free_spot(world, man, None, point);
-                bots::beside_post(&self.mission, post, Footing::OnGuard, man, self.men.place_of(first)?, spot)
+                bots::beside_post(&self.mission, &post, Footing::OnGuard, man, self.men.place_of(first)?, spot)
             }
         }
     }

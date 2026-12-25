@@ -209,6 +209,44 @@ group watch side=guards {{
 }
 
 #[test]
+fn boss_inside_has_a_boss_to_take_and_a_house_to_take_him_to() {
+    let told = |boss: &str, keep: &str, entry: &str| {
+        let sites = format!(
+            "format 1
+map \"meadow\"
+site mill center=bridge {{
+    post door guard prio=2 at=bridge
+    {boss}
+    {entry}
+    when-wary keep=\"{keep}\" boss-inside=#true
+}}
+"
+        );
+        broken_with("", "", &[("maps/meadow/sites.kdl", &sites)])
+    };
+    let stays_out = |why: &str| {
+        vec![format!(
+            "maps/meadow/sites.kdl:7: `boss-inside` takes the holder of the post `boss` into the house, and {why}"
+        )]
+    };
+    let (boss, entry) = ("post boss stand prio=1 at=bridge", "entry at=room");
+    assert_eq!(told(boss, "door", entry), [""; 0]);
+    assert_eq!(told("", "door", entry), stays_out("this site has no such post"));
+    assert_eq!(
+        told("post boss inside prio=1", "door", entry),
+        stays_out("that post has no point at=")
+    );
+    assert_eq!(
+        told(boss, "door boss", entry),
+        stays_out("keep=, man= or leave= names that post too")
+    );
+    assert_eq!(
+        told(boss, "door", ""),
+        stays_out("this site has no entry, which is what inside means")
+    );
+}
+
+#[test]
 fn a_camp_has_a_post_for_each_of_its_men() {
     let sites = "format 1
 map \"meadow\"
