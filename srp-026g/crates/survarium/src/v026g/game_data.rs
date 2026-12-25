@@ -171,7 +171,7 @@ impl GameData {
         with_variant_maps(&mut data.files, FACTION_WARS_EDITS);
         with_free_for_all_maps(&mut data.files, &mut data.projects);
         with_mission_map(&mut data.files, &mut data.projects);
-        with_calm_men(&mut data.files);
+        with_mission_sets(&mut data.files);
         with_twists_only_map(&mut data.files);
         with_faces(&mut data.files);
         with_checks(&mut data);
@@ -487,7 +487,7 @@ fn replace_strings(value: &mut ConfigValue, replaced: &[(String, String)]) {
 /// The missions' Rudnya as the content patch makes it (`docs/notes/mission_maps.md`).
 const MISSION_EDITS: &str = include_str!("../../../../scripts/content-edit/mission-rudnya-1.json");
 
-/// [`MISSION_EDITS`]' map of the test data's own files: its config (the list's `copy`, `set`, `remove_item` and
+/// [`MISSION_EDITS`]' map of the test data's own files: its config (the list's `copy`, `set`, `add_value` and
 /// `replace_string`) and its `maps_dict` row. Its project is the copied one as it is: what the list puts elsewhere in it
 /// is nothing the server's tables hold. An edit of the config that is none of those stops the tests.
 fn with_mission_map(files: &mut BTreeMap<String, Vec<u8>>, projects: &mut BTreeMap<String, Vec<u8>>) {
@@ -502,12 +502,21 @@ fn with_mission_map(files: &mut BTreeMap<String, Vec<u8>>, projects: &mut BTreeM
             None => ConfigValue::Float(value.as_f64().expect("a number") as f32),
         }
     }
+    /// `path`'s value, its keys parted by `/`; `name[2]` is the third item of the list `name`.
     fn at<'a>(value: &'a mut ConfigValue, path: &str) -> &'a mut ConfigValue {
-        path.split('/').fold(value, |value, key| match value {
-            ConfigValue::Named(entries) => {
-                &mut entries.iter_mut().find(|(name, _)| name == key).unwrap_or_else(|| panic!("no {path}")).1
+        path.split('/').fold(value, |value, key| {
+            let (name, item) = match key.strip_suffix(']').and_then(|key| key.split_once('[')) {
+                Some((name, item)) => (name, Some(item.parse::<usize>().expect("an item's number"))),
+                None => (key, None),
+            };
+            let ConfigValue::Named(entries) = value else { panic!("no {path}") };
+            let entry = entries.iter_mut().find(|(entry, _)| entry == name);
+            let held = &mut entry.unwrap_or_else(|| panic!("no {path}")).1;
+            match (item, held) {
+                (None, held) => held,
+                (Some(item), ConfigValue::Indexed(items)) => &mut items[item],
+                (Some(_), _) => panic!("no {path}"),
             }
-            _ => panic!("no {path}"),
         })
     }
 
@@ -517,7 +526,7 @@ fn with_mission_map(files: &mut BTreeMap<String, Vec<u8>>, projects: &mut BTreeM
     for (edit, items) in edits.as_object().expect("the edit list is a table") {
         let file = match edit.as_str() {
             "_about" | "copy" | "add_entry" => continue,
-            "set" | "remove_item" | "replace_string" => &config["to"],
+            "set" | "add_value" | "replace_string" => &config["to"],
             _ => &project["to"],
         };
         for item in items.as_array().expect("the list's edits") {
@@ -540,9 +549,9 @@ fn with_mission_map(files: &mut BTreeMap<String, Vec<u8>>, projects: &mut BTreeM
         assert_eq!(*held, number(&set["from"]), "a stale `from` in the missions' edit list");
         *held = number(&set["to"]);
     }
-    for gone in list("remove_item") {
-        let ConfigValue::Indexed(items) = at(&mut mode, text(&gone["path"])) else { panic!("a list") };
-        items.retain(|item| *item != number(&gone["value"]));
+    for added in list("add_value") {
+        let ConfigValue::Named(entries) = at(&mut mode, text(&added["table"])) else { panic!("a table") };
+        entries.push((text(&added["key"]).to_owned(), number(&added["value"])));
     }
     replace_strings(&mut mode, &replaced_strings(&edits));
     files.insert(text(&config["to"]).to_owned(), mode.to_bytes().expect("a config"));
@@ -557,16 +566,17 @@ fn with_mission_map(files: &mut BTreeMap<String, Vec<u8>>, projects: &mut BTreeM
     files.insert(super::dictionary::PATH.to_owned(), dictionary.to_bytes().expect("a config"));
 }
 
-/// The clip sets of a mission's calm men, how they walk and their motions, as the content patch makes them
-/// (`docs/notes/calm_walk.md`).
-const CALM_MEN_EDITS: [&str; 2] = [
+/// The clip sets of a mission's own, how its calm men walk, their motions and a fallen player's, as the content
+/// patch makes them (`docs/notes/calm_walk.md`).
+const MISSION_SET_EDITS: [&str; 3] = [
     include_str!("../../../../scripts/content-edit/calm-walk-1.json"),
     include_str!("../../../../scripts/content-edit/motions-1.json"),
+    include_str!("../../../../scripts/content-edit/downed-1.json"),
 ];
 
-/// `files` with the sets of [`CALM_MEN_EDITS`].
-fn with_calm_men(files: &mut BTreeMap<String, Vec<u8>>) {
-    for edits in CALM_MEN_EDITS {
+/// `files` with the sets of [`MISSION_SET_EDITS`].
+fn with_mission_sets(files: &mut BTreeMap<String, Vec<u8>>) {
+    for edits in MISSION_SET_EDITS {
         with_clip_set(files, edits);
     }
 }

@@ -33,7 +33,9 @@ pub fn on_logic(ctx: &mut Context<'_>) -> Flow<NoExit> {
 /// the air, the gun-stock hit's rules for a carrier (after carry -> put,
 /// which a switch away takes first).
 pub fn on_wants_swing(buffer: PredicateBuffer<'_>) -> bool {
-    buffer.carrier().is_some_and(|carrier| carrier.melee_down() && !carrier.airborne())
+    // A mission's thing is no weapon.
+    !crate::mission_rule::running(buffer.thread())
+        && buffer.carrier().is_some_and(|carrier| carrier.melee_down() && !carrier.airborne())
 }
 
 /// fsm::tick leaving a state through a transition it took: a swing (its

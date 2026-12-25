@@ -109,6 +109,7 @@ vostok::ddraw_probe_frame	ddraw	0x18	u32	the DirectDraw object DirectDrawCreate 
 scaleform::avm_text_field	as3_collectible	-0x20	u32	collectible AS3 object pointer; low bit is its GC tag
 scaleform::avm_text_field	as3_raw	-0x1C	u32	raw AS3 object pointer, preferred when nonzero
 survarium::image	medkit_vtable	0xA1C79C	u32	medkit's primary vtable, written by ctor 0x33CAE6 (all medical consumables)
+survarium::image	empty_string	0x9DB708	u32	the image's empty string: what an active object's use_info gives for no prompt (battery use_info 0x3007C3)
 survarium::item	vtable	0x0	u32	primary interface (an item's vtable); medkit type checked before reading its activity fields
 survarium::item	medkit	0x0	obj<survarium::medkit>	itself as a medkit: only when its vtable is MEDKIT_VTABLE (the ctor 0x33CAE6), which the reader checks first
 survarium::medkit	duration	0x29C	u32	configured activity milliseconds, modified by drug_activity_time (0x33D3EF)
@@ -2763,6 +2764,8 @@ vostok::animation::animation_node	interval_count	0x48	u32	its intervals' count (
 vostok::animation::animation_interval	clip	0x0	ptr<vostok::resources::managed_resource>	the clip it plays, a managed resource (0x39EE49)
 vostok::animation::animation_interval	length	0x10	f32	its length in seconds (0x342D64)
 vostok::animation::animation_interval	size	0x14	size	one interval (0x39EE36)
+vostok::animation::lexeme_parameters	weight_transition	0x20	ptr<vostok::animation::transition>	the interpolator of the lexeme's way in, the first of its three pointers (+20h, +24h, +28h), all to the one that the state's pick builds on its stack (0x335AA5..0x335B93 where a man stands)
+vostok::animation::transition	seconds	0x4	f32	a linear interpolator's duration, after its vtable (0.3 s of 0x921804 at 0x335AAD)
 vostok::animation::lexeme_parameters	intervals	0x1C	ptr<vostok::animation::animation_interval>	the picked clip's intervals, made by animation_lexeme_init (0x2969A0) in the lexeme's buffer
 vostok::animation::lexeme_parameters	count	0x34	u32	their count (0x296A07)
 vostok::animation::lexeme_parameters	start_interval	0x3C	u32	the interval the lexeme starts in (binary_tree_animation_node 0x394CC9)
