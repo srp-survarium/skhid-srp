@@ -11146,8 +11146,8 @@ row. Checked: `tools/check mission-rule` (`check_mission_harm_026g.py`, Unicorn)
 
 A bell that is struck in a mission is heard from its place, in every game alike: eight strokes, one each 0.75 s, the
 last of them rings out. The match server begins and ends a sound by a command; which stroke is due follows from the
-rule's state and the world's time (`mission_rule::State::stroke`). A stroke is played once, and a game that comes in
-hears the next one. The takes are the content pack `alarm-bell`; without it the bell is silent and the log says so.
+rule's state and the world's time (`mission_rule::State::stroke_to_begin`). A stroke is played once, and a game that
+comes in hears the next one. The takes are the content pack `alarm-bell`; without it the bell is silent and the log says so.
 
 `rust/patches/src/mission_sounds.toml` binds the frame after the simulation's move and the queries' results. No other
 match is touched, and no world is: `simulation_changes.tsv` has no row. Checked: `tools/check mission-rule`

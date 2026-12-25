@@ -11,8 +11,10 @@ the game's play_sound (0x25B940) is given is written down.
    the stroke that rings out. The other bell is silent until it is begun.
 2. A game that comes in hears the strokes from the next one on, and nobody hears one twice; so too in the
    second mission of a game, whose takes are there already and whose last match had a bell that was begun later.
-3. A bell that is ended falls silent, and one begun anew rings from its first stroke.
-4. A mission without a sound asks for no take, and another match for none and plays none.
+3. A game whose world is sent anew in the middle of a stroke, its clock at 50 ms for a frame, hears no stroke twice. A
+   recording that is wound back plays them again.
+4. A bell that is ended falls silent, and one begun anew rings from its first stroke.
+5. A mission without a sound asks for no take, and another match for none and plays none.
 """
 import math
 import struct
@@ -29,6 +31,7 @@ import check_mission_squad_view_026g as view
 import patch_026g as base
 
 INVOKER, PLAY_SOUND = 0x3AAA20, 0x25B940
+CLIENT_OF_A_RECORDING = 0x9FF344
 SINGLE_SOUND, TAKES = 256, "props/alarm_bell_srp/"
 ORDER = ("strike_0", "strike_1", "strike_2", "strike_3", "strike_0", "strike_1", "strike_2", "ring_out")
 STROKES, EVERY = len(ORDER), 750
@@ -168,6 +171,36 @@ def a_second_mission(exe):
     print("ok: so does a game in its second mission, whatever it has heard in the first")
 
 
+def a_world_sent_anew(exe):
+    match = Match(exe, *MISSION)
+    begun = match.says(BEGIN, 0)
+    heard, = match.plays(950)
+    assert heard == strokes(begun, 0, end=2) and match.time - heard[-1][0] < 150, heard
+    game = match.games[0]
+    world = game.serialize()
+    assert game.frame(50) == []
+    game.load(world)
+    for time in (heard[0][0], heard[1][0], match.time):      # the world's own time may be long past
+        assert game.frame(time) == [], time
+    rest, = match.plays(9_000)
+    assert heard + rest == strokes(begun, 0), rest
+    print("ok: a game whose world is sent anew in the middle of a stroke hears no stroke twice")
+
+
+def a_recording(exe):
+    match = Match(exe, *MISSION)
+    game = match.games[0]
+    game.word(respawn.CLIENT, CLIENT_OF_A_RECORDING)
+    begun = match.says(BEGIN, 0)
+    world = game.serialize()
+    heard, = match.plays(2_000)
+    game.load(world)
+    match.time -= 2_000
+    again, = match.plays(2_000)
+    assert heard == again == strokes(begun, 0, end=3), (heard, again)
+    print("ok: a recording that is wound back plays the strokes again")
+
+
 def the_end(exe):
     match = Match(exe, *MISSION)
     begun = match.says(BEGIN, 0)
@@ -196,6 +229,8 @@ def main():
     a_bell(exe)
     who_comes_in(exe)
     a_second_mission(exe)
+    a_world_sent_anew(exe)
+    a_recording(exe)
     the_end(exe)
     who_hears_none(exe)
 

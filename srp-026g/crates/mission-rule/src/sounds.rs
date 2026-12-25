@@ -67,7 +67,18 @@ impl State {
         let number = now.checked_sub(begun)? / every;
         (number < count).then_some(Stroke { begun, number })
     }
+
+    /// The stroke of `sound` that begins about `now`: what a game plays, once. One that began [`LATE_MS`] ago or
+    /// more is not begun in its middle.
+    pub fn stroke_to_begin(&self, tables: &Tables, sound: SoundRow, now: u32) -> Option<Stroke> {
+        let (_, kind) = tables.sound(sound)?;
+        let (every, _) = kind.strokes();
+        self.stroke(tables, sound, now).filter(|stroke| (now - stroke.begun) % every < LATE_MS)
+    }
 }
+
+/// By so much a game may begin a stroke late: a few ticks of a game that hangs, and too little to be heard as late.
+const LATE_MS: u32 = 250;
 
 /// Each sound of a mission.
 pub fn sounds() -> impl Iterator<Item = SoundRow> {

@@ -7272,8 +7272,10 @@ PROVEN in the code, run under Unicorn (`check_mission_sounds_026g.py`). Not hear
 
 - **What it is.** The rule's state keeps for each of a mission's sounds since when it plays (patch 600's part of the
   world, set by the match server's command). Its point and its kind are in the match's options. Every frame each game asks
-  the crate which stroke is due at the newest time it has simulated (core +18FC4h, which a rollback does not take back),
-  and plays one that is later than the last it has played.
+  the crate which stroke begins at the newest time it has simulated (core +18FC4h, which a rollback does not take back),
+  or began less than 250 ms ago, and plays one that is later than the last it has played in this match. A world that is
+  sent anew takes that time back, to 50 ms (0x2D0550) and then to the world's own (0x2D0B70); no stroke is heard twice for
+  it. In a recording, which can be wound back, any other stroke than the last is played.
 - **How it is played.** By `game_world::play_sound` 0x25B940, what a bullet's hit comes to: a point sound of the world's
   scene. The game can start such a sound only at its beginning, so a game that comes in while a stroke rings hears the
   next one, and a long sound has to come in pieces.
