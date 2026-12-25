@@ -263,6 +263,8 @@ class Check:
     bytes: tuple = ()
     #: floats among them of which less than NOTHING is nothing: what the last bits of a sine leave of 1 less it
     faint: tuple = ()
+    #: floats that may be another a little, by (what the dump is of, where in a part of it): how far apart, at most
+    near: dict = field(default_factory=dict)
     #: what the program does first, and what stands at EXTRA
     setup: str = ""
     extra: str = ""
@@ -290,6 +292,11 @@ class Check:
                         out[n, what, k] = 0
         return out
 
+    def alike(self, of, at, one, other):
+        apart = self.near.get((of, at % self.parts.get(of, at + 1)))
+        one, other = (struct.unpack("<f", struct.pack("<I", word))[0] for word in (one, other))
+        return apart is not None and abs(one - other) <= apart
+
     def difference(self, program, one, other):
         """The first word that differs: (what, where, the original's, the built one's)."""
         if all(one[at:at + size] == other[at:at + size] for at, size, _, _ in program.compared):
@@ -297,7 +304,7 @@ class Check:
         ours = self.words(program, other, one)
         for (n, what, at), value in self.words(program, one, other).items():
             # an address in the memory each exe hands out is another in each
-            if value not in (UNTOUCHED, ours[n, what, at]) \
+            if value not in (UNTOUCHED, ours[n, what, at]) and not self.alike(program.compared[n][2], at, value, ours[n, what, at]) \
                     and not all(ROOM <= v < ROOM + ROOM_SIZE for v in (value, ours[n, what, at])):
                 return what, at, value, ours[n, what, at]
         return None
@@ -427,8 +434,9 @@ def assembled(text):
         return out.read_bytes()
 
 
-def main(check, doc, seed, says, cases=20_000):
-    """The check as a program: `says` is what is the original's when every row agrees."""
+def main(check, doc, seed, says, cases=20_000, alone=None):
+    """The check as a program: `says` is what is the original's when every row agrees. `alone` asks the built exe for what the
+    original has not: (its bytes, seed) -> what it says of it, and the lines of what is wrong."""
     parser = argparse.ArgumentParser(description=doc, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("original", type=Path)
     parser.add_argument("--patched", type=Path)
@@ -456,10 +464,14 @@ def main(check, doc, seed, says, cases=20_000):
             seen[what] = seen.get(what, 0) + count
     print(", ".join(f"{count} of {what}" for what, count in sorted(seen.items())))
     print("\n".join(lines[:40]))
+    if alone:
+        told, wrong = alone(built, args.seed)
+        print(told, *wrong[:40], sep="\n")
+        lines += wrong
     share = len(found) / len(every)
     missed = [f"{va:X}" for va, _, _ in every if va not in found]
     print(f"{'' if share >= check.told else 'FAIL: only '}{len(found)} of {len(every)} {'sums, products and branches' if check.whole else 'sums and products'}"
           f" of the original's, turned one at a time, are told; not {', '.join(missed) or 'told: none'}")
     if lines or share < check.told:
         sys.exit(f"{len(lines)} cases differ" if lines else 1)
-    print(f"ok: {says}, bit for bit")
+    print(f"ok: {says}, " + ("but for what is said to be near" if check.near else "bit for bit"))

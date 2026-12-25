@@ -48,6 +48,7 @@ the PR that changes it: **open**, **in work**, **built**, **played**, **released
 | 4 | Interface without Scaleform | in work on `feat/rust-ui`, `feat/native-ui-kit` |
 | 5 | First person: weapon in hands, camera, sounds, particles | open |
 | 6 | Renderer on wgpu | open, shaders recovered on `feat/shader-sources` |
+| 7a | Sound engine: what the listener hears of a scene: falloff, pan, filter, who has a voice | **built**, not played (patch 540): what every voice is told, as in the original over 8,000 scenes. The rest of the sound engine is open |
 | 7 | The rest: resources, sound engine, window, input, start-up. **The old executable goes: only Rust source** | open |
 | 8 | Browser build | open |
 
@@ -685,6 +686,26 @@ The whole port is a stack of PRs, each on the one before. **The last PR of the s
 completely** (the owner, 2026-12-23): the 2015 executable, and with it the patcher, the arena, the hook
 and engine tables and our own C and NASM. It adds nothing. **From this point there is only Rust source.**
 
+**7a, sound engine: how** (2026-12-25). [sound-engine.md](notes/sound-engine.md) has the original's parts and the cut.
+
+- "Free": judged by what a player hears. How loud, from where, how dull, how late, which sounds win, loops and fades stay as
+  players know them; what differs has its row below.
+- The logic is `crates/sound`: no device, thread, clock or file. The game's side is given to it.
+- From the inside out, each step a patch that can be shipped alone:
+  1. **What the listener hears of a scene** (patch 540, built).
+  2. The life of a sound: its delay by distance, loops, its end, who is told; single, composite and collection; a scene's fade.
+  3. Voices and buffers: the pools, Vorbis, what patches 96, 388 and 423 still hook there.
+  4. Scenes, proxies and the orders between the game's thread and the sound thread; music, the volumes, patch 269's hooks.
+  5. Resources: the cooks of sounds, their options and falloff lines.
+  6. The device, behind a small boundary: voices that are given buffers, a volume, a matrix and a filter. XAudio2 stays behind
+     it for now, with patch 100; a 64-bit program puts something else there.
+- How a sound gets from its source to the listener is one function, `way::straight`, with one answer, an `Arrival`. Walls and
+  corners ("Open decisions") would be another such function. Nothing of them is built.
+- What hangs on the tick's length (rule 7): nothing. It is the sound thread's own tick, and no match reads it.
+- Proof of step 1: `check_listening_026g.py`, 0x5C280 whole in both exes. What each voice is told is compared, not samples:
+  the mixer is XAudio2's in both. 197 of the original's 272 changed sums and branches are noticed; the others are named there
+  with their reason.
+
 **Done when** the new program finishes live matches beside old clients with no differing world
 hashes, and the old one is no longer offered.
 
@@ -773,6 +794,8 @@ until its simulation passes the same replays.
 | 2026-12-24 | Native code nobody gets to any more is overwritten in the exe we ship, not only in a test build | mine |
 | 2026-12-24 | Shapes and bodies stay in the game's memory in Bullet's layout until the code that reads them is Rust too | mine |
 | 2026-12-24 | Small native functions around the physics are not ported for their own sake. Each goes when its last caller is Rust | mine |
+| 2026-12-25 | The sound engine goes from what is heard outwards to the device. XAudio2 stays until the last step | mine |
+| 2026-12-25 | A pan is reckoned, not looked up in the original's table of 512 directions; it gives the table's numbers | mine |
 | 2026-12-23 | Leaf functions are proven on the real CPU (`native_run_026g.py`), not in Unicorn, which flushes tiny numbers the other way round | mine |
 
 ## Open decisions
@@ -882,3 +905,8 @@ Every place where the Rust engine knowingly gives another result than 0.26g as w
 | 2p | A bullet whose shooter has no player any more hits somebody | No mark is made. The original stops with a fault | Nobody is there to see it | patch 521 |
 | 2p | A kill's record of the killer's own last hit (+73Ch), and the unused numbers beside a death in the statistics | Not written, not computed | Nobody reads them | patch 521 |
 | 2p | The word before the memory of a loaded world's clips (FFBDDDDDh) | Not written | It marks an array for a debugger | patch 520 |
+| 7a | A sound straight behind the listener, or a cone that points straight away from them | It is behind, or points away. The original takes some of them for ahead, when a cosine comes out a little past -1 | A slip of the original's arc cosine | patch 540 |
+| 7a | The last digits of a sound's pan and filter | Up to 0.00004 of a volume and 0.0004 of the filter; between two of the original's 512 directions it may take the other one | Reckoned, not looked up. Nobody hears it | patch 540 |
+| 7a | When a playing voice is told of a change | From 0.00001 on, after the volume is held to 0 to 1 | Nobody hears it | patch 540 |
+| 7a | A sound's place, when the game's thread moves it in the middle of the sound thread's tick | Read once a tick, one place for its volume and its pan. The original reads it twice | One place is right | patch 540 |
+| 7a | A sound's perceived loudness in dB, and the window of what may be heard beside it | Not reckoned | Nobody reads them | patch 540 |

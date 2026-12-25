@@ -649,8 +649,11 @@ Patches:
   grenades: 0x303830 to 0x30429F, 0x309EB0 to 0x30A580) and booby traps
   (patch 499, traps: 0x304BD0 to 0x305732, 0x305EA0 to 0x306844), the same
   bytes saved and loaded;
+- what the listener hears of a scene's sounds (part 7a, patch 540, the Rust
+  patch listening: 0x5C280 whole): how loud, from which side, how dull and
+  with whose voice, with what patches 59, 96, 269 and 423 did in there;
 - the game's code that Rust took the place of, and what only that code
-  called, is int3 (gone_026g.tsv, gone_026g.py): 551 KB, Bullet whole;
+  called, is int3 (gone_026g.tsv, gone_026g.py): 572 KB, Bullet whole;
 - a part of a tick says a player's speed as a whole tick does (patch 168,
   in patch 489 now; docs/notes/fall_damage.md "A part of a tick:
   its least walk and the speed read from it"): only the step that ends a
@@ -1098,7 +1101,7 @@ ITEM_CONFIG_ARENAS = (
 # is never heard). 1024 of each: 0x400 x (90h + 50h) bytes from the
 # scene's unmanaged allocation, 224 KiB in all. Numbers, no relocation.
 # Patch 96 (docs/notes/sound_voices.md); it also hands voices on
-# (sound_voices.rs).
+# (crates/sound, voices.rs).
 SOUND_INSTANCES = 0x400
 SOUND_POOLS = (
     (0x1F8DB6, bytes.fromhex("c745f000020000"), bytes.fromhex("c745f0") + struct.pack("<I", SOUND_INSTANCES)),

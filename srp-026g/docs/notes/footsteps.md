@@ -469,7 +469,7 @@ five strengths, 5, 7.5, 10, 12.5 and 15 % (1410-1414; three since 2026-12-04, 10
   0x248BDF), else a point sound at the ground ray's point (EDX at 0x248BE8, the result's +0), which
   it copies into the new proxy (set_position, vtable +10h, 0x658DE) and plays once with no producer
   and no receiver: nothing of the game hears it.
-- The sound thread takes everything distance-dependent from the proxy's place, every tick:
+- (The original's; Rust since patch 540, the same rules: sound-engine.md.) The sound thread takes everything distance-dependent from the proxy's place, every tick:
   `notify_listener2` (0x5C280) writes each propagator's distance (+38h) as |place - listener|, at
   least 1 m (0x5C438..0x5C4CA). `calculate_hdr_audio_frame` (0x5C7A0) turns it into the HDR loudness
   (the emitter options' curve +108h, 0x5C87F) and the gain, the spl preset's curve +128h evaluated

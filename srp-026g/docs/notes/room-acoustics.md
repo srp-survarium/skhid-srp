@@ -202,8 +202,8 @@ the times of its knots are part of what a match computes (above).
   one has it, nine indoor ones do not); 33 of the 46 have several geometries.
 - **In 0.26g:** the flag is a byte of the proxy (+8Ch, its tail padding), written at
   `sound_scene.emit` (0x5D000, emit_sound_propagators_impl) for every proxy before it has a
-  propagator; `sound_scene.voice_matrix` (0x5C6C2, notify_listener2, where a voice's matrix is
-  ready) rewrites the stereo sample's matrix. The single-sound cook reads the donor's
+  propagator; what of a stereo sample such a proxy then
+  plays is a line of patch 540 (sound-engine.md). The single-sound cook reads the donor's
   panning flag at 0x6144E before the native mixer selects the 2D or 3D matrix at 0x5C35D.
 
 ## The bed
