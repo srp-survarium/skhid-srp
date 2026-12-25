@@ -1,8 +1,8 @@
 {
-  "form": 28,
-  "hash": "11fd5e26d7a6238fac9d53cb794abc843080f64332a48704ef4577d3d66de767",
+  "form": 30,
+  "hash": "7c9a9f5898b527807fd141092446e970a1e5a418b6aecde6943f7dd9435509ae",
   "mission": {
-    "sources": "b5a7711314f08e817ba5161413da59339457d6fb38453d6d2926dfb65e738258",
+    "sources": "9d006f11804d0927db0a69562d7239a334a47fbba04d8fb98aadaf93c0bd4357",
     "head": {
       "name": "first",
       "version": 1,
@@ -1605,6 +1605,9 @@
     "trials": {
       "idle": {
         "humans": 1,
+        "level": "normal",
+        "seed": 1,
+        "draws": [],
         "from": null,
         "acts": [],
         "stages": [],
@@ -1617,6 +1620,14 @@
       },
       "run": {
         "humans": 2,
+        "level": "normal",
+        "seed": 7,
+        "draws": [
+          [
+            "way",
+            "right"
+          ]
+        ],
         "from": "crossing",
         "acts": [
           {
@@ -1655,7 +1666,18 @@
                 }
               },
               "Start",
-              "Back"
+              "Back",
+              {
+                "Sneak": {
+                  "to": "tree_1"
+                }
+              },
+              {
+                "Tell": {
+                  "character": "baker",
+                  "word": "wait"
+                }
+              }
             ]
           ]
         ],

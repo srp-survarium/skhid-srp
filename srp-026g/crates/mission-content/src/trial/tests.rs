@@ -157,7 +157,7 @@ fn what_a_trial_cannot_do_yet_is_told_with_its_line() {
             19,
             "expect stage=",
         ),
-        ("    do {", "    lies purse bridge\n    do {", 4, "lies"),
+        ("    do {", "    lies sack bridge\n    do {", 4, "lies"),
     ] {
         assert_eq!(TRIALS.matches(old).count(), 1, "{old}");
         let told = format!(
