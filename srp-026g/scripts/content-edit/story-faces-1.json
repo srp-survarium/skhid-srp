@@ -1,0 +1,30 @@
+{
+ "_about": "The faces that move: one more face after the players' ten, for a mission's story man. Its `moves` table says, in the head's rest space, what exe patch 620 needs of this head: the middle of the eyeball on the +x side, the height and depth of the line the upper lids turn about, and their turn from open to shut.",
+ "append_entry": [
+  {
+   "file": "gameplay/bodyparts/default",
+   "list": "body_parts.heads",
+   "expected_count": 10,
+   "unique_key": null,
+   "vectors": true,
+   "value": {
+    "data": {
+     "part_name": "head_06_s",
+     "base_model": "ported/faces/pve_hawk_001"
+    },
+    "moves": {
+     "eye": [
+      0.035387,
+      1.67262,
+      0.07997
+     ],
+     "lids": [
+      1.672489,
+      0.071186
+     ],
+     "shut_degrees": 39.0
+    }
+   }
+  }
+ ]
+}
