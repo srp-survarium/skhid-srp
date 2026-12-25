@@ -6,6 +6,7 @@ use ::mission::Name;
 use ::mission::story::{Gesturing, Order};
 use ::mission::{Spot, Whereabouts};
 use mission_rule::Command;
+use mission_run::word::Orders;
 
 use super::commands::named;
 use super::thing::CarriedThing;

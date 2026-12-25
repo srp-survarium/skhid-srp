@@ -224,7 +224,7 @@ mod tests {
     fn at_his_post_he_crouches_in_a_crouched_pose_only_while_nothing_worries_him() {
         let crouches = |pose, at_peace| {
             let mut s = field(&[GATE]);
-            s.duty = Some(Duty::Post(Post { at: POST, looks: vec![GATE], pose }));
+            s.duty = Some(Duty::Post(Post { at: POST, looks: vec![GATE], pace: None, pose }));
             s.at_peace = at_peace;
             s.view.places[0].feet = POST;
             let steps = s.run(0, PlayKind::Sentry, TargetRef::Point(POST), 10, 100, 1.5);
