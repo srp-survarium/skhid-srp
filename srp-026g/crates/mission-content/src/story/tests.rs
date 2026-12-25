@@ -41,7 +41,7 @@ stage crossing {
         hint \"More flour.\"
         bring villagers at=bridge
         bring baker
-        teleport baker at="bridge" black=#false
+        teleport baker at=\"bridge\" black=#false
     }
     on enter=bridge_end if=\"bell_rung == 1\" again=0 {
         talk buy

@@ -58,7 +58,8 @@ impl State {
 #[cfg(test)]
 mod tests {
     use super::*;
-        fn place(number: u8) -> Place {
+
+    fn place(number: u8) -> Place {
         Place::new(number).unwrap()
     }
 
@@ -66,8 +67,7 @@ mod tests {
     fn a_blacked_out_player_has_a_black_picture_for_a_time_at_any_tick_length() {
         for step in [20, 25, 50] {
             let mut state = State::EMPTY;
-            state.now = 1000;
-            state.black_out(place(2));
+            state.black_out(place(2), 1000);
             let black: Vec<u32> = (1000..4000).step_by(step).filter(|&now| state.blacked_out(place(2), now).is_some()).collect();
             assert_eq!(black.first(), Some(&1000));
             assert!(*black.last().unwrap() >= 1000 + FADE_MS, "whole before it ends");
