@@ -6,6 +6,7 @@ use crate::v026g::{
 };
 
 use super::{MAP_BATTERIES, session_of, setup};
+use mission::Language;
 use survarium::v026g::dictionary::Dictionary;
 use survarium::v026g::maps::{self, GameMode, MatchMap};
 use survarium::v026g::match_msgs::static_info::parse_options;
@@ -213,4 +214,27 @@ fn the_settings_and_their_defaults() {
         parse_snapshot_dir(Some("d:/worlds")),
         Some(std::path::PathBuf::from("d:/worlds"))
     );
+}
+
+/// Each player is told the roster with the names in his own language where it has them, and every other name, and the
+/// match's records, as the profiles have them.
+#[test]
+fn a_player_reads_the_names_that_the_match_has_in_his_language() {
+    let registry = MatchRegistry::new("srp.example.com", 1236);
+    let mut setup = setup(4, MAP_BATTERIES);
+    setup.players[0].language = Some(Language::Ukrainian);
+    setup.players[1].language = Some(Language::Russian);
+    setup.players[3].called =
+        [(Language::Ukrainian, "Яструб".to_owned()), (Language::Russian, "Ястреб".to_owned())].into();
+    let ticket = registry.create(setup).unwrap();
+    let formed = registry.formed(ticket.match_id).unwrap();
+    let names = |place: usize| -> Vec<String> {
+        let options = parse_options(formed.info_for(place).options(), Dictionary::shared()).unwrap();
+        options.players.into_iter().take(4).map(|profile| profile.name).collect()
+    };
+    let others = ["player0", "player1", "player2"];
+    assert_eq!(names(0), [&others[..], &["Яструб"]].concat());
+    assert_eq!(names(1), [&others[..], &["Ястреб"]].concat());
+    assert_eq!(names(2), [&others[..], &["player3"]].concat());
+    assert_eq!(formed.profiles[3].name, "player3");
 }

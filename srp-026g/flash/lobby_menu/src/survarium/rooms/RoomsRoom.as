@@ -100,10 +100,13 @@ package survarium.rooms
             var own:int = int(room.ownPlayers);
             var count:String = own > 0 ? LocalizationData.format("st_srp_pvb_players", own)
                 : RoomKind.isPrivate(room.kind) ? "" : RoomsText.teamSize(room.size);
-            var info:String = win.say("st_srp_rooms_level") + " " + String(Util.equipmentLevel(room.level))
-                + (RoomKind.isPrivate(room.kind) ? "" : "  ·  " + win.say("st_srp_rooms_max") + " " + win.levelText(room.max))
-                + (count != "" ? "  ·  " + count : "")
-                + [""].concat(RoomKind.marks(room.kind)).join("  ·  ");
+            // A mission's room says only its marks: its mission is below the banner.
+            var mission:Boolean = RoomKind.hasMission(room.kind);
+            var info:String = mission ? RoomKind.marks(room.kind).join("  ·  ")
+                : win.say("st_srp_rooms_level") + " " + String(Util.equipmentLevel(room.level))
+                    + (RoomKind.isPrivate(room.kind) ? "" : "  ·  " + win.say("st_srp_rooms_max") + " " + win.levelText(room.max))
+                    + (count != "" ? "  ·  " + count : "")
+                    + [""].concat(RoomKind.marks(room.kind)).join("  ·  ");
             look.rowText(look._content, info, 16, INFO_LINE, look._w - 32, 15, RoomsLook.GREY);
             // The banner: the phase and its time.
             var band:Shape = new Shape();
@@ -119,6 +122,12 @@ package survarium.rooms
             _bannerHint = look.rowText(look._content, "", 440, playing ? middle + HINT_LINE : middle, look._w - 456, 15, RoomsLook.GREY);
             _bannerMap = look.rowText(look._content, "", 440, middle + PLAYED_LINE, look._w - 456, 13, RoomsLook.LIGHT);
             banner();
+            if (mission)
+            {
+                win.missionView.render(room, BANNER_Y + BANNER_H);
+                footer(room);
+                return;
+            }
             var y:Number = ballot(room);
             // The players: one list, the sides drawn when the match starts.
             var panel:Shape = new Shape();
@@ -195,6 +204,11 @@ package survarium.rooms
                 for (m = 0; m < slots; m++)
                     memberRow(inner, room, m, (m % 4) * colW, int(m / 4) * rowH, colW, rowH, null);
             }
+            footer(room);
+        }
+
+        private function footer(room:Object):void
+        {
             // A room of a lower max level that takes us: one click there
             // (the server offers it only while we play no match).
             var buttons:Array = [[win.say("st_srp_rooms_leave"), onLeave, null]];
@@ -229,9 +243,13 @@ package survarium.rooms
         // state (indices after the members are bots or free), its gear, red mark and name; for the
         // owner of a private room its kick and, with `move`, its move to the
         // other team.
-        private function memberRow(inner:Sprite, room:Object, m:int, mx:Number, my:Number, colW:Number, rowH:int,
+        internal function memberRow(inner:Sprite, room:Object, m:int, mx:Number, my:Number, colW:Number, rowH:int,
             move:String):void
         {
+            // A mission's room lists its players from the list's edge, with no gear level and no
+            // team's numbers.
+            var mission:Boolean = RoomKind.hasMission(room.kind);
+            var indent:Number = mission ? 0 : 34;
             var member:Object = m < room.members.length ? room.members[m] : null;
             var middle:Number = my + int(rowH / 2);
             var under:Shape = new Shape();
@@ -242,9 +260,10 @@ package survarium.rooms
             if (member == null)
             {
                 if (m < RoomsLook.occupied(room, room.members.length))
-                    look.botSlot(inner, mx + 34, middle, colW - 50, 16, room.phase == RoomPhase.IN_MATCH);
+                    look.botSlot(inner, mx + indent, middle, colW - 50, 16, room.phase == RoomPhase.IN_MATCH);
                 else
-                    look.rowText(inner, win.say("st_srp_rooms_open"), mx + 34, middle, colW - 50, 16, 0x4D5C67);
+                    look.rowText(inner, win.say(mission ? "st_srp_rooms_free_place" : "st_srp_rooms_open"), mx + indent, middle,
+                        colW - 50, 16, mission ? RoomsLook.GREY : 0x4D5C67);
                 return;
             }
             // A right-click on it: its equipment, by its place and the
@@ -259,11 +278,11 @@ package survarium.rooms
                 "player": m + RoomsWire.MEMBERS_MAX * (int(room.serial) % RoomsWire.KICK_CHECKS)});
             // A red mark: this kit cannot play the next match as it is
             // now; the match starts without it and takes it out of the room.
-            var nameX:Number = mx + 34;
+            var nameX:Number = mx + indent;
             if (member.fit != RoomFit.YES)
             {
-                look.unfitMark(inner, mx + 40, middle, 7, 12);
-                nameX = mx + 52;
+                look.unfitMark(inner, nameX + 6, middle, 7, 12);
+                nameX += 18;
             }
             // The buttons at the row's right end: the move, then the kick.
             var buttons:int = (move != null ? 1 : 0) + (room.owner && RoomKind.isPrivate(room.kind) && !member.me ? 1 : 0);
@@ -273,17 +292,22 @@ package survarium.rooms
             // A squad's icon after the name: the name gives it its room.
             var iconW:Number = member.squad > 0 ? RoomsLook.SQUAD_ICON_W + 8 : 0;
             var nameField:TextField = look.rowText(inner, "", nameX, middle,
-                colW - 46 - 34 * Math.max(1, buttons) - (nameX - mx - 34) - iconW, 16, RoomsLook.memberColour(member));
+                colW - 46 + (34 - indent) - 34 * Math.max(1, buttons) - (nameX - mx - indent) - iconW, 16, RoomsLook.memberColour(member));
             // The creator is named only in a private room: a public room (made from Play) has no owner
             // (the owner, 2026-11-15: "we should also remove from public lobbies ... the (owner) tag",
             // "since there are no room owners right now").
-            RoomsLook.fitName(nameField, member.name, member.owner && RoomKind.isPrivate(room.kind) ? "  (" + win.say("st_srp_rooms_owner_tag") + ")" : "");
-            look.textBeside(nameField, String(Util.equipmentLevel(member.gear)), mx, 26, 14, member.fit == RoomFit.GEAR ? RoomsLook.RED : RoomsLook.DIM, "right");
+            var tag:String = member.owner && RoomKind.isPrivate(room.kind) ? "(" + win.say("st_srp_rooms_owner_tag") + ")" : "";
+            RoomsLook.fitName(nameField, member.name, tag != "" && !mission ? "  " + tag : "");
+            // A mission's room says it small and dim after the name.
+            if (mission && tag != "")
+                look.textBeside(nameField, tag, nameX + nameField.textWidth + iconW + 14, 100, 12, RoomsLook.GREY);
+            if (!mission)
+                look.textBeside(nameField, String(Util.equipmentLevel(member.gear)), mx, 26, 14, member.fit == RoomFit.GEAR ? RoomsLook.RED : RoomsLook.DIM, "right");
             look.squadIcon(inner, nameField, member.squad, member.squad == RoomsLook.ourSquad(room.members), 16);
             var bx:Number = mx + colW - 44;
             // A private room's teams: small buttons inside the row (its rows
             // are lower than the game's button).
-            if (RoomKind.isPrivate(room.kind) && room.teams != null)
+            if (RoomKind.isPrivate(room.kind) && (room.teams != null || mission))
             {
                 var ch:int = 2 * int(Math.min(22, rowH - 4) / 2);
                 var cy:Number = middle - ch / 2;
