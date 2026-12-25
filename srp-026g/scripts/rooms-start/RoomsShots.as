@@ -6,6 +6,7 @@ package
    import flash.display.StageAlign;
    import flash.display.StageScaleMode;
    import flash.events.Event;
+   import flash.events.MouseEvent;
    import flash.events.UncaughtErrorEvent;
    import flash.net.URLRequest;
    import flash.system.ApplicationDomain;
@@ -20,7 +21,9 @@ package
    // create window over the list instead of a room; "open": an open room of 8 v 8, max level 15;
    // "level": a permanent level room's, its BOT and PvP rows, the first four cards the bots'),
    // cards (the room's `C` rows, "|" between them;
-   // none: four on maps 61, 63, 117 and 65). Traces "SHOT ready" once drawn.
+   // none: four on maps 61, 63, 117 and 65). view "mission": a mission's room of 3 seats on map 61 at
+   // Normal; "mission-new": New room with Mission chosen; "mission-list": the list with a mission's
+   // room; for these three `cards` is the missions' `S1;Q` rows. Traces "SHOT ready" once drawn.
    public class RoomsShots extends Sprite
    {
       private static const STATE:int = 2060000001;
@@ -55,8 +58,9 @@ package
          try
          {
             var domain:ApplicationDomain = loader.contentLoaderInfo.applicationDomain;
-            // The English texts, as the exe gives them (set_localization_data).
-            domain.getDefinition("survarium.data.LocalizationData").setData(HarnessText.DATA.english);
+            // The texts as the exe gives them (set_localization_data), English unless `language`.
+            var said:Object = HarnessText.DATA[p.language || "english"];
+            domain.getDefinition("survarium.data.LocalizationData").setData(said);
             var Scene:* = domain.getDefinition("MainScene");
             Scene.stage = this;
             var Win:* = domain.getDefinition("survarium.rooms.RoomsWindow");
@@ -69,8 +73,20 @@ package
             // The match pool the cards and the create window name (`S1;M` rows, "|" between them).
             if(p.pool)
                take(Win, String(p.pool).split("|"), STATE - 1);
+            var mission:Boolean = String(p.view).indexOf("mission") == 0;
+            if(mission)
+               take(Win, String(p.cards).split("|"), STATE - 1);
+            if(p.view == "mission-list")
+            {
+               win.show(true);
+               take(Win, ["S1;N;0;0;0"], STATE - 1);
+               take(Win, ["S1;L;2;0","1001;15;0;3;2;0;0;61;4;Alice;0;1","1002;15;15;10;3;3;12;61;0;Bob;0;17"], STATE - 1);
+               win.layout();
+               ready(win);
+               return;
+            }
             // The create window, out of the room: the list, then its New room pressed.
-            if(p.view == "create")
+            if(p.view == "create" || p.view == "mission-new")
             {
                win.show(true);
                take(Win, ["S1;N;0;0;0"], STATE - 1);
@@ -79,8 +95,13 @@ package
                var buttons:Array = [];
                labelled(win, buttons);
                for each(var b:* in buttons)
-                  if(b.label == HarnessText.DATA.english.st_srp_rooms_new)
+                  if(b.label == said.st_srp_rooms_new)
                      b.dispatchEvent(new ButtonEvent(ButtonEvent["CLICK"]));
+               if(mission)
+               {
+                  take(Win, String(p.cards).split("|"), STATE - 1);
+                  press(win, "bots:-1");
+               }
                win.layout();
                ready(win);
                return;
@@ -92,7 +113,9 @@ package
             var head:String = (level ? ["S1","R",4242,15,15,8,30,phase,12,0,24,count,99,0,0,1,0,10 - count,4]
                : open ? ["S1","R",4242,15,15,8,30,phase,12,0,24,count,99,0,0,2,0]
                : ["S1","R",4242,7,0,10,30,phase,0,owner ? 1 : 0,24,count,99,1,0,1,0]).join(";");
-            var names:Array = [head].concat(p.cards ? String(p.cards).split("|")
+            if(mission)
+               head = ["S1","R",4242,15,0,3,30,phase,0,owner ? 1 : 0,1,count,99,0,0,1,0].join(";");
+            var names:Array = [head].concat(mission ? ["C;0;61;0;0","M;1"] : p.cards ? String(p.cards).split("|")
                : ["C;0;61;1;0","C;1;63;0;0","C;2;117;0;0","C;3;65;0;0"]);
             for(var i:int = 0; i < count; i++)
             {
@@ -104,7 +127,7 @@ package
                   teams += String(i % 2);
                }
             }
-            if(!open)
+            if(!open && !mission)
                names.push("A;" + teams);
             // Squads' marks (`S;<marks>`), a character a member.
             if(p.squads)
@@ -154,6 +177,20 @@ package
          if(at is DisplayObjectContainer)
             for(var i:int = 0; i < at.numChildren; i++)
                labelled(at.getChildAt(i), out);
+      }
+
+      // A press on the control named `name`, as the window hears it.
+      private static function press(at:*, name:String) : void
+      {
+         if(at is DisplayObjectContainer)
+            for(var i:int = at.numChildren - 1; i >= 0; i--)
+            {
+               var child:* = at.getChildAt(i);
+               if(child.name == name)
+                  child.dispatchEvent(new MouseEvent(MouseEvent.MOUSE_DOWN, true));
+               else
+                  press(child, name);
+            }
       }
 
       // "SHOT ready" once `win` was drawn for 20 frames.

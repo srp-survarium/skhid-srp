@@ -15,6 +15,9 @@ package survarium.constants
       // Its teams filled with the server's bots: paid as Play vs Bots.
       public static const BOTS:int = 2;
 
+      // A mission's room (rooms.md, "Mission rooms"): one team, its owner's to start.
+      public static const MISSION:int = 4;
+
       public function RoomKind()
       {
          super();
@@ -32,18 +35,23 @@ package survarium.constants
          return (kind & BOTS) != 0;
       }
 
-      // A private room: its owner starts it and arranges its teams, any equipment, no team size
-      // or max level of its own (a PIN, or bots with or without one).
+      public static function hasMission(kind:int) : Boolean
+      {
+         return (kind & MISSION) != 0;
+      }
+
+      // A private room: its owner starts it (and arranges its teams where it has two), any
+      // equipment, no team size or max level of its own (a PIN, bots, or a mission).
       public static function isPrivate(kind:int) : Boolean
       {
-         return hasPin(kind) || hasBots(kind);
+         return hasPin(kind) || hasBots(kind) || hasMission(kind);
       }
 
       // Its match's results screen takes a drop card (drop_cards.md): all but a PIN room of
-      // players alone's.
+      // players alone's, and a mission's.
       public static function takesDropCard(kind:int) : Boolean
       {
-         return hasBots(kind) || !hasPin(kind);
+         return !hasMission(kind) && (hasBots(kind) || !hasPin(kind));
       }
 
       // Its marks before its name in the list and on its info line: "BOT", "PIN", or both.

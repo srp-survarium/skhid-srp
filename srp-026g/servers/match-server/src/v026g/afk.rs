@@ -337,7 +337,7 @@ impl Watch {
         match kind {
             // The shooting range has no idle rule: its one player practises as long as it likes.
             MatchKind::PrivateRoom | MatchKind::ShootingRange => Self::Exempt,
-            MatchKind::Mission => match mission {
+            MatchKind::Mission { .. } => match mission {
                 Setting::Off => Self::Exempt,
                 Setting::After(limit) => Self::Watched {
                     limit: Some(limit),
@@ -1089,7 +1089,7 @@ mod tests {
                 Setting::pvb_default(),
                 Setting::pvb_zero_activity_default(),
                 mission,
-                MatchKind::Mission,
+                MatchKind::Mission { level: MissionLevel::default() },
             )
         };
         assert!(watch(Setting::parse_mission_anti_afk(None)).is_exempt());

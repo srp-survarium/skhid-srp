@@ -44,6 +44,7 @@ pub mod faces;
 pub mod item_names;
 pub mod lobby_pick;
 mod mission;
+pub mod missions;
 pub mod presets;
 pub mod push;
 pub mod range;

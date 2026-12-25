@@ -1,0 +1,150 @@
+package survarium.rooms
+{
+    import flash.display.GradientType;
+    import flash.display.Shape;
+    import flash.display.Sprite;
+    import flash.geom.Matrix;
+    import flash.text.TextField;
+    import survarium.constants.RoomPhase;
+    import survarium.data.LocalizationData;
+
+    // A mission's room below its banner (rooms.md, "Mission rooms"): over its map darkened, the
+    // mission's card at the left (title, map, time, players, story) and its difficulties, the
+    // owner's to choose while the room waits; at the right its players, a row each seat
+    // (RoomsRoom.memberRow). No vote, no teams.
+    public class RoomsMission
+    {
+        private static const CARD_X:Number = 44;
+        private static const CARD_W:Number = 372;
+        // Down from the banner: the card's caption, title, facts and story, and the difficulties
+        // (lower when the story is long). The caption shares the players' caption's middle and the
+        // facts the second seat's, the title stands between seats (RowMeasure.as holds the rows).
+        private static const CAPTION:Number = 33;
+        private static const TITLE:Number = 71;
+        private static const FACTS:Number = 96;
+        private static const STORY:Number = 119;
+        private static const CHIPS:Number = 193;
+        private static const CHIP_W:Number = 132;
+        private static const CHIP_H:int = 36;
+        // The players' column, from the window's right edge, and its rows.
+        private static const PLAYERS_W:Number = 340;
+        private static const PLAYERS_RIGHT:Number = 47;
+        private static const ROWS:Number = 47;
+        private static const ROW_H:int = 33;
+        // The difficulties that have a word; any other shows its name.
+        private static const DIFFICULTIES:Array = ["easy", "normal", "hard"];
+
+        private var win:RoomsWindow;
+        private var look:RoomsLook;
+
+        public function RoomsMission(win:RoomsWindow)
+        {
+            super();
+            this.win = win;
+            look = win.look;
+        }
+
+        internal function render(room:Object, top:Number):void
+        {
+            var map:int = win.missionMap(room);
+            var entry:Object = win.entry(map);
+            backdrop(entry, top);
+            card(room, win.mission(map), entry, top);
+            players(room, top);
+        }
+
+        private function backdrop(entry:Object, top:Number):void
+        {
+            var w:int = look._w - 2;
+            var h:int = look._h - RoomsLook.FOOT_H - top;
+            if (entry != null)
+            {
+                var picture:* = look.mapRender(entry.level, entry.weather, w, h);
+                picture.x = 1;
+                picture.y = top;
+                look._content.addChild(picture);
+            }
+            // Darker under the card than under the players.
+            var shade:Shape = new Shape();
+            var across:Matrix = new Matrix();
+            across.createGradientBox(w, h);
+            shade.graphics.beginGradientFill(GradientType.LINEAR, [0x05080B, 0x05080B], [0.84, 0.45], [60, 200], across);
+            shade.graphics.drawRect(0, 0, w, h);
+            shade.graphics.endFill();
+            shade.x = 1;
+            shade.y = top;
+            look._content.addChild(shade);
+        }
+
+        private function card(room:Object, mission:Object, entry:Object, top:Number):void
+        {
+            look.rowText(look._content, win.say("st_srp_rooms_mission").toUpperCase(), CARD_X, top + CAPTION, CARD_W, 13, RoomsLook.GREY);
+            // Its words are asked for and drawn when they come (RoomsWindow.take).
+            if (mission == null)
+                return;
+            var title:TextField = look.rowText(look._content, mission.title, CARD_X, top + TITLE, CARD_W, 30, 0xFFFFFF, "left", 20);
+            RoomsLook.fitName(title, mission.title, "");
+            var facts:Array = entry != null ? [win.levelName(entry.level)] : [];
+            facts.push(LocalizationData.format("st_srp_rooms_mission_time", mission.minutes),
+                mission.least == mission.most ? LocalizationData.format("st_srp_pvb_players", mission.most)
+                    : LocalizationData.format("st_srp_rooms_mission_players", mission.least, mission.most));
+            look.rowText(look._content, facts.join("  ·  "), CARD_X, top + FACTS, CARD_W, 12, RoomsLook.GREY, "left", 10);
+            var story:TextField = look.text(look._content, "", CARD_X, top + STORY, CARD_W, 18, RoomsLook.LIGHT);
+            story.multiline = true;
+            story.wordWrap = true;
+            story.text = mission.about;
+            story.height = story.textHeight + 6;
+            difficulties(room, mission.levels, Math.max(top + CHIPS, story.y + story.height + 16));
+        }
+
+        private function difficulties(room:Object, levels:Array, y:Number):void
+        {
+            var choose:Boolean = room.owner && room.phase == RoomPhase.WAITING;
+            var w:Number = Math.min(CHIP_W, int(CARD_W / levels.length));
+            for (var i:int = 0; i < levels.length; i++)
+            {
+                var on:Boolean = i == room.difficulty;
+                var chip:Sprite = new Sprite();
+                chip.x = CARD_X + i * w;
+                chip.y = y;
+                chip.graphics.beginFill(on ? 0x3C2C10 : 0x000000, on ? 0.9 : 0.45);
+                chip.graphics.drawRect(0, 0, w, CHIP_H);
+                chip.graphics.endFill();
+                if (on)
+                {
+                    chip.graphics.beginFill(RoomsLook.GOLD, 1);
+                    chip.graphics.drawRect(0, CHIP_H - 3, w, 3);
+                    chip.graphics.endFill();
+                }
+                var name:String = DIFFICULTIES.indexOf(levels[i]) >= 0 ? win.say("st_srp_rooms_mission_" + levels[i]) : levels[i];
+                look.rowText(chip, name, 4, CHIP_H / 2, w - 8, 14, on ? 0xFFFFFF : RoomsLook.GREY, "center", 10);
+                chip.name = "difficulty:" + i;
+                if (choose && !on)
+                    look.presses.add(chip, onDifficulty);
+                look._content.addChild(chip);
+            }
+        }
+
+        private function onDifficulty(chip:Sprite):void
+        {
+            if (win._room == null || win._steps.length > 0)
+                return;
+            RoomsLook.clickSound();
+            win.ask(RoomsWire.LEVEL + int(chip.name.split(":")[1]), 1);
+        }
+
+        private function players(room:Object, top:Number):void
+        {
+            var x:Number = look._w - PLAYERS_RIGHT - PLAYERS_W;
+            look.rowText(look._content, win.say("st_srp_rooms_players").toUpperCase(), x, top + CAPTION, PLAYERS_W, 13, RoomsLook.GREY);
+            look.line(look._content, x, top + ROWS - 1, PLAYERS_W);
+            var rows:Sprite = new Sprite();
+            rows.x = x;
+            rows.y = top + ROWS;
+            look._content.addChild(rows);
+            var seats:int = Math.max(room.size, room.members.length);
+            for (var s:int = 0; s < seats; s++)
+                win.roomView.memberRow(rows, room, s, 0, s * ROW_H, PLAYERS_W + 10, ROW_H, null);
+        }
+    }
+}

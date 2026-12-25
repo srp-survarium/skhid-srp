@@ -51,7 +51,7 @@ impl Farming {
             | MatchKind::PrivateRoom
             | MatchKind::WithBots(_)
             | MatchKind::ShootingRange
-            | MatchKind::Mission => Self::Capped,
+            | MatchKind::Mission { .. } => Self::Capped,
         }
     }
 }
