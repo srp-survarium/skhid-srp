@@ -9242,13 +9242,8 @@ va	name	location	role	basis
 0x002988a0	survarium::portable_interactive_object_with_finger_correction::deserialize	entry ESP+8	the second reader	observed
 0x002988a0	survarium::portable_interactive_object_with_finger_correction::deserialize	entry ESP+12	the context	observed
 0x002d7800	survarium::base_player::on_fire	entry ESP+4	the pellets	observed
-0x002ffdf0	survarium::inventory_item::serialize	ECX	the item	observed
 0x002ffdf0	survarium::inventory_item::serialize	entry ESP+4	the writer	observed
-0x002ffdf0	survarium::inventory_item::serialize	entry ESP+8	the context	observed
-0x002fff10	survarium::inventory_item::deserialize	ECX	the item	observed
 0x002fff10	survarium::inventory_item::deserialize	entry ESP+4	the reader	observed
-0x002fff10	survarium::inventory_item::deserialize	entry ESP+8	the second reader	observed
-0x002fff10	survarium::inventory_item::deserialize	entry ESP+12	the context	observed
 0x002fc000	survarium::weapon_user_animations_selector::on_interval_ended	ECX	the moves of what a player holds	observed
 0x002fc000	survarium::weapon_user_animations_selector::on_interval_ended	entry ESP+4	the callback parameters	observed
 0x003384e0	survarium::player_logic_dead_state::on_animation_end	ECX	the state	observed
@@ -9339,11 +9334,6 @@ va	name	location	role	basis
 0x0025b790	survarium::game_world::remove_tracer	entry ESP+4	the bullet	observed
 0x00075af0	vostok::empty_function (ret 4) [descriptive]	ECX	an object of any class, not read: the statistics handler, whose +24h it is	observed
 0x00075af0	vostok::empty_function (ret 4) [descriptive]	entry ESP+4	not read: the bullet that is over, of the statistics handler's	observed
-0x002ffdf0	survarium::inventory_item::serialize	stack+4	the writer	observed
-0x002ffdf0	survarium::inventory_item::serialize	stack+8	the effects' context (an optional_effect_serialization_context), passed on by each item's own serialize (0x33DBE0)	observed
-0x002fff10	survarium::inventory_item::deserialize	stack+4	the reader	observed
-0x002fff10	survarium::inventory_item::deserialize	stack+8	the effects' context (an optional_effect_deserialization_context), passed on by each item's own deserialize (0x33DCB3)	observed
-0x002fff10	survarium::inventory_item::deserialize	stack+12	the third argument of each item's own deserialize, passed on (0x33DCB2)	observed
 0x002e5950	survarium::base_player::notify_drug_activity [descriptive]	EAX	the damage model +518h: the listeners' list, its first at +4 (0x2E5957)	observed
 0x002e5950	survarium::base_player::notify_drug_activity [descriptive]	EDI	the event: the time, the medkit, a byte 1 at the start of its use and 0 at the end (0x33D4E0..0x33D4F6)	observed
 0x0033d360	survarium::medkit::register_in_game_world	ECX	the medkit	observed
@@ -9681,7 +9671,6 @@ va	name	location	role	basis
 0x00246370	survarium::weapon::serialize, by its item's table (sub ecx,10h / jmp 0x244A00)	entry ESP+4	the writer	observed
 0x00246370	survarium::weapon::serialize, by its item's table (sub ecx,10h / jmp 0x244A00)	entry ESP+8	the effects' writer, or 0	observed
 0x002ffdf0	survarium::inventory_item::serialize	ECX	carried: the item, in a slot of an inventory (one of its class's virtuals, +1Ch to +70h)	observed
-0x002ffdf0	survarium::inventory_item::serialize	entry ESP+4	the writer	observed
 0x002ffdf0	survarium::inventory_item::serialize	entry ESP+8	the effects' writer, or 0	observed
 0x003119a0	survarium::artefact_spring_core::serialize	ECX	carried: the item, in a slot of an inventory (one of its class's virtuals, +1Ch to +70h)	observed
 0x003119a0	survarium::artefact_spring_core::serialize	entry ESP+4	the writer	observed
@@ -9709,7 +9698,6 @@ va	name	location	role	basis
 0x00246350	survarium::weapon::deserialize, by its item's table (sub ecx,10h / jmp 0x244A40)	entry ESP+8	the effects' reader, or 0	observed
 0x00246350	survarium::weapon::deserialize, by its item's table (sub ecx,10h / jmp 0x244A40)	entry ESP+12	the context, a word handed on	observed
 0x002fff10	survarium::inventory_item::deserialize	ECX	carried: the item, in a slot of an inventory (one of its class's virtuals, +1Ch to +70h)	observed
-0x002fff10	survarium::inventory_item::deserialize	entry ESP+4	the reader	observed
 0x002fff10	survarium::inventory_item::deserialize	entry ESP+8	the effects' reader, or 0	observed
 0x002fff10	survarium::inventory_item::deserialize	entry ESP+12	the context, a word handed on	observed
 0x003119e0	survarium::artefact_spring_core::deserialize	ECX	carried: the item, in a slot of an inventory (one of its class's virtuals, +1Ch to +70h)	observed
