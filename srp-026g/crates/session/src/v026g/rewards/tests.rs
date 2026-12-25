@@ -2,7 +2,9 @@ use super::*;
 use crate::v026g::MemoryGameRepository;
 use crate::v026g::account::QuestInstance;
 use crate::v026g::quests::QUEST_MESSAGE;
+use srp_validate::panel::{Line, Said};
 use survarium::v026g::lobby::client_model::{Client, Decoded};
+use survarium::v026g::lobby::{Level, MissionFacts, MissionPage, PanelSpoke, Reason, ServerId};
 use survarium::v026g::item_params::item_params;
 use survarium::v026g::modifications::Modifications;
 use survarium::v026g::maps::RuleMode;
@@ -1372,6 +1374,49 @@ fn an_account_the_store_lacks_is_a_row_and_nothing_else() {
     client
         .receive(&report.player_details(2).unwrap().unwrap())
         .unwrap();
+}
+
+/// A mission's report goes before its screen, only to the session whose panel spoke, also once the report was kept
+/// and read again. A report kept before missions had one is read as one without.
+#[test]
+fn a_missions_report_goes_before_the_screen_to_its_session_alone() {
+    let mut players = alice_and_bob();
+    let spoke = Said::new(1, Line::new("L uk").unwrap()).unwrap();
+    let facts = MissionFacts {
+        title: "The Courier".to_owned(),
+        map: "level_01".to_owned(),
+        level: Level::Normal,
+        lost: Reason::Nothing,
+        seconds: 600,
+        tasks: Vec::new(),
+    };
+    let alice = players[0].session_id;
+    players[0].mission_page = Some(MissionPage::new(PanelSpoke::by(alice, &spoke).unwrap(), facts));
+    let store = accounts(&players);
+    let mut outcome = result(players);
+    outcome.paid_as = PaidAs::Mission;
+    let report = Results::new().settle(&outcome, &store, &terms(), &mut Rng::new(3)).unwrap();
+    let body = serde_json::to_string(&*report).unwrap();
+    let [kept] = &kept_reports(&[(report_key(MATCH), body)])[..] else {
+        panic!("one report kept");
+    };
+    for report in [&*report, kept] {
+        let ids = |account, asking| -> Vec<ServerId> {
+            report.screen_for(account, asking).unwrap().unwrap().iter().map(ServerMessage::id).collect()
+        };
+        assert_eq!(ids(10, alice), [ServerId::MissionReport, ServerId::MatchStats]);
+        assert_eq!(ids(10, alice + 500), [ServerId::MatchStats], "another session of the account");
+        assert_eq!(ids(11, alice), [ServerId::MatchStats], "Bob's panel never spoke");
+    }
+
+    let mut before = serde_json::to_value(&*report).unwrap();
+    for player in before["players"].as_array_mut().unwrap() {
+        player.as_object_mut().unwrap().remove("mission_page").unwrap();
+    }
+    let [old] = &kept_reports(&[(report_key(MATCH), before.to_string())])[..] else {
+        panic!("one report kept");
+    };
+    assert!(old.players.iter().all(|player| player.mission_page.is_none()));
 }
 
 #[test]
