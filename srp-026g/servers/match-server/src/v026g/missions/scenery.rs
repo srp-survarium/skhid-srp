@@ -118,6 +118,11 @@ mod tests {
 
     /// The kept mission with these finds, each of a prop with this model word, all at its first point.
     fn with(finds: &[(&str, Option<&str>)]) -> Drawn {
+        shown_as(None, finds)
+    }
+
+    /// [`with`], and each find with a name shown so.
+    fn shown_as(shown: Option<ShownHow>, finds: &[(&str, Option<&str>)]) -> Drawn {
         let mut mission = mission::kept_mission();
         let point = mission.map.points.keys().next().expect("a point").clone();
         mission.finds.clear();
@@ -127,7 +132,7 @@ mod tests {
                     let prop = Prop { kind: PropKind::Find, model: word.to_owned(), lies: None };
                     mission.shared.props.insert(name(word), prop);
                     let title = Text::read(thing).expect("a text");
-                    Found::Key(Named { title, model: Some(name(word)), task: None, shown: None })
+                    Found::Key(Named { title, model: Some(name(word)), task: None, shown })
                 }
                 None => Found::Stash,
             };
@@ -164,19 +169,15 @@ mod tests {
 
     #[test]
     fn a_thing_that_is_shown_has_specks_while_it_is_asked_for_and_lies() {
-        let mut mission = with(&[("safe", Some("key"))]);
+        let safe_shown = |shown| shown_as(Some(shown), &[("safe", Some("key"))]);
         for (shown, specks) in [(ShownHow::Exact, SceneryKind::SpecksAfar), (ShownHow::Area, SceneryKind::SpecksNear)] {
-            let Some(Found::Key(named)) = mission.finds.get_mut(&name("safe")).map(|find| &mut find.what) else {
-                panic!("a key");
-            };
-            named.shown = Some(shown);
-            let kinds: Vec<_> = rows_of(&mission).expect("rows").iter().map(|(_, row)| row.kind).collect();
+            let kinds: Vec<_> = rows_of(&safe_shown(shown)).expect("rows").iter().map(|(_, row)| row.kind).collect();
             assert_eq!(kinds, [SceneryKind::Key, specks]);
         }
         let safe = name("safe");
         let stands = |is_found, is_asked_for| [Sought { name: &safe, is_found, is_asked_for }].into_iter();
         let row = |index| SceneryRow::new(index).expect("a row");
-        let mut lying = LyingThings::of(&mission);
+        let mut lying = LyingThings::of(&safe_shown(ShownHow::Area));
         assert_eq!(lying.turns(stands(false, false)), [Command::Turn { row: row(1), turned: true }], "the body stays");
         assert_eq!(lying.turns(stands(false, true)), [Command::Turn { row: row(1), turned: false }]);
         let both = [0, 1].map(|index| Command::Turn { row: row(index), turned: true });
