@@ -13,7 +13,7 @@ use crate::reader::Reader;
 use crate::sample;
 
 pub(crate) const TRIALS: &str = "format 1
-test run humans=2 difficulty=hard from=crossing seed=7 {
+test run humans=2 difficulty=normal from=crossing seed=7 {
     draw way right
     do {
         kill baker
@@ -50,9 +50,9 @@ fn name(word: &str) -> Name {
     Name::new(word).unwrap()
 }
 
-/// As the compiler reads them: the mission's first level is `normal`.
+/// As the compiler reads them, for a mission whose first level is `easy`.
 fn read(definitions: &mut Definitions) -> BTreeMap<Name, Trial> {
-    super::read(definitions, &name("normal"))
+    super::read(definitions, &name("easy"))
 }
 
 #[test]
@@ -78,7 +78,7 @@ fn a_trial_says_what_players_do_and_what_must_come_out() {
     ];
     let run = Trial {
         humans: 2,
-        level: name("hard"),
+        level: name("normal"),
         seed: 7,
         draws: vec![(name("way"), name("right"))],
         from: Some(name("crossing")),
@@ -97,7 +97,7 @@ fn a_trial_says_what_players_do_and_what_must_come_out() {
     };
     let idle = Trial {
         humans: 1,
-        level: name("normal"),
+        level: name("easy"),
         seed: 1,
         draws: vec![],
         from: None,

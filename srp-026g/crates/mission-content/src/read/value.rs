@@ -2,8 +2,8 @@
 
 use mission::words::{
     Alarm, Armour, BarePart, Bark, Base, BodyPart, Bracket, Caption, Formation, Gun, How, OnDead,
-    OnFight, OpensFire, PlayerWord, PostKind, PropKind, Relation, Rest, Role, SkillFrom, TaskVerb, TestResult,
-    ThingKind, Word,
+    OnFight, OpensFire, PlayerWord, PostKind, PropKind, Relation, Rest, Role, SkillFrom, TaskVerb,
+    TestResult, ThingKind, Word,
 };
 use mission::{Degrees, Metres, Name, Seconds, Span, Text};
 
