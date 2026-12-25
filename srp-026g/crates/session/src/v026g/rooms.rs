@@ -3511,7 +3511,7 @@ mod tests {
                 let versions = match door {
                     // The plain one and the four twists: the test data has no map of the other two.
                     Door::Open { .. } => 5,
-                    Door::Private { players: PrivatePlayers::Humans, .. } => 1,
+                    Door::Private { players: PrivatePlayers::Humans | PrivatePlayers::Mission { .. }, .. } => 1,
                     Door::Private { players: PrivatePlayers::WithBots { .. }, .. } => 0,
                 };
                 assert_eq!(played.len(), versions, "{door:?}: {played:?}");

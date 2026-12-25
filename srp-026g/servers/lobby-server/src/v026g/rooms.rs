@@ -1410,6 +1410,7 @@ impl Core<'_> {
                     PrivatePlayers::Humans => String::new(),
                     PrivatePlayers::WithBots { version: None } => ", with bots".to_owned(),
                     PrivatePlayers::WithBots { version: Some(version) } => format!(", with bots, free for all {version:?}"),
+                    PrivatePlayers::Mission { .. } => ", of a mission".to_owned(),
                 }
             )),
         };
