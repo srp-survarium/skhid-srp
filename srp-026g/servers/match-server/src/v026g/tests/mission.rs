@@ -11,7 +11,7 @@ use ::mission::cast::{Character, Group, People, RollCall, Routine, Start};
 use ::mission::map::{Entry as MayEnter, Point, Position};
 use ::mission::motions::Gesture;
 use ::mission::story::{Deed, Event, Fires, Happening, Led, Order, Rule, Stage, Step};
-use ::mission::things::{Trap, is_in_reach};
+use ::mission::things::{Stash, Trap, is_in_reach};
 use ::mission::words::{BodyPart, Formation, How};
 use ::mission::{Arrival, Company, DeadEnd, Humans, Language, Metres, Mission, Name, Seconds, Span, Spot, Text, Who};
 use mapdata::motion::keys;
@@ -1706,6 +1706,28 @@ fn a_player_who_leaves_while_the_verdict_stands_was_there_for_it() {
     assert_eq!((result.end, result.winner), (MatchEnd::ModeRule, Some(0)));
     let player = &result.players[0];
     assert_eq!((player.present_at_end, player.left), (true, false));
+}
+
+/// The result says how many stashes the squad had found by the verdict: what gives each player there his items.
+#[test]
+fn a_matchs_result_counts_the_stashes_found_by_its_verdict() {
+    let found = once(Happening::Found(name("box")), vec![Step::Win]);
+    let mut one = with_rules(mission(Humans { least: 1, most: 1 }, 1), vec![found]);
+    one.head.variants[0].options.truncate(1);
+    let [x, y, z] = bridge();
+    // At his eyes, straight before him; the second stash is left alone.
+    let lies = one.map.points.get_mut(&name("room")).expect("a room");
+    lies.position = Position { x: x.into(), y: f64::from(y) + 1.5, z: z.into() };
+    for (stash, point) in [("box", "room"), ("sack", "bridge_end")] {
+        one.stashes.insert(name(stash), Stash { at: vec![name(point)], seconds: Seconds(3.0) });
+    }
+    let mut bench = bench_of_one_at_the_bridge(one);
+    show(&mut bench, 0, Some([x, y, z - 1.4]));
+    bench.run(1_000);
+    uses_what_he_looks_at(&mut bench.clients[0]);
+    assert!(bench.until(5_000, |bench| verdict(bench) == Some(Verdict::Won)));
+    assert_eq!(ended_within(&mut bench, 20_000).stashes_found, 1);
+    bench.assert_no_faults();
 }
 
 /// The use key goes down. His eyes stay on what [`show`] has him look at: [`Client::input`] would turn them away.

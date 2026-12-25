@@ -1140,6 +1140,30 @@ fn a_stash_is_found_once_and_the_story_hears_of_it() {
     assert_eq!(play.run.state().end, Some(End::Won));
 }
 
+/// What gives its items at the end is what is found when the mission is won.
+#[test]
+fn a_restart_takes_back_the_stashes_found_since_the_checkpoint() {
+    let walk = "
+    on enter=bank {
+        goto ring
+    }";
+    let ring = "
+    on entered {
+        checkpoint ford at=meadow_start
+    }
+    on enter=orchard {
+        win
+    }";
+    let mut play = two_stashes("", &[("walk", walk), ("ring", ring)]);
+    search(&mut play, 1, "box");
+    play.enter(2, "bank");
+    let kept = play.round.checkpoint.take().expect("the checkpoint").kept;
+    search(&mut play, 3, "sack");
+    play.run.put_back(kept);
+    let [sack, chest] = ["box", "sack"].map(name);
+    assert_eq!(play.run.stashes().collect::<Vec<_>>(), [(&sack, true), (&chest, false)]);
+}
+
 #[test]
 fn a_stash_found_in_an_earlier_stage_counts_in_a_later_one() {
     let walk = "

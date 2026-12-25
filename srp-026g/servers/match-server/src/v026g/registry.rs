@@ -1828,6 +1828,8 @@ pub struct MatchResult {
     /// Silver for winning it, as its story names it (a mission's `pay bonus`);
     /// 0 where none does.
     pub story_bonus: u32,
+    /// How many of its mission's stashes were found by the verdict; 0 without a mission.
+    pub stashes_found: u8,
 }
 
 /// Where finished matches go: the lobby's results and rewards code.

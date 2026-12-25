@@ -69,7 +69,7 @@ enum Course {
     Waits,
     Runs { play: InPlay, next_look: u32 },
     /// `at`: the match as it stood at the verdict, which its result judges the players by.
-    Ended { verdict: Verdict, at: Moment },
+    Ended { verdict: Verdict, at: Moment, stashes_found: u8 },
 }
 
 impl Story {
@@ -140,6 +140,21 @@ impl Story {
             Course::Ended { at, .. } => Some(at),
             Course::Waits | Course::Runs { .. } => None,
         }
+    }
+
+    /// How many stashes the squad had found at the verdict; 0 without one.
+    pub(super) fn stashes_found(&self) -> u8 {
+        match self.course {
+            Course::Ended { stashes_found, .. } => stashes_found,
+            Course::Waits | Course::Runs { .. } => 0,
+        }
+    }
+
+    fn stashes_found_so_far(&self) -> u8 {
+        let Course::Runs { play, .. } = &self.course else {
+            return 0;
+        };
+        u8::try_from(play.stashes().filter(|&(_, is_found)| is_found).count()).unwrap_or(u8::MAX)
     }
 
     /// A bear trap went off here. If it was one of the mission's, the story hears of it.
@@ -364,7 +379,8 @@ impl Game {
                 End::Won => Verdict::Won,
                 End::Lost(_) => Verdict::Lost,
             };
-            story.course = Course::Ended { verdict, at: self.moment(now) };
+            let stashes_found = story.stashes_found_so_far();
+            story.course = Course::Ended { verdict, at: self.moment(now), stashes_found };
             self.end_mission(verdict, now);
         }
     }
