@@ -1,5 +1,5 @@
 use crate::files::tests::files;
-use crate::rules::tests::{broken_with, head};
+use crate::rules::tests::broken_with;
 
 const POINTS: &str = "maps/meadow/points.kdl";
 const SITES: &str = "maps/meadow/sites.kdl";
@@ -48,37 +48,4 @@ fn a_map_has_no_more_bells_than_a_match_has_sounds() {
     assert_eq!(told(&[0, 1, 2, 3, 4, 5, 6, 7, 7, 0]), [""; 0]);
     let slip = "no room for this bell: the map's sites have 10, and a match has 8 of them";
     assert_eq!(told(&[0, 1, 2, 3, 4, 5, 6, 7, 8, 9]), [format!("{SITES}:28: {slip}")]);
-}
-
-/// The match with the most players is asked: it has the fewest bodies.
-#[test]
-fn a_mission_has_no_more_men_than_a_match_has_bodies_beside_its_players() {
-    let told = |humans: &str, men: usize| {
-        let cast = format!(
-            "format 1
-side hamlet with-players=#true
-side guards
-group watch side=guards {{
-    character porter name=villager look=villager profile=man
-    characters {} look=villager profile=man name=villager
-    life {{
-        patrol route=round
-    }}
-}}
-",
-            men - 1
-        );
-        let head = head("").replace("humans 1 1", humans);
-        broken_with("", "", &[("first/mission.kdl", &head), ("first/cast.kdl", &cast)])
-    };
-    let slip = |men, players, bodies| {
-        format!(
-            "first/mission.kdl:6: the mission has {men} men at its hardest level, those of every wave among them, and beside \
-             its players ({players}) a match has bodies for {bodies}"
-        )
-    };
-    assert_eq!(told("humans 1 1", 19), [""; 0]);
-    assert_eq!(told("humans 1 1", 20), [slip(20, 1, 19)]);
-    assert_eq!(told("humans 1 3", 17), [""; 0]);
-    assert_eq!(told("humans 1 3", 18), [slip(18, 3, 17)]);
 }

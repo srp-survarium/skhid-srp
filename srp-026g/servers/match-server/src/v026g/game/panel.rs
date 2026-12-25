@@ -7,12 +7,13 @@ use std::time::{Duration, Instant};
 
 use srp_validate::panel::{Line, Said};
 use survarium::v026g::match_msgs::ServerMessage;
+use survarium::v026g::lobby::PanelSpoke;
 use survarium::v026g::match_msgs::panel::PanelLines;
 use udp_transport::Transport;
 
 use super::refusal_log::{self, RefusalLog};
 use crate::v026g::beyond::Beyond;
-use super::Game;
+use super::{Game, Stage};
 
 /// "This match is a mission": the panel answers with its language.
 const MISSION: &str = "M|";
@@ -40,6 +41,8 @@ pub(super) struct PanelLink {
     answer: Option<String>,
     /// The number of the newest line the panel said.
     newest: Option<u16>,
+    /// Proof that this panel spoke, for the player's mission report.
+    spoke: Option<PanelSpoke>,
     /// The second that began with a line of the panel's, and the lines taken in it.
     second: Option<(Instant, u32)>,
     /// The log of the lines over [`HEARD_A_SECOND`].
@@ -66,6 +69,7 @@ impl PanelLink {
             on_its_way: None,
             answer: None,
             newest: None,
+            spoke: None,
             second: None,
             log: RefusalLog::default(),
             #[cfg(test)]
@@ -144,6 +148,11 @@ impl Game {
         }
     }
 
+    /// The panel at `index` has been told of a run that has ended: it is emptied, and told all anew when it answers.
+    pub(super) fn begin_panel_anew(&mut self, index: usize) {
+        self.tell_panel(index, Line::new(MISSION).expect("a line"));
+    }
+
     /// Tells the panel of the player at `index` a line. Without a panel there nobody is told: one that opens is empty,
     /// and is told all it should show when it answers.
     pub(in crate::v026g) fn tell_panel(&mut self, index: usize, line: Line<'_>) {
@@ -152,14 +161,37 @@ impl Game {
         }
     }
 
+    /// Of the players who are here, the places whose panel spoke, each with its proof.
+    pub(super) fn panels_that_spoke(&self) -> Vec<(usize, PanelSpoke)> {
+        let here = self.peers.iter().enumerate().filter_map(|(index, peer)| {
+            let peer = peer.as_ref().filter(|peer| peer.stage != Stage::Gone)?;
+            Some((index, peer.panel.as_ref()?.spoke?))
+        });
+        here.collect()
+    }
+
+    /// The player at `index` leaves: what a mission shows him now is kept for his results.
+    pub(super) fn keep_mission_page(&mut self, index: usize) {
+        let spoke = self.peers.get(index).and_then(Option::as_ref).and_then(|peer| peer.panel.as_ref()?.spoke);
+        if let (Some(spoke), Some(story)) = (spoke, self.own.story_mut()) {
+            story.keep_page(index, spoke);
+        }
+    }
+
     /// The panel of the player at `index` says a line.
     pub(super) fn panel_said(&mut self, index: usize, said: &Said, now: Instant) {
         let id = self.id;
+        let Some(session_id) = self.peers.get(index).and_then(Option::as_ref).map(|peer| peer.session_id) else {
+            return;
+        };
         let Some(panel) = self.panel(index) else {
             return;
         };
         match panel.take(said, now) {
-            Taken::New => self.hear_panel(index, said.line()),
+            Taken::New => {
+                panel.spoke = panel.spoke.or_else(|| PanelSpoke::by(session_id, said));
+                self.hear_panel(index, said.line());
+            }
             Taken::Copy => {}
             Taken::Dropped => {
                 if let Some(unlogged) = panel.log.refuse(now) {

@@ -17,7 +17,7 @@ use super::config::{ConfigTable, ConfigValue};
 use super::context::{Context, Reg};
 use super::hook::{CallbackEntry, Handle, Thread};
 use super::project::NativeVtable;
-use super::statistics::{Score, ScoreEvent};
+use super::statistics::{self, Score, ScoreEvent};
 use super::world::{Player, WorldKey, floats, read};
 use crate::raw;
 
@@ -478,6 +478,21 @@ impl<'t> HuntWorld<'t> {
         }
     }
 
+    /// The players of every kit of every place, in the match or out of it.
+    pub(in crate::vostok) fn kit_players(&self) -> impl Iterator<Item = raw::Player> + '_ {
+        (0..PLACES).flat_map(move |place| {
+            // SAFETY: the core's vector of places, bounded by its end; a place's kits have their players from the cook.
+            let kits = unsafe {
+                let places = self.core.places().zip(self.core.places_end());
+                places
+                    .filter(|&(first, end)| usize::from(place) < end.index_from(first).unwrap_or(0))
+                    .map(|(first, _)| first.at(usize::from(place)).kits())
+            };
+            // SAFETY: a place's three kits.
+            (0..3).filter_map(move |kit| unsafe { kits?.at(kit).player() })
+        })
+    }
+
     /// `kit` is the one `place` wears from its next spawn on. False, and nothing is written, if the
     /// place has no such kit.
     fn choose_kit(&self, place: u8, kit: u8) -> bool {
@@ -577,6 +592,15 @@ impl<'t> HuntWorld<'t> {
             if let Some(score) = Score::of(statistics.shared(), player.this) {
                 score.count(event, amount);
             }
+        }
+    }
+
+    /// Every count of the statistics for `place` begins from zero again.
+    pub fn start_counts_anew(&self, place: u8) {
+        // SAFETY: the live core's statistics handler.
+        unsafe {
+            let Some(statistics) = self.core.statistics() else { return };
+            statistics::start_anew(statistics.shared(), place);
         }
     }
 
@@ -754,6 +778,30 @@ impl<'t> RespawnTick<'t> {
             let time = unsafe { read(self.rule.times().add(usize::from(*place))) };
             time == self.time && world.as_ref().is_some_and(|world| world.player(*place).is_some())
         })
+    }
+
+    /// `place`'s player begins a new life now at a point of ours, in the kit he has chosen, whether he stands, lies
+    /// or is dead. False, and nothing is done, if nobody plays there.
+    pub fn begin_player_life(&self, place: u8, feet: [f32; 3], yaw: f32) -> bool {
+        let Some(player) = self.world().and_then(|world| world.player(place)) else { return false };
+        // SAFETY: the live player of the place. A death that was put off is not the new life's.
+        unsafe { player.this.pending_death().write(0) };
+        self.respawn(place, &player, feet, yaw, None);
+        true
+    }
+
+    /// Whether the player of `place` is dead: in the match, with no life in him.
+    pub fn is_dead(&self, place: u8) -> bool {
+        // SAFETY: the live player of the place.
+        self.world().and_then(|world| world.player(place)).is_some_and(|player| unsafe { read(player.this.alive()) } == 0)
+    }
+
+    /// `place` is due now: the game gives its player his next life in this tick, where it chooses.
+    pub fn due_now(&self, place: u8) {
+        if place < PLACES && self.world().is_some_and(|world| world.player(place).is_some()) {
+            // SAFETY: the rule's twenty respawn times, the place below twenty.
+            unsafe { self.rule.times().add(usize::from(place)).write_volatile(self.time) };
+        }
     }
 
     /// `place`'s new life begins now, before the tick's own spawns, which then leave it out: in

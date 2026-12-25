@@ -13,6 +13,9 @@ use crate::{Fault, Unfit};
 /// The most players a mission has places for.
 const MOST_HUMANS: i64 = 3;
 
+/// The most restarts a mission may ask for: a match counts them in eight bits.
+const MOST_RESTARTS: i64 = u8::MAX as i64;
+
 /// The head in the lines of a `mission.kdl`.
 pub(crate) fn read(file: Lines) -> Result<Head, Vec<Fault>> {
     let mission = file.once("mission");
@@ -25,7 +28,8 @@ pub(crate) fn read(file: Lines) -> Result<Head, Vec<Fault>> {
         .filter_map(|line| fact(line).map_err(|fault| faults.push(fault)).ok())
         .collect();
     faults.extend(aliases(block));
-    let (Ok(humans), []) = (humans, faults.as_slice()) else {
+    let restarts = restarts(block.once("restarts")).map_err(|fault| faults.push(fault));
+    let (Ok(humans), Ok(restarts), []) = (humans, restarts, faults.as_slice()) else {
         return Err(faults);
     };
     Ok(Head {
@@ -36,7 +40,7 @@ pub(crate) fn read(file: Lines) -> Result<Head, Vec<Fault>> {
         map: block.once("map").one("id"),
         humans,
         time_limit: block.once("time-limit").one("s"),
-        restarts: block.once("restarts").one("n"),
+        restarts,
         start: block.once("start").one("at"),
         difficulties: block.once("difficulties").many("d"),
         distances: block.at_most_once("distances").map(|line| Distances {
@@ -63,6 +67,15 @@ fn humans(line: Given) -> Result<Humans, Fault> {
         Ok(humans)
     } else {
         Err(Fault::new(line.node.line, Unfit::Humans(humans)))
+    }
+}
+
+fn restarts(line: Given) -> Result<i64, Fault> {
+    let restarts = line.one("n");
+    if (0..=MOST_RESTARTS).contains(&restarts) {
+        Ok(restarts)
+    } else {
+        Err(Fault::new(line.node.line, Unfit::Restarts(restarts)))
     }
 }
 
