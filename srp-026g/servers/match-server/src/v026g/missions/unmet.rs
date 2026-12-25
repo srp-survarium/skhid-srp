@@ -267,9 +267,9 @@ fn in_reading(reading: &Reading) -> Option<&'static str> {
         | Reading::Asked(_)
         | Reading::Carried(_)
         | Reading::HeldBy { .. }
-        | Reading::Delivered(_) => None,
+        | Reading::Delivered(_)
+        | Reading::Open(_) => None,
         Reading::Armed(_) => Some("armed"),
-        Reading::Open(_) => Some("open"),
         // The story keeps them.
         Reading::Lives(_) => None,
     }

@@ -83,7 +83,7 @@ impl Game {
     }
 
     /// Tells the games to play this motion of a man whom they have calm, and his bot that it lasts so long.
-    fn plays_a_motion(&mut self, people: &mut People, place: usize, row: mission_rule::MotionRow, lasts: std::time::Duration, now: Instant) {
+    pub(super) fn plays_a_motion(&mut self, people: &mut People, place: usize, row: mission_rule::MotionRow, lasts: std::time::Duration, now: Instant) {
         let is_calm = self.walkers.as_ref().is_some_and(|walkers| walkers.bots.is_told_calm(place));
         if !is_calm || !people.has_body(place) {
             return;

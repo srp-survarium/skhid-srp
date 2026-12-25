@@ -98,6 +98,7 @@ impl Match {
             threatened: &Default::default(),
             things: &self.things,
             holder: &|_| None,
+            doors: &Default::default(),
             under_fire: &Default::default(),
             relations: &Changed::new(),
         };

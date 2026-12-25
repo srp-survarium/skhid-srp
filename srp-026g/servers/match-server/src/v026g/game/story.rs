@@ -218,6 +218,13 @@ impl Story {
         u8::try_from(play.stashes().filter(|&(_, is_found)| is_found).count()).unwrap_or(u8::MAX)
     }
 
+    /// A man of the mission has opened a door.
+    pub(super) fn door_opened(&mut self, door: Name, by: Who) {
+        if let Course::Runs { play, .. } = &mut self.course {
+            play.door_opened(door, by);
+        }
+    }
+
     /// A bear trap went off here. If it was one of the mission's, the story hears of it.
     pub(super) fn trap_went_off(&mut self, at: Position) {
         let Course::Runs { play, .. } = &mut self.course else {
@@ -385,6 +392,10 @@ impl Game {
                         game.treats_friends(play.treats());
                         game.stands_anew(play.relations());
                     }
+                    let found = story.finds().filter(|(_, is_found)| *is_found).map(|(name, _)| name.clone()).collect();
+                    for (door, by) in game.work_doors(&found, now) {
+                        story.door_opened(door, by);
+                    }
                     game.call_off_the_wrecking(|target| story.is_destroyed(target));
                     game.show_found(story, now);
                     game.show_destroyed(|target| story.is_destroyed(target), now);
@@ -468,6 +479,7 @@ impl Game {
             at_work: &at_work,
             things: &people.things(),
             holder: &|post| people.holder(post),
+            doors: people.doors_now(),
             under_fire: &walkers.bots.under_fire(time),
             shots: &shots,
             blasts: &blasts,
@@ -479,7 +491,7 @@ impl Game {
 
     fn do_due(&mut self, story: &mut Story, due: Due, now: Instant) {
         // The match puts back nothing yet: a mission that asks for it is refused (missions/unmet.rs).
-        let Due { deeds, released, pressed, called_off, told, voices, spoken, plans, words, gestures, noted, end, handled, checkpoint, restart: _, camera, protected, put_out } =
+        let Due { deeds, released, pressed, called_off, told, voices, spoken, plans, words, gestures, noted, end, handled, turned, checkpoint, restart: _, camera, protected, put_out } =
             due;
         for note in noted {
             log::info!("Match {:#x}: the story: {note}", self.id);
@@ -494,6 +506,7 @@ impl Game {
         let at = story.clock.at(self.clock(now));
         words.iter().for_each(|told| self.tell_a_friend(told, at));
         handled.iter().for_each(|handled| self.handle_the_thing(handled, now));
+        turned.iter().for_each(|(door, word)| self.tell_door(door, *word, now));
         let parts = story.parts();
         for (name, gesture) in &gestures {
             self.has_him_make(meant_man(&story.mission.cast, &parts, name), gesture, now);
@@ -557,19 +570,6 @@ impl Game {
         });
     }
 
-    fn tell_door(&mut self, mission: &Mission, door: &Name, word: DoorWord, now: Instant) {
-        let Some(row) = row_of_door(mission, door) else {
-            return log::error!("Match {:#x}: the mission has no door '{door}'", self.id);
-        };
-        let word = match word {
-            DoorWord::Open => mission_rule::DoorWord::Open,
-            DoorWord::Shut => mission_rule::DoorWord::Shut,
-            DoorWord::Lock => mission_rule::DoorWord::Lock,
-            DoorWord::Unlock => mission_rule::DoorWord::Unlock,
-        };
-        self.with_people(|game, people| game.command(people, Command::Door(row, word), now));
-    }
-
     /// `at`: the story's time; `now`: the server's, at which the games are told what is commanded.
     fn do_deed(&mut self, mission: &Mission, parts: &BTreeMap<Name, usize>, deed: &Deed, at: StoryTime, now: Instant) {
         match deed {
@@ -597,7 +597,8 @@ impl Game {
             Deed::Order { who, order } => self.order(&meant(&mission.cast, parts, who), Some(order)),
             Deed::Release(who) => self.order(&meant(&mission.cast, parts, who), None),
             Deed::EndFight => self.end_fight(now),
-            Deed::Door { door, word } => self.tell_door(mission, door, *word, now),
+            Deed::Door { door, word, who: None } => self.tell_door(door, *word, now),
+            Deed::Door { door, word, who: Some(man) } => self.has_him_turn(man, door, *word, now),
             Deed::Dismiss(group) => {
                 if let Some(people) = self.own.people_mut() {
                     people.dismiss(&mission.cast.of(&Who::Company(Company::Group(group.clone()))));

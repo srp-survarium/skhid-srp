@@ -1,5 +1,6 @@
 //! For tests: missions, written as an author writes them, and the match around their stories.
 
+use crate::doors::DoorNow;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::Duration;
@@ -50,6 +51,7 @@ point tree x=0 y=0 z=0
 point bridge x=5 y=0 z=0
 point far_shed x=500 y=0 z=0
 point weir x=40 y=0 z=0
+leaf x=5 y=0 z=2 shut=90 open=0 width=1 height=2
 respawn-group meadow_start {
     tree
 }
@@ -237,6 +239,8 @@ pub struct Meadow {
     pub carrier: Option<Who>,
     /// Where the men of the waves stand.
     pub waves: BTreeMap<u16, WaveMen>,
+    /// The doors that have been told of; every other stands shut.
+    pub doors: BTreeMap<Name, DoorNow>,
 }
 
 impl World for Meadow {
@@ -251,6 +255,10 @@ impl World for Meadow {
             Reading::HumansStanding => f64::from(self.squad.1),
             other => panic!("no story here asks for {other:?}"),
         }
+    }
+
+    fn door(&self, door: &Name) -> DoorNow {
+        self.doors.get(door).copied().unwrap_or_default()
     }
 
     fn alert(&self, group: &Name) -> Alert {
@@ -292,7 +300,8 @@ impl World for Meadow {
             | Happening::Shot(_)
             | Happening::Grenade(_)
             | Happening::Look { .. }
-            | Happening::Pulled { .. } => {
+            | Happening::Pulled { .. }
+            | Happening::Opened { .. } => {
                 panic!("{happening:?} does not last")
             }
             Happening::Found(_) | Happening::Sprung(_) | Happening::Thrown(_) => panic!("{happening:?} is the story's to know"),

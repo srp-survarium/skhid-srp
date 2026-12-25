@@ -1,5 +1,6 @@
 //! The free world: it answers whatever a condition asks in every way that can make a difference, one way a playing.
 
+use crate::doors::DoorNow;
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -278,6 +279,10 @@ impl World for Free<'_> {
         }
         let values = self.values.of_reading(reading);
         values[self.one_of(Asked::Number(reading.clone()), values.len())]
+    }
+
+    fn door(&self, _: &Name) -> DoorNow {
+        DoorNow::default()
     }
 
     fn alert(&self, group: &Name) -> Alert {

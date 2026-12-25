@@ -184,7 +184,8 @@ impl Event {
                 | Happening::Shot(_)
                 | Happening::Grenade(_)
                 | Happening::Look { .. }
-                | Happening::Pulled { .. },
+                | Happening::Pulled { .. }
+                | Happening::Opened { .. },
             ) => false,
         }
     }
@@ -240,6 +241,8 @@ pub enum Happening {
     Thrown(Name),
     /// The player at this place has taken hold of the lever at this point, and so many players stand.
     Pulled { levers: Name, at: Name, by: usize, standing: usize },
+    /// A player or a man of the mission has opened this door; `by`: one of these.
+    Opened { door: Name, by: Option<Who> },
 }
 
 /// How enemies treat a friend of the players in a way of his own. None: as before, at first as his profile has it.
@@ -444,6 +447,8 @@ pub enum Deed {
     Door {
         door: Name,
         word: DoorWord,
+        /// The character who opens or shuts it with his motion; none: it moves by itself.
+        who: Option<Name>,
     },
     /// The group goes out of the story: its people are none of its any more, and give their bodies back once nobody sees
     /// them go.
@@ -692,6 +697,10 @@ impl Asks for Happening {
                 each(NameKind::Thing, levers);
                 each(NameKind::Point, at);
             }
+            Happening::Opened { door, by } => {
+                each(NameKind::Door, door);
+                by.asks(each);
+            }
         }
     }
 }
@@ -860,7 +869,12 @@ impl Asks for Deed {
                 order.asks(each);
             }
             Deed::Release(who) => who.asks(each),
-            Deed::Door { door, word: _ } => each(NameKind::Door, door),
+            Deed::Door { door, word: _, who } => {
+                each(NameKind::Door, door);
+                if let Some(who) = who {
+                    each(NameKind::Character, who);
+                }
+            }
             Deed::Dismiss(group) => each(NameKind::Group, group),
             Deed::Spring(ambush) => each(NameKind::Ambush, ambush),
             Deed::Sound { name: _, at } | Deed::Blast(at) => each(NameKind::Point, at),

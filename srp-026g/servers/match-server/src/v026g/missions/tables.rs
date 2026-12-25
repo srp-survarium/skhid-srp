@@ -313,12 +313,6 @@ fn told_leaf(leaf: &Leaf, starts_open: bool) -> Option<Door> {
     })
 }
 
-/// The row of the tables that this door of the mission is.
-pub(crate) fn row_of_door(mission: &Mission, door: &Name) -> Option<DoorRow> {
-    let row = mission.doors.keys().position(|name| name == door)?;
-    DoorRow::new(u8::try_from(row).ok()?)
-}
-
 /// The traps that lie in a mission's match from its start: all of them.
 pub fn laid_at_the_start(mission: &Mission) -> impl Iterator<Item = TrapRow> {
     let places: usize = mission.traps.values().map(|trap| trap.at.len()).sum();

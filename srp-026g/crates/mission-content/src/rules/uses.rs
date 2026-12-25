@@ -111,7 +111,8 @@ fn no_prompt(sources: &Sources, spot: &Spot, event: Given) -> Option<UseSlip> {
                 thing: thing.clone(),
             })
         }
-        Spot::Character(_) | Spot::Crate(_) => None,
+        // A door has no use of the author's: its words are the game's own.
+        Spot::Character(_) | Spot::Crate(_) | Spot::Door(_) => None,
     }
 }
 

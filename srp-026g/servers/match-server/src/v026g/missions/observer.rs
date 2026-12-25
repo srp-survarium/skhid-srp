@@ -14,6 +14,7 @@ use mission::{Company, Member, Mission, Name, Who};
 use super::bodies::Presence;
 use super::crowd::{Crowd, Somebody};
 use mission_run::carried::{ThingAt, Things};
+use mission_run::doors::DoorNow;
 use mission_run::in_play::Scene;
 use super::men_in_places::MenInPlaces;
 use mission_run::run::{WaveMen, World};
@@ -78,6 +79,8 @@ pub struct Reckoning<'a> {
     pub things: &'a Things,
     /// Who holds this post now, by his number in the mission's list.
     pub holder: &'a dyn Fn(&Name) -> Option<usize>,
+    /// How each of the mission's doors stands.
+    pub doors: &'a BTreeMap<Name, DoorNow>,
     /// The places of the players at whom one of the people has just been shooting.
     pub under_fire: &'a BTreeSet<usize>,
     /// Where players have fired guns without silencers since the last look, and where their grenades have gone off.
@@ -110,7 +113,7 @@ impl Observer {
 
     /// The match at this time of the story, in which the men of `parts` play their parts of its scenes.
     pub fn look<'m>(&mut self, mission: &'m Mission, at: Duration, reckoning: &Reckoning<'m>, parts: &BTreeMap<Name, usize>) -> Look<'m> {
-        let Reckoning { places, away, reckoned, presence, is_held, friends, watch, counts_on, done, wrecked, threatened, at_work, things, under_fire, shots, blasts, relations, holder } =
+        let Reckoning { places, away, reckoned, presence, is_held, friends, watch, counts_on, done, wrecked, threatened, at_work, things, doors, under_fire, shots, blasts, relations, holder } =
             *reckoning;
         let there = |place: usize| reckoned.get(place).copied().unwrap_or(Reckoned::Empty);
         let men: Vec<Somebody> = (places.of_men().enumerate())
@@ -252,6 +255,7 @@ impl Observer {
             places,
             things,
             relations,
+            doors,
             done: done.iter().filter_map(does).collect(),
             wrecked: wrecked.to_vec(),
             under_fire: under_fire.clone(),
@@ -308,6 +312,7 @@ pub struct Look<'m> {
     places: &'m MenInPlaces,
     things: &'m Things,
     relations: &'m Changed,
+    doors: &'m BTreeMap<Name, DoorNow>,
     done: Vec<Does>,
     wrecked: Vec<Name>,
     /// The places of the players at whom one of the mission's people has just been shooting.
@@ -349,6 +354,7 @@ impl Look<'_> {
                 threatened: self.threatened.clone(),
                 threatened_men: self.threatened_men.clone(),
                 things: self.things.clone(),
+                doors: self.doors.clone(),
                 is_clear,
             },
             world: self,
@@ -411,8 +417,13 @@ impl Look<'_> {
 }
 
 impl World for Look<'_> {
+    fn door(&self, door: &Name) -> DoorNow {
+        self.doors.get(door).copied().unwrap_or_default()
+    }
+
     fn number(&self, reading: &Reading) -> f64 {
         match reading {
+            Reading::Open(door) => f64::from(u8::from(self.door(door).open)),
             Reading::Health(character) => self.health(character),
             Reading::Waiting(character) => f64::from(u8::from(self.waits(character))),
             Reading::Counted(member) => self.counted(member) as f64,
@@ -476,7 +487,8 @@ impl World for Look<'_> {
             | Happening::Dropped(_)
             | Happening::Shot(_)
             | Happening::Grenade(_)
-            | Happening::Look { .. } => false,
+            | Happening::Look { .. }
+            | Happening::Opened { .. } => false,
             // The story knows what has been sprung.
             Happening::Sprung(_) => false,
             // What a target has left the story keeps itself, and the dead it counts by the reading.

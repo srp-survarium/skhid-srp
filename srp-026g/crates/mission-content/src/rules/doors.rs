@@ -6,6 +6,7 @@ use std::fmt;
 
 use mission::map::{Leaf, Position};
 use mission::story::{Deed, Order, Step};
+use mission::things::Found;
 use mission::{Mission, Name};
 use mission_rule::DOORS;
 
@@ -27,6 +28,10 @@ pub enum DoorSlip {
     TooMany { doors: usize },
     /// A carried thing can lie, or is put down, where this door's leaf stands.
     ThingInDoorway { door: Name, thing: Name, point: Name },
+    /// Its "key=" names a thing that no player takes as a key.
+    NoKey { door: Name, thing: Name },
+    /// It has a key and no lock that the key could undo.
+    KeyWithoutLock { door: Name },
 }
 
 /// The breaches of the doors, each at its door's line.
@@ -47,6 +52,14 @@ fn slips(mission: &Mission) -> Vec<(Name, DoorSlip)> {
     let places = places_of_things(mission);
     for (number, (name, door)) in mission.doors.iter().enumerate() {
         let mut slip = |slip| slips.push((name.clone(), slip));
+        if let Some(thing) = &door.key {
+            if !matches!(mission.finds.get(thing).map(|find| &find.what), Some(Found::Key(_))) {
+                slip(DoorSlip::NoKey { door: name.clone(), thing: thing.clone() });
+            }
+            if !door.locked {
+                slip(DoorSlip::KeyWithoutLock { door: name.clone() });
+            }
+        }
         if number == usize::from(DOORS) {
             slip(DoorSlip::TooMany { doors: mission.doors.len() });
         }
@@ -110,6 +123,12 @@ impl fmt::Display for DoorSlip {
                 "'{thing}' can lie at '{point}', within {CLEAR_M} m of the leaf of the door '{door}': the leaf would \
                  push it through the floor"
             ),
+            DoorSlip::NoKey { door, thing } => {
+                write!(f, "the door '{door}' names '{thing}' as its key, and '{thing}' is no key that a player takes")
+            }
+            DoorSlip::KeyWithoutLock { door } => {
+                write!(f, "the door '{door}' has a key and no \"locked=#true\" for the key to undo")
+            }
         }
     }
 }

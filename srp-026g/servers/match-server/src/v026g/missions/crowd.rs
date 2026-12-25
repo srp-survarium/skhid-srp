@@ -149,6 +149,7 @@ impl Crowd<'_> {
             Whereabouts::NearestHuman => self.living_players(),
             Whereabouts::At(Spot::Point(name)) => point(name),
             Whereabouts::At(Spot::Crate(name)) => point(&map.crates[name]),
+            Whereabouts::At(Spot::Door(name)) => point(&self.mission.doors[name].at),
             Whereabouts::At(Spot::Character(name)) => {
                 let man = self.mission.cast.man(name);
                 self.stands(man).into_iter().collect()

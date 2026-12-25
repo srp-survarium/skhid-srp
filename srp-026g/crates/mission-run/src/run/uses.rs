@@ -10,6 +10,7 @@ use super::round::Playing;
 use super::state::Held;
 use super::{Run, World, live};
 use crate::carried::{ThingAt, Things};
+use crate::doors::{self, Turn};
 
 /// A use of this spot, held for so long, fires a rule now.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -39,6 +40,8 @@ pub enum UseDoes<'a> {
     PutsDown(&'a Name),
     /// Whoever does it takes hold of a lever of these.
     Pulls(&'a Name),
+    /// The door of this name is told to open or to shut, or says that it is locked.
+    Turns(&'a Name, Turn),
 }
 
 impl<'a> Use<'a> {
@@ -47,11 +50,16 @@ impl<'a> Use<'a> {
         Use { spot, hold, does, lacks: None, motion: None, opens_talk: false }
     }
 
+    /// Whether anything comes of holding the key here: not for a use that lacks something, nor at a locked door.
+    pub fn happens(&self) -> bool {
+        self.lacks.is_none() && !matches!(self.does, UseDoes::Turns(_, Turn::Locked))
+    }
+
     /// Whether the player at this place could do it, with the things where they are: some are only for whoever has a thing in
     /// his hands, or while it lies.
     pub fn is_open_to(&self, place: usize, things: &Things) -> bool {
         match self.does {
-            UseDoes::Fires(_) | UseDoes::Mends(_) | UseDoes::Pulls(_) => true,
+            UseDoes::Fires(_) | UseDoes::Mends(_) | UseDoes::Pulls(_) | UseDoes::Turns(..) => true,
             UseDoes::TakesUp(thing) => matches!(things.get(thing), Some(ThingAt::Ground(_))),
             UseDoes::PutsDown(thing) => things.get(thing).and_then(|thing| thing.carrier()) == Some(place),
         }
@@ -154,6 +162,13 @@ impl Run {
                 let hold = Some(self.mission.levers[name].seconds);
                 uses.extend(spots.iter().map(|spot| Use::of(spot, hold, UseDoes::Pulls(name))));
             }
+        }
+        // A door offers itself for as long as the mission runs; the players are all of one side.
+        for spot in &self.doors {
+            let Spot::Door(name) = spot else { continue };
+            let has_found = |key: &Name| self.state.found.contains(key);
+            let turn = doors::turn(&self.mission.doors[name], world.door(name), &self.mission.cast.players, has_found);
+            uses.extend(turn.map(|turn| Use::of(spot, None, UseDoes::Turns(name, turn))));
         }
         // What is found offers itself until it is, whatever the stage.
         for spot in &self.finds {

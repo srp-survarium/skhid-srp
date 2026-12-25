@@ -113,6 +113,10 @@ pub(super) enum Prompt {
     PutDown,
     /// and for a use that does not happen until the squad has found what is named here.
     Needs(String),
+    /// A door that opens, one that shuts, and one that is locked.
+    Open,
+    Shut,
+    Locked,
     /// The mission's words.
     Own(String),
 }
@@ -238,6 +242,9 @@ impl fmt::Display for Line<'_> {
                     Prompt::Untie => write!(f, "U untie {hold}|"),
                     Prompt::Take => write!(f, "U take {hold}|"),
                     Prompt::PutDown => write!(f, "U put {hold}|"),
+                    Prompt::Open => write!(f, "U open {hold}|"),
+                    Prompt::Shut => write!(f, "U close {hold}|"),
+                    Prompt::Locked => write!(f, "U locked {hold}|"),
                     Prompt::Needs(thing) => write!(f, "U needs {hold}|{thing}"),
                     Prompt::Own(text) => write!(f, "U own {hold}|{text}"),
                 }

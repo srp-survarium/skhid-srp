@@ -11,6 +11,7 @@
 //! triangle is turned away by rounding at the edge of a box.
 
 use std::path::Path;
+use std::sync::{Arc, PoisonError, RwLock, RwLockReadGuard};
 
 use crate::built;
 use crate::digest::Digest;
@@ -85,10 +86,41 @@ struct Prepared {
 
 pub struct RayTree {
     /// Every box finite: built from finite corners, refused otherwise when read ([`slab`]).
-    nodes: Vec<Node>,
-    triangles: Vec<Prepared>,
+    nodes: Arc<Vec<Node>>,
+    triangles: Arc<Vec<Prepared>>,
     /// What a bullet meets in each of `triangles` (the same order).
-    armor: Vec<FaceArmor>,
+    armor: Arc<Vec<FaceArmor>>,
+    /// Walls that come and go over the mesh, if the tree was made with them ([`Self::with_moving`]).
+    moving: Option<MovingWalls>,
+}
+
+/// Walls that stand or go while a mesh stays as it is, as the leaves of doors do. Every copy of them is the same walls:
+/// what one holder stands up every tree made with them meets. Each stops every bullet and every look, from either side.
+#[derive(Clone)]
+pub struct MovingWalls(Arc<RwLock<RayTree>>);
+
+impl Default for MovingWalls {
+    fn default() -> Self {
+        MovingWalls(Arc::new(RwLock::new(RayTree::from_corners(Vec::new()))))
+    }
+}
+
+impl MovingWalls {
+    /// These are the walls that stand from now on.
+    pub fn stand(&self, corners: Vec<[Vec3; 3]>) {
+        *self.0.write().unwrap_or_else(PoisonError::into_inner) = RayTree::from_corners(corners);
+    }
+
+    fn read(&self) -> RwLockReadGuard<'_, RayTree> {
+        self.0.read().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+/// A face that a line meets.
+#[derive(Clone, Copy)]
+struct Face {
+    tri: Prepared,
+    armor: FaceArmor,
 }
 
 /// A line followed by [`RayTree::fly`].
@@ -171,7 +203,13 @@ impl RayTree {
             })
             .collect();
         let armor = order.iter().map(|&i| armor[i as usize]).collect();
-        Self { nodes, triangles, armor }
+        Self { nodes: Arc::new(nodes), triangles: Arc::new(triangles), armor: Arc::new(armor), moving: None }
+    }
+
+    /// The same mesh, which shares its memory, with these walls over it.
+    pub fn with_moving(&self, walls: MovingWalls) -> RayTree {
+        let (nodes, triangles, armor) = (self.nodes.clone(), self.triangles.clone(), self.armor.clone());
+        RayTree { nodes, triangles, armor, moving: Some(walls) }
     }
 
     pub fn triangle_count(&self) -> usize {
@@ -195,19 +233,19 @@ impl RayTree {
         }
         let mut digest = Digest::new();
         digest.len(self.nodes.len());
-        for node in &self.nodes {
+        for node in self.nodes.iter() {
             vec3(&mut digest, node.min);
             vec3(&mut digest, node.max);
             digest.u32(node.first_or_right);
             digest.u32(node.count);
         }
         digest.len(self.triangles.len());
-        for triangle in &self.triangles {
+        for triangle in self.triangles.iter() {
             vec3(&mut digest, triangle.a);
             vec3(&mut digest, triangle.e1);
             vec3(&mut digest, triangle.e2);
         }
-        for armor in &self.armor {
+        for armor in self.armor.iter() {
             digest.f32(armor.to_wire());
         }
         digest.finish()
@@ -326,7 +364,7 @@ impl RayTree {
                 return Err(format!("node {index} is out of range"));
             }
         }
-        Ok(Self { nodes, triangles, armor })
+        Ok(Self { nodes: Arc::new(nodes), triangles: Arc::new(triangles), armor: Arc::new(armor), moving: None })
     }
 
     /// Whether nothing lies between `a` and `b` (both excluded by 1 cm).
@@ -350,8 +388,7 @@ impl RayTree {
     /// The first hit along `dir` (unit) within `max_t`, with its triangle's
     /// normal: unit, on the side the ray came from.
     pub fn ray_hit(&self, origin: Vec3, dir: Vec3, max_t: f32) -> Option<RayHit> {
-        let (t, index) = self.first_hit(origin, dir, 0.0, max_t)?;
-        let tri = &self.triangles[index];
+        let (t, Face { tri, .. }) = self.first_hit(origin, dir, 0.0, max_t)?;
         let normal = tri.e1.cross(tri.e2);
         let normal = normal * (1.0 / normal.length());
         Some(RayHit {
@@ -410,13 +447,13 @@ impl RayTree {
         let start = flight(0.0);
         let (mut damage, mut pierce, mut from, mut crossed) = (start.damage, start.pierce, margin, 0);
         // A face counts when its material is unknown (from either side), or it has armor and faces the shooter.
-        let counts = |index: usize| match self.armor[index] {
+        let counts = |face: Face| match face.armor {
             FaceArmor::Unknown => true,
-            FaceArmor::Material(armor) => armor != Armor::FREE && self.faces_shooter(index, dir),
+            FaceArmor::Material(armor) => armor != Armor::FREE && faces_shooter(face.tri, dir),
         };
         let mut too_many = true;
         for _ in 0..MAX_CROSSINGS {
-            let Some((t, index)) = self.first_hit_where(a, dir, from, end, &counts) else {
+            let Some((t, face)) = self.first_hit_where(a, dir, from, end, &counts) else {
                 too_many = false;
                 break;
             };
@@ -430,10 +467,10 @@ impl RayTree {
                 stopped_by: Some(face),
                 crossed,
             };
-            match self.armor[index] {
+            match face.armor {
                 FaceArmor::Unknown => return stopped(FaceArmor::Unknown),
                 FaceArmor::Material(armor) => match armor.crossed_by(pierce) {
-                    Crossing::Stopped => return stopped(self.armor[index]),
+                    Crossing::Stopped => return stopped(face.armor),
                     Crossing::Through { k } => {
                         damage *= k;
                         pierce *= k;
@@ -458,7 +495,7 @@ impl RayTree {
     /// The armor of the bullet mesh by kind, for the logs ([`ArmorCensus`]).
     pub fn armor_census(&self) -> ArmorCensus {
         let mut census = ArmorCensus { total: self.armor.len(), ..ArmorCensus::default() };
-        for armor in &self.armor {
+        for armor in self.armor.iter() {
             match armor {
                 FaceArmor::Unknown => census.unknown += 1,
                 FaceArmor::Material(armor) if *armor == Armor::FREE => census.free += 1,
@@ -468,14 +505,7 @@ impl RayTree {
         census
     }
 
-    /// Whether triangle `index` is a front face for a ray along `dir`: the ray comes from the side
-    /// its normal ([`FRONT_NORMAL_SIGN`]) points to.
-    fn faces_shooter(&self, index: usize, dir: Vec3) -> bool {
-        let tri = &self.triangles[index];
-        FRONT_NORMAL_SIGN * tri.e1.cross(tri.e2).dot(dir) < 0.0
-    }
-
-    fn first_hit(&self, origin: Vec3, dir: Vec3, min_t: f32, max_t: f32) -> Option<(f32, usize)> {
+    fn first_hit(&self, origin: Vec3, dir: Vec3, min_t: f32, max_t: f32) -> Option<(f32, Face)> {
         self.first_hit_where(origin, dir, min_t, max_t, &|_| true)
     }
 
@@ -487,14 +517,17 @@ impl RayTree {
         dir: Vec3,
         min_t: f32,
         max_t: f32,
-        accept: &dyn Fn(usize) -> bool,
-    ) -> Option<(f32, usize)> {
+        accept: &dyn Fn(Face) -> bool,
+    ) -> Option<(f32, Face)> {
+        let face = |index: usize| Face { tri: self.triangles[index], armor: self.armor[index] };
         let mut best = None;
-        self.walk(origin, dir, min_t, max_t, accept, &mut |t, index| {
-            best = Some((t, index));
+        self.walk(origin, dir, min_t, max_t, &|index| accept(face(index)), &mut |t, index| {
+            best = Some((t, face(index)));
             false
         });
-        best
+        let Some(walls) = &self.moving else { return best };
+        let max_t = best.map_or(max_t, |(t, _)| t);
+        walls.read().first_hit_where(origin, dir, min_t, max_t, accept).or(best)
     }
 
     /// Whether a unit ray meets any triangle strictly between its origin and `max_t`.
@@ -517,7 +550,7 @@ impl RayTree {
     pub fn ray_cast_every_triangle(&self, origin: Vec3, dir: Vec3, max_t: f32) -> Option<f32> {
         let mut best = None;
         let mut limit = max_t;
-        for tri in &self.triangles {
+        for tri in self.triangles.iter() {
             if let Some(t) = ray_triangle(origin, dir, tri)
                 && t > 0.0
                 && t < limit
@@ -605,6 +638,11 @@ impl RayTree {
     /// same nodes in the same order, the same slab and triangle tests; the walk's `max_t` never narrowed before it ends, as
     /// the first hit ends it there. copy-of: `RayTree::walk` (the copy guard: match-server `hot_sight.rs`).
     fn hit_any_hot(&self, origin: Vec3, dir: Vec3, min_t: f32, max_t: f32) -> bool {
+        self.mesh_hit_any(origin, dir, min_t, max_t)
+            || self.moving.as_ref().is_some_and(|walls| walls.read().mesh_hit_any(origin, dir, min_t, max_t))
+    }
+
+    fn mesh_hit_any(&self, origin: Vec3, dir: Vec3, min_t: f32, max_t: f32) -> bool {
         if self.nodes.is_empty() || !origin.is_finite() || !dir.is_finite() {
             return false;
         }
@@ -689,6 +727,11 @@ impl RayTree {
             }
         }
     }
+}
+
+/// Whether the ray comes from the side of the face that its normal ([`FRONT_NORMAL_SIGN`]) points to.
+fn faces_shooter(tri: Prepared, dir: Vec3) -> bool {
+    FRONT_NORMAL_SIGN * tri.e1.cross(tri.e2).dot(dir) < 0.0
 }
 
 /// Builds the node over `order` (triangle indexes, rearranged in place so that a node's triangles are the run from
@@ -892,6 +935,21 @@ mod tests {
     }
 
     #[test]
+    fn a_wall_that_is_stood_over_a_mesh_stops_every_copy_that_was_made_with_it() {
+        let walls = MovingWalls::default();
+        let tree = RayTree::from_corners(Vec::new()).with_moving(walls.clone());
+        let (from, to) = (Vec3::new(0.0, 1.0, -3.0), Vec3::new(0.0, 1.0, 3.0));
+        let pierce = Pierce::new(100.0).expect("a pierce");
+        assert!(tree.visible(from, to) && !tree.ray_hits(from, Vec3::new(0.0, 0.0, 1.0), 6.0));
+        walls.stand(wall().to_vec());
+        assert!(!tree.visible(from, to) && tree.ray_hits(from, Vec3::new(0.0, 0.0, 1.0), 6.0));
+        assert_eq!(tree.ray_cast(from, Vec3::new(0.0, 0.0, 1.0), 10.0), Some(3.0));
+        assert_eq!(tree.damage_share(from, to, pierce), DamageShare::NONE);
+        walls.stand(Vec::new());
+        assert!(tree.visible(from, to));
+    }
+
+    #[test]
     fn interval_comparisons_match_at_shared_faces_and_float_limits() {
         let points = [
             Vec3::ZERO,
@@ -1030,7 +1088,7 @@ mod tests {
         // The kept median build is the tree of SIGHT_ALGO 1 to the bit.
         assert_eq!(RayTree::from_corners_median(corners.clone()).digest(), PINNED_MEDIAN_FIELD);
         let mut moved = RayTree::from_corners(corners);
-        moved.triangles[7].e1.y += 0.001;
+        std::sync::Arc::make_mut(&mut moved.triangles)[7].e1.y += 0.001;
         assert_ne!(moved.digest(), tree.digest());
     }
 

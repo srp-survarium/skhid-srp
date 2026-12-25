@@ -43,7 +43,8 @@ pub(super) fn man_of(happening: &Happening) -> Option<&Name> {
         Happening::Use { spot: Spot::Character(name), .. }
         | Happening::Look { at: Spot::Character(name), .. }
         | Happening::Enter { who: Who::Character(name), .. }
-        | Happening::Arrived { who: name, .. } => Some(name),
+        | Happening::Arrived { who: name, .. }
+        | Happening::Opened { by: Some(Who::Character(name)), .. } => Some(name),
         _ => None,
     }
 }

@@ -604,6 +604,7 @@ fn an_event_lasts_as_the_lists_say() {
         Event::Happening(Happening::Sprung(_)) => "sprung",
         Event::Happening(Happening::Thrown(_)) => "thrown",
         Event::Happening(Happening::Pulled { .. }) => unreachable!("no rule waits for a pull"),
+        Event::Happening(Happening::Opened { .. }) => "opened",
     };
     let schema = include_str!("../../schema.txt").lines();
     let rows = schema.map(|row| row.split('|').map(str::trim).collect::<Vec<_>>());

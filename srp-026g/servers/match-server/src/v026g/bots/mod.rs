@@ -72,6 +72,7 @@ pub(super) mod cpu_time;
 mod crossing;
 mod curve;
 mod dead_links;
+mod doors;
 mod death_log;
 mod encode;
 mod escape;
@@ -189,6 +190,7 @@ mod polls;
 mod rays;
 mod remembered;
 mod root;
+pub(crate) use doors::BotDoor;
 pub(crate) use root::GroupsKept;
 #[cfg(test)]
 mod route_twins;

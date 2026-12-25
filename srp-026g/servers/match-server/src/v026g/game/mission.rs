@@ -2,6 +2,7 @@
 
 mod blame;
 mod commands;
+mod doors;
 mod motions;
 mod quarry;
 mod shown;
@@ -14,14 +15,15 @@ use std::time::{Duration, Instant};
 use ::mission::cast::{Changed, Man};
 use ::mission::words::{Alert, Bark, Relation};
 use ::mission::map::Position;
-use ::mission::story::{Order, Treats};
-use ::mission::{Arrival, Drawn, Mission, Name, Seconds};
+use ::mission::story::{DoorWord, Order, Treats};
+use ::mission::{Arrival, Company, Drawn, Mission, Name, Seconds, Who};
 use mapdata::{Vec3, World};
 use mission_rule::{Comes, Command, Life, MotionRow, Stance, State, TrapRow, Utterance, Value, Verdict};
 use session::v026g::pvb;
 use survarium::v026g::match_msgs::snapshot::Rules;
 
 use commands::{Commanded, named, settled};
+use doors::{Doors, HandDoes};
 use quarry::Quarries;
 use shown::ShownTargets;
 use thing::CarriedThing;
@@ -35,8 +37,9 @@ use crate::v026g::beyond::Beyond;
 use crate::v026g::bots::{Bots, Carry, CarryWay, Does, Duty, Ground, Job, Means, Post, Remembered, Strike, Told};
 use crate::v026g::bots::view::{MatchView, ThingStrike};
 use crate::v026g::missions::ambush::Ambushes;
-use crate::v026g::missions::{LyingThings, pose_row};
+use crate::v026g::missions::{LyingThings, gesture_row, opening, pose_row};
 use mission_run::carried::Things;
+use mission_run::doors::DoorNow;
 use crate::v026g::missions::story_clock::{StoryClock, StoryTime};
 use crate::v026g::missions::{Claims, Spare};
 use crate::v026g::missions::unseen::{Sight, can_be_at, on_map, position, sees};
@@ -78,6 +81,7 @@ pub(super) struct People {
     traps_then: Option<TrapsThen>,
     /// The thing that is carried, if the mission has one.
     thing: Option<CarriedThing>,
+    doors: Doors,
     /// For a man who is to come to it in a player's steps.
     in_steps: InSteps,
     men: MenInPlaces,
@@ -294,6 +298,7 @@ impl People {
             lying_things: LyingThings::of(&mission),
             traps_then: None,
             thing: CarriedThing::of(&mission),
+            doors: Doors::of(&mission),
             shown: ShownTargets::of(&mission, tables),
             in_steps: InSteps::of(&mission),
             standing,
@@ -352,6 +357,7 @@ impl People {
         }
         if let Some(rule) = rules.own.mission() {
             self.shown.seen(&rule);
+            self.doors.seen(&rule);
         }
         // Before the thing is looked at anew: whoever takes it up was at it where it lay.
         let lies = self.thing.as_ref().and_then(CarriedThing::lies);
@@ -427,6 +433,11 @@ impl People {
     }
 
     /// Where the mission's carried things are.
+    /// How each of the mission's doors stands.
+    pub(super) fn doors_now(&self) -> &BTreeMap<Name, DoorNow> {
+        self.doors.now()
+    }
+
     pub(super) fn things(&self) -> Things {
         self.thing.iter().map(CarriedThing::told).collect()
     }
@@ -806,6 +817,10 @@ impl People {
         if let Some(carry) = self.carry(man) {
             self.standing.stands_at[man] = None;
             return Duty::Carry(carry);
+        }
+        if let Some(door) = self.doors.goes_to(man) {
+            self.standing.stands_at[man] = None;
+            return Duty::Post(Post { at: on_map(door), looks: Vec::new() });
         }
         let world = self.sight.map();
         let map = &self.mission.map;
@@ -1208,6 +1223,9 @@ impl Game {
                 }
             }
             if let Some(command) = people.thing.as_mut().and_then(CarriedThing::lay_out) {
+                game.command(people, command, now);
+            }
+            for command in people.doors.lay_out() {
                 game.command(people, command, now);
             }
         });
@@ -1686,6 +1704,89 @@ impl Game {
         }
     }
 
+    /// The games are told this word of a door.
+    pub(crate) fn tell_door(&mut self, door: &Name, word: DoorWord, now: Instant) {
+        self.with_people(|game, people| match people.doors.tell(door, word) {
+            Some(command) => {
+                log::info!("Match {:#x}: the door '{door}': {word:?}", game.id);
+                game.command(people, command, now);
+            }
+            None => log::error!("Match {:#x}: the mission has no door '{door}'", game.id),
+        });
+    }
+
+    /// The man of this name is to open or shut the door with his own hands.
+    pub(super) fn has_him_turn(&mut self, man: &Name, door: &Name, word: DoorWord, now: Instant) {
+        let time = self.clock(now);
+        self.with_people(|game, people| {
+            let man = people.mission.cast.man(man);
+            people.doors.sends(door, word, man, time);
+            if let Some(entry) = people.standing.bodies.entry_of(man).cloned() {
+                game.has_a_duty(people, man, &entry);
+            }
+        });
+    }
+
+    /// The hands at doors: a man who is at his door takes the handle, and the leaf of one whose motion has come so far
+    /// moves. Returns the doors that men have opened, each with who did.
+    pub(super) fn work_doors(&mut self, found: &BTreeSet<Name>, now: Instant) -> Vec<(Name, Who)> {
+        let time = self.clock(now);
+        let clock = self.bots_clock(time);
+        let mut opened = Vec::new();
+        self.with_people(|game, people| {
+            let by_hand = opening(&people.mission.shared.motions);
+            let mark = by_hand.mark.as_millis() as u32;
+            let Some(walkers) = game.walkers.as_mut() else { return };
+            // Bots that stand at a door ask for it; the hands below open it.
+            for (place, row) in walkers.bots.take_door_asks() {
+                if let (Some(man), Some(door)) = (people.men.man_at(place), people.doors.named(row).cloned()) {
+                    people.doors.asks(&door, DoorWord::Open, man, time);
+                }
+            }
+            let cast = people.mission.cast.men();
+            let bodies: Vec<(usize, &Name)> = cast
+                .iter()
+                .enumerate()
+                .filter_map(|(man, of)| Some((people.men.place_of(man)?, &people.mission.cast.groups[of.group].side)))
+                .collect();
+            walkers.bots.doors_stand(&people.doors.of_bots(&people.mission, found, &bodies));
+            let view = walkers.bots.view(&clock);
+            let men = &people.men;
+            let feet = |man: usize| {
+                let place = view.places.get(men.place_of(man)?).filter(|place| place.alive)?;
+                Some(position(place.feet))
+            };
+            for does in people.doors.hands(time, mark, feet) {
+                match does {
+                    HandDoes::IsFree { man } => {
+                        if let Some(entry) = people.standing.bodies.entry_of(man).cloned() {
+                            game.has_a_duty(people, man, &entry);
+                        }
+                    }
+                    HandDoes::Begins { man } => {
+                        if let (Some(place), Some((row, lasts))) = (people.men.place_of(man), by_hand.motion) {
+                            game.plays_a_motion(people, place, row, lasts, now);
+                        }
+                    }
+                    HandDoes::Moves { man, door, word } => {
+                        if let Some(command) = people.doors.tell(&door, word) {
+                            log::info!("Match {:#x}: man {man} at the door '{door}': {word:?}", game.id);
+                            game.command(people, command, now);
+                            let man = &people.mission.cast.men()[man];
+                            let who = man.character.map_or_else(
+                                || Who::Company(Company::Group(man.group.clone())),
+                                |character| Who::Character(character.name.clone()),
+                            );
+                            if word == DoorWord::Open {
+                                opened.push((door, who));
+                            }
+                        }
+                    }
+                }
+            }
+        });
+        opened
+    }
     /// Tells the games how the mission has ended, and nothing else any more. The match is over when they have shown it for a
     /// while: by this server's clock, whatever their worlds say, for one that is not believed would hold the end up.
     pub(super) fn end_mission(&mut self, verdict: Verdict, now: Instant) {

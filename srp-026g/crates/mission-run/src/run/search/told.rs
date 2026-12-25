@@ -36,6 +36,7 @@ impl fmt::Display for Told<'_> {
             Happening::Shot(area) => write!(f, "a player fires in '{area}'"),
             Happening::Grenade(area) => write!(f, "a grenade goes off in '{area}'"),
             Happening::Look { at, .. } => write!(f, "a player looks at {}", Named(at)),
+            Happening::Opened { door, .. } => write!(f, "the door '{door}' is opened"),
             Happening::Use { spot, .. } => write!(f, "a player uses {}", Named(spot)),
             Happening::Seen(group) => write!(f, "'{group}' sees a player"),
             Happening::Done(Played::Talk(name) | Played::Scene(name) | Played::Cutscene(name)) => {
@@ -67,7 +68,7 @@ struct Named<'a>(&'a Spot);
 
 impl fmt::Display for Named<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let (Spot::Point(name) | Spot::Character(name) | Spot::Crate(name) | Spot::Thing(name)) = self.0;
+        let (Spot::Point(name) | Spot::Character(name) | Spot::Crate(name) | Spot::Thing(name) | Spot::Door(name)) = self.0;
         write!(f, "'{name}'")
     }
 }

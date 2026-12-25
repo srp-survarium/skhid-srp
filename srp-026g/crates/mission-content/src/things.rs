@@ -175,14 +175,17 @@ pub(crate) fn traps(definitions: &mut Definitions) -> BTreeMap<Name, Trap> {
     })
 }
 
-/// The doors. A locked one, a key to it, the sides that may use it and a calm man who shuts it are not built yet.
+/// The doors. A calm man who shuts one behind him is not built yet.
 pub(crate) fn doors(definitions: &mut Definitions) -> BTreeMap<Name, Door> {
     definitions.told("things", "door", |reader, line| {
-        reader.not_yet_values(line, &["locked", "key", "for", "keeps"]);
+        reader.not_yet_values(line, &["keeps"]);
         Door {
             at: line.one("at"),
             title: line.at_most_one("title"),
             starts_open: line.at_most_one("starts") == Some(DoorStarts::Open),
+            only: BTreeSet::from_iter(line.at_most_one::<Vec<Name>>("for").unwrap_or_default()),
+            locked: line.flag("locked"),
+            key: line.at_most_one("key"),
         }
     })
 }

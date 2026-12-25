@@ -103,5 +103,6 @@ pub(super) fn pin_at(spot: &Spot, moment: Moment) -> Pin {
             place.map_or(Pin::Nowhere, Pin::On)
         }
         Spot::Thing(name) => thing_pin(name, moment),
+        Spot::Door(name) => point(&moment.run.mission().doors[name].at),
     }
 }
