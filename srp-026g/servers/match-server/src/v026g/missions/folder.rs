@@ -13,7 +13,7 @@ use std::{fmt, fs, io};
 
 use mission::{ForMatch, Humans, Mission, Name, Unloadable};
 use srp_validate::MAX_PLAYERS;
-use survarium::v026g::maps::{self, MapId, MapMode};
+use survarium::v026g::maps::{self, MapId};
 
 use super::bots;
 use crate::v026g::server::panic_message;
@@ -334,6 +334,7 @@ impl fmt::Display for Refused {
 mod tests {
     use mission::cast::People;
     use mission::{Humans, Seconds};
+    use survarium::v026g::maps::MapMode;
 
     use super::*;
 
