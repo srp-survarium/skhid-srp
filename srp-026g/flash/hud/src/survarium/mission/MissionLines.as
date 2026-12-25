@@ -30,6 +30,8 @@ package survarium.mission
                return tellGoal(fields,text,panel);
             case "H":
                return tellHint(fields,text,panel);
+            case "I":
+               return tellPins(fields,text,panel);
             case "K":
                return tellTask(fields,text,panel);
             case "E":
@@ -77,6 +79,34 @@ package survarium.mission
          {
             panel.stopClock();
          }
+         return true;
+      }
+
+      // I <pin> <pin>...|<label>|<label>...: the pins beside the goal's, all of them; I -| for none
+      private static function tellPins(fields:Array, text:String, panel:MissionPanel) : Boolean
+      {
+         var places:Array = fields.slice(1);
+         if(places.length == 1 && places[0] == "-")
+         {
+            panel.setMarks([]);
+            return true;
+         }
+         var labels:Array = text.split("|");
+         if(places.length == 0 || places.length > MissionPanel.MOST_MARKS || labels.length != places.length)
+         {
+            return false;
+         }
+         var marks:Array = [];
+         for(var i:int = 0; i < places.length; i++)
+         {
+            var at:MissionPin = pin(places[i]);
+            if(at == null || at == MissionPin.NONE || String(labels[i]).length == 0)
+            {
+               return false;
+            }
+            marks.push(new MissionMark(at,labels[i]));
+         }
+         panel.setMarks(marks);
          return true;
       }
 

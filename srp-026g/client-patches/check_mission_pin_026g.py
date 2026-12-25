@@ -35,6 +35,7 @@ VIEWER, PERSON = OBJECTS + 0x100000, OBJECTS + 0x120000
 PLAYERS = {0: VIEWER, 3: PERSON}
 UNIT = "root.mission_pin_unit"
 PIN = "root.mission_pin"
+LABEL = "root.mission_pin_label"
 FRIENDS = "root.mission_friends"
 # Where the camera is: away from the origin, so that nothing measured from there passes for measured from the eye.
 EYE = (30.0, 12.0, -40.0)
@@ -91,7 +92,7 @@ class Run(frame.Run):
         if address == hide.INVOKE:
             name, _, values, count = (self.read(emu.reg_read(UC_X86_REG_ESP) + 4 * i) for i in range(1, 5))
             name = self.text(name).decode()
-            if name in (UNIT, PIN, FRIENDS):
+            if name in (UNIT, PIN, LABEL, FRIENDS):
                 self.told.append((emu.reg_read(UC_X86_REG_ECX), name, [self.value(values + 24 * i) for i in range(count)]))
         super().stub(emu, address, size, user)
 
@@ -112,9 +113,16 @@ class Run(frame.Run):
         self.emu.mem_write(CALL, bytes(0x1000))
         self.emu.mem_write(CALL + 0x100, name.encode() + b"\0")
         for i, value in enumerate(values):
+            at = CALL + 0x200 + 24 * i
+            if isinstance(value, str):
+                text = CALL + 0x800 + 0x80 * i
+                self.emu.mem_write(text, value.encode() + b"\0")
+                self.word(at + 4, GFX_STRING)
+                self.word(at + 8, text)
+                continue
             whole = isinstance(value, int)
-            self.word(CALL + 0x200 + 24 * i + 4, GFX_UINT if whole else GFX_NUMBER)
-            self.emu.mem_write(CALL + 0x200 + 24 * i + 8, struct.pack("<Q", value) if whole else struct.pack("<d", value))
+            self.word(at + 4, GFX_UINT if whole else GFX_NUMBER)
+            self.emu.mem_write(at + 8, struct.pack("<Q", value) if whole else struct.pack("<d", value))
         sp = hide.STACK + 0x8000
         for i, value in enumerate((0x3E000F00, hide.HUD_MOVIE, CALL + 0x100, CALL + 0x200, len(values))):
             self.word(sp + 4 * i, value)
@@ -146,8 +154,11 @@ def main():
         failed += not ok
         print(f"  {'ok' if ok else 'FAIL'}  {what}" + (f"\n      {detail}" if not ok else ""))
 
-    def pin(*values, movie=hide.ICONS_MOVIE):
-        return [(movie, PIN, [float(value) for value in values])]
+    def pin(*values, slot=0, movie=hide.ICONS_MOVIE):
+        return [(movie, PIN, [float(value) for value in (slot, *values)])]
+
+    def label(slot, text, movie=hide.ICONS_MOVIE):
+        return [(movie, LABEL, [str(slot), text])]
 
     def frame_tells(what, want, icons=hide.ICONS_MOVIE):
         back, told = patched.frame(icons)
@@ -159,7 +170,7 @@ def main():
 
     unit = [(hide.ICONS_MOVIE, UNIT, ["m"])]
     frame_tells("no pin yet", [])
-    say("a point 10 m ahead, 2 m under the eye", *from_eye(0.0, -2.0, 10.0))
+    say("a point 10 m ahead, 2 m under the eye", 0, "", *from_eye(0.0, -2.0, 10.0))
     frame_tells("its first frame: the word for metres, then the middle of the screen, 10 m", unit + pin(500, 500, 10, 0))
     frame_tells("the next frame", [])
     patched.aims(1)
@@ -173,7 +184,7 @@ def main():
     frame_tells("seen through his eyes again", pin(500, 500, 10, 1))
     patched.aims(0)
     frame_tells("he aims no more", pin(500, 500, 10, 0))
-    say("a person's place", 3)
+    say("a person's place", 0, "", 3)
     patched.stands(PERSON, 5.0, -2.0, 10.0)
     frame_tells("he stands 5 m to the right, 11.2 m away", pin(750, 500, 11, 0))
     patched.stands(PERSON, -5.0, -2.0, 10.0)
@@ -181,17 +192,43 @@ def main():
     patched.stands(PERSON, -5.0, -2.0, -10.0)
     frame_tells("he is behind the camera", pin())
     frame_tells("he still is", [])
-    say("a place where nobody plays", 7)
+    say("a place where nobody plays", 0, "", 7)
     frame_tells("nobody there", [])
-    say("a point again", *from_eye(0.0, -2.0, 20.0))
+    say("a point again", 0, "", *from_eye(0.0, -2.0, 20.0))
     frame_tells("20 m ahead", pin(500, 500, 20, 0))
     other = frame.OTHER_ICONS
     frame_tells("another icons movie", [(other, UNIT, ["m"])] + pin(500, 500, 20, 0, movie=other), other)
+    say("a second pin, with what it is called", 2, "Radio lorry", *from_eye(0.0, -2.0, 10.0))
+    frame_tells("its label, then it", label(2, "Radio lorry", other) + pin(500, 500, 10, 0, slot=2, movie=other), other)
+    say("the last one", 8, "The courier", 3)
+    patched.stands(PERSON, 5.0, -2.0, 10.0)
+    frame_tells("on a person", label(8, "The courier", other) + pin(750, 500, 11, 0, slot=8, movie=other), other)
+    say("the second is called anew", 2, "Cabinet", *from_eye(0.0, -2.0, 10.0))
+    frame_tells("the new label alone", label(2, "Cabinet", other), other)
+    patched.aims(1)
+    frame_tells("aiming is told of every pin that shows",
+                pin(500, 500, 20, 1, movie=other) + pin(500, 500, 10, 1, slot=2, movie=other)
+                + pin(750, 500, 11, 1, slot=8, movie=other), other)
+    patched.aims(0)
+    frame_tells("and its end", pin(500, 500, 20, 0, movie=other) + pin(500, 500, 10, 0, slot=2, movie=other)
+                + pin(750, 500, 11, 0, slot=8, movie=other), other)
+    say("a slot no mission has", 9, "x", 3)
+    frame_tells("nothing changes", [], other)
+    third = other + 0x100                                        # any other address is another movie
+    frame_tells("a new movie is told all anew",
+                [(third, UNIT, ["m"])] + pin(500, 500, 20, 0, movie=third) + label(2, "Cabinet", third)
+                + pin(500, 500, 10, 0, slot=2, movie=third) + label(8, "The courier", third)
+                + pin(750, 500, 11, 0, slot=8, movie=third), third)
+    say("the second goes", 2, "")
+    say("and the last", 8, "")
+    frame_tells("their labels and they", label(2, "", third) + pin(slot=2, movie=third) + label(8, "", third)
+                + pin(slot=8, movie=third), third)
+    frame_tells("back to the other movie", [(other, UNIT, ["m"])] + pin(500, 500, 20, 0, movie=other), other)
     patched.match_closes()
     frame_tells("the match closed: its pin is gone, though no hud movie said so", [], other)
-    say("the next match's point", *from_eye(0.0, -2.0, 20.0))
+    say("the next match's point", 0, "", *from_eye(0.0, -2.0, 20.0))
     frame_tells("its icons movie stands where the last did: the word anew", [(other, UNIT, ["m"])] + pin(500, 500, 20, 0, movie=other), other)
-    say("the goal is gone")
+    say("the goal is gone", 0, "")
     frame_tells("no pin any more", pin(movie=other), other)
     frame_tells("the next frame", [], other)
     print("the mission's friends (patch 612)")

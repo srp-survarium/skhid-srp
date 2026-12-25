@@ -60,7 +60,9 @@ package
       private var _server:Array;
       private var _sent:Array = [];
       // What the game was told last of the pin in the world.
+      // What the game was told of the world's pins last: the goal's values, and by slot the others'.
       private var _pin:String = "";
+      private var _marks:Object = {};
       private var _talking:Array = [];
       // What the game was told of the mission's friends: the named places' bits, "+" the place of the one who waits.
       private var _friends:Array = [];
@@ -283,7 +285,7 @@ package
          _friends = [];
          _hud.mission.call = function(name:String, ... values):void
          {
-            if(name == "srp_mission_pin") _pin = values.join(" ");
+            if(name == "srp_mission_pin") pinned(int(values[0]),String(values[1]),values.slice(2));
             else if(name == "srp_mission_talk") _talking.push(values[0]);
             else if(name == "srp_mission_friends") _friends.push(values.join("+"));
             else _sent.push(name == "srp_mission_line" ? values[0] : "no such call: " + name);
@@ -413,6 +415,9 @@ package
             case "pins": return pins(_hud.minimap);
             case "tab-pins": return pins(_hud.player_list.minimap);
             case "world-pin": return _pin;
+            case "world-marks": return worldMarks();
+            case "marks": return pins(_hud.minimap,"survarium.mission::MissionMapMark");
+            case "tab-marks": return pins(_hud.player_list.minimap,"survarium.mission::MissionMapMark");
             case "friends": return _friends.join(" ");
             case "tab-goal": return _hud.mission.tab.visible ? taskName() : "";
             case "tab-tasks": return _hud.mission.tab.visible ? tasksUnder() : "";
@@ -766,14 +771,31 @@ package
          return Math.round(text.y + text.height);
       }
 
-      // Each goal's pin on a map: its place in the map's metres.
-      private static function pins(map:*) : String
+      private function pinned(slot:int, label:String, at:Array) : void
+      {
+         if(slot == 0) _pin = at.join(" ");
+         else if(at.length == 0) delete _marks[slot];
+         else _marks[slot] = slot + " " + label + " " + at.join(" ");
+      }
+
+      private function worldMarks() : String
+      {
+         var found:Array = [];
+         for(var slot:int = 1; slot <= 8; slot++)
+         {
+            if(_marks[slot] != undefined) found.push(_marks[slot]);
+         }
+         return found.join(", ");
+      }
+
+      // Each pin of this kind on a map: its place in the map's metres.
+      private static function pins(map:*, kind:String = "survarium.mission::MissionMapPin") : String
       {
          var found:Array = [];
          for(var i:int = 0; i < map.minimap.numChildren; i++)
          {
             var child:* = map.minimap.getChildAt(i);
-            if(getQualifiedClassName(child) == "survarium.mission::MissionMapPin") found.push(child.xx + " " + child.yy);
+            if(getQualifiedClassName(child) == kind) found.push(child.xx + " " + child.yy);
          }
          return found.join(", ");
       }

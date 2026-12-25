@@ -8,7 +8,9 @@ package survarium.controls
    import flash.geom.Rectangle;
    import flash.utils.Dictionary;
    import scaleform.clik.layout.LayoutData;
+   import survarium.mission.MissionMapMark;
    import survarium.mission.MissionMapPin;
+   import survarium.mission.MissionMark;
    import survarium.mission.MissionPin;
    import survarium.modes.ArtefactHuntState;
    import survarium.modes.MarkedPlaces;
@@ -67,7 +69,8 @@ package survarium.controls
          "resupply":ResupplyIcon,
          "research_point":ResearchMinimapPoint,
          "artefact_hunt_artefact":ArtefactMinimapPoint,
-         "mission_pin":MissionMapPin
+         "mission_pin":MissionMapPin,
+         "mission_mark":MissionMapMark
       };
       
       private static const MAP_CLASSES:Object = {
@@ -162,10 +165,13 @@ package survarium.controls
 
       public static const MISSION_PIN_ID:int = 0x7200;
 
-      // The pin of a mission's goal (MissionPanel), and where it was last drawn (null: nowhere).
-      private var _missionPin:MissionPin = MissionPin.NONE;
+      // A mission's pins (MissionPanel), the goal's and those beside it, and where they were last drawn
+      // ("": nowhere).
+      private var _missionGoal:MissionPin = MissionPin.NONE;
 
-      private var _pinnedAt:Point = null;
+      private var _missionMarks:Array = [];
+
+      private var _pinnedAt:String = "";
 
       // Catch the Artifact (HUD.set_game_type with mode 19).
       private var _catchBattery:Boolean = false;
@@ -539,28 +545,49 @@ package survarium.controls
          }
       }
 
-      public function set missionPin(value:MissionPin) : void
+      public function setMissionPins(goal:MissionPin, marks:Array) : void
       {
-         _missionPin = value;
-         this.followMissionPin();
+         _missionGoal = goal;
+         _missionMarks = marks;
+         this.followMissionPins();
       }
 
-      // At a new pin and at each update of the players, as it may stand on one: drawn when it moved.
-      private function followMissionPin() : void
+      // At new pins and at each update of the players, as one may stand on a player: drawn when one moved.
+      private function followMissionPins() : void
       {
-         var at:Point = this._missionPin.onMap(this._data);
-         if(at == null ? this._pinnedAt == null : this._pinnedAt != null && at.equals(this._pinnedAt))
+         var pins:Array = [];
+         for(var i:int = 0; i < this._missionMarks.length; i++)
+         {
+            var mark:MissionMark = this._missionMarks[i];
+            this.addMissionPin(pins,MISSION_PIN_ID + 1 + i,"mission_mark",mark.pin);
+         }
+         // Last, so that the goal's lies over the others.
+         this.addMissionPin(pins,MISSION_PIN_ID,"mission_pin",this._missionGoal);
+         var drawn:String = pins.map(function(pin:Object, index:int, all:Array) : String
+         {
+            return pin.id + " " + pin.pos_x + " " + pin.pos_y;
+         }).join();
+         if(drawn == this._pinnedAt)
          {
             return;
          }
-         _pinnedAt = at;
-         _modeObjects = at == null ? [] : [{
-            "id":MISSION_PIN_ID,
-            "type":"mission_pin",
-            "pos_x":at.x,
-            "pos_y":at.y
-         }];
+         _pinnedAt = drawn;
+         _modeObjects = pins;
          this.setObjectData(this._exeObjects);
+      }
+
+      private function addMissionPin(pins:Array, id:int, type:String, pin:MissionPin) : void
+      {
+         var at:Point = pin.onMap(this._data);
+         if(at != null)
+         {
+            pins.push({
+               "id":id,
+               "type":type,
+               "pos_x":at.x,
+               "pos_y":at.y
+            });
+         }
       }
 
       public function get catchBattery() : Boolean
@@ -699,7 +726,7 @@ package survarium.controls
          this._objects = new Dictionary(true);
          this._objects_static = new Dictionary(true);
          this._modeObjects = [];
-         this._pinnedAt = null;
+         this._pinnedAt = "";
          this._exeObjects = [];
          this._carrier = -1;
          this._catchCarriers = [];
@@ -761,7 +788,7 @@ package survarium.controls
          {
             this.showNames();
          }
-         this.followMissionPin();
+         this.followMissionPins();
          this.update_objects();
          if(this._catchBattery)
          {

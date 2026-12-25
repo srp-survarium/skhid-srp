@@ -16,6 +16,8 @@ package survarium.mission
    public class MissionPanel extends Sprite
    {
       // How long a warning of the mission's time stands.
+      // So many pins beside the goal's can a mission have (mission::story::MOST_PINS).
+      public static const MOST_MARKS:int = 8;
       private static const WARNING_MS:int = 8000;
 
       // The game's calls (a harness puts its own).
@@ -56,7 +58,10 @@ package survarium.mission
       private var _helpDone:Number = 0;
       private var _screenWidth:Number = 0;
       private var _overChat:Boolean = false;
-      private var _pin:MissionPin = MissionPin.NONE;
+      // The pins beside the goal's (MissionMark), and what the game was told of each of the world's pins
+      // last: slot 0 the goal's, then theirs.
+      private var _marks:Array = [];
+      private var _toldPins:Array = [];
       // The goal's pin as told last, and while the squad waits for this player the pin on where it does.
       private var _goalPin:MissionPin = MissionPin.NONE;
       private var _awaited:MissionPin = null;
@@ -495,9 +500,15 @@ package survarium.mission
          }
       }
 
+      public function setMarks(marks:Array) : void
+      {
+         _marks = marks;
+         showPin();
+      }
+
       private function showPin() : void
       {
-         placePin(_awaited != null ? _awaited : _goalPin);
+         placePins(_awaited != null ? _awaited : _goalPin);
       }
 
       public function setGoal(task:int, line:String, pin:MissionPin) : void
@@ -620,22 +631,34 @@ package survarium.mission
          notAwaited();
          showTalk();
          _goalPin = MissionPin.NONE;
+         _marks = [];
          showPin();
          follow();
       }
 
-      // On the hud's maps, and in the world, where the game draws it.
-      private function placePin(pin:MissionPin) : void
+      // On the hud's maps, and in the world, where the game draws them.
+      private function placePins(goal:MissionPin) : void
       {
-         if(pin == _pin)
+         var marks:Array = [new MissionMark(goal,"")].concat(_marks);
+         for(var slot:int = 0; slot <= MOST_MARKS; slot++)
          {
-            return;
+            tellWorld(slot,slot < marks.length ? marks[slot] : MissionMark.NONE);
          }
-         _pin = pin;
-         call.apply(null,["srp_mission_pin"].concat(pin.inWorld));
          for each(var map:Object in _maps)
          {
-            map.missionPin = pin;
+            map.setMissionPins(goal,_marks);
+         }
+      }
+
+      // Only a change: a slot that was never told anything has no pin.
+      private function tellWorld(slot:int, mark:MissionMark) : void
+      {
+         var values:Array = mark.pin.inWorld;
+         var said:String = values.length == 0 ? "" : mark.label + "|" + values.join(" ");
+         if(said != (_toldPins[slot] || ""))
+         {
+            _toldPins[slot] = said;
+            call.apply(null,["srp_mission_pin",slot,mark.label].concat(values));
          }
       }
 

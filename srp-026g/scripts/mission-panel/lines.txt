@@ -252,6 +252,35 @@ players 3 12 -22, 4 0 0
 players 4 0 0
 = pins
 
+[pins beside the goal's stand in the world and on both maps, until they are taken away]
+< M|
+players 3 10 -20
+< G 1 - 5340,120,-4940|Ring the bell.
+< I 4000,0,0 @3|The weir|The baker
+= pins 53.4 49.4
+= marks 40 0, 10 -20
+= tab-marks 40 0, 10 -20
+= world-pin 53.4 1.2 -49.4
+= world-marks 1 The weir 40 0 0, 2 The baker 3
+players 3 12 -22
+= marks 40 0, 12 -22
+< I @3|The baker
+= marks 12 -22
+= world-marks 1 The baker 3
+< I -|
+= pins 53.4 49.4
+= marks
+= world-marks
+< I 4000,0,0|The weir|one too many
+= marks
+< I -|The weir
+< I 1,2|The weir
+= marks
+< I 4000,0,0|The weir
+< M|
+= marks
+= world-marks
+
 [a hint goes under the goal, and alone in its place]
 < M|
 < G 0 - -|Reach the old mill by the river.

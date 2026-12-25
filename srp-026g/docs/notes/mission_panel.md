@@ -21,6 +21,7 @@ The text is in the player's language, its numbers filled in, and runs to the lin
 | `M\|` | The server's first line in a mission; the panel answers `L <language>` (`st_srp_hud_language`: two letters), and the server then tells it all the player should see, in that language |
 | `G <task> <seconds or -> <pin>\|<text>` | The present goal: the task's number, what is left on its clock, where its pin stands. An empty text: there is no goal now |
 | `H <seconds>\|<text>` | A hint, for so long |
+| `I <pin> <pin>...\|<label>\|<label>...` | The pins that the story has set beside the goal's, all of them: where each stands (as in `G`) and what it is called, at most eight. `I -\|`: none. Told when anything of it changes |
 | `K <task> <state> <flags> <done> <of>\|<name>\|<asks>` | One task of the mission, for Tab's page: its number (as in `G`), state (0 open, 1 done, 2 failed), flags (1 optional, 2 lost the mission), how much of how much is done (`0 0`: not counted), its name, and what it asks (may be empty). Told when a row first shows or changes, and all rows again after `L`; a task is never taken away |
 | `U <kind> <seconds or ->\|<text>` | What stands beside the crosshair for this player now, until the next such line: `talk`, `wait`, `follow`, `lead`, `take`, `give`, `open`, `close`, `untie`, `repair`, `locked` in the panel's own words; `own` with the mission's words and `needs` with the name of what is missing as the text. The seconds are how long the use key is held for it. `U - -\|`: nothing |
 | `W <waits or comes> <friend> <by> <call or ->\|<name>` | The friend at that place waits, or comes, by the word of the player at place `by` (`you`: this one); `call`: this player can call them. `W - - - -\|`: no such friend. Shown in a row under a top minimap, else in the top left corner, with the call key's line while this player can call: held for their hold time (`mission_call(ms)`, `0` at the release) it says `C <friend>` |
@@ -72,13 +73,17 @@ shows nothing, so a newer server can send more than this movie knows.
 - **The mission's time** shows nowhere else, but the panel warns in a hint's place when five minutes are left
   and when one is.
 - **Its pin** stays on the minimap and on Tab's map; out of the minimap it stands at its edge.
+- **Pins beside the goal's** are the same pin in white, on both maps and in the world, there with their label
+  under the metres. The goal's lies over them, and a place that is the goal's has no second pin.
 - **The pin in the world** is drawn by the player icons movie (`MissionMarker`), which is drawn as often as the
   game itself: in the hud movie a pin would tremble while the player turns. The hud says where it stands:
-  `ExternalInterface.call("srp_mission_pin", ...)` with no value, x, y and z in metres, or a person's place.
-  `root.mission_pin(x, y, metres, aims)` of the player icons movie shows it at that pixel, always with its
-  metres and faded while the player aims; without values it goes. `root.mission_pin_unit` is the word for metres.
-  Exe patch 602 does what lies between: every frame it finds the place on the screen, 2 m over the point or the
-  person's feet, and tells the player icons movie a change.
+  `ExternalInterface.call("srp_mission_pin", slot, label, ...)` with nothing more, x, y and z in metres, or a
+  person's place; slot 0 is the goal's, without a label.
+  `root.mission_pin(slot, x, y, metres, aims)` of the player icons movie shows it at that pixel, always with its
+  metres and faded while the player aims; with the slot alone it goes. `root.mission_pin_label(slot, label)`
+  says what it is called, `root.mission_pin_unit` the word for metres. Exe patch 602 does what lies between:
+  every frame it finds each place on the screen, 2 m over the point or the person's feet, and tells the player
+  icons movie what has changed.
 - **Its clock** stands where the match clock does, runs down by itself and stays at 0:00.
 - **A hint** stands small under the goal, or alone in its place.
 - **A speaker's words** stand low in the middle, two lines at most by the mission checker's limits; a newer
