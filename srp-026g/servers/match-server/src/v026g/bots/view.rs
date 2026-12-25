@@ -573,6 +573,8 @@ impl Tracker {
     pub(super) fn entered(&mut self, place: Place, entered: bool) {
         if let Some(state) = self.places.get_mut(place) {
             state.present = entered;
+            // Whoever left or comes anew does not lie anywhere.
+            state.lies = None;
             if !entered {
                 if state.alive || state.body.estimate().is_some() {
                     log::debug!("tracker: place {place} left; clearing body and alive state");
