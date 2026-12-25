@@ -17,7 +17,7 @@ use mapdata::Vec3;
 use mission::{Name, Who};
 use mission::words::{Alarm, Alert, Bark};
 
-use super::super::alert::{Around, Ease, Gestures, Warned};
+use super::super::alert::{Around, Ease, Gestures, Hazard, Warned};
 use super::super::alert::{
     Awareness, Bearing, Call, Does, Errand, Event, Eyes, Gap, Goes, Ground, Group, GroupAlarm, GroupEvent, Guard, Gun, HELP_RUNS, Job, KeptGroup, Kind, LookPhase, Man,
     Noise, Numbers, Order, Quarry, Sign, SignKind, Signal, Task, Tell, Time, Trouble, Turn, Where, LastKnown,
@@ -444,8 +444,8 @@ impl BotState {
         self.is_unarmed
     }
 
-    /// Somebody is by this hazard of the map now, or by none. Whether he says so.
-    pub(crate) fn comes_by_hazard(&mut self, hazard: Option<usize>, now: u32) -> bool {
+    /// Somebody is by this hazard now, or by none. Whether he says so.
+    pub(in crate::v026g::bots) fn comes_by_hazard(&mut self, hazard: Option<Hazard>, now: u32) -> bool {
         self.warned.comes_by(hazard, now)
     }
 

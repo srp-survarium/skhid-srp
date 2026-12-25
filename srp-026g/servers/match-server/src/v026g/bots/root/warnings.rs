@@ -3,6 +3,8 @@
 use mapdata::{Shape, Vec3};
 use mission::words::Bark;
 
+use super::super::alert::Hazard;
+use super::super::live_zones::FieldId;
 use super::super::plays::duty::Duty;
 use super::super::view::MatchView;
 use super::super::Bots;
@@ -27,18 +29,29 @@ impl Bots {
                 !one.bot && one.present && one.alive && !view.is_foe(me.side, one) && me.feet.distance_xz(one.feet) <= BY_HIM_M
             });
             let feet: Vec<Vec3> = by_him.map(|one| one.feet).chain([me.feet]).collect();
-            let zones = tactics.hazards.zones.iter().map(|zone| zone.shapes.as_slice());
-            if bot.features.alert.comes_by_hazard(come_by(zones, &feet), view.clock) {
+            let lasting = tactics.hazards.zones.iter().map(|zone| zone.shapes.as_slice());
+            let timed = tactics.hazards.live.fields().iter().map(|field| (field.id, field.shape()));
+            if bot.features.alert.comes_by_hazard(come_by(known(lasting, timed), &feet), view.clock) {
                 bot.features.alert.says(bot.place, Bark::Hazard, None);
             }
         }
     }
 }
 
+/// The hazards that he knows: the zones that are always there, and the fields that the match switches on and off, which
+/// he points at also while they rest.
+fn known<'a>(
+    lasting: impl Iterator<Item = &'a [Shape]>,
+    timed: impl Iterator<Item = (FieldId, &'a Shape)>,
+) -> impl Iterator<Item = (Hazard, &'a [Shape])> {
+    let lasting = lasting.enumerate().map(|(at, shapes)| (Hazard::Lasting(at), shapes));
+    lasting.chain(timed.map(|(id, shape)| (Hazard::Timed(id), std::slice::from_ref(shape))))
+}
+
 /// The first of these zones, each given by its shapes, to which somebody at these places has come.
-fn come_by<'a>(zones: impl Iterator<Item = &'a [Shape]>, feet: &[Vec3]) -> Option<usize> {
+fn come_by<'a, Zone>(mut zones: impl Iterator<Item = (Zone, &'a [Shape])>, feet: &[Vec3]) -> Option<Zone> {
     let is_by = |shapes: &[Shape]| shapes.iter().any(|shape| feet.iter().any(|&at| shape.distance(at) <= COMES_BY_M));
-    zones.enumerate().find(|(_, shapes)| is_by(shapes)).map(|(zone, _)| zone)
+    zones.find(|(_, shapes)| is_by(shapes)).map(|(zone, _)| zone)
 }
 
 #[cfg(test)]
@@ -54,7 +67,17 @@ mod tests {
     #[test]
     fn a_hazard_is_come_to_from_some_metres_off_its_edge() {
         let zones = [pool(0.0), pool(100.0)];
-        let by = |x: f32| come_by(zones.iter().map(|zone| zone.as_slice()), &[Vec3::new(x, 0.0, 0.0)]);
+        let by = |x: f32| come_by(zones.iter().map(|zone| zone.as_slice()).enumerate(), &[Vec3::new(x, 0.0, 0.0)]);
         assert_eq!([7.0, 9.0, 93.0, 50.0].map(by), [Some(0), None, Some(1), None]);
+    }
+
+    #[test]
+    fn a_field_that_is_switched_is_warned_of_as_a_zone_that_stays_is() {
+        let (zone, field) = (pool(0.0), pool(100.0));
+        let by = |x: f32| {
+            let hazards = known([zone.as_slice()].into_iter(), [(FieldId(7), &field[0])].into_iter());
+            come_by(hazards, &[Vec3::new(x, 0.0, 0.0)])
+        };
+        assert_eq!([0.0, 100.0, 50.0].map(by), [Some(Hazard::Lasting(0)), Some(Hazard::Timed(FieldId(7))), None]);
     }
 }
