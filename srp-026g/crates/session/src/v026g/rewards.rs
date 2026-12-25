@@ -342,6 +342,10 @@ pub const FIRST_GUESSED_ITEM_ID: u32 = 0x7000_0000;
 /// The reports kept for players asking again (`41 00`, `3D 00`).
 const KEPT: usize = 64;
 
+/// How many of the last matches settled are remembered, so that none is settled again. A repeat can only come from a
+/// match server that still has the match, moments after its first result.
+const SETTLED_REMEMBERED: usize = 1024;
+
 /// How long a report is kept past [`KEPT`] for an account that was shown
 /// its screen: the results screen asks for a row's player when it is
 /// clicked (`3D 00 <player> <match>`), for as long as it stays open, and
@@ -1133,6 +1137,9 @@ struct MatchGear {
 struct Inner {
     changes: Changes,
     reports: VecDeque<Arc<MatchReport>>,
+    /// The last matches settled, oldest first ([`SETTLED_REMEMBERED`]). By [`ReplayId`], as a match id alone comes
+    /// again after a restart. Not kept across one, which ends the matches.
+    settled: VecDeque<ReplayId>,
     /// The matches each account has yet to be shown, oldest first.
     unseen: HashMap<u32, Vec<u32>>,
     /// Matches whose results are not written yet ([`Results::hold`]): nobody is shown them. Not kept across a restart,
@@ -1154,6 +1161,18 @@ struct Inner {
 }
 
 impl Inner {
+    /// Takes the match as settled: false if it was already.
+    fn settle_once(&mut self, replay_id: &ReplayId) -> bool {
+        if self.settled.contains(replay_id) {
+            return false;
+        }
+        if self.settled.len() == SETTLED_REMEMBERED {
+            self.settled.pop_front();
+        }
+        self.settled.push_back(replay_id.clone());
+        true
+    }
+
     fn find(&self, match_id: u32) -> Option<Arc<MatchReport>> {
         self.reports
             .iter()
@@ -1506,8 +1525,8 @@ impl Results {
     /// A match is over: give each player what it earned and keep the
     /// report. Every account changed is marked for saving
     /// ([`GameAccounts::mark_dirty`]); call [`GameAccounts::flush`] after,
-    /// with no account locked. `None` for a match nobody reached. Call it
-    /// once for a match: a second call pays again. `result` with every place
+    /// with no account locked. `None` for a match nobody reached, and for one
+    /// settled already, which gives nothing again. `result` with every place
     /// (not [`MatchResult::latest_places`]): how long an account was in the
     /// match is the time of all it had.
     ///
@@ -1520,7 +1539,19 @@ impl Results {
         rng: &mut Rng,
     ) -> Option<Arc<MatchReport>> {
         // The match's equipment level is of no use past its end.
-        let entered = self.inner.locked().gear.remove(&result.match_id);
+        let entered = {
+            let mut inner = self.inner.locked();
+            if !inner.settle_once(&result.replay_id) {
+                log::warn!(
+                    "Match {:#x} ({}) is settled already; a second result ({:?}) gives nothing",
+                    result.match_id,
+                    result.replay_id.as_str(),
+                    result.end
+                );
+                return None;
+            }
+            inner.gear.remove(&result.match_id)
+        };
         let gear = entered.as_ref().map(|g| g.highest);
         if matches!(result.end, MatchEnd::NoShow | MatchEnd::NotMade) {
             return None;
@@ -1721,8 +1752,7 @@ impl Results {
     }
 
     /// What the stashes give a player of a won mission who is there at its end: for each that the squad found, one roll
-    /// of `drop_card_drop` at his level, as a drop card's. Once a match for an account: the mark is the one a drop card
-    /// leaves, which a mission takes none of, and it is kept in the write that keeps the items.
+    /// of `drop_card_drop` at his level, as a drop card's.
     fn give_stashes(
         &self,
         result: &MatchResult,
@@ -1733,11 +1763,11 @@ impl Results {
         rng: &mut Rng,
     ) -> Vec<StashItem> {
         let earned = result.paid_as == PaidAs::Mission && reward.won && !reward.forfeited;
-        if !earned || result.stashes_found == 0 || account.drop_cards.contains(&result.match_id) {
+        if !earned {
             return Vec::new();
         }
         let table = &Drops::shared().drop_card;
-        let items = (0..result.stashes_found)
+        (0..result.stashes_found)
             .filter_map(|_| {
                 let rolled = drops::match_drop(table, Dictionary::shared(), &account.owned_dict_ids(), level, rng)?;
                 let (dropped, item) = give_drop(account, &rolled, rng);
@@ -1750,19 +1780,7 @@ impl Results {
                 );
                 Some(StashItem { item, rarity: dropped.rarity })
             })
-            .collect();
-        self.mark_random_item_taken(account, result.match_id);
-        items
-    }
-
-    /// Marks the match as one whose random item the account has had. The marks of reports no longer kept go with it: a
-    /// card for a match not kept is refused anyway, and such a match is settled no more.
-    fn mark_random_item_taken(&self, account: &mut Account, match_id: u32) {
-        let inner = self.inner.locked();
-        account.drop_cards.retain(|&id| inner.find(id).is_some());
-        if let Err(at) = account.drop_cards.binary_search(&match_id) {
-            account.drop_cards.insert(at, match_id);
-        }
+            .collect()
     }
 
     /// What the account's client has not been shown, once: call it when the
@@ -1914,7 +1932,15 @@ impl Results {
         card_item_id: u32,
         rng: &mut Rng,
     ) -> Result<(u16, Result<DropCardUse, WireError>), DropCardRefusal> {
-        let report = self.inner.locked().find(match_id).ok_or(DropCardRefusal::NoMatch)?;
+        // With the report, the marks of the matches whose reports are still
+        // kept: a card for another is refused anyway, so those go.
+        let (report, kept) = {
+            let inner = self.inner.locked();
+            let report = inner.find(match_id).ok_or(DropCardRefusal::NoMatch)?;
+            let mut kept = account.drop_cards.clone();
+            kept.retain(|&id| inner.find(id).is_some());
+            (report, kept)
+        };
         let reward = &report
             .player(account_id)
             .filter(|_| account_id != 0)
@@ -1938,7 +1964,10 @@ impl Results {
         let used = use_card(account, card_item_id, level, table, rng)?;
         // Marked even when its `98` cannot be written: the card is spent
         // and the item given.
-        self.mark_random_item_taken(account, match_id);
+        account.drop_cards = kept;
+        if let Err(at) = account.drop_cards.binary_search(&match_id) {
+            account.drop_cards.insert(at, match_id);
+        }
         Ok((report.match_level, used))
     }
 }
