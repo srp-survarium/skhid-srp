@@ -22,6 +22,9 @@ const KEEPER: usize = 3;
 const LOW: &str = "
     on entered {
         play chat
+    }
+    on enter=bank {
+        goto high
     }";
 
 const HIGH: &str = "
