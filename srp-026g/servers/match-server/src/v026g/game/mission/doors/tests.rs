@@ -23,6 +23,15 @@ fn with_a_door(locked: bool) -> Drawn {
 
 /// [`with_a_door`], with the leaf `mate` in the map beside its own.
 fn with_a_door_and(locked: bool, mate: Option<Leaf>) -> Drawn {
+    with_a_door_as(locked, false, mate)
+}
+
+/// [`with_a_door`], standing open as the match begins.
+fn with_an_open_door() -> Drawn {
+    with_a_door_as(false, true, None)
+}
+
+fn with_a_door_as(locked: bool, starts_open: bool, mate: Option<Leaf>) -> Drawn {
     let mut mission = ::mission::kept_mission();
     let leaf = Leaf {
         hinge: Position { x: 5.0, y: 0.0, z: 0.0 },
@@ -35,7 +44,7 @@ fn with_a_door_and(locked: bool, mate: Option<Leaf>) -> Drawn {
     mission.map.leaves = std::iter::once(leaf).chain(mate).collect();
     let at = mission.map.points.keys().next().expect("a point").clone();
     mission.map.points.get_mut(&at).expect("the point").position = Position { x: 5.5, y: 0.0, z: 1.0 };
-    let door = Door { at, title: None, starts_open: false, only: Default::default(), locked, key: locked.then(|| name("key")) };
+    let door = Door { at, title: None, starts_open, only: Default::default(), locked, key: locked.then(|| name("key")) };
     mission.doors = [(name("hut"), door)].into();
     let level = mission.head.difficulties[0].clone();
     mission.for_match(&level, 1).expect("the level").draw(&mut |_, _| 0)
@@ -192,9 +201,7 @@ fn a_double_door_is_pushed_by_both_leaves_and_pulled_by_one() {
 
 #[test]
 fn an_open_leaf_is_pushed_shut_from_behind_it() {
-    let mut mission = with_a_door(false);
-    mission.doors.get_mut(&name("hut")).expect("the door").starts_open = true;
-    let mut doors = doors_of(&mission);
+    let mut doors = doors_of(&with_an_open_door());
     // The open leaf leads north from its hinge; he stands west of it, and it turns to the east as it shuts.
     doors.asks(&name("hut"), DoorWord::Shut, 3, 0);
     let stand = steps_to(&looks(&mut doors, 0, stands(at(4.6, 0.5), 0.0)));
