@@ -162,6 +162,8 @@ pub mod mission_harm;
 pub mod mission_own_fire;
 // patch 614: the sounds of a mission that are heard at a place
 pub mod mission_blasts;
+pub mod mission_light;
+pub mod mission_light_indoors;
 pub mod mission_sounds;
 // patch 619: the things of a mission that the world shows in one of two states
 pub mod mission_scenery;
