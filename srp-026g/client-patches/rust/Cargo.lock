@@ -30,6 +30,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "mission-report"
+version = "0.1.0"
+
+[[package]]
 name = "mission-rule"
 version = "0.1.0"
 dependencies = [
@@ -46,6 +50,7 @@ dependencies = [
  "calm-walk",
  "catch-battery-rule",
  "ffa-spawn",
+ "mission-report",
  "mission-rule",
  "quick-order",
  "ragdoll",

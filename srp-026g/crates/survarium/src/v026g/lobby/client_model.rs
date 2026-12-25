@@ -346,6 +346,8 @@ pub enum Decoded {
     AdminTextClear,
     MatchReticle { seed: u32, shared: super::reticles::Shared },
     /// `A9`: srp's scope reticles ([`super::reticles`]).
+    /// A mission's report, one `mission_report::Report::read` takes.
+    MissionReport { body: Vec<u8> },
     ScopeReticles {
         lists: Vec<DecodedReticleLists>,
         items: Vec<(u32, u16, Numbers)>,
@@ -2048,10 +2050,13 @@ impl Client {
                 r.u8()?;
                 Decoded::AdminTextClear
             }
-            // There is no premium account: a premium offer is no message
-            // of srp's.
-            ServerId::PremiumStore => {
-                return Err(r.bad("a premium offer, which srp never sends"));
+            ServerId::MissionReport => {
+                let len = r.rest.len();
+                let body = r.take(len)?;
+                if mission_report::Report::read(body).is_none() {
+                    return Err(r.bad("no mission report"));
+                }
+                Decoded::MissionReport { body: body.to_vec() }
             }
             ServerId::ScopeReticles => scope_reticles(r, self.dictionary)?,
             ServerId::SignedOut => Decoded::SignedOut,

@@ -416,3 +416,5 @@ pub mod metro_loop_audio;
 pub mod mission_pin;
 // patch 603: the keys of a mission's talk
 pub mod mission_keys;
+// patch 615: a mission's report on the results screen
+pub mod mission_results;

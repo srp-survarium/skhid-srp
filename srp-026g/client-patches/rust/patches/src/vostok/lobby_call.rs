@@ -32,7 +32,7 @@ use weapon_kit::{RECORDS, Record, Wire};
 use super::context::Context;
 use super::hook::Thread;
 use super::lobby;
-use super::ui::{TEXT_LIMIT, c_string, number_argument, string_argument};
+use super::ui::{Movie, TEXT_LIMIT, c_string, number_argument, string_argument};
 use super::upgrades::{self, Records};
 use crate::raw;
 
@@ -90,6 +90,12 @@ impl<'c> LobbyCall<'c> {
     pub fn argument_count(&self) -> u32 {
         // SAFETY: the callback's argument count, alive for the call.
         unsafe { *self.frame.count() }
+    }
+
+    /// The lobby movie the call came from.
+    pub fn movie(&self) -> Option<Movie<'_>> {
+        // SAFETY: the menu is alive for the call, on its thread.
+        unsafe { super::lobby_menu::lobby_movie(self.menu()?) }
     }
 
     /// The lobby menu the call came to.

@@ -132,9 +132,11 @@ pub enum ServerId {
     Important = 0xA4,
     AdminText = 0xA5,
     AdminTextClear = 0xA6,
-    /// `A8`: the premium store; srp never makes it (there is no premium
-    /// account).
-    PremiumStore = 0xA8,
+    /// `A8`: 0.26g's premium store, which srp never makes (there is no
+    /// premium account); srp's own message of a mission's report for one
+    /// player (`mission_report`), which the patched client takes before its
+    /// dispatch (patch 615).
+    MissionReport = 0xA8,
     /// `A9`: 0.26g's premium discount, which srp never makes; srp's own
     /// message of the account's scope reticles ([`reticles`]), which the
     /// patched client takes before its dispatch (patch `reticle`).
@@ -181,7 +183,7 @@ impl ServerId {
         Self::Important,
         Self::AdminText,
         Self::AdminTextClear,
-        Self::PremiumStore,
+        Self::MissionReport,
         Self::ScopeReticles,
         Self::SignedOut,
     ];

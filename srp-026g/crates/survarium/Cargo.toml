@@ -25,6 +25,9 @@ weapon-pickup = { path = "../weapon-pickup" }
 range-desk = { path = "../range-desk" }
 # A mission's own state in its worlds' rules (`v026g::match_msgs::snapshot::Rules`).
 mission-rule = { path = "../mission-rule" }
+# A mission's report for one player, read back by the lobby's strict reader
+# (`v026g::lobby::client_model`; the client's patch 615 reads it with the same crate).
+mission-report = { path = "../mission-report" }
 # A weapon's upgrades packed as the client reads them (`v026g::weapon_kit`;
 # the client's arena builds the same crate, patch 68).
 weapon-kit = { workspace = true }

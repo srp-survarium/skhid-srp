@@ -996,6 +996,7 @@ dependencies = [
  "encoding_rs",
  "log",
  "lzma-rust2",
+ "mission-report",
  "mission-rule",
  "quick-order",
  "range-desk",

@@ -24,6 +24,15 @@ A game without the patch would read the body as a premium offer and open that wi
 patch, `mission_panel.md`); the handler's patch ships in the release that first has missions, and a test build's
 exe and server are made of the same commit.
 
+## The game's side (patch 615)
+
+`rust/patches/src/mission_results.rs`. The last report's body is kept. The lobby movie asks for its match's report
+as it shows the results, `ExternalInterface.call("srp_mission_report", <match>)`, and before the call returns is
+given `root.srp_mission_report(title, map, difficulty, lost code, lost words, seconds, restarts used, restarts
+allowed, stashes found, stashes total)` and then `root.srp_mission_task(state, flags, counted, of, title, why code,
+why words)` for each task, every value as text; a value of a part the report does not have is empty. A movie asked
+about another match, or with no report kept, is given nothing. Checked by `check_mission_results_026g.py`.
+
 ## The bytes
 
 The message is the lobby id `0xA8` and this body (`write` makes the body, `Report::read` takes it). All numbers
