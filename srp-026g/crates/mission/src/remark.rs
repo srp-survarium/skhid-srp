@@ -29,10 +29,11 @@ impl Asks for Remark {
             only_if,
             fires: _,
             calm: _,
-            lines: _,
+            lines,
         } = self;
         each(NameKind::Character, speaker);
         on.asks(each);
         only_if.asks(each);
+        lines.asks(each);
     }
 }

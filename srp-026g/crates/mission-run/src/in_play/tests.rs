@@ -3,6 +3,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use mission::map::Position;
+use mission::story::Deed;
 use mission::words::Bark;
 use mission::{Drawn, Mission, Name};
 
@@ -288,4 +289,37 @@ fn a_mission_goes_from_its_first_goal_to_its_end() {
 
     let after = with_scene(secs(6), 4.5, &held, |scene| play.round(scene));
     assert_eq!((after.end, after.deeds), (None, vec![]), "a mission ends once");
+}
+
+/// The bank has a rule's line or none, and a remark of the baker's.
+fn remarking(rule: &str) -> InPlay {
+    let stage = format!("\n    on enter=bank {{\n        {rule}\n    }}\n    on enter=orchard {{\n        win\n    }}");
+    let bell = Bell {
+        stages: &[("walk", &stage)],
+        remarks: "remark view baker enter=bank {\n    line \"Look at that.\"\n}",
+        ..Bell::default()
+    };
+    let begun = with_scene(Duration::ZERO, -20.0, &[], |scene| InPlay::begin(drawn(bell.compiled()), scene));
+    let (mut play, _) = begun.unwrap_or_else(|why| panic!("{why}"));
+    opens_a_panel(&mut play, (0, -20.0, None, false));
+    play
+}
+
+/// What is said as the player comes into the bank.
+fn said_at_the_bank(play: &mut InPlay) -> Vec<String> {
+    let due = plays(play, (1, 0.0, None, false));
+    let said = due.deeds.into_iter().filter_map(|deed| match deed {
+        Deed::Say { line, .. } => Some(line.written().to_owned()),
+        _ => None,
+    });
+    said.collect()
+}
+
+#[test]
+fn a_remark_is_said_where_nothing_else_is_and_dropped_over_another_line() {
+    let mut free = remarking("hint \"A hint.\"");
+    assert_eq!(said_at_the_bank(&mut free), ["Look at that."]);
+    let mut taken = remarking("say radio \"Listen.\"");
+    assert_eq!(said_at_the_bank(&mut taken), ["Listen."]);
+    assert_eq!(said_at_the_bank(&mut taken), [""; 0], "it counts as made");
 }

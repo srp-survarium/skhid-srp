@@ -7,11 +7,13 @@ use mission::remark::Remark;
 
 use crate::condition::Written;
 use crate::definitions::Definitions;
-use crate::reader::{Given, Reader};
+use crate::read::Given;
+use crate::reader::Reader;
 use crate::story::{event, fires};
 
 pub(crate) fn read(definitions: &mut Definitions) -> BTreeMap<Name, Remark> {
-    definitions.told("remarks", "remark", remark)
+    let told = definitions.told("remarks", "remark", remark).into_iter();
+    told.filter_map(|(name, remark)| Some((name, remark?))).collect()
 }
 
 /// None for a remark on an event that is not compiled yet.

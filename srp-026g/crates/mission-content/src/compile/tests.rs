@@ -1,5 +1,6 @@
 use mission::cast::People;
-use mission::{FORM, KEPT_MISSION, Mission, Name, NameKind, Text, TextHash, Unloadable};
+use mission::story::Fires;
+use mission::{FORM, KEPT_MISSION, Mission, Name, NameKind, Seconds, Text, TextHash, Unloadable};
 
 use crate::files::tests::{Game, files};
 use crate::files::{Texts, read};
@@ -53,12 +54,6 @@ fn a_file_of_a_kind_that_nothing_plays_yet_is_told_line_by_line() {
             "thing sack document at=\"bridge\"\ndoor way at=bridge",
             None,
             vec!["thing", "door"],
-        ),
-        (
-            "remarks",
-            "remark well baker entered {\n    line \"Hm.\"\n}",
-            None,
-            vec!["remark"],
         ),
         (
             "stages/night/chapter",
@@ -194,11 +189,31 @@ stage mill {
         ("first/talks/buy.kdl", &talk),
         ("first/encounters/defence.kdl", &encounters),
         ("first/tests/run.kdl", &trials),
+        ("first/remarks.kdl", REMARKS),
         ("first/text/de.tsv", translations::tests::TABLE),
     ] {
         texts.insert(path.to_owned(), text.to_owned());
     }
     texts
+}
+
+const REMARKS: &str = "format 1
+remark well baker enter=bridge_end again=30 calm=#true {
+    line \"Hm.\"
+    line \"Well.\"
+}
+";
+
+#[test]
+fn a_remark_is_compiled_with_its_event_and_its_lines() {
+    let mission = compiled(&full_texts()).unwrap();
+    let (name, remark) = mission.remarks.first_key_value().expect("the remark");
+    assert_eq!(name.as_str(), "well");
+    assert_eq!(remark.speaker.as_str(), "baker");
+    assert_eq!(remark.fires, Fires::Again(Seconds(30.0)));
+    assert!(remark.calm);
+    let lines: Vec<_> = remark.lines.iter().map(Text::written).collect();
+    assert_eq!(lines, ["Hm.", "Well."]);
 }
 
 #[test]

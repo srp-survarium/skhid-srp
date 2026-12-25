@@ -94,6 +94,8 @@ pub struct Bell<'a> {
     pub tasks: &'a str,
     pub stages: &'a [(&'a str, &'a str)],
     pub talk: Option<(&'a str, &'a str)>,
+    /// The lines of `remarks.kdl`; none: the mission has no such file.
+    pub remarks: &'a str,
 }
 
 impl Bell<'_> {
@@ -114,6 +116,9 @@ impl Bell<'_> {
         if let Some((name, lines)) = self.talk {
             let talk = format!("talk {name} with=baker {{{lines}\n}}");
             write(&format!("bell/talks/{name}.kdl"), &talk);
+        }
+        if !self.remarks.is_empty() {
+            write("bell/remarks.kdl", self.remarks);
         }
         let sources = files::read(&texts, "bell", &Game).unwrap_or_else(|faults| refuse(&faults));
         compile(&sources, &Game).unwrap_or_else(|faults| refuse(&faults))
@@ -155,6 +160,8 @@ pub struct Meadow {
     pub dead: Vec<Name>,
     /// How many players are in the match, and how many of them stand.
     pub squad: (u8, u8),
+    /// The groups that fight.
+    pub fighting: Vec<Name>,
 }
 
 impl World for Meadow {
@@ -170,7 +177,10 @@ impl World for Meadow {
         }
     }
 
-    fn alert(&self, _: &Name) -> Alert {
+    fn alert(&self, group: &Name) -> Alert {
+        if self.fighting.contains(group) {
+            return Alert::Fighting;
+        }
         Alert::Calm
     }
 
@@ -239,6 +249,7 @@ impl Play {
         let came = self.run.round(now, happened, &self.world);
         self.round.deeds.extend(came.deeds);
         self.round.noted.extend(came.noted);
+        self.round.remarks.extend(came.remarks);
     }
 
     pub fn fact(&self, fact: &str) -> i64 {

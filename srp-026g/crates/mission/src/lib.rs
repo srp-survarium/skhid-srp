@@ -21,6 +21,7 @@ mod name;
 mod names;
 mod saved;
 pub mod shared;
+pub mod remark;
 pub mod story;
 mod subject;
 pub mod talk;

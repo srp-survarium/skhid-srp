@@ -89,3 +89,6 @@ fn draw(name: &Name, lines: usize, last: Option<usize>, at: Duration) -> usize {
         _ => pick,
     }
 }
+
+#[cfg(test)]
+mod tests;
