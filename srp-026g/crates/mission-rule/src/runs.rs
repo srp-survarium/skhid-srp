@@ -26,7 +26,7 @@ use std::vec::Vec;
 
 use match_place::{PLACES, Place};
 
-use crate::{ClipSlot, During, HandTimes, LeftHand, Motion, Part, Places, Played, State, Value};
+use crate::{ClipSlot, Motion, Part, Places, Played, State, Value};
 
 /// The length of a game's tick.
 pub const TICK_MS: u32 = 50;
@@ -77,8 +77,7 @@ pub fn motions() -> [Motion; 2] {
     let part = |clip, ms| Part { clip, ms };
     let [once, into, held, out] = [0, 1, 2, 3].map(|slot| ClipSlot::new(slot).expect("a slot"));
     let sits = Played::Held { into: Some(part(into, 1_000)), held, out: Some(part(out, 800)) };
-    let (during, left, times) = (During::Stands, LeftHand::OnTheWeapon, HandTimes::default());
-    [Played::Once(part(once, 1_500)), sits].map(|played| Motion { during, left, times, played })
+    [Played::Once(part(once, 1_500)), sits].map(|played| Motion { played, ..Motion::default() })
 }
 
 /// The ticks of a run. It panics at a line that is none: the runs are the crate's own.

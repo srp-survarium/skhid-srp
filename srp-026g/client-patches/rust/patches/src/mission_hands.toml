@@ -1,0 +1,22 @@
+# Patch 626: a mission's man whose gun is not to be seen, and the small thing in his hand (mission_hands.rs;
+# docs/notes/client_patch.md). The gun is taken from the scene by artefact_carry's hook and his bones are read by the
+# ragdoll's: the logic is here, what is said of each man is the crate mission-rule's.
+name = "mission_hands"
+patch = 626
+
+# a model's query: it is kept
+[[hook]]
+site = "resources.query_done"
+handler = "on_loaded"
+
+# every frame after the simulation's move
+[[hook]]
+site = "game_world.after_move"
+handler = "on_frame"
+order = 21
+
+# the match's scene is left
+[[hook]]
+site = "game_world.deactivate"
+handler = "on_deactivate"
+order = 14

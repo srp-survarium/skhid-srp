@@ -573,7 +573,7 @@ impl Game {
 
     fn do_due(&mut self, story: &mut Story, due: Due, now: Instant) {
         // The match puts back nothing yet: a mission that asks for it is refused (missions/unmet.rs).
-        let Due { deeds, released, pressed, called_off, told, voices, spoken, plans, words, gestures, noted, end, handled, turned, checkpoint, restart: _, camera, protected, put_out } =
+        let Due { deeds, released, pressed, called_off, told, voices, spoken, plans, words, gestures, noted, end, handled, turned, working, checkpoint, restart: _, camera, protected, put_out } =
             due;
         for note in noted {
             log::info!("Match {:#x}: the story: {note}", self.id);
@@ -589,6 +589,9 @@ impl Game {
         words.iter().for_each(|told| self.tell_a_friend(told, at));
         handled.iter().for_each(|handled| self.handle_the_thing(handled, now));
         turned.iter().for_each(|(door, word)| self.tell_door(door, *word, now));
+        if let Some(working) = working {
+            self.players_work(&working, now);
+        }
         let parts = story.parts();
         for (name, gesture) in &gestures {
             self.has_him_make(meant_man(&story.mission.cast, &parts, name), gesture, now);

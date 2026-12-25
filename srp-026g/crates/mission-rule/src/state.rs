@@ -58,6 +58,10 @@ pub struct State {
     pub(crate) players_from: PointRow,
     /// What players have done to the men on their own side ([`State::hurt_own`]).
     pub(crate) friendly: Friendly,
+    /// Of each place, the last that it was told of the work of its hands.
+    pub(crate) jobs: [Option<Told>; PLACES as usize],
+    /// Whose gun is not to be seen.
+    pub(crate) stowed: [bool; PLACES as usize],
 }
 
 /// How far the mission has come.
@@ -206,6 +210,8 @@ impl State {
         restarts: 0,
         players_from: PointRow::FIRST,
         friendly: [[Pain { struck: 0, burst: 0 }; RANKED_PLAYERS]; PLACES as usize],
+        jobs: [None; PLACES as usize],
+        stowed: [false; PLACES as usize],
     };
 
     /// `lane`'s value played at its tick `now`: the one transition, total over the values.
@@ -277,18 +283,13 @@ impl State {
                 if body.calm.is_none() {
                     return Err(Fault::NotCalm);
                 }
-                let is_played = |told| plays(tables, told, now, 0).is_some();
-                body.told = match (motion, body.told) {
-                    // what is still played goes on, so a command that comes again changes nothing
-                    (Some(row), Some(told @ Told::Plays { motion, .. })) if row == motion && is_played(told) => Some(told),
-                    (Some(row), _) => {
-                        tables.motion(row).ok_or(Fault::NoMotion)?;
-                        Some(Told::Plays { motion: row, since: now })
-                    }
-                    (None, Some(Told::Plays { motion, .. })) => Some(Told::Ends { motion, since: now }),
-                    (None, told) => told,
-                };
+                body.told = told_next(body.told, motion, tables, now)?;
             }
+            Command::Job { place, motion } => {
+                let at = usize::from(place.get());
+                self.jobs[at] = told_next(self.jobs[at], motion, tables, now)?;
+            }
+            Command::Stow { place, stowed } => self.stowed[usize::from(place.get())] = stowed,
             Command::BeginSound(sound) => {
                 if self.stroke(tables, sound, now).is_none() {
                     self.sounds[usize::from(sound.get())] = Some(now);
@@ -337,9 +338,10 @@ impl State {
             Command::Motion { place, motion } => match (self.body(place), motion) {
                 (None, motion) => motion.is_none(),
                 (Some(body), _) if body.held && body.stage == Stage::Begun => true,
-                (Some(body), Some(row)) => matches!(body.told, Some(Told::Plays { motion, .. }) if motion == row),
-                (Some(body), None) => !matches!(body.told, Some(Told::Plays { .. })),
+                (Some(body), motion) => has_told(body.told, motion),
             },
+            Command::Job { place, motion } => has_told(self.jobs[usize::from(place.get())], motion),
+            Command::Stow { place, stowed } => self.stowed(place) == stowed,
             Command::BeginSound(sound) => self.sound(sound).is_some(),
             Command::EndSound(sound) => self.sound(sound).is_none(),
             Command::Turn { row, turned } => self.turned(row) == turned,
@@ -361,6 +363,7 @@ impl State {
     /// rule.
     pub fn died(&mut self, place: Place) {
         self.thing.leaves(place);
+        self.jobs[usize::from(place.get())] = None;
         self.falls_silent(place);
         if let Some(body) = &mut self.bodies[usize::from(place.get())] {
             body.held = true;
@@ -428,6 +431,27 @@ impl State {
     pub fn motion(&self, tables: &Tables, place: Place, now: u32, ahead: u32) -> Option<Playing> {
         let body = self.body(place).filter(|body| body.calm.is_some() && !body.held)?;
         plays(tables, body.told?, now, ahead)
+    }
+
+    /// What the man at `place`, a player too, plays of the work of his hands at `now`: one who is in the match and stands.
+    pub fn job(&self, tables: &Tables, place: Place, now: u32) -> Option<Playing> {
+        let is_able = !self.held(place) && !self.lies(place);
+        plays(tables, self.jobs[usize::from(place.get())].filter(|_| is_able)?, now, 0)
+    }
+
+    /// Since when the man at `place` is at what [`job`](Self::job) or else [`motion`](Self::motion) play. None once he
+    /// has been told to end it: it has long taken him over.
+    pub fn began(&self, place: Place) -> Option<u32> {
+        let told = self.jobs[usize::from(place.get())].or_else(|| self.body(place)?.told);
+        match told? {
+            Told::Plays { since, .. } => Some(since),
+            Told::Ends { .. } => None,
+        }
+    }
+
+    /// Whether the man at `place` has no gun to be seen.
+    pub fn stowed(&self, place: Place) -> bool {
+        self.stowed[usize::from(place.get())]
     }
 
     /// The motion that the body at `place` was told last, whether it is over or not.
@@ -526,6 +550,28 @@ impl State {
     /// The commands done on `lane`, modulo 256.
     pub fn commands_done(&self, lane: Place) -> u8 {
         self.lanes[usize::from(lane.get())].done
+    }
+}
+
+/// What a man is told after `told` by a command for `motion`, or for none.
+fn told_next(told: Option<Told>, motion: Option<MotionRow>, tables: &Tables, now: u32) -> Result<Option<Told>, Fault> {
+    Ok(match (motion, told) {
+        // what is still played goes on, so a command that comes again changes nothing
+        (Some(row), Some(told @ Told::Plays { motion, .. })) if row == motion && plays(tables, told, now, 0).is_some() => Some(told),
+        (Some(row), _) => {
+            tables.motion(row).ok_or(Fault::NoMotion)?;
+            Some(Told::Plays { motion: row, since: now })
+        }
+        (None, Some(Told::Plays { motion, .. })) => Some(Told::Ends { motion, since: now }),
+        (None, told) => told,
+    })
+}
+
+/// Whether what a man was told is what a command for `motion`, or for none, tells him.
+fn has_told(told: Option<Told>, motion: Option<MotionRow>) -> bool {
+    match motion {
+        Some(row) => matches!(told, Some(Told::Plays { motion, .. }) if motion == row),
+        None => !matches!(told, Some(Told::Plays { .. })),
     }
 }
 

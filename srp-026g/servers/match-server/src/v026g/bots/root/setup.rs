@@ -6,6 +6,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use mapdata::Vec3;
+use mission_rule::MotionRow;
 
 use survarium::v026g::arms_race::Ladder;
 use survarium::v026g::loadouts::BotTier;
@@ -552,6 +553,15 @@ impl Bots {
         match (&bot.playing.running, &bot.playing.duty) {
             (Some(Running::Carry(state)), Some(Duty::Carry(carry))) => state.has_done_it(carry, now),
             _ => false,
+        }
+    }
+
+    /// The row of the motion that the hands of the bot at `place` are in at `now`, as it takes the thing or puts it down.
+    pub(crate) fn hands_move(&self, place: Place, now: u32) -> Option<MotionRow> {
+        let bot = self.bots.get(place).and_then(Option::as_ref).filter(|_| self.tracker.is_alive(place))?;
+        match &bot.playing.running {
+            Some(Running::Carry(state)) => state.moves_at(now),
+            _ => None,
         }
     }
 

@@ -69,6 +69,7 @@ pub struct Hands<'t> {
     weapon: raw::Weapon,
     records: Records<'t>,
     time: GameTime,
+    place: Option<Place>,
 }
 
 impl<'t> Hands<'t> {
@@ -86,13 +87,19 @@ impl<'t> Hands<'t> {
             if read(weapon.hands_object_vtable()) != raw::image::FINGER_CORRECTION_VTABLE {
                 return None;
             }
-            Some(Hands { weapon, records: Records::of(ctx.thread(), weapon), time: GameTime(read(player.time())) })
+            let (records, time, place) = (Records::of(ctx.thread(), weapon), GameTime(read(player.time())), Place::new(read(player.place())));
+            Some(Hands { weapon, records, time, place })
         }
     }
 
     /// Whether this is a whole tick of the world, not a frame drawn between two of them.
     pub fn at_a_whole_tick(&self) -> bool {
         self.time.tick().start() == self.time
+    }
+
+    /// Whose hands they are, and his time.
+    pub fn holder(&self) -> Option<(Place, GameTime)> {
+        self.place.map(|place| (place, self.time))
     }
 
     pub fn weapon(&self) -> WeaponId {
@@ -160,6 +167,18 @@ impl<'t> Hands<'t> {
         }
     }
 
+    /// The right one and its fingers go back to where each was before a motion had them, if that was a motion's.
+    pub fn right_goes_back(&self, from_a_motion: impl Fn() -> bool) {
+        if self.is_free(RIGHT) && from_a_motion() {
+            self.goes_back(RIGHT);
+        }
+    }
+
+    fn is_free(&self, hand: u32) -> bool {
+        // SAFETY: the live weapon's own record of one of its two hands.
+        unsafe { read(self.weapon.hand_ik().at(hand as usize).target()) == Goes::Free.target() }
+    }
+
     /// Both hands and their fingers go where the clip has them, from wherever on the gun they are.
     pub fn both_go_free(&self) {
         let free = |at: u32, place: u32| (at != place).then_some(place);
@@ -170,19 +189,24 @@ impl<'t> Hands<'t> {
 
     /// Both go back from where the clip has them to where each was before: the weapon keeps that of each.
     pub fn both_go_back(&self) {
-        let back = |at: u32, free: u32, before: u32| (at == free && before != free).then_some(before);
         for hand in [LEFT, RIGHT] {
-            // SAFETY: the live weapon's own records of one of its two hands.
-            let (of_hand, of_fingers) = unsafe {
-                let solver = self.weapon.hand_ik().at(hand as usize);
-                (read(solver.previous()), read(self.weapon.hand_fingers().at(hand as usize).previous()))
-            };
-            self.sends(
-                hand,
-                |at| back(at, Goes::Free.target(), of_hand),
-                |at| back(at, Goes::Free.fingers(), of_fingers),
-            );
+            self.goes_back(hand);
         }
+    }
+
+    /// One hand and its fingers go back to where each was before it went free: the weapon keeps that of each.
+    fn goes_back(&self, hand: u32) {
+        let back = |at: u32, free: u32, before: u32| (at == free && before != free).then_some(before);
+        // SAFETY: the live weapon's own records of one of its two hands.
+        let (of_hand, of_fingers) = unsafe {
+            let solver = self.weapon.hand_ik().at(hand as usize);
+            (read(solver.previous()), read(self.weapon.hand_fingers().at(hand as usize).previous()))
+        };
+        self.sends(
+            hand,
+            |at| back(at, Goes::Free.target(), of_hand),
+            |at| back(at, Goes::Free.fingers(), of_fingers),
+        );
     }
 
     /// Sends one hand, and its fingers, off: each to what is said of it by the number of the place it is at.

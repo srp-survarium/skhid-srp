@@ -12,7 +12,7 @@ use mission_rule::{ClipSlot, ClipSlots, Place};
 use super::context::Context;
 use super::hook::Thread;
 use super::types::GameTime;
-use super::world::read;
+use super::world::{Player, read};
 use crate::raw;
 
 /// The calm clips in the order they are looked for: those that belong to what he does come first.
@@ -155,6 +155,22 @@ unsafe fn plays(player: raw::Player, doing: Doing, lists: Lists<'_>, motion: Opt
             return Plays::Plain;
         }
         if staying().any(|(_, node, _)| read(node.time_group()) == GAIT) { Plays::Walking } else { Plays::Other }
+    }
+}
+
+impl Motions<'_> {
+    /// Whether `player`'s tree has a motion's clip that is not on its way out.
+    pub fn is_played_by(&self, player: &Player<'_>) -> bool {
+        // SAFETY: the live player's tree, as in `plays`, on a thread that reads it for his hooks.
+        unsafe {
+            let tree = player.this.animation_tree();
+            let Some((tree, animations)) = tree.and_then(|tree| Some((tree, tree.animations()?))) else { return false };
+            (0..read(tree.animation_count()) as usize).any(|at| {
+                let animation = animations.at(at);
+                let clip = animation.node().and_then(|node| node.intervals()?.at(read(animation.interval()) as usize).clip());
+                read(animation.weight_event()) & ENDS == 0 && clip.is_some_and(|clip| self.slot_of(clip.address()).is_some())
+            })
+        }
     }
 }
 

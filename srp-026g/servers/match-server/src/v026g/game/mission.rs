@@ -41,7 +41,7 @@ use crate::v026g::beyond::Beyond;
 use crate::v026g::bots::{Bots, Carry, CarryWay, Does, Duty, Ground, Job, Means, Post, Remembered, Strike, Told};
 use crate::v026g::bots::view::{MatchView, ThingStrike};
 use crate::v026g::missions::ambush::Ambushes;
-use crate::v026g::missions::{LyingThings, opening, pose_row};
+use crate::v026g::missions::{LyingThings, opening, pose_row, work_row};
 use mission_run::carried::Things;
 use mission_run::doors::DoorNow;
 use crate::v026g::missions::story_clock::{StoryClock, StoryTime};
@@ -86,6 +86,8 @@ pub(super) struct People {
     /// The thing that is carried, if the mission has one.
     thing: Option<CarriedThing>,
     doors: Doors,
+    /// The work of whose hands the games were told of last, by place.
+    at_work: BTreeMap<usize, MotionRow>,
     /// For a man who is to come to it in a player's steps.
     in_steps: InSteps,
     men: MenInPlaces,
@@ -314,6 +316,7 @@ impl People {
             traps_then: None,
             thing: CarriedThing::of(&mission),
             doors: Doors::of(&mission, tables.clone()),
+            at_work: BTreeMap::new(),
             shown: ShownTargets::of(&mission, tables),
             in_steps: InSteps::of(&mission),
             standing,
@@ -1503,6 +1506,35 @@ impl Game {
         }
     }
 
+    /// Has the hands of whoever is at `place` in the motion of this row from now on, or in none. The games are told when it
+    /// changes.
+    fn keep_at_work(&mut self, people: &mut People, place: usize, motion: Option<MotionRow>, now: Instant) {
+        if people.at_work.get(&place).copied() == motion {
+            return;
+        }
+        match motion {
+            Some(row) => people.at_work.insert(place, row),
+            None => people.at_work.remove(&place),
+        };
+        self.command(people, Command::Job { place: named(place), motion }, now);
+    }
+
+    /// The players who hold the key at a use with a motion, each with the work's name; all of them.
+    pub(super) fn players_work(&mut self, working: &[(usize, Name)], now: Instant) {
+        self.with_people(|game, people| {
+            let mission = people.mission.clone();
+            let ended = people.at_work.keys().copied().filter(|&place| {
+                people.men.man_at(place).is_none() && working.iter().all(|&(of, _)| of != place)
+            });
+            for place in ended.collect::<Vec<_>>() {
+                game.keep_at_work(people, place, None, now);
+            }
+            for (place, work) in working {
+                game.keep_at_work(people, *place, work_row(&mission.shared.motions, work.as_str()), now);
+            }
+        });
+    }
+
     /// Gives the mission's thing to the man who has been at it long enough, and takes it from him who has, where it is to
     /// be; and has whoever carries go by where it is now.
     pub(super) fn carry_things(&mut self, now: Instant) {
@@ -1523,8 +1555,16 @@ impl Game {
             let Some(walkers) = game.walkers.as_mut() else {
                 return;
             };
+            let moving: Vec<_> = carriers.iter().map(|(_, place, _)| (*place, walkers.bots.hands_move(*place, time))).collect();
             let lost: Vec<_> = carriers.iter().filter(|(_, place, _)| walkers.bots.has_lost_his_way(*place)).collect();
             let done: Vec<_> = carriers.iter().filter(|(_, place, _)| walkers.bots.has_done_with_the_thing(*place, time)).collect();
+            // A man who is told something else than to carry is in no motion of the thing any more.
+            let dropped = people.at_work.keys().copied().filter(|&place| {
+                people.men.man_at(place).is_some() && moving.iter().all(|&(of, _)| of != place)
+            });
+            for (place, motion) in dropped.collect::<Vec<_>>().into_iter().map(|place| (place, None)).chain(moving) {
+                game.keep_at_work(people, place, motion, now);
+            }
             for (_, place, to) in done {
                 let to = to.as_ref().and_then(|to| Some((row_at(&mission, to)?, mission.map.points[to].position)));
                 if let Some(command) = people.thing.as_mut().and_then(|thing| thing.done_by(*place, to)) {

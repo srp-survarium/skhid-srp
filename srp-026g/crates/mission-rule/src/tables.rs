@@ -818,7 +818,7 @@ mod tests {
     use super::*;
     use core::num::NonZeroU16;
 
-    use crate::motions::{ClipSlot, During, HandTimes, LeftHand, Part, Played};
+    use crate::motions::{ClipSlot, During, HandThing, HandTimes, LeftHand, Part, Played, RowGun};
     use crate::shots::{Beside, Eye, Height, Lens, Look, Way};
 
     fn point(x: f32, yaw: f32) -> Point {
@@ -953,14 +953,10 @@ mod tests {
             left: LeftHand::Free,
             times: HandTimes { leaves: 700, back: NonZeroU16::new(60_000) },
             played: Played::Held { into, held: ClipSlot::new(2).unwrap(), out },
+            ..Motion::default()
         };
         [
-            Motion {
-                during: During::Stands,
-                left: LeftHand::OnTheWeapon,
-                times: HandTimes::default(),
-                played: Played::Once(part(0, 1_500)),
-            },
+            Motion { played: Played::Once(part(0, 1_500)), left: LeftHand::Free, gun: RowGun::Away, thing: Some(HandThing::Bottle), ..Motion::default() },
             held(During::Crouches, Some(part(1, 1_000)), Some(part(215, 800))),
             held(During::Walks, None, None),
         ]

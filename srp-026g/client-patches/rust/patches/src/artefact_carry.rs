@@ -146,7 +146,7 @@ fn death_hands(player: &Player<'_>, thread: &Thread) -> Option<Hands> {
 /// Whether a dead player's gun was in its hands when it died: the ragdoll
 /// drops a gun only then (a carrier's hands held the artefact).
 pub fn gun_in_hands_at_death(player: &Player<'_>, thread: &Thread) -> bool {
-    death_hands(player, thread) != Some(Hands::Artefact)
+    death_hands(player, thread) != Some(Hands::Artefact) && !crate::mission_hands::hides_gun(thread, player)
 }
 pub fn on_ground_save(ctx: &mut Context<'_>) -> Flow<NoExit> {
     crate::vostok::carry_ground::save(ctx); Flow::Continue
@@ -404,10 +404,12 @@ pub fn on_bones(ctx: &mut Context<'_>) -> Flow<NoExit> {
 
 pub fn on_weapon(ctx: &mut Context<'_>) -> Flow<crate::vostok::ArtefactCarryOnWeaponExit> {
     let Some(player) = native::player(ctx, native::PlayerSite::Weapon) else { return Flow::Continue };
+    // A mission's man may have no gun to be seen (patch 626).
+    let put_away = crate::mission_hands::hides_gun(ctx.thread(), &player);
     // A dead body's weapon is drawn natively (its optics update their
     // models): its models go back here before it, unless it died carrying,
     // when they stay out and the native draw is skipped, as while alive.
-    let hide = if player.alive() {
+    let hide = put_away || if player.alive() {
         machine(&player, ctx).presentation(player.carry_time()).hide_weapon
     } else {
         // Patch 85: a taken drop's gun, and a borrowed gun, are hidden too.

@@ -97,7 +97,7 @@ pub enum During {
     Crouches,
 }
 
-/// Where a man's left hand is under his motion. His right one always has his weapon.
+/// Where a man's left hand is under his motion.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum LeftHand {
     #[default]
@@ -114,6 +114,54 @@ pub struct HandTimes {
     /// It is on the weapon again this many ms into the motion's last clip. None: a standing man's is there when that
     /// clip gives way; a crouched man's is left to the game's own pick, which takes him then.
     pub back: Option<NonZeroU16>,
+}
+
+/// Where a man's gun is under his motion.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum RowGun {
+    /// In his right hand, as ever.
+    #[default]
+    Held,
+    /// Not to be seen: both his hands are where the clip has them.
+    Away,
+}
+
+/// A small thing in a man's right hand.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HandThing {
+    Cigarette,
+    Bottle,
+    Sheet,
+    Map,
+    Rope,
+}
+
+impl HandThing {
+    pub const ALL: [HandThing; 5] = [HandThing::Cigarette, HandThing::Bottle, HandThing::Sheet, HandThing::Map, HandThing::Rope];
+
+    /// Its word in the list of the motions' clips.
+    pub const fn word(self) -> &'static str {
+        match self {
+            HandThing::Cigarette => "cigarette",
+            HandThing::Bottle => "bottle",
+            HandThing::Sheet => "sheet",
+            HandThing::Map => "map",
+            HandThing::Rope => "rope",
+        }
+    }
+
+    /// The number of a thing or of none, 0, in a row's byte.
+    fn number(thing: Option<HandThing>) -> u8 {
+        thing.map_or(0, |thing| thing as u8 + 1)
+    }
+
+    /// None for a number that no thing has.
+    fn of_number(number: u8) -> Option<Option<HandThing>> {
+        match number.checked_sub(1) {
+            None => Some(None),
+            Some(at) => HandThing::ALL.get(usize::from(at)).copied().map(Some),
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -135,6 +183,8 @@ pub struct Motion {
     pub left: LeftHand,
     /// Of a free hand only.
     pub times: HandTimes,
+    pub gun: RowGun,
+    pub thing: Option<HandThing>,
     pub played: Played,
 }
 
@@ -144,6 +194,8 @@ pub struct Playing {
     pub during: During,
     /// Where his left hand is to be now ([`HandTimes`]).
     pub left: LeftHand,
+    pub gun: RowGun,
+    pub thing: Option<HandThing>,
     pub clip: ClipSlot,
     /// The world's ms at which this clip began.
     pub since: u32,
@@ -186,7 +238,12 @@ impl During {
 
 /// In the first byte of a row, above what he does under it.
 const HELD: u8 = 4;
+/// Where his hands and his gun are, a number in the two bits of these; the fourth number is free for another state.
+const HANDS: u8 = 8 | 16;
 const LEFT_FREE: u8 = 8;
+const GUN_AWAY: u8 = 16;
+/// The thing's number is in the bits above these.
+const THING: u32 = 5;
 /// In the place of a clip: he has no such part.
 const NO_CLIP: u8 = 0xFF;
 
@@ -202,12 +259,16 @@ impl Motion {
             Played::Held { into, held, out } => (HELD, held, encode_part(into), encode_part(out)),
         };
         let ([into, a, b], [out, c, d]) = (first, last);
-        let left = match self.left {
-            LeftHand::OnTheWeapon => 0,
-            LeftHand::Free => LEFT_FREE,
+
+        // A gun that is away has no hand on it.
+        let hands = match (self.gun, self.left) {
+            (RowGun::Held, LeftHand::OnTheWeapon) => 0,
+            (RowGun::Held, LeftHand::Free) => LEFT_FREE,
+            (RowGun::Away, _) => GUN_AWAY,
         };
         let ([e, f], [g, h]) = (self.times.leaves.to_le_bytes(), self.times.back.map_or(0, NonZeroU16::get).to_le_bytes());
-        [self.during.number() | held | left, main.0, into, a, b, out, c, d, e, f, g, h]
+        let thing = HandThing::number(self.thing) << THING;
+        [self.during.number() | held | hands | thing, main.0, into, a, b, out, c, d, e, f, g, h]
     }
 
     /// None for bytes that no row writes.
@@ -219,10 +280,18 @@ impl Motion {
             (into == NO_CLIP && decode_part([out, c, d])?.is_none()).then_some(())?;
             Played::Once(Part { clip, ms: u16::from_le_bytes([a, b]) })
         };
-        let left = if what & LEFT_FREE != 0 { LeftHand::Free } else { LeftHand::OnTheWeapon };
+        let (gun, left) = match what & HANDS {
+            0 => (RowGun::Held, LeftHand::OnTheWeapon),
+            LEFT_FREE => (RowGun::Held, LeftHand::Free),
+            GUN_AWAY => (RowGun::Away, LeftHand::Free),
+            _ => return None,
+        };
         let times = HandTimes { leaves: u16::from_le_bytes([e, f]), back: NonZeroU16::new(u16::from_le_bytes([g, h])) };
-        (left == LeftHand::Free || times == HandTimes::default()).then_some(())?;
-        Some(Motion { during: During::of(what & !(HELD | LEFT_FREE))?, left, times, played })
+        // only a hand that goes back to a weapon that it can see has times
+        ((left == LeftHand::Free && gun == RowGun::Held) || times == HandTimes::default()).then_some(())?;
+        let thing = HandThing::of_number(what >> THING)?;
+        let during = During::of(what & ((1 << THING) - 1) & !(HELD | HANDS))?;
+        Some(Motion { during, left, gun, thing, times, played })
     }
 
     /// All that he can play of it.
@@ -239,17 +308,18 @@ impl Motion {
     /// The clip is the one for `ahead` ms later, for whoever has to pick it that long before it is seen; the left hand
     /// is where it is to be at `now`.
     pub(crate) fn playing(self, told: Told, now: u32, ahead: u32) -> Option<Playing> {
-        let during = self.during;
+        let Motion { during, gun, thing, .. } = self;
         let then = now.saturating_add(ahead);
         let left = self.hand(told, now, ahead);
+        let playing = |clip, since| Playing { during, left, gun, thing, clip, since };
         let part = |Part { clip, ms }: Part, since: u32| {
-            (then.checked_sub(since)? < u32::from(ms)).then_some(Playing { during, left, clip, since })
+            (then.checked_sub(since)? < u32::from(ms)).then_some(playing(clip, since))
         };
         match (told, self.played) {
             (Told::Plays { since, .. }, Played::Once(once)) => part(once, since),
             (Told::Plays { since, .. }, Played::Held { into, held, .. }) => {
                 let held_from = since.saturating_add(into.map_or(0, |into| u32::from(into.ms)));
-                into.and_then(|into| part(into, since)).or(Some(Playing { during, left, clip: held, since: held_from }))
+                into.and_then(|into| part(into, since)).or(Some(playing(held, held_from)))
             }
             (Told::Ends { since, .. }, Played::Held { out, .. }) => part(out?, since),
             (Told::Ends { .. }, Played::Once(_)) => None,
@@ -261,6 +331,10 @@ impl Motion {
     fn hand(self, told: Told, now: u32, ahead: u32) -> LeftHand {
         if self.left == LeftHand::OnTheWeapon {
             return LeftHand::OnTheWeapon;
+        }
+        // A gun that is away is nothing to reach for.
+        if self.gun == RowGun::Away {
+            return LeftHand::Free;
         }
         // whether this is the way off the weapon, and the clip that the motion is over with, if this is it
         let (since, leaving, last) = match (told, self.played) {

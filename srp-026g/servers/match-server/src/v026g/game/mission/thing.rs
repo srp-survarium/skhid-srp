@@ -6,12 +6,13 @@
 use mapdata::Vec3;
 use mission::Drawn;
 use mission::Name;
+use mission::motions::{PUT_HIGH_ACT, PUT_LOW_ACT, TAKE_HIGH_ACT, TAKE_LOW_ACT};
 use mission::map::Position;
 use mission_rule::{Command, Moved, Place, PointRow, State, ThingTo};
 
-use crate::v026g::bots::{Carry, CarryTask, CarryWay};
+use crate::v026g::bots::{Carry, CarryTask, CarryWay, HandMove};
 use mission_run::carried::ThingAt;
-use crate::v026g::missions::{MenInPlaces, row_at};
+use crate::v026g::missions::{MenInPlaces, hand_move, row_at};
 use mission_run::watch::{Handled, Handling};
 
 /// Where it lies no further from where it lay, it lies there still, metres.
@@ -48,6 +49,9 @@ pub(super) struct CarriedThing {
     is: ThingAt,
     /// How long it takes to take it up, and to put it down, seconds.
     takes_s: f32,
+    /// How a man moves as he takes it, at a low place and at a high one, and as he puts it down.
+    takes: [Option<HandMove>; 2],
+    puts: [Option<HandMove>; 2],
     /// Where a player who carries it puts it down for good.
     delivery: Option<(PointRow, Position)>,
     /// Whoever carries it may strike with it.
@@ -66,7 +70,10 @@ impl CarriedThing {
         let (name, carried) = mission.carried.iter().next()?;
         let at = carried.at.first()?;
         let row = row_at(mission, at)?;
+        let moves = |acts: [&str; 2]| acts.map(|act| hand_move(&mission.shared.motions, act));
         Some(CarriedThing {
+            takes: moves([TAKE_LOW_ACT, TAKE_HIGH_ACT]),
+            puts: moves([PUT_LOW_ACT, PUT_HIGH_ACT]),
             name: name.clone(),
             starts: (row, mission.map.points[at].position),
             moved: None,
@@ -207,9 +214,12 @@ impl CarriedThing {
             }
             ThingAt::Hands(_) | ThingAt::Delivered { .. } => CarryTask::Stays,
         };
+        let [low, high] = if matches!(task, CarryTask::Bring { .. }) { self.puts } else { self.takes };
         Some(Carry {
             task,
             takes_s: self.takes_s,
+            low,
+            high,
         })
     }
 

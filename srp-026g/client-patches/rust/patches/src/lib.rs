@@ -165,6 +165,7 @@ pub mod mission_blasts;
 pub mod mission_sounds;
 // patch 619: the things of a mission that the world shows in one of two states
 pub mod mission_scenery;
+pub mod mission_hands;
 // patch 620: bullets and grenades hurt a mission's things
 pub mod mission_hits;
 // patch 616: the camera of a mission's short scenes

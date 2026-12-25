@@ -7630,6 +7630,13 @@ destroyed it turns the row, and every game shows the broken model (patch 619).
 - The game's record of damage (`received_damage`) is added for an attacker of another team only (0x2DA0C6..0x2DA10A), so nothing in a world said what a player did to a friend of the story. At `weapon_stats.hit` (every hit that took health, after that record's add) the patch adds the pain of a hit by a player on a body of his own team to the mission rule's state: by body and player, what struck (a bullet, the gun's stock) apart from what burst (no bullet: a grenade, a trap), in ten-thousandths of a pool. The sums are never begun at zero, not by a restart either.
 - Not run in a game.
 
+### 3.178 The gun out of the picture, a thing in the hand, the work of the hands (patch 626, mission_hands)
+
+- **Said by the rule.** A row of the table of motions says whether the gun is out of the picture while its clip plays and which small thing is in the right hand (`mission_rule::Motion`). `Command::Job` has any man, a player too, calm or not, play a row: patch 606 picks its clip before anything of the calm walk. `Command::Stow` puts a man's gun away until it is given back.
+- **The gun** leaves the scene by patch 36's hiding (`carry.weapon`), and a dead man whose gun is away drops none. Under a motion it goes once the clip has had 300 ms to take him over, and comes back as the clip's blend out begins. Both hands leave it as a fallen player's do (patch 608), and go back to where each was.
+- **The thing** is a model at the bone RightHand, from the bones of each frame that is drawn (patch 85's `on_bones`); a man who is not drawn holds nothing after three frames.
+- **Not seen in a game:** where each thing lies in the palm (`PALM` and the grip points are reckoned from the models), the player's own hands in first person, and whether the clip goes on after the carried thing has changed hands at its grip.
+
 ### 3.177 The recorded lines of a mission's men (patch 625)
 
 PROVEN in the code, the crate's tests and `check_mission_sounds_026g.py`. Not heard in a game.

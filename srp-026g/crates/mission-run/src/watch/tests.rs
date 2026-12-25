@@ -65,10 +65,8 @@ struct Watched {
     threatened_men: BTreeSet<Name>,
 }
 
-impl Watched {
-    /// The present stage waits for every use that these tests make.
-    fn new() -> Watched {
-        Watched::waiting_for("
+/// The rules of the stage that [`Watched::new`] begins in.
+const RING: &str = "
     on use=bridge again=0 prompt=\"Ring\" {
         add rung 1
     }
@@ -83,7 +81,12 @@ impl Watched {
     }
     on enter=bank if=\"rung == 9\" {
         goto rest
-    }")
+    }";
+
+impl Watched {
+    /// The present stage waits for every use that these tests make.
+    fn new() -> Watched {
+        Watched::waiting_for(RING)
     }
 
     /// The story begins in a stage with these rules.
@@ -778,4 +781,18 @@ fn a_player_takes_the_thing_up_where_it_lies_and_puts_it_down_where_it_is_for() 
     // Once it stands there for good it is nobody's to take.
     watched.things = [(name("box"), ThingAt::Delivered { at: BRIDGE, by: 0 })].into();
     assert_eq!(holds(&mut watched, &at_the_bridge, 30_000), []);
+}
+
+#[test]
+fn a_use_with_a_motion_has_its_player_at_work_while_he_holds_it_and_a_hit_ends_that() {
+    let mut watched = Watched::waiting_for(&format!("{RING}\n    on use=tree hold=2 motion=untie {{\n        add rung 1\n    }}"));
+    let working = |watched: &mut Watched, millis, health: f64| {
+        let player = Player { health, presses: since(1000).to_vec(), ..player(4.5, TREE) };
+        let seen = watched.with_sight(millis, &[(0, player)], |watch, play, sight| watch.look(sight, &play.run, &play.world));
+        seen.working.into_iter().map(|(place, work)| (place, work.to_string())).collect::<Vec<_>>()
+    };
+    let at_it = vec![(0, "untie".to_owned())];
+    assert_eq!(working(&mut watched, 1000, 100.0), at_it);
+    assert_eq!(working(&mut watched, 2000, 100.0), at_it);
+    assert_eq!(working(&mut watched, 2500, 90.0), [], "he is hit, and the key has to be pressed anew");
 }

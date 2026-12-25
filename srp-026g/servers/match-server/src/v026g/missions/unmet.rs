@@ -365,7 +365,6 @@ pub(super) fn without_effect(mission: &Mission) -> Vec<&'static str> {
         (has_unrecorded_lines(mission), "a voice or a kind of take that nobody has recorded"),
         (talks_of_a_fight(mission), "the talks' `on-fight`"),
         (!mission.scenes.is_empty(), "the scenes' `on-fight`, `on-away`, `on-dead` and `heard=near`"),
-        (moves_at_a_use(mission), "the `motion=` of a use: its player keeps his gun and his body plays nothing"),
     ];
     let said = said.into_iter().filter(|(is_said, _)| *is_said);
     said.map(|(_, what)| what).collect()
@@ -396,14 +395,6 @@ impl fmt::Display for Layer {
             Layer::Track(name) => write!(f, "track '{name}'"),
         }
     }
-}
-
-/// Whether a use has its player make a motion: no motion is made for a player's body.
-fn moves_at_a_use(mission: &Mission) -> bool {
-    let chapters = mission.chapters.values().flat_map(|chapter| &chapter.rules);
-    let stages = mission.stages.values().flat_map(|stage| &stage.rules);
-    let tracks = mission.tracks.values().flat_map(|track| &track.rules);
-    chapters.chain(stages).chain(tracks).any(|rule| rule.motion.is_some())
 }
 
 impl fmt::Display for Unmet {
