@@ -724,6 +724,8 @@ pub(super) struct BotFacts<'a> {
     pub(super) last_ran: &'a [(PlayKind, u32)],
     /// The duty it was given, if it keeps it now.
     pub(super) duty: Option<&'a duty::Duty>,
+    /// Nothing worries him: a man whose post has a pose takes it.
+    pub(super) at_peace: bool,
     /// When it was last hit, by the worlds.
     pub(super) hit_ms: Option<u32>,
     /// What it has stopped its duty for, if anything.

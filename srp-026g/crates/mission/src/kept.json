@@ -1,6 +1,6 @@
 {
-  "form": 36,
-  "hash": "7ec45c4bdd4781ff5b36df63dd339cd475ed59de64207d3e942819ff8d764e3a",
+  "form": 37,
+  "hash": "4735e863b13f5e10531f012648c7ca2a6e35ae095ddbf4b15d2ab779376810e5",
   "mission": {
     "sources": "8a4390483913db5cca4fa23d4e34ffde7b4118f12dea1f71b3457fea36e4a7a3",
     "head": {
@@ -1283,7 +1283,10 @@
                       "Character": "baker"
                     },
                     "order": {
-                      "Stay": "meeting"
+                      "Stay": {
+                        "at": "meeting",
+                        "pose": null
+                      }
                     }
                   }
                 }
@@ -1585,7 +1588,10 @@
                     "entry_wait": 20.0,
                     "wait_at_most": 30.0,
                     "order": {
-                      "Stay": "bridge"
+                      "Stay": {
+                        "at": "bridge",
+                        "pose": null
+                      }
                     },
                     "count": 4,
                     "per_player": 1.0

@@ -173,7 +173,7 @@ fn in_task_order(mission: &Mission, order: &Order) -> Option<&'static str> {
     match order {
         Order::Man(_) | Order::CallHelp { .. } => None,
         Order::Hold(_) | Order::Attack(_) => in_order(mission, order),
-        Order::Stay(_) => Some("stay"),
+        Order::Stay { .. } => Some("stay"),
         Order::Follow { .. } => Some("follow"),
         Order::Walk { .. } => Some("walk"),
         Order::Wreck { .. } => Some("wreck"),
@@ -294,14 +294,13 @@ fn in_step(mission: &Mission, step: &Step) -> Option<&'static str> {
     }
 }
 
-/// A man goes with the players or before them, and with nobody else yet.
+/// A man walks by himself, or goes with the players or before them, and with nobody else yet.
 fn in_order(mission: &Mission, order: &Order) -> Option<&'static str> {
     match order {
-        Order::Stay(_) | Order::Carry { .. } | Order::Follow { who: Who::Humans, .. } => None,
+        Order::Stay { .. } | Order::Carry { .. } | Order::Follow { who: Who::Humans, .. } => None,
         Order::Follow { who: Who::Character(_) | Who::Company(_), .. } => Some("follow <who is no player>"),
-        Order::Walk { led: None, .. } => Some("walk <with nobody>"),
         Order::Walk { led: Some(Led { who: Who::Character(_) | Who::Company(_), .. }), .. } => Some("walk with=<who is no player>"),
-        Order::Walk { led: Some(Led { who: Who::Humans, .. }), .. } => None,
+        Order::Walk { led: None | Some(Led { who: Who::Humans, .. }), .. } => None,
         Order::Hold(area) => has_no_floor(mission, area).then_some("hold <an area without a point in it>"),
         Order::Attack(area) => has_no_floor(mission, area).then_some("attack <an area without a point in it>"),
         Order::Man(_) => Some("man"),
@@ -647,7 +646,7 @@ mod tests {
             }));
             first_unmet(&mission).map(|unmet| unmet.word)
         };
-        assert_eq!(wave(Some(Order::Stay(name("tree")))), None);
+        assert_eq!(wave(Some(Order::Stay { at: name("tree"), pose: None })), None);
         assert_eq!(wave(Some(Order::Carry { thing: name("box"), to: None, trail: None })), None);
         let follow = |who| Order::Follow { who, listens: true };
         assert_eq!(wave(Some(follow(Who::Humans))), None);
@@ -660,7 +659,7 @@ mod tests {
             (led(Who::Humans, Some(How::Cover)), None),
             (led(Who::Humans, Some(How::Quiet)), None),
             (led(baker, None), Some("walk with=<who is no player>")),
-            (None, Some("walk <with nobody>")),
+            (None, None),
         ] {
             assert_eq!(wave(walk(led)), word);
         }
