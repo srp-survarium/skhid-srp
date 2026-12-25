@@ -9,9 +9,9 @@ use mission::kept_mission;
 
 use super::super::bodies::Presence;
 use super::super::men_in_places::MenInPlaces;
-use super::super::tell::Does;
-use super::super::watch::{Eye, Lying, Press};
-use super::super::word::{Friend, FriendWord, LastWord};
+use mission_run::tell::Does;
+use mission_run::watch::{Eye, Lying, Press};
+use mission_run::word::{Friend, FriendWord, LastWord};
 use super::{Observer, Reckoned, Reckoning};
 use crate::v026g::bots::Did;
 

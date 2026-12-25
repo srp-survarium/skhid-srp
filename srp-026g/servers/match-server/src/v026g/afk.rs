@@ -479,7 +479,7 @@ fn player(players: &mut Vec<Player>, index: usize) -> &mut Player {
 mod tests {
     use super::*;
     use survarium::v026g::match_msgs::WireTime;
-    use session::v026g::match_kind::{BotsFrom, Entry};
+    use session::v026g::match_kind::{BotsFrom, Entry, MissionLevel};
     use crate::v026g::drive::key::FIRE;
 
     const LIMIT: Duration = DEFAULT_LIMIT;

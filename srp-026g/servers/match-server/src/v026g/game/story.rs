@@ -18,11 +18,11 @@ use survarium::v026g::lobby::{MissionPage, PanelSpoke};
 use super::driven::MAP_HOLD_CAP;
 use super::mission_view::reckoned;
 use super::{Game, MatchEnd, Moment};
-use crate::v026g::missions::in_play::{Due, InPlay};
+use mission_run::in_play::{Due, InPlay};
 use crate::v026g::missions::observer::{Observer, Reckoning};
-use crate::v026g::missions::run::{End, NoStage};
+use mission_run::run::{End, NoStage};
 use crate::v026g::missions::story_clock::{StoryClock, StoryTime};
-use crate::v026g::missions::tell::Told;
+use mission_run::tell::Told;
 use crate::v026g::missions::unseen::is_clear;
 
 /// In milliseconds, from one look at the match to the next.
