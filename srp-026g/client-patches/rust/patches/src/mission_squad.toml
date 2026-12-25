@@ -15,6 +15,16 @@ site = "player.hit_applied"
 handler = "on_hit_applied"
 order = 2
 
+# a deadly hit: the rules and the statistics are told of a death that the rule puts off when it comes, not now
+[[hook]]
+site = "player.hit_dead"
+handler = "on_hit_dead"
+
+[[hook]]
+site = "weapon_stats.killed"
+handler = "on_killed"
+order = 0
+
 # before patch 78's carry (order 2) sees it
 [[hook]]
 site = "carry.input"

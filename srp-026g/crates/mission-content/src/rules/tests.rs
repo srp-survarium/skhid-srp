@@ -2,7 +2,7 @@ use super::faults;
 use crate::files::read;
 use crate::files::tests::{Game, files};
 
-const DIFFICULTIES: &str = "format 1
+pub(super) const DIFFICULTIES: &str = "format 1
 difficulty normal {
     enemies skill=mid notice=1.0 startle=2 search=30 count=1.0
     humans respawn=10
@@ -25,7 +25,7 @@ group watch side=guards {
 }
 ";
 
-const ROUTES: &str = "format 1
+pub(super) const ROUTES: &str = "format 1
 map \"meadow\"
 route round {
     stop at=bridge
@@ -141,6 +141,8 @@ fn a_condition_that_is_decided_before_the_match_is_told() {
         ("killed(porter) == 2", NEVER, ": killed(porter) is 0 to 1"),
         // The porter and two more: there is nobody else to be killed.
         ("killed(watch) >= 4", NEVER, ": killed(watch) is 0 to 3"),
+        ("counted(watch) >= 4", NEVER, ": counted(watch) is 0 to 3"),
+        ("counted(porter) == 2", NEVER, ": counted(porter) is 0 to 1"),
         ("left(guards) > 3", NEVER, ": left(guards) is 0 to 3"),
         // Nobody of the cast is on the players' side, and the match counts the player in it.
         ("alive(hamlet) > 1", NEVER, ": alive(hamlet) is 0 to 1"),
@@ -1367,4 +1369,96 @@ fn what_the_screen_holds_is_asked_of_every_language() {
     let told = broken_with("", &talk(&long), &[]);
     let slip = "first/stages/crossing.kdl:6: 41 letters, and the screen holds 40 in an answer that is voted on";
     assert_eq!(told, [slip]);
+}
+
+/// On one way through a rule there is at most one goto, win or fail.
+#[test]
+fn a_second_end_on_the_same_way_is_refused() {
+    let rule = |steps: &str| broken("", &format!("    on enter=bridge_end {{\n{steps}\n    }}"));
+    let way = "if \"foes-in(bridge_end) > 0\" {\n win\n }";
+    let second = "a second goto, win or fail on one way through this rule: the first may already have been taken (one in an \
+                  `if` and one in its `else` are two ways)";
+    assert_eq!(
+        rule(&format!("{way}\n win")),
+        [format!("first/stages/crossing.kdl:7: {second}")]
+    );
+    assert_eq!(rule(&format!("{way}\n else {{\n win\n }}")), [""; 0]);
+    assert_eq!(rule(&format!("{way}\n hint \"On.\"")), [""; 0]);
+
+    // Only one answer is taken.
+    let answers = |one: &str, other: &str| ask(&format!("{one}\n"), &format!("{other}\n"));
+    assert_eq!(rule(&answers("win", "fail \"No.\"")), [""; 0]);
+    let after = rule(&answers("win", "fail \"No.\"").replace("do {", "do {\nwin"));
+    let behind = "first/stages/crossing.kdl:6: nothing may stand behind 'win': the mission is over"
+        .to_owned();
+    let [pay, stay] = [8, 11].map(|line| format!("first/stages/crossing.kdl:{line}: {second}"));
+    assert_eq!(after, [behind, pay, stay]);
+    // After a timeout that ends the mission nothing follows; one that goes on elsewhere leaves the steps behind it.
+    let waits = |late: &str| {
+        format!(
+            "do {{\nuntil \"foes-in(bridge_end) == 0\" timeout=5 {{\non-timeout {{\n{late}\n}}\n}}\nwin\n}}"
+        )
+    };
+    assert_eq!(rule(&waits("fail \"Too slow.\"")), [""; 0]);
+    assert_eq!(
+        rule(&waits("goto crossing")),
+        [format!("first/stages/crossing.kdl:10: {second}")]
+    );
+}
+
+/// A sequence that asks, with what each of the two answers does.
+fn ask(pay: &str, stay: &str) -> String {
+    format!(
+        "do {{\nask toll porter \"Do you pay?\" vote=#false no-result=stay {{\nanswer pay \"Yes.\" {{\n{pay}}}\nanswer stay \"No.\" {{\n{stay}}}\n}}\n}}"
+    )
+}
+
+/// What the checker warns of in a mission with this stage "barn" behind the stage "crossing".
+fn warned(barn: &str) -> Vec<String> {
+    let mut texts = files();
+    texts.remove("first/things.kdl");
+    let head = head("").replace("stages crossing", "stages crossing barn");
+    let crossing = "format 1\nstage crossing {\non enter=bridge_end {\ngoto barn\n}\n}\n";
+    for (path, text) in [
+        ("shared/difficulty.kdl", DIFFICULTIES),
+        ("maps/meadow/routes.kdl", ROUTES),
+        ("first/mission.kdl", &*head),
+        ("first/cast.kdl", CAST),
+        ("first/stages/crossing.kdl", crossing),
+        ("first/stages/barn.kdl", barn),
+    ] {
+        texts.insert(path.to_owned(), text.to_owned());
+    }
+    let sources = read(&texts, "first", &Game).unwrap_or_else(|faults| panic!("{faults:?}"));
+    super::warnings(&sources)
+        .iter()
+        .map(ToString::to_string)
+        .collect()
+}
+
+#[test]
+fn a_stage_whose_way_out_may_close_is_warned_of() {
+    let barn = |lines: &str| warned(&format!("format 1\nstage barn {{\n{lines}\n}}\n"));
+    let once = "on enter=bridge_end {\nif \"humans() == 1\" {\ngoto crossing\n}\n}";
+    let again = "on enter=bridge_end again=0 {\nif \"humans() == 1\" {\ngoto crossing\n}\n}";
+    let both = "on enter=bridge_end {\nif \"humans() == 1\" {\ngoto crossing\n}\nelse {\ngoto crossing\n}\n}";
+    let told = barn(once);
+    assert_eq!(told.len(), 1, "{told:?}");
+    assert!(
+        told[0].starts_with(
+            "first/stages/barn.kdl:2: each way out of the stage 'barn' stands behind an `if`"
+        ),
+        "{told:?}"
+    );
+    assert_eq!([barn(again), barn(both)], [[""; 0]; 2]);
+
+    // One answer of two, or a time that is up, is no sure way out.
+    let entered = |steps: String| format!("on enter=bridge_end {{\n{steps}\n}}");
+    let one = entered(ask("goto crossing\n", ""));
+    let each = entered(ask("goto crossing\n", "goto crossing\n"));
+    let late = entered("do {\nuntil \"foes-in(bridge_end) == 0\" timeout=5 {\non-timeout {\ngoto crossing\n}\n}\n}".to_owned());
+    assert_eq!(
+        [barn(&one).len(), barn(&each).len(), barn(&late).len()],
+        [1, 0, 1]
+    );
 }

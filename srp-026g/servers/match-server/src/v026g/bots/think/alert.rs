@@ -18,6 +18,7 @@ use super::super::alert::{
 };
 use super::super::features::{Feature, Life};
 use super::super::geom::{view_dir, yaw_to};
+use super::super::rng::Rng;
 use super::super::know::{Percept, Source, Word, one_floor};
 use super::super::plays::duty::Duty;
 use super::super::plays::look_into::THERE_M;
@@ -176,6 +177,8 @@ pub(crate) struct Watch {
     bell: Option<Bell>,
     /// Another group did not answer, until it is settled who goes to look.
     unanswered: Option<Unanswered>,
+    /// The match's stream for its men's own times.
+    draws: Rng,
 }
 
 /// The man at the radio has asked in vain for a group.
@@ -506,7 +509,10 @@ impl BotState {
             let was = man.awareness().clone();
             let calls;
             (*man, calls) = man.clone().step(now, event, &watch.numbers);
-            self.record.steps(me.place, &was, man.awareness(), &calls);
+            if matches!(man.awareness(), Awareness::Searching { .. }) && !matches!(was, Awareness::Searching { .. }) {
+                man.searches_for(watch.draws_search());
+            }
+            self.record.steps(me.place, event, &was, man.awareness(), &calls);
             for call in calls {
                 let by_radio = self.road.is_some();
                 let call = if by_radio { Road::says(call, now, &watch.numbers) } else { call };
@@ -603,8 +609,15 @@ impl Watch {
     }
 
     /// Of a group with these men, calm.
-    pub(crate) fn new(men: impl IntoIterator<Item = Place>, numbers: Numbers) -> Self {
-        Self { group: Group::new(men, Guard::Calm), numbers, calls: Vec::new(), fallen: Vec::new(), faced: None, bell: None, unanswered: None }
+    pub(crate) fn new(men: impl IntoIterator<Item = Place>, numbers: Numbers, draws: Rng) -> Self {
+        let group = Group::new(men, Guard::Calm);
+        Self { group, numbers, calls: Vec::new(), fallen: Vec::new(), faced: None, bell: None, unanswered: None, draws }
+    }
+
+    /// How long a man of it searches, drawn as he begins: no two of them tire together.
+    fn draws_search(&mut self) -> Duration {
+        let (soonest, latest) = (self.numbers.search_soonest.as_secs_f32(), self.numbers.search_latest.as_secs_f32());
+        Duration::from_secs_f32(self.draws.range(soonest, latest))
     }
 
     pub(crate) fn group(&mut self) -> &mut Group {
@@ -697,7 +710,7 @@ pub(super) fn overlooked(bot: &Bot, view: &MatchView) -> Vec<Place> {
 impl Watch {
     /// Of a group with these men, by the times of the design's middle level.
     pub(super) fn for_test(men: impl IntoIterator<Item = Place>) -> Self {
-        Self::new(men, Numbers::of(&AlertTuning::default(), &LevelTimes::NORMAL).expect("times to go by"))
+        Self::new(men, Numbers::of(&AlertTuning::default(), &LevelTimes::NORMAL).expect("times to go by"), Rng::new(1))
     }
 }
 
@@ -888,8 +901,8 @@ mod tests {
 
     const ENEMY: Event = Event::Enemy(Where::At(Vec3::new(20.0, 0.0, 0.0)));
 
-    /// He has two seconds in which his gun comes up, a fight that ends 8 s after he saw the enemy, and a search of 30 s, for which he leaves
-    /// his post only if his group has him go.
+    /// He has two seconds in which his gun comes up, a fight that ends 8 s after he saw the enemy, and a search of a time of his own, 25 to
+    /// 40 s, for which he leaves his post only if his group has him go.
     #[test]
     fn a_man_leaves_his_post_for_an_enemy_and_is_back_at_it_after_the_search() {
         let mut pair = Pair::on_guard();
@@ -899,8 +912,8 @@ mod tests {
         assert_eq!(pair.gets(0, 4.0, vec![]), (Gun::Free, false));
         assert_eq!(pair.gets(0, 13.0, vec![]), (Gun::Free, true));
         pair.men[0].0.goes_out(Some(Goes::ToTheTrouble));
-        assert_eq!(pair.gets(0, 39.9, vec![]), (Gun::Free, false));
-        assert_eq!(pair.gets(0, 40.0, vec![]), (Gun::Down, true));
+        assert_eq!(pair.gets(0, 34.9, vec![]), (Gun::Free, false));
+        assert_eq!(pair.gets(0, 50.0, vec![]), (Gun::Down, true));
     }
 
     /// The other man has called from afar, and he goes to help him.

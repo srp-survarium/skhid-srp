@@ -20,9 +20,6 @@ pub fn is_in_reach(trap: Position, feet: Position) -> bool {
     flat <= TRAP_REACH_M && (feet.y - trap.y).abs() <= TRAP_FLOOR_M
 }
 
-/// So many the game's own set of traps holds, and a mission has one set.
-pub const TRAP_PLACES: usize = 24;
-
 /// Bear traps, one at each of these points.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Trap {

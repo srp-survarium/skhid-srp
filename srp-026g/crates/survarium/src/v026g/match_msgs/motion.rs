@@ -503,13 +503,14 @@ pub fn state_bytes(head: &PlayerState, inventory: &[u8], tail: &Tail) -> Vec<u8>
     for part in 0..20usize {
         out.extend(if part == 0 { tail.health } else { 1.0f32 }.to_le_bytes());
         out.extend(part.checked_sub(6).and_then(|leg| tail.leg_last_hits.get(leg).copied()).unwrap_or(0).to_le_bytes());
-        out.push(1); // one {u8, u32}
+        // How many affects {u8, u32} it has: a part that nothing ails has none.
         match part.checked_sub(6).and_then(|leg| tail.leg_damage_ends.get(leg).copied().flatten()) {
             Some(end) => {
+                out.push(1);
                 out.push(AFFECT_LEG_DAMAGE);
                 out.extend(end.to_le_bytes());
             }
-            None => out.extend([3, 0, 0, 0, 0]),
+            None => out.push(0),
         }
         out.push(0); // no hits
         out.extend(1.0f32.to_le_bytes());

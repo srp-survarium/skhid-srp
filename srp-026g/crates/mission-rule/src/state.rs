@@ -2,9 +2,11 @@
 
 use match_place::{PLACES, Place};
 
-use crate::command::{Command, Life, SOUNDS, Sign, TRAPS, TrapRow, Verdict};
+use crate::command::{Command, Comes, Life, SOUNDS, TRAPS, TrapRow, Verdict};
+use crate::health::Health;
+use crate::motions::{MotionRow, Playing, Told};
 use crate::sides::Side;
-use crate::squad::{Squad, Stance};
+use crate::squad::Squad;
 use crate::tables::{Character, Point, Tables};
 use crate::value::{Bits, Code, DATA_BITS, Payload, Value};
 
@@ -22,6 +24,8 @@ pub struct State {
     pub(crate) outcome: Outcome,
     /// The players: who has fallen and who helps him.
     pub(crate) squad: Squad,
+    /// Of each body's place, what the last man who left it alive had left. If he came back, he began his life with it.
+    pub(crate) left_with: [Option<Health>; PLACES as usize],
 }
 
 /// How far the mission has come.
@@ -38,14 +42,22 @@ pub(crate) enum Outcome {
 pub(crate) struct Body {
     /// Its next life, or the one it lives: kept until the server commands another.
     pub(crate) life: Life,
-    /// It has entered the match with this life, and needs another to enter it again.
-    pub(crate) begun: bool,
+    pub(crate) stage: Stage,
     /// It died and has not entered the match since.
     pub(crate) held: bool,
     /// It walks calmly in the life it lives or, while it is held, in its next.
     pub(crate) calm: bool,
-    /// The last sign he made in this life, and since when.
-    pub(crate) sign: Option<(Sign, u32)>,
+    /// The last that he was told of a motion since he was called calm.
+    pub(crate) told: Option<Told>,
+}
+
+/// How far a life is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Stage {
+    /// It waits for the place's entry.
+    Waits(Comes),
+    /// The place has entered the match with it, and needs another to enter it again.
+    Begun,
 }
 
 /// What a lane has brought.
@@ -111,8 +123,12 @@ pub enum Fault {
     NoCommand,
     /// A life for the place of a player, whose lives are the game's own.
     NoBody,
-    /// Calm or a sign, for a place that has had no life: a player's, or a body's whose first got lost.
+    /// Calm or a motion, for a place that has had no life: a player's, or a body's whose first got lost.
     NoLife,
+    /// A motion for a man who is not calm.
+    NotCalm,
+    /// A motion that the match has not.
+    NoMotion,
     /// Another verdict than the one that stands.
     Decided(Verdict),
 }
@@ -123,7 +139,7 @@ pub enum Entry {
     /// A player: his life begins by the game's own rule.
     Player,
     /// A body, for the life that waits for it.
-    Body { point: Point, character: Character },
+    Body { point: Point, character: Character, comes: Comes },
     /// Nobody: the life of this body has not come whole, or names what the match has not. The place
     /// stays out, unless what is missing still comes and the entry is played again.
     Nobody,
@@ -141,6 +157,7 @@ impl State {
         }; PLACES as usize],
         outcome: Outcome::Playing,
         squad: Squad::EMPTY,
+        left_with: [None; PLACES as usize],
     };
 
     /// `lane`'s value played at its tick `now`: the one transition, total over the values.
@@ -178,20 +195,23 @@ impl State {
         let command = Command::unpack(whole.code, whole.payload).ok_or(Fault::NoCommand)?;
         match command {
             Command::Spawn { place, .. } if !tables.bodies().contains(place) => return Err(Fault::NoBody),
-            Command::Spawn { place, life } => {
+            Command::Spawn { place, life, comes } => {
                 let body = self.bodies[usize::from(place.get())].get_or_insert(Body {
                     life,
-                    begun: false,
+                    stage: Stage::Waits(comes),
                     held: false,
                     calm: false,
-                    sign: None,
+                    told: None,
                 });
                 body.life = life;
-                body.begun = false;
+                body.stage = Stage::Waits(comes);
             }
             Command::Calm { place, calm } => {
-                let body = self.bodies[usize::from(place.get())].as_mut();
-                body.ok_or(Fault::NoLife)?.calm = calm;
+                let body = self.bodies[usize::from(place.get())].as_mut().ok_or(Fault::NoLife)?;
+                body.calm = calm;
+                if !calm {
+                    body.told = None;
+                }
             }
             Command::End(verdict) => match self.outcome {
                 Outcome::Decided(stands) if stands != verdict => return Err(Fault::Decided(stands)),
@@ -204,14 +224,22 @@ impl State {
             }
             Command::LayTrap(trap) => self.laid[usize::from(trap.get())] = true,
             Command::TakeTrap(trap) => self.laid[usize::from(trap.get())] = false,
-            Command::Sign { place, sign } => {
-                let body = self.bodies[usize::from(place.get())].as_mut();
-                let body = body.ok_or(Fault::NoLife)?;
-                // one that is still made goes on, so a command that comes again changes nothing
-                let goes_on = signs(body, now) == Some(sign);
-                if !body.held && !goes_on {
-                    body.sign = Some((sign, now));
+            Command::Motion { place, motion } => {
+                let body = self.bodies[usize::from(place.get())].as_mut().ok_or(Fault::NoLife)?;
+                if !body.calm {
+                    return Err(Fault::NotCalm);
                 }
+                let is_played = |told| plays(tables, told, now).is_some();
+                body.told = match (motion, body.told) {
+                    // what is still played goes on, so a command that comes again changes nothing
+                    (Some(row), Some(told @ Told::Plays { motion, .. })) if row == motion && is_played(told) => Some(told),
+                    (Some(row), _) => {
+                        tables.motion(row).ok_or(Fault::NoMotion)?;
+                        Some(Told::Plays { motion: row, since: now })
+                    }
+                    (None, Some(Told::Plays { motion, .. })) => Some(Told::Ends { motion, since: now }),
+                    (None, told) => told,
+                };
             }
             Command::BeginSound(sound) => {
                 if self.stroke(tables, sound, now).is_none() {
@@ -226,18 +254,28 @@ impl State {
     /// Whether the games of this state have had `command`, or one that stands against it for good.
     pub fn has(&self, command: Command) -> bool {
         match command {
-            Command::Spawn { place, life } => self.life(place) == Some(life),
+            Command::Spawn { place, life, comes } => self.body(place).is_some_and(|body| {
+                body.life == life && match body.stage {
+                    Stage::Waits(who) => who == comes,
+                    Stage::Begun => true,
+                }
+            }),
             // the death of the life it was for has ended it
             Command::Calm { place, calm } => {
                 let body = self.body(place);
-                body.is_some_and(|body| body.calm == calm || body.held && body.begun)
+                body.is_some_and(|body| body.calm == calm || body.held && body.stage == Stage::Begun)
             }
             Command::End(_) => self.verdict().is_some(),
             Command::FightEnded => self.fight_over(),
             Command::LayTrap(trap) => self.laid(trap),
             Command::TakeTrap(trap) => !self.laid(trap),
-            // a sign that is over does not matter any more, so one that got lost is not made late
-            Command::Sign { .. } => true,
+            // his death has ended it here too; one that got lost while he lives is played late
+            Command::Motion { place, motion } => match (self.body(place), motion) {
+                (None, motion) => motion.is_none(),
+                (Some(body), _) if body.held && body.stage == Stage::Begun => true,
+                (Some(body), Some(row)) => matches!(body.told, Some(Told::Plays { motion, .. }) if motion == row),
+                (Some(body), None) => !matches!(body.told, Some(Told::Plays { .. })),
+            },
             Command::BeginSound(sound) => self.sound(sound).is_some(),
             Command::EndSound(sound) => self.sound(sound).is_none(),
         }
@@ -250,7 +288,7 @@ impl State {
         if let Some(body) = &mut self.bodies[usize::from(place.get())] {
             body.held = true;
             body.calm = false;
-            body.sign = None;
+            body.told = None;
         }
     }
 
@@ -259,9 +297,9 @@ impl State {
         if !tables.bodies().contains(place) {
             return Entry::Player;
         }
-        let waits = self.body(place).filter(|body| !body.begun);
-        match waits.and_then(|body| tables.rows(body.life)) {
-            Some((point, character)) => Entry::Body { point, character },
+        let Some(Body { life, stage: Stage::Waits(comes), .. }) = self.body(place) else { return Entry::Nobody };
+        match tables.rows(life) {
+            Some((point, character)) => Entry::Body { point, character, comes },
             None => Entry::Nobody,
         }
     }
@@ -269,11 +307,30 @@ impl State {
     /// `place` entered the match: a body's new life.
     pub fn entered(&mut self, place: Place) {
         if let Some(body) = &mut self.bodies[usize::from(place.get())] {
-            body.begun = true;
+            if body.stage == Stage::Waits(Comes::New) {
+                self.left_with[usize::from(place.get())] = None;
+            }
+            body.stage = Stage::Begun;
             body.held = false;
         }
-        // Whatever a player was is over with the body he had.
-        self.squad.stances[usize::from(place.get())] = Stance::Stands;
+        self.squad.forget(place);
+    }
+
+    /// `place`, which was in the match, left it: the life it had is over. One commanded meanwhile waits on. `health`: what he had
+    /// left who lived there; none for a dead man.
+    pub fn left(&mut self, place: Place, health: Option<Health>) {
+        let at = usize::from(place.get());
+        if let Some(body) = self.bodies[at] {
+            self.left_with[at] = health;
+            if body.stage == Stage::Begun {
+                self.bodies[at] = None;
+            }
+        }
+    }
+
+    /// What the man at the body's place `place`, who has just entered, begins his life with. None: whole.
+    pub fn begins_with(&self, place: Place) -> Option<Health> {
+        self.left_with[usize::from(place.get())]
     }
 
     /// Whether `place` is a body that died and must not come back by itself.
@@ -286,9 +343,15 @@ impl State {
         self.body(place).is_some_and(|body| body.calm && !body.held)
     }
 
-    /// The sign that the body at `place` makes with his hand at the time `now`.
-    pub fn sign(&self, place: Place, now: u32) -> Option<Sign> {
-        signs(&self.body(place)?, now)
+    /// What the body at `place` plays of his motion at the time `now`: a man who is not dead and calm.
+    pub fn motion(&self, tables: &Tables, place: Place, now: u32) -> Option<Playing> {
+        let body = self.body(place).filter(|body| body.calm && !body.held)?;
+        plays(tables, body.told?, now)
+    }
+
+    /// The motion that the body at `place` was told last, whether it is over or not.
+    pub fn told(&self, place: Place) -> Option<MotionRow> {
+        self.body(place)?.told.map(Told::motion)
     }
 
     /// Where a life of `place` begins, and as whom; none for a player's place, whose spawn is the
@@ -343,8 +406,7 @@ impl State {
     }
 }
 
-/// The sign that is made at `now`; one lasts its own time and is over.
-fn signs(body: &Body, now: u32) -> Option<Sign> {
-    let (sign, since) = body.sign?;
-    (now.checked_sub(since)? < sign.ms()).then_some(sign)
+/// The clip that is played at `now` of what a man was `told`.
+fn plays(tables: &Tables, told: Told, now: u32) -> Option<Playing> {
+    tables.motion(told.motion())?.playing(told, now)
 }

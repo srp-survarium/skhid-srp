@@ -1,8 +1,8 @@
 {
-  "form": 29,
-  "hash": "11fd5e26d7a6238fac9d53cb794abc843080f64332a48704ef4577d3d66de767",
+  "form": 31,
+  "hash": "78e3fa2f8e48d0f80fe5bb5bce5c9092e3f95c930613cf8e6b070c54fb385fa4",
   "mission": {
-    "sources": "b5a7711314f08e817ba5161413da59339457d6fb38453d6d2926dfb65e738258",
+    "sources": "61184a2d3806ca862ae059834d35532f8c1ff8fe5f4a3e7942e4371da5ed6dc5",
     "head": {
       "name": "first",
       "version": 1,
@@ -810,6 +810,8 @@
               "name": "stall",
               "kind": "inside",
               "priority": 1,
+              "always": false,
+              "weight": 1,
               "place": "Inside",
               "look": [],
               "face": null,
@@ -838,6 +840,8 @@
               "name": "door",
               "kind": "guard",
               "priority": 45,
+              "always": false,
+              "weight": 1,
               "place": {
                 "Point": "bridge"
               },
@@ -852,6 +856,8 @@
               "name": "fire",
               "kind": "sit",
               "priority": 10,
+              "always": false,
+              "weight": 1,
               "place": {
                 "Point": "log"
               },
@@ -863,8 +869,12 @@
               "name": "round",
               "kind": "walk",
               "priority": 20,
+              "always": false,
+              "weight": 1,
               "place": {
-                "Route": "loop"
+                "Route": [
+                  "loop"
+                ]
               },
               "look": [],
               "face": null,
@@ -874,6 +884,8 @@
               "name": "bed",
               "kind": "inside",
               "priority": 5,
+              "always": false,
+              "weight": 1,
               "place": "Inside",
               "look": [],
               "face": null,
@@ -1030,7 +1042,9 @@
           "mix": [],
           "life": {
             "Patrol": {
-              "route": "brook",
+              "routes": [
+                "brook"
+              ],
               "formation": "pair-lead",
               "gap": {
                 "low": 3.0,
@@ -1439,11 +1453,14 @@
                     "per_player": 1.0
                   }
                 }
+              },
+              {
+                "Encounter": "defence"
               }
             ]
           },
           {
-            "line": 10,
+            "line": 11,
             "on": {
               "Happening": {
                 "Enter": "bridge_end"
@@ -1602,11 +1619,129 @@
         ]
       }
     },
+    "encounters": {
+      "defence": {
+        "group": "villagers",
+        "tasks": [
+          {
+            "name": "caller",
+            "count": 1,
+            "only_while": {
+              "Numbers": {
+                "left": {
+                  "Reading": {
+                    "Radio": "lodge"
+                  }
+                },
+                "is": "Equal",
+                "right": {
+                  "Number": 1.0
+                }
+              }
+            },
+            "order": {
+              "CallHelp": {
+                "at": "bridge",
+                "seconds": 6.0
+              }
+            },
+            "done": [
+              {
+                "Set": {
+                  "fact": "bell_rung",
+                  "value": 1
+                }
+              }
+            ]
+          },
+          {
+            "name": "yard",
+            "count": null,
+            "only_while": {
+              "All": [
+                {
+                  "Alert": {
+                    "group": "villagers",
+                    "is": "AtLeast",
+                    "level": {
+                      "Is": "fighting"
+                    }
+                  }
+                },
+                {
+                  "Numbers": {
+                    "left": {
+                      "Reading": {
+                        "Counted": {
+                          "Group": "villagers"
+                        }
+                      }
+                    },
+                    "is": "AtLeast",
+                    "right": {
+                      "Number": 2.0
+                    }
+                  }
+                }
+              ]
+            },
+            "order": {
+              "Hold": "bridge_end"
+            },
+            "done": []
+          },
+          {
+            "name": "out",
+            "count": 2,
+            "only_while": null,
+            "order": {
+              "Attack": "bridge_end"
+            },
+            "done": []
+          },
+          {
+            "name": "posts",
+            "count": null,
+            "only_while": null,
+            "order": {
+              "Man": "lodge"
+            },
+            "done": []
+          }
+        ],
+        "broken": {
+          "when": {
+            "Numbers": {
+              "left": {
+                "Reading": {
+                  "Counted": {
+                    "Character": "baker"
+                  }
+                }
+              },
+              "is": "Equal",
+              "right": {
+                "Number": 0.0
+              }
+            }
+          },
+          "lasts": 20.0
+        }
+      }
+    },
     "trials": {
       "idle": {
         "humans": 1,
         "from": null,
         "acts": [],
+        "posts": [
+          "door",
+          "fire",
+          "bed"
+        ],
+        "routes": [
+          "loop"
+        ],
         "stages": [],
         "expect": [
           {
@@ -1623,6 +1758,8 @@
             "Kill": "baker"
           }
         ],
+        "posts": [],
+        "routes": [],
         "stages": [
           [
             "crossing",

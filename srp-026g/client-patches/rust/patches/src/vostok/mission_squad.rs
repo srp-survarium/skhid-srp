@@ -2,6 +2,7 @@
 //! as it comes.
 
 use super::context::Context;
+use super::freeze::{clear, player_at};
 use super::input::ActionMask;
 use super::world::{Player, read};
 use crate::raw;
@@ -11,6 +12,12 @@ use crate::raw;
 pub struct View {
     pub eye: [f32; 3],
     pub look: [f32; 3],
+}
+
+/// Whom the hit at `player.hit_dead` has killed.
+pub fn hit_dead<'t>(ctx: &'t Context<'_>) -> Option<Player<'t>> {
+    // SAFETY: the site's EBX, the live victim.
+    Player::of(ctx, unsafe { raw::site::player_hit_dead::victim(ctx) })
 }
 
 impl Player<'_> {
@@ -24,6 +31,20 @@ impl Player<'_> {
     pub fn hit_dead(&self) -> bool {
         // SAFETY: a live player's byte.
         unsafe { read(self.this.pending_death()) != 0 }
+    }
+
+    /// Who plays at `place` of his match now; nobody at one that is out of it.
+    pub fn mate(&self, place: srp_validate::Place) -> Option<Self> {
+        // SAFETY: a live player's world, which its places' players live with.
+        let this = player_at(unsafe { self.this.world_core() }?, place)?;
+        Some(Player { this, thread: self.thread })
+    }
+
+    /// Whether nothing of the map stands between him and the one at `place`, who is near.
+    pub fn is_clear_to(&self, place: srp_validate::Place) -> bool {
+        // SAFETY: as `mate`.
+        let core = unsafe { self.this.world_core() };
+        core.zip(srp_validate::Place::new(self.place())).is_some_and(|(core, own)| clear(core, own, place))
     }
 
     /// Whether the input he goes by has the use key down.

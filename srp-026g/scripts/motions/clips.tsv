@@ -1,0 +1,11 @@
+# The clips of the motions that a man of a mission can be told to play, as the game has them in the match list of them.
+# A row is a place in the list: its place among the rows of the same stance. A recording names clips by it, so a new row
+# goes behind the others, and none is taken out. The left hand is on the weapon or free, where the clip has it; the right one
+# always has the weapon. The content and the match server read this file.
+# stance	clip	length in ms	left hand
+stand	man_free_gesture_stand_halt	2800	free
+stand	man_freegun_gesture_stand_comehere_0	3000	free
+stand	srp_gun_look	5200	weapon
+stand	srp_nod	2200	weapon
+stand	srp_talk_long	6400	free
+stand	srp_talk_short	4200	free

@@ -241,7 +241,7 @@ fn ask(kind: &'static Kind, value: &Value, names: Seen, game: &dyn GameData) -> 
 /// readings are asked about, and of a line that players read, those in its braces.
 pub(crate) fn words(kind: &'static Kind, value: &Value) -> Vec<(&'static Kind, String)> {
     match (kind, value) {
-        (Kind::Names(kind), Value::Text(text)) => {
+        (Kind::Names(kind), Value::Text(text) | Value::Word(text)) => {
             let words = text.split_whitespace();
             words.map(|word| (&**kind, word.to_owned())).collect()
         }

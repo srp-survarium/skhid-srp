@@ -196,7 +196,8 @@ and the zone's deaths have the rows they had.
   zeroed by new_world_event and read by nothing of the game's; `kill_feed.weapon_icon`), and the
   feed's line (on_player_killed's start, `kill_feed.line`) is left out for a place whose last line
   this match was of the same life. A new match starts empty (`hud.initialize_match`). Two lives of
-  a place, suicides, deaths with no killer and team kills are each their own line; the feed's last
+  a place, suicides, deaths with no killer and team kills are each their own line, and so are the falls
+  of one who was helped up in a mission (patch 609; `Life`); the feed's last
   time still moves as before, so a replay or a late joiner sees what it saw before.
 - **What else repeats the same way:** a battery's take and put lines (world events of type 1,
   sealed as kills are: not changed); the red kill marker is drawn again for each copy (patch 191's

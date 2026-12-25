@@ -3,6 +3,7 @@
 use mission::hand::{NEAR_M, REACH_M, clear_to};
 use mission::map::Position;
 use mission::{Map, Spot};
+use mission_rule::{in_reach, looks_past};
 
 use super::Sight;
 
@@ -35,6 +36,13 @@ impl Eye {
         });
         let nearest = near.min_by(|(one, ..), (other, ..)| one.total_cmp(other));
         nearest.map(|(_, _, spot)| spot)
+    }
+
+    /// Whether the player whose eye this is and whose feet are here is at the mate who lies with his feet there, near enough to
+    /// help him up.
+    pub(super) fn is_at_a_mate(&self, feet: Position, mate: Position, sight: &Sight) -> bool {
+        let looks_at = looks_past(numbers(self.at), numbers(self.ahead), numbers(mate)).is_some();
+        in_reach(numbers(feet), numbers(mate)) && looks_at && (sight.is_clear)(self.at, over(mate, PARTS[0]))
     }
 
     /// How near the view passes the place on its way, in metres.
@@ -72,6 +80,11 @@ fn places_of(spot: &Spot, sight: &Sight, map: &Map) -> Vec<Place> {
         // At an ammo crate the use key is the game's own: it fills up ammunition. No compiled mission has a thing yet.
         Spot::Crate(_) | Spot::Thing(_) => Vec::new(),
     }
+}
+
+/// As the rule of the match has a place.
+fn numbers(place: Position) -> [f32; 3] {
+    [place.x, place.y, place.z].map(|metres| metres as f32)
 }
 
 fn over(place: Position, metres: f64) -> Position {

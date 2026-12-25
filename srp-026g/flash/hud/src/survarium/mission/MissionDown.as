@@ -11,8 +11,6 @@ package survarium.mission
    // stops. After the fight's end no clock runs: only who helps him stands.
    public class MissionDown extends Sprite
    {
-      // How long a fallen player has (the mission's rule, crates/mission-rule): the whole of the bar.
-      private static const LIES_MS:int = 30000;
       // The game's value for a player who lies and whom nothing kills any more.
       private static const NO_CLOCK:int = -2;
 
@@ -39,6 +37,8 @@ package survarium.mission
       private var _lies:Boolean = false;
       // When he dies by his seconds (the hud's clock, ms), NaN while none run.
       private var _until:Number = NaN;
+      // How long a fallen player has in all, ms, as the game tells it (the mission's rule): the whole of the bar.
+      private var _whole:int = 0;
       private var _helpedBy:String = "";
       private var _givingUp:Number = 0;
       private var _top:Number = 0;
@@ -71,9 +71,11 @@ package survarium.mission
          return _lies;
       }
 
-      // He has `ms` left; NO_CLOCK: he lies and no clock runs; any other value below 0: he does not lie.
-      public function tell(ms:int, now:int) : void
+      // He has `ms` left of `whole`; NO_CLOCK: he lies and no clock runs; any other value of `ms` below 0: he
+      // does not lie.
+      public function tell(ms:int, whole:int, now:int) : void
       {
+         _whole = whole;
          _lies = ms >= 0 || ms == NO_CLOCK;
          _until = ms >= 0 ? now + ms : NaN;
          _laid = "";
@@ -123,7 +125,7 @@ package survarium.mission
          }
          if(clock)
          {
-            bars(over ? 0 : Math.min(1,left / LIES_MS),width / 2,foot);
+            bars(over ? 0 : Math.min(1,left / _whole),width / 2,foot);
          }
          return true;
       }
@@ -195,10 +197,10 @@ package survarium.mission
       // The key that gives up between the words around it, centred on `middle`; its width.
       private function keyRow(middle:Number, y:Number) : Number
       {
-         var words:Array = LocalizationData.getName("st_srp_hud_down_give_up").split("%1$s");
+         var words:Array = MissionLetters.around(LocalizationData.getName("st_srp_hud_down_give_up"));
          _before.text = words[0];
          _key.text = LocalizationData.getName("st_srp_hud_down_give_up_key");
-         _after.text = words.length > 1 ? words[1] : "";
+         _after.text = words[1];
          var wide:Number = _before.width + _key.width + _after.width + 4 + 20 + 4;
          var x:Number = middle - wide / 2;
          _before.x = Math.round(x);

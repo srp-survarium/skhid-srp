@@ -45,7 +45,8 @@ impl Crowd<'_> {
             Reading::HumansIn(area) => self.inside(area, self.living_players()),
             Reading::FoesIn(area) => self.inside(area, self.living_foes(relation)),
             Reading::Near(one, other) => return Some(self.apart(one, other)),
-            Reading::Health(_)
+            Reading::Counted(_)
+            | Reading::Health(_)
             | Reading::Carried(_)
             | Reading::Waiting(_)
             | Reading::HeldBy { .. }

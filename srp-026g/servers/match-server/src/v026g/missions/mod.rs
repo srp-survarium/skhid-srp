@@ -9,6 +9,7 @@
 //! - [`unseen`]: what a player can see and where he can be soon;
 //! - [`cast`]: where each of a mission's people is when it begins, and where he comes in if the story brings him;
 //! - [`posts`]: who holds which post of a site;
+//! - [`relief`]: the change of guard at a post;
 //! - [`guard`]: where the men of a site belong once their group stays on guard;
 //! - [`respawn`]: how soon a dead player comes back;
 //! - [`roll_call`]: when the man at a radio asks the groups elsewhere, and which of them does not answer;
@@ -18,11 +19,14 @@
 //! - [`in_play`]: a mission as a match plays it, of the next three;
 //! - [`run`]: the story, from what happens in the match to what is to be done for it;
 //! - [`tell`]: what the players' panels show of the story;
+//! - [`scenes`]: the talk that is open;
 //! - [`watch`]: what the players do, as the story hears of it;
+//! - [`motions`]: which clips of the game its men's motions are;
 //! - [`unmet`]: what a mission can ask for that this server has nobody for yet.
 
 mod bodies;
 mod calm;
+mod relief;
 pub(super) mod bots;
 mod cast;
 mod crowd;
@@ -31,13 +35,15 @@ mod folder;
 mod guard;
 pub mod in_play;
 #[cfg(test)]
-mod meadow;
+pub(crate) mod meadow;
 mod men_in_places;
+mod motions;
 pub mod observer;
 mod posts;
 mod respawn;
 mod roll_call;
 pub mod run;
+mod scenes;
 pub(super) mod spots;
 mod tables;
 pub mod tell;
@@ -55,6 +61,7 @@ pub use folder::{Missions, Refused};
 pub use guard::{Footing, Guards, OnGuard};
 pub use men_in_places::MenInPlaces;
 pub use posts::{PostTable, Posts, Stand};
+pub use relief::{Look as ReliefLook, Reliefs};
 pub(crate) use respawn::comes_back_after;
 pub use roll_call::{Asked, Radio, RollCalls, Said};
 pub(crate) use tables::sound_of_bell;

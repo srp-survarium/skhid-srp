@@ -8,7 +8,8 @@ use std::collections::BTreeSet;
 use std::fmt;
 
 use mission::Name;
-use mission::things::{TRAP_PLACES, TRAP_REACH_M};
+use mission::things::TRAP_REACH_M;
+use mission_rule::TRAPS;
 
 use super::Breach;
 use super::draws::Draws;
@@ -54,7 +55,8 @@ pub(super) fn faults(sources: &Sources) -> Vec<FileFault> {
             }
             laid.push(point);
         }
-        if before <= TRAP_PLACES && laid.len() > TRAP_PLACES {
+        let room = usize::from(TRAPS);
+        if before <= room && laid.len() > room {
             fault(TrapSlip::TooMany { places: laid.len() });
         }
     }
@@ -71,7 +73,7 @@ impl fmt::Display for TrapSlip {
             ),
             TrapSlip::TooMany { places } => write!(
                 f,
-                "the traps have {places} places with this line, and the game holds {TRAP_PLACES} of them in a match"
+                "the traps have {places} places with this line, and the game holds {TRAPS} of them in a match"
             ),
             TrapSlip::WhereTheyComeIn {
                 trap,

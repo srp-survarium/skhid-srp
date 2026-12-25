@@ -342,7 +342,7 @@ PLAYER = None
 # By the tick, who comes: each body with the rows its command named, a player where the game puts him.
 COMES = {
     "lives.txt": {500: {1: (0, 0), 2: (1, 1)}, 1100: {2: (2, 2)}, 1300: {1: (1, 0)}, 1900: {1: (0, 1)}, 2700: {1: (0, 1)}},
-    "entries.txt": {400: {1: (0, 0)}, 1500: {1: (1, 1)}, 1950: {1: (2, 2)}, 2000: {0: PLAYER}, 2250: {0: PLAYER}},
+    "entries.txt": {400: {1: (0, 0)}, 1500: {1: (1, 1)}, 1950: {1: (2, 2)}, 2000: {0: PLAYER}, 2250: {0: PLAYER}, 2550: {1: (1, 2)}},
 }
 # The entries of the runs for which nobody comes: with no life, a part of one, one it has had, at a point and as a character
 # that are not there.

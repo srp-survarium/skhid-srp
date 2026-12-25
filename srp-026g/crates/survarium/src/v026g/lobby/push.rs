@@ -113,6 +113,14 @@ pub(crate) fn write_item(
     write_item_tail(writer, item, entry.is_stack, mode)
 }
 
+/// One item as the lobby's readers take it, outside a message: what a mission's report carries for a found
+/// stash (`mission-report`'s `StashItem`), which the patched client gives its own item reader.
+pub fn item_bytes(item: &ItemDescr) -> Result<Vec<u8>, WireError> {
+    let mut writer = Writer::new();
+    write_item(&mut writer, item, DescrMode::Lobby)?;
+    Ok(writer.0)
+}
+
 /// What follows `item_id` and `dict_id` (0x1F13D0).
 pub(crate) fn write_item_tail(
     writer: &mut Writer,

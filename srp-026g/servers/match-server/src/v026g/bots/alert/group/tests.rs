@@ -70,10 +70,11 @@ fn a_raised_group_fights_and_searches_from_its_last_contact_and_is_wary_for_good
     let mut group = group();
     group.step(seconds(0.0), GroupEvent::EnemyAbout, &numbers());
     group.step(seconds(10.0), GroupEvent::EnemyAbout, &numbers());
-    group.step(seconds(47.9), GroupEvent::Quiet, &numbers());
+    // 8 s without the enemy, and then as long as the last of its men may search: 40 s of the level's 30.
+    group.step(seconds(57.9), GroupEvent::Quiet, &numbers());
     assert_eq!(group.alarm().level(), Alarm::Fighting);
     assert_eq!(group.guard(), Guard::WARY_FOR_GOOD, "a man out of the shout");
-    group.step(seconds(48.0), GroupEvent::Quiet, &numbers());
+    group.step(seconds(58.0), GroupEvent::Quiet, &numbers());
     assert_eq!(group.alarm(), GroupAlarm::OnGuard(Guard::WARY_FOR_GOOD));
 }
 

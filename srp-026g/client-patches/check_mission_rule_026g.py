@@ -98,21 +98,25 @@ def kit_of(character):
 # The places whose lives the server gives out, a bit each: all but place 0, which is a player's.
 BODIES = ((1 << PLACES) - 2).to_bytes(3, "little")
 SOUNDS, BELL = 8, 1                      # the most a mission has; what each is (mission_rule::SoundKind)
-LAYOUT = b"\x03"                          # of the rule's state (mission_rule::Layout::NOW)
+LAYOUT = b"\x07"                          # of the rule's state (mission_rule::Layout::NOW)
 
 
-def mission(points, characters, foes=(), spares=0, sounds=0):
+# The motions of the kept runs (mission_rule::runs::motions): one played once, one held with its ways in and out.
+MOTIONS = bytes((0, 0, 0xFF)) + struct.pack("<H", 1500) + bytes((0xFF, 0, 0)) + struct.pack("<3BHBH", 4, 2, 1, 1000, 3, 800)
+
+
+def mission(points, characters, foes=(), spares=0, sounds=0, motions=b""):
     """The options' entries of a mission whose tables have so many rows, all the traps it can have and `sounds` bells,
-    each at its first point (mission_rule::tables). The characters in `foes` are of side 1, the rest of the players' side; a bit of
+    each at its first point (mission_rule::tables), and these `motions`' rows. The characters in `foes` are of side 1, the rest of the players' side; a bit of
     `spares` a side that the traps let pass."""
     full = 36
     points = [(15, b"".join(map(point, range(first, min(first + full, points))))) for first in range(0, points, full)]
     sides = bytes(kit_of(character) | (character in foes) << 2 for character in range(characters))
     return (14, LAYOUT + BODIES), *points, (16, sides), (17, struct.pack("<HB", 0, spares) * TRAPS), \
-        *([(18, struct.pack("<HB", 0, BELL) * sounds)] if sounds else [])
+        *([(18, struct.pack("<HB", 0, BELL) * sounds)] if sounds else []), *([(19, motions)] if motions else [])
 
 
-MISSION = mission(1, 1)
+MISSION = mission(1, 1, motions=MOTIONS)
 
 
 class Game(respawn.Run):
@@ -333,12 +337,12 @@ def the_kept_run(exe, plain):
           f"each tick the world holds the crate's rule, in a game that stayed and in one that has just come in")
     faults = ["lane 5: a command began before the one coming was whole", "lane 5: data with no command coming",
               "lane 0: another verdict than the one that stands", "lane 0: a code with data that are no command",
-              "lane 2: calm or a sign for a place that has had no life",
-              "lane 4: calm or a sign for a place that has had no life"]
+              "lane 2: calm or a motion for a place that has had no life", "lane 2: a motion for a man who is not calm",
+              "lane 2: a motion that the match has not", "lane 4: calm or a motion for a place that has had no life"]
     assert said == [f"srp: mission rule: {fault}" for fault in faults], said
     print("ok: what the server never sends is told in the log, once each")
 
-    *without_traps, _ = MISSION
+    without_traps = [entry for entry in MISSION if entry[0] != 17]
     game = Game(exe, *without_traps)
     game.lanes(LANES)
     for time in RULES:
@@ -383,7 +387,7 @@ def what_else_a_list_holds(exe, plain):
 
 def which_match_is_a_mission(exe, original, plain):
     stock = Game(original)
-    bodies, points, characters, traps = MISSION
+    bodies, points, characters, traps, _ = MISSION
     past = (bodies[0], LAYOUT + (1 << PLACES).to_bytes(3, "little"))
     another = (bodies[0], bytes([LAYOUT[0] + 1]) + BODIES)
     others = {"no entry": (), "a private room's": ((8, b"\x01"),), "a body at place 20": (past, points, characters),
@@ -453,7 +457,7 @@ def the_world_check(exe):
         return worlds.state(worlds.body([(0, worlds.player(), None)], of_rule))
 
     rules = sorted(set(RULES.values()))
-    in_a_mission, of_one_row = (WorldCheck(exe, worlds.MISSION_MODE, *mission(*rows, sounds=SOUNDS)) for rows in ((1024, 64), (1, 1)))
+    in_a_mission, of_one_row = (WorldCheck(exe, worlds.MISSION_MODE, *mission(*rows, sounds=SOUNDS, motions=MOTIONS)) for rows in ((1024, 64), (1, 1)))
     without_sounds = WorldCheck(exe, worlds.MISSION_MODE, *mission(1024, 64))
     plain = WorldCheck(exe, TEAM_DEATHMATCH_MODE)
     assert all(in_a_mission.takes(world(rule)) for rule in (EMPTY, *rules))

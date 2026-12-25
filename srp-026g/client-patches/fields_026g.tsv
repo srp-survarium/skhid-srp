@@ -460,6 +460,8 @@ survarium::network_client	options_holder	0x1F1C48	ptr<survarium::match_options_h
 survarium::match_options_holder	options	0xC	obj<survarium::match_options>	the match's options (0x219990)
 survarium::match_options	first_place	0x0	obj<survarium::match_place>	place 0 of the match's places (initialize_match 0x234EEF: place i at the options + i * 45FCh)
 survarium::match_place	size	0x45FC	size	a place's record: 45FCh bytes (imul esi,esi,45FCh at 0x234EEF)
+survarium::match_place	item_count	0x1564	u8	the player's items in use, 69 at most: a place's record is his player_profile, which his kits' players keep (player +6B8h)
+survarium::match_place	items	0x1568	obj<survarium::item_record>	his items, 0B4h each, as player_profile's
 survarium::match_place	name	0x8	u8	the place's player's name, 64 bytes with its zero (initialize_match's row name, 0x235087: "[%s] %s" of the clan at +48h and this)
 survarium::lobby_client	link	0x1E55C8	ptr<survarium::lobby_link>	the lobby connection's slot every messaging sender checks first ([lc+8+1E55C0h] at 0x28C1B6, 0x26B51E)
 survarium::lobby_link	connection	0x0	ptr<survarium::lobby_connection>	the connection, 0 while none (cmp dword [eax],0 at 0x28C1BC)
@@ -517,6 +519,8 @@ survarium::item_modifier	state	0x4	u8	0 normal modification, nonzero defect (lob
 survarium::item_modifier	size	0x8	size	translate_query's modifier stride
 survarium::items_dictionary	modifications	0x140	ptr<survarium::modification_entry>	normal modifications (translate_query, 0x2F180E)
 survarium::items_dictionary	modification_count	0x144	u32	number of normal modification entries (0x2F1802)
+survarium::items_dictionary	defects	0x148	ptr<survarium::modification_entry>	the entries of a modification whose state is set, as the normal ones (0x229A40, results.md §4.1)
+survarium::items_dictionary	defect_count	0x14C	u32	number of them
 survarium::modification_entry	id	0x0	u32	the modification ID, matched at 0x2F1818
 survarium::modification_entry	size	0x2C	size	the normal modification stride (0x2F1821)
 survarium::item_record	upgrades	0x60	obj<survarium::upgrade_records>	its upgrade records' buffer_vector, the records inline at +6Ch (three at most: the assert at 0x1F1655)
@@ -1928,6 +1932,7 @@ survarium::hit_event_frame	counted	0x38	u8	its 7th argument: the flag on_player_
 survarium::on_fire_frame	count	0x14	u16	on_fire's argument by the site's ESP at 0x2D7843: the bullets fired (instant_fire's pellet count), whose low word on_player_weapon_firing adds to event 22 (0x2F5519)
 survarium::fire_user	player	-0x110	obj<survarium::player>	the player it is the +110h interface of (vtable 0xA10B1C; on_fire 0x2D7816: lea ebp,[esi-110h])
 survarium::player_killed_frame	melee	0x3C	u8	15th: the kill is by the gun's own stock ([bullet+40h] == weapon+53Ch, 0x2DA2CD..0x2DA2D7)
+survarium::player_killed_frame	carrier	0x40	u8	16th: the victim had a battery (generate_killed_event asks his inventory's +178h, 0x2DA1BD..0x2DA1DA); on_player_killed's event 10
 survarium::player_killed_frame	bullet	0x44	ptr<survarium::bullet>	17th: the killing bullet or 0 (push ebp 0x2DA416: generate_killed_event's 5th argument, hit_impl's [ebp-4])
 survarium::bullet	ricochets	0x88	u8	m_ricochet_count: the times it bounced, at most 2 (try_reflect 0x32DE40: cmp byte [ebx+88h],2 at 0x32DE4D, inc at 0x32E33A after its change_trajectory; the constructor's 0, 0x32BB21); +84h counts both changes of course (change_trajectory 0x32EE20, called by try_pierce 0x32DE2C and try_reflect 0x32E335 alone), so +84h less this is its pierces
 survarium::hunt_cook	vtable	0x0	u32	patch 171's rule cook (a static of ours, as the client cooks the game's constructor makes: tdm_rule_cook 0x2F41E0): its vtable, a copy of the client tdm cook's (0x9FD8AC) with create and size ours

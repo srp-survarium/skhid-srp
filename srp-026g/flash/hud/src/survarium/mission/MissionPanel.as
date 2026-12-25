@@ -32,8 +32,10 @@ package survarium.mission
       // The friend who waits, or comes, by a player's word, as the last W line told him: null: none.
       private var _waits:MissionWaits;
       private var _friend:MissionFriend = null;
-      // The place the game was told last to draw the waiting friend's bars over, -1 nobody.
-      private var _barsOver:int = -1;
+      // The mission's named friends, a bit for each place (an F line), and what the game was told of them last: with
+      // nothing told, it has none.
+      private var _named:uint = 0;
+      private var _friendsTold:String = "0";
       private var _tabHeld:Boolean = false;
       // The call key's hold (mission_call): since when (the hud's clock), NaN while none runs, and for how long.
       private var _callSince:Number = NaN;
@@ -112,10 +114,10 @@ package survarium.mission
       }
 
       // The player himself lies with `ms` left; -2: he lies and no clock runs; -1: he does not.
-      public function down(ms:int) : void
+      public function down(ms:int, whole:int) : void
       {
          var lay:Boolean = _down.lies;
-         _down.tell(ms,getTimer());
+         _down.tell(ms,whole,getTimer());
          if(lay != _down.lies)
          {
             if(_down.lies)
@@ -220,10 +222,11 @@ package survarium.mission
       public function begin() : void
       {
          endTalk();
+         // The game's side may still hold the talk, and the friends, of a hud before this one.
+         _named = 0;
+         _friendsTold = "";
          noFriend();
-         // The game's side may still hold the talk, and the bars, of a hud before this one.
          tellTalking(false);
-         call("srp_mission_waits");
          tell("L " + LocalizationData.getName("st_srp_hud_language"));
       }
 
@@ -337,7 +340,14 @@ package survarium.mission
          }
          _friend = new MissionFriend(comes,name,by,place,canCall);
          showFriend();
-         tellBars();
+         tellFriends();
+      }
+
+      // The mission's named friends stand at these places, a bit each.
+      public function namedFriends(places:uint) : void
+      {
+         _named = places;
+         tellFriends();
       }
 
       public function noFriend() : void
@@ -345,24 +355,30 @@ package survarium.mission
          stopCall();
          _friend = null;
          _waits.clear();
-         tellBars();
+         tellFriends();
       }
 
-      // To the game, which has the two bars drawn over a friend who waits, in the world.
-      private function tellBars() : void
+      // To the game, which has the named friends' tags drawn in the world, and two bars over the one who waits.
+      private function tellFriends() : void
       {
-         var over:int = _friend != null && !_friend.comes ? _friend.place : -1;
-         if(over != _barsOver)
+         var values:Array = [_named];
+         if(_friend != null && !_friend.comes)
          {
-            _barsOver = over;
-            call.apply(null,["srp_mission_waits"].concat(over < 0 ? [] : [over]));
+            values.push(_friend.place);
+         }
+         if(values.join(" ") != _friendsTold)
+         {
+            _friendsTold = values.join(" ");
+            call.apply(null,["srp_mission_friends"].concat(values));
          }
       }
 
-      // The texts were handed again (the game does after a key is bound anew): the friend's row is laid with them.
+      // The texts were handed again (the game does after a key is bound anew): the friend's row and Tab's tasks
+      // are laid with them.
       public function textsChanged() : void
       {
          showFriend();
+         _tab.draw();
       }
 
       // The call key, pressed with the player's hold time (ms) or let go (0): held so long, it calls a friend
@@ -402,11 +418,13 @@ package survarium.mission
          }
       }
 
-      // Tab's list, over which the row has no room for the call's line.
+      // Tab's list, over which the row has no room for the call's line, and under a mission's page of which
+      // the goal's line would say the goal twice.
       public function set tabHeld(value:Boolean) : void
       {
          _tabHeld = value;
          _tab.held = value;
+         _goal.covered = _tab.visible;
          showFriend();
       }
 
@@ -448,9 +466,15 @@ package survarium.mission
          }
          _task = task;
          _line = line;
-         _tab.goal = line;
+         _tab.goal(task,line);
          _goal.setGoal(line,getTimer());
          follow();
+      }
+
+      // A task's row of Tab's page, new or changed.
+      public function task(told:MissionTask) : void
+      {
+         _tab.task(told);
       }
 
       public function runClock(seconds:int) : void
@@ -531,15 +555,18 @@ package survarium.mission
       public function reset() : void
       {
          _missed = false;
-         _tab.goal = _line = "";
+         _tab.clear();
+         _task = -1;
+         _line = "";
          _goal.clear();
          _caption.clear();
          _enemy.clear();
+         _named = 0;
          noFriend();
          _clock.stop();
          _time = new MissionTime();
          _prompt = MissionPrompt.NONE;
-         _down.tell(-1,0);
+         _down.tell(-1,0,0);
          _fallen.clear();
          _helpPlace = -1;
          _helpDone = 0;

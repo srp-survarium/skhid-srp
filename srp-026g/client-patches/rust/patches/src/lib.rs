@@ -234,6 +234,7 @@ pub mod player_kit;
 pub mod start_at_once;
 pub mod profile_kit;
 pub mod use_prompt;
+pub mod use_key;
 pub mod use_scan;
 pub mod unplayed_match;
 pub mod texture_streaming;
@@ -426,5 +427,7 @@ pub mod mission_pin;
 pub mod mission_keys;
 // what a patch keeps for one match, forgotten at its close (patch 602's pin, the movies' memory)
 pub mod this_match;
-// patch 612: two bars over a mission's friend who waits
-pub mod mission_waits;
+// patch 612: a mission's named friends in the world: their tag, and two bars over one who waits
+pub mod mission_friends;
+// patch 615: a mission's report on the results screen
+pub mod mission_results;

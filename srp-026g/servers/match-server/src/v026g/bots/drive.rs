@@ -17,6 +17,7 @@ mod lip;
 mod lip_keys;
 mod look;
 mod motor_keys;
+pub(super) mod on_foot;
 mod pincer_tick;
 mod pocket_escape;
 mod queue;

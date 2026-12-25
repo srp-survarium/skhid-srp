@@ -83,6 +83,9 @@ impl Asked<'_> {
             // No step of a compiled mission keeps a checkpoint, and without one nothing restarts.
             Quantity::RestartsUsed => 0.0,
             Quantity::Reading(Reading::Radio(site)) => f64::from(u8::from(has_radio(self.mission, self.state, site))),
+            Quantity::Reading(Reading::Asked(question)) => {
+                f64::from(self.state.asked.get(question).copied().unwrap_or(0))
+            }
             Quantity::Reading(reading) => self.world.number(reading),
         }
     }
