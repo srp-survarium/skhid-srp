@@ -3,6 +3,8 @@
 //! log's line of a goal with no way ([`no_way_line`]).
 
 use super::REPLAN_MOVED_M;
+use std::sync::Arc;
+
 use super::ctx::DriveTick;
 use super::super::{
     Bot, MatchView, NodeId, PlaceView, Route, RouteFilter, Tactics, Tuning, Vec3, path, plays, stuck, threat, traps,
@@ -266,20 +268,23 @@ pub(super) fn drive_hard_filter(
 }
 
 /// Builds the fallback filter for `unshut`: opens drops/dead links (when `unshut_landings` is `Some`), the links that are too much for
-/// the body, and soft `HeldFast` / `dead_walks` shuts while keeping `GiveUp`-shut walk legs closed for their TTL.
+/// the body (unless it `keeps_off` them to the last), and soft `HeldFast` / `dead_walks` shuts while keeping `GiveUp`-shut walk legs closed
+/// for their TTL.
 pub(super) fn unshut_route_filter(
     bot: &Bot,
     time: u32,
     hard: &RouteFilter,
+    keeps_off: Option<Arc<mapdata::regions::ShutWalks>>,
     unshut_landings: Option<Vec<stuck::Shut>>,
     hard_of: impl FnOnce(Vec<stuck::Shut>) -> RouteFilter,
 ) -> Option<RouteFilter> {
     let give_up_walks = bot.stuck.give_up_shut_walks(time);
-    match unshut_landings {
+    let unshut = match unshut_landings {
         Some(lifted) => Some(hard_of(lifted).shutting_walks(give_up_walks)),
-        None => (bot.stuck.has_reopenable_walks(time) || hard.shuts_strenuous_links())
-            .then(|| hard.clone().shutting_walks(give_up_walks).shutting_strenuous_links(None)),
-    }
+        None => (bot.stuck.has_reopenable_walks(time) || hard.shuts_strenuous_links() && keeps_off.is_none())
+            .then(|| hard.clone().shutting_walks(give_up_walks)),
+    };
+    unshut.map(|unshut| unshut.shutting_strenuous_links(keeps_off))
 }
 
 /// Per-tick cache for [`path::Route::progress`] on the current `me.feet`: keyed by
@@ -447,6 +452,8 @@ pub(crate) struct NoWayRetries {
     pub(crate) drop_shuts: bool,
     /// That last search found no way either.
     pub(crate) unshut_proof: bool,
+    /// It goes on foot, and searched for no other way.
+    pub(crate) on_foot: bool,
     /// [S6] What the body took of the grid's links in its searches.
     pub(crate) reach: mapdata::Reach,
 }
@@ -477,6 +484,9 @@ pub(crate) fn no_way_line(
             }
             if retried.stuck_spots {
                 v.push_str("; searched again through its stuck spots");
+            }
+            if retried.on_foot {
+                v.push_str("; it goes on foot: every jump, climb and drop shut");
             }
             // [S6] A body with no sprint: its searches took no sprint link without a walking press.
             if let mapdata::SprintReach::Cannot { max_rise } = retried.reach.sprint {

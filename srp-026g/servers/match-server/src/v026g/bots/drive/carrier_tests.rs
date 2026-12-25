@@ -349,11 +349,11 @@ fn pace_escape_skips_trap_press_and_crouch_and_keeps_pinned_throw_aim() {
 }
 
 /// The far floor of [`gap`] lies this much higher, metres: too much for a body that walks over a gap of that width without a jump.
-const HIGHER_M: f32 = 0.6;
+pub(super) const HIGHER_M: f32 = 0.6;
 
 /// Two floors with a gap of 1.5 m between them, 20 m long, the far one [`HIGHER_M`] over the near one, and with `bridge` a ramp across it from
 /// z 0 to 2.
-fn gap(bridge: bool) -> Tactics {
+pub(super) fn gap(bridge: bool) -> Tactics {
     use crate::v026g::bots::body::tests::floor;
     let mut triangles = [floor(0.0, 0.0, 10.0, 20.0, 0.0), floor(11.5, 0.0, 22.0, 20.0, HIGHER_M)].concat();
     if bridge {
@@ -373,7 +373,7 @@ fn the_last_resort_opens_the_strenuous_links() {
     let links = mapdata::regions::ShutWalks::shut_walks_of(vec![(1, 2)]);
     let hard = RouteFilter::open().shutting_strenuous_links(Some(links.into()));
     assert!(hard.walks().is_some_and(|steps| steps.shut_walk_is(1, 2)));
-    let unshut = unshut_route_filter(&bot, 10_000, &hard, None, RouteFilter::shutting_landings).expect("a last resort");
+    let unshut = unshut_route_filter(&bot, 10_000, &hard, None, None, RouteFilter::shutting_landings).expect("a last resort");
     assert!(unshut.walks().is_none());
 }
 
@@ -448,9 +448,9 @@ fn unshut_keeps_give_up_walk_shuts_closed_and_drains_off_route_walk_off_line() {
     assert!(hard.walks().is_some_and(|w| w.shut_walk_is(a, b)));
 
     // When only GiveUp walks are shut and no drops are lifted, `unshut_route_filter` returns None.
-    assert!(unshut_route_filter(&bot, 10_000, &hard, None, RouteFilter::shutting_landings).is_none());
+    assert!(unshut_route_filter(&bot, 10_000, &hard, None, None, RouteFilter::shutting_landings).is_none());
     // Even if `last_resort` lifts a drop shut, `unshut_route_filter` keeps the GiveUp walk closed.
-    let with_lifted = unshut_route_filter(&bot, 10_000, &hard, Some(Vec::new()), RouteFilter::shutting_landings)
+    let with_lifted = unshut_route_filter(&bot, 10_000, &hard, None, Some(Vec::new()), RouteFilter::shutting_landings)
         .expect("drop last resort builds filter");
     assert!(with_lifted.walks().is_some_and(|w| w.shut_walk_is(a, b)));
 
