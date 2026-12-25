@@ -2,6 +2,9 @@
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
+use std::time::Duration;
+
+use mapdata::Vec3;
 
 use super::super::view::Place;
 use super::outing::who_goes;
@@ -15,6 +18,8 @@ pub(crate) enum Does {
     Holds(Arc<Ground>),
     /// He goes to the ground to fight there, wherever his post is, and holds it once he has been on it.
     Attacks(Arc<Ground>),
+    /// One man runs to the radio there and is on it for so long. Who runs is settled apart from the other tasks (`commander/runners.rs`).
+    Calls { at: Vec3, takes: Duration },
 }
 
 /// Something for so many of the group.
@@ -29,7 +34,7 @@ pub(crate) struct Task {
 /// already, then whoever has the shortest way (`way_m`; none: he cannot do it).
 pub(crate) fn share_out(tasks: &[Task], men: &[(Place, Option<Does>)], way_m: impl Fn(&Does, Place) -> Option<f32>) -> BTreeMap<Place, Does> {
     let mut shared = BTreeMap::new();
-    for Task { does, most } in tasks {
+    for Task { does, most } in tasks.iter().filter(|task| !matches!(task.does, Does::Calls { .. })) {
         let free = men.iter().filter(|(man, _)| !shared.contains_key(man));
         let hands = free.map(|(man, now)| Hand { man: *man, is_out: now.as_ref() == Some(does), way_m: way_m(does, *man), runs_to_alarm: true });
         let hands: Vec<Hand> = hands.collect();
@@ -40,8 +45,6 @@ pub(crate) fn share_out(tasks: &[Task], men: &[(Place, Option<Does>)], way_m: im
 
 #[cfg(test)]
 mod tests {
-    use mapdata::Vec3;
-
     use super::*;
 
     fn circle(reach_m: f32) -> Does {

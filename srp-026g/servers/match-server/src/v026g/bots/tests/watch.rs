@@ -1,5 +1,7 @@
 //! The men of a mission's group on watch ([`Bots::keep_watch`]): what a player who comes into their sight has of their alarm.
 
+use std::time::Duration;
+
 use mission::Span;
 use mission::map::Round as Order;
 use mission::words::{Alarm, Alert, Bark, Bracket};
@@ -1005,6 +1007,53 @@ fn who_is_badly_hurt_is_not_sent_to_attack() {
         let has_been = |man: Place| game.game.bodies[man].feet.distance_xz(at(STANDS[man])) > 5.0;
         assert_eq!([GUARD, MATE].map(has_been), [GUARD, MATE].map(|man| man == sent));
     }
+}
+
+/// The group's plan has a man call for help over a radio 9 m from the guard, for 6 s.
+fn asks_for_help(game: &mut Match) {
+    let radio = Does::Calls { at: at([28.0, 19.0]), takes: Duration::from_secs(6) };
+    game.bots.plans(GUARD, vec![Task { does: radio, most: Some(1) }]);
+}
+
+/// Time goes for up to half a minute, until a man has called. Who did.
+fn calls_within_30_s(game: &mut Match) -> Option<Place> {
+    let until = game.clock + 30_000;
+    while game.clock < until {
+        game.step(GUARD);
+        if let [man] = game.bots.take_calls()[..] {
+            return Some(man);
+        }
+    }
+    None
+}
+
+#[test]
+fn an_alarmed_group_calls_for_help_once_and_a_calm_one_not() {
+    let mut game = Match::with_player_at(HIDDEN);
+    asks_for_help(&mut game);
+    assert_eq!(calls_within_30_s(&mut game), None);
+    let began = game.clock;
+    game.happens(GUARD, Event::Enemy(Where::At(at([10.0, 36.0]))));
+    assert!(calls_within_30_s(&mut game).is_some());
+    assert!(game.clock >= began + 6_000, "after {} ms", game.clock - began);
+    assert_eq!(calls_within_30_s(&mut game), None);
+}
+
+/// Whoever ran is badly hurt before he is through: a while later another runs in his place.
+#[test]
+fn another_man_runs_for_help_when_the_first_is_lost() {
+    let calls = |hurt: Option<Place>| {
+        let mut game = Match::with_player_at(HIDDEN);
+        asks_for_help(&mut game);
+        game.happens(GUARD, Event::Enemy(Where::At(at([10.0, 36.0]))));
+        game.goes_m([GUARD, MATE], STARTLE_MS + 1_000);
+        if let Some(man) = hurt {
+            game.game.bodies[man].health = 0.1;
+        }
+        calls_within_30_s(&mut game).expect("a call")
+    };
+    let first = calls(None);
+    assert_ne!(calls(Some(first)), first);
 }
 
 /// The guard comes in 20 m from his post, further than his kind leaves it, and hears a mate fall behind him.

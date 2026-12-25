@@ -21,7 +21,7 @@ impl CommanderPass<'_> {
             let mate = mates.iter().find(|mate| mate.man == man)?;
             let to = |ground: &Ground| walk_m(tactics, mate.stands, ground.middle());
             match does {
-                Does::Keeps => Some(0.0),
+                Does::Keeps | Does::Calls { .. } => Some(0.0),
                 Does::Holds(ground) => to(ground),
                 // Who goes to it already stays on it. Of the others nobody goes who keeps his post, is badly hurt or is the last one.
                 Does::Attacks(ground) => {
@@ -30,7 +30,8 @@ impl CommanderPass<'_> {
                 }
             }
         };
-        let free = mates.iter().filter(|mate| !mate.has_an_order);
+        let runner = watch.help().and_then(|help| help.signal.runner());
+        let free = mates.iter().filter(|mate| !mate.has_an_order && Some(mate.man) != runner);
         let men: Vec<(Place, Option<Does>)> = free.map(|mate| (mate.man, mate.does.clone())).collect();
         let mut shared = share_out(watch.tasks(), &men, way_m);
         for bot in self.bots.iter_mut() {

@@ -177,6 +177,7 @@ pub(crate) fn fight_of(map: &Map, order: &Order) -> Option<bots::Does> {
 pub(crate) fn tasks(map: &Map, tasks: &[Task]) -> Vec<bots::Task> {
     let does = |order: &Order| match order {
         Order::Man(_) => bots::Does::Keeps,
+        Order::CallHelp { at: radio, seconds } => bots::Does::Calls { at: at(map, radio), takes: seconds.duration() },
         other => fight_of(map, other).unwrap_or_else(|| unreachable!("a mission with the task {other:?} is refused as the server starts")),
     };
     let most = |count: i64| usize::try_from(count).unwrap_or(usize::MAX);

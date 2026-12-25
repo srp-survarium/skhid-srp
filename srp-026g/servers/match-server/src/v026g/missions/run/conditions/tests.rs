@@ -64,6 +64,7 @@ fn state() -> State {
         cut_radios: BTreeSet::new(),
         encounters: BTreeMap::new(),
         shaken: BTreeMap::new(),
+        called: BTreeSet::new(),
         clocks: BTreeMap::new(),
         moved: Duration::ZERO,
         fired: BTreeMap::new(),

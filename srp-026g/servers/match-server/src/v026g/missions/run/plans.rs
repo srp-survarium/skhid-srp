@@ -22,8 +22,10 @@ impl Run {
             let tasks = self.mission.encounters[encounter].tasks.iter();
             let is_broken = self.state.shaken.get(group).is_some_and(|shaken| self.state.time < shaken.until);
             let attacks = |task: &Task| matches!(task.order, Order::Attack(_));
+            let was_called = |task: &Task| self.state.called.contains(&(encounter.clone(), task.name.clone()));
             let is_open = |task: &&Task| {
-                !(is_broken && attacks(task)) && task.only_while.as_ref().is_none_or(|holds| self.holds(holds, world))
+                let is_shut = was_called(task) || is_broken && attacks(task);
+                !is_shut && task.only_while.as_ref().is_none_or(|holds| self.holds(holds, world))
             };
             Plan { group: group.clone(), tasks: tasks.filter(is_open).cloned().collect() }
         });

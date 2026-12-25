@@ -85,7 +85,7 @@ pub(super) fn step(state: &mut State, _target: TargetRef, cx: &Ctx, _rng: &mut R
         Errand::Searches(of) => state.searches(of, cx),
         Errand::StandsTo(at) => stands_to(at, cx),
         Errand::Holds(trouble) => state.holds(place_of(trouble, cx), cx),
-        Errand::Rings(bell) => goes_and_stands(bell, Pace::Run, cx),
+        Errand::Rings(at) | Errand::CallsHelp(at) => goes_and_stands(at, Pace::Run, cx),
         Errand::Calls(radio) => goes_and_stands(radio, Pace::Calm(Then::Stands), cx),
     })
 }

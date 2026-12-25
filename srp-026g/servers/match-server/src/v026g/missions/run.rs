@@ -40,7 +40,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use mission::condition::Condition;
-use mission::story::Step;
+use mission::story::{Order, Step};
 use mission::{Drawn, Name, Spot};
 
 use conditions::{Asked, has_radio};
@@ -74,6 +74,7 @@ impl Run {
             cut_radios: BTreeSet::new(),
             encounters: BTreeMap::new(),
             shaken: BTreeMap::new(),
+            called: BTreeSet::new(),
             clocks: BTreeMap::new(),
             moved: Duration::ZERO,
             fired: BTreeMap::new(),
@@ -96,6 +97,23 @@ impl Run {
     /// Takes these steps outside any rule, as a talk comes to them.
     pub fn take<'a>(&'a mut self, steps: &'a [Step], now: Duration, world: &'a dyn World) -> Round {
         self.playing(world).take_steps(steps, now)
+    }
+
+    /// A man of `group` has called for help, as its plan asked: that task is closed for the rest of the run, and what it says is done.
+    pub fn help_called(&mut self, group: &Name, now: Duration, world: &dyn World) -> Round {
+        let mission = self.mission.clone();
+        let Some(encounter) = self.state.encounters.get(group) else {
+            return Round::default();
+        };
+        let is_open_call = |task: &&mission::encounter::Task| {
+            matches!(task.order, Order::CallHelp { .. }) && !self.state.called.contains(&(encounter.clone(), task.name.clone()))
+        };
+        let Some(task) = mission.encounters[encounter].tasks.iter().find(is_open_call) else {
+            return Round::default();
+        };
+        let made = (encounter.clone(), task.name.clone());
+        self.state.called.insert(made);
+        self.playing(world).take_steps(&task.done, now)
     }
 
     /// A player has picked this question of a talk.

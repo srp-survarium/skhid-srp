@@ -36,6 +36,8 @@ pub(super) struct Story {
     observer: Observer,
     /// What the panels of the players at these places have said since the last look.
     said: Vec<(usize, String)>,
+    /// The groups a man of which has called for help since the last look.
+    called: Vec<Name>,
 }
 
 /// How far the story is.
@@ -54,6 +56,7 @@ impl Story {
             course: Course::Waits,
             observer: Observer::default(),
             said: Vec::new(),
+            called: Vec::new(),
         }
     }
 
@@ -121,6 +124,8 @@ impl Story {
         }
         if let Course::Runs { play, next_look } = &mut self.course {
             dues.push(play.round(&scene));
+            let called = self.called.drain(..);
+            dues.extend(called.map(|group| play.help_called(&group, &scene)));
             let said = self.said.drain(..);
             dues.extend(said.map(|(from, line)| play.panel_says(from, &line, &scene)));
             // A match that was late catches up with its own beat.
@@ -203,6 +208,9 @@ impl Game {
         let is_clear = |from, to| is_clear(&map, from, to);
         let done = walkers.bots.take_done();
         let men = people.men();
+        for man in walkers.bots.take_calls().into_iter().filter_map(|place| men.man_at(place)) {
+            story.called.push(story.mission.cast.men()[man].group.clone());
+        }
         let watch = |man: usize| {
             men.place_of(man).and_then(|place| Some((walkers.bots.alert_of(place, time)?, walkers.bots.was_alarmed(place)?)))
         };

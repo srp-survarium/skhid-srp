@@ -1,11 +1,11 @@
 mod assign;
 mod battery_blocks;
-mod bell;
 mod candidates;
 mod clock;
 mod comeback;
 mod lone_traps;
 mod outing;
+mod runners;
 mod partners;
 mod preempt;
 mod research_plan;
@@ -145,6 +145,7 @@ const COMMANDER_STAGES: &[(Runs, Stage)] = &[
     (Runs::With(Has::Mates), |pass| pass.stage_outing()),
     // Who of it rings the bell, of those who do not go.
     (Runs::With(Has::Mates), |pass| pass.stage_bell()),
+    (Runs::With(Has::Mates), |pass| pass.stage_help()),
     (Runs::With(Has::Itself), |pass| pass.stage_candidates()),
     (Runs::With(Has::Base), |pass| pass.stage_comeback()),
     // Who leaves a quiet post for a mate's fight.

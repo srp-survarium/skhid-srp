@@ -215,9 +215,8 @@ fn in_encounter(mission: &Mission, encounter: &Encounter) -> Option<&'static str
 /// Of a group on watch.
 fn in_task_order(mission: &Mission, order: &Order) -> Option<&'static str> {
     match order {
-        Order::Man(_) => None,
+        Order::Man(_) | Order::CallHelp { .. } => None,
         Order::Hold(_) | Order::Attack(_) => in_order(mission, order),
-        Order::CallHelp { .. } => Some("call-help"),
         Order::Stay(_) => Some("stay"),
         Order::Follow { .. } => Some("follow"),
         Order::Walk { .. } => Some("walk"),

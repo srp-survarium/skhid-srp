@@ -8,7 +8,6 @@
 //! and his gun comes up ([`Tell::Startled`]); a man who is stopped in it has told nobody.
 
 mod awareness;
-mod bell;
 mod calls;
 mod errand;
 mod eyes;
@@ -17,6 +16,7 @@ mod ground;
 mod group;
 mod man;
 mod outing;
+mod signal;
 mod signs;
 mod tasks;
 #[cfg(test)]
@@ -27,7 +27,7 @@ use mapdata::Vec3;
 
 use super::tuning::Metres;
 pub(crate) use awareness::{Awareness, Event, Gun, LookPhase, Order, Tell};
-pub(crate) use bell::Bell;
+pub(crate) use signal::{BELL_RUNS, HELP_RUNS, Signal};
 pub(crate) use calls::{Call, Trouble};
 pub(crate) use errand::Errand;
 pub(crate) use eyes::{Act, Eyes, Figure, Kind, ManSkill, Stance};

@@ -24,6 +24,8 @@ pub struct State {
     pub(super) encounters: BTreeMap<Name, Name>,
     /// By group, what breaks it in that encounter, as of the last round.
     pub(super) shaken: BTreeMap<Name, Shaken>,
+    /// By encounter, its calls for help that were made: closed for the rest of the run.
+    pub(super) called: BTreeSet<(Name, Name)>,
     /// The clocks that run, and when each runs out.
     pub(super) clocks: BTreeMap<Name, Duration>,
     /// When it last went to another stage or ticked a task.

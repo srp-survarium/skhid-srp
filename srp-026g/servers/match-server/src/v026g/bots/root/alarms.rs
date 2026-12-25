@@ -6,7 +6,7 @@ use std::time::Duration;
 use mapdata::Vec3;
 use mission::words::{Alarm, Alert, Bark};
 
-use super::super::alert::{Bell, Does, Task, Time, Where};
+use super::super::alert::{BELL_RUNS, Does, Signal, Task, Time, Where};
 use super::super::side::{Part, Scope};
 use super::super::think::alert::{BotState, Did, Strike, Watch};
 use super::super::view::{Death, MatchView, Place, SoundKind};
@@ -21,6 +21,13 @@ impl Bots {
     /// The bells that men have struck since the last call.
     pub(crate) fn take_strikes(&mut self) -> Vec<Strike> {
         self.bots.iter_mut().flatten().filter_map(|bot| bot.features.alert.take_strike()).collect()
+    }
+
+    /// Who has called for help over a radio since the last call of this, as the plan of his group had him.
+    pub(crate) fn take_calls(&mut self) -> Vec<Place> {
+        let slots: Vec<_> = self.sides.slots().collect();
+        let taken = slots.into_iter().filter_map(|slot| self.sides.state_mut(slot).features.alert.as_mut()?.take_call());
+        taken.collect()
     }
 
     /// Whether the group of the bot at `place` stays on guard for the rest of the run and has settled to it at `now` of the match's clock:
@@ -118,7 +125,7 @@ impl Bots {
         };
         let slot = self.sides.slot_of(bot.scope());
         if let Some(watch) = self.sides.state_mut(slot).features.alert.as_mut() {
-            watch.has_bell(Bell::at(at));
+            watch.has_bell(Signal::at(at, BELL_RUNS));
         }
     }
 

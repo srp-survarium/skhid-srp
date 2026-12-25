@@ -6,7 +6,7 @@ use mission::words::Alert;
 use mission::{DeadEnd, Played, Seconds, Speaker, Spot, Text};
 
 use super::super::meadow::{self, Bell, Meadow, Play, drawn, name};
-use super::{End, Happened, Loss, NoStage, Plan, Run, Task};
+use super::{End, Happened, Loss, NoStage, Plan, Round, Run, Task};
 
 /// The lines of a head for these facts, each from 0 to 9.
 fn facts(names: &[&str]) -> String {
@@ -510,6 +510,35 @@ fn a_group_that_is_broken_does_not_attack_for_so_long() {
     assert_eq!(open(&play), ["posts"]);
     play.wait_until(31);
     assert_eq!(open(&play), ["out", "posts"]);
+}
+
+#[test]
+fn a_call_for_help_is_made_once_and_does_what_it_says() {
+    let ring = "
+    on enter=orchard {
+        encounter defence
+    }
+    on enter=bank {
+        win
+    }";
+    let plan = "
+    task posts prio=1 {
+        man site=mill
+    }
+    task caller prio=2 count=1 {
+        call-help at=bridge seconds=6
+        done {
+            hint \"They have called.\"
+        }
+    }";
+    let mut play = Play::of(&Bell { stages: &[("ring", ring)], encounter: Some(("defence", plan)), ..Bell::default() });
+    let open = |play: &Play| play.run.plans(&play.world)[0].tasks.iter().map(|task| task.name.to_string()).collect::<Vec<_>>();
+    play.enter(1, "orchard");
+    assert_eq!(open(&play), ["caller", "posts"]);
+    let call = |play: &mut Play| play.run.help_called(&name("villagers"), Duration::from_secs(2), &play.world);
+    assert_ne!(call(&mut play), Round::default());
+    assert_eq!(open(&play), ["posts"]);
+    assert_eq!(call(&mut play), Round::default());
 }
 
 #[test]
