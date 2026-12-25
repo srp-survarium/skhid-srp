@@ -48,7 +48,8 @@ pub(super) struct People {
 }
 
 /// How it stands with the people at a moment of their mission: all that is the mission's own of it. Which places they have, what their
-/// games were told and what a player sees are the match's.
+/// games were told and what a player sees are the match's. The times in it are of the match's clock, which never goes back: whoever puts
+/// an earlier one back has to move them, or every wave and radio call of it is due at once.
 #[derive(Clone, Debug, PartialEq)]
 struct Standing {
     bodies: Bodies,
