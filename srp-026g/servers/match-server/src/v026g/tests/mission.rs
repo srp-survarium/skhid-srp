@@ -891,11 +891,14 @@ fn who_comes_to_relieve_a_dead_man_misses_him_and_takes_no_post_from_him() {
     bench.assert_no_faults();
 }
 
-/// The player stands on every side of the man at the bridge by turns, 4 m from him.
+/// The player stands on every side of the man at the bridge by turns, so near that the man feels him whatever way he looks: a calm
+/// man looks about, and farther off one side or another can be behind his back all the while.
 fn is_seen_from_the_bridge(bench: &mut Bench, man: usize) {
+    /// In metres, within the reach at which a man notices who stands at his back.
+    const NEAR: f32 = 1.5;
     let [x, y, z] = bridge();
     show(bench, man, Some([x, y, z]));
-    for (east, north) in [(4.0, 0.0), (0.0, 4.0), (-4.0, 0.0), (0.0, -4.0)] {
+    for (east, north) in [(NEAR, 0.0), (0.0, NEAR), (-NEAR, 0.0), (0.0, -NEAR)] {
         show(bench, 0, Some([x + east, y, z + north]));
         bench.run(5_000);
     }
