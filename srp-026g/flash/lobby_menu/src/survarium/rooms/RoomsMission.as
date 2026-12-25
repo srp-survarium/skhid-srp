@@ -17,10 +17,11 @@ package survarium.rooms
         private static const CARD_X:Number = 44;
         private static const CARD_W:Number = 372;
         // Down from the banner: the card's caption, title, facts and story, and the difficulties
-        // (lower when the story is long).
+        // (lower when the story is long). The caption and the title share the players' caption's and
+        // first seat's middles; the facts stand between seats.
         private static const CAPTION:Number = 40;
-        private static const TITLE:Number = 72;
-        private static const FACTS:Number = 106;
+        private static const TITLE:Number = 71;
+        private static const FACTS:Number = 99;
         private static const STORY:Number = 128;
         private static const CHIPS:Number = 207;
         private static const CHIP_W:Number = 132;
@@ -81,14 +82,13 @@ package survarium.rooms
             // Its words are asked for and drawn when they come (RoomsWindow.take).
             if (mission == null)
                 return;
-            var title:TextField = look.rowText(look._content, "", CARD_X, top + TITLE, CARD_W, 30, 0xFFFFFF);
+            var title:TextField = look.rowText(look._content, mission.title, CARD_X, top + TITLE, CARD_W, 30, 0xFFFFFF, "left", 20);
             RoomsLook.fitName(title, mission.title, "");
             var facts:Array = entry != null ? [win.levelName(entry.level)] : [];
             facts.push(LocalizationData.format("st_srp_rooms_mission_time", mission.minutes),
                 mission.least == mission.most ? LocalizationData.format("st_srp_pvb_players", mission.most)
                     : LocalizationData.format("st_srp_rooms_mission_players", mission.least, mission.most));
-            var line:TextField = look.rowText(look._content, facts.join("  ·  "), CARD_X, top + FACTS, CARD_W, 13, RoomsLook.GREY);
-            RoomsLook.fitSize(line, 10);
+            look.rowText(look._content, facts.join("  ·  "), CARD_X, top + FACTS, CARD_W, 13, RoomsLook.GREY, "left", 10);
             var story:TextField = look.text(look._content, "", CARD_X, top + STORY, CARD_W, 15, RoomsLook.LIGHT);
             story.multiline = true;
             story.wordWrap = true;
@@ -117,8 +117,7 @@ package survarium.rooms
                     chip.graphics.endFill();
                 }
                 var name:String = DIFFICULTIES.indexOf(levels[i]) >= 0 ? win.say("st_srp_rooms_mission_" + levels[i]) : levels[i];
-                var label:TextField = look.rowText(chip, name, 4, CHIP_H / 2, w - 8, 14, on ? 0xFFFFFF : RoomsLook.GREY, "center");
-                RoomsLook.fitSize(label, 10);
+                look.rowText(chip, name, 4, CHIP_H / 2, w - 8, 14, on ? 0xFFFFFF : RoomsLook.GREY, "center", 10);
                 chip.name = "difficulty:" + i;
                 if (choose && !on)
                     look.presses.add(chip, onDifficulty);

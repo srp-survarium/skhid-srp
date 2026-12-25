@@ -200,16 +200,18 @@ package survarium.rooms
             var mine:Boolean = win._room != null && room.key == win._room.key;
             // A long name cut to its column, as the members' names are.
             var middle:Number = (ROW_H - 1) / 2;
-            var name:TextField = look.rowText(row, "", 10, middle, columnW(0, tw) - 10, 16, mine ? RoomsLook.YELLOW : on ? 0xFFFFFF : RoomsLook.LIGHT);
+            // A mission's room takes the map's column too: its name is its mission's.
+            var mission:Boolean = RoomKind.hasMission(room.kind);
+            var nameW:Number = (mission ? columnX(2, tw) - 6 : columnW(0, tw)) - 10;
+            var name:TextField = look.rowText(row, "", 10, middle, nameW, 16, mine ? RoomsLook.YELLOW : on ? 0xFFFFFF : RoomsLook.LIGHT);
             RoomsLook.fitName(name, shownName(room), "");
             // The next map and its weather, the mode under them; no card
             // leads alone yet (a tie, no votes): the start draws one.
             var e:Object = win.entry(room.map);
-            var mission:Boolean = RoomKind.hasMission(room.kind);
-            if (e != null)
+            if (e != null && !mission)
                 twoLines(row, 1, tw, win.levelName(e.level) + " · " + win.weatherName(e.weather), RoomsLook.LIGHT,
-                    mission ? "" : win.modeName(e.mode), RoomsLook.GREY);
-            else
+                    win.modeName(e.mode), RoomsLook.GREY);
+            else if (!mission)
                 look.textBeside(name, win.say("st_srp_rooms_map_by_vote"), columnX(1, tw), columnW(1, tw), 14, RoomsLook.GREY, "left", 11);
             twoLines(row, 2, tw, sizeText(room), RoomsLook.LIGHT, mission ? "" : win.say(fillKey(room)), RoomsLook.GREY);
             // Its players, and what a newcomer finds: free places in the
