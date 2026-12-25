@@ -537,7 +537,7 @@ use mission::{Degrees, Metres};
         let mut mission = on([(name("barn"), point(1.0, None))]);
         mission.doors.clear();
         let hinge = Position { x: 4.0, y: 0.0, z: 2.0 };
-        mission.map.leaves = vec![Leaf { hinge, shut: Degrees(90.0), open: Degrees(0.0), width: Metres(1.0), height: Metres(2.0), model: LeafModel::Pale }];
+        mission.map.leaves = vec![Leaf { hinge, shut: Degrees(90.0), open: Degrees(0.0), width: Metres(1.0), height: Metres(2.0), model: words::LeafModel::Pale }];
         let doors = doors_of(&mission).expect("doors");
         assert_eq!(doors.len(), 1);
         assert!(doors[0].starts_open);

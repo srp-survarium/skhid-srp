@@ -210,7 +210,7 @@ impl Doors {
     /// The leaves of the doors as bots are to know them: `men` are those with a body, each by his place in the match and his side.
     /// A man may open what his side may, and a locked one if the squad is of his side and has found its key.
     pub(super) fn of_bots(&self, mission: &Drawn, found: &BTreeSet<Name>, men: &[(usize, &Name)]) -> Vec<BotDoor> {
-        let of_door = |(name, door): (&Name, &OfTheMission)| {
+        let of_each = self.doors.iter().flat_map(|(name, door)| {
             let rules = &mission.doors[name];
             let has_key = rules.key.as_ref().is_some_and(|key| found.contains(key));
             let is_locked = self.now.get(name).is_some_and(|now| now.locked);
@@ -218,8 +218,8 @@ impl Doors {
             let users = men.iter().filter(|(_, side)| may(side));
             let users = users.fold(0, |bits, &(place, _)| bits | u32::try_from(place).ok().and_then(|place| 1_u64.checked_shl(place)).unwrap_or(0));
             door.leaves.iter().map(move |&leaf| BotDoor { row: door.row, leaf, is_open: door.is_open, users })
-        };
-        self.doors.iter().flat_map(of_door).collect()
+        });
+        of_each.collect()
     }
 
     /// This man, who stands at the door, is to open or shut it, unless somebody is about to.

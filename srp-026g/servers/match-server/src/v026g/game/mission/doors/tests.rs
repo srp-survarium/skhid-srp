@@ -152,7 +152,7 @@ fn a_double_door_is_two_leaves_to_the_bots_and_one_door_to_everybody_else() {
     let mate = Leaf { hinge: Position { x: 7.0, y: 0.0, z: 0.0 }, shut: Degrees(270.0), ..mission.map.leaves[0] };
     mission.map.leaves.push(mate);
     let own = mission.cast.players.clone();
-    let doors = Doors::of(&mission);
+    let doors = doors_of(&mission);
     assert_eq!(doors.now().len(), 1);
     let of_bots = doors.of_bots(&mission, &BTreeSet::new(), &[(0, &own)]);
     assert_eq!(of_bots.len(), 2);
