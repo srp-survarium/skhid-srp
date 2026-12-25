@@ -17,7 +17,8 @@ use survarium::v026g::lobby::{MissionPage, PanelSpoke};
 
 use super::driven::MAP_HOLD_CAP;
 use super::mission_view::reckoned;
-use super::mission::{Standing, Waits};
+use super::mission::{KeptThing, Standing, Waits};
+use super::restart::Restart;
 use super::{Game, MatchEnd, Moment};
 use crate::v026g::bots::{ArmSignal, GroupsKept};
 use crate::v026g::missions::run_of;
@@ -51,15 +52,26 @@ pub(super) struct Story {
     called: Vec<Name>,
     /// Of the last checkpoint that the mission has come to; None before it begins.
     checkpoint: Option<Checkpoint>,
+    /// The restart that is under way.
+    restart: Option<Restart>,
+    /// How often the squad has gone back.
+    restarts: u8,
+    /// The run was put back, and has not yet gone on from its checkpoint.
+    resumes: bool,
 }
 
 /// What a restart puts back. Which traps lay, the people keep ([`super::mission::People::keep`]).
-#[expect(dead_code, reason = "the restart reads it")]
-struct Checkpoint {
+#[derive(Clone)]
+pub(super) struct Checkpoint {
     story: Kept,
-    people: Standing,
-    groups: GroupsKept,
-    /// The first row of the points at which the players begin.
+    /// The story's time at which it was kept.
+    at: StoryTime,
+    pub(super) people: Standing,
+    pub(super) thing: Option<KeptThing>,
+    pub(super) groups: GroupsKept,
+    /// The respawn group where the players and their friends begin,
+    pub(super) group: Name,
+    /// and the first row of its points.
     from: PointRow,
 }
 
@@ -83,7 +95,59 @@ impl Story {
             pages: BTreeMap::new(),
             called: Vec::new(),
             checkpoint: None,
+            restart: None,
+            restarts: 0,
+            resumes: false,
         }
+    }
+
+    pub(super) fn restart(&self) -> Option<Restart> {
+        self.restart
+    }
+
+    pub(super) fn set_restart(&mut self, restart: Option<Restart>) {
+        self.restart = restart;
+    }
+
+    pub(super) fn restarts(&self) -> u8 {
+        self.restarts
+    }
+
+    /// The first row of the points at which the players begin after a restart. None before the mission begins.
+    pub(super) fn checkpoint_row(&self) -> Option<PointRow> {
+        self.checkpoint.as_ref().map(|checkpoint| checkpoint.from)
+    }
+
+    pub(super) fn kept_thing(&self) -> Option<KeptThing> {
+        self.checkpoint.as_ref().and_then(|checkpoint| checkpoint.thing)
+    }
+
+    pub(super) fn clock_mut(&mut self) -> &mut StoryClock {
+        &mut self.clock
+    }
+
+    /// Takes the run back to the last checkpoint, its `nth` restart, at this time of the match: the story, its clock and
+    /// what the server has heard since. Gives what was kept, for the others to put back theirs.
+    pub(super) fn put_back(&mut self, nth: u8, time: u32) -> Option<Checkpoint> {
+        let kept = self.checkpoint.clone()?;
+        let Course::Runs { play, next_look } = &mut self.course else {
+            return None;
+        };
+        play.put_back(kept.story.clone());
+        *next_look = time;
+        self.clock.set_back(kept.at, time);
+        self.observer = Observer::default();
+        self.said.clear();
+        self.called.clear();
+        self.restarts = nth;
+        Some(kept)
+    }
+
+    /// The restart is over: the story's clock goes on from this time of the match, and the run from its checkpoint.
+    pub(super) fn go_on(&mut self, time: u32) {
+        self.clock.go_on(time);
+        self.restart = None;
+        self.resumes = true;
     }
 
     /// The part of the player at this place ends now, whose panel `spoke`: what the story shows him as of now is kept for
@@ -197,6 +261,9 @@ impl Story {
             dues.push(due);
         }
         if let Course::Runs { play, next_look } = &mut self.course {
+            if std::mem::take(&mut self.resumes) {
+                dues.push(play.resume(&scene));
+            }
             dues.push(play.round(&scene));
             let called = self.called.drain(..);
             dues.extend(called.map(|group| play.help_called(&group, &scene)));
@@ -218,6 +285,8 @@ enum Unplayable {
     /// Without this man, by his number in the mission's list, it cannot be played.
     NeverComes(usize),
     NoStage(NoStage),
+    /// The squad is to go back and no checkpoint was kept to go back to.
+    NoCheckpoint,
 }
 
 impl fmt::Display for Unplayable {
@@ -227,6 +296,7 @@ impl fmt::Display for Unplayable {
             Unplayable::NoMap => f.write_str("the server has not read its map"),
             Unplayable::NeverComes(man) => write!(f, "its man {man}, whom it needs, never comes into the match"),
             Unplayable::NoStage(why) => why.fmt(f),
+            Unplayable::NoCheckpoint => f.write_str("the squad is to go back, and no checkpoint of its mission was kept"),
         }
     }
 }
@@ -241,14 +311,23 @@ impl Game {
         let played = self.with_story(|game, story| {
             match story.course {
                 Course::Ended { .. } => game.tell_end_again(now),
-                Course::Waits | Course::Runs { .. } => {
-                    let (dues, signals) = game.look_for(story, now)?;
-                    for (place, signal) in signals {
-                        game.make_gesture(place, signal.gesture(), now);
+                Course::Waits | Course::Runs { .. } => match story.restart {
+                    Some(restart) => game.advance_restart(story, restart, now),
+                    None => {
+                        let (dues, signals) = game.look_for(story, now)?;
+                        for (place, signal) in signals {
+                            game.make_gesture(place, signal.gesture(), now);
+                        }
+                        // Every round says so until the run is put back.
+                        let goes_back = dues.iter().any(|due| due.restart.is_some());
+                        dues.into_iter().for_each(|due| game.do_due(story, due, now));
+                        game.call_off_the_wrecking(|target| story.is_destroyed(target));
+                        if goes_back {
+                            story.checkpoint.as_ref().ok_or(Unplayable::NoCheckpoint)?;
+                            game.begin_restart(story, now);
+                        }
                     }
-                    dues.into_iter().for_each(|due| game.do_due(story, due, now));
-                    game.call_off_the_wrecking(|target| story.is_destroyed(target));
-                }
+                },
             }
             let talk = match &story.course {
                 Course::Runs { play, .. } => play.talk(),
@@ -320,7 +399,6 @@ impl Game {
     }
 
     fn do_due(&mut self, story: &mut Story, due: Due, now: Instant) {
-        // The match puts back nothing yet: a mission that asks for it is refused (missions/unmet.rs).
         let Due { deeds, told, plans, words, gestures, noted, end, handled, checkpoint, restart: _ } = due;
         for note in noted {
             log::info!("Match {:#x}: the story: {note}", self.id);
@@ -374,7 +452,8 @@ impl Game {
             if !is_start {
                 game.command(people, Command::PlayersFrom(from), now);
             }
-            story.checkpoint = Some(Checkpoint { story: kept, people: people.keep(time, at, is_start), groups, from });
+            let (standing, thing) = people.keep(time, at, is_start);
+            story.checkpoint = Some(Checkpoint { story: kept, at, people: standing, thing, groups, group, from });
         });
     }
 

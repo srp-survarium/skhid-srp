@@ -199,6 +199,8 @@ impl InPlay {
         self.teller.goes_on_from(pauses, &self.run);
         self.scenes.forget();
         self.tripped.clear();
+        // The match's groups are new ones: every plan is told them again.
+        self.plans.clear();
     }
 
     /// Goes on from the checkpoint that the mission was put back to: what stands behind it is done again.

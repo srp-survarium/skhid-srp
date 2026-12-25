@@ -251,6 +251,8 @@ package survarium.mission
       // player should see. A talk from before (the game has come back) is over until it is told anew.
       public function begin() : void
       {
+         // The server tells every row anew, and after a restart some are of a run that has ended.
+         _tab.clear();
          endTalk();
          notAwaited();
          _scene.notSkippable();

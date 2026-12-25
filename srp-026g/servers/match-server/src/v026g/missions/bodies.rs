@@ -335,7 +335,20 @@ impl Bodies {
             let members = self.0.iter().enumerate();
             members.filter(move |(_, member)| is(&member.state)).map(|(man, _)| man)
         };
-        in_state(|state| matches!(state, State::Returns { .. })).chain(in_state(|state| matches!(state, State::Looks { .. })))
+        self.returning().chain(in_state(|state| matches!(state, State::Behind { .. } | State::Looks { .. })))
+    }
+
+    /// Those who had a body at the checkpoint that the match was put back to and have none yet.
+    pub fn returning(&self) -> impl Iterator<Item = usize> {
+        let members = self.0.iter().enumerate();
+        members.filter(|(_, member)| matches!(member.state, State::Returns { .. })).map(|(man, _)| man)
+    }
+
+    /// A man who is to come back does so at this point.
+    pub fn returns_at(&mut self, man: usize, point: &Name) {
+        if let State::Returns { at } = &mut self.0[man].state {
+            at.clone_from(point);
+        }
     }
 
     /// One after the other: nobody comes in where a man of the same round does.

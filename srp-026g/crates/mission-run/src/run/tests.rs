@@ -1170,3 +1170,14 @@ fn a_stash_offers_itself_until_it_is_found_whatever_the_stage() {
     search(&mut play, 1, "box");
     assert_eq!(offered(&play), [second]);
 }
+
+#[test]
+fn one_player_alone_goes_back_only_where_the_mission_has_restarts() {
+    for (restarts, goes_back) in [(1, true), (0, false)] {
+        let mut play = restartable(restarts, "", &[("ring", "on enter=bank { win }")]);
+        play.world.squad = (1, 0);
+        play.wait_until(1);
+        assert_eq!(play.round.restart, goes_back.then_some(Loss::SquadDown), "{restarts}");
+        assert_eq!(play.run.state().end, None);
+    }
+}

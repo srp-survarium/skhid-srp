@@ -65,7 +65,6 @@ impl StoryClock {
     }
 
     /// The story stands from this time of the match on, until it goes on.
-    #[cfg_attr(not(test), expect(dead_code, reason = "a scene or a talk that stops the story holds it"))]
     pub fn hold(&mut self, time: u32) {
         if let Course::Runs { .. } = self.0 {
             self.0 = Course::Held { at: self.at(time) };
@@ -73,7 +72,6 @@ impl StoryClock {
     }
 
     /// A story that is held goes on from this time of the match, from where it stood.
-    #[cfg_attr(not(test), expect(dead_code, reason = "a scene or a talk that stops the story lets it go on"))]
     pub fn go_on(&mut self, time: u32) {
         if let Course::Held { at } = self.0 {
             self.0 = Course::Runs { zero: time.saturating_sub(at.0) };
@@ -81,7 +79,6 @@ impl StoryClock {
     }
 
     /// The story's time is `to` again at this time of the match, as after a restart. A held one stays held.
-    #[cfg_attr(not(test), expect(dead_code, reason = "a restart from a checkpoint sets it back"))]
     pub fn set_back(&mut self, to: StoryTime, time: u32) {
         match self.0 {
             Course::NotBegun => {}

@@ -342,14 +342,15 @@ impl<'a> Playing<'a> {
         }
     }
 
-    /// The squad is down when none of two or more players stands. One player alone never makes it so: until a mission has
-    /// checkpoints his only way back is the game's respawn, and his death must not end the mission.
+    /// The squad is down when no player stands. In a mission without restarts one player alone never makes it so: his only
+    /// way back is the game's respawn, and his death must not end the mission.
     ///
     /// A player who lies when the fight is ended counts as saved.
     fn lose_with_the_squad(&mut self, now: Duration) {
+        let fewest = if self.mission.head.restarts > 0 { 1.0 } else { 2.0 };
         let is_down = self.state.end.is_none()
             && !self.state.fight_over
-            && self.world.number(&Reading::Humans) >= 2.0
+            && self.world.number(&Reading::Humans) >= fewest
             && self.world.number(&Reading::HumansStanding) == 0.0;
         if is_down {
             self.restart_or_lose(Loss::SquadDown, now);

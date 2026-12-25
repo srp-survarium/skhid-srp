@@ -156,6 +156,7 @@ mod own;
 mod panel;
 mod reentry;
 mod rejoin_window;
+mod restart;
 mod round_lives;
 mod start;
 mod story;
@@ -6253,9 +6254,13 @@ impl Game {
     /// The round starts of the match's rule with rounds as it counts them in
     /// the last trusted snapshot: Artifact Hunt's (with its map's
     /// parameters), Freeze Tag's (every restart, a double wipe's replay too);
-    /// 0 before one, and in the modes without rounds.
+    /// 0 before one, and in the modes without rounds. A mission's restart is a
+    /// new life for every player as a round start is.
     fn round_starts(&self) -> u16 {
         let rules = self.state.as_ref().and_then(|state| state.rules.as_ref());
+        if let Some(rule) = rules.and_then(|rules| rules.own.mission()) {
+            return u16::from(rule.restarts());
+        }
         if let Some(params) = self.formed.played.map().artefact_hunt {
             return rules
                 .and_then(|rules| rules.artefact_hunt.as_ref()?.rule(params))
@@ -6912,7 +6917,9 @@ impl Game {
             let longest = mission.head.longest().duration().as_millis();
             let longest = u32::try_from(longest).unwrap_or(u32::MAX);
             let end_delay = self.settings.timing.mission_end_delay_ms;
-            return Some(longest.saturating_add(story::WAITS_FOR_ITS_MAP).saturating_add(end_delay));
+            let restarts = u32::try_from(mission.head.restarts).unwrap_or(0);
+            let in_black = restarts.saturating_mul(restart::HOLDS_AT_MOST_MS);
+            return Some(longest.saturating_add(in_black).saturating_add(story::WAITS_FOR_ITS_MAP).saturating_add(end_delay));
         }
         self.formed.played.map().artefact_hunt.map(|params| params.horizon())
     }

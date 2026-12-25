@@ -1798,7 +1798,8 @@ impl Game {
             return;
         }
         let entry_now = now + started.elapsed();
-        if may_enter {
+        // While a restart is not yet in the games they are told nothing else, and nobody is let in.
+        if may_enter && !self.is_restart_unshown() {
             if self.formed.beyond.mission().is_some() {
                 self.let_the_players_in(entry_now);
             }

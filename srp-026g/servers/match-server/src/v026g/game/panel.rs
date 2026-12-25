@@ -148,6 +148,11 @@ impl Game {
         }
     }
 
+    /// The panel at `index` has been told of a run that has ended: it is emptied, and told all anew when it answers.
+    pub(super) fn begin_panel_anew(&mut self, index: usize) {
+        self.tell_panel(index, Line::new(MISSION).expect("a line"));
+    }
+
     /// Tells the panel of the player at `index` a line. Without a panel there nobody is told: one that opens is empty,
     /// and is told all it should show when it answers.
     pub(in crate::v026g) fn tell_panel(&mut self, index: usize, line: Line<'_>) {

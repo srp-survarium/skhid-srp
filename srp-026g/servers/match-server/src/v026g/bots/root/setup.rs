@@ -122,6 +122,7 @@ impl Bots {
             tactics: None,
             loading: None,
             load_stepped: false,
+            held_by_the_story: false,
             carrier_ahead: None,
             bases: Vec::new(),
             base_counts: (0, 0),
