@@ -4480,6 +4480,8 @@ st_srp_hud_friend_sent	Žádost o přátelství odeslána
 st_srp_hud_friend_told_by	Rozkaz:
 st_srp_hud_friend_waits	%1$s čeká.
 st_srp_hud_friend_you	od vás
+st_srp_hud_goal_hint	Nápověda: podržte Tab
+st_srp_hud_goal_in_circle	Někde v kruhu na mapě
 st_srp_hud_key_unbound	nepřiřazeno
 st_srp_hud_language	cs
 st_srp_hud_mate_down	nemůže vstát!

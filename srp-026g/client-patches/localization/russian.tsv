@@ -4480,6 +4480,8 @@ st_srp_hud_friend_sent	Заявка в друзья отправлена
 st_srp_hud_friend_told_by	Приказ:
 st_srp_hud_friend_waits	%1$s ждёт.
 st_srp_hud_friend_you	ваш
+st_srp_hud_goal_hint	Подсказка: удерживайте Tab
+st_srp_hud_goal_in_circle	Где-то в круге на карте
 st_srp_hud_key_unbound	клавиша не назначена
 st_srp_hud_language	ru
 st_srp_hud_mate_down	не может встать!

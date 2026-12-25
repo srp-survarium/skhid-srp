@@ -4480,6 +4480,8 @@ st_srp_hud_friend_sent	Friend request sent
 st_srp_hud_friend_told_by	Told by
 st_srp_hud_friend_waits	%1$s waits.
 st_srp_hud_friend_you	you
+st_srp_hud_goal_hint	Hint: hold Tab
+st_srp_hud_goal_in_circle	Somewhere in the circle on the map
 st_srp_hud_key_unbound	unbound
 st_srp_hud_language	en
 st_srp_hud_mate_down	is down!

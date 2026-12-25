@@ -4,8 +4,9 @@ use std::time::Duration;
 
 use mission::{Language, Name, Spot, Whereabouts};
 
-use super::line::{Line, Pin};
-use super::{Moment, filled_in, whole_seconds};
+use super::line::{Line, Pin, Search};
+use super::thing::alarmed;
+use super::{Moment, filled_in, things, whole_seconds};
 use crate::run::Sight;
 
 /// The goal as a panel shows it. The panel counts its clock down by itself, so what is kept is when the clock runs out,
@@ -15,6 +16,7 @@ pub(super) struct ShownGoal {
     /// The task's number in the mission.
     task: usize,
     pin: Pin,
+    search: Option<Search>,
     text: String,
     clock_ends: Option<Duration>,
 }
@@ -27,13 +29,34 @@ impl ShownGoal {
         let objective = &goal.objective;
         // After the end nothing runs down any more.
         let clock = goal.timer.as_ref().filter(|_| state.end.is_none());
+        let pin = alarmed(pin(goal.marker.as_ref(), moment), moment);
+        let search = if pin == Pin::Nowhere { search(objective, goal.marker.as_ref(), moment) } else { None };
         Some(ShownGoal {
             task: mission.objectives.range(..objective).count(),
-            pin: pin(goal.marker.as_ref(), moment),
+            pin,
+            search,
             text: filled_in(&mission.objectives[objective].goal, language, moment),
             clock_ends: clock.and_then(|clock| state.clock_ends(clock)),
         })
     }
+}
+
+/// How the goal's thing is looked for: one that is its task's, or that the goal points at. None for one whose place is
+/// known or that is in somebody's hands, and for a hidden one of whose place its task tells nothing.
+fn search(objective: &Name, marker: Option<&Whereabouts>, moment: Moment) -> Option<Search> {
+    let marked = match marker {
+        Some(Whereabouts::At(Spot::Thing(name))) => Some(name),
+        _ => None,
+    };
+    let has_hint = moment.run.mission().objectives[objective].text.is_some();
+    let sought = things::lying(moment).filter(|thing| thing.task == Some(objective) || Some(thing.name) == marked);
+    let ways = sought.filter_map(|thing| match thing.sight {
+        Sight::Area(_) => Some(Search::Circle),
+        Sight::Hidden if has_hint => Some(Search::Hint),
+        Sight::Hidden | Sight::Exact | Sight::Unsaid => None,
+    });
+    // A circle says more than a hint.
+    ways.min_by_key(|&way| way != Search::Circle)
 }
 
 /// The line that shows this goal at `now`, or that there is none.
@@ -42,6 +65,7 @@ pub(super) fn goal_line(goal: Option<&ShownGoal>, now: Duration) -> String {
         task: goal.task,
         left: goal.clock_ends.map(|ends| whole_seconds(ends.saturating_sub(now))),
         pin: goal.pin,
+        search: goal.search,
         text: goal.text.clone(),
     });
     line.to_string()

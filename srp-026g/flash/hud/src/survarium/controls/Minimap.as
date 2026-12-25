@@ -12,6 +12,7 @@ package survarium.controls
    import survarium.mission.MissionLens;
    import survarium.mission.MissionMapCircles;
    import survarium.mission.MissionMapSidePin;
+   import survarium.mission.MissionMapWorkedPin;
    import survarium.mission.MissionMapPin;
    import survarium.mission.MissionSidePin;
    import survarium.mission.MissionPin;
@@ -73,7 +74,8 @@ package survarium.controls
          "research_point":ResearchMinimapPoint,
          "artefact_hunt_artefact":ArtefactMinimapPoint,
          "mission_pin":MissionMapPin,
-         "mission_side_pin":MissionMapSidePin
+         "mission_side_pin":MissionMapSidePin,
+         "mission_worked_pin":MissionMapWorkedPin
       };
       
       private static const MAP_CLASSES:Object = {
@@ -606,7 +608,7 @@ package survarium.controls
          this.addMissionPin(pins,MISSION_PIN_ID,"mission_pin",this._missionGoal);
          var drawn:String = pins.map(function(pin:Object, index:int, all:Array) : String
          {
-            return pin.id + " " + pin.pos_x + " " + pin.pos_y;
+            return pin.id + " " + pin.type + " " + pin.pos_x + " " + pin.pos_y;
          }).join();
          if(drawn == this._pinnedAt)
          {
@@ -630,6 +632,10 @@ package survarium.controls
 
       private function addMissionPin(pins:Array, id:int, type:String, pin:MissionPin) : void
       {
+         if(pin.isWorked)
+         {
+            type = "mission_worked_pin";
+         }
          var at:Point = pin.onMap(this._data);
          if(at != null)
          {

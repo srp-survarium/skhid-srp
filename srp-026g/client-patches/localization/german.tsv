@@ -4480,6 +4480,8 @@ st_srp_hud_friend_sent	Freundschaftsanfrage gesendet
 st_srp_hud_friend_told_by	Befohlen von
 st_srp_hud_friend_waits	%1$s wartet.
 st_srp_hud_friend_you	dir
+st_srp_hud_goal_hint	Hinweis: Tab gedrückt halten
+st_srp_hud_goal_in_circle	Irgendwo im Kreis auf der Karte
 st_srp_hud_key_unbound	nicht belegt
 st_srp_hud_language	de
 st_srp_hud_mate_down	kann nicht aufstehen!

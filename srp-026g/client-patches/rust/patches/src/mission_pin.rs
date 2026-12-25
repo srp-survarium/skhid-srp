@@ -1,7 +1,8 @@
 //! Patch 602: a mission's pins stand in the world, each with its metres (`docs/notes/mission_panel.md`):
 //! the goal's, and those that the story has set beside it. The hud movie reads the match server's
-//! lines, so it says where each stands: `ExternalInterface.call("srp_mission_pin", slot, label, ...)`
-//! with nothing more (nowhere), a point's x, y and z in metres, or a person's place in the match.
+//! lines, so it says where each stands: `ExternalInterface.call("srp_mission_pin", slot, label, worked,
+//! ...)`, `worked` 1 while a man works at the thing under the pin, and then nothing more (nowhere), a
+//! point's x, y and z in metres, or a person's place in the match.
 //! Each frame the places are found on the screen and told to the player icons movie, which draws the
 //! pins (`root.mission_pin`): it draws at the game's own rate, the hud movie at a few frames a second.
 //! Presentation only.
@@ -16,7 +17,7 @@ use crate::vostok::{Context, Flow, GameCell, GameWorldUi, HudCall, MissionPinOnH
 /// The hud movie's call that says where a pin stands.
 const PLACE_PIN: &[u8] = b"srp_mission_pin";
 /// The icons movie's functions: a pin (its slot, its place in pixels, its metres, whether the player
-/// aims; the slot alone: none on the screen), a pin's label (its slot, the text), and the word for
+/// aims, whether the pin is at a worked thing; the slot alone: none on the screen), a pin's label (its slot, the text), and the word for
 /// metres.
 const SHOW: &CStr = c"root.mission_pin";
 const NAME_PIN: &CStr = c"root.mission_pin_label";
@@ -106,10 +107,12 @@ impl Pin {
 struct Said {
     pin: Pin,
     label: Label,
+    /// A man works at the thing under it.
+    worked: bool,
 }
 
 impl Said {
-    const NOTHING: Said = Said { pin: Pin::Nowhere, label: Label::NONE };
+    const NOTHING: Said = Said { pin: Pin::Nowhere, label: Label::NONE, worked: false };
 }
 
 /// One of the pins, as the icons movie has it.
@@ -130,22 +133,24 @@ struct Shown {
     pixel: [i32; 2],
     metres: u32,
     aims: bool,
+    worked: bool,
 }
 
 impl Shown {
     /// `None` while there is no pin, or it is not on the screen.
-    fn now(pin: Pin, ui: &GameWorldUi<'_>, thread: &Thread) -> Option<Shown> {
-        let foot = pin.foot(ui, thread)?;
+    fn now(said: Said, ui: &GameWorldUi<'_>, thread: &Thread) -> Option<Shown> {
+        let foot = said.pin.foot(ui, thread)?;
         let viewer = ui.game_world(thread)?.network_client()?.player(u32::from(ui.viewed_place()?.get()))?;
         let eye = viewer.camera_eye()?;
         let [x, y] = ui.on_screen(foot)?;
-        Some(Shown { pixel: [nearest(x), nearest(y)], metres: distance(eye, foot), aims: viewer.aims_through_the_eyes() })
+        let aims = viewer.aims_through_the_eyes();
+        Some(Shown { pixel: [nearest(x), nearest(y)], metres: distance(eye, foot), aims, worked: said.worked })
     }
 
-    fn values(self, slot: Slot) -> [f64; 5] {
+    fn values(self, slot: Slot) -> [f64; 6] {
         let [x, y] = self.pixel;
-        let [metres, aims] = [self.metres, u32::from(self.aims)];
-        [slot.0 as f64, f64::from(x), f64::from(y), f64::from(metres), f64::from(aims)]
+        let [metres, aims, worked] = [self.metres, u32::from(self.aims), u32::from(self.worked)];
+        [slot.0 as f64, f64::from(x), f64::from(y), f64::from(metres), f64::from(aims), f64::from(worked)]
     }
 }
 
@@ -170,14 +175,15 @@ struct State {
 
 static STATE: GameCell<State> = GameCell::new(State { said: ThisMatch::NONE, told: ThisMatch::NONE });
 
-/// The hud movie's call of a pin: `slot, label` and then nothing, a place, or x, y and z.
+/// The hud movie's call of a pin: `slot, label, worked` and then nothing, a place, or x, y and z.
 fn said_by(call: &HudCall<'_>) -> Option<(Slot, Said)> {
     let slot = Slot::of(call.number_argument(0)?)?;
     let label = Label::of(call.string_argument(1)?)?;
-    let values: [Option<f64>; 4] = core::array::from_fn(|index| call.number_argument(index as u32 + 2));
+    let worked = call.number_argument(2)? != 0.0;
+    let values: [Option<f64>; 4] = core::array::from_fn(|index| call.number_argument(index as u32 + 3));
     let count = values.iter().take_while(|value| value.is_some()).count();
     let pin = Pin::of(&values.map(Option::unwrap_or_default)[..count])?;
-    Some((slot, Said { pin, label }))
+    Some((slot, Said { pin, label, worked }))
 }
 
 /// Every call of the hud movie: a pin's.
@@ -221,7 +227,7 @@ pub fn on_update_icons(ctx: &mut Context<'_>) -> Flow<NoExit> {
                 had.label = said.label;
             }
         }
-        let shown = Shown::now(said.pin, &ui, thread);
+        let shown = Shown::now(*said, &ui, thread);
         if had.shown != shown {
             let taken = match shown {
                 Some(shown) => movie.invoke_numbers(SHOW, &shown.values(slot)),

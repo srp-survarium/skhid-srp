@@ -78,7 +78,12 @@ fn pinned(sources: &Sources) -> impl Iterator<Item = (&File, u32, String)> {
         let exact = lines.filter(|line| line.one::<RevealHow>("how") == RevealHow::Exact);
         exact.map(move |line| (file, line.node.line, line.one::<Name>("t").to_string()))
     });
-    marked.chain(exact).chain(revealed)
+    let kept = sources.lines_of("things", "target").filter(|(_, line)| line.has("task"));
+    let kept = kept.flat_map(|(file, line)| {
+        let places = line.one::<Vec<Name>>("at").into_iter();
+        places.map(move |place| (file, line.node.line, place.to_string()))
+    });
+    marked.chain(exact).chain(revealed).chain(kept)
 }
 
 fn far_points(sources: &Sources) -> Vec<FileFault> {

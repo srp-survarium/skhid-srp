@@ -41,6 +41,8 @@ package survarium.mission
       // The hint that was told, the thing's line ("" for none), and the one of them that the small line says.
       private var _hint:String = "";
       private var _thing:String = "";
+      // How the goal's thing is looked for, small under the goal's line for as long as that stands ("" for none).
+      private var _search:String = "";
       private var _urgent:Boolean = false;
       private var _said:String = "";
       private var _saidUrgent:Boolean = false;
@@ -108,6 +110,11 @@ package survarium.mission
          _hintSpan = new MissionSpan(now + ms);
       }
 
+      public function set search(value:String) : void
+      {
+         _search = value;
+      }
+
       public function setThing(text:String, urgent:Boolean) : void
       {
          _thing = text;
@@ -123,7 +130,8 @@ package survarium.mission
             endNotice();
             _goalStrength = _smallStrength = 0;
          }
-         show(_goalStrength,_smallStrength);
+         // The search line goes and comes with the goal's.
+         show(_goalStrength,value && _search.length > 0 && _said == _search ? 0 : _smallStrength);
       }
 
       public function place(screen:Number) : void
@@ -134,7 +142,7 @@ package survarium.mission
 
       public function clear() : void
       {
-         _line = _notice = _awaited = _hint = _thing = "";
+         _line = _notice = _awaited = _hint = _thing = _search = "";
          _urgent = false;
          _goalSpan = _hintSpan = MissionSpan.OVER;
       }
@@ -145,9 +153,11 @@ package survarium.mission
          var goal:Number = _awaited.length > 0 ? 1 : this.said.length == 0 ? 0 : _goalSpan.strength(now);
          var hint:Number = _hintSpan.strength(now);
          var ofThing:Boolean = _thing.length > 0 && (_urgent || hint == 0);
-         var said:String = ofThing ? _thing : hint > 0 ? _hint : "";
+         var searches:Boolean = !ofThing && hint == 0 && goal > 0 && _search.length > 0 && !_covered
+               && _notice.length == 0 && _awaited.length == 0;
+         var said:String = ofThing ? _thing : hint > 0 ? _hint : searches ? _search : "";
          var urgent:Boolean = ofThing && _urgent;
-         var small:Number = ofThing ? 1 : hint;
+         var small:Number = ofThing ? 1 : searches ? goal : hint;
          if(goal != _goalStrength || small != _smallStrength || said != _said || urgent != _saidUrgent)
          {
             _said = said;

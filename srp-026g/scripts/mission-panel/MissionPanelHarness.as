@@ -54,6 +54,7 @@ package
          st_srp_hud_vote_without:"Vote without %1$s",st_srp_hud_scene_skip:"Hold %1$s to skip",
          st_srp_hud_scene_skip_vote:"Skip: %1$s of %2$s.  Hold %3$s",st_srp_hud_scene_skipped:"Skip: %1$s of %2$s",
          st_srp_hud_note:"Note",st_srp_hud_note_close:"close",
+         st_srp_hud_goal_in_circle:"Somewhere in the circle on the map",st_srp_hud_goal_hint:"Hint: hold Tab",
          st_srp_hud_note_found:"Note found",st_srp_hud_note_hold_tab:"Hold Tab to read it",
          st_srp_hud_note_task:"Task",st_srp_hud_note_page:"Page",st_srp_hud_note_have:"You have"};
 
@@ -310,7 +311,7 @@ package
          _noteKeys = {card:0,page:0};
          _hud.mission.call = function(name:String, ... values):void
          {
-            if(name == "srp_mission_pin") pinned(int(values[0]),String(values[1]),values.slice(2));
+            if(name == "srp_mission_pin") pinned(int(values[0]),String(values[1]),int(values[2]) != 0,values.slice(3));
             else if(name == "srp_mission_talk") _talking.push(values[0]);
             else if(name == "srp_mission_friends") _friends.push(values.join("+"));
             else if(name == "srp_mission_card") _noteKeys.card = values[0];
@@ -455,6 +456,7 @@ package
             case "lens": return lens(_hud.mission);
             case "marks": return pins(_hud.minimap,"survarium.mission::MissionMapSidePin");
             case "tab-marks": return pins(_hud.player_list.minimap,"survarium.mission::MissionMapSidePin");
+            case "worked-marks": return pins(_hud.minimap,"survarium.mission::MissionMapWorkedPin");
             case "friends": return _friends.join(" ");
             case "tab-goal": return _hud.mission.tab.visible ? taskName() : "";
             case "tab-tasks": return _hud.mission.tab.visible ? tasksUnder() : "";
@@ -896,11 +898,12 @@ package
          return Math.round(text.y + text.height);
       }
 
-      private function pinned(slot:int, label:String, at:Array) : void
+      private function pinned(slot:int, label:String, isWorked:Boolean, at:Array) : void
       {
-         if(slot == 0) _pin = at.join(" ");
+         var told:String = (isWorked ? "worked " : "") + at.join(" ");
+         if(slot == 0) _pin = told;
          else if(at.length == 0) delete _marks[slot];
-         else _marks[slot] = slot + " " + label + " " + at.join(" ");
+         else _marks[slot] = slot + " " + label + " " + told;
       }
 
       private function worldMarks() : String

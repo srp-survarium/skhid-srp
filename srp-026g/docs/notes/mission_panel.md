@@ -19,7 +19,7 @@ The text is in the player's language, its numbers filled in, and runs to the lin
 | Line | Means |
 |---|---|
 | `M\|` | The server's first line in a mission; the panel answers `L <language>` (`st_srp_hud_language`: two letters), and the server then tells it all the player should see, in that language |
-| `G <task> <seconds or -> <pin>\|<text>` | The present goal: the task's number, what is left on its clock, where its pin stands. An empty text: there is no goal now |
+| `G <task> <seconds or -> <pin> [c or h]\|<text>` | The present goal: the task's number, what is left on its clock, where its pin stands, and for a goal whose thing no pin shows how it is looked for: `c` somewhere in a circle on the map, `h` by the hint on its task's page (said small under the line). An empty text: there is no goal now |
 | `H <seconds>\|<text>` | A hint, for so long |
 | `I <pin> <pin>...\|<label>\|<label>...` | The pins that the story has set beside the goal's, all of them: where each stands (as in `G`) and what it is called, at most eight. `I -\|`: none. Told when anything of it changes |
 | `O <x>,<z>,<radius> ...\|` | The circles in which things are to be searched for, all of them, at most eight: each one's middle and radius in centimetres. `O -\|`: none. Told when they change, and to a panel that says its language if there is any. |
@@ -47,7 +47,8 @@ The text is in the player's language, its numbers filled in, and runs to the lin
 | `R <note> <who>\|` | The note told just before was found now: by this player (`own`) or by a mate (`mate`) |
 | `Y \|<name>\|<name>...` | The keys that the squad holds and still needs (`Y \|`: none) |
 
-A pin is `-` (none), `<x>,<y>,<z>` in whole centimetres of the map, or `@<place>`: it stands on the person
+A point written `!<x>,<y>,<z>` is at a thing with lives at which a man works: its pin is red, larger and pulses, on the maps
+and in the world. A pin is `-` (none), `<x>,<y>,<z>` in whole centimetres of the map, or `@<place>`: it stands on the person
 with that place in the match and goes with him, as long as the game lists him on this player's minimap: his
 own side always, an enemy only while he is spotted. The maps need x and z.
 
@@ -86,9 +87,9 @@ shows nothing, so a newer server can send more than this movie knows.
   under the metres. The goal's lies over them, and a place that is the goal's has no second pin.
 - **The pin in the world** is drawn by the player icons movie (`MissionMarker`), which is drawn as often as the
   game itself: in the hud movie a pin would tremble while the player turns. The hud says where it stands:
-  `ExternalInterface.call("srp_mission_pin", slot, label, ...)` with nothing more, x, y and z in metres, or a
+  `ExternalInterface.call("srp_mission_pin", slot, label, worked, ...)` with nothing more, x, y and z in metres, or a
   person's place; slot 0 is the goal's, without a label.
-  `root.mission_pin(slot, x, y, metres, aims)` of the player icons movie shows it at that pixel, always with its
+  `root.mission_pin(slot, x, y, metres, aims, worked)` of the player icons movie shows it at that pixel, always with its
   metres and faded while the player aims; with the slot alone it goes. `root.mission_pin_label(slot, label)`
   says what it is called, `root.mission_pin_unit` the word for metres. Exe patch 602 does what lies between:
   every frame it finds each place on the screen, 2 m over the point or the person's feet, and tells the player

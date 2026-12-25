@@ -41,7 +41,7 @@ const ON_THE_GROUND: ThingAt = ThingAt::Ground(Position { x: 1.0, y: 0.5, z: 2.0
 #[test]
 fn a_thing_to_be_searched_for_has_a_circle_beside_it_and_no_pin() {
     let mut play = play();
-    assert_eq!(shown(&play, ON_THE_GROUND), ["G 0 - -|Find it.", "I -|", "O 100,400,1000|"]);
+    assert_eq!(shown(&play, ON_THE_GROUND), ["G 0 - - c|Find it.", "I -|", "O 100,400,1000|"]);
     play.enter(1, "bank");
     assert_eq!(shown(&play, ON_THE_GROUND)[2], "O 100,400,1000 500,100,500|");
     // In somebody's hands it is nowhere to be searched for, and its pin is on him.
@@ -58,4 +58,19 @@ fn what_is_revealed_exactly_has_a_pin_and_stays_so() {
     let spot = Spot::Thing(name("chest"));
     play.happens(Duration::from_secs(3), Happening::Use { spot, hold: Some(Seconds(3.0)) });
     assert_eq!(shown(&play, ON_THE_GROUND)[1], "I -|");
+}
+
+#[test]
+fn a_goal_whose_thing_only_its_tasks_text_tells_of_says_to_read_it() {
+    let goal_of = |task: &str| {
+        let play = Play::of(&Bell {
+            tasks: &format!("objective find order=1 {{\n    goal \"Find it.\"\n{task}}}"),
+            things: "thing sack carried at=\"tree\" shown=hidden task=find carriers=\"baker\"",
+            stages: &[("ring", "\n    goal find\n    on enter=orchard {\n        win\n    }")],
+            ..Bell::default()
+        });
+        shown(&play, ON_THE_GROUND)[0].clone()
+    };
+    assert_eq!(goal_of("    text \"It lies under the tree.\"\n"), "G 0 - - h|Find it.");
+    assert_eq!(goal_of(""), "G 0 - -|Find it.", "nothing to read");
 }

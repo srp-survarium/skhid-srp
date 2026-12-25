@@ -80,3 +80,37 @@ fn the_present_goals_thing_has_its_count_all_the_time_until_the_mission_ends() {
     let told = told(&mut show);
     assert!(told.iter().any(|line| line == "L -|"), "the end takes the line away: {told:?}");
 }
+
+/// The rows of pins beside the goal's that were told since this was last asked.
+fn pins(show: &mut Show) -> Vec<String> {
+    let lines = show.lines();
+    let rows = lines.lines().filter_map(|line| line.split_once(" I "));
+    rows.map(|(_, row)| row.to_owned()).collect()
+}
+
+#[test]
+fn a_kept_thing_has_a_pin_that_stands_out_while_a_man_works_at_it() {
+    let mut show = shown(
+        "
+    on enter=bank {
+        objective show mind
+    }
+    on destroyed=bell {
+        objective failed mind
+    }
+    on enter=orchard {
+        win
+    }",
+    );
+    show.after(|play| play.enter(2, "bank"));
+    let calm = pins(&mut show).pop().expect("the pin comes with the task");
+    assert!(calm.ends_with('|') && !calm.starts_with(['!', '-']), "{calm}");
+    work(&mut show, 3, 4);
+    assert_eq!(pins(&mut show), [format!("!{calm}")]);
+    show.at_work.clear();
+    show.wait_until(4);
+    assert_eq!(pins(&mut show), [calm], "stopped, it is as before");
+    loses(&mut show, 5);
+    loses(&mut show, 6);
+    assert_eq!(pins(&mut show), ["-|"], "a destroyed thing has no pin");
+}

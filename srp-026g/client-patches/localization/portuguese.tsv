@@ -4480,6 +4480,8 @@ st_srp_hud_friend_sent	Pedido de amizade enviado
 st_srp_hud_friend_told_by	Ordem de:
 st_srp_hud_friend_waits	%1$s está à espera.
 st_srp_hud_friend_you	você
+st_srp_hud_goal_hint	Dica: segure Tab
+st_srp_hud_goal_in_circle	Em algum ponto do círculo no mapa
 st_srp_hud_key_unbound	sem tecla
 st_srp_hud_language	pt
 st_srp_hud_mate_down	não consegue levantar!

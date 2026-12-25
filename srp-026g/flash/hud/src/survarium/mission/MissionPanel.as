@@ -701,12 +701,15 @@ package survarium.mission
          placePins(_awaited != null ? _awaited : _goalPin);
       }
 
-      public function setGoal(task:int, line:String, pin:MissionPin) : void
+      // `search`: the key of the words under the line that say how its thing is looked for, "" for none.
+      public function setGoal(task:int, line:String, pin:MissionPin, search:String = "") : void
       {
          _goalPin = pin;
+         _goal.search = search.length > 0 ? LocalizationData.getName(search) : "";
          showPin();
          if(task == _task && line == _line)
          {
+            follow();
             return;
          }
          _task = task;
@@ -867,11 +870,12 @@ package survarium.mission
       private function tellWorld(slot:int, mark:MissionSidePin) : void
       {
          var values:Array = mark.pin.inWorld;
-         var said:String = values.length == 0 ? "" : mark.label + "|" + values.join(" ");
+         var worked:int = mark.pin.isWorked ? 1 : 0;
+         var said:String = values.length == 0 ? "" : [mark.label,worked,values.join(" ")].join("|");
          if(said != (_toldPins[slot] || ""))
          {
             _toldPins[slot] = said;
-            call.apply(null,["srp_mission_pin",slot,mark.label].concat(values));
+            call.apply(null,["srp_mission_pin",slot,mark.label,worked].concat(values));
          }
       }
 
