@@ -1,6 +1,6 @@
 //! The bytes a command travels in: the mission's values of a profile input.
 
-use crate::command::{Comes, PointRow, RESTART_BITS};
+use crate::command::{Comes, DOOR_BITS, PointRow, RESTART_BITS};
 use crate::held::View;
 
 /// A number of `N` bits, eight at most.
@@ -52,7 +52,7 @@ pub enum Code {
     BeginSound,
     /// [`Command::EndSound`](crate::Command::EndSound).
     EndSound,
-    /// [`Command::OpenDoor`](crate::Command::OpenDoor) and [`Command::ShutDoor`](crate::Command::ShutDoor).
+    /// [`Command::Door`](crate::Command::Door).
     Door,
     /// [`Command::GoOn`](crate::Command::GoOn).
     GoOn,
@@ -102,7 +102,7 @@ const CALM_DATA: u8 = 1;
 const FIGHT_ENDED_DATA: u8 = 1;
 const MOTION_DATA: u8 = 2;
 const SOUND_DATA: u8 = 1;
-const DOOR_DATA: u8 = 1;
+const DOOR_DATA: u8 = DOOR_BITS.div_ceil(DATA_BITS) as u8;
 const GO_ON_DATA: u8 = 1;
 const HOLD_DATA: u8 = View::BITS.div_ceil(DATA_BITS) as u8;
 const HIDE_THING_DATA: u8 = 1;

@@ -44,7 +44,7 @@ mod wire;
 
 pub use blow::Blow;
 pub use command::{CharacterRow, Comes, Command, DOORS, DoorRow, Life, PointRow, SOUNDS, SoundRow, TRAPS, TrapRow, Verdict};
-pub use doors::{Door, doors};
+pub use doors::{Door, DoorWord, doors};
 pub use health::{Health, POOLS};
 pub use held::{FADE_MS, Lasts, Men, Showing, View};
 pub use motions::{CLIPS, ClipSlot, ClipSlots, During, LeftHand, MOTIONS, Motion, MotionRow, Part, Played, Playing};

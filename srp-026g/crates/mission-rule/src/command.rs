@@ -7,6 +7,7 @@ use match_place::Place;
 use crate::held::View;
 use crate::motions::MotionRow;
 use crate::thing::{Moved, ThingTo};
+use crate::doors::DoorWord;
 use crate::value::{Bits, Code, Payload, SPAWN_DATA, SPAWN_DATA_BITS, Value};
 
 /// A row of the match's table of points: where a life begins or a trap lies, and which way it faces.
@@ -203,10 +204,8 @@ pub enum Command {
     /// has strokes goes on.
     BeginSound(SoundRow),
     EndSound(SoundRow),
-    /// The door is to be open from now on.
-    OpenDoor(DoorRow),
-    /// The door is to shut as soon as its doorway is free.
-    ShutDoor(DoorRow),
+    /// What is to be of a door.
+    Door(DoorRow, DoorWord),
     /// The players are held and nobody is hurt from now on, and they see this.
     Hold(View),
     /// The players are free again and see their own pictures.
@@ -223,8 +222,11 @@ pub enum Command {
 }
 
 const PLACE_BITS: u32 = 5;
-/// Of a command about a door, below what it is to be.
+/// Of a command about a door, below what it says of it.
 const DOOR_ROW_BITS: u32 = 4;
+const DOOR_WORD_BITS: u32 = 3;
+/// The bits of a command about a door.
+pub(crate) const DOOR_BITS: u32 = DOOR_ROW_BITS + DOOR_WORD_BITS;
 const _: () = assert!(DOORS as u32 <= 1 << DOOR_ROW_BITS);
 /// Of a command about the thing, below what it names.
 const TURN_BITS: u32 = 1;
@@ -252,8 +254,7 @@ impl Command {
             | Command::TakeTrap(_)
             | Command::BeginSound(_)
             | Command::EndSound(_)
-            | Command::OpenDoor(_)
-            | Command::ShutDoor(_)
+            | Command::Door(..)
             | Command::Hold(_)
             | Command::GoOn
             | Command::Thing(_)
@@ -287,9 +288,7 @@ impl Command {
             Command::BeginSound(sound) | Command::EndSound(sound) => {
                 matches!(earlier, Command::BeginSound(of) | Command::EndSound(of) if of == sound)
             }
-            Command::OpenDoor(door) | Command::ShutDoor(door) => {
-                matches!(earlier, Command::OpenDoor(of) | Command::ShutDoor(of) if of == door)
-            }
+            Command::Door(door, word) => matches!(earlier, Command::Door(of, said) if of == door && word.replaces(said)),
             Command::Hold(_) | Command::GoOn => matches!(earlier, Command::Hold(_) | Command::GoOn),
             Command::PlayersFrom(_) => matches!(earlier, Command::PlayersFrom(_)),
             // nothing of what was commanded before stands, but whether the players are held and how it has ended
@@ -320,8 +319,7 @@ impl Command {
             }
             Command::BeginSound(sound) => (Code::BeginSound, Payload(u32::from(sound.0))),
             Command::EndSound(sound) => (Code::EndSound, Payload(u32::from(sound.0))),
-            Command::OpenDoor(door) => (Code::Door, Payload(u32::from(door.0) | 1 << DOOR_ROW_BITS)),
-            Command::ShutDoor(door) => (Code::Door, Payload(u32::from(door.0))),
+            Command::Door(door, word) => (Code::Door, Payload(u32::from(door.0) | (word as u32) << DOOR_ROW_BITS)),
             Command::Hold(view) => (Code::Hold, Payload(view.bits())),
             Command::GoOn => (Code::GoOn, Payload(0)),
             Command::Thing(Moved { to, turn }) => {
@@ -366,11 +364,7 @@ impl Command {
             Code::EndSound => SoundRow::new(bits as u8).map(Command::EndSound),
             Code::Door => {
                 let door = DoorRow::new((bits & ((1 << DOOR_ROW_BITS) - 1)) as u8)?;
-                match bits >> DOOR_ROW_BITS {
-                    0 => Some(Command::ShutDoor(door)),
-                    1 => Some(Command::OpenDoor(door)),
-                    _ => None,
-                }
+                DoorWord::of(bits >> DOOR_ROW_BITS).map(|word| Command::Door(door, word))
             }
             Code::Hold => View::of(bits).map(Command::Hold),
             Code::GoOn => (bits == 0).then_some(Command::GoOn),

@@ -26,6 +26,8 @@ impl Door {
     pub const HEIGHT_STEP_M: f32 = 0.02;
     /// A leaf's thickness.
     pub const LEAF_THICK_M: f32 = 0.07;
+    /// So long a shutting waits for its doorway.
+    pub const WAITS_MS: u32 = 10_000;
     /// How near to the middle line of the shut leaf the feet of a man may be: his capsule's radius, the leaf's half
     /// thickness and a margin.
     const MAN_REACH_M: f32 = 0.46;
@@ -87,17 +89,52 @@ impl Door {
     }
 }
 
-/// What the server has made of a door.
+/// What the server says of a door.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DoorWord {
+    /// It is to be open from now on, and is no longer locked.
+    Open,
+    /// It is to shut as soon as its doorway is free, and gives that up after [`Door::WAITS_MS`].
+    Shut,
+    /// It is to shut now, or not at all: inside a short scene nothing waits.
+    ShutAtOnce,
+    /// It is locked once it is shut. After a shutting that was given up this does nothing.
+    Lock,
+    Unlock,
+}
+
+impl DoorWord {
+    pub(crate) fn of(number: u32) -> Option<DoorWord> {
+        use DoorWord::{Lock, Open, Shut, ShutAtOnce, Unlock};
+        [Open, Shut, ShutAtOnce, Lock, Unlock].into_iter().find(|&word| word as u32 == number)
+    }
+
+    /// Whether, said of a door after the `earlier` word, nothing of that one is left.
+    pub(crate) fn replaces(self, earlier: DoorWord) -> bool {
+        let moves = |word| matches!(word, DoorWord::Shut | DoorWord::ShutAtOnce);
+        let locks = |word| matches!(word, DoorWord::Lock | DoorWord::Unlock);
+        match self {
+            DoorWord::Open => true,
+            DoorWord::Shut | DoorWord::ShutAtOnce => moves(earlier) || earlier == DoorWord::Open,
+            DoorWord::Lock | DoorWord::Unlock => locks(earlier),
+        }
+    }
+}
+
+/// How a door stands.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) enum Turned {
-    /// It stands as it started.
+    /// It stands as it started, and the server has said nothing that moves it or keeps it.
     #[default]
     AsStarted,
-    /// It moved last at `at`, the world's milliseconds, and stands so.
+    /// It moved last at `at`, the world's milliseconds, and stands so. At 0: it stands as it started, and the server has
+    /// said so.
     Moved { open: bool, at: u32 },
-    /// It stands open and is to shut as soon as its doorway is free. `opened`: when it last opened; none if it
-    /// started open.
-    Shutting { opened: Option<u32> },
+    /// It stands open and is to shut as soon as its doorway is free, unless that is not by `until`. `opened`: when it
+    /// last opened; none if it started open.
+    Shutting { opened: Option<u32>, until: u32 },
+    /// It stands open, a shutting given up. `opened` as of [`Turned::Shutting`].
+    Refused { opened: Option<u32> },
 }
 
 impl Turned {
@@ -105,26 +142,73 @@ impl Turned {
         match self {
             Turned::AsStarted => door.starts_open,
             Turned::Moved { open, .. } => open,
-            Turned::Shutting { .. } => true,
+            Turned::Shutting { .. } | Turned::Refused { .. } => true,
         }
     }
 
-    /// The server's word, at `now`: what was to shut and is told to open stays open.
-    fn told(self, door: &Door, open: bool, now: u32) -> Turned {
-        let opened = match self {
-            Turned::Moved { at, .. } => Some(at),
+    /// When it last moved to where it stands, or, of one that stands open and was to shut, when it opened; none if it
+    /// started so.
+    fn moved(self) -> Option<u32> {
+        match self {
+            Turned::Moved { at, .. } => (at > 0).then_some(at),
             Turned::AsStarted => None,
-            Turned::Shutting { opened } => opened,
-        };
-        match (self.open(door), open) {
-            (true, false) => Turned::Shutting { opened },
-            (true, true) => match self {
-                Turned::Shutting { opened: Some(at) } => Turned::Moved { open: true, at },
-                Turned::Shutting { opened: None } => Turned::AsStarted,
-                as_it_is => as_it_is,
-            },
-            (false, true) => Turned::Moved { open: true, at: now },
-            (false, false) => self,
+            Turned::Shutting { opened, .. } | Turned::Refused { opened } => opened,
+        }
+    }
+
+    /// Told to shut, to give that up at `until`.
+    fn told_shut(self, door: &Door, until: u32) -> Turned {
+        if self.open(door) {
+            Turned::Shutting { opened: self.moved(), until }
+        } else if self == Turned::AsStarted {
+            Turned::Moved { open: false, at: 0 }
+        } else {
+            self
+        }
+    }
+
+    /// Told to open at `now`: what was to shut and is told to open stays as it was.
+    fn told_open(self, door: &Door, now: u32) -> Turned {
+        match self {
+            Turned::Shutting { opened, .. } => Turned::Moved { open: true, at: opened.unwrap_or(0) },
+            Turned::AsStarted if door.starts_open => Turned::Moved { open: true, at: 0 },
+            as_it_is if as_it_is.open(door) => as_it_is,
+            _ => Turned::Moved { open: true, at: now },
+        }
+    }
+}
+
+/// What the server has made of a door.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct DoorState {
+    pub(crate) turned: Turned,
+    /// Whether it is locked, which counts while it is shut.
+    pub(crate) locked: bool,
+}
+
+impl DoorState {
+    fn told(self, door: &Door, word: DoorWord, now: u32) -> DoorState {
+        let DoorState { turned, locked } = self;
+        match word {
+            DoorWord::Open => DoorState { turned: turned.told_open(door, now), locked: false },
+            DoorWord::Shut => DoorState { turned: turned.told_shut(door, now.saturating_add(Door::WAITS_MS)), locked },
+            DoorWord::ShutAtOnce => DoorState { turned: turned.told_shut(door, now), locked },
+            DoorWord::Lock if matches!(turned, Turned::Refused { .. }) => self,
+            DoorWord::Lock => DoorState { turned, locked: true },
+            DoorWord::Unlock => DoorState { turned, locked: false },
+        }
+    }
+
+    /// Whether a door so has had `word`, or what stands against it for good.
+    pub(crate) fn has(self, word: DoorWord) -> bool {
+        let refused = matches!(self.turned, Turned::Refused { .. });
+        match word {
+            DoorWord::Open => refused || matches!(self.turned, Turned::Moved { open: true, .. }),
+            DoorWord::Shut | DoorWord::ShutAtOnce => {
+                refused || matches!(self.turned, Turned::Shutting { .. } | Turned::Moved { open: false, .. })
+            }
+            DoorWord::Lock => self.locked || refused,
+            DoorWord::Unlock => !self.locked,
         }
     }
 }
@@ -132,41 +216,43 @@ impl Turned {
 impl State {
     /// Whether `door` stands open; none for a door the match has not.
     pub fn door_open(&self, tables: &Tables, door: DoorRow) -> Option<bool> {
-        Some(self.turned(door).open(&tables.door(door)?))
+        Some(self.door_state(door).turned.open(&tables.door(door)?))
+    }
+
+    /// Whether `door` is shut and locked; none for a door the match has not.
+    pub fn door_locked(&self, tables: &Tables, door: DoorRow) -> Option<bool> {
+        Some(self.door_state(door).locked && !self.door_open(tables, door)?)
     }
 
     /// When `door` last moved, if it has: by it a game draws the leaf's swing.
     pub fn door_moved(&self, door: DoorRow) -> Option<u32> {
-        match self.turned(door) {
-            Turned::AsStarted => None,
-            Turned::Moved { at, .. } => Some(at),
-            Turned::Shutting { opened } => opened,
-        }
+        self.door_state(door).turned.moved()
     }
 
-    pub(crate) fn turned(&self, door: DoorRow) -> Turned {
+    pub(crate) fn door_state(&self, door: DoorRow) -> DoorState {
         self.doors[usize::from(door.get())]
     }
 
-    /// The server's word: `door` is to be open, or shut. A door that is to shut moves in
-    /// [`shut_doors`](Self::shut_doors).
-    pub(crate) fn turn_door(&mut self, tables: &Tables, now: u32, door: DoorRow, open: bool) {
+    /// The server's `word` about `door`. A door that is to shut moves in [`shut_doors`](Self::shut_doors).
+    pub(crate) fn tell_door(&mut self, tables: &Tables, now: u32, door: DoorRow, word: DoorWord) {
         if let Some(row) = tables.door(door) {
-            self.doors[usize::from(door.get())] = self.turned(door).told(&row, open, now);
+            self.doors[usize::from(door.get())] = self.door_state(door).told(&row, word, now);
         }
     }
 
-    /// Shuts each door that is to shut and in whose doorway no man stands and no carried thing lies. The games call it
-    /// each tick with the feet of whoever is in their world and with where such a thing is.
+    /// Shuts each door that is to shut and in whose doorway no man stands and no carried thing lies, and gives up the
+    /// shutting of one that has waited long enough. The games call it each tick with the feet of whoever is in their
+    /// world and with where such a thing is.
     pub fn shut_doors(&mut self, tables: &Tables, now: u32, men: &[[f32; 3]], things: &[[f32; 3]]) {
-        for (door, turned) in doors().zip(&mut self.doors) {
-            let Some(row) = tables.door(door).filter(|_| matches!(turned, Turned::Shutting { .. })) else {
-                continue;
-            };
+        for (door, state) in doors().zip(&mut self.doors) {
+            let Turned::Shutting { opened, until } = state.turned else { continue };
+            let Some(row) = tables.door(door) else { continue };
             let taken = men.iter().any(|&feet| row.man_in_the_way(feet))
                 || things.iter().any(|&place| row.thing_in_the_way(place));
             if !taken {
-                *turned = Turned::Moved { open: false, at: now };
+                state.turned = Turned::Moved { open: false, at: now };
+            } else if now >= until {
+                *state = DoorState { turned: Turned::Refused { opened }, locked: false };
             }
         }
     }
