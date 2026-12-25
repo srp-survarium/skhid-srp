@@ -59,7 +59,8 @@ fn lives_of_its_thing(task: &Name, moment: Moment) -> Option<(u8, NonZeroU8)> {
     let mut targets = moment.run.mission().targets.iter();
     let (name, target) = targets.find(|(_, target)| target.task.as_ref() == Some(task))?;
     let left = moment.run.state().lives[name];
-    Some((left, NonZeroU8::new(target.lives)?)).filter(|_| left > 0)
+    let whole = NonZeroU8::new(target.lives)?;
+    (left > 0).then_some((left, whole))
 }
 
 /// So many of so many, as far as a byte counts.

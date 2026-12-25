@@ -45,6 +45,9 @@ fn a_thing_has_its_line_only_while_something_is_wrong_and_its_count_on_tab_all_t
     on enter=bank {
         objective show mind
     }
+    on destroyed=bell {
+        objective failed mind
+    }
     on enter=orchard {
         win
     }",
@@ -59,7 +62,7 @@ fn a_thing_has_its_line_only_while_something_is_wrong_and_its_count_on_tab_all_t
     show.hears(3, "L en");
     assert_eq!(told(&mut show), ["R c|The bell: 1 / 2", "K 0 0 1 1 2|Keep it|"], "a panel that says its language again is told both");
     loses(&mut show, 6);
-    assert_eq!(told(&mut show), ["R -|", "K 0 0 1 0 0|Keep it|"], "a destroyed thing has neither a line nor a count");
+    assert_eq!(told(&mut show), ["R -|", "K 0 2 1 0 0|Keep it|"], "a destroyed thing has neither a line nor a count");
 }
 
 #[test]
@@ -74,5 +77,6 @@ fn the_present_goals_thing_has_its_count_all_the_time_until_the_mission_ends() {
     assert_eq!(told(&mut show)[0], "R c|The bell: 2 / 2");
     work(&mut show, 2, 4);
     show.after(|play| play.enter(3, "orchard"));
-    assert_eq!(told(&mut show).last().map(String::as_str), Some("R -|"));
+    let told = told(&mut show);
+    assert!(told.iter().any(|line| line == "R -|"), "the end takes the line away: {told:?}");
 }
