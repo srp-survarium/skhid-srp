@@ -55,6 +55,7 @@ mod tests {
             around: &There(baker),
             offered: &BTreeMap::new(),
             friends: &BTreeMap::new(),
+            things: &BTreeMap::new(),
         };
         named_line(moment)
     }

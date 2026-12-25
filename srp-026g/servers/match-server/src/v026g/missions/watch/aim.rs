@@ -77,8 +77,13 @@ fn places_of(spot: &Spot, sight: &Sight, map: &Map) -> Vec<Place> {
             let parts = feet.map(|feet| PARTS.map(|height| part(*feet, height)));
             parts.into_iter().flatten().collect()
         }
-        // At an ammo crate the use key is the game's own: it fills up ammunition. No compiled mission has a thing yet.
-        Spot::Crate(_) | Spot::Thing(_) => Vec::new(),
+        // One that somebody carries is nothing to look at: it is he.
+        Spot::Thing(name) => {
+            let lies = sight.things.get(name).and_then(|thing| thing.lies());
+            lies.map(|at| Place { at, clear_to: clear_to(at) }).into_iter().collect()
+        }
+        // At an ammo crate the use key is the game's own: it fills up ammunition.
+        Spot::Crate(_) => Vec::new(),
     }
 }
 

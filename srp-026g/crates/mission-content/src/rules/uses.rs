@@ -20,6 +20,8 @@ use crate::read::{Given, Held};
 pub enum UseSlip {
     /// A man, a thing and a crate have words of their own, and a point has none.
     NoPrompt { point: Name },
+    /// Nor has a thing that is carried without a title, by which players know it.
+    NoWords { thing: Name },
     /// It lies on the bare ground, and no pin leads there.
     NoPin { point: Name },
     /// It asks for something that nobody finds and keeps.
@@ -40,7 +42,7 @@ pub(super) fn faults(sources: &Sources) -> Vec<FileFault> {
             let slips = match spot(sources, file, event) {
                 Spot::Crate(_) => at_crate(event),
                 spot => [
-                    no_prompt(&spot, event),
+                    no_prompt(sources, &spot, event),
                     no_pin(sources, file, event),
                     of_what_it_needs(sources, event),
                 ]
@@ -85,12 +87,22 @@ fn at_crate(event: Given) -> Vec<UseSlip> {
     own.map(UseSlip::AtCrate).collect()
 }
 
-fn no_prompt(spot: &Spot, event: Given) -> Option<UseSlip> {
+fn no_prompt(sources: &Sources, spot: &Spot, event: Given) -> Option<UseSlip> {
+    if event.has("prompt") {
+        return None;
+    }
     match spot {
-        Spot::Point(point) if !event.has("prompt") => Some(UseSlip::NoPrompt {
+        Spot::Point(point) => Some(UseSlip::NoPrompt {
             point: point.clone(),
         }),
-        Spot::Point(_) | Spot::Character(_) | Spot::Crate(_) | Spot::Thing(_) => None,
+        Spot::Thing(thing) => {
+            let line = sources.thing(thing);
+            let is_carried = line.one::<ThingKind>("kind") == ThingKind::Carried;
+            (is_carried && !line.has("title")).then(|| UseSlip::NoWords {
+                thing: thing.clone(),
+            })
+        }
+        Spot::Character(_) | Spot::Crate(_) => None,
     }
 }
 
@@ -136,6 +148,10 @@ impl fmt::Display for UseSlip {
             UseSlip::NoPrompt { point } => write!(
                 f,
                 "a use of the point '{point}' needs prompt=, the few words that players read there"
+            ),
+            UseSlip::NoWords { thing } => write!(
+                f,
+                "a use of '{thing}' needs the few words that players read there: its title=, or prompt= here"
             ),
             UseSlip::NoPin { point } => write!(
                 f,
