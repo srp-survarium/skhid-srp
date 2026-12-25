@@ -58,6 +58,14 @@ pub const ROOM_START: u32 = ROOMS_FIRST + 41;
 pub const ROOM_CREATE_BOTS: u32 = ROOMS_FIRST + 42;
 /// The owner of a mission's room chooses its difficulty ([`super::missions`]): `ROOM_LEVEL_BASE + level`.
 pub const ROOM_LEVEL_BASE: u32 = ROOMS_FIRST + 43;
+/// Whom the asker may invite into its room (answered with their rows, [`super::missions`]).
+pub const ROOM_INVITEES: u32 = ROOMS_FIRST + 61;
+/// The answers to an invitation, by its number: `ROOM_ACCEPT_BASE + number` takes it, `ROOM_DECLINE_BASE + number`
+/// does not.
+pub const ROOM_ACCEPT_BASE: u32 = ROOMS_FIRST + 30_000;
+pub const ROOM_DECLINE_BASE: u32 = ROOMS_FIRST + 31_000;
+/// An invitation's number is below this.
+pub const INVITATION_NUMBERS: u16 = 1000;
 /// The most difficulties a mission offers in a room.
 pub const LEVELS_MOST: u8 = 6;
 /// `ROOM_MOVE_BASE + place + 20 × check` ([`move_start`]): the owner of a
@@ -508,6 +516,26 @@ pub enum RoomRequest {
     Level {
         level: u8,
     },
+    /// [`ROOM_INVITEES`].
+    Invitees,
+    /// [`ROOM_ACCEPT_BASE`] or [`ROOM_DECLINE_BASE`].
+    Invitation {
+        number: u16,
+        accept: bool,
+    },
+}
+
+/// An invitation as the asked one's state says it (`V;<number>;<secs>;<map>;<name>`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Invitation {
+    /// Names it in the answer.
+    pub number: u16,
+    /// Seconds until it ends.
+    pub secs: u32,
+    /// The map of the mission it asks into.
+    pub map: MapId,
+    /// The asker's.
+    pub name: String,
 }
 
 /// The code of a create: `((((size − least size) × 16 + max level) × 10 + wait index)
@@ -586,6 +614,15 @@ pub fn room_request(start: u32, count: u8) -> Option<RoomRequest> {
         ROOM_FRIENDS => R::Friends,
         ROOM_START => R::Start,
         ROOM_CREATE_BOTS => R::CreateWithBots,
+        ROOM_INVITEES => R::Invitees,
+        _ if (ROOM_ACCEPT_BASE..ROOM_ACCEPT_BASE + u32::from(INVITATION_NUMBERS)).contains(&start) => R::Invitation {
+            number: (start - ROOM_ACCEPT_BASE) as u16,
+            accept: true,
+        },
+        _ if (ROOM_DECLINE_BASE..ROOM_DECLINE_BASE + u32::from(INVITATION_NUMBERS)).contains(&start) => R::Invitation {
+            number: (start - ROOM_DECLINE_BASE) as u16,
+            accept: false,
+        },
         _ if (ROOM_LEVEL_BASE..ROOM_LEVEL_BASE + u32::from(LEVELS_MOST)).contains(&start) => R::Level {
             level: (start - ROOM_LEVEL_BASE) as u8,
         },
@@ -1310,7 +1347,7 @@ fn row(name: String) -> Ranked {
 /// A name fit for a row: no `;`, at most [`ROW_NAME`] bytes; one longer is
 /// cut and ends with "…" (the owner's of 2026-10-20: long names shown as
 /// cut, not as other names).
-fn row_name(name: &str) -> String {
+pub(super) fn row_name(name: &str) -> String {
     row_name_within(name, ROW_NAME)
 }
 
@@ -1421,13 +1458,19 @@ pub fn room_state(
     room: Option<&RoomView>,
     code: RoomCode,
     queued: Option<(u32, usize)>,
+    invitation: Option<&Invitation>,
 ) -> Result<ServerMessage, WireError> {
+    let invited = invitation.map(|invitation| {
+        let Invitation { number, secs, map, name } = invitation;
+        format!("V;{number};{secs};{};{}", map.get(), row_name(name))
+    });
     let Some(room) = room else {
         let (key, place) = queued.unwrap_or((0, 0));
         return rows_at(
             ROOM_STATE,
             std::iter::once(format!("{ROOMS_VERSION};N;{};{key};{place}", code.number()))
                 .chain(code.numbers_row())
+                .chain(invited)
                 .collect(),
         );
     };
@@ -1524,6 +1567,7 @@ pub fn room_state(
     if let Some(players) = room.own_players {
         names.push(format!("Z;{players}"));
     }
+    names.extend(invited);
     rows_at(ROOM_STATE, names)
 }
 
@@ -2231,7 +2275,7 @@ mod tests {
             own_players: None,
         };
         let mut client = Client::signed_in();
-        let mut names = |view: &RoomView| match client.receive(&room_state(Some(view), RoomCode::None, None).unwrap()).unwrap() {
+        let mut names = |view: &RoomView| match client.receive(&room_state(Some(view), RoomCode::None, None, None).unwrap()).unwrap() {
             Decoded::EloList(rows) => rows.into_iter().map(|row| row.0).collect::<Vec<String>>(),
             other => panic!("not a ranking list: {other:?}"),
         };
@@ -2337,8 +2381,8 @@ mod tests {
             RoomCode::TooFew { ready: 1, needed: 2 },
             RoomCode::TooManyForMission { ready: 4, most: 3 },
         ] {
-            told(&format!("out.{}", code.number()), room_state(None, code, None));
-            told(&format!("in.{}", code.number()), room_state(Some(&view), code, None));
+            told(&format!("out.{}", code.number()), room_state(None, code, None, None));
+            told(&format!("in.{}", code.number()), room_state(Some(&view), code, None, None));
         }
 
         // Two rooms with bots in their matches: one a newcomer plays in, one where they wait for the next.
