@@ -8,7 +8,7 @@ use mission::condition::Reading;
 use mission::map::Position;
 use mission::story::Happening;
 use mission::words::{Alarm, Alert, Bark, Relation};
-use mission::{Mission, Name};
+use mission::{Company, Member, Mission, Name, Who};
 
 use super::bodies::Presence;
 use super::crowd::{Crowd, Somebody};
@@ -55,6 +55,9 @@ pub struct Reckoning<'a> {
     /// How alert the group of each of the mission's people is now, and how alarmed it ever was; None: he is no man of a group
     /// on watch.
     pub watch: &'a dyn Fn(usize) -> Option<(Alert, Alarm)>,
+    /// Whether his group counts on each of the mission's people who has come: on one who died and whom nobody has found or missed as on any
+    /// other.
+    pub counts_on: &'a dyn Fn(usize) -> bool,
     /// What the bots who play the people have done since the last look. The players read no more of what the dead have done;
     /// the story still hears that one saw a player, if he told of it while he lived.
     pub done: &'a [Did],
@@ -83,7 +86,7 @@ impl Observer {
 
     /// The match at this time of the story.
     pub fn look<'m>(&mut self, mission: &'m Mission, at: Duration, reckoning: &Reckoning) -> Look<'m> {
-        let Reckoning { places, reckoned, presence, friends, watch, done } = *reckoning;
+        let Reckoning { places, reckoned, presence, friends, watch, counts_on, done } = *reckoning;
         let there = |place: usize| reckoned.get(place).copied().unwrap_or(Reckoned::Empty);
         let men: Vec<Somebody> = (places.of_men().enumerate())
             .map(|(man, place)| Somebody {
@@ -179,6 +182,7 @@ impl Observer {
         Look {
             at,
             watches,
+            counted_on: (0..cast.len()).map(counts_on).collect(),
             has_seen: has_seen.collect(),
             done: done.iter().filter_map(does).collect(),
             characters: characters.collect(),
@@ -217,6 +221,8 @@ pub struct Look<'m> {
     at: Duration,
     /// By group: how alert it is now, and how alarmed it ever was.
     watches: BTreeMap<Name, (Alert, Alarm)>,
+    /// By the mission's list of its people: whether his group counts on him.
+    counted_on: Vec<bool>,
     /// The groups of which a man has just told of a player that he saw him, a name for each who told.
     has_seen: Vec<Name>,
     done: Vec<Does>,
@@ -259,6 +265,15 @@ impl Look<'_> {
         friend.is_some_and(Friend::waits)
     }
 
+    fn counted(&self, member: &Member) -> usize {
+        let who = match member {
+            Member::Character(name) => Who::Character(name.clone()),
+            Member::Group(name) => Who::Company(Company::Group(name.clone())),
+        };
+        let men = self.crowd.mission.cast.of(&who).into_iter();
+        men.filter(|&man| self.counted_on[man]).count()
+    }
+
     fn health(&self, character: &Name) -> f64 {
         let man = self.crowd.mission.cast.man(character);
         let is_dead = self.crowd.men[man].presence == Presence::Dead;
@@ -276,6 +291,7 @@ impl World for Look<'_> {
         match reading {
             Reading::Health(character) => self.health(character),
             Reading::Waiting(character) => f64::from(u8::from(self.waits(character))),
+            Reading::Counted(member) => self.counted(member) as f64,
             reading => (self.crowd.number(reading, &|sides| self.relation(sides)))
                 .unwrap_or_else(|| {
                     // No mission that asks it is offered.

@@ -6,7 +6,7 @@ use std::time::Duration;
 use mapdata::Vec3;
 use mission::words::{Alarm, Alert, Bark};
 
-use super::super::alert::{Bell, Time, Where};
+use super::super::alert::{Bell, Task, Time, Where};
 use super::super::side::{Part, Scope};
 use super::super::think::alert::{BotState, Did, Strike, Watch};
 use super::super::view::{Death, MatchView, Place, SoundKind};
@@ -53,9 +53,10 @@ impl Bots {
         }
     }
 
-    /// Whether his group counts on the bot at `place`: on one who died and whom nobody has found or missed as on any other.
-    pub(crate) fn is_counted_on(&self, place: Place) -> bool {
-        self.watch_of(place).is_some_and(|(_, watch)| watch.counts_on(place))
+    /// Whether his group counts on the bot at `place`: on one who died and whom nobody has found or missed as on any other. None: as for
+    /// [`Self::alert_of`].
+    pub(crate) fn is_counted_on(&self, place: Place) -> Option<bool> {
+        Some(self.watch_of(place)?.1.counts_on(place))
     }
 
     /// The bot at `place`, if it is a man of a group on watch.
@@ -82,6 +83,25 @@ impl Bots {
     /// moved it. None: as for [`Self::alert_of`].
     pub(crate) fn was_alarmed(&self, place: Place) -> Option<Alarm> {
         Some(self.watch_of(place)?.1.was_alarmed())
+    }
+
+    /// The group of the bot at `place` does this in a fight from now on, the first task first. Whoever has no task does as in a group without a
+    /// plan.
+    pub(crate) fn plans(&mut self, place: Place, tasks: Vec<Task>) {
+        let Some(bot) = &self.bots[place] else {
+            return;
+        };
+        let slot = self.sides.slot_of(bot.scope());
+        if let Some(watch) = self.sides.state_mut(slot).features.alert.as_mut() {
+            watch.plans(tasks);
+        }
+    }
+
+    /// The story has sent the bot at `place` somewhere, or not any more: until then it does nothing by the plan of its group.
+    pub(crate) fn has_an_order(&mut self, place: Place, has: bool) {
+        if let Some(bot) = &mut self.bots[place] {
+            bot.features.alert.has_an_order(has);
+        }
     }
 
     /// The group of the bot at `place` lives at a site with a bell, which hangs at `at`.

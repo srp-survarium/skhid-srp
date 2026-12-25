@@ -59,6 +59,7 @@ pub(crate) struct Scenario {
     /// `BotFacts::errand`.
     pub(super) errand: Option<crate::v026g::bots::alert::Errand>,
     /// `BotFacts::hunters`.
+    pub(super) ground: Option<crate::v026g::bots::alert::Ground>,
     pub(super) hunters: Vec<Vec3>,
     /// `BotFacts::gaps`.
     pub(super) gaps: Vec<(Vec3, crate::v026g::bots::alert::Gap)>,
@@ -161,6 +162,7 @@ impl Scenario {
             last_ran: Vec::new(),
             duty: None,
             errand: None,
+            ground: None,
             hunters: Vec::new(),
             gaps: Vec::new(),
             partner: None,
@@ -364,6 +366,7 @@ impl Scenario {
                 last_ran: &self.last_ran,
                 duty: self.duty.as_ref(),
                 errand: self.errand,
+                ground: self.ground.as_ref(),
                 hunters: &self.hunters,
                 gaps: &self.gaps,
                 partner: self.partner,

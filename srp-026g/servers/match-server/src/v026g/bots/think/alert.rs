@@ -13,8 +13,8 @@ use mapdata::Vec3;
 use mission::words::{Alarm, Alert, Bark};
 
 use super::super::alert::{
-    Awareness, Bearing, Bell, Call, Errand, Event, Eyes, Gap, Goes, Group, GroupAlarm, GroupEvent, Guard, Gun, Kind, LookPhase, Man, Noise, Numbers,
-    Sign, SignKind, Tell, Time, Trouble, Where,
+    Awareness, Bearing, Bell, Call, Does, Errand, Event, Eyes, Gap, Goes, Ground, Group, GroupAlarm, GroupEvent, Guard, Gun, Kind, LookPhase, Man,
+    Noise, Numbers, Sign, SignKind, Task, Tell, Time, Trouble, Where,
 };
 use super::super::features::{Feature, Life};
 use super::super::geom::{view_dir, yaw_to};
@@ -67,6 +67,10 @@ pub(crate) struct BotState {
     radio: Option<Vec3>,
     /// He is out after a silent group, until he is back within a shout of his post.
     road: Option<Road>,
+    /// What he does by the plan of his group.
+    does: Option<Does>,
+    /// The story has sent him somewhere: his group does not reckon with him for its plan.
+    has_an_order: bool,
 }
 
 /// The way of a man who is out after a silent group. Until it ends all that he says goes by radio: he is out of every shout's reach.
@@ -96,6 +100,14 @@ impl Road {
             Call::Look(sign) => Call::Goes { to: sign.at, until: now.after(numbers.walk) },
             Call::Goes { .. } | Call::Nothing(_) | Call::BreaksOff | Call::Trouble(_) => call,
         }
+    }
+}
+
+/// The enemy or the trouble that a man goes after. None: he goes after none.
+fn trouble_of(awareness: &Awareness) -> Option<Where> {
+    match awareness {
+        Awareness::Fighting { enemy: trouble, .. } | Awareness::Searching { round: trouble, .. } => Some(*trouble),
+        Awareness::AtPost { .. } | Awareness::Suspicious { .. } | Awareness::Looking { .. } => None,
     }
 }
 
@@ -160,6 +172,38 @@ pub(crate) struct Mate {
     pub(crate) is_out: bool,
     /// He has just been told to go and look.
     pub(crate) is_sent: bool,
+    /// What he does by the plan of his group.
+    pub(crate) does: Option<Does>,
+    /// The story has sent him somewhere.
+    pub(crate) has_an_order: bool,
+}
+
+impl Mate {
+    fn ground(&self) -> Option<&Ground> {
+        ground_of(self.does.as_ref())
+    }
+
+    /// Whether he goes to look at a thing.
+    pub(crate) fn goes_as_far_as(&self, to: Where) -> bool {
+        self.ground().map_or_else(|| self.kind.goes_as_far_as(to, self.post), |ground| self.kind.may_leave() && has(ground, to))
+    }
+
+    /// Whether he comes to a trouble there; none: wherever it is. Whoever may go only a part of the way goes that far.
+    pub(crate) fn comes(&self, to: Option<Where>) -> bool {
+        self.kind.may_leave() && self.ground().zip(to).is_none_or(|(ground, to)| has(ground, to))
+    }
+}
+
+fn ground_of(does: Option<&Does>) -> Option<&Ground> {
+    match does? {
+        Does::Holds(ground) => Some(ground),
+        Does::Keeps => None,
+    }
+}
+
+/// Whether a thing is on the ground. Of one of which he knows only the way it came from nobody can say so.
+fn has(ground: &Ground, thing: Where) -> bool {
+    matches!(thing, Where::At(place) if ground.has(place))
 }
 
 /// A group's part.
@@ -177,6 +221,8 @@ pub(crate) struct Watch {
     bell: Option<Bell>,
     /// Another group did not answer, until it is settled who goes to look.
     unanswered: Option<Unanswered>,
+    /// What its men do now by its plan, the first task first.
+    tasks: Vec<Task>,
     /// The match's stream for its men's own times.
     draws: Rng,
 }
@@ -237,11 +283,14 @@ impl Feature for BotState {
             struck: _,
             radio,
             road,
+            does,
+            // Whoever gave it takes it.
+            has_an_order: _,
         } = self;
         if let GoesBy::Alarm(man) = goes_by {
             *man = Man::at_post(Guard::Calm);
         }
-        (*knows, *sent, *post, *out, *bell, *radio, *road) = (None, None, None, None, None, None, None);
+        (*knows, *sent, *post, *out, *bell, *radio, *road, *does) = (None, None, None, None, None, None, None, None);
         mates_sent.clear();
     }
 }
@@ -362,6 +411,21 @@ impl BotState {
         self.out = goes;
     }
 
+    /// His group has him do this by its plan. None: nothing.
+    pub(crate) fn has_task(&mut self, does: Option<Does>) {
+        self.does = does;
+    }
+
+    /// [`Bots::has_an_order`](super::super::Bots::has_an_order).
+    pub(crate) fn has_an_order(&mut self, has: bool) {
+        self.has_an_order = has;
+    }
+
+    /// The ground that he holds.
+    pub(crate) fn ground(&self) -> Option<&Ground> {
+        ground_of(self.does.as_ref())
+    }
+
     /// He is the one of his group who runs to the bell there, or not any more.
     pub(crate) fn runs_to_the_bell(&mut self, at: Option<Vec3>) {
         if self.bell.map(|run| run.at) != at {
@@ -448,6 +512,9 @@ impl BotState {
             return Some(Errand::Calls(radio));
         }
         let errand = awareness.errand();
+        if let Some(holds) = self.ground().and_then(|ground| self.holds(ground, awareness)) {
+            return Some(holds);
+        }
         match errand {
             Some(errand) if self.out.is_none() => Some(errand.at_his_post()),
             None | Some(Errand::Searches(_)) => self.halts_before(awareness).or(errand),
@@ -455,11 +522,24 @@ impl BotState {
         }
     }
 
-    /// What a man does who would go on, after an enemy or to a trouble, and is as far from his post as he goes. None: he goes on.
-    fn halts_before(&self, awareness: &Awareness) -> Option<Errand> {
-        let (Awareness::Fighting { enemy: trouble, .. } | Awareness::Searching { round: trouble, .. }) = *awareness else {
+    /// What a man does who holds this ground, and is off it or knows of a trouble off it. None: he does as every man, on that ground. One
+    /// who never leaves his post does not leave it for a ground either.
+    fn holds(&self, ground: &Ground, awareness: &Awareness) -> Option<Errand> {
+        let (Awareness::Fighting { tell: Tell::Told, .. } | Awareness::Searching { tell: Tell::Told, .. }) = awareness else {
             return None;
         };
+        let trouble = trouble_of(awareness).filter(|_| self.kind.may_leave())?;
+        let is_on_it = self.stood.is_some_and(|stands| ground.has(stands));
+        let fights = matches!(awareness, Awareness::Fighting { .. });
+        (!is_on_it || !fights && !has(ground, trouble)).then_some(Errand::Holds(trouble))
+    }
+
+    /// What a man does who would go on, after an enemy or to a trouble, and is as far from his post as he goes. None: he goes on.
+    fn halts_before(&self, awareness: &Awareness) -> Option<Errand> {
+        if self.ground().is_some() && self.kind.may_leave() {
+            return None;
+        }
+        let trouble = trouble_of(awareness)?;
         let (stands, post) = self.stood.zip(self.post)?;
         let is_led_on = matches!(self.out, Some(Goes::ToHimWhoCalled { reach_m }) if stands.distance_xz(post) < reach_m);
         let halts = !is_led_on && self.kind.is_at_his_limit(stands, post) && !self.kind.goes_as_far_as(trouble, post);
@@ -611,7 +691,7 @@ impl Watch {
     /// Of a group with these men, calm.
     pub(crate) fn new(men: impl IntoIterator<Item = Place>, numbers: Numbers, draws: Rng) -> Self {
         let group = Group::new(men, Guard::Calm);
-        Self { group, numbers, calls: Vec::new(), fallen: Vec::new(), faced: None, bell: None, unanswered: None, draws }
+        Self { group, numbers, calls: Vec::new(), fallen: Vec::new(), faced: None, bell: None, unanswered: None, tasks: Vec::new(), draws }
     }
 
     /// How long a man of it searches, drawn as he begins: no two of them tire together.
@@ -627,7 +707,7 @@ impl Watch {
     /// `bot` as his mates have him at `now`; none if they do not count on him. This is the one answer to who is left of a group: it asks
     /// what the group knows, and never who is alive.
     pub(crate) fn mate(&self, bot: &Bot, now: Time) -> Option<Mate> {
-        let BotState { sent, stood, post, kind, out, .. } = &bot.features.alert;
+        let BotState { sent, stood, post, kind, out, does, has_an_order, .. } = &bot.features.alert;
         let man = bot.features.alert.man().filter(|_| self.group.counts_on(bot.place))?;
         Some(Mate {
             man: bot.place,
@@ -637,12 +717,23 @@ impl Watch {
             awareness: man.by_now(now, &self.numbers),
             is_out: out.is_some(),
             is_sent: sent.is_some_and(|sent| now < sent.lapses),
+            does: does.clone(),
+            has_an_order: *has_an_order,
         })
     }
 
     /// It is on guard from now on: a man of it was posted so.
     pub(crate) fn stands_guard(&mut self) {
         self.group.stands_guard();
+    }
+
+    /// Its men do this from now on, until it is told again.
+    pub(crate) fn plans(&mut self, tasks: Vec<Task>) {
+        self.tasks = tasks;
+    }
+
+    pub(crate) fn tasks(&self) -> &[Task] {
+        &self.tasks
     }
 
     /// Whether nothing worries this man of it, nor his group: he takes over its guard at his next think.

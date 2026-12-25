@@ -5,7 +5,7 @@ use mission::map::Round as Order;
 use mission::words::{Alarm, Alert, Bark, Bracket};
 use survarium::v026g::match_msgs::{PlayerInput, WireTime};
 
-use super::alert::{Event, Kind, Known, Noise, Shot, Sign, SignKind, Time, Where};
+use super::alert::{Does, Event, Ground, Kind, Known, Noise, Shot, Sign, SignKind, Task, Time, Where};
 use super::objective::{Mode, TeamMode};
 use super::plays::duty::{Duty, Told};
 use super::plays::lead::{How, Keeps, Lead};
@@ -722,7 +722,8 @@ fn a_group_settles_though_a_man_died_as_he_searched() {
         game.step(GUARD);
         assert!(game.clock < died + 60_000, "it does not settle");
     }
-    assert!(game.bots.is_counted_on(FAR) && !game.bots.is_counted_on(MATE), "{:?}", [FAR, MATE].map(|man| game.known(man)));
+    let counted = [FAR, MATE].map(|man| game.bots.is_counted_on(man));
+    assert_eq!(counted, [Some(true), Some(false)], "{:?}", [FAR, MATE].map(|man| game.known(man)));
 }
 
 /// Two men hear one noise. One of them goes to look, and the other stays where he is and watches.
@@ -894,6 +895,63 @@ fn a_man_who_comes_to_an_alarm_halts_at_the_limit_of_his_kind_or_holds_his_post(
         let [guard_m, mate_m] = game.goes_m([GUARD, MATE], 10_000);
         assert!((from_m..=to_m).contains(&guard_m) && mate_m > 9.0, "{kind:?}: {guard_m} m, the other {mate_m} m");
     }
+}
+
+/// The guard and his mate have this to do from now on.
+fn plans(game: &mut Match, does: Does) {
+    game.bots.plans(GUARD, vec![Task { does, most: None }]);
+}
+
+/// Round the posts of the guard and his mate; the third man stands far off it.
+fn yard() -> Ground {
+    Ground::round(at([32.0, 12.0]), 9.0)
+}
+
+/// A mate falls out of sight, 33 m from the guard. Without a plan both go there. Whoever holds the yard stays on it, and the third man, whose
+/// post is far off, comes to it.
+#[test]
+fn a_group_that_holds_a_ground_goes_to_no_trouble_off_it() {
+    for (does, stays) in [(Does::Keeps, false), (Does::Holds(yard().into()), true)] {
+        let mut game = Match::with_player_at(HIDDEN);
+        plans(&mut game, does);
+        game.goes_m([GUARD, MATE], 2_000);
+        game.happens(GUARD, Event::Enemy(Where::At(at([10.0, 36.0]))));
+        game.goes_m([GUARD, MATE], STARTLE_MS + 500);
+        let mut went_off = false;
+        for _ in 0..200 {
+            game.until(game.clock + 100);
+            went_off |= [GUARD, MATE].iter().any(|&man| !yard().has(game.game.bodies[man].feet));
+        }
+        assert_eq!(went_off, !stays);
+        assert_eq!(yard().has(game.game.bodies[FAR].feet), stays, "{:?}", game.game.bodies[FAR].feet);
+    }
+}
+
+/// The player shows himself on the far side and is fired at: nobody who holds the yard runs out after him.
+#[test]
+fn who_holds_a_ground_fights_on_it() {
+    let mut game = Match::with_player_at(IN_SIGHT);
+    plans(&mut game, Does::Holds(yard().into()));
+    let fires = (0..400).fold(0, |keys, _| keys | game.step(GUARD)) & key::FIRE;
+    for _ in 0..200 {
+        for man in [GUARD, MATE] {
+            let feet = game.game.bodies[man].feet;
+            assert!(yard().has(feet), "man {man} is at {feet:?} at {} ms", game.clock);
+        }
+        game.until(game.clock + 100);
+    }
+    assert_ne!(fires, 0);
+}
+
+#[test]
+fn a_man_who_never_leaves_his_post_leaves_it_for_no_ground() {
+    let mut game = Match::with_player_at(HIDDEN);
+    game.bots.set_kind(FAR, Kind { leaves_post: Some(Metres::of(0.0)), ..Kind::ANY_MAN });
+    plans(&mut game, Does::Holds(yard().into()));
+    game.goes_m([FAR, GUARD], 2_000);
+    game.happens(FAR, Event::Enemy(Where::At(at([60.0, 36.0]))));
+    let [far_m, _] = game.goes_m([FAR, GUARD], 15_000);
+    assert!(far_m < 1.5, "{far_m} m");
 }
 
 /// The guard comes in 20 m from his post, further than his kind leaves it, and hears a mate fall behind him.

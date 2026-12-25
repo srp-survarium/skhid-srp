@@ -16,6 +16,7 @@ use super::driven::MAP_HOLD_CAP;
 use super::mission_view::reckoned;
 use super::{Game, MatchEnd};
 use crate::v026g::missions::in_play::{Due, InPlay};
+use crate::v026g::missions::Presence;
 use crate::v026g::missions::observer::{Observer, Reckoning};
 use crate::v026g::missions::run::{End, NoStage};
 use crate::v026g::missions::story_clock::{StoryClock, StoryTime};
@@ -205,12 +206,20 @@ impl Game {
         let watch = |man: usize| {
             men.place_of(man).and_then(|place| Some((walkers.bots.alert_of(place, time)?, walkers.bots.was_alarmed(place)?)))
         };
+        let counts_on = |man: usize| match people.presence(man) {
+            Presence::Awaited | Presence::Coming | Presence::NeverCame => false,
+            is @ (Presence::Alive | Presence::Dead) => {
+                let mates_say = men.place_of(man).and_then(|place| walkers.bots.is_counted_on(place));
+                mates_say.unwrap_or(is == Presence::Alive)
+            }
+        };
         let reckoning = Reckoning {
             places: men,
             reckoned: &reckoned,
             presence: &|man| people.presence(man),
             friends: &|man| people.friend(man, at),
             watch: &watch,
+            counts_on: &counts_on,
             done: &done,
         };
         let dues = story.look(time, &reckoning, &is_clear);
@@ -218,7 +227,7 @@ impl Game {
     }
 
     fn do_due(&mut self, story: &mut Story, due: Due, now: Instant) {
-        let Due { deeds, told, words, noted, end } = due;
+        let Due { deeds, told, plans, words, noted, end } = due;
         for note in noted {
             log::info!("Match {:#x}: the story: {note}", self.id);
         }
@@ -230,6 +239,7 @@ impl Game {
         }
         let at = story.clock.at(self.clock(now));
         words.iter().for_each(|told| self.tell_a_friend(told, at));
+        plans.iter().for_each(|plan| self.plan(plan));
         deeds.iter().for_each(|deed| self.do_deed(&story.mission, deed, at));
         if let Some(end) = end {
             let verdict = match end {

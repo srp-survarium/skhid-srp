@@ -20,6 +20,8 @@ pub struct State {
     pub end: Option<End>,
     /// The sites whose radio is dead.
     pub(super) cut_radios: BTreeSet<Name>,
+    /// By group, the encounter that it fights by.
+    pub(super) encounters: BTreeMap<Name, Name>,
     /// The clocks that run, and when each runs out.
     pub(super) clocks: BTreeMap<Name, Duration>,
     /// When it last went to another stage or ticked a task.

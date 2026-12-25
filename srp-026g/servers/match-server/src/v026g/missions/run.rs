@@ -19,6 +19,7 @@
 #![forbid(unsafe_code)]
 
 mod conditions;
+mod plans;
 mod round;
 mod state;
 #[cfg(test)]
@@ -27,6 +28,7 @@ mod timeline;
 mod uses;
 
 pub use conditions::World;
+pub use plans::Plan;
 pub use round::{Happened, Round};
 pub use state::{End, Loss, State, Task};
 pub use timeline::{Cause, Note, Noted};
@@ -70,6 +72,7 @@ impl Run {
             lives: mission.targets.iter().map(|(name, target)| (name.clone(), target.lives)).collect(),
             end: None,
             cut_radios: BTreeSet::new(),
+            encounters: BTreeMap::new(),
             clocks: BTreeMap::new(),
             moved: Duration::ZERO,
             fired: BTreeMap::new(),

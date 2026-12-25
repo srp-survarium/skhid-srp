@@ -301,8 +301,11 @@ impl<'a> Playing<'a> {
                     self.note(at, Noted::RadioCut(site.clone()));
                 }
             }
-            // No mission with one is offered.
-            Step::Encounter(_) => log::error!("A mission has the step {step:?}, which no match of this server plays"),
+            Step::Encounter(encounter) => {
+                let group = self.mission.encounters[encounter].group.clone();
+                self.state.encounters.insert(group, encounter.clone());
+                self.note(at, Noted::Encounter(encounter.clone()));
+            }
             Step::Deed(deed) => self.round.deeds.push(deed.clone()),
             Step::If { only_if, then, otherwise } => {
                 let steps = if self.asked().holds(only_if) { then } else { otherwise };

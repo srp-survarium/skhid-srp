@@ -24,6 +24,7 @@ use crate::v026g::bots::{Bots, Duty, Post, Strike, Told};
 use crate::v026g::bots::view::MatchView;
 use crate::v026g::missions::story_clock::{StoryClock, StoryTime};
 use crate::v026g::missions::unseen::{Sight, can_be_at, position, sees};
+use crate::v026g::missions::run::Plan;
 use crate::v026g::missions::watch::ToldAFriend;
 use crate::v026g::missions::word::{Friend, FriendWord, Orders};
 use crate::v026g::missions::{
@@ -237,7 +238,7 @@ impl People {
         let is_at_his_post = |man: usize| {
             let Some(place) = men.place_of(man) else { return false };
             let is_relieving = reliefs.as_ref().is_some_and(|reliefs| reliefs.goes_to(man).is_some());
-            if is_relieving || guards.of(mission, holders, man).is_some() || !bots.is_counted_on(place) {
+            if is_relieving || guards.of(mission, holders, man).is_some() || bots.is_counted_on(place) != Some(true) {
                 return false;
             }
             match bodies.presence(man) {
@@ -462,7 +463,7 @@ impl People {
         let has_a_body = |man: usize| matches!(bodies.presence(man), Presence::Alive | Presence::Dead);
         let is_at_ease = |man: usize| {
             let place = men.place_of(man).filter(|_| has_a_body(man) && orders[man].order().is_none());
-            place.is_some_and(|place| bots.is_at_ease(place, now) == Some(true) && bots.is_counted_on(place))
+            place.is_some_and(|place| bots.is_at_ease(place, now) == Some(true) && bots.is_counted_on(place) == Some(true))
         };
         let is_alive = |man: usize| bodies.presence(man) == Presence::Alive;
         let feet = |man: usize| view.places.get(men.place_of(man)?).map(|shown| shown.feet);
@@ -502,7 +503,7 @@ impl People {
             if !place_of(group[0].0).is_some_and(|place| bots.has_settled_on_guard(place, now)) {
                 continue;
             }
-            let is_there = |&man: &usize| self.is_free(man) && place_of(man).is_some_and(|place| bots.is_counted_on(place));
+            let is_there = |&man: &usize| self.is_free(man) && place_of(man).is_some_and(|place| bots.is_counted_on(place) == Some(true));
             let there: Vec<usize> = numbers().filter(is_there).collect();
             let Standing { guards, holders, .. } = &mut self.standing;
             let Some(moved) = guards.take_places(&mission, holders, group[0].1.group, there) else {
@@ -623,6 +624,18 @@ impl Game {
         });
     }
 
+    /// What a group does in a fight from now on. One of whom nobody has a place in this match does nothing.
+    pub(super) fn plan(&mut self, plan: &Plan) {
+        let Some(people) = self.own.people_mut() else {
+            return;
+        };
+        let men = people.mission.cast.men().into_iter().enumerate();
+        let mut places = men.filter(|(_, man)| *man.group == plan.group).filter_map(|(man, _)| people.men.place_of(man));
+        if let (Some(walkers), Some(place)) = (self.walkers.as_mut(), places.next()) {
+            walkers.bots.plans(place, bots::tasks(&people.mission.map, &plan.tasks));
+        }
+    }
+
     /// A player tells a friend to wait where he is, or to come along, at this time of the story.
     pub(super) fn tell_a_friend(&mut self, told: &ToldAFriend, at: StoryTime) {
         let ToldAFriend { by, friend, word } = told;
@@ -645,6 +658,7 @@ impl Game {
         let duty = people.duty(man, entry);
         if let (Some(walkers), Some(place)) = (self.walkers.as_mut(), people.men.place_of(man)) {
             walkers.bots.give_duty(place, Some(duty));
+            walkers.bots.has_an_order(place, !people.is_free(man));
         }
         self.is_with_his_mates(people, man);
     }

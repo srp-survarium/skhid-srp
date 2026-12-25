@@ -62,6 +62,7 @@ fn state() -> State {
         lives: BTreeMap::new(),
         end: None,
         cut_radios: BTreeSet::new(),
+        encounters: BTreeMap::new(),
         clocks: BTreeMap::new(),
         moved: Duration::ZERO,
         fired: BTreeMap::new(),

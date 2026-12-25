@@ -4,7 +4,7 @@ use mission::condition::Reading;
 use mission::map::Position;
 use mission::story::Happening;
 use mission::words::{Alarm, Alert, Bark};
-use mission::{Mission, Name};
+use mission::{Member, Mission, Name};
 use mission::kept_mission;
 
 use super::super::bodies::Presence;
@@ -42,6 +42,8 @@ struct Match {
     presence: [Presence; 4],
     /// What the bots say of each man's group.
     watch: [Option<(Alert, Alarm)>; 4],
+    /// Whether his group counts on each man.
+    counted: [bool; 4],
     done: Vec<Did>,
     /// What the baker has been told last.
     told: Option<FriendWord>,
@@ -61,6 +63,7 @@ impl Match {
             places,
             presence: [Presence::Alive; 4],
             watch: [None; 4],
+            counted: [true; 4],
             done: Vec::new(),
             told: None,
         }
@@ -71,7 +74,7 @@ impl Match {
         let at = Duration::from_millis(millis);
         let last = self.told.map(|word| LastWord { word, by: 0, ago: Duration::ZERO });
         let baker = self.mission.cast.man(&name("baker"));
-        let watch = self.watch;
+        let (watch, counted) = (self.watch, self.counted);
         let friend = |man| (man == baker).then_some(Friend { offers: None, last });
         let reckoning = Reckoning {
             places: &self.men,
@@ -79,6 +82,7 @@ impl Match {
             presence: &|man| presence[man],
             friends: &friend,
             watch: &|man| watch[man],
+            counts_on: &|man| counted[man],
             done: &self.done,
         };
         let look = self.observer.look(&self.mission, at, &reckoning);
@@ -161,6 +165,20 @@ fn a_group_is_as_alert_and_as_alarmed_as_the_bots_say_of_its_men() {
         assert_eq!((world.alert(&villagers), world.alarm(&villagers)), (Alert::Searching, Alarm::Fighting));
         let others = name("strangers");
         assert_eq!((world.alert(&others), world.alarm(&others)), (Alert::Calm, Alarm::Calm), "nobody watches for them");
+    });
+}
+
+/// The baker is dead and his mates do not know it; of the weaver they know that he is gone, who lives.
+#[test]
+fn a_group_is_counted_as_its_men_count_and_not_as_they_live() {
+    let mut a_match = Match::new();
+    a_match.presence[0] = Presence::Dead;
+    a_match.counted[3] = false;
+    a_match.look(0, |look| {
+        let world = look.scene(&|_, _| true).world;
+        let of = |member| world.number(&Reading::Counted(member));
+        assert_eq!(of(Member::Group(name("villagers"))), 3.0);
+        assert_eq!(["baker", "weaver"].map(|who| of(Member::Character(name(who)))), [1.0, 0.0]);
     });
 }
 
