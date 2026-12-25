@@ -459,6 +459,7 @@ fn each_man_who_tells_that_he_saw_a_player_is_one_happening() {
     assert_eq!(watched.look(1100, &[]), NOTHING);
 }
 
+#[test]
 fn beside_a_fallen_mate_the_key_is_for_him_and_not_for_the_story() {
     let mut watched = Watched::new();
     let he = player(4.0, BRIDGE);
