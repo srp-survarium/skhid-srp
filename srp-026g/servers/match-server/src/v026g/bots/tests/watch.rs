@@ -510,7 +510,7 @@ fn a_friend_goes_calmly_while_everybody_stands_and_nobody_fights() {
     game.until(game.clock + 2_000);
     let [man, talker] = [MATE, PLAYER].map(|place| game.game.bodies[place].feet);
     assert!(wrap(yaw_to(man, talker) - game.game.bodies[MATE].yaw).abs() < 0.2);
-    game.bots.tell_calm(MATE, game.game.tick, true);
+    game.bots.tell_calm(MATE, game.game.tick, WALKS);
     game.player_fires(240.0);
     game.until(game.clock + 500);
     assert!(game.bots.calm_to_tell().contains(&(MATE, None)), "a player beside him has fired");

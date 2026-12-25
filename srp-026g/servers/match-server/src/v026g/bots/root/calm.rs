@@ -76,7 +76,7 @@ impl Bots {
     }
 
     pub(crate) fn is_told_calm(&self, place: Place) -> bool {
-        self.tracker.body(place).is_some_and(|body| body.is_told_calm())
+        self.tracker.body(place).is_some_and(|body| body.told_calm().is_some())
     }
 
     /// The games have been told to play a gesture of the bot at `place`, which lasts until `until` of the match's clock.
