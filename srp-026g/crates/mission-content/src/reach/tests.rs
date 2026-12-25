@@ -276,6 +276,7 @@ const WITH_A_LEDGE: Map = Map {
     ..MEADOW
 };
 
+/// The line is that of the later one of the two stops.
 #[test]
 fn a_leg_that_nobody_walks_is_told_in_each_direction_that_the_route_goes() {
     let nobody = |line: u32| {
@@ -286,8 +287,8 @@ fn a_leg_that_nobody_walks_is_told_in_each_direction_that_the_route_goes() {
     let stops = "    stop at=bridge\n    stop at=gate\n    stop at=barn\n";
     for (route, expected) in [
         ("route round", vec![]),
-        ("route round either-way=#true", vec![nobody(5)]),
-        ("route lane loop=#false", vec![nobody(5)]),
+        ("route round either-way=#true", vec![nobody(6)]),
+        ("route lane loop=#false", vec![nobody(6)]),
     ] {
         let texts = with_routes(&format!("{route} {{\n{stops}}}\n"));
         assert_eq!(told(&texts, &WITH_A_LEDGE), expected, "{route}");
