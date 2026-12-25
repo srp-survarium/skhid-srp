@@ -518,13 +518,14 @@ fn show_in(bench: &mut Bench, game: usize, place: usize, stands: Option<[f32; 3]
         actions_mask: 0,
         effects: 0,
     });
-    sim.player_tails[place] = stands.map(|[x, y, z]| Tail {
+    // A dead player's game still writes when this life came in: without that the server has never seen it live.
+    sim.player_tails[place] = Some(Tail {
         time_ms: 0,
         speed: 0.0,
         health: 1.0,
         inserted_time_ms: 100,
         // The capsule's centre, in the physics' frame (z mirrored).
-        physics_position: Some([x, y + 0.9, -z]),
+        physics_position: stands.map(|[x, y, z]| [x, y + 0.9, -z]),
         crouching: false,
         sprinting: false,
         recent_hits: Vec::new(),
