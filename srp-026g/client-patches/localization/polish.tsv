@@ -4463,6 +4463,8 @@ st_srp_hud_freeze_win	Zwycięstwo
 st_srp_hud_friend_not_sent	Zaproszenie do znajomych nie zostało wysłane
 st_srp_hud_friend_sent	Zaproszenie do znajomych wysłane
 st_srp_hud_language	pl
+st_srp_hud_mate_down	nie może wstać!
+st_srp_hud_mates_down	%1$s i %2$s nie mogą wstać!
 st_srp_hud_metres	m
 st_srp_hud_mute_hide	Ukryj czat
 st_srp_hud_mute_mask	Pokaż czat jako <muted>

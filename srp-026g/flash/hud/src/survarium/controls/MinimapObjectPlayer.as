@@ -8,6 +8,7 @@ package survarium.controls
    import flash.text.TextFieldAutoSize;
    import flash.text.TextFormat;
    import survarium.modes.FrozenPlaces;
+   import survarium.modes.MarkedPlaces;
 
    public class MinimapObjectPlayer extends MinimapObject
    {
@@ -29,6 +30,8 @@ package survarium.controls
 
       // Freeze Tag: the glyph's own colour while the icon is drawn frozen (null: not frozen).
       private var _ownGlyph:ColorTransform = null;
+      // The colour the icon is in instead (mark), NaN for its own.
+      private var _mark:Number = NaN;
 
       public function MinimapObjectPlayer()
       {
@@ -43,18 +46,18 @@ package survarium.controls
          {
             return;
          }
-         var frozen:Boolean = this.frozen;
-         this.frozen = false;
+         var mark:Number = this._mark;
+         this.mark = NaN;
          gotoAndStop(value);
          _type = value;
-         this.frozen = frozen;
+         this.mark = mark;
       }
 
-      // Freeze Tag (Minimap: a frozen teammate): the glyph and the name in the ice blue, as the squad's
-      // glyph is green; the own colours back on thaw.
-      public function set frozen(value:Boolean) : void
+      // A frozen or fallen teammate (Minimap): the glyph and the name in that colour, as the squad's glyph
+      // is green; NaN: the own colours back.
+      public function set mark(colour:Number) : void
       {
-         if(value == this.frozen)
+         if(colour == this._mark || isNaN(colour) && isNaN(this._mark))
          {
             return;
          }
@@ -63,14 +66,14 @@ package survarium.controls
          {
             return;
          }
-         if(value)
+         if(this._ownGlyph == null)
          {
             _ownGlyph = glyph.transform.colorTransform;
-            glyph.transform.colorTransform = FrozenPlaces.tint();
          }
-         else
+         _mark = colour;
+         glyph.transform.colorTransform = isNaN(colour) ? this._ownGlyph : MarkedPlaces.tint(uint(colour));
+         if(isNaN(colour))
          {
-            glyph.transform.colorTransform = this._ownGlyph;
             _ownGlyph = null;
          }
          this.paintLabel();
@@ -78,7 +81,7 @@ package survarium.controls
 
       public function get frozen() : Boolean
       {
-         return this._ownGlyph != null;
+         return this._mark == FrozenPlaces.COLOR;
       }
 
       // The class's glyph: the upper of the frame's two parts named renderer (under it its shadow), the
@@ -190,7 +193,7 @@ package survarium.controls
             return;
          }
          var format:TextFormat = this._label.defaultTextFormat;
-         format.color = this.frozen ? FrozenPlaces.COLOR : this.nameColor;
+         format.color = isNaN(this._mark) ? this.nameColor : uint(this._mark);
          this._label.defaultTextFormat = format;
          this._label.textColor = uint(format.color);
       }

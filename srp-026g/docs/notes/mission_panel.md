@@ -92,6 +92,20 @@ shows nothing, so a newer server can send more than this movie knows.
   talk judges each action of such a key as it is queued, not the key at its press, so one pressed in a talk and
   let go after it still does its tap.
 
+## The squad's fallen
+
+The game tells them, not the server's lines. Each call of the hud movie's root is made on a change only, and
+once with its empty value at a match's start and end; places are the players' (0 to 19).
+
+| Call | What |
+|---|---|
+| `mission_mate(place, ms)` | a mate lies, `ms` left (told each new second); -1: up, dead or gone |
+
+The player icons movie gets `mission_mate` too, and once `mission_seconds_unit(word)`.
+
+- **A mate's fall** is told once, large, with a dart ("Rook is down!"). While he lies his name is orange on the
+  Tab rows and the maps, and over his head stand his name and seconds (the name alone once they are over).
+
 The top of the screen is the panel's alone: in a mission's mode (`HUD.GAME_MODE_MISSION`) the match's
 progress does not show, neither a score nor the match's clock. A new match (`HUD.reset`) empties the panel.
 

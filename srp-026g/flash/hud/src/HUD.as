@@ -60,6 +60,7 @@ package
    import survarium.modes.FactionHeader;
    import survarium.modes.FfaProgress;
    import survarium.modes.FrozenPlaces;
+   import survarium.modes.MarkedPlaces;
    import survarium.modes.RevealedPlaces;
    import survarium.constants.UiSound;
    import survarium.modes.RoundFade;
@@ -747,7 +748,7 @@ package
       private static const FREEZE_BAR_WIDTH:Number = 120;
       private var _freezeWasFrozen:Boolean = false;
       // Freeze Tag: the places frozen now (freeze_tag_rows), which the Tab list and both maps show.
-      private var _frozen:FrozenPlaces = FrozenPlaces.NONE;
+      private var _frozen:MarkedPlaces = MarkedPlaces.NONE;
       // Freeze Tag: the places revealed now (freeze_tag_revealed), an enemy of them marked on the maps (showRevealed).
       private var _revealed:RevealedPlaces = RevealedPlaces.NONE;
       private var _pregameText:String = "";
@@ -1865,6 +1866,12 @@ package
          this.mission.pickAnswer(number);
       }
 
+      // A mission's squad, as the game tells it: a mate at `place` lies with `ms` left, -1 he is up, dead or gone.
+      public function mission_mate(place:int, ms:int) : void
+      {
+         this.mission.mate(place,ms);
+      }
+
       // The use key in a mission, pressed or let go: it takes a talk's marked answer, or works at what the
       // mission's prompt names.
       public function mission_use(held:Boolean) : void
@@ -2019,7 +2026,7 @@ package
          this.deathEyes.countdown("");
          this.deathEyes.black = false;
          this.endArtefactHunt();
-         this.showFrozen(FrozenPlaces.NONE);
+         this.showFrozen(MarkedPlaces.NONE);
          this.showRevealed(RevealedPlaces.NONE);
          this.resetRevealNotice();
          if(this.progress_indicator.respawn_time)
@@ -2083,6 +2090,7 @@ package
       {
          this.minimap.setPlayersData(players_array);
          this.tabMinimap.setPlayersData(players_array);
+         this.mission.players(players_array);
       }
       
       public function update_local_player(position_x:Number, position_y:Number, rotation:Number, team:uint) : void
@@ -2132,7 +2140,7 @@ package
          this.roundFade.show(0);
          if(type != 12)
          {
-            this.showFrozen(FrozenPlaces.NONE);
+            this.showFrozen(MarkedPlaces.NONE);
             this.showRevealed(RevealedPlaces.NONE);
             this.resetRevealNotice();
          }
@@ -2292,12 +2300,18 @@ package
          }
       }
 
-      private function showFrozen(places:FrozenPlaces) : void
+      private function showFrozen(places:MarkedPlaces) : void
       {
          this._frozen = places;
-         this.player_list.players.frozen = places;
-         this.minimap.frozen = places;
-         this.tabMinimap.frozen = places;
+         this.markPlaces(places);
+      }
+
+      // Their colour on the Tab rows' names and on both maps.
+      private function markPlaces(places:MarkedPlaces) : void
+      {
+         this.player_list.players.marked = places;
+         this.minimap.marked = places;
+         this.tabMinimap.marked = places;
       }
 
       // The revealed places (bit n: place n): a team's last one fighting, his teammates frozen, two at

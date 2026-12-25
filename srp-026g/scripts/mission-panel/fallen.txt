@@ -1,0 +1,56 @@
+; The squad's fallen (MissionPanelHarness.as, the steps of lines.txt's head), which check.sh plays after
+; lines.txt and again on 2560x1440 and 2560x1080 screens:
+;   mate <place> <ms>  the game's call
+
+[a mate's fall is told once, large, with a dart, and his rows are in the fallen colour until he is up]
+< M|
+list Ann ally, Rook ally, Marta ally
+players 1 10 0, 2 0 10
+face 0 0 0
+mate 1 24000
+= enemy Rook is down!
+= dart 90
+= fallen 1
+= gun there
+wait 4500
+mate 1 23000
+= enemy
+mate 1 -1
+= fallen
+
+[a mate's fall is told over an open talk, clear of its words, and the chat stands over it]
+< M|
+list Ann ally, Rook ally
+players 1 10 0
+face 0 0 0
+< T 4 border|Miller
+< S - border 1 1|Miller|Good morning. What brings you here?
+< A 1 w 1|Not now.
+say Ann|On my way.
+mate 1 24000
+= enemy Rook is down!
+= fall-over-talk clear
+= chat-over-line clear
+mate 1 -1
+
+[two falls are told in one line, and an alarm waits for it]
+< M|
+list Ann ally, Rook ally, Marta ally
+players 1 10 0, 2 0 10
+mate 1 24000
+mate 2 24000
+= enemy Rook and Marta are down!
+< E alarm 1000,0,1000|Bandit
+= enemy Rook and Marta are down!
+wait 4500
+= enemy Bandit raised the alarm!
+mate 1 -1
+mate 2 -1
+
+[a fall where the maps were never told is told without a dart]
+< M|
+list Ann ally, Rook ally
+mate 1 24000
+= enemy Rook is down!
+= dart none
+mate 1 -1

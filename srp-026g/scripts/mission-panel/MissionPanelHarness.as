@@ -32,7 +32,9 @@ package
          st_srp_hud_time_left:"Time left",st_srp_hud_time_left_five_minutes:"5 minutes left",
          st_srp_hud_time_left_one_minute:"1 minute left",st_srp_hud_enemy_alarm:"raised the alarm!",
          st_srp_hud_enemy_grenade:"threw a grenade!",st_srp_hud_enemy_noticed:"noticed something",
-         st_srp_hud_enemy_searching:"is looking for you",st_srp_hud_enemy_calmed:"calmed down"};
+         st_srp_hud_enemy_searching:"is looking for you",st_srp_hud_enemy_calmed:"calmed down",
+         st_srp_hud_mate_down:"is down!",
+         st_srp_hud_mates_down:"%1$s and %2$s are down!"};
 
       private var _loader:Loader = new Loader();
       private var _hud:*;
@@ -142,6 +144,9 @@ package
                break;
             case "type":
                _hud.chat.text_inpput.text = rest;
+               break;
+            case "mate":
+               _hud.mission_mate(int(rest.split(" ")[0]),int(rest.split(" ")[1]));
                break;
             case "turn":
                _hud.mission_talk_turn(int(rest));
@@ -271,8 +276,11 @@ package
             case "talk-ground": return talkGround();
             case "chat-place": return place(_hud.chat);
             case "chat-line": return typedLine();
-            case "enemy": return part("MissionEnemy").visible ? field("MissionEnemy",0).text + " " + field("MissionEnemy",1).text : "";
-            case "dart": return String(Math.round(dart().rotation));
+            case "enemy": return enemyLine();
+            case "dart": return dart() != null ? String(Math.round(dart().rotation)) : "none";
+            case "fall-over-talk": return overTalk();
+            case "chat-over-line": return chatOverLine();
+            case "fallen": return fallenPlaces();
             case "enemy-over": return foot(field("MissionEnemy",0)) <= part("MissionCaption").getBounds(_hud.mission).top + 40 ? "clear" : "over the caption";
             case "message": return newestMessage();
             case "typed": return _hud.stage.focus == _hud.chat.text_inpput.textField ? _hud.chat.text_inpput.text : "no focus";
@@ -359,6 +367,50 @@ package
       {
          var text:TextField = field(name,index);
          return text.parent.visible && text.parent.alpha > 0 && text.visible && text.alpha > 0 ? text.text : "";
+      }
+
+      // The texts of the line about an enemy or a fall, from the left.
+      private function enemyLine() : String
+      {
+         var line:DisplayObjectContainer = part("MissionEnemy");
+         var texts:Array = [];
+         for(var i:int = 0; line.visible && i < line.numChildren; i++)
+            if(line.getChildAt(i) is TextField) texts.push(TextField(line.getChildAt(i)).text);
+         return texts.join(" ");
+      }
+
+      // Whether the line stands above every word of the open talk.
+      private function overTalk() : String
+      {
+         var foot:Number = textOn(part("MissionEnemy"),0).getBounds(_hud.stage).bottom;
+         var talk:DisplayObjectContainer = part("MissionTalkSheet");
+         for(var i:int = 0; i < talk.numChildren; i++)
+         {
+            var text:TextField = talk.getChildAt(i) as TextField;
+            if(text != null && text.getBounds(_hud.stage).top < foot) return "over \"" + text.text + "\"";
+         }
+         return talk.visible ? "clear" : "no talk";
+      }
+
+      // Whether the newest message of the chat ends above the line.
+      private function chatOverLine() : String
+      {
+         var rows:DisplayObjectContainer = _hud.chat.messageContainer;
+         var message:TextField = Object(rows.getChildAt(rows.numChildren - 1)).textContainer.textField;
+         var foot:Number = message.localToGlobal(new Point(0,message.textHeight)).y;
+         var line:Number = textOn(part("MissionEnemy"),0).getBounds(_hud.stage).top;
+         return foot <= line ? "clear" : "under the line by " + Math.round(foot - line);
+      }
+
+      // The places whose Tab rows are in a fallen player's colour.
+      private function fallenPlaces() : String
+      {
+         var marked:Array = [];
+         for(var place:int = 0; place < 4; place++)
+         {
+            if(_hud.player_list.players.markOf(place) == 0xFF9A3C) marked.push(place);
+         }
+         return marked.join(" ");
       }
 
       private function marked() : String

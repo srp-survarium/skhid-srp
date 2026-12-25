@@ -4463,6 +4463,8 @@ st_srp_hud_freeze_win	Victory
 st_srp_hud_friend_not_sent	Friend request not sent
 st_srp_hud_friend_sent	Friend request sent
 st_srp_hud_language	en
+st_srp_hud_mate_down	is down!
+st_srp_hud_mates_down	%1$s and %2$s are down!
 st_srp_hud_metres	m
 st_srp_hud_mute_hide	Hide chat
 st_srp_hud_mute_mask	Show chat as <muted>

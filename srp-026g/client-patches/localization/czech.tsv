@@ -4463,6 +4463,8 @@ st_srp_hud_freeze_win	Vítězství
 st_srp_hud_friend_not_sent	Žádost o přátelství nebyla odeslána
 st_srp_hud_friend_sent	Žádost o přátelství odeslána
 st_srp_hud_language	cs
+st_srp_hud_mate_down	nemůže vstát!
+st_srp_hud_mates_down	%1$s a %2$s nemohou vstát!
 st_srp_hud_metres	m
 st_srp_hud_mute_hide	Skrýt chat
 st_srp_hud_mute_mask	Zobrazit chat jako <muted>

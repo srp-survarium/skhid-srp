@@ -3,10 +3,12 @@ package survarium.mission
    import flash.display.Sprite;
    import flash.events.Event;
    import flash.external.ExternalInterface;
+   import flash.geom.Point;
    import flash.text.TextField;
    import flash.utils.getTimer;
    import survarium.controls.Minimap;
    import survarium.data.LocalizationData;
+   import survarium.modes.MarkedPlaces;
 
    // What a mission tells a player on the match screen (docs/notes/mission_panel.md). It knows no
    // mission: it shows what the match server's lines say (MissionLines), and it is empty in a match that
@@ -27,6 +29,15 @@ package survarium.mission
       // The open talk, null while there is none.
       private var _talk:MissionTalk = null;
       private var _sheet:MissionTalkSheet;
+      // The squad's fallen mates, as the game tells them (not the server's lines).
+      private var _fallen:MissionFallen = new MissionFallen();
+      private var _minimap:Minimap;
+      private var _list:SrvPlayerList;
+      // Where each player is on the minimap's plane, by place.
+      private var _places:Object = {};
+      private var _screenHeight:Number = 0;
+      // How far the chat stands higher than over an open talk: the room of a fall's line there.
+      private var _lift:Number = 0;
       private var _pin:MissionPin = MissionPin.NONE;
       private var _prompt:MissionPrompt = MissionPrompt.NONE;
       // The prompt's text as the hud has it, and what tells the hud of another.
@@ -53,15 +64,50 @@ package survarium.mission
          _enemy = new MissionEnemy(look);
          _clock = new MissionClock(clock);
          _sheet = new MissionTalkSheet(look);
+         _minimap = minimap;
+         _list = list;
          _tab = new MissionTab(look,list);
          _maps = [minimap,list.minimap];
          _talking = talking;
          _prompting = prompting;
          addChild(_goal);
          addChild(_caption);
-         addChild(_enemy);
          addChild(_clock);
          addChild(_sheet);
+         // over the talk's ground, under nothing: a mate's fall is told over a talk too
+         addChild(_enemy);
+      }
+
+      // A mate at `place` lies with `ms` left, below 0 he is up, dead or gone.
+      public function mate(place:int, ms:int) : void
+      {
+         if(_fallen.tell(place,ms))
+         {
+            var at:Point = _places[place] as Point;
+            _enemy.mateDown(_minimap.nameOf(place),at != null ? new Point(at.x,at.y) : null,getTimer());
+            follow();
+         }
+         markFallen();
+      }
+
+      // Where the players are, as the game tells the maps.
+      public function players(list:Array) : void
+      {
+         _places = {};
+         for each(var player:Object in list)
+         {
+            _places[player.player_id] = new Point(player.player_pos_x,player.player_pos_y);
+         }
+      }
+
+      private function markFallen() : void
+      {
+         var marked:MarkedPlaces = _fallen.marked;
+         _list.players.marked = marked;
+         for each(var map:Object in _maps)
+         {
+            map.marked = marked;
+         }
       }
 
       // Its page of the Tab list, which the hud has under the list.
@@ -108,7 +154,7 @@ package survarium.mission
       {
          _talk = new MissionTalk(number,emblem,name,this.tellPick,this.showTalk);
          _caption.clear();
-         _enemy.clear();
+         _enemy.clearEnemy();
          follow();
          showTalk();
          tellTalking(true);
@@ -197,7 +243,7 @@ package survarium.mission
       {
          removeEventListener(Event.ENTER_FRAME,this.drawTalk);
          _sheet.show(_talk);
-         _talking(_sheet.high,_sheet.wordsLeft);
+         _talking(_sheet.high + (_talk != null ? _lift : 0),_sheet.wordsLeft);
       }
 
       public function setGoal(task:int, line:String, pin:MissionPin) : void
@@ -272,6 +318,7 @@ package survarium.mission
 
       public function place(screenWidth:Number, screenHeight:Number) : void
       {
+         _screenHeight = screenHeight;
          _goal.place(screenWidth);
          _caption.place(screenWidth,screenHeight);
          _enemy.place(screenWidth);
@@ -295,6 +342,9 @@ package survarium.mission
          _clock.stop();
          _time = new MissionTime();
          _prompt = MissionPrompt.NONE;
+         _fallen.clear();
+         _places = {};
+         markFallen();
          endTalk();
          placePin(MissionPin.NONE);
          follow();
@@ -332,7 +382,15 @@ package survarium.mission
          }
          var running:Boolean = _goal.draw(now) || _time.runs(now) || _prompt.held;
          running = _caption.draw(now) || running;
-         running = _enemy.draw(now,_caption.top) || running;
+         // over an open talk a fall's line stands, and the chat over the line
+         var overTalk:Boolean = _talk != null && _sheet.high > 0;
+         running = _enemy.draw(now,overTalk ? _screenHeight - _sheet.high : _caption.top) || running;
+         var lift:Number = overTalk ? _enemy.tall : 0;
+         if(lift != _lift)
+         {
+            _lift = lift;
+            showTalk();
+         }
          running = _clock.draw(now) || running;
          if(running)
          {
