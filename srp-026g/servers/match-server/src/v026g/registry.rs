@@ -1043,7 +1043,7 @@ impl MatchRegistry {
                 let drawn = drawn_for(match_id, mission);
                 let tables = tables_of(&drawn).map_err(CreateError::Unfit)?;
                 let tables = tables.of_bodies(men.bodies().filter_map(mission_rule::Place::of_index).collect());
-                Beyond::Mission { drawn: Arc::new(drawn), men, tables: Arc::new(tables) }
+                Beyond::Mission { drawn: Arc::new(drawn), men_at_start: men, tables: Arc::new(tables) }
             }
         };
         let score_weights = setup

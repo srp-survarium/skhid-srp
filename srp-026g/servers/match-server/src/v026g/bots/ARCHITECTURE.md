@@ -161,6 +161,8 @@ alive: a man no longer keeps to a partner who fell, and learns no more by it.
 ### Team, root and the per-poll pipeline
 
 - `mod.rs`: the root: `Bots` (all the match sees of its bots) and its poll (`Bots::poll`), `Bot`, the module list.
+- `seated.rs`: who a man of a mission is to the bots: all that `Bots::seat` is told of him when he has a body, at the start or after
+  another man. No other call says it.
 - `root/`: the methods of `Bots` and `Bot` by subject (`root/mod.rs` the list): `root/bot.rs` (one bot's own state, its kits and its new life), `root/setup.rs` (what the match gives its bots before it begins), `root/map_load.rs` (the map comes), `root/guides.rs` (the friends who guide the players past calm enemies ask when a stretch is free), `root/men_ahead.rs` (a group's men run ahead, with all that they go by), `root/readings.rs` (a trusted world's word on one place), `root/calm.rs` (who goes calmly, for the match to tell the games), `root/alarms.rs` (how alarmed a mission's groups are, for its story, and the players' fight for the men who go with them), `root/world_objects.rs` (a world's anomalies, grenades and traps), `root/reports.rs` (the match-end lines); the unit tests `root/live_vision_tests.rs`.
 - `bot_state.rs`: the sub-states of `Bot`, by what they are about (its route, its play, its reckoning, ...), each with its start (`new`) and its reset at a new life (`new_life`).
 - `fixed/`: `Bots::fixed`, a trusted world's word on one body, as ordered stages (`fixed/mod.rs` holds the list), one file a stage.

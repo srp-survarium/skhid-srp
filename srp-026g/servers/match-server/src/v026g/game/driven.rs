@@ -48,6 +48,7 @@ use std::sync::Arc;
 use std::sync::mpsc::{Receiver, TryRecvError};
 
 use mapdata::{Vec3, World};
+use ::mission::Drawn;
 use session::v026g::match_kind::ServerPlaces;
 use survarium::v026g::arms_race::{Gun as RungGun, Ladder};
 use survarium::v026g::match_msgs::snapshot::{Battery, Decoded};
@@ -73,9 +74,9 @@ use crate::v026g::bots::switch_log;
 use crate::v026g::bots::tactics::TacticsBase;
 use crate::v026g::bots::trace::Trace;
 use crate::v026g::bots::view::{ArtefactOnMap, BatteryState, Clock, HuntArtefact, KnownEnd, MatchTime, RoundShown, WorldFacts};
-use crate::v026g::bots::{Bots, Note};
+use crate::v026g::bots::{Bots, Note, Seated};
 use crate::v026g::drive::{self, Drive};
-use crate::v026g::missions;
+use crate::v026g::missions::{self, MenInPlaces};
 use crate::v026g::shown::{Body, Shown};
 use crate::v026g::registry::{BotIdentity, Equipment};
 
@@ -309,7 +310,7 @@ impl Walkers {
         };
         // `later`: those whose men may all come later, in the bodies of others.
         let (scopes, later, relations) = match &formed.beyond {
-            Beyond::Mission { drawn, men, .. } => {
+            Beyond::Mission { drawn, men_at_start: men, .. } => {
                 let groups = missions::bots::groups(&drawn.cast).into_iter().map(|group| missions::bots::scope_of(&drawn.cast, group));
                 let relations = missions::bots::relations(&drawn.cast, men, &sides);
                 (missions::bots::scopes(&drawn.cast, men, &sides), groups.collect(), relations)
@@ -450,10 +451,7 @@ impl Walkers {
         })
         .map(|mut walkers| {
             walkers.bots.set_relations(relations);
-            if let Beyond::Mission { drawn: mission, men, .. } = &formed.beyond {
-                for (place, outfit) in men.bodies().map(|place| (place, men.man_at(place).and_then(|man| men.outfit(man)))) {
-                    walkers.bots.keeps_to(place, outfit.unwrap_or(0));
-                }
+            if let Beyond::Mission { drawn: mission, .. } = &formed.beyond {
                 if let Err(why) = missions::bots::times(mission).and_then(|times| walkers.bots.keep_watch(&times)) {
                     log::error!("Match {id:#x}: the mission's people go by no alarm: {why}");
                 }
@@ -504,21 +502,39 @@ impl Walkers {
             let var = std::env::var_os("SRP_BOT_GRASS");
             let grass = grass_of(id, project, var.as_deref(), walkers.maps.dir()).unwrap_or_default();
             walkers.bots.set_leaves(Leaves::new(plants, grass));
+            // The men behind what is told of every place: each is told with the kit in which he comes.
+            if let Beyond::Mission { drawn, men_at_start, .. } = &formed.beyond {
+                for man in 0..drawn.cast.men().len() {
+                    if let Some(Err(why)) = walkers.seat(formed, drawn, men_at_start, man) {
+                        log::error!("Match {id:#x}: the mission's man {man} cannot be armed: {why}");
+                    }
+                }
+            }
             walkers
         })
     }
 
-    /// The next man of the mission has the body at `place`, whose last man has left the match: a man of the group `scope`, in the
-    /// place's outfit of this number.
-    pub(super) fn seat(&mut self, formed: &Formed, man: usize, place: usize, scope: Scope, outfit: usize) -> Result<(), ArmError> {
+    /// This man of the mission has the body from now on that is his in `men`. Or why he cannot be armed. None: he has none.
+    pub(super) fn seat(&mut self, formed: &Formed, mission: &Drawn, men: &MenInPlaces, man: usize) -> Option<Result<(), ArmError>> {
+        let (place, outfit) = men.place_of(man).zip(men.outfit(man))?;
         let profile = &formed.profiles[place];
-        let seed = formed.match_id ^ u32::try_from(man).expect("a mission has few men").rotate_left(16);
-        self.bots.seat(seed, place, scope, (formed.places[place].bot_identity, profile), outfit)?;
+        let him = Seated {
+            scope: missions::bots::scope_of(&mission.cast, mission.cast.men()[man].group),
+            kind: missions::bots::kind(mission, man),
+            treated: missions::bots::treated(mission, man),
+            profile,
+            identity: formed.places[place].bot_identity,
+            kit: outfit,
+            seed: formed.match_id ^ u32::try_from(man).expect("a mission has few men").rotate_left(16),
+        };
+        if let Err(why) = self.bots.seat(place, him) {
+            return Some(Err(why));
+        }
         self.bots.set_zone_armour(place, zone_armour_of(profile, outfit));
         self.bots.set_speed_bonuses(place, kit_speed_bonuses(profile, outfit));
         self.bots.set_quiet_steps(place, kit_quiet_steps(profile, outfit));
         self.armour_kits[place] = u8::try_from(outfit).expect("a profile has few kits");
-        Ok(())
+        Some(Ok(()))
     }
 
     /// The map's walk grid, once built, and the bots' tactics on it (built

@@ -190,6 +190,7 @@ mod root;
 #[cfg(test)]
 mod route_twins;
 mod search;
+mod seated;
 mod think;
 
 use std::sync::Arc;
@@ -273,6 +274,7 @@ use search::Searching;
 #[cfg(test)]
 use search::TEAM_NO_WAY_KEEP_MS;
 use search::long_kept;
+pub(crate) use seated::Seated;
 use sense::RayBudget;
 use side::Crew;
 use side::MatchShape;
