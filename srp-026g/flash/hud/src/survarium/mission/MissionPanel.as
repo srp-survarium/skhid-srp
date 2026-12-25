@@ -32,6 +32,8 @@ package survarium.mission
       // The friend who waits, or comes, by a player's word, as the last W line told him: null: none.
       private var _waits:MissionWaits;
       private var _friend:MissionFriend = null;
+      // The place the game was told last to draw the waiting friend's bars over, -1 nobody.
+      private var _barsOver:int = -1;
       private var _tabHeld:Boolean = false;
       // The call key's hold (mission_call): since when (the hud's clock), NaN while none runs, and for how long.
       private var _callSince:Number = NaN;
@@ -219,8 +221,9 @@ package survarium.mission
       {
          endTalk();
          noFriend();
-         // The game's side may still hold the talk of a hud before this one.
+         // The game's side may still hold the talk, and the bars, of a hud before this one.
          tellTalking(false);
+         call("srp_mission_waits");
          tell("L " + LocalizationData.getName("st_srp_hud_language"));
       }
 
@@ -334,6 +337,7 @@ package survarium.mission
          }
          _friend = new MissionFriend(comes,name,by,place,canCall);
          showFriend();
+         tellBars();
       }
 
       public function noFriend() : void
@@ -341,6 +345,18 @@ package survarium.mission
          stopCall();
          _friend = null;
          _waits.clear();
+         tellBars();
+      }
+
+      // To the game, which has the two bars drawn over a friend who waits, in the world.
+      private function tellBars() : void
+      {
+         var over:int = _friend != null && !_friend.comes ? _friend.place : -1;
+         if(over != _barsOver)
+         {
+            _barsOver = over;
+            call.apply(null,["srp_mission_waits"].concat(over < 0 ? [] : [over]));
+         }
       }
 
       // The texts were handed again (the game does after a key is bound anew): the friend's row is laid with them.

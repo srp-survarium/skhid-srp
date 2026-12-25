@@ -1,6 +1,8 @@
 package survarium.controls
 {
+   import flash.display.DisplayObject;
    import flash.display.MovieClip;
+   import flash.display.Shape;
    import flash.events.Event;
    import flash.events.TimerEvent;
    import flash.geom.ColorTransform;
@@ -48,6 +50,21 @@ package survarium.controls
       protected var _iconColour:ColorTransform = null;
 
       protected var _frozen:Boolean = false;
+
+      // A mate of a mission's squad who lies fallen (the game's mission_mate): the arrow in the fallen's orange
+      // (the hud movie's MissionFallen.COLOUR, the same value), and in place of the name's thin tag his name and
+      // his seconds in the panel's letters. Null while he does not lie.
+      public static const FALLEN_COLOR:uint = 0xFF9A3C;
+      private static const FALLEN_SIZE:Number = 25;
+      private static const FALLEN_WIDEST:Number = 260;
+      private var _fallen:TextField = null;
+      private var _left:String = "";
+      // A mate of a mission's squad who waits by a player's word (the game's mission_waits): two upright bars over
+      // their name, the sign of the hud's row, in white with the panel's dark edge.
+      private static const BARS_HIGH:Number = 17;
+      private static const BAR_WIDE:Number = 5;
+      private static const BAR_GAP:Number = 6;
+      private var _bars:Shape = null;
       // The game's carrier mark (modifier_visible, set_player_icon_container): a battery's carrier in
       // the game's modes, the artefact's in Artifact Hunt (artefactCarry).
       protected var _carrying:Boolean = false;
@@ -83,8 +100,8 @@ package survarium.controls
       public function set type(value:uint) : void
       {
          this.icon.gotoAndStop(value + 1);
-         // another frame's arrow: a frozen one stays blue
-         if(this._frozen)
+         // another frame's arrow: a frozen one stays blue, a fallen one orange
+         if(this._frozen || this._fallen != null)
          {
             this.applyIconColour();
          }
@@ -125,11 +142,83 @@ package survarium.controls
          this.applyNameColor();
       }
 
+      public function set waits(value:Boolean) : void
+      {
+         if(this.textField == null)
+         {
+            return;
+         }
+         if(value && this._bars == null)
+         {
+            this._bars = new Shape();
+            this._bars.graphics.beginFill(0xFFFFFF);
+            this._bars.graphics.drawRect(0,0,BAR_WIDE,BARS_HIGH);
+            this._bars.graphics.drawRect(BAR_WIDE + BAR_GAP,0,BAR_WIDE,BARS_HIGH);
+            this._bars.graphics.endFill();
+            this._bars.filters = MissionMarker.edge();
+            this._bars.x = -Math.round(BAR_WIDE + BAR_GAP / 2);
+            this._bars.y = Math.round(this.textField.y - BARS_HIGH);
+            addChild(this._bars);
+         }
+         if(this._bars != null)
+         {
+            this._bars.visible = value;
+         }
+      }
+
+      // He lies with `seconds` left, 0 once they are over while he is helped; `unit`: the word for seconds. Below
+      // 0: he does not lie.
+      public function fall(seconds:int, unit:String) : void
+      {
+         if(this.textField == null)
+         {
+            return;
+         }
+         if(seconds < 0)
+         {
+            if(this._fallen != null)
+            {
+               removeChild(this._fallen);
+               this._fallen = null;
+               this.textField.alpha = 1;
+               this.applyIconColour();
+            }
+            return;
+         }
+         if(this._fallen == null)
+         {
+            this._fallen = MissionMarker.letters(FALLEN_SIZE,FALLEN_COLOR);
+            addChild(this._fallen);
+            this.textField.alpha = 0;
+            this.applyIconColour();
+         }
+         this._left = seconds > 0 ? " " + seconds + " " + unit : "";
+         this.writeFallen();
+      }
+
+      // The name with the seconds behind it; while the two are too wide, the name loses its last letter and ends
+      // in three dots.
+      private function writeFallen() : void
+      {
+         var name:String = this.textField.text;
+         this._fallen.text = name + this._left;
+         for(var kept:int = name.length - 1; this._fallen.width > FALLEN_WIDEST && kept > 0; kept--)
+         {
+            this._fallen.text = name.substr(0,kept) + "\u2026" + this._left;
+         }
+         this._fallen.x = -Math.round(this._fallen.width / 2);
+         this._fallen.y = Math.round(this.textField.y + this.textField.height - this._fallen.height);
+      }
+
       public function setName(value:String) : void
       {
          if(this.textField.text != value)
          {
             this.textField.text = value;
+            if(this._fallen != null)
+            {
+               this.writeFallen();
+            }
          }
          if(this._frozen)
          {
@@ -162,19 +251,21 @@ package survarium.controls
       protected function applyIconColour() : void
       {
          var colour:ColorTransform = this._iconColour != null ? this._iconColour : new ColorTransform();
-         if(this._frozen)
+         if(this._frozen || this._fallen != null)
          {
-            var ice:ColorTransform = new ColorTransform();
-            ice.color = FROZEN_COLOR;
-            ice.alphaMultiplier = colour.alphaMultiplier;
-            ice.alphaOffset = colour.alphaOffset;
-            colour = ice;
+            var marked:ColorTransform = new ColorTransform();
+            marked.color = this._frozen ? FROZEN_COLOR : FALLEN_COLOR;
+            marked.alphaMultiplier = colour.alphaMultiplier;
+            marked.alphaOffset = colour.alphaOffset;
+            colour = marked;
          }
          for(var i:int = 0; this.icon != null && i < this.icon.numChildren; i++)
          {
-            if(this.icon.getChildAt(i).name == "renderer")
+            // a part of a frame not made yet is null
+            var part:DisplayObject = this.icon.getChildAt(i);
+            if(part != null && part.name == "renderer")
             {
-               this.icon.getChildAt(i).transform.colorTransform = colour;
+               part.transform.colorTransform = colour;
             }
          }
       }

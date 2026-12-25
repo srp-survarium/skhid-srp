@@ -1,0 +1,14 @@
+# Patch 612: two bars over a mission's friend who waits (docs/notes/mission_panel.md). Only the decisions: which
+# sites, and the handlers. The sites are sites_026g.tsv's; the logic is mission_waits.rs.
+name = "mission_waits"
+patch = 612
+
+[[hook]]
+site = "hud.callback"
+handler = "on_hud_call"
+order = 6                           # after patch 603's
+
+[[hook]]
+site = "player_icons.update_start"
+handler = "on_update_icons"
+order = 15                          # after patch 602's
