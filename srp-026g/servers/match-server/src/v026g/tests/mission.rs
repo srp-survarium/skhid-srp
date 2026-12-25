@@ -135,9 +135,12 @@ fn open_floor() -> Arc<Maps> {
     MAPS.get_or_init(|| walking_map_of(missions_map())).clone()
 }
 
-/// The match of this roster on a server that has this mission, and [`open_floor`] unless the settings name other maps.
+/// The match of this roster on a server that has this mission. Unless the settings name other maps: a match on the missions' map
+/// has [`open_floor`], and one on another map a store with nothing in it. It must not ask the floor's store, which would drop the
+/// floor, under the tests beside it, to make room.
 fn bench_of(mission: Mission, setup: MatchSetup, settings: Settings) -> Bench {
-    let settings = Settings { maps: settings.maps.clone().or_else(|| Some(open_floor())), ..settings };
+    let own_maps = || if setup.played.map().id == missions_map() { open_floor() } else { Maps::new(None) };
+    let settings = Settings { maps: settings.maps.clone().or_else(|| Some(own_maps())), ..settings };
     let places = setup.players.iter().enumerate();
     let bodies: Vec<usize> = places.filter(|(_, player)| player.driven).map(|(place, _)| place).collect();
     Bench::with_registry(registry(mission), setup, settings, &[], &bodies, true)
@@ -175,15 +178,20 @@ fn a_mission_for_one_begins_with_one_player() {
 /// map: as long as the server reads it.
 fn come_while_the_map_is_read(humans: usize) -> Bench {
     let mut bench = mission_bench(humans);
-    bench.clients[0].connect();
-    assert!(bench.until(1_000, |bench| bench.clients[0].model.options.is_some()));
-    hand_the_map(&mut bench, Handover::Held);
-    bench.clients[0].ready();
-    assert!(bench.until(30_000, |bench| bench.stages().starts_with('L') && bench.clients[0].model.is_synced()));
+    come_while_held(&mut bench);
     for place in 1..humans {
         bench.join(place);
     }
     bench
+}
+
+/// The first player of this match comes and is in step, and the server's bots are not given their map.
+fn come_while_held(bench: &mut Bench) {
+    bench.clients[0].connect();
+    assert!(bench.until(1_000, |bench| bench.clients[0].model.options.is_some()));
+    hand_the_map(bench, Handover::Held);
+    bench.clients[0].ready();
+    assert!(bench.until(30_000, |bench| bench.stages().starts_with('L') && bench.clients[0].model.is_synced()));
 }
 
 /// How often the game of place `told` was told that the player of place `player` entered.
@@ -219,6 +227,24 @@ fn nothing_of_a_mission_begins_before_its_map_is_read() {
 fn a_mission_whose_map_is_never_read_is_not_made() {
     let mut bench = come_while_the_map_is_read(1);
     assert_eq!(result_within(&mut bench, 65_000), (MatchEnd::NotMade, None));
+}
+
+/// A game that uploads nothing while it is held is not taken for one that stands still: it does not play yet.
+#[test]
+fn a_held_player_who_uploads_nothing_is_not_dropped_as_stalled() {
+    let mut settings = Settings::default();
+    settings.timing.pvb_stall = Duration::from_secs(5);
+    let mission = the_mission();
+    let setup = roster(&mission, 1);
+    let mut bench = bench_of(mission, setup, settings);
+    come_while_held(&mut bench);
+    bench.clients[0].no_uploads = true;
+    let asked = bench.clients[0].upload_requests;
+    bench.run(20_000);
+    assert!(bench.clients[0].upload_requests > asked, "nobody asked it for a world");
+    assert!(bench.results.try_recv().is_err(), "the match is over");
+    hand_the_map(&mut bench, Handover::Now);
+    assert!(bench.until(3_000, plays));
 }
 
 /// A second player who comes while the first is held is held too, and when the map is there each is let in once.
@@ -1512,13 +1538,18 @@ fn a_mission_without_a_man_whom_it_needs_is_over_and_nobody_has_won_it() {
     assert_eq!(result_within(&mut bench, 5_000), (MatchEnd::Deserted, None));
 }
 
+/// A mission whose map the server cannot read, for want of a folder or of its file in it, is not made: nobody waits for what
+/// never comes, and nobody is in it.
 #[test]
-fn a_mission_whose_map_the_server_cannot_read_is_over_and_nobody_has_won_it() {
-    let mission = the_mission();
-    let setup = roster(&mission, 1);
-    let mut bench = bench_of(mission, setup, Settings { maps: Some(Maps::new(None)), ..Settings::default() });
-    come(&mut bench);
-    assert_eq!(result_within(&mut bench, 5_000), (MatchEnd::Deserted, None));
+fn a_mission_whose_map_the_server_cannot_read_is_not_made() {
+    for maps in [Maps::new(None), walking_map_of(MAP_TDM)] {
+        let mission = the_mission();
+        let setup = roster(&mission, 1);
+        let mut bench = bench_of(mission, setup, Settings { maps: Some(maps), ..Settings::default() });
+        come(&mut bench);
+        assert_eq!(result_within(&mut bench, 10_000), (MatchEnd::NotMade, None));
+        assert_eq!(bench.clients[0].entered(), [] as [u8; 0]);
+    }
 }
 
 /// A match of a mission with the lines its panels are told.
