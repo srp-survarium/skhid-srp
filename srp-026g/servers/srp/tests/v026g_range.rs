@@ -34,6 +34,7 @@ fn ended(kind: MatchKind) -> MatchResult {
         players: Vec::new(),
         kind,
         story_bonus: 0,
+        stashes_found: 0,
     }
 }
 
@@ -113,6 +114,7 @@ fn a_missions_end_pays_its_players_and_its_storys_bonus_when_it_is_won() {
             trusted_by: 1,
             players: vec![place(0, 10, false), place(1, 0, true)],
             story_bonus: 4_000,
+            stashes_found: 0,
             ..ended(MISSION)
         };
         settler.match_ended(ended);

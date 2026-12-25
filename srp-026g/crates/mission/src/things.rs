@@ -78,26 +78,78 @@ impl Asks for Target {
     }
 }
 
-/// A stash: it lies hidden at one of its points until a player searches it, and then the whole squad has found it.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct Stash {
+/// What lies hidden at one of its points until a player takes it with the use key; then the whole squad has it, whoever's
+/// game closes. A restart from a checkpoint takes back what was found since it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Find {
     /// Of several points a match draws one, so that in a match there is one.
     pub at: Vec<Name>,
-    /// So long the use key is held to search it.
+    /// So long the use key is held to take it.
     pub seconds: Seconds,
+    pub what: Found,
 }
 
-impl Stash {
+/// What a find is.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Found {
+    /// Searched for; what is in it is opened on the results screen.
+    Stash,
+    /// Read by all, in Tab.
+    Document { page: Text, shows: Named },
+    /// It opens nothing by itself: a rule asks whether the squad has it.
+    Key(Named),
+}
+
+/// A thing that players know by its name.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Named {
+    pub title: Text,
+    /// Of the kind that lies to be found.
+    pub model: Option<Name>,
+    /// The task whose thing it is.
+    pub task: Option<Name>,
+}
+
+impl Find {
     /// Where it lies in a match.
     pub fn place(&self) -> &Name {
         &self.at[0]
     }
+
+    pub fn is_stash(&self) -> bool {
+        matches!(self.what, Found::Stash)
+    }
+
+    /// What players call it; None: a stash, which has no name.
+    pub fn named(&self) -> Option<&Named> {
+        match &self.what {
+            Found::Stash => None,
+            Found::Document { shows: named, .. } | Found::Key(named) => Some(named),
+        }
+    }
 }
 
-impl Asks for Stash {
+impl Asks for Find {
     fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
-        let Stash { at, seconds: _ } = self;
+        let Find { at, seconds: _, what } = self;
         all(NameKind::Point, at, each);
+        match what {
+            Found::Stash => {}
+            Found::Document { page, shows } => {
+                page.asks(each);
+                shows.asks(each);
+            }
+            Found::Key(named) => named.asks(each),
+        }
+    }
+}
+
+impl Asks for Named {
+    fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
+        let Named { title, model, task } = self;
+        title.asks(each);
+        all(NameKind::Prop, model, each);
+        all(NameKind::Objective, task, each);
     }
 }
 
@@ -129,6 +181,8 @@ pub struct Carried {
     pub carriers: Vec<Who>,
     /// Where a player who carries it puts it down for good.
     pub deliver: Option<Name>,
+    /// Whoever carries it may strike with it, as with a battery.
+    pub strike: bool,
 }
 
 impl Asks for Carried {
@@ -142,6 +196,7 @@ impl Asks for Carried {
             seconds: _,
             carriers,
             deliver,
+            strike: _,
         } = self;
         all(NameKind::Point, at, each);
         all(NameKind::Prop, model, each);

@@ -5,7 +5,7 @@ pub(crate) mod tests;
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use mission::things::{Carried, Stash, Target, Trap};
+use mission::things::{Carried, Find, Found, Named, Target, Trap};
 use mission::words::{ShownHow, ThingKind};
 use mission::{Name, Seconds};
 
@@ -18,38 +18,40 @@ use crate::reader::Reader;
 
 /// So long a thing is taken up and put down if its line does not say.
 const HANDLING: Seconds = Seconds(3.0);
-/// So long a stash is searched if its line does not say.
+/// So long a stash is searched, and a document or a key taken, if its line does not say.
 const SEARCH: Seconds = Seconds(3.0);
 
 /// A thing of one of the kinds that are built.
 enum Thing {
     Carried(Carried),
-    Stash(Stash),
+    Find(Find),
 }
 
-/// The things that are carried and the stashes. The other kinds are not built yet.
-pub(crate) fn things(definitions: &mut Definitions) -> (BTreeMap<Name, Carried>, BTreeMap<Name, Stash>) {
-    let (mut carried, mut stashes) = (BTreeMap::new(), BTreeMap::new());
+/// The things that are carried and those that are found. The other kinds are not built yet.
+pub(crate) fn things(definitions: &mut Definitions) -> (BTreeMap<Name, Carried>, BTreeMap<Name, Find>) {
+    let (mut carried, mut finds) = (BTreeMap::new(), BTreeMap::new());
     for (name, thing) in definitions.told("things", "thing", of_thing) {
         match thing {
             Some(Thing::Carried(thing)) => {
                 carried.insert(name, thing);
             }
-            Some(Thing::Stash(stash)) => {
-                stashes.insert(name, stash);
+            Some(Thing::Find(find)) => {
+                finds.insert(name, find);
             }
             None => {}
         }
     }
-    (carried, stashes)
+    (carried, finds)
 }
 
-/// None: a thing of another kind.
+/// None: a thing of another kind, or one that lacks what players need of it.
 fn of_thing(reader: &mut Reader, line: Given) -> Option<Thing> {
     match line.one::<ThingKind>("kind") {
         ThingKind::Carried => Some(Thing::Carried(carried(reader, line))),
-        ThingKind::Stash => Some(Thing::Stash(stash(reader, line))),
-        _ => {
+        ThingKind::Stash => Some(Thing::Find(stash(reader, line))),
+        ThingKind::Document => document(reader, line).map(Thing::Find),
+        ThingKind::Key => key(reader, line).map(Thing::Find),
+        ThingKind::Levers => {
             reader.not_yet(line);
             None
         }
@@ -57,7 +59,7 @@ fn of_thing(reader: &mut Reader, line: Given) -> Option<Thing> {
 }
 
 fn carried(reader: &mut Reader, line: Given) -> Carried {
-    reader.not_yet_values(line, &["within", "strike", "copies", "together"]);
+    reader.not_yet_values(line, &["within", "copies", "together"]);
     // Both hands are the one way of carrying that the lists give, whether it is said or not.
     line.has("hands");
     let shown = line.at_most_one("shown");
@@ -74,17 +76,60 @@ fn carried(reader: &mut Reader, line: Given) -> Carried {
         seconds: line.at_most_one("seconds").unwrap_or(HANDLING),
         carriers: reader.several(line, "carriers"),
         deliver: line.at_most_one("deliver"),
+        strike: line.flag("strike"),
     }
 }
 
 /// Whatever else a line can say of a stash than its places and the time of its search is not built yet.
-fn stash(reader: &mut Reader, line: Given) -> Stash {
+fn stash(reader: &mut Reader, line: Given) -> Find {
     let unbuilt = ["model", "title", "shown", "within", "task", "carriers", "hands", "strike", "deliver", "copies", "together"];
     reader.not_yet_values(line, &unbuilt);
     for inner in line.block().every() {
         reader.not_yet(inner);
     }
-    Stash { at: line.one("at"), seconds: line.at_most_one("seconds").unwrap_or(SEARCH) }
+    found(line, Found::Stash)
+}
+
+/// A document: its name, the one page that is read, and where it lies.
+fn document(reader: &mut Reader, line: Given) -> Option<Find> {
+    let shows = named(reader, line);
+    // A note has no way to turn its page, so it has one.
+    let mut pages = line.block().all("page");
+    let page = pages.next();
+    for another in pages {
+        reader.not_yet(another);
+    }
+    let Some(page) = page else {
+        reader.fault(Fault::new(line.node.line, Unfit::NoPage));
+        return None;
+    };
+    Some(found(line, Found::Document { page: page.one("t"), shows: shows? }))
+}
+
+fn key(reader: &mut Reader, line: Given) -> Option<Find> {
+    for inner in line.block().every() {
+        reader.not_yet(inner);
+    }
+    Some(found(line, Found::Key(named(reader, line)?)))
+}
+
+/// What a document and a key have alike. Nothing shows where one lies: the text of its task holds the hint.
+fn named(reader: &mut Reader, line: Given) -> Option<Named> {
+    let unbuilt = ["within", "carriers", "hands", "strike", "deliver", "copies", "together"];
+    reader.not_yet_values(line, &unbuilt);
+    if let Some(ShownHow::Exact | ShownHow::Area) = line.at_most_one("shown") {
+        let form = Unfit::NotYet("a document or a key with shown=<not hidden>".to_owned());
+        reader.fault(Fault::new(line.node.line, form));
+    }
+    let Some(title) = line.at_most_one("title") else {
+        reader.fault(Fault::new(line.node.line, Unfit::NoTitle));
+        return None;
+    };
+    Some(Named { title, model: line.at_most_one("model"), task: line.at_most_one("task") })
+}
+
+fn found(line: Given, what: Found) -> Find {
+    Find { at: line.one("at"), seconds: line.at_most_one("seconds").unwrap_or(SEARCH), what }
 }
 
 pub(crate) fn traps(definitions: &mut Definitions) -> BTreeMap<Name, Trap> {

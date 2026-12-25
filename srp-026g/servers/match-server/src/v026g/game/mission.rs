@@ -1,6 +1,7 @@
 //! A mission's people in its match: what a world shows of them, and what the games are told so that they come in.
 
 mod commands;
+mod quarry;
 mod thing;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -11,30 +12,30 @@ use ::mission::cast::Man;
 use ::mission::words::{Alert, Bark};
 use ::mission::map::Position;
 use ::mission::story::Order;
-use ::mission::{Arrival, Drawn, Name, Seconds};
+use ::mission::{Arrival, Drawn, Mission, Name, Seconds};
 use mapdata::{Vec3, World};
 use mission_rule::{Comes, Command, Life, Stance, State, TrapRow, Value, Verdict};
 use session::v026g::pvb;
 use survarium::v026g::match_msgs::snapshot::Rules;
 
 use commands::{Commanded, named, settled};
+use quarry::Quarries;
 use thing::CarriedThing;
 
 use super::reentry::EntryWait;
 use super::story::Story;
 use super::{Game, Settings, TICK_MS, TooLate};
-use crate::v026g::bots::{Bots, Carry, Duty, Ground, Job, Post, Strike, Told};
+use crate::v026g::bots::{Bots, Carry, CarryWay, Duty, Ground, Job, Post, Strike, Told};
 use crate::v026g::bots::view::MatchView;
-use crate::v026g::missions::gesture_row;
-use crate::v026g::bots::side::Treated;
+use crate::v026g::missions::{LyingThings, gesture_row};
 use mission_run::carried::Things;
 use crate::v026g::missions::story_clock::{StoryClock, StoryTime};
 use crate::v026g::missions::unseen::{Sight, can_be_at, on_map, position, sees};
 use mission_run::run::Plan;
-use mission_run::watch::ToldAFriend;
+use mission_run::watch::{Handled, ToldAFriend};
 use mission_run::word::{Friend, FriendWord, Orders};
 use crate::v026g::missions::{
-    APART, Asked, Bodies, Calm, CalmHappens, CalmLook, Entry, Fallen, Field, Footing, Guards, InsideLook, Lending, MenInPlaces, News, OnGuard, Posts, Presence,
+    APART, Asked, Bodies, InSteps, Calm, CalmHappens, CalmLook, Entry, Fallen, Field, Footing, Guards, InsideLook, Lending, MenInPlaces, News, OnGuard, Posts, Presence,
     Radio, ReliefLook, Reliefs, RollCalls, Said, Stands, Wave, BotNumbers, bots, comes_to, goes_to, laid_at_the_start, life_at, pairs,
     posts_at_start, row_at, sound_of_bell, spots, starts_at, is_unwatched, who_wakes,
 };
@@ -61,8 +62,13 @@ pub(super) struct People {
     traps: Vec<TrapRow>,
     /// When the games were told to lay them, by the match's clock.
     traps_laid_ms: u32,
+    lying_things: LyingThings,
+    /// None: the mission has not come to a checkpoint.
+    traps_then: Option<TrapsThen>,
     /// The thing that is carried, if the mission has one.
     thing: Option<CarriedThing>,
+    /// For a man who is to come to it in a player's steps.
+    in_steps: InSteps,
     men: MenInPlaces,
     lending: Lending,
     numbers: BotNumbers,
@@ -81,7 +87,7 @@ pub(super) struct People {
 /// earlier moment can be put back with the clock set back to it; the ticks at which a man was told to come in and came in are the
 /// match's, as the worlds are.
 #[derive(Clone, Debug, PartialEq)]
-struct Standing {
+pub(super) struct Standing {
     bodies: Bodies,
     /// What the story has ordered each man, whether he has come yet or not. None: he lives his own life.
     orders: Vec<Orders>,
@@ -97,6 +103,8 @@ struct Standing {
     reliefs: Option<Reliefs>,
     /// The pastimes at the sites' gatherings.
     calm: Calm,
+    /// What the groups were told of those whom they are to go at.
+    quarries: Quarries,
 }
 
 impl Standing {
@@ -112,8 +120,34 @@ impl Standing {
             roll_calls: None,
             reliefs: None,
             calm: Calm::of(mission, match_id),
+            quarries: Quarries::default(),
         }
     }
+
+    /// As a restart puts it back, taken at the story's time `at`. Every field is named: a new one has to be decided here.
+    fn as_kept(&self, mission: &Mission, at: StoryTime) -> Standing {
+        let Standing { bodies, orders, stands_at, holders, guards, roll_calls, reliefs, calm } = self;
+        Standing {
+            bodies: bodies.as_kept(),
+            orders: orders.clone(),
+            stands_at: stands_at.clone(),
+            holders: holders.clone(),
+            guards: guards.clone(),
+            roll_calls: roll_calls.as_ref().map(|calls| calls.as_kept(mission, at)),
+            reliefs: reliefs.clone(),
+            calm: calm.clone(),
+        }
+    }
+}
+
+/// Which traps lay armed at the last checkpoint. The worlds come seconds behind the match, so the server reads it from
+/// the first world of the checkpoint's time or later. A trap that goes off or is disarmed between the two is taken for
+/// one that was gone before.
+#[expect(dead_code, reason = "the restart lays them")]
+enum TrapsThen {
+    /// No world of the time `from` or later has come.
+    Awaited { from: u32 },
+    Armed(Vec<TrapRow>),
 }
 
 /// A mission's men as the radio reaches them.
@@ -215,7 +249,10 @@ impl People {
             commanded: Commanded::default(),
             traps: laid_at_the_start(&mission).collect(),
             traps_laid_ms: 0,
+            lying_things: LyingThings::of(&mission),
+            traps_then: None,
             thing: CarriedThing::of(&mission),
+            in_steps: InSteps::of(&mission),
             standing,
             lending: Lending::among(mission.cast.men().len()),
             mission,
@@ -229,7 +266,10 @@ impl People {
     }
 
     /// A world that the match trusts, of this time: each place as it shows it, and its rules.
-    pub(super) fn world(&mut self, time: u32, shown: Vec<Shown>, rules: &Rules) {
+    pub(super) fn world(&mut self, time: u32, shown: Vec<Shown>, rules: &Rules, armed: &[TrapRow]) {
+        if matches!(self.traps_then, Some(TrapsThen::Awaited { from }) if time >= from) {
+            self.traps_then = Some(TrapsThen::Armed(armed.to_vec()));
+        }
         if let Some(rule) = rules.own.mission() {
             let places = shown.iter().enumerate();
             let places = places.filter(|&(place, _)| matches!(rule.stance(named(place)), Stance::Down { .. }));
@@ -239,6 +279,18 @@ impl People {
                     Shown::Dead | Shown::Unseen => None,
                 })
                 .collect();
+        }
+        // Before the thing is looked at anew: whoever takes it up was at it where it lay.
+        let lies = self.thing.as_ref().and_then(CarriedThing::lies);
+        for (place, shown) in shown.iter().enumerate() {
+            let at = match shown {
+                _ if rules.timelimit.players_mask >> place & 1 == 0 => None,
+                Shown::Alive(body) => Some(feet(body)),
+                Shown::Dead => None,
+                Shown::Unseen => continue,
+            };
+            let is_player = self.men.man_at(place).is_none();
+            self.in_steps.sees(&self.mission.map, place, at, is_player, lies);
         }
         if let (Some(thing), Some(rule)) = (self.thing.as_mut(), rules.own.mission()) {
             thing.seen(&rule, rules.own.thing_position().map(|[x, y, z]| position(Vec3::new(x, y, z))));
@@ -251,6 +303,17 @@ impl People {
             in_match: rules.timelimit.players_mask,
             rule: rules.own.mission(),
         });
+    }
+
+    /// The mission has come to a checkpoint at `time` of the match, `at` of the story's: how it stands with the people,
+    /// as a restart puts it back. `is_start`: it is where the mission begins, and every trap lies.
+    pub(super) fn keep(&mut self, time: u32, at: StoryTime, is_start: bool) -> Standing {
+        self.traps_then = Some(if is_start || laid_at_the_start(&self.mission).next().is_none() {
+            TrapsThen::Armed(laid_at_the_start(&self.mission).collect())
+        } else {
+            TrapsThen::Awaited { from: time }
+        });
+        self.standing.as_kept(&self.mission, at)
     }
 
     /// What comes of the sites' gatherings at the story's time `at`. `now`: the match's clock, by which alarms run.
@@ -318,16 +381,24 @@ impl People {
         self.standing.bodies.leaving().next().is_some()
     }
 
-    /// The story sends the wave of this number at the time `time`; it comes `after` that from these entries, and after
-    /// `entry_wait` by any other too. Without an `order` its men stay where they come in. A wave comes once.
-    pub(super) fn send(&mut self, wave: u16, from: &[Name], after: Option<Seconds>, waits: Waits, order: Option<&Order>, time: StoryTime) {
-        let due = time.saturating_add(after.map_or(0, millis));
+    /// The story sends the wave of this number at the time `time`; it comes from these entries, and after `entry_wait` by
+    /// any other too. Without an `order` its men stay where they come in. A wave comes once.
+    pub(super) fn send(&mut self, wave: u16, from: &[Name], start: Start, waits: Waits, order: Option<&Order>, time: StoryTime) {
+        let due = match start {
+            Start::After(after) => Some(time.saturating_add(after.map_or(0, millis))),
+            Start::ByDirector => None,
+        };
         let its_way = Wave { from: from.to_vec(), entry_wait: millis(waits.for_entry), body_wait: millis(waits.for_body) };
         let mut is_anybody_sent = false;
         for (man, member) in self.mission.cast.men().into_iter().enumerate() {
             if member.wave == Some(wave) && self.standing.bodies.send(man, &its_way, due) {
-                log::info!("The story brings the mission's man {man} at {due}: he waits for an entry");
+                match due {
+                    Some(due) => log::info!("The story brings the mission's man {man} at {due}: he waits for an entry"),
+                    None => log::info!("The story sends the mission's man {man}: he waits for the director"),
+                }
+                self.standing.quarries.is_ordered(member.group, order);
                 self.standing.orders[man] = Orders::of_the_story(order);
+                self.in_steps.forget(man);
                 is_anybody_sent = true;
             }
         }
@@ -336,10 +407,21 @@ impl People {
         }
     }
 
+    /// The director lets the wave of this number come at the time `time`.
+    pub(super) fn let_come(&mut self, wave: u16, time: StoryTime) {
+        log::info!("The director lets the mission's wave {wave} come at {time}");
+        for (man, member) in self.mission.cast.men().into_iter().enumerate() {
+            if member.wave == Some(wave) {
+                self.standing.bodies.let_come(man, time);
+            }
+        }
+    }
+
     /// Whether somebody comes in as soon as a world shows that he can, or a world has to show what the games have.
     pub(super) fn need_world(&self) -> bool {
         let is_waiting = (self.standing.bodies.is_anybody_waiting() || self.is_anybody_leaving()) && self.sight.has_map_data();
-        self.standing.bodies.is_anybody_told() || !self.commanded.is_empty() || is_waiting
+        let is_awaited = matches!(self.traps_then, Some(TrapsThen::Awaited { .. }));
+        self.standing.bodies.is_anybody_told() || !self.commanded.is_empty() || is_waiting || is_awaited
     }
 
     /// Which of the mission's people has which place of the match.
@@ -384,7 +466,8 @@ impl People {
     /// left.
     fn round(&mut self, present: &[bool], fallen: &Fallen, enters: u32, clock: StoryClock) -> Round {
         let (mut again, mut leaves) = (Vec::new(), Vec::new());
-        let mut entries = self.standing.bodies.first(enters);
+        let men = &self.men;
+        let mut entries = self.standing.bodies.first(&|man| men.place_of(man).is_some(), enters);
         self.standing.bodies.waves_come(clock.at(enters));
         if !self.sight.has_map_data() {
             self.standing.bodies.shut();
@@ -454,13 +537,13 @@ impl People {
     /// on guard, then the life of his group and his own line. Whoever has no place at all goes off the entry, so that the next one can come in,
     /// and looks the way that the entry does.
     fn duty(&mut self, man: usize, entry: &Name) -> Duty {
-        let world = self.sight.map();
-        let map = &self.mission.map;
-        let told = if self.standing.orders[man].waits() { Told::ToWait } else { Told::ToCome };
         if let Some(carry) = self.carry(man) {
             self.standing.stands_at[man] = None;
             return Duty::Carry(carry);
         }
+        let world = self.sight.map();
+        let map = &self.mission.map;
+        let told = if self.standing.orders[man].waits() { Told::ToWait } else { Told::ToCome };
         // Who is to hold or to attack an area goes into it and has his post there.
         let mut ground = None;
         let sent_to = match self.standing.orders[man].order() {
@@ -477,6 +560,11 @@ impl People {
             Some(Order::Wreck { target, seconds: _ }) => Some(&self.mission.targets[target].at),
             Some(Order::Hold(area) | Order::Attack(area)) => {
                 ground = Ground::of(map, area);
+                None
+            }
+            // Where he was told that they are, or the area to attack until he is told; with neither he lives as before.
+            Some(Order::AttackThem { .. }) => {
+                ground = self.fights(man).and_then(|does| does.ground().map(|ground| Ground::clone(ground)));
                 None
             }
             // What this server does not play refuses its mission as the server starts: given here all the same, such an order
@@ -518,14 +606,33 @@ impl People {
     }
 
     /// What this man does about the mission's thing, if his order is to carry it.
-    fn carry(&self, man: usize) -> Option<Carry> {
-        let Some(Order::Carry { to, trail, .. }) = self.standing.orders[man].order() else {
+    fn carry(&mut self, man: usize) -> Option<Carry> {
+        let Some(Order::Carry { to, trail, .. }) = self.standing.orders[man].order().cloned() else {
             return None;
         };
-        let map = &self.mission.map;
-        let way = trail.as_ref().map(|trail| bots::way_points(map, &map.routes[&trail.fallback])).unwrap_or_default();
+        let Self { mission, men, standing, in_steps, sight, thing, .. } = self;
+        let map = &mission.map;
         let to = to.as_ref().map(|point| bots::at(map, point));
-        self.thing.as_ref()?.carry(self.men.place_of(man)?, to, way)
+        let place = men.place_of(man)?;
+        thing.as_ref()?.carry(place, to, || {
+            let Some(trail) = trail else {
+                return CarryWay::Route(Vec::new());
+            };
+            let entry = || standing.bodies.entry_of(man).map(|entry| bots::at(map, entry)).unwrap_or_default();
+            let from = in_steps.feet(place).unwrap_or_else(entry);
+            let (way, why) = in_steps.way_of(man, &trail, map, sight.map().as_deref(), from);
+            if let Some(why) = why {
+                log::info!("The mission's man {man} goes by '{}', not in a player's steps: {why}", trail.fallback);
+            }
+            way
+        })
+    }
+
+    /// The man at `place` could not walk a piece of a player's way: from where he stands he takes the fallback route. False:
+    /// he has that route already.
+    fn falls_back(&mut self, man: usize, place: usize) -> bool {
+        let from = self.in_steps.feet(place);
+        from.is_some_and(|from| self.in_steps.falls_back(man, &self.mission.map, from))
     }
 
     /// Where this man stands who belongs to the point `at`, or somewhere `near` it: there, or on the next spot round it that nobody has
@@ -673,6 +780,14 @@ fn who_go_unwatched(bodies: &mut Bodies, men: &MenInPlaces, field: &Field, look_
     gone.into_iter().filter_map(|man| men.place_of(man)).collect()
 }
 
+/// When a wave that the story sends comes.
+pub(super) enum Start {
+    /// So long after the story sends it; None: at once.
+    After(Option<Seconds>),
+    /// When the director lets it.
+    ByDirector,
+}
+
 /// How long a wave waits, from when it is due.
 pub(super) struct Waits {
     /// For one of its own entries, before any that nobody sees will do.
@@ -705,7 +820,7 @@ fn feet(body: &Body) -> Vec3 {
 /// could not begin it, and a body that is in a match without a life ends every game of it, so this one stays out.
 fn life_of(formed: &Formed, index: usize, outfit: usize, at: &Name) -> Option<Life> {
     let mission = formed.beyond.mission()?;
-    let life = life_at(&mission.map, at, outfit, &formed.profiles[index]);
+    let life = life_at(mission, at, outfit, &formed.profiles[index]);
     let life = life.inspect_err(|why| {
         log::error!("Match {:#x}: player {index}, a body of the mission, stays out: {why}", formed.match_id);
     });
@@ -715,7 +830,7 @@ fn life_of(formed: &Formed, index: usize, outfit: usize, at: &Name) -> Option<Li
 impl Game {
     /// Lets in whoever of a mission's people comes now.
     pub(super) fn let_people_in(&mut self, now: Instant) {
-        let Some(clock) = self.own.story().map(Story::clock) else {
+        let Some((clock, corpses_fade)) = self.own.story().map(|story| (story.clock(), story.corpses_fade())) else {
             return;
         };
         self.with_people(|game, people| {
@@ -727,6 +842,7 @@ impl Game {
             let fallen = Fallen {
                 is_missed: &|place| bots.is_some_and(|bots| bots.is_still_to_be_found(place)),
                 fell_at: &|place| bots?.fell_at(place).map(position),
+                fades_after: corpses_fade,
             };
             let Round { again, entries, leaves } = people.round(&present, &fallen, enters, clock);
             game.command_again(people, again, now);
@@ -815,7 +931,9 @@ impl Game {
     pub(super) fn order(&mut self, men: &[usize], order: Option<&Order>) {
         self.with_people(|game, people| {
             for &man in men {
+                people.standing.quarries.is_ordered(people.mission.cast.men()[man].group, order);
                 people.standing.orders[man] = Orders::of_the_story(order);
+                people.in_steps.forget(man);
             }
             for man in people.whom_it_concerns(men) {
                 if let Some(entry) = people.standing.bodies.entry_of(man).cloned() {
@@ -859,10 +977,12 @@ impl Game {
         let Some(people) = self.own.people_mut() else {
             return;
         };
+        people.standing.quarries.has_plan(plan);
         let men = people.mission.cast.men().into_iter().enumerate();
         let mut places = men.filter(|(_, man)| *man.group == plan.group).filter_map(|(man, _)| people.men.place_of(man));
-        if let (Some(walkers), Some(place)) = (self.walkers.as_mut(), places.next()) {
-            walkers.bots.plans(place, bots::tasks(&people.mission.map, &plan.tasks));
+        let place = places.next();
+        if let (Some(walkers), Some(place)) = (self.walkers.as_mut(), place) {
+            walkers.bots.plans(place, people.tasks_of(&plan.group, &plan.tasks));
         }
     }
 
@@ -882,12 +1002,21 @@ impl Game {
             let Some(walkers) = game.walkers.as_mut() else {
                 return;
             };
+            let lost: Vec<_> = carriers.iter().filter(|(_, place, _)| walkers.bots.has_lost_his_way(*place)).collect();
             let got_down: Vec<_> = carriers.iter().filter(|(_, place, _)| walkers.bots.has_got_down(*place, time)).collect();
             for (_, place, to) in got_down {
-                let to = to.as_ref().and_then(|to| Some((row_at(&mission.map, to)?, mission.map.points[to].position)));
+                let to = to.as_ref().and_then(|to| Some((row_at(&mission, to)?, mission.map.points[to].position)));
                 if let Some(command) = people.thing.as_mut().and_then(|thing| thing.got_down(*place, to)) {
                     log::info!("Match {:#x}: the player {place}, a mission's man, has got down with its thing: {command:?}", game.id);
                     game.command(people, command, now);
+                }
+            }
+            for &(man, place, _) in lost {
+                if people.falls_back(man, place)
+                    && let Some(entry) = people.standing.bodies.entry_of(man).cloned()
+                {
+                    log::info!("Match {:#x}: the player {place}, a mission's man, cannot walk the player's way: he falls back", game.id);
+                    game.has_a_duty(people, man, &entry);
                 }
             }
             let Some(thing) = people.thing.as_mut() else {
@@ -902,14 +1031,23 @@ impl Game {
                 let men = (0..mission.cast.men().len()).filter_map(|man| Some((man, people.men.place_of(man)?)));
                 for (man, place) in men {
                     // While he carries it his enemies go for him as for anybody.
-                    let treated = if holder == Some(place) { Treated::default() } else { bots::treated(&mission, man) };
-                    walkers.bots.treat(place, treated);
+                    walkers.bots.treat(place, people.treated(man));
                 }
             }
             for &(man, ..) in &carriers {
                 if let Some(entry) = people.standing.bodies.entry_of(man).cloned() {
                     game.has_a_duty(people, man, &entry);
                 }
+            }
+        });
+    }
+
+    /// What a player has done with the mission's thing by the use key.
+    pub(super) fn handle_the_thing(&mut self, handled: &Handled, now: Instant) {
+        self.with_people(|game, people| {
+            if let Some(command) = people.thing.as_mut().and_then(|thing| thing.handled(handled)) {
+                log::info!("Match {:#x}: {handled:?} of its thing: {command:?}", game.id);
+                game.command(people, command, now);
             }
         });
     }
@@ -938,8 +1076,7 @@ impl Game {
             walkers.bots.give_duty(place, Some(duty));
             walkers.bots.orders_to_wreck(place, people.job_of(man));
             walkers.bots.has_an_order(place, !people.is_free(man));
-            let fights = people.standing.orders[man].order().and_then(|order| bots::fight_of(&people.mission.map, order));
-            walkers.bots.is_told_to(place, fights);
+            walkers.bots.is_told_to(place, people.fights(man));
         }
         self.is_with_his_mates(people, man);
     }
@@ -1020,6 +1157,15 @@ impl Game {
             return;
         };
         people.call_out(&walkers.bots, now, story.clock().at(now), self.id);
+    }
+
+    /// The games are told which things that lay to be found have been taken, or lie again.
+    pub(super) fn show_found(&mut self, story: &Story, now: Instant) {
+        self.with_people(|game, people| {
+            for command in people.lying_things.turns(story.finds()) {
+                game.command(people, command, now);
+            }
+        });
     }
 
     /// A bell of a mission's site is struck: the games let it ring from where it hangs, and the log says when on the match's clock.
@@ -1149,6 +1295,18 @@ impl Game {
         });
     }
 
+    /// For the tests: where this group was told that one of those is whom `of` names.
+    #[cfg(test)]
+    pub(crate) fn told_where(&self, group: &Name, of: &::mission::Who) -> Option<Vec3> {
+        self.own.people()?.standing.quarries.told_where(group, of)
+    }
+
+    /// For the tests: whether the enemies pick the man at this place last.
+    #[cfg(test)]
+    pub(crate) fn is_chosen_last(&self, place: usize) -> bool {
+        self.walkers.as_ref().is_some_and(|walkers| walkers.bots.is_chosen_last(place))
+    }
+
     /// For the tests: where this man has his post.
     #[cfg(test)]
     pub(crate) fn post_of(&self, man: usize) -> Option<::mission::map::Position> {
@@ -1163,7 +1321,7 @@ impl Game {
     }
 
     /// Commands the games. Gives the time after the last value of the command: a body whose life it is may enter then.
-    fn command(&mut self, people: &mut People, command: Command, now: Instant) -> u32 {
+    pub(super) fn command(&mut self, people: &mut People, command: Command, now: Instant) -> u32 {
         let lane = people.commanded.lane_of(command, &people.men.bodies().collect::<Vec<_>>());
         let Some(lane) = lane else {
             log::error!("Match {:#x}: {command:?} is of no body of the mission, and its games are not told it", self.id);

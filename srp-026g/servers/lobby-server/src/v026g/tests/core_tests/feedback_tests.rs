@@ -439,6 +439,7 @@ impl World {
             trusted_by: 2,
             paid_as: session::v026g::match_kind::PaidAs::Normal,
             story_bonus: 0,
+            stashes_found: 0,
             players: vec![PlayerResult {
                 place: 0,
                 session_id,

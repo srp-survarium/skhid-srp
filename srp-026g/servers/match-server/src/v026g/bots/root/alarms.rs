@@ -1,6 +1,7 @@
 //! How alarmed a mission's groups are: for the story, which asks it (`mission_run::run::World`), for the posts of their sites
 //! (`missions::guard`) and for the men who go with the players; and what their men do that the players are told of (`mission_run::tell`).
 
+use std::collections::BTreeSet;
 use std::time::Duration;
 
 use mapdata::Vec3;
@@ -12,6 +13,10 @@ use super::super::side::{Part, Scope};
 use super::super::think::alert::{BotState, Did, Strike, Watch};
 use super::super::view::{Death, MatchView, Place, SoundKind};
 use super::super::{Bot, Bots};
+
+/// In milliseconds: so long after a shot at him a player is still being shot at. It bridges the gaps between the presses
+/// of a fight.
+const STILL_SHOT_AT_MS: u32 = 2_000;
 
 impl Bots {
     /// What the men of the groups have done since the last call.
@@ -93,6 +98,12 @@ impl Bots {
             let lives = |bot: &Bot| bot.scope() == state.scope && self.tracker.is_alive(bot.place);
             state.features.alert.as_ref().is_some_and(|watch| watch.can_still_find(place)) && self.bots.iter().flatten().any(lives)
         })
+    }
+
+    /// The places at which a living bot has fired in the last [`STILL_SHOT_AT_MS`] before `now` of the match's clock.
+    pub(crate) fn under_fire(&self, now: u32) -> BTreeSet<Place> {
+        let shooters = self.bots.iter().flatten().filter(|bot| self.tracker.is_alive(bot.place));
+        shooters.filter_map(|bot| bot.reflex.fired_at(now, STILL_SHOT_AT_MS)).collect()
     }
 
     /// Where the dead man or player at `place` fell, as he was last reckoned alive. None: he lives, or has never stood anywhere.

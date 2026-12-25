@@ -9,8 +9,8 @@ asks for to the query (0x2CC2FB..0x2CC8A5), and what it does with the answer, fr
 numbering of the clips (0x2CBC60..0x2CBFD7). Played for the game are the configs' reader, what the cook
 binds its callback with, and how a rule, a player and a pair of clips are registered.
 
-1. A mission asks for all that the original asks for, and after it for the two lists, how a calm man stands
-   and walks and his motions; the arrays are full to their last place. So it does from a replay, with a rule and a player or with as many as there can be.
+1. A mission asks for all that the original asks for, and after it for the lists, how a calm man stands
+   and walks, his motions and a fallen player's clips; the arrays are full to their last place. So it does from a replay, with a rule and a player or with as many as there can be.
 2. The lists' pairs are registered after the rules and before the players, all of them, once each. The
    match keeps the lists until another world is made, and lets them go then.
 3. Any other match asks and registers as the original does, to the last register.
@@ -191,7 +191,7 @@ def a_mission_loads_the_lists(exe, original):
             registered, _ = game.makes(asked)
             rules, players = game.parts[3:3 + len(RULES)], game.parts[3 + len(RULES):-len(LISTS)]
             assert registered == [*rules, *game.pairs, *players], len(registered)
-            assert [game.read(kept + REFERENCES) for kept in LISTS] == [2, 2] and not game.freed
+            assert [game.read(kept + REFERENCES) for kept in LISTS] == [2] * len(LISTS) and not game.freed
     print(f"ok: a mission asks for the lists after the game's own {len(own)} requests, live and in a replay; their {len(game.pairs)} "
           f"pairs are registered after {len(rules)} rules and before {len(players)} players")
     return own
@@ -208,7 +208,7 @@ def another_match_is_the_originals(exe, original, own):
                 start(run, *entries)
             assert game.asks() == stock.asks()
             assert game.makes(own) == stock.makes(own)
-    assert [game.read(kept + REFERENCES) for kept in LISTS] == [0, 0]
+    assert [game.read(kept + REFERENCES) for kept in LISTS] == [0] * len(LISTS)
     print("ok: any other match asks and registers as the original does, and the lists of the mission before it are let go")
 
 
@@ -219,7 +219,7 @@ def what_was_asked_for_counts(exe, own):
     assert game.makes(asked)[0][len(RULES):-60] == game.pairs
     game.begin(*rule.MISSION)
     assert len(game.makes(own)[0]) == len(RULES) + 60 and game.freed == []
-    assert [game.read(kept + REFERENCES) for kept in LISTS] == [1, 1]
+    assert [game.read(kept + REFERENCES) for kept in LISTS] == [1] * len(LISTS)
     print("ok: a world registers the lists that its own query asked for, whatever match's options came since")
 
 

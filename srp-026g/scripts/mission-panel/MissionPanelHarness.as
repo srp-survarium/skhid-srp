@@ -51,7 +51,11 @@ package
          st_srp_hud_vote_decides_you:"You decide.",st_srp_hud_vote_majority:"Most votes win. A tie: %1$s decides.",
          st_srp_hud_vote_majority_you:"Most votes win. A tie: you decide.",st_srp_hud_vote_may:"%1$s may vote without %2$s.",
          st_srp_hud_vote_may_you:"You may vote without %1$s.",st_srp_hud_vote_waiting:"Waiting for the others: %1$s of %2$s here.",
-         st_srp_hud_vote_without:"Vote without %1$s"};
+         st_srp_hud_vote_without:"Vote without %1$s",st_srp_hud_scene_skip:"Hold %1$s to skip",
+         st_srp_hud_scene_skip_vote:"Skip: %1$s of %2$s.  Hold %3$s",st_srp_hud_scene_skipped:"Skip: %1$s of %2$s",
+         st_srp_hud_note:"Note",st_srp_hud_note_close:"close",
+         st_srp_hud_note_found:"Note found",st_srp_hud_note_hold_tab:"Hold Tab to read it",
+         st_srp_hud_note_task:"Task",st_srp_hud_note_page:"Page",st_srp_hud_note_have:"You have"};
 
       private var _loader:Loader = new Loader();
       private var _hud:*;
@@ -64,6 +68,8 @@ package
       private var _talking:Array = [];
       // What the game was told of the mission's friends: the named places' bits, "+" the place of the one who waits.
       private var _friends:Array = [];
+      // What the game was told last of the finder's note and of Tab's notes, which give them their keys.
+      private var _noteKeys:Object = {card:0,page:0};
       private var _until:int = 0;
       // The faintest and the strongest a player's dot showed on the corner minimap since "watch".
       private var _faintest:Number = 1;
@@ -190,6 +196,18 @@ package
             case "pick":
                _hud.mission_talk_pick(int(rest));
                break;
+            case "note-turn":
+               _hud.mission_note_turn(int(rest));
+               break;
+            case "note-pick":
+               _hud.mission_note_pick(int(rest));
+               break;
+            case "hit":
+               _hud.on_hit_v(1,0,10);
+               break;
+            case "fired":
+               _hud.mission_shot();
+               break;
             case "take":
                _hud.mission_use(true);
                _hud.mission_use(false);
@@ -202,6 +220,12 @@ package
                break;
             case "mode":
                begin(_case,int(rest));
+               break;
+            case "scene":
+               _hud.mission_scene(rest == "off" ? 0 : 1,rest == "off" ? 0 : Number(rest));
+               break;
+            case "interface":
+               _hud.hide_interface(rest == "hidden");
                break;
             case "calling":
                _hud.mission_call(int(rest));
@@ -281,11 +305,14 @@ package
          _hud.update_players([]);
          // only what the panel tells from here on: the reset above takes the last case's friends back
          _friends = [];
+         _noteKeys = {card:0,page:0};
          _hud.mission.call = function(name:String, ... values):void
          {
             if(name == "srp_mission_pin") _pin = values.join(" ");
             else if(name == "srp_mission_talk") _talking.push(values[0]);
             else if(name == "srp_mission_friends") _friends.push(values.join("+"));
+            else if(name == "srp_mission_card") _noteKeys.card = values[0];
+            else if(name == "srp_mission_page") _noteKeys.page = values[0];
             else _sent.push(name == "srp_mission_line" ? values[0] : "no such call: " + name);
          };
       }
@@ -409,6 +436,13 @@ package
             case "words-foot": return String(foot(field("MissionCaption",0)));
             case "match-clock": return _hud.progress_indicator.visible ? _hud.progress_indicator.match_time_2_tdm.text : "";
             case "sent": return _sent.join(", ");
+            case "match": return (_hud.visible ? "shown" : "hidden") + (_hud.roundFade.stage != null ? "" : " layers-off");
+            case "black": return String(Math.round(_hud.mission.scene.getChildAt(0).alpha * 100) / 100);
+            case "bars": return inScene(0).visible && _hud.mission.scene.visible && inScene(0).parent.visible ? "there" : "gone";
+            case "scene-speaker": return sceneCaption(0);
+            case "scene-words": return sceneCaption(1);
+            case "skip": return skipLine();
+            case "skip-bar": return Shape(Sprite(inScene(2)).getChildAt(1)).width > 0 ? "there" : "gone";
             case "talking": return _talking.join(" ");
             case "pins": return pins(_hud.minimap);
             case "tab-pins": return pins(_hud.player_list.minimap);
@@ -418,6 +452,10 @@ package
             case "tab-tasks": return _hud.mission.tab.visible ? tasksUnder() : "";
             case "tab-foot": return tasksFoot();
             case "tab-time": return timeLeft();
+            case "card": return card();
+            case "note-keys": return _noteKeys.card + " " + _noteKeys.page;
+            case "tab-notes": return _hud.mission.tab.visible ? noteList() : "";
+            case "tab-have": return _hud.mission.tab.visible ? have() : "";
             case "tab-names": return names(_hud.player_list.players.team1list) + " / " + names(_hud.player_list.players.team2list);
             case "tab-places": return places();
             default: return "no such thing";
@@ -430,6 +468,64 @@ package
          {
             var child:DisplayObject = _hud.mission.getChildAt(i);
             if(getQualifiedClassName(child) == "survarium.mission::" + name) return child as DisplayObjectContainer;
+         }
+         return null;
+      }
+
+      // The texts of the finder's note, "" while it does not show.
+      private function card() : String
+      {
+         var shown:DisplayObjectContainer = part("MissionNoteCard");
+         return shown.visible ? texts(Sprite(shown.getChildAt(1))) : "";
+      }
+
+      // The list of notes from the top: a row's name, ">" before the open one, "*" behind one not read; then the
+      // keys that turn it and the page.
+      private function noteList() : String
+      {
+         var list:DisplayObjectContainer = underTab("MissionNoteList");
+         var rows:Array = [];
+         var rest:Array = [];
+         var dots:Array = [];
+         for(var i:int = 0; i < list.numChildren; i++)
+         {
+            var child:DisplayObject = list.getChildAt(i);
+            var text:TextField = child as TextField;
+            if(text == null) dots.push(Math.round(child.y));
+            else if(text.x == 18) rows.push({at:int((text.y + 1) / 30),text:(uint(text.defaultTextFormat.color) == 0xFFFFFF ? ">" : "") + text.text});
+            else if(text.x != 0 || text.y > 200) rest.push(text.text);
+         }
+         var said:Array = rows.map(function(row:Object, i:int, all:Array):String
+         {
+            return row.text + (dots.indexOf(row.at * 30 + 15) >= 0 ? "*" : "");
+         });
+         if(dots.indexOf(8 * 30 + 20) >= 0) rest.push("*");
+         return said.concat(rest).join("; ");
+      }
+
+      // The rows of the keys that the squad holds.
+      private function have() : String
+      {
+         return texts(underTab("MissionNoteList").parent.getChildAt(underTab("MissionNoteList").parent.getChildIndex(underTab("MissionNoteList")) - 1) as Sprite);
+      }
+
+      private static function texts(parent:DisplayObjectContainer) : String
+      {
+         var said:Array = [];
+         for(var i:int = 0; i < parent.numChildren; i++)
+            if(parent.getChildAt(i) is TextField) said.push(TextField(parent.getChildAt(i)).text);
+         return said.join(" / ");
+      }
+
+      private function underTab(name:String) : DisplayObjectContainer
+      {
+         var tab:DisplayObjectContainer = _hud.mission.tab;
+         for(var i:int = 0; i < tab.numChildren; i++)
+         {
+            var column:DisplayObjectContainer = tab.getChildAt(i) as DisplayObjectContainer;
+            for(var j:int = 0; column != null && j < column.numChildren; j++)
+               if(getQualifiedClassName(column.getChildAt(j)) == "survarium.mission::" + name)
+                  return column.getChildAt(j) as DisplayObjectContainer;
          }
          return null;
       }
@@ -570,6 +666,32 @@ package
       {
          var text:TextField = field(name,index);
          return text.parent.visible && text.parent.alpha > 0 && text.visible && text.alpha > 0 ? text.text : "";
+      }
+
+      // What stands in the short scene's bars: 0 the bars, 1 the caption, 2 the line to skip.
+      private function inScene(index:int) : DisplayObject
+      {
+         return Sprite(_hud.mission.scene.getChildAt(1)).getChildAt(index);
+      }
+
+      // The scene's caption, 0 its speaker's name and 1 his words, "" while it does not show.
+      private function sceneCaption(index:int) : String
+      {
+         var caption:Sprite = inScene(1) as Sprite;
+         if(!caption.parent.visible || !caption.visible) return "";
+         var speaker:DisplayObjectContainer = caption.getChildAt(1) as DisplayObjectContainer;
+         return index == 0 ? textOn(speaker,0).text : textOn(caption,0).text;
+      }
+
+      // The words and the key of the line to skip, from the left.
+      private function skipLine() : String
+      {
+         var line:Sprite = Sprite(inScene(2)).getChildAt(0) as Sprite;
+         var texts:Array = [];
+         for(var i:int = 0; line.parent.parent.visible && i < line.numChildren; i++)
+            if(line.getChildAt(i) is TextField) texts.push(TextField(line.getChildAt(i)));
+         texts.sortOn("x",Array.NUMERIC);
+         return texts.map(function(text:TextField, i:int, all:Array):String { return text.text; }).join(" ");
       }
 
       // The row of the friend who waits or comes: its texts from the left, a name in the squad's green with a "*".

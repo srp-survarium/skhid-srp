@@ -18,7 +18,7 @@ use std::collections::VecDeque;
 
 use mapdata::Vec3;
 use mission_rule::tables::{Character, Point};
-use mission_rule::{Command, Entry, Fault, PLACES, Place as RulePlace, State, Stepped, Tables, Value};
+use mission_rule::{CalmPace, Command, Entry, Fault, PLACES, Place as RulePlace, State, Stepped, Tables, Value};
 use survarium::v026g::match_msgs::TICK_MS;
 
 use super::super::view::Place;
@@ -419,9 +419,9 @@ mod tests {
         let mut track = BodyTrack::default();
         let fix = Fix { fall: None, controller: None, gates: None, jump: None, carried: None, time: RUNS_FROM, alive: true, inserted: 1, feet: Some(stands.feet), yaw: stands.yaw, pitch: 0.0, keys: 0, speed: Some(0.0) };
         track.fixed(fix, &kin, Some(&world.grid));
-        let calm = Command::Calm { place: rule_place(1), calm: true };
+        let calm = Command::Calm { place: rule_place(1), calm: Some(CalmPace::Walk) };
         let last = rule(&mut game).send(1, CALLED_AT, calm);
-        track.tell_calm(last, true);
+        track.tell_calm(last, Some(CalmPace::Walk));
         let mut paces = Vec::new();
         for tick in (RUNS_FROM + TICK_MS..=4_000).step_by(TICK_MS as usize) {
             track.decided(tick, key::FORWARD, (0.0, 0.0), 0.0, &kin, Some(&world.grid));

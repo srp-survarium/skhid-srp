@@ -4485,10 +4485,19 @@ st_srp_hud_language	hu
 st_srp_hud_mate_down	nem tud felállni!
 st_srp_hud_mates_down	%1$s és %2$s nem tudnak felállni!
 st_srp_hud_metres	m
+st_srp_hud_mission_found	Megtalálva: %1$s
+st_srp_hud_mission_search_papers	Iratok átnézése
 st_srp_hud_mute_hide	Chat elrejtése
 st_srp_hud_mute_mask	Chat mutatása <muted> formában
 st_srp_hud_mute_not_sent	Nincs elküldve
 st_srp_hud_muted	Chat némítva
+st_srp_hud_note	Feljegyzés
+st_srp_hud_note_close	bezárás
+st_srp_hud_note_found	Feljegyzés került elő
+st_srp_hud_note_have	Nálatok van
+st_srp_hud_note_hold_tab	Az olvasáshoz tartsd lenyomva a Tabot
+st_srp_hud_note_page	Oldal
+st_srp_hud_note_task	Feladat
 st_srp_hud_perf_cpu	CPU: renderelés %1$s%, játék %2$s%
 st_srp_hud_perf_frame	%1$s FPS, %2$s ms, legrosszabb képkocka %3$s ms
 st_srp_hud_perf_gpu	Várakozás: GPU %1$s%, Present %2$s%
@@ -4507,6 +4516,9 @@ st_srp_hud_perf_worst	Legrosszabb %3$s mp alatt: %1$s FPS, képkocka %2$s ms
 st_srp_hud_radio	Rádió
 st_srp_hud_renaissance_faction	Az Újjászületés Hadserege
 st_srp_hud_scavengers_faction	Guberálók
+st_srp_hud_scene_skip	Kihagyás: tartsd: %1$s
+st_srp_hud_scene_skip_vote	Kihagyás: %1$s/%2$s.  Tartsd: %3$s
+st_srp_hud_scene_skipped	Kihagyás: %1$s/%2$s
 st_srp_hud_seconds	mp
 st_srp_hud_stash_found	Rejtekhely megtalálva: %1$s/%2$s
 st_srp_hud_stash_search	Rejtekhely átkutatása
@@ -4535,6 +4547,7 @@ st_srp_hud_use_nokit	Nincs elsősegélycsomag
 st_srp_hud_use_open	Kinyitás ({USE})
 st_srp_hud_use_own	%1$s ({USE})
 st_srp_hud_use_progress	Haladás: %1$s%
+st_srp_hud_use_put	Lerakás ({USE})
 st_srp_hud_use_repair	Javítás ({USE})
 st_srp_hud_use_take	Átvétel ({USE})
 st_srp_hud_use_talk	Beszélgetés ({USE})

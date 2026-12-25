@@ -177,6 +177,8 @@ pub fn match_setup(setup: lobby::MatchSetup) -> (session::QueuePool, matches::Ma
                 profile: player.profile,
                 bot: player.bot,
                 driven: player.driven,
+                language: player.language,
+                called: player.called,
             })
             .collect(),
         // The game's own weights: the ones the rewards are counted
@@ -213,6 +215,8 @@ impl MatchHost for RegistryHost {
                 profile: player.profile,
                 bot: player.bot,
                 driven: player.driven,
+                language: player.language,
+                called: player.called,
             })
             .collect();
         self.0.join_running_group(match_id, players).is_ok()
@@ -297,6 +301,7 @@ pub fn match_result(result: matches::MatchResult) -> Option<rewards::MatchResult
         trusted_by: result.trusted_by,
         paid_as,
         story_bonus: result.story_bonus,
+        stashes_found: result.stashes_found,
         players: result
             .players
             .into_iter()
