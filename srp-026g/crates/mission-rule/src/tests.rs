@@ -707,18 +707,18 @@ fn the_worlds_bytes_are_these() {
     bytes[240..250].copy_from_slice(&[0x82, 0x10, 1, 2, 3, 4, 0, 0, 0, 0]);
     bytes[380..390].copy_from_slice(&[3, 0x43, 5, 6, 7, 8, 9, 10, 11, 12]);
     bytes[390..392].copy_from_slice(&[12, 0]);
-    bytes[504..510].copy_from_slice(&[0, 0x0F, 0x62, 0x7F, 0, 0]);
-    bytes[530..540].copy_from_slice(&[1, 1, 2, 3, 4, 4, 5, 6, 7, 8]);
-    bytes[710..716].copy_from_slice(&[0x01, 0, 0, 0, 0x02, 0]);
-    bytes[732..740].copy_from_slice(&[255, 128, 0, 1, 255, 255, 255, 255]);
-    bytes[885..888].copy_from_slice(&[7, 0b101, 5]);
-    bytes[1056..1059].copy_from_slice(&[0x05, 0x08, 0x00]);
-    bytes[1066..1078].copy_from_slice(&[1, 1, 2, 3, 4, 0x06, 0x4A, 0x01, 5, 6, 7, 8]);
-    bytes[1078..1081].copy_from_slice(&[3 + 4 + 8, 4, 0]);
-    bytes[1081..1084].copy_from_slice(&[3, 0x34, 0x02]);
-    bytes[1448 + 4] = 1;                                // the place that has entered wears character 0
+    bytes[523..530].copy_from_slice(&[0, 0x0F, 0x62, 0x7F, 0, 0, 0]);
+    bytes[550..560].copy_from_slice(&[1, 1, 2, 3, 4, 4, 5, 6, 7, 8]);
+    bytes[730..736].copy_from_slice(&[0x01, 0, 0, 0, 0x02, 0]);
+    bytes[752..760].copy_from_slice(&[255, 128, 0, 1, 255, 255, 255, 255]);
+    bytes[905..908].copy_from_slice(&[7, 0b101, 5]);
+    bytes[1076..1079].copy_from_slice(&[0x05, 0x08, 0x00]);
+    bytes[1086..1098].copy_from_slice(&[1, 1, 2, 3, 4, 0x06, 0x4A, 0x01, 5, 6, 7, 8]);
+    bytes[1098..1101].copy_from_slice(&[3 + 4 + 8, 4, 0]);
+    bytes[1101..1104].copy_from_slice(&[3, 0x34, 0x02]);
+    bytes[1468 + 4] = 1;                                // the place that has entered wears character 0
     assert_eq!(state.encode(), bytes);
-    assert_eq!(State::BYTES, 1625);
+    assert_eq!(State::BYTES, 1805);
 }
 
 /// A man of a match with the runs' motions, told these things at these times.
@@ -964,16 +964,17 @@ fn a_state_has_one_writing() {
 #[test]
 fn a_world_with_a_whole_command_still_coming_is_refused() {
     // the last lane's command
-    let lane = 504;
+    let lane = 523;
     for (whole, part) in [
-        ([0x08, 0x40, 0x40, 0x40, 0], [0x08, 0x40, 0x40, 0, 0]),
-        ([0x10, 0x41, 0, 0, 0], [0x10, 0, 0, 0, 0]),
-        ([0x3F, 0x41, 0x40, 0x40, 0x40], [0x3F, 0x41, 0x40, 0x40, 0]),
+        ([0x08, 0x40, 0x40, 0x40, 0, 0], [0x08, 0x40, 0x40, 0, 0, 0]),
+        ([0x10, 0x41, 0, 0, 0, 0], [0x10, 0, 0, 0, 0, 0]),
+        ([0x3F, 0x41, 0x40, 0x40, 0x40, 0], [0x3F, 0x41, 0x40, 0x40, 0, 0]),
+        ([0x2D, 0x41, 0x40, 0x40, 0x40, 0x40], [0x2D, 0x41, 0x40, 0x40, 0x40, 0]),
     ] {
         let mut bytes = State::EMPTY.encode();
-        bytes[lane + 1..lane + 6].copy_from_slice(&part);
+        bytes[lane + 1..lane + 7].copy_from_slice(&part);
         assert!(State::decode(Layout::NOW, &bytes).is_some());
-        bytes[lane + 1..lane + 6].copy_from_slice(&whole);
+        bytes[lane + 1..lane + 7].copy_from_slice(&whole);
         assert_eq!(State::decode(Layout::NOW, &bytes), None);
     }
 }

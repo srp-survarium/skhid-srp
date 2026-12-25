@@ -44,7 +44,7 @@ fn a_man_too_far_off_is_left_where_he_is() {
     assert_eq!(to.off([10.11, 0.0, 10.0], 0.0), None);
     assert_eq!(to.off([10.08, 0.0, 10.08], 0.0), None);
     assert_eq!(to.off([10.0, 0.0, 10.0], EASE_TURN_RAD + 0.02), None);
-    assert_eq!(easing(to, 1_000).eased(place(2), 1_000, 50, [11.0, 0.0, 10.0], 0.0), None);
+    assert_eq!(easing(to, 1_000).eased(place(2), 1_000, 50, [10.15, 0.0, 10.0], 0.0), None);
 }
 
 #[test]

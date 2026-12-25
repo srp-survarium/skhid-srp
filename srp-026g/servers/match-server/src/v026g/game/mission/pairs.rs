@@ -11,7 +11,7 @@ use mission_rule::Command;
 use super::{Game, People, named};
 use crate::v026g::bots::kin::yaw_of;
 use crate::v026g::bots::view::{Clock, MatchView};
-use crate::v026g::bots::{Bots, Duty, Post};
+use crate::v026g::bots::{Bots, Duty, Post, STANDS_MPS};
 use crate::v026g::game::story::Story;
 use crate::v026g::missions::unseen::goes_on;
 use crate::v026g::missions::{Does, Man, PairAct, Presence, Seen, pair_act};
@@ -41,10 +41,10 @@ impl People {
             return None;
         }
         let Some((place, seen)) = self.men.place_of(man).and_then(|place| Some((place, view.places.get(place)?))) else {
-            return Some(Man { feet: Vec3::ZERO, yaw: 0.0, is_calm: false, health: 0.0 });
+            return Some(Man { feet: Vec3::ZERO, yaw: 0.0, stands_still: false, is_calm: false, health: 0.0 });
         };
         let is_calm = seen.alive && bots.is_told_calm(place) && bots.is_at_ease(place, now) == Some(true);
-        Some(Man { feet: seen.feet, yaw: seen.yaw, is_calm, health: seen.health })
+        Some(Man { feet: seen.feet, yaw: seen.yaw, stands_still: seen.speed() <= STANDS_MPS, is_calm, health: seen.health })
     }
 
     /// Where everybody stands but these two, players too.

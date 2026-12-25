@@ -60,7 +60,7 @@ pub(crate) struct Stand {
 impl Stand {
     fn is_taken_by(&self, man: &Man) -> bool {
         let [x, z] = forward(man.yaw);
-        level(man.feet - self.at).length() <= AT_M && Vec3::new(x, 0.0, z).dot(self.way) >= ALONG
+        man.stands_still && level(man.feet - self.at).length() <= AT_M && Vec3::new(x, 0.0, z).dot(self.way) >= ALONG
     }
 }
 
@@ -69,6 +69,8 @@ impl Stand {
 pub(crate) struct Man {
     pub(crate) feet: Vec3,
     pub(crate) yaw: f32,
+    /// He walks no more: only such a man has taken his place, or he would be eased onto it while he goes on.
+    pub(crate) stands_still: bool,
     /// The games have him calm and nothing worries him: only such a man plays a motion.
     pub(crate) is_calm: bool,
     pub(crate) health: f32,

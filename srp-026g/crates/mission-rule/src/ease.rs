@@ -5,6 +5,9 @@
 //! Each game moves the body itself, at the command's tick and the ticks after it: what the rule keeps is where to and
 //! since when, and each step is taken from where the body is by then. So a game that goes back, or loads the world in
 //! the middle of it, ends where the others do.
+//!
+//! A command has no room for a whole place, so a spot says each coordinate only within half a metre: it is read right
+//! by a man who is still near it, which the server sees to before it commands.
 
 use core::f32::consts::{PI, TAU};
 
