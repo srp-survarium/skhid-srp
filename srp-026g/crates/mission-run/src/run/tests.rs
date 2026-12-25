@@ -506,9 +506,10 @@ fn a_group_that_is_broken_does_not_attack_for_so_long() {
     play.world.counted = 3;
     play.wait_until(10);
     assert_eq!(open(&play), ["posts"]);
-    play.wait_until(29);
+    // It broke at the first round after the loss, just after the first second.
+    play.wait_until(21);
     assert_eq!(open(&play), ["posts"]);
-    play.wait_until(31);
+    play.wait_until(22);
     assert_eq!(open(&play), ["out", "posts"]);
 }
 
