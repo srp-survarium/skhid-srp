@@ -4902,6 +4902,7 @@ st_srp_reticle_size	Méret
 st_srp_reticle_size_action	Célkép méretének váltása
 st_srp_reticle_switch	Irányzékváltás célzás közben ({SCOPE_NEXT})
 st_srp_reticle_title	Célkép módosítása:
+st_srp_rooms_accept	Elfogadás
 st_srp_rooms_all	Összes
 st_srp_rooms_all_rooms	Összes szoba
 st_srp_rooms_any	Bármelyik
@@ -4932,6 +4933,7 @@ st_srp_rooms_code_9	Hamarosan karbantartás.
 st_srp_rooms_code_label	kód
 st_srp_rooms_countdown	Kezdés
 st_srp_rooms_create	Létrehozás
+st_srp_rooms_decline	Elutasítás
 st_srp_rooms_enter_anyway	Belépés így is
 st_srp_rooms_enter_empty	Üres szobába
 st_srp_rooms_exit	Kilépés
@@ -4939,6 +4941,10 @@ st_srp_rooms_experimental	kís.
 st_srp_rooms_free_place	Szabad hely
 st_srp_rooms_in_match	Játékban
 st_srp_rooms_in_queue	Sorban
+st_srp_rooms_invitation	Meghívó
+st_srp_rooms_invite	Meghívás
+st_srp_rooms_invited	Meghívva
+st_srp_rooms_invites_you	%1$s meghív egy küldetésre
 st_srp_rooms_join	Csatlakozás
 st_srp_rooms_join_in	Belépés %1$s mp múlva, vagy azonnal a Belépés a meccsbe gombbal
 st_srp_rooms_join_match	Belépés a meccsbe
@@ -4977,6 +4983,7 @@ st_srp_rooms_need_pin	Írj be egy 4 jegyű PIN-t
 st_srp_rooms_new	Új szoba
 st_srp_rooms_next_map	Következő
 st_srp_rooms_next_match	következő meccs
+st_srp_rooms_nobody_to_invite	Nincs barát vagy társ a váróteremben
 st_srp_rooms_none	Még nincs szoba. Hozz létre egyet, vagy nyomd meg a Játék gombot.
 st_srp_rooms_none_no_play	Még nincs szoba. Hozz létre egyet.
 st_srp_rooms_none_quiet	Még nincs szoba.

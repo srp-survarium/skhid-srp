@@ -5,7 +5,11 @@ use ::mission::cast::People;
 use ::mission::{Humans, Language, Mission, Name, Seconds, Text};
 use session::v026g::match_kind::{MatchKind, MissionLevel};
 use survarium::v026g::dictionary::Dictionary;
-use survarium::v026g::lobby::rooms::{ROOM_LEVEL_BASE, ROOM_MOVE_BASE, move_start};
+use survarium::v026g::lobby::rooms::{PoolPick, PrivateKind, RoomCreate};
+use survarium::v026g::lobby::ChatMuteMode;
+use survarium::v026g::lobby::rooms::{
+    ROOM_ACCEPT_BASE, ROOM_DECLINE_BASE, ROOM_INVITEES, ROOM_LEVEL_BASE, ROOM_MOVE_BASE, move_start,
+};
 
 use super::not_started::told;
 use super::standing_bots::with_maps;
@@ -295,4 +299,72 @@ fn a_server_can_ask_a_pin_of_a_missions_room() {
     assert_eq!(told(&refused[0]).0, "16", "{refused:?}");
     let made = create_in_one(&mut world, alice, &make(Some(PIN), map));
     assert_eq!(made[0][0].split(';').nth(1), Some("R"), "{made:?}");
+}
+
+/// The number of the invitation that `member`'s state shows, its asker's name and the mission's map; none shown.
+fn shown_invitation(world: &mut World, member: usize) -> Option<(u32, String, String)> {
+    let state = state(world, member);
+    let row = state.iter().find_map(|row| row.strip_prefix("V;"))?;
+    let fields: Vec<&str> = row.split(';').collect();
+    Some((fields[0].parse().expect("a number"), fields[3].to_owned(), fields[2].to_owned()))
+}
+
+/// Its owner is offered the friends who are in the lobby and do not ignore it; the one it asks is shown the mission
+/// once, and by accepting comes into the room past its PIN. Between the two none goes out again for a minute.
+#[test]
+fn an_invited_friend_comes_into_a_missions_room_past_its_pin() {
+    let (mut world, map, _) = with_a_mission(&a_mission());
+    let members = room(&mut world, &["Alice"], Some(PIN), map);
+    let alice = members[0];
+    let [bob, carol, dave] = ["Bob", "Carol", "Dave"].map(|name| world.connect(name));
+    let [alice_id, bob_id, carol_id, dave_id] = [alice, bob, carol, dave].map(|index| world.ids[index].0);
+    // Carol is no friend of hers, and Dave ignores her.
+    world.core.store.account(alice_id).expect("an account").locked().friends = vec![bob_id, dave_id];
+    world.core.store.account(dave_id).expect("an account").locked().ignored.set(alice_id, Some(ChatMuteMode::Hidden));
+    let bobs = |invited: u8| vec!["S1;H;1".to_owned(), format!("H;{bob_id};{invited};Bob")];
+    assert_eq!(rows(&mut world, alice, ROOM_INVITEES, 1), bobs(0));
+
+    let asked = |world: &mut World, id: u32| create_in_one(world, alice, &format!("S1M;I;{id}")).remove(0);
+    assert_eq!(asked(&mut world, carol_id), bobs(0));
+    assert_eq!(asked(&mut world, bob_id), bobs(1));
+    assert_eq!(shown_invitation(&mut world, carol), None);
+    let (number, from, on) = shown_invitation(&mut world, bob).expect("an invitation");
+    assert_eq!((from.as_str(), on), ("Alice", map.get().to_string()));
+
+    let joined = rows(&mut world, bob, ROOM_ACCEPT_BASE + number, 1);
+    assert_eq!(header(&joined)[MEMBERS], "2", "{joined:?}");
+    assert_eq!(shown_invitation(&mut world, bob), None);
+    // Out again, he is not asked anew until the minute is over.
+    rows(&mut world, bob, ROOM_LEAVE, 1);
+    assert_eq!(asked(&mut world, bob_id), bobs(1));
+    assert_eq!(shown_invitation(&mut world, bob), None);
+    world.advance(Duration::from_secs(61));
+    asked(&mut world, bob_id);
+    let (number, ..) = shown_invitation(&mut world, bob).expect("another");
+    rows(&mut world, bob, ROOM_DECLINE_BASE + number, 1);
+    assert_eq!(shown_invitation(&mut world, bob), None);
+    assert_eq!(header(&state(&mut world, alice))[MEMBERS], "1");
+}
+
+/// Only a mission's room that waits invites: none is offered from another room, and an invitation is not shown once the
+/// mission is under way.
+#[test]
+fn only_a_waiting_missions_room_invites() {
+    let (mut world, map, other) = with_a_mission(&a_mission());
+    let alice = room(&mut world, &["Alice"], None, map)[0];
+    let bob = world.connect("Bob");
+    let [alice_id, bob_id] = [alice, bob].map(|index| world.ids[index].0);
+    world.core.store.account(alice_id).expect("an account").locked().friends = vec![bob_id];
+    create_in_one(&mut world, alice, &format!("S1M;I;{bob_id}"));
+    assert!(shown_invitation(&mut world, bob).is_some());
+    start(&mut world, alice).expect("a match");
+    assert_eq!(shown_invitation(&mut world, bob), None);
+
+    let carol = world.connect("Carol");
+    let carol_id = world.ids[carol].0;
+    world.core.store.account(carol_id).expect("an account").locked().friends = vec![bob_id];
+    let place = world.core.room_entries().iter().position(|entry| entry.map_id == other).expect("the map is listed");
+    let create = RoomCreate { pin: Some(PIN), kind: PrivateKind::Players, pool: PoolPick::default().with(place) };
+    create_in_one(&mut world, carol, &create.text());
+    assert_eq!(rows(&mut world, carol, ROOM_INVITEES, 1), ["S1;H;0"]);
 }

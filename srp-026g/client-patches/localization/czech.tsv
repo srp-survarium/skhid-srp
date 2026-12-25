@@ -4902,6 +4902,7 @@ st_srp_reticle_size	Velikost
 st_srp_reticle_size_action	Změnit velikost obrazce
 st_srp_reticle_switch	Přepnout optiku při míření ({SCOPE_NEXT})
 st_srp_reticle_title	Změna obrazce:
+st_srp_rooms_accept	Přijmout
 st_srp_rooms_all	Vše
 st_srp_rooms_all_rooms	Všechny místnosti
 st_srp_rooms_any	Libovolná
@@ -4932,6 +4933,7 @@ st_srp_rooms_code_9	Brzy začne údržba.
 st_srp_rooms_code_label	kód
 st_srp_rooms_countdown	Start
 st_srp_rooms_create	Vytvořit
+st_srp_rooms_decline	Odmítnout
 st_srp_rooms_enter_anyway	Přesto vstoupit
 st_srp_rooms_enter_empty	Do prázdné místnosti
 st_srp_rooms_exit	Odejít
@@ -4939,6 +4941,10 @@ st_srp_rooms_experimental	exp.
 st_srp_rooms_free_place	Volné místo
 st_srp_rooms_in_match	Ve hře
 st_srp_rooms_in_queue	Ve frontě
+st_srp_rooms_invitation	Pozvánka
+st_srp_rooms_invite	Pozvat
+st_srp_rooms_invited	Pozván
+st_srp_rooms_invites_you	%1$s vás zve na misi
 st_srp_rooms_join	Připojit se
 st_srp_rooms_join_in	Do zápasu za %1$s s, nebo hned přes Připojit se k zápasu
 st_srp_rooms_join_match	Připojit se k zápasu
@@ -4977,6 +4983,7 @@ st_srp_rooms_need_pin	Zadej PIN o 4 číslicích
 st_srp_rooms_new	Nová místnost
 st_srp_rooms_next_map	Další
 st_srp_rooms_next_match	další zápas
+st_srp_rooms_nobody_to_invite	V lobby není žádný přítel ani parťák
 st_srp_rooms_none	Zatím žádné místnosti. Vytvoř nějakou nebo stiskni Hrát.
 st_srp_rooms_none_no_play	Zatím žádné místnosti. Vytvoř nějakou.
 st_srp_rooms_none_quiet	Zatím žádné místnosti.
