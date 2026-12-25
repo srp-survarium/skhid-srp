@@ -610,6 +610,8 @@ package
          pressNamed("bots:-1");
          if(named(win,/^mission:61$/).length != 1 || named(win,/^mode:/).length != 0)
             failures.push("New room: a mission's form without its mission, or with modes");
+         if(buttonSaying(say.st_srp_rooms_play_now) != null)
+            failures.push("New room: Play now for a mission");
          pressButton("Back");
          tell(["S1;Q;0"]);
          if(!pressButton(say.st_srp_rooms_new))
@@ -2663,19 +2665,26 @@ package
       // Presses the window's button labelled `label`.
       private function pressButton(label:String) : Boolean
       {
+         var b:* = buttonSaying(label);
+         if(b == null)
+         {
+            failures.push("create: no " + label + " button");
+            return false;
+         }
+         var ButtonEvent:Class = loader.contentLoaderInfo.applicationDomain.getDefinition("scaleform.clik.events.ButtonEvent") as Class;
+         b.dispatchEvent(new ButtonEvent(ButtonEvent["CLICK"]));
+         return true;
+      }
+
+      // The window's button labelled `label`, or null.
+      private function buttonSaying(label:String) : *
+      {
          var buttons:Array = [];
          walk(win,[],[],0,0,buttons);
          for each(var b:* in buttons)
-         {
             if(b.label == label)
-            {
-               var ButtonEvent:Class = loader.contentLoaderInfo.applicationDomain.getDefinition("scaleform.clik.events.ButtonEvent") as Class;
-               b.dispatchEvent(new ButtonEvent(ButtonEvent["CLICK"]));
-               return true;
-            }
-         }
-         failures.push("create: no " + label + " button");
-         return false;
+               return b;
+         return null;
       }
 
       // The selected room requires a PIN. A leaked Enter would show the
