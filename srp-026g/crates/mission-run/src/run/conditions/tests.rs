@@ -62,6 +62,7 @@ fn state() -> State {
         tasks: BTreeMap::from(tasks.map(|(task, is)| (name(task), is))),
         why_failed: BTreeMap::new(),
         lives: BTreeMap::new(),
+        hurt: BTreeMap::new(),
         found: BTreeSet::new(),
         end: None,
         cut_radios: BTreeSet::new(),
