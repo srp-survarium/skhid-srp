@@ -1,5 +1,6 @@
 //! A mission's people in its match: what a world shows of them, and what the games are told so that they come in.
 
+mod blame;
 mod commands;
 mod thing;
 

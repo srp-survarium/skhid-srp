@@ -21,6 +21,7 @@ use super::mission::Waits;
 use super::{Game, MatchEnd, Moment};
 use crate::v026g::bots::ArmSignal;
 use crate::v026g::missions::Presence;
+use mission_run::blame::Fire;
 use mission_run::in_play::{Due, InPlay};
 use crate::v026g::missions::observer::{Observer, Reckoning};
 use mission_run::run::{End, NoStage};
@@ -85,6 +86,13 @@ impl Story {
     /// The report of the player at this place for his results; None where his panel never spoke.
     pub(super) fn page(&self, place: usize) -> Option<&MissionPage> {
         self.pages.get(&place)
+    }
+
+    /// A trusted world's word on the players' fire on their own; `name_of` a player's place.
+    pub(super) fn hears_fire(&mut self, fire: &Fire, name_of: impl Fn(usize) -> String) {
+        if let Course::Runs { play, .. } = &mut self.course {
+            play.hears_fire(fire, name_of);
+        }
     }
 
     /// The panel of the player at this place says a line.
@@ -299,7 +307,7 @@ impl Game {
 
     fn do_due(&mut self, story: &mut Story, due: Due, now: Instant) {
         // The match keeps and puts back nothing yet: a mission that asks for it is refused (missions/unmet.rs).
-        let Due { deeds, told, plans, words, gestures, noted, end, checkpoint: _, restart: _ } = due;
+        let Due { deeds, told, plans, words, gestures, noted, end, checkpoint: _, restart: _, put_out } = due;
         for note in noted {
             log::info!("Match {:#x}: the story: {note}", self.id);
         }
@@ -314,6 +322,8 @@ impl Game {
         gestures.iter().for_each(|(man, gesture)| self.has_him_make(man, gesture, now));
         plans.iter().for_each(|plan| self.plan(plan));
         deeds.iter().for_each(|deed| self.do_deed(&story.mission, deed, at, now));
+        // After what he was told, as his panel goes with him.
+        put_out.into_iter().for_each(|place| self.put_out(place, now));
         if let Some(end) = end {
             // Those who are here are shown the mission as it stands at its verdict.
             for (place, spoke) in self.panels_that_spoke() {
