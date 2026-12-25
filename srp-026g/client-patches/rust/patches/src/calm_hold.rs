@@ -48,10 +48,10 @@ pub fn on_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
         hands.left_goes(if rests && !attachments::has_a_grip(thread, hands.weapon()) { Goes::Calm } else { Goes::Aiming });
     }
     if hands.right_fingers_are_calm() {
-        hands.put_forefinger(&hold.forefinger);
+        hands.put_forefinger(&hold.forefinger());
     }
     if hands.left_is_calm() {
-        hands.put_left(&hold.hand, &hold.fingers);
+        hands.put_left(&hold.hand(), &hold.fingers());
     }
     Flow::Continue
 }
@@ -101,5 +101,5 @@ pub fn on_fingers_word(ctx: &mut Context<'_>) -> Flow<NoExit> {
 }
 
 fn is_to_a_calm_left(thread: &Thread, word: &Word<'_>) -> bool {
-    hold(thread, word.gun()).is_some_and(|hold| word.is_to_the_calm(&hold.hand))
+    hold(thread, word.gun()).is_some_and(|hold| word.is_to_the_calm(&hold.hand()))
 }

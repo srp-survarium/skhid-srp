@@ -40,21 +40,19 @@ const JOINTS: [[f32; 3]; FINGERS] = [
 /// The same of the right forefinger.
 const FOREFINGER: [[f32; 3]; 3] = [[-0.08133, -0.00918, 0.02666], [-0.03954, 0.0, 0.0], [-0.02965, 0.0, 0.0]];
 
-/// How a calm man's hands lie on a gun.
+/// How a calm man's hands lie on a gun. It is kept as turns, a third of the matrices' size: the game's program
+/// has little room for our tables.
 pub struct Hold {
     /// The dict ids of the guns.
     guns: &'static [u16],
-    /// The left hand, on the bone of the gun's model that its aiming place hangs on.
-    pub hand: Affine,
-    /// Each joint in the one before it, as the finger corrector has them.
-    pub fingers: [Affine; FINGERS],
+    hand: (Turn, [f32; 3]),
+    fingers: [Turn; FINGERS],
     /// By how many degrees the left elbow is turned about the line from shoulder to hand.
     pub elbow: f32,
-    /// The right hand's forefinger on the side of the gun, each joint in the one before it.
-    pub forefinger: [Affine; 3],
+    forefinger: [Turn; 3],
 }
 
-const HOLDS: [Hold; 15] = [
+static HOLDS: [Hold; 15] = [
     // AK-74N
     Hold::new(
         &[306],
@@ -394,11 +392,11 @@ const HOLDS: [Hold; 15] = [
     // AS Val
     Hold::new(
         &[307],
-        ([0.02748, 0.17889, 0.17458, -0.96787], [0.0754, 0.00845, -0.2641]),
+        ([0.02137, 0.145, 0.17543, -0.97352], [0.07702, 0.00845, -0.2546]),
         [
-            [0.60577, -0.52096, 0.60085, 0.02485],
-            [0.91239, -0.17239, -0.32966, -0.17075],
-            [0.99187, 0.00289, -0.01301, -0.12659],
+            [0.31297, -0.58992, 0.72239, -0.17944],
+            [0.80745, -0.09904, -0.51496, -0.27026],
+            [0.97049, 0.04295, -0.1082, -0.21119],
             [0.97557, -0.01081, -0.10149, -0.19453],
             [0.82226, 0.0, 0.0, -0.56911],
             [0.96021, 0.0, 0.0, -0.27928],
@@ -408,35 +406,49 @@ const HOLDS: [Hold; 15] = [
             [0.80366, 0.10681, -0.11991, -0.57301],
             [0.96869, 0.0, 0.0, -0.24826],
             [0.999, 0.0, 0.0, 0.0448],
-            [0.77156, 0.15445, -0.233, -0.57145],
-            [0.98351, 0.0, 0.0, -0.18085],
-            [0.97758, 0.0, 0.0, 0.21059],
+            [0.80041, 0.14203, -0.24077, -0.53029],
+            [0.99163, 0.0, 0.0, -0.12913],
+            [0.96521, 0.0, 0.0, 0.26146],
         ],
-        -6.7,
+        -6.1,
         [[0.97762, -0.0513, 0.19872, -0.04618], [0.99815, 0.00686, -0.05999, 0.0071], [0.98217, 0.03603, -0.11073, 0.14757]],
     ),
 ];
 
 impl Hold {
     pub fn of(gun: DictId) -> Option<&'static Hold> {
-        static TABLE: [Hold; HOLDS.len()] = HOLDS;
-        TABLE.iter().find(|hold| hold.guns.contains(&gun.get()))
+        HOLDS.iter().find(|hold| hold.guns.contains(&gun.get()))
     }
 
-    const fn new(guns: &'static [u16], (turn, place): (Turn, [f32; 3]), turns: [Turn; FINGERS], elbow: f32, along: [Turn; 3]) -> Hold {
-        let mut fingers = [Affine::IDENTITY; FINGERS];
-        let mut at = 0;
-        while at < FINGERS {
-            fingers[at] = placed(turns[at], JOINTS[at]);
-            at += 1;
-        }
-        let forefinger = [placed(along[0], FOREFINGER[0]), placed(along[1], FOREFINGER[1]), placed(along[2], FOREFINGER[2])];
-        Hold { guns, hand: placed(turn, place), fingers, elbow, forefinger }
+    const fn new(
+        guns: &'static [u16],
+        hand: (Turn, [f32; 3]),
+        fingers: [Turn; FINGERS],
+        elbow: f32,
+        forefinger: [Turn; 3],
+    ) -> Hold {
+        Hold { guns, hand, fingers, elbow, forefinger }
+    }
+
+    /// The left hand, on the bone of the gun's model that its aiming place hangs on.
+    pub fn hand(&self) -> Affine {
+        let (turn, place) = self.hand;
+        placed(turn, place)
+    }
+
+    /// The left hand's fingers, each joint in the one before it, as the finger corrector has them.
+    pub fn fingers(&self) -> [Affine; FINGERS] {
+        core::array::from_fn(|at| placed(self.fingers[at], JOINTS[at]))
+    }
+
+    /// The right hand's forefinger on the side of the gun, each joint in the one before it.
+    pub fn forefinger(&self) -> [Affine; 3] {
+        core::array::from_fn(|at| placed(self.forefinger[at], FOREFINGER[at]))
     }
 }
 
 /// The turn and the place as the game's transform (row vectors).
-const fn placed([w, x, y, z]: Turn, t: [f32; 3]) -> Affine {
+fn placed([w, x, y, z]: Turn, t: [f32; 3]) -> Affine {
     Affine {
         x: [1.0 - 2.0 * (y * y + z * z), 2.0 * (x * y + w * z), 2.0 * (x * z - w * y)],
         y: [2.0 * (x * y - w * z), 1.0 - 2.0 * (x * x + z * z), 2.0 * (y * z + w * x)],
@@ -455,9 +467,10 @@ mod tests {
     fn every_row_is_a_hand_and_every_gun_has_one() {
         let dot = |a: [f32; 3], b: [f32; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
         for hold in &HOLDS {
-            for Affine { x, y, z, .. } in core::iter::once(&hold.hand).chain(&hold.fingers).chain(&hold.forefinger) {
+            let matrices = core::iter::once(hold.hand()).chain(hold.fingers()).chain(hold.forefinger());
+            for Affine { x, y, z, .. } in matrices {
                 for (a, b, want) in [(x, x, 1.0), (y, y, 1.0), (z, z, 1.0), (x, y, 0.0), (y, z, 0.0), (z, x, 0.0)] {
-                    assert!((dot(*a, *b) - want).abs() < 1e-3, "{:?}: {a:?} {b:?}", hold.guns);
+                    assert!((dot(a, b) - want).abs() < 1e-3, "{:?}: {a:?} {b:?}", hold.guns);
                 }
             }
         }
