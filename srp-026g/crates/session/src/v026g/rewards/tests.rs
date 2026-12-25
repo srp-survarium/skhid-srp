@@ -1345,7 +1345,7 @@ fn a_match_nobody_reached_or_never_played_pays_nothing() {
     assert!(!results.has_unseen(10));
 
     // The match waited for players and never began.
-    let mut waited = result(players);
+    let mut waited = as_match(MATCH + 1, result(players));
     waited.end = MatchEnd::TimeLimit;
     waited.played_ms = None;
     let report = results
