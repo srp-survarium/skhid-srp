@@ -55,7 +55,7 @@ impl CarriedThing {
             moved: None,
             is: ThingAt::Nowhere,
             down_s: carried.seconds.duration().as_secs_f32(),
-            delivery: carried.deliver.as_ref().and_then(|at| Some((row_at(&mission.map, at)?, mission.map.points[at].position))),
+            delivery: carried.deliver.as_ref().and_then(|at| Some((row_at(mission, at)?, mission.map.points[at].position))),
             strikes: carried.strike,
             has_fallen: false,
             has_been_held: false,
