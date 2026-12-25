@@ -1,7 +1,7 @@
 ; The squad's fallen (MissionPanelHarness.as, the steps of lines.txt's head), which check.sh plays after
 ; lines.txt and again on 2560x1440 and 2560x1080 screens:
 ; The seconds run by the clock, so `down` is told again before a look that reads them.
-;   down <ms>, help <place> <medkit>, helping <place> <part>, giving <part>, mate <place> <ms>  the game's calls
+;   down <ms> [<whole>, 30000], help <place> <medkit>, helping <place> <part>, giving <part>, mate <place> <ms>  the game's calls
 
 [a fallen player reads his seconds and the key, and who helps him; at 0 while helped, what happens if the help stops]
 < M|
@@ -9,6 +9,11 @@ list Ann ally, Rook ally, Marta ally
 = down
 down 24000
 = down You are down: 24 s / Hold K to give up
+= down-bar 80%
+; the bar is of the time a fallen player has in all, as the game tells it
+down 24000 48000
+= down-bar 50%
+down 24000
 = down-place centred, above the screen's foot
 = gun away
 = prompt

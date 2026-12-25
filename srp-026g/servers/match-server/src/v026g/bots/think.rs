@@ -1262,11 +1262,20 @@ fn decide(
         }
     };
     bot.rng = rng;
+    // A man on his duty is not given something else to do for want of a way: he stands where he is until one opens. Whether any leads on is
+    // for the drive's search to find out, which says so in the log.
+    let is_on_duty = running.goes_on_foot();
+    let step = match step {
+        Step::Continue(intent) if is_on_duty && goal_shut(&intent, me, view.objective(), &no_way_to, now) => {
+            Step::Continue(Intent { go: Go::Stay, ..intent })
+        }
+        step => step,
+    };
     // [goal check] A new goal the drive's plain search would refuse at once, with no crossing asked (`Ctx::search_refuses`): a
     // play whose own choice does not ask it (a teammate's spot, a threat's) is left now, as after the search's refusal, not stood
     // at with no way while the search is asked again.
     let refused_goal = match &step {
-        Step::Continue(intent) if !intent.straight => match intent.go {
+        Step::Continue(intent) if !intent.straight && !is_on_duty => match intent.go {
             Go::To { at, .. }
                 if !matches!(bot.playing.intent.go, Go::To { at: old, .. } if old.distance_xz(at) <= super::drive::REPLAN_MOVED_M)
                     && cx.search_refuses(at, intent.objective) =>

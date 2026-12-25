@@ -3,7 +3,7 @@
 
 use mission::words::Bark;
 
-use super::super::super::alert::{Awareness, Call, LookPhase, News, Tell, Trouble};
+use super::super::super::alert::{Awareness, Call, Event, LookPhase, News, Sign, SignKind, Tell, Trouble};
 use super::super::super::view::Place;
 
 /// A man did this, at the place `by` of the match. `caused_by`: whose doing it was, as far as that can be said.
@@ -44,9 +44,9 @@ impl Record {
         self.done.push(Did { by, what, caused_by: self.stirred_by, within_m });
     }
 
-    /// He has gone from `was` to `is`, and called this out as he did.
-    pub(super) fn steps(&mut self, by: Place, was: &Awareness, is: &Awareness, calls: &[Call]) {
-        for &what in shown_of(was, is, calls) {
+    /// At `event` he has gone from `was` to `is`, and called this out as he did.
+    pub(super) fn steps(&mut self, by: Place, event: Event, was: &Awareness, is: &Awareness, calls: &[Call]) {
+        for &what in shown_of(event, was, is, calls) {
             self.does(by, what);
         }
     }
@@ -57,13 +57,16 @@ impl Record {
 }
 
 /// What a player should know of a step. A man whom a mate has told shows nothing new: the mate's own step has said it.
-fn shown_of(was: &Awareness, is: &Awareness, calls: &[Call]) -> &'static [Bark] {
+fn shown_of(event: Event, was: &Awareness, is: &Awareness, calls: &[Call]) -> &'static [Bark] {
     let news = calls.iter().filter_map(|call| match call {
         Call::Trouble(Trouble { news, .. }) => Some(*news),
         Call::Look(_) | Call::Goes { .. } | Call::Nothing(_) | Call::BreaksOff => None,
     });
     let fights = |man: &Awareness| matches!(man, Awareness::Fighting { tell: Tell::Told, .. });
     let goes = |man: &Awareness| matches!(man, Awareness::Looking { phase: LookPhase::Going { .. }, .. });
+    // A shot near him sends him after its man at once, with no look first: that he searches is all there is to read.
+    let is_shot_at_hand = matches!(event, Event::Sign(Sign { kind: SignKind::NearBang, .. }));
+    let was_after_him = matches!(was, Awareness::Searching { .. } | Awareness::Fighting { .. });
     match (was, is, news.max()) {
         (_, _, Some(News::Enemy)) if !fights(was) => &[Bark::SawYou],
         (_, Awareness::Searching { .. }, Some(News::ManDown(_))) => &[Bark::ManDown, Bark::LostSight],
@@ -72,6 +75,7 @@ fn shown_of(was: &Awareness, is: &Awareness, calls: &[Call]) -> &'static [Bark] 
         (_, Awareness::Searching { .. }, Some(News::ShotAt)) | (Awareness::Fighting { .. }, Awareness::Searching { .. }, _) => &[Bark::LostSight],
         (Awareness::AtPost { .. }, Awareness::Suspicious { .. } | Awareness::Looking { phase: LookPhase::Facing, .. }, _) => &[Bark::Suspicious],
         (Awareness::Looking { .. } | Awareness::Searching { .. } | Awareness::Fighting { .. }, Awareness::AtPost { .. }, _) => &[Bark::CalmAgain],
+        (_, Awareness::Searching { .. }, _) if is_shot_at_hand && !was_after_him => &[Bark::LostSight],
         _ if goes(is) && !goes(was) => &[Bark::LostSight],
         _ => &[],
     }

@@ -10,7 +10,7 @@
 //! so the fall. In any other match this patch does nothing.
 #![forbid(unsafe_code)]
 
-use mission_rule::{Act, Alive, MEDKITS, Member, PLACES, Place, Stance, in_reach, looks_past};
+use mission_rule::{Act, Alive, MEDKITS, Medkit, Member, PLACES, Place, Stance, looks_past};
 
 use crate::mission_rule::with_rule;
 use crate::vostok::artefact_hunt::RespawnTick;
@@ -103,41 +103,19 @@ fn looked_at(
     seen.min_by(|(one, _), (other, _)| one.total_cmp(other)).map(|(_, place)| place)
 }
 
-/// Whose medkit a help would take.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Medkit {
-    Nobodys = 0,
-    TheFallens = 1,
-    HisOwn = 2,
-}
-
-/// Whom `player` would help if he held the use key now, by what the rule asks of a helper. With nobody's medkit no help
-/// begins.
+/// Whom `player` would help if he held the use key now, and with whose medkit.
 pub fn could_help(player: &Player<'_>) -> Option<(Place, Medkit)> {
     let rule = with_rule(player.thread(), |rule, _| *rule)?;
     let his = Place::new(player.place())?;
-    let free = player.alive() && !player.hit_dead() && rule.stance(his) == Stance::Stands;
     let lies = |place: &Place| matches!(rule.stance(*place), Stance::Down { .. });
     let mut fallen = (0..PLACES).filter_map(Place::new).filter(lies).peekable();
-    if !free || fallen.peek().is_none() {
-        return None;
-    }
+    fallen.peek()?;
+    let Member::Alive(helper) = member(player, || None) else { return None };
     let of = |place: Place| player.mate(own(place)?);
     let fallen = fallen.filter_map(|place| Some((place, of(place)?.feet())));
     let place = looked_at(player, fallen, |_, to| player.is_clear_to(to))?;
-    let lies = of(place)?;
-    if !in_reach(player.feet(), lies.feet()) {
-        return None;
-    }
-    let has = |player: &Player<'_>| player.inventory().is_some_and(|pockets| pockets.has_medicine(&MEDKITS));
-    let medkit = if has(&lies) {
-        Medkit::TheFallens
-    } else if has(player) {
-        Medkit::HisOwn
-    } else {
-        Medkit::Nobodys
-    };
-    Some((place, medkit))
+    let Member::Alive(lies) = member(&of(place)?, || None) else { return None };
+    Some((place, rule.could_help(his, &helper, place, &lies)?))
 }
 
 /// Whether the rule puts off the death of the one at `place`, who is hit dead now.
