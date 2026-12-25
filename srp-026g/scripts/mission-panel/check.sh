@@ -10,9 +10,10 @@ here=$(dirname "$(readlink -f "$0")")
 hud=$(readlink -f "$1")
 . "$here/../ruffle_harness.sh"
 harness_work "${2:-}"
-# The game's engine does not fill a mark with String.replace, which Ruffle does: no movie of the hud may.
-if grep -rn --include='*.as' -E 'replace\("[^"]*%[0-9]+\$' "$here/../../flash/hud/src"; then
-    echo "MISSION FAIL a mark filled with String.replace (MissionLetters.filled)"; exit 1
+# The game's engine does not fill a mark with String.replace, and gives nothing for a split of a line that is the
+# mark alone; Ruffle does both: the hud movie takes a mark by its place.
+if grep -rn --include='*.as' -E '(replace|split)\("[^"]*%[0-9]+\$' "$here/../../flash/hud/src"; then
+    echo "MISSION FAIL a mark filled with String.replace or split (MissionLetters.filled, around)"; exit 1
 fi
 # The texts the game gives the movie, from the twelve dictionaries.
 "${PYTHON:-python3}" "$here/../localization-check/harness_text.py" "$work"

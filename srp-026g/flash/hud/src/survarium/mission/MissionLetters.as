@@ -11,6 +11,8 @@ package survarium.mission
    public class MissionLetters
    {
       public static const WHITE:uint = 0xFFFFFF;
+      // Where a line of the dictionaries takes what fills it.
+      private static const MARK:String = "%1$s";
       // A squad mate's green, as their names have it.
       public static const MATE:uint = 0x8FDC4A;
       // Small lines under a white one.
@@ -105,11 +107,19 @@ package survarium.mission
          }
       }
 
-      // `line` with `value` in its %1$s. Not String.replace: the game's engine leaves the mark where it is
-      // (seen in a game), Ruffle does not.
+      // `line` with `value` in its %1$s.
       public static function filled(line:String, value:String) : String
       {
-         return line.split("%1$s").join(value);
+         return line.indexOf(MARK) < 0 ? line : around(line).join(value);
+      }
+
+      // What stands before and after the %1$s of `line`: all of it and "" where it has none. By the mark's
+      // place, not String.replace or split: in the game's engine a replace leaves the mark where it is, and a
+      // split of a line that is the mark alone gives nothing to join (both seen in a game; Ruffle does neither).
+      public static function around(line:String) : Array
+      {
+         var at:int = line.indexOf(MARK);
+         return at < 0 ? [line,""] : [line.substr(0,at),line.substr(at + MARK.length)];
       }
 
       public static function centre(field:TextField, x:Number) : void
