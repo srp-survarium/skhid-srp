@@ -396,7 +396,7 @@ impl People {
             Some(Order::Stay(point)) => Some(point),
             // What this server does not play refuses its mission as the server starts: given here all the same, such an order
             // moves nobody, and he goes as he would without it.
-            Some(Order::Walk { led: None, .. } | Order::Hold(_) | Order::Attack(_) | Order::Man(_) | Order::CallHelp { .. } | Order::Wreck { .. })
+            Some(Order::Walk { led: None, .. } | Order::Hold(_) | Order::Attack(_) | Order::Man(_) | Order::CallHelp { .. } | Order::Wreck { .. } | Order::Carry { .. })
             | None => self.standing.bodies.goes_to(man),
         };
         let footing = self.standing.guards.footing(&self.mission, man);

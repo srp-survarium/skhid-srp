@@ -5,8 +5,9 @@ pub(crate) mod tests;
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use mission::Name;
-use mission::things::{Target, Trap};
+use mission::things::{Carried, Target, Trap};
+use mission::words::{ShownHow, ThingKind};
+use mission::{Name, Seconds};
 
 use crate::Fault;
 use crate::definitions::Definitions;
@@ -15,9 +16,44 @@ use crate::forms::HurtBy;
 use crate::read::Given;
 use crate::reader::Reader;
 
+/// So long a thing is taken up and put down if its line does not say.
+const HANDLING: Seconds = Seconds(3.0);
+
+/// The things that are carried. The other kinds are not built yet.
+pub(crate) fn carried(definitions: &mut Definitions) -> BTreeMap<Name, Carried> {
+    let things = definitions.told("things", "thing", of_thing);
+    things.into_iter().filter_map(|(name, thing)| Some((name, thing?))).collect()
+}
+
+/// None: a thing of another kind.
+fn of_thing(reader: &mut Reader, line: Given) -> Option<Carried> {
+    if line.one::<ThingKind>("kind") != ThingKind::Carried {
+        reader.not_yet(line);
+        return None;
+    }
+    reader.not_yet_values(line, &["within", "strike", "copies", "together"]);
+    // Both hands are the one way of carrying that the lists give, whether it is said or not.
+    line.has("hands");
+    let shown = line.at_most_one("shown");
+    if let Some(ShownHow::Area | ShownHow::Hidden) = shown {
+        let form = Unfit::NotYet("thing shown=<not exact>".to_owned());
+        reader.fault(Fault::new(line.node.line, form));
+    }
+    Some(Carried {
+        at: line.one("at"),
+        model: line.at_most_one("model"),
+        title: line.at_most_one("title"),
+        shown,
+        task: line.at_most_one("task"),
+        seconds: line.at_most_one("seconds").unwrap_or(HANDLING),
+        carriers: reader.several(line, "carriers"),
+        deliver: line.at_most_one("deliver"),
+    })
+}
+
 pub(crate) fn traps(definitions: &mut Definitions) -> BTreeMap<Name, Trap> {
     definitions.files("things", |reader, lines| {
-        reader.not_yet_lines(lines, &["thing", "door", "effect"]);
+        reader.not_yet_lines(lines, &["door", "effect"]);
     });
     definitions.told("things", "trap", |reader, line| {
         reader.not_yet_values(line, &["told"]);

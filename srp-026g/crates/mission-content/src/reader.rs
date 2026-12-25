@@ -1,6 +1,7 @@
 use mission::condition::Condition;
 
 use crate::condition::{Written, condition};
+use crate::lists::Kind;
 use crate::names::{Seen, Stands};
 use crate::read::{Given, Lines, Mention};
 use crate::{Fault, Unfit};
@@ -32,8 +33,24 @@ impl<'a> Reader<'a> {
         mention.map(|mention| self.stands(line, slot, mention))
     }
 
+    /// What each word stands for in a slot that holds several.
+    pub fn several<T: Stands>(&self, line: Given, slot: &str) -> Vec<T> {
+        let Kind::Names(kind) = line.kind(slot) else {
+            panic!("'{slot}' of '{}' holds one name", line.word());
+        };
+        let mentions: Option<Vec<Mention>> = line.at_most_one(slot);
+        let mentions = mentions.into_iter().flatten();
+        mentions
+            .map(|Mention(word)| self.read(kind, &word))
+            .collect()
+    }
+
     fn stands<T: Stands>(&self, line: Given, slot: &str, Mention(word): Mention) -> T {
-        let stands = self.names.read(line.kind(slot), &word);
+        self.read(line.kind(slot), &word)
+    }
+
+    fn read<T: Stands>(&self, kind: &Kind, word: &str) -> T {
+        let stands = self.names.read(kind, word);
         stands.unwrap_or_else(|why| panic!("a name that was looked up: {why}"))
     }
 

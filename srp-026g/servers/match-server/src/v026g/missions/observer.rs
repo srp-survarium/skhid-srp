@@ -314,8 +314,11 @@ impl World for Look<'_> {
                 let character = self.characters.get(who);
                 character.is_some_and(|character| is_at(&self.crowd.mission.map, at, character.feet))
             }
+            Happening::Taken { .. } | Happening::Delivered { .. } => {
+                unreachable!("a mission that waits for {happening:?} is not played")
+            }
             // Nothing is played to its end yet, and what else happens does not last.
-            Happening::Done(_) | Happening::Use { .. } | Happening::Seen(_) | Happening::Human(_) => false,
+            Happening::Done(_) | Happening::Use { .. } | Happening::Seen(_) | Happening::Human(_) | Happening::Dropped(_) => false,
             // What a target has left the story keeps itself.
             Happening::Damaged(_) | Happening::Mended(_) | Happening::Destroyed(_) => false,
         }

@@ -1,8 +1,8 @@
 {
-  "form": 34,
-  "hash": "e7ce51f144251606938ac43c886a11d0a54c7bc09bfd60f7d6287fdb1d56d1da",
+  "form": 35,
+  "hash": "5b3c4387dd1f26a33152ff7464f289b0b71dfaab6e308e3c9a0d6710a9bce279",
   "mission": {
-    "sources": "61184a2d3806ca862ae059834d35532f8c1ff8fe5f4a3e7942e4371da5ed6dc5",
+    "sources": "07a6c28f2255dae980cf9de2a9f6276cefa60d9436c50adf0c5f62e135c88cd3",
     "head": {
       "name": "first",
       "version": 1,
@@ -375,6 +375,11 @@
         },
         "jars": {
           "kind": "find",
+          "model": "bottle",
+          "lies": null
+        },
+        "pack": {
+          "kind": "carried",
           "model": "bottle",
           "lies": null
         }
@@ -1087,6 +1092,26 @@
       }
     },
     "targets": {},
+    "carried": {
+      "sack": {
+        "at": [
+          "bridge",
+          "tree_1"
+        ],
+        "model": "pack",
+        "title": "A sack",
+        "shown": "exact",
+        "task": "find",
+        "seconds": 2.0,
+        "carriers": [
+          "Humans",
+          {
+            "Character": "baker"
+          }
+        ],
+        "deliver": "bridge"
+      }
+    },
     "objectives": {
       "find": {
         "order": 2,
@@ -1424,6 +1449,79 @@
               },
               {
                 "Fail": "Burnt."
+              }
+            ]
+          },
+          {
+            "line": 51,
+            "on": {
+              "Happening": {
+                "Taken": {
+                  "thing": "sack",
+                  "by": {
+                    "Character": "baker"
+                  }
+                }
+              }
+            },
+            "prompt": null,
+            "only_if": null,
+            "fires": "Once",
+            "steps": [
+              {
+                "Deed": {
+                  "Hint": "He has it."
+                }
+              }
+            ]
+          },
+          {
+            "line": 54,
+            "on": {
+              "Happening": {
+                "Dropped": "sack"
+              }
+            },
+            "prompt": null,
+            "only_if": null,
+            "fires": "Once",
+            "steps": [
+              {
+                "Deed": {
+                  "Order": {
+                    "who": {
+                      "Character": "baker"
+                    },
+                    "order": {
+                      "Carry": {
+                        "thing": "sack",
+                        "to": "bridge",
+                        "trail": null
+                      }
+                    }
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "line": 59,
+            "on": {
+              "Happening": {
+                "Delivered": {
+                  "thing": "sack",
+                  "by": null
+                }
+              }
+            },
+            "prompt": null,
+            "only_if": null,
+            "fires": "Once",
+            "steps": [
+              {
+                "Deed": {
+                  "Hint": "It is there."
+                }
               }
             ]
           }

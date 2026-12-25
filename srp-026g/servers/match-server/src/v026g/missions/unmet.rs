@@ -34,6 +34,7 @@ pub struct Unmet {
 enum Asks {
     Head,
     Character(Name),
+    Thing(Name),
     Talk(Name),
     Stage(Name),
     Chapter(Name),
@@ -51,6 +52,7 @@ pub(super) fn first_unmet(mission: &Mission) -> Option<Unmet> {
     in_head(mission)
         .or_else(|| in_cast(mission))
         .or_else(|| in_chapters(mission))
+        .or_else(|| in_things(mission))
         .or_else(|| in_stages(mission))
         .or_else(|| in_talks(mission))
 }
@@ -138,7 +140,7 @@ fn in_each_draw(of_match: ForMatch) -> impl Iterator<Item = Drawn> {
             of_match.clone().draw(&mut |which, all| match which {
                 Draw::Options => option % all,
                 Draw::Posts => post % all,
-                Draw::Routes => 0,
+                Draw::Routes | Draw::Places => 0,
             })
         })
     })
@@ -162,6 +164,15 @@ fn in_chapters(mission: &Mission) -> Option<Unmet> {
     let name = mission.chapters.keys().next()?;
     let asks = Asks::Chapter(name.clone());
     Some(Unmet { asks, word: "chapter" })
+}
+
+/// No match lays one yet.
+fn in_things(mission: &Mission) -> Option<Unmet> {
+    let thing = mission.carried.keys().next()?;
+    Some(Unmet {
+        asks: Asks::Thing(thing.clone()),
+        word: "carried",
+    })
 }
 
 fn in_stages(mission: &Mission) -> Option<Unmet> {
@@ -292,6 +303,7 @@ fn in_order(order: &Order) -> Option<&'static str> {
         Order::Man(_) => Some("man"),
         Order::CallHelp { .. } => Some("call-help"),
         Order::Wreck { .. } => Some("wreck"),
+        Order::Carry { .. } => Some("carry"),
     }
 }
 
@@ -353,6 +365,7 @@ impl fmt::Display for Unmet {
         match asks {
             Asks::Head => write!(f, "its head asks for `{word}`")?,
             Asks::Character(name) => write!(f, "its character '{name}' asks for `{word}`")?,
+            Asks::Thing(name) => write!(f, "its thing '{name}' is `{word}`")?,
             Asks::Talk(name) => write!(f, "its talk '{name}' asks for `{word}`")?,
             Asks::Stage(name) => write!(f, "its stage '{name}' asks for `{word}`")?,
             Asks::Chapter(name) => write!(f, "its chapter '{name}' is a `{word}`")?,
@@ -415,6 +428,14 @@ mod tests {
         let rule = "on enter=orchard if=\"counted(villagers) > 0\" {\n        add rung 1\n    }";
         let why = "its stage 'ring' asks for `counted` at line 3, and this server has nobody for it yet";
         assert_eq!(told(&with(rule)).as_deref(), Some(why));
+    }
+
+    #[test]
+    fn a_thing_that_is_carried_is_told_as_a_whole() {
+        let mut mission = with("");
+        mission.carried = kept_mission().carried;
+        let why = "its thing 'sack' is `carried`, and this server has nobody for it yet";
+        assert_eq!(told(&mission).as_deref(), Some(why));
     }
 
     #[test]
@@ -487,6 +508,7 @@ mod tests {
             (Order::Attack(name("bank")), "attack"),
             (Order::Man(name("lodge")), "man"),
             (Order::CallHelp { at: name("tree"), seconds: mission::Seconds(6.0) }, "call-help"),
+            (Order::Carry { thing: name("box"), to: None, trail: None }, "carry"),
         ] {
             assert_eq!(wave(Some(order)), Some(word));
         }

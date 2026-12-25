@@ -51,7 +51,7 @@ fn a_file_of_a_kind_that_nothing_plays_yet_is_told_line_by_line() {
     for (path, lines, use_of_it, told) in [
         (
             "things",
-            "thing sack document at=\"bridge\"\ndoor way at=bridge",
+            "thing chest stash at=\"bridge\"\ndoor way at=bridge",
             None,
             vec!["thing", "door"],
         ),
@@ -158,6 +158,10 @@ stage mill {
     let points = format!("{}{new}", map::tests::POINTS);
     let things = things::tests::THINGS.replace("gate at=\"bridge\"", "gate at=\"well\"");
     let things = things.replace("at=\"room meeting\"", "at=\"room pit\"");
+    let props = format!(
+        "{}prop pack carried model=\"bottle\"\n",
+        shared::tests::PROPS
+    );
     let profiles = format!(
         "{}profile raider {{\n}}\nprofile scout {{\n}}\n",
         shared::tests::PROFILES
@@ -167,7 +171,7 @@ stage mill {
     let trials = trial::tests::TRIALS.replace("        answer stay\n", "");
     for (path, text) in [
         ("shared/factions.kdl", shared::tests::FACTIONS),
-        ("shared/props.kdl", shared::tests::PROPS),
+        ("shared/props.kdl", &props),
         ("shared/looks.kdl", shared::tests::LOOKS),
         ("shared/profiles.kdl", &profiles),
         ("shared/difficulty.kdl", shared::tests::DIFFICULTIES),

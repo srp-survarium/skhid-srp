@@ -195,8 +195,8 @@ impl World for Meadow {
         match happening {
             Happening::Enter(area) => self.inside.contains(area),
             Happening::Done(played) => self.ended.contains(played),
-            Happening::Arrived { .. } | Happening::Destroyed(_) => false,
-            Happening::Use { .. } | Happening::Seen(_) | Happening::Human(_) | Happening::Damaged(_) | Happening::Mended(_) => {
+            Happening::Arrived { .. } | Happening::Destroyed(_) | Happening::Taken { .. } | Happening::Delivered { .. } => false,
+            Happening::Use { .. } | Happening::Seen(_) | Happening::Human(_) | Happening::Damaged(_) | Happening::Mended(_) | Happening::Dropped(_) => {
                 panic!("{happening:?} does not last")
             }
         }
