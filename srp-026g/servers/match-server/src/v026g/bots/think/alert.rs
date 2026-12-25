@@ -21,7 +21,7 @@ use super::super::geom::{view_dir, yaw_to};
 use super::super::rng::Rng;
 use super::super::know::{Percept, Source, Word, one_floor};
 use super::super::plays::duty::Duty;
-use super::super::plays::look_into::THERE_M;
+use super::super::plays::look_into::{THERE_M, there_m};
 use super::super::side_states::SideState;
 use super::super::tuning::{AlertTuning, Metres};
 #[cfg(test)]
@@ -481,8 +481,8 @@ impl BotState {
     }
 
     /// Whether he has come to the place that he goes to look at.
-    fn arrives(&self, me: &PlaceView) -> bool {
-        matches!(self.errand(), Some(Errand::GoesTo(at)) if me.feet.distance_xz(at) <= THERE_M)
+    fn arrives(&self, me: &PlaceView, view: &MatchView) -> bool {
+        matches!(self.errand(), Some(Errand::GoesTo(at)) if me.feet.distance_xz(at) <= there_m(view, me.side, at))
     }
 
     /// He has news of all that has happened to his group by now. What he had news of before.
@@ -773,7 +773,7 @@ pub(super) fn stage(due: &Due, bot: &mut Bot, state: &mut SideState, percepts: &
         _ => Event::Sent(sent.sign),
     };
     events.extend(sent.map(sets_out));
-    if bot.features.alert.arrives(me) {
+    if bot.features.alert.arrives(me, view) {
         events.push(Event::Arrived);
     }
     bot.features.alert.goes_through(events, time, me, watch);

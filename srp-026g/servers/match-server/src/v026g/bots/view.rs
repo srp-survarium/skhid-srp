@@ -66,7 +66,7 @@ pub(super) use kill_feed::{Kill, KillFeed, Killers, killers_of};
 pub(crate) use lone::LoneShown;
 pub(crate) use match_time::{KnownEnd, MatchTime};
 pub(crate) use moment::{
-    BatteryClock, BatteryState, CHEST, ContainerView, Death, MatchView, PlaceView, Sound, SoundKind, Standing,
+    BatteryClock, BatteryState, CHEST, ContainerView, Death, Lying, MatchView, PlaceView, Sound, SoundKind, Standing,
     StationsInPlay, TeamPoints, close_fix_contact, eye_height, still_eye,
 };
 use moment::is_silenced;
@@ -201,6 +201,8 @@ struct PlaceState {
     bot: bool,
     present: bool,
     body: BodyTrack,
+    /// Where its body lies fallen, while it does.
+    lies: Option<Vec3>,
     /// Profile speed settings kept on `PlaceState` so resetting `body` on
     /// disconnect preserves them when the player reconnects.
     prior_level: Option<f32>,
@@ -248,6 +250,7 @@ impl PlaceState {
             bot,
             present: false,
             body: BodyTrack::default(),
+            lies: None,
             prior_level: None,
             speed_candidates: Vec::new(),
             none_speed_level: None,
@@ -1180,6 +1183,13 @@ impl Tracker {
         }
     }
 
+    /// Where the body of `place` lies fallen, or that it does not: no enemy to its foes then, and still in their way.
+    pub(super) fn lies(&mut self, place: Place, at: Option<Vec3>) {
+        if let Some(state) = self.places.get_mut(place) {
+            state.lies = at;
+        }
+    }
+
     /// A trusted world's word on one place's body. Returns whether it
     /// starts a new life.
     pub(super) fn fixed(
@@ -1249,13 +1259,22 @@ impl Tracker {
                 let before = state.body.feet_by(time.saturating_sub(survarium::v026g::match_msgs::TICK_MS)).unwrap_or(now);
                 Some(super::body::Enemy { before, now })
             })
+            .chain(self.lying_against(place).map(|at| super::body::Enemy { before: at, now: at }))
             .collect()
     }
 
     /// [enemy pair reset] The live enemies' reckoned feet by tick from `since` on ([`BodyTrack::feet_track`]), for `place`'s
     /// replay from a world.
     fn enemy_feet_of(&self, place: Place, since: u32) -> super::body::EnemyFeet {
-        super::body::EnemyFeet::of(self.enemies_of(place).map(|state| state.body.feet_track(since)).collect())
+        let walking = self.enemies_of(place).map(|state| state.body.feet_track(since));
+        let lying = self.lying_against(place).map(|at| vec![(since, at)]);
+        super::body::EnemyFeet::of(walking.chain(lying).collect())
+    }
+
+    /// Where the bodies of another side than `place`'s lie fallen: the world holds its body off them as off the living.
+    fn lying_against(&self, place: Place) -> impl Iterator<Item = Vec3> + '_ {
+        let side = self.places.get(place).map(|state| state.side);
+        self.places.iter().filter(move |state| Some(state.side) != side).filter_map(|state| state.lies)
     }
 
     /// The places of another side than `place`'s that the worlds show alive.
@@ -1599,6 +1618,7 @@ impl Tracker {
             standing: self.standing.clone(),
             relations: self.relations.clone(),
             places,
+            lying: self.places.iter().filter_map(|state| state.lies.map(|at| Lying { side: state.side, at })).collect(),
             batteries,
             marks: self.marks.clone(),
             containers,

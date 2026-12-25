@@ -6,6 +6,8 @@ use super::search_area::{next_spot, search_spots};
 use super::{Candidate, Ctx, Family, Has, Intent, Look, Pace, Play, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Then, Vec3};
 use crate::v026g::bots::alert::{Bearing, Errand, Where};
 use crate::v026g::bots::kin::forward;
+use crate::v026g::bots::side::Side;
+use crate::v026g::bots::view::MatchView;
 
 /// He is at the place that he goes to look at when he is this near it, metres.
 pub(in crate::v026g::bots) const THERE_M: f32 = 2.0;
@@ -16,6 +18,15 @@ super::num::numbers! { LookInto {
     /// How far round the place he searches, metres: about as far as a man gets while he makes up his mind to go after him.
     ROUND_M = 15.0,
 }}
+
+/// A place where a foe lies fallen he looks at from this far off, metres: near enough to see who it is (a choice).
+const STANDS_OFF_M: f32 = 5.0;
+
+/// How near `at` a man of `side` comes before he is there: a fallen foe is not walked up to.
+pub(in crate::v026g::bots) fn there_m(view: &MatchView, side: Side, at: Vec3) -> f32 {
+    let lies_there = view.lying_foes(side).any(|body| body.distance_xz(at) <= THERE_M);
+    if lies_there { STANDS_OFF_M } else { THERE_M }
+}
 
 /// A thing of which he knows only the way it came from he sees this far off, metres.
 const FAR_M: f32 = 30.0;
@@ -89,7 +100,7 @@ pub(super) fn far_towards(Bearing(yaw): Bearing, cx: &Ctx) -> Vec3 {
 
 fn goes(at: Vec3, cx: &Ctx) -> Intent {
     let look = if cx.me.feet.distance_xz(at) <= cx.num(n::WATCHES_M) { Look::Watch(at) } else { Look::Path };
-    Intent::to(at, Pace::Walk).within(THERE_M).looking(look)
+    Intent::to(at, Pace::Walk).within(there_m(cx.view, cx.me.side, at)).looking(look)
 }
 
 /// He goes to a thing that he has to use, and has his eyes on it there.
@@ -133,10 +144,21 @@ mod tests {
     use super::super::tests::Scenario;
     use super::super::Go;
     use super::*;
+    use crate::v026g::bots::view::Lying;
     use crate::v026g::bots::know::Source;
     use crate::v026g::bots::objective::{Mode, TeamMode};
 
     const STANDS: Vec3 = Vec3::new(10.0, 0.0, 30.0);
+    #[test]
+    fn a_place_where_a_foe_lies_fallen_is_reached_from_off() {
+        let sides = Side::of_bytes(&[0, 1]);
+        let lying = Lying { side: sides[1], at: THING };
+        let view = MatchView { lying: vec![lying], ..MatchView::for_test(0, Vec::new()) };
+        assert_eq!(there_m(&view, sides[0], THING), STANDS_OFF_M);
+        assert_eq!(there_m(&view, sides[0], STANDS), THERE_M, "nobody lies there");
+        assert_eq!(there_m(&view, sides[1], THING), THERE_M, "his own side walks up to him");
+    }
+
     const THING: Vec3 = Vec3::new(35.0, 0.0, 30.0);
 
     fn field(errand: Errand) -> Scenario {
