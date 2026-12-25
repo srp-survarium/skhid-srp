@@ -271,9 +271,11 @@ fn drive_tick_inner(
 ) -> Decision {
     let mut ctx = ctx::DriveCtx::open(bot, tick, view, shared, threat, route_prog);
     ctx.bot.walking.shut_doors = ctx.tactics.doors.shut_to(ctx.bot.place);
+    ctx.bot.walking.door_tolls = ctx.tactics.doors.tolls_of(ctx.bot.place);
     let ended = STAGES.iter().find_map(|stage| stage(&mut ctx).break_value());
     let mut decision = ended.unwrap_or(ctx.decision);
     at_doors::hold(ctx.bot, &ctx.me, &ctx.tactics.doors, ctx.time, &mut decision);
+    at_doors::work(ctx.bot, &ctx.me, view.clock, &mut decision);
     decision
 }
 

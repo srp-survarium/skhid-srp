@@ -40,6 +40,11 @@ fn doors_of(mission: &Drawn) -> Doors {
     Doors::of(mission, tables_of(mission, &wardrobe).ok().map(Arc::new))
 }
 
+/// Man 3 takes the handle of the door "hut".
+fn begins(doors: &Doors) -> HandDoes {
+    HandDoes::Begins { man: 3, at: doors.doors[&name("hut")].at }
+}
+
 fn now(doors: &Doors) -> DoorNow {
     doors.now()[&name("hut")]
 }
@@ -70,7 +75,7 @@ fn a_man_takes_the_handle_when_he_is_at_his_door_and_the_leaf_moves_at_the_mark(
     let near = Position { x: 5.5, y: 0.0, z: 1.0 };
     doors.asks(&name("hut"), DoorWord::Open, 3, 1000);
     assert_eq!(doors.hands(1100, 900, |_| Some(far)), []);
-    assert_eq!(doors.hands(2000, 900, |_| Some(near)), [HandDoes::Begins { man: 3 }]);
+    assert_eq!(doors.hands(2000, 900, |_| Some(near)), [begins(&doors)]);
     assert_eq!(doors.hands(2500, 900, |_| Some(near)), []);
     let moves = HandDoes::Moves { man: 3, door: name("hut"), word: DoorWord::Open };
     assert_eq!(doors.hands(2900, 900, |_| Some(near)), [moves]);
@@ -105,7 +110,7 @@ fn a_party_that_asks_for_one_door_has_it_opened_by_one_of_them() {
     for man in [3, 4, 5] {
         doors.asks(&name("hut"), DoorWord::Open, man, 1000);
     }
-    assert_eq!(doors.hands(2000, 900, |_| Some(near)), [HandDoes::Begins { man: 3 }]);
+    assert_eq!(doors.hands(2000, 900, |_| Some(near)), [begins(&doors)]);
     assert_eq!(doors.hands(2900, 900, |_| Some(near)).len(), 1);
 }
 
@@ -117,7 +122,7 @@ fn a_man_whom_the_story_sends_goes_to_the_door_and_is_free_when_the_leaf_has_mov
     doors.sends(&name("hut"), DoorWord::Open, 3, 1000);
     assert_eq!(doors.goes_to(3), Some(near));
     assert_eq!(doors.hands(30_000, 900, |_| Some(far)), [], "he has longer than one who stands at it and asks");
-    assert_eq!(doors.hands(40_000, 900, |_| Some(near)), [HandDoes::Begins { man: 3 }]);
+    assert_eq!(doors.hands(40_000, 900, |_| Some(near)), [begins(&doors)]);
     let done = doors.hands(40_900, 900, |_| Some(near));
     assert!(matches!(done[..], [HandDoes::Moves { man: 3, .. }, HandDoes::IsFree { man: 3 }]));
     assert_eq!(doors.goes_to(3), None);

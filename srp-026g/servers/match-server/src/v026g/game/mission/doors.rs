@@ -66,8 +66,8 @@ impl Errand {
 /// What a man's hand at a door comes to.
 #[derive(Debug, PartialEq)]
 pub(super) enum HandDoes {
-    /// He is at the door and takes the handle: his motion begins.
-    Begins { man: usize },
+    /// He is at the door and takes the handle: his motion begins. `at`: the middle of the shut door, which he faces.
+    Begins { man: usize, at: Position },
     /// The leaf moves now.
     Moves { man: usize, door: Name, word: DoorWord },
     /// One whom the story sent has done at his door, or given it up: he has his own duty again.
@@ -90,6 +90,7 @@ fn row_command(row: DoorRow, word: DoorWord) -> Command {
     let word = match word {
         DoorWord::Open => mission_rule::DoorWord::Open,
         DoorWord::Shut => mission_rule::DoorWord::Shut,
+        DoorWord::ShutAtOnce => mission_rule::DoorWord::ShutAtOnce,
         DoorWord::Lock => mission_rule::DoorWord::Lock,
         DoorWord::Unlock => mission_rule::DoorWord::Unlock,
     };
@@ -102,7 +103,7 @@ fn lay_over(now: &mut DoorNow, word: DoorWord) {
         DoorWord::Open => *now = DoorNow { open: true, locked: false },
         DoorWord::Lock => now.locked = true,
         DoorWord::Unlock => now.locked = false,
-        DoorWord::Shut => {}
+        DoorWord::Shut | DoorWord::ShutAtOnce => {}
     }
 }
 
@@ -177,7 +178,7 @@ impl Doors {
         if word == DoorWord::Open {
             self.told.retain(|(told, _)| told != door);
         }
-        if word != DoorWord::Shut {
+        if !matches!(word, DoorWord::Shut | DoorWord::ShutAtOnce) {
             self.told.push((door.clone(), word));
         }
         Some(row_command(row, word))
@@ -262,7 +263,7 @@ impl Doors {
                 Some(_) => true,
                 None if doors[&hand.door].at.distance(feet) <= AT_THE_HANDLE_M => {
                     hand.moves_at = Some(time.saturating_add(mark_ms));
-                    does.push(HandDoes::Begins { man: hand.man });
+                    does.push(HandDoes::Begins { man: hand.man, at: doors[&hand.door].at });
                     true
                 }
                 None => time.saturating_sub(hand.since) < hand.errand.lasts_ms(),

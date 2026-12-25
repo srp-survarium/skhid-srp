@@ -2008,9 +2008,9 @@ impl Game {
                             game.has_a_duty(people, man, &entry);
                         }
                     }
-                    HandDoes::Begins { man } => {
-                        if let (Some(place), Some((row, lasts))) = (people.men.place_of(man), by_hand.motion) {
-                            game.plays_a_motion(people, place, row, lasts, now);
+                    HandDoes::Begins { man, at } => {
+                        if let Some(place) = people.men.place_of(man) {
+                            game.works_at_a_door(people, place, at, &by_hand, now);
                         }
                     }
                     HandDoes::Moves { man, door, word } => {

@@ -410,6 +410,8 @@ pub struct Offered {
 pub enum DoorWord {
     Open,
     Shut,
+    /// The same inside a short scene, which has one clock: the leaf moves now or stays open, and nothing waits for it.
+    ShutAtOnce,
     Lock,
     Unlock,
 }

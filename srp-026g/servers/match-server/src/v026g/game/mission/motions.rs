@@ -3,6 +3,7 @@
 use std::time::Instant;
 
 use ::mission::Name;
+use ::mission::map::Position;
 use ::mission::story::Gesturing;
 use ::mission::{Spot, Whereabouts};
 use mission_rule::Command;
@@ -11,7 +12,7 @@ use super::commands::named;
 use super::thing::CarriedThing;
 use super::{Game, People};
 use crate::v026g::bots::Faced;
-use crate::v026g::missions::{act_row, gesture_row};
+use crate::v026g::missions::{ByHand, act_row, gesture_row};
 use crate::v026g::missions::unseen::on_map;
 
 impl Game {
@@ -81,6 +82,24 @@ impl Game {
                 game.plays_a_motion(people, place, row, lasts, now);
             }
         });
+    }
+
+    /// The man at `place` takes the handle of a door whose shut middle is `at`. Calm or in a fight, the games play the
+    /// motion of his hands, and his bot stands, faces the door and holds his fire until it is over; a match whose
+    /// motions have no clip for it holds him so for the handle's time.
+    pub(super) fn works_at_a_door(&mut self, people: &mut People, place: usize, at: Position, by_hand: &ByHand, now: Instant) {
+        if !people.has_body(place) {
+            return;
+        }
+        let mut until = self.clock(now);
+        let mut lasts = by_hand.mark;
+        if let Some((row, plays)) = by_hand.motion {
+            until = self.command(people, Command::Job { place: named(place), motion: Some(row) }, now);
+            lasts = plays;
+        }
+        if let Some(walkers) = self.walkers.as_mut() {
+            walkers.bots.works_at_door(place, on_map(at), until.saturating_add(lasts.as_millis() as u32));
+        }
     }
 
     /// Tells the games to play this motion of a man whom they have calm, and his bot that it lasts so long.

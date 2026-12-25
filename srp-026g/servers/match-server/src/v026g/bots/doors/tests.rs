@@ -87,3 +87,18 @@ fn a_door_that_is_shut_in_a_fight_stops_the_lines_through_its_doorway() {
     doors.stand(&world.grid, &[door(false)]);
     assert!(!lines.visible(BEFORE + up, BEHIND + up));
 }
+
+#[test]
+fn a_route_pays_for_a_shut_leaf_only_for_the_one_who_may_open_it() {
+    let world = field_with_a_doorway();
+    let mut doors = Doors::default();
+    doors.stand(&world.grid, &[door(false)]);
+    let tolls = doors.tolls_of(0).expect("he opens it on his way");
+    assert!(doors.tolls_of(1).is_none(), "shut to him, and so costs him nothing");
+    let at = |point| world.grid.locate(point, 1.0).expect("a floor of the field");
+    assert_eq!(tolls.weight(at(BEFORE)), 1.0, "away from the door");
+    let beside = at(Vec3::new(20.0 + world.grid.cell_size() / 2.0, 0.0, 20.0));
+    assert!(tolls.weight(beside) > 1.0, "beyond the leaf");
+    doors.stand(&world.grid, &[door(true)]);
+    assert!(doors.tolls_of(0).is_none(), "an open door costs nothing");
+}
