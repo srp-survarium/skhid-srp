@@ -170,6 +170,7 @@ fn in_task_order(mission: &Mission, order: &Order) -> Option<&'static str> {
         Order::Wreck { .. } => Some("wreck"),
         Order::Carry { .. } => Some("carry"),
         Order::Ambush(_) => Some("ambush"),
+        Order::Hunt(_) => Some("hunt"),
     }
 }
 
@@ -289,7 +290,8 @@ fn in_order(mission: &Mission, order: &Order) -> Option<&'static str> {
         Order::Attack(area) => has_no_floor(mission, area).then_some("attack <an area without a point in it>"),
         Order::Man(_) => Some("man"),
         Order::CallHelp { .. } => Some("call-help"),
-        Order::Wreck { .. } => None,
+        // The checker lets a mission hunt the carrier only of the thing that it carries.
+        Order::Wreck { .. } | Order::Hunt(_) => None,
         Order::Ambush(ambush) => {
             let kill = &mission.ambushes[ambush].kill;
             has_no_floor(mission, kill).then_some("ambush <whose killing area has no point in it>")

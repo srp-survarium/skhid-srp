@@ -208,6 +208,7 @@ pub(crate) fn event(reader: &mut Reader, line: Given) -> Option<Event> {
         }),
         EventKind::Found => Event::Happening(Happening::Found(line.one("found"))),
         EventKind::Sprung => Event::Happening(Happening::Sprung(line.one("sprung"))),
+        EventKind::Spent => Event::Happening(Happening::Spent(line.one("spent"))),
         EventKind::Leave
         | EventKind::Stay
         | EventKind::Shot
@@ -216,7 +217,6 @@ pub(crate) fn event(reader: &mut Reader, line: Given) -> Option<Event> {
         | EventKind::Disarmed
         | EventKind::Opened
         | EventKind::Left
-        | EventKind::Spent
         | EventKind::Thrown => {
             reader.not_yet(line);
             return None;
@@ -396,6 +396,7 @@ fn pressure(reader: &mut Reader, line: Given) -> Option<Deed> {
     };
     let holds: Written = line.one("while");
     let pressure = Pressure {
+        name: line.one("id"),
         keep: line.one("keep"),
         per_player: line.at_most_one("per-player"),
         holds: reader.condition(&holds),
@@ -474,7 +475,8 @@ pub(crate) fn order_among(reader: &mut Reader, line: Given, orders: Vec<Given>) 
                 return None;
             }
         },
-        OrderKind::Hunt | OrderKind::LookForMissing => {
+        OrderKind::Hunt => Order::Hunt(order.one("carrier-of")),
+        OrderKind::LookForMissing => {
             reader.not_yet(*order);
             return None;
         }

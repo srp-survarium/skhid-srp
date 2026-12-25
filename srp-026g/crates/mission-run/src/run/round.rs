@@ -225,6 +225,14 @@ impl<'a> Playing<'a> {
         }
     }
 
+    /// What has happened that the story finds by itself, and the match does not say.
+    pub(super) fn happens_of_itself(&mut self, happening: Happening, at: Duration) {
+        let event = Event::Happening(happening);
+        let turn = self.fire(self.rules_on(&event), Cause::Came, at);
+        self.settle(turn, at);
+        self.remark_on(&event, at);
+    }
+
     fn changes_a_target(&self, happening: &Happening) -> bool {
         matches!(happening, Happening::Damaged(_) | Happening::Mended(_))
     }
@@ -705,6 +713,7 @@ impl<'a> Playing<'a> {
             Happening::Killed(who) => self.world.number(&Reading::Killed(who.clone())) > 0.0,
             Happening::Found(thing) => self.state.found.contains(thing),
             Happening::Sprung(ambush) => self.state.sprung.contains(ambush),
+            Happening::Spent(pressure) => self.state.spent.contains(pressure),
             happening => self.world.is_so(happening),
         }
     }

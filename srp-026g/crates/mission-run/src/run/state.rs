@@ -27,6 +27,8 @@ pub struct State {
     pub(super) found: BTreeSet<Name>,
     /// The ambushes that have been sprung.
     pub(super) sprung: BTreeSet<Name>,
+    /// The pressures whose last man has come.
+    pub(super) spent: BTreeSet<Name>,
     /// None while the mission is played.
     pub end: Option<End>,
     /// The sites whose radio is dead.
@@ -90,6 +92,7 @@ impl State {
             talked: self.talked.clone(),
             found: self.found.clone(),
             sprung: self.sprung.clone(),
+            spent: self.spent.clone(),
             restarts_used: 0,
             remarked: self.remarked.clone(),
             remarks_held: self.remarks_held.clone(),

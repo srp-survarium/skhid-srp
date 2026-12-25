@@ -1,6 +1,7 @@
 //! A mission's people in its match: what a world shows of them, and what the games are told so that they come in.
 
 mod commands;
+mod hunt;
 mod thing;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -18,6 +19,7 @@ use session::v026g::pvb;
 use survarium::v026g::match_msgs::snapshot::Rules;
 
 use commands::{Commanded, named, settled};
+use hunt::Hunting;
 use thing::CarriedThing;
 
 use super::ambush::InAmbush;
@@ -102,6 +104,8 @@ struct Standing {
     calm: Calm,
     /// Which ambushes are sprung, and what their men do.
     ambushes: Ambushes,
+    /// What the men who hunt the thing's carrier are told. None: nobody hunts.
+    hunting: Option<Hunting>,
 }
 
 impl Standing {
@@ -118,6 +122,7 @@ impl Standing {
             reliefs: None,
             calm: Calm::of(mission, match_id),
             ambushes: Ambushes::default(),
+            hunting: None,
         }
     }
 }
@@ -384,6 +389,7 @@ impl People {
                     None => log::info!("The story sends the mission's man {man}: he waits for the director"),
                 }
                 self.standing.orders[man] = Orders::of_the_story(order);
+                self.hunt_anew(order);
                 is_anybody_sent = true;
             }
         }
@@ -553,6 +559,13 @@ impl People {
         // Who is to hold or to attack an area goes into it and has his post there.
         let mut ground = None;
         let sent_to = match self.standing.orders[man].order() {
+            Some(Order::Hunt(_)) => match &self.standing.hunting {
+                Some(hunting) => {
+                    self.standing.stands_at[man] = None;
+                    return Duty::Hunt(hunting.told.clone());
+                }
+                None => self.standing.bodies.goes_to(man),
+            },
             Some(Order::Follow { .. }) => {
                 self.standing.stands_at[man] = None;
                 return Duty::Follow(self.numbers.follow(man, told));
@@ -605,7 +618,7 @@ impl People {
         });
         self.standing.stands_at[man] = match &duty {
             Duty::Post(post) => Some(post.at),
-            Duty::Round(_) | Duty::Follow(_) | Duty::Lead(_) | Duty::Carry(_) | Duty::LieInWait(_) => None,
+            Duty::Round(_) | Duty::Follow(_) | Duty::Lead(_) | Duty::Carry(_) | Duty::LieInWait(_) | Duty::Hunt(_) => None,
         };
         duty
     }
@@ -928,6 +941,7 @@ impl Game {
             for &man in men {
                 people.standing.orders[man] = Orders::of_the_story(order);
             }
+            people.hunt_anew(order);
             game.has_new_duties(people, men);
         });
     }
@@ -1061,7 +1075,7 @@ impl Game {
     }
 
     /// The server's bot that plays this man, who came in at `entry`, does his duty from now on.
-    fn has_a_duty(&mut self, people: &mut People, man: usize, entry: &Name) {
+    pub(super) fn has_a_duty(&mut self, people: &mut People, man: usize, entry: &Name) {
         let duty = people.duty(man, entry);
         if let (Some(walkers), Some(place)) = (self.walkers.as_mut(), people.men.place_of(man)) {
             walkers.bots.give_duty(place, Some(duty));

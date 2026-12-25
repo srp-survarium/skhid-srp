@@ -745,14 +745,14 @@ impl BotState {
     }
 
     /// `duty`, if he keeps it now: a man of a group leaves it for a fight, and for an errand but the one that keeps him at his post. Whoever
-    /// goes with the players fights as he goes.
+    /// goes with the players fights as he goes, and a hunt is itself a fight.
     pub(crate) fn keeps<'a>(&self, duty: Option<&'a Duty>) -> Option<&'a Duty> {
         let keeps_it = self.man().is_none()
             || match self.errand() {
                 None => self.gun() == Gun::Down,
                 Some(errand) => matches!(errand, Errand::StandsTo(_)),
             };
-        duty.filter(|_| keeps_it)
+        duty.filter(|duty| keeps_it || matches!(duty, Duty::Hunt(_)))
     }
 
     /// Whether he has come to the place that he goes to look at.

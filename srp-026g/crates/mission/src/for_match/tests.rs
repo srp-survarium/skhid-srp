@@ -192,7 +192,7 @@ fn a_pressure_keeps_more_men_of_a_harder_level_and_never_brings_more() {
     let Some(Step::Deed(Deed::Wave { timing, count, .. })) = talk.leave.steps.last_mut() else {
         panic!("the talk's wave");
     };
-    let pressure = Pressure { keep: 2, per_player: Some(1.0), holds: Condition::All(Vec::new()), every: None };
+    let pressure = Pressure { name: Name::new("callers").expect("a name"), keep: 2, per_player: Some(1.0), holds: Condition::All(Vec::new()), every: None };
     (*timing, *count) = (Timing::Pressure(pressure), 7);
     let mission = mission.for_match(&level, 2).unwrap();
     let mut kept = Vec::new();

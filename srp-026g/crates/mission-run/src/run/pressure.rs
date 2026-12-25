@@ -4,8 +4,8 @@
 use std::time::Duration;
 
 use mission::condition::Condition;
-use mission::story::Pressure;
-use mission::Span;
+use mission::story::{Happening, Pressure};
+use mission::{Name, Span};
 
 use super::live::Layer;
 use super::remarks::mixed;
@@ -14,6 +14,7 @@ use super::round::Playing;
 /// A pressure that runs, under the number of its wave.
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct Running {
+    name: Name,
     /// Whose rule started it: it ends with that stage, chapter or track.
     pub of: Layer,
     keep: usize,
@@ -30,9 +31,9 @@ impl<'a> Playing<'a> {
     pub(super) fn start_pressure(&mut self, wave: u16, pressure: &Pressure, of: Layer, at: Duration) -> bool {
         let is_new = !self.state.pressures.contains_key(&wave);
         if is_new {
-            let Pressure { keep, per_player: _, holds, every } = pressure;
+            let Pressure { name, keep, per_player: _, holds, every } = pressure;
             let keep = usize::try_from(*keep).unwrap_or(0);
-            let running = Running { of, keep, holds: holds.clone(), every: *every, since: at, next: at };
+            let running = Running { name: name.clone(), of, keep, holds: holds.clone(), every: *every, since: at, next: at };
             self.state.pressures.insert(wave, running);
         }
         is_new
@@ -51,12 +52,21 @@ impl<'a> Playing<'a> {
             if !self.asked().holds(&running.holds) {
                 self.end_pressure(wave);
             } else if men.held == 0 {
-                self.state.pressures.remove(&wave);
+                if let Some(running) = self.state.pressures.remove(&wave) {
+                    self.spend(running.name, now);
+                }
             } else if men.fighting < running.keep && now >= running.next {
                 let next = now.saturating_add(gap(running.every, wave, men.held));
                 self.round.pressed.push(wave);
                 self.state.pressures.get_mut(&wave).expect("it runs").next = next;
             }
+        }
+    }
+
+    /// The pressure of this name has sent its last man, which happens once.
+    fn spend(&mut self, name: Name, now: Duration) {
+        if self.state.spent.insert(name.clone()) {
+            self.happens_of_itself(Happening::Spent(name), now);
         }
     }
 

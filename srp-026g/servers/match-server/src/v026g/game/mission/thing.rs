@@ -123,6 +123,20 @@ impl CarriedThing {
         }
     }
 
+    /// Where it is, `held` giving where a man stands who has it. None: it is not laid yet.
+    pub(super) fn is_at(&self, held: impl FnOnce(usize) -> Option<Vec3>) -> Option<Vec3> {
+        match self.is {
+            ThingAt::Nowhere => None,
+            ThingAt::Ground(at) | ThingAt::Delivered { at, .. } => Some(vec3(at)),
+            ThingAt::Hands(place) => held(place),
+        }
+    }
+
+    /// Where a player who carries it puts it down for good. None: the mission names no place for that.
+    pub(super) fn delivery(&self) -> Option<Vec3> {
+        self.delivery.map(|(_, at)| vec3(at))
+    }
+
     /// What the man at `place` is to do with it, whose order has him take it `to` a point, and at first by the `way` there.
     /// None: there is nothing to go to yet.
     pub(super) fn carry(&self, place: usize, to: Option<Vec3>, way: Vec<Vec3>) -> Option<Carry> {

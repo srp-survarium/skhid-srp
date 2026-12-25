@@ -157,7 +157,8 @@ impl Event {
                 | Happening::Taken { .. }
                 | Happening::Delivered { .. }
                 | Happening::Found(_)
-                | Happening::Sprung(_),
+                | Happening::Sprung(_)
+                | Happening::Spent(_),
             ) => true,
             Event::Entered
             | Event::Timer(_)
@@ -218,6 +219,8 @@ pub enum Happening {
     Found(Name),
     /// The ambush is sprung, which happens once.
     Sprung(Name),
+    /// The last man of this pressure has come. The story knows it itself; the match never says it.
+    Spent(Name),
 }
 
 /// Everything but a [`Deed`] is done by the story itself.
@@ -337,6 +340,8 @@ pub enum Timing {
 /// A fight that goes on while something holds.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Pressure {
+    /// What the author calls it, and `on spent=` waits for.
+    pub name: Name,
     /// So many of its men are in the fight with one player: when fewer are, one more comes.
     pub keep: i64,
     pub per_player: Option<f64>,
@@ -374,6 +379,8 @@ pub enum Order {
     },
     /// Lie in wait at the posts of this ambush, silent, until it is sprung.
     Ambush(Name),
+    /// Go for whoever carries this thing.
+    Hunt(Name),
 }
 
 /// The way to a thing in the steps of the player who was at it first.
@@ -494,6 +501,8 @@ impl Asks for Happening {
             }
             Happening::Tripped(trap) => each(NameKind::Trap, trap),
             Happening::Sprung(ambush) => each(NameKind::Ambush, ambush),
+            // The name of a pressure is like that of a clock: nothing is looked up by it.
+            Happening::Spent(_) => {}
             Happening::Done(played) => played.asks(each),
             Happening::Arrived { who, at } => {
                 each(NameKind::Character, who);
@@ -637,6 +646,7 @@ impl Asks for Order {
             Order::Hold(area) | Order::Attack(area) => each(NameKind::Area, area),
             Order::Man(site) => each(NameKind::Site, site),
             Order::Ambush(ambush) => each(NameKind::Ambush, ambush),
+            Order::Hunt(thing) => each(NameKind::Thing, thing),
             Order::Wreck { target, seconds: _ } => each(NameKind::Target, target),
             Order::Follow { who, listens: _ } => who.asks(each),
             Order::Walk { route, led } => {

@@ -21,6 +21,8 @@ pub(crate) enum Duty {
     Carry(Carry),
     /// He lies in wait at his post (`Sentry`): crouched there, with no shot, and deaf to what goes on.
     LieInWait(Post),
+    /// He goes for whoever carries a thing of the mission (`Intercept`), in a fight too.
+    Hunt(Hunt),
 }
 
 /// What a player has told a man who goes with them.
