@@ -34,11 +34,11 @@ fn a_text_is_broken_at_its_spaces() {
 }
 
 #[test]
-fn finished_tasks_without_room_stand_in_one_row() {
-    let row = |name: &str, side: Option<&str>, done: bool| Row {
+fn only_finished_tasks_of_the_missions_own_stand_in_one_row() {
+    let row = |name: &str, side: Option<&str>, folds: bool| Row {
         name: text(name),
         side: side.map(str::to_owned),
-        done,
+        folds,
     };
     let height = |rows: &[Row]| page(&text("Go"), &text("Go"), rows, &Game).unwrap();
     let alone = height(&[]);
@@ -48,27 +48,25 @@ fn finished_tasks_without_room_stand_in_one_row() {
             .map(|_| row("Go", None, true))
             .collect::<Vec<_>>()
     };
-    let rows = |rows: f64| alone + rows * 34.2;
-    near(height(&done(11)), rows(11.0));
-    near(height(&done(12)), rows(11.0));
-    near(height(&done(40)), rows(11.0));
-    // The last one stands by itself, also if it needs two rows and only a short one would have room.
+    // At the closest a row of one line takes 30.2, and stands 2 into the one before it.
+    let rows = |count: usize| alone + 30.2 * count as f64 - 2.0 * (count - 1) as f64;
+    near(height(&done(1)), rows(1));
+    near(height(&done(2)), rows(1));
+    near(height(&done(40)), rows(1));
+    // Every other one has its own row.
+    let open: Vec<Row> = (0..12).map(|_| row("Go", None, false)).collect();
+    near(height(&open), rows(12));
+    // A long finished one is told in the one row, too.
     let long = "a".repeat(17) + " " + &"a".repeat(18);
     let mut with_a_long_one: Vec<Row> = (0..8).map(|_| row("Go", None, false)).collect();
     with_a_long_one.push(row(&long, None, true));
-    near(height(&with_a_long_one), rows(8.0) + 61.4);
-    // The latest comes first: with a short one before it, it goes into the one row, too.
-    with_a_long_one.insert(8, row("Go", None, true));
-    near(height(&with_a_long_one), rows(9.0));
-    // Open ones all stand there.
-    let open: Vec<Row> = (0..12).map(|_| row("Go", None, false)).collect();
-    near(height(&open), rows(12.0));
+    near(height(&with_a_long_one), rows(9));
     // The word at the right takes room from the name: 33 letters stand in one row without it.
     let name = "a".repeat(16) + " " + &"a".repeat(16);
-    near(height(&[row(&name, None, false)]), rows(1.0));
+    near(height(&[row(&name, None, false)]), rows(1));
     near(
         height(&[row(&name, Some("0 / 3"), false)]),
-        rows(1.0) + 27.2,
+        alone + 57.4,
     );
 }
 
@@ -78,6 +76,7 @@ fn tasks_before_the_present_one_are_done_and_optional_ones_open() {
         id: Name::new(id).unwrap(),
         order,
         optional,
+        counted: false,
         name: text(id),
         texts: Vec::new(),
     };
@@ -92,11 +91,11 @@ fn tasks_before_the_present_one_are_done_and_optional_ones_open() {
         let shown_too = shown_too.iter().map(|id| Name::new(id).unwrap());
         let shown_too: BTreeSet<Name> = shown_too.collect();
         let rows = rows(&tasks, &tasks[present], &shown_too, stashes).into_iter();
-        rows.map(|row| (row.name, row.side.unwrap_or_default(), row.done))
+        rows.map(|row| (row.name, row.side.unwrap_or_default(), row.folds))
             .collect::<Vec<_>>()
     };
     let shown = |present: usize, stashes: usize| listed(present, &[], stashes);
-    let row = |name: &str, side: &str, done: bool| (text(name), side.to_owned(), done);
+    let row = |name: &str, side: &str, folds: bool| (text(name), side.to_owned(), folds);
     let mut expected = vec![
         row("gate", "", true),
         row("bell", "", true),
@@ -158,29 +157,30 @@ fn the_page_of_a_goal_stays_on_its_ground() {
     let long = light(long.trim_end());
     let too_high = |high: u32, rows: usize| {
         vec![format!(
-            "first/stages/crossing.kdl:3: Tab's page of this task becomes {high} high, and its dark ground 488: shorten a name or a text of the task or of the {rows} below it"
+            "first/stages/crossing.kdl:3: Tab's page of this task becomes {high} high, and it holds 492: shorten a name or a text of the task or of the {rows} below it, or have fewer optional and counted tasks, which all keep their rows"
         )]
     };
-    // 314.5 with the text alone, and 61.4 for each task below it.
-    assert_eq!(told(&long, &["one", "two"], ""), [""; 0]);
-    assert_eq!(told(&long, &["one", "two", "three"], ""), too_high(499, 3));
+    // 314.5 with the text alone, 57.4 for each task below it, and 2 less between two.
+    let four = ["one", "two", "three", "four"];
+    assert_eq!(told(&long, &["one", "two", "three"], ""), [""; 0]);
+    assert_eq!(told(&long, &four, ""), too_high(538, 4));
     assert_eq!(
-        told(&light("Fill it."), &["one", "two", "three"], ""),
+        told(&light("Fill it."), &four, ""),
         [""; 0]
     );
     // The highest of its texts counts. A text for a place is one of the place where the task's thing lies.
     let paper = "thing paper document at=\"bridge\" title=\"A letter\" task=light {\npage \"Yes.\"\n}\n";
     let two_texts = long.replace("\ntext", "\ntext \"Fill it.\" at=bridge\ntext");
     assert_eq!(
-        told(&two_texts, &["one", "two", "three"], paper),
-        too_high(499, 3)
+        told(&two_texts, &four, paper),
+        too_high(538, 4)
     );
     // The stashes have a row, too.
     let stash = "thing box stash at=\"bridge\"\n";
     assert_eq!(told(&long, &["one", "two"], stash), [""; 0]);
     assert_eq!(
         told(&long, &["one", "two", "three"], stash),
-        too_high(533, 4)
+        too_high(511, 4)
     );
     let word = "x".repeat(28);
     let wide = told(&task("light", "order=2", &word, "Fill it."), &[], "");
@@ -237,7 +237,7 @@ fn tab_holds_eleven_notes() {
 #[test]
 fn a_task_that_an_earlier_stage_has_shown_can_still_be_open() {
     let long = "Fill it. ".repeat(33);
-    let later: Vec<String> = (3..9).map(|order| format!("more{order}")).collect();
+    let later: Vec<String> = (3..10).map(|order| format!("more{order}")).collect();
     let mut tasks = format!(
         "format 1\n{}",
         task("light", "order=2", "Light the lamps", long.trim_end())
@@ -258,6 +258,6 @@ fn a_task_that_an_earlier_stage_has_shown_can_still_be_open() {
         ("first/mission.kdl", &*head),
         ("first/stages/barn.kdl", barn),
     ];
-    let too_high = "first/stages/barn.kdl:3: Tab's page of this task becomes 520 high, and its dark ground 488: shorten a name or a text of the task or of the 6 below it";
+    let too_high = "first/stages/barn.kdl:3: Tab's page of this task becomes 514 high, and it holds 492: shorten a name or a text of the task or of the 7 below it, or have fewer optional and counted tasks, which all keep their rows";
     assert_eq!(broken_with("", &rules, &files), [too_high]);
 }

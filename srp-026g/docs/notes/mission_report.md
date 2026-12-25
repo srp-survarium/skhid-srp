@@ -64,10 +64,11 @@ under the players' list; the pay stays in the screen's own table. Without a repo
 - The mission's own tasks stand first, in its order; after a thin line the optional ones, in the same order, each
   with the word "optional" at the right; then the stashes. The column has its full height, down to the box under it.
 - A page that fits keeps the screen's own sizes. A longer one is drawn closer: smaller names and labels, rows
-  closer together (eleven rows of usual names fit so). When that is still too long, in this order: the reasons
-  of lost optional tasks go; the mission's own done tasks become one row, the two latest still named where that
-  fits; then "and 3 more". Optional tasks are the last to be left out, after every one of the mission's own, and the
-  task that lost the mission is always there, with its reason.
+  closer together (eleven rows of usual names fit so). When that is still too long, the reasons of lost optional
+  tasks go, if that alone makes it fit. Else every task stays, with its reason, and the list scrolls inside its
+  column (`MissionScroll.as`): whole rows only, the line between the two kinds with them, the heading fixed. The
+  wheel and the lobby's own slim scroll bar turn it. It opens at the top, or so far down that the mission's own
+  task that failed is in sight. No task is told together with another or left out.
 - Stashes are one more row, with how many were found. Under the columns, where the game shows a card's find, a won
   mission has a round slot a stash (`StashBox.as`): a found one closed with a magnifier until a press shows its
   item, which is in the inventory already; one not found dim. "Everything is in your inventory" once all are open.

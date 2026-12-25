@@ -669,7 +669,8 @@ package
          var top:Number = f.y + 2;
          for(var box:DisplayObject = f.parent; box != null && !(box is Stage); box = box.parent)
          {
-            if(getQualifiedClassName(box.parent) == "survarium.controls::MissionScroll") top += box.y;
+            // a row's box, in the list that MissionScroll holds
+            if(box.parent.parent != null && getQualifiedClassName(box.parent.parent) == "survarium.controls::MissionScroll") top += box.y;
          }
          return new Rectangle(left,top,f.textWidth,f.textHeight);
       }
@@ -829,9 +830,11 @@ package
          this.draw("more");
          this.expect("the screen asks for its match's report",asked.length == 1 && asked[0] == 4242);
          this.expectWords("many tasks: every one named, the optional ones after",["MISSION","Dead City","Objectives",
-            "Find the camp","Errand 5","Go through the tunnels","Take the square","optional  3 / 5",
-            "Free the wounded scout","Hold the church"]);
+            "Find the camp","Errand 5","Go through the tunnels"]);
          this.expect("many tasks scroll, from the top",this.scroll() != null && this.bar().position == 0);
+         this.bar().position = this.end();
+         this.expectWords("many tasks: at the end the optional ones and the stashes",["Take the square","optional  3 / 5",
+            "Free the wounded scout","Hold the church","Find the stashes","Time","14:32","Restarts used","1 / 2"]);
          this.expect("the stock parts a mission has no use for are away",!screen.iconsTeam2.visible && !screen.txAlly.visible
             && !screen.treasureItem.visible && screen.totalScore.visible);
          this.draw("won");
