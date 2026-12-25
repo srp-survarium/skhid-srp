@@ -224,13 +224,13 @@ package
 
       private function see(what:String, wanted:String) : void
       {
-         var got:String = this.shown(this.icons.iconControl);
+         var got:String = this.marks(this.icons.iconControl);
          trace("PIN " + (got == wanted ? "ok " + what : "FAIL " + what + ": \"" + got + "\", wanted \"" + wanted + "\""));
          if(got != wanted) _failures.push(what);
       }
 
       // Every pin that shows, from the lowest up: "<x> <y> <its metres>[ <its label>]", "" while none does.
-      private function shown(parent:DisplayObjectContainer) : String
+      private function marks(parent:DisplayObjectContainer) : String
       {
          var found:Array = [];
          for(var i:int = 0; i < parent.numChildren; i++)
@@ -244,7 +244,7 @@ package
                   + (label.length > 0 ? " " + label : ""));
                continue;
             }
-            var within:String = this.shown(child);
+            var within:String = this.marks(child);
             if(within.length > 0) found.push(within);
          }
          return found.join(", ");
