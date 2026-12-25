@@ -10,7 +10,6 @@
 //! - a sound is the bell of a site: in the order of the sites' names, one that several sites have once;
 //! - a motion is one of the mission's shared ones that the game has clips for ([`super::motions`]).
 
-use std::collections::BTreeSet;
 use std::fmt;
 
 use mapdata::Vec3;
@@ -264,6 +263,7 @@ impl fmt::Display for NoLife {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeSet;
     use std::f32::consts::FRAC_PI_2;
 
     use mission::Degrees;
@@ -538,7 +538,7 @@ mod tests {
             let mut halt = mission.shared.motions.gestures.values().next().expect("a gesture").clone();
             halt.clip = Some("man_free_gesture_stand_halt".to_owned());
             mission.shared.motions.gestures = (0..count).map(|n| (name(&format!("g{n}")), halt.clone())).collect();
-            tables_of(&drawn(mission))
+            tables(mission)
         };
         let most = usize::from(MOTIONS);
         let last = MotionRow::new(MOTIONS - 1).expect("a row");
@@ -552,12 +552,12 @@ mod tests {
             (name("barn"), point(1.0, None)),
             (name("island"), point(700.0, None)),
         ]);
-        assert_eq!(tables_of(&drawn(far)), Err(Unfit::TooFar(name("island"))));
+        assert_eq!(tables(far), Err(Unfit::TooFar(name("island"))));
         let numbered =
             |count: usize| on((0..count).map(|n| (name(&format!("p{n}")), point(1.0, None))));
         for count in [0, 1025] {
-            assert_eq!(tables_of(&drawn(numbered(count))), Err(Unfit::Points(count)));
+            assert_eq!(tables(numbered(count)), Err(Unfit::Points(count)));
         }
-        assert!(tables_of(&drawn(numbered(1024))).is_ok());
+        assert!(tables(numbered(1024)).is_ok());
     }
 }
