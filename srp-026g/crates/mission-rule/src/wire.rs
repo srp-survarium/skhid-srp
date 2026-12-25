@@ -12,7 +12,7 @@
 //! | 20 x 8 | each body's place: what the last man who left it alive had left | his pools in 255ths of the most each holds; zero for all: nobody |
 //! | 20 x 9 | each place's player: how often he was helped up in this life (1), the hit that he is to die of (8) | of the hit: 1 there is one, 2 it has a distance, 4 a headshot, 8 the gun's stock, 16 through cover, 32 a ricochet, 64 he had a battery; whose it was, the place and 1, 0 nobody's; his kit; the weapon's category, its dict id (2), the decimetres (2); zero for all: none |
 //! | 1 + 4 + 3 + 4 | whether the players are held (1), since when (4), what they see (3, little-endian), since when (4) | 0 or 1, and zero for the rest if they are free; the bits of a view as in its command |
-//! | 3 | the thing that is carried: what the server commanded of it last (1), the number of its point or its place (2, little-endian) | 0 nothing yet and zero for the rest, 1 nowhere, 2 at a point, 3 in the hands of a place; and 4 the command's turn, 8 it has left those hands |
+//! | 3 | the thing that is carried: what the server commanded of it last (1), the number of its point or its place (2, little-endian) | 0 nothing yet and zero for the rest, 1 nowhere, 2 at a point, 3 in the hands of a place; and 4 the command's turn, 8 it has left those hands or 16 it has been in them |
 //!
 //! Which layout a match's worlds have is said by its options ([`Tables::layout`](crate::Tables::layout)): a
 //! recording outlives the build that made it, and its worlds cannot be split without the size of the state.

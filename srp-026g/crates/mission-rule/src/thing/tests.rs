@@ -104,6 +104,20 @@ fn it_leaves_the_hands_of_whoever_dies_leaves_or_lets_it_go() {
     }
 }
 
+#[test]
+fn a_man_has_taken_it_once_it_was_in_his_hands() {
+    let mut state = after(&[moved(hands(), false)]);
+    state.takes(place(CARRIER + 1));
+    assert!(!state.thing_taken(), "it was not given to him");
+    state.takes(place(CARRIER));
+    assert_eq!(
+        (state.carrier(), state.thing_taken()),
+        (Some(place(CARRIER)), true)
+    );
+    plays(&mut state, moved(hands(), true));
+    assert!(!state.thing_taken(), "a new gift has to be taken anew");
+}
+
 /// A command can come again long after it was sent.
 #[test]
 fn a_thing_that_fell_is_given_to_the_same_man_by_a_new_command_alone() {
@@ -145,7 +159,10 @@ fn a_command_about_the_thing_leaves_nothing_of_the_one_before() {
 fn the_world_holds_all_of_it_and_nothing_else() {
     let mut fell = after(&[moved(hands(), true)]);
     fell.lets_go(place(CARRIER));
+    let mut taken = after(&[moved(hands(), true)]);
+    taken.takes(place(CARRIER));
     let states = [
+        taken,
         after(&[]),
         after(&[moved(ThingTo::Nowhere, true)]),
         after(&[moved(point(0x3FF), true)]),
@@ -165,6 +182,8 @@ fn the_world_holds_all_of_it_and_nothing_else() {
         [2, 0, 4],
         [3, 20, 0],
         [3, 0, 1],
+        [1 + 16, 0, 0],
+        [3 + 8 + 16, 3, 0],
     ] {
         assert_eq!(Thing::decode(bytes), None, "{bytes:?}");
     }

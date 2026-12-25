@@ -9,7 +9,7 @@ use crate::motions::{MotionRow, Playing, Told};
 use crate::sides::Side;
 use crate::squad::Squad;
 use crate::tables::{Character, Point, Tables};
-use crate::thing::Thing;
+use crate::thing::{Hold, Thing};
 use crate::value::{Bits, Code, DATA_BITS, Payload, Value};
 
 /// A mission match's rule in its world.
@@ -423,7 +423,17 @@ impl State {
     /// Whether the thing has left the hands that the server gave it into, and has not been laid or given anew: it is where the
     /// game let it fall.
     pub fn thing_fell(&self) -> bool {
-        self.thing.let_go
+        self.thing.hold == Hold::LetGo
+    }
+
+    /// Whether the thing has been in its carrier's hands: from then on he does not get it back if it is not there.
+    pub fn thing_taken(&self) -> bool {
+        self.thing.hold == Hold::Taken
+    }
+
+    /// The thing is in the hands of whoever lives at `place`.
+    pub fn takes(&mut self, place: Place) {
+        self.thing.taken(place);
     }
 
     /// Whoever lives at `place` has let the thing go, or cannot hold it.

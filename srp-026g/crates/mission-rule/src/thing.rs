@@ -1,5 +1,5 @@
-//! The one thing of a mission that is carried in both hands: where the server has it be, and whether it has left the hands
-//! that it was given into.
+//! The one thing of a mission that is carried in both hands: where the server has it be, and what has become of a gift into
+//! somebody's hands.
 //!
 //! The server lays it out and gives it; how it is held, how it falls and where it comes to lie is the game's own and is in the
 //! world beside this.
@@ -31,26 +31,36 @@ pub struct Moved {
     pub turn: bool,
 }
 
+/// What has become of the last command that gave it into hands. Any other command leaves it at the first.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Hold {
+    /// He has not taken it yet.
+    Given,
+    /// It has been in his hands.
+    Taken,
+    /// It has left those hands, or never got into them: it is not to be given again.
+    LetGo,
+}
+
 /// What the rule keeps of the thing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Thing {
     /// The last command about it. None: there was none, and it is nowhere.
     pub(crate) moved: Option<Moved>,
-    /// It has left the hands that this command gave it into.
-    pub(crate) let_go: bool,
+    pub(crate) hold: Hold,
 }
 
 impl Thing {
     pub(crate) const NOWHERE: Thing = Thing {
         moved: None,
-        let_go: false,
+        hold: Hold::Given,
     };
 
     pub(crate) fn step(&mut self, moved: Moved) {
         if self.moved != Some(moved) {
             *self = Thing {
                 moved: Some(moved),
-                let_go: false,
+                hold: Hold::Given,
             };
         }
     }
@@ -62,13 +72,20 @@ impl Thing {
     /// Whoever lives at `place` does not carry it any more.
     pub(crate) fn leaves(&mut self, place: Place) {
         if self.carrier() == Some(place) {
-            self.let_go = true;
+            self.hold = Hold::LetGo;
+        }
+    }
+
+    /// Whoever lives at `place` has it in his hands.
+    pub(crate) fn taken(&mut self, place: Place) {
+        if self.carrier() == Some(place) {
+            self.hold = Hold::Taken;
         }
     }
 
     pub(crate) fn carrier(self) -> Option<Place> {
         match self.moved?.to {
-            ThingTo::Hands(place) if !self.let_go => Some(place),
+            ThingTo::Hands(place) if self.hold != Hold::LetGo => Some(place),
             ThingTo::Hands(_) | ThingTo::Nowhere | ThingTo::Point(_) => None,
         }
     }
@@ -88,6 +105,7 @@ impl Thing {
     const HELD: u8 = 3;
     const TURN: u8 = 4;
     const LET_GO: u8 = 8;
+    const TAKEN: u8 = 16;
 
     pub(crate) fn encode(self) -> [u8; Thing::BYTES] {
         let Some(Moved { to, turn }) = self.moved else {
@@ -98,8 +116,12 @@ impl Thing {
             ThingTo::Point(point) => (Thing::LIES, point.get()),
             ThingTo::Hands(place) => (Thing::HELD, u16::from(place.get())),
         };
-        let marks =
-            if turn { Thing::TURN } else { 0 } + if self.let_go { Thing::LET_GO } else { 0 };
+        let hold = match self.hold {
+            Hold::Given => 0,
+            Hold::Taken => Thing::TAKEN,
+            Hold::LetGo => Thing::LET_GO,
+        };
+        let marks = if turn { Thing::TURN } else { 0 } + hold;
         let [low, high] = number.to_le_bytes();
         [what + marks, low, high]
     }
@@ -107,8 +129,14 @@ impl Thing {
     /// None for bytes that no thing writes.
     pub(crate) fn decode([what, low, high]: [u8; Thing::BYTES]) -> Option<Thing> {
         let number = u16::from_le_bytes([low, high]);
-        let (turn, let_go) = (what & Thing::TURN != 0, what & Thing::LET_GO != 0);
-        let to = match what & !(Thing::TURN | Thing::LET_GO) {
+        let turn = what & Thing::TURN != 0;
+        let hold = match what & (Thing::TAKEN | Thing::LET_GO) {
+            0 => Hold::Given,
+            Thing::TAKEN => Hold::Taken,
+            Thing::LET_GO => Hold::LetGo,
+            _ => return None,
+        };
+        let to = match what & !(Thing::TURN | Thing::TAKEN | Thing::LET_GO) {
             Thing::NONE => return (what == 0 && number == 0).then_some(Thing::NOWHERE),
             Thing::OUT if number == 0 => ThingTo::Nowhere,
             Thing::LIES => ThingTo::Point(PointRow::new(number)?),
@@ -116,9 +144,9 @@ impl Thing {
             _ => return None,
         };
         let was_held = matches!(to, ThingTo::Hands(_));
-        (was_held || !let_go).then_some(Thing {
+        (was_held || hold == Hold::Given).then_some(Thing {
             moved: Some(Moved { to, turn }),
-            let_go,
+            hold,
         })
     }
 }
