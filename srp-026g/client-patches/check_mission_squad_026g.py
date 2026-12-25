@@ -11,11 +11,15 @@ them, of a hit (0x2D9CB1) that it does. Played for the game are a ray through th
 made whole and that nobody else is badly hurt as one dies. Each step is played twice: by a game that stayed, and by one that has just loaded the world. That
 one is given the players' memory whole; in the game a load reckons a player's eye anew (0x2DB8CC), which is not run here.
 
-1. One who is hit dead has no tick, no input and no time of a next life while he lies. A mate who looks at him
-   with the use key held for 5 s spends one medkit, the fallen player's own first; 1.9 s later he is whole,
-   can be hurt again a second after that, and has his ticks.
-2. The help begins anew after a moment in which the mate let go, looked away, went too far, had a wall
-   before him or was hit; poison does not break it.
+1. One who is hit dead does not die, has no input, none of a living man's health and use and no time of a next
+   life while he lies; his tick goes on, without keys and looking level. A mate who looks at him
+   with the use key held for 5 s spends one medkit, the fallen player's own first; he is whole 3.6 s later if he
+   got up alone, or 6.6 s later if the mate pulled him, turned then as that clip leaves him; he can be hurt again a
+   second after that.
+2. The help begins anew after a moment in which the mate let go, went too far or was hit; poison does not
+   break it, nor a view turned away: the rule turns him. While the bar runs no input of his is taken that keeps
+   the use key down, and while he pulls none; each step of his body is walked to where he kneels, and by the way of
+   the pull. Without level ground where they would stand, the fallen player gets up alone.
 3. After 30 s, and at once if he presses the key that kills one's own player, he gets the tick in which the
    game kills him, and then the time of his next life.
 4. Nobody has died and nobody has killed until then, for the rules, the statistics and patch 165's tables; then all of them
@@ -41,7 +45,8 @@ import check_weapon_stats_026g as stats
 import patch_026g as base
 
 STEP, NEVER = rule.TICK_MS, rule.NEVER
-DOWN, HELP, RISE, SPARED = 30_000, 5_000, 1_900, 1_000
+# Getting up alone takes 3 567 ms and by a mate's hand 6 633 ms: up at the first step past that.
+DOWN, HELP, RISE, PULLED, SPARED = 30_000, 5_000, 3_600, 6_650, 1_000
 # The players: the ones who are no bodies by the match's tables.
 FALLEN, MATE = 0, 3
 # A body of the match's, who shoots.
@@ -50,12 +55,21 @@ BODIES = ((1 << rule.PLACES) - 1 & ~(1 << FALLEN | 1 << MATE)).to_bytes(3, "litt
 MISSION = ((14, rule.LAYOUT + BODIES), *rule.MISSION[1:])
 
 TIME_STATE, IN_PROCESS = respawn.CORE + 0x18FE4, 3
-PLAYER_TICK, SET_INPUT, HIT = (0x2DAA60, 0x2DAA65), (0x2D86E0, 0x2D86E6), (0x2D9CB1, 0x2D9CB7)
+SET_INPUT, HIT = (0x2D86E0, 0x2D86E6), (0x2D9CB1, 0x2D9CB7)
+# set_physics_controller_walk_vector from where the step's target is made to the walk to it.
+WALK = (0x2D90EC, 0x2D90F4)
+# base_player::tick from its entry: the call of the death that is due (push edi before it), or past it.
+PLAYER_TICK, DEATH_CALL, PAST_DEATH = 0x2DAA60, 0x2DAA8C, 0x2DAA8F
+# Past his clips: into the health, use and stamina of a living man, or past them.
+ALIVE_TEST, LIVES_ON, PAST_LIVING = 0x2DAAE0, 0x2DAAE9, 0x2DAB19
+APPLY_ROTATION, PITCH, HELD_ITEM = 0x2D8AD0, 0x48C, 0x128
 RAY_TEST, HEALTH_MADE_WHOLE = 0x75E20, 0x2E5290
 # Of a player: what the patch reads and writes.
 CORE_OF, DAMAGE_MODEL, TIME, ACTIONS, ALIVE, MARK, INSERTED = 0x120, 0x2E0, 0x324, 0x330, 0x33C, 0x33D, 0x33F
 PHYSICS, FEET, LOOK, EYE, UNTIL = 0x350, 0x43C, 0x46C, 0x47C, 0x32C
-USE, GIVE_UP = 1 << 21, 1 << 24
+FORWARD, USE, GIVE_UP = 1, 1 << 21, 1 << 24
+# His simulated transform, whose third row is the way his body faces.
+BODY_TRANSFORM = 0x40C
 # His pocket, a medicine in it and its line in the dictionary, all in his own page.
 SLOTS, SLOT, SLOT_COUNT, MEDICINE, ENTRY = 0x800 + 0x10C, 12, 23, 0xB00, 0xD40
 MEDICINE_TABLE, MEDIKIT, SCIENCE_MEDKIT, BANDAGE = 0xA1C79C, 67, 391, 66
@@ -81,10 +95,11 @@ class Squad(rule.Game):
 
     def __init__(self, exe, *entries):
         super().__init__(exe, *entries)
-        self.wall, self.whole = False, []
+        self.wall, self.ground, self.whole = False, 0.0, []
         self.emu.hook_add(UC_HOOK_CODE, self._ray, begin=RAY_TEST, end=RAY_TEST)
         self.emu.hook_add(UC_HOOK_CODE, self._health, begin=HEALTH_MADE_WHOLE, end=HEALTH_MADE_WHOLE)
-        self.scanned = False
+        self.scanned, self.turned = False, []
+        self.emu.hook_add(UC_HOOK_CODE, self._turn, begin=APPLY_ROTATION, end=APPLY_ROTATION)
         self.word(SCRATCH, SCRATCH_TABLE)
         self.word(SCRATCH_TABLE + 0x4C, SCRATCH_TABLE)
         self.emu.hook_add(UC_HOOK_CODE, self._scan, begin=SCRATCH_TABLE, end=SCRATCH_TABLE)
@@ -97,6 +112,8 @@ class Squad(rule.Game):
                 self.word(self.at(place, at), value)
             self.byte(place, ALIVE, 1)
             self.byte(place, INSERTED, 1)
+        for place in (FALLEN, MATE):
+            self.faces(place, 0.0, 1.0)
         self.place(MATE, FEET, 1.0, 0.0, 0.0)
         self.place(MATE, EYE, 1.0, 1.6, 0.0)
         self.looks(MATE, -1.0, -1.6, 0.0)
@@ -114,6 +131,25 @@ class Squad(rule.Game):
         length = sum(n * n for n in towards) ** 0.5
         self.place(place, LOOK, *(n / length for n in towards))
 
+    def faces(self, place, x, z):
+        """The way his body faces: the third row of his transform."""
+        self.place(place, BODY_TRANSFORM + 0x20, x, 0.0, z)
+
+    def feet(self, place):
+        return struct.unpack("<3f", self.emu.mem_read(self.at(place, FEET), 12))
+
+    def walks(self, place, time, ms=STEP):
+        """A step of his body, ending at `time`, that its clips take nowhere: where the game then walks him, x and z."""
+        self.word(self.at(place, TIME), time)
+        sp, arguments = hide.STACK + 0x7000, hide.STACK + 0x9000
+        x, y, z = self.feet(place)
+        self.emu.mem_write(sp + 0x70, struct.pack("<3f", x, y, z))
+        self.word(arguments + 0xC, ms)
+        self.run(WALK[0], (WALK[1],), sp, {**hide.GAME, UC_X86_REG_EBX: self.at(place, 0), UC_X86_REG_EBP: arguments})
+        assert self.stopped == WALK[1], hex(self.stopped or 0)
+        to_x, _, to_z = struct.unpack("<3f", self.emu.mem_read(sp + 0x70, 12))
+        return round(to_x, 3), round(to_z, 3)
+
     def holds(self, place, actions):
         self.word(self.at(place, ACTIONS), actions)
 
@@ -128,9 +164,13 @@ class Squad(rule.Game):
         return struct.unpack("<H", self.emu.mem_read(self.at(place, MEDICINE + 0x260), 2))[0]
 
     def _ray(self, emu, *_):
+        """The map: level ground at the height `ground`, and with `wall` something in every ray's way."""
         sp = emu.reg_read(UC_X86_REG_ESP)
+        start, along = (struct.unpack("<3f", emu.mem_read(self.read(sp + at), 12)) for at in (8, 12))
+        length, = struct.unpack("<f", emu.mem_read(sp + 16, 4))
+        meets_ground = start[1] >= self.ground >= start[1] + along[1] * length and along[1] < 0
         self.emu.mem_write(self.read(sp + 4), bytes(40))
-        self.word(self.read(sp + 4) + 28, 123 if self.wall else 0)
+        self.word(self.read(sp + 4) + 28, 123 if self.wall or meets_ground else 0)
         self.leave(emu, 32)
 
     def _scan(self, emu, *_):
@@ -147,6 +187,12 @@ class Squad(rule.Game):
         after, _ = self.run(use.SCAN, (respawn.RETURN,), sp, dict(hide.GAME))
         assert self.stopped == respawn.RETURN and after[UC_X86_REG_EAX] == 0
         return self.scanned
+
+    def _turn(self, emu, *_):
+        """apply_rotation: EDI the player, the stack the yaw and pitch to add."""
+        by = struct.unpack("<2f", emu.mem_read(self.read(emu.reg_read(UC_X86_REG_ESP) + 4), 8))
+        self.turned.append((emu.reg_read(UC_X86_REG_EDI), round(by[0], 3), by[1]))
+        self.leave(emu, 4)
 
     def _health(self, emu, *_):
         self.whole.append(emu.reg_read(UC_X86_REG_EDI))
@@ -241,9 +287,20 @@ class Squad(rule.Game):
         return self.stopped == past
 
     def gets_a_tick(self, place, time):
+        """Whether his tick is a living man's, or the one in which the game kills him: a marked player's that goes to
+        his death. One whom the rule holds passes that by."""
+        marked = self.marked(place)
         sp = hide.STACK + 0x8000
         self.emu.mem_write(sp, struct.pack("<2I", respawn.RETURN, time))
-        return self.goes_on(PLAYER_TICK, sp, {UC_X86_REG_ECX: self.at(place, 0)})
+        self.run(PLAYER_TICK, (DEATH_CALL, PAST_DEATH), sp, {**hide.GAME, UC_X86_REG_ECX: self.at(place, 0)})
+        assert self.stopped in (DEATH_CALL, PAST_DEATH), hex(self.stopped or 0)
+        return self.stopped == (DEATH_CALL if marked else PAST_DEATH)
+
+    def lives_on(self, place):
+        """Whether the tick goes on to what a living man's health, use and stamina do."""
+        self.run(ALIVE_TEST, (LIVES_ON, PAST_LIVING), hide.STACK + 0x8000, {**hide.GAME, UC_X86_REG_EBX: self.at(place, 0)})
+        assert self.stopped in (LIVES_ON, PAST_LIVING), hex(self.stopped or 0)
+        return self.stopped == LIVES_ON
 
     def takes_input(self, place, time, actions=0):
         sp = hide.STACK + 0x8000
@@ -330,7 +387,11 @@ def a_help(exe):
     assert both.killed(), "the game kills him before the rule has decided"
     assert both.lies() and not both.do(lambda game: game.takes_input(FALLEN, both.time))
     assert both.do(lambda game: game.gets_a_tick(MATE, both.time) and game.takes_input(MATE, both.time))
+    assert both.do(lambda game: game.lives_on(MATE) and not game.lives_on(FALLEN))
+    both.do(lambda game: (game.holds(FALLEN, USE), game.emu.mem_write(game.at(FALLEN, PITCH), struct.pack("<f", 0.5))))
     both.do(lambda game: game.gets_a_tick(FALLEN, both.time))
+    keys_and_pitch = lambda game: (game.read(game.at(FALLEN, ACTIONS)), game.read(game.at(FALLEN, PITCH)))
+    assert both.do(keys_and_pitch) == (0, 0), "he goes on without keys, looking level"
     assert both.do(lambda game: game.read(game.at(FALLEN, TIME))) == both.time, "his clock stands still"
     both.helps()
     both.for_ms(HELP)
@@ -344,22 +405,43 @@ def a_help(exe):
     model = both.stays.at(FALLEN, 0x900)
     ticks, marked, until = both.do(lambda game: (game.gets_a_tick(FALLEN, both.time), game.marked(FALLEN), game.read(model + UNTIL)))
     assert (ticks, marked, until, both.stays.whole) == (True, False, both.time + SPARED, [model])
+    assert both.do(lambda game: game.lives_on(FALLEN))
     assert both.do(lambda game: game.takes_input(FALLEN, both.time) and game.next_life(FALLEN)) == NEVER
+
+    # The mate at his belly, he having fallen facing along +z: pulled up, and turned as that clip leaves him.
+    both = Both(exe)
+    both.do(lambda game: (game.faces(FALLEN, 0.0, 1.0), game.place(MATE, FEET, -1.0, 0.0, 0.0),
+                          game.place(MATE, EYE, -1.0, 1.6, 0.0), game.looks(MATE, 1.0, -1.6, 0.0)))
+    both.killed()
+    both.helps()
+    both.for_ms(HELP + STEP)
+    assert both.left() == (1, 3)
+    both.helps(False)
+    assert not both.do(lambda game: game.takes_input(MATE, both.time)), "he pulls, and no input of his is taken"
+    both.for_ms(PULLED - STEP)
+    assert both.lies() and not both.stays.turned
+    both.do(lambda game: [game.word(game.at(place, HELD_ITEM), SCRATCH) for place in (FALLEN, MATE)])
+    both.step()
+    turns = [(both.stays.at(FALLEN, 0), 2.688, 0.0), (both.stays.at(MATE, 0), -2.374, 0.0)]
+    assert both.stays.turned == turns, both.stays.turned
+    assert both.do(lambda game: game.takes_input(MATE, both.time))
+    assert both.do(lambda game: game.gets_a_tick(FALLEN, both.time))
 
     both = Both(exe, medkits=((MATE, SCIENCE_MEDKIT, 1),))
     both.killed()
     both.helps()
     both.for_ms(HELP + STEP)
     assert both.left() == (0, 0)
-    print("ok: a player who is hit dead lies with no tick, no input and no time of a next life; 5 s of help take one "
-          "medkit, his own first, else the mate's, and 1.9 s later he is whole, spared for 1 s, and goes on")
+    print("ok: a player who is hit dead lies with no death, no input, no health or use of a living man and no time of a "
+          "next life, without his keys and looking level; 5 s of help take one medkit, his own first, else the mate's; "
+          "alone he is up 3.6 s later, pulled up 6.6 s later and turned, whole, spared for 1 s, and goes on")
 
 
 def what_breaks_a_help(exe):
     def far(game, off=True):
         game.place(MATE, FEET, 1.9 if off else 1.0, 0.0, 0.0)
 
-    def away(game, off=True):
+    def turned_away(game, off=True):
         game.looks(MATE, 1.0 if off else -1.0, -1.6, 0.0)
 
     def wall(game, off=True):
@@ -381,7 +463,7 @@ def what_breaks_a_help(exe):
             game.is_hit(FALLEN, BULLET, 0)
 
     broken = {}
-    for what in (far, away, wall, lets_go, shot, poisoned, he_is_shot):
+    for what in (far, turned_away, wall, lets_go, shot, poisoned, he_is_shot):
         both = Both(exe)
         both.killed()
         both.helps()
@@ -395,10 +477,54 @@ def what_breaks_a_help(exe):
             assert both.left() == (2, 3) and both.lies(), what.__name__
             both.step(2)
             assert both.left() == (1, 3), what.__name__
-    assert broken == {"far": True, "away": True, "wall": True, "lets_go": True, "shot": True, "poisoned": False,
-                      "he_is_shot": False}, broken
-    print("ok: a help begins anew after the mate let go, looked away, went too far, had a wall before him or was hit, "
-          "and goes on through poison")
+    assert broken == {"far": True, "turned_away": False, "wall": False, "lets_go": True, "shot": True,
+                      "poisoned": False, "he_is_shot": False}, broken
+    print("ok: a help begins anew after the mate let go, went too far or was hit, and goes on through poison and a "
+          "view turned away")
+
+
+def the_helper(exe):
+    both = Both(exe)
+    both.do(lambda game: (game.faces(FALLEN, 0.0, 1.0), game.place(MATE, FEET, -1.0, 0.0, 0.0),
+                          game.place(MATE, EYE, -1.0, 1.6, 0.0), game.looks(MATE, 1.0, -1.6, 0.0),
+                          game.word(game.at(MATE, HELD_ITEM), SCRATCH)))
+    both.killed()
+    assert both.do(lambda game: game.walks(MATE, both.time + STEP)) == (-1.0, 0.0), "he is nobody's helper yet"
+    both.helps()
+    both.do(lambda game: game.holds(MATE, USE | FORWARD))
+    both.step()
+    assert not both.do(lambda game: game.takes_input(MATE, both.time, USE))
+    assert both.do(lambda game: game.takes_input(MATE, both.time, FORWARD)), "letting go is heard"
+    assert both.do(lambda game: game.takes_input(MATE, both.time, USE | GIVE_UP))
+    assert both.do(lambda game: game.lives_on(MATE))
+    assert both.do(lambda game: game.read(game.at(MATE, ACTIONS))) == USE, "the keys he had are let go but the help's"
+    # He kneels 0.05 to the fallen one's left and 0.89 ahead of him, a sixteenth of the way at the first step.
+    assert both.do(lambda game: game.walks(MATE, both.time + STEP)) == (-0.941, 0.056)
+    assert both.stays.turned and both.stays.turned[-1][0] == both.stays.at(MATE, 0)
+    both.for_ms(HELP - STEP)
+    assert both.do(lambda game: game.walks(MATE, both.time + STEP)) == (-0.05, 0.89), "he has arrived"
+    both.do(lambda game: game.place(MATE, FEET, -0.05, 0.0, 0.89))
+    both.step()
+    assert both.left() == (1, 3)
+    both.for_ms(1_000)
+    assert both.do(lambda game: game.walks(MATE, both.time + STEP)) != (-0.05, 0.89), "and then by the way of the pull"
+    assert both.do(lambda game: game.lives_on(MATE) and game.read(game.at(MATE, ACTIONS))) == 0
+
+    # The ground where they would stand is a step higher than under him: he gets up alone.
+    both = Both(exe)
+    both.do(lambda game: (game.faces(FALLEN, 0.0, 1.0), game.place(MATE, FEET, -1.0, 0.0, 0.0),
+                          game.place(MATE, EYE, -1.0, 1.6, 0.0), game.looks(MATE, 1.0, -1.6, 0.0)))
+    both.killed()
+    both.helps()
+    both.do(lambda game: setattr(game, "ground", 0.3))
+    both.for_ms(HELP + STEP)
+    assert both.left() == (1, 3)
+    both.helps(False)
+    assert both.do(lambda game: game.takes_input(MATE, both.time)), "no pull"
+    both.for_ms(RISE)
+    assert both.do(lambda game: game.lives_on(FALLEN))
+    print("ok: a helper's input is not taken while the use key stays down, nor while he pulls, his body is walked to "
+          "where he kneels and on by the pull's way, and without level ground the other gets up alone")
 
 
 def who_dies(exe):
@@ -550,6 +676,7 @@ def main():
     exe = bytes(built)
     a_help(exe)
     what_breaks_a_help(exe)
+    the_helper(exe)
     who_dies(exe)
     what_is_counted(exe)
     whose_the_key_is(exe)

@@ -52,7 +52,7 @@ const MATCH_MS: u32 = 2_000;
 /// A promise no world has shown this long after the release is dropped, ms.
 const CONFIRM_MS: u32 = 20_000;
 /// A trap a world keeps is the same one if it is this near, metres.
-const SAME_M: f32 = 0.3;
+pub(super) const SAME_M: f32 = 0.3;
 /// A body of the team with a broken leg this near a trap of the team's that
 /// went off was probably its victim, metres.
 #[cfg(test)]
@@ -495,6 +495,8 @@ pub(super) struct TeamTraps {
     pub(super) field_version: u64,
     /// The armed traps the last world showed, for the bots' notice (`trap_react.rs`); empty while the switch is off.
     pub(super) world_traps: std::sync::Arc<Vec<survarium::v026g::match_msgs::traps::PlacedTrap>>,
+    /// Where traps lie that spare this side, a mission's: its bots have nothing to do about them.
+    pub(super) spares_us: Vec<Vec3>,
     /// Bots that began shooting a trap lately: which, who, when (`trap_react.rs`, the count of double shooters).
     pub(super) shooters: Vec<(super::trap_react::TrapKey, Place, u32)>,
     /// [A292 S1] The lanes of every enemy the side sensed, for the trap habit's score while it reads them

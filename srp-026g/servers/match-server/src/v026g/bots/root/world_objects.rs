@@ -7,9 +7,8 @@ use mapdata::Vec3;
 use survarium::v026g::match_msgs::traps::PlacedTrap;
 use survarium::v026g::match_msgs::traps::TrapState;
 
-use super::super::side::Scope;
+use super::super::side::{Scope, Side};
 use super::super::view::Clock;
-#[cfg(test)]
 use super::super::view::Place;
 use super::super::{Bots, artefact_know, field_source, trap_know, trap_react, traps};
 #[cfg(test)]
@@ -115,18 +114,27 @@ impl Bots {
         }
     }
 
-    /// [G61] The bench's stand-in human at `place` put a trap down that his team is not told of (`SRP_BENCH_HUMAN_TRAPS_KNOWN=off`, the
-    /// live way): he knows it, as a live player knows the trap he laid, so he keeps off it and does not take it for another's
-    /// (`traps::BotState::mine`); his field is built again at once, as a bot's own release makes it at its next think.
-    #[cfg(test)]
-    pub(crate) fn bench_placer_knows_trap(&mut self, place: Place, at: Vec3, released: u32) {
+    /// The bot at `place` alone knows of the trap laid at `at` at `released`: a mission's man who was told of it, or the bench's
+    /// stand-in human who put it down ([G61]). He knows it as a placer knows his own, so he keeps off it and does not take it for
+    /// another's (`traps::BotState::mine`); his field is built again at once, as a bot's own release makes it at its next think.
+    pub(crate) fn man_knows_trap(&mut self, place: Place, at: Vec3, released: u32) {
         let Some(Some(bot)) = self.bots.get_mut(place) else {
             return;
         };
+        if bot.features.traps.mine.standing().any(|trap| trap.at.distance_xz(at) < trap_know::SAME_M) {
+            return;
+        }
         bot.features.traps.mine.promise(place, at, released);
         let tuning = self.sides.tuning_of(bot.scope()).clone();
         if let Some(tactics) = self.tactics.as_ref() {
             traps::take_fields(bot, self.sides.of(bot.scope()), &tactics.world.grid, tuning.traps.ring_m, Some(tuning.traps.keep_off));
+        }
+    }
+
+    /// A trap lies at `at` that spares the bots of `side`: they walk over it, and neither shoot it nor disarm it.
+    pub(crate) fn trap_spares(&mut self, side: Side, at: Vec3) {
+        for (state, _) in self.sides.iter_with_crews_mut().filter(|(state, _)| state.scope.side() == side) {
+            state.features.traps.spares_us.push(at);
         }
     }
 
@@ -163,7 +171,16 @@ impl Bots {
                     state.refresh_traps(&tactics.world.grid, crew.tuning.traps.ring_m, Some(crew.tuning.traps.keep_off));
                 }
             }
-            state.features.traps.world_traps = armed.clone();
+            let spares_us = &state.features.traps.spares_us;
+            let is_spared = |trap: &PlacedTrap| {
+                let lies = Vec3::from_array(trap.position);
+                spares_us.iter().any(|at| at.distance_xz(lies) < trap_know::SAME_M && (at.y - lies.y).abs() < 1.5)
+            };
+            state.features.traps.world_traps = if armed.iter().any(is_spared) {
+                Arc::new(armed.iter().filter(|trap| !is_spared(trap)).copied().collect())
+            } else {
+                armed.clone()
+            };
         }
         // [#2081] Every bot's guard takes a promised trap's real place from the world at once (`traps::guard_discs`).
         let standing: Arc<Vec<Vec3>> = Arc::new(

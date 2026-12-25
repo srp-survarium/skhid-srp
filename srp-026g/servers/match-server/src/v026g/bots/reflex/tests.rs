@@ -70,6 +70,7 @@ fn the_aim_in_counts_from_the_clients_gate_with_the_switch() {
 
 use super::*;
 use survarium::v026g::weapons::Optic;
+use super::super::alert::Mark;
 use super::super::arc;
 use super::super::geom::{step_along, yaw_to};
 use super::super::guns::{AutoClass, Gun, GunAt, GunWorld};
@@ -79,7 +80,7 @@ use super::super::plays::heal::Wish as HealWish;
 use super::super::recoil::{Repeat, hold_of};
 use super::super::signals::LifeSkill;
 use super::super::tuning::{CombatTuning, SenseTuning};
-use super::super::view::{SoundKind, still_eye};
+use super::super::view::{SoundKind, SparedThing, still_eye};
 use super::aim::SIGHTS_CHEST_M;
 use super::cover::{Sought, another_angle, hide_wait_range};
 use super::grenade::{PlaceSource, Throw, grenade_roll_cooldown_ms};
@@ -2705,6 +2706,34 @@ fn the_close_counts_are_added_and_read_as_a_change() {
 /// (clear of it at the decision) has the key let go and the throw given
 /// up; with the re-check off the grenade goes. A throw let go sends the
 /// legs in only once it has gone off (the RGD-5's `ttl_ms`).
+#[test]
+fn a_grenade_is_not_thrown_where_a_thing_of_ones_side_stands() {
+    let me = body(0, 0, Vec3::ZERO, 0.0);
+    let place = Vec3::new(0.0, 0.0, 18.0);
+    let c = CombatTuning::default();
+    let floor = arc::Floor { y: 0.0 };
+    let weigh = |of: u8| {
+        let relay = SparedThing { of: Side::of_byte(of), foot: place, radius_m: 0.4, height_m: 1.15 };
+        let view = MatchView { spared_things: vec![relay], ..view_of(vec![me.clone()]) };
+        let from = ThrowFrom { me: &me, view: &view, error: (0.0, 0.0), c: &c, hold_ms: HOLD_MS, ground: &floor, grenade: *arc::Grenade::bots() };
+        weigh_throw(&from, place, true)
+    };
+    assert_eq!(weigh(0), Err(Refuse::Thing));
+    assert_eq!(weigh(1), Ok(()));
+}
+
+#[test]
+fn a_grenade_goes_at_the_thing_that_he_is_to_destroy() {
+    let me = body(0, 0, Vec3::ZERO, 0.0);
+    let mark = Mark { foot: Vec3::new(0.0, 0.0, 18.0), middle: Vec3::new(0.0, 0.4, 18.0) };
+    let aim = AimTuning { combat: CombatTuning { grenade_roll_ms: 500, ..CombatTuning::default() }, ..AimTuning::default() };
+    let view = view_of(vec![me.clone()]);
+    let mut reflex = Reflex::default();
+    reflex.set_mark(Some(mark));
+    reflex.think_with(&me, &Situation::of(&view), &Memory::default(), 1_000, &aim, 0.5, &mut Rng::new(10));
+    assert_eq!(reflex.grenades.throw.map(|throw| throw.at), Some(mark.foot));
+}
+
 #[test]
 fn a_grenade_is_held_back_from_a_teammate_walking_into_its_blast() {
     let camper_at = Vec3::new(0.0, 0.0, 18.0);

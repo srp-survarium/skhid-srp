@@ -7,6 +7,8 @@
 ;   list <name> <ally | enemy>, ... the players of the Tab list
 ;   tab held | let go            the Tab list
 ;   turn <rows>, pick <n>        the wheel and a number key in a talk
+;   note-turn <rows>, note-pick <n>   the same while Tab shows notes
+;   hit, fired                   the player is hit, or fires
 ;   use held | let go, take      the use key; both at once
 ;   game <text>                  the game's own prompt at the crosshair
 ;   chat open | closed           the player types in the chat
@@ -413,6 +415,34 @@ wait 1500
 < G 3 - -|Board the ferry
 = clock
 
+[a clock that does not run stands grey, and why is read for as long as it does]
+< M|
+< G 2 =75 -|Hold the church|The relay is gone
+= clock 1:15
+= clock-ink B6BDBA
+= goal Hold the church
+= why The relay is gone
+shot clock-stands
+;   the goal's line has its seconds, the reason stays in its place
+wait 9000
+= goal
+= why The relay is gone
+= goal-ground there
+= clock 1:15
+shot clock-stands-alone
+< G 2 75 -|Hold the church
+= why
+= clock-ink FFFFFF
+wait 2500
+= clock 1:13
+< G 2 =73 -|Hold the church|
+= clock 1:13
+= why
+= goal-ground there
+< G 3 - -|Board the ferry
+= clock
+= why
+
 [a talk opens with his words, its list comes whole, the gun steps aside]
 < M|
 < S 20 border n|Miller|You there. Come closer.
@@ -436,45 +466,60 @@ wait 1700
 = talk
 = gun there
 
-[the mark begins where the server says, goes past a closed answer and round the ends; a pick is told once]
+[the mark begins where the server says and goes round the ends; a pick is told once; a list grows after a reply]
 < M|
 ; the game is told whether a talk is open: it gives the talk its keys
 = talking 0
 < T 4 border|Miller
 = talking 0 1
 < S - border 1 1|Miller|Good morning. What brings you here?
-< A 1 y 4|We will repair the wheel.
-< A 2 g 4 *|Who owns the mill?
-< A 3 d 4|What is in the cellar?|He does not know you yet.
-< A 4 w 4|Not now.
+< A 1 y 3|We will repair the wheel.
+< A 2 g 3 *|Who owns the mill?
+< A 3 w 3|Not now.
 = marked Who owns the mill?
-= talk Miller / Settlers / Good morning. What brings you here? / 1 / We will repair the wheel. / 2 / Who owns the mill? / 3 / What is in the cellar? / He does not know you yet. / 4 / Not now. / E / choose / 1-4 / wheel / move
-shot talk-closed
+= talk Miller / Settlers / Good morning. What brings you here? / 1 / We will repair the wheel. / 2 / Who owns the mill? / 3 / Not now. / E / choose / 1-3 / wheel / move
+shot talk-asked
 turn 1
 = marked Not now.
 turn 1
 = marked We will repair the wheel.
 turn -2
 = marked Who owns the mill?
-pick 3
+pick 4
 pick 9
 = marked Who owns the mill?
 = sent L en
+; a question asked already is no pick, by the use key or by its number
 take
-take
+pick 2
+= sent L en
+pick 1
+pick 1
+= marked We will repair the wheel.
+= sent L en, P 4 1
+wait 1100
+pick 3
+= sent L en, P 4 1
+< S - border 1 1|Miller|My father built it.
+< A 1 g 3|Who owns the mill?
+< A 2 w 3 *|What did your father leave in the cellar?
+< A 3 w 3|Not now.
+= marked What did your father leave in the cellar?
+wait 400
+pick 3
+= marked Not now.
+= sent L en, P 4 1, P 4 3
+
+[a question asked already that can be asked again is grey and picked like any other]
+< M|
+< T 4 border|Miller
+< S - border 1 1|Miller|Good morning. What brings you here?
+< A 1 r 2|Who owns the mill?
+< A 2 w 2 *|Not now.
+wait 400
 pick 1
 = marked Who owns the mill?
-= sent L en, P 4 2
-wait 1100
-pick 4
-= sent L en, P 4 2
-< S - border 1 1|Miller|My father built it.
-< A 1 g 2|Who owns the mill?
-< A 2 w 2|Not now.
-wait 400
-pick 2
-= marked Not now.
-= sent L en, P 4 2, P 4 2
+= sent L en, P 4 1
 
 [a key pressed twice does not answer what has come meanwhile]
 < M|
@@ -690,34 +735,38 @@ map 0
 map 2
 = row-at 76 56
 map 1
-= friends 0 0+3
+= friends 0+0 0+0+3
 < W comes 3 you -|Hawk
 = row Hawk is coming. Called by you
-= friends 0 0+3 0
+= friends 0+0 0+0+3 0+0
 < W - - - -|
 = row
 < W waits 4 2 -|Hawk
 < W waits 4 2 -|Hawk
 < W waits 6 2 -|Crow
 < W - - - -|
-= friends 0 0+3 0 0+4 0+6 0
+= friends 0+0 0+0+3 0+0 0+0+4 0+0+6 0+0
 
 [the game is told the named friends' places, and over whom the bars stand; a new panel says none first]
 < M|
-= friends 0
-< F 3,4|
-< F 3,4|
-= friends 0 24
+= friends 0+0
+< F 3,4 -|
+< F 3,4 -|
+= friends 0+0 24+0
 < W waits 3 2 -|Hawk
-= friends 0 24 24+3
+= friends 0+0 24+0 24+0+3
 < W comes 3 2 -|Hawk
-< F -|
-= friends 0 24 24+3 24 0
-refused F 20|
-refused F 3,|
-refused F x|
+< F - -|
+= friends 0+0 24+0 24+0+3 24+0 0+0
+< F - 5|
+= friends 0+0 24+0 24+0+3 24+0 0+0 0+32
+refused F 20 -|
+refused F 3, -|
+refused F x -|
+refused F - 20|
 refused F |
-refused F 3|extra
+refused F 3|
+refused F 3 -|extra
 
 [a friend's row with a teller the list does not name says who waits, a new panel drops it]
 < M|
@@ -788,3 +837,193 @@ mate 1 24000
 = enemy Rook не може встати!
 shot fall-uk
 mate 1 -1
+
+[a vote runs under a talk: who picked what stands beside the answers, a pick can be changed, the winner stays lit]
+refused V o 100 300 0* 3|
+< M|
+list Olen ally, Marta ally, Rook ally
+< T 5 border|Miller
+< S - border 1 1|Miller|Good morning. What brings you here?
+< B 1 1 where|The old mill
+< A 1 y 2 *|Start the mission.
+< A 2 w 2|Back to the questions.
+< V o 200 300 0* 3|
+< V p 1 1,0*|
+< V p 2 2|
+= talk Miller / Settlers / Good morning. What brings you here? / Where / The old mill / 1 / Start the mission. / Marta / Olen / 2 / Back to the questions. / Rook / Most votes win. A tie: you decide. / E / choose / 1-2 / wheel / move
+refused V o 100 0 0* 3|
+refused V p 1 20|
+refused V w 2 3 0* x|
+refused V q 1|
+wait 400
+pick 2
+pick 1
+= sent L en, P 5 2, P 5 1
+shot vote-open
+< V o 100 300 1 2|
+= talk Miller / Settlers / Good morning. What brings you here? / Where / The old mill / 1 / Start the mission. / Marta / Olen / 2 / Back to the questions. / Rook / Marta decides. / E / choose / 1-2 / wheel / move
+< V x 1|
+shot vote-end
+
+[the vote waits for who is not near: after a minute who may has one answer more, apart, which is picked like any other]
+< M|
+list Olen ally, Marta ally, Rook ally
+< T 6 border|Miller
+< S - border 1 1|Miller|Good morning. What brings you here?
+< A 1 y 2 *|Start the mission.
+< A 2 w 2|Back to the questions.
+< V w 2 3 - 2|
+< V p 1 0*|
+= talk Miller / Settlers / Good morning. What brings you here? / 1 / Start the mission. / Olen / 2 / Back to the questions. / Waiting for the others: 2 of 3 here. / E / choose / 1-2 / wheel / move
+< V w 2 3 1 2|
+= talk Miller / Settlers / Good morning. What brings you here? / 1 / Start the mission. / Olen / 2 / Back to the questions. / Waiting for the others: 2 of 3 here. Marta may vote without Rook. / E / choose / 1-2 / wheel / move
+< V w 2 3 0* 2|
+= talk Miller / Settlers / Good morning. What brings you here? / 1 / Start the mission. / Olen / 2 / Back to the questions. / 3 / Vote without Rook / Waiting for the others: 2 of 3 here. / E / choose / 1-3 / wheel / move
+shot vote-owner
+< V w 2 3 * 2|
+= talk Miller / Settlers / Good morning. What brings you here? / 1 / Start the mission. / Olen / 2 / Back to the questions. / 3 / Vote without Rook / Waiting for the others: 2 of 3 here. You may vote without Rook. / E / choose / 1-3 / wheel / move
+turn -1
+= marked Vote without Rook
+wait 400
+take
+= sent L en, P 6 3
+shot vote-without
+< V -|
+= talk Miller / Settlers / Good morning. What brings you here? / 1 / Start the mission. / 2 / Back to the questions. / E / choose / 1-2 / wheel / move
+= marked Back to the questions.
+< T -|
+
+[the squad waits for this player: said in the goal's place for as long as it is so]
+< M|
+< V a @7|
+= goal Your squad is waiting for you
+wait 9000
+= goal Your squad is waiting for you
+shot vote-away
+< V -|
+wait 100
+= goal
+
+[a hold with no word of a scene, the squad's restart, is black alone: nothing of the match shows, no bars]
+< M|
+= match shown
+= bars gone
+scene 0.5
+= match hidden layers-off
+= black 0.5
+= bars gone
+scene off
+= match shown
+
+[a short scene: two bars, the caption in the lower one, not over the match, and the line to skip]
+< M|
+< X 0 1 0|
+= bars gone
+scene 0.4
+= bars there
+= skip Hold E to skip
+< S 9 - v|Radio|Courier, we have your signal. A team is on its way.
+wait 700
+= scene-speaker Radio
+= scene-words Courier, we have your signal. A team is on its way.
+= words
+scene 0
+= black 0
+shot scene-radio
+
+[the use key held for a second tells the wish to skip, once; let go early it tells nothing]
+< M|
+< X 0 3 0|
+scene 0
+use held
+wait 400
+= skip-bar there
+use let go
+= skip-bar gone
+wait 900
+= sent L en
+use held
+wait 1300
+= sent L en, X
+= skip-bar gone
+use let go
+
+[with mates the line counts who wants to skip; who has said so reads the count and holds nothing]
+< M|
+< X 1 3 0|
+scene 0
+= skip Skip: 1 of 3.  Hold E
+shot scene-vote
+use held
+wait 400
+= skip-bar there
+use let go
+= sent L en
+< X 2 3 1|
+= skip Skip: 2 of 3
+use held
+wait 1300
+= sent L en
+use let go
+
+[a key held from before the scene does not count]
+< M|
+use held
+< X 0 1 0|
+scene 0
+wait 1300
+= sent L en
+use let go
+
+[the line goes when there is nothing to skip, the bars stay until the game gives the picture back]
+< M|
+< X 0 1 0|
+scene 0
+< X -|
+= skip
+= bars there
+scene 0.5
+= bars there
+scene off
+= bars gone
+= match shown
+
+[a caption told just before the bars stands in them, and after the scene a caption is the match's again]
+< M|
+< S 9 - n|Hawk|I carried other people's things for nine years.
+< X 0 1 0|
+scene 0
+wait 700
+= scene-words I carried other people's things for nine years.
+= scene-speaker Hawk
+scene off
+< S 9 - n|Hawk|This one is for my own.
+wait 700
+= words This one is for my own.
+
+[an interface the player has hidden stays hidden after a scene]
+< M|
+interface hidden
+scene 0
+= match hidden layers-off
+scene off
+= match hidden
+interface shown
+= match shown
+
+[a match that begins gives the screen back]
+< M|
+< X 0 1 0|
+scene 1
+mode 200
+= match shown
+= bars gone
+= black 0
+
+[a scene's line that is not whole or out of its domain is not taken]
+< M|
+refused X|
+refused X 1 0 0|
+refused X 4 3 0|
+refused X 1 3 2|
+refused X 1 3|

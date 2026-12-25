@@ -151,6 +151,7 @@ impl NotePlayer {
             kit_changes: 0,
             round_starts: 0,
             supplies: None,
+            mission_page: None,
             // No game of before exe patch 165 counted by weapon.
             weapons: Vec::new(),
             held: None,
@@ -557,6 +558,8 @@ impl MatchFacts {
             trusted_by: self.result.trusted_by,
             players,
             paid_as: PaidAs::Normal,
+            story_bonus: 0,
+            stashes_found: 0,
         })
     }
 
@@ -696,6 +699,7 @@ mod tests {
                     kit_changes: 0,
                     round_starts: 0,
                     supplies: None,
+                    mission_page: None,
                     weapons: Vec::new(),
                     held: None,
                     climb: None,
@@ -730,6 +734,8 @@ mod tests {
             kind: session::v026g::match_kind::MatchKind::WithBots(
                 session::v026g::match_kind::BotsFrom::Play,
             ),
+            story_bonus: 0,
+            stashes_found: 0,
         };
         let note: ResultNote = serde_json::from_value(super::super::game::result_note(&result))
             .expect("a result note");

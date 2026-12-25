@@ -4,6 +4,7 @@
 //! his other moves.
 
 use calm_walk::{Doing, Gait, Stride};
+use mission_rule::CalmPace;
 
 use super::super::kin::{Blend, Kinematics, Local};
 use super::MOVE_KEYS;
@@ -12,29 +13,29 @@ use crate::v026g::drive::key;
 /// When he was told to be calm, and when no more: worlds come late, and the ticks after one are played
 /// again as they were.
 #[derive(Clone, Debug, Default)]
-pub(super) struct Told(Vec<(u32, bool)>);
+pub(super) struct Told(Vec<(u32, Option<CalmPace>)>);
 
 impl Told {
-    pub(super) fn tell(&mut self, from: u32, calm: bool) {
+    pub(super) fn tell(&mut self, from: u32, calm: Option<CalmPace>) {
         if self.at(from) != calm {
             self.0.push((from, calm));
         }
     }
 
-    pub(super) fn at(&self, time: u32) -> bool {
-        self.0.iter().rev().find(|(from, _)| *from <= time).is_some_and(|(_, calm)| *calm)
+    pub(super) fn at(&self, time: u32) -> Option<CalmPace> {
+        self.0.iter().rev().find(|(from, _)| *from <= time)?.1
     }
 
     /// What he was told last, for a tick that may not have come yet.
-    pub(super) fn last(&self) -> bool {
-        self.0.last().is_some_and(|(_, calm)| *calm)
+    pub(super) fn last(&self) -> Option<CalmPace> {
+        self.0.last()?.1
     }
 }
 
 /// Whether he is told to be calm, and his walk while he goes by it.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(crate) struct Calm {
-    told: bool,
+    told: Option<CalmPace>,
     walk: Option<Walk>,
 }
 
@@ -56,18 +57,19 @@ fn doing(keys: u32) -> Option<Doing> {
 
 impl Calm {
     /// Whether he is told to be calm, from the next step on.
-    pub(crate) fn tell(&mut self, calm: bool) {
+    pub(crate) fn tell(&mut self, calm: Option<CalmPace>) {
         self.told = calm;
     }
 
-    pub(super) fn is_told(&self) -> bool {
+    pub(super) fn told(&self) -> Option<CalmPace> {
         self.told
     }
 
     /// His velocity in the next step, by `keys` and at `level`, if he goes calmly. `moves`: the blend of
     /// his other moves. He comes from there to the calm walk, and they begin from his calm step.
     pub(crate) fn step(&mut self, keys: u32, level: f32, moves: &mut Blend, kin: &Kinematics) -> Option<Local> {
-        let Some(doing) = doing(keys).filter(|_| self.told) else {
+        let doing = self.told.and_then(|pace| Some(doing(keys)?.at(Some(pace))));
+        let Some(doing) = doing else {
             self.walk = None;
             return None;
         };
@@ -125,7 +127,7 @@ mod tests {
     fn stands(grid: &WalkGrid) -> BodyTrack {
         let mut track = BodyTrack::default();
         track.fixed(fix(FROM, Vec3::new(3.0, 0.0, 5.0), EAST), &Kinematics::default(), Some(grid));
-        track.tell_calm(FROM, true);
+        track.tell_calm(FROM, Some(CalmPace::Walk));
         track
     }
 
@@ -181,11 +183,27 @@ mod tests {
             }
             let speed = |track: &BodyTrack| track.estimate().unwrap().velocity[0];
             assert!((speed(&track) - 1.55).abs() < 0.03, "{}", speed(&track));
-            track.tell_calm(FROM + 61 * TICK_MS, false);
+            track.tell_calm(FROM + 61 * TICK_MS, None);
             for at in 61..=69 {
                 plays(&mut track, &grid, at, key::FORWARD);
             }
             assert!((speed(&track) - 3.71).abs() < 0.03, "{}", speed(&track));
+        }
+    }
+
+    /// Who is told to jog goes as fast as any man at once, and slows down to the calm walk when he is told to walk.
+    #[test]
+    fn he_goes_at_the_pace_that_he_is_told() {
+        for grid in floors() {
+            let mut track = stands(&grid);
+            for (from, until, pace, speed) in [(0, 20, CalmPace::Jog, 3.71), (20, 60, CalmPace::Walk, 1.55), (60, 80, CalmPace::Jog, 3.71)] {
+                track.tell_calm(FROM + from * TICK_MS, Some(pace));
+                for at in from + 1..=until {
+                    plays(&mut track, &grid, at, key::FORWARD);
+                }
+                let is = track.estimate().unwrap().velocity[0];
+                assert!((is - speed).abs() < 0.03, "{pace:?}: {is}");
+            }
         }
     }
 
@@ -195,7 +213,7 @@ mod tests {
             for keys in [key::LEFT, key::BACK, key::FORWARD | key::SPRINT, key::FORWARD | key::CROUCH, key::FORWARD | key::AIM] {
                 let mut calm = stands(&grid);
                 let mut plain = stands(&grid);
-                plain.tell_calm(FROM, false);
+                plain.tell_calm(FROM, None);
                 for at in 1..=20 {
                     assert_eq!(plays(&mut calm, &grid, at, keys).feet, plays(&mut plain, &grid, at, keys).feet, "{keys:#x}, tick {at}");
                 }

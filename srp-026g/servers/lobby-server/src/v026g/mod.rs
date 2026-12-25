@@ -102,6 +102,7 @@ mod away;
 pub mod client_test;
 mod clans;
 mod core;
+mod dead_line;
 mod dispatch;
 mod faces;
 mod gear;
@@ -148,7 +149,7 @@ use udp_transport::PacketLog;
 pub use patch_check::{
     check_min_patch_revision, min_patch_revision_from_env, newest_patch_revision,
 };
-pub use play::{LiveView, MatchHost, MatchPlayer, MatchSetup, MatchTicket, match_profile};
+pub use play::{HeldPlace, LiveView, MatchHost, MatchPlayer, MatchSetup, MatchTicket, match_profile};
 pub use range::range_match;
 
 /// The modes played when `SRP_MATCH_MODES` is unset: all the client has but Catch the Battery and
@@ -496,6 +497,10 @@ pub(crate) enum Notice {
         name: String,
         vs_bots: bool,
     },
+    /// [`Inbox::put_out`].
+    PutOut {
+        account_id: u32,
+    },
 }
 
 /// What the other servers tell the lobby. The lobby's thread takes the
@@ -562,6 +567,11 @@ impl Inbox {
             name: name.to_owned(),
             vs_bots,
         });
+    }
+
+    /// The match server put the player of `account_id` out of a mission for firing on their own side: they are told.
+    pub fn put_out(&self, account_id: u32) {
+        self.notices.locked().push(Notice::PutOut { account_id });
     }
 
     /// Send messages to every client in the lobby now, in order. A client

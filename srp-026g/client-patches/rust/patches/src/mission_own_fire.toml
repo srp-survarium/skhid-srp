@@ -1,0 +1,10 @@
+# Patch 621: what a mission's players do to the men of their own side, counted into its rule
+# (docs/notes/client_patch.md). The logic is mission_own_fire.rs; the rule's state is patch 600's.
+name = "mission_own_fire"
+patch = 621
+
+# shared with patch 165, before it
+[[hook]]
+site = "weapon_stats.hit"
+handler = "on_hit"
+order = 0

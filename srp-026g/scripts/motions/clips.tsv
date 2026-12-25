@@ -2,10 +2,16 @@
 # A row is a place in the list: its place among the rows of the same stance. A recording names clips by it, so a new row
 # goes behind the others, and none is taken out. The left hand is on the weapon or free, where the clip has it; the right one
 # always has the weapon. The content and the match server read this file.
-# stance	clip	length in ms	left hand
+# A free hand may have two times, both or `-`, in ms into the clip: when it leaves the weapon, read of a motion's first
+# clip, and by when it is on it again, read of its last. Each way takes 300 ms. Without them it is off from the start, and
+# a standing man's is back by the time the next clip takes over.
+# stance	clip	length in ms	left hand	leaves	back
 stand	man_free_gesture_stand_halt	2800	free
 stand	man_freegun_gesture_stand_comehere_0	3000	free
 stand	srp_gun_look	5200	weapon
 stand	srp_nod	2200	weapon
 stand	srp_talk_long	6400	free
 stand	srp_talk_short	4200	free
+crouch	srp_fire_in	5333	free	2800	-
+crouch	srp_fire_hold	9733	free
+crouch	srp_fire_out	3100	free	-	800
