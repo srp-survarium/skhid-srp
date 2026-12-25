@@ -18,7 +18,7 @@
 //!   vi_spawn, and the patches' Catch the Battery and Arms Race, which are
 //!   gather rules) each battery (0x313FD0, `victory_item_core::
 //!   register_animations` 0x3018E0: its `user_animations` set, then its
-//!   states); a mission the calm men's set (exe patch 607, right after its
+//!   states); a mission the calm men's two sets (exe patch 607, right after its
 //!   rules); the other rules nothing (0x75AF0);
 //! - then each place in roster order, each kit it has a player for: the guns of
 //!   its slots 7 and 10 (`base_player::register_animations` 0x2D8100 ->
@@ -59,8 +59,8 @@ use super::match_msgs::static_info::{KIT_USABLE, MatchProfile};
 /// The config every battery is (`bot_skills::VICTORY_ITEM`).
 const VICTORY_ITEM: &str = super::bot_skills::VICTORY_ITEM;
 
-/// The `user_animations` set of a mission's calm men (exe patch 607, `calm_walk.md`).
-const CALM_MEN: &str = "gameplay/srp/calm_walk.user_animations";
+/// The `user_animations` sets of a mission's calm men, how they walk and their motions (exe patch 607, `calm_walk.md`).
+const CALM_MEN: [&str; 2] = ["gameplay/srp/calm_walk.user_animations", "gameplay/srp/motions.user_animations"];
 
 /// The kit slots whose guns a kit player registers (inventory +128h, +134h,
 /// 0x2D8106, 0x2D816E).
@@ -291,7 +291,7 @@ impl PairSet {
 }
 
 /// Every pair the data's guns, battery and calm men register, and which each does.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub struct Registry {
     /// Sorted as [`Pair`] orders them: a batch's new pairs are numbered in
     /// the order of their index here.
@@ -299,8 +299,14 @@ pub struct Registry {
     /// Each gun's, by dict id.
     guns: BTreeMap<u16, PairSet>,
     battery: PairSet,
-    /// The calm men's; none in data made before a mission had them.
-    calm: Option<PairSet>,
+    /// The calm men's; the set that is missing in data made before a mission had both.
+    calm: CalmMen,
+}
+
+#[derive(Debug)]
+enum CalmMen {
+    Have(PairSet),
+    Lack(&'static str),
 }
 
 impl Registry {
@@ -323,9 +329,14 @@ impl Registry {
             config(data, VICTORY_ITEM)?.ok_or_else(|| GameDataError(format!("{VICTORY_ITEM}: not in the data")))?;
         let battery =
             battery_pairs(data, &mut sets, &battery).map_err(|why| GameDataError(format!("{VICTORY_ITEM}: {why}")))?;
-        let calm = config(data, CALM_MEN)?
-            .map(|set| set_pairs(&set).map_err(|why| GameDataError(format!("{CALM_MEN}: {why}"))))
-            .transpose()?;
+        let mut calm = Ok(Vec::new());
+        for path in CALM_MEN {
+            match (&mut calm, config(data, path)?) {
+                (Ok(all), Some(set)) => all.extend(set_pairs(&set).map_err(|why| GameDataError(format!("{path}: {why}")))?),
+                (calm @ Ok(_), None) => *calm = Err(path),
+                (Err(_), _) => {}
+            }
+        }
         let guns_pairs = guns.iter().flat_map(|(_, pairs)| pairs);
         let mut pairs: Vec<Pair> = guns_pairs.chain(&battery).chain(calm.iter().flatten()).cloned().collect();
         pairs.sort();
@@ -339,29 +350,35 @@ impl Registry {
         };
         let guns = guns.iter().map(|(dict_id, of)| (*dict_id, set(of))).collect();
         let battery = set(&battery);
-        let calm = calm.as_deref().map(set);
+        let calm = match calm {
+            Ok(pairs) => CalmMen::Have(set(&pairs)),
+            Err(path) => CalmMen::Lack(path),
+        };
         Ok(Self { pairs, guns, battery, calm })
     }
 
     /// The registry, if it can count the pairs of a match on each of `missions`. Without the calm men's every world of
     /// one would be refused, and nobody would know why.
     fn for_missions<'m>(self, missions: impl IntoIterator<Item = &'m MapMode>) -> Result<Self, GameDataError> {
-        match missions.into_iter().next() {
-            Some(map) if self.calm.is_none() => {
-                Err(GameDataError(format!("{CALM_MEN}: not in the data, which has a mission's map ({})", map.id)))
+        match (missions.into_iter().next(), &self.calm) {
+            (Some(map), CalmMen::Lack(path)) => {
+                Err(GameDataError(format!("{path}: not in the data, which has a mission's map ({})", map.id)))
             }
-            _ => Ok(self),
+            (Some(_), CalmMen::Have(_)) | (None, _) => Ok(self),
         }
     }
 
     /// What the rule of a match on `map` registers: a battery rule (gather, vi_spawn, and the patches' rules made of a
-    /// gather rule: their vtable +28h is 0x313FD0) its batteries, a mission the calm men's set, any other nothing.
+    /// gather rule: their vtable +28h is 0x313FD0) its batteries, a mission the calm men's sets, any other nothing.
     fn rule(&self, map: &MapMode) -> Option<&PairSet> {
         match map.mode.rules() {
             RuleMode::Batteries | RuleMode::TimedBatteries | RuleMode::CatchTheBattery | RuleMode::ArmsRace => {
                 (map.victory_items_count > 0).then_some(&self.battery)
             }
-            RuleMode::Mission => self.calm.as_ref(),
+            RuleMode::Mission => match &self.calm {
+                CalmMen::Have(pairs) => Some(pairs),
+                CalmMen::Lack(_) => None,
+            },
             RuleMode::TeamDeathmatch
             | RuleMode::Research
             | RuleMode::FreeForAll
@@ -566,7 +583,7 @@ mod tests {
         assert_eq!(registry.at_load(batteries).clips(), Clips::registered(0));
     }
 
-    /// The calm men's set is the rifles' but for its calm clips, so beside a rifle those are all that is new.
+    /// The calm men's sets are the rifles' but for clips of their own, so beside a rifle those are all that is new.
     #[test]
     fn a_mission_registers_the_calm_mens_clips_with_the_first_kit() {
         let registry = shared();
@@ -581,28 +598,33 @@ mod tests {
         let (mut with, without) = (numbered(mission), numbered(tdm));
         assert!(with.is_sorted());
         with.retain(|pair| !without.contains(pair));
-        let of_calm = |pair: &&Pair| pair.second.contains("/srp_calm/");
-        assert!(!with.is_empty() && with.iter().all(of_calm), "{with:?}");
-        let calm = registry.calm.as_ref().expect("the test data has the set");
+        let of_calm = |pair: &&Pair| ["/srp_calm/", "/srp_motions/"].iter().any(|folder| pair.second.contains(folder));
+        assert!(with.iter().all(of_calm), "{with:?}");
+        for folder in ["/srp_calm/", "/srp_motions/"] {
+            assert!(with.iter().any(|pair| pair.second.contains(folder)), "{folder}: {with:?}");
+        }
+        let CalmMen::Have(calm) = &registry.calm else { panic!("the test data has the sets") };
         assert_eq!(with.len(), calm.iter().map(|pair| &registry.pairs[pair]).filter(of_calm).count());
     }
 
     #[test]
-    fn data_with_a_missions_map_and_no_calm_men_is_refused() {
-        struct Older(&'static GameData);
+    fn data_with_a_missions_map_that_lacks_a_set_of_its_calm_men_is_refused() {
+        struct Older(&'static GameData, &'static str);
         impl GameFiles for Older {
             fn file(&self, path: &str) -> Option<&[u8]> {
-                self.0.file(path).filter(|_| path != CALM_MEN)
+                self.0.file(path).filter(|_| path != self.1)
             }
             fn has_project(&self, project: &str) -> bool {
                 self.0.has_project(project)
             }
         }
-        let data = Older(crate::v026g::game_data::shared());
-        let registry = || Registry::derive(&data, Dictionary::shared()).expect("the other clips read");
-        assert!(registry().for_missions([]).is_ok());
-        let refused = registry().for_missions(maps::missions()).expect_err("a mission's match cannot be counted");
-        assert!(refused.0.starts_with(CALM_MEN), "{refused}");
+        for missing in CALM_MEN {
+            let data = Older(crate::v026g::game_data::shared(), missing);
+            let registry = || Registry::derive(&data, Dictionary::shared()).expect("the other clips read");
+            assert!(registry().for_missions([]).is_ok());
+            let refused = registry().for_missions(maps::missions()).expect_err("a mission's match cannot be counted");
+            assert!(refused.0.starts_with(missing), "{refused}");
+        }
     }
 
     #[test]

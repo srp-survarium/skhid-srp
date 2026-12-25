@@ -7,6 +7,8 @@ package survarium.mission
    {
       // No number of a line has more digits.
       private static const DIGITS:int = 6;
+      // The places of a match.
+      private static const PLACES:int = 20;
 
       public static function tell(line:String, panel:MissionPanel) : Boolean
       {
@@ -26,12 +28,16 @@ package survarium.mission
                return tellGoal(fields,text,panel);
             case "H":
                return tellHint(fields,text,panel);
+            case "K":
+               return tellTask(fields,text,panel);
             case "E":
                return tellEnemy(fields,text,panel);
             case "U":
                return tellPrompt(fields,text,panel);
             case "W":
                return tellFriend(fields,text,panel);
+            case "F":
+               return tellNamed(fields,text,panel);
             case "N":
                return tellTime(fields,panel);
             case "S":
@@ -67,6 +73,24 @@ package survarium.mission
          {
             panel.stopClock();
          }
+         return true;
+      }
+
+      // K <task> <state> <flags> <done> <of>|<its name>|<what it asks>
+      private static function tellTask(fields:Array, text:String, panel:MissionPanel) : Boolean
+      {
+         var numbers:Array = fields.slice(1).map(function(field:String, index:int, all:Array) : Number
+         {
+            return whole(field);
+         });
+         var bar:int = text.indexOf("|");
+         if(numbers.length != 5 || numbers.some(isNotNumber) || !MissionTask.isKnown(numbers[1],numbers[2])
+            || numbers[3] > numbers[4] || bar <= 0 || afterBar(text).indexOf("|") >= 0)
+         {
+            return false;
+         }
+         panel.task(new MissionTask(numbers[0],numbers[1],numbers[2],numbers[3],numbers[4],text.substring(0,bar),
+            afterBar(text)));
          return true;
       }
 
@@ -127,6 +151,27 @@ package survarium.mission
             return false;
          }
          panel.friend(comes,name,by,whole(fields[2]),fields[4] == "call");
+         return true;
+      }
+
+      // F <the named friends' places, by commas, or ->|
+      private static function tellNamed(fields:Array, text:String, panel:MissionPanel) : Boolean
+      {
+         if(fields.length != 2 || text != "")
+         {
+            return false;
+         }
+         var places:uint = 0;
+         for each(var field:String in fields[1] == "-" ? [] : fields[1].split(","))
+         {
+            var place:Number = whole(field);
+            if(!(place < PLACES))
+            {
+               return false;
+            }
+            places |= 1 << place;
+         }
+         panel.namedFriends(places);
          return true;
       }
 

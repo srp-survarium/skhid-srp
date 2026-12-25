@@ -631,18 +631,31 @@ pub fn state_bytes(head: &PlayerState, inventory: &[u8]) -> Vec<u8> {
 /// clockwork's is 204, and a gun's shape does not say which of them it is.
 const FRESH_PRESSURE: u8 = 200;
 
+/// The gun that a player holds, for [`untouched_items`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct InHands {
+    /// Its weapon slot; the next one is its first ammunition's.
+    pub slot: u8,
+    /// The rounds in it.
+    pub magazine: u8,
+    /// The rounds of that ammunition that he carries beside.
+    pub spare: u16,
+}
+
 /// The items of a kit's inventory as a game saves them untouched, for tests
 /// and scripted games (`srp_validate::world::Inventory`): each one's
 /// amount or condition, its owner (`place`, `kit`) and slot, and its body
 /// as cooked: a weapon with no round chambered, a medkit and an oxygen tank
-/// not in use. The gun of the weapon slot `in_hands` is the one its player
-/// holds: idle, with its hands' part, its selector standing (`alive`) or
+/// not in use. The gun `in_hands` is the one its player holds, with these
+/// rounds: idle, with its hands' part, its selector standing (`alive`) or
 /// dead.
-pub fn untouched_items(place: u8, kit: u8, items: &[Item], in_hands: Option<u8>, alive: bool) -> Vec<u8> {
+pub fn untouched_items(place: u8, kit: u8, items: &[Item], in_hands: Option<InHands>, alive: bool) -> Vec<u8> {
     let mut out = Vec::new();
     for item in items {
+        let held = in_hands.filter(|gun| gun.slot == item.slot);
+        let feeds = in_hands.filter(|gun| gun.slot + 1 == item.slot);
         match item.measure {
-            Measure::Amount => out.extend(1u16.to_le_bytes()),
+            Measure::Amount => out.extend(feeds.map_or(1, |gun| gun.spare).to_le_bytes()),
             Measure::Condition => out.extend(1.0f32.to_le_bytes()),
         }
         out.extend([place, kit, item.slot]);
@@ -657,7 +670,7 @@ pub fn untouched_items(place: u8, kit: u8, items: &[Item], in_hands: Option<u8>,
                 // state is 1..2^31-2, never 0), the tick.
                 out.extend(1u32.to_le_bytes());
                 out.extend([0; 4]);
-                out.extend([0, 0, 0, 0]); // load, magazine, fire queue, ammo
+                out.extend([0, held.map_or(0, |gun| gun.magazine), 0, 0]); // load, magazine, fire queue, ammo
                 // Client patch 420's bytes come before the chamber's flag.
                 if let Mechanism::Saved { .. } = gun.mechanism {
                     out.extend([FRESH_PRESSURE, 0, 0]); // no spin, no heat
@@ -665,7 +678,7 @@ pub fn untouched_items(place: u8, kit: u8, items: &[Item], in_hands: Option<u8>,
                 if gun.chamber == Chamber::Saved {
                     out.push(0);
                 }
-                if in_hands != Some(item.slot) {
+                if held.is_none() {
                     continue;
                 }
                 // No ammo switch (a list of two or more saves it), the
@@ -1170,7 +1183,7 @@ mod tests {
         inventory.extend([held, held]);
         inventory.extend([0; 29 + 5]);
         inventory.extend([0xFF, 0, 7, 23]);
-        inventory.extend(untouched_items(1, 0, &items, Some(7), alive));
+        inventory.extend(untouched_items(1, 0, &items, Some(InHands { slot: 7, magazine: 30, spare: 90 }), alive));
         let tail = motion::Tail {
             time_ms: 5_000,
             speed: 0.0,

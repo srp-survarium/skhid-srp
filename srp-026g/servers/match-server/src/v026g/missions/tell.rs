@@ -14,6 +14,8 @@
 mod enemy;
 mod friend;
 mod line;
+mod named;
+pub mod talk;
 #[cfg(test)]
 mod tests;
 mod verdict;
@@ -35,12 +37,13 @@ use super::word::Friend;
 use enemy::News;
 pub use enemy::{Does, Pauses};
 use line::{Heard, Line, Pin, Prompt, Voice};
+use named::named_line;
 pub use verdict::VERDICT_SECONDS;
 use waits::friend_line;
-use words::{filled_in, reading_time};
+pub(super) use words::{filled_in, reading_time};
 
 /// A man who is further away, in metres, is heard by radio.
-const HEARD_WITHIN: f64 = 20.0;
+pub(super) const HEARD_WITHIN: f64 = 20.0;
 
 /// Where the story's people are in the match.
 pub trait Around {
@@ -84,6 +87,8 @@ pub struct Teller {
     ways: BTreeMap<Bark, usize>,
     /// The panels have been told the verdict.
     has_told_the_end: bool,
+    /// The players in a talk: its words are all that they are shown of speech.
+    talking: BTreeSet<usize>,
 }
 
 /// The lines of state that a panel shows, and the language of its player. None: English.
@@ -91,6 +96,8 @@ struct Panel {
     language: Option<Language>,
     goal: String,
     prompt: String,
+    /// The places of the mission's named friends.
+    named: String,
     /// The friend who waits, or comes, by a player's word.
     friend: String,
 }
@@ -126,19 +133,33 @@ impl Teller {
         let goal = goal_line(language, moment);
         let prompt = prompt_line(from, language, moment);
         let friend = friend_line(from, language, moment);
-        // A panel that shows nothing yet has no such row.
+        let named = named_line(moment);
+        // A panel that shows nothing yet has no such row, and knows of no named friend. Who the named friends are
+        // goes first: what follows may be of them.
+        let friends = (named != Line::Named(Vec::new()).to_string()).then(|| named.clone());
         let row = (friend != Line::NoFriend.to_string()).then(|| friend.clone());
-        let lines = [goal.clone(), time_line(moment), prompt.clone()].into_iter().chain(row);
+        let lines = friends.into_iter().chain([goal.clone(), time_line(moment), prompt.clone()]).chain(row);
         let lines = lines.chain(self.hint_line(language, moment));
         let lines = lines.chain(self.caption_line(from, language, moment));
         let panel = Panel {
             language,
             goal,
             prompt,
+            named,
             friend,
         };
         self.panels.insert(from, panel);
         lines.map(|line| Told { to: from, line }).collect()
+    }
+
+    /// Every panel that can be told something, with the language of its player.
+    pub fn readers(&self) -> BTreeMap<usize, Option<Language>> {
+        let panels = self.panels.iter();
+        panels.map(|(place, panel)| (*place, panel.language)).collect()
+    }
+
+    pub fn talks_with(&mut self, places: BTreeSet<usize>) {
+        self.talking = places;
     }
 
     /// The player at this place has left the match. Whoever comes into it has a panel that must say its language first.
@@ -176,6 +197,7 @@ impl Teller {
                         self.to_each(|to, language| self.caption_line(to, language, moment)),
                     );
                 }
+                // The talk itself shows what it has ([`super::scenes`]).
                 Deed::Talk(_)
                 | Deed::Bring { .. }
                 | Deed::Wave { .. }
@@ -209,8 +231,9 @@ impl Teller {
         for (&to, panel) in &mut self.panels {
             let goal = goal_line(panel.language, moment);
             let prompt = prompt_line(to, panel.language, moment);
+            let named = named_line(moment);
             let friend = friend_line(to, panel.language, moment);
-            let state = [(&mut panel.goal, goal), (&mut panel.prompt, prompt), (&mut panel.friend, friend)];
+            let state = [(&mut panel.named, named), (&mut panel.goal, goal), (&mut panel.prompt, prompt), (&mut panel.friend, friend)];
             for (shown, line) in state {
                 if *shown != line {
                     shown.clone_from(&line);
@@ -276,6 +299,9 @@ impl Teller {
         language: Option<Language>,
         moment: Moment,
     ) -> Option<String> {
+        if self.talking.contains(&to) {
+            return None;
+        }
         let hears = |caption: &&Caption| caption.heard_by.as_ref().is_none_or(|heard_by| heard_by.contains(&to));
         let caption = self.caption.as_ref().filter(hears)?;
         let words = filled_in(&caption.line, language, moment);
@@ -298,7 +324,7 @@ fn seconds_left(words: &str, since: Duration, moment: Moment) -> Option<u64> {
 
 /// `L uk`: the panel is there and shows nothing yet, and its player reads Ukrainian. None: the line says no language.
 /// Some(None): English, or a language into which no mission is translated.
-fn said_language(line: &str) -> Option<Option<Language>> {
+pub(super) fn said_language(line: &str) -> Option<Option<Language>> {
     let code = line.strip_prefix("L ")?;
     let is_code = code.len() == 2 && code.bytes().all(|b| b.is_ascii_lowercase());
     is_code.then(|| Language::of(code))

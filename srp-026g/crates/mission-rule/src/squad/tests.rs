@@ -246,3 +246,97 @@ fn a_player_who_is_gone_is_forgotten_and_the_storys_bodies_never_fall() {
     assert_eq!(game.stance(FALLEN), Stance::Stands);
     assert_eq!(game.kill(MATE), Some(Act::Die), "neither the one who left nor the story's body stands by him");
 }
+
+/// What the games show a player is what the step lets him do.
+#[test]
+fn who_is_told_that_he_could_help_can_and_nobody_else() {
+    type Change = fn(&mut Game);
+    let cases: [(&str, Change, Option<Medkit>); 8] = [
+        ("the fallen player has a medkit", |_| {}, Some(Medkit::TheFallens)),
+        ("the helper alone has one", |game| game.player(FALLEN).medkit = false, Some(Medkit::TheHelpers)),
+        ("neither has one", |game| (game.player(FALLEN).medkit, game.player(MATE).medkit) = (false, false), Some(Medkit::Nobodys)),
+        ("too far", |game| game.player(MATE).feet = [REACH_M + 1.1, 0.0, 0.0], None),
+        ("he is hit dead himself", |game| game.player(MATE).hit_dead = true, None),
+        ("the other stands", |game| game.rule.squad.stances[FALLEN] = Stance::Stands, None),
+        ("the other gets up", |game| game.rule.squad.stances[FALLEN] = Stance::Rising { since: 0 }, None),
+        ("he gets up himself", |game| game.rule.squad.stances[MATE] = Stance::Rising { since: 0 }, None),
+    ];
+    for (what, change, told) in cases {
+        let mut game = Game::of(&[FALLEN, MATE, THIRD]);
+        game.kill(FALLEN);
+        change(&mut game);
+        let (lies, helper) = (*game.player(FALLEN), *game.player(MATE));
+        assert_eq!(game.rule.could_help(place(MATE), &helper, place(FALLEN), &lies), told, "{what}");
+        game.player(MATE).uses = Some(place(FALLEN));
+        game.step(FALLEN);
+        let begins = matches!(game.stance(FALLEN), Stance::Down { help: Some(Help { by, .. }), .. } if by == place(MATE));
+        assert_eq!(begins, told.is_some_and(|medkit| medkit != Medkit::Nobodys), "{what}");
+    }
+}
+
+/// What he was hit dead with is his death's as he dies of it, whoever hit him is gone by then, and nobody's if he is helped up.
+#[test]
+fn a_death_is_told_with_its_blow_when_he_dies_and_only_then() {
+    let blow = Blow { by: Some(place(9)), headshot: true, ..Blow::default() };
+    let fallen = |players: &[usize]| {
+        let mut game = Game::of(players);
+        game.rule.hit_dead(place(FALLEN), blow);
+        game.kill(FALLEN);
+        game
+    };
+    let told = |game: &mut Game| {
+        game.now += 50;
+        let actions = game.rule.step_squad(&tables(), game.now, &game.members);
+        (actions.act(place(FALLEN)), actions.blow(place(FALLEN)))
+    };
+    let mut game = fallen(&[FALLEN, MATE]);
+    assert_eq!(told(&mut game), (None, None), "he lies");
+    game.now += DOWN_MS;
+    assert_eq!(told(&mut game), (Some(Act::Die), Some(blow)));
+    assert_eq!(told(&mut game), (None, None), "once");
+
+    let mut game = fallen(&[FALLEN, MATE]);
+    game.helped(MATE, HELP_MS + 100);
+    game.player(FALLEN).hit_dead = false;
+    game.after(RISE_MS, []);
+    assert_eq!((game.stance(FALLEN), game.rule.got_up(place(FALLEN))), (Stance::Stands, 1));
+    game.player(FALLEN).hit_dead = true;
+    game.now += 50;
+    game.rule.gives_up(place(FALLEN));
+    assert_eq!(told(&mut game), (Some(Act::Die), None), "the blow that he was helped up from is not what he dies of");
+
+    let mut game = Game::of(&[FALLEN, MATE]);
+    game.rule.hit_dead(place(FALLEN), blow);
+    assert_eq!((told(&mut game), game.rule), ((None, None), State::EMPTY), "he stands, so nobody hit him dead");
+
+    let mut game = fallen(&[FALLEN, MATE]);
+    game.members[FALLEN] = Member::Absent;
+    told(&mut game);
+    assert_eq!(game.rule, State::EMPTY, "he left as he lay");
+}
+
+/// How far past one who lies at the origin somebody looks who has his eye 1.6 m above the ground, 1.5 m away from him.
+fn looking(look: [f32; 3]) -> Option<f32> {
+    let length = look.iter().map(|n| n * n).sum::<f32>().sqrt();
+    looks_past([0.0, 1.6, -1.5], look.map(|n| n / length), [0.0; 3])
+}
+
+#[test]
+fn a_mate_looks_at_a_fallen_player_from_his_boots_to_his_middle() {
+    for look in [[0.0, -1.6, 1.5], [0.0, -0.6, 1.5], [0.2, -1.0, 1.5]] {
+        assert!(looking(look).is_some_and(|past| past < 0.05), "{look:?}");
+    }
+}
+
+#[test]
+fn a_mate_who_looks_over_him_past_him_or_away_does_not() {
+    for look in [[0.0, 0.0, 1.0], [0.8, -0.6, 1.5], [0.0, 1.0, 1.0], [0.0, -0.6, -1.5], [1.0, 0.0, 0.0]] {
+        assert_eq!(looking(look), None, "{look:?}");
+    }
+}
+
+#[test]
+fn a_mate_who_stands_over_him_looks_down_at_him() {
+    let past = looks_past([0.1, 1.6, 0.0], [0.0, -1.0, 0.0], [0.0; 3]);
+    assert!(past.is_some_and(|past| past < 0.02));
+}

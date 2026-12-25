@@ -8,7 +8,7 @@ use mission::{Name, Seconds, Spot};
 
 use super::super::meadow::{Bell, Play, name};
 use super::super::word::{Friend, FriendWord};
-use super::{Eye, Offer, Player, Press, Seen, Sight, Watch, offered};
+use super::{Eye, Lying, Offer, Player, Press, Seen, Sight, Watch, offered};
 
 /// The bridge stands 5 m east of the tree, and the baker 5 m east of the bridge, if a test says nothing else.
 const TREE: Position = at(0.0, 0.0);
@@ -30,6 +30,7 @@ fn player(x: f64, looks_at: Position) -> Player {
             at: eye,
             ahead: at(east / far, up / far),
         },
+        medkit: false,
         presses: Vec::new(),
     }
 }
@@ -43,8 +44,8 @@ struct Watched {
     word: Option<FriendWord>,
     /// A wall stands across the way so far to the east. The floor is at the height of the points.
     wall: Option<f64>,
-    /// The places of the players who lie, and of those who are dead.
-    down: BTreeSet<usize>,
+    /// Where the players lie, by their places, and the places of those who are dead.
+    down: BTreeMap<usize, Lying>,
     dead: BTreeSet<usize>,
 }
 
@@ -82,7 +83,7 @@ impl Watched {
             baker: BAKER,
             word: None,
             wall: None,
-            down: BTreeSet::new(),
+            down: BTreeMap::new(),
             dead: BTreeSet::new(),
         }
     }
@@ -111,7 +112,7 @@ impl Watched {
 
     /// What the watch tells at this time, when these players live.
     fn look(&mut self, millis: u64, players: &[(usize, Player)]) -> Vec<String> {
-        let Seen { happened, told } = self.with_sight(millis, players, |watch, play, sight| {
+        let Seen { happened, told, .. } = self.with_sight(millis, players, |watch, play, sight| {
             watch.look(sight, &play.run, &play.world)
         });
         let told = told.iter().map(|told| format!("{millis} {} tells {} {:?}", told.by, told.friend, told.word));
@@ -444,13 +445,34 @@ fn what_would_do_nothing_is_not_offered_and_cannot_be_used() {
     assert_eq!(told, ["1400 uses bridge"]);
 }
 
+#[test]
+fn beside_a_fallen_mate_the_key_is_for_him_and_not_for_the_story() {
+    let mut watched = Watched::new();
+    let he = player(4.0, BRIDGE);
+    for (lies, why) in [(at(5.2, 0.0), "he looks at him"), (at(3.2, 0.0), "behind his back"), (at(6.0, 0.0), "too far")] {
+        watched.down = [(1, Lying { feet: lies, medkit: true })].into();
+        let offered: &[&str] = if why == "he looks at him" { &[] } else { &["0 bridge"] };
+        assert_eq!(offers(&mut watched, &[(0, he.clone())]), offered, "{why}");
+    }
+    let near = |medkit| [(1, Lying { feet: at(5.2, 0.0), medkit })].into();
+    watched.down = near(false);
+    assert_eq!(offers(&mut watched, &[(0, he.clone())]), ["0 bridge"], "neither has a medkit, so he cannot help");
+    let with_medkit = Player { medkit: true, ..he.clone() };
+    assert_eq!(offers(&mut watched, &[(0, with_medkit)]), NOTHING, "the helper has one");
+    watched.down = near(true);
+    assert_eq!(watched.uses(1000, &he, &since(950)), NOTHING);
+    watched.down.clear();
+    assert_eq!(watched.uses(1100, &he, &since(950)), NOTHING, "that press was for his mate");
+    assert_eq!(watched.uses(1200, &he, &since(1150)), ["1150 uses bridge"]);
+}
+
 /// What the watch tells of the player at place 0 at each of these looks: `stands`, `lies`, `dead` or `gone`.
 fn fates(looks: &[&str]) -> Vec<String> {
     let mut watched = Watched::new();
     let mut told = Vec::new();
     for (now, look) in (0..).step_by(100).zip(looks) {
-        let places = |is: &str| (*look == is).then_some(0).into_iter().collect();
-        (watched.down, watched.dead) = (places("lies"), places("dead"));
+        watched.down = (*look == "lies").then_some((0, Lying { feet: TREE, medkit: true })).into_iter().collect();
+        watched.dead = (*look == "dead").then_some(0).into_iter().collect();
         let standing = [(0, player(20.0, TREE))];
         told.extend(watched.look(now, if *look == "stands" { &standing } else { &[] }));
     }

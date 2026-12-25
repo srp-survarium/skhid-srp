@@ -32,6 +32,7 @@ use crate::v026g::backfill::{self, Dropped};
 use crate::v026g::bots::maps::Maps;
 use crate::v026g::drive::key;
 use crate::v026g::game::Handover;
+use crate::v026g::missions::meadow::Bell;
 use crate::v026g::missions::{APART, Missions};
 use crate::v026g::registry::{CreateError, JoinError, MatchPlayer};
 use crate::v026g::{MatchEnd, MatchRegistry, MatchSetup, Settings, record, world_check};
@@ -419,8 +420,13 @@ fn run_with_lives(bench: &mut Bench, first_body: u8, ms: u64) {
 
 /// From now on the game of place 0 shows this place's body standing here, or dead.
 fn show(bench: &mut Bench, place: usize, stands: Option<[f32; 3]>) {
+    show_in(bench, 0, place, stands);
+}
+
+/// The same in the game of place `game`: two games that play have to show the same, or neither is believed.
+fn show_in(bench: &mut Bench, game: usize, place: usize, stands: Option<[f32; 3]>) {
     let items = bench.untouched_items(place);
-    let sim = &mut bench.clients[0].sim;
+    let sim = &mut bench.clients[game].sim;
     sim.player_states[place] = Some(PlayerState {
         current_index: 0,
         target_index: 0,
@@ -705,6 +711,79 @@ fn with_two_at_the_lodge() -> (Mission, usize) {
     }
     let first = mission.cast.men().iter().position(|man| man.group.as_str() == "herd").expect("a herdsman");
     (mission, first)
+}
+
+/// Where the door and the fire of [`with_a_relieved_door`] are, east and north: both east of [`walled_map_of`]'s wall.
+const DOOR: (f64, f64) = (3.0, -6.0);
+const FIRE: (f64, f64) = (3.0, -18.0);
+
+/// The lodge of [`with_two_at_the_lodge`] without the patrol and with nobody who sits together, which would make the two mates by itself:
+/// soon after the start the man at the door is relieved by the man from the fire. The number of the door's man among the mission's people.
+fn with_a_relieved_door() -> (Mission, usize) {
+    let (mut mission, first) = with_two_at_the_lodge();
+    mission.cast.groups.get_mut(&name("villagers")).expect("villagers").people.truncate(1);
+    for (point, (east, north)) in [("bridge", DOOR), ("log", FIRE)] {
+        mission.map.points.get_mut(&name(point)).expect("a point").position = Position { x: east, y: 0.0, z: north };
+    }
+    let lodge = mission.map.sites.get_mut(&name("lodge")).expect("a lodge");
+    lodge.gatherings.clear();
+    lodge.reliefs[0].every = Span { low: 35.0, high: 35.0 };
+    (mission, first - 1)
+}
+
+fn is_posted_at(bench: &Bench, man: usize, (east, north): (f64, f64)) -> bool {
+    bench.game().post_of(man).is_some_and(|spot| (spot.x - east).hypot(spot.z - north) < 2.5)
+}
+
+/// The match of [`with_a_relieved_door`] as the man from the fire has set out, the player dead. With it the number of the door's man among
+/// the mission's people, the two men's places, and where the man from the fire is to stand beside the other.
+fn the_fires_man_sets_out() -> (Bench, usize, [u8; 2], Position) {
+    let (mission, first) = with_a_relieved_door();
+    let mut bench = patrol_bench(mission, walled_map_of(missions_map()));
+    let places = [first + 1, first + 2].map(|place| u8::try_from(place).expect("a place"));
+    assert!(bench.until(3_000, |bench| places.iter().all(|place| bench.clients[0].entered().contains(place)) && plays(bench)));
+    show(&mut bench, 0, None);
+    bench.run(3_000);
+    let [at_door, at_fire] = [first, first + 1].map(|man| bench.game().post_of(man).expect("a post"));
+    show_at(&mut bench, places[0], at_door);
+    show_at(&mut bench, places[1], at_fire);
+    assert!(bench.until(60_000, |bench| bench.game().post_of(first + 1) != Some(at_fire)), "nobody sets out to the door");
+    let beside = bench.game().post_of(first + 1).expect("a spot beside him");
+    (bench, first, places, beside)
+}
+
+/// The man from the fire comes to the door, they stand together, and the two have changed posts. Nobody takes it for trouble.
+#[test]
+fn the_door_is_relieved_by_the_man_from_the_fire() {
+    let (mut bench, first, [_, fire], beside) = the_fires_man_sets_out();
+    show_at(&mut bench, fire, beside);
+    let have_changed = |bench: &Bench| is_posted_at(bench, first + 1, DOOR) && is_posted_at(bench, first, FIRE);
+    assert!(bench.until(20_000, have_changed), "the post does not change hands");
+    assert!(calm_and_commands(&bench, fire).0);
+    bench.assert_no_faults();
+}
+
+/// The door's man is killed behind the wall before the other is there, and nobody sees or hears it: the other comes all the same and
+/// gets no answer from him, and the group stands on guard. The post does not change hands.
+#[test]
+fn who_comes_to_relieve_a_dead_man_misses_him_and_takes_no_post_from_him() {
+    use survarium::v026g::match_msgs::snapshot::KillsDeaths;
+    let (mut bench, first, [door, fire], beside) = the_fires_man_sets_out();
+    // Across the wall from the door, and farther from the other than a cry carries.
+    show(&mut bench, door.into(), Some([-3.0, 0.0, -6.0]));
+    bench.run(1_000);
+    show(&mut bench, door.into(), None);
+    // Who has died is what the world's statistics count.
+    let mut records = vec![KillsDeaths { kills: 0, deaths: 0, online: true }; usize::from(fire) + 1];
+    records[usize::from(door)].deaths = 1;
+    bench.clients[0].sim.kd_from = Some((bench.clock(), records));
+    bench.run(1_000);
+    assert!(calm_and_commands(&bench, fire).0, "he knows it before he is there");
+    show_at(&mut bench, fire, beside);
+    assert!(bench.until(20_000, |bench| !calm_and_commands(bench, fire).0), "the group does not learn of it");
+    bench.run(10_000);
+    assert!(is_posted_at(&bench, first, DOOR));
+    bench.assert_no_faults();
 }
 
 /// The player stands on every side of the man at the bridge by turns, 4 m from him.
@@ -1720,6 +1799,91 @@ fn a_panel_far_behind_is_told_anew_instead_of_every_line_it_missed() {
     assert_eq!(lines.iter().filter(|line| line.starts_with("N ")).count(), 2, "its time, at each answer: {lines:?}");
     assert_eq!(lines.last().map(String::as_str), Some("G 1 - -|now"));
     assert_eq!(bench.game().heard_of_panel(0).unwrap(), ["L uk", "L uk"]);
+}
+
+/// A whole talk in a match of two: a question, the brief, back to the questions and the start, while the other player walks
+/// away. The talk goes on for the one who stays, and the story hears of its end.
+#[test]
+fn a_talk_is_held_to_its_start_while_a_mate_walks_away() {
+    let talk = "
+    on-away distance=8 stop-after=1 call=\"Come back.\"
+    greet {
+        say baker \"Ring it for me.\"
+    }
+    topic who \"Who are you?\" {
+        say baker \"The baker.\"
+    }
+    job take \"I will ring it.\" {
+        brief {
+            say baker \"Mind the rope.\"
+            row where \"The old tower\"
+        }
+        start \"Start\" {
+            say baker \"Off you go.\"
+        }
+        back \"Back\"
+    }
+    leave \"Not now.\"";
+    let stage = "
+    on entered {
+        timer greet 10
+    }
+    on timer=greet {
+        talk chat
+    }
+    on done=chat {
+        win
+    }";
+    let bell = Bell { stages: &[("talking", stage)], talk: Some(("chat", talk)), ..Bell::default() };
+    let mut mission = bell.compiled();
+    mission.head.humans = Humans { least: 1, most: 2 };
+    let bridge = mission.map.points[&name("bridge")].position;
+    let stands = |east: f32| Some([bridge.x as f32 + east, bridge.y as f32, bridge.z as f32]);
+    let setup = roster(&mission, 2);
+    let mut bench = bench_of(mission, setup, Settings::default());
+    bench.join(0);
+    bench.join(1);
+    let baker = 2;
+    assert!(bench.until(5_000, |bench| bench.clients[0].entered().contains(&baker) && plays(bench)));
+    bench.clients[0].say_on_panel(0, "L en");
+    bench.clients[1].say_on_panel(0, "L en");
+    bench.run(500);
+    let shown_to_both = |bench: &mut Bench, place: usize, at: Option<[f32; 3]>| {
+        for game in 0..2 {
+            show_in(bench, game, place, at);
+        }
+    };
+    shown_to_both(&mut bench, 0, stands(-1.0));
+    shown_to_both(&mut bench, 1, stands(1.0));
+    shown_to_both(&mut bench, usize::from(baker), stands(0.0));
+    let has = |bench: &Bench, player: usize, line: &str| bench.clients[player].panel_lines().iter().any(|one| one.ends_with(line));
+    // The talk is opened once the baker and the players have been shown: a speaker whom no game shows is heard by nobody.
+    let heard = bench.until(15_000, |bench| has(bench, 0, "|Ring it for me.") && has(bench, 1, "|Ring it for me."));
+    assert!(heard, "{:#?}\n{:#?}", bench.clients[0].panel_lines(), bench.clients[1].panel_lines());
+    let mut number = 0;
+    let mut picks = |bench: &mut Bench, line: &str| {
+        number += 1;
+        bench.clients[0].say_on_panel(number, line);
+        bench.run(500);
+    };
+    picks(&mut bench, "P 1 1");
+    assert!(has(&bench, 0, "|The baker."), "{:?}", bench.clients[0].panel_lines());
+
+    // The mate walks off; whoever stays holds the talk, so it is not cut.
+    shown_to_both(&mut bench, 1, stands(30.0));
+    bench.run(3_000);
+    // The job, back to the questions, and the job again.
+    picks(&mut bench, "P 1 2");
+    assert!(has(&bench, 0, "|Mind the rope.") && has(&bench, 0, "|Start"), "{:?}", bench.clients[0].panel_lines());
+    picks(&mut bench, "P 1 2");
+    picks(&mut bench, "P 1 2");
+    assert_eq!(verdict(&bench), None);
+    assert!(!has(&bench, 0, "T -|") && !has(&bench, 0, "|Come back."), "{:?}", bench.clients[0].panel_lines());
+    picks(&mut bench, "P 1 1");
+    assert!(has(&bench, 0, "|Off you go."), "{:?}", bench.clients[0].panel_lines());
+    assert!(bench.until(10_000, |bench| verdict(bench) == Some(Verdict::Won)));
+    assert!(has(&bench, 0, "T -|") && has(&bench, 1, "T -|"));
+    bench.assert_no_faults();
 }
 
 /// A game may say what it likes on its panel, as often as it likes: ten lines a second are heard.

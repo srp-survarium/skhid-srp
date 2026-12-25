@@ -2,8 +2,8 @@
 
 A man who does not expect anything walks at about 1.5 m/s with his weapon lowered, stops, looks round. The game has no
 such walk. Being calm is a **state of the man**: his weapon stays in his hands, and his body takes its clips from a list
-of its own, as the body of a man who carries a battery does. This note is about the clips and the list. Nothing in the
-game uses them yet.
+of its own, as the body of a man who carries a battery does. The motions that he can be told to play are a second list.
+This note is about the clips and the lists.
 
 | | |
 |---|---|
@@ -48,6 +48,25 @@ his clips, and the match server where it reckons his body.
 How far that takes him in each tick is the crate's too (`calm_walk::Gait`), so that the match server finds him where the
 game has him: within 3 cm over two recorded walks of 5.7 and 9.4 m.
 
+## Motions
+
+A gesture, a pose that he holds, a small act: a clip each, of a list of their own.
+
+| | |
+|---|---|
+| Rows | `scripts/motions/clips.tsv`: stance, clip, length, whether the left hand is on the weapon. The match server reads it too |
+| Clips | pack `motions` (`scripts/motions/make_pack.py`), `animations/single/weapons/srp_motions/player/` |
+| Clip list | `gameplay/srp/motions.user_animations`, a copy of the rifles' with the clips in the first places of its tables (`content-edit/motions-1.json`, by `scripts/motions/make_list.py`) |
+
+- **A new motion is content:** its clip in the pack, its row behind the others of its stance, the list made anew. A stance
+  has 108 places. A match's options name the clips by these places, and so does a recording.
+- **What a clip has to be:** the whole body, from the calm stand and back into it (or into the pose that it leads to), in
+  one piece, the body where it is. He plays it only where he would stand calmly: he comes to a stand first, and a step,
+  his sights, a shot or the alarm end it over 0.3 s.
+- **His left hand** is on the calm hold of his gun, or free where the clip has it. The right one always has the weapon.
+- **When it is over** is the rule's word (`mission_rule::Motion`), by the clip's length in the row, which the pack's maker
+  measures. The next clip is taken 0.4 s before, so the last 0.4 s of a gesture have to be the calm stand already.
+
 ## Where the match server has him
 
 The server reckons every man of its own from his keys, tick by tick, between two worlds of the game. A calm man goes by
@@ -78,7 +97,7 @@ The game's last step puts a man's hands and fingers on the places that his weapo
 - **The left hand** is not. Its place wants a forearm that comes from below and behind; the arm of a man who carries the
   gun across his body comes from above and the side. On an AK-74N the wrist would be folded 72 degrees sideways.
 - So a calm man has **a place of his own for the left hand**, and fingers that close there: one row a kind of gun in
-  `client-patches/rust/patches/src/calm_hold/holds.rs`, exe patch 608. On the AK-74N the hand lies 4 cm nearer to him than
+  `crates/calm-hold`, which exe patch 608 reads. On the AK-74N the hand lies 4 cm nearer to him than
   when he aims, under the wood, the wrist bent 25 degrees.
 - **How a row is made:** from the forearm outwards. The gun stays where the clip has it; hand and forearm are turned about
   the handguard until the wrist is nearly straight, the palm and every finger lie on the gun and in nothing, and the
@@ -86,6 +105,25 @@ The game's last step puts a man's hands and fingers on the places that his weapo
 - **The left elbow** is the clip's, and the clips are the AK-74N's. A row turns it by the few degrees that its own gun
   needs, so that the forearm is as free of the clothes in the game as in the picture that the row was judged by.
 - **A gun without a row,** and one with a grip fitted for that hand, is held at its aiming place.
+- **Fifteen guns have a row:** all that the kits of a mission's men have, for every role and level, but five. The PP-2000
+  and the SR-2M are so short that the forearm goes 3 to 8 cm into the vest and the wrist folds by 36 to 47 degrees; the
+  P90 and the Vector are of the same kind; on the SR-3M a hand before the foregrip looks as if the man forgot the grip,
+  and a fist round a foregrip or a magazine wants a forearm from behind (60 to 120 degrees at the wrist, whichever way
+  it is turned).
+- **Who would carry one of these has another gun of his level** (`outfit.rs`, `in_place_of`), as loud and about as strong.
+  Damage a second at the level's chest armour, close, with reloads in brackets, and how far a warned man hears it (a man
+  who suspects nothing hears a silenced shot to 20 m):
+
+  | Level | For | He has |
+  |---|---|---|
+  | 7 to 10 | PP-2000 4.0 (1.8), SR-2M 4.2 (2.1), 240 m | UMP45 3.6 (1.7), 240 m |
+  | 11 to 15 | SR-3M 4.4 (2.0), Vector 5.3 (2.0), 80 m | AS Val 4.6 (1.7), 80 m |
+  | 11 to 15 | P90 4.0 (1.8), 240 m | AK-12 3.9 (1.9), 240 m |
+
+  A gun that a look names (`gun=`) is never exchanged: it takes the rounds of its role's own gun, or the lobby refuses it.
+- **No man of a mission has a gun without a row.** A test goes through every role's kits (`outfit.rs`), and the lobby asks
+  the same of each mission when it starts, with the game data that it has: it does not start with a mission whose look
+  names such a gun (`gun=`) or could draw one.
 
 ## What is known
 

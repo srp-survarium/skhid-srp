@@ -7231,12 +7231,27 @@ PROVEN in the code, run under Unicorn (`check_mission_squad_026g.py`). Not run i
   for a player who has it (0x2D9BA9). So one who is down keeps his mark, which spares him every other hit, and his tick
   is passed over (`freeze.player_tick`) with his input (`carry.input`), as Freeze Tag holds a frozen player. To die he
   only gets his tick again.
-- **The time of the next life** is the respawn rule's (+138h), given at the kill (`on_event` 0x316AA0) and not at the
-  death. It is taken away as he falls and given anew as he dies, by the same handler. Only the respawn rule hears it
-  again: the kill list and the statistics have had the kill at the hit, whether he is helped up or not.
+- **A death is counted when he dies.** The game books a kill at the hit, in two places: every rule of the match hears of it
+  (`rules_on_event` 0x2D1EA0, called at 0x2D9EF7: the respawn rule 0x316AA0 gives the time of the next life, +138h, and
+  `kd_stats_rule` 0x3237E0 counts the kill and the death that a match's results show), and the statistics are told
+  (`on_player_killed` 0x26DA00, from 0x2DA46C), with patch 165's tables beside them. For a death that the rule puts off both are
+  left out at the hit. What the statistics would have been told (who, in which kit, with what, how and from how far) goes into the
+  rule's state (`mission_rule::Blow`), so a rollback and a game that comes in have it. As he dies of it both are told
+  it, by the same functions; if he is helped up or leaves, or the match ends while he lies, nobody is told, and nobody has died or
+  killed.
+  - The place that killed him may be empty by then. The statistics count by the place's record, which stays. `kd_stats_rule` asks for
+    the killer's player, so of one who has gone it is told as of nobody: the death counts, the kill does not.
+  - The kill feed's line is the hit's, and so stands at the fall; there is none at the death. The feed shows one line a
+    life (patch 281); one who was helped up counts there as having a new one, so each of his falls has its line.
+- **The use key is his first.** While a player looks at a fallen mate whom he could help, the key is for that and for nothing
+  else: the prompt is the help's, and a gun, a grenade, a battery, a crate, a door or a point of the story near him has to
+  wait. Once the mate stands or is dead, or the player looks past him, they have their turn. Who goes before whom is one
+  list (`use_key.rs`): the mate, the story's prompt, the artefact of a round, a live grenade, a teammate's artefact, what the
+  game's own scan takes, a gun, the range's desk. The mate's part of it runs in every game, before the use scan (patch 23) and an
+  artefact's take; the match server asks the same of the crate (`looks_past`, `in_reach`) before it offers a point of the story.
 - **The help.** The use key is a bit of the input (+330h, bit 21) of a player who is free to act. He looks at the one
   who lies if his view (+47Ch along +46Ch, as the use scan goes) passes within 0.5 m of the line from the other's feet to 1 m above
-  them, and nothing of the map is between the two. How near he has to be, and for how long, is the crate's. A hit that took
+  them, and nothing of the map is between the two. How near he has to look and to be, and for how long, is the crate's. A hit that took
   health breaks it (`player.hit_applied`) if it was a blow: a bullet, a melee hit, a trap or a blast.
 - **The medkit** is one of the four that heal, out of the first pocket that has one. It goes as its own key takes it
   (`medkit::action` 0x33D74A..0x33D776: the stack's count, and the inventory told), without the healing.
@@ -7308,27 +7323,28 @@ PROVEN in the code, run under Unicorn (`check_mission_sounds_026g.py`). Not hear
 
 PROVEN in the code, run under Unicorn (`check_calm_clips_026g.py`). Not run in a game.
 
-- **What it is.** Whoever walks calmly takes his body's clips from a list of their own,
-  `gameplay/srp/calm_walk.user_animations`, as the carrier of a battery takes his from the battery's. No item names it,
-  so nothing of the game loads it.
+- **What it is.** Whoever walks calmly takes his body's clips from two lists of their own,
+  `gameplay/srp/calm_walk.user_animations`, how he stands and walks, and `gameplay/srp/motions.user_animations`, the motions
+  that he can be told to play, as the carrier of a battery takes his from the battery's. No item names them, so nothing of
+  the game loads them.
 - **How such a list loads.** It is a resource of a class of its own, 7Ah (`weapon_user_animations_container`), whose cook
   (made at 0x2CEDE0) wants a path and nothing else: it reads the config `resources/<path>` (0x2CEEF0), asks for every clip that it names (0x2CEFF0) and
   makes the list of them (0x2CF370). If the config or a single clip does not come, the query ends with an error and
   there is no list. `user_animations` of a weapon (0x30AE17) and of a battery (0x2FA099) are asked for in the same way.
 - **When.** `pvp_match_core_cook::translate_query` (0x2CC270) asks for the scene, two settings, the mode's rules and a
-  player for each kit in one query. It counts them first (0x2CC385) and makes room for so many. The patch adds one to
-  the count, and one request after the last player's. The callback (0x2CBC60) reads each result by its place and never
-  looks at how many there are, so it does not notice. The match waits for the list as for its rules, in a live match, for
+  player for each kit in one query. It counts them first (0x2CC385) and makes room for so many. The patch adds two to
+  the count, and two requests after the last player's. The callback (0x2CBC60) reads each result by its place and never
+  looks at how many there are, so it does not notice. The match waits for the lists as for its rules, in a live match, for
   one who joins late and in a replay, for all of them make their world here.
 - **The numbers.** A world names a clip by its number in the match's registry. The callback has each rule register its
   animations (its vtable +28h, 0x2CBE19), then each player, and numbers them all in one go, sorted by name (0x2EF280,
-  called at 0x2CBFD7). The patch registers the list between the two, with the function that weapons and batteries use
+  called at 0x2CBFD7). The patch registers the lists between the two, with the function that weapons and batteries use
   (0x3388A0). The match server counts the same pairs (`animation_registry.rs`).
-- **Whose list it is.** The callback looks at the class of its last request, not at the match that is on now: the options
+- **Whose lists they are.** The callback looks at the class of its last two requests, not at the match that is on now: the options
   of another match may have come since the world was asked for.
-- **A game without the list** would number every other clip as a match without it does and take one for another, and the
+- **A game without one of the lists** would number every other clip as a match without it does and take one for another, and the
   server could not tell, for it only knows how many there are. So the game names the file in its log, makes the world
-  without the list and gives the match up (`unplayed_match::give_up`, patch 120): it is back in the lobby once the level is
+  without the lists and gives the match up (`unplayed_match::give_up`, patch 120): it is back in the lobby once the level is
   loaded, before it takes a world of the others. A recording has no match to give up: there the game stops.
 - **Kept** by a reference of the patch's own until the next world is made.
 
@@ -7354,9 +7370,16 @@ PROVEN in the code at the addresses given; which of its effects were seen in a g
   stop's first piece is the walk's. Three fields of the request make them join: the game begins its forward clips with
   their second piece (0x336079), the start needs its first (+3Ch); a standing man's clip has no time group (+4Ch) and
   does not move him (+60h, the node's +64h, asked at 0x3B2D82), the stop needs both.
+- **A motion.** Where the crate would have him stand, he has the clip of the motion that he was told, if any
+  (`mission_rule::motion`), from the list of motions. That list's four tables of 54 lie on end (0x3359DF, 0x337750), so a
+  clip's place counts through them, and a man who stands can have one of the first two: the game's function takes the
+  second as if his sights were up. The request is a standing man's as it is: from the clip's first piece, no time group,
+  his body not moved. The rule is asked what he plays 0.4 s from now, so a clip gives way to the next before it is over.
+  Whether a clip of his tree is a motion is asked of the clips that the match's own motions have, for the other places of
+  the list are the rifles'.
 - **When the pick is asked again.** `tick_animations` picks only when `m_need_to_select_animations` (+33Eh) is set,
   which a new input does. The patch sets it in the man's tick, before his animations (`battery.carrier_tick`), 0.4 s
-  before a clip of a moment ends, and when the rule's word has changed. As patch 109 does, only on the 50 ms grid.
+  before a clip of a moment ends, and when the rule's word has changed, of his calm or of his motion. As patch 109 does, only on the 50 ms grid.
 - **What it leaves alone:** crouching (0x337750), the sprint (0x2DEFA0), jumps, every other way and the look up and down
   (0x335D7B, 0x3362E4). A calm man who turns on the spot turns as any man.
 
@@ -7373,12 +7396,17 @@ PROVEN in the code at the addresses given and under Unicorn (`check_calm_hold_02
 - **What the patch does.** A calm man (`mission_rule::calm`) who plays a calm clip, his weapon at rest and his sights down,
   has his left hand and its fingers sent to the **lobby's** place, by the game's own change of a target (0x392CE0,
   0x390B50); when any of that is over they are sent back to the idle one. No clip of a match asks for the lobby's place, so
-  it is free: it holds the calm hold of his gun (`calm_hold/holds.rs`), on the bone that the idle place hangs on.
+  it is free: it holds the calm hold of his gun (the crate `calm-hold`), on the bone that the idle place hangs on.
+- **A free hand.** Under a motion that says so his left hand goes where the clip has it: the hand's own place, target 5, and
+  no finger set, target 4 (0x393136 passes such a hand over). So it does on a gun without a row and on one with a grip.
+  Then it goes to the calm hold; if he is calm no more, or his gun has none, to the idle place. A reload's clip has a hand
+  there too, and that one is not called back: only while a motion's clip is still in his tree, which it is for the 0.3 s of
+  its way out.
 - **Nothing is kept.** After a rollback the hand is where it was; a game that has loaded a sent world tells it in the man's
   next whole tick. The place is written again in every step of a man whose hand has to do with it.
 - **A clip that says "idle" again.** The clip by which a man holds an AK-74N, AK-74U, AKMN, RPK or Vityaz, and those of the
-  SR-2M, SR-3M and UMP-45, say so each time they begin anew. The hand would twitch. At a hand that is at the calm hold the
-  word is not heard (0x392DE3, 0x390B02); a reload's is.
+  SR-2M, SR-3M and UMP-45, say so each time they begin anew. The hand would twitch. At a hand that is at the calm hold, or free
+  under a motion, the word is not heard (0x392DE3, 0x390B02); a reload's is.
 - **The left elbow** (`calm_hold/arm.rs`). The hand solver leaves it in the plane where the clip has it (0x3931A0), and the
   calm clips are made with an AK-74N. On a gun whose hold is nearer to him the forearm would go into his vest. So a row
   has a turn of the elbow about the line from shoulder to hand. It is made after `process_hands_ik`'s call of the solver

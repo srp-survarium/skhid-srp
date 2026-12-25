@@ -3442,10 +3442,30 @@ package
             itemData = new ItemData();
             itemData.dictId = dropItem.dict_id;
          }
+         // a mission's found stash, not a card's item
+         if(this.victory_screen.mission.stash(itemData))
+         {
+            return;
+         }
          this.victory_screen.setDropItem(itemData);
          this.victory_screen.getData().treasureItem = itemData;
       }
       
+      // A mission's report, which the game gives when the results screen asks for it (exe patch 615,
+      // MissionResults): the head, then a call for each task, every value as text.
+      public function srp_mission_report(title:String, map:String, difficulty:String, lost:String, lostWords:String,
+         seconds:String, restartsUsed:String, restartsAllowed:String, stashesFound:String, stashesTotal:String) : void
+      {
+         this.victory_screen.mission.head([title,map,difficulty,lost,lostWords,seconds,restartsUsed,restartsAllowed,
+            stashesFound,stashesTotal]);
+      }
+
+      public function srp_mission_task(state:String, flags:String, counted:String, of:String, title:String, why:String,
+         whyWords:String) : void
+      {
+         this.victory_screen.mission.task([state,flags,counted,of,title,why,whyWords]);
+      }
+
       public function fill_victory_screen(value:Object) : void
       {
          trace("fill_victory_screen::data",value);

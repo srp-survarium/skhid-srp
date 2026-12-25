@@ -144,8 +144,8 @@ class Run:
         self.hidden = 0
         for stub in (SHOW_MOVIE, HIDE_MOVIE, INVOKE, SHOW_CURSOR):
             emu.hook_add(UC_HOOK_CODE, self.stub, begin=stub, end=stub)
-        self.stops = ()
-        emu.hook_add(UC_HOOK_CODE, self.stop)
+        self.hooked, self.stops, self.begins = set(), (), None
+        self.emu_start, emu.emu_start = emu.emu_start, self.starts
         # the binder: a binding {description, key, second key} per action id, the bound ones' keys made
         # up; the rows the exe's binder construction reads (0x20755B `mov eax,table`, 0x20756C `cmp
         # eax,end`: the game's 0xA74AF0, patch 149's moved `actions` in the build)
@@ -191,17 +191,38 @@ class Run:
         emu.reg_write(UC_X86_REG_ESP, sp + 4 + pops)
         emu.reg_write(UC_X86_REG_EIP, self.read(sp))
 
+    @property
+    def stops(self):
+        """The addresses at which a run stops. One that begins at such an address stops when it is there again."""
+        return self._stops
+
+    @stops.setter
+    def stops(self, stops):
+        # a hook an address: one for every instruction takes most of a check's time
+        self._stops = stops
+        if new := set(stops) - self.hooked:
+            for at in new:
+                self.emu.hook_add(UC_HOOK_CODE, self.stop, begin=at, end=at)
+            self.hooked |= new
+            self.emu.ctl_flush_tb()          # code that has run already has no hook in it
+
+    def starts(self, begin, *args, **more):
+        self.begins = begin
+        self.emu_start(begin, *args, **more)
+
     def stop(self, emu, address, size, _):
-        if address in self.stops and self.started:
+        if address not in self.stops:
+            return
+        begins, self.begins = address == self.begins, None
+        if not begins:
             self.stopped = address
             emu.emu_stop()
-        self.started = True
 
     def run(self, start, stops, sp, regs):
         for reg, value in regs.items():
             self.emu.reg_write(reg, value)
         self.emu.reg_write(UC_X86_REG_ESP, sp)
-        self.stops, self.stopped, self.started, self.calls, self.invoked = stops, None, False, [], []
+        self.stops, self.stopped, self.calls, self.invoked = stops, None, [], []
         self.emu.emu_start(start, 0, count=500000)
         return {reg: self.emu.reg_read(reg) for reg in REGS}, self.emu.reg_read(UC_X86_REG_ESP)
 

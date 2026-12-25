@@ -6,14 +6,13 @@
 
 use core::ffi::CStr;
 
-use mission_rule::{DOWN_MS, HELP_MS, Help, MEDKITS, PLACES, Place, REACH_M, Stance, State, in_reach};
+use mission_rule::{DOWN_MS, HELP_MS, Help, Medkit, PLACES, Place, REACH_M, Stance, State};
 
 use crate::mission_rule::with_rule;
-use crate::mission_squad::looked_at;
+use crate::mission_squad::could_help;
 use crate::this_match::Told;
 use crate::vostok::clock::RealTime;
 use crate::vostok::freeze::{OutsideCamera, REACH_OF_CLEAR_M};
-use crate::vostok::world::Player;
 use crate::vostok::{Action, ActionMask, Context, Flow, GameCell, GameWorldUi, InputHandler, Movie, NoExit, Thread};
 
 /// How long the key is held before he gives up.
@@ -94,14 +93,6 @@ impl Part {
     }
 }
 
-/// Whose medkit a help would take.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Medkit {
-    Nobodys = 0,
-    TheFallens = 1,
-    HisOwn = 2,
-}
-
 /// How long one who lies has left.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Left {
@@ -180,10 +171,14 @@ fn time(left: Option<Left>, no_end: f64) -> f64 {
 /// The hud movie is told what has changed since `told`.
 fn tell_hud(movie: &Movie<'_>, told: &Shown, shown: &Shown) {
     if shown.down != told.down {
-        movie.invoke_numbers(DOWN, &[time(shown.down, -2.0)]);
+        movie.invoke_numbers(DOWN, &[time(shown.down, -2.0), f64::from(DOWN_MS)]);
     }
     if shown.help != told.help {
-        let medkit = shown.help.map_or(0.0, |(_, medkit)| f64::from(medkit as u8));
+        let medkit = match shown.help {
+            None | Some((_, Medkit::Nobodys)) => 0.0,
+            Some((_, Medkit::TheFallens)) => 1.0,
+            Some((_, Medkit::TheHelpers)) => 2.0,
+        };
         movie.invoke_numbers(HELP, &[place_or_none(shown.help.map(|(place, _)| place)), medkit]);
     }
     if shown.helping != told.helping {
@@ -251,36 +246,8 @@ fn seen(rule: &State, ui: &GameWorldUi<'_>, thread: &Thread) -> Option<Shown> {
     let client = ui.game_world(thread)?.network_client()?;
     let own = Place::new(client.local_place()?)?;
     let giving_up = GIVES_UP.get(thread).map_or(0, |since| RealTime::now(thread).since(since));
-    let could_help = client.local_player().and_then(|player| could_help(rule, ui, &player, |place| client.player(u32::from(place.get()))));
+    let could_help = client.local_player().and_then(|player| could_help(&player));
     Some(Shown::of(rule, own, ui.now()?, could_help, Part::of(giving_up, GIVE_UP_MS)))
-}
-
-/// Whom the player could help if he held the use key, by what the rule asks of a helper.
-fn could_help<'t>(
-    rule: &State,
-    ui: &GameWorldUi<'_>,
-    player: &Player<'t>,
-    of: impl Fn(Place) -> Option<Player<'t>>,
-) -> Option<(Place, Medkit)> {
-    let own = Place::new(player.place())?;
-    let free = player.alive() && !player.hit_dead() && rule.stance(own) == Stance::Stands;
-    let fallen = (0..PLACES).filter_map(Place::new).filter(|&place| lies(rule, place));
-    let fallen = fallen.filter_map(|place| Some((place, of(place)?.feet())));
-    let clear = |from, to| ui.freeze_reachable(from, to);
-    let place = free.then(|| looked_at(player, fallen, clear))??;
-    let lies = of(place)?;
-    if !in_reach(player.feet(), lies.feet()) {
-        return None;
-    }
-    let has = |player: &Player<'_>| player.inventory().is_some_and(|pockets| pockets.has_medicine(&MEDKITS));
-    let medkit = if has(&lies) {
-        Medkit::TheFallens
-    } else if has(player) {
-        Medkit::HisOwn
-    } else {
-        Medkit::Nobodys
-    };
-    Some((place, medkit))
 }
 
 #[cfg(test)]
@@ -312,7 +279,7 @@ mod tests {
     }
 
     fn shown(rule: &State, ms_later: u32) -> Shown {
-        Shown::of(rule, OWN, HIT_AT + ms_later, Some((MATE, Medkit::HisOwn)), Part(0))
+        Shown::of(rule, OWN, HIT_AT + ms_later, Some((MATE, Medkit::TheHelpers)), Part(0))
     }
 
     #[test]
@@ -343,6 +310,6 @@ mod tests {
 
     #[test]
     fn with_nobody_down_there_is_the_prompt_alone() {
-        assert_eq!(shown(&State::EMPTY, 0), Shown { help: Some((MATE, Medkit::HisOwn)), ..Shown::NOTHING });
+        assert_eq!(shown(&State::EMPTY, 0), Shown { help: Some((MATE, Medkit::TheHelpers)), ..Shown::NOTHING });
     }
 }

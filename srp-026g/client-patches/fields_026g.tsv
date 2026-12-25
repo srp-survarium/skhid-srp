@@ -519,6 +519,8 @@ survarium::item_modifier	state	0x4	u8	0 normal modification, nonzero defect (lob
 survarium::item_modifier	size	0x8	size	translate_query's modifier stride
 survarium::items_dictionary	modifications	0x140	ptr<survarium::modification_entry>	normal modifications (translate_query, 0x2F180E)
 survarium::items_dictionary	modification_count	0x144	u32	number of normal modification entries (0x2F1802)
+survarium::items_dictionary	defects	0x148	ptr<survarium::modification_entry>	the entries of a modification whose state is set, as the normal ones (0x229A40, results.md §4.1)
+survarium::items_dictionary	defect_count	0x14C	u32	number of them
 survarium::modification_entry	id	0x0	u32	the modification ID, matched at 0x2F1818
 survarium::modification_entry	size	0x2C	size	the normal modification stride (0x2F1821)
 survarium::item_record	upgrades	0x60	obj<survarium::upgrade_records>	its upgrade records' buffer_vector, the records inline at +6Ch (three at most: the assert at 0x1F1655)
@@ -1930,6 +1932,7 @@ survarium::hit_event_frame	counted	0x38	u8	its 7th argument: the flag on_player_
 survarium::on_fire_frame	count	0x14	u16	on_fire's argument by the site's ESP at 0x2D7843: the bullets fired (instant_fire's pellet count), whose low word on_player_weapon_firing adds to event 22 (0x2F5519)
 survarium::fire_user	player	-0x110	obj<survarium::player>	the player it is the +110h interface of (vtable 0xA10B1C; on_fire 0x2D7816: lea ebp,[esi-110h])
 survarium::player_killed_frame	melee	0x3C	u8	15th: the kill is by the gun's own stock ([bullet+40h] == weapon+53Ch, 0x2DA2CD..0x2DA2D7)
+survarium::player_killed_frame	carrier	0x40	u8	16th: the victim had a battery (generate_killed_event asks his inventory's +178h, 0x2DA1BD..0x2DA1DA); on_player_killed's event 10
 survarium::player_killed_frame	bullet	0x44	ptr<survarium::bullet>	17th: the killing bullet or 0 (push ebp 0x2DA416: generate_killed_event's 5th argument, hit_impl's [ebp-4])
 survarium::bullet	ricochets	0x88	u8	m_ricochet_count: the times it bounced, at most 2 (try_reflect 0x32DE40: cmp byte [ebx+88h],2 at 0x32DE4D, inc at 0x32E33A after its change_trajectory; the constructor's 0, 0x32BB21); +84h counts both changes of course (change_trajectory 0x32EE20, called by try_pierce 0x32DE2C and try_reflect 0x32E335 alone), so +84h less this is its pierces
 survarium::hunt_cook	vtable	0x0	u32	patch 171's rule cook (a static of ours, as the client cooks the game's constructor makes: tdm_rule_cook 0x2F41E0): its vtable, a copy of the client tdm cook's (0x9FD8AC) with create and size ours

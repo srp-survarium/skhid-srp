@@ -13,6 +13,7 @@ use survarium::v026g::twist::Armed;
 use crate::v026g::registry::BotIdentity;
 
 use super::super::alert::{Kind, Numbers};
+use super::super::rng::Rng;
 use super::super::bot_state::NextKit;
 use super::super::counters::MatchCounts;
 use super::super::features::MatchFeatures;
@@ -434,13 +435,16 @@ impl Bots {
     /// the players' side go by the players' fight. Or why no man can go by them.
     pub(crate) fn keep_watch(&mut self, level: &LevelTimes) -> Result<(), String> {
         let players: Vec<Side> = self.tracker.scopes().filter(|scope| scope.part() == Part::Whole).map(|scope| scope.side()).collect();
-        for slot in self.sides.slots() {
+        for (number, slot) in self.sides.slots().enumerate() {
             let scope = self.sides.state(slot).scope;
             if scope.part() == Part::Whole || players.contains(&scope.side()) {
                 continue;
             }
             let numbers = Numbers::of(&self.sides.tuning(slot).alert, level)?;
-            self.sides.state_mut(slot).features.alert = Some(Watch::new([], numbers));
+            // A stream of the match's own for each group, begun by its first man; of one who has nobody yet, by a number that is no place.
+            let first = self.bots.iter().flatten().find(|bot| bot.scope() == scope).map(|bot| bot.place);
+            let draws = Rng::for_bot(self.static_seed, first.unwrap_or(self.bots.len() + number)).fork();
+            self.sides.state_mut(slot).features.alert = Some(Watch::new([], numbers, draws));
         }
         for place in 0..self.bots.len() {
             if self.bots[place].as_ref().is_some_and(|bot| bot.scope().part() != Part::Whole) {
@@ -469,6 +473,21 @@ impl Bots {
         if let Some(bot) = &mut self.bots[place] {
             bot.playing.duty = duty;
         }
+    }
+
+    /// The bot at `place` takes part in a change of guard from this time of the match's clock on; None: in none.
+    pub(crate) fn expect_relief(&mut self, place: Place, from: Option<u32>) {
+        if let Some(bot) = &mut self.bots[place] {
+            bot.playing.relieved_from = from;
+        }
+    }
+
+    /// Whether a change of guard takes the bot at `place` from what its duty says, within so long after `now` of the
+    /// match's clock: what it does then cannot be told ahead.
+    #[expect(dead_code, reason = "the quiet guide asks it")]
+    pub(crate) fn is_relieved_soon(&self, place: Place, within_ms: u32, now: u32) -> bool {
+        let from = self.bots.get(place).and_then(Option::as_ref).and_then(|bot| bot.playing.relieved_from);
+        from.is_some_and(|from| now.saturating_add(within_ms) >= from)
     }
 
     /// The mates that the bot at `place` walks or sits with on its duty from now on: it misses one who is silent.

@@ -1,6 +1,7 @@
 use std::ops::ControlFlow;
 
 use super::ctx::SearchCtx;
+use super::super::on_foot::links_off_foot;
 use super::super::super::search::Grant;
 use super::super::super::tactics::Access;
 use super::super::{body_reach, route_trap_ends, stuck, traps};
@@ -8,7 +9,7 @@ use super::super::{body_reach, route_trap_ends, stuck, traps};
 /// No way with the team's own traps shut to the clearance: once more with them shut to the guard's contact only.
 pub(super) fn run(ctx: &mut SearchCtx<'_>) -> ControlFlow<()> {
     let SearchCtx {
-        ref mut bot, me, tactics, time, here, grid, side, objective, at, grant: Grant { ref mut floors, .. }, ref mut hard, ends,
+        ref mut bot, me, tactics, time, press, here, grid, side, objective, at, grant: Grant { ref mut floors, .. }, ref mut hard, ends,
         there, escaping, ref mut route, ref mut left,
         ..
     } = *ctx;
@@ -29,6 +30,7 @@ pub(super) fn run(ctx: &mut SearchCtx<'_>) -> ControlFlow<()> {
         let fb = route_trap_ends(traps::filter_within(bot, &narrow, landings, here), me.feet, Some(to), grid)
             .with_reach(body_reach(bot, me, time))
             .shutting_walks(bot.stuck.shut_walks(time))
+            .shutting_strenuous_links((!bot.may_leap()).then(|| links_off_foot(press, grid)))
             .biasing_failing(bot.stuck.failing_landings());
         match tactics.start_route(from, to, Access { time, side, objective }, &fb, floors) {
             Ok(Some(way)) => {

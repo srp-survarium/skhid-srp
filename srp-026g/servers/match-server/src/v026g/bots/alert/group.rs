@@ -213,7 +213,8 @@ impl Group {
 
     fn time_passes(&mut self, now: Time, numbers: &Numbers) {
         if let GroupAlarm::Raised { contact } = self.alarm
-            && contact.after(numbers.contact + numbers.search) <= now
+            // Its last man may search this long: nobody takes up a post on guard while one of them still looks.
+            && contact.after(numbers.contact + numbers.search_latest) <= now
         {
             self.alarm = GroupAlarm::OnGuard(Guard::WARY_FOR_GOOD);
         }

@@ -52,6 +52,7 @@ use ::mission::Drawn;
 use session::v026g::match_kind::ServerPlaces;
 use survarium::v026g::arms_race::{Gun as RungGun, Ladder};
 use survarium::v026g::match_msgs::snapshot::{Battery, Decoded};
+use survarium::v026g::match_msgs::players::ItemLeft;
 use survarium::v026g::match_msgs::static_info::MatchProfile;
 use weapon_pickup::{Recipe, WeaponSlot};
 
@@ -1025,23 +1026,29 @@ fn world_facts(
     }
 }
 
-/// Each place of a trusted world: alive or not, its feet, yaw, speed and life.
+/// Each place of a trusted world: alive or not, its feet, yaw, speed, life and whether it has a medkit.
 fn shown(checked: &world_validation::Checked) -> Vec<Shown> {
     let places = checked.places.iter();
     places
-        .map(|place| match place.as_ref().and_then(|world| world.motion.as_ref()) {
+        .map(|place| match place.as_ref().and_then(|world| Some((world, world.motion.as_ref()?))) {
             None => Shown::Unseen,
-            Some(motion) if !motion.alive => Shown::Dead,
-            Some(motion) => motion.body.as_ref().map_or(Shown::Unseen, |body| {
+            Some((_, motion)) if !motion.alive => Shown::Dead,
+            Some((world, motion)) => motion.body.as_ref().map_or(Shown::Unseen, |body| {
                 Shown::Alive(Body {
                     feet: body.feet(),
                     yaw: motion.rotation_y,
                     speed: motion.damage.as_ref().map(|damage| damage.linear_horizontal_speed),
                     life: motion.inserted_time_ms,
+                    medkit: has_medkit(&world.supplies),
                 })
             }),
         })
         .collect()
+}
+
+fn has_medkit(supplies: &Supplies) -> bool {
+    let is_there = |item: &ItemLeft| mission_rule::MEDKITS.contains(&item.dict_id) && item.in_hand.is_some_and(|count| count > 0);
+    supplies.items.iter().any(is_there)
 }
 
 /// What drives one of the server's places.
@@ -1755,6 +1762,7 @@ impl Game {
             self.post_guards(entry_now);
             self.sound_struck_bells(entry_now);
             self.make_roll_calls(entry_now);
+            self.relieve_guards(entry_now);
         }
         let mut due = Vec::new();
         for index in 0..self.drives.len() {

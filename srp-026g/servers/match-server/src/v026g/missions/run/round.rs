@@ -5,7 +5,7 @@ use std::time::Duration;
 use mission::condition::{Condition, Reading};
 use mission::story::{Deed, Event, Fires, Happening, Rule, Stage, Step};
 use mission::words::TaskVerb;
-use mission::{DeadEnd, Drawn, Name, Seconds, Who};
+use mission::{DeadEnd, Drawn, Name, Played, Seconds, Who};
 
 use super::conditions::{Asked, World};
 use super::{Cause, End, Loss, Note, Noted, State, Task};
@@ -66,6 +66,17 @@ impl<'a> Playing<'a> {
     pub fn begin(mut self, first: &Name) -> Round {
         let turn = self.enter(first, Duration::ZERO);
         self.settle(turn, Duration::ZERO);
+        self.round
+    }
+
+    pub fn take_steps(mut self, steps: &'a [Step], now: Duration) -> Round {
+        for step in steps {
+            if self.state.end.is_some() {
+                break;
+            }
+            let turn = self.take(step, now);
+            self.settle(turn, now);
+        }
         self.round
     }
 
@@ -200,10 +211,26 @@ impl<'a> Playing<'a> {
                 cause,
             };
             self.note(at, fired);
-            for step in &rule.steps {
-                let turned = self.take(step, at);
-                turn = turned.or(turn);
+            let turned = self.take_all(&rule.steps, at);
+            // A mission that is won or lost stays so; of two stages that rules lead to the later rule's counts.
+            turn = match (turn, turned) {
+                (Some(end @ Turn::End(_)), _) => Some(end),
+                (turn, turned) => turned.or(turn),
+            };
+        }
+        turn
+    }
+
+    /// The first step that leads somewhere counts, and none behind it takes its place. What stands behind a "goto" is still
+    /// done; a mission that is won or lost does nothing more.
+    fn take_all(&mut self, steps: &'a [Step], at: Duration) -> Option<Turn<'a>> {
+        let mut turn = None;
+        for step in steps {
+            if matches!(turn, Some(Turn::End(_))) {
+                break;
             }
+            let turned = self.take(step, at);
+            turn = turn.or(turned);
         }
         turn
     }
@@ -231,7 +258,12 @@ impl<'a> Playing<'a> {
                     self.note(at, Noted::RadioCut(site.clone()));
                 }
             }
+            Step::Encounter(_) => unreachable!("a mission with {step:?} is refused as the server starts"),
             Step::Deed(deed) => self.round.deeds.push(deed.clone()),
+            Step::If { only_if, then, otherwise } => {
+                let steps = if self.asked().holds(only_if) { then } else { otherwise };
+                return self.take_all(steps, at);
+            }
         }
         None
     }
@@ -309,7 +341,7 @@ impl<'a> Playing<'a> {
                 }
                 Event::Happening(happening) if !looked_at.contains(&happening) => {
                     looked_at.push(happening);
-                    if !(rule.on.lasts() && self.world.is_so(happening)) {
+                    if !(rule.on.lasts() && self.is_still_so(happening)) {
                         continue;
                     }
                     let mut places = self.rules_on(&rule.on);
@@ -326,6 +358,14 @@ impl<'a> Playing<'a> {
             }
         }
         None
+    }
+
+    /// Whether what this lasting happening leaves is so. The talks are the story's own to know.
+    fn is_still_so(&self, happening: &Happening) -> bool {
+        match happening {
+            Happening::Done(Played::Talk(talk)) => self.state.talked.contains(talk),
+            happening => self.world.is_so(happening),
+        }
     }
 
     fn end(&mut self, end: End, at: Duration) {

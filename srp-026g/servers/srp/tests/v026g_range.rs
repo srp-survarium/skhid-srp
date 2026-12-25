@@ -9,6 +9,7 @@ use session::SessionStore;
 use session::v026g::match_kind::{BotsFrom, MatchKind, PaidAs};
 use session::v026g::replays::ReplayId;
 use session::v026g::{GameAccounts, rewards::Results};
+use srp::v026g::settling::Settling;
 use srp::v026g::{Settler, match_result};
 use survarium::v026g::dictionary::MapId;
 use survarium::v026g::maps::{GameMode, RuleMode};
@@ -78,6 +79,7 @@ fn a_shooting_ranges_end_settles_nothing_and_other_kinds_are_settled() {
         Arc::new(GameAccounts::new()),
         Arc::new(Results::new()),
         Inbox::new(),
+        Settling::start().unwrap(),
     );
     settler.match_ended(ended(MatchKind::ShootingRange));
 }

@@ -3,12 +3,15 @@
 //! The game puts a man's left hand on the place that his weapon has for it, whatever his clip does
 //! with his arms. The weapons' places are made for aiming: from the arms of a man who carries his
 //! weapon low, that hand would hang on a wrist folded to the side. So a calm man has places of his
-//! own ([`holds`]), one a kind of gun. A gun that has none, and one with a grip fitted for that hand,
+//! own ([`calm_hold`]), one a kind of gun. A gun that has none, and one with a grip fitted for that hand,
 //! is held as ever.
 //!
 //! The game leaves the left elbow in the plane where his clip has it. The clips are made with one gun; on
 //! another the forearm would go through his clothes. So a row turns the elbow too, after the game has put
 //! the hand there: about the line from shoulder to hand, which moves neither.
+//!
+//! Under a motion that has his left hand off the weapon it goes where the clip has it, whatever gun he holds, and
+//! from there back to its place on the gun.
 //!
 //! His right forefinger lies on the side of the gun, out of the trigger guard: a row has it too.
 //!
@@ -21,16 +24,17 @@
 #![forbid(unsafe_code)]
 
 pub(crate) mod arm;
-mod holds;
 
+use calm_hold::Hold;
 use calm_walk::Plays;
+use ::mission_rule::LeftHand;
 use weapon_modules::DictId;
 
-use crate::vostok::calm_hold::{Goes, Hands, LeftArm, PlacedHand, Word, unheard};
-use crate::vostok::calm_walk::Ticked;
+use crate::vostok::calm_hold::{Goes, Hands, LeftArm, PlacedHand, Word, fingers_stay, hand_stays};
+use crate::vostok::calm_walk::{Ticked, has_a_motion};
 use crate::vostok::{Context, Flow, NoExit, Thread};
+use crate::calm_walk::motion_in_time;
 use crate::{attachments, calm_clips, mission_rule};
-use holds::Hold;
 
 /// The calm hold of a gun, in a mission.
 fn hold(thread: &Thread, gun: Option<DictId>) -> Option<&'static Hold> {
@@ -42,17 +46,29 @@ fn hold(thread: &Thread, gun: Option<DictId>) -> Option<&'static Hold> {
 pub fn on_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let thread = ctx.thread();
     let Some(mut hands) = Hands::at(ctx) else { return Flow::Continue };
-    let Some(hold) = hold(thread, hands.gun()) else { return Flow::Continue };
+    if !mission_rule::running(thread) {
+        return Flow::Continue;
+    }
+    let hold = hold(thread, hands.gun());
     if hands.at_a_whole_tick() {
         let rests = rests_calmly(ctx);
-        hands.right_fingers_go(if rests { Goes::Calm } else { Goes::Aiming });
-        hands.left_goes(if rests && !attachments::has_a_grip(thread, hands.weapon()) { Goes::Calm } else { Goes::Aiming });
+        match rests {
+            Some(LeftHand::Free) => hands.left_goes(Goes::Free),
+            Some(LeftHand::OnTheWeapon) if hold.is_some() && !attachments::has_a_grip(thread, hands.weapon()) => {
+                hands.left_goes(Goes::Calm);
+            }
+            Some(LeftHand::OnTheWeapon) | None => hands.left_goes_back(|| leaves_a_motion(ctx)),
+        }
+        if hold.is_some() {
+            hands.right_fingers_go(if rests.is_some() { Goes::Calm } else { Goes::Aiming });
+        }
     }
+    let Some(hold) = hold else { return Flow::Continue };
     if hands.right_fingers_are_calm() {
-        hands.put_forefinger(&hold.forefinger);
+        hands.put_forefinger(&hold.forefinger());
     }
     if hands.left_is_calm() {
-        hands.put_left(&hold.hand, &hold.fingers);
+        hands.put_left(&hold.hand(), &hold.fingers());
     }
     Flow::Continue
 }
@@ -72,19 +88,31 @@ pub fn on_hands_placed(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
-/// Whether he is a calm man who plays the calm clips, his weapon at rest.
-fn rests_calmly(ctx: &Context<'_>) -> bool {
+/// Whether he plays a motion's clip, or his body is still on its way out of one.
+fn leaves_a_motion(ctx: &Context<'_>) -> bool {
+    calm_clips::lists(ctx.thread()).is_some_and(|lists| has_a_motion(ctx, lists.motions))
+}
+
+/// Where the left hand is of a calm man who plays the calm clips or a motion, his weapon at rest; none for any other.
+fn rests_calmly(ctx: &Context<'_>) -> Option<LeftHand> {
     let thread = ctx.thread();
-    calm_clips::list(thread).and_then(|list| Ticked::at(ctx, list)).is_some_and(|ticked| {
-        ticked.is_at_rest() && matches!(ticked.plays(), Plays::Calm(_)) && mission_rule::calm(thread, ticked.place())
-    })
+    let (lists, ticked) = (calm_clips::lists(thread)?, Ticked::at(ctx)?);
+    if !ticked.is_at_rest() || !mission_rule::calm(thread, ticked.place()) {
+        return None;
+    }
+    let motion = motion_in_time(thread, ticked.place(), ticked.time());
+    match (ticked.plays(lists, motion.map(|motion| motion.clip)), motion) {
+        (Plays::Motion(_), Some(motion)) => Some(motion.left),
+        (Plays::Motion(_) | Plays::Calm(_), _) => Some(LeftHand::OnTheWeapon),
+        (Plays::Plain | Plays::Walking | Plays::Other, _) => None,
+    }
 }
 
 /// A clip says where a hand goes. The clip by which a man holds a weapon of the AK's kind says "the
-/// aiming place" each time it begins again: a hand at its calm place does not hear that.
+/// aiming place" each time it begins again: a hand at its calm place, or free under a motion, does not hear that.
 pub fn on_hand_word(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    if Word::of_the_hand(ctx).is_some_and(|word| is_to_a_calm_left(ctx.thread(), &word)) {
-        unheard(ctx);
+    if let Some(at) = Word::of_the_hand(ctx).and_then(|word| left_stays(ctx.thread(), &word)) {
+        hand_stays(ctx, at);
     }
     Flow::Continue
 }
@@ -92,15 +120,24 @@ pub fn on_hand_word(ctx: &mut Context<'_>) -> Flow<NoExit> {
 /// The same of a hand's fingers, the right one's too.
 pub fn on_fingers_word(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let thread = ctx.thread();
-    let is_calm = |word: &Word<'_>| {
-        if word.is_to_the_left() { is_to_a_calm_left(thread, word) } else { word.is_at_the_calm() && hold(thread, word.gun()).is_some() }
+    let stays = |word: Word<'_>| {
+        if word.is_to_the_left() {
+            left_stays(thread, &word)
+        } else {
+            word.at().filter(|&at| at == Goes::Calm && hold(thread, word.gun()).is_some())
+        }
     };
-    if Word::of_the_fingers(ctx).is_some_and(|word| is_calm(&word)) {
-        unheard(ctx);
+    if let Some(at) = Word::of_the_fingers(ctx).and_then(stays) {
+        fingers_stay(ctx, at);
     }
     Flow::Continue
 }
 
-fn is_to_a_calm_left(thread: &Thread, word: &Word<'_>) -> bool {
-    hold(thread, word.gun()).is_some_and(|hold| word.is_to_the_calm(&hold.hand))
+/// Where the left hand stays whatever its clip says; none for one that hears its clips.
+fn left_stays(thread: &Thread, word: &Word<'_>) -> Option<Goes> {
+    word.at().filter(|at| match at {
+        Goes::Aiming => false,
+        Goes::Calm => hold(thread, word.gun()).is_some_and(|hold| word.is_to_the_calm(&hold.hand())),
+        Goes::Free => word.holder().and_then(|(place, now)| motion_in_time(thread, place, now)).is_some_and(|motion| motion.left == LeftHand::Free),
+    })
 }

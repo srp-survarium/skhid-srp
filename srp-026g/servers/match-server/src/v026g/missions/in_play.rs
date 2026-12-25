@@ -11,11 +11,12 @@ mod tests;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use mission::story::Deed;
-use mission::{Drawn, Name};
+use mission::story::{Deed, Happening};
+use mission::{Drawn, Name, Played};
 
-use super::run::{End, NoStage, Note, Round, Run, State, World};
-use super::tell::{Around, Does, Moment, Pauses, Teller, Told};
+use super::run::{End, Happened, NoStage, Note, Noted, Round, Run, State, World};
+use super::scenes::{Pick, Scenes};
+use super::tell::{Around, Does, Moment, Pauses, Teller, Told, said_language};
 use super::watch::{Offer, Seen, Sight, ToldAFriend, Watch, offered};
 use super::word::FriendWord;
 
@@ -48,6 +49,7 @@ pub struct InPlay {
     run: Run,
     watch: Watch,
     teller: Teller,
+    scenes: Scenes,
 }
 
 /// All that a mission remembers, as of one moment. Not what was just being said or shown, and no key that was held: whoever goes on from
@@ -66,6 +68,7 @@ impl InPlay {
             run,
             watch: Watch::default(),
             teller: Teller::default(),
+            scenes: Scenes::default(),
         };
         let due = play.due(round, scene);
         Ok((play, due))
@@ -74,10 +77,17 @@ impl InPlay {
     /// Takes the mission on to the moment of this scene. After its end nothing comes of it.
     pub fn round(&mut self, scene: &Scene) -> Due {
         let had_ended = self.run.state().end.is_some();
-        let Seen { happened, told: words } = self.watch.look(&scene.sight, &self.run, scene.world);
+        let Seen { mut happened, told: words, fates } = self.watch.look(&scene.sight, &self.run, scene.world);
+        happened.extend(self.scenes.ended().into_iter().map(|talk| Happened {
+            at: scene.sight.at,
+            what: Happening::Done(Played::Talk(talk)),
+        }));
         let round = self.run.round(scene.sight.at, happened, scene.world);
         let mut due = self.due(round, scene);
         due.told.extend(self.people(scene));
+        // In the timeline, what became of the players stands before what the story made of it.
+        let fates = fates.into_iter().map(|(place, fate)| Note { at: scene.sight.at, what: Noted::Player { place, fate } });
+        due.noted.splice(0..0, fates);
         Due {
             words,
             end: due.end.filter(|_| !had_ended),
@@ -91,7 +101,12 @@ impl InPlay {
     }
 
     pub fn keep(&self) -> Kept {
-        let InPlay { run, watch, teller } = self;
+        let InPlay {
+            run,
+            watch,
+            teller,
+            scenes: _,
+        } = self;
         Kept {
             story: run.state().clone(),
             watch: watch.as_kept(),
@@ -109,14 +124,30 @@ impl InPlay {
         self.run.put_back(story);
         self.watch = watch;
         self.teller.goes_on_from(pauses, &self.run);
+        self.scenes.forget();
     }
 
     /// The panel of the player at this place in the match says a line.
     pub fn panel_says(&mut self, from: usize, line: &str, scene: &Scene) -> Due {
+        if let Some(pick) = Pick::read(line) {
+            let had_ended = self.run.state().end.is_some();
+            let readers = self.teller.readers();
+            self.scenes.hears(from, pick, &mut self.run, scene, &readers);
+            let due = self.due(Round::default(), scene);
+            return Due {
+                end: due.end.filter(|_| !had_ended),
+                ..due
+            };
+        }
         let offered = offered(&scene.sight, &self.run, scene.world);
         let moment = moment(&self.run, scene, &offered);
+        let mut told = self.teller.hears(from, line, moment);
+        if said_language(line).is_some() {
+            let language = self.teller.readers().remove(&from).flatten();
+            told.extend(self.scenes.shown_to(from, language, &self.run, scene));
+        }
         Due {
-            told: self.teller.hears(from, line, moment),
+            told,
             words: called(from, line, scene).into_iter().collect(),
             ..Due::default()
         }
@@ -133,10 +164,15 @@ impl InPlay {
         self.teller.people(scene.done, moment)
     }
 
-    fn due(&mut self, round: Round, scene: &Scene) -> Due {
+    fn due(&mut self, mut round: Round, scene: &Scene) -> Due {
+        let readers = self.teller.readers();
+        let mut told = self.scenes.round(&mut self.run, scene, &readers, &mut round);
+        told.retain(|told| readers.contains_key(&told.to));
+        self.teller.talks_with(self.scenes.hearers());
         let offered = offered(&scene.sight, &self.run, scene.world);
         let moment = moment(&self.run, scene, &offered);
-        let told = self.teller.round(&round.deeds, moment);
+        // The talk's lines come first: what its speaker calls after it has to find the panel free of it.
+        told.extend(self.teller.round(&round.deeds, moment));
         Due {
             deeds: round.deeds,
             told,

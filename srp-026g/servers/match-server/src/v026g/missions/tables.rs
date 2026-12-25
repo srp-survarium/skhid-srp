@@ -5,7 +5,8 @@
 //! - a character is a kit on a side: the kits of the players' side by their numbers, then those of the next side, and so on;
 //! - a trap is one place of a trap of the mission: the traps in the order of their names, and each one's places as its file
 //!   has them;
-//! - a sound is the bell of a site: in the order of the sites' names, one that several sites have once.
+//! - a sound is the bell of a site: in the order of the sites' names, one that several sites have once;
+//! - a motion is one of the mission's shared ones that the game has clips for ([`super::motions`]).
 
 use std::fmt;
 
@@ -15,11 +16,11 @@ use mission::map::{Map, Point as MapPoint};
 use mission::{Drawn, Mission, Name};
 use mission_rule::tables::{Character, Kit, Point, Trap};
 use mission_rule::{
-    CharacterRow, Life, Places, PointRow, SOUNDS, Side, Sides, Sound, SoundKind, SoundRow, TRAPS, Tables, TrapRow,
+    CharacterRow, Life, MOTIONS, Places, PointRow, SOUNDS, Side, Sides, Sound, SoundKind, SoundRow, TRAPS, Tables, TrapRow,
 };
 use survarium::v026g::match_msgs::static_info::MatchProfile;
 
-use super::bots;
+use super::{bots, motions};
 
 /// The characters that a life can name, in the order of their rows.
 fn characters() -> impl Iterator<Item = Character> {
@@ -47,6 +48,8 @@ pub enum Unfit {
     Bell(Name),
     /// More bells than a match has sounds.
     Bells(usize),
+    /// More motions than a match's table has room for.
+    Motions(usize),
 }
 
 /// The tables of a match that plays the mission so, which has no bodies yet: which of its places they are is each
@@ -67,7 +70,9 @@ pub fn tables_of(mission: &Drawn) -> Result<Tables, Unfit> {
         Ok(Sound { point, kind: SoundKind::Bell })
     };
     let sounds = bells.iter().map(sound).collect::<Result<Vec<Sound>, Unfit>>()?;
-    tables.with_sounds(&sounds).ok_or(Unfit::Bells(sounds.len()))
+    let tables = tables.with_sounds(&sounds).ok_or(Unfit::Bells(sounds.len()))?;
+    let motions = motions::rows_of(&mission.shared.motions);
+    tables.with_motions(&motions).ok_or(Unfit::Motions(motions.len()))
 }
 
 /// The points at which the sites' bells hang, in the order of their rows.
@@ -158,7 +163,8 @@ impl fmt::Display for Unfit {
             ),
             Unfit::Points(count) => write!(
                 f,
-                "its map has {count} points, and a match can have 1 to 1024"
+                "its map has {count} points, and a match can have 1 to {}",
+                PointRow::COUNT
             ),
             Unfit::Trap(name) => write!(
                 f,
@@ -169,6 +175,11 @@ impl fmt::Display for Unfit {
             }
             Unfit::Bell(point) => write!(f, "a bell hangs at the point '{point}', which its map has not"),
             Unfit::Bells(count) => write!(f, "its sites have {count} bells, and a match has {SOUNDS} sounds"),
+            Unfit::Motions(count) => write!(
+                f,
+                "its shared motions are {count} with a clip of the game's, and a match has room for {MOTIONS}: take out those that \
+                 no mission uses (shared/motions.kdl)"
+            ),
         }
     }
 }
@@ -190,6 +201,7 @@ mod tests {
     use mission::Degrees;
     use mission::map::{Position, Site};
     use mission::things::Trap as MissionsTrap;
+    use mission_rule::MotionRow;
     use survarium::v026g::faces::Face;
     use survarium::v026g::match_msgs::static_info::{
         KIT_NOT_LOADED, KIT_USABLE, MatchKit, NO_PROTECTION, Notice,
@@ -426,6 +438,21 @@ mod tests {
         assert!(with(&points[1..]).is_ok());
         assert_eq!(with(&points), Err(Unfit::Bells(points.len())));
         assert_eq!(with(&["island".to_owned()]), Err(Unfit::Bell(name("island"))));
+    }
+
+    #[test]
+    fn motions_that_a_match_has_no_room_for_are_refused() {
+        let with = |count: usize| {
+            let mut mission = on([(name("barn"), point(1.0, None))]);
+            let mut halt = mission.shared.motions.gestures.values().next().expect("a gesture").clone();
+            halt.clip = Some("man_free_gesture_stand_halt".to_owned());
+            mission.shared.motions.gestures = (0..count).map(|n| (name(&format!("g{n}")), halt.clone())).collect();
+            tables_of(&drawn(mission))
+        };
+        let most = usize::from(MOTIONS);
+        let last = MotionRow::new(MOTIONS - 1).expect("a row");
+        assert!(with(most).expect("tables").motion(last).is_some());
+        assert_eq!(with(most + 1), Err(Unfit::Motions(most + 1)));
     }
 
     #[test]

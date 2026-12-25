@@ -24,9 +24,13 @@
 
 use core::marker::PhantomData;
 
+use core::num::NonZeroU16;
+
+use mission_rule::Blow;
 use srp_validate::{Place, Places};
 use srp_validate::world::{Decimetres, DictId, Killing};
 
+use super::artefact_hunt::HuntWorld;
 use super::context::Context;
 use super::hook::Thread;
 use super::inventory::SLOTS;
@@ -136,45 +140,113 @@ pub struct Killed {
 impl Killed {
     pub fn at(ctx: &Context<'_>) -> Option<Killed> {
         use raw::site::weapon_stats_killed as site;
-        // SAFETY: the context is this site's: the handler and its 17
-        // arguments, alive while on_player_killed runs on the game's thread;
-        // the two positions are float3s of the caller's (the victim's
-        // transform, a copy of the killer's on its stack).
+        // SAFETY: the context is this site's: the handler and its 17 arguments, alive while on_player_killed runs on the
+        // game's thread.
         unsafe {
             let (handler, frame) = (site::handler(ctx)?, site::frame(ctx)?);
-            let shared = handler.shared();
-            let (killer, victim) = (read(frame.killer()), read(frame.victim()));
-            let by_a_kit = read(frame.killer_kit()) < KITS;
-            let death = Place::new(victim).filter(|_| read(frame.victim_kit()) < KITS).map(|place| Death {
-                place,
-                weapon: victim_player(handler, place.index()).and_then(|player| in_hands(player)),
-                dealt: srp_validate::world::Death {
-                    killer: Place::new(killer).filter(|_| by_a_kit),
-                    headshot: read(frame.headshot()) != 0,
-                    melee: read(frame.melee()) != 0,
-                    grenade: of_grenades(read(frame.category())),
-                },
-            });
-            let enemy = killer != victim && by_a_kit;
-            let kill = place(killer).zip(place(victim)).filter(|_| enemy).and_then(|(by, of)| {
-                // A bullet's two counts, as the kill feed reads them (patch 67): its changes of
-                // course, one a pierce and one a bounce, and of them its bounces. Not the stock's.
-                let (changes, bounces) = frame
-                    .bullet()
-                    .filter(|_| read(frame.melee()) == 0)
-                    .map_or((0, 0), |bullet| (read(bullet.segment()), u32::from(read(bullet.ricochets()))));
-                (team(shared, by)? != team(shared, of)?).then(|| Kill {
-                    place: by,
-                    weapon: DictId::new(read(frame.dict_id())),
-                    killing: Killing {
-                        headshot: read(frame.headshot()) != 0,
-                        through_cover: changes > bounces,
-                        ricochet: bounces > 0,
-                        distance: distance(frame.killer_position(), frame.victim_position()),
-                    },
-                })
-            });
-            Some(Killed { of: Statistics::of(shared), death, kill })
+            let victim = (read(frame.victim_kit()) < KITS).then_some(read(frame.victim())).and_then(Place::new);
+            let weapon = victim.and_then(|place| in_hands(victim_player(handler, place.index())?));
+            Some(Killed::by(handler.shared(), victim, weapon, &blow(&frame)))
+        }
+    }
+
+    /// `victim`, who had `weapon` in his hands, died of `blow`. None: he is no place's, or had no kit.
+    ///
+    /// # Safety
+    /// `shared` is alive on the hook's thread.
+    unsafe fn by(shared: raw::SharedStatistics, victim: Option<Place>, weapon: Option<DictId>, blow: &Blow) -> Killed {
+        let killer = blow.by.and_then(|by| Place::new(by.get()));
+        let death = victim.map(|place| Death {
+            place,
+            weapon,
+            dealt: srp_validate::world::Death {
+                killer,
+                headshot: blow.headshot,
+                melee: blow.melee,
+                // SAFETY: a match of the caller's.
+                grenade: unsafe { of_grenades(blow.category) },
+            },
+        });
+        let other = killer.zip(victim).filter(|(killer, victim)| killer != victim);
+        // SAFETY: the caller's statistics; two places.
+        let team = |place: Place| unsafe { team(shared, place.index()) };
+        let enemy = other.filter(|&(killer, victim)| team(killer).zip(team(victim)).is_some_and(|(his, other)| his != other));
+        let kill = enemy.map(|(killer, _)| Kill {
+            place: killer.index(),
+            weapon: blow.weapon.and_then(|weapon| DictId::new(weapon.get())),
+            killing: Killing {
+                headshot: blow.headshot,
+                through_cover: blow.through_cover,
+                ricochet: blow.ricochet,
+                distance: blow.decimetres.map(Decimetres::new),
+            },
+        });
+        Killed { of: Statistics::of(shared), death, kill }
+    }
+
+    /// The player at `place` dies now of a `blow` that he was hit dead with before: the match's statistics count it as they
+    /// would have then, and this is what patch 165 counts. None in a match without them, or without him.
+    pub fn late(world: &HuntWorld<'_>, place: Place, blow: &Blow) -> Option<Killed> {
+        const NOBODY: u32 = 0xFF;
+        let (player, core) = (world.player(place.get())?, world.core());
+        // SAFETY: the live player and his world, on the simulation's thread; on_player_killed 0x2F4EB0 reads the records and
+        // the options of the twenty places, which both are, whoever plays there now.
+        unsafe {
+            let shared = core.statistics()?.shared();
+            let killed = Killed::by(shared, Some(place), in_hands(player.this), blow);
+            raw::engine_statistics_on_player_killed(
+                Some(shared),
+                world.now(),
+                blow.by.map_or(NOBODY, |by| u32::from(by.get())),
+                u32::from(blow.kit),
+                u32::from(place.get()),
+                u32::from(read(player.this.kit())),
+                u32::from(blow.headshot),
+                u32::from(blow.melee),
+                u32::from(blow.carrier),
+                u32::from(blow.category),
+                raw::engine_statistics_badly_hurt(Some(core)),
+            );
+            Some(killed)
+        }
+    }
+}
+
+/// At `weapon_stats.killed`: whom a hit killed, and what is told of it.
+pub fn blow_at(ctx: &Context<'_>) -> Option<(Place, Blow)> {
+    // SAFETY: the site's frame, as `Killed::at`.
+    unsafe {
+        let frame = raw::site::weapon_stats_killed::frame(ctx)?;
+        Some((Place::new(read(frame.victim()))?, blow(&frame)))
+    }
+}
+
+/// What on_player_killed is told of a death.
+///
+/// # Safety
+/// The frame of `weapon_stats.killed`: its bullet is alive or 0, its two positions are float3s of the caller's (the
+/// victim's transform, a copy of the killer's on its stack).
+unsafe fn blow(frame: &raw::PlayerKilledFrame) -> Blow {
+    // SAFETY: the caller's.
+    unsafe {
+        let (kit, melee) = (read(frame.killer_kit()), read(frame.melee()) != 0);
+        // A bullet's two counts, as the kill feed reads them (patch 67): its changes of
+        // course, one a pierce and one a bounce, and of them its bounces. Not the stock's.
+        let (changes, bounces) = frame
+            .bullet()
+            .filter(|_| !melee)
+            .map_or((0, 0), |bullet| (read(bullet.segment()), u32::from(read(bullet.ricochets()))));
+        Blow {
+            by: mission_rule::Place::new(read(frame.killer())).filter(|_| kit < KITS),
+            kit: if kit < KITS { kit } else { 0 },
+            weapon: NonZeroU16::new(read(frame.dict_id())),
+            category: read(frame.category()),
+            decimetres: distance(frame.killer_position(), frame.victim_position()).map(Decimetres::get),
+            headshot: read(frame.headshot()) != 0,
+            melee,
+            through_cover: changes > bounces,
+            ricochet: bounces > 0,
+            carrier: read(frame.carrier()) != 0,
         }
     }
 }

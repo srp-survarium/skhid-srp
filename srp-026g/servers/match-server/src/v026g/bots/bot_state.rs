@@ -379,6 +379,8 @@ pub(super) struct BotPlaying {
     pub(super) duty: Option<plays::duty::Duty>,
     /// The mates it walks or sits with on its duty ([`Bots::put_beside`](super::Bots::put_beside)).
     pub(super) beside: Vec<Place>,
+    /// From when on, by the match's clock, it takes part in a change of guard ([`Bots::expect_relief`](super::Bots::expect_relief)).
+    pub(super) relieved_from: Option<u32>,
     pub(super) partner: Option<Place>,
     /// Whether its partner has it for partner too (a pair); a team's odd
     /// bot has a partner one way, for its trades only.
@@ -398,6 +400,7 @@ impl BotPlaying {
             held_choke: None,
             duty: None,
             beside: Vec::new(),
+            relieved_from: None,
             partner: None,
             paired: false,
         }
@@ -422,9 +425,10 @@ impl BotPlaying {
             intent_for: _,
             use_pressed,
             held_choke,
-            // Its duty, and with whom it has it, is his to take who gave it.
+            // Its duty, with whom it has it and the change of guard are his to take who gave them.
             duty: _,
             beside: _,
+            relieved_from: _,
             // Its partner is the commander's to change.
             partner: _,
             paired: _,
@@ -470,6 +474,8 @@ pub(super) struct BotRouting {
     /// them. The note of each change is `zone_note`, said once.
     pub(super) zone_walk: Option<ZoneWalk>,
     pub(super) zone_note: Option<String>,
+    /// It has gone by any way since it last found one on foot, so it may stand where none leads from (`drive/on_foot.rs`).
+    pub(super) strayed: bool,
 }
 
 impl BotRouting {
@@ -489,6 +495,7 @@ impl BotRouting {
             dropped: path::Dropped::default(),
             zone_walk: None,
             zone_note: None,
+            strayed: false,
         }
     }
 
@@ -511,6 +518,7 @@ impl BotRouting {
             dropped: _,
             zone_walk,
             zone_note,
+            strayed,
         } = self;
         *route = None;
         *route_set_ms = 0;
@@ -523,6 +531,7 @@ impl BotRouting {
         // A death on zone floors ends the walk over them without a note of a way out.
         *zone_walk = None;
         *zone_note = None;
+        *strayed = false;
     }
 }
 
