@@ -4,13 +4,14 @@
 
 use crate::state::State;
 
-/// A theme of the game. The number of each is its byte in the world and is never given to another.
+/// A theme of the game, or a track of the missions' own pack. The number of each is its byte in the world and is never given to another.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Track(u8);
 
 impl Track {
-    /// The login screen's and the lobby's themes, then those of the nine levels, by the names an author writes.
-    const NAMES: [&str; 11] = [
+    /// The login screen's and the lobby's themes, then those of the nine levels, then 0.69d's three PvE tracks
+    /// (the content pack `mission-music`), by the names an author writes.
+    const NAMES: [&str; 14] = [
         "theme_main",
         "theme_lobby",
         "theme_level_01",
@@ -22,6 +23,9 @@ impl Track {
         "theme_level_07",
         "theme_level_08",
         "theme_level_09",
+        "theme_pve_outdoor",
+        "theme_pve_laboratory",
+        "theme_pve_battle",
     ];
 
     pub const COUNT: usize = Self::NAMES.len();

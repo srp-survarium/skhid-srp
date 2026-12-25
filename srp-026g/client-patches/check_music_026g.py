@@ -84,6 +84,7 @@ DELETE_FILE_SLOT = 0x87021C             # DeleteFileA: patch 83's DXVK marker, a
 ENVIRONMENT_SLOT = 0x8701B4             # GetEnvironmentVariableA: other patches of the configs.start chain ask it
 MODULE_SLOT, PROCEDURE_SLOT = 0x87003C, 0x870084   # GetModuleHandleA, GetProcAddress: the console's paste, on the lobby's chain
 FREQUENCY = 10_000_000
+PVE_TRACKS = ("pve_01_outdoor_ambient", "pve_01_laboratory", "pve_01_battle")   # the content pack mission-music
 HEAP, STUBS, STACK = 0x30000000, 0x31000000, 0x32000000
 GAME, WORLD, USER, SCENE, RESULTS, UI, PROPAGATOR, ENCODED = (HEAP + 0x10000 * i for i in range(8))
 SOUNDS = HEAP + 0x80000                 # the sound emitters made here, 0x1000 apart
@@ -571,6 +572,8 @@ def main():
           and b"did not load again; no music this session" in log_both and after == [],
           "a bus the engine refuses: logged to srp_patches.log, no query until the next screen (the login), "
           "asked again then, refused again: logged, and no music asked after")
+    missing = [name for name in PVE_TRACKS if f"music/pve_01/{name}\0".encode() not in bytes(built)]
+    check(not missing, f"the built game holds the paths of 0.69d's three PvE tracks, for a mission's music ({missing})")
     tabs = (pathlib.Path(__file__).resolve().parent / ".." / "flash" / "main_menu" / "src" / "main_menu_fla"
             / "settingsTabs_15.as").read_text(encoding="utf-8")
     sound_tab = tabs[tabs.index("internal function frame4()"):]
