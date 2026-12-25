@@ -71,6 +71,8 @@ pub struct InPlay {
     director: Director,
     /// The traps that have gone off since the last look.
     tripped: Vec<Name>,
+    /// The ambushes that the match has sprung since the last round.
+    sprung: Vec<Name>,
     /// The plans as the match was last told of them.
     plans: Vec<Plan>,
 }
@@ -95,6 +97,7 @@ impl InPlay {
             scenes: Scenes::default(),
             director: Director::default(),
             tripped: Vec::new(),
+            sprung: Vec::new(),
             plans: Vec::new(),
         };
         let mut due = play.due(round, scene);
@@ -113,6 +116,10 @@ impl InPlay {
         happened.extend(scene.wrecked.iter().map(|target| Happened {
             at: scene.sight.at,
             what: Happening::Damaged(target.clone()),
+        }));
+        happened.extend(std::mem::take(&mut self.sprung).into_iter().map(|ambush| Happened {
+            at: scene.sight.at,
+            what: Happening::Sprung(ambush),
         }));
         happened.extend(std::mem::take(&mut self.tripped).into_iter().map(|trap| Happened {
             at: scene.sight.at,
@@ -146,6 +153,11 @@ impl InPlay {
     }
 
     /// A trap of the mission has gone off. The story takes it at its next round.
+    /// The match says that this ambush is sprung.
+    pub fn ambush_sprung(&mut self, ambush: Name) {
+        self.sprung.push(ambush);
+    }
+
     pub fn trap_tripped(&mut self, trap: Name) {
         self.tripped.push(trap);
     }
@@ -188,6 +200,7 @@ impl InPlay {
             // What the match has told and the story not yet taken is of the moment, not of the story.
             tripped: _,
             plans: _,
+            sprung: _,
         } = self;
         Kept {
             story,

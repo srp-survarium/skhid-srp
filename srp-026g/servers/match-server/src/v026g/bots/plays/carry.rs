@@ -61,7 +61,7 @@ pub(super) const PLAY: Play = Play {
 fn given<'a>(cx: &Ctx<'a>) -> Option<&'a Carry> {
     match Duty::now(cx)? {
         Duty::Carry(carry) => Some(carry),
-        Duty::Post(_) | Duty::Round(_) | Duty::Follow(_) | Duty::Lead(_) => None,
+        Duty::Post(_) | Duty::Round(_) | Duty::Follow(_) | Duty::Lead(_) | Duty::LieInWait(_) => None,
     }
 }
 

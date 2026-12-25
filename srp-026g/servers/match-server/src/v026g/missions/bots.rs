@@ -191,6 +191,16 @@ pub(crate) fn fight_of(map: &Map, order: &Order) -> Option<bots::Does> {
     }
 }
 
+/// To go into this ground and fight there.
+pub(crate) fn does_attack(ground: bots::Ground) -> bots::Does {
+    bots::Does::Attacks(Arc::new(ground))
+}
+
+/// To fight inside this ground and not leave it.
+pub(crate) fn does_hold(ground: bots::Ground) -> bots::Does {
+    bots::Does::Holds(Arc::new(ground))
+}
+
 /// What a group does in a fight by these tasks. A mission that asks for more is refused as the server starts ([`super::unmet`]).
 pub(crate) fn tasks(map: &Map, tasks: &[Task]) -> Vec<bots::Task> {
     let does = |order: &Order| match order {
