@@ -2,10 +2,13 @@
 //! lie to be found, with what the games are commanded as they are taken; after them the targets that have a model, whole
 //! until they are destroyed.
 
+use mission::things::Target;
 use mission::{Drawn, Name};
 use mission_rule::{Command, PointRow, SCENERY, Scenery, SceneryKind, SceneryRow};
 
+use super::bots::{at, side_of};
 use super::tables::{Unfit, row_at};
+use crate::v026g::bots::view::SparedThing;
 
 /// The kind that shows a find's prop with this model word: none that fire hurts, which only a target stands as.
 fn kind_of(model: &str) -> Option<SceneryKind> {
@@ -34,12 +37,25 @@ pub fn rows_of(mission: &Drawn) -> Result<Vec<(Name, Scenery)>, Unfit> {
 pub(crate) struct ShownTarget {
     pub name: Name,
     pub row: SceneryRow,
+    /// What the bots of its own side spare: none of a target that is nobody's or that fire does not hurt.
+    pub spared: Option<SparedThing>,
 }
 
 /// The targets that have a model, in the order of their rows.
-fn modelled(mission: &Drawn) -> impl Iterator<Item = (&Name, &Name, &Name)> {
+fn modelled(mission: &Drawn) -> impl Iterator<Item = (&Name, &Target, &Name)> {
     let targets = mission.targets.iter();
-    targets.filter_map(|(name, target)| Some((name, &target.at, target.model.as_ref()?)))
+    targets.filter_map(|(name, target)| Some((name, target, target.model.as_ref()?)))
+}
+
+fn target_kind(mission: &Drawn, model: &Name) -> Option<SceneryKind> {
+    mission.shared.props.get(model).and_then(|prop| SceneryKind::of_model(&prop.model))
+}
+
+fn spared(mission: &Drawn, target: &Target, model: &Name) -> Option<SparedThing> {
+    let of = side_of(&mission.cast, target.of.as_ref()?);
+    let hit_box = target_kind(mission, model)?.hit_box().filter(|_| target.fire_life.is_some())?;
+    let foot = at(&mission.map, &target.at);
+    Some(SparedThing { of, foot, radius_m: hit_box.half_width.max(hit_box.half_depth), height_m: hit_box.height })
 }
 
 /// The targets that the world shows, with their rows: the finds' rows come before them.
@@ -47,15 +63,15 @@ pub(crate) fn shown_targets(mission: &Drawn) -> Vec<ShownTarget> {
     // A mission whose rows do not fit has no tables and no match.
     let lying = rows_of(mission).map_or(0, |rows| rows.len());
     let rows = (0..u8::MAX).filter_map(SceneryRow::new).skip(lying);
-    modelled(mission).zip(rows).map(|((name, ..), row)| ShownTarget { name: name.clone(), row }).collect()
+    let shown = modelled(mission).zip(rows);
+    shown.map(|((name, target, model), row)| ShownTarget { name: name.clone(), row, spared: spared(mission, target, model) }).collect()
 }
 
 /// The targets' rows of the match's table, in the order of [`shown_targets`].
 pub(super) fn target_rows(mission: &Drawn) -> Result<Vec<Scenery>, Unfit> {
-    let rows = modelled(mission).map(|(_, at, model)| {
-        let prop = mission.shared.props.get(model).map(|prop| prop.model.as_str());
-        let kind = prop.and_then(SceneryKind::of_model).ok_or_else(|| Unfit::Model(model.clone()))?;
-        let point: Option<PointRow> = row_at(&mission.map, at);
+    let rows = modelled(mission).map(|(_, target, model)| {
+        let kind = target_kind(mission, model).ok_or_else(|| Unfit::Model(model.clone()))?;
+        let point: Option<PointRow> = row_at(&mission.map, &target.at);
         let point = point.ok_or_else(|| Unfit::Model(model.clone()))?;
         Ok(Scenery { point, kind, starts_second: false })
     });

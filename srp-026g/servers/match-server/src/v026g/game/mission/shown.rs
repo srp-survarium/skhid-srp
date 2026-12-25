@@ -4,6 +4,7 @@
 use mission::{Drawn, Name};
 use mission_rule::{Command, SceneryRow, State, Tables};
 
+use crate::v026g::bots::view::SparedThing;
 use crate::v026g::missions::{shown_targets, tables_of};
 
 /// A sum that has grown by more than this has gone back instead: the world is of a game that computed it anew.
@@ -16,6 +17,7 @@ struct Shown {
     sum: u16,
     /// The games have been told to show it destroyed.
     turned: bool,
+    spared: Option<SparedThing>,
 }
 
 pub(super) struct ShownTargets {
@@ -31,7 +33,7 @@ pub(super) struct ShownTargets {
 impl ShownTargets {
     pub(super) fn of(mission: &Drawn) -> ShownTargets {
         let shown = shown_targets(mission).into_iter();
-        let things = shown.map(|shown| Shown { target: shown.name, row: shown.row, sum: 0, turned: false });
+        let things = shown.map(|shown| Shown { target: shown.name, row: shown.row, sum: 0, turned: false, spared: shown.spared });
         ShownTargets { tables: tables_of(mission).ok(), things: things.collect(), restarts: 0, taken: Vec::new() }
     }
 
@@ -61,6 +63,12 @@ impl ShownTargets {
     /// What the targets have taken since the last call.
     pub(super) fn take(&mut self) -> Vec<(Name, u32)> {
         std::mem::take(&mut self.taken)
+    }
+
+    /// The things that stand now and that the bots of their own sides spare.
+    pub(super) fn spared(&self, is_destroyed: impl Fn(&Name) -> bool) -> Vec<SparedThing> {
+        let standing = self.things.iter().filter(|thing| !is_destroyed(&thing.target));
+        standing.filter_map(|thing| thing.spared).collect()
     }
 
     /// What the games are to be told now.

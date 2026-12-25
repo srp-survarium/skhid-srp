@@ -1140,8 +1140,9 @@ impl Reflex {
             &aim.friends,
             |from, to| self.aim.sight.line_clear(from, to),
         );
-        self.shots.held_for = friend.map(|f| super::friends::Held {
-            who: f.who,
+        // Held for a teammate: a thing of its side stops the shot too, but is nobody to wait for.
+        self.shots.held_for = friend.and_then(|f| f.who).map(|who| super::friends::Held {
+            who,
             ready: fire_allowed
                 && within
                 && self.hands().held().rounds > 0

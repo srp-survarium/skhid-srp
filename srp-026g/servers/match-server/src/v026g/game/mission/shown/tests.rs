@@ -11,8 +11,8 @@ fn name(word: &str) -> Name {
     Name::new(word).expect("a name")
 }
 
-/// The kept mission with a set that fire hurts, shown with a model.
-fn mission() -> Drawn {
+/// The kept mission with a set that fire hurts, shown with a model; `owned`: it is the players'.
+fn mission_with_a_set(owned: bool) -> Drawn {
     let mut mission: Mission = mission::kept_mission();
     mission.shared.props.insert(name("set"), Prop { kind: PropKind::Target, model: "radio".to_owned(), lies: None });
     let at = mission.map.points.keys().next().expect("a point").clone();
@@ -25,12 +25,16 @@ fn mission() -> Drawn {
         model: Some(name("set")),
         mend: None,
         work: None,
-        of: None,
+        of: owned.then(|| mission.cast.players.clone()),
         task: None,
     };
     mission.targets = [(name("radio"), target)].into_iter().collect();
     let level = mission.head.difficulties.first().expect("a level").clone();
     mission.for_match(&level, 1).expect("the level").draw(&mut |_, _| 0)
+}
+
+fn mission() -> Drawn {
+    mission_with_a_set(false)
 }
 
 fn row() -> SceneryRow {
@@ -72,4 +76,14 @@ fn a_destroyed_thing_is_turned_once() {
     assert_eq!(shown.turns(|_| false), []);
     assert_eq!(shown.turns(|_| true), [Command::Turn { row: row(), turned: true }]);
     assert_eq!(shown.turns(|_| true), []);
+}
+
+#[test]
+fn a_thing_that_has_an_owner_is_spared_by_its_side_while_it_stands() {
+    let shown = ShownTargets::of(&mission_with_a_set(true));
+    let spared = shown.spared(|_| false);
+    let sizes: Vec<(f32, f32)> = spared.iter().map(|thing| (thing.radius_m, thing.height_m)).collect();
+    assert_eq!(sizes, [(0.3, 0.75)]);
+    assert_eq!(shown.spared(|_| true), []);
+    assert_eq!(ShownTargets::of(&mission()).spared(|_| false), []);
 }

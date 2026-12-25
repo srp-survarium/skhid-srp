@@ -856,6 +856,15 @@ impl Game {
         });
     }
 
+    /// The mission's bots hold their fire and their throws for the things of their own side that still stand.
+    pub(super) fn spare_the_things(&mut self, is_destroyed: impl Fn(&Name) -> bool) {
+        self.with_people(|game, people| {
+            if let Some(walkers) = game.walkers.as_mut() {
+                walkers.bots.spare_things(people.shown.spared(is_destroyed));
+            }
+        });
+    }
+
     /// The story has ended the fight. The games let nobody come to harm from now on and stop the time of whoever lies, no
     /// wave that is still to come does, and the mission's people fight nobody.
     pub(super) fn end_fight(&mut self, now: Instant) {

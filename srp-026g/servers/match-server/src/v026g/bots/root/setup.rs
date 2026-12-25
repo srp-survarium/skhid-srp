@@ -34,7 +34,7 @@ use super::super::trace::Trace;
 #[cfg(test)]
 use super::super::tuning::Tuning;
 use super::super::view::Place;
-use super::super::view::Tracker;
+use super::super::view::{SparedThing, Tracker};
 use super::super::{Bot, Bots, Seated, accuracy, hit_share, kin, leaves, live_grenades, recoil, reflex, routes, stock, tuning, view, zone_cost};
 #[cfg(feature = "client-test")]
 use super::super::client_tests;
@@ -477,6 +477,11 @@ impl Bots {
     /// How his enemies treat the man at `place` from now on.
     pub(crate) fn treat(&mut self, place: Place, treated: Treated) {
         self.tracker.treat(place, treated);
+    }
+
+    /// The things that stand now and that the bots of their own sides spare ([`SparedThing`]).
+    pub(crate) fn spare_things(&mut self, things: Vec<SparedThing>) {
+        self.tracker.spare_things(things);
     }
 
     /// The duty that the bot at `place` has from now on; none takes it from him.

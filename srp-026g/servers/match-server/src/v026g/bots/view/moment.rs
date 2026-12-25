@@ -4,7 +4,7 @@
 use mapdata::Vec3;
 
 use crate::v026g::drive::key;
-use super::{ArtefactOnMap, HuntShown, LoneShown, MatchTime, Place, PlayNow, PutRule, QuietShot, Recent, RoundClock, RoundShown, Sounds};
+use super::{ArtefactOnMap, HuntShown, LoneShown, MatchTime, Place, PlayNow, PutRule, QuietShot, Recent, RoundClock, RoundShown, Sounds, SparedThing};
 use super::super::body::Carried;
 use super::super::live_grenades::LiveGrenade;
 use super::super::geom::view_dir;
@@ -488,6 +488,7 @@ pub(crate) struct MatchView {
     pub(crate) sounds: Sounds,
     /// The shots of silenced guns in the same time.
     pub(crate) quiet_shots: Recent<QuietShot>,
+    pub(crate) spared_things: Vec<SparedThing>,
     /// The deaths of the last half minute.
     pub(crate) deaths: Vec<Death>,
     /// The time of the newest world.
@@ -581,6 +582,11 @@ impl MatchView {
         self.places
             .iter()
             .filter(move |p| p.present && p.alive && !self.is_foe(side, p))
+    }
+
+    /// The things that `side`'s shots and grenades must miss: its own and its allies'.
+    pub(crate) fn things_spared_by(&self, side: Side) -> impl Iterator<Item = &SparedThing> {
+        self.spared_things.iter().filter(move |thing| self.relations.are_allies(side, thing.of))
     }
 
     /// Where the foes of `side` lie fallen.
