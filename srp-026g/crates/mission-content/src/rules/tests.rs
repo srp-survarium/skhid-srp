@@ -1386,16 +1386,29 @@ fn a_second_end_on_the_same_way_is_refused() {
     // Only one answer is taken.
     let answers = |one: &str, other: &str| ask(&format!("{one}\n"), &format!("{other}\n"));
     assert_eq!(rule(&answers("win", "fail \"No.\"")), [""; 0]);
-    assert_eq!(rule(&answers("win", "fail \"No.\"") .replace("do {", "do {\nwin")).len(), 2);
+    let after = rule(&answers("win", "fail \"No.\"").replace("do {", "do {\nwin"));
+    let behind = "first/stages/crossing.kdl:6: nothing may stand behind 'win': the mission is over"
+        .to_owned();
+    let [pay, stay] = [8, 11].map(|line| format!("first/stages/crossing.kdl:{line}: {second}"));
+    assert_eq!(after, [behind, pay, stay]);
     // After a timeout that ends the mission nothing follows; one that goes on elsewhere leaves the steps behind it.
-    let waits = |late: &str| format!("do {{\nuntil \"foes-in(bridge_end) == 0\" timeout=5 {{\non-timeout {{\n{late}\n}}\n}}\nwin\n}}");
+    let waits = |late: &str| {
+        format!(
+            "do {{\nuntil \"foes-in(bridge_end) == 0\" timeout=5 {{\non-timeout {{\n{late}\n}}\n}}\nwin\n}}"
+        )
+    };
     assert_eq!(rule(&waits("fail \"Too slow.\"")), [""; 0]);
-    assert_eq!(rule(&waits("goto crossing")), [format!("first/stages/crossing.kdl:11: {second}")]);
+    assert_eq!(
+        rule(&waits("goto crossing")),
+        [format!("first/stages/crossing.kdl:10: {second}")]
+    );
 }
 
 /// A sequence that asks, with what each of the two answers does.
 fn ask(pay: &str, stay: &str) -> String {
-    format!("do {{\nask toll porter \"Do you pay?\" vote=#false no-result=stay {{\nanswer pay \"Yes.\" {{\n{pay}}}\nanswer stay \"No.\" {{\n{stay}}}\n}}\n}}")
+    format!(
+        "do {{\nask toll porter \"Do you pay?\" vote=#false no-result=stay {{\nanswer pay \"Yes.\" {{\n{pay}}}\nanswer stay \"No.\" {{\n{stay}}}\n}}\n}}"
+    )
 }
 
 /// What the checker warns of in a mission with this stage "barn" behind the stage "crossing".
@@ -1442,5 +1455,8 @@ fn a_stage_whose_way_out_may_close_is_warned_of() {
     let one = entered(ask("goto crossing\n", ""));
     let each = entered(ask("goto crossing\n", "goto crossing\n"));
     let late = entered("do {\nuntil \"foes-in(bridge_end) == 0\" timeout=5 {\non-timeout {\ngoto crossing\n}\n}\n}".to_owned());
-    assert_eq!([barn(&one).len(), barn(&each).len(), barn(&late).len()], [1, 0, 1]);
+    assert_eq!(
+        [barn(&one).len(), barn(&each).len(), barn(&late).len()],
+        [1, 0, 1]
+    );
 }

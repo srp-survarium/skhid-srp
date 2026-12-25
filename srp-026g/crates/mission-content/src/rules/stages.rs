@@ -131,7 +131,8 @@ fn leads_on(steps: Lines) -> bool {
             // Whichever answer is taken has to lead on.
             Some(StepKind::Ask) => line.inner().is_some_and(|answers| {
                 let mut answers = answers.every().peekable();
-                answers.peek().is_some() && answers.all(|answer| answer.inner().is_some_and(leads_on))
+                answers.peek().is_some()
+                    && answers.all(|answer| answer.inner().is_some_and(leads_on))
             }),
             // The time may never be up.
             Some(StepKind::OnTimeout) => false,
