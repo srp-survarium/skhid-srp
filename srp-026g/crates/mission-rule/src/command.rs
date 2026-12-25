@@ -99,6 +99,30 @@ impl SoundRow {
     }
 }
 
+/// The things that the world shows in one of two states, as many as a mission can have.
+pub const SCENERY: u8 = 32;
+
+/// A row of the match's table of scenery.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct SceneryRow(u8);
+
+impl SceneryRow {
+    pub(crate) const BITS: u32 = 5;
+
+    pub const fn new(row: u8) -> Option<SceneryRow> {
+        if row < SCENERY {
+            Some(SceneryRow(row))
+        } else {
+            None
+        }
+    }
+
+    pub const fn get(self) -> u8 {
+        self.0
+    }
+}
+const _: () = assert!(SCENERY == 1 << SceneryRow::BITS);
+
 /// Where a body's life begins, and as whom.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Life {
@@ -183,6 +207,8 @@ pub enum Command {
     /// has strokes goes on.
     BeginSound(SoundRow),
     EndSound(SoundRow),
+    /// The row of scenery is in the other state than it began in, or back in that one.
+    Turn { row: SceneryRow, turned: bool },
     /// The players are held and nobody is hurt from now on, and they see this.
     Hold(View),
     /// The players are free again and see their own pictures.
@@ -225,6 +251,7 @@ impl Command {
             | Command::TakeTrap(_)
             | Command::BeginSound(_)
             | Command::EndSound(_)
+            | Command::Turn { .. }
             | Command::Hold(_)
             | Command::GoOn
             | Command::Thing(_)
@@ -258,6 +285,7 @@ impl Command {
             Command::BeginSound(sound) | Command::EndSound(sound) => {
                 matches!(earlier, Command::BeginSound(of) | Command::EndSound(of) if of == sound)
             }
+            Command::Turn { row, .. } => matches!(earlier, Command::Turn { row: of, .. } if of == row),
             Command::Hold(_) | Command::GoOn => matches!(earlier, Command::Hold(_) | Command::GoOn),
             Command::PlayersFrom(_) => matches!(earlier, Command::PlayersFrom(_)),
             // nothing of what was commanded before stands, but whether the players are held and how it has ended
@@ -288,6 +316,10 @@ impl Command {
             }
             Command::BeginSound(sound) => (Code::BeginSound, Payload(u32::from(sound.0))),
             Command::EndSound(sound) => (Code::EndSound, Payload(u32::from(sound.0))),
+            Command::Turn { row, turned } => {
+                let bits = u32::from(row.0) | u32::from(turned) << SceneryRow::BITS;
+                (Code::Turn, Payload(bits))
+            }
             Command::Hold(view) => (Code::Hold, Payload(view.bits())),
             Command::GoOn => (Code::GoOn, Payload(0)),
             Command::Thing(Moved { to, turn }) => {
@@ -328,6 +360,11 @@ impl Command {
             }),
             Code::BeginSound => SoundRow::new(bits as u8).map(Command::BeginSound),
             Code::EndSound => SoundRow::new(bits as u8).map(Command::EndSound),
+            Code::Turn => {
+                let row = SceneryRow::new((bits & ((1 << SceneryRow::BITS) - 1)) as u8)?;
+                let turned = bits >> SceneryRow::BITS;
+                (turned <= 1).then_some(Command::Turn { row, turned: turned == 1 })
+            }
             Code::Hold => View::of(bits).map(Command::Hold),
             Code::GoOn => (bits == 0).then_some(Command::GoOn),
             Code::HideThing | Code::LayThing | Code::GiveThing => {
