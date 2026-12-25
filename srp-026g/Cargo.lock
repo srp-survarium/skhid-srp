@@ -950,6 +950,7 @@ dependencies = [
  "mapdata",
  "mission",
  "mission-content",
+ "on-foot",
 ]
 
 [[package]]
