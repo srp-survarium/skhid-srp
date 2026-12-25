@@ -42,13 +42,31 @@ pub(super) struct Asked<'a> {
 impl Asked<'_> {
     /// Whether the rule at this place of the present stage fires if what it waits for comes at this time.
     pub fn may_fire(&self, place: usize, rule: &Rule, at: Duration) -> bool {
-        let ready = match (self.state.fired.get(&place), rule.fires) {
+        let last = self.state.fired.get(&place).copied();
+        self.is_due(last, rule.fires, rule.only_if.as_ref(), at)
+    }
+
+    /// Whether what last fired at `last` may fire again at `at`.
+    pub fn is_due(
+        &self,
+        last: Option<Duration>,
+        fires: Fires,
+        only_if: Option<&Condition>,
+        at: Duration,
+    ) -> bool {
+        let ready = match (last, fires) {
             (None, _) => true,
             (Some(_), Fires::Once | Fires::OnceFromNow) => false,
             (Some(last), Fires::Again(apart)) => at >= last.saturating_add(apart.duration()),
         };
-        let condition = rule.only_if.as_ref();
-        ready && condition.is_none_or(|condition| self.holds(condition))
+        ready && only_if.is_none_or(|condition| self.holds(condition))
+    }
+
+    /// Whether a group that is against the players fights somebody.
+    pub fn is_fight(&self) -> bool {
+        let foes = self.mission.cast.foes();
+        let mut groups = self.mission.cast.groups.iter();
+        groups.any(|(name, group)| foes.contains(&group.side) && self.world.alert(name) == Alert::Fighting)
     }
 
     pub fn holds(&self, condition: &Condition) -> bool {

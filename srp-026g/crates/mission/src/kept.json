@@ -1,8 +1,8 @@
 {
-  "form": 31,
-  "hash": "78e3fa2f8e48d0f80fe5bb5bce5c9092e3f95c930613cf8e6b070c54fb385fa4",
+  "form": 32,
+  "hash": "3bfed5ada5e06f52540bf59f61c7c905eed16371341406a13df0948006f6425c",
   "mission": {
-    "sources": "61184a2d3806ca862ae059834d35532f8c1ff8fe5f4a3e7942e4371da5ed6dc5",
+    "sources": "e6c88af2dd16f27eb79987414e0f3bda051fbc0aa963bd7f9501ca75eb8c502f",
     "head": {
       "name": "first",
       "version": 1,
@@ -1616,6 +1616,25 @@
               }
             }
           }
+        ]
+      }
+    },
+    "remarks": {
+      "well": {
+        "speaker": "baker",
+        "on": {
+          "Happening": {
+            "Enter": "bridge_end"
+          }
+        },
+        "only_if": null,
+        "fires": {
+          "Again": 30.0
+        },
+        "calm": true,
+        "lines": [
+          "Hm.",
+          "Well."
         ]
       }
     },

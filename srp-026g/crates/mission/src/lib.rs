@@ -21,6 +21,7 @@ mod name;
 mod names;
 mod saved;
 pub mod shared;
+pub mod remark;
 pub mod story;
 mod subject;
 pub mod talk;
@@ -65,6 +66,7 @@ pub struct Mission {
     pub objectives: BTreeMap<Name, story::Objective>,
     pub stages: BTreeMap<Name, story::Stage>,
     pub talks: BTreeMap<Name, talk::Talk>,
+    pub remarks: BTreeMap<Name, remark::Remark>,
     pub encounters: BTreeMap<Name, encounter::Encounter>,
     pub trials: BTreeMap<Name, trial::Trial>,
     /// Lines that players read, in each language by the English line, letter for letter as it stands in the other

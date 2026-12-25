@@ -35,6 +35,10 @@ impl Around for Baker {
 
 /// A talk opens as the story begins; when it is over the players are told where to go.
 fn mission() -> Arc<Drawn> {
+    with_remarks("")
+}
+
+fn with_remarks(remarks: &str) -> Arc<Drawn> {
     let talk = "
     on-fight ignore
     on-away distance=8 stop-after=3 call=\"Come back.\"
@@ -76,6 +80,7 @@ fn mission() -> Arc<Drawn> {
     let bell = Bell {
         stages: &[("talking", stage)],
         talk: Some(("chat", talk)),
+        remarks,
         ..Bell::default()
     };
     drawn(bell.compiled())
@@ -91,7 +96,11 @@ struct Show {
 impl Show {
     /// The story has begun and the player's panel is there.
     fn begun() -> (Show, Vec<String>) {
-        let begun = scene(Duration::ZERO, 2.0, |scene| InPlay::begin(mission(), scene));
+        Show::of(mission())
+    }
+
+    fn of(mission: Arc<Drawn>) -> (Show, Vec<String>) {
+        let begun = scene(Duration::ZERO, 2.0, |scene| InPlay::begin(mission, scene));
         let (play, _) = begun.unwrap_or_else(|why| panic!("{why}"));
         let mut show = Show {
             play,
@@ -154,6 +163,7 @@ fn scene_without<T>(at: Duration, metres: f64, is_dead: bool, does: impl FnOnce(
             dead: is_dead.then_some(PLAYER).into_iter().collect(),
             characters: BTreeMap::new(),
             friends: BTreeMap::new(),
+            has_seen: Vec::new(),
             is_clear: &|_, _| true,
         },
         world: &Meadow::default(),
@@ -258,4 +268,12 @@ fn whoever_dies_in_a_talk_is_told_that_it_is_over() {
     let (mut show, _) = Show::begun();
     show.is_dead = true;
     assert_eq!(show.at(1.0), ["T -|", "H 2|He turns away."]);
+}
+
+#[test]
+fn a_remark_that_comes_due_while_a_talk_is_on_is_dropped() {
+    let remark = "remark slow baker no-progress=60 {\n    line \"We cannot wait.\"\n}";
+    let (mut show, _) = Show::of(with_remarks(remark));
+    let heard = (1..700).flat_map(|tenth| show.at(f64::from(tenth) / 10.0)).collect::<Vec<_>>();
+    assert!(!heard.iter().any(|line| line.contains("We cannot wait.")), "{heard:?}");
 }

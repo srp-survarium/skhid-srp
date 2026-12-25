@@ -15,10 +15,10 @@ use srp_validate::panel::Line;
 use super::driven::MAP_HOLD_CAP;
 use super::mission_view::reckoned;
 use super::{Game, MatchEnd};
-use crate::v026g::missions::in_play::{Due, InPlay};
+use mission_run::in_play::{Due, InPlay};
 use crate::v026g::missions::observer::{Observer, Reckoning};
-use crate::v026g::missions::run::{End, NoStage};
-use crate::v026g::missions::tell::Told;
+use mission_run::run::{End, NoStage};
+use mission_run::tell::Told;
 use crate::v026g::missions::unseen::is_clear;
 
 /// In milliseconds, from one look at the match to the next.
@@ -202,11 +202,16 @@ impl Game {
         let reckoned = reckoned(&view, |place| people.lies(place), |place| people.has_medkit(place));
         let is_clear = |from, to| is_clear(&map, from, to);
         let done = walkers.bots.take_done();
+        let men = people.men();
+        let watch = |man: usize| {
+            men.place_of(man).and_then(|place| Some((walkers.bots.alert_of(place, time)?, walkers.bots.was_alarmed(place)?)))
+        };
         let reckoning = Reckoning {
-            places: people.men(),
+            places: men,
             reckoned: &reckoned,
             presence: &|man| people.presence(man),
             friends: &|man| people.friend(man, time),
+            watch: &watch,
             done: &done,
         };
         let dues = story.look(time, &reckoning, &is_clear);
