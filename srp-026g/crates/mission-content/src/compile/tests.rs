@@ -93,7 +93,7 @@ fn a_file_of_a_kind_that_nothing_plays_yet_is_told_line_by_line() {
         (
             "things",
             "thing winch levers at=\"bridge\"\ndoor way at=bridge",
-            None,
+            None::<&str>,
             vec!["thing", "door"],
         ),
         (
