@@ -48,6 +48,28 @@ The owner's (2026-10-28; 2026-10-31 the 15 s; 2026-10-31 one song at a time, the
   is logged too, and the session has no music.
 - **Nothing a match computes:** presentation only, no `simulation_changes.tsv` row.
 
+## A mission's music
+
+A mission's step `music "<track>" fade=<seconds>` starts a track in every game, and `music-off` ends
+it. It is patch 88's machine, line and slider: a player whose Music slider stands at 0 hears none.
+
+- **Tracks:** the game's own themes, by the names a mission writes: `theme_main`, `theme_lobby` and
+  `theme_level_01` to `theme_level_09` (`mission_rule::Track`, whose number is the byte in the world).
+  A track the game does not have refuses the mission.
+- **The world keeps the cue** (command 29, state layout 21): the track or silence, its fade and since
+  when. So every game hears the same, a restart of the run ends it, and a game that joins late starts
+  the track from where it is, in whole seconds (the engine's grid). A replay has no music.
+- **Fades:** the step's, else 2 s. A scene that is skipped, or stops because one of its actors died,
+  takes its music with it in 0.5 s. A fight's beginning ends a playing track in 1 s; a fight begins
+  when somebody is threatened after 5 quiet seconds, so a step may start a track in the middle of one.
+  `music-off` and these never end the map's or a menu's theme.
+- **From the middle** (`music.rs`, `vostok/sound.rs`): the engine's play takes no offset, but a voice
+  starts from its propagator's elapsed time (0x63200). Before the propagator's first tick, which would
+  zero it, the sound thread writes the time and sets the state to playing.
+- **Past 97 s** (`music/long_track.rs`): that start multiplies the ms by the sample rate in 32 bits.
+  The hook at 0x63264 gives the frame the engine meant.
+- **Not heard in a game yet.**
+
 ## Mixing and volume
 
 - **Its own bus.** The music plays in a sound scene of its own (0.26g has no music category):
