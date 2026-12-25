@@ -150,6 +150,18 @@ fn a_place_where_a_man_stays_in_the_fire_is_told() {
     }
 }
 
+/// The yard's ground ends at z = 4.
+#[test]
+fn a_place_where_a_man_stays_on_the_rim_is_told() {
+    for (z, falls) in [(3.4, false), (3.7, true)] {
+        let root = with_a_second_point("on_the_rim", &format!("x=4.5 y=0.0 z={z:.1}"));
+        let route = "format 1\nmap \"meadow\"\nroute walk {\n    stop at=second\n}\n";
+        fs::write(root.join("missions/maps/meadow/routes.kdl"), route).unwrap();
+        let told = "maps/meadow/points.kdl:8: a man stays at 'second', and the ground falls away beside him: his place is at least half a metre from a rim, and on no steep bank\n";
+        assert_eq!(reach(&root, &YARD).err(), falls.then(|| told.to_owned()), "z={z}");
+    }
+}
+
 #[test]
 fn a_player_lays_a_hand_on_the_table_and_not_on_the_ground_before_it() {
     let stage = "missions/first/stages/crossing.kdl";

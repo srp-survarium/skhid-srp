@@ -4,7 +4,7 @@
 //! use what is there. A point that is only looked at, heard or marked is not asked about. A seat always is: it is
 //! given for a man to be there. An area is for who is in it, so somebody has to be able to get inside.
 //!
-//! Where a man stays, nothing may hurt him: not a fire.
+//! Where a man stays, nothing may hurt him: not a fire. And the ground has to go on round him: he stands on no roof's rim, and not on a bank.
 //! And what a player lays a hand on he has to look at: nobody looks for it on the bare ground beside it.
 
 #[cfg(test)]
@@ -51,6 +51,8 @@ pub(crate) enum Unreached {
     EmptyArea(Name),
     /// A man stays there, in a fire or whatever else hurts.
     Hurts(Name),
+    /// A man stays there, and a step from him the ground falls away.
+    FallsAway(Name),
     /// A player lays a hand on it, and whoever stands before it sees nothing there but the ground.
     NothingThere(Name),
 }
@@ -288,6 +290,28 @@ fn past(eyes: Position, place: Position) -> Position {
     }
 }
 
+/// So far round a man the ground has to go on, in metres: he moves his feet.
+const STANCE_M: f64 = 0.45;
+/// By so much it may fall there, in metres. A bank that falls more is steeper than stairs.
+const FALL_M: f64 = 0.3;
+
+/// Whether the ground goes on round whoever stands here. What rises beside him, a wall or a crate, is no matter.
+fn is_firm(place: Position, floors: &dyn Floors) -> bool {
+    let at = |[east, north]: [f64; 2], up: f64| Position {
+        x: place.x + east * STANCE_M,
+        y: place.y + up,
+        z: place.z + north * STANCE_M,
+    };
+    let ground = |way: [f64; 2], from: f64, to: f64| floors.meets(at(way, from), at(way, to));
+    // The point can lie a little over the ground, or in it.
+    let Some(under_him) = ground([0.0; 2], 0.5, -0.5) else {
+        return false;
+    };
+    let under_him = under_him.y - place.y;
+    let mut ways = (0..8).map(|eighth| (f64::from(eighth) * std::f64::consts::FRAC_PI_4).sin_cos());
+    ways.all(|(east, north)| ground([east, north], under_him + FALL_M, under_him - FALL_M).is_some())
+}
+
 impl Unreached {
     fn of(point: Name, needs: &BTreeSet<Need>, place: Place, floors: &dyn Floors) -> Option<Unreached> {
         let Place { at: place, on_ground } = place;
@@ -305,6 +329,8 @@ impl Unreached {
         let [stays, touches] = [Need::Stay, Need::Touch].map(|need| needs.contains(&need));
         if stays && floors.hurts(place) {
             Some(Unreached::Hurts(point))
+        } else if stays && !is_firm(place, floors) {
+            Some(Unreached::FallsAway(point))
         } else if touches && !on_ground && !is_looked_at(place, floors) {
             Some(Unreached::NothingThere(point))
         } else {
@@ -327,6 +353,10 @@ impl fmt::Display for Unreached {
                 "nobody can get into the area '{area}': no floor with a way from the players' start lies inside it"
             ),
             Unreached::Hurts(point) => write!(f, "a man stays at '{point}', and what is there hurts him"),
+            Unreached::FallsAway(point) => write!(
+                f,
+                "a man stays at '{point}', and the ground falls away beside him: his place is at least half a metre from a rim, and on no steep bank"
+            ),
             Unreached::NothingThere(point) => write!(
                 f,
                 "a player lays a hand on '{point}', and whoever stands before it sees nothing there but the ground: put the point on the thing itself, or say on-ground=#true if it lies there on purpose"

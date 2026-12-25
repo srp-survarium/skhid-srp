@@ -13,6 +13,8 @@ struct Map {
     fires: &'static [usize],
     /// Level plates, as wide as a table: the middle of each. Under all is the ground, at the height 0.
     tables: &'static [[f64; 3]],
+    /// So far to the east the ground goes.
+    rim: f64,
 }
 
 /// Under the two points of the small mission.
@@ -21,6 +23,7 @@ const MEADOW: Map = Map {
     with_a_way: 2,
     fires: &[],
     tables: &[],
+    rim: f64::INFINITY,
 };
 
 const POINTS: &str = "maps/meadow/points.kdl";
@@ -55,7 +58,7 @@ impl Floors for Map {
         let tables = self.tables.iter().filter_map(|&[x, y, z]| {
             comes_to(y).filter(|(_, at)| (at.x - x).abs() <= HALF && (at.z - z).abs() <= HALF)
         });
-        let met = tables.chain(comes_to(0.0)).min_by(|(one, _), (other, _)| one.total_cmp(other));
+        let met = tables.chain(comes_to(0.0).filter(|(_, at)| at.x <= self.rim)).min_by(|(one, _), (other, _)| one.total_cmp(other));
         met.map(|(_, at)| at)
     }
 }
@@ -132,6 +135,22 @@ fn a_man_does_not_stay_in_a_fire() {
     assert_eq!(told(&stays, &MEADOW), [""; 0]);
     let hurts = "maps/meadow/points.kdl:4: a man stays at 'bridge', and what is there hurts him";
     assert_eq!(told(&stays, &in_a_fire), [hurts]);
+}
+
+/// The bridge lies at 5 m.
+#[test]
+fn a_man_does_not_stay_where_the_ground_falls_away_beside_him() {
+    let stays = with("first/stages/crossing.kdl", "attack target=humans", "stay at=bridge");
+    let falls = "maps/meadow/points.kdl:4: a man stays at 'bridge', and the ground falls away beside him: his place is at least half a metre from a rim, and on no steep bank";
+    for (rim, is_told) in [(4.9, true), (5.4, true), (5.5, false)] {
+        let told = told(&stays, &Map { rim, ..MEADOW });
+        assert_eq!(told, if is_told { vec![falls] } else { vec![] }, "{rim}");
+    }
+    // Somebody who only goes by stands well there.
+    let goes = "go baker to=sill timeout=5";
+    let mut goes_by = with("first/stages/crossing.kdl", "timer brew 20", goes);
+    goes_by.get_mut(POINTS).unwrap().push_str("point sill x=5.3 y=0 z=0\n");
+    assert_eq!(told(&goes_by, &Map { rim: 5.6, ..MEADOW }), [""; 0]);
 }
 
 /// The desk stands a metre from the floor where a player comes to it.
