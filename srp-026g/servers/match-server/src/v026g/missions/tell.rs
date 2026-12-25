@@ -191,7 +191,7 @@ impl Teller {
                     self.hints(text, moment);
                     told.extend(self.to_each(|_, language| self.hint_line(language, moment)));
                 }
-                Deed::Say { speaker, line } => {
+                Deed::Say { speaker, line, gesture: _ } => {
                     self.speaks(speaker, line, moment);
                     told.extend(
                         self.to_each(|to, language| self.caption_line(to, language, moment)),
@@ -202,7 +202,8 @@ impl Teller {
                 | Deed::Bring { .. }
                 | Deed::Wave { .. }
                 | Deed::Order { .. }
-                | Deed::Release(_) => {}
+                | Deed::Release(_)
+                | Deed::EndFight => {}
             }
         }
         told.extend(self.tells_the_end(moment));
@@ -371,6 +372,7 @@ fn prompt_line(to: usize, language: Option<Language>, moment: Moment) -> String 
         };
         let word = match (offered.prompt, offered.spot) {
             (Some(text), _) => Prompt::Own(filled_in(text, language, moment)),
+            (None, _) if offered.mends.is_some() => Prompt::Repair,
             (None, Spot::Character(_)) => Prompt::Talk,
             (None, Spot::Point(_) | Spot::Crate(_) | Spot::Thing(_)) => return None,
         };

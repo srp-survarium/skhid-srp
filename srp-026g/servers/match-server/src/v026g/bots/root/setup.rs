@@ -3,6 +3,7 @@
 
 #[cfg(test)]
 use std::sync::Arc;
+use std::time::Duration;
 
 use survarium::v026g::arms_race::Ladder;
 use survarium::v026g::loadouts::BotTier;
@@ -12,7 +13,7 @@ use survarium::v026g::twist::Armed;
 
 use crate::v026g::registry::BotIdentity;
 
-use super::super::alert::{Kind, Numbers};
+use super::super::alert::{Ease, Kind, Numbers};
 use super::super::rng::Rng;
 use super::super::bot_state::NextKit;
 use super::super::counters::MatchCounts;
@@ -376,8 +377,11 @@ impl Bots {
                 continue;
             }
             if players.contains(&scope.side()) {
+                let tuning = &self.sides.tuning(slot).alert;
+                let (soonest, latest) = (tuning.calm_again_soonest_s.get(), tuning.calm_again_latest_s.get());
                 for bot in self.bots.iter_mut().flatten().filter(|bot| bot.scope() == scope) {
-                    bot.features.alert.goes_with_the_players();
+                    let rest = Rng::for_bot(self.static_seed, bot.place).fork().range(soonest, latest);
+                    bot.features.alert.goes_with_the_players(Ease::resting(Duration::from_secs_f32(rest)));
                 }
                 continue;
             }

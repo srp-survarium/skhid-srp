@@ -12,6 +12,7 @@ use std::time::Duration;
 use mapdata::Vec3;
 use mission::words::{Alarm, Alert, Bark};
 
+use super::super::alert::{Around, Ease, Gestures};
 use super::super::alert::{
     Awareness, Bearing, Bell, Call, Errand, Event, Eyes, Gap, Goes, Group, GroupAlarm, GroupEvent, Guard, Gun, Kind, LookPhase, Man, Noise, Numbers,
     Sign, SignKind, Tell, Time, Trouble, Where,
@@ -46,6 +47,9 @@ pub(crate) struct BotState {
     bullets: Heard,
     /// What he does that the players are told of.
     record: did::Record,
+    /// The player with whom he talks.
+    pub(crate) talks_with: Option<Place>,
+    pub(crate) gestures: Gestures,
     /// The last hit that he has made something of, by its time.
     felt: Option<u32>,
     /// What his group sends him to look into, until his next think.
@@ -135,6 +139,8 @@ struct Company {
     hunters: Vec<Vec3>,
     /// What is known of the stops to which he wants to lead them past the others.
     gaps: Vec<(Vec3, Gap)>,
+    /// Whether he walks calmly.
+    ease: Ease,
 }
 
 /// A word to a man to go and look, and when his group no longer waits for him to set out.
@@ -227,6 +233,8 @@ impl Feature for BotState {
             knows,
             bullets: _,
             record: _,
+            talks_with,
+            gestures,
             felt: _,
             sent,
             mates_sent,
@@ -241,7 +249,8 @@ impl Feature for BotState {
         if let GoesBy::Alarm(man) = goes_by {
             *man = Man::at_post(Guard::Calm);
         }
-        (*knows, *sent, *post, *out, *bell, *radio, *road) = (None, None, None, None, None, None, None);
+        *gestures = Gestures::default();
+        (*knows, *sent, *post, *out, *bell, *radio, *road, *talks_with) = (None, None, None, None, None, None, None, None);
         mates_sent.clear();
     }
 }
@@ -253,8 +262,20 @@ impl BotState {
     }
 
     /// He is a friend of the players from now on, who do not fight.
-    pub(crate) fn goes_with_the_players(&mut self) {
-        self.goes_by = GoesBy::Players(Company { gun: Gun::Down, hunters: Vec::new(), gaps: Vec::new() });
+    pub(crate) fn goes_with_the_players(&mut self, ease: Ease) {
+        self.goes_by = GoesBy::Players(Company { gun: Gun::Down, hunters: Vec::new(), gaps: Vec::new(), ease });
+    }
+
+    /// What a man who goes with the players has around him now.
+    pub(crate) fn takes_stock(&mut self, now: Time, around: Around, settles: Duration) {
+        if let GoesBy::Players(company) = &mut self.goes_by {
+            company.ease.step(now, around, settles);
+        }
+    }
+
+    /// Whether he is a man who goes with the players and is at ease.
+    pub(crate) fn is_at_ease(&self) -> bool {
+        matches!(&self.goes_by, GoesBy::Players(company) if company.ease.is_at_ease())
     }
 
     pub(crate) fn is_with_the_players(&self) -> bool {
@@ -760,7 +781,10 @@ pub(super) fn stage(due: &Due, bot: &mut Bot, state: &mut SideState, percepts: &
     let glimpsed = half_seen.last().map(|enemy| enemy.place);
     let sent = bot.features.alert.sent.take();
     let sent_after = sent.and_then(|sent| sent.caused_by);
-    let stirred_by = senses(Source::Seen).or(fired).or(glimpsed).or_else(|| senses(Source::Heard)).or(killer).or(sent_after);
+    // Of all whom he is sure of, a player is the one to tell of: the players read of him, and the story asks who saw one of them.
+    let is_player = |place| view.place(place).is_some_and(|there| !there.bot);
+    let player = percepts.iter().rfind(|percept| sure_of(percept) && is_player(percept.who)).map(|percept| percept.who);
+    let stirred_by = player.or_else(|| senses(Source::Seen)).or(fired).or(glimpsed).or_else(|| senses(Source::Heard)).or(killer).or(sent_after);
     let called = calls.iter().rev().find_map(|said| said.caused_by);
     let is_at_ease = matches!(bot.features.alert.man().map(Man::awareness), Some(Awareness::AtPost { .. }));
     bot.features.alert.record.stirs(stirred_by, called, is_at_ease);

@@ -38,6 +38,8 @@ pub struct Due {
     pub told: Vec<Told>,
     /// What players have told the friends who go with them.
     pub words: Vec<ToldAFriend>,
+    /// Men who have begun a line of a talk with a gesture, each with the gesture.
+    pub gestures: Vec<(Name, Name)>,
     /// For the timeline of the match.
     pub noted: Vec<Note>,
     /// The mission has ended just now.
@@ -127,6 +129,12 @@ impl InPlay {
         self.scenes.forget();
     }
 
+    /// With whom a talk is held now, and one of the players who talk with him, by his place in the match.
+    pub fn talk(&self) -> Option<(Name, usize)> {
+        let (talk, player) = self.scenes.held()?;
+        Some((self.run.shared_mission().talks[talk].with.clone(), player))
+    }
+
     /// The panel of the player at this place in the match says a line.
     pub fn panel_says(&mut self, from: usize, line: &str, scene: &Scene) -> Due {
         if let Some(pick) = Pick::read(line) {
@@ -173,13 +181,7 @@ impl InPlay {
         let moment = moment(&self.run, scene, &offered);
         // The talk's lines come first: what its speaker calls after it has to find the panel free of it.
         told.extend(self.teller.round(&round.deeds, moment));
-        Due {
-            deeds: round.deeds,
-            told,
-            words: Vec::new(),
-            noted: round.noted,
-            end: self.run.state().end.clone(),
-        }
+        Due { deeds: round.deeds, gestures: self.scenes.gestures(), told, words: Vec::new(), noted: round.noted, end: self.run.state().end.clone() }
     }
 }
 

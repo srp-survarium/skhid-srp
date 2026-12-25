@@ -203,6 +203,7 @@ use survarium::v026g::match_msgs::PlayerInput;
 use crate::v026g::drive::half_value;
 use crate::v026g::drive::key;
 pub(super) use alert::Kind;
+pub(crate) use alert::Signal;
 use body::Fix;
 use control::Driver;
 pub(super) use counters::MatchCounts;
@@ -878,6 +879,7 @@ impl Bots {
             bench!(bench_work::set(bench_work::Who::Shared));
         });
         self.friends_join_the_fight(&view);
+        self.friends_take_their_ease(&view);
         self.the_bells_are_heard();
         self.guides_look_ahead(&view);
         let mut rays = RayBudget::new(self.sides.match_wide().think.rays_per_poll);

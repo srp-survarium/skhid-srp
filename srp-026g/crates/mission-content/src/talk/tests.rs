@@ -69,6 +69,7 @@ fn a_talk_is_questions_and_what_ends_it() {
         Step::Deed(Deed::Say {
             speaker: baker(),
             line: text(line),
+            gesture: None,
         })
     };
     let answer = |label, steps| Answer {
@@ -103,6 +104,7 @@ fn a_talk_is_questions_and_what_ends_it() {
             BriefLine::Say {
                 speaker: baker(),
                 line: text("Fresh today."),
+                gesture: None,
             },
             BriefLine::Row(Row::Who(text("One baker"))),
             BriefLine::Row(Row::Time(None)),

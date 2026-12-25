@@ -22,8 +22,22 @@ pub struct Objective {
 /// A part of the story. Its rules are live while it is the present stage.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Stage {
+    /// The chapter of whose folder it is, if that folder shares something.
+    pub chapter: Option<Name>,
     pub goal: Option<Goal>,
+    /// Here a dead body may go after so long, even in sight.
+    pub corpses: Option<Seconds>,
     /// From top to bottom, as they are asked.
+    pub rules: Vec<Rule>,
+}
+
+/// What the stages of its folder share. It is entered with the first of them that is entered and left when a stage
+/// outside it is. Its rules are asked before the stage's.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Chapter {
+    /// The goal of those of its stages that name none.
+    pub goal: Option<Goal>,
+    pub corpses: Option<Seconds>,
     pub rules: Vec<Rule>,
 }
 
@@ -32,6 +46,8 @@ pub struct Goal {
     pub objective: Name,
     /// Where its pin stands.
     pub marker: Option<Whereabouts>,
+    /// The clock that is shown with it.
+    pub timer: Option<Name>,
 }
 
 /// On this event, if this holds, these steps.
@@ -78,15 +94,15 @@ impl Event {
     pub fn lasts(&self) -> bool {
         match self {
             Event::Happening(
-                Happening::Enter(_) | Happening::Done(_) | Happening::Arrived { .. },
+                Happening::Enter(_) | Happening::Done(_) | Happening::Arrived { .. } | Happening::Destroyed(_),
             ) => true,
             Event::Entered
             | Event::Timer(_)
             | Event::When(_)
             | Event::NoProgress(_)
-            | Event::Happening(Happening::Use { .. } | Happening::Seen(_) | Happening::Human(_)) => {
-                false
-            }
+            | Event::Happening(
+                Happening::Use { .. } | Happening::Seen(_) | Happening::Human(_) | Happening::Damaged(_) | Happening::Mended(_),
+            ) => false,
         }
     }
 }
@@ -107,6 +123,12 @@ pub enum Happening {
     Arrived { who: Name, at: Name },
     /// This has become of a player.
     Human(HumanEvent),
+    /// The target has lost a life.
+    Damaged(Name),
+    /// A player has given the target a life back.
+    Mended(Name),
+    /// The target has lost its last life.
+    Destroyed(Name),
 }
 
 /// Everything but a [`Deed`] is done by the story itself.
@@ -157,8 +179,12 @@ pub enum Deed {
     Say {
         speaker: Speaker,
         line: Text,
+        /// A gesture of the motions' table, which the man who says it makes as he does.
+        gesture: Option<Name>,
     },
     Talk(Name),
+    /// The fight is over for good: no more waves, the enemies who are left break off, nobody can be hurt.
+    EndFight,
     /// They get bodies now; None: at an entry that nobody sees.
     Bring {
         who: Who,
@@ -204,6 +230,8 @@ pub enum Order {
     Man(Name),
     /// One man goes to the radio at this point and calls for so long.
     CallHelp { at: Name, seconds: Seconds },
+    /// One man at a time goes to the target and works at it for so long without a break, which takes one of its lives.
+    Wreck { target: Name, seconds: Seconds },
 }
 
 /// Whom a man who walks a route takes with him.
@@ -226,7 +254,27 @@ impl Asks for Objective {
 
 impl Asks for Stage {
     fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
-        let Stage { goal, rules } = self;
+        let Stage {
+            chapter,
+            goal,
+            corpses: _,
+            rules,
+        } = self;
+        if let Some(chapter) = chapter {
+            each(NameKind::Chapter, chapter);
+        }
+        goal.asks(each);
+        rules.asks(each);
+    }
+}
+
+impl Asks for Chapter {
+    fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
+        let Chapter {
+            goal,
+            corpses: _,
+            rules,
+        } = self;
         goal.asks(each);
         rules.asks(each);
     }
@@ -234,7 +282,12 @@ impl Asks for Stage {
 
 impl Asks for Goal {
     fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
-        let Goal { objective, marker } = self;
+        // A clock's name is asked for by nobody: it is there while it runs.
+        let Goal {
+            objective,
+            marker,
+            timer: _,
+        } = self;
         each(NameKind::Objective, objective);
         marker.asks(each);
     }
@@ -279,6 +332,9 @@ impl Asks for Happening {
                 each(NameKind::Point, at);
             }
             Happening::Human(_) => {}
+            Happening::Damaged(target) | Happening::Mended(target) | Happening::Destroyed(target) => {
+                each(NameKind::Target, target);
+            }
         }
     }
 }
@@ -341,9 +397,16 @@ impl Asks for Deed {
     fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
         match self {
             Deed::Hint(text) => text.asks(each),
-            Deed::Say { speaker, line } => {
+            Deed::Say {
+                speaker,
+                line,
+                gesture,
+            } => {
                 speaker.asks(each);
                 line.asks(each);
+                if let Some(gesture) = gesture {
+                    each(NameKind::Gesture, gesture);
+                }
             }
             Deed::Talk(talk) => each(NameKind::Talk, talk),
             Deed::Bring { who, at } => {
@@ -355,6 +418,7 @@ impl Asks for Deed {
                 order.asks(each);
             }
             Deed::Release(who) => who.asks(each),
+            Deed::EndFight => {}
             Deed::Wave {
                 wave: _,
                 group,
@@ -383,6 +447,7 @@ impl Asks for Order {
             } => each(NameKind::Point, point),
             Order::Hold(area) | Order::Attack(area) => each(NameKind::Area, area),
             Order::Man(site) => each(NameKind::Site, site),
+            Order::Wreck { target, seconds: _ } => each(NameKind::Target, target),
             Order::Follow { who, listens: _ } => who.asks(each),
             Order::Walk { route, led } => {
                 each(NameKind::Route, route);
