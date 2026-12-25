@@ -1,5 +1,5 @@
 //! What the players do, as the story hears of it: somebody comes into an area, uses a thing of the story's, falls, is
-//! helped up or dies. And a character of the story comes to a point.
+//! helped up or dies. And a character of the story comes to a point, and a thing is taken, falls or is delivered.
 //!
 //! **A use** is the game's own: it begins only as the key goes down, on what the player looks at within the key's reach. It
 //! lasts while he holds the key and looks at the same. Whoever lets go or looks away has to press the key anew. A key that
@@ -28,6 +28,7 @@ use mission::story::Happening;
 use mission::words::HumanEvent;
 use mission::{Map, Name, Seconds, Spot};
 
+use super::carried::{Things, changes};
 use super::run::{Happened, Run, Use, World};
 use super::word::{Friend, FriendWord};
 
@@ -46,6 +47,7 @@ pub struct Sight<'a> {
     pub friends: BTreeMap<Name, Friend>,
     /// The groups of which a man has just told of a player that he saw him, a name for each who told.
     pub has_seen: Vec<Name>,
+    pub things: Things,
     /// Whether nothing of the map stands between two places.
     pub is_clear: &'a dyn Fn(Position, Position) -> bool,
 }
@@ -81,6 +83,7 @@ pub struct Watch {
     players: BTreeMap<usize, Before>,
     /// The points that each character was at.
     characters: BTreeMap<Name, BTreeSet<Name>>,
+    things: Things,
     /// The places of the players who stood then, and of those who lay, from whom what has become of them is told.
     stood: BTreeSet<usize>,
     down: BTreeSet<usize>,
@@ -206,6 +209,9 @@ impl Watch {
             at: sight.at,
             what: Happening::Seen(group.clone()),
         }));
+        let changes = changes(&self.things, &sight.things);
+        happened.extend(changes.map(|what| Happened { at: sight.at, what }));
+        self.things = sight.things.clone();
         self.looked = sight.at;
         self.stood = players.keys().copied().collect();
         self.players = players;

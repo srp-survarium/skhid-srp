@@ -8,10 +8,11 @@ use mission::condition::Reading;
 use mission::map::Position;
 use mission::story::Happening;
 use mission::words::{Alarm, Alert, Bark, Relation};
-use mission::{Mission, Name};
+use mission::{Mission, Name, Who};
 
 use super::bodies::Presence;
-use super::crowd::{Crowd, Somebody};
+use super::carried::{ThingAt, Things};
+use super::crowd::{Crowd, Somebody, has_players};
 use super::in_play::Scene;
 use super::men_in_places::MenInPlaces;
 use super::run::World;
@@ -58,6 +59,7 @@ pub struct Reckoning<'a> {
     /// What the bots who play the people have done since the last look. The players read no more of what the dead have done;
     /// the story still hears that one saw a player, if he told of it while he lived.
     pub done: &'a [Did],
+    pub things: &'a Things,
 }
 
 /// What is kept of a match between two looks at it.
@@ -82,8 +84,8 @@ impl Observer {
     }
 
     /// The match at this time of the story.
-    pub fn look<'m>(&mut self, mission: &'m Mission, at: Duration, reckoning: &Reckoning) -> Look<'m> {
-        let Reckoning { places, reckoned, presence, friends, watch, done } = *reckoning;
+    pub fn look<'m>(&mut self, mission: &'m Mission, at: Duration, reckoning: &Reckoning<'m>) -> Look<'m> {
+        let Reckoning { places, reckoned, presence, friends, watch, done, things } = *reckoning;
         let there = |place: usize| reckoned.get(place).copied().unwrap_or(Reckoned::Empty);
         let men: Vec<Somebody> = (places.of_men().enumerate())
             .map(|(man, place)| Somebody {
@@ -176,10 +178,16 @@ impl Observer {
         let of_a_player = |did: &&Did| did.caused_by.is_some_and(|place| places.man_at(place).is_none());
         let has_seen = done.iter().filter(|did| did.what == Bark::SawYou).filter(of_a_player);
         let has_seen = has_seen.filter_map(|did| Some(cast[places.man_at(did.by)?].group.clone()));
+        let of_thing = |(name, thing): (&Name, &ThingAt)| {
+            let of_carrier = || feet(there(thing.carrier()?));
+            Some((name.clone(), thing.lies().or_else(of_carrier)?))
+        };
         Look {
             at,
             watches,
             has_seen: has_seen.collect(),
+            places,
+            things,
             done: done.iter().filter_map(does).collect(),
             characters: characters.collect(),
             friends: friends.collect(),
@@ -189,6 +197,7 @@ impl Observer {
                 men,
                 players,
                 fallen: lying.len(),
+                things: things.iter().filter_map(of_thing).collect(),
             },
             lying,
             dead,
@@ -219,6 +228,8 @@ pub struct Look<'m> {
     watches: BTreeMap<Name, (Alert, Alarm)>,
     /// The groups of which a man has just told of a player that he saw him, a name for each who told.
     has_seen: Vec<Name>,
+    places: &'m MenInPlaces,
+    things: &'m Things,
     done: Vec<Does>,
     crowd: Crowd<'m>,
     /// The players who live and stand, by their places.
@@ -245,6 +256,7 @@ impl Look<'_> {
                 characters: characters.collect(),
                 friends: self.friends.clone(),
                 has_seen: self.has_seen.clone(),
+                things: self.things.clone(),
                 is_clear,
             },
             world: self,
@@ -257,6 +269,28 @@ impl Look<'_> {
     fn waits(&self, character: &Name) -> bool {
         let friend = self.friends.get(character).filter(|_| self.characters.contains_key(character));
         friend.is_some_and(Friend::waits)
+    }
+
+    /// Whether whoever has this place of the match is one of these.
+    fn is_one_of(&self, place: usize, who: &Who) -> bool {
+        let cast = &self.crowd.mission.cast;
+        match self.places.man_at(place) {
+            Some(man) => cast.of(who).contains(&man),
+            None => has_players(cast, who),
+        }
+    }
+
+    /// Whether one of these has the thing in his hands. None: whether anybody has.
+    fn is_carried(&self, thing: &Name, by: Option<&Who>) -> bool {
+        self.things[thing].carrier().is_some_and(|carrier| by.is_none_or(|who| self.is_one_of(carrier, who)))
+    }
+
+    /// Whether one of these has put the thing down for good. None: whether anybody has.
+    fn is_delivered(&self, thing: &Name, by: Option<&Who>) -> bool {
+        match self.things[thing] {
+            ThingAt::Delivered { by: carrier, .. } => by.is_none_or(|who| self.is_one_of(carrier, who)),
+            ThingAt::Nowhere | ThingAt::Ground(_) | ThingAt::Hands(_) => false,
+        }
     }
 
     fn health(&self, character: &Name) -> f64 {
@@ -276,6 +310,9 @@ impl World for Look<'_> {
         match reading {
             Reading::Health(character) => self.health(character),
             Reading::Waiting(character) => f64::from(u8::from(self.waits(character))),
+            Reading::Carried(thing) => f64::from(u8::from(self.is_carried(thing, None))),
+            Reading::HeldBy { thing, who } => f64::from(u8::from(self.is_carried(thing, Some(who)))),
+            Reading::Delivered(thing) => f64::from(u8::from(self.is_delivered(thing, None))),
             reading => (self.crowd.number(reading, &|sides| self.relation(sides)))
                 .unwrap_or_else(|| {
                     // No mission that asks it is offered.
@@ -314,9 +351,8 @@ impl World for Look<'_> {
                 let character = self.characters.get(who);
                 character.is_some_and(|character| is_at(&self.crowd.mission.map, at, character.feet))
             }
-            Happening::Taken { .. } | Happening::Delivered { .. } => {
-                unreachable!("a mission that waits for {happening:?} is not played")
-            }
+            Happening::Taken { thing, by } => self.is_carried(thing, by.as_ref()),
+            Happening::Delivered { thing, by } => self.is_delivered(thing, by.as_ref()),
             // Nothing is played to its end yet, and what else happens does not last.
             Happening::Done(_) | Happening::Use { .. } | Happening::Seen(_) | Happening::Human(_) | Happening::Dropped(_) => false,
             // What a target has left the story keeps itself.

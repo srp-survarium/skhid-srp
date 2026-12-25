@@ -95,14 +95,14 @@ impl<'a> Playing<'a> {
             if self.state.end.is_some() {
                 return;
             }
-            let event = match came {
+            let rules = match came {
                 Came::RanOut(clock) if self.state.clocks.get(&clock) == Some(&at) => {
                     self.state.clocks.remove(&clock);
-                    Event::Timer(clock)
+                    self.rules_on(&Event::Timer(clock))
                 }
                 // This round has stopped it, started it anew or left its stage.
                 Came::RanOut(_) => continue,
-                Came::Happening(happening) if !self.changes_a_target(&happening) => Event::Happening(happening),
+                Came::Happening(happening) if !self.changes_a_target(&happening) => self.rules_that_wait_for(&happening),
                 Came::Happening(Happening::Damaged(target)) => {
                     self.damage(target, at);
                     continue;
@@ -111,10 +111,10 @@ impl<'a> Playing<'a> {
                     if !self.mend(&happening) {
                         continue;
                     }
-                    Event::Happening(happening)
+                    self.rules_on(&Event::Happening(happening))
                 }
             };
-            let turn = self.fire(self.rules_on(&event), Cause::Came, at);
+            let turn = self.fire(rules, Cause::Came, at);
             self.settle(turn, at);
         }
     }
@@ -438,11 +438,26 @@ impl<'a> Playing<'a> {
     }
 
     fn rules_on(&self, event: &Event) -> Vec<usize> {
+        self.rules_where(|on| on == event)
+    }
+
+    /// A thing changes hands for all rules at once, also for those that ask whose hands: the world says it of whoever has it now.
+    fn rules_that_wait_for(&self, happening: &Happening) -> Vec<usize> {
+        let is_it = |waited: &Happening| match (waited, happening) {
+            (Happening::Taken { thing, by: Some(_) }, Happening::Taken { thing: taken, by: None }) => {
+                thing == taken && self.world.is_so(waited)
+            }
+            (Happening::Delivered { thing, by: Some(_) }, Happening::Delivered { thing: delivered, by: None }) => {
+                thing == delivered && self.world.is_so(waited)
+            }
+            _ => waited == happening,
+        };
+        self.rules_where(|on| matches!(on, Event::Happening(waited) if is_it(waited)))
+    }
+
+    fn rules_where(&self, is_meant: impl Fn(&Event) -> bool) -> Vec<usize> {
         let rules = self.rules().iter().enumerate();
-        rules
-            .filter(|(_, rule)| rule.on == *event)
-            .map(|(place, _)| place)
-            .collect()
+        rules.filter(|(_, rule)| is_meant(&rule.on)).map(|(place, _)| place).collect()
     }
 
     fn asked(&self) -> Asked<'_> {
