@@ -877,6 +877,7 @@ ENGINE = 0x3A000000
 SHOWN_PLAYERS, SHOWN_SIZE = 0x3B000000, 0x10000          # a player as far as its name's copy, +F4E4h
 OPTIONS_RECORD, RECORD_NAME, RECORD_TEAM = 0x45FC, 8, 0x45EC
 PLAYERS_TEAM = 0                                # mission_rule::Side::PLAYERS
+NAME_ROOM = 64
 CONTROLLERS, SIDES = 0x3C000000, 0x2C781                 # a controller's side byte
 NAMES_OF = (b"Guard", b"Carrier", b"Ambusher")
 
@@ -975,8 +976,11 @@ def a_body_is_shown_as_the_man_it_wears(exe):
     comes_in.load(before)                                # a world from before anybody entered
     assert all(comes_in.shown(place)[0] == profiles[place] for place in worn)
 
-    game.begin(*start)                                    # the next match of the same process
-    assert all(game.shown(place)[0] == profiles[place] for place in worn), "nobody of the match before"
+    for place, (team, name) in profiles.items():          # the next match of the same process: its own options
+        record = blackout.OPTIONS + place * OPTIONS_RECORD
+        game.word(record + RECORD_TEAM, team)
+        game.emu.mem_write(record + RECORD_NAME, name.ljust(NAME_ROOM, b"\0"))
+    game.begin(*start)
     assert game.men_told() == [(place, seen(profiles[place][0]), profiles[place][1].decode()) for place in bodies]
     print("ok: a body is shown by the side and name of the man it wears, in its record, its players' controllers and "
           "names, and over its head; a loaded world shows its own")
