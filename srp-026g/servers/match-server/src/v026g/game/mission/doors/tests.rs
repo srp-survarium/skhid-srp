@@ -1,10 +1,13 @@
 use std::collections::BTreeSet;
+use std::sync::Arc;
 
+use ::mission::bodies::Wardrobe;
 use ::mission::map::Leaf;
 use ::mission::things::Door;
 use ::mission::{Degrees, Drawn, Metres, Name};
 
 use super::*;
+use crate::v026g::missions::tables_of;
 
 fn name(word: &str) -> Name {
     Name::new(word).unwrap()
@@ -29,13 +32,19 @@ fn with_a_door(locked: bool) -> Drawn {
     mission.for_match(&level, 1).expect("the level").draw(&mut |_, _| 0)
 }
 
+/// The doors of a match that plays this mission.
+fn doors_of(mission: &Drawn) -> Doors {
+    let wardrobe = Wardrobe::deal(&mission.cast, 19).expect("a body for everybody");
+    Doors::of(mission, tables_of(mission, &wardrobe).ok().map(Arc::new))
+}
+
 fn now(doors: &Doors) -> DoorNow {
     doors.now()[&name("hut")]
 }
 
 #[test]
 fn a_door_told_to_open_is_open_at_once_and_one_told_to_shut_waits_for_the_world() {
-    let mut doors = Doors::of(&with_a_door(false));
+    let mut doors = doors_of(&with_a_door(false));
     doors.tell(&name("hut"), DoorWord::Open).expect("the door");
     assert!(now(&doors).open);
     doors.tell(&name("hut"), DoorWord::Shut).expect("the door");
@@ -44,7 +53,7 @@ fn a_door_told_to_open_is_open_at_once_and_one_told_to_shut_waits_for_the_world(
 
 #[test]
 fn a_door_that_begins_locked_is_locked_by_a_command_once() {
-    let mut doors = Doors::of(&with_a_door(true));
+    let mut doors = doors_of(&with_a_door(true));
     assert_eq!(now(&doors), DoorNow { open: false, locked: true });
     assert_eq!(doors.lay_out().len(), 1);
     assert_eq!(doors.lay_out(), []);
@@ -54,7 +63,7 @@ fn a_door_that_begins_locked_is_locked_by_a_command_once() {
 
 #[test]
 fn a_man_takes_the_handle_when_he_is_at_his_door_and_the_leaf_moves_at_the_mark() {
-    let mut doors = Doors::of(&with_a_door(false));
+    let mut doors = doors_of(&with_a_door(false));
     let far = Position { x: 5.5, y: 0.0, z: 8.0 };
     let near = Position { x: 5.5, y: 0.0, z: 1.0 };
     doors.asks(&name("hut"), DoorWord::Open, 3, 1000);
@@ -68,7 +77,7 @@ fn a_man_takes_the_handle_when_he_is_at_his_door_and_the_leaf_moves_at_the_mark(
 
 #[test]
 fn a_man_who_dies_or_never_comes_to_the_door_leaves_it_as_it_is() {
-    let mut doors = Doors::of(&with_a_door(false));
+    let mut doors = doors_of(&with_a_door(false));
     let far = Position { x: 5.5, y: 0.0, z: 8.0 };
     doors.asks(&name("hut"), DoorWord::Shut, 3, 0);
     assert_eq!(doors.hands(mission_rule::Door::WAITS_MS, 900, |_| Some(far)), []);
@@ -82,14 +91,14 @@ fn a_man_who_dies_or_never_comes_to_the_door_leaves_it_as_it_is() {
 fn a_locked_door_is_for_the_bots_of_the_squads_side_once_the_squad_has_found_its_key() {
     let mission = with_a_door(true);
     let (own, other) = (mission.cast.players.clone(), name("strangers"));
-    let (doors, men) = (Doors::of(&mission), [(0, &own), (1, &other)]);
+    let (doors, men) = (doors_of(&mission), [(0, &own), (1, &other)]);
     assert_eq!(doors.of_bots(&mission, &BTreeSet::new(), &men)[0].users, 0);
     assert_eq!(doors.of_bots(&mission, &[name("key")].into(), &men)[0].users, 0b01);
 }
 
 #[test]
 fn a_party_that_asks_for_one_door_has_it_opened_by_one_of_them() {
-    let mut doors = Doors::of(&with_a_door(false));
+    let mut doors = doors_of(&with_a_door(false));
     let near = Position { x: 5.5, y: 0.0, z: 1.0 };
     for man in [3, 4, 5] {
         doors.asks(&name("hut"), DoorWord::Open, man, 1000);
@@ -100,7 +109,7 @@ fn a_party_that_asks_for_one_door_has_it_opened_by_one_of_them() {
 
 #[test]
 fn a_man_whom_the_story_sends_goes_to_the_door_and_is_free_when_the_leaf_has_moved() {
-    let mut doors = Doors::of(&with_a_door(false));
+    let mut doors = doors_of(&with_a_door(false));
     let near = Position { x: 5.5, y: 0.0, z: 1.0 };
     let far = Position { x: 5.5, y: 0.0, z: 30.0 };
     doors.sends(&name("hut"), DoorWord::Open, 3, 1000);

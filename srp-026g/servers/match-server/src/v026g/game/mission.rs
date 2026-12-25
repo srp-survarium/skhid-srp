@@ -41,7 +41,7 @@ use crate::v026g::beyond::Beyond;
 use crate::v026g::bots::{Bots, Carry, CarryWay, Does, Duty, Ground, Job, Means, Post, Remembered, Strike, Told};
 use crate::v026g::bots::view::{MatchView, ThingStrike};
 use crate::v026g::missions::ambush::Ambushes;
-use crate::v026g::missions::{LyingThings, gesture_row, opening, pose_row};
+use crate::v026g::missions::{LyingThings, opening, pose_row};
 use mission_run::carried::Things;
 use mission_run::doors::DoorNow;
 use crate::v026g::missions::story_clock::{StoryClock, StoryTime};
@@ -313,7 +313,7 @@ impl People {
             lying_things: LyingThings::of(&mission),
             traps_then: None,
             thing: CarriedThing::of(&mission),
-            doors: Doors::of(&mission),
+            doors: Doors::of(&mission, tables.clone()),
             shown: ShownTargets::of(&mission, tables),
             in_steps: InSteps::of(&mission),
             standing,
@@ -900,7 +900,7 @@ impl People {
         }
         if let Some(door) = self.doors.goes_to(man) {
             self.standing.stands_at[man] = None;
-            return Duty::Post(Post { at: on_map(door), looks: Vec::new() });
+            return Duty::Post(Post { at: on_map(door), looks: Vec::new(), pose: None });
         }
         let world = self.sight.map();
         let map = &self.mission.map;

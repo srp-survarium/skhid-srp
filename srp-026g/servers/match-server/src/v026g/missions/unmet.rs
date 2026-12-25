@@ -431,7 +431,7 @@ mod tests {
     use mission::Seconds;
     use mission::words::{Bark, Bracket, Caption, How, OpensFire, SkillFrom};
     use mission::Text;
-    use mission::cast::People;
+    use mission::cast::{People, Routine};
     use mission::map::PostPlace;
     use mission::kept_mission;
     use mission::motions::Act;

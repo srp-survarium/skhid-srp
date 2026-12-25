@@ -25,11 +25,11 @@ use mission::bodies::{Role, Wardrobe};
 use mission::cast::Man;
 use mission::map::{Leaf, Map, Point as MapPoint, Position};
 use mission::story::{Deed, Step};
-use mission::{Degrees, Drawn, Language, Mission, Name, things};
+use mission::{Degrees, Drawn, Language, Mission, Name};
 use mission_rule::tables::{Character, Kit, Point, Trap};
 use mission_rule::SHOTS;
 use mission_rule::{
-    BLASTS, Blast, BlastRow, CharacterRow, DOORS, Door, DoorRow, Life, MOTIONS, NameRow, Places, PointRow, SCENERY, SOUNDS, ShownName, Side, Sides,
+    BLASTS, Blast, BlastRow, CharacterRow, DOORS, Door, Life, MOTIONS, NameRow, Places, PointRow, SCENERY, SOUNDS, ShownName, Side, Sides,
     Sound, SoundKind, SoundRow, TRAPS, Tables, TrapRow,
 };
 use survarium::v026g::match_msgs::static_info::MatchProfile;

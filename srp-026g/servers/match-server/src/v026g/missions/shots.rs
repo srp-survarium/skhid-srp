@@ -64,6 +64,7 @@ fn row(mission: &Mission, shot: &Shot) -> Option<mission_rule::Shot> {
         Some(Spot::Character(_)) => man(CHEST_M)?,
         Some(Spot::Point(point)) => place(point)?,
         Some(Spot::Crate(name)) => place(mission.map.crates.get(name)?)?,
+        Some(Spot::Door(name)) => place(&mission.doors[name].at)?,
         // Where a thing lies is each run's own.
         Some(Spot::Thing(_)) => return None,
         None => look_unless_told?,

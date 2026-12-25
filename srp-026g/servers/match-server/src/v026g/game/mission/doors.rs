@@ -5,6 +5,7 @@
 //! undo each other. A shutting can wait or be given up, so only a world says that a door has shut.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
 use ::mission::map::Position;
 use ::mission::story::DoorWord;
@@ -13,7 +14,6 @@ use mission_rule::{Command, Door, DoorRow, Leaf, State, Tables};
 use mission_run::doors::DoorNow;
 
 use crate::v026g::bots::BotDoor;
-use crate::v026g::missions::tables_of;
 
 /// So long a man whom the story sends has to come to his door, ms.
 const SENT_MS: u32 = 60_000;
@@ -74,7 +74,8 @@ pub(super) enum HandDoes {
 }
 
 pub(super) struct Doors {
-    tables: Option<Tables>,
+    /// Of the match, by which the worlds' doors are read.
+    tables: Option<Arc<Tables>>,
     doors: BTreeMap<Name, OfTheMission>,
     now: BTreeMap<Name, DoorNow>,
     /// Words that the games have been told and no trusted world shows yet.
@@ -105,8 +106,7 @@ fn lay_over(now: &mut DoorNow, word: DoorWord) {
 }
 
 impl Doors {
-    pub(super) fn of(mission: &Drawn) -> Doors {
-        let tables = tables_of(mission).ok();
+    pub(super) fn of(mission: &Drawn, tables: Option<Arc<Tables>>) -> Doors {
         let doors = mission.doors.iter().enumerate().filter_map(|(row, (name, door))| {
             let leaf = &mission.map.leaves[door.leaf(&mission.map)?];
             let row = DoorRow::new(u8::try_from(row).ok()?)?;

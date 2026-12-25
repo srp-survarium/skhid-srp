@@ -112,6 +112,7 @@ impl People {
             Spot::Point(name) => point(name),
             Spot::Character(man) => self.place_of_character(man).map(Faced::Man),
             Spot::Crate(name) => point(self.mission.map.crates.get(name)?),
+            Spot::Door(name) => point(&self.mission.doors[name].at),
             Spot::Thing(name) => {
                 let carried = self.thing.as_ref().map(CarriedThing::told).filter(|(carried, _)| carried == name);
                 match carried {
