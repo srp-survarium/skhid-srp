@@ -14,7 +14,7 @@
 use core::ffi::CStr;
 use core::fmt::Write;
 
-use mission_rule::{LINES, Line, PLACES, Speaker, TAKES, Take, Utterance, VoiceKind};
+use mission_rule::{LINES, Line, Place, Speaker, TAKES, Take, Utterance, VoiceKind};
 
 use crate::mission_rule::with_rule;
 use crate::mission_sounds::Asset;
@@ -146,7 +146,7 @@ const CUE: &str = "V ";
 #[derive(Debug, PartialEq, Eq)]
 struct Cue<'a> {
     /// The place of the speaker; none for one who comes by radio.
-    from: Option<u8>,
+    from: Option<Place>,
     speaker: &'a str,
     name: &'a str,
 }
@@ -157,7 +157,7 @@ impl<'a> Cue<'a> {
         let (from, file) = rest.split_once('|')?;
         let from = match from {
             "-" => None,
-            place => Some(place.parse().ok().filter(|&place| place < PLACES)?),
+            place => Some(Place::new(place.parse().ok()?)?),
         };
         let (speaker, name) = file.split_once('/')?;
         let is_word = |word: &str| !word.is_empty() && word.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_');
@@ -175,10 +175,10 @@ impl<'a> Cue<'a> {
 enum Telling {
     Silent,
     /// Named by the server, to be asked for at the next frame.
-    Named { path: Path, from: Option<u8> },
-    Asked { serial: Serial, from: Option<u8> },
-    Arrived { sound: Emitter, from: Option<u8> },
-    Heard { _sound: Emitter, from: Option<u8>, voice: Voice },
+    Named { path: Path, from: Option<Place> },
+    Asked { serial: Serial, from: Option<Place> },
+    Arrived { sound: Emitter, from: Option<Place> },
+    Heard { _sound: Emitter, from: Option<Place>, voice: Voice },
 }
 
 static TELLING: Lock<Telling> = Lock::new(Telling::Silent);
@@ -200,8 +200,8 @@ pub fn cued(thread: &Thread, line: &str) -> bool {
 /// Asks for what was named, plays what arrived, and keeps it with its speaker.
 fn tells_text(thread: &Thread, world: &GameWorld<'_>) {
     // a line by radio is heard where the player himself is
-    let own = || world.network_client()?.local_place();
-    let head = |from: Option<u8>| head_of(world, from.or_else(own)?);
+    let own = || Place::new(world.network_client()?.local_place()?);
+    let head = |from: Option<Place>| head_of(world, from.or_else(own)?);
     TELLING.with(thread, |telling| {
         *telling = match core::mem::replace(telling, Telling::Silent) {
             Telling::Named { path, from } => {
@@ -263,7 +263,7 @@ pub fn on_frame(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let mut last = LAST.get(thread).of(thread).unwrap_or_default();
     PLAYING.with(thread, |playing| {
         for ((heard, line), last) in playing.iter_mut().zip(lines).zip(&mut last) {
-            let head = line.filter(|line| line.goes_on(now)).and_then(|line| head_of(&world, line.said.place.get()));
+            let head = line.filter(|line| line.goes_on(now)).and_then(|line| head_of(&world, line.said.place));
             let (Some(line), Some(head)) = (line, head) else {
                 *heard = None;
                 continue;
@@ -285,8 +285,8 @@ pub fn on_frame(ctx: &mut Context<'_>) -> Flow<NoExit> {
 }
 
 /// Where his voice comes from; none for a man who is not in the world alive.
-fn head_of(world: &GameWorld<'_>, place: u8) -> Option<WorldPoint> {
-    let man = world.player(u32::from(place)).filter(|man| man.inserted() && man.alive())?;
+fn head_of(world: &GameWorld<'_>, place: Place) -> Option<WorldPoint> {
+    let man = world.player(place).filter(|man| man.inserted() && man.alive())?;
     let [x, y, z] = man.feet();
     WorldPoint::parse([x, y + HEAD_M, z])
 }
@@ -338,8 +338,6 @@ pub fn on_loaded(results: QueryResults<'_>, tag: QueryTag) {
 
 #[cfg(test)]
 mod tests {
-    use mission_rule::Place;
-
     use super::*;
 
     fn said(speaker: Speaker, place: u8, kind: VoiceKind, take: u8) -> Utterance {
@@ -364,7 +362,7 @@ mod tests {
     #[test]
     fn a_recording_of_text_is_one_of_ours_in_the_games_language() {
         let cue = Cue::parse("7|hawk/here_the_relay_goes_2b16b84d").expect("a cue");
-        assert_eq!((cue.from, cue.speaker), (Some(7), "hawk"));
+        assert_eq!((cue.from, cue.speaker), (Place::new(7), "hawk"));
         let path = cue.path(text_folder(b"ukrainian")).expect("it fits");
         assert_eq!(path.as_c_str().expect("it ends").to_bytes(), b"vo/srp_test/hawk/uk/here_the_relay_goes_2b16b84d");
         assert_eq!(Cue::parse("-|radio/good_work_0").map(|cue| cue.from), Some(None));
