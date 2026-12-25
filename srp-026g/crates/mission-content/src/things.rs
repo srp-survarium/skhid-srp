@@ -5,14 +5,14 @@ pub(crate) mod tests;
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use mission::things::{Carried, Stash, Target, Trap};
+use mission::things::{Carried, Door, Stash, Target, Trap};
 use mission::words::{ShownHow, ThingKind};
 use mission::{Name, Seconds};
 
 use crate::Fault;
 use crate::definitions::Definitions;
 use crate::unfit::Unfit;
-use crate::forms::HurtBy;
+use crate::forms::{DoorStarts, HurtBy};
 use crate::read::Given;
 use crate::reader::Reader;
 
@@ -90,7 +90,7 @@ fn stash(reader: &mut Reader, line: Given) -> Stash {
 
 pub(crate) fn traps(definitions: &mut Definitions) -> BTreeMap<Name, Trap> {
     definitions.files("things", |reader, lines| {
-        reader.not_yet_lines(lines, &["door", "effect"]);
+        reader.not_yet_lines(lines, &["effect"]);
     });
     definitions.told("things", "trap", |_, line| {
         let told: Option<Vec<Name>> = line.at_most_one("told");
@@ -98,6 +98,18 @@ pub(crate) fn traps(definitions: &mut Definitions) -> BTreeMap<Name, Trap> {
             at: line.one("at"),
             spares: spared(line),
             told: BTreeSet::from_iter(told.unwrap_or_default()),
+        }
+    })
+}
+
+/// The doors. A locked one, a key to it, the sides that may use it and a calm man who shuts it are not built yet.
+pub(crate) fn doors(definitions: &mut Definitions) -> BTreeMap<Name, Door> {
+    definitions.told("things", "door", |reader, line| {
+        reader.not_yet_values(line, &["locked", "key", "for", "keeps"]);
+        Door {
+            at: line.one("at"),
+            title: line.at_most_one("title"),
+            starts_open: line.at_most_one("starts") == Some(DoorStarts::Open),
         }
     })
 }

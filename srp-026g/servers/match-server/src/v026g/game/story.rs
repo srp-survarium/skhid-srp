@@ -8,9 +8,9 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use ::mission::map::Position;
-use ::mission::story::Deed;
+use ::mission::story::{Deed, DoorWord};
 use ::mission::{Company, Drawn, Mission, Name, Seconds, Speaker, Who};
-use mission_rule::Verdict;
+use mission_rule::{Command, Verdict};
 use srp_validate::panel::Line;
 
 use survarium::v026g::lobby::{MissionPage, PanelSpoke};
@@ -20,7 +20,7 @@ use super::mission_view::reckoned;
 use super::mission::Waits;
 use super::{Game, MatchEnd, Moment};
 use crate::v026g::bots::ArmSignal;
-use crate::v026g::missions::Presence;
+use crate::v026g::missions::{Presence, tables};
 use mission_run::in_play::{Due, InPlay};
 use crate::v026g::missions::observer::{Observer, Reckoning};
 use mission_run::run::{End, NoStage};
@@ -337,6 +337,21 @@ impl Game {
         }
     }
 
+    fn tell_door(&mut self, mission: &Mission, door: &Name, word: DoorWord, now: Instant) {
+        let Some(row) = tables::row_of_door(mission, door) else {
+            return log::error!("Match {:#x}: the mission has no door '{door}'", self.id);
+        };
+        let word = match word {
+            DoorWord::Open => mission_rule::DoorWord::Open,
+            DoorWord::Shut => mission_rule::DoorWord::Shut,
+            DoorWord::Lock => mission_rule::DoorWord::Lock,
+            DoorWord::Unlock => mission_rule::DoorWord::Unlock,
+        };
+        if let Some(people) = self.own.people_mut() {
+            self.command(people, Command::Door(row, word), now);
+        }
+    }
+
     /// `at`: the story's time; `now`: the server's, at which the games are told what is commanded.
     fn do_deed(&mut self, mission: &Mission, deed: &Deed, at: StoryTime, now: Instant) {
         match deed {
@@ -346,6 +361,7 @@ impl Game {
             Deed::Order { who, order } => self.order(&mission.cast.of(who), Some(order)),
             Deed::Release(who) => self.order(&mission.cast.of(who), None),
             Deed::EndFight => self.end_fight(now),
+            Deed::Door { door, word } => self.tell_door(mission, door, *word, now),
             Deed::Dismiss(group) => {
                 if let Some(people) = self.own.people_mut() {
                     people.dismiss(&mission.cast.of(&Who::Company(Company::Group(group.clone()))));

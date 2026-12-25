@@ -246,7 +246,8 @@ impl Teller {
                 | Deed::Order { .. }
                 | Deed::Release(_)
                 | Deed::Dismiss(_)
-                | Deed::EndFight => {}
+                | Deed::EndFight
+                | Deed::Door { .. } => {}
             }
         }
         told.extend(self.tells_the_end(moment));

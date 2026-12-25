@@ -223,6 +223,7 @@ impl Mission {
             targets,
             carried,
             stashes,
+            doors,
             objectives,
             stages,
             chapters,
@@ -267,6 +268,7 @@ impl Mission {
                 NameKind::Option,
                 options.map(|option| &option.name).collect(),
             ),
+            (NameKind::Door, keys(doors)),
             (NameKind::Pastime, keys(&shared.pastimes)),
             (NameKind::Point, keys(&map.points)),
             (NameKind::Pose, keys(&motions.poses)),
@@ -312,6 +314,7 @@ impl Asks for Mission {
             targets,
             carried,
             stashes,
+            doors,
             objectives,
             stages,
             chapters,
@@ -330,6 +333,7 @@ impl Asks for Mission {
         targets.asks(each);
         carried.asks(each);
         stashes.asks(each);
+        doors.asks(each);
         objectives.asks(each);
         stages.asks(each);
         chapters.asks(each);

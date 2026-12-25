@@ -12,11 +12,11 @@ use std::fmt;
 
 use mapdata::Vec3;
 
-use mission::map::{Map, Point as MapPoint};
-use mission::{Drawn, Mission, Name};
+use mission::map::{Map, Point as MapPoint, Position};
+use mission::{Degrees, Drawn, Mission, Name, things};
 use mission_rule::tables::{Character, Kit, Point, Trap};
 use mission_rule::{
-    CharacterRow, Life, MOTIONS, Places, PointRow, SOUNDS, Side, Sides, Sound, SoundKind, SoundRow, TRAPS, Tables, TrapRow,
+    CharacterRow, DOORS, Door, DoorRow, Life, MOTIONS, Places, PointRow, SOUNDS, Side, Sides, Sound, SoundKind, SoundRow, TRAPS, Tables, TrapRow,
 };
 use survarium::v026g::match_msgs::static_info::MatchProfile;
 
@@ -50,6 +50,10 @@ pub enum Unfit {
     Bells(usize),
     /// More motions than a match's table has room for.
     Motions(usize),
+    /// Its point has no leaf of the map in reach, or the leaf is one that no game can be told.
+    Door(Name),
+    /// More doors than a match has.
+    Doors(usize),
 }
 
 /// The tables of a match that plays the mission so, which has no bodies yet: which of its places they are is each
@@ -71,6 +75,8 @@ pub fn tables_of(mission: &Drawn) -> Result<Tables, Unfit> {
     };
     let sounds = bells.iter().map(sound).collect::<Result<Vec<Sound>, Unfit>>()?;
     let tables = tables.with_sounds(&sounds).ok_or(Unfit::Bells(sounds.len()))?;
+    let doors = doors_of(mission)?;
+    let tables = tables.with_doors(&doors).ok_or(Unfit::Doors(doors.len()))?;
     let motions = motions::rows_of(&mission.shared.motions);
     tables.with_motions(&motions).ok_or(Unfit::Motions(motions.len()))
 }
@@ -108,6 +114,36 @@ fn traps_of(mission: &Drawn) -> Result<Vec<Trap>, Unfit> {
         return Err(Unfit::Traps(traps.len()));
     }
     Ok(traps)
+}
+
+/// The mission's doors, in the order of their names.
+fn doors_of(mission: &Mission) -> Result<Vec<Door>, Unfit> {
+    let told_door = |(name, door): (&Name, &things::Door)| {
+        let leaf = mission.map.leaves[door.leaf(&mission.map)?];
+        // The game's heading goes the other way round than a compass.
+        let pose = |place: Position, heading: Degrees| {
+            let place = [place.x, place.y, place.z].map(|metres| metres as f32);
+            Point::at(place, -heading.0.to_radians() as f32)
+        };
+        let door = Door {
+            hinge: pose(leaf.hinge, leaf.shut)?,
+            shut: pose(leaf.middle(false), leaf.shut)?,
+            open: pose(leaf.middle(true), leaf.open)?,
+            high: u8::try_from((leaf.height.0 / f64::from(Door::HEIGHT_STEP_M)).round() as i64).ok()?,
+            starts_open: door.starts_open,
+        };
+        Some((name, door))
+    };
+    let doors = mission.doors.iter().map(|(name, door)| {
+        told_door((name, door)).map(|(_, door)| door).ok_or_else(|| Unfit::Door(name.clone()))
+    });
+    doors.collect()
+}
+
+/// The row of the tables that this door of the mission is.
+pub(crate) fn row_of_door(mission: &Mission, door: &Name) -> Option<DoorRow> {
+    let row = mission.doors.keys().position(|name| name == door)?;
+    DoorRow::new(u8::try_from(row).ok()?)
 }
 
 /// The traps that lie in a mission's match from its start: all of them.
@@ -176,6 +212,8 @@ impl fmt::Display for Unfit {
             }
             Unfit::Bell(point) => write!(f, "a bell hangs at the point '{point}', which its map has not"),
             Unfit::Bells(count) => write!(f, "its sites have {count} bells, and a match has {SOUNDS} sounds"),
+            Unfit::Door(name) => write!(f, "the door '{name}' has no leaf of its map near its point, or one that no game can be told"),
+            Unfit::Doors(count) => write!(f, "it has {count} doors, and a match has {DOORS}"),
             Unfit::Motions(count) => write!(
                 f,
                 "its shared motions are {count} with a clip of the game's, and a match has room for {MOTIONS}: take out those that \
@@ -251,6 +289,7 @@ mod tests {
             areas: Default::default(),
             routes: Default::default(),
             sites: Default::default(),
+            leaves: Default::default(),
         }
     }
 
