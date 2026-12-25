@@ -1629,6 +1629,8 @@ fn whom_an_order_names_is_not_picked_last() {
     assert!(bench.game().is_chosen_last(usize::from(weaver_at)));
 
     let [x, y, z] = bridge();
+    // The player looks at him as the key goes down, so he has to stand before the player.
+    show(&mut bench, weaver_at.into(), Some([x, y, z]));
     show(&mut bench, 0, Some([x, y, z - 1.4]));
     assert!(bench.until(5_000, |bench| !bench.game().is_chosen_last(usize::from(weaver_at))));
     uses_what_he_looks_at(&mut bench.clients[0]);
