@@ -165,6 +165,22 @@ fn two_play(bench: &Bench) -> bool {
 }
 
 /// A mission's people may come later or never: nobody waits for them.
+/// A walk with no route cannot be drawn, and the draw panics. Here nothing has judged the mission before the match.
+#[test]
+fn a_panic_as_a_mission_is_drawn_makes_no_match_and_leaves_the_server_making_others() {
+    let mut mission = with_a_patrol(2);
+    for group in mission.cast.groups.values_mut() {
+        if let Some(Routine::Patrol(patrol)) = group.life.as_mut() {
+            patrol.routes.clear();
+        }
+    }
+    let registry = MatchRegistry::new("127.0.0.1", 1236).with_missions(Missions::unjudged(missions_map(), mission.clone()));
+    let refused = registry.create(roster(&mission, 1)).map(|ticket| ticket.match_id);
+    let Err(CreateError::Unplayable(why)) = refused else { panic!("{refused:?}") };
+    assert!(why.contains("route"), "{why}");
+    registry.create(setup(2, MAP_TDM)).expect("another match");
+}
+
 #[test]
 fn a_mission_for_one_begins_with_one_player() {
     let mission = mission(Humans { least: 1, most: 1 }, 0);

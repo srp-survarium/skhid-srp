@@ -277,7 +277,11 @@ impl World for Look<'_> {
             Reading::Health(character) => self.health(character),
             Reading::Waiting(character) => f64::from(u8::from(self.waits(character))),
             reading => (self.crowd.number(reading, &|sides| self.relation(sides)))
-                .unwrap_or_else(|| unreachable!("a mission that asks {reading:?} is not played")),
+                .unwrap_or_else(|| {
+                    // No mission that asks it is offered.
+                    log::error!("A mission asks {reading:?}, which no match of this server answers: it reads 0");
+                    0.0
+                }),
         }
     }
 

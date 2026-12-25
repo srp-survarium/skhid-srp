@@ -28,7 +28,7 @@ use mission_run::watch::ToldAFriend;
 use mission_run::word::{Friend, FriendWord, Orders};
 use crate::v026g::missions::{
     APART, Asked, Bodies, Calm, CalmHappens, CalmLook, Entry, Field, Footing, Guards, MenInPlaces, News, OnGuard, Posts, Presence, ReliefLook, Reliefs, Radio, RollCalls,
-    Said, Stands, Wave, bots, comes_to, goes_to, laid_at_the_start, life_at, pairs, posts_at_start, sound_of_bell, spots, starts_at,
+    Said, Stands, Wave, BotNumbers, bots, comes_to, goes_to, laid_at_the_start, life_at, pairs, posts_at_start, sound_of_bell, spots, starts_at,
 };
 use crate::v026g::registry::Formed;
 use crate::v026g::shown::{Body, Shown};
@@ -47,6 +47,7 @@ pub(super) struct People {
     /// They are laid with the match's first round, after its men are let in.
     traps: Vec<TrapRow>,
     men: MenInPlaces,
+    numbers: BotNumbers,
     commanded: Commanded,
     /// The newest world, until it has been looked at.
     news: Option<Trusted>,
@@ -187,7 +188,7 @@ impl Trusted {
 
 impl People {
     /// Of the match `formed`, which plays this mission.
-    pub(super) fn of(mission: Arc<Drawn>, men: MenInPlaces, formed: &Formed, settings: &Settings) -> People {
+    pub(super) fn of(mission: Arc<Drawn>, men: MenInPlaces, numbers: BotNumbers, formed: &Formed, settings: &Settings) -> People {
         let standing = Standing::begin(&mission, formed.match_id);
         for (man, why) in standing.bodies.out() {
             log::info!("Match {:#x}: the mission's man {man} is not in yet: {why}", formed.match_id);
@@ -198,6 +199,7 @@ impl People {
             standing,
             mission,
             men,
+            numbers,
             news: None,
             lying: BTreeMap::new(),
             medkits: BTreeSet::new(),
@@ -385,18 +387,17 @@ impl People {
         let sent_to = match self.standing.orders[man].order() {
             Some(Order::Follow { .. }) => {
                 self.standing.stands_at[man] = None;
-                return Duty::Follow(bots::follow(&self.mission, man, told));
+                return Duty::Follow(self.numbers.follow(man, told));
             }
-            Some(Order::Walk { route, led }) => {
+            Some(Order::Walk { route, led: Some(led) }) => {
                 self.standing.stands_at[man] = None;
-                let led = led.as_ref().unwrap_or_else(|| unreachable!("a mission with a walk that takes nobody is refused as the server starts"));
                 return Duty::Lead(bots::lead(&self.mission, man, route, led, told));
             }
             Some(Order::Stay(point)) => Some(point),
-            Some(order @ (Order::Hold(_) | Order::Attack(_) | Order::Man(_) | Order::CallHelp { .. } | Order::Wreck { .. })) => {
-                unreachable!("a mission with {order:?} is refused as the server starts")
-            }
-            None => self.standing.bodies.goes_to(man),
+            // What this server does not play refuses its mission as the server starts: given here all the same, such an order
+            // moves nobody, and he goes as he would without it.
+            Some(Order::Walk { led: None, .. } | Order::Hold(_) | Order::Attack(_) | Order::Man(_) | Order::CallHelp { .. } | Order::Wreck { .. })
+            | None => self.standing.bodies.goes_to(man),
         };
         let footing = self.standing.guards.footing(&self.mission, man);
         let by_life = || bots::duty(&self.mission, &self.standing.holders, &self.men, footing, |mate| self.is_free(mate), man);
@@ -592,7 +593,7 @@ impl Game {
                 let enters = game.roster_change(None, place, true, has_life, now);
                 people.standing.bodies.enters(man, enters);
                 if let Some(walkers) = game.walkers.as_mut() {
-                    walkers.bots.set_kind(place, bots::kind(&people.mission, man));
+                    walkers.bots.set_kind(place, people.numbers.kind(man));
                     walkers.bots.treat(place, bots::treated(&people.mission, man));
                 }
                 game.has_a_duty(people, man, &at);
@@ -817,7 +818,10 @@ impl Game {
     /// Commands the games. Gives the time after the last value of the command: a body whose life it is may enter then.
     fn command(&mut self, people: &mut People, command: Command, now: Instant) -> u32 {
         let lane = people.commanded.lane_of(command, &people.men.bodies().collect::<Vec<_>>());
-        let lane = lane.expect("a mission has a body, and commands no place but its bodies'");
+        let Some(lane) = lane else {
+            log::error!("Match {:#x}: {command:?} is of no body of the mission, and its games are not told it", self.id);
+            return self.own_values_from(0, now);
+        };
         let after = self.relay_own(lane, command.values().map(Value::byte), 0, TooLate::IsGivenUp, now);
         people.commanded.add(after, command);
         after
