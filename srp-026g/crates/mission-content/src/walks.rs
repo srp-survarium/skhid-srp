@@ -24,7 +24,7 @@ pub(crate) fn walks(sources: &Sources) -> Vec<Walk<'_>> {
         for step in steps.filter(|line| line.step() == Some(StepKind::Order)) {
             let Mention(who) = step.one("w");
             let order = step.block();
-            let walked = order.any("walk").map(|line| (line, line.at_most_one::<Mention>("route"), line.at_most_one("how")));
+            let walked = order.any("walk").map(|line| (line, Some(line.one::<Mention>("route")), line.at_most_one("how")));
             let carried = order.any("carry").map(|line| (line, line.at_most_one::<Mention>("fallback"), None));
             walks.extend(walked.chain(carried).filter_map(|(line, route, how)| {
                 let route = Name::new(&route?.0)?;

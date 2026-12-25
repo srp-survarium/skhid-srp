@@ -109,16 +109,16 @@ fn no_two_traps_lie_at_one_point() {
 fn a_trap_does_not_lie_where_somebody_comes_in_whom_it_does_not_spare() {
     // The players begin at `tree_1`, at the origin; the guards of the cast walk from `bridge`, at x=5, and `near` is
     // half a metre from there, `above` over it on a floor of its own.
-    let points = "point near x=5.5 y=0.2 z=0 on-ground=#true\npoint above x=5 y=2 z=0\n";
+    let points = "point near x=5.5 y=0.2 z=0 on-ground=#true\npoint above x=5 y=2 z=0 on-ground=#true\n";
     let told = |trap: &str| {
-        let mut all = files()["maps/meadow/points.kdl"].clone();
+        let mut all = looked_at();
         all.push_str(points);
         let things = format!("format 1\n{trap}\n");
         let more = [
             ("maps/meadow/points.kdl", &*all),
             ("first/things.kdl", &*things),
         ];
-        broken_with("", "", &more)
+        broken_with("", PINNED, &more)
     };
     let comes = |point: &str, side: &str, at: &str| {
         vec![format!(
