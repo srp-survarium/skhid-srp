@@ -421,4 +421,5 @@ fn a_search_of_three_seconds_finds_a_stash_and_every_panel_reads_how_many_are() 
     assert_eq!(found(&play), ["box"]);
     assert!(lines(&due).contains(&"H 3|Stash found: 1 of 2"), "{:?}", lines(&due));
     assert!(lines(&due).contains(&"U - -|"), "no prompt at what is found: {:?}", lines(&due));
+    assert_eq!(play.facts(PLAYER).expect("a panel that spoke").stashes, 2, "his results have a slot for each");
 }

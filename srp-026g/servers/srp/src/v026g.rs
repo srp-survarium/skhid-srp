@@ -297,6 +297,7 @@ pub fn match_result(result: matches::MatchResult) -> Option<rewards::MatchResult
         trusted_by: result.trusted_by,
         paid_as,
         story_bonus: result.story_bonus,
+        stashes_found: result.stashes_found,
         players: result
             .players
             .into_iter()
