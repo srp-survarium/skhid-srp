@@ -11,8 +11,9 @@ use core::ffi::CStr;
 
 use crate::this_match::{ThisMatch, Told};
 use crate::vostok::types::Place;
+use crate::vostok::world::GameWorld;
 use crate::vostok::{
-    Context, Flow, GameCell, GameWorld, GameWorldUi, HudCall, MissionFriendsOnHudCallExit, MissionFriendsOnNameMarkerExit,
+    Context, Flow, GameCell, GameWorldUi, HudCall, MissionFriendsOnHudCallExit, MissionFriendsOnNameMarkerExit,
     NoExit,
 };
 

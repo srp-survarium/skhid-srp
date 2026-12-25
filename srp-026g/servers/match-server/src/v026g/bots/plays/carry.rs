@@ -1,20 +1,24 @@
-//! A man whose order is to carry a thing of the mission ([`Carry`]): he goes to it, gets down at it, brings it where it is to be
-//! and gets down again. Whether it is in his hands is the match's word, which changes what he is told to do; with full hands he
-//! neither fires nor runs, as whoever carries a battery.
+//! A man whose order is to carry a thing of the mission ([`Carry`]): he goes to where it is at hand, takes it, brings it where it
+//! is to be and puts it down. Of a low place he gets down to it; a desk or a shelf he reaches standing. Where it is at hand is one
+//! rule ([`mission::hand::is_at_hand`]) for the floor he makes for and for the moment he begins. Whether it is in his hands is the
+//! match's word, which changes what he is told to do; with full hands he neither fires nor runs, as whoever carries a battery.
 
+use super::at_stay::can_go;
 use super::crossfire::WALK_M_S;
 use super::duty::Duty;
 use super::{
     Candidate, Ctx, Family, Has, Intent, Look, Pace, Play, PlayKind, PlayTuning, Rank, Rng, Step,
     TargetRef, Vec3,
 };
+use mission::hand;
+use mission::map::Position;
 
 /// What he is to do with the thing now.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Carry {
     pub(crate) task: Task,
-    /// How long he is down to take it up or to put it down, seconds.
-    pub(crate) down_s: f32,
+    /// How long it takes him to take it up or to put it down, seconds.
+    pub(crate) takes_s: f32,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -47,8 +51,6 @@ impl Way {
 super::num::numbers! { Carry {
     /// He has come to a point of his way when he is this near it, metres.
     PASSES_M = 2.0,
-    /// He gets down when he is this near the thing, or the place for it, metres.
-    AT_M = 1.0,
     /// A piece of a player's way that he has not walked in so many times its walking time is one he cannot walk.
     PATIENCE = 2.0,
     /// And never one that he has been at for less than this, seconds.
@@ -58,8 +60,43 @@ super::num::numbers! { Carry {
 /// He was kept from his way for this long, ms: what he is at then is timed anew.
 const KEPT_FROM_IT_MS: u32 = 1_000;
 
-/// He makes for a place this near the thing, metres: he is there before his legs halt.
-const WITHIN_M: f32 = 0.5;
+/// He walks on to the floor that he has chosen until he is this near it, metres.
+const ARRIVES_M: f32 = 0.3;
+
+/// Floors so much apart in height are not one floor, metres: what a thing lies on may be a floor too, and not one to stand on.
+const STEP_M: f32 = 0.35;
+
+/// He gets down to a place that lies less than this over his feet, metres (a pick: under the hip).
+const GETS_DOWN_UNDER_M: f32 = 0.6;
+
+/// Where no floor has a thing at hand (it has fallen where nobody gets at it) he makes for it as near as this, metres.
+const NEAR_IT_M: f32 = 0.5;
+
+fn is_at_hand(cx: &Ctx, feet: Vec3, place: Vec3) -> bool {
+    let position = |at: Vec3| Position { x: at.x.into(), y: at.y.into(), z: at.z.into() };
+    let point = |at: Position| Vec3::new(at.x as f32, at.y as f32, at.z as f32);
+    hand::is_at_hand(position(feet), position(place), |from, to| cx.tactics.sees(point(from), point(to)))
+}
+
+/// The floor he makes for to have `place` at hand: of those that he can go to, the lowest, and of them the nearest to him. A rim
+/// comes last among its like: a man who stands on one steps back from it.
+fn floor_for(cx: &Ctx, place: Vec3) -> Option<Vec3> {
+    let grid = &cx.tactics.world.grid;
+    // Anywhere he may halt round it, it has to be at hand still.
+    let round = hand::HANDS_ACROSS_M as f32 - ARRIVES_M;
+    let floors: Vec<(bool, Vec3)> = grid
+        .floors_in([place.x - round, place.z - round, place.x + round, place.z + round])
+        .map(|node| (grid.is_lip(node) || grid.near_lip(node), grid.position(node)))
+        .filter(|&(_, at)| at.distance_xz(place) <= round && is_at_hand(cx, at, place))
+        .collect();
+    let lowest = floors.iter().map(|(_, at)| at.y).min_by(f32::total_cmp)?;
+    let mut ranked: Vec<(u32, bool, f32, Vec3)> = floors
+        .into_iter()
+        .map(|(rim, at)| (((at.y - lowest) / STEP_M) as u32, rim, at.distance_xz(cx.me.feet), at))
+        .collect();
+    ranked.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.cmp(&b.1)).then(a.2.total_cmp(&b.2)));
+    ranked.into_iter().map(|(.., at)| at).find(|&at| can_go(cx, at))
+}
 
 fn tuning() -> PlayTuning {
     PlayTuning {
@@ -95,8 +132,10 @@ pub(in super::super) struct State {
     carry: Carry,
     /// So many points of the way are behind him.
     passed: usize,
-    /// Since when he is down where he is to be.
-    down_since: Option<u32>,
+    /// Since when he has been at it where he is to be.
+    busy_since: Option<u32>,
+    /// The floor he has chosen to have it at hand from ([`floor_for`]).
+    floor: Option<Vec3>,
     /// The piece of a player's way that he is at.
     piece: Option<Piece>,
     /// He could not walk a piece of it.
@@ -120,7 +159,8 @@ impl State {
         Self {
             carry,
             passed: 0,
-            down_since: None,
+            busy_since: None,
+            floor: None,
             piece: None,
             is_lost: false,
         }
@@ -154,22 +194,29 @@ impl State {
         self.piece = Some(Piece { seen: cx.now, ..piece });
     }
 
-    /// Whether he has been down long enough at `now` to have done what `carry` asks of him there.
-    pub(in super::super) fn has_got_down(&self, carry: &Carry, now: u32) -> bool {
-        let down_ms = (self.carry.down_s * 1000.0) as u32;
+    /// Whether he has been at it long enough at `now` to have done what `carry` asks of him there.
+    pub(in super::super) fn has_done_it(&self, carry: &Carry, now: u32) -> bool {
+        let takes_ms = (self.carry.takes_s * 1000.0) as u32;
         self.carry == *carry
             && self
-                .down_since
-                .is_some_and(|since| now.saturating_sub(since) >= down_ms)
+                .busy_since
+                .is_some_and(|since| now.saturating_sub(since) >= takes_ms)
     }
 
-    fn goes_down(&mut self, at: Vec3, pace: Pace, cx: &Ctx) -> Intent {
-        if cx.me.feet.distance_xz(at) > cx.num(n::AT_M) {
-            self.down_since = None;
-            return Intent::to(at, pace).within(WITHIN_M);
+    /// Takes or puts down what belongs at `place` from where it is at hand, and goes there first.
+    fn handles(&mut self, place: Vec3, pace: Pace, cx: &Ctx) -> Intent {
+        if is_at_hand(cx, cx.me.feet, place) {
+            self.busy_since.get_or_insert(cx.now);
+            let stays = Intent::stay().looking(Look::At(place));
+            let is_low = place.y - cx.me.feet.y < GETS_DOWN_UNDER_M;
+            return if is_low { stays.crouched() } else { stays };
         }
-        self.down_since.get_or_insert(cx.now);
-        Intent::stay().looking(Look::At(at)).crouched()
+        self.busy_since = None;
+        self.floor = self.floor.filter(|&at| can_go(cx, at)).or_else(|| floor_for(cx, place));
+        match self.floor {
+            Some(at) => Intent { exact_arrive_m: Some(ARRIVES_M), ..Intent::to(at, pace).within(0.0) },
+            None => Intent::to(place, pace).within(NEAR_IT_M),
+        }
     }
 }
 
@@ -182,7 +229,7 @@ pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
 pub(super) fn start(_target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> State {
     let nothing = || Carry {
         task: Task::Stays,
-        down_s: 0.0,
+        takes_s: 0.0,
     };
     let mut state = State::of(given(cx).cloned().unwrap_or_else(nothing));
     state.joins_way(cx);
@@ -203,17 +250,17 @@ pub(super) fn step(state: &mut State, _target: TargetRef, cx: &Ctx, _rng: &mut R
             state.passed += points.iter().skip(state.passed).take_while(is_behind).count();
             let next = points.get(state.passed).copied();
             let to = next.unwrap_or(*at);
-            // At the thing he is where he is to be, however long he is down there.
-            let is_there = next.is_none() && cx.me.feet.distance_xz(*at) <= cx.num(n::AT_M);
+            // At the thing he is where he is to be, however long he is at it there.
+            let is_there = next.is_none() && is_at_hand(cx, cx.me.feet, *at);
             if matches!(way, Way::InSteps(_)) && !is_there {
                 state.times_piece(to, cx);
             }
             match next {
                 Some(point) => Intent::to(point, Pace::Cruise),
-                None => state.goes_down(*at, Pace::Cruise, cx),
+                None => state.handles(*at, Pace::Cruise, cx),
             }
         }
-        Task::Bring { to } => state.goes_down(*to, Pace::Walk, cx),
+        Task::Bring { to } => state.handles(*to, Pace::Walk, cx),
         Task::Stays => Intent::stay().looking(Look::Around).crouched(),
     })
 }
@@ -223,12 +270,17 @@ mod tests {
     use super::super::Go;
     use super::super::tests::Scenario;
     use super::*;
+    use crate::v026g::bots::body::tests::floor;
     use crate::v026g::bots::objective::Mode;
+    use crate::v026g::bots::tactics::tests::field_with_solids;
     use crate::v026g::bots::view::Place;
 
     const HIM: Place = 0;
-    const THING: Vec3 = Vec3::new(20.0, 0.0, 0.0);
-    const HOME: Vec3 = Vec3::new(40.0, 0.0, 0.0);
+    const THING: Vec3 = Vec3::new(20.0, 0.0, 20.0);
+    const HOME: Vec3 = Vec3::new(30.0, 0.0, 20.0);
+    /// A desk so high, from x 20 to 21.5 and from z 9 to 11, and a thing on it near its western edge.
+    const DESK_M: f32 = 0.9;
+    const ON_THE_DESK: Vec3 = Vec3::new(20.3, DESK_M, 10.0);
     const ROUND: Vec3 = Vec3::new(10.0, 0.0, 10.0);
 
     struct Man {
@@ -240,7 +292,7 @@ mod tests {
         fn told(task: Task) -> Self {
             let mut s = Scenario::field(Mode::Mission);
             s.bot(HIM, 0, Vec3::ZERO);
-            let carry = Carry { task, down_s: 3.0 };
+            let carry = Carry { task, takes_s: 3.0 };
             s.duty = Some(Duty::Carry(carry.clone()));
             Self {
                 s,
@@ -265,23 +317,23 @@ mod tests {
             carry.clone()
         }
 
-        fn has_got_down(&self, now: u32) -> bool {
-            self.state.has_got_down(&self.carry(), now)
+        fn has_done_it(&self, now: u32) -> bool {
+            self.state.has_done_it(&self.carry(), now)
         }
     }
 
     #[test]
-    fn he_goes_round_by_his_way_and_has_got_down_only_after_his_time_at_the_thing() {
+    fn he_goes_round_by_his_way_and_has_done_it_only_after_his_time_at_the_thing() {
         let mut man = Man::told(Task::Take {
             way: Way::Route(vec![ROUND]),
             at: THING,
         });
         assert!(matches!(man.does_at(Vec3::ZERO, 0).go, Go::To { at, .. } if at == ROUND));
-        assert!(matches!(man.does_at(ROUND, 1_000).go, Go::To { at, .. } if at == THING));
+        assert!(matches!(man.does_at(ROUND, 1_000).go, Go::To { at, .. } if at.distance_xz(THING) <= 0.9));
         let down = man.does_at(THING, 2_000);
         assert!(down.go == Go::Stay && down.crouch, "{down:?}");
-        assert!(!man.has_got_down(4_999));
-        assert!(man.has_got_down(5_000));
+        assert!(!man.has_done_it(4_999));
+        assert!(man.has_done_it(5_000));
     }
 
     #[test]
@@ -293,11 +345,11 @@ mod tests {
         man.does_at(THING, 0);
         man.s.duty = Some(Duty::Carry(Carry {
             task: Task::Bring { to: HOME },
-            down_s: 3.0,
+            takes_s: 3.0,
         }));
-        assert!(!man.has_got_down(10_000));
-        assert!(matches!(man.does_at(THING, 10_000).go, Go::To { at, .. } if at == HOME));
-        assert!(!man.has_got_down(10_000));
+        assert!(!man.has_done_it(10_000));
+        assert!(matches!(man.does_at(THING, 10_000).go, Go::To { at, .. } if at.distance_xz(HOME) <= 0.9));
+        assert!(!man.has_done_it(10_000));
     }
 
     #[test]
@@ -348,6 +400,63 @@ mod tests {
                 man.does_at(stands, now);
             }
             assert!(!man.state.has_lost_his_way(&carry), "{carry:?}");
+        }
+    }
+
+    fn desk() -> Vec<mapdata::Triangle> {
+        let [west, east, north, south] = [20.0, 21.5, 9.0, 11.0];
+        let side = |[x0, z0]: [f32; 2], [x1, z1]: [f32; 2]| {
+            let low = [Vec3::new(x0, 0.0, z0), Vec3::new(x1, 0.0, z1)];
+            let high = low.map(|at| at + Vec3::new(0.0, DESK_M, 0.0));
+            let walker = mapdata::WalkerBehaviour::BySlope;
+            [[low[0], low[1], high[1]], [low[0], high[1], high[0]]].map(|v| mapdata::Triangle { v, walker })
+        };
+        let corners = [[west, north], [east, north], [east, south], [west, south]];
+        let sides = (0..4).flat_map(|at| side(corners[at], corners[(at + 1) % 4]));
+        floor(west, north, east, south, DESK_M).into_iter().chain(sides).collect()
+    }
+
+    /// Where he is sent for what belongs at `place`, on the field with `solids`.
+    fn sent_to(task: Task, solids: &[mapdata::Triangle], from: Vec3) -> (Man, Vec3) {
+        let mut man = Man::told(task);
+        man.s.play_on(field_with_solids(solids, |_| {}));
+        let intent = man.does_at(from, 0);
+        let Go::To { at, within_m } = intent.go else {
+            panic!("he stays at {from:?}: {intent:?}")
+        };
+        assert_eq!((within_m, intent.exact_arrive_m), (0.0, Some(ARRIVES_M)), "a floor of his own choice");
+        (man, at)
+    }
+
+    #[test]
+    fn a_thing_on_a_desk_is_taken_from_the_floor_beside_it_and_standing() {
+        let take = Task::Take { way: Way::Route(Vec::new()), at: ON_THE_DESK };
+        let (mut man, at) = sent_to(take, &desk(), Vec3::new(17.0, 0.0, 10.0));
+        assert!(at.y < 0.1, "on the floor, not up on the desk: {at:?}");
+        // Wherever the walk halts round that floor, it is at hand.
+        for eighth in 0..8 {
+            let (east, north) = (eighth as f32 * std::f32::consts::FRAC_PI_4).sin_cos();
+            let halts = at + Vec3::new(east, 0.0, north) * ARRIVES_M;
+            assert!(is_at_hand(&man.s.cx(HIM), halts, ON_THE_DESK), "{halts:?}");
+        }
+        let takes = man.does_at(at, 1_000);
+        assert!(takes.go == Go::Stay && !takes.crouch, "{takes:?}");
+        assert!(man.has_done_it(4_000));
+    }
+
+    #[test]
+    fn a_thing_is_put_on_a_desk_as_it_is_taken_from_it() {
+        let (mut man, at) = sent_to(Task::Bring { to: ON_THE_DESK }, &desk(), Vec3::new(17.0, 0.0, 10.0));
+        assert!(at.y < 0.1, "{at:?}");
+        assert!(man.does_at(at, 1_000).go == Go::Stay);
+    }
+
+    #[test]
+    fn a_thing_on_a_high_shelf_and_one_behind_a_wall_are_each_had_from_their_own_side() {
+        // The field's wall stands across x 40.
+        for (place, from) in [(Vec3::new(39.9, 1.6, 10.0), 35.0), (Vec3::new(40.3, 0.0, 10.0), 39.5)] {
+            let (_, at) = sent_to(Task::Bring { to: place }, &[], Vec3::new(from, 0.0, 10.0));
+            assert_eq!(at.x > 40.0, place.x > 40.0, "{place:?} from {at:?}");
         }
     }
 }
