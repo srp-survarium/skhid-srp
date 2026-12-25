@@ -55,10 +55,6 @@ impl Percent {
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 pub struct Metres(pub f64);
 
-/// A share of a whole, from 0 to 100.
-#[derive(Clone, Copy, Debug, PartialEq, PartialOrd, Serialize, Deserialize)]
-pub struct Percent(pub f64);
-
 impl Ord for Metres {
     fn cmp(&self, other: &Metres) -> Ordering {
         self.0.total_cmp(&other.0)
