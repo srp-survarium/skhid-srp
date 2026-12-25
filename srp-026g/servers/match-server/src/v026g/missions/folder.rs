@@ -196,6 +196,14 @@ impl Missions {
         }
     }
 
+    /// This mission on this map with nothing judged: what a match makes of one that judging let through.
+    #[cfg(test)]
+    pub(crate) fn unjudged(map: MapId, mission: Mission) -> Missions {
+        Missions {
+            by_map: [(map, Arc::new(mission))].into(),
+        }
+    }
+
     /// Each mission with its map.
     pub fn by_map(&self) -> impl Iterator<Item = (MapId, &Arc<Mission>)> {
         self.by_map.iter().map(|(&map, mission)| (map, mission))

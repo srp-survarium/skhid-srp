@@ -129,7 +129,7 @@ pub fn comes_to<'a>(mission: &'a Mission, man: &Man<'a>, at: Option<&'a Arrival>
         (None, Some(start), _) => slice::from_ref(&start.at),
         (None, None, Some(Routine::Site(site))) => ways_in(&map.sites[site]),
         (None, None, Some(Routine::Patrol(patrol))) => {
-            slice::from_ref(first_stop(map, drawn_route(&patrol.routes)))
+            first_stop(map, drawn_route(&patrol.routes)).map_or(&[], slice::from_ref)
         }
         (None, None, None) => &[],
     }
@@ -151,7 +151,7 @@ pub fn belongs_at<'a>(mission: &'a Mission, man: &Man<'a>) -> Option<&'a Name> {
     let map = &mission.map;
     starts_at(man).or_else(|| match mission.cast.groups[man.group].life.as_ref()? {
         Routine::Site(site) => Some(&map.sites[site].center),
-        Routine::Patrol(patrol) => Some(first_stop(map, drawn_route(&patrol.routes))),
+        Routine::Patrol(patrol) => first_stop(map, drawn_route(&patrol.routes)),
     })
 }
 
@@ -174,7 +174,9 @@ fn held<'a>(site: &'a Site, men: &[&Numbered]) -> Vec<Option<&'a Post>> {
 fn at_posts<'a>(mission: &'a Mission, posts: &Posts, men: &[&Numbered]) -> Vec<Begins<'a>> {
     let begins = men.iter().map(|&&(man, _)| match post_of(mission, posts, man).map(|(post, _)| &post.place) {
         Some(PostPlace::Point(point)) => Begins::At(point),
-        Some(PostPlace::Route(routes)) => Begins::At(first_stop(&mission.map, drawn_route(routes))),
+        Some(PostPlace::Route(routes)) => {
+            first_stop(&mission.map, drawn_route(routes)).map_or(Begins::Out(Out::NoPost), Begins::At)
+        }
         Some(PostPlace::Inside) => Begins::Out(Out::Inside),
         None => Begins::Out(Out::NoPost),
     });
@@ -183,7 +185,10 @@ fn at_posts<'a>(mission: &'a Mission, posts: &Posts, men: &[&Numbered]) -> Vec<B
 
 /// One behind the other, past those who have a start of their own.
 fn in_line<'a>(map: &'a Map, patrol: &Patrol, men: &[&Numbered]) -> Vec<Begins<'a>> {
-    let (stop, gap) = (first_stop(map, drawn_route(&patrol.routes)), gap(patrol));
+    let Some(stop) = first_stop(map, drawn_route(&patrol.routes)) else {
+        return vec![Begins::Out(Out::NoPlace); men.len()];
+    };
+    let gap = gap(patrol);
     let begins = walkers(patrol, men, |_| true).into_iter().map(|walker| match walker.and_then(|walker| walker.behind) {
         Some(man) => Begins::Behind { man, stop, gap },
         None => Begins::At(stop),
@@ -244,14 +249,15 @@ fn gap(patrol: &Patrol) -> f64 {
     }
 }
 
-/// A way of a fork may have no stop.
-fn first_stop<'a>(map: &'a Map, route: &Name) -> &'a Name {
+/// A way of a fork may have no stop. None: the route has none at all, which the tool that compiles a mission refuses and
+/// loading one does not look at; a man of such a route has no place.
+fn first_stop<'a>(map: &'a Map, route: &Name) -> Option<&'a Name> {
     let mut legs = map.routes[route].way.iter();
     let stop = legs.find_map(|leg| match leg {
         Leg::Stop(stop) => Some(stop),
         Leg::Fork(ways) => ways.values().find_map(|way| way.first()),
     });
-    &stop.expect("a route has two stops at the least").at
+    stop.map(|stop| &stop.at)
 }
 
 impl fmt::Display for Out {

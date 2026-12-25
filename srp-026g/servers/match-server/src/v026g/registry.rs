@@ -9,6 +9,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::net::IpAddr;
+use std::panic::{AssertUnwindSafe, catch_unwind};
 
 use mission::cast::Man;
 use mission::{Draw, Drawn, ForMatch, Humans, Mission, Span};
@@ -42,6 +43,7 @@ use survarium::v026g::match_msgs::static_info::{
 };
 
 use super::beyond::Beyond;
+use super::server::panic_message;
 use super::missions::{BotNumbers, MenInPlaces, Missions, Unfit, comes_back_after, tables_of};
 
 /// Set in every [`static_id`], clear in every match id.
@@ -518,6 +520,15 @@ fn men_of_roster(roster: &[MatchPlayer], mission: &Mission) -> Result<MenInPlace
 fn race_of(played: Played, seed: u32, pool_tier: arms_race::Tier) -> Result<arms_race::Race, CreateError> {
     let tier = played.race_tier().unwrap_or(pool_tier);
     arms_race::Race::draw(tier, &mut draws(seed)).ok_or(CreateError::NoLadder)
+}
+
+/// What the match with this id has of its mission.
+fn mission_of(match_id: u32, mission: ForMatch, men: MenInPlaces) -> Result<Beyond, CreateError> {
+    let drawn = drawn_for(match_id, mission);
+    let tables = tables_of(&drawn).map_err(CreateError::Unfit)?;
+    let tables = tables.of_bodies(men.bodies().filter_map(mission_rule::Place::of_index).collect());
+    let numbers = BotNumbers::of(&drawn).map_err(CreateError::Unplayable)?;
+    Ok(Beyond::Mission { drawn: Arc::new(drawn), men, tables: Arc::new(tables), numbers })
 }
 
 /// The mission as the match with this id plays it, whenever it asks.
@@ -1043,11 +1054,10 @@ impl MatchRegistry {
             Asked::Plain => Beyond::Plain,
             Asked::Range(stations) => Beyond::Range(stations),
             Asked::Mission(mission, men) => {
-                let drawn = drawn_for(match_id, mission);
-                let tables = tables_of(&drawn).map_err(CreateError::Unfit)?;
-                let tables = tables.of_bodies(men.bodies().filter_map(mission_rule::Place::of_index).collect());
-                let numbers = BotNumbers::of(&drawn).map_err(CreateError::Unplayable)?;
-                Beyond::Mission { drawn: Arc::new(drawn), men, tables: Arc::new(tables), numbers }
+                // What is drawn for a match is more than judging the folder has tried. A fault in it must not stop the
+                // caller, who serves every other room too.
+                let made = catch_unwind(AssertUnwindSafe(|| mission_of(match_id, mission, men)));
+                made.unwrap_or_else(|panic| Err(CreateError::Unplayable(panic_message(&*panic).to_owned())))?
             }
         };
         let score_weights = setup

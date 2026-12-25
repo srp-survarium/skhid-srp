@@ -263,11 +263,15 @@ impl World for Look<'_> {
     }
 
     fn alert(&self, group: &Name) -> Alert {
-        unreachable!("a mission that asks how alert '{group}' is is not played")
+        // No mission that asks it is offered.
+        log::error!("A mission asks how alert '{group}' is, which no match of this server answers: it reads calm");
+        Alert::Calm
     }
 
     fn alarm(&self, group: &Name) -> Alarm {
-        unreachable!("a mission that asks for the alarm of '{group}' is not played")
+        // No mission that asks it is offered.
+        log::error!("A mission asks for the alarm of '{group}', which no match of this server answers: it reads calm");
+        Alarm::Calm
     }
 
     fn relation(&self, sides: &[Name; 2]) -> Relation {

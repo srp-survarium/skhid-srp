@@ -51,7 +51,11 @@ fn now(counted: &Name, moment: Moment) -> i64 {
     match moment.run.mission().counted(counted) {
         Some(Counted::Fact) => moment.run.state().facts[counted],
         Some(Counted::Living(company)) => moment.world.number(&Reading::Alive(company)) as i64,
-        None => panic!("the mission counts nothing under the name '{counted}'"),
+        None => {
+            // A mission that names what it does not count does not load.
+            log::error!("A mission's words ask for '{counted}', which it does not count: they read 0");
+            0
+        }
     }
 }
 
