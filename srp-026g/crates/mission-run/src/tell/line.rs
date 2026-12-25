@@ -20,6 +20,8 @@ pub(super) enum Line<'a> {
     },
     /// There is no goal now.
     NoGoal,
+    /// The pins beside the goal's, each with its label. None of them: there is none any more.
+    Pins(Vec<(Pin, String)>),
     /// One task's row on Tab's page.
     Task(&'a Listed),
     /// What stands beside the player's crosshair: what the use key does now, and for how many seconds it has to be held.
@@ -115,6 +117,17 @@ impl fmt::Display for Line<'_> {
                 write!(f, " {pin}|{text}")
             }
             Line::NoGoal => f.write_str("G 0 - -|"),
+            Line::Pins(pins) if pins.is_empty() => f.write_str("I -|"),
+            Line::Pins(pins) => {
+                f.write_str("I")?;
+                for (pin, _) in pins {
+                    write!(f, " {pin}")?;
+                }
+                for (_, label) in pins {
+                    write!(f, "|{label}")?;
+                }
+                Ok(())
+            }
             Line::Task(Listed { number, facts, asks }) => {
                 let state = match facts.state {
                     TaskState::Open => 0,

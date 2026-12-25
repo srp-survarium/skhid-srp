@@ -9,12 +9,14 @@ use std::fmt;
 
 use mission::Name;
 use mission::map::Position;
+use mission::story::MOST_PINS;
 use mission_rule::tables::Point;
 use mission_rule::{PointRow, SOUNDS};
 
 use super::Breach;
 use crate::files::{FileFault, Sources};
 use crate::map::position;
+use crate::names::words;
 use crate::reach::points;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -25,13 +27,33 @@ pub enum LimitSlip {
     Points(usize),
     /// The bell of this site is the first for which there is no room, of so many.
     Bells(usize),
+    /// This is the first marked place for whose pin a panel has no room, of so many.
+    Pins(usize),
 }
 
 pub(super) fn faults(sources: &Sources) -> Vec<FileFault> {
     let mut faults = far_points(sources);
     faults.extend(points_without_room(sources));
     faults.extend(bells_without_room(sources));
+    faults.extend(pins_without_room(sources));
     faults
+}
+
+/// A pin is of a place: however often it is marked, it is one.
+fn pins_without_room(sources: &Sources) -> Option<FileFault> {
+    let mut places = BTreeSet::new();
+    let mut first_without = None;
+    for file in sources.own_files() {
+        let marked = file.checked.values.iter().filter(|held| (held.word, held.key) == ("marker", Some("at")));
+        for held in marked {
+            places.extend(words(held.kind, &held.value).into_iter().map(|(_, word)| word.to_owned()));
+            if places.len() > MOST_PINS {
+                first_without.get_or_insert((file, held.line));
+            }
+        }
+    }
+    let (file, line) = first_without?;
+    Some(file.fault(line, Breach::Limit(LimitSlip::Pins(places.len()))))
 }
 
 fn far_points(sources: &Sources) -> Vec<FileFault> {
@@ -73,6 +95,11 @@ fn bells_without_room(sources: &Sources) -> Option<FileFault> {
 impl fmt::Display for LimitSlip {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            LimitSlip::Pins(places) => write!(
+                f,
+                "no room for this pin: the mission marks {places} places, and a panel shows {MOST_PINS} pins beside \
+                 the goal's"
+            ),
             LimitSlip::TooFar(point) => write!(
                 f,
                 "the point '{point}' lies too far out: a match can have one up to {:.0} m from the middle of its map, \

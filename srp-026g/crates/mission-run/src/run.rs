@@ -46,7 +46,7 @@ pub use plans::Plan;
 pub use remarks::Said;
 pub use round::{Happened, Mark, Round};
 pub use search::{MOST_SIDE_TASKS, MOST_STATES, Move, Pick, Report, Shut, Way, search};
-pub use state::{End, Loss, State, Task};
+pub use state::{End, Loss, Marked, State, Task};
 pub use timeline::{Cause, Note, Noted};
 pub use uses::Use;
 
@@ -83,6 +83,7 @@ impl Run {
         let facts = mission.head.facts.iter();
         let tasks = mission.objectives.keys();
         let state = State {
+            marks: Vec::new(),
             time: Duration::ZERO,
             stage: first.clone(),
             tracks: Vec::new(),

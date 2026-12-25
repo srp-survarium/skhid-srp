@@ -12,6 +12,7 @@ use super::super::run::Use;
 use super::super::watch::Offer;
 use super::{Around, Moment, Teller};
 
+mod pins;
 mod tasks;
 
 pub struct Nobody;

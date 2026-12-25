@@ -55,6 +55,7 @@ impl World for Match {
 fn state() -> State {
     let tasks = [("ring_it", Task::Done), ("rest", Task::Open)];
     State {
+        marks: Vec::new(),
         time: Duration::ZERO,
         stage: name("ring"),
         tracks: Vec::new(),

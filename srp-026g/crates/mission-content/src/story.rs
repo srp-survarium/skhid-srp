@@ -303,6 +303,11 @@ fn step(reader: &mut Reader, line: Given) -> Option<Step> {
             track: line.one("id"),
             to: line.one("state"),
         },
+        StepKind::Marker => Step::Mark {
+            at: reader.one(line, "at"),
+            label: line.one("label"),
+        },
+        StepKind::Unmark => Step::Unmark(reader.one(line, "at")),
         StepKind::CutRadio => Step::CutRadio(line.one("s")),
         StepKind::Encounter => Step::Encounter(line.one("id")),
         StepKind::Checkpoint => Step::Checkpoint {
@@ -315,8 +320,6 @@ fn step(reader: &mut Reader, line: Given) -> Option<Step> {
         // Read with the "if" before them, in [`steps`].
         StepKind::If | StepKind::Else => return None,
         StepKind::Do
-        | StepKind::Marker
-        | StepKind::Unmark
         | StepKind::Reveal
         | StepKind::Sound
         | StepKind::Blast

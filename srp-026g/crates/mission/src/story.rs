@@ -211,6 +211,9 @@ pub enum Happening {
     Found(Name),
 }
 
+/// So many pins that steps set can a panel show at once, beside the goal's.
+pub const MOST_PINS: usize = 8;
+
 /// Everything but a [`Deed`] is done by the story itself.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Step {
@@ -240,6 +243,13 @@ pub enum Step {
         /// The reason of a failed task, which its row in Tab and on the end screen shows.
         why: Option<Text>,
     },
+    /// A pin in the world and on the maps, which stays until it is taken away.
+    Mark {
+        at: Spot,
+        label: Text,
+    },
+    /// Takes away the pin of this place.
+    Unmark(Spot),
     /// The radio of this site is dead from now on.
     CutRadio(Name),
     /// Its group fights by this list from now on, in place of any other.
@@ -517,6 +527,11 @@ impl Asks for Step {
                     why.asks(each);
                 }
             }
+            Step::Mark { at, label } => {
+                at.asks(each);
+                label.asks(each);
+            }
+            Step::Unmark(at) => at.asks(each),
             Step::CutRadio(site) => each(NameKind::Site, site),
             Step::Encounter(encounter) => each(NameKind::Encounter, encounter),
             Step::Checkpoint { name: _, group } => each(NameKind::RespawnGroup, group),

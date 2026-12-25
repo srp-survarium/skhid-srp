@@ -35,6 +35,20 @@ fn a_map_has_no_more_points_than_a_match() {
     assert_eq!(told_of_points(&few(1024)), [format!("{POINTS}:{}: {slip}", 9 + 1022)]);
 }
 
+#[test]
+fn a_mission_marks_no_more_places_than_a_panel_has_pins() {
+    let on_map = format!("{}{}", files()[POINTS], points(10));
+    let told = |places: &[usize]| {
+        let marker = |place: &usize| format!("        marker at=p{place} label=\"Here\"\n");
+        let markers: String = places.iter().map(marker).collect();
+        let rules = format!("    on entered {{\n{markers}    }}");
+        broken_with("", &rules, &[(POINTS, &on_map)])
+    };
+    assert_eq!(told(&[0, 1, 2, 3, 4, 5, 6, 7, 0, 7]), [""; 0]);
+    let slip = "no room for this pin: the mission marks 9 places, and a panel shows 8 pins beside the goal's";
+    assert_eq!(told(&[0, 1, 2, 3, 4, 5, 6, 7, 8]), [format!("first/stages/crossing.kdl:12: {slip}")]);
+}
+
 /// Two sites with one bell have one.
 #[test]
 fn a_map_has_no_more_bells_than_a_match_has_sounds() {
