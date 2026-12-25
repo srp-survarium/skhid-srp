@@ -1360,6 +1360,10 @@ fn decide(
             state.clock.wake(Wake::At(now));
         }
         Step::Continue(mut intent) => {
+            // Who gets up from a seat does nothing else meanwhile, and stays low until he has.
+            if bot.features.alert.rises_until.is_some() {
+                intent = plays::Intent::stay().crouched();
+            }
             // Who stands and is talked to turns to who talks to him.
             let talker = bot.features.alert.talks_with.and_then(|place| view.place(place));
             if let Some(talker) = talker.filter(|_| intent.go == Go::Stay) {
@@ -1844,6 +1848,7 @@ mod phase_tests {
             known_at: 0,
             quiet_steps: 0.0,
             capsule_crouched: false,
+            seat_height_m: None,
             fix_feet: None,
             colliding_with_player: false,
         }

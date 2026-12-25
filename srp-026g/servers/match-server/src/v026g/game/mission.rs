@@ -2,6 +2,7 @@
 
 mod commands;
 mod quarry;
+mod seated;
 mod thing;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -27,8 +28,7 @@ use super::story::Story;
 use super::{Game, Settings, TICK_MS, TooLate};
 use crate::v026g::bots::{Bots, Carry, CarryWay, Duty, Ground, Job, Post, Strike, Told};
 use crate::v026g::bots::view::MatchView;
-use crate::v026g::missions::{LyingThings, gesture_row, pose_row};
-use crate::v026g::bots::side::Treated;
+use crate::v026g::missions::{LyingThings, gesture_row};
 use mission_run::carried::Things;
 use crate::v026g::missions::story_clock::{StoryClock, StoryTime};
 use crate::v026g::missions::unseen::{Sight, can_be_at, on_map, position, sees};
@@ -36,7 +36,7 @@ use mission_run::run::Plan;
 use mission_run::watch::{Handled, ToldAFriend};
 use mission_run::word::{Friend, FriendWord, Orders};
 use crate::v026g::missions::{
-    APART, Asked, Bodies, InSteps, Calm, CalmHappens, CalmLook, Entry, Fallen, Field, Footing, Guards, InsideLook, Lending, MenInPlaces, News, OnGuard, Posts, Presence,
+    APART, Asked, Bodies, InSteps, Calm, CalmHappens, CalmLook, Entry, Fallen, Field, Footing, Guards, InsideLook, Lending, MenInPlaces, News, OnGuard, Posts, Presence, Seats,
     Radio, ReliefLook, Reliefs, RollCalls, Said, Stands, Wave, BotNumbers, bots, comes_to, goes_to, laid_at_the_start, life_at, pairs,
     posts_at_start, row_at, sound_of_bell, spots, starts_at, is_unwatched, who_wakes,
 };
@@ -109,6 +109,8 @@ pub(super) struct Standing {
     calm: Calm,
     /// What the groups were told of those whom they are to go at.
     quarries: Quarries,
+    /// Who sits where.
+    seats: Seats,
 }
 
 impl Standing {
@@ -125,12 +127,13 @@ impl Standing {
             reliefs: None,
             calm: Calm::of(mission, match_id),
             quarries: Quarries::default(),
+            seats: Seats::of_men(men),
         }
     }
 
     /// As a restart puts it back, taken at the story's time `at`. Every field is named: a new one has to be decided here.
     fn as_kept(&self, mission: &Mission, at: StoryTime) -> Standing {
-        let Standing { bodies, orders, stands_at, holders, guards, roll_calls, reliefs, calm, quarries } = self;
+        let Standing { bodies, orders, stands_at, holders, guards, roll_calls, reliefs, calm, quarries, seats } = self;
         Standing {
             bodies: bodies.as_kept(),
             orders: orders.clone(),
@@ -141,6 +144,7 @@ impl Standing {
             reliefs: reliefs.clone(),
             calm: calm.clone(),
             quarries: quarries.as_kept(),
+            seats: seats.clone(),
         }
     }
 }
@@ -614,29 +618,21 @@ impl People {
         let duty = his.unwrap_or_else(|| {
             if let Some(ground) = &ground {
                 let at = self.free_spot(world.as_deref(), man, None, ground.middle());
-                return Duty::Post(Post { at, looks: Vec::new(), pose: None });
+                return Duty::Post(Post { at, looks: Vec::new(), pose: None, seat: None });
             }
             let men = self.mission.cast.men();
             let his_point = sent_to.or_else(|| starts_at(&men[man]));
             let point = his_point.map(|point| bots::at(map, point));
             let near = point.unwrap_or_else(|| bots::at(map, entry));
             let looks = bots::ahead(map, his_point.unwrap_or(entry));
-            Duty::Post(Post { at: self.free_spot(world.as_deref(), man, point, near), looks: looks.into_iter().collect(), pose })
+            Duty::Post(Post { at: self.free_spot(world.as_deref(), man, point, near), looks: looks.into_iter().collect(), pose, seat: None })
         });
+        let duty = self.sits_down(man, duty);
         self.standing.stands_at[man] = match &duty {
             Duty::Post(post) => Some(post.at),
             Duty::Round(_) | Duty::Follow(_) | Duty::Lead(_) | Duty::Carry(_) => None,
         };
         duty
-    }
-
-    /// The row of the pose in which the story has the man at this place stay, if the game has a clip for it.
-    fn pose_of(&self, place: usize) -> Option<MotionRow> {
-        let man = self.men.man_at(place)?;
-        let Some(Order::Stay { pose: Some(pose), .. }) = self.standing.orders[man].order() else {
-            return None;
-        };
-        pose_row(&self.mission.shared.motions, pose.as_str())
     }
 
     /// What this man is to wreck, by the story's order.
@@ -1275,6 +1271,7 @@ impl Game {
     /// it by itself: a man who is calm no more plays no motion.
     pub(super) fn tell_who_holds_a_pose(&mut self, now: Instant) {
         self.with_people(|game, people| {
+            game.look_to_the_seats(people);
             let places: Vec<usize> = people.men.bodies().filter(|&place| people.has_body(place)).collect();
             for place in places {
                 let holds = game.walkers.as_ref().is_some_and(|walkers| walkers.bots.holds_pose(place));
@@ -1398,7 +1395,7 @@ impl Game {
         };
         let after = self.relay_own(lane, command.values().map(Value::byte), 0, TooLate::IsGivenUp, now);
         people.commanded.add(after, command);
-        if let Command::Motion { place, .. } | Command::Calm { place, calm: false } | Command::Spawn { place, .. } = command {
+        if let Command::Motion { place, .. } | Command::Calm { place, calm: None } | Command::Spawn { place, .. } = command {
             people.posed.remove(&usize::from(place.get()));
         }
         after

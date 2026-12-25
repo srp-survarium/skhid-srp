@@ -105,7 +105,7 @@ pub(super) struct BodyAt {
 impl BodyAt {
     /// A place's body as the view has it.
     fn of(body: &PlaceView) -> Self {
-        Self { feet: body.feet, crouched: body.crouched(), yaw: body.yaw }
+        Self { feet: body.drawn_at(body.feet), crouched: body.crouched(), yaw: body.yaw }
     }
 
     /// A body at `feet` facing `eye` (tests and tallies that know no yaw of the body).
@@ -454,7 +454,7 @@ fn aim_part_moving_in(
 ) -> (Option<Part>, PartsLook) {
     let moves = then.distance_xz(body.feet) > 0.05;
     // Where his speed takes him: the same stance and yaw (no turn foreseen).
-    let there = BodyAt { feet: then, ..BodyAt::of(body) };
+    let there = BodyAt { feet: body.drawn_at(then), ..BodyAt::of(body) };
     let mut shown = false;
     let mut smoke = false;
     let mut seen = |point: Vec3| {
@@ -729,7 +729,7 @@ impl Sight {
             let fix_point = fix_eye + offset;
             self.last_seen = Some((who, fix_point, now));
             self.last_body = BodyAt {
-                feet: body.fix_feet.unwrap_or(body.feet),
+                feet: body.drawn_at(body.fix_feet.unwrap_or(body.feet)),
                 crouched: body.crouched(),
                 yaw: body.yaw,
             };
@@ -740,7 +740,7 @@ impl Sight {
             self.last_body = BodyAt::of(body);
             self.reach = (point - eye)
                 .length()
-                .min((part.point_at(BodyAt { feet: then, ..BodyAt::of(body) }, eye) - eye).length())
+                .min((part.point_at(BodyAt { feet: body.drawn_at(then), ..BodyAt::of(body) }, eye) - eye).length())
                 - SHORT_M;
         }
         Some(TargetLook { look, fresh: due })
@@ -987,6 +987,7 @@ mod tests {
             known_at: 0,
             quiet_steps: 0.0,
             capsule_crouched: false,
+            seat_height_m: None,
             fix_feet: None,
             colliding_with_player: false,
         }

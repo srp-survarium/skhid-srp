@@ -9,8 +9,9 @@
 use std::sync::LazyLock;
 use std::time::Duration;
 
+use mission::Metres;
 use mission::motions::{Act, Motions, Pose};
-use mission::words::Base;
+use mission::words::{Base, Gun, Rest};
 use mission_rule::{CLIPS as MOST_CLIPS, ClipSlot, During, LeftHand, Motion, MotionRow, Part, Played};
 
 /// The game's list of these clips, which the content is built from too.
@@ -79,6 +80,22 @@ pub(crate) fn pose_row(motions: &Motions, name: &str) -> Option<MotionRow> {
     let mut poses = motions.poses.iter().filter(|(_, pose)| holds(motions, pose).is_some());
     let row = poses.position(|(of, _)| of.as_str() == name)?;
     MotionRow::new(u8::try_from(row).ok()?)
+}
+
+/// The row for one who sits, as the pose `pose` has it, on a seat this high, and how long he takes to get up from it. None:
+/// the game has no clip for such a seat.
+pub(crate) fn seat_row(motions: &Motions, pose: &str, height: Metres) -> Option<(MotionRow, Duration)> {
+    // A row that puts the weapon out of sight is none of the game's: it cannot.
+    let fits = |of: &Pose| {
+        let is_high = of.height.is_some_and(|span| span.low <= height.0 && height.0 <= span.high);
+        let is_his = of.stands_for.as_ref().is_some_and(|stands| stands.as_str() == pose);
+        is_his && of.on == Some(Rest::Seat) && of.gun != Some(Gun::Hidden) && is_high
+    };
+    let (name, of) = motions.poses.iter().find(|(_, of)| fits(of) && holds(motions, of).is_some())?;
+    let Played::Held { out, .. } = holds(motions, of)?.played else {
+        return None;
+    };
+    Some((pose_row(motions, name.as_str())?, Duration::from_millis(out.map_or(0, |out| out.ms.into()))))
 }
 
 /// The row of the gesture of this name, and how long it plays. None: the game has no clip for it, and nobody can be told it.
@@ -185,6 +202,27 @@ mod tests {
         let row = |name| pose_row(&motions, name).map(MotionRow::get);
         assert_eq!([row("lean"), row("wait"), row("watch"), row("sit")], [None, Some(0), Some(1), None]);
         assert_eq!(rows_of(&motions).len(), 2);
+    }
+
+    #[test]
+    fn a_seat_has_the_row_whose_heights_hold_it_and_a_row_with_the_gun_out_of_sight_is_none() {
+        let sit = |heights: [f64; 2], gun| Pose {
+            clip: Some("srp_talk_long".to_owned()),
+            base: Base::Stand,
+            stands_for: Some(name("sit")),
+            on: Some(Rest::Seat),
+            gun: Some(gun),
+            height: Some(mission::Span { low: heights[0], high: heights[1] }),
+            room: None,
+            into: None,
+            out: None,
+            alarm: None,
+        };
+        let poses = [("a_hidden", sit([0.3, 0.6], Gun::Hidden)), ("low", sit([0.3, 0.45], Gun::Down)), ("tall", sit([0.46, 0.56], Gun::Down))];
+        let motions = Motions { poses: poses.map(|(says, pose)| (name(says), pose)).into(), ..none() };
+        let row = |height| seat_row(&motions, "sit", Metres(height)).map(|(row, rises)| (row.get(), rises.as_millis()));
+        assert_eq!([row(0.4), row(0.5), row(0.6)], [Some((1, 0)), Some((2, 0)), None]);
+        assert_eq!(seat_row(&motions, "squat", Metres(0.4)), None);
     }
 
     #[test]

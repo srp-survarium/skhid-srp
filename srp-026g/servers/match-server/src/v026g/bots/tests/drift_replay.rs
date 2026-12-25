@@ -487,6 +487,7 @@ fn drift_on_a_real_match() {
                                 known_at: e.time,
                                 quiet_steps: 0.0,
                                 capsule_crouched: false,
+                                seat_height_m: None,
                                 fix_feet: None,
                                 colliding_with_player: false,
                             };
@@ -560,6 +561,7 @@ fn drift_on_a_real_match() {
                     known_at: e.time,
                     quiet_steps: 0.0,
                     capsule_crouched: false,
+                    seat_height_m: None,
                     fix_feet: None,
                     colliding_with_player: false,
                 };

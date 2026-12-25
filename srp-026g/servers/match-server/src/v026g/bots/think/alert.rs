@@ -27,6 +27,7 @@ use super::super::geom::{view_dir, yaw_to};
 use super::super::rng::Rng;
 use super::super::know::{Percept, Source, Word, is_at};
 use super::super::plays::duty::Duty;
+use super::super::plays::sentry::SitsOn;
 use super::super::plays::look_into::{THERE_M, there_m};
 use super::super::side_states::SideState;
 use super::super::tuning::{AlertTuning, Metres};
@@ -57,6 +58,10 @@ pub(crate) struct BotState {
     pub(crate) gestures: Gestures,
     /// Set by each poll for a man whose post has a pose.
     pub(crate) posing: Posing,
+    /// The seat on which he sits.
+    pub(crate) sits: Option<SitsOn>,
+    /// Until then he gets up from his seat.
+    pub(crate) rises_until: Option<Time>,
     /// The last hit that he has made something of, by its time.
     felt: Option<u32>,
     /// What his group sends him to look into, until his next think.
@@ -380,6 +385,8 @@ impl Feature for BotState {
             talks_with,
             gestures,
             posing,
+            sits,
+            rises_until,
             felt: _,
             sent,
             mates_sent,
@@ -406,6 +413,7 @@ impl Feature for BotState {
         }
         *gestures = Gestures::default();
         *posing = Posing::No;
+        (*sits, *rises_until) = (None, None);
         (*knows, *sent, *post, *out, *bell, *help, *radio, *road, *does, *talks_with) = (None, None, None, None, None, None, None, None, None, None);
         (*job, *wrecks) = (None, None);
         (*arrived, *mark, *turns_to_it) = (false, None, false);
@@ -1386,7 +1394,7 @@ mod tests {
     }
 
     fn keeps_post(state: &BotState) -> bool {
-        state.keeps(Some(&Duty::Post(Post { at: Vec3::ZERO, looks: Vec::new(), pose: None }))).is_some()
+        state.keeps(Some(&Duty::Post(Post { at: Vec3::ZERO, looks: Vec::new(), pose: None, seat: None }))).is_some()
     }
 
     const ENEMY: Event = Event::Enemy(Where::At(Vec3::new(20.0, 0.0, 0.0)));
