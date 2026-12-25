@@ -2,6 +2,7 @@ use mission::map::Position;
 
 use super::*;
 use crate::files::read;
+use crate::Gait;
 use crate::files::tests::{Game, files};
 
 /// Flat ground at the height 0, and if `wall`, a wall along x = `WALL_AT`.
@@ -39,6 +40,10 @@ impl Floors for Ground {
     }
 
     fn on_foot(&self, _: Position, _: Position) -> Option<f64> {
+        None
+    }
+
+    fn way(&self, _: Position, _: Position, _: Gait, _: &[Position]) -> Option<Vec<Position>> {
         None
     }
 }

@@ -120,6 +120,7 @@ impl Show {
                 dead: Default::default(),
                 dead_men: now.is_keeper_dead.then_some(KEEPER).into_iter().collect(),
                 men: Default::default(),
+                doors: Default::default(),
                 under_fire: Default::default(),
                 shots: Default::default(),
                 blasts: Default::default(),

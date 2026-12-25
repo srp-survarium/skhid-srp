@@ -9,7 +9,7 @@ use std::time::Duration;
 use clap::Args;
 use mission::cutscene::{BLACK_FOR, Shot};
 use mission::reading::reading_time;
-use mission::story::{After, Deed, Step};
+use mission::story::{Deed, Step};
 use mission::{Name, Text};
 use mission_content::{Scenes, scenes};
 use mission_shots::{Stage, Stance};
@@ -168,8 +168,8 @@ fn line_at(steps: &[Step], at: f32) -> Option<String> {
                 from += read_for(line).as_secs_f32();
             }
             Step::Wait(time) => from += time.duration().as_secs_f32(),
-            Step::Beside { after: After::Seconds(seconds), steps } => {
-                let after = seconds.duration().as_secs_f32();
+            Step::Beside { after, steps } => {
+                let after = after.duration().as_secs_f32();
                 if at >= after {
                     said = line_at(steps, at - after).or(said);
                 }

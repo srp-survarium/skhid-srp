@@ -69,6 +69,7 @@ mod walks;
 pub use compile::compile;
 pub use files::FileFault;
 pub use game::GameData;
+pub use translations::rewrite::{Rewritten, rewritten};
 pub use reach::{Answer, Floors, Gait, answer, players_start, project};
 pub use scenes::{Scenes, scenes};
 

@@ -205,7 +205,7 @@ pub fn tables_of(mission: &Drawn, wardrobe: &Wardrobe) -> Result<Tables, Unfit> 
     let tables = tables.with_doors(&doors).ok_or(Unfit::Doors(doors.len()))?;
     let motions = motions::rows_of(mission);
     let tables = tables.with_motions(&motions).ok_or(Unfit::Motions(motions.len()))?;
-    let first_camera = runs(mission).count() * run_rows(mission) + mission.map.points.len();
+    let first_camera = player_rows(mission) + mission.map.points.len();
     let of_point = |name: &Name| row_at(mission, name);
     let shots = mission_shots::rows_of(&mission.map, &mission.doors, of_point, first_camera, &mission.cutscenes)
         .map_err(|name| Unfit::Shot(name.clone()))?;
@@ -329,6 +329,7 @@ pub(crate) fn row_at(mission: &Mission, point: &Name) -> Option<PointRow> {
 }
 
 /// The row of the tables that this camera point of the map is: behind the map's points, in the order of their names.
+#[cfg(test)]
 pub(crate) fn camera_row_at(mission: &Mission, camera: &Name) -> Option<PointRow> {
     let place = mission.map.cameras.keys().position(|name| name == camera)?;
     let before = player_rows(mission) + mission.map.points.len();
