@@ -9,6 +9,7 @@ use mission::{
     Arrival, Company, Metres, Name, Played, Seconds, Speaker, Spot, Text, Whereabouts, Who,
 };
 
+use crate::definitions::Definitions;
 use crate::files::tests::{compiled, files};
 use crate::files::{Layer, Part, Texts};
 use crate::lists::{Line, lists};
@@ -216,9 +217,12 @@ fn a_stage_has_a_goal_and_rules() {
     };
     let hint = |line| vec![Step::Deed(Deed::Hint(text(line)))];
     let crossing = Stage {
+        chapter: None,
+        corpses: None,
         goal: Some(Goal {
             objective: name("find"),
             marker: Some(Whereabouts::At(Spot::Point(name("bridge")))),
+            timer: None,
         }),
         rules: vec![
             rule(4, Event::Entered, entered),
@@ -264,7 +268,7 @@ fn a_stage_has_a_goal_and_rules() {
         ],
     };
     assert_eq!(
-        compiled(&texts(), super::stages),
+        compiled(&texts(), stages),
         Ok([(name("crossing"), crossing)].into())
     );
 }
@@ -307,7 +311,7 @@ fn every_step_event_and_order_is_compiled_or_told() {
 fn everything_in_an_objective_and_a_stage_is_compiled_or_told() {
     compiled(&texts(), super::objectives).unwrap();
     assert_eq!(asked::missed("objectives"), ["objectives: format"]);
-    compiled(&texts(), super::stages).unwrap();
+    compiled(&texts(), stages).unwrap();
     let missed = asked::missed("stage-file");
     let of_the_stage = |missed: &&String| missed.starts_with("stage");
     let missed: Vec<_> = missed.iter().filter(of_the_stage).collect();
@@ -385,7 +389,7 @@ fn what_is_not_compiled_yet_is_told_with_its_line() {
             .iter()
             .map(|(line, form)| format!("first/stages/crossing.kdl:{line}: {}", not_yet(form)))
             .collect();
-        assert_eq!(compiled(&texts, super::stages), Err(expected), "{new}");
+        assert_eq!(compiled(&texts, stages), Err(expected), "{new}");
     }
 }
 
@@ -400,7 +404,7 @@ fn a_use_of_a_crate_waits_for_whoever_sees_the_ammunition() {
     *stage = stage.replace(used, "on use=box {");
     let told =
         "first/stages/crossing.kdl:23: 'on use=<crate>' cannot be compiled yet: nothing plays it";
-    assert_eq!(compiled(&texts, super::stages), Err(vec![told.to_owned()]));
+    assert_eq!(compiled(&texts, stages), Err(vec![told.to_owned()]));
 }
 
 #[test]
@@ -410,7 +414,7 @@ fn a_wave_has_its_entries_its_times_and_its_order() {
     let wave = "wave villagers count=3 per-player=0.5 from=\"bridge tree_1\" timing=now after=4 entry-wait=10 {\n            order {\n                stay at=bridge\n            }\n        }\n        wave villagers count=1 from=\"bridge\" timing=now";
     assert_eq!(stage.matches("        win\n").count(), 1);
     *stage = stage.replace("        win\n", &format!("        {wave}\n"));
-    let stages = compiled(&texts, super::stages).unwrap();
+    let stages = compiled(&texts, stages).unwrap();
     let waves: Vec<_> = stages[&name("crossing")]
         .rules
         .iter()
@@ -453,7 +457,7 @@ fn a_radio_is_cut_by_the_name_of_its_site() {
     );
     let stage = texts.get_mut("first/stages/crossing.kdl").unwrap();
     *stage = stage.replace("        win\n", "        cut-radio mill\n");
-    let stages = compiled(&texts, super::stages).unwrap();
+    let stages = compiled(&texts, stages).unwrap();
     let rules = stages.values().flat_map(|stage| &stage.rules);
     let cut = rules.filter(|rule| rule.steps == [Step::CutRadio(name("mill"))]);
     assert_eq!(cut.count(), 1);
@@ -473,7 +477,7 @@ fn an_order_is_one_line() {
         *stage = stage.replace("            follow humans\n", order);
         let message =
             format!("first/stages/crossing.kdl:15: an order is one line, this one has {count}");
-        assert_eq!(compiled(&texts, super::stages), Err(vec![message]));
+        assert_eq!(compiled(&texts, stages), Err(vec![message]));
     }
 }
 
@@ -496,7 +500,7 @@ fn an_event_lasts_as_the_lists_say() {
     let rows = schema.map(|row| row.split('|').map(str::trim).collect::<Vec<_>>());
     let rows = rows.filter(|row| row[0] == "event");
     let lasts: BTreeMap<_, _> = rows.map(|row| (row[2], row[row.len() - 1])).collect();
-    let stages = compiled(&texts(), super::stages).unwrap();
+    let stages = compiled(&texts(), stages).unwrap();
     let rules = stages.values().flat_map(|stage| &stage.rules);
     let mut seen = BTreeSet::new();
     for Rule { on, .. } in rules {
@@ -520,7 +524,7 @@ fn a_walk_takes_somebody_along_or_nobody_and_a_follower_listens_unless_told() {
             "            follow humans\n",
             &format!("            {order}\n"),
         );
-        let stages = compiled(&texts, super::stages)?;
+        let stages = compiled(&texts, stages)?;
         let steps = stages[&name("crossing")]
             .rules
             .iter()
@@ -575,7 +579,7 @@ fn what_becomes_of_a_player_is_an_event_of_its_own_for_each_word() {
     let stage = texts.get_mut("first/stages/crossing.kdl").unwrap();
     let rules = ["down", "helped", "died"].map(|word| format!("    }}\n    on human={word} {{\n        win\n"));
     *stage = stage.replace("        win\n", &format!("        win\n{}", rules.concat()));
-    let stages = compiled(&texts, super::stages).unwrap();
+    let stages = compiled(&texts, stages).unwrap();
     let rules = &stages[&name("crossing")].rules;
     for what in [HumanEvent::Down, HumanEvent::Helped, HumanEvent::Died] {
         let on = Event::Happening(Happening::Human(what));
@@ -592,7 +596,7 @@ fn a_character_who_arrives_at_a_point_is_something_that_lasts() {
         "        win\n",
         "        win\n    }\n    on arrived=baker at=bridge {\n        win\n",
     );
-    let stages = compiled(&texts, super::stages).unwrap();
+    let stages = compiled(&texts, stages).unwrap();
     let rules = &stages[&name("crossing")].rules;
     let arrived = Event::Happening(Happening::Arrived {
         who: name("baker"),
@@ -603,4 +607,9 @@ fn a_character_who_arrives_at_a_point_is_something_that_lasts() {
         .find(|rule| rule.on == arrived)
         .expect("the rule on it");
     assert!(rule.on.lasts());
+}
+
+/// The stages of a mission that has no chapter.
+fn stages(definitions: &mut Definitions) -> BTreeMap<Name, Stage> {
+    super::stages(definitions, &BTreeMap::new())
 }

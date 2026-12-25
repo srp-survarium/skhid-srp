@@ -64,6 +64,8 @@ pub struct Mission {
     pub traps: BTreeMap<Name, things::Trap>,
     pub objectives: BTreeMap<Name, story::Objective>,
     pub stages: BTreeMap<Name, story::Stage>,
+    /// By the folder of their stages.
+    pub chapters: BTreeMap<Name, story::Chapter>,
     pub talks: BTreeMap<Name, talk::Talk>,
     pub encounters: BTreeMap<Name, encounter::Encounter>,
     pub trials: BTreeMap<Name, trial::Trial>,

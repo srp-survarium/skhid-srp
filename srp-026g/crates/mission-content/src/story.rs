@@ -6,12 +6,13 @@ pub(crate) mod tests;
 use std::collections::BTreeMap;
 
 use mission::story::{
-    Deed, Event, Fires, Goal, Happening, Led, Objective, Order, Rule, Stage, Step,
+    Chapter, Deed, Event, Fires, Goal, Happening, Led, Objective, Order, Rule, Stage, Step,
 };
 use mission::{Name, Seconds, Speaker, Spot, Text};
 
 use crate::condition::Written;
 use crate::definitions::Definitions;
+use crate::files::{Layer, Part};
 use crate::forms::{EventKind, OrderKind, StepKind, WaveTiming};
 use crate::read::{Given, Lines};
 use crate::reader::Reader;
@@ -29,24 +30,55 @@ pub(crate) fn objectives(definitions: &mut Definitions) -> BTreeMap<Name, Object
     })
 }
 
-pub(crate) fn stages(definitions: &mut Definitions) -> BTreeMap<Name, Stage> {
-    definitions.told("stage-file", "stage", |reader, line| {
-        let block = line.block();
-        reader.not_yet_lines(block, &["leash", "corpses"]);
-        let goal = block.at_most_once("goal").map(|line| goal(reader, line));
-        let rules = block.all("on").filter_map(|line| rule(reader, line));
-        Stage {
+pub(crate) fn chapters(definitions: &mut Definitions) -> BTreeMap<Name, Chapter> {
+    definitions.told("chapter-file", "chapter", |reader, line| {
+        let (goal, corpses, rules) = lasting(reader, line.block());
+        Chapter {
             goal,
-            rules: rules.collect(),
+            corpses,
+            rules,
         }
     })
 }
 
+/// Each stage with the chapter of its folder, if that is one of `chapters`.
+pub(crate) fn stages(
+    definitions: &mut Definitions,
+    chapters: &BTreeMap<Name, Chapter>,
+) -> BTreeMap<Name, Stage> {
+    let stages = definitions.each_file("stage-file", |reader, file| {
+        let line = file.checked.lines().once("stage");
+        let folder = match &file.layer {
+            Layer::Mission(Part::Stage { chapter, .. }) => chapter.as_deref(),
+            Layer::Shared | Layer::Map(_) | Layer::Mission(_) => None,
+        };
+        let chapter = chapters.keys().find(|name| Some(name.as_str()) == folder);
+        let (goal, corpses, rules) = lasting(reader, line.block());
+        let stage = Stage {
+            chapter: chapter.cloned(),
+            goal,
+            corpses,
+            rules,
+        };
+        (line.one("id"), stage)
+    });
+    stages.into_iter().collect()
+}
+
+/// What a stage holds, and a chapter for its stages: the goal, how long the dead lie and the rules.
+fn lasting(reader: &mut Reader, block: Lines) -> (Option<Goal>, Option<Seconds>, Vec<Rule>) {
+    reader.not_yet_lines(block, &["leash"]);
+    let goal = block.at_most_once("goal").map(|line| goal(reader, line));
+    let corpses = block.at_most_once("corpses").map(|line| line.one("fade"));
+    let rules = block.all("on").filter_map(|line| rule(reader, line));
+    (goal, corpses, rules.collect())
+}
+
 fn goal(reader: &mut Reader, line: Given) -> Goal {
-    reader.not_yet_values(line, &["timer"]);
     Goal {
         objective: line.one("id"),
         marker: reader.at_most_one(line, "marker"),
+        timer: line.at_most_one("timer"),
     }
 }
 
@@ -197,6 +229,7 @@ fn step(reader: &mut Reader, line: Given) -> Option<Step> {
             }
         }
         StepKind::Cancel => Step::Cancel(line.one("id")),
+        StepKind::EndFight => Step::Deed(Deed::EndFight),
         StepKind::Objective => {
             reader.not_yet_values(line, &["why"]);
             Step::Objective {

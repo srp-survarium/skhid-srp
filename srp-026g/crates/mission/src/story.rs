@@ -22,8 +22,22 @@ pub struct Objective {
 /// A part of the story. Its rules are live while it is the present stage.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Stage {
+    /// The chapter of whose folder it is, if that folder shares something.
+    pub chapter: Option<Name>,
     pub goal: Option<Goal>,
+    /// Here a dead body may go after so long, even in sight.
+    pub corpses: Option<Seconds>,
     /// From top to bottom, as they are asked.
+    pub rules: Vec<Rule>,
+}
+
+/// What the stages of its folder share. It is entered with the first of them that is entered and left when a stage
+/// outside it is. Its rules are asked before the stage's.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Chapter {
+    /// The goal of those of its stages that name none.
+    pub goal: Option<Goal>,
+    pub corpses: Option<Seconds>,
     pub rules: Vec<Rule>,
 }
 
@@ -32,6 +46,8 @@ pub struct Goal {
     pub objective: Name,
     /// Where its pin stands.
     pub marker: Option<Whereabouts>,
+    /// The clock that is shown with it.
+    pub timer: Option<Name>,
 }
 
 /// On this event, if this holds, these steps.
@@ -159,6 +175,8 @@ pub enum Deed {
         line: Text,
     },
     Talk(Name),
+    /// The fight is over for good: no more waves, the enemies who are left break off, nobody can be hurt.
+    EndFight,
     /// They get bodies now; None: at an entry that nobody sees.
     Bring {
         who: Who,
@@ -226,7 +244,27 @@ impl Asks for Objective {
 
 impl Asks for Stage {
     fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
-        let Stage { goal, rules } = self;
+        let Stage {
+            chapter,
+            goal,
+            corpses: _,
+            rules,
+        } = self;
+        if let Some(chapter) = chapter {
+            each(NameKind::Chapter, chapter);
+        }
+        goal.asks(each);
+        rules.asks(each);
+    }
+}
+
+impl Asks for Chapter {
+    fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
+        let Chapter {
+            goal,
+            corpses: _,
+            rules,
+        } = self;
         goal.asks(each);
         rules.asks(each);
     }
@@ -234,7 +272,12 @@ impl Asks for Stage {
 
 impl Asks for Goal {
     fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
-        let Goal { objective, marker } = self;
+        // A clock's name is asked for by nobody: it is there while it runs.
+        let Goal {
+            objective,
+            marker,
+            timer: _,
+        } = self;
         each(NameKind::Objective, objective);
         marker.asks(each);
     }
@@ -355,6 +398,7 @@ impl Asks for Deed {
                 order.asks(each);
             }
             Deed::Release(who) => who.asks(each),
+            Deed::EndFight => {}
             Deed::Wave {
                 wave: _,
                 group,
