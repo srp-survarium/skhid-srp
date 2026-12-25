@@ -169,7 +169,8 @@ class Game:
         assert len(config) <= CFG_SIZE, len(config)
         self.u.mem_write(CFG, config)
         rows = metadata['lamps'].values()
-        indices = [v['index'] for row in rows for v in row['visuals'].values()]
+        hearths = metadata.get('hearths', {}).values()
+        indices = [v['index'] for row in rows for table in ('visuals', 'unlit') for v in row.get(table, {}).values()]
         count = max(indices) + 1
         assert count * 0x48 < OBJECTS - VISUALS
         self.w(PROJECT + 0x1ec, count)
@@ -182,7 +183,9 @@ class Game:
             [tuple(light[k] for k in 'xyz') for row in rows for light in row.get(table, {}).values()]
             for table in ('lights', 'ambient_lights', 'particles', 'probes', 'stand_ins'))
         probes += stand_ins
-        self.objects(lights, ambients, flames, probes)
+        # The hearths' lights after the lamps': none of them is drawn while no mission's fire burns.
+        hearth_lights = [tuple(light[k] for k in 'xyz') for row in hearths for light in row['lights'].values()]
+        self.objects(lights + hearth_lights, ambients, flames, probes)
         return {('model', v['index']) for row in rows for v in row['visuals'].values() if v['state'] == 0} | {
             ('light', i) for i in range(len(lights))} | {('ambient', i) for i in range(len(ambients))} | {
             ('flame', i) for i in range(len(flames))}
@@ -423,6 +426,22 @@ class Game:
         assert self.r(READER + 4) == BUFFER + 16
 
 
+def check_what_waits_for_a_mission(built):
+    """The unlit glass of a lamp and the light of a hearth are the map's, and no match draws them but a mission's."""
+    metadata = config_tree()['srp_lamps']
+    lit = Game(built)
+    drawn = lit.map_metadata(metadata)
+    metadata['lamps']['0']['unlit'] = {'glass': {'index': 5}}
+    metadata['hearths'] = {'camp': {'lights': {'light': dict(x=6.0, y=0.6, z=0.0)}}}
+    g = Game(built)
+    assert g.map_metadata(metadata) == drawn
+    g.insert()
+    assert g.active == drawn, g.active
+    g.present()
+    assert g.active == drawn, g.active
+    print('ok: a lamp\'s unlit glass and a hearth\'s light are taken out of a match with no mission')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('original', type=Path)
@@ -437,6 +456,7 @@ def main():
                               Path(base.late_join_bin()).read_bytes())
     if args.save_built:
         args.save_built.write_bytes(built)
+    check_what_waits_for_a_mission(built)
     g = Game(built)
     g.insert()
     intact = {('model', i) for i in (0, 2, 4)} | {('light', 0), ('light', 1), ('ambient', 0), ('flame', 0)}

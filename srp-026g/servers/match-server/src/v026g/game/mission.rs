@@ -409,6 +409,7 @@ impl People {
             self.shown.seen(&rule);
             self.doors.seen(&rule);
             self.switched.seen(rule.restarts());
+            self.lying_things.seen(rule.restarts());
         }
         // Before the thing is looked at anew: whoever takes it up was at it where it lay.
         let lies = self.thing.as_ref().and_then(CarriedThing::lies);

@@ -36,6 +36,8 @@ SOUTH_STRIP = (-9.06, -6.08)  # what comes from the south stairs, between the ou
 
 STEEL_BOX = 'props/box/steel_box'
 LANTERN = 'props/light/stand_group_batlamp'  # the frame's model; the lit glass is one of its own
+# The glass of a lantern that is switched off (pack mission-lantern): the lit glass's model without its glow.
+UNLIT_GLASS = 'props/light/srp_stand_group_batlamp_glass_dark'
 
 
 def in_the_world(across, up, along):
@@ -134,12 +136,14 @@ def seats():
 
 
 class Lantern(NamedTuple):
-    """A lit kerosene lantern of the game, whole: its frame and glass, their solid parts, its flame, and its row in
-    the table of what a bullet breaks (docs/notes/breakable_lamps.md)."""
+    """A lit kerosene lantern of the game, whole: its frame and glass, their solid parts, its flame, its row in the
+    table of what a bullet breaks (docs/notes/breakable_lamps.md), and the unlit glass that is drawn in the lit one's
+    place while a mission has it switched off."""
     seen: list
     solid: list
     flame: dict
     row: dict
+    unlit: dict
 
 
 def lantern(source, name, place):
@@ -160,4 +164,12 @@ def lantern(source, name, place):
     row = {key: value + moved['xyz'.index(key[-1])] for key, value in rows[0].items() if key[-2:] in ('_x', '_y', '_z')}
     row |= {'break_material': table['break_material'], 'effect_material': table['effect_material'], 'leftover': 'glass',
             'lights': {}, 'particles': {'particle0': dict(zip('xyz', flame['position']), name=flame['full_name'])}}
-    return Lantern([there(v) for v in seen], [there(c) for c in solid], flame, row)
+    glass = there(one_glass(seen))
+    unlit = glass | {'lib_name': UNLIT_GLASS, 'visual_name': UNLIT_GLASS}
+    return Lantern([there(v) for v in seen], [there(c) for c in solid], flame, row, unlit)
+
+
+def one_glass(seen):
+    """Of a lantern's two visuals the lit glass."""
+    glass, = [v for v in seen if v['lib_name'] != LANTERN]
+    return glass

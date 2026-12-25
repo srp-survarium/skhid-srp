@@ -149,45 +149,55 @@ fn wanted(thread: &Thread, eye: Option<[f32; 3]>, thing_lies: Option<[f32; 3]>, 
     wanted
 }
 
-/// The fire or the smoke that each row is to show now.
+/// The effect that a row of this kind shows in this state, and how far above the row's point it stands, metres.
+fn effect_of(kind: SceneryKind, second: bool) -> Option<(Effect, f32)> {
+    match (kind, second) {
+        (SceneryKind::Fire, false) => Some((Effect::Fire, 0.0)),
+        (SceneryKind::Smoke, false) => Some((Effect::Smoke, 0.0)),
+        // From the middle of the wrecked set.
+        (SceneryKind::Relay | SceneryKind::Radio, true) => Some((Effect::Wisp, kind.hit_box()?.height / 2.0)),
+        _ => None,
+    }
+}
+
+/// The fire, the smoke or the wisp that each row is to show now.
 fn effects(thread: &Thread) -> [Option<WantedEffect>; ROWS] {
     let mut effects = [None; ROWS];
     with_rule(thread, |rule, tables| {
         for row in scenery_rows() {
-            let on = tables.scenery(row).filter(|_| rule.is_second(tables, row) == Some(false));
-            effects[usize::from(row.get())] = on.and_then(|(point, scenery)| {
-                let effect = match scenery.kind {
-                    SceneryKind::Fire => Effect::Fire,
-                    SceneryKind::Smoke => Effect::Smoke,
-                    SceneryKind::Papers
-                    | SceneryKind::Pass
-                    | SceneryKind::Key
-                    | SceneryKind::Relay
-                    | SceneryKind::Radio
-                    | SceneryKind::SpecksAfar
-                    | SceneryKind::SpecksNear
-                    | SceneryKind::SpecksOnCarried
-                    | SceneryKind::Lamp => return None,
-                };
-                Some(WantedEffect { effect, at: WorldPoint::parse(point.position())? })
+            let state = tables.scenery(row).zip(rule.is_second(tables, row));
+            effects[usize::from(row.get())] = state.and_then(|((point, scenery), second)| {
+                let (effect, above) = effect_of(scenery.kind, second)?;
+                let [x, y, z] = point.position();
+                Some(WantedEffect { effect, at: WorldPoint::parse([x, y + above, z])? })
             });
         }
     });
     effects
 }
 
-/// Where the mission has a lamp switched off now.
-pub fn lamps_off(thread: &Thread) -> [Option<WorldPoint>; ROWS] {
-    let mut off = [None; ROWS];
+/// The points of the rows of this kind that are now in this state.
+fn points_of(thread: &Thread, kind: SceneryKind, second: bool) -> [Option<WorldPoint>; ROWS] {
+    let mut points = [None; ROWS];
     with_rule(thread, |rule, tables| {
         for row in scenery_rows() {
-            let lamp = tables.scenery(row).filter(|(_, scenery)| scenery.kind == SceneryKind::Lamp);
-            off[usize::from(row.get())] = lamp
-                .filter(|_| rule.is_second(tables, row) == Some(true))
+            let of_kind = tables.scenery(row).filter(|(_, scenery)| scenery.kind == kind);
+            points[usize::from(row.get())] = of_kind
+                .filter(|_| rule.is_second(tables, row) == Some(second))
                 .and_then(|(point, _)| WorldPoint::parse(point.position()));
         }
     });
-    off
+    points
+}
+
+/// Where the mission has a lamp switched off now.
+pub fn lamps_off(thread: &Thread) -> [Option<WorldPoint>; ROWS] {
+    points_of(thread, SceneryKind::Lamp, true)
+}
+
+/// Where a fire of the mission burns now.
+pub fn fires_on(thread: &Thread) -> [Option<WorldPoint>; ROWS] {
+    points_of(thread, SceneryKind::Fire, false)
 }
 
 fn is_within(eye: [f32; 3], point: [f32; 3], metres: f32) -> bool {
@@ -365,6 +375,18 @@ pub fn on_loaded(results: QueryResults<'_>, tag: QueryTag) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_fire_and_a_smoke_are_seen_while_on_and_a_wisp_over_a_destroyed_set_alone() {
+        let effect = |kind, second| effect_of(kind, second).map(|(effect, _)| effect);
+        assert_eq!([false, true].map(|second| effect(SceneryKind::Fire, second)), [Some(Effect::Fire), None]);
+        assert_eq!([false, true].map(|second| effect(SceneryKind::Smoke, second)), [Some(Effect::Smoke), None]);
+        for set in [SceneryKind::Relay, SceneryKind::Radio] {
+            assert_eq!([false, true].map(|second| effect(set, second)), [None, Some(Effect::Wisp)]);
+            assert!(effect_of(set, true).is_some_and(|(_, above)| above > 0.0), "over the wreck, not under it");
+        }
+        assert_eq!(effect(SceneryKind::Lamp, false), None);
+    }
 
     /// A serial names one instance, so no model arrives as another's.
     #[test]

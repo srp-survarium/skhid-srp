@@ -1,6 +1,7 @@
 //! Patch 619's fires and smokes (docs/notes/client_patch.md): what a row of the mission's table of things in two
-//! states shows and sounds like while it is on, the flame of a map's bonfire and its crackle, or the smoke grenade's
-//! cloud played again and again. Nothing is computed with: the bots' eyes are told of a smoke by the match server.
+//! states shows and sounds like, the flame of a map's bonfire and its crackle or the smoke grenade's cloud played again
+//! and again while such a row is on, and the thin smoke over a set that has been destroyed. Nothing is computed with:
+//! the bots' eyes are told of a smoke by the match server, and nothing of the thin one over a wreck.
 #![forbid(unsafe_code)]
 
 use core::ffi::CStr;
@@ -23,6 +24,8 @@ const FLAME: &CStr = c"fx/lights/bonfire";
 const CRACKLE: &CStr = c"scapes/lobby/fire";
 /// The smoke grenade's cloud, the one that the bots' eyes are told of. It is thrown once, so a smoke plays it again.
 const SMOKE: &CStr = c"fx/explosions/smoke_grenade";
+/// A map's exhaust smoke, thin and without end: over a wreck.
+const WISP: &CStr = c"fx/environment/disel_smoke";
 /// From one play of a smoke to the next, ms: its cloud is whole from 0.7 s to 17.5 s after it begins (the game's
 /// data), so the next is whole before this one thins.
 const SMOKE_AGAIN_MS: u32 = 14_500;
@@ -36,15 +39,17 @@ const _: () = assert!(SMOKE_AGAIN_MS as usize * PLAYS >= 29_000);
 pub enum Effect {
     Fire,
     Smoke,
+    Wisp,
 }
 
 impl Effect {
-    const ALL: [Effect; 2] = [Effect::Fire, Effect::Smoke];
+    const ALL: [Effect; 3] = [Effect::Fire, Effect::Smoke, Effect::Wisp];
 
     fn path(self) -> &'static CStr {
         match self {
             Effect::Fire => FLAME,
             Effect::Smoke => SMOKE,
+            Effect::Wisp => WISP,
         }
     }
 }
@@ -150,9 +155,9 @@ impl Effects {
         }
         let Some(Wanted { effect, at }) = wanted else { return };
         let (since, played) = self.running[row].as_ref().map_or((now, 0), |running| (running.since, running.played));
-        // A fire is played once, a smoke once more after every interval.
+        // A fire and a wisp go on by themselves, a smoke is played once more after every interval.
         let due = match effect {
-            Effect::Fire => 1,
+            Effect::Fire | Effect::Wisp => 1,
             Effect::Smoke => 1 + now.saturating_sub(since) / SMOKE_AGAIN_MS,
         };
         if due > played {
@@ -236,6 +241,6 @@ pub fn on_loaded(thread: &Thread, arrived: Arrived) {
         _ => return,
     };
     if !loaded {
-        log::line(&[Text("mission effects: a fire's or a smoke's asset did not load, so it is not all there")]);
+        log::line(&[Text("mission effects: a fire's, a smoke's or a wisp's asset did not load, so it is not all there")]);
     }
 }

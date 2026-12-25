@@ -134,7 +134,8 @@ class Rudnya(unittest.TestCase):
     def test_the_camps_fire_is_laid_cold_for_the_mission_to_light(self):
         added = {section: [e for e in entries if math.dist(e['position'], m.FIRE) < 0.8]
                  for section, entries in self.added().items()}
-        self.assertEqual(added['client_objects'], [], 'nothing of the map burns, sounds or shines there')
+        self.assertEqual([o['game_object_type'] for o in added['client_objects']], ['light'],
+                         'nothing of the map burns or sounds there; its light is a hearth\'s')
         self.assertEqual([v['lib_name'] for v in added['render_visuals']], [m.LOGS])
         self.assertEqual(sorted(c['lib_name'] for c in added['collision_objects']),
                          [f'{m.model_files(m.LOGS)}{part}' for part in ('collision', 'walker_collision')])
@@ -232,11 +233,22 @@ class Rudnya(unittest.TestCase):
         for name, row in rows.items():
             glass = seen[row['visuals']['intact0']['index'] - DAY_VISUALS]
             self.assertEqual(glass['lib_name'], f'{depot.LANTERN}_glass_emit')
+            unlit = seen[row['unlit']['unlit0']['index'] - DAY_VISUALS]
+            self.assertEqual(unlit['lib_name'], depot.UNLIT_GLASS)
+            self.assertEqual(unlit['position'], glass['position'])
             flame = row['particles']['particle0']
             self.assertEqual(flames[flame['name']]['position'], [flame[axis] for axis in 'xyz'])
             for place in (glass['position'], [flame[axis] for axis in 'xyz']):
                 for at, axis in zip(place, 'xyz'):
                     self.assertTrue(row[f'min_{axis}'] - 0.001 <= at <= row[f'max_{axis}'], (name, axis))
+
+    def test_the_camp_fires_light_is_a_hearths_for_the_game_to_draw_while_the_fire_burns(self):
+        rows = self.part('add')['srp_lamps']['hearths']
+        lights = [o for o in self.added()['client_objects'] if o.get('game_object_type') == 'light']
+        self.assertEqual([list(row['lights'].values()) for row in rows.values()],
+                         [[dict(zip('xyz', light['position']))] for light in lights])
+        for light in lights:
+            self.assertLess(math.dist(light['position'], m.FIRE), 1, 'over the logs')
 
     def test_who_sits_by_the_fire_is_near_it_and_does_not_burn(self):
         for seat in depot.seats():
