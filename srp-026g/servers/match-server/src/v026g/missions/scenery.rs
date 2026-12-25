@@ -268,6 +268,7 @@ mod tests {
             model: None,
             title: None,
             shown,
+            within: None,
             task: None,
             seconds: Seconds(1.0),
             carriers: Vec::new(),

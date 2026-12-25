@@ -170,7 +170,7 @@ fn after_the_end_of_the_fight_no_wave_comes_nothing_is_wrecked_and_a_squad_that_
     };
     let wreck = Deed::Order {
         who: Who::Character(name("baker")),
-        order: Order::Wreck { target: name("bell"), seconds: mission::Seconds(6.0) },
+        order: Order::Wreck { target: name("bell"), seconds: Some(mission::Seconds(6.0)) },
     };
     let send = [Step::Deed(wave.clone()), Step::Deed(wreck.clone())];
     let sent = |play: &mut Play| {
