@@ -7541,3 +7541,8 @@ destroyed it turns the row, and every game shows the broken model (patch 619).
   Its thrower is the splash's inflictor's instigator (+4 the place).
 - **The box** is 5 cm larger than the model's body on every side, so that a bullet meets it before the body.
 - **Not known:** whose place a booby trap's splash names.
+
+### 3.173 A mission counts its players' fire on their own side (patch 621)
+
+- The game's record of damage (`received_damage`) is added for an attacker of another team only (0x2DA0C6..0x2DA10A), so nothing in a world said what a player did to a friend of the story. At `weapon_stats.hit` (every hit that took health, after that record's add) the patch adds the pain of a hit by a player on a body of his own team to the mission rule's state: by body and player, what struck (a bullet, the gun's stock) apart from what burst (no bullet: a grenade, a trap), in ten-thousandths of a pool. The sums are never begun at zero, not by a restart either.
+- Not run in a game.

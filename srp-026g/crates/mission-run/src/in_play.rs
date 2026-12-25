@@ -15,6 +15,7 @@ use mission::story::{Deed, Happening};
 use mission::things::Find;
 use mission::{Drawn, Name, Played, Speaker};
 
+use super::blame::{Blame, Fire, Strike};
 use super::run::{End, Happened, Loss, Mark, NoStage, Note, Noted, Plan, Round, Run, State, World};
 use super::scenes::{Pick, Scenes};
 use survarium::v026g::lobby::MissionFacts;
@@ -55,6 +56,8 @@ pub struct Due {
     pub checkpoint: Option<Mark<Kept>>,
     /// The squad is to go back to the last checkpoint, and why.
     pub restart: Option<Loss>,
+    /// The players at these places are out of the mission from now on.
+    pub put_out: Vec<usize>,
 }
 
 /// A mission that is being played.
@@ -69,6 +72,9 @@ pub struct InPlay {
     shot: Vec<Name>,
     /// The plans as the match was last told of them.
     plans: Vec<Plan>,
+    blame: Blame,
+    /// The strikes since the last round, each with the name of its player.
+    strikes: Vec<(Strike, String)>,
 }
 
 /// All that a mission remembers, as of one moment. Not what was just being said or shown, and no key that was held: whoever goes on from
@@ -91,10 +97,27 @@ impl InPlay {
             tripped: Vec::new(),
             shot: Vec::new(),
             plans: Vec::new(),
+            blame: Blame::default(),
+            strikes: Vec::new(),
         };
         let mut due = play.due(round, scene);
         play.tell_plans(scene, &mut due);
         Ok((play, due))
+    }
+
+    /// A trusted world's word on the players' fire on their own; `name_of` a player's place. Nothing counts once the
+    /// mission has ended.
+    pub fn hears_fire(&mut self, fire: &Fire, name_of: impl Fn(usize) -> String) {
+        if self.run.state().end.is_some() {
+            return;
+        }
+        for strike in self.blame.hear(fire) {
+            if strike.is_out {
+                self.run.pardon(strike.victim.clone());
+            }
+            let name = name_of(strike.by);
+            self.strikes.push((strike, name));
+        }
     }
 
     /// Takes the mission on to the moment of this scene. After its end nothing comes of it.
@@ -188,6 +211,9 @@ impl InPlay {
             tripped: _,
             shot: _,
             plans: _,
+            // A strike is its player's for the whole match: no checkpoint takes it back.
+            blame: _,
+            strikes: _,
         } = self;
         Kept {
             story,
@@ -305,6 +331,9 @@ impl InPlay {
             told.extend(self.teller.finds(thing, moment));
         }
         told.extend(self.teller.round(&round.deeds, moment));
+        let strikes = std::mem::take(&mut self.strikes);
+        told.extend(self.teller.strikes(&strikes, moment));
+        let put_out = strikes.iter().filter(|(strike, _)| strike.is_out).map(|(strike, _)| strike.by).collect();
         let checkpoint = round.checkpoint.map(|mark| mark.map(|story| self.kept_with(story)));
         let end = self.run.state().end.clone();
         Due {
@@ -317,6 +346,7 @@ impl InPlay {
             words: Vec::new(),
             noted: round.noted,
             end,
+            put_out,
         }
     }
 }

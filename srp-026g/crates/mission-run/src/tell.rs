@@ -18,6 +18,7 @@ mod goal;
 mod line;
 mod named;
 mod report;
+mod strikes;
 pub mod talk;
 mod tasks;
 pub mod vote;

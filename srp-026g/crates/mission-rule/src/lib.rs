@@ -24,6 +24,7 @@
 
 mod blow;
 mod command;
+mod friendly;
 mod health;
 mod held;
 mod hits;
@@ -38,6 +39,7 @@ mod sides;
 mod sounds;
 mod squad;
 mod state;
+mod sum;
 pub mod tables;
 mod thing;
 mod value;
@@ -45,6 +47,7 @@ mod wire;
 
 pub use blow::Blow;
 pub use command::{CharacterRow, Comes, Command, Life, PointRow, SCENERY, SOUNDS, SceneryRow, SoundRow, TRAPS, TrapRow, Verdict};
+pub use friendly::{Friendly, PAIN_UNITS, Pain};
 pub use health::{Health, POOLS};
 pub use held::{FADE_MS, Lasts, Men, Showing, View};
 pub use hits::{HIT_THINGS, SHOOTERS, Sums};
@@ -56,7 +59,8 @@ pub use sides::{Side, Sides};
 pub use sounds::{Sound, SoundKind, Stroke, sounds};
 pub use squad::{Act, Actions, Alive, DOWN_MS, HELP_MS, Help, MEDKITS, Medkit, Member, REACH_M, RISE_MS, Stance, in_reach, looks_past};
 pub use state::{Entry, Fault, State, Stepped};
-pub use tables::{TAG, Tables};
+pub use sum::grown;
+pub use tables::{RANKED_PLAYERS, TAG, Tables};
 pub use thing::{Moved, ThingTo};
 pub use value::{Bits, Code, Value};
 pub use wire::Layout;

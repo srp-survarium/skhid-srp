@@ -5,19 +5,19 @@
 //! what a reader goes by is how much it has grown. Whole numbers added in any order give the same sum, so no order of
 //! hits matters. A run that begins anew begins its sums at zero.
 
-use match_place::{PLACES, Place};
+use match_place::Place;
 
 use crate::command::SceneryRow;
 use crate::scenery::scenery_rows;
 use crate::state::State;
-use crate::tables::Tables;
+use crate::tables::{RANKED_PLAYERS, Tables};
 
 /// How many things of a mission bullets and grenades hurt, at the most.
 pub const HIT_THINGS: usize = 4;
 
-/// Whose points a thing's sums are: each of the first four players by his rank among the players' places, and last
-/// everyone else, a man of the mission or nobody.
-pub const SHOOTERS: usize = 5;
+/// Whose points a thing's sums are: each ranked player ([`Tables::player_rank`]), and last everyone else, a man of the
+/// mission or nobody.
+pub const SHOOTERS: usize = RANKED_PLAYERS + 1;
 
 /// The sums of one thing, by shooter.
 pub type Sums = [u16; SHOOTERS];
@@ -29,21 +29,14 @@ impl Tables {
         let before = scenery_rows().take(usize::from(row.get()));
         Some(before.filter(|&before| self.scenery(before).is_some_and(|(_, of)| of.kind.hit_box().is_some())).count())
     }
-
-    /// Where the sum of `by`'s points stands among a thing's.
-    fn shooter(&self, by: Option<Place>) -> usize {
-        let everyone_else = SHOOTERS - 1;
-        let Some(by) = by.filter(|&by| !self.bodies().contains(by)) else { return everyone_else };
-        let players = (0..by.get().min(PLACES)).filter_map(Place::new).filter(|&before| !self.bodies().contains(before));
-        players.count().min(everyone_else)
-    }
 }
 
 impl State {
     /// `by` has done `points` of damage to the thing of `row`. Nothing for a row that nothing hurts.
     pub fn add_hit(&mut self, tables: &Tables, row: SceneryRow, by: Option<Place>, points: u16) {
         if let Some(thing) = tables.hit_thing(row) {
-            let sum = &mut self.hits[thing][tables.shooter(by)];
+            let shooter = by.and_then(|by| tables.player_rank(by)).unwrap_or(SHOOTERS - 1);
+            let sum = &mut self.hits[thing][shooter];
             *sum = sum.wrapping_add(points);
         }
     }

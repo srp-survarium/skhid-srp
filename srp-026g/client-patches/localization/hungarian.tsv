@@ -4491,6 +4491,9 @@ st_srp_hud_mute_hide	Chat elrejtése
 st_srp_hud_mute_mask	Chat mutatása <muted> formában
 st_srp_hud_mute_not_sent	Nincs elküldve
 st_srp_hud_muted	Chat némítva
+st_srp_hud_own_fire_mate	%1$s %2$s tüzétől halt meg.
+st_srp_hud_own_fire_out	%2$s kiesik a küldetésből, mert másodszor is a sajátjaira lőtt.
+st_srp_hud_own_fire_you	A tüzed megölte: %1$s. Az első alkalom balesetnek számít. Ha még egyszer szándékosan teszed, fizetség nélkül kiesel a küldetésből.
 st_srp_hud_perf_cpu	CPU: renderelés %1$s%, játék %2$s%
 st_srp_hud_perf_frame	%1$s FPS, %2$s ms, legrosszabb képkocka %3$s ms
 st_srp_hud_perf_gpu	Várakozás: GPU %1$s%, Present %2$s%

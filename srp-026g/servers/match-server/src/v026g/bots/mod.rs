@@ -278,6 +278,7 @@ use search::Searching;
 use search::TEAM_NO_WAY_KEEP_MS;
 use search::long_kept;
 pub(crate) use seated::Seated;
+pub(crate) use pools::lethal_pool;
 use sense::RayBudget;
 use side::Crew;
 use side::MatchShape;

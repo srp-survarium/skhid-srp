@@ -4491,6 +4491,9 @@ st_srp_hud_mute_hide	Скрыть чат
 st_srp_hud_mute_mask	Показывать чат как <muted>
 st_srp_hud_mute_not_sent	Не отправлено
 st_srp_hud_muted	Чат заглушён
+st_srp_hud_own_fire_mate	%1$s погиб от огня игрока %2$s.
+st_srp_hud_own_fire_out	%2$s выбывает из миссии: во второй раз стрелял по своим.
+st_srp_hud_own_fire_you	От вашего огня погиб %1$s. В первый раз это считается случайностью. Сделаете это нарочно ещё раз — и вы выбываете из миссии без оплаты.
 st_srp_hud_perf_cpu	ЦП: рендер %1$s%, игра %2$s%
 st_srp_hud_perf_frame	%1$s FPS, %2$s мс, худший кадр %3$s мс
 st_srp_hud_perf_gpu	Ожидание: ГП %1$s%, Present %2$s%
