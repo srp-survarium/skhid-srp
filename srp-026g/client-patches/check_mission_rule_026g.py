@@ -945,11 +945,11 @@ def a_body_is_shown_as_the_man_it_wears(exe):
     assert game.men_told() == [], "told once"
 
     worn = {}
+    game.lanes(lanes_of(run))                             # before the ticks that the commands come in
     for time in (500, 1100):
         enters = [int(place) for what, place, *_ in run[time] if what == "enters"]
         for tick in range(max((t for t in run if t < time), default=0) + TICK_MS, time, TICK_MS):
             game.tick(tick)
-        game.lanes(lanes_of(run))
         for place in enters:
             game.enters(place, time)
         game.tick(time)
