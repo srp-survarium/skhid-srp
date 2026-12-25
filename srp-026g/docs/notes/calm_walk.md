@@ -86,6 +86,24 @@ The game's last step puts a man's hands and fingers on the places that his weapo
 - **The left elbow** is the clip's, and the clips are the AK-74N's. A row turns it by the few degrees that its own gun
   needs, so that the forearm is as free of the clothes in the game as in the picture that the row was judged by.
 - **A gun without a row,** and one with a grip fitted for that hand, is held at its aiming place.
+- **Fifteen guns have a row:** all that the kits of a mission's men have, for every role and level, but five. The PP-2000
+  and the SR-2M are so short that the forearm goes 3 to 8 cm into the vest and the wrist folds by 36 to 47 degrees; the
+  P90 and the Vector are of the same kind; on the SR-3M a hand before the foregrip looks as if the man forgot the grip,
+  and a fist round a foregrip or a magazine wants a forearm from behind (60 to 120 degrees at the wrist, whichever way
+  it is turned).
+- **Who would carry one of these has another gun of his level** (`outfit.rs`, `in_place_of`), as loud and about as strong.
+  Damage a second at the level's chest armour, close, with reloads in brackets, and how far a warned man hears it (a man
+  who suspects nothing hears a silenced shot to 20 m):
+
+  | Level | For | He has |
+  |---|---|---|
+  | 7 to 10 | PP-2000 4.0 (1.8), SR-2M 4.2 (2.1), 240 m | UMP45 3.6 (1.7), 240 m |
+  | 11 to 15 | SR-3M 4.4 (2.0), Vector 5.3 (2.0), 80 m | AS Val 4.6 (1.7), 80 m |
+  | 11 to 15 | P90 4.0 (1.8), 240 m | AK-12 3.9 (1.9), 240 m |
+
+- **No man of a mission has a gun without a row.** A test goes through every role's kits (`outfit.rs`), and the lobby asks
+  the same of each mission when it starts, with the game data that it has: it does not start with a mission whose look
+  names such a gun (`gun=`) or could draw one.
 
 ## What is known
 

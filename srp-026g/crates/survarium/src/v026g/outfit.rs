@@ -9,7 +9,7 @@ use super::clothes::{Clothes, Vest};
 use super::dictionary::Dictionary;
 use super::loadouts::{
     self, BOT_BANDAGES, BOT_GRENADE, BOT_MEDKIT, BOT_RADIO, BOT_TRAP, BotEquipment, BotKitItem,
-    BotPocketKit, BotRole, BotTier, Loadout, RusherKit, RusherKits,
+    BotPocketKit, BotRole, BotTier, Loadout, RusherKits,
 };
 use super::match_msgs::static_info::MatchProfile;
 use super::skills::MODIFIERS;
@@ -190,7 +190,7 @@ mod tests {
 
     use super::*;
     use crate::v026g::clothes::OwnPiece;
-    use crate::v026g::loadouts::{POCKET_SLOTS, SlotItem, bot_profile};
+    use crate::v026g::loadouts::{POCKET_SLOTS, RusherKit, SlotItem, bot_profile};
 
     const PACK: usize = 3;
     const GUN: usize = WEAPON as usize;
