@@ -21,6 +21,7 @@ use mission_run::speech::speaker_named;
 use mission::{DeadEnd, Mission, Name, Who};
 
 use crate::v026g::bots::Ground;
+use crate::v026g::missions::pair_act;
 
 /// Something that a mission asks for.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -293,6 +294,10 @@ fn in_step(mission: &Mission, step: &Step) -> Option<&'static str> {
         Deed::Order { who: _, order } => in_order(mission, order),
         Deed::Release(_) | Deed::Dismiss(_) | Deed::EndFight | Deed::Door { .. } => None,
         Deed::Spring(_) => None,
+        Deed::Pair(pairing) => {
+            let act = pair_act(&mission.shared.motions, pairing.motion.as_ref(), pairing.thing.as_ref());
+            act.is_none().then_some("pair <without clips that show its thing>")
+        }
     }
 }
 

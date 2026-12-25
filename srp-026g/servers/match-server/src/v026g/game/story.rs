@@ -255,6 +255,13 @@ impl Story {
         }
     }
 
+    /// The motion of these two is over, or will never be. `at`: the story's time.
+    pub(super) fn pair_is_over(&mut self, men: &[Name; 2], at: std::time::Duration) {
+        if let Course::Runs { play, .. } = &mut self.course {
+            play.pair_is_over(men, at);
+        }
+    }
+
     pub(super) fn clock(&self) -> StoryClock {
         self.clock
     }
@@ -366,6 +373,7 @@ impl Game {
                         game.treats_friends(play.treats());
                         game.stands_anew(play.relations());
                     }
+                    game.go_on_with_pairs(story, now);
                     game.call_off_the_wrecking(|target| story.is_destroyed(target));
                     game.show_found(story, now);
                     game.show_destroyed(|target| story.is_destroyed(target), now);
@@ -572,6 +580,7 @@ impl Game {
             // The panels have been told, and the talk is the story's own.
             Deed::Hint(_) | Deed::Say { .. } | Deed::Talk(_) => {}
             Deed::Spring(ambush) => self.spring_ambush(ambush, at.duration()),
+            Deed::Pair(pairing) => self.meet(mission, pairing, at.duration()),
             Deed::Sound { name, at } => self.sound_from(mission, at, name, now),
             Deed::Blast(at) => self.blast_at(mission, at, now),
             Deed::Gesture { who, gesture } => self.has_him_make(who, gesture, now),
