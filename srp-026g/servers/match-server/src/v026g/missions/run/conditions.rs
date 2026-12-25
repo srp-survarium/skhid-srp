@@ -80,8 +80,7 @@ impl Asked<'_> {
             Quantity::Fact(fact) => self.state.facts[fact] as f64,
             Quantity::Done(task) => self.whether(task, Task::Done),
             Quantity::Failed(task) => self.whether(task, Task::Failed),
-            // No step of a compiled mission keeps a checkpoint, and without one nothing restarts.
-            Quantity::RestartsUsed => 0.0,
+            Quantity::RestartsUsed => f64::from(self.state.restarts_used),
             Quantity::Reading(Reading::Radio(site)) => f64::from(u8::from(has_radio(self.mission, self.state, site))),
             Quantity::Reading(Reading::Lives(target)) => f64::from(self.state.lives[target]),
             Quantity::Reading(Reading::Asked(question)) => {

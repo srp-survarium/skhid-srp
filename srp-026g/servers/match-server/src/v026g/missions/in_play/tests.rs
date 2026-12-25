@@ -288,3 +288,18 @@ fn a_mission_goes_from_its_first_goal_to_its_end() {
     let after = with_scene(secs(6), 4.5, &held, |scene| play.round(scene));
     assert_eq!((after.end, after.deeds), (None, vec![]), "a mission ends once");
 }
+
+/// Two restarts in a row, with nothing between them, leave the same: the test of what a checkpoint keeps.
+#[test]
+fn two_restarts_in_a_row_leave_the_same() {
+    let begun = with_scene(Duration::ZERO, 20.0, &[], |scene| InPlay::begin(bell(), scene));
+    let (mut play, due) = begun.unwrap_or_else(|why| panic!("{why}"));
+    let start = due.checkpoint.expect("the mission's start").kept;
+    MOMENTS.iter().for_each(|&moment| drop(plays(&mut play, moment)));
+    let mut restarted = || {
+        play.put_back(start.clone());
+        drop(with_scene(Duration::ZERO, 20.0, &[], |scene| play.resume(scene)));
+        play.keep()
+    };
+    assert_eq!(restarted(), restarted());
+}

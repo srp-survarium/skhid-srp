@@ -244,8 +244,7 @@ impl Play {
 
     pub fn round(&mut self, now: Duration, happened: Vec<Happened>) {
         let came = self.run.round(now, happened, &self.world);
-        self.round.deeds.extend(came.deeds);
-        self.round.noted.extend(came.noted);
+        self.round.append(came);
     }
 
     pub fn fact(&self, fact: &str) -> i64 {

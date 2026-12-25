@@ -339,7 +339,7 @@ fn slips(rule: &str) -> Vec<String> {
 
 #[test]
 fn a_rule_takes_no_time_and_every_step_of_it_can_come() {
-    const PLACE: &str = "a checkpoint is the first step of a stage's or a chapter's 'on entered' and stands nowhere else";
+    const PLACE: &str = "a checkpoint is the first step of the first 'on entered' of a stage or a chapter, which has no 'if', and stands nowhere else";
     const SAID: &str =
         "lines are said at one moment, for a rule takes no time: put them into do { }";
     const UNDER_IFS: &str = "lines, each under an 'if' of its own, can be said at one moment: write 'else' if only one of them can come, and put them into do { } if not";
@@ -571,7 +571,7 @@ fn a_side_track_has_no_checkpoint() {
     let track = "format 1\ntrack side {\n    on entered {\n        checkpoint ford at=meadow_start\n    }\n}\n";
     let files = [("first/tracks/side.kdl", track)];
     let told = broken_with("", "on entered {\ntrack side on\n}", &files);
-    let place = "a checkpoint is the first step of a stage's or a chapter's 'on entered' and stands nowhere else";
+    let place = "a checkpoint is the first step of the first 'on entered' of a stage or a chapter, which has no 'if', and stands nowhere else";
     assert_eq!(told, [format!("first/tracks/side.kdl:4: {place}")]);
 }
 
@@ -1461,4 +1461,14 @@ fn a_stage_whose_way_out_may_close_is_warned_of() {
         [barn(&one).len(), barn(&each).len(), barn(&late).len()],
         [1, 0, 1]
     );
+}
+
+#[test]
+fn a_checkpoint_stands_in_the_first_entry_of_its_stage_which_is_always_taken() {
+    let place = "a checkpoint is the first step of the first 'on entered' of a stage or a chapter, which has no 'if', and stands nowhere else";
+    let checkpoint = "checkpoint ford at=meadow_start";
+    let conditional = format!("on entered if=\"alive(watch) > 0\" {{\n{checkpoint}\n}}");
+    assert_eq!(slips(&conditional), [format!("4: {place}")]);
+    let second = format!("on entered {{\nhint \"Ring the bell.\"\n}}\non entered {{\n{checkpoint}\n}}");
+    assert_eq!(slips(&second), [format!("7: {place}")]);
 }

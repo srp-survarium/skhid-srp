@@ -14,7 +14,7 @@ use std::sync::Arc;
 use mission::story::{Deed, Happening};
 use mission::{Drawn, Name, Played};
 
-use super::run::{End, Happened, NoStage, Note, Noted, Round, Run, State, World};
+use super::run::{End, Happened, Loss, Mark, NoStage, Note, Noted, Round, Run, State, World};
 use super::scenes::{Pick, Scenes};
 use super::tell::{Around, Does, Moment, Pauses, Teller, Told, said_language};
 use super::watch::{Offer, Seen, Sight, ToldAFriend, Watch, offered};
@@ -42,6 +42,10 @@ pub struct Due {
     pub noted: Vec<Note>,
     /// The mission has ended just now.
     pub end: Option<End>,
+    /// The mission has come to a checkpoint: what it keeps, and among which deeds it stands.
+    pub checkpoint: Option<Mark<Kept>>,
+    /// The squad is to go back to the last checkpoint, and why.
+    pub restart: Option<Loss>,
 }
 
 /// A mission that is being played.
@@ -101,20 +105,27 @@ impl InPlay {
     }
 
     pub fn keep(&self) -> Kept {
+        let state = self.run.state();
+        self.kept_with(state.as_kept(state.time))
+    }
+
+    /// What is kept beside this state of the story.
+    fn kept_with(&self, story: State) -> Kept {
         let InPlay {
-            run,
+            run: _,
             watch,
             teller,
             scenes: _,
         } = self;
         Kept {
-            story: run.state().clone(),
+            story,
             watch: watch.as_kept(),
             pauses: teller.pauses().clone(),
         }
     }
 
-    /// Takes the mission back to the moment of `kept`, its clock too: the times of the scenes go on from there.
+    /// Takes the mission back to a checkpoint, its clock too: the times of the scenes go on from there. One restart more is
+    /// used, and [`InPlay::resume`] goes on.
     pub fn put_back(&mut self, kept: Kept) {
         let Kept {
             story,
@@ -125,6 +136,12 @@ impl InPlay {
         self.watch = watch;
         self.teller.goes_on_from(pauses, &self.run);
         self.scenes.forget();
+    }
+
+    /// Goes on from the checkpoint that the mission was put back to: what stands behind it is done again.
+    pub fn resume(&mut self, scene: &Scene) -> Due {
+        let round = self.run.resume(scene.world);
+        self.due(round, scene)
     }
 
     /// The panel of the player at this place in the match says a line.
@@ -173,12 +190,16 @@ impl InPlay {
         let moment = moment(&self.run, scene, &offered);
         // The talk's lines come first: what its speaker calls after it has to find the panel free of it.
         told.extend(self.teller.round(&round.deeds, moment));
+        let checkpoint = round.checkpoint.map(|mark| mark.map(|story| self.kept_with(story)));
+        let end = self.run.state().end.clone();
         Due {
+            restart: round.restart.filter(|_| end.is_none()),
+            checkpoint,
             deeds: round.deeds,
             told,
             words: Vec::new(),
             noted: round.noted,
-            end: self.run.state().end.clone(),
+            end,
         }
     }
 }

@@ -146,6 +146,11 @@ pub enum Step {
     CutRadio(Name),
     /// Its group fights by this list from now on, in place of any other.
     Encounter(Name),
+    /// The run is kept here for a restart, and from now on the players begin at this respawn group.
+    Checkpoint {
+        name: Name,
+        group: Name,
+    },
     Deed(Deed),
     /// The steps of `then` if this holds as the story comes to them, and otherwise the others.
     If {
@@ -332,6 +337,7 @@ impl Asks for Step {
             Step::Objective { objective, verb: _ } => each(NameKind::Objective, objective),
             Step::CutRadio(site) => each(NameKind::Site, site),
             Step::Encounter(encounter) => each(NameKind::Encounter, encounter),
+            Step::Checkpoint { name: _, group } => each(NameKind::RespawnGroup, group),
             Step::Fail(why) => why.asks(each),
             Step::Deed(deed) => deed.asks(each),
             Step::If {

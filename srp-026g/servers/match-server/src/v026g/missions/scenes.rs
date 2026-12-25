@@ -564,8 +564,7 @@ fn moment<'a>(run: &'a Run, scene: &'a Scene<'a>, offered: &'a BTreeMap<usize, O
 /// One step of the story's, and what comes of it.
 fn take(step: &Step, run: &mut Run, scene: &Scene, round: &mut Round) {
     let taken = run.take(slice::from_ref(step), scene.sight.at, scene.world);
-    round.deeds.extend(taken.deeds);
-    round.noted.extend(taken.noted);
+    round.append(taken);
 }
 
 fn note(round: &mut Round, scene: &Scene, talk: &Name, is_open: bool) {
