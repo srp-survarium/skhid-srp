@@ -10,10 +10,12 @@ mod tests;
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
+use std::time::Duration;
 
-use mission::story::{Deed, Happening};
+use mission::story::{Deed, Happening, Timing};
 use mission::{Drawn, Name, Played, Speaker};
 
+use super::director::Director;
 use super::run::{End, Happened, Loss, Mark, NoStage, Note, Noted, Plan, Round, Run, State, World};
 use super::scenes::{Pick, Scenes};
 use survarium::v026g::lobby::MissionFacts;
@@ -38,6 +40,8 @@ pub struct Scene<'a> {
 pub struct Due {
     /// What the story has others do, in this order.
     pub deeds: Vec<Deed>,
+    /// The paced wave that the director lets come now. It was sent among the deeds of this moment or of an earlier one.
+    pub released: Option<u16>,
     /// What the panels are told, in this order.
     pub told: Vec<Told>,
     /// The groups whose plan for a fight has changed.
@@ -62,6 +66,7 @@ pub struct InPlay {
     watch: Watch,
     teller: Teller,
     scenes: Scenes,
+    director: Director,
     /// The traps that have gone off since the last look.
     tripped: Vec<Name>,
     /// The plans as the match was last told of them.
@@ -75,6 +80,7 @@ pub struct Kept {
     story: State,
     watch: Watch,
     pauses: Pauses,
+    director: Director,
 }
 
 impl InPlay {
@@ -85,6 +91,7 @@ impl InPlay {
             watch: Watch::default(),
             teller: Teller::default(),
             scenes: Scenes::default(),
+            director: Director::default(),
             tripped: Vec::new(),
             plans: Vec::new(),
         };
@@ -112,6 +119,8 @@ impl InPlay {
         let round = self.run.round(scene.sight.at, happened, scene.world);
         let mut due = self.due(round, scene);
         self.tell_plans(scene, &mut due);
+        // After the story's round, so that a wave that it has just sent can come at once.
+        due.released = self.director.round(&scene.sight).filter(|_| due.end.is_none());
         due.told.extend(self.people(scene));
         // In the timeline, what became of the players stands before what the story made of it.
         let fates = fates.into_iter().map(|(place, fate)| Note { at: scene.sight.at, what: Noted::Player { place, fate } });
@@ -167,6 +176,7 @@ impl InPlay {
             watch,
             teller,
             scenes: _,
+            director,
             // What the match has told and the story not yet taken is of the moment, not of the story.
             tripped: _,
             plans: _,
@@ -175,6 +185,7 @@ impl InPlay {
             story,
             watch: watch.as_kept(),
             pauses: teller.pauses().clone(),
+            director: director.as_kept(),
         }
     }
 
@@ -185,8 +196,10 @@ impl InPlay {
             story,
             watch,
             pauses,
+            director,
         } = kept;
         self.run.put_back(story);
+        self.director = director;
         self.watch = watch;
         self.teller.goes_on_from(pauses, &self.run);
         self.scenes.forget();
@@ -256,6 +269,20 @@ impl InPlay {
         self.plans = now;
     }
 
+    /// The director holds the paced waves among these deeds, and none once the fight is over.
+    fn direct(&mut self, deeds: &[Deed], at: Duration) {
+        for deed in deeds {
+            match deed {
+                Deed::Wave { wave, timing: Timing::Paced, after, .. } => {
+                    let after = after.map_or(Duration::ZERO, |after| after.duration());
+                    self.director.holds(*wave, at.saturating_add(after));
+                }
+                Deed::EndFight => self.director.calls_off(),
+                _ => {}
+            }
+        }
+    }
+
     fn people(&mut self, scene: &Scene) -> Vec<Told> {
         let offered = offered(&scene.sight, &self.run, scene.world);
         let moment = moment(&self.run, scene, &offered);
@@ -286,12 +313,14 @@ impl InPlay {
             told.extend(self.teller.finds_a_stash(moment));
         }
         told.extend(self.teller.round(&round.deeds, moment));
+        self.direct(&round.deeds, scene.sight.at);
         let checkpoint = round.checkpoint.map(|mark| mark.map(|story| self.kept_with(story)));
         let end = self.run.state().end.clone();
         Due {
             restart: round.restart.filter(|_| end.is_none()),
             checkpoint,
             deeds: round.deeds,
+            released: None,
             gestures: self.scenes.gestures(),
             told,
             plans: Vec::new(),

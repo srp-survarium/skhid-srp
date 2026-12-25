@@ -641,6 +641,7 @@ mod tests {
                 after: None,
                 entry_wait: mission::Seconds(20.0),
                 wait_at_most: mission::Seconds(30.0),
+                timing: mission::story::Timing::Now,
                 order,
                 count: 1,
                 per_player: None,

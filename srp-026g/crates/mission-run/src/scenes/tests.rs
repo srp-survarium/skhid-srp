@@ -181,6 +181,8 @@ fn scene<T>(
             down: BTreeMap::new(),
             dead: dead.clone(),
             dead_men: Default::default(),
+            men: Default::default(),
+            under_fire: Default::default(),
             characters: BTreeMap::new(),
             friends: BTreeMap::new(),
             groups_call: Vec::new(),

@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 
-use mission::story::{Deed, Happening, Step};
+use mission::story::{Deed, Happening, Step, Timing};
 
 use super::super::meadow::{Bell, Chapter, Play, name};
 use super::{End, Task};
@@ -162,6 +162,7 @@ fn after_the_end_of_the_fight_no_wave_comes_and_a_squad_that_lies_is_saved() {
         after: None,
         entry_wait: mission::Seconds(20.0),
         wait_at_most: mission::Seconds(30.0),
+        timing: Timing::Now,
         order: None,
         count: 1,
         per_player: None,

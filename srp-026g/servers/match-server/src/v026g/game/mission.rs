@@ -318,21 +318,37 @@ impl People {
         self.standing.bodies.leaving().next().is_some()
     }
 
-    /// The story sends the wave of this number at the time `time`; it comes `after` that from these entries, and after
-    /// `entry_wait` by any other too. Without an `order` its men stay where they come in. A wave comes once.
-    pub(super) fn send(&mut self, wave: u16, from: &[Name], after: Option<Seconds>, waits: Waits, order: Option<&Order>, time: StoryTime) {
-        let due = time.saturating_add(after.map_or(0, millis));
+    /// The story sends the wave of this number at the time `time`; it comes from these entries, and after `entry_wait` by
+    /// any other too. Without an `order` its men stay where they come in. A wave comes once.
+    pub(super) fn send(&mut self, wave: u16, from: &[Name], start: Start, waits: Waits, order: Option<&Order>, time: StoryTime) {
+        let due = match start {
+            Start::After(after) => Some(time.saturating_add(after.map_or(0, millis))),
+            Start::ByDirector => None,
+        };
         let its_way = Wave { from: from.to_vec(), entry_wait: millis(waits.for_entry), body_wait: millis(waits.for_body) };
         let mut is_anybody_sent = false;
         for (man, member) in self.mission.cast.men().into_iter().enumerate() {
             if member.wave == Some(wave) && self.standing.bodies.send(man, &its_way, due) {
-                log::info!("The story brings the mission's man {man} at {due}: he waits for an entry");
+                match due {
+                    Some(due) => log::info!("The story brings the mission's man {man} at {due}: he waits for an entry"),
+                    None => log::info!("The story sends the mission's man {man}: he waits for the director"),
+                }
                 self.standing.orders[man] = Orders::of_the_story(order);
                 is_anybody_sent = true;
             }
         }
         if !is_anybody_sent {
             log::error!("The story sends the mission's wave {wave} at {time}, and nobody of it is left to come");
+        }
+    }
+
+    /// The director lets the wave of this number come at the time `time`.
+    pub(super) fn let_come(&mut self, wave: u16, time: StoryTime) {
+        log::info!("The director lets the mission's wave {wave} come at {time}");
+        for (man, member) in self.mission.cast.men().into_iter().enumerate() {
+            if member.wave == Some(wave) {
+                self.standing.bodies.let_come(man, time);
+            }
         }
     }
 
@@ -671,6 +687,14 @@ fn who_go_unwatched(bodies: &mut Bodies, men: &MenInPlaces, field: &Field, look_
         bodies.has_left(man);
     }
     gone.into_iter().filter_map(|man| men.place_of(man)).collect()
+}
+
+/// When a wave that the story sends comes.
+pub(super) enum Start {
+    /// So long after the story sends it; None: at once.
+    After(Option<Seconds>),
+    /// When the director lets it.
+    ByDirector,
 }
 
 /// How long a wave waits, from when it is due.

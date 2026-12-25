@@ -65,6 +65,8 @@ pub struct Reckoning<'a> {
     /// The things that they have wrecked a part of since the last look.
     pub wrecked: &'a [Name],
     pub things: &'a Things,
+    /// The places of the players at whom one of the people has just been shooting.
+    pub under_fire: &'a BTreeSet<usize>,
 }
 
 /// What is kept of a match between two looks at it.
@@ -90,7 +92,7 @@ impl Observer {
 
     /// The match at this time of the story.
     pub fn look<'m>(&mut self, mission: &'m Mission, at: Duration, reckoning: &Reckoning<'m>) -> Look<'m> {
-        let Reckoning { places, reckoned, presence, friends, watch, counts_on, done, wrecked, things } = *reckoning;
+        let Reckoning { places, reckoned, presence, friends, watch, counts_on, done, wrecked, things, under_fire } = *reckoning;
         let there = |place: usize| reckoned.get(place).copied().unwrap_or(Reckoned::Empty);
         let men: Vec<Somebody> = (places.of_men().enumerate())
             .map(|(man, place)| Somebody {
@@ -277,6 +279,8 @@ impl Look<'_> {
                 down: self.lying.clone(),
                 dead: self.dead.clone(),
                 dead_men: self.crowd.dead_men(),
+                men: self.crowd.feet_of_the_living(),
+                under_fire: self.under_fire.clone(),
                 characters: characters.collect(),
                 friends: self.friends.clone(),
                 groups_call: self.groups_call.clone(),

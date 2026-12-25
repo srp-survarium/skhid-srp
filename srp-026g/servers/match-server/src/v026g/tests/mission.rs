@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 use ::mission::cast::{Character, Group, People, RollCall, Routine, Start};
 use ::mission::map::{Entry as MayEnter, Point, Position};
 use ::mission::motions::Gesture;
-use ::mission::story::{Deed, Event, Fires, Happening, Led, Order, Rule, Stage, Step};
+use ::mission::story::{Deed, Event, Fires, Happening, Led, Order, Rule, Stage, Step, Timing};
 use ::mission::things::{Trap, is_in_reach};
 use ::mission::words::{BodyPart, Formation, How};
 use ::mission::{Arrival, DeadEnd, Humans, Metres, Mission, Name, Seconds, Span, Spot, Text, Who};
@@ -1352,6 +1352,7 @@ fn the_wave(from: &[Name]) -> Step {
         after: None,
         entry_wait: Seconds(20.0),
         wait_at_most: Seconds(30.0),
+        timing: Timing::Now,
         order: None,
         count: 4,
         per_player: None,
@@ -1406,11 +1407,11 @@ fn a_waves_men_come_in_one_after_the_other_at_one_entry() {
 
 /// So many raiders of the wave of this number.
 fn sends(wave: u16, count: i64) -> Step {
-    let Step::Deed(Deed::Wave { group, from, after, entry_wait, wait_at_most, order, per_player, .. }) = the_wave(&[name("bridge")])
+    let Step::Deed(Deed::Wave { group, from, after, entry_wait, wait_at_most, timing, order, per_player, .. }) = the_wave(&[name("bridge")])
     else {
         unreachable!("a wave");
     };
-    Step::Deed(Deed::Wave { wave, group, from, after, entry_wait, wait_at_most, order, count, per_player })
+    Step::Deed(Deed::Wave { wave, group, from, after, entry_wait, wait_at_most, timing, order, count, per_player })
 }
 
 /// Of the match's 19 bodies 18 belong to men whom the story never brings, the last to the man of the first wave. The man of the second

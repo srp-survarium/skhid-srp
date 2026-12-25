@@ -44,6 +44,10 @@ pub struct Sight<'a> {
     pub dead: BTreeSet<usize>,
     /// The mission's people who are dead, by their places among them ([`mission::cast::Cast::men`]).
     pub dead_men: BTreeSet<usize>,
+    /// Where the feet of the mission's people are who live in the match, by the same places.
+    pub men: BTreeMap<usize, Position>,
+    /// The places of the players at whom somebody has just been shooting.
+    pub under_fire: BTreeSet<usize>,
     /// Where the feet of the story's characters are who live in the match.
     pub characters: BTreeMap<Name, Position>,
     /// Those of the story's characters who go with the players.

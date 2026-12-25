@@ -360,10 +360,10 @@ const ENTRY_WAIT: f64 = 20.0;
 const WAIT_AT_MOST: f64 = 30.0;
 
 fn wave(reader: &mut Reader, line: Given) -> Option<Deed> {
-    if line.at_most_one::<WaveTiming>("timing") != Some(WaveTiming::Now) {
-        let form = Unfit::NotYet("wave timing=paced".to_owned());
-        reader.fault(Fault::new(line.node.line, form));
-    }
+    let timing = match line.at_most_one::<WaveTiming>("timing") {
+        Some(WaveTiming::Now) => Timing::Now,
+        Some(WaveTiming::Paced) | None => Timing::Paced,
+    };
     reader.not_yet_values(line, &["times", "every"]);
     let order = match line.block().at_most_once("order") {
         Some(own) => Some(order(reader, own)?),
@@ -381,6 +381,7 @@ fn wave(reader: &mut Reader, line: Given) -> Option<Deed> {
         wait_at_most: line
             .at_most_one("wait-at-most")
             .unwrap_or(Seconds(WAIT_AT_MOST)),
+        timing,
         order,
         count: line.one("count"),
         per_player: line.at_most_one("per-player"),

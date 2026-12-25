@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use mission::condition::{Comparison, Condition, Quantity, Reading};
 use mission::story::{
-    Deed, Event, Fires, Goal, Happening, Led, Objective, Order, Rule, Stage, Step, Tally, Trail,
+    Deed, Event, Fires, Goal, Happening, Led, Objective, Order, Rule, Stage, Step, Tally, Trail, Timing,
 };
 use mission::words::{How, HumanEvent, TaskVerb};
 use mission::{
@@ -395,17 +395,6 @@ fn what_is_not_compiled_yet_is_told_with_its_line() {
             "attack target=humans",
             vec![(16, "attack target=")],
         ),
-        // Left out, too, the timing is paced, and that needs the director.
-        (
-            "        win\n",
-            "        wave villagers count=2 from=\"bridge\"\n",
-            vec![(24, "wave timing=paced")],
-        ),
-        (
-            "        win\n",
-            "        wave villagers count=2 from=\"bridge\" timing=paced\n",
-            vec![(24, "wave timing=paced")],
-        ),
         (
             "        win\n",
             "        wave villagers count=2 from=\"bridge\" timing=now times=3 every=\"5 10\"\n",
@@ -472,6 +461,7 @@ fn a_wave_has_its_entries_its_times_and_its_order() {
             after,
             entry_wait: Seconds(entry_wait),
             wait_at_most: Seconds(30.0),
+            timing: Timing::Now,
             order,
             count,
             per_player,
@@ -707,4 +697,20 @@ fn a_character_who_arrives_at_a_point_is_something_that_lasts() {
 /// The stages of a mission that has no chapter.
 fn stages(definitions: &mut Definitions) -> BTreeMap<Name, Stage> {
     super::stages(definitions, &BTreeMap::new())
+}
+
+#[test]
+fn a_wave_is_paced_unless_it_says_now() {
+    let timings = [("", Timing::Paced), (" timing=paced", Timing::Paced), (" timing=now", Timing::Now)];
+    for (written, expected) in timings {
+        let mut texts = sample::texts();
+        let stages = files(&mut texts, Layer::Mission, "stages");
+        let stage = &mut stages.get_mut(&name("crossing")).unwrap().1;
+        let wave = format!("        wave villagers count=2 from=\"bridge\"{written}\n");
+        *stage = stage.replace("        win\n", &wave);
+        let stages = compiled(&texts, super::stages).unwrap();
+        let mut steps = stages[&name("crossing")].rules.iter().flat_map(|rule| &rule.steps);
+        let is_it = |step: &Step| matches!(step, Step::Deed(Deed::Wave { timing, .. }) if *timing == expected);
+        assert!(steps.any(is_it), "{written:?}");
+    }
 }
