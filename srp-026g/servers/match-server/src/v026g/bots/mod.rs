@@ -67,7 +67,7 @@ mod concede;
 mod contact;
 mod control;
 #[cfg(test)]
-mod cpu_time;
+pub(super) mod cpu_time;
 mod crossing;
 mod curve;
 mod dead_links;
@@ -186,7 +186,9 @@ mod pace;
 mod pair_counts;
 mod polls;
 mod rays;
+mod remembered;
 mod root;
+pub(crate) use root::GroupsKept;
 #[cfg(test)]
 mod route_twins;
 mod search;
@@ -203,7 +205,7 @@ use survarium::v026g::match_msgs::PlayerInput;
 
 use crate::v026g::drive::half_value;
 use crate::v026g::drive::key;
-pub(super) use alert::{Job, Kind};
+pub(super) use alert::{Job, Kind, Means};
 pub(crate) use alert::ArmSignal;
 use body::Fix;
 use control::Driver;
@@ -252,8 +254,8 @@ use plays::Pace;
 use plays::PlayKind;
 use plays::Running;
 use plays::Step;
-pub(super) use alert::{Does, Ground, Task};
-pub(super) use plays::carry::{Carry, Task as CarryTask};
+pub(super) use alert::{Does, Ground, LastKnown, Quarry, Task};
+pub(super) use plays::carry::{Carry, Task as CarryTask, Way as CarryWay};
 pub(super) use plays::duty::Duty;
 pub(super) use plays::duty::Told;
 pub(super) use plays::follow::Follow;
@@ -267,6 +269,7 @@ pub(super) use plays::round::Leg;
 pub(super) use plays::round::Round;
 pub(super) use plays::round::Stop;
 pub(super) use plays::sentry::Post;
+pub(super) use remembered::Remembered;
 use reflex::Reflex;
 use rng::Rng;
 use route_end::RouteEnd;
@@ -279,6 +282,7 @@ use search::Searching;
 use search::TEAM_NO_WAY_KEEP_MS;
 use search::long_kept;
 pub(crate) use seated::Seated;
+pub(crate) use pools::lethal_pool;
 use sense::RayBudget;
 use side::Crew;
 use side::MatchShape;
@@ -878,6 +882,7 @@ impl Bots {
         self.tracker.note_listings(true);
         self.tell_kit();
         self.tracker.launch_grenades(now, world.as_deref());
+        self.pass_shouts();
         if let Some(tactics) = self.clocked_tactics() {
             tactics.hazards.advance(now);
         }
@@ -892,6 +897,7 @@ impl Bots {
         });
         self.friends_join_the_fight(&view);
         self.friends_take_their_ease(&view);
+        self.friends_warn_of_hazards(&view);
         self.the_bells_are_heard();
         self.guides_look_ahead(&view);
         let mut rays = RayBudget::new(self.sides.match_wide().think.rays_per_poll);

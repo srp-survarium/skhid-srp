@@ -7,6 +7,7 @@ use std::time::Duration;
 use mission::condition::Reading;
 use mission::map::Position;
 use mission::story::Happening;
+use mission::cast::Changed;
 use mission::words::{Alarm, Alert, Bark, Relation};
 use mission::{Company, Member, Mission, Name, Who};
 
@@ -32,6 +33,8 @@ pub enum Reckoned {
     /// No world has shown who is there yet.
     Unseen,
     Dead,
+    /// A player dead by the mission's rule: whoever was away from the match, this death is his own, not a life yet to show.
+    Killed,
     /// A player who was hit dead lies, and waits for a mate to help him up.
     Fallen(Lying),
     Alive {
@@ -48,6 +51,8 @@ pub enum Reckoned {
 pub struct Reckoning<'a> {
     /// Which of the mission's people has which place.
     pub places: &'a MenInPlaces,
+    /// Where each of those was who has given up his body and lives on without one.
+    pub away: &'a dyn Fn(usize) -> Option<Position>,
     pub reckoned: &'a [Reckoned],
     /// How it stands with each of the mission's people.
     pub presence: &'a dyn Fn(usize) -> Presence,
@@ -66,9 +71,13 @@ pub struct Reckoning<'a> {
     pub done: &'a [Did],
     /// The things that they have wrecked a part of since the last look.
     pub wrecked: &'a [Name],
+    /// The places of the match that a fight threatens now (`Bots::threatened`).
+    pub threatened: &'a BTreeSet<usize>,
     pub things: &'a Things,
     /// The places of the players at whom one of the people has just been shooting.
     pub under_fire: &'a BTreeSet<usize>,
+    /// How sides stand to each other where the story's steps have changed it.
+    pub relations: &'a Changed,
 }
 
 /// What is kept of a match between two looks at it.
@@ -94,12 +103,13 @@ impl Observer {
 
     /// The match at this time of the story.
     pub fn look<'m>(&mut self, mission: &'m Mission, at: Duration, reckoning: &Reckoning<'m>) -> Look<'m> {
-        let Reckoning { places, reckoned, presence, is_held, friends, watch, counts_on, done, wrecked, things, under_fire } = *reckoning;
+        let Reckoning { places, away, reckoned, presence, is_held, friends, watch, counts_on, done, wrecked, threatened, things, under_fire, relations } =
+            *reckoning;
         let there = |place: usize| reckoned.get(place).copied().unwrap_or(Reckoned::Empty);
         let men: Vec<Somebody> = (places.of_men().enumerate())
             .map(|(man, place)| Somebody {
                 presence: presence(man),
-                feet: place.and_then(|place| feet(there(place))),
+                feet: place.and_then(|place| feet(there(place))).or_else(|| away(man)),
             })
             .collect();
         let (mut players, mut living, mut lying) = (Vec::new(), BTreeMap::new(), BTreeMap::new());
@@ -113,7 +123,7 @@ impl Observer {
                 }
                 // One who has come back is dead to the tracker until a world shows his new life: he is not yet seen.
                 Reckoned::Dead if self.empty.contains(&place) => Reckoned::Unseen,
-                shown @ (Reckoned::Alive { .. } | Reckoned::Fallen(_)) => {
+                shown @ (Reckoned::Alive { .. } | Reckoned::Fallen(_) | Reckoned::Killed) => {
                     self.empty.remove(&place);
                     shown
                 }
@@ -125,11 +135,11 @@ impl Observer {
                 lying.insert(place, fallen);
                 continue;
             }
-            if let Reckoned::Dead = now {
+            if let Reckoned::Dead | Reckoned::Killed = now {
                 dead.insert(place);
             }
             let presence = match now {
-                Reckoned::Dead => Presence::Dead,
+                Reckoned::Dead | Reckoned::Killed => Presence::Dead,
                 Reckoned::Empty | Reckoned::Unseen | Reckoned::Fallen(_) | Reckoned::Alive { .. } => Presence::Alive,
             };
             let feet = feet(now);
@@ -147,6 +157,10 @@ impl Observer {
             let character = someone.character?;
             Some((character.name.clone(), friends(man)?))
         });
+        let threatened_men = named().filter_map(|(man, someone)| {
+            let is_one = places.place_of(man).is_some_and(|place| threatened.contains(&place));
+            someone.character.filter(|_| is_one).map(|character| character.name.clone())
+        });
         let characters = named().filter_map(|(man, someone)| {
             let name = someone.character?.name.clone();
             let is_there = men[man].presence == Presence::Alive;
@@ -154,7 +168,7 @@ impl Observer {
             let feet = men[man].feet.filter(|_| is_there)?;
             let health = match there(place) {
                 Reckoned::Alive { health, .. } => health,
-                Reckoned::Empty | Reckoned::Unseen | Reckoned::Dead | Reckoned::Fallen(_) => return None,
+                Reckoned::Empty | Reckoned::Unseen | Reckoned::Dead | Reckoned::Killed | Reckoned::Fallen(_) => return None,
             };
             Some((
                 name,
@@ -221,9 +235,12 @@ impl Observer {
             waves,
             watches,
             groups_call,
+            threatened: threatened.clone(),
+            threatened_men: threatened_men.collect(),
             counted_on: (0..cast.len()).map(counts_on).collect(),
             places,
             things,
+            relations,
             done: done.iter().filter_map(does).collect(),
             wrecked: wrecked.to_vec(),
             under_fire: under_fire.clone(),
@@ -246,7 +263,7 @@ impl Observer {
 fn feet(there: Reckoned) -> Option<Position> {
     match there {
         Reckoned::Alive { feet, .. } | Reckoned::Fallen(Lying { feet, .. }) => Some(feet),
-        Reckoned::Empty | Reckoned::Unseen | Reckoned::Dead => None,
+        Reckoned::Empty | Reckoned::Unseen | Reckoned::Dead | Reckoned::Killed => None,
     }
 }
 
@@ -270,8 +287,11 @@ pub struct Look<'m> {
     counted_on: Vec<bool>,
     /// The groups of which a man has just told of a player that he saw him, a name for each who told.
     groups_call: Vec<Happening>,
+    threatened: BTreeSet<usize>,
+    threatened_men: BTreeSet<Name>,
     places: &'m MenInPlaces,
     things: &'m Things,
+    relations: &'m Changed,
     done: Vec<Does>,
     wrecked: Vec<Name>,
     /// The places of the players at whom one of the mission's people has just been shooting.
@@ -304,6 +324,8 @@ impl Look<'_> {
                 characters: characters.collect(),
                 friends: self.friends.clone(),
                 groups_call: self.groups_call.clone(),
+                threatened: self.threatened.clone(),
+                threatened_men: self.threatened_men.clone(),
                 things: self.things.clone(),
                 is_clear,
             },
@@ -396,7 +418,7 @@ impl World for Look<'_> {
 
     fn relation(&self, sides: &[Name; 2]) -> Relation {
         let [one, other] = sides;
-        self.crowd.mission.cast.relation(one, other)
+        self.crowd.mission.cast.relation_since(self.relations, one, other)
     }
 
     fn answer(&self, _: &Name) -> Option<Name> {
@@ -429,8 +451,8 @@ impl World for Look<'_> {
             Happening::Sprung(_) | Happening::Spent(_) => false,
             // What a target has left the story keeps itself, and the dead it counts by the reading.
             Happening::Damaged(_) | Happening::Mended(_) | Happening::Destroyed(_) | Happening::Killed(_) => false,
-            // The story knows what has been found, and asks nobody.
-            Happening::Found(_) => false,
+            // The story knows what has been found, thrown and pulled, and asks nobody.
+            Happening::Found(_) | Happening::Thrown(_) | Happening::Pulled { .. } => false,
         }
     }
 }

@@ -22,7 +22,8 @@ hand solver and its finger corrector too. His tick (0x2DAAD3) and the two words 
 6. Under a motion that has his left hand off the gun that hand and its fingers go where the clip has them, on a gun
    without a hold too, and no clip's "aiming place" is heard there. They go back to the calm place when the motion is
    over, and to the aiming one when he is calm no more, as long as his body is on its way out of the motion. A hand that
-   any other clip has free is let be.
+   any other clip has free is let be. Under a crouched man's motion whose row says when the hand leaves the gun
+   and when it is back, it is at the gun's aiming place until then and from then on, and goes between in 300 ms.
 7. The pose that is drawn: process_hands_ik runs from its hand IK to its end (0x295B00..0x295B21) on an arm
    of a small skeleton. In the original's pose the elbow is where the game's solver has it. In the build an
    AK-74U's is turned from there by its row's degrees about the line from shoulder to hand, by a share of
@@ -349,6 +350,32 @@ def the_free_hand(waves, waves_no_hold, tense, calm, stock):
           "clip has free is let be and hears its clips")
 
 
+# A crouched man's squat, his left hand free: three clips, the hand off the gun 1000 ms into the way in and on it again
+# 1200 ms into the way out of 2000 ms (mission-rule, motions.rs).
+SQUAT_INTO, SQUAT_OUT = walk.SQUAT + 1, walk.SQUAT + 2
+SQUAT_ROWS = struct.pack("<3BHBH2H", 4 | walk.LEFT_FREE | walk.OF_A_CROUCHED_MAN, walk.SQUAT, SQUAT_INTO, 3000,
+                         SQUAT_OUT, 2000, 1000, 1200)
+SQUATS = rule.mission(1, 1, motions=SQUAT_ROWS)
+ENDS_IT = 0x80                           # beside the row's number: he was told to end it
+
+
+def the_hands_times(squats, ending):
+    for what, game, clip, times, off in (("on the way in", squats, SQUAT_INTO, (4500, 4950, 5000), (False, False, True)),
+                                         ("on the way out", ending, SQUAT_OUT, (4500, 4850, 4900), (True, True, False))):
+        for time, free in zip(times, off, strict=True):
+            was, fingers = (AIMING, AIMING) if free else (FREE, FINGERS_FREE)
+            game.is_at(LEFT, was)
+            game.fingers_are_at(LEFT, fingers)
+            game.tick(((walk.MOTIONS, clip, 0, 1.0, 0),), time, crouched=True)
+            goes, its = (FREE, FINGERS_FREE) if free else (AIMING, AIMING)
+            assert game.ways() == ((goes, was, time + LONG), (its, fingers, time + LONG)), (what, time, game.ways())
+    squats.is_at(LEFT, LOBBY)
+    squats.tick(((walk.MOTIONS, SQUAT_INTO, 0, 1.0, 0),), 4500, crouched=True)
+    assert squats.goes() == (AIMING, LOBBY, 4500 + LONG), squats.goes()
+    print("ok: under a crouched man's squat the free hand leaves the gun and is back at the row's times, and is at its "
+          "aiming place outside them, from the calm one too")
+
+
 def the_others(calm_other_gun, tense, other, stock):
     for what, game in (("a gun without a hold", calm_other_gun), ("a man who is not calm", tense), ("another match", other),
                        ("the original", stock)):
@@ -416,6 +443,8 @@ def main():
     the_place_again(calm)
     waves, waves_no_hold = (Game(exe, *walk.MISSION, world=plain + walk.told(walk.WAVES), gun=gun) for gun in (AK, NO_HOLD))
     the_free_hand(waves, waves_no_hold, tense, calm, stock)
+    squats, ending = (Game(exe, *SQUATS, world=plain + walk.told(row)) for row in (0, ENDS_IT))
+    the_hands_times(squats, ending)
     the_others(no_hold, tense, other, stock)
     the_drawn_arm(stock, calm, short, Game(exe, gun=SHORT_AK))
 

@@ -2,8 +2,10 @@
 //! a type: a file says what one part of the match tells the bots, or asks of them.
 
 mod alarms;
+mod away;
 mod bot;
 mod calm;
+mod checkpoint;
 mod guides;
 #[cfg(test)]
 mod live_vision_tests;
@@ -13,4 +15,8 @@ mod men_ahead;
 mod readings;
 mod reports;
 mod setup;
+mod threats;
+mod warnings;
 mod world_objects;
+
+pub(crate) use checkpoint::GroupsKept;

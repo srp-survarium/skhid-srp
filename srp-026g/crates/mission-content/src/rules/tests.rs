@@ -503,8 +503,8 @@ fn a_rule_takes_no_time_and_every_step_of_it_can_come() {
 fn a_target_that_no_fire_hurts_counts_no_damage() {
     let slip = "life= counts the damage of shots and blasts, and only work hurts this target: hurt-by=fire or hurt-by=both";
     for (values, is_right) in [
-        ("life=300 hurt-by=fire", true),
-        ("life=300 hurt-by=both", true),
+        ("life=300 hurt-by=fire model=drum", true),
+        ("life=300 hurt-by=both model=drum", true),
         ("hurt-by=work", true),
         ("life=300 hurt-by=work", false),
         ("life=300", false),
@@ -513,12 +513,54 @@ fn a_target_that_no_fire_hurts_counts_no_damage() {
             format!("format 1\ntarget drums at=\"bridge\" title=\"The drums\" lives=2 {values}\n");
         let rule = "on destroyed=drums {\nwin\n}";
         let told = (!is_right).then(|| format!("first/things.kdl:2: {slip}"));
-        let files = [("first/things.kdl", &*things)];
+        let files = [("first/things.kdl", &*things), ("shared/props.kdl", PROPS_WITH_A_BODY)];
         assert_eq!(
             broken_with("", rule, &files),
             Vec::from_iter(told),
             "{values}"
         );
+    }
+}
+
+const PROPS_WITH_A_BODY: &str = "format 1\nprop drum target model=\"relay\"\nprop note find model=\"papers\"\n";
+
+#[test]
+fn a_thing_that_fire_hurts_is_shown_with_a_model_that_has_a_body() {
+    let slip = "shots and blasts hurt this target, so the game shows it with a body: model= of a prop of the kind 'target'";
+    for (values, is_right) in [
+        ("life=300 hurt-by=fire model=drum", true),
+        ("life=300 hurt-by=fire", false),
+        ("life=300 hurt-by=both model=note", false),
+        ("hurt-by=work", true),
+    ] {
+        let things = format!("format 1\ntarget drums at=\"bridge\" title=\"The drums\" lives=2 {values}\n");
+        let files = [("first/things.kdl", &*things), ("shared/props.kdl", PROPS_WITH_A_BODY)];
+        let told = broken_with("", "on destroyed=drums {\nwin\n}", &files);
+        assert_eq!(told.iter().any(|fault| fault.ends_with(slip)), !is_right, "{values}: {told:?}");
+    }
+}
+
+#[test]
+fn work_is_not_ordered_at_a_thing_that_only_fire_hurts() {
+    let slip = "work does not hurt this target, only shots and blasts do: hurt-by=both";
+    let rule = "on enter=bridge_end {\norder guard {\nwreck target=drums seconds=4\n}\n}";
+    for (values, is_right) in [("hurt-by=work", true), ("life=300 hurt-by=both", true), ("life=300 hurt-by=fire", false)] {
+        let things = format!("format 1\ntarget drums at=\"bridge\" title=\"The drums\" lives=2 {values}\n");
+        let files = [("first/things.kdl", &*things)];
+        let told = broken_with("", rule, &files);
+        assert_eq!(told.iter().any(|fault| fault.ends_with(slip)), !is_right, "{values}: {told:?}");
+    }
+}
+
+#[test]
+fn a_thing_that_fire_does_not_hurt_is_not_ordered_to_be_fired_at() {
+    let slip = "shots and blasts do not hurt this target, only work does: seconds= on the order, or hurt-by=fire or hurt-by=both";
+    let rule = "on enter=bridge_end {\norder guard {\nwreck target=drums\n}\n}";
+    for (values, is_right) in [("life=300 hurt-by=fire", true), ("life=300 hurt-by=both", true), ("hurt-by=work", false)] {
+        let things = format!("format 1\ntarget drums at=\"bridge\" title=\"The drums\" lives=2 {values}\n");
+        let files = [("first/things.kdl", &*things)];
+        let told = broken_with("", rule, &files);
+        assert_eq!(told.iter().any(|fault| fault.ends_with(slip)), !is_right, "{values}: {told:?}");
     }
 }
 
@@ -814,6 +856,20 @@ fn a_task_that_is_shown_ends_and_one_that_ends_was_shown() {
     let two = "format 1\nobjective light order=1 {\n    goal \"Light it\"\n    text \"a\"\n    text \"b\"\n}\n";
     let files = [("first/objectives.kdl", two)];
     assert_eq!(broken_with("", &ends, &files), in_the_list(" has two texts, and Tab shows one"));
+    // Texts told apart by places cover the places of the task's thing, and no other.
+    let paper = "format 1\nthing paper document at=\"tree_1 bridge\" title=\"A letter\" task=light {\n    page \"Yes.\"\n}\n";
+    let told_of = |paper: &str, texts: &str| {
+        let tasks = format!("format 1\nobjective light order=1 {{\n    goal \"Light it\"\n{texts}}}\n");
+        broken_with("", &ends, &[("first/objectives.kdl", &tasks), ("first/things.kdl", paper)])
+    };
+    let [by_tree, by_bridge] = ["tree_1", "bridge"].map(|point| format!("    text \"Look.\" at={point}\n"));
+    assert_eq!(told_of(paper, &format!("{by_tree}{by_bridge}")), [""; 0]);
+    let untold = ": its thing can lie at 'bridge', and it has no text for that: text .. at=bridge";
+    assert_eq!(told_of(paper, &by_tree), in_the_list(untold));
+    assert_eq!(told_of(paper, &format!("{by_tree}    text \"Look.\"\n")), [""; 0], "the plain one stands for the other place");
+    let elsewhere = ": no thing of this task can lie at 'bridge', so this text is never shown";
+    let tree_alone = paper.replace("tree_1 bridge", "tree_1");
+    assert_eq!(told_of(&tree_alone, &format!("{by_tree}{by_bridge}")), in_the_list(elsewhere));
     // The goal of a stage is shown with it, and ends when this stage wins.
     assert_eq!(told("", &format!("goal light\n{SHOW}")), [""; 0]);
     assert_eq!(told("", &format!("goal light\n{DONE}")), [""; 0]);

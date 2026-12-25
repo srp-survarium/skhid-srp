@@ -3,11 +3,22 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
 
+use mission::cast::Changed;
+use mission::story::Treats;
 use mission::words::TaskVerb;
 use mission::{Name, Text};
 
 use super::live::{Clock, RuleAt};
+use super::sequences::Sequence;
 use super::pressure::Running;
+
+/// A lever in a player's hold.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct Held {
+    pub levers: Name,
+    pub at: Name,
+    pub until: Duration,
+}
 
 /// All that the story remembers. Every time in it is counted from the mission's start.
 #[derive(Clone, Debug, PartialEq)]
@@ -23,14 +34,27 @@ pub struct State {
     pub why_failed: BTreeMap<Name, Text>,
     /// What each target has left; none with no life is ever whole again.
     pub lives: BTreeMap<Name, u8>,
-    /// The stashes that the squad has found.
+    /// Of each target that fire hurts, the points of damage that have reached it towards the life that goes next.
+    pub(super) hurt: BTreeMap<Name, u16>,
+    /// The stashes, documents and keys that the squad has found.
     pub(super) found: BTreeSet<Name>,
+    /// The rules that needed a key or a document and have fired: in whose file each stands, and its line there. Unlike a
+    /// rule's times they outlast the stage: what such a rule needed is not asked for by it again.
+    pub(super) unlocked: BTreeSet<(Name, u32)>,
     /// The ambushes that have been sprung.
     pub(super) sprung: BTreeSet<Name>,
     /// The pressures whose last man has come.
     pub(super) spent: BTreeSet<Name>,
+    /// The levers that were thrown, by the name of their thing.
+    pub(super) thrown: BTreeSet<Name>,
+    /// The lever that each player holds, by his place. No checkpoint keeps it.
+    pub(super) pulled: BTreeMap<usize, Held>,
     /// None while the mission is played.
     pub end: Option<End>,
+    /// What steps have said of how enemies treat friends of the players, by character.
+    pub(super) treats: BTreeMap<Name, Treats>,
+    /// How sides stand to each other where steps have changed it.
+    pub(super) relations: Changed,
     /// The sites whose radio is dead.
     pub(super) cut_radios: BTreeSet<Name>,
     /// By group, the encounter that it fights by.
@@ -47,12 +71,14 @@ pub struct State {
     pub(super) fired: BTreeMap<RuleAt, Duration>,
     /// The live rules whose awaited condition held when it was last looked at.
     pub(super) held: BTreeSet<RuleAt>,
-    /// How often each question of a talk was asked.
-    pub(super) asked: BTreeMap<Name, u32>,
+    /// The questions of a talk that were asked.
+    pub(super) asked: BTreeSet<Name>,
     /// The talks that were held to their end.
     pub(super) talked: BTreeSet<Name>,
     /// How often the squad has gone back to a checkpoint. No checkpoint keeps it.
     pub restarts_used: u32,
+    /// No checkpoint keeps it either.
+    pub(super) pardon: Pardon,
     /// The story has ended the fight, for good.
     pub(super) fight_over: bool,
     /// The pressures that run, by the numbers of their waves.
@@ -66,6 +92,8 @@ pub struct State {
     pub(super) remarked: BTreeMap<Name, Remarked>,
     /// The remarks whose awaited condition held when it was last looked at.
     pub(super) remarks_held: BTreeSet<Name>,
+    /// Those that run, in the order in which they began.
+    pub(super) sequences: Vec<Sequence>,
 }
 
 impl State {
@@ -79,7 +107,10 @@ impl State {
             tasks: self.tasks.clone(),
             why_failed: self.why_failed.clone(),
             lives: self.lives.clone(),
+            hurt: self.hurt.clone(),
             end: self.end.clone(),
+            treats: self.treats.clone(),
+            relations: self.relations.clone(),
             cut_radios: self.cut_radios.clone(),
             encounters: self.encounters.clone(),
             shaken: self.shaken.clone(),
@@ -91,11 +122,16 @@ impl State {
             asked: self.asked.clone(),
             talked: self.talked.clone(),
             found: self.found.clone(),
+            unlocked: self.unlocked.clone(),
             sprung: self.sprung.clone(),
             spent: self.spent.clone(),
+            thrown: self.thrown.clone(),
+            pulled: BTreeMap::new(),
             restarts_used: 0,
+            pardon: Pardon::None,
             remarked: self.remarked.clone(),
             remarks_held: self.remarks_held.clone(),
+            sequences: self.sequences.clone(),
             fight_over: self.fight_over,
             pressures: self.pressures.clone(),
             waiting: self.waiting.clone(),
@@ -103,10 +139,28 @@ impl State {
         }
     }
 
+    /// How long it has been in this stage with no task ticked.
+    pub fn standstill(&self) -> Duration {
+        self.time.saturating_sub(self.moved)
+    }
+
     /// When the clock of this name runs out; None while none of it runs.
     pub fn clock_ends(&self, clock: &Name) -> Option<Duration> {
         self.clocks.get(clock).map(|clock| clock.ends)
     }
+}
+
+/// The one restart of a mission that is not counted: of a friend's death that put a player out. The squad did not
+/// lose him.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(super) enum Pardon {
+    #[default]
+    None,
+    /// The friend of this name died so, and the restart for it has not been asked for.
+    Waits(Name),
+    /// The restart that is asked for is not counted.
+    Due,
+    Spent,
 }
 
 /// Whether a group is broken, and whether it can be anew.

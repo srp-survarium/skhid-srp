@@ -80,8 +80,8 @@ fn places_of(spot: &Spot, sight: &Sight, mission: &Mission) -> Vec<Place> {
         }
         // At an ammo crate the use key is the game's own: it fills up ammunition.
         Spot::Crate(_) => Vec::new(),
-        Spot::Thing(name) => match mission.stashes.get(name) {
-            Some(stash) => lies_at(stash.place()),
+        Spot::Thing(name) => match mission.finds.get(name) {
+            Some(find) => lies_at(find.place()),
             // A carried thing; one that somebody carries is nothing to look at: it is he.
             None => {
                 let lies = sight.things.get(name).and_then(|thing| thing.lies());

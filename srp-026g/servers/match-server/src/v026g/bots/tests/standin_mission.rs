@@ -6,23 +6,28 @@
 //! left and enters again. A player spawns by the game's own rule.
 //!
 //! A tick, in its order:
+//! 0. the squad's step: who of the players falls, is helped up or dies;
 //! 1. who enters and who leaves;
 //! 2. the values that stand for it, lane by lane; who goes calmly;
 //! 3. everybody's move, shot and death, as in any match;
 //! 4. the deaths told to the rule.
 //!
-//! What a mission is to have and its rule has not yet: a checkpoint, where the players come back (here they come back where their team
-//! does).
+//! What a mission is to have and its rule has not yet: a checkpoint, where the players come back. Here they come back where they began
+//! ([`MissionRule::players_begin_at`]) or, if nobody said where that is, where their team does.
 
 use std::collections::VecDeque;
 
 use mapdata::Vec3;
 use mission_rule::tables::{Character, Point};
-use mission_rule::{Command, Entry, Fault, PLACES, Place as RulePlace, State, Stepped, Tables, Value};
+use mission_rule::{Act, Alive, Blow, CalmPace, Command, Entry, Fault, Member, PLACES, Place as RulePlace, Stance, State, Stepped, Tables, Value, looks_past};
 use survarium::v026g::match_msgs::TICK_MS;
 
 use super::super::view::Place;
-use super::standin::Game;
+use super::standin::{Game, Kill};
+use crate::v026g::drive::key;
+
+/// What a player who was helped up has of his health. The game gives a part of it back; which, is a choice here.
+const RISEN_HEALTH: f32 = 0.5;
 
 /// What a place is to the match.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -61,6 +66,8 @@ pub(crate) struct MissionRule {
     changes: VecDeque<(u32, Place, Change)>,
     /// By place.
     presence: Vec<Presence>,
+    /// Where the players begin, one after another.
+    starts: Vec<Point>,
     /// The values that the server never sends, each with its tick and its lane: a fault of whoever sent it.
     faults: Vec<(u32, Place, Fault)>,
 }
@@ -77,9 +84,20 @@ impl MissionRule {
             state: State::EMPTY,
             lanes: vec![VecDeque::new(); usize::from(PLACES)],
             changes: VecDeque::new(),
+            starts: Vec::new(),
             presence: (0..places).map(|place| if players.contains(&place) { Presence::In } else { Presence::Out }).collect(),
             faults: Vec::new(),
         }
+    }
+
+    pub(crate) fn players_begin_at(&mut self, starts: Vec<Point>) {
+        self.starts = starts;
+    }
+
+    /// Where the player at `place` begins; none for a body.
+    pub(super) fn start_of(&self, place: Place) -> Option<Point> {
+        let is_player = self.state.life(rule_place(place)).is_none();
+        is_player.then(|| self.starts.iter().cycle().nth(place).copied()).flatten()
     }
 
     /// `command` goes out on `lane`, its first value for the tick `first` and one a tick from there. The tick of its last value.
@@ -91,7 +109,7 @@ impl MissionRule {
     }
 
     /// One value on `lane` for `tick`. A game keeps one value a lane and tick, so it comes after all that are on their way there.
-    fn send_value(&mut self, lane: Place, tick: u32, value: Value) {
+    pub(crate) fn send_value(&mut self, lane: Place, tick: u32, value: Value) {
         let values = &mut self.lanes[lane];
         assert!(values.back().is_none_or(|&(last, _)| last < tick), "lane {lane} has a value for {tick} ms or later already");
         values.push_back((tick, value));
@@ -120,6 +138,10 @@ impl MissionRule {
     /// Whether `place` is in the match: a body before its entry and after its leave is not.
     pub(crate) fn in_match(&self, place: Place) -> bool {
         self.presence[place] != Presence::Out
+    }
+
+    fn is_player(&self, place: Place) -> bool {
+        self.state.life(rule_place(place)).is_none() && self.in_match(place)
     }
 
     /// Whether the game's own rule brings `place` back after a death: a player, never a body.
@@ -193,8 +215,84 @@ impl Game {
         self.mission = Some(mission);
     }
 
+    /// Whether a mission's rule takes this death over: a player who is hit dead while a mate is in the match lives until the
+    /// squad's next step says what he does.
+    pub(super) fn squad_puts_off(&mut self, target: Place, killer: Place) -> bool {
+        let Some(mission) = self.mission.as_mut() else { return false };
+        let players = (0..self.bodies.len()).filter(|&place| mission.is_player(place)).count();
+        if players < 2 || !mission.is_player(target) {
+            return false;
+        }
+        if !self.bodies[target].hit_dead {
+            self.bodies[target].hit_dead = true;
+            let by = (killer != target).then(|| rule_place(killer));
+            mission.state.hit_dead(rule_place(target), Blow { by, ..Blow::default() });
+        }
+        true
+    }
+
+    /// Whether the squad's rule holds the body at `place`: it neither acts nor is hit.
+    pub(crate) fn is_held(&self, place: Place) -> bool {
+        self.mission.as_ref().is_some_and(|mission| {
+            mission.state.holds(&mission.tables, rule_place(place), self.bodies[place].hit_dead)
+        })
+    }
+
+    /// The squad's step of the tick, from the world as the tick finds it: who falls, gets up or dies.
+    fn mission_squad(&mut self) {
+        let Some(mission) = &self.mission else { return };
+        let members: [Member; PLACES as usize] = std::array::from_fn(|place| self.member(mission, place));
+        let tick = self.tick;
+        let Some(mission) = self.mission.as_mut() else { return };
+        let actions = mission.state.step_squad(&mission.tables, tick, &members);
+        for place in 0..self.bodies.len() {
+            match actions.act(rule_place(place)) {
+                Some(Act::Stand) => {
+                    let body = &mut self.bodies[place];
+                    (body.hit_dead, body.health) = (false, RISEN_HEALTH);
+                }
+                Some(Act::Die) => {
+                    self.bodies[place].hit_dead = false;
+                    let blow = actions.blow(rule_place(place));
+                    let killer = blow.and_then(|blow| blow.by).map_or(place, |by| usize::from(by.get()));
+                    let kind = if killer == place { Kill::Own } else { Kill::Enemy };
+                    self.dies(place, killer, kind, tick);
+                }
+                Some(Act::Fall | Act::Rise) | None => {}
+            }
+        }
+    }
+
+    /// The place as the squad's rule is told of it.
+    fn member(&self, mission: &MissionRule, place: Place) -> Member {
+        let Some(body) = self.bodies.get(place).filter(|_| mission.in_match(place)) else {
+            return Member::Absent;
+        };
+        if !body.alive {
+            return Member::Dead;
+        }
+        let (eye, look) = (Game::eye(body), Game::use_dir(body));
+        let is_looked_at = |other: &Place| {
+            let lies = matches!(mission.state.stance(rule_place(*other)), Stance::Down { .. });
+            let feet = self.bodies[*other].feet;
+            lies && looks_past(eye.to_array(), look.to_array(), feet.to_array()).is_some()
+                && self.world.sight.visible(eye, feet + Vec3::new(0.0, 0.5, 0.0))
+        };
+        let uses = (body.keys & key::USE != 0).then(|| (0..self.bodies.len()).find(is_looked_at)).flatten();
+        let (medkits, military) = body.heal.medkits();
+        Member::Alive(Alive {
+            hit_dead: body.hit_dead,
+            feet: body.feet.to_array(),
+            ahead: super::super::kin::forward(body.yaw),
+            uses: uses.map(rule_place),
+            room: true,
+            medkit: medkits + military > 0,
+        })
+    }
+
     /// Before the players' step: who enters and who leaves, and the commands of the tick.
     pub(super) fn mission_tick(&mut self) {
+        self.mission_squad();
         // Those a zone killed after the step before.
         self.mission_deaths();
         let Some(mission) = self.mission.as_mut() else { return };
@@ -229,6 +327,10 @@ impl Game {
     /// A body's life begins at the point its command named, as the character it named. Whose side it is on is the place's own.
     fn arrive(&mut self, place: Place, point: Point, character: Character) {
         self.bodies[place].heal.kit_next = usize::from(character.kit.get());
+        self.begin_life_at(place, point);
+    }
+
+    pub(super) fn begin_life_at(&mut self, place: Place, point: Point) {
         let at = Vec3::from_array(point.position());
         let floor = self.floor_of_spawn(at, at);
         self.revive(place, floor, point.yaw());
@@ -419,9 +521,9 @@ mod tests {
         let mut track = BodyTrack::default();
         let fix = Fix { fall: None, controller: None, gates: None, jump: None, carried: None, time: RUNS_FROM, alive: true, inserted: 1, feet: Some(stands.feet), yaw: stands.yaw, pitch: 0.0, keys: 0, speed: Some(0.0) };
         track.fixed(fix, &kin, Some(&world.grid));
-        let calm = Command::Calm { place: rule_place(1), calm: true };
+        let calm = Command::Calm { place: rule_place(1), calm: Some(CalmPace::Walk) };
         let last = rule(&mut game).send(1, CALLED_AT, calm);
-        track.tell_calm(last, true);
+        track.tell_calm(last, Some(CalmPace::Walk));
         let mut paces = Vec::new();
         for tick in (RUNS_FROM + TICK_MS..=4_000).step_by(TICK_MS as usize) {
             track.decided(tick, key::FORWARD, (0.0, 0.0), 0.0, &kin, Some(&world.grid));

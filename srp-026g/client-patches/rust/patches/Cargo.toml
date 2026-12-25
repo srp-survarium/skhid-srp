@@ -20,6 +20,8 @@ ban-reason = { path = "../../../crates/ban-reason" }
 # patch 139: the sign-in cipher, the game's side of what srp's login server speaks
 sign-in-cipher = { path = "../../../crates/sign-in-cipher" }
 artefact-carry = { path = "../../../crates/artefact-carry" }
+# patch 623's composing of a mission's part into a project, as the servers do it
+map-part = { path = "../../../crates/map-part" }
 # patch 87's world check: the match server's own parse of a world's frame
 world-frame = { path = "../../../crates/world-frame" }
 # patch 85's shared rules (the command, the record, the pickup and crate rules)

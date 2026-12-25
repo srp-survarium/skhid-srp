@@ -74,7 +74,7 @@ fn with_baker(bell: &Bell, change: impl FnOnce(&mut mission::cast::Character)) -
     mission
 }
 
-fn needed(bell: &Bell) -> Mission {
+pub(super) fn needed(bell: &Bell) -> Mission {
     let why = Text::read("The baker is dead.").unwrap();
     with_baker(bell, |baker| baker.needed = Some(DeadEnd::Fail(why)))
 }
@@ -114,7 +114,7 @@ fn who_is_dead_stays_dead() {
 /// A talk with a man who has no body is cut as it opens; once he is brought it is held.
 #[test]
 fn a_man_who_is_not_brought_yet_cannot_talk() {
-    let waiting = |bell: &Bell| with_baker(bell, |baker| baker.starts = Some(Start { at: name("bridge"), has_body: false }));
+    let waiting = |bell: &Bell| with_baker(bell, |baker| baker.starts = Some(Start { at: name("bridge"), has_body: false, gun: None }));
     let stage = "\n    on entered {\n        talk bell\n    }\n    on use=bridge prompt=\"Call\" again=1 {\n        talk bell\n    }\n    on done=bell {\n        win\n    }";
     let never = Bell { stages: &[("crossing", stage)], talk: Some(("bell", THE_WAY)), ..Bell::default() };
     assert_eq!(shut(&search(&waiting(&never))), Some(&Shut::NoWin));
@@ -156,7 +156,8 @@ fn showing(tasks: usize) -> Report {
 #[test]
 fn more_open_tasks_than_tab_has_room_for_are_told() {
     assert_eq!(showing(MOST_SIDE_TASKS).ways[0].crowded, None);
-    assert_eq!(showing(MOST_SIDE_TASKS + 1).ways[0].crowded, Some(Vec::new()));
+    let crowded = showing(MOST_SIDE_TASKS + 1).ways.remove(0).crowded;
+    assert_eq!(crowded.map(|crowd| (crowd.stage, crowd.tasks.len())), Some((name("crossing"), MOST_SIDE_TASKS + 1)));
 }
 
 /// An option that is drawn can shut what another leaves open: each draw is searched by itself.

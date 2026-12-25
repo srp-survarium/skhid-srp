@@ -2,9 +2,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use mission::condition::{Comparison, Condition, Quantity, Reading};
 use mission::story::{
-    Deed, Event, Fires, Goal, Happening, Led, Objective, Order, Rule, Stage, Step, Tally, Trail, Timing,
+    Deed, Event, Fires, Goal, Happening, Led, Objective, Order, Rule, Stage, Step, Tally, Trail, Timing, Treats,
 };
-use mission::words::{How, HumanEvent, TaskVerb};
+use mission::words::{How, HumanEvent, Relation, TaskVerb};
 use mission::{
     Arrival, Company, Metres, Name, Played, Seconds, Speaker, Spot, Text, Whereabouts, Who,
 };
@@ -131,6 +131,7 @@ fn an_objective_has_a_place_and_a_line() {
         goal: line(goal),
         short: None,
         text: None,
+        text_at: Vec::new(),
         is_optional: false,
         is_ticked_at_win: false,
         count: None,
@@ -155,12 +156,15 @@ fn an_objective_has_a_place_and_a_line() {
 }
 
 #[test]
-fn a_text_for_one_drawn_place_is_not_compiled_yet() {
+fn a_task_has_a_text_for_each_place_that_its_thing_can_lie_at() {
     let mut texts = texts();
     let file = texts.get_mut("first/objectives.kdl").unwrap();
     *file = file.replace("risen.\"", "risen.\" at=bridge");
-    let told = "first/objectives.kdl:8: 'text at=' cannot be compiled yet: nothing plays it";
-    assert_eq!(compiled(&texts, super::objectives), Err(vec![told.to_owned()]));
+    let objectives = compiled(&texts, super::objectives).unwrap();
+    let wait = &objectives[&name("wait")];
+    assert_eq!(wait.text, None);
+    let told = Text::read("Wait until it has risen.").unwrap();
+    assert_eq!(wait.text_at, [(name("bridge"), told)]);
 }
 
 #[test]
@@ -170,6 +174,8 @@ fn a_stage_has_a_goal_and_rules() {
         line,
         on,
         prompt: None,
+        needs: None,
+        motion: None,
         only_if: None,
         fires: Fires::Once,
         steps,
@@ -292,6 +298,8 @@ fn a_stage_has_a_goal_and_rules() {
                 line: 11,
                 on: Event::Happening(Happening::Enter(name("bridge_end"))),
                 prompt: None,
+                needs: None,
+                motion: None,
                 only_if: Some(bell_rung()),
                 fires: Fires::Again(Seconds(0.0)),
                 steps: enter,
@@ -391,11 +399,6 @@ fn what_is_not_compiled_yet_is_told_with_its_line() {
     let not_yet = |form: &str| format!("'{form}' cannot be compiled yet: nothing plays it");
     for (old, new, told) in [
         (
-            "follow humans",
-            "attack target=humans",
-            vec![(16, "attack target=")],
-        ),
-        (
             "        win\n",
             "        wave villagers count=2 from=\"bridge\" timing=now times=3 every=\"5 10\"\n",
             vec![(24, "wave times="), (24, "wave every=")],
@@ -403,7 +406,7 @@ fn what_is_not_compiled_yet_is_told_with_its_line() {
         (
             "hold=2",
             "calm=#true hold=2 motion=mend",
-            vec![(23, "on calm="), (23, "use motion=")],
+            vec![(23, "on calm=")],
         ),
         (
             "brew 25.5",
@@ -498,6 +501,31 @@ fn a_radio_is_cut_by_the_name_of_its_site() {
 }
 
 #[test]
+fn a_sound_of_the_game_is_played_at_a_point() {
+    let mut texts = texts();
+    let stage = texts.get_mut("first/stages/crossing.kdl").unwrap();
+    *stage = stage.replace("        win\n", "        sound \"crow\" at=bridge\n");
+    let stages = compiled(&texts, stages).unwrap();
+    let rules = stages.values().flat_map(|stage| &stage.rules);
+    let heard = Step::Deed(Deed::Sound {
+        name: name("crow"),
+        at: name("bridge"),
+    });
+    assert_eq!(rules.filter(|rule| rule.steps == [heard.clone()]).count(), 1);
+}
+
+#[test]
+fn a_harmless_blast_goes_off_at_a_point() {
+    let mut texts = texts();
+    let stage = texts.get_mut("first/stages/crossing.kdl").unwrap();
+    *stage = stage.replace("        win\n", "        blast at=bridge harmless=#true\n");
+    let stages = compiled(&texts, stages).unwrap();
+    let rules = stages.values().flat_map(|stage| &stage.rules);
+    let goes_off = Step::Deed(Deed::Blast(name("bridge")));
+    assert_eq!(rules.filter(|rule| rule.steps == [goes_off.clone()]).count(), 1);
+}
+
+#[test]
 fn an_order_is_one_line() {
     for (order, count) in [
         ("", 0),
@@ -542,6 +570,8 @@ fn an_event_lasts_as_the_lists_say() {
         Event::Happening(Happening::Found(_)) => "found",
         Event::Happening(Happening::Sprung(_)) => "sprung",
         Event::Happening(Happening::Spent(_)) => "spent",
+        Event::Happening(Happening::Thrown(_)) => "thrown",
+        Event::Happening(Happening::Pulled { .. }) => unreachable!("no rule waits for a pull"),
     };
     let schema = include_str!("../../schema.txt").lines();
     let rows = schema.map(|row| row.split('|').map(str::trim).collect::<Vec<_>>());
@@ -561,8 +591,8 @@ fn an_event_lasts_as_the_lists_say() {
         seen.insert(word);
     }
     assert_eq!(seen.len(), 12, "{seen:?}");
-    // The small mission has no target, no trap, no ambush and no pressure.
-    for happening in [Happening::Damaged, Happening::Mended, Happening::Destroyed, Happening::Tripped, Happening::Sprung, Happening::Spent] {
+    // The small mission has no target, no trap, no ambush, no pressure and no levers.
+    for happening in [Happening::Damaged, Happening::Mended, Happening::Destroyed, Happening::Tripped, Happening::Sprung, Happening::Thrown, Happening::Spent] {
         let on = Event::Happening(happening(name("relay")));
         let word = written(&on);
         assert_eq!(on.lasts(), lasts[word] == "lasting", "{word}");
@@ -714,4 +744,26 @@ fn a_wave_is_paced_unless_it_says_now() {
         let is_it = |step: &Step| matches!(step, Step::Deed(Deed::Wave { timing, .. }) if *timing == expected);
         assert!(steps.any(is_it), "{written:?}");
     }
+}
+
+#[test]
+fn a_treat_step_says_how_enemies_treat_a_friend() {
+    let mut texts = texts();
+    let stage = texts.get_mut("first/stages/crossing.kdl").unwrap();
+    *stage = stage.replace("        win\n", "        treat porter unnoticed=#false\n");
+    let stages = compiled(&texts, stages).unwrap();
+    let step = Step::Treat { who: name("porter"), treats: Treats { unnoticed: Some(false), chosen_last: None } };
+    let rules = stages.values().flat_map(|stage| &stage.rules);
+    assert_eq!(rules.filter(|rule| rule.steps.contains(&step)).count(), 1);
+}
+
+#[test]
+fn a_relation_step_changes_how_two_sides_stand() {
+    let mut texts = texts();
+    let stage = texts.get_mut("first/stages/crossing.kdl").unwrap();
+    *stage = stage.replace("        win\n", "        relation guards locals neutral\n");
+    let stages = compiled(&texts, stages).unwrap();
+    let step = Step::Relation { sides: [name("guards"), name("locals")], to: Relation::Neutral };
+    let rules = stages.values().flat_map(|stage| &stage.rules);
+    assert_eq!(rules.filter(|rule| rule.steps.contains(&step)).count(), 1);
 }

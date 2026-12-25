@@ -1,5 +1,6 @@
 use std::time::Duration;
 
+use mission::cast::Changed;
 use mission::condition::Reading;
 use mission::map::Position;
 use mission::story::Happening;
@@ -82,6 +83,7 @@ impl Match {
         let reckoning = Reckoning {
             wrecked: &[],
             places: &self.men,
+            away: &|_| None,
             reckoned: &self.places,
             presence: &|man| presence[man],
             is_held: &|_| false,
@@ -89,8 +91,10 @@ impl Match {
             watch: &|man| watch[man],
             counts_on: &|man| counted[man],
             done: &self.done,
+            threatened: &Default::default(),
             things: &self.things,
             under_fire: &Default::default(),
+            relations: &Changed::new(),
         };
         let look = self.observer.look(&self.mission, at, &reckoning);
         asks(&look)
@@ -279,6 +283,10 @@ fn a_player_who_comes_back_counts_as_standing_until_his_life_shows() {
     assert_eq!(standing(&mut a_match), 2.0);
     a_match.places[1] = Reckoned::Dead;
     assert_eq!(standing(&mut a_match), 1.0, "he died in the match");
+    a_match.places[1] = Reckoned::Empty;
+    assert_eq!(standing(&mut a_match), 1.0);
+    a_match.places[1] = Reckoned::Killed;
+    assert_eq!(standing(&mut a_match), 1.0, "he died while he was away");
 }
 
 #[test]

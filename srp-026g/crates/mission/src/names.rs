@@ -226,7 +226,9 @@ impl Mission {
             traps,
             targets,
             carried,
-            stashes,
+            finds,
+            levers,
+            doors,
             objectives,
             stages,
             chapters,
@@ -273,6 +275,7 @@ impl Mission {
                 NameKind::Option,
                 options.map(|option| &option.name).collect(),
             ),
+            (NameKind::Door, keys(doors)),
             (NameKind::Pastime, keys(&shared.pastimes)),
             (NameKind::Point, keys(&map.points)),
             (NameKind::Pose, keys(&motions.poses)),
@@ -288,8 +291,8 @@ impl Mission {
             (NameKind::Stage, keys(stages)),
             (NameKind::Talk, keys(talks)),
             (NameKind::Target, keys(targets)),
-            // Of the things a mission can have, the carried and the stashes are compiled.
-            (NameKind::Thing, keys(carried).into_iter().chain(keys(stashes)).collect()),
+            // The things of a mission: those that are carried, those that are found and the levers.
+            (NameKind::Thing, keys(carried).into_iter().chain(keys(finds)).chain(keys(levers)).collect()),
             (NameKind::Topic, topics.collect()),
             (NameKind::Track, keys(tracks)),
             (NameKind::Trap, keys(traps)),
@@ -318,7 +321,9 @@ impl Asks for Mission {
             traps,
             targets,
             carried,
-            stashes,
+            finds,
+            levers,
+            doors,
             objectives,
             stages,
             chapters,
@@ -337,7 +342,9 @@ impl Asks for Mission {
         traps.asks(each);
         targets.asks(each);
         carried.asks(each);
-        stashes.asks(each);
+        finds.asks(each);
+        levers.asks(each);
+        doors.asks(each);
         objectives.asks(each);
         stages.asks(each);
         chapters.asks(each);

@@ -53,9 +53,9 @@ impl Mission {
         waves
     }
 
-    /// Every step of the mission, those inside an "if" too.
-    pub fn every_step(&self, mut each: impl FnMut(&Step)) {
-        let mut all = |steps: &[Step]| Step::walk(steps, &mut each);
+    /// Every step of the mission, wherever it stands: a rule, a talk or a group's task, those inside an "if" too.
+    pub fn every_step<'a>(&'a self, mut each: impl FnMut(&'a Step)) {
+        let mut all = |steps: &'a [Step]| Step::walk(steps, &mut each);
         for rule in self.rules() {
             all(&rule.steps);
         }
@@ -85,7 +85,7 @@ impl Mission {
         chapters.chain(stages).chain(tracks).flatten()
     }
 
-    pub(crate) fn each_step(&mut self, each: &mut dyn FnMut(&mut Step)) {
+    pub fn each_step(&mut self, each: &mut dyn FnMut(&mut Step)) {
         let mut all = |steps: &mut Vec<Step>| Step::walk_mut(steps, each);
         let chapters = self.chapters.values_mut().map(|chapter| &mut chapter.rules);
         let stages = self.stages.values_mut().map(|stage| &mut stage.rules);

@@ -37,7 +37,7 @@ use super::super::trace::Trace;
 #[cfg(test)]
 use super::super::tuning::Tuning;
 use super::super::view::Place;
-use super::super::view::Tracker;
+use super::super::view::{SparedThing, ThingStrike, Tracker};
 use super::super::{Bot, Bots, Seated, accuracy, hit_share, kin, leaves, live_grenades, recoil, reflex, routes, stock, tuning, view, zone_cost};
 #[cfg(feature = "client-test")]
 use super::super::client_tests;
@@ -211,7 +211,7 @@ impl Bots {
     /// This man of a mission has the body at `place` from now on: a bot of its own, calm, of whom nothing is left that another man of the
     /// place was or knew. This is the one place where the bots learn who a man is. Or why he cannot be armed.
     pub(crate) fn seat(&mut self, place: Place, him: Seated) -> Result<(), ArmError> {
-        let Seated { scope, kind, treated, profile, identity, kit, seed } = him;
+        let Seated { scope, kind, treated, hides_gun, profile, identity, kit, seed } = him;
         let slot = self.sides.slot_of(scope);
         let mut bot = Bot::new(seed, place, scope, identity.map(|bot| bot.role), self.sides.tuning(slot));
         bot.arm_issued(profile, None)?;
@@ -219,6 +219,9 @@ impl Bots {
         bot.gear.client_sway = recoil::ClientSway::Live;
         bot.features.stock.pantry = stock::Pantry::of_profile(profile);
         self.tracker.belongs_to(place, scope);
+        if hides_gun {
+            bot.features.alert.hides_gun();
+        }
         self.bots[place] = Some(bot);
         self.joins_his_group(place);
         self.set_kind(place, kind);
@@ -226,8 +229,9 @@ impl Bots {
         Ok(())
     }
 
-    /// The bot at `place`, a man of a mission's group, goes by the alarm of his group, or by the players' fight if his group has none.
-    fn joins_his_group(&mut self, place: Place) {
+    /// The bot at `place`, a man of a mission's group, goes by the alarm of his group, or by the players' fight if his group has none. One
+    /// without a gun takes no part in his group's alarm, and his mates do not count on him.
+    pub(super) fn joins_his_group(&mut self, place: Place) {
         let Some(bot) = &mut self.bots[place] else {
             return;
         };
@@ -237,6 +241,7 @@ impl Bots {
         let (soonest, latest) = (tuning.calm_again_soonest_s.get(), tuning.calm_again_latest_s.get());
         let rest = Rng::for_bot(self.static_seed, place).fork().range(soonest, latest);
         match self.sides.state_mut(slot).features.alert.as_mut() {
+            Some(_) if bot.features.alert.is_unarmed() => bot.features.alert.stands_aside(),
             Some(watch) => {
                 bot.features.alert.stands_guard();
                 watch.is_joined_by(place);
@@ -391,9 +396,24 @@ impl Bots {
         }
     }
 
-    /// How the sides stand to each other from now on. What a side knows of one that was its foe stays with it.
+    /// The sides stand to each other so from now on. Where two are foes no longer, the men of each forget those of the other,
+    /// as a player who has left the match is forgotten: nobody is to be hunted where he stood.
     pub(crate) fn set_relations(&mut self, relations: Relations) {
-        self.tracker.set_relations(relations);
+        let before = self.tracker.set_relations(relations);
+        let places: Vec<(Place, Side)> = self.tracker.sides_of_places().collect();
+        let relations = self.tracker.relations();
+        let made_peace = |mine: Side, his: Side| before.foes(mine, his) && !relations.foes(mine, his);
+        for bot in self.bots.iter_mut().flatten() {
+            for &(place, _) in places.iter().filter(|&&(_, side)| made_peace(bot.side, side)) {
+                bot.memory.forget(place);
+            }
+        }
+        for state in self.sides.iter_mut() {
+            let mine = state.side();
+            for &(place, _) in places.iter().filter(|&&(_, side)| made_peace(mine, side)) {
+                state.knowledge.forget(place);
+            }
+        }
     }
 
     /// Nobody fights anybody from now on ([`Relations::end_the_fight`]).
@@ -483,6 +503,21 @@ impl Bots {
         self.tracker.treat(place, treated);
     }
 
+    #[cfg(test)]
+    pub(crate) fn is_chosen_last(&self, place: Place) -> bool {
+        self.tracker.is_chosen_last(place)
+    }
+
+    /// The things that stand now and that the bots of their own sides spare ([`SparedThing`]).
+    pub(crate) fn spare_things(&mut self, things: Vec<SparedThing>) {
+        self.tracker.spare_things(things);
+    }
+
+    /// Fire has reached these things of the mission: the bots by them can hear it ([`ThingStrike`]).
+    pub(crate) fn things_struck(&mut self, strikes: impl IntoIterator<Item = ThingStrike>) {
+        self.tracker.things_struck(strikes);
+    }
+
     /// The duty that the bot at `place` has from now on; none takes it from him.
     pub(crate) fn give_duty(&mut self, place: Place, duty: Option<Duty>) {
         if let Some(bot) = &mut self.bots[place] {
@@ -502,14 +537,26 @@ impl Bots {
         self.tracker.thing_is_in_hands(place);
     }
 
-    /// Whether the bot at `place` has been down where its duty has it get down with the thing for as long as that takes, at
-    /// `now` of the match's clock.
-    pub(crate) fn has_got_down(&self, place: Place, now: u32) -> bool {
+    /// Whether the bot at `place` has been at the thing where its duty has it for as long as that takes, at `now` of the match's
+    /// clock.
+    pub(crate) fn has_done_with_the_thing(&self, place: Place, now: u32) -> bool {
         let Some(bot) = self.bots.get(place).and_then(Option::as_ref).filter(|_| self.tracker.is_alive(place)) else {
             return false;
         };
         match (&bot.playing.running, &bot.playing.duty) {
-            (Some(Running::Carry(state)), Some(Duty::Carry(carry))) => state.has_got_down(carry, now),
+            (Some(Running::Carry(state)), Some(Duty::Carry(carry))) => state.has_done_it(carry, now),
+            _ => false,
+        }
+    }
+
+    /// Whether the bot at `place` has found that it cannot walk a piece of the player's way that its duty has it go to the
+    /// thing by.
+    pub(crate) fn has_lost_his_way(&self, place: Place) -> bool {
+        let Some(bot) = self.bots.get(place).and_then(Option::as_ref).filter(|_| self.tracker.is_alive(place)) else {
+            return false;
+        };
+        match (&bot.playing.running, &bot.playing.duty) {
+            (Some(Running::Carry(state)), Some(Duty::Carry(carry))) => state.has_lost_his_way(carry),
             _ => false,
         }
     }
@@ -523,7 +570,6 @@ impl Bots {
 
     /// Whether a change of guard takes the bot at `place` from what its duty says, within so long after `now` of the
     /// match's clock: what it does then cannot be told ahead.
-    #[expect(dead_code, reason = "the quiet guide asks it")]
     pub(crate) fn is_relieved_soon(&self, place: Place, within_ms: u32, now: u32) -> bool {
         let from = self.bots.get(place).and_then(Option::as_ref).and_then(|bot| bot.playing.relieved_from);
         from.is_some_and(|from| now.saturating_add(within_ms) >= from)

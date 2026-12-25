@@ -5,13 +5,13 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use mapdata::Vec3;
-use mission::cast::{Cast, Routine};
+use mission::cast::{Cast, Changed, Routine};
 use mission::encounter::Task;
 use mission::map::{Leg, Map, Position, Post, PostPlace, Route, Stop};
 use mission::shared::{Difficulty, Fight, Profile, Skill};
-use mission::story::{Led, Order};
+use mission::story::{Led, Order, Treats};
 use mission::words::{Bracket, How, Relation, SkillFrom};
-use mission::{Drawn, Mission, Name, Span, drawn_route};
+use mission::{Drawn, Mission, Name, Span, Who, drawn_route};
 
 use super::cast::{Walker, on_patrol, pairs, post_of};
 use super::entries::APART;
@@ -36,8 +36,12 @@ pub(crate) fn scopes(cast: &Cast, places: &MenInPlaces, sides: &[Side]) -> Vec<S
 /// Whose knowledge the men of this group share.
 pub(crate) fn scope_of(cast: &Cast, group: &Name) -> Scope {
     let number = cast.groups.keys().position(|name| name == group).and_then(|number| u8::try_from(number).ok());
-    let side = mission_rule::Side::new(cast.side_number(&cast.groups[group].side)).expect("a mission has no more sides than its rule");
-    Scope::of(Side::of_party(side), Part::Group(number.expect("one of the cast's groups, and they are few")))
+    Scope::of(side_of(cast, &cast.groups[group].side), Part::Group(number.expect("one of the cast's groups, and they are few")))
+}
+
+/// The bots' side of the mission's side of this name.
+pub(crate) fn side_of(cast: &Cast, name: &Name) -> Side {
+    Side::of_party(mission_rule::Side::new(cast.side_number(name)).expect("a mission has no more sides than its rule"))
 }
 
 /// Every group of which somebody is in the match, now or later.
@@ -57,16 +61,13 @@ pub(crate) fn bells(mission: &Mission) -> Vec<(Scope, Vec3)> {
     groups(&mission.cast).into_iter().filter_map(hangs).collect()
 }
 
-/// How the sides of a mission stand to each other as it begins. `sides`: as for [`scopes`].
-pub(crate) fn relations(cast: &Cast, places: &MenInPlaces, sides: &[Side]) -> Relations {
-    let men = cast.men();
-    let players = places.players().map(|place| (&cast.players, sides[place]));
-    let people = men.iter().zip(places.of_men()).filter_map(|(man, place)| Some((&cast.groups[man.group].side, sides[place?])));
-    let named: BTreeMap<&Name, Side> = players.chain(people).collect();
+/// How the sides of a mission stand to each other, where `changed` by its steps and else as it begins. Every side of the
+/// cast is in it: whose men have no body yet come into bodies of others, and are foes or friends from the start.
+pub(crate) fn relations(cast: &Cast, changed: &Changed) -> Relations {
     let those = |relation: Relation| {
-        let pairs = named.iter().flat_map(|one| named.iter().map(move |other| [one, other]));
-        let are_so = pairs.filter(move |[(one, _), (other, _)]| one < other && cast.relation(one, other) == relation);
-        are_so.map(|pair| pair.map(|(_, &side)| side))
+        let pairs = cast.sides.iter().flat_map(|one| cast.sides.iter().map(move |other| [one, other]));
+        let are_so = pairs.filter(move |[one, other]| one < other && cast.relation_since(changed, one, other) == relation);
+        are_so.map(|pair| pair.map(|side| side_of(cast, side)))
     };
     Relations::with_peace_between(those(Relation::Neutral)).with_allies(those(Relation::Allied))
 }
@@ -141,10 +142,16 @@ pub(crate) fn traps_told_of(mission: &Mission, man: usize) -> impl Iterator<Item
     told.flat_map(|trap| trap.at.iter().map(|point| mission.map.points[point].position))
 }
 
-/// How his enemies treat this man from the start.
-pub(crate) fn treated(mission: &Mission, man: usize) -> Treated {
+/// How his enemies treat this man: by his profile, and as the story's steps have said since (`told`, by character). Whoever
+/// `carries` the mission's thing is gone for as anybody is.
+pub(crate) fn treated(mission: &Mission, man: usize, told: &BTreeMap<Name, Treats>, carries: bool) -> Treated {
+    if carries {
+        return Treated::default();
+    }
     let Fight { unnoticed, chosen_last, .. } = profile(mission, man).fight;
-    Treated { unnoticed, chosen_last }
+    let character = mission.cast.men()[man].character.map(|character| &character.name);
+    let said = character.and_then(|name| told.get(name)).copied().unwrap_or_default();
+    Treated { unnoticed: said.unnoticed.unwrap_or(unnoticed), chosen_last: said.chosen_last.unwrap_or(chosen_last) }
 }
 
 /// The bracket a man fights in, and whether the mission's dial moves him inside it (`DESIGN.md`, "Which bracket a man fights in"): a
@@ -181,12 +188,17 @@ fn profile(mission: &Mission, man: usize) -> &Profile {
     &mission.shared.profiles[&mission.cast.men()[man].person.profile]
 }
 
-/// What this order has a man do in a fight. None: it says nothing of it.
-pub(crate) fn fight_of(map: &Map, order: &Order) -> Option<bots::Does> {
-    let ground = |area: &Name| Arc::new(bots::Ground::of(map, area).unwrap_or_else(|| panic!("the area '{area}' has a point in it")));
+/// The ground of an area of the map.
+pub(crate) fn ground(map: &Map, area: &Name) -> Arc<bots::Ground> {
+    Arc::new(bots::Ground::of(map, area).unwrap_or_else(|| panic!("the area '{area}' has a point in it")))
+}
+
+/// What this order has a man do in a fight. None: it says nothing of it. `goes_at`: what going at somebody is in this match.
+pub(crate) fn fight_of(map: &Map, order: &Order, goes_at: &impl Fn(&Who, Option<&Name>) -> bots::Does) -> Option<bots::Does> {
     match order {
-        Order::Hold(area) => Some(bots::Does::Holds(ground(area))),
-        Order::Attack(area) => Some(bots::Does::Attacks(ground(area))),
+        Order::Hold(area) => Some(bots::Does::Holds(ground(map, area))),
+        Order::Attack(area) => Some(bots::Does::Attacks(ground(map, area))),
+        Order::AttackThem { target, area } => Some(goes_at(target, area.as_ref())),
         Order::Man(_) | Order::Stay(_) | Order::Follow { .. } | Order::Walk { .. } | Order::CallHelp { .. } | Order::Wreck { .. } | Order::Carry { .. } | Order::Ambush(_) | Order::Hunt(_) => None,
     }
 }
@@ -202,11 +214,11 @@ pub(crate) fn does_hold(ground: bots::Ground) -> bots::Does {
 }
 
 /// What a group does in a fight by these tasks. A mission that asks for more is refused as the server starts ([`super::unmet`]).
-pub(crate) fn tasks(map: &Map, tasks: &[Task]) -> Vec<bots::Task> {
+pub(crate) fn tasks(map: &Map, tasks: &[Task], goes_at: &impl Fn(&Who, Option<&Name>) -> bots::Does) -> Vec<bots::Task> {
     let does = |order: &Order| match order {
         Order::Man(_) => bots::Does::Keeps,
         Order::CallHelp { at: radio, seconds } => bots::Does::Calls { at: at(map, radio), takes: seconds.duration() },
-        other => fight_of(map, other).unwrap_or_else(|| unreachable!("a mission with the task {other:?} is refused as the server starts")),
+        other => fight_of(map, other, goes_at).unwrap_or_else(|| unreachable!("a mission with the task {other:?} is refused as the server starts")),
     };
     let most = |count: i64| usize::try_from(count).unwrap_or(usize::MAX);
     tasks.iter().map(|task| bots::Task { does: does(&task.order), most: task.count.map(most) }).collect()
@@ -409,7 +421,10 @@ mod tests {
         (his.fight.fire, his.fight.unnoticed, his.fight.chosen_last) = (Some(OpensFire::WithHumans), true, false);
         let level = mission.head.difficulties.first().expect("a level").clone();
         let drawn = mission.for_match(&level, 1).expect("a level that it offers").draw(&mut |_, _| 0);
-        assert_eq!(treated(&drawn, man), Treated { unnoticed: true, chosen_last: false });
+        let untold = BTreeMap::new();
+        assert_eq!(treated(&drawn, man, &untold, false), Treated { unnoticed: true, chosen_last: false });
+        // Whoever carries the mission's thing is gone for as anybody is.
+        assert_eq!(treated(&drawn, man, &untold, true), Treated::default());
         let his = BotNumbers::of(&drawn).expect("numbers that a man can go by").kind(man);
         assert_eq!((his.ahead_m.map(|ahead| ahead.get()), his.notice.get(), his.starts_wary), (Some(90.0), 0.7, true));
         assert_eq!((his.leaves_post.map(|limit| limit.get()), his.runs_to_alarm, his.fires_with_players), (Some(6.0), false, true));
@@ -464,7 +479,7 @@ mod tests {
     fn two_sides_are_foes_unless_the_mission_says_otherwise() {
         let mut cast = with_a_herd(1).cast;
         let [locals, millers] = [0, 1].map(Side::party);
-        let relations = |cast: &Cast| relations(cast, &MenInPlaces::behind(2, cast), &sides(cast));
+        let relations = |cast: &Cast| relations(cast, &Changed::new());
         let are_foes = |cast: &Cast| relations(cast).foes(locals, millers);
         for (relation, foes, allies) in [(Relation::Hostile, true, false), (Relation::Neutral, false, false), (Relation::Allied, false, true)] {
             cast.relations[0].relation = relation;
@@ -473,6 +488,9 @@ mod tests {
         }
         cast.relations.clear();
         assert!(are_foes(&cast), "two of whom it says nothing");
+        let [one, other] = ["locals", "millers"].map(|side| Name::new(side).unwrap());
+        let truce = Changed::from([(Cast::pair(&one, &other), Relation::Neutral)]);
+        assert!(!super::relations(&cast, &truce).foes(locals, millers), "a step has made a truce");
     }
 
     /// The lodge has a door at the bridge, a fire at the log and a bed inside, and no post for a fourth. The fire's has nothing to

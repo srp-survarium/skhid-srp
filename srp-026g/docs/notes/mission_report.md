@@ -48,6 +48,11 @@ builder (0x29F140), which calls `root.fill_victory_screen_drop_item` with the it
 (`vostok/drop_item.rs`). The inventory is not touched: the items reach it with the results. Bytes that are no whole
 item of the game's dictionary reach neither.
 
+The server rolls them as the match is settled (`session`'s `rewards`): at a won mission's end, one roll of
+`drop_card_drop` at the player's equipment level for each stash the squad had found, for every player who is there,
+once a match (the mark is the account's drop card mark, which a mission makes no other use of). The report's
+`found` is the number of items given, so a player who left early, or whose mission was lost, is told of none.
+
 ## The results screen
 
 `flash/lobby_menu` (`MissionResults.as`), over the game's own screen, for a mission's match with a report: the

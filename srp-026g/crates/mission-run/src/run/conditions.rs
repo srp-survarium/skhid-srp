@@ -2,8 +2,9 @@
 
 use std::time::Duration;
 
+use mission::cast::Cast;
 use mission::condition::{Condition, Level, Quantity, Reading};
-use mission::story::{Fires, Happening};
+use mission::story::{Fires, Happening, Rule};
 use mission::words::{Alarm, Alert, Relation};
 use mission::{Drawn, Name};
 
@@ -15,7 +16,7 @@ mod tests;
 
 /// The match around the story, as it is at this moment.
 pub trait World {
-    /// What the reading says, but for [`Reading::Radio`], [`Reading::Found`] and [`Reading::Stashes`], which the story knows.
+    /// What the reading says, but for [`Reading::Radio`], [`Reading::Found`], [`Reading::Stashes`] and [`Reading::Thrown`], which the story knows.
     /// Where it asks whether something is so: 1 or 0.
     fn number(&self, reading: &Reading) -> f64;
 
@@ -56,8 +57,18 @@ pub(super) struct Asked<'a> {
 impl Asked<'_> {
     /// Whether this live rule fires if what it waits for comes at this time.
     pub fn may_fire(&self, live: &LiveRule, at: Duration) -> bool {
+        self.would_fire(live, at) && self.lacks(live.rule).is_none()
+    }
+
+    /// Whether only what the rule's use needs can keep it from firing.
+    pub fn would_fire(&self, live: &LiveRule, at: Duration) -> bool {
         let last = self.state.fired.get(&live.at).copied();
         self.is_due(last, live.rule.fires, live.rule.only_if.as_ref(), at)
+    }
+
+    /// The key or document that the rule's use needs and the squad has not found.
+    pub fn lacks<'r>(&self, rule: &'r Rule) -> Option<&'r Name> {
+        rule.needs.as_ref().filter(|thing| !self.state.found.contains(*thing))
     }
 
     /// Whether what last fired at `last` may fire again at `at`.
@@ -99,7 +110,11 @@ impl Asked<'_> {
                 let alarm = |group: &Name| self.world.alarm(group);
                 is.holds(Some(alarm(group).cmp(&of(level, alarm))))
             }
-            Condition::Relation { sides, is } => self.world.relation(sides) == *is,
+            Condition::Relation { sides: [one, other], is } => {
+                // What a step of this very round has changed the match does not show yet.
+                let changed = self.state.relations.get(&Cast::pair(one, other)).copied();
+                changed.unwrap_or_else(|| self.world.relation(&[one.clone(), other.clone()])) == *is
+            }
             Condition::Drawn { variant, option } => self.mission.has(variant, option),
             Condition::Answered { question, answer } => self.world.answer(question) == *answer,
             Condition::Difficulty(level) => self.mission.level() == level,
@@ -116,10 +131,14 @@ impl Asked<'_> {
             Quantity::Reading(Reading::Radio(site)) => f64::from(u8::from(has_radio(self.mission, self.state, site))),
             Quantity::Reading(Reading::Lives(target)) => f64::from(self.state.lives[target]),
             Quantity::Reading(Reading::Asked(question)) => {
-                f64::from(self.state.asked.get(question).copied().unwrap_or(0))
+                f64::from(u8::from(self.state.asked.contains(question)))
             }
             Quantity::Reading(Reading::Found(thing)) => f64::from(u8::from(self.state.found.contains(thing))),
-            Quantity::Reading(Reading::Stashes) => self.state.found.len() as f64,
+            Quantity::Reading(Reading::Stashes) => {
+                let is_stash = |name: &&Name| self.mission.finds[*name].is_stash();
+                self.state.found.iter().filter(is_stash).count() as f64
+            }
+            Quantity::Reading(Reading::Thrown(thing)) => f64::from(u8::from(self.state.thrown.contains(thing))),
             Quantity::Reading(reading) => self.world.number(reading),
         }
     }

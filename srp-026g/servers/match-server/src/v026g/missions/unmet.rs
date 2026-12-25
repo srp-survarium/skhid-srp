@@ -16,6 +16,7 @@ use mission::shared::Profile;
 use mission::story::{Deed, Event, Led, Order, Rule, Step};
 use mission::talk::Question;
 use mission::words::OnFight;
+use mission_rule::SoundKind;
 use mission::{DeadEnd, Mission, Name, Who};
 
 use crate::v026g::bots::Ground;
@@ -163,7 +164,7 @@ fn in_encounter(mission: &Mission, encounter: &Encounter) -> Option<&'static str
 fn in_task_order(mission: &Mission, order: &Order) -> Option<&'static str> {
     match order {
         Order::Man(_) | Order::CallHelp { .. } => None,
-        Order::Hold(_) | Order::Attack(_) => in_order(mission, order),
+        Order::Hold(_) | Order::Attack(_) | Order::AttackThem { .. } => in_order(mission, order),
         Order::Stay(_) => Some("stay"),
         Order::Follow { .. } => Some("follow"),
         Order::Walk { .. } => Some("walk"),
@@ -229,6 +230,7 @@ fn in_reading(reading: &Reading) -> Option<&'static str> {
         | Reading::Health(_)
         | Reading::Radio(_)
         | Reading::Found(_)
+        | Reading::Thrown(_)
         | Reading::Stashes
         | Reading::Near(..)
         | Reading::Waiting(_)
@@ -240,7 +242,6 @@ fn in_reading(reading: &Reading) -> Option<&'static str> {
         Reading::Open(_) => Some("open"),
         // The story keeps them.
         Reading::Lives(_) => None,
-        Reading::Thrown(_) => Some("thrown"),
     }
 }
 
@@ -266,14 +267,20 @@ fn in_step(mission: &Mission, step: &Step) -> Option<&'static str> {
         | Step::Cancel(_)
         | Step::Objective { .. }
         | Step::CutRadio(_)
+        | Step::Treat { .. }
+        | Step::Relation { .. }
         | Step::Track { .. }
-        | Step::Encounter(_) => return None,
+        | Step::Encounter(_)
+        // The steps of a sequence are asked one by one, and the story does its waits.
+        | Step::Sequence(_)
+        | Step::Wait(_) => return None,
     };
     match deed {
-        Deed::Hint(_) | Deed::Say { .. } | Deed::Talk(_) | Deed::Bring { .. } => None,
+        Deed::Hint(_) | Deed::Say { .. } | Deed::Talk(_) | Deed::Bring { .. } | Deed::Blast(_) => None,
+        Deed::Sound { name, at: _ } => SoundKind::named(name.as_str()).is_none().then_some("a sound that no game plays"),
         Deed::Wave { order, .. } => order.as_ref().and_then(|order| in_order(mission, order)),
         Deed::Order { who: _, order } => in_order(mission, order),
-        Deed::Release(_) | Deed::Dismiss(_) | Deed::EndFight => None,
+        Deed::Release(_) | Deed::Dismiss(_) | Deed::EndFight | Deed::Door { .. } => None,
         Deed::Spring(_) => None,
     }
 }
@@ -287,7 +294,8 @@ fn in_order(mission: &Mission, order: &Order) -> Option<&'static str> {
         Order::Walk { led: Some(Led { who: Who::Character(_) | Who::Company(_), .. }), .. } => Some("walk with=<who is no player>"),
         Order::Walk { led: Some(Led { who: Who::Humans, .. }), .. } => None,
         Order::Hold(area) => has_no_floor(mission, area).then_some("hold <an area without a point in it>"),
-        Order::Attack(area) => has_no_floor(mission, area).then_some("attack <an area without a point in it>"),
+        Order::Attack(area) | Order::AttackThem { area: Some(area), .. } => has_no_floor(mission, area).then_some("attack <an area without a point in it>"),
+        Order::AttackThem { area: None, .. } => None,
         Order::Man(_) => Some("man"),
         Order::CallHelp { .. } => Some("call-help"),
         // The checker lets a mission hunt the carrier only of the thing that it carries.
@@ -334,11 +342,10 @@ pub(super) fn without_effect(mission: &Mission) -> Vec<&'static str> {
         (homes().any(|site| site.when_wary.as_ref().is_some_and(|wary| wary.boss_inside)), "the sites' `boss-inside`"),
         (of_a_profile(|his| his.fight.keep_behind), "the profiles' `keep-behind`"),
         (of_a_profile(|his| his.follow.ahead.is_some()), "the profiles' `ahead`"),
-        (mission.head.distances.is_some(), "`distances`"),
         (!shared.pastimes.is_empty(), "the pastimes' poses, gestures, small acts and lines"),
         (!shared.barks.is_empty(), "the words and voices of the short lines"),
         (talks_of_a_fight(mission), "the talks' `on-fight`"),
-        (goes_by_a_trail(mission), "the order `carry`'s `trail=`: he goes by its `fallback=`"),
+        (moves_at_a_use(mission), "the `motion=` of a use: its player keeps his gun and his body plays nothing"),
     ];
     let said = said.into_iter().filter(|(is_said, _)| *is_said);
     said.map(|(_, what)| what).collect()
@@ -360,23 +367,12 @@ impl fmt::Display for Layer {
     }
 }
 
-/// Whether an order to carry has its man go in a player's steps: nobody here keeps them.
-fn goes_by_a_trail(mission: &Mission) -> bool {
-    let mut is_so = false;
+/// Whether a use has its player make a motion: no motion is made for a player's body.
+fn moves_at_a_use(mission: &Mission) -> bool {
     let chapters = mission.chapters.values().flat_map(|chapter| &chapter.rules);
     let stages = mission.stages.values().flat_map(|stage| &stage.rules);
     let tracks = mission.tracks.values().flat_map(|track| &track.rules);
-    for rule in chapters.chain(stages).chain(tracks) {
-        Step::walk(&rule.steps, &mut |step| {
-            let order = match step {
-                Step::Deed(Deed::Order { order, .. }) => Some(order),
-                Step::Deed(Deed::Wave { order, .. }) => order.as_ref(),
-                _ => None,
-            };
-            is_so |= matches!(order, Some(Order::Carry { trail: Some(_), .. }));
-        });
-    }
-    is_so
+    chapters.chain(stages).chain(tracks).any(|rule| rule.motion.is_some())
 }
 
 impl fmt::Display for Unmet {
@@ -404,7 +400,6 @@ mod tests {
     use mission::cast::People;
     use mission::map::PostPlace;
     use mission::kept_mission;
-    use mission::story::Trail;
 
     use mission_run::meadow::{self, Bell, Chapter, name};
     use super::*;
@@ -483,7 +478,8 @@ mod tests {
             bell.compiled()
         };
         let told_of = |more: &str| told(&compiled(more));
-        assert_eq!(told_of(" timer=dusk\n    on entered {\n        end-fight\n    }"), None);
+        let clocked = " timer=dusk\n    on entered {\n        timer dusk 30\n        end-fight\n    }";
+        assert_eq!(told_of(clocked), None);
         let why = |asks| Some(format!("its chapter 'tower' asks for {asks}, and this server has nobody for it yet"));
         assert_eq!(told_of("\n    corpses fade=20"), None);
         let asks = "\n    on enter=orchard {\n        fail \"No.\"\n    }";
@@ -510,18 +506,6 @@ mod tests {
         mission.tracks.get_mut(&name("side")).expect("its track").rules[0].only_if = Some(is_open());
         let why = "its track 'side' asks for `open` at line 3, and this server has nobody for it yet";
         assert_eq!(told(&mission).as_deref(), Some(why));
-    }
-
-    #[test]
-    fn a_trail_in_a_players_steps_is_said_to_change_nothing() {
-        let mut mission = with("");
-        let said = |mission: &Mission| without_effect(mission).iter().any(|what| what.contains("`trail=`"));
-        assert!(!said(&mission));
-        let trail = Trail { area: name("orchard"), fallback: name("loop") };
-        let order = Order::Carry { thing: name("box"), to: None, trail: Some(trail) };
-        let rules = &mut mission.stages.get_mut(&name("ring")).expect("its stage").rules;
-        rules[0].steps.push(Step::Deed(Deed::Order { who: Who::Character(name("baker")), order }));
-        assert!(said(&mission));
     }
 
     #[test]
@@ -675,7 +659,6 @@ mod tests {
         mission.shared.barks.clear();
         mission.traps.clear();
         mission.talks.clear();
-        mission.head.distances = None;
         for his in mission.shared.profiles.values_mut() {
             (his.skill, his.fight, his.follow, his.calm) = Default::default();
             his.sight = Some(mission::Metres(90.0));

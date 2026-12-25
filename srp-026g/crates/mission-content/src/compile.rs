@@ -25,7 +25,7 @@ pub fn compile(sources: &Sources, game: &dyn GameData) -> Result<Mission, Vec<Fi
     let mut definitions = sources.definitions();
     let chapters = story::chapters(&mut definitions);
     // One walk over the lines of the things, which tells what of them is not built yet.
-    let (carried, stashes) = things::things(&mut definitions);
+    let things::ThingsOf { carried, finds, levers } = things::things(&mut definitions);
     let mut mission = Mission {
         sources: sources.hash().clone(),
         head: sources.head().clone(),
@@ -35,7 +35,9 @@ pub fn compile(sources: &Sources, game: &dyn GameData) -> Result<Mission, Vec<Fi
         carried,
         traps: things::traps(&mut definitions),
         targets: things::targets(&mut definitions),
-        stashes,
+        finds,
+        levers,
+        doors: things::doors(&mut definitions),
         objectives: story::objectives(&mut definitions),
         stages: story::stages(&mut definitions, &chapters),
         chapters,
@@ -59,6 +61,10 @@ pub fn compile(sources: &Sources, game: &dyn GameData) -> Result<Mission, Vec<Fi
     let breaches = rules::of_the_compiled(sources, &mission);
     if !breaches.is_empty() {
         return Err(breaches);
+    }
+    let doors = rules::doors_of_mission(&mission, sources);
+    if !doors.is_empty() {
+        return Err(doors);
     }
     match rules::without_bodies(&mission) {
         Some(slip) => {

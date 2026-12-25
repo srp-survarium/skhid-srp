@@ -36,6 +36,9 @@ mod pressure;
 mod remarks;
 mod round;
 mod search;
+#[cfg(test)]
+mod sequence_tests;
+mod sequences;
 mod state;
 #[cfg(test)]
 mod tests;
@@ -46,7 +49,7 @@ pub use conditions::{WaveMen, World};
 pub use plans::Plan;
 pub use remarks::Said;
 pub use round::{Happened, Mark, Round};
-pub use search::{MOST_SIDE_TASKS, MOST_STATES, Move, Pick, Report, Shut, Way, search};
+pub use search::{Crowd, MOST_SIDE_TASKS, MOST_STATES, Move, Pick, Report, Shut, Way, search};
 pub use state::{End, Loss, State, Task};
 pub use timeline::{Cause, Note, Noted};
 pub use uses::{Does, Use};
@@ -56,12 +59,16 @@ use std::fmt;
 use std::sync::Arc;
 use std::time::Duration;
 
+use mission::cast::Changed;
 use mission::condition::Condition;
-use mission::story::{Order, Step, Tally};
+use mission::words::Relation;
+use mission::story::{Order, Step, Tally, Treats};
+use mission::things::{Find, Found, Named, Target};
 use mission::{Drawn, Name, Seconds, Spot};
 
 use conditions::{Asked, has_radio};
 use round::Playing;
+use state::Pardon;
 use uses::PlayersThing;
 
 /// A mission that is being played.
@@ -70,8 +77,10 @@ pub struct Run {
     state: State,
     /// Where the use key mends each target that can be mended: its point.
     mended_at: BTreeMap<Name, Spot>,
-    /// Every stash of the mission as something to use, in the order of their names.
-    stashes: Vec<Spot>,
+    /// Everything of the mission that is found, as something to use, in the order of their names.
+    finds: Vec<Spot>,
+    /// Where each of the levers is taken hold of.
+    lever_spots: BTreeMap<Name, Vec<Spot>>,
     /// The carried things that players may carry.
     players_things: Vec<PlayersThing>,
 }
@@ -94,9 +103,15 @@ impl Run {
             tasks: tasks.map(|task| (task.clone(), Task::Hidden)).collect(),
             why_failed: BTreeMap::new(),
             lives: mission.targets.iter().map(|(name, target)| (name.clone(), target.lives)).collect(),
+            hurt: BTreeMap::new(),
             found: BTreeSet::new(),
+            unlocked: BTreeSet::new(),
             sprung: BTreeSet::new(),
             spent: BTreeSet::new(),
+            thrown: BTreeSet::new(),
+            pulled: BTreeMap::new(),
+            treats: BTreeMap::new(),
+            relations: BTreeMap::new(),
             end: None,
             cut_radios: BTreeSet::new(),
             encounters: BTreeMap::new(),
@@ -106,15 +121,17 @@ impl Run {
             moved: Duration::ZERO,
             fired: BTreeMap::new(),
             held: BTreeSet::new(),
-            asked: BTreeMap::new(),
+            asked: BTreeSet::new(),
             talked: BTreeSet::new(),
             restarts_used: 0,
+            pardon: Pardon::None,
             fight_over: false,
             pressures: BTreeMap::new(),
             waiting: Vec::new(),
             goes_on: None,
             remarked: BTreeMap::new(),
             remarks_held: BTreeSet::new(),
+            sequences: Vec::new(),
         };
         let mut run = Run::resumed(mission, state);
         let round = run.playing(world).begin();
@@ -125,9 +142,11 @@ impl Run {
     fn resumed(mission: Arc<Drawn>, state: State) -> Run {
         let mendable = mission.targets.iter().filter(|(_, target)| target.mend.is_some());
         let mended_at = mendable.map(|(name, target)| (name.clone(), Spot::Point(target.at.clone()))).collect();
-        let stashes = mission.stashes.keys().cloned().map(Spot::Thing).collect();
+        let finds = mission.finds.keys().cloned().map(Spot::Thing).collect();
         let players_things = PlayersThing::all(&mission);
-        Run { mission, state, mended_at, stashes, players_things }
+        let spots = |at: &[Name]| at.iter().cloned().map(Spot::Point).collect();
+        let lever_spots = mission.levers.iter().map(|(name, levers)| (name.clone(), spots(&levers.at))).collect();
+        Run { mission, state, mended_at, finds, lever_spots, players_things }
     }
 
     /// Takes the story on to this time, with what has happened since the last round. After the end nothing comes of it.
@@ -159,16 +178,29 @@ impl Run {
 
     /// A player has picked this question of a talk.
     pub fn ask(&mut self, question: &Name) {
-        *self.state.asked.entry(question.clone()).or_default() += 1;
+        self.state.asked.insert(question.clone());
     }
 
     pub fn was_asked(&self, question: &Name) -> bool {
-        self.state.asked.contains_key(question)
+        self.state.asked.contains(question)
     }
 
     /// The talk was held to its end.
     pub fn talk_ends(&mut self, talk: &Name) {
         self.state.talked.insert(talk.clone());
+    }
+
+    /// `points` of damage of shots and blasts have reached `target`. How many lives that takes, with what had reached
+    /// it before: none of a thing that fire does not hurt, that is destroyed, or once the fight is over.
+    pub fn take_fire(&mut self, target: &Name, points: u32) -> u8 {
+        let per_life = self.mission.targets.get(target).and_then(Target::fire_per_life);
+        let left = self.state.lives.get(target).copied().unwrap_or(0);
+        let Some(per_life) = per_life.map(u32::from).filter(|_| left > 0 && !self.state.fight_over) else {
+            return 0;
+        };
+        let reached = points.saturating_add(self.state.hurt.get(target).copied().map_or(0, u32::from));
+        self.state.hurt.insert(target.clone(), (reached % per_life) as u16);
+        (reached / per_life).min(u32::from(left)) as u8
     }
 
     /// The mission by itself, for whoever takes the story on while he reads it.
@@ -184,21 +216,69 @@ impl Run {
         &self.state
     }
 
+    /// How sides stand to each other where steps have changed it.
+    pub fn relations(&self) -> &Changed {
+        &self.state.relations
+    }
+
+    /// How these two sides stand to each other now.
+    pub fn relation(&self, one: &Name, other: &Name) -> Relation {
+        self.mission.cast.relation_since(&self.state.relations, one, other)
+    }
+
+    /// How steps have said so far that enemies treat friends of the players.
+    pub fn treats(&self) -> &BTreeMap<Name, Treats> {
+        &self.state.treats
+    }
+
     /// [`Mission::corpses_in`] the present stage.
     pub fn corpses_fade(&self) -> Option<Seconds> {
         self.mission.corpses_in(&self.state.stage)
     }
 
-    /// Each stash of the mission, in the order of their names, and whether the squad has found it.
-    pub fn stashes(&self) -> impl Iterator<Item = (&Name, bool)> {
-        self.mission.stashes.keys().map(|stash| (stash, self.state.found.contains(stash)))
+    /// Everything of the mission that is found, in the order of their names, and whether the squad has found it. Until then
+    /// it lies at its place ([`Find::place`]).
+    pub fn finds(&self) -> impl Iterator<Item = (&Name, &Find, bool)> {
+        self.mission.finds.iter().map(|(name, find)| (name, find, self.state.found.contains(name)))
     }
 
-    /// Takes the story back to a checkpoint ([`State::as_kept`]): one restart more is used. [`Run::resume`] goes on from
-    /// there.
+    /// The keys that the squad has and that some use of the mission which has not happened yet needs, in the order of their
+    /// names.
+    pub fn keys_still_needed(&self) -> impl Iterator<Item = &Named> {
+        let locked = self.mission.every_rule().filter(|&(within, rule)| {
+            !self.state.unlocked.contains(&(within.clone(), rule.line))
+        });
+        let needed: BTreeSet<&Name> = locked.filter_map(|(_, rule)| rule.needs.as_ref()).collect();
+        needed.into_iter().filter(|key| self.state.found.contains(*key)).filter_map(|key| {
+            match &self.mission.finds.get(key)?.what {
+                Found::Key(named) => Some(named),
+                Found::Stash | Found::Document { .. } => None,
+            }
+        })
+    }
+
+    /// Each stash of the mission, in the order of their names, and whether the squad has found it.
+    pub fn stashes(&self) -> impl Iterator<Item = (&Name, bool)> {
+        let stashes = self.finds().filter(|(_, find, _)| find.is_stash());
+        stashes.map(|(name, _, is_found)| (name, is_found))
+    }
+
+    /// The death of this friend has put a player out: if a restart follows it, the mission's first such one is not
+    /// counted, and is given though none is left.
+    pub fn pardon(&mut self, friend: Name) {
+        if self.state.pardon == Pardon::None {
+            self.state.pardon = Pardon::Waits(friend);
+        }
+    }
+
+    /// Takes the story back to a checkpoint ([`State::as_kept`]): one restart more is used, unless it was pardoned.
+    /// [`Run::resume`] goes on from there.
     pub fn put_back(&mut self, kept: State) {
-        let restarts_used = self.state.restarts_used + 1;
-        self.state = State { restarts_used, ..kept };
+        let (restarts_used, pardon) = match &self.state.pardon {
+            Pardon::Due => (self.state.restarts_used, Pardon::Spent),
+            other => (self.state.restarts_used + 1, other.clone()),
+        };
+        self.state = State { restarts_used, pardon, ..kept };
     }
 
     /// The stage of the checkpoint begins again, so what stands behind the `checkpoint` is done as it was.

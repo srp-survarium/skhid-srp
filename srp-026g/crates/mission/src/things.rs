@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 use serde::{Deserialize, Serialize};
 
 use crate::{Mission, Name, Seconds, Text, Who};
-use crate::map::{Map, Position};
+use crate::map::{Leaf, Map, Position};
 use crate::names::{Asks, NameKind, all};
 use crate::words::ShownHow;
 
@@ -45,9 +45,43 @@ impl Trap {
     }
 }
 
-/// A thing with lives that can be wrecked. One that is hurt by work, the only kind that is built: a man under the order
-/// "wreck" who finishes his work at it takes a life, and bullets and grenades do not hurt it. With no life left it is
-/// destroyed, for good.
+/// A door in a doorway of the map, shut or open. Which leaf of the map it is, its point says: the nearest one.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Door {
+    /// Before its doorway.
+    pub at: Name,
+    pub title: Option<Text>,
+    pub starts_open: bool,
+}
+
+/// A door's point is at most this far from the middle of its shut leaf.
+pub const DOOR_REACH_M: f64 = 3.0;
+
+impl Door {
+    /// Its leaf among the map's, by its number: the one whose shut pose is nearest to its point, if any is in reach.
+    pub fn leaf(&self, map: &Map) -> Option<usize> {
+        let at = map.points[&self.at].position;
+        let off = |leaf: &Leaf| {
+            let middle = leaf.middle(false);
+            (middle.x - at.x).hypot(middle.z - at.z).hypot(middle.y - at.y)
+        };
+        let leaves = map.leaves.iter().enumerate().map(|(number, leaf)| (number, off(leaf)));
+        let nearest = leaves.min_by(|(_, one), (_, other)| one.total_cmp(other))?;
+        (nearest.1 <= DOOR_REACH_M).then_some(nearest.0)
+    }
+}
+
+impl Asks for Door {
+    fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
+        let Door { at, title, starts_open: _ } = self;
+        each(NameKind::Point, at);
+        title.asks(each);
+    }
+}
+
+/// A thing with lives that can be wrecked. A man under the order "wreck" who finishes his work at it takes a life, if
+/// work hurts it; bullets and grenades take lives by the points of their damage, whoever fires them, if fire does. With
+/// no life left it is destroyed, for good.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Target {
     /// Where it stands.
@@ -55,6 +89,12 @@ pub struct Target {
     pub title: Text,
     /// What it has as the mission begins, 1 to 9.
     pub lives: u8,
+    /// Whether a man's work at it takes a life.
+    pub by_work: bool,
+    /// The points of the game's own damage that all its lives together bear. None: bullets and grenades do not hurt it.
+    pub fire_life: Option<u16>,
+    /// The prop that the game shows it by, whole and broken. None: it is scenery of the map.
+    pub model: Option<Name>,
     /// So long a player holds the use key at it for one life back; None: nobody mends it.
     pub mend: Option<Seconds>,
     /// The motion of a man who works at it. None: the table's usual one.
@@ -65,12 +105,20 @@ pub struct Target {
     pub task: Option<Name>,
 }
 
+impl Target {
+    /// The points of damage that take one life, if fire hurts it. A life is an equal share of them all.
+    pub fn fire_per_life(&self) -> Option<u16> {
+        self.fire_life.map(|life| (life / u16::from(self.lives.max(1))).max(1))
+    }
+}
+
 impl Asks for Target {
     fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
-        let Target { at, title, lives: _, mend: _, work, of, task } = self;
+        let Target { at, title, lives: _, by_work: _, fire_life: _, model, mend: _, work, of, task } = self;
         each(NameKind::Point, at);
         title.asks(each);
-        for (kind, name) in [(NameKind::Work, work), (NameKind::Side, of), (NameKind::Objective, task)] {
+        let names = [(NameKind::Prop, model), (NameKind::Work, work), (NameKind::Side, of), (NameKind::Objective, task)];
+        for (kind, name) in names {
             if let Some(name) = name {
                 each(kind, name);
             }
@@ -78,26 +126,78 @@ impl Asks for Target {
     }
 }
 
-/// A stash: it lies hidden at one of its points until a player searches it, and then the whole squad has found it.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct Stash {
+/// What lies hidden at one of its points until a player takes it with the use key; then the whole squad has it, whoever's
+/// game closes. A restart from a checkpoint takes back what was found since it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Find {
     /// Of several points a match draws one, so that in a match there is one.
     pub at: Vec<Name>,
-    /// So long the use key is held to search it.
+    /// So long the use key is held to take it.
     pub seconds: Seconds,
+    pub what: Found,
 }
 
-impl Stash {
+/// What a find is.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Found {
+    /// Searched for; what is in it is opened on the results screen.
+    Stash,
+    /// Read by all, in Tab.
+    Document { page: Text, shows: Named },
+    /// It opens nothing by itself: a rule asks whether the squad has it.
+    Key(Named),
+}
+
+/// A thing that players know by its name.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Named {
+    pub title: Text,
+    /// Of the kind that lies to be found.
+    pub model: Option<Name>,
+    /// The task whose thing it is.
+    pub task: Option<Name>,
+}
+
+impl Find {
     /// Where it lies in a match.
     pub fn place(&self) -> &Name {
         &self.at[0]
     }
+
+    pub fn is_stash(&self) -> bool {
+        matches!(self.what, Found::Stash)
+    }
+
+    /// What players call it; None: a stash, which has no name.
+    pub fn named(&self) -> Option<&Named> {
+        match &self.what {
+            Found::Stash => None,
+            Found::Document { shows: named, .. } | Found::Key(named) => Some(named),
+        }
+    }
 }
 
-impl Asks for Stash {
+impl Asks for Find {
     fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
-        let Stash { at, seconds: _ } = self;
+        let Find { at, seconds: _, what } = self;
         all(NameKind::Point, at, each);
+        match what {
+            Found::Stash => {}
+            Found::Document { page, shows } => {
+                page.asks(each);
+                shows.asks(each);
+            }
+            Found::Key(named) => named.asks(each),
+        }
+    }
+}
+
+impl Asks for Named {
+    fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
+        let Named { title, model, task } = self;
+        title.asks(each);
+        all(NameKind::Prop, model, each);
+        all(NameKind::Objective, task, each);
     }
 }
 
@@ -106,6 +206,35 @@ impl Mission {
     pub fn has_trap_for(&self, side: &Name, feet: Position) -> bool {
         let mut traps = self.traps.values();
         traps.any(|trap| trap.catches(side, feet, &self.map))
+    }
+}
+
+/// Two or three levers, each at a place of its own, that players have to hold at once. A player takes hold of one with the use
+/// key and holds it for a while; one player holds one. Once enough are held they are thrown, for good.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Levers {
+    /// A point for each lever.
+    pub at: Vec<Name>,
+    /// So long the use key is held to take hold of one.
+    pub seconds: Seconds,
+    /// So long it stays held from then on.
+    pub together: Seconds,
+    /// What players read at each.
+    pub title: Text,
+}
+
+impl Levers {
+    /// How many have to be held at once: as many as there are, but never more than the players who stand.
+    pub fn needed(&self, standing: usize) -> usize {
+        self.at.len().min(standing).max(1)
+    }
+}
+
+impl Asks for Levers {
+    fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
+        let Levers { at, seconds: _, together: _, title } = self;
+        all(NameKind::Point, at, each);
+        title.asks(each);
     }
 }
 

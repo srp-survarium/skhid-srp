@@ -1,4 +1,6 @@
-use mission::things::{Carried, Stash};
+use std::collections::BTreeMap;
+
+use mission::things::{Carried, Find, Found};
 use mission::words::ShownHow;
 use mission::{Company, Name, Seconds, Text, Who};
 
@@ -40,7 +42,7 @@ fn a_trap_has_its_places_and_the_sides_that_it_spares() {
     assert_eq!(*told, [name("baker")].into());
 }
 
-/// A thing with lives that work takes is compiled; what fire would do to it is not built.
+/// A thing with lives says what takes them; fire asks for the points that all its lives bear.
 #[test]
 fn a_target_hurt_by_work_has_its_place_its_lives_and_who_mends_it() {
     let targets = |line: &str| {
@@ -61,8 +63,30 @@ fn a_target_hurt_by_work_has_its_place_its_lives_and_who_mends_it() {
         assert_eq!(targets(line).map(|targets| targets.len()), Err(vec![told]), "{line}");
     };
     let relay = "at=\"tree_1\" title=\"The relay\" lives=3";
-    not_built(&format!("{relay} hurt-by=fire"), "target hurt-by=fire");
+    not_built(&format!("{relay} hurt-by=fire"), "a target that fire hurts without life=");
+    not_built(&format!("{relay} hurt-by=both"), "a target that fire hurts without life=");
     not_built("at=\"tree_1 bridge\" title=\"The relay\" lives=3", "a target at several places");
+}
+
+#[test]
+fn a_target_that_fire_hurts_has_the_points_that_its_lives_bear() {
+    let target = |line: &str| {
+        let mut texts = files();
+        let things = format!("format 1\ntarget relay at=\"tree_1\" title=\"The relay\" lives=3 {line}\n");
+        texts.insert("first/things.kdl".to_owned(), things);
+        let stage = "format 1\nstage crossing {\n    on enter=bridge_end {\n        win\n    }\n}\n";
+        texts.insert("first/stages/crossing.kdl".to_owned(), stage.to_owned());
+        let relay = Name::new("relay").unwrap();
+        compiled(&texts, super::targets).map(|mut targets| targets.remove(&relay).unwrap())
+    };
+    let name_of = |line: &str| {
+        let target = target(line).unwrap();
+        (target.by_work, target.fire_life, target.fire_per_life())
+    };
+    assert_eq!(name_of("hurt-by=both life=900"), (true, Some(900), Some(300)));
+    assert_eq!(name_of("hurt-by=fire life=200"), (false, Some(200), Some(66)));
+    assert_eq!(name_of("hurt-by=work"), (true, None, None));
+    assert_eq!(name_of(""), (true, None, None));
 }
 
 /// What the line of one thing is compiled into, in a mission with a task.
@@ -81,7 +105,7 @@ fn carried(line: &str) -> Result<Carried, Vec<String>> {
     ] {
         texts.insert(path.to_owned(), text);
     }
-    let mut things = compiled(&texts, |definitions| super::things(definitions).0)?;
+    let mut things = compiled(&texts, |definitions| super::things(definitions).carried)?;
     let (name, thing) = things.pop_first().unwrap();
     assert_eq!((name.as_str(), things.len()), ("sack", 0));
     Ok(thing)
@@ -135,23 +159,82 @@ fn what_no_carried_thing_has_yet_is_told() {
         assert_eq!(carried(&format!("{line} {value}")), Err(vec![told]));
     }
     let told = "first/things.kdl:2: 'thing' cannot be compiled yet: nothing plays it".to_owned();
-    assert_eq!(carried("thing sack key at=\"bridge\""), Err(vec![told]));
+    assert_eq!(carried("thing sack levers at=\"bridge tree_1\""), Err(vec![told]));
+}
+
+/// The things that are found, of a mission whose one stage has nothing to say of them.
+fn finds(line: &str) -> Result<BTreeMap<Name, Find>, Vec<String>> {
+    let mut texts = files();
+    texts.insert("first/things.kdl".to_owned(), format!("format 1\n{line}\n"));
+    let props = "format 1\nprop pack find model=\"bottle\"\n";
+    texts.insert("shared/props.kdl".to_owned(), props.to_owned());
+    let stage = "format 1\nstage crossing {\n    on enter=bridge_end {\n        win\n    }\n}\n";
+    texts.insert("first/stages/crossing.kdl".to_owned(), stage.to_owned());
+    texts.insert("first/objectives.kdl".to_owned(), crate::story::tests::OBJECTIVES.to_owned());
+    compiled(&texts, |definitions| super::things(definitions).finds)
+}
+
+fn name(word: &str) -> Name {
+    Name::new(word).unwrap()
+}
+
+fn not_yet(form: &str) -> Vec<String> {
+    vec![format!("first/things.kdl:2: '{form}' cannot be compiled yet: nothing plays it")]
 }
 
 #[test]
 fn a_stash_has_its_places_and_the_time_of_its_search_and_nothing_else_yet() {
-    let stashes = |line: &str| {
+    let read = finds("thing sack stash at=\"tree_1 bridge\"").unwrap();
+    let at = ["tree_1", "bridge"].map(name).to_vec();
+    assert_eq!(read[&name("sack")], Find { at, seconds: Seconds(3.0), what: Found::Stash });
+    assert_eq!(finds("thing sack stash at=\"bridge\" seconds=5").unwrap()[&name("sack")].seconds, Seconds(5.0));
+    assert_eq!(finds("thing sack stash at=\"bridge\" copies=2").map(|_| ()), Err(not_yet("thing copies=")));
+}
+
+#[test]
+fn a_document_has_a_name_and_a_page_and_a_key_a_name() {
+    let line = "thing paper document at=\"tree_1\" model=pack title=\"A letter\" shown=hidden task=find {\n    page \"Come at dawn.\"\n}";
+    let read = finds(line).unwrap();
+    let Found::Document { page, shows } = &read[&name("paper")].what else { panic!("{read:?}") };
+    assert_eq!(page.written(), "Come at dawn.");
+    assert_eq!((shows.title.written(), &shows.task), ("A letter", &Some(name("find"))));
+    let read = finds("thing latch key at=\"tree_1\" title=\"A latch key\" seconds=2").unwrap();
+    assert_eq!(read[&name("latch")].seconds, Seconds(2.0));
+    assert!(matches!(&read[&name("latch")].what, Found::Key(named) if named.title.written() == "A latch key"));
+}
+
+#[test]
+fn what_players_could_not_read_or_call_is_refused() {
+    let told = |line: &str| finds(line).map(|_| ()).unwrap_err();
+    let page = "thing paper document at=\"tree_1\" title=\"A letter\"";
+    assert_eq!(told(page), ["first/things.kdl:2: a document is read: it needs a page"]);
+    let no_title = "first/things.kdl:2: a document or a key needs title=, the name that players know it by";
+    assert_eq!(told("thing latch key at=\"tree_1\""), [no_title]);
+    assert_eq!(told(&format!("{page} shown=exact {{\n    page \"Yes.\"\n}}")), not_yet("a document or a key with shown=<not hidden>"));
+    let two = format!("{page} {{\n    page \"One.\"\n    page \"Two.\"\n}}");
+    assert_eq!(told(&two), ["first/things.kdl:4: 'page' cannot be compiled yet: nothing plays it"]);
+}
+
+#[test]
+fn levers_are_two_or_three_places_with_the_time_that_one_stays_held_and_a_title() {
+    let levers = |line: &str| {
         let mut texts = files();
         texts.insert("first/things.kdl".to_owned(), format!("format 1\n{line}\n"));
         let stage = "format 1\nstage crossing {\n    on enter=bridge_end {\n        win\n    }\n}\n";
         texts.insert("first/stages/crossing.kdl".to_owned(), stage.to_owned());
-        compiled(&texts, |definitions| super::things(definitions).1)
+        compiled(&texts, |definitions| super::things(definitions).levers)
     };
     let name = |word| Name::new(word).unwrap();
-    let read = stashes("thing sack stash at=\"tree_1 bridge\"").unwrap();
-    assert_eq!(read[&name("sack")], Stash { at: ["tree_1", "bridge"].map(name).to_vec(), seconds: Seconds(3.0) });
-    assert_eq!(stashes("thing sack stash at=\"bridge\" seconds=5").unwrap()[&name("sack")].seconds, Seconds(5.0));
-    let not_yet = |form: &str| vec![format!("first/things.kdl:2: '{form}' cannot be compiled yet: nothing plays it")];
-    assert_eq!(stashes("thing sack stash at=\"bridge\" copies=2").map(|_| ()), Err(not_yet("thing copies=")));
-    assert_eq!(stashes("thing sack key at=\"bridge\" title=\"A key\"").map(|_| ()), Err(not_yet("thing")));
+    let read = levers("thing power levers at=\"tree_1 bridge\" together=6 title=\"Switch\"").unwrap();
+    let power = &read[&name("power")];
+    assert_eq!(power.at, ["tree_1", "bridge"].map(name).to_vec());
+    assert_eq!((power.seconds, power.together), (Seconds(3.0), Seconds(6.0)));
+    let told = |what: &str| vec![format!("first/things.kdl:2: {what}")];
+    let fault = |line: &str| levers(line).map(|_| ()).unwrap_err();
+    assert_eq!(
+        fault("thing power levers at=\"bridge\" together=6 title=\"Switch\""),
+        told("levers are two or three places, at= names 1")
+    );
+    assert_eq!(fault("thing power levers at=\"tree_1 bridge\" title=\"Switch\""), told("levers need together="));
+    assert_eq!(fault("thing power levers at=\"tree_1 bridge\" together=6"), told("levers need title="));
 }

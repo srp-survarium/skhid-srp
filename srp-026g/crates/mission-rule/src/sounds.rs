@@ -12,18 +12,30 @@ pub enum SoundKind {
     /// A bell that is struck by hand, an alarm.
     #[default]
     Bell,
+    /// A cable that is cut through: a blade on thin metal, and the current's last crackle.
+    CableCut,
 }
 
 impl SoundKind {
     pub(crate) const fn number(self) -> u8 {
         match self {
             SoundKind::Bell => 1,
+            SoundKind::CableCut => 2,
         }
     }
 
     pub(crate) const fn of(number: u8) -> Option<SoundKind> {
         match number {
             1 => Some(SoundKind::Bell),
+            2 => Some(SoundKind::CableCut),
+            _ => None,
+        }
+    }
+
+    /// The sound that a mission's author names so. A bell has no name: it rings where a site's alarm hangs.
+    pub fn named(name: &str) -> Option<SoundKind> {
+        match name {
+            "cable_cut" => Some(SoundKind::CableCut),
             _ => None,
         }
     }
@@ -32,6 +44,8 @@ impl SoundKind {
     pub const fn strokes(self) -> (u32, u32) {
         match self {
             SoundKind::Bell => (750, 8),
+            // The blade, then the crackle as it parts.
+            SoundKind::CableCut => (300, 2),
         }
     }
 }
@@ -78,9 +92,23 @@ impl State {
 }
 
 /// By so much a game may begin a stroke late: a few ticks of a game that hangs, and too little to be heard as late.
-const LATE_MS: u32 = 250;
+pub(crate) const LATE_MS: u32 = 250;
 
 /// Each sound of a mission.
 pub fn sounds() -> impl Iterator<Item = SoundRow> {
     (0..SOUNDS).filter_map(SoundRow::new)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_sound_is_told_by_a_byte_of_its_own_and_an_author_names_all_but_the_bell() {
+        for kind in [SoundKind::Bell, SoundKind::CableCut] {
+            assert_eq!(SoundKind::of(kind.number()), Some(kind));
+        }
+        assert_eq!(SoundKind::named("cable_cut"), Some(SoundKind::CableCut));
+        assert_eq!(SoundKind::named("bell"), None);
+    }
 }

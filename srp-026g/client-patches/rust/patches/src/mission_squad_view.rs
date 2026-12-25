@@ -272,7 +272,7 @@ mod tests {
     fn helped(fallen: Place, by: Place) -> State {
         let tables = tables();
         let mut rule = State::EMPTY;
-        let man = Alive { hit_dead: false, feet: [0.0; 3], uses: None, medkit: true };
+        let man = Alive { hit_dead: false, feet: [0.0; 3], ahead: [0.0, 1.0], uses: None, room: true, medkit: true };
         let mut members = [Member::Absent; PLACES as usize];
         members[usize::from(fallen.get())] = Member::Alive(Alive { hit_dead: true, ..man });
         members[usize::from(by.get())] = Member::Alive(Alive { uses: Some(fallen), ..man });

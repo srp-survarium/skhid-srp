@@ -2,7 +2,7 @@ use match_place::{PLACES, Place};
 
 use crate::squad::{Help, Stance};
 use crate::tables::{Character, Point, Tables};
-use crate::{Blow, CharacterRow, Comes, Command, Entry, Fault, Health, Layout, Life, Moved, PointRow, SoundRow, State, Stepped, ThingTo, TrapRow};
+use crate::{Blow, CalmPace, CharacterRow, Comes, Command, Entry, Fault, Health, Layout, Life, Moved, PointRow, SoundRow, State, Stepped, ThingTo, TrapRow};
 use crate::{Verdict, View};
 
 fn place(n: u8) -> Place {
@@ -47,7 +47,7 @@ fn under_way() -> State {
     for command in [
         spawn(5),
         spawn(6),
-        Command::Calm { place: place(6), calm: true },
+        Command::Calm { place: place(6), calm: Some(CalmPace::Walk) },
         Command::LayTrap(TrapRow::new(2).unwrap()),
         Command::BeginSound(SoundRow::new(1).unwrap()),
         Command::Thing(Moved { to: ThingTo::Point(row(4)), turn: true }),
@@ -73,12 +73,13 @@ fn a_restart_is_the_matchs_first_state_but_for_the_players_row_the_lanes_and_who
     // a command of another lane that is not whole yet is dropped with the rest
     state.step(&tables(), 100, place(3), spawn(9).values().next().unwrap());
     let done = [state.commands_done(place(0)), state.commands_done(place(1))];
-    let held = state.held;
+    let (held, worn) = (state.held, state.worn);
     assert!(held.is_some());
 
     assert!(matches!(send(&mut state, 1, restart(1, 5)), Stepped::Done(_)));
 
-    let mut first = State { restarts: 1, players_from: row(5), held, ..State::EMPTY };
+    // A man of the mission stays in his body until its next entry.
+    let mut first = State { restarts: 1, players_from: row(5), held, worn, ..State::EMPTY };
     first.lanes[0].done = done[0];
     first.lanes[1].done = done[1] + 1;
     assert_eq!(state, first);
@@ -118,12 +119,12 @@ fn a_checkpoint_stands_whoever_of_the_players_lies() {
     let mut state = State::EMPTY;
     state.squad.stances[0] = Stance::Down { since: 40, help: None };
     state.squad.stances[1] = Stance::Dying;
-    state.squad.stances[2] = Stance::Rising { since: 50 };
+    state.squad.stances[2] = Stance::Rising { since: 50, by: None };
     state.squad.got_up[0] = 2;
     assert!(state.lies(place(0)) && state.lies(place(1)) && !state.lies(place(2)));
     send(&mut state, 0, Command::PlayersFrom(row(4)));
     assert_eq!(state.players_from(), row(4));
-    assert_eq!(state.squad.stances[..3], [Stance::Stands, Stance::Stands, Stance::Rising { since: 50 }]);
+    assert_eq!(state.squad.stances[..3], [Stance::Stands, Stance::Stands, Stance::Rising { since: 50, by: None }]);
     assert_eq!(state.squad.got_up[0], 0);
 }
 

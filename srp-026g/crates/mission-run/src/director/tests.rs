@@ -57,6 +57,8 @@ impl Fight {
             dead_men: self.dead_men.clone(),
             men: self.men.clone(),
             under_fire: self.under_fire.clone(),
+            threatened: Default::default(),
+            threatened_men: Default::default(),
             characters: BTreeMap::new(),
             friends: BTreeMap::new(),
             groups_call: Vec::new(),

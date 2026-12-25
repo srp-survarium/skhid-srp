@@ -1,7 +1,8 @@
 //! When and where a mission's people come into the match, and what became of each.
 //!
-//! Each man has a body from his entry to his death. If the match has none for him he waits for a dead man's ([`super::lending`]). The men
-//! are told by their places in the mission's list ([`mission::cast::Cast::men`]).
+//! Each man has a body from his entry to his death. If the match has none for him he waits for a dead man's, or for the body of one
+//! who is far from every player ([`super::lending`], [`super::far`]). Who gave his body up is away until a player is near him again
+//! or the story needs him. The men are told by their places in the mission's list ([`mission::cast::Cast::men`]).
 
 use std::collections::BTreeSet;
 use std::slice;
@@ -68,8 +69,10 @@ pub struct Bodies(Vec<Member>);
 #[derive(Clone, Debug, PartialEq)]
 struct Member {
     state: State,
-    /// He is one of the living before the match has had him.
+    /// He is one of the living whether the match has him or not.
     is_from_the_start: bool,
+    /// He has given up his body before, and comes back to where he was.
+    returns: bool,
     /// The story cannot do without him: the cast says so, or the story has brought him.
     is_needed: bool,
     /// The points of the map at which he would come in on a trap.
@@ -89,6 +92,8 @@ enum State {
     Out(Out),
     /// He stands at this point when the match begins.
     First { at: Name },
+    /// He had a body at the checkpoint and comes back at this point once he has one, seen or not.
+    Returns { at: Name },
     /// He comes at this point when the man before him has gone on by `gap` metres from where he came in.
     Behind { man: usize, stop: Name, gap: f64 },
     /// The story has sent him in a wave, which comes at the time `due`; None: the director has not let it come yet.
@@ -103,6 +108,8 @@ enum State {
     NeverCame,
     /// The story has sent him out, and he has no body.
     Gone,
+    /// He lives and has given up his body: no player is near the point at which he was.
+    Away { at: Name },
 }
 
 /// How the men of a wave come in.
@@ -125,6 +132,8 @@ enum Search {
     Entries { until: StoryTime },
     /// At any point of the map, however long it lasts.
     AnyPoint,
+    /// At any entry of the map, however long it lasts: he was there before, and comes back to where he was.
+    Back,
 }
 
 /// In milliseconds. A man who looks for an entry unseen for so long and finds none does not come; one whom the story
@@ -137,6 +146,7 @@ impl Bodies {
         let members = men.map(|(man, begins)| Member {
             is_from_the_start: !matches!(begins, Begins::Out(Out::Awaited | Out::NoPlace)),
             is_needed: man.character.is_some_and(|own| own.needed.is_some()),
+            returns: false,
             trapped: trapped(mission, &mission.cast.groups[man.group].side),
             goes_to: None,
             is_dismissed: false,
@@ -152,6 +162,12 @@ impl Bodies {
             },
         });
         Bodies(members.collect())
+    }
+
+    /// The men as a restart puts them back: the bodies are all gone by then, and whoever had one, or was to stand
+    /// there when the match began, comes back where he came in. No tick of the match stays in it.
+    pub fn as_kept(&self) -> Bodies {
+        Bodies(self.0.iter().map(Member::as_kept).collect())
     }
 
     /// Who has no body and does not wait for one, and why.
@@ -231,7 +247,8 @@ impl Bodies {
     /// in comes all the same.
     pub fn call_off(&mut self, man: usize) {
         let member = &mut self.0[man];
-        if matches!(member.state, State::Sent { .. } | State::Looks { .. }) {
+        let is_to_come = matches!(member.state, State::Sent { .. } | State::Looks { .. });
+        if is_to_come && !member.returns {
             member.state = State::NeverCame;
         }
     }
@@ -266,12 +283,12 @@ impl Bodies {
     }
 
     /// Takes what a world shows. Gives the men whose lives are over by it: whoever was let in and is not in the match, who
-    /// comes again, and whoever has died.
+    /// comes again, and whoever has died. A man of whom the news says nothing stays as he was.
     pub fn hear(&mut self, news: &News) -> Vec<usize> {
-        let members = self.0.iter_mut().enumerate();
-        let over = members.filter_map(|(man, member)| {
+        let members = self.0.iter_mut().zip(&news.men).enumerate();
+        let over = members.filter_map(|(man, (member, &stands))| {
             let had_body = member.has_body();
-            member.hears(man, news.men[man], news);
+            member.hears(man, stands, news);
             (had_body && !member.has_body()).then_some(man)
         });
         over.collect()
@@ -299,6 +316,53 @@ impl Bodies {
         self.0[man].state = State::Gone;
     }
 
+    /// The match has taken his body from him while he lives, who stood by this point.
+    pub fn gives_up(&mut self, man: usize, at: Name) {
+        let member = &mut self.0[man];
+        member.is_from_the_start = true;
+        member.returns = true;
+        member.body_by = None;
+        member.state = State::Away { at };
+    }
+
+    /// Whether he has given up his body and nobody has called for it since.
+    pub fn is_away(&self, man: usize) -> bool {
+        matches!(self.0[man].state, State::Away { .. })
+    }
+
+    /// Whether the games have him in the match.
+    pub fn is_in(&self, man: usize) -> bool {
+        matches!(self.0[man].state, State::In { .. })
+    }
+
+    /// Who has given up his body and has no new one yet, with the point by which he was.
+    pub fn away(&self) -> impl Iterator<Item = (usize, &Name)> {
+        let members = self.0.iter().enumerate();
+        members.filter_map(|(man, member)| match &member.state {
+            State::Away { at } => Some((man, at)),
+            State::Looks { at, search: Search::Back } => at.first().map(|at| (man, at)),
+            _ => None,
+        })
+    }
+
+    /// Whether he is `wanted` back at this time: who is away looks for an entry, and who looks for one and is wanted no more
+    /// stays away.
+    pub fn wakes(&mut self, man: usize, is_wanted: bool, time: StoryTime) {
+        let member = &mut self.0[man];
+        match &member.state {
+            State::Away { at } if is_wanted => {
+                log::info!("The mission's man {man} is wanted back at {time}: he waits for an entry");
+                member.state = State::Looks { at: vec![at.clone()], search: Search::Back };
+            }
+            State::Looks { at, search: Search::Back } if !is_wanted => {
+                if let Some(at) = at.first() {
+                    member.state = State::Away { at: at.clone() };
+                }
+            }
+            _ => {}
+        }
+    }
+
     /// Where he came into the match, or its games were told to let him in. None: he has no body.
     pub fn entry_of(&self, man: usize) -> Option<&Name> {
         match &self.0[man].state {
@@ -308,9 +372,11 @@ impl Bodies {
             | State::Behind { .. }
             | State::Sent { .. }
             | State::Looks { .. }
+            | State::Returns { .. }
             | State::Dead
             | State::NeverCame
-            | State::Gone => None,
+            | State::Gone
+            | State::Away { .. } => None,
         }
     }
 
@@ -320,9 +386,10 @@ impl Bodies {
     }
 
     /// Who stands somewhere when the match begins: they come in at once, for no player is about yet.
-    pub fn first(&mut self, enters: u32) -> Vec<Entry> {
+    pub fn first(&mut self, has_place: &dyn Fn(usize) -> bool, enters: u32) -> Vec<Entry> {
         self.let_in(enters, |bodies, man| match &bodies.0[man].state {
             State::First { at } => Some(at.clone()),
+            State::Returns { at } => Some(at.clone()).filter(|_| has_place(man)),
             _ => None,
         })
     }
@@ -333,10 +400,13 @@ impl Bodies {
         self.let_in(enters, |bodies, man| bodies.comes_in(man, field).filter(|_| has_place(man)))
     }
 
-    /// Those who are wanted in the match now.
+    /// Those who are wanted in the match now, whoever comes back to it first.
     pub fn wanted(&self) -> impl Iterator<Item = usize> {
-        let members = self.0.iter().enumerate();
-        members.filter(|(_, member)| matches!(member.state, State::Looks { .. })).map(|(man, _)| man)
+        let in_state = |is: fn(&State) -> bool| {
+            let members = self.0.iter().enumerate();
+            members.filter(move |(_, member)| is(&member.state)).map(|(man, _)| man)
+        };
+        in_state(|state| matches!(state, State::Returns { .. })).chain(in_state(|state| matches!(state, State::Looks { .. })))
     }
 
     /// One after the other: nobody comes in where a man of the same round does.
@@ -373,7 +443,7 @@ impl Bodies {
 
     /// Whether somebody waits to come in.
     pub fn is_anybody_waiting(&self) -> bool {
-        let is_waiting = |state: &State| matches!(state, State::Behind { .. } | State::Looks { .. });
+        let is_waiting = |state: &State| matches!(state, State::Behind { .. } | State::Looks { .. } | State::Returns { .. });
         self.0.iter().any(|member| is_waiting(&member.state))
     }
 
@@ -388,7 +458,7 @@ impl Bodies {
         for member in &mut self.0 {
             let waits = matches!(
                 member.state,
-                State::Behind { .. } | State::Sent { .. } | State::Looks { .. }
+                State::Behind { .. } | State::Sent { .. } | State::Looks { .. } | State::Returns { .. }
             );
             if waits {
                 member.state = State::NeverCame;
@@ -415,11 +485,12 @@ impl Bodies {
             | State::First { .. }
             | State::Behind { .. }
             | State::Sent { .. }
-            | State::Looks { .. } => false,
+            | State::Looks { .. }
+            | State::Returns { .. } => false,
             State::Told { at, .. } | State::In { at, .. } => {
                 away(field, man, at).is_some_and(|gone| gone >= gap)
             }
-            State::Dead | State::NeverCame | State::Gone => true,
+            State::Dead | State::NeverCame | State::Gone | State::Away { .. } => true,
         }
     }
 
@@ -442,7 +513,7 @@ impl Member {
             State::Gone => Presence::Dismissed,
             _ if self.is_dismissed => Presence::Dismissed,
             State::NeverCame => Presence::NeverCame,
-            State::In { .. } => Presence::Alive,
+            State::In { .. } | State::Returns { .. } | State::Away { .. } => Presence::Alive,
             _ if self.is_from_the_start => Presence::Alive,
             State::Out(_) => Presence::Awaited,
             State::First { .. }
@@ -450,6 +521,35 @@ impl Member {
             | State::Sent { .. }
             | State::Looks { .. }
             | State::Told { .. } => Presence::Coming,
+        }
+    }
+
+    /// [`Bodies::as_kept`]. Every field is named: a new one has to be decided here.
+    fn as_kept(&self) -> Member {
+        let Member { state, is_from_the_start, is_needed, returns, trapped, goes_to, is_dismissed, body_by } = self;
+        let state = match state {
+            State::First { at } | State::Told { at, .. } | State::In { at, .. } if !is_dismissed => State::Returns { at: at.clone() },
+            State::Told { .. } | State::In { .. } => State::Gone,
+            State::Out(_)
+            | State::First { .. }
+            | State::Returns { .. }
+            | State::Behind { .. }
+            | State::Sent { .. }
+            | State::Looks { .. }
+            | State::Dead
+            | State::NeverCame
+            | State::Gone
+            | State::Away { .. } => state.clone(),
+        };
+        Member {
+            state,
+            is_from_the_start: *is_from_the_start,
+            is_needed: *is_needed,
+            returns: *returns,
+            trapped: trapped.clone(),
+            goes_to: goes_to.clone(),
+            is_dismissed: *is_dismissed,
+            body_by: *body_by,
         }
     }
 
@@ -469,7 +569,11 @@ impl Member {
             }
             State::Told { at, time } if is_settled(*time) => {
                 log::warn!("The mission's man {man} was to enter at {time} ms and did not: he comes again");
-                self.state = if self.is_dismissed { State::Gone } else { State::looks(vec![at.clone()], news.story) };
+                self.state = match () {
+                    () if self.is_dismissed => State::Gone,
+                    () if self.returns => State::Looks { at: vec![at.clone()], search: Search::Back },
+                    () => State::looks(vec![at.clone()], news.story),
+                };
             }
             State::Looks {
                 at,
@@ -517,13 +621,14 @@ impl Search {
             Search::AsNamed { wait, .. } => Search::AsNamed { until: now.saturating_add(wait), wait },
             Search::Entries { .. } => Search::Entries { until: now.saturating_add(LOOKS_FOR_AN_ENTRY) },
             Search::AnyPoint => Search::AnyPoint,
+            Search::Back => Search::Back,
         }
     }
 
     fn ways(self) -> Ways {
         match self {
             Search::AsNamed { .. } => Ways::AsNamed,
-            Search::Entries { .. } => Ways::Entries,
+            Search::Entries { .. } | Search::Back => Ways::Entries,
             Search::AnyPoint => Ways::AnyPoint,
         }
     }
@@ -622,7 +727,7 @@ mod tests {
             }
             let mission = drawn(mission);
             let mut bodies = Bodies::begin(&mission, &posts_at_start(&mission));
-            let first = told(bodies.first(500));
+            let first = told(bodies.first(&|_| true, 500));
             assert_eq!(first, [at(1, "bridge"), at(4, "bridge")]);
             let mut play = Play {
                 now: 1_000,
@@ -696,7 +801,7 @@ mod tests {
     fn a_pair_stands_at_the_stop_when_the_match_starts() {
         let mission = drawn(kept_mission());
         let mut bodies = Bodies::begin(&mission, &posts_at_start(&mission));
-        assert_eq!(told(bodies.first(500)), [at(1, "bridge"), at(2, "bridge"), at(3, "bridge")]);
+        assert_eq!(told(bodies.first(&|_| true, 500)), [at(1, "bridge"), at(2, "bridge"), at(3, "bridge")]);
         assert!(!bodies.is_anybody_waiting());
     }
 
@@ -712,6 +817,21 @@ mod tests {
         play.show(2, 4.5, "bridge");
         assert_eq!(play.round(), [at(3, "bridge")]);
         assert!(!play.bodies.is_anybody_waiting());
+    }
+
+    #[test]
+    fn whoever_had_a_body_comes_back_to_it_first_and_the_dead_stay_dead() {
+        let mut play = Play::begin();
+        play.show(1, 4.5, "bridge");
+        play.kill(4);
+        let living: Vec<usize> = (0..play.men.len()).filter(|&man| play.bodies.has_body(man)).collect();
+        let mut kept = play.bodies.as_kept();
+        assert_eq!(kept.presence(4), Presence::Dead);
+        assert_eq!(kept.wanted().take(living.len()).collect::<Vec<_>>(), living);
+        assert!(living.iter().all(|&man| !kept.has_body(man) && kept.presence(man) == Presence::Alive));
+        assert_eq!(told(kept.first(&|_| false, 9_000)), NOBODY, "no body for him yet");
+        let back: Vec<usize> = kept.first(&|_| true, 9_000).into_iter().map(|entry| entry.man).collect();
+        assert_eq!(back, living);
     }
 
     /// A player sees the bridge, where the story wants the baker. Of the two entries the log is nearer to it, and has a trap.
@@ -865,6 +985,43 @@ mod tests {
         assert!(came.contains(&0), "{came:?}");
     }
 
+    #[test]
+    fn who_gave_up_his_body_lives_on_and_comes_back_only_when_he_is_wanted() {
+        let mut play = Play::begin();
+        play.round();
+        play.show(1, 0.0, "bridge");
+        play.hear(SETTLES_AFTER);
+        play.bodies.gives_up(1, name("log"));
+        play.men[1] = Stands::Nowhere;
+        play.hear(SETTLES_AFTER);
+        assert_eq!(play.bodies.presence(1), Presence::Alive);
+        assert!(!play.bodies.wanted().any(|man| man == 1));
+        assert!(play.round().iter().all(|&(man, _)| man != 1));
+        play.bodies.wakes(1, true, StoryTime(play.now));
+        assert!(play.bodies.wanted().any(|man| man == 1));
+        play.bodies.wakes(1, false, StoryTime(play.now));
+        assert!(play.bodies.is_away(1) && !play.bodies.wanted().any(|man| man == 1));
+    }
+
+    #[test]
+    fn who_comes_back_finds_an_entry_however_long_it_takes() {
+        let mut play = Play::begin();
+        play.round();
+        play.show(1, 0.0, "bridge");
+        play.hear(SETTLES_AFTER);
+        play.bodies.gives_up(1, name("log"));
+        play.men[1] = Stands::Nowhere;
+        play.bodies.wakes(1, true, StoryTime(play.now));
+        play.bodies.call_off(1);
+        play.seen = vec!["bridge", "log"];
+        play.hear(3 * LOOKS_FOR_AN_ENTRY);
+        assert!(play.round().iter().all(|&(man, _)| man != 1), "in sight");
+        assert_eq!(play.bodies.presence(1), Presence::Alive);
+        play.seen.clear();
+        play.hear(SETTLES_AFTER);
+        assert!(play.round().contains(&at(1, "log")));
+    }
+
     /// The second man of the patrol waits for the first one, and the baker for the story.
     #[test]
     fn whoever_waits_never_comes_once_nobody_can_be_let_in_any_more() {
@@ -922,11 +1079,12 @@ mod tests {
         assert_eq!(play.round(), [at(0, "log")]);
     }
 
-    /// While the match has no body for him the time goes on without him. Once it has one he looks for an entry as if his wave had just come.
+    /// While the match has no body for him, and his wave still waits for one, the time goes on without him. Once it has one
+    /// he looks for an entry as if his wave had just come.
     #[test]
     fn a_man_who_waited_long_for_a_body_still_comes_by_the_entries_of_his_wave() {
         let mut play = Play::with_entries(&["log", "room"]);
-        play.bodies.send(0, &Wave { from: vec![name("log")], entry_wait: 20_000, body_wait: 30_000 }, Some(StoryTime(play.now)));
+        play.bodies.send(0, &Wave { from: vec![name("log")], entry_wait: 20_000, body_wait: 300_000 }, Some(StoryTime(play.now)));
         play.bodies.waves_come(StoryTime(play.now));
         play.seen = vec!["log"];
         for _ in 0..200 {

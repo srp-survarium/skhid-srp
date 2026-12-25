@@ -98,7 +98,7 @@ fn a_shot_that_the_match_has_not_or_about_other_men_is_refused() {
 
 /// A player who is hit dead beside a mate, both with medkits, from the time 1000 on.
 fn fallen() -> (State, [Member; PLACES as usize]) {
-    let man = Alive { hit_dead: false, feet: [0.0; 3], uses: None, medkit: true };
+    let man = Alive { hit_dead: false, feet: [0.0; 3], ahead: [0.0, 1.0], uses: None, room: true, medkit: true };
     let mut members = [Member::Absent; PLACES as usize];
     members[PLAYER] = Member::Alive(Alive { hit_dead: true, ..man });
     members[MATE] = Member::Alive(man);

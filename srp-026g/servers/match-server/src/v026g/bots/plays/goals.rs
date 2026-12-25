@@ -76,6 +76,12 @@ fn keeps_apart(kind: PlayKind, go: &Go) -> bool {
     }
 }
 
+/// Whether a play that [`keeps_apart`] gives way to a human mate too. A friend who goes with the players does not: they come up
+/// to him to talk to him or to tell him to wait, and he would step from under their eyes.
+fn gives_way_to_humans(kind: PlayKind) -> bool {
+    kind != PlayKind::Follow
+}
+
 /// What a bot remembers of giving way: since when a claim of a lower place
 /// has lain on its point, and the point it gave way to (with the point it
 /// gave up and until when it is kept at least).
@@ -142,15 +148,16 @@ pub(crate) fn keep_apart(cx: &Ctx, apart: &mut Apart, kind: PlayKind, intent: In
         return (intent, point);
     }
     // The claim of a lower place on a spot, or a human mate's feet there (a
-    // bot always gives way to a human, whatever the places).
+    // bot gives way to a human whatever the places, [`gives_way_to_humans`]).
     let lying_on = |spot: Vec3| {
         cx.team
             .claims_of_others(cx.me.place, cx.now)
             .any(|c| yields_to(cx.me.place, c.who) && c.at.distance_xz(spot) < APART_M)
-            || cx
-                .view
-                .spared_by(cx.me.side)
-                .any(|p| p.place != cx.me.place && !p.bot && p.feet.distance_xz(spot) < APART_M)
+            || gives_way_to_humans(kind)
+                && cx
+                    .view
+                    .spared_by(cx.me.side)
+                    .any(|p| p.place != cx.me.place && !p.bot && p.feet.distance_xz(spot) < APART_M)
     };
     if let Some(held) = apart.held {
         if cx.now < held.until || lying_on(held.gave_up) {
@@ -1159,6 +1166,32 @@ mod tests {
             s.view.clock = now + k * YIELD_PROOF_MS;
             let (intent, _) = keep_apart(&s.cx(2), &mut apart, PlayKind::CoverHuman, to_him);
             assert_eq!(intent.go, to_him.go);
+        }
+    }
+
+    /// A friend who goes with the players stands on: a player has come to talk to him. Off another bot's claim he steps as ever.
+    #[test]
+    fn a_friend_who_stands_is_moved_by_a_bot_and_not_by_a_human_mate() {
+        let spot = Vec3::new(30.0, 0.0, 30.0);
+        for (mate_is_human, moves) in [(true, false), (false, true)] {
+            let mut s = Scenario::field(Mode::Teams(TeamMode::Batteries));
+            s.bot(2, 0, spot);
+            if mate_is_human {
+                s.human(1, 0, Vec3::new(30.4, 0.0, 30.0));
+            } else {
+                s.bot(1, 0, Vec3::new(30.4, 0.0, 30.0));
+            }
+            let mut apart = Apart::default();
+            let now = s.view.clock;
+            let moved = (0..3).any(|k| {
+                s.view.clock = now + k * YIELD_PROOF_MS;
+                // Only a bot claims its spot.
+                if !mate_is_human {
+                    s.team.claim(1, Vec3::new(30.4, 0.0, 30.0), s.view.clock);
+                }
+                keep_apart(&s.cx(2), &mut apart, PlayKind::Follow, Intent::stay()).0.go != Go::Stay
+            });
+            assert_eq!(moved, moves, "a human: {mate_is_human}");
         }
     }
 

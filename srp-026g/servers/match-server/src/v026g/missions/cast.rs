@@ -6,7 +6,7 @@ use std::slice;
 
 use mission::cast::{Man, Patrol, Routine, Start};
 use mission::map::{Leg, Map, Point, Post, PostPlace, Site};
-use mission::words::Formation;
+use mission::words::{Formation, Gun};
 use mission::{Arrival, Drawn, Mission, Name, drawn_route};
 
 use super::entries::APART;
@@ -113,6 +113,11 @@ fn is_there((_, man): &&Numbered) -> bool {
 /// The point at which the man's own line has him. None: he has none.
 pub fn starts_at<'a>(man: &Man<'a>) -> Option<&'a Name> {
     own_start(man).map(|start| &start.at)
+}
+
+/// Whether no gun is seen on him: then he takes no part in a fight or a search, and is protected.
+pub fn hides_gun(man: &Man) -> bool {
+    own_start(man).is_some_and(|start| start.gun == Some(Gun::Hidden))
 }
 
 fn own_start<'a>(man: &Man<'a>) -> Option<&'a Start> {
@@ -367,6 +372,7 @@ pub(super) mod tests {
             panic!("the weaver is not the last of them");
         };
         weaver.starts = Some(Start {
+            gun: None,
             at: name("log"),
             has_body: true,
         });

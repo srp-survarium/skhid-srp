@@ -26,14 +26,14 @@ pub enum UseSlip {
     NoPin { point: Name },
     /// It asks for something that nobody finds and keeps.
     NotFound { thing: Name },
-    /// What it asks for has no words to call it by.
-    NoTitle { thing: Name },
     /// A remark says this. It listens to the use that a rule offers, and offers none itself.
     AtRemark(&'static str),
     /// A rule on a crate says this. The use key there is the game's, and the rule only watches it.
     AtCrate(&'static str),
-    /// A stash is searched by its own prompt, and a rule waits for what comes of it.
-    AtStash { thing: Name },
+    /// What is found is taken by its own prompt, and a rule waits for what comes of it.
+    AtFind { thing: Name },
+    /// The use key at a lever takes hold of it, and no rule can ask for it there.
+    AtLever { point: Name },
 }
 
 pub(super) fn faults(sources: &Sources) -> Vec<FileFault> {
@@ -43,7 +43,8 @@ pub(super) fn faults(sources: &Sources) -> Vec<FileFault> {
         for event in uses(&lines, "on") {
             let slips = match spot(sources, file, event) {
                 Spot::Crate(_) => at_crate(event),
-                Spot::Thing(thing) if is_stash(sources, &thing) => vec![UseSlip::AtStash { thing }],
+                Spot::Thing(thing) if is_found(sources, &thing) => vec![UseSlip::AtFind { thing }],
+                Spot::Point(point) if has_a_lever(sources, &point) => vec![UseSlip::AtLever { point }],
                 spot => [
                     no_prompt(sources, &spot, event),
                     no_pin(sources, file, event),
@@ -83,8 +84,9 @@ fn spot(sources: &Sources, file: &File, event: Given) -> Spot {
     spot.unwrap_or_else(|why| panic!("a name that was looked up: {why}"))
 }
 
-fn is_stash(sources: &Sources, thing: &Name) -> bool {
-    sources.thing(thing).one::<ThingKind>("kind") == ThingKind::Stash
+fn is_found(sources: &Sources, thing: &Name) -> bool {
+    let kind = sources.thing(thing).one::<ThingKind>("kind");
+    matches!(kind, ThingKind::Stash | ThingKind::Document | ThingKind::Key)
 }
 
 /// The use key at a crate is the game's resupply: it takes no words and no hold of the mission's.
@@ -136,17 +138,15 @@ fn no_pin(sources: &Sources, file: &File, event: Given) -> Option<UseSlip> {
     (!has_pin).then_some(UseSlip::NoPin { point })
 }
 
+fn has_a_lever(sources: &Sources, point: &Name) -> bool {
+    sources.things_of(ThingKind::Levers).iter().any(|(_, line)| line.one::<Vec<Name>>("at").contains(point))
+}
+
 fn of_what_it_needs(sources: &Sources, event: Given) -> Option<UseSlip> {
     let thing: Name = event.at_most_one("needs")?;
     let line = sources.thing(&thing);
-    match line.one("kind") {
-        ThingKind::Carried | ThingKind::Stash | ThingKind::Levers => {
-            Some(UseSlip::NotFound { thing })
-        }
-        ThingKind::Document | ThingKind::Key => {
-            (!line.has("title")).then_some(UseSlip::NoTitle { thing })
-        }
-    }
+    let is_kept = matches!(line.one("kind"), ThingKind::Document | ThingKind::Key);
+    (!is_kept).then_some(UseSlip::NotFound { thing })
 }
 
 impl fmt::Display for UseSlip {
@@ -168,17 +168,17 @@ impl fmt::Display for UseSlip {
                 f,
                 "needs=: '{thing}' is neither a key nor a document, so nobody finds it and has it from then on"
             ),
-            UseSlip::NoTitle { thing } => write!(
-                f,
-                "needs=: '{thing}' has no title=, and players without it read \"Needs: \" and its title"
-            ),
             UseSlip::AtRemark(key) => write!(
                 f,
                 "{key}= at a remark: it only listens, and the rule that offers the use says it"
             ),
-            UseSlip::AtStash { thing } => write!(
+            UseSlip::AtFind { thing } => write!(
                 f,
-                "use={thing}: a stash is searched by its own prompt; a rule waits for it with on found={thing}"
+                "use={thing}: it is taken by its own prompt; a rule waits for it with on found={thing}"
+            ),
+            UseSlip::AtLever { point } => write!(
+                f,
+                "use={point}: a lever stands there, and the use key takes hold of it; a rule waits for the levers with on thrown="
             ),
             UseSlip::AtCrate(key) => write!(
                 f,

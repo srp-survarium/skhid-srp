@@ -4485,10 +4485,24 @@ st_srp_hud_language	cs
 st_srp_hud_mate_down	nemůže vstát!
 st_srp_hud_mates_down	%1$s a %2$s nemohou vstát!
 st_srp_hud_metres	m
+st_srp_hud_mission_found	Nalezeno: %1$s
+st_srp_hud_mission_search_papers	Prohlédnout papíry
 st_srp_hud_mute_hide	Skrýt chat
 st_srp_hud_mute_mask	Zobrazit chat jako <muted>
 st_srp_hud_mute_not_sent	Neodesláno
 st_srp_hud_muted	Chat ztlumen
+st_srp_hud_note	Zápisek
+st_srp_hud_note_close	zavřít
+st_srp_hud_note_found	Nalezen zápisek
+st_srp_hud_note_have	Máte
+st_srp_hud_note_hold_tab	Podržte Tab a přečtěte si ho
+st_srp_hud_note_page	Strana
+st_srp_hud_note_task	Úkol
+st_srp_hud_own_fire_mate	%1$s padl palbou hráče %2$s.
+st_srp_hud_own_fire_out	%2$s vypadává z mise, protože podruhé střílel do vlastních.
+st_srp_hud_own_fire_you	Vaše palba zabila: %1$s. Poprvé se to bere jako nehoda. Uděláte-li to znovu úmyslně, vypadáte z mise bez odměny.
+st_srp_hud_own_thing_mate	Zničeno palbou hráče %2$s: %1$s.
+st_srp_hud_own_thing_you	Vaše palba zničila: %1$s. Poprvé se to bere jako nehoda. Uděláte-li to znovu úmyslně, vypadáte z mise bez odměny.
 st_srp_hud_perf_cpu	CPU: vykreslování %1$s%, hra %2$s%
 st_srp_hud_perf_frame	%1$s FPS, %2$s ms, nejhorší snímek %3$s ms
 st_srp_hud_perf_gpu	Čekání: GPU %1$s%, Present %2$s%
@@ -4507,6 +4521,9 @@ st_srp_hud_perf_worst	Nejhorší za %3$s s: %1$s FPS, snímek %2$s ms
 st_srp_hud_radio	Vysílačka
 st_srp_hud_renaissance_faction	Armáda znovuzrození
 st_srp_hud_scavengers_faction	Mrchožrouti
+st_srp_hud_scene_skip	Přeskočit: podrž %1$s
+st_srp_hud_scene_skip_vote	Přeskočit: %1$s z %2$s.  Podrž %3$s
+st_srp_hud_scene_skipped	Přeskočit: %1$s z %2$s
 st_srp_hud_seconds	s
 st_srp_hud_stash_found	Nalezená skrýš: %1$s z %2$s
 st_srp_hud_stash_search	Prohledat skrýš

@@ -52,9 +52,13 @@ pub struct Sight<'a> {
     pub characters: BTreeMap<Name, Position>,
     /// Those of the story's characters who go with the players.
     pub friends: BTreeMap<Name, Friend>,
+    /// Those of the story's characters who are themselves among the bodies that a fight threatens ([`Sight::threatened`]).
+    pub threatened_men: BTreeSet<Name>,
     /// What men have just called out for their groups: that one saw a player, misses a mate or found one dead. One for
     /// each man who called.
     pub groups_call: Vec<Happening>,
+    /// The places of the match whose bodies a foe sees now, or by whom a shot has just fallen.
+    pub threatened: BTreeSet<usize>,
     pub things: Things,
     /// Whether nothing of the map stands between two places.
     pub is_clear: &'a dyn Fn(Position, Position) -> bool,
@@ -125,6 +129,8 @@ struct Hold {
 pub struct Seen {
     pub happened: Vec<Happened>,
     pub told: Vec<ToldAFriend>,
+    /// The player who has just taken a thing with the use key, by the thing; of two at once the one at the earlier place.
+    pub takers: BTreeMap<Name, usize>,
     /// What players have done with a carried thing. The story hears of it as the world shows it changing hands.
     pub handled: Vec<Handled>,
     /// What has become of players, each with his place in the match; the story hears the same without the places.
@@ -177,7 +183,6 @@ impl Watch {
     pub fn look(&mut self, sight: &Sight, run: &Run, world: &dyn World) -> Seen {
         let map = &run.mission().map;
         let uses = run.uses(sight.at, world);
-        let friends = friends(sight, &uses);
         let mut seen = Seen::default();
         let happened = &mut seen.happened;
         seen.fates = self.fates(sight).collect();
@@ -203,6 +208,7 @@ impl Watch {
                 what: Happening::Enter(area),
             }));
             let his_uses = open_to(&uses, *place, sight);
+            let friends = friends(sight, &his_uses);
             let looks_at = player.looks_at(spots(&his_uses, &friends), sight, run.mission());
             mending.retain(|spot, holder| holder != place || looks_at == Some(spot));
             let looks_at = looks_at.filter(|spot| mending.get(*spot).is_none_or(|holder| holder == place));
@@ -212,8 +218,18 @@ impl Watch {
             }
             for (at, one) in used {
                 let what = match one.does {
-                    Does::Fires(_) => Happening::Use { spot: one.spot.clone(), hold: one.hold },
+                    Does::Fires(_) => {
+                        if let Spot::Thing(thing) = &one.spot {
+                            seen.takers.entry(thing.clone()).or_insert(*place);
+                        }
+                        Happening::Use { spot: one.spot.clone(), hold: one.hold }
+                    }
                     Does::Mends(target) => Happening::Mended(target.clone()),
+                    Does::Pulls(levers) => {
+                        let Spot::Point(point) = one.spot else { unreachable!("a lever is at a point") };
+                        let standing = sight.players.len();
+                        Happening::Pulled { levers: levers.clone(), at: point.clone(), by: *place, standing }
+                    }
                     Does::TakesUp(_) => {
                         seen.handled.push(Handled { by: *place, handling: Handling::TakeUp });
                         continue;
@@ -337,7 +353,10 @@ impl Before {
             };
             let held = press.up.unwrap_or(now).saturating_sub(press.down);
             used.extend(done(uses, spot, press.down, counted, held));
-            hold = press.up.is_none().then(|| Hold {
+            // A use that lacks something is read and not held: once it is there, the key is pressed anew.
+            let is_locked = !uses.iter().any(|one| one.spot == spot && one.lacks.is_none())
+                && uses.iter().any(|one| one.spot == spot);
+            hold = (press.up.is_none() && !is_locked).then(|| Hold {
                 spot: spot.clone(),
                 counted: held,
             });
@@ -365,9 +384,9 @@ impl Before {
 /// For each living player what he could do with the key now, if he looks at something of the kind.
 pub fn offered<'a>(sight: &Sight, run: &'a Run, world: &dyn World) -> BTreeMap<usize, Offer<'a>> {
     let uses = run.uses(sight.at, world);
-    let friends = friends(sight, &uses);
     let before = |place: usize, player: &Player| {
         let his_uses = open_to(&uses, place, sight);
+        let friends = friends(sight, &his_uses);
         let spot = player.looks_at(spots(&his_uses, &friends), sight, run.mission())?;
         if let Some(&one) = his_uses.iter().find(|one| one.spot == spot) {
             return Some(Offer::Use(one));
@@ -381,8 +400,18 @@ pub fn offered<'a>(sight: &Sight, run: &'a Run, world: &dyn World) -> BTreeMap<u
 
 /// Those of these uses that the player at this place could do now.
 fn open_to<'a>(uses: &[Use<'a>], place: usize, sight: &Sight) -> Vec<Use<'a>> {
-    let his = uses.iter().filter(|one| one.is_open_to(place, &sight.things));
+    let his = uses.iter().filter(|one| one.is_open_to(place, &sight.things) && !is_held_off(one, place, sight));
     his.copied().collect()
+}
+
+/// In a fight near him no talk is offered at a friend who takes a player's word, so that the key is for the word.
+fn is_held_off(one: &Use, place: usize, sight: &Sight) -> bool {
+    let Spot::Character(name) = one.spot else {
+        return false;
+    };
+    let takes_a_word = sight.friends.get(name).is_some_and(|friend| friend.offers.is_some());
+    let is_in_a_fight = sight.threatened.contains(&place) || sight.threatened_men.contains(name);
+    one.opens_talk && takes_a_word && is_in_a_fight
 }
 
 /// The friends at whom the key is a player's word: no rule waits for a use at them.
@@ -434,7 +463,7 @@ fn done<'u>(
     counted: Option<Duration>,
     held: Duration,
 ) -> Vec<(Duration, Use<'u>)> {
-    let here = uses.iter().filter(|one| one.spot == spot);
+    let here = uses.iter().filter(|one| one.spot == spot && one.lacks.is_none());
     let done = here.filter_map(|&one| {
         let takes = one.hold.map_or(Duration::ZERO, Seconds::duration);
         let is_new = counted.is_none_or(|counted| takes > counted);

@@ -15,8 +15,6 @@ fn a_use_of_a_point_says_what_it_does() {
     assert_eq!(told("use=bridge prompt=\"Ring the bell\"", ""), [""; 0]);
     // The panel has a word of its own for these.
     assert_eq!(told("use=porter", ""), [""; 0]);
-    let sack = "thing sack key at=\"bridge\" title=\"The sack\"";
-    assert_eq!(told("use=sack", sack), [""; 0]);
     let sack = "thing sack carried at=\"bridge\" carriers=\"humans\"";
     let slip = "first/stages/crossing.kdl:3: a use of 'sack' needs the few words that players read there: its title=, or prompt= here";
     assert_eq!(told("use=sack", sack), [slip]);
@@ -25,11 +23,13 @@ fn a_use_of_a_point_says_what_it_does() {
 }
 
 #[test]
-fn a_stash_is_searched_by_its_own_prompt() {
-    let slip = "first/stages/crossing.kdl:3: use=sack: a stash is searched by its own prompt; a rule waits for it with on found=sack";
+fn what_is_found_is_taken_by_its_own_prompt() {
+    let slip = "first/stages/crossing.kdl:3: use=sack: it is taken by its own prompt; a rule waits for it with on found=sack";
     let sack = "thing sack stash at=\"bridge\"";
     assert_eq!(told("use=sack", sack), [slip]);
     assert_eq!(told("found=sack", sack), [""; 0]);
+    let key = "thing sack key at=\"bridge\" title=\"The sack\"";
+    assert_eq!(told("use=sack", key), [slip]);
 }
 
 #[test]
@@ -103,19 +103,15 @@ fn one_use_has_one_line_for_the_players() {
 }
 
 #[test]
-fn a_use_needs_something_that_is_found_and_has_a_title() {
+fn a_use_needs_something_that_is_found_and_kept() {
     let at_bridge = "use=bridge prompt=\"Ring the bell\" needs=rope";
     let start = "first/stages/crossing.kdl:3: needs=: 'rope'";
     let not_found = format!(
         "{start} is neither a key nor a document, so nobody finds it and has it from then on"
     );
-    let no_title =
-        format!("{start} has no title=, and players without it read \"Needs: \" and its title");
     for (rope, slip) in [
         ("rope key at=\"tree_1\" title=\"A rope\"", None),
         ("rope document at=\"tree_1\" title=\"A rope\"", None),
-        ("rope key at=\"tree_1\"", Some(&no_title)),
-        ("rope document at=\"tree_1\"", Some(&no_title)),
         ("rope stash at=\"tree_1\"", Some(&not_found)),
         (
             "rope levers at=\"tree_1\" title=\"A rope\"",
@@ -170,4 +166,12 @@ project \"valley/day\"
     ] {
         assert_eq!(told(value), slip(key), "{key}");
     }
+}
+
+#[test]
+fn a_rule_cannot_ask_for_the_use_key_at_a_lever() {
+    let slip = "first/stages/crossing.kdl:3: use=bridge: a lever stands there, and the use key takes hold of it; a rule waits for the levers with on thrown=";
+    let levers = "thing power levers at=\"bridge tree_1\" together=6 title=\"Switch\"";
+    assert_eq!(told("use=bridge prompt=\"Ring the bell\"", levers), [slip]);
+    assert_eq!(told("thrown=power", levers), [""; 0]);
 }

@@ -101,6 +101,7 @@ impl Orders {
             | Order::Walk { .. }
             | Order::Hold(_)
             | Order::Attack(_)
+            | Order::AttackThem { .. }
             | Order::Man(_)
             | Order::CallHelp { .. }
             | Order::Wreck { .. }

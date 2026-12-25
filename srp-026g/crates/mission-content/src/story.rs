@@ -6,7 +6,7 @@ pub(crate) mod tests;
 use std::collections::BTreeMap;
 
 use mission::story::{
-    Chapter, Deed, Event, Fires, Goal, Happening, Led, Objective, Order, Rule, Stage, Step, Tally, Pressure, Timing, Track, Trail,
+    Chapter, Deed, DoorWord, Event, Fires, Goal, Happening, Led, Objective, Order, Rule, Stage, Step, Tally, Pressure, Timing, Track, Trail, Treats,
 };
 use mission::{Company, Name, Seconds, Speaker, Spot, Text, Who};
 
@@ -14,18 +14,19 @@ use crate::condition::Written;
 use crate::definitions::Definitions;
 use crate::files::{Layer, Part};
 use crate::forms::{EventKind, OrderKind, StepKind, WaveTiming};
-use crate::read::{Given, Lines};
+use crate::read::{Given, Lines, Read};
 use crate::reader::Reader;
 use crate::{Fault, Unfit};
 
 pub(crate) fn objectives(definitions: &mut Definitions) -> BTreeMap<Name, Objective> {
     definitions.told("objectives", "objective", |reader, line| {
         let block = line.block();
-        let mut text = None;
+        let (mut text, mut text_at) = (None, Vec::new());
         for written in block.all("text") {
-            // A text for one drawn place alone: nothing draws a thing's place yet.
-            reader.not_yet_values(written, &["at"]);
-            text = Some(written.one("t"));
+            match written.at_most_one("at") {
+                Some(point) => text_at.push((point, written.one("t"))),
+                None => text = Some(written.one("t")),
+            }
         }
         // The two stand together: a task with one alone is refused before.
         let of = line.at_most_one::<i64>("count").zip(line.at_most_one::<String>("counts"));
@@ -39,6 +40,7 @@ pub(crate) fn objectives(definitions: &mut Definitions) -> BTreeMap<Name, Object
             goal: block.once("goal").one("t"),
             short: block.at_most_once("short").map(|short| short.one("t")),
             text,
+            text_at,
             is_optional: line.flag("optional"),
             is_ticked_at_win: line.has("at-win"),
             count,
@@ -122,17 +124,19 @@ fn rule(reader: &mut Reader, line: Given) -> Option<Rule> {
     Some(Rule {
         line: line.node.line,
         on: on?,
-        prompt: prompt(line.event()),
+        prompt: of_use(line.event(), "prompt"),
+        needs: of_use(line.event(), "needs"),
+        motion: of_use(line.event(), "motion"),
         only_if: only_if.map(|written| reader.condition(&written)),
         fires: fires(line),
         steps,
     })
 }
 
-/// Only a use has one.
-fn prompt(event: Given) -> Option<Text> {
+/// What only a use says.
+fn of_use<T: Read>(event: Given, slot: &str) -> Option<T> {
     match EventKind::of(event.word()) {
-        Some(EventKind::Use) => event.at_most_one("prompt"),
+        Some(EventKind::Use) => event.at_most_one(slot),
         _ => None,
     }
 }
@@ -159,7 +163,6 @@ pub(crate) fn event(reader: &mut Reader, line: Given) -> Option<Event> {
             Event::Happening(Happening::Enter(line.one("enter")))
         }
         EventKind::Use => {
-            reader.not_yet_values(line, &["motion", "needs"]);
             let spot = reader.one(line, "use");
             if let Spot::Crate(_) = spot {
                 let form = Unfit::NotYet("on use=<crate>".to_owned());
@@ -209,6 +212,7 @@ pub(crate) fn event(reader: &mut Reader, line: Given) -> Option<Event> {
         EventKind::Found => Event::Happening(Happening::Found(line.one("found"))),
         EventKind::Sprung => Event::Happening(Happening::Sprung(line.one("sprung"))),
         EventKind::Spent => Event::Happening(Happening::Spent(line.one("spent"))),
+        EventKind::Thrown => Event::Happening(Happening::Thrown(line.one("thrown"))),
         EventKind::Leave
         | EventKind::Stay
         | EventKind::Shot
@@ -216,8 +220,7 @@ pub(crate) fn event(reader: &mut Reader, line: Given) -> Option<Event> {
         | EventKind::Look
         | EventKind::Disarmed
         | EventKind::Opened
-        | EventKind::Left
-        | EventKind::Thrown => {
+        | EventKind::Left => {
             reader.not_yet(line);
             return None;
         }
@@ -304,53 +307,80 @@ fn step(reader: &mut Reader, line: Given) -> Option<Step> {
             to: line.one("state"),
         },
         StepKind::CutRadio => Step::CutRadio(line.one("s")),
+        StepKind::Blast => {
+            // A blast that hurts is not compiled yet.
+            reader.not_yet_values(line, &["range", "damage"]);
+            Step::Deed(Deed::Blast(line.one("at")))
+        }
+        StepKind::Sound => Step::Deed(Deed::Sound {
+            name: line.one("name"),
+            at: line.one("at"),
+        }),
         StepKind::Encounter => Step::Encounter(line.one("id")),
         StepKind::Checkpoint => Step::Checkpoint {
             name: line.one("id"),
             group: line.one("at"),
         },
         StepKind::Release => Step::Deed(Deed::Release(reader.one(line, "w"))),
+        StepKind::Relation => {
+            let sides: [Name; 2] = [line.one("a"), line.one("b")];
+            if sides[0] == sides[1] {
+                reader.fault(Fault::new(line.node.line, Unfit::RelationToItself));
+            }
+            Step::Relation { sides, to: line.one("kind") }
+        }
+        StepKind::Treat => Step::Treat {
+            who: line.one("c"),
+            treats: Treats {
+                unnoticed: line.at_most_one("unnoticed"),
+                chosen_last: line.at_most_one("chosen-last"),
+            },
+        },
+        StepKind::Open => Step::Deed(door(reader, line, DoorWord::Open)),
+        StepKind::Shut => Step::Deed(door(reader, line, DoorWord::Shut)),
+        StepKind::Lock => Step::Deed(door(reader, line, DoorWord::Lock)),
+        StepKind::Unlock => Step::Deed(door(reader, line, DoorWord::Unlock)),
         StepKind::Dismiss => Step::Deed(Deed::Dismiss(line.one("g"))),
         StepKind::Spring => Step::Deed(Deed::Spring(line.one("a"))),
         StepKind::Wave => Step::Deed(wave(reader, line)?),
         StepKind::Pressure => Step::Deed(pressure(reader, line)?),
         // Read with the "if" before them, in [`steps`].
         StepKind::If | StepKind::Else => return None,
-        StepKind::Do
-        | StepKind::Marker
+        StepKind::Do => Step::Sequence(steps(reader, line.block())),
+        StepKind::Wait => Step::Wait(line.one("s")),
+        StepKind::Marker
         | StepKind::Unmark
         | StepKind::Reveal
-        | StepKind::Sound
-        | StepKind::Blast
         | StepKind::Switch
         | StepKind::Kill
         | StepKind::Pastime
         | StepKind::PastimeFree
-        | StepKind::Relation
         | StepKind::Play
         | StepKind::Show
         | StepKind::Pose
         | StepKind::Gesture
         | StepKind::Act
         | StepKind::Pair
-        | StepKind::Open
-        | StepKind::Shut
-        | StepKind::Lock
-        | StepKind::Unlock
         | StepKind::Music
         | StepKind::MusicOff
         | StepKind::Face
-        | StepKind::Wait
         | StepKind::Until
         | StepKind::Go
         | StepKind::Ask
         | StepKind::Together
-        | StepKind::OnTimeout
-        | StepKind::Treat => {
+        | StepKind::OnTimeout => {
             reader.not_yet(line);
             return None;
         }
     })
+}
+
+/// A man who opens or shuts it with his motion, "who", is not built yet.
+fn door(reader: &mut Reader, line: Given, word: DoorWord) -> Deed {
+    if matches!(word, DoorWord::Open | DoorWord::Shut) {
+        reader.not_yet_values(line, &["who"]);
+    }
+    Deed::Door { door: line.one("d"), word }
 }
 
 /// Seconds that a wave waits for an entry of its own before it takes any that nobody sees.
@@ -466,15 +496,7 @@ pub(crate) fn order_among(reader: &mut Reader, line: Given, orders: Vec<Given>) 
             seconds: order.one("seconds"),
         },
         OrderKind::Carry => carry(reader, *order),
-        // Without seconds it is the order at a target that fire hurts, which is not built.
-        OrderKind::Wreck => match order.at_most_one("seconds") {
-            Some(seconds) => Order::Wreck { target: order.one("target"), seconds },
-            None => {
-                let form = Unfit::NotYet("wreck without seconds=".to_owned());
-                reader.fault(Fault::new(order.node.line, form));
-                return None;
-            }
-        },
+        OrderKind::Wreck => Order::Wreck { target: order.one("target"), seconds: order.at_most_one("seconds") },
         OrderKind::Hunt => Order::Hunt(order.one("carrier-of")),
         OrderKind::LookForMissing => {
             reader.not_yet(*order);
@@ -500,14 +522,18 @@ fn carry(reader: &mut Reader, order: Given) -> Order {
     }
 }
 
-/// None: it names no area.
+/// None: it names neither an area nor somebody.
 fn attack(reader: &mut Reader, order: Given) -> Option<Order> {
-    reader.not_yet_values(order, &["target"]);
     let area = order.at_most_one("area");
-    if area.is_none() && !order.has("target") {
-        reader.fault(Fault::new(order.node.line, Unfit::AttackOfNothing));
+    match reader.at_most_one(order, "target") {
+        Some(target) => Some(Order::AttackThem { target, area }),
+        None => {
+            if area.is_none() {
+                reader.fault(Fault::new(order.node.line, Unfit::AttackOfNothing));
+            }
+            area.map(Order::Attack)
+        }
     }
-    Some(Order::Attack(area?))
 }
 
 /// The words about those whom he takes with him say nothing when he takes nobody.

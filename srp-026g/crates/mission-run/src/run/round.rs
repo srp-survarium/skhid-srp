@@ -2,6 +2,7 @@
 
 use std::time::Duration;
 
+use mission::cast::Cast;
 use mission::condition::{Condition, Reading};
 use mission::story::{Deed, Event, Fires, Happening, Objective, Step, Timing};
 use mission::words::{OnOff, TaskVerb};
@@ -10,6 +11,8 @@ use mission::{DeadEnd, Drawn, Name, Played, Seconds, Spot, Who};
 use super::conditions::{Asked, World};
 use super::live::{self, Clock, Layer, LiveRule, RuleAt};
 use super::remarks::Said;
+use super::sequences::{Pace, Sequence};
+use super::state::Pardon;
 use super::{Cause, End, Loss, Note, Noted, State, Task};
 
 /// More changes of the stage than this in one round are a mistake of the mission: stages that lead to each other for ever.
@@ -35,8 +38,8 @@ pub struct Round {
     pub restart: Option<Loss>,
     /// The remarks that are due. Whether there is room to say one only the panels know.
     pub remarks: Vec<Said>,
-    /// A stash was found in it.
-    pub found_a_stash: bool,
+    /// What was found in it, in the order of finding.
+    pub found: Vec<Name>,
     /// The waves of pressures of which one more man is to come.
     pub pressed: Vec<u16>,
     /// The waves of which whoever has not come yet never does.
@@ -64,7 +67,7 @@ impl<Kept> Mark<Kept> {
 impl Round {
     /// Adds what came of a later round of the same moment: its deeds stand behind these.
     pub fn append(&mut self, later: Round) {
-        let Round { deeds, noted, checkpoint, restart, remarks, found_a_stash, pressed, called_off } = later;
+        let Round { deeds, noted, checkpoint, restart, remarks, found, pressed, called_off } = later;
         if let Some(mark) = checkpoint {
             let deeds_before = self.deeds.len() + mark.deeds_before;
             self.checkpoint = Some(Mark { deeds_before, ..mark });
@@ -73,7 +76,7 @@ impl Round {
         self.deeds.extend(deeds);
         self.noted.extend(noted);
         self.remarks.extend(remarks);
-        self.found_a_stash |= found_a_stash;
+        self.found.extend(found);
         self.pressed.extend(pressed);
         self.called_off.extend(called_off);
     }
@@ -99,7 +102,7 @@ enum Came {
 }
 
 /// Where the steps of an event's rules take the story.
-enum Turn<'a> {
+pub(super) enum Turn<'a> {
     Goto(&'a Name),
     End(End),
 }
@@ -131,6 +134,7 @@ impl<'a> Playing<'a> {
         let turn = self.enter(&stage, goes_on.as_ref(), at);
         let turn = turn.or_else(|| self.look_back_at_the_chapter(goes_on.as_ref(), at));
         self.settle(turn, at);
+        self.run_sequences(at, Pace::Waits);
         self.round
     }
 
@@ -151,6 +155,7 @@ impl<'a> Playing<'a> {
             let turn = self.take(step, Layer::Stage, now);
             self.settle(turn, now);
         }
+        self.run_sequences(now, Pace::Waits);
         self.round
     }
 
@@ -164,6 +169,7 @@ impl<'a> Playing<'a> {
         self.lose_with_the_dead(now);
         self.lose_with_the_squad(now);
         self.keep_the_time_limit(now);
+        self.run_sequences(now, Pace::Waits);
         self.state.time = now;
         self.round
     }
@@ -196,17 +202,24 @@ impl<'a> Playing<'a> {
                 }
                 // This round has stopped it, started it anew or left its stage.
                 Came::RanOut(_) => continue,
-                // The use that searches a stash is the story's own: it finds it once, and the rules hear of that.
-                Came::Happening(Happening::Use { spot: Spot::Thing(thing), .. }) if self.mission.stashes.contains_key(&thing) => {
+                // The use that takes what is found is the story's own: it is found once, and the rules hear of that.
+                Came::Happening(Happening::Use { spot: Spot::Thing(thing), .. }) if self.mission.finds.contains_key(&thing) => {
                     if !self.state.found.insert(thing.clone()) {
                         continue;
                     }
-                    self.round.found_a_stash = true;
+                    self.round.found.push(thing.clone());
                     self.note(at, Noted::Found(thing.clone()));
                     Event::Happening(Happening::Found(thing))
                 }
                 // An ambush is sprung once.
                 Came::Happening(Happening::Sprung(ambush)) if !self.state.sprung.insert(ambush.clone()) => continue,
+                Came::Happening(Happening::Pulled { levers, at: point, by, standing }) => {
+                    if !self.pull(levers.clone(), point, by, standing, at) {
+                        continue;
+                    }
+                    self.note(at, Noted::Thrown(levers.clone()));
+                    Event::Happening(Happening::Thrown(levers))
+                }
                 Came::Happening(happening) if !self.changes_a_target(&happening) => Event::Happening(happening),
                 Came::Happening(Happening::Damaged(target)) => {
                     self.damage(target, at);
@@ -338,7 +351,10 @@ impl<'a> Playing<'a> {
             if self.world.number(&is_dead) == 0.0 {
                 continue;
             }
-            if may_restart {
+            if may_restart && self.state.pardon == Pardon::Waits(character.name.clone()) {
+                self.state.pardon = Pardon::Due;
+                self.ask_restart(Loss::Told(why.clone()), now);
+            } else if may_restart {
                 self.restart_or_lose(Loss::Told(why.clone()), now);
             } else {
                 self.end(End::Lost(Loss::Told(why.clone())), now);
@@ -353,7 +369,13 @@ impl<'a> Playing<'a> {
     fn restart_or_lose(&mut self, why: Loss, now: Duration) {
         if i64::from(self.state.restarts_used) >= self.mission.head.restarts {
             self.end(End::Lost(why), now);
-        } else if self.round.restart.is_none() {
+        } else {
+            self.ask_restart(why, now);
+        }
+    }
+
+    fn ask_restart(&mut self, why: Loss, now: Duration) {
+        if self.round.restart.is_none() {
             self.note(now, Noted::Restart(why.clone()));
             self.round.restart = Some(why);
         }
@@ -387,6 +409,9 @@ impl<'a> Playing<'a> {
                 continue;
             }
             self.state.fired.insert(live.at, at);
+            if live.rule.needs.is_some() {
+                self.state.unlocked.insert((live.within.clone(), live.rule.line));
+            }
             let fired = Noted::Fired {
                 within: live.within.clone(),
                 line: live.rule.line,
@@ -405,7 +430,7 @@ impl<'a> Playing<'a> {
 
     /// The first step that leads somewhere counts, and none behind it takes its place. What stands behind a "goto" is still
     /// done; a mission that is won or lost does nothing more.
-    fn take_all(&mut self, steps: &'a [Step], of: Layer, at: Duration) -> Option<Turn<'a>> {
+    fn take_all<'s>(&mut self, steps: &'s [Step], of: Layer, at: Duration) -> Option<Turn<'s>> {
         let mut turn = None;
         for step in steps {
             if matches!(turn, Some(Turn::End(_))) {
@@ -418,7 +443,7 @@ impl<'a> Playing<'a> {
     }
 
     /// `of`: whose the rule is that takes the step.
-    fn take(&mut self, step: &'a Step, of: Layer, at: Duration) -> Option<Turn<'a>> {
+    pub(super) fn take<'s>(&mut self, step: &'s Step, of: Layer, at: Duration) -> Option<Turn<'s>> {
         match step {
             Step::Goto(stage) => return Some(Turn::Goto(stage)),
             Step::Win => return Some(Turn::End(End::Won)),
@@ -449,6 +474,13 @@ impl<'a> Playing<'a> {
                 if self.state.cut_radios.insert(site.clone()) {
                     self.note(at, Noted::RadioCut(site.clone()));
                 }
+            }
+            Step::Relation { sides: [one, other], to } => {
+                self.state.relations.insert(Cast::pair(one, other), *to);
+            }
+            Step::Treat { who, treats } => {
+                let told = self.state.treats.entry(who.clone()).or_default();
+                *told = told.then(*treats);
             }
             Step::Encounter(encounter) => {
                 let group = self.mission.encounters[encounter].group.clone();
@@ -488,6 +520,11 @@ impl<'a> Playing<'a> {
                 let steps = if self.asked().holds(only_if) { then } else { otherwise };
                 return self.take_all(steps, of, at);
             }
+            Step::Sequence(steps) => {
+                self.state.sequences.push(Sequence::new(steps, of, at));
+            }
+            // Only a sequence waits; outside one there is nothing to wait with.
+            Step::Wait(_) => {}
         }
         None
     }
@@ -548,7 +585,7 @@ impl<'a> Playing<'a> {
 
     /// Goes where the rules of an event lead, and on from there while the first rules of a stage lead further; then
     /// begins the tracks that were switched on, which may lead on again.
-    fn settle(&mut self, turn: Option<Turn<'a>>, at: Duration) {
+    pub(super) fn settle(&mut self, turn: Option<Turn<'_>>, at: Duration) {
         let mut next = turn;
         loop {
             next = match next {
@@ -631,6 +668,7 @@ impl<'a> Playing<'a> {
         self.state.clocks.retain(|_, clock| !is_gone(clock.of));
         self.state.fired.retain(|rule, _| !is_gone(rule.layer));
         self.state.held.retain(|rule| !is_gone(rule.layer));
+        self.state.sequences.retain(|sequence| !is_gone(sequence.of));
         let ends: Vec<u16> = self.state.pressures.iter().filter(|(_, running)| is_gone(running.of)).map(|(&wave, _)| wave).collect();
         ends.into_iter().for_each(|wave| self.end_pressure(wave));
     }
@@ -714,6 +752,7 @@ impl<'a> Playing<'a> {
             Happening::Found(thing) => self.state.found.contains(thing),
             Happening::Sprung(ambush) => self.state.sprung.contains(ambush),
             Happening::Spent(pressure) => self.state.spent.contains(pressure),
+            Happening::Thrown(thing) => self.state.thrown.contains(thing),
             happening => self.world.is_so(happening),
         }
     }

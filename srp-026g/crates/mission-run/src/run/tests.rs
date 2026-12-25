@@ -1,8 +1,9 @@
 use std::time::Duration;
 
-use mission::story::{Deed, Happening, Step};
+use mission::condition::Condition;
+use mission::story::{Deed, Happening, Step, Treats};
 use mission::cast::People;
-use mission::words::Alert;
+use mission::words::{Alert, Relation};
 use mission::{DeadEnd, Played, Seconds, Speaker, Spot, Text};
 
 use super::super::meadow::{self, Bell, Meadow, Play, drawn, name};
@@ -497,12 +498,15 @@ fn a_group_that_is_broken_does_not_attack_for_so_long() {
     task out prio=3 {
         attack area=bank
     }
+    task after prio=2 {
+        attack target=humans
+    }
     broken when=\"counted(villagers) < 4\" for=20";
     let mut play = Play::of(&Bell { stages: &[("ring", ring)], encounter: Some(("defence", plan)), ..Bell::default() });
     let open = |play: &Play| play.run.plans(&play.world)[0].tasks.iter().map(|task| task.name.to_string()).collect::<Vec<_>>();
     play.world.counted = 4;
     play.enter(1, "orchard");
-    assert_eq!(open(&play), ["out", "posts"]);
+    assert_eq!(open(&play), ["out", "after", "posts"]);
     play.world.counted = 3;
     play.wait_until(10);
     assert_eq!(open(&play), ["posts"]);
@@ -510,7 +514,7 @@ fn a_group_that_is_broken_does_not_attack_for_so_long() {
     play.wait_until(21);
     assert_eq!(open(&play), ["posts"]);
     play.wait_until(22);
-    assert_eq!(open(&play), ["out", "posts"]);
+    assert_eq!(open(&play), ["out", "after", "posts"]);
 }
 
 #[test]
@@ -964,6 +968,52 @@ fn a_targets_lives_go_and_come_back_and_the_last_destroys_it_for_good() {
     assert_eq!((left(&play), play.fact("mends"), play.fact("gone")), (0, 1, 1));
 }
 
+/// Fire takes a life for each equal share of the points, however they come; what is short of one stays, also through a
+/// mending, and a checkpoint keeps it.
+#[test]
+fn the_points_of_fire_take_a_life_for_each_full_share_and_the_rest_stays() {
+    let ring = "
+    on destroyed=bell {
+        win
+    }";
+    let bell = Bell {
+        things: "target bell at=\"tree\" title=\"The bell\" lives=3 hurt-by=both life=900 mend=5",
+        stages: &[("ring", ring)],
+        ..Bell::default()
+    };
+    let mut play = Play::of(&bell);
+    let bell = name("bell");
+    let left = |play: &Play| play.run.state().lives[&name("bell")];
+    assert_eq!(play.run.take_fire(&bell, 299), 0);
+    assert_eq!(play.run.take_fire(&bell, 1), 1);
+    play.happens(Duration::from_secs(1), Happening::Damaged(bell.clone()));
+    assert_eq!(left(&play), 2);
+    assert_eq!(play.run.take_fire(&bell, 200), 0);
+    let kept = play.run.state().as_kept(Duration::from_secs(2), None);
+    play.happens(Duration::from_secs(3), Happening::Mended(bell.clone()));
+    assert_eq!(left(&play), 3);
+    assert_eq!(play.run.take_fire(&bell, 100), 1, "what was short of a life stayed through the mending");
+    // Back to the checkpoint: the 200 points are there again, and no more.
+    play.run.put_back(kept);
+    assert_eq!(play.run.take_fire(&bell, 99), 0);
+    assert_eq!(play.run.take_fire(&bell, 1), 1);
+    assert_eq!(play.run.take_fire(&bell, 5_000), 2, "never more lives than are left");
+}
+
+#[test]
+fn no_fire_takes_a_life_of_what_only_work_hurts() {
+    let ring = "
+    on destroyed=bell {
+        win
+    }";
+    let bell = Bell {
+        things: "target bell at=\"tree\" title=\"The bell\" lives=2",
+        stages: &[("ring", ring)],
+        ..Bell::default()
+    };
+    assert_eq!(Play::of(&bell).run.take_fire(&name("bell"), 60_000), 0);
+}
+
 /// A mission of these stages with this many restarts, played by two players who both stand.
 fn restartable(restarts: i64, facts: &str, stages: &[(&str, &str)]) -> Play {
     let bell = Bell {
@@ -1065,6 +1115,36 @@ fn a_needed_characters_death_goes_back_while_a_restart_is_left() {
 }
 
 #[test]
+fn the_restart_for_a_death_that_put_a_player_out_is_given_and_not_counted_once() {
+    let ring = "
+    on enter=bank {
+        win
+    }";
+    let why = text("The baker is dead.");
+    let mut mission = Bell { stages: &[("ring", ring)], ..Bell::default() }.compiled();
+    mission.head.restarts = 0;
+    let villagers = mission.cast.groups.get_mut(&name("villagers")).unwrap();
+    let People::Character(baker) = &mut villagers.people[0] else {
+        panic!("the baker is the first of them");
+    };
+    baker.needed = Some(DeadEnd::Restart(why.clone()));
+    let mut play = Play::begin(mission);
+    let kept = play.round.checkpoint.take().expect("the start").kept;
+    let lost = Loss::Told(why);
+    play.run.pardon(name("baker"));
+    play.world.dead.push(name("baker"));
+    play.wait_until(1);
+    assert_eq!((play.round.restart.take(), &play.run.state().end), (Some(lost.clone()), &None));
+
+    play.run.put_back(kept);
+    assert_eq!(play.run.state().restarts_used, 0);
+    play.run.pardon(name("baker"));
+    play.world.dead.push(name("baker"));
+    play.wait_until(2);
+    assert_eq!(play.run.state().end, Some(End::Lost(lost)));
+}
+
+#[test]
 fn nothing_begins_again_after_the_time_limit() {
     let ring = "
     on enter=bank {
@@ -1137,6 +1217,30 @@ fn a_stash_is_found_once_and_the_story_hears_of_it() {
     assert_eq!(play.run.state().end, Some(End::Won));
 }
 
+/// What gives its items at the end is what is found when the mission is won.
+#[test]
+fn a_restart_takes_back_the_stashes_found_since_the_checkpoint() {
+    let walk = "
+    on enter=bank {
+        goto ring
+    }";
+    let ring = "
+    on entered {
+        checkpoint ford at=meadow_start
+    }
+    on enter=orchard {
+        win
+    }";
+    let mut play = two_stashes("", &[("walk", walk), ("ring", ring)]);
+    search(&mut play, 1, "box");
+    play.enter(2, "bank");
+    let kept = play.round.checkpoint.take().expect("the checkpoint").kept;
+    search(&mut play, 3, "sack");
+    play.run.put_back(kept);
+    let [sack, chest] = ["box", "sack"].map(name);
+    assert_eq!(play.run.stashes().collect::<Vec<_>>(), [(&sack, true), (&chest, false)]);
+}
+
 #[test]
 fn a_stash_found_in_an_earlier_stage_counts_in_a_later_one() {
     let walk = "
@@ -1169,6 +1273,57 @@ fn a_stash_offers_itself_until_it_is_found_whatever_the_stage() {
     assert_eq!(offered(&play), [first, second.clone()]);
     search(&mut play, 1, "box");
     assert_eq!(offered(&play), [second]);
+}
+
+/// A key and a document at the bridge, beside one stash.
+const FOUND_THINGS: &str = "thing box stash at=\"bridge\"
+thing latch key at=\"bridge\" title=\"A latch key\"
+thing letter document at=\"bridge\" title=\"A letter\" {
+    page \"Come at dawn.\"
+}";
+
+#[test]
+fn a_document_and_a_key_are_found_as_a_stash_is_and_no_stash_is_counted_for_them() {
+    let ring = "
+    on found=letter {
+        add rung 1
+    }
+    on when=\"found(latch) == 1 and stashes() == 0 and rung == 1\" {
+        win
+    }";
+    let head = facts(&["rung"]);
+    let mut play = Play::of(&Bell { head: &head, things: FOUND_THINGS, stages: &[("ring", ring)], ..Bell::default() });
+    search(&mut play, 1, "letter");
+    search(&mut play, 2, "letter");
+    assert_eq!(play.fact("rung"), 1, "taken a second time it is not found anew");
+    assert_eq!(play.run.state().end, None);
+    search(&mut play, 3, "latch");
+    assert_eq!(play.run.state().end, Some(End::Won));
+    assert_eq!(play.run.stashes().count(), 1, "neither is a stash");
+    let found: Vec<_> = play.run.finds().filter(|&(_, _, is_found)| is_found).map(|(thing, ..)| thing).collect();
+    assert_eq!(found, [&name("latch"), &name("letter")]);
+}
+
+#[test]
+fn a_use_that_needs_a_key_is_offered_as_lacking_it_and_does_not_happen_until_it_is_found() {
+    let ring = "
+    on use=bridge prompt=\"Open the hatch\" needs=latch {
+        win
+    }";
+    let mut play = Play::of(&Bell { things: FOUND_THINGS, stages: &[("ring", ring)], ..Bell::default() });
+    let spot = Spot::Point(name("bridge"));
+    let lacks = |play: &Play| {
+        let uses = play.run.uses(Duration::ZERO, &play.world);
+        let of_it = uses.iter().find(|one| one.spot == &spot).expect("offered");
+        of_it.lacks.cloned()
+    };
+    assert_eq!(lacks(&play), Some(name("latch")));
+    play.happens(Duration::from_secs(1), Happening::Use { spot: spot.clone(), hold: None });
+    assert_eq!(play.run.state().end, None);
+    search(&mut play, 2, "latch");
+    assert_eq!(lacks(&play), None);
+    play.happens(Duration::from_secs(3), Happening::Use { spot: spot.clone(), hold: None });
+    assert_eq!(play.run.state().end, Some(End::Won));
 }
 
 /// Men who lie in wait beside the bank, and a remark at the shed that warns of them.
@@ -1219,4 +1374,88 @@ fn an_ambush_that_is_sprung_again_says_nothing_more() {
         play.round.deeds.len()
     };
     assert_eq!([sprung(&mut play, 1), sprung(&mut play, 5)], [1, 0]);
+}
+
+/// A mission with two levers that stay held for six seconds, and a rule on their being thrown.
+fn two_levers() -> Play {
+    let things = "thing power levers at=\"bridge tree\" seconds=1 together=6 title=\"Power switch\"";
+    let ring = "
+    on thrown=power {
+        add rung 1
+    }
+    on when=\"thrown(power) == 1 and rung == 1\" {
+        win
+    }";
+    let head = facts(&["rung"]);
+    Play::of(&Bell { head: &head, things, stages: &[("ring", ring)], ..Bell::default() })
+}
+
+/// The player at this place takes hold of the lever at this point, while so many players stand.
+fn pull(play: &mut Play, second: u64, by: usize, at: &str, standing: usize) {
+    let what = Happening::Pulled { levers: name("power"), at: name(at), by, standing };
+    play.happens(Duration::from_secs(second), what);
+}
+
+#[test]
+fn two_players_throw_two_levers_by_holding_them_at_once() {
+    let mut play = two_levers();
+    pull(&mut play, 1, 0, "bridge", 2);
+    pull(&mut play, 2, 1, "bridge", 2);
+    assert_eq!(play.fact("rung"), 0, "two players at one lever hold one");
+    pull(&mut play, 8, 0, "tree", 2);
+    assert_eq!(play.fact("rung"), 0, "the other was let go six seconds after it was taken");
+    pull(&mut play, 9, 1, "bridge", 2);
+    assert_eq!(play.run.state().end, Some(End::Won));
+}
+
+#[test]
+fn a_player_holds_one_lever_so_one_of_two_cannot_throw_them() {
+    let mut play = two_levers();
+    pull(&mut play, 1, 0, "bridge", 2);
+    pull(&mut play, 2, 0, "tree", 2);
+    assert_eq!(play.fact("rung"), 0);
+}
+
+#[test]
+fn a_player_who_stands_alone_throws_them_with_one_and_they_stay_thrown() {
+    let mut play = two_levers();
+    let offered = |play: &Play| play.run.uses(Duration::ZERO, &play.world).len();
+    assert_eq!(offered(&play), 2);
+    pull(&mut play, 1, 0, "tree", 1);
+    assert_eq!(play.run.state().end, Some(End::Won));
+    pull(&mut play, 2, 0, "tree", 1);
+    assert_eq!(play.fact("rung"), 1, "thrown for good");
+    assert_eq!(offered(&play), 0);
+}
+
+/// A later step changes only what it says, and a checkpoint keeps what was said.
+#[test]
+fn what_treat_steps_say_adds_up() {
+    let ring = "
+    on enter=bank {
+        treat baker unnoticed=#true chosen-last=#true
+    }
+    on enter=orchard {
+        treat baker chosen-last=#false
+    }";
+    let mut play = Play::of(&Bell { stages: &[("ring", ring)], ..Bell::default() });
+    play.enter(1, "bank");
+    play.enter(2, "orchard");
+    let told = Treats { unnoticed: Some(true), chosen_last: Some(false) };
+    assert_eq!(play.run.treats()[&name("baker")], told);
+    assert_eq!(play.run.state().as_kept(Duration::ZERO, None).treats[&name("baker")], told);
+}
+
+#[test]
+fn a_relation_step_holds_at_once_either_way_round_and_a_checkpoint_keeps_it() {
+    let mut play = Play::of(&Bell { stages: &[("ring", "")], ..Bell::default() });
+    let [locals, guests] = ["locals", "guests"].map(name);
+    assert_eq!(play.run.relation(&locals, &guests), Relation::Hostile);
+    let steps = [Step::Relation { sides: [locals.clone(), guests.clone()], to: Relation::Allied }];
+    let Play { run, world, .. } = &mut play;
+    run.take(&steps, Duration::from_secs(1), world);
+    assert_eq!(run.relation(&guests, &locals), Relation::Allied);
+    let asked = Condition::Relation { sides: [guests, locals], is: Relation::Allied };
+    assert!(run.holds(&asked, world), "the match does not show it yet");
+    assert_eq!(run.state().as_kept(Duration::ZERO, None).relations.len(), 1);
 }

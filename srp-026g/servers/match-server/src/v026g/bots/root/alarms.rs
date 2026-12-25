@@ -11,7 +11,7 @@ use mission::words::{Alarm, Alert, Bark};
 use super::super::alert::{BELL_RUNS, Does, Job, Signal, Task, Time, Where};
 use super::super::side::{Part, Scope};
 use super::super::think::alert::{BotState, Did, Strike, Watch};
-use super::super::view::{Death, MatchView, Place, SoundKind};
+use super::super::view::{Blast, Death, MatchView, Place, SoundKind};
 use super::super::{Bot, Bots};
 
 /// In milliseconds: so long after a shot at him a player is still being shot at. It bridges the gaps between the presses
@@ -36,11 +36,40 @@ impl Bots {
         }
     }
 
+    /// The story sets something off at `at`, at `now` of the match's clock: the men of the groups hear it.
+    pub(crate) fn goes_off(&mut self, at: Vec3, now: u32) {
+        self.tracker.goes_off(Blast { at, time: now, by: None });
+    }
+
     /// The things at which a man has done his work since the last call: each has lost a life.
     pub(crate) fn take_wrecked(&mut self) -> Vec<Name> {
         let slots: Vec<_> = self.sides.slots().collect();
         let of_slot = |slot| self.sides.state_mut(slot).features.alert.as_mut().map(Watch::take_wrecked);
         slots.into_iter().filter_map(of_slot).flatten().collect()
+    }
+
+    /// What the men of one side have shouted since the last call of this reaches the men of the sides allied with it.
+    pub(in super::super) fn pass_shouts(&mut self) {
+        let slots: Vec<_> = self.sides.slots().collect();
+        let mut shouts = Vec::new();
+        for &slot in &slots {
+            let state = self.sides.state_mut(slot);
+            let side = state.side();
+            if let Some(watch) = state.features.alert.as_mut() {
+                shouts.extend(watch.shouts_to_pass_on().into_iter().map(|said| (side, said)));
+            }
+        }
+        for (side, said) in shouts {
+            for &slot in &slots {
+                let state = self.sides.state_mut(slot);
+                if state.side() != side
+                    && self.tracker.relations().are_allies(state.side(), side)
+                    && let Some(watch) = state.features.alert.as_mut()
+                {
+                    watch.hears_an_ally(said);
+                }
+            }
+        }
     }
 
     /// Who has called for help over a radio since the last call of this, as the plan of his group had him.
