@@ -621,8 +621,7 @@ impl Game {
             let enters = self.roster_change(None, place, true, has_life, now);
             people.standing.bodies.enters(man, enters);
             if let Some(walkers) = self.walkers.as_mut() {
-                walkers.bots.set_kind(place, bots::kind(&people.mission, man));
-                walkers.bots.treat(place, bots::treated(&people.mission, man));
+                walkers.bots.enters(place);
             }
             self.has_a_duty(&mut people, man, &at);
             log::info!(
@@ -662,9 +661,8 @@ impl Game {
             people.lending.is_taken(place);
             people.men.lend(place, man);
             let outfit = people.men.outfit(man).expect("he is lent what he can have");
-            let scope = bots::scope_of(&people.mission.cast, people.mission.cast.men()[man].group);
             let id = self.id;
-            let is_armed = self.walkers.as_mut().map(|walkers| walkers.seat(&self.formed, man, place, scope, outfit));
+            let is_armed = self.walkers.as_mut().and_then(|walkers| walkers.seat(&self.formed, &people.mission, &people.men, man));
             if let Some(Err(why)) = is_armed {
                 log::error!("Match {id:#x}: the mission's man {man} never comes: the body of player {place} cannot be armed for him: {why}");
                 people.standing.bodies.refuse(man);

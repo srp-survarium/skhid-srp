@@ -148,6 +148,7 @@ fn on_watch(way: &Way, chance: Chance, state: State, company: Company) -> Sneak<
         bots.give_duty(man, Some(duty));
         if state == State::Wary {
             bots.set_kind(man, Kind { starts_wary: true, ..Kind::ANY_MAN });
+            bots.enters(man);
         }
     }
     if company == Company::Pair {

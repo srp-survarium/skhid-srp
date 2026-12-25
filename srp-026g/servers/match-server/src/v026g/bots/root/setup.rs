@@ -33,7 +33,7 @@ use super::super::trace::Trace;
 use super::super::tuning::Tuning;
 use super::super::view::Place;
 use super::super::view::Tracker;
-use super::super::{Bot, Bots, accuracy, hit_share, kin, leaves, live_grenades, recoil, reflex, routes, stock, tuning, view, zone_cost};
+use super::super::{Bot, Bots, Seated, accuracy, hit_share, kin, leaves, live_grenades, recoil, reflex, routes, stock, tuning, view, zone_cost};
 #[cfg(feature = "client-test")]
 use super::super::client_tests;
 #[cfg(feature = "jump-test")]
@@ -202,38 +202,48 @@ impl Bots {
         Ok(self.with_tier(tier_of(identities)))
     }
 
-    /// The bot at `place` stays in its kit of this number: its mission says in which a man comes, and he changes it for no other.
-    pub(crate) fn keeps_to(&mut self, place: Place, kit: usize) {
-        if let Some(Some(bot)) = self.bots.get_mut(place) {
-            bot.keeps_to(kit);
-        }
-    }
-
-    /// Another man of a mission has the body at `place`, whose last man has left the match: a bot of its own, armed as the match armed
-    /// the place, in the kit of this number, calm and a man of the group `scope` from now on. `seed`: of what is left to chance in him.
-    /// Or why it cannot be armed.
-    pub(crate) fn seat(
-        &mut self,
-        seed: u32,
-        place: Place,
-        scope: Scope,
-        (identity, profile): (Option<BotIdentity>, &MatchProfile),
-        kit: usize,
-    ) -> Result<(), ArmError> {
+    /// This man of a mission has the body at `place` from now on: a bot of its own, calm, of whom nothing is left that another man of the
+    /// place was or knew. This is the one place where the bots learn who a man is. Or why he cannot be armed.
+    pub(crate) fn seat(&mut self, place: Place, him: Seated) -> Result<(), ArmError> {
+        let Seated { scope, kind, treated, profile, identity, kit, seed } = him;
         let slot = self.sides.slot_of(scope);
         let mut bot = Bot::new(seed, place, scope, identity.map(|bot| bot.role), self.sides.tuning(slot));
         bot.arm_issued(profile, None)?;
         bot.keeps_to(kit);
         bot.gear.client_sway = recoil::ClientSway::Live;
         bot.features.stock.pantry = stock::Pantry::of_profile(profile);
-        bot.take_skill(self.sides.crew_of(slot).life_skill());
         self.tracker.belongs_to(place, scope);
-        if let Some(watch) = self.sides.state_mut(slot).features.alert.as_mut() {
-            bot.features.alert.stands_guard();
-            watch.is_joined_by(place);
-        }
         self.bots[place] = Some(bot);
+        self.joins_his_group(place);
+        self.set_kind(place, kind);
+        self.treat(place, treated);
         Ok(())
+    }
+
+    /// The bot at `place`, a man of a mission's group, goes by the alarm of his group, or by the players' fight if his group has none.
+    fn joins_his_group(&mut self, place: Place) {
+        let Some(bot) = &mut self.bots[place] else {
+            return;
+        };
+        let slot = self.sides.slot_of(bot.scope());
+        match self.sides.state_mut(slot).features.alert.as_mut() {
+            Some(watch) => {
+                bot.features.alert.stands_guard();
+                watch.is_joined_by(place);
+            }
+            None => bot.features.alert.goes_with_the_players(),
+        }
+    }
+
+    /// The man at `place` comes in now. A man who is posted on guard has his whole group on guard from then on.
+    pub(crate) fn enters(&mut self, place: Place) {
+        let Some(bot) = self.bots[place].as_ref().filter(|bot| bot.features.alert.kind().starts_wary) else {
+            return;
+        };
+        let slot = self.sides.slot_of(bot.scope());
+        if let Some(watch) = self.sides.state_mut(slot).features.alert.as_mut() {
+            watch.stands_guard();
+        }
     }
 
     /// The body of the dead man at `place` goes: whoever has not found him yet never will, and the next man of the place is another one to
@@ -425,48 +435,36 @@ impl Bots {
     /// the players' side go by the players' fight. Or why no man can go by them.
     pub(crate) fn keep_watch(&mut self, level: &LevelTimes) -> Result<(), String> {
         let players: Vec<Side> = self.tracker.scopes().filter(|scope| scope.part() == Part::Whole).map(|scope| scope.side()).collect();
-        for slot in self.sides.slots() {
+        for (number, slot) in self.sides.slots().enumerate() {
             let scope = self.sides.state(slot).scope;
-            if scope.part() == Part::Whole {
-                continue;
-            }
-            if players.contains(&scope.side()) {
-                for bot in self.bots.iter_mut().flatten().filter(|bot| bot.scope() == scope) {
-                    bot.features.alert.goes_with_the_players();
-                }
+            if scope.part() == Part::Whole || players.contains(&scope.side()) {
                 continue;
             }
             let numbers = Numbers::of(&self.sides.tuning(slot).alert, level)?;
-            let mut men = Vec::new();
-            for bot in self.bots.iter_mut().flatten().filter(|bot| bot.scope() == scope) {
-                bot.features.alert.stands_guard();
-                men.push(bot.place);
+            // A stream of the match's own for each group, begun by its first man; of one who has nobody yet, by a number that is no place.
+            let first = self.bots.iter().flatten().find(|bot| bot.scope() == scope).map(|bot| bot.place);
+            let draws = Rng::for_bot(self.static_seed, first.unwrap_or(self.bots.len() + number)).fork();
+            self.sides.state_mut(slot).features.alert = Some(Watch::new([], numbers, draws));
+        }
+        for place in 0..self.bots.len() {
+            if self.bots[place].as_ref().is_some_and(|bot| bot.scope().part() != Part::Whole) {
+                self.joins_his_group(place);
             }
-            // A stream of the match's own for each group, begun by its first man.
-            let draws = Rng::for_bot(self.static_seed, men.first().copied().unwrap_or(0)).fork();
-            self.sides.state_mut(slot).features.alert = Some(Watch::new(men, numbers, draws));
         }
         Ok(())
     }
 
     /// The kind of man that the bot at `place` is, as his mission's author has him.
-    pub(crate) fn set_kind(&mut self, place: Place, kind: Kind) {
+    pub(in super::super) fn set_kind(&mut self, place: Place, kind: Kind) {
         if let Some(bot) = &mut self.bots[place] {
             bot.features.alert.is_of(kind);
             let slot = self.sides.slot_of(bot.scope());
-            if kind.starts_wary
-                && let Some(watch) = self.sides.state_mut(slot).features.alert.as_mut()
-            {
-                watch.stands_guard();
-            }
-            if kind.skill.is_some() {
-                bot.take_skill(self.sides.crew_of(slot).life_skill_of(kind.skill));
-            }
+            bot.take_skill(self.sides.crew_of(slot).life_skill_of(kind.skill));
         }
     }
 
     /// How his enemies treat the man at `place` from now on.
-    pub(crate) fn treat(&mut self, place: Place, treated: Treated) {
+    pub(in super::super) fn treat(&mut self, place: Place, treated: Treated) {
         self.tracker.treat(place, treated);
     }
 

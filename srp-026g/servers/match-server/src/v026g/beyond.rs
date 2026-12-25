@@ -20,7 +20,8 @@ pub(crate) enum Beyond {
     /// A shooting range: the stations its targets play (the map's, checked when the match is made).
     Range(&'static Stations),
     /// A mission: what was drawn for this match, which of its people has which place as it begins, and the tables its games are given.
-    Mission { drawn: Arc<Drawn>, men: MenInPlaces, tables: Arc<Tables> },
+    /// Who has which place now is the match's own (`game::mission::People`).
+    Mission { drawn: Arc<Drawn>, men_at_start: MenInPlaces, tables: Arc<Tables> },
 }
 
 impl Beyond {
