@@ -84,7 +84,9 @@ impl Event {
             | Event::Timer(_)
             | Event::When(_)
             | Event::NoProgress(_)
-            | Event::Happening(Happening::Use { .. } | Happening::Seen(_) | Happening::Human(_)) => false,
+            | Event::Happening(Happening::Use { .. } | Happening::Seen(_) | Happening::Human(_)) => {
+                false
+            }
         }
     }
 }
@@ -137,6 +139,12 @@ pub enum Step {
     /// The radio of this site is dead from now on.
     CutRadio(Name),
     Deed(Deed),
+    /// The steps of `then` if this holds as the story comes to them, and otherwise the others.
+    If {
+        only_if: Condition,
+        then: Vec<Step>,
+        otherwise: Vec<Step>,
+    },
 }
 
 /// What the story has others do.
@@ -265,6 +273,36 @@ impl Asks for Happening {
     }
 }
 
+impl Step {
+    /// Every step of these, and every step on either side of an "if" among them, in the order in which they stand.
+    pub fn walk<'a>(steps: &'a [Step], each: &mut dyn FnMut(&'a Step)) {
+        for step in steps {
+            each(step);
+            if let Step::If {
+                then, otherwise, ..
+            } = step
+            {
+                Step::walk(then, each);
+                Step::walk(otherwise, each);
+            }
+        }
+    }
+
+    /// The same, to change them.
+    pub fn walk_mut(steps: &mut [Step], each: &mut dyn FnMut(&mut Step)) {
+        for step in steps {
+            each(step);
+            if let Step::If {
+                then, otherwise, ..
+            } = step
+            {
+                Step::walk_mut(then, each);
+                Step::walk_mut(otherwise, each);
+            }
+        }
+    }
+}
+
 impl Asks for Step {
     fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
         match self {
@@ -274,6 +312,15 @@ impl Asks for Step {
             Step::CutRadio(site) => each(NameKind::Site, site),
             Step::Fail(why) => why.asks(each),
             Step::Deed(deed) => deed.asks(each),
+            Step::If {
+                only_if,
+                then,
+                otherwise,
+            } => {
+                only_if.asks(each);
+                then.asks(each);
+                otherwise.asks(each);
+            }
             Step::Win | Step::Timer { .. } | Step::Cancel(_) => {}
         }
     }

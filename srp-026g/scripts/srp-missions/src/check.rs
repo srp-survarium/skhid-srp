@@ -2,7 +2,7 @@ use std::fs;
 use std::path::Path;
 
 use mission::Mission;
-use mission_content::compile;
+use mission_content::{compile, warnings};
 
 use crate::folder::Unusable;
 use crate::given::Given;
@@ -12,6 +12,9 @@ use crate::refusal::Refusal;
 pub fn check(given: &Given, out: Option<&Path>) -> Result<Mission, Refusal> {
     let (sources, game) = given.read()?;
     let mission = compile(&sources, &game)?;
+    for warning in warnings(&sources) {
+        eprintln!("warning: {warning}");
+    }
 
     let saved = mission.save();
     let loaded = Mission::load(&saved)

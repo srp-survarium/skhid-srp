@@ -174,7 +174,7 @@ fn in_rule(rule: &Rule) -> Option<&'static str> {
         Event::Entered | Event::Timer(_) | Event::NoProgress(_) => None,
     };
     on.or_else(|| rule.only_if.as_ref().and_then(in_condition))
-        .or_else(|| rule.steps.iter().find_map(in_step))
+        .or_else(|| in_steps(&rule.steps))
 }
 
 fn in_happening(happening: &Happening) -> Option<&'static str> {
@@ -235,9 +235,19 @@ fn in_reading(reading: &Reading) -> Option<&'static str> {
     }
 }
 
+/// The first of these steps, or of those behind their "if"s, that nobody here does.
+fn in_steps(steps: &[Step]) -> Option<&'static str> {
+    let mut found = None;
+    Step::walk(steps, &mut |step| found = found.or_else(|| in_step(step)));
+    found
+}
+
+/// What this one step asks itself: the sides of an "if" are steps of their own.
 fn in_step(step: &Step) -> Option<&'static str> {
-    let Step::Deed(deed) = step else {
-        return None;
+    let deed = match step {
+        Step::Deed(deed) => deed,
+        Step::If { only_if, .. } => return in_condition(only_if),
+        _ => return None,
     };
     match deed {
         Deed::Hint(_) | Deed::Say { .. } | Deed::Talk(_) | Deed::Bring { .. } => None,

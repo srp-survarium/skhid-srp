@@ -1,5 +1,8 @@
+use std::collections::BTreeSet;
+
 use super::*;
 use crate::Seconds;
+use crate::condition::Condition;
 use crate::kept_mission;
 use crate::story::{Deed, Step};
 use crate::words::Relation;
@@ -126,6 +129,32 @@ fn a_waves_people_are_in_the_cast_of_a_match_by_the_shares_of_its_mix() {
         men(2),
         [of(0, "raider", 3), of(0, "scout", 2), of(1, "raider", 1)].concat()
     );
+}
+
+/// A wave on either side of an "if", and on a side of an "if" within one, has a number of its own, and its men are in the
+/// match like anybody's.
+#[test]
+fn a_wave_behind_an_if_brings_its_men_too() {
+    let mut mission = with_waves();
+    let talk = mission.talks.values().next().unwrap();
+    let wave = talk.leave.steps.last().unwrap().clone();
+    let branch = |then, otherwise| Step::If {
+        only_if: Condition::All(Vec::new()),
+        then,
+        otherwise,
+    };
+    let inner = branch(vec![wave.clone()], Vec::new());
+    let stage = mission.stages.values_mut().next().unwrap();
+    stage.rules[0]
+        .steps
+        .push(branch(vec![wave.clone()], vec![wave, inner]));
+    mission.number_waves();
+    let mission = mission.for_match(&name("normal"), 1).unwrap();
+    let men = mission.cast.men();
+    let waves: Vec<u16> = men.iter().filter_map(|man| man.wave).collect();
+    let numbered: BTreeSet<u16> = waves.iter().copied().collect();
+    // Four of the stage's own wave and one of each other.
+    assert_eq!((numbered, waves.len()), ((0..5).collect(), 8));
 }
 
 #[test]
