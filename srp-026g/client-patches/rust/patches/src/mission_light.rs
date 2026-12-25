@@ -6,57 +6,58 @@
 //! of the map's, then takes its values on the way to the renderer; the map's own data stays as it is. A match that is no
 //! mission, or a mission that names no light, changes nothing.
 
+#![forbid(unsafe_code)]
+
 use mission_rule::{Knob, Sky};
 
 use crate::mission_light_indoors;
 use crate::mission_rule::with_rule;
 use crate::this_match::ThisMatch;
+use crate::vostok::frame_environment::{ByteAt, FloatAt, FrameEnvironment};
 use crate::vostok::world::GameWorld;
-use crate::vostok::{Context, Flow, GameCell, NoExit, Reg};
+use crate::vostok::{Context, Flow, GameCell, NoExit};
 
 /// The floats of `environment_properties` that a knob sets, by their offsets (read in
 /// `load_environment_properties_impl`, 0x34E1E0).
-const FLOATS: [(Knob, usize); 28] = [
-    (Knob::MoonTurn, 0x40),
-    (Knob::MoonHeight, 0x44),
-    (Knob::MoonStrength, 0x48),
-    (Knob::MoonRed, 0x4C),
-    (Knob::MoonGreen, 0x50),
-    (Knob::MoonBlue, 0x54),
-    (Knob::MoonSize, 0x6C),
-    (Knob::MoonDisc, 0x70),
-    (Knob::GodRays, 0x98),
-    (Knob::Air, 0xB8),
-    (Knob::Haze, 0xBC),
-    (Knob::AirAround, 0xC0),
-    (Knob::HazeAround, 0xC4),
-    (Knob::Stars, 0xDC),
-    (Knob::CloudRed, 0xEC),
-    (Knob::CloudGreen, 0xF0),
-    (Knob::CloudBlue, 0xF4),
-    (Knob::CloudSkylight, 0xFC),
-    (Knob::CloudMoonlight, 0x104),
-    (Knob::FogRed, 0x140),
-    (Knob::FogGreen, 0x144),
-    (Knob::FogBlue, 0x148),
-    (Knob::FogFar, 0x150),
-    (Knob::FogNear, 0x154),
-    (Knob::FogDensity, 0x158),
-    (Knob::Probes, 0x178),
-    (Knob::Shine, 0x17C),
-    (Knob::Blueshift, 0x1F8),
+const FLOATS: [(Knob, FloatAt); 28] = [
+    (Knob::MoonTurn, FloatAt::new(0x40)),
+    (Knob::MoonHeight, FloatAt::new(0x44)),
+    (Knob::MoonStrength, FloatAt::new(0x48)),
+    (Knob::MoonRed, FloatAt::new(0x4C)),
+    (Knob::MoonGreen, FloatAt::new(0x50)),
+    (Knob::MoonBlue, FloatAt::new(0x54)),
+    (Knob::MoonSize, FloatAt::new(0x6C)),
+    (Knob::MoonDisc, FloatAt::new(0x70)),
+    (Knob::GodRays, FloatAt::new(0x98)),
+    (Knob::Air, FloatAt::new(0xB8)),
+    (Knob::Haze, FloatAt::new(0xBC)),
+    (Knob::AirAround, FloatAt::new(0xC0)),
+    (Knob::HazeAround, FloatAt::new(0xC4)),
+    (Knob::Stars, FloatAt::new(0xDC)),
+    (Knob::CloudRed, FloatAt::new(0xEC)),
+    (Knob::CloudGreen, FloatAt::new(0xF0)),
+    (Knob::CloudBlue, FloatAt::new(0xF4)),
+    (Knob::CloudSkylight, FloatAt::new(0xFC)),
+    (Knob::CloudMoonlight, FloatAt::new(0x104)),
+    (Knob::FogRed, FloatAt::new(0x140)),
+    (Knob::FogGreen, FloatAt::new(0x144)),
+    (Knob::FogBlue, FloatAt::new(0x148)),
+    (Knob::FogFar, FloatAt::new(0x150)),
+    (Knob::FogNear, FloatAt::new(0x154)),
+    (Knob::FogDensity, FloatAt::new(0x158)),
+    (Knob::Probes, FloatAt::new(0x178)),
+    (Knob::Shine, FloatAt::new(0x17C)),
+    (Knob::Blueshift, FloatAt::new(0x1F8)),
 ];
-const BLOOM: usize = 0x22C;
+const BLOOM: FloatAt = FloatAt::new(0x22C);
 /// The switches: whether there is a sun or moon, whether it casts shadows, whether its disc is drawn, whether the
 /// stars are, the ambient light by height and the lens flare of the sun, which a night has not.
-const USE_SUN: usize = 0x3C;
-const USE_SUN_SHADOWS: usize = 0x5D;
-const USE_MOON_DISC: usize = 0x68;
-const USE_STARS: usize = 0xD4;
-const USE_HEIGHT_AMBIENT: usize = 0x180;
-const USE_LENS_FLARE: usize = 0x200;
-/// The size of `environment_properties`.
-const SIZE: usize = 0x26C;
+const USE_SUN: ByteAt = ByteAt::new(0x3C);
+const USE_SUN_SHADOWS: ByteAt = ByteAt::new(0x5D);
+const USE_MOON_DISC: ByteAt = ByteAt::new(0x68);
+const USE_STARS: ByteAt = ByteAt::new(0xD4);
+const USE_HEIGHT_AMBIENT: ByteAt = ByteAt::new(0x180);
+const USE_LENS_FLARE: ByteAt = ByteAt::new(0x200);
 
 /// The sky of this frame, of the match that goes on.
 static SKY: GameCell<ThisMatch<Option<Sky>>> = GameCell::new(ThisMatch::NONE);
@@ -76,37 +77,21 @@ pub fn on_environment(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let sky = SKY.get(ctx.thread()).of(ctx.thread()).flatten();
     mission_light_indoors::scale(sky.map_or(1.0, |sky| sky.get(Knob::Indoors)));
     let Some(sky) = sky else { return Flow::Continue };
-    let properties = ctx.reg(Reg::Ebp) as *mut u8;
-    if properties.is_null() {
-        return Flow::Continue;
+    let Some(mut environment) = FrameEnvironment::at(ctx) else { return Flow::Continue };
+    for (knob, at) in FLOATS {
+        environment.set(at, sky.get(knob));
     }
-    // SAFETY: at this site EBP is the presenter's own `environment_properties` of this frame, `SIZE` bytes that it has
-    // built and not yet handed on, and every offset written is inside them (checked at compile time below).
-    unsafe {
-        for (knob, at) in FLOATS {
-            properties.add(at).cast::<f32>().write_unaligned(sky.get(knob));
-        }
-        properties.add(BLOOM).cast::<f32>().write_unaligned(sky.get(Knob::Bloom));
-        let moon = [Knob::MoonRed, Knob::MoonGreen, Knob::MoonBlue].iter().any(|&knob| sky.get(knob) > 0.0);
-        for (at, on) in [
-            (USE_SUN, true),
-            (USE_SUN_SHADOWS, moon),
-            (USE_MOON_DISC, sky.get(Knob::MoonDisc) > 0.0),
-            (USE_STARS, sky.get(Knob::Stars) > 0.0),
-            (USE_HEIGHT_AMBIENT, false),
-            (USE_LENS_FLARE, false),
-        ] {
-            properties.add(at).write(u8::from(on));
-        }
+    environment.set(BLOOM, sky.get(Knob::Bloom));
+    let moon = [Knob::MoonRed, Knob::MoonGreen, Knob::MoonBlue].iter().any(|&knob| sky.get(knob) > 0.0);
+    for (at, on) in [
+        (USE_SUN, true),
+        (USE_SUN_SHADOWS, moon),
+        (USE_MOON_DISC, sky.get(Knob::MoonDisc) > 0.0),
+        (USE_STARS, sky.get(Knob::Stars) > 0.0),
+        (USE_HEIGHT_AMBIENT, false),
+        (USE_LENS_FLARE, false),
+    ] {
+        environment.switch(at, on);
     }
     Flow::Continue
 }
-
-const _: () = {
-    let mut at = 0;
-    while at < FLOATS.len() {
-        assert!(FLOATS[at].1 + 4 <= SIZE);
-        at += 1;
-    }
-    assert!(BLOOM + 4 <= SIZE && USE_LENS_FLARE < SIZE);
-};
