@@ -171,6 +171,11 @@ words! {
         Carried = "carried", Hand = "hand", Find = "find",
     }
 
+    /// What a step can switch.
+    EffectKind in "effect-kind" {
+        Lamp = "lamp", Fire = "fire", Smoke = "smoke",
+    }
+
     /// Whether something is started or ended.
     OnOff in "on-off" {
         On = "on", Off = "off",

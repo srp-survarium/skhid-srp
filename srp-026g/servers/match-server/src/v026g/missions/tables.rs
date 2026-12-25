@@ -55,8 +55,10 @@ pub enum Unfit {
     Motions(usize),
     /// A find that lies at a point that the map has not, or whose model no game can show.
     Find(Name),
-    /// More finds with a model than a match's table has rows for.
-    Finds(usize),
+    /// An effect at a point that the map has not.
+    Effect(Name),
+    /// More finds with a model and effects than a match's table has rows for.
+    Scenery(usize),
 }
 
 /// The tables of a match that plays the mission so, which has no bodies yet: which of its places they are is each
@@ -101,8 +103,8 @@ pub fn tables_of(mission: &Drawn) -> Result<Tables, Unfit> {
     };
     let sounds = bells.iter().map(sound).collect::<Result<Vec<Sound>, Unfit>>()?;
     let tables = tables.with_sounds(&sounds).ok_or(Unfit::Bells(sounds.len()))?;
-    let lying: Vec<_> = scenery::rows_of(mission)?.into_iter().map(|(_, row)| row).collect();
-    let tables = tables.with_scenery(&lying).ok_or(Unfit::Finds(lying.len()))?;
+    let shown: Vec<_> = scenery::rows_of(mission)?.into_iter().map(|(_, row)| row).collect();
+    let tables = tables.with_scenery(&shown).ok_or(Unfit::Scenery(shown.len()))?;
     let motions = motions::rows_of(&mission.shared.motions);
     tables.with_motions(&motions).ok_or(Unfit::Motions(motions.len()))
 }
@@ -217,7 +219,11 @@ impl fmt::Display for Unfit {
                 f,
                 "the find '{name}' lies at a point that its map has not, or its model is none of 'papers', 'pass' and 'key'"
             ),
-            Unfit::Finds(count) => write!(f, "{count} of its finds have a model, and a match has room for {SCENERY}"),
+            Unfit::Effect(name) => write!(f, "the effect '{name}' is at a point that its map has not"),
+            Unfit::Scenery(count) => write!(
+                f,
+                "its finds with a model and its effects are {count}, and a match has room for {SCENERY}"
+            ),
         }
     }
 }

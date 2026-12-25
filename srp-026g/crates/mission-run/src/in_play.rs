@@ -13,7 +13,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use mission::story::{Deed, Happening, Timing};
-use mission::things::Find;
+use mission::things::{Effect, Find};
 use mission::{Drawn, Language, Name, Played, Seconds, Speaker, Text};
 
 use super::director::Director;
@@ -158,6 +158,16 @@ impl InPlay {
     /// [`Run::finds`].
     pub fn finds(&self) -> impl Iterator<Item = (&Name, &Find, bool)> {
         self.run.finds()
+    }
+
+    /// [`Run::effects`].
+    pub fn effects(&self) -> impl Iterator<Item = (&Name, &Effect, bool)> {
+        self.run.effects()
+    }
+
+    /// How often the squad has gone back to a checkpoint.
+    pub fn restarts_used(&self) -> u32 {
+        self.run.state().restarts_used
     }
 
     /// [`Run::stashes`].

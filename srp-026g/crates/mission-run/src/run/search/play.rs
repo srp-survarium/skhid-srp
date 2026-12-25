@@ -234,6 +234,8 @@ fn restored(going: &Going, one: &Move) -> (State, Duration) {
         found: going.found.clone(),
         end: None,
         cut_radios: going.cut_radios.clone(),
+        // Seen in the match only: no rule asks.
+        effects_on: BTreeSet::new(),
         // Who fights by which plan, and what was called for, are the match's to see: no rule asks.
         encounters: BTreeMap::new(),
         shaken: BTreeMap::new(),

@@ -27,7 +27,7 @@ use super::story::Story;
 use super::{Game, Settings, TICK_MS, TooLate};
 use crate::v026g::bots::{Bots, Carry, CarryWay, Duty, Ground, Job, Post, Strike, Told};
 use crate::v026g::bots::view::MatchView;
-use crate::v026g::missions::{LyingThings, gesture_row};
+use crate::v026g::missions::{Shown, ShownThings, gesture_row, smokes_at};
 use mission_run::carried::Things;
 use crate::v026g::missions::story_clock::{StoryClock, StoryTime};
 use crate::v026g::missions::unseen::{Sight, can_be_at, on_map, position, sees};
@@ -62,7 +62,7 @@ pub(super) struct People {
     traps: Vec<TrapRow>,
     /// When the games were told to lay them, by the match's clock.
     traps_laid_ms: u32,
-    lying_things: LyingThings,
+    shown_things: ShownThings,
     /// None: the mission has not come to a checkpoint.
     traps_then: Option<TrapsThen>,
     /// The thing that is carried, if the mission has one.
@@ -250,7 +250,7 @@ impl People {
             commanded: Commanded::default(),
             traps: laid_at_the_start(&mission).collect(),
             traps_laid_ms: 0,
-            lying_things: LyingThings::of(&mission),
+            shown_things: ShownThings::of(&mission),
             traps_then: None,
             thing: CarriedThing::of(&mission),
             in_steps: InSteps::of(&mission),
@@ -1160,11 +1160,18 @@ impl Game {
         people.call_out(&walkers.bots, now, story.clock().at(now), self.id);
     }
 
-    /// The games are told which things that lay to be found have been taken, or lie again.
-    pub(super) fn show_found(&mut self, story: &Story, now: Instant) {
+    /// The games are told which things the story has turned since they were last told: what lay to be found and has
+    /// been taken, and the lamps, fires and smokes that a step has switched. The bots' eyes are told of the smokes.
+    pub(super) fn show_things(&mut self, story: &Story, now: Instant) {
+        let time = self.clock(now);
         self.with_people(|game, people| {
-            for command in people.lying_things.turns(story.finds()) {
+            let finds = story.finds().map(|(name, is_found)| (Shown::Find(name.clone()), is_found));
+            let effects = story.effects().map(|(name, on)| (Shown::Effect(name.clone()), !on));
+            for command in people.shown_things.turns(story.restarts_used(), finds.chain(effects)) {
                 game.command(people, command, now);
+            }
+            if let Some(walkers) = game.walkers.as_mut() {
+                walkers.bots.mission_smokes(&smokes_at(&people.mission, story.effects()), time);
             }
         });
     }

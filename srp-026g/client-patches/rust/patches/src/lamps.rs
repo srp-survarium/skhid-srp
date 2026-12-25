@@ -86,14 +86,27 @@ struct Lamps {
     now: f32,
     /// The breaking rows' conditions.
     state: Snapshot,
+    /// The lamps that the match's mission has switched off.
+    dark: Dark,
 }
+
+/// The lamps that are switched off: each of them one of a mission's rows.
+type Dark = [Option<LampId>; SCENERY as usize];
+
+/// How near a switched-off lamp's point the lamp of the map must be, m: a mission's point names the lamp's place, not
+/// its very glass.
+const SWITCH_REACH_M: f32 = 3.0;
 impl Presentation<Binding> for Lamps {
     fn visibility(&self, binding: Binding) -> Visibility {
         let (lamp, visible_when) = match binding {
             Binding::Part { lamp, visible_when } => (lamp, visible_when),
             Binding::Loose { piece } => (self.piece(piece).lamp, Condition::Broken),
         };
-        if self.state.condition(lamp) == visible_when { Visibility::Visible } else { Visibility::Hidden }
+        // A switched-off lamp looks as a broken one does, its broken model being it without its glass; its pieces
+        // stay where they are.
+        let is_off = matches!(binding, Binding::Part { .. }) && self.dark.contains(&Some(lamp));
+        let condition = if is_off { Condition::Broken } else { self.state.condition(lamp) };
+        if condition == visible_when { Visibility::Visible } else { Visibility::Hidden }
     }
     fn placement(&self, binding: Binding) -> Option<VisualTransform> {
         let Binding::Loose { piece } = binding else { return None };
@@ -115,6 +128,21 @@ fn piece_point(pose: Pose) -> Option<WorldPoint> {
 }
 impl Lamps {
     fn piece(&self, index: usize) -> &Piece { self.pieces.get(index).expect("a bound piece") }
+    /// The lamp nearest to each point within [`SWITCH_REACH_M`] is switched off, and every other lamp is on.
+    fn switch_off(&mut self, points: &[Option<WorldPoint>; SCENERY as usize]) {
+        let rows = &self.rows;
+        self.dark = points.map(|point| {
+            let point = point?;
+            let away = |row: &Row| Vec3::from(row.fixture.glass.middle().coordinates())
+                .sub(Vec3::from(point.coordinates())).length();
+            let lamps = rows.iter().filter_map(|row| match row.reaction {
+                Reaction::Break { lamp, .. } => Some((away(row), lamp)),
+                Reaction::Ring(_) => None,
+            });
+            let near = lamps.filter(|&(away, _)| away <= SWITCH_REACH_M);
+            near.min_by(|a, b| a.0.total_cmp(&b.0)).map(|(_, lamp)| lamp)
+        });
+    }
     fn shoot(&mut self, segment: BulletSegment, seed: u32, shatter: impl FnMut(GlassLine, RayDirection, Look),
              knock: impl FnMut(WorldPoint, RayDirection, Look)) {
         self.hit(|bounds| bounds.intersects(segment), |_| segment.direction(), seed, shatter);

@@ -5,7 +5,7 @@ pub(crate) mod tests;
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use mission::things::{Carried, Find, Found, Named, Target, Trap};
+use mission::things::{Carried, Effect, Find, Found, Named, Target, Trap};
 use mission::words::{ShownHow, ThingKind};
 use mission::{Name, Seconds};
 
@@ -134,7 +134,7 @@ fn found(line: Given, what: Found) -> Find {
 
 pub(crate) fn traps(definitions: &mut Definitions) -> BTreeMap<Name, Trap> {
     definitions.files("things", |reader, lines| {
-        reader.not_yet_lines(lines, &["door", "effect"]);
+        reader.not_yet_lines(lines, &["door"]);
     });
     definitions.told("things", "trap", |_, line| {
         let told: Option<Vec<Name>> = line.at_most_one("told");
@@ -143,6 +143,15 @@ pub(crate) fn traps(definitions: &mut Definitions) -> BTreeMap<Name, Trap> {
             spares: spared(line),
             told: BTreeSet::from_iter(told.unwrap_or_default()),
         }
+    })
+}
+
+/// What is seen at a place and switched by a step: off as the mission begins if its line does not say.
+pub(crate) fn effects(definitions: &mut Definitions) -> BTreeMap<Name, Effect> {
+    definitions.told("things", "effect", |_, line| Effect {
+        kind: line.one("kind"),
+        at: line.one("at"),
+        on: line.flag("on"),
     })
 }
 

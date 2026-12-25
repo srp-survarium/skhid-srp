@@ -1,9 +1,10 @@
 //! The things of a mission that the world shows in one of two states: a paper that lies or has been taken, and whatever
-//! else is there or gone, whole or broken, on or off. The match's table says where each is and what it looks like, the
-//! state which of them the server has turned, and every game shows what the two say. So the picture is the same in every
-//! game, right after a rollback and for a game that comes back.
+//! else is there or gone, whole or broken, on or off: a lamp, a fire and a smoke too. The match's table says where each
+//! is and what it looks like, the state which of them the server has turned, and every game shows what the two say. So
+//! the picture is the same in every game, right after a rollback and for a game that comes back.
 //!
-//! Only what is seen is here: a row changes nothing that a game computes with.
+//! Only what is seen is here: a row changes nothing that a game computes with. That a smoke hides from the bots is the
+//! server's to know.
 
 use crate::command::{PointRow, SCENERY, SceneryRow};
 use crate::state::State;
@@ -19,17 +20,33 @@ pub enum SceneryKind {
     /// A pass with its holder's photograph.
     Pass,
     Key,
+    /// An oil lamp, lit in its first state.
+    Lamp,
+    /// A fire that burns in its first state.
+    Fire,
+    /// Smoke that pours in its first state.
+    Smoke,
 }
 
 impl SceneryKind {
     /// All of them, in the order of their numbers.
-    pub const ALL: [SceneryKind; 3] = [SceneryKind::Papers, SceneryKind::Pass, SceneryKind::Key];
+    pub const ALL: [SceneryKind; 6] = [
+        SceneryKind::Papers,
+        SceneryKind::Pass,
+        SceneryKind::Key,
+        SceneryKind::Lamp,
+        SceneryKind::Fire,
+        SceneryKind::Smoke,
+    ];
 
     pub(crate) const fn number(self) -> u8 {
         match self {
             SceneryKind::Papers => 1,
             SceneryKind::Pass => 2,
             SceneryKind::Key => 3,
+            SceneryKind::Lamp => 6,
+            SceneryKind::Fire => 7,
+            SceneryKind::Smoke => 8,
         }
     }
 

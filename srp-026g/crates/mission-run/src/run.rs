@@ -60,7 +60,7 @@ use std::time::Duration;
 
 use mission::condition::Condition;
 use mission::story::{Order, Step, Tally};
-use mission::things::{Find, Found, Named};
+use mission::things::{Effect, Find, Found, Named};
 use mission::{Drawn, Name, Seconds, Spot};
 
 use conditions::{Asked, has_radio};
@@ -101,6 +101,7 @@ impl Run {
             unlocked: BTreeSet::new(),
             end: None,
             cut_radios: BTreeSet::new(),
+            effects_on: mission.effects.iter().filter(|(_, effect)| effect.on).map(|(name, _)| name.clone()).collect(),
             encounters: BTreeMap::new(),
             shaken: BTreeMap::new(),
             called: BTreeSet::new(),
@@ -210,6 +211,11 @@ impl Run {
                 Found::Stash | Found::Document { .. } => None,
             }
         })
+    }
+
+    /// Every lamp, fire and smoke of the mission, in the order of their names, and whether it is on.
+    pub fn effects(&self) -> impl Iterator<Item = (&Name, &Effect, bool)> {
+        self.mission.effects.iter().map(|(name, effect)| (name, effect, self.state.effects_on.contains(name)))
     }
 
     /// Each stash of the mission, in the order of their names, and whether the squad has found it.

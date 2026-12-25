@@ -157,6 +157,8 @@ pub mod mission_harm;
 pub mod mission_sounds;
 // patch 619: the things of a mission that the world shows in one of two states
 pub mod mission_scenery;
+// its fires and smokes
+pub mod mission_effects;
 // patch 616: the camera of a mission's short scenes
 pub mod mission_scene;
 // patch 617: the thing that a mission has carried in both hands

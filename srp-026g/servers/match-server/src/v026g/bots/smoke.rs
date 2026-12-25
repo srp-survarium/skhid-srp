@@ -212,6 +212,8 @@ impl SmokeGrenade {
 /// Where a cloud's centre comes from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Placed {
+    /// A point of a mission's map, where the mission pours smoke.
+    Mission,
     /// The arc model's rest from the thrower's view at the launch (`arc.rs`: median 2 m off, P80 8 m).
     Arc,
     /// The grenade's body at rest as a trusted world showed it (`match_msgs::grenades`): the world's time, the body.
@@ -366,6 +368,16 @@ pub(super) struct Cloud {
     pub(super) thrown: MatchMs,
     pub(super) pours: MatchMs,
     pub(super) shape: CloudShape,
+}
+
+impl Cloud {
+    /// The `nth` of the smokes that a mission pours at a place until it ends them: a smoke grenade's cloud that stays
+    /// full. No place of the match threw it, so it is nobody's, and no bot is told of it.
+    pub(super) fn of_mission(nth: usize, centre: Vec3, from: MatchMs) -> Self {
+        let by = usize::from(match_place::PLACES) + nth;
+        let shape = CloudShape { full_ms: u32::MAX, gone_ms: u32::MAX, ..SmokeGrenade::of_game_data().cloud };
+        Self { by, side: Side::Lone(by), placed: Placed::Mission, centre, thrown: from, pours: from, shape }
+    }
 }
 
 /// [smoke.forming_client] From the blast until a cloud hides through its middle as the client draws it, ms: 1.24 s,

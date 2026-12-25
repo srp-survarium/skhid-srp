@@ -349,6 +349,8 @@ pub(super) struct Tracker {
     /// nothing new and its decisions digest is the old one's.
     listing_notes: bool,
     clouds: Vec<Cloud>,
+    /// The smokes that a mission pours at places of its map now.
+    mission_smokes: Vec<Cloud>,
     /// [smoke.bodies] The clouds the arc placed for a thrown grenade, until a world shows it ([`super::smoke::Flown`]).
     flown: Vec<Flown>,
     /// [smoke.bodies] A human's frags gone from the list ([`LiveGrenade::live_at`]) within [`super::smoke::LATE_BLAST_MS`]
@@ -448,6 +450,7 @@ impl Tracker {
             smoke_throws: Vec::new(),
             listing_notes: false,
             clouds: Vec::new(),
+            mission_smokes: Vec::new(),
             flown: Vec::new(),
             spent_frags: Vec::new(),
             bodies_read: false,
@@ -488,6 +491,16 @@ impl Tracker {
     #[cfg(test)]
     fn human_at_calls(&self) -> u64 {
         self.human_at_calls.get()
+    }
+
+    /// The mission pours smoke at these points and at no others. One that goes on keeps the time it began.
+    pub(super) fn set_mission_smokes(&mut self, at: &[Vec3], now: u32) {
+        self.mission_smokes.retain(|cloud| at.contains(&cloud.centre));
+        for (nth, &centre) in at.iter().enumerate() {
+            if !self.mission_smokes.iter().any(|cloud| cloud.centre == centre) {
+                self.mission_smokes.push(Cloud::of_mission(nth, centre, MatchMs(now)));
+            }
+        }
     }
 
     /// Forgets every grenade and smoke that it times by itself, thrown or in a hand: a restart takes them all.
@@ -1662,7 +1675,7 @@ impl Tracker {
             hunt: self.hunt,
             stations_in_play: self.stations_in_play,
             grenades: self.grenades.clone(),
-            smoke: Clouds::new(self.clouds.clone()),
+            smoke: Clouds::new(self.clouds.iter().chain(&self.mission_smokes).copied().collect()),
         }
     }
 }

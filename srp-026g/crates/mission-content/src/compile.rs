@@ -36,6 +36,7 @@ pub fn compile(sources: &Sources, game: &dyn GameData) -> Result<Mission, Vec<Fi
         traps: things::traps(&mut definitions),
         targets: things::targets(&mut definitions),
         finds,
+        effects: things::effects(&mut definitions),
         objectives: story::objectives(&mut definitions),
         stages: story::stages(&mut definitions, &chapters),
         chapters,

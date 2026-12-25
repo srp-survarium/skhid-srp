@@ -7,7 +7,16 @@ use serde::{Deserialize, Serialize};
 use crate::{Mission, Name, Seconds, Text, Who};
 use crate::map::{Map, Position};
 use crate::names::{Asks, NameKind, all};
-use crate::words::ShownHow;
+use crate::words::{EffectKind, ShownHow};
+
+/// Something that is seen at a point and that a step switches.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Effect {
+    pub kind: EffectKind,
+    pub at: Name,
+    /// Whether it is on as the mission begins.
+    pub on: bool,
+}
 
 /// A body whose feet are this near a trap's point, over the ground, sets it off.
 pub const TRAP_REACH_M: f64 = 0.6;
@@ -204,6 +213,13 @@ impl Asks for Carried {
         all(NameKind::Objective, task, each);
         carriers.asks(each);
         all(NameKind::Point, deliver, each);
+    }
+}
+
+impl Asks for Effect {
+    fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
+        let Effect { kind: _, at, on: _ } = self;
+        each(NameKind::Point, at);
     }
 }
 

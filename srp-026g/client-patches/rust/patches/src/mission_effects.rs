@@ -1,0 +1,209 @@
+//! Patch 619's fires and smokes (docs/notes/client_patch.md): what a row of the mission's table of things in two
+//! states shows and sounds like while it is on, the flame of a map's bonfire and its crackle, or the smoke grenade's
+//! cloud played again and again. Nothing is computed with: the bots' eyes are told of a smoke by the match server.
+#![forbid(unsafe_code)]
+
+use core::ffi::CStr;
+
+use mission_rule::SCENERY;
+
+use crate::vostok::geometry::WorldPoint;
+use crate::vostok::log::{self, Piece::Text};
+use crate::vostok::resources::{self, Arrived, KeptParticle, Serial};
+use crate::vostok::sound::{Emitter, Voice};
+use crate::vostok::world::GameWorld;
+use crate::vostok::{Lock, Thread, mission_scenery_on_loaded_entry};
+
+const ROWS: usize = SCENERY as usize;
+
+/// A map's bonfire: its flame goes on by itself.
+const FLAME: &CStr = c"fx/lights/bonfire";
+/// What a map's fire sounds like.
+const CRACKLE: &CStr = c"scapes/lobby/fire";
+/// The smoke grenade's cloud, the one that the bots' eyes are told of. It is thrown once, so a smoke plays it again.
+const SMOKE: &CStr = c"fx/explosions/smoke_grenade";
+/// From one play of a smoke to the next, ms: its cloud is whole from 0.7 s to 17.5 s after it begins (the game's
+/// data), so the next is whole before this one thins.
+const SMOKE_AGAIN_MS: u32 = 14_500;
+/// The plays of one row that can stand at once: a new one comes while the last is still thick.
+const PLAYS: usize = 2;
+
+// A play lasts 29 s (the game's data), so the play that is begun again has ended: no puff is cut off.
+const _: () = assert!(SMOKE_AGAIN_MS as usize * PLAYS >= 29_000);
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Effect {
+    Fire,
+    Smoke,
+}
+
+impl Effect {
+    const ALL: [Effect; 2] = [Effect::Fire, Effect::Smoke];
+
+    fn path(self) -> &'static CStr {
+        match self {
+            Effect::Fire => FLAME,
+            Effect::Smoke => SMOKE,
+        }
+    }
+}
+
+/// An effect that is to be seen of a row, and where.
+#[derive(Clone, Copy)]
+pub struct Wanted {
+    pub effect: Effect,
+    pub at: WorldPoint,
+}
+
+/// An asset: asked for when it is first to be seen, kept for the process.
+enum Asset<T> {
+    Unasked,
+    Asked,
+    Ready(T),
+    /// Not in the game's data.
+    Missing,
+}
+
+/// A row's effect that is on.
+struct Running {
+    effect: Effect,
+    /// The simulation's time at its first play, ms.
+    since: u32,
+    /// How many plays it has had.
+    played: u32,
+    crackle: Option<Voice>,
+}
+
+/// A particle system stands at one place at a time, so each row has its own, of each effect and each play.
+const INSTANCES: usize = Effect::ALL.len() * ROWS * PLAYS;
+
+fn instance(effect: Effect, row: usize, play: usize) -> usize {
+    (effect as usize * ROWS + row) * PLAYS + play
+}
+
+struct Effects {
+    particles: [Asset<KeptParticle>; INSTANCES],
+    crackle: Asset<Emitter>,
+    running: [Option<Running>; ROWS],
+}
+
+static EFFECTS: Lock<Effects> = Lock::new(Effects {
+    particles: [const { Asset::Unasked }; INSTANCES],
+    crackle: Asset::Unasked,
+    running: [const { None }; ROWS],
+});
+
+/// The scene is made to show and sound what is wanted of each row.
+pub fn show(thread: &Thread, world: &GameWorld<'_>, wanted: [Option<Wanted>; ROWS]) {
+    let Some(now) = world.newest_time() else { return };
+    ask(thread, &wanted);
+    EFFECTS.with(thread, |effects| {
+        for (row, wanted) in wanted.into_iter().enumerate() {
+            effects.show_row(world, row, wanted, now.0);
+        }
+    });
+}
+
+/// The match's scene is left: nothing of ours stays in it.
+pub fn end(thread: &Thread, world: &GameWorld<'_>) {
+    EFFECTS.with(thread, |effects| {
+        for row in 0..ROWS {
+            effects.end_row(world, row);
+        }
+    });
+}
+
+impl Effects {
+    fn show_row(&mut self, world: &GameWorld<'_>, row: usize, wanted: Option<Wanted>, now: u32) {
+        if self.running[row].as_ref().map(|running| running.effect) != wanted.map(|wanted| wanted.effect) {
+            self.end_row(world, row);
+        }
+        let Some(Wanted { effect, at }) = wanted else { return };
+        let (since, played) = self.running[row].as_ref().map_or((now, 0), |running| (running.since, running.played));
+        // A fire is played once, a smoke once more after every interval.
+        let due = match effect {
+            Effect::Fire => 1,
+            Effect::Smoke => 1 + now.saturating_sub(since) / SMOKE_AGAIN_MS,
+        };
+        if due > played {
+            let play = (due - 1) as usize % PLAYS;
+            let Asset::Ready(particle) = &self.particles[instance(effect, row, play)] else { return };
+            world.play_particle_anew(*particle, at);
+            let crackle = self.running[row].take().and_then(|running| running.crackle);
+            self.running[row] = Some(Running { effect, since, played: due, crackle });
+        }
+        if effect == Effect::Fire
+            && let Some(running) = &mut self.running[row]
+            && running.crackle.is_none()
+            && let Asset::Ready(crackle) = &self.crackle
+        {
+            running.crackle = world.loop_sound_at(crackle, at);
+        }
+    }
+
+    fn end_row(&mut self, world: &GameWorld<'_>, row: usize) {
+        let Some(Running { effect, .. }) = self.running[row].take() else { return };
+        for play in 0..PLAYS {
+            if let Asset::Ready(particle) = &self.particles[instance(effect, row, play)] {
+                world.end_particle(*particle);
+            }
+        }
+    }
+}
+
+fn serial(instance: usize) -> Serial {
+    (0..instance).fold(Serial::FIRST, |serial, _| serial.next())
+}
+
+/// Each asset is asked for once: the crackle, and a row's particles when it first has the effect.
+fn ask(thread: &Thread, wanted: &[Option<Wanted>; ROWS]) {
+    for (row, wanted) in wanted.iter().enumerate() {
+        let Some(Wanted { effect, .. }) = *wanted else { continue };
+        for play in 0..PLAYS {
+            let instance = instance(effect, row, play);
+            let unasked = EFFECTS.with(thread, |effects| {
+                let unasked = matches!(effects.particles[instance], Asset::Unasked);
+                if unasked {
+                    effects.particles[instance] = Asset::Asked;
+                }
+                unasked
+            });
+            if unasked {
+                resources::query_particle(thread, effect.path(), serial(instance), mission_scenery_on_loaded_entry());
+            }
+        }
+        let unasked = effect == Effect::Fire && EFFECTS.with(thread, |effects| {
+            let unasked = matches!(effects.crackle, Asset::Unasked);
+            if unasked {
+                effects.crackle = Asset::Asked;
+            }
+            unasked
+        });
+        if unasked {
+            resources::query_composite(thread, CRACKLE, Serial::FIRST, mission_scenery_on_loaded_entry());
+        }
+    }
+}
+
+/// A query of a particle system or of the crackle came back.
+pub fn on_loaded(thread: &Thread, arrived: Arrived) {
+    let loaded = match arrived {
+        Arrived::Track(_, crackle) => {
+            let loaded = crackle.is_some();
+            EFFECTS.with(thread, |effects| effects.crackle = crackle.map_or(Asset::Missing, Asset::Ready));
+            loaded
+        }
+        Arrived::Particle(arrived, particle) => {
+            let Some(instance) = (0..INSTANCES).find(|&instance| serial(instance) == arrived) else { return };
+            let loaded = particle.is_some();
+            EFFECTS.with(thread, |effects| {
+                effects.particles[instance] = particle.map_or(Asset::Missing, Asset::Ready);
+            });
+            loaded
+        }
+        _ => return,
+    };
+    if !loaded {
+        log::line(&[Text("mission effects: a fire's or a smoke's asset did not load, so it is not all there")]);
+    }
+}
