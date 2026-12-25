@@ -18,7 +18,10 @@ UPPER_FLOOR = 2.67
 DOOR = 'props/courier_door/'  # pack courier-door
 SHEET, STRIP = 'props/cover/plywood_01', 'props/cover/plywood_04'
 WALL = 9.45  # the beam's middle, along the depot
-SHEET_HIGH = 1.26  # a sheet has 2 m; so high it ends in the beam, 2.49 m over the floor
+SHEET_HIGH = 1.29  # a sheet has 2 m; so high its notched top ends in the beam, 2.49 m over the floor
+# The sheet's model, in its own metres: its two side edges, and the width of the corner broken off at the bottom of the
+# first edge. Whatever stands there must hide that corner, or one looks through the wall.
+SHEET_EDGES, SHEET_CORNER = (-0.503, 0.498), 0.124
 DOOR_HIGH = 1.05  # the frame ends at the beam, and the leaf grows with it
 SILL = 0.042 * DOOR_HIGH
 ACROSS = -math.pi / 2  # a door's width is along its own z
@@ -71,14 +74,20 @@ def wall():
     def piece(model, across, along, turn=0.0, up=0.0, scale=(1.0, 1.0, 1.0)):
         return Piece(model, in_the_world(across, UPPER_FLOOR + up, along), ASKEW + turn, scale)
 
+    def sheet(left, wide, along=WALL, turn=0.0):
+        """A sheet from `left` across the depot, `wide` times its model's width; turned round, it changes its edges."""
+        edge = SHEET_EDGES[0] if not turn else -SHEET_EDGES[1]
+        return piece(SHEET, left - edge * wide, along, turn, scale=(wide, SHEET_HIGH, 1.0))
+
+    # Three sheets, each hiding the broken corner of the next; the first one's goes into the outer wall.
     first, last = SOUTH_STRIP
-    third = (last - first) / 3
-    sheets = [piece(SHEET, first + third * (k + 0.5), WALL + lap, turn, scale=(1.07, SHEET_HIGH, 1.0))
-              for k, (lap, turn) in enumerate(((0.0, 0.0), (0.03, math.pi), (0.0, 0.0)))]  # the middle one turned round
+    left, right, wide = first - 0.15, last + 0.04, 1.17
+    step = (right - left - wide * (SHEET_EDGES[1] - SHEET_EDGES[0])) / 2
+    sheets = [sheet(left + step * k, wide, WALL + lap) for k, lap in enumerate((0.0, 0.03, 0.0))]
     return [
         piece(DOOR + 'frame', -4.27, WALL, ACROSS, scale=(1.0, DOOR_HIGH, 1.0)),
         piece(DOOR + 'leaf', -4.77, WALL + 0.57, ACROSS + math.pi / 2 - AJAR, SILL, (1.0, DOOR_HIGH, 1.0)),
-        piece(SHEET, -5.305, WALL, scale=(0.76, SHEET_HIGH, 1.0)),
+        sheet(-5.69, 0.86, turn=math.pi),  # its broken corner inside the frame's jamb
         piece(STRIP, -3.465, WALL, scale=(1.0, SHEET_HIGH, 1.0)),
         *sheets,
     ]

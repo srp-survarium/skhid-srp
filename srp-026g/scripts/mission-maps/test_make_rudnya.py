@@ -139,8 +139,27 @@ class Rudnya(unittest.TestCase):
         """From where to where a piece reaches across the depot."""
         x, _, z = (p - o for p, o in zip(piece.position, depot.ORIGIN))
         middle = x * math.cos(depot.ASKEW) + z * math.sin(depot.ASKEW)
-        half = (width or {depot.SHEET: 1.0, depot.STRIP: 0.28}[piece.model] * piece.scale[0]) / 2
-        return middle - half, middle + half
+        if width:
+            edges = -width / 2, width / 2
+        else:
+            edges = {depot.SHEET: depot.SHEET_EDGES, depot.STRIP: (-0.14, 0.14)}[piece.model]
+            if abs(piece.turn - depot.ASKEW) > 1:  # turned round
+                edges = -edges[1], -edges[0]
+        return tuple(middle + edge * piece.scale[0] for edge in edges)
+
+    def test_no_broken_corner_of_a_sheet_is_open_to_look_through(self):
+        frame, _, *pieces = depot.wall()
+        sheets = [piece for piece in pieces if piece.model == depot.SHEET]
+        whole, corners = [self.span(frame, 1.34)], []
+        for sheet in sheets:
+            left, right = self.span(sheet)
+            wide = depot.SHEET_CORNER * sheet.scale[0]
+            turned = abs(sheet.turn - depot.ASKEW) > 1
+            corners.append((right - wide, right) if turned else (left, left + wide))
+            whole.append((left, right - wide) if turned else (left + wide, right))
+        for start, end in corners:
+            in_the_outer_wall = end <= depot.SOUTH_STRIP[0]
+            self.assertTrue(in_the_outer_wall or any(a <= start and end <= b for a, b in whole), (start, end))
 
     def test_a_bullet_that_breaks_a_lantern_puts_out_its_own_glass_and_flame(self):
         seen = next(e for e in self.list['append_entry'] if e['list'] == 'render_visuals')
