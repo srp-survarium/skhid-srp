@@ -1,0 +1,53 @@
+//! What players can do with the use key.
+
+use std::time::Duration;
+
+use mission::story::{Event, Happening};
+use mission::{Name, Seconds, Spot, Text};
+
+use super::{Run, World, live};
+
+/// A use of this spot, held for so long, fires a rule now.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Use<'a> {
+    pub spot: &'a Spot,
+    /// None: as long as every use takes.
+    pub hold: Option<Seconds>,
+    /// What the mission has players read there.
+    pub prompt: Option<&'a Text>,
+    /// The target that it gives a life back; None: it fires rules.
+    pub mends: Option<&'a Name>,
+}
+
+impl Run {
+    /// Every use that would do something at this time: fire a rule, each once, however many rules wait for it, with the words
+    /// of the first one; or mend a target that has lost a life and is not destroyed.
+    pub fn uses(&self, at: Duration, world: &dyn World) -> Vec<Use<'_>> {
+        if self.state.end.is_some() {
+            return Vec::new();
+        }
+        let asked = self.asked(world);
+        let mut uses: Vec<Use> = Vec::new();
+        for live in live::rules(&self.mission, &self.state.stage, &self.state.tracks) {
+            let Event::Happening(Happening::Use { spot, hold }) = &live.rule.on else {
+                continue;
+            };
+            let is_known = uses.iter().any(|one| (one.spot, one.hold) == (spot, *hold));
+            if !is_known && asked.may_fire(&live, at) {
+                uses.push(Use {
+                    spot,
+                    hold: *hold,
+                    prompt: live.rule.prompt.as_ref(),
+                    mends: None,
+                });
+            }
+        }
+        for (name, spot) in &self.mended_at {
+            let (target, left) = (&self.mission.targets[name], self.state.lives[name]);
+            if left > 0 && left < target.lives {
+                uses.push(Use { spot, hold: target.mend, prompt: None, mends: Some(name) });
+            }
+        }
+        uses
+    }
+}

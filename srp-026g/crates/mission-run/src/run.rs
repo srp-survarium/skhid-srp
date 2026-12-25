@@ -1,0 +1,171 @@
+//! The story of a mission as it runs: its present stage, what the live rules have fired, the facts, clocks and tasks.
+//!
+//! The story knows no body and no map. What happens in the match comes to it as [`Happening`]s, what a condition asks of
+//! the match it asks the [`World`], and what others are to do for it goes back to them as [`Deed`]s. Nothing in it is left
+//! to chance: the same happenings in the same world give the same story.
+//!
+//! **A round**, ten times a second:
+//!
+//! 1. What came since the last round, in the order of its time: the clocks that ran out and the happenings. For each of
+//!    them every rule of the stage that waits for it does its steps, from top to bottom, if its condition holds as its turn
+//!    comes. So a rule sees the facts as the rules above it have left them.
+//! 2. The rules that wait for a condition or for a standstill, each by itself.
+//! 3. The characters whose death loses the mission, and its time limit.
+//!
+//! **The next stage** begins in the same round, when all rules of the event that led to it are done. First come its rules on
+//! `entered`; then those that wait for what is already so, as if it had just come. What is left of the round goes to the
+//! rules of the new stage; what the old one has seen does not come again.
+//!
+//! **A chapter** is what the stages of its folder share. Its rules are live in each of them and asked before theirs. From
+//! stage to stage of it, what it has fired and its clocks stay; it is entered once.
+//!
+//! **A side track** runs beside the stages from when it is switched on until it is switched off; its rules are asked
+//! after the stage's. One that is switched on begins when the rules of that event, and the stage they lead to, are done.
+//! One that is switched off is gone at once, with its clocks and with what it has fired.
+
+#![forbid(unsafe_code)]
+
+#[cfg(test)]
+mod chapter_tests;
+#[cfg(test)]
+mod track_tests;
+mod conditions;
+mod live;
+mod round;
+mod state;
+#[cfg(test)]
+mod tests;
+mod timeline;
+mod uses;
+
+pub use conditions::World;
+pub use round::{Happened, Round};
+pub use state::{End, Loss, State, Task};
+pub use timeline::{Cause, Note, Noted};
+pub use uses::Use;
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::fmt;
+use std::sync::Arc;
+use std::time::Duration;
+
+use mission::condition::Condition;
+use mission::story::Step;
+use mission::{Drawn, Name, Spot};
+
+use conditions::{Asked, has_radio};
+use round::Playing;
+
+/// A mission that is being played.
+pub struct Run {
+    mission: Arc<Drawn>,
+    state: State,
+    /// Where the use key mends each target that can be mended: its point.
+    mended_at: BTreeMap<Name, Spot>,
+}
+
+/// The mission has no stage to begin in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct NoStage;
+
+impl Run {
+    /// The mission in its first stage, and what came of beginning it.
+    pub fn begin(mission: Arc<Drawn>, world: &dyn World) -> Result<(Run, Round), NoStage> {
+        let first = mission.head.stages.first().ok_or(NoStage)?.clone();
+        let facts = mission.head.facts.iter();
+        let tasks = mission.objectives.keys();
+        let state = State {
+            time: Duration::ZERO,
+            stage: first.clone(),
+            tracks: Vec::new(),
+            facts: facts.map(|fact| (fact.name.clone(), fact.start)).collect(),
+            tasks: tasks.map(|task| (task.clone(), Task::Hidden)).collect(),
+            lives: mission.targets.iter().map(|(name, target)| (name.clone(), target.lives)).collect(),
+            end: None,
+            cut_radios: BTreeSet::new(),
+            clocks: BTreeMap::new(),
+            moved: Duration::ZERO,
+            fired: BTreeMap::new(),
+            held: BTreeSet::new(),
+            asked: BTreeMap::new(),
+            talked: BTreeSet::new(),
+            fight_over: false,
+        };
+        let mendable = mission.targets.iter().filter(|(_, target)| target.mend.is_some());
+        let mended_at = mendable.map(|(name, target)| (name.clone(), Spot::Point(target.at.clone()))).collect();
+        let mut run = Run { mission, state, mended_at };
+        let round = run.playing(world).begin(&first);
+        Ok((run, round))
+    }
+
+    /// Takes the story on to this time, with what has happened since the last round. After the end nothing comes of it.
+    pub fn round(&mut self, now: Duration, happened: Vec<Happened>, world: &dyn World) -> Round {
+        self.playing(world).go_on(now, happened)
+    }
+
+    /// Takes these steps outside any rule, as a talk comes to them.
+    pub fn take<'a>(&'a mut self, steps: &'a [Step], now: Duration, world: &'a dyn World) -> Round {
+        self.playing(world).take_steps(steps, now)
+    }
+
+    /// A player has picked this question of a talk.
+    pub fn ask(&mut self, question: &Name) {
+        *self.state.asked.entry(question.clone()).or_default() += 1;
+    }
+
+    pub fn was_asked(&self, question: &Name) -> bool {
+        self.state.asked.contains_key(question)
+    }
+
+    /// The talk was held to its end.
+    pub fn talk_ends(&mut self, talk: &Name) {
+        self.state.talked.insert(talk.clone());
+    }
+
+    /// The mission by itself, for whoever takes the story on while he reads it.
+    pub fn shared_mission(&self) -> Arc<Drawn> {
+        self.mission.clone()
+    }
+
+    pub fn mission(&self) -> &Drawn {
+        &self.mission
+    }
+
+    pub fn state(&self) -> &State {
+        &self.state
+    }
+
+    /// Takes the story back to what it once remembered ([`Run::state`]).
+    pub fn put_back(&mut self, state: State) {
+        self.state = state;
+    }
+
+    pub fn holds(&self, condition: &Condition, world: &dyn World) -> bool {
+        self.asked(world).holds(condition)
+    }
+
+    /// Whether this site has a radio, and the story has not cut it.
+    pub fn has_radio(&self, site: &Name) -> bool {
+        has_radio(&self.mission, &self.state, site)
+    }
+
+    fn asked<'a>(&'a self, world: &'a dyn World) -> Asked<'a> {
+        Asked {
+            mission: &self.mission,
+            state: &self.state,
+            world,
+        }
+    }
+
+    fn playing<'a>(&'a mut self, world: &'a dyn World) -> Playing<'a> {
+        Playing::new(&self.mission, world, &mut self.state)
+    }
+}
+
+impl std::error::Error for NoStage {}
+
+impl fmt::Display for NoStage {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("the mission has no stage")
+    }
+}

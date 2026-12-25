@@ -6,12 +6,13 @@ pub(crate) mod tests;
 use std::collections::BTreeMap;
 
 use mission::story::{
-    Deed, Event, Fires, Goal, Happening, Led, Objective, Order, Rule, Stage, Step,
+    Chapter, Deed, Event, Fires, Goal, Happening, Led, Objective, Order, Rule, Stage, Step, Track,
 };
-use mission::{Name, Seconds, Speaker, Spot, Text};
+use mission::{Company, Name, Seconds, Speaker, Spot, Text, Who};
 
 use crate::condition::Written;
 use crate::definitions::Definitions;
+use crate::files::{Layer, Part};
 use crate::forms::{EventKind, OrderKind, StepKind, WaveTiming};
 use crate::read::{Given, Lines};
 use crate::reader::Reader;
@@ -29,24 +30,70 @@ pub(crate) fn objectives(definitions: &mut Definitions) -> BTreeMap<Name, Object
     })
 }
 
-pub(crate) fn stages(definitions: &mut Definitions) -> BTreeMap<Name, Stage> {
-    definitions.told("stage-file", "stage", |reader, line| {
-        let block = line.block();
-        reader.not_yet_lines(block, &["leash", "corpses"]);
-        let goal = block.at_most_once("goal").map(|line| goal(reader, line));
-        let rules = block.all("on").filter_map(|line| rule(reader, line));
-        Stage {
+pub(crate) fn chapters(definitions: &mut Definitions) -> BTreeMap<Name, Chapter> {
+    definitions.told("chapter-file", "chapter", |reader, line| {
+        let (goal, corpses, rules) = lasting(reader, line.block());
+        Chapter {
             goal,
-            rules: rules.collect(),
+            corpses,
+            rules,
         }
     })
 }
 
+/// Each stage with the chapter of its folder, if that is one of `chapters`.
+pub(crate) fn stages(
+    definitions: &mut Definitions,
+    chapters: &BTreeMap<Name, Chapter>,
+) -> BTreeMap<Name, Stage> {
+    let stages = definitions.each_file("stage-file", |reader, file| {
+        let line = file.checked.lines().once("stage");
+        let folder = match &file.layer {
+            Layer::Mission(Part::Stage { chapter, .. }) => chapter.as_deref(),
+            Layer::Shared | Layer::Map(_) | Layer::Mission(_) => None,
+        };
+        let chapter = chapters.keys().find(|name| Some(name.as_str()) == folder);
+        let (goal, corpses, rules) = lasting(reader, line.block());
+        let stage = Stage {
+            chapter: chapter.cloned(),
+            goal,
+            corpses,
+            rules,
+        };
+        (line.one("id"), stage)
+    });
+    stages.into_iter().collect()
+}
+
+pub(crate) fn tracks(definitions: &mut Definitions) -> BTreeMap<Name, Track> {
+    definitions.told("track-file", "track", |reader, line| {
+        let block = line.block();
+        // A track's own goal would be a second present task beside the stage's: no panel shows one.
+        reader.not_yet_lines(block, &["goal", "corpses", "leash"]);
+        Track {
+            rules: rules(reader, block),
+        }
+    })
+}
+
+/// What a stage holds, and a chapter for its stages: the goal, how long the dead lie and the rules.
+fn lasting(reader: &mut Reader, block: Lines) -> (Option<Goal>, Option<Seconds>, Vec<Rule>) {
+    reader.not_yet_lines(block, &["leash"]);
+    let goal = block.at_most_once("goal").map(|line| goal(reader, line));
+    let corpses = block.at_most_once("corpses").map(|line| line.one("fade"));
+    (goal, corpses, rules(reader, block))
+}
+
+fn rules(reader: &mut Reader, block: Lines) -> Vec<Rule> {
+    let rules = block.all("on").filter_map(|line| rule(reader, line));
+    rules.collect()
+}
+
 fn goal(reader: &mut Reader, line: Given) -> Goal {
-    reader.not_yet_values(line, &["timer"]);
     Goal {
         objective: line.one("id"),
         marker: reader.at_most_one(line, "marker"),
+        timer: line.at_most_one("timer"),
     }
 }
 
@@ -118,12 +165,24 @@ fn event(reader: &mut Reader, line: Given) -> Option<Event> {
         }),
         EventKind::NoProgress => Event::NoProgress(line.one("no-progress")),
         EventKind::Human => Event::Happening(Happening::Human(line.one("human"))),
+        EventKind::Damaged => Event::Happening(Happening::Damaged(line.one("damaged"))),
+        EventKind::Mended => Event::Happening(Happening::Mended(line.one("mended"))),
+        EventKind::Destroyed => Event::Happening(Happening::Destroyed(line.one("destroyed"))),
+        EventKind::Killed => {
+            let who = reader.one(line, "killed");
+            // The match tells of the deaths of characters and of group members.
+            if !matches!(who, Who::Character(_) | Who::Company(Company::Group(_))) {
+                let form = Unfit::NotYet("on killed=<humans or a side>".to_owned());
+                reader.fault(Fault::new(line.node.line, form));
+                return None;
+            }
+            Event::Happening(Happening::Killed(who))
+        }
         EventKind::Leave
         | EventKind::Stay
         | EventKind::Shot
         | EventKind::Grenade
         | EventKind::Look
-        | EventKind::Killed
         | EventKind::Missing
         | EventKind::BodyFound
         | EventKind::Taken
@@ -136,9 +195,6 @@ fn event(reader: &mut Reader, line: Given) -> Option<Event> {
         | EventKind::Sprung
         | EventKind::Left
         | EventKind::Spent
-        | EventKind::Damaged
-        | EventKind::Destroyed
-        | EventKind::Mended
         | EventKind::Thrown => {
             reader.not_yet(line);
             return None;
@@ -197,6 +253,7 @@ fn step(reader: &mut Reader, line: Given) -> Option<Step> {
             }
         }
         StepKind::Cancel => Step::Cancel(line.one("id")),
+        StepKind::EndFight => Step::Deed(Deed::EndFight),
         StepKind::Objective => {
             reader.not_yet_values(line, &["why"]);
             Step::Objective {
@@ -218,6 +275,10 @@ fn step(reader: &mut Reader, line: Given) -> Option<Step> {
             who: reader.one(line, "w"),
             order: order(reader, line)?,
         }),
+        StepKind::Track => Step::Track {
+            track: line.one("id"),
+            to: line.one("state"),
+        },
         StepKind::CutRadio => Step::CutRadio(line.one("s")),
         StepKind::Encounter => Step::Encounter(line.one("id")),
         StepKind::Release => Step::Deed(Deed::Release(reader.one(line, "w"))),
@@ -225,8 +286,6 @@ fn step(reader: &mut Reader, line: Given) -> Option<Step> {
         // Read with the "if" before them, in [`steps`].
         StepKind::If | StepKind::Else => return None,
         StepKind::Checkpoint
-        | StepKind::EndFight
-        | StepKind::Track
         | StepKind::Do
         | StepKind::Marker
         | StepKind::Unmark
@@ -340,11 +399,16 @@ pub(crate) fn order_among(reader: &mut Reader, line: Given, orders: Vec<Given>) 
             at: order.one("at"),
             seconds: order.one("seconds"),
         },
-        OrderKind::Hunt
-        | OrderKind::Ambush
-        | OrderKind::Carry
-        | OrderKind::LookForMissing
-        | OrderKind::Wreck => {
+        // Without seconds it is the order at a target that fire hurts, which is not built.
+        OrderKind::Wreck => match order.at_most_one("seconds") {
+            Some(seconds) => Order::Wreck { target: order.one("target"), seconds },
+            None => {
+                let form = Unfit::NotYet("wreck without seconds=".to_owned());
+                reader.fault(Fault::new(order.node.line, form));
+                return None;
+            }
+        },
+        OrderKind::Hunt | OrderKind::Ambush | OrderKind::Carry | OrderKind::LookForMissing => {
             reader.not_yet(*order);
             return None;
         }

@@ -154,6 +154,8 @@ pub(crate) struct Relations {
     allied: Vec<[Side; 2]>,
     /// The men whom their enemies treat in a way of their own.
     treated: BTreeMap<Place, Treated>,
+    /// The fight of the match is over before the match is: no side fights another any more.
+    is_fight_over: bool,
 }
 
 /// How his enemies treat one man.
@@ -185,9 +187,14 @@ impl Relations {
         self.treated.insert(place, treated);
     }
 
+    /// From now on nobody has a foe. Who stands with whom stays.
+    pub(crate) fn end_the_fight(&mut self) {
+        self.is_fight_over = true;
+    }
+
     /// Whether `one`'s men fight `other`'s. The same both ways round.
     pub(crate) fn foes(&self, one: Side, other: Side) -> bool {
-        !self.are_allies(one, other) && !is_among(&self.at_peace, one, other)
+        !self.is_fight_over && !self.are_allies(one, other) && !is_among(&self.at_peace, one, other)
     }
 
     /// Whether what befalls `one`'s men is `other`'s business: they are the same side, or stand together. The same both ways round.
@@ -513,6 +520,18 @@ mod tests {
                 assert_eq!((relations.are_allies(one, other), relations.foes(one, other)), (allies, foes), "{one}, {other}");
             }
         }
+    }
+
+    #[test]
+    fn after_the_fight_nobody_has_a_foe_and_allies_stay_allies() {
+        let [players, bandits, army] = [0, 1, 4].map(Side::party);
+        let mut relations = Relations::default().with_allies([[army, players]]);
+        assert!(relations.foes(bandits, army));
+        relations.end_the_fight();
+        for (one, other) in [(bandits, army), (players, bandits)] {
+            assert!(!relations.foes(one, other) && !relations.are_allies(one, other), "{one}, {other}");
+        }
+        assert!(relations.are_allies(army, players));
     }
 
     /// A rung has all below it: a team has mates and a base, a party mates alone, a lone player neither.
