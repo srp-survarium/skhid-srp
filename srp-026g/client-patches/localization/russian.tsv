@@ -4523,7 +4523,6 @@ st_srp_hud_scene_skip_vote	Пропустить: %1$s из %2$s.  Удержив
 st_srp_hud_scene_skipped	Пропустить: %1$s из %2$s
 st_srp_hud_seconds	с
 st_srp_hud_stash_found	Найден тайник: %1$s из %2$s
-st_srp_hud_thing_loses	%1$s потеряет деталь через %2$s с
 st_srp_hud_stash_search	Обыскать тайник
 st_srp_hud_talk_choose	выбрать
 st_srp_hud_talk_move	строка
@@ -4533,6 +4532,7 @@ st_srp_hud_talk_wheel	колесо
 st_srp_hud_task_optional	по желанию
 st_srp_hud_tasks_done	Выполнено: %1$s
 st_srp_hud_tasks_more_done	Выполнено ещё: %1$s
+st_srp_hud_thing_loses	%1$s потеряет деталь через %2$s с
 st_srp_hud_time_left	Осталось времени
 st_srp_hud_time_left_five_minutes	Осталось 5 минут
 st_srp_hud_time_left_one_minute	Осталась 1 минута

@@ -4523,7 +4523,6 @@ st_srp_hud_scene_skip_vote	Ohitus: %1$s/%2$s.  Pidä %3$s
 st_srp_hud_scene_skipped	Ohitus: %1$s/%2$s
 st_srp_hud_seconds	s
 st_srp_hud_stash_found	Kätkö löydetty: %1$s/%2$s
-st_srp_hud_thing_loses	%1$s menettää osan %2$s s kuluttua
 st_srp_hud_stash_search	Tutki kätkö
 st_srp_hud_talk_choose	valitse
 st_srp_hud_talk_move	rivi
@@ -4533,6 +4532,7 @@ st_srp_hud_talk_wheel	rulla
 st_srp_hud_task_optional	valinnainen
 st_srp_hud_tasks_done	Suoritettu: %1$s
 st_srp_hud_tasks_more_done	Lisäksi suoritettu: %1$s
+st_srp_hud_thing_loses	%1$s menettää osan %2$s s kuluttua
 st_srp_hud_time_left	Aikaa jäljellä
 st_srp_hud_time_left_five_minutes	5 minuuttia jäljellä
 st_srp_hud_time_left_one_minute	1 minuutti jäljellä

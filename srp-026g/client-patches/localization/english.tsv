@@ -4523,7 +4523,6 @@ st_srp_hud_scene_skip_vote	Skip: %1$s of %2$s.  Hold %3$s
 st_srp_hud_scene_skipped	Skip: %1$s of %2$s
 st_srp_hud_seconds	s
 st_srp_hud_stash_found	Stash found: %1$s of %2$s
-st_srp_hud_thing_loses	%1$s loses a part in %2$s s
 st_srp_hud_stash_search	Search the stash
 st_srp_hud_talk_choose	choose
 st_srp_hud_talk_move	move
@@ -4533,6 +4532,7 @@ st_srp_hud_talk_wheel	wheel
 st_srp_hud_task_optional	optional
 st_srp_hud_tasks_done	%1$s done
 st_srp_hud_tasks_more_done	%1$s more done
+st_srp_hud_thing_loses	%1$s loses a part in %2$s s
 st_srp_hud_time_left	Time left
 st_srp_hud_time_left_five_minutes	5 minutes left
 st_srp_hud_time_left_one_minute	1 minute left

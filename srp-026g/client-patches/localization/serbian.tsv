@@ -4523,7 +4523,6 @@ st_srp_hud_scene_skip_vote	Preskakanje: %1$s od %2$s.  Drži %3$s
 st_srp_hud_scene_skipped	Preskakanje: %1$s od %2$s
 st_srp_hud_seconds	s
 st_srp_hud_stash_found	Pronađeno skrovište: %1$s od %2$s
-st_srp_hud_thing_loses	%1$s gubi deo za %2$s s
 st_srp_hud_stash_search	Pretraži skrovište
 st_srp_hud_talk_choose	izaberi
 st_srp_hud_talk_move	red
@@ -4533,6 +4532,7 @@ st_srp_hud_talk_wheel	točkić
 st_srp_hud_task_optional	po želji
 st_srp_hud_tasks_done	Završeno: %1$s
 st_srp_hud_tasks_more_done	Završeno još: %1$s
+st_srp_hud_thing_loses	%1$s gubi deo za %2$s s
 st_srp_hud_time_left	Preostalo vreme
 st_srp_hud_time_left_five_minutes	Još 5 minuta
 st_srp_hud_time_left_one_minute	Još 1 minut
