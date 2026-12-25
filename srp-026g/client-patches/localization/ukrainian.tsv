@@ -4521,7 +4521,6 @@ st_srp_hud_scene_skip_vote	Пропустити: %1$s з %2$s.  Утримуйт
 st_srp_hud_scene_skipped	Пропустити: %1$s з %2$s
 st_srp_hud_seconds	с
 st_srp_hud_stash_found	Знайдено схованку: %1$s з %2$s
-st_srp_hud_thing_loses	%1$s втратить деталь через %2$s с
 st_srp_hud_stash_search	Обшукати схованку
 st_srp_hud_talk_choose	вибрати
 st_srp_hud_talk_move	рядок
@@ -4531,6 +4530,7 @@ st_srp_hud_talk_wheel	коліщатко
 st_srp_hud_task_optional	додатково
 st_srp_hud_tasks_done	Виконано: %1$s
 st_srp_hud_tasks_more_done	Виконано ще: %1$s
+st_srp_hud_thing_loses	%1$s втратить деталь через %2$s с
 st_srp_hud_time_left	Лишилося часу
 st_srp_hud_time_left_five_minutes	Лишилося 5 хвилин
 st_srp_hud_time_left_one_minute	Лишилася 1 хвилина
