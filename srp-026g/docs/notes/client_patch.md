@@ -7487,6 +7487,10 @@ PROVEN in the game's code under Unicorn (`check_mission_thing_026g.py`); not run
   where it fell from them. Each tick takes the battery one step towards that, from what the world holds: it is laid,
   taken out of the world, put into the hands (the pending object, as a use does) or out of them (a switch to the gun),
   and the rule hears that it was taken or has left them.
-- **What is off in a mission.** It cannot be taken by a press and has no prompt, there is no "bring it to your base",
-  no mark on its carrier, and no blow is swung with it (patch 143) unless the command that gave it says that its
-  carrier may strike (the mission's `strike=#true`).
+- **What is off in a mission.** It cannot be taken by a press and has no prompt; a take tells nobody (the whole of
+  `on_victory_item_put_take` 0x237720: the team's feed line with the battery's icon and "bring it to your base"); its
+  carrier has no mark; no blow is swung with it (patch 143) unless the command that gave it says that its carrier may
+  strike (the mission's `strike=#true`), and such a blow's kill keeps the game's own icon in the feed, not the
+  battery's. Spotting it shows nothing with no change (read in the code): world icons over a battery need the battery
+  modes' own rule, the minimap's battery objects are modes 2 and 3 alone, and without that rule the statistics count
+  no spot.
