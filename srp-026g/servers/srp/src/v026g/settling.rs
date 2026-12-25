@@ -1,7 +1,7 @@
-//! What is left of a match's end once its rewards are settled: the write of what they changed, and the word to the lobby
-//! after it. A write takes seconds on a slow disk, and the match server's thread, which plays every match, must not wait
-//! for it: games give a server up after 5 s of silence. So it is done here, on a thread of its own, one match after another
-//! in the order the matches ended.
+//! What is left of a match's end once its rewards are settled and the lobby knows it is over: the write of what they
+//! changed, and after it what a player is shown of the match. A write takes seconds on a slow disk, and the match server's
+//! thread, which plays every match, must not wait for it: games give a server up after 5 s of silence. So it is done here,
+//! on a thread of its own, one match after another in the order the matches ended.
 
 use std::io;
 use std::panic::{AssertUnwindSafe, catch_unwind};
