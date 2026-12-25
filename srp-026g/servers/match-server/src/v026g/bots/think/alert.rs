@@ -33,7 +33,6 @@ use super::super::plays::sentry::SitsOn;
 use super::super::plays::look_into::{THERE_M, there_m};
 use super::super::side_states::SideState;
 use super::super::tuning::{AlertTuning, Metres};
-#[cfg(test)]
 use super::super::alert::Known;
 #[cfg(test)]
 use super::super::tuning::LevelTimes;
