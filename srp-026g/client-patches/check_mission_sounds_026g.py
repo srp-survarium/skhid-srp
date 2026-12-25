@@ -97,9 +97,11 @@ class Ears(view.Screen):
 class Match:
     """The match in the games that are in it."""
 
+    game = Ears
+
     def __init__(self, exe, *entries, games=1):
         self.exe, self.entries, self.time = exe, entries, 100_000
-        self.games = [Ears(exe, *entries) for _ in range(games)]
+        self.games = [self.game(exe, *entries) for _ in range(games)]
         self.values = []
         self.plays(100)
 
@@ -123,7 +125,7 @@ class Match:
     def comes_in(self, game=None):
         """Another game, from the world of the first: a new one, or `game` out of a match that it has left."""
         if game is None:
-            game = Ears(self.exe, *self.entries)
+            game = self.game(self.exe, *self.entries)
         else:
             game.match_closes()
             game.begin(*self.entries)
