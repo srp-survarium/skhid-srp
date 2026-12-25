@@ -779,7 +779,7 @@ fn a_state_has_one_writing() {
     send(&mut state, 0, Command::Thing(Moved { to: ThingTo::Point(PointRow::new(9).unwrap()), turn: false }));
     let help = Some(Help { by: place(6), since: 70_000 });
     state.squad.stances[5] = Stance::Down { since: 66_000, help };
-    state.squad.stances[7] = Stance::Rising { since: 80_000 };
+    state.squad.stances[7] = Stance::Rising { since: 80_000, by: Some(place(9)) };
     state.hit_dead(place(5), Blow { by: Some(place(2)), kit: 1, decimetres: Some(300), ..Blow::default() });
     let written = state.encode();
     let mut taken = 0;
