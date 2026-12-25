@@ -34,7 +34,7 @@ pub fn ask_for(ctx: &Context<'_>, options: &'static core::ffi::CStr) {
     // SAFETY: the site's frame on the loading thread; the cook only reads the text, which lives as long as the image.
     unsafe {
         if let Some(frame) = raw::site::cook_battery_path::frame(ctx) {
-            frame.path().write_volatile(options.as_ptr().cast_mut().cast());
+            frame.path().write_volatile(options.as_ptr() as u32);
         }
     }
 }
