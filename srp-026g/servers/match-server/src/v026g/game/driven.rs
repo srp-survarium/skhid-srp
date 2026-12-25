@@ -1726,6 +1726,7 @@ impl Game {
             self.post_guards(entry_now);
             self.sound_struck_bells(entry_now);
             self.make_roll_calls(entry_now);
+            self.relieve_guards(entry_now);
         }
         let mut due = Vec::new();
         for index in 0..self.drives.len() {

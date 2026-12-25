@@ -196,18 +196,35 @@ pub(crate) fn at_post(mission: &Mission, post: &Post, footing: Footing, man: usi
     }
 }
 
-/// What the second man of a post does, whom it has only on guard: he goes its round behind the first, who is at the match's place `first`,
-/// or stands at the `spot` beside the post's point and looks at what the first sees. None: as for [`at_post`].
-pub(crate) fn beside_post(mission: &Mission, post: &Post, man: usize, first: usize, spot: impl FnOnce(Vec3) -> Vec3) -> Option<bots::Duty> {
+/// What the second man of a post does, on guard or as one who comes to relieve the first: he goes its round behind the first, who is at
+/// the match's place `first`, or stands at the `spot` beside the post's point and looks at what the first sees. None: as for [`at_post`].
+pub(crate) fn beside_post(mission: &Mission, post: &Post, footing: Footing, man: usize, first: usize, spot: impl FnOnce(Vec3) -> Vec3) -> Option<bots::Duty> {
     let (map, calm_stop) = (&mission.map, profile(mission, man).calm.stop);
     match &post.place {
         PostPlace::Route(routes) => {
             let behind = bots::Behind { first, gap: Span { low: APART, high: APART } };
-            Some(bots::Duty::Round(round(map, Footing::OnGuard.walks(map, drawn_route(routes)), Some(behind), calm_stop)))
+            Some(bots::Duty::Round(round(map, footing.walks(map, drawn_route(routes)), Some(behind), calm_stop)))
         }
         PostPlace::Point(point) => Some(bots::Duty::Post(bots::Post { at: spot(at(map, point)), looks: sees_from(map, post, point) })),
         PostPlace::Inside => None,
     }
+}
+
+/// Where one is who is at the post: at its point, or at a stop of its round. Nowhere for a post inside.
+pub(crate) fn stops_of<'a>(map: &'a Map, post: &'a Post) -> impl Iterator<Item = Vec3> + 'a {
+    let points: Vec<&Name> = match &post.place {
+        PostPlace::Point(point) => vec![point],
+        PostPlace::Route(route) => {
+            let legs = map.routes[route].way.iter();
+            legs.flat_map(|leg| match leg {
+                Leg::Stop(stop) => vec![&stop.at],
+                Leg::Fork(ways) => ways.values().flatten().map(|stop| &stop.at).collect(),
+            })
+            .collect()
+        }
+        PostPlace::Inside => Vec::new(),
+    };
+    points.into_iter().map(move |point| at(map, point))
 }
 
 /// What a man at this post, which is at `point`, looks at by turns.

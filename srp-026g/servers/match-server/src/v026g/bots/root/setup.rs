@@ -419,6 +419,21 @@ impl Bots {
         }
     }
 
+    /// The bot at `place` takes part in a change of guard from this time of the match's clock on; None: in none.
+    pub(crate) fn expect_relief(&mut self, place: Place, from: Option<u32>) {
+        if let Some(bot) = &mut self.bots[place] {
+            bot.playing.relieved_from = from;
+        }
+    }
+
+    /// Whether a change of guard takes the bot at `place` from what its duty says, within so long after `now` of the
+    /// match's clock: what it does then cannot be told ahead.
+    #[expect(dead_code, reason = "the quiet guide asks it")]
+    pub(crate) fn is_relieved_soon(&self, place: Place, within_ms: u32, now: u32) -> bool {
+        let from = self.bots.get(place).and_then(Option::as_ref).and_then(|bot| bot.playing.relieved_from);
+        from.is_some_and(|from| now.saturating_add(within_ms) >= from)
+    }
+
     /// The mates that the bot at `place` walks or sits with on its duty from now on: it misses one who is silent.
     pub(crate) fn put_beside(&mut self, place: Place, mates: Vec<Place>) {
         if let Some(bot) = &mut self.bots[place] {

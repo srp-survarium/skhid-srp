@@ -9,6 +9,7 @@
 //! - [`unseen`]: what a player can see and where he can be soon;
 //! - [`cast`]: where each of a mission's people is when it begins, and where he comes in if the story brings him;
 //! - [`posts`]: who holds which post of a site;
+//! - [`relief`]: the change of guard at a post;
 //! - [`guard`]: where the men of a site belong once their group stays on guard;
 //! - [`respawn`]: how soon a dead player comes back;
 //! - [`roll_call`]: when the man at a radio asks the groups elsewhere, and which of them does not answer;
@@ -24,6 +25,7 @@
 
 mod bodies;
 mod calm;
+mod relief;
 pub(super) mod bots;
 mod cast;
 mod crowd;
@@ -57,6 +59,7 @@ pub use folder::{Missions, Refused};
 pub use guard::{Footing, Guards, OnGuard};
 pub use men_in_places::MenInPlaces;
 pub use posts::{PostTable, Posts, Stand};
+pub use relief::{Look as ReliefLook, Reliefs};
 pub(crate) use respawn::comes_back_after;
 pub use roll_call::{Asked, Radio, RollCalls, Said};
 pub(crate) use tables::sound_of_bell;
