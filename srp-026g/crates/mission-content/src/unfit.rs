@@ -8,6 +8,8 @@ use mission::{Fact, Humans, Name};
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Unfit {
     Humans(Humans),
+    /// Fewer restarts than none, or more than a match counts.
+    Restarts(i64),
     FactBounds(Fact),
     FactStart(Fact),
     /// The option does not give an alias that another option of its variant gives.
@@ -57,6 +59,12 @@ pub(crate) enum Unfit {
     Orders(usize),
     /// It names no area and nobody to attack.
     AttackOfNothing,
+    /// A document with nothing to read.
+    NoPage,
+    /// A document or a key that players have no name for.
+    NoTitle,
+    /// `trail=` without `fallback=`, or the other way round.
+    HalfTrail,
     /// A daily life that is neither one site nor one patrol.
     Life,
     /// The two sides of this relation have one already, at the line `first`.
@@ -96,6 +104,9 @@ impl fmt::Display for Unfit {
                     f,
                     "humans {least} {most}: one to three players, the least first"
                 )
+            }
+            Unfit::Restarts(restarts) => {
+                write!(f, "restarts {restarts}: none to 255")
             }
             Unfit::FactBounds(Fact { name, min, max, .. }) => {
                 write!(
@@ -169,7 +180,12 @@ impl fmt::Display for Unfit {
                 write!(f, "'{form}' cannot be compiled yet: nothing plays it")
             }
             Unfit::Orders(orders) => write!(f, "an order is one line, this one has {orders}"),
-            Unfit::AttackOfNothing => f.write_str("an attack goes somewhere: area="),
+            Unfit::HalfTrail => f.write_str(
+                "trail= and fallback= stand together: in a player's steps, and the way to take where those cannot be walked",
+            ),
+            Unfit::AttackOfNothing => f.write_str("an attack goes somewhere: area= or target="),
+            Unfit::NoPage => f.write_str("a document is read: it needs a page"),
+            Unfit::NoTitle => f.write_str("a document or a key needs title=, the name that players know it by"),
             Unfit::Life => f.write_str("people live at one site or walk one patrol"),
             Unfit::RelationTwice { first } => write!(
                 f,

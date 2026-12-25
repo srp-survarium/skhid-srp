@@ -190,6 +190,16 @@ impl SideStates {
         Self { shape, sides, crews, match_wide: tunings.match_wide().clone() }
     }
 
+    /// A state for `scope` too, whose bots come later: of the crew that every bot of a match without teams is of.
+    pub(super) fn have(&mut self, scope: Scope) {
+        if self.slot(scope).is_none()
+            && let Some(first) = self.sides.first()
+        {
+            let crew = first.crew;
+            self.sides.push(SideState::new(scope, crew, &self.crews[crew.index()].tuning));
+        }
+    }
+
     /// Every crew's dial made anew: of bots of `tier`, by what the match's mode has it read (`ObjectiveMap::dial_reads`).
     pub(super) fn set_dials(&mut self, tier: BotTier, reads: Option<DialReads>) {
         for crew in &mut self.crews {

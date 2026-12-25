@@ -5,6 +5,7 @@ use std::collections::VecDeque;
 use std::sync::Arc;
 
 use mapdata::{NodeId, RayTree, Vec3, WalkGrid};
+use mission_rule::CalmPace;
 use survarium::v026g::match_msgs::TICK_MS;
 
 use super::super::jump_arc::JumpArc;
@@ -425,13 +426,13 @@ impl BodyTrack {
         (self.level() - self.stagger.share(time)).max(0.0)
     }
 
-    /// The games have been told that he goes calmly, or no more, from the tick at `from` on: to be said before that tick is decided.
-    pub(crate) fn tell_calm(&mut self, from: u32, calm: bool) {
+    /// The games have been told how he goes calmly, or that he does no more, from the tick at `from` on: to be said before that tick is decided.
+    pub(crate) fn tell_calm(&mut self, from: u32, calm: Option<CalmPace>) {
         self.told_calm.tell(from, calm);
     }
 
-    /// Whether the last that the games were told of him is that he goes calmly.
-    pub(crate) fn is_told_calm(&self) -> bool {
+    /// The last that the games were told of how he goes calmly.
+    pub(crate) fn told_calm(&self) -> Option<CalmPace> {
         self.told_calm.last()
     }
 

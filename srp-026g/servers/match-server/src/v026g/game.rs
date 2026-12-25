@@ -156,6 +156,7 @@ mod own;
 mod panel;
 mod reentry;
 mod rejoin_window;
+mod restart;
 mod round_lives;
 mod start;
 mod story;
@@ -454,7 +455,7 @@ const MAX_SET_TIMES: u32 = 5;
 const PING_LOG_MS: u32 = 30_000;
 /// A match with test bots and no real client connected for this long is
 /// over. A real client that loads its level is connected all the while.
-const BOTS_ALONE: Duration = Duration::from_secs(45);
+pub(crate) const BOTS_ALONE: Duration = Duration::from_secs(45);
 
 /// The next tick at or after `time`.
 fn grid_up(time: u32) -> u32 {
@@ -534,6 +535,17 @@ enum ReplayCarrier {
     /// no round trip for the replay's acks; the game feeds the replay to
     /// its handlers before the load.
     World,
+}
+
+/// How the players of a match stand at one moment of it: what its result judges them by.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct Moment {
+    /// The match clock then, in ms.
+    clock: u32,
+    /// By roster place: whether its game is in the match.
+    present: Vec<bool>,
+    /// How many of the match's entries and leaves had happened.
+    events: usize,
 }
 
 /// A resync's world with its replay in it (`Game::carried_world`): the
@@ -1421,12 +1433,13 @@ impl Game {
         let walkers = driven::Walkers::new(&formed, &settings);
         let own = own::Own::of(&formed, &settings);
         // Once for the match: a non-bot private room removes nobody; normal
-        // matches use `anti_afk`, and bot matches use `pvb_anti_afk` +
-        // `pvb_zero_activity`.
+        // matches use `anti_afk`, bot matches `pvb_anti_afk` +
+        // `pvb_zero_activity`, and a mission `mission_anti_afk`.
         let afk = Watch::new(
             settings.anti_afk,
             settings.pvb_anti_afk,
             settings.pvb_zero_activity,
+            settings.mission_anti_afk,
             formed.kind,
         );
         log_unread_kits(&formed, 0);
@@ -1660,9 +1673,10 @@ impl Game {
         } else {
             MatchEnd::Deserted
         });
-        let present = vec![false; self.players()];
+        let gone = Moment { present: vec![false; self.players()], ..self.moment(now) };
         self.result_made = true;
-        let result = self.build_result(end, self.clock(now), &present);
+        let (end, at) = self.judged(end, gone);
+        let result = self.build_result(end, &at);
         self.record_result(&result, now);
         Some(result)
     }
@@ -2146,7 +2160,7 @@ impl Game {
             ClientMessage::Connect { .. } => {}
             ClientMessage::PortProbe { .. } => {
                 if peer.stage == Stage::Connecting
-                    && let Some(info) = self.formed.info.message(index as u8)
+                    && let Some(info) = self.formed.info_for(index).message(index as u8)
                 {
                     send(peer, &info);
                     peer.installed_roster = self.formed.places.len();
@@ -5713,6 +5727,10 @@ impl Game {
         if peer.stage == Stage::Gone {
             return false;
         }
+        self.keep_mission_page(index);
+        let Some(peer) = self.peers[index].as_mut() else {
+            return false;
+        };
         // Entered early, or being resynced, it is in the others' world.
         let was_in = !waiting_entry
             && (matches!(peer.stage, Stage::Live)
@@ -6044,7 +6062,22 @@ impl Game {
     }
 
     /// The results from the last trusted snapshot.
-    fn build_result(&self, end: MatchEnd, clock: u32, present: &[bool]) -> MatchResult {
+    /// The match as its players stand at `now`.
+    pub(super) fn moment(&self, now: Instant) -> Moment {
+        Moment { clock: self.clock(now), present: self.present(), events: self.events.len() }
+    }
+
+    /// The moment the players of a match over at `now` are judged at, and its end. A mission's verdict settles both:
+    /// whoever goes while it is shown, or all of them, was there for it (and no longer a match everyone deserted).
+    fn judged(&self, end: MatchEnd, now: Moment) -> (MatchEnd, Moment) {
+        match self.own.story().and_then(story::Story::verdict_moment) {
+            Some(at) => (MatchEnd::ModeRule, at.clone()),
+            None => (end, now),
+        }
+    }
+
+    fn build_result(&self, end: MatchEnd, at: &Moment) -> MatchResult {
+        let Moment { clock, ref present, events } = *at;
         let state = self.state.as_ref();
         let standing = state.and_then(|state| state.standing);
         // A player's battery events pay, per kind, at most as many times as
@@ -6122,7 +6155,7 @@ impl Game {
                 let mut in_match = 0u32;
                 let mut entered_at = None;
                 let mut left = false;
-                for (at, who, entered) in self.players_events() {
+                for (at, who, entered) in self.players_events_of(&self.events[..events]) {
                     if *who != index {
                         continue;
                     }
@@ -6169,6 +6202,7 @@ impl Game {
                     kit_changes: self.kit_changes[index].saturating_add(self.round_kit_switches(index)),
                     round_starts: self.round_lives.of(index, round_starts),
                     supplies: state.and_then(|state| state.supplies.get(index).cloned().flatten()),
+                    mission_page: self.own.story().and_then(|story| story.page(index)).cloned(),
                     weapons: statistics
                         .and_then(|statistics| statistics.weapons.as_ref()?.get(index))
                         .cloned()
@@ -6208,15 +6242,26 @@ impl Game {
             trusted_by: state.map_or(0, |state| state.vouchers),
             players,
             kind: self.formed.kind,
+            stashes_found: self.own.story().map_or(0, story::Story::stashes_found),
+            story_bonus: self
+                .formed
+                .beyond
+                .mission()
+                .and_then(|mission| mission.head.bonus)
+                .map_or(0, |silver| u32::try_from(silver).unwrap_or(0)),
         }
     }
 
     /// The round starts of the match's rule with rounds as it counts them in
     /// the last trusted snapshot: Artifact Hunt's (with its map's
     /// parameters), Freeze Tag's (every restart, a double wipe's replay too);
-    /// 0 before one, and in the modes without rounds.
+    /// 0 before one, and in the modes without rounds. A mission's restart is a
+    /// new life for every player as a round start is.
     fn round_starts(&self) -> u16 {
         let rules = self.state.as_ref().and_then(|state| state.rules.as_ref());
+        if let Some(rule) = rules.and_then(|rules| rules.own.mission()) {
+            return u16::from(rule.restarts());
+        }
         if let Some(params) = self.formed.played.map().artefact_hunt {
             return rules
                 .and_then(|rules| rules.artefact_hunt.as_ref()?.rule(params))
@@ -6257,8 +6302,8 @@ impl Game {
         };
         let end = self.called_off(end);
         let clock = self.clock(now);
-        let present = self.present();
-        let result = self.build_result(end, clock, &present);
+        let (end, at) = self.judged(end, self.moment(now));
+        let result = self.build_result(end, &at);
         self.record_result(&result, now);
         log::info!(
             "Match {:#x}: over at {clock} ms ({end:?}); winner {:?}, points {:?}, scores {:?}; {} \
@@ -6443,7 +6488,7 @@ impl Game {
             if retry_options {
                 let message = self.peers[index].as_ref().and_then(|peer| match peer.stage {
                     Stage::Connecting => Some(ServerMessage::Ports { min: self.port, max: self.port }),
-                    Stage::Loading => self.formed.info.message(index as u8),
+                    Stage::Loading => self.formed.info_for(index).message(index as u8),
                     _ => None,
                 });
                 if let Some(message) = message
@@ -6767,6 +6812,7 @@ impl Game {
         self.poll_start(now);
         self.check_rejoin_window(now);
         self.play_story(now);
+        self.carry_things(now);
         self.check_end(clock, now);
         self.check_world_lost(now);
         self.check_bots_alone(now);
@@ -6872,7 +6918,9 @@ impl Game {
             let longest = mission.head.longest().duration().as_millis();
             let longest = u32::try_from(longest).unwrap_or(u32::MAX);
             let end_delay = self.settings.timing.mission_end_delay_ms;
-            return Some(longest.saturating_add(story::WAITS_FOR_ITS_MAP).saturating_add(end_delay));
+            let restarts = u32::try_from(mission.head.restarts).unwrap_or(0);
+            let in_black = restarts.saturating_mul(restart::HOLDS_AT_MOST_MS);
+            return Some(longest.saturating_add(in_black).saturating_add(story::WAITS_FOR_ITS_MAP).saturating_add(end_delay));
         }
         self.formed.played.map().artefact_hunt.map(|params| params.horizon())
     }

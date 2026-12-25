@@ -4,7 +4,7 @@
     python check_calm_walk_026g.py <original survarium.exe>
 
 Requires Python `unicorn`. The game's own makers of a standing man's and of a walking man's clips
-(0x335A50, 0x335F10) run in the original and in the build up to the node of the picked clip
+(0x335A50, 0x335F10) and of a crouched man's who is in place (0x337850) run in the original and in the build up to the node of the picked clip
 (0x394BB0), over a made-up man: his gun with its clips, his tree of clips. The calm list and the list of
 motions are those that the mission's world loaded, and the rule says who is calm and what he plays, by the
 build's own code. Played
@@ -24,8 +24,9 @@ request, and who holds the clips.
    from there.
 6. The man's tick (0x2DAAD3) asks for a new pick when a clip of a moment nears its end and when he is
    told to be calm or no more; and when a motion begins, 0.4 s before its clip is over, and when he plays one that
-   he is to play no more; not for one who aims or crouches, and never between two ticks of the
-   world.
+   he is to play no more; not for one who aims, and never between two ticks of the world.
+7. A calm man who crouches in place has the clip of a motion for a crouched man, from the third table, and his
+   tick asks for it; without one, or told one for a man who stands, he has the original's request.
 """
 import struct
 import sys
@@ -41,6 +42,7 @@ import check_mission_rule_026g as rule
 import patch_026g as base
 
 STANDS, WALKS = 0x335A50, 0x335F10       # (state, where the lexeme goes, the pieces' room, request, -); EAX the way
+CROUCHES = 0x337850                      # the same of a crouched man who is in place
 COUNT_PIECES, MAKE_PIECES = 0x395070, 0x394E20
 NODE = 0x394BB0                          # EDI the filled request
 SPEED = 0x2DBB50                         # XMM0 the clips' rate, ret 10h
@@ -53,24 +55,28 @@ PLAYER, INVENTORY, GUN, OWN, STATE, SELECTOR, REQUEST, TREE, CLIPS = (MAN + 0x10
 CLIP_SIZE, REFERENCES, HOLDERS = 0x100, 0xDC, 1000   # a clip is a managed resource
 CALM, MOTIONS = clips.LISTS
 STAND, AHEAD, START, RIGHT, STOP = 0, 6, 12, 18, 48
-SLOTS = 54                               # of each block, and as many again with the sights up
+SLOTS = 54                               # of each table
+TABLES = ("", " aimed", " crouched", " crouched aimed")  # of a list, on end
+CROUCH = 2 * SLOTS                       # the slot of a crouched man who is in place
 BLOCKS = {"eye": 0x108, "body": 0x598}
 FIRING, NOT_FIRING, IDLE = 5, 1, 3
 CROUCHED, ON_SITE, RUN = 1, 0, 2
 GAIT, NO_GROUP = 0, 0xFFFFFFFF           # the time groups
 ENDS, COMES = 0x102, 0x100               # the next weight events of a clip on its way out, and in
-SECONDS = {STAND: (13.3, 13.3), AHEAD: (0.63, 0.63), START: (2.05, 0.63), STOP: (0.63, 3.46)}
+SECONDS = {STAND: (13.3, 13.3), AHEAD: (0.63, 0.63), START: (2.05, 0.63), STOP: (0.63, 3.46), CROUCH: (13.3, 13.3)}
 CLIPS_TREE = 0xE034                      # the registry's tree of clips, an empty one its own first node
 # A request from its animated object's key on, and what of it the patch sets.
 REQUEST_SIZE, FIRST_PIECE, GROUP, MOVES = 0x64, 0x3C, 0x4C, 0x60
 
-# Three motions: played once, with the clip of the second table's first entry; held; the same with his left hand free.
+# Four motions: played once, with the clip of the second table's first entry; held; the same with his left hand free;
+# one of a crouched man, held.
 ONCE_MS = 1500
-HALTS, SITS, WAVES = range(3)
-HALT, SIT = SLOTS, 3                     # their clips' slots
-LEFT_FREE = 8
+HALTS, SITS, WAVES, SQUATS = range(4)
+HALT, SIT, SQUAT = SLOTS, 3, CROUCH      # their clips' slots
+LEFT_FREE, OF_A_CROUCHED_MAN = 8, 2
 ROWS = b"".join(struct.pack("<3BH3B", what, slot, 0xFF, ms, 0xFF, 0, 0)
-                for what, slot, ms in ((0, HALT, ONCE_MS), (4, SIT, 0), (4 | LEFT_FREE, SIT, 0)))
+                for what, slot, ms in ((0, HALT, ONCE_MS), (4, SIT, 0), (4 | LEFT_FREE, SIT, 0),
+                                       (4 | OF_A_CROUCHED_MAN, SQUAT, 0)))
 MISSION = rule.mission(1, 1, motions=ROWS)
 TOLD_AT = 4000                           # the world's ms
 
@@ -119,9 +125,9 @@ class Game(clips.World):
         self.names = {}
         for of, clip_set in (("own", OWN), ("calm", CALM), ("motion", MOTIONS)):
             for view, block in BLOCKS.items():
-                for slot in range(2 * SLOTS):
+                for slot in range(len(TABLES) * SLOTS):
                     clip = CLIPS + CLIP_SIZE * len(self.names)
-                    self.names[clip] = f"{of}{' aimed' if slot >= SLOTS else ''} {slot % SLOTS} {view}"
+                    self.names[clip] = f"{of}{TABLES[slot // SLOTS]} {slot % SLOTS} {view}"
                     self.word(clip_set + block + 4 * slot, clip)
 
     def _make_man(self):
@@ -168,7 +174,8 @@ class Game(clips.World):
             animation, node = TREE + 0x100 + 0xB0 * at, TREE + 0x1000 + 0x100 * at
             pieces, lengths = node + 0x80, (3.0,) if clip_set == MOTIONS else SECONDS[slot]
             for where, value in ((animation + 0x5C, piece), (animation + 0xA8, node), (node + 0x18, pieces),
-                                 (node + 0x30, PLAYER), (node + 0x40, NO_GROUP if slot == STAND or clip_set == MOTIONS else GAIT),
+                                 (node + 0x30, PLAYER),
+                                 (node + 0x40, NO_GROUP if slot in (STAND, CROUCH) or clip_set == MOTIONS else GAIT),
                                  (node + 0x48, len(lengths))):
                 self.word(where, value)
             self.emu.mem_write(animation + 0x64, struct.pack("<f", lengths[piece] - left))
@@ -177,7 +184,7 @@ class Game(clips.World):
             for n, length in enumerate(lengths):
                 self.emu.mem_write(pieces + 0x14 * n, struct.pack("<3I2f", clip, 0, n, 0, length))
 
-    def picks(self, walks, way=AHEAD, aimed=False, fires=False, time=5000):
+    def picks(self, walks, way=AHEAD, aimed=False, fires=False, time=5000, crouched=False):
         """The request of his next clip; and the clips that it holds, by their names, with how often each."""
         for clip in self.names:
             self.word(clip + REFERENCES, HOLDERS)
@@ -188,7 +195,8 @@ class Game(clips.World):
         sp = hide.STACK + 0x9000
         self.emu.mem_write(hide.STACK, bytes(0x9000))        # the request has gaps that nobody fills
         self.emu.mem_write(sp, struct.pack("<6I", rule.respawn.RETURN, STATE, REQUEST + 0x200, room, REQUEST, REQUEST + 0x300))
-        after, _ = self.run(WALKS if walks else STANDS, (NODE,), sp, {**hide.GAME, UC_X86_REG_EAX: way})
+        maker = CROUCHES if crouched else WALKS if walks else STANDS
+        after, _ = self.run(maker, (NODE,), sp, {**hide.GAME, UC_X86_REG_EAX: way})
         assert self.stopped == NODE, hex(self.stopped or 0)
         held = {name: count for clip, name in self.names.items() if (count := self.read(clip + REFERENCES) - HOLDERS)}
         return self._request(after[UC_X86_REG_EDI]), held
@@ -220,6 +228,7 @@ SECOND_STEP = (CALM, AHEAD, 1, 0.5, 0)
 STARTS, HAS_STARTED = (CALM, START, 0, 1.5, 0), (CALM, START, 1, 0.35, 0)
 STOPS, HAS_STOPPED = (CALM, STOP, 1, 2.0, 0), (CALM, STOP, 1, 0.35, 0)
 STOOD, RAN = (OWN, STAND, 0, 5.0, 0), (OWN, AHEAD, 0, 0.3, 0)
+SAT_LOW = (OWN, CROUCH, 0, 5.0, 0)
 FADES_OUT, FADES_IN = (CALM, STAND, 0, 9.0, ENDS), (CALM, STAND, 0, 9.0, COMES)
 
 
@@ -332,6 +341,32 @@ def the_motions(stock, tense, motions):
           "walks, is told another or is calm no more")
 
 
+def the_crouched(stock, tense, motions):
+    squats, sits = motions[SQUATS], motions[SITS]
+    stock.plays(SAT_LOW)
+    own = stock.picks(False, crouched=True)
+    assert set(own[1]) == {"own crouched 0 eye", "own crouched 0 body"}, own
+    plays_squat = (MOTIONS, SQUAT, 0, 1.0, 0)
+    for what, game, playing, clip, asked in (("he is told to squat", squats, SAT_LOW, "motion crouched 0", True),
+                                             ("he squats", squats, plays_squat, "motion crouched 0", False),
+                                             ("he is told none", motions[None], SAT_LOW, None, False),
+                                             ("he is told a standing man's", sits, SAT_LOW, None, False),
+                                             ("he is told none and squats", motions[None], plays_squat, None, True)):
+        game.plays(playing)
+        request, held = game.picks(False, time=60_000, crouched=True)
+        if clip is None:
+            assert (request, held) == own, (what, request, held)
+        else:
+            pair = (f"{clip} eye", f"{clip} body")
+            assert request == Request(*pair, own[0].piece, NO_GROUP, 0, own[0].rest), (what, request)
+            assert held == dict.fromkeys(pair, 1), (what, held)
+        assert game.is_asked_again(False, 60_000, crouched=True) == asked, what
+    squats.plays(plays_squat)
+    assert squats.picks(False, crouched=True, aimed=True) == stock.picks(False, crouched=True, aimed=True)
+    assert tense.picks(False, crouched=True) == stock.picks(False, crouched=True)
+    print("ok: a calm man who crouches in place plays his motion for a crouched man, and the game's own clip without one")
+
+
 def main():
     if len(sys.argv) != 2:
         sys.exit(__doc__)
@@ -345,8 +380,10 @@ def main():
     the_originals(stock, tense, calm, other)
     the_calm_clips(stock, calm)
     the_tick(tense, calm, other)
-    motions = {motion: Game(exe, *MISSION, world=plain + (IS_CALM if motion is None else told(motion))) for motion in (None, HALTS, SITS)}
+    motions = {motion: Game(exe, *MISSION, world=plain + (IS_CALM if motion is None else told(motion)))
+               for motion in (None, HALTS, SITS, SQUATS)}
     the_motions(stock, tense, motions)
+    the_crouched(stock, tense, motions)
 
 
 if __name__ == "__main__":

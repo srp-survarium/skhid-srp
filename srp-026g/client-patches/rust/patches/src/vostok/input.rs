@@ -28,6 +28,8 @@ impl Action {
     pub const GRENADE: Action = Action(0x20);
     /// use, default E.
     pub const USE: Action = Action(0x35);
+    /// fire, default the left mouse button.
+    pub const FIRE: Action = Action(0x26);
     /// quick_use_1 (default 3); the six quick places' actions follow each
     /// other, to quick_use_6.
     pub const QUICK_USE_1: Action = Action(0x39);
@@ -355,6 +357,12 @@ impl InputHandler<'_> {
     pub fn actions(&self) -> ActionMask {
         // SAFETY: the handler is alive for the hook, on its thread.
         ActionMask(unsafe { *self.this.actions() })
+    }
+
+    /// The input being built becomes that of a player who touches nothing.
+    pub fn let_go(&mut self) {
+        // SAFETY: the handler is alive for the hook, on its thread.
+        unsafe { super::freeze::clear_input(self.this) }
     }
 
     pub fn set_actions(&mut self, actions: ActionMask) {
