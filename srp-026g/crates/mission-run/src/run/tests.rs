@@ -982,6 +982,36 @@ fn restartable(restarts: i64, facts: &str, stages: &[(&str, &str)]) -> Play {
 }
 
 #[test]
+fn a_step_switches_fires_and_smokes_and_a_restart_switches_them_back() {
+    let ring = "
+    on entered {
+        checkpoint ford at=meadow_start
+    }
+    on enter=bank {
+        switch blaze off
+        switch flare on
+    }
+    on enter=orchard {
+        win
+    }";
+    let things = "effect blaze fire at=bridge on=#true\neffect flare smoke at=bridge";
+    let bell = Bell { things, stages: &[("ring", ring)], ..Bell::default() };
+    let mut mission = bell.compiled();
+    mission.head.restarts = 1;
+    let mut play = Play::begin(mission);
+    play.world.squad = (2, 2);
+    let are_on = |play: &Play| play.run.effects().map(|(_, _, on)| on).collect::<Vec<_>>();
+    assert_eq!(are_on(&play), [true, false], "as their lines say");
+    let kept = play.round.checkpoint.take().expect("the stage's checkpoint").kept;
+
+    play.enter(2, "bank");
+    assert_eq!(are_on(&play), [false, true]);
+
+    play.run.put_back(kept);
+    assert_eq!(are_on(&play), [true, false]);
+}
+
+#[test]
 fn a_restart_goes_back_to_the_stage_as_it_began_and_the_last_one_loses_the_mission() {
     let ring = "
     on entered {
