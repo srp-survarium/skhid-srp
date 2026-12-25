@@ -8,11 +8,8 @@
 use std::sync::Arc;
 
 use mapdata::regions::ShutWalks;
-use mission_rule::DoorRow;
-
-use std::sync::Arc;
-
 use mapdata::Vec3;
+use mission_rule::DoorRow;
 use survarium::v026g::arms_race::{GUNS, Gun as RungGun, Ladder};
 use survarium::v026g::match_msgs::static_info::{MAX_KITS, MatchProfile};
 
@@ -221,6 +218,9 @@ impl BotWalking {
             // Whether the last drive tick kept off a carrier: the next one sets it.
             carrier_keeping: _,
             strikes_since,
+            // The next drive tick sets it.
+            shut_doors: _,
+            door_ask,
         } = self;
         *rest = rest::RestWatch::default();
         *lane = apart::Lane::Centre;
@@ -229,6 +229,7 @@ impl BotWalking {
         *held = drive::Held::Free;
         *creep = None;
         *strikes_since = None;
+        *door_ask = None;
     }
 }
 

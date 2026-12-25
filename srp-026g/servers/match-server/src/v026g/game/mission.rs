@@ -15,7 +15,7 @@ use ::mission::cast::Man;
 use ::mission::words::{Alert, Bark};
 use ::mission::map::Position;
 use ::mission::story::{DoorWord, Order};
-use ::mission::{Arrival, Drawn, Mission, Name, Seconds};
+use ::mission::{Arrival, Company, Drawn, Mission, Name, Seconds, Who};
 use mapdata::{Vec3, World};
 use mission_rule::{Comes, Command, Life, MotionRow, Stance, State, TrapRow, Value, Verdict};
 use session::v026g::pvb;
