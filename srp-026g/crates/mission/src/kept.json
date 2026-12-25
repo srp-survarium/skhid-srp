@@ -1,8 +1,8 @@
 {
-  "form": 1,
-  "hash": "a22b268c95172affb01f1ef0ae2ea3d384d7465c21ee818584e686690dbd02bb",
+  "form": 42,
+  "hash": "9f876b465956296b0e1ee02bb0dc9a6da50ec48e2a1d0e0c5e33d50e0c23af4a",
   "mission": {
-    "sources": "01ca4430d19584336d7e95841972659c75ecb6d1d9bfdd7c95e3495fd643f3b4",
+    "sources": "a978a53c87826b0ecb2c82c79c9c8039068a314630fdc603d0bf01c87d269704",
     "head": {
       "name": "first",
       "version": 1,
@@ -555,7 +555,8 @@
           "entry": {
             "min_distance": null
           },
-          "seat": null
+          "seat": null,
+          "on_ground": false
         },
         "log": {
           "position": {
@@ -568,7 +569,8 @@
           "seat": {
             "height": 0.42,
             "kind": "seat"
-          }
+          },
+          "on_ground": false
         },
         "pit": {
           "position": {
@@ -578,7 +580,8 @@
           },
           "yaw": null,
           "entry": null,
-          "seat": null
+          "seat": null,
+          "on_ground": false
         },
         "room": {
           "position": {
@@ -590,7 +593,8 @@
           "entry": {
             "min_distance": 12.0
           },
-          "seat": null
+          "seat": null,
+          "on_ground": false
         },
         "tree_1": {
           "position": {
@@ -600,7 +604,8 @@
           },
           "yaw": null,
           "entry": null,
-          "seat": null
+          "seat": null,
+          "on_ground": false
         },
         "well": {
           "position": {
@@ -610,7 +615,8 @@
           },
           "yaw": null,
           "entry": null,
-          "seat": null
+          "seat": null,
+          "on_ground": false
         }
       },
       "respawn_groups": {
@@ -1952,6 +1958,7 @@
         "level": "normal",
         "seed": 1,
         "draws": [],
+        "lies": [],
         "from": null,
         "acts": [],
         "posts": [
@@ -1967,7 +1974,11 @@
           {
             "result": null,
             "within": 60.0,
-            "deaths": null
+            "deaths": null,
+            "stage": null,
+            "restarts_used": null,
+            "never": null,
+            "holds": null
           }
         ]
       },
@@ -1981,10 +1992,29 @@
             "right"
           ]
         ],
+        "lies": [
+          [
+            "sack",
+            "tree_1"
+          ]
+        ],
         "from": "crossing",
         "acts": [
           {
             "Kill": "baker"
+          },
+          "KillHumans",
+          {
+            "Hurt": {
+              "character": "baker",
+              "to": 35.0
+            }
+          },
+          {
+            "Disconnect": {
+              "player": 2,
+              "away": 40.0
+            }
           }
         ],
         "posts": [],
@@ -2032,7 +2062,30 @@
                   "character": "baker",
                   "word": "wait"
                 }
-              }
+              },
+              {
+                "KeepNear": {
+                  "character": "baker",
+                  "within": 10.0
+                }
+              },
+              {
+                "Defend": "bridge_end"
+              },
+              {
+                "Idle": 5.0
+              },
+              {
+                "Fall": {
+                  "player": 2
+                }
+              },
+              {
+                "Help": {
+                  "player": 2
+                }
+              },
+              "Skip"
             ]
           ]
         ],
@@ -2040,12 +2093,56 @@
           {
             "result": "won",
             "within": 600.0,
-            "deaths": null
+            "deaths": null,
+            "stage": null,
+            "restarts_used": null,
+            "never": null,
+            "holds": null
           },
           {
             "result": "won",
             "within": null,
-            "deaths": 0
+            "deaths": 0,
+            "stage": null,
+            "restarts_used": null,
+            "never": null,
+            "holds": null
+          },
+          {
+            "result": null,
+            "within": null,
+            "deaths": null,
+            "stage": "crossing",
+            "restarts_used": 1,
+            "never": "stuck",
+            "holds": null
+          },
+          {
+            "result": null,
+            "within": null,
+            "deaths": null,
+            "stage": null,
+            "restarts_used": null,
+            "never": "shortage-of-bodies",
+            "holds": null
+          },
+          {
+            "result": null,
+            "within": null,
+            "deaths": null,
+            "stage": null,
+            "restarts_used": null,
+            "never": "command-lost",
+            "holds": null
+          },
+          {
+            "result": null,
+            "within": null,
+            "deaths": null,
+            "stage": null,
+            "restarts_used": null,
+            "never": "over-budget",
+            "holds": null
           }
         ]
       }
