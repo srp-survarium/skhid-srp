@@ -9,10 +9,10 @@
 //! in the log beside its dump. A loud stop, never a world computed wrong and
 //! never undefined behaviour; nothing goes on with a half-done change.
 //!
-//! **memcpy, memmove, memset, memcmp and bcmp**: LLVM calls them for a large copy, move
-//! or fill, or a comparison, and the game gives none to the arena (one crate: one copy); `rep
-//! movsb` (backward for a move onto its own tail) and `rep stosb`, which
-//! LLVM cannot turn back into a call of themselves. Not in `cargo test`'s
+//! **memcpy, memmove, memset, memcmp, bcmp and strlen**: LLVM calls them for a large copy, move
+//! or fill, a comparison or a C string's length, and the game gives none to the arena (one crate:
+//! one copy); `rep movsb` (backward for a move onto its own tail), `rep stosb` and `repne scasb`,
+//! which LLVM cannot turn back into a call of themselves. Not in `cargo test`'s
 //! binaries (std has its own).
 
 /// `(unsigned)value` as gcc -m32 compiles it (the C patches' flags): x87
@@ -103,6 +103,20 @@ mod game {
     pub unsafe extern "C" fn bcmp(a: *const c_void, b: *const c_void, size: usize) -> i32 {
         // SAFETY: the caller's contract is memcmp's.
         unsafe { memcmp(a, b, size) }
+    }
+
+    /// # Safety
+    /// As C's: `text` is readable up to and including its NUL.
+    #[unsafe(no_mangle)]
+    #[linkage = "weak"]
+    pub unsafe extern "C" fn strlen(text: *const u8) -> usize {
+        // ECX counts down from all ones over every byte, the NUL included.
+        let left: usize;
+        unsafe {
+            core::arch::asm!("repne scasb", inout("ecx") usize::MAX => left, inout("edi") text => _, in("al") 0u8,
+                             options(nostack, readonly));
+        }
+        !left - 1
     }
 
     #[panic_handler]
