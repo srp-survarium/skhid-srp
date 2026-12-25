@@ -10,6 +10,7 @@ use crate::raw;
 
 use super::Context;
 use super::gun_cook;
+use super::ui::{TEXT_LIMIT, c_string};
 
 /// A record's node_type (fields_026g.tsv).
 const TABLE: u16 = 3;
@@ -84,10 +85,7 @@ impl Tree for Records<'_> {
 
     fn name(&self, node: raw::EngineCfg) -> &[u8] {
         // SAFETY: above; asked of a table's entries alone, which have their names.
-        unsafe {
-            let name = node.key();
-            if name.is_null() { &[] } else { core::ffi::CStr::from_ptr(name.cast_const().cast()).to_bytes() }
-        }
+        unsafe { c_string(node.key().cast_const().cast(), TEXT_LIMIT) }.map_or(&[], core::ffi::CStr::to_bytes)
     }
 
     fn rank(&self, node: raw::EngineCfg) -> u32 {
