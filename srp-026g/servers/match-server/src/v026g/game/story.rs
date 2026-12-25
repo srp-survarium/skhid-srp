@@ -159,22 +159,21 @@ impl Game {
         if self.clock_start.is_none() || self.finished_at.is_some() || self.ending.is_some() {
             return;
         }
-        let Some(mut story) = self.own.take_story() else {
-            return;
-        };
-        match story.course {
-            Course::Ended(_) => self.tell_end_again(now),
-            Course::Waits | Course::Runs { .. } => match self.look_for(&mut story, now) {
-                Ok(dues) => dues.into_iter().for_each(|due| self.do_due(&mut story, due, now)),
-                Err(why) => {
-                    self.own.put_story(story);
-                    log::error!("Match {:#x}: its mission cannot be played, and nobody has won it: {why}", self.id);
-                    self.finish(MatchEnd::Deserted, now);
-                    return;
-                }
-            },
+        let played = self.with_story(|game, story| match story.course {
+            Course::Ended(_) => {
+                game.tell_end_again(now);
+                Ok(())
+            }
+            Course::Waits | Course::Runs { .. } => {
+                let dues = game.look_for(story, now)?;
+                dues.into_iter().for_each(|due| game.do_due(story, due, now));
+                Ok::<(), Unplayable>(())
+            }
+        });
+        if let Some(Err(why)) = played {
+            log::error!("Match {:#x}: its mission cannot be played, and nobody has won it: {why}", self.id);
+            self.finish(MatchEnd::Deserted, now);
         }
-        self.own.put_story(story);
     }
 
     /// What comes of the story now. Nothing while play has not begun, the map is being read, or the next look is not due.
