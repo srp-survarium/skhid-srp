@@ -557,11 +557,22 @@ fn with_mission_map(files: &mut BTreeMap<String, Vec<u8>>, projects: &mut BTreeM
     files.insert(super::dictionary::PATH.to_owned(), dictionary.to_bytes().expect("a config"));
 }
 
-/// The clip set of a mission's calm men as the content patch makes it (`docs/notes/calm_walk.md`).
-const CALM_MEN_EDITS: &str = include_str!("../../../../scripts/content-edit/calm-walk-1.json");
+/// The clip sets of a mission's calm men, how they walk and their motions, as the content patch makes them
+/// (`docs/notes/calm_walk.md`).
+const CALM_MEN_EDITS: [&str; 2] = [
+    include_str!("../../../../scripts/content-edit/calm-walk-1.json"),
+    include_str!("../../../../scripts/content-edit/motions-1.json"),
+];
 
-/// `files` with [`CALM_MEN_EDITS`]' set: a copy of the rifles' with clips of its own (`<block>[<slot>]`).
+/// `files` with the sets of [`CALM_MEN_EDITS`].
 fn with_calm_men(files: &mut BTreeMap<String, Vec<u8>>) {
+    for edits in CALM_MEN_EDITS {
+        with_clip_set(files, edits);
+    }
+}
+
+/// `files` with the set that `edits` make: a copy of the rifles' with clips of its own (`<block>[<slot>]`).
+fn with_clip_set(files: &mut BTreeMap<String, Vec<u8>>, edits: &str) {
     #[derive(serde::Deserialize)]
     struct Edits {
         copy: [Copied; 1],
@@ -580,7 +591,7 @@ fn with_calm_men(files: &mut BTreeMap<String, Vec<u8>>) {
         to: String,
     }
 
-    let Edits { copy: [copied], set_string } = serde_json::from_str(CALM_MEN_EDITS).expect("the edit list reads");
+    let Edits { copy: [copied], set_string } = serde_json::from_str(edits).expect("the edit list reads");
     let mut set = ConfigValue::parse(&files[&copied.from]).expect("the rifles' set parses");
     let ConfigValue::Named(blocks) = &mut set else { panic!("a set is a named table") };
     for edit in set_string {

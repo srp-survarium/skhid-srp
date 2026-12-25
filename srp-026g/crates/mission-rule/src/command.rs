@@ -122,6 +122,7 @@ pub enum Comes {
     /// Another man than the last there: he has what the place had as the match began.
     New,
     /// The man who left the place last, alive: he has what he left.
+    /// One who died before he left has to come as [`New`](Comes::New): this way he would have the dead man's magazines.
     Again,
 }
 

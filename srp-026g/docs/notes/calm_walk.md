@@ -2,8 +2,8 @@
 
 A man who does not expect anything walks at about 1.5 m/s with his weapon lowered, stops, looks round. The game has no
 such walk. Being calm is a **state of the man**: his weapon stays in his hands, and his body takes its clips from a list
-of its own, as the body of a man who carries a battery does. This note is about the clips and the list. Nothing in the
-game uses them yet.
+of its own, as the body of a man who carries a battery does. The motions that he can be told to play are a second list.
+This note is about the clips and the lists.
 
 | | |
 |---|---|
@@ -47,6 +47,25 @@ his clips, and the match server where it reckons his body.
 
 How far that takes him in each tick is the crate's too (`calm_walk::Gait`), so that the match server finds him where the
 game has him: within 3 cm over two recorded walks of 5.7 and 9.4 m.
+
+## Motions
+
+A gesture, a pose that he holds, a small act: a clip each, of a list of their own.
+
+| | |
+|---|---|
+| Rows | `scripts/motions/clips.tsv`: stance, clip, length, whether the left hand is on the weapon. The match server reads it too |
+| Clips | pack `motions` (`scripts/motions/make_pack.py`), `animations/single/weapons/srp_motions/player/` |
+| Clip list | `gameplay/srp/motions.user_animations`, a copy of the rifles' with the clips in the first places of its tables (`content-edit/motions-1.json`, by `scripts/motions/make_list.py`) |
+
+- **A new motion is content:** its clip in the pack, its row behind the others of its stance, the list made anew. A stance
+  has 108 places. A match's options name the clips by these places, and so does a recording.
+- **What a clip has to be:** the whole body, from the calm stand and back into it (or into the pose that it leads to), in
+  one piece, the body where it is. He plays it only where he would stand calmly: he comes to a stand first, and a step,
+  his sights, a shot or the alarm end it over 0.3 s.
+- **His left hand** is on the calm hold of his gun, or free where the clip has it. The right one always has the weapon.
+- **When it is over** is the rule's word (`mission_rule::Motion`), by the clip's length in the row, which the pack's maker
+  measures. The next clip is taken 0.4 s before, so the last 0.4 s of a gesture have to be the calm stand already.
 
 ## Where the match server has him
 

@@ -12,7 +12,7 @@
 //! | 16 | 1 to 64 characters of 1 byte: the number of the kit in the lowest 2 bits, that of the side above it | once |
 //! | 17 | 1 to 24 traps of 3 bytes: the row of the point (2, little-endian), the sides it lets pass (1, a bit each, side 0's the lowest) | once, if there are any |
 //! | 18 | 1 to 8 sounds of 3 bytes: the row of the point (2, little-endian), what sounds (1) | once, if there are any |
-//! | 19 | 1 to 31 motions of 8 bytes: what the man does under it (0 stands, 1 walks, 2 crouches) and 4 if it is held; the slot of its clip, the one that is held; the slot of the way in (255: none) and its ms (2, little-endian), for one that is played once 255 and the clip's own ms; the same of the way out | as often as the table is long, each full but the last |
+//! | 19 | 1 to 31 motions of 8 bytes: what the man does under it (0 stands, 1 walks, 2 crouches) and 4 if it is held and 8 if his left hand is free of his weapon; the slot of its clip, the one that is held; the slot of the way in (255: none) and its ms (2, little-endian), for one that is played once 255 and the clip's own ms; the same of the way out | as often as the table is long, each full but the last |
 //!
 //! Whoever walks the block hands over at the first tag and goes on after the run; the others are
 //! no one else's to know. The same tables have one run.
@@ -20,7 +20,7 @@
 use core::f32::consts::TAU;
 
 use crate::command::{CharacterRow, Life, PointRow, SOUNDS, SoundRow, TRAPS, TrapRow};
-use crate::motions::{MOTIONS, Motion, MotionRow};
+use crate::motions::{ClipSlots, MOTIONS, Motion, MotionRow};
 use crate::places::Places;
 use crate::sides::{Side, Sides};
 use crate::sounds::{Sound, SoundKind};
@@ -322,6 +322,11 @@ impl Tables {
         self.motions.all().get(usize::from(motion.get())).copied()
     }
 
+    /// The clips of all its motions.
+    pub fn motion_clips(&self) -> ClipSlots {
+        self.motions.all().iter().flat_map(|motion| motion.clips()).collect()
+    }
+
     fn point(&self, row: PointRow) -> Option<Point> {
         self.points.all().get(usize::from(row.get())).copied()
     }
@@ -469,7 +474,7 @@ mod tests {
     use match_place::Place;
 
     use super::*;
-    use crate::motions::{ClipSlot, During, Part, Played};
+    use crate::motions::{ClipSlot, During, LeftHand, Part, Played};
 
     fn point(x: f32, yaw: f32) -> Point {
         Point::at([x, 12.5, -80.0], yaw).unwrap()
@@ -599,13 +604,21 @@ mod tests {
     fn motions() -> [Motion; 3] {
         let held = |during, into, out| Motion {
             during,
+            left: LeftHand::Free,
             played: Played::Held { into, held: ClipSlot::new(2).unwrap(), out },
         };
         [
-            Motion { during: During::Stands, played: Played::Once(part(0, 1_500)) },
+            Motion { during: During::Stands, left: LeftHand::OnTheWeapon, played: Played::Once(part(0, 1_500)) },
             held(During::Crouches, Some(part(1, 1_000)), Some(part(215, 800))),
             held(During::Walks, None, None),
         ]
+    }
+
+    #[test]
+    fn the_clips_of_its_motions_are_those_of_every_part() {
+        let clips = tables(1, 1, 0).unwrap().with_motions(&motions()).unwrap().motion_clips();
+        assert!(clips.iter().map(ClipSlot::get).eq([0, 1, 2, 215]));
+        assert_eq!(tables(1, 1, 0).unwrap().motion_clips().iter().next(), None);
     }
 
     #[test]
@@ -640,8 +653,8 @@ mod tests {
             &[17, 6, 36, 0, 0x21, 1, 0, 0],
             &[18, 3, 36, 0, 1],
             &[19, 24, 0, 0, 0xFF, 0xDC, 5, 0xFF, 0, 0],
-            &[6, 2, 1, 0xE8, 3, 215, 0x20, 3],
-            &[5, 2, 0xFF, 0, 0, 0xFF, 0, 0],
+            &[14, 2, 1, 0xE8, 3, 215, 0x20, 3],
+            &[13, 2, 0xFF, 0, 0, 0xFF, 0, 0],
         ];
         assert_eq!(run[8 + 252..], after_the_full_entry.concat());
     }

@@ -12,6 +12,7 @@
 //! each in the space of the bone before it (0x397B40 goes up that chain); the bones that hang on them get
 //! their places after it (0x39F7F0).
 
+use mission_rule::Place;
 use weapon_modules::{Affine, DictId, FINGERS, Placement};
 
 use super::attachments::{HandSet, Records, WeaponId};
@@ -37,14 +38,28 @@ pub enum Goes {
     Aiming,
     /// The lobby's, which a calm man of a mission has for his own.
     Calm,
+    /// Nowhere: where his clip has it.
+    Free,
 }
 
+/// The number of a place, as the hand solver or the finger corrector has it.
+type Number = fn(Goes) -> u32;
+
 impl Goes {
-    /// Its target in the hand solver and in the finger corrector.
+    /// A hand's target in the hand solver.
     fn target(self) -> u32 {
         match self {
             Goes::Aiming => HandSet::Idle.index() as u32,
             Goes::Calm => HandSet::Lobby.index() as u32,
+            Goes::Free => 5,
+        }
+    }
+
+    /// Its fingers' in the finger corrector.
+    fn fingers(self) -> u32 {
+        match self {
+            Goes::Free => 4,
+            Goes::Aiming | Goes::Calm => self.target(),
         }
     }
 }
@@ -116,20 +131,31 @@ impl<'t> Hands<'t> {
         target == calm || previous == calm && self.time.0 < blend_end
     }
 
-    /// The left one and its fingers set off for the calm place, or back from there. One that a clip has at
-    /// a third place, as in a reload, is not called back.
+    /// The left one and its fingers set off for there, wherever they are.
     pub fn left_goes(&self, to: Goes) {
-        let (target, long, now) = (to.target(), 0, self.time.0);
-        let sets_off = |from: u32| from != target && (to == Goes::Calm || from == Goes::Calm.target());
+        self.left_goes_from(|_, _| true, to);
+    }
+
+    /// The left one and its fingers go back to the aiming place from the calm one, and from where his clip has them if
+    /// that was a motion's. One that another clip has at a third place, as in a reload, is not called back.
+    pub fn left_goes_back(&self, from_a_motion: impl Fn() -> bool) {
+        let leaves = |at, number: Number| at == number(Goes::Calm) || at == number(Goes::Free) && from_a_motion();
+        self.left_goes_from(leaves, Goes::Aiming);
+    }
+
+    /// `leaves` says of each, by the number of the place that it is at, whether it sets off.
+    fn left_goes_from(&self, leaves: impl Fn(u32, Number) -> bool, to: Goes) {
+        let (long, now) = (0, self.time.0);
+        let sets_off = |at: u32, number: Number| at != number(to) && leaves(at, number);
         // SAFETY: the live weapon's solver and corrector, by the game's own change of a target (as
         // 0x298680 makes one), on the simulation's thread.
         unsafe {
             let (hand, fingers) = (self.weapon.hand_ik(), self.weapon.hand_fingers());
-            if sets_off(read(hand.target())) {
-                raw::engine_hand_set_target(LEFT, Some(hand), now, long, target);
+            if sets_off(read(hand.target()), Goes::target) {
+                raw::engine_hand_set_target(LEFT, Some(hand), now, long, to.target());
             }
-            if sets_off(read(fingers.target())) {
-                raw::engine_fingers_set_target(LEFT, now, Some(fingers), long, target);
+            if sets_off(read(fingers.target()), Goes::fingers) {
+                raw::engine_fingers_set_target(LEFT, now, Some(fingers), long, to.fingers());
             }
         }
     }
@@ -253,8 +279,10 @@ impl LeftArm {
 /// A clip's word about the place of a hand or of its fingers, before the game takes it.
 pub struct Word<'t> {
     records: Records<'t>,
+    holder: Option<(Place, GameTime)>,
     hand: u32,
-    at: u32,
+    /// Where the hand is of these places, or its fingers; none for a clip's own ones.
+    at: Option<Goes>,
 }
 
 impl<'t> Word<'t> {
@@ -265,7 +293,7 @@ impl<'t> Word<'t> {
         unsafe {
             let frame = site::frame(ctx)?;
             let hand = frame.hand_ik().filter(|_| read(frame.hand()) == LEFT)?;
-            Some(Word::on(ctx, hand.weapon(), LEFT, read(hand.target())))
+            Some(Word::on(ctx, hand.weapon(), LEFT, read(hand.target()), Goes::target))
         }
     }
 
@@ -277,15 +305,28 @@ impl<'t> Word<'t> {
             let frame = site::frame(ctx)?;
             let (hands, hand) = (frame.fingers()?, read(frame.hand()));
             let fingers = (hand <= RIGHT).then(|| hands.at(hand as usize))?;
-            Some(Word::on(ctx, hands.weapon(), hand, read(fingers.target())))
+            Some(Word::on(ctx, hands.weapon(), hand, read(fingers.target()), Goes::fingers))
         }
     }
 
     /// # Safety
     /// `weapon` is alive.
-    unsafe fn on(ctx: &'t Context<'_>, weapon: raw::Weapon, hand: u32, at: u32) -> Word<'t> {
-        // SAFETY: the caller's.
-        Word { records: unsafe { Records::of(ctx.thread(), weapon) }, hand, at }
+    unsafe fn on(ctx: &'t Context<'_>, weapon: raw::Weapon, hand: u32, at: u32, number: Number) -> Word<'t> {
+        let at = [Goes::Aiming, Goes::Calm, Goes::Free].into_iter().find(|&place| number(place) == at);
+        // SAFETY: the caller's; a weapon in somebody's hands has him for its user.
+        unsafe {
+            let holder = weapon.user().and_then(|user| Some((Place::new(read(user.place()))?, GameTime(read(user.time())))));
+            Word { records: Records::of(ctx.thread(), weapon), holder, hand, at }
+        }
+    }
+
+    /// Whose hand it is, and his time.
+    pub fn holder(&self) -> Option<(Place, GameTime)> {
+        self.holder
+    }
+
+    pub fn at(&self) -> Option<Goes> {
+        self.at
     }
 
     pub fn is_to_the_left(&self) -> bool {
@@ -299,7 +340,7 @@ impl<'t> Word<'t> {
     /// Whether it is said to a hand, or its fingers, that are where a calm man of a mission has them and
     /// everybody in the lobby.
     pub fn is_at_the_calm(&self) -> bool {
-        self.at == Goes::Calm.target()
+        self.at == Some(Goes::Calm)
     }
 
     /// Whether it is said to a left hand that is at the calm place `hand`.
@@ -308,9 +349,18 @@ impl<'t> Word<'t> {
     }
 }
 
-/// A word for the aiming place that is not heard: the target stays the calm place.
-pub fn unheard(ctx: &mut Context<'_>) {
+/// A word for the aiming place that a hand does not hear: it stays at `at`.
+pub fn hand_stays(ctx: &mut Context<'_>, at: Goes) {
+    stays(ctx, at.target());
+}
+
+/// The same of a hand's fingers.
+pub fn fingers_stay(ctx: &mut Context<'_>, at: Goes) {
+    stays(ctx, at.fingers());
+}
+
+fn stays(ctx: &mut Context<'_>, at: u32) {
     if ctx.reg(Reg::Eax) == Goes::Aiming.target() {
-        ctx.set_reg(Reg::Eax, Goes::Calm.target());
+        ctx.set_reg(Reg::Eax, at);
     }
 }

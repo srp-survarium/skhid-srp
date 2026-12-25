@@ -40,7 +40,7 @@ mod wire;
 pub use blow::Blow;
 pub use command::{CharacterRow, Comes, Command, Life, PointRow, SOUNDS, SoundRow, TRAPS, TrapRow, Verdict};
 pub use health::{Health, POOLS};
-pub use motions::{CLIPS, ClipSlot, During, MOTIONS, Motion, MotionRow, Part, Played, Playing};
+pub use motions::{CLIPS, ClipSlot, ClipSlots, During, LeftHand, MOTIONS, Motion, MotionRow, Part, Played, Playing};
 pub use places::Places;
 pub use sides::{Side, Sides};
 pub use sounds::{Sound, SoundKind, Stroke, sounds};

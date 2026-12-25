@@ -5,8 +5,11 @@
 
 /// The motions that a match can have: all that a command can name beside none.
 pub const MOTIONS: u8 = 127;
-/// The clips that a match's list of motions has room for: a list of the game's has four tables of 54.
-pub const CLIPS: u8 = 216;
+/// A table of a list of the game's clips.
+pub const TABLE: u8 = 54;
+/// The clips that a match's list of motions has room for: a man who stands has two tables, with his sights down and up,
+/// and one who crouches has two.
+pub const CLIPS: u8 = 4 * TABLE;
 
 /// A row of the match's table of motions.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -50,6 +53,32 @@ impl ClipSlot {
     pub const fn get(self) -> u8 {
         self.0
     }
+
+    /// The table of the list that has it, and its entry there.
+    pub const fn entry(self) -> (u8, u8) {
+        (self.0 / TABLE, self.0 % TABLE)
+    }
+}
+
+/// The slots of the list that a match's motions have. The others of a list are the clips that every list has there.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ClipSlots([u64; (CLIPS as usize).div_ceil(64)]);
+
+impl ClipSlots {
+    pub fn iter(self) -> impl Iterator<Item = ClipSlot> {
+        let has = move |slot: &u8| self.0[usize::from(slot / 64)] >> (slot % 64) & 1 != 0;
+        (0..CLIPS).filter(has).map(ClipSlot)
+    }
+}
+
+impl FromIterator<ClipSlot> for ClipSlots {
+    fn from_iter<I: IntoIterator<Item = ClipSlot>>(slots: I) -> Self {
+        let mut all = ClipSlots::default();
+        for ClipSlot(slot) in slots {
+            all.0[usize::from(slot / 64)] |= 1 << (slot % 64);
+        }
+        all
+    }
 }
 
 /// A clip that is played once, and how long that takes.
@@ -68,6 +97,15 @@ pub enum During {
     Crouches,
 }
 
+/// Where a man's left hand is under his motion. His right one always has his weapon.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum LeftHand {
+    #[default]
+    OnTheWeapon,
+    /// Where the clip has it.
+    Free,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Played {
     Once(Part),
@@ -84,6 +122,7 @@ impl Default for Played {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Motion {
     pub during: During,
+    pub left: LeftHand,
     pub played: Played,
 }
 
@@ -91,6 +130,7 @@ pub struct Motion {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Playing {
     pub during: During,
+    pub left: LeftHand,
     pub clip: ClipSlot,
     /// The world's ms at which this clip began.
     pub since: u32,
@@ -133,6 +173,7 @@ impl During {
 
 /// In the first byte of a row, above what he does under it.
 const HELD: u8 = 4;
+const LEFT_FREE: u8 = 8;
 /// In the place of a clip: he has no such part.
 const NO_CLIP: u8 = 0xFF;
 
@@ -148,7 +189,11 @@ impl Motion {
             Played::Held { into, held, out } => (HELD, held, encode_part(into), encode_part(out)),
         };
         let ([into, a, b], [out, c, d]) = (first, last);
-        [self.during.number() | held, main.0, into, a, b, out, c, d]
+        let left = match self.left {
+            LeftHand::OnTheWeapon => 0,
+            LeftHand::Free => LEFT_FREE,
+        };
+        [self.during.number() | held | left, main.0, into, a, b, out, c, d]
     }
 
     /// None for bytes that no row writes.
@@ -160,20 +205,30 @@ impl Motion {
             (into == NO_CLIP && decode_part([out, c, d])?.is_none()).then_some(())?;
             Played::Once(Part { clip, ms: u16::from_le_bytes([a, b]) })
         };
-        Some(Motion { during: During::of(what & !HELD)?, played })
+        let left = if what & LEFT_FREE != 0 { LeftHand::Free } else { LeftHand::OnTheWeapon };
+        Some(Motion { during: During::of(what & !(HELD | LEFT_FREE))?, left, played })
+    }
+
+    /// All that he can play of it.
+    pub(crate) fn clips(self) -> impl Iterator<Item = ClipSlot> {
+        let (one, into, out) = match self.played {
+            Played::Once(Part { clip, .. }) => (clip, None, None),
+            Played::Held { into, held, out } => (held, into, out),
+        };
+        [into, out].into_iter().flatten().map(|part| part.clip).chain([one])
     }
 
     /// The clip of `told`, which is of this row, at the time `now`. None: it is over.
     pub(crate) fn playing(self, told: Told, now: u32) -> Option<Playing> {
-        let during = self.during;
+        let Motion { during, left, .. } = self;
         let part = |Part { clip, ms }: Part, since: u32| {
-            (now.checked_sub(since)? < u32::from(ms)).then_some(Playing { during, clip, since })
+            (now.checked_sub(since)? < u32::from(ms)).then_some(Playing { during, left, clip, since })
         };
         match (told, self.played) {
             (Told::Plays { since, .. }, Played::Once(once)) => part(once, since),
             (Told::Plays { since, .. }, Played::Held { into, held, .. }) => {
                 let held_from = since.saturating_add(into.map_or(0, |into| u32::from(into.ms)));
-                into.and_then(|into| part(into, since)).or(Some(Playing { during, clip: held, since: held_from }))
+                into.and_then(|into| part(into, since)).or(Some(Playing { during, left, clip: held, since: held_from }))
             }
             (Told::Ends { since, .. }, Played::Held { out, .. }) => part(out?, since),
             (Told::Ends { .. }, Played::Once(_)) => None,
