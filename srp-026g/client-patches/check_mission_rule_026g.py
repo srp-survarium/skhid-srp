@@ -1029,15 +1029,15 @@ class Feed(Shown):
         if address == INVOKE:
             return self.leave(emu, 16)
         if address == SET_TEXT:
-            value, text = emu.reg_read(UC_X86_REG_ESI), self.text(emu.reg_read(UC_X86_REG_EDI))
+            value, text = emu.reg_read(UC_X86_REG_ESI), self.text(emu.reg_read(UC_X86_REG_EDI)).decode()
             at = TEXTS + 0x100 * len(self.texts)
             self.texts.append(text)
             emu.mem_write(at, text.encode() + b"\0")
             emu.mem_write(value, struct.pack("<3I", 0, 6, at))
             return self.leave(emu, 0)
-        name, value = self.text(self.read(sp + 8)), self.read(sp + 12)
+        name, value = self.text(self.read(sp + 8)).decode(), self.read(sp + 12)
         data = self.read(value + 8)
-        self.members[name] = self.text(data) if self.read(value + 4) == 6 else data
+        self.members[name] = self.text(data).decode() if self.read(value + 4) == 6 else data
         emu.reg_write(UC_X86_REG_EAX, 1)
         return self.leave(emu, 16)
 
@@ -1073,7 +1073,7 @@ def a_late_line_names_the_men_of_the_death(exe):
     run = read_run("lives.txt")
     start = mission(3, 3, foes={1, 2}, names=NAMES_OF)
     game = Feed(exe, *start)
-    player = game.shown(0)[0][1]
+    player = game.shown(0)[0][1].decode()
     game.lanes(lanes_of(run))
     lives_until(game, run, TICK_MS, 500)          # place 1 wears the guard, a friend; place 2 the carrier, an enemy
     guard, carrier, ambusher = (name.decode() for name in NAMES_OF)
@@ -1084,7 +1084,7 @@ def a_late_line_names_the_men_of_the_death(exe):
 
     lives_until(game, run, 500 + TICK_MS, 1100)   # place 2 is the ambusher's now
     worn = [game.shown(place) for place in (1, 2)]
-    assert worn[1][0][1] == ambusher, worn
+    assert worn[1][0][1] == NAMES_OF[2], worn
     for node, victim, killer, told in (
             (friend_fell, 1, 2, (carrier, 1, guard, 0)),
             (enemy_fell, 2, 1, (guard, 0, carrier, 1)),
