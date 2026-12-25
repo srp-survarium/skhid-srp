@@ -17,7 +17,7 @@ harness_work "${2:-}"
 "${PYTHON:-python3}" "$here/../localization-check/harness_text.py" "$work"
 harness_compile "$here/MissionPanelHarness.as" 1280,720 -default-background-color=0x4A5257 -source-path+="$work"
 "${PYTHON:-python3}" "$here/../medical-cards/ruffle_movie.py" "$hud" "$work/hud.swf"
-cp "$here/../../servers/match-server/src/v026g/missions/tell/tests/whole.txt" "$work/"
+cp "$here/../../crates/mission-run/src/tell/tests/whole.txt" "$work/"
 cat "$here/lines.txt" "$here/fallen.txt" > "$work/lines.txt"
 harness_display 1280x720 ffmpeg-full
 harness_run MissionPanelHarness.log -p high --no-gui --width 1280 --height 720 MissionPanelHarness.swf

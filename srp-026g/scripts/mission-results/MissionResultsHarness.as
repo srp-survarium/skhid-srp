@@ -254,6 +254,16 @@ package
             items:[["AKS-74U","weapons",28,false,1000000],["Silver","vouchers",5,true,8000]]};
       }
 
+      // A won mission whose three stashes were all found, each giving a whole item as a drop card's roll does.
+      private function allFound() : Object
+      {
+         var page:Object = this.won();
+         page.head[8] = "3";
+         page.items = [["AKS-74U","weapons",28,false,1000000],["AKS-74","weapons",1,false,1000000],
+            ["MP-133","weapons",12,false,1000000]];
+         return page;
+      }
+
       // The approved lost page.
       private function lost() : Object
       {
@@ -327,12 +337,12 @@ package
       private function draw(name:String) : void
       {
          var cases:Object = {won:this.won,lost:this.lost,more:this.many,long:this.long,under:this.under,
-            undermany:this.underMany,donelost:this.doneLost,label:this.label};
-         // the won page with both found stashes opened
-         var opened:Boolean = name == "opened";
-         name = opened ? "won" : name;
+            undermany:this.underMany,donelost:this.doneLost,label:this.label,all:this.allFound};
+         // the won page, or the one with all found, with its found stashes opened
+         var opened:Boolean = name == "opened" || name == "allopened";
+         name = name == "opened" ? "won" : name == "allopened" ? "all" : name;
          report = cases[name] != null ? cases[name]() : null;
-         this.results(name == "won" || name == "more");
+         this.results(name == "won" || name == "more" || name == "all");
          if(opened)
          {
             for each(var cover:Sprite in this.covers())
@@ -480,6 +490,10 @@ package
          this.expectWords("a stack with how many, then all are open",["AKS-74U","Silver  8 000","not found"]);
          this.expect("all open: the items are said to be in the inventory",this.shownAll());
          this.expect("an item after the report is a card's",!screen.mission.stash(this.item(["Late","weapons",28,false,1])));
+         this.draw("allopened");
+         this.expectWords("three found stashes: an item in each slot",["AKS-74U","AKS-74","MP-133"]);
+         this.expect("three of three, all open",this.texts().indexOf("3 of 3") >= 0 && this.shownAll()
+            && this.faults().length == 0);
          // names longer than a slot is wide, a weapon's and a stack's
          report = this.won();
          report.items = [["Модернизированная снайперская винтовка Драгунова СВДМ-2","weapons",28,false,1],

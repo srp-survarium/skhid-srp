@@ -142,6 +142,21 @@ fn only_a_point_that_people_go_to_is_asked_about() {
     assert_eq!(told(&stood_at, &MEADOW), [NO_FLOOR_ON_THE_HILL]);
 }
 
+/// The hill is 20 m from any floor.
+#[test]
+fn the_people_of_a_site_without_an_entry_need_a_way_from_its_centre() {
+    let with_a_barn = |entry: &str| {
+        let mut texts = files();
+        texts.get_mut(POINTS).unwrap().push_str("point hill x=25 y=0 z=0\n");
+        let barn = format!("format 1\nmap \"meadow\"\nsite barn center=hill {{\n    post bed inside prio=1\n{entry}}}\n");
+        texts.insert("maps/meadow/sites.kdl".to_owned(), barn);
+        texts
+    };
+    let told_of = told(&with_a_barn(""), &MEADOW);
+    assert!(matches!(&told_of[..], [one] if one.contains("'hill'") && one.contains("give the site an 'entry at='")), "{told_of:?}");
+    assert_eq!(told(&with_a_barn("    entry at=bridge\n"), &MEADOW), [""; 0]);
+}
+
 #[test]
 fn a_man_does_not_stay_in_a_fire() {
     let in_a_fire = Map { fires: &[1], ..MEADOW };

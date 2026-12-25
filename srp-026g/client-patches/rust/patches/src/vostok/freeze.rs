@@ -92,7 +92,7 @@ impl Camera {
                     false,
                     3,
                 ) if owned == world.this.address() => {
-                    clear_camera_input(handler);
+                    clear_input(handler);
                     raw::engine_switch_to_player_camera(
                         Some(world.this),
                         u8::from(matches!(restore, PlayerView::FirstPerson)),
@@ -109,7 +109,7 @@ impl Camera {
                     restore: PlayerView::FirstPerson,
                 },
                 (_, true, 0 | 2) => {
-                    clear_camera_input(handler);
+                    clear_input(handler);
                     raw::engine_switch_to_warmup_camera(Some(world.this));
                     Self::Frozen {
                         world: world.this.address(),
@@ -126,9 +126,11 @@ impl Camera {
     }
 }
 
+/// No key is down, and neither the mouse nor the wheel has moved.
+///
 /// # Safety
-/// The camera transition owns this live input handler for the current tick.
-unsafe fn clear_camera_input(handler: raw::PlayerInputHandler) {
+/// The caller has this live input handler for the current tick.
+pub(super) unsafe fn clear_input(handler: raw::PlayerInputHandler) {
     unsafe {
         handler.turn().write(0);
         handler.actions().write(0);

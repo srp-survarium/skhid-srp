@@ -22,8 +22,8 @@ fn a_mission_with_nothing_wrong_is_written_as_it_loads() {
     assert_eq!(mission.head.title.written(), "First");
     let hash = &mission.sources;
     let told = format!(
-        "first version 1: no fault found. Not looked at: whether it can be won, and what its tests ask, which nothing \
-         plays yet. The hash of its files is {hash}\n"
+        "first version 1: no fault found, and it can be won in every order of play. Not looked at: places, sight and \
+         fights, nor what its tests ask, which nothing plays yet. The hash of its files is {hash}\n"
     );
     assert_eq!(said, told);
 }
@@ -132,4 +132,40 @@ fn a_number_with_more_digits_than_a_mission_keeps_is_told_with_its_line() {
     let told = "maps/meadow/points.kdl:3: '22.407781715034765': a number has 15 digits at the most, those behind the point among them\n";
     assert_eq!(check(&root, "first"), Err(told.to_owned()));
     assert!(!root.join("first.json").exists());
+}
+
+/// Puts `new` in the place of `old` in a `file` of the small mission.
+fn change(root: &Path, file: &str, old: &str, new: &str) {
+    let file = root.join("missions").join(file);
+    let text = fs::read_to_string(&file).unwrap();
+    assert_eq!(text.matches(old).count(), 1, "{old}");
+    fs::write(file, text.replace(old, new)).unwrap();
+}
+
+#[test]
+fn a_mission_that_can_be_shut_is_told_and_not_written() {
+    let root = missions("shut", None);
+    change(&root, "first/mission.kdl", "    humans 1 1\n", "    humans 1 1\n    fact lamp 1 min=0 max=1\n");
+    let rules = "on enter=bridge_end if=\"lamp == 1\" {\n        win\n    }\n    on use=tree_1 prompt=\"A step.\" {\n        set lamp 0\n    }";
+    change(&root, "first/stages/crossing.kdl", "on enter=bridge_end {\n        win\n    }", rules);
+    let told = check(&root, "first").unwrap_err();
+    assert!(told.starts_with("at level 'normal' with 1 player: the mission can no longer be won after this: "), "{told}");
+    assert!(!root.join("first.json").exists());
+}
+
+#[test]
+fn more_open_tasks_than_there_is_room_for_are_refused() {
+    let root = missions("crowded", None);
+    let tasks = 1..=5;
+    let written = tasks.clone().map(|place| format!("objective task_{place} order={place} {{\n    goal \"A step.\"\n}}\n"));
+    fs::write(root.join("missions/first/objectives.kdl"), format!("format 1\n{}", written.collect::<String>())).unwrap();
+    let steps = |verb: &str| tasks.clone().map(|place| format!("        objective {verb} task_{place}\n")).collect::<String>();
+    let rules = format!(
+        "on entered {{\n{}    }}\n    on enter=bridge_end {{\n{}        win\n    }}",
+        steps("show"),
+        steps("done")
+    );
+    change(&root, "first/stages/crossing.kdl", "on enter=bridge_end {\n        win\n    }", &rules);
+    let told = check(&root, "first").unwrap_err();
+    assert_eq!(told, "at level 'normal' with 1 player: more than 4 tasks are open beside the goal from the start\n");
 }

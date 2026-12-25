@@ -135,9 +135,21 @@ pub(crate) fn walk_to_goals(
     floors: u32,
     until: u32,
     goal: impl Fn(u32) -> Vec3,
+    each: impl FnMut(u32, &Bot, &Body, &[Note]),
+) {
+    walk_in(soak_world(), Vec3::new(5.0, 0.0, 10.0), |_| {}, floors, until, goal, each);
+}
+
+/// [`walk_to_goals`] in `world` from `start`, after `set_up` had its word on the match.
+pub(crate) fn walk_in(
+    world: Arc<World>,
+    start: Vec3,
+    set_up: impl FnOnce(&mut Bots),
+    floors: u32,
+    until: u32,
+    goal: impl Fn(u32) -> Vec3,
     mut each: impl FnMut(u32, &Bot, &Body, &[Note]),
 ) {
-    let world = soak_world();
     let mut tuning = Tuning::default();
     tuning.think.search_floors_per_poll = floors;
     let teams = [0u8, 1];
@@ -154,10 +166,10 @@ pub(crate) fn walk_to_goals(
     bots.map_ready(world.clone());
     let mut game = Game::new(world.clone(), &teams, 3, None, None);
     game.use_ray_m = bots.match_wide_tuning().sense.use_ray_m;
-    let start = Vec3::new(5.0, 0.0, 10.0);
     game.bodies[0].node = world.grid.locate(start, 1.0);
     game.bodies[0].feet = start;
     bots.entered(0, true, 0);
+    set_up(&mut bots);
     let (mut clock, mut next_world) = (0, 1_000);
     while clock < until {
         clock += 25;

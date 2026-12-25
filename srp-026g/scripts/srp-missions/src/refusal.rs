@@ -15,6 +15,8 @@ pub enum Refusal {
     Unusable(Unusable),
     NoLists(NoLists),
     Faults(Vec<FileFault>),
+    /// Some order of play does not do for the mission what every order has to.
+    Unproven(Vec<String>),
     NoGrid(NoGrid),
 }
 
@@ -56,6 +58,7 @@ impl fmt::Display for Refusal {
                 let faults: Vec<String> = faults.iter().map(ToString::to_string).collect();
                 f.write_str(&faults.join("\n"))
             }
+            Refusal::Unproven(found) => f.write_str(&found.join("\n")),
             Refusal::NoGrid(no_grid) => no_grid.fmt(f),
         }
     }
