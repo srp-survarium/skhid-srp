@@ -10,6 +10,7 @@
 //!
 //! The free world is kind, and this is not seen: places (a key behind a wall), sight and fights (a man nobody can reach or
 //! kill), that unnamed men once dead stay dead (only characters do), and counts of players between the fewest and the most.
+//! A mission takes one to three.
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::Arc;

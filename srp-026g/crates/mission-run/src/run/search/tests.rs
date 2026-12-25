@@ -1,6 +1,6 @@
 use mission::cast::{People, Start};
 use mission::story::Happening;
-use mission::{DeadEnd, Humans, Spot, Text};
+use mission::{DeadEnd, Spot, Text};
 
 use super::super::super::meadow::{Bell, name};
 use super::*;
@@ -115,10 +115,10 @@ fn who_is_dead_stays_dead() {
 #[test]
 fn a_man_who_is_not_brought_yet_cannot_talk() {
     let waiting = |bell: &Bell| with_baker(bell, |baker| baker.starts = Some(Start { at: name("bridge"), has_body: false }));
-    let stage = "\n    on entered {\n        talk bell\n    }\n    on done=bell {\n        win\n    }";
+    let stage = "\n    on entered {\n        talk bell\n    }\n    on use=bridge prompt=\"Call\" again=1 {\n        talk bell\n    }\n    on done=bell {\n        win\n    }";
     let never = Bell { stages: &[("crossing", stage)], talk: Some(("bell", THE_WAY)), ..Bell::default() };
     assert_eq!(shut(&search(&waiting(&never))), Some(&Shut::NoWin));
-    let stage = "\n    on use=tree prompt=\"Call him\" {\n        bring baker at=bridge\n        talk bell\n    }\n    on done=bell {\n        win\n    }";
+    let stage = "\n    on use=tree prompt=\"Call him\" {\n        bring baker at=bridge\n    }\n    on use=bridge prompt=\"Call\" again=1 {\n        talk bell\n    }\n    on done=bell {\n        win\n    }";
     let brought = Bell { stages: &[("crossing", stage)], talk: Some(("bell", THE_WAY)), ..Bell::default() };
     let mut mission = waiting(&brought);
     let villagers = mission.cast.groups.get_mut(&name("villagers")).unwrap();
@@ -129,15 +129,13 @@ fn a_man_who_is_not_brought_yet_cannot_talk() {
     assert_eq!(shut(&search(&mission)), None);
 }
 
-/// A mission for one to six is searched with one player and with six.
+/// A mission for one to three is searched with one player and with three.
 #[test]
 fn the_fewest_and_the_most_players_are_tried() {
-    let stage = "\n    on enter=bank if=\"humans == 6\" {\n        win\n    }";
-    let mut mission = Bell { stages: &[("crossing", stage)], ..Bell::default() }.compiled();
-    mission.head.humans = Humans { least: 1, most: 6 };
-    let report = search(&mission);
+    let stage = "\n    on enter=bank if=\"humans() == 3\" {\n        win\n    }";
+    let report = found(&Bell { stages: &[("crossing", stage)], humans: Some((1, 3)), ..Bell::default() });
     let found: Vec<_> = report.ways.iter().map(|way| (way.players, way.shut.is_some())).collect();
-    assert_eq!(found, [(1, true), (6, false)]);
+    assert_eq!(found, [(1, true), (3, false)]);
 }
 
 /// A mission whose one stage shows this many tasks beside its goal.
@@ -147,8 +145,11 @@ fn showing(tasks: usize) -> Report {
     let written: String = written
         .map(|(place, task)| format!("objective {task} order={} {{\n    goal \"Run.\"\n}}\n", place + 1))
         .collect();
-    let shown: String = named.iter().map(|task| format!("        objective show {task}\n")).collect();
-    let stage = format!("\n    on entered {{\n{shown}    }}\n    on enter=bank {{\n        win\n    }}");
+    let steps = |verb: &str| -> String { named.iter().map(|task| format!("        objective {verb} {task}\n")).collect() };
+    let (shown, ticked) = (steps("show"), steps("done"));
+    let stage = format!(
+        "\n    on entered {{\n{shown}    }}\n    on use=tree prompt=\"Report\" {{\n{ticked}    }}\n    on enter=bank {{\n        win\n    }}"
+    );
     found(&Bell { tasks: &written, stages: &[("crossing", &stage)], ..Bell::default() })
 }
 
