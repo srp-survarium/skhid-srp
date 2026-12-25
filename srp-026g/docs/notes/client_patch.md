@@ -7736,3 +7736,21 @@ PROVEN in the crate's tests. The adapter is compiled and linted only. Not seen i
 - **Only a little way:** 10 cm and 10 degrees at most. The server sends it when a man takes a door's leaf or two begin
   a motion together, the ground is walkable and no body is in the way. The games do not look for walls or bodies.
 - **The spot** is 25 bits: coordinates in steps of 2 mm that repeat every 512 mm, so it is read right only near the man.
+
+### 3.181 A player who is an actor of a scene moves as its rule says (patch 633)
+
+PROVEN in the crates' tests and under Unicorn at 20 and 25 ms frames (`check_mission_actors_026g.py`). Seen in a game:
+see [scene-players.md](scene-players.md).
+
+- **What it is.** The command `Direct(place, direction)` makes the player at `place` an actor and says what he does:
+  stand, walk to a point of the match's tables, or look along a heading and height, crouched or not. It is part of the
+  rule's state (layout 42, at most three). `GoOn`, a restart, his death and his leaving end it, and with it the motion
+  and the hidden gun that the scene gave him.
+- **Who moves him.** His own game alone writes the direction into the input it builds, which it sends like any other,
+  so every game moves his body by the game's own simulation. The logic is `scene_camera::Walker`; the adapter
+  `patches/src/mission_actors.rs` writes keys and turn at the start of the frame's handling of the held keys
+  (0x241170; the camera from outside builds no input, so this is what the game sends then) and again at the input
+  builder's end (0x2421B0), after patch 616 has let the held keys go. A frame's turn is at most 100 ms long.
+- **Calm.** An actor is calm for the rule (`State::calm`), so patches 606 and 608 give him the calm walk and hold.
+- **Own eyes.** The view `eyes` shows each player his own first person (patch 616 keeps the camera's place until the
+  black is whole, then lets it go).
