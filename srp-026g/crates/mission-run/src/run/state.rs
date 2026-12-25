@@ -54,6 +54,8 @@ pub struct State {
     pub(super) talked: BTreeSet<Name>,
     /// How often the squad has gone back to a checkpoint. No checkpoint keeps it.
     pub restarts_used: u32,
+    /// No checkpoint keeps it either.
+    pub(super) pardon: Pardon,
     /// The story has ended the fight, for good.
     pub(super) fight_over: bool,
     /// The tracks that are switched on and have not begun yet, in the order in which they were. A round leaves none;
@@ -95,6 +97,7 @@ impl State {
             found: self.found.clone(),
             unlocked: self.unlocked.clone(),
             restarts_used: 0,
+            pardon: Pardon::None,
             remarked: self.remarked.clone(),
             remarks_held: self.remarks_held.clone(),
             sequences: self.sequences.clone(),
@@ -108,6 +111,19 @@ impl State {
     pub fn clock_ends(&self, clock: &Name) -> Option<Duration> {
         self.clocks.get(clock).map(|clock| clock.ends)
     }
+}
+
+/// The one restart of a mission that is not counted: of a friend's death that put a player out. The squad did not
+/// lose him.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(super) enum Pardon {
+    #[default]
+    None,
+    /// The friend of this name died so, and the restart for it has not been asked for.
+    Waits(Name),
+    /// The restart that is asked for is not counted.
+    Due,
+    Spent,
 }
 
 /// Whether a group is broken, and whether it can be anew.

@@ -250,6 +250,7 @@ fn restored(going: &Going, one: &Move) -> (State, Duration) {
         talked: going.talked.clone(),
         // A round that goes back to a checkpoint ends the way ([`Playing::sent_back`]).
         restarts_used: 0,
+        pardon: Default::default(),
         fight_over: going.fight_over,
         // A move's round leaves no track waiting.
         waiting: Vec::new(),

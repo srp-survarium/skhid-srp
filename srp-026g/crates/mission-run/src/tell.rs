@@ -19,6 +19,7 @@ mod line;
 mod named;
 mod notes;
 mod report;
+mod strikes;
 pub mod talk;
 mod tasks;
 pub mod vote;

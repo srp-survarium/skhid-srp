@@ -22,7 +22,7 @@ use super::bots::tuning::LiveTuning;
 use super::game::Game;
 use super::record::{Desk, Recorder};
 use super::registry::{
-    Formed, IdleRemoved, MatchEnd, MatchRegistry, MatchResult, PlayerResult, ResultsSink,
+    Formed, IdleRemoved, MatchEnd, MatchRegistry, MatchResult, PlayerResult, PutOut, ResultsSink,
 };
 
 // Compile-time check: `Game` must stay `Send` so concurrent bot matches can run
@@ -429,6 +429,7 @@ enum BotCmd {
 enum BotOut {
     Datagrams(Vec<(Peer, Vec<u8>)>),
     IdleRemoved(IdleRemoved),
+    PutOut(PutOut),
     MatchEnded(MatchResult),
     MatchOver {
         worker_idx: usize,
@@ -713,6 +714,9 @@ fn run_bot_worker(ctx: BotWorkerCtx, rx: mpsc::Receiver<BotCmd>) {
             for removed in game.take_idle_removed() {
                 let _ = ctx.out_tx.send(BotOut::IdleRemoved(removed));
             }
+            for removed in game.take_put_out() {
+                let _ = ctx.out_tx.send(BotOut::PutOut(removed));
+            }
             for (place, account_id) in game.take_rejected_joins() {
                 if ctx.registry.release_place(game.id, place) {
                     ctx.store.matchmaking().join_failed(account_id);
@@ -901,6 +905,9 @@ fn finish_game_poll(
     release_quits(game, registry, store);
     for removed in game.take_idle_removed() {
         results_sink.idle_removed(removed);
+    }
+    for removed in game.take_put_out() {
+        results_sink.put_out(removed);
     }
     for (place, account_id) in game.take_rejected_joins() {
         if registry.release_place(game.id, place) {
@@ -1371,6 +1378,7 @@ impl Server {
             match msg {
                 BotOut::Datagrams(out) => datagrams.extend(out),
                 BotOut::IdleRemoved(removed) => self.results.idle_removed(removed),
+                BotOut::PutOut(removed) => self.results.put_out(removed),
                 BotOut::MatchEnded(result) => results.push(result),
                 BotOut::MatchOver {
                     worker_idx,

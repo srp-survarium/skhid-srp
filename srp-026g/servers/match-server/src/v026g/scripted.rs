@@ -248,6 +248,14 @@ impl Sim {
         self.played(time).0
     }
 
+    /// The game finds that the fire of the player at `by` took `pain` pools off the man at `victim`, who is on his side
+    /// (exe patch 621).
+    pub fn hurts_own(&mut self, victim: u8, by: u8, pain: f32) {
+        let OptionsBeyond::Mission(tables) = &self.kind else { panic!("a mission's game") };
+        let at = |place| Place::new(place).expect("a place");
+        self.mission.hurt_own(tables, at(victim), at(by), pain, false);
+    }
+
     /// The mission's rule as it stands at `time`.
     pub fn mission_at(&self, time: u32) -> mission_rule::State {
         self.played(time).1

@@ -1114,6 +1114,36 @@ fn a_needed_characters_death_goes_back_while_a_restart_is_left() {
 }
 
 #[test]
+fn the_restart_for_a_death_that_put_a_player_out_is_given_and_not_counted_once() {
+    let ring = "
+    on enter=bank {
+        win
+    }";
+    let why = text("The baker is dead.");
+    let mut mission = Bell { stages: &[("ring", ring)], ..Bell::default() }.compiled();
+    mission.head.restarts = 0;
+    let villagers = mission.cast.groups.get_mut(&name("villagers")).unwrap();
+    let People::Character(baker) = &mut villagers.people[0] else {
+        panic!("the baker is the first of them");
+    };
+    baker.needed = Some(DeadEnd::Restart(why.clone()));
+    let mut play = Play::begin(mission);
+    let kept = play.round.checkpoint.take().expect("the start").kept;
+    let lost = Loss::Told(why);
+    play.run.pardon(name("baker"));
+    play.world.dead.push(name("baker"));
+    play.wait_until(1);
+    assert_eq!((play.round.restart.take(), &play.run.state().end), (Some(lost.clone()), &None));
+
+    play.run.put_back(kept);
+    assert_eq!(play.run.state().restarts_used, 0);
+    play.run.pardon(name("baker"));
+    play.world.dead.push(name("baker"));
+    play.wait_until(2);
+    assert_eq!(play.run.state().end, Some(End::Lost(lost)));
+}
+
+#[test]
 fn nothing_begins_again_after_the_time_limit() {
     let ring = "
     on enter=bank {

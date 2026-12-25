@@ -1105,6 +1105,7 @@ impl<'a> Core<'a> {
                 name,
                 vs_bots,
             } => self.idle_removed(match_id, account_id, &name, vs_bots, now),
+            Notice::PutOut { account_id } => self.put_out_of_mission(account_id),
             Notice::AccountChanged { account_id } => {
                 self.refresh_nickname(account_id);
                 let Some(who) = self.who_is(account_id) else {

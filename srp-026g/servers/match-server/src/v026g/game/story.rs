@@ -22,6 +22,7 @@ use super::{Game, MatchEnd, Moment};
 use crate::v026g::bots::{ArmSignal, GroupsKept};
 use crate::v026g::missions::run_of;
 use crate::v026g::missions::Presence;
+use mission_run::blame::Fire;
 use mission_run::in_play::{Due, InPlay, Kept};
 use crate::v026g::missions::observer::{Observer, Reckoning};
 use mission_run::run::{End, Mark, NoStage};
@@ -99,6 +100,13 @@ impl Story {
     /// The report of the player at this place for his results; None where his panel never spoke.
     pub(super) fn page(&self, place: usize) -> Option<&MissionPage> {
         self.pages.get(&place)
+    }
+
+    /// A trusted world's word on the players' fire on their own; `name_of` a player's place.
+    pub(super) fn hears_fire(&mut self, fire: &Fire, name_of: impl Fn(usize) -> String) {
+        if let Course::Runs { play, .. } = &mut self.course {
+            play.hears_fire(fire, name_of);
+        }
     }
 
     /// The panel of the player at this place says a line.
@@ -358,7 +366,8 @@ impl Game {
 
     fn do_due(&mut self, story: &mut Story, due: Due, now: Instant) {
         // The match puts back nothing yet: a mission that asks for it is refused (missions/unmet.rs).
-        let Due { deeds, released, told, plans, words, gestures, noted, end, handled, checkpoint, restart: _ } = due;
+        let Due { deeds, released, told, plans, words, gestures, noted, end, handled, checkpoint, restart: _, put_out } =
+            due;
         for note in noted {
             log::info!("Match {:#x}: the story: {note}", self.id);
         }
@@ -380,6 +389,8 @@ impl Game {
             self.keep_checkpoint(story, mark, at, now);
         }
         after.iter().for_each(|deed| self.do_deed(&story.mission, deed, at, now));
+        // After what he was told, as his panel goes with him.
+        put_out.into_iter().for_each(|place| self.put_out(place, now));
         // After the deeds: the director can let a wave come at the moment at which it is sent.
         if let Some(wave) = released
             && let Some(people) = self.own.people_mut()

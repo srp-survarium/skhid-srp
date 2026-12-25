@@ -23,7 +23,7 @@
 use core::f32::consts::TAU;
 use core::num::NonZeroU8;
 
-use match_place::PLACES;
+use match_place::{PLACES, Place};
 
 use crate::hits::HIT_THINGS;
 use crate::command::{CharacterRow, Life, PointRow, SCENERY, SOUNDS, SceneryRow, SoundRow, TRAPS, TrapRow};
@@ -261,6 +261,9 @@ pub struct Tables {
     player_rows: Option<NonZeroU8>,
 }
 
+/// How many players the rule keeps sums for, each by his rank among the players' places.
+pub const RANKED_PLAYERS: usize = 4;
+
 impl Tables {
     fn none() -> Tables {
         Tables {
@@ -364,6 +367,14 @@ impl Tables {
 
     pub fn layout(&self) -> Layout {
         self.layout
+    }
+
+    /// Which player of the mission has this place, counted from 0 in the order of the places; none for a body's place
+    /// and for one after the [`RANKED_PLAYERS`]th.
+    pub fn player_rank(&self, place: Place) -> Option<usize> {
+        let is_player = |place: Place| !self.bodies().contains(place);
+        let before = (0..place.get()).filter_map(Place::new).filter(|&before| is_player(before)).count();
+        (is_player(place) && before < RANKED_PLAYERS).then_some(before)
     }
 
     /// The places whose lives the match server gives out. Whoever is at any other is a player.

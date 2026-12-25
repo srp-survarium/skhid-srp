@@ -16,6 +16,7 @@
 //! | 1 + 2 | how often the run has begun anew, and the row of the table of points at which the players begin (little-endian) | |
 //! | 4 | which rows of the mission's scenery are turned from how they began (little-endian) | one bit a row, the first row's the lowest |
 //! | 4 × 5 × 2 | the points of damage of the things that bullets and grenades hurt, by shooter (little-endian) | |
+//! | 20 x 4 x 4 | each place: what each of the first four players took off the body there, by what struck it (2) and what burst near it (2) | ten-thousandths of a pool of pain, little-endian; zero for none |
 //!
 //! Which layout a match's worlds have is said by its options ([`Tables::layout`](crate::Tables::layout)): a
 //! recording outlives the build that made it, and its worlds cannot be split without the size of the state.
@@ -29,6 +30,8 @@ use match_place::{PLACES, Place};
 use crate::Places;
 use crate::blow::Blow;
 use crate::command::{CalmPace, Comes, Life, PointRow, SCENERY, SOUNDS, TRAPS, Verdict};
+use crate::friendly::Friendly;
+use crate::tables::RANKED_PLAYERS;
 use crate::health::{Health, POOLS};
 use crate::held::{Held, View};
 use crate::hits::{HIT_THINGS, SHOOTERS};
@@ -44,7 +47,7 @@ pub struct Layout(u8);
 
 impl Layout {
     /// What this build writes.
-    pub const NOW: Layout = Layout(17);
+    pub const NOW: Layout = Layout(18);
 
     /// None for a number that this build does not know.
     pub(crate) fn of(number: u8) -> Option<Layout> {
@@ -81,6 +84,9 @@ const RESTARTS: usize = 1 + 2;
 const SCENERY_TURNED: usize = size_of::<u32>();
 const _: () = assert!(SCENERY_TURNED * 8 == SCENERY as usize);
 const HITS: usize = HIT_THINGS * SHOOTERS * 2;
+/// A player's two sums on one body.
+const PAIN: usize = 2 + 2;
+const FRIENDLY: usize = PLACES as usize * RANKED_PLAYERS * PAIN;
 
 /// The head's number of a fight that is over with no verdict yet; a verdict is its own number.
 const FIGHT_OVER: u8 = 3;
@@ -105,7 +111,7 @@ const ENDS: u8 = 0x80;
 impl State {
     /// The bytes of a state as this build writes it, [`Layout::NOW`].
     pub const BYTES: usize = HEAD + PLACES as usize * (BODY + LANE) + LAID + HEARD + SQUAD + LEFT_WITH + DEATHS + HOLDS + Thing::BYTES + RESTARTS
-        + SCENERY_TURNED + HITS;
+        + SCENERY_TURNED + HITS + FRIENDLY;
 
     pub fn encode(&self) -> [u8; Self::BYTES] {
         let mut out = [0; Self::BYTES];
@@ -120,7 +126,9 @@ impl State {
         let (holds, rest) = rest.split_at_mut(HOLDS);
         let (thing, rest) = rest.split_at_mut(Thing::BYTES);
         let (restarts, rest) = rest.split_at_mut(RESTARTS);
-        let (turned, hits) = rest.split_at_mut(SCENERY_TURNED);
+        let (turned, rest) = rest.split_at_mut(SCENERY_TURNED);
+        let (hits, friendly) = rest.split_at_mut(HITS);
+        encode_friendly(&self.friendly, friendly);
         head.copy_from_slice(&[encode_outcome(self.outcome)]);
         for (out, body) in bodies.chunks_exact_mut(BODY).zip(&self.bodies) {
             out.copy_from_slice(&encode_body(body));
@@ -173,7 +181,8 @@ impl State {
         let (holds, rest) = rest.split_at(HOLDS);
         let (thing, rest) = rest.split_at(Thing::BYTES);
         let (restarts, rest) = rest.split_at(RESTARTS);
-        let (turned, hits) = rest.split_at(SCENERY_TURNED);
+        let (turned, rest) = rest.split_at(SCENERY_TURNED);
+        let (hits, friendly) = rest.split_at(HITS);
         let mut state = State::EMPTY;
         state.outcome = decode_outcome(*head.first()?)?;
         state.squad = decode_squad(squad)?;
@@ -214,8 +223,25 @@ impl State {
         for (sum, bytes) in state.hits.as_flattened_mut().iter_mut().zip(hits.chunks_exact(2)) {
             *sum = u16::from_le_bytes(bytes.try_into().ok()?);
         }
+        state.friendly = decode_friendly(friendly);
         Some(state)
     }
+}
+
+fn encode_friendly(friendly: &Friendly, out: &mut [u8]) {
+    for (out, pain) in out.chunks_exact_mut(PAIN).zip(friendly.as_flattened()) {
+        let ([a, b], [c, d]) = (pain.struck.to_le_bytes(), pain.burst.to_le_bytes());
+        out.copy_from_slice(&[a, b, c, d]);
+    }
+}
+
+fn decode_friendly(bytes: &[u8]) -> Friendly {
+    let mut friendly = Friendly::default();
+    for (pain, bytes) in friendly.as_flattened_mut().iter_mut().zip(bytes.chunks_exact(PAIN)) {
+        pain.struck = u16::from_le_bytes([bytes[0], bytes[1]]);
+        pain.burst = u16::from_le_bytes([bytes[2], bytes[3]]);
+    }
+    friendly
 }
 
 fn encode_held(held: Option<Held>) -> [u8; HOLDS] {

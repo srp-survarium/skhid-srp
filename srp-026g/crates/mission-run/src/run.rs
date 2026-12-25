@@ -65,6 +65,7 @@ use mission::{Drawn, Name, Seconds, Spot};
 
 use conditions::{Asked, has_radio};
 use round::Playing;
+use state::Pardon;
 use uses::PlayersThing;
 
 /// A mission that is being played.
@@ -112,6 +113,7 @@ impl Run {
             asked: BTreeSet::new(),
             talked: BTreeSet::new(),
             restarts_used: 0,
+            pardon: Pardon::None,
             fight_over: false,
             waiting: Vec::new(),
             goes_on: None,
@@ -174,7 +176,6 @@ impl Run {
         self.state.talked.insert(talk.clone());
     }
 
-    /// The mission by itself, for whoever takes the story on while he reads it.
     /// `points` of damage of shots and blasts have reached `target`. How many lives that takes, with what had reached
     /// it before: none of a thing that fire does not hurt, that is destroyed, or once the fight is over.
     pub fn take_fire(&mut self, target: &Name, points: u32) -> u8 {
@@ -188,6 +189,7 @@ impl Run {
         (reached / per_life).min(u32::from(left)) as u8
     }
 
+    /// The mission by itself, for whoever takes the story on while he reads it.
     pub fn shared_mission(&self) -> Arc<Drawn> {
         self.mission.clone()
     }
@@ -232,11 +234,22 @@ impl Run {
         stashes.map(|(name, _, is_found)| (name, is_found))
     }
 
-    /// Takes the story back to a checkpoint ([`State::as_kept`]): one restart more is used. [`Run::resume`] goes on from
-    /// there.
+    /// The death of this friend has put a player out: if a restart follows it, the mission's first such one is not
+    /// counted, and is given though none is left.
+    pub fn pardon(&mut self, friend: Name) {
+        if self.state.pardon == Pardon::None {
+            self.state.pardon = Pardon::Waits(friend);
+        }
+    }
+
+    /// Takes the story back to a checkpoint ([`State::as_kept`]): one restart more is used, unless it was pardoned.
+    /// [`Run::resume`] goes on from there.
     pub fn put_back(&mut self, kept: State) {
-        let restarts_used = self.state.restarts_used + 1;
-        self.state = State { restarts_used, ..kept };
+        let (restarts_used, pardon) = match &self.state.pardon {
+            Pardon::Due => (self.state.restarts_used, Pardon::Spent),
+            other => (self.state.restarts_used + 1, other.clone()),
+        };
+        self.state = State { restarts_used, pardon, ..kept };
     }
 
     /// The stage of the checkpoint begins again, so what stands behind the `checkpoint` is done as it was.

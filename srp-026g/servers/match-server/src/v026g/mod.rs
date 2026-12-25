@@ -210,7 +210,7 @@ use udp_transport::{Config, Table};
 
 pub use registry::{
     CreateError, DRAW, GivenMatchId, IdleRemoved, JoinError, LiveMatch, LivePhase, LiveStanding, MatchEnd,
-    MatchPlayer, MatchRegistry, MatchResult, MatchSetup, MatchTicket, PlayerResult, RejoinHold,
+    MatchPlayer, MatchRegistry, MatchResult, MatchSetup, MatchTicket, PlayerResult, PutOut, RejoinHold,
     ResultsSink, Seat, VoiceSeat, pool_race_tier, static_id,
 };
 pub use replay::{replays_from_env, replays_of};

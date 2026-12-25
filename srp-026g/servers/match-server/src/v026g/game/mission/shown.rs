@@ -1,16 +1,28 @@
 //! The targets that the world of a mission's match shows: the points of damage that the games' worlds say each has
 //! taken, for the story, and what the games are told to show of it once the story has destroyed it.
 
+use mission::map::Position;
+use mission::words::Relation;
 use mission::{Drawn, Name};
-use mission_rule::{Command, SceneryRow, State, Tables};
+use mission_rule::{Command, RANKED_PLAYERS, SceneryRow, State, Tables, grown};
 
 use crate::v026g::missions::{shown_targets, tables_of};
 
-/// A sum that has grown by more than this has gone back instead: the world is of a game that computed it anew.
-const MOST_GROWTH: u16 = u16::MAX / 2;
+/// A thing of the squad's that fire hurts, and what a world shows of the players' fire on it.
+pub(super) struct SquadThingSeen<'a> {
+    pub name: &'a Name,
+    /// Its point on the map.
+    pub at: Position,
+    /// The points of all its lives together.
+    pub life: u16,
+    /// The points of damage that each player has done to it, by rank.
+    pub points: [u16; RANKED_PLAYERS],
+}
 
 struct Shown {
     target: Name,
+    /// Where it stands and the points of its whole life, if it is the squad's own and fire hurts it.
+    squads: Option<(Position, u16)>,
     row: SceneryRow,
     /// The sum over all shooters that the last world showed.
     sum: u16,
@@ -31,7 +43,10 @@ pub(super) struct ShownTargets {
 impl ShownTargets {
     pub(super) fn of(mission: &Drawn) -> ShownTargets {
         let shown = shown_targets(mission).into_iter();
-        let things = shown.map(|shown| Shown { target: shown.name, row: shown.row, sum: 0, turned: false });
+        let things = shown.map(|shown| {
+            let squads = squads(mission, &shown.name);
+            Shown { target: shown.name, squads, row: shown.row, sum: 0, turned: false }
+        });
         ShownTargets { tables: tables_of(mission).ok(), things: things.collect(), restarts: 0, taken: Vec::new() }
     }
 
@@ -50,12 +65,21 @@ impl ShownTargets {
         for thing in &mut self.things {
             let Some(sums) = rule.hits(tables, thing.row) else { continue };
             let sum = sums.iter().fold(0u16, |all, &one| all.wrapping_add(one));
-            let grown = sum.wrapping_sub(thing.sum);
-            if (1..=MOST_GROWTH).contains(&grown) {
-                thing.sum = sum;
+            let grown = grown(&mut thing.sum, sum);
+            if grown > 0 {
                 self.taken.push((thing.target.clone(), u32::from(grown)));
             }
         }
+    }
+
+    /// The squad's own things as this world shows them.
+    pub(super) fn squad_things<'a>(&'a self, rule: &'a State) -> impl Iterator<Item = SquadThingSeen<'a>> {
+        let tables = self.tables.as_ref();
+        self.things.iter().filter_map(move |thing| {
+            let ((at, life), sums) = (thing.squads?, rule.hits(tables?, thing.row)?);
+            let points = std::array::from_fn(|rank| sums[rank]);
+            Some(SquadThingSeen { name: &thing.target, at, life, points })
+        })
     }
 
     /// What the targets have taken since the last call.
@@ -72,6 +96,15 @@ impl ShownTargets {
         });
         turns.collect()
     }
+}
+
+/// Where the target of this name stands and the points of its whole life, if fire hurts it and it is the squad's own:
+/// its side is the players' or theirs.
+fn squads(mission: &Drawn, name: &Name) -> Option<(Position, u16)> {
+    let target = mission.targets.get(name)?;
+    let cast = &mission.cast;
+    target.of.as_ref().filter(|side| cast.relation(&cast.players, side) == Relation::Allied)?;
+    Some((mission.map.points.get(&target.at)?.position, target.fire_life?))
 }
 
 #[cfg(test)]

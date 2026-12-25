@@ -540,6 +540,10 @@ impl matches::ResultsSink for Settler {
             removed.vs_bots,
         );
     }
+
+    fn put_out(&mut self, removed: matches::PutOut) {
+        self.inbox.put_out(removed.account_id);
+    }
 }
 
 /// The web page's word to the lobby.
