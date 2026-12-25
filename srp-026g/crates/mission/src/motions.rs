@@ -102,6 +102,9 @@ pub struct Pair {
     pub aside: Metres,
     /// Taken where nothing names one.
     pub usual: bool,
+    /// Whether a man waits for a player with his part held out: by the clips that have `_in`, `_hold`, `_out` and
+    /// `_away` behind each of `clips`. It is when, in his `_out` clip, the thing changes hands.
+    pub wait_mark: Option<Seconds>,
 }
 
 /// A man opens a door.

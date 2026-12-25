@@ -455,7 +455,7 @@ pub enum Deed {
         who: Name,
         bearing: Bearing,
     },
-    /// Two men make one motion of the motions' table together.
+    /// Two make one motion of the motions' table together.
     Pair(Pairing),
     /// The men of the gathering start this pastime now; `kept`: and draw no other until the gathering is freed.
     Pastime {
@@ -559,11 +559,35 @@ pub struct Pressure {
     pub every: Option<Span>,
 }
 
-/// Two men and one motion of both.
+/// Who makes a motion of two: the first has the thing until the motion's mark, and the second from then on. One of the
+/// two may be a player, never both.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Partners {
+    /// Two characters.
+    Men([Name; 2]),
+    /// A character and whichever player presses the use key at them, who does what `player` says.
+    Player { man: Name, player: PlayersPart },
+}
+
+impl Partners {
+    pub fn has_player(&self) -> bool {
+        matches!(self, Partners::Player { .. })
+    }
+}
+
+/// Which way the thing goes between a character and a player, by what the player does.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum PlayersPart {
+    /// The character has it first.
+    Takes,
+    /// The player has it first.
+    Gives,
+}
+
+/// Two bodies and one motion of both.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Pairing {
-    /// The first has the thing until the motion's mark, and the second from then on.
-    pub men: [Name; 2],
+    pub partners: Partners,
     /// A pair of the motions' table. None: the usual one, or one whose clips show the thing.
     pub motion: Option<Name>,
     /// A prop in the hand.
@@ -953,8 +977,11 @@ impl Asks for Deed {
                 each(NameKind::Character, who);
                 bearing.asks(each);
             }
-            Deed::Pair(Pairing { men, motion, thing, within: _ }) => {
-                men.iter_mut().for_each(|man| each(NameKind::Character, man));
+            Deed::Pair(Pairing { partners, motion, thing, within: _ }) => {
+                match partners {
+                    Partners::Men(men) => men.iter_mut().for_each(|man| each(NameKind::Character, man)),
+                    Partners::Player { man, player: _ } => each(NameKind::Character, man),
+                }
                 motion.iter_mut().for_each(|motion| each(NameKind::Pair, motion));
                 thing.iter_mut().for_each(|thing| each(NameKind::Prop, thing));
             }

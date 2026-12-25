@@ -14,7 +14,7 @@ use std::time::Duration;
 
 use mission::cast::Changed;
 use mission::condition::Condition;
-use mission::story::{Deed, DoorWord, Gesturing, Happening, Timing, Treats};
+use mission::story::{Deed, DoorWord, Gesturing, Happening, Partners, Timing, Treats};
 use mission::things::{Effect, Find};
 use mission::{Drawn, Language, Name, Played, Seconds, Speaker, Text, Who};
 
@@ -74,6 +74,8 @@ pub struct Due {
     pub handled: Vec<Handled>,
     /// What players have told doors with the use key.
     pub turned: BTreeMap<Name, DoorWord>,
+    /// The players who have pressed to make a motion of two ([`super::watch::Seen::joined`]).
+    pub joined: BTreeMap<Name, usize>,
     /// The players who are at a motion of their hands, all of them, by the newest look; none in what no look made.
     pub working: Option<Vec<(usize, Name)>>,
     /// For the timeline of the match.
@@ -196,7 +198,7 @@ impl InPlay {
     /// Takes the mission on to the moment of this scene. After its end nothing comes of it.
     pub fn round(&mut self, scene: &Scene) -> Due {
         let had_ended = self.run.state().end.is_some();
-        let Seen { mut happened, told: words, handled, turned, working, fates, takers } = self.watch.look(&scene.sight, &self.run, scene.world);
+        let Seen { mut happened, told: words, handled, turned, joined, working, fates, takers } = self.watch.look(&scene.sight, &self.run, scene.world);
         self.takers = takers;
         happened.extend(self.scenes.ended().into_iter().map(|talk| Happened {
             at: scene.sight.at,
@@ -235,6 +237,7 @@ impl InPlay {
             words,
             handled,
             turned,
+            joined,
             working: Some(working),
             end: due.end.filter(|_| !had_ended),
             ..due
@@ -402,9 +405,9 @@ impl InPlay {
     }
 
     /// The motion of these two is over, or will never be. `now`: the story's time.
-    pub fn pair_is_over(&mut self, men: &[Name; 2], now: Duration) {
-        self.run.pair_is_over(men, now);
-        self.scenes.pair_is_over(men, now);
+    pub fn pair_is_over(&mut self, partners: &Partners, now: Duration) {
+        self.run.pair_is_over(partners, now);
+        self.scenes.pair_is_over(partners, now);
     }
 
     /// With whom a talk is held now, and one of the players who talk with him, by his place in the match.
@@ -582,6 +585,7 @@ impl InPlay {
             words: Vec::new(),
             handled: Vec::new(),
             turned: BTreeMap::new(),
+            joined: BTreeMap::new(),
             working: None,
             noted: round.noted,
             end,

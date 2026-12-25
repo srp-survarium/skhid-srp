@@ -26,7 +26,7 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::slice;
 use std::time::Duration;
 
-use mission::story::{Ask, Deed, Gesturing, Step};
+use mission::story::{Ask, Deed, Gesturing, Partners, Step};
 use mission::map::Position;
 use mission::talk::{BriefLine, Job, Question, Row, Talk};
 use mission::{Drawn, Language, Name, Speaker, Text};
@@ -164,8 +164,9 @@ enum Then {
 enum Waits {
     /// The words are being read until this time.
     Read(Duration),
-    /// Two men make their motion, and at this time at the latest the scene goes on.
-    Pair([Name; 2], Duration),
+    /// Two make their motion, and at this time at the latest the scene goes on. While a player is one of the two the talk
+    /// is off the screen: the use key is for the man, and a talk on the screen takes it.
+    Pair(Partners, Duration),
     /// The list of the questions waits for a pick.
     Pick,
     /// The squad votes, under a job's brief or on a choice.
@@ -209,7 +210,7 @@ impl Scenes {
 
     /// The players who hear what is open.
     pub fn hearers(&self) -> BTreeSet<usize> {
-        let open = self.open.as_ref();
+        let open = self.open.as_ref().filter(|open| !open.is_put_away());
         open.map_or_else(BTreeSet::new, |open| open.hearers.clone())
     }
 
@@ -266,7 +267,7 @@ impl Scenes {
     /// All that the panel of the player at this place shows of the talk, for one that has nothing of it yet. How a
     /// vote stands, he is told at the next round.
     pub fn shown_to(&mut self, place: usize, language: Option<Language>, run: &Run, scene: &Scene) -> Vec<Told> {
-        let Some(open) = &mut self.open else {
+        let Some(open) = self.open.as_mut().filter(|open| !open.is_put_away()) else {
             return Vec::new();
         };
         if let Waits::Vote(voting) = &mut open.waits {
@@ -296,7 +297,7 @@ impl Scenes {
 
     /// The man who speaks in what is open, if it is open and he has a body, and one of the players who hear him.
     pub fn held(&self) -> Option<(&Name, usize)> {
-        let open = self.open.as_ref()?;
+        let open = self.open.as_ref().filter(|open| !open.is_put_away())?;
         let Speaker::Character(speaker) = &open.speaker else {
             return None;
         };
@@ -304,11 +305,12 @@ impl Scenes {
     }
 
     /// The motion of these two is over, or will never be: an open scene that waits for it goes on with its next round.
-    pub fn pair_is_over(&mut self, men: &[Name; 2], now: Duration) {
+    pub fn pair_is_over(&mut self, partners: &Partners, now: Duration) {
         if let Some(open) = &mut self.open
-            && matches!(&open.waits, Waits::Pair(of, _) if of == men)
+            && let Waits::Pair(of, until) = &mut open.waits
+            && of == partners
         {
-            open.waits = Waits::Read(now);
+            *until = now;
         }
     }
 
@@ -384,6 +386,10 @@ impl Scenes {
     fn go_on(&mut self, run: &mut Run, scene: &Scene, readers: &Readers, round: &mut Round) {
         while let Some(open) = self.open.as_mut().filter(|open| open.held_off.is_none()) {
             match &open.waits {
+                Waits::Pair(partners, until) if *until <= scene.sight.at && partners.has_player() => {
+                    self.brings_back(run, scene, readers);
+                    continue;
+                }
                 Waits::Read(until) | Waits::Pair(_, until) if *until <= scene.sight.at => {}
                 Waits::Read(_) | Waits::Pair(..) | Waits::Pick => return,
                 Waits::Walk { who, to, .. } if has_arrived(run, scene, who, to) => {}
@@ -441,7 +447,13 @@ impl Scenes {
                     take(&Step::Deed(Deed::Act { who, act }), run, scene, round);
                 }
                 Some(Step::Deed(Deed::Pair(pairing))) => {
-                    open.waits = Waits::Pair(pairing.men.clone(), scene.sight.at + pairing.within.duration());
+                    let waits = Waits::Pair(pairing.partners.clone(), scene.sight.at + pairing.within.duration());
+                    if pairing.partners.has_player() {
+                        self.tell_the_end();
+                    }
+                    if let Some(open) = &mut self.open {
+                        open.waits = waits;
+                    }
                     take(&Step::Deed(Deed::Pair(pairing)), run, scene, round);
                 }
                 Some(step) => {
@@ -451,6 +463,22 @@ impl Scenes {
                 None => self.after_the_steps(run, scene, readers, round),
             }
         }
+    }
+
+    /// Puts a talk that was off the screen for a pair back on it, under a new number for the picks. One with nothing left
+    /// to show stays away and closes.
+    fn brings_back(&mut self, run: &Run, scene: &Scene, readers: &Readers) {
+        let Some(open) = &mut self.open else {
+            return;
+        };
+        open.waits = Waits::Read(scene.sight.at);
+        if open.ahead.is_empty() && matches!(open.then, Then::Close) {
+            return;
+        }
+        self.opened += 1;
+        open.number = self.opened;
+        self.tell(Part::Opening, run, scene, readers);
+        self.tell(Part::Question, run, scene, readers);
     }
 
     /// How long the line stays.
@@ -711,7 +739,7 @@ impl Scenes {
 
     /// This part of the talk, to all who hear it, each in his language.
     fn tell(&mut self, part: Part, run: &Run, scene: &Scene, readers: &Readers) {
-        let Some(open) = &self.open else {
+        let Some(open) = self.open.as_ref().filter(|open| !open.is_put_away()) else {
             return;
         };
         let offered = BTreeMap::new();
@@ -740,6 +768,11 @@ impl Scenes {
 }
 
 impl Open {
+    /// Whether it is off the screen for a motion that one of its hearers is to begin.
+    fn is_put_away(&self) -> bool {
+        matches!(&self.waits, Waits::Pair(partners, _) if partners.has_player())
+    }
+
     /// Who stands, and who of them is near enough to be asked.
     fn squad(&self, scene: &Scene) -> Squad {
         let standing = scene.sight.players.keys().copied();

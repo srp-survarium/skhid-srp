@@ -120,6 +120,12 @@ shows nothing, so a newer server can send more than this movie knows.
 - **A prompt** stands where the game's own do (`HUD.refresh_context`), over them, with the key the player has
   bound to "use" ("Talk (E)"). While the key is held for a use that takes time, the game's progress bar runs
   in its place; let go, or with another prompt, it begins anew. The server decides when the use is done.
+- **Give and take with a friend** (a step `pair` of which a player is one of the two): the friend turns to whoever
+  is near, and at him the prompt is "Take" or "Give", in place of any other use there; a talk that asked for the
+  step leaves the screen until it is done. Whoever presses first is the one; he turns to that player and makes his
+  half of the pair's motion, the player's own body plays nothing. Broken off before the motion's mark (the player
+  fires, is hurt, falls, leaves or walks off; the friend is hurt or worried) it can be pressed again. At the
+  mark, or at the step's `timeout`, the story goes on. A motion that has begun by the timeout goes on past it.
 - **A note** that the player found opens at the left side ("Note", its name, its words, "E close"). The use key
   closes it, and so do a hit, a shot, a talk and a fall; it is away while Tab is held. Mates read "Note found" and
   "Hold Tab to read it" in the goal's place for 5 s.

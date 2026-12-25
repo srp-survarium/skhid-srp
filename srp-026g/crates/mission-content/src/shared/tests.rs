@@ -78,7 +78,7 @@ act sit_down clip=\"sit_down\" length=3.5 mark=2 from=stand to=sit gun=ready
 work mend clip=\"sit_idle\" round=5.2 base=crouch apart=0.6 usual=#true
 work stir clip=\"sit_idle\" round=3 apart=0.5
 pair delivery clip=\"sit_idle\" second=\"sit_down\" length=4.5 mark=2.5 apart=1 aside=0.5 usual=#true
-pair pass clip=\"sit_idle\" second=\"sit_down\" length=6 mark=2.7 apart=1
+pair pass clip=\"sit_idle\" second=\"sit_down\" length=6 mark=2.7 apart=1 wait-mark=0.4
 opening pull clip=\"sit_idle\" length=1.6 mark=0.9 gun=down usual=#true
 opening push clip=\"sit_idle\" length=1.6 mark=0.9
 ";
@@ -541,19 +541,20 @@ fn every_kind_of_motion_is_read() {
         ]
         .into()
     );
-    let pair = |length, mark, aside, usual| Pair {
+    let pair = |length, mark, aside, usual, wait_mark: Option<f64>| Pair {
         clips: [idle(), text("sit_down")],
         length: Seconds(length),
         mark: Seconds(mark),
         apart: Metres(1.0),
         aside: Metres(aside),
         usual,
+        wait_mark: wait_mark.map(Seconds),
     };
     assert_eq!(
         motions.pairs,
         [
-            (name("delivery"), pair(4.5, 2.5, 0.5, true)),
-            (name("pass"), pair(6.0, 2.7, 0.0, false)),
+            (name("delivery"), pair(4.5, 2.5, 0.5, true, None)),
+            (name("pass"), pair(6.0, 2.7, 0.0, false, Some(0.4))),
         ]
         .into()
     );

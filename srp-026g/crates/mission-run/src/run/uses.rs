@@ -3,7 +3,7 @@
 use std::collections::BTreeSet;
 use std::time::Duration;
 
-use mission::story::{Deed, Event, Happening, Step};
+use mission::story::{Deed, Event, Happening, PlayersPart, Step};
 use mission::{Drawn, Name, Seconds, Spot, Text};
 
 use super::round::Playing;
@@ -42,12 +42,19 @@ pub enum UseDoes<'a> {
     Pulls(&'a Name),
     /// The door of this name is told to open or to shut, or says that it is locked.
     Turns(&'a Name, Turn),
+    /// Whoever does it is the player of the motion of two that the man waits to make.
+    Joins(PlayersPart),
 }
 
 impl<'a> Use<'a> {
     /// A use that needs nothing and has no motion of its own.
     fn of(spot: &'a Spot, hold: Option<Seconds>, does: UseDoes<'a>) -> Use<'a> {
         Use { spot, hold, does, lacks: None, motion: None, opens_talk: false }
+    }
+
+    /// The use at a man who waits for a player to make a motion of two with him. It takes a press.
+    pub(crate) fn joining(man: &'a Spot, player: PlayersPart) -> Use<'a> {
+        Use::of(man, None, UseDoes::Joins(player))
     }
 
     /// Whether anything comes of holding the key here: not for a use that lacks something, nor at a locked door.
@@ -59,7 +66,7 @@ impl<'a> Use<'a> {
     /// his hands, or while it lies.
     pub fn is_open_to(&self, place: usize, things: &Things) -> bool {
         match self.does {
-            UseDoes::Fires(_) | UseDoes::Mends(_) | UseDoes::Pulls(_) | UseDoes::Turns(..) => true,
+            UseDoes::Fires(_) | UseDoes::Mends(_) | UseDoes::Pulls(_) | UseDoes::Turns(..) | UseDoes::Joins(_) => true,
             UseDoes::TakesUp(thing) => matches!(things.get(thing), Some(ThingAt::Ground(_))),
             UseDoes::PutsDown(thing) => things.get(thing).and_then(|thing| thing.carrier()) == Some(place),
         }

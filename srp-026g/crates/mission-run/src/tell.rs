@@ -39,7 +39,7 @@ use std::time::Duration;
 use mission::cast::Person;
 use mission::map::Position;
 use mission::motions::UNTIE_WORK;
-use mission::story::Deed;
+use mission::story::{Deed, PlayersPart};
 use mission::things::Found;
 use mission::words::Bark;
 use mission::{Language, Name, Speaker, Spot, Text};
@@ -599,6 +599,8 @@ fn prompt_line(to: usize, language: Option<Language>, moment: Moment) -> String 
             UseDoes::Turns(_, Turn::Open) => Prompt::Open,
             UseDoes::Turns(_, Turn::Shut) => Prompt::Shut,
             UseDoes::Turns(_, Turn::Locked) => Prompt::Locked,
+            UseDoes::Joins(PlayersPart::Takes) => Prompt::Take,
+            UseDoes::Joins(PlayersPart::Gives) => Prompt::Give,
             UseDoes::Fires(Some(text)) => Prompt::Own(filled_in(text, language, moment)),
             UseDoes::Fires(None) => match offered.spot {
                 Spot::Character(_) if offered.motion.is_some_and(|work| work.as_str() == UNTIE_WORK) => Prompt::Untie,

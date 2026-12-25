@@ -1,5 +1,6 @@
 //! Two men in one motion, the server's side of the `pair` step: where the two stand for it, when they begin, and when it
-//! is off. It commands nothing itself: each look says what the match has to do ([`Does`]).
+//! is off. It commands nothing itself: each look says what the match has to do ([`Does`]). A step of which a player is one
+//! of the two is [`mission_run::handover`]'s.
 //!
 //! The story waits for the motion's mark, at most as long as its step says. The two walk to their places and begin in the
 //! same tick, and only when both stand right. A fight or a wound breaks it off: before the mark they begin again from the
@@ -11,20 +12,18 @@ use std::time::Duration;
 
 use mapdata::Vec3;
 use mission::Name;
+use mission::story::PlayersPart;
 use mission_rule::MotionRow;
+use mission_run::handover::{self, ALONG, Halves, Handover, STRAYED_M, Waiting};
 
 use crate::v026g::bots::kin::forward;
 
 /// A man is at his place when he is this near it, metres: the hands of the two meet.
 pub(crate) const AT_M: f32 = 0.15;
-/// And looks along his way when the angle between the two has at least this cosine: 12 degrees.
-const ALONG: f32 = 0.978;
 /// Nobody else stands this near to one of their places, metres,
 const ROOM_M: f32 = 0.8;
 /// and nobody this near to the straight line to it.
 const BY_THE_WAY_M: f32 = 0.6;
-/// A man who is this far from his place while the motion runs has walked away, metres.
-const STRAYED_M: f32 = 0.6;
 /// How far from between the two they look for other places, metres.
 const AROUND_M: f32 = 1.5;
 /// The turns of the first man's way that are tried, in eighths of a circle: toward the second, then ever further aside.
@@ -41,6 +40,8 @@ pub(crate) struct PairAct {
     /// How far the second stands ahead of the first, and to the first one's right.
     pub(crate) apart_m: f32,
     pub(crate) aside_m: f32,
+    /// Each man's clips to wait for a player by. None: the motion has none.
+    pub(crate) waiting: Option<[Waiting; 2]>,
 }
 
 impl PairAct {
@@ -130,23 +131,70 @@ const GATHERS: Phase = Phase::Gathers { stands: None, is_waiting: false };
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Meetings {
     open: Vec<Meeting>,
+    with_players: Vec<Handover>,
 }
 
 impl Meetings {
     /// These two are to make `act`; the step waits for it until `until` of the story's time. A pair that one of them was
     /// in is forgotten: its men are given back.
     pub(crate) fn ask(&mut self, men: [usize; 2], names: [Name; 2], act: PairAct, until: Duration) -> Vec<usize> {
+        let dropped = self.forget(&men);
+        self.open.push(Meeting { men, names, act, until, phase: GATHERS });
+        dropped
+    }
+
+    /// The man is to make `act` with a player, who does what `player` says; the step waits until `until`. A pair that he
+    /// was in is forgotten: its men are given back.
+    pub(crate) fn ask_with_player(&mut self, man: usize, name: Name, player: PlayersPart, act: PairAct, until: Duration) -> Vec<usize> {
+        let dropped = self.forget(&[man]);
+        let halves = Halves { rows: act.rows, lasts: act.lasts, mark: act.mark, waiting: act.waiting };
+        self.with_players.push(Handover::new(man, name, player, halves, until));
+        dropped
+    }
+
+    /// Forgets every pair that one of these men is in, and gives its men.
+    fn forget(&mut self, men: &[usize]) -> Vec<usize> {
         let (dropped, kept): (Vec<_>, Vec<_>) =
             std::mem::take(&mut self.open).into_iter().partition(|meeting| meeting.men.iter().any(|man| men.contains(man)));
         self.open = kept;
-        self.open.push(Meeting { men, names, act, until, phase: GATHERS });
-        dropped.into_iter().flat_map(|meeting| meeting.men).collect()
+        let mut given_back: Vec<usize> = dropped.into_iter().flat_map(|meeting| meeting.men).collect();
+        given_back.extend(self.with_players.iter().map(|pair| pair.man).filter(|man| men.contains(man)));
+        self.with_players.retain(|pair| !men.contains(&pair.man));
+        given_back
     }
 
     /// Ends every pair under way, when the run is put back: whoever was asked has his own duty again, and the story,
     /// which is put back too, asks anew.
     pub(crate) fn end_all(&mut self) {
         self.open.clear();
+        self.with_players.clear();
+    }
+
+    /// The men of the pairs with a player that are under way.
+    pub(crate) fn men_with_players(&self) -> impl Iterator<Item = usize> + '_ {
+        self.with_players.iter().map(|pair| pair.man)
+    }
+
+    /// The pair with a player that this man is in.
+    pub(crate) fn with_player(&mut self, man: usize) -> Option<&mut Handover> {
+        self.with_players.iter_mut().find(|pair| pair.man == man)
+    }
+
+    /// The characters who wait for a player to press the use key at them, each with what the player does.
+    pub(crate) fn waiting(&self) -> impl Iterator<Item = (&Name, PlayersPart)> {
+        self.with_players.iter().filter(|pair| pair.is_waiting()).map(|pair| (&pair.name, pair.player))
+    }
+
+    /// What has come of the pair of this man with a player since the last look.
+    pub(crate) fn look_with_player(&mut self, man: usize, seen: &handover::Seen) -> Vec<handover::Does> {
+        let Some(at) = self.with_players.iter().position(|pair| pair.man == man) else {
+            return Vec::new();
+        };
+        let does = self.with_players[at].look(seen);
+        if does.contains(&handover::Does::Ends) {
+            self.with_players.remove(at);
+        }
+        does
     }
 
     /// The two of each pair under way, by their numbers in the cast.
@@ -162,14 +210,19 @@ impl Meetings {
 
     /// Where the pair that `man` is in has him stand. None: he is in none, or it has no places yet.
     pub(crate) fn stand_of(&self, man: usize) -> Option<Stand> {
-        self.open.iter().find_map(|meeting| {
+        let with_player = self.with_players.iter().find(|pair| pair.man == man).and_then(Handover::stand);
+        let with_player = with_player.map(|stand| {
+            let [x, z] = stand.way;
+            Stand { at: Vec3::new(stand.at[0], stand.at[1], stand.at[2]), way: Vec3::new(x, 0.0, z) }
+        });
+        with_player.or_else(|| self.open.iter().find_map(|meeting| {
             let part = meeting.men.iter().position(|&of| of == man)?;
             let stands = match meeting.phase {
                 Phase::Gathers { stands, .. } => stands?,
                 Phase::Plays { stands, .. } => stands,
             };
             Some(stands[part])
-        })
+        }))
     }
 
     /// The games have the motion of these two from this time of the match's clock on.

@@ -10,6 +10,7 @@ fn act() -> PairAct {
         mark: Duration::from_secs(2),
         apart_m: 1.0,
         aside_m: 0.5,
+        waiting: None,
     }
 }
 

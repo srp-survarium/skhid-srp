@@ -88,6 +88,8 @@ pub(crate) enum Unfit {
     PairWithOneself,
     /// A `pair` step that names a group or a side.
     PairOfCompany,
+    /// A `pair` step that names players twice.
+    PairOfPlayers,
     /// A group is asked by a man of its own.
     AsksItself,
     /// A test that says `expect` and not what.
@@ -219,7 +221,8 @@ impl fmt::Display for Unfit {
             ),
             Unfit::RelationToItself => f.write_str("a side has no relation to itself"),
             Unfit::PairWithOneself => f.write_str("a pair is two men, and this names one twice"),
-            Unfit::PairOfCompany => f.write_str("a pair is two men of the cast, not a group or a side"),
+            Unfit::PairOfCompany => f.write_str("a pair is two men of the cast, or one of them and humans, not a group or a side"),
+            Unfit::PairOfPlayers => f.write_str("one of a pair may be a player, not both"),
             Unfit::AsksItself => {
                 f.write_str("a roll call asks other groups than the caller's own: he sees his own men")
             }

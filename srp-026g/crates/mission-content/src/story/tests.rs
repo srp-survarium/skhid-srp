@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use mission::condition::{Comparison, Condition, Quantity, Reading};
 use mission::story::{
-    BlastHarm, Deed, Event, Fires, Gesturing, Goal, Happening, Led, Objective, Order, Rule, Stage, Step, Tally, Trail, Timing, Treats,
+    BlastHarm, Deed, Event, Fires, Gesturing, Goal, Happening, Led, Objective, Order, Pairing, Partners, PlayersPart, Rule, Stage, Step, Tally, Trail, Timing, Treats,
 };
 use mission::shared::Bearing;
 use mission::words::{Enemies, Gun, How, HumanEvent, Relation, TaskVerb};
@@ -895,6 +895,21 @@ fn what_a_man_does_with_his_body_is_compiled() {
     let [share] = &shares[..] else { panic!("{shares:?}") };
     assert_eq!(share.percent, Percent(50.0));
     assert_eq!(share.steps, [Step::Deed(Deed::Face { who: baker(), at: at_bridge() })]);
+}
+
+#[test]
+fn one_of_a_pair_may_be_a_player_who_takes_or_gives_but_not_both() {
+    let step = |who: &str| format!("        pair {who} timeout=6\n");
+    let paired = |player| Deed::Pair(Pairing {
+        partners: Partners::Player { man: name("baker"), player },
+        motion: None,
+        thing: None,
+        within: Seconds(6.0),
+    });
+    let got = body_steps(&(step("baker humans") + &step("humans baker"))).unwrap();
+    assert_eq!(got[..2], [paired(PlayersPart::Takes), paired(PlayersPart::Gives)]);
+    let told = body_steps(&step("humans humans")).unwrap_err();
+    assert!(told[0].ends_with("one of a pair may be a player, not both"), "{told:?}");
 }
 
 #[test]

@@ -27,7 +27,7 @@ use std::time::Duration;
 
 use mission::cast::Cast;
 use mission::map::Position;
-use mission::story::{DoorWord, Happening};
+use mission::story::{DoorWord, Happening, PlayersPart};
 use mission::words::HumanEvent;
 use mission::{Company, Map, Mission, Name, Seconds, Spot, Who};
 
@@ -70,6 +70,8 @@ pub struct Sight<'a> {
     pub things: Things,
     /// How each of the mission's doors stands.
     pub doors: BTreeMap<Name, DoorNow>,
+    /// The characters who wait for a player to make a motion of two with them, each with what that player does.
+    pub waiting: BTreeMap<Spot, PlayersPart>,
     /// Whether nothing of the map stands between two places.
     pub is_clear: &'a dyn Fn(Position, Position) -> bool,
 }
@@ -148,6 +150,9 @@ pub struct Seen {
     pub handled: Vec<Handled>,
     /// What players have told doors with the use key, one word each: two who open at once open once.
     pub turned: BTreeMap<Name, DoorWord>,
+    /// The player who has pressed to make a motion of two with a waiting character, by the character: of several the
+    /// first to press, and of two in one moment the one at the earlier place.
+    pub joined: BTreeMap<Name, usize>,
     /// The players who hold the key at a use that has them make a motion, each with the work's name.
     pub working: Vec<(usize, Name)>,
     /// What has become of players, each with his place in the match; the story hears the same without the places.
@@ -202,7 +207,7 @@ impl Watch {
     /// where he stands.
     pub fn look(&mut self, sight: &Sight, run: &Run, world: &dyn World) -> Seen {
         let map = &run.mission().map;
-        let uses = run.uses(sight.at, world);
+        let uses = uses_now(sight, run, world);
         let looked_for = run.looked_for(sight.at, world);
         let cast = &run.mission().cast;
         let mut seen = Seen::default();
@@ -216,6 +221,7 @@ impl Watch {
         let holds = self.players.iter().filter_map(|(place, before)| Some((before.hold.as_ref()?.spot.clone(), *place)));
         let mut mending: BTreeMap<Spot, usize> = holds.filter(|(spot, _)| mends(spot)).collect();
         let mut players = BTreeMap::new();
+        let mut first_presses: BTreeMap<Name, (Duration, usize)> = BTreeMap::new();
         for (place, player) in &sight.players {
             let before = self.players.remove(place);
             let mut before = before.unwrap_or_else(|| Before::first_after(self.looked, player.health));
@@ -270,6 +276,14 @@ impl Watch {
                         }
                         Happening::Opened { door: door.clone(), by: Some(Who::Humans) }
                     }
+                    UseDoes::Joins(_) => {
+                        if let Spot::Character(man) = one.spot {
+                            let press = (at, *place);
+                            let first = first_presses.entry(man.clone()).or_insert(press);
+                            *first = press.min(*first);
+                        }
+                        continue;
+                    }
                 };
                 happened.push(Happened { at, what });
             }
@@ -299,6 +313,7 @@ impl Watch {
             };
             players.insert(*place, his);
         }
+        seen.joined = first_presses.into_iter().map(|(man, (_, place))| (man, place)).collect();
         for (who, &feet) in &sight.characters {
             let is_at = points_at(map, feet);
             let was_at = self.characters.insert(who.clone(), is_at.clone()).unwrap_or_default();
@@ -446,8 +461,8 @@ impl Before {
 }
 
 /// For each living player what he could do with the key now, if he looks at something of the kind.
-pub fn offered<'a>(sight: &Sight, run: &'a Run, world: &dyn World) -> BTreeMap<usize, Offer<'a>> {
-    let uses = run.uses(sight.at, world);
+pub fn offered<'a>(sight: &'a Sight, run: &'a Run, world: &dyn World) -> BTreeMap<usize, Offer<'a>> {
+    let uses = uses_now(sight, run, world);
     let before = |place: usize, player: &Player| {
         let his_uses = open_to(&uses, place, sight);
         let friends = friends(sight, &his_uses);
@@ -460,6 +475,17 @@ pub fn offered<'a>(sight: &Sight, run: &'a Run, world: &dyn World) -> BTreeMap<u
     let players = sight.players.iter();
     let offered = players.filter_map(|(place, player)| Some((*place, before(*place, player)?)));
     offered.collect()
+}
+
+/// Every use that would do something now: the story's ([`Run::uses`]), and at each character who waits for a player the
+/// motion of the two, which has the key there to itself: nobody is asked to talk to a man who holds something out.
+fn uses_now<'a>(sight: &'a Sight, run: &'a Run, world: &dyn World) -> Vec<Use<'a>> {
+    let mut uses = run.uses(sight.at, world);
+    if run.state().end.is_none() {
+        uses.retain(|one| !sight.waiting.contains_key(one.spot));
+        uses.extend(sight.waiting.iter().map(|(man, &player)| Use::joining(man, player)));
+    }
+    uses
 }
 
 /// Those of these uses that the player at this place could do now.

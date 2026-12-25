@@ -85,6 +85,7 @@ fn pair(line: Given) -> Result<Pair, Fault> {
         apart: line.one("apart"),
         aside: line.at_most_one("aside").unwrap_or(Metres(0.0)),
         usual: line.flag("usual"),
+        wait_mark: line.at_most_one("wait-mark"),
     })
 }
 

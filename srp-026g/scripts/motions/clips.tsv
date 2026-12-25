@@ -28,3 +28,11 @@ stand	man_free_gesture_stand_pointfwd	3200	free	held	-
 stand	man_free_gesture_stand_hello	2500	free	held	-
 crouch	06_bridge_prisoner_release_knee	10600	free	held	-
 crouch	06_bridge_prisoner_free_1	9333	free	held	-
+stand	srp_give_flat_in	5300	free	off-hands	map@23-53
+stand	srp_give_flat_hold	4000	free	off-hands	map
+stand	srp_give_flat_out	4367	free	off-hands	map@0-4
+stand	srp_give_flat_away	4100	free	off-hands	map@0-15
+stand	srp_take_flat_in	5300	free	off-hands	-
+stand	srp_take_flat_hold	4000	free	off-hands	-
+stand	srp_take_flat_out	4367	free	off-hands	map@4-18:under
+stand	srp_take_flat_away	3200	free	off-hands	-

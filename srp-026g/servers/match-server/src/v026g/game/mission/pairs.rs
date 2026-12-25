@@ -1,19 +1,28 @@
 //! The motions of two that the story asks for ([`crate::v026g::missions::Meetings`]), in the match: what is seen of each
 //! pair goes in, and what comes of it is told to the story, the bots and the games.
 
+use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
 
-use ::mission::story::Pairing;
-use ::mission::{Mission, Name};
+use ::mission::{Mission, Name, Spot};
+use ::mission::story::{Pairing, Partners, PlayersPart};
 use mapdata::{Vec3, World};
 use mission_rule::Command;
+use mission_run::handover;
 
 use super::{Game, People, named};
+use crate::v026g::bots::kin::forward;
 use crate::v026g::bots::view::{Clock, MatchView};
-use crate::v026g::bots::{Bots, Duty, Post};
-use crate::v026g::game::story::Story;
+use crate::v026g::bots::{Bots, Duty, Faced, Post};
+use crate::v026g::drive::key;
+use crate::v026g::game::story::{Story, meant_man};
 use crate::v026g::missions::unseen::goes_on;
 use crate::v026g::missions::{Does, Man, PairAct, Presence, Seen, pair_act};
+
+/// A place of the map as the pair with a player reads it.
+fn coordinates(at: Vec3) -> [f32; 3] {
+    [at.x, at.y, at.z]
+}
 
 /// How far ahead the spot is at which a man at his place of a pair looks, metres: toward the other.
 const LOOKS_M: f32 = 3.0;
@@ -42,8 +51,25 @@ impl People {
         let Some((place, seen)) = self.men.place_of(man).and_then(|place| Some((place, view.places.get(place)?))) else {
             return Some(Man { feet: Vec3::ZERO, yaw: 0.0, is_calm: false, health: 0.0 });
         };
-        let is_calm = seen.alive && bots.is_told_calm(place) && bots.is_at_ease(place, now) == Some(true);
+        // a man of the players' side has no group's watch over him: that he is told calm says all for him
+        let is_calm = seen.alive && bots.is_told_calm(place) && bots.is_at_ease(place, now) != Some(false);
         Some(Man { feet: seen.feet, yaw: seen.yaw, is_calm, health: seen.health })
+    }
+
+    /// The cast who hold their part out for a player, each with the player's part.
+    pub(in crate::v026g::game) fn waiting_for_players(&self) -> BTreeMap<Spot, PlayersPart> {
+        self.meetings.waiting().map(|(man, player)| (Spot::Character(man.clone()), player)).collect()
+    }
+
+    /// What is seen of the player at this place who has pressed for a pair.
+    fn player_of_a_pair(&self, place: usize, view: &MatchView) -> handover::Player {
+        let Some(seen) = view.places.get(place).filter(|seen| seen.present && self.lies(place).is_none()) else {
+            return handover::Player::Out;
+        };
+        if !seen.alive {
+            return handover::Player::Dead;
+        }
+        handover::Player::Stands { feet: coordinates(seen.feet), health: seen.health, fires: seen.keys & key::FIRE != 0 }
     }
 
     /// Where everybody stands but these two, players too.
@@ -55,18 +81,33 @@ impl People {
 }
 
 impl Game {
-    /// The step of a pair: the two are asked to make its motion. `at`: the story's time.
-    pub(in crate::v026g::game) fn meet(&mut self, mission: &Mission, pairing: &Pairing, men: [usize; 2], at: Duration) {
+    /// The step of a pair: whoever of the cast is in it is asked to make its motion. `at`: the story's time.
+    pub(in crate::v026g::game) fn meet(&mut self, mission: &Mission, pairing: &Pairing, parts: &BTreeMap<Name, usize>, at: Duration) {
         // the checker and the list of what is not met yet hold back a mission whose pair has no clips
         let act = pair_act(&mission.shared.motions, pairing.motion.as_ref(), pairing.thing.as_ref());
         let Some(act) = act else {
             return log::error!("Match {:#x}: its motions have no pair for {pairing:?}", self.id);
         };
         let until = at.saturating_add(pairing.within.duration());
+        let man = |name| meant_man(&mission.cast, parts, name);
         self.with_people(|game, people| {
-            let dropped = people.meetings.ask(men, pairing.men.clone(), act, until);
+            let dropped = match &pairing.partners {
+                Partners::Men(names) => people.meetings.ask(names.each_ref().map(man), names.clone(), act, until),
+                Partners::Player { man: name, player } => people.meetings.ask_with_player(man(name), name.clone(), *player, act, until),
+            };
             game.has_new_duties(people, &dropped);
         });
+    }
+
+    /// The player at this place has pressed to make a motion with this man: he turns to him. `at`: the story's time.
+    pub(in crate::v026g::game) fn join_pair(&mut self, man: usize, player: usize, at: Duration) {
+        let Some(people) = self.own.people_mut() else {
+            return;
+        };
+        let has_joined = people.meetings.with_player(man).is_some_and(|pair| pair.joined(player, at));
+        if let (true, Some(place), Some(walkers)) = (has_joined, people.men.place_of(man), self.walkers.as_mut()) {
+            walkers.bots.faces(place, Faced::Man(player));
+        }
     }
 
     /// Takes each pair on: to its places, into its motion and out of it.
@@ -78,15 +119,18 @@ impl Game {
                 return Vec::new();
             };
             let open: Vec<[usize; 2]> = people.meetings.pairs().collect();
-            open.into_iter().filter_map(|two| game.go_on_with_pair(people, two, &map, &when)).collect()
+            let mut told: Vec<Partners> = open.into_iter().filter_map(|two| game.go_on_with_pair(people, two, &map, &when)).collect();
+            let with_players: Vec<usize> = people.meetings.men_with_players().collect();
+            told.extend(with_players.into_iter().filter_map(|man| game.go_on_with_a_player(people, man, &when)));
+            told
         });
-        for names in told.into_iter().flatten() {
-            story.pair_is_over(&names, when.story);
+        for partners in told.into_iter().flatten() {
+            story.pair_is_over(&partners, when.story);
         }
     }
 
-    /// The two names, if the story is to go on.
-    fn go_on_with_pair(&mut self, people: &mut People, two: [usize; 2], map: &World, when: &When) -> Option<[Name; 2]> {
+    /// Who the two are, if the story is to go on.
+    fn go_on_with_pair(&mut self, people: &mut People, two: [usize; 2], map: &World, when: &When) -> Option<Partners> {
         let (names, act) = people.meetings.of(two)?;
         let walkers = self.walkers.as_mut()?;
         let view = walkers.bots.view(&when.bots);
@@ -103,8 +147,50 @@ impl Game {
             match does {
                 Does::Moves | Does::Ends => self.has_new_duties(people, &two),
                 Does::Begins => self.begin_pair(people, two, &act, when),
-                Does::Breaks => self.break_off(people, two, when.now),
-                Does::Tells => told = Some(names.clone()),
+                Does::Breaks => self.break_off(people, &two, when.now),
+                Does::Tells => told = Some(Partners::Men(names.clone())),
+            }
+        }
+        told
+    }
+
+    /// Who the two are, if the story is to go on.
+    fn go_on_with_a_player(&mut self, people: &mut People, man: usize, when: &When) -> Option<Partners> {
+        let pair = people.meetings.with_player(man)?;
+        let (partners, player_at) = (pair.partners(), pair.player_at());
+        let walkers = self.walkers.as_mut()?;
+        let view = walkers.bots.view(&when.bots);
+        let seen_man = people.partner(man, &view, &walkers.bots, when.bots.clock);
+        let seen = handover::Seen {
+            at: when.story,
+            now_ms: when.bots.clock,
+            man: seen_man.map(|man| handover::Man { feet: coordinates(man.feet), faces: forward(man.yaw), is_calm: man.is_calm, health: man.health }),
+            player: player_at.map(|place| people.player_of_a_pair(place, &view)),
+        };
+        let does = people.meetings.look_with_player(man, &seen);
+        let mut told = None;
+        for does in does {
+            match does {
+                handover::Does::Moves => self.has_new_duties(people, &[man]),
+                handover::Does::Ends => {
+                    if let (Some(place), Some(walkers)) = (people.men.place_of(man), self.walkers.as_mut()) {
+                        walkers.bots.unfaces(place);
+                    }
+                    self.has_new_duties(people, &[man]);
+                }
+                handover::Does::Looks => {
+                    if let (Some(place), Some(walkers)) = (people.men.place_of(man), self.walkers.as_mut()) {
+                        walkers.bots.faces(place, Faced::NearestPlayer);
+                    }
+                }
+                handover::Does::Begins(clip) => {
+                    let began = people.men.place_of(man).and_then(|place| self.plays_a_motion(people, place, clip.row, clip.lasts, when.now));
+                    if let (Some(began), Some(pair)) = (began, people.meetings.with_player(man)) {
+                        pair.began(began);
+                    }
+                }
+                handover::Does::Breaks => self.break_off(people, &[man], when.now),
+                handover::Does::Tells => told = Some(partners.clone()),
             }
         }
         told
@@ -126,9 +212,9 @@ impl Game {
         }
     }
 
-    /// Whatever of the motion the living of the two still play ends, and each has his gun back.
-    fn break_off(&mut self, people: &mut People, two: [usize; 2], now: Instant) {
-        for man in two {
+    /// Whatever of the motion the living of these men still play ends, and each has his gun back.
+    fn break_off(&mut self, people: &mut People, men: &[usize], now: Instant) {
+        for &man in men {
             let is_alive = people.standing.bodies.presence(man) == Presence::Alive;
             if let Some(place) = people.men.place_of(man).filter(|_| is_alive) {
                 self.command(people, Command::Motion { place: named(place), motion: None }, now);
