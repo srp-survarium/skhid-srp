@@ -19,6 +19,7 @@ use super::geometry::{Aabb, WorldPoint};
 use super::shape::Shape;
 use super::step::GroundMaterial;
 use super::hook::Thread;
+use super::types::Place;
 use super::options::MapId;
 use super::ui::{Movie, movie_of};
 use crate::raw;
@@ -110,6 +111,13 @@ impl<'t> GameWorld<'t> {
         // SAFETY: as at_minimap_enemy: render_name's player, in the world.
         let this = unsafe { raw::site::player_names_enemy_spotted::player(ctx)?.game_world() }?;
         Some(GameWorld { this, thread: ctx.thread() })
+    }
+
+    /// The place in the match of the player at `player_names.enemy_spotted`.
+    pub fn place_at_name_enemy(ctx: &Context<'_>) -> Option<Place> {
+        // SAFETY: as at_minimap_enemy: render_name's player, live, whose place is read once.
+        let place = unsafe { read(raw::site::player_names_enemy_spotted::player(ctx)?.place()) };
+        Place::new(u32::from(place))
     }
 
     /// The hud's world at `player_icons.enemy_ids` (initialize_match).
@@ -871,6 +879,10 @@ pub struct CollisionObject<'t> {
 }
 
 impl<'t> CollisionObject<'t> {
+    pub(super) fn raw(&self) -> raw::BtCollisionObject {
+        self.object
+    }
+
     /// Where its shape is: m_worldTransform, Bullet's frame.
     pub fn pose(&self) -> Pose {
         // SAFETY: the object, alive for the hook (for_each_object's).

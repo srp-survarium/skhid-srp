@@ -4,6 +4,8 @@ use super::*;
 use crate::cast::{Patrol, People, Routine};
 use crate::kept_mission;
 use crate::map::{self, PostPlace, Site, WhenWary};
+use crate::Alias;
+use crate::trial::Trial;
 
 fn name(word: &str) -> Name {
     Name::new(word).unwrap()
@@ -34,7 +36,7 @@ fn an_option_is_drawn_as_often_as_its_weight_says() {
                 assert_eq!(all, 4);
                 number
             }
-            Draw::Posts | Draw::Routes | Draw::Places => 0,
+            Draw::Posts | Draw::Routes | Draw::Places | Draw::Stashes => 0,
         });
         drawn.has(&name("way"), &name("left"))
     };
@@ -82,7 +84,7 @@ fn with_posts(mission: Mission, numbers: &[i64]) -> Drawn {
     let mut numbers = numbers.iter();
     let drawn = for_match(mission).draw(&mut |which, all| match which {
         Draw::Posts => *numbers.next().expect("a draw less").min(&(all - 1)),
-        Draw::Options | Draw::Routes | Draw::Places => 0,
+        Draw::Options | Draw::Routes | Draw::Places | Draw::Stashes => 0,
     });
     assert_eq!(numbers.len(), 0, "a draw more");
     drawn
@@ -193,6 +195,93 @@ fn a_walk_has_one_way_and_nobody_elses_while_another_is_left() {
     assert_eq!(ways(shared, 1), names("loop brook loop"), "none is left");
 }
 
+#[test]
+fn a_test_has_the_options_it_names_and_the_rest_by_its_seed() {
+    let mut mission = kept();
+    let mut time = mission.head.variants[0].clone();
+    time.name = name("time");
+    mission.head.variants.push(time);
+    let trial = |seed, draws| Trial {
+        humans: 1,
+        level: name("normal"),
+        seed,
+        draws,
+        lies: Vec::new(),
+        from: None,
+        acts: Vec::new(),
+        posts: Vec::new(),
+        routes: Vec::new(),
+        stages: Vec::new(),
+        expect: Vec::new(),
+    };
+    let is_left = |trial: Trial, variant: &str| {
+        for_match(mission.clone())
+            .draw_for(&trial)
+            .has(&name(variant), &name("left"))
+    };
+    let by_seed = |variant: &str, draws: &[(Name, Name)]| {
+        (0..32)
+            .map(|seed| is_left(trial(seed, draws.to_vec()), variant))
+            .collect::<Vec<_>>()
+    };
+    let free = by_seed("time", &[]);
+    assert_eq!(by_seed("time", &[]), free);
+    assert!(free.contains(&true) && free.contains(&false), "{free:?}");
+    let named = [(name("way"), name("left"))];
+    assert_eq!(by_seed("way", &named), vec![true; 32]);
+    // Naming one variant's option leaves the others' draws as they were.
+    assert_eq!(by_seed("time", &named), free);
+}
+
+#[test]
+fn a_test_mans_the_posts_that_it_names_and_draws_the_others() {
+    let mission = with_a_mill("door weir yard loft", |_| {});
+    for seed in 0..32 {
+        let trial = Trial {
+            humans: 1,
+            level: name("normal"),
+            seed,
+            draws: Vec::new(),
+            lies: Vec::new(),
+            from: None,
+            acts: Vec::new(),
+            posts: names("loft"),
+            routes: Vec::new(),
+            stages: Vec::new(),
+            expect: Vec::new(),
+        };
+        let drawn = for_match(mission.clone()).draw_for(&trial);
+        assert!(posts(&drawn).contains(&"loft"), "{:?}", posts(&drawn));
+        assert_eq!(posts(&drawn).len(), 3);
+    }
+}
+
+#[test]
+fn a_test_walks_the_route_that_it_names_and_no_other_walk_draws_it() {
+    let mission = with_walks("brook loop", "brook loop", "lane");
+    for seed in 0..32 {
+        let trial = Trial {
+            humans: 1,
+            level: name("normal"),
+            seed,
+            draws: Vec::new(),
+            lies: Vec::new(),
+            from: None,
+            acts: Vec::new(),
+            posts: Vec::new(),
+            routes: names("loop"),
+            stages: Vec::new(),
+            expect: Vec::new(),
+        };
+        let drawn = for_match(mission.clone()).draw_for(&trial);
+        let walks = ["herd", "idle"].map(|group| match &drawn.cast.groups[&name(group)].life {
+            Some(Routine::Patrol(patrol)) => patrol.routes.clone(),
+            life => panic!("{life:?}"),
+        });
+        assert!(walks.contains(&names("loop")), "{walks:?}");
+    }
+}
+
 /// With every number that chance can give.
 #[test]
 fn a_thing_lies_at_one_of_its_places() {
@@ -204,7 +293,7 @@ fn a_thing_lies_at_one_of_its_places() {
                 assert_eq!(all, 3);
                 number
             }
-            Draw::Options | Draw::Posts | Draw::Routes => 0,
+            Draw::Options | Draw::Posts | Draw::Routes | Draw::Stashes => 0,
         });
         drawn.carried[&name("sack")].at.clone()
     };
@@ -212,4 +301,32 @@ fn a_thing_lies_at_one_of_its_places() {
         [0, 1, 2].map(places),
         ["bridge", "tree_1", "well"].map(names)
     );
+}
+
+#[test]
+fn a_test_has_a_thing_where_it_says_and_reads_an_alias_as_the_draw_gives_it() {
+    let mut mission = with_a_mill("door weir yard loft roof", |_| {});
+    mission.carried.get_mut(&name("sack")).unwrap().at = names("bridge tree_1 well");
+    for option in &mut mission.head.variants[0].options {
+        option.aliases.push(Alias { name: name("high"), names: name("roof") });
+        option.aliases.push(Alias { name: name("deep"), names: name("well") });
+    }
+    for seed in 0..32 {
+        let trial = Trial {
+            humans: 1,
+            level: name("normal"),
+            seed,
+            draws: Vec::new(),
+            lies: vec![(name("sack"), name("deep"))],
+            from: None,
+            acts: Vec::new(),
+            posts: names("high"),
+            routes: Vec::new(),
+            stages: Vec::new(),
+            expect: Vec::new(),
+        };
+        let drawn = for_match(mission.clone()).draw_for(&trial);
+        assert_eq!(drawn.carried[&name("sack")].at, names("well"), "{seed}");
+        assert!(posts(&drawn).contains(&"roof"), "{seed}: {:?}", posts(&drawn));
+    }
 }

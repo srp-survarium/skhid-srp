@@ -34,6 +34,7 @@ mod bring;
 mod buddy;
 pub(super) mod capture;
 pub(super) mod carry;
+mod along_the_way;
 pub(super) mod clear_first;
 pub(super) mod collect;
 pub(super) mod contest;
@@ -530,6 +531,8 @@ pub(super) struct Intent {
     /// [objective way] The goal is a waypoint of a way drawn already, from the humans' routes (`objective_way::Via`) or for a calm man
     /// (`round`): the leg is walked by the plain search, with no second lane drawn on top of it (`lane_room`), as Roam's are.
     pub(super) way_drawn: bool,
+    /// How far he has to go in all, metres, for a play whose `go` names only the next step of a longer way.
+    pub(super) whole_way_m: Option<f32>,
     /// A take's stand this step gave up at (`collect`): the bot keeps it,
     /// so its next take of that battery stands elsewhere.
     pub(super) failed_stand: Option<collect::FailedStand>,
@@ -550,6 +553,8 @@ pub(super) struct Intent {
     pub(super) leash: Option<Leash>,
     /// What it says as it begins to do this.
     pub(super) says: Option<mission::words::Bark>,
+    /// What it signals with its arm as it begins to do this.
+    pub(super) signals: Option<super::alert::ArmSignal>,
 }
 
 impl Intent {
@@ -568,12 +573,14 @@ impl Intent {
             off_edge: false,
             zone_ok: false,
             way_drawn: false,
+            whole_way_m: None,
             failed_stand: None,
             resupplied: None,
             exact_arrive_m: None,
             use_on_meet: None,
             leash: None,
             says: None,
+            signals: None,
         }
     }
 
@@ -598,6 +605,10 @@ impl Intent {
             look: Look::Path,
             ..Self::stay()
         }
+    }
+
+    pub(super) fn of_a_way(self, whole_way_m: f32) -> Self {
+        Self { whole_way_m: Some(whole_way_m), ..self }
     }
 
     pub(super) fn looking(self, look: Look) -> Self {
@@ -671,6 +682,10 @@ impl Intent {
         Self { says, ..self }
     }
 
+    pub(super) fn signalling(self, signals: Option<super::alert::ArmSignal>) -> Self {
+        Self { signals, ..self }
+    }
+
     /// Along a way that is drawn already ([`Intent::way_drawn`]).
     pub(super) fn way_drawn(self) -> Self {
         Self {
@@ -721,8 +736,12 @@ pub(super) struct BotFacts<'a> {
     pub(super) hit_ms: Option<u32>,
     /// What it has stopped its duty for, if anything.
     pub(super) errand: Option<super::alert::Errand>,
+    /// The ground that it holds, and leaves for its own life alone.
+    pub(super) ground: Option<&'a super::alert::Ground>,
     /// Where the enemies are who search or fight, if it goes with the players.
     pub(super) hunters: &'a [Vec3],
+    /// Whether it is a man who goes with the players and is at ease: he keeps their pace calmly.
+    pub(super) at_ease: bool,
     /// What is known of the stops to which it wants to lead the players past calm enemies.
     pub(super) gaps: &'a [(Vec3, super::alert::Gap)],
     /// Its partner (play 21), if it has one.

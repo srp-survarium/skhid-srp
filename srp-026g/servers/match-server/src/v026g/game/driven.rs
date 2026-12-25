@@ -48,6 +48,7 @@ use std::sync::Arc;
 use std::sync::mpsc::{Receiver, TryRecvError};
 
 use mapdata::{Vec3, World};
+use ::mission::Drawn;
 use session::v026g::match_kind::ServerPlaces;
 use survarium::v026g::arms_race::{Gun as RungGun, Ladder};
 use survarium::v026g::match_msgs::snapshot::{Battery, Decoded};
@@ -56,8 +57,9 @@ use survarium::v026g::match_msgs::static_info::MatchProfile;
 use weapon_pickup::{Recipe, WeaponSlot};
 
 use super::*;
+use crate::v026g::bots::Kind;
 use crate::v026g::bots::body::{Carried, Fix};
-use crate::v026g::bots::guns::{first_kit, on_rung, picked_rung};
+use crate::v026g::bots::guns::{ArmError, first_kit, on_rung, picked_rung};
 use crate::v026g::bots::legs::LegDamage;
 use crate::v026g::bots::hazards::Marking;
 use crate::v026g::bots::maps::{MapState, Maps};
@@ -74,9 +76,9 @@ use crate::v026g::bots::switch_log;
 use crate::v026g::bots::tactics::TacticsBase;
 use crate::v026g::bots::trace::Trace;
 use crate::v026g::bots::view::{ArtefactOnMap, BatteryState, Clock, HuntArtefact, KnownEnd, MatchTime, RoundShown, WorldFacts};
-use crate::v026g::bots::{Bots, Note};
+use crate::v026g::bots::{Bots, Note, Seated};
 use crate::v026g::drive::{self, Drive};
-use crate::v026g::missions;
+use crate::v026g::missions::{self, MenInPlaces};
 use crate::v026g::shown::{Body, Shown};
 use crate::v026g::registry::{BotIdentity, Equipment};
 
@@ -320,11 +322,14 @@ impl Walkers {
                 return None;
             }
         };
-        let (scopes, relations) = match &formed.beyond {
-            Beyond::Mission { drawn, men, .. } => {
-                (missions::bots::scopes(&drawn.cast, men, &sides), missions::bots::relations(&drawn.cast, men, &sides))
+        // `later`: those whose men may all come later, in the bodies of others.
+        let (scopes, later, relations) = match &formed.beyond {
+            Beyond::Mission { drawn, men_at_start: men, .. } => {
+                let groups = missions::bots::groups(&drawn.cast).into_iter().map(|group| missions::bots::scope_of(&drawn.cast, group));
+                let relations = missions::bots::relations(&drawn.cast, men, &sides);
+                (missions::bots::scopes(&drawn.cast, men, &sides), groups.collect(), relations)
             }
-            Beyond::Plain | Beyond::Range(_) => (sides.into_iter().map(Scope::whole).collect(), Relations::default()),
+            Beyond::Plain | Beyond::Range(_) => (sides.into_iter().map(Scope::whole).collect(), Vec::new(), Relations::default()),
         };
         let loaded = settings.bot_tuning.for_match();
         let tuning = loaded.tuning().clone();
@@ -418,6 +423,7 @@ impl Walkers {
             crate::v026g::bots::tuning::CrewTunings::new(tuning),
             trace,
         )
+        .with_scopes(later)
         .with_container_teams(formed.played.map().container_teams)
         // [A241] The players' clients sway the bots' aimed automatic shots as their own.
         .with_client_sway(crate::v026g::bots::recoil::ClientSway::Live);
@@ -466,12 +472,12 @@ impl Walkers {
         })
         .map(|mut walkers| {
             walkers.bots.set_relations(relations);
-            if let Beyond::Mission { drawn: mission, men, .. } = &formed.beyond {
+            if let Beyond::Mission { drawn: mission, .. } = &formed.beyond {
                 if let Err(why) = missions::bots::times(mission).and_then(|times| walkers.bots.keep_watch(&times)) {
                     log::error!("Match {id:#x}: the mission's people go by no alarm: {why}");
                 }
-                for (place, at) in missions::bots::bells(mission, men) {
-                    walkers.bots.hang_the_bell(place, at);
+                for (scope, at) in missions::bots::bells(mission) {
+                    walkers.bots.hang_the_bell(scope, at);
                 }
             }
             walkers.bots.set_weapons(weapons);
@@ -517,8 +523,39 @@ impl Walkers {
             let var = std::env::var_os("SRP_BOT_GRASS");
             let grass = grass_of(id, project, var.as_deref(), walkers.maps.dir()).unwrap_or_default();
             walkers.bots.set_leaves(Leaves::new(plants, grass));
+            // The men behind what is told of every place: each is told with the kit in which he comes.
+            if let Beyond::Mission { drawn, men_at_start, numbers, .. } = &formed.beyond {
+                for man in 0..drawn.cast.men().len() {
+                    if let Some(Err(why)) = walkers.seat(formed, drawn, men_at_start, man, numbers.kind(man)) {
+                        log::error!("Match {id:#x}: the mission's man {man} cannot be armed: {why}");
+                    }
+                }
+            }
             walkers
         })
+    }
+
+    /// This man of the mission has the body from now on that is his in `men`. Or why he cannot be armed. None: he has none.
+    pub(super) fn seat(&mut self, formed: &Formed, mission: &Drawn, men: &MenInPlaces, man: usize, kind: Kind) -> Option<Result<(), ArmError>> {
+        let (place, outfit) = men.place_of(man).zip(men.outfit(man))?;
+        let profile = &formed.profiles[place];
+        let him = Seated {
+            scope: missions::bots::scope_of(&mission.cast, mission.cast.men()[man].group),
+            kind,
+            treated: missions::bots::treated(mission, man),
+            profile,
+            identity: formed.places[place].bot_identity,
+            kit: outfit,
+            seed: formed.match_id ^ u32::try_from(man).expect("a mission has few men").rotate_left(16),
+        };
+        if let Err(why) = self.bots.seat(place, him) {
+            return Some(Err(why));
+        }
+        self.bots.set_zone_armour(place, zone_armour_of(profile, outfit));
+        self.bots.set_speed_bonuses(place, kit_speed_bonuses(profile, outfit));
+        self.bots.set_quiet_steps(place, kit_quiet_steps(profile, outfit));
+        self.armour_kits[place] = u8::try_from(outfit).expect("a profile has few kits");
+        Some(Ok(()))
     }
 
     /// Where the map stands in the store; its load starts if none runs.
@@ -1038,6 +1075,7 @@ fn shown(checked: &world_validation::Checked) -> Vec<Shown> {
                     yaw: motion.rotation_y,
                     speed: motion.damage.as_ref().map(|damage| damage.linear_horizontal_speed),
                     life: motion.inserted_time_ms,
+                    health: motion.damage.as_ref().and_then(|damage| crate::v026g::bots::lethal_pool(&damage.part_health)).unwrap_or(1.0),
                     medkit: has_medkit(&world.supplies),
                 })
             }),
@@ -1185,7 +1223,13 @@ impl Game {
             range.world(snapshot.time, &shown(checked));
         }
         if let (Some(people), Some(rules)) = (self.own.people_mut(), &decoded.rules) {
-            people.world(snapshot.time, shown(checked), rules);
+            let shown = shown(checked);
+            // Before the world is the newest: where a dead friend fell stands in the one before.
+            let fire = people.own_fire(&shown, rules);
+            people.world(snapshot.time, shown, rules, &checked.armed_traps);
+            if let Some(fire) = fire {
+                self.hear_own_fire(&fire);
+            }
         }
         let Some(walkers) = self.walkers.as_mut() else {
             return;
@@ -1386,6 +1430,7 @@ impl Game {
                     });
                 walkers.bots.world_reload(place, snapshot.time, clip);
             }
+            walkers.bots.lies(place, fix.feet.filter(|_| mission_view::is_down(mission.as_ref(), place)));
             let notes = walkers.bots.fixed(place, fix, health);
             log_notes(id, notes);
             // [Gap 8] Its spawn protection (the damage model's invulnerability end and fade).
@@ -1494,6 +1539,9 @@ impl Game {
             .traps_from_world(decoded.sections.objects, snapshot.time);
         // [A302] Each trap that went off, with the body nearest it: the game's own log has no such event.
         for off in walkers.bots.take_traps_went_off() {
+            if let Some(story) = self.own.story_mut() {
+                story.trap_went_off(missions::unseen::position(off.at));
+            }
             let by = off.by.map_or_else(|| "no bot's team knows whose".to_string(), |(side, place)| format!("player {place}'s ({side})"));
             let under = off.under.map_or_else(|| "nobody seen within 3 m".to_string(), |place| format!("player {place}"));
             log::info!(
@@ -1736,6 +1784,14 @@ impl Game {
         hold.released()
     }
 
+    /// The bots see a player, or see him no more, though he has neither entered nor left.
+    pub(super) fn show_to_the_men(&mut self, index: usize, is_there: bool, now: Instant) {
+        let clock = self.clock(now);
+        if let Some(walkers) = self.walkers.as_mut() {
+            walkers.bots.entered(index, is_there, clock);
+        }
+    }
+
     /// Enter the server's bots once somebody simulates (and their map is ready, [`MapHold`]), and relay the
     /// inputs they have due.
     pub(super) fn poll_driven(&mut self, now: Instant) {
@@ -1763,6 +1819,8 @@ impl Game {
             }
             self.let_people_in(entry_now);
             self.tell_who_is_calm(entry_now);
+            self.go_after_quarries(entry_now);
+            self.call_men_out(entry_now);
             self.post_guards(entry_now);
             self.sound_struck_bells(entry_now);
             self.make_roll_calls(entry_now);

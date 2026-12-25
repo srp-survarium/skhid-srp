@@ -3001,8 +3001,8 @@ mod tests {
         let tables = mission_rule::Tables::of(Default::default(), &[Default::default()], &[Default::default()], &[]).unwrap();
         let bytes = [&TIMELIMIT[..], &RESPAWN, &mission.encode(), &[0, 1, 0], &KD_AND_FLAGS].concat();
         let rules = Rules::decode(&bytes, TIME, 2, RuleMode::Mission, 0, WorldBeyond::Mission(&tables)).unwrap();
-        assert_eq!((points(&rules), rules.own, rules.tdm), (Some(3), SrpState::Mission(mission, ThingRecord::default()), None));
         assert_eq!(rules.to_bytes(), bytes);
+        assert_eq!((points(&rules), rules.own, rules.tdm), (Some(3), SrpState::Mission(mission, ThingRecord::default()), None));
         // Without the state no respawn rule is read.
         let bare = [&TIMELIMIT[..], &RESPAWN, &KD_AND_FLAGS].concat();
         let bare = Rules::decode(&bare, TIME, 2, RuleMode::Mission, 0, WorldBeyond::Mission(&tables)).unwrap();

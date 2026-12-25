@@ -6,6 +6,7 @@ mod calm;
 mod carries;
 mod cast;
 mod clocks;
+mod doors;
 mod draws;
 mod encounters;
 mod facts;
@@ -35,6 +36,7 @@ pub use calm::CalmSlip;
 pub use carries::CarrySlip;
 pub use cast::CastSlip;
 pub use clocks::AlwaysRuns;
+pub use doors::DoorSlip;
 pub use encounters::EncounterSlip;
 pub use facts::FactMisuse;
 pub use limits::LimitSlip;
@@ -43,7 +45,7 @@ pub use props::IdleLies;
 pub use rule::RuleSlip;
 pub use stages::StageSlip;
 pub use tab::TabSlip;
-pub use targets::IdleLife;
+pub use targets::TargetSlip;
 pub use tasks::TaskSlip;
 pub use together::Clash;
 pub use translations::TranslationSlip;
@@ -63,6 +65,8 @@ use crate::game::GameData;
 use crate::kdl::Value;
 use crate::lists::{Kind, Thing};
 use crate::shown_text::{checked, forms};
+pub(crate) use cast::without_bodies;
+pub(crate) use doors::of_mission as doors_of_mission;
 pub(crate) use men::Men;
 use tongue::Tongue;
 
@@ -81,12 +85,13 @@ pub enum Breach {
     Carry(CarrySlip),
     Cast(CastSlip),
     Clock(AlwaysRuns),
+    Door(DoorSlip),
     Encounter(EncounterSlip),
     Answer(AnswerSlip),
     Limit(LimitSlip),
     Needed(NeededSlip),
     Tab(TabSlip),
-    Target(IdleLife),
+    Target(TargetSlip),
     Use(UseSlip),
     Treat(TreatSlip),
     Trap(TrapSlip),
@@ -138,7 +143,7 @@ pub(crate) fn faults(sources: &Sources, game: &dyn GameData) -> Vec<FileFault> {
     faults.extend(unused::faults(sources));
     let men = Men::of(sources);
     faults.extend(calm::sites_against_men(sources, &men));
-    faults.extend(limits::faults(sources, &men));
+    faults.extend(limits::faults(sources));
     for file in sources.own_files() {
         for (line, text, written) in conditions(file) {
             let seen = sources.seen_from(file);
@@ -206,6 +211,7 @@ impl fmt::Display for Breach {
             Breach::Carry(slip) => slip.fmt(f),
             Breach::Cast(slip) => slip.fmt(f),
             Breach::Clock(slip) => slip.fmt(f),
+            Breach::Door(slip) => slip.fmt(f),
             Breach::Encounter(slip) => slip.fmt(f),
             Breach::Answer(slip) => slip.fmt(f),
             Breach::Limit(slip) => slip.fmt(f),

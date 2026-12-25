@@ -62,9 +62,8 @@ pub enum PaidAs {
     /// joiner must have been in it for `rewards::COUNTED_STAY_MS` too). No balance rating (a bot in it or
     /// none); its screen takes a drop card.
     WithBots,
-    /// A mission: its players see its end on the results screen, and nothing is paid or counted yet (no
-    /// silver, experience, reputation, drop or drop card, rating, quest, daily bonus or history row). Its people
-    /// are no rows of that screen.
+    /// A mission: pays and counts as [`PaidAs::WithBots`], a won one to everyone there and with its story's
+    /// bonus, and takes no drop card (`rewards`). Its people are no rows of its screen or of the history.
     Mission,
 }
 
@@ -160,9 +159,9 @@ mod tests {
         assert!(!MatchKind::Normal.vs_bots() && !MatchKind::PrivateRoom.vs_bots());
     }
 
-    /// A mission runs as a match against the server's bots and settles nothing.
+    /// A mission runs as a match against the server's bots and pays as its own kind.
     #[test]
-    fn a_mission_is_against_the_servers_bots_and_pays_nothing() {
+    fn a_mission_is_against_the_servers_bots_and_pays_as_one() {
         let mission = MatchKind::Mission { level: MissionLevel::default() };
         assert!(mission.vs_bots());
         assert_eq!(mission.paid_as(), Some(PaidAs::Mission));

@@ -8,17 +8,17 @@ use mission::condition::Reading;
 use mission::map::Position;
 use mission::story::Happening;
 use mission::words::{Alarm, Alert, Bark, Relation};
-use mission::{Mission, Name, Who};
+use mission::{Company, Member, Mission, Name, Who};
 
 use super::bodies::Presence;
-use super::carried::{ThingAt, Things};
-use super::crowd::{Crowd, Somebody, has_players};
-use super::in_play::Scene;
+use super::crowd::{Crowd, Somebody};
+use mission_run::carried::{ThingAt, Things};
+use mission_run::in_play::Scene;
 use super::men_in_places::MenInPlaces;
-use super::run::World;
-use super::tell::{Around, Does};
-use super::watch::{Eye, Lying, Player, Press, Sight, is_at};
-use super::word::Friend;
+use mission_run::run::World;
+use mission_run::tell::{Around, Does, MATES_WITHIN};
+use mission_run::watch::{Eye, Lying, Player, Press, Sight, is_at};
+use mission_run::word::Friend;
 use crate::v026g::bots::Did;
 
 #[cfg(test)]
@@ -32,6 +32,8 @@ pub enum Reckoned {
     /// No world has shown who is there yet.
     Unseen,
     Dead,
+    /// A player dead by the mission's rule: whoever was away from the match, this death is his own, not a life yet to show.
+    Killed,
     /// A player who was hit dead lies, and waits for a mate to help him up.
     Fallen(Lying),
     Alive {
@@ -56,10 +58,19 @@ pub struct Reckoning<'a> {
     /// How alert the group of each of the mission's people is now, and how alarmed it ever was; None: he is no man of a group
     /// on watch.
     pub watch: &'a dyn Fn(usize) -> Option<(Alert, Alarm)>,
+    /// Whether his group counts on each of the mission's people who has come: on one who died and whom nobody has found or missed as on any
+    /// other.
+    pub counts_on: &'a dyn Fn(usize) -> bool,
     /// What the bots who play the people have done since the last look. The players read no more of what the dead have done;
     /// the story still hears that one saw a player, if he told of it while he lived.
     pub done: &'a [Did],
+    /// The things that they have wrecked a part of since the last look.
+    pub wrecked: &'a [Name],
+    /// The places of the match that a fight threatens now (`Bots::threatened`).
+    pub threatened: &'a BTreeSet<usize>,
     pub things: &'a Things,
+    /// The places of the players at whom one of the people has just been shooting.
+    pub under_fire: &'a BTreeSet<usize>,
 }
 
 /// What is kept of a match between two looks at it.
@@ -85,7 +96,7 @@ impl Observer {
 
     /// The match at this time of the story.
     pub fn look<'m>(&mut self, mission: &'m Mission, at: Duration, reckoning: &Reckoning<'m>) -> Look<'m> {
-        let Reckoning { places, reckoned, presence, friends, watch, done, things } = *reckoning;
+        let Reckoning { places, reckoned, presence, friends, watch, counts_on, done, wrecked, threatened, things, under_fire } = *reckoning;
         let there = |place: usize| reckoned.get(place).copied().unwrap_or(Reckoned::Empty);
         let men: Vec<Somebody> = (places.of_men().enumerate())
             .map(|(man, place)| Somebody {
@@ -104,7 +115,7 @@ impl Observer {
                 }
                 // One who has come back is dead to the tracker until a world shows his new life: he is not yet seen.
                 Reckoned::Dead if self.empty.contains(&place) => Reckoned::Unseen,
-                shown @ (Reckoned::Alive { .. } | Reckoned::Fallen(_)) => {
+                shown @ (Reckoned::Alive { .. } | Reckoned::Fallen(_) | Reckoned::Killed) => {
                     self.empty.remove(&place);
                     shown
                 }
@@ -116,18 +127,18 @@ impl Observer {
                 lying.insert(place, fallen);
                 continue;
             }
-            if let Reckoned::Dead = now {
+            if let Reckoned::Dead | Reckoned::Killed = now {
                 dead.insert(place);
             }
             let presence = match now {
-                Reckoned::Dead => Presence::Dead,
+                Reckoned::Dead | Reckoned::Killed => Presence::Dead,
                 Reckoned::Empty | Reckoned::Unseen | Reckoned::Fallen(_) | Reckoned::Alive { .. } => Presence::Alive,
             };
             let feet = feet(now);
             players.push(Somebody { presence, feet });
-            if let Reckoned::Alive { feet, eye, medkit, .. } = now {
+            if let Reckoned::Alive { feet, eye, medkit, health, .. } = now {
                 let presses = self.presses.get(&place).cloned().unwrap_or_default();
-                living.insert(place, Player { feet, eye, medkit, presses });
+                living.insert(place, Player { feet, eye, medkit, health, presses });
             }
         }
         for presses in self.presses.values_mut() {
@@ -145,7 +156,7 @@ impl Observer {
             let feet = men[man].feet.filter(|_| is_there)?;
             let health = match there(place) {
                 Reckoned::Alive { health, .. } => health,
-                Reckoned::Empty | Reckoned::Unseen | Reckoned::Dead | Reckoned::Fallen(_) => return None,
+                Reckoned::Empty | Reckoned::Unseen | Reckoned::Dead | Reckoned::Killed | Reckoned::Fallen(_) => return None,
             };
             Some((
                 name,
@@ -158,6 +169,11 @@ impl Observer {
         });
         let does = |did: &Did| {
             let man = places.man_at(did.by)?;
+            // A call for help that nobody of the squad is near enough to know of is read by nobody.
+            let is_near = || living.values().any(|player| men[man].feet.is_some_and(|feet| player.feet.distance(feet) <= MATES_WITHIN));
+            if did.what == Bark::CallsHelp && !is_near() {
+                return None;
+            }
             Some(Does {
                 man,
                 what: did.what,
@@ -175,9 +191,17 @@ impl Observer {
         }
         // A man names whom he saw. A deed that names nobody was of no sight (a hit from nowhere), and one that names another of the
         // mission's people was of no player.
-        let of_a_player = |did: &&Did| did.caused_by.is_some_and(|place| places.man_at(place).is_none());
-        let has_seen = done.iter().filter(|did| did.what == Bark::SawYou).filter(of_a_player);
-        let has_seen = has_seen.filter_map(|did| Some(cast[places.man_at(did.by)?].group.clone()));
+        let of_a_player = |did: &Did| did.caused_by.is_some_and(|place| places.man_at(place).is_none());
+        let groups_call = done.iter().filter_map(|did| {
+            let group = || Some(cast[places.man_at(did.by)?].group.clone());
+            match did.what {
+                Bark::SawYou if of_a_player(did) => group().map(Happening::Seen),
+                Bark::Missing => group().map(Happening::Missing),
+                Bark::FoundBody => group().map(Happening::BodyFound),
+                _ => None,
+            }
+        });
+        let groups_call = groups_call.collect();
         let of_thing = |(name, thing): (&Name, &ThingAt)| {
             let of_carrier = || feet(there(thing.carrier()?));
             Some((name.clone(), thing.lies().or_else(of_carrier)?))
@@ -185,10 +209,14 @@ impl Observer {
         Look {
             at,
             watches,
-            has_seen: has_seen.collect(),
+            groups_call,
+            threatened: threatened.clone(),
+            counted_on: (0..cast.len()).map(counts_on).collect(),
             places,
             things,
             done: done.iter().filter_map(does).collect(),
+            wrecked: wrecked.to_vec(),
+            under_fire: under_fire.clone(),
             characters: characters.collect(),
             friends: friends.collect(),
             living,
@@ -208,7 +236,7 @@ impl Observer {
 fn feet(there: Reckoned) -> Option<Position> {
     match there {
         Reckoned::Alive { feet, .. } | Reckoned::Fallen(Lying { feet, .. }) => Some(feet),
-        Reckoned::Empty | Reckoned::Unseen | Reckoned::Dead => None,
+        Reckoned::Empty | Reckoned::Unseen | Reckoned::Dead | Reckoned::Killed => None,
     }
 }
 
@@ -226,11 +254,17 @@ pub struct Look<'m> {
     at: Duration,
     /// By group: how alert it is now, and how alarmed it ever was.
     watches: BTreeMap<Name, (Alert, Alarm)>,
+    /// By the mission's list of its people: whether his group counts on him.
+    counted_on: Vec<bool>,
     /// The groups of which a man has just told of a player that he saw him, a name for each who told.
-    has_seen: Vec<Name>,
+    groups_call: Vec<Happening>,
+    threatened: BTreeSet<usize>,
     places: &'m MenInPlaces,
     things: &'m Things,
     done: Vec<Does>,
+    wrecked: Vec<Name>,
+    /// The places of the players at whom one of the mission's people has just been shooting.
+    under_fire: BTreeSet<usize>,
     crowd: Crowd<'m>,
     /// The players who live and stand, by their places.
     living: BTreeMap<usize, Player>,
@@ -253,15 +287,20 @@ impl Look<'_> {
                 players: self.living.clone(),
                 down: self.lying.clone(),
                 dead: self.dead.clone(),
+                dead_men: self.crowd.dead_men(),
+                men: self.crowd.feet_of_the_living(),
+                under_fire: self.under_fire.clone(),
                 characters: characters.collect(),
                 friends: self.friends.clone(),
-                has_seen: self.has_seen.clone(),
+                groups_call: self.groups_call.clone(),
+                threatened: self.threatened.clone(),
                 things: self.things.clone(),
                 is_clear,
             },
             world: self,
             around: self,
             done: &self.done,
+            wrecked: &self.wrecked,
         }
     }
 
@@ -271,12 +310,21 @@ impl Look<'_> {
         friend.is_some_and(Friend::waits)
     }
 
+    fn counted(&self, member: &Member) -> usize {
+        let who = match member {
+            Member::Character(name) => Who::Character(name.clone()),
+            Member::Group(name) => Who::Company(Company::Group(name.clone())),
+        };
+        let men = self.crowd.mission.cast.of(&who).into_iter();
+        men.filter(|&man| self.counted_on[man]).count()
+    }
+
     /// Whether whoever has this place of the match is one of these.
     fn is_one_of(&self, place: usize, who: &Who) -> bool {
         let cast = &self.crowd.mission.cast;
         match self.places.man_at(place) {
             Some(man) => cast.of(who).contains(&man),
-            None => has_players(cast, who),
+            None => cast.has_players(who),
         }
     }
 
@@ -310,6 +358,7 @@ impl World for Look<'_> {
         match reading {
             Reading::Health(character) => self.health(character),
             Reading::Waiting(character) => f64::from(u8::from(self.waits(character))),
+            Reading::Counted(member) => self.counted(member) as f64,
             Reading::Carried(thing) => f64::from(u8::from(self.is_carried(thing, None))),
             Reading::HeldBy { thing, who } => f64::from(u8::from(self.is_carried(thing, Some(who)))),
             Reading::Delivered(thing) => f64::from(u8::from(self.is_delivered(thing, None))),
@@ -354,9 +403,18 @@ impl World for Look<'_> {
             Happening::Taken { thing, by } => self.is_carried(thing, by.as_ref()),
             Happening::Delivered { thing, by } => self.is_delivered(thing, by.as_ref()),
             // Nothing is played to its end yet, and what else happens does not last.
-            Happening::Done(_) | Happening::Use { .. } | Happening::Seen(_) | Happening::Human(_) | Happening::Dropped(_) => false,
-            // What a target has left the story keeps itself.
-            Happening::Damaged(_) | Happening::Mended(_) | Happening::Destroyed(_) => false,
+            Happening::Done(_)
+            | Happening::Use { .. }
+            | Happening::Seen(_)
+            | Happening::Missing(_)
+            | Happening::BodyFound(_)
+            | Happening::Human(_)
+            | Happening::Tripped(_)
+            | Happening::Dropped(_) => false,
+            // What a target has left the story keeps itself, and the dead it counts by the reading.
+            Happening::Damaged(_) | Happening::Mended(_) | Happening::Destroyed(_) | Happening::Killed(_) => false,
+            // The story knows what has been found, and asks nobody.
+            Happening::Found(_) => false,
         }
     }
 }

@@ -1918,6 +1918,14 @@ impl<'a> GameObjects<'a> {
     }
 }
 
+/// Of the match's own traps, the last `own` of the grenades and traps in the list, whether each is armed in this
+/// section: set, and neither gone off nor disarmed. Nothing for a section that does not read as the list's objects.
+pub(super) fn armed_own_traps<'a>(section: &Section<'a>, list: &'a Objects<'a>, own: usize) -> impl Iterator<Item = bool> + use<'a> {
+    let read = list.held.len().checked_sub(own).zip(GameObjects::read(section, list).ok());
+    let own_ones = read.into_iter().flat_map(move |(first, objects)| objects.objects().skip(first).take(own));
+    own_ones.map(|object| matches!(object, GameObject::BoobyTrap(BoobyTrapCore::Armed { .. })))
+}
+
 /// The section reads as the list's objects to its exact end, and what they
 /// name is of the match: a user is a place of the roster that uses no
 /// other object, a container's artefact one of the map's, an artefact's
@@ -2326,6 +2334,25 @@ mod tests {
                 time_left_to_cool: 0
             }
         );
+    }
+
+    /// The place's own trap is armed too, and is none of the mission's.
+    #[test]
+    fn a_missions_traps_that_lie_armed_are_told_from_the_rest() {
+        let empty = Map {
+            damage_zones: 0,
+            resupply_zones: 0,
+            anomalies: &[],
+        };
+        let list = Objects {
+            held: &[Held::Trap; 4],
+            map: &empty,
+        };
+        let mut armed = std::vec![1u8];
+        armed.extend([0; 4 + 16 * 4 + 8 + 1]);
+        let removed = std::vec![0u8];
+        let bytes = [&armed[..], &removed, &armed, &removed].concat();
+        assert!(armed_own_traps(&section(&bytes), &list, 3).eq([false, true, false]));
     }
 
     #[test]

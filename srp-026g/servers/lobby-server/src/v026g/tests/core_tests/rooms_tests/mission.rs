@@ -15,7 +15,7 @@ use super::not_started::told;
 use super::standing_bots::with_maps;
 use super::*;
 use crate::v026g::missions::{Offered, tests::a_mission};
-use crate::v026g::{MatchPlayer, MatchSetup};
+use crate::v026g::{HeldPlace, MatchPlayer, MatchSetup};
 
 const PIN: u16 = 1234;
 const A_MATCH_IS_MADE: Duration = Duration::from_secs(30);
@@ -234,6 +234,39 @@ fn after_a_mission_its_room_is_there_and_starts_it_again() {
     assert_eq!((again.kind, again.players.len()), (setup.kind, setup.players.len()));
 }
 
+/// A player whose line went dead is told that he comes back, and is sent to the place that the mission holds for him, once and without a
+/// press. If he does not get there his own Play takes him.
+#[test]
+fn a_player_whose_line_went_dead_goes_back_into_his_mission_by_himself_once() {
+    let (mut world, map, _) = with_a_mission(&a_mission());
+    let alice = room(&mut world, &["Alice", "Bob"], Some(PIN), map)[0];
+    press_start(&mut world, alice);
+    let ticket = world.host.made.locked().last().expect("a match").0;
+    let is_there = |world: &World, present| world.host.live.locked().insert(ticket, LiveView { present, ..LiveView::default() });
+    is_there(&world, u32::MAX);
+    world.advance(Duration::from_secs(2));
+    world.take(alice);
+    is_there(&world, u32::MAX & !1);
+    let held = HeldPlace { since: world.now, until: world.now + Duration::from_secs(180) };
+    world.host.held_places.locked().insert((ticket, 0), held);
+
+    world.advance(Duration::from_secs(4));
+    let decoded = world.take(alice);
+    assert!(denial(&decoded, 0x2F).is_some_and(|told| told.contains("You will be back")), "{decoded:?}");
+    assert_eq!(sent_to_match(&decoded), None, "his game may still play");
+    world.advance(Duration::from_secs(4));
+    assert_eq!(sent_to_match(&world.take(alice)).map(|sent| sent.0), Some(ticket));
+
+    world.advance(Duration::from_secs(35));
+    let decoded = world.take(alice);
+    assert!(denial(&decoded, 0x2F).is_some_and(|told| told.contains("press Play")), "{decoded:?}");
+    world.advance(Duration::from_secs(20));
+    assert_eq!(sent_to_match(&world.take(alice)), None, "once alone");
+    world.ask(alice, request::play(1));
+    world.advance(Duration::from_secs(1));
+    assert_eq!(sent_to_match(&world.take(alice)).map(|sent| sent.0), Some(ticket));
+}
+
 /// Who comes into the room of a mission under way waits for its next match.
 #[test]
 fn nobody_comes_into_a_mission_under_way() {
@@ -367,4 +400,27 @@ fn only_a_waiting_missions_room_invites() {
     let create = RoomCreate { pin: Some(PIN), kind: PrivateKind::Players, pool: PoolPick::default().with(place) };
     create_in_one(&mut world, carol, &create.text());
     assert_eq!(rows(&mut world, carol, ROOM_INVITEES, 1), ["S1;H;0"]);
+}
+
+/// A game that asked for the missions in a language reads the names of the mission's people in it, in the match too: the
+/// lobby hands the match each player's language and what each of the men is called in the languages of the mission.
+#[test]
+fn a_match_is_told_each_players_language_and_what_the_missions_people_are_called_in_it() {
+    let mut mission = a_mission();
+    let line = |written: &str| Translated::read(written).expect("a line");
+    let ukrainian = [("Wren".to_owned(), line("Воловець"))].into();
+    let russian = [("Wren".to_owned(), line("Крапивник"))].into();
+    mission.translations = [(Language::Ukrainian, ukrainian), (Language::Russian, russian)].into();
+    let (mut world, map, _) = with_a_mission(&mission);
+    let members = room(&mut world, &["Alice", "Bob", "Carol"], None, map);
+    for (&member, language) in members.iter().zip(["uk", "ru", "en"]) {
+        create_in_one(&mut world, member, &format!("S1M;L;{language}"));
+    }
+    let (_, setup) = start(&mut world, members[0]).expect("a match");
+    let (humans, men) = setup.players.split_at(members.len());
+    let read: Vec<_> = humans.iter().map(|human| human.language).collect();
+    assert_eq!(read, [Some(Language::Ukrainian), Some(Language::Russian), None]);
+    assert_eq!(men[0].profile.name, "Wren", "the name that the match's records keep");
+    assert_eq!(men[0].called, [(Language::Russian, "Крапивник".to_owned()), (Language::Ukrainian, "Воловець".to_owned())].into());
+    assert!(men[1].called.is_empty(), "nobody has translated the guard");
 }

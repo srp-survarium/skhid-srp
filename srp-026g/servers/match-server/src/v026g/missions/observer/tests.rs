@@ -4,15 +4,15 @@ use mission::condition::Reading;
 use mission::map::Position;
 use mission::story::Happening;
 use mission::words::{Alarm, Alert, Bark};
-use mission::{Company, Mission, Name, Spot, Whereabouts, Who};
+use mission::{Company, Member, Mission, Name, Spot, Whereabouts, Who};
 use mission::kept_mission;
 
 use super::super::bodies::Presence;
-use super::super::carried::{ThingAt, Things};
+use mission_run::carried::{ThingAt, Things};
 use super::super::men_in_places::MenInPlaces;
-use super::super::tell::Does;
-use super::super::watch::{Eye, Lying, Press};
-use super::super::word::{Friend, FriendWord, LastWord};
+use mission_run::tell::Does;
+use mission_run::watch::{Eye, Lying, Press};
+use mission_run::word::{Friend, FriendWord, LastWord};
 use super::{Observer, Reckoned, Reckoning};
 use crate::v026g::bots::Did;
 
@@ -43,6 +43,8 @@ struct Match {
     presence: [Presence; 4],
     /// What the bots say of each man's group.
     watch: [Option<(Alert, Alarm)>; 4],
+    /// Whether his group counts on each man.
+    counted: [bool; 4],
     done: Vec<Did>,
     things: Things,
     /// What the baker has been told last.
@@ -63,6 +65,7 @@ impl Match {
             places,
             presence: [Presence::Alive; 4],
             watch: [None; 4],
+            counted: [true; 4],
             done: Vec::new(),
             things: [(name("sack"), ThingAt::Nowhere)].into(),
             told: None,
@@ -74,16 +77,20 @@ impl Match {
         let at = Duration::from_millis(millis);
         let last = self.told.map(|word| LastWord { word, by: 0, ago: Duration::ZERO });
         let baker = self.mission.cast.man(&name("baker"));
-        let watch = self.watch;
+        let (watch, counted) = (self.watch, self.counted);
         let friend = |man| (man == baker).then_some(Friend { offers: None, last });
         let reckoning = Reckoning {
+            wrecked: &[],
             places: &self.men,
             reckoned: &self.places,
             presence: &|man| presence[man],
             friends: &friend,
             watch: &|man| watch[man],
+            counts_on: &|man| counted[man],
             done: &self.done,
+            threatened: &Default::default(),
             things: &self.things,
+            under_fire: &Default::default(),
         };
         let look = self.observer.look(&self.mission, at, &reckoning);
         asks(&look)
@@ -154,6 +161,18 @@ fn what_a_man_did_is_told_of_where_he_is_while_he_lives() {
     });
 }
 
+/// The baker stands 5 m from one player, and then 45 m from the nearer of the two.
+#[test]
+fn a_call_for_help_that_nobody_is_near_enough_to_know_of_is_not_told() {
+    for (nearer_at, told) in [(25.0, 1), (-15.0, 0)] {
+        let mut a_match = Match::new();
+        a_match.places[0] = alive(-30.0);
+        a_match.places[1] = alive(nearer_at);
+        a_match.done = vec![Did { by: 2, what: Bark::CallsHelp, caused_by: None, within_m: None }];
+        a_match.look(0, |look| assert_eq!(look.scene(&|_, _| true).done.len(), told, "{nearer_at}"));
+    }
+}
+
 #[test]
 fn a_group_is_as_alert_and_as_alarmed_as_the_bots_say_of_its_men() {
     let mut a_match = Match::new();
@@ -168,6 +187,20 @@ fn a_group_is_as_alert_and_as_alarmed_as_the_bots_say_of_its_men() {
     });
 }
 
+/// The baker is dead and his mates do not know it; of the weaver they know that he is gone, who lives.
+#[test]
+fn a_group_is_counted_as_its_men_count_and_not_as_they_live() {
+    let mut a_match = Match::new();
+    a_match.presence[0] = Presence::Dead;
+    a_match.counted[3] = false;
+    a_match.look(0, |look| {
+        let world = look.scene(&|_, _| true).world;
+        let of = |member| world.number(&Reading::Counted(member));
+        assert_eq!(of(Member::Group(name("villagers"))), 3.0);
+        assert_eq!(["baker", "weaver"].map(|who| of(Member::Character(name(who)))), [1.0, 0.0]);
+    });
+}
+
 /// The story hears of a man who saw a player also when he is dead by now, which the players' panels do not.
 #[test]
 fn every_man_who_tells_that_he_saw_a_player_is_heard_by_the_story() {
@@ -177,14 +210,28 @@ fn every_man_who_tells_that_he_saw_a_player_is_heard_by_the_story() {
     let did = |by, what| Did { by, what, caused_by: Some(0), within_m: None };
     // The last saw another of the mission's people.
     let of_another = Did { caused_by: Some(5), ..did(4, Bark::SawYou) };
-    let of_nobody = Did { caused_by: None, ..did(3, Bark::SawYou) };
+    let of_nobody = Did { caused_by: None, ..did(4, Bark::SawYou) };
     a_match.done = vec![did(3, Bark::SawYou), did(4, Bark::Suspicious), did(4, Bark::SawYou), of_another, of_nobody];
     a_match.presence[1] = Presence::Dead;
     a_match.places[3] = Reckoned::Dead;
     a_match.look(0, |look| {
         let scene = look.scene(&|_, _| true);
-        assert_eq!(scene.sight.has_seen, [villagers.clone(), villagers.clone()]);
+        let seen = Happening::Seen(villagers.clone());
+        assert_eq!(scene.sight.groups_call, [seen.clone(), seen]);
         assert_eq!(scene.done.len(), 4, "what the dead man did is told no more");
+    });
+}
+
+#[test]
+fn a_group_that_misses_a_mate_or_finds_one_dead_is_heard_by_the_story() {
+    let mut a_match = Match::new();
+    let villagers = a_match.mission.cast.men()[1].group.clone();
+    let did = |by, what| Did { by, what, caused_by: None, within_m: None };
+    a_match.done = vec![did(3, Bark::Missing), did(4, Bark::FoundBody), did(4, Bark::LostSight)];
+    a_match.look(0, |look| {
+        let scene = look.scene(&|_, _| true);
+        let called = [Happening::Missing(villagers.clone()), Happening::BodyFound(villagers.clone())];
+        assert_eq!(scene.sight.groups_call, called);
     });
 }
 
@@ -232,6 +279,10 @@ fn a_player_who_comes_back_counts_as_standing_until_his_life_shows() {
     assert_eq!(standing(&mut a_match), 2.0);
     a_match.places[1] = Reckoned::Dead;
     assert_eq!(standing(&mut a_match), 1.0, "he died in the match");
+    a_match.places[1] = Reckoned::Empty;
+    assert_eq!(standing(&mut a_match), 1.0);
+    a_match.places[1] = Reckoned::Killed;
+    assert_eq!(standing(&mut a_match), 1.0, "he died while he was away");
 }
 
 #[test]

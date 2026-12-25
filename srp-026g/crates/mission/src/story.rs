@@ -5,18 +5,39 @@ mod tests;
 
 use serde::{Deserialize, Serialize};
 
-use crate::condition::Condition;
+use crate::condition::{Condition, Quantity};
 use crate::names::{Asks, NameKind, all};
-use crate::words::{How, HumanEvent, TaskVerb};
-use crate::{Arrival, Metres, Name, Played, Seconds, Speaker, Spot, Text, Whereabouts, Who};
+use crate::words::{How, HumanEvent, OnOff, TaskVerb};
+use crate::{Arrival, Metres, Mission, Name, Played, Seconds, Speaker, Spot, Text, Whereabouts, Who};
 
 /// Something that is asked of the players.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Objective {
     /// Its place in the list of all, the lowest first.
     pub order: i64,
     /// The line at the top of the screen while it is the present one.
     pub goal: Text,
+    /// Its name in Tab and on the end screen. None: it is not listed there.
+    pub short: Option<Text>,
+    /// What it asks, for Tab.
+    pub text: Option<Text>,
+    /// The text for a run in which the task's thing lies at that point, so that a hint is true for the place drawn. A
+    /// drawn mission has none: the one of its place is its [`Objective::text`].
+    pub text_at: Vec<(Name, Text)>,
+    pub is_optional: bool,
+    /// An optional task that is still open at "win" is ticked by it.
+    pub is_ticked_at_win: bool,
+    /// It counts, and is ticked by itself once its count is reached.
+    pub count: Option<Tally>,
+}
+
+/// What a task counts, and up to how many.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Tally {
+    pub of: i64,
+    /// So many more for each player beyond the first; the match adds them as it is made, and then this is none.
+    pub per_player: Option<f64>,
+    pub counts: Quantity,
 }
 
 /// A part of the story. Its rules are live while it is the present stage.
@@ -41,6 +62,14 @@ pub struct Chapter {
     pub rules: Vec<Rule>,
 }
 
+/// A side track: rules that run beside the main line from the moment it is switched on until it is switched off,
+/// over every change of the stage.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Track {
+    /// From top to bottom, as they are asked.
+    pub rules: Vec<Rule>,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Goal {
     pub objective: Name,
@@ -48,6 +77,35 @@ pub struct Goal {
     pub marker: Option<Whereabouts>,
     /// The clock that is shown with it.
     pub timer: Option<Name>,
+}
+
+impl Mission {
+    /// What the stage shares with the others of its folder, if the folder shares anything.
+    pub fn chapter_of(&self, stage: &Name) -> Option<&Chapter> {
+        let chapter = self.stages[stage].chapter.as_ref();
+        chapter.map(|chapter| &self.chapters[chapter])
+    }
+
+    /// The goal while this stage is the present one: the stage's own, else its chapter's.
+    pub fn goal_in(&self, stage: &Name) -> Option<&Goal> {
+        let own = self.stages[stage].goal.as_ref();
+        own.or_else(|| self.chapter_of(stage)?.goal.as_ref())
+    }
+
+    /// After how long a dead body may go even in sight while this stage is the present one: by the stage's own word,
+    /// else by its chapter's. None: it stays while it is seen.
+    pub fn corpses_in(&self, stage: &Name) -> Option<Seconds> {
+        self.stages[stage].corpses.or_else(|| self.chapter_of(stage)?.corpses)
+    }
+
+    /// Every rule of the mission with the name of the stage, chapter or track it stands in.
+    pub fn every_rule(&self) -> impl Iterator<Item = (&Name, &Rule)> {
+        let stages = self.stages.iter().map(|(name, stage)| (name, &stage.rules));
+        let chapters = self.chapters.iter().map(|(name, chapter)| (name, &chapter.rules));
+        let tracks = self.tracks.iter().map(|(name, track)| (name, &track.rules));
+        let all = stages.chain(chapters).chain(tracks);
+        all.flat_map(|(name, rules)| rules.iter().map(move |rule| (name, rule)))
+    }
 }
 
 /// On this event, if this holds, these steps.
@@ -58,6 +116,10 @@ pub struct Rule {
     pub on: Event,
     /// What players read where a use calls the rule. None: the word that the panel has for a man, a thing or a crate.
     pub prompt: Option<Text>,
+    /// A key or a document that the squad has to have found, or the use that calls the rule does not happen.
+    pub needs: Option<Name>,
+    /// The motion of the player who holds the key for that use; None: he holds it as he is.
+    pub motion: Option<Name>,
     pub only_if: Option<Condition>,
     pub fires: Fires,
     pub steps: Vec<Step>,
@@ -98,8 +160,10 @@ impl Event {
                 | Happening::Done(_)
                 | Happening::Arrived { .. }
                 | Happening::Destroyed(_)
+                | Happening::Killed(_)
                 | Happening::Taken { .. }
-                | Happening::Delivered { .. },
+                | Happening::Delivered { .. }
+                | Happening::Found(_),
             ) => true,
             Event::Entered
             | Event::Timer(_)
@@ -108,9 +172,12 @@ impl Event {
             | Event::Happening(
                 Happening::Use { .. }
                 | Happening::Seen(_)
+                | Happening::Missing(_)
+                | Happening::BodyFound(_)
                 | Happening::Human(_)
                 | Happening::Damaged(_)
                 | Happening::Mended(_)
+                | Happening::Tripped(_)
                 | Happening::Dropped(_),
             ) => false,
         }
@@ -127,6 +194,10 @@ pub enum Happening {
     Use { spot: Spot, hold: Option<Seconds> },
     /// A member of this group has seen a player and told it.
     Seen(Name),
+    /// This group has missed one of its own.
+    Missing(Name),
+    /// A member of this group has found a dead mate.
+    BodyFound(Name),
     /// It has ended.
     Done(Played),
     /// The character has come to the point.
@@ -139,12 +210,18 @@ pub enum Happening {
     Mended(Name),
     /// The target has lost its last life.
     Destroyed(Name),
+    /// A man of them has died: a character, or any member of a group.
+    Killed(Who),
+    /// A trap of the mission has gone off.
+    Tripped(Name),
     /// The thing is in somebody's hands; `by`: in the hands of one of these.
     Taken { thing: Name, by: Option<Who> },
     /// The thing lies on the ground again, where its carrier fell or let it go.
     Dropped(Name),
     /// The thing is put down for good; `by`: by one of these.
     Delivered { thing: Name, by: Option<Who> },
+    /// A player has found this stash, document or key. The story makes it of the use that takes it; the match never says it.
+    Found(Name),
 }
 
 /// Everything but a [`Deed`] is done by the story itself.
@@ -173,12 +250,28 @@ pub enum Step {
     Objective {
         objective: Name,
         verb: TaskVerb,
+        /// The reason of a failed task, which its row in Tab and on the end screen shows.
+        why: Option<Text>,
     },
     /// The radio of this site is dead from now on.
     CutRadio(Name),
     /// Its group fights by this list from now on, in place of any other.
     Encounter(Name),
+    /// The run is kept here for a restart, and from now on the players begin at this respawn group.
+    Checkpoint {
+        name: Name,
+        group: Name,
+    },
+    /// Switches this side track on or off.
+    Track {
+        track: Name,
+        to: OnOff,
+    },
     Deed(Deed),
+    /// Steps that run one after another beside the rule, some of them waiting: a `do`.
+    Sequence(Vec<Step>),
+    /// So long before the next step of its sequence.
+    Wait(Seconds),
     /// The steps of `then` if this holds as the story comes to them, and otherwise the others.
     If {
         only_if: Condition,
@@ -188,6 +281,15 @@ pub enum Step {
 }
 
 /// What the story has others do.
+/// What a step says of a door.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum DoorWord {
+    Open,
+    Shut,
+    Lock,
+    Unlock,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Deed {
     /// A line under the goal.
@@ -195,6 +297,8 @@ pub enum Deed {
     Say {
         speaker: Speaker,
         line: Text,
+        /// A gesture of the motions' table, which the man who says it makes as he does.
+        gesture: Option<Name>,
     },
     Talk(Name),
     /// The fight is over for good: no more waves, the enemies who are left break off, nobody can be hurt.
@@ -210,6 +314,14 @@ pub enum Deed {
         order: Order,
     },
     Release(Who),
+    /// What is to be of a door.
+    Door {
+        door: Name,
+        word: DoorWord,
+    },
+    /// The group goes out of the story: its people are none of its any more, and give their bodies back once nobody sees
+    /// them go.
+    Dismiss(Name),
     /// New people of a template group come in.
     Wave {
         /// From 0 up: [`crate::Mission::number_waves`]. The men of the cast say whose they are by it.
@@ -221,11 +333,23 @@ pub enum Deed {
         after: Option<Seconds>,
         /// Seconds at those entries before any that nobody sees will do.
         entry_wait: Seconds,
+        /// Seconds from when the wave is due that it waits for bodies. Whoever has none by then does not come.
+        wait_at_most: Seconds,
+        timing: Timing,
         order: Option<Order>,
         /// So many come with one player.
         count: i64,
         per_player: Option<f64>,
     },
+}
+
+/// Who decides when a wave comes, once its `after` has passed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Timing {
+    /// The director, when the players can take it.
+    Paced,
+    /// Nobody: it comes at once.
+    Now,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -244,8 +368,9 @@ pub enum Order {
     Man(Name),
     /// One man goes to the radio at this point and calls for so long.
     CallHelp { at: Name, seconds: Seconds },
-    /// One man at a time goes to the target and works at it for so long without a break, which takes one of its lives.
-    Wreck { target: Name, seconds: Seconds },
+    /// Wreck the target. With `seconds`, one man at a time goes to it and works at it for so long without a break, which takes
+    /// one of its lives. Without, its men fire and throw at it, which wrecks a thing that fire hurts.
+    Wreck { target: Name, seconds: Option<Seconds> },
     /// Go to the thing, unless he has it, and take it up. With `to` he carries it there and puts it down for good, else he
     /// keeps it through the orders that follow.
     Carry {
@@ -254,6 +379,9 @@ pub enum Order {
         /// None: he comes to it by a way of his own.
         trail: Option<Trail>,
     },
+    /// Go at them to fight, by what is known of where they are. While nothing is known of any of them, `area` is attacked,
+    /// if the order names one.
+    AttackThem { target: Who, area: Option<Name> },
 }
 
 /// The way to a thing in the steps of the player who was at it first.
@@ -278,8 +406,18 @@ pub struct Led {
 
 impl Asks for Objective {
     fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
-        let Objective { order: _, goal } = self;
+        let Objective { order: _, goal, short, text, text_at, is_optional: _, is_ticked_at_win: _, count } = self;
         goal.asks(each);
+        for line in short.iter_mut().chain(text) {
+            line.asks(each);
+        }
+        for (point, line) in text_at {
+            each(NameKind::Point, point);
+            line.asks(each);
+        }
+        if let Some(tally) = count {
+            tally.counts.asks(each);
+        }
     }
 }
 
@@ -311,6 +449,13 @@ impl Asks for Chapter {
     }
 }
 
+impl Asks for Track {
+    fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
+        let Track { rules } = self;
+        rules.asks(each);
+    }
+}
+
 impl Asks for Goal {
     fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
         // A clock's name is asked for by nobody: it is there while it runs.
@@ -330,12 +475,16 @@ impl Asks for Rule {
             line: _,
             on,
             prompt,
+            needs,
+            motion,
             only_if,
             fires: _,
             steps,
         } = self;
         on.asks(each);
         prompt.asks(each);
+        all(NameKind::Thing, needs, each);
+        all(NameKind::Work, motion, each);
         only_if.asks(each);
         steps.asks(each);
     }
@@ -356,7 +505,10 @@ impl Asks for Happening {
         match self {
             Happening::Enter(area) => each(NameKind::Area, area),
             Happening::Use { spot, hold: _ } => spot.asks(each),
-            Happening::Seen(group) => each(NameKind::Group, group),
+            Happening::Seen(group) | Happening::Missing(group) | Happening::BodyFound(group) => {
+                each(NameKind::Group, group);
+            }
+            Happening::Tripped(trap) => each(NameKind::Trap, trap),
             Happening::Done(played) => played.asks(each),
             Happening::Arrived { who, at } => {
                 each(NameKind::Character, who);
@@ -366,11 +518,13 @@ impl Asks for Happening {
             Happening::Damaged(target) | Happening::Mended(target) | Happening::Destroyed(target) => {
                 each(NameKind::Target, target);
             }
+            Happening::Killed(who) => who.asks(each),
             Happening::Dropped(thing) => each(NameKind::Thing, thing),
             Happening::Taken { thing, by } | Happening::Delivered { thing, by } => {
                 each(NameKind::Thing, thing);
                 by.asks(each);
             }
+            Happening::Found(thing) => each(NameKind::Thing, thing),
         }
     }
 }
@@ -387,6 +541,9 @@ impl Step {
                 Step::walk(then, each);
                 Step::walk(otherwise, each);
             }
+            if let Step::Sequence(steps) = step {
+                Step::walk(steps, each);
+            }
         }
     }
 
@@ -401,6 +558,9 @@ impl Step {
                 Step::walk_mut(then, each);
                 Step::walk_mut(otherwise, each);
             }
+            if let Step::Sequence(steps) = step {
+                Step::walk_mut(steps, each);
+            }
         }
     }
 }
@@ -410,9 +570,16 @@ impl Asks for Step {
         match self {
             Step::Goto(stage) => each(NameKind::Stage, stage),
             Step::Set { fact, value: _ } | Step::Add { fact, by: _ } => each(NameKind::Fact, fact),
-            Step::Objective { objective, verb: _ } => each(NameKind::Objective, objective),
+            Step::Objective { objective, verb: _, why } => {
+                each(NameKind::Objective, objective);
+                if let Some(why) = why {
+                    why.asks(each);
+                }
+            }
             Step::CutRadio(site) => each(NameKind::Site, site),
             Step::Encounter(encounter) => each(NameKind::Encounter, encounter),
+            Step::Checkpoint { name: _, group } => each(NameKind::RespawnGroup, group),
+            Step::Track { track, to: _ } => each(NameKind::Track, track),
             Step::Fail(why) => why.asks(each),
             Step::Deed(deed) => deed.asks(each),
             Step::If {
@@ -424,7 +591,8 @@ impl Asks for Step {
                 then.asks(each);
                 otherwise.asks(each);
             }
-            Step::Win | Step::Timer { .. } | Step::Cancel(_) => {}
+            Step::Sequence(steps) => steps.asks(each),
+            Step::Win | Step::Timer { .. } | Step::Cancel(_) | Step::Wait(_) => {}
         }
     }
 }
@@ -433,9 +601,16 @@ impl Asks for Deed {
     fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
         match self {
             Deed::Hint(text) => text.asks(each),
-            Deed::Say { speaker, line } => {
+            Deed::Say {
+                speaker,
+                line,
+                gesture,
+            } => {
                 speaker.asks(each);
                 line.asks(each);
+                if let Some(gesture) = gesture {
+                    each(NameKind::Gesture, gesture);
+                }
             }
             Deed::Talk(talk) => each(NameKind::Talk, talk),
             Deed::Bring { who, at } => {
@@ -447,6 +622,8 @@ impl Asks for Deed {
                 order.asks(each);
             }
             Deed::Release(who) => who.asks(each),
+            Deed::Door { door, word: _ } => each(NameKind::Door, door),
+            Deed::Dismiss(group) => each(NameKind::Group, group),
             Deed::EndFight => {}
             Deed::Wave {
                 wave: _,
@@ -454,6 +631,8 @@ impl Asks for Deed {
                 from,
                 after: _,
                 entry_wait: _,
+                wait_at_most: _,
+                timing: _,
                 order,
                 count: _,
                 per_player: _,
@@ -475,6 +654,10 @@ impl Asks for Order {
                 seconds: _,
             } => each(NameKind::Point, point),
             Order::Hold(area) | Order::Attack(area) => each(NameKind::Area, area),
+            Order::AttackThem { target, area } => {
+                target.asks(each);
+                all(NameKind::Area, area, each);
+            }
             Order::Man(site) => each(NameKind::Site, site),
             Order::Wreck { target, seconds: _ } => each(NameKind::Target, target),
             Order::Follow { who, listens: _ } => who.asks(each),

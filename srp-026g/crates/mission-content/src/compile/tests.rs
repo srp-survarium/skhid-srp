@@ -1,5 +1,5 @@
 use mission::cast::People;
-use mission::story::{Deed, Step};
+use mission::story::{Deed, DoorWord, Event, Fires, Happening, Step};
 use mission::{FORM, KEPT_MISSION, Mission, Name, NameKind, Seconds, Text, TextHash, Unloadable};
 
 use crate::files::tests::{Game, files};
@@ -46,26 +46,32 @@ fn a_mission_that_breaks_a_rule_is_not_compiled() {
     assert_eq!(compiled(&texts), Err(vec![told.to_owned()]));
 }
 
+/// A match has 19 bodies for one player and 17 for three. The baker, the weaver and the men without a name have theirs from the start, and the villagers
+/// are on the players' side: nobody of the wave of four raiders comes in one of theirs.
+#[test]
+fn a_mission_in_which_somebody_never_gets_a_body_is_not_compiled() {
+    let with = |men: u32| {
+        let mut texts = full_texts();
+        let cast = texts.get_mut("first/cast.kdl").unwrap();
+        *cast = cast.replace("characters 2", &format!("characters {men}"));
+        compiled(&texts).map(drop)
+    };
+    assert_eq!(with(14), Ok(()), "three players leave 17 bodies: the wave has one for its four");
+    for (men, why) in [(17, "a man of 'raiders' in the wave"), (18, "a match has too few bodies for the men who are there from its start")] {
+        let Err(faults) = with(men) else { panic!("{men} are compiled") };
+        let [fault] = &faults[..] else { panic!("{faults:?}") };
+        assert!(fault.starts_with("first/mission.kdl:") && fault.contains(why), "{fault}");
+    }
+}
+
 #[test]
 fn a_file_of_a_kind_that_nothing_plays_yet_is_told_line_by_line() {
     for (path, lines, use_of_it, told) in [
         (
             "things",
-            "thing chest stash at=\"bridge\"\ndoor way at=bridge",
+            "thing winch levers at=\"bridge\"\ndoor way at=bridge",
             None,
             vec!["thing", "door"],
-        ),
-        (
-            "remarks",
-            "remark well baker entered {\n    line \"Hm.\"\n}",
-            None,
-            vec!["remark"],
-        ),
-        (
-            "tracks/jars",
-            "track jars {\n}",
-            Some("track jars on"),
-            vec!["track"],
         ),
         (
             "scenes/talk",
@@ -151,13 +157,16 @@ stage mill {
     on enter=bridge_end {
         win
     }
+    on tripped=gate {
+        hint \"Mind the grass.\"
+    }
 }
 ";
     // No trap lies where another one does or where somebody comes in, whatever is drawn.
     let new = "point well x=9 y=0 z=0\npoint pit x=12 y=0 z=0\n";
     let points = format!("{}{new}", map::tests::POINTS);
     let things = things::tests::THINGS.replace("gate at=\"bridge\"", "gate at=\"well\"");
-    let things = things.replace("at=\"room meeting\"", "at=\"room pit\"");
+    let things = things.replace("at=\"room meeting\"", "at=\"room pit\" told=\"weaver\"");
     let props = format!(
         "{}prop pack carried model=\"bottle\"\n",
         shared::tests::PROPS
@@ -168,7 +177,11 @@ stage mill {
     );
     let sites = map::tests::SITES.replace("site herd", "site lodge");
     let encounters = encounter::tests::ENCOUNTERS.replace("mill", "lodge");
-    let trials = trial::tests::TRIALS.replace("        answer stay\n", "");
+    // What this mission does not have: the answer, the searched stash and a restart that could be used.
+    let trials = trial::tests::TRIALS
+        .replace("        answer stay\n", "")
+        .replace("        search sack\n", "")
+        .replace("    expect holds=\"restarts-used() == 0\"\n", "");
     for (path, text) in [
         ("shared/factions.kdl", shared::tests::FACTIONS),
         ("shared/props.kdl", &props),
@@ -193,11 +206,46 @@ stage mill {
         ("first/talks/buy.kdl", &talk),
         ("first/encounters/defence.kdl", &encounters),
         ("first/tests/run.kdl", &trials),
+        ("first/remarks.kdl", REMARKS),
         ("first/text/de.tsv", translations::tests::TABLE),
     ] {
         texts.insert(path.to_owned(), text.to_owned());
     }
     texts
+}
+
+#[test]
+fn a_rule_can_wait_for_a_group_to_miss_a_mate_or_find_one_dead() {
+    let mut texts = texts();
+    let stage = texts.get_mut("first/stages/crossing.kdl").unwrap();
+    let rules = "on missing=villagers {\n        set bell_rung 1\n    }\n    on body-found=villagers {\n        set bell_rung 1\n    }\n    on entered {";
+    *stage = stage.replace("on entered {", rules);
+    let mission = compiled(&texts).unwrap();
+    let stage = &mission.stages[&Name::new("crossing").unwrap()];
+    let villagers = Name::new("villagers").unwrap();
+    let on: Vec<_> = stage.rules.iter().map(|rule| rule.on.clone()).collect();
+    for heard in [Happening::Missing(villagers.clone()), Happening::BodyFound(villagers)] {
+        assert!(on.contains(&Event::Happening(heard)), "{on:?}");
+    }
+}
+
+const REMARKS: &str = "format 1
+remark well baker enter=bridge_end again=30 calm=#true {
+    line \"Hm.\"
+    line \"Well.\"
+}
+";
+
+#[test]
+fn a_remark_is_compiled_with_its_event_and_its_lines() {
+    let mission = compiled(&full_texts()).unwrap();
+    let (name, remark) = mission.remarks.first_key_value().expect("the remark");
+    assert_eq!(name.as_str(), "well");
+    assert_eq!(remark.speaker.as_str(), "baker");
+    assert_eq!(remark.fires, Fires::Again(Seconds(30.0)));
+    assert!(remark.calm);
+    let lines: Vec<_> = remark.lines.iter().map(Text::written).collect();
+    assert_eq!(lines, ["Hm.", "Well."]);
 }
 
 #[test]
@@ -419,4 +467,51 @@ fn a_chapter_is_compiled_with_what_its_stages_share() {
     let of_stage = |stage: &str| mission.stages[&name(stage)].chapter.clone();
     assert_eq!([of_stage("crossing"), of_stage("barn")], [None, Some(name("mill"))]);
     assert_eq!(Mission::load(&mission.save()), Ok(mission));
+}
+
+/// The full mission with a door before the bridge, these lines of leaves on its map and these lines more among its
+/// things.
+fn with_doors(leaves: &str, things: &str) -> Texts {
+    let mut texts = full_texts();
+    let points = texts.get_mut("maps/meadow/points.kdl").unwrap();
+    points.push_str(leaves);
+    let held = texts.get_mut("first/things.kdl").unwrap();
+    held.push_str(&format!("door hut at=bridge\n{things}"));
+    let mill = texts.get_mut("first/stages/mill.kdl").unwrap();
+    *mill = mill.replace("        encounter defence\n", "        encounter defence\n        open hut\n        shut hut\n        lock hut\n        unlock hut\n");
+    texts
+}
+
+const LEAF: &str = "leaf x=5 y=0 z=2 shut=90 open=0 width=1 height=2\n";
+
+#[test]
+fn a_door_its_leaf_and_its_words_are_compiled() {
+    let mission = compiled(&with_doors(LEAF, "")).unwrap_or_else(|faults| panic!("{faults:?}"));
+    let door = &mission.doors[&Name::new("hut").unwrap()];
+    assert_eq!((door.starts_open, door.leaf(&mission.map)), (false, Some(0)));
+    let mill = &mission.stages[&Name::new("mill").unwrap()];
+    let words: Vec<DoorWord> = mill.rules[0]
+        .steps
+        .iter()
+        .filter_map(|step| match step {
+            Step::Deed(Deed::Door { word, .. }) => Some(*word),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(words, [DoorWord::Open, DoorWord::Shut, DoorWord::Lock, DoorWord::Unlock]);
+}
+
+#[test]
+fn a_door_has_a_leaf_of_its_own_with_no_carried_thing_where_it_stands() {
+    let told = |leaves: &str, things: &str| {
+        let Err(faults) = compiled(&with_doors(leaves, things)) else { panic!("it is compiled") };
+        assert!(faults.iter().all(|fault| fault.starts_with("first/things.kdl:")), "{faults:?}");
+        faults.join("\n")
+    };
+    let far = "leaf x=50 y=0 z=2 shut=90 open=0 width=1 height=2\n";
+    assert!(told(far, "").contains("the door 'hut' has no leaf"));
+    assert!(told(LEAF, "door shed at=bridge\n").contains("is the door"));
+    // The shut leaf goes east from its hinge, right past the point of the bridge.
+    let across = "leaf x=4.5 y=0 z=0.5 shut=90 open=0 width=1 height=2\n";
+    assert!(told(across, "thing sack carried at=bridge\n").contains("'sack' can lie at 'bridge'"));
 }

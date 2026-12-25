@@ -11,8 +11,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::{fmt, fs, io};
 
+use mission::bodies::NoBody;
 use mission::{ForMatch, Humans, Mission, Name, Unloadable};
-use srp_validate::MAX_PLAYERS;
 use survarium::v026g::maps::{self, MapId};
 
 use super::bots;
@@ -53,10 +53,12 @@ pub enum Refused {
         mission: Name,
         why: Unfit,
     },
+    /// A respawn group of its map has no point: whoever begins there would have nowhere to stand.
+    EmptyGroup { mission: Name, group: Name },
     /// It asks for something that no match of this server has.
     Unmet { mission: Name, what: Unmet },
-    /// It has more people than a match has bodies beside its players.
-    Crowded { mission: Name, seats: Seats },
+    /// In its match of so many players at this level one of its people can never have a body.
+    NoBody { mission: Name, level: Name, players: u8, why: Box<NoBody> },
     /// At this level it has nobody. The games are told what happens on the lines of its people alone, so nobody could be told
     /// how it ends.
     Nobody { mission: Name, level: Name },
@@ -81,16 +83,6 @@ pub enum Refused {
         map: MapId,
         missions: [Name; 2],
     },
-}
-
-/// The people of a match that has too few bodies for them.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Seats {
-    level: Name,
-    players: u8,
-    people: usize,
-    /// So many of the people come in waves.
-    in_waves: usize,
 }
 
 impl Folder {
@@ -217,26 +209,22 @@ impl Missions {
 /// Whether a match can have this mission: bodies for its people, the numbers of its levels and its profiles, and its tables.
 fn check(mission: &Mission) -> Result<(), Refused> {
     let name = || mission.head.name.clone();
+    if let Some((group, _)) = mission.map.respawn_groups.iter().find(|(_, points)| points.is_empty()) {
+        return Err(Refused::EmptyGroup { mission: name(), group: group.clone() });
+    }
     for (level, players, of_match) in matches_of(mission) {
-        let men = of_match.cast.men();
-        if men.is_empty() {
+        if of_match.cast.men().is_empty() {
             return Err(Refused::Nobody {
                 mission: name(),
                 level: level.clone(),
             });
         }
-        let seats = Seats {
+        of_match.wardrobe().map_err(|why| Refused::NoBody {
+            mission: name(),
             level: level.clone(),
             players,
-            people: men.len(),
-            in_waves: men.iter().filter(|man| man.wave.is_some()).count(),
-        };
-        if seats.people > seats.bodies() {
-            return Err(Refused::Crowded {
-                mission: name(),
-                seats,
-            });
-        }
+            why: Box::new(why),
+        })?;
     }
     for level in &mission.head.difficulties {
         let times = &mission.shared.difficulties[level];
@@ -263,7 +251,7 @@ fn check(mission: &Mission) -> Result<(), Refused> {
 }
 
 /// Every match that the mission offers, with its level and the number of its players.
-pub(super) fn matches_of(mission: &Mission) -> impl Iterator<Item = (&Name, u8, ForMatch)> {
+fn matches_of(mission: &Mission) -> impl Iterator<Item = (&Name, u8, ForMatch)> {
     let Humans { least, most } = mission.head.humans;
     let players = (least..=most).map(|players| u8::try_from(players).unwrap_or(u8::MAX));
     let levels = mission.head.difficulties.iter();
@@ -272,12 +260,6 @@ pub(super) fn matches_of(mission: &Mission) -> impl Iterator<Item = (&Name, u8, 
         let of_match = mission.clone().for_match(level, players);
         (level, players, of_match.expect("a level that the mission offers"))
     })
-}
-
-impl Seats {
-    fn bodies(&self) -> usize {
-        MAX_PLAYERS.saturating_sub(self.players.into())
-    }
 }
 
 impl std::error::Error for Refused {}
@@ -294,19 +276,16 @@ impl fmt::Display for Refused {
                 "the mission '{mission}' is made for the map project '{project}', and no map of the missions has it"
             ),
             Refused::Unfit { mission, why } => write!(f, "the mission '{mission}': {why}"),
+            Refused::EmptyGroup { mission, group } => {
+                write!(f, "the mission '{mission}': the respawn group '{group}' of its map has no point")
+            }
             Refused::Unmet { mission, what } => write!(f, "the mission '{mission}': {what}"),
             Refused::Nobody { mission, level } => {
                 write!(f, "the mission '{mission}' has nobody at the level '{level}'")
             }
-            Refused::Crowded { mission, seats } => write!(
-                f,
-                "the mission '{mission}' has {} people with {} players at the level '{}', {} of them in its waves, and such a match has {} bodies for them",
-                seats.people,
-                seats.players,
-                seats.level,
-                seats.in_waves,
-                seats.bodies()
-            ),
+            Refused::NoBody { mission, level, players, why } => {
+                write!(f, "the mission '{mission}' at its level '{level}' with {players} players: {why}")
+            }
             Refused::Level {
                 mission,
                 level,
@@ -333,15 +312,34 @@ impl fmt::Display for Refused {
 #[cfg(test)]
 mod tests {
     use mission::cast::People;
+    use mission::story::Step;
     use mission::{Humans, Seconds};
     use survarium::v026g::maps::MapMode;
 
     use super::*;
 
     fn mission(name: &str, project: &str) -> Mission {
-        let mut mission = mission::kept_mission();
+        let mut mission = kept_as_offered();
         mission.head.name = Name::new(name).expect("a name");
         mission.map.project = project.to_owned();
+        mission
+    }
+
+    /// The kept mission has everything that a mission can have: here without what no server plays yet, so that it is offered.
+    fn kept_as_offered() -> Mission {
+        let mut mission = mission::kept_mission();
+        let people = mission.cast.groups.values_mut().flat_map(|group| &mut group.people);
+        for person in people {
+            if let People::Character(character) = person {
+                character.needed = None;
+            }
+        }
+        // Nor do the players' friends fight by a plan yet.
+        mission.encounters.clear();
+        let rules = mission.stages.values_mut().flat_map(|stage| &mut stage.rules);
+        for rule in rules {
+            rule.steps.retain(|step| !matches!(step, Step::Encounter(_)));
+        }
         mission
     }
 
@@ -403,6 +401,16 @@ mod tests {
     }
 
     #[test]
+    fn a_mission_with_a_respawn_group_that_has_no_point_is_refused() {
+        let [here, _] = two_maps();
+        let mut yard = mission("yard", here.project);
+        let start = yard.head.start.clone();
+        yard.map.respawn_groups.get_mut(&start).expect("the start's group").clear();
+        let told = format!("the mission 'yard': the respawn group '{start}' of its map has no point");
+        assert_eq!(refused(vec![yard]), told);
+    }
+
+    #[test]
     fn a_mission_with_a_level_that_no_man_can_go_by_is_refused() {
         let [here, _] = two_maps();
         let mut yard = mission("yard", here.project);
@@ -441,9 +449,10 @@ mod tests {
         assert_eq!(refused(vec![yard]), format!("the mission 'yard' has nobody at the level '{level}'"));
     }
 
-    /// The kept mission has a wave of four and four other people, two of them without a name. It is asked for one player here.
+    /// The kept mission has a wave of four and four other people, two of them without a name. A match of one player has 19 bodies: a
+    /// man of the wave can come after another one, and who is there from the start cannot.
     #[test]
-    fn a_mission_with_a_man_too_many_is_refused_with_both_numbers() {
+    fn a_mission_with_a_man_who_can_never_have_a_body_is_refused() {
         let [here, _] = two_maps();
         let with_unnamed = |unnamed: i64| {
             let mut mission = mission("yard", here.project);
@@ -456,14 +465,12 @@ mod tests {
             }
             mission
         };
-        assert!(on(vec![with_unnamed(13)], two_maps().into_iter()).is_ok());
-        let crowded = refused(vec![with_unnamed(14)]);
-        assert!(
-            crowded.contains("'yard' has 20 people with 1 players")
-                && crowded.contains("4 of them in its waves")
-                && crowded.contains("has 19 bodies"),
-            "{crowded}"
-        );
+        assert!(on(vec![with_unnamed(14)], two_maps().into_iter()).is_ok());
+        let crowded = with_unnamed(18);
+        let level = crowded.head.difficulties[0].clone();
+        let told = refused(vec![crowded]);
+        assert!(told.starts_with(&format!("the mission 'yard' at its level '{level}' with 1 players: ")), "{told}");
+        assert!(told.contains("there from its start"), "{told}");
     }
 
     /// A folder of its own for one test, with these files.
@@ -491,6 +498,13 @@ mod tests {
         let mut empty = mission("barn", project);
         empty.cast.groups.values_mut().for_each(|group| group.people.clear());
         empty.stages.values_mut().for_each(|stage| stage.rules.clear());
+        // Nor anything else that asks for one of them by name: the file would not load.
+        empty.talks.clear();
+        empty.encounters.clear();
+        empty.trials.clear();
+        empty.traps.clear();
+        empty.carried.clear();
+        empty.remarks.clear();
         let level = empty.head.difficulties[0].clone();
         let files = [("a-empty.json", empty.save()), ("b-broken.json", "{".to_owned()), ("c-good.json", good), ("notes.txt", "no mission".to_owned())];
         let files = files.iter().map(|(name, text)| (*name, text.as_str())).collect::<Vec<_>>();

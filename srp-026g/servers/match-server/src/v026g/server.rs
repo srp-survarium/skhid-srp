@@ -22,7 +22,7 @@ use super::bots::tuning::LiveTuning;
 use super::game::Game;
 use super::record::{Desk, Recorder};
 use super::registry::{
-    Formed, IdleRemoved, MatchEnd, MatchRegistry, MatchResult, PlayerResult, ResultsSink,
+    Formed, IdleRemoved, MatchEnd, MatchRegistry, MatchResult, PlayerResult, PutOut, ResultsSink,
 };
 
 // Compile-time check: `Game` must stay `Send` so concurrent bot matches can run
@@ -85,12 +85,12 @@ struct Stray {
 /// place (the owner's of 2026-10-19), and the result counts its latest
 /// place only.
 ///
-/// The place a match against bots holds for its player who timed out
-/// (`game/rejoin_window.rs`) is told to the registry here too, when it
-/// changed: the lobby's log says so when it sends that player back.
+/// The places a match against bots holds for its players who timed out
+/// (`game/rejoin_window.rs`) are told to the registry here too, when they
+/// changed: the lobby sends those players back.
 fn release_quits(game: &mut Game, registry: &MatchRegistry, store: &SessionStore) {
-    if let Some(hold) = game.take_rejoin_hold_change() {
-        registry.set_rejoin_hold(game.id, hold);
+    if let Some(holds) = game.take_rejoin_holds_change() {
+        registry.set_rejoin_holds(game.id, holds);
     }
     for (session_id, account_id) in game.take_quits() {
         registry.release(session_id);
@@ -429,6 +429,7 @@ enum BotCmd {
 enum BotOut {
     Datagrams(Vec<(Peer, Vec<u8>)>),
     IdleRemoved(IdleRemoved),
+    PutOut(PutOut),
     MatchEnded(MatchResult),
     MatchOver {
         worker_idx: usize,
@@ -713,6 +714,9 @@ fn run_bot_worker(ctx: BotWorkerCtx, rx: mpsc::Receiver<BotCmd>) {
             for removed in game.take_idle_removed() {
                 let _ = ctx.out_tx.send(BotOut::IdleRemoved(removed));
             }
+            for removed in game.take_put_out() {
+                let _ = ctx.out_tx.send(BotOut::PutOut(removed));
+            }
             for (place, account_id) in game.take_rejected_joins() {
                 if ctx.registry.release_place(game.id, place) {
                     ctx.store.matchmaking().join_failed(account_id);
@@ -901,6 +905,9 @@ fn finish_game_poll(
     release_quits(game, registry, store);
     for removed in game.take_idle_removed() {
         results_sink.idle_removed(removed);
+    }
+    for removed in game.take_put_out() {
+        results_sink.put_out(removed);
     }
     for (place, account_id) in game.take_rejected_joins() {
         if registry.release_place(game.id, place) {
@@ -1371,6 +1378,7 @@ impl Server {
             match msg {
                 BotOut::Datagrams(out) => datagrams.extend(out),
                 BotOut::IdleRemoved(removed) => self.results.idle_removed(removed),
+                BotOut::PutOut(removed) => self.results.put_out(removed),
                 BotOut::MatchEnded(result) => results.push(result),
                 BotOut::MatchOver {
                     worker_idx,
@@ -1485,6 +1493,8 @@ impl Server {
                     trusted_snapshot_ms: None,
                     trusted_by: 0,
                     kind: formed.kind,
+                    story_bonus: 0,
+                    stashes_found: 0,
                     players: formed
                         .places
                         .iter()
@@ -1509,6 +1519,7 @@ impl Server {
                             kit_changes: 0,
                             round_starts: 0,
                             supplies: None,
+                            mission_page: None,
                             weapons: Vec::new(),
                             held: None,
                             climb: None,

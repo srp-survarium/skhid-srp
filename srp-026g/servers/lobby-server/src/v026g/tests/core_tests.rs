@@ -2393,6 +2393,7 @@ impl World {
                     held: None,
                     climb: None,
                     against_humans: None,
+                    mission_page: None,
                 }
             })
             .collect();
@@ -2412,6 +2413,8 @@ impl World {
             trusted_by: 2,
             players,
             paid_as: setup.kind.paid_as().expect("a match the lobby makes is paid"),
+            story_bonus: 0,
+            stashes_found: 0,
         };
         let terms = Terms::at(session::v026g::quests::now());
         let report = self
@@ -2470,6 +2473,7 @@ impl World {
                 held: None,
                 climb: None,
                 against_humans: None,
+                mission_page: None,
             })
             .collect();
         let result = MatchResult {
@@ -2488,6 +2492,8 @@ impl World {
             trusted_by: 0,
             players,
             paid_as: setup.kind.paid_as().expect("a match the lobby makes is paid"),
+            story_bonus: 0,
+            stashes_found: 0,
         };
         let terms = Terms::at(session::v026g::quests::now());
         let report = self

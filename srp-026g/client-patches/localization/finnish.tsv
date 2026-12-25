@@ -4445,8 +4445,12 @@ st_srp_hud_down_give_up_key	{COMMIT_SUICIDE}
 st_srp_hud_down_help_stops	Jos apu loppuu, kuolet.
 st_srp_hud_down_helping	%1$s auttaa sinua
 st_srp_hud_enemy_alarm	teki hälytyksen!
+st_srp_hud_enemy_attacking	hyökkää!
+st_srp_hud_enemy_calling_help	kutsuu apua!
 st_srp_hud_enemy_calmed	rauhoittui
+st_srp_hud_enemy_falling_back	vetäytyy
 st_srp_hud_enemy_grenade	heitti kranaatin!
+st_srp_hud_enemy_holding	kaivautuu asemiin
 st_srp_hud_enemy_noticed	huomasi jotain
 st_srp_hud_enemy_searching	etsii sinua
 st_srp_hud_faction_wars_attack	Hyökkäys
@@ -4481,10 +4485,24 @@ st_srp_hud_language	fi
 st_srp_hud_mate_down	ei pääse ylös!
 st_srp_hud_mates_down	%1$s ja %2$s eivät pääse ylös!
 st_srp_hud_metres	m
+st_srp_hud_mission_found	Löytyi: %1$s
+st_srp_hud_mission_search_papers	Tutki paperit
 st_srp_hud_mute_hide	Piilota chat
 st_srp_hud_mute_mask	Näytä chat muodossa <muted>
 st_srp_hud_mute_not_sent	Ei lähetetty
 st_srp_hud_muted	Chat mykistetty
+st_srp_hud_note	Muistiinpano
+st_srp_hud_note_close	sulje
+st_srp_hud_note_found	Muistiinpano löytyi
+st_srp_hud_note_have	Teillä on
+st_srp_hud_note_hold_tab	Lue pitämällä Tab painettuna
+st_srp_hud_note_page	Sivu
+st_srp_hud_note_task	Tehtävä
+st_srp_hud_own_fire_mate	%1$s kaatui pelaajan %2$s tulitukseen.
+st_srp_hud_own_fire_out	%2$s putoaa tehtävästä ammuttuaan toisen kerran omia.
+st_srp_hud_own_fire_you	Tulituksesi tappoi: %1$s. Ensimmäinen kerta lasketaan vahingoksi. Jos teet sen uudelleen tahallasi, putoat tehtävästä ilman palkkiota.
+st_srp_hud_own_thing_mate	Pelaajan %2$s tulitus tuhosi: %1$s.
+st_srp_hud_own_thing_you	Tulituksesi tuhosi: %1$s. Ensimmäinen kerta lasketaan vahingoksi. Jos teet sen uudelleen tahallasi, putoat tehtävästä ilman palkkiota.
 st_srp_hud_perf_cpu	CPU: renderöinti %1$s%, peli %2$s%
 st_srp_hud_perf_frame	%1$s FPS, %2$s ms, huonoin kuva %3$s ms
 st_srp_hud_perf_gpu	Odotus: GPU %1$s%, Present %2$s%
@@ -4503,7 +4521,12 @@ st_srp_hud_perf_worst	Huonoin %3$s s aikana: %1$s FPS, kuva %2$s ms
 st_srp_hud_radio	Radio
 st_srp_hud_renaissance_faction	Uudestisyntymän armeija
 st_srp_hud_scavengers_faction	Haaskaajat
+st_srp_hud_scene_skip	Ohita: pidä %1$s
+st_srp_hud_scene_skip_vote	Ohitus: %1$s/%2$s.  Pidä %3$s
+st_srp_hud_scene_skipped	Ohitus: %1$s/%2$s
 st_srp_hud_seconds	s
+st_srp_hud_stash_found	Kätkö löydetty: %1$s/%2$s
+st_srp_hud_stash_search	Tutki kätkö
 st_srp_hud_talk_choose	valitse
 st_srp_hud_talk_move	rivi
 st_srp_hud_talk_next	jatka
@@ -4540,6 +4563,15 @@ st_srp_hud_voice_muted	Ääni mykistetty
 st_srp_hud_voice_not_muted	Puhechat ei käytettävissä
 st_srp_hud_voice_unmute	Poista äänen mykistys
 st_srp_hud_voice_unmuted	Äänen mykistys poistettu
+st_srp_hud_vote_awaited	Ryhmäsi odottaa sinua
+st_srp_hud_vote_decides	%1$s päättää.
+st_srp_hud_vote_decides_you	Sinä päätät.
+st_srp_hud_vote_majority	Enemmistö voittaa. Tasatilanteessa %1$s päättää.
+st_srp_hud_vote_majority_you	Enemmistö voittaa. Tasatilanteessa sinä päätät.
+st_srp_hud_vote_may	%1$s voi äänestää, vaikka %2$s puuttuu.
+st_srp_hud_vote_may_you	Voit äänestää, vaikka %1$s puuttuu.
+st_srp_hud_vote_waiting	Odotetaan muita: paikalla %1$s/%2$s.
+st_srp_hud_vote_without	Äänestä ilman: %1$s
 st_srp_inv_ammo_range	Kantama
 st_srp_inv_bullet_speed	Luodin nopeus
 st_srp_inv_defuse_time	Purkuaika

@@ -4,7 +4,7 @@
 use mapdata::Vec3;
 
 use crate::v026g::drive::key;
-use super::{ArtefactOnMap, HuntShown, LoneShown, MatchTime, Place, PlayNow, PutRule, QuietShot, Recent, RoundClock, RoundShown, Sounds};
+use super::{ArtefactOnMap, HuntShown, LoneShown, MatchTime, Place, PlayNow, PutRule, QuietShot, Recent, RoundClock, RoundShown, Sounds, SparedThing, ThingStrike};
 use super::super::body::Carried;
 use super::super::live_grenades::LiveGrenade;
 use super::super::geom::view_dir;
@@ -459,6 +459,13 @@ impl Standing {
     }
 }
 
+/// A body that lies fallen: out of the fight, and still in the way of its foes.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Lying {
+    pub(crate) side: Side,
+    pub(crate) at: Vec3,
+}
+
 /// The match at one moment.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct MatchView {
@@ -471,6 +478,7 @@ pub(crate) struct MatchView {
     /// Who fights whom.
     pub(crate) relations: Relations,
     pub(crate) places: Vec<PlaceView>,
+    pub(crate) lying: Vec<Lying>,
     pub(crate) batteries: Vec<BatteryState>,
     /// By battery number: the HUD masks that came with the batteries
     /// (`WorldFacts::marks`); empty when that world gave none.
@@ -480,6 +488,8 @@ pub(crate) struct MatchView {
     pub(crate) sounds: Sounds,
     /// The shots of silenced guns in the same time.
     pub(crate) quiet_shots: Recent<QuietShot>,
+    pub(crate) spared_things: Vec<SparedThing>,
+    pub(crate) thing_strikes: Recent<ThingStrike>,
     /// The deaths of the last half minute.
     pub(crate) deaths: Vec<Death>,
     /// The time of the newest world.
@@ -573,6 +583,16 @@ impl MatchView {
         self.places
             .iter()
             .filter(move |p| p.present && p.alive && !self.is_foe(side, p))
+    }
+
+    /// The things that `side`'s shots and grenades must miss: its own and its allies'.
+    pub(crate) fn things_spared_by(&self, side: Side) -> impl Iterator<Item = &SparedThing> {
+        self.spared_things.iter().filter(move |thing| self.relations.are_allies(side, thing.of))
+    }
+
+    /// Where the foes of `side` lie fallen.
+    pub(crate) fn lying_foes(&self, side: Side) -> impl Iterator<Item = Vec3> + '_ {
+        self.lying.iter().filter(move |body| self.relations.foes(side, body.side)).map(|body| body.at)
     }
 
     /// The living of `scope`: each knows where the others are and what they do, so a play may count on them. Not everybody a shot must

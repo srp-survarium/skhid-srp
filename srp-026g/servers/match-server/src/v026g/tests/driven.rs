@@ -210,7 +210,7 @@ fn vs_bots_timed_out(settings: Settings) -> Bench {
 fn a_match_against_bots_holds_the_place_of_its_player_who_timed_out_until_it_is_back() {
     let mut bench = vs_bots_timed_out(Settings::default());
     assert!(bench.game().holds_place_for_rejoin());
-    let hold = bench.registry.rejoin_hold(bench.match_id).expect("the registry has the hold");
+    let hold = bench.registry.rejoin_hold(bench.match_id, 0).expect("the registry has the hold");
     assert_eq!(hold.place, 0);
     assert!(bench.registry.seat(session_of(0)).is_some(), "its seat stays");
 
@@ -224,7 +224,7 @@ fn a_match_against_bots_holds_the_place_of_its_player_who_timed_out_until_it_is_
     bench.restart(0);
     bench.join(0);
     assert!(!bench.game().holds_place_for_rejoin());
-    assert_eq!(bench.registry.rejoin_hold(bench.match_id), None);
+    assert_eq!(bench.registry.rejoin_hold(bench.match_id, 0), None);
     // Its player is in the world it started from: no entry of its own.
     assert!(bench.clients[0].entered().iter().all(|&place| place != 0));
     // It plays on: the bots' inputs reach it, and the match runs.
@@ -309,7 +309,7 @@ fn a_match_against_bots_ends_its_hold_when_another_player_comes_back() {
     bench.restart(0);
     bench.join(0);
     assert!(!bench.game().holds_place_for_rejoin());
-    assert_eq!(bench.registry.rejoin_hold(bench.match_id), None);
+    assert_eq!(bench.registry.rejoin_hold(bench.match_id, 0), None);
     let left = |bench: &Bench| {
         bench.clients[0].got(|message| match message {
             ServerMessage::PlayerLeft { tick, player: 1 } => Some(*tick),
@@ -340,7 +340,7 @@ fn a_match_against_bots_its_player_leaves_by_its_own_word_holds_no_place() {
     bench.run_long(10_000);
     bench.clients[0].leave();
     assert!(bench.until(2_000, |bench| bench.results.try_recv().is_ok()));
-    assert_eq!(bench.registry.rejoin_hold(bench.match_id), None);
+    assert_eq!(bench.registry.rejoin_hold(bench.match_id, 0), None);
     assert_eq!(bench.registry.seat(session_of(0)), None);
     assert!(bench.until(10_000, |bench| bench.registry.match_count() == 0));
 }
@@ -514,6 +514,22 @@ pub(super) fn walled_map_of(map: MapId) -> std::sync::Arc<crate::v026g::bots::ma
         primitives: 0,
     };
     built(walking_map_file_of(map, vec![wall]))
+}
+
+/// [`walking_map_of`] with a floor 3 m over the ground in the middle, 10 m wide, and a ramp up to it from the south.
+pub(super) fn map_with_a_storey_of(map: MapId) -> std::sync::Arc<crate::v026g::bots::maps::Maps> {
+    use mapdata::{Library, Vec3, WalkerBehaviour, library::Face};
+
+    let across = |y, z| [Vec3::new(-5.0, y, z), Vec3::new(5.0, y, z)];
+    let storey = Library {
+        name: "storey".into(),
+        vertices: [across(0.0, -15.0), across(3.0, -5.0), across(3.0, 5.0)].concat(),
+        faces: [[0, 2, 1], [1, 2, 3], [2, 4, 3], [3, 4, 5], [0, 1, 2], [1, 3, 2], [2, 3, 4], [3, 5, 4]]
+            .map(|face| Face::unknown(face, WalkerBehaviour::Walk))
+            .into(),
+        primitives: 0,
+    };
+    built(walking_map_file_of(map, vec![storey]))
 }
 
 fn built(

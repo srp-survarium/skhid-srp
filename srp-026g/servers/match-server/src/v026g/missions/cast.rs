@@ -183,17 +183,30 @@ fn at_posts<'a>(mission: &'a Mission, posts: &Posts, men: &[&Numbered]) -> Vec<B
     begins.collect()
 }
 
-/// One behind the other, past those who have a start of their own.
+/// A pair stands at the first stop together. Whoever else walks with them comes one behind the other, past those who have a
+/// start of their own.
 fn in_line<'a>(map: &'a Map, patrol: &Patrol, men: &[&Numbered]) -> Vec<Begins<'a>> {
     let Some(stop) = first_stop(map, drawn_route(&patrol.routes)) else {
         return vec![Begins::Out(Out::NoPlace); men.len()];
     };
-    let gap = gap(patrol);
-    let begins = walkers(patrol, men, |_| true).into_iter().map(|walker| match walker.and_then(|walker| walker.behind) {
-        Some(man) => Begins::Behind { man, stop, gap },
-        None => Begins::At(stop),
+    let (gap, together) = (gap(patrol), side_by_side(patrol));
+    let mut walking = 0;
+    let begins = walkers(patrol, men, |_| true).into_iter().map(|walker| {
+        walking += usize::from(walker.is_some());
+        match walker.and_then(|walker| walker.behind).filter(|_| walking > together) {
+            Some(man) => Begins::Behind { man, stop, gap },
+            None => Begins::At(stop),
+        }
     });
     begins.collect()
+}
+
+/// How many of the patrol's men stand at its first stop when the mission begins.
+fn side_by_side(patrol: &Patrol) -> usize {
+    match patrol.formation {
+        Some(Formation::PairSide | Formation::PairLead) => 2,
+        Some(Formation::Single) | None => 1,
+    }
 }
 
 /// A man who walks with his patrol.
@@ -276,7 +289,7 @@ pub(super) mod tests {
     use mission::cast::People;
     use mission::kept_mission;
 
-    use super::super::meadow::drawn;
+    use mission_run::meadow::drawn;
     use super::*;
 
     fn name(word: &str) -> Name {
@@ -331,7 +344,7 @@ pub(super) mod tests {
     }
 
     /// The baker waits for the story and the weaver stands on the log, as their own lines say; the two others walk their
-    /// group's route, one behind the other.
+    /// group's route as a pair, and stand at its first stop together. In single file the second comes behind the first.
     #[test]
     fn a_man_begins_where_his_own_line_says_and_else_where_his_group_lives() {
         let mut mission = kept_mission();
@@ -345,6 +358,12 @@ pub(super) mod tests {
             has_body: true,
         });
         let begin = |mission: &Mission| begin(mission, "villagers");
+        assert_eq!(begin(&mission), ["Awaited", "bridge", "bridge", "log"]);
+        let villagers = mission.cast.groups.get_mut(&name("villagers"));
+        let Some(Routine::Patrol(patrol)) = &mut villagers.expect("villagers").life else {
+            panic!("the villagers walk a patrol");
+        };
+        patrol.formation = Some(Formation::Single);
         assert_eq!(
             begin(&mission),
             ["Awaited", "bridge", "bridge, 4.5 m behind 1", "log"]
@@ -488,7 +507,7 @@ pub(super) mod tests {
         route.way.insert(0, Leg::Fork(fork.into()));
         assert_eq!(
             begin(&mission, "villagers")[1..3],
-            ["log", "log, 4.5 m behind 1"]
+            ["log", "log"]
         );
     }
 }

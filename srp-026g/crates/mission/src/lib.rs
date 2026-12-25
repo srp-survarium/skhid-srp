@@ -4,6 +4,7 @@
 //!
 //! A thing is named by its [`Name`], and whatever names it finds it in the table of its kind.
 
+pub mod bodies;
 pub mod cast;
 pub mod condition;
 mod drawn;
@@ -21,6 +22,7 @@ mod name;
 mod names;
 mod saved;
 pub mod shared;
+pub mod remark;
 pub mod story;
 mod subject;
 pub mod talk;
@@ -47,7 +49,7 @@ pub use saved::{FORM, Unloadable};
 pub use shared::Shared;
 pub use subject::{Arrival, Company, DeadEnd, Member, Played, Speaker, Spot, Whereabouts, Who};
 pub use text::Text;
-pub use units::{Degrees, MOST_DIGITS, Metres, Seconds, Span};
+pub use units::{Degrees, MOST_DIGITS, Metres, Percent, Seconds, Span};
 
 use std::collections::BTreeMap;
 
@@ -64,11 +66,16 @@ pub struct Mission {
     pub traps: BTreeMap<Name, things::Trap>,
     pub targets: BTreeMap<Name, things::Target>,
     pub carried: BTreeMap<Name, things::Carried>,
+    /// The stashes, documents and keys.
+    pub finds: BTreeMap<Name, things::Find>,
+    pub doors: BTreeMap<Name, things::Door>,
     pub objectives: BTreeMap<Name, story::Objective>,
     pub stages: BTreeMap<Name, story::Stage>,
     /// By the folder of their stages.
     pub chapters: BTreeMap<Name, story::Chapter>,
+    pub tracks: BTreeMap<Name, story::Track>,
     pub talks: BTreeMap<Name, talk::Talk>,
+    pub remarks: BTreeMap<Name, remark::Remark>,
     pub encounters: BTreeMap<Name, encounter::Encounter>,
     pub trials: BTreeMap<Name, trial::Trial>,
     /// Lines that players read, in each language by the English line, letter for letter as it stands in the other

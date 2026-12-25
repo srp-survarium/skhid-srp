@@ -18,7 +18,9 @@ handler = "on_hands_placed"
 [[hook]]
 site = "calm_hold.hand_word"
 handler = "on_hand_word"
+order = 1
 
 [[hook]]
 site = "calm_hold.fingers_word"
 handler = "on_fingers_word"
+order = 1

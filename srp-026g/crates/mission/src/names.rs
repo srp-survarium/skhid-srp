@@ -222,10 +222,14 @@ impl Mission {
             traps,
             targets,
             carried,
+            finds,
+            doors,
             objectives,
             stages,
             chapters,
+            tracks,
             talks,
+            remarks: _,
             encounters,
             trials: _,
             translations: _,
@@ -264,6 +268,7 @@ impl Mission {
                 NameKind::Option,
                 options.map(|option| &option.name).collect(),
             ),
+            (NameKind::Door, keys(doors)),
             (NameKind::Pastime, keys(&shared.pastimes)),
             (NameKind::Point, keys(&map.points)),
             (NameKind::Pose, keys(&motions.poses)),
@@ -278,8 +283,10 @@ impl Mission {
             (NameKind::Stage, keys(stages)),
             (NameKind::Talk, keys(talks)),
             (NameKind::Target, keys(targets)),
-            (NameKind::Thing, keys(carried)),
+            // The things of a mission: those that are carried and those that are found.
+            (NameKind::Thing, keys(carried).into_iter().chain(keys(finds)).collect()),
             (NameKind::Topic, topics.collect()),
+            (NameKind::Track, keys(tracks)),
             (NameKind::Trap, keys(traps)),
             (
                 NameKind::Variant,
@@ -306,10 +313,14 @@ impl Asks for Mission {
             traps,
             targets,
             carried,
+            finds,
+            doors,
             objectives,
             stages,
             chapters,
+            tracks,
             talks,
+            remarks,
             encounters,
             trials,
             translations,
@@ -321,10 +332,14 @@ impl Asks for Mission {
         traps.asks(each);
         targets.asks(each);
         carried.asks(each);
+        finds.asks(each);
+        doors.asks(each);
         objectives.asks(each);
         stages.asks(each);
         chapters.asks(each);
+        tracks.asks(each);
         talks.asks(each);
+        remarks.asks(each);
         encounters.asks(each);
         trials.asks(each);
         translations.asks(each);

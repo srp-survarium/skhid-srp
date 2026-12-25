@@ -1,8 +1,8 @@
 //! Who lives and who is where, as a mission's conditions ask of it.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
-use mission::cast::{Cast, Man};
+use mission::cast::Man;
 use mission::condition::Reading;
 use mission::map::Position;
 use mission::words::Relation;
@@ -35,15 +35,6 @@ pub struct Somebody {
     pub feet: Option<Position>,
 }
 
-/// Whether every player is one of these.
-pub(super) fn has_players(cast: &Cast, who: &Who) -> bool {
-    match who {
-        Who::Humans => true,
-        Who::Company(Company::Side(side)) => *side == cast.players,
-        Who::Company(Company::Group(_)) | Who::Character(_) => false,
-    }
-}
-
 impl Crowd<'_> {
     /// What the reading says. None: it asks for something else than who lives and who is where. `relation`: how two sides
     /// stand to each other now.
@@ -70,9 +61,24 @@ impl Crowd<'_> {
             | Reading::Asked(_)
             | Reading::Radio(_)
             | Reading::Lives(_)
-            | Reading::Thrown(_) => return None,
+            | Reading::Thrown(_)
+            | Reading::Stashes => return None,
         };
         Some(count as f64)
+    }
+
+    /// The mission's people who are dead, by their places among them.
+    /// Where the feet of the mission's people are who live and show a body, by their places in its list.
+    pub fn feet_of_the_living(&self) -> BTreeMap<usize, Position> {
+        let men = self.men.iter().enumerate();
+        let living = men.filter(|(_, man)| man.presence == Presence::Alive);
+        living.filter_map(|(place, man)| Some((place, man.feet?))).collect()
+    }
+
+    pub fn dead_men(&self) -> BTreeSet<usize> {
+        let men = self.men.iter().enumerate();
+        let dead = men.filter(|(_, man)| man.presence == Presence::Dead);
+        dead.map(|(place, _)| place).collect()
     }
 
     fn count_of(&self, company: &Company, counted: &[Presence]) -> usize {
@@ -80,7 +86,7 @@ impl Crowd<'_> {
     }
 
     fn count(&self, who: &Who, counted: &[Presence]) -> usize {
-        let has_players = has_players(&self.mission.cast, who);
+        let has_players = self.mission.cast.has_players(who);
         let men = self.mission.cast.of(who).into_iter();
         let men = men.map(|man| &self.men[man]);
         let players = self.players.iter().filter(|_| has_players);
@@ -253,6 +259,7 @@ mod tests {
         crowd.men[3].presence = Presence::Dead;
         crowd.men[4].presence = Presence::Dead;
         crowd.players[1].presence = Presence::Dead;
+        assert_eq!(crowd.dead_men(), [3, 4].into(), "the mission's people alone");
         let killed = |who| number(&crowd, Reading::Killed(who));
         assert_eq!(killed(Who::Character(name("weaver"))), 1.0);
         assert_eq!(killed(Who::Character(name("baker"))), 0.0);
