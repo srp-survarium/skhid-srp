@@ -34,19 +34,25 @@ pub(super) fn draw_posts(mission: &mut Mission, below: &mut dyn FnMut(i64) -> i6
     }
 }
 
+/// Has these posts manned whatever is drawn.
+pub(super) fn name_posts(mission: &mut Mission, named: &[Name]) {
+    for post in mission.map.sites.values_mut().flat_map(|site| &mut site.posts) {
+        post.always |= named.contains(&post.name);
+    }
+}
+
+/// Leaves each walk that has one of these ways no other.
+pub(super) fn name_routes(mission: &mut Mission, named: &[Name]) {
+    for routes in walks(mission) {
+        if routes.iter().any(|route| named.contains(route)) {
+            routes.retain(|route| named.contains(route));
+        }
+    }
+}
+
 /// Leaves each patrol, and each post that is a walk, one way. No two have the same while another is left.
 pub(super) fn draw_routes(mission: &mut Mission, below: &mut dyn FnMut(i64) -> i64) {
-    let groups = mission.cast.groups.values_mut();
-    let of_patrols = groups.filter_map(|group| match &mut group.life {
-        Some(Routine::Patrol(patrol)) => Some(&mut patrol.routes),
-        Some(Routine::Site(_)) | None => None,
-    });
-    let posts = mission.map.sites.values_mut().flat_map(|site| &mut site.posts);
-    let of_posts = posts.filter_map(|post| match &mut post.place {
-        PostPlace::Route(routes) => Some(routes),
-        PostPlace::Point(_) | PostPlace::Inside => None,
-    });
-    let mut walks: Vec<&mut Vec<Name>> = of_patrols.chain(of_posts).collect();
+    let mut walks = walks(mission);
     // Whoever has no choice comes first, so that the others know of his way.
     walks.sort_by_key(|routes| routes.len());
     let ways: Vec<Vec<Name>> = walks.iter().map(|routes| routes.to_vec()).collect();
@@ -68,6 +74,21 @@ pub(super) fn draw_routes(mission: &mut Mission, below: &mut dyn FnMut(i64) -> i
         taken.insert(drawn.clone());
         *routes = vec![drawn];
     }
+}
+
+/// The ways of each patrol and of each post that is a walk.
+fn walks(mission: &mut Mission) -> Vec<&mut Vec<Name>> {
+    let groups = mission.cast.groups.values_mut();
+    let of_patrols = groups.filter_map(|group| match &mut group.life {
+        Some(Routine::Patrol(patrol)) => Some(&mut patrol.routes),
+        Some(Routine::Site(_)) | None => None,
+    });
+    let posts = mission.map.sites.values_mut().flat_map(|site| &mut site.posts);
+    let of_posts = posts.filter_map(|post| match &mut post.place {
+        PostPlace::Route(routes) => Some(routes),
+        PostPlace::Point(_) | PostPlace::Inside => None,
+    });
+    of_patrols.chain(of_posts).collect()
 }
 
 /// Whether each of these walks can have a route of its own that is not `taken`.

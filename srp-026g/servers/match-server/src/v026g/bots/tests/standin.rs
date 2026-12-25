@@ -1298,8 +1298,11 @@ impl Game {
         }
     }
 
-    /// A body of a team spawns, on a free point of its team's.
+    /// A body of a team spawns, on a free point of its team's; a mission's player at the mission's own.
     pub(crate) fn spawn(&mut self, place: Place) {
+        if let Some(point) = self.mission.as_ref().and_then(|mission| mission.start_of(place)) {
+            return self.begin_life_at(place, point);
+        }
         let side = i32::from(self.bodies[place].side.byte());
         let spawns: Vec<Vec3> = self
             .world
@@ -1309,6 +1312,10 @@ impl Game {
             .filter(|s| s.team == side)
             .map(|s| s.position)
             .collect();
+        // Where a map has no point of its team, nobody comes in by himself: a mission's map says of no team where it begins.
+        if spawns.is_empty() && self.placed_start.is_none() {
+            return;
+        }
         // The game's respawn rule gives a spawning place a free point of its team and spawns it ON the point (`select_respawn_points` 0x3171D0: a point whose
         // two check volumes meet no body, taken in the rule's random order; 1,809 live bodies in their first 3 s: median 0.01 m from a point, 8 of 1,801 on a
         // point another team-mate stood on, 0 of 790 pairs within 1 m). The bench does too (`SRP_BENCH_SPAWN_POINTS=random` keeps the old draw: a random point of the team with replacement and 2 m of jitter). The old draw is
@@ -1425,12 +1432,17 @@ impl Game {
 
     /// An input a bot of `bots` made, to its body's queue, with what the shot it may be has in sight and in hand.
     pub(crate) fn take_input(&mut self, bots: &Bots, made: &Made) {
-        let r = made.input.rotation;
+        self.take_input_of(Some(bots), made.place, made.time, &made.input);
+    }
+
+    /// The input of `place` for the tick `time`, to its body's queue. A player, whom none of `bots` plays, has the bots' fallback gun.
+    pub(crate) fn take_input_of(&mut self, bots: Option<&Bots>, place: Place, time: u32, input: &PlayerInput) {
+        let r = input.rotation;
         let turn = (half_value(u16::from_le_bytes([r[0], r[1]])), half_value(u16::from_le_bytes([r[2], r[3]])));
-        let bot = bots.bots[made.place].as_ref();
+        let bot = bots.and_then(|bots| bots.bots[place].as_ref());
         let target = bot.and_then(|bot| bot.reflex.target());
         let gun = bot.map_or(Arms::fallback().primary.0, |bot| bot.reflex.held_gun());
-        self.inputs[made.place].push_back((made.time, made.input.actions, turn, target, gun));
+        self.inputs[place].push_back((time, input.actions, turn, target, gun));
     }
 
     /// One tick: each weapon's kick moves on, each body takes its input

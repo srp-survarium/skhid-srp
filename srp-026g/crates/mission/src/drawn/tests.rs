@@ -4,6 +4,8 @@ use super::*;
 use crate::cast::{Patrol, People, Routine};
 use crate::kept_mission;
 use crate::map::{self, PostPlace, Site, WhenWary};
+use crate::trial::Trial;
+use crate::Alias;
 
 fn name(word: &str) -> Name {
     Name::new(word).unwrap()
@@ -191,4 +193,70 @@ fn a_walk_has_one_way_and_nobody_elses_while_another_is_left() {
     }
     let shared = with_walks("brook loop", "brook", "loop");
     assert_eq!(ways(shared, 1), names("loop brook loop"), "none is left");
+}
+
+/// A trial of this seed that names nothing.
+fn trial(seed: u64) -> Trial {
+    Trial {
+        humans: 1,
+        level: name("normal"),
+        seed,
+        draws: Vec::new(),
+        from: None,
+        acts: Vec::new(),
+        posts: Vec::new(),
+        routes: Vec::new(),
+        stages: Vec::new(),
+        expect: Vec::new(),
+    }
+}
+
+#[test]
+fn a_test_has_the_options_it_names_and_the_rest_by_its_seed() {
+    let mut mission = kept();
+    let mut time = mission.head.variants[0].clone();
+    time.name = name("time");
+    mission.head.variants.push(time);
+    let trial = |seed, draws| Trial { draws, ..trial(seed) };
+    let is_left = |trial: Trial, variant: &str| {
+        for_match(mission.clone())
+            .draw_for(&trial)
+            .has(&name(variant), &name("left"))
+    };
+    let by_seed = |variant: &str, draws: &[(Name, Name)]| {
+        (0..32)
+            .map(|seed| is_left(trial(seed, draws.to_vec()), variant))
+            .collect::<Vec<_>>()
+    };
+    let free = by_seed("time", &[]);
+    assert_eq!(by_seed("time", &[]), free);
+    assert!(free.contains(&true) && free.contains(&false), "{free:?}");
+    let named = [(name("way"), name("left"))];
+    assert_eq!(by_seed("way", &named), vec![true; 32]);
+    // Naming one variant's option leaves the others' draws as they were.
+    assert_eq!(by_seed("time", &named), free);
+}
+
+/// Of the mill's three men the third has a post by the seed. The roof is named by an alias.
+#[test]
+fn a_test_has_the_posts_and_the_routes_it_names_and_the_rest_by_its_seed() {
+    let mut mission = with_a_mill("door weir yard loft roof", |_| {});
+    let patrol = Patrol { routes: names("brook loop lane"), formation: None, gap: None };
+    mission.cast.groups.get_mut(&name("herd")).unwrap().life = Some(Routine::Patrol(patrol));
+    for option in &mut mission.head.variants[0].options {
+        option.aliases.push(Alias { name: name("high"), names: name("roof") });
+    }
+    let mut thirds = BTreeSet::new();
+    for seed in 0..32 {
+        let named = Trial { posts: names("weir high"), routes: names("lane"), ..trial(seed) };
+        let drawn = for_match(mission.clone()).draw_for(&named);
+        let (named, others): (Vec<&str>, Vec<&str>) = posts(&drawn).into_iter().partition(|post| ["weir", "roof"].contains(post));
+        assert_eq!((named.len(), others.len()), (2, 1), "{seed}: {named:?}, {others:?}");
+        thirds.insert(others[0].to_owned());
+        let Some(Routine::Patrol(patrol)) = &drawn.cast.groups[&name("herd")].life else {
+            panic!("the herd is no patrol")
+        };
+        assert_eq!(patrol.routes, names("lane"), "{seed}");
+    }
+    assert_eq!(thirds, ["door", "loft", "yard"].map(str::to_owned).into());
 }

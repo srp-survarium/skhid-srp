@@ -1,8 +1,8 @@
 {
-  "form": 29,
-  "hash": "8b3b789c3e106bb7804d7b6a5aa52c497e626bdefae7d31c81ec56e1b97c1b9b",
+  "form": 32,
+  "hash": "5939f8f03bd6b4c0154613118ef7e19b3770a98baee9b024874d6ec7b156390f",
   "mission": {
-    "sources": "54725edb556e2abd7903134a1a2ada636aa505c3ca951695dc1e535a5e7f83d3",
+    "sources": "8e4bb835cce5ed3ab2de3ea8893753ab7df6733241e5bfccd0b6208cf9b46ed2",
     "head": {
       "name": "first",
       "version": 1,
@@ -550,7 +550,8 @@
           "entry": {
             "min_distance": null
           },
-          "seat": null
+          "seat": null,
+          "on_ground": false
         },
         "log": {
           "position": {
@@ -563,7 +564,8 @@
           "seat": {
             "height": 0.42,
             "kind": "seat"
-          }
+          },
+          "on_ground": false
         },
         "pit": {
           "position": {
@@ -573,7 +575,8 @@
           },
           "yaw": null,
           "entry": null,
-          "seat": null
+          "seat": null,
+          "on_ground": false
         },
         "room": {
           "position": {
@@ -585,7 +588,8 @@
           "entry": {
             "min_distance": 12.0
           },
-          "seat": null
+          "seat": null,
+          "on_ground": false
         },
         "tree_1": {
           "position": {
@@ -595,7 +599,8 @@
           },
           "yaw": null,
           "entry": null,
-          "seat": null
+          "seat": null,
+          "on_ground": false
         },
         "well": {
           "position": {
@@ -605,7 +610,8 @@
           },
           "yaw": null,
           "entry": null,
-          "seat": null
+          "seat": null,
+          "on_ground": false
         }
       },
       "respawn_groups": {
@@ -1453,11 +1459,14 @@
                     "per_player": 1.0
                   }
                 }
+              },
+              {
+                "Encounter": "defence"
               }
             ]
           },
           {
-            "line": 10,
+            "line": 11,
             "on": {
               "Happening": {
                 "Enter": "bridge_end"
@@ -1616,9 +1625,122 @@
         ]
       }
     },
+    "encounters": {
+      "defence": {
+        "group": "villagers",
+        "tasks": [
+          {
+            "name": "caller",
+            "count": 1,
+            "only_while": {
+              "Numbers": {
+                "left": {
+                  "Reading": {
+                    "Radio": "lodge"
+                  }
+                },
+                "is": "Equal",
+                "right": {
+                  "Number": 1.0
+                }
+              }
+            },
+            "order": {
+              "CallHelp": {
+                "at": "bridge",
+                "seconds": 6.0
+              }
+            },
+            "done": [
+              {
+                "Set": {
+                  "fact": "bell_rung",
+                  "value": 1
+                }
+              }
+            ]
+          },
+          {
+            "name": "yard",
+            "count": null,
+            "only_while": {
+              "All": [
+                {
+                  "Alert": {
+                    "group": "villagers",
+                    "is": "AtLeast",
+                    "level": {
+                      "Is": "fighting"
+                    }
+                  }
+                },
+                {
+                  "Numbers": {
+                    "left": {
+                      "Reading": {
+                        "Counted": {
+                          "Group": "villagers"
+                        }
+                      }
+                    },
+                    "is": "AtLeast",
+                    "right": {
+                      "Number": 2.0
+                    }
+                  }
+                }
+              ]
+            },
+            "order": {
+              "Hold": "bridge_end"
+            },
+            "done": []
+          },
+          {
+            "name": "out",
+            "count": 2,
+            "only_while": null,
+            "order": {
+              "Attack": "bridge_end"
+            },
+            "done": []
+          },
+          {
+            "name": "posts",
+            "count": null,
+            "only_while": null,
+            "order": {
+              "Man": "lodge"
+            },
+            "done": []
+          }
+        ],
+        "broken": {
+          "when": {
+            "Numbers": {
+              "left": {
+                "Reading": {
+                  "Counted": {
+                    "Character": "baker"
+                  }
+                }
+              },
+              "is": "Equal",
+              "right": {
+                "Number": 0.0
+              }
+            }
+          },
+          "lasts": 20.0
+        }
+      }
+    },
     "trials": {
       "idle": {
         "humans": 1,
+        "level": "normal",
+        "seed": 1,
+        "draws": [],
         "from": null,
         "acts": [],
         "posts": [
@@ -1633,12 +1755,21 @@
         "expect": [
           {
             "result": null,
-            "within": 60.0
+            "within": 60.0,
+            "deaths": null
           }
         ]
       },
       "run": {
         "humans": 2,
+        "level": "normal",
+        "seed": 7,
+        "draws": [
+          [
+            "way",
+            "right"
+          ]
+        ],
         "from": "crossing",
         "acts": [
           {
@@ -1679,18 +1810,31 @@
                 }
               },
               "Start",
-              "Back"
+              "Back",
+              {
+                "Sneak": {
+                  "to": "tree_1"
+                }
+              },
+              {
+                "Tell": {
+                  "character": "baker",
+                  "word": "wait"
+                }
+              }
             ]
           ]
         ],
         "expect": [
           {
             "result": "won",
-            "within": 600.0
+            "within": 600.0,
+            "deaths": null
           },
           {
             "result": "won",
-            "within": null
+            "within": null,
+            "deaths": 0
           }
         ]
       }
