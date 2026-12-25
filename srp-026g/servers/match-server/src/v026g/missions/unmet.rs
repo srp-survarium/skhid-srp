@@ -15,7 +15,6 @@ use mission::map::{PostPlace, Site};
 use mission::shared::Profile;
 use mission::story::{Deed, Event, Led, Order, Rule, Step};
 use mission::talk::Question;
-use mission::things::Carried;
 use mission::words::OnFight;
 use mission::{DeadEnd, Draw, Drawn, ForMatch, Mission, Name, Who};
 
@@ -36,7 +35,6 @@ pub struct Unmet {
 enum Asks {
     Head,
     Character(Name),
-    Thing(Name),
     Talk(Name),
     Stage(Name),
     Chapter(Name),
@@ -54,7 +52,6 @@ pub(super) fn first_unmet(mission: &Mission) -> Option<Unmet> {
     in_head(mission)
         .or_else(|| in_cast(mission))
         .or_else(|| in_chapters(mission))
-        .or_else(|| in_things(mission))
         .or_else(|| in_stages(mission))
         .or_else(|| in_talks(mission))
 }
@@ -166,16 +163,6 @@ fn in_chapters(mission: &Mission) -> Option<Unmet> {
     let name = mission.chapters.keys().next()?;
     let asks = Asks::Chapter(name.clone());
     Some(Unmet { asks, word: "chapter" })
-}
-
-/// A thing that a player is to carry: the mission's men take one up, and nobody else has a way to yet.
-fn in_things(mission: &Mission) -> Option<Unmet> {
-    let is_for_players = |carried: &Carried| carried.deliver.is_some() || carried.carriers.iter().any(|who| has_players(&mission.cast, who));
-    let (thing, _) = mission.carried.iter().find(|(_, carried)| is_for_players(carried))?;
-    Some(Unmet {
-        asks: Asks::Thing(thing.clone()),
-        word: "carried by players",
-    })
 }
 
 fn in_stages(mission: &Mission) -> Option<Unmet> {
@@ -385,7 +372,6 @@ impl fmt::Display for Unmet {
         match asks {
             Asks::Head => write!(f, "its head asks for `{word}`")?,
             Asks::Character(name) => write!(f, "its character '{name}' asks for `{word}`")?,
-            Asks::Thing(name) => write!(f, "its thing '{name}' is `{word}`")?,
             Asks::Talk(name) => write!(f, "its talk '{name}' asks for `{word}`")?,
             Asks::Stage(name) => write!(f, "its stage '{name}' asks for `{word}`")?,
             Asks::Chapter(name) => write!(f, "its chapter '{name}' is a `{word}`")?,
@@ -449,18 +435,6 @@ mod tests {
         let rule = "on enter=orchard if=\"counted(villagers) > 0\" {\n        add rung 1\n    }";
         let why = "its stage 'ring' asks for `counted` at line 3, and this server has nobody for it yet";
         assert_eq!(told(&with(rule)).as_deref(), Some(why));
-    }
-
-    #[test]
-    fn a_thing_that_players_are_to_carry_is_told_and_one_for_a_man_is_taken() {
-        let mut mission = with("");
-        mission.carried = kept_mission().carried;
-        let why = "its thing 'sack' is `carried by players`, and this server has nobody for it yet";
-        assert_eq!(told(&mission).as_deref(), Some(why));
-        for carried in mission.carried.values_mut() {
-            (carried.carriers, carried.deliver) = (vec![Who::Character(name("baker"))], None);
-        }
-        assert_eq!(told(&mission), None);
     }
 
     #[test]

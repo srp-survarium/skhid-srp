@@ -431,6 +431,11 @@ impl State {
         self.thing.hold == Hold::Taken
     }
 
+    /// Whether whoever carries the thing may strike with it.
+    pub fn thing_strikes(&self) -> bool {
+        self.thing.strikes()
+    }
+
     /// The thing is in the hands of whoever lives at `place`.
     pub fn takes(&mut self, place: Place) {
         self.thing.taken(place);

@@ -30,7 +30,7 @@ pub use conditions::World;
 pub use round::{Happened, Round};
 pub use state::{End, Loss, State, Task};
 pub use timeline::{Cause, Note, Noted};
-pub use uses::Use;
+pub use uses::{Does, Use};
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
@@ -43,6 +43,7 @@ use mission::{Drawn, Name, Spot};
 
 use conditions::{Asked, has_radio};
 use round::Playing;
+use uses::PlayersThing;
 
 /// A mission that is being played.
 pub struct Run {
@@ -50,6 +51,8 @@ pub struct Run {
     state: State,
     /// Where the use key mends each target that can be mended: its point.
     mended_at: BTreeMap<Name, Spot>,
+    /// The carried things that players may carry.
+    players_things: Vec<PlayersThing>,
 }
 
 /// The mission has no stage to begin in.
@@ -79,7 +82,8 @@ impl Run {
         };
         let mendable = mission.targets.iter().filter(|(_, target)| target.mend.is_some());
         let mended_at = mendable.map(|(name, target)| (name.clone(), Spot::Point(target.at.clone()))).collect();
-        let mut run = Run { mission, state, mended_at };
+        let players_things = PlayersThing::all(&mission);
+        let mut run = Run { mission, state, mended_at, players_things };
         let round = run.playing(world).begin(&first);
         Ok((run, round))
     }

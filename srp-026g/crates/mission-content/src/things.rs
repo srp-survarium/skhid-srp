@@ -31,7 +31,7 @@ fn of_thing(reader: &mut Reader, line: Given) -> Option<Carried> {
         reader.not_yet(line);
         return None;
     }
-    reader.not_yet_values(line, &["within", "strike", "copies", "together"]);
+    reader.not_yet_values(line, &["within", "copies", "together"]);
     // Both hands are the one way of carrying that the lists give, whether it is said or not.
     line.has("hands");
     let shown = line.at_most_one("shown");
@@ -48,6 +48,7 @@ fn of_thing(reader: &mut Reader, line: Given) -> Option<Carried> {
         seconds: line.at_most_one("seconds").unwrap_or(HANDLING),
         carriers: reader.several(line, "carriers"),
         deliver: line.at_most_one("deliver"),
+        strike: line.flag("strike"),
     })
 }
 

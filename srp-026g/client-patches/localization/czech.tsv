@@ -4529,6 +4529,7 @@ st_srp_hud_use_nokit	Žádná lékárnička
 st_srp_hud_use_open	Otevřít ({USE})
 st_srp_hud_use_own	%1$s ({USE})
 st_srp_hud_use_progress	Postup: %1$s%
+st_srp_hud_use_put	Položit ({USE})
 st_srp_hud_use_repair	Opravit ({USE})
 st_srp_hud_use_take	Vzít ({USE})
 st_srp_hud_use_talk	Promluvit ({USE})

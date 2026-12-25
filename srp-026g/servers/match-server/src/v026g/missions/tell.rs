@@ -32,7 +32,7 @@ use mission::words::Bark;
 use mission::{Language, Name, Speaker, Spot, Text, Whereabouts};
 
 use super::carried::Things;
-use super::run::{Run, World};
+use super::run::{Does, Run, World};
 use super::watch::Offer;
 use super::word::Friend;
 use enemy::News;
@@ -376,15 +376,19 @@ fn prompt_line(to: usize, language: Option<Language>, moment: Moment) -> String 
                 return Some(Line::Prompt { word, hold: None });
             }
         };
-        let word = match (offered.prompt, offered.spot) {
-            (Some(text), _) => Prompt::Own(filled_in(text, language, moment)),
-            (None, _) if offered.mends.is_some() => Prompt::Repair,
-            (None, Spot::Character(_)) => Prompt::Talk,
-            (None, Spot::Thing(name)) => {
-                let title = moment.run.mission().carried.get(name)?.title.as_ref()?;
-                Prompt::Own(filled_in(title, language, moment))
-            }
-            (None, Spot::Point(_) | Spot::Crate(_)) => return None,
+        let word = match offered.does {
+            Does::Mends(_) => Prompt::Repair,
+            Does::TakesUp(_) => Prompt::Take,
+            Does::PutsDown(_) => Prompt::PutDown,
+            Does::Fires(Some(text)) => Prompt::Own(filled_in(text, language, moment)),
+            Does::Fires(None) => match offered.spot {
+                Spot::Character(_) => Prompt::Talk,
+                Spot::Thing(name) => {
+                    let title = moment.run.mission().carried.get(name)?.title.as_ref()?;
+                    Prompt::Own(filled_in(title, language, moment))
+                }
+                Spot::Point(_) | Spot::Crate(_) => return None,
+            },
         };
         let hold = offered.hold.map(|hold| whole_seconds(hold.duration()));
         Some(Line::Prompt { word, hold })

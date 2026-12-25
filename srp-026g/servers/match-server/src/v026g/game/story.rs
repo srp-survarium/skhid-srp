@@ -219,7 +219,7 @@ impl Game {
     }
 
     fn do_due(&mut self, story: &mut Story, due: Due, now: Instant) {
-        let Due { deeds, told, words, noted, end } = due;
+        let Due { deeds, told, words, handled, noted, end } = due;
         for note in noted {
             log::info!("Match {:#x}: the story: {note}", self.id);
         }
@@ -231,6 +231,7 @@ impl Game {
         }
         let at = story.clock.at(self.clock(now));
         words.iter().for_each(|told| self.tell_a_friend(told, at));
+        handled.iter().for_each(|handled| self.handle_the_thing(handled, now));
         deeds.iter().for_each(|deed| self.do_deed(&story.mission, deed, at));
         if let Some(end) = end {
             let verdict = match end {

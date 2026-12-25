@@ -96,7 +96,7 @@ const GO_ON_DATA: u8 = 1;
 const HOLD_DATA: u8 = View::BITS.div_ceil(DATA_BITS) as u8;
 const HIDE_THING_DATA: u8 = 1;
 const LAY_THING_DATA: u8 = 2;
-const GIVE_THING_DATA: u8 = 1;
+const GIVE_THING_DATA: u8 = 2;
 /// The most data values a command has.
 pub(crate) const MOST_DATA: usize = HOLD_DATA as usize;
 /// The bits of a spawn that its data carry; its code carries the three above them.

@@ -277,7 +277,9 @@ impl Command {
                 let (code, number) = match to {
                     ThingTo::Nowhere => (Code::HideThing, 0),
                     ThingTo::Point(point) => (Code::LayThing, u32::from(point.0)),
-                    ThingTo::Hands(place) => (Code::GiveThing, u32::from(place.get())),
+                    ThingTo::Hands { place, strikes } => {
+                        (Code::GiveThing, u32::from(place.get()) | u32::from(strikes) << PLACE_BITS)
+                    }
                 };
                 (code, Payload(u32::from(turn) | number << TURN_BITS))
             }
@@ -315,7 +317,10 @@ impl Command {
                 let number = bits >> TURN_BITS;
                 let to = match code {
                     Code::LayThing => ThingTo::Point(PointRow::new(number as u16)?),
-                    Code::GiveThing => ThingTo::Hands(Place::new(number as u8)?),
+                    Code::GiveThing => ThingTo::Hands {
+                        place: Place::new((number & ((1 << PLACE_BITS) - 1)) as u8)?,
+                        strikes: number >> PLACE_BITS != 0,
+                    },
                     _ if number == 0 => ThingTo::Nowhere,
                     _ => return None,
                 };

@@ -7488,4 +7488,5 @@ PROVEN in the game's code under Unicorn (`check_mission_thing_026g.py`); not run
   taken out of the world, put into the hands (the pending object, as a use does) or out of them (a switch to the gun),
   and the rule hears that it was taken or has left them.
 - **What is off in a mission.** It cannot be taken by a press and has no prompt, there is no "bring it to your base",
-  no mark on its carrier, and no blow is swung with it (patch 143).
+  no mark on its carrier, and no blow is swung with it (patch 143) unless the command that gave it says that its
+  carrier may strike (the mission's `strike=#true`).

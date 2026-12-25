@@ -17,7 +17,7 @@ use mission::{Drawn, Name, Played};
 use super::run::{End, Happened, NoStage, Note, Noted, Round, Run, State, World};
 use super::scenes::{Pick, Scenes};
 use super::tell::{Around, Does, Moment, Pauses, Teller, Told, said_language};
-use super::watch::{Offer, Seen, Sight, ToldAFriend, Watch, offered};
+use super::watch::{Handled, Offer, Seen, Sight, ToldAFriend, Watch, offered};
 use super::word::FriendWord;
 
 /// The match around the mission at one moment.
@@ -38,6 +38,8 @@ pub struct Due {
     pub told: Vec<Told>,
     /// What players have told the friends who go with them.
     pub words: Vec<ToldAFriend>,
+    /// What players have done with a carried thing.
+    pub handled: Vec<Handled>,
     /// For the timeline of the match.
     pub noted: Vec<Note>,
     /// The mission has ended just now.
@@ -77,7 +79,7 @@ impl InPlay {
     /// Takes the mission on to the moment of this scene. After its end nothing comes of it.
     pub fn round(&mut self, scene: &Scene) -> Due {
         let had_ended = self.run.state().end.is_some();
-        let Seen { mut happened, told: words, fates } = self.watch.look(&scene.sight, &self.run, scene.world);
+        let Seen { mut happened, told: words, handled, fates } = self.watch.look(&scene.sight, &self.run, scene.world);
         happened.extend(self.scenes.ended().into_iter().map(|talk| Happened {
             at: scene.sight.at,
             what: Happening::Done(Played::Talk(talk)),
@@ -90,6 +92,7 @@ impl InPlay {
         due.noted.splice(0..0, fates);
         Due {
             words,
+            handled,
             end: due.end.filter(|_| !had_ended),
             ..due
         }
@@ -177,6 +180,7 @@ impl InPlay {
             deeds: round.deeds,
             told,
             words: Vec::new(),
+            handled: Vec::new(),
             noted: round.noted,
             end: self.run.state().end.clone(),
         }
