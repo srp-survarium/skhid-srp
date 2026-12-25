@@ -4539,6 +4539,15 @@ st_srp_hud_voice_muted	Glas je utišan
 st_srp_hud_voice_not_muted	Glasovni razgovor nije dostupan
 st_srp_hud_voice_unmute	Uključi glas
 st_srp_hud_voice_unmuted	Glas je uključen
+st_srp_hud_vote_awaited	Tvoj odred te čeka
+st_srp_hud_vote_decides	%1$s odlučuje.
+st_srp_hud_vote_decides_you	Ti odlučuješ.
+st_srp_hud_vote_majority	Pobjeđuje većina. Ako je izjednačeno, odlučuje %1$s.
+st_srp_hud_vote_majority_you	Pobjeđuje većina. Ako je izjednačeno, odlučuješ ti.
+st_srp_hud_vote_may	%1$s može glasati bez %2$s.
+st_srp_hud_vote_may_you	Možeš glasati bez %1$s.
+st_srp_hud_vote_waiting	Čekamo ostale: ovdje je %1$s od %2$s.
+st_srp_hud_vote_without	Glasaj bez %1$s
 st_srp_inv_ammo_range	Domet
 st_srp_inv_bullet_speed	Brzina metka
 st_srp_inv_defuse_time	Vrijeme deaktivacije

@@ -4539,6 +4539,15 @@ st_srp_hud_voice_muted	Ääni mykistetty
 st_srp_hud_voice_not_muted	Puhechat ei käytettävissä
 st_srp_hud_voice_unmute	Poista äänen mykistys
 st_srp_hud_voice_unmuted	Äänen mykistys poistettu
+st_srp_hud_vote_awaited	Ryhmäsi odottaa sinua
+st_srp_hud_vote_decides	%1$s päättää.
+st_srp_hud_vote_decides_you	Sinä päätät.
+st_srp_hud_vote_majority	Enemmistö voittaa. Tasatilanteessa %1$s päättää.
+st_srp_hud_vote_majority_you	Enemmistö voittaa. Tasatilanteessa sinä päätät.
+st_srp_hud_vote_may	%1$s voi äänestää, vaikka %2$s puuttuu.
+st_srp_hud_vote_may_you	Voit äänestää, vaikka %1$s puuttuu.
+st_srp_hud_vote_waiting	Odotetaan muita: paikalla %1$s/%2$s.
+st_srp_hud_vote_without	Äänestä ilman: %1$s
 st_srp_inv_ammo_range	Kantama
 st_srp_inv_bullet_speed	Luodin nopeus
 st_srp_inv_defuse_time	Purkuaika
