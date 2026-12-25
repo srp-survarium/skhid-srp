@@ -53,8 +53,13 @@ impl Server {
         Self { accounts, results, inbox, settling, settler }
     }
 
-    /// The match `id` against players ends, as the match server tells it; how long its thread was held.
+    /// The match `id` against the server's bots ends, as the match server tells it; how long its thread was held.
     fn ends(&mut self, id: u32) -> Duration {
+        self.ends_as(id, MatchKind::WithBots(BotsFrom::Play))
+    }
+
+    /// [`Server::ends`] for a match of this kind.
+    fn ends_as(&mut self, id: u32, kind: MatchKind) -> Duration {
         let mut statistics = PlayerStatistics::default();
         statistics.events[event::KILL][0] = 9;
         let alice = PlayerResult {
@@ -81,6 +86,7 @@ impl Server {
             held: None,
             climb: None,
             against_humans: None,
+            mission_page: None,
         };
         let result = MatchResult {
             match_id: id,
@@ -97,7 +103,8 @@ impl Server {
             trusted_snapshot_ms: Some(590_000),
             trusted_by: 1,
             players: vec![alice],
-            kind: MatchKind::WithBots(BotsFrom::Play),
+            kind,
+            story_bonus: 0,
         };
         let began = Instant::now();
         self.settler.match_ended(result);
@@ -173,7 +180,9 @@ fn an_end_is_in_the_database_when_it_is_opened_again() {
     std::fs::create_dir_all(&dir).unwrap();
     let database = || SqliteGameRepository::open(&dir.join("srp.db")).unwrap();
     let mut server = Server::new(database());
-    server.ends(1);
+    // Between players: the history names whoever played such a match, and of one against bots only those who fought other
+    // players there.
+    server.ends_as(1, MatchKind::Normal);
     let paid = server.account();
     assert!(server.settling.finish(MINUTE));
 

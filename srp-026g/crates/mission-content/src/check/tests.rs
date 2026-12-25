@@ -347,3 +347,12 @@ fn several_words_in_one_text_are_each_a_word_of_their_list() {
     assert_eq!(look("helmet hat").len(), 1);
     assert_eq!(look("").len(), 1);
 }
+
+#[test]
+fn a_key_that_is_gone_is_told_with_what_to_write() {
+    let gone = |line: u32, word: &str| {
+        format!("a:{line}: {word} closed= is gone: a question that cannot be asked yet is not shown. Take closed=\"...\" out: if= alone says when it appears")
+    };
+    let talk = "topic what \"What is in it?\" if=\"asked(who) == 1\" closed=\"Ask first.\" {\n}\njob work \"And now?\" closed=\"No.\" {\n    brief {\n    }\n    start \"Go.\" {\n    }\n    back \"Wait.\"\n}\nleave \"Goodbye.\" {\n}\n";
+    assert_eq!(said("talk", Format::One, talk), [gone(1, "topic"), gone(3, "job")]);
+}

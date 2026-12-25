@@ -3,15 +3,16 @@ use std::time::Duration;
 use mission::condition::Reading;
 use mission::map::Position;
 use mission::story::Happening;
-use mission::words::Bark;
-use mission::{Mission, Name};
+use mission::words::{Alarm, Alert, Bark};
+use mission::{Company, Member, Mission, Name, Spot, Whereabouts, Who};
 use mission::kept_mission;
 
 use super::super::bodies::Presence;
+use mission_run::carried::{ThingAt, Things};
 use super::super::men_in_places::MenInPlaces;
-use super::super::tell::Does;
-use super::super::watch::{Eye, Lying, Press};
-use super::super::word::{Friend, FriendWord, LastWord};
+use mission_run::tell::Does;
+use mission_run::watch::{Eye, Lying, Press};
+use mission_run::word::{Friend, FriendWord, LastWord};
 use super::{Observer, Reckoned, Reckoning};
 use crate::v026g::bots::Did;
 
@@ -40,7 +41,12 @@ struct Match {
     observer: Observer,
     places: [Reckoned; 6],
     presence: [Presence; 4],
+    /// What the bots say of each man's group.
+    watch: [Option<(Alert, Alarm)>; 4],
+    /// Whether his group counts on each man.
+    counted: [bool; 4],
     done: Vec<Did>,
+    things: Things,
     /// What the baker has been told last.
     told: Option<FriendWord>,
 }
@@ -58,7 +64,10 @@ impl Match {
             observer: Observer::default(),
             places,
             presence: [Presence::Alive; 4],
+            watch: [None; 4],
+            counted: [true; 4],
             done: Vec::new(),
+            things: [(name("sack"), ThingAt::Nowhere)].into(),
             told: None,
         }
     }
@@ -68,13 +77,18 @@ impl Match {
         let at = Duration::from_millis(millis);
         let last = self.told.map(|word| LastWord { word, by: 0, ago: Duration::ZERO });
         let baker = self.mission.cast.man(&name("baker"));
+        let (watch, counted) = (self.watch, self.counted);
         let friend = |man| (man == baker).then_some(Friend { offers: None, last });
         let reckoning = Reckoning {
+            wrecked: &[],
             places: &self.men,
             reckoned: &self.places,
             presence: &|man| presence[man],
             friends: &friend,
+            watch: &|man| watch[man],
+            counts_on: &|man| counted[man],
             done: &self.done,
+            things: &self.things,
         };
         let look = self.observer.look(&self.mission, at, &reckoning);
         asks(&look)
@@ -142,6 +156,79 @@ fn what_a_man_did_is_told_of_where_he_is_while_he_lives() {
             within: None,
         };
         assert_eq!(scene.done, [does]);
+    });
+}
+
+/// The baker stands 5 m from one player, and then 45 m from the nearer of the two.
+#[test]
+fn a_call_for_help_that_nobody_is_near_enough_to_know_of_is_not_told() {
+    for (nearer_at, told) in [(25.0, 1), (-15.0, 0)] {
+        let mut a_match = Match::new();
+        a_match.places[1] = alive(nearer_at);
+        a_match.done = vec![Did { by: 2, what: Bark::CallsHelp, caused_by: None, within_m: None }];
+        a_match.look(0, |look| assert_eq!(look.scene(&|_, _| true).done.len(), told, "{nearer_at}"));
+    }
+}
+
+#[test]
+fn a_group_is_as_alert_and_as_alarmed_as_the_bots_say_of_its_men() {
+    let mut a_match = Match::new();
+    let villagers = a_match.mission.cast.men()[1].group.clone();
+    // The second villager's answer is for his whole group.
+    a_match.watch[2] = Some((Alert::Searching, Alarm::Fighting));
+    a_match.look(0, |look| {
+        let world = look.scene(&|_, _| true).world;
+        assert_eq!((world.alert(&villagers), world.alarm(&villagers)), (Alert::Searching, Alarm::Fighting));
+        let others = name("strangers");
+        assert_eq!((world.alert(&others), world.alarm(&others)), (Alert::Calm, Alarm::Calm), "nobody watches for them");
+    });
+}
+
+/// The baker is dead and his mates do not know it; of the weaver they know that he is gone, who lives.
+#[test]
+fn a_group_is_counted_as_its_men_count_and_not_as_they_live() {
+    let mut a_match = Match::new();
+    a_match.presence[0] = Presence::Dead;
+    a_match.counted[3] = false;
+    a_match.look(0, |look| {
+        let world = look.scene(&|_, _| true).world;
+        let of = |member| world.number(&Reading::Counted(member));
+        assert_eq!(of(Member::Group(name("villagers"))), 3.0);
+        assert_eq!(["baker", "weaver"].map(|who| of(Member::Character(name(who)))), [1.0, 0.0]);
+    });
+}
+
+/// The story hears of a man who saw a player also when he is dead by now, which the players' panels do not.
+#[test]
+fn every_man_who_tells_that_he_saw_a_player_is_heard_by_the_story() {
+    let mut a_match = Match::new();
+    let cast = a_match.mission.cast.clone();
+    let villagers = cast.men()[1].group.clone();
+    let did = |by, what| Did { by, what, caused_by: Some(0), within_m: None };
+    // The last saw another of the mission's people.
+    let of_another = Did { caused_by: Some(5), ..did(4, Bark::SawYou) };
+    let of_nobody = Did { caused_by: None, ..did(4, Bark::SawYou) };
+    a_match.done = vec![did(3, Bark::SawYou), did(4, Bark::Suspicious), did(4, Bark::SawYou), of_another, of_nobody];
+    a_match.presence[1] = Presence::Dead;
+    a_match.places[3] = Reckoned::Dead;
+    a_match.look(0, |look| {
+        let scene = look.scene(&|_, _| true);
+        let seen = Happening::Seen(villagers.clone());
+        assert_eq!(scene.sight.groups_call, [seen.clone(), seen]);
+        assert_eq!(scene.done.len(), 4, "what the dead man did is told no more");
+    });
+}
+
+#[test]
+fn a_group_that_misses_a_mate_or_finds_one_dead_is_heard_by_the_story() {
+    let mut a_match = Match::new();
+    let villagers = a_match.mission.cast.men()[1].group.clone();
+    let did = |by, what| Did { by, what, caused_by: None, within_m: None };
+    a_match.done = vec![did(3, Bark::Missing), did(4, Bark::FoundBody), did(4, Bark::LostSight)];
+    a_match.look(0, |look| {
+        let scene = look.scene(&|_, _| true);
+        let called = [Happening::Missing(villagers.clone()), Happening::BodyFound(villagers.clone())];
+        assert_eq!(scene.sight.groups_call, called);
     });
 }
 
@@ -264,4 +351,45 @@ fn the_sight_tells_which_player_lies_and_which_is_dead() {
         assert!(sight.players.is_empty());
         assert_eq!((sight.down, sight.dead), ([(0, Lying { feet: at(6.0), medkit: true })].into(), [1].into()));
     });
+}
+
+#[test]
+fn a_thing_is_where_its_carrier_is_and_his_who_put_it_down() {
+    let mut a_match = Match::new();
+    let whose = |a_match: &mut Match, asks: fn(Option<Who>) -> Happening| {
+        let (baker, villagers) = (Who::Character(name("baker")), Company::Group(name("villagers")));
+        let locals = Who::Company(Company::Side(a_match.mission.cast.players.clone()));
+        [None, Some(Who::Humans), Some(baker), Some(Who::Company(villagers)), Some(locals)]
+            .map(|by| a_match.look(0, |look| look.scene(&|_, _| true).world.is_so(&asks(by))))
+    };
+    let taken: fn(Option<Who>) -> Happening = |by| Happening::Taken { thing: name("sack"), by };
+    let delivered: fn(Option<Who>) -> Happening = |by| Happening::Delivered { thing: name("sack"), by };
+    let to_the_bridge = |a_match: &mut Match| {
+        let [sack, bridge] = [Spot::Thing(name("sack")), Spot::Point(name("bridge"))];
+        a_match.number(Reading::Near(Whereabouts::At(sack), Whereabouts::At(bridge)))
+    };
+    assert_eq!(to_the_bridge(&mut a_match), f64::INFINITY);
+    let is_in = |a_match: &mut Match, thing| a_match.things = [(name("sack"), thing)].into();
+
+    is_in(&mut a_match, ThingAt::Ground(at(8.0)));
+    assert_eq!(to_the_bridge(&mut a_match), 3.0);
+    assert_eq!(whose(&mut a_match, taken), [false; 5]);
+
+    is_in(&mut a_match, ThingAt::Hands(0));
+    assert_eq!(to_the_bridge(&mut a_match), 1.0, "the player stands there");
+    assert_eq!(whose(&mut a_match, taken), [true, true, false, false, true]);
+    assert_eq!(a_match.number(Reading::Carried(name("sack"))), 1.0);
+
+    is_in(&mut a_match, ThingAt::Hands(2));
+    assert_eq!(whose(&mut a_match, taken), [true, false, true, true, true]);
+    assert_eq!(whose(&mut a_match, delivered), [false; 5]);
+    let held_by = |who| Reading::HeldBy { thing: name("sack"), who };
+    assert_eq!(a_match.number(held_by(Who::Humans)), 0.0);
+    assert_eq!(a_match.number(held_by(Who::Character(name("baker")))), 1.0);
+
+    is_in(&mut a_match, ThingAt::Delivered { at: at(8.0), by: 2 });
+    assert_eq!(whose(&mut a_match, taken), [false; 5]);
+    assert_eq!(whose(&mut a_match, delivered), [true, false, true, true, true]);
+    assert_eq!(a_match.number(Reading::Delivered(name("sack"))), 1.0);
+    assert_eq!(a_match.number(Reading::Carried(name("sack"))), 0.0);
 }
