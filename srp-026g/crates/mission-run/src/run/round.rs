@@ -94,7 +94,7 @@ enum Came {
 }
 
 /// Where the steps of an event's rules take the story.
-enum Turn<'a> {
+pub(super) enum Turn<'a> {
     Goto(&'a Name),
     End(End),
 }

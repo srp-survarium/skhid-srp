@@ -111,6 +111,7 @@ impl Run {
             goes_on: None,
             remarked: BTreeMap::new(),
             remarks_held: BTreeSet::new(),
+            sequences: Vec::new(),
         };
         let mut run = Run::resumed(mission, state);
         let round = run.playing(world).begin();
