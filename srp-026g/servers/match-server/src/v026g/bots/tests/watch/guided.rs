@@ -198,6 +198,22 @@ fn he_leads_them_the_way_that_is_free_and_the_shorter_one_if_both_are() {
     }
 }
 
+/// The guard looks away all the time, and from 10 s on he is to be relieved.
+#[test]
+fn he_waits_while_the_guard_near_the_way_is_relieved_and_not_for_one_far_off() {
+    for (relieved, waits) in [(GUARD, true), (FAR, false)] {
+        let mut squad = Squad::begins(1, PLAYERS_Z[0], quiet([FIRST, NEXT].map(stop).into()));
+        squad.posts(GUARD, [16.0, 14.0], [6.0, 14.0]);
+        squad.game.bots.expect_relief(relieved, Some(10_000));
+        squad.goes_on(25);
+        assert_eq!(squad.first_said(Bark::GuideNow).is_none(), waits, "place {relieved} is relieved: {:?}", squad.said);
+        if waits {
+            squad.game.bots.expect_relief(relieved, None);
+            squad.sets_out(10);
+        }
+    }
+}
+
 /// He is told so in the middle of the stretch: the gap was reckoned to its end.
 #[test]
 fn told_to_wait_he_goes_on_to_the_next_wall_and_stays_there_until_he_is_told_to_come() {

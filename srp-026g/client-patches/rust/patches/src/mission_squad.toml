@@ -31,7 +31,37 @@ site = "carry.input"
 handler = "on_input"
 order = 1
 
+# of one whom the rule holds, the tick runs but for his death and what a living man's health, use and stamina do
 [[hook]]
-site = "freeze.player_tick"
-handler = "on_player_tick"
-order = 4
+site = "squad.death_due"
+handler = "on_death_due"
+
+[[hook]]
+site = "squad.alive_tick"
+handler = "on_alive_tick"
+
+# the body of one who fell (downed.rs): his clips, picked after the calm man's, so that theirs win
+[[hook]]
+site = "calm_walk.stand_clips"
+handler = "on_downed_stand_clips"
+order = 2
+
+[[hook]]
+site = "calm_walk.stand_request"
+handler = "on_downed_stand_request"
+order = 2
+
+[[hook]]
+site = "battery.carrier_tick"
+handler = "on_downed_tick"
+order = 13
+
+[[hook]]
+site = "calm_hold.hand_word"
+handler = "on_downed_hand_word"
+order = 2
+
+[[hook]]
+site = "calm_hold.fingers_word"
+handler = "on_downed_fingers_word"
+order = 2

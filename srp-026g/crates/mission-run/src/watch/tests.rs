@@ -636,7 +636,7 @@ fn a_player_takes_the_thing_up_where_it_lies_and_puts_it_down_where_it_is_for() 
         win
     }";
     watched.play = Play::of(&Bell {
-        things: "thing box carried at=\"tree\" title=\"A box\" seconds=2 carriers=humans deliver=\"bridge\"",
+        things: "thing box carried at=\"tree\" title=\"A box\" seconds=2 carriers=\"humans\" deliver=bridge",
         stages: &[("ring", ring)],
         ..Bell::default()
     });

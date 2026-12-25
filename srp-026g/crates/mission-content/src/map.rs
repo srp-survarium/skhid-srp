@@ -67,6 +67,7 @@ fn point(line: Given) -> Result<Point, Fault> {
         yaw: line.at_most_one("yaw"),
         entry,
         seat: None,
+        on_ground: line.flag("on-ground"),
     })
 }
 
@@ -80,6 +81,7 @@ fn seat(line: Given) -> Point {
             height: line.one("height"),
             kind: line.one("kind"),
         }),
+        on_ground: false,
     }
 }
 

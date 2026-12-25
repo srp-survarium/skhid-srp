@@ -31,7 +31,7 @@ use super::reentry::EntryWait;
 use super::story::Story;
 use super::{Game, Settings, TICK_MS, TooLate};
 use crate::v026g::bots::{Bots, Carry, CarryWay, Duty, Ground, Job, Means, Post, Strike, Told};
-use crate::v026g::bots::view::MatchView;
+use crate::v026g::bots::view::{MatchView, ThingStrike};
 use crate::v026g::missions::{LyingThings, gesture_row, opening};
 use mission_run::carried::Things;
 use mission_run::doors::DoorNow;
@@ -82,8 +82,13 @@ pub(super) struct People {
     commanded: Commanded,
     /// The newest world, until it has been looked at.
     news: Option<Trusted>,
+    /// For tests: how many commands the games did not get, and were sent again.
+    #[cfg(test)]
+    commands_lost: usize,
     /// The players who lie, by the newest trusted world in which the rule read, each with where.
     lying: BTreeMap<usize, Position>,
+    /// The players whom that world's rule has let the game kill.
+    killed: BTreeSet<usize>,
     /// The places that have a medkit by the last world that the match trusts.
     medkits: BTreeSet<usize>,
     sight: Sight,
@@ -271,7 +276,10 @@ impl People {
             men,
             numbers,
             news: None,
+            #[cfg(test)]
+            commands_lost: 0,
             lying: BTreeMap::new(),
+            killed: BTreeSet::new(),
             medkits: BTreeSet::new(),
             sight: Sight::of(settings.maps.clone(), pvb::bot_project(formed.played.map()), formed.match_id),
         }
@@ -280,6 +288,11 @@ impl People {
     /// What the targets that the world shows have taken since the last call, by the worlds that the match trusts.
     pub(super) fn take_shot_targets(&mut self) -> Vec<(Name, u32)> {
         self.shown.take()
+    }
+
+    /// The players' hits on things since the last call, as the bots are to hear them at `time` of their clock.
+    pub(super) fn take_struck_things(&mut self, time: u32) -> Vec<ThingStrike> {
+        self.shown.take_struck(time)
     }
 
     /// A world that the match trusts, of this time: each place as it shows it, and its rules.
@@ -296,6 +309,7 @@ impl People {
                     Shown::Dead | Shown::Unseen => None,
                 })
                 .collect();
+            self.killed = (0..shown.len()).filter(|&place| matches!(rule.stance(named(place)), Stance::Dying)).collect();
         }
         if let Some(rule) = rules.own.mission() {
             self.shown.seen(&rule);
@@ -375,6 +389,10 @@ impl People {
     /// Where the player at this place of the match lies, if he has fallen.
     pub(super) fn lies(&self, place: usize) -> Option<Position> {
         self.lying.get(&place).copied()
+    }
+
+    pub(super) fn is_killed(&self, place: usize) -> bool {
+        self.killed.contains(&place)
     }
 
     pub(super) fn has_medkit(&self, place: usize) -> bool {
@@ -1041,7 +1059,7 @@ impl Game {
         }
     }
 
-    /// Gives the mission's thing to the man who has got down at it, and takes it from him who has got down where it is to
+    /// Gives the mission's thing to the man who has been at it long enough, and takes it from him who has, where it is to
     /// be; and has whoever carries go by where it is now.
     pub(super) fn carry_things(&mut self, now: Instant) {
         let time = self.clock(now);
@@ -1058,11 +1076,11 @@ impl Game {
                 return;
             };
             let lost: Vec<_> = carriers.iter().filter(|(_, place, _)| walkers.bots.has_lost_his_way(*place)).collect();
-            let got_down: Vec<_> = carriers.iter().filter(|(_, place, _)| walkers.bots.has_got_down(*place, time)).collect();
-            for (_, place, to) in got_down {
+            let done: Vec<_> = carriers.iter().filter(|(_, place, _)| walkers.bots.has_done_with_the_thing(*place, time)).collect();
+            for (_, place, to) in done {
                 let to = to.as_ref().and_then(|to| Some((row_at(&mission, to)?, mission.map.points[to].position)));
-                if let Some(command) = people.thing.as_mut().and_then(|thing| thing.got_down(*place, to)) {
-                    log::info!("Match {:#x}: the player {place}, a mission's man, has got down with its thing: {command:?}", game.id);
+                if let Some(command) = people.thing.as_mut().and_then(|thing| thing.done_by(*place, to)) {
+                    log::info!("Match {:#x}: the player {place}, a mission's man, has done with its thing: {command:?}", game.id);
                     game.command(people, command, now);
                 }
             }
@@ -1458,7 +1476,25 @@ impl Game {
         self.own.people()?.standing.stands_at[man].map(position)
     }
 
+    /// For the tests: how many of the mission's men the match had no body for, so that their wave came without them.
+    #[cfg(test)]
+    pub(crate) fn men_who_never_came(&self) -> usize {
+        let Some(people) = self.own.people() else { return 0 };
+        let men = 0..people.mission.cast.men().len();
+        men.filter(|&man| people.presence(man) == Presence::NeverCame).count()
+    }
+
+    /// For the tests: how many commands were lost, and sent again.
+    #[cfg(test)]
+    pub(crate) fn commands_lost(&self) -> usize {
+        self.own.people().map_or(0, |people| people.commands_lost)
+    }
+
     fn command_again(&mut self, people: &mut People, lost: Vec<Command>, now: Instant) {
+        #[cfg(test)]
+        {
+            people.commands_lost += lost.len();
+        }
         for command in lost {
             log::warn!("Match {:#x}: the games did not get {command:?}: it is sent again", self.id);
             self.command(people, command, now);

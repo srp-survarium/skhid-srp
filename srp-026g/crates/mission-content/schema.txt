@@ -394,8 +394,8 @@ node | built | hints | back | | | - | In the open brief: pick "Back to the quest
 node | built | hints | clear | g:group | | - | Fight that group until none is left
 node | built | hints | use | | at:place! | - | Hold the use key there
 node | built | hints | search | s:thing | | - | Go to the stash and search it
-node | built | hints | keep-near | c:character | within:metres! | - | Stay near him
-node | built | hints | defend | a:area | | - | Stay inside and fight
+node | built | hints | keep-near | c:character | within:metres! | - | Stay near him: until the stage is over, or the next hint is "skip" and a short scene runs
+node | built | hints | defend | a:area | | - | Stay inside and fight: until the stage is over, or no foe has lived for 20 s
 node | built | hints | idle | s:seconds | | - | Do nothing
 node | built | hints | fall | | player:int[1..3]! | - | That player lets himself be shot down
 node | built | hints | help | | player:int[1..3]! | - | Help that fallen player up
@@ -403,7 +403,7 @@ node | built | hints | tell | c:character w:@word | | - | Walk to him until the 
 node | built | hints | skip | | | - | Vote to skip the short scene
 node | built | test-acts | kill | c:character | | - | He dies
 node | built | test-acts | kill-humans | | | - | Every player dies
-node | built | test-acts | hurt | c:character | to:percent! | - | His health is set
+node | built | test-acts | hurt | c:character | to:percent[1..100]! | - | His health is set
 node | built | test-acts | disconnect | | player:int[1..3]! for:seconds! | - | That player's game goes away and comes back
 
 # ---------------------------------------------------------------------------------------------------------

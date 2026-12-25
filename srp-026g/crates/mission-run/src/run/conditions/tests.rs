@@ -82,6 +82,7 @@ fn state() -> State {
         asked: BTreeSet::new(),
         talked: BTreeSet::new(),
         restarts_used: 0,
+        pardon: Default::default(),
         fight_over: false,
         waiting: Vec::new(),
         goes_on: None,

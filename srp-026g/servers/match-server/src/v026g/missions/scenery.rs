@@ -84,7 +84,7 @@ pub(crate) fn middle_of(mission: &Drawn, target: &Name) -> Vec3 {
 pub(super) fn target_rows(mission: &Drawn) -> Result<Vec<Scenery>, Unfit> {
     let rows = modelled(mission).map(|(_, target, model)| {
         let kind = target_kind(mission, model).ok_or_else(|| Unfit::Model(model.clone()))?;
-        let point: Option<PointRow> = row_at(&mission.map, &target.at);
+        let point: Option<PointRow> = row_at(mission, &target.at);
         let point = point.ok_or_else(|| Unfit::Model(model.clone()))?;
         Ok(Scenery { point, kind, starts_second: false })
     });

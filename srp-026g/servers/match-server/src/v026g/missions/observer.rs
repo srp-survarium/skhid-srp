@@ -33,6 +33,8 @@ pub enum Reckoned {
     /// No world has shown who is there yet.
     Unseen,
     Dead,
+    /// A player dead by the mission's rule: whoever was away from the match, this death is his own, not a life yet to show.
+    Killed,
     /// A player who was hit dead lies, and waits for a mate to help him up.
     Fallen(Lying),
     Alive {
@@ -116,7 +118,7 @@ impl Observer {
                 }
                 // One who has come back is dead to the tracker until a world shows his new life: he is not yet seen.
                 Reckoned::Dead if self.empty.contains(&place) => Reckoned::Unseen,
-                shown @ (Reckoned::Alive { .. } | Reckoned::Fallen(_)) => {
+                shown @ (Reckoned::Alive { .. } | Reckoned::Fallen(_) | Reckoned::Killed) => {
                     self.empty.remove(&place);
                     shown
                 }
@@ -128,11 +130,11 @@ impl Observer {
                 lying.insert(place, fallen);
                 continue;
             }
-            if let Reckoned::Dead = now {
+            if let Reckoned::Dead | Reckoned::Killed = now {
                 dead.insert(place);
             }
             let presence = match now {
-                Reckoned::Dead => Presence::Dead,
+                Reckoned::Dead | Reckoned::Killed => Presence::Dead,
                 Reckoned::Empty | Reckoned::Unseen | Reckoned::Fallen(_) | Reckoned::Alive { .. } => Presence::Alive,
             };
             let feet = feet(now);
@@ -157,7 +159,7 @@ impl Observer {
             let feet = men[man].feet.filter(|_| is_there)?;
             let health = match there(place) {
                 Reckoned::Alive { health, .. } => health,
-                Reckoned::Empty | Reckoned::Unseen | Reckoned::Dead | Reckoned::Fallen(_) => return None,
+                Reckoned::Empty | Reckoned::Unseen | Reckoned::Dead | Reckoned::Killed | Reckoned::Fallen(_) => return None,
             };
             Some((
                 name,
@@ -238,7 +240,7 @@ impl Observer {
 fn feet(there: Reckoned) -> Option<Position> {
     match there {
         Reckoned::Alive { feet, .. } | Reckoned::Fallen(Lying { feet, .. }) => Some(feet),
-        Reckoned::Empty | Reckoned::Unseen | Reckoned::Dead => None,
+        Reckoned::Empty | Reckoned::Unseen | Reckoned::Dead | Reckoned::Killed => None,
     }
 }
 

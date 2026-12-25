@@ -3,7 +3,6 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use mission::map::Position;
-use mission::map::Position;
 use mission::story::{Deed, Timing};
 use mission::things::Target;
 use mission::words::Bark;
