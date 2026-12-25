@@ -56,9 +56,13 @@ pub(crate) struct Scenario {
     pub(super) last_ran: Vec<(PlayKind, u32)>,
     /// `BotFacts::duty`.
     pub(super) duty: Option<super::duty::Duty>,
+    /// `BotFacts::at_peace`.
+    pub(super) at_peace: bool,
+    pub(super) hit_ms: Option<u32>,
     /// `BotFacts::errand`.
     pub(super) errand: Option<crate::v026g::bots::alert::Errand>,
     /// `BotFacts::hunters`.
+    pub(super) ground: Option<crate::v026g::bots::alert::Ground>,
     pub(super) hunters: Vec<Vec3>,
     /// `BotFacts::gaps`.
     pub(super) gaps: Vec<(Vec3, crate::v026g::bots::alert::Gap)>,
@@ -160,7 +164,10 @@ impl Scenario {
             slot: None,
             last_ran: Vec::new(),
             duty: None,
+            at_peace: true,
+            hit_ms: None,
             errand: None,
+            ground: None,
             hunters: Vec::new(),
             gaps: Vec::new(),
             partner: None,
@@ -363,7 +370,10 @@ impl Scenario {
                 slot: self.slot,
                 last_ran: &self.last_ran,
                 duty: self.duty.as_ref(),
+                at_peace: self.at_peace,
+                hit_ms: self.hit_ms,
                 errand: self.errand,
+                ground: self.ground.as_ref(),
                 hunters: &self.hunters,
                 gaps: &self.gaps,
                 partner: self.partner,
@@ -819,16 +829,16 @@ fn the_table_answers_for_every_play() {
     assert_eq!(of(|k| k.family() == Family::Push), [Intercept, LateDenial, Trade, Hunt, Breach, Prowl]);
     assert_eq!(of(|k| k.family() == Family::Sneak), [Sneak, Flank, Raid]);
     assert_eq!(of(|k| k.family() == Family::Support), [Escort, CoverHuman, PairUp, Buddy]);
-    assert_eq!(of(|k| k.family() == Family::None), [Roam, Collect, Retreat, Heal, Station, Resupply, TrapSpot, Capture, Contest, Grab, Evade, Strike, Bring, Sentry, LookInto, Round, Follow, Lead]);
+    assert_eq!(of(|k| k.family() == Family::None), [Roam, Collect, Retreat, Heal, Station, Resupply, TrapSpot, Capture, Contest, Grab, Evade, Strike, Bring, Sentry, LookInto, Round, Follow, Lead, Carry, Shelter]);
     assert_eq!(
         of(PlayKind::seeks_fight),
         [Ambush, Intercept, Flank, Crossfire, PairUp, HoldExit, GuardLead, Trade, Hunt, Cut, Breach, Contest, Prowl]
     );
     assert_eq!(of(PlayKind::holds_angle), [Ambush, Crossfire, HoldExit, GuardLead, Cut]);
     assert_eq!(of(PlayKind::takes_post), [Crossfire, HoldExit, Cut]);
-    assert_eq!(of(PlayKind::keeps_alive), [Retreat, Heal, Evade]);
+    assert_eq!(of(PlayKind::keeps_alive), [Retreat, Heal, Evade, Shelter]);
     assert_eq!(of(PlayKind::attacks_container), [Sneak, LateDenial, Raid]);
-    assert_eq!(of(|k| k.play().needs == Has::Itself), [Roam, Heal, TrapSpot, Grab, Evade, Strike, Prowl, Sentry, LookInto, Round, Follow, Lead]);
+    assert_eq!(of(|k| k.play().needs == Has::Itself), [Roam, Heal, TrapSpot, Grab, Evade, Strike, Prowl, Sentry, LookInto, Round, Follow, Lead, Carry, Shelter]);
     assert_eq!(of(|k| k.play().needs == Has::Mates), [Flank, Crossfire, CoverHuman, PairUp, Trade, Buddy, Breach]);
 }
 

@@ -2,6 +2,7 @@ use std::ops::ControlFlow;
 
 use super::ctx::DriveCtx;
 use super::{Bot, Decision, Pace, Vec3, key};
+use super::super::alert::Time;
 use super::super::plays::Then;
 
 /// The time constant of a calm man's turns, seconds: a quarter turn takes him about one.
@@ -19,7 +20,14 @@ const MOVES: u32 = key::FORWARD | key::BACK | key::LEFT | key::RIGHT;
 /// A calm man's legs. He goes calmly only straight ahead (docs/notes/calm_walk.md), so he comes round a corner in a curve,
 /// and he lets the key go as long before his goal as he needs to stop.
 pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
-    let DriveCtx { ref mut bot, ref me, intent, goal, aim, ref mut decision, .. } = *ctx;
+    let DriveCtx { ref mut bot, ref me, view, intent, goal, aim, ref mut decision, .. } = *ctx;
+    // While his gesture plays he stands: a man who walks would not be seen to make it.
+    let is_shown_calm = bot.reckoning.reckoned.is_some_and(|(body, _)| body.is_calm());
+    if is_shown_calm && bot.features.alert.gestures.plays(Time::of_clock(view.clock)) {
+        decision.keys &= !MOVES;
+        bot.keying.key_tick.after(super::super::key_sources::Stage::Calm, decision.keys);
+        return ControlFlow::Continue(());
+    }
     let Pace::Calm(then) = intent.pace else {
         return ControlFlow::Continue(());
     };

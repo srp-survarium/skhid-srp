@@ -33,6 +33,8 @@ mod breach;
 mod bring;
 mod buddy;
 pub(super) mod capture;
+pub(super) mod carry;
+mod along_the_way;
 pub(super) mod clear_first;
 pub(super) mod collect;
 pub(super) mod contest;
@@ -71,6 +73,7 @@ pub(super) mod roam;
 pub(super) mod round;
 mod search_area;
 pub(super) mod sentry;
+mod shelter;
 mod sneak;
 mod station;
 pub(super) mod strike;
@@ -108,6 +111,8 @@ pub(super) enum Rank {
     Fight,
     Objective,
     Alarm,
+    /// Who cannot answer a fight gets out of it, whatever else calls him.
+    Protect,
 }
 
 /// Writes what has one part for each play from the list of the plays below: [`PlayKind`] and `PlayKind::ALL`, [`Running`] and its
@@ -266,6 +271,10 @@ plays! {
     Follow(follow),
     /// Go the way it was given before the players.
     Lead(lead),
+    /// Go to a thing of the mission, take it up and bring it where it is to be.
+    Carry(carry),
+    /// With full hands, get out of the fire and stay until it is quiet.
+    Shelter(shelter),
 }
 
 /// A play's row: what depends on its kind alone. Each play writes its own (`PLAY`, after its `tuning()`) and answers every field.
@@ -542,6 +551,8 @@ pub(super) struct Intent {
     pub(super) leash: Option<Leash>,
     /// What it says as it begins to do this.
     pub(super) says: Option<mission::words::Bark>,
+    /// What it signals with its arm as it begins to do this.
+    pub(super) signals: Option<super::alert::ArmSignal>,
 }
 
 impl Intent {
@@ -566,6 +577,7 @@ impl Intent {
             use_on_meet: None,
             leash: None,
             says: None,
+            signals: None,
         }
     }
 
@@ -663,6 +675,10 @@ impl Intent {
         Self { says, ..self }
     }
 
+    pub(super) fn signalling(self, signals: Option<super::alert::ArmSignal>) -> Self {
+        Self { signals, ..self }
+    }
+
     /// Along a way that is drawn already ([`Intent::way_drawn`]).
     pub(super) fn way_drawn(self) -> Self {
         Self {
@@ -709,8 +725,14 @@ pub(super) struct BotFacts<'a> {
     pub(super) last_ran: &'a [(PlayKind, u32)],
     /// The duty it was given, if it keeps it now.
     pub(super) duty: Option<&'a duty::Duty>,
+    /// Nothing worries him: a man whose post has a pose takes it.
+    pub(super) at_peace: bool,
+    /// When it was last hit, by the worlds.
+    pub(super) hit_ms: Option<u32>,
     /// What it has stopped its duty for, if anything.
     pub(super) errand: Option<super::alert::Errand>,
+    /// The ground that it holds, and leaves for its own life alone.
+    pub(super) ground: Option<&'a super::alert::Ground>,
     /// Where the enemies are who search or fight, if it goes with the players.
     pub(super) hunters: &'a [Vec3],
     /// What is known of the stops to which it wants to lead the players past calm enemies.
@@ -2080,7 +2102,7 @@ impl Running {
 
     /// Whether a man does this on his feet: his duty, which he has only while nothing is wrong (`drive/on_foot.rs`).
     pub(super) fn goes_on_foot(&self) -> bool {
-        matches!(self, Self::Sentry(_) | Self::Round(_) | Self::Follow(_) | Self::Lead(_))
+        matches!(self, Self::Sentry(_) | Self::Round(_) | Self::Follow(_) | Self::Lead(_) | Self::Carry(_) | Self::Shelter(_))
     }
 
     /// Whether he goes with the players or before them: they need him where they are.
@@ -2184,7 +2206,7 @@ fn advanced(kind: PlayKind, target: TargetRef) -> Option<crate::v026g::bots::tun
         | PlayKind::Trade | PlayKind::Heal | PlayKind::Hunt | PlayKind::Station | PlayKind::Raid | PlayKind::Buddy
         | PlayKind::Resupply | PlayKind::Breach | PlayKind::TrapSpot | PlayKind::Capture | PlayKind::Contest
         | PlayKind::Grab | PlayKind::Evade | PlayKind::Strike | PlayKind::Prowl | PlayKind::Bring | PlayKind::Sentry | PlayKind::LookInto | PlayKind::Round
-        | PlayKind::Follow | PlayKind::Lead, _) => None,
+        | PlayKind::Follow | PlayKind::Lead | PlayKind::Carry | PlayKind::Shelter, _) => None,
     }
 }
 

@@ -302,6 +302,7 @@ mod tests {
             kit_changes: 0,
             round_starts: 0,
             supplies: None,
+            mission_page: None,
             weapons: Vec::new(),
             held: None,
             climb: None,

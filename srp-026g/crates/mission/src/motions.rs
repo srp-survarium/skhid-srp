@@ -9,6 +9,14 @@ use crate::names::{Asks, NameKind, all};
 use crate::words::{Base, BodyPart, Gun, Rest};
 use crate::{Metres, Name, Seconds, Span};
 
+impl Act {
+    /// How long a step that waits for the act waits: to the moment at which it has happened, without one to its end. An act of the
+    /// game's own has no length in the table.
+    pub fn waited(&self) -> std::time::Duration {
+        self.mark.or(self.length).map_or_else(Default::default, Seconds::duration)
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Motions {
     pub poses: BTreeMap<Name, Pose>,
