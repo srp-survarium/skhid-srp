@@ -152,7 +152,12 @@ pub(in crate::v026g) fn registry_on(map: MapId, mission: Mission) -> MatchRegist
 /// The missions' map as the server's bots have it: an open floor.
 pub(in crate::v026g) fn open_floor() -> Arc<Maps> {
     static MAPS: OnceLock<Arc<Maps>> = OnceLock::new();
-    MAPS.get_or_init(|| walking_map_of(missions_map())).clone()
+    let floor = || {
+        let mut maps = walking_map_of(missions_map());
+        Maps::remove_scratch(&mut maps); // nothing drops a static
+        maps
+    };
+    MAPS.get_or_init(floor).clone()
 }
 
 /// The match of this roster on a server that has this mission. Unless the settings name other maps: a match on the missions' map
