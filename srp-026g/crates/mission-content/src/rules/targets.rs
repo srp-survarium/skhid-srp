@@ -37,7 +37,7 @@ pub(super) fn faults(sources: &Sources) -> Vec<FileFault> {
 fn no_body(sources: &Sources) -> Vec<FileFault> {
     let props = sources.files().iter().filter(|file| file.checked.block() == "props");
     let props = props.flat_map(|file| file.checked.lines().all("prop"));
-    let bodies = props.filter(|prop| prop.one("kind") == PropKind::Target);
+    let bodies = props.filter(|prop| prop.one::<PropKind>("kind") == PropKind::Target);
     let bodies: BTreeSet<Name> = bodies.map(|prop| prop.one("id")).collect();
     let targets = sources.lines_of("things", "target");
     let bare = targets.filter(|(_, target)| {
