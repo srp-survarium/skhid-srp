@@ -28,7 +28,7 @@ fn a_man_a_little_off_comes_exactly_onto_the_spot_evenly_at_any_tick_length() {
     for step in [20, 25, 50] {
         let from = [to[0] + 0.06, 4.0, to[1] - 0.05];
         let (man, after, longest) = walk(&easing(Spot::at(to, yaw), 1_000), (from, yaw + 0.12), 1_000, step);
-        assert!((man.feet[0] - to[0]).abs() < 0.001 && (man.feet[2] - to[1]).abs() < 0.001, "{step}: {man:?}");
+        assert!((man.feet[0] - to[0]).abs() < 0.0015 && (man.feet[2] - to[1]).abs() < 0.0015, "{step}: {man:?}");
         assert!((man.yaw - yaw).abs() <= TURN_STEP_RAD / 2.0 + 1e-4, "{step}: {man:?}");
         assert_eq!(man.feet[1], 4.0);
         assert!((EASE_MS..EASE_MS + step).contains(&after), "{step}: {after}");
@@ -49,9 +49,9 @@ fn a_man_too_far_off_is_left_where_he_is() {
 
 #[test]
 fn a_spot_is_read_on_the_near_side_of_its_span_and_of_the_circle() {
-    for (x, yaw) in [(0.511, 0.01), (0.512, -0.01), (-0.001, TAU - 0.01), (-300.257, 3.14)] {
+    for (x, yaw) in [(0.511, 0.01), (0.512, -0.01), (-0.002, TAU - 0.01), (-300.257, 3.14)] {
         let off = Spot::at([x, -x], yaw).off([x + 0.04, 0.0, -x - 0.04], yaw - 0.05).expect("near");
-        assert!((off.over[0] + 0.04).abs() < 0.001 && (off.over[1] - 0.04).abs() < 0.001, "{x}: {off:?}");
+        assert!((off.over[0] + 0.04).abs() < 0.0015 && (off.over[1] - 0.04).abs() < 0.0015, "{x}: {off:?}");
         assert!((off.turn - 0.05).abs() < TURN_STEP_RAD, "{yaw}: {off:?}");
     }
 }

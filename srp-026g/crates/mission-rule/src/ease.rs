@@ -21,13 +21,13 @@ pub const EASE_TURN_RAD: f32 = 10.0 * PI / 180.0;
 const TOUCH_M: f32 = 0.6;
 const ONE_HEIGHT_M: f32 = 1.8;
 
-const PART_BITS: u32 = 9;
-const PART: u32 = 1 << PART_BITS;
-/// A coordinate is told by its millimetres in a span far wider than the reach, and read as the nearest such to where
-/// the man is.
-const STEP_M: f32 = 0.001;
+/// A coordinate is told in steps of two millimetres within a span far wider than the reach, and read as the nearest
+/// such to where the man is.
+const COORDINATE_BITS: u32 = 8;
+const STEP_M: f32 = 0.002;
 /// A heading is told in so many parts of the circle.
-const TURN_STEP_RAD: f32 = TAU / PART as f32;
+const TURN_BITS: u32 = 9;
+const TURN_STEP_RAD: f32 = TAU / (1 << TURN_BITS) as f32;
 
 /// The place and the heading onto which a man is eased, as a command carries them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -57,14 +57,14 @@ fn nearest_whole(value: f32) -> i32 {
     (if value < 0.0 { value - 0.5 } else { value + 0.5 }) as i32
 }
 
-/// The number of `PART` that `value` is in steps of `step`.
-fn part(value: f32, step: f32) -> u16 {
-    nearest_whole(value / step).rem_euclid(PART as i32) as u16
+/// Which of the `1 << bits` steps of `step` that repeat without end `value` is nearest to.
+fn part(value: f32, step: f32, bits: u32) -> u16 {
+    nearest_whole(value / step).rem_euclid(1 << bits) as u16
 }
 
 /// How far `told` is from `value`, both in steps of `step`, by the nearest of all that `told` can mean.
-fn short_of(told: u16, value: f32, step: f32) -> f32 {
-    let span = PART as f32 * step;
+fn short_of(told: u16, value: f32, step: f32, bits: u32) -> f32 {
+    let span = (1 << bits) as f32 * step;
     let short = (f32::from(told) * step - value) % span;
     match short {
         _ if short > span / 2.0 => short - span,
@@ -74,28 +74,30 @@ fn short_of(told: u16, value: f32, step: f32) -> f32 {
 }
 
 impl Spot {
-    pub(crate) const BITS: u32 = 3 * PART_BITS;
+    pub(crate) const BITS: u32 = 2 * COORDINATE_BITS + TURN_BITS;
 
     /// The spot with these feet, `x` and `z`, looking along `yaw`.
     pub fn at([x, z]: [f32; 2], yaw: f32) -> Spot {
-        Spot { x: part(x, STEP_M), z: part(z, STEP_M), yaw: part(yaw, TURN_STEP_RAD) }
+        let coordinate = |value| part(value, STEP_M, COORDINATE_BITS);
+        Spot { x: coordinate(x), z: coordinate(z), yaw: part(yaw, TURN_STEP_RAD, TURN_BITS) }
     }
 
     /// How a man whose feet are at `feet`, looking along `yaw`, is off the spot. None: farther than he is eased from.
     pub fn off(self, feet: [f32; 3], yaw: f32) -> Option<Off> {
-        let over = [short_of(self.x, feet[0], STEP_M), short_of(self.z, feet[2], STEP_M)];
-        let turn = short_of(self.yaw, yaw, TURN_STEP_RAD);
+        let over = [(self.x, feet[0]), (self.z, feet[2])].map(|(told, value)| short_of(told, value, STEP_M, COORDINATE_BITS));
+        let turn = short_of(self.yaw, yaw, TURN_STEP_RAD, TURN_BITS);
         let within_reach = over[0] * over[0] + over[1] * over[1] <= EASE_REACH_M * EASE_REACH_M;
         (within_reach && turn.abs() <= EASE_TURN_RAD).then_some(Off { over, turn })
     }
 
     pub(crate) fn bits(self) -> u32 {
-        u32::from(self.x) | u32::from(self.z) << PART_BITS | u32::from(self.yaw) << (2 * PART_BITS)
+        u32::from(self.x) | u32::from(self.z) << COORDINATE_BITS | u32::from(self.yaw) << (2 * COORDINATE_BITS)
     }
 
     pub(crate) fn of_bits(bits: u32) -> Option<Spot> {
-        let at = |nth: u32| (bits >> (nth * PART_BITS) & (PART - 1)) as u16;
-        (bits >> Self::BITS == 0).then(|| Spot { x: at(0), z: at(1), yaw: at(2) })
+        let at = |shift: u32, width: u32| (bits >> shift & ((1 << width) - 1)) as u16;
+        let spot = Spot { x: at(0, COORDINATE_BITS), z: at(COORDINATE_BITS, COORDINATE_BITS), yaw: at(2 * COORDINATE_BITS, TURN_BITS) };
+        (bits >> Self::BITS == 0).then_some(spot)
     }
 }
 
