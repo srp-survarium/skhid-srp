@@ -1,6 +1,6 @@
 //! Two men in one motion, the server's side of the `pair` step: where the two stand for it, when they begin, and when it
 //! is off. It commands nothing itself: each look says what the match has to do ([`Does`]). A step of which a player is one
-//! of the two is [`player`]'s.
+//! of the two is [`mission_run::handover`]'s.
 //!
 //! The story waits for the motion's mark, at most as long as its step says. The two walk to their places and begin in the
 //! same tick, and only when both stand right. A fight or a wound breaks it off: before the mark they begin again from the
@@ -14,23 +14,16 @@ use mapdata::Vec3;
 use mission::Name;
 use mission::story::PlayersPart;
 use mission_rule::MotionRow;
+use mission_run::handover::{self, ALONG, Halves, Handover, STRAYED_M};
 
 use crate::v026g::bots::kin::forward;
 
-mod player;
-
-pub(crate) use player::{DoesWithPlayer, Handover, Player, SeenWithPlayer};
-
 /// A man is at his place when he is this near it, metres: the hands of the two meet.
 pub(crate) const AT_M: f32 = 0.15;
-/// And looks along his way when the angle between the two has at least this cosine: 12 degrees.
-const ALONG: f32 = 0.978;
 /// Nobody else stands this near to one of their places, metres,
 const ROOM_M: f32 = 0.8;
 /// and nobody this near to the straight line to it.
 const BY_THE_WAY_M: f32 = 0.6;
-/// A man who is this far from his place while the motion runs has walked away, metres.
-const STRAYED_M: f32 = 0.6;
 /// How far from between the two they look for other places, metres.
 const AROUND_M: f32 = 1.5;
 /// The turns of the first man's way that are tried, in eighths of a circle: toward the second, then ever further aside.
@@ -152,7 +145,8 @@ impl Meetings {
     /// was in is forgotten: its men are given back.
     pub(crate) fn ask_with_player(&mut self, man: usize, name: Name, player: PlayersPart, act: PairAct, until: Duration) -> Vec<usize> {
         let dropped = self.forget(&[man]);
-        self.with_players.push(Handover::new(man, name, player, act, until));
+        let halves = Halves { rows: act.rows, lasts: act.lasts, mark: act.mark };
+        self.with_players.push(Handover::new(man, name, player, halves, until));
         dropped
     }
 
@@ -190,12 +184,12 @@ impl Meetings {
     }
 
     /// What has come of the pair of this man with a player since the last look.
-    pub(crate) fn look_with_player(&mut self, man: usize, seen: &SeenWithPlayer) -> Vec<DoesWithPlayer> {
+    pub(crate) fn look_with_player(&mut self, man: usize, seen: &handover::Seen) -> Vec<handover::Does> {
         let Some(at) = self.with_players.iter().position(|pair| pair.man == man) else {
             return Vec::new();
         };
         let does = self.with_players[at].look(seen);
-        if does.contains(&DoesWithPlayer::Ends) {
+        if does.contains(&handover::Does::Ends) {
             self.with_players.remove(at);
         }
         does
@@ -215,6 +209,10 @@ impl Meetings {
     /// Where the pair that `man` is in has him stand. None: he is in none, or it has no places yet.
     pub(crate) fn stand_of(&self, man: usize) -> Option<Stand> {
         let with_player = self.with_players.iter().find(|pair| pair.man == man).and_then(Handover::stand);
+        let with_player = with_player.map(|stand| {
+            let [x, z] = stand.way;
+            Stand { at: Vec3::new(stand.at[0], stand.at[1], stand.at[2]), way: Vec3::new(x, 0.0, z) }
+        });
         with_player.or_else(|| self.open.iter().find_map(|meeting| {
             let part = meeting.men.iter().position(|&of| of == man)?;
             let stands = match meeting.phase {

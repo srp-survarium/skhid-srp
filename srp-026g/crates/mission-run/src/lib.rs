@@ -1,6 +1,7 @@
 //! The story of a mission as it plays, and what its players do and see of it: all of it that needs no body and no map of the match
 //! server, so that its tests build without the server.
 //!
+//! - [`handover`]: a friend and a player with one thing;
 //! - [`blame`]: who of the players fired on their own on purpose;
 //! - [`run`]: the story, from what happens in the match to what is to be done for it;
 //! - [`tell`]: what the players' panels show of it;
@@ -18,6 +19,7 @@
 pub mod blame;
 pub mod carried;
 mod director;
+pub mod handover;
 pub mod doors;
 pub mod in_play;
 #[cfg(any(test, feature = "test-support"))]
