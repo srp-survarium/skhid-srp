@@ -10,7 +10,6 @@ package
    import flash.system.*;
    import flash.text.TextField;
    import flash.utils.getQualifiedClassName;
-   import flash.utils.getTimer;
 
    // The hud's mission panel (docs/notes/mission_panel.md) in the hud movie's own root, fed line by
    // line from lines.txt, whose head says what a line of it does. Ends with "MISSION RESULT pass" or
@@ -74,6 +73,12 @@ package
       // What the game was told last of the finder's note and of Tab's notes, which give them their keys.
       private var _noteKeys:Object = {card:0,page:0};
       private var _until:int = 0;
+      // The movie's clock and the steps' waits run by the frames drawn, not by the machine's time: on a busy
+      // machine a frame takes longer, and nothing else changes.
+      private static const FRAME_MS:Number = 1000 / 60;
+      private static const CLOCK_START_MS:int = 100000;
+      private var _ticks:int = 0;
+      private var _now:int = CLOCK_START_MS;
       // The faintest and the strongest a player's dot showed on the corner minimap since "watch".
       private var _faintest:Number = 1;
       private var _watching:Boolean = false;
@@ -106,9 +111,11 @@ package
          {
             if(_steps == null || _server == null || _loader.content == null || Object(_loader.content).mission == null) return;
             _hud = _loader.content;
+            _loader.contentLoaderInfo.applicationDomain.getDefinition("survarium.mission::MissionNow").ms = now;
          }
+         _now = CLOCK_START_MS + int(++_ticks * FRAME_MS);
          if(_watching) _faintest = Math.min(_faintest,faintestDot(_hud.minimap));
-         if(getTimer() < _until || ++_frames % FRAMES_BEFORE_A_LOOK != 0) return;
+         if(_now < _until || ++_frames % FRAMES_BEFORE_A_LOOK != 0) return;
          if(_steps.length == 0)
          {
             removeEventListener(Event.ENTER_FRAME,this.tick);
@@ -129,7 +136,13 @@ package
                fail(step + ": " + error.getStackTrace());
             }
          }
-         while(_steps.length > 0 && getTimer() >= _until && looks(step) == looks(_steps[0]));
+         while(_steps.length > 0 && _now >= _until && looks(step) == looks(_steps[0]));
+      }
+
+      // What the movie reads as its clock.
+      private function now() : int
+      {
+         return _now;
       }
 
       private static function looks(step:String) : Boolean
@@ -258,16 +271,16 @@ package
                _hud.list_set_players(rest.split(", ").map(listed));
                break;
             case "wait":
-               _until = getTimer() + int(rest);
+               _until = _now + int(rest);
                break;
             case "watch":
                _faintest = 1;
                _watching = true;
-               _until = getTimer() + int(rest);
+               _until = _now + int(rest);
                break;
             case "shot":
                trace("MISSION SHOT " + rest);
-               _until = getTimer() + 2000;
+               _until = _now + 2000;
                break;
             case "=":
                expect(rest);
@@ -461,6 +474,7 @@ package
             case "tab-goal": return _hud.mission.tab.visible ? taskName() : "";
             case "tab-tasks": return _hud.mission.tab.visible ? tasksUnder() : "";
             case "tab-foot": return tasksFoot();
+            case "tab-lines": return _hud.mission.tab.visible ? tasksLines() : "";
             case "tab-time": return timeLeft();
             case "card": return card();
             case "note-keys": return _noteKeys.card + " " + _noteKeys.page;
@@ -613,13 +627,37 @@ package
          return box + " " + words.join(" | ");
       }
 
-      // Whether the column ends on the page's ground, as far under the screen's middle as it begins over it, and
-      // no row's text reaches what stands at its end.
+      // How many lines each task's row has, from the top.
+      private function tasksLines() : String
+      {
+         var column:DisplayObjectContainer = tasksColumn();
+         var said:Array = [];
+         for(var i:int = 0; i < column.numChildren; i++)
+         {
+            var row:Sprite = column.getChildAt(i) as Sprite;
+            if(row != null) said.push(rowText(row).numLines);
+         }
+         return said.join(" ");
+      }
+
+      // A row's own text, the last of its texts.
+      private static function rowText(row:Sprite) : TextField
+      {
+         for(var i:int = row.numChildren - 1; i >= 0; i--)
+            if(row.getChildAt(i) is TextField) return TextField(row.getChildAt(i));
+         return null;
+      }
+
+      // Whether the column ends on the page's ground and clear of the corner minimap, no row stands on the next
+      // and no row's text reaches what stands at its end.
       private function tasksFoot() : String
       {
          var column:DisplayObjectContainer = tasksColumn();
          var foot:Number = _hud.globalToLocal(new Point(0,column.getBounds(_hud.stage).bottom)).y;
-         if(foot > 540 + 248) return "under the ground: " + Math.round(foot);
+         if(foot > 540 + 278) return "under the ground: " + Math.round(foot);
+         if(_hud.minimap.visible && column.getBounds(_hud.stage).intersects(_hud.minimap.compass_border.getBounds(_hud.stage)))
+            return "over the minimap";
+         var under:Number = 0;
          for(var i:int = 0; i < column.numChildren; i++)
          {
             var row:Sprite = column.getChildAt(i) as Sprite;
@@ -627,6 +665,9 @@ package
             for(var j:int = 0; row != null && j < row.numChildren; j++)
                if(row.getChildAt(j) is TextField) texts.push(row.getChildAt(j));
             var own:TextField = texts.length > 0 ? texts.pop() : null;
+            // a text field has 2 pixels of its own over and under its letters
+            if(own != null && row.y + 2 < under) return "on the row above: " + own.text;
+            if(own != null) under = row.y + own.height - 2;
             for each(var end:TextField in texts)
                if(own.x + own.textWidth + 4 > end.x) return "over a row's end: " + own.text;
          }

@@ -1,7 +1,6 @@
 package survarium.mission
 {
    import flash.geom.Point;
-   import flash.utils.getTimer;
 
    // The match server's lines of a mission (docs/notes/mission_panel.md):
    // "<kind> <field> <field>...|<text>". Each is told to the panel as a call with its values; a line of
@@ -525,14 +524,14 @@ package survarium.mission
                {
                   return false;
                }
-               talk.tellVote().open(first,second,decides,voters,getTimer());
+               talk.tellVote().open(first,second,decides,voters,MissionNow.ms());
                break;
             case "x":
                if(!(first >= 1))
                {
                   return false;
                }
-               talk.tellVote().win(first,getTimer());
+               talk.tellVote().win(first,MissionNow.ms());
                break;
             default:
                return false;

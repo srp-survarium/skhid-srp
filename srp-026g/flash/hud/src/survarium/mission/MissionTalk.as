@@ -1,7 +1,6 @@
 package survarium.mission
 {
    import flash.geom.Point;
-   import flash.utils.getTimer;
 
    // An open talk with somebody of the mission: what he says, what one can answer, and the mark on one
    // answer. It lasts as long as the talk; the next talk is another one. The player's keys move the mark and
@@ -30,7 +29,7 @@ package survarium.mission
       private var _lens:Point = null;
       private var _answers:MissionRows = new MissionRows();
       private var _mark:int = 0;
-      // No key picks before this time (getTimer); after a pick none at all until something new comes.
+      // No key picks before this time (MissionNow); after a pick none at all until something new comes.
       private var _mayPick:Number = 0;
 
       // `tell`: called with the talk's number and the row picked. `changed`: called when what it shows has
@@ -168,7 +167,7 @@ package survarium.mission
 
       private function showNew() : void
       {
-         _mayPick = getTimer() + NEW_MS;
+         _mayPick = MissionNow.ms() + NEW_MS;
          _changed();
       }
 
@@ -223,7 +222,7 @@ package survarium.mission
 
       private function mayPick() : Boolean
       {
-         return getTimer() >= _mayPick;
+         return MissionNow.ms() >= _mayPick;
       }
 
       // In a vote a pick can be changed; else nothing is picked until something new comes.

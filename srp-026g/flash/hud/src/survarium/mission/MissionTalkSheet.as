@@ -10,7 +10,6 @@ package survarium.mission
    import flash.geom.ColorTransform;
    import flash.text.TextField;
    import flash.text.TextFormatAlign;
-   import flash.utils.getTimer;
    import survarium.constants.Faction;
    import survarium.data.LocalizationData;
    import survarium.modes.WarFaction;
@@ -252,7 +251,7 @@ package survarium.mission
             _bar.x = Math.round(_left);
             _bar.y = Math.round(top - BAR_OVER);
             addChild(_bar);
-            tick(getTimer());
+            tick(MissionNow.ms());
          }
          return top - 12;
       }

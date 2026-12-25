@@ -11,7 +11,7 @@ package survarium.mission
       private var _nameOf:Function;
       private var _foot:String = "";
       private var _without:String = "";
-      // How long the vote is open in all (0 while none runs), and when that is over (getTimer).
+      // How long the vote is open in all (0 while none runs), and when that is over (MissionNow).
       private var _whole:int = 0;
       private var _ends:Number = 0;
       // What the bar had left when the vote was over; NaN until then.

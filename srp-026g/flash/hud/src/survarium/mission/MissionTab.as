@@ -39,6 +39,9 @@ package survarium.mission
       private static const MAP_MIDDLE_X:Number = 670;
       private static const MAP_MIDDLE_Y:Number = 475;
       private static const MAP_ABOVE:Number = 3;
+      // How far the corner minimap at the screen's foot reaches from the left edge and from the bottom.
+      private static const CORNER_ACROSS:Number = 286;
+      private static const CORNER_UP:Number = 292;
 
       private var _list:SrvPlayerList;
       private var _hasList:Boolean = false;
@@ -56,6 +59,9 @@ package survarium.mission
       // The rows of the keys that the squad holds, and their names.
       private var _have:Sprite = new Sprite();
       private var _keys:Array = [];
+      private var _screenHeight:Number = 0;
+      // Whether the corner minimap stands at the screen's foot.
+      private var _cornerMap:Boolean = false;
 
       public function MissionTab(letters:MissionLetters, list:SrvPlayerList)
       {
@@ -121,6 +127,11 @@ package survarium.mission
          }
       }
 
+      public function set cornerMap(value:Boolean) : void
+      {
+         _cornerMap = value;
+      }
+
       // The present goal: its task's number and its line.
       public function goal(task:int, line:String) : void
       {
@@ -179,6 +190,9 @@ package survarium.mission
          }
          else
          {
+            // on a narrow screen the column stands over the corner minimap and ends above it
+            var overMap:Boolean = _cornerMap && x + _column.x < CORNER_ACROSS;
+            _column.foot = overMap ? _screenHeight - CORNER_UP - (y + _column.y) : MissionTaskColumn.MOST;
             var present:MissionTask = _tasks.task(_present);
             var named:Boolean = _line.length > 0 && present != null;
             _column.draw(named ? present.title : _line,named ? present.asks : "",
@@ -248,6 +262,7 @@ package survarium.mission
       {
          x = Math.round(screenWidth / 2);
          y = Math.round(screenHeight / 2);
+         _screenHeight = screenHeight;
          if(_hasList)
          {
             _list.x = x - MAP_MIDDLE_X;

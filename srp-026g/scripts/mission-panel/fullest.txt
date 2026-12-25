@@ -1,0 +1,70 @@
+; The fullest task list that Tab can be asked for (MissionPanelHarness.as; steps as in lines.txt): the
+; present main task and four done ones, five optional tasks with names of two lines, and the stashes.
+
+[the fullest page in en: every optional task and the stashes have their rows, the done main ones fold]
+< M|
+< K 0 0 0 0 0|Hold the old water mill|Stay by the wheel until the boat comes. Watch the road and the far bank, and keep the lamp in the window lit.
+< K 1 1 0 0 0|Find the ferryman by the river|
+< K 2 1 0 0 0|Open the gate of the mill yard|
+< K 3 1 0 0 0|Carry the sacks up to the loft|
+< K 4 1 0 0 0|Light the lamp in the window|
+< K 5 0 1 0 0|Take the watchman on the tower unnoticed|
+< K 6 0 1 0 0|Bring back the ledger of the old warehouse|
+< K 7 1 1 0 0|Keep the generator in the cellar whole|
+< K 8 1 1 0 0|Cut the telephone line behind the orchard|
+< K 9 2 3 0 0|Free the prisoners in the granary unseen|
+< K 10 0 0 1 3|Find the stashes|
+< G 0 - -|Hold the old water mill.
+tab held
+= tab-goal Hold the old water mill
+= tab-tasks Stay by the wheel until the boat comes. Watch the road and the far bank, and keep the lamp in the window lit.; --; [ ] Take the watchman on the tower unnoticed | optional; [ ] Bring back the ledger of the old warehouse | optional; [ ] Find the stashes | 1 / 3; [-] Free the prisoners in the granary unseen | optional; [x] Cut the telephone line behind the orchard | optional; [x] Keep the generator in the cellar whole | optional; [x] 4 more done
+= tab-lines 2 2 1 2 2 2 1
+= tab-foot in
+shot tab-fullest-en
+tab let go
+
+[the fullest page in uk: every optional task and the stashes have their rows, the done main ones fold]
+< M|
+in ukrainian
+< K 0 0 0 0 0|Утримати старий водяний млин|Чекайте біля колеса, доки не припливе човен. Стежте за дорогою та другим берегом і не гасіть лампу у вікні.
+< K 1 1 0 0 0|Знайти перевізника біля річки|
+< K 2 1 0 0 0|Відчинити браму двору млина|
+< K 3 1 0 0 0|Віднести мішки на горище|
+< K 4 1 0 0 0|Засвітити лампу у вікні|
+< K 5 0 1 0 0|Зняти вартового на вежі непомітно|
+< K 6 0 1 0 0|Повернути книгу обліку зі старого складу|
+< K 7 1 1 0 0|Вберегти генератор у підвалі цілим|
+< K 8 1 1 0 0|Перерізати телефонну лінію за садом|
+< K 9 2 3 0 0|Непомітно звільнити полонених у коморі|
+< K 10 0 0 1 3|Знайти схрони|
+< G 0 - -|Утримати старий водяний млин.
+tab held
+= tab-goal Утримати старий водяний млин
+= tab-tasks Чекайте біля колеса, доки не припливе човен. Стежте за дорогою та другим берегом і не гасіть лампу у вікні.; --; [ ] Зняти вартового на вежі непомітно | додатково; [ ] Повернути книгу обліку зі старого складу | додатково; [ ] Знайти схрони | 1 / 3; [-] Непомітно звільнити полонених у коморі | додатково; [x] Перерізати телефонну лінію за садом | додатково; [x] Вберегти генератор у підвалі цілим | додатково; [x] Виконано ще: 4
+= tab-lines 2 2 1 2 2 2 1
+= tab-foot in
+shot tab-fullest-uk
+tab let go
+
+[the fullest page in ru: every optional task and the stashes have their rows, the done main ones fold]
+< M|
+in russian
+< K 0 0 0 0 0|Удержать старую водяную мельницу|Ждите у колеса, пока не придёт лодка. Следите за дорогой и другим берегом и не гасите лампу в окне.
+< K 1 1 0 0 0|Найти перевозчика у реки|
+< K 2 1 0 0 0|Открыть ворота двора мельницы|
+< K 3 1 0 0 0|Отнести мешки на чердак|
+< K 4 1 0 0 0|Зажечь лампу в окне|
+< K 5 0 1 0 0|Снять часового на вышке незаметно|
+< K 6 0 1 0 0|Вернуть книгу учёта со старого склада|
+< K 7 1 1 0 0|Сохранить генератор в подвале целым|
+< K 8 1 1 0 0|Перерезать телефонную линию за садом|
+< K 9 2 3 0 0|Незаметно освободить пленных в амбаре|
+< K 10 0 0 1 3|Найти тайники|
+< G 0 - -|Удержать старую водяную мельницу.
+tab held
+= tab-goal Удержать старую водяную мельницу
+= tab-tasks Ждите у колеса, пока не придёт лодка. Следите за дорогой и другим берегом и не гасите лампу в окне.; --; [ ] Снять часового на вышке незаметно | дополнительно; [ ] Вернуть книгу учёта со старого склада | дополнительно; [ ] Найти тайники | 1 / 3; [-] Незаметно освободить пленных в амбаре | дополнительно; [x] Перерезать телефонную линию за садом | дополнительно; [x] Сохранить генератор в подвале целым | дополнительно; [x] Выполнено ещё: 4
+= tab-lines 2 2 1 2 2 2 1
+= tab-foot in
+shot tab-fullest-ru
+tab let go
