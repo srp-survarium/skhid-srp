@@ -463,6 +463,14 @@ pub(super) mod tests {
         assert_eq!(begin(&mission, "villagers"), ["Awaited", "log", "Inside", "bridge"]);
     }
 
+    /// No tool of ours writes such a route; a file that has one all the same must not take a match with it.
+    #[test]
+    fn a_patrol_on_a_route_without_a_stop_has_no_place() {
+        let mut mission = kept_mission();
+        mission.map.routes.values_mut().for_each(|route| route.way.clear());
+        assert_eq!(begin(&mission, "villagers")[1..3], ["NoPlace", "NoPlace"]);
+    }
+
     /// Its route begins with a fork, whose way across has no stop.
     #[test]
     fn a_patrol_begins_at_the_first_stop_that_a_way_has() {
