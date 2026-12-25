@@ -1000,9 +1000,13 @@ impl BotState {
             return None;
         }
         let trouble = trouble_of(awareness)?;
-        let (stands, post) = self.stood.zip(self.post)?;
-        let is_led_on = matches!(self.out, Some(Goes::ToHimWhoCalled { reach_m }) if stands.distance_xz(post) < reach_m);
-        let halts = !is_led_on && self.kind.is_at_his_limit(stands, post) && !self.kind.goes_as_far_as(trouble, post);
+        // Who never leaves his post is at his limit wherever he stands: he may be in a fight before he has once been at ease
+        // there, with no post of it in mind yet.
+        let halts = !self.kind.may_leave()
+            || self.stood.zip(self.post).is_some_and(|(stands, post)| {
+                let is_led_on = matches!(self.out, Some(Goes::ToHimWhoCalled { reach_m }) if stands.distance_xz(post) < reach_m);
+                !is_led_on && self.kind.is_at_his_limit(stands, post) && !self.kind.goes_as_far_as(trouble, post)
+            });
         halts.then_some(match trouble {
             Where::At(place) if !self.kind.may_leave() => Errand::StandsTo(place),
             Where::At(_) | Where::Towards(_) => Errand::Faces(trouble),
