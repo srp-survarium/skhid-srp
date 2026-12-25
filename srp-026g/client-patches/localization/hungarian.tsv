@@ -4846,6 +4846,18 @@ st_srp_replay_title	Visszajátszás
 st_srp_replay_waiting	Várakozás: %1$s mp.
 st_srp_reroll_description	Egy tárgy bármelyik bónuszát akárhányszor lecserélheted. Ezután három véletlenszerű bónusz közül választhatsz.
 st_srp_resolution_hint	Hány képpontot rajzol a játék.\n+ Nagyobb: élesebb kép\n- Nagyobb: kevesebb képkocka másodpercenként
+st_srp_results_and_more	és még %1$s
+st_srp_results_easy	Könnyű
+st_srp_results_hard	Nehéz
+st_srp_results_is_dead	%1$s meghalt
+st_srp_results_nobody_standing	Senki sem maradt talpon
+st_srp_results_normal	Normál
+st_srp_results_objectives	Célok
+st_srp_results_optional	opcionális
+st_srp_results_restarts_used	Újrakezdések
+st_srp_results_stashes	Találd meg a rejtekhelyeket
+st_srp_results_tasks_done	Teljesített feladatok: %1$s
+st_srp_results_time_out	Lejárt az idő
 st_srp_reticle_brighter_action	Célkép fényerejének növelése
 st_srp_reticle_brightness	Fényerő
 st_srp_reticle_colour	Szín
