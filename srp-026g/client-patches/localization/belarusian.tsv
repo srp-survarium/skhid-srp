@@ -4485,10 +4485,19 @@ st_srp_hud_language	be
 st_srp_hud_mate_down	не можа ўстаць!
 st_srp_hud_mates_down	%1$s і %2$s не могуць устаць!
 st_srp_hud_metres	м
+st_srp_hud_mission_found	Знойдзена: %1$s
+st_srp_hud_mission_search_papers	Прагледзець паперы
 st_srp_hud_mute_hide	Схаваць чат
 st_srp_hud_mute_mask	Паказваць чат як <muted>
 st_srp_hud_mute_not_sent	Не адпраўлена
 st_srp_hud_muted	Чат заглушаны
+st_srp_hud_note	Запіска
+st_srp_hud_note_close	закрыць
+st_srp_hud_note_found	Знойдзена запіска
+st_srp_hud_note_have	У вас ёсць
+st_srp_hud_note_hold_tab	Утрымлівайце Tab, каб прачытаць
+st_srp_hud_note_page	Старонка
+st_srp_hud_note_task	Заданне
 st_srp_hud_perf_cpu	ЦП: рэндэр %1$s%, гульня %2$s%
 st_srp_hud_perf_frame	%1$s FPS, %2$s мс, горшы кадр %3$s мс
 st_srp_hud_perf_gpu	Чаканне: ГП %1$s%, Present %2$s%
@@ -4538,6 +4547,7 @@ st_srp_hud_use_nokit	Няма аптэчкі
 st_srp_hud_use_open	Адчыніць ({USE})
 st_srp_hud_use_own	%1$s ({USE})
 st_srp_hud_use_progress	Прагрэс: %1$s%
+st_srp_hud_use_put	Паставіць ({USE})
 st_srp_hud_use_repair	Адрамантаваць ({USE})
 st_srp_hud_use_take	Узяць ({USE})
 st_srp_hud_use_talk	Пагаварыць ({USE})

@@ -11,6 +11,7 @@ pub(crate) use layer::{Layer, Part};
 
 use std::collections::BTreeMap;
 
+use mission::words::ThingKind;
 use mission::{Head, Name, TextHash};
 
 use crate::check::check;
@@ -83,6 +84,11 @@ impl Sources {
     /// The things of the mission, each with its file.
     pub(crate) fn things(&self) -> impl Iterator<Item = (&File, Given<'_>)> {
         self.lines_of("things", "thing")
+    }
+
+    /// The things of this kind.
+    pub(crate) fn things_of(&self, kind: ThingKind) -> Vec<(&File, Given<'_>)> {
+        self.things().filter(|(_, thing)| thing.one::<ThingKind>("kind") == kind).collect()
     }
 
     /// The lines of this `word` in the mission's own files that hold this `block`.

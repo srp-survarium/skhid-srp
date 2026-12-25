@@ -1,5 +1,5 @@
 //! What is drawn when a match begins: one option of each variant, the posts of each camp that are manned, the way of each patrol,
-//! and the place of each carried thing and of each stash.
+//! and the place of each carried thing and of each thing that is found.
 
 mod camps;
 #[cfg(test)]
@@ -83,11 +83,14 @@ impl ForMatch {
             let place = place.expect("a thing has a place");
             thing.at = vec![thing.at.swap_remove(place)];
         }
-        for stash in drawn.mission.stashes.values_mut() {
-            let points = i64::try_from(stash.at.len()).expect("a line holds a short list");
-            let at = usize::try_from(below(Draw::Stashes, points)).expect("a number from 0 up to the one asked with");
-            stash.at = vec![stash.at.swap_remove(at)];
+        for find in drawn.mission.finds.values_mut() {
+            // The stashes have numbers of their own.
+            let draw = if find.is_stash() { Draw::Stashes } else { Draw::Places };
+            let points = i64::try_from(find.at.len()).expect("a line holds a short list");
+            let at = usize::try_from(below(draw, points)).expect("a number from 0 up to the one asked with");
+            find.at = vec![find.at.swap_remove(at)];
         }
+        drawn.tell_places();
         drawn
     }
 
@@ -119,6 +122,21 @@ fn next(seed: &mut u64) -> u64 {
 }
 
 impl Drawn {
+    /// Gives each task whose texts are told apart by places the one for where its thing lies.
+    fn tell_places(&mut self) {
+        let Mission { objectives, carried, finds, .. } = &mut self.mission;
+        for (name, objective) in objectives {
+            let carried = carried.values().filter(|thing| thing.task.as_ref() == Some(name));
+            let named = finds.values().filter(|find| find.named().and_then(|named| named.task.as_ref()) == Some(name));
+            let lies = carried.map(|thing| &thing.at[0]).chain(named.map(|find| find.place()));
+            let text = lies.flat_map(|at| objective.text_at.iter().filter(move |(point, _)| point == at)).next();
+            if let Some((_, text)) = text {
+                objective.text = Some(text.clone());
+            }
+            objective.text_at.clear();
+        }
+    }
+
     /// With these options, by their variants, and all posts and routes.
     fn with(mission: ForMatch, options: BTreeMap<Name, Name>) -> Drawn {
         let ForMatch { mut mission, level, .. } = mission;

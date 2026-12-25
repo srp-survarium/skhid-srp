@@ -36,8 +36,8 @@ pub struct Round {
     pub restart: Option<Loss>,
     /// The remarks that are due. Whether there is room to say one only the panels know.
     pub remarks: Vec<Said>,
-    /// A stash was found in it.
-    pub found_a_stash: bool,
+    /// What was found in it, in the order of finding.
+    pub found: Vec<Name>,
 }
 
 /// A checkpoint among the deeds of a round, with what is kept at it.
@@ -61,7 +61,7 @@ impl<Kept> Mark<Kept> {
 impl Round {
     /// Adds what came of a later round of the same moment: its deeds stand behind these.
     pub fn append(&mut self, later: Round) {
-        let Round { deeds, noted, checkpoint, restart, remarks, found_a_stash } = later;
+        let Round { deeds, noted, checkpoint, restart, remarks, found } = later;
         if let Some(mark) = checkpoint {
             let deeds_before = self.deeds.len() + mark.deeds_before;
             self.checkpoint = Some(Mark { deeds_before, ..mark });
@@ -70,7 +70,7 @@ impl Round {
         self.deeds.extend(deeds);
         self.noted.extend(noted);
         self.remarks.extend(remarks);
-        self.found_a_stash |= found_a_stash;
+        self.found.extend(found);
     }
 }
 
@@ -196,12 +196,12 @@ impl<'a> Playing<'a> {
                 }
                 // This round has stopped it, started it anew or left its stage.
                 Came::RanOut(_) => continue,
-                // The use that searches a stash is the story's own: it finds it once, and the rules hear of that.
-                Came::Happening(Happening::Use { spot: Spot::Thing(thing), .. }) if self.mission.stashes.contains_key(&thing) => {
+                // The use that takes what is found is the story's own: it is found once, and the rules hear of that.
+                Came::Happening(Happening::Use { spot: Spot::Thing(thing), .. }) if self.mission.finds.contains_key(&thing) => {
                     if !self.state.found.insert(thing.clone()) {
                         continue;
                     }
-                    self.round.found_a_stash = true;
+                    self.round.found.push(thing.clone());
                     self.note(at, Noted::Found(thing.clone()));
                     Event::Happening(Happening::Found(thing))
                 }
@@ -377,6 +377,9 @@ impl<'a> Playing<'a> {
                 continue;
             }
             self.state.fired.insert(live.at, at);
+            if live.rule.needs.is_some() {
+                self.state.unlocked.insert((live.within.clone(), live.rule.line));
+            }
             let fired = Noted::Fired {
                 within: live.within.clone(),
                 line: live.rule.line,

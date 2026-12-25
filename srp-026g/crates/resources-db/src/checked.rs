@@ -21,6 +21,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::{Read, Seek};
 
+use binary_config_parser::part;
 use binary_config_parser::tree::ConfigValue;
 use sha2::{Digest, Sha256};
 
@@ -191,9 +192,10 @@ impl Checked {
     }
 
     /// The paths a match of `project` checks, [`Checked::always`] first; an
-    /// unknown project checks those alone.
+    /// unknown project checks those alone. A project composed with a part
+    /// is the same files.
     pub fn paths_of<'a>(&'a self, project: &str) -> impl Iterator<Item = &'a str> + 'a {
-        let own = self.projects.get(project).into_iter().flatten();
+        let own = self.projects.get(part::split(project).0).into_iter().flatten();
         self.always
             .iter()
             .chain(own.filter(|path| !self.always.contains(*path)))

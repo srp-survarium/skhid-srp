@@ -3,9 +3,10 @@
 use std::time::Duration;
 
 use mission::story::{Event, Happening};
-use mission::{Name, Seconds, Spot, Text};
+use mission::{Drawn, Name, Seconds, Spot, Text};
 
 use super::{Run, World, live};
+use crate::carried::{ThingAt, Things};
 
 /// A use of this spot, held for so long, fires a rule now.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -13,15 +14,71 @@ pub struct Use<'a> {
     pub spot: &'a Spot,
     /// None: as long as every use takes.
     pub hold: Option<Seconds>,
-    /// What the mission has players read there.
-    pub prompt: Option<&'a Text>,
-    /// The target that it gives a life back; None: it fires rules.
-    pub mends: Option<&'a Name>,
+    pub does: Does<'a>,
+    /// The key or document without which it does not happen: players read that they need it.
+    pub lacks: Option<&'a Name>,
+    /// The motion of whoever holds the key for it; None: he holds it as he is.
+    pub motion: Option<&'a Name>,
+}
+
+/// What comes of a use.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Does<'a> {
+    /// The rules that wait for it fire. With it, what the mission has players read there.
+    Fires(Option<&'a Text>),
+    /// The target gets a life back.
+    Mends(&'a Name),
+    /// Whoever does it takes up the carried thing of this name.
+    TakesUp(&'a Name),
+    /// Whoever carries the thing puts it down for good.
+    PutsDown(&'a Name),
+}
+
+impl<'a> Use<'a> {
+    /// A use that needs nothing and has no motion of its own.
+    fn of(spot: &'a Spot, hold: Option<Seconds>, does: Does<'a>) -> Use<'a> {
+        Use { spot, hold, does, lacks: None, motion: None }
+    }
+
+    /// Whether the player at this place could do it, with the things where they are: some are only for whoever has a thing in
+    /// his hands, or while it lies.
+    pub fn is_open_to(&self, place: usize, things: &Things) -> bool {
+        match self.does {
+            Does::Fires(_) | Does::Mends(_) => true,
+            Does::TakesUp(thing) => matches!(things.get(thing), Some(ThingAt::Ground(_))),
+            Does::PutsDown(thing) => things.get(thing).and_then(|thing| thing.carrier()) == Some(place),
+        }
+    }
+}
+
+/// A carried thing that players may carry, and where they use the key for it.
+pub(super) struct PlayersThing {
+    name: Name,
+    lies: Spot,
+    /// Where a player puts it down for good; None: nowhere.
+    delivery: Option<Spot>,
+    hold: Seconds,
+}
+
+impl PlayersThing {
+    /// Those of the mission's things that players may carry.
+    pub(super) fn all(mission: &Drawn) -> Vec<PlayersThing> {
+        let theirs = mission.carried.iter().filter(|(_, carried)| carried.carriers.iter().any(|who| mission.cast.has_players(who)));
+        let things = theirs.map(|(name, carried)| PlayersThing {
+            name: name.clone(),
+            lies: Spot::Thing(name.clone()),
+            delivery: carried.deliver.clone().map(Spot::Point),
+            hold: carried.seconds,
+        });
+        things.collect()
+    }
 }
 
 impl Run {
     /// Every use that would do something at this time: fire a rule, each once, however many rules wait for it, with the words
-    /// of the first one; or mend a target that has lost a life and is not destroyed.
+    /// of the first one; take what is found; mend a target that has lost a life and is not destroyed; or take up a carried
+    /// thing and put it down. With them the uses that lack only what they need. Which player may do which is
+    /// [`Use::is_open_to`].
     pub fn uses(&self, at: Duration, world: &dyn World) -> Vec<Use<'_>> {
         if self.state.end.is_some() {
             return Vec::new();
@@ -32,28 +89,42 @@ impl Run {
             let Event::Happening(Happening::Use { spot, hold }) = &live.rule.on else {
                 continue;
             };
-            let is_known = uses.iter().any(|one| (one.spot, one.hold) == (spot, *hold));
-            if !is_known && asked.may_fire(&live, at) {
-                uses.push(Use {
-                    spot,
-                    hold: *hold,
-                    prompt: live.rule.prompt.as_ref(),
-                    mends: None,
-                });
+            if !asked.would_fire(&live, at) {
+                continue;
+            }
+            let one = Use {
+                spot,
+                hold: *hold,
+                does: Does::Fires(live.rule.prompt.as_ref()),
+                lacks: asked.lacks(live.rule),
+                motion: live.rule.motion.as_ref(),
+            };
+            match uses.iter_mut().find(|known| (known.spot, known.hold) == (spot, *hold)) {
+                None => uses.push(one),
+                // A rule that lacks nothing goes before one that does.
+                Some(known) if known.lacks.is_some() && one.lacks.is_none() => *known = one,
+                Some(_) => {}
             }
         }
         for (name, spot) in &self.mended_at {
             let (target, left) = (&self.mission.targets[name], self.state.lives[name]);
             if left > 0 && left < target.lives {
-                uses.push(Use { spot, hold: target.mend, prompt: None, mends: Some(name) });
+                uses.push(Use::of(spot, target.mend, Does::Mends(name)));
             }
         }
-        // A stash offers itself until it is found, whatever the stage.
-        for spot in &self.stashes {
+        for thing in &self.players_things {
+            let hold = Some(thing.hold);
+            uses.push(Use::of(&thing.lies, hold, Does::TakesUp(&thing.name)));
+            if let Some(delivery) = &thing.delivery {
+                uses.push(Use::of(delivery, hold, Does::PutsDown(&thing.name)));
+            }
+        }
+        // What is found offers itself until it is, whatever the stage.
+        for spot in &self.finds {
             let Spot::Thing(name) = spot else { continue };
             if !self.state.found.contains(name) {
-                let hold = Some(self.mission.stashes[name].seconds);
-                uses.push(Use { spot, hold, prompt: None, mends: None });
+                let hold = Some(self.mission.finds[name].seconds);
+                uses.push(Use::of(spot, hold, Does::Fires(None)));
             }
         }
         uses

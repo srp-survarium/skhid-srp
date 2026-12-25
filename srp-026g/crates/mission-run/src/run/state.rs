@@ -23,8 +23,11 @@ pub struct State {
     pub why_failed: BTreeMap<Name, Text>,
     /// What each target has left; none with no life is ever whole again.
     pub lives: BTreeMap<Name, u8>,
-    /// The stashes that the squad has found.
+    /// The stashes, documents and keys that the squad has found.
     pub(super) found: BTreeSet<Name>,
+    /// The rules that needed a key or a document and have fired: in whose file each stands, and its line there. Unlike a
+    /// rule's times they outlast the stage: what such a rule needed is not asked for by it again.
+    pub(super) unlocked: BTreeSet<(Name, u32)>,
     /// None while the mission is played.
     pub end: Option<End>,
     /// The sites whose radio is dead.
@@ -43,8 +46,8 @@ pub struct State {
     pub(super) fired: BTreeMap<RuleAt, Duration>,
     /// The live rules whose awaited condition held when it was last looked at.
     pub(super) held: BTreeSet<RuleAt>,
-    /// How often each question of a talk was asked.
-    pub(super) asked: BTreeMap<Name, u32>,
+    /// The questions of a talk that were asked.
+    pub(super) asked: BTreeSet<Name>,
     /// The talks that were held to their end.
     pub(super) talked: BTreeSet<Name>,
     /// How often the squad has gone back to a checkpoint. No checkpoint keeps it.
@@ -93,6 +96,7 @@ impl State {
             asked: self.asked.clone(),
             talked: self.talked.clone(),
             found: self.found.clone(),
+            unlocked: self.unlocked.clone(),
             restarts_used: 0,
             remarked: self.remarked.clone(),
             remarks_held: self.remarks_held.clone(),

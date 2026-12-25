@@ -65,13 +65,13 @@ fn question(reader: &mut Reader, line: Given) -> Question {
     if line.word() == "job" {
         return Question::Job(job(reader, line));
     }
-    reader.not_yet_values(line, &["repeat"]);
     Question::Topic(Topic {
         name: line.one("id"),
         ask: Answer {
             label: line.one("ask"),
             steps: steps(reader, line.block()),
         },
+        repeat: line.flag("repeat"),
         only_if: only_if(reader, line),
     })
 }

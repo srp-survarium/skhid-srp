@@ -47,7 +47,7 @@ impl fmt::Display for Told<'_> {
             Happening::Taken { thing, .. } => write!(f, "'{thing}' is taken up"),
             Happening::Dropped(thing) => write!(f, "'{thing}' is dropped"),
             Happening::Delivered { thing, .. } => write!(f, "'{thing}' is delivered"),
-            Happening::Found(stash) => write!(f, "'{stash}' is found"),
+            Happening::Found(thing) => write!(f, "'{thing}' is found"),
             Happening::Arrived { who, at } => write!(f, "'{who}' arrives at '{at}'"),
             Happening::Human(HumanEvent::Down) => f.write_str("a player goes down"),
             Happening::Human(HumanEvent::Helped) => f.write_str("a player is helped up"),

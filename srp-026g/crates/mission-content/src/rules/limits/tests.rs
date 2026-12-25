@@ -49,3 +49,14 @@ fn a_map_has_no_more_bells_than_a_match_has_sounds() {
     let slip = "no room for this bell: the map's sites have 10, and a match has 8 of them";
     assert_eq!(told(&[0, 1, 2, 3, 4, 5, 6, 7, 8, 9]), [format!("{SITES}:28: {slip}")]);
 }
+
+#[test]
+fn a_mission_has_no_more_stashes_than_its_results_screen_shows() {
+    let told = |count: usize| {
+        let stashes: String = (0..count).map(|number| format!("thing box{number} stash at=\"bridge\"\n")).collect();
+        broken_with("", "", &[("first/things.kdl", &format!("format 1\n{stashes}"))])
+    };
+    assert_eq!(told(3), [""; 0]);
+    let slip = "no room for this stash: the mission has 4, and its results screen shows 3";
+    assert_eq!(told(4), [format!("first/things.kdl:5: {slip}")]);
+}

@@ -7,6 +7,7 @@
 //! - `vote`: how the squad decides what changes the mission;
 //! - [`watch`]: what the players do, as the story hears of it;
 //! - [`word`]: what a player can tell a man who goes with them;
+//! - `director`: when a paced wave comes;
 //! - [`in_play`]: a mission as a match plays it, of all of these.
 //!
 //! What it asks of the match is [`run::World`], [`tell::Around`] and [`watch::Sight`]: whoever plays a story answers them.
@@ -14,6 +15,7 @@
 #![forbid(unsafe_code)]
 
 pub mod carried;
+mod director;
 pub mod in_play;
 #[cfg(any(test, feature = "test-support"))]
 pub mod meadow;

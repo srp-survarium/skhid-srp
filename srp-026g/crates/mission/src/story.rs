@@ -21,6 +21,9 @@ pub struct Objective {
     pub short: Option<Text>,
     /// What it asks, for Tab.
     pub text: Option<Text>,
+    /// The text for a run in which the task's thing lies at that point, so that a hint is true for the place drawn. A
+    /// drawn mission has none: the one of its place is its [`Objective::text`].
+    pub text_at: Vec<(Name, Text)>,
     pub is_optional: bool,
     /// An optional task that is still open at "win" is ticked by it.
     pub is_ticked_at_win: bool,
@@ -89,6 +92,12 @@ impl Mission {
         own.or_else(|| self.chapter_of(stage)?.goal.as_ref())
     }
 
+    /// After how long a dead body may go even in sight while this stage is the present one: by the stage's own word,
+    /// else by its chapter's. None: it stays while it is seen.
+    pub fn corpses_in(&self, stage: &Name) -> Option<Seconds> {
+        self.stages[stage].corpses.or_else(|| self.chapter_of(stage)?.corpses)
+    }
+
     /// Every rule of the mission with the name of the stage, chapter or track it stands in.
     pub fn every_rule(&self) -> impl Iterator<Item = (&Name, &Rule)> {
         let stages = self.stages.iter().map(|(name, stage)| (name, &stage.rules));
@@ -107,6 +116,10 @@ pub struct Rule {
     pub on: Event,
     /// What players read where a use calls the rule. None: the word that the panel has for a man, a thing or a crate.
     pub prompt: Option<Text>,
+    /// A key or a document that the squad has to have found, or the use that calls the rule does not happen.
+    pub needs: Option<Name>,
+    /// The motion of the player who holds the key for that use; None: he holds it as he is.
+    pub motion: Option<Name>,
     pub only_if: Option<Condition>,
     pub fires: Fires,
     pub steps: Vec<Step>,
@@ -207,7 +220,7 @@ pub enum Happening {
     Dropped(Name),
     /// The thing is put down for good; `by`: by one of these.
     Delivered { thing: Name, by: Option<Who> },
-    /// A player has found this stash. The story makes it of the use that searches it; the match never says it.
+    /// A player has found this stash, document or key. The story makes it of the use that takes it; the match never says it.
     Found(Name),
 }
 
@@ -326,11 +339,21 @@ pub enum Deed {
         entry_wait: Seconds,
         /// Seconds from when the wave is due that it waits for bodies. Whoever has none by then does not come.
         wait_at_most: Seconds,
+        timing: Timing,
         order: Option<Order>,
         /// So many come with one player.
         count: i64,
         per_player: Option<f64>,
     },
+}
+
+/// Who decides when a wave comes, once its `after` has passed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Timing {
+    /// The director, when the players can take it.
+    Paced,
+    /// Nobody: it comes at once.
+    Now,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -359,6 +382,9 @@ pub enum Order {
         /// None: he comes to it by a way of his own.
         trail: Option<Trail>,
     },
+    /// Go at them to fight, by what is known of where they are. While nothing is known of any of them, `area` is attacked,
+    /// if the order names one.
+    AttackThem { target: Who, area: Option<Name> },
 }
 
 /// The way to a thing in the steps of the player who was at it first.
@@ -383,9 +409,13 @@ pub struct Led {
 
 impl Asks for Objective {
     fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
-        let Objective { order: _, goal, short, text, is_optional: _, is_ticked_at_win: _, count } = self;
+        let Objective { order: _, goal, short, text, text_at, is_optional: _, is_ticked_at_win: _, count } = self;
         goal.asks(each);
         for line in short.iter_mut().chain(text) {
+            line.asks(each);
+        }
+        for (point, line) in text_at {
+            each(NameKind::Point, point);
             line.asks(each);
         }
         if let Some(tally) = count {
@@ -448,12 +478,16 @@ impl Asks for Rule {
             line: _,
             on,
             prompt,
+            needs,
+            motion,
             only_if,
             fires: _,
             steps,
         } = self;
         on.asks(each);
         prompt.asks(each);
+        all(NameKind::Thing, needs, each);
+        all(NameKind::Work, motion, each);
         only_if.asks(each);
         steps.asks(each);
     }
@@ -603,6 +637,7 @@ impl Asks for Deed {
                 after: _,
                 entry_wait: _,
                 wait_at_most: _,
+                timing: _,
                 order,
                 count: _,
                 per_player: _,
@@ -624,6 +659,10 @@ impl Asks for Order {
                 seconds: _,
             } => each(NameKind::Point, point),
             Order::Hold(area) | Order::Attack(area) => each(NameKind::Area, area),
+            Order::AttackThem { target, area } => {
+                target.asks(each);
+                all(NameKind::Area, area, each);
+            }
             Order::Man(site) => each(NameKind::Site, site),
             Order::Wreck { target, seconds: _ } => each(NameKind::Target, target),
             Order::Follow { who, listens: _ } => who.asks(each),

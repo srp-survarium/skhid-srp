@@ -8,12 +8,15 @@
 //!
 //! **Under a job's brief the squad votes** whether it starts ([`vote`]): who comes near by then hears the talk too.
 //!
+//! **A fight** near it closes a talk until it is quiet again ([`fight`]).
+//!
 //! **A talk ends** when its steps end it, or when its stage ends: then what was chosen is carried out without waits. It is
 //! **cut** when its speaker is gone, when nobody is left who hears it, or when they walk away: its `cleanup` is taken, and
 //! the story does not count it as held.
 
 #![forbid(unsafe_code)]
 
+mod fight;
 #[cfg(test)]
 mod tests;
 mod vote;
@@ -31,6 +34,7 @@ use super::run::{Note, Noted, Round, Run};
 use super::watch::Offer;
 use super::tell::talk::{Kind, Seen, TalkLine};
 use super::tell::{HEARD_WITHIN, Moment, Told, filled_in, reading_time, time_to_read};
+use fight::{HeldOff, is_kept_off};
 use vote::Voting;
 
 /// What a panel of a player says who picks: `P <talk> <row>`, row 0 for "go on" while there is more to read.
@@ -88,6 +92,8 @@ struct Open {
     rows: Vec<Shown>,
     /// Since when all who hear it have been too far away.
     away_since: Option<Duration>,
+    /// While a fight keeps it closed: then nobody hears it, and it takes no step.
+    held_off: Option<HeldOff>,
 }
 
 /// A line that the talk shows as its words.
@@ -157,12 +163,12 @@ enum Choice {
 }
 
 impl Scenes {
-    /// The players who hear the open talk.
-    /// Whether a talk is on.
+    /// Whether a talk is on: one that a fight keeps closed is not.
     pub fn is_open(&self) -> bool {
-        self.open.is_some()
+        self.open.as_ref().is_some_and(|open| open.held_off.is_none())
     }
 
+    /// The players who hear the open talk.
     pub fn hearers(&self) -> BTreeSet<usize> {
         let open = self.open.as_ref();
         open.map_or_else(BTreeSet::new, |open| open.hearers.clone())
@@ -176,6 +182,7 @@ impl Scenes {
         let mut opened = BTreeSet::new();
         loop {
             self.cut(run, scene, round);
+            self.heed_the_fight(run, scene, readers, round);
             self.go_on(run, scene, readers, round);
             let new = round.deeds[looked_at..].iter().find_map(|deed| match deed {
                 Deed::Talk(talk) if !opened.contains(talk) => Some(talk.clone()),
@@ -262,23 +269,18 @@ impl Scenes {
         }
         let mission = run.shared_mission();
         let talk = &mission.talks[&name];
-        let near = |place: &usize| {
-            let distance = scene.around.distance(*place, &talk.with);
-            distance.is_some_and(|metres| metres <= HEARD_WITHIN)
-        };
-        let hearers: BTreeSet<usize> = scene.sight.players.keys().copied().filter(near).collect();
+        let hearers = near_to(&talk.with, scene);
         // Nobody to talk to: whoever opens it again finds it as it was.
         if hearers.is_empty() {
             return;
         }
         self.cut_off(None, run, scene, round);
-        self.opened += 1;
-        note(round, scene, &name, true);
+        let is_held_off = is_kept_off(talk, &hearers, scene);
         self.open = Some(Open {
             name,
-            number: self.opened,
+            number: 0,
             stage: run.state().stage.clone(),
-            hearers,
+            hearers: BTreeSet::new(),
             pages: pages(&talk.greet),
             ahead: talk.greet.iter().cloned().collect(),
             page: 0,
@@ -288,13 +290,30 @@ impl Scenes {
             words: None,
             rows: Vec::new(),
             away_since: None,
+            held_off: is_held_off.then(|| HeldOff::new(scene.sight.at, false)),
         });
+        if !is_held_off {
+            self.shows(hearers, run, scene, readers, round);
+        }
+    }
+
+    /// These players hear the talk from now on, under a new number for their picks.
+    fn shows(&mut self, hearers: BTreeSet<usize>, run: &Run, scene: &Scene, readers: &Readers, round: &mut Round) {
+        let Some(open) = &mut self.open else {
+            return;
+        };
+        self.opened += 1;
+        open.number = self.opened;
+        open.hearers = hearers;
+        note(round, scene, &open.name, true);
+        // One that goes on again has its question to stand over the words.
         self.tell(Part::Opening, run, scene, readers);
+        self.tell(Part::Question, run, scene, readers);
     }
 
     /// Takes the steps of the open talk as far as they go at this moment.
     fn go_on(&mut self, run: &mut Run, scene: &Scene, readers: &Readers, round: &mut Round) {
-        while let Some(open) = &mut self.open {
+        while let Some(open) = self.open.as_mut().filter(|open| open.held_off.is_none()) {
             match &open.waits {
                 Waits::Read(until) if *until <= scene.sight.at => {}
                 Waits::Read(_) | Waits::Pick => return,
@@ -431,10 +450,12 @@ impl Scenes {
         let end = TalkLine::End.to_string();
         self.told
             .extend(gone.into_iter().map(|to| Told { to, line: end.clone() }));
-        if open.hearers.is_empty() || scene.around.place_of(&talk.with).is_none() {
+        // While a fight keeps it closed nobody hears it, and nobody has walked away from it.
+        let is_deserted = open.held_off.is_none() && open.hearers.is_empty();
+        if is_deserted || scene.around.place_of(&talk.with).is_none() {
             return self.cut_off(None, run, scene, round);
         }
-        let Some(away) = &talk.on_away else {
+        let Some(away) = talk.on_away.as_ref().filter(|_| open.held_off.is_none()) else {
             return;
         };
         let is_far = |place: &usize| {
@@ -462,6 +483,11 @@ impl Scenes {
         if open.stage == run.state().stage && !is_over {
             return;
         }
+        // One that a fight kept from opening is forgotten: nothing was said or chosen in it.
+        if open.held_off.is_some_and(|held_off| !held_off.had_opened) {
+            self.open = None;
+            return;
+        }
         for step in std::mem::take(&mut open.ahead) {
             if said_line(&step).is_none() {
                 take(&step, run, scene, round);
@@ -472,24 +498,33 @@ impl Scenes {
 
     /// The talk was held to its end.
     fn close(&mut self, run: &mut Run, scene: &Scene, round: &mut Round) {
-        let Some(name) = self.open.as_ref().map(|open| open.name.clone()) else {
+        let Some((name, is_on)) = self.open.as_ref().map(|open| (open.name.clone(), open.held_off.is_none())) else {
             return;
         };
         self.tell_the_end();
         self.open = None;
         run.talk_ends(&name);
-        note(round, scene, &name, false);
+        if is_on {
+            note(round, scene, &name, false);
+        }
         self.ended.push(name);
     }
 
     /// The talk is cut before its end. `call`: what its speaker calls after those who walked away.
     fn cut_off(&mut self, call: Option<Text>, run: &mut Run, scene: &Scene, round: &mut Round) {
-        let Some(name) = self.open.as_ref().map(|open| open.name.clone()) else {
+        let Some(open) = &self.open else {
             return;
         };
+        let (name, held_off) = (open.name.clone(), open.held_off);
         self.tell_the_end();
         self.open = None;
-        note(round, scene, &name, false);
+        // One that never opened has nothing to leave in order, and nobody to call after.
+        if held_off.is_some_and(|held_off| !held_off.had_opened) {
+            return;
+        }
+        if held_off.is_none() {
+            note(round, scene, &name, false);
+        }
         let mission = run.shared_mission();
         let talk = &mission.talks[&name];
         for step in &talk.cleanup {
@@ -645,6 +680,15 @@ fn note(round: &mut Round, scene: &Scene, talk: &Name, is_open: bool) {
     });
 }
 
+/// The players who are near enough to the speaker to hear him.
+fn near_to(speaker: &Name, scene: &Scene) -> BTreeSet<usize> {
+    let is_near = |place: &usize| {
+        let distance = scene.around.distance(*place, speaker);
+        distance.is_some_and(|metres| metres <= HEARD_WITHIN)
+    };
+    scene.sight.players.keys().copied().filter(is_near).collect()
+}
+
 fn speaker(talk: &Talk) -> Speaker {
     Speaker::Character(talk.with.clone())
 }
@@ -656,8 +700,8 @@ fn said_line(step: &Step) -> Option<&Text> {
     }
 }
 
-fn pages(steps: &[Step]) -> usize {
-    steps.iter().filter_map(said_line).count()
+fn pages<'a>(steps: impl IntoIterator<Item = &'a Step>) -> usize {
+    steps.into_iter().filter_map(said_line).count()
 }
 
 /// The lines of a brief that are said, as steps.
@@ -684,7 +728,10 @@ fn question_rows(talk: &Talk, run: &Run, scene: &Scene) -> Vec<Shown> {
     let mut answers: Vec<(Kind, Text, Choice)> = open
         .map(|(place, question)| {
             let (kind, label) = match question {
-                Question::Topic(topic) if run.was_asked(&topic.name) => (Kind::Asked, &topic.ask.label),
+                Question::Topic(topic) if run.was_asked(&topic.name) => {
+                    let kind = if topic.repeat { Kind::Again } else { Kind::Asked };
+                    (kind, &topic.ask.label)
+                }
                 Question::Topic(topic) => (Kind::Other, &topic.ask.label),
                 Question::Job(job) => (Kind::Takes, &job.ask),
             };

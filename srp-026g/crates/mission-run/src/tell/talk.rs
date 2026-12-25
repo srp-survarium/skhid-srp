@@ -41,11 +41,13 @@ pub enum Kind {
     Other,
     /// A question that was asked already.
     Asked,
+    /// A question that was asked already and can be asked again.
+    Again,
 }
 
 impl Kind {
     pub fn can_be_picked(self) -> bool {
-        matches!(self, Kind::Takes | Kind::Other)
+        matches!(self, Kind::Takes | Kind::Other | Kind::Again)
     }
 }
 
@@ -106,6 +108,7 @@ impl fmt::Display for TalkLine {
                     Kind::Takes => "y",
                     Kind::Other => "w",
                     Kind::Asked => "g",
+                    Kind::Again => "r",
                 };
                 let mark = if *is_marked { " *" } else { "" };
                 write!(f, "A {row} {letter} {rows}{mark}|{label}")

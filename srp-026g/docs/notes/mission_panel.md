@@ -24,13 +24,13 @@ The text is in the player's language, its numbers filled in, and runs to the lin
 | `K <task> <state> <flags> <done> <of>\|<name>\|<asks>` | One task of the mission, for Tab's page: its number (as in `G`), state (0 open, 1 done, 2 failed), flags (1 optional, 2 lost the mission), how much of how much is done (`0 0`: not counted), its name, and what it asks (may be empty). Told when a row first shows or changes, and all rows again after `L`; a task is never taken away |
 | `U <kind> <seconds or ->\|<text>` | What stands beside the crosshair for this player now, until the next such line: `talk`, `wait`, `follow`, `lead`, `take`, `give`, `open`, `close`, `untie`, `repair`, `locked` in the panel's own words; `own` with the mission's words and `needs` with the name of what is missing as the text. The seconds are how long the use key is held for it. `U - -\|`: nothing |
 | `W <waits or comes> <friend> <by> <call or ->\|<name>` | The friend at that place waits, or comes, by the word of the player at place `by` (`you`: this one); `call`: this player can call them. `W - - - -\|`: no such friend. Shown in a row under a top minimap, else in the top left corner, with the call key's line while this player can call: held for their hold time (`mission_call(ms)`, `0` at the release) it says `C <friend>` |
-| `F <place>,<place>...\|` | The places in the match of the mission's named friends (`F -\|`: none). The panel tells the game (`ExternalInterface.call("srp_mission_friends", <a bit for each place>, <the place of the one who waits>)`), patch 612 (`mission_friends.rs`) tells the player icons movie (`root.mission_friends`), and that movie draws their name in the panel's letters, always, with two bars over the one who waits |
+| `F <friends> <neutrals>\|` | The places in the match of the mission's named friends and of its named people who are neither enemy nor mate, each a list by commas (`-`: none). The panel tells the game (`ExternalInterface.call("srp_mission_friends", <a bit for each friend's place>, <a bit for each neutral's>, <the place of the friend who waits>)`), patch 612 (`mission_friends.rs`) tells the player icons movie (`root.mission_friends`), and that movie draws their names in the panel's letters: a friend's always, with two bars over the one who waits; a neutral's in light blue, when the game shows a name. The game marks no man of another team who is not spotted, so patch 612 lets a neutral's marker through at `render_name`'s test (`player_names.enemy_spotted`), and the movie does not count them among the enemies |
 | `N <seconds> <state>\|` | What is left of the mission's time. It runs down by itself (`r`) or stands (`s`) until the next such line |
 | `S <seconds> <emblem> <how>\|<name>\|<words>` | Somebody speaks: his faction's emblem (not shown), how his words reach this player, his name, his words, for so long. `n`: the player hears the man himself; `r`: by radio; `v`: a voice with no body, and the name is empty |
 | `T <talk> <emblem>\|<name>` | A talk is open: its number, the emblem of the speaker's faction (`scavengers`, `black_market`, `renaissance`, `border`, `-`: none), his name. `T -\|` ends it |
 | `S - <emblem> <page> <pages>\|<name>\|<words>` | The open talk's own words. They stay until the next ones, which take the brief and the answers away; words of several pages say which this is |
 | `Q\|<question>` | The question that the next words answer |
-| `A <row> <kind> <rows> [*]\|<answer>` | One row of the list of answers and how many rows it has. Kind: `y` takes the job on, starts or moves the mission; `w` any other; `g` a question asked already; `d` closed, and the text is `<answer>\|<reason>`. `*`: the mark begins here |
+| `A <row> <kind> <rows> [*]\|<answer>` | One row of the list of answers and how many rows it has. Kind: `y` takes the job on, starts or moves the mission; `w` any other; `g` a question asked already, which no key picks; `r` one asked already that can be asked again. `*`: the mark begins here |
 | `B <row> <rows> <word>\|<text>` | One row of the brief behind its grey word: `where`, `who`, `time`, `pay`. For the last two the text may be the number alone (minutes, silver), and the panel words it. |
 | `V w <here> <of> <without> <away>\|` | The squad\'s vote under the open talk waits: `here` of `of` players are near. `<without>`: who may now start it without those who are not near: `-` nobody, the room owner\'s place, or `*` any of those near (the owner is one of the away). `<away>`: their places |
 | `V o <left> <whole> <decides> <voters>\|` | The vote runs, `left` of `whole` tenths of a second. `decides`: the place of who decides between two, and a tie between more |
@@ -39,6 +39,9 @@ The text is in the player's language, its numbers filled in, and runs to the lin
 | `V a <pin>\|` | The squad waits for this player, who is not near: said in the goal\'s place, with the pin |
 | `V -\|` | There is no vote, and nobody waits for this player |
 | `X <wanted> <of> <mine>\|` | A short scene runs: `wanted` of `of` players want to skip it, `mine` 1 where this one is among them. `X -\|`: there is nothing to skip any more |
+| `D <note> <done>\|<name>\|<words>` | A note that the squad has found: its number in the mission, `1` once the task that it belongs to is done, its name, what it says. `D <note> -\|`: it has been taken back (a restart) |
+| `R <note> <who>\|` | The note told just before was found now: by this player (`own`) or by a mate (`mate`) |
+| `Y \|<name>\|<name>...` | The keys that the squad holds and still needs (`Y \|`: none) |
 
 A pin is `-` (none), `<x>,<y>,<z>` in whole centimetres of the map, or `@<place>`: it stands on the person
 with that place in the match and goes with him, as long as the game lists him on this player's minimap: his
@@ -102,18 +105,30 @@ shows nothing, so a newer server can send more than this movie knows.
 - **A prompt** stands where the game's own do (`HUD.refresh_context`), over them, with the key the player has
   bound to "use" ("Talk (E)"). While the key is held for a use that takes time, the game's progress bar runs
   in its place; let go, or with another prompt, it begins anew. The server decides when the use is done.
+- **A note** that the player found opens at the left side ("Note", its name, its words, "E close"). The use key
+  closes it, and so do a hit, a shot, a talk and a fall; it is away while Tab is held. Mates read "Note found" and
+  "Hold Tab to read it" in the goal's place for 5 s.
+- **Notes in Tab**: from the first note on, their names stand in the right column under the time left, "Task"
+  first, then the notes, the newest first and those whose task is done last, grey. The open one stands in the
+  left column in the task's place. A white dot says "not read": read is open for a second, for each player by
+  himself. Tab opens on a note found since the last Tab, else on the task. Up to 8 notes stand on one page,
+  more on pages of 7 under "Task".
+- **The keys that the squad holds** stand under the time left ("You have").
 - **The vote** stands in the talk. The words at its foot say who is waited for or who decides; a thin bar above
   the answers runs down while the vote is open; who picked an answer is named beside it, the reader in white and
   the others in the squad's green; the answer that won stays lit and the rest fade. The row that starts the vote
   without the absent stands apart under a rule. Whoever is waited for reads "Your squad is waiting for you" in
   the goal's place, with the pin.
-- **The keys** (exe patch 603): the movie tells the game when a talk opens and closes
-  (`ExternalInterface.call("srp_mission_talk", 1 or 0)`). While one is open the wheel moves the mark
+- **The keys** (exe patch 603): the movie tells the game what takes keys, each with 1 or 0 by
+  `ExternalInterface.call`: `srp_mission_talk` (a talk is open), `srp_mission_page` (Tab shows notes) and
+  `srp_mission_card` (the finder's note is open). While a talk is open the wheel moves the mark
   (`root.mission_talk_turn(rows)`), the keys 1 to 6 pick (`mission_talk_pick(row)`) and the use key takes the
   marked answer (`mission_use(held)`), and none of them, nor any key bound to a weapon, a grenade or an item,
-  reaches the game. With no talk every key is the game's, and the use key is told to the movie too, for a
-  prompt's hold. A key belongs to the talk or the game from its press to its release, by what was open at the
-  press. A side button bound to "use" or a weapon counts, and so does what a key makes by its hold (patch 258): the
+  reaches the game. While Tab shows notes the wheel turns their list (`mission_note_turn(rows)`) and 1 to 6 open
+  a row of the page (`mission_note_pick(row)`); every other key is the game's. Over the finder's note the use key
+  only closes it, and a shot stays the game's and is told (`mission_shot()`). With none of the three every key is
+  the game's, and the use key is told to the movie too, for a prompt's hold. A key belongs to the panel or the
+  game from its press to its release, by what was open at the press. A side button bound to "use" or a weapon counts, and so does what a key makes by its hold (patch 258): the
   talk judges each action of such a key as it is queued, not the key at its press, so one pressed in a talk and
   let go after it still does its tap.
 
@@ -160,7 +175,7 @@ progress does not show, neither a score nor the match's clock. A new match (`HUD
 
 ## The test
 
-`tools/check mission-panel` runs `scripts/mission-panel/check.sh` in Ruffle: `lines.txt` holds the lines and
+`tools/check mission-panel` runs `scripts/mission-panel/check.sh` in Ruffle: `lines.txt` and `notes.txt` hold the lines and
 what must show after each; every line the match server's telling writes for a whole mission
 (`crates/mission-run/src/tell/tests/whole.txt`) must tell the panel something. What Ruffle cannot tell is how the game's
 Scaleform sets the letters. `mission-pin` shows the pin in the player icons movie, `mission-pin-native` runs

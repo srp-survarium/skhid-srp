@@ -71,6 +71,9 @@ pub struct Work {
     pub usual: bool,
 }
 
+/// The work that the panel has a word of its own for, at a man whom a use frees by it: "Untie".
+pub const UNTIE_WORK: &str = "untie";
+
 /// Two bodies in one motion.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Pair {

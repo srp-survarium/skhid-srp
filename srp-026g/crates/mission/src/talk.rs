@@ -50,6 +50,8 @@ impl Question {
 pub struct Topic {
     pub name: Name,
     pub ask: Answer,
+    /// Whether it can be asked again after it was asked.
+    pub repeat: bool,
     /// While this does not hold the question is not in the list.
     pub only_if: Option<Condition>,
 }
@@ -149,6 +151,7 @@ impl Asks for Topic {
         let Topic {
             name: _,
             ask,
+            repeat: _,
             only_if,
         } = self;
         ask.asks(each);

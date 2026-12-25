@@ -70,7 +70,7 @@ fn a_file_of_a_kind_that_nothing_plays_yet_is_told_line_by_line() {
     for (path, lines, use_of_it, told) in [
         (
             "things",
-            "thing chest key at=\"bridge\"\ndoor way at=bridge",
+            "thing winch levers at=\"bridge\"\ndoor way at=bridge",
             None,
             vec!["thing", "door"],
         ),

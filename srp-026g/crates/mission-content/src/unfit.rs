@@ -61,6 +61,10 @@ pub(crate) enum Unfit {
     ShotLook,
     /// It names no area and nobody to attack.
     AttackOfNothing,
+    /// A document with nothing to read.
+    NoPage,
+    /// A document or a key that players have no name for.
+    NoTitle,
     /// `trail=` without `fallback=`, or the other way round.
     HalfTrail,
     /// A daily life that is neither one site nor one patrol.
@@ -184,7 +188,9 @@ impl fmt::Display for Unfit {
             Unfit::HalfTrail => f.write_str(
                 "trail= and fallback= stand together: in a player's steps, and the way to take where those cannot be walked",
             ),
-            Unfit::AttackOfNothing => f.write_str("an attack goes somewhere: area="),
+            Unfit::AttackOfNothing => f.write_str("an attack goes somewhere: area= or target="),
+            Unfit::NoPage => f.write_str("a document is read: it needs a page"),
+            Unfit::NoTitle => f.write_str("a document or a key needs title=, the name that players know it by"),
             Unfit::Life => f.write_str("people live at one site or walk one patrol"),
             Unfit::RelationTwice { first } => write!(
                 f,

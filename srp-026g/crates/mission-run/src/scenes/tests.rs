@@ -11,6 +11,7 @@ use super::super::tell::Around;
 use super::super::watch::{Eye, Player, Sight};
 use super::Pick;
 
+mod fight;
 mod vote;
 
 /// The player of the talks that one plays, at place 3 of the match.
@@ -45,7 +46,11 @@ fn mission() -> Arc<Drawn> {
 }
 
 fn with_remarks(remarks: &str) -> Arc<Drawn> {
-    let talk = "
+    talking(TALK, remarks)
+}
+
+/// The baker's talk, as the tests of this file have it.
+const TALK: &str = "
     on-fight ignore
     on-away distance=8 stop-after=3 call=\"Come back.\"
     cleanup {
@@ -73,6 +78,8 @@ fn with_remarks(remarks: &str) -> Arc<Drawn> {
         back \"Back\"
     }
     leave \"Not now.\"";
+
+fn talking(talk: &str, remarks: &str) -> Arc<Drawn> {
     let stage = "
     on entered {
         talk chat
@@ -97,6 +104,8 @@ struct Show {
     play: InPlay,
     metres: BTreeMap<usize, f64>,
     dead: BTreeSet<usize>,
+    /// The places that a foe threatens.
+    threatened: BTreeSet<usize>,
 }
 
 impl Show {
@@ -116,24 +125,40 @@ impl Show {
         (Show::with(mission(), players), ())
     }
 
+    /// The story begins with these places threatened.
+    fn threatened_from_the_start(mission: Arc<Drawn>, places: &[usize]) -> Show {
+        Show::begins(mission, &[(PLAYER, 2.0)], places.iter().copied().collect())
+    }
+
     fn with(mission: Arc<Drawn>, players: &[(usize, f64)]) -> Show {
+        Show::begins(mission, players, BTreeSet::new())
+    }
+
+    fn begins(mission: Arc<Drawn>, players: &[(usize, f64)], threatened: BTreeSet<usize>) -> Show {
         let metres: BTreeMap<usize, f64> = players.iter().copied().collect();
         let dead = BTreeSet::new();
-        let begun = scene(Duration::ZERO, &metres, &dead, |scene| InPlay::begin(mission, scene));
+        let begun = scene(Duration::ZERO, &metres, &dead, &threatened, |scene| InPlay::begin(mission, scene));
         let (play, _) = begun.unwrap_or_else(|why| panic!("{why}"));
-        Show { play, metres, dead }
+        Show {
+            play,
+            metres,
+            dead,
+            threatened,
+        }
     }
 
     /// The lines that the panels get at this second, of the talk, its vote and hints, with whom each is for.
     fn round(&mut self, second: f64) -> Vec<(usize, String)> {
         let at = Duration::from_secs_f64(second);
-        let due = scene(at, &self.metres, &self.dead, |scene| self.play.round(scene));
+        let due = scene(at, &self.metres, &self.dead, &self.threatened, |scene| self.play.round(scene));
         of_the_talk(due)
     }
 
     fn hears(&mut self, from: usize, second: f64, line: &str) -> Vec<(usize, String)> {
         let at = Duration::from_secs_f64(second);
-        let due = scene(at, &self.metres, &self.dead, |scene| self.play.panel_says(from, line, scene));
+        let due = scene(at, &self.metres, &self.dead, &self.threatened, |scene| {
+            self.play.panel_says(from, line, scene)
+        });
         of_the_talk(due)
     }
 
@@ -157,6 +182,7 @@ fn scene<T>(
     at: Duration,
     metres: &BTreeMap<usize, f64>,
     dead: &BTreeSet<usize>,
+    threatened: &BTreeSet<usize>,
     does: impl FnOnce(&Scene) -> T,
 ) -> T {
     let feet = Position {
@@ -185,9 +211,12 @@ fn scene<T>(
             down: BTreeMap::new(),
             dead: dead.clone(),
             dead_men: Default::default(),
+            men: Default::default(),
+            under_fire: Default::default(),
             characters: BTreeMap::new(),
             friends: BTreeMap::new(),
             groups_call: Vec::new(),
+            threatened: threatened.clone(),
             things: BTreeMap::new(),
             is_clear: &|_, _| true,
         },
@@ -267,6 +296,19 @@ fn a_talk_is_asked_in_any_order_and_the_job_ends_it() {
     assert_eq!(show.at(19.0), ["T -|"]);
     // The story hears of it in its next round.
     assert_eq!(show.at(19.1), ["H 2|Go now."]);
+}
+
+#[test]
+fn a_question_with_repeat_can_be_asked_again() {
+    let who = "topic who \"Who are you?\"";
+    let talk = TALK.replace(who, &format!("{who} repeat=#true"));
+    let (mut show, _) = Show::of_mission(talking(&talk, ""));
+    let told = show.says(3.0, "P 1 1");
+    assert_eq!(told[2], "A 1 r 4|Who are you?");
+    let told = show.says(6.0, "P 1 1");
+    assert_eq!(told[..2], ["Q|Who are you?", "S - loner 1 1|Villager|The baker."]);
+    // It was asked, not asked twice: what waits for it stays in the list.
+    assert_eq!(told[3], "A 2 w 4 *|Why ring it?");
 }
 
 #[test]

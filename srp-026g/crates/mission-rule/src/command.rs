@@ -100,6 +100,30 @@ impl SoundRow {
     }
 }
 
+/// The things that the world shows in one of two states, as many as a mission can have.
+pub const SCENERY: u8 = 32;
+
+/// A row of the match's table of scenery.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct SceneryRow(u8);
+
+impl SceneryRow {
+    pub(crate) const BITS: u32 = 5;
+
+    pub const fn new(row: u8) -> Option<SceneryRow> {
+        if row < SCENERY {
+            Some(SceneryRow(row))
+        } else {
+            None
+        }
+    }
+
+    pub const fn get(self) -> u8 {
+        self.0
+    }
+}
+const _: () = assert!(SCENERY == 1 << SceneryRow::BITS);
+
 /// Where a body's life begins, and as whom.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Life {
@@ -157,6 +181,14 @@ impl Verdict {
     }
 }
 
+/// How fast a calm body goes where it goes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CalmPace {
+    Walk,
+    /// As fast as a player walks.
+    Jog,
+}
+
 /// What the server commands. Each sets a state, so one that comes again before anything else has
 /// happened changes nothing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -165,9 +197,9 @@ pub enum Command {
     /// leave is commanded once the games have played its leave: only then [`State::has`](crate::State::has) can tell
     /// two lives of the same rows apart.
     Spawn { place: Place, life: Life, comes: Comes },
-    /// Whether the body at `place` walks calmly: in the life it lives or, while it is dead, in its
+    /// How the body at `place` goes while it is calm; none: it is not. In the life it lives or, while it is dead, in its
     /// next.
-    Calm { place: Place, calm: bool },
+    Calm { place: Place, calm: Option<CalmPace> },
     /// The mission is over.
     End(Verdict),
     /// The fighting is over, before the mission is: from now on no clock and no key kills a player. That nobody is harmed
@@ -184,6 +216,8 @@ pub enum Command {
     /// has strokes goes on.
     BeginSound(SoundRow),
     EndSound(SoundRow),
+    /// The row of scenery is in the other state than it began in, or back in that one.
+    Turn { row: SceneryRow, turned: bool },
     /// The players are held and nobody is hurt from now on, and they see this.
     Hold(View),
     /// The players are free again and see their own pictures.
@@ -228,6 +262,7 @@ impl Command {
             | Command::TakeTrap(_)
             | Command::BeginSound(_)
             | Command::EndSound(_)
+            | Command::Turn { .. }
             | Command::Hold(_)
             | Command::GoOn
             | Command::Guard(_)
@@ -244,10 +279,10 @@ impl Command {
                 matches!(earlier, Command::Spawn { place: of, .. } if of == place)
             }
             // only a calm man plays a motion
-            Command::Calm { place, calm: false } => {
+            Command::Calm { place, calm: None } => {
                 matches!(earlier, Command::Calm { place: of, .. } | Command::Motion { place: of, .. } if of == place)
             }
-            Command::Calm { place, calm: true } => {
+            Command::Calm { place, calm: Some(_) } => {
                 matches!(earlier, Command::Calm { place: of, .. } if of == place)
             }
             Command::End(_) => matches!(earlier, Command::End(_)),
@@ -262,6 +297,7 @@ impl Command {
             Command::BeginSound(sound) | Command::EndSound(sound) => {
                 matches!(earlier, Command::BeginSound(of) | Command::EndSound(of) if of == sound)
             }
+            Command::Turn { row, .. } => matches!(earlier, Command::Turn { row: of, .. } if of == row),
             Command::Hold(_) | Command::GoOn => matches!(earlier, Command::Hold(_) | Command::GoOn),
             Command::Guard(_) => matches!(earlier, Command::Guard(_)),
             Command::PlayersFrom(_) => matches!(earlier, Command::PlayersFrom(_)),
@@ -279,8 +315,9 @@ impl Command {
                     Payload(bits),
                 )
             }
+            Command::Calm { place, calm: Some(CalmPace::Jog) } => (Code::Jogs, Payload(u32::from(place.get()))),
             Command::Calm { place, calm } => {
-                let bits = u32::from(place.get()) | u32::from(calm) << PLACE_BITS;
+                let bits = u32::from(place.get()) | u32::from(calm.is_some()) << PLACE_BITS;
                 (Code::Calm, Payload(bits))
             }
             Command::End(verdict) => (Code::End, Payload(u32::from(verdict.number()))),
@@ -293,6 +330,10 @@ impl Command {
             }
             Command::BeginSound(sound) => (Code::BeginSound, Payload(u32::from(sound.0))),
             Command::EndSound(sound) => (Code::EndSound, Payload(u32::from(sound.0))),
+            Command::Turn { row, turned } => {
+                let bits = u32::from(row.0) | u32::from(turned) << SceneryRow::BITS;
+                (Code::Turn, Payload(bits))
+            }
             Command::Hold(view) => (Code::Hold, Payload(view.bits())),
             Command::GoOn => (Code::GoOn, Payload(0)),
             Command::Guard(places) => (Code::Guard, Payload(places.bits())),
@@ -300,7 +341,9 @@ impl Command {
                 let (code, number) = match to {
                     ThingTo::Nowhere => (Code::HideThing, 0),
                     ThingTo::Point(point) => (Code::LayThing, u32::from(point.0)),
-                    ThingTo::Hands(place) => (Code::GiveThing, u32::from(place.get())),
+                    ThingTo::Hands { place, strikes } => {
+                        (Code::GiveThing, u32::from(place.get()) | u32::from(strikes) << PLACE_BITS)
+                    }
                 };
                 (code, Payload(u32::from(turn) | number << TURN_BITS))
             }
@@ -322,7 +365,11 @@ impl Command {
             }
             Code::Calm => Some(Command::Calm {
                 place: place?,
-                calm: bits >> PLACE_BITS != 0,
+                calm: (bits >> PLACE_BITS != 0).then_some(CalmPace::Walk),
+            }),
+            Code::Jogs => (bits >> PLACE_BITS == 0).then_some(Command::Calm {
+                place: place?,
+                calm: Some(CalmPace::Jog),
             }),
             Code::End => Verdict::of(bits as u8).map(Command::End),
             Code::FightEnded => (bits == 0).then_some(Command::FightEnded),
@@ -334,6 +381,11 @@ impl Command {
             }),
             Code::BeginSound => SoundRow::new(bits as u8).map(Command::BeginSound),
             Code::EndSound => SoundRow::new(bits as u8).map(Command::EndSound),
+            Code::Turn => {
+                let row = SceneryRow::new((bits & ((1 << SceneryRow::BITS) - 1)) as u8)?;
+                let turned = bits >> SceneryRow::BITS;
+                (turned <= 1).then_some(Command::Turn { row, turned: turned == 1 })
+            }
             Code::Hold => View::of(bits).map(Command::Hold),
             Code::GoOn => (bits == 0).then_some(Command::GoOn),
             Code::Guard => Places::of(bits).map(Command::Guard),
@@ -341,7 +393,10 @@ impl Command {
                 let number = bits >> TURN_BITS;
                 let to = match code {
                     Code::LayThing => ThingTo::Point(PointRow::new(number as u16)?),
-                    Code::GiveThing => ThingTo::Hands(Place::new(number as u8)?),
+                    Code::GiveThing => ThingTo::Hands {
+                        place: Place::new((number & ((1 << PLACE_BITS) - 1)) as u8)?,
+                        strikes: number >> PLACE_BITS != 0,
+                    },
                     _ if number == 0 => ThingTo::Nowhere,
                     _ => return None,
                 };

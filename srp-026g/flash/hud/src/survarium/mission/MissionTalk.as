@@ -185,7 +185,7 @@ package survarium.mission
       public function pick(number:int) : void
       {
          var rows:Array = this.answers;
-         if(mayPick() && number >= 1 && number <= rows.length)
+         if(mayPick() && number >= 1 && number <= rows.length && rows[number - 1].picks)
          {
             _mark = number - 1;
             tell(number);

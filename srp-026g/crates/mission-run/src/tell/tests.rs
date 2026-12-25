@@ -8,10 +8,11 @@ use mission::{Language, Name, Played, Seconds, Spot};
 
 use super::super::carried::ThingAt;
 use super::super::meadow::{self, Bell, Play, name};
-use super::super::run::Use;
+use super::super::run::{Does, Use};
 use super::super::watch::Offer;
 use super::{Around, Moment, Teller};
 
+mod notes;
 mod tasks;
 
 pub struct Nobody;
@@ -424,7 +425,7 @@ fn each_player_hears_a_man_himself_or_by_radio() {
     show.lines();
     show.after(|play| play.enter(2, "bank"));
     // the baker has a body now, so both panels are told where the named friend is (this one's lines come first)
-    let told = "  2.0 F 7|
+    let told = "  2.0 F 7 -|
   2.0 S 2 loner n|Villager|Mind the rope.
   2.0 to 4: S 2 loner r|Villager|Mind the rope.
 ";
@@ -462,7 +463,7 @@ fn a_goal_is_told_again_when_its_pin_or_its_number_changes() {
     show.around = Box::new(Baker { metres: 2.0 });
     show.wait_until(3);
     show.after(|play| play.enter(4, "bank"));
-    let told = "  3.0 F 7|
+    let told = "  3.0 F 7 -|
   3.0 G 0 - @7|Find him: 0 traces.
   4.0 G 0 - @7|Find him: one trace.
 ";
@@ -483,7 +484,8 @@ fn the_pin_of_a_thing_is_where_it_lies_or_on_whoever_carries_it() {
         ..Bell::default()
     });
     let spot = Spot::Thing(name("box"));
-    let using = Offer::Use(Use { spot: &spot, hold: Some(Seconds(2.0)), prompt: None, mends: None });
+    let hold = Some(Seconds(2.0));
+    let using = Offer::Use(Use { spot: &spot, hold, does: Does::Fires(None), lacks: None, motion: None });
     let offered = BTreeMap::from([(3, using)]);
     let at = Position { x: 1.0, y: 0.5, z: 2.0 };
     for (is, pin) in [
