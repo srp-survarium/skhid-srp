@@ -16,6 +16,11 @@ fn name(word: &str) -> Name {
 
 /// The kept mission with one door, "hut", whose shut leaf has its middle half a metre east of the hinge at (5, 0, 0).
 fn with_a_door(locked: bool) -> Drawn {
+    with_a_door_and(locked, None)
+}
+
+/// [`with_a_door`], with the leaf `mate` in the map beside its own.
+fn with_a_door_and(locked: bool, mate: Option<Leaf>) -> Drawn {
     let mut mission = ::mission::kept_mission();
     let leaf = Leaf {
         hinge: Position { x: 5.0, y: 0.0, z: 0.0 },
@@ -25,7 +30,7 @@ fn with_a_door(locked: bool) -> Drawn {
         height: Metres(2.0),
         model: LeafModel::Pale,
     };
-    mission.map.leaves = vec![leaf];
+    mission.map.leaves = std::iter::once(leaf).chain(mate).collect();
     let at = mission.map.points.keys().next().expect("a point").clone();
     mission.map.points.get_mut(&at).expect("the point").position = Position { x: 5.5, y: 0.0, z: 1.0 };
     let door = Door { at, title: None, starts_open: false, only: Default::default(), locked, key: locked.then(|| name("key")) };
@@ -147,10 +152,10 @@ fn after_a_restart_every_door_stands_as_the_checkpoint_had_it() {
 
 #[test]
 fn a_double_door_is_two_leaves_to_the_bots_and_one_door_to_everybody_else() {
-    let mut mission = with_a_door(false);
     // The mate of the leaf that leads east from (5, 0, 0): it leads west from 2 m away.
-    let mate = Leaf { hinge: Position { x: 7.0, y: 0.0, z: 0.0 }, shut: Degrees(270.0), ..mission.map.leaves[0] };
-    mission.map.leaves.push(mate);
+    let leaf = with_a_door(false).map.leaves[0];
+    let mate = Leaf { hinge: Position { x: 7.0, y: 0.0, z: 0.0 }, shut: Degrees(270.0), ..leaf };
+    let mission = with_a_door_and(false, Some(mate));
     let own = mission.cast.players.clone();
     let doors = doors_of(&mission);
     assert_eq!(doors.now().len(), 1);
