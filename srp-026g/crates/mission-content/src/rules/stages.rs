@@ -19,7 +19,11 @@ pub enum StageSlip {
     NoWayOut(Name),
     /// Each way out of it stands behind an "if" in a rule that fires once.
     WayOutMayClose(Name),
-    WaveAgain(Name),
+    /// A wave of a stage, or of a chapter, that can be entered a second time.
+    WaveAgain {
+        word: &'static str,
+        name: Name,
+    },
 }
 
 /// A stage, or what the stages of a chapter share.
@@ -140,22 +144,28 @@ fn leads_on(steps: Lines) -> bool {
         })
 }
 
-/// A stage that is entered begins with all its rules anew, but the men of a wave are written into the cast once: the
-/// second time it would send nobody.
+/// A stage that is entered begins with all its rules anew, and so does a chapter, but the men of a wave are written into
+/// the cast once: the second time it would send nobody.
 fn waves_again(sources: &Sources, parts: &[StageFile]) -> Vec<FileFault> {
     let ways = Ways::of(sources, parts);
     let first = sources.head().stages.first().map(ToString::to_string);
     let mut faults = Vec::new();
-    for stage in parts.iter().filter(|part| part.line.word() == "stage") {
-        let name: Name = stage.line.one("id");
-        if !ways.enter_again(first.as_deref(), name.as_str()) {
+    for part in parts {
+        let name: Name = part.line.one("id");
+        let again = match &part.file.layer {
+            Layer::Mission(Part::Chapter(folder)) => ways.chapter_again(first.as_deref(), parts, folder),
+            _ => ways.stage_again(first.as_deref(), name.as_str()),
+        };
+        if !again {
             continue;
         }
-        let steps = stage.line.block().deep().into_iter();
+        let steps = part.line.block().deep().into_iter();
         let waves = steps.filter(|line| line.step() == Some(StepKind::Wave));
         faults.extend(waves.map(|wave| {
-            let slip = Breach::Stage(StageSlip::WaveAgain(name.clone()));
-            stage.file.fault(wave.node.line, slip)
+            let (word, name) = (part.line.word(), name.clone());
+            let word = if word == "chapter" { "chapter" } else { "stage" };
+            let slip = Breach::Stage(StageSlip::WaveAgain { word, name });
+            part.file.fault(wave.node.line, slip)
         }));
     }
     faults
@@ -211,16 +221,37 @@ impl Ways {
         ways
     }
 
-    /// Whether this stage can be entered a second time. A man dies once: a stage that only his death leads to from
-    /// the `first` one is not entered again by going round through it.
-    fn enter_again(&self, first: Option<&str>, stage: &str) -> bool {
-        let is_round = |ways: &Graph| leads_to(ways, stage, stage);
-        let reached_without = |man| {
-            first == Some(stage)
-                || first.is_some_and(|first| leads_to(&self.without(man), first, stage))
+    /// Whether this stage can be entered a second time.
+    fn stage_again(&self, first: Option<&str>, stage: &str) -> bool {
+        self.again(first, &[stage], |ways| leads_to(ways, stage, stage))
+    }
+
+    /// Whether the chapter of this folder can be entered a second time: a way leads from one of its stages to a stage
+    /// outside it, and from there back into it.
+    fn chapter_again(&self, first: Option<&str>, parts: &[StageFile], folder: &str) -> bool {
+        let stages = parts.iter().filter_map(|part| match &part.file.layer {
+            Layer::Mission(Part::Stage { name, chapter }) => Some((name.as_str(), chapter.as_deref())),
+            _ => None,
+        });
+        let (inside, outside): (Vec<_>, Vec<_>) = stages.partition(|(_, chapter)| *chapter == Some(folder));
+        let inside: Vec<&str> = inside.into_iter().map(|(name, _)| name).collect();
+        let comes_back = |ways: &Graph| {
+            outside.iter().any(|(away, _)| {
+                inside.iter().any(|from| leads_to(ways, from, away)) && inside.iter().any(|to| leads_to(ways, away, to))
+            })
         };
-        is_round(&self.by_lines)
-            || is_round(&self.all()) && (0..self.by_death.len()).all(reached_without)
+        self.again(first, &inside, comes_back)
+    }
+
+    /// Whether `is_round` holds of the ways that the story can really take, to stages that are entered a second time. A
+    /// man dies once: a stage that only his death leads to from the `first` one is not entered again by going round
+    /// through it.
+    fn again(&self, first: Option<&str>, entered: &[&str], is_round: impl Fn(&Graph) -> bool) -> bool {
+        let reached_without = |man| {
+            let ways = self.without(man);
+            entered.iter().any(|&stage| first == Some(stage) || first.is_some_and(|first| leads_to(&ways, first, stage)))
+        };
+        is_round(&self.by_lines) || is_round(&self.all()) && (0..self.by_death.len()).all(reached_without)
     }
 }
 
@@ -389,9 +420,9 @@ impl fmt::Display for StageSlip {
                 f,
                 "the stage '{stage}' is missing in the order of the stages, in the head of the mission"
             ),
-            StageSlip::WaveAgain(stage) => write!(
+            StageSlip::WaveAgain { word, name } => write!(
                 f,
-                "a wave in the stage '{stage}', which can be entered a second time: its men are in the mission once, so \
+                "a wave in the {word} '{name}', which can be entered a second time: its men are in the mission once, so \
                  nobody would come then"
             ),
             StageSlip::WayOutMayClose(stage) => write!(

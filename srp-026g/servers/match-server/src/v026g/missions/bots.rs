@@ -1,15 +1,17 @@
 //! What the server's bots are told of a mission whose people they play: whose knowledge each of them shares, who is a foe of
 //! whom, and what each does while nothing is wrong.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
 use mapdata::Vec3;
-use mission::cast::{Cast, Group, Routine};
-use mission::map::{Leg, Map, Post, PostPlace, Route, Stop};
+use mission::cast::{Cast, Routine};
+use mission::encounter::Task;
+use mission::map::{Leg, Map, Position, Post, PostPlace, Route, Stop};
 use mission::shared::{Difficulty, Fight, Profile, Skill};
-use mission::story::Led;
+use mission::story::{Led, Order};
 use mission::words::{Bracket, How, Relation, SkillFrom};
-use mission::{Drawn, Mission, Name, Span, drawn_route};
+use mission::{Drawn, Mission, Name, Span, Who, drawn_route};
 
 use super::cast::{Walker, on_patrol, pairs, post_of};
 use super::entries::APART;
@@ -24,26 +26,35 @@ use crate::v026g::bots::tuning::{AlertTuning, LevelTimes};
 /// players are one whole side. `sides`: of the match's places.
 pub(crate) fn scopes(cast: &Cast, places: &MenInPlaces, sides: &[Side]) -> Vec<Scope> {
     let men = cast.men();
-    let group = |man: usize| cast.groups.keys().position(|name| name == men[man].group).expect("a man's group is the cast's");
-    let part = |place: usize| match places.man_at(place) {
-        Some(man) => Part::Group(u8::try_from(group(man)).expect("a match has no more groups than places")),
-        None => Part::Whole,
+    let scope = |(place, &side)| match places.man_at(place) {
+        Some(man) => scope_of(cast, men[man].group),
+        None => Scope::whole(side),
     };
-    sides.iter().enumerate().map(|(place, &side)| Scope::of(side, part(place))).collect()
+    sides.iter().enumerate().map(scope).collect()
 }
 
-/// The sites' bells, each once for every group that lives there: a place of the group in the match, and where the bell hangs.
-pub(crate) fn bells(mission: &Mission, places: &MenInPlaces) -> Vec<(usize, Vec3)> {
-    let men = mission.cast.men();
-    let hangs = |(name, group): (&Name, &Group)| {
-        let Some(Routine::Site(site)) = &group.life else {
+/// Whose knowledge the men of this group share.
+pub(crate) fn scope_of(cast: &Cast, group: &Name) -> Scope {
+    let number = cast.groups.keys().position(|name| name == group).and_then(|number| u8::try_from(number).ok());
+    let side = mission_rule::Side::new(cast.side_number(&cast.groups[group].side)).expect("a mission has no more sides than its rule");
+    Scope::of(Side::of_party(side), Part::Group(number.expect("one of the cast's groups, and they are few")))
+}
+
+/// Every group of which somebody is in the match, now or later.
+pub(crate) fn groups(cast: &Cast) -> BTreeSet<&Name> {
+    cast.men().into_iter().map(|man| man.group).collect()
+}
+
+/// The sites' bells, each once for every group that lives there, and where it hangs.
+pub(crate) fn bells(mission: &Mission) -> Vec<(Scope, Vec3)> {
+    let hangs = |group: &Name| {
+        let Some(Routine::Site(site)) = &mission.cast.groups[group].life else {
             return None;
         };
         let bell = mission.map.sites[site].alarm.as_ref()?;
-        let first = men.iter().position(|man| man.group == name)?;
-        Some((places.place_of(first)?, at(&mission.map, bell)))
+        Some((scope_of(&mission.cast, group), at(&mission.map, bell)))
     };
-    mission.cast.groups.iter().filter_map(hangs).collect()
+    groups(&mission.cast).into_iter().filter_map(hangs).collect()
 }
 
 /// How the sides of a mission stand to each other as it begins. `sides`: as for [`scopes`].
@@ -70,17 +81,41 @@ pub(super) fn can_go_by(level: &Difficulty) -> Result<(), String> {
     AlertTuning::default().takes(&LevelTimes::of(level)?)
 }
 
+/// What the bots go by of each of the mission's people in one match, read of their profiles as the match is made: a mission
+/// that gives a number that no man can go by makes no match.
+#[derive(Clone, Debug)]
+pub(crate) struct BotNumbers(Arc<[(bots::Kind, bots::Follow)]>);
+
+impl BotNumbers {
+    /// The error: what no man can go by, with his profile.
+    pub(crate) fn of(mission: &Drawn) -> Result<BotNumbers, String> {
+        let men = mission.cast.men().into_iter().enumerate();
+        let numbers = men.map(|(man, someone)| {
+            let both = kind(mission, man).and_then(|kind| Ok((kind, follow_of(profile(mission, man))?)));
+            both.map_err(|why| format!("the profile '{}': {why}", someone.person.profile))
+        });
+        numbers.collect::<Result<_, _>>().map(BotNumbers)
+    }
+
+    pub(crate) fn kind(&self, man: usize) -> bots::Kind {
+        self.0[man].0
+    }
+
+    /// How this man keeps to those whom he follows.
+    pub(crate) fn follow(&self, man: usize, told: bots::Told) -> bots::Follow {
+        bots::Follow { told, ..self.0[man].1 }
+    }
+}
+
 /// What the mission's author says of this man's kind: how far he sees, how soon he is sure, whether his group stands on guard, how
 /// he holds his post, how well he fights at this match's level and how he turns while calm.
-pub(crate) fn kind(mission: &Drawn, man: usize) -> bots::Kind {
+fn kind(mission: &Drawn, man: usize) -> Result<bots::Kind, String> {
     let level = mission.shared.difficulties[mission.level()].skill;
     let friend = mission.cast.groups[mission.cast.men()[man].group].side == mission.cast.players;
     let profile = profile(mission, man);
     let (bracket, dialled) = skill(profile, level, friend);
-    senses_of(profile)
-        .expect("a mission that the server has taken")
-        .fighting_in(bracket, dialled)
-        .fighting_as(friend && profile.fight.spots, profile.fight.grenade_first)
+    let senses = senses_of(profile)?.fighting_in(bracket, dialled);
+    Ok(senses.fighting_as(friend && profile.fight.spots, profile.fight.grenade_first))
 }
 
 /// What a profile says of its men at every level alike. The error: what no man can go by; a mission with such a profile is refused as
@@ -94,7 +129,16 @@ pub(super) fn follow_of(profile: &Profile) -> Result<bots::Follow, String> {
     let usual = bots::Follow::default();
     let metres = |said: Option<mission::Metres>, usual| said.map_or(usual, |said| said.0 as f32);
     let (near_m, far_m) = (metres(profile.follow.near, usual.near_m), metres(profile.follow.far, usual.far_m));
-    if near_m < far_m { Ok(bots::Follow { near_m, far_m, told: bots::Told::ToCome }) } else { Err(format!("he follows from {near_m} m on, and no further than {far_m} m")) }
+    let wait_beyond_m = metres(profile.follow.wait_beyond, usual.wait_beyond_m);
+    if near_m < far_m { Ok(bots::Follow { near_m, far_m, wait_beyond_m, told: bots::Told::ToCome }) } else { Err(format!("he follows from {near_m} m on, and no further than {far_m} m")) }
+}
+
+/// Where the traps lie that this man was told of.
+pub(crate) fn traps_told_of(mission: &Mission, man: usize) -> impl Iterator<Item = Position> + '_ {
+    let character = mission.cast.men()[man].character.map(|him| him.name.clone());
+    let traps = mission.traps.values();
+    let told = traps.filter(move |trap| character.as_ref().is_some_and(|name| trap.told.contains(name)));
+    told.flat_map(|trap| trap.at.iter().map(|point| mission.map.points[point].position))
 }
 
 /// How his enemies treat this man from the start.
@@ -137,10 +181,30 @@ fn profile(mission: &Mission, man: usize) -> &Profile {
     &mission.shared.profiles[&mission.cast.men()[man].person.profile]
 }
 
-/// How this man keeps to those whom he follows, as his profile says it.
-pub(crate) fn follow(mission: &Mission, man: usize, told: bots::Told) -> bots::Follow {
-    let follow = follow_of(profile(mission, man)).expect("a mission that the server has taken");
-    bots::Follow { told, ..follow }
+/// The ground of an area of the map.
+pub(crate) fn ground(map: &Map, area: &Name) -> Arc<bots::Ground> {
+    Arc::new(bots::Ground::of(map, area).unwrap_or_else(|| panic!("the area '{area}' has a point in it")))
+}
+
+/// What this order has a man do in a fight. None: it says nothing of it. `goes_at`: what going at somebody is in this match.
+pub(crate) fn fight_of(map: &Map, order: &Order, goes_at: &impl Fn(&Who, Option<&Name>) -> bots::Does) -> Option<bots::Does> {
+    match order {
+        Order::Hold(area) => Some(bots::Does::Holds(ground(map, area))),
+        Order::Attack(area) => Some(bots::Does::Attacks(ground(map, area))),
+        Order::AttackThem { target, area } => Some(goes_at(target, area.as_ref())),
+        Order::Man(_) | Order::Stay { .. } | Order::Follow { .. } | Order::Walk { .. } | Order::CallHelp { .. } | Order::Wreck { .. } | Order::Carry { .. } => None,
+    }
+}
+
+/// What a group does in a fight by these tasks. A mission that asks for more is refused as the server starts ([`super::unmet`]).
+pub(crate) fn tasks(map: &Map, tasks: &[Task], goes_at: &impl Fn(&Who, Option<&Name>) -> bots::Does) -> Vec<bots::Task> {
+    let does = |order: &Order| match order {
+        Order::Man(_) => bots::Does::Keeps,
+        Order::CallHelp { at: radio, seconds } => bots::Does::Calls { at: at(map, radio), takes: seconds.duration() },
+        other => fight_of(map, other, goes_at).unwrap_or_else(|| unreachable!("a mission with the task {other:?} is refused as the server starts")),
+    };
+    let most = |count: i64| usize::try_from(count).unwrap_or(usize::MAX);
+    tasks.iter().map(|task| bots::Task { does: does(&task.order), most: task.count.map(most) }).collect()
 }
 
 /// How this man goes the route before the players: by the order, and by his profile where the order says nothing.
@@ -157,7 +221,7 @@ pub(crate) fn lead(mission: &Mission, man: usize, route: &Name, led: &Led, told:
             Some(How::Quiet) => bots::How::Quiet,
         },
         // Whom he would wait for he is not to leave behind either.
-        keeps: bots::Keeps { ahead_m: metres(his.ahead, usual.ahead_m).min(wait_beyond_m), wait_beyond_m },
+        keeps: bots::Keeps::new(metres(his.ahead, usual.ahead_m), wait_beyond_m),
         told,
     }
 }
@@ -188,10 +252,10 @@ pub(crate) fn duty(
 
 /// What this man does at the post that he holds. None: its holder has no body.
 pub(crate) fn at_post(mission: &Mission, post: &Post, footing: Footing, man: usize) -> Option<bots::Duty> {
-    let (map, calm_stop) = (&mission.map, profile(mission, man).calm.stop);
+    let map = &mission.map;
     match &post.place {
-        PostPlace::Route(routes) => Some(bots::Duty::Round(round(map, footing.walks(map, drawn_route(routes)), None, calm_stop))),
-        PostPlace::Point(point) => Some(bots::Duty::Post(bots::Post { at: at(map, point), looks: sees_from(map, post, point) })),
+        PostPlace::Route(routes) => Some(round_of(mission, man, footing, drawn_route(routes), None)),
+        PostPlace::Point(point) => Some(bots::Duty::Post(bots::Post { at: at(map, point), looks: sees_from(map, post, point), pose: None, seat: None })),
         PostPlace::Inside => None,
     }
 }
@@ -199,15 +263,20 @@ pub(crate) fn at_post(mission: &Mission, post: &Post, footing: Footing, man: usi
 /// What the second man of a post does, on guard or as one who comes to relieve the first: he goes its round behind the first, who is at
 /// the match's place `first`, or stands at the `spot` beside the post's point and looks at what the first sees. None: as for [`at_post`].
 pub(crate) fn beside_post(mission: &Mission, post: &Post, footing: Footing, man: usize, first: usize, spot: impl FnOnce(Vec3) -> Vec3) -> Option<bots::Duty> {
-    let (map, calm_stop) = (&mission.map, profile(mission, man).calm.stop);
+    let map = &mission.map;
     match &post.place {
-        PostPlace::Route(routes) => {
-            let behind = bots::Behind { first, gap: Span { low: APART, high: APART } };
-            Some(bots::Duty::Round(round(map, footing.walks(map, drawn_route(routes)), Some(behind), calm_stop)))
-        }
-        PostPlace::Point(point) => Some(bots::Duty::Post(bots::Post { at: spot(at(map, point)), looks: sees_from(map, post, point) })),
+        PostPlace::Route(routes) => Some(round_of(mission, man, footing, drawn_route(routes), Some(first))),
+        PostPlace::Point(point) => Some(bots::Duty::Post(bots::Post { at: spot(at(map, point)), looks: sees_from(map, post, point), pose: None, seat: None })),
         PostPlace::Inside => None,
     }
+}
+
+/// The calm round of a man on the route `route`, or on the one for a group on guard where the route names one. `first`: the
+/// match's place of the man behind whom he walks it.
+pub(crate) fn round_of(mission: &Mission, man: usize, footing: Footing, route: &Name, first: Option<usize>) -> bots::Duty {
+    let (map, calm_stop) = (&mission.map, profile(mission, man).calm.stop);
+    let behind = first.map(|first| bots::Behind { first, gap: Span { low: APART, high: APART } });
+    bots::Duty::Round(round(map, footing.walks(map, route), behind, calm_stop))
 }
 
 /// Where one is who is at the post: at its point, or at a stop of its round. Nowhere for a post inside.
@@ -265,6 +334,16 @@ fn round(map: &Map, route: &Route, behind: Option<bots::Behind>, calm_stop: Opti
 
 /// Where a man stops on a route, how long, and what he looks at there. `usual_wait`: how long he stays where the route names no time; None:
 /// he goes on.
+/// The places of a route, one after the other.
+pub(crate) fn way_points(map: &Map, route: &Route) -> Vec<Vec3> {
+    let points = way(map, route, None).into_iter().flat_map(|leg| match leg {
+        bots::Leg::Stop(stop) => vec![stop],
+        // Where his way forks he takes the first.
+        bots::Leg::Fork(ways) => ways.into_iter().next().unwrap_or_default(),
+    });
+    points.map(|stop| stop.at).collect()
+}
+
 fn way(map: &Map, route: &Route, usual_wait: Option<Span>) -> Vec<bots::Leg> {
     let stop = |stop: &Stop| {
         let looks = stop.look.iter().map(|point| at(map, point));
@@ -307,6 +386,16 @@ mod tests {
     }
 
     #[test]
+    fn a_number_that_no_man_can_go_by_makes_no_numbers_for_the_match() {
+        let mut mission = kept_mission();
+        mission.shared.profiles.values_mut().for_each(|profile| profile.notice = Some(0.0));
+        let level = mission.head.difficulties.first().expect("a level").clone();
+        let drawn = mission.for_match(&level, 1).expect("a level that it offers").draw(&mut |_, _| 0);
+        let why = BotNumbers::of(&drawn).expect_err("no man can go by it");
+        assert!(why.starts_with("the profile '") && why.ends_with("notice: 0 is not above nothing"), "{why}");
+    }
+
+    #[test]
     fn a_man_is_of_the_kind_that_his_profile_says() {
         let mut mission = with_a_herd(1);
         let men = mission.cast.men();
@@ -321,7 +410,7 @@ mod tests {
         let level = mission.head.difficulties.first().expect("a level").clone();
         let drawn = mission.for_match(&level, 1).expect("a level that it offers").draw(&mut |_, _| 0);
         assert_eq!(treated(&drawn, man), Treated { unnoticed: true, chosen_last: false });
-        let his = kind(&drawn, man);
+        let his = BotNumbers::of(&drawn).expect("numbers that a man can go by").kind(man);
         assert_eq!((his.ahead_m.map(|ahead| ahead.get()), his.notice.get(), his.starts_wary), (Some(90.0), 0.7, true));
         assert_eq!((his.leaves_post.map(|limit| limit.get()), his.runs_to_alarm, his.fires_with_players), (Some(6.0), false, true));
         assert_eq!((his.spots, his.grenade_first), (false, true));
@@ -396,7 +485,7 @@ mod tests {
         let places = MenInPlaces::behind(1, &mission.cast);
         let at = |point: &str| at(&mission.map, &name(point));
         let posts = [0, 1, 2, 3].map(|man| duty(&mission, &posts_at_start(&mission), &places, Footing::Calm, |_| true, first + man));
-        let of = |point, looks| Some(bots::Duty::Post(bots::Post { at: at(point), looks }));
+        let of = |point, looks| Some(bots::Duty::Post(bots::Post { at: at(point), looks, pose: None, seat: None }));
         let south = ahead(&mission.map, &name("log")).expect("the log's yaw");
         assert_eq!(posts, [of("bridge", vec![at("room"), at("log")]), of("log", vec![south]), None, None]);
     }
@@ -405,11 +494,9 @@ mod tests {
     #[test]
     fn a_group_has_the_bell_of_its_site() {
         let mission = with_a_herd(2);
-        let first = mission.cast.men().iter().position(|man| man.group.as_str() == "herd").expect("a herd");
         let bell = mission.map.sites[&name("lodge")].alarm.clone().expect("a bell");
-        assert_eq!(bells(&mission, &MenInPlaces::behind(3, &mission.cast)), [(3 + first, at(&mission.map, &bell))]);
-        let kept = kept_mission();
-        assert_eq!(bells(&kept, &MenInPlaces::behind(3, &kept.cast)), []);
+        assert_eq!(bells(&mission), [(scope_of(&mission.cast, &name("herd")), at(&mission.map, &bell))]);
+        assert_eq!(bells(&kept_mission()), []);
     }
 
     /// The second of the lodge has a post with nothing to look at.

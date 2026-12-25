@@ -1,7 +1,5 @@
 //! The map as the server's bots know it: the floors that they walk on, the ways between them, what hurts, and what stops a look.
 
-use std::cmp::Reverse;
-use std::collections::BinaryHeap;
 use std::fmt;
 use std::path::{Path, PathBuf};
 
@@ -11,7 +9,7 @@ use mapdata::regions::ShutWalks;
 use mapdata::{Body, DistanceMap, Error, NodeId, RayTree, Vec3, WalkGrid};
 use mission::map::Position;
 use mission_content::Floors;
-use on_foot::links_off_foot;
+use on_foot::{links_off_foot, way_on_foot};
 
 /// A walk grid, with every way that leads from one of its floors, and the zones and the solid things of its map.
 pub struct Walked {
@@ -21,6 +19,8 @@ pub struct Walked {
     off_foot: ShutWalks,
     zones: Vec<Zone>,
     solid: RayTree,
+    /// The corners of the solid things.
+    triangles: Vec<[Vec3; 3]>,
 }
 
 /// Why there is no grid to ask.
@@ -49,9 +49,35 @@ impl Walked {
             let (file, wanted) = (map_file.to_owned(), project.to_owned());
             return Err(NoGrid::OtherMap { file, holds: map.project, wanted });
         }
-        let solid = RayTree::build(&map.bullet_triangles());
+        let bullet = map.bullet_triangles();
+        let solid = RayTree::build(&bullet);
+        let triangles = bullet.iter().map(|triangle| triangle.v).collect();
         let off_foot = links_off_foot(&grid);
-        Ok(Walked { grid, ways, off_foot, zones: map.zones, solid })
+        Ok(Walked { grid, ways, off_foot, zones: map.zones, solid, triangles })
+    }
+
+    pub fn solid(&self) -> &RayTree {
+        &self.solid
+    }
+
+    pub fn triangles(&self) -> &[[Vec3; 3]] {
+        &self.triangles
+    }
+
+    /// The floors within `near_m` of one of the `places` to which there is a way.
+    pub fn floors_near<'a>(&'a self, places: &'a [Vec3], near_m: f32) -> impl Iterator<Item = Vec3> + 'a {
+        let floors = (0..self.grid.len() as NodeId).filter(|floor| self.ways.reaches(*floor));
+        floors.map(|floor| self.grid.position(floor)).filter(move |floor| places.iter().any(|place| (*place - *floor).length() <= near_m))
+    }
+
+    /// Whether a man comes to `feet` and may stay there: a floor with a way to it is there, and nothing hurts.
+    pub fn takes_a_man(&self, feet: Vec3) -> bool {
+        let at = place(feet);
+        let floor = place(self.grid.position(match nearest(&self.grid, at, |floor| self.ways.reaches(floor)) {
+            Some(floor) => floor,
+            None => return false,
+        }));
+        (floor.x - at.x).hypot(floor.z - at.z) <= 0.4 && (floor.y - at.y).abs() <= 0.3 && !self.hurts(at)
     }
 
     fn place(&self, floor: Option<NodeId>) -> Position {
@@ -97,26 +123,9 @@ impl Floors for Walked {
 impl Walked {
     /// The metres of the shortest way without a step that is off foot.
     fn walk(&self, from: NodeId, to: NodeId) -> Option<f64> {
-        /// The open floors are in the order of whole millimetres.
-        const MM: f32 = 1_000.0;
-        let mut metres = vec![f32::INFINITY; self.grid.len()];
-        metres[from as usize] = 0.0;
-        let mut open = BinaryHeap::from([(Reverse(0), from)]);
-        while let Some((_, floor)) = open.pop() {
-            let so_far = metres[floor as usize];
-            if floor == to {
-                return Some(so_far.into());
-            }
-            let steps = self.grid.links(floor).filter(|&(next, _)| !self.off_foot.shut_walk_is(floor, next));
-            for (next, _) in steps {
-                let all = so_far + (self.grid.position(next) - self.grid.position(floor)).length();
-                if all < metres[next as usize] {
-                    metres[next as usize] = all;
-                    open.push((Reverse((all * MM) as u64), next));
-                }
-            }
-        }
-        None
+        let way = way_on_foot(&self.grid, &self.off_foot, from, to, f32::INFINITY, |_| false)?;
+        let steps = way.windows(2).map(|step| (self.grid.position(step[1]) - self.grid.position(step[0])).length());
+        Some(steps.sum::<f32>().into())
     }
 }
 

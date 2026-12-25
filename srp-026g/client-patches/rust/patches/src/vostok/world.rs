@@ -112,6 +112,13 @@ impl<'t> GameWorld<'t> {
         Some(GameWorld { this, thread: ctx.thread() })
     }
 
+    /// The place in the match of the player at `player_names.enemy_spotted`.
+    pub fn place_at_name_enemy(ctx: &Context<'_>) -> Option<Place> {
+        // SAFETY: as at_minimap_enemy: render_name's player, live, whose place is read once.
+        let place = unsafe { read(raw::site::player_names_enemy_spotted::player(ctx)?.place()) };
+        Place::new(place)
+    }
+
     /// The hud's world at `player_icons.enemy_ids` (initialize_match).
     pub fn at_enemy_ids(ctx: &'t Context<'_>) -> Option<GameWorld<'t>> {
         // SAFETY: initialize_match's ui in ESI and its world (+18h), alive while it runs.
@@ -152,6 +159,13 @@ impl<'t> GameWorld<'t> {
     pub fn newest_time(&self) -> Option<super::types::GameTime> {
         // SAFETY: the world, its match and the core inside it, alive for the hook; a plain word.
         unsafe { Some(super::types::GameTime(read(self.this.pvp_match()?.core().maximum_time()))) }
+    }
+
+    /// Who plays at `place`, alive or dead; nobody at one that is out of the match.
+    pub fn player(&self, place: srp_validate::Place) -> Option<Player<'t>> {
+        // SAFETY: the world, its match and the core inside it, alive for the hook.
+        let core = unsafe { self.this.pvp_match()?.core() };
+        Some(Player { this: super::freeze::player_at(core, place)?, thread: self.thread })
     }
 
     /// The places in the match now (the core's, core_active_player 0x2D0AD4);
@@ -351,6 +365,10 @@ const BATTERIES: [u32; 2] = [raw::image::VICTORY_ITEM_VTABLE, raw::image::VICTOR
 pub(in crate::vostok) unsafe fn held_battery(player: raw::Player) -> Option<raw::VictoryItemCore> {
     unsafe { battery_item(player.held_item()?) }
 }
+
+/// The registry id of a match's first battery: the gather cook's are registered after the places' guns (six a place,
+/// twenty places; set_game_world_core 0x313F50).
+pub(in crate::vostok) const FIRST_BATTERY: usize = 120;
 
 /// `item` as a battery, none when it is anything else.
 ///

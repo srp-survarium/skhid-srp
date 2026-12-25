@@ -19,6 +19,7 @@ impl MatchView {
             time: MatchTime::before_the_end(600.0, 900.0),
             standing: Standing::Teams { points: [0, 0], can_respawn: [true, true] },
             places,
+            lying: Vec::new(),
             batteries: Vec::new(),
             marks: Vec::new(),
             containers: Vec::new(),
@@ -63,6 +64,7 @@ impl PlaceView {
             known_at: 0,
             quiet_steps: 0.0,
             capsule_crouched: false,
+            seat_height_m: None,
             fix_feet: None,
             colliding_with_player: false,
         }
