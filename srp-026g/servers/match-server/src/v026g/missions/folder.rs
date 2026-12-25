@@ -508,6 +508,10 @@ mod tests {
         let mut empty = mission("barn", project);
         empty.cast.groups.values_mut().for_each(|group| group.people.clear());
         empty.stages.values_mut().for_each(|stage| stage.rules.clear());
+        // Nor anything else that asks for one of them by name: the file would not load.
+        empty.talks.clear();
+        empty.encounters.clear();
+        empty.trials.clear();
         let level = empty.head.difficulties[0].clone();
         let files = [("a-empty.json", empty.save()), ("b-broken.json", "{".to_owned()), ("c-good.json", good), ("notes.txt", "no mission".to_owned())];
         let files = files.iter().map(|(name, text)| (*name, text.as_str())).collect::<Vec<_>>();
