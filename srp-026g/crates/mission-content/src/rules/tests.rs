@@ -25,7 +25,7 @@ group watch side=guards {
 }
 ";
 
-const ROUTES: &str = "format 1
+pub(super) const ROUTES: &str = "format 1
 map \"meadow\"
 route round {
     stop at=bridge

@@ -9,6 +9,7 @@
 use std::fmt;
 
 use mission::condition::{Condition, Quantity, Reading};
+use mission::cast::Routine;
 use mission::map::{PostPlace, Site};
 use mission::shared::Profile;
 use mission::story::{Deed, Event, Happening, Led, Order, Rule, Step};
