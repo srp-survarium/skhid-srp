@@ -30,6 +30,8 @@ mod chapter_tests;
 #[cfg(test)]
 mod choice_tests;
 #[cfg(test)]
+mod pair_tests;
+#[cfg(test)]
 mod track_tests;
 mod conditions;
 mod live;
