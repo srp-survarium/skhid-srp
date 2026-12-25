@@ -1,5 +1,5 @@
-//! What a match has room for: the numbers are the rule's own ([`mission_rule`]). A mission that asks for more would be
-//! refused by the server as it starts.
+//! What a match has room for on its map: the numbers are the rule's own ([`mission_rule`]). A mission that asks for more would be
+//! refused by the server as it starts. Whether its people have bodies is asked of each match that it offers ([`super::cast`]).
 
 #[cfg(test)]
 mod tests;
@@ -10,9 +10,9 @@ use std::fmt;
 use mission::Name;
 use mission::map::Position;
 use mission_rule::tables::Point;
-use mission_rule::{PLACES, PointRow, SOUNDS};
+use mission_rule::{PointRow, SOUNDS};
 
-use super::{Breach, Men};
+use super::Breach;
 use crate::files::{FileFault, Sources};
 use crate::map::position;
 use crate::reach::points;
@@ -25,15 +25,12 @@ pub enum LimitSlip {
     Points(usize),
     /// The bell of this site is the first for which there is no room, of so many.
     Bells(usize),
-    /// So many men have no bodies in a match with so many players.
-    Men { men: i64, players: i64 },
 }
 
-pub(super) fn faults(sources: &Sources, men: &Men) -> Vec<FileFault> {
+pub(super) fn faults(sources: &Sources) -> Vec<FileFault> {
     let mut faults = far_points(sources);
     faults.extend(points_without_room(sources));
     faults.extend(bells_without_room(sources));
-    faults.extend(men_without_bodies(sources, men));
     faults
 }
 
@@ -73,17 +70,6 @@ fn bells_without_room(sources: &Sources) -> Option<FileFault> {
     Some(file.fault(line, Breach::Limit(LimitSlip::Bells(bells.len()))))
 }
 
-/// The match with the most players has the most men and the fewest bodies for them.
-fn men_without_bodies(sources: &Sources, men: &Men) -> Option<FileFault> {
-    let (men, players) = (men.everybody()?, sources.head().humans.most);
-    if men + players <= i64::from(PLACES) {
-        return None;
-    }
-    let head = sources.head_file();
-    let line = head.checked.lines().once("mission").block().once("humans");
-    Some(head.fault(line.node.line, Breach::Limit(LimitSlip::Men { men, players })))
-}
-
 impl fmt::Display for LimitSlip {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
@@ -101,12 +87,6 @@ impl fmt::Display for LimitSlip {
             LimitSlip::Bells(bells) => write!(
                 f,
                 "no room for this bell: the map's sites have {bells}, and a match has {SOUNDS} of them"
-            ),
-            LimitSlip::Men { men, players } => write!(
-                f,
-                "the mission has {men} men at its hardest level, those of every wave among them, and beside its players \
-                 ({players}) a match has bodies for {}",
-                i64::from(PLACES) - players
             ),
         }
     }

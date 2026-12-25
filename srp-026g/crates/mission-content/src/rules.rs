@@ -135,7 +135,7 @@ pub(crate) fn faults(sources: &Sources, game: &dyn GameData) -> Vec<FileFault> {
     faults.extend(unused::faults(sources));
     let men = Men::of(sources);
     faults.extend(calm::sites_against_men(sources, &men));
-    faults.extend(limits::faults(sources, &men));
+    faults.extend(limits::faults(sources));
     for file in sources.own_files() {
         for (line, text, written) in conditions(file) {
             let seen = sources.seen_from(file);
