@@ -2393,6 +2393,7 @@ impl World {
                     held: None,
                     climb: None,
                     against_humans: None,
+                    mission_page: None,
                 }
             })
             .collect();
@@ -2471,6 +2472,7 @@ impl World {
                 held: None,
                 climb: None,
                 against_humans: None,
+                mission_page: None,
             })
             .collect();
         let result = MatchResult {

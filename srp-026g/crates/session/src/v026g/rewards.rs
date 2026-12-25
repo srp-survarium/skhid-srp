@@ -169,6 +169,7 @@ use survarium::v026g::dictionary::{Dictionary, MatchLevel};
 use survarium::v026g::equipment_level::EquipmentLevel;
 use survarium::v026g::drops::{self, DropTable, Drops, Rng};
 use survarium::v026g::lobby::{
+    MissionPage,
     self, AccountBody, BonusColumn, FULL_CONDITION, FullResult, ItemDescr, ResultRow,
     ServerMessage, TitleHolder, WireError, limits,
 };
@@ -423,6 +424,8 @@ pub struct PlayerResult {
     /// all that match counts of it in the K/D and the site's totals. `None`
     /// in any other match, and with no human killed by it nor killing it.
     pub against_humans: Option<AgainstHumans>,
+    /// A mission's report to him (the match server's `PlayerResult::mission_page`).
+    pub mission_page: Option<MissionPage>,
 }
 
 /// How a match ended (the match server's `MatchResult`).
@@ -709,6 +712,9 @@ pub struct PlayerReport {
     /// Important messages for its client: `(type, text)`. The lobby gives
     /// each its message id.
     pub notices: Vec<Notice>,
+    /// A mission's report to him, shown with the screen. None in a report kept before missions had one.
+    #[serde(default)]
+    pub mission_page: Option<MissionPage>,
 }
 
 /// What a match is now ([`Results::per_match`]): the means of its finished
@@ -785,9 +791,18 @@ impl MatchReport {
         self.index_of(account_id).map(|index| &self.players[index])
     }
 
-    /// `97` for the account's player: it opens the results screen. The
-    /// answer to `41 00 <match id>` too.
-    pub fn screen_for(&self, account_id: u32) -> Option<Result<ServerMessage, WireError>> {
+    /// The results screen of the account's player, for its session `asking`, in the order to send it: a mission's report
+    /// (`0xA8`, made for the session whose mission panel spoke alone) and then `97`, which opens the screen. The answer
+    /// to `41 00 <match id>` too.
+    pub fn screen_for(&self, account_id: u32, asking: u32) -> Option<Result<Vec<ServerMessage>, WireError>> {
+        let page = self.player(account_id)?.mission_page.as_ref();
+        let page = page.and_then(|page| page.message(self.match_id, asking));
+        let screen = self.stats_screen(account_id)?;
+        Some(screen.map(|screen| page.into_iter().chain([screen]).collect()))
+    }
+
+    /// `97` for the account's player.
+    fn stats_screen(&self, account_id: u32) -> Option<Result<ServerMessage, WireError>> {
         let player = self.player(account_id)?;
         if self.stats.game_mode == RuleMode::FreeForAll.number() {
             return Some(lobby::match_stats(
@@ -858,8 +873,9 @@ impl MatchReport {
         account: &Account,
         now: u64,
         own: Option<wire::OwnRow>,
+        asking: u32,
     ) -> Option<Result<Vec<ServerMessage>, WireError>> {
-        let screen = self.screen_for(account_id)?;
+        let screen = self.screen_for(account_id, asking)?;
         Some((|| -> Result<Vec<ServerMessage>, WireError> {
             let mut push = wire::after_change(account)?;
             // The inventory carries what autobuy spent.
@@ -875,7 +891,7 @@ impl MatchReport {
             if let Some(own) = own {
                 push.push(wire::player_row(own));
             }
-            push.push(screen?);
+            push.extend(screen?);
             Ok(push)
         })())
     }
@@ -1625,6 +1641,7 @@ impl Results {
                         full,
                         body,
                         notices,
+                        mission_page: player.mission_page.clone(),
                     }
                 }
                 // No 0.26g account: a row of the screen and nothing else.
@@ -1642,6 +1659,7 @@ impl Results {
                         items: Vec::new(),
                     },
                     notices: Vec::new(),
+                    mission_page: None,
                 },
             };
             log::info!("{}", reward_line(result, player, &report.reward));

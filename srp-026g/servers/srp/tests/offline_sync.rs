@@ -311,6 +311,7 @@ fn settled(journal: Option<Arc<Journal>>, stays: &[u32]) -> (Reward, Account) {
                 held: None,
                 climb: None,
                 against_humans: None,
+                mission_page: None,
             }
         })
         .collect();

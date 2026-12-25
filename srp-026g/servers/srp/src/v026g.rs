@@ -327,6 +327,7 @@ pub fn match_result(result: matches::MatchResult) -> Option<rewards::MatchResult
                 held: player.held,
                 climb: player.climb,
                 against_humans: player.against_humans,
+                mission_page: player.mission_page,
             })
             .collect(),
     })

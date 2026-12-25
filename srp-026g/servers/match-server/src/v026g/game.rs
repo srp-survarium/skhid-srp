@@ -5726,6 +5726,10 @@ impl Game {
         if peer.stage == Stage::Gone {
             return false;
         }
+        self.keep_mission_page(index);
+        let Some(peer) = self.peers[index].as_mut() else {
+            return false;
+        };
         // Entered early, or being resynced, it is in the others' world.
         let was_in = !waiting_entry
             && (matches!(peer.stage, Stage::Live)
@@ -6197,6 +6201,7 @@ impl Game {
                     kit_changes: self.kit_changes[index].saturating_add(self.round_kit_switches(index)),
                     round_starts: self.round_lives.of(index, round_starts),
                     supplies: state.and_then(|state| state.supplies.get(index).cloned().flatten()),
+                    mission_page: self.own.story().and_then(|story| story.page(index)).cloned(),
                     weapons: statistics
                         .and_then(|statistics| statistics.weapons.as_ref()?.get(index))
                         .cloned()

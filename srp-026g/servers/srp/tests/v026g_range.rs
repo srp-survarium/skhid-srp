@@ -61,6 +61,7 @@ fn place(place: u8, account_id: u32, driven: bool) -> PlayerResult {
         held: None,
         climb: None,
         against_humans: None,
+        mission_page: None,
     }
 }
 

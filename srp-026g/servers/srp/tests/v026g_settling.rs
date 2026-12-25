@@ -81,6 +81,7 @@ impl Server {
             held: None,
             climb: None,
             against_humans: None,
+            mission_page: None,
         };
         let result = MatchResult {
             match_id: id,

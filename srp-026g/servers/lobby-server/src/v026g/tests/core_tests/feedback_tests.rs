@@ -463,6 +463,7 @@ impl World {
                 held: None,
                 climb: None,
                 against_humans: None,
+                mission_page: None,
             }],
         };
         let terms = Terms::at(session::v026g::quests::now());

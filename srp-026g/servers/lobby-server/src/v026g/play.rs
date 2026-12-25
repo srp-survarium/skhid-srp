@@ -1550,12 +1550,12 @@ impl Core<'_> {
             // The inventory once more if autobuy spent anything: the
             // screen lists it from there.
             let account = who.account.locked();
-            unseen.report.screen_for(who.account_id).map(|screen| {
+            unseen.report.screen_for(who.account_id, who.session_id).map(|screen| {
                 let mut push = Vec::new();
                 if let Some(spent) = unseen.report.spent_inventory(who.account_id, &account) {
                     push.push(spent?);
                 }
-                push.push(screen?);
+                push.extend(screen?);
                 Ok(push)
             })
         } else {
@@ -1564,7 +1564,7 @@ impl Core<'_> {
             let account = who.account.locked();
             unseen
                 .report
-                .lobby_push(who.account_id, &account, quests::now(), own)
+                .lobby_push(who.account_id, &account, quests::now(), own, who.session_id)
         };
         match push {
             Some(Ok(push)) => {

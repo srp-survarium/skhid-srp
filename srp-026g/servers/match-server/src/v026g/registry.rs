@@ -27,6 +27,7 @@ use session::v026g::pvb;
 use session::v026g::replays::ReplayId;
 use survarium::v026g::{arms_race, faction_wars};
 use survarium::v026g::keeper;
+use survarium::v026g::lobby::MissionPage;
 use survarium::v026g::twist::{Armed, Played};
 use survarium::v026g::dictionary::Dictionary;
 use survarium::v026g::catch_battery::HeldMs;
@@ -1717,6 +1718,9 @@ pub struct PlayerResult {
     /// (`survarium::v026g::match_msgs::players`). `None`: no trusted
     /// snapshot, the player was not in it, or its block did not read.
     pub supplies: Option<Supplies>,
+    /// A mission's report to him for his results, as the mission stood when his part ended; `None` in another match and
+    /// for one whose mission panel never spoke.
+    pub mission_page: Option<MissionPage>,
     /// What it did with each weapon, as the games counted it in the last
     /// trusted snapshot (exe patch 165; `snapshot::WeaponCounts`): an entry
     /// a dict id, rising, `dict_id` 0 no weapon known. Empty: no snapshot

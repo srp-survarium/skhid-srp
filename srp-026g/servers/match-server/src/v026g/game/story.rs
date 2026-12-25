@@ -2,6 +2,7 @@
 //! what comes of that is done: panels are told their lines, people are brought into the match, and in the end the match is
 //! over with the story's verdict.
 
+use std::collections::BTreeMap;
 use std::fmt;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -11,6 +12,8 @@ use ::mission::story::Deed;
 use ::mission::{Drawn, Mission, Name};
 use mission_rule::Verdict;
 use srp_validate::panel::Line;
+
+use survarium::v026g::lobby::{MissionPage, PanelSpoke};
 
 use super::driven::MAP_HOLD_CAP;
 use super::mission_view::reckoned;
@@ -33,6 +36,8 @@ pub(super) struct Story {
     observer: Observer,
     /// What the panels of the players at these places have said since the last look.
     said: Vec<(usize, String)>,
+    /// The mission report of the player at each of these places, for his results.
+    pages: BTreeMap<usize, MissionPage>,
 }
 
 /// How far the story is.
@@ -51,7 +56,23 @@ impl Story {
             course: Course::Waits,
             observer: Observer::default(),
             said: Vec::new(),
+            pages: BTreeMap::new(),
         }
+    }
+
+    /// The part of the player at this place ends now, whose panel `spoke`: what the story shows him as of now is kept for
+    /// his results. After the verdict the story shows nothing new, and keeps what it kept at it.
+    pub(super) fn keep_page(&mut self, place: usize, spoke: PanelSpoke) {
+        if let Course::Runs { play, .. } = &self.course
+            && let Some(facts) = play.facts(place)
+        {
+            self.pages.insert(place, MissionPage::new(spoke, facts.clone()));
+        }
+    }
+
+    /// The report of the player at this place for his results; None where his panel never spoke.
+    pub(super) fn page(&self, place: usize) -> Option<&MissionPage> {
+        self.pages.get(&place)
     }
 
     /// The panel of the player at this place says a line.
@@ -236,6 +257,10 @@ impl Game {
         words.iter().for_each(|told| self.tell_a_friend(told, now));
         deeds.iter().for_each(|deed| self.do_deed(&story.mission, deed, now));
         if let Some(end) = end {
+            // Those who are here are shown the mission as it stands at its verdict.
+            for (place, spoke) in self.panels_that_spoke() {
+                story.keep_page(place, spoke);
+            }
             let verdict = match end {
                 End::Won => Verdict::Won,
                 End::Lost(_) => Verdict::Lost,

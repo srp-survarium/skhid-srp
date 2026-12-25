@@ -78,6 +78,7 @@ fn player(place: u8, team: u8, name: &str, statistics: PlayerStatistics) -> Play
         held: None,
         climb: None,
         against_humans: None,
+        mission_page: None,
     }
 }
 
@@ -604,7 +605,7 @@ fn one_who_left_gets_no_finish_bonus_and_no_drop() {
     assert_eq!(account(&store, 13), dave_before);
     // It is still a row of the screen, and gets one.
     assert_eq!(report.stats.rows.len(), 4);
-    assert!(report.screen_for(13).unwrap().is_ok());
+    assert!(report.stats_screen(13).unwrap().is_ok());
 
     // Those who stayed found something: a drop card's item, whole.
     for index in [0, 1] {
@@ -1073,7 +1074,7 @@ fn a_finisher_always_finds_a_drop_cards_item() {
     // The parts are sent as the client reads them: four f32 at the end of
     // the screen.
     let (report, _, _) = settle(1);
-    let message = report.screen_for(10).unwrap().unwrap();
+    let message = report.stats_screen(10).unwrap().unwrap();
     let body = message.body();
     let sent: Vec<f32> = body[body.len() - 16..]
         .chunks(4)
@@ -1217,7 +1218,7 @@ fn a_match_pays_its_rows_and_no_premium() {
     let bob = &report.players[1];
     assert_eq!((bob.reward.money, bob.reward.experience), (66, 64));
     // The premium block goes out empty.
-    let screen = report.screen_for(10).unwrap().unwrap();
+    let screen = report.stats_screen(10).unwrap().unwrap();
     let Decoded::MatchStats { own, .. } = Client::signed_in().receive(&screen).unwrap() else {
         panic!("not the screen");
     };
@@ -1352,7 +1353,7 @@ fn a_match_nobody_reached_or_never_played_pays_nothing() {
     assert_eq!(report.stats.winner_team, NO_WINNER);
     // A screen all the same.
     assert!(results.has_unseen(10));
-    assert!(report.screen_for(10).unwrap().is_ok());
+    assert!(report.stats_screen(10).unwrap().is_ok());
 }
 
 #[test]
@@ -1366,7 +1367,7 @@ fn an_account_the_store_lacks_is_a_row_and_nothing_else() {
     assert_eq!(report.stats.rows.len(), 2);
     assert_eq!(report.players[1].reward, Reward::default());
     assert!(store.get(11).is_none());
-    assert!(report.screen_for(11).unwrap().is_ok());
+    assert!(report.stats_screen(11).unwrap().is_ok());
     let mut client = Client::signed_in();
     client
         .receive(&report.player_details(2).unwrap().unwrap())
@@ -1412,8 +1413,8 @@ fn reports_are_shown_once_and_kept_for_asking() {
     let found = results.find(MATCH).unwrap();
     assert_eq!(found.match_id, MATCH);
     assert_eq!(found.index_of(11), Some(1));
-    assert!(found.screen_for(10).unwrap().is_ok());
-    assert!(found.screen_for(99).is_none());
+    assert!(found.stats_screen(10).unwrap().is_ok());
+    assert!(found.stats_screen(99).is_none());
     assert!(found.player_details(2).unwrap().is_ok());
     assert!(found.player_details(9).is_none());
     assert!(results.find(0x999).is_none());
@@ -1874,6 +1875,7 @@ fn the_client_takes_every_players_pushes() {
                     &account,
                     NOW,
                     Some(wire::OwnRow { place: index as u32 + 1, favourite: None }),
+                    7,
                 )
                 .unwrap()
                 .unwrap();
@@ -1934,7 +1936,7 @@ fn the_client_takes_every_players_pushes() {
             }
             // The screen alone, as after a sign-in or `41 00`.
             client
-                .receive(&report.screen_for(account_id).unwrap().unwrap())
+                .receive(&report.stats_screen(account_id).unwrap().unwrap())
                 .unwrap();
         }
         // Alice: a level and a reputation level, on two kits' columns.
@@ -2032,7 +2034,7 @@ fn the_days_first_three_victories_pay_double() {
     let mut client = Client::signed_in();
     assert!(
         client
-            .receive(&report.screen_for(10).unwrap().unwrap())
+            .receive(&report.stats_screen(10).unwrap().unwrap())
             .is_ok()
     );
 
@@ -2367,7 +2369,7 @@ fn the_supplies_used_are_taken_and_autobuy_puts_them_right() {
 
     // The pushes: the inventory first, with the lists the client reads.
     let push = report
-        .lobby_push(10, &alice, NOW, Some(wire::OwnRow { place: 1, favourite: None }))
+        .lobby_push(10, &alice, NOW, Some(wire::OwnRow { place: 1, favourite: None }), 7)
         .unwrap()
         .unwrap();
     let mut client = Client::signed_in();
@@ -2463,7 +2465,7 @@ fn a_match_against_bots_counts_quests_and_the_daily_bonus_as_any_match() {
             .settle(&outcome, &store, &common, &mut Rng::new(1))
             .unwrap();
         // The screen of the player comes out.
-        assert!(report.screen_for(10).unwrap().is_ok());
+        assert!(report.stats_screen(10).unwrap().is_ok());
         (report.players[0].clone(), account(&store, 10))
     };
     let kinds = [PaidAs::WithBots, PaidAs::Mission];
@@ -2852,7 +2854,7 @@ fn a_match_against_bots_pays_only_when_played_to_its_end() {
                 assert_eq!((money, experience, reputation), (0, 0, 0), "{case}");
             }
         }
-        assert!(report.screen_for(10).is_some());
+        assert!(report.stats_screen(10).is_some());
         let after = account(&store, 10);
         assert_eq!(after.generic_money, before.generic_money, "{case}");
         assert_eq!(after.exp_total, before.exp_total, "{case}");
@@ -3131,7 +3133,7 @@ fn a_private_rooms_match_pays_nobody_anything() {
         plain.players[0].reward.score
     );
     for id in 10..=12 {
-        assert!(report.screen_for(id).is_some());
+        assert!(report.stats_screen(id).is_some());
     }
 }
 
@@ -3283,7 +3285,7 @@ fn a_match_with_a_test_bot_pays_the_bot_no_daily_bonus() {
     assert_eq!(alice.reward.money, plain.players[0].reward.money);
     // The results screen of each still comes out.
     for id in [10, 11] {
-        assert!(report.screen_for(id).is_some());
+        assert!(report.stats_screen(id).is_some());
     }
 }
 
@@ -3308,7 +3310,7 @@ fn a_match_with_a_server_bot_leaves_nothing_for_account_0() {
     // Alice is paid for her win.
     let alice = &report.players[0];
     assert!(alice.reward.won && alice.reward.money > 0);
-    assert!(report.screen_for(10).is_some());
+    assert!(report.stats_screen(10).is_some());
     // Nothing is kept for an account 0 to be shown.
     assert!(!results.has_unseen(0));
 }
@@ -4345,7 +4347,7 @@ fn ffa_players(of: &[(&str, u16, u16)]) -> Vec<PlayerResult> {
 /// whether the screen calls its match won: its own row's team is the winner
 /// team.
 fn ffa_screen_read(report: &MatchReport, account_id: u32) -> (lobby::MatchStats, bool) {
-    let screen = report.screen_for(account_id).unwrap().unwrap();
+    let screen = report.stats_screen(account_id).unwrap().unwrap();
     let Decoded::MatchStats { stats, own } = Client::signed_in().receive(&screen).unwrap() else {
         panic!("not the screen");
     };
@@ -4422,7 +4424,7 @@ fn a_free_for_all_pays_the_win_to_everyone_with_the_most_kills() {
         assert_eq!((stats.team_scores, stats.team_params), ([0, 0], [0, 0]));
         assert_eq!(stats.game_mode, RuleMode::FreeForAll.number());
     }
-    assert!(report.screen_for(99).is_none());
+    assert!(report.stats_screen(99).is_none());
 }
 
 /// Two alone with as many kills both win, the one in the right column too:
@@ -4633,7 +4635,7 @@ fn settle_mission(outcome: &MatchResult, finish_silver: u32) -> Vec<(PlayerRepor
     let before: Vec<u32> = outcome.players.iter().map(|player| silver(player.account_id)).collect();
     let common = Terms { finish_silver, pvb_min_actions: 2, ..terms() };
     let report = Results::new().settle(outcome, &store, &common, &mut Rng::new(3)).unwrap();
-    assert!(report.screen_for(10).expect("a screen").is_ok());
+    assert!(report.stats_screen(10).expect("a screen").is_ok());
     let got = |(kept, before): (&PlayerReport, u32)| (kept.clone(), silver(kept.account_id) - before);
     report.players.iter().zip(before).map(got).collect()
 }

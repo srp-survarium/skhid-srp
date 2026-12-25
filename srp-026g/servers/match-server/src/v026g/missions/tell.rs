@@ -15,6 +15,7 @@ mod enemy;
 mod friend;
 mod line;
 mod named;
+mod report;
 pub mod talk;
 #[cfg(test)]
 mod tests;
@@ -30,6 +31,7 @@ use mission::map::Position;
 use mission::story::Deed;
 use mission::words::Bark;
 use mission::{Language, Name, Speaker, Spot, Text, Whereabouts};
+use survarium::v026g::lobby::{MissionFacts, panel_language};
 
 use super::run::{Run, World};
 use super::watch::Offer;
@@ -100,6 +102,8 @@ struct Panel {
     named: String,
     /// The friend who waits, or comes, by a player's word.
     friend: String,
+    /// What the player would be shown of the mission if his part ended now.
+    facts: MissionFacts,
 }
 
 /// The hint that was given last.
@@ -138,6 +142,7 @@ impl Teller {
         // goes first: what follows may be of them.
         let friends = (named != Line::Named(Vec::new()).to_string()).then(|| named.clone());
         let row = (friend != Line::NoFriend.to_string()).then(|| friend.clone());
+        let facts = report::facts(language, moment);
         let lines = friends.into_iter().chain([goal.clone(), time_line(moment), prompt.clone()]).chain(row);
         let lines = lines.chain(self.hint_line(language, moment));
         let lines = lines.chain(self.caption_line(from, language, moment));
@@ -147,9 +152,15 @@ impl Teller {
             prompt,
             named,
             friend,
+            facts,
         };
         self.panels.insert(from, panel);
         lines.map(|line| Told { to: from, line }).collect()
+    }
+
+    /// What the player at this place would be shown of the mission if his part ended now; None without a panel.
+    pub fn facts(&self, place: usize) -> Option<&MissionFacts> {
+        Some(&self.panels.get(&place)?.facts)
     }
 
     /// Every panel that can be told something, with the language of its player.
@@ -240,6 +251,7 @@ impl Teller {
                     told.push(Told { to, line });
                 }
             }
+            panel.facts = report::facts(panel.language, moment);
         }
         told
     }
@@ -325,9 +337,7 @@ fn seconds_left(words: &str, since: Duration, moment: Moment) -> Option<u64> {
 /// `L uk`: the panel is there and shows nothing yet, and its player reads Ukrainian. None: the line says no language.
 /// Some(None): English, or a language into which no mission is translated.
 pub(super) fn said_language(line: &str) -> Option<Option<Language>> {
-    let code = line.strip_prefix("L ")?;
-    let is_code = code.len() == 2 && code.bytes().all(|b| b.is_ascii_lowercase());
-    is_code.then(|| Language::of(code))
+    panel_language(line).map(Language::of)
 }
 
 fn goal_line(language: Option<Language>, moment: Moment) -> String {
