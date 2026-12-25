@@ -69,7 +69,7 @@ handler = "on_query_done"
 [[hook]]
 site = "game_world.after_move"
 handler = "on_mission_frame"
-order = 22
+order = 25
 
 # a sound voice about to start: its place in its sound, right past 97 s too
 [[hook]]
