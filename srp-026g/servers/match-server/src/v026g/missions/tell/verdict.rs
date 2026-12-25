@@ -10,10 +10,12 @@ use super::words::filled_in;
 /// For so many seconds after its verdict a mission's players read it, and then their match ends.
 pub const VERDICT_SECONDS: u64 = 7;
 
-/// The keys of the game's words: the plates of its results screen, and Artifact Hunt's loss by the time.
+/// The keys of the game's words: the plates of its results screen, and Artifact Hunt's losses by the time and of a
+/// whole team.
 const WON: &str = "st_victory";
 const LOST: &str = "st_defeat";
 const LOST_BY_TIME: &str = "st_artefact_hunt_lost_time_out";
+const LOST_ALL_DOWN: &str = "st_artefact_hunt_lost_wiped";
 
 macro_rules! dictionary {
     ($file:literal) => {
@@ -50,6 +52,7 @@ pub(super) fn verdict(end: &End, language: Option<Language>, moment: Moment) -> 
     match end {
         End::Won => word(language, WON).to_owned(),
         End::Lost(Loss::TimeLimit) => word(language, LOST_BY_TIME).to_owned(),
+        End::Lost(Loss::SquadDown) => word(language, LOST_ALL_DOWN).to_owned(),
         End::Lost(Loss::Told(why)) => format!("{}. {}", word(language, LOST), filled_in(why, language, moment)),
     }
 }
@@ -58,13 +61,13 @@ pub(super) fn verdict(end: &End, language: Option<Language>, moment: Moment) -> 
 mod tests {
     use mission::Language;
 
-    use super::{LOST, LOST_BY_TIME, WON, word};
+    use super::{LOST, LOST_ALL_DOWN, LOST_BY_TIME, WON, word};
 
     #[test]
     fn every_dictionary_has_the_verdicts_words() {
         let languages = std::iter::once(None).chain(Language::ALL.into_iter().map(Some));
         for language in languages {
-            for key in [WON, LOST, LOST_BY_TIME] {
+            for key in [WON, LOST, LOST_BY_TIME, LOST_ALL_DOWN] {
                 let said = word(language, key);
                 assert!(!said.is_empty() && said != key, "{language:?} {key}: {said:?}");
             }
@@ -79,12 +82,14 @@ mod tests {
     fn a_loss_begins_alike_by_the_time_and_by_the_story() {
         let languages = std::iter::once(None).chain(Language::ALL.into_iter().map(Some));
         for language in languages {
-            for key in [WON, LOST, LOST_BY_TIME] {
+            for key in [WON, LOST, LOST_BY_TIME, LOST_ALL_DOWN] {
                 let said = word(language, key);
                 assert_eq!(said, said.trim(), "{language:?} {key}");
             }
-            let by_time = word(language, LOST_BY_TIME);
-            assert!(by_time.starts_with(&format!("{}.", word(language, LOST))), "{language:?}: {by_time:?}");
+            for key in [LOST_BY_TIME, LOST_ALL_DOWN] {
+                let line = word(language, key);
+                assert!(line.starts_with(&format!("{}.", word(language, LOST))), "{language:?}: {line:?}");
+            }
         }
     }
 }
