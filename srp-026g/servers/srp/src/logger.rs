@@ -220,6 +220,16 @@ pub fn init(level: LevelFilter) -> io::Result<()> {
     log::set_boxed_logger(Box::new(logger)).map_err(io::Error::other)
 }
 
+/// Writes out what the log still holds when it is dropped: [`FLUSH_WITHIN`] at most, so that a
+/// disk that stands still cannot hold the process.
+pub struct FlushAtEnd;
+
+impl Drop for FlushAtEnd {
+    fn drop(&mut self) {
+        log::logger().flush();
+    }
+}
+
 /// One record, as it was logged.
 struct Line {
     /// Its turn among the lines, as they were logged.
