@@ -34,15 +34,14 @@ impl Commanded {
 
     /// The place on whose lane the games are told of a command: the one that it is about, or else a body's. A player's game that
     /// comes back is not told what lies on its own player's lane. After each command that was lost it is the next body's: a late
-    /// copy of an old value could else come between the new ones.
-    pub(super) fn lane_of(&self, command: Command, bodies: &[usize]) -> usize {
-        let own = command.place().map(|place| usize::from(place.get()));
-        let first = own.map_or(Some(0), |own| bodies.iter().position(|&body| body == own));
-        let Some(first) = first.filter(|_| !bodies.is_empty()) else {
-            return own.unwrap_or(0);
+    /// copy of an old value could else come between the new ones. None: there is no body, or it is about a place that is none.
+    pub(super) fn lane_of(&self, command: Command, bodies: &[usize]) -> Option<usize> {
+        let first = match command.place() {
+            Some(place) => bodies.iter().position(|&body| body == usize::from(place.get()))?,
+            None => 0,
         };
         let lost = self.lost.get(&about(command)).copied().unwrap_or(0);
-        bodies[(first + lost) % bodies.len()]
+        bodies.get((first + lost).checked_rem(bodies.len())?).copied()
     }
 
     /// What was commanded for this place does not matter any more, for it did not come.
@@ -81,7 +80,8 @@ pub(super) fn named(index: usize) -> Place {
 
 #[cfg(test)]
 mod tests {
-    use mission_rule::{CharacterRow, Life, PointRow, Verdict};
+    use mission_rule::tables::{Character, Point};
+    use mission_rule::{CharacterRow, Life, PLACES, PointRow, Tables, Verdict};
 
     use super::*;
 
@@ -93,8 +93,10 @@ mod tests {
 
     fn played(commands: &[Command]) -> State {
         let mut rule = State::EMPTY;
+        let bodies = (2..PLACES).filter_map(Place::new).collect();
+        let tables = Tables::of(bodies, &[Point::default()], &[Character::default()], &[]).expect("rows");
         for value in commands.iter().flat_map(|command| command.values()) {
-            rule.step(named(0), value);
+            rule.step(&tables, 0, named(0), value);
         }
         rule
     }
@@ -102,8 +104,10 @@ mod tests {
     #[test]
     fn a_command_goes_on_the_lane_of_its_place_and_the_verdict_on_a_bodys() {
         let commanded = Commanded::default();
-        assert_eq!(commanded.lane_of(spawn(5, 7), &[2, 3, 4, 5]), 5);
-        assert_eq!(commanded.lane_of(Command::End(Verdict::Won), &[2, 3, 4, 5]), 2);
+        assert_eq!(commanded.lane_of(spawn(5, 7), &[2, 3, 4, 5]), Some(5));
+        assert_eq!(commanded.lane_of(Command::End(Verdict::Won), &[2, 3, 4, 5]), Some(2));
+        assert_eq!(commanded.lane_of(Command::End(Verdict::Won), &[]), None, "no player's");
+        assert_eq!(commanded.lane_of(spawn(0, 7), &[2, 3]), None, "a player's place");
     }
 
     #[test]
@@ -116,13 +120,13 @@ mod tests {
             commanded.give_up(4);
             lanes.push(commanded.lane_of(life, &bodies));
         }
-        assert_eq!(lanes, [2, 3, 4], "never a player's");
-        assert_eq!([commanded.lane_of(spawn(3, 7), &bodies), commanded.lane_of(end, &bodies)], [3, 2], "the others keep theirs");
+        assert_eq!(lanes, [2, 3, 4].map(Some), "never a player's");
+        assert_eq!([commanded.lane_of(spawn(3, 7), &bodies), commanded.lane_of(end, &bodies)], [3, 2].map(Some), "the others keep theirs");
         commanded.add(5_000, end);
         assert_eq!(commanded.missing(60_000, &State::EMPTY), [end]);
-        assert_eq!(commanded.lane_of(end, &bodies), 3);
+        assert_eq!(commanded.lane_of(end, &bodies), Some(3));
         commanded.give_up(2);
-        assert_eq!(commanded.lane_of(spawn(2, 7), &[2]), 2, "there is no other");
+        assert_eq!(commanded.lane_of(spawn(2, 7), &[2]), Some(2), "there is no other");
     }
 
     #[test]

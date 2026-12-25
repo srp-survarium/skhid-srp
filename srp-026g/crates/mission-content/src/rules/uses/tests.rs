@@ -1,3 +1,4 @@
+use crate::files::tests::with;
 use crate::rules::tests::broken_with;
 
 /// What is told of the event `on` line 3 of the stage, in a mission with these `things`.
@@ -16,6 +17,25 @@ fn a_use_of_a_point_says_what_it_does() {
     assert_eq!(told("use=porter", ""), [""; 0]);
     let sack = "thing sack stash at=\"bridge\"";
     assert_eq!(told("use=sack", sack), [""; 0]);
+}
+
+#[test]
+fn a_pin_leads_to_what_lies_on_the_ground() {
+    let told = |ground: &str, pin: &str| {
+        let points = with("maps/meadow/points.kdl", "bridge x=5 y=0 z=0", &format!("bridge x=5 y=0 z=0{ground}"));
+        let points = points["maps/meadow/points.kdl"].as_str();
+        let rule = format!("{pin}on use=bridge prompt=\"Open the hatch\" {{\nhint \"It is dark.\"\n}}");
+        let task = "format 1\nobjective cross order=1 {\n    goal \"Find the way across.\"\n}\n";
+        let files = [("maps/meadow/points.kdl", points), ("first/objectives.kdl", task)];
+        let files = if pin.contains("goal") { &files[..] } else { &files[..1] };
+        broken_with("", &rule, files)
+    };
+    let slip = "first/stages/crossing.kdl:3: 'bridge' lies on the ground, where nobody looks: the goal of this stage, or a step of it, has to set marker=bridge";
+    assert_eq!(told("", ""), [""; 0]);
+    assert_eq!(told(" on-ground=#true", ""), [slip]);
+    assert_eq!(told(" on-ground=#true", "goal cross marker=bridge\n"), [""; 0]);
+    let step = "on enter=bridge_end {\nmarker at=bridge label=\"Hatch\"\n}\n";
+    assert_eq!(told(" on-ground=#true", step), [""; 0]);
 }
 
 #[test]

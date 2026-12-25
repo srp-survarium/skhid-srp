@@ -3,10 +3,12 @@ package survarium.mission
    import flash.display.Sprite;
    import flash.events.Event;
    import flash.external.ExternalInterface;
+   import flash.geom.Point;
    import flash.text.TextField;
    import flash.utils.getTimer;
    import survarium.controls.Minimap;
    import survarium.data.LocalizationData;
+   import survarium.modes.MarkedPlaces;
 
    // What a mission tells a player on the match screen (docs/notes/mission_panel.md). It knows no
    // mission: it shows what the match server's lines say (MissionLines), and it is empty in a match that
@@ -27,6 +29,31 @@ package survarium.mission
       // The open talk, null while there is none.
       private var _talk:MissionTalk = null;
       private var _sheet:MissionTalkSheet;
+      // The friend who waits, or comes, by a player's word, as the last W line told him: null: none.
+      private var _waits:MissionWaits;
+      private var _friend:MissionFriend = null;
+      // The place the game was told last to draw the waiting friend's bars over, -1 nobody.
+      private var _barsOver:int = -1;
+      private var _tabHeld:Boolean = false;
+      // The call key's hold (mission_call): since when (the hud's clock), NaN while none runs, and for how long.
+      private var _callSince:Number = NaN;
+      private var _callMs:int = 0;
+      // The squad's fallen, as the game tells them (not the server's lines): the player himself, his mates, and
+      // the help he could give or gives.
+      private var _down:MissionDown;
+      private var _fallen:MissionFallen = new MissionFallen();
+      private var _minimap:Minimap;
+      private var _list:SrvPlayerList;
+      // Where each player is on the minimap's plane, by place.
+      private var _places:Object = {};
+      private var _screenHeight:Number = 0;
+      // How far the chat stands higher than over an open talk: the room of a fall's line there.
+      private var _lift:Number = 0;
+      private var _helpPlace:int = -1;
+      private var _helpKit:int = 0;
+      private var _helpDone:Number = 0;
+      private var _screenWidth:Number = 0;
+      private var _overChat:Boolean = false;
       private var _pin:MissionPin = MissionPin.NONE;
       private var _prompt:MissionPrompt = MissionPrompt.NONE;
       // The prompt's text as the hud has it, and what tells the hud of another.
@@ -53,15 +80,114 @@ package survarium.mission
          _enemy = new MissionEnemy(look);
          _clock = new MissionClock(clock);
          _sheet = new MissionTalkSheet(look);
+         _waits = new MissionWaits(look);
+         _down = new MissionDown(look);
+         _minimap = minimap;
+         _list = list;
          _tab = new MissionTab(look,list);
          _maps = [minimap,list.minimap];
          _talking = talking;
          _prompting = prompting;
+         addChild(_waits);
          addChild(_goal);
          addChild(_caption);
-         addChild(_enemy);
          addChild(_clock);
+         addChild(_down);
          addChild(_sheet);
+         // over the talk's ground, under nothing: a mate's fall is told over a talk too
+         addChild(_enemy);
+      }
+
+      // Whether the player's hands are busy: a talk, he lies, or he helps somebody up. The crosshair, the ammunition
+      // and the quick slots are away meanwhile.
+      public function get handsBusy() : Boolean
+      {
+         return _talk != null || _down.lies || _helpDone > 0;
+      }
+
+      // Whether the player himself lies.
+      public function get lies() : Boolean
+      {
+         return _down.lies;
+      }
+
+      // The player himself lies with `ms` left; -2: he lies and no clock runs; -1: he does not.
+      public function down(ms:int) : void
+      {
+         var lay:Boolean = _down.lies;
+         _down.tell(ms,getTimer());
+         if(lay != _down.lies)
+         {
+            if(_down.lies)
+            {
+               endTalk();
+               stopCall();
+            }
+            showFriend();
+            showTalk();
+         }
+         follow();
+      }
+
+      // Whom he could help, -1 nobody; `kit`: 0 neither of the two has a medkit, 1 the fallen player's would be taken,
+      // 2 his own.
+      public function help(place:int, kit:int) : void
+      {
+         _helpPlace = place;
+         _helpKit = kit;
+         follow();
+      }
+
+      // He helps the player at `place`, or that one helps him: `part` of the help is done; -1 and 0 when it breaks off or
+      // ends. A fallen player reads who helps him, and no more of it.
+      public function helping(place:int, part:Number) : void
+      {
+         var busy:Boolean = _helpDone > 0;
+         _helpDone = place < 0 ? 0 : Math.max(0,Math.min(1,part));
+         _down.helpedBy = _helpDone > 0 ? _minimap.nameOf(place) : "";
+         if(busy != _helpDone > 0)
+         {
+            showTalk();
+         }
+         follow();
+      }
+
+      public function givingUp(part:Number) : void
+      {
+         _down.givingUp = part;
+         follow();
+      }
+
+      // A mate at `place` lies with `ms` left, below 0 he is up, dead or gone.
+      public function mate(place:int, ms:int) : void
+      {
+         if(_fallen.tell(place,ms))
+         {
+            var at:Point = _places[place] as Point;
+            _enemy.mateDown(_minimap.nameOf(place),at != null ? new Point(at.x,at.y) : null,getTimer());
+            follow();
+         }
+         markFallen();
+      }
+
+      // Where the players are, as the game tells the maps.
+      public function players(list:Array) : void
+      {
+         _places = {};
+         for each(var player:Object in list)
+         {
+            _places[player.player_id] = new Point(player.player_pos_x,player.player_pos_y);
+         }
+      }
+
+      private function markFallen() : void
+      {
+         var marked:MarkedPlaces = _fallen.marked;
+         _list.players.marked = marked;
+         for each(var map:Object in _maps)
+         {
+            map.marked = marked;
+         }
       }
 
       // Its page of the Tab list, which the hud has under the list.
@@ -94,8 +220,10 @@ package survarium.mission
       public function begin() : void
       {
          endTalk();
-         // The game's side may still hold the talk of a hud before this one.
+         noFriend();
+         // The game's side may still hold the talk, and the bars, of a hud before this one.
          tellTalking(false);
+         call("srp_mission_waits");
          tell("L " + LocalizationData.getName("st_srp_hud_language"));
       }
 
@@ -106,9 +234,14 @@ package survarium.mission
 
       public function beginTalk(number:int, emblem:String, name:String) : void
       {
+         // a talk's line that was on its way when the player fell
+         if(_down.lies)
+         {
+            return;
+         }
          _talk = new MissionTalk(number,emblem,name,this.tellPick,this.showTalk);
          _caption.clear();
-         _enemy.clear();
+         _enemy.clearEnemy();
          follow();
          showTalk();
          tellTalking(true);
@@ -159,7 +292,8 @@ package survarium.mission
          {
             _talk.take();
          }
-         else
+         // the key holds the server's prompt only while that one shows, not the offer of a fallen mate
+         else if(this.prompt == _prompt)
          {
             _prompt.hold(getTimer());
             follow();
@@ -172,9 +306,114 @@ package survarium.mission
          follow();
       }
 
+      // What stands beside the crosshair: helping somebody up, or the help he could give, before what the server
+      // says. A fallen player has nothing there: how far the help is, only the helper sees.
       public function get prompt() : MissionPrompt
       {
+         if(_down.lies)
+         {
+            return MissionPrompt.NONE;
+         }
+         if(_helpDone > 0)
+         {
+            return MissionPrompt.progress(_helpDone * 100);
+         }
+         // without a medkit the mate cannot be helped: what the server offers there stands first
+         if(_helpPlace >= 0 && (_helpKit != 0 || _prompt == MissionPrompt.NONE))
+         {
+            var kind:String = _helpKit == 0 ? "nokit" : _helpKit == 2 ? "help_own" : "help";
+            return new MissionPrompt(kind,_minimap.nameOf(_helpPlace),0);
+         }
          return _prompt;
+      }
+
+      // The friend `name` at `place` waits, or `comes`, by the word of the player at place `by` (-1: the player
+      // himself); `canCall`: this player can call him.
+      public function friend(comes:Boolean, name:String, by:int, place:int, canCall:Boolean) : void
+      {
+         if(_friend == null || _friend.place != place || !canCall)
+         {
+            stopCall();
+         }
+         _friend = new MissionFriend(comes,name,by,place,canCall);
+         showFriend();
+         tellBars();
+      }
+
+      public function noFriend() : void
+      {
+         stopCall();
+         _friend = null;
+         _waits.clear();
+         tellBars();
+      }
+
+      // To the game, which has the two bars drawn over a friend who waits, in the world.
+      private function tellBars() : void
+      {
+         var over:int = _friend != null && !_friend.comes ? _friend.place : -1;
+         if(over != _barsOver)
+         {
+            _barsOver = over;
+            call.apply(null,["srp_mission_waits"].concat(over < 0 ? [] : [over]));
+         }
+      }
+
+      // The texts were handed again (the game does after a key is bound anew): the friend's row is laid with them.
+      public function textsChanged() : void
+      {
+         showFriend();
+      }
+
+      // The call key, pressed with the player's hold time (ms) or let go (0): held so long, it calls a friend
+      // who can be called.
+      public function holdCall(ms:int) : void
+      {
+         if(ms > 0 && _friend != null && _friend.canCall && !_down.lies)
+         {
+            _callSince = getTimer();
+            _callMs = ms;
+         }
+         else
+         {
+            stopCall();
+         }
+         follow();
+      }
+
+      private function stopCall() : void
+      {
+         _callSince = NaN;
+         _waits.held = 0;
+      }
+
+      // The row, with the call's line while the player can call him, stands, and Tab does not cover the screen.
+      private function showFriend() : void
+      {
+         if(_friend == null)
+         {
+            return;
+         }
+         _waits.tell(_friend.comes,_friend.name,_friend.by < 0 ? null : _minimap.nameOf(_friend.by),
+            _friend.canCall && !_down.lies && !_tabHeld);
+         if(!isNaN(_callSince))
+         {
+            _waits.held = (getTimer() - _callSince) / _callMs;
+         }
+      }
+
+      // Tab's list, over which the row has no room for the call's line.
+      public function set tabHeld(value:Boolean) : void
+      {
+         _tabHeld = value;
+         _tab.held = value;
+         showFriend();
+      }
+
+      // Whether the minimap stands at the top, over the friend's row.
+      public function set mapOnTop(value:Boolean) : void
+      {
+         _waits.underMap = value;
       }
 
       // Told again, it goes on as it stands.
@@ -197,7 +436,7 @@ package survarium.mission
       {
          removeEventListener(Event.ENTER_FRAME,this.drawTalk);
          _sheet.show(_talk);
-         _talking(_sheet.high,_sheet.wordsLeft);
+         _talking(_sheet.high + (_talk != null ? _lift : 0),_sheet.wordsLeft);
       }
 
       public function setGoal(task:int, line:String, pin:MissionPin) : void
@@ -267,11 +506,15 @@ package survarium.mission
 
       public function set chatOpen(value:Boolean) : void
       {
+         _overChat = value;
          _caption.overChat = value;
+         follow();
       }
 
       public function place(screenWidth:Number, screenHeight:Number) : void
       {
+         _screenHeight = screenHeight;
+         _screenWidth = screenWidth;
          _goal.place(screenWidth);
          _caption.place(screenWidth,screenHeight);
          _enemy.place(screenWidth);
@@ -292,10 +535,18 @@ package survarium.mission
          _goal.clear();
          _caption.clear();
          _enemy.clear();
+         noFriend();
          _clock.stop();
          _time = new MissionTime();
          _prompt = MissionPrompt.NONE;
+         _down.tell(-1,0);
+         _fallen.clear();
+         _helpPlace = -1;
+         _helpDone = 0;
+         _places = {};
+         markFallen();
          endTalk();
+         showTalk();
          placePin(MissionPin.NONE);
          follow();
       }
@@ -325,15 +576,40 @@ package survarium.mission
             _goal.setHint(LocalizationData.getName(warning),WARNING_MS,now);
          }
          _tab.timeLeft = _time.left(now);
-         if(_prompt.text(now) != _prompted)
+         var prompted:String = this.prompt.text(now);
+         if(prompted != _prompted)
          {
-            _prompted = _prompt.text(now);
+            _prompted = prompted;
             _prompting();
          }
          var running:Boolean = _goal.draw(now) || _time.runs(now) || _prompt.held;
-         running = _caption.draw(now) || running;
-         running = _enemy.draw(now,_caption.top) || running;
+         var fallen:Boolean = _down.draw(now,_screenWidth,_caption.ownFoot);
+         _caption.floor = fallen ? _down.top : NaN;
+         running = _caption.draw(now) || fallen || running;
+         // over an open talk a fall's line stands, and the chat over the line
+         var overTalk:Boolean = _talk != null && _sheet.high > 0;
+         running = _enemy.draw(now,overTalk ? _screenHeight - _sheet.high : _caption.top) || running;
+         var lift:Number = overTalk ? _enemy.tall : 0;
+         if(lift != _lift)
+         {
+            _lift = lift;
+            showTalk();
+         }
          running = _clock.draw(now) || running;
+         if(!isNaN(_callSince))
+         {
+            var part:Number = (now - _callSince) / _callMs;
+            if(part >= 1)
+            {
+               tell("C " + _friend.place);
+               stopCall();
+            }
+            else
+            {
+               _waits.held = part;
+               running = true;
+            }
+         }
          if(running)
          {
             addEventListener(Event.ENTER_FRAME,this.follow);

@@ -1,5 +1,6 @@
 //! The traps of a mission: whom they catch, and how many there are.
 
+mod comers;
 #[cfg(test)]
 mod tests;
 
@@ -7,13 +8,12 @@ use std::collections::BTreeSet;
 use std::fmt;
 
 use mission::Name;
+use mission::things::{TRAP_PLACES, TRAP_REACH_M};
 
 use super::Breach;
+use super::draws::Draws;
 use crate::files::{FileFault, Sources};
 use crate::things::spared;
-
-/// So many the game's own set of traps holds, and a mission has one set.
-const MOST: usize = 24;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum TrapSlip {
@@ -21,12 +21,22 @@ pub enum TrapSlip {
     CatchesNobody { trap: Name },
     /// With this line the mission has so many places for traps.
     TooMany { places: usize },
+    /// In reach of a place where a man of this side, whom it does not spare, can appear.
+    WhereTheyComeIn {
+        trap: Name,
+        point: Name,
+        side: Name,
+        at: String,
+    },
+    /// Where one trap lies already: the second one would lie on its trigger.
+    OnAnother { trap: Name, point: Name },
 }
 
 pub(super) fn faults(sources: &Sources) -> Vec<FileFault> {
     let sides = sources.lines_of("cast", "side");
     let sides: BTreeSet<Name> = sides.map(|(_, side)| side.one("id")).collect();
-    let mut places = 0;
+    let draws = Draws(&sources.head().variants);
+    let mut laid: Vec<Name> = Vec::new();
     let mut faults = Vec::new();
     for (file, trap) in sources.lines_of("things", "trap") {
         let mut fault = |slip| faults.push(file.fault(trap.node.line, Breach::Trap(slip)));
@@ -35,12 +45,20 @@ pub(super) fn faults(sources: &Sources) -> Vec<FileFault> {
             let trap = trap.one("id");
             fault(TrapSlip::CatchesNobody { trap });
         }
-        let before = places;
-        places += trap.one::<Vec<Name>>("at").len();
-        if before <= MOST && places > MOST {
-            fault(TrapSlip::TooMany { places });
+        let before = laid.len();
+        for point in trap.one::<Vec<Name>>("at") {
+            let is_there = |other: &Name| draws.can_be_same(&[other.as_str()], &[point.as_str()]);
+            if laid.iter().any(is_there) {
+                let (trap, point) = (trap.one("id"), point.clone());
+                fault(TrapSlip::OnAnother { trap, point });
+            }
+            laid.push(point);
+        }
+        if before <= TRAP_PLACES && laid.len() > TRAP_PLACES {
+            fault(TrapSlip::TooMany { places: laid.len() });
         }
     }
+    faults.extend(comers::faults(sources));
     faults
 }
 
@@ -53,7 +71,21 @@ impl fmt::Display for TrapSlip {
             ),
             TrapSlip::TooMany { places } => write!(
                 f,
-                "the traps have {places} places with this line, and the game holds {MOST} of them in a match"
+                "the traps have {places} places with this line, and the game holds {TRAP_PLACES} of them in a match"
+            ),
+            TrapSlip::WhereTheyComeIn {
+                trap,
+                point,
+                side,
+                at,
+            } => write!(
+                f,
+                "'{trap}' lies at '{point}', within {TRAP_REACH_M} m of '{at}', where somebody of the side '{side}' comes \
+                 in: it would go off under them"
+            ),
+            TrapSlip::OnAnother { trap, point } => write!(
+                f,
+                "a trap lies at '{point}' already, or can in a way the options are drawn: '{trap}' would lie on it"
             ),
         }
     }

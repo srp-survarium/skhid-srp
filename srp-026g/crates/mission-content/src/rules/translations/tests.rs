@@ -70,3 +70,35 @@ fn a_table_is_called_like_a_language_of_the_game() {
         assert_eq!(told(&path, "First\tnew"), [slip]);
     }
 }
+
+#[test]
+fn a_translation_fits_every_place_of_its_line_in_whichever_table_it_stands() {
+    // "Villager" is a shared name, which has 20 letters; here the mission says it too, in a place with 60.
+    let rule = "on entered {\nhint \"Villager\"\n}";
+    let row = |letters: usize| format!("{HEAD}Villager\tmachine\t{}\n", "e".repeat(letters));
+    let told = |rule: &str, tables: &[(&str, &str)]| broken_with("", rule, tables);
+    let over = |path: &str| vec![format!("{path}:2: 21 letters, and the screen holds 20")];
+    let (own, shared) = ("first/text/de.tsv", "shared/text/de.tsv");
+    assert_eq!(told(rule, &[(own, &row(20))]), [""; 0]);
+    // The mission's own row is shown over the head too.
+    assert_eq!(told(rule, &[(own, &row(21))]), over(own));
+    assert_eq!(told(rule, &[(shared, &row(21))]), over(shared));
+}
+
+#[test]
+fn a_shared_translation_too_long_for_a_place_of_the_mission_is_told_there() {
+    // A shared line that is spoken has 76 letters of room; the mission says the same words on a door, which has 24.
+    let barks = "event\twho\tvoice\tline\tcaption\tcooldown\tgroup\nchat\tfriend\t\tThe way out\tnone\t20\n";
+    let things = "format 1\ndoor hatch at=bridge title=\"The way out\"\n";
+    let row = |letters: usize| format!("{HEAD}The way out\tmachine\t{}\n", "e".repeat(letters));
+    let told = |tables: &[(&str, &str)]| {
+        let mut files = vec![("shared/barks.tsv", barks), ("first/things.kdl", things)];
+        files.extend(tables);
+        broken_with("", "", &files)
+    };
+    let (own, shared) = ("first/text/de.tsv", "shared/text/de.tsv");
+    let too_long = "first/things.kdl:2: its words in the shared table of de are 25 letters, and this place holds 24: the mission's table needs a row of its own";
+    assert_eq!(told(&[(shared, &row(24))]), [""; 0]);
+    assert_eq!(told(&[(shared, &row(25))]), [too_long]);
+    assert_eq!(told(&[(shared, &row(25)), (own, &row(24))]), [""; 0]);
+}

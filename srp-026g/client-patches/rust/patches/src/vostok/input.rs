@@ -51,6 +51,9 @@ impl Action {
     /// item_hotkeys_026g.asm, kind 8, default I): push-to-talk of the radio
     /// to all, both teams.
     pub const PTT_ALL: Action = Action(0x5B);
+    /// call_companion (patch 611's row of the moved action table, default B): a mission's call of a friend who
+    /// waits.
+    pub const CALL_COMPANION: Action = Action(0x63);
     /// screenshot: the action table's entry 0xA74CBC, the game's `torch`,
     /// which nothing in the game reads; patch 152 names it and gives it F11.
     pub const SCREENSHOT: Action = Action(0x1A);

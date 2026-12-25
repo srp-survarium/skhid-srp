@@ -27,6 +27,8 @@ pub(crate) enum SignKind {
     MateMissed(Place),
     /// He sees this mate fall.
     MateFell(Place),
+    /// Another group, which should be there, does not answer the radio.
+    NoAnswer,
 }
 
 /// How much a sign can do to a man who is not searching or fighting.
@@ -90,7 +92,8 @@ impl SignKind {
                 | Noise::TrapSnap
                 | Noise::QuietShot
                 | Noise::BulletStrike,
-            ) => Strength::Strong,
+            )
+            | Self::NoAnswer => Strength::Strong,
             Self::Heard(Noise::Cry(mate)) | Self::MateFell(mate) => Strength::Grave(News::ManDown(mate)),
             Self::ShotAt => Strength::Grave(News::ShotAt),
             Self::Body(mate) => Strength::Grave(News::Body(mate)),
@@ -135,6 +138,7 @@ mod tests {
             (SignKind::Heard(Noise::BulletStrike), Strength::Strong),
             (SignKind::MateMissed(MATE), Strength::Grave(News::Missed(MATE))),
             (SignKind::Body(MATE), Strength::Grave(News::Body(MATE))),
+            (SignKind::NoAnswer, Strength::Strong),
             (SignKind::ShotAt, Strength::Grave(News::ShotAt)),
             (SignKind::MateFell(MATE), Strength::Grave(News::ManDown(MATE))),
             (SignKind::Heard(Noise::Cry(MATE)), Strength::Grave(News::ManDown(MATE))),

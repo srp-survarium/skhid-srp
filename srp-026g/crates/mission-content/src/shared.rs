@@ -8,11 +8,13 @@ pub(crate) mod tests;
 
 pub(crate) use profiles::read as profiles;
 
-use mission::Shared;
+use std::collections::BTreeMap;
+
 use mission::shared::{
     Bearing, Chat, Difficulty, Faction, Gear, Look, Pastime, Prop, ShownName, SmallAct,
 };
 use mission::words::BarePart;
+use mission::{Name, Shared};
 
 use crate::definitions::Definitions;
 use crate::read::Given;
@@ -27,12 +29,16 @@ pub(crate) fn read(definitions: &mut Definitions) -> Shared {
         shown_names: definitions.all("looks", "name", shown_name),
         looks: definitions.told("looks", "look", look),
         profiles: profiles(definitions),
-        difficulties: definitions.all("difficulties", "difficulty", difficulty),
+        difficulties: difficulties(definitions),
         pastimes: definitions.all("pastimes", "pastime", pastime),
         props: definitions.all("props", "prop", prop),
         motions: motions::read(definitions),
         barks,
     }
+}
+
+pub(crate) fn difficulties(definitions: &mut Definitions) -> BTreeMap<Name, Difficulty> {
+    definitions.all("difficulties", "difficulty", difficulty)
 }
 
 fn faction(line: Given) -> Faction {

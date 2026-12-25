@@ -4134,6 +4134,7 @@ st_srp_bonus_tip_weight	Quão pesado é o item
 st_srp_bonus_tip_weight_limit	Peso que você carrega sem ficar lento
 st_srp_borderless_hint	A janela do jogo ocupa a tela inteira, sem bordas.\n+ Alt+Tab troca de aplicativo sem minimizar o jogo\n- Ative a tela cheia e reinicie o jogo
 st_srp_borderless_option	Sem bordas
+st_srp_call_companion_action	Chamar companheiro
 st_srp_chamber_speed	Velocidade de engatilhar
 st_srp_crate_refill_time	Tempo de reabastecimento na caixa de munição
 st_srp_crosshair_dynamic	Mira dinâmica
@@ -4434,7 +4435,15 @@ st_srp_hud_brief_time_value	até %1$s minutos
 st_srp_hud_brief_where	Onde
 st_srp_hud_brief_who	Quem
 st_srp_hud_by_radio	por rádio
+st_srp_hud_call_hold	Mantém %1$s para o chamar
+st_srp_hud_call_key	{CALL_COMPANION}
+st_srp_hud_call_unbound	Chamar: sem tecla, define-a em Controles
 st_srp_hud_catch_artifact_start	FFA: Pegue o artefato\nEncontre o artefato e segure-o: vence quem segurá-lo primeiro por 3 minutos no total!
+st_srp_hud_down	Você está caído: %1$s s
+st_srp_hud_down_give_up	Segure %1$s para desistir
+st_srp_hud_down_give_up_key	{COMMIT_SUICIDE}
+st_srp_hud_down_help_stops	Se a ajuda parar, você morre.
+st_srp_hud_down_helping	%1$s está ajudando você
 st_srp_hud_enemy_alarm	deu o alarme!
 st_srp_hud_enemy_calmed	se acalmou
 st_srp_hud_enemy_grenade	atirou uma granada!
@@ -4460,9 +4469,17 @@ st_srp_hud_freeze_standing	Em combate: sua equipe %1$s — adversários %2$s
 st_srp_hud_freeze_start	Pique-Congela\nUm acerto letal congela. Congele toda a equipe adversária para vencer a rodada.\nFique ao lado de um aliado congelado para descongelá-lo.
 st_srp_hud_freeze_thawing	Descongelando aliado…
 st_srp_hud_freeze_win	Vitória
+st_srp_hud_friend_called_by	Chamado por:
+st_srp_hud_friend_coming	%1$s vem aí.
 st_srp_hud_friend_not_sent	Pedido de amizade não enviado
 st_srp_hud_friend_sent	Pedido de amizade enviado
+st_srp_hud_friend_told_by	Ordem de:
+st_srp_hud_friend_waits	%1$s está à espera.
+st_srp_hud_friend_you	você
+st_srp_hud_key_unbound	sem tecla
 st_srp_hud_language	pt
+st_srp_hud_mate_down	não consegue levantar!
+st_srp_hud_mates_down	%1$s e %2$s não conseguem levantar!
 st_srp_hud_metres	m
 st_srp_hud_mute_hide	Ocultar chat
 st_srp_hud_mute_mask	Mostrar chat como <muted>
@@ -4486,6 +4503,7 @@ st_srp_hud_perf_worst	Pior em %3$s s: %1$s FPS, quadro %2$s ms
 st_srp_hud_radio	Rádio
 st_srp_hud_renaissance_faction	Exército da Renascença
 st_srp_hud_scavengers_faction	Coletores
+st_srp_hud_seconds	s
 st_srp_hud_talk_choose	escolher
 st_srp_hud_talk_move	linha
 st_srp_hud_talk_next	continuar
@@ -4499,9 +4517,12 @@ st_srp_hud_unmuted	Chat reativado
 st_srp_hud_use_close	Fechar ({USE})
 st_srp_hud_use_follow	Siga-me ({USE})
 st_srp_hud_use_give	Entregar ({USE})
+st_srp_hud_use_help	Ajudar: %1$s ({USE})
+st_srp_hud_use_help_own	Ajudar: %1$s ({USE}), seu kit médico
 st_srp_hud_use_lead	Vá na frente ({USE})
 st_srp_hud_use_locked	Trancada
 st_srp_hud_use_needs	Precisa de: %1$s
+st_srp_hud_use_nokit	Sem kit médico
 st_srp_hud_use_open	Abrir ({USE})
 st_srp_hud_use_own	%1$s ({USE})
 st_srp_hud_use_progress	Progresso: %1$s%

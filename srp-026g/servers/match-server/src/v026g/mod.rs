@@ -133,6 +133,8 @@ mod afk;
 /// A player's Artifact Hunt deliveries pay within a match's own and a
 /// combat-adjusted allowance (`artefact_hunt.md`, "srp").
 mod artefact_hunt_cap;
+/// What a match is beyond its mode, made once when the match is made.
+mod beyond;
 /// A player's battery events pay at most N times per kind, N the map's
 /// batteries (the owner's rule against farming them).
 mod battery_cap;
@@ -272,6 +274,8 @@ pub(crate) struct Timing {
     pub resync_after_agreed: Duration,
     /// A mode rule that has its end reports it this long after (match ms).
     pub end_delay_ms: u32,
+    /// The same of a mission's end: its players read its verdict meanwhile ([`missions::tell::VERDICT_SECONDS`]).
+    pub mission_end_delay_ms: u32,
     /// After the end the clients get this long to hear it.
     pub linger: Duration,
     /// At the time limit, how long a last agreed snapshot is waited for.
@@ -307,6 +311,7 @@ impl Default for Timing {
             resync_interval: Duration::from_secs(15),
             resync_after_agreed: Duration::from_secs(5),
             end_delay_ms: survarium::v026g::match_msgs::rules::END_DELAY_MS,
+            mission_end_delay_ms: missions::tell::VERDICT_SECONDS as u32 * 1000,
             linger: Duration::from_secs(5),
             final_wait: Duration::from_secs(7),
             entry_state: Duration::from_secs(4),

@@ -11107,6 +11107,53 @@ save and load and both loads of a world, and the core's whole way of a match wit
 late and lost messages, in the original and the build). See
 [the note](../docs/notes/client_patch.md#3160-a-missions-rule-in-the-game-patch-600).
 
+## A player who falls and is helped up (patch 609, unreleased)
+
+A player of a mission who is hit dead falls instead of dying, if a mate stands and somebody of the squad has a
+medkit. A mate who looks at him with the use key held for 5 s helps him up, which takes one medkit; whom nobody helps
+in 30 s dies, and so does one who presses the key that kills one's own player. The rule is the crate `mission-rule`'s
+(`State::step_squad`), its state is patch 600's part of the world.
+
+`rust/patches/src/mission_squad.toml` binds the respawn rule's tick (the squad's step, after the match server's
+commands), a player's input and tick (one who lies has neither) and the place where a hit took health (a blow breaks
+the help that its victim gives). The body stands as it was: there are no clips of a lying man yet.
+
+No other match is touched, and `simulation_changes.tsv` has no row. Checked: `tools/check mission-rule`
+(`check_mission_squad_026g.py`, Unicorn). Not run in a game. See
+[the note](../docs/notes/client_patch.md#3165-a-player-who-falls-and-is-helped-up-patch-609).
+
+## What a player sees of a fallen squad (patch 610, unreleased)
+
+A player who lies is seen from outside, and he gives up by holding the key that kills one's own player for a second.
+The hud and the player icons are told who lies and for how long yet, whom the player could help and with whose
+medkit, and how far a help has come. All of it is read from the rule's state; of it only the key goes into the match,
+as a bit of the player's input.
+
+`rust/patches/src/mission_squad_view.toml` binds the frame after the simulation's move (the camera), the frame's keys
+and the icons' update. A movie that has not the functions says so in the log and shows nothing. No other match is
+touched. Checked: `tools/check mission-rule` (`check_mission_squad_view_026g.py`, Unicorn). Not run in a game. See
+[the note](../docs/notes/client_patch.md#3166-what-a-player-sees-of-a-fallen-squad-patch-610).
+
+## Nobody is hurt after the fight (patch 613, unreleased)
+
+Once the fight of a mission is over (the match server's command, or the verdict), no bullet, blow, blast, trap, fall
+or poison takes health from anybody, until the match ends. `rust/patches/src/mission_harm.toml` binds the one place
+that all harm passes (`player.hit_begins`, 0x2D9BB6). No other match is touched, and `simulation_changes.tsv` has no
+row. Checked: `tools/check mission-rule` (`check_mission_harm_026g.py`, Unicorn). Not run in a game. See
+[the note](../docs/notes/client_patch.md#3167-nobody-is-hurt-after-the-fight-patch-613).
+
+## A sound at a place of a mission (patch 614, unreleased)
+
+A bell that is struck in a mission is heard from its place, in every game alike: eight strokes, one each 0.75 s, the
+last of them rings out. The match server begins and ends a sound by a command; which stroke is due follows from the
+rule's state and the world's time (`mission_rule::State::stroke_to_begin`). A stroke is played once, and a game that
+comes in hears the next one. The takes are the content pack `alarm-bell`; without it the bell is silent and the log says so.
+
+`rust/patches/src/mission_sounds.toml` binds the frame after the simulation's move and the queries' results. No other
+match is touched, and no world is: `simulation_changes.tsv` has no row. Checked: `tools/check mission-rule`
+(`check_mission_sounds_026g.py`, Unicorn). Not heard in a game. See
+[the note](../docs/notes/client_patch.md#3168-a-sound-at-a-place-of-a-mission-patch-614).
+
 ## The mission panel's link (patch 601, unreleased)
 
 What a mission tells a player on the match screen comes from the match server in a message of its own
@@ -11142,7 +11189,7 @@ level is loaded, as by its player's own leave (patch 120), and the log says why.
 stand in the match's options. No other match makes the set.
 
 A mission's world has the 24 traps in its list of objects, so this exe and the match server's world check go together
-(`srp_validate::world::Kind::own_traps`). No released game plays a mission: `simulation_changes.tsv` has no row. See
+(`srp_validate::world::WorldBeyond::own_traps`). No released game plays a mission: `simulation_changes.tsv` has no row. See
 [the note](../docs/notes/bear_traps.md#a-missions-own-traps-exe-patch-605).
 
 ## The goal's pin in the world (patch 602, unreleased)

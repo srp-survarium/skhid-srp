@@ -37,10 +37,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "match-place"
+version = "0.1.0"
+
+[[package]]
 name = "mission-rule"
 version = "0.1.0"
 dependencies = [
- "weapon-pickup",
+ "match-place",
 ]
 
 [[package]]
@@ -153,6 +157,9 @@ version = "0.1.0"
 [[package]]
 name = "weapon-pickup"
 version = "0.1.0"
+dependencies = [
+ "match-place",
+]
 
 [[package]]
 name = "world-frame"

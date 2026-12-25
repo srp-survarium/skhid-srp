@@ -25,19 +25,21 @@ pub(super) fn with_a_mission(mission: &Mission) -> (World, maps::MapId, maps::Ma
     (world, map, other)
 }
 
-/// The owner of a room of `kind` on `map` with these players in it, the first of them.
-fn room(world: &mut World, players: &[&str], pin: Option<u16>, kind: PrivateKind, map: maps::MapId) -> usize {
+/// A room of `kind` on `map` with these players in it: each of them, its owner first.
+fn room(world: &mut World, players: &[&str], pin: Option<u16>, kind: PrivateKind, map: maps::MapId) -> Vec<usize> {
     let owner = world.connect(players[0]);
     let place = world.core.room_entries().iter().position(|entry| entry.map_id == map).expect("the map is listed");
     let create = RoomCreate { pin, kind, pool: PoolPick::default().with(place) };
     let answers = create_in_one(world, owner, &create.text());
     let key: u32 = header(&answers[0])[KEY].parse().expect("a room");
+    let mut members = vec![owner];
     for name in &players[1..] {
         let member = world.connect(name);
         rows(world, member, ROOM_PIN_BASE + u32::from(PIN), 1);
         rows(world, member, ROOM_JOIN_BASE + key, 1);
+        members.push(member);
     }
-    owner
+    members
 }
 
 /// The match that these players start from such a room, if one is made.
@@ -48,7 +50,7 @@ fn started(
     kind: PrivateKind,
     map: maps::MapId,
 ) -> Option<MatchSetup> {
-    let owner = room(world, players, pin, kind, map);
+    let owner = room(world, players, pin, kind, map)[0];
     let before = world.host.made.locked().len();
     press_start(world, owner);
     let made = world.host.made.locked();
@@ -133,13 +135,47 @@ fn a_room_of_the_wrong_size_is_told_how_many_its_mission_takes() {
     mission.head.humans = Humans { least: 2, most: 3 };
     for (players, code, numbers) in [(&["Alice"][..], "22", "1;2"), (&["Alice", "Bob", "Carol", "Dave"], "23", "4;3")] {
         let (mut world, map, _) = with_a_mission(&mission);
-        let owner = room(&mut world, players, Some(PIN), WITH_BOTS, map);
+        let owner = room(&mut world, players, Some(PIN), WITH_BOTS, map)[0];
         let answer = rows(&mut world, owner, ROOM_START, 1);
         assert_eq!(told(&answer), (code.to_owned(), Some(numbers)), "{players:?}");
         assert!(world.host.made.locked().is_empty(), "{players:?}");
     }
     let (mut world, map, _) = with_a_mission(&mission);
     assert!(started(&mut world, &["Alice", "Bob"], Some(PIN), WITH_BOTS, map).is_some());
+}
+
+/// After a mission its players are in the lobby with their results, the room is there with all of them, and its
+/// owner starts the mission again: a match of its own, with the same people.
+#[test]
+fn after_a_mission_its_room_is_there_and_starts_it_again() {
+    let (mut world, map, _) = with_a_mission(&a_mission());
+    let members = room(&mut world, &["Alice", "Bob"], Some(PIN), WITH_BOTS, map);
+    let started_again = |world: &mut World| {
+        let before = world.host.made.locked().len();
+        press_start(world, members[0]);
+        let made = world.host.made.locked();
+        made.get(before).cloned().expect("a match")
+    };
+    let (first, setup) = started_again(&mut world);
+    for &member in &members {
+        world.take(member);
+    }
+    let key = header(&state(&mut world, members[0]))[KEY].to_owned();
+
+    world.end_match(first, 0);
+    world.advance(Duration::from_secs(1));
+    for &member in &members {
+        let decoded = world.take(member);
+        assert!(matches!(queue_state(&decoded), Some(ClientState::Lobby)), "{decoded:?}");
+        assert_eq!(screens(&decoded).len(), 1, "its results: {decoded:?}");
+        let after = state(&mut world, member);
+        assert_eq!((header(&after)[KEY].as_str(), header(&after)[MEMBERS].as_str()), (key.as_str(), "2"), "{after:?}");
+    }
+    assert!(world.core.matches.is_empty());
+
+    let (second, again) = started_again(&mut world);
+    assert_ne!(second, first);
+    assert_eq!((again.kind, again.players.len()), (MatchKind::Mission, setup.players.len()));
 }
 
 /// Neither a room anyone may join nor one of players alone plays a mission.

@@ -33,13 +33,16 @@ enum Command {
         #[arg(long, value_name = "FILE")]
         out: Option<PathBuf>,
     },
-    /// Tells which places of a mission people cannot come to on its map.
+    /// Tells which places of a mission people cannot come to on its map, or cannot stay at.
     Reach {
         #[command(flatten)]
         given: Given,
         /// The walk grid of the map's project: grid-<key>.bin, one of the bots' map files.
         #[arg(long, value_name = "FILE")]
         grid: PathBuf,
+        /// The project's map file, of which that grid was built: <project>.mapdata.
+        #[arg(long, value_name = "FILE")]
+        map: PathBuf,
     },
 }
 
@@ -56,19 +59,20 @@ fn main() -> ExitCode {
     }
 }
 
-/// Gives what is said of a mission with nothing wrong.
+/// Gives what is said of a mission in which no fault is found.
 fn run(command: &Command) -> Result<String, Refusal> {
     match command {
         Command::Check { given, out } => {
             let mission = check::check(given, out.as_deref())?;
             let head = &mission.head;
             Ok(format!(
-                "{} version {}: nothing is wrong. The hash of its files is {}",
+                "{} version {}: no fault found. Not looked at: whether it can be won, and what its tests ask, \
+                 which nothing plays yet. The hash of its files is {}",
                 head.name, head.version, mission.sources
             ))
         }
-        Command::Reach { given, grid } => {
-            let head = reach::reach(given, grid)?;
+        Command::Reach { given, grid, map } => {
+            let head = reach::reach(given, grid, map)?;
             Ok(format!(
                 "{} version {}: people can come to every place where it needs them",
                 head.name, head.version

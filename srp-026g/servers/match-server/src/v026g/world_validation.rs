@@ -31,7 +31,7 @@ pub struct Roster<'a> {
     /// Arms Race's ladder (mode 20): what a ladder pick puts in slot 7.
     pub ladder: Option<survarium::v026g::arms_race::Ladder>,
     /// What the match is beyond its mode, as its options say.
-    pub kind: world::Kind<'a>,
+    pub kind: world::WorldBeyond<'a>,
     /// A shooting range's listed desk builds (the match's mirror, `range_desk::State`): what a desk
     /// pick puts in slot 7. Empty in any other match.
     pub desk: &'a [range_desk::Build],
@@ -44,7 +44,7 @@ impl<'a> Roster<'a> {
             profiles: &formed.profiles,
             initial_players: formed.initial_players,
             ladder: formed.equipment.ladder(),
-            kind: formed.beyond.world(),
+            kind: formed.world_beyond(),
             desk: &[],
         }
     }

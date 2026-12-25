@@ -13,6 +13,7 @@ mod head;
 #[cfg(any(test, feature = "test-support"))]
 mod kept;
 mod language;
+pub mod hand;
 pub mod map;
 pub mod motions;
 mod name;
@@ -31,7 +32,7 @@ pub mod words;
 
 pub use cast::Cast;
 pub use drawn::{Drawn, NotDrawn};
-pub use for_match::{ForMatch, NotOffered};
+pub use for_match::{ForMatch, NotOffered, men_of_line};
 pub use hash::TextHash;
 pub use head::{Alias, Choice, Distances, Fact, Head, Humans, Variant};
 #[cfg(any(test, feature = "test-support"))]
@@ -41,7 +42,7 @@ pub use map::Map;
 pub use motions::Motions;
 pub use name::Name;
 pub use names::{Counted, NameKind};
-pub use saved::Unloadable;
+pub use saved::{FORM, Unloadable};
 pub use shared::Shared;
 pub use subject::{Arrival, Company, DeadEnd, Played, Speaker, Spot, Whereabouts, Who};
 pub use text::Text;

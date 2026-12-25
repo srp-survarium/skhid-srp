@@ -7,7 +7,10 @@ use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
 use mapdata::grid::STANDING_JUMP_M;
-use mapdata::{Body, Triangle, Vec3, WalkGrid, WalkerBehaviour};
+use mapdata::math::Rotation;
+use mapdata::library::Face;
+use mapdata::project::{Damage, MapData, Shape, ShapeKind, Zone, ZoneKind};
+use mapdata::{Body, Library, Placement, Triangle, Vec3, WalkGrid, WalkerBehaviour};
 
 use small::{missions, told};
 
@@ -57,8 +60,76 @@ fn with_a_second_point(test: &str, place: &str) -> PathBuf {
     missions(test, Some([POINTS, group, &more]))
 }
 
+/// A fire that burns whoever is nearer than 0.8 m to this place.
+fn fire(center: Vec3) -> Zone {
+    let burns = Damage {
+        max_hit: 0.1,
+        interval_ms: 1000,
+        continuous: true,
+        parts: 2,
+        hit_curve: vec![(0.0, 1.0), (1.0, 1.0)],
+        ..Damage::default()
+    };
+    let shape = Shape {
+        kind: ShapeKind::Sphere,
+        center,
+        rotation: Rotation::IDENTITY,
+        half: Vec3::new(0.8, 0.8, 0.8),
+    };
+    Zone {
+        kind: ZoneKind::Damage,
+        name: "logic/fire".into(),
+        team: -1,
+        position: center,
+        protection: None,
+        damage_type: "burn".into(),
+        damage: Some(burns),
+        shapes: vec![shape],
+    }
+}
+
+/// A level plate at this height, from one corner to the other.
+fn plate(name: &str, height: f32, [x, z]: [f32; 2], [to_x, to_z]: [f32; 2]) -> Library {
+    let corner = |x, z| Vec3::new(x, height, z);
+    let faces = [[0, 2, 1], [0, 3, 2]].map(|corners| Face::unknown(corners, WalkerBehaviour::Walk));
+    Library {
+        name: name.into(),
+        vertices: vec![corner(x, z), corner(to_x, z), corner(to_x, to_z), corner(x, to_z)],
+        faces: faces.into(),
+        primitives: 0,
+    }
+}
+
+fn placed(library: u32) -> Placement {
+    Placement {
+        library,
+        position: Vec3::ZERO,
+        rotation: Vec3::ZERO,
+        cgroup: 10,
+        cmask: 20,
+    }
+}
+
 fn reach(root: &Path, grid: &Path) -> Result<String, String> {
-    told(root, "first", "reach", &[Path::new("--grid"), grid])
+    reach_on("valley/day", root, grid)
+}
+
+/// Of the yard, whose only fire is in its corner. A table stands there too.
+fn reach_on(project: &str, root: &Path, grid: &Path) -> Result<String, String> {
+    let map = root.join("yard.mapdata");
+    let yard = MapData {
+        project: project.into(),
+        zones: vec![fire(Vec3::new(1.1, 0.0, 3.5))],
+        libraries: vec![
+            plate("ground", 0.0, [-1.0, -1.0], [7.0, 4.0]),
+            plate("table", 0.9, [1.0, 1.0], [2.0, 1.6]),
+        ],
+        placements: vec![placed(0), placed(1)],
+        ..MapData::default()
+    };
+    yard.write(&map).unwrap();
+    let arguments = [Path::new("--grid"), grid, Path::new("--map"), &map];
+    told(root, "first", "reach", &arguments)
 }
 
 #[test]
@@ -66,6 +137,31 @@ fn a_mission_that_fits_its_map_is_told_so() {
     let root = with_a_second_point("fits", "x=1.1 y=0.1 z=3.0");
     let told = "first version 1: people can come to every place where it needs them\n";
     assert_eq!(reach(&root, &YARD), Ok(told.to_owned()));
+}
+
+#[test]
+fn a_place_where_a_man_stays_in_the_fire_is_told() {
+    for (z, burns) in [(2.0, false), (3.3, true)] {
+        let root = with_a_second_point("in_the_fire", &format!("x=1.1 y=0.0 z={z:.1}"));
+        let route = "format 1\nmap \"meadow\"\nroute walk {\n    stop at=second\n}\n";
+        fs::write(root.join("missions/maps/meadow/routes.kdl"), route).unwrap();
+        let told = "maps/meadow/points.kdl:8: a man stays at 'second', and what is there hurts him\n";
+        assert_eq!(reach(&root, &YARD).err(), burns.then(|| told.to_owned()), "z={z}");
+    }
+}
+
+#[test]
+fn a_player_lays_a_hand_on_the_table_and_not_on_the_ground_before_it() {
+    let stage = "missions/first/stages/crossing.kdl";
+    for (y, z, is_seen) in [(0.95, 1.5, true), (0.0, 2.2, false)] {
+        let end = "    tree_1\n}\n";
+        let more = format!("{end}point table x=1.5 y={y} z={z}\n");
+        let root = missions("a_hand", Some([POINTS, end, &more]));
+        let takes = "format 1\nstage crossing {\n    on use=table prompt=\"Fit\" {\n        win\n    }\n}\n";
+        fs::write(root.join(stage), takes).unwrap();
+        let told = "maps/meadow/points.kdl:7: a player lays a hand on 'table', and whoever stands before it sees nothing there but the ground: put the point on the thing itself, or say on-ground=#true if it lies there on purpose\n";
+        assert_eq!(reach(&root, &YARD).err(), (!is_seen).then(|| told.to_owned()), "at the height {y}");
+    }
 }
 
 #[test]
@@ -93,4 +189,11 @@ fn a_file_that_is_no_walk_grid_is_told_by_its_path() {
         let told = reach(&root, file).unwrap_err();
         assert!(told.starts_with(&format!("{}: ", file.display())), "{told}");
     }
+}
+
+#[test]
+fn the_file_of_another_map_is_refused() {
+    let root = with_a_second_point("other_map", "x=1.1 y=0.1 z=3.0");
+    let told = reach_on("valley/night", &root, &YARD).unwrap_err();
+    assert!(told.ends_with("yard.mapdata: this is the map of valley/night, and the mission is played on valley/day\n"), "{told}");
 }
