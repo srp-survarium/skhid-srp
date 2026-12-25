@@ -278,12 +278,12 @@ mod tests {
     #[test]
     fn whom_nobody_sees_goes_before_a_longer_dead_man_who_is_seen() {
         let mut game = Match::begin();
-        game.kill(2, 10_000);
+        game.kill(5, 10_000);
         game.kill(9, 11_000);
         game.fades_after = Some(Seconds(15.0));
         // A player stands far from both and sees only the first.
-        assert_eq!(game.goes(1, 60_000, &[-30.0], 33.0, ALONE), [9]);
-        assert_eq!(game.goes(2, 60_000, &[-30.0], 33.0, ALONE), [9, 2]);
+        assert_eq!(game.goes(1, 60_000, &[-30.0], 37.0, ALONE), [9]);
+        assert_eq!(game.goes(2, 60_000, &[-30.0], 37.0, ALONE), [9, 5]);
     }
 
     #[test]
