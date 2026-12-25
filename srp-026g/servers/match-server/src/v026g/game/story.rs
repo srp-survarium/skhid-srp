@@ -201,11 +201,16 @@ impl Game {
         let reckoned = reckoned(&view, |place| people.lies(place), |place| people.has_medkit(place));
         let is_clear = |from, to| is_clear(&map, from, to);
         let done = walkers.bots.take_done();
+        let men = people.men();
+        let watch = |man: usize| {
+            men.place_of(man).and_then(|place| Some((walkers.bots.alert_of(place, time)?, walkers.bots.was_alarmed(place)?)))
+        };
         let reckoning = Reckoning {
-            places: people.men(),
+            places: men,
             reckoned: &reckoned,
             presence: &|man| people.presence(man),
             friends: &|man| people.friend(man, at),
+            watch: &watch,
             done: &done,
         };
         let dues = story.look(time, &reckoning, &is_clear);
@@ -244,6 +249,8 @@ impl Game {
             Deed::Hint(_) | Deed::Say { .. } | Deed::Talk(_) => {}
             Deed::Order { who, order } => self.order(&mission.cast.of(who), Some(order)),
             Deed::Release(who) => self.order(&mission.cast.of(who), None),
+            // No mission that ends the fight is offered yet ([`crate::v026g::missions::unmet`]).
+            Deed::EndFight => log::error!("Match {:#x}: the story ends the fight, which no match does yet", self.id),
             Deed::Bring { who, at: arrival } => {
                 if let Some(people) = self.own.people_mut() {
                     people.bring(&mission.cast.of(who), arrival.as_ref(), at);

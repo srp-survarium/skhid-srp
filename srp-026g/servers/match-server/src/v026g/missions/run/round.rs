@@ -373,7 +373,8 @@ impl<'a> Playing<'a> {
                     self.note(at, Noted::RadioCut(site.clone()));
                 }
             }
-            Step::Encounter(_) => unreachable!("a mission with {step:?} is refused as the server starts"),
+            // No mission with one is offered.
+            Step::Encounter(_) => log::error!("A mission has the step {step:?}, which no match of this server plays"),
             Step::Checkpoint { name, group } => {
                 self.mark_checkpoint(group, at);
                 self.note(at, Noted::Checkpoint(name.clone()));

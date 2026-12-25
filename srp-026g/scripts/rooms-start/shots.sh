@@ -47,6 +47,8 @@ cases=(
     "mission-member 3 0 - 0 - S1;M;2;0|0;117;2;1;4;0;1;1|1;61;1;1;14;0;0;0 mission S1;Q;0|M;61;1;3;17;easy,normal,hard|T;The courier|A;The scout found the stolen medicine. |A;Take it to the radio in the church."
     "mission-new 1 1 - 0 - S1;M;2;0|0;117;2;1;4;0;1;1|1;61;1;1;14;0;0;0 mission-new S1;Q;0|M;61;1;3;17;easy,normal,hard|T;The courier|A;The scout found the stolen medicine."
     "mission-list 1 1 - 0 - S1;M;2;0|0;117;2;1;4;0;1;1|1;61;1;1;14;0;0;0 mission-list S1;Q;0|M;61;1;3;17;easy,normal,hard|T;The courier|A;The scout found the stolen medicine."
+    "mission-invite 2 1 - 0 - S1;M;2;0|0;117;2;1;4;0;1;1|1;61;1;1;14;0;0;0 mission-invite S1;Q;0|M;61;1;3;17;easy,normal,hard|T;The courier|A;The scout found the stolen medicine."
+    "mission-invited 1 1 - 0 - S1;M;2;0|0;117;2;1;4;0;1;1|1;61;1;1;14;0;0;0 mission-invited S1;Q;0|M;61;1;3;17;easy,normal,hard|T;The courier|A;The scout found the stolen medicine."
     "ffa-only-vote-8 10 0 - 3 - S1;M;8;0|0;46;1;1;8;0|1;47;2;1;8;0|2;48;3;3;8;0|3;49;4;1;8;0|4;50;5;3;8;0|5;51;6;1;8;0|6;52;7;3;8;0|7;53;9;1;8;0 open C;0;46;2;0;8|C;1;47;3;1;20|C;2;48;1;0;19|C;3;49;0;0;9|C;4;50;1;0;14|C;5;51;0;0;18|C;6;52;2;0;10|C;7;53;1;0;11"
 )
 for size in "${sizes[@]}"; do

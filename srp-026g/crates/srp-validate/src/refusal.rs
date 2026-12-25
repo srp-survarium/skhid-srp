@@ -244,6 +244,8 @@ pub enum Reason {
     MissionSound { sound: u8 },
     /// A motion that a mission's body was told and that the match's tables do not have.
     MissionMotion { place: usize },
+    /// The players see a shot that the match's tables have not.
+    MissionShot,
     NoFreezeTagRule,
     /// Freeze Tag's restart deadline or end against the world's time.
     FreezeTagTime,
@@ -775,6 +777,7 @@ impl fmt::Display for Reason {
             Reason::MissionSound { sound } => {
                 write!(f, "a mission's sound {sound} plays, which the match's tables do not have")
             }
+            Reason::MissionShot => f.write_str("the mission's players see a shot that its tables have not"),
             Reason::MissionMotion { place } => {
                 write!(f, "a mission's body at place {place} was told a motion that the match's tables do not have")
             }
