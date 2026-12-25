@@ -150,6 +150,7 @@ mod kit_choices;
 mod late_join;
 mod late_watch;
 mod live;
+mod ambush;
 mod mission;
 mod mission_view;
 mod own;

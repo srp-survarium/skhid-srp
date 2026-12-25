@@ -121,6 +121,7 @@ impl Bots {
             polls: Default::default(),
             tactics: None,
             loading: None,
+            players_eyes: Default::default(),
             load_stepped: false,
             carrier_ahead: None,
             bases: Vec::new(),

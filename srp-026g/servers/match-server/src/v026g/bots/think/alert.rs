@@ -1084,6 +1084,14 @@ pub(super) fn stage(due: &Due, bot: &mut Bot, state: &mut SideState, percepts: &
         return;
     };
     let time = Time::of_clock(now);
+    // A man who lies in wait is deaf and silent, and calm when he stands up: what he notices springs nothing by his own
+    // word, for the server springs his ambush.
+    if bot.playing.duty.as_ref().is_some_and(Duty::lies_in_wait) {
+        bot.features.alert.mates_sent.clear();
+        bot.features.alert.goes_through(vec![Event::Order(Order::LieInWait)], time, me, watch);
+        bot.features.alert.stood = Some(me.feet);
+        return;
+    }
     // Before the calls: a mate who has set out since says so in one of them.
     let mates_sent = std::mem::take(&mut bot.features.alert.mates_sent);
     let mut events: Vec<Event> = mates_sent.into_iter().map(|(mate, at)| Event::MateSent { mate, stands: Where::At(at) }).collect();

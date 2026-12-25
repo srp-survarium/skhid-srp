@@ -140,6 +140,13 @@ impl Story {
         }
     }
 
+    /// The ambush of this name is sprung. It can be told at every look: the story hears of it once.
+    pub(super) fn ambush_sprung(&mut self, name: &Name) {
+        if let Course::Runs { play, .. } = &mut self.course {
+            play.ambush_sprung(name.clone());
+        }
+    }
+
     /// Whether the radio at this point of the map works: it is no site's, or that of a site whose radio the story has not cut.
     pub(super) fn has_radio_at(&self, point: &Name) -> bool {
         let sites = self.mission.map.sites.iter();
@@ -150,7 +157,7 @@ impl Story {
         })
     }
 
-    fn is_due(&self, time: u32) -> bool {
+    pub(super) fn is_due(&self, time: u32) -> bool {
         match self.course {
             Course::Waits => true,
             Course::Runs { next_look, .. } => next_look <= time,
@@ -228,6 +235,7 @@ impl Game {
             match story.course {
                 Course::Ended { .. } => game.tell_end_again(now),
                 Course::Waits | Course::Runs { .. } => {
+                    game.run_ambushes(story, now);
                     let (dues, signals) = game.look_for(story, now)?;
                     for (place, signal) in signals {
                         game.make_gesture(place, signal.gesture(), now);
@@ -349,7 +357,8 @@ impl Game {
         match deed {
             Deed::Say { speaker: Speaker::Character(man), gesture: Some(gesture), .. } => self.has_him_make(man, gesture, now),
             // The panels have been told, and the talk is the story's own.
-            Deed::Hint(_) | Deed::Say { .. } | Deed::Talk(_) | Deed::Spring(_) => {}
+            Deed::Hint(_) | Deed::Say { .. } | Deed::Talk(_) => {}
+            Deed::Spring(ambush) => self.spring_ambush(ambush, at.duration()),
             Deed::Order { who, order } => self.order(&mission.cast.of(who), Some(order)),
             Deed::Release(who) => self.order(&mission.cast.of(who), None),
             Deed::EndFight => self.end_fight(now),

@@ -250,7 +250,6 @@ impl Part {
     }
 
     /// Height of the point over the feet, standing or crouched, metres (a leg part: the mean of the two legs').
-    #[cfg(test)]
     pub(super) fn height(self, crouched: bool) -> f32 {
         let p = PartPlaces::of_stance(crouched);
         match self {

@@ -20,11 +20,13 @@ use survarium::v026g::match_msgs::snapshot::Rules;
 use commands::{Commanded, named, settled};
 use thing::CarriedThing;
 
+use super::ambush::InAmbush;
 use super::reentry::EntryWait;
 use super::story::Story;
 use super::{Game, Settings, TICK_MS, TooLate};
-use crate::v026g::bots::{Bots, Carry, Duty, Ground, Job, Post, Strike, Told};
+use crate::v026g::bots::{Bots, Carry, Does, Duty, Ground, Job, Post, Strike, Told};
 use crate::v026g::bots::view::MatchView;
+use crate::v026g::missions::ambush::Ambushes;
 use crate::v026g::missions::gesture_row;
 use crate::v026g::bots::side::Treated;
 use mission_run::carried::Things;
@@ -97,6 +99,8 @@ struct Standing {
     reliefs: Option<Reliefs>,
     /// The pastimes at the sites' gatherings.
     calm: Calm,
+    /// Which ambushes are sprung, and what their men do.
+    ambushes: Ambushes,
 }
 
 impl Standing {
@@ -112,6 +116,7 @@ impl Standing {
             roll_calls: None,
             reliefs: None,
             calm: Calm::of(mission, match_id),
+            ambushes: Ambushes::default(),
         }
     }
 }
@@ -286,6 +291,33 @@ impl People {
     /// Where the player at this place of the match lies, if he has fallen.
     pub(super) fn lies(&self, place: usize) -> Option<Position> {
         self.lying.get(&place).copied()
+    }
+
+    pub(super) fn mission(&self) -> &Arc<Drawn> {
+        &self.mission
+    }
+
+    /// What the story has ordered this man. None: he lives his own life.
+    pub(super) fn order_of(&self, man: usize) -> Option<&Order> {
+        self.standing.orders[man].order()
+    }
+
+    pub(super) fn ambushes(&self) -> &Ambushes {
+        &self.standing.ambushes
+    }
+
+    pub(super) fn ambushes_mut(&mut self) -> &mut Ambushes {
+        &mut self.standing.ambushes
+    }
+
+    /// What this man does in a fight by what he is to do now. None: nothing of its own.
+    fn fights_as(&self, man: usize) -> Option<Does> {
+        match self.in_ambush(man) {
+            Some(InAmbush::Lies { .. }) => None,
+            Some(InAmbush::Fights { ground, goes_at_them: true }) => Some(bots::does_attack(ground)),
+            Some(InAmbush::Fights { ground, goes_at_them: false }) => Some(bots::does_hold(ground)),
+            None => bots::fight_of(&self.mission.map, self.order_of(man)?),
+        }
     }
 
     pub(super) fn has_medkit(&self, place: usize) -> bool {
@@ -497,7 +529,20 @@ impl People {
             }
             // What this server does not play refuses its mission as the server starts: given here all the same, such an order
             // moves nobody, and he goes as he would without it. So does one to carry a thing that is not laid yet.
-            Some(Order::Walk { led: None, .. } | Order::Man(_) | Order::CallHelp { .. } | Order::Carry { .. } | Order::Ambush(_))
+            Some(Order::Ambush(_)) => match self.in_ambush(man) {
+                Some(InAmbush::Lies { post }) => {
+                    let (at, face) = (bots::at(map, &post.at), bots::at(map, &post.face));
+                    let at = self.free_spot(world.as_deref(), man, Some(at), at);
+                    self.standing.stands_at[man] = Some(at);
+                    return Duty::LieInWait(Post { at, looks: vec![face] });
+                }
+                Some(InAmbush::Fights { ground: theirs, .. }) => {
+                    ground = Some(theirs);
+                    None
+                }
+                None => None,
+            },
+            Some(Order::Walk { led: None, .. } | Order::Man(_) | Order::CallHelp { .. } | Order::Carry { .. })
             | None => self.standing.bodies.goes_to(man),
         };
         let footing = self.standing.guards.footing(&self.mission, man);
@@ -519,7 +564,7 @@ impl People {
         });
         self.standing.stands_at[man] = match &duty {
             Duty::Post(post) => Some(post.at),
-            Duty::Round(_) | Duty::Follow(_) | Duty::Lead(_) | Duty::Carry(_) => None,
+            Duty::Round(_) | Duty::Follow(_) | Duty::Lead(_) | Duty::Carry(_) | Duty::LieInWait(_) => None,
         };
         duty
     }
@@ -842,12 +887,18 @@ impl Game {
             for &man in men {
                 people.standing.orders[man] = Orders::of_the_story(order);
             }
-            for man in people.whom_it_concerns(men) {
-                if let Some(entry) = people.standing.bodies.entry_of(man).cloned() {
-                    game.has_a_duty(people, man, &entry);
-                }
-            }
+            game.has_new_duties(people, men);
         });
+    }
+
+    /// These men do something else from now on: each who is in the match hears of his duty, and whoever's duty hangs on
+    /// theirs too.
+    pub(super) fn has_new_duties(&mut self, people: &mut People, men: &[usize]) {
+        for man in people.whom_it_concerns(men) {
+            if let Some(entry) = people.standing.bodies.entry_of(man).cloned() {
+                self.has_a_duty(people, man, &entry);
+            }
+        }
     }
 
     /// Nobody works on at a thing that is destroyed: whoever was to wreck it goes back to his own life.
@@ -973,7 +1024,7 @@ impl Game {
             walkers.bots.give_duty(place, Some(duty));
             walkers.bots.orders_to_wreck(place, people.job_of(man));
             walkers.bots.has_an_order(place, !people.is_free(man));
-            let fights = people.standing.orders[man].order().and_then(|order| bots::fight_of(&people.mission.map, order));
+            let fights = people.fights_as(man);
             walkers.bots.is_told_to(place, fights);
         }
         self.is_with_his_mates(people, man);

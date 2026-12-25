@@ -1,5 +1,6 @@
 //! A man at his post: he goes to it, stands there, and looks at one thing after another. Which post he has is given to him
-//! ([`Post`], `Bots::give_duty`), and as long as he has one he is offered nothing that he would rather do.
+//! ([`Post`], `Bots::give_duty`), and as long as he has one he is offered nothing that he would rather do. Who lies in
+//! wait there gets down at it and does not fire.
 
 use super::duty::Duty;
 use super::look_into::far_towards;
@@ -123,10 +124,14 @@ pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rn
     let Some(post) = given(cx).filter(|post| target == TargetRef::Point(post.at)) else {
         return Step::Done("the post is his no more");
     };
-    if !is_at(cx.me.feet, post.at, cx.num(n::AT_M)) {
-        return Step::Continue(Intent::to(post.at, Pace::Walk).within(cx.num(n::AT_M)));
-    }
-    Step::Continue(Intent::stay().looking(state.rests_on(&post.looks, cx)))
+    let lies = Duty::now(cx).is_some_and(Duty::lies_in_wait);
+    let intent = if !is_at(cx.me.feet, post.at, cx.num(n::AT_M)) {
+        Intent::to(post.at, Pace::Walk).within(cx.num(n::AT_M))
+    } else {
+        let stands = Intent::stay().looking(state.rests_on(&post.looks, cx));
+        if lies { stands.crouched() } else { stands }
+    };
+    Step::Continue(if lies { intent.hold_fire() } else { intent })
 }
 
 #[cfg(test)]
