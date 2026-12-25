@@ -9,6 +9,7 @@ use crate::v026g::bots::alert::{Bearing, Errand, Ground, Where};
 use crate::v026g::bots::kin::forward;
 use crate::v026g::bots::know::is_at;
 use crate::v026g::bots::side::Side;
+use crate::v026g::bots::tactics::ARRIVE_M;
 use crate::v026g::bots::view::{MatchView, still_eye};
 
 /// He is at the place that he goes to look at when he is this near it, metres.
@@ -184,10 +185,16 @@ impl State {
     }
 }
 
-/// The nearest place on the ground that no shot from the trouble reaches, or the nearest of all if there is none.
+/// Whether a man whose walk ends at this spot, as much as [`ARRIVE_M`] short of it, is on the ground all the same.
+fn holds_from(ground: &Ground, spot: Vec3) -> bool {
+    [Vec3::X, -Vec3::X, Vec3::Z, -Vec3::Z].into_iter().all(|way| ground.has(spot + way * ARRIVE_M))
+}
+
+/// The nearest place well inside the ground that no shot from the trouble reaches, or the nearest of all if there is none.
 fn cover_on(ground: &Ground, trouble: Vec3, cx: &Ctx) -> Option<Vec3> {
-    let spots = search_spots(cx, ground.middle(), ground.reach_m()).into_iter();
-    let free: Vec<Vec3> = spots.filter(|&spot| ground.has(spot) && cx.can_go(spot) && !cx.spot_taken(spot, APART_M)).collect();
+    // The outermost spots lie so far in that the walk's grid cannot move them out of what `holds_from` asks.
+    let spots = search_spots(cx, ground.middle(), (ground.reach_m() - 2.0 * ARRIVE_M).max(0.0)).into_iter();
+    let free: Vec<Vec3> = spots.filter(|&spot| holds_from(ground, spot) && cx.can_go(spot) && !cx.spot_taken(spot, APART_M)).collect();
     let nearest = |spots: &mut dyn Iterator<Item = Vec3>| {
         spots.min_by(|one, other| one.distance_xz(cx.me.feet).total_cmp(&other.distance_xz(cx.me.feet)))
     };
@@ -303,6 +310,16 @@ mod tests {
         s.ground = Some(ground);
         let Go::To { at, within_m } = does(&mut s, 1)[0].go else { panic!("he stands") };
         assert!(STANDS.distance_xz(at) > within_m, "he stops {} m from {at:?}", STANDS.distance_xz(at));
+    }
+
+    /// He comes from outside, where the nearest places of the ground are those of its edge.
+    #[test]
+    fn where_he_stands_on_his_ground_is_inside_it_however_his_walk_ends() {
+        let mut s = field(Errand::Holds(Where::At(THING)));
+        let ground = Ground::round(STANDS + Vec3::new(14.0, 0.0, 0.0), 9.0);
+        s.ground = Some(ground.clone());
+        let Go::To { at, .. } = does(&mut s, 1)[0].go else { panic!("he stands") };
+        assert!(holds_from(&ground, at), "{at:?}");
     }
 
     /// He goes on for as long as he is told to, at one place after another, and to the new place when it moves.
