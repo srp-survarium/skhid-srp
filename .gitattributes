@@ -16,3 +16,4 @@ tools/re-kit/**/*.tsv merge=union
 # clash (rerere), it loads nowhere. So git stops with a conflict and leaves the file whole: go on with either side, and
 # let the reader's test write it anew (SRP_WRITE_GOLDEN, in compile/tests.rs).
 srp-026g/crates/mission/src/kept.json -merge
+srp-026g/crates/mission-content/src/compile/rules.kept -merge
