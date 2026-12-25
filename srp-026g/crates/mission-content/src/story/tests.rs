@@ -494,6 +494,7 @@ fn an_event_lasts_as_the_lists_say() {
         Event::Happening(Happening::Damaged(_)) => "damaged",
         Event::Happening(Happening::Mended(_)) => "mended",
         Event::Happening(Happening::Destroyed(_)) => "destroyed",
+        Event::Happening(Happening::Tripped(_)) => "tripped",
     };
     let schema = include_str!("../../schema.txt").lines();
     let rows = schema.map(|row| row.split('|').map(str::trim).collect::<Vec<_>>());
@@ -508,8 +509,8 @@ fn an_event_lasts_as_the_lists_say() {
         seen.insert(word);
     }
     assert_eq!(seen.len(), 8, "{seen:?}");
-    // The small mission has no target.
-    for happening in [Happening::Damaged, Happening::Mended, Happening::Destroyed] {
+    // The small mission has no target and no trap.
+    for happening in [Happening::Damaged, Happening::Mended, Happening::Destroyed, Happening::Tripped] {
         let on = Event::Happening(happening(name("relay")));
         let word = written(&on);
         assert_eq!(on.lasts(), lasts[word] == "lasting", "{word}");

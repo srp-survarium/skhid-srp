@@ -109,6 +109,7 @@ fn event(reader: &mut Reader, line: Given) -> Option<Event> {
             })
         }
         EventKind::Seen => Event::Happening(Happening::Seen(line.one("seen"))),
+        EventKind::Tripped => Event::Happening(Happening::Tripped(line.one("tripped"))),
         EventKind::Timer => Event::Timer(line.one("timer")),
         EventKind::When => Event::When(reader.condition(&line.one("when"))),
         EventKind::Done => Event::Happening(Happening::Done(reader.one(line, "done"))),
@@ -133,7 +134,6 @@ fn event(reader: &mut Reader, line: Given) -> Option<Event> {
         | EventKind::Dropped
         | EventKind::Delivered
         | EventKind::Found
-        | EventKind::Tripped
         | EventKind::Disarmed
         | EventKind::Opened
         | EventKind::Sprung

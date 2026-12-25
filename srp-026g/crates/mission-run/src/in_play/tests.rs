@@ -44,6 +44,9 @@ fn bells() -> Mission {
         objective done find_bridge
         hint \"Hold the key.\"
         goto ring
+    }
+    on tripped=snare {
+        hint \"Something snapped.\"
     }";
     let ring = "
     on use=bridge hold=2 prompt=\"Ring\" {
@@ -54,6 +57,7 @@ fn bells() -> Mission {
         tasks: "objective find_bridge order=1 {
     goal \"Find the bridge.\"
 }",
+        things: "trap snare at=\"weir\"",
         stages: &[("walk", walk), ("ring", ring)],
         ..Bell::default()
     };
@@ -137,6 +141,19 @@ fn begun() -> InPlay {
 
 fn lines(due: &Due) -> Vec<&str> {
     due.told.iter().map(|told| told.line.as_str()).collect()
+}
+
+/// The match tells that a trap has gone off; the story takes it once, at its next round.
+#[test]
+fn a_trap_that_goes_off_is_heard_by_the_story_once() {
+    let mut play = begun();
+    let look = |play: &mut InPlay, second| with_scene(Duration::from_secs(second), 20.0, &[], |scene| play.round(scene));
+    opens_a_panel(&mut play, (0, 20.0, None, false));
+    play.trap_tripped(name("snare"));
+    let said = |due: Due| lines(&due).iter().any(|line| line.contains("Something snapped."));
+    let first = look(&mut play, 1);
+    assert!(said(first), "the trap is heard");
+    assert!(!said(look(&mut play, 2)), "and only once");
 }
 
 #[test]

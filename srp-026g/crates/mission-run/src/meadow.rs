@@ -40,6 +40,7 @@ look villager faction=loners role=camper wears=\"Pack-01\"
 project \"valley/day\"
 point tree x=0 y=0 z=0
 point bridge x=5 y=0 z=0
+point weir x=40 y=0 z=0
 respawn-group meadow_start {
     tree
 }
@@ -196,7 +197,7 @@ impl World for Meadow {
             Happening::Enter(area) => self.inside.contains(area),
             Happening::Done(played) => self.ended.contains(played),
             Happening::Arrived { .. } | Happening::Destroyed(_) => false,
-            Happening::Use { .. } | Happening::Seen(_) | Happening::Human(_) | Happening::Damaged(_) | Happening::Mended(_) => {
+            Happening::Use { .. } | Happening::Seen(_) | Happening::Human(_) | Happening::Damaged(_) | Happening::Mended(_) | Happening::Tripped(_) => {
                 panic!("{happening:?} does not last")
             }
         }

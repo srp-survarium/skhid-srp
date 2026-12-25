@@ -180,7 +180,7 @@ fn in_rule(rule: &Rule) -> Option<&'static str> {
 fn in_happening(happening: &Happening) -> Option<&'static str> {
     match happening {
         Happening::Enter(_) | Happening::Use { .. } | Happening::Arrived { .. } | Happening::Human(_) | Happening::Done(_)
-        | Happening::Damaged(_) | Happening::Mended(_) | Happening::Destroyed(_) => None,
+        | Happening::Damaged(_) | Happening::Mended(_) | Happening::Destroyed(_) | Happening::Tripped(_) => None,
         Happening::Seen(_) => Some("seen"),
     }
 }

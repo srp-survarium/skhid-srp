@@ -287,7 +287,7 @@ impl World for Look<'_> {
                 character.is_some_and(|character| is_at(&self.crowd.mission.map, at, character.feet))
             }
             // Nothing is played to its end yet, and what else happens does not last.
-            Happening::Done(_) | Happening::Use { .. } | Happening::Seen(_) | Happening::Human(_) => false,
+            Happening::Done(_) | Happening::Use { .. } | Happening::Seen(_) | Happening::Human(_) | Happening::Tripped(_) => false,
             // What a target has left the story keeps itself.
             Happening::Damaged(_) | Happening::Mended(_) | Happening::Destroyed(_) => false,
         }

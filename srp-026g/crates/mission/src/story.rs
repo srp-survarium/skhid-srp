@@ -85,7 +85,12 @@ impl Event {
             | Event::When(_)
             | Event::NoProgress(_)
             | Event::Happening(
-                Happening::Use { .. } | Happening::Seen(_) | Happening::Human(_) | Happening::Damaged(_) | Happening::Mended(_),
+                Happening::Use { .. }
+                | Happening::Seen(_)
+                | Happening::Human(_)
+                | Happening::Damaged(_)
+                | Happening::Mended(_)
+                | Happening::Tripped(_),
             ) => false,
         }
     }
@@ -113,6 +118,8 @@ pub enum Happening {
     Mended(Name),
     /// The target has lost its last life.
     Destroyed(Name),
+    /// A trap of the mission has gone off.
+    Tripped(Name),
 }
 
 /// Everything but a [`Deed`] is done by the story itself.
@@ -281,6 +288,7 @@ impl Asks for Happening {
             Happening::Enter(area) => each(NameKind::Area, area),
             Happening::Use { spot, hold: _ } => spot.asks(each),
             Happening::Seen(group) => each(NameKind::Group, group),
+            Happening::Tripped(trap) => each(NameKind::Trap, trap),
             Happening::Done(played) => played.asks(each),
             Happening::Arrived { who, at } => {
                 each(NameKind::Character, who);

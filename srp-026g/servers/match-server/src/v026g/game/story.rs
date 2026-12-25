@@ -84,6 +84,18 @@ impl Story {
         }
     }
 
+    /// A bear trap went off here. If it was one of the mission's, the story hears of it.
+    pub(super) fn trap_went_off(&mut self, at: Position) {
+        let Course::Runs { play, .. } = &mut self.course else {
+            return;
+        };
+        for (name, trap) in &self.mission.traps {
+            if trap.lies_at(at, &self.mission.map) {
+                play.trap_tripped(name.clone());
+            }
+        }
+    }
+
     /// Whether the radio at this point of the map works: it is no site's, or that of a site whose radio the story has not cut.
     pub(super) fn has_radio_at(&self, point: &Name) -> bool {
         let sites = self.mission.map.sites.iter();

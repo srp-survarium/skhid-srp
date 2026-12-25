@@ -33,8 +33,8 @@ fn a_trap_has_its_places_and_the_sides_that_it_spares() {
         assert_eq!(trap.at, ["tree_1", "bridge"].map(name), "{line}");
         assert_eq!(trap.spares, sides.into_iter().map(name).collect(), "{line}");
     }
-    let told = "first/things.kdl:2: 'trap told=' cannot be compiled yet: nothing plays it";
-    assert_eq!(traps("told=\"baker\""), Err(vec![told.to_owned()]));
+    let told = &traps("told=\"baker\"").unwrap()[&name("gate")].told;
+    assert_eq!(*told, [name("baker")].into());
 }
 
 /// A thing with lives that work takes is compiled; what fire would do to it is not built.

@@ -19,11 +19,12 @@ pub(crate) fn traps(definitions: &mut Definitions) -> BTreeMap<Name, Trap> {
     definitions.files("things", |reader, lines| {
         reader.not_yet_lines(lines, &["thing", "door", "effect"]);
     });
-    definitions.told("things", "trap", |reader, line| {
-        reader.not_yet_values(line, &["told"]);
+    definitions.told("things", "trap", |_, line| {
+        let told: Option<Vec<Name>> = line.at_most_one("told");
         Trap {
             at: line.one("at"),
             spares: spared(line),
+            told: BTreeSet::from_iter(told.unwrap_or_default()),
         }
     })
 }
