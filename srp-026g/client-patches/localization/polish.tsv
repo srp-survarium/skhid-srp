@@ -4480,6 +4480,8 @@ st_srp_hud_friend_sent	Zaproszenie do znajomych wysłane
 st_srp_hud_friend_told_by	Rozkaz:
 st_srp_hud_friend_waits	%1$s czeka.
 st_srp_hud_friend_you	od ciebie
+st_srp_hud_goal_hint	Wskazówka: przytrzymaj Tab
+st_srp_hud_goal_in_circle	Gdzieś w kręgu na mapie
 st_srp_hud_key_unbound	brak klawisza
 st_srp_hud_language	pl
 st_srp_hud_mate_down	nie może wstać!

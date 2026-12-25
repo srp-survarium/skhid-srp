@@ -4480,6 +4480,8 @@ st_srp_hud_friend_sent	Zahtev za prijateljstvo je poslat
 st_srp_hud_friend_told_by	Nalog:
 st_srp_hud_friend_waits	%1$s čeka.
 st_srp_hud_friend_you	vaš
+st_srp_hud_goal_hint	Savet: drži Tab
+st_srp_hud_goal_in_circle	Negde u krugu na mapi
 st_srp_hud_key_unbound	nije dodeljeno
 st_srp_hud_language	sr
 st_srp_hud_mate_down	ne može da ustane!

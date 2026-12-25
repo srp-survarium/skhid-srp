@@ -4480,6 +4480,8 @@ st_srp_hud_friend_sent	Заяўка ў сябры адпраўлена
 st_srp_hud_friend_told_by	Загад:
 st_srp_hud_friend_waits	%1$s чакае.
 st_srp_hud_friend_you	ваш
+st_srp_hud_goal_hint	Падказка: утрымлівайце Tab
+st_srp_hud_goal_in_circle	Дзесьці ў крузе на карце
 st_srp_hud_key_unbound	клавіша не прызначана
 st_srp_hud_language	be
 st_srp_hud_mate_down	не можа ўстаць!

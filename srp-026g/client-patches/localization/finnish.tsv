@@ -4480,6 +4480,8 @@ st_srp_hud_friend_sent	Kaveripyyntö lähetetty
 st_srp_hud_friend_told_by	Käskijä:
 st_srp_hud_friend_waits	%1$s odottaa.
 st_srp_hud_friend_you	sinä
+st_srp_hud_goal_hint	Vihje: pidä Tab painettuna
+st_srp_hud_goal_in_circle	Jossain kartan ympyrän sisällä
 st_srp_hud_key_unbound	ei näppäintä
 st_srp_hud_language	fi
 st_srp_hud_mate_down	ei pääse ylös!

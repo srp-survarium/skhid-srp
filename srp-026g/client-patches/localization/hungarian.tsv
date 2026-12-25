@@ -4480,6 +4480,8 @@ st_srp_hud_friend_sent	Barátkérelem elküldve
 st_srp_hud_friend_told_by	Utasította:
 st_srp_hud_friend_waits	%1$s vár.
 st_srp_hud_friend_you	te
+st_srp_hud_goal_hint	Tipp: tartsd lenyomva a Tabot
+st_srp_hud_goal_in_circle	Valahol a térképen lévő körben
 st_srp_hud_key_unbound	nincs hozzárendelve
 st_srp_hud_language	hu
 st_srp_hud_mate_down	nem tud felállni!
