@@ -6242,6 +6242,7 @@ impl Game {
             trusted_by: state.map_or(0, |state| state.vouchers),
             players,
             kind: self.formed.kind,
+            stashes_found: self.own.story().map_or(0, story::Story::stashes_found),
             story_bonus: self
                 .formed
                 .beyond

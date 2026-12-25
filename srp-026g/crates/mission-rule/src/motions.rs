@@ -223,10 +223,11 @@ impl Motion {
             (now.checked_sub(since)? < u32::from(ms)).then_some(Playing { during, left, clip, since })
         };
         // The motion's last clip ends with the hand at the weapon where its own clip had it, which is not the place of
-        // every weapon: called back an ease before the end, the hand goes straight to this weapon's.
+        // every weapon: called back an ease before the end, the hand goes straight to this weapon's. Not a crouched
+        // man's: after his motion the game's own pick has him, with the hand at the aiming place.
         let last = |end: Part, since: u32| {
             let playing = part(end, since)?;
-            let back = now - since + HAND_EASE_MS >= u32::from(end.ms);
+            let back = during != During::Crouches && now - since + HAND_EASE_MS >= u32::from(end.ms);
             Some(if back { Playing { left: LeftHand::OnTheWeapon, ..playing } } else { playing })
         };
         match (told, self.played) {

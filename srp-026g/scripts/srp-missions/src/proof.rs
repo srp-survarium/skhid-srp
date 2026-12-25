@@ -18,10 +18,12 @@ fn faults(report: &Report) -> Vec<String> {
         Shut::NoWin => format!("{}: no order of play ends in a win", named(way)),
         Shut::DeadEnd(moves) => format!("{}: the mission can no longer be won {}", named(way), after(moves)),
     });
-    let crowded = report.ways.iter().find_map(|way| way.crowded.as_ref().map(|moves| (way, moves)));
-    let crowded = crowded.map(|(way, moves)| {
+    let crowded = report.ways.iter().find_map(|way| way.crowded.as_ref().map(|crowd| (way, crowd)));
+    let crowded = crowded.map(|(way, crowd)| {
         let way = named(way);
-        format!("{way}: more than {MOST_SIDE_TASKS} tasks are open beside the goal {}", after(moves))
+        let tasks: Vec<String> = crowd.tasks.iter().map(|task| format!("'{task}'")).collect();
+        let (stage, tasks) = (&crowd.stage, tasks.join(", "));
+        format!("{way}: in stage '{stage}' more than {MOST_SIDE_TASKS} tasks can be open beside the goal: {tasks}")
     });
     let cut_short = report.ways.iter().find(|way| way.cut_short).map(|way| {
         let way = named(way);

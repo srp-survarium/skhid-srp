@@ -8,7 +8,7 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use ::mission::map::Position;
-use ::mission::story::Deed;
+use ::mission::story::{Deed, Timing};
 use ::mission::{Company, Drawn, Mission, Name, Seconds, Speaker, Who};
 use mission_rule::{Command, PointRow, Verdict};
 use srp_validate::panel::Line;
@@ -17,7 +17,7 @@ use survarium::v026g::lobby::{MissionPage, PanelSpoke};
 
 use super::driven::MAP_HOLD_CAP;
 use super::mission_view::reckoned;
-use super::mission::{KeptThing, Standing, Waits};
+use super::mission::{KeptThing, Standing, Start, Waits};
 use super::restart::Restart;
 use super::{Game, MatchEnd, Moment};
 use crate::v026g::bots::{ArmSignal, GroupsKept};
@@ -81,7 +81,7 @@ enum Course {
     Waits,
     Runs { play: InPlay, next_look: u32 },
     /// `at`: the match as it stood at the verdict, which its result judges the players by.
-    Ended { verdict: Verdict, at: Moment },
+    Ended { verdict: Verdict, at: Moment, stashes_found: u8 },
 }
 
 impl Story {
@@ -206,6 +206,21 @@ impl Story {
         }
     }
 
+    /// How many stashes the squad had found at the verdict; 0 without one.
+    pub(super) fn stashes_found(&self) -> u8 {
+        match self.course {
+            Course::Ended { stashes_found, .. } => stashes_found,
+            Course::Waits | Course::Runs { .. } => 0,
+        }
+    }
+
+    fn stashes_found_so_far(&self) -> u8 {
+        let Course::Runs { play, .. } = &self.course else {
+            return 0;
+        };
+        u8::try_from(play.stashes().filter(|&(_, is_found)| is_found).count()).unwrap_or(u8::MAX)
+    }
+
     /// A bear trap went off here. If it was one of the mission's, the story hears of it.
     pub(super) fn trap_went_off(&mut self, at: Position) {
         let Course::Runs { play, .. } = &mut self.course else {
@@ -226,6 +241,15 @@ impl Story {
             Course::Runs { play, .. } => play.has_radio(site),
             Course::Waits | Course::Ended { .. } => true,
         })
+    }
+
+    /// The mission's finds by their names, and whether each is found. None of them unless the story runs.
+    pub(super) fn finds(&self) -> impl Iterator<Item = (&Name, bool)> {
+        let play = match &self.course {
+            Course::Runs { play, .. } => Some(play),
+            Course::Waits | Course::Ended { .. } => None,
+        };
+        play.into_iter().flat_map(|play| play.finds().map(|(name, _, is_found)| (name, is_found)))
     }
 
     fn is_due(&self, time: u32) -> bool {
@@ -322,6 +346,7 @@ impl Game {
                         let goes_back = dues.iter().any(|due| due.restart.is_some());
                         dues.into_iter().for_each(|due| game.do_due(story, due, now));
                         game.call_off_the_wrecking(|target| story.is_destroyed(target));
+                        game.show_found(story, now);
                         if goes_back {
                             story.checkpoint.as_ref().ok_or(Unplayable::NoCheckpoint)?;
                             game.begin_restart(story, now);
@@ -369,6 +394,7 @@ impl Game {
         let is_clear = |from, to| is_clear(&map, from, to);
         let done = walkers.bots.take_done();
         let wrecked = walkers.bots.take_wrecked();
+        let threatened = walkers.bots.threatened(&view);
         let men = people.men();
         for man in walkers.bots.take_calls().into_iter().filter_map(|place| men.man_at(place)) {
             story.called.push(story.mission.cast.men()[man].group.clone());
@@ -392,14 +418,16 @@ impl Game {
             counts_on: &counts_on,
             done: &done,
             wrecked: &wrecked,
+            threatened: &threatened,
             things: &people.things(),
+            under_fire: &walkers.bots.under_fire(time),
         };
         let dues = story.look(time, &reckoning, &is_clear).map_err(Unplayable::NoStage)?;
         Ok((dues, walkers.bots.signals_to_make(&view)))
     }
 
     fn do_due(&mut self, story: &mut Story, due: Due, now: Instant) {
-        let Due { deeds, told, plans, words, gestures, noted, end, handled, checkpoint, restart: _ } = due;
+        let Due { deeds, released, told, plans, words, gestures, noted, end, handled, checkpoint, restart: _ } = due;
         for note in noted {
             log::info!("Match {:#x}: the story: {note}", self.id);
         }
@@ -421,6 +449,12 @@ impl Game {
             self.keep_checkpoint(story, mark, at, now);
         }
         after.iter().for_each(|deed| self.do_deed(&story.mission, deed, at, now));
+        // After the deeds: the director can let a wave come at the moment at which it is sent.
+        if let Some(wave) = released
+            && let Some(people) = self.own.people_mut()
+        {
+            people.let_come(wave, at);
+        }
         if let Some(end) = end {
             // Those who are here are shown the mission as it stands at its verdict.
             for (place, spoke) in self.panels_that_spoke() {
@@ -430,7 +464,8 @@ impl Game {
                 End::Won => Verdict::Won,
                 End::Lost(_) => Verdict::Lost,
             };
-            story.course = Course::Ended { verdict, at: self.moment(now) };
+            let stashes_found = story.stashes_found_so_far();
+            story.course = Course::Ended { verdict, at: self.moment(now), stashes_found };
             self.end_mission(verdict, now);
         }
     }
@@ -476,10 +511,15 @@ impl Game {
                     people.bring(&mission.cast.of(who), arrival.as_ref(), at);
                 }
             }
-            Deed::Wave { wave, group: _, from, after, entry_wait, wait_at_most, order, count: _, per_player: _ } => {
+            Deed::Wave { wave, group: _, from, after, entry_wait, wait_at_most, timing, order, count: _, per_player: _ } => {
                 if let Some(people) = self.own.people_mut() {
                     let waits = Waits { for_entry: *entry_wait, for_body: *wait_at_most };
-                    people.send(*wave, from, *after, waits, order.as_ref(), at);
+                    let start = match timing {
+                        Timing::Now => Start::After(*after),
+                        // The director counts its `after`.
+                        Timing::Paced => Start::ByDirector,
+                    };
+                    people.send(*wave, from, start, waits, order.as_ref(), at);
                 }
             }
         }

@@ -7486,7 +7486,12 @@ PROVEN in the game's code under Unicorn (`check_mission_thing_026g.py`); not run
 - **What it is.** The game's own battery, one in every mission's match: class 482 (patch 270's object and cook) stands
   in a mission's rules list, its cook makes the one battery from the mode config's `victory_items_count`, and
   `set_game_world_core` registers it as object 120 in every game. Its hands, its weight, its drop and its fall are the
-  game's; nothing new is drawn.
+  game's.
+- **Its look.** In a mission the cook of the batteries is asked for `gameplay/victory_items/carried.options` in the
+  place of `default.options` (the address of the path in its frame, at 0x2F2621, before `query_resource`): the content's
+  edit list `carried-case-1.json` makes it the battery's options with the models of pack `carried-case`, a case of
+  the battery's size with a handle at each end where the battery has its own, so the hold, the clips and the collision
+  box stay the battery's. Outside a mission the battery is as it was.
 - **The world.** After the respawn rule's bytes (the mission rule among them), 482's: one byte, whether it lies; its own
   record (`victory_item_core::serialize`) if so; two bytes, the length of those. A carried one is in its carrier's own
   state. `srp_validate::world::split_mission_thing` cuts it off.
@@ -7516,3 +7521,28 @@ PROVEN in the game's code under Unicorn (`check_mission_rule_026g.py`); not run 
   - Sponge clouds.
 - **Lives.** A body's time of a life is voided: the server takes it out of the match in the same tick. Every player
   begins a life, standing, lying or dead.
+
+### 3.172 A mission's part of its map (patch 623)
+
+- **What it is.** A match whose map's project has the part `mission` is built with it: drawn models, bodies,
+  zones, lamps and points (`mission_maps.md`, "Parts"). No other match changes.
+- **How.** `project.create` (0x22C010, `create_game_objects` at its start): every list of the project is read
+  through the config's root (+108h), so the patch points it at a composed tree of its own records, which shares
+  every untouched node. `project.destroy` points it back; the project object is made by that call and holds the
+  config, so every way out of a match passes it. The loaded config is never written into.
+- **Not seen in a game yet:** that the game builds a right project from the composed root.
+
+### 3.173 What lies in a mission's world (patch 619)
+
+PROVEN in the code, run under Unicorn (`check_mission_scenery_026g.py`). Not seen in a game.
+
+- **What it is.** The mission's tables may have a run of rows of things, each a point and what it looks like (patch 600's
+  part of the options), and the rule's state has a bit a row: the server turned it from how it began. The match server
+  turns a find's row as it is taken and back when a restart from a checkpoint puts it back.
+- **How it is shown.** Every frame after the simulation's move the game compares what it has in the scene with what the
+  table and the state say, and adds or removes what differs (`add_model` 0x21CD0, `remove_model` 0x21F40). So a world
+  that is sent anew, a recording that is wound back and a game that comes back show the same.
+- **The models.** `props/mission/papers`, `pass` and `key`, content of the pack `mission-props`. Each row has an
+  instance of its own, asked for when it is first to be seen and kept for the process. A model that is not there shows
+  nothing and the log says so.
+- **Nothing is computed with them.** No collision, no ray finds them; the use prompt and the taking are the server's.

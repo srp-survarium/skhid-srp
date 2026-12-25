@@ -13,6 +13,7 @@ mod men_ahead;
 mod readings;
 mod reports;
 mod setup;
+mod threats;
 mod world_objects;
 
 pub(crate) use checkpoint::GroupsKept;

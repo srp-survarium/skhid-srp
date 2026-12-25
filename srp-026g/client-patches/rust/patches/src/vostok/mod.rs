@@ -291,6 +291,7 @@ pub mod mission_restart;
 pub mod mission_rule;
 pub mod mission_squad;
 pub mod mission_thing;
+pub mod mission_parts;
 pub mod mission_traps;
 pub mod nobodys_trap;
 pub mod calm_clips;

@@ -43,6 +43,7 @@ use std::collections::VecDeque;
 use std::sync::Arc;
 
 use mapdata::{RayTree, Vec3, World};
+use mission_rule::CalmPace;
 use srp_validate::world::PlaceDeaths;
 use survarium::v026g::maps::SpawnProtection;
 
@@ -626,7 +627,7 @@ impl Tracker {
     }
 
     /// [`BodyTrack::tell_calm`] of the body at `place`; nobody else's is calm.
-    pub(super) fn tell_calm(&mut self, place: Place, from: u32, calm: bool) {
+    pub(super) fn tell_calm(&mut self, place: Place, from: u32, calm: Option<CalmPace>) {
         if let Some(state) = self.places.get_mut(place) {
             state.body_mut().tell_calm(from, calm);
         }
@@ -1469,6 +1470,11 @@ impl Tracker {
     /// How his enemies treat the man at `place` from now on.
     pub(super) fn treat(&mut self, place: Place, treated: Treated) {
         self.relations.treat(place, treated);
+    }
+
+    #[cfg(test)]
+    pub(super) fn is_chosen_last(&self, place: Place) -> bool {
+        self.relations.treated(place).chosen_last
     }
 
     /// Everyone was put at a spawn point for a new round: those who died in the round before are no news any more.

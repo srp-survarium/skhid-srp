@@ -2,8 +2,10 @@
 # check.sh <lobby_menu tree> [work dir]: a mission's results screen (MissionResults) in Ruffle (CPU only:
 # lavapipe on its own virtual X display, never the GPU). The screen asks the game for its match's report
 # (srp_mission_report; Ruffle has no ExternalInterface): a test copy of the tree is built with
-# HarnessExternal.as in its place, over the original movie.json names as tools/checks/movie.sh keeps it
-# (run that first). MissionResultsHarness.as checks the column's words for many tasks, a lost mission, a
+# HarnessExternal.as in its place, and in the place of removeChildren, which throws in the game on an empty
+# container, over the original movie.json names as tools/checks/movie.sh keeps it
+# (run that first). MissionResultsHarness.as first opens and closes the screen of a match of every kind that
+# is no mission's, won and not, then checks the column's words for many tasks, a lost mission, a
 # list too long for its column, a reason under the list, a done task that lost the mission, no report and
 # another match's screen after it; then every page in the twelve dictionaries: no word cut, nothing past its
 # box, no two texts over each other.
@@ -25,6 +27,7 @@ rm -rf "$work/repo" "$work/lobby_menu.built.swf"
 mkdir -p "$(dirname "$copy")"
 cp -r "$tree" "$copy"
 ln -s "$(readlink -f "$tree/../../scripts")" "$work/repo/srp-026g/scripts"
+find "$copy/src" -name '*.as' -exec perl -pi -e 's/(?:\b([\w.]+)\.)?\bremoveChildren\([^()]*\)/"HarnessExternal.removeChildren(" . ($1 \/\/ "this") . ")"/ge' {} +
 cp "$here/HarnessExternal.as" "$copy/src/HarnessExternal.as"
 grep -rlZ "ExternalInterface" "$copy/src" | xargs -0 perl -pi -e 's/^\s*import flash\.external\.ExternalInterface;\n//; s/\bExternalInterface\./HarnessExternal./g'
 "${PYTHON:-python3}" "$here/../../../tools/actionscript/flash_tree.py" --tools "$tools" build "$copy" "$original" \

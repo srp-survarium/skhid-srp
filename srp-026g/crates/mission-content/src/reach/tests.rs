@@ -203,6 +203,21 @@ fn a_player_lays_a_hand_on_something_that_he_sees_and_not_on_the_ground_beside_i
     assert_eq!(at_a_desk("x=5 y=0 z=0.9 on-ground=#true"), [""; 0], "a hatch");
 }
 
+/// The floor before the desk is a metre from where the sack lies on it.
+#[test]
+fn what_is_carried_is_at_hand_from_a_floor_and_has_something_under_it() {
+    let sack_at = |place: &str| {
+        let mut texts = with("first/things.kdl", "at=\"bridge tree_1\"", "at=\"desk\"");
+        texts.get_mut(POINTS).unwrap().push_str(&format!("point desk {place}\n"));
+        told(&texts, &Map { tables: &[[6.0, 0.9, 0.0], [5.0, 2.1, 0.0]], ..MEADOW })
+    };
+    let out_of_hand = "maps/meadow/points.kdl:9: a thing is taken or put at 'desk', and from no floor with a way from the players' start is it at a man's hand: within 1.2 m across, no more than 1.8 m over his feet or 0.5 m under them, with nothing between";
+    let nothing_under = "maps/meadow/points.kdl:9: a thing lies or is put at 'desk', and nothing is within 0.5 m under it: put the point on the floor, the desk or the shelf that bears the thing";
+    assert_eq!(sack_at("x=5.9 y=0.95 z=0"), [""; 0], "on the desk");
+    assert_eq!(sack_at("x=5 y=1.6 z=0"), [nothing_under], "in the air");
+    assert_eq!(sack_at("x=5 y=2.1 z=0"), [out_of_hand], "on a board over everybody's head");
+}
+
 /// From the step he looks down at ground that is not the height of his own floor.
 #[test]
 fn the_ground_beside_a_step_is_ground() {

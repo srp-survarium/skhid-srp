@@ -3,7 +3,7 @@
 //! | bytes | what | values |
 //! |---|---|---|
 //! | 1 | how far the mission has come | 0 playing, 1 won, 2 lost, 3 the fighting over and no verdict yet |
-//! | 20 x 8 | each place: what it is (1), its life (2, little-endian), what he was told last of a motion (1), since when (4) | 0 no life yet and zero for the rest, else a sum: 1 a life, 2 held dead, 4 calm, 8 entered with this life, 16 it waits for the man who left the place last; the point in the life's lowest 10 bits, the character above; 0 nothing, else the row of the motion and 1 in the lowest 7 bits, the highest one if he was told to end it |
+//! | 20 x 8 | each place: what it is (1), its life (2, little-endian), what he was told last of a motion (1), since when (4) | 0 no life yet and zero for the rest, else a sum: 1 a life, 2 held dead, 4 calm, 8 entered with this life, 16 it waits for the man who left the place last, 32 calm and he jogs; the point in the life's lowest 10 bits, the character above; 0 nothing, else the row of the motion and 1 in the lowest 7 bits, the highest one if he was told to end it |
 //! | 3 | which of the mission's traps are laid | one bit each, the first trap's the lowest of the first byte |
 //! | 1 + 8 x 4 | which of the mission's sounds play, and since when | one bit each, as the traps; the world's ms, zero for one that is silent |
 //! | 20 x 6 | each lane: the commands done (1), the command coming (1), its data so far (4) | the values as they came on the wire, zero for those that have not; no data without a code |
@@ -14,6 +14,7 @@
 //! | 1 + 4 + 3 + 4 | whether the players are held (1), since when (4), what they see (3, little-endian), since when (4) | 0 or 1, and zero for the rest if they are free; the bits of a view as in its command |
 //! | 3 | the thing that is carried: what the server commanded of it last (1), the number of its point or its place (2, little-endian) | 0 nothing yet and zero for the rest, 1 nowhere, 2 at a point, 3 in the hands of a place; and 4 the command's turn, 8 it has left those hands or 16 it has been in them |
 //! | 1 + 2 | how often the run has begun anew, and the row of the table of points at which the players begin (little-endian) | |
+//! | 4 | which rows of the mission's scenery are turned from how they began (little-endian) | one bit a row, the first row's the lowest |
 //!
 //! Which layout a match's worlds have is said by its options ([`Tables::layout`](crate::Tables::layout)): a
 //! recording outlives the build that made it, and its worlds cannot be split without the size of the state.
@@ -26,7 +27,7 @@ use match_place::{PLACES, Place};
 
 use crate::Places;
 use crate::blow::Blow;
-use crate::command::{Comes, Life, PointRow, SOUNDS, TRAPS, Verdict};
+use crate::command::{CalmPace, Comes, Life, PointRow, SCENERY, SOUNDS, TRAPS, Verdict};
 use crate::health::{Health, POOLS};
 use crate::held::{Held, View};
 use crate::motions::{MotionRow, Told};
@@ -41,7 +42,7 @@ pub struct Layout(u8);
 
 impl Layout {
     /// What this build writes.
-    pub const NOW: Layout = Layout(11);
+    pub const NOW: Layout = Layout(16);
 
     /// None for a number that this build does not know.
     pub(crate) fn of(number: u8) -> Option<Layout> {
@@ -75,6 +76,8 @@ const VIEW: usize = View::BITS.div_ceil(8) as usize;
 const HOLDS: usize = 1 + 4 + VIEW + 4;
 /// The restarts and the players' row.
 const RESTARTS: usize = 1 + 2;
+const SCENERY_TURNED: usize = size_of::<u32>();
+const _: () = assert!(SCENERY_TURNED * 8 == SCENERY as usize);
 
 /// The head's number of a fight that is over with no verdict yet; a verdict is its own number.
 const FIGHT_OVER: u8 = 3;
@@ -87,6 +90,8 @@ const DYING: u8 = 3;
 const NO_BODY: u8 = 0;
 const HELD: u8 = 2;
 const CALM: u8 = 4;
+/// Beside [`CALM`]: he jogs where a calm man walks.
+const JOGS: u8 = 32;
 /// A body, by how far its life is.
 const WAITS: u8 = 1;
 const BEGUN: u8 = 1 + 8;
@@ -96,7 +101,8 @@ const ENDS: u8 = 0x80;
 
 impl State {
     /// The bytes of a state as this build writes it, [`Layout::NOW`].
-    pub const BYTES: usize = HEAD + PLACES as usize * (BODY + LANE) + LAID + HEARD + SQUAD + LEFT_WITH + DEATHS + HOLDS + Thing::BYTES + RESTARTS;
+    pub const BYTES: usize = HEAD + PLACES as usize * (BODY + LANE) + LAID + HEARD + SQUAD + LEFT_WITH + DEATHS + HOLDS + Thing::BYTES + RESTARTS
+        + SCENERY_TURNED;
 
     pub fn encode(&self) -> [u8; Self::BYTES] {
         let mut out = [0; Self::BYTES];
@@ -109,7 +115,8 @@ impl State {
         let (left_with, rest) = rest.split_at_mut(LEFT_WITH);
         let (deaths, rest) = rest.split_at_mut(DEATHS);
         let (holds, rest) = rest.split_at_mut(HOLDS);
-        let (thing, restarts) = rest.split_at_mut(Thing::BYTES);
+        let (thing, rest) = rest.split_at_mut(Thing::BYTES);
+        let (restarts, turned) = rest.split_at_mut(RESTARTS);
         head.copy_from_slice(&[encode_outcome(self.outcome)]);
         for (out, body) in bodies.chunks_exact_mut(BODY).zip(&self.bodies) {
             out.copy_from_slice(&encode_body(body));
@@ -139,6 +146,7 @@ impl State {
         thing.copy_from_slice(&self.thing.encode());
         let [low, high] = self.players_from.get().to_le_bytes();
         restarts.copy_from_slice(&[self.restarts, low, high]);
+        turned.copy_from_slice(&self.turned.to_le_bytes());
         out
     }
 
@@ -156,7 +164,8 @@ impl State {
         let (left_with, rest) = rest.split_at(LEFT_WITH);
         let (deaths, rest) = rest.split_at(DEATHS);
         let (holds, rest) = rest.split_at(HOLDS);
-        let (thing, restarts) = rest.split_at(Thing::BYTES);
+        let (thing, rest) = rest.split_at(Thing::BYTES);
+        let (restarts, turned) = rest.split_at(RESTARTS);
         let mut state = State::EMPTY;
         state.outcome = decode_outcome(*head.first()?)?;
         state.squad = decode_squad(squad)?;
@@ -193,6 +202,7 @@ impl State {
         };
         state.restarts = nth;
         state.players_from = PointRow::new(u16::from_le_bytes([low, high]))?;
+        state.turned = u32::from_le_bytes(turned.try_into().ok()?);
         Some(state)
     }
 }
@@ -232,7 +242,7 @@ fn encode_body(body: &Option<Body>) -> [u8; BODY] {
         Stage::Waits(Comes::Again) => WAITS_AGAIN,
         Stage::Begun => BEGUN,
     };
-    let marks = [(body.held, HELD), (body.calm, CALM)];
+    let marks = [(body.held, HELD), (body.calm.is_some(), CALM), (body.calm == Some(CalmPace::Jog), JOGS)];
     let set = marks.iter().filter(|(is_so, _)| *is_so).map(|(_, mark)| mark);
     out[0] = stage + set.sum::<u8>();
     out[1..3].copy_from_slice(&body.life.bits().to_le_bytes());
@@ -255,7 +265,7 @@ fn decode_body(bytes: &[u8]) -> Option<Option<Body>> {
     if what == NO_BODY {
         return bytes.iter().all(|&byte| byte == 0).then_some(None);
     }
-    let stage = match what & !(HELD | CALM) {
+    let stage = match what & !(HELD | CALM | JOGS) {
         WAITS => Stage::Waits(Comes::New),
         WAITS_AGAIN => Stage::Waits(Comes::Again),
         BEGUN => Stage::Begun,
@@ -270,14 +280,20 @@ fn decode_body(bytes: &[u8]) -> Option<Option<Body>> {
             Some(if told & ENDS == 0 { Told::Plays { motion, since } } else { Told::Ends { motion, since } })
         }
     };
+    let calm = match (what & CALM != 0, what & JOGS != 0) {
+        (false, false) => None,
+        (true, false) => Some(CalmPace::Walk),
+        (true, true) => Some(CalmPace::Jog),
+        (false, true) => return None,
+    };
     // Only a calm man is told a motion.
-    if told.is_some() && what & CALM == 0 {
+    if told.is_some() && calm.is_none() {
         return None;
     }
     Some(Some(Body {
         life: Life::of(u16::from_le_bytes([low, high])),
         held: what & HELD != 0,
-        calm: what & CALM != 0,
+        calm,
         stage,
         told,
     }))

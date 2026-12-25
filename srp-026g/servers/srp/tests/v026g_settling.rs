@@ -105,6 +105,7 @@ impl Server {
             players: vec![alice],
             kind,
             story_bonus: 0,
+            stashes_found: 0,
         };
         let began = Instant::now();
         self.settler.match_ended(result);

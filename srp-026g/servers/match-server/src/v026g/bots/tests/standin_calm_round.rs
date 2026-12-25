@@ -2,6 +2,7 @@
 
 use mission::Span;
 use mission::map::Round as Order;
+use mission_rule::CalmPace;
 
 use super::alert::Kind;
 use super::objective::{Mode, TeamMode};
@@ -58,9 +59,9 @@ fn on_duty(kinds: [Kind; 2], duties: [Duty; 2], mut look: impl FnMut(&Bots, u32)
     for (place, duty) in duties.into_iter().enumerate() {
         let body = &mut game.bodies[place];
         (body.feet, body.node) = (STARTS[place], world.grid.locate(STARTS[place], 1.0));
-        body.calm.tell(true);
+        body.calm.tell(Some(CalmPace::Walk));
         bots.entered(place, true, 0);
-        bots.tell_calm(place, 0, true);
+        bots.tell_calm(place, 0, Some(CalmPace::Walk));
         bots.set_kind(place, kinds[place]);
         bots.give_duty(place, Some(duty));
     }

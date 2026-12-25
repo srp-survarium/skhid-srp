@@ -93,8 +93,8 @@ enum State {
     Returns { at: Name },
     /// He comes at this point when the man before him has gone on by `gap` metres from where he came in.
     Behind { man: usize, stop: Name, gap: f64 },
-    /// The story has sent him in a wave, which comes at the time `due`.
-    Sent { due: StoryTime, wave: Wave },
+    /// The story has sent him in a wave, which comes at the time `due`; None: the director has not let it come yet.
+    Sent { due: Option<StoryTime>, wave: Wave },
     /// He is wanted at one of these points and comes where no player can see it.
     Looks { at: Vec<Name>, search: Search },
     /// The games were told to let him in at this point and time. No world has shown yet that they did.
@@ -205,20 +205,29 @@ impl Bodies {
         is_out
     }
 
-    /// The story sends him in this wave, which comes at the time `due`. Gives whether he comes with it: as with
-    /// [`Bodies::bring`], nobody gets a second body.
-    pub fn send(&mut self, man: usize, wave: &Wave, due: StoryTime) -> bool {
+    /// The story sends him in this wave, which comes at the time `due`; None: when [`Bodies::let_come`] says. Gives whether
+    /// he comes with it: as with [`Bodies::bring`], nobody gets a second body.
+    pub fn send(&mut self, man: usize, wave: &Wave, due: Option<StoryTime>) -> bool {
         let member = &mut self.0[man];
         let is_out = matches!(member.state, State::Out(_));
         if is_out {
             member.is_needed = true;
-            member.body_by = Some(due.saturating_add(wave.body_wait));
+            member.body_by = due.map(|due| due.saturating_add(wave.body_wait));
             member.state = State::Sent {
                 due,
                 wave: wave.clone(),
             };
         }
         is_out
+    }
+
+    /// His wave, which the director has held, comes at this time.
+    pub fn let_come(&mut self, man: usize, time: StoryTime) {
+        let member = &mut self.0[man];
+        if let State::Sent { due: due @ None, wave } = &mut member.state {
+            *due = Some(time);
+            member.body_by = Some(time.saturating_add(wave.body_wait));
+        }
     }
 
     /// Whoever is still to come with a wave or by the story's word never comes. One whom the games have been told to let
@@ -233,7 +242,7 @@ impl Bodies {
     /// Whoever was sent for this time or an earlier one looks for an entry from now on.
     pub fn waves_come(&mut self, now: StoryTime) {
         for member in &mut self.0 {
-            if let State::Sent { due, wave } = &member.state
+            if let State::Sent { due: Some(due), wave } = &member.state
                 && *due <= now
             {
                 let until = due.saturating_add(wave.entry_wait);
@@ -946,9 +955,9 @@ mod tests {
             body_wait: 30_000,
         };
         let due = play.now + 5_000;
-        assert!(play.bodies.send(0, &wave, StoryTime(due)));
+        assert!(play.bodies.send(0, &wave, Some(StoryTime(due))));
         assert_eq!(play.bodies.presence(0), Presence::Coming);
-        assert!(!play.bodies.send(0, &wave, StoryTime(due)), "he comes once");
+        assert!(!play.bodies.send(0, &wave, Some(StoryTime(due))), "he comes once");
         play.bodies.waves_come(StoryTime(due - 1));
         assert_eq!(play.round(), NOBODY);
         play.bodies.waves_come(StoryTime(due));
@@ -959,12 +968,30 @@ mod tests {
         assert_eq!(play.round(), [at(0, "room")]);
     }
 
+    /// A wave that the director holds is coming, waits for no entry and loses nobody, however long that lasts.
+    #[test]
+    fn a_wave_that_the_director_holds_waits_until_it_is_let_come() {
+        let mut play = Play::with_entries(&["log", "room"]);
+        let wave = Wave { from: vec![name("log")], entry_wait: 20_000, body_wait: 30_000 };
+        assert!(play.bodies.send(0, &wave, None));
+        for _ in 0..100 {
+            play.bodies.waves_come(StoryTime(play.now));
+            play.bodies.has_nobody_for(0, StoryTime(play.now), false);
+            play.hear(1_000);
+        }
+        assert_eq!(play.round(), NOBODY);
+        assert_eq!(play.bodies.presence(0), Presence::Coming);
+        play.bodies.let_come(0, StoryTime(play.now));
+        play.bodies.waves_come(StoryTime(play.now));
+        assert_eq!(play.round(), [at(0, "log")]);
+    }
+
     /// While the match has no body for him, and his wave still waits for one, the time goes on without him. Once it has one
     /// he looks for an entry as if his wave had just come.
     #[test]
     fn a_man_who_waited_long_for_a_body_still_comes_by_the_entries_of_his_wave() {
         let mut play = Play::with_entries(&["log", "room"]);
-        play.bodies.send(0, &Wave { from: vec![name("log")], entry_wait: 20_000, body_wait: 300_000 }, StoryTime(play.now));
+        play.bodies.send(0, &Wave { from: vec![name("log")], entry_wait: 20_000, body_wait: 300_000 }, Some(StoryTime(play.now)));
         play.bodies.waves_come(StoryTime(play.now));
         play.seen = vec!["log"];
         for _ in 0..200 {
@@ -1009,7 +1036,7 @@ mod tests {
     fn a_wave_comes_without_the_man_for_whom_the_match_finds_no_body_in_time() {
         let mut play = Play::with_entries(&["log"]);
         let due = StoryTime(play.now);
-        play.bodies.send(0, &Wave { from: vec![name("log")], entry_wait: 20_000, body_wait: 30_000 }, due);
+        play.bodies.send(0, &Wave { from: vec![name("log")], entry_wait: 20_000, body_wait: 30_000 }, Some(due));
         play.bodies.waves_come(due);
         play.bodies.has_nobody_for(0, due.saturating_add(30_000), false);
         assert_eq!(play.bodies.presence(0), Presence::Coming);
@@ -1036,7 +1063,7 @@ mod tests {
         let mut play = Play::begin();
         let from = vec![name("log")];
         let due = StoryTime(play.now + 5_000);
-        play.bodies.send(0, &Wave { from, entry_wait: 20_000, body_wait: 30_000 }, due);
+        play.bodies.send(0, &Wave { from, entry_wait: 20_000, body_wait: 30_000 }, Some(due));
         play.bodies.call_off(0);
         play.bodies.waves_come(due);
         assert_eq!(play.round(), NOBODY);
@@ -1048,7 +1075,7 @@ mod tests {
         let mut play = Play::begin();
         let from = vec![name("log"), name("bridge")];
         let entry_wait = 20_000;
-        play.bodies.send(0, &Wave { from, entry_wait, body_wait: 30_000 }, StoryTime(play.now));
+        play.bodies.send(0, &Wave { from, entry_wait, body_wait: 30_000 }, Some(StoryTime(play.now)));
         play.bodies.waves_come(StoryTime(play.now));
         assert_eq!(play.round(), [at(0, "log")]);
     }

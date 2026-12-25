@@ -480,6 +480,11 @@ impl Bots {
         self.tracker.treat(place, treated);
     }
 
+    #[cfg(test)]
+    pub(crate) fn is_chosen_last(&self, place: Place) -> bool {
+        self.tracker.is_chosen_last(place)
+    }
+
     /// The duty that the bot at `place` has from now on; none takes it from him.
     pub(crate) fn give_duty(&mut self, place: Place, duty: Option<Duty>) {
         if let Some(bot) = &mut self.bots[place] {
@@ -492,14 +497,26 @@ impl Bots {
         self.tracker.thing_is_in_hands(place);
     }
 
-    /// Whether the bot at `place` has been down where its duty has it get down with the thing for as long as that takes, at
-    /// `now` of the match's clock.
-    pub(crate) fn has_got_down(&self, place: Place, now: u32) -> bool {
+    /// Whether the bot at `place` has been at the thing where its duty has it for as long as that takes, at `now` of the match's
+    /// clock.
+    pub(crate) fn has_done_with_the_thing(&self, place: Place, now: u32) -> bool {
         let Some(bot) = self.bots.get(place).and_then(Option::as_ref).filter(|_| self.tracker.is_alive(place)) else {
             return false;
         };
         match (&bot.playing.running, &bot.playing.duty) {
-            (Some(Running::Carry(state)), Some(Duty::Carry(carry))) => state.has_got_down(carry, now),
+            (Some(Running::Carry(state)), Some(Duty::Carry(carry))) => state.has_done_it(carry, now),
+            _ => false,
+        }
+    }
+
+    /// Whether the bot at `place` has found that it cannot walk a piece of the player's way that its duty has it go to the
+    /// thing by.
+    pub(crate) fn has_lost_his_way(&self, place: Place) -> bool {
+        let Some(bot) = self.bots.get(place).and_then(Option::as_ref).filter(|_| self.tracker.is_alive(place)) else {
+            return false;
+        };
+        match (&bot.playing.running, &bot.playing.duty) {
+            (Some(Running::Carry(state)), Some(Duty::Carry(carry))) => state.has_lost_his_way(carry),
             _ => false,
         }
     }

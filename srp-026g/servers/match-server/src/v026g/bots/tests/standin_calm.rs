@@ -2,6 +2,8 @@
 //! reckoning of him says so ([`body::Estimate::lets_go`]). That reckoning goes by his keys alone, and has
 //! to be where he is.
 
+use mission_rule::CalmPace;
+
 use super::*;
 
 const START: Vec3 = Vec3::new(20.0, 0.0, 4.0);
@@ -30,12 +32,12 @@ fn walks(metres: f32) -> Walked {
     let mut game = Game::new(world.clone(), &[0], 1, None, None);
     let body = &mut game.bodies[0];
     (body.node, body.feet, body.yaw, body.alive) = (world.grid.locate(START, 1.0), START, 0.0, true);
-    body.calm.tell(true);
+    body.calm.tell(Some(CalmPace::Walk));
     let kin = Kinematics::default();
     let mut track = body::BodyTrack::default();
     let fix = Fix { fall: None, controller: None, gates: None, jump: None, carried: None, time: 0, alive: true, inserted: 1, feet: Some(START), yaw: 0.0, pitch: 0.0, keys: 0, speed: Some(0.0) };
     track.fixed(fix, &kin, Some(&world.grid));
-    track.tell_calm(0, true);
+    track.tell_calm(0, Some(CalmPace::Walk));
     let gone = |feet: Vec3| feet.z - START.z;
     let (mut keys, mut walked) = (0, Walked { metres: 0.0, ticks: 0, apart: 0.0 });
     for tick in (TICK_MS..=30_000).step_by(TICK_MS as usize) {

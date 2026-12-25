@@ -2,13 +2,16 @@
 
 use std::time::Duration;
 
-use mission::Span;
+use std::sync::Arc;
+
+use mission::{Span, Who};
 use mission::map::Round as Order;
 use mission::words::{Alarm, Alert, Bark, Bracket};
+use mission_rule::CalmPace;
 use survarium::v026g::loadouts::{BotEquipment, BotRole, BotTier, RusherKits, bot_profile};
 use survarium::v026g::match_msgs::{PlayerInput, WireTime};
 
-use super::alert::{Does, Errand, Event, Ground, Job, Kind, Known, Noise, Shot, Sign, SignKind, Task, Time, Where};
+use super::alert::{Does, Errand, Event, Ground, Job, Kind, Known, LastKnown, Noise, Quarry, Shot, Sign, SignKind, Task, Time, Where};
 use super::geom::yaw_to;
 use super::kin::wrap;
 use super::objective::{Mode, TeamMode};
@@ -28,6 +31,8 @@ mod guided;
 const PLAYER: Place = 0;
 /// He looks at the player, 20 m away.
 const GUARD: Place = 1;
+/// How the games have a calm man go.
+const WALKS: Option<CalmPace> = Some(CalmPace::Walk);
 /// Nine metres from the guard, he looks at the wall.
 const MATE: Place = 2;
 /// He looks away from all of them, on the other side of the wall.
@@ -264,6 +269,10 @@ impl Match {
         (self.bots.alert_of(FAR, now).expect("a group on watch"), self.bots.was_alarmed(FAR).expect("a group on watch"))
     }
 
+    fn threatened(&self) -> std::collections::BTreeSet<Place> {
+        self.bots.threatened(&self.bots.view(&Clock::running(self.clock, 600.0, 900.0)))
+    }
+
     fn level(&self, man: Place) -> Alert {
         self.bots.bots[man].as_ref().and_then(|bot| bot.features.alert.level()).expect("a man on watch")
     }
@@ -314,6 +323,33 @@ fn a_man_stopped_inside_his_two_seconds_calls_nothing_and_his_mate_calls_for_him
     game.until(game.clock + 15_000);
     let saw: Vec<Place> = game.bots.take_done().iter().filter(|did| did.what == Bark::SawYou).map(|did| did.by).collect();
     assert!(!saw.is_empty() && saw.iter().all(|&by| by == MATE), "{saw:?}");
+}
+
+/// What a talk of the story goes by: a body that a foe sees, before he has fired a shot.
+#[test]
+fn a_man_whom_a_foe_sees_is_threatened() {
+    let mut game = Match::with_player_at(IN_SIGHT);
+    assert!(game.threatened().is_empty());
+    while game.level(GUARD) != Alert::Fighting {
+        game.step(GUARD);
+        assert!(game.clock < 8_000, "he does not see the player");
+    }
+    assert_eq!(game.threatened(), [PLAYER].into());
+}
+
+/// Out of everybody's sight: a shot that falls near him threatens him, and one that falls far off does not.
+#[test]
+fn a_man_near_whom_a_shot_falls_is_threatened() {
+    for (near_bang_m, threatened) in [(60.0, true), (0.5, false)] {
+        let mut setup = Setup::with_player_at(HIDDEN);
+        setup.tuning.alert.hears.near_bang_m = Metres::of(near_bang_m);
+        let mut game = setup.begins();
+        game.until(2_000);
+        assert!(game.threatened().is_empty());
+        game.player_fires(240.0);
+        game.until(game.clock + 100);
+        assert_eq!(game.threatened().contains(&PLAYER), threatened, "a shot's near is {near_bang_m} m");
+    }
 }
 
 /// From the guard's first glance at the player to his shout, and nothing of his two seconds or of the mate whom he tells.
@@ -502,7 +538,7 @@ fn a_friend_goes_calmly_while_everybody_stands_and_nobody_fights() {
         game.stands_at(man, at([78.0, 1.0]));
         game.bots.give_duty(man, Some(Duty::Post(Post { at: at([78.0, 1.0]), looks: vec![at([79.0, 1.0])] })));
     }
-    let calm = |game: &Match| game.bots.calm_to_tell().contains(&(MATE, true));
+    let calm = |game: &Match| game.bots.calm_to_tell().contains(&(MATE, WALKS));
     game.until(1_000);
     assert!(!calm(&game), "they have only just stopped");
     game.until(5_000);
@@ -512,16 +548,16 @@ fn a_friend_goes_calmly_while_everybody_stands_and_nobody_fights() {
     game.until(game.clock + 2_000);
     let [man, talker] = [MATE, PLAYER].map(|place| game.game.bodies[place].feet);
     assert!(wrap(yaw_to(man, talker) - game.game.bodies[MATE].yaw).abs() < 0.2);
-    game.bots.tell_calm(MATE, game.game.tick, true);
+    game.bots.tell_calm(MATE, game.game.tick, WALKS);
     game.player_fires(240.0);
     game.until(game.clock + 500);
-    assert!(game.bots.calm_to_tell().contains(&(MATE, false)), "a player beside him has fired");
+    assert!(game.bots.calm_to_tell().contains(&(MATE, None)), "a player beside him has fired");
 }
 
 /// His group is on guard as he comes in, before any man of it has thought, and not before that.
 #[test]
 fn nobody_goes_calmly_in_a_group_with_a_man_posted_on_guard() {
-    for (starts_wary, go) in [(false, vec![(GUARD, true), (MATE, true), (FAR, true)]), (true, vec![])] {
+    for (starts_wary, go) in [(false, vec![(GUARD, WALKS), (MATE, WALKS), (FAR, WALKS)]), (true, vec![])] {
         let mut game = Match::with_player_at(HIDDEN);
         game.bots.set_kind(FAR, Kind { starts_wary, ..Kind::ANY_MAN });
         assert_eq!(game.bots.calm_to_tell().len(), 3);
@@ -988,7 +1024,17 @@ fn a_group_that_holds_a_ground_goes_to_no_trouble_off_it() {
             went_off |= [GUARD, MATE].iter().any(|&man| !yard().has(game.game.bodies[man].feet));
         }
         assert_eq!(went_off, !stays);
-        assert_eq!(yard().has(game.game.bodies[FAR].feet), stays, "{:?}", game.game.bodies[FAR].feet);
+        let is_in = |game: &Match| yard().has(game.game.bodies[FAR].feet);
+        // The third man's way is long, round the end of the wall: he is given the time of it, and has to be there still a while later.
+        if stays {
+            let began = game.clock;
+            while !is_in(&game) {
+                game.until(game.clock + 100);
+                assert!(game.clock < began + 20_000, "he is at {:?}", game.game.bodies[FAR].feet);
+            }
+            game.until(game.clock + 5_000);
+        }
+        assert_eq!(is_in(&game), stays, "{:?}", game.game.bodies[FAR].feet);
     }
 }
 
@@ -1056,6 +1102,66 @@ fn the_story_s_word_to_a_man_stands_above_the_plan_of_his_group() {
     plans(&mut game, Does::Holds(yard().into()));
     game.bots.has_an_order(GUARD, true);
     game.bots.is_told_to(GUARD, Some(Does::Attacks(bank().into())));
+    game.until_the_guard_is_on(&bank());
+}
+
+/// To go at the player, told that he was there, or told nothing; `otherwise` is attacked until then.
+fn goes_at_the_player(told: Option<[f32; 2]>, otherwise: Option<Ground>) -> Does {
+    let told = told.map(|place| LastKnown::at(at(place), 0));
+    Does::GoesAt(Quarry { of: Who::Humans, foes: vec![PLAYER], told, otherwise: otherwise.map(Arc::new) })
+}
+
+/// Where he is said to have been: far from where anybody stands.
+const SAID: [f32; 2] = [10.0, 36.0];
+
+fn orders(game: &mut Match, man: Place, does: Does) {
+    game.bots.has_an_order(man, true);
+    game.bots.is_told_to(man, Some(does));
+}
+
+/// The player is elsewhere, and moves on unseen: the guard goes where the story said, and never after him.
+#[test]
+fn a_man_goes_to_where_they_were_and_not_to_where_they_are() {
+    let mut game = Match::with_player_at(HIDDEN);
+    orders(&mut game, GUARD, goes_at_the_player(Some(SAID), None));
+    game.until_the_guard_is_on(&Ground::round(at(SAID), 9.0));
+    let moved = [55.0, 5.0];
+    game.stands_at(PLAYER, at(moved));
+    for _ in 0..600 {
+        game.until(game.clock + 100);
+        let feet = game.game.bodies[GUARD].feet;
+        assert!(feet.distance_xz(at(moved)) > 20.0, "he is at {feet:?} at {} ms", game.clock);
+    }
+}
+
+/// The man behind the wall hears no shout of the guard. What the guard has seen and told moves him all the same, for he goes by what
+/// his group knows; one whom the order does not name moves nobody.
+#[test]
+fn what_his_group_has_seen_of_them_moves_a_man_who_goes_at_them() {
+    for (foe, comes) in [(PLAYER, true), (SECOND, false)] {
+        let mut game = Match::with_player_at(IN_SIGHT);
+        let Does::GoesAt(quarry) = goes_at_the_player(Some([60.0, 36.0]), None) else { unreachable!() };
+        orders(&mut game, FAR, Does::GoesAt(Quarry { foes: vec![foe], ..quarry }));
+        let mut nearest_m = f32::MAX;
+        for _ in 0..600 {
+            game.until(game.clock + 100);
+            nearest_m = nearest_m.min(game.game.bodies[FAR].feet.distance_xz(at(IN_SIGHT)));
+        }
+        assert_eq!(nearest_m < 12.0, comes, "{nearest_m} m");
+    }
+}
+
+#[test]
+fn who_is_told_nothing_stays_until_he_is_or_attacks_the_area() {
+    let mut game = Match::with_player_at(HIDDEN);
+    orders(&mut game, GUARD, goes_at_the_player(None, None));
+    let [guard_m, _] = game.goes_m([GUARD, MATE], 10_000);
+    assert!(guard_m < 1.5, "{guard_m} m");
+    orders(&mut game, GUARD, goes_at_the_player(Some(SAID), None));
+    game.until_the_guard_is_on(&Ground::round(at(SAID), 9.0));
+
+    let mut game = Match::with_player_at(HIDDEN);
+    orders(&mut game, GUARD, goes_at_the_player(None, Some(bank())));
     game.until_the_guard_is_on(&bank());
 }
 
@@ -1165,7 +1271,7 @@ fn a_man_on_the_way_to_his_post_is_not_held_by_how_far_he_leaves_it() {
 #[test]
 fn nobody_fires_whom_the_games_still_show_calm() {
     let mut game = Match::with_player_at(IN_SIGHT);
-    game.bots.tell_calm(GUARD, 0, true);
+    game.bots.tell_calm(GUARD, 0, WALKS);
     while game.level(GUARD) != Alert::Fighting {
         game.step(GUARD);
         assert!(game.clock < 8_000, "he does not see the player");
@@ -1174,7 +1280,7 @@ fn nobody_fires_whom_the_games_still_show_calm() {
     while game.clock < told + 1_500 {
         assert_eq!(game.step(GUARD) & key::FIRE, 0, "at {} ms", game.clock);
     }
-    game.bots.tell_calm(GUARD, game.clock + 500, false);
+    game.bots.tell_calm(GUARD, game.clock + 500, None);
     while game.step(GUARD) & key::FIRE == 0 {
         assert!(game.clock < told + 4_000, "he does not fire");
     }
@@ -1187,12 +1293,12 @@ fn a_calm_man_goes_calmly_but_not_with_a_pistol() {
     for (man, item) in [(GUARD, "ak_74m"), (MATE, "tt_33"), (FAR, "ak_74m")] {
         game.holds(man, item);
     }
-    assert_eq!(game.bots.calm_to_tell(), [(GUARD, true), (FAR, true)]);
-    game.bots.tell_calm(GUARD, 400, true);
-    game.bots.tell_calm(FAR, 400, true);
+    assert_eq!(game.bots.calm_to_tell(), [(GUARD, WALKS), (FAR, WALKS)]);
+    game.bots.tell_calm(GUARD, 400, WALKS);
+    game.bots.tell_calm(FAR, 400, WALKS);
     assert_eq!(game.bots.calm_to_tell(), []);
     game.holds(FAR, "tt_33");
-    assert_eq!(game.bots.calm_to_tell(), [(FAR, false)]);
+    assert_eq!(game.bots.calm_to_tell(), [(FAR, None)]);
 }
 
 /// He falls 9 m behind the guard's back, to a gun that nobody hears. For his group he is at his post until the guard turns and finds him:

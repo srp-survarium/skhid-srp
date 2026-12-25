@@ -15,6 +15,7 @@
 //! | 19 | 1 to 31 motions of 8 bytes: what the man does under it (0 stands, 1 walks, 2 crouches) and 4 if it is held and 8 if his left hand is free of his weapon; the slot of its clip, the one that is held; the slot of the way in (255: none) and its ms (2, little-endian), for one that is played once 255 and the clip's own ms; the same of the way out | as often as the table is long, each full but the last |
 //! | 20 | one shot of 6 bytes and more: the lens at its beginning and at its end (1 each, degrees); what it looks at (3: 0 and the row of the point, little-endian, or 1, how high above a man's feet and 0); where the camera is, 0 and the rows of 1 to 8 points of its way (2 each, little-endian) or 1 and its place by a man: ahead, to his right (1 each, signed) and up (1), in steps of 5 cm like the height | once a shot, up to 31 |
 //! | 21 | how many rows of the points the players share from the row that the rule names, one a player (1 to 20) | once, if the match says where its players begin |
+//! | 24 | 1 to 32 rows of scenery of 3 bytes: the row of the point (2, little-endian), what it looks like (1), with 0x80 if it starts in its second state | once, after all the others, if there are any |
 //!
 //! Whoever walks the block hands over at the first tag and goes on after the run; the others are
 //! no one else's to know. The same tables have one run.
@@ -24,9 +25,10 @@ use core::num::NonZeroU8;
 
 use match_place::PLACES;
 
-use crate::command::{CharacterRow, Life, PointRow, SOUNDS, SoundRow, TRAPS, TrapRow};
+use crate::command::{CharacterRow, Life, PointRow, SCENERY, SOUNDS, SceneryRow, SoundRow, TRAPS, TrapRow};
 use crate::motions::{ClipSlots, MOTIONS, Motion, MotionRow};
 use crate::places::Places;
+use crate::scenery::{Scenery, SceneryKind};
 use crate::shots::{SHOTS, Shot, ShotRow};
 use crate::sides::{Side, Sides};
 use crate::sounds::{Sound, SoundKind};
@@ -43,12 +45,16 @@ const SOUNDS_THERE: u8 = 18;
 const MENS_MOTIONS: u8 = 19;
 const A_SHOT: u8 = 20;
 const PLAYERS_ROWS: u8 = 21;
+const THE_SCENERY: u8 = 24;
 
 /// The first entry: the layout and the bodies.
 const HEAD: usize = 1 + Places::BYTES;
 const POINT_BYTES: usize = 7;
 const TRAP_BYTES: usize = 3;
 const SOUND_BYTES: usize = 3;
+const SCENERY_BYTES: usize = 3;
+/// Beside the number of what a row looks like.
+const STARTS_SECOND: u8 = 0x80;
 
 /// The rows of a full entry of a long table: the most whose bytes its length byte can tell.
 const fn an_entry(row_bytes: usize) -> usize {
@@ -222,6 +228,22 @@ impl Sound {
     }
 }
 
+impl Scenery {
+    fn encode(self) -> [u8; SCENERY_BYTES] {
+        let [low, high] = self.point.get().to_le_bytes();
+        let starts = if self.starts_second { STARTS_SECOND } else { 0 };
+        [low, high, self.kind.number() | starts]
+    }
+
+    fn decode([low, high, what]: [u8; SCENERY_BYTES]) -> Option<Scenery> {
+        Some(Scenery {
+            point: PointRow::new(u16::from_le_bytes([low, high]))?,
+            kind: SceneryKind::of(what & !STARTS_SECOND)?,
+            starts_second: what & STARTS_SECOND != 0,
+        })
+    }
+}
+
 /// The bodies of a match, its points and characters, one of each at least, its mission's traps and
 /// sounds, each at one of the points, the motions of its men and the shots of its scenes.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -234,6 +256,7 @@ pub struct Tables {
     sounds: Rows<Sound, { SOUNDS as usize }>,
     motions: Rows<Motion, { MOTIONS as usize }>,
     shots: Rows<Shot, { SHOTS as usize }>,
+    scenery: Rows<Scenery, { SCENERY as usize }>,
     player_rows: Option<NonZeroU8>,
 }
 
@@ -248,6 +271,7 @@ impl Tables {
             sounds: Rows::none(),
             motions: Rows::none(),
             shots: Rows::none(),
+            scenery: Rows::none(),
             player_rows: None,
         }
     }
@@ -305,6 +329,17 @@ impl Tables {
         Some(self)
     }
 
+    /// These tables with the mission's scenery. None if there are more rows than [`SCENERY`], or one at a point that
+    /// is not there.
+    pub fn with_scenery(mut self, scenery: &[Scenery]) -> Option<Tables> {
+        self.scenery = Rows::none();
+        for &row in scenery {
+            self.point(row.point)?;
+            self.scenery.add(row)?;
+        }
+        Some(self)
+    }
+
     /// The same rows in a match with these bodies.
     pub fn of_bodies(self, bodies: Places) -> Tables {
         Tables { bodies, ..self }
@@ -350,6 +385,12 @@ impl Tables {
     pub fn sound(&self, sound: SoundRow) -> Option<(Point, SoundKind)> {
         let Sound { point, kind } = *self.sounds.all().get(usize::from(sound.get()))?;
         Some((self.point(point)?, kind))
+    }
+
+    /// Where `row` of the scenery is, and what it is; none if the mission has fewer.
+    pub fn scenery(&self, row: SceneryRow) -> Option<(Point, Scenery)> {
+        let scenery = *self.scenery.all().get(usize::from(row.get()))?;
+        Some((self.point(scenery.point)?, scenery))
     }
 
     /// None if the mission has fewer.
@@ -407,6 +448,11 @@ impl Tables {
         if let Some(rows) = self.player_rows {
             out(&[PLAYERS_ROWS, 1, rows.get()]);
         }
+        let scenery = self.scenery.all();
+        if !scenery.is_empty() {
+            out(&[THE_SCENERY, (scenery.len() * SCENERY_BYTES) as u8]);
+            scenery.iter().for_each(|row| out(&row.encode()));
+        }
     }
 
     /// The tables whose run `block` begins with, and what follows it; none if it begins with none.
@@ -420,6 +466,7 @@ impl Tables {
             |sound| tables.sounds.add(sound),
             |motion| tables.motions.add(motion),
             |shot| tables.shots.add(shot),
+            |row| tables.scenery.add(row),
         )?;
         Some((Tables { layout, bodies, player_rows, ..tables }, rest))
     }
@@ -427,7 +474,7 @@ impl Tables {
     /// What follows the run that `block` begins with, for whoever has no room for the tables; none
     /// where [`read`](Self::read) finds none.
     pub fn skip(block: &[u8]) -> Option<&[u8]> {
-        walk(block, |_| Some(()), |_| Some(()), |_| Some(()), |_| Some(()), |_| Some(()), |_| Some(())).map(|(.., rest)| rest)
+        walk(block, |_| Some(()), |_| Some(()), |_| Some(()), |_| Some(()), |_| Some(()), |_| Some(()), |_| Some(())).map(|(.., rest)| rest)
     }
 }
 
@@ -442,6 +489,7 @@ fn walk(
     mut sound: impl FnMut(Sound) -> Option<()>,
     mut motion: impl FnMut(Motion) -> Option<()>,
     mut shot: impl FnMut(Shot) -> Option<()>,
+    mut scenery: impl FnMut(Scenery) -> Option<()>,
 ) -> Option<(Layout, Places, Option<NonZeroU8>, &[u8])> {
     let (head, rest) = entry(block, TAG)?;
     let (&layout, bodies) = head.split_first()?;
@@ -499,6 +547,16 @@ fn walk(
         };
         player_rows = Some(players_rows(rows, count)?);
         rest = after;
+    }
+    if let Some((bytes, after)) = entry(rest, THE_SCENERY) {
+        for &bytes in rows::<SCENERY_BYTES>(bytes, SCENERY)? {
+            let one = Scenery::decode(bytes)?;
+            (usize::from(one.point.get()) < count).then_some(())?;
+            scenery(one)?;
+        }
+        rest = after;
+    } else if rest.first() == Some(&THE_SCENERY) {
+        return None;
     }
     Some((layout, bodies, player_rows, rest))
 }
@@ -725,7 +783,7 @@ mod tests {
         let bell = Sound { point: PointRow::new(36).unwrap(), kind: SoundKind::Bell };
         let tables = tables.with_sounds(&[bell]).unwrap().with_motions(&motions()).unwrap();
         let run = run(&tables);
-        assert_eq!(run[..8], [14, 4, 11, 0b10, 0b10, 0b1000, 15, 252]);
+        assert_eq!(run[..8], [14, 4, 16, 0b10, 0b10, 0b1000, 15, 252]);
         let after_the_full_entry = [
             [15, 7].as_slice(),
             &[50, 0, 0xFF, 0xFF, 0x98, 0x3A, 0xC0],

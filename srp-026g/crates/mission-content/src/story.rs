@@ -6,7 +6,7 @@ pub(crate) mod tests;
 use std::collections::BTreeMap;
 
 use mission::story::{
-    Chapter, Deed, Event, Fires, Goal, Happening, Led, Objective, Order, Rule, Stage, Step, Tally, Track, Trail,
+    Chapter, Deed, Event, Fires, Goal, Happening, Led, Objective, Order, Rule, Stage, Step, Tally, Timing, Track, Trail,
 };
 use mission::{Company, Name, Seconds, Speaker, Spot, Text, Who};
 
@@ -14,18 +14,19 @@ use crate::condition::Written;
 use crate::definitions::Definitions;
 use crate::files::{Layer, Part};
 use crate::forms::{EventKind, OrderKind, StepKind, WaveTiming};
-use crate::read::{Given, Lines};
+use crate::read::{Given, Lines, Read};
 use crate::reader::Reader;
 use crate::{Fault, Unfit};
 
 pub(crate) fn objectives(definitions: &mut Definitions) -> BTreeMap<Name, Objective> {
     definitions.told("objectives", "objective", |reader, line| {
         let block = line.block();
-        let mut text = None;
+        let (mut text, mut text_at) = (None, Vec::new());
         for written in block.all("text") {
-            // A text for one drawn place alone: nothing draws a thing's place yet.
-            reader.not_yet_values(written, &["at"]);
-            text = Some(written.one("t"));
+            match written.at_most_one("at") {
+                Some(point) => text_at.push((point, written.one("t"))),
+                None => text = Some(written.one("t")),
+            }
         }
         // The two stand together: a task with one alone is refused before.
         let of = line.at_most_one::<i64>("count").zip(line.at_most_one::<String>("counts"));
@@ -39,6 +40,7 @@ pub(crate) fn objectives(definitions: &mut Definitions) -> BTreeMap<Name, Object
             goal: block.once("goal").one("t"),
             short: block.at_most_once("short").map(|short| short.one("t")),
             text,
+            text_at,
             is_optional: line.flag("optional"),
             is_ticked_at_win: line.has("at-win"),
             count,
@@ -122,17 +124,19 @@ fn rule(reader: &mut Reader, line: Given) -> Option<Rule> {
     Some(Rule {
         line: line.node.line,
         on: on?,
-        prompt: prompt(line.event()),
+        prompt: of_use(line.event(), "prompt"),
+        needs: of_use(line.event(), "needs"),
+        motion: of_use(line.event(), "motion"),
         only_if: only_if.map(|written| reader.condition(&written)),
         fires: fires(line),
         steps,
     })
 }
 
-/// Only a use has one.
-fn prompt(event: Given) -> Option<Text> {
+/// What only a use says.
+fn of_use<T: Read>(event: Given, slot: &str) -> Option<T> {
     match EventKind::of(event.word()) {
-        Some(EventKind::Use) => event.at_most_one("prompt"),
+        Some(EventKind::Use) => event.at_most_one(slot),
         _ => None,
     }
 }
@@ -159,7 +163,6 @@ pub(crate) fn event(reader: &mut Reader, line: Given) -> Option<Event> {
             Event::Happening(Happening::Enter(line.one("enter")))
         }
         EventKind::Use => {
-            reader.not_yet_values(line, &["motion", "needs"]);
             let spot = reader.one(line, "use");
             if let Spot::Crate(_) = spot {
                 let form = Unfit::NotYet("on use=<crate>".to_owned());
@@ -314,8 +317,9 @@ fn step(reader: &mut Reader, line: Given) -> Option<Step> {
         StepKind::Wave => Step::Deed(wave(reader, line)?),
         // Read with the "if" before them, in [`steps`].
         StepKind::If | StepKind::Else => return None,
-        StepKind::Do
-        | StepKind::Marker
+        StepKind::Do => Step::Sequence(steps(reader, line.block())),
+        StepKind::Wait => Step::Wait(line.one("s")),
+        StepKind::Marker
         | StepKind::Unmark
         | StepKind::Reveal
         | StepKind::Sound
@@ -339,7 +343,6 @@ fn step(reader: &mut Reader, line: Given) -> Option<Step> {
         | StepKind::Music
         | StepKind::MusicOff
         | StepKind::Face
-        | StepKind::Wait
         | StepKind::Until
         | StepKind::Go
         | StepKind::Ask
@@ -360,10 +363,10 @@ const ENTRY_WAIT: f64 = 20.0;
 const WAIT_AT_MOST: f64 = 30.0;
 
 fn wave(reader: &mut Reader, line: Given) -> Option<Deed> {
-    if line.at_most_one::<WaveTiming>("timing") != Some(WaveTiming::Now) {
-        let form = Unfit::NotYet("wave timing=paced".to_owned());
-        reader.fault(Fault::new(line.node.line, form));
-    }
+    let timing = match line.at_most_one::<WaveTiming>("timing") {
+        Some(WaveTiming::Now) => Timing::Now,
+        Some(WaveTiming::Paced) | None => Timing::Paced,
+    };
     reader.not_yet_values(line, &["times", "every"]);
     let order = match line.block().at_most_once("order") {
         Some(own) => Some(order(reader, own)?),
@@ -381,6 +384,7 @@ fn wave(reader: &mut Reader, line: Given) -> Option<Deed> {
         wait_at_most: line
             .at_most_one("wait-at-most")
             .unwrap_or(Seconds(WAIT_AT_MOST)),
+        timing,
         order,
         count: line.one("count"),
         per_player: line.at_most_one("per-player"),
@@ -468,14 +472,18 @@ fn carry(reader: &mut Reader, order: Given) -> Order {
     }
 }
 
-/// None: it names no area.
+/// None: it names neither an area nor somebody.
 fn attack(reader: &mut Reader, order: Given) -> Option<Order> {
-    reader.not_yet_values(order, &["target"]);
     let area = order.at_most_one("area");
-    if area.is_none() && !order.has("target") {
-        reader.fault(Fault::new(order.node.line, Unfit::AttackOfNothing));
+    match reader.at_most_one(order, "target") {
+        Some(target) => Some(Order::AttackThem { target, area }),
+        None => {
+            if area.is_none() {
+                reader.fault(Fault::new(order.node.line, Unfit::AttackOfNothing));
+            }
+            area.map(Order::Attack)
+        }
     }
-    Some(Order::Attack(area?))
 }
 
 /// The words about those whom he takes with him say nothing when he takes nobody.
