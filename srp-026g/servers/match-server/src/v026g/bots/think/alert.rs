@@ -63,7 +63,7 @@ pub(crate) struct BotState {
     /// A man of another side who is no foe of his and whom he sees, at his last think: he turns to him.
     pub(crate) stranger: Option<Place>,
     /// The last stranger whom he has told to keep away.
-    warned: Option<Place>,
+    told_off: Option<Place>,
     pub(crate) gestures: Gestures,
     /// The last hit that he has made something of, by its time.
     felt: Option<u32>,
@@ -397,7 +397,7 @@ impl Feature for BotState {
             record: _,
             talks_with,
             stranger,
-            warned,
+            told_off,
             gestures,
             felt: _,
             sent,
@@ -427,7 +427,7 @@ impl Feature for BotState {
         (*knows, *sent, *post, *out, *bell, *help, *radio, *road, *does, *talks_with) = (None, None, None, None, None, None, None, None, None, None);
         (*job, *wrecks) = (None, None);
         (*arrived, *mark, *turns_to_it) = (false, None, false);
-        (*stranger, *warned) = (None, None);
+        (*stranger, *told_off) = (None, None);
         mates_sent.clear();
     }
 }
@@ -593,9 +593,9 @@ impl BotState {
         self.stranger = stranger.map(|(him, _)| him);
         if let Some((him, away_m)) = stranger
             && away_m <= KEEP_AWAY_M
-            && self.warned != Some(him)
+            && self.told_off != Some(him)
         {
-            self.warned = Some(him);
+            self.told_off = Some(him);
             self.says(by, Bark::Stranger, None);
         }
     }

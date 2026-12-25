@@ -712,7 +712,7 @@ mod tests {
         let points = [("barn", 1.0), ("mill", 2.0), ("well", 3.0)].map(|(at, x)| (name(at), point(x, None)));
         let steps = vec![plays("cable_cut", "well"), plays("cable_cut", "barn"), plays("cable_cut", "well")];
         let mission = with_steps(with_bells(on(points), &["mill"]), steps);
-        let tables = tables_of(&drawn(mission.clone())).expect("tables");
+        let tables = tables(mission.clone()).expect("tables");
         let row = |row: u8| {
             let (point, kind) = tables.sound(SoundRow::new(row).expect("a row"))?;
             Some((point.position()[0], kind))
@@ -729,7 +729,7 @@ mod tests {
         let points = [("barn", 1.0), ("well", 3.0)].map(|(at, x)| (name(at), point(x, None)));
         let steps = ["well", "barn", "well"].map(|at| Step::Deed(Deed::Blast(name(at))));
         let mission = with_steps(on(points), steps.to_vec());
-        let tables = tables_of(&drawn(mission.clone())).expect("tables");
+        let tables = tables(mission.clone()).expect("tables");
         let at = |row: u8| Some(tables.blast(BlastRow::new(row).expect("a row"))?.position()[0]);
         assert_eq!([0, 1, 2].map(at), [Some(1.0), Some(3.0), None]);
         let row_of = |at: &str| blast_of_step(&mission, &name(at));
@@ -739,7 +739,7 @@ mod tests {
     #[test]
     fn a_sound_that_no_game_plays_is_refused() {
         let mission = with_steps(on([(name("barn"), point(1.0, None))]), vec![plays("crow", "barn")]);
-        assert_eq!(tables_of(&drawn(mission)), Err(Unfit::Sound(name("crow"))));
+        assert_eq!(tables(mission), Err(Unfit::Sound(name("crow"))));
     }
 
     #[test]

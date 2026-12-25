@@ -25,7 +25,7 @@ impl Carry {
     /// Where its next stretch ends: at the first point of his way, or at the place that he is bound for.
     pub(super) fn goes_on_to(&self) -> Option<Vec3> {
         match &self.task {
-            Task::Take { way, at } => Some(way.first().copied().unwrap_or(*at)),
+            Task::Take { way, at } => Some(way.points().first().copied().unwrap_or(*at)),
             Task::Bring { to } => Some(*to),
             Task::Stays => None,
         }

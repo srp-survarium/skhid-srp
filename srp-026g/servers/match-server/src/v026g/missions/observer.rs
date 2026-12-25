@@ -451,8 +451,8 @@ impl World for Look<'_> {
             Happening::Sprung(_) => false,
             // What a target has left the story keeps itself, and the dead it counts by the reading.
             Happening::Damaged(_) | Happening::Mended(_) | Happening::Destroyed(_) | Happening::Killed(_) => false,
-            // The story knows what has been found, and asks nobody.
-            Happening::Found(_) => false,
+            // The story knows what has been found, thrown and pulled, and asks nobody.
+            Happening::Found(_) | Happening::Thrown(_) | Happening::Pulled { .. } => false,
         }
     }
 }

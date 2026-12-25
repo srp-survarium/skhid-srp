@@ -11,7 +11,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::net::IpAddr;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
-use mission::bodies::{Dressed, NoBody};
+use mission::bodies::{Dressed, NoBody, Wardrobe};
 use mission::{Draw, Drawn, ForMatch, Humans, Language, Mission, Span};
 use mission_rule::Side;
 use srp_validate::Team;

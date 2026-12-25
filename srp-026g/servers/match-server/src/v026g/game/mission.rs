@@ -153,7 +153,7 @@ impl Standing {
 
     /// As a restart puts it back, taken at the story's time `at`. Every field is named: a new one has to be decided here.
     fn as_kept(&self, mission: &Mission, at: StoryTime) -> Standing {
-        let Standing { bodies, orders, stands_at, holders, guards, roll_calls, reliefs, calm, quarries } = self;
+        let Standing { bodies, orders, stands_at, holders, guards, roll_calls, reliefs, calm, quarries, ambushes } = self;
         Standing {
             bodies: bodies.as_kept(),
             orders: orders.clone(),
@@ -164,6 +164,7 @@ impl Standing {
             reliefs: reliefs.clone(),
             calm: calm.clone(),
             quarries: quarries.as_kept(),
+            ambushes: ambushes.as_kept(),
         }
     }
 }
@@ -273,6 +274,10 @@ impl People {
     /// Of the match `formed`, which plays this mission.
     pub(super) fn of(mission: Arc<Drawn>, men: MenInPlaces, numbers: BotNumbers, formed: &Formed, settings: &Settings) -> People {
         let standing = Standing::begin(&mission, formed.match_id);
+        let tables = match &formed.beyond {
+            Beyond::Mission { tables, .. } => Some(Arc::clone(tables)),
+            Beyond::Plain | Beyond::Range(_) => None,
+        };
         for (man, why) in standing.bodies.out() {
             log::info!("Match {:#x}: the mission's man {man} is not in yet: {why}", formed.match_id);
         }
@@ -283,7 +288,7 @@ impl People {
             lying_things: LyingThings::of(&mission),
             traps_then: None,
             thing: CarriedThing::of(&mission),
-            shown: ShownTargets::of(&mission),
+            shown: ShownTargets::of(&mission, tables),
             in_steps: InSteps::of(&mission),
             standing,
             lending: Lending::among(mission.cast.men().len()),

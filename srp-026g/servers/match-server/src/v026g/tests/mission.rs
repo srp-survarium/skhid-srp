@@ -2536,7 +2536,7 @@ fn a_player_who_kills_a_needed_friend_twice_is_out_and_cannot_come_back() {
     let villagers = mission.cast.groups.get_mut(&name("villagers")).expect("villagers");
     for person in &mut villagers.people {
         let People::Character(character) = person else { panic!("{person:?}") };
-        character.starts = Some(Start { at: name("meeting"), has_body: true });
+        character.starts = Some(Start { at: name("meeting"), has_body: true, gun: None });
         character.needed = Some(DeadEnd::Stage(name("crossing")));
     }
     let friends = ["baker", "weaver"].map(|friend| 2 + u8::try_from(mission.cast.man(&name(friend))).expect("a place"));

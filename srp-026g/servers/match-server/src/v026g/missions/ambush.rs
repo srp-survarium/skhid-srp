@@ -40,6 +40,12 @@ pub(crate) struct Ambushes {
 }
 
 impl Ambushes {
+    /// As a restart puts it back: what is sprung stays so, and the health with which the lying were first seen is
+    /// forgotten.
+    pub(crate) fn as_kept(&self) -> Ambushes {
+        Ambushes { health: BTreeMap::new(), ..self.clone() }
+    }
+
     pub(crate) fn is_sprung(&self, name: &Name) -> bool {
         self.sprung.contains_key(name)
     }

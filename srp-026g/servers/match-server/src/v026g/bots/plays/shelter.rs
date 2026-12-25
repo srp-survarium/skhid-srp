@@ -127,7 +127,7 @@ fn goes_on_to(cx: &Ctx) -> Vec<Vec3> {
     match Duty::now(cx) {
         Some(Duty::Carry(carry)) => carry.goes_on_to().into_iter().collect(),
         Some(Duty::Lead(lead)) => lead.goes_on_to(cx.me.feet, REACHED_M),
-        Some(Duty::Post(_) | Duty::Round(_) | Duty::Follow(_)) | None => Vec::new(),
+        Some(Duty::Post(_) | Duty::Round(_) | Duty::Follow(_) | Duty::LieInWait(_)) | None => Vec::new(),
     }
 }
 
