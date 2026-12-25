@@ -489,12 +489,17 @@ fn one_man_goes_after_a_group_that_does_not_answer() {
             game.kills(MATE, STANDS[MATE], Shot::Quiet);
         }
         game.bots.hears_no_answer(GUARD, PLACES.map(at).into(), game.clock);
-        let [mate_m, guard_m] = game.goes_m([MATE, GUARD], 9_000);
-        assert_eq!(mate_m > 6.0, matches!(mate, Mate::Lives | Mate::DiesOnTheRoad), "{mate:?} went {mate_m} m");
         if mate == Mate::IsDead {
+            let sent = game.clock;
+            while game.known(MATE) == Some(Known::Present) {
+                game.step(GUARD);
+                assert!(game.clock < sent + 9_000, "nobody misses him");
+            }
             assert_eq!(game.known(MATE), Some(Known::Missed), "he does not set out");
             continue;
         }
+        let [mate_m, guard_m] = game.goes_m([MATE, GUARD], 9_000);
+        assert_eq!(mate_m > 6.0, mate != Mate::NeverLeavesHisPost, "{mate:?} went {mate_m} m");
         assert!(guard_m < 1.5, "{mate:?}: the guard stays, and went {guard_m} m");
         if mate == Mate::DiesOnTheRoad {
             game.game.kill(MATE, PLAYER, standin::Kill::Enemy, game.game.tick);
@@ -1086,20 +1091,23 @@ fn a_dead_man_of_another_group_of_the_side_is_a_body_like_any_other() {
     }
 }
 
-/// A mission's dial goes by the fights of the players with its men: kills of men who saw nobody leave it where it was.
+/// A mission's dial goes by the fights of the players with its men: kills of men who saw nobody leave it where it was. A man who comes in
+/// later is there when it is looked at.
 #[test]
 fn a_missions_dial_counts_the_men_killed_in_a_fight_alone() {
     for (in_a_fight, moves) in [(false, false), (true, true)] {
         let mut tuning = Tuning::bench();
-        tuning.skill.min_events = 3;
+        tuning.skill.min_events = 2;
         let look_ms = tuning.skill.every_s * 1000;
-        let mut run = Setup { mode: Mode::Mission, tuning, ..Setup::with_player_at(HIDDEN) }.begins();
-        for man in [GUARD, MATE, FAR] {
+        let mut run = Setup { mode: Mode::Mission, tuning, late: Some(FAR), ..Setup::with_player_at(HIDDEN) }.begins();
+        for man in [GUARD, MATE] {
             if in_a_fight {
                 run.makes_out(man, HIDDEN);
             }
             run.kills(man, STANDS[man], Shot::Quiet);
         }
+        run.until(look_ms - 2_000);
+        run.enters(FAR, STANDS[FAR]);
         run.until(look_ms + 1_000);
         let sides = &run.bots.sides;
         let moved = sides.crew_of(sides.slot_of(group())).dial.moved();
