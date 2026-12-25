@@ -1,5 +1,6 @@
 package survarium.mission
 {
+   import flash.geom.Point;
    import flash.utils.getTimer;
 
    // The match server's lines of a mission (docs/notes/mission_panel.md):
@@ -30,6 +31,10 @@ package survarium.mission
                return tellGoal(fields,text,panel);
             case "H":
                return tellHint(fields,text,panel);
+            case "I":
+               return tellPins(fields,text,panel);
+            case "O":
+               return tellCircles(fields,panel);
             case "K":
                return tellTask(fields,text,panel);
             case "D":
@@ -61,6 +66,7 @@ package survarium.mission
             case "Q":
             case "A":
             case "B":
+            case "Z":
                return tellInTalk(fields,text,panel.talk);
             default:
                return false;
@@ -87,6 +93,62 @@ package survarium.mission
          {
             panel.stopClock();
          }
+         return true;
+      }
+
+      // I <pin> <pin>...|<label>|<label>...: the pins beside the goal's, all of them; I -| for none
+      private static function tellPins(fields:Array, text:String, panel:MissionPanel) : Boolean
+      {
+         var places:Array = fields.slice(1);
+         if(places.length == 1 && places[0] == "-")
+         {
+            panel.setSidePins([]);
+            return true;
+         }
+         var labels:Array = text.split("|");
+         if(places.length == 0 || places.length > MissionPanel.MOST_SIDE_PINS || labels.length != places.length)
+         {
+            return false;
+         }
+         var marks:Array = [];
+         for(var i:int = 0; i < places.length; i++)
+         {
+            var at:MissionPin = pin(places[i]);
+            // A thing's pin has no name.
+            if(at == null || at == MissionPin.NONE)
+            {
+               return false;
+            }
+            marks.push(new MissionSidePin(at,labels[i]));
+         }
+         panel.setSidePins(marks);
+         return true;
+      }
+
+      // O <x>,<z>,<radius> ... in centimetres, or O -
+      private static function tellCircles(fields:Array, panel:MissionPanel) : Boolean
+      {
+         var places:Array = fields.slice(1);
+         if(places.length == 1 && places[0] == "-")
+         {
+            panel.setCircles([]);
+            return true;
+         }
+         if(places.length == 0 || places.length > MissionPanel.MOST_SIDE_PINS)
+         {
+            return false;
+         }
+         var circles:Array = [];
+         for each(var place:String in places)
+         {
+            var numbers:Array = place.split(",").map(centimetres);
+            if(numbers.length != 3 || numbers.some(isNotNumber) || numbers[2] <= 0)
+            {
+               return false;
+            }
+            circles.push(new MissionCircle(numbers[0] / 100,numbers[1] / 100,numbers[2] / 100));
+         }
+         panel.setCircles(circles);
          return true;
       }
 
@@ -339,6 +401,8 @@ package survarium.mission
                return tellAnswer(fields,text,talk);
             case "B":
                return tellBrief(fields,text,talk);
+            case "Z":
+               return tellLens(fields,talk);
             default:
                return false;
          }
@@ -385,6 +449,18 @@ package survarium.mission
          }
          var count:Number = MissionBriefRow.isCounted(word) ? whole(text) : NaN;
          talk.brief(number,rows,isNaN(count) ? new MissionBriefRow(word,text) : MissionBriefRow.counted(word,count));
+         return true;
+      }
+
+      // Z <x>,<z> in centimetres: the place that the brief's small map shows
+      private static function tellLens(fields:Array, talk:MissionTalk) : Boolean
+      {
+         var place:Array = fields.length == 2 ? fields[1].split(",").map(centimetres) : [];
+         if(place.length != 2 || place.some(isNotNumber))
+         {
+            return false;
+         }
+         talk.lens = new Point(place[0] / 100,place[1] / 100);
          return true;
       }
 

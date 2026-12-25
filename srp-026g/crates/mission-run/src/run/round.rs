@@ -5,13 +5,13 @@ use std::time::Duration;
 use mission::condition::{Condition, Reading};
 use mission::story::{Deed, Event, Fires, Happening, Objective, Order, Step};
 use mission::words::{OnOff, TaskVerb};
-use mission::{DeadEnd, Drawn, Name, Played, Seconds, Spot, Who};
+use mission::{DeadEnd, Drawn, Name, Played, Seconds, Spot, Text, Who};
 
 use super::conditions::{Asked, World};
 use super::live::{self, Clock, Layer, LiveRule, RuleAt};
 use super::remarks::Said;
 use super::sequences::{Pace, Sequence};
-use super::{Cause, End, Loss, Note, Noted, State, Task};
+use super::{Cause, End, Loss, Marked, Note, Noted, State, Task};
 
 /// More changes of the stage than this in one round are a mistake of the mission: stages that lead to each other for ever.
 const MOST_CHANGES: usize = 8;
@@ -426,6 +426,9 @@ impl<'a> Playing<'a> {
             Step::Cancel(clock) => {
                 self.state.clocks.remove(clock);
             }
+            Step::Mark { at, label } => self.mark(at, label),
+            Step::Unmark(spot) => self.state.marks.retain(|mark| mark.at != *spot),
+            Step::Reveal { thing, how, within } => self.reveal(thing, *how, *within),
             Step::Objective { objective, verb, why } => {
                 let is_ticked = self.tick(objective, *verb, at);
                 if let Some(why) = why
@@ -476,6 +479,15 @@ impl<'a> Playing<'a> {
             Step::Wait(_) => {}
         }
         None
+    }
+
+    /// A place has one pin: marked again, it keeps its turn and takes the new label.
+    fn mark(&mut self, at: &Spot, label: &Text) {
+        let label = label.clone();
+        match self.state.marks.iter_mut().find(|mark| mark.at == *at) {
+            Some(mark) => mark.label = label,
+            None => self.state.marks.push(Marked { at: at.clone(), label }),
+        }
     }
 
     /// The fact becomes this, or the bound of its range that is nearest to it.

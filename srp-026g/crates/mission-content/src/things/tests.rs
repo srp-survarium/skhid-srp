@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use mission::things::{Carried, Find, Found};
 use mission::words::ShownHow;
-use mission::{Company, Name, Seconds, Text, Who};
+use mission::{Company, Metres, Name, Seconds, Text, Who};
 
 use crate::files::tests::{compiled, files};
 
@@ -97,6 +97,7 @@ fn a_carried_thing_has_its_places_and_those_who_may_carry_it() {
         model: None,
         title: None,
         shown: None,
+        within: None,
         task: None,
         seconds: Seconds(3.0),
         carriers: vec![Who::Humans],
@@ -110,7 +111,8 @@ fn a_carried_thing_has_its_places_and_those_who_may_carry_it() {
         at: vec![name("bridge"), name("tree_1")],
         model: Some(name("pack")),
         title: Some(Text::read("A sack").unwrap()),
-        shown: Some(ShownHow::Exact),
+        shown: Some(ShownHow::Area),
+        within: Some(Metres(20.0)),
         task: Some(name("find")),
         seconds: Seconds(2.0),
         carriers: vec![
@@ -120,8 +122,8 @@ fn a_carried_thing_has_its_places_and_those_who_may_carry_it() {
         deliver: Some(name("tree_1")),
         strike: true,
     };
-    let line = "thing sack carried at=\"bridge tree_1\" model=pack title=\"A sack\" shown=exact task=find seconds=2 \
-                carriers=\"baker villagers\" deliver=tree_1 strike=#true";
+    let line = "thing sack carried at=\"bridge tree_1\" model=pack title=\"A sack\" shown=area within=20 task=find \
+                seconds=2 carriers=\"baker villagers\" deliver=tree_1 strike=#true";
     assert_eq!(carried(line), Ok(whole));
 }
 
@@ -129,9 +131,7 @@ fn a_carried_thing_has_its_places_and_those_who_may_carry_it() {
 fn what_no_carried_thing_has_yet_is_told() {
     let line = "thing sack carried at=\"bridge\" carriers=\"humans\"";
     for (value, form) in [
-        ("within=20", "thing within="),
-        ("shown=area", "thing shown=<not exact>"),
-        ("shown=hidden", "thing shown=<not exact>"),
+        ("copies=2", "thing copies="),
     ] {
         let told = format!("first/things.kdl:2: '{form}' cannot be compiled yet: nothing plays it");
         assert_eq!(carried(&format!("{line} {value}")), Err(vec![told]));

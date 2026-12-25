@@ -4,7 +4,7 @@ use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
 
-use crate::{Mission, Name, Seconds, Text, Who};
+use crate::{Metres, Mission, Name, Seconds, Text, Who};
 use crate::map::{Map, Position};
 use crate::names::{Asks, NameKind, all};
 use crate::words::ShownHow;
@@ -163,7 +163,7 @@ impl Mission {
 
 /// A thing that is carried in both hands, with the gun put away. It lies where its carrier falls, and anybody who may carry it
 /// can take it up there.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Carried {
     /// The points it can lie at when a match begins. In a drawn mission it is one.
     pub at: Vec<Name>,
@@ -173,6 +173,8 @@ pub struct Carried {
     pub title: Option<Text>,
     /// None: nothing shows where it is.
     pub shown: Option<ShownHow>,
+    /// The width of the circle on the maps, if it is shown as an area.
+    pub within: Option<Metres>,
     /// It is shown only while this task is open.
     pub task: Option<Name>,
     /// How long it takes to take it up, and to put it down for good.
@@ -192,6 +194,7 @@ impl Asks for Carried {
             model,
             title,
             shown: _,
+            within: _,
             task,
             seconds: _,
             carriers,

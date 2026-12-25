@@ -12,7 +12,9 @@ use super::super::run::{Does, Use};
 use super::super::watch::Offer;
 use super::{Around, Moment, Teller};
 
+mod circles;
 mod notes;
+mod pins;
 mod tasks;
 mod thing;
 
