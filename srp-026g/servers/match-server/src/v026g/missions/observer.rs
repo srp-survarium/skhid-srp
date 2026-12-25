@@ -12,12 +12,12 @@ use mission::{Mission, Name};
 
 use super::bodies::Presence;
 use super::crowd::{Crowd, Somebody};
-use super::in_play::Scene;
+use mission_run::in_play::Scene;
 use super::men_in_places::MenInPlaces;
-use super::run::World;
-use super::tell::{Around, Does};
-use super::watch::{Eye, Lying, Player, Press, Sight, is_at};
-use super::word::Friend;
+use mission_run::run::World;
+use mission_run::tell::{Around, Does};
+use mission_run::watch::{Eye, Lying, Player, Press, Sight, is_at};
+use mission_run::word::Friend;
 use crate::v026g::bots::Did;
 
 #[cfg(test)]
