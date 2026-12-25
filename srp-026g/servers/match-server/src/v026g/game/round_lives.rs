@@ -44,7 +44,7 @@ mod tests {
     use srp_validate::world::freeze::FreezeTag;
     use survarium::v026g::match_msgs::snapshot::{Rules, SrpState, Timelimit};
 
-    use super::super::{MatchEnd, Observed, RetireOrder, Settings};
+    use super::super::{MatchEnd, Moment, Observed, RetireOrder, Settings};
     use super::*;
     use crate::v026g::tests::{Bench, MAP_BATTERIES};
 
@@ -105,7 +105,8 @@ mod tests {
         game.state = Some(world(3));
         game.roster_change(None, 1, true, 200_000, now);
         game.state = Some(world(5));
-        let result = game.build_result(MatchEnd::ModeRule, 320_000, &[true, true]);
+        let at = Moment { clock: 320_000, present: vec![true, true], events: game.events.len() };
+        let result = game.build_result(MatchEnd::ModeRule, &at);
         assert_eq!(result.players.iter().map(|player| player.round_starts).collect::<Vec<_>>(), [5, 2]);
     }
 }

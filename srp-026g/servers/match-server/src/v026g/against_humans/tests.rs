@@ -21,6 +21,8 @@ fn places() -> Vec<Place> {
             bot: false,
             driven,
             bot_identity: None,
+            language: None,
+            called: Default::default(),
         })
         .collect()
 }

@@ -100,7 +100,7 @@ fn rests_calmly(ctx: &Context<'_>) -> Option<LeftHand> {
     if !ticked.is_at_rest() || !mission_rule::calm(thread, ticked.place()) {
         return None;
     }
-    let motion = motion_in_time(thread, ticked.place(), ticked.time());
+    let motion = motion_in_time(thread, ticked.place(), ticked.time()).filter(|motion| motion.during == ticked.doing().during());
     match (ticked.plays(lists, motion.map(|motion| motion.clip)), motion) {
         (Plays::Motion(_), Some(motion)) => Some(motion.left),
         (Plays::Motion(_) | Plays::Calm(_), _) => Some(LeftHand::OnTheWeapon),

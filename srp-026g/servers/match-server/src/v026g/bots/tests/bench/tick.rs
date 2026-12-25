@@ -212,7 +212,7 @@ fn human_traps(m: &mut MatchBench, _: &mut Tick) {
             if known {
                 bots.bench_team_knows_trap(Scope::whole(laid.side), laid.place, laid.at, laid.tick);
             } else {
-                bots.bench_placer_knows_trap(laid.place, laid.at, laid.tick);
+                bots.man_knows_trap(laid.place, laid.at, laid.tick);
             }
         }
     }
