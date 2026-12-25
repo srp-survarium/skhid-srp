@@ -35,7 +35,7 @@ CACHES = (0x210, 0x5290, 0xB3B0, 0x11440, 0x144A0, 0x17500, 0x1C570, 0x215F0, 0x
 PLAYERS_ALL = mission.PLACES * mission.KITS
 KEPT = struct.pack("<2I", 7, 9)          # a cache with an answer in it
 STATIC = 1
-DOOR_OPEN, DOOR_SHUT = 1 << 4, 0         # the command's data for door 0
+DOOR_OPEN, DOOR_SHUT = 0, 1 << 4         # the command's data for door 0: its row, then the word
 WALKERS, BULLETS = (2, 4), (8, 16)       # group and mask of a level's two bodies
 BATTERY = (0xA18, 0x418)
 
@@ -149,7 +149,7 @@ class Game(mission.Game):
     def step(self, said=None):
         """One tick, in which the server's command about the door may end; then what the patch did."""
         if said is not None:
-            values = mission.command(0x06, said, 1)
+            values = mission.command(0x06, said, 2)
             for value in values:
                 self.time += mission.TICK_MS
                 self.lanes({0: [(self.time, value)]})
