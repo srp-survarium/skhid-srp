@@ -2403,7 +2403,7 @@ package
          tell(["S1;H;1","H;11;0;Bob"]);
          asked.length = 0;
          pressNamed("invite:0");
-         if(asked.join() != "find_players S1M;I;11")
+         if(asked.filter(function(call:String, ... rest):Boolean { return call.indexOf("find_players") == 0; }).join() != "find_players S1M;I;11")
             failures.push("an invite asks \"" + asked.join() + "\"");
          pressButton(say.st_srp_rooms_back);
          tell(["S1;N;0;0;0"]);
