@@ -51,6 +51,12 @@ pub struct MapParts {
     bodies: BoundedVec<Body, MOST>,
 }
 
+impl Default for MapParts {
+    fn default() -> MapParts {
+        MapParts::new()
+    }
+}
+
 impl MapParts {
     pub const fn new() -> MapParts {
         MapParts { bodies: BoundedVec::new() }
