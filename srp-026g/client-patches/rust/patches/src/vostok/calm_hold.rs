@@ -69,6 +69,7 @@ pub struct Hands<'t> {
     weapon: raw::Weapon,
     records: Records<'t>,
     time: GameTime,
+    place: Option<Place>,
 }
 
 impl<'t> Hands<'t> {
@@ -86,13 +87,19 @@ impl<'t> Hands<'t> {
             if read(weapon.hands_object_vtable()) != raw::image::FINGER_CORRECTION_VTABLE {
                 return None;
             }
-            Some(Hands { weapon, records: Records::of(ctx.thread(), weapon), time: GameTime(read(player.time())) })
+            let (records, time, place) = (Records::of(ctx.thread(), weapon), GameTime(read(player.time())), Place::new(read(player.place())));
+            Some(Hands { weapon, records, time, place })
         }
     }
 
     /// Whether this is a whole tick of the world, not a frame drawn between two of them.
     pub fn at_a_whole_tick(&self) -> bool {
         self.time.tick().start() == self.time
+    }
+
+    /// Whose hands they are, and his time.
+    pub fn holder(&self) -> Option<(Place, GameTime)> {
+        self.place.map(|place| (place, self.time))
     }
 
     pub fn weapon(&self) -> WeaponId {
@@ -156,6 +163,26 @@ impl<'t> Hands<'t> {
             }
             if sets_off(read(fingers.target()), Goes::fingers) {
                 raw::engine_fingers_set_target(LEFT, now, Some(fingers), long, to.fingers());
+            }
+        }
+    }
+
+    /// Whether the right one is, or is on its way, where his clip has it.
+    pub fn right_is_free(&self) -> bool {
+        // SAFETY: the live weapon's own record of its right hand.
+        unsafe { read(self.weapon.hand_ik().at(RIGHT as usize).target()) == Goes::Free.target() }
+    }
+
+    /// The right one and its fingers let go of the weapon, or take it again: nothing else of ours lets it go.
+    pub fn right_goes(&self, to: Goes) {
+        let from = if to == Goes::Free { Goes::Aiming } else { Goes::Free };
+        // SAFETY: as in `left_goes_from`.
+        unsafe {
+            let (hand, fingers) = (self.weapon.hand_ik(), self.weapon.hand_fingers());
+            let at = read(hand.at(RIGHT as usize).target());
+            if at == from.target() || to == Goes::Free && at != to.target() {
+                raw::engine_hand_set_target(RIGHT, Some(hand), self.time.0, 0, to.target());
+                raw::engine_fingers_set_target(RIGHT, self.time.0, Some(fingers), 0, to.fingers());
             }
         }
     }
@@ -286,14 +313,15 @@ pub struct Word<'t> {
 }
 
 impl<'t> Word<'t> {
-    /// At `calm_hold.hand_word`; none for the right hand.
+    /// At `calm_hold.hand_word`, of either hand.
     pub fn of_the_hand(ctx: &'t Context<'_>) -> Option<Word<'t>> {
         use raw::site::calm_hold_hand_word as site;
         // SAFETY: the event's own frame: its solver is one inside a live weapon.
         unsafe {
             let frame = site::frame(ctx)?;
-            let hand = frame.hand_ik().filter(|_| read(frame.hand()) == LEFT)?;
-            Some(Word::on(ctx, hand.weapon(), LEFT, read(hand.target()), Goes::target))
+            let (hands, hand) = (frame.hand_ik()?, read(frame.hand()));
+            let target = (hand <= RIGHT).then(|| hands.at(hand as usize))?.target();
+            Some(Word::on(ctx, hands.weapon(), hand, read(target), Goes::target))
         }
     }
 

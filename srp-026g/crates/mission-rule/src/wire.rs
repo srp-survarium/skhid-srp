@@ -15,6 +15,8 @@
 //! | 3 | the thing that is carried: what the server commanded of it last (1), the number of its point or its place (2, little-endian) | 0 nothing yet and zero for the rest, 1 nowhere, 2 at a point, 3 in the hands of a place; and 4 the command's turn, 8 it has left those hands or 16 it has been in them |
 //! | 1 + 2 | how often the run has begun anew, and the row of the table of points at which the players begin (little-endian) | |
 //! | 4 | which rows of the mission's scenery are turned from how they began (little-endian) | one bit a row, the first row's the lowest |
+//! | 20 x 5 | each place: what it was told last of the work of its hands (1), since when (4) | as a body's motion |
+//! | 3 | whose gun is put away | one bit a place, as the traps |
 //!
 //! Which layout a match's worlds have is said by its options ([`Tables::layout`](crate::Tables::layout)): a
 //! recording outlives the build that made it, and its worlds cannot be split without the size of the state.
@@ -42,7 +44,7 @@ pub struct Layout(u8);
 
 impl Layout {
     /// What this build writes.
-    pub const NOW: Layout = Layout(16);
+    pub const NOW: Layout = Layout(26);
 
     /// None for a number that this build does not know.
     pub(crate) fn of(number: u8) -> Option<Layout> {
@@ -77,6 +79,8 @@ const HOLDS: usize = 1 + 4 + VIEW + 4;
 /// The restarts and the players' row.
 const RESTARTS: usize = 1 + 2;
 const SCENERY_TURNED: usize = size_of::<u32>();
+/// What was told of a motion, and since when.
+const TOLD: usize = 1 + 4;
 const _: () = assert!(SCENERY_TURNED * 8 == SCENERY as usize);
 
 /// The head's number of a fight that is over with no verdict yet; a verdict is its own number.
@@ -102,7 +106,7 @@ const ENDS: u8 = 0x80;
 impl State {
     /// The bytes of a state as this build writes it, [`Layout::NOW`].
     pub const BYTES: usize = HEAD + PLACES as usize * (BODY + LANE) + LAID + HEARD + SQUAD + LEFT_WITH + DEATHS + HOLDS + Thing::BYTES + RESTARTS
-        + SCENERY_TURNED;
+        + SCENERY_TURNED + PLACES as usize * TOLD + Places::BYTES;
 
     pub fn encode(&self) -> [u8; Self::BYTES] {
         let mut out = [0; Self::BYTES];
@@ -116,7 +120,9 @@ impl State {
         let (deaths, rest) = rest.split_at_mut(DEATHS);
         let (holds, rest) = rest.split_at_mut(HOLDS);
         let (thing, rest) = rest.split_at_mut(Thing::BYTES);
-        let (restarts, turned) = rest.split_at_mut(RESTARTS);
+        let (restarts, rest) = rest.split_at_mut(RESTARTS);
+        let (turned, rest) = rest.split_at_mut(SCENERY_TURNED);
+        let (jobs, stowed) = rest.split_at_mut(PLACES as usize * TOLD);
         head.copy_from_slice(&[encode_outcome(self.outcome)]);
         for (out, body) in bodies.chunks_exact_mut(BODY).zip(&self.bodies) {
             out.copy_from_slice(&encode_body(body));
@@ -147,6 +153,12 @@ impl State {
         let [low, high] = self.players_from.get().to_le_bytes();
         restarts.copy_from_slice(&[self.restarts, low, high]);
         turned.copy_from_slice(&self.turned.to_le_bytes());
+        for (out, job) in jobs.chunks_exact_mut(TOLD).zip(&self.jobs) {
+            out.copy_from_slice(&encode_told(*job));
+        }
+        for (place, _) in self.stowed.iter().enumerate().filter(|&(_, &stowed)| stowed) {
+            stowed[place / 8] |= 1 << (place % 8);
+        }
         out
     }
 
@@ -165,7 +177,9 @@ impl State {
         let (deaths, rest) = rest.split_at(DEATHS);
         let (holds, rest) = rest.split_at(HOLDS);
         let (thing, rest) = rest.split_at(Thing::BYTES);
-        let (restarts, turned) = rest.split_at(RESTARTS);
+        let (restarts, rest) = rest.split_at(RESTARTS);
+        let (turned, rest) = rest.split_at(SCENERY_TURNED);
+        let (jobs, stowed) = rest.split_at(PLACES as usize * TOLD);
         let mut state = State::EMPTY;
         state.outcome = decode_outcome(*head.first()?)?;
         state.squad = decode_squad(squad)?;
@@ -203,6 +217,16 @@ impl State {
         state.restarts = nth;
         state.players_from = PointRow::new(u16::from_le_bytes([low, high]))?;
         state.turned = u32::from_le_bytes(turned.try_into().ok()?);
+        for (job, bytes) in state.jobs.iter_mut().zip(jobs.chunks_exact(TOLD)) {
+            *job = decode_told(bytes.try_into().ok()?)?;
+        }
+        for (place, is_stowed) in state.stowed.iter_mut().enumerate() {
+            *is_stowed = stowed[place / 8] >> (place % 8) & 1 == 1;
+        }
+        // no bit for a place that the match has not
+        if stowed[Places::BYTES - 1] >> (PLACES % 8) != 0 {
+            return None;
+        }
         Some(state)
     }
 }
@@ -246,20 +270,38 @@ fn encode_body(body: &Option<Body>) -> [u8; BODY] {
     let set = marks.iter().filter(|(is_so, _)| *is_so).map(|(_, mark)| mark);
     out[0] = stage + set.sum::<u8>();
     out[1..3].copy_from_slice(&body.life.bits().to_le_bytes());
-    if let Some(told) = body.told {
+    out[3..].copy_from_slice(&encode_told(body.told));
+    out
+}
+
+fn encode_told(told: Option<Told>) -> [u8; TOLD] {
+    let mut out = [0; TOLD];
+    if let Some(told) = told {
         let (ends, since) = match told {
             Told::Plays { since, .. } => (0, since),
             Told::Ends { since, .. } => (ENDS, since),
         };
-        out[3] = MotionRow::number(Some(told.motion())) | ends;
-        out[4..].copy_from_slice(&since.to_le_bytes());
+        out[0] = MotionRow::number(Some(told.motion())) | ends;
+        out[1..].copy_from_slice(&since.to_le_bytes());
     }
     out
 }
 
+/// None for bytes that nothing told and no motion write.
+fn decode_told([told, a, b, c, d]: [u8; TOLD]) -> Option<Option<Told>> {
+    let since = u32::from_le_bytes([a, b, c, d]);
+    match told {
+        0 => (since == 0).then_some(None),
+        told => {
+            let motion = MotionRow::of_number(told & !ENDS)?;
+            Some(Some(if told & ENDS == 0 { Told::Plays { motion, since } } else { Told::Ends { motion, since } }))
+        }
+    }
+}
+
 /// None for bytes that no body and no empty place writes.
 fn decode_body(bytes: &[u8]) -> Option<Option<Body>> {
-    let &[what, low, high, told, a, b, c, d] = bytes else {
+    let &[what, low, high, ref told @ ..] = bytes else {
         return None;
     };
     if what == NO_BODY {
@@ -271,15 +313,7 @@ fn decode_body(bytes: &[u8]) -> Option<Option<Body>> {
         BEGUN => Stage::Begun,
         _ => return None,
     };
-    let since = u32::from_le_bytes([a, b, c, d]);
-    let told = match told {
-        0 if since == 0 => None,
-        0 => return None,
-        told => {
-            let motion = MotionRow::of_number(told & !ENDS)?;
-            Some(if told & ENDS == 0 { Told::Plays { motion, since } } else { Told::Ends { motion, since } })
-        }
-    };
+    let told = decode_told(told.try_into().ok()?)?;
     let calm = match (what & CALM != 0, what & JOGS != 0) {
         (false, false) => None,
         (true, false) => Some(CalmPace::Walk),

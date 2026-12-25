@@ -94,6 +94,24 @@ pub fn motion(thread: &Thread, place: Place, time: GameTime) -> Option<Playing> 
     })
 }
 
+/// What the man at `place` plays of the work of his hands at `time`.
+pub fn job(thread: &Thread, place: Place, time: GameTime) -> Option<Playing> {
+    MISSION.with(thread, |mission| {
+        let Mission { tables, rule } = mission.as_ref()?;
+        rule.job(tables, place, time.0)
+    })
+}
+
+/// Since when the man at `place` is at what he plays, if it has a way still to take him over.
+pub fn began(thread: &Thread, place: Place) -> Option<u32> {
+    MISSION.with(thread, |mission| mission.as_ref()?.rule.began(place))
+}
+
+/// Whether the man at `place` has his gun put away.
+pub fn stowed(thread: &Thread, place: Place) -> bool {
+    MISSION.with(thread, |mission| mission.as_ref().is_some_and(|mission| mission.rule.stowed(place)))
+}
+
 /// Whether `place` is one whose lives the server gives out.
 pub fn is_body(thread: &Thread, place: Place) -> bool {
     MISSION.with(thread, |mission| mission.as_ref().is_some_and(|mission| mission.tables.bodies().contains(place)))
