@@ -1322,10 +1322,11 @@ fn a_waves_men_come_in_one_after_the_other_at_one_entry() {
 
 /// So many raiders of the wave of this number.
 fn sends(wave: u16, count: i64) -> Step {
-    let Step::Deed(Deed::Wave { group, from, after, entry_wait, order, per_player, .. }) = the_wave(&[name("bridge")]) else {
+    let Step::Deed(Deed::Wave { group, from, after, entry_wait, wait_at_most, order, per_player, .. }) = the_wave(&[name("bridge")])
+    else {
         unreachable!("a wave");
     };
-    Step::Deed(Deed::Wave { wave, group, from, after, entry_wait, order, count, per_player })
+    Step::Deed(Deed::Wave { wave, group, from, after, entry_wait, wait_at_most, order, count, per_player })
 }
 
 /// Of the match's 19 bodies 18 belong to men whom the story never brings, the last to the man of the first wave. The man of the second

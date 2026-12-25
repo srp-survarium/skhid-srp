@@ -925,7 +925,7 @@ mod tests {
         let mut play = Play::begin();
         let from = vec![name("log"), name("bridge")];
         let entry_wait = 20_000;
-        play.bodies.send(0, &Wave { from, entry_wait }, StoryTime(play.now));
+        play.bodies.send(0, &Wave { from, entry_wait, body_wait: 30_000 }, StoryTime(play.now));
         play.bodies.waves_come(StoryTime(play.now));
         assert_eq!(play.round(), [at(0, "log")]);
     }
