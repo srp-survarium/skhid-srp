@@ -1436,7 +1436,10 @@ fn a_group_that_goes_at_somebody_is_told_once_where_they_are() {
     assert!((first.x - x).hypot(first.z - z) < 1.0, "{first:?}");
     show(&mut bench, 0, Some(far));
     bench.run(3_000);
-    assert_eq!(told(&bench), Some(first));
+    assert_eq!(told(&bench), Some(first), "he has moved");
+    show(&mut bench, 0, None);
+    bench.run(3_000);
+    assert_eq!(told(&bench), Some(first), "he is dead");
     bench.assert_no_faults();
 }
 
