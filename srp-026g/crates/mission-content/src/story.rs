@@ -394,7 +394,8 @@ fn step(reader: &mut Reader, line: Given) -> Option<Step> {
             at: line.one("at"),
         }),
         StepKind::Music => Step::Deed(Deed::Music {
-            track: line.one("t"),
+            // The game names its tracks as a mission names its things, as with its sounds.
+            track: Name::new(&line.one::<String>("t")).expect("a track of the game is named by a word"),
             fade: line.at_most_one("fade"),
         }),
         StepKind::MusicOff => Step::Deed(Deed::MusicOff {
