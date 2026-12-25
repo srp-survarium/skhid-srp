@@ -186,6 +186,8 @@ pub struct Named {
     pub model: Option<Name>,
     /// The task whose thing it is.
     pub task: Option<Name>,
+    /// None: nothing shows where it is.
+    pub shown: Option<ShownHow>,
 }
 
 impl Find {
@@ -224,7 +226,7 @@ impl Asks for Find {
 
 impl Asks for Named {
     fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
-        let Named { title, model, task } = self;
+        let Named { title, model, task, shown: _ } = self;
         title.asks(each);
         all(NameKind::Prop, model, each);
         all(NameKind::Objective, task, each);

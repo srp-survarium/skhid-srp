@@ -17,6 +17,8 @@ asked for (0xE5B60) is there when the case says so, and what the renderer is giv
 5. A fire that is on is a flame and a looped crackle at its row's point, ended both when it is turned off. A smoke
    that is turned on is played again before its cloud thins, its two particle systems in turn. A lamp's row draws
    nothing here.
+6. Specks over a thing are asked for and played only for a camera that is near enough (15 m, or 5 m), stay until it is
+   a metre farther than that, and go when the row is turned, as the thing's taking does, or the scene is left.
 """
 import math
 import struct
@@ -40,7 +42,7 @@ CLEANUPS = {ADD_MODEL: 16, REMOVE_MODEL: 8, UPDATE_MODEL: 16, PLAY_PARTICLE: 28,
             EMIT_POINT: 8, SET_POSITION: 4, PLAY_VOICE: 12, FREE_VOICE: 0}
 MODEL_CLASS, MODELS = 15, "props/mission/"
 FLAME, SMOKE, CRACKLE = "fx/lights/bonfire", "fx/explosions/smoke_grenade", "scapes/lobby/fire"
-EFFECT_CLASSES = {FLAME: 61, SMOKE: 61, CRACKLE: 257}
+EFFECT_CLASSES = {FLAME: 61, SMOKE: 61, CRACKLE: 257, "fx/artifacts/wood_shain": 61}
 LOOPED = 1
 SOUND_SCENE_FIELD, SOUND_WORLD_FIELD, LOGIC_USER_FIELD = 0x94, 0x5350, 0xB0
 REFERENCES, PROXY_REFERENCES = 0xD0, 0x28
@@ -50,8 +52,12 @@ LANE = 5
 CLIENT_GAME, RENDERER_FIELD, SCENE_RENDERER_FIELD = 0x9C, 0x5360, 0x200064
 RESULTS, FUNCTION = squad.SCRATCH + 0x3000, squad.SCRATCH + 0x3400
 OURS, OURS_SIZE = 0x37000000, 0x300000     # the game, its renderers and the models
-PAPERS, PASS, KEY, STARTS_SECOND = 1, 2, 3, 0x80
+PAPERS, PASS, KEY, SPECKS_AFAR, SPECKS_NEAR, STARTS_SECOND = 1, 2, 3, 6, 7, 0x80
 LAMP, FIRE, SMOKES = 8, 9, 10
+SPECKS = "fx/artifacts/wood_shain"
+# camera.viewed, the instruction after the view's update in update_camera: EBX the camera's player
+VIEWED, VIEWED_END = 0x1F3650, 0x1F3656
+CAMERA_HANDLER, HANDLER_VIEW, TRANSFORM = 0xF470, 0x48, 0x40C
 # Each row's point and kind (mission_rule::tables). The last is there only once the server turns it.
 ROWS = ((0, PAPERS), (1, PASS), (1, KEY), (0, KEY | STARTS_SECOND))
 NAMES = ("papers", "pass", "key", "key")
@@ -89,6 +95,7 @@ class Eyes(view.Screen):
         self.effects, self.voices = {}, 0
         for address in CLEANUPS:
             self.emu.hook_add(UC_HOOK_CODE, self._present, begin=address, end=address)
+        self.specks = []
 
     def _query(self, emu, *_):
         request, sp = emu.reg_read(UC_X86_REG_EAX), emu.reg_read(UC_X86_REG_ESP)
@@ -119,14 +126,25 @@ class Eyes(view.Screen):
         self.leave(emu, CLEANUPS[address])
 
     def _particle(self, emu, address):
+        """The scene renderer's play and remove of a particle system: the specks are written down apart."""
         if address == PLAY_PARTICLE:
             name, number = self.effects[self.read_stack(3)]
             at = tuple(map(rule.near, struct.unpack("<3f", self.read(self.read_stack(4) + 48, 12))))
-            self.drawn.append(("play", name, number, at))
+            written = ("play", at) if name == SPECKS else ("play", name, number, at)
         else:
             name, number = self.effects[self.read(self.read_stack(3))]
-            self.drawn.append(("stop", name, number))
+            written = ("remove",) if name == SPECKS else ("stop", name, number)
+        (self.specks if name == SPECKS else self.drawn).append(written)
         self.leave(emu, CLEANUPS[address])
+
+    def looks_from(self, eye):
+        """update_camera has written a view with its eye here."""
+        player, handler = OURS + 0x200000, OURS + 0x220000
+        self.word(player + CAMERA_HANDLER, handler)
+        matrix = (1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, *eye, 1)
+        self.emu.mem_write(handler + HANDLER_VIEW, struct.pack("<16f", *matrix))
+        self.emu.mem_write(player + TRANSFORM, struct.pack("<16f", *matrix))
+        self.goes_past((VIEWED, VIEWED_END), {UC_X86_REG_EBX: player})
 
     def _present(self, emu, address, *_):
         if address in (EMIT_POINT, SET_POSITION, PLAY_VOICE, FREE_VOICE):
@@ -289,6 +307,39 @@ def burns_and_smokes(exe):
     print("ok: a world from before puts the fire back, and the scene that is left keeps none")
 
 
+def specks_over_a_thing(exe):
+    for kind, within in ((SPECKS_AFAR, 15), (SPECKS_NEAR, 5)):
+        mission = squad.MISSION[0], *rule.mission(2, 1)[1:], (24, struct.pack("<HB", 0, kind))
+        match = Match(exe, *mission)
+        game = match.game
+        x, y, z = place_of(0)[0]
+        over = ("play", (x, rule.near(y + 0.1), z))
+
+        def seen_from(metres):
+            game.looks_from((x + metres, y, z))
+            game.specks = []
+            game.frame()
+            return game.specks
+
+        assert game.frame() == [] and not game.asked, "no view yet, so nothing is near"
+        assert seen_from(within + 0.5) == [] and not game.asked, game.asked
+        assert seen_from(within - 0.5) == [] and game.asked == [SPECKS], game.asked
+        game.arrive()
+        assert seen_from(within - 0.5) == [over], game.specks
+        assert seen_from(within + 0.5) == [], "they linger"
+        assert seen_from(within + 1.5) == [("remove",)], game.specks
+        assert seen_from(within + 0.5) == [], "from outside they are not seen again"
+        assert seen_from(1) == [over], game.specks
+        match.turns(0, True)
+        assert seen_from(1) == [("remove",)], game.specks
+        match.turns(0, False)
+        assert seen_from(1) == [over], game.specks
+        game.specks = []
+        game.leaves()
+        assert game.specks == [("remove",)] and game.asked == [SPECKS], game.specks
+    print("ok: specks over a thing are seen from 15 m, or 5 m, linger a metre, and go as the row is turned")
+
+
 def other_matches(exe):
     for entries in (squad.MISSION, ()):
         match = Match(exe, *entries)
@@ -305,6 +356,7 @@ def main():
     exe = bytes(built)
     lies_and_is_taken(exe)
     burns_and_smokes(exe)
+    specks_over_a_thing(exe)
     other_matches(exe)
 
 

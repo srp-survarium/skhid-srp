@@ -118,19 +118,16 @@ fn key(reader: &mut Reader, line: Given) -> Option<Find> {
     Some(found(line, Found::Key(named(reader, line)?)))
 }
 
-/// What a document and a key have alike. Nothing shows where one lies: the text of its task holds the hint.
+/// What a document and a key have alike.
 fn named(reader: &mut Reader, line: Given) -> Option<Named> {
     let unbuilt = ["within", "carriers", "hands", "strike", "deliver", "copies", "together"];
     reader.not_yet_values(line, &unbuilt);
-    if let Some(ShownHow::Exact | ShownHow::Area) = line.at_most_one("shown") {
-        let form = Unfit::NotYet("a document or a key with shown=<not hidden>".to_owned());
-        reader.fault(Fault::new(line.node.line, form));
-    }
     let Some(title) = line.at_most_one("title") else {
         reader.fault(Fault::new(line.node.line, Unfit::NoTitle));
         return None;
     };
-    Some(Named { title, model: line.at_most_one("model"), task: line.at_most_one("task") })
+    let shown = line.at_most_one("shown");
+    Some(Named { title, model: line.at_most_one("model"), task: line.at_most_one("task"), shown })
 }
 
 fn found(line: Given, what: Found) -> Find {

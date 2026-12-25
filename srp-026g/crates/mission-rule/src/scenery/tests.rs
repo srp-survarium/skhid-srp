@@ -77,3 +77,12 @@ fn the_tables_come_back_from_their_bytes_and_a_row_at_no_point_is_refused() {
     *run.last_mut().unwrap() = 0x7F;
     assert_eq!(Tables::read(&run), None, "a look that is none");
 }
+
+#[test]
+fn only_specks_are_seen_from_near_and_from_farther_over_a_thing_whose_place_is_told() {
+    let reaches = SceneryKind::ALL.map(SceneryKind::seen_within);
+    assert_eq!(reaches, [None, None, None, None, None, Some(15.0), Some(5.0)]);
+    for kind in SceneryKind::ALL {
+        assert_eq!(SceneryKind::of(kind.number()), Some(kind), "the match's options carry every kind");
+    }
+}

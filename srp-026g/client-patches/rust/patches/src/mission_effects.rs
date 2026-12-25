@@ -85,7 +85,7 @@ impl Running {
 }
 
 /// A particle system stands at one place at a time, so each row has its own, of each effect and each play.
-const INSTANCES: usize = Effect::ALL.len() * ROWS * PLAYS;
+pub const INSTANCES: usize = Effect::ALL.len() * ROWS * PLAYS;
 
 fn instance(effect: Effect, row: usize, play: usize) -> usize {
     (effect as usize * ROWS + row) * PLAYS + play

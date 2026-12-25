@@ -2,8 +2,10 @@
 //! match's tables, patch 600's, say where each row is and what it looks like, the rule's state which of them are turned
 //! from how they began (`mission_rule::State::is_second`). Each frame the game compares what it shows with what the two
 //! say and puts in or takes out what differs: so a picture is the same in every game, right after a rollback and for a
-//! game that comes back, and a row is never shown twice. A row is a model of its own here, a fire or a smoke
-//! ([`crate::mission_effects`]), or a lamp of the map, which the breakable lamps' patch darkens ([`lamps_off`]).
+//! game that comes back, and a row is never shown twice. A row is a model of its own here, specks of light over a
+//! thing that is looked for (the artefact's idle particle, only for a camera near enough:
+//! `mission_rule::SceneryKind::seen_within`), a fire or a smoke ([`crate::mission_effects`]), or a lamp of the map,
+//! which the breakable lamps' patch darkens ([`lamps_off`]).
 #![forbid(unsafe_code)]
 
 use core::ffi::CStr;
@@ -14,9 +16,10 @@ use mission_rule::{SCENERY, SceneryKind, scenery_rows};
 use crate::mission_effects::{self, Effect, Wanted as WantedEffect};
 use crate::mission_rule::with_rule;
 use crate::vostok::artefact_hunt::ArtefactScene;
+use crate::vostok::camera;
 use crate::vostok::geometry::WorldPoint;
 use crate::vostok::log::{self, Piece::Text};
-use crate::vostok::resources::{self, Arrived, KeptModel, QueryResults, QueryTag, Serial};
+use crate::vostok::resources::{self, Arrived, KeptModel, KeptParticle, QueryResults, QueryTag, Serial};
 use crate::vostok::world::GameWorld;
 use crate::vostok::{Context, Flow, GameCell, Lock, NoExit, Thread, mission_scenery_on_loaded_entry};
 
@@ -25,21 +28,53 @@ const STATES: usize = 2;
 const ROWS: usize = SCENERY as usize;
 const KINDS: usize = SceneryKind::ALL.len();
 
-/// The model of a kind in each of its states; none where nothing is there to see.
-const fn models(kind: SceneryKind) -> [Option<&'static CStr>; STATES] {
+/// The specks: the idle particle of the artefact that lies to be taken.
+const SPECKS: &CStr = c"fx/artifacts/wood_shain";
+/// How far above the thing's foot the specks stand, metres.
+const SPECKS_ABOVE: f32 = 0.1;
+/// Specks that are seen stay until the camera is this much farther than it had to be to see them, metres, so that one
+/// who stands at the edge does not see them come and go.
+const LINGER: f32 = 1.0;
+
+/// What a row looks like in one of its states.
+#[derive(Clone, Copy)]
+enum Look {
+    Model(&'static CStr),
+    Specks,
+}
+
+impl Look {
+    const fn path(self) -> &'static CStr {
+        match self {
+            Look::Model(path) => path,
+            Look::Specks => SPECKS,
+        }
+    }
+}
+
+    }
+}
+
+/// The looks of a kind in each of its states; none where nothing is there to see.
+const fn looks(kind: SceneryKind) -> [Option<Look>; STATES] {
     match kind {
-        SceneryKind::Papers => [Some(c"props/mission/papers"), None],
-        SceneryKind::Pass => [Some(c"props/mission/pass"), None],
-        SceneryKind::Key => [Some(c"props/mission/key"), None],
+        SceneryKind::Papers => [Some(Look::Model(c"props/mission/papers")), None],
+        SceneryKind::Pass => [Some(Look::Model(c"props/mission/pass")), None],
+        SceneryKind::Key => [Some(Look::Model(c"props/mission/key")), None],
         // What fire hurts stands broken in its second state.
-        SceneryKind::Relay => [Some(c"props/mission/relay"), Some(c"props/mission/relay_wrecked")],
-        SceneryKind::Radio => [Some(c"props/mission/radio"), Some(c"props/mission/radio_wrecked")],
+        SceneryKind::Relay => {
+            [Some(Look::Model(c"props/mission/relay")), Some(Look::Model(c"props/mission/relay_wrecked"))]
+        }
+        SceneryKind::Radio => {
+            [Some(Look::Model(c"props/mission/radio")), Some(Look::Model(c"props/mission/radio_wrecked"))]
+        }
+        SceneryKind::SpecksAfar | SceneryKind::SpecksNear => [Some(Look::Specks), None],
         // The map's own lamp is there; a fire's logs are the map's too.
         SceneryKind::Lamp | SceneryKind::Fire | SceneryKind::Smoke => [None, None],
     }
 }
 
-/// A model instance stands at one place at a time, so each row has its own, of each kind that it has been in a match
+/// An instance stands at one place at a time, so each row has its own, of each kind that it has been in a match
 /// of this process and each of its states.
 const INSTANCES: usize = KINDS * ROWS * STATES;
 
@@ -53,7 +88,8 @@ fn instance(kind: SceneryKind, row: usize, second: bool) -> usize {
 enum Instance {
     Unasked,
     Asked,
-    Ready(KeptModel),
+    Model(KeptModel),
+    Particle(KeptParticle),
     /// Not in the game's data: the row shows nothing.
     Missing,
 }
@@ -69,18 +105,24 @@ static SHOWN: GameCell<InScene> = GameCell::new([None; ROWS]);
 #[derive(Clone, Copy)]
 struct Wanted {
     instance: usize,
-    path: &'static CStr,
+    look: Look,
     point: Point,
 }
 
-fn wanted(thread: &Thread) -> [Option<Wanted>; ROWS] {
+/// What the rule says is to be seen of each row by a camera at `eye`, knowing what of it is seen now.
+fn wanted(thread: &Thread, eye: Option<[f32; 3]>, shown: InScene) -> [Option<Wanted>; ROWS] {
     let mut wanted = [None; ROWS];
     with_rule(thread, |rule, tables| {
         for row in scenery_rows() {
             let at = usize::from(row.get());
             wanted[at] = tables.scenery(row).zip(rule.is_second(tables, row)).and_then(|((point, scenery), second)| {
-                let path = models(scenery.kind)[usize::from(second)]?;
-                Some(Wanted { instance: instance(scenery.kind, at, second), path, point })
+                let look = looks(scenery.kind)[usize::from(second)]?;
+                let instance = instance(scenery.kind, at, second);
+                let near = scenery.kind.seen_within().is_none_or(|within| {
+                    let within = if shown[at] == Some(instance) { within + LINGER } else { within };
+                    eye.is_some_and(|eye| is_within(eye, point.position(), within))
+                });
+                near.then_some(Wanted { instance, look, point })
             });
         }
     });
@@ -102,6 +144,8 @@ fn effects(thread: &Thread) -> [Option<WantedEffect>; ROWS] {
                     | SceneryKind::Key
                     | SceneryKind::Relay
                     | SceneryKind::Radio
+                    | SceneryKind::SpecksAfar
+                    | SceneryKind::SpecksNear
                     | SceneryKind::Lamp => return None,
                 };
                 Some(WantedEffect { effect, at: WorldPoint::parse(point.position())? })
@@ -125,19 +169,35 @@ pub fn lamps_off(thread: &Thread) -> [Option<WorldPoint>; ROWS] {
     off
 }
 
+fn is_within(eye: [f32; 3], point: [f32; 3], metres: f32) -> bool {
+    let square: f32 = eye.iter().zip(point).map(|(a, b)| (a - b) * (a - b)).sum();
+    square <= metres * metres
+}
+
+/// Where the camera of the last drawn frame stood; none before the first and after a match's scene is left.
+static EYE: GameCell<Option<[f32; 3]>> = GameCell::new(None);
+
+/// update_camera has written the view of this frame.
+pub fn on_viewed(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    if let Some(view) = camera::viewed(ctx) {
+        EYE.set(ctx.thread(), Some(view.eye));
+    }
+    Flow::Continue
+}
+
 /// Every frame after the simulation's move: the scene is made to show what the rule says.
 pub fn on_frame(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let ctx = &*ctx;
     let thread = ctx.thread();
     let Some(world) = GameWorld::at_after_move(ctx) else { return Flow::Continue };
     mission_effects::show(thread, &world, effects(thread));
-    let wanted = wanted(thread);
     let before = SHOWN.get(thread);
+    let wanted = wanted(thread, EYE.get(thread), before);
     if wanted.iter().all(Option::is_none) && before.iter().all(Option::is_none) {
         return Flow::Continue;
     }
     for wanted in wanted.iter().flatten() {
-        ask(thread, wanted.instance, wanted.path);
+        ask(thread, wanted.instance, wanted.look);
     }
     let Some(scene) = ArtefactScene::of(&world, thread) else { return Flow::Continue };
     let shown = LOADED.with(thread, |loaded| {
@@ -153,14 +213,25 @@ fn show(scene: &ArtefactScene<'_>, loaded: &[Instance; INSTANCES], before: Optio
     if before == wanted.map(|wanted| wanted.instance) {
         return before;
     }
-    if let Some(Instance::Ready(model)) = before.map(|before| &loaded[before]) {
-        scene.hide(*model);
+    if let Some(before) = before {
+        take_out(scene, &loaded[before]);
     }
     let Wanted { instance, point, .. } = wanted?;
-    let Instance::Ready(model) = &loaded[instance] else { return None };
-    let at = WorldPoint::parse(point.position())?;
-    scene.show_turned(*model, at.coordinates(), point.yaw());
+    let at = WorldPoint::parse(point.position())?.coordinates();
+    match &loaded[instance] {
+        Instance::Model(model) => scene.show_turned(*model, at, point.yaw()),
+        Instance::Particle(specks) => scene.play(*specks, [at[0], at[1] + SPECKS_ABOVE, at[2]]),
+        Instance::Unasked | Instance::Asked | Instance::Missing => return None,
+    }
     Some(instance)
+}
+
+fn take_out(scene: &ArtefactScene<'_>, instance: &Instance) {
+    match instance {
+        Instance::Model(model) => scene.hide(*model),
+        Instance::Particle(specks) => scene.stop(*specks),
+        Instance::Unasked | Instance::Asked | Instance::Missing => {}
+    }
 }
 
 /// The match's scene is left: nothing of ours stays in it.
@@ -176,13 +247,12 @@ pub fn on_deactivate(ctx: &mut Context<'_>) -> Flow<NoExit> {
     {
         LOADED.with(thread, |loaded| {
             for instance in shown.into_iter().flatten() {
-                if let Instance::Ready(model) = &loaded[instance] {
-                    scene.hide(*model);
-                }
+                take_out(&scene, &loaded[instance]);
             }
         });
     }
     SHOWN.set(thread, [None; ROWS]);
+    EYE.set(thread, None);
     Flow::Continue
 }
 
@@ -190,8 +260,18 @@ fn serial(instance: usize) -> Serial {
     (0..instance).fold(Serial::FIRST, |serial, _| serial.next())
 }
 
+/// Specks are particle systems, as the effects' are, and both come back to one entry: theirs are numbered after those.
+fn specks_serial(instance: usize) -> Serial {
+    serial(mission_effects::INSTANCES + instance)
+}
+
+/// The instance of the specks whose query this is; none for one of the effects'.
+fn specks_of(arrived: Serial) -> Option<usize> {
+    (0..INSTANCES).find(|&instance| specks_serial(instance) == arrived)
+}
+
 /// Each instance is asked for once.
-fn ask(thread: &Thread, instance: usize, path: &CStr) {
+fn ask(thread: &Thread, instance: usize, look: Look) {
     let unasked = LOADED.with(thread, |loaded| {
         let unasked = matches!(loaded[instance], Instance::Unasked);
         if unasked {
@@ -200,21 +280,32 @@ fn ask(thread: &Thread, instance: usize, path: &CStr) {
         unasked
     });
     if unasked {
-        resources::query_model(thread, path, serial(instance), mission_scenery_on_loaded_entry());
+        let entry = mission_scenery_on_loaded_entry();
+        match look {
+            Look::Model(_) => resources::query_model(thread, look.path(), serial(instance), entry),
+            Look::Specks => resources::query_particle(thread, look.path(), specks_serial(instance), entry),
+        }
     }
 }
 
-/// A model's query came back.
+/// A model's or a particle's query came back.
 pub fn on_loaded(results: QueryResults<'_>, tag: QueryTag) {
-    let (arrived, model) = match results.arrived(tag) {
-        Arrived::Model(arrived, model) => (arrived, model),
+    let (instance, loaded) = match results.arrived(tag) {
+        Arrived::Model(arrived, model) => {
+            let of_model = (0..INSTANCES).find(|&instance| serial(instance) == arrived);
+            (of_model, model.map(Instance::Model))
+        }
+        Arrived::Particle(arrived, particle) => match specks_of(arrived) {
+            Some(instance) => (Some(instance), particle.map(Instance::Particle)),
+            None => return mission_effects::on_loaded(results.thread(), Arrived::Particle(arrived, particle)),
+        },
         other => return mission_effects::on_loaded(results.thread(), other),
     };
-    let Some(instance) = (0..INSTANCES).find(|&instance| serial(instance) == arrived) else { return };
-    if model.is_none() {
-        log::line(&[Text("mission scenery: a model did not load, so its thing is not seen")]);
+    let Some(instance) = instance else { return };
+    if loaded.is_none() {
+        log::line(&[Text("mission scenery: a model or the specks did not load, so it is not seen")]);
     }
-    LOADED.with(results.thread(), |loaded| loaded[instance] = model.map_or(Instance::Missing, Instance::Ready));
+    LOADED.with(results.thread(), |all| all[instance] = loaded.unwrap_or(Instance::Missing));
 }
 
 #[cfg(test)]

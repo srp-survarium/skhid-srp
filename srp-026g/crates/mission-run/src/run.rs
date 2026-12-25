@@ -271,6 +271,12 @@ impl Run {
         self.mission.finds.iter().map(|(name, find)| (name, find, self.state.found.contains(name)))
     }
 
+    /// Whether the players are asked for it now: a thing that names a task is pointed out only while that task is open.
+    pub fn is_asked_for(&self, find: &Find) -> bool {
+        let task = find.named().and_then(|named| named.task.as_ref());
+        task.is_none_or(|task| self.state.tasks.get(task) == Some(&Task::Open))
+    }
+
     /// The keys that the squad has and that some use of the mission which has not happened yet needs, in the order of their
     /// names.
     pub fn keys_still_needed(&self) -> impl Iterator<Item = &Named> {

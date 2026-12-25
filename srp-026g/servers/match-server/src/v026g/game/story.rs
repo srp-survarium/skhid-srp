@@ -32,6 +32,7 @@ use mission_run::in_play::{Due, InPlay, Kept};
 use mission_run::run::Camera;
 use crate::v026g::missions::observer::{Observer, Reckoning};
 use mission_run::run::{End, Mark, NoStage};
+use crate::v026g::missions::Sought;
 use crate::v026g::missions::story_clock::{StoryClock, StoryTime};
 use mission_run::tell::Told;
 use crate::v026g::missions::unseen::{is_clear, position};
@@ -320,13 +321,15 @@ impl Story {
         })
     }
 
-    /// The mission's finds by their names, and whether each is found. None of them unless the story runs.
-    pub(super) fn finds(&self) -> impl Iterator<Item = (&Name, bool)> {
+    /// The mission's finds as they stand. None of them unless the story runs.
+    pub(super) fn finds(&self) -> impl Iterator<Item = Sought<'_>> {
         let play = match &self.course {
             Course::Runs { play, .. } => Some(play),
             Course::Waits | Course::Ended { .. } => None,
         };
-        play.into_iter().flat_map(|play| play.finds().map(|(name, _, is_found)| (name, is_found)))
+        play.into_iter().flat_map(|play| {
+            play.finds().map(|(name, find, is_found)| Sought { name, is_found, is_asked_for: play.is_asked_for(find) })
+        })
     }
 
     /// The mission's lamps, fires and smokes by their names, and whether each is on. None of them unless the story runs.
