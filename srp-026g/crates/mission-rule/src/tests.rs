@@ -1,3 +1,4 @@
+use core::num::NonZeroU16;
 use std::sync::OnceLock;
 
 use super::held::Held;
@@ -733,7 +734,7 @@ impl Actor {
     /// The slot of the clip that he plays at each of these times, and when it began.
     fn plays<const N: usize>(&self, at: [u32; N]) -> [Option<(u8, u32)>; N] {
         at.map(|now| {
-            let playing = through_the_world(&self.0).motion(everybody(), place(7), now)?;
+            let playing = through_the_world(&self.0).motion(everybody(), place(7), now, 0)?;
             assert_eq!(playing.during, During::Stands);
             Some((playing.clip.get(), playing.since))
         })
@@ -755,22 +756,63 @@ fn a_motion_is_played_once_and_ends_by_itself_or_with_the_next() {
     assert_eq!(man.plays([2_899, 2_900]), [None; 2]);
 }
 
+/// Played once for 2 s, and held with a way in of 1 s and a way out of 0.8 s; both of a standing man with a free hand,
+/// told to him at 1000 and, the held one's end, at 5000.
+fn free_hands(times: HandTimes) -> ([Motion; 2], [Told; 2]) {
+    let part = |slot, ms| Part { clip: ClipSlot::new(slot).unwrap(), ms };
+    let free = |played| Motion { during: During::Stands, left: LeftHand::Free, times, played };
+    let held = Played::Held { into: Some(part(1, 1_000)), held: ClipSlot::new(2).unwrap(), out: Some(part(3, 800)) };
+    let row = MotionRow::new(0).unwrap();
+    let told = [Told::Plays { motion: row, since: 1_000 }, Told::Ends { motion: row, since: 5_000 }];
+    ([free(Played::Once(part(0, 2_000))), free(held)], told)
+}
+
+fn hand<const N: usize>(motion: Motion, told: Told, ahead: u32, at: [u32; N]) -> [LeftHand; N] {
+    at.map(|now| motion.playing(told, now, ahead).unwrap().left)
+}
+
+const ON: LeftHand = LeftHand::OnTheWeapon;
+const OFF: LeftHand = LeftHand::Free;
+
 #[test]
 fn a_free_hand_is_called_back_before_the_motions_last_clip_ends() {
-    let part = |slot, ms| Part { clip: ClipSlot::new(slot).unwrap(), ms };
-    let free = |played| Motion { during: During::Stands, left: LeftHand::Free, played };
-    let once = free(Played::Once(part(0, 2_000)));
-    let held = ClipSlot::new(2).unwrap();
-    let held = free(Played::Held { into: Some(part(1, 1_000)), held, out: Some(part(3, 800)) });
-    let row = MotionRow::new(0).unwrap();
-    let plays = Told::Plays { motion: row, since: 1_000 };
-    let ends = Told::Ends { motion: row, since: 5_000 };
-    let hand = |motion: Motion, told, at: [u32; 2]| at.map(|now| motion.playing(told, now).unwrap().left);
-    assert_eq!(hand(once, plays, [2_699, 2_700]), [LeftHand::Free, LeftHand::OnTheWeapon]);
-    assert_eq!(hand(held, plays, [1_999, 90_000]), [LeftHand::Free; 2], "its way in flows into what is held");
-    assert_eq!(hand(held, ends, [5_499, 5_500]), [LeftHand::Free, LeftHand::OnTheWeapon]);
+    let ([once, held], [plays, ends]) = free_hands(HandTimes::default());
+    assert_eq!(hand(once, plays, 0, [1_000, 2_699, 2_700]), [OFF, OFF, ON]);
+    assert_eq!(hand(once, plays, 400, [2_299, 2_300]), [OFF, ON], "the next clip takes over earlier, and the hand with it");
+    assert_eq!(hand(held, plays, 0, [1_999, 90_000]), [OFF; 2], "its way in flows into what is held");
+    assert_eq!(hand(held, ends, 0, [5_499, 5_500]), [OFF, ON]);
     let crouched = Motion { during: During::Crouches, ..once };
-    assert_eq!(hand(crouched, plays, [2_700, 2_999]), [LeftHand::Free; 2], "the game's own pick takes him then");
+    assert_eq!(hand(crouched, plays, 0, [2_700, 2_999]), [OFF; 2], "the game's own pick takes him then");
+}
+
+#[test]
+fn a_free_hand_leaves_the_weapon_and_is_back_at_the_rows_own_times() {
+    let ([once, held], [plays, ends]) = free_hands(HandTimes { leaves: 500, back: NonZeroU16::new(700) });
+    for during in [During::Stands, During::Crouches] {
+        let (once, held) = (Motion { during, ..once }, Motion { during, ..held });
+        assert_eq!(hand(once, plays, 0, [1_000, 1_499]), [ON; 2]);
+        let back = Motion { times: HandTimes { leaves: 500, back: NonZeroU16::new(1_500) }, ..once };
+        assert_eq!(hand(back, plays, 0, [1_500, 2_199, 2_200]), [OFF, OFF, ON], "on the weapon by 2500");
+        assert_eq!(hand(held, plays, 0, [1_499, 1_500, 90_000]), [ON, OFF, OFF]);
+        assert_eq!(hand(held, ends, 0, [5_399, 5_400]), [OFF, ON], "on the weapon by 5700, whenever it left");
+    }
+}
+
+#[test]
+fn the_hand_goes_by_the_time_that_is_and_the_clip_by_the_one_ahead() {
+    let ([_, held], [plays, _]) = free_hands(HandTimes { leaves: 800, back: None });
+    let at = |now| held.playing(plays, now, 400).map(|playing| (playing.clip.get(), playing.left));
+    assert_eq!([at(1_600), at(1_799), at(1_800)], [Some((2, ON)), Some((2, ON)), Some((2, OFF))]);
+}
+
+#[test]
+fn a_hand_on_the_weapon_has_no_times() {
+    let ([once, _], _) = free_hands(HandTimes { leaves: 500, back: None });
+    let on_the_weapon = Motion { left: ON, times: HandTimes::default(), ..once };
+    for row in [once, on_the_weapon] {
+        assert_eq!(Motion::decode(row.encode()), Some(row));
+    }
+    assert_eq!(Motion::decode(Motion { left: ON, ..once }.encode()), None);
 }
 
 #[test]

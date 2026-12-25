@@ -109,7 +109,9 @@ LAYOUT = b"\x14"                          # of the rule's state (mission_rule::L
 
 
 # The motions of the kept runs (mission_rule::runs::motions): one played once, one held with its ways in and out.
-MOTIONS = bytes((0, 0, 0xFF)) + struct.pack("<H", 1500) + bytes((0xFF, 0, 0)) + struct.pack("<3BHBH", 4, 2, 1, 1000, 3, 800)
+# Each row ends with the two times of a free hand, which theirs on the weapon have not.
+MOTIONS = (bytes((0, 0, 0xFF)) + struct.pack("<H", 1500) + bytes((0xFF, 0, 0)) + bytes(4)
+           + struct.pack("<3BHBH", 4, 2, 1, 1000, 3, 800) + bytes(4))
 
 
 def mission(points, characters, foes=(), spares=0, sounds=0, motions=b"", names=()):

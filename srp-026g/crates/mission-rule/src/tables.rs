@@ -816,7 +816,9 @@ mod tests {
     use match_place::Place;
 
     use super::*;
-    use crate::motions::{ClipSlot, During, LeftHand, Part, Played};
+    use core::num::NonZeroU16;
+
+    use crate::motions::{ClipSlot, During, HandTimes, LeftHand, Part, Played};
     use crate::shots::{Beside, Eye, Height, Lens, Look, Way};
 
     fn point(x: f32, yaw: f32) -> Point {
@@ -949,10 +951,16 @@ mod tests {
         let held = |during, into, out| Motion {
             during,
             left: LeftHand::Free,
+            times: HandTimes { leaves: 700, back: NonZeroU16::new(60_000) },
             played: Played::Held { into, held: ClipSlot::new(2).unwrap(), out },
         };
         [
-            Motion { during: During::Stands, left: LeftHand::OnTheWeapon, played: Played::Once(part(0, 1_500)) },
+            Motion {
+                during: During::Stands,
+                left: LeftHand::OnTheWeapon,
+                times: HandTimes::default(),
+                played: Played::Once(part(0, 1_500)),
+            },
             held(During::Crouches, Some(part(1, 1_000)), Some(part(215, 800))),
             held(During::Walks, None, None),
         ]
@@ -996,9 +1004,9 @@ mod tests {
             &[22, 4, 0, 0, 0x16, 0],
             &[17, 6, 36, 0, 0x21, 1, 0, 0],
             &[18, 3, 36, 0, 1],
-            &[19, 24, 0, 0, 0xFF, 0xDC, 5, 0xFF, 0, 0],
-            &[14, 2, 1, 0xE8, 3, 215, 0x20, 3],
-            &[13, 2, 0xFF, 0, 0, 0xFF, 0, 0],
+            &[19, 36, 0, 0, 0xFF, 0xDC, 5, 0xFF, 0, 0, 0, 0, 0, 0],
+            &[14, 2, 1, 0xE8, 3, 215, 0x20, 3, 0xBC, 2, 0x60, 0xEA],
+            &[13, 2, 0xFF, 0, 0, 0xFF, 0, 0, 0xBC, 2, 0x60, 0xEA],
         ];
         assert_eq!(run[8 + 252..], after_the_full_entry.concat());
     }
