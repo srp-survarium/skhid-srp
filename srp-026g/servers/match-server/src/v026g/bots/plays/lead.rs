@@ -177,6 +177,16 @@ impl Lead {
         found
     }
 
+    /// Where the next stretch of a man who is `at` this place ends: at the stop that he would take up, or at those after it if
+    /// he stands at it.
+    pub(super) fn goes_on_to(&self, at: Vec3, near_m: f32) -> Vec<Vec3> {
+        match self.taken_up(at, near_m) {
+            Some((stop, ahead)) if distance(stop.at, at) <= near_m => ahead.next().iter().map(|next| next.at).collect(),
+            Some((stop, _)) => vec![stop.at],
+            None => Vec::new(),
+        }
+    }
+
     /// Where a man who stands `at` this place takes up the way: at the nearest stop, or at the next one if he is on his way there already.
     fn taken_up(&self, at: Vec3, near_m: f32) -> Option<(Stop, Ahead)> {
         let stops = self.stops();

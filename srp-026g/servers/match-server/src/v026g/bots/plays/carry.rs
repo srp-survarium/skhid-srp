@@ -16,6 +16,17 @@ pub(crate) struct Carry {
     pub(crate) down_s: f32,
 }
 
+impl Carry {
+    /// Where its next stretch ends: at the first point of his way, or at the place that he is bound for.
+    pub(super) fn goes_on_to(&self) -> Option<Vec3> {
+        match &self.task {
+            Task::Take { way, at } => Some(way.first().copied().unwrap_or(*at)),
+            Task::Bring { to } => Some(*to),
+            Task::Stays => None,
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Task {
     /// It lies at `at`: he goes there through `way` and takes it up.
