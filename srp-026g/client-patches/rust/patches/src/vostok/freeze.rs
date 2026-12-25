@@ -376,10 +376,10 @@ impl<'t> World<'t> {
             player.actions().write(0);
         }
     }
-    /// A player whose tick went on while he was held stands: whole, unmarked, and free of the keys he had. His
-    /// clips and his clock never stopped.
-    pub fn stand_up(&mut self, place: Place) {
-        let player = player_at(self.core, place).expect("a body that stands up is in the world");
+    /// A player whose tick went on while he was held is whole, unmarked, and free of the keys he had. His clips and
+    /// his clock never stopped.
+    pub fn make_whole(&mut self, place: Place) {
+        let player = player_at(self.core, place).expect("a body that is made whole is in the world");
         // SAFETY: as `thaw`.
         unsafe {
             let damage = player.damage_model().expect("an inserted player's damage model");

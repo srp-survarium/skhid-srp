@@ -6,9 +6,14 @@
 //! The game puts a deadly hit off: it marks the player and kills him in his next tick. The mark is part of
 //! the world, and no other hit reaches a marked player. So one who is down keeps his mark, and each tick
 //! passes over the death it stands for: the tick goes on, so his clips play (downed.rs), but takes none of
-//! his keys, and his health and what he uses stand still. To die he only has to get that death again. The game's rules and the statistics are told of the
-//! kill at the hit; here they are when he dies, and never if he is helped up. The kill feed names the hit, and
-//! so the fall. In any other match this patch does nothing.
+//! his keys, and his health and what he uses stand still. To die he only has to get that death again.
+//!
+//! Once the help is done he is made whole and the mark is gone, though he still gets up without keys: a hit
+//! reaches him, his health goes on as a living man's, and a deadly hit is one as on his feet.
+//!
+//! The game's rules and the statistics are told of a kill at the hit; of one that is put off they are told here
+//! when he dies, and never if he is helped up. The kill feed names the hit, and so the fall. In any other match
+//! this patch does nothing.
 #![forbid(unsafe_code)]
 
 use mission_rule::{Act, Alive, MEDKITS, Medkit, Member, PLACES, Place, SquadClip, Stance, looks_past};
@@ -56,7 +61,13 @@ pub fn on_respawn_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let Some(actions) = actions else { return Flow::Continue };
     for (place, player) in (0..PLACES).filter_map(Place::new).zip(&players) {
         match actions.act(place) {
-            Some(Act::Fall | Act::Rise) | None => {}
+            Some(Act::Fall) | None => {}
+            // The help is done: from here on a hit reaches him, while he gets up.
+            Some(Act::Rise) => {
+                if let Some(place) = own(place) {
+                    world.make_whole(place);
+                }
+            }
             Some(Act::Stand) => {
                 // The clip that he got up by ends turned away from the way he fell, which he still faces.
                 if let Some(turn) = rule.clip(place, tick.time()).map(|(clip, _)| clip.turn_degrees())
@@ -65,7 +76,6 @@ pub fn on_respawn_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
                     player.turn(f32::from(turn).to_radians());
                 }
                 if let Some(place) = own(place) {
-                    world.stand_up(place);
                     world.spare(place, SPARED_MS);
                 }
                 // The same of the mate who pulled him, unless the same step has taken him down.
@@ -213,8 +223,8 @@ pub fn on_death_due(ctx: &mut Context<'_>) -> Flow<MissionSquadOnDeathDueExit> {
     Flow::Exit(MissionSquadOnDeathDueExit::Held)
 }
 
-/// A player's tick past his clips: of one whom the rule holds, nothing of a living man's goes on. A helper lives on,
-/// with no key but the one he helps with.
+/// A player's tick past his clips: of one who is marked and held, nothing of a living man's goes on. One who is helped
+/// up has no mark and lives on, as does a helper, with no key but the one he helps with.
 pub fn on_alive_tick(ctx: &mut Context<'_>) -> Flow<MissionSquadOnAliveTickExit> {
     let Some(mut player) = alive_tick(ctx) else { return Flow::Continue };
     if is_held(&player) {
