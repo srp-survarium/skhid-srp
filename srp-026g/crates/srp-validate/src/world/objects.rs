@@ -227,7 +227,7 @@ use crate::{Finite, KITS, MAX_PLAYERS, Part, Place, Places, Reason, Refusal};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Objects<'a> {
     /// The places' grenades and traps, in the list's order, then the match's own traps
-    /// ([`Kind::own_traps`](super::Kind::own_traps)).
+    /// ([`WorldBeyond::own_traps`](super::WorldBeyond::own_traps)).
     pub held: &'a [Held],
     pub map: &'a Map<'a>,
 }
@@ -2121,7 +2121,7 @@ mod tests {
             dict_ids: None,
             artefact_hunt: None,
             catch_the_battery: None,
-            kind: crate::world::Kind::Plain,
+            kind: crate::world::WorldBeyond::Plain,
             clips: None,
         }
     }
@@ -2227,18 +2227,18 @@ mod tests {
     /// map's things. It is no other match's world, nor is another's a mission's.
     #[test]
     fn only_a_missions_world_has_traps_of_its_own() {
-        use crate::world::Kind;
-        let held = |kind: Kind| [LIST.held, &std::vec![Held::Trap; kind.own_traps()]].concat();
+        use crate::world::WorldBeyond;
+        let held = |kind: WorldBeyond| [LIST.held, &std::vec![Held::Trap; kind.own_traps()]].concat();
         let mut mission = good();
         let after_the_places = LIST.held.len();
         mission.splice(after_the_places..after_the_places, [0; mission_rule::TRAPS as usize]);
         let tables = mission_rule::Tables::of(Default::default(), &[Default::default()], &[Default::default()], &[]).unwrap();
-        for kind in [Kind::Plain, Kind::Range, Kind::Mission(&tables)] {
+        for kind in [WorldBeyond::Plain, WorldBeyond::Range, WorldBeyond::Mission(&tables)] {
             let held = held(kind);
             let list = Objects { held: &held, ..LIST };
             let (own, other) = match kind {
-                Kind::Mission(_) => (&mission, &good()),
-                Kind::Plain | Kind::Range => (&good(), &mission),
+                WorldBeyond::Mission(_) => (&mission, &good()),
+                WorldBeyond::Plain | WorldBeyond::Range => (&good(), &mission),
             };
             assert_eq!(reason(&list, own), None, "{kind:?}");
             assert!(reason(&list, other).is_some(), "{kind:?}");

@@ -196,6 +196,12 @@ package
             case "calling":
                _hud.mission_call(int(rest));
                break;
+            case "languages":
+               languages();
+               break;
+            case "in":
+               _hud.set_localization_data(dictionary(rest));
+               break;
             case "unbound":
                var texts:Object = {};
                for(var key:String in TEXTS) texts[key] = TEXTS[key];
@@ -290,6 +296,50 @@ package
       {
          var words:Array = one.split(" ");
          return {id:i,name:words[0],team:words[1] == "ally" ? 1 : 2,squad_id:i,squad_state:0,rank:100 - i};
+      }
+
+      // In each of the twelve dictionaries, as the game words them: a mate's fall, two of them, and a waiting
+      // friend's row name who they are about, with no mark left unfilled.
+      private function languages() : void
+      {
+         var name:String = _case;
+         for each(var language:String in HarnessText.LANGUAGES)
+         {
+            begin(name + " " + language,MISSION);
+            var real:Object = dictionary(language);
+            _hud.set_localization_data(real);
+            _hud.list_set_players(["Ann ally","Rook ally","Marta ally"].map(listed));
+            _hud.mission_mate(1,24000);
+            named("enemy",["Rook",String(real.st_srp_hud_mate_down)]);
+            _hud.mission_mate(2,24000);
+            named("enemy",["Rook","Marta"]);
+            _hud.mission_mate(1,-1);
+            _hud.mission_mate(2,-1);
+            _hud.mission_line("W waits 3 2 -|Hawk");
+            named("row",["Hawk","Marta"]);
+         }
+      }
+
+      // The harness's words with the game's own of a language over them.
+      private static function dictionary(language:String) : Object
+      {
+         var real:Object = {};
+         for(var key:String in TEXTS) real[key] = TEXTS[key];
+         for(key in HarnessText.DATA[language]) real[key] = HarnessText.DATA[language][key];
+         return real;
+      }
+
+      private function named(what:String, words:Array) : void
+      {
+         var got:String = shown(what);
+         if(got.indexOf("%") < 0 && words.every(function(word:String, i:int, all:Array):Boolean { return got.indexOf(word) >= 0; }))
+         {
+            trace("MISSION ok " + _case + " " + what);
+         }
+         else
+         {
+            fail(what + ": \"" + got + "\", wanted " + words.join(", "));
+         }
       }
 
       private function expect(what:String) : void

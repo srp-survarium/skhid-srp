@@ -59,7 +59,7 @@ impl Match {
     /// parameters (none: refused as `NoArtefactHuntParams`), a mode-19 world
     /// its rule's own limits (none: `NoCatchTheBatteryLimits`).
     fn context<'a>(self, time: u32, artefact_hunt: Option<&'a artefact_hunt_rule::Params>,
-                   catch_the_battery: Option<catch_battery_rule::Limits>, kind: world::Kind<'a>) -> world::Context<'a> {
+                   catch_the_battery: Option<catch_battery_rule::Limits>, kind: world::WorldBeyond<'a>) -> world::Context<'a> {
         let artefact_hunt = artefact_hunt.filter(|_| self.game_mode == srp_validate::mode::ARTEFACT_HUNT);
         let catch_the_battery = catch_the_battery.filter(|_| self.game_mode == srp_validate::mode::CATCH_THE_BATTERY);
         world::Context {
@@ -86,7 +86,7 @@ pub enum Failure { NoTime, NoMatch, Invalid(Refusal), NoRegistry }
 type Sent<'s> = (world::Frame<'s>, Option<Carried<'s>>);
 
 fn parse<'s>(state: &'s [u8], game: Option<Match>, hunt: Option<&artefact_hunt_rule::Params>,
-             catch: Option<catch_battery_rule::Limits>, kind: world::Kind, receiver: Receiver) -> Result<Sent<'s>, Failure> {
+             catch: Option<catch_battery_rule::Limits>, kind: world::WorldBeyond, receiver: Receiver) -> Result<Sent<'s>, Failure> {
     let (time, body) = state.split_first_chunk::<4>().ok_or(Failure::NoTime)?;
     let context = game.ok_or(Failure::NoMatch)?.context(u32::from_le_bytes(*time), hunt, catch, kind);
     // A resync's world may carry its replay after the effects (patch 278,
@@ -97,7 +97,7 @@ fn parse<'s>(state: &'s [u8], game: Option<Match>, hunt: Option<&artefact_hunt_r
 }
 
 pub fn verdict(state: &[u8], game: Option<Match>, hunt: Option<&artefact_hunt_rule::Params>,
-               catch: Option<catch_battery_rule::Limits>, kind: world::Kind, receiver: Receiver) -> Result<(), Failure> {
+               catch: Option<catch_battery_rule::Limits>, kind: world::WorldBeyond, receiver: Receiver) -> Result<(), Failure> {
     parse(state, game, hunt, catch, kind, receiver).map(|_| ())
 }
 
@@ -137,7 +137,7 @@ fn check(thread: &Thread, load: Option<WorldLoad<'_>>) -> bool {
     match parsed {
         Ok((frame, replay)) => {
             // The range desk's builds first: the picks below name them.
-            if kind == world::Kind::Range && !range_desk_ready(&load, &frame, hunt.as_ref(), catch) {
+            if kind == world::WorldBeyond::Range && !range_desk_ready(&load, &frame, hunt.as_ref(), catch) {
                 return false;
             }
             if !crate::weapon_pickup::before_world_load(&load, frame.native()) {
@@ -173,11 +173,11 @@ fn check(thread: &Thread, load: Option<WorldLoad<'_>>) -> bool {
 
 /// What the match's options say of it beyond its mode: a shooting range's world carries its desk's
 /// state, a mission's its rule's, whose lives are rows of the match's `tables`.
-fn kind_of_match<'a>(thread: &Thread, tables: Option<&'a mission_rule::Tables>) -> world::Kind<'a> {
+fn kind_of_match<'a>(thread: &Thread, tables: Option<&'a mission_rule::Tables>) -> world::WorldBeyond<'a> {
     match tables {
-        Some(tables) => world::Kind::Mission(tables),
-        None if crate::range_desk::running(thread) => world::Kind::Range,
-        None => world::Kind::Plain,
+        Some(tables) => world::WorldBeyond::Mission(tables),
+        None if crate::range_desk::running(thread) => world::WorldBeyond::Range,
+        None => world::WorldBeyond::Plain,
     }
 }
 
@@ -187,7 +187,7 @@ fn range_desk_ready(load: &WorldLoad<'_>, frame: &world::Frame<'_>, hunt: Option
                     catch: Option<catch_battery_rule::Limits>) -> bool {
     let state = load.state();
     let (Some(time), Some(game)) = (state.first_chunk::<4>(), load.match_context()) else { return false };
-    let context = game.context(u32::from_le_bytes(*time), hunt, catch, world::Kind::Range);
+    let context = game.context(u32::from_le_bytes(*time), hunt, catch, world::WorldBeyond::Range);
     match world::Rules::read(&frame.rules(), &context) {
         Ok(rules) => crate::range_desk::before_world_load(load, frame.native(), &rules),
         Err(_) => false,
@@ -240,8 +240,8 @@ mod tests {
     fn missing_time_match_and_incomplete_sections_are_refused() {
         const PLAYING: Receiver = Receiver::Playing { local: 0 };
         let game = Some(Match { game_mode: 4, batteries: 0, respawn_points: 3, team_2_points: 0 });
-        assert_eq!(verdict(&[1,2,3], game, None, None, world::Kind::Plain, PLAYING), Err(Failure::NoTime));
-        assert_eq!(verdict(&[0;20], None, None, None, world::Kind::Plain, PLAYING), Err(Failure::NoMatch));
-        assert!(matches!(verdict(&[0;20], game, None, None, world::Kind::Plain, PLAYING), Err(Failure::Invalid(_))));
+        assert_eq!(verdict(&[1,2,3], game, None, None, world::WorldBeyond::Plain, PLAYING), Err(Failure::NoTime));
+        assert_eq!(verdict(&[0;20], None, None, None, world::WorldBeyond::Plain, PLAYING), Err(Failure::NoMatch));
+        assert!(matches!(verdict(&[0;20], game, None, None, world::WorldBeyond::Plain, PLAYING), Err(Failure::Invalid(_))));
     }
 }

@@ -1,0 +1,8 @@
+# Patch 613: nobody in a mission is hurt once its fight is over (docs/notes/client_patch.md). The logic is
+# mission_harm.rs; the rule's state is patch 600's.
+name = "mission_harm"
+patch = 613
+
+[[hook]]
+site = "player.hit_begins"
+handler = "on_hit"

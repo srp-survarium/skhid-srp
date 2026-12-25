@@ -51,7 +51,7 @@ fn round_trip(sent: &survarium::v026g::lobby::ItemDescr) {
         ladder: None,
         factions: None,
         start: Start::Countdown,
-        kind: survarium::v026g::match_msgs::static_info::Kind::Plain,
+        kind: survarium::v026g::match_msgs::static_info::OptionsBeyond::Plain,
     };
     let payload = StaticInfo::new(&options, dictionary).unwrap().payload(0).unwrap();
     let (_, read) = parse_payload(&payload, dictionary).unwrap();

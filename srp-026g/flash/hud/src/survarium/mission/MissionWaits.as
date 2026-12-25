@@ -72,8 +72,8 @@ package survarium.mission
          drawSign(comes);
          addChild(_sign);
          var line:TextField = field(MissionLetters.WHITE,TEXT_AT);
-         line.text = LocalizationData.getName(comes ? "st_srp_hud_friend_coming" : "st_srp_hud_friend_waits")
-            .replace("%1$s",_letters.cut(name,SIZE,NAME_WIDEST));
+         line.text = MissionLetters.filled(LocalizationData.getName(comes ? "st_srp_hud_friend_coming" : "st_srp_hud_friend_waits"),
+            _letters.cut(name,SIZE,NAME_WIDEST));
          var end:Number = line.x + line.width;
          if(by == null || by.length > 0)
          {

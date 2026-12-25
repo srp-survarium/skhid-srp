@@ -34,8 +34,6 @@ WORLD, GAME, CLIENT, VIEWPORT, HANDLER, GUN, CALL = (OBJECTS + 0x10000 * i for i
 VIEWER, PERSON = OBJECTS + 0x100000, OBJECTS + 0x120000
 PLAYERS = {0: VIEWER, 3: PERSON}
 UNIT = "root.mission_pin_unit"
-CLOSE, CLOSE_PAST = 0x27A790, 0x27A796              # close_current_match's start
-CLOSING = 0x33000000                                # its network client, which the close's other hooks read 2 MB into
 PIN = "root.mission_pin"
 FRIENDS = "root.mission_friends"
 # Where the camera is: away from the origin, so that nothing measured from there passes for measured from the eye.
@@ -51,7 +49,6 @@ class Run(frame.Run):
         super().__init__(data)
         emu = self.emu
         emu.mem_map(OBJECTS, 0x200000, UC_PROT_ALL)
-        emu.mem_map(CLOSING, 0x200000, UC_PROT_ALL)
         for at in (ACTIVE_PLAYER, TRANSLATE):
             emu.hook_add(UC_HOOK_CODE, self.game_call, begin=at, end=at)
         self.word(hide.HUD + 0x18, WORLD)
@@ -128,13 +125,6 @@ class Run(frame.Run):
         """`player`'s feet, as seen from the eye."""
         self.emu.mem_write(player + 0x43C, struct.pack("<3f", *from_eye(x, y, z)))
 
-    def close(self):
-        """The match's close, its hooks run (close_current_match's start)."""
-        sp = hide.STACK + 0x8000
-        self.word(sp, hide.SENTINEL)
-        self.run(CLOSE, (CLOSE_PAST,), sp, {**hide.GAME, UC_X86_REG_ECX: CLOSING})
-        assert self.stopped == CLOSE_PAST
-
     def aims(self, aims):
         self.emu.mem_write(GUN + 0x5E8, bytes([aims]))
 
@@ -197,7 +187,7 @@ def main():
     frame_tells("20 m ahead", pin(500, 500, 20, 0))
     other = frame.OTHER_ICONS
     frame_tells("another icons movie", [(other, UNIT, ["m"])] + pin(500, 500, 20, 0, movie=other), other)
-    patched.close()
+    patched.match_closes()
     frame_tells("the match closed: its pin is gone, though no hud movie said so", [], other)
     say("the next match's point", *from_eye(0.0, -2.0, 20.0))
     frame_tells("its icons movie stands where the last did: the word anew", [(other, UNIT, ["m"])] + pin(500, 500, 20, 0, movie=other), other)
@@ -229,7 +219,7 @@ def main():
     frame_tells("still none", [])
     told("one waits", 0b1000, 3)
     frame_tells("there again", friends(0b1000, 3))
-    patched.close()
+    patched.match_closes()
     frame_tells("the match closed: nothing is told for it", [])
     told("the next match's friend, the same place", 0b1000, 3)
     frame_tells("its icons movie stands where the last did: told anew", friends(0b1000, 3))

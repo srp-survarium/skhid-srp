@@ -7,14 +7,17 @@
 #[cfg(test)]
 mod tests;
 
+use std::collections::BTreeSet;
 use std::fmt;
 
-use mission::words::ThingKind;
+use mission::words::{TaskVerb, ThingKind};
 use mission::{Name, Text};
 
 use super::Breach;
-use super::stages::StageFile;
+use super::stages::{self, StageFile};
+use super::tongue::Tongue;
 use crate::files::{File, FileFault, Sources};
+use crate::forms::StepKind;
 use crate::game::GameData;
 use crate::read::Given;
 use crate::shown_text::{checked, forms, letters};
@@ -91,11 +94,12 @@ struct Task {
     texts: Vec<Text>,
 }
 
-pub(super) fn faults(sources: &Sources, game: &dyn GameData) -> Vec<FileFault> {
-    let mut faults = of_things(sources, game);
-    let tasks = tasks(sources);
+pub(super) fn faults(sources: &Sources, game: &dyn GameData, tongue: &Tongue) -> Vec<FileFault> {
+    let mut faults = of_things(sources, game, tongue);
+    let tasks = tasks(sources, tongue);
     let stashes = things(sources, ThingKind::Stash).len();
-    for stage in StageFile::all(sources) {
+    let parts = StageFile::all(sources);
+    for stage in &parts {
         let Some(goal) = stage.line.block().at_most_once("goal") else {
             continue;
         };
@@ -104,7 +108,9 @@ pub(super) fn faults(sources: &Sources, game: &dyn GameData) -> Vec<FileFault> {
         let Some(present) = tasks.iter().find(|task| task.id == id) else {
             continue;
         };
-        let rows = rows(&tasks, present, stashes);
+        let earlier = stages::before(sources, &parts, stage.file);
+        let shown = shown_beside(sources, &[earlier.as_slice(), &[stage.file]].concat());
+        let rows = rows(&tasks, present, &shown, stashes);
         let pages = present.texts.iter();
         let highest = pages
             .map(|text| page(&present.name, text, &rows, game))
@@ -117,7 +123,8 @@ pub(super) fn faults(sources: &Sources, game: &dyn GameData) -> Vec<FileFault> {
             Some(Err(word)) => TabSlip::WideWord(word),
             Some(Ok(_)) | None => continue,
         };
-        faults.push(stage.file.fault(goal.node.line, Breach::Tab(slip)));
+        let breach = tongue.breach(Breach::Tab(slip));
+        faults.push(stage.file.fault(goal.node.line, breach));
     }
     faults
 }
@@ -130,8 +137,8 @@ fn things(sources: &Sources, kind: ThingKind) -> Vec<(&File, Given<'_>)> {
 }
 
 /// The keys and the notes, each in a row of its own.
-fn of_things(sources: &Sources, game: &dyn GameData) -> Vec<FileFault> {
-    let title = |thing: Given| thing.at_most_one::<Text>("title");
+fn of_things(sources: &Sources, game: &dyn GameData, tongue: &Tongue) -> Vec<FileFault> {
+    let title = |thing: Given| thing.at_most_one("title").map(|title| tongue.say(title));
     let mut slips = Vec::new();
     for (file, key) in things(sources, ThingKind::Key) {
         let letters = title(key).map_or(0, |title| letters(&title));
@@ -149,20 +156,34 @@ fn of_things(sources: &Sources, game: &dyn GameData) -> Vec<FileFault> {
     if let Some((file, first_too_many)) = notes.get(NOTES) {
         slips.push((*file, *first_too_many, TabSlip::Notes(notes.len())));
     }
-    let faults = slips
-        .into_iter()
-        .map(|(file, thing, slip)| file.fault(thing.node.line, Breach::Tab(slip)));
+    let faults = slips.into_iter().map(|(file, thing, slip)| {
+        let breach = tongue.breach(Breach::Tab(slip));
+        file.fault(thing.node.line, breach)
+    });
     faults.collect()
 }
 
+/// The tasks that a step shows beside one of these stages: what an earlier one has shown can still be open.
+fn shown_beside(sources: &Sources, stages: &[&File]) -> BTreeSet<Name> {
+    let beside = sources.own_files().filter(|file| {
+        let is_beside = |stage: &&File| file.layer.lasts_beside(&stage.layer);
+        stages.iter().any(is_beside)
+    });
+    let lines = beside.flat_map(|file| file.checked.lines().deep());
+    let shows = lines.filter(|line| {
+        line.step() == Some(StepKind::Objective) && line.one::<TaskVerb>("verb") == TaskVerb::Show
+    });
+    shows.map(|line| line.one("id")).collect()
+}
+
 /// The tasks with a short name.
-fn tasks(sources: &Sources) -> Vec<Task> {
+fn tasks(sources: &Sources, tongue: &Tongue) -> Vec<Task> {
     let files = sources
         .own_files()
         .filter(|file| file.checked.block() == "objectives");
     let lines = files.flat_map(|file| file.checked.lines().all("objective"));
     let tasks = lines.filter_map(|line| {
-        let shown = |line: Given| line.one("t");
+        let shown = |line: Given| tongue.say(line.one("t"));
         Some(Task {
             id: line.one("id"),
             order: line.one("order"),
@@ -175,17 +196,18 @@ fn tasks(sources: &Sources) -> Vec<Task> {
 }
 
 /// The most rows that can stand below the `present` task, in the order that Tab has: those before it are done,
-/// and every optional one and the stashes are open.
-fn rows(tasks: &[Task], present: &Task, stashes: usize) -> Vec<Row> {
-    let others = tasks
-        .iter()
-        .filter(|task| task.id != present.id && (task.optional || task.order < present.order));
+/// every optional one and the stashes are open, and so is a later one that is `shown` beside its stage.
+fn rows(tasks: &[Task], present: &Task, shown: &BTreeSet<Name>, stashes: usize) -> Vec<Row> {
+    let others = tasks.iter().filter(|task| {
+        let is_listed = task.optional || task.order < present.order || shown.contains(&task.id);
+        task.id != present.id && is_listed
+    });
     let mut others: Vec<&Task> = others.collect();
     others.sort_by_key(|task| task.order);
     let others = others.into_iter().map(|task| Row {
         name: task.name.clone(),
         side: task.optional.then(|| OPTIONAL.to_owned()),
-        done: !task.optional,
+        done: !task.optional && task.order < present.order,
     });
     let find_stashes = (stashes > 0).then(|| Row {
         name: checked(FIND_STASHES),

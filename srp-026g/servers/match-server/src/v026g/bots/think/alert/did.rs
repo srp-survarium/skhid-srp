@@ -7,11 +7,13 @@ use super::super::super::alert::{Awareness, Call, LookPhase, News, Tell, Trouble
 use super::super::super::view::Place;
 
 /// A man did this, at the place `by` of the match. `caused_by`: whose doing it was, as far as that can be said.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Did {
     pub by: usize,
     pub what: Bark,
     pub caused_by: Option<usize>,
+    /// It is said to the players within so many metres of him alone. None: to all whom it concerns.
+    pub within_m: Option<f32>,
 }
 
 /// A bot's part.
@@ -34,7 +36,12 @@ impl Record {
     }
 
     pub(super) fn does(&mut self, by: Place, what: Bark) {
-        self.done.push(Did { by, what, caused_by: self.stirred_by });
+        self.says(by, what, None);
+    }
+
+    /// The same, told to the players within so many metres of him alone.
+    pub(super) fn says(&mut self, by: Place, what: Bark, within_m: Option<f32>) {
+        self.done.push(Did { by, what, caused_by: self.stirred_by, within_m });
     }
 
     /// He has gone from `was` to `is`, and called this out as he did.
@@ -53,10 +60,10 @@ impl Record {
 fn shown_of(was: &Awareness, is: &Awareness, calls: &[Call]) -> &'static [Bark] {
     let news = calls.iter().filter_map(|call| match call {
         Call::Trouble(Trouble { news, .. }) => Some(*news),
-        Call::Look(_) | Call::Nothing(_) | Call::BreaksOff => None,
+        Call::Look(_) | Call::Goes { .. } | Call::Nothing(_) | Call::BreaksOff => None,
     });
     let fights = |man: &Awareness| matches!(man, Awareness::Fighting { tell: Tell::Told, .. });
-    let goes = |man: &Awareness| matches!(man, Awareness::Looking { phase: LookPhase::Going, .. });
+    let goes = |man: &Awareness| matches!(man, Awareness::Looking { phase: LookPhase::Going { .. }, .. });
     match (was, is, news.max()) {
         (_, _, Some(News::Enemy)) if !fights(was) => &[Bark::SawYou],
         (_, Awareness::Searching { .. }, Some(News::ManDown(_))) => &[Bark::ManDown, Bark::LostSight],

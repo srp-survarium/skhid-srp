@@ -21,7 +21,7 @@ use survarium::v026g::arms_race;
 use survarium::v026g::dictionary::Dictionary;
 use survarium::v026g::lobby::client_model::Decoded;
 use survarium::v026g::maps;
-use survarium::v026g::match_msgs::static_info::{Kind, MatchOptions, SCORE_WEIGHTS, StaticInfo};
+use survarium::v026g::match_msgs::static_info::{OptionsBeyond, MatchOptions, SCORE_WEIGHTS, StaticInfo};
 
 use super::{MatchHost, MatchSetup, MatchTicket, Settings, TESTS_ALONE};
 
@@ -111,7 +111,7 @@ impl MatchHost for TestHost {
             kind: match setup.kind {
                 MatchKind::Mission => {
                     let tables = mission_rule::Tables::of(Default::default(), &[Default::default()], &[Default::default()], &[]);
-                    Kind::Mission(tables.expect("tables of one row").into())
+                    OptionsBeyond::Mission(tables.expect("tables of one row").into())
                 }
                 _ => setup.played.map().beyond_mode(),
             },

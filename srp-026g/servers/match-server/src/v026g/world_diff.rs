@@ -217,7 +217,7 @@ fn guessed_context(mask: u32) -> Context<'static> {
         dict_ids: None,
         artefact_hunt: None,
         catch_the_battery: None,
-        kind: srp_validate::world::Kind::Plain,
+        kind: srp_validate::world::WorldBeyond::Plain,
         clips: None,
     }
 }

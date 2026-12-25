@@ -1,8 +1,10 @@
+use std::collections::BTreeSet;
+
 use mission::{Name, Text};
 
 use super::{Row, TEXT, Task, page, rows};
 use crate::files::tests::Game;
-use crate::rules::tests::broken_with;
+use crate::rules::tests::{broken_with, head};
 
 fn text(written: &str) -> Text {
     Text::read(written).unwrap()
@@ -86,11 +88,14 @@ fn tasks_before_the_present_one_are_done_and_optional_ones_open() {
         task("bell", 2, false),
         task("gate", 1, false),
     ];
-    let shown = |present: usize, stashes: usize| {
-        let rows = rows(&tasks, &tasks[present], stashes).into_iter();
+    let listed = |present: usize, shown_too: &[&str], stashes: usize| {
+        let shown_too = shown_too.iter().map(|id| Name::new(id).unwrap());
+        let shown_too: BTreeSet<Name> = shown_too.collect();
+        let rows = rows(&tasks, &tasks[present], &shown_too, stashes).into_iter();
         rows.map(|row| (row.name, row.side.unwrap_or_default(), row.done))
             .collect::<Vec<_>>()
     };
+    let shown = |present: usize, stashes: usize| listed(present, &[], stashes);
     let row = |name: &str, side: &str, done: bool| (text(name), side.to_owned(), done);
     let mut expected = vec![
         row("gate", "", true),
@@ -106,6 +111,15 @@ fn tasks_before_the_present_one_are_done_and_optional_ones_open() {
         row("light", "", true),
     ];
     assert_eq!(shown(1, 0), before_an_optional_one);
+    // A later task that a step shows beside the stage is open, below what is done.
+    let with_a_later_one = [
+        row("gate", "", true),
+        row("bell", "", true),
+        row("oil", "optional", false),
+    ];
+    let later = row("later", "", false);
+    let expected = [&with_a_later_one[..], &[later]].concat();
+    assert_eq!(listed(2, &["later"], 0), expected);
 }
 
 /// What is told of the small mission with these tasks and things. Its stage has the goal `light`, and shows
@@ -217,4 +231,32 @@ fn tab_holds_eleven_notes() {
         notes(12),
         ["first/things.kdl:13: the mission has 12 notes, and Tab holds 11 on its two pages"]
     );
+}
+
+#[test]
+fn a_task_that_an_earlier_stage_has_shown_can_still_be_open() {
+    let long = "Fill it. ".repeat(33);
+    let later: Vec<String> = (3..9).map(|order| format!("more{order}")).collect();
+    let mut tasks = format!(
+        "format 1\n{}",
+        task("light", "order=2", "Light the lamps", long.trim_end())
+    );
+    for (name, order) in later.iter().zip(3..) {
+        let settings = format!("order={order} at-win=done");
+        tasks.push_str(&task(name, &settings, "Find some more oil", "Oil."));
+    }
+    let show: String = later
+        .iter()
+        .map(|name| format!("objective show {name}\n"))
+        .collect();
+    let rules = format!("on entered {{\n{show}}}\non enter=bridge_end {{\ngoto barn\n}}");
+    let head = head("").replace("stages crossing", "stages crossing barn");
+    let barn = "format 1\nstage barn {\n    goal light\n    on enter=bridge_end {\n        win\n    }\n}\n";
+    let files = [
+        ("first/objectives.kdl", &*tasks),
+        ("first/mission.kdl", &*head),
+        ("first/stages/barn.kdl", barn),
+    ];
+    let too_high = "first/stages/barn.kdl:3: Tab's page of this task becomes 520 high, and its dark ground 488: shorten a name or a text of the task or of the 6 below it";
+    assert_eq!(broken_with("", &rules, &files), [too_high]);
 }

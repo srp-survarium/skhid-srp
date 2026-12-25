@@ -17,8 +17,10 @@ pub struct Crowd<'a> {
     pub mission: &'a Mission,
     /// The mission's people, by their places in its list ([`mission::cast::Cast::men`]).
     pub men: Vec<Somebody>,
-    /// The players who are in the match. They are of their own side, and of no group.
+    /// The players who are in the match and have not fallen. They are of their own side, and of no group.
     pub players: Vec<Somebody>,
+    /// How many of the players lie, hit dead and not yet helped up.
+    pub fallen: usize,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -37,13 +39,13 @@ impl Crowd<'_> {
             Reading::Alive(company) => self.count_of(company, &[Presence::Alive]),
             Reading::Left(company) => self.count_of(company, &[Presence::Alive, Presence::Coming]),
             Reading::Killed(who) => self.count(who, &[Presence::Dead]),
-            Reading::Humans => self.players.len(),
+            Reading::Humans => self.players.len() + self.fallen,
+            Reading::HumansStanding => self.players.iter().filter(|player| player.presence == Presence::Alive).count(),
+            Reading::HumansDown => self.fallen,
             Reading::HumansIn(area) => self.inside(area, self.living_players()),
             Reading::FoesIn(area) => self.inside(area, self.living_foes(relation)),
             Reading::Near(one, other) => return Some(self.apart(one, other)),
-            Reading::HumansStanding
-            | Reading::HumansDown
-            | Reading::Health(_)
+            Reading::Health(_)
             | Reading::Carried(_)
             | Reading::Waiting(_)
             | Reading::HeldBy { .. }
@@ -72,10 +74,13 @@ impl Crowd<'_> {
         let men = self.mission.cast.of(who).into_iter();
         let men = men.map(|man| &self.men[man]);
         let players = self.players.iter().filter(|_| has_players);
-        let counted = men
+        let others = men
             .chain(players)
-            .filter(|one| counted.contains(&one.presence));
-        counted.count()
+            .filter(|one| counted.contains(&one.presence))
+            .count();
+        // One who lies is not dead.
+        let fallen = if has_players && counted.contains(&Presence::Alive) { self.fallen } else { 0 };
+        others + fallen
     }
 
     fn inside(&self, area: &Name, places: Vec<Position>) -> usize {
@@ -184,6 +189,7 @@ mod tests {
             mission,
             men: vec![somebody(Presence::Alive, None); 6],
             players: vec![somebody(Presence::Alive, None); 2],
+            fallen: 0,
         }
     }
 
@@ -204,6 +210,18 @@ mod tests {
         assert_eq!(alive(side("locals")), 6.0);
         assert_eq!(alive(side("millers")), 2.0);
         assert_eq!(number(&crowd, Reading::Humans), 2.0);
+    }
+
+    /// One who lies is in the match and not dead, and stands nowhere.
+    #[test]
+    fn a_fallen_player_is_down_and_neither_standing_nor_dead() {
+        let mission = with_herdsmen();
+        let mut crowd = crowd(&mission);
+        crowd.players = vec![somebody(Presence::Alive, at(0.0)), somebody(Presence::Dead, None)];
+        crowd.fallen = 1;
+        let players = [Reading::Humans, Reading::HumansStanding, Reading::HumansDown].map(|reading| number(&crowd, reading));
+        assert_eq!(players, [3.0, 1.0, 1.0]);
+        assert_eq!(number(&crowd, Reading::Alive(side("locals"))), 4.0 + 2.0, "the standing one and the fallen one");
     }
 
     #[test]

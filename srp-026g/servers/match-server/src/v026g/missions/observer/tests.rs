@@ -8,13 +8,12 @@ use mission::{Mission, Name};
 use mission::kept_mission;
 
 use super::super::bodies::Presence;
+use super::super::men_in_places::MenInPlaces;
 use super::super::tell::Does;
 use super::super::watch::{Eye, Press};
+use super::super::word::{Friend, FriendWord, LastWord};
 use super::{Observer, Reckoned};
 use crate::v026g::bots::Did;
-
-/// Where the mission's people are in the match: behind the two players.
-const PLACES: [usize; 4] = [2, 3, 4, 5];
 
 fn name(word: &str) -> Name {
     Name::new(word).expect("a name")
@@ -36,10 +35,13 @@ fn alive(x: f64) -> Reckoned {
 /// The kept mission in a match of two players, at the places 0 and 1: the baker (2), two villagers (3, 4) and the weaver (5).
 struct Match {
     mission: Mission,
+    men: MenInPlaces,
     observer: Observer,
     places: [Reckoned; 6],
     presence: [Presence; 4],
     done: Vec<Did>,
+    /// What the baker has been told last.
+    told: Option<FriendWord>,
 }
 
 impl Match {
@@ -48,21 +50,27 @@ impl Match {
         let mut places = [alive(30.0); 6];
         places[0] = alive(6.0);
         places[1] = alive(25.0);
+        let mission = kept_mission();
         Match {
-            mission: kept_mission(),
-            observer: Observer::new(PLACES.to_vec()),
+            men: MenInPlaces::behind(2, &mission.cast),
+            mission,
+            observer: Observer::default(),
             places,
             presence: [Presence::Alive; 4],
             done: Vec::new(),
+            told: None,
         }
     }
 
     fn look<T>(&mut self, millis: u64, asks: impl FnOnce(&super::Look) -> T) -> T {
         let presence = self.presence;
         let at = Duration::from_millis(millis);
+        let last = self.told.map(|word| LastWord { word, by: 0, ago: Duration::ZERO });
+        let baker = self.mission.cast.man(&name("baker"));
+        let friend = |man| (man == baker).then_some(Friend { offers: None, last });
         let look = self
             .observer
-            .look(&self.mission, at, &self.places, |man| presence[man], &self.done);
+            .look(&self.mission, &self.men, at, &self.places, |man| presence[man], friend, &self.done);
         asks(&look)
     }
 
@@ -114,6 +122,7 @@ fn what_a_man_did_is_told_of_where_he_is_while_he_lives() {
         by,
         what: Bark::Grenade,
         caused_by: Some(0),
+        within_m: None,
     };
     a_match.done = vec![by(2), by(4)];
     a_match.places[2] = Reckoned::Dead;
@@ -124,6 +133,7 @@ fn what_a_man_did_is_told_of_where_he_is_while_he_lives() {
             what: Bark::Grenade,
             at: at(30.0),
             caused_by: Some(0),
+            within: None,
         };
         assert_eq!(scene.done, [does]);
     });
@@ -140,6 +150,12 @@ fn a_condition_is_asked_of_the_people_as_they_are_reckoned() {
     let is_so =
         |a_match: &mut Match| a_match.look(0, |look| look.scene(&|_, _| true).world.is_so(&enters));
     assert!(is_so(&mut a_match));
+    let comes = Happening::Arrived { who: name("weaver"), at: name("bridge") };
+    let has_come =
+        |a_match: &mut Match| a_match.look(0, |look| look.scene(&|_, _| true).world.is_so(&comes));
+    assert!(!has_come(&mut a_match));
+    a_match.places[5] = alive(6.0);
+    assert!(has_come(&mut a_match));
     a_match.places[0] = Reckoned::Unseen;
     assert_eq!(a_match.number(Reading::Humans), 2.0, "he has just come in");
     assert_eq!(a_match.number(inside()), 0.0);
@@ -153,6 +169,22 @@ fn a_condition_is_asked_of_the_people_as_they_are_reckoned() {
     assert_eq!(a_match.number(dead()), 0.0);
 }
 
+/// The tracker has him dead until a world shows his new life: a mate who comes back must not lose the squad its mission.
+#[test]
+fn a_player_who_comes_back_counts_as_standing_until_his_life_shows() {
+    let mut a_match = Match::new();
+    let standing = |a_match: &mut Match| a_match.number(Reading::HumansStanding);
+    let alive = a_match.places[1];
+    a_match.places[1] = Reckoned::Empty;
+    assert_eq!(standing(&mut a_match), 1.0);
+    a_match.places[1] = Reckoned::Dead;
+    assert_eq!(standing(&mut a_match), 2.0, "he has come back and has no life yet");
+    a_match.places[1] = alive;
+    assert_eq!(standing(&mut a_match), 2.0);
+    a_match.places[1] = Reckoned::Dead;
+    assert_eq!(standing(&mut a_match), 1.0, "he died in the match");
+}
+
 #[test]
 fn a_characters_health_is_his_bodys_and_nothing_hurts_one_without() {
     let mut a_match = Match::new();
@@ -162,6 +194,22 @@ fn a_characters_health_is_his_bodys_and_nothing_hurts_one_without() {
     assert_eq!(a_match.number(health()), 100.0);
     a_match.presence[0] = Presence::Dead;
     assert_eq!(a_match.number(health()), 0.0);
+}
+
+#[test]
+fn a_friend_waits_while_a_players_word_holds_him_and_he_lives() {
+    let mut a_match = Match::new();
+    let waits = || Reading::Waiting(name("baker"));
+    assert_eq!(a_match.number(waits()), 0.0);
+    a_match.told = Some(FriendWord::Wait);
+    assert_eq!(a_match.number(waits()), 1.0);
+    a_match.told = Some(FriendWord::Follow);
+    assert_eq!(a_match.number(waits()), 0.0);
+    a_match.told = Some(FriendWord::Wait);
+    let baker = a_match.mission.cast.man(&name("baker"));
+    a_match.presence[baker] = Presence::Dead;
+    a_match.places[a_match.men.place_of(baker).expect("a place")] = Reckoned::Dead;
+    assert_eq!(a_match.number(waits()), 0.0);
 }
 
 #[test]
@@ -198,4 +246,16 @@ fn whoever_is_dead_keeps_no_press_that_has_ended() {
     assert_eq!(a_match.presses(300), []);
     a_match.places[0] = alive(6.0);
     assert_eq!(a_match.presses(400), []);
+}
+
+#[test]
+fn the_sight_tells_which_player_lies_and_which_is_dead() {
+    let mut a_match = Match::new();
+    a_match.places[0] = Reckoned::Fallen { feet: at(6.0) };
+    a_match.places[1] = Reckoned::Dead;
+    a_match.look(0, |look| {
+        let sight = look.scene(&|_, _| true).sight;
+        assert!(sight.players.is_empty());
+        assert_eq!((sight.down, sight.dead), ([0].into(), [1].into()));
+    });
 }

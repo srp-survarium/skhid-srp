@@ -17,6 +17,10 @@ pub(crate) enum Errand {
     Searches(Vec3),
     /// The same, but others of his group go: he stays at his post and faces it.
     StandsTo(Vec3),
+    /// He runs there to ring the bell.
+    Rings(Vec3),
+    /// He goes to the radio there and speaks.
+    Calls(Vec3),
 }
 
 impl Errand {
@@ -24,7 +28,7 @@ impl Errand {
     pub(crate) fn at_his_post(self) -> Self {
         match self {
             Self::Searches(at) => Self::StandsTo(at),
-            Self::Faces(_) | Self::GoesTo(_) | Self::LooksRound(_) | Self::StandsTo(_) => self,
+            Self::Faces(_) | Self::GoesTo(_) | Self::LooksRound(_) | Self::StandsTo(_) | Self::Rings(_) | Self::Calls(_) => self,
         }
     }
 }
@@ -35,7 +39,7 @@ impl Awareness {
         match self {
             Self::AtPost { .. } | Self::Fighting { tell: Tell::Told, .. } => None,
             Self::Suspicious { of: sign, .. } | Self::Looking { into: sign, phase: LookPhase::Facing, .. } => Some(Errand::Faces(sign.at)),
-            Self::Looking { into, phase: LookPhase::Going, .. } => Some(or_faces(into.at, Errand::GoesTo)),
+            Self::Looking { into, phase: LookPhase::Going { .. }, .. } => Some(or_faces(into.at, Errand::GoesTo)),
             Self::Looking { phase: LookPhase::There { faces }, .. } => Some(Errand::LooksRound(*faces)),
             Self::Searching { round: at, tell: Tell::Startled { .. }, .. } | Self::Fighting { enemy: at, tell: Tell::Startled { .. }, .. } => {
                 Some(Errand::Faces(*at))

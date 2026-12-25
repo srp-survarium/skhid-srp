@@ -155,3 +155,7 @@ use let go
 help 1 0
 = prompt Open (E)
 help -1 0
+
+[in every dictionary the fall's line and a waiting friend's row are filled]
+< M|
+languages

@@ -32,7 +32,7 @@ pub use super::dictionary::MapId;
 use super::dictionary::Dictionary;
 use super::game_data::{GameData, GameDataError};
 use super::item_params::ItemClass;
-use super::match_msgs::static_info::Kind;
+use super::match_msgs::static_info::OptionsBeyond;
 use super::shooting_range::MapStations;
 use super::twist::OpenPlay;
 
@@ -582,8 +582,8 @@ impl MapMode {
 
     /// What a match on it is beyond its mode by the map alone: a shooting range on a range's map
     /// (its weapon desk), no more on any other.
-    pub fn beyond_mode(&self) -> Kind {
-        if self.is_range() { Kind::Range } else { Kind::Plain }
+    pub fn beyond_mode(&self) -> OptionsBeyond {
+        if self.is_range() { OptionsBeyond::Range } else { OptionsBeyond::Plain }
     }
 
     /// Whether a match of its mode can be played on it: the pools', rooms', votes' and bots' maps. A shooting range's and
@@ -2693,7 +2693,7 @@ mod tests {
                 dict_ids: None,
                 artefact_hunt: None,
                 catch_the_battery: None,
-                kind: srp_validate::world::Kind::Plain,
+                kind: srp_validate::world::WorldBeyond::Plain,
                 clips: None,
             };
             let section = srp_validate::world::Section { at: 0, bytes: &bytes };

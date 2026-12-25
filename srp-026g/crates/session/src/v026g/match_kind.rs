@@ -57,6 +57,10 @@ pub enum PaidAs {
     /// joiner must have been in it for `rewards::COUNTED_STAY_MS` too). No balance rating (a bot in it or
     /// none); its screen takes a drop card.
     WithBots,
+    /// A mission: its players see its end on the results screen, and nothing is paid or counted yet (no
+    /// silver, experience, reputation, drop or drop card, rating, quest, daily bonus or history row). Its people
+    /// are no rows of that screen.
+    Mission,
 }
 
 /// What the server's places of a match are, if it has any
@@ -84,13 +88,14 @@ impl MatchKind {
     }
 
     /// How its result is paid; `None` for a kind whose end settles nothing
-    /// (the shooting range, a mission): no result of it reaches the rewards.
+    /// (the shooting range): no result of it reaches the rewards.
     pub fn paid_as(self) -> Option<PaidAs> {
         match self {
             Self::Normal => Some(PaidAs::Normal),
             Self::PrivateRoom => Some(PaidAs::PrivateRoom),
             Self::WithBots(_) => Some(PaidAs::WithBots),
-            Self::ShootingRange | Self::Mission => None,
+            Self::Mission => Some(PaidAs::Mission),
+            Self::ShootingRange => None,
         }
     }
 
@@ -154,7 +159,7 @@ mod tests {
     #[test]
     fn a_mission_is_against_the_servers_bots_and_pays_nothing() {
         assert!(MatchKind::Mission.vs_bots());
-        assert_eq!(MatchKind::Mission.paid_as(), None);
+        assert_eq!(MatchKind::Mission.paid_as(), Some(PaidAs::Mission));
         assert!(!MatchKind::Mission.pin_room());
     }
 }

@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 
 use ::mission::map::Position;
 use ::mission::story::Deed;
-use ::mission::{Drawn, Mission};
+use ::mission::{Drawn, Mission, Name};
 use mission_rule::Verdict;
 use srp_validate::panel::Line;
 
@@ -16,12 +16,13 @@ use super::driven::MAP_HOLD_CAP;
 use super::mission_view::reckoned;
 use super::{Game, MatchEnd};
 use crate::v026g::bots::Did;
-use crate::v026g::missions::Presence;
+use crate::v026g::missions::{MenInPlaces, Presence};
 use crate::v026g::missions::in_play::{Due, InPlay};
 use crate::v026g::missions::observer::{Observer, Reckoned};
 use crate::v026g::missions::run::{End, NoStage};
 use crate::v026g::missions::tell::Told;
 use crate::v026g::missions::unseen::is_clear;
+use crate::v026g::missions::word::Friend;
 
 /// In milliseconds, from one look at the match to the next.
 const LOOKS_EVERY: u32 = 100;
@@ -46,12 +47,11 @@ enum Course {
 }
 
 impl Story {
-    /// `places`: the match's places of the mission's people, in the order of its list.
-    pub(super) fn of(mission: Arc<Drawn>, places: Vec<usize>) -> Story {
+    pub(super) fn of(mission: Arc<Drawn>) -> Story {
         Story {
             mission,
             course: Course::Waits,
-            observer: Observer::new(places),
+            observer: Observer::default(),
             said: Vec::new(),
         }
     }
@@ -84,6 +84,16 @@ impl Story {
         }
     }
 
+    /// Whether the radio at this point of the map works: it is no site's, or that of a site whose radio the story has not cut.
+    pub(super) fn has_radio_at(&self, point: &Name) -> bool {
+        let sites = self.mission.map.sites.iter();
+        let mut there = sites.filter(|(_, site)| site.radio.as_ref() == Some(point));
+        there.all(|(site, _)| match &self.course {
+            Course::Runs { play, .. } => play.has_radio(site),
+            Course::Waits | Course::Ended(_) => true,
+        })
+    }
+
     fn is_due(&self, time: u32) -> bool {
         match self.course {
             Course::Waits => true,
@@ -101,18 +111,21 @@ impl Story {
         Duration::from_millis(time.saturating_sub(began).into())
     }
 
-    /// Takes the story on to this time, or begins it, by what the server reckons of the match's places. `presence`: how it
-    /// stands with each of the mission's people. `done`: what the bots who play them have done since the last look.
+    /// Takes the story on to this time, or begins it, by what the server reckons of the match's places. `men`: which of the
+    /// mission's people has which. `presence`: how it stands with each of them. `done`: what the bots who play them have done
+    /// since the last look.
     fn look(
         &mut self,
         time: u32,
+        men: &MenInPlaces,
         reckoned: &[Reckoned],
         presence: impl Fn(usize) -> Presence,
+        friends: impl Fn(usize) -> Option<Friend>,
         done: &[Did],
         is_clear: &dyn Fn(Position, Position) -> bool,
     ) -> Result<Vec<Due>, NoStage> {
         let at = self.reached(time);
-        let look = self.observer.look(&self.mission, at, reckoned, presence, done);
+        let look = self.observer.look(&self.mission, men, at, reckoned, presence, friends, done);
         let scene = look.scene(is_clear);
         let mut dues = Vec::new();
         if let Course::Waits = self.course {
@@ -160,7 +173,7 @@ impl Game {
         if self.clock_start.is_none() || self.finished_at.is_some() || self.ending.is_some() {
             return;
         }
-        let Some(mut story) = self.story.take() else {
+        let Some(mut story) = self.own.take_story() else {
             return;
         };
         match story.course {
@@ -168,14 +181,14 @@ impl Game {
             Course::Waits | Course::Runs { .. } => match self.look_for(&mut story, now) {
                 Ok(dues) => dues.into_iter().for_each(|due| self.do_due(&mut story, due, now)),
                 Err(why) => {
-                    self.story = Some(story);
+                    self.own.put_story(story);
                     log::error!("Match {:#x}: its mission cannot be played, and nobody has won it: {why}", self.id);
                     self.finish(MatchEnd::Deserted, now);
                     return;
                 }
             },
         }
-        self.story = Some(story);
+        self.own.put_story(story);
     }
 
     /// What comes of the story now. Nothing while play has not begun, the map is being read, or the next look is not due.
@@ -185,7 +198,7 @@ impl Game {
         if !clock.match_runs || !story.is_due(time) {
             return Ok(Vec::new());
         }
-        let (Some(people), Some(walkers)) = (self.people.as_mut(), self.walkers.as_mut()) else {
+        let (Some(people), Some(walkers)) = (self.own.people_mut(), self.walkers.as_mut()) else {
             return Err(Unplayable::NoBots);
         };
         let Some(map) = people.map() else {
@@ -195,15 +208,20 @@ impl Game {
         if let Some(man) = people.never_comes() {
             return Err(Unplayable::NeverComes(man));
         }
-        let reckoned = reckoned(&walkers.bots.view(&clock));
+        let view = walkers.bots.view(&clock);
+        for happens in people.live_calm(story.reached(time), &view, &walkers.bots, time) {
+            // Poses, gestures and lines are not shown yet: the men stand at their posts.
+            log::debug!("Match {:#x}: at the sites: {happens:?}", self.id);
+        }
+        let reckoned = reckoned(&view, |place| people.lies(place));
         let is_clear = |from, to| is_clear(&map, from, to);
         let done = walkers.bots.take_done();
-        let dues = story.look(time, &reckoned, |man| people.presence(man), &done, &is_clear);
+        let dues = story.look(time, people.men(), &reckoned, |man| people.presence(man), |man| people.friend(man, time), &done, &is_clear);
         dues.map_err(Unplayable::NoStage)
     }
 
     fn do_due(&mut self, story: &mut Story, due: Due, now: Instant) {
-        let Due { deeds, told, noted, end } = due;
+        let Due { deeds, told, words, noted, end } = due;
         for note in noted {
             log::info!("Match {:#x}: the story: {note}", self.id);
         }
@@ -213,6 +231,7 @@ impl Game {
                 None => log::error!("Match {:#x}: player {to}'s panel cannot be told {line:?}", self.id),
             }
         }
+        words.iter().for_each(|told| self.tell_a_friend(told, now));
         deeds.iter().for_each(|deed| self.do_deed(&story.mission, deed, now));
         if let Some(end) = end {
             let verdict = match end {
@@ -232,12 +251,12 @@ impl Game {
             Deed::Order { who, order } => self.order(&mission.cast.of(who), Some(order)),
             Deed::Release(who) => self.order(&mission.cast.of(who), None),
             Deed::Bring { who, at } => {
-                if let Some(people) = self.people.as_mut() {
+                if let Some(people) = self.own.people_mut() {
                     people.bring(&mission.cast.of(who), at.as_ref(), time);
                 }
             }
             Deed::Wave { wave, group: _, from, after, entry_wait, order, count: _, per_player: _ } => {
-                if let Some(people) = self.people.as_mut() {
+                if let Some(people) = self.own.people_mut() {
                     people.send(*wave, from, *after, *entry_wait, order.as_ref(), time);
                 }
             }

@@ -6,7 +6,7 @@ use mission::story::Happening;
 use mission::{Language, Name, Played, Seconds, Spot, Text};
 
 use super::super::meadow::{self, Bell, Play, name};
-use super::super::run::Use;
+use super::super::watch::Offer;
 use super::{Around, Moment, Teller};
 
 pub struct Nobody;
@@ -118,21 +118,22 @@ impl Show {
 fn moment<'a>(
     play: &'a Play,
     around: &'a dyn Around,
-    offered: &'a BTreeMap<usize, Use<'a>>,
+    offered: &'a BTreeMap<usize, Offer<'a>>,
 ) -> Moment<'a> {
     Moment {
         run: &play.run,
         world: &play.world,
         around,
         offered,
+        friends: const { &BTreeMap::new() },
     }
 }
 
 /// What the player at place 3 could use now, who looks at this.
-fn offered<'a>(play: &'a Play, looks_at: Option<&Spot>) -> BTreeMap<usize, Use<'a>> {
+fn offered<'a>(play: &'a Play, looks_at: Option<&Spot>) -> BTreeMap<usize, Offer<'a>> {
     let uses = play.run.uses(play.run.state().time, &play.world);
     let before = uses.into_iter().find(|one| Some(one.spot) == looks_at);
-    before.map(|one| (3, one)).into_iter().collect()
+    before.map(|one| (3, Offer::Use(one))).into_iter().collect()
 }
 
 /// A stage without a goal that says these steps when a player comes to the bank.
@@ -177,6 +178,31 @@ fn a_whole_mission_is_shown() {
     };
     show.after(|play| play.happens(Duration::from_secs(50), rings));
     assert_eq!(show.lines(), include_str!("tests/whole.txt"));
+}
+
+/// At the verdict the clock stands and every panel reads how the mission ended, once. The teller answers a panel that
+/// says its language afterwards with it; the match asks the teller nothing more once its story has ended.
+#[test]
+fn the_verdict_is_told_once_where_the_hint_stands() {
+    let cases = [
+        ("win", "en", "H 7|Victory"),
+        ("hint \"The bell hangs at the bridge.\"\n        fail \"The bell is gone.\"", "en", "H 7|Defeat. The bell is gone."),
+        ("win", "de", "H 7|Sieg"),
+    ];
+    for (steps, language, hint) in cases {
+        let mut show = says(steps);
+        show.hears(3, &format!("L {language}"));
+        show.lines();
+        show.after(|play| play.enter(3, "bank"));
+        let told = show.lines();
+        assert!(told.contains(hint), "{steps}: {told}");
+        assert!(!told.contains("The bell hangs"), "the verdict has the hint's place: {told}");
+        assert!(told.contains(" s|"), "the clock stands: {told}");
+        show.wait_until(12);
+        assert_eq!(show.lines(), "", "told once");
+        show.hears(3, &format!("L {language}"));
+        assert!(show.lines().contains(hint), "a panel that says its language again");
+    }
 }
 
 #[test]

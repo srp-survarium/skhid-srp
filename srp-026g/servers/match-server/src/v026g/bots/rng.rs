@@ -2,7 +2,7 @@
 //! the place, so a match's bots repeat what they did when it is replayed
 //! with the same worlds (`docs/notes/player_bots_research.md` B3).
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Rng(u64);
 
 impl Rng {
@@ -20,6 +20,11 @@ impl Rng {
     #[cfg(test)]
     pub(super) fn state(&self) -> u64 {
         self.0
+    }
+
+    /// A stream of its own, begun by a number of this one: whoever draws from it knows what comes, whatever else is drawn here meanwhile.
+    pub(super) fn fork(&mut self) -> Self {
+        Self::new(self.next_u64())
     }
 
     pub(super) fn next_u64(&mut self) -> u64 {

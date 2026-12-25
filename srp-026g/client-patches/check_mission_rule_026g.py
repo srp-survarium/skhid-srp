@@ -97,16 +97,19 @@ def kit_of(character):
 
 # The places whose lives the server gives out, a bit each: all but place 0, which is a player's.
 BODIES = ((1 << PLACES) - 2).to_bytes(3, "little")
+SOUNDS, BELL = 8, 1                      # the most a mission has; what each is (mission_rule::SoundKind)
+LAYOUT = b"\x03"                          # of the rule's state (mission_rule::Layout::NOW)
 
 
-def mission(points, characters, foes=(), spares=0):
-    """The options' entries of a mission whose tables have so many rows, and all the traps it can have, at its first
-    point (mission_rule::tables). The characters in `foes` are of side 1, the rest of the players' side; a bit of
+def mission(points, characters, foes=(), spares=0, sounds=0):
+    """The options' entries of a mission whose tables have so many rows, all the traps it can have and `sounds` bells,
+    each at its first point (mission_rule::tables). The characters in `foes` are of side 1, the rest of the players' side; a bit of
     `spares` a side that the traps let pass."""
     full = 36
     points = [(15, b"".join(map(point, range(first, min(first + full, points))))) for first in range(0, points, full)]
     sides = bytes(kit_of(character) | (character in foes) << 2 for character in range(characters))
-    return (14, BODIES), *points, (16, sides), (17, struct.pack("<HB", 0, spares) * TRAPS)
+    return (14, LAYOUT + BODIES), *points, (16, sides), (17, struct.pack("<HB", 0, spares) * TRAPS), \
+        *([(18, struct.pack("<HB", 0, BELL) * sounds)] if sounds else [])
 
 
 MISSION = mission(1, 1)
@@ -295,8 +298,7 @@ def lanes_of(run):
 def rules_of(run):
     """The rule after each tick from the match's start on."""
     told = {time: bytes.fromhex(events[-1][1]) for time, events in run.items()}
-    first = told[min(told)]
-    rule = first[:1] + bytes(len(first) - 1)             # a match begins with the version, and nothing yet
+    rule = bytes(len(told[min(told)]))                   # a match begins with nothing yet
     rules = {0: rule}
     for time in range(TICK_MS, max(told) + 2 * TICK_MS, TICK_MS):
         rule = rules[time] = told.get(time, rule)
@@ -331,7 +333,8 @@ def the_kept_run(exe, plain):
           f"each tick the world holds the crate's rule, in a game that stayed and in one that has just come in")
     faults = ["lane 5: a command began before the one coming was whole", "lane 5: data with no command coming",
               "lane 0: another verdict than the one that stands", "lane 0: a code with data that are no command",
-              "lane 2: calm for a place that has had no life"]
+              "lane 2: calm or a sign for a place that has had no life",
+              "lane 4: calm or a sign for a place that has had no life"]
     assert said == [f"srp: mission rule: {fault}" for fault in faults], said
     print("ok: what the server never sends is told in the log, once each")
 
@@ -381,9 +384,11 @@ def what_else_a_list_holds(exe, plain):
 def which_match_is_a_mission(exe, original, plain):
     stock = Game(original)
     bodies, points, characters, traps = MISSION
-    past = (bodies[0], (1 << PLACES).to_bytes(3, "little"))
+    past = (bodies[0], LAYOUT + (1 << PLACES).to_bytes(3, "little"))
+    another = (bodies[0], bytes([LAYOUT[0] + 1]) + BODIES)
     others = {"no entry": (), "a private room's": ((8, b"\x01"),), "a body at place 20": (past, points, characters),
-              "bodies cut short": ((bodies[0], bodies[1][:-1]), points, characters), "no tables": (bodies,),
+              "bodies cut short": ((bodies[0], bodies[1][:-1]), points, characters),
+              "another layout": (another, points, characters), "no tables": (bodies,),
               "no points": (bodies, characters), "no characters": (bodies, points), "no bodies": (points, characters),
               "a point cut short": (bodies, (points[0], points[1][:-1]), characters),
               "a kit that nobody has": (bodies, points, (characters[0], bytes([KITS]))),
@@ -448,19 +453,23 @@ def the_world_check(exe):
         return worlds.state(worlds.body([(0, worlds.player(), None)], of_rule))
 
     rules = sorted(set(RULES.values()))
-    in_a_mission, of_one_row = (WorldCheck(exe, worlds.MISSION_MODE, *mission(*rows)) for rows in ((1024, 64), (1, 1)))
+    in_a_mission, of_one_row = (WorldCheck(exe, worlds.MISSION_MODE, *mission(*rows, sounds=SOUNDS)) for rows in ((1024, 64), (1, 1)))
+    without_sounds = WorldCheck(exe, worlds.MISSION_MODE, *mission(1024, 64))
     plain = WorldCheck(exe, TEAM_DEATHMATCH_MODE)
     assert all(in_a_mission.takes(world(rule)) for rule in (EMPTY, *rules))
+    # the kept run begins a sound
+    taken = [without_sounds.takes(world(rule)) for rule in rules]
+    assert any(taken) and not all(taken), taken
     assert of_one_row.takes(world(EMPTY)) and plain.takes(world(tdm))
-    another_version = bytes([EMPTY[0] + 1]) + EMPTY[1:]
+    no_state = b"\xff" + EMPTY[1:]
     for name, check, rule in (("a mission's without it", in_a_mission, b""), ("a mission's as Team Deathmatch's", in_a_mission, tdm),
                               ("one with the tickets after it", in_a_mission, EMPTY + tdm),
-                              ("one of another version", in_a_mission, another_version), ("one that is cut", in_a_mission, EMPTY[:-1]),
+                              ("one that is no state", in_a_mission, no_state), ("one that is cut", in_a_mission, EMPTY[:-1]),
                               ("one with a life of no row", of_one_row, RULES[max(RULES)]),
                               ("one in Team Deathmatch", plain, EMPTY), ("one before the tickets", plain, EMPTY + tdm)):
         assert not check.takes(world(rule)), name
-    print(f"ok: the game takes a mission's world with its rule ({len(rules) + 1} of them), and refuses one without it, of "
-          f"another version, cut, with the tickets, in Team Deathmatch, or with a life whose rows are in no table of the match")
+    print(f"ok: the game takes a mission's world with its rule ({len(rules) + 1} of them), and refuses one without it, that "
+          f"is no state, cut, with the tickets, in Team Deathmatch, or with a life or a sound that is in no table of the match")
 
 
 def life(place, time, row, character):

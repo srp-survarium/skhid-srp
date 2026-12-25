@@ -1,8 +1,21 @@
-//! When a man who goes with the players uses his gun: while they fight ([`SquadFight`]). He goes by no alarm of his own.
+//! When a man who goes with the players uses his gun: while they fight ([`SquadFight`]). He goes by no alarm of his own. And whether he
+//! could lead them somewhere past enemies who have noticed nothing ([`Gap`]).
 
 use std::time::Duration;
 
 use super::Time;
+
+/// Whether the players would be noticed on their way to a place if they set out now.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Gap {
+    /// It is still being reckoned.
+    NotKnownYet,
+    /// Somebody would notice them.
+    Shut,
+    Free,
+    /// An enemy who searches or fights can see the way: there is no quiet to keep.
+    Loud,
+}
 
 /// The players' fight. It begins with a shot of theirs, a grenade that they throw or a bullet that hits one of them, never with a quiet
 /// kill.

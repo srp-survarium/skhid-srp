@@ -61,7 +61,7 @@ mod unfit;
 pub use compile::compile;
 pub use files::FileFault;
 pub use game::GameData;
-pub use reach::{Floors, players_start, unreached};
+pub use reach::{Floors, players_start, project, unreached};
 
 pub(crate) use fault::Fault;
 pub(crate) use unfit::Unfit;

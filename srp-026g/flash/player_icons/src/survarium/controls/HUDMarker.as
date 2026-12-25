@@ -52,16 +52,20 @@ package survarium.controls
 
       protected var _frozen:Boolean = false;
 
+      // The game draws a marker 1 to 3 times its size by the distance (place_object_icon), in screen pixels. What a
+      // mission adds over a name is sized by that name's own field, so it keeps the name's size on the screen.
+      // These are so many of the field's font sizes.
+
       // In place of the name's thin tag the name in the panel's letters, always shown: a mission's named friend
       // (the game's mission_friends) in white, a mate of the squad who lies fallen (mission_mate) with his seconds
       // in the fallen's orange (the hud movie's MissionFallen.COLOUR, the same value), and the arrow in the tag's
       // colour. Null for anybody else.
       public static const FALLEN_COLOR:uint = 0xFF9A3C;
       private static const NAMED_COLOR:uint = 0xFFFFFF;
-      // The approved pictures' sizes: a friend's name stands, a fallen mate's calls.
-      private static const NAMED_SIZE:Number = 22;
-      private static const FALLEN_SIZE:Number = 25;
-      private static const TAG_WIDEST:Number = 260;
+      // A friend's name stands a little smaller than a fallen mate's calls, which is the name's size (the approved
+      // pictures: 22 to 25).
+      private static const NAMED_SIZE:Number = 0.88;
+      private static const TAG_WIDEST:Number = 10;
       private var _tag:TextField = null;
       private var _named:Boolean = false;
       // The fallen's seconds left, below 0 while he does not lie, and the word for seconds.
@@ -69,9 +73,9 @@ package survarium.controls
       private var _secondsUnit:String = "";
       // A friend who waits by a player's word has two upright bars over their name, the sign of the hud's row, in
       // white with the panel's dark edge.
-      private static const BARS_HIGH:Number = 17;
-      private static const BAR_WIDE:Number = 5;
-      private static const BAR_GAP:Number = 6;
+      private static const BARS_HIGH:Number = 0.7;
+      private static const BAR_WIDE:Number = 0.2;
+      private static const BAR_GAP:Number = 0.24;
       private var _bars:Shape = null;
       // The game's carrier mark (modifier_visible, set_player_icon_container): a battery's carrier in
       // the game's modes, the artefact's in Artifact Hunt (artefactCarry).
@@ -158,13 +162,16 @@ package survarium.controls
          }
          if(value && this._bars == null)
          {
+            var high:Number = BARS_HIGH * this.nameSize;
+            var wide:Number = BAR_WIDE * this.nameSize;
+            var gap:Number = BAR_GAP * this.nameSize;
             this._bars = new Shape();
             this._bars.graphics.beginFill(0xFFFFFF);
-            this._bars.graphics.drawRect(0,0,BAR_WIDE,BARS_HIGH);
-            this._bars.graphics.drawRect(BAR_WIDE + BAR_GAP,0,BAR_WIDE,BARS_HIGH);
+            this._bars.graphics.drawRect(0,0,wide,high);
+            this._bars.graphics.drawRect(wide + gap,0,wide,high);
             this._bars.graphics.endFill();
             this._bars.filters = MissionMarker.edge();
-            this._bars.x = -Math.round(BAR_WIDE + BAR_GAP / 2);
+            this._bars.x = -(wide + gap / 2);
             addChild(this._bars);
          }
          if(this._bars != null)
@@ -209,12 +216,12 @@ package survarium.controls
          }
          if(this._tag == null)
          {
-            this._tag = MissionMarker.letters(NAMED_SIZE,NAMED_COLOR);
+            this._tag = MissionMarker.letters(this.nameSize,NAMED_COLOR);
             addChild(this._tag);
             this.textField.alpha = 0;
          }
          var format:TextFormat = this._tag.defaultTextFormat;
-         format.size = this._seconds < 0 ? NAMED_SIZE : FALLEN_SIZE;
+         format.size = (this._seconds < 0 ? NAMED_SIZE : 1) * this.nameSize;
          format.color = this._seconds < 0 ? NAMED_COLOR : FALLEN_COLOR;
          this._tag.defaultTextFormat = format;
          this.applyIconColour();
@@ -228,12 +235,13 @@ package survarium.controls
          var name:String = this.textField.text;
          var left:String = this._seconds > 0 ? " " + this._seconds + " " + this._secondsUnit : "";
          this._tag.text = name + left;
-         for(var kept:int = name.length - 1; this._tag.width > TAG_WIDEST && kept > 0; kept--)
+         for(var kept:int = name.length - 1; this._tag.width > TAG_WIDEST * this.nameSize && kept > 0; kept--)
          {
             this._tag.text = name.substr(0,kept) + "\u2026" + left;
          }
          this._tag.x = -Math.round(this._tag.width / 2);
-         this._tag.y = Math.round(this.textField.y + this.textField.height - this._tag.height);
+         // a quarter of a letter below the name's own line, right over the arrow
+         this._tag.y = this.textField.y + this.textField.height - this._tag.height + this.nameSize / 4;
          this.placeBars();
       }
 
@@ -242,8 +250,13 @@ package survarium.controls
       {
          if(this._bars != null)
          {
-            this._bars.y = Math.round((this._tag != null ? this._tag.y + 4 : this.textField.y) - BARS_HIGH);
+            this._bars.y = (this._tag != null ? this._tag.y + this.nameSize / 6 : this.textField.y) - BARS_HIGH * this.nameSize;
          }
+      }
+
+      private function get nameSize() : Number
+      {
+         return Number(this.textField.defaultTextFormat.size);
       }
 
       public function setName(value:String) : void

@@ -18,6 +18,15 @@ impl<'a> Draws<'a> {
         ways.map(|way| meant(&way, word)).collect()
     }
 
+    /// Every way to draw the options, each as what a word stands for in it.
+    pub fn all(self) -> impl Iterator<Item = impl Fn(&str) -> String> {
+        let aliases = self.0.iter().flat_map(|variant| &variant.options);
+        let aliases = aliases.flat_map(|option| &option.aliases);
+        let words: Vec<&str> = aliases.map(|alias| alias.name.as_str()).collect();
+        let ways = self.ways_for(&words).into_iter();
+        ways.map(|way| move |word: &str| meant(&way, word).to_owned())
+    }
+
     /// Whether these two lists can name the same things, one by one.
     pub fn can_be_same(self, one: &[&str], other: &[&str]) -> bool {
         let mut ways = self.ways_for(&[one, other].concat()).into_iter();

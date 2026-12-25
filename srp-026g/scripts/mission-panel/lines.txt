@@ -172,6 +172,21 @@ shot hint-alone
 wait 1700
 = hint
 
+[the verdict: a long one wraps under the goal, and a speaker's caption keeps its place]
+< M|
+< G 1 - -|Get into Scar's camp and take the papers.
+< S 30 border n|Miller|Take the path along the river, and mind the wet stones.
+< H 7|Niederlage. Jemand hat die Glocke vor dem Läuten mitgenommen.
+= hint Niederlage. Jemand hat die Glocke vor dem Läuten mitgenommen.
+= speaker Miller
+shot verdict-de
+< H 7|Vereség. Valaki elvitte a harangot, mielőtt megszólalhatott.
+= hint Vereség. Valaki elvitte a harangot, mielőtt megszólalhatott.
+shot verdict-hu
+< H 7|Vereség. Valaki elvitte a híd melletti őrtoronyból a régi bronzharangot, mielőtt a falu népét megkongathattátok volna vele.
+= hint Vereség. Valaki elvitte a híd melletti őrtoronyból a régi bronzharangot, mielőtt a falu népét megkongathattátok volna vele.
+shot verdict-wrapped
+
 [a speaker's words, the newer in place of the older]
 < M|
 < S 2 border n|Miller|Good morning. The water is high today.
@@ -668,3 +683,13 @@ tab let go
 = row Hawk waits. Hold B to call him
 unbound
 = row Hawk waits. Call him: no key, set it in Controls
+
+[the fall in the game's own Ukrainian words]
+< M|
+in ukrainian
+list Ann ally, Rook ally, Marta ally
+face 0 0 0
+mate 1 24000
+= enemy Rook не може встати!
+shot fall-uk
+mate 1 -1

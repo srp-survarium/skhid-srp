@@ -12,7 +12,7 @@ use mission::words::{
 use mission::{Metres, Name, Seconds, Shared, Span, Text};
 
 use crate::files::Texts;
-use crate::files::tests::{compiled, files};
+use crate::files::tests::{compiled, files, said};
 use crate::read::asked;
 
 pub(crate) const FACTIONS: &str = "format 1
@@ -25,7 +25,7 @@ prop jars find model=\"bottle\"
 ";
 pub(crate) const LOOKS: &str = "format 1
 name villager \"Villager\" faction=loners
-look villager faction=loners role=camper tier-up=1 armour=heavy mask=#false wears=\"Pack-01 Pack-01\" without=\"back\" grenades=#true
+look villager faction=loners role=camper tier-up=1 gun=\"carbine\" armour=heavy mask=#false wears=\"Pack-01 Pack-01\" without=\"back\" grenades=#true
 look plain faction=loners role=rusher
 ";
 pub(crate) const PROFILES: &str = "format 1
@@ -244,6 +244,7 @@ fn people_are_read_with_what_they_look_like() {
         faction: name("loners"),
         role: Role::Rusher,
         gear: Gear::OfPlayers { tiers_up: 0 },
+        gun: None,
         armour: None,
         mask: None,
         wears: vec![],
@@ -253,6 +254,7 @@ fn people_are_read_with_what_they_look_like() {
     let villager = Look {
         role: Role::Camper,
         gear: Gear::OfPlayers { tiers_up: 1 },
+        gun: Some(text("carbine")),
         armour: Some(Armour::Heavy),
         mask: Some(false),
         wears: vec![text("Pack-01"), text("Pack-01")],
@@ -587,4 +589,45 @@ fn a_look_is_dressed_for_the_players_or_for_one_level_always() {
     assert_eq!(look("gear=6 tier-up=1"), Err(vec![both.to_owned()]));
     let bare = look("without=\"gloves helmet\"").unwrap().without;
     assert_eq!(bare, [BarePart::Helmet, BarePart::Gloves].into());
+}
+
+/// The servers ask for a factor above nothing, a very small number is nothing to them, and a very large one is a time
+/// that they cannot count.
+#[test]
+fn a_factor_on_the_time_to_be_sure_or_to_turn_has_a_floor_and_a_ceiling() {
+    for (path, written) in [
+        ("shared/profiles.kdl", "notice=0.7"),
+        ("shared/profiles.kdl", "turn=0.9"),
+        ("shared/difficulty.kdl", "notice=0.8"),
+    ] {
+        for (beyond, bound) in [("0.01", "0.1"), ("11", "over 10")] {
+            let mut texts = texts();
+            let file = texts.get_mut(path).unwrap();
+            let (key, _) = written.split_once('=').unwrap();
+            *file = file.replace(written, &format!("{key}={beyond}"));
+            let told = said(&texts);
+            assert_eq!(told.len(), 1, "{path} {key}={beyond}: {told:?}");
+            assert!(told[0].contains(bound), "{}", told[0]);
+        }
+    }
+}
+
+#[test]
+fn a_follower_keeps_from_near_to_far() {
+    let told = |follow: &str| {
+        let mut texts = texts();
+        let profiles =
+            format!("format 1\nprofile man {{\n    follow {follow}\n}}\nprofile guide {{\n}}\n");
+        texts.insert("shared/profiles.kdl".to_owned(), profiles);
+        compiled(&texts, super::read).err().unwrap_or_default()
+    };
+    let refused = |near: u32, far: u32| {
+        vec![format!(
+            "shared/profiles.kdl:3: he follows from {near} m on, and no further than {far} m: near= is under far="
+        )]
+    };
+    assert_eq!(told("near=4 far=9"), [""; 0]);
+    // What is left out is the usual distance.
+    assert_eq!(told("near=12"), refused(12, 9));
+    assert_eq!(told("far=4"), refused(4, 4));
 }

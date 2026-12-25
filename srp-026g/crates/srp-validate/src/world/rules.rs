@@ -22,7 +22,7 @@
 //!   core` 0x3149B0), [`Tdm`] (`tdm_rule_core` 0x316340), [`Research`]
 //!   (exe patch 53); a free-for-all has none, but exe patch 142's
 //!   [`SpawnHistory`] (40 bytes) in its place, and a mission its own rule's
-//!   state (`mission_rule::State`, 165 bytes); a shooting range's tdm rule
+//!   state (`mission_rule::State`, 371 bytes); a shooting range's tdm rule
 //!   has the weapon desk's state before it ([`Range`]: `range_desk::State`,
 //!   926 bytes, `shooting-range-desk.md`).
 //! - [`KillsDeaths`] for each place (`kd_stats_rule` 0x323870): u16
@@ -65,7 +65,7 @@
 //! The server's own decoder of this section, for the match's phase and
 //! standing, is `snapshot::Rules` (crates/survarium).
 
-use super::{Context, Kind, Section, battery_records};
+use super::{Context, WorldBeyond, Section, battery_records};
 use crate::reader::{Reader, Short};
 use crate::{
     Finite, MAX_PLAYERS, Part, Place, Places, Reason, Refusal, Team, mode, timelimit, wire_bool,
@@ -999,7 +999,10 @@ impl Range {
 
 /// A mission's rule from the end of `middle`, in a match of `tables`: where it starts, or why not.
 fn mission_rule_back(middle: &[u8], tables: &mission_rule::Tables) -> Result<(usize, mission_rule::State), Reason> {
-    let rule = middle.last_chunk().and_then(mission_rule::State::decode).ok_or(Reason::NoMissionRule)?;
+    let layout = tables.layout();
+    let at = middle.len().checked_sub(layout.bytes()).ok_or(Reason::NoMissionRule)?;
+    let bytes = middle.get(at..).unwrap_or_default();
+    let rule = mission_rule::State::decode(layout, bytes).ok_or(Reason::NoMissionRule)?;
     let places = (0..mission_rule::PLACES).filter_map(mission_rule::Place::new);
     for place in places {
         if rule.life(place).is_some_and(|life| tables.rows(life).is_none()) {
@@ -1011,7 +1014,12 @@ fn mission_rule_back(middle: &[u8], tables: &mission_rule::Tables) -> Result<(us
             return Err(Reason::MissionTrap { trap: trap.get() });
         }
     }
-    Ok((middle.len().saturating_sub(mission_rule::State::BYTES), rule))
+    for sound in mission_rule::sounds() {
+        if rule.sound(sound).is_some() && tables.sound(sound).is_none() {
+            return Err(Reason::MissionSound { sound: sound.get() });
+        }
+    }
+    Ok((at, rule))
 }
 
 /// Arms Race's rule as a world has it: each place's rung and the outcome.
@@ -1163,26 +1171,26 @@ impl<'a> Rules<'a> {
                 ),
             },
             mode::TEAM_DEATHMATCH => match context.kind {
-                Kind::Plain => match middle.len().checked_sub(TDM) {
+                WorldBeyond::Plain => match middle.len().checked_sub(TDM) {
                     Some(at) => (
                         respawn_to(at),
                         middle.get(at..).and_then(Tdm::read).map(ModeRule::Tdm),
                     ),
                     None => (None, None),
                 },
-                Kind::Range => match Range::read_back(middle) {
+                WorldBeyond::Range => match Range::read_back(middle) {
                     Ok((at, range)) => (respawn_to(at), Some(ModeRule::Range(range))),
                     Err(reason) => return Err(refuse(reason)),
                 },
-                Kind::Mission(_) => return Err(refuse(Reason::NoTdmRule)),
+                WorldBeyond::Mission(_) => return Err(refuse(Reason::NoTdmRule)),
             },
             // The match's options say too that it is a mission.
             mode::MISSION => match context.kind {
-                Kind::Mission(tables) => match mission_rule_back(middle, tables) {
+                WorldBeyond::Mission(tables) => match mission_rule_back(middle, tables) {
                     Ok((at, rule)) => (respawn_to(at), Some(ModeRule::Mission(rule))),
                     Err(reason) => return Err(refuse(reason)),
                 },
-                Kind::Plain | Kind::Range => return Err(refuse(Reason::NoMissionRule)),
+                WorldBeyond::Plain | WorldBeyond::Range => return Err(refuse(Reason::NoMissionRule)),
             },
             mode::RESEARCH => match Research::read_back(middle) {
                 Some((at, research)) => (respawn_to(at), Some(ModeRule::Research(research))),
@@ -1630,7 +1638,7 @@ mod tests {
             dict_ids: None,
             artefact_hunt: None,
             catch_the_battery: None,
-            kind: crate::world::Kind::Plain,
+            kind: crate::world::WorldBeyond::Plain,
             clips: None,
         }
     }
@@ -1853,7 +1861,7 @@ mod tests {
         let tdm = [97, 0, 100, 0, 3, 0, 0, 0, 3, 0, 0, 0];
         let initial = bytes(&[&desk.encode()[..], &tdm].concat());
         let section = Section { at: 0, bytes: &initial };
-        let range = Context { kind: crate::world::Kind::Range, ..context(mode::TEAM_DEATHMATCH, Some(3)) };
+        let range = Context { kind: crate::world::WorldBeyond::Range, ..context(mode::TEAM_DEATHMATCH, Some(3)) };
         let read = Rules::read(&section, &range).unwrap();
         let ModeRule::Range(read_range) = read.mode_rule() else { panic!("no range rule") };
         assert_eq!(read_range.desk(), &desk);
@@ -1900,24 +1908,27 @@ mod tests {
             (tables(300, 10, 6), a_body),
             (tables(301, 9, 6), a_body),
             (tables(301, 10, 5), Reason::MissionTrap { trap: 5 }),
+            (tables(301, 10, 6), Reason::MissionSound { sound: 0 }),
         ];
-        let whole_tables = tables(301, 10, 6);
+        let whole_tables = tables(301, 10, 6).with_sounds(&[Default::default()]).unwrap();
+        let of_two_bodies = whole_tables.clone().of_bodies([7, 8].map(place).into_iter().collect());
         let mut rule = mission_rule::State::EMPTY;
         let trap = mission_rule::Command::LayTrap(mission_rule::TrapRow::new(5).unwrap());
-        for value in spawn(7).values().chain(trap.values()).chain(spawn(8).values().take(2)) {
-            rule.step(place(0), value);
+        let sound = mission_rule::Command::BeginSound(mission_rule::SoundRow::new(0).unwrap());
+        for value in spawn(7).values().chain(trap.values()).chain(sound.values()).chain(spawn(8).values().take(2)) {
+            rule.step(&of_two_bodies, 0, place(0), value);
         }
         rule.died(place(7));
         let whole = bytes(&rule.encode());
         let section = Section { at: 0, bytes: &whole };
         let of = |game_mode, kind| Context { kind, ..context(game_mode, Some(3)) };
-        let mission = of(mode::MISSION, Kind::Mission(&whole_tables));
+        let mission = of(mode::MISSION, WorldBeyond::Mission(&whole_tables));
         let read = Rules::read(&section, &mission).unwrap();
         assert_eq!(read.mode_rule(), &ModeRule::Mission(rule));
         assert_eq!(read.respawn().points(), &[[0, 0]; 3]);
         assert_eq!(rules(&section, &mission), Ok(()));
         for (short, why) in &short_tables {
-            let refused = reason(rules(&section, &of(mode::MISSION, Kind::Mission(short))));
+            let refused = reason(rules(&section, &of(mode::MISSION, WorldBeyond::Mission(short))));
             assert_eq!(refused, Some(*why));
         }
         // The world of these rules, with nobody in it, is asked for no range's desk.
@@ -1928,8 +1939,7 @@ mod tests {
 
         // Whoever is in the match: a player needs no life of the rule's, a body one, and the next life of the one
         // at place 8 is still coming.
-        let of_two_bodies = tables(301, 10, 6).of_bodies([7, 8].map(place).into_iter().collect());
-        let mission = of(mode::MISSION, Kind::Mission(&of_two_bodies));
+        let mission = of(mode::MISSION, WorldBeyond::Mission(&of_two_bodies));
         let bodies_of = |mask: u32| {
             let blocks = [1, 0, 0, 0].repeat(mask.count_ones() as usize);
             let world = [&mask.to_le_bytes()[..], &blocks, &[0; 8], &length, &whole, &[0; 2]].concat();
@@ -1939,18 +1949,18 @@ mod tests {
         assert_eq!(bodies_of(1 << 7 | 1 << 8), Err(Reason::MissionBody { place: 8 }));
 
         let tdm = [97, 0, 100, 0, 3, 0, 0, 0, 3, 0, 0, 0];
-        let mut newer = rule.encode();
-        newer[0] += 1;
-        for not_ours in [bytes(&[]), bytes(&tdm), bytes(&newer), bytes(&[&rule.encode()[..], &tdm].concat())] {
+        let mut no_state = rule.encode();
+        no_state[0] = u8::MAX;
+        for not_ours in [bytes(&[]), bytes(&tdm), bytes(&no_state), bytes(&[&rule.encode()[..], &tdm].concat())] {
             let section = Section { at: 0, bytes: &not_ours };
             assert_eq!(reason(rules(&section, &mission)), Some(Reason::NoMissionRule));
         }
         // The mode and the options' kind say it together.
         for (game_mode, kind) in [
-            (mode::MISSION, Kind::Plain),
-            (mode::MISSION, Kind::Range),
-            (mode::TEAM_DEATHMATCH, Kind::Mission(&whole_tables)),
-            (mode::TEAM_DEATHMATCH, Kind::Plain),
+            (mode::MISSION, WorldBeyond::Plain),
+            (mode::MISSION, WorldBeyond::Range),
+            (mode::TEAM_DEATHMATCH, WorldBeyond::Mission(&whole_tables)),
+            (mode::TEAM_DEATHMATCH, WorldBeyond::Plain),
         ] {
             assert!(rules(&section, &of(game_mode, kind)).is_err(), "a mission's rule in mode {game_mode}, {kind:?}");
         }
@@ -2165,7 +2175,7 @@ mod tests {
         fn checked(section: &[u8], params: Option<&Params>) -> Result<(), Refusal> {
             let context = Context {
             catch_the_battery: None,
-            kind: crate::world::Kind::Plain,
+            kind: crate::world::WorldBeyond::Plain,
                 artefact_hunt: params,
                 ..context(mode::ARTEFACT_HUNT, Some(3))
             };

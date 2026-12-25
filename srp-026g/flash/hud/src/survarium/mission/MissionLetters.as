@@ -98,11 +98,18 @@ package survarium.mission
       public static function named(field:TextField, line:String, name:String, most:Number) : void
       {
          field.wordWrap = false;
-         field.text = line.replace("%1$s",name);
+         field.text = filled(line,name);
          for(var kept:int = name.length - 1; field.width > most && kept > 0; kept--)
          {
-            field.text = line.replace("%1$s",name.substr(0,kept) + "\u2026");
+            field.text = filled(line,name.substr(0,kept) + "\u2026");
          }
+      }
+
+      // `line` with `value` in its %1$s. Not String.replace: the game's engine leaves the mark where it is
+      // (seen in a game), Ruffle does not.
+      public static function filled(line:String, value:String) : String
+      {
+         return line.split("%1$s").join(value);
       }
 
       public static function centre(field:TextField, x:Number) : void

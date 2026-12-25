@@ -120,8 +120,9 @@ fn names(words: &[&str]) -> Vec<Name> {
 #[test]
 fn everything_the_lists_have_for_a_maps_files_is_read() {
     map();
-    for block in ["points", "cameras", "seats", "areas", "routes", "sites"] {
-        // The format is read before the lines are.
+    // The format is read before the lines are, and whether a point lies on the ground is asked by the checker alone.
+    assert_eq!(asked::missed("points"), ["points: format", "points: point on-ground"]);
+    for block in ["cameras", "seats", "areas", "routes", "sites"] {
         assert_eq!(asked::missed(block), [format!("{block}: format")]);
     }
 }
