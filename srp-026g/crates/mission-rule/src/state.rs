@@ -2,7 +2,7 @@
 
 use match_place::{PLACES, Place};
 
-use crate::command::{Command, Life, SOUNDS, Sign, TRAPS, TrapRow, Verdict};
+use crate::command::{Command, Comes, Life, SOUNDS, Sign, TRAPS, TrapRow, Verdict};
 use crate::sides::Side;
 use crate::squad::{Squad, Stance};
 use crate::tables::{Character, Point, Tables};
@@ -38,14 +38,22 @@ pub(crate) enum Outcome {
 pub(crate) struct Body {
     /// Its next life, or the one it lives: kept until the server commands another.
     pub(crate) life: Life,
-    /// It has entered the match with this life, and needs another to enter it again.
-    pub(crate) begun: bool,
+    pub(crate) stage: Stage,
     /// It died and has not entered the match since.
     pub(crate) held: bool,
     /// It walks calmly in the life it lives or, while it is held, in its next.
     pub(crate) calm: bool,
     /// The last sign he made in this life, and since when.
     pub(crate) sign: Option<(Sign, u32)>,
+}
+
+/// How far a life is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Stage {
+    /// It waits for the place's entry.
+    Waits(Comes),
+    /// The place has entered the match with it, and needs another to enter it again.
+    Begun,
 }
 
 /// What a lane has brought.
@@ -123,7 +131,7 @@ pub enum Entry {
     /// A player: his life begins by the game's own rule.
     Player,
     /// A body, for the life that waits for it.
-    Body { point: Point, character: Character },
+    Body { point: Point, character: Character, comes: Comes },
     /// Nobody: the life of this body has not come whole, or names what the match has not. The place
     /// stays out, unless what is missing still comes and the entry is played again.
     Nobody,
@@ -178,16 +186,16 @@ impl State {
         let command = Command::unpack(whole.code, whole.payload).ok_or(Fault::NoCommand)?;
         match command {
             Command::Spawn { place, .. } if !tables.bodies().contains(place) => return Err(Fault::NoBody),
-            Command::Spawn { place, life } => {
+            Command::Spawn { place, life, comes } => {
                 let body = self.bodies[usize::from(place.get())].get_or_insert(Body {
                     life,
-                    begun: false,
+                    stage: Stage::Waits(comes),
                     held: false,
                     calm: false,
                     sign: None,
                 });
                 body.life = life;
-                body.begun = false;
+                body.stage = Stage::Waits(comes);
             }
             Command::Calm { place, calm } => {
                 let body = self.bodies[usize::from(place.get())].as_mut();
@@ -226,11 +234,16 @@ impl State {
     /// Whether the games of this state have had `command`, or one that stands against it for good.
     pub fn has(&self, command: Command) -> bool {
         match command {
-            Command::Spawn { place, life } => self.life(place) == Some(life),
+            Command::Spawn { place, life, comes } => self.body(place).is_some_and(|body| {
+                body.life == life && match body.stage {
+                    Stage::Waits(who) => who == comes,
+                    Stage::Begun => true,
+                }
+            }),
             // the death of the life it was for has ended it
             Command::Calm { place, calm } => {
                 let body = self.body(place);
-                body.is_some_and(|body| body.calm == calm || body.held && body.begun)
+                body.is_some_and(|body| body.calm == calm || body.held && body.stage == Stage::Begun)
             }
             Command::End(_) => self.verdict().is_some(),
             Command::FightEnded => self.fight_over(),
@@ -259,9 +272,9 @@ impl State {
         if !tables.bodies().contains(place) {
             return Entry::Player;
         }
-        let waits = self.body(place).filter(|body| !body.begun);
-        match waits.and_then(|body| tables.rows(body.life)) {
-            Some((point, character)) => Entry::Body { point, character },
+        let Some(Body { life, stage: Stage::Waits(comes), .. }) = self.body(place) else { return Entry::Nobody };
+        match tables.rows(life) {
+            Some((point, character)) => Entry::Body { point, character, comes },
             None => Entry::Nobody,
         }
     }
@@ -269,11 +282,19 @@ impl State {
     /// `place` entered the match: a body's new life.
     pub fn entered(&mut self, place: Place) {
         if let Some(body) = &mut self.bodies[usize::from(place.get())] {
-            body.begun = true;
+            body.stage = Stage::Begun;
             body.held = false;
         }
         // Whatever a player was is over with the body he had.
         self.squad.stances[usize::from(place.get())] = Stance::Stands;
+    }
+
+    /// `place`, which was in the match, left it: the life it had is over. One commanded meanwhile waits on.
+    pub fn left(&mut self, place: Place) {
+        let body = &mut self.bodies[usize::from(place.get())];
+        if body.is_some_and(|body| body.stage == Stage::Begun) {
+            *body = None;
+        }
     }
 
     /// Whether `place` is a body that died and must not come back by itself.

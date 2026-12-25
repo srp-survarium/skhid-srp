@@ -12,7 +12,7 @@ use ::mission::map::Position;
 use ::mission::story::Order;
 use ::mission::{Arrival, Drawn, Name, Seconds};
 use mapdata::{Vec3, World};
-use mission_rule::{Command, Life, Stance, State, TrapRow, Value, Verdict};
+use mission_rule::{Comes, Command, Life, Stance, State, TrapRow, Value, Verdict};
 use session::v026g::pvb;
 use survarium::v026g::match_msgs::snapshot::Rules;
 
@@ -517,7 +517,7 @@ impl Game {
                 people.standing.bodies.refuse(man);
                 continue;
             };
-            let command = Command::Spawn { place: named(place), life };
+            let command = Command::Spawn { place: named(place), life, comes: Comes::New };
             let has_life = self.command(&mut people, command, now);
             let enters = self.roster_change(None, place, true, has_life, now);
             people.standing.bodies.enters(man, enters);

@@ -6,6 +6,8 @@
 //! `replay.options_read` (a replay's chunk 1, 0x1F0971: the options its
 //! first argument, the reader its local; both by the site's ESP).
 
+use srp_validate::world::Stored;
+
 use super::context::Context;
 use super::hook::Thread;
 use super::breadcrumbs::Match;
@@ -147,6 +149,19 @@ impl<'t> OptionsRead<'t> {
         // SAFETY: the options are alive for the hook; only the address of
         // their first place is taken.
         Places::at(unsafe { self.options.first_place() }.address())
+    }
+
+    /// What the items of `place`'s profile have in store as the match begins. None: the match has not this place.
+    pub fn stored(&self, place: u8) -> Option<Stored> {
+        if place >= self.places() {
+            return None;
+        }
+        // SAFETY: the options are alive for the hook, the place under their count, each item under the place's.
+        unsafe {
+            let place = self.options.first_place().at(usize::from(place));
+            let items = place.items();
+            Stored::of((0..usize::from(read(place.item_count()))).map(|at| read(items.at(at).condition_or_stack())))
+        }
     }
 
     /// The match's places' count: the roster the rules and the hud state are

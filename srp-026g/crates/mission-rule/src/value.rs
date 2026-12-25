@@ -1,5 +1,7 @@
 //! The bytes a command travels in: the mission's values of a profile input.
 
+use crate::command::Comes;
+
 /// A number of `N` bits, eight at most.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Bits<const N: u32>(u8);
@@ -31,8 +33,8 @@ pub enum Value {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Code {
     /// [`Command::Spawn`](crate::Command::Spawn), with the highest three of its 21 bits: its data
-    /// then take three values and not four, so a wave of bodies comes a fifth sooner.
-    Spawn(Bits<SPAWN_CODE_BITS>),
+    /// then take three values and not four, so a wave of bodies comes a fifth sooner. Who comes has codes of its own.
+    Spawn(Comes, Bits<SPAWN_CODE_BITS>),
     /// [`Command::End`](crate::Command::End).
     End,
     /// [`Command::LayTrap`](crate::Command::LayTrap).
@@ -52,7 +54,7 @@ pub enum Code {
 }
 
 const SPAWN: u8 = 0x08;
-const AFTER_SPAWN: u8 = SPAWN + (1 << SPAWN_CODE_BITS);
+const SPAWN_LAST: u8 = SPAWN + (1 << SPAWN_CODE_BITS) - 1;
 const END: u8 = 0x10;
 const LAY_TRAP: u8 = 0x11;
 const TAKE_TRAP: u8 = 0x12;
@@ -61,6 +63,8 @@ const FIGHT_ENDED: u8 = 0x14;
 const SIGN: u8 = 0x15;
 const BEGIN_SOUND: u8 = 0x16;
 const END_SOUND: u8 = 0x17;
+const SPAWN_AGAIN: u8 = 0x18;
+const SPAWN_AGAIN_LAST: u8 = SPAWN_AGAIN + (1 << SPAWN_CODE_BITS) - 1;
 const DATA: u8 = 0x40;
 const AFTER_DATA: u8 = 0x80;
 
@@ -83,7 +87,7 @@ impl Code {
     /// How many data values its command has.
     pub const fn data(self) -> u8 {
         match self {
-            Code::Spawn(_) => SPAWN_DATA,
+            Code::Spawn(..) => SPAWN_DATA,
             Code::End => END_DATA,
             Code::LayTrap | Code::TakeTrap => TRAP_DATA,
             Code::Calm => CALM_DATA,
@@ -98,8 +102,9 @@ impl Value {
     /// The mission's value of a profile input's byte, if it is one.
     pub fn parse(byte: u8) -> Option<Value> {
         match byte {
-            SPAWN..AFTER_SPAWN => {
-                Some(Value::Code(Code::Spawn(Bits::low(u32::from(byte - SPAWN)))))
+            SPAWN..=SPAWN_LAST => Some(Value::Code(Code::Spawn(Comes::New, Bits::low(u32::from(byte - SPAWN))))),
+            SPAWN_AGAIN..=SPAWN_AGAIN_LAST => {
+                Some(Value::Code(Code::Spawn(Comes::Again, Bits::low(u32::from(byte - SPAWN_AGAIN)))))
             }
             END => Some(Value::Code(Code::End)),
             LAY_TRAP => Some(Value::Code(Code::LayTrap)),
@@ -116,7 +121,8 @@ impl Value {
 
     pub fn byte(self) -> u8 {
         match self {
-            Value::Code(Code::Spawn(high)) => SPAWN + high.get(),
+            Value::Code(Code::Spawn(Comes::New, high)) => SPAWN + high.get(),
+            Value::Code(Code::Spawn(Comes::Again, high)) => SPAWN_AGAIN + high.get(),
             Value::Code(Code::End) => END,
             Value::Code(Code::LayTrap) => LAY_TRAP,
             Value::Code(Code::TakeTrap) => TAKE_TRAP,

@@ -7097,7 +7097,8 @@ PROVEN in the code, run under Unicorn (`check_departed_026g.py`). The other half
 - **The place is the player.** A place keeps its profile and its kits' players for the match: the match server appends a
   newcomer's place and never gives a used one again (`registry.rs`, "Appended slots are never reused"), so a newcomer
   who comes for a bot has a place of their own, and the bot's stays out. A stand-in of the server's (`start.rs`) enters
-  a place with that place's own profile: the note is right for its body, and its leave is noted again.
+  a place with that place's own profile: the note is right for its body, and its leave is noted again. A body's place
+  in a mission has one man after another: section 3.160, "Who takes a body's place".
 - **Leaves of every kind.** Twice: the later note, for the first went with the entry; told again while the place is out,
   the first stands. Dead with the gun on the ground: the drop, lying alone, as the removal of the body leaves it. At a
   round's change: what the place had at the leave; what a round gives the profiles while it is away does not matter.
@@ -7180,6 +7181,18 @@ options' entry and the commands put in, 61 worlds of which hold the rule of thei
 - **The server's side of it.** The last value of a life at a tick before the entry's: a tick's events are played before
   its values. No leave before the entry can no longer change: a game in which the place has stayed out drops it
   (0x2D1B9D), and a value that came after it would bring the body in for good.
+- **Who takes a body's place** (`check_mission_return_026g.py`). A mission has fewer places than men, so a place goes
+  from one man to another. The command of a life says who comes: the one who left the place, or a new man. The one who
+  left gets the note of patch 425 (3.159) back. A new man would get it too, and with it a dead man's empty magazines. He
+  gets what the place's profile had in store when the match began, his own kit from the start and guns as new. A
+  place's profile is its record in the match's options (player +6B8h points into them) and holds what is left, so patch
+  600 keeps the numbers of each place's items as the options are read, before any life. They come to the same in every
+  game: nobody's options change between the server and there, and a newcomer reads them as the first ones did. Of the last man
+  the drop alone stays, for it is a thing of the world: his gun lies on while the new man lives. The note goes with the
+  entry, whoever comes. Told to take back a man whom nobody has seen leave, every game lets a new one in and says so in the log.
+- **A leave ends a life.** The life that has begun goes from the rule's state as the place leaves (0x2D2040), so what
+  is commanded later can be told from it, though it names the same point and the same character. One that was commanded
+  before the leave waits on.
 - **A body's life** begins in the respawn rule's tick, before the tick's commands and before it reads any place's time. A
   place is due when its time (+138h) is the tick's: from an entry (0x316BC0) or from the game's own death handler. For
   a due body the patch does what the tick does at 0x31697F..0x3169B9: the player out of the
