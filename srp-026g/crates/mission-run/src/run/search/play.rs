@@ -10,6 +10,7 @@ use mission::talk::Question;
 use mission::{Company, Drawn, Name, Played, Spot, Who};
 
 use super::men::{Gone, Men, man_of};
+use super::reads::{Remembered, changes_the_story};
 use super::world::{Free, Odometer, Values};
 use super::{Move, Pick};
 use super::super::live::{self, Clock, Layer, RuleAt};
@@ -33,15 +34,17 @@ pub(super) struct Going {
     pub tasks: BTreeMap<Name, Task>,
     /// What each target has left.
     lives: BTreeMap<Name, u8>,
+    cut_radios: BTreeSet<Name>,
     /// The clocks that run, and whose each is.
     clocks: BTreeMap<Name, Layer>,
-    /// The live rules that have fired and fire no more.
+    /// The live rules that have fired, fire no more, and are missed: whose steps change the story.
     fired: BTreeSet<RuleAt>,
     /// The story has ended the fight.
     fight_over: bool,
+    /// Of the questions and the talks, those of which something asks.
     asked: BTreeSet<Name>,
     talked: BTreeSet<Name>,
-    /// The stashes that the squad has found.
+    /// Of the stashes that the squad has found, those of which something asks.
     stashes: BTreeSet<Name>,
     /// The talk that is open, and the stage it was opened in.
     open: Option<(Name, Name)>,
@@ -64,14 +67,16 @@ pub(super) struct Search {
     players: u8,
     values: Values,
     men: Men,
+    remembered: Remembered,
     pub found: Come,
 }
 
 impl Search {
     pub fn new(mission: Arc<Drawn>, players: u8) -> Search {
-        let values = Values::of(&mission);
+        let values = Values::of(&mission, players);
         let men = Men::of(&mission, values.readings());
-        Search { mission, players, values, men, found: Come::default() }
+        let remembered = Remembered::of(&mission);
+        Search { mission, players, values, men, remembered, found: Come::default() }
     }
 
     pub fn mission(&self) -> &Drawn {
@@ -90,7 +95,7 @@ impl Search {
             let mut playing = Playing::new(run, None, &world, &mut self.found);
             playing.absorb(round);
             playing.settle();
-            places.insert(playing.place());
+            places.insert(playing.place(&self.remembered));
             if !odometer.borrow_mut().turn() {
                 return places.into_iter().collect();
             }
@@ -133,7 +138,7 @@ impl Search {
             };
             if is_made {
                 playing.settle();
-                places.insert(playing.place());
+                places.insert(playing.place(&self.remembered));
             }
             if !odometer.borrow_mut().turn() {
                 return places.into_iter().collect();
@@ -160,6 +165,8 @@ impl Search {
         moves.extend(mortal.map(|name| Move::Dies(name.clone())));
         moves.extend(self.on_targets(going));
         let unfound = self.mission.stashes.iter().filter(|(name, _)| !going.stashes.contains(*name));
+        // A search that nothing asks about changes nothing: it is as time that passes.
+        let unfound = unfound.filter(|(name, _)| self.remembered.stash(name));
         moves.extend(unfound.map(|(name, stash)| {
             Move::Comes(Happening::Use { spot: Spot::Thing(name.clone()), hold: Some(stash.seconds) })
         }));
@@ -226,7 +233,7 @@ fn restored(going: &Going, one: &Move) -> (State, Duration) {
         lives: going.lives.clone(),
         found: going.stashes.clone(),
         end: None,
-        cut_radios: BTreeSet::new(),
+        cut_radios: going.cut_radios.clone(),
         // Who fights by which plan, and what was called for, are the match's to see: no rule asks.
         encounters: BTreeMap::new(),
         shaken: BTreeMap::new(),
@@ -411,8 +418,8 @@ impl<'a> Playing<'a> {
         true
     }
 
-    /// Where the move has taken the story.
-    fn place(&self) -> Place {
+    /// Where the move has taken the story, as far as anything will ever ask.
+    fn place(&self, remembered: &Remembered) -> Place {
         let state = self.run.state();
         match &state.end {
             Some(End::Won) => return Place::Won,
@@ -421,7 +428,7 @@ impl<'a> Playing<'a> {
             None => {}
         }
         let rules = live::rules(self.run.mission(), &state.stage, &state.tracks);
-        let spent = rules.filter(|live| !matches!(live.rule.fires, Fires::Again(_)));
+        let spent = rules.filter(|live| !matches!(live.rule.fires, Fires::Again(_)) && changes_the_story(&live.rule.steps));
         let fired = spent.map(|live| live.at).filter(|rule| state.fired.contains_key(rule)).collect();
         Place::Going(Going {
             stage: state.stage.clone(),
@@ -430,11 +437,12 @@ impl<'a> Playing<'a> {
             facts: state.facts.clone(),
             tasks: state.tasks.clone(),
             lives: state.lives.clone(),
-            stashes: state.found.clone(),
+            cut_radios: state.cut_radios.clone(),
+            stashes: state.found.iter().filter(|stash| remembered.stash(stash)).cloned().collect(),
             clocks: state.clocks.iter().map(|(name, clock)| (name.clone(), clock.of)).collect(),
             fired,
-            asked: state.asked.keys().cloned().collect(),
-            talked: state.talked.clone(),
+            asked: state.asked.keys().filter(|question| remembered.question(question)).cloned().collect(),
+            talked: state.talked.iter().filter(|talk| remembered.talk(talk)).cloned().collect(),
             open: self.open.clone(),
             dead: self.world.gone.dead.clone(),
             unbrought: self.unbrought.clone(),

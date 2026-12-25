@@ -8,12 +8,15 @@
 //! state that can be reached so is visited, and each is asked whether a win can still be reached from it. That is done for
 //! every way to draw the mission, at every level it offers, with the fewest players it takes and with the most.
 //!
+//! Only what something asks is kept and only answers that are told apart are tried ([`reads`], [`world`]), so that a story
+//! of a mission's full size is searched to its end. The ways are searched side by side.
+//!
 //! The free world is kind, and this is not seen: places (a key behind a wall), sight and fights (a man nobody can reach or
 //! kill), that unnamed men once dead stay dead (only characters do), and counts of players between the fewest and the most.
 //! A mission takes one to three.
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use mission::{Drawn, Mission, Name};
@@ -23,6 +26,7 @@ use play::{Place, Search};
 
 mod men;
 mod play;
+mod reads;
 #[cfg(test)]
 mod tests;
 mod told;
@@ -96,35 +100,76 @@ pub enum Pick {
 
 /// The mission searched: every way to draw it, at every level that it offers, with the fewest players and the most.
 pub fn search(mission: &Mission) -> Report {
+    let story = story_of(mission);
     let humans = mission.head.humans;
     let mut counts = [humans.least, humans.most].map(|count| u8::try_from(count).unwrap_or(u8::MAX)).to_vec();
     counts.dedup();
-    let mut ways = Vec::new();
-    let mut fired = BTreeSet::new();
+    let mut jobs = Vec::new();
     for level in &mission.head.difficulties {
         for &players in &counts {
-            let of_match = mission.clone().for_match(level, players).expect("a level that it offers");
-            for drawn in of_match.every_draw() {
-                let options = drawn.options().clone();
-                let mut search = Search::new(Arc::new(drawn), players);
-                let Graph { places, next, cut_short } = Graph::of(&mut search);
-                ways.push(Way {
-                    level: level.clone(),
-                    players,
-                    options,
-                    states: places.len(),
-                    cut_short,
-                    shut: shut(&places, &next),
-                    crowded: crowded(search.mission(), &places),
-                    stages: std::mem::take(&mut search.found.stages),
-                });
-                fired.append(&mut search.found.fired);
-            }
+            let of_match = story.clone().for_match(level, players).expect("a level that it offers");
+            jobs.extend(of_match.every_draw().into_iter().map(|drawn| (level.clone(), players, drawn)));
         }
     }
+    let searched = side_by_side(jobs, |(level, players, drawn)| way(level, players, drawn));
+    let mut fired = BTreeSet::new();
+    let ways = searched.into_iter().map(|(way, mut its_fired)| {
+        fired.append(&mut its_fired);
+        way
+    });
+    let ways = ways.collect();
     let rules = mission.every_rule().map(|(within, rule)| (within.clone(), rule.line));
     let unfired = rules.filter(|rule| !fired.contains(rule)).collect();
     Report { ways, unfired }
+}
+
+/// The mission without what the story never goes by: remarks take no step, and when a group is broken only its plan asks.
+/// Both would still ask the free world, and every answer doubles what is played.
+fn story_of(mission: &Mission) -> Mission {
+    let mut story = mission.clone();
+    story.remarks.clear();
+    story.encounters.values_mut().for_each(|encounter| encounter.broken = None);
+    story
+}
+
+/// The search of one way, and the rules that fired on it.
+fn way(level: Name, players: u8, drawn: Drawn) -> (Way, BTreeSet<(Name, u32)>) {
+    let options = drawn.options().clone();
+    let mut search = Search::new(Arc::new(drawn), players);
+    let Graph { places, next, cut_short } = Graph::of(&mut search);
+    let way = Way {
+        level,
+        players,
+        options,
+        states: places.len(),
+        cut_short,
+        shut: shut(&places, &next),
+        crowded: crowded(search.mission(), &places),
+        stages: std::mem::take(&mut search.found.stages),
+    };
+    (way, search.found.fired)
+}
+
+/// What each job gives, in the order of the jobs, worked on by three of every four cores: the machine stays usable.
+fn side_by_side<Job: Send, Done: Send>(jobs: Vec<Job>, work: impl Fn(Job) -> Done + Sync) -> Vec<Done> {
+    let cores = std::thread::available_parallelism().map_or(1, |cores| (cores.get() * 3).div_ceil(4));
+    let waiting = Mutex::new(jobs.into_iter().enumerate());
+    let done = Mutex::new(Vec::new());
+    std::thread::scope(|scope| {
+        for _ in 0..cores {
+            scope.spawn(|| {
+                loop {
+                    let next = waiting.lock().expect("no searcher panics with it").next();
+                    let Some((place, job)) = next else { break };
+                    let result = work(job);
+                    done.lock().expect("no searcher panics with it").push((place, result));
+                }
+            });
+        }
+    });
+    let mut done = done.into_inner().expect("no searcher panics with it");
+    done.sort_by_key(|&(place, _)| place);
+    done.into_iter().map(|(_, result)| result).collect()
 }
 
 /// A place, and the place and the move that first led to it; None: it is a start.
