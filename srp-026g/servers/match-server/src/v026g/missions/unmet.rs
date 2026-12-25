@@ -404,8 +404,9 @@ impl fmt::Display for Unmet {
 mod tests {
     use mission::condition::Comparison;
     use mission::encounter::Broken;
-    use mission::shared::Skill;
-    use mission::words::{Bracket, How, OpensFire, SkillFrom};
+    use mission::shared::{BarkRule, Faction, SaidBy, Skill};
+    use mission::Seconds;
+    use mission::words::{Bark, Bracket, Caption, How, OpensFire, SkillFrom};
     use mission::{Alias, Choice, Text, Variant};
     use mission::cast::People;
     use mission::map::PostPlace;
@@ -517,6 +518,28 @@ mod tests {
         mission.tracks.get_mut(&name("side")).expect("its track").rules[0].only_if = Some(is_open());
         let why = "its track 'side' asks for `open` at line 3, and this server has nobody for it yet";
         assert_eq!(told(&mission).as_deref(), Some(why));
+    }
+
+    #[test]
+    fn a_voice_and_a_take_that_nobody_recorded_are_said_to_change_nothing() {
+        let said = |mission: &Mission| without_effect(mission).iter().any(|what| what.contains("recorded"));
+        let speaking = |voice: &str, take: &str| {
+            let mut mission = with("");
+            let faction = Faction { emblem: None, dress: None, voice: Some(voice.into()) };
+            mission.shared.factions.insert(name("loners"), faction);
+            mission.shared.barks.push(BarkRule {
+                event: Bark::SawYou,
+                by: SaidBy::Faction(name("loners")),
+                said: Said::Take(take.into()),
+                caption: Caption::Alarm,
+                cooldown: Seconds(30.0),
+                one_of_group: false,
+            });
+            mission
+        };
+        assert!(!said(&speaking("bandit", "calm")));
+        assert!(said(&speaking("child", "calm")));
+        assert!(said(&speaking("bandit", "chatter")));
     }
 
     #[test]

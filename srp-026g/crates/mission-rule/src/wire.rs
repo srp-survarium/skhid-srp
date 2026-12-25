@@ -36,6 +36,7 @@ use crate::squad::{Help, Squad, Stance};
 use crate::state::{Body, Coming, Lane, Outcome, Stage, State};
 use crate::thing::Thing;
 use crate::value::{MOST_DATA, Value};
+use crate::voices::{LINES, Line, Utterance};
 
 /// One of the ways a state's bytes were laid out since missions were played.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -78,6 +79,9 @@ const VIEW: usize = View::BITS.div_ceil(8) as usize;
 const HOLDS: usize = 1 + 4 + VIEW + 4;
 /// The restarts and the players' row.
 const RESTARTS: usize = 1 + 2;
+/// A row of a recorded line: the line's bits plus one, so that zeros are no line, and when it began.
+const LINE: usize = 2 + 4;
+const SPOKEN: usize = LINES as usize * LINE;
 
 /// The head's number of a fight that is over with no verdict yet; a verdict is its own number.
 const FIGHT_OVER: u8 = 3;
@@ -125,7 +129,7 @@ fn decode_since(bytes: &[u8]) -> Option<[Option<u32>; 8]> {
 
 impl State {
     /// The bytes of a state as this build writes it, [`Layout::NOW`].
-    pub const BYTES: usize = HEAD + PLACES as usize * (BODY + LANE) + LAID + 2 * SINCE + SQUAD + LEFT_WITH + DEATHS + HOLDS + Thing::BYTES + RESTARTS;
+    pub const BYTES: usize = HEAD + PLACES as usize * (BODY + LANE) + LAID + 2 * SINCE + SQUAD + LEFT_WITH + DEATHS + HOLDS + Thing::BYTES + RESTARTS + SPOKEN;
 
     pub fn encode(&self) -> [u8; Self::BYTES] {
         let mut out = [0; Self::BYTES];
@@ -139,7 +143,8 @@ impl State {
         let (left_with, rest) = rest.split_at_mut(LEFT_WITH);
         let (deaths, rest) = rest.split_at_mut(DEATHS);
         let (holds, rest) = rest.split_at_mut(HOLDS);
-        let (thing, restarts) = rest.split_at_mut(Thing::BYTES);
+        let (thing, rest) = rest.split_at_mut(Thing::BYTES);
+        let (restarts, spoken) = rest.split_at_mut(RESTARTS);
         head.copy_from_slice(&[encode_outcome(self.outcome)]);
         for (out, body) in bodies.chunks_exact_mut(BODY).zip(&self.bodies) {
             out.copy_from_slice(&encode_body(body));
@@ -164,6 +169,9 @@ impl State {
         thing.copy_from_slice(&self.thing.encode());
         let [low, high] = self.players_from.get().to_le_bytes();
         restarts.copy_from_slice(&[self.restarts, low, high]);
+        for (out, line) in spoken.chunks_exact_mut(LINE).zip(&self.lines) {
+            out.copy_from_slice(&encode_line(*line));
+        }
         out
     }
 
@@ -182,7 +190,8 @@ impl State {
         let (left_with, rest) = rest.split_at(LEFT_WITH);
         let (deaths, rest) = rest.split_at(DEATHS);
         let (holds, rest) = rest.split_at(HOLDS);
-        let (thing, restarts) = rest.split_at(Thing::BYTES);
+        let (thing, rest) = rest.split_at(Thing::BYTES);
+        let (restarts, spoken) = rest.split_at(RESTARTS);
         let mut state = State::EMPTY;
         state.outcome = decode_outcome(*head.first()?)?;
         state.squad = decode_squad(squad)?;
@@ -212,7 +221,31 @@ impl State {
         };
         state.restarts = nth;
         state.players_from = PointRow::new(u16::from_le_bytes([low, high]))?;
+        for (line, bytes) in state.lines.iter_mut().zip(spoken.chunks_exact(LINE)) {
+            *line = decode_line(bytes.try_into().ok()?)?;
+        }
         Some(state)
+    }
+}
+
+fn encode_line(line: Option<Line>) -> [u8; LINE] {
+    let mut out = [0; LINE];
+    if let Some(Line { said, begun }) = line {
+        out[..2].copy_from_slice(&(said.bits() + 1).to_le_bytes());
+        out[2..].copy_from_slice(&begun.to_le_bytes());
+    }
+    out
+}
+
+/// None for bytes that nobody writes.
+fn decode_line(bytes: [u8; LINE]) -> Option<Option<Line>> {
+    let [low, high, a, b, c, d] = bytes;
+    match u16::from_le_bytes([low, high]).checked_sub(1) {
+        None => (bytes == [0; LINE]).then_some(None),
+        Some(bits) => {
+            let begun = u32::from_le_bytes([a, b, c, d]);
+            Some(Some(Line { said: Utterance::of(bits)?, begun }))
+        }
     }
 }
 

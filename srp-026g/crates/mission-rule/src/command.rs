@@ -121,6 +121,23 @@ impl SoundRow {
     }
 }
 
+impl Utterance {
+    /// The place in the lowest bits, above it the voice, the kind and the take: a command's and the world's.
+    pub(crate) fn bits(self) -> u16 {
+        let soldier = u16::from(self.speaker == Speaker::Soldier);
+        u16::from(self.place.get()) | soldier << PLACE_BITS | (self.kind as u16) << SAY_KIND | u16::from(self.take.get()) << SAY_TAKE
+    }
+
+    /// The line of [`bits`](Self::bits); none for a place or a take that there is not.
+    pub(crate) fn of(bits: u16) -> Option<Utterance> {
+        let place = Place::new((bits & ((1 << PLACE_BITS) - 1)) as u8)?;
+        let speaker = if bits >> PLACE_BITS & 1 == 1 { Speaker::Soldier } else { Speaker::Bandit };
+        let kind = VoiceKind::ALL[usize::from(bits >> SAY_KIND & 7)];
+        let take = Take::new(u8::try_from(bits >> SAY_TAKE).ok()?)?;
+        Some(Utterance { place, speaker, kind, take })
+    }
+}
+
 /// Where a body's life begins, and as whom.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Life {
@@ -322,11 +339,7 @@ impl Command {
             Command::BeginSound(sound) => (Code::BeginSound, Payload(u32::from(sound.0))),
             Command::EndSound(sound) => (Code::EndSound, Payload(u32::from(sound.0))),
             Command::Blast(blast) => (Code::Blast, Payload(u32::from(blast.0))),
-            Command::Say(Utterance { place, speaker, kind, take }) => {
-                let soldier = u32::from(speaker == Speaker::Soldier);
-                let bits = u32::from(place.get()) | soldier << PLACE_BITS | (kind as u32) << SAY_KIND | u32::from(take.get()) << SAY_TAKE;
-                (Code::Say, Payload(bits))
-            }
+            Command::Say(said) => (Code::Say, Payload(u32::from(said.bits()))),
             Command::Hold(view) => (Code::Hold, Payload(view.bits())),
             Command::GoOn => (Code::GoOn, Payload(0)),
             Command::Thing(Moved { to, turn }) => {
@@ -370,13 +383,7 @@ impl Command {
             Code::BeginSound => SoundRow::new(bits as u8).map(Command::BeginSound),
             Code::EndSound => SoundRow::new(bits as u8).map(Command::EndSound),
             Code::Blast => BlastRow::new(bits as u8).map(Command::Blast),
-            Code::Say => {
-                let speaker = if bits >> PLACE_BITS & 1 == 1 { Speaker::Soldier } else { Speaker::Bandit };
-                let kind = VoiceKind::ALL[(bits >> SAY_KIND & 7) as usize];
-                let place = Place::new((bits & ((1 << PLACE_BITS) - 1)) as u8)?;
-                let take = Take::new((bits >> SAY_TAKE) as u8)?;
-                Some(Command::Say(Utterance { place, speaker, kind, take }))
-            }
+            Code::Say => Utterance::of(u16::try_from(bits).ok()?).map(Command::Say),
             Code::Hold => View::of(bits).map(Command::Hold),
             Code::GoOn => (bits == 0).then_some(Command::GoOn),
             Code::HideThing | Code::LayThing | Code::GiveThing => {

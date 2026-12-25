@@ -166,6 +166,7 @@ impl State {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::wire::Layout;
 
     fn says(place: u8, take: u8) -> Utterance {
         let place = Place::new(place).expect("a place");
@@ -180,6 +181,18 @@ mod tests {
         assert_eq!(state.line(3), Some(Line { said: says(3, 1), begun: 200 }));
         state.speak(says(LINES, 2), 300);
         assert_eq!(state.line(0), Some(Line { said: says(LINES, 2), begun: 300 }));
+    }
+
+    #[test]
+    fn the_lines_are_carried_by_the_bytes_of_a_world() {
+        let mut state = State::EMPTY;
+        state.speak(says(0, 0), 100);
+        state.speak(Utterance { speaker: Speaker::Soldier, kind: VoiceKind::ManDown, ..says(19, TAKES - 1) }, u32::MAX);
+        let bytes = state.encode();
+        assert_eq!(State::decode(Layout::NOW, &bytes), Some(state));
+        let mut torn = State::EMPTY.encode();
+        torn[State::BYTES - 1] = 1;
+        assert_eq!(State::decode(Layout::NOW, &torn), None);
     }
 
     #[test]

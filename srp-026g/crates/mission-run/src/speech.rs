@@ -70,12 +70,17 @@ pub struct Voices {
 impl Voices {
     /// The lines that begin at this moment: what these people have just done, and what waited.
     pub fn say(&mut self, done: &[Does], moment: Moment) -> Vec<Voiced> {
-        let now = moment.run.state().time;
+        let wanted = done.iter().filter_map(|does| wanted_of(does, moment)).collect();
+        self.turn(wanted, moment.run.state().time)
+    }
+
+    /// [`say`](Self::say), with the lines named: those that waited come before the new ones.
+    fn turn(&mut self, new: Vec<Wanted>, now: Duration) -> Vec<Voiced> {
         self.heard.retain(|&(_, _, at)| now.saturating_sub(at) < AGAIN);
         let free = |group: &Name, speaking: &BTreeMap<Name, Duration>| speaking.get(group).is_none_or(|until| *until <= now);
         let due: Vec<Name> = self.waiting.keys().filter(|group| free(group, &self.speaking)).cloned().collect();
         let mut wanted: Vec<Wanted> = due.iter().filter_map(|group| self.waiting.remove(group)).collect();
-        wanted.extend(done.iter().filter_map(|does| wanted_of(does, moment)));
+        wanted.extend(new);
         wanted.into_iter().filter_map(|line| self.hears(line, now)).collect()
     }
 
@@ -153,4 +158,78 @@ fn wanted_of(does: &Does, moment: Moment) -> Option<Wanted> {
         cooldown: rule.cooldown.duration(),
         one_of_group: rule.one_of_group,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn name(word: &str) -> Name {
+        Name::new(word).expect("a name")
+    }
+
+    /// A line of `man` of `group`, who stands `x` metres along.
+    fn wants(man: usize, group: &str, event: Bark, kind: VoiceKind, x: f64) -> Wanted {
+        let at = Position { x, y: 0.0, z: 0.0 };
+        let speaker = Speaker::Bandit;
+        Wanted { man, group: name(group), event, speaker, kind, at, cooldown: Duration::from_secs(40), one_of_group: false }
+    }
+
+    fn shout(man: usize, group: &str, x: f64) -> Wanted {
+        wants(man, group, Bark::Shout, VoiceKind::Fight, x)
+    }
+
+    fn men(voices: &mut Voices, second: u64, wanted: Vec<Wanted>) -> Vec<usize> {
+        voices.turn(wanted, Duration::from_secs(second)).iter().map(|said| said.man).collect()
+    }
+
+    #[test]
+    fn a_group_has_one_line_at_a_time_and_a_quiet_after_it() {
+        let mut voices = Voices::default();
+        assert_eq!(men(&mut voices, 20, vec![shout(0, "a", 0.0), wants(1, "a", Bark::Reloading, VoiceKind::Reload, 0.0)]), [0]);
+        // a take of a shout lasts two seconds at least, and three of quiet follow it
+        assert_eq!(men(&mut voices, 24, vec![wants(1, "a", Bark::Reloading, VoiceKind::Reload, 0.0)]), [] as [usize; 0]);
+        assert_eq!(men(&mut voices, 27, vec![wants(1, "a", Bark::Reloading, VoiceKind::Reload, 0.0)]), [1]);
+    }
+
+    #[test]
+    fn the_same_kind_is_not_heard_again_at_once_by_those_who_are_near() {
+        let mut voices = Voices::default();
+        assert_eq!(men(&mut voices, 20, vec![shout(0, "a", 0.0)]), [0]);
+        let far = 2.0 * f64::from(EARSHOT) + 1.0;
+        assert_eq!(men(&mut voices, 21, vec![shout(1, "b", 10.0), shout(2, "c", far)]), [2]);
+        assert_eq!(men(&mut voices, 36, vec![shout(1, "b", 10.0)]), [1]);
+    }
+
+    #[test]
+    fn a_step_of_the_ladder_waits_for_the_words_and_is_said_although_the_kind_was() {
+        let mut voices = Voices::default();
+        let searches = |man, group| wants(man, group, Bark::LostSight, VoiceKind::Search, 0.0);
+        assert_eq!(men(&mut voices, 20, vec![shout(0, "a", 0.0)]), [0]);
+        assert_eq!(men(&mut voices, 21, vec![searches(1, "a")]), [] as [usize; 0]);
+        assert_eq!(men(&mut voices, 24, vec![]), [1]);
+        assert_eq!(men(&mut voices, 25, vec![searches(2, "b")]), [2]);
+    }
+
+    #[test]
+    fn a_man_does_not_say_the_same_before_its_time() {
+        let mut voices = Voices::default();
+        assert_eq!(men(&mut voices, 20, vec![shout(0, "a", 0.0)]), [0]);
+        assert_eq!(men(&mut voices, 40, vec![shout(0, "a", 0.0)]), [] as [usize; 0]);
+        assert_eq!(men(&mut voices, 60, vec![shout(0, "a", 0.0)]), [0]);
+    }
+
+    #[test]
+    fn no_take_of_the_last_three_comes_next() {
+        let mut voices = Voices::default();
+        let takes: Vec<Take> = (0..40).map(|nth| voices.next_take(VoiceKind::Calm, nth % 3, Duration::from_secs(7 * nth as u64))).collect();
+        for four in takes.windows(4) {
+            assert!(!four[..3].contains(&four[3]), "{takes:?}");
+        }
+    }
+
+    #[test]
+    fn a_voice_is_one_that_somebody_recorded() {
+        assert_eq!((speaker_named("bandit"), speaker_named("soldier"), speaker_named("child")), (Some(Speaker::Bandit), Some(Speaker::Soldier), None));
+    }
 }
