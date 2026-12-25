@@ -4,14 +4,15 @@
 //! laid over it: a door that has been told to open is open to whoever asks next, so two who come to it at once do not
 //! undo each other. A shutting can wait or be given up, so only a world says that a door has shut.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use ::mission::map::Position;
 use ::mission::story::DoorWord;
 use ::mission::{Drawn, Name};
-use mission_rule::{Command, Door, DoorRow, State, Tables};
+use mission_rule::{Command, Door, DoorRow, Leaf, State, Tables};
 use mission_run::doors::DoorNow;
 
+use crate::v026g::bots::BotDoor;
 use crate::v026g::missions::tables_of;
 
 /// How near to the middle of the shut leaf a man's feet must be to take its handle, metres.
@@ -21,6 +22,9 @@ struct OfTheMission {
     row: DoorRow,
     /// The middle of the shut leaf's foot.
     at: Position,
+    /// Where the newest trusted world has its leaf, and whether that is open: the mission's start before any.
+    leaf: Leaf,
+    is_open: bool,
 }
 
 /// A man who is to open or shut a door with his own hands.
@@ -76,10 +80,12 @@ fn lay_over(now: &mut DoorNow, word: DoorWord) {
 
 impl Doors {
     pub(super) fn of(mission: &Drawn) -> Doors {
+        let tables = tables_of(mission).ok();
         let doors = mission.doors.iter().enumerate().filter_map(|(row, (name, door))| {
             let leaf = &mission.map.leaves[door.leaf(&mission.map)?];
             let row = DoorRow::new(u8::try_from(row).ok()?)?;
-            Some((name.clone(), OfTheMission { row, at: leaf.middle(false) }))
+            let stands = tables.as_ref()?.door(row)?.leaf_line(door.starts_open);
+            Some((name.clone(), OfTheMission { row, at: leaf.middle(false), leaf: stands, is_open: door.starts_open }))
         });
         let doors: BTreeMap<_, _> = doors.collect();
         let now = mission.doors.iter().map(|(name, door)| {
@@ -87,7 +93,7 @@ impl Doors {
         });
         let locks = mission.doors.iter().filter(|(_, door)| door.locked);
         Doors {
-            tables: tables_of(mission).ok(),
+            tables,
             doors,
             now: now.collect(),
             told: locks.map(|(name, _)| (name.clone(), DoorWord::Lock)).collect(),
@@ -132,14 +138,32 @@ impl Doors {
         let Some(tables) = &self.tables else { return };
         let doors = &self.doors;
         self.told.retain(|(name, word)| !rule.has(row_command(doors[name].row, *word)));
-        for (name, door) in doors {
+        for (name, door) in &mut self.doors {
             let shown = rule.door_open(tables, door.row).zip(rule.door_locked(tables, door.row));
             let Some((open, locked)) = shown else { continue };
+            if let Some(leaf) = rule.door_leaf(tables, door.row) {
+                (door.leaf, door.is_open) = (leaf, open);
+            }
             let mut now = DoorNow { open, locked };
             let told = self.told.iter().filter(|(told, _)| told == name);
             told.for_each(|&(_, word)| lay_over(&mut now, word));
             self.now.insert(name.clone(), now);
         }
+    }
+
+    /// The doors as bots are to know them: `men` are those with a body, each by his place in the match and his side.
+    /// A man may open what his side may, and a locked one if the squad is of his side and has found its key.
+    pub(super) fn of_bots(&self, mission: &Drawn, found: &BTreeSet<Name>, men: &[(usize, &Name)]) -> Vec<BotDoor> {
+        let of_door = |(name, door): (&Name, &OfTheMission)| {
+            let rules = &mission.doors[name];
+            let has_key = rules.key.as_ref().is_some_and(|key| found.contains(key));
+            let is_locked = self.now.get(name).is_some_and(|now| now.locked);
+            let may = |side: &Name| rules.lets(side) && (!is_locked || (*side == mission.cast.players && has_key));
+            let users = men.iter().filter(|(_, side)| may(side));
+            let users = users.fold(0, |bits, &(place, _)| bits | u32::try_from(place).ok().and_then(|place| 1_u64.checked_shl(place)).unwrap_or(0));
+            BotDoor { row: door.row, leaf: door.leaf, is_open: door.is_open, users }
+        };
+        self.doors.iter().map(of_door).collect()
     }
 
     /// This man is to open or shut the door with his own hands, as soon as he is at it.

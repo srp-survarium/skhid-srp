@@ -292,7 +292,8 @@ impl Game {
                         game.make_gesture(place, signal.gesture(), now);
                     }
                     dues.into_iter().for_each(|due| game.do_due(story, due, now));
-                    for (door, by) in game.work_doors(now) {
+                    let found = story.finds().filter(|(_, is_found)| *is_found).map(|(name, _)| name.clone()).collect();
+                    for (door, by) in game.work_doors(&found, now) {
                         story.door_opened(door, by);
                     }
                     game.call_off_the_wrecking(|target| story.is_destroyed(target));

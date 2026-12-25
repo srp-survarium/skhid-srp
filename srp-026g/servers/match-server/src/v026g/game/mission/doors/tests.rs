@@ -1,3 +1,5 @@
+use std::collections::BTreeSet;
+
 use ::mission::map::Leaf;
 use ::mission::things::Door;
 use ::mission::{Degrees, Drawn, Metres, Name};
@@ -21,7 +23,7 @@ fn with_a_door(locked: bool) -> Drawn {
     mission.map.leaves = vec![leaf];
     let at = mission.map.points.keys().next().expect("a point").clone();
     mission.map.points.get_mut(&at).expect("the point").position = Position { x: 5.5, y: 0.0, z: 1.0 };
-    let door = Door { at, title: None, starts_open: false, only: Default::default(), locked, key: None };
+    let door = Door { at, title: None, starts_open: false, only: Default::default(), locked, key: locked.then(|| name("key")) };
     mission.doors = [(name("hut"), door)].into();
     let level = mission.head.difficulties[0].clone();
     mission.for_match(&level, 1).expect("the level").draw(&mut |_, _| 0)
@@ -74,4 +76,24 @@ fn a_man_who_dies_or_never_comes_to_the_door_leaves_it_as_it_is() {
     doors.sends(&name("hut"), DoorWord::Open, 3, 0);
     assert_eq!(doors.hands(10, 900, |_| None), []);
     assert!(doors.hands.is_empty());
+}
+
+#[test]
+fn a_locked_door_is_for_the_bots_of_the_squads_side_once_the_squad_has_found_its_key() {
+    let mission = with_a_door(true);
+    let (own, other) = (mission.cast.players.clone(), name("strangers"));
+    let (doors, men) = (Doors::of(&mission), [(0, &own), (1, &other)]);
+    assert_eq!(doors.of_bots(&mission, &BTreeSet::new(), &men)[0].users, 0);
+    assert_eq!(doors.of_bots(&mission, &[name("key")].into(), &men)[0].users, 0b01);
+}
+
+#[test]
+fn a_party_that_asks_for_one_door_has_it_opened_by_one_of_them() {
+    let mut doors = Doors::of(&with_a_door(false));
+    let near = Position { x: 5.5, y: 0.0, z: 1.0 };
+    for man in [3, 4, 5] {
+        doors.sends(&name("hut"), DoorWord::Open, man, 1000);
+    }
+    assert_eq!(doors.hands(2000, 900, |_| Some(near)), [HandDoes::Begins { man: 3 }]);
+    assert_eq!(doors.hands(2900, 900, |_| Some(near)).len(), 1);
 }

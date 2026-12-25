@@ -91,6 +91,27 @@ impl Door {
     }
 }
 
+/// Where a door's leaf stands: the foot of its hinge, the foot of its free edge, and its height, metres.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Leaf {
+    pub hinge: [f32; 3],
+    pub edge: [f32; 3],
+    pub high: f32,
+}
+
+impl Door {
+    /// The leaf in a pose.
+    pub fn leaf_line(&self, open: bool) -> Leaf {
+        let [hinge_x, floor, hinge_z] = self.hinge.position();
+        let [middle_x, _, middle_z] = self.leaf(open).position();
+        Leaf {
+            hinge: [hinge_x, floor, hinge_z],
+            edge: [2.0 * middle_x - hinge_x, floor, 2.0 * middle_z - hinge_z],
+            high: f32::from(self.high) * Self::HEIGHT_STEP_M,
+        }
+    }
+}
+
 /// What the server says of a door.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DoorWord {
@@ -219,6 +240,11 @@ impl State {
     /// Whether `door` stands open; none for a door the match has not.
     pub fn door_open(&self, tables: &Tables, door: DoorRow) -> Option<bool> {
         Some(self.door_state(door).turned.open(&tables.door(door)?))
+    }
+
+    /// Where the leaf of `door` stands now; none for a door the match has not.
+    pub fn door_leaf(&self, tables: &Tables, door: DoorRow) -> Option<Leaf> {
+        Some(tables.door(door)?.leaf_line(self.door_open(tables, door)?))
     }
 
     /// Whether `door` is shut and locked; none for a door the match has not.

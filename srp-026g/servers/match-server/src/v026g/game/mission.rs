@@ -1327,14 +1327,28 @@ impl Game {
 
     /// The hands at doors: a man who is at his door takes the handle, and the leaf of one whose motion has come so far
     /// moves. Returns the doors that men have opened, each with who did.
-    pub(super) fn work_doors(&mut self, now: Instant) -> Vec<(Name, Who)> {
+    pub(super) fn work_doors(&mut self, found: &BTreeSet<Name>, now: Instant) -> Vec<(Name, Who)> {
         let time = self.clock(now);
         let clock = self.bots_clock(time);
         let mut opened = Vec::new();
         self.with_people(|game, people| {
             let by_hand = opening(&people.mission.shared.motions);
             let mark = by_hand.mark.as_millis() as u32;
-            let Some(view) = game.walkers.as_ref().map(|walkers| walkers.bots.view(&clock)) else { return };
+            let Some(walkers) = game.walkers.as_mut() else { return };
+            // Bots that stand at a door ask for it; the hands below open it.
+            for (place, row) in walkers.bots.take_door_asks() {
+                if let (Some(man), Some(door)) = (people.men.man_at(place), people.doors.named(row).cloned()) {
+                    people.doors.sends(&door, DoorWord::Open, man, time);
+                }
+            }
+            let cast = people.mission.cast.men();
+            let bodies: Vec<(usize, &Name)> = cast
+                .iter()
+                .enumerate()
+                .filter_map(|(man, of)| Some((people.men.place_of(man)?, &people.mission.cast.groups[of.group].side)))
+                .collect();
+            walkers.bots.doors_stand(&people.doors.of_bots(&people.mission, found, &bodies));
+            let view = walkers.bots.view(&clock);
             let men = &people.men;
             let feet = |man: usize| {
                 let place = view.places.get(men.place_of(man)?).filter(|place| place.alive)?;

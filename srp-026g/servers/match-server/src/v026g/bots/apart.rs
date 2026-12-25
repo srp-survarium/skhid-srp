@@ -237,7 +237,7 @@ pub(super) struct QueueParams {
 }
 
 /// Unit horizontal direction implied by `yaw` and pressed `keys`, or `None` when no net move key is down.
-fn intended_dir(yaw: f32, keys: u32) -> Option<[f32; 2]> {
+pub(super) fn intended_dir(yaw: f32, keys: u32) -> Option<[f32; 2]> {
     let fwd = f32::from(u8::from(keys & key::FORWARD != 0)) - f32::from(u8::from(keys & key::BACK != 0));
     let left = f32::from(u8::from(keys & key::LEFT != 0)) - f32::from(u8::from(keys & key::RIGHT != 0));
     if fwd == 0.0 && left == 0.0 {

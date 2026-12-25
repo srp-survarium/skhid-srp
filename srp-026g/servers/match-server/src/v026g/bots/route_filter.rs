@@ -77,7 +77,9 @@ pub struct RouteFilter {
     trap_ends: (Option<Vec3>, Option<Vec3>),
     /// The links that are too much for the body (hard, one way; `path::strenuous_links`). None: it is slowed by nothing.
     strenuous_links: Option<Arc<mapdata::regions::ShutWalks>>,
-    /// [shut links] [`Self::walks`], made at its first call; emptied by every change of `walks`, `trap_links`, `trap_ends` or `strenuous_links`.
+    /// The steps through doors that are shut to the body (hard, both ways). None: no door is.
+    doors: Option<Arc<mapdata::regions::ShutWalks>>,
+    /// [shut links] [`Self::walks`], made at its first call; emptied by every change of `walks`, `trap_links`, `trap_ends`, `strenuous_links` or `doors`.
     walks_made: std::sync::OnceLock<Option<Arc<mapdata::regions::ShutWalks>>>,
     /// Spots the body got stuck at: floors near them are kept out (soft, as
     /// `soft` says).
@@ -167,6 +169,7 @@ impl std::fmt::Debug for RouteFilter {
             .field("walks", &self.walks.as_ref().map_or(0, |w| w.shut_walk_pairs().len()))
             .field("trap_links", &self.trap_links.as_ref().and_then(|l| l.all()).map_or(0, |w| w.shut_walk_pairs().len()))
             .field("strenuous_links", &self.strenuous_links.as_ref().map_or(0, |w| w.shut_walk_pairs().len()))
+            .field("doors", &self.doors.as_ref().map_or(0, |w| w.shut_walk_pairs().len()))
             .field("spots", &self.spots.len())
             .field("room", &self.room.is_some())
             .field("floors", &self.floors.is_some())
@@ -218,6 +221,13 @@ impl RouteFilter {
         self
     }
 
+    /// Keeps the search off the steps through shut doors (none: none is shut to the body).
+    pub(super) fn shutting_doors(mut self, steps: Option<Arc<mapdata::regions::ShutWalks>>) -> Self {
+        self.doors = steps;
+        self.walks_made = Default::default();
+        self
+    }
+
     /// Whether it keeps the search off links that are too much for the body.
     pub(super) fn shuts_strenuous_links(&self) -> bool {
         self.strenuous_links.is_some()
@@ -230,7 +240,7 @@ impl RouteFilter {
         self.walks_made
             .get_or_init(|| {
                 let trap_links = self.trap_links.as_ref().and_then(|links| links.for_ends(self.trap_ends.0, self.trap_ends.1));
-                let shut: Vec<_> = [self.walks.clone(), trap_links, self.strenuous_links.clone()].into_iter().flatten().collect();
+                let shut: Vec<_> = [self.walks.clone(), trap_links, self.strenuous_links.clone(), self.doors.clone()].into_iter().flatten().collect();
                 match &shut[..] {
                     [] => None,
                     [one] => Some(one.clone()),
