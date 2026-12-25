@@ -5,18 +5,36 @@ mod tests;
 
 use serde::{Deserialize, Serialize};
 
-use crate::condition::Condition;
+use crate::condition::{Condition, Quantity};
 use crate::names::{Asks, NameKind, all};
 use crate::words::{How, HumanEvent, TaskVerb};
 use crate::{Arrival, Metres, Name, Played, Seconds, Speaker, Spot, Text, Whereabouts, Who};
 
 /// Something that is asked of the players.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Objective {
     /// Its place in the list of all, the lowest first.
     pub order: i64,
     /// The line at the top of the screen while it is the present one.
     pub goal: Text,
+    /// Its name in Tab and on the end screen. None: it is not listed there.
+    pub short: Option<Text>,
+    /// What it asks, for Tab.
+    pub text: Option<Text>,
+    pub is_optional: bool,
+    /// An optional task that is still open at "win" is ticked by it.
+    pub is_ticked_at_win: bool,
+    /// It counts, and is ticked by itself once its count is reached.
+    pub count: Option<Tally>,
+}
+
+/// What a task counts, and up to how many.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Tally {
+    pub of: i64,
+    /// So many more for each player beyond the first; the match adds them as it is made, and then this is none.
+    pub per_player: Option<f64>,
+    pub counts: Quantity,
 }
 
 /// A part of the story. Its rules are live while it is the present stage.
@@ -135,6 +153,8 @@ pub enum Step {
     Objective {
         objective: Name,
         verb: TaskVerb,
+        /// The reason of a failed task, which its row in Tab and on the end screen shows.
+        why: Option<Text>,
     },
     /// The radio of this site is dead from now on.
     CutRadio(Name),
@@ -219,8 +239,14 @@ pub struct Led {
 
 impl Asks for Objective {
     fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
-        let Objective { order: _, goal } = self;
+        let Objective { order: _, goal, short, text, is_optional: _, is_ticked_at_win: _, count } = self;
         goal.asks(each);
+        for line in short.iter_mut().chain(text) {
+            line.asks(each);
+        }
+        if let Some(tally) = count {
+            tally.counts.asks(each);
+        }
     }
 }
 
@@ -318,7 +344,12 @@ impl Asks for Step {
         match self {
             Step::Goto(stage) => each(NameKind::Stage, stage),
             Step::Set { fact, value: _ } | Step::Add { fact, by: _ } => each(NameKind::Fact, fact),
-            Step::Objective { objective, verb: _ } => each(NameKind::Objective, objective),
+            Step::Objective { objective, verb: _, why } => {
+                each(NameKind::Objective, objective);
+                if let Some(why) = why {
+                    why.asks(each);
+                }
+            }
             Step::CutRadio(site) => each(NameKind::Site, site),
             Step::Encounter(encounter) => each(NameKind::Encounter, encounter),
             Step::Fail(why) => why.asks(each),
