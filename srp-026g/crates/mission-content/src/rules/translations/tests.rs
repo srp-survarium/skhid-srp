@@ -44,12 +44,46 @@ fn a_row_says_a_line_of_its_own_files_in_letters_that_can_be_drawn() {
             vec!["2: the match screen's font has no '\u{e4}'".to_owned()],
         ),
         ("{n:watch} at the mill.\tmachine\t{n:watch} da|{n:watch} dort", vec![]),
+        // Where the first form is of 1 alone it may spell the number.
+        ("{n:watch} at the mill.\tmachine\tEiner da|{n:watch} dort", vec![]),
+        (
+            "{n:watch} at the mill.\tmachine\t{n:watch} da",
+            vec!["2: a line with a number has 2 forms in de, with a bar between them: this one has 1".to_owned()],
+        ),
+        (
+            "{n:watch} at the mill.\tmachine\t{n:watch} da|viele dort",
+            vec!["2: in de every form says the number, but the first may spell it".to_owned()],
+        ),
+        ("{n:watch} at the mill.\tmachine\t|{n:watch} dort", vec!["2: a form has no word in it".to_owned()]),
+        (
+            "{n:watch} at the mill.\tmachine\t{n:watch} da|{now:watch} dort",
+            vec!["2: a form says a number that the English line does not".to_owned()],
+        ),
     ] {
         assert_eq!(told(own, rows), slips, "{rows}");
     }
     let shared = "shared/text/de.tsv";
     assert_eq!(told(shared, "Villager\tmachine\tBauer"), [""; 0]);
     assert_eq!(told(shared, "First\tnew"), [format!("2: {none}")]);
+}
+
+/// In Ukrainian the first form is read of 21 too.
+#[test]
+fn a_language_whose_first_form_is_of_many_numbers_says_the_number_in_every_form() {
+    let row = |forms| format!("{{n:watch}} at the mill.\tmachine\t{forms}");
+    let path = "first/text/uk.tsv";
+    assert_eq!(
+        told(
+            path,
+            &row("{n:watch} a|{n:watch} b|{n:watch} c|{n:watch} d")
+        ),
+        [""; 0]
+    );
+    let slip = "2: in uk every form says the number: the first one is read of 21 too";
+    assert_eq!(
+        told(path, &row("a|{n:watch} b|{n:watch} c|{n:watch} d")),
+        [slip]
+    );
 }
 
 #[test]

@@ -52,6 +52,8 @@ pub(crate) enum Unreached {
     OffFloor { point: Name, floor: Floor },
     /// There is a floor, and this is the nearest that a way leads to.
     ShutOff { point: Name, floor: Floor },
+    /// The people of a site come in there, and nobody can stand there or get away: the site names no entry, and this is its centre.
+    NoWayIn(Name),
     /// No floor with a way to it lies inside the area.
     EmptyArea(Name),
     /// A man stays there, in a fire or whatever else hurts.
@@ -78,6 +80,8 @@ pub(crate) struct Floor {
 enum Need {
     /// He stands there for a while.
     Stay,
+    /// The people of a site that names no entry come in there.
+    ComesIn,
     /// He comes there and goes on, or something lies there.
     Stand,
     Use,
@@ -206,6 +210,11 @@ fn needs(sources: &Sources) -> BTreeMap<Name, BTreeSet<Need>> {
             }
         }
     }
+    let without_entry = lines(sources, "sites", "site").filter(|(_, site)| site.block().all("entry").next().is_none());
+    let centers = without_entry.flat_map(|(_, site)| stands_for(sources.head(), site.one("center")));
+    for center in centers {
+        needs.entry(center).or_default().insert(Need::ComesIn);
+    }
     needs
 }
 
@@ -261,7 +270,7 @@ impl Need {
     fn within(self) -> f64 {
         match self {
             // A walk grid has one floor for a square of 0.25 m, with one height.
-            Need::Stay | Need::Stand => 0.5,
+            Need::Stay | Need::ComesIn | Need::Stand => 0.5,
             // The reach of the use key.
             Need::Use | Need::Touch => 2.0,
         }
@@ -351,6 +360,9 @@ impl Unreached {
             let metres = place.distance(at);
             (metres > nearest.within()).then_some(Floor { at, metres })
         };
+        if *nearest == Need::ComesIn && too_far(floors.nearest_with_a_way(place)).is_some() {
+            return Some(Unreached::NoWayIn(point));
+        }
         if let Some(floor) = too_far(floors.nearest(place)) {
             return Some(Unreached::OffFloor { point, floor });
         }
@@ -379,6 +391,11 @@ impl fmt::Display for Unreached {
             Unreached::OffFloor { point, floor } => {
                 write!(f, "there is no floor at '{point}': the nearest is {floor}")
             }
+            Unreached::NoWayIn(center) => write!(
+                f,
+                "the people of a site come in at its centre '{center}' if it names no entry, and no way leads from the players' start \
+                 to there: give the site an 'entry at=' where a man can stand and walk out"
+            ),
             Unreached::EmptyArea(area) => write!(
                 f,
                 "nobody can get into the area '{area}': no floor with a way from the players' start lies inside it"

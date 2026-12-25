@@ -32,6 +32,11 @@ impl Bots {
         })
     }
 
+    /// Whether the group of the bot at `place` has been told of an enemy, and is not through with him at `now` of the match's clock.
+    pub(crate) fn is_raised(&self, place: Place, now: u32) -> bool {
+        self.watch_of(place).is_some_and(|(_, watch)| watch.is_raised(now))
+    }
+
     /// Whether the man of a group at `place` knows of no trouble: he is calm if he lives, and his group does not stand on guard.
     /// None: he is no man of a group on watch.
     pub(crate) fn is_at_ease(&self, place: Place, now: u32) -> Option<bool> {
@@ -73,7 +78,6 @@ impl Bots {
 
     /// How sure of somebody the group of the bot at `place` is at `now` of the match's clock: its alarm or its most aware man who lives,
     /// whichever is higher. A man whose gun still comes up only looks. None: he is no man of a group on watch.
-    #[cfg_attr(not(test), expect(dead_code, reason = "a mission that asks it is not played yet"))]
     pub(crate) fn alert_of(&self, place: Place, now: u32) -> Option<Alert> {
         let (bot, watch) = self.watch_of(place)?;
         Some(watch.alert(self.living_mates(bot), now))
@@ -81,7 +85,6 @@ impl Bots {
 
     /// The highest that the group of the bot at `place` has been told in the match. A man who was stopped before he told anybody has not
     /// moved it. None: as for [`Self::alert_of`].
-    #[cfg_attr(not(test), expect(dead_code, reason = "a mission that asks it is not played yet"))]
     pub(crate) fn was_alarmed(&self, place: Place) -> Option<Alarm> {
         Some(self.watch_of(place)?.1.was_alarmed())
     }
