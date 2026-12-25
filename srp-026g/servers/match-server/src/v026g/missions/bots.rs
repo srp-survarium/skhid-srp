@@ -94,7 +94,8 @@ pub(super) fn follow_of(profile: &Profile) -> Result<bots::Follow, String> {
     let usual = bots::Follow::default();
     let metres = |said: Option<mission::Metres>, usual| said.map_or(usual, |said| said.0 as f32);
     let (near_m, far_m) = (metres(profile.follow.near, usual.near_m), metres(profile.follow.far, usual.far_m));
-    if near_m < far_m { Ok(bots::Follow { near_m, far_m, told: bots::Told::ToCome }) } else { Err(format!("he follows from {near_m} m on, and no further than {far_m} m")) }
+    let wait_beyond_m = metres(profile.follow.wait_beyond, usual.wait_beyond_m);
+    if near_m < far_m { Ok(bots::Follow { near_m, far_m, wait_beyond_m, told: bots::Told::ToCome }) } else { Err(format!("he follows from {near_m} m on, and no further than {far_m} m")) }
 }
 
 /// How his enemies treat this man from the start.
