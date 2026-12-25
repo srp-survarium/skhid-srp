@@ -16,11 +16,11 @@ use mission::map::{Map, Point as MapPoint};
 use mission::{Drawn, Mission, Name};
 use mission_rule::tables::{Character, Kit, Point, Trap};
 use mission_rule::{
-    CharacterRow, Life, MOTIONS, Places, PointRow, SOUNDS, Side, Sides, Sound, SoundKind, SoundRow, TRAPS, Tables, TrapRow,
+    CharacterRow, Life, MOTIONS, Places, PointRow, SCENERY, SOUNDS, Side, Sides, Sound, SoundKind, SoundRow, TRAPS, Tables, TrapRow,
 };
 use survarium::v026g::match_msgs::static_info::MatchProfile;
 
-use super::{bots, motions};
+use super::{bots, motions, scenery};
 
 /// The characters that a life can name, in the order of their rows.
 fn characters() -> impl Iterator<Item = Character> {
@@ -50,6 +50,10 @@ pub enum Unfit {
     Bells(usize),
     /// More motions than a match's table has room for.
     Motions(usize),
+    /// A find that lies at a point that the map has not, or whose model no game can show.
+    Find(Name),
+    /// More finds with a model than a match's table has rows for.
+    Finds(usize),
 }
 
 /// The tables of a match that plays the mission so, which has no bodies yet: which of its places they are is each
@@ -71,6 +75,8 @@ pub fn tables_of(mission: &Drawn) -> Result<Tables, Unfit> {
     };
     let sounds = bells.iter().map(sound).collect::<Result<Vec<Sound>, Unfit>>()?;
     let tables = tables.with_sounds(&sounds).ok_or(Unfit::Bells(sounds.len()))?;
+    let lying: Vec<_> = scenery::rows_of(mission)?.into_iter().map(|(_, row)| row).collect();
+    let tables = tables.with_scenery(&lying).ok_or(Unfit::Finds(lying.len()))?;
     let motions = motions::rows_of(&mission.shared.motions);
     tables.with_motions(&motions).ok_or(Unfit::Motions(motions.len()))
 }
@@ -181,6 +187,11 @@ impl fmt::Display for Unfit {
                 "its shared motions are {count} with a clip of the game's, and a match has room for {MOTIONS}: take out those that \
                  no mission uses (shared/motions.kdl)"
             ),
+            Unfit::Find(name) => write!(
+                f,
+                "the find '{name}' lies at a point that its map has not, or its model is none of 'papers', 'pass' and 'key'"
+            ),
+            Unfit::Finds(count) => write!(f, "{count} of its finds have a model, and a match has room for {SCENERY}"),
         }
     }
 }
