@@ -135,10 +135,10 @@ shot tab-tasks
 < K 0 1 2 0 0|Meet the courier|
 < G 7 - -|Speak with the miller.
 = tab-goal Speak with the miller.
-= tab-tasks --; [ ] Walk to the mill; [ ] Free the scout | optional; [ ] Find the stashes | 2 / 3 | optional; [-] Meet the courier; [-] Keep the radio whole | optional; [x] Cross the road
+= tab-tasks --; [ ] Walk to the mill; [ ] Free the scout | optional; [ ] Find the stashes | optional | 2 / 3; [-] Meet the courier; [-] Keep the radio whole | optional; [x] Cross the road
 < G 7 - -|
 = tab-goal
-= tab-tasks [ ] Walk to the mill; [ ] Free the scout | optional; [ ] Find the stashes | 2 / 3 | optional; [-] Meet the courier; [-] Keep the radio whole | optional; [x] Cross the road
+= tab-tasks [ ] Walk to the mill; [ ] Free the scout | optional; [ ] Find the stashes | optional | 2 / 3; [-] Meet the courier; [-] Keep the radio whole | optional; [x] Cross the road
 tab let go
 
 [done tasks that do not fit fold into one row, and the column ends on the page's ground]
