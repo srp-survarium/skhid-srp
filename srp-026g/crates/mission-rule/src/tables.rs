@@ -23,7 +23,7 @@
 use core::f32::consts::TAU;
 use core::num::NonZeroU8;
 
-use match_place::PLACES;
+use match_place::{PLACES, Place};
 
 use crate::hits::HIT_THINGS;
 use crate::command::{CharacterRow, Life, PointRow, SCENERY, SOUNDS, SceneryRow, SoundRow, TRAPS, TrapRow};
