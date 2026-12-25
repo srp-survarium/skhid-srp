@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The content pack of a fallen player's clips.
+"""The content pack of the clips of a fallen player and his helper.
 
     python3 -I downed_pack.py --version <n> --clips <folder> --out <packs folder>/downed-<n>
 
@@ -42,7 +42,7 @@ def main():
     if args.out.exists():
         sys.exit(f'{args.out}: already there')
     motions.write(args.out, PACK_ID, args.version,
-                  "The clips of a mission's fallen player: the fall, lying, being pulled up and getting up alone. Only their "
+                  "The clips of a mission's fallen player and his helper: the fall, lying, the help and getting up. Only their "
                   'clip list (content-edit/downed-1.json) names them.',
                   motions.files_of(args.clips, downed_list.clips(), downed_list.CLIP_FOLDER, faults))
 

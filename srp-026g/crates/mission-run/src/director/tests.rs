@@ -60,6 +60,7 @@ impl Fight {
             shots: Vec::new(),
             blasts: Vec::new(),
             threatened: Default::default(),
+            threatened_men: Default::default(),
             characters: BTreeMap::new(),
             friends: BTreeMap::new(),
             groups_call: Vec::new(),

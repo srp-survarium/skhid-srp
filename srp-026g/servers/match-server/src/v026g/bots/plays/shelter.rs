@@ -1,6 +1,7 @@
-//! A man with a duty whose hands are full gets out of the fire: he cannot answer it. When an enemy who can see him is near or
-//! shooting, or when he is hit, he goes to the nearest cover from them, or down where he stands, says so once, and stays until it
-//! has been quiet for a while. His duty goes on after that.
+//! A man who cannot answer a fire gets out of it: one with a duty whose hands are full, and one on whom no gun is seen. When an
+//! enemy who can see him is near or shooting, when a bullet strikes by him, or when he is hit, he goes to the nearest cover from
+//! them, or down where he stands, says so once, and stays until it has been quiet for a while and nobody near has a line to the
+//! way that he has to go on. His duty goes on after that.
 
 use mission::words::Bark;
 
@@ -12,14 +13,14 @@ use super::{
     TargetRef, Vec3,
 };
 use crate::v026g::bots::rays;
-use crate::v026g::bots::view::SoundKind;
+use crate::v026g::bots::view::{QuietShot, Sound, SoundKind};
 
 super::num::numbers! { Shelter {
     /// An enemy who shoots from no further than this, with a line to him, has him duck, metres.
     FIRED_M = 40.0,
     /// An alarmed enemy this near with a line to him does so too, metres.
     NEAR_M = 25.0,
-    /// A silenced bullet that passes this close does, metres.
+    /// A bullet that passes this close does, from however far, metres.
     STRUCK_M = 3.0,
     /// A shot or a hit counts for this long, seconds.
     FRESH_S = 1.0,
@@ -27,10 +28,16 @@ super::num::numbers! { Shelter {
     QUIET_S = 3.0,
     /// He goes no further for cover, metres.
     COVER_M = 8.0,
+    /// Of the way that he has to go on, this much is looked over before he gets up, metres.
+    LOOKS_AHEAD_M = 30.0,
 }}
 
 /// The eye of a standing man over his feet, metres.
 const EYE_M: f32 = 1.6;
+/// The way ahead is looked at every so far, metres.
+const SAMPLE_M: f32 = 4.0;
+/// Over the ground, what of a crouching man or one on his way is seen, metres.
+const BODY_M: f32 = 1.0;
 /// He has come to his cover when he is this near it, metres.
 const REACHED_M: f32 = 1.0;
 
@@ -57,7 +64,7 @@ pub(super) const PLAY: Play = Play {
 };
 
 fn is_his(cx: &Ctx) -> bool {
-    cx.me.carried.hands_full() && Duty::now(cx).is_some()
+    cx.bot.is_unarmed || (cx.me.carried.hands_full() && Duty::now(cx).is_some())
 }
 
 fn sees_him(from: Vec3, cx: &Ctx) -> bool {
@@ -88,17 +95,56 @@ fn danger(cx: &Ctx) -> Option<Vec<Vec3>> {
         .filter(|sound| distance(sound.at, cx.me.feet) <= cx.num(n::FIRED_M))
         .map(|sound| eye(sound.at));
     let mut from: Vec<Vec3> = near.chain(fired).filter(|&at| sees_him(at, cx)).collect();
+    let loud = cx.view.sounds.iter().filter(|sound| sound.kind == SoundKind::Shot && !sound.is_quiet_shot());
+    let loud = loud.filter_map(|sound| bullet_of(sound, cx));
     let passes = cx
         .view
         .quiet_shots
         .iter()
+        .copied()
+        .chain(loud)
         .filter(|shot| is_fresh(shot.time) && is_foes(shot.by));
-    let passes = passes.filter(|shot| {
-        (cx.me.chest() - shot.nearest_to(cx.me.chest())).length() <= cx.num(n::STRUCK_M)
-    });
+    let passes = passes.filter(|shot| strikes_by(shot, cx));
     from.extend(passes.map(|shot| shot.eye));
     let is_hit = cx.bot.hit_ms.is_some_and(is_fresh);
     (is_hit || !from.is_empty()).then_some(from)
+}
+
+/// The bullet of a gun that everybody hears, along the way that its shooter looks.
+fn bullet_of(sound: &Sound, cx: &Ctx) -> Option<QuietShot> {
+    let by = cx.view.place(sound.from)?;
+    Some(QuietShot { by: sound.from, time: sound.time, eye: by.eye(), yaw: by.yaw, pitch: by.pitch })
+}
+
+/// Whether the bullet comes close to him, with nothing to stop it before.
+fn strikes_by(shot: &QuietShot, cx: &Ctx) -> bool {
+    let nearest = shot.nearest_to(cx.me.chest());
+    (cx.me.chest() - nearest).length() <= cx.num(n::STRUCK_M) && rays::visible(&cx.tactics.world.sight, shot.eye, nearest)
+}
+
+/// Where his duty takes him from here, if it takes him anywhere.
+fn goes_on_to(cx: &Ctx) -> Vec<Vec3> {
+    match Duty::now(cx) {
+        Some(Duty::Carry(carry)) => carry.goes_on_to().into_iter().collect(),
+        Some(Duty::Lead(lead)) => lead.goes_on_to(cx.me.feet, REACHED_M),
+        Some(Duty::Post(_) | Duty::Round(_) | Duty::Follow(_) | Duty::LieInWait(_)) | None => Vec::new(),
+    }
+}
+
+/// Whether an enemy near it has a line to the way that he has to go on.
+fn is_way_watched(cx: &Ctx) -> bool {
+    let along = |to: Vec3| {
+        let length = distance(cx.me.feet, to);
+        let way = (to - cx.me.feet) * (1.0 / length.max(SAMPLE_M));
+        let looked = length.min(cx.num(n::LOOKS_AHEAD_M));
+        (1..).map(|step| step as f32 * SAMPLE_M).take_while(move |&at| at <= looked).map(move |at| cx.me.feet + way * at)
+    };
+    let is_seen_by = |point: Vec3, hunter: Vec3| {
+        let eye = hunter + Vec3::new(0.0, EYE_M, 0.0);
+        distance(hunter, point) <= cx.num(n::NEAR_M) && rays::visible(&cx.tactics.world.sight, eye, point + Vec3::new(0.0, BODY_M, 0.0))
+    };
+    let mut points = goes_on_to(cx).into_iter().flat_map(along);
+    points.any(|point| cx.bot.hunters.iter().any(|&hunter| is_seen_by(point, hunter)))
 }
 
 /// The nearest place about to which he can go and that none of these sees.
@@ -150,9 +196,9 @@ pub(super) fn start(_target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> State {
 
 pub(super) fn step(state: &mut State, _target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> Step {
     if !is_his(cx) {
-        return Step::Done("his hands are free");
+        return Step::Done("he can answer a fire again");
     }
-    if danger(cx).is_some() {
+    if danger(cx).is_some() || is_way_watched(cx) {
         state.danger_ms = cx.now;
     } else if cx.now.saturating_sub(state.danger_ms) >= (cx.num(n::QUIET_S) * 1000.0) as u32 {
         return Step::Done("it is quiet again");
@@ -175,6 +221,7 @@ mod tests {
     use super::*;
     use crate::v026g::bots::body::Carried;
     use crate::v026g::bots::objective::Mode;
+    use crate::v026g::bots::geom::yaw_to;
     use crate::v026g::bots::view::Place;
 
     const HIM: Place = 0;
@@ -212,6 +259,41 @@ mod tests {
         assert!(is_offered(&s));
         s.view.places[HIM].carried = Carried::Nothing;
         assert!(!is_offered(&s));
+    }
+
+    #[test]
+    fn a_man_with_no_gun_to_be_seen_ducks_with_nothing_in_his_hands_and_no_duty() {
+        let mut s = Scenario::field(Mode::Mission);
+        s.bot(HIM, 0, Vec3::ZERO);
+        s.hunters = vec![HUNTER];
+        assert!(!is_offered(&s), "an armed man answers");
+        s.is_unarmed = true;
+        assert!(is_offered(&s));
+    }
+
+    #[test]
+    fn a_bullet_from_far_off_that_strikes_by_him_has_him_duck_and_one_that_goes_wide_does_not() {
+        let from = Vec3::new(60.0, 0.0, 0.0);
+        for (beside_m, ducks) in [(1.0, true), (8.0, false)] {
+            let mut s = carrier();
+            s.human(1, 1, from).yaw = yaw_to(from, Vec3::new(0.0, 0.0, beside_m));
+            s.view.sounds.push(Sound { from: 1, kind: SoundKind::Shot, at: from, time: s.view.clock, reach_m: Some(240.0) });
+            assert_eq!(is_offered(&s), ducks, "{beside_m} m beside him");
+        }
+    }
+
+    #[test]
+    fn he_stays_down_while_an_enemy_has_a_line_to_the_way_that_he_has_to_go_on() {
+        let mut s = carrier();
+        s.duty = Some(Duty::Carry(Carry { task: Task::Bring { to: Vec3::new(-40.0, 0.0, 0.0) }, takes_s: 3.0 }));
+        s.hunters = vec![HUNTER];
+        let mut state = start(TargetRef::None, &s.cx(HIM), &mut Rng::new(1));
+        // Too far from him to matter, near enough to the way ahead of him.
+        s.hunters = vec![Vec3::new(-30.0, 0.0, 10.0)];
+        assert!(does_at(&mut state, &mut s, 10_000).is_some(), "the way is watched");
+        s.hunters = Vec::new();
+        assert!(does_at(&mut state, &mut s, 12_000).is_some());
+        assert_eq!(does_at(&mut state, &mut s, 13_000), None);
     }
 
     #[test]

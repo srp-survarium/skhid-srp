@@ -200,6 +200,7 @@ fn in_task_order(mission: &Mission, order: &Order) -> Option<&'static str> {
         Order::Walk { .. } => Some("walk"),
         Order::Wreck { .. } => Some("wreck"),
         Order::Carry { .. } => Some("carry"),
+        Order::Ambush(_) => Some("ambush"),
     }
 }
 
@@ -259,6 +260,7 @@ fn in_reading(reading: &Reading) -> Option<&'static str> {
         | Reading::Health(_)
         | Reading::Radio(_)
         | Reading::Found(_)
+        | Reading::Thrown(_)
         | Reading::Stashes
         | Reading::Near(..)
         | Reading::Waiting(_)
@@ -270,7 +272,6 @@ fn in_reading(reading: &Reading) -> Option<&'static str> {
         Reading::Open(_) => Some("open"),
         // The story keeps them.
         Reading::Lives(_) => None,
-        Reading::Thrown(_) => Some("thrown"),
     }
 }
 
@@ -295,7 +296,12 @@ fn in_step(mission: &Mission, step: &Step) -> Option<&'static str> {
         | Step::Timer { .. }
         | Step::Cancel(_)
         | Step::Objective { .. }
+        | Step::Mark { .. }
+        | Step::Unmark(_)
+        | Step::Reveal { .. }
         | Step::CutRadio(_)
+        | Step::Treat { .. }
+        | Step::Relation { .. }
         | Step::Track { .. }
         | Step::Encounter(_)
         // The story's own: the walk goes through a `do` and a choice's answers, and a scene's steps are looked at with the scenes.
@@ -318,6 +324,7 @@ fn in_step(mission: &Mission, step: &Step) -> Option<&'static str> {
         Deed::Wave { order, .. } => order.as_ref().and_then(|order| in_order(mission, order)),
         Deed::Order { who: _, order } => in_order(mission, order),
         Deed::Release(_) | Deed::Dismiss(_) | Deed::EndFight | Deed::Door { .. } => None,
+        Deed::Spring(_) => None,
     }
 }
 
@@ -334,6 +341,10 @@ fn in_order(mission: &Mission, order: &Order) -> Option<&'static str> {
         Order::Man(_) => Some("man"),
         Order::CallHelp { .. } => Some("call-help"),
         Order::Wreck { .. } => None,
+        Order::Ambush(ambush) => {
+            let kill = &mission.ambushes[ambush].kill;
+            has_no_floor(mission, kill).then_some("ambush <whose killing area has no point in it>")
+        }
     }
 }
 
@@ -372,7 +383,6 @@ pub(super) fn without_effect(mission: &Mission) -> Vec<&'static str> {
         (homes().any(|site| site.when_wary.as_ref().is_some_and(|wary| wary.boss_inside)), "the sites' `boss-inside`"),
         (of_a_profile(|his| his.fight.keep_behind), "the profiles' `keep-behind`"),
         (of_a_profile(|his| his.follow.ahead.is_some()), "the profiles' `ahead`"),
-        (mission.head.distances.is_some(), "`distances`"),
         (!shared.pastimes.is_empty(), "the pastimes' poses, gestures, small acts and lines"),
         (has_unrecorded_lines(mission), "a voice or a kind of take that nobody has recorded"),
         (talks_of_a_fight(mission), "the talks' `on-fight`"),
@@ -742,7 +752,6 @@ mod tests {
         mission.shared.barks.clear();
         mission.traps.clear();
         mission.talks.clear();
-        mission.head.distances = None;
         for his in mission.shared.profiles.values_mut() {
             (his.skill, his.fight, his.follow, his.calm) = Default::default();
             his.sight = Some(mission::Metres(90.0));

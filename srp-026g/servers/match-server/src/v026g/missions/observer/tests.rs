@@ -1,6 +1,7 @@
 use std::collections::BTreeMap;
 use std::time::Duration;
 
+use mission::cast::Changed;
 use mission::condition::Reading;
 use mission::map::Position;
 use mission::story::Happening;
@@ -84,9 +85,12 @@ impl Match {
             wrecked: &[],
             shots: &[],
             blasts: &[],
+            at_work: &[],
             places: &self.men,
+            away: &|_| None,
             reckoned: &self.places,
             presence: &|man| presence[man],
+            is_held: &|_| false,
             friends: &friend,
             watch: &|man| watch[man],
             counts_on: &|man| counted[man],
@@ -95,6 +99,7 @@ impl Match {
             things: &self.things,
             holder: &|_| None,
             under_fire: &Default::default(),
+            relations: &Changed::new(),
         };
         let look = self.observer.look(&self.mission, at, &reckoning, &BTreeMap::new());
         asks(&look)

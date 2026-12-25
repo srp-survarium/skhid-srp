@@ -4480,6 +4480,8 @@ st_srp_hud_friend_sent	Žádost o přátelství odeslána
 st_srp_hud_friend_told_by	Rozkaz:
 st_srp_hud_friend_waits	%1$s čeká.
 st_srp_hud_friend_you	od vás
+st_srp_hud_goal_hint	Nápověda: podržte Tab
+st_srp_hud_goal_in_circle	Někde v kruhu na mapě
 st_srp_hud_key_unbound	nepřiřazeno
 st_srp_hud_language	cs
 st_srp_hud_mate_down	nemůže vstát!
@@ -4535,6 +4537,7 @@ st_srp_hud_talk_wheel	kolečko
 st_srp_hud_task_optional	volitelné
 st_srp_hud_tasks_done	Splněno: %1$s
 st_srp_hud_tasks_more_done	Splněno ještě: %1$s
+st_srp_hud_thing_loses	%1$s přijde o díl za %2$s s
 st_srp_hud_time_left	Zbývající čas
 st_srp_hud_time_left_five_minutes	Zbývá 5 minut
 st_srp_hud_time_left_one_minute	Zbývá 1 minuta

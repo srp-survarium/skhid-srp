@@ -63,10 +63,10 @@ fn of_steps<'a>(steps: &'a [Step], conditions: &mut Vec<&'a Condition>) {
 pub(super) fn changes_the_story(steps: &[Step]) -> bool {
     steps.iter().any(|step| match step {
         Step::Deed(Deed::Say { shares, .. }) => shares.iter().any(|share| changes_the_story(&share.steps)),
-        Step::Deed(
-            Deed::Hint(_) | Deed::Order { .. } | Deed::Release(_) | Deed::Wave { .. } | Deed::Sound { .. } | Deed::Blast(_) | Deed::Door { .. },
-        ) => false,
+        Step::Deed(Deed::Hint(_) | Deed::Order { .. } | Deed::Release(_) | Deed::Wave { .. } | Deed::Door { .. }) => false,
         Step::Deed(Deed::Gesture { .. } | Deed::Face { .. } | Deed::Act { .. } | Deed::Pastime { .. } | Deed::PastimeFree(_)) => false,
+        // Seen and heard only. That an ambush is sprung is a move of its own ([`super::told`]).
+        Step::Deed(Deed::Spring(_) | Deed::Sound { .. } | Deed::Blast(_)) => false,
         // Which plan a group fights by is the match's to see: no rule asks.
         Step::Encounter(_) => false,
         Step::Sequence(steps) | Step::Beside { after: _, steps } => changes_the_story(steps),
@@ -80,7 +80,12 @@ pub(super) fn changes_the_story(steps: &[Step]) -> bool {
         | Step::Timer { .. }
         | Step::Cancel(_)
         | Step::Objective { .. }
+        | Step::Mark { .. }
+        | Step::Unmark(_)
+        | Step::Reveal { .. }
         | Step::CutRadio(_)
+        | Step::Treat { .. }
+        | Step::Relation { .. }
         | Step::Checkpoint { .. }
         | Step::Track { .. }
         | Step::Play(_)

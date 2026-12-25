@@ -30,6 +30,7 @@ talk buy with=baker {
             row who \"One baker\"
             row time
             row pay \"A bun\"
+            lens at=bridge
         }
         start \"Start\" {
             set bell_rung 1
@@ -112,6 +113,7 @@ fn a_talk_is_questions_and_what_ends_it() {
             BriefLine::Row(Row::Time(None)),
             BriefLine::Row(Row::Pay(Some(text("A bun")))),
         ],
+        lens: Some(name("bridge")),
         start: answer("Start", vec![set]),
         back: text("Back"),
     };

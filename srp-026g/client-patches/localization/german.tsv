@@ -4480,6 +4480,8 @@ st_srp_hud_friend_sent	Freundschaftsanfrage gesendet
 st_srp_hud_friend_told_by	Befohlen von
 st_srp_hud_friend_waits	%1$s wartet.
 st_srp_hud_friend_you	dir
+st_srp_hud_goal_hint	Hinweis: Tab gedrückt halten
+st_srp_hud_goal_in_circle	Irgendwo im Kreis auf der Karte
 st_srp_hud_key_unbound	nicht belegt
 st_srp_hud_language	de
 st_srp_hud_mate_down	kann nicht aufstehen!
@@ -4535,6 +4537,7 @@ st_srp_hud_talk_wheel	Mausrad
 st_srp_hud_task_optional	optional
 st_srp_hud_tasks_done	Erledigt: %1$s
 st_srp_hud_tasks_more_done	Außerdem erledigt: %1$s
+st_srp_hud_thing_loses	%1$s verliert in %2$s s ein Teil
 st_srp_hud_time_left	Verbleibende Zeit
 st_srp_hud_time_left_five_minutes	Noch 5 Minuten
 st_srp_hud_time_left_one_minute	Noch 1 Minute

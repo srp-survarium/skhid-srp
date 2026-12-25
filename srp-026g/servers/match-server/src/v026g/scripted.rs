@@ -288,7 +288,7 @@ impl Sim {
         let OptionsBeyond::Mission(tables) = &self.kind else {
             return None;
         };
-        self.mission_at(time).motion(tables, place, time)
+        self.mission_at(time).motion(tables, place, time, 0)
     }
 
     /// The timelimit rule, which knows who is in the match, and the mission's rule, which says what body comes into it. In a

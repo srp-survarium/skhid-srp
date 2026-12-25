@@ -1,5 +1,6 @@
 //! A man at his post: he goes to it, stands there, and looks at one thing after another. Which post he has is given to him
-//! ([`Post`], `Bots::give_duty`), and as long as he has one he is offered nothing that he would rather do.
+//! ([`Post`], `Bots::give_duty`), and as long as he has one he is offered nothing that he would rather do. Who lies in
+//! wait there gets down at it and does not fire.
 
 use mission::words::Base;
 
@@ -135,12 +136,15 @@ pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rn
     let Some(post) = given(cx).filter(|post| target == TargetRef::Point(post.at)) else {
         return Step::Done("the post is his no more");
     };
-    if !post.is_there(cx.me.feet, cx.tuning) {
-        return Step::Continue(Intent::to(post.at, Pace::Walk).within(cx.num(n::AT_M)));
-    }
-    let stays = Intent::stay().looking(state.rests_on(&post.looks, cx));
-    let crouches = post.pose == Some(Base::Crouch) && cx.bot.at_peace;
-    Step::Continue(if crouches { stays.crouched() } else { stays })
+    let lies = Duty::now(cx).is_some_and(Duty::lies_in_wait);
+    let intent = if !post.is_there(cx.me.feet, cx.tuning) {
+        Intent::to(post.at, Pace::Walk).within(cx.num(n::AT_M))
+    } else {
+        let stands = Intent::stay().looking(state.rests_on(&post.looks, cx));
+        let crouches = lies || post.pose == Some(Base::Crouch) && cx.bot.at_peace;
+        if crouches { stands.crouched() } else { stands }
+    };
+    Step::Continue(if lies { intent.hold_fire() } else { intent })
 }
 
 #[cfg(test)]

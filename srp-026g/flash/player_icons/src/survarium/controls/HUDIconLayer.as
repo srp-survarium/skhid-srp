@@ -84,8 +84,8 @@ package survarium.controls
       protected var _researchTarget:Number = 1;
       protected var _researchFade:Object = null;
 
-      // The goal of a mission (mission_pin).
-      protected var _missionMarker:MissionMarker;
+      // A mission's pins (mission_pin) by their slot: the goal's in slot 0, drawn over those beside it.
+      protected var _missionMarkers:Array = [];
 
       public function HUDIconLayer()
       {
@@ -94,8 +94,11 @@ package survarium.controls
          this._researchLayer.mouseEnabled = false;
          this._researchLayer.mouseChildren = false;
          addChildAt(this._researchLayer,0);
-         this._missionMarker = new MissionMarker();
-         this._researchLayer.addChild(this._missionMarker);
+         for(var slot:int = MissionMarker.SLOTS - 1; slot >= 0; slot--)
+         {
+            this._missionMarkers[slot] = new MissionMarker(slot == 0);
+            this._researchLayer.addChild(this._missionMarkers[slot]);
+         }
       }
       
       public function set objectsHidden(hidden:Boolean) : void
@@ -200,25 +203,34 @@ package survarium.controls
          }
       }
 
-      // A mission's goal in the world, told by the game at each change: its place on the screen in pixels, its
-      // distance in metres and whether the player aims (it fades then, as Research's markers); no value while
-      // there is none or it is not on the screen.
+      // One of a mission's pins in the world, told by the game at each change: its slot, then its place on the
+      // screen in pixels, its distance in metres, whether the player aims (the pins fade then, as
+      // Research's markers) and whether a man works at the thing under it; the slot alone while there is none or it is not on the screen.
       public function mission_pin(values:Array) : void
       {
-         if(values.length == 0)
+         var marker:MissionMarker = this._missionMarkers[values[0]];
+         if(values.length == 1)
          {
-            this._missionMarker.hide();
+            marker.hide();
          }
          else
          {
-            this._missionMarker.show(values[0],values[1],values[2]);
-            this.setResearchAiming(values[3] != 0);
+            marker.show(values[1],values[2],values[3],values[5] == 1);
+            this.setResearchAiming(values[4] != 0);
          }
+      }
+
+      public function mission_pin_label(slot:uint, label:String) : void
+      {
+         MissionMarker(this._missionMarkers[slot]).label = label;
       }
 
       public function set missionUnit(value:String) : void
       {
-         this._missionMarker.unit = value;
+         for each(var marker:MissionMarker in this._missionMarkers)
+         {
+            marker.unit = value;
+         }
       }
 
       // A mate of the squad at `place` lies with `ms` left, below 0 he does not: told on a change, maybe before his

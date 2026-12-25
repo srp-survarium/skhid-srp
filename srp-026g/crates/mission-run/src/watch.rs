@@ -59,6 +59,8 @@ pub struct Sight<'a> {
     /// Where players have fired guns without silencers since the last look, and where their grenades have gone off.
     pub shots: Vec<Position>,
     pub blasts: Vec<Position>,
+    /// Those of the story's characters who are themselves among the bodies that a fight threatens ([`Sight::threatened`]).
+    pub threatened_men: BTreeSet<Name>,
     /// What men have just called out for their groups: that one saw a player, misses a mate or found one dead. One for
     /// each man who called.
     pub groups_call: Vec<Happening>,
@@ -194,7 +196,6 @@ impl Watch {
     pub fn look(&mut self, sight: &Sight, run: &Run, world: &dyn World) -> Seen {
         let map = &run.mission().map;
         let uses = run.uses(sight.at, world);
-        let friends = friends(sight, &uses);
         let looked_for = run.looked_for(sight.at, world);
         let cast = &run.mission().cast;
         let mut seen = Seen::default();
@@ -222,6 +223,7 @@ impl Watch {
                 what: Happening::Enter { area, who: Who::Humans },
             }));
             let his_uses = open_to(&uses, *place, sight);
+            let friends = friends(sight, &his_uses);
             let (gazes, looked) = gaze::goes_on(&before.gazes, player, &looked_for, sight, run.mission());
             happened.extend(looked);
             let looks_at = player.looks_at(spots(&his_uses, &friends), sight, run.mission());
@@ -240,6 +242,11 @@ impl Watch {
                         Happening::Use { spot: one.spot.clone(), hold: one.hold }
                     }
                     UseDoes::Mends(target) => Happening::Mended(target.clone()),
+                    UseDoes::Pulls(levers) => {
+                        let Spot::Point(point) = one.spot else { unreachable!("a lever is at a point") };
+                        let standing = sight.players.len();
+                        Happening::Pulled { levers: levers.clone(), at: point.clone(), by: *place, standing }
+                    }
                     UseDoes::TakesUp(_) => {
                         seen.handled.push(Handled { by: *place, handling: Handling::TakeUp });
                         continue;
@@ -420,9 +427,9 @@ impl Before {
 /// For each living player what he could do with the key now, if he looks at something of the kind.
 pub fn offered<'a>(sight: &Sight, run: &'a Run, world: &dyn World) -> BTreeMap<usize, Offer<'a>> {
     let uses = run.uses(sight.at, world);
-    let friends = friends(sight, &uses);
     let before = |place: usize, player: &Player| {
         let his_uses = open_to(&uses, place, sight);
+        let friends = friends(sight, &his_uses);
         let spot = player.looks_at(spots(&his_uses, &friends), sight, run.mission())?;
         if let Some(&one) = his_uses.iter().find(|one| one.spot == spot) {
             return Some(Offer::Use(one));
@@ -436,8 +443,18 @@ pub fn offered<'a>(sight: &Sight, run: &'a Run, world: &dyn World) -> BTreeMap<u
 
 /// Those of these uses that the player at this place could do now.
 fn open_to<'a>(uses: &[Use<'a>], place: usize, sight: &Sight) -> Vec<Use<'a>> {
-    let his = uses.iter().filter(|one| one.is_open_to(place, &sight.things));
+    let his = uses.iter().filter(|one| one.is_open_to(place, &sight.things) && !is_held_off(one, place, sight));
     his.copied().collect()
+}
+
+/// In a fight near him no talk is offered at a friend who takes a player's word, so that the key is for the word.
+fn is_held_off(one: &Use, place: usize, sight: &Sight) -> bool {
+    let Spot::Character(name) = one.spot else {
+        return false;
+    };
+    let takes_a_word = sight.friends.get(name).is_some_and(|friend| friend.offers.is_some());
+    let is_in_a_fight = sight.threatened.contains(&place) || sight.threatened_men.contains(name);
+    one.opens_talk && takes_a_word && is_in_a_fight
 }
 
 /// The friends at whom the key is a player's word: no rule waits for a use at them.

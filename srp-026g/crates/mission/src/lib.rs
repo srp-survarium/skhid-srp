@@ -4,6 +4,7 @@
 //!
 //! A thing is named by its [`Name`], and whatever names it finds it in the table of its kind.
 
+pub mod ambush;
 pub mod bodies;
 pub mod cast;
 pub mod condition;
@@ -69,8 +70,8 @@ pub struct Mission {
     pub traps: BTreeMap<Name, things::Trap>,
     pub targets: BTreeMap<Name, things::Target>,
     pub carried: BTreeMap<Name, things::Carried>,
-    /// The stashes, documents and keys.
     pub finds: BTreeMap<Name, things::Find>,
+    pub levers: BTreeMap<Name, things::Levers>,
     pub doors: BTreeMap<Name, things::Door>,
     pub objectives: BTreeMap<Name, story::Objective>,
     pub stages: BTreeMap<Name, story::Stage>,
@@ -82,6 +83,7 @@ pub struct Mission {
     pub cutscenes: BTreeMap<Name, cutscene::Cutscene>,
     pub remarks: BTreeMap<Name, remark::Remark>,
     pub encounters: BTreeMap<Name, encounter::Encounter>,
+    pub ambushes: BTreeMap<Name, ambush::Ambush>,
     pub trials: BTreeMap<Name, trial::Trial>,
     /// Lines that players read, in each language by the English line, letter for letter as it stands in the other
     /// tables. One that is not here is read in English.

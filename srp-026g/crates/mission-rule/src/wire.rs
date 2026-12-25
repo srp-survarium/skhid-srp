@@ -6,6 +6,7 @@
 //! | 20 x 8 | each place: what it is (1), its life (2, little-endian), what he was told last of a motion (1), since when (4) | 0 no life yet and zero for the rest, else a sum: 1 a life, 2 held dead, 4 calm, 8 entered with this life, 16 it waits for the man who left the place last, 32 calm and he jogs; the point in the life's lowest 10 bits, the character above; 0 nothing, else the row of the motion and 1 in the lowest 7 bits, the highest one if he was told to end it |
 //! | 3 | which of the mission's traps are laid | one bit each, the first trap's the lowest of the first byte |
 //! | 1 + 8 x 4 | which of the mission's sounds play, and since when | one bit each, as the traps; the world's ms, zero for one that is silent |
+//! | 1 + 8 x 4 | which of the mission's blasts have gone off, and when each last did | as the sounds |
 //! | 16 x 9 | each of the mission's doors: how it stands (1), since when (4), until when a shutting waits (4) | 0 as it started, 1 open, 2 shut, 3 to shut and never moved, 4 to shut since it opened, 5 and 6 as 3 and 4 with the shutting given up; 80h more while locked; the world's ms of its last move, zero for 0, 3 and 5, and of 3's and 4's end of waiting |
 //! | 20 x 6 | each lane: the commands done (1), the command coming (1), its data so far (4) | the values as they came on the wire, zero for those that have not; no data without a code |
 //! | 20 x 10 | each place's player: what he is (1), since when (4), who helps him (1), since when (4) | 0 stands, 1 down, 2 getting up, 3 dying; the helper's place and 1, 0 for none; the world's ms; zero for what the state has not. Of one who gets up, the mate who pulls him, with no time |
@@ -19,7 +20,7 @@
 //! | 4 | which rows of the mission's scenery are turned from how they began (little-endian) | one bit a row, the first row's the lowest |
 //! | 4 × 5 × 2 | the points of damage of the things that bullets and grenades hurt, by shooter (little-endian) | |
 //! | 20 x 4 x 4 | each place: what each of the first four players took off the body there, by what struck it (2) and what burst near it (2) | ten-thousandths of a pool of pain, little-endian; zero for none |
-//! | 1 + 8 x 4 | which of the mission's blasts have gone off, and when each last did | as the sounds |
+//! | 20 x 1 | each place: the character of the man who is there or lay there last | 0 none, else its row and 1 |
 //! | 8 x 6 | the recorded lines of the men: each one's command bits (2, little-endian) and since when (4) | the bits of its command and 1 above the place's, the voice's, the kind's and the take's; zero for all: none |
 //!
 //! Which layout a match's worlds have is said by its options ([`Tables::layout`](crate::Tables::layout)): a
@@ -33,7 +34,7 @@ use match_place::{PLACES, Place};
 
 use crate::Places;
 use crate::blow::Blow;
-use crate::command::{BLASTS, CalmPace, Comes, DOORS, Life, PointRow, SCENERY, SOUNDS, TRAPS, Verdict};
+use crate::command::{BLASTS, CalmPace, CharacterRow, Comes, DOORS, Life, PointRow, SCENERY, SOUNDS, TRAPS, Verdict};
 use crate::doors::{DoorState, Turned};
 use crate::friendly::Friendly;
 use crate::tables::RANKED_PLAYERS;
@@ -97,6 +98,7 @@ const _: () = assert!(SCENERY_TURNED * 8 == SCENERY as usize);
 /// A row of a recorded line: the line's bits plus one, so that zeros are no line, and when it began.
 const LINE: usize = 2 + 4;
 const SPOKEN: usize = LINES as usize * LINE;
+const WORN: usize = PLACES as usize;
 const HITS: usize = HIT_THINGS * SHOOTERS * 2;
 /// A player's two sums on one body.
 const PAIN: usize = 2 + 2;
@@ -161,8 +163,8 @@ fn decode_since(bytes: &[u8]) -> Option<[Option<u32>; 8]> {
 
 impl State {
     /// The bytes of a state as this build writes it, [`Layout::NOW`].
-    pub const BYTES: usize = HEAD + PLACES as usize * (BODY + LANE) + LAID + SINCE + TURNED + SQUAD + LEFT_WITH + DEATHS + Places::BYTES + HOLDS + Thing::BYTES
-        + RESTARTS + SCENERY_TURNED + HITS + FRIENDLY + SINCE + SPOKEN;
+    pub const BYTES: usize = HEAD + PLACES as usize * (BODY + LANE) + LAID + 2 * SINCE + TURNED + SQUAD + LEFT_WITH + DEATHS + Places::BYTES + HOLDS + Thing::BYTES
+        + RESTARTS + SCENERY_TURNED + HITS + FRIENDLY + WORN + SPOKEN;
 
     pub fn encode(&self) -> [u8; Self::BYTES] {
         let mut out = [0; Self::BYTES];
@@ -170,6 +172,7 @@ impl State {
         let (bodies, rest) = rest.split_at_mut(PLACES as usize * BODY);
         let (laid, rest) = rest.split_at_mut(LAID);
         let (heard, rest) = rest.split_at_mut(SINCE);
+        let (blasted, rest) = rest.split_at_mut(SINCE);
         let (doors, rest) = rest.split_at_mut(TURNED);
         let (lanes, rest) = rest.split_at_mut(PLACES as usize * LANE);
         let (squad, rest) = rest.split_at_mut(SQUAD);
@@ -182,7 +185,7 @@ impl State {
         let (turned, rest) = rest.split_at_mut(SCENERY_TURNED);
         let (hits, rest) = rest.split_at_mut(HITS);
         let (friendly, rest) = rest.split_at_mut(FRIENDLY);
-        let (blasted, spoken) = rest.split_at_mut(SINCE);
+        let (worn, spoken) = rest.split_at_mut(WORN);
         encode_friendly(&self.friendly, friendly);
         head.copy_from_slice(&[encode_outcome(self.outcome)]);
         for (out, body) in bodies.chunks_exact_mut(BODY).zip(&self.bodies) {
@@ -192,6 +195,7 @@ impl State {
             laid[trap / 8] |= 1 << (trap % 8);
         }
         encode_since(&self.sounds, heard);
+        encode_since(&self.blasts, blasted);
         for (out, turned) in doors.chunks_exact_mut(DOOR).zip(&self.doors) {
             out.copy_from_slice(&encode_door(*turned));
         }
@@ -215,7 +219,9 @@ impl State {
         for (out, sum) in hits.chunks_exact_mut(2).zip(self.hits.as_flattened()) {
             out.copy_from_slice(&sum.to_le_bytes());
         }
-        encode_since(&self.blasts, blasted);
+        for (out, row) in worn.iter_mut().zip(self.worn) {
+            *out = row.map_or(0, |row| row.get() + 1);
+        }
         for (out, line) in spoken.chunks_exact_mut(LINE).zip(&self.lines) {
             out.copy_from_slice(&encode_line(*line));
         }
@@ -231,6 +237,7 @@ impl State {
         let (bodies, rest) = rest.split_at(PLACES as usize * BODY);
         let (laid, rest) = rest.split_at(LAID);
         let (heard, rest) = rest.split_at(SINCE);
+        let (blasted, rest) = rest.split_at(SINCE);
         let (doors, rest) = rest.split_at(TURNED);
         let (lanes, rest) = rest.split_at(PLACES as usize * LANE);
         let (squad, rest) = rest.split_at(SQUAD);
@@ -243,7 +250,7 @@ impl State {
         let (turned, rest) = rest.split_at(SCENERY_TURNED);
         let (hits, rest) = rest.split_at(HITS);
         let (friendly, rest) = rest.split_at(FRIENDLY);
-        let (blasted, spoken) = rest.split_at(SINCE);
+        let (worn, spoken) = rest.split_at(WORN);
         let mut state = State::EMPTY;
         state.outcome = decode_outcome(*head.first()?)?;
         state.squad = decode_squad(squad)?;
@@ -254,6 +261,7 @@ impl State {
             *is_laid = laid[trap / 8] >> (trap % 8) & 1 == 1;
         }
         state.sounds = decode_since(heard)?;
+        state.blasts = decode_since(blasted)?;
         for (turned, bytes) in state.doors.iter_mut().zip(doors.chunks_exact(DOOR)) {
             *turned = decode_door(bytes)?;
         }
@@ -281,7 +289,12 @@ impl State {
             *sum = u16::from_le_bytes(bytes.try_into().ok()?);
         }
         state.friendly = decode_friendly(friendly);
-        state.blasts = decode_since(blasted)?;
+        for (row, &byte) in state.worn.iter_mut().zip(worn) {
+            *row = match byte.checked_sub(1) {
+                None => None,
+                Some(row) => Some(CharacterRow::new(row)?),
+            };
+        }
         for (line, bytes) in state.lines.iter_mut().zip(spoken.chunks_exact(LINE)) {
             *line = decode_line(bytes.try_into().ok()?)?;
         }
