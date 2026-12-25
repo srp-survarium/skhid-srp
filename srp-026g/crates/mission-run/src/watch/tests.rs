@@ -529,7 +529,7 @@ fn what_became_of_a_player_before_a_restart_is_not_told_after_it() {
 fn a_hit_breaks_off_a_mending() {
     let mut play = Play::of(&Bell {
         things: "target bell at=\"tree\" title=\"The bell\" lives=2 mend=5",
-        stages: &[("ring", "on enter=bank {\n win\n }")],
+        stages: &[("ring", "\n on enter=bank {\n win\n }")],
         ..Bell::default()
     });
     play.happens(Duration::from_secs(1), Happening::Damaged(name("bell")));
@@ -577,7 +577,7 @@ fn a_thing_is_used_where_it_lies_and_not_in_somebodys_hands() {
         win
     }";
     watched.play = Play::of(&Bell {
-        things: "thing box carried at=tree title=\"A box\" carriers=baker",
+        things: "thing box carried at=\"tree\" title=\"A box\" carriers=\"baker\"",
         stages: &[("ring", ring)],
         ..Bell::default()
     });

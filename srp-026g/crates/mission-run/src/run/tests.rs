@@ -899,7 +899,7 @@ fn a_restart_goes_back_to_the_stage_as_it_began_and_the_last_one_loses_the_missi
     on enter=bank {
         add b 1
     }
-    on enter=orchard {
+    on enter=orchard if=\"a == 1 and b == 1\" {
         win
     }";
     let mut play = restartable(1, &facts(&["a", "b"]), &[("ring", ring)]);
@@ -1000,12 +1000,12 @@ fn a_thing_that_is_taken_calls_the_rules_from_top_to_bottom() {
     on taken=box who=baker {
         add third 1
     }
-    on dropped=box if=\"second == 1\" {
+    on dropped=box if=\"second == 1 and third == 0\" {
         win
     }";
     let mut play = Play::of(&Bell {
         head: &facts(&["first", "second", "third"]),
-        things: "thing box carried at=tree carriers=\"humans baker\"",
+        things: "thing box carried at=\"tree\" carriers=\"humans baker\"",
         stages: &[("ring", ring)],
         ..Bell::default()
     });
@@ -1016,12 +1016,11 @@ fn a_thing_that_is_taken_calls_the_rules_from_top_to_bottom() {
     play.happens(Duration::from_secs(2), Happening::Dropped(name("box")));
     assert_eq!(play.run.state().end, Some(End::Won));
 }
-}
 
 /// A mission with two stashes, both at the bridge.
-fn two_stashes(stages: &[(&str, &str)]) -> Play {
+fn two_stashes(head: &str, stages: &[(&str, &str)]) -> Play {
     let things = "thing box stash at=\"bridge\"\nthing sack stash at=\"bridge\"";
-    Play::of(&Bell { head: &facts(&["rung"]), things, stages, ..Bell::default() })
+    Play::of(&Bell { head, things, stages, ..Bell::default() })
 }
 
 fn search(play: &mut Play, second: u64, stash: &str) {
@@ -1035,10 +1034,10 @@ fn a_stash_is_found_once_and_the_story_hears_of_it() {
     on found=box again=0 {
         add rung 1
     }
-    on when=\"stashes() == 2 and found(sack) == 1\" {
+    on when=\"stashes() == 2 and found(sack) == 1 and rung == 1\" {
         win
     }";
-    let mut play = two_stashes(&[("ring", ring)]);
+    let mut play = two_stashes(&facts(&["rung"]), &[("ring", ring)]);
     search(&mut play, 1, "box");
     search(&mut play, 2, "box");
     assert_eq!(play.fact("rung"), 1, "searched a second time it is not found anew");
@@ -1059,7 +1058,7 @@ fn a_stash_found_in_an_earlier_stage_counts_in_a_later_one() {
     on found=box {
         win
     }";
-    let mut play = two_stashes(&[("walk", walk), ("ring", ring)]);
+    let mut play = two_stashes("", &[("walk", walk), ("ring", ring)]);
     search(&mut play, 1, "box");
     assert_eq!(play.run.state().end, None);
     play.enter(2, "bank");
@@ -1072,7 +1071,7 @@ fn a_stash_offers_itself_until_it_is_found_whatever_the_stage() {
     on enter=orchard {
         win
     }";
-    let mut play = two_stashes(&[("ring", ring)]);
+    let mut play = two_stashes("", &[("ring", ring)]);
     let offered = |play: &Play| {
         let uses = play.run.uses(Duration::ZERO, &play.world);
         uses.iter().map(|one| (one.spot.clone(), one.hold)).collect::<Vec<_>>()

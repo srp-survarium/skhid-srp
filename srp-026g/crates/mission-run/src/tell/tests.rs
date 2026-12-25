@@ -439,7 +439,7 @@ fn the_pin_of_a_thing_is_where_it_lies_or_on_whoever_carries_it() {
     }";
     let play = Play::of(&Bell {
         tasks: "objective find order=1 {\n    goal \"Find it.\"\n}",
-        things: "thing box carried at=tree title=\"A box\" carriers=baker",
+        things: "thing box carried at=\"tree\" title=\"A box\" carriers=\"baker\"",
         stages: &[("ring", ring)],
         ..Bell::default()
     });

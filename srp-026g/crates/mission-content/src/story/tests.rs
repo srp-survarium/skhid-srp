@@ -559,7 +559,7 @@ fn an_event_lasts_as_the_lists_say() {
     let rows = rows.filter(|row| row[0] == "event");
     let lasts: BTreeMap<_, _> = rows.map(|row| (row[2], row[row.len() - 1])).collect();
     let mut texts = texts();
-    texts.insert("first/things.kdl".to_owned(), "format 1\nthing box stash at=\"bridge\"\n".to_owned());
+    texts.insert("first/things.kdl".to_owned(), "format 1\nthing box stash at=\"bridge\"\nthing sack carried at=\"bridge\" carriers=\"humans\"\n".to_owned());
     let stage = texts.get_mut("first/stages/crossing.kdl").unwrap();
     let body = stage.trim_end().strip_suffix('}').expect("a stage is one block");
     *stage = format!("{body}    on found=box {{\n        win\n    }}\n}}\n");
