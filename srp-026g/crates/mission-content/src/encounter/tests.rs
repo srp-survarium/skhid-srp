@@ -4,7 +4,7 @@ use mission::condition::{Comparison, Condition, Level, Quantity, Reading};
 use mission::encounter::{Broken, Encounter, Task};
 use mission::story::{Order, Step};
 use mission::words::Alert;
-use mission::{Name, Seconds, Who};
+use mission::{Member, Name, Seconds};
 
 use crate::files::Texts;
 use crate::files::tests::{compiled, files};
@@ -28,7 +28,7 @@ encounter defence group=villagers {
             set bell_rung 1
         }
     }
-    broken while=\"killed(baker) >= 1\" for=20
+    broken while=\"counted(baker) == 0\" for=20
 }
 ";
 
@@ -53,10 +53,10 @@ fn name(word: &str) -> Name {
     Name::new(word).unwrap()
 }
 
-fn at_least(reading: Reading, number: f64) -> Condition {
+fn number(reading: Reading, is: Comparison, number: f64) -> Condition {
     Condition::Numbers {
         left: Quantity::Reading(reading),
-        is: Comparison::AtLeast,
+        is,
         right: Quantity::Number(number),
     }
 }
@@ -75,12 +75,12 @@ fn tasks_stand_in_the_order_in_which_they_are_filled() {
         is: Comparison::AtLeast,
         level: Level::Is(Alert::Fighting),
     };
-    let many = at_least(Reading::Counted(name("villagers")), 2.0);
-    let has_radio = Condition::Numbers {
-        left: Quantity::Reading(Reading::Radio(name("mill"))),
-        is: Comparison::Equal,
-        right: Quantity::Number(1.0),
-    };
+    let many = number(
+        Reading::Counted(Member::Group(name("villagers"))),
+        Comparison::AtLeast,
+        2.0,
+    );
+    let has_radio = number(Reading::Radio(name("mill")), Comparison::Equal, 1.0);
     let calls = Order::CallHelp {
         at: name("bridge"),
         seconds: Seconds(6.0),
@@ -105,7 +105,11 @@ fn tasks_stand_in_the_order_in_which_they_are_filled() {
             task("posts", None, None, Order::Man(name("mill")), vec![]),
         ],
         broken: Some(Broken {
-            holds: at_least(Reading::Killed(Who::Character(name("baker"))), 1.0),
+            holds: number(
+                Reading::Counted(Member::Character(name("baker"))),
+                Comparison::Equal,
+                0.0,
+            ),
             lasts: Seconds(20.0),
         }),
     };

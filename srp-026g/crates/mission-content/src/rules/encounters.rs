@@ -3,6 +3,7 @@
 #[cfg(test)]
 mod tests;
 
+use std::collections::BTreeSet;
 use std::fmt;
 
 use mission::Name;
@@ -14,25 +15,33 @@ use crate::files::{File, FileFault, Sources};
 use crate::forms::{OrderKind, ReadingKind};
 use crate::read::{Given, Lines};
 
-/// A plan that a group cannot make, or a call for help whose end does nothing.
+/// A plan that a group cannot make, or a call for help that does nothing or that several make at once.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum EncounterSlip {
-    /// This reading of its own group gives the truth, and a man may lie dead where none of the others has been.
-    Unknowable { reading: String, group: Name },
+    /// This reading gives the truth about men of the group's own side, and one of them may lie dead where nobody has been.
+    Unknowable {
+        reading: String,
+        group: Name,
+        /// Whom it can ask `counted` about instead.
+        counted: String,
+    },
     /// `done` beside an order that nobody finishes.
     NeverDone,
     /// A step or a wave orders it, and only a task has a `done`.
     CallWithoutTask,
+    CallOfMany,
 }
 
 pub(super) fn faults(sources: &Sources) -> Vec<FileFault> {
-    let draws = Draws(&sources.head().variants);
     let mut faults = Vec::new();
     for file in sources.own_files() {
         let mut slips = calls_without_task(file);
         if file.checked.block() == "encounters" {
-            let encounters = file.checked.lines().all("encounter");
-            slips.extend(encounters.flat_map(|encounter| of_encounter(encounter, draws)));
+            for encounter in file.checked.lines().all("encounter") {
+                slips.extend(unknowable(sources, encounter));
+                let tasks = encounter.block().all("task");
+                slips.extend(tasks.flat_map(of_calls));
+            }
         }
         let told = slips.into_iter();
         faults.extend(told.map(|(line, slip)| file.fault(line.node.line, Breach::Encounter(slip))));
@@ -40,43 +49,80 @@ pub(super) fn faults(sources: &Sources) -> Vec<FileFault> {
     faults
 }
 
-fn of_encounter<'a>(encounter: Given<'a>, draws: Draws) -> Vec<(Given<'a>, EncounterSlip)> {
+/// What the conditions of the `encounter` ask and its group cannot know.
+fn unknowable<'a>(sources: &Sources, encounter: Given<'a>) -> Vec<(Given<'a>, EncounterSlip)> {
     let group: Name = encounter.one("group");
+    let own = sides_of(sources, group.as_str());
     let block = encounter.block();
-    let mut slips = Vec::new();
-    let tasks = block.all("task").map(|task| (task, task.at_most_one("while")));
+    let tasks = block.all("task");
+    let tasks = tasks.map(|task| (task, task.at_most_one("while")));
     let broken = block.at_most_once("broken");
     let broken = broken.map(|line| (line, Some(line.one("while"))));
     let conditions: Vec<(Given, Option<Written>)> = tasks.chain(broken).collect();
+    let mut slips = Vec::new();
     for (line, condition) in conditions {
         let readings = condition.iter().flat_map(Written::readings);
-        let truths = readings.filter(|asked| is_truth_of(asked, &group, draws));
+        let truths = readings.filter(|asked| is_truth_about(sources, asked, &own));
         slips.extend(truths.map(|asked| {
-            let (reading, group) = (asked.to_string(), group.clone());
-            (line, EncounterSlip::Unknowable { reading, group })
+            let slip = EncounterSlip::Unknowable {
+                reading: asked.to_string(),
+                group: group.clone(),
+                counted: member(sources, asked).unwrap_or_else(|| group.to_string()),
+            };
+            (line, slip)
         }));
-    }
-    for task in block.all("task") {
-        let done = task.block().at_most_once("done");
-        let ends = has_order(
-            task.block(),
-            &[OrderKind::CallHelp, OrderKind::LookForMissing],
-        );
-        slips.extend(
-            done.filter(|_| !ends)
-                .map(|done| (done, EncounterSlip::NeverDone)),
-        );
     }
     slips
 }
 
-/// Whether it counts the men of the `group` as they are, and not as the group knows of them.
-fn is_truth_of(asked: &Asked, group: &Name, draws: Draws) -> bool {
-    let counts = matches!(
-        asked.kind,
-        ReadingKind::Alive | ReadingKind::Left | ReadingKind::Killed
-    );
-    counts && draws.can_be_same(&[group.as_str()], &[asked.about[0].as_str()])
+/// Whether it tells the deaths of men of these sides as they are, and not as the men know of them.
+fn is_truth_about(sources: &Sources, asked: &Asked, sides: &BTreeSet<Name>) -> bool {
+    match asked.kind {
+        ReadingKind::Alive | ReadingKind::Left | ReadingKind::Killed | ReadingKind::Health => {
+            !sides_of(sources, &asked.about[0]).is_disjoint(sides)
+        }
+        // It counts everybody who is hostile to the players, and any side but their own can become that.
+        ReadingKind::FoesIn => !sides.iter().all(|side| sources.is_players_side(side)),
+        _ => false,
+    }
+}
+
+/// The character or the group that a reading asks about, if it asks about one.
+fn member(sources: &Sources, asked: &Asked) -> Option<String> {
+    let about = asked.about.first()?;
+    let is_side = sides(sources).iter().any(|side| side.as_str() == about);
+    (asked.kind != ReadingKind::FoesIn && !is_side).then(|| about.clone())
+}
+
+/// The sides of whomever this word can stand for: a side, a group, a character or an alias of a group.
+fn sides_of(sources: &Sources, who: &str) -> BTreeSet<Name> {
+    let names = Draws(&sources.head().variants).names(who);
+    let mut own: BTreeSet<Name> = sides(sources);
+    own.retain(|side| names.contains(side.as_str()));
+    for (_, group) in sources.groups() {
+        let characters = group.block().all("character");
+        let mut people = characters.map(|line| line.one::<Name>("id"));
+        let is_named = names.contains(group.one::<Name>("id").as_str())
+            || people.any(|character| names.contains(character.as_str()));
+        if is_named {
+            own.insert(group.one("side"));
+        }
+    }
+    own
+}
+
+fn sides(sources: &Sources) -> BTreeSet<Name> {
+    let sides = sources.lines_of("cast", "side");
+    sides.map(|(_, side)| side.one("id")).collect()
+}
+
+fn of_calls(task: Given) -> Vec<(Given, EncounterSlip)> {
+    let calls = has_order(task.block(), OrderKind::CallHelp);
+    let done = task.block().at_most_once("done").filter(|_| !calls);
+    let never_done = done.map(|done| (done, EncounterSlip::NeverDone));
+    let is_of_many = calls && task.at_most_one::<i64>("count") != Some(1);
+    let of_many = is_of_many.then_some((task, EncounterSlip::CallOfMany));
+    never_done.into_iter().chain(of_many).collect()
 }
 
 fn calls_without_task(file: &File) -> Vec<(Given<'_>, EncounterSlip)> {
@@ -84,27 +130,34 @@ fn calls_without_task(file: &File) -> Vec<(Given<'_>, EncounterSlip)> {
     let orders = lines.filter(|line| line.word() == "order");
     let calls = orders.filter(|line| {
         let order = line.inner();
-        order.is_some_and(|order| has_order(order, &[OrderKind::CallHelp]))
+        order.is_some_and(|order| has_order(order, OrderKind::CallHelp))
     });
     calls
         .map(|line| (line, EncounterSlip::CallWithoutTask))
         .collect()
 }
 
-fn has_order(block: Lines, kinds: &[OrderKind]) -> bool {
+fn has_order(block: Lines, kind: OrderKind) -> bool {
     let mut orders = block.every().filter_map(|line| OrderKind::of(line.word()));
-    orders.any(|kind| kinds.contains(&kind))
+    orders.any(|own| own == kind)
 }
 
 impl fmt::Display for EncounterSlip {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            EncounterSlip::Unknowable { reading, group } => write!(
+            EncounterSlip::Unknowable {
+                reading,
+                group,
+                counted,
+            } => write!(
                 f,
-                "'{group}' cannot know {reading}, for a man of theirs may lie dead unseen: counted({group}) is how many they count on"
+                "'{group}' cannot know {reading}, for a mate may lie dead unseen: counted({counted}) is on how many they count"
             ),
             EncounterSlip::NeverDone => {
                 f.write_str("nobody ever finishes this order, so its 'done' never comes: only a call for help ends")
+            }
+            EncounterSlip::CallOfMany => {
+                f.write_str("one man calls for help while the others fight: his task has count=1")
             }
             EncounterSlip::CallWithoutTask => f.write_str(
                 "a call for help stands in a task of an encounter: its 'done' says what comes of it",

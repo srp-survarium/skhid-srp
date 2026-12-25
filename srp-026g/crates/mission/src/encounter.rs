@@ -24,7 +24,8 @@ pub struct Task {
     /// It is open while this holds; None: always.
     pub only_while: Option<Condition>,
     pub order: Order,
-    /// What happens each time a man has finished the order. Only a call for help is ever finished.
+    /// What happens once a man has finished the order, and only a call for help is ever finished. It happens once: the task
+    /// is closed for the rest of the run then.
     pub done: Vec<Step>,
 }
 

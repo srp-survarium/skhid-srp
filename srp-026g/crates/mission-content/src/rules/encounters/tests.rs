@@ -49,37 +49,60 @@ fn task(condition: &str) -> String {
     format!("    task hold prio=1 while=\"{condition}\" {{\n        hold area=bridge_end\n    }}")
 }
 
-/// `whoever` is the watch with one of the two options.
+/// `whoever` is the watch or the raiders, and all of them are the guards.
 #[test]
 fn a_group_plans_by_whom_it_counts_on_and_not_by_the_truth() {
-    let own = |reading: &str| {
+    let own = |reading: &str, counted: &str| {
         let why =
-            "for a man of theirs may lie dead unseen: counted(watch) is how many they count on";
+            format!("for a mate may lie dead unseen: counted({counted}) is on how many they count");
         vec![format!(
             "first/encounters/gate.kdl:3: 'watch' cannot know {reading}, {why}"
         )]
     };
-    for reading in [
-        "alive(watch)",
-        "left(watch)",
-        "killed(watch)",
-        "alive(whoever)",
+    for (reading, counted) in [
+        ("alive(watch)", "watch"),
+        ("left(watch)", "watch"),
+        ("killed(watch)", "watch"),
+        ("alive(whoever)", "whoever"),
+        ("alive(raiders)", "raiders"),
+        ("killed(porter)", "porter"),
+        ("health(porter)", "porter"),
+        ("alive(guards)", "watch"),
+        ("foes-in(bridge_end)", "watch"),
     ] {
-        assert_eq!(told(&task(&format!("{reading} > 4")), ""), own(reading));
+        assert_eq!(
+            told(&task(&format!("{reading} >= 1")), ""),
+            own(reading, counted)
+        );
     }
-    for reading in ["counted(watch)", "alive(raiders)", "killed(porter)"] {
+    for reading in [
+        "counted(watch)",
+        "counted(porter)",
+        "alive(hamlet)",
+        "humans-in(bridge_end)",
+    ] {
         let nothing = told(&task(&format!("{reading} >= 1")), "");
         assert_eq!(nothing, Vec::<String>::new(), "{reading}");
     }
-    let broken = "    broken while=\"alive(watch) < 4\" for=20\n    task hold prio=1 {\n        hold area=bridge_end\n    }";
-    assert_eq!(told(broken, ""), own("alive(watch)"));
+    let broken = "    broken while=\"killed(porter) >= 1\" for=20\n    task hold prio=1 {\n        hold area=bridge_end\n    }";
+    assert_eq!(told(broken, ""), own("killed(porter)", "porter"));
+}
+
+/// To the players a story tells what is so.
+#[test]
+fn a_rule_of_the_story_asks_who_is_dead() {
+    let step = "    }\n    on when=\"killed(porter) >= 1\" {\n        hint \"The porter is dead.\"";
+    assert_eq!(
+        told(&task("counted(watch) >= 1"), step),
+        Vec::<String>::new()
+    );
 }
 
 #[test]
 fn a_task_that_nobody_finishes_has_no_done() {
     let task = |order: &str| {
         format!(
-            "    task one prio=1 {{\n        {order}\n        done {{\n            hint \"Hm.\"\n        }}\n    }}"
+            "    task one prio=1 count=1 {{\n        {order}\n        done {{\n            hint \"Hm.\"\n        }}\n    }}"
         )
     };
     let calls = task("call-help at=bridge seconds=6");
@@ -91,6 +114,24 @@ fn a_task_that_nobody_finishes_has_no_done() {
         told(&holds, ""),
         [format!("first/encounters/gate.kdl:5: {why}")]
     );
+}
+
+#[test]
+fn one_man_calls_for_help() {
+    let why = "one man calls for help while the others fight: his task has count=1";
+    for (count, slip) in [
+        ("count=1", vec![]),
+        (
+            "count=2",
+            vec![format!("first/encounters/gate.kdl:3: {why}")],
+        ),
+        ("", vec![format!("first/encounters/gate.kdl:3: {why}")]),
+    ] {
+        let task = format!(
+            "    task one prio=1 {count} {{\n        call-help at=bridge seconds=6\n    }}"
+        );
+        assert_eq!(told(&task, ""), slip, "{count}");
+    }
 }
 
 #[test]

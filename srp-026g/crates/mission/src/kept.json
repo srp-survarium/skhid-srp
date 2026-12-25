@@ -1,8 +1,8 @@
 {
   "form": 30,
-  "hash": "f24402ab081c56b22c875a1a7d616d9eb68b9448d41eb02e494349cbbd11262c",
+  "hash": "b214995d4085eb7e0bc6acd16e18cf7e0ce84b5155dfe489f8f4dc8267c9080a",
   "mission": {
-    "sources": "f1a146dca39bd3308d3f3a3055b265d5cc9205410f1db85faa27018da61bcee2",
+    "sources": "e6599b9bdefb5ad99edaf4c0eaa31d92a987ef5da4bbc9f90558d57e20fcb026",
     "head": {
       "name": "first",
       "version": 1,
@@ -1658,7 +1658,9 @@
                   "Numbers": {
                     "left": {
                       "Reading": {
-                        "Counted": "villagers"
+                        "Counted": {
+                          "Group": "villagers"
+                        }
                       }
                     },
                     "is": "AtLeast",
@@ -1698,14 +1700,14 @@
             "Numbers": {
               "left": {
                 "Reading": {
-                  "Killed": {
+                  "Counted": {
                     "Character": "baker"
                   }
                 }
               },
-              "is": "AtLeast",
+              "is": "Equal",
               "right": {
-                "Number": 1.0
+                "Number": 0.0
               }
             }
           },

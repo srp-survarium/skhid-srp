@@ -270,7 +270,9 @@ impl Asks<'_> {
                 CanBe::whole(0, most)
             }
             ReadingKind::RestartsUsed => CanBe::whole(0, self.head.restarts),
-            ReadingKind::Killed if self.is_character(&asked.about[0]) => CanBe::whole(0, 1),
+            ReadingKind::Counted | ReadingKind::Killed if self.is_character(&asked.about[0]) => {
+                CanBe::whole(0, 1)
+            }
             ReadingKind::Alive | ReadingKind::Counted | ReadingKind::Left | ReadingKind::Killed
                 if self.men.most(&asked.about[0]).is_some() =>
             {

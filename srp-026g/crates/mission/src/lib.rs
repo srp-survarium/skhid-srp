@@ -45,7 +45,7 @@ pub use name::Name;
 pub use names::{Counted, NameKind};
 pub use saved::{FORM, Unloadable};
 pub use shared::Shared;
-pub use subject::{Arrival, Company, DeadEnd, Played, Speaker, Spot, Whereabouts, Who};
+pub use subject::{Arrival, Company, DeadEnd, Member, Played, Speaker, Spot, Whereabouts, Who};
 pub use text::Text;
 pub use units::{Degrees, MOST_DIGITS, Metres, Seconds, Span};
 
