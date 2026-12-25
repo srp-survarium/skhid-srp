@@ -31,14 +31,14 @@ fn written(tasks: &[Task], stashes: Option<Stashes>) -> Vec<u8> {
 fn what_is_written_is_read() {
     let stashes = Some(Stashes { found: 2, total: 3 });
     let bytes = written(&tasks(), stashes);
-    assert_eq!(bytes[..5], [0xAB, 4, 3, 2, 1]);
-    let report = Report::read(&bytes[1..]).unwrap();
+    assert_eq!(bytes[..4], [4, 3, 2, 1]);
+    let report = Report::read(&bytes).unwrap();
     assert_eq!(report.match_id, 0x0102_0304);
     assert_eq!(report.head, Some(HEAD_OF));
     assert_eq!(report.time, Some(TIME_OF));
     assert_eq!(report.tasks.iter().collect::<Vec<_>>(), tasks());
     assert_eq!(report.stashes, stashes);
-    assert_eq!(Report::read(&written(&[], None)[1..]).unwrap().tasks.len(), 0);
+    assert_eq!(Report::read(&written(&[], None)).unwrap().tasks.len(), 0);
 }
 
 #[test]
@@ -48,13 +48,13 @@ fn a_later_part_and_a_longer_part_are_passed_over() {
     // the time's part with a byte more than is known
     let longer = [1, 0, 0, 0, TIME, 7, 0, 10, 0, 0, 0, 1, 2, 99];
     assert_eq!(Report::read(&longer).unwrap().time, Some(Time { seconds: 10, restarts_used: 1, restarts_allowed: 2 }));
-    assert_eq!(Report::read(&bytes[1..]).unwrap().tasks.len(), 3);
+    assert_eq!(Report::read(&bytes).unwrap().tasks.len(), 3);
 }
 
 #[test]
 fn a_cut_message_or_a_value_of_no_kind_is_no_report() {
     let bytes = written(&tasks(), Some(Stashes { found: 1, total: 1 }));
-    let body = &bytes[1..];
+    let body = &bytes[..];
     // cut anywhere but at a part's end it is no report
     let whole = (0..body.len()).filter(|&length| Report::read(&body[..length]).is_some()).count();
     assert_eq!(whole, 4, "after the match's id and after each part but the last");
@@ -69,6 +69,6 @@ fn a_long_string_is_cut_at_a_letters_end() {
     let long = "ї".repeat(200);
     let task = Task { title: &long, ..tasks()[0] };
     let bytes = written(&[task], None);
-    let title = Report::read(&bytes[1..]).unwrap().tasks.iter().next().unwrap().title;
+    let title = Report::read(&bytes).unwrap().tasks.iter().next().unwrap().title;
     assert_eq!(title, "ї".repeat(127), "254 bytes: 255 would cut a letter in two");
 }

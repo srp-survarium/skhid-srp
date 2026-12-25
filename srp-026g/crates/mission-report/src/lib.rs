@@ -19,7 +19,7 @@ pub use read::{Report, Tasks};
 pub use write::write;
 
 /// The message's type among the lobby's (`ServerId::MissionReport`).
-pub const MESSAGE: u8 = 0xAB;
+pub const MESSAGE: u8 = 0xA8;
 /// No message has more tasks.
 pub const MOST_TASKS: usize = 32;
 /// No message is longer.
@@ -60,7 +60,8 @@ pub enum Why<'a> {
 }
 
 impl<'a> Why<'a> {
-    fn code(self) -> (u8, &'a str) {
+    /// The reason's number in the message, and its words.
+    pub fn code(self) -> (u8, &'a str) {
         match self {
             Why::Nothing => (0, ""),
             Why::TimeOut => (1, ""),

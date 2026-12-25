@@ -1,13 +1,13 @@
 //! The server's side: a report as bytes.
 
-use crate::{Head, LOST_THE_MISSION, MESSAGE, MOST_TASKS, MOST_TEXT, OPTIONAL, STASHES, Stashes, TASKS, TIME, Task, Time, HEAD};
+use crate::{Head, LOST_THE_MISSION, MOST_TASKS, MOST_TEXT, OPTIONAL, STASHES, Stashes, TASKS, TIME, Task, Time, HEAD};
 
 /// Where the bytes go.
 type Sink<'s> = dyn FnMut(&[u8]) + 's;
 
-/// The whole message, its type first, given to `out` piece by piece. Tasks past [`MOST_TASKS`] are left out.
+/// The message's body, past its type ([`crate::MESSAGE`]), given to `out` piece by piece: what [`crate::Report::read`]
+/// takes. Tasks past [`MOST_TASKS`] are left out.
 pub fn write(match_id: u32, head: &Head, time: &Time, tasks: &[Task], stashes: Option<Stashes>, out: &mut Sink) {
-    out(&[MESSAGE]);
     out(&match_id.to_le_bytes());
     part(HEAD, out, &mut |out| {
         text(head.title, out);

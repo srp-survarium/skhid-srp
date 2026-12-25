@@ -1,4 +1,4 @@
-# The mission report (lobby message 0xAB)
+# The mission report (lobby message 0xA8)
 
 A mission's facts for one player, which the results screen shows. The lobby sends it; an exe patch reads it and
 gives it to the lobby movie. The bytes have one definition, `crates/mission-report` (`write` for the server,
@@ -12,19 +12,24 @@ gives it to the lobby movie. The bytes have one definition, `crates/mission-repo
   in again) have them.
 - The message goes before `0x97`, wherever `0x97` is sent, for a mission's match only.
 
-## A game without the patch
+## The id, and a game without the patch
 
-`lobby_client::on_message_received` (0x274A00) jumps through its table with no range check: an id above 0xAA
-crashes an exe that has no handler (`lobby.md`, H1). So it is sent only to a player whose panel spoke in that
-match (`L <language>`: the panel's patch, `mission_panel.md`); the handler's patch ships in the release that
-first has missions, and a test build's exe and server are made of the same commit.
+`0xA8` is 0.26g's premium store message, which srp never makes (there is no premium account). The patch takes it
+before the dispatcher, as patch `reticle` takes `0xA9`. No new id: the lobby's transport takes ids `0x80` to `0xAA`
+only and drops the datagram of any other (`transport.md` §4.1), so a new one would not arrive. `0xA8` is of the
+reliable, ordered class, so it is at the client before the `0x97` sent after it.
+
+A game without the patch would read the body as a premium offer and open that window with wrong numbers
+(`premium.md` §2). So it is sent only to a player whose panel spoke in that match (`L <language>`: the panel's
+patch, `mission_panel.md`); the handler's patch ships in the release that first has missions, and a test build's
+exe and server are made of the same commit.
 
 ## The bytes
 
-All numbers little-endian. A string is one byte of length and that many bytes of UTF-8, in the player's language.
+The message is the lobby id `0xA8` and this body (`write` makes the body, `Report::read` takes it). All numbers
+little-endian. A string is one byte of length and that many bytes of UTF-8, in the player's language.
 
 ```text
-u8   0xAB
 u32  match id (as in 0x97)
 then parts, until the message ends; each:
     u8   tag
