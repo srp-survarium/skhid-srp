@@ -1170,3 +1170,53 @@ fn a_stash_offers_itself_until_it_is_found_whatever_the_stage() {
     search(&mut play, 1, "box");
     assert_eq!(offered(&play), [second]);
 }
+
+/// Men who lie in wait beside the bank, and a remark at the shed that warns of them.
+fn with_an_ambush(stages: &[(&str, &str)]) -> Play {
+    Play::of(&Bell {
+        stages,
+        remarks: "remark quiet baker enter=shed again=5 {\n    line \"Too quiet.\"\n}",
+        ambush: "ambush den group=villagers {\n    post at=bridge face=tree\n    kill area=bank\n    spring near=4\n    tell remark=quiet\n}",
+        ..Bell::default()
+    })
+}
+
+#[test]
+fn a_step_springs_an_ambush_and_the_story_hears_of_it_once_for_good() {
+    let first = "
+    on enter=orchard {
+        spring den
+    }
+    on sprung=den {
+        hint \"Ambush!\"
+        goto later
+    }";
+    // What has been sprung stays so: a stage that begins afterwards counts it.
+    let later = "
+    on sprung=den {
+        win
+    }";
+    let mut play = with_an_ambush(&[("first", first), ("later", later)]);
+    play.enter(1, "orchard");
+    assert_eq!(play.round.deeds, [Deed::Spring(name("den"))]);
+    play.happens(Duration::from_secs(2), Happening::Sprung(name("den")));
+    assert_eq!(play.round.deeds, [Deed::Hint(text("Ambush!"))]);
+    assert_eq!(play.run.state().end, Some(End::Won));
+}
+
+#[test]
+fn an_ambush_that_is_sprung_again_says_nothing_more() {
+    let first = "
+    on sprung=den again=1 {
+        hint \"Ambush!\"
+    }
+    on enter=shed {
+        win
+    }";
+    let mut play = with_an_ambush(&[("first", first)]);
+    let sprung = |play: &mut Play, second| {
+        play.happens(Duration::from_secs(second), Happening::Sprung(name("den")));
+        play.round.deeds.len()
+    };
+    assert_eq!([sprung(&mut play, 1), sprung(&mut play, 5)], [1, 0]);
+}

@@ -1,6 +1,6 @@
 //! The waves of a mission's story: each has a number, and its people are part of the cast of a match.
 
-use crate::story::{Deed, Step};
+use crate::story::{Deed, Rule, Step};
 use crate::talk::{Answer, Question};
 use crate::{Mission, Name};
 
@@ -47,6 +47,38 @@ impl Mission {
             }
         });
         waves
+    }
+
+    /// Every step of the mission, those inside an "if" too.
+    pub fn every_step(&self, mut each: impl FnMut(&Step)) {
+        let mut all = |steps: &[Step]| Step::walk(steps, &mut each);
+        for rule in self.rules() {
+            all(&rule.steps);
+        }
+        for talk in self.talks.values() {
+            all(&talk.greet);
+            for question in &talk.questions {
+                all(match question {
+                    Question::Topic(topic) => &topic.ask.steps,
+                    Question::Job(job) => &job.start.steps,
+                });
+            }
+            all(&talk.leave.steps);
+            all(&talk.cleanup);
+        }
+        for encounter in self.encounters.values() {
+            for task in &encounter.tasks {
+                all(&task.done);
+            }
+        }
+    }
+
+    /// The rules of the chapters, of the stages and of the side tracks.
+    pub fn rules(&self) -> impl Iterator<Item = &Rule> {
+        let chapters = self.chapters.values().map(|chapter| &chapter.rules);
+        let stages = self.stages.values().map(|stage| &stage.rules);
+        let tracks = self.tracks.values().map(|track| &track.rules);
+        chapters.chain(stages).chain(tracks).flatten()
     }
 
     fn each_step(&mut self, each: &mut dyn FnMut(&mut Step)) {

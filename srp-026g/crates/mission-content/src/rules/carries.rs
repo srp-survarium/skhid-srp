@@ -53,6 +53,14 @@ pub(super) fn faults(sources: &Sources) -> Vec<FileFault> {
             }
         }
     }
+    for (file, ambush) in sources.lines_of("encounters", "ambush") {
+        let spring = ambush.block().once("spring");
+        if let Some(thing) = spring.at_most_one::<Name>("carrier-of")
+            && !is_carried(sources, &thing)
+        {
+            faults.push(file.fault(spring.node.line, Breach::Carry(CarrySlip::NeverCarried { thing })));
+        }
+    }
     for (file, who, order) in carries(sources) {
         let thing: Name = order.one("thing");
         if is_carried(sources, &thing) && !may_carry(sources, &who, &thing) {

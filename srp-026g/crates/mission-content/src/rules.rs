@@ -1,5 +1,6 @@
 //! What the lists allow in every single line, and is a slip in the mission as a whole.
 
+mod ambushes;
 mod answers;
 mod blasts;
 mod calm;
@@ -34,6 +35,7 @@ pub use blasts::UnclearBlast;
 pub use calm::CalmSlip;
 pub use carries::CarrySlip;
 pub use cast::CastSlip;
+pub use ambushes::AmbushSlip;
 pub use clocks::AlwaysRuns;
 pub use encounters::EncounterSlip;
 pub use facts::FactMisuse;
@@ -55,7 +57,7 @@ pub use uses::UseSlip;
 use std::collections::BTreeSet;
 use std::fmt;
 
-use mission::{Language, Text};
+use mission::{Language, Mission, Text};
 
 use crate::condition::{Settled, Written};
 use crate::files::{File, FileFault, Sources};
@@ -71,6 +73,7 @@ use tongue::Tongue;
 #[derive(Clone, Debug, PartialEq)]
 pub enum Breach {
     Settled(Settled),
+    Ambush(AmbushSlip),
     Fact(FactMisuse),
     Prop(IdleLies),
     Rule(RuleSlip),
@@ -151,6 +154,11 @@ pub(crate) fn faults(sources: &Sources, game: &dyn GameData) -> Vec<FileFault> {
     faults
 }
 
+/// The breaches that show only once the mission is compiled.
+pub(crate) fn of_the_compiled(sources: &Sources, mission: &Mission) -> Vec<FileFault> {
+    ambushes::faults(sources, mission)
+}
+
 /// The lines for players that cannot be drawn.
 fn no_letters(sources: &Sources, game: &dyn GameData) -> Vec<FileFault> {
     let mut faults = Vec::new();
@@ -195,6 +203,7 @@ fn conditions(file: &File) -> impl Iterator<Item = (u32, &str, Written)> {
 impl fmt::Display for Breach {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            Breach::Ambush(slip) => slip.fmt(f),
             Breach::Settled(settled) => settled.fmt(f),
             Breach::Fact(misuse) => misuse.fmt(f),
             Breach::Prop(slip) => slip.fmt(f),

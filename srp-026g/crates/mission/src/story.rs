@@ -156,7 +156,8 @@ impl Event {
                 | Happening::Killed(_)
                 | Happening::Taken { .. }
                 | Happening::Delivered { .. }
-                | Happening::Found(_),
+                | Happening::Found(_)
+                | Happening::Sprung(_),
             ) => true,
             Event::Entered
             | Event::Timer(_)
@@ -215,6 +216,8 @@ pub enum Happening {
     Delivered { thing: Name, by: Option<Who> },
     /// A player has found this stash. The story makes it of the use that searches it; the match never says it.
     Found(Name),
+    /// The ambush is sprung, which happens once.
+    Sprung(Name),
 }
 
 /// Everything but a [`Deed`] is done by the story itself.
@@ -281,6 +284,8 @@ pub enum Deed {
         gesture: Option<Name>,
     },
     Talk(Name),
+    /// The ambush is sprung now, if its men lie in wait.
+    Spring(Name),
     /// The fight is over for good: no more waves, the enemies who are left break off, nobody can be hurt.
     EndFight,
     /// They get bodies now; None: at an entry that nobody sees.
@@ -353,6 +358,8 @@ pub enum Order {
         /// None: he comes to it by a way of his own.
         trail: Option<Trail>,
     },
+    /// Lie in wait at the posts of this ambush, silent, until it is sprung.
+    Ambush(Name),
 }
 
 /// The way to a thing in the steps of the player who was at it first.
@@ -472,6 +479,7 @@ impl Asks for Happening {
                 each(NameKind::Group, group);
             }
             Happening::Tripped(trap) => each(NameKind::Trap, trap),
+            Happening::Sprung(ambush) => each(NameKind::Ambush, ambush),
             Happening::Done(played) => played.asks(each),
             Happening::Arrived { who, at } => {
                 each(NameKind::Character, who);
@@ -579,6 +587,7 @@ impl Asks for Deed {
             }
             Deed::Release(who) => who.asks(each),
             Deed::Dismiss(group) => each(NameKind::Group, group),
+            Deed::Spring(ambush) => each(NameKind::Ambush, ambush),
             Deed::EndFight => {}
             Deed::Wave {
                 wave: _,
@@ -610,6 +619,7 @@ impl Asks for Order {
             } => each(NameKind::Point, point),
             Order::Hold(area) | Order::Attack(area) => each(NameKind::Area, area),
             Order::Man(site) => each(NameKind::Site, site),
+            Order::Ambush(ambush) => each(NameKind::Ambush, ambush),
             Order::Wreck { target, seconds: _ } => each(NameKind::Target, target),
             Order::Follow { who, listens: _ } => who.asks(each),
             Order::Walk { route, led } => {

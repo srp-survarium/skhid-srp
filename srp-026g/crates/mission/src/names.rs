@@ -18,6 +18,7 @@ use crate::{Company, Mission, Name};
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum NameKind {
     Act,
+    Ambush,
     Answer,
     Area,
     Character,
@@ -43,6 +44,7 @@ pub enum NameKind {
     Profile,
     Prop,
     Question,
+    Remark,
     RespawnGroup,
     Route,
     Scene,
@@ -76,6 +78,7 @@ impl fmt::Display for NameKind {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
             NameKind::Act => "act",
+            NameKind::Ambush => "ambush",
             NameKind::Answer => "answer",
             NameKind::Area => "area",
             NameKind::Character => "character",
@@ -100,6 +103,7 @@ impl fmt::Display for NameKind {
             NameKind::Profile => "profile",
             NameKind::Prop => "prop",
             NameKind::Question => "question",
+            NameKind::Remark => "remark",
             NameKind::RespawnGroup => "respawn-group",
             NameKind::Route => "route",
             NameKind::Scene => "scene",
@@ -228,8 +232,9 @@ impl Mission {
             chapters,
             tracks,
             talks,
-            remarks: _,
+            remarks,
             encounters,
+            ambushes,
             trials: _,
             translations: _,
         } = self;
@@ -250,6 +255,7 @@ impl Mission {
         });
         let all = [
             (NameKind::Act, keys(&motions.acts)),
+            (NameKind::Ambush, keys(ambushes)),
             (NameKind::Area, keys(&map.areas)),
             (NameKind::Chapter, keys(chapters)),
             (NameKind::Character, characters.collect()),
@@ -273,6 +279,7 @@ impl Mission {
             (NameKind::Post, posts.map(|post| &post.name).collect()),
             (NameKind::Profile, keys(&shared.profiles)),
             (NameKind::Prop, keys(&shared.props)),
+            (NameKind::Remark, keys(remarks)),
             (NameKind::RespawnGroup, keys(&map.respawn_groups)),
             (NameKind::Route, keys(&map.routes)),
             (NameKind::ShownName, keys(&shared.shown_names)),
@@ -319,6 +326,7 @@ impl Asks for Mission {
             talks,
             remarks,
             encounters,
+            ambushes,
             trials,
             translations,
         } = self;
@@ -337,6 +345,7 @@ impl Asks for Mission {
         talks.asks(each);
         remarks.asks(each);
         encounters.asks(each);
+        ambushes.asks(each);
         trials.asks(each);
         translations.asks(each);
     }

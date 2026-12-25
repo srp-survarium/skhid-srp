@@ -14,6 +14,8 @@ use super::state::Remarked;
 pub struct Said {
     pub speaker: Name,
     pub line: Text,
+    /// It warns of an ambush: it is said whatever else is on the screen.
+    pub is_tell: bool,
 }
 
 impl Playing<'_> {
@@ -66,6 +68,7 @@ impl Playing<'_> {
         self.round.remarks.push(Said {
             speaker: remark.speaker.clone(),
             line: remark.lines[line].clone(),
+            is_tell: mission.is_tell(name),
         });
     }
 }

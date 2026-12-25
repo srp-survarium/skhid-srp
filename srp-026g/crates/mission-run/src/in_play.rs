@@ -304,11 +304,14 @@ impl InPlay {
         self.teller.talks_with(self.scenes.hearers());
         let offered = offered(&scene.sight, &self.run, scene.world);
         let moment = moment(&self.run, scene, &offered);
-        // A remark waits for no room: it is dropped over a talk or another line.
+        // A remark waits for no room: it is dropped over a talk or another line. One that warns of an ambush is not.
         let is_taken = self.scenes.is_open()
             || self.teller.is_speaking(moment)
             || round.deeds.iter().any(|deed| matches!(deed, Deed::Say { .. }));
-        if let Some(said) = round.remarks.into_iter().next().filter(|_| !is_taken) {
+        for (place, said) in std::mem::take(&mut round.remarks).into_iter().enumerate() {
+            if !(said.is_tell || place == 0 && !is_taken) {
+                continue;
+            }
             round.deeds.push(Deed::Say {
                 speaker: Speaker::Character(said.speaker),
                 line: said.line,

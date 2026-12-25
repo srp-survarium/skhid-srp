@@ -111,6 +111,8 @@ pub struct Bell<'a> {
     pub humans: Option<(u8, u8)>,
     /// Of the villagers, by its name, and the lines of its block.
     pub encounter: Option<(&'a str, &'a str)>,
+    /// An ambush, whole, in an encounters' file of its own.
+    pub ambush: &'a str,
 }
 
 /// A folder of stages: its name, the lines of its `chapter.kdl`, and which of the mission's stages are in it.
@@ -161,6 +163,9 @@ impl Bell<'_> {
         if let Some((name, lines)) = self.encounter {
             let encounter = format!("encounter {name} group=villagers {{{lines}\n}}");
             write(&format!("bell/encounters/{name}.kdl"), &encounter);
+        }
+        if !self.ambush.is_empty() {
+            write("bell/encounters/ambush.kdl", self.ambush);
         }
         let sources = files::read(&texts, "bell", &Game).unwrap_or_else(|faults| refuse(&faults));
         compile(&sources, &Game).unwrap_or_else(|faults| refuse(&faults))
@@ -263,7 +268,7 @@ impl World for Meadow {
             | Happening::Dropped(_) => {
                 panic!("{happening:?} does not last")
             }
-            Happening::Found(_) => panic!("{happening:?} is the story's to know"),
+            Happening::Found(_) | Happening::Sprung(_) => panic!("{happening:?} is the story's to know"),
         }
     }
 }

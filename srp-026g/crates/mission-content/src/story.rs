@@ -207,6 +207,7 @@ pub(crate) fn event(reader: &mut Reader, line: Given) -> Option<Event> {
             by: reader.at_most_one(line, "who"),
         }),
         EventKind::Found => Event::Happening(Happening::Found(line.one("found"))),
+        EventKind::Sprung => Event::Happening(Happening::Sprung(line.one("sprung"))),
         EventKind::Leave
         | EventKind::Stay
         | EventKind::Shot
@@ -214,7 +215,6 @@ pub(crate) fn event(reader: &mut Reader, line: Given) -> Option<Event> {
         | EventKind::Look
         | EventKind::Disarmed
         | EventKind::Opened
-        | EventKind::Sprung
         | EventKind::Left
         | EventKind::Spent
         | EventKind::Thrown => {
@@ -311,6 +311,7 @@ fn step(reader: &mut Reader, line: Given) -> Option<Step> {
         },
         StepKind::Release => Step::Deed(Deed::Release(reader.one(line, "w"))),
         StepKind::Dismiss => Step::Deed(Deed::Dismiss(line.one("g"))),
+        StepKind::Spring => Step::Deed(Deed::Spring(line.one("a"))),
         StepKind::Wave => Step::Deed(wave(reader, line)?),
         // Read with the "if" before them, in [`steps`].
         StepKind::If | StepKind::Else => return None,
@@ -322,7 +323,6 @@ fn step(reader: &mut Reader, line: Given) -> Option<Step> {
         | StepKind::Blast
         | StepKind::Switch
         | StepKind::Kill
-        | StepKind::Spring
         | StepKind::Pastime
         | StepKind::PastimeFree
         | StepKind::Relation
@@ -431,6 +431,7 @@ pub(crate) fn order_among(reader: &mut Reader, line: Given, orders: Vec<Given>) 
         OrderKind::Hold => Order::Hold(order.one("area")),
         OrderKind::Attack => attack(reader, *order)?,
         OrderKind::Man => Order::Man(order.one("site")),
+        OrderKind::Ambush => Order::Ambush(order.one("a")),
         OrderKind::CallHelp => Order::CallHelp {
             at: order.one("at"),
             seconds: order.one("seconds"),
@@ -445,7 +446,7 @@ pub(crate) fn order_among(reader: &mut Reader, line: Given, orders: Vec<Given>) 
                 return None;
             }
         },
-        OrderKind::Hunt | OrderKind::Ambush | OrderKind::LookForMissing => {
+        OrderKind::Hunt | OrderKind::LookForMissing => {
             reader.not_yet(*order);
             return None;
         }
