@@ -10,6 +10,8 @@ use super::super::meadow::{self, Bell, Play, name};
 use super::super::watch::Offer;
 use super::{Around, Moment, Teller};
 
+mod tasks;
+
 pub struct Nobody;
 
 impl Around for Nobody {

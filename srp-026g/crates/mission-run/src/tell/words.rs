@@ -44,9 +44,15 @@ fn value(number: &Number, moment: Moment) -> i64 {
     match number {
         Number::People(group) => people_in(group, moment),
         Number::Now(counted) => now(counted, moment),
-        // No task of a compiled mission counts, so none lacks anything.
-        Number::Left(_) => 0,
+        Number::Left(task) => left(task, moment),
     }
+}
+
+/// How many the counted task still lacks.
+fn left(task: &Name, moment: Moment) -> i64 {
+    let count = moment.run.mission().objectives[task].count.as_ref();
+    let tally = count.unwrap_or_else(|| panic!("the task '{task}' does not count"));
+    (tally.of - moment.run.count_of(tally, moment.world)).max(0)
 }
 
 fn people_in(group: &Name, moment: Moment) -> i64 {

@@ -294,9 +294,11 @@ pub fn whole() -> Play {
     }";
     Play::of(&Bell {
         tasks: "objective find_baker order=1 {
+    short \"The baker\"
     goal \"Find the baker.\"
 }
 objective ring_it order=2 {
+    short \"The bell\"
     goal \"Ring the bell.\"
 }",
         stages: &[("walk", walk), ("ask", ask), ("ring", ring)],

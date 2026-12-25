@@ -17,6 +17,7 @@ mod line;
 mod named;
 mod report;
 pub mod talk;
+mod tasks;
 #[cfg(test)]
 mod tests;
 mod verdict;
@@ -97,6 +98,8 @@ pub struct Teller {
 struct Panel {
     language: Option<Language>,
     goal: String,
+    /// Tab's rows of the tasks.
+    rows: Vec<String>,
     prompt: String,
     /// The places of the mission's named friends.
     named: String,
@@ -142,13 +145,17 @@ impl Teller {
         // goes first: what follows may be of them.
         let friends = (named != Line::Named(Vec::new()).to_string()).then(|| named.clone());
         let row = (friend != Line::NoFriend.to_string()).then(|| friend.clone());
-        let facts = report::facts(language, moment);
+        let listed = tasks::listed(language, moment);
+        let rows = task_lines(&listed);
+        let facts = report::facts(language, moment, &listed);
         let lines = friends.into_iter().chain([goal.clone(), time_line(moment), prompt.clone()]).chain(row);
+        let lines = lines.chain(rows.clone());
         let lines = lines.chain(self.hint_line(language, moment));
         let lines = lines.chain(self.caption_line(from, language, moment));
         let panel = Panel {
             language,
             goal,
+            rows,
             prompt,
             named,
             friend,
@@ -252,7 +259,13 @@ impl Teller {
                     told.push(Told { to, line });
                 }
             }
-            panel.facts = report::facts(panel.language, moment);
+            let listed = tasks::listed(panel.language, moment);
+            let rows = task_lines(&listed);
+            // A task is never taken away, so a row that is new or has changed is all there is to tell.
+            let news = rows.iter().filter(|row| !panel.rows.contains(row));
+            told.extend(news.map(|line| Told { to, line: line.clone() }));
+            panel.rows = rows;
+            panel.facts = report::facts(panel.language, moment, &listed);
         }
         told
     }
@@ -353,6 +366,10 @@ fn goal_line(language: Option<Language>, moment: Moment) -> String {
         text: filled_in(&mission.objectives[objective].goal, language, moment),
     };
     line.to_string()
+}
+
+fn task_lines(listed: &[tasks::Listed]) -> Vec<String> {
+    listed.iter().map(|task| Line::Task(task).to_string()).collect()
 }
 
 fn pin(marker: Option<&Whereabouts>, moment: Moment) -> Pin {

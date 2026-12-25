@@ -4,8 +4,10 @@ use std::fmt;
 
 use mission::map::Position;
 use mission::words::{self, Word};
+use survarium::v026g::lobby::TaskState;
 
 use super::super::word::FriendWord;
+use super::tasks::Listed;
 
 pub(super) enum Line<'a> {
     /// The present goal: the task's number in the mission, its pin and its line.
@@ -16,6 +18,8 @@ pub(super) enum Line<'a> {
     },
     /// There is no goal now.
     NoGoal,
+    /// One task's row on Tab's page.
+    Task(&'a Listed),
     /// What stands beside the player's crosshair: what the use key does now, and for how many seconds it has to be held.
     Prompt {
         word: Prompt,
@@ -103,6 +107,16 @@ impl fmt::Display for Line<'_> {
             // No goal has a clock of its own yet.
             Line::Goal { task, pin, text } => write!(f, "G {task} - {pin}|{text}"),
             Line::NoGoal => f.write_str("G 0 - -|"),
+            Line::Task(Listed { number, facts, asks }) => {
+                let state = match facts.state {
+                    TaskState::Open => 0,
+                    TaskState::Done => 1,
+                    TaskState::Failed => 2,
+                };
+                let flags = u8::from(facts.optional) + 2 * u8::from(facts.lost_the_mission);
+                let (done, of) = facts.counted.map_or((0, 0), |(done, of)| (done, of.get()));
+                write!(f, "K {number} {state} {flags} {done} {of}|{}|{asks}", facts.title)
+            }
             Line::Prompt { word, hold } => {
                 let hold = hold.map_or("-".to_owned(), |seconds| seconds.to_string());
                 match word {
