@@ -243,7 +243,8 @@ package
       private function red(what:String, wanted:int) : void
       {
          var found:int = 0;
-         var layer:DisplayObjectContainer = this.icons.iconControl;
+         // The pins stand in the layer under the icons.
+         var layer:DisplayObjectContainer = this.icons.iconControl.getChildAt(0);
          for(var i:int = 0; i < layer.numChildren; i++)
          {
             var marker:DisplayObjectContainer = layer.getChildAt(i) as DisplayObjectContainer;
