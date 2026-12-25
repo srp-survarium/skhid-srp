@@ -460,6 +460,7 @@ mod tests {
                 from: vec![name("bridge")],
                 after: None,
                 entry_wait: mission::Seconds(20.0),
+                wait_at_most: mission::Seconds(30.0),
                 order,
                 count: 1,
                 per_player: None,

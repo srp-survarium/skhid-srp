@@ -208,6 +208,8 @@ pub enum Deed {
         after: Option<Seconds>,
         /// Seconds at those entries before any that nobody sees will do.
         entry_wait: Seconds,
+        /// Seconds from when the wave is due that it waits for bodies. Whoever has none by then does not come.
+        wait_at_most: Seconds,
         order: Option<Order>,
         /// So many come with one player.
         count: i64,
@@ -420,6 +422,7 @@ impl Asks for Deed {
                 from,
                 after: _,
                 entry_wait: _,
+                wait_at_most: _,
                 order,
                 count: _,
                 per_player: _,
