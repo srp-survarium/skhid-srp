@@ -33,6 +33,23 @@ pub fn links_off_foot(grid: &WalkGrid) -> ShutWalks {
     ShutWalks::shut_walks_of((0..grid.len() as NodeId).flat_map(of_floor).collect())
 }
 
+/// The highest step that a man goes up or down as he walks calmly, metres, and the steepest ground, degrees: above it no
+/// calm walk looks right.
+const CALM_STEP_M: f32 = 0.2;
+const CALM_SLOPE_DEG: f32 = 25.0;
+
+/// [`links_off_foot`], and every link that a man does not walk calmly: a step of more than 0.2 m, or ground steeper than 25 degrees.
+pub fn links_off_calm(grid: &WalkGrid) -> ShutWalks {
+    let is_steep = |floor| grid.ramp_slope_deg(floor).is_some_and(|slope| slope > CALM_SLOPE_DEG);
+    let floors = 0..grid.len() as NodeId;
+    let links = floors.flat_map(|from| grid.links(from).map(move |(to, _)| (from, to)));
+    let off_calm = links.filter(|&(from, to)| {
+        (grid.position(to).y - grid.position(from).y).abs() > CALM_STEP_M || is_steep(from) || is_steep(to)
+    });
+    let off_foot = links_off_foot(grid);
+    ShutWalks::shut_walks_of(off_calm.chain(off_foot.shut_walk_pairs().iter().copied()).collect())
+}
+
 /// The floors of the shortest way on foot from one floor to another, both with them: no step of it is among `off_foot`
 /// ([`links_off_foot`]). It is no longer than `longest_m` and goes over no floor that is `kept_out`, but for its end. None:
 /// there is no such way. A short way costs only the floors round it, whatever the map's size.
@@ -108,6 +125,22 @@ mod tests {
                 })
             })
         })
+    }
+
+    #[test]
+    fn a_calm_man_takes_no_step_higher_than_a_stair() {
+        for (up_m, is_calm) in [(0.0, true), (0.15, true), (0.3, false)] {
+            let floors = [floor(0.0, 0.0), floor(6.0, up_m)].concat();
+            let grid = WalkGrid::build(&floors, [0.0, 0.0, 14.0, 2.0], 0.25, Body::default());
+            let [on_foot, calm] = [links_off_foot(&grid), links_off_calm(&grid)];
+            let crosses = |shut: &ShutWalks| {
+                let mut links = (0..grid.len() as NodeId).flat_map(|from| grid.links(from).map(move |(to, _)| (from, to)));
+                links.any(|(from, to)| {
+                    grid.position(from).x < 6.0 && grid.position(to).x > 6.0 && !shut.shut_walk_is(from, to)
+                })
+            };
+            assert_eq!([crosses(&on_foot), crosses(&calm)], [true, is_calm], "a step of {up_m} m");
+        }
     }
 
     #[test]

@@ -51,7 +51,7 @@ project \"valley/day\"
 point tree x=0 y=0 z=0
 point bridge x=5 y=0 z=0
 point far_shed x=500 y=0 z=0
-point weir x=40 y=0 z=0
+point weir x=40 y=0 z=0 on-ground=#true
 leaf x=5 y=0 z=2 shut=90 open=0 width=1 height=2
 respawn-group meadow_start {
     tree

@@ -24,6 +24,7 @@
 
 mod blasts;
 mod blow;
+pub mod calm_eyes;
 mod command;
 mod doors;
 mod friendly;

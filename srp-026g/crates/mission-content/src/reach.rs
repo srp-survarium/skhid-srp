@@ -9,10 +9,15 @@
 //! What is carried has to be at somebody's hand from a floor, where it lies and where it is put, and to have something under it.
 //!
 //! A route is walked on foot from each of its stops to the next.
+//!
+//! And the ways of those who have to go unnoticed, calmly or round a trap are asked for as they would go them.
 
+mod calm;
 mod legs;
+mod quiet;
 #[cfg(test)]
 mod tests;
+mod traps;
 
 use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
@@ -30,6 +35,15 @@ use crate::read::{Given, Held};
 
 pub(crate) use legs::ends;
 
+/// How somebody goes from one place to another.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Gait {
+    /// Without a jump, a climb or a drop.
+    Foot,
+    /// As a man on his round: on foot, and over no stairs and no steep ground.
+    Calm,
+}
+
 /// The floors of a map.
 pub trait Floors {
     /// The one nearest to a place.
@@ -44,6 +58,13 @@ pub trait Floors {
     fn meets(&self, from: Position, to: Position) -> Option<Position>;
     /// How long the shortest way on foot is, in metres: without a jump, a climb or a drop. None: there is none.
     fn on_foot(&self, from: Position, to: Position) -> Option<f64>;
+    /// The places of the shortest such way, which goes near none of the places that are `shut`. None: there is none.
+    fn way(&self, from: Position, to: Position, gait: Gait, shut: &[Position]) -> Option<Vec<Position>>;
+}
+
+/// How long a way over these places is, in metres.
+fn metres_of(way: &[Position]) -> f64 {
+    way.windows(2).map(|step| step[0].distance(step[1])).sum()
 }
 
 /// Something about the map that keeps people from where they are needed.
@@ -73,6 +94,14 @@ pub(crate) enum Unreached {
     NoWayOnFoot { from: Name, to: Name },
     /// A route goes from one to the other, and the way on foot is much longer than the straight line, both in metres.
     LongWay { from: Name, to: Name, metres: f64, straight: f64 },
+    /// A leg of a calm man's route, and no way along it that he walks calmly.
+    NoCalmWay { from: Name, to: Name },
+    /// A calm man waits at both ends of a leg, and it is too short for a calm walk.
+    ShortCalmLeg { from: Name, to: Name, metres: f64, least: f64 },
+    /// A stretch of a quiet way that this post or group sees at every moment.
+    NoQuietGap { from: Name, to: Name, watcher: Name },
+    /// The story has this one walk the leg, and with the traps that he knows laid no way is left.
+    TrapShutsWay { who: String, from: Name, to: Name },
 }
 
 /// A floor that is too far from a point.
@@ -154,6 +183,8 @@ pub fn answer(sources: &Sources, floors: &dyn Floors) -> Answer {
     });
     let legs = legs::answer(sources, floors);
     let unreached = faults.chain(empty_areas(sources, floors)).chain(legs.unreached);
+    let unreached = unreached.chain(calm::faults(sources, floors));
+    let unreached = unreached.chain(quiet::faults(sources, floors)).chain(traps::faults(sources, floors));
     Answer {
         unreached: unreached.collect(),
         remarks: legs.remarks,
@@ -455,6 +486,25 @@ impl fmt::Display for Unreached {
             Unreached::LongWay { from, to, metres, straight } => write!(
                 f,
                 "on foot it is {metres:.0} m from '{from}' to '{to}', and {straight:.0} m in a straight line"
+            ),
+            Unreached::NoCalmWay { from, to } => write!(
+                f,
+                "a calm man walks from '{from}' to '{to}', and every way there takes stairs or ground steeper than 25 degrees: give \
+                 the route a stop that leads round, or move one of the two"
+            ),
+            Unreached::ShortCalmLeg { from, to, metres, least } => write!(
+                f,
+                "a calm man waits at '{from}' and at '{to}', {metres:.1} m apart, and walks calmly no less than {least} m: move the \
+                 stops apart, or take the wait out of one"
+            ),
+            Unreached::NoQuietGap { from, to, watcher } => write!(
+                f,
+                "the quiet way from '{from}' to '{to}' is seen by '{watcher}' whichever way he looks, so the guide would wait for \
+                 ever: put a stop behind cover, or turn his look away"
+            ),
+            Unreached::TrapShutsWay { who, from, to } => write!(
+                f,
+                "'{who}' walks from '{from}' to '{to}' and is told of the traps there, which leave him no way: move a trap or the stops"
             ),
             Unreached::ShutOff { point, floor } => write!(
                 f,

@@ -177,8 +177,9 @@ stage mill {
 }
 ";
     // No trap lies where another one does or where somebody comes in, whatever is drawn.
-    let new = "point well x=9 y=0 z=0\npoint pit x=12 y=0 z=0\n";
-    let points = format!("{}{new}", map::tests::POINTS);
+    let new = "point well x=9 y=0 z=0 on-ground=#true\npoint pit x=12 y=0 z=0 on-ground=#true\n";
+    let looked_at = map::tests::POINTS.replace("point room x=6 y=0 z=0", "point room x=6 y=0 z=0 on-ground=#true");
+    let points = format!("{looked_at}{new}");
     let things = things::tests::THINGS.replace("gate at=\"bridge\"", "gate at=\"well\"");
     let things = things.replace("at=\"room meeting\"", "at=\"room pit\" told=\"weaver\"");
     let props = format!(

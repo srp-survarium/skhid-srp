@@ -2,6 +2,7 @@
 //! the times he goes by. First values of the right size, chosen or read from the game's sounds; play sets them.
 
 use mission::shared::Difficulty;
+use mission_rule::calm_eyes;
 
 use super::limits::{Metres, Positive};
 use super::{Check, Deserialize, Serialize, check};
@@ -105,13 +106,13 @@ pub(crate) struct EyesTuning {
 impl Default for EyesTuning {
     fn default() -> Self {
         Self {
-            cone_deg: Positive::of(110.0),
-            ahead_m: Metres::of(70.0),
-            edge_calm_m: Metres::of(15.0),
+            cone_deg: Positive::of(calm_eyes::CONE_DEG),
+            ahead_m: Metres::of(calm_eyes::AHEAD_M),
+            edge_calm_m: Metres::of(calm_eyes::EDGE_M),
             edge_uneasy_m: Metres::of(25.0),
-            sure_near_s: Positive::of(0.25),
-            sure_far_s: Positive::of(3.25),
-            crouched: Positive::of(1.5),
+            sure_near_s: Positive::of(calm_eyes::SURE_NEAR_S),
+            sure_far_s: Positive::of(calm_eyes::SURE_FAR_S),
+            crouched: Positive::of(calm_eyes::CROUCHED),
             keeps_still: Positive::of(1.5),
             sprints: Positive::of(0.5),
             fires: Positive::of(0.3),
