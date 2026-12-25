@@ -11,6 +11,7 @@ use super::super::tell::Around;
 use super::super::watch::{Eye, Player, Sight};
 use super::Pick;
 
+mod choice;
 mod fight;
 mod vote;
 
@@ -20,11 +21,13 @@ const PLAYER: usize = 3;
 /// The baker has the body at place 7, so far from each player.
 struct Baker<'a> {
     metres: &'a BTreeMap<usize, f64>,
+    /// He has no body any more.
+    is_gone: bool,
 }
 
 impl Around for Baker<'_> {
     fn place_of(&self, _: &Name) -> Option<usize> {
-        Some(7)
+        (!self.is_gone).then_some(7)
     }
 
     fn distance(&self, player: usize, _: &Name) -> Option<f64> {
@@ -102,6 +105,7 @@ struct Show {
     dead: BTreeSet<usize>,
     /// The places that a foe threatens.
     threatened: BTreeSet<usize>,
+    is_baker_gone: bool,
 }
 
 impl Show {
@@ -133,26 +137,30 @@ impl Show {
     fn begins(mission: Arc<Drawn>, players: &[(usize, f64)], threatened: BTreeSet<usize>) -> Show {
         let metres: BTreeMap<usize, f64> = players.iter().copied().collect();
         let dead = BTreeSet::new();
-        let begun = scene(Duration::ZERO, &metres, &dead, &threatened, |scene| InPlay::begin(mission, scene));
+        let around = Baker { metres: &metres, is_gone: false };
+        let begun = scene(Duration::ZERO, &around, &dead, &threatened, |scene| InPlay::begin(mission, scene));
         let (play, _) = begun.unwrap_or_else(|why| panic!("{why}"));
         Show {
             play,
             metres,
             dead,
             threatened,
+            is_baker_gone: false,
         }
     }
 
     /// The lines that the panels get at this second, of the talk, its vote and hints, with whom each is for.
     fn round(&mut self, second: f64) -> Vec<(usize, String)> {
         let at = Duration::from_secs_f64(second);
-        let due = scene(at, &self.metres, &self.dead, &self.threatened, |scene| self.play.round(scene));
+        let around = Baker { metres: &self.metres, is_gone: self.is_baker_gone };
+        let due = scene(at, &around, &self.dead, &self.threatened, |scene| self.play.round(scene));
         of_the_talk(due)
     }
 
     fn hears(&mut self, from: usize, second: f64, line: &str) -> Vec<(usize, String)> {
         let at = Duration::from_secs_f64(second);
-        let due = scene(at, &self.metres, &self.dead, &self.threatened, |scene| {
+        let around = Baker { metres: &self.metres, is_gone: self.is_baker_gone };
+        let due = scene(at, &around, &self.dead, &self.threatened, |scene| {
             self.play.panel_says(from, line, scene)
         });
         of_the_talk(due)
@@ -176,7 +184,7 @@ fn of_the_talk(due: Due) -> Vec<(usize, String)> {
 /// A dead player is not among those whom a scene has.
 fn scene<T>(
     at: Duration,
-    metres: &BTreeMap<usize, f64>,
+    around: &Baker,
     dead: &BTreeSet<usize>,
     threatened: &BTreeSet<usize>,
     does: impl FnOnce(&Scene) -> T,
@@ -199,7 +207,8 @@ fn scene<T>(
     does(&Scene {
         sight: Sight {
             at,
-            players: metres
+            players: around
+                .metres
                 .keys()
                 .filter(|place| !dead.contains(place))
                 .map(|&place| (place, player.clone()))
@@ -219,7 +228,7 @@ fn scene<T>(
             is_clear: &|_, _| true,
         },
         world: &Meadow::default(),
-        around: &Baker { metres },
+        around,
         done: &[],
         wrecked: &[],
     })

@@ -472,7 +472,7 @@ impl<'a> Playing<'a> {
                 self.state.sequences.push(Sequence::new(steps, of, at));
             }
             // Only a sequence waits; outside one there is nothing to wait with.
-            Step::Wait(_) => {}
+            Step::Wait(_) | Step::Ask(_) => {}
         }
         None
     }

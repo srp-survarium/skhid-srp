@@ -233,8 +233,8 @@ impl InPlay {
 
     /// With whom a talk is held now, and one of the players who talk with him, by his place in the match.
     pub fn talk(&self) -> Option<(Name, usize)> {
-        let (talk, player) = self.scenes.held()?;
-        Some((self.run.shared_mission().talks[talk].with.clone(), player))
+        let (speaker, player) = self.scenes.held()?;
+        Some((speaker.clone(), player))
     }
 
     /// The panel of the player at this place in the match says a line.

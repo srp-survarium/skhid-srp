@@ -246,6 +246,7 @@ fn restored(going: &Going, one: &Move) -> (State, Duration) {
         unlocked: BTreeSet::new(),
         asked: going.asked.clone(),
         talked: going.talked.clone(),
+        answers: going.answers.clone(),
         // A round that goes back to a checkpoint ends the way ([`Playing::sent_back`]).
         restarts_used: 0,
         fight_over: going.fight_over,
@@ -306,6 +307,12 @@ impl<'a> Playing<'a> {
             // The search asks what the story can come to and not when: what sequences would do later is done at once.
             let later = self.run.finish_sequences(self.run.state().time, self.world);
             self.absorb(later);
+            if let Some(ask) = self.run.choice().cloned() {
+                let answer = self.world.chooses(&ask);
+                let chosen = self.run.choose(&ask.question, answer, self.run.state().time, self.world);
+                self.absorb(chosen);
+                continue;
+            }
             let state = self.run.state();
             let is_over = |(_, stage): &(Name, Name)| state.stage != *stage || state.end.is_some();
             if self.open.as_ref().is_some_and(is_over) {
@@ -450,6 +457,7 @@ impl<'a> Playing<'a> {
             fired,
             asked: state.asked.iter().filter(|question| remembered.question(question)).cloned().collect(),
             talked: state.talked.iter().filter(|talk| remembered.talk(talk)).cloned().collect(),
+            answers: state.answers.clone(),
             open: self.open.clone(),
             dead: self.world.gone.dead.clone(),
             unbrought: self.unbrought.clone(),

@@ -28,6 +28,8 @@
 #[cfg(test)]
 mod chapter_tests;
 #[cfg(test)]
+mod choice_tests;
+#[cfg(test)]
 mod track_tests;
 mod conditions;
 mod live;
@@ -112,6 +114,7 @@ impl Run {
             held: BTreeSet::new(),
             asked: BTreeSet::new(),
             talked: BTreeSet::new(),
+            answers: BTreeMap::new(),
             restarts_used: 0,
             fight_over: false,
             waiting: Vec::new(),

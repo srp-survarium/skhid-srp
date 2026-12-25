@@ -2,14 +2,17 @@
 //! which some wait. A sequence belongs to what the rule belongs to, as a clock does, and is cut with it. It is part of the
 //! story's state, so that a checkpoint keeps it where it stood.
 //!
+//! **A choice** is waited for until the players have answered it ([`Run::choice`], [`Run::choose`]): the steps of the
+//! answer come next.
+//!
 //! **A line** is waited for as long as it takes to read. The story knows no player's language: what runs the match says
 //! how long that is ([`Run::time_lines`]).
 
 use std::collections::VecDeque;
 use std::time::Duration;
 
-use mission::Text;
-use mission::story::{Deed, Step};
+use mission::{Name, Text};
+use mission::story::{Ask, Deed, Step};
 
 use super::live::Layer;
 use super::round::{Playing, Round};
@@ -28,6 +31,8 @@ enum Next {
     At(Duration),
     /// When this line, just said, has been read: nobody has said yet how long that takes.
     AfterLine(Text),
+    /// When the players have answered this.
+    AfterChoice(Box<Ask>),
 }
 
 impl Sequence {
@@ -42,13 +47,27 @@ impl Sequence {
     fn is_due(&self, now: Duration) -> bool {
         matches!(self.next, Next::At(at) if at <= now)
     }
+
+    fn choice(&self) -> Option<&Ask> {
+        match &self.next {
+            Next::AfterChoice(ask) => Some(ask),
+            Next::At(_) | Next::AfterLine(_) => None,
+        }
+    }
+
+    /// Takes these steps before all that it still holds.
+    fn puts_ahead(&mut self, steps: Vec<Step>) {
+        for step in steps.into_iter().rev() {
+            self.ahead.push_front(step);
+        }
+    }
 }
 
 /// How a sequence's waits are taken.
 #[derive(Clone, Copy, PartialEq)]
 pub(super) enum Pace {
     Waits,
-    /// Every step at once, for one that asks what a sequence brings about and not when.
+    /// Every step at once, for one that asks what a sequence brings about and not when. A choice is still waited for.
     AtOnce,
 }
 
@@ -57,7 +76,7 @@ impl<'a> Playing<'a> {
     pub(super) fn run_sequences(&mut self, now: Duration, pace: Pace) {
         while self.state.end.is_none() {
             let mut sequences = self.state.sequences.iter_mut();
-            let due = sequences.position(|one| pace == Pace::AtOnce || one.is_due(now));
+            let due = sequences.position(|one| one.choice().is_none() && (pace == Pace::AtOnce || one.is_due(now)));
             let Some(at) = due else {
                 return;
             };
@@ -81,11 +100,9 @@ impl<'a> Playing<'a> {
                 otherwise,
             } => {
                 let holds = self.asked().holds(&only_if);
-                let branch = if holds { then } else { otherwise };
-                for step in branch.into_iter().rev() {
-                    self.state.sequences[at].ahead.push_front(step);
-                }
+                self.state.sequences[at].puts_ahead(if holds { then } else { otherwise });
             }
+            Step::Ask(ask) => sequence.next = Next::AfterChoice(ask),
             step => {
                 if let Step::Deed(Deed::Say { line, .. }) = &step {
                     sequence.next = Next::AfterLine(line.clone());
@@ -96,9 +113,36 @@ impl<'a> Playing<'a> {
             }
         }
     }
+
+    /// The first sequence that waits for this question goes on with the steps of this answer, which is kept.
+    fn choose(&mut self, question: &Name, answer: &Name, now: Duration) {
+        let asks = |one: &&mut Sequence| one.choice().is_some_and(|ask| ask.question == *question);
+        let Some(sequence) = self.state.sequences.iter_mut().find(asks) else {
+            return;
+        };
+        let Next::AfterChoice(ask) = std::mem::replace(&mut sequence.next, Next::At(now)) else {
+            return;
+        };
+        let chosen = ask.answers.into_iter().find(|offered| offered.name == *answer);
+        sequence.puts_ahead(chosen.map_or_else(Vec::new, |offered| offered.answer.steps));
+        self.state.answers.insert(question.clone(), answer.clone());
+        self.run_sequences(now, Pace::Waits);
+    }
 }
 
 impl Run {
+    /// The choice that the story waits for the players to make: the first, if sequences wait for more than one.
+    pub fn choice(&self) -> Option<&Ask> {
+        self.state.sequences.iter().find_map(Sequence::choice)
+    }
+
+    /// The players have answered this question.
+    pub fn choose(&mut self, question: &Name, answer: &Name, now: Duration, world: &dyn World) -> Round {
+        let mut playing = self.playing(world);
+        playing.choose(question, answer, now);
+        playing.round
+    }
+
     /// The lines that sequences have just said and wait for.
     pub fn lines_to_time(&self) -> impl Iterator<Item = &Text> {
         self.state
@@ -106,7 +150,7 @@ impl Run {
             .iter()
             .filter_map(|sequence| match &sequence.next {
                 Next::AfterLine(line) => Some(line),
-                Next::At(_) => None,
+                Next::At(_) | Next::AfterChoice(_) => None,
             })
     }
 

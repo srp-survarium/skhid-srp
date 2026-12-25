@@ -6,8 +6,10 @@ pub(crate) mod tests;
 use std::collections::BTreeMap;
 
 use mission::story::{
-    Chapter, Deed, Event, Fires, Goal, Happening, Led, Objective, Order, Rule, Stage, Step, Tally, Timing, Track, Trail,
+    Ask, Chapter, Deed, Event, Fires, Goal, Happening, Led, Objective, Offered, Order, Rule, Stage, Step, Tally,
+    Timing, Track, Trail,
 };
+use mission::talk::Answer;
 use mission::{Company, Metres, Name, Seconds, Speaker, Spot, Text, Who};
 
 use crate::condition::Written;
@@ -334,6 +336,7 @@ fn step(reader: &mut Reader, line: Given) -> Option<Step> {
         StepKind::If | StepKind::Else => return None,
         StepKind::Do => Step::Sequence(steps(reader, line.block())),
         StepKind::Wait => Step::Wait(line.one("s")),
+        StepKind::Ask => Step::Ask(Box::new(ask(reader, line))),
         StepKind::Marker
         | StepKind::Unmark
         | StepKind::Reveal
@@ -360,7 +363,6 @@ fn step(reader: &mut Reader, line: Given) -> Option<Step> {
         | StepKind::Face
         | StepKind::Until
         | StepKind::Go
-        | StepKind::Ask
         | StepKind::Together
         | StepKind::OnTimeout
         | StepKind::Pressure
@@ -404,6 +406,26 @@ fn wave(reader: &mut Reader, line: Given) -> Option<Deed> {
         count: line.one("count"),
         per_player: line.at_most_one("per-player"),
     })
+}
+
+fn ask(reader: &mut Reader, line: Given) -> Ask {
+    let answers = line.block().all("answer").map(|answer| Offered {
+        name: answer.one("id"),
+        answer: Answer {
+            label: answer.one("label"),
+            steps: steps(reader, answer.block()),
+        },
+    });
+    let answers = answers.collect();
+    Ask {
+        question: line.one("id"),
+        speaker: reader.one(line, "a"),
+        text: line.one("t"),
+        is_voted: line.one("vote"),
+        near: line.at_most_one("near"),
+        no_result: line.one("no-result"),
+        answers,
+    }
 }
 
 /// Who says it, the line, and the gesture that he makes as he does.

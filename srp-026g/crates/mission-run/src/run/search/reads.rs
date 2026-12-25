@@ -37,16 +37,11 @@ pub(super) fn conditions(mission: &Drawn) -> Vec<&Condition> {
 }
 
 fn of_steps<'a>(steps: &'a [Step], conditions: &mut Vec<&'a Condition>) {
-    for step in steps {
-        if let Step::If { only_if, then, otherwise } = step {
+    Step::walk(steps, &mut |step| {
+        if let Step::If { only_if, .. } = step {
             conditions.push(only_if);
-            of_steps(then, conditions);
-            of_steps(otherwise, conditions);
         }
-        if let Step::Sequence(steps) = step {
-            of_steps(steps, conditions);
-        }
-    }
+    });
 }
 
 /// Whether taking these steps can leave the story other than it found it. A rule that only has others do something may have
@@ -70,6 +65,8 @@ pub(super) fn changes_the_story(steps: &[Step]) -> bool {
         | Step::CutRadio(_)
         | Step::Checkpoint { .. }
         | Step::Track { .. }
+        // The answer of a choice is kept.
+        | Step::Ask(_)
         | Step::Deed(Deed::Talk(_) | Deed::EndFight | Deed::Bring { .. } | Deed::Dismiss(_)) => true,
     })
 }

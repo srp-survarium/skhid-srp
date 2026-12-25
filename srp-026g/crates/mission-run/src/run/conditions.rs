@@ -27,9 +27,6 @@ pub trait World {
 
     fn relation(&self, sides: &[Name; 2]) -> Relation;
 
-    /// What was answered to the question; None while nothing was.
-    fn answer(&self, question: &Name) -> Option<Name>;
-
     /// Whether what this happening leaves is so. Asked only of one that lasts ([`mission::story::Event::lasts`]).
     fn is_so(&self, happening: &Happening) -> bool;
 }
@@ -99,7 +96,7 @@ impl Asked<'_> {
             }
             Condition::Relation { sides, is } => self.world.relation(sides) == *is,
             Condition::Drawn { variant, option } => self.mission.has(variant, option),
-            Condition::Answered { question, answer } => self.world.answer(question) == *answer,
+            Condition::Answered { question, answer } => self.state.answers.get(question) == answer.as_ref(),
             Condition::Difficulty(level) => self.mission.level() == level,
         }
     }
