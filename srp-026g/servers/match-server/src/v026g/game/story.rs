@@ -156,7 +156,7 @@ impl Game {
     /// Takes a mission's story on, from the beginning of play to its end. A mission that cannot be played ends its match
     /// without a verdict.
     pub(super) fn play_story(&mut self, now: Instant) {
-        if self.clock_start.is_none() || self.finished_at.is_some() || self.ending.is_some() {
+        if self.clock_start.is_none() || self.finished_at.is_some() || self.ending.is_some() || self.standstill.stands() {
             return;
         }
         let Some(mut story) = self.own.take_story() else {

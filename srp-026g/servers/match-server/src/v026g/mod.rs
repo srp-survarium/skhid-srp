@@ -108,6 +108,9 @@
 //!   that player's place held, so that its game, started anew, comes back
 //!   to it (the lobby sends a player with a place back to it on Play);
 //!   nobody back by then, it is over as before (deserted);
+//! - `SRP_MISSION_REJOIN_S` (default 180, 0 to 600; 0 is off): the same for a
+//!   mission, for each of its players. While none of them is there it stands
+//!   still, for this long at most in the whole match;
 //! - `SRP_PVB_WORLD_MS` (default 2000, 250 to 2000): while the server's
 //!   bots play, a world is asked for this often (a client-test play sets
 //!   it lower so its recording carries denser worlds for the drift lab).
@@ -293,6 +296,9 @@ pub(crate) struct Timing {
     /// on this long with that place held for it (`SRP_PVB_REJOIN_S`;
     /// zero: over at once, as before). `game/rejoin_window.rs`.
     pub pvb_rejoin: Duration,
+    /// So long a mission holds the place of each player who timed out, and so long it stands still at most
+    /// (`SRP_MISSION_REJOIN_S`).
+    pub mission_rejoin: Duration,
     /// While the server's bots play, a world is asked for this often (`SRP_PVB_WORLD_MS`, 250 to 2000 ms;
     /// `game/driven.rs`). A client-test play sets it lower so its recording carries denser worlds for the drift lab.
     pub pvb_world: Duration,
@@ -317,6 +323,7 @@ impl Default for Timing {
             entry_state: Duration::from_secs(4),
             pvb_stall: Duration::from_secs(DEFAULT_PVB_STALL_S),
             pvb_rejoin: Duration::from_secs(DEFAULT_PVB_REJOIN_S),
+            mission_rejoin: Duration::from_secs(DEFAULT_MISSION_REJOIN_S),
             pvb_world: Duration::from_millis(u64::from(DEFAULT_PVB_WORLD_MS)),
         }
     }
@@ -326,6 +333,8 @@ impl Default for Timing {
 pub(crate) const DEFAULT_PVB_STALL_S: u64 = 60;
 /// `SRP_PVB_REJOIN_S` when unset: 30 s, as decided on 2026-12-05.
 pub(crate) const DEFAULT_PVB_REJOIN_S: u64 = 30;
+/// `SRP_MISSION_REJOIN_S` when unset.
+pub(crate) const DEFAULT_MISSION_REJOIN_S: u64 = 180;
 /// `SRP_PVB_WORLD_MS` when unset: the bots' world every 2 s, as before the setting.
 pub(crate) const DEFAULT_PVB_WORLD_MS: u32 = 2_000;
 
@@ -557,6 +566,14 @@ impl Settings {
                             DEFAULT_PVB_REJOIN_S as u32,
                         )
                         .min(300),
+                    )),
+                    mission_rejoin: Duration::from_secs(u64::from(
+                        parse_number(
+                            "SRP_MISSION_REJOIN_S",
+                            var("SRP_MISSION_REJOIN_S").as_deref(),
+                            DEFAULT_MISSION_REJOIN_S as u32,
+                        )
+                        .min(600),
                     )),
                     // Never under 250 ms (a world is 30 to 60 KB from the client) nor over the 2 s it was.
                     pvb_world: Duration::from_millis(u64::from(

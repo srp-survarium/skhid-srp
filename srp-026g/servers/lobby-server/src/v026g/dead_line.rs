@@ -9,9 +9,13 @@
 //! for the lobby server too, and a message says so in his language. His seat is his as before: his Play takes him back to it
 //! (`play::back_to_seat`), and his room does it by itself after its usual wait, as with any member whose game was started anew
 //! (`rooms::room_late_join`). A room tries it once: if he did not get there, it leaves him in peace until he asks.
+//!
+//! The room of a mission does not wait, for the mission stands still without him, or his mates do without him: he is told at once that he
+//! goes back, and is sent as soon as his game has given the match up.
 
 use std::time::{Duration, Instant};
 
+use session::v026g::match_kind::MatchKind;
 use survarium::v026g::lobby::requests::id;
 use survarium::v026g::lobby::rooms::rules;
 use survarium::v026g::lobby::{self, ClientState};
@@ -41,6 +45,8 @@ pub(super) struct Line {
 /// What the match's word of a player means for the lobby.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Turn {
+    /// His match has just lost him.
+    IsLost,
     /// He is in the lobby.
     IsFreed,
     /// His game reached the match after all.
@@ -70,8 +76,12 @@ impl Line {
         if !is_in_match {
             return None;
         }
+        let Some(gone_since) = self.gone_since else {
+            self.gone_since = Some(now);
+            return self.was_there.then_some(Turn::IsLost);
+        };
         let limit = if self.was_there { GAME_GIVES_UP } else { ARRIVES_WITHIN };
-        if now < *self.gone_since.get_or_insert(now) + limit {
+        if now < gone_since + limit {
             return None;
         }
         let not_reached = (!self.was_there).then_some(match_id);
@@ -87,7 +97,7 @@ impl Core<'_> {
             let Some((match_id, place)) = self.player(addr).and_then(|player| self.store.matchmaking().seat_of_account(player.account_id)) else {
                 continue;
             };
-            let Some(ticket) = self.matches.get(&match_id).map(|running| running.ticket.match_id) else {
+            let Some((ticket, kind)) = self.matches.get(&match_id).map(|running| (running.ticket.match_id, running.kind)) else {
                 continue;
             };
             let Some(live) = self.host.live(ticket, now) else {
@@ -101,8 +111,16 @@ impl Core<'_> {
             let Some(player) = self.player_mut(addr) else {
                 continue;
             };
-            match player.line.hears(match_id, is_there, player.in_match == Some(match_id), now) {
+            let (account_id, language) = (player.account_id, player.language);
+            let turn = player.line.hears(match_id, is_there, player.in_match == Some(match_id), now);
+            let goes_at_once = kind == MatchKind::Mission;
+            match turn {
                 None => {}
+                Some(Turn::IsLost) => {
+                    if goes_at_once && self.room_sends_back(account_id, match_id) {
+                        self.deny(addr, id::PLAY, &text(GoesBack::InAMoment, language));
+                    }
+                }
                 Some(Turn::IsThere) => {
                     log::info!("{}: is in its match {ticket:#x} after all", player.name);
                     player.in_match = Some(match_id);
@@ -111,8 +129,11 @@ impl Core<'_> {
                     log::info!("{}: its line to match {ticket:#x} is dead; it is in the lobby, and its Play takes it back", player.name);
                     player.in_match = None;
                     player.connect = None;
-                    let (account_id, language) = (player.account_id, player.language);
-                    let goes_back = if self.room_takes_back(account_id, match_id) {
+                    let is_sent_back = self.room_sends_back(account_id, match_id);
+                    if goes_at_once && is_sent_back && self.back_to_seat(addr, now) {
+                        continue;
+                    }
+                    let goes_back = if is_sent_back {
                         GoesBack::InSeconds(rules().late_join_wait.as_secs())
                     } else {
                         let held = self.host.held_place(ticket, place);
@@ -134,6 +155,7 @@ impl Core<'_> {
 /// How a player gets back to his seat.
 #[derive(Clone, Copy, Debug)]
 enum GoesBack {
+    InAMoment,
     /// His room takes him there after so many seconds.
     InSeconds(u64),
     /// `within`: the match holds his place for so many seconds more. None: as long as it lasts.
@@ -150,6 +172,11 @@ fn text(goes_back: GoesBack, language: Option<u8>) -> String {
         _ => "The connection to the match was lost.",
     };
     let way = match (goes_back, language) {
+        (GoesBack::InAMoment, Some(1)) => "Сейчас вы вернётесь на своё место.".to_owned(),
+        (GoesBack::InAMoment, Some(2)) => "Зараз ви повернетеся на своє місце.".to_owned(),
+        (GoesBack::InAMoment, Some(3)) => "Du kommst gleich an deinen Platz zurück.".to_owned(),
+        (GoesBack::InAMoment, Some(4)) => "Zaraz wrócisz na swoje miejsce.".to_owned(),
+        (GoesBack::InAMoment, _) => "You will be back in your place in a moment.".to_owned(),
         (GoesBack::InSeconds(seconds), Some(1)) => format!("Вы вернётесь в него через {seconds} с, а по кнопке «Играть» сразу."),
         (GoesBack::InSeconds(seconds), Some(2)) => format!("Ви повернетеся до нього за {seconds} с, а кнопкою «Грати» одразу."),
         (GoesBack::InSeconds(seconds), Some(3)) => format!("In {seconds} s kommst du zurück, mit „Spielen“ sofort."),
@@ -180,7 +207,7 @@ mod tests {
         let mut is_in_match = is_in_match;
         let hears = |second| {
             let turn = line.hears(MATCH, is_there, is_in_match, begun + Duration::from_secs(second))?;
-            is_in_match = turn == Turn::IsThere;
+            is_in_match = turn != Turn::IsFreed;
             Some((second, turn))
         };
         seconds.filter_map(hears).collect()
@@ -192,7 +219,7 @@ mod tests {
         let mut line = Line::default();
         line.is_sent();
         assert_eq!(turns(&mut line, true, begun, 0..5, true), []);
-        assert_eq!(turns(&mut line, true, begun, 5..60, false), [(11, Turn::IsFreed)]);
+        assert_eq!(turns(&mut line, true, begun, 5..60, false), [(5, Turn::IsLost), (11, Turn::IsFreed)]);
         assert!(!line.has_not_reached(MATCH));
 
         line.is_sent();
@@ -226,7 +253,7 @@ mod tests {
     #[test]
     fn every_text_fits_the_message_box() {
         for language in [None, Some(0), Some(1), Some(2), Some(3), Some(4)] {
-            for goes_back in [GoesBack::InSeconds(15), GoesBack::ByPlay { within: Some(300) }, GoesBack::ByPlay { within: None }] {
+            for goes_back in [GoesBack::InAMoment, GoesBack::InSeconds(15), GoesBack::ByPlay { within: Some(300) }, GoesBack::ByPlay { within: None }] {
                 let text = text(goes_back, language);
                 assert!(text.len() <= 255, "{} bytes: {text}", text.len());
             }

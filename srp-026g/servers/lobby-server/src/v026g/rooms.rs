@@ -2551,23 +2551,26 @@ impl Core<'_> {
     }
 
     /// Whether the member is free and its room takes it back to its place in
-    /// the match by itself: not one whom it has sent there in vain
-    /// (`dead_line`), which goes when it asks.
+    /// the match by itself.
     fn room_is_to_take_back(&self, account_id: u32) -> bool {
-        let Some(player) = self.room_free(account_id).and_then(|addr| self.player(addr)) else {
-            return false;
-        };
+        self.room_free(account_id).is_some() && !self.was_sent_in_vain(account_id)
+    }
+
+    /// Whether the member was sent back to its match and did not get there
+    /// (`dead_line`): it goes when it asks.
+    fn was_sent_in_vain(&self, account_id: u32) -> bool {
         let seat = self.store.matchmaking().seat_of_account(account_id);
-        !seat.is_some_and(|(match_id, _)| player.line.has_not_reached(match_id))
+        let player = self.by_account.get(&account_id).and_then(|&addr| self.player(addr));
+        seat.zip(player).is_some_and(|((match_id, _), player)| player.line.has_not_reached(match_id))
     }
 
     /// Whether the account's room plays this match with it and takes it back
-    /// there by itself.
-    pub(super) fn room_takes_back(&self, account_id: u32, match_id: u32) -> bool {
+    /// there by itself once it is free.
+    pub(super) fn room_sends_back(&self, account_id: u32, match_id: u32) -> bool {
         self.rooms.of(account_id).is_some_and(|room| {
             matches!(room.stage, Stage::InMatch { match_id: played, .. } if played == match_id)
                 && room.in_match.contains(&account_id)
-                && self.room_is_to_take_back(account_id)
+                && !self.was_sent_in_vain(account_id)
         })
     }
 

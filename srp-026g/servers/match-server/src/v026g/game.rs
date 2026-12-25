@@ -157,6 +157,7 @@ mod panel;
 mod reentry;
 mod rejoin_window;
 mod round_lives;
+mod standstill;
 mod start;
 mod story;
 use desync_capture::{Captures, ReportLags};
@@ -1411,6 +1412,7 @@ pub(crate) struct Game {
     /// The place held for the last player of a match against bots, who
     /// timed out ([`rejoin_window`]).
     rejoin: rejoin_window::Window,
+    standstill: standstill::Standstill,
 }
 
 impl Game {
@@ -1431,6 +1433,7 @@ impl Game {
         );
         log_unread_kits(&formed, 0);
         let drives = Self::new_drives(&formed);
+        let standstill = standstill::Standstill::of_at_most(settings.timing.mission_rejoin);
         Self {
             id: formed.match_id,
             port,
@@ -1482,6 +1485,7 @@ impl Game {
             idle_removed: Vec::new(),
             given_up: vec![false; players],
             rejoin: rejoin_window::Window::default(),
+            standstill: standstill::Standstill::of_at_most(settings.timing.mission_rejoin),
             stand_ins: Vec::new(),
             recording: None,
             afk,
@@ -1685,10 +1689,10 @@ impl Game {
     }
 
     /// The match clock in ms: 0 until the first snapshot, then running from
-    /// that snapshot's time.
+    /// that snapshot's time, but for when the match stands still.
     fn clock(&self, now: Instant) -> u32 {
         match self.clock_start {
-            Some((start, at)) => at + now.saturating_duration_since(start).as_millis() as u32,
+            Some((start, at)) => at + self.standstill.shown(now).saturating_duration_since(start).as_millis() as u32,
             None => 0,
         }
     }
@@ -6248,6 +6252,7 @@ impl Game {
         if self.finished_at.is_some() {
             return;
         }
+        let away = self.away_at_the_end(now);
         // Over with a place held (the time limit came while it was): its
         // player did not come back, and it is as one everyone left.
         let end = if self.end_rejoin_window("the match ended", now) {
@@ -6257,7 +6262,8 @@ impl Game {
         };
         let end = self.called_off(end);
         let clock = self.clock(now);
-        let present = self.present();
+        let mut present = self.present();
+        away.into_iter().for_each(|index| present[index] = true);
         let result = self.build_result(end, clock, &present);
         self.record_result(&result, now);
         log::info!(
@@ -6470,8 +6476,7 @@ impl Game {
             };
             if peer.stage != Stage::Gone && peer.transport.is_gone_after(now, timeout) {
                 log::info!("Match {:#x}: player {index} timed out", self.id);
-                // The last player of a match against bots: its place may be
-                // held for it (`rejoin_window`).
+                // Its place may be held for it (`rejoin_window`).
                 self.time_out(index, now);
                 continue;
             }
@@ -6766,6 +6771,8 @@ impl Game {
 
         self.poll_start(now);
         self.check_rejoin_window(now);
+        self.check_standstill(now);
+        self.show_who_is_there(now);
         self.play_story(now);
         self.check_end(clock, now);
         self.check_world_lost(now);

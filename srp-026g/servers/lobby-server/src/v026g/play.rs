@@ -109,7 +109,7 @@ pub trait MatchHost: Send + Sync {
 }
 
 /// A place that a match holds for its player, who timed out (the match
-/// server's `SRP_PVB_REJOIN_S`).
+/// server's `SRP_PVB_REJOIN_S` and `SRP_MISSION_REJOIN_S`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct HeldPlace {
     pub since: Instant,

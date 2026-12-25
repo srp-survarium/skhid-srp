@@ -251,7 +251,7 @@ impl MatchHost for RegistryHost {
     }
 
     fn held_place(&self, match_id: u32, place: usize) -> Option<HeldPlace> {
-        let hold = self.0.rejoin_hold(match_id).filter(|hold| usize::from(hold.place) == place)?;
+        let hold = self.0.rejoin_hold(match_id, place)?;
         Some(HeldPlace { since: hold.since, until: hold.until })
     }
 }

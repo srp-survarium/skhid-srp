@@ -85,12 +85,12 @@ struct Stray {
 /// place (the owner's of 2026-10-19), and the result counts its latest
 /// place only.
 ///
-/// The place a match against bots holds for its player who timed out
-/// (`game/rejoin_window.rs`) is told to the registry here too, when it
-/// changed: the lobby's log says so when it sends that player back.
+/// The places a match against bots holds for its players who timed out
+/// (`game/rejoin_window.rs`) are told to the registry here too, when they
+/// changed: the lobby sends those players back.
 fn release_quits(game: &mut Game, registry: &MatchRegistry, store: &SessionStore) {
-    if let Some(hold) = game.take_rejoin_hold_change() {
-        registry.set_rejoin_hold(game.id, hold);
+    if let Some(holds) = game.take_rejoin_holds_change() {
+        registry.set_rejoin_holds(game.id, holds);
     }
     for (session_id, account_id) in game.take_quits() {
         registry.release(session_id);
