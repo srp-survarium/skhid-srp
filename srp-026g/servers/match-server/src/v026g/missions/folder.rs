@@ -326,6 +326,11 @@ mod tests {
                 character.needed = None;
             }
         }
+        // Nor can a player carry a thing yet: a man of the cast takes it.
+        for carried in mission.carried.values_mut() {
+            let man = mission::Name::new("baker").expect("a name");
+            (carried.carriers, carried.deliver) = (vec![mission::Who::Character(man)], None);
+        }
         let rules = mission.stages.values_mut().flat_map(|stage| &mut stage.rules);
         for rule in rules {
             rule.steps.retain(|step| !matches!(step, Step::Encounter(_)));
