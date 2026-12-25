@@ -1,5 +1,6 @@
 use std::sync::OnceLock;
 
+use super::held::Held;
 use super::squad::{Help, Stance};
 use super::tables::{Character, Kit, Point};
 use super::*;
@@ -35,7 +36,7 @@ fn again(at: u8, point: u16, character: u8) -> Command {
 fn calm(at: u8, calm: bool) -> Command {
     Command::Calm {
         place: place(at),
-        calm,
+        calm: calm.then_some(CalmPace::Walk),
     }
 }
 
@@ -466,7 +467,7 @@ fn a_player_comes_by_the_games_own_rule() {
     let mut state = State::EMPTY;
     for _ in 0..2 {
         for at in places() {
-            assert_eq!(state.entry(at, &tables()) == Entry::Player, at.get() < 4);
+            assert_eq!(state.entry(at, &tables()) == Entry::Player(None), at.get() < 4);
         }
         send(&mut state, 0, spawn(3, 0, 0));
     }
@@ -511,10 +512,44 @@ fn a_calm_comes_as_it_was_sent_to_one_body_and_takes_two_ticks() {
         let mut state = everyone;
         assert_eq!(calm(at, true).values().count(), 2);
         assert_eq!(send(&mut state, 1, calm(at, true)), Stepped::Done(calm(at, true)));
-        assert!(places().all(|other| state.calm(other) == (other == place(at))));
+        assert!(places().all(|other| state.calm(other).is_some() == (other == place(at))));
         assert_eq!(send(&mut state, 1, calm(at, false)), Stepped::Done(calm(at, false)));
-        assert!(places().all(|other| !state.calm(other)));
+        assert!(places().all(|other| state.calm(other).is_none()));
     }
+}
+
+#[test]
+fn a_calm_man_jogs_and_walks_as_he_is_told_and_no_other_number_is_a_calm() {
+    let mut state = State::EMPTY;
+    let body = place(7);
+    let goes = |calm| Command::Calm { place: body, calm };
+    send(&mut state, 0, spawn(7, 37, 5));
+    for calm in [Some(CalmPace::Jog), Some(CalmPace::Walk), Some(CalmPace::Jog), None] {
+        assert!(!state.has(goes(calm)));
+        assert_eq!(send(&mut state, 1, goes(calm)), Stepped::Done(goes(calm)));
+        assert!(state.has(goes(calm)));
+        assert_eq!(through_the_world(&state).calm(body), calm);
+    }
+    // every calm command is two values, and nothing stands over the place of one who jogs
+    let jogs = goes(Some(CalmPace::Jog));
+    assert_eq!([None, Some(CalmPace::Walk)].map(|calm| goes(calm).values().count()), [2, 2]);
+    assert_eq!(jogs.values().count(), 2);
+    let before = state;
+    let [code, ..] = jogs.values().collect::<Vec<_>>()[..] else { panic!("no code") };
+    let sent = [code, Value::parse(0x40 | 7 | 1 << 5).unwrap()];
+    let last = sent.map(|value| state.step(everybody(), 1, body, value))[1];
+    assert_eq!(last, Stepped::Fault(Fault::NoCommand));
+    assert_eq!(state, before);
+}
+
+/// Who is told another pace goes on with the motion that he holds: he plays it wherever he stands.
+#[test]
+fn another_pace_leaves_a_man_his_motion() {
+    let mut man = Actor::new();
+    let goes = |calm| Command::Calm { place: place(7), calm: Some(calm) };
+    man.told(0, motion(7, HELD));
+    man.told(100, goes(CalmPace::Jog));
+    assert_eq!(man.0.told(place(7)), HELD);
 }
 
 /// A next life that is commanded early does not wake him who walks calmly now.
@@ -526,11 +561,11 @@ fn calm_ends_with_the_life_and_not_with_the_next_ones_command() {
     state.entered(body);
     send(&mut state, 0, calm(7, true));
     send(&mut state, 0, spawn(7, 40, 6));
-    assert!(state.calm(body));
+    assert_eq!(state.calm(body), Some(CalmPace::Walk));
     state.died(body);
-    assert!(!state.calm(body));
+    assert_eq!(state.calm(body), None);
     state.entered(body);
-    assert!(!state.calm(body));
+    assert_eq!(state.calm(body), None);
 }
 
 #[test]
@@ -540,10 +575,10 @@ fn a_dead_body_made_calm_is_calm_from_its_next_lifes_first_moment() {
     send(&mut state, 0, spawn(7, 37, 5));
     state.died(body);
     send(&mut state, 0, calm(7, true));
-    assert!(!state.calm(body));
+    assert_eq!(state.calm(body), None);
     let mut state = through_the_world(&state);
     state.entered(body);
-    assert!(state.calm(body));
+    assert_eq!(state.calm(body), Some(CalmPace::Walk));
 }
 
 #[test]
@@ -618,6 +653,12 @@ fn the_worlds_bytes_are_these() {
     state.left_with[2] = Health::of([1.0, 0.5, 0.0, 0.001, 1.0, 1.0, 1.0, 1.0]);
     state.hit_dead(place(1), Blow { by: Some(place(4)), headshot: true, ..Blow::default() });
     state.squad.got_up[1] = 7;
+    let men = Men { followed: Some(place(4)), looked_at: None };
+    let showing = Showing { shot: ShotRow::new(2).unwrap(), lasts: Lasts::of_ms(4_000).unwrap(), men };
+    state.held = Some(Held { begun: 0x0403_0201, view: View { black: false, shot: Some(showing) }, since: 0x0807_0605 });
+    send(&mut state, 0, Command::Thing(Moved { to: ThingTo::Hands { place: place(4), strikes: false }, turn: true }));
+    state.lets_go(place(4));
+    (state.restarts, state.players_from) = (3, PointRow::new(0x234).unwrap());
     let mut bytes = [0; State::BYTES];
     bytes[0] = 2;
     bytes[9..12].copy_from_slice(&[3, 0x55, 0xA9]);
@@ -626,14 +667,17 @@ fn the_worlds_bytes_are_these() {
     bytes[161..164].copy_from_slice(&[0x01, 0x02, 0x80]);
     bytes[164] = 0b1000;
     bytes[177..181].copy_from_slice(&[4, 3, 2, 1]);
-    bytes[197..199].copy_from_slice(&[10, 0]);
-    bytes[292..297].copy_from_slice(&[0, 0x0F, 0x62, 0x7F, 0]);
-    bytes[317..327].copy_from_slice(&[1, 1, 2, 3, 4, 4, 5, 6, 7, 8]);
-    bytes[497..503].copy_from_slice(&[0x01, 0, 0, 0, 0x02, 0]);
-    bytes[519..527].copy_from_slice(&[255, 128, 0, 1, 255, 255, 255, 255]);
-    bytes[672..675].copy_from_slice(&[7, 0b101, 5]);
+    bytes[197..199].copy_from_slice(&[11, 0]);
+    bytes[311..317].copy_from_slice(&[0, 0x0F, 0x62, 0x7F, 0, 0]);
+    bytes[337..347].copy_from_slice(&[1, 1, 2, 3, 4, 4, 5, 6, 7, 8]);
+    bytes[517..523].copy_from_slice(&[0x01, 0, 0, 0, 0x02, 0]);
+    bytes[539..547].copy_from_slice(&[255, 128, 0, 1, 255, 255, 255, 255]);
+    bytes[692..695].copy_from_slice(&[7, 0b101, 5]);
+    bytes[863..875].copy_from_slice(&[1, 1, 2, 3, 4, 0x06, 0x4A, 0x01, 5, 6, 7, 8]);
+    bytes[875..878].copy_from_slice(&[3 + 4 + 8, 4, 0]);
+    bytes[878..881].copy_from_slice(&[3, 0x34, 0x02]);
     assert_eq!(state.encode(), bytes);
-    assert_eq!(State::BYTES, 843);
+    assert_eq!(State::BYTES, 881);
 }
 
 /// A man of a match with the runs' motions, told these things at these times.
@@ -766,9 +810,10 @@ fn a_state_has_one_writing() {
             state.step(everybody(), 5_000, place(0), value);
         });
     }
+    send(&mut state, 0, Command::Thing(Moved { to: ThingTo::Point(PointRow::new(9).unwrap()), turn: false }));
     let help = Some(Help { by: place(6), since: 70_000 });
     state.squad.stances[5] = Stance::Down { since: 66_000, help };
-    state.squad.stances[7] = Stance::Rising { since: 80_000 };
+    state.squad.stances[7] = Stance::Rising { since: 80_000, by: Some(place(9)) };
     state.hit_dead(place(5), Blow { by: Some(place(2)), kit: 1, decimetres: Some(300), ..Blow::default() });
     let written = state.encode();
     let mut taken = 0;
@@ -789,15 +834,16 @@ fn a_state_has_one_writing() {
 #[test]
 fn a_world_with_a_whole_command_still_coming_is_refused() {
     // the last lane's command
-    let lane = 292;
+    let lane = 311;
     for (whole, part) in [
-        ([0x08, 0x40, 0x40, 0x40], [0x08, 0x40, 0x40, 0]),
-        ([0x10, 0x41, 0, 0], [0x10, 0, 0, 0]),
+        ([0x08, 0x40, 0x40, 0x40, 0], [0x08, 0x40, 0x40, 0, 0]),
+        ([0x10, 0x41, 0, 0, 0], [0x10, 0, 0, 0, 0]),
+        ([0x3F, 0x41, 0x40, 0x40, 0x40], [0x3F, 0x41, 0x40, 0x40, 0]),
     ] {
         let mut bytes = State::EMPTY.encode();
-        bytes[lane + 1..lane + 5].copy_from_slice(&part);
+        bytes[lane + 1..lane + 6].copy_from_slice(&part);
         assert!(State::decode(Layout::NOW, &bytes).is_some());
-        bytes[lane + 1..lane + 5].copy_from_slice(&whole);
+        bytes[lane + 1..lane + 6].copy_from_slice(&whole);
         assert_eq!(State::decode(Layout::NOW, &bytes), None);
     }
 }
@@ -816,7 +862,12 @@ fn any_stream_of_values_is_played_and_survives_the_world() {
         let lane = place(draw(3) as u8);
         // a code one time in four, so that some commands come whole
         let byte = if draw(4) == 0 {
-            0x08 + draw(24)
+            match draw(29) {
+                24 => 0x22,
+                25 => 0x3F,
+                n @ 26.. => 0x23 + n - 26,
+                code => 0x08 + code,
+            }
         } else {
             0x40 + draw(64)
         } as u8;

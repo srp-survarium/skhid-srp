@@ -53,11 +53,6 @@ impl ClipSlot {
     pub const fn get(self) -> u8 {
         self.0
     }
-
-    /// The table of the list that has it, and its entry there.
-    pub const fn entry(self) -> (u8, u8) {
-        (self.0 / TABLE, self.0 % TABLE)
-    }
 }
 
 /// The slots of the list that a match's motions have. The others of a list are the clips that every list has there.

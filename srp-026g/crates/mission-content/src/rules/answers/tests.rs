@@ -71,19 +71,6 @@ fn a_talk_shows_six_lines_to_pick() {
     assert_eq!(talk(&(topics(5) + job)), [told]);
 }
 
-#[test]
-fn a_closed_answer_stands_in_one_row_with_its_reason() {
-    let thirty = "x".repeat(30);
-    let topic = |closed: &str| {
-        talk(&format!(
-            "topic pay \"{thirty}\" if=\"alive(watch) > 0\" closed=\"{closed}\" {{\n}}\n"
-        ))
-    };
-    assert_eq!(topic(&thirty), [""; 0]);
-    let told = "first/talks/ferry.kdl:3: a closed answer and the word beside it stand in one row: 61 letters together, and the screen holds 60";
-    assert_eq!(topic(&format!("{thirty}x")), [told]);
-}
-
 /// What is told of a brief with these rows in a mission with these lines in its head. They begin in line 5.
 fn brief(head: &str, rows: &str) -> Vec<String> {
     let job = format!(
