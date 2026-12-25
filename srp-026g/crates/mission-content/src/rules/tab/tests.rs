@@ -64,10 +64,7 @@ fn only_finished_tasks_of_the_missions_own_stand_in_one_row() {
     // The word at the right takes room from the name: 33 letters stand in one row without it.
     let name = "a".repeat(16) + " " + &"a".repeat(16);
     near(height(&[row(&name, None, false)]), rows(1));
-    near(
-        height(&[row(&name, Some("0 / 3"), false)]),
-        alone + 57.4,
-    );
+    near(height(&[row(&name, Some("0 / 3"), false)]), alone + 57.4);
 }
 
 #[test]
@@ -164,17 +161,12 @@ fn the_page_of_a_goal_stays_on_its_ground() {
     let four = ["one", "two", "three", "four"];
     assert_eq!(told(&long, &["one", "two", "three"], ""), [""; 0]);
     assert_eq!(told(&long, &four, ""), too_high(538, 4));
-    assert_eq!(
-        told(&light("Fill it."), &four, ""),
-        [""; 0]
-    );
+    assert_eq!(told(&light("Fill it."), &four, ""), [""; 0]);
     // The highest of its texts counts. A text for a place is one of the place where the task's thing lies.
-    let paper = "thing paper document at=\"bridge\" title=\"A letter\" task=light {\npage \"Yes.\"\n}\n";
+    let paper =
+        "thing paper document at=\"bridge\" title=\"A letter\" task=light {\npage \"Yes.\"\n}\n";
     let two_texts = long.replace("\ntext", "\ntext \"Fill it.\" at=bridge\ntext");
-    assert_eq!(
-        told(&two_texts, &four, paper),
-        too_high(538, 4)
-    );
+    assert_eq!(told(&two_texts, &four, paper), too_high(538, 4));
     // The stashes have a row, too.
     let stash = "thing box stash at=\"bridge\"\n";
     assert_eq!(told(&long, &["one", "two"], stash), [""; 0]);
