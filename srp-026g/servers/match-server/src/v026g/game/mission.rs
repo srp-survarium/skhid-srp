@@ -12,6 +12,7 @@ mod quarry;
 mod seated;
 mod shown;
 mod switched;
+pub(super) mod teleports;
 mod thing;
 
 pub(super) use thing::KeptThing;
@@ -98,6 +99,7 @@ pub(super) struct People {
     at_work: BTreeMap<usize, MotionRow>,
     /// The motions of two that the story has asked for.
     meetings: Meetings,
+    teleporting: teleports::Teleporting,
     /// For a man who is to come to it in a player's steps.
     in_steps: InSteps,
     men: MenInPlaces,
@@ -335,6 +337,7 @@ impl People {
             posed: BTreeMap::new(),
             stows: Stows::default(),
             meetings: Meetings::default(),
+            teleporting: Default::default(),
             at_stops: BTreeMap::new(),
             traps: laid_at_the_start(&mission).collect(),
             traps_laid_ms: 0,
@@ -493,6 +496,7 @@ impl People {
         self.at_work.clear();
         self.stows = Stows::default();
         self.meetings.end_all();
+        self.teleporting.clear();
         let thing = thing.and_then(|kept| Some(self.thing.as_mut()?.put_back(kept)));
         self.doors.put_back(doors).into_iter().chain(thing).collect()
     }

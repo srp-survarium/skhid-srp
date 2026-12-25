@@ -143,6 +143,11 @@ impl Meetings {
         dropped.into_iter().flat_map(|meeting| meeting.men).collect()
     }
 
+    /// Ends the pair of these two; the story, which waits no longer than it said, goes on without it.
+    pub(crate) fn end(&mut self, men: [usize; 2]) {
+        self.open.retain(|meeting| meeting.men != men);
+    }
+
     /// Ends every pair under way, when the run is put back: whoever was asked has his own duty again, and the story,
     /// which is put back too, asks anew.
     pub(crate) fn end_all(&mut self) {

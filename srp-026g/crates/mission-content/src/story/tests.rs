@@ -41,6 +41,7 @@ stage crossing {
         hint \"More flour.\"
         bring villagers at=bridge
         bring baker
+        teleport baker at="bridge" black=#false
     }
     on enter=bridge_end if=\"bell_rung == 1\" again=0 {
         talk buy
@@ -203,6 +204,11 @@ fn a_stage_has_a_goal_and_rules() {
         Step::Deed(Deed::Bring {
             who: baker(),
             at: None,
+        }),
+        Step::Deed(Deed::Teleport {
+            who: baker(),
+            at: vec![name("bridge")],
+            black: false,
         }),
     ];
     let enter = vec![

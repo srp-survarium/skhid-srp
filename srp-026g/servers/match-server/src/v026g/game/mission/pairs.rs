@@ -126,6 +126,17 @@ impl Game {
         }
     }
 
+    /// The pairs that the man at `place` is in are over: their motions end and each has his own duty again.
+    pub(in crate::v026g::game) fn part_pairs_of(&mut self, people: &mut People, place: usize, now: Instant) {
+        let is_him = |man: &usize| people.men.place_of(*man) == Some(place);
+        let parted: Vec<[usize; 2]> = people.meetings.pairs().filter(|two| two.iter().any(is_him)).collect();
+        for two in parted {
+            people.meetings.end(two);
+            self.break_off(people, two, now);
+            self.has_new_duties(people, &two);
+        }
+    }
+
     /// Whatever of the motion the living of the two still play ends, and each has his gun back.
     fn break_off(&mut self, people: &mut People, two: [usize; 2], now: Instant) {
         for man in two {

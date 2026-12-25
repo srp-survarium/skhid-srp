@@ -38,8 +38,8 @@ impl Commanded {
     pub(super) fn lane_of(&self, command: Command, bodies: &[usize]) -> Option<usize> {
         let of_a_body = |place: Place| bodies.iter().position(|&body| body == usize::from(place.get()));
         let first = match command.place() {
-            // A player's hands are told of on a body's lane too.
-            Some(place) if matches!(command, Command::Job { .. }) => of_a_body(place).unwrap_or(0),
+            // A player's hands, and where he stands, are told of on a body's lane too.
+            Some(place) if matches!(command, Command::Job { .. } | Command::Teleport { .. }) => of_a_body(place).unwrap_or(0),
             Some(place) => of_a_body(place)?,
             None => 0,
         };
