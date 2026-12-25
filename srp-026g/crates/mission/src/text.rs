@@ -75,12 +75,7 @@ impl Text {
 
     /// Each of its forms as it is shown, with this in the place of a number.
     pub fn forms(&self, number: impl Fn(&Number) -> String) -> Vec<String> {
-        let shown = |form: &Form| {
-            let numbers = form.numbers.iter();
-            let filled = numbers.map(|(before, own)| format!("{before}{}", number(own)));
-            filled.collect::<String>() + &form.rest
-        };
-        self.forms.iter().map(shown).collect()
+        self.forms.iter().map(|form| form.shown(&number)).collect()
     }
 
     pub fn numbers(&self) -> impl Iterator<Item = &Number> {
@@ -104,7 +99,49 @@ impl Text {
     }
 }
 
+/// A line in another language, as its table writes it: one form, or for a line with a number the forms that the
+/// language has, in the order of [`Language::form_of`](crate::Language::form_of).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(into = "String", try_from = "String")]
+pub struct Translated {
+    written: String,
+    forms: Vec<Form>,
+}
+
+impl Translated {
+    /// How many forms the language asks for is the table's to check: the line itself does not say its language.
+    pub fn read(written: &str) -> Result<Translated, Garbled> {
+        let forms = split_at_bars(without_mark(written)).into_iter();
+        let forms = forms.map(|form| Form::read(&form));
+        Ok(Translated {
+            written: written.to_owned(),
+            forms: forms.collect::<Result<_, _>>()?,
+        })
+    }
+
+    /// Each of its forms as it is shown, with this in the place of a number.
+    pub fn forms(&self, number: impl Fn(&Number) -> String) -> Vec<String> {
+        self.forms.iter().map(|form| form.shown(&number)).collect()
+    }
+
+    /// The numbers that each of its forms says.
+    pub fn numbers(&self) -> impl Iterator<Item = impl Iterator<Item = &Number>> {
+        let numbers = |form| Form::numbers(form);
+        self.forms.iter().map(numbers)
+    }
+}
+
 impl Form {
+    fn shown(&self, number: &impl Fn(&Number) -> String) -> String {
+        let numbers = self.numbers.iter();
+        let filled = numbers.map(|(before, own)| format!("{before}{}", number(own)));
+        filled.collect::<String>() + &self.rest
+    }
+
+    fn numbers(&self) -> impl Iterator<Item = &Number> {
+        self.numbers.iter().map(|(_, number)| number)
+    }
+
     fn read(written: &str) -> Result<Form, Garbled> {
         let mut numbers = Vec::new();
         let mut rest = written;
@@ -182,15 +219,40 @@ impl TryFrom<String> for Text {
     }
 }
 
+impl From<Translated> for String {
+    fn from(line: Translated) -> String {
+        line.written
+    }
+}
+
+impl TryFrom<String> for Translated {
+    type Error = Garbled;
+
+    fn try_from(written: String) -> Result<Translated, Garbled> {
+        Translated::read(&written)
+    }
+}
+
 impl Asks for Text {
     fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
         let Text { written: _, forms } = self;
-        for (_, number) in forms.iter_mut().flat_map(|form| &mut form.numbers) {
-            match number {
-                Number::People(group) => each(NameKind::Group, group),
-                Number::Now(counted) => each(NameKind::Counted, counted),
-                Number::Left(task) => each(NameKind::Objective, task),
-            }
+        asks_of(forms, each);
+    }
+}
+
+impl Asks for Translated {
+    fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
+        let Translated { written: _, forms } = self;
+        asks_of(forms, each);
+    }
+}
+
+fn asks_of(forms: &mut [Form], each: &mut dyn FnMut(NameKind, &mut Name)) {
+    for (_, number) in forms.iter_mut().flat_map(|form| &mut form.numbers) {
+        match number {
+            Number::People(group) => each(NameKind::Group, group),
+            Number::Now(counted) => each(NameKind::Counted, counted),
+            Number::Left(task) => each(NameKind::Objective, task),
         }
     }
 }

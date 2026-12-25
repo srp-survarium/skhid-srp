@@ -768,6 +768,25 @@ fn a_task_that_is_shown_ends_and_one_that_ends_was_shown() {
     // It counts, or a win ticks it.
     assert_eq!(told(" count=1 counts=\"killed(watch)\"", SHOW), [""; 0]);
     assert_eq!(told(" optional=#true at-win=done", SHOW), [""; 0]);
+    // What a task says of its own count and end has to go together.
+    let ends = format!("{SHOW}\n{DONE}");
+    let in_the_list = |told: &str| vec![format!("first/objectives.kdl:2: the task 'light'{told}")];
+    let half = ": count= and counts= stand together, the number and what is counted";
+    assert_eq!(told(" count=1", &ends), in_the_list(half));
+    assert_eq!(told(" counts=\"killed(watch)\"", &ends), in_the_list(half));
+    let of_nothing = ": per-player= adds to count=, and the task counts nothing";
+    assert_eq!(told(" per-player=1", &ends), in_the_list(of_nothing));
+    let at_win = ": at-win= is for an optional task, and a win ticks the present goal anyway";
+    assert_eq!(told(" at-win=done", &ends), in_the_list(at_win));
+    let reason = "objective done light why=\"Out.\"";
+    let unheard = "the task 'light': why= is shown of a failed task alone";
+    assert_eq!(
+        told("", &format!("{SHOW}\non enter=bridge_end {{\n{reason}\n}}")),
+        of_the_stage(7, unheard)
+    );
+    let two = "format 1\nobjective light order=1 {\n    goal \"Light it\"\n    text \"a\"\n    text \"b\"\n}\n";
+    let files = [("first/objectives.kdl", two)];
+    assert_eq!(broken_with("", &ends, &files), in_the_list(" has two texts, and Tab shows one"));
     // The goal of a stage is shown with it, and ends when this stage wins.
     assert_eq!(told("", &format!("goal light\n{SHOW}")), [""; 0]);
     assert_eq!(told("", &format!("goal light\n{DONE}")), [""; 0]);
