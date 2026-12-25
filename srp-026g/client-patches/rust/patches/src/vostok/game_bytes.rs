@@ -10,17 +10,20 @@ use crate::raw;
 const LABEL: &CStr = c"srp bytes";
 
 /// A copy of some bytes on the game's heap, freed when dropped.
+///
+/// The rule of the type: every one is made and dropped on the lobby's thread. The resources' allocator has not been
+/// shown to take calls from two threads at once, so a new user on another thread needs that shown first.
 pub struct GameBytes {
     at: NonNull<u8>,
     length: usize,
 }
 
-// SAFETY: the buffer is this value's alone, and the resources' allocator is called from the game's threads and the
-// cooks' alike.
+// SAFETY: the buffer is this value's alone; `Send` is for the lock a static holds it in, and by the type's rule every
+// call of the allocator is on the lobby's thread.
 unsafe impl Send for GameBytes {}
 
 impl GameBytes {
-    /// A copy of `bytes`; None when the heap gives no room.
+    /// A copy of `bytes`; None before the game has its allocator. A heap with no room left ends the game.
     pub fn of(bytes: &[u8]) -> Option<GameBytes> {
         let allocator = allocator()?;
         let size = u32::try_from(bytes.len().max(1)).ok()?;
