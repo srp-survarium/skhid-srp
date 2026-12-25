@@ -7319,6 +7319,33 @@ PROVEN in the code, run under Unicorn (`check_mission_sounds_026g.py`). Not hear
   200 m; a loud shot's far layer ends at 240 m.
 - **Who else hears it.** Nobody of the match server's: what its men make of a bell is the server's story.
 
+### 3.169 The camera of a mission's short scene (patch 616)
+
+PROVEN in the code, run under Unicorn (`check_mission_scene_026g.py`). Not seen in a game.
+
+- **What it is.** The match server's command `Hold(view)` holds a mission's players and says what they see: their own
+  picture, black, or a shot of a short scene; `GoOn` lets them go. The view and since when are part of the rule's state
+  (layout 9). A shot is a row of the match's tables (tag 20 of the options): the camera goes through up to eight points
+  on one smooth curve or keeps a place by a man, looks at a point or a man, and its lens goes from one angle to
+  another. The command says how long the shot lasts and which men it is about. The server is the scene's clock.
+- **The camera** is for the picture alone (`scene_camera::Camera`, pure Rust): each game works it out every frame after
+  the simulation's move and writes it where patch 176 does (`camera.apply`), view and the two terms of the projection
+  that are the lens; how near and far it sees and the jitter stay the game's. A man's place is followed with 0.3 s
+  smoothing, since late inputs set bodies elsewhere. Each game eases the black by itself, 0.7 s either way, and changes
+  the camera's place only once the black is whole; one that comes in is at once where the others are. At a cut the eye's
+  adaptation is reset.
+- **Held** is one state for this and for a restart from a checkpoint. A held player's PC builds the input of one who
+  touches nothing (the input builder's end, 0x2421B0), so what he had begun ends in every game as if he had let go: he
+  stops, lowers his sights, stands up, and a grenade with its pin out is thrown. Nobody is hurt (patch 613). A fallen
+  player's time stands still and is moved on as they go on.
+- **The player is seen as others see him.** While a scene's camera is drawn, patch 610's camera from outside is taken,
+  since in the first person the game draws his own hands and no body. A dead player sees the scene too.
+- **Sound** follows the drawn camera by itself. The room that is heard is the camera's, not the player's (the room
+  acoustics).
+- **The movies** are told `root.mission_scene(on, black)`. The HUD movie has no such function yet: until it does, a scene
+  shows the match's own panel, has no black and no bars, and its cuts are seen.
+- **A recording's viewer** keeps his own camera.
+
 ### 3.162 The clips of a calm man (patch 607)
 
 PROVEN in the code, run under Unicorn (`check_calm_clips_026g.py`). Not run in a game.
@@ -7444,3 +7471,21 @@ PROVEN in the code and in the game's own physics under Unicorn; not run in a gam
   whichever a game has, the ray goes on to the body. The battery's own tick does the same again a little later, which
   changes nothing: no solver runs in between.
 - **When.** Only in a step in which a bullet moves: on the 50 ms grid (0x321D29) and with one in the air.
+
+### 3.170 A thing that a mission has carried in both hands (patch 617)
+
+PROVEN in the game's code under Unicorn (`check_mission_thing_026g.py`); not run in a game.
+
+- **What it is.** The game's own battery, one in every mission's match: class 482 (patch 270's object and cook) stands
+  in a mission's rules list, its cook makes the one battery from the mode config's `victory_items_count`, and
+  `set_game_world_core` registers it as object 120 in every game. Its hands, its weight, its drop and its fall are the
+  game's; nothing new is drawn.
+- **The world.** After the respawn rule's bytes (the mission rule among them), 482's: one byte, whether it lies; its own
+  record (`victory_item_core::serialize`) if so; two bytes, the length of those. A carried one is in its carrier's own
+  state. `srp_validate::world::split_mission_thing` cuts it off.
+- **Who decides.** The mission's rule (patch 600) says where it is to be: nowhere, at a point, in a place's hands, or
+  where it fell from them. Each tick takes the battery one step towards that, from what the world holds: it is laid,
+  taken out of the world, put into the hands (the pending object, as a use does) or out of them (a switch to the gun),
+  and the rule hears that it was taken or has left them.
+- **What is off in a mission.** It cannot be taken by a press and has no prompt, there is no "bring it to your base",
+  no mark on its carrier, and no blow is swung with it (patch 143).

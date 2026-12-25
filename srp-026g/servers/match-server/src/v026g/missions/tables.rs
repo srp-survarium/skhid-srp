@@ -120,7 +120,8 @@ pub fn laid_at_the_start(mission: &Mission) -> impl Iterator<Item = TrapRow> {
 }
 
 /// The row of this point of the map.
-fn row_at(map: &Map, point: &Name) -> Option<PointRow> {
+/// The row of the tables that this point of the map is.
+pub(crate) fn row_at(map: &Map, point: &Name) -> Option<PointRow> {
     let row = map.points.keys().position(|name| name == point)?;
     PointRow::new(u16::try_from(row).ok()?)
 }

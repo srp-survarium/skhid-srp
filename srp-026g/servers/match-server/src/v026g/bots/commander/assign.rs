@@ -142,6 +142,7 @@ impl CommanderPass<'_> {
                     slot: assignment.slot,
                     last_ran: &bot.playing.last_ran,
                     duty: bot.features.alert.keeps(bot.playing.duty.as_ref()),
+                    hit_ms: bot.hits.fight_hit_ms,
                     errand: bot.features.alert.errand(),
                     hunters: bot.features.alert.hunters(),
                     gaps: bot.features.alert.gaps(),

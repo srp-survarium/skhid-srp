@@ -83,6 +83,7 @@ mod tests {
             around: &There { baker_lives },
             offered: &BTreeMap::new(),
             friends: &BTreeMap::from([(name("baker"), friend)]),
+            things: &BTreeMap::new(),
         };
         friend_line(to, None, moment)
     }

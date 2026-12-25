@@ -1,5 +1,5 @@
 //! What the players do, as the story hears of it: somebody comes into an area, uses a thing of the story's, falls, is
-//! helped up or dies. And a character of the story comes to a point.
+//! helped up or dies. And a character of the story comes to a point, and a thing is taken, falls or is delivered.
 //!
 //! **A use** is the game's own: it begins only as the key goes down, on what the player looks at within the key's reach. It
 //! lasts while he holds the key and looks at the same. Whoever lets go or looks away has to press the key anew. A key that
@@ -28,6 +28,7 @@ use mission::story::Happening;
 use mission::words::HumanEvent;
 use mission::{Map, Name, Seconds, Spot};
 
+use super::carried::{Things, changes};
 use super::run::{Happened, Run, Use, World};
 use super::word::{Friend, FriendWord};
 
@@ -44,6 +45,9 @@ pub struct Sight<'a> {
     pub characters: BTreeMap<Name, Position>,
     /// Those of the story's characters who go with the players.
     pub friends: BTreeMap<Name, Friend>,
+    /// The groups of which a man has just told of a player that he saw him, a name for each who told.
+    pub has_seen: Vec<Name>,
+    pub things: Things,
     /// Whether nothing of the map stands between two places.
     pub is_clear: &'a dyn Fn(Position, Position) -> bool,
 }
@@ -79,6 +83,7 @@ pub struct Watch {
     players: BTreeMap<usize, Before>,
     /// The points that each character was at.
     characters: BTreeMap<Name, BTreeSet<Name>>,
+    things: Things,
     /// The places of the players who stood then, and of those who lay, from whom what has become of them is told.
     stood: BTreeSet<usize>,
     down: BTreeSet<usize>,
@@ -148,6 +153,10 @@ impl Watch {
         seen.fates = self.fates(sight).collect();
         let told = |&(_, what): &(usize, HumanEvent)| Happened { at: sight.at, what: Happening::Human(what) };
         happened.extend(seen.fates.iter().map(told));
+        // A target is mended by one player at a time: who holds the key at it keeps it from the others.
+        let mends = |spot: &Spot| uses.iter().any(|one| one.mends.is_some() && one.spot == spot);
+        let holds = self.players.iter().filter_map(|(place, before)| Some((before.hold.as_ref()?.spot.clone(), *place)));
+        let mut mending: BTreeMap<Spot, usize> = holds.filter(|(spot, _)| mends(spot)).collect();
         let mut players = BTreeMap::new();
         for (place, player) in &sight.players {
             let before = self.players.remove(place);
@@ -159,7 +168,12 @@ impl Watch {
                 what: Happening::Enter(area),
             }));
             let looks_at = player.looks_at(spots(&uses, &friends), sight, map);
+            mending.retain(|spot, holder| holder != place || looks_at == Some(spot));
+            let looks_at = looks_at.filter(|spot| mending.get(*spot).is_none_or(|holder| holder == place));
             let (hold, used) = before.goes_on(&player.presses, looks_at, sight.at, &uses);
+            if let Some(hold) = hold.as_ref().filter(|hold| mends(&hold.spot)) {
+                mending.insert(hold.spot.clone(), *place);
+            }
             happened.extend(used);
             if let Some((friend, word)) = looks_at.and_then(|spot| word_at(spot, sight, &friends))
                 && player.presses.iter().any(|press| press.down > before.pressed)
@@ -191,6 +205,13 @@ impl Watch {
             }));
         }
         self.characters.retain(|who, _| sight.characters.contains_key(who));
+        happened.extend(sight.has_seen.iter().map(|group| Happened {
+            at: sight.at,
+            what: Happening::Seen(group.clone()),
+        }));
+        let changes = changes(&self.things, &sight.things);
+        happened.extend(changes.map(|what| Happened { at: sight.at, what }));
+        self.things = sight.things.clone();
         self.looked = sight.at;
         self.stood = players.keys().copied().collect();
         self.players = players;
@@ -346,9 +367,9 @@ fn done(
         let is_new = counted.is_none_or(|counted| takes > counted);
         (is_new && takes <= held).then(|| Happened {
             at: down.saturating_add(takes),
-            what: Happening::Use {
-                spot: spot.clone(),
-                hold: one.hold,
+            what: match one.mends {
+                Some(target) => Happening::Mended(target.clone()),
+                None => Happening::Use { spot: spot.clone(), hold: one.hold },
             },
         })
     });

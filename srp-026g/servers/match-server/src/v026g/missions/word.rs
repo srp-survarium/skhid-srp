@@ -51,7 +51,7 @@ pub struct Orders {
     last: Option<Spoken>,
 }
 
-/// A word, of which player, and when it was spoken by the match's clock.
+/// A word, of which player, and when it was spoken in the story's time.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Spoken {
     word: FriendWord,
@@ -102,7 +102,9 @@ impl Orders {
             | Order::Hold(_)
             | Order::Attack(_)
             | Order::Man(_)
-            | Order::CallHelp { .. } => return None,
+            | Order::CallHelp { .. }
+            | Order::Wreck { .. }
+            | Order::Carry { .. } => return None,
         };
         let is_settled = |last: &Spoken| now >= last.at + BETWEEN_WORDS;
         self.last
