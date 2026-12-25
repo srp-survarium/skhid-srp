@@ -1,8 +1,5 @@
 //! The short scenes of a mission with the camera.
 
-#[cfg(test)]
-mod tests;
-
 use std::collections::BTreeMap;
 
 use mission::cutscene::{Cutscene, Eye, Needs, Shot};

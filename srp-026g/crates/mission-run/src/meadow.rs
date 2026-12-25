@@ -106,6 +106,8 @@ pub struct Bell<'a> {
     pub talk: Option<(&'a str, &'a str)>,
     /// A scene in the world.
     pub scene: Option<(&'a str, &'a str)>,
+    /// A short scene with the camera.
+    pub cutscene: Option<(&'a str, &'a str)>,
     pub chapter: Option<Chapter<'a>>,
     /// The lines of `remarks.kdl`; none: the mission has no such file.
     pub remarks: &'a str,
@@ -159,6 +161,9 @@ impl Bell<'_> {
         }
         if let Some((name, lines)) = self.scene {
             write(&format!("bell/scenes/{name}.kdl"), &format!("scene {name} {{{lines}\n}}"));
+        }
+        if let Some((name, lines)) = self.cutscene {
+            write(&format!("bell/scenes/{name}.kdl"), &format!("cutscene {name} most=20 {{{lines}\n}}"));
         }
         if !self.remarks.is_empty() {
             write("bell/remarks.kdl", self.remarks);

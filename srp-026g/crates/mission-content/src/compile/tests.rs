@@ -1,6 +1,7 @@
 use mission::cast::People;
-use mission::story::{Deed, Event, Fires, Happening, Step};
-use mission::{FORM, KEPT_MISSION, Mission, Name, NameKind, Seconds, Text, TextHash, Unloadable};
+use mission::cutscene::Eye;
+use mission::story::{After, Deed, Event, Fires, Happening, Step};
+use mission::{FORM, KEPT_MISSION, Mission, Name, NameKind, Percent, Seconds, Text, TextHash, Unloadable};
 
 use crate::files::tests::{Game, files};
 use crate::files::{Texts, read};
@@ -463,4 +464,82 @@ fn a_chapter_is_compiled_with_what_its_stages_share() {
     let of_stage = |stage: &str| mission.stages[&name(stage)].chapter.clone();
     assert_eq!([of_stage("crossing"), of_stage("barn")], [None, Some(name("mill"))]);
     assert_eq!(Mission::load(&mission.save()), Ok(mission));
+}
+
+/// The small mission with a short scene of these lines, which its first stage shows.
+fn with_a_cutscene(lines: &str) -> Result<Mission, Vec<String>> {
+    let mut texts = texts();
+    let cutscene = format!("format 1\ncutscene arrival most=16 {{\n{lines}\n}}\n");
+    texts.insert("first/scenes/arrival.kdl".to_owned(), cutscene);
+    let stage = texts.get_mut("first/stages/crossing.kdl").unwrap();
+    *stage = stage.replace("set bell_rung 1", "set bell_rung 1\n        show arrival");
+    compiled(&texts)
+}
+
+#[test]
+fn a_short_scene_is_compiled_with_its_shots_and_what_stands_beside_them() {
+    let mission = with_a_cutscene(
+        "    mark at=bridge
+    needs calm-within=60 together=10 wait=20
+    actors baker
+    shot along=\"loft floor\" look-at=bridge for=5 zoom=35 {
+        say baker \"Look.\" {
+            at-share 50 {
+                set bell_rung 2
+            }
+        }
+        at 2 {
+            set bell_rung 3
+        }
+    }
+    shot close=baker for=4 through=black
+    captions-only {
+        say baker \"Look.\"
+    }",
+    )
+    .unwrap_or_else(|faults| panic!("{faults:?}"));
+    let arrival = &mission.cutscenes[&name("arrival")];
+    let [first, close] = &arrival.shots[..] else {
+        panic!("{:?}", arrival.shots);
+    };
+    assert_eq!(first.eye, Eye::Along(vec![name("loft"), name("floor")]));
+    assert!(!first.through_black && close.through_black);
+    assert_eq!(close.eye, Eye::Close(name("baker")));
+    let after: Vec<After> = first.steps.iter().filter_map(|step| match step {
+        Step::Beside { after, steps: _ } => Some(*after),
+        _ => None,
+    }).collect();
+    assert_eq!(after, [After::Seconds(Seconds(2.0)), After::Share(Percent(50.0))]);
+    assert_eq!(arrival.captions_only.len(), 1);
+    assert!(arrival.needs.is_some() && !arrival.always);
+}
+
+#[test]
+fn a_shot_that_is_told_no_way_or_two_or_nothing_to_look_at_is_refused() {
+    for (shot, told) in [
+        ("shot look-at=bridge for=3", "goes one way"),
+        ("shot to=floor look-at=bridge for=3", "goes one way"),
+        ("shot from=loft close=baker for=3", "goes one way"),
+        ("shot from=loft for=3", "says look-at="),
+        ("shot close=baker look-at=bridge for=3", "says look-at="),
+    ] {
+        let Err(faults) = with_a_cutscene(&format!("    actors baker\n    {shot}")) else {
+            panic!("{shot} is compiled");
+        };
+        assert!(faults.iter().any(|fault| fault.contains(told)), "{shot}: {faults:?}");
+    }
+}
+
+#[test]
+fn a_share_of_a_line_is_compiled_in_a_shot_alone() {
+    let mut texts = texts();
+    let stage = texts.get_mut("first/stages/crossing.kdl").unwrap();
+    let line = "say baker \"Look.\" {\n            at-share 50 {\n                set bell_rung 2\n            }\n        }";
+    *stage = stage.replace("set bell_rung 1", line);
+    let faults = compiled(&texts).unwrap_err();
+    assert!(faults.iter().any(|fault| fault.contains("'at-share' cannot be compiled yet")), "{faults:?}");
+}
+
+fn name(word: &str) -> Name {
+    Name::new(word).unwrap()
 }
