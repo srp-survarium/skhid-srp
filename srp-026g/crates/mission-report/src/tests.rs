@@ -1,0 +1,74 @@
+use core::num::NonZeroU8;
+
+extern crate std;
+use std::vec::Vec;
+
+use super::*;
+
+const HEAD_OF: Head = Head {
+    title: "Кур’єр",
+    map: "level_01",
+    difficulty: Difficulty::Normal,
+    lost: Why::Told("Hawk died on the way"),
+};
+const TIME_OF: Time = Time { seconds: 1060, restarts_used: 2, restarts_allowed: 2 };
+
+fn tasks() -> [Task<'static>; 3] {
+    let done = Task { state: State::Done, optional: false, lost_the_mission: false, counted: None, title: "Find the scout", why: Why::Nothing };
+    let failed = Task { state: State::Failed, lost_the_mission: true, title: "Walk Hawk to the church", why: Why::Died("Hawk"), ..done };
+    let counted = Counted { done: 1, of: NonZeroU8::new(3).unwrap() };
+    let open = Task { state: State::Open, optional: true, counted: Some(counted), title: "Find the stashes", ..done };
+    [done, failed, open]
+}
+
+fn written(tasks: &[Task], stashes: Option<Stashes>) -> Vec<u8> {
+    let mut bytes = Vec::new();
+    write(0x0102_0304, &HEAD_OF, &TIME_OF, tasks, stashes, &mut |piece| bytes.extend_from_slice(piece));
+    bytes
+}
+
+#[test]
+fn what_is_written_is_read() {
+    let stashes = Some(Stashes { found: 2, total: 3 });
+    let bytes = written(&tasks(), stashes);
+    assert_eq!(bytes[..5], [0xAB, 4, 3, 2, 1]);
+    let report = Report::read(&bytes[1..]).unwrap();
+    assert_eq!(report.match_id, 0x0102_0304);
+    assert_eq!(report.head, Some(HEAD_OF));
+    assert_eq!(report.time, Some(TIME_OF));
+    assert_eq!(report.tasks.iter().collect::<Vec<_>>(), tasks());
+    assert_eq!(report.stashes, stashes);
+    assert_eq!(Report::read(&written(&[], None)[1..]).unwrap().tasks.len(), 0);
+}
+
+#[test]
+fn a_later_part_and_a_longer_part_are_passed_over() {
+    let mut bytes = written(&tasks(), None);
+    bytes.extend_from_slice(&[9, 2, 0, 7, 7]);
+    // the time's part with a byte more than is known
+    let longer = [1, 0, 0, 0, TIME, 7, 0, 10, 0, 0, 0, 1, 2, 99];
+    assert_eq!(Report::read(&longer).unwrap().time, Some(Time { seconds: 10, restarts_used: 1, restarts_allowed: 2 }));
+    assert_eq!(Report::read(&bytes[1..]).unwrap().tasks.len(), 3);
+}
+
+#[test]
+fn a_cut_message_or_a_value_of_no_kind_is_no_report() {
+    let bytes = written(&tasks(), Some(Stashes { found: 1, total: 1 }));
+    let body = &bytes[1..];
+    // cut anywhere but at a part's end it is no report
+    let whole = (0..body.len()).filter(|&length| Report::read(&body[..length]).is_some()).count();
+    assert_eq!(whole, 4, "after the match's id and after each part but the last");
+    let state = [1, 0, 0, 0, TASKS, 10, 0, 1, 7, 0, 3, 0, 0, 0, 0, 0, 0];
+    assert!(Report::read(&state).is_none(), "no state 3");
+    let many = [1, 0, 0, 0, TASKS, 1, 0, 33];
+    assert!(Report::read(&many).is_none(), "too many tasks");
+}
+
+#[test]
+fn a_long_string_is_cut_at_a_letters_end() {
+    let long = "ї".repeat(200);
+    let task = Task { title: &long, ..tasks()[0] };
+    let bytes = written(&[task], None);
+    let title = Report::read(&bytes[1..]).unwrap().tasks.iter().next().unwrap().title;
+    assert_eq!(title, "ї".repeat(127), "254 bytes: 255 would cut a letter in two");
+}

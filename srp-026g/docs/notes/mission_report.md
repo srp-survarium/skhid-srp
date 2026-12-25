@@ -1,0 +1,61 @@
+# The mission report (lobby message 0xAB)
+
+A mission's facts for one player, which the results screen shows. The lobby sends it; an exe patch reads it and
+gives it to the lobby movie. The bytes have one definition, `crates/mission-report` (`write` for the server,
+`Report::read` for the game).
+
+## When it is made and sent
+
+- The facts are taken when the player's part ends: at the verdict, or when they leave before it, by the same
+  function. Tasks stand as they stood then; open ones are open; there is no reason while the mission was not over.
+- They are kept in the player's row of the match's report, so results seen later (back after the match, signed
+  in again) have them.
+- The message goes before `0x97`, wherever `0x97` is sent, for a mission's match only.
+
+## A game without the patch
+
+`lobby_client::on_message_received` (0x274A00) jumps through its table with no range check: an id above 0xAA
+crashes an exe that has no handler (`lobby.md`, H1). So it is sent only to a player whose panel spoke in that
+match (`L <language>`: the panel's patch, `mission_panel.md`); the handler's patch ships in the release that
+first has missions, and a test build's exe and server are made of the same commit.
+
+## The bytes
+
+All numbers little-endian. A string is one byte of length and that many bytes of UTF-8, in the player's language.
+
+```text
+u8   0xAB
+u32  match id (as in 0x97)
+then parts, until the message ends; each:
+    u8   tag
+    u16  length of what follows
+    ...  the part
+```
+
+A reader skips a part whose tag it does not know, and the bytes of a part past what it knows: a later field goes
+at a part's end.
+
+| Tag | Part | Fields |
+|---|---|---|
+| 1 | head | string: the mission's title; string: the map, by its folder's name (`level_01`, worded by the movie); u8 difficulty (0 easy, 1 normal, 2 hard); u8 why the mission was lost (0 nothing to say, 1 time is out, 4 the mission's words); string: the words with 4 |
+| 2 | time | u32 seconds played; u8 restarts used; u8 restarts allowed |
+| 3 | tasks | u8 count, 0 to 32, in the mission's order; then each task as below |
+| 4 | stashes | u8 found; u8 total. Left out while a mission has none |
+
+A task:
+
+```text
+u16     length of what follows
+u8      state: 0 open, 1 done, 2 failed
+u8      flags: 1 optional, 2 the task of the goal that stood when the mission was lost
+u8      counted: how many so far
+u8      counted: of how many; 0: not counted
+string  title
+u8      why it failed: 0 nothing to say, 1 time is out, 2 nobody left standing, 3 somebody died, 4 the mission's words
+string  with 3: their shown name; with 4: the words; else empty
+```
+
+The reasons 1 to 3 are worded by the movie (`st_srp_*`), 4 is the mission's own text.
+
+A message is at most 16 KiB. What fits on the screen is the movie's matter: the server sends every task and folds
+nothing.

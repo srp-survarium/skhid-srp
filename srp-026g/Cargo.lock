@@ -624,6 +624,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "mission-report"
+version = "0.1.0"
+
+[[package]]
 name = "mission-rule"
 version = "0.1.0"
 dependencies = [
