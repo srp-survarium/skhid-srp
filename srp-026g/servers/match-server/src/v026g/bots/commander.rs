@@ -307,6 +307,7 @@ pub(super) fn bot_facts<'a>(
         slot: bot.playing.assignment.as_ref().and_then(|a| a.slot),
         last_ran: &bot.playing.last_ran,
         duty: bot.features.alert.keeps(bot.playing.duty.as_ref()),
+        resumes: bot.playing.resumes.as_ref(),
         hit_ms: bot.hits.fight_hit_ms,
         errand: bot.features.alert.errand(),
         ground: bot.features.alert.ground(),

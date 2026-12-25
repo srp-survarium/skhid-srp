@@ -279,7 +279,7 @@ pub(super) fn start(_target: TargetRef, cx: &Ctx, rng: &mut Rng) -> State {
     let stop = first(&round, cx).and_then(|first| first.stop).or_else(|| round.nearest(cx.me.feet));
     let stop = stop.cloned().unwrap_or(nowhere);
     let mut numbers = rng.fork();
-    let pass = Pass::from(cx.bot.playing.resumes.as_ref(), &round, &stop, &mut numbers);
+    let pass = Pass::from(cx.bot.resumes, &round, &stop, &mut numbers);
     State { round, numbers, pass, spot: stop.at, stop, does: Does::Walks }
 }
 

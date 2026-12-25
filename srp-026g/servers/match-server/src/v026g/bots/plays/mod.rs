@@ -725,6 +725,8 @@ pub(super) struct BotFacts<'a> {
     pub(super) last_ran: &'a [(PlayKind, u32)],
     /// The duty it was given, if it keeps it now.
     pub(super) duty: Option<&'a duty::Duty>,
+    /// Where it was on its round when its man last left the match.
+    pub(super) resumes: Option<&'a round::Resume>,
     /// When it was last hit, by the worlds.
     pub(super) hit_ms: Option<u32>,
     /// What it has stopped its duty for, if anything.

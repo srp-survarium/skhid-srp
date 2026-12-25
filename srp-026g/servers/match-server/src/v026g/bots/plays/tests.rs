@@ -367,6 +367,7 @@ impl Scenario {
                 slot: self.slot,
                 last_ran: &self.last_ran,
                 duty: self.duty.as_ref(),
+                resumes: None,
                 hit_ms: self.hit_ms,
                 errand: self.errand,
                 ground: self.ground.as_ref(),
