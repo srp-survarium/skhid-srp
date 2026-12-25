@@ -500,8 +500,8 @@ package survarium.controls
          {
             if(row.extra && own)
             {
-               this.line(box,COLUMN,y - 2,WIDTH);
-               y += 4;
+               this.line(box,COLUMN,y - 1,WIDTH);
+               y += 5;
             }
             own = !row.extra && row.tasks > 0;
             var red:Boolean = row.failed && !row.optional;

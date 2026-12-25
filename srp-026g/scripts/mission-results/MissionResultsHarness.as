@@ -571,6 +571,8 @@ package
          }
          this.speak("english");
          this.draw("fullwon");
+         // a CLIK list makes its rows on the next frame: made now
+         screen.players_list.team1list.validateNow();
          var time:TextField = null;
          var last:TextField = this.said(screen,"Rook");
          for each(var field:TextField in this.fields(screen.mission,[]))
