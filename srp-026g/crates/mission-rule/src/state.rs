@@ -2,13 +2,14 @@
 
 use match_place::{PLACES, Place};
 
-use crate::command::{Command, Comes, Life, SOUNDS, TRAPS, TrapRow, Verdict};
+use crate::command::{Command, Comes, Life, PointRow, SOUNDS, TRAPS, TrapRow, Verdict};
 use crate::health::Health;
 use crate::held::Held;
 use crate::motions::{MotionRow, Playing, Told};
 use crate::sides::Side;
 use crate::squad::Squad;
 use crate::tables::{Character, Point, Tables};
+use crate::thing::Thing;
 use crate::value::{Bits, Code, DATA_BITS, Payload, Value};
 
 /// A mission match's rule in its world.
@@ -29,6 +30,7 @@ pub struct State {
     pub(crate) left_with: [Option<Health>; PLACES as usize],
     /// None: the players are free.
     pub(crate) held: Option<Held>,
+    pub(crate) thing: Thing,
 }
 
 /// How far the mission has come.
@@ -164,6 +166,7 @@ impl State {
         squad: Squad::EMPTY,
         left_with: [None; PLACES as usize],
         held: None,
+        thing: Thing::NOWHERE,
     };
 
     /// `lane`'s value played at its tick `now`: the one transition, total over the values.
@@ -255,6 +258,13 @@ impl State {
             Command::EndSound(sound) => self.sounds[usize::from(sound.get())] = None,
             Command::Hold(view) => self.hold(tables, now, view)?,
             Command::GoOn => self.go_on(now),
+            Command::Thing(moved) => {
+                self.thing.step(moved);
+                // He died while it was on its way.
+                if let Some(place) = self.carrier() && self.held(place) {
+                    self.thing.leaves(place);
+                }
+            }
         }
         Ok(command)
     }
@@ -288,6 +298,7 @@ impl State {
             Command::EndSound(sound) => self.sound(sound).is_none(),
             Command::Hold(view) => self.view().is_some_and(|(seen, _)| seen == view),
             Command::GoOn => self.view().is_none(),
+            Command::Thing(moved) => self.thing.has(moved),
         }
     }
 
@@ -295,6 +306,7 @@ impl State {
     /// next life is a calm one only if the server says so anew; a player comes back by the game's own
     /// rule.
     pub fn died(&mut self, place: Place) {
+        self.thing.leaves(place);
         if let Some(body) = &mut self.bodies[usize::from(place.get())] {
             body.held = true;
             body.calm = false;
@@ -329,6 +341,7 @@ impl State {
     /// `place`, which was in the match, left it: the life it had is over. One commanded meanwhile waits on. `health`: what he had
     /// left who lived there; none for a dead man.
     pub fn left(&mut self, place: Place, health: Option<Health>) {
+        self.thing.leaves(place);
         let at = usize::from(place.get());
         if let Some(body) = self.bodies[at] {
             self.left_with[at] = health;
@@ -395,6 +408,27 @@ impl State {
         let spares = tables.trap(trap).map(|(_, spares)| spares);
         side.zip(spares)
             .is_some_and(|(side, spares)| spares.contains(side))
+    }
+
+    /// Who has the thing in his hands, or is to have it: the game gives it to him while this says so.
+    pub fn carrier(&self) -> Option<Place> {
+        self.thing.carrier()
+    }
+
+    /// The point at which the server has the thing lie. None: it is nowhere, in somebody's hands, or where it fell from them.
+    pub fn thing_lies(&self) -> Option<PointRow> {
+        self.thing.point()
+    }
+
+    /// Whether the thing has left the hands that the server gave it into, and has not been laid or given anew: it is where the
+    /// game let it fall.
+    pub fn thing_fell(&self) -> bool {
+        self.thing.let_go
+    }
+
+    /// Whoever lives at `place` has let the thing go, or cannot hold it.
+    pub fn lets_go(&mut self, place: Place) {
+        self.thing.leaves(place);
     }
 
     /// How the mission ended, once it has.
