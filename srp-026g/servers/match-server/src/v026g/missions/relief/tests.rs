@@ -1,0 +1,130 @@
+use super::*;
+use crate::v026g::missions::posts::Stand;
+
+fn name(word: &str) -> Name {
+    Name::new(word).expect("a name")
+}
+
+/// The man at the gate, the one at the fire and the one at the yard, whose post counts for more than the fire.
+const GATE: usize = 1;
+const FIRE: usize = 2;
+const YARD: usize = 3;
+
+/// The gate of a camp is relieved every hundred seconds.
+fn gate() -> Reliefs {
+    let line = Line {
+        site: name("camp"),
+        post: name("gate"),
+        every: Span { low: 100.0, high: 100.0 },
+        others: vec![(name("yard"), 20), (name("fire"), 10)],
+        draws: Draws::named(7, &["camp", "gate", "relief"]),
+        state: State::Waits { until: Duration::from_secs(70) },
+    };
+    Reliefs { lines: vec![line] }
+}
+
+fn camp() -> Posts {
+    let held = [("gate", GATE), ("fire", FIRE), ("yard", YARD)].map(|(post, man)| (name(post), Some(man)));
+    [(name("camp"), PostTable::filled(held))].into()
+}
+
+/// The match at `s` seconds. `come`: whether he who is on his way is there. `troubled` and `dead` name men.
+struct Scene {
+    reliefs: Reliefs,
+    posts: Posts,
+}
+
+impl Scene {
+    fn new() -> Scene {
+        Scene { reliefs: gate(), posts: camp() }
+    }
+
+    fn look(&mut self, s: u64, come: bool, troubled: &[usize], dead: &[usize]) -> Vec<usize> {
+        let is_at_ease = |man: usize| !troubled.contains(&man);
+        let is_alive = |man: usize| !dead.contains(&man);
+        let has_come = |_: usize, _: usize| come;
+        let look = Look { at: Duration::from_secs(s), is_at_ease: &is_at_ease, is_alive: &is_alive, has_come: &has_come };
+        self.reliefs.look(&look, &mut self.posts)
+    }
+
+    /// Who holds the gate and the fire, and who is on his way to the gate.
+    fn told(&self) -> [Option<usize>; 3] {
+        let camp = &self.posts[&name("camp")];
+        [camp.holder(&name("gate")), camp.holder(&name("fire")), camp.claimant(&name("gate"))]
+    }
+
+    /// The man from the fire is on his way.
+    fn walking() -> Scene {
+        let mut scene = Scene::new();
+        assert!(scene.look(70, false, &[], &[]).is_empty());
+        assert_eq!(scene.look(100, false, &[], &[]), [FIRE]);
+        scene
+    }
+}
+
+/// Thirty seconds ahead it is known that the man from the fire comes, whose post counts for least. He stands with the
+/// other for six seconds, and only then the post is his, and the other goes to the fire.
+#[test]
+fn the_new_man_comes_first_stands_with_the_old_one_and_then_the_old_one_goes() {
+    let mut scene = Scene::new();
+    assert!(scene.look(69, false, &[], &[]).is_empty());
+    assert_eq!(scene.reliefs.takes_part(FIRE, &scene.posts), None);
+    assert!(scene.look(70, false, &[], &[]).is_empty());
+    let from = Some(Duration::from_secs(100));
+    assert_eq!([GATE, FIRE, YARD].map(|man| scene.reliefs.takes_part(man, &scene.posts)), [from, from, None]);
+    assert!(scene.look(99, false, &[], &[]).is_empty());
+    assert_eq!(scene.reliefs.goes_to(FIRE), None);
+    assert_eq!(scene.look(100, false, &[], &[]), [FIRE]);
+    assert_eq!(scene.reliefs.goes_to(FIRE), Some((&name("camp"), &name("gate"))));
+    assert!(scene.look(110, true, &[], &[]).is_empty());
+    assert!(scene.look(115, true, &[], &[]).is_empty());
+    assert_eq!(scene.told(), [Some(GATE), Some(FIRE), Some(FIRE)], "the post is its holder's while they stand together");
+    assert_eq!(scene.look(116, true, &[], &[]), [GATE, FIRE]);
+    assert_eq!(scene.told(), [Some(FIRE), Some(GATE), None]);
+    assert_eq!(scene.reliefs.takes_part(GATE, &scene.posts), None);
+    // The next one comes in its time, again from the fire, at which the old one sits now.
+    assert!(scene.look(186, false, &[], &[]).is_empty());
+    assert_eq!(scene.look(216, false, &[], &[]), [GATE]);
+}
+
+#[test]
+fn trouble_of_either_calls_the_relief_off_and_the_next_one_comes_in_its_time() {
+    for troubled in [GATE, FIRE] {
+        let mut scene = Scene::walking();
+        assert_eq!(scene.look(101, false, &[troubled], &[]), [FIRE], "{troubled}");
+        assert_eq!((scene.told(), scene.reliefs.goes_to(FIRE)), ([Some(GATE), Some(FIRE), None], None));
+        assert!(scene.look(170, false, &[], &[]).is_empty());
+        assert!(scene.look(171, false, &[], &[]).is_empty(), "drawn anew, thirty seconds ahead");
+        assert_eq!(scene.look(201, false, &[], &[]), [FIRE]);
+    }
+}
+
+#[test]
+fn nothing_is_drawn_while_the_holder_knows_of_trouble() {
+    let mut scene = Scene::new();
+    assert!(scene.look(70, false, &[GATE], &[]).is_empty());
+    assert_eq!(scene.reliefs.takes_part(FIRE, &scene.posts), None);
+}
+
+/// Neither is told of the other: the new one finds the post empty, or the old one waits and stays.
+#[test]
+fn a_man_who_was_killed_unseen_changes_no_post() {
+    let mut scene = Scene::walking();
+    assert_eq!(scene.look(110, true, &[], &[GATE]), [FIRE], "the one who comes finds him");
+    assert_eq!(scene.told(), [Some(GATE), Some(FIRE), None]);
+
+    let mut scene = Scene::walking();
+    assert!(scene.look(219, false, &[], &[FIRE]).is_empty());
+    assert_eq!(scene.look(220, false, &[], &[FIRE]), [FIRE], "nobody comes");
+    assert_eq!(scene.told(), [Some(GATE), Some(FIRE), None]);
+}
+
+/// The guard's places are taken while the man is on his way, and the table drops his claim.
+#[test]
+fn a_relief_is_off_when_the_places_at_the_site_change_under_it() {
+    let mut scene = Scene::walking();
+    let camp = scene.posts.get_mut(&name("camp")).expect("the camp");
+    let _ = camp.take(&[(YARD, Stand::At(name("gate"))), (GATE, Stand::At(name("yard")))]);
+    assert_eq!(scene.look(101, true, &[], &[]), [FIRE]);
+    assert_eq!(scene.told(), [Some(YARD), Some(FIRE), None]);
+}
