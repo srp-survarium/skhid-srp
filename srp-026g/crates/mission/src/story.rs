@@ -414,6 +414,15 @@ pub enum DoorWord {
     Unlock,
 }
 
+/// What a blast does to what stands near it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub enum BlastHarm {
+    Harmless,
+    /// It hurts as a grenade does: `damage` at its point, in the points of which a man has 100, less with the
+    /// distance, nothing past `range`, and nothing behind a wall.
+    Hurts { range: Metres, damage: u16 },
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Deed {
     /// A line under the goal.
@@ -464,8 +473,8 @@ pub enum Deed {
         name: Name,
         at: Name,
     },
-    /// A blast at a point, seen and heard: it hurts nobody.
-    Blast(Name),
+    /// A blast at a point, seen and heard.
+    Blast { at: Name, harm: BlastHarm },
     /// A theme of the game that every player hears, from now on. None: it comes up as usual.
     Music {
         track: Name,
@@ -976,7 +985,7 @@ impl Asks for Deed {
             }
             Deed::Dismiss(group) => each(NameKind::Group, group),
             Deed::Spring(ambush) => each(NameKind::Ambush, ambush),
-            Deed::Sound { name: _, at } | Deed::Blast(at) => each(NameKind::Point, at),
+            Deed::Sound { name: _, at } | Deed::Blast { at, harm: _ } => each(NameKind::Point, at),
             Deed::EndFight | Deed::Music { .. } | Deed::MusicOff { .. } => {}
             Deed::Wave {
                 wave: _,

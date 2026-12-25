@@ -12,7 +12,8 @@
 //!   has them;
 //! - a sound is the bell of a site, in the order of the sites' names, one that several sites have once; after the
 //!   bells, each sound that a step plays at a point, in the order of the points' names and the sounds';
-//! - a blast is a point at which a step sets one off, in the order of the points' names;
+//! - a blast is a point at which a step sets one off with what it does there, in the order of the points' names
+//!   and then of the harm;
 //! - a motion is one of the mission's shared ones that the game has clips for ([`super::motions`]);
 //! - a row of scenery is a find or a target that has a model ([`super::scenery`]), or after them a lamp, a fire or a
 //!   smoke ([`super::effects`]).
@@ -25,12 +26,12 @@ use mapdata::Vec3;
 use mission::bodies::{Role, Wardrobe};
 use mission::cast::Man;
 use mission::map::{Leaf, Map, Point as MapPoint, Position};
-use mission::story::{Deed, Step};
+use mission::story::{BlastHarm, Deed, Step};
 use mission::{Degrees, Drawn, Language, Mission, Name};
 use mission_rule::tables::{Character, Kit, Point, Trap};
 use mission_rule::SHOTS;
 use mission_rule::{
-    BLASTS, Blast, BlastRow, CharacterRow, DOORS, Door, Life, MOTIONS, NameRow, Places, PointRow, SCENERY, SOUNDS, ShownName, Side, Sides,
+    BLASTS, Blast, BlastRow, CharacterRow, DOORS, Door, Harm, Life, MOTIONS, NameRow, Places, PointRow, SCENERY, SOUNDS, ShownName, Side, Sides,
     Sound, SoundKind, SoundRow, TRAPS, Tables, TrapRow,
 };
 use survarium::v026g::match_msgs::static_info::MatchProfile;
@@ -103,7 +104,9 @@ pub enum Unfit {
     Sounds(usize),
     /// A step sets off a blast at a point that the map has not.
     Blast(Name),
-    /// More points with blasts than a match has blasts.
+    /// A step sets off at a point a blast whose range or damage no table keeps.
+    Harm(Name),
+    /// More blasts, each a point with one harm, than a match has.
     Blasts(usize),
     /// More motions than a match's table has room for.
     Motions(usize),
@@ -195,9 +198,13 @@ pub fn tables_of(mission: &Drawn, wardrobe: &Wardrobe) -> Result<Tables, Unfit> 
         sounds.push(Sound { point, kind });
     }
     let tables = tables.with_sounds(&sounds).ok_or(Unfit::Sounds(sounds.len()))?;
-    let blast = |at: &&Name| {
-        let point = row_at(mission, at).ok_or_else(|| Unfit::Blast((*at).clone()))?;
-        Ok(Blast { point })
+    let blast = |&(at, harm): &(&Name, BlastHarm)| {
+        let point = row_at(mission, at).ok_or_else(|| Unfit::Blast(at.clone()))?;
+        let harm = match harm {
+            BlastHarm::Harmless => Harm::Harmless,
+            BlastHarm::Hurts { range, damage } => Harm::hurts(range.0, damage).ok_or_else(|| Unfit::Harm(at.clone()))?,
+        };
+        Ok(Blast { point, harm })
     };
     let blasts = step_blasts(mission).iter().map(blast).collect::<Result<Vec<Blast>, Unfit>>()?;
     let tables = tables.with_blasts(&blasts).ok_or(Unfit::Blasts(blasts.len()))?;
@@ -244,20 +251,20 @@ pub(crate) fn sound_of_step(mission: &Mission, at: &Name, name: &Name) -> Option
     SoundRow::new(u8::try_from(bells(&mission.map).len() + row).ok()?)
 }
 
-/// The points at which steps set off blasts, each once, in the order of their rows.
-fn step_blasts(mission: &Mission) -> BTreeSet<&Name> {
+/// The points and harms of the blasts that steps set off, each once, in the order of their rows.
+fn step_blasts(mission: &Mission) -> BTreeSet<(&Name, BlastHarm)> {
     let mut blasts = BTreeSet::new();
     mission.every_step(|step| {
-        if let Step::Deed(Deed::Blast(at)) = step {
-            blasts.insert(at);
+        if let Step::Deed(Deed::Blast { at, harm }) = step {
+            blasts.insert((at, *harm));
         }
     });
     blasts
 }
 
-/// The row of the blast that a step sets off there.
-pub(crate) fn blast_of_step(mission: &Mission, at: &Name) -> Option<BlastRow> {
-    let row = step_blasts(mission).iter().position(|&one| one == at)?;
+/// The row of the blast that a step sets off so.
+pub(crate) fn blast_of_step(mission: &Mission, at: &Name, harm: BlastHarm) -> Option<BlastRow> {
+    let row = step_blasts(mission).iter().position(|&one| one == (at, harm))?;
     BlastRow::new(u8::try_from(row).ok()?)
 }
 
@@ -414,7 +421,8 @@ impl fmt::Display for Unfit {
                 write!(f, "its sites' bells and its steps' sounds are {count}, and a match has {SOUNDS} sounds")
             }
             Unfit::Blast(point) => write!(f, "a blast goes off at the point '{point}', which its map has not"),
-            Unfit::Blasts(count) => write!(f, "its steps set off blasts at {count} points, and a match has {BLASTS} blasts"),
+            Unfit::Harm(point) => write!(f, "the blast at the point '{point}' has a range or a damage that no match can keep"),
+            Unfit::Blasts(count) => write!(f, "its steps set off {count} blasts that differ in point or harm, and a match has {BLASTS}"),
             Unfit::Model(prop) => {
                 write!(f, "the game has no model for the target's prop '{prop}', or its map not the point")
             }
@@ -782,13 +790,29 @@ use mission::{Degrees, Metres};
     #[test]
     fn a_point_with_blasts_is_one_row() {
         let points = [("barn", 1.0), ("well", 3.0)].map(|(at, x)| (name(at), point(x, None)));
-        let steps = ["well", "barn", "well"].map(|at| Step::Deed(Deed::Blast(name(at))));
+        let goes_off = |at: &str, harm| Step::Deed(Deed::Blast { at: name(at), harm });
+        let steps = ["well", "barn", "well"].map(|at| goes_off(at, BlastHarm::Harmless));
         let mission = with_steps(on(points), steps.to_vec());
         let tables = tables(mission.clone()).expect("tables");
-        let at = |row: u8| Some(tables.blast(BlastRow::new(row).expect("a row"))?.position()[0]);
+        let at = |row: u8| Some(tables.blast(BlastRow::new(row).expect("a row"))?.0.position()[0]);
         assert_eq!([0, 1, 2].map(at), [Some(1.0), Some(3.0), None]);
-        let row_of = |at: &str| blast_of_step(&mission, &name(at));
+        let row_of = |at: &str| blast_of_step(&mission, &name(at), BlastHarm::Harmless);
         assert_eq!(["barn", "well"].map(row_of), [BlastRow::new(0), BlastRow::new(1)]);
+    }
+
+    #[test]
+    fn a_blast_that_hurts_is_a_row_of_its_own_and_the_games_are_told_its_reach() {
+        let points = [(name("barn"), point(1.0, None))];
+        let hurts = BlastHarm::Hurts { range: Metres(7.5), damage: 130 };
+        let goes_off = |harm| Step::Deed(Deed::Blast { at: name("barn"), harm });
+        let mission = with_steps(on(points), [hurts, BlastHarm::Harmless, hurts].map(goes_off).to_vec());
+        let tables = tables(mission.clone()).expect("tables");
+        let harm_of = |harm| {
+            let row = blast_of_step(&mission, &name("barn"), harm)?;
+            Some((row.get(), tables.blast(row)?.1))
+        };
+        assert_eq!(harm_of(BlastHarm::Harmless), Some((0, Harm::Harmless)));
+        assert_eq!(harm_of(hurts), Some((1, Harm::hurts(7.5, 130).expect("a harm"))));
     }
 
     #[test]

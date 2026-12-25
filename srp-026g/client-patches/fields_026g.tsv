@@ -3050,9 +3050,10 @@ survarium::hit_inflictor	vtable	0x0	u32	hit_inflictor {vt, id, the instigator, t
 survarium::hit_inflictor	id	0x4	u32	the id of its hits, FFFFFFFFh none (grenade_core's constructor 0x303653): damage_model::hit_body_part 0x2E50BF hands it to body_part_parameters::hit_by_type, which keeps a part's largest damage of each other id and takes a later hit of that id only past it, until the part regenerates (0x32A136..0x32A19B)
 survarium::hit_inflictor	instigator	0x8	ptr<survarium::hit_instigator>	the hit's instigator (the thrower's game object)
 survarium::hit_instigator	place	0x4	u8	the place of whoever made the hit: a grenade's instigator is its thrower's player +110h, a bullet_owner (0x30A21A)
-survarium::hit_instigator	size	0x8	size	up to its place: room for the instigator of a splash whose thrower is not there
+survarium::hit_instigator	size	0x8	size	up to its place: room for the instigator of a splash with nobody to name, its thrower gone (the Sponge) or nobody at all (patch 618)
 survarium::hit_inflictor	item	0xC	ptr<survarium::artefact>	the item
 survarium::hit_inflictor	position	0x10	f32	where it is (3 f32): the position getter 0x346480 (lea eax,[ecx+10h]) the Sponge's vtable names reads it
+survarium::hit_inflictor	size	0x1C	size	up to its position's end: room for the cause of a hit that nobody made (patch 618)
 vostok::boost_function	vtable	0x0	u32	a boost::function in place: its manager's vtable plus 1 (trivially copied)
 vostok::boost_function	function	0x8	u32	the function its invoker 0x202300 calls (ECX = object + adjust)
 vostok::boost_function	adjust	0xC	u32	the this adjustment
@@ -3070,9 +3071,12 @@ survarium::rattle_drawable_methods	rtti	-4	u32	the complete object locator (offs
 survarium::rattle_drawable_methods	size	0x4	size	one slot, the draw 0x25FB80
 survarium::grenade_inflictor_methods	rtti	-4	u32	the complete object locator (.?AVgrenade_core@survarium@@, 0xA5291C)
 survarium::grenade_inflictor_methods	size	0x10	size	grenade_core's hit_inflictor slots: is_bullet 0x300040, is_grenade 0x246380, position 0x248300, 0x303890
+survarium::grenade_inflictor_methods	is_bullet	0x0	u32	slot 0, 0x300040: xor eax,eax; ret, a "no" to any question of this kind
+survarium::grenade_inflictor_methods	other	0xC	u32	slot 3, 0x303890: no hit of a blast asks it
 survarium::image	rattle_methods	0xA06124	obj<survarium::rattle_artefact_methods>	artefact<artefact_rattle_core>'s vtable including RTTI at -4 (its constructor writes it at 0x25FA32)
 survarium::image	rattle_drawable_methods	0xA061B8	obj<survarium::rattle_drawable_methods>	its drawable's (+340h) vtable including RTTI at -4
 survarium::image	grenade_inflictor_methods	0xA13FB8	obj<survarium::grenade_inflictor_methods>	grenade_core's vtable at its +0, its hit_inflictor (its destructor 0x303780 writes it)
+survarium::image	position_at_10h	0x346480	u32	the position getter of a hit inflictor whose position is at +10h (lea eax,[ecx+10h]; ret)
 survarium::found_objects	begin	0x0	ptr<survarium::found_object>	splash_hit's found objects {begin, end, allocator, 0} (its frame +18h..+24h, 0x33965C..0x33966F)
 survarium::found_objects	end	0x4	ptr<survarium::found_object>	their end
 survarium::found_objects	allocator	0x8	ptr<vostok::memory::pthreads3_allocator>	the allocator they come from and go back to (splash_hit sets 0xA8001C, 0x339667, and frees through it, 0x3398CE)

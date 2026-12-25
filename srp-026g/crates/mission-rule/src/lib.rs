@@ -30,6 +30,7 @@ mod doors;
 mod friendly;
 mod health;
 mod held;
+mod hit_boxes;
 mod hits;
 mod motions;
 mod music;
@@ -58,6 +59,7 @@ pub use friendly::{Friendly, PAIN_UNITS, Pain};
 pub use restart::BACK_SAFE_MS;
 pub use health::{Health, POOLS};
 pub use held::{FADE_MS, Lasts, Men, Showing, View};
+pub use hit_boxes::{BulletWay, StandingBox};
 pub use hits::{HIT_THINGS, SHOOTERS, Sums};
 pub use motions::{
     CLIPS, ClipSlot, ClipSlots, During, Grip, HAND_EASE_MS, HandThing, HandTimes, InHand, LeftHand, MOTIONS, Motion, MotionRow, Part, Played, Playing, RowGun, TABLE,
@@ -68,7 +70,7 @@ pub use places::Places;
 pub use scenery::{HitBox, Scenery, SceneryKind, scenery_rows};
 pub use shots::{Beside, Eye, Height, Lens, Look, SHOTS, Shot, ShotRow, Way};
 pub use sides::{Side, Sides};
-pub use blasts::{Blast, blasts};
+pub use blasts::{Blast, Harm, Splash, blasts};
 pub use sounds::{Sound, SoundKind, Stroke, sounds};
 pub use squad::{
     Act, Actions, Alive, DOWN_MS, SquadClip, HELP_MS, Help, MEDKITS, Medkit, Member, REACH_M, Stance, in_reach,

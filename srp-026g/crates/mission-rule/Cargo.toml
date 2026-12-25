@@ -13,6 +13,7 @@ runs = []
 
 [dependencies]
 match-place = { path = "../match-place" }
+ragdoll = { path = "../ragdoll" }
 
 [dev-dependencies]
 range-desk = { path = "../range-desk" }

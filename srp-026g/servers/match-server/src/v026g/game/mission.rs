@@ -24,7 +24,7 @@ use ::mission::cast::{Changed, Man};
 use ::mission::words::{Alert, Bark, GoPace, Relation};
 use ::mission::map::Position;
 use ::mission::shared::Bearing;
-use ::mission::story::{DoorWord, Order, Treats};
+use ::mission::story::{BlastHarm, DoorWord, Order, Treats};
 use ::mission::{Arrival, Company, Drawn, Mission, Name, Seconds, Who};
 use mapdata::{Vec3, World};
 use mission_rule::{Comes, Command, Life, MotionRow, Stance, State, TrapRow, Utterance, Value, Verdict};
@@ -1829,10 +1829,10 @@ impl Game {
         });
     }
 
-    /// A step sets off a blast: the games show it at its point.
-    pub(super) fn blast_at(&mut self, mission: &Mission, at: &Name, now: Instant) {
+    /// A step sets off a blast: the games show it at its point, and hurt by it if it hurts.
+    pub(super) fn blast_at(&mut self, mission: &Mission, at: &Name, harm: BlastHarm, now: Instant) {
         self.with_people(|game, people| {
-            if let Some(blast) = blast_of_step(mission, at) {
+            if let Some(blast) = blast_of_step(mission, at, harm) {
                 log::info!("Match {:#x}: a blast goes off at the point '{at}'", game.id);
                 game.command(people, Command::Blast(blast), now);
                 let time = game.clock(now);

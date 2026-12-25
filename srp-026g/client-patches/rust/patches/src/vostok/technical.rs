@@ -4,6 +4,7 @@ use technical_skills::{Clock, OxygenRush, RushCause, Skills, TankEvent, TankTier
 
 use super::config::ConfigValue;
 use super::context::{Context, Reg};
+use super::explosion::{EXPLOSIVE, NO_PLACE};
 use super::hook::Thread;
 use super::sync::Lock;
 use super::world::read;
@@ -663,11 +664,6 @@ pub(super) unsafe fn grenade_set(item: raw::Item) -> Option<raw::GrenadeSet> {
             .then(|| item.grenade_set())
     }
 }
-
-/// A hit's type: an explosion's (splash_damage_type, `HitType::Explosive`).
-const EXPLOSIVE: u32 = 3;
-/// A place byte's "none".
-const NO_PLACE: u8 = 0xFF;
 
 /// Blast Drill (404) where a hit's damage is final before armour (`medical.hit`, after the
 /// medical tree's Brothers in Arms): a grenade's blast thrown by the victim itself or by a teammate

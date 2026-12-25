@@ -7624,8 +7624,22 @@ PROVEN in the code, run under Unicorn (`check_mission_blasts_026g.py`). Not seen
 - **What is shown** is the game's frag grenade: the particle system `fx/explosions/grenade_exp` (class 61, an instance
   for each row, taken out of the scene and played anew at each going off) and the composite sound `weapons/f1`
   (class 257) at the point.
-- **It hurts nobody.** `bullet_manager::explode` (0x339630) is not called, so no body, thing or lamp is hit. A blast
-  that hurts would have to call it in the tick, with a splash of the form a grenade set makes (0x30A350).
+- **A blast is harmless, or hurts.** The match's options say which for each row: its point, its range in decimetres
+  and its damage in points, of which a man has 100 (tag 25, 6 bytes a row; both 0 for a harmless one). One point has
+  a row for each harm that the mission sets off there.
+- **A blast that hurts** is given by every game itself, in the tick in which it went off (the respawn tick of 3.160,
+  `mission_rule::State::splashes`): the game's own splash, `splash_hit` 0x339630, as a grenade calls it, from 10 cm
+  above the point. So the damage falls evenly from the centre to nothing at the range, what stands between protects,
+  lamps break and the mission's things take its points (3.175). A game that goes back over the tick gives it again; one
+  that comes in later has it in the world that it loads.
+- **The hit is nobody's.** The splash wants an inflictor, and the player's hit (0x2D9A60) reads the place of its
+  instigator without a test: the patch gives its own, with place 0xFF, no item and the id FFFFFFFFh. No kill is
+  counted, the feed shows it as a death by one's own hand, as for a trap that nobody set. A mate can raise a player
+  whom it fells, and after the fight's end or in a scene it harms nobody (3.167), as any other hit.
+- **As a frag grenade, but for the stamina.** The parts of the body that it strikes and its `splash_pierce` 0.15 are
+  the frag grenade set's. The game takes stamina and stopping power from a hit's item, and this hit has none.
+- **Limit:** the server says a lost `Blast` again only for a row that has never gone off, so a second going off that
+  the relay loses is not repeated.
 
 ### 3.175 Bullets and grenades at a mission's things (patch 620)
 
@@ -7635,6 +7649,8 @@ hit_box`). Each game finds the hits in its own simulation and adds their points 
 the match server reads the sums. The server alone decides what they cost: it tells the story, and once the thing is
 destroyed it turns the row, and every game shows the broken model (patch 619).
 
+- **Points** are those of which a man has 100: the game reckons a hit as a share of that pool (a rifle bullet 0.4, the
+  frag grenade 1.3 at its centre).
 - **Where:** `bullet.ray_traced` (0x32D627), once for each step of a bullet's way, and `bullet_manager.explode`
   (0x339630), every blast.
 - **A bullet** adds its damage at the step's start (`bullet` +70h), once: on the step that begins outside the box and
@@ -7642,7 +7658,9 @@ destroyed it turns the row, and every game shows the broken model (patch 619).
 - **A blast** adds by the distance to the box's nearest point, from `splash_max_damage` at the centre to
   `splash_min_damage` at `splash_radius`, where the game's own trace (0x3393F0) says the splash reaches that point.
   Its thrower is the splash's inflictor's instigator (+4 the place).
-- **The box** is 5 cm larger than the model's body on every side, so that a bullet meets it before the body.
+- **The box** is 5 cm larger than the model's body on every side, so that a bullet meets it before the body. Where a bullet and a
+  blast meet it, and in how many points, is reckoned in one place, `mission_rule::StandingBox`; the patch only reads the
+  game's ray and blast.
 - **Not known:** whose place a booby trap's splash names.
 
 ### 3.176 A mission counts its players' fire on their own side (patch 621)
