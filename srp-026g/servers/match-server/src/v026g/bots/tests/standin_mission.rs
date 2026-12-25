@@ -285,6 +285,8 @@ impl Game {
             feet: body.feet.to_array(),
             ahead: super::super::kin::forward(body.yaw),
             uses: uses.map(rule_place),
+            // Its world has no walls to speak of between the two who help and are helped.
+            room: true,
             medkit: medkits + military > 0,
         })
     }
