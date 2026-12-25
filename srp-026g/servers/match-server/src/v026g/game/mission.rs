@@ -27,8 +27,8 @@ use crate::v026g::missions::unseen::{Sight, can_be_at, position, sees};
 use crate::v026g::missions::watch::ToldAFriend;
 use crate::v026g::missions::word::{Friend, FriendWord, Orders};
 use crate::v026g::missions::{
-    APART, Asked, Bodies, Calm, CalmHappens, CalmLook, Entry, Field, Footing, Guards, Lending, MenInPlaces, News, OnGuard, Posts, Presence, Radio, RollCalls,
-    Said, Stands, Wave, bots, comes_to, goes_to, laid_at_the_start, life_at, pairs, posts_at_start, sound_of_bell, spots, starts_at,
+    APART, Asked, Bodies, Calm, CalmHappens, CalmLook, Entry, Fallen, Field, Footing, Guards, Lending, MenInPlaces, News, OnGuard, Posts, Presence,
+    Radio, RollCalls, Said, Stands, Wave, bots, comes_to, goes_to, laid_at_the_start, life_at, pairs, posts_at_start, sound_of_bell, spots, starts_at,
 };
 use crate::v026g::registry::Formed;
 use crate::v026g::shown::{Body, Shown};
@@ -322,8 +322,8 @@ impl People {
     }
 
     /// What is to be done now for the people to come and go. `present`: by the match's places, whether somebody has entered there and not
-    /// left. `is_missed`: whether a mate of the dead man at a place can still find him or miss him.
-    fn round(&mut self, present: &[bool], is_missed: &dyn Fn(usize) -> bool, enters: u32) -> Round {
+    /// left.
+    fn round(&mut self, present: &[bool], fallen: &Fallen, enters: u32) -> Round {
         let (mut again, mut leaves) = (Vec::new(), Vec::new());
         let mut entries = self.standing.bodies.first(enters);
         self.standing.bodies.waves_come(enters);
@@ -337,6 +337,9 @@ impl People {
                 men: self.men.of_men().map(|place| place.map_or(Stands::Nowhere, |place| news.stands(place))).collect(),
             };
             self.lending.hear(&of_men);
+            for man in self.without_a_body() {
+                self.standing.bodies.has_nobody_for(man, news.time);
+            }
             let given_up = self.standing.bodies.hear(&of_men);
             // Whoever comes again is given a new life, and what is left of his old one would only hold it up.
             for place in given_up.into_iter().filter_map(|man| self.men.place_of(man)) {
@@ -352,7 +355,10 @@ impl People {
                     sees: &|player, man| sees(&map, player, man),
                     men: self.men.of_men().map(|place| Some(position(feet(&news.body(place?)?)))).collect(),
                 };
-                leaves = self.lending.takes_away(&self.without_a_body(), &self.men, is_missed, &field, news.time);
+                // A dead player still looks at the place where he fell.
+                let dead = self.men.players().filter(|&player| present[player] && news.body(player).is_none());
+                let looks_on = dead.filter_map(|player| (fallen.fell_at)(player)).collect::<Vec<_>>();
+                leaves = self.lending.takes_away(&self.without_a_body(), &self.men, fallen, &field, &looks_on, news.time);
                 let has_place = |man: usize| self.men.place_of(man).is_some();
                 entries.extend(self.standing.bodies.round(&field, &has_place, enters));
             }
@@ -527,8 +533,12 @@ impl Game {
         let is_in = |index: usize| self.came_in(index) && !self.has_left(index);
         let present: Vec<bool> = (0..self.players()).map(is_in).collect();
         let enters = self.own_values_from(0, now) + Command::SPAWN_TICKS * TICK_MS;
-        let is_missed = |place: usize| self.walkers.as_ref().is_some_and(|walkers| walkers.bots.is_still_to_be_found(place));
-        let Round { again, entries, leaves } = people.round(&present, &is_missed, enters);
+        let bots = self.walkers.as_ref().map(|walkers| &walkers.bots);
+        let fallen = Fallen {
+            is_missed: &|place| bots.is_some_and(|bots| bots.is_still_to_be_found(place)),
+            fell_at: &|place| bots?.fell_at(place).map(position),
+        };
+        let Round { again, entries, leaves } = people.round(&present, &fallen, enters);
         self.command_again(&mut people, again, now);
         for place in leaves {
             self.takes_away(&mut people, place, now);
@@ -575,11 +585,12 @@ impl Game {
     /// Whoever waits for a body gets a vacant one, as soon as no game has the last man of its place any more.
     fn lend_vacant_places(&mut self, people: &mut People, now: Instant) {
         for (man, place, since) in people.lending.offers(&people.without_a_body(), &people.men) {
-            if let Some(EntryWait::LeaveNotPlayed { behind }) = self.entry_wait(place) {
-                let waited = now.saturating_duration_since(since);
-                if !self.enter_past(&behind, waited, self.entry_tick(place, now), now) {
-                    continue;
+            if let Some(wait) = self.entry_wait(place) {
+                // A game that stands still is started again from a world without the last man, and has played his leave by then.
+                if let (EntryWait::LeaveNotPlayed { behind }, Some(left_at)) = (wait, self.last_leave(place)) {
+                    self.enter_past(&behind, now.saturating_duration_since(since), left_at, now);
                 }
+                continue;
             }
             people.lending.is_taken(place);
             people.men.lend(place, man);

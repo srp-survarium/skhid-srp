@@ -68,6 +68,12 @@ impl Watch {
         }
     }
 
+    /// Whether nobody of it has found or missed the dead man of this place yet, be he its own or one of its allies.
+    pub(crate) fn can_still_find(&self, man: Place) -> bool {
+        let is_unfound = |fallen: &Fallen| fallen.man == man && fallen.whose == Whose::OfItsAllies { is_found: false };
+        self.group.counts_on(man) || self.fallen.iter().any(is_unfound)
+    }
+
     /// The body of the dead man of this place goes. What a man has learnt of him he knows; nobody finds him any more.
     pub(crate) fn has_no_more(&mut self, man: Place) {
         self.group.has_no_more(man);
@@ -235,7 +241,9 @@ mod tests {
             let seen = |kind| Vec::from_iter(sees_him.then_some(sign(kind)));
             assert_eq!(learns(&watch, 0), seen(SignKind::MateFell(MATE)), "{ahead_m} m ahead");
             assert_eq!(learns(&watch, 1), seen(SignKind::Body(MATE)), "{ahead_m} m ahead");
+            assert!(watch.can_still_find(MATE));
             watch.has_found(MATE);
+            assert!(!watch.can_still_find(MATE));
             assert_eq!(learns(&watch, 1), [Event::Dead(MATE)]);
         }
     }

@@ -105,8 +105,8 @@ pub struct Wave {
 /// Where a man may come in besides the points where he is wanted.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Search {
-    /// Nowhere, until this time: he takes the first of those points that lets him in.
-    AsNamed { until: u32 },
+    /// Nowhere, until this time: he takes the first of those points that lets him in. `wait`: how long that is in all.
+    AsNamed { until: u32, wait: u32 },
     /// At any entry of the map, until this time.
     Entries { until: u32 },
     /// At any point of the map, however long it lasts.
@@ -189,9 +189,16 @@ impl Bodies {
                 let until = due.saturating_add(wave.entry_wait);
                 member.state = State::Looks {
                     at: wave.from.clone(),
-                    search: Search::AsNamed { until },
+                    search: Search::AsNamed { until, wait: wave.entry_wait },
                 };
             }
+        }
+    }
+
+    /// The match has no body for him at this time: his search for an entry begins when it has one.
+    pub fn has_nobody_for(&mut self, man: usize, now: u32) {
+        if let State::Looks { search, .. } = &mut self.0[man].state {
+            *search = search.begun_at(now);
         }
     }
 
@@ -365,7 +372,8 @@ impl Member {
     fn hears(&mut self, man: usize, stands: Stands, news: &News) {
         let is_settled = |time| news.settled.is_some_and(|settled| time <= settled);
         match &self.state {
-            State::Told { at, time } if stands != Stands::Nowhere => {
+            // A world from before his entry still shows the last man of his place.
+            State::Told { at, time } if stands != Stands::Nowhere && news.time >= *time => {
                 self.state = State::In {
                     at: at.clone(),
                     since: *time,
@@ -377,7 +385,7 @@ impl Member {
             }
             State::Looks {
                 at,
-                search: Search::AsNamed { until },
+                search: Search::AsNamed { until, .. },
             } if news.time > *until => {
                 log::info!("The mission's man {man} finds none of his wave's entries unseen: he comes by any");
                 self.state = State::looks(at.clone(), news.time);
@@ -415,6 +423,15 @@ impl State {
 }
 
 impl Search {
+    /// The same search, had it begun at this time.
+    fn begun_at(self, now: u32) -> Search {
+        match self {
+            Search::AsNamed { wait, .. } => Search::AsNamed { until: now.saturating_add(wait), wait },
+            Search::Entries { .. } => Search::Entries { until: now + LOOKS_FOR_AN_ENTRY },
+            Search::AnyPoint => Search::AnyPoint,
+        }
+    }
+
     fn ways(self) -> Ways {
         match self {
             Search::AsNamed { .. } => Ways::AsNamed,
@@ -780,6 +797,33 @@ mod tests {
         assert_eq!(play.round(), NOBODY, "the bridge is taken and the log seen");
         play.hear(1);
         assert_eq!(play.round(), [at(0, "room")]);
+    }
+
+    /// While the match has no body for him the time goes on without him. Once it has one he looks for an entry as if his wave had just come.
+    #[test]
+    fn a_man_who_waited_long_for_a_body_still_comes_by_the_entries_of_his_wave() {
+        let mut play = Play::with_entries(&["log", "room"]);
+        play.bodies.send(0, &Wave { from: vec![name("log")], entry_wait: 20_000 }, play.now);
+        play.bodies.waves_come(play.now);
+        play.seen = vec!["log"];
+        for _ in 0..200 {
+            play.bodies.has_nobody_for(0, play.now);
+            play.hear(1_000);
+        }
+        assert_eq!(play.round(), NOBODY, "the log is seen, and no other entry is his yet");
+        play.seen = Vec::new();
+        assert_eq!(play.round(), [at(0, "log")]);
+    }
+
+    #[test]
+    fn a_world_from_before_his_entry_does_not_show_a_man() {
+        let mut play = Play::with_entries(&["log"]);
+        play.bodies.bring(0, vec![name("log")], None, play.now);
+        assert_eq!(play.round(), [at(0, "log")]);
+        play.bodies.enters(0, play.now + 5_000);
+        let late = News { time: play.now + 1_000, settled: None, men: vec![Stands::Dead; play.bodies.0.len()] };
+        play.bodies.hear(&late);
+        assert_eq!(play.bodies.presence(0), Presence::Coming);
     }
 
     #[test]

@@ -55,7 +55,7 @@ pub use crowd::{Crowd, Somebody};
 pub use entries::{APART, Field};
 pub use folder::{Missions, Refused};
 pub use guard::{Footing, Guards, OnGuard};
-pub use lending::Lending;
+pub use lending::{Fallen, Lending};
 pub use men_in_places::MenInPlaces;
 pub use posts::{PostTable, Posts, Stand};
 pub(crate) use respawn::comes_back_after;

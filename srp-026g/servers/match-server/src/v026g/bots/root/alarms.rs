@@ -58,10 +58,19 @@ impl Bots {
         self.watch_of(place).is_some_and(|(_, watch)| watch.counts_on(place))
     }
 
-    /// Whether a mate of the dead man at `place` lives who does not know of his death: he can still find him, or miss him.
+    /// Whether a man of his group or of one that stands with it lives who does not know of the death of the man at `place`: he can still
+    /// find him, or miss him.
     pub(crate) fn is_still_to_be_found(&self, place: Place) -> bool {
-        let counted_on = self.watch_of(place).filter(|(_, watch)| watch.counts_on(place));
-        counted_on.is_some_and(|(bot, _)| self.living_mates(bot).next().is_some())
+        self.sides.iter().any(|state| {
+            let lives = |bot: &Bot| bot.scope() == state.scope && self.tracker.is_alive(bot.place);
+            state.features.alert.as_ref().is_some_and(|watch| watch.can_still_find(place)) && self.bots.iter().flatten().any(lives)
+        })
+    }
+
+    /// Where the dead man or player at `place` fell, as he was last reckoned alive. None: he lives, or has never stood anywhere.
+    pub(crate) fn fell_at(&self, place: Place) -> Option<Vec3> {
+        let dead = Some(place).filter(|&place| !self.tracker.is_alive(place))?;
+        self.tracker.body(dead)?.last_alive().map(|(_, feet)| feet)
     }
 
     /// The bot at `place`, if it is a man of a group on watch.

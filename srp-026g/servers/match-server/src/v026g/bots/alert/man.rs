@@ -165,6 +165,12 @@ impl Man {
         }
     }
 
+    /// Another man is at the place of this mate from now on: he has said nothing of that one, and waits for no word of him.
+    pub(crate) fn knows_no_more_of(&mut self, mate: Place) {
+        self.waits_no_longer_for(mate);
+        self.gone.retain(|news| news.mate() != Some(mate));
+    }
+
     fn waits_no_longer_for(&mut self, mate: Place) {
         self.waits_for.retain(|awaited| awaited.mate != mate);
     }

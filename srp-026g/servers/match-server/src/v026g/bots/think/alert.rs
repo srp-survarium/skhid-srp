@@ -254,6 +254,13 @@ impl BotState {
         self.goes_by = GoesBy::Players(Company { gun: Gun::Down, hunters: Vec::new(), gaps: Vec::new() });
     }
 
+    /// The mate whom he knows by this place is gone from the match: the next one there is another man.
+    pub(crate) fn knows_no_more_of(&mut self, mate: Place) {
+        if let GoesBy::Alarm(man) = &mut self.goes_by {
+            man.knows_no_more_of(mate);
+        }
+    }
+
     pub(crate) fn is_with_the_players(&self) -> bool {
         matches!(self.goes_by, GoesBy::Players(_))
     }

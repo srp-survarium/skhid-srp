@@ -235,12 +235,16 @@ impl Bots {
         Ok(())
     }
 
-    /// The body of the dead man at `place` goes: whoever has not found him yet never will.
+    /// The body of the dead man at `place` goes: whoever has not found him yet never will, and the next man of the place is another one to
+    /// everybody.
     pub(crate) fn takes_away(&mut self, place: Place) {
         for slot in self.sides.slots() {
             if let Some(watch) = self.sides.state_mut(slot).features.alert.as_mut() {
                 watch.has_no_more(place);
             }
+        }
+        for bot in self.bots.iter_mut().flatten() {
+            bot.features.alert.knows_no_more_of(place);
         }
     }
 
