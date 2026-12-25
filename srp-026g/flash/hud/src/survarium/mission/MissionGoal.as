@@ -4,7 +4,8 @@ package survarium.mission
    import flash.text.TextField;
 
    // The top of the screen, in the middle: the goal's line for its first seconds, and a hint, small under
-   // it or alone in its place. A piece of news stands in the goal's place with its own small line.
+   // it or alone in its place. A piece of news stands in the goal's place with its own small line, never over
+   // Tab's page.
    public class MissionGoal extends Sprite
    {
       private static const SHOWN_MS:int = 8000;
@@ -71,6 +72,10 @@ package survarium.mission
 
       public function setNotice(text:String, small:String, ms:int, now:int) : void
       {
+         if(_covered)
+         {
+            return;
+         }
          _notice = text;
          _hint.text = small;
          _goalSpan = _hintSpan = new MissionSpan(now + ms);
@@ -98,6 +103,12 @@ package survarium.mission
       public function set covered(value:Boolean) : void
       {
          _covered = value;
+         // Of the news only its small line would be left, and whoever opens Tab has its subject before him.
+         if(value && _notice.length > 0)
+         {
+            endNotice();
+            _goalStrength = _hintStrength = 0;
+         }
          show(_goalStrength,_hintStrength);
       }
 

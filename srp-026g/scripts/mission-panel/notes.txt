@@ -34,6 +34,15 @@ shot note-mates
 wait 6000
 = goal
 = hint
+;   Tab ends the news, and there is none while it is held
+< R 0 mate|
+tab held
+= hint
+< R 0 mate|
+= hint
+tab let go
+= goal
+= hint
 
 [Tab opens on a note found since the last Tab, else on the task; the wheel and the numbers turn the list]
 list Ann ally, Miller ally
