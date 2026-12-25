@@ -158,6 +158,8 @@ pub struct Named {
     pub task: Option<Name>,
     /// None: nothing shows where it is.
     pub shown: Option<ShownHow>,
+    /// The width of the circle that shows it as an area: the radius.
+    pub within: Option<Metres>,
 }
 
 impl Find {
@@ -196,7 +198,7 @@ impl Asks for Find {
 
 impl Asks for Named {
     fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
-        let Named { title, model, task, shown: _ } = self;
+        let Named { title, model, task, shown: _, within: _ } = self;
         title.asks(each);
         all(NameKind::Prop, model, each);
         all(NameKind::Objective, task, each);

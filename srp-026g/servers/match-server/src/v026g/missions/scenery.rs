@@ -207,7 +207,7 @@ mod tests {
                     let prop = Prop { kind: PropKind::Find, model: word.to_owned(), lies: None };
                     mission.shared.props.insert(name(word), prop);
                     let title = Text::read(thing).expect("a text");
-                    Found::Key(Named { title, model: Some(name(word)), task: None, shown })
+                    Found::Key(Named { title, model: Some(name(word)), task: None, shown, within: None })
                 }
                 None => Found::Stash,
             };

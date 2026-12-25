@@ -202,6 +202,8 @@ fn a_document_has_a_name_and_a_page_and_a_key_a_name() {
     let read = finds("thing latch key at=\"tree_1\" title=\"A latch key\" seconds=2").unwrap();
     assert_eq!(read[&name("latch")].seconds, Seconds(2.0));
     assert!(matches!(&read[&name("latch")].what, Found::Key(named) if named.title.written() == "A latch key"));
+    let read = finds("thing latch key at=\"tree_1\" title=\"A latch key\" shown=area within=12").unwrap();
+    assert!(matches!(&read[&name("latch")].what, Found::Key(named) if named.within == Some(Metres(12.0))), "{read:?}");
     for (written, shown) in [("exact", ShownHow::Exact), ("area", ShownHow::Area)] {
         let read = finds(&format!("thing latch key at=\"tree_1\" title=\"A latch key\" shown={written}")).unwrap();
         assert!(matches!(&read[&name("latch")].what, Found::Key(named) if named.shown == Some(shown)), "{read:?}");
