@@ -79,16 +79,18 @@ fn equipment(tier: BotTier, rushers: RusherKits) -> BotEquipment {
     equipment
 }
 
+/// The profile of a body that goes by this name in a match of this tier: one kit for each outfit in which somebody has it, by
+/// the outfits' order.
+pub fn profile(name: &str, team: u8, outfits: &[Outfit], tier: BotTier, rushers: RusherKits) -> MatchProfile {
+    let kits: Vec<_> = outfits.iter().map(|outfit| outfit.worn(tier, rushers)).collect();
+    let kits = kits.iter().map(|(kit, skills)| (kit, *skills));
+    MatchProfile::from_kits(name, team, kits, Dictionary::shared(), 1)
+}
+
 impl Outfit {
-    /// The profile of the man who wears it, in a match of this tier. He has one kit, the first of his
-    /// role's, and the skills of his tier, whatever the level of a piece of his own is.
-    pub fn profile(
-        &self,
-        name: &str,
-        team: u8,
-        tier: BotTier,
-        rushers: RusherKits,
-    ) -> MatchProfile {
+    /// The kit of the man who wears it, in a match of this tier: the first of his role's; and the skills of his tier,
+    /// whatever the level of a piece of his own is.
+    fn worn(&self, tier: BotTier, rushers: RusherKits) -> (Loadout, [f32; MODIFIERS]) {
         let tier = self.tier.in_match_of(tier);
         let equipment = equipment(tier, rushers);
         let skills = BotSkillTier::for_gear_level(*tier.levels().end()).modifiers();
@@ -100,7 +102,7 @@ impl Outfit {
         {
             kit = self.kit(equipment, Some(vest));
         }
-        MatchProfile::from_loadouts(name, team, &[&kit], skills, Dictionary::shared(), 1)
+        (kit, skills)
     }
 
     /// Whether his own gun takes the rounds of his kit, whatever tier the match has.
@@ -192,7 +194,7 @@ mod tests {
 
     impl Outfit {
         fn worn_by_scar(&self, tier: BotTier) -> MatchProfile {
-            self.profile("Scar", 1, tier, RusherKits::default())
+            profile("Scar", 1, std::slice::from_ref(self), tier, RusherKits::default())
         }
     }
 
@@ -249,7 +251,7 @@ mod tests {
         for (kits, (role, tier)) in
             [RusherKits::owners(), RusherKits::default()].into_iter().flat_map(|kits| roles_and_tiers().map(move |man| (kits, man)))
         {
-            let gun = held(&with_own(role, &[]).profile("Scar", 1, tier, kits), GUN).expect("a bot has a gun");
+            let gun = held(&profile("Scar", 1, &[with_own(role, &[])], tier, kits), GUN).expect("a bot has a gun");
             let man = Outfit { tier: GearTier::Always(tier), ..with_the_gun(role, gun) };
             assert!(man.can_load_its_gun(kits), "{role} {tier} {gun}");
         }
@@ -301,7 +303,7 @@ mod tests {
             assert_eq!(BotEquipment::of(tier, pistol).rusher, RusherKit::Pistol, "{tier}");
         }
         for (role, tier) in roles_and_tiers() {
-            let man = |rushers| with_own(role, &[]).profile("Scar", 1, tier, rushers);
+            let man = |rushers| profile("Scar", 1, &[with_own(role, &[])], tier, rushers);
             let old = man(RusherKits::both(RusherKit::Control));
             assert_eq!(held(&man(pistol), GUN), held(&old, GUN), "{role} {tier}");
         }

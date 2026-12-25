@@ -201,6 +201,57 @@ impl Bots {
         Ok(self.with_tier(tier_of(identities)))
     }
 
+    /// The bot at `place` stays in its kit of this number: its mission says in which a man comes, and he changes it for no other.
+    pub(crate) fn keeps_to(&mut self, place: Place, kit: usize) {
+        if let Some(Some(bot)) = self.bots.get_mut(place) {
+            bot.keeps_to(kit);
+        }
+    }
+
+    /// Another man of a mission has the body at `place`, whose last man has left the match: a bot of its own, armed as the match armed
+    /// the place, in the kit of this number, calm and a man of the group `scope` from now on. `seed`: of what is left to chance in him.
+    /// Or why it cannot be armed.
+    pub(crate) fn seat(
+        &mut self,
+        seed: u32,
+        place: Place,
+        scope: Scope,
+        (identity, profile): (Option<BotIdentity>, &MatchProfile),
+        kit: usize,
+    ) -> Result<(), ArmError> {
+        let slot = self.sides.slot_of(scope);
+        let mut bot = Bot::new(seed, place, scope, identity.map(|bot| bot.role), self.sides.tuning(slot));
+        bot.arm_issued(profile, None)?;
+        bot.keeps_to(kit);
+        bot.gear.client_sway = recoil::ClientSway::Live;
+        bot.features.stock.pantry = stock::Pantry::of_profile(profile);
+        bot.take_skill(self.sides.crew_of(slot).life_skill());
+        self.tracker.belongs_to(place, scope);
+        if let Some(watch) = self.sides.state_mut(slot).features.alert.as_mut() {
+            bot.features.alert.stands_guard();
+            watch.is_joined_by(place);
+        }
+        self.bots[place] = Some(bot);
+        Ok(())
+    }
+
+    /// The body of the dead man at `place` goes: whoever has not found him yet never will.
+    pub(crate) fn takes_away(&mut self, place: Place) {
+        for slot in self.sides.slots() {
+            if let Some(watch) = self.sides.state_mut(slot).features.alert.as_mut() {
+                watch.has_no_more(place);
+            }
+        }
+    }
+
+    /// The match has bots of these scopes too, though none of them is there as it begins.
+    pub(crate) fn with_scopes(mut self, scopes: impl IntoIterator<Item = Scope>) -> Self {
+        for scope in scopes {
+            self.sides.have(scope);
+        }
+        self
+    }
+
     /// How the bots change kits in a match of `twist` (`None`: of no twist). One that deals everyone the same kits has a bot draw
     /// one of them for every life, as the players there do; a bot that kept the first until it was spent would hold one gun from
     /// the match's start to its end, and so would every other.

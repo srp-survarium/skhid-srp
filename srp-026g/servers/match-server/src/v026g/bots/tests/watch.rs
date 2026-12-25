@@ -1034,7 +1034,7 @@ fn the_man_who_is_left_rings_the_bell_if_nobody_stops_him() {
     const HANGS: [f32; 2] = [10.0, 32.0];
     for is_stopped in [false, true] {
         let mut game = Match::with_player_at(HIDDEN);
-        game.bots.hang_the_bell(GUARD, at(HANGS));
+        game.bots.hang_the_bell(group(), at(HANGS));
         game.until(1_000);
         game.player_fires(240.0);
         let fired = game.clock;
@@ -1065,8 +1065,8 @@ fn a_bell_raises_every_group_of_its_site() {
     for (hears, runs_to_alarm) in [(true, true), (true, false), (false, true)] {
         let mut game = Setup { apart: Some(FAR), ..Setup::with_nobody_about() }.begins();
         let bell = at([10.0, 32.0]);
-        game.bots.hang_the_bell(GUARD, bell);
-        game.bots.hang_the_bell(FAR, if hears { bell } else { at(HIDDEN) });
+        game.bots.hang_the_bell(group(), bell);
+        game.bots.hang_the_bell(Scope::of_group(Party::numbered(1), 2), if hears { bell } else { at(HIDDEN) });
         game.bots.set_kind(FAR, Kind { runs_to_alarm, ..Kind::ANY_MAN });
         game.until(1_000);
         assert_eq!([GUARD, FAR].map(|man| game.level(man)), [Alert::Calm; 2]);

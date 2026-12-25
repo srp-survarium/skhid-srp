@@ -1,8 +1,9 @@
-//! Whose side the players are on.
+//! Whose side the players are on, and whether a match has bodies for its people.
 
 use std::fmt;
 
-use mission::Name;
+use mission::bodies::NoBody;
+use mission::{Mission, Name};
 
 use super::Breach;
 use super::draws::Draws;
@@ -32,6 +33,20 @@ pub enum CastSlip {
     WaveOfAlias { alias: Name },
     /// A wave in a talk's line that can be said again, and the men of a wave are in the cast once.
     WaveSaidAgain,
+    /// In a match of so many players at this level somebody never gets a body.
+    NoBody { players: u8, level: Name, why: Box<NoBody> },
+}
+
+/// The first match that the mission offers in which somebody never gets a body.
+pub(crate) fn without_bodies(mission: &Mission) -> Option<CastSlip> {
+    let humans = mission.head.humans;
+    let players = (humans.least..=humans.most).filter_map(|players| u8::try_from(players).ok());
+    let mut matches = players.flat_map(|players| mission.head.difficulties.iter().map(move |level| (players, level)));
+    matches.find_map(|(players, level)| {
+        let of_match = mission.clone().for_match(level, players).ok()?;
+        let why = of_match.wardrobe().err()?;
+        Some(CastSlip::NoBody { players, level: level.clone(), why: Box::new(why) })
+    })
 }
 
 pub(super) fn faults(sources: &Sources) -> Vec<FileFault> {
@@ -171,6 +186,9 @@ impl fmt::Display for CastSlip {
                 f,
                 "a wave names its group itself: '{alias}' is an alias, and how many men a match has stands before anything is drawn"
             ),
+            CastSlip::NoBody { players, level, why } => {
+                write!(f, "with {players} players at the level '{level}' {why}")
+            }
             CastSlip::WaveSaidAgain => f.write_str(
                 "this part of a talk can be said again, and a wave comes once: its men are in the cast once",
             ),

@@ -93,6 +93,16 @@ impl Group {
         Self { alarm, highest: alarm.level(), vain: None, men: men.into_iter().map(|man| (man, Known::Present)).collect(), outing: None }
     }
 
+    /// A man of it comes in at this place. Who was there before him is forgotten.
+    pub(crate) fn is_joined_by(&mut self, man: Place) {
+        self.men.insert(man, Known::Present);
+    }
+
+    /// Nobody of it is at this place any more.
+    pub(crate) fn has_no_more(&mut self, man: Place) {
+        self.men.remove(&man);
+    }
+
     pub(crate) fn step(&mut self, now: Time, event: GroupEvent, numbers: &Numbers) {
         self.time_passes(now, numbers);
         match event {

@@ -567,6 +567,13 @@ impl Tracker {
         self.places.push(PlaceState::new(side, false));
     }
 
+    /// Whoever comes to this place next is a man of `scope`.
+    pub(super) fn belongs_to(&mut self, place: Place, scope: Scope) {
+        if let Some(state) = self.places.get_mut(place) {
+            (state.side, state.part) = (scope.side(), scope.part());
+        }
+    }
+
     pub(super) fn entered(&mut self, place: Place, entered: bool) {
         if let Some(state) = self.places.get_mut(place) {
             state.present = entered;

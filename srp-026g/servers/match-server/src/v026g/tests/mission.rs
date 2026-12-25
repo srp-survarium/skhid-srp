@@ -109,7 +109,9 @@ fn the_mission() -> Mission {
 /// The roster of this mission: `humans` players, and behind them its people.
 fn roster(mission: &Mission, humans: usize) -> MatchSetup {
     let men = mission.cast.men();
-    let mut setup = setup(humans + men.len(), missions_map());
+    // A man who has no body from the start has none of his own.
+    let bodies = men.len().min(usize::from(mission_rule::PLACES) - humans);
+    let mut setup = setup(humans + bodies, missions_map());
     setup.kind = MatchKind::Mission;
     let (players, bodies) = setup.players.split_at_mut(humans);
     for player in players {
@@ -1094,7 +1096,7 @@ fn a_mission_needs_its_roster_and_a_map_that_has_one() {
     mission.cast.groups.insert(name("wanderers"), Group { side: name("strangers"), people: stranger, mix: Vec::new(), life: None });
     let made = |setup: MatchSetup| registry(mission.clone()).create_growing(setup).map(drop);
     let people = mission.cast.men().len();
-    let refused = Err(CreateError::MissionRoster { humans: Humans { least: 2, most: 3 }, people });
+    let refused = Err(CreateError::MissionRoster { humans: Humans { least: 2, most: 3 }, bodies: people });
     for humans in [2, 3] {
         assert_eq!(made(roster(&mission, humans)), Ok(()), "{humans} players");
     }
@@ -1139,7 +1141,7 @@ fn a_mission_has_the_men_of_a_match_of_its_size() {
         assert_eq!(made(roster(&for_match(players), players.into())), Ok(()), "{players} players");
     }
     let people = for_match(2).cast.men().len();
-    let refused = Err(CreateError::MissionRoster { humans: mission.head.humans, people });
+    let refused = Err(CreateError::MissionRoster { humans: mission.head.humans, bodies: people });
     assert_eq!(made(roster(&mission, 2)), refused, "the men of one player");
 }
 
@@ -1200,6 +1202,47 @@ fn a_waves_men_come_in_one_after_the_other_at_one_entry() {
         show(&mut bench, place.into(), Some([spot.x, spot.y, spot.z].map(|metres| metres as f32)));
         stand.push(spot);
     }
+    bench.assert_no_faults();
+}
+
+/// So many raiders of the wave of this number.
+fn sends(wave: u16, count: i64) -> Step {
+    let Step::Deed(Deed::Wave { group, from, after, entry_wait, order, per_player, .. }) = the_wave(&[name("bridge")]) else {
+        unreachable!("a wave");
+    };
+    Step::Deed(Deed::Wave { wave, group, from, after, entry_wait, order, count, per_player })
+}
+
+/// Of the match's 19 bodies 18 belong to men whom the story never brings, the last to the man of the first wave. The man of the second
+/// wave comes once that one is dead, in his place, for the match has nobody else's to give.
+#[test]
+fn a_man_for_whom_no_body_is_left_comes_in_the_place_of_one_who_is_dead() {
+    let mut mission = with_rules(without_traps(), vec![Rule { on: Event::Entered, ..at_the_bridge(vec![sends(0, 1), sends(1, 1)]) }]);
+    mission.cast.groups.get_mut(&name("villagers")).expect("villagers").people.truncate(1);
+    let raiders = mission.cast.groups.get_mut(&name("raiders")).expect("raiders");
+    let person = raiders.mix[0].person.clone();
+    raiders.people = vec![People::Unnamed { count: 17, per_player: None, person }];
+    let of_match = mission.for_players(1).expect("its level");
+    assert_eq!((of_match.cast.men().len(), of_match.wardrobe().expect("a body for everybody").bodies().len()), (20, 19));
+    let setup = roster(&of_match, 1);
+    let mut bench = patrol_bench_of(mission, setup, open_floor());
+    let place = 19;
+    let comings = |bench: &Bench| -> Vec<bool> {
+        bench.game().events().iter().filter(|(_, who, _)| *who == place).map(|&(_, _, entered)| entered).collect()
+    };
+    assert!(bench.until(3_000, plays));
+    show(&mut bench, 0, None);
+    assert!(bench.until(10_000, |bench| comings(bench) == [true]), "{:?}", bench.game().events());
+    show(&mut bench, place, Some([3.0, 0.0, 0.0]));
+    bench.run(5_000);
+    assert_eq!(comings(&bench), [true], "he lives");
+    show(&mut bench, place, None);
+    assert!(bench.until(20_000, |bench| comings(bench) == [true, false, true]), "{:?}", comings(&bench));
+    show(&mut bench, place, Some([3.0, 0.0, 0.0]));
+    bench.run(3_000);
+    let walks = bench.clients[0].relays_of(place as u8).len();
+    bench.run(3_000);
+    assert!(bench.clients[0].relays_of(place as u8).len() > walks, "the next man's bot plays him");
     bench.assert_no_faults();
 }
 

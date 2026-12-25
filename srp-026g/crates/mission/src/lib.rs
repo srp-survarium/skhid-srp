@@ -4,6 +4,7 @@
 //!
 //! A thing is named by its [`Name`], and whatever names it finds it in the table of its kind.
 
+pub mod bodies;
 pub mod cast;
 pub mod condition;
 mod drawn;

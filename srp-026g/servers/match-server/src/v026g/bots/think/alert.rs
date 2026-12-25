@@ -607,6 +607,11 @@ impl Watch {
         Self { group: Group::new(men, Guard::Calm), numbers, calls: Vec::new(), fallen: Vec::new(), faced: None, bell: None, unanswered: None }
     }
 
+    /// A man of it comes in at this place.
+    pub(crate) fn is_joined_by(&mut self, man: Place) {
+        self.group.is_joined_by(man);
+    }
+
     pub(crate) fn group(&mut self) -> &mut Group {
         &mut self.group
     }

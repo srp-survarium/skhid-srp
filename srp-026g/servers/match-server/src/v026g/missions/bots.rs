@@ -1,10 +1,10 @@
 //! What the server's bots are told of a mission whose people they play: whose knowledge each of them shares, who is a foe of
 //! whom, and what each does while nothing is wrong.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use mapdata::Vec3;
-use mission::cast::{Cast, Group, Routine};
+use mission::cast::{Cast, Routine};
 use mission::map::{Leg, Map, Post, PostPlace, Route, Stop};
 use mission::shared::{Difficulty, Fight, Profile, Skill};
 use mission::story::Led;
@@ -24,26 +24,35 @@ use crate::v026g::bots::tuning::{AlertTuning, LevelTimes};
 /// players are one whole side. `sides`: of the match's places.
 pub(crate) fn scopes(cast: &Cast, places: &MenInPlaces, sides: &[Side]) -> Vec<Scope> {
     let men = cast.men();
-    let group = |man: usize| cast.groups.keys().position(|name| name == men[man].group).expect("a man's group is the cast's");
-    let part = |place: usize| match places.man_at(place) {
-        Some(man) => Part::Group(u8::try_from(group(man)).expect("a match has no more groups than places")),
-        None => Part::Whole,
+    let scope = |(place, &side)| match places.man_at(place) {
+        Some(man) => scope_of(cast, men[man].group),
+        None => Scope::whole(side),
     };
-    sides.iter().enumerate().map(|(place, &side)| Scope::of(side, part(place))).collect()
+    sides.iter().enumerate().map(scope).collect()
 }
 
-/// The sites' bells, each once for every group that lives there: a place of the group in the match, and where the bell hangs.
-pub(crate) fn bells(mission: &Mission, places: &MenInPlaces) -> Vec<(usize, Vec3)> {
-    let men = mission.cast.men();
-    let hangs = |(name, group): (&Name, &Group)| {
-        let Some(Routine::Site(site)) = &group.life else {
+/// Whose knowledge the men of this group share.
+pub(crate) fn scope_of(cast: &Cast, group: &Name) -> Scope {
+    let number = cast.groups.keys().position(|name| name == group).and_then(|number| u8::try_from(number).ok());
+    let side = mission_rule::Side::new(cast.side_number(&cast.groups[group].side)).expect("a mission has no more sides than its rule");
+    Scope::of(Side::of_party(side), Part::Group(number.expect("one of the cast's groups, and they are few")))
+}
+
+/// Every group of which somebody is in the match, now or later.
+pub(crate) fn groups(cast: &Cast) -> BTreeSet<&Name> {
+    cast.men().into_iter().map(|man| man.group).collect()
+}
+
+/// The sites' bells, each once for every group that lives there, and where it hangs.
+pub(crate) fn bells(mission: &Mission) -> Vec<(Scope, Vec3)> {
+    let hangs = |group: &Name| {
+        let Some(Routine::Site(site)) = &mission.cast.groups[group].life else {
             return None;
         };
         let bell = mission.map.sites[site].alarm.as_ref()?;
-        let first = men.iter().position(|man| man.group == name)?;
-        Some((places.place_of(first)?, at(&mission.map, bell)))
+        Some((scope_of(&mission.cast, group), at(&mission.map, bell)))
     };
-    mission.cast.groups.iter().filter_map(hangs).collect()
+    groups(&mission.cast).into_iter().filter_map(hangs).collect()
 }
 
 /// How the sides of a mission stand to each other as it begins. `sides`: as for [`scopes`].
@@ -388,11 +397,9 @@ mod tests {
     #[test]
     fn a_group_has_the_bell_of_its_site() {
         let mission = with_a_herd(2);
-        let first = mission.cast.men().iter().position(|man| man.group.as_str() == "herd").expect("a herd");
         let bell = mission.map.sites[&name("lodge")].alarm.clone().expect("a bell");
-        assert_eq!(bells(&mission, &MenInPlaces::behind(3, &mission.cast)), [(3 + first, at(&mission.map, &bell))]);
-        let kept = kept_mission();
-        assert_eq!(bells(&kept, &MenInPlaces::behind(3, &kept.cast)), []);
+        assert_eq!(bells(&mission), [(scope_of(&mission.cast, &name("herd")), at(&mission.map, &bell))]);
+        assert_eq!(bells(&kept_mission()), []);
     }
 
     /// The second of the lodge has a post with nothing to look at.
