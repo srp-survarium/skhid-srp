@@ -7,6 +7,7 @@
 use match_place::{PLACES, Place};
 
 use super::{Alive, HELP_MS, SquadClip, Squad, Stance};
+use crate::ease;
 use crate::state::State;
 
 /// How long the helper takes from where he pressed the key to where he kneels: his clip walks in for so long.
@@ -85,6 +86,14 @@ impl Squad {
         })
     }
 
+    /// The man at `place` is somewhere else now: a pull that he is in, on either side, breaks off.
+    pub(crate) fn parts(&mut self, place: Place) {
+        self.hit.put(place);
+        if let Stance::Rising { by: Some(by), .. } = self.stances[usize::from(place.get())] {
+            self.hit.put(by);
+        }
+    }
+
     /// A pull breaks off when a blow hits the helper, or he falls, dies or leaves. The one he pulled is saved all the
     /// same: he goes on to get up alone, from the moment of that clip that is most like where he is.
     pub(super) fn break_off(&mut self, players: &[Option<Alive>; PLACES as usize], now: u32) {
@@ -143,7 +152,7 @@ pub fn helper_step(
         // Evenly from where he is, to arrive as the clip has him down.
         Engaged::Helps { since, .. } => {
             let left = since.saturating_add(APPROACH_MS).saturating_sub(now);
-            let share = ms as f32 / (left + ms).max(1) as f32;
+            let share = ease::share(left, ms);
             let [dx, dz] = level(WAY[0].1);
             let kneel = [lies[0] + dx, lies[2] + dz];
             let feet = core::array::from_fn(|at| here[at] + (kneel[at] - here[at]) * share);

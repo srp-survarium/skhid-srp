@@ -4,6 +4,7 @@ mod blame;
 mod camp;
 mod commands;
 mod doors;
+mod ease;
 mod hunt;
 mod motions;
 mod pairs;

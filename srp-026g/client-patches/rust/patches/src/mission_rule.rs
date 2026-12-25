@@ -12,17 +12,21 @@
 #![forbid(unsafe_code)]
 
 use mission_rule::tables::{Kit, Point};
-use mission_rule::{PointRow, CalmPace, ClipSlots, Comes, Command, Entry, Fault, PLACES, Place, Playing, State, Stepped, Tables, TrapRow};
+use mission_rule::{Landing, CalmPace, ClipSlots, Comes, Command, Entry, Fault, PLACES, Place, Playing, State, Stepped, Tables, TrapRow};
 use srp_validate::world::Stored;
 
 use crate::{mission_doors, mission_men, mission_restart, mission_traps};
 use crate::vostok::artefact_hunt::RespawnTick;
 use crate::vostok::log::{self, Piece::{Dec, Text}};
+use crate::vostok::mission_teleport::Footing;
 use crate::vostok::types::GameTime;
 use crate::vostok::{
     Context, Flow, Lock, MissionRuleOnPlaceEntersExit, MissionRuleOnPlaceLeavesExit, NoExit, OptionsRead, Thread,
     mission_rule as native, respawn,
 };
+
+/// The simulation tick of this exe, by which the respawn rule runs.
+const TICK_MS: u32 = 50;
 
 /// A match that is a mission.
 struct Mission {
@@ -267,14 +271,14 @@ pub fn on_respawn_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let thread = ctx.thread();
     let rule = MISSION.with(thread, |mission| Some(mission.as_ref()?.rule));
     let Some((rule, tick)) = rule.zip(RespawnTick::at(ctx)) else { return Flow::Continue };
-    let places = (0..PLACES).filter_map(Place::new);
+    let places = places_of_the_match();
     places.filter(|place| rule.held(*place)).for_each(|place| tick.void(place.get()));
     tick.due().filter_map(Place::new).for_each(|place| begin_life(&tick, place));
 
     // At most one command a lane ends in a tick.
     let mut moved: [Option<(TrapRow, bool)>; PLACES as usize] = [None; PLACES as usize];
     let mut checkpoint = false;
-    let mut teleports: [Option<(Place, PointRow)>; PLACES as usize] = [None; PLACES as usize];
+    let mut teleports: [Option<(Place, Landing)>; PLACES as usize] = [None; PLACES as usize];
     let now = MISSION.with(thread, |mission| {
         let Some(Mission { rule, tables }) = mission else { return None };
         for ((moved, teleport), (lane, value)) in moved.iter_mut().zip(&mut teleports).zip(native::values(ctx)) {
@@ -293,6 +297,7 @@ pub fn on_respawn_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
     });
     moved.into_iter().flatten().for_each(|(trap, laid)| move_trap(&tick, trap, laid));
     teleports.into_iter().flatten().for_each(|(place, to)| teleport(&tick, place, to));
+    places_of_the_match().for_each(|place| ease(&tick, place));
     let Some(now) = now else { return Flow::Continue };
     if now.restarts() != rule.restarts() {
         mission_restart::begin_anew(&tick, &rule);
@@ -303,17 +308,30 @@ pub fn on_respawn_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
-/// Whoever lives at `place` stands at the point `to` from this tick on, looking its way. A point that the match's tables
-/// have not moves nobody.
-fn teleport(tick: &RespawnTick<'_>, place: Place, to: PointRow) {
+fn places_of_the_match() -> impl Iterator<Item = Place> {
+    (0..PLACES).filter_map(Place::new)
+}
+
+/// Whoever lives at `place` stands at the point of `to`, or beside it, from this tick on, looking the point's way. A
+/// point that the match's tables have not moves nobody.
+fn teleport(tick: &RespawnTick<'_>, place: Place, to: Landing) {
     let thread = tick.thread();
-    let point = MISSION.with(thread, |mission| mission.as_ref()?.tables.point(to));
+    let point = MISSION.with(thread, |mission| mission.as_ref()?.tables.point(to.point));
     match point {
         Some(point) => {
-            tick.teleport(place.get(), point.position(), point.yaw());
+            tick.teleport(place.get(), to.aside.of(point.position()), point.yaw());
         }
-        None => log::refusal(thread, &[Text("mission rule: a teleport to point "), Dec(u32::from(to.get())), Text(", which the match has not")]),
+        None => log::refusal(thread, &[Text("mission rule: a teleport to point "), Dec(u32::from(to.point.get())), Text(", which the match has not")]),
     }
+}
+
+/// This tick's step of the man at `place` onto the spot of the motion that he begins, if he is on such a way.
+fn ease(tick: &RespawnTick<'_>, place: Place) {
+    let thread = tick.thread();
+    tick.nudge(place.get(), |Footing { feet, yaw }| {
+        let eased = MISSION.with(thread, |mission| mission.as_ref()?.rule.eased(place, tick.time(), TICK_MS, feet, yaw))?;
+        Some(Footing { feet: eased.feet, yaw: eased.yaw })
+    });
 }
 
 /// `trap` lies at its point from this tick on, or nowhere. One that the match's tables have not lies

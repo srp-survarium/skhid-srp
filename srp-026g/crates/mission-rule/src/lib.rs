@@ -27,6 +27,7 @@ mod blow;
 pub mod calm_eyes;
 mod command;
 mod doors;
+mod ease;
 mod friendly;
 mod health;
 mod held;
@@ -54,6 +55,7 @@ mod wire;
 
 pub use blow::Blow;
 pub use command::{BLASTS, BlastRow, CalmPace, CharacterRow, Comes, Command, DOORS, DoorRow, Life, PointRow, SCENERY, SOUNDS, SceneryRow, SoundRow, TRAPS, TrapRow, Verdict};
+pub use ease::{EASE_MS, EASE_REACH_M, EASE_TURN_RAD, Eased, Off, Spot, runs_into};
 pub use doors::{Door, DoorWord, Leaf, LeafModel, Swing, doors};
 pub use friendly::{Friendly, PAIN_UNITS, Pain};
 pub use restart::BACK_SAFE_MS;
@@ -78,7 +80,7 @@ pub use squad::{
 pub use state::{Entry, Fault, State, Stepped};
 pub use sum::grown;
 pub use tables::{RANKED_PLAYERS, TAG, Tables};
-pub use teleport::BLACKOUT_MS;
+pub use teleport::{ASIDES, Aside, BLACKOUT_MS, Landing};
 pub use thing::{Moved, ThingTo};
 pub use value::{Bits, Code, Value};
 pub use voices::{LATE_MS, LINES, Line, Speaker, TAKES, Take, Utterance, VoiceKind};

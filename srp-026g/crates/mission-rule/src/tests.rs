@@ -1109,7 +1109,8 @@ fn a_gun_that_is_put_away_stays_so_until_the_man_has_it_again() {
 #[test]
 fn a_teleport_is_read_as_it_was_sent_and_only_the_one_to_black_changes_the_rule() {
     let black = Command::Teleport { place: place(19), to: None };
-    let moved = Command::Teleport { place: place(19), to: PointRow::new(1023) };
+    let to = Landing { point: PointRow::new(1023).unwrap(), aside: Aside::new(ASIDES).unwrap() };
+    let moved = Command::Teleport { place: place(19), to: Some(to) };
     let mut state = State::EMPTY;
     send(&mut state, 2, black);
     assert_eq!(state.blacked_out(place(19), 0), Some(0));
@@ -1117,4 +1118,35 @@ fn a_teleport_is_read_as_it_was_sent_and_only_the_one_to_black_changes_the_rule(
     let before = state;
     send(&mut state, 2, moved);
     assert_eq!(state.blacked_out(place(19), 0), before.blacked_out(place(19), 0));
+}
+
+#[test]
+fn a_body_is_eased_by_a_command_that_is_read_as_it_was_sent() {
+    let to = Spot::at([511.9, -0.001], -3.0);
+    let ease = Command::Ease { place: place(2), to };
+    let mut state = State::EMPTY;
+    send(&mut state, 3, ease);
+    assert_eq!(state.eases[2], None, "nobody has a life there yet");
+    send(&mut state, 3, spawn(2, 7, 0));
+    send(&mut state, 3, ease);
+    assert_eq!(state.eases[2].map(|ease| ease.to), Some(to));
+    assert_eq!(through_the_world(&state), state);
+    assert!(state.has(ease), "one that got lost is not done late");
+
+    state.died(place(2));
+    assert_eq!(state.eases[2], None);
+}
+
+#[test]
+fn a_teleport_ends_the_way_that_eased_a_man_and_the_pull_that_he_was_in() {
+    let mut state = State::EMPTY;
+    send(&mut state, 3, spawn(2, 7, 0));
+    send(&mut state, 3, Command::Ease { place: place(2), to: Spot::at([1.0, 1.0], 0.0) });
+    state.squad.stances[0] = Stance::Rising { since: 0, by: Some(place(1)) };
+    for moved in [2, 0] {
+        let to = Some(Landing::on(PointRow::new(0).unwrap()));
+        send(&mut state, 3, Command::Teleport { place: place(moved), to });
+    }
+    assert_eq!(state.eases[2], None);
+    assert!(state.squad.hit.contains(place(1)), "who pulled him lets go");
 }

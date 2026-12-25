@@ -40,6 +40,8 @@ impl Commanded {
         let first = match command.place() {
             // A player's hands, and where he stands, are told of on a body's lane too.
             Some(place) if matches!(command, Command::Job { .. } | Command::Teleport { .. }) => of_a_body(place).unwrap_or(0),
+            // Not on the man's own lane, where it would wait behind the motion that it goes with.
+            Some(place) if matches!(command, Command::Ease { .. }) => of_a_body(place)? + 1,
             Some(place) => of_a_body(place)?,
             None => 0,
         };

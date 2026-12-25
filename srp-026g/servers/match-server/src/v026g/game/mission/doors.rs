@@ -134,7 +134,7 @@ pub(super) struct Doors {
     /// Whether the locks that the mission begins with have been told.
     is_laid: bool,
     hands: Vec<Hand>,
-    /// Men whom another has taken their door from, or whom a restart has: they let it go at the next look.
+    /// Men whom another has taken their door from, or whom a restart or a teleport has: they let it go at the next look.
     dropped: Vec<usize>,
 }
 
@@ -309,6 +309,18 @@ impl Doors {
         if self.doors.contains_key(door) {
             self.hands.push(Hand { door: door.clone(), word, man, errand, since: time, reach: Reach::Coming });
         }
+    }
+
+    /// The man is somewhere else now: whatever door he had a hand at is let go, and his bot forgets it at the next look.
+    /// Whether his motion at it was under way.
+    pub(super) fn is_taken_away(&mut self, man: usize) -> bool {
+        let his = |hand: &Hand| hand.man == man;
+        let plays = self.hands.iter().any(|hand| his(hand) && matches!(hand.reach, Reach::Working { .. }));
+        if self.hands.iter().any(his) {
+            self.hands.retain(|hand| !his(hand));
+            self.dropped.push(man);
+        }
+        plays
     }
 
     /// Where a man whom the story sends to a door is to go.

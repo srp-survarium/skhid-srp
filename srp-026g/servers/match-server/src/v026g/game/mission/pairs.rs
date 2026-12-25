@@ -9,6 +9,7 @@ use mapdata::{Vec3, World};
 use mission_rule::Command;
 
 use super::{Game, People, named};
+use crate::v026g::bots::kin::yaw_of;
 use crate::v026g::bots::view::{Clock, MatchView};
 use crate::v026g::bots::{Bots, Duty, Post};
 use crate::v026g::game::story::Story;
@@ -115,9 +116,15 @@ impl Game {
         let [Some(first), Some(second)] = two.map(|man| people.men.place_of(man)) else {
             return;
         };
+        let stands = two.map(|man| people.meetings.stand_of(man));
         let pair = Command::Pair { places: [named(first), named(second)], motions: act.rows };
         let after = self.command(people, pair, when.now);
         people.meetings.began(two, after);
+        for (place, stand) in [first, second].into_iter().zip(stands) {
+            if let Some(stand) = stand {
+                self.eases_onto(people, place, stand.at, yaw_of([stand.way.x, stand.way.z]), when.now);
+            }
+        }
         let until = after.saturating_add(u32::try_from(act.lasts.as_millis()).unwrap_or(u32::MAX));
         if let Some(walkers) = self.walkers.as_mut() {
             for place in [first, second] {

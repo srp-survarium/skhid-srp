@@ -25,6 +25,7 @@
 //! | 20 x 5 | each place: what it was told last of the work of its hands (1), since when (4) | as a body's motion |
 //! | 3 | whose gun is put away | one bit a place, as the traps |
 //! | 1 + 1 + 4 | the music: what was said last (1), its fading in tenths of a second (1), since when (4) | 0 nothing yet and zero for the rest, 1 silence, else the track's number and 2; the world's ms |
+//! | 20 x 8 | each place: the spot onto which it is eased, its top bit set (4), since when (4) | zeros for none |
 //!
 //! Which layout a match's worlds have is said by its options ([`Tables::layout`](crate::Tables::layout)): a
 //! recording outlives the build that made it, and its worlds cannot be split without the size of the state.
@@ -48,6 +49,7 @@ use crate::motions::{MotionRow, Told};
 use crate::music::{Cue, Fading, Track};
 use crate::squad::{Help, Squad, Stance};
 use crate::state::{Body, Coming, Lane, Outcome, Stage, State};
+use crate::ease::Ease;
 use crate::teleport::Blackout;
 use crate::thing::Thing;
 use crate::value::{MOST_DATA, Value};
@@ -59,7 +61,7 @@ pub struct Layout(u8);
 
 impl Layout {
     /// What this build writes.
-    pub const NOW: Layout = Layout(38);
+    pub const NOW: Layout = Layout(39);
 
     /// None for a number that this build does not know.
     pub(crate) fn of(number: u8) -> Option<Layout> {
@@ -107,6 +109,7 @@ const NOTHING_SAID: u8 = 0;
 const SILENCE: u8 = 1;
 const FIRST_TRACK: u8 = 2;
 /// What the bytes of a world carry behind the lines: each place's job, who has stowed, the music.
+const EASES: usize = PLACES as usize * Ease::BYTES;
 pub(crate) const AFTER_THE_LINES: usize = PLACES as usize * TOLD + Places::BYTES + MUSIC;
 const _: () = assert!(SCENERY_TURNED * 8 == SCENERY as usize);
 /// A row of a recorded line: the line's bits plus one, so that zeros are no line, and when it began.
@@ -179,7 +182,7 @@ fn decode_since(bytes: &[u8]) -> Option<[Option<u32>; 8]> {
 impl State {
     /// The bytes of a state as this build writes it, [`Layout::NOW`].
     pub const BYTES: usize = HEAD + PLACES as usize * (BODY + LANE) + LAID + 2 * SINCE + TURNED + SQUAD + LEFT_WITH + DEATHS + Places::BYTES + Blackout::BYTES + HOLDS + Thing::BYTES
-        + RESTARTS + SCENERY_TURNED + HITS + FRIENDLY + WORN + SPOKEN + AFTER_THE_LINES;
+        + RESTARTS + SCENERY_TURNED + HITS + FRIENDLY + WORN + SPOKEN + AFTER_THE_LINES + EASES;
 
     pub fn encode(&self) -> [u8; Self::BYTES] {
         let mut out = [0; Self::BYTES];
@@ -204,7 +207,11 @@ impl State {
         let (worn, rest) = rest.split_at_mut(WORN);
         let (spoken, rest) = rest.split_at_mut(SPOKEN);
         let (jobs, rest) = rest.split_at_mut(PLACES as usize * TOLD);
-        let (stowed, music) = rest.split_at_mut(Places::BYTES);
+        let (stowed, rest) = rest.split_at_mut(Places::BYTES);
+        let (music, eases) = rest.split_at_mut(MUSIC);
+        for (out, ease) in eases.chunks_exact_mut(Ease::BYTES).zip(self.eases) {
+            out.copy_from_slice(&Ease::encode(ease));
+        }
         encode_friendly(&self.friendly, friendly);
         head.copy_from_slice(&[encode_outcome(self.outcome)]);
         for (out, body) in bodies.chunks_exact_mut(BODY).zip(&self.bodies) {
@@ -281,7 +288,8 @@ impl State {
         let (worn, rest) = rest.split_at(WORN);
         let (spoken, rest) = rest.split_at(SPOKEN);
         let (jobs, rest) = rest.split_at(PLACES as usize * TOLD);
-        let (stowed, music) = rest.split_at(Places::BYTES);
+        let (stowed, rest) = rest.split_at(Places::BYTES);
+        let (music, eases) = rest.split_at(MUSIC);
         let mut state = State::EMPTY;
         state.outcome = decode_outcome(*head.first()?)?;
         state.squad = decode_squad(squad)?;
@@ -341,6 +349,9 @@ impl State {
             return None;
         }
         state.music = decode_music(music.try_into().ok()?)?;
+        for (ease, bytes) in state.eases.iter_mut().zip(eases.chunks_exact(Ease::BYTES)) {
+            *ease = Ease::decode(bytes.try_into().ok()?)?;
+        }
         Some(state)
     }
 }

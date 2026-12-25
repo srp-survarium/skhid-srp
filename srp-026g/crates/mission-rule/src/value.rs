@@ -1,5 +1,7 @@
 //! The bytes a command travels in: the mission's values of a profile input.
 
+use crate::ease::Spot;
+use crate::teleport::Aside;
 use crate::command::{Comes, DOOR_BITS, MUSIC_BITS, PAIR_BITS, PointRow, RESTART_BITS, SceneryRow};
 use crate::held::View;
 use match_place::PLACES;
@@ -88,6 +90,8 @@ pub enum Code {
     Teleport,
     /// [`Command::Pair`](crate::Command::Pair).
     Pair,
+    /// [`Command::Ease`](crate::Command::Ease).
+    Ease,
 }
 
 const BLAST: u8 = 0x07;
@@ -113,6 +117,7 @@ const TURN: u8 = 0x26;
 const JOB: u8 = 0x2A;
 const STOW: u8 = 0x2B;
 const PAIR: u8 = 0x2C;
+const EASE: u8 = 0x2D;
 const TELEPORT: u8 = 0x2F;
 const HIDE_THING: u8 = 0x23;
 const LAY_THING: u8 = 0x24;
@@ -135,8 +140,11 @@ const FIGHT_ENDED_DATA: u8 = 1;
 const MOTION_DATA: u8 = 2;
 const JOB_DATA: u8 = 2;
 const STOW_DATA: u8 = 1;
-/// A place, whether it names a point, and the point.
-const TELEPORT_DATA: u8 = (crate::command::PLACE_BITS + 1 + PointRow::BITS).div_ceil(DATA_BITS) as u8;
+/// A place, whether it names a point, the point and the place beside it.
+const TELEPORT_DATA: u8 = (crate::command::PLACE_BITS + 1 + PointRow::BITS + Aside::BITS).div_ceil(DATA_BITS) as u8;
+/// A place and a spot.
+const EASE_DATA: u8 = (crate::command::PLACE_BITS + Spot::BITS).div_ceil(DATA_BITS) as u8;
+const _: () = assert!(EASE_DATA <= HOLD_DATA);
 const PAIR_DATA: u8 = PAIR_BITS.div_ceil(DATA_BITS) as u8;
 const _: () = assert!(PAIR_DATA <= HOLD_DATA);
 const SOUND_DATA: u8 = 1;
@@ -186,6 +194,7 @@ impl Code {
             Code::Stow => STOW_DATA,
             Code::Teleport => TELEPORT_DATA,
             Code::Pair => PAIR_DATA,
+            Code::Ease => EASE_DATA,
         }
     }
 }
@@ -223,6 +232,7 @@ impl Value {
             JOB => Some(Value::Code(Code::Job)),
             STOW => Some(Value::Code(Code::Stow)),
             TELEPORT => Some(Value::Code(Code::Teleport)),
+            EASE => Some(Value::Code(Code::Ease)),
             PAIR => Some(Value::Code(Code::Pair)),
             DATA..AFTER_DATA => Some(Value::Data(Bits::low(u32::from(byte - DATA)))),
             _ => None,
@@ -258,6 +268,7 @@ impl Value {
             Value::Code(Code::Job) => JOB,
             Value::Code(Code::Stow) => STOW,
             Value::Code(Code::Teleport) => TELEPORT,
+            Value::Code(Code::Ease) => EASE,
             Value::Code(Code::Pair) => PAIR,
             Value::Data(bits) => DATA + bits.get(),
         }

@@ -2,6 +2,7 @@
 //! game alone, at the command's tick; the rule keeps only whose picture is black for it.
 
 use crate::Place;
+use crate::command::PointRow;
 use crate::held::{FADE_MS, View};
 use crate::places::Places;
 use crate::state::State;
@@ -9,6 +10,64 @@ use crate::state::State;
 /// How long a player's own picture stays black once it is ordered: the fade to black, and a moment in which he is moved. Then it
 /// fades back as a scene's does.
 pub const BLACKOUT_MS: u32 = FADE_MS + 500;
+
+/// The places beside a point, for when somebody stays on it: eight round it, and eight round those.
+pub const ASIDES: u8 = 16;
+/// How far the nearer eight are from the point, metres; the farther are twice as far.
+const RING_M: f32 = 0.9;
+/// The sine and cosine of an eighth of a circle.
+const HALF_TURN: f32 = core::f32::consts::FRAC_1_SQRT_2;
+const ROUND: [[f32; 2]; 8] = [
+    [0.0, 1.0],
+    [HALF_TURN, HALF_TURN],
+    [1.0, 0.0],
+    [HALF_TURN, -HALF_TURN],
+    [0.0, -1.0],
+    [-HALF_TURN, -HALF_TURN],
+    [-1.0, 0.0],
+    [-HALF_TURN, HALF_TURN],
+];
+
+/// Where a man stands by a point: on it, or at one of the [`ASIDES`] places beside it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Aside(u8);
+
+impl Aside {
+    pub(crate) const BITS: u32 = 5;
+    /// On the point itself.
+    pub const ON: Aside = Aside(0);
+
+    /// None for a number that no place has.
+    pub const fn new(number: u8) -> Option<Aside> {
+        if number <= ASIDES { Some(Aside(number)) } else { None }
+    }
+
+    pub const fn get(self) -> u8 {
+        self.0
+    }
+
+    /// The place beside `point`, level with it: x, y and z.
+    pub fn of(self, [x, y, z]: [f32; 3]) -> [f32; 3] {
+        let Some(nth) = self.0.checked_sub(1) else { return [x, y, z] };
+        let [right, ahead] = ROUND[usize::from(nth % 8)];
+        let far = RING_M * f32::from(nth / 8 + 1);
+        [x + right * far, y, z + ahead * far]
+    }
+}
+
+/// Where a teleported man comes to stand.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Landing {
+    /// The row of the table of points, whose way he looks.
+    pub point: PointRow,
+    pub aside: Aside,
+}
+
+impl Landing {
+    pub const fn on(point: PointRow) -> Landing {
+        Landing { point, aside: Aside::ON }
+    }
+}
 
 /// Whose own pictures have gone black, and since when the latest of them.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -40,6 +99,13 @@ impl State {
         let mut who = if runs { self.blackout.who } else { Places::NONE };
         who.put(place);
         self.blackout = Blackout { who, since: now };
+    }
+
+    /// What tied the man at `place` to where he was is over: the way that eased him onto a place there, and the help that
+    /// he gave or got. A pull breaks off as when a blow hits the helper.
+    pub(crate) fn leaves_where_he_was(&mut self, place: Place) {
+        self.eases[usize::from(place.get())] = None;
+        self.squad.parts(place);
     }
 
     /// What the player at `own` sees and since when: the scene that holds everybody, or else the black of his own teleport.
@@ -84,5 +150,19 @@ mod tests {
         assert_eq!(state.blacked_out(place(0), 1100), Some(1100));
         state.black_out(place(2), 9000);
         assert_eq!(state.blacked_out(place(0), 9000), None);
+    }
+
+    #[test]
+    fn the_places_beside_a_point_are_level_with_it_and_apart_from_it_and_from_each_other() {
+        let point = [10.0, 3.0, -5.0];
+        assert_eq!(Aside::ON.of(point), point);
+        let places: std::vec::Vec<[f32; 3]> = (0..=ASIDES).map(|number| Aside::new(number).unwrap().of(point)).collect();
+        for (at, one) in places.iter().enumerate() {
+            assert_eq!(one[1], 3.0);
+            for other in &places[at + 1..] {
+                assert!((one[0] - other[0]).hypot(one[2] - other[2]) > 0.65, "{one:?} and {other:?}");
+            }
+        }
+        assert_eq!(Aside::new(ASIDES + 1), None);
     }
 }

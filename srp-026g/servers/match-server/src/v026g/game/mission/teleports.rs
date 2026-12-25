@@ -5,11 +5,13 @@ use std::collections::BTreeMap;
 use std::time::Instant;
 
 use ::mission::{Mission, Name, Who};
+use mapdata::{Vec3, World};
 use mission_run::teleport::{Feet, Move, Sight, Teleports};
-use mission_rule::{Command, PLACES, PointRow};
+use mission_rule::{Aside, Command, Landing, PLACES, PointRow};
 
-use super::{Game, named};
+use super::{Game, People, named};
 use crate::v026g::missions::row_at;
+use crate::v026g::missions::unseen::goes_on;
 
 /// A point a man is to stand at: the tables' row of it, and where that is.
 #[derive(Clone, Copy, Debug)]
@@ -40,6 +42,18 @@ impl Teleporting {
         self.waiting.clear();
         self.landing.clear();
     }
+}
+
+/// How far off the level of a point the ground beside it may be, metres.
+const LEVEL_M: f32 = 0.5;
+
+/// The place so far beside the spot, if a man can walk there from it.
+fn beside(map: &World, spot: Spot, aside: Aside) -> Option<Feet> {
+    let point = spot.feet.map(|part| part as f32);
+    let from = Vec3::new(point[0], point[1], point[2]);
+    let at = aside.of(point);
+    let there = goes_on(map, from, Vec3::new(at[0], at[1], at[2]) - from)?;
+    ((there.y - from.y).abs() <= LEVEL_M).then_some(at.map(f64::from))
 }
 
 fn spot(mission: &Mission, point: &Name) -> Option<Spot> {
@@ -89,10 +103,13 @@ impl Game {
                     game.command(people, Command::Teleport { place: named(place), to: None }, now);
                 }
             }
-            for one in people.teleporting.waiting.due(time, &living, |spot| spot.feet) {
-                log::info!("Match {:#x}: player {} is set down at the row {} of its points", game.id, one.place, one.to.row.get());
-                game.part_pairs_of(people, one.place, now);
-                let command = Command::Teleport { place: named(one.place), to: Some(one.to.row) };
+            let map = people.map();
+            let stands_beside = |spot, aside| beside(map.as_deref()?, spot, aside);
+            for one in people.teleporting.waiting.due(time, &living, |spot| spot.feet, stands_beside) {
+                game.takes_away(people, one.place, now);
+                let landing = Landing { point: one.to.row, aside: one.aside };
+                log::info!("Match {:#x}: player {} is set down at {landing:?}", game.id, one.place);
+                let command = Command::Teleport { place: named(one.place), to: Some(landing) };
                 let lands = game.command(people, command, now);
                 people.teleporting.landing.insert(one.place, lands);
             }
@@ -105,5 +122,15 @@ impl Game {
                 }
             }
         });
+    }
+
+    /// What the man at `place` was about where he stood is over, on the server's side: his pair and his hand at a door.
+    fn takes_away(&mut self, people: &mut People, place: usize, now: Instant) {
+        self.part_pairs_of(people, place, now);
+        let Some(man) = people.men.man_at(place) else { return };
+        if people.doors.is_taken_away(man) {
+            self.command(people, Command::Job { place: named(place), motion: None }, now);
+        }
+        self.has_new_duties(people, &[man]);
     }
 }
