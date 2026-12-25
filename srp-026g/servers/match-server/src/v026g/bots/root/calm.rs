@@ -3,7 +3,7 @@
 
 use std::time::Duration;
 
-use super::super::alert::{Around, Signal, Time};
+use super::super::alert::{Around, ArmSignal, Time};
 use super::super::drive::STANDS_MPS;
 use super::super::kin::forward;
 use super::super::reflex::WeaponKind;
@@ -52,7 +52,7 @@ impl Bots {
     }
 
     /// The friends of the players who give a signal now: the games have them calm, and a player is near and before them.
-    pub(crate) fn signals_to_make(&self, view: &MatchView) -> Vec<(Place, Signal)> {
+    pub(crate) fn signals_to_make(&self, view: &MatchView) -> Vec<(Place, ArmSignal)> {
         let now = Time::of_clock(view.clock);
         let signals = self.bots.iter().flatten().filter_map(|bot| {
             let signal = bot.features.alert.gestures.wanted(now)?;

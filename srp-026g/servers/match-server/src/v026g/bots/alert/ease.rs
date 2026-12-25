@@ -53,17 +53,17 @@ impl Ease {
 
 /// A sign that a man who goes before the players gives them with his arm.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Signal {
+pub(crate) enum ArmSignal {
     Come,
     Halt,
 }
 
-impl Signal {
+impl ArmSignal {
     /// The name of its row among the gestures of a mission's motions.
     pub(crate) fn gesture(self) -> &'static str {
         match self {
-            Signal::Come => "come",
-            Signal::Halt => "halt",
+            ArmSignal::Come => "come",
+            ArmSignal::Halt => "halt",
         }
     }
 }
@@ -74,7 +74,7 @@ const LAPSES: Duration = Duration::from_secs(4);
 /// The signal that a man wants to give, and the gesture that he makes.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(crate) struct Gestures {
-    wanted: Option<(Signal, Time)>,
+    wanted: Option<(ArmSignal, Time)>,
     signalled: Option<Time>,
     /// Until then he stands still: his gesture plays.
     holds_until: Option<Time>,
@@ -82,13 +82,13 @@ pub(crate) struct Gestures {
 
 impl Gestures {
     /// He wants to give this signal now, unless he gave one less than `again` ago.
-    pub(crate) fn wants(&mut self, signal: Signal, now: Time, again: Duration) {
+    pub(crate) fn wants(&mut self, signal: ArmSignal, now: Time, again: Duration) {
         if self.signalled.is_none_or(|then| now >= then.after(again)) {
             self.wanted = Some((signal, now));
         }
     }
 
-    pub(crate) fn wanted(&self, now: Time) -> Option<Signal> {
+    pub(crate) fn wanted(&self, now: Time) -> Option<ArmSignal> {
         self.wanted.filter(|&(_, since)| now < since.after(LAPSES)).map(|(signal, _)| signal)
     }
 
@@ -137,13 +137,13 @@ mod tests {
         let at = |s: u32| Time::of_clock(s * 1000);
         let again = Duration::from_secs(30);
         let mut gestures = Gestures::default();
-        gestures.wants(Signal::Come, at(10), again);
-        assert_eq!((gestures.wanted(at(13)), gestures.wanted(at(14))), (Some(Signal::Come), None));
+        gestures.wants(ArmSignal::Come, at(10), again);
+        assert_eq!((gestures.wanted(at(13)), gestures.wanted(at(14))), (Some(ArmSignal::Come), None));
         gestures.has_signalled(at(12));
-        gestures.wants(Signal::Halt, at(41), again);
+        gestures.wants(ArmSignal::Halt, at(41), again);
         assert_eq!(gestures.wanted(at(41)), None);
-        gestures.wants(Signal::Halt, at(42), again);
-        assert_eq!(gestures.wanted(at(42)), Some(Signal::Halt));
+        gestures.wants(ArmSignal::Halt, at(42), again);
+        assert_eq!(gestures.wanted(at(42)), Some(ArmSignal::Halt));
     }
 
     #[test]

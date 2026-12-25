@@ -19,7 +19,7 @@ use super::driven::MAP_HOLD_CAP;
 use super::mission_view::reckoned;
 use super::mission::Waits;
 use super::{Game, MatchEnd, Moment};
-use crate::v026g::bots::Signal;
+use crate::v026g::bots::ArmSignal;
 use crate::v026g::missions::Presence;
 use mission_run::in_play::{Due, InPlay};
 use crate::v026g::missions::observer::{Observer, Reckoning};
@@ -29,7 +29,7 @@ use mission_run::tell::Told;
 use crate::v026g::missions::unseen::is_clear;
 
 /// What a look at the match brought about: what is due, and who signals with his arm.
-type Look = (Vec<Due>, Vec<(usize, Signal)>);
+type Look = (Vec<Due>, Vec<(usize, ArmSignal)>);
 
 /// In milliseconds, from one look at the match to the next.
 const LOOKS_EVERY: u32 = 100;
@@ -264,7 +264,7 @@ impl Game {
             men.place_of(man).and_then(|place| Some((walkers.bots.alert_of(place, time)?, walkers.bots.was_alarmed(place)?)))
         };
         let counts_on = |man: usize| match people.presence(man) {
-            Presence::Awaited | Presence::Coming | Presence::NeverCame => false,
+            Presence::Awaited | Presence::Coming | Presence::NeverCame | Presence::Dismissed => false,
             is @ (Presence::Alive | Presence::Dead) => {
                 let mates_say = men.place_of(man).and_then(|place| walkers.bots.is_counted_on(place));
                 mates_say.unwrap_or(is == Presence::Alive)

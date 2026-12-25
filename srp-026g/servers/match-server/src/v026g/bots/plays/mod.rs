@@ -543,7 +543,7 @@ pub(super) struct Intent {
     /// What it says as it begins to do this.
     pub(super) says: Option<mission::words::Bark>,
     /// What it signals with its arm as it begins to do this.
-    pub(super) signals: Option<super::alert::Signal>,
+    pub(super) signals: Option<super::alert::ArmSignal>,
 }
 
 impl Intent {
@@ -666,7 +666,7 @@ impl Intent {
         Self { says, ..self }
     }
 
-    pub(super) fn signalling(self, signals: Option<super::alert::Signal>) -> Self {
+    pub(super) fn signalling(self, signals: Option<super::alert::ArmSignal>) -> Self {
         Self { signals, ..self }
     }
 

@@ -77,7 +77,7 @@ mod tests {
     use super::super::bodies::{News, Stands};
     use super::super::cast::posts_at_start;
     use super::super::cast::tests::with_a_herd;
-    use super::super::meadow::drawn;
+    use mission_run::meadow::drawn;
     use super::super::story_clock::StoryTime;
     use super::*;
 

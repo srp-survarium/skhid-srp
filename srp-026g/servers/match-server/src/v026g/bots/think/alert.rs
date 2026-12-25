@@ -16,7 +16,7 @@ use mission::words::{Alarm, Alert, Bark};
 
 use super::super::alert::{Around, Ease, Gestures};
 use super::super::alert::{
-    Awareness, Bearing, Bell, Call, Does, Errand, Event, Eyes, Gap, Goes, Ground, Group, GroupAlarm, GroupEvent, Guard, Gun, HELP_RUNS, Job, Kind, LookPhase, Man,
+    Awareness, Bearing, Call, Does, Errand, Event, Eyes, Gap, Goes, Ground, Group, GroupAlarm, GroupEvent, Guard, Gun, HELP_RUNS, Job, Kind, LookPhase, Man,
     Noise, Numbers, Order, Sign, SignKind, Signal, Task, Tell, Time, Trouble, Turn, Where,
 };
 use super::super::features::{Feature, Life};

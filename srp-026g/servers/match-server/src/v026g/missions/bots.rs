@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use mapdata::Vec3;
-use mission::cast::{Cast, Group, Routine};
+use mission::cast::{Cast, Routine};
 use mission::encounter::Task;
 use mission::map::{Leg, Map, Post, PostPlace, Route, Stop};
 use mission::shared::{Difficulty, Fight, Profile, Skill};

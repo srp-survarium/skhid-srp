@@ -21,7 +21,7 @@ use super::left_behind::LeftBehind;
 use super::round::{Leg, Stop};
 use super::sentry::Gaze;
 use super::{Candidate, Ctx, Family, Has, Intent, Look, Pace, PlaceView, Play, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Vec3};
-use crate::v026g::bots::alert::{Gap, Signal};
+use crate::v026g::bots::alert::{Gap, ArmSignal};
 use crate::v026g::bots::geom::flat_to_segment_hypot;
 
 /// A way that a man goes before the players, and how.
@@ -204,7 +204,7 @@ pub(crate) struct State {
     /// What he says now.
     says: Option<Bark>,
     /// What he signals to them now, and since when he has turned to them for it.
-    signals: Option<Signal>,
+    signals: Option<ArmSignal>,
     signalled: Option<u32>,
     /// Since he was told to wait.
     left: LeftBehind,
@@ -302,14 +302,14 @@ impl State {
                 self.comes_to_his_stop(lead, cx);
                 // Where the story has him stop on the plain way, they are to stay behind him.
                 if lead.how == How::Plain && self.stop.wait.is_some() {
-                    self.signal(Signal::Halt, cx.now);
+                    self.signal(ArmSignal::Halt, cx.now);
                 }
             }
             Does::Goes if lead.how == How::Plain && needs_a_guide && !squad.is_within(lead.keeps.wait_beyond_m) => {
                 self.does = Does::Halts;
                 self.says = squad.nearest.map(|_| Bark::WaitUp);
                 if squad.nearest.is_some() {
-                    self.signal(Signal::Come, cx.now);
+                    self.signal(ArmSignal::Come, cx.now);
                 }
             }
             Does::Halts if !needs_a_guide || squad.is_within(lead.keeps.ahead_m) => self.does = Does::Goes,
@@ -322,7 +322,7 @@ impl State {
     }
 
     /// He stands at his stop already, or finds a place to wait at: cover near by, else his next stop if he does not halt before it.
-    fn signal(&mut self, signal: Signal, now: u32) {
+    fn signal(&mut self, signal: ArmSignal, now: u32) {
         (self.signals, self.signalled) = (Some(signal), Some(now));
     }
 
@@ -517,7 +517,7 @@ mod tests {
     use super::*;
     use mission::Span;
 
-    use crate::v026g::bots::alert::Signal;
+    use crate::v026g::bots::alert::ArmSignal;
     use crate::v026g::bots::know::Source;
     use crate::v026g::bots::objective::Mode;
     use crate::v026g::bots::view::Place;
@@ -598,10 +598,10 @@ mod tests {
     fn on_the_plain_way_he_signals_come_as_he_halts_and_halt_at_a_stop_of_the_story() {
         let signals = |thoughts: &[Intent]| thoughts.iter().filter_map(|intent| intent.signals).collect::<Vec<_>>();
         let mut squad = Squad::of(Lead { keeps: Keeps { ahead_m: 15.0, wait_beyond_m: 10.0 }, ..leads(How::Plain) });
-        assert_eq!(signals(&squad.thinks(10)), [Signal::Come], "the player stays where he is");
+        assert_eq!(signals(&squad.thinks(10)), [ArmSignal::Come], "the player stays where he is");
 
         let waits = Stop { wait: Some(Span { low: 8.0, high: 8.0 }), ..stop(COVERS[1]) };
-        for (told, seen) in [(Told::ToCome, vec![Signal::Halt]), (Told::ToWait, vec![])] {
+        for (told, seen) in [(Told::ToCome, vec![ArmSignal::Halt]), (Told::ToWait, vec![])] {
             let way = vec![Leg::Stop(stop(COVERS[0])), Leg::Stop(waits.clone()), Leg::Stop(stop(COVERS[2]))];
             let mut squad = Squad::of(Lead { way, told, ..leads(How::Plain) });
             squad.player_is_at(20.0);
