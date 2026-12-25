@@ -35,6 +35,7 @@ impl Bots {
         let dropped = match (self.tactics.as_ref(), yaw) {
             (Some(tactics), Some(yaw))
                 if floor
+                    && bot.may_leap()
                     && matches!(recovery, Recovery::Hop | Recovery::GiveUp)
                     && tactics.world.grid.locate(feet, 1.0).is_some_and(|node| tactics.world.grid.near_lip(node) || tactics.world.grid.is_lip(node)) =>
             {
@@ -109,7 +110,7 @@ impl Bots {
         let room = self.tactics.as_ref().is_none_or(|tactics| {
             tactics.world.grid.locate(feet, 1.5).is_none_or(|node| tactics.world.grid.can_stand(node))
         });
-        let jump = if bot.hits.hurt.may_jump(time) && room {
+        let jump = if bot.may_leap() && bot.hits.hurt.may_jump(time) && room {
             key::JUMP
         } else {
             0

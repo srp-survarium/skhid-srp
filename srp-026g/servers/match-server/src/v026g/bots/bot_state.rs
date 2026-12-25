@@ -470,6 +470,8 @@ pub(super) struct BotRouting {
     /// them. The note of each change is `zone_note`, said once.
     pub(super) zone_walk: Option<ZoneWalk>,
     pub(super) zone_note: Option<String>,
+    /// It has gone by any way since it last found one on foot, so it may stand where none leads from (`drive/on_foot.rs`).
+    pub(super) strayed: bool,
 }
 
 impl BotRouting {
@@ -489,6 +491,7 @@ impl BotRouting {
             dropped: path::Dropped::default(),
             zone_walk: None,
             zone_note: None,
+            strayed: false,
         }
     }
 
@@ -511,6 +514,7 @@ impl BotRouting {
             dropped: _,
             zone_walk,
             zone_note,
+            strayed,
         } = self;
         *route = None;
         *route_set_ms = 0;
@@ -523,6 +527,7 @@ impl BotRouting {
         // A death on zone floors ends the walk over them without a note of a way out.
         *zone_walk = None;
         *zone_note = None;
+        *strayed = false;
     }
 }
 
