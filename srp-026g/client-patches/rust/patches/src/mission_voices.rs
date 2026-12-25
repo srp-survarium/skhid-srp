@@ -286,7 +286,7 @@ pub fn on_frame(ctx: &mut Context<'_>) -> Flow<NoExit> {
 
 /// Where his voice comes from; none for a man who is not in the world alive.
 fn head_of(world: &GameWorld<'_>, place: Place) -> Option<WorldPoint> {
-    let man = world.player(place).filter(|man| man.inserted() && man.alive())?;
+    let man = world.player(srp_validate::Place::new(place.get())?).filter(|man| man.inserted() && man.alive())?;
     let [x, y, z] = man.feet();
     WorldPoint::parse([x, y + HEAD_M, z])
 }
