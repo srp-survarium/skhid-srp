@@ -32,8 +32,8 @@ use survarium::v026g::maps;
 use survarium::v026g::twist::LobbyMode;
 
 use crate::{
-    CONNECT, ContentType, Game, Lang, LiveMatch, LivePhase, Response, available_download, escape,
-    locked,
+    CONNECT, ContentType, Game, Lang, LiveKind, LiveMatch, LivePhase, Response, available_download,
+    escape, locked,
 };
 
 /// The players the page lists.

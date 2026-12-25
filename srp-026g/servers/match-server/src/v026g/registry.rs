@@ -1496,7 +1496,7 @@ impl MatchRegistry {
     fn live_of(formed: &Formed, live: Option<&Live>, now: Instant) -> LiveMatch {
         let Some(live) = live else {
             let mut players = [0; 2];
-            let body = |place: &MatchPlayer| formed.kind == MatchKind::Mission && place.driven;
+            let body = |place: &Place| formed.kind == MatchKind::Mission && place.driven;
             for place in formed.places.iter().filter(|place| !body(place)) {
                 players[usize::from(place.team.min(1))] += 1;
             }

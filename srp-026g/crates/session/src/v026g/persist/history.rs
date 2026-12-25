@@ -342,15 +342,48 @@ pub(super) const BACKFILL_MIGRATION: &str = "
     CREATE INDEX g26_matches_by_source ON g26_matches (source, ended_at) WHERE kind = 'public';
     ";
 
-/// The schema step that lets a match be a mission ([`MatchKind::Mission`]). It widens the check of `kind`, which
-/// SQLite can only do in the table's own definition: rebuilding `g26_matches` would delete every row that refers to
-/// it (foreign keys are on). A wider check asks nothing of the rows there are, the case SQLite's documentation gives
-/// for writing the definition (`lang_altertable`). `release/db-back-to-40.py` takes it back.
+/// The schema step that lets a match be a mission ([`MatchKind::Mission`]): SQLite can widen a `CHECK` only by
+/// making the table anew, its columns, rows and indexes the same. It runs as a step that remakes a referred-to table
+/// (`persist::REMAKES`): the players' lines and every other row that refers to a match stay. `release/db-back-to-40.py`
+/// takes it back.
 pub(super) const MISSION_MIGRATION: &str = "
-    PRAGMA writable_schema = ON;
-    UPDATE sqlite_schema SET sql = replace(sql, '''vs_bots'')', '''vs_bots'', ''mission'')')
-        WHERE type = 'table' AND name = 'g26_matches';
-    PRAGMA writable_schema = RESET;
+    CREATE TABLE g26_matches_new (
+        id            INTEGER PRIMARY KEY,
+        game_match_id INTEGER NOT NULL,
+        replay_id     TEXT NOT NULL UNIQUE,
+        ended_at      INTEGER NOT NULL,
+        duration_ms   INTEGER NOT NULL,
+        map_id        INTEGER NOT NULL,
+        game_mode     INTEGER NOT NULL,
+        match_level   INTEGER NOT NULL,
+        kind          TEXT NOT NULL CHECK (kind IN ('public', 'private', 'vs_bots', 'mission')),
+        eligibility   TEXT CHECK (eligibility IN
+            ('counted', 'with_bots', 'few_players', 'short', 'no_result')),
+        winner        TEXT NOT NULL
+            CHECK (winner IN ('team0', 'team1', 'draw', 'unknown', 'most_kills')),
+        team0_points  INTEGER NOT NULL,
+        team1_points  INTEGER NOT NULL,
+        source        TEXT NOT NULL DEFAULT 'live' CHECK (source IN ('live', 'recording')),
+        played_ms     INTEGER,
+        match_end     TEXT CHECK (match_end IN ('mode_rule', 'time_limit', 'deserted')),
+        team_size     INTEGER,
+        revision      INTEGER,
+        gear_level    INTEGER,
+        CHECK ((kind = 'public') = (eligibility IS NOT NULL))
+    );
+    INSERT INTO g26_matches_new (id, game_match_id, replay_id, ended_at, duration_ms, map_id, game_mode, match_level,
+        kind, eligibility, winner, team0_points, team1_points, source, played_ms, match_end, team_size, revision,
+        gear_level)
+    SELECT id, game_match_id, replay_id, ended_at, duration_ms, map_id, game_mode, match_level, kind, eligibility,
+        winner, team0_points, team1_points, source, played_ms, match_end, team_size, revision, gear_level
+    FROM g26_matches;
+    DROP TABLE g26_matches;
+    ALTER TABLE g26_matches_new RENAME TO g26_matches;
+    CREATE INDEX g26_matches_by_end ON g26_matches (ended_at);
+    CREATE INDEX g26_matches_public ON g26_matches (ended_at, id) WHERE kind = 'public';
+    CREATE INDEX g26_matches_by_source ON g26_matches (source, ended_at) WHERE kind = 'public';
+    CREATE INDEX g26_matches_bot_runs ON g26_matches (id)
+        WHERE kind = 'vs_bots' AND played_ms IS NOT NULL;
     ";
 
 /// The schema step that keeps what the site's bot runs need
@@ -3643,12 +3676,31 @@ mod tests {
         let lines = |connection: &Connection| -> i64 {
             connection.query_row("SELECT count(*) FROM g26_match_players", [], |row| row.get(0)).unwrap()
         };
+        // The matches' columns and indexes: what a server of before made, to the letter.
+        let shape = |connection: &Connection| -> Vec<String> {
+            let query = "SELECT name || ' ' || type || ' ' || \"notnull\" || ' ' || ifnull(dflt_value, '') || ' ' || pk
+                         FROM pragma_table_info('g26_matches')
+                         UNION ALL
+                         SELECT \"unique\" || ' ' || origin || ' ' || partial FROM pragma_index_list('g26_matches')
+                         UNION ALL
+                         SELECT sql FROM sqlite_schema WHERE tbl_name = 'g26_matches' AND type = 'index' AND sql NOT NULL
+                         ORDER BY 1";
+            let mut statement = connection.prepare(query).unwrap();
+            let rows = statement.query_map([], |row| row.get::<_, String>(0)).unwrap();
+            rows.map(|line| line.unwrap().split_whitespace().collect::<Vec<_>>().join(" ")).collect()
+        };
+        let older = Connection::open_in_memory().unwrap();
+        let steps = MIGRATIONS.iter().position(|&step| step == MISSION_MIGRATION).expect("among the steps");
+        for step in &MIGRATIONS[..steps] {
+            older.execute_batch(step).unwrap();
+        }
         let mut repository = SqliteGameRepository::open(&dir.db()).unwrap();
         for kind in [MatchKind::Private, MatchKind::VsBots, MatchKind::Mission] {
             repository.record_match(&record(kind, 300)).unwrap();
         }
         drop(repository);
         assert_eq!(kinds(&connection), ["private", "vs_bots", "mission"]);
+        assert_eq!(shape(&connection), shape(&older), "the same columns and indexes");
         let written = lines(&connection);
         assert!(written > 0);
 
@@ -3657,21 +3709,22 @@ mod tests {
         let script = include_str!("../../../../../../release/db-back-to-40.py");
         let (_, back) = script.split_once("STEP_BACK = \"\"\"").expect("its lines");
         let (back, _) = back.split_once("\"\"\"").expect("their end");
-        connection.execute_batch(&format!("BEGIN; {back} COMMIT;")).unwrap();
+        connection.execute_batch(&format!("PRAGMA foreign_keys = OFF; BEGIN; {back} COMMIT; PRAGMA foreign_keys = ON;")).unwrap();
         assert_eq!((kinds(&connection), lines(&connection)), (vec!["private".into(), "vs_bots".into(), "private".into()], written));
+        assert_eq!(shape(&connection), shape(&older), "the same columns and indexes");
         let mission = "UPDATE g26_matches SET kind = 'mission'";
         assert!(connection.execute(mission, []).is_err(), "the older check again");
         let version: i64 = connection
             .query_row("SELECT value FROM g26_meta WHERE key = 'schema'", [], |row| row.get(0))
             .unwrap();
-        assert_eq!(version, 40);
+        assert_eq!(usize::try_from(version), Ok(steps));
 
-        // The step again, over matches with their lines.
+        // The step again, over matches with their lines: the old table is dropped, and no line goes with it.
         let mut repository = SqliteGameRepository::open(&dir.db()).unwrap();
         repository.record_match(&record(MatchKind::Mission, 600)).unwrap();
         drop(repository);
         assert_eq!(kinds(&connection), ["private", "vs_bots", "private", "mission"]);
-        assert!(lines(&connection) > written);
+        assert_eq!(lines(&connection), written + written / 3, "three matches' lines and the fourth's");
         let checked: String = connection
             .query_row("PRAGMA integrity_check(g26_matches)", [], |row| row.get(0))
             .unwrap();
