@@ -51,7 +51,8 @@ impl People {
         let Some((place, seen)) = self.men.place_of(man).and_then(|place| Some((place, view.places.get(place)?))) else {
             return Some(Man { feet: Vec3::ZERO, yaw: 0.0, is_calm: false, health: 0.0 });
         };
-        let is_calm = seen.alive && bots.is_told_calm(place) && bots.is_at_ease(place, now) == Some(true);
+        // a man of the players' side has no group's watch over him: that he is told calm says all for him
+        let is_calm = seen.alive && bots.is_told_calm(place) && bots.is_at_ease(place, now) != Some(false);
         Some(Man { feet: seen.feet, yaw: seen.yaw, is_calm, health: seen.health })
     }
 

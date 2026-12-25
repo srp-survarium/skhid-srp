@@ -2923,7 +2923,7 @@ impl HandOver {
         let story = vec![at_the_bridge(vec![Step::Sequence(vec![Step::Deed(Deed::Pair(pairing)), Step::Win])])];
         let mut mission = with_calm_men(with_rules(mission(Humans { least: 1, most: 1 }, 1), story));
         mission.head.variants[0].options.truncate(1);
-        // of the players' own side, or he would raise the alarm at the one who comes to him
+        // of the players' own side, as a friend of theirs is
         mission.cast.groups.get_mut(&name("villagers")).expect("villagers").life = None;
         let pair = Pair {
             clips: ["srp_give_flat".to_owned(), "srp_take_flat".to_owned()],
