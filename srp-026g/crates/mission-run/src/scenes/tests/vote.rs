@@ -13,7 +13,10 @@ fn briefed_by(picker: usize, players: &[(usize, f64)]) -> (Show, Vec<(usize, Str
     for &(place, _) in players {
         show.hears(place, 0.0, "L en");
     }
-    let told = show.hears(picker, 3.0, "P 1 2");
+    // The job is listed once the baker has been asked who he is, and his answer is gone through.
+    show.hears(picker, 1.0, "P 1 1");
+    show.hears(picker, 1.0, "P 1 0");
+    let told = show.hears(picker, 3.0, "P 1 3");
     (show, told)
 }
 
@@ -98,7 +101,7 @@ fn going_back_while_the_squad_waits_is_done_at_once() {
     let told = show.hears(0, 4.0, "P 1 2");
     assert_eq!(to(1, &told), ["V -|"]);
     let lines = to(0, &told);
-    assert_eq!(lines[..3], ["V -|", "S - loner 1 1|Villager|Mind the rope.", "A 1 w 4 *|Who are you?"]);
+    assert_eq!(lines[..3], ["V -|", "S - loner 1 1|Villager|Mind the rope.", "A 1 g 4|Who are you?"]);
 }
 
 #[test]
