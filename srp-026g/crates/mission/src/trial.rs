@@ -31,7 +31,7 @@ pub struct Trial {
     pub expect: Vec<Expect>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Act {
     Kill(Name),
     /// Every player dies.
@@ -48,7 +48,7 @@ pub enum Act {
     },
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Hint {
     /// Walk to this point, round that group.
     Walk {
