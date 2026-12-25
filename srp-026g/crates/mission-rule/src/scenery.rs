@@ -106,7 +106,7 @@ impl SceneryKind {
             | SceneryKind::Radio
             | SceneryKind::Lamp
             | SceneryKind::Fire
-            | SceneryKind::Smoke => None
+            | SceneryKind::Smoke => None,
             SceneryKind::SpecksAfar | SceneryKind::SpecksOnCarried => Some(15.0),
             SceneryKind::SpecksNear => Some(5.0),
         }
