@@ -285,13 +285,17 @@ mod tests {
     }
 
     #[test]
-    fn a_bullet_from_far_off_that_strikes_by_him_has_him_duck_and_one_that_goes_wide_does_not() {
-        let from = Vec3::new(60.0, 0.0, 0.0);
-        for (beside_m, ducks) in [(1.0, true), (8.0, false)] {
+    fn a_bullet_from_far_off_that_strikes_by_him_has_him_duck_and_one_that_goes_wide_or_meets_a_wall_does_not() {
+        // Both further off than any shot that he heeds for its own sake. The field's wall stands between him and the second.
+        const OPEN: Vec3 = Vec3::new(30.0, 0.0, 40.0);
+        const WALLED: Vec3 = Vec3::new(60.0, 0.0, 0.0);
+        for (from, beside_m, ducks) in [(OPEN, 1.0, true), (OPEN, 8.0, false), (WALLED, 1.0, false)] {
             let mut s = carrier();
-            s.human(1, 1, from).yaw = yaw_to(from, Vec3::new(0.0, 0.0, beside_m));
+            // So far to one side of him the shooter looks.
+            let aside = Vec3::new(-from.z, 0.0, from.x) * (beside_m / from.length());
+            s.human(1, 1, from).yaw = yaw_to(from, aside);
             s.view.sounds.push(Sound { from: 1, kind: SoundKind::Shot, at: from, time: s.view.clock, reach_m: Some(240.0) });
-            assert_eq!(is_offered(&s), ducks, "{beside_m} m beside him");
+            assert_eq!(is_offered(&s), ducks, "{beside_m} m beside him, from {from:?}");
         }
     }
 

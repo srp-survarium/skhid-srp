@@ -46,7 +46,8 @@ impl Scene {
     }
 
     fn look(&mut self, s: u64, come: bool, troubled: &[usize], dead: &[usize]) -> Vec<usize> {
-        let is_at_ease = |man: usize| !troubled.contains(&man) && !dead.contains(&man);
+        // The match says nothing of a death that nobody knows of: a dead man is at ease as far as his group knows.
+        let is_at_ease = |man: usize| !troubled.contains(&man);
         let is_alive = |man: usize| !dead.contains(&man);
         let has_come = |_: usize, _: usize, _: &Name, _: &Name| come;
         let missing = |_: usize| self.missing;
@@ -183,6 +184,14 @@ fn a_man_killed_on_his_way_is_waited_for_until_he_is_missed() {
     assert!(scene.look(110, true, &[], &[FIRE]).is_empty());
     assert_eq!(scene.look(120, true, &[], &[FIRE]), [FIRE]);
     assert_eq!(scene.missed.len(), 1);
+}
+
+#[test]
+fn a_relief_is_off_and_nobody_is_missed_once_the_group_knows_of_the_death_of_the_man_on_his_way() {
+    let mut scene = Scene::walking_counted();
+    assert_eq!(scene.look(110, false, &[FIRE], &[FIRE]), [FIRE]);
+    assert!(scene.look(120, false, &[FIRE], &[FIRE]).is_empty());
+    assert!(scene.missed.is_empty());
 }
 
 #[test]

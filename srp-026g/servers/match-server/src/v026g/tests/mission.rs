@@ -2052,7 +2052,7 @@ fn a_matchs_result_counts_the_stashes_found_by_its_verdict() {
     // At his eyes, straight before him; the second stash is left alone.
     let lies = one.map.points.get_mut(&name("room")).expect("a room");
     lies.position = Position { x: x.into(), y: f64::from(y) + 1.5, z: z.into() };
-    for (stash, point) in [("box", "room"), ("sack", "well")] {
+    for (stash, point) in [("box", "room"), ("parcel", "well")] {
         one.finds.insert(name(stash), Find { at: vec![name(point)], seconds: Seconds(3.0), what: Found::Stash });
     }
     let mut bench = bench_of_one_at_the_bridge(one);
