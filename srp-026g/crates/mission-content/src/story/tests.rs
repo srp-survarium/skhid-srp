@@ -930,7 +930,7 @@ fn a_relation_step_changes_how_two_sides_stand() {
 
 #[test]
 fn a_teleport_names_its_people_its_points_and_whether_a_players_picture_goes_black() {
-    let lines = "        teleport baker at=bridge
+    let lines = "        teleport baker at=\"bridge\"
         teleport villagers at=\"bridge meeting\" black=#false
 ";
     let got = body_steps(lines).unwrap();
