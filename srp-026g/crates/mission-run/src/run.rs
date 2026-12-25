@@ -94,6 +94,7 @@ impl Run {
             why_failed: BTreeMap::new(),
             lives: mission.targets.iter().map(|(name, target)| (name.clone(), target.lives)).collect(),
             found: BTreeSet::new(),
+            sprung: BTreeSet::new(),
             end: None,
             cut_radios: BTreeSet::new(),
             encounters: BTreeMap::new(),

@@ -349,7 +349,7 @@ impl Game {
         match deed {
             Deed::Say { speaker: Speaker::Character(man), gesture: Some(gesture), .. } => self.has_him_make(man, gesture, now),
             // The panels have been told, and the talk is the story's own.
-            Deed::Hint(_) | Deed::Say { .. } | Deed::Talk(_) => {}
+            Deed::Hint(_) | Deed::Say { .. } | Deed::Talk(_) | Deed::Spring(_) => {}
             Deed::Order { who, order } => self.order(&mission.cast.of(who), Some(order)),
             Deed::Release(who) => self.order(&mission.cast.of(who), None),
             Deed::EndFight => self.end_fight(now),

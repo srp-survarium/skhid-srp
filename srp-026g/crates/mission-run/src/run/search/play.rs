@@ -231,6 +231,7 @@ fn restored(going: &Going, one: &Move) -> (State, Duration) {
         encounters: BTreeMap::new(),
         shaken: BTreeMap::new(),
         called: BTreeSet::new(),
+        sprung: BTreeSet::new(),
         clocks: clocks.collect(),
         moved: Duration::ZERO,
         fired: going.fired.iter().map(|&rule| (rule, Duration::ZERO)).collect(),
@@ -318,6 +319,8 @@ impl<'a> Playing<'a> {
                     self.unbrought.extend(self.world.men.brought(&gone).iter().cloned());
                 }
                 Deed::Hint(_) | Deed::Say { .. } | Deed::Order { .. } | Deed::Release(_) | Deed::Wave { .. } | Deed::EndFight => {}
+                // That it is sprung is a move of its own ([`super::told`]).
+                Deed::Spring(_) => {}
             }
         }
         self.deeds.clear();

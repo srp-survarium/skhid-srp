@@ -497,7 +497,7 @@ impl People {
             }
             // What this server does not play refuses its mission as the server starts: given here all the same, such an order
             // moves nobody, and he goes as he would without it. So does one to carry a thing that is not laid yet.
-            Some(Order::Walk { led: None, .. } | Order::Man(_) | Order::CallHelp { .. } | Order::Carry { .. })
+            Some(Order::Walk { led: None, .. } | Order::Man(_) | Order::CallHelp { .. } | Order::Carry { .. } | Order::Ambush(_))
             | None => self.standing.bodies.goes_to(man),
         };
         let footing = self.standing.guards.footing(&self.mission, man);

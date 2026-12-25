@@ -187,7 +187,7 @@ pub(crate) fn fight_of(map: &Map, order: &Order) -> Option<bots::Does> {
     match order {
         Order::Hold(area) => Some(bots::Does::Holds(ground(area))),
         Order::Attack(area) => Some(bots::Does::Attacks(ground(area))),
-        Order::Man(_) | Order::Stay(_) | Order::Follow { .. } | Order::Walk { .. } | Order::CallHelp { .. } | Order::Wreck { .. } | Order::Carry { .. } => None,
+        Order::Man(_) | Order::Stay(_) | Order::Follow { .. } | Order::Walk { .. } | Order::CallHelp { .. } | Order::Wreck { .. } | Order::Carry { .. } | Order::Ambush(_) => None,
     }
 }
 

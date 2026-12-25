@@ -27,6 +27,7 @@
 //! What the files cannot say of themselves is asked apart, with what was made of the map: [`answer`] whether
 //! people can come to where the mission needs them.
 
+mod ambush;
 mod cast;
 mod check;
 mod compile;

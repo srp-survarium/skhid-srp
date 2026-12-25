@@ -24,6 +24,8 @@ pub struct State {
     pub lives: BTreeMap<Name, u8>,
     /// The stashes that the squad has found.
     pub(super) found: BTreeSet<Name>,
+    /// The ambushes that have been sprung.
+    pub(super) sprung: BTreeSet<Name>,
     /// None while the mission is played.
     pub end: Option<End>,
     /// The sites whose radio is dead.
@@ -84,6 +86,7 @@ impl State {
             asked: self.asked.clone(),
             talked: self.talked.clone(),
             found: self.found.clone(),
+            sprung: self.sprung.clone(),
             restarts_used: 0,
             remarked: self.remarked.clone(),
             remarks_held: self.remarks_held.clone(),
