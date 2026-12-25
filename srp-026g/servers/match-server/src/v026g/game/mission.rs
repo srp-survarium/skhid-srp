@@ -393,7 +393,7 @@ impl People {
                 return Duty::Lead(bots::lead(&self.mission, man, route, led, told));
             }
             Some(Order::Stay(point)) => Some(point),
-            Some(order @ (Order::Hold(_) | Order::Attack(_) | Order::Man(_) | Order::CallHelp { .. })) => {
+            Some(order @ (Order::Hold(_) | Order::Attack(_) | Order::Man(_) | Order::CallHelp { .. } | Order::Wreck { .. })) => {
                 unreachable!("a mission with {order:?} is refused as the server starts")
             }
             None => self.standing.bodies.goes_to(man),

@@ -102,7 +102,8 @@ impl Orders {
             | Order::Hold(_)
             | Order::Attack(_)
             | Order::Man(_)
-            | Order::CallHelp { .. } => return None,
+            | Order::CallHelp { .. }
+            | Order::Wreck { .. } => return None,
         };
         let is_settled = |last: &Spoken| now >= last.at + BETWEEN_WORDS;
         self.last

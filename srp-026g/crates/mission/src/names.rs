@@ -56,6 +56,7 @@ pub enum NameKind {
     Track,
     Trap,
     Variant,
+    Work,
 }
 
 /// What a line for players counts under a name ([`NameKind::Counted`]).
@@ -65,6 +66,8 @@ pub enum Counted {
     Fact,
     /// Those of them who live.
     Living(Company),
+    /// What the target of this name has left.
+    Lives,
 }
 
 /// As the language calls it.
@@ -109,6 +112,7 @@ impl fmt::Display for NameKind {
             NameKind::Track => "track",
             NameKind::Trap => "trap",
             NameKind::Variant => "variant",
+            NameKind::Work => "work",
         })
     }
 }
@@ -175,7 +179,8 @@ impl Mission {
         let groups = groups.keys().map(living(Company::Group));
         let facts = self.head.facts.iter();
         let facts = facts.map(|fact| (fact.name.clone(), Counted::Fact));
-        sides.chain(groups).chain(facts).collect()
+        let targets = self.targets.keys().map(|name| (name.clone(), Counted::Lives));
+        sides.chain(groups).chain(targets).chain(facts).collect()
     }
 
     /// A name that asks for something the mission does not have, if there is one.
@@ -213,6 +218,7 @@ impl Mission {
             map,
             cast,
             traps,
+            targets,
             objectives,
             stages,
             talks,
@@ -266,12 +272,14 @@ impl Mission {
             (NameKind::Site, keys(&map.sites)),
             (NameKind::Stage, keys(stages)),
             (NameKind::Talk, keys(talks)),
+            (NameKind::Target, keys(targets)),
             (NameKind::Topic, topics.collect()),
             (NameKind::Trap, keys(traps)),
             (
                 NameKind::Variant,
                 head.variants.iter().map(|variant| &variant.name).collect(),
             ),
+            (NameKind::Work, keys(&motions.works)),
         ];
         let owned = all.into_iter().map(|(kind, names)| {
             let names = names.into_iter().cloned();
@@ -290,6 +298,7 @@ impl Asks for Mission {
             map,
             cast,
             traps,
+            targets,
             objectives,
             stages,
             talks,
@@ -302,6 +311,7 @@ impl Asks for Mission {
         map.asks(each);
         cast.asks(each);
         traps.asks(each);
+        targets.asks(each);
         objectives.asks(each);
         stages.asks(each);
         talks.asks(each);
