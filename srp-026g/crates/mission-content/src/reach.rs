@@ -294,8 +294,11 @@ fn past(eyes: Position, place: Position) -> Position {
 const STANCE_M: f64 = 0.45;
 /// By so much it may fall there, in metres. A bank that falls more is steeper than stairs.
 const FALL_M: f64 = 0.3;
+/// Over his feet, in metres: what is lower beside him he can step on or over.
+const KNEE_M: f64 = 0.5;
 
-/// Whether the ground goes on round whoever stands here. What rises beside him, a wall or a crate, is no matter.
+/// Whether the ground goes on round whoever stands here. Where a wall or a crate rises beside him he steps nowhere, whatever
+/// lies behind it.
 fn is_firm(place: Position, floors: &dyn Floors) -> bool {
     let at = |[east, north]: [f64; 2], up: f64| Position {
         x: place.x + east * STANCE_M,
@@ -309,7 +312,12 @@ fn is_firm(place: Position, floors: &dyn Floors) -> bool {
     };
     let under_him = under_him.y - place.y;
     let mut ways = (0..8).map(|eighth| (f64::from(eighth) * std::f64::consts::FRAC_PI_4).sin_cos());
-    ways.all(|(east, north)| ground([east, north], under_him + FALL_M, under_him - FALL_M).is_some())
+    ways.all(|(east, north)| {
+        let way = [east, north];
+        let knee = under_him + KNEE_M;
+        let is_shut = floors.meets(at([0.0; 2], knee), at(way, knee)).is_some();
+        is_shut || ground(way, under_him + FALL_M, under_him - FALL_M).is_some()
+    })
 }
 
 impl Unreached {

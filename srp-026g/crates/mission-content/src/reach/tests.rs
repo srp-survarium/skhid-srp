@@ -15,6 +15,8 @@ struct Map {
     tables: &'static [[f64; 3]],
     /// So far to the east the ground goes.
     rim: f64,
+    /// So far to the east stands a wall, higher than anybody.
+    wall: f64,
 }
 
 /// Under the two points of the small mission.
@@ -24,6 +26,7 @@ const MEADOW: Map = Map {
     fires: &[],
     tables: &[],
     rim: f64::INFINITY,
+    wall: f64::INFINITY,
 };
 
 const POINTS: &str = "maps/meadow/points.kdl";
@@ -58,7 +61,11 @@ impl Floors for Map {
         let tables = self.tables.iter().filter_map(|&[x, y, z]| {
             comes_to(y).filter(|(_, at)| (at.x - x).abs() <= HALF && (at.z - z).abs() <= HALF)
         });
-        let met = tables.chain(comes_to(0.0).filter(|(_, at)| at.x <= self.rim)).min_by(|(one, _), (other, _)| one.total_cmp(other));
+        let ground = comes_to(0.0).filter(|(_, at)| at.x <= self.rim);
+        let part = (self.wall - from.x) / (to.x - from.x);
+        let at_the_wall = Position { x: self.wall, y: from.y + (to.y - from.y) * part, z: from.z + (to.z - from.z) * part };
+        let wall = (0.0..=1.0).contains(&part).then_some((part, at_the_wall));
+        let met = tables.chain(ground).chain(wall).min_by(|(one, _), (other, _)| one.total_cmp(other));
         met.map(|(_, at)| at)
     }
 }
@@ -146,6 +153,8 @@ fn a_man_does_not_stay_where_the_ground_falls_away_beside_him() {
         let told = told(&stays, &Map { rim, ..MEADOW });
         assert_eq!(told, if is_told { vec![falls] } else { vec![] }, "{rim}");
     }
+    // The floor ends at a wall, 0.4 m from him.
+    assert_eq!(told(&stays, &Map { rim: 5.4, wall: 5.4, ..MEADOW }), [""; 0]);
     // Somebody who only goes by stands well there.
     let goes = "go baker to=sill timeout=5";
     let mut goes_by = with("first/stages/crossing.kdl", "timer brew 20", goes);
