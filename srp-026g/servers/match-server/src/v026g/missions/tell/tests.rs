@@ -6,7 +6,9 @@ use mission::story::Happening;
 use mission::text::Translated;
 use mission::{Language, Name, Played, Seconds, Spot};
 
+use super::super::carried::ThingAt;
 use super::super::meadow::{self, Bell, Play, name};
+use super::super::run::Use;
 use super::super::watch::Offer;
 use super::{Around, Moment, Teller};
 
@@ -127,6 +129,7 @@ fn moment<'a>(
         around,
         offered,
         friends: const { &BTreeMap::new() },
+        things: const { &BTreeMap::new() },
     }
 }
 
@@ -423,4 +426,34 @@ fn a_goal_is_told_again_when_its_pin_or_its_number_changes() {
   4.0 G 0 - @7|Find him: one trace.
 ";
     assert_eq!(show.lines(), told);
+}
+
+#[test]
+fn the_pin_of_a_thing_is_where_it_lies_or_on_whoever_carries_it() {
+    let ring = "
+    goal find marker=thing:box
+    on use=box hold=2 {
+        win
+    }";
+    let play = Play::of(&Bell {
+        tasks: "objective find order=1 {\n    goal \"Find it.\"\n}",
+        things: "thing box carried at=tree title=\"A box\" carriers=baker",
+        stages: &[("ring", ring)],
+        ..Bell::default()
+    });
+    let spot = Spot::Thing(name("box"));
+    let using = Offer::Use(Use { spot: &spot, hold: Some(Seconds(2.0)), prompt: None, mends: None });
+    let offered = BTreeMap::from([(3, using)]);
+    let at = Position { x: 1.0, y: 0.5, z: 2.0 };
+    for (is, pin) in [
+        (ThingAt::Nowhere, "-"),
+        (ThingAt::Ground(at), "100,50,200"),
+        (ThingAt::Hands(7), "@7"),
+        (ThingAt::Delivered { at, by: 7 }, "100,50,200"),
+    ] {
+        let things = [(name("box"), is)].into();
+        let moment = Moment { things: &things, ..moment(&play, &Nobody, &offered) };
+        assert_eq!(super::goal_line(None, moment), format!("G 0 - {pin}|Find it."));
+        assert_eq!(super::prompt_line(3, None, moment), "U own 2|A box");
+    }
 }

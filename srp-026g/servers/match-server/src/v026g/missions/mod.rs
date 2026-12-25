@@ -7,6 +7,7 @@
 //! - [`men_in_places`]: which of them has which place of the match;
 //! - [`entries`]: where one can come in while players are about;
 //! - [`unseen`]: what a player can see and where he can be soon;
+//! - [`carried`]: where the things are that are carried;
 //! - [`cast`]: where each of a mission's people is when it begins, and where he comes in if the story brings him;
 //! - [`posts`]: who holds which post of a site;
 //! - [`relief`]: the change of guard at a post;
@@ -30,6 +31,7 @@ pub(super) mod story_clock;
 mod calm;
 mod relief;
 pub(super) mod bots;
+pub mod carried;
 mod cast;
 mod crowd;
 mod entries;

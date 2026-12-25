@@ -155,6 +155,7 @@ fn scene_without<T>(at: Duration, metres: f64, is_dead: bool, does: impl FnOnce(
             characters: BTreeMap::new(),
             friends: BTreeMap::new(),
             has_seen: Vec::new(),
+            things: BTreeMap::new(),
             is_clear: &|_, _| true,
         },
         world: &Meadow::default(),
