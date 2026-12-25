@@ -962,7 +962,7 @@ pub enum ModeRule {
     /// the respawn rule, then the tdm rule.
     Range(Range),
     /// A mission's rule, read by its own crate (`mission_rule::State`, the one definition of its bytes).
-    Mission(mission_rule::State),
+    Mission(mission_rule::State, Option<FreeBattery>),
 }
 
 /// A shooting range's rules after the respawn rule: the weapon desk's state
@@ -1029,6 +1029,31 @@ fn mission_rule_back(middle: &[u8], tables: &mission_rule::Tables) -> Result<(us
         return Err(Reason::MissionThing);
     }
     Ok((at, rule))
+}
+
+/// What a mission's world holds of the thing that is carried, at the end of `middle`, after the mission's rule: the rule of
+/// class 482 writes a byte that says whether the thing lies in the world, its battery's record if so, and the length of
+/// the two (u16). Gives what is before it, and the two.
+pub fn split_mission_thing(middle: &[u8]) -> Option<(&[u8], &[u8])> {
+    let (rest, length) = middle.split_last_chunk::<2>()?;
+    let at = rest.len().checked_sub(usize::from(u16::from_le_bytes(*length)))?;
+    rest.split_at_checked(at)
+}
+
+/// The battery that lies in a mission's world, from what [`split_mission_thing`] gave.
+fn lying_thing(thing: &[u8]) -> Result<Option<FreeBattery>, Reason> {
+    match thing.split_first() {
+        Some((0, [])) => Ok(None),
+        Some((1, record)) => {
+            let mut reader = Reader::new(record, 0);
+            match read_battery(&mut reader, 0) {
+                Ok(Battery::Free(battery)) if reader.at() == record.len() => Ok(Some(battery)),
+                Err(GatherFault::Domain(reason)) => Err(reason),
+                _ => Err(Reason::MissionThingRecord),
+            }
+        }
+        _ => Err(Reason::MissionThingRecord),
+    }
 }
 
 /// Arms Race's rule as a world has it: each place's rung and the outcome.
@@ -1195,10 +1220,12 @@ impl<'a> Rules<'a> {
             },
             // The match's options say too that it is a mission.
             mode::MISSION => match context.kind {
-                WorldBeyond::Mission(tables) => match mission_rule_back(middle, tables) {
-                    Ok((at, rule)) => (respawn_to(at), Some(ModeRule::Mission(rule))),
-                    Err(reason) => return Err(refuse(reason)),
-                },
+                WorldBeyond::Mission(tables) => {
+                    let (before, thing) = split_mission_thing(middle).ok_or_else(|| refuse(Reason::MissionThingRecord))?;
+                    let lying = lying_thing(thing).map_err(refuse)?;
+                    let (at, rule) = mission_rule_back(before, tables).map_err(refuse)?;
+                    (respawn_to(at), Some(ModeRule::Mission(rule, lying)))
+                }
                 WorldBeyond::Plain | WorldBeyond::Range => return Err(refuse(Reason::NoMissionRule)),
             },
             mode::RESEARCH => match Research::read_back(middle) {
@@ -1394,7 +1421,7 @@ pub fn rules(section: &Section, context: &Context) -> Result<(), Refusal> {
             None => Ok(()),
         },
         // Whom its state names is one of the match's twenty places by its own reading.
-        ModeRule::Mission(_) => Ok(()),
+        ModeRule::Mission(..) => Ok(()),
         ModeRule::Research(research) => match research.places().past(places) {
             Some(_) => refuse(Reason::ResearchMaskPast { places }),
             None => Ok(()),
@@ -1682,6 +1709,9 @@ mod tests {
         out
     }
 
+    /// What a mission's world holds of a thing that does not lie in it.
+    const NO_THING: [u8; 3] = [0, 1, 0];
+
     fn bytes(rule: &[u8]) -> Vec<u8> {
         [&TIMELIMIT[..], &RESPAWN, rule, &KD_AND_FLAGS].concat()
     }
@@ -1943,12 +1973,13 @@ mod tests {
             rule.step(&of_three_bodies, 0, place(0), value);
         }
         rule.died(place(7));
-        let whole = bytes(&rule.encode());
+        let in_a_mission = |rule: &mission_rule::State| bytes(&[&rule.encode()[..], &NO_THING].concat());
+        let whole = in_a_mission(&rule);
         let section = Section { at: 0, bytes: &whole };
         let of = |game_mode, kind| Context { kind, ..context(game_mode, Some(3)) };
         let mission = of(mode::MISSION, WorldBeyond::Mission(&whole_tables));
         let read = Rules::read(&section, &mission).unwrap();
-        assert_eq!(read.mode_rule(), &ModeRule::Mission(rule));
+        assert_eq!(read.mode_rule(), &ModeRule::Mission(rule, None));
         assert_eq!(read.respawn().points(), &[[0, 0]; 3]);
         assert_eq!(rules(&section, &mission), Ok(()));
         for (short, why) in &short_tables {
@@ -1961,7 +1992,7 @@ mod tests {
         for value in laid.values() {
             with_a_thing.step(&tables(2, 1, 0), 0, place(0), value);
         }
-        let of_a_thing = bytes(&with_a_thing.encode());
+        let of_a_thing = in_a_mission(&with_a_thing);
         let [one_point, two_points] = [1, 2].map(|points| tables(points, 1, 0));
         let in_a_match_of = |tables| {
             reason(rules(&Section { at: 0, bytes: &of_a_thing }, &of(mode::MISSION, WorldBeyond::Mission(tables))))
@@ -1987,9 +2018,16 @@ mod tests {
         let tdm = [97, 0, 100, 0, 3, 0, 0, 0, 3, 0, 0, 0];
         let mut no_state = rule.encode();
         no_state[0] = u8::MAX;
-        for not_ours in [bytes(&[]), bytes(&tdm), bytes(&no_state), bytes(&[&rule.encode()[..], &tdm].concat())] {
+        let no_state = bytes(&[&no_state[..], &NO_THING].concat());
+        let behind = bytes(&[&rule.encode()[..], &tdm, &NO_THING].concat());
+        for not_ours in [bytes(&NO_THING), bytes(&[&tdm[..], &NO_THING].concat()), no_state, behind] {
             let section = Section { at: 0, bytes: &not_ours };
             assert_eq!(reason(rules(&section, &mission)), Some(Reason::NoMissionRule));
+        }
+        // What lies is a whole battery's record, and the length is the record's.
+        for thing in [&[][..], &[1, 1, 0], &[2, 1, 0], &[0, 7, 1, 0], &[0, 2, 0]] {
+            let section = bytes(&[&rule.encode()[..], thing].concat());
+            assert!(rules(&Section { at: 0, bytes: &section }, &mission).is_err(), "{thing:?}");
         }
         // The mode and the options' kind say it together.
         for (game_mode, kind) in [

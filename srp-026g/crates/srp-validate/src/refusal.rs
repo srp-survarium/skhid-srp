@@ -244,6 +244,8 @@ pub enum Reason {
     MissionSound { sound: u8 },
     /// The carried thing of a mission's world lies at a point that the match's tables do not have.
     MissionThing,
+    /// A mission's world without what class 482 writes of its carried thing, or with a record that does not read.
+    MissionThingRecord,
     /// A motion that a mission's body was told and that the match's tables do not have.
     MissionMotion { place: usize },
     /// The players see a shot that the match's tables have not.
@@ -780,6 +782,9 @@ impl fmt::Display for Reason {
                 write!(f, "a mission's sound {sound} plays, which the match's tables do not have")
             }
             Reason::MissionShot => f.write_str("the mission's players see a shot that its tables have not"),
+            Reason::MissionThingRecord => {
+                f.write_str("a mission's world has no record of its carried thing, or one that does not read")
+            }
             Reason::MissionThing => {
                 f.write_str("a mission's carried thing lies at a point that the match's tables do not have")
             }
