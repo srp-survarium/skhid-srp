@@ -406,6 +406,7 @@ fn step(reader: &mut Reader, line: Given) -> Option<Step> {
         StepKind::MusicOff => Step::Deed(Deed::MusicOff {
             fade: line.at_most_one("fade"),
         }),
+        StepKind::NightVision => Step::Deed(Deed::NightVision(night_vision(reader, line)?)),
         StepKind::Encounter => Step::Encounter(line.one("id")),
         StepKind::Checkpoint => Step::Checkpoint {
             name: line.one("id"),
@@ -467,6 +468,18 @@ fn pair(reader: &mut Reader, line: Given) -> Option<Step> {
 }
 
 /// Two characters of the cast, or one of them and "humans": whichever player presses the use key.
+fn night_vision(reader: &mut Reader, line: Given) -> Option<Goggled> {
+    let put_on = line.at_most_one::<bool>("put-on");
+    match line.one::<OnOff>("state") {
+        OnOff::On => Some(Goggled::Given { put_on: put_on.unwrap_or(false) }),
+        OnOff::Off if put_on.is_none() => Some(Goggled::Taken),
+        OnOff::Off => {
+            reader.fault(Fault::new(line.node.line, Unfit::PutOnOfNothing));
+            None
+        }
+    }
+}
+
 fn partners(reader: &mut Reader, line: Given) -> Option<Partners> {
     let named: [Who; 2] = [reader.one(line, "a"), reader.one(line, "b")];
     let unfit = match named {

@@ -56,6 +56,9 @@ impl Action {
     /// call_companion (patch 611's row of the moved action table, default B): a mission's call of a friend who
     /// waits.
     pub const CALL_COMPANION: Action = Action(0x63);
+    /// night_vision_goggles (patch 632's row of the moved action table, default L): a mission's night vision
+    /// down and up.
+    pub const NIGHT_VISION_GOGGLES: Action = Action(0x64);
     /// screenshot: the action table's entry 0xA74CBC, the game's `torch`,
     /// which nothing in the game reads; patch 152 names it and gives it F11.
     pub const SCREENSHOT: Action = Action(0x1A);

@@ -1,0 +1,33 @@
+# Patch 632: the key and the click of a mission's night vision, and what is drawn of it. Only the decisions: which
+# sites, and the handlers. The sites are sites_026g.tsv's; the logic is goggles.rs.
+name = "goggles"
+patch = 632
+uses = ["mission_keys", "night_vision"]
+
+# every frame (the game's thread), after the simulation's move and the mission's camera: what the squad has
+[[hook]]
+site = "game_world.after_move"
+handler = "on_frame"
+order = 30
+
+# a key, after a talk has taken what is its own (patch 603, order 0)
+[[hook]]
+site = "hold_keys.key"
+handler = "on_key"
+order = 1
+
+[[hook]]
+site = "mission_keys.button"
+handler = "on_button"
+order = 1
+
+# the click's query
+[[hook]]
+site = "resources.query_done"
+handler = "on_loaded"
+
+# the match's scene left: nothing drawn over the lobby
+[[hook]]
+site = "game_world.deactivate"
+handler = "on_deactivate"
+order = 10

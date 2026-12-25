@@ -4135,6 +4135,7 @@ st_srp_bonus_tip_weight_limit	Težina koju nosiš bez usporavanja
 st_srp_borderless_hint	Prozor igre bez obruba ispunjava cijeli zaslon.\n+ Alt+Tab mijenja prozor bez minimiziranja igre\n- Uključi prikaz preko cijelog zaslona i ponovno pokreni igru
 st_srp_borderless_option	Bez okvira
 st_srp_call_companion_action	Pozovi suborca
+st_srp_night_vision_action	Noćni vid
 st_srp_chamber_speed	Brzina repetiranja
 st_srp_crate_refill_time	Vrijeme nadopune kod sanduka sa streljivom
 st_srp_crosshair_dynamic	Dinamični nišan

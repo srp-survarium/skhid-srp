@@ -13,6 +13,7 @@ use crate::health::Health;
 use crate::held::Held;
 use crate::motions::{MotionRow, Playing, Told};
 use crate::music::Cue;
+use night_vision::Issue;
 use crate::sides::Side;
 use crate::squad::Squad;
 use crate::tables::{Character, Point, Tables};
@@ -71,6 +72,8 @@ pub struct State {
     pub(crate) stowed: [bool; PLACES as usize],
     /// What the server last said of the music, and since when.
     pub(crate) music: Option<(Cue, u32)>,
+    /// The night vision that the squad has.
+    pub(crate) night_vision: Option<Issue>,
 }
 
 /// How far the mission has come.
@@ -224,6 +227,7 @@ impl State {
         jobs: [None; PLACES as usize],
         stowed: [false; PLACES as usize],
         music: None,
+        night_vision: None,
     };
 
     /// `lane`'s value played at its tick `now`: the one transition, total over the values.
@@ -325,6 +329,7 @@ impl State {
             Command::GoOn => self.go_on(now),
             Command::Guard(places) => self.guarded = places,
             Command::Music(cue) => self.cue_music(cue, now),
+            Command::NightVision(issue) => self.night_vision = issue,
             Command::Thing(moved) => {
                 self.thing.step(moved);
                 // He died while it was on its way.
@@ -404,6 +409,7 @@ impl State {
             Command::GoOn => self.view().is_none(),
             Command::Guard(places) => self.guarded == places,
             Command::Music(cue) => self.has_music(cue),
+            Command::NightVision(issue) => self.night_vision == issue,
             Command::Thing(moved) => self.thing.has(moved),
             Command::PlayersFrom(row) => self.players_from == row,
             Command::Restart { nth, .. } => self.restarts >= nth,

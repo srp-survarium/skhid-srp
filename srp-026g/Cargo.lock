@@ -657,6 +657,7 @@ name = "mission-rule"
 version = "0.1.0"
 dependencies = [
  "match-place",
+ "night-vision",
  "ragdoll",
  "range-desk",
  "technical-skills",
@@ -682,6 +683,10 @@ dependencies = [
  "ragdoll",
  "scene-camera",
 ]
+
+[[package]]
+name = "night-vision"
+version = "0.1.0"
 
 [[package]]
 name = "nix"

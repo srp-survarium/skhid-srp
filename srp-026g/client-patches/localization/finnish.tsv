@@ -4135,6 +4135,7 @@ st_srp_bonus_tip_weight_limit	Paino, jonka kannat hidastumatta
 st_srp_borderless_hint	Reunaton peli-ikkuna täyttää koko näytön.\n+ Alt+Tab vaihtaa sovellusta pienentämättä peli-ikkunaa\n- Ota koko näytön tila käyttöön ja käynnistä peli uudelleen
 st_srp_borderless_option	Reunaton
 st_srp_call_companion_action	Kutsu seuralaista
+st_srp_night_vision_action	Pimeänäkö
 st_srp_chamber_speed	Latausliikkeen nopeus
 st_srp_crate_refill_time	Ammuslaatikolla täydentämisen aika
 st_srp_crosshair_dynamic	Dynaaminen tähtäin

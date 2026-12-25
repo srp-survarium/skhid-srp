@@ -37,6 +37,7 @@ mod hits;
 mod motions;
 mod music;
 mod names;
+mod night;
 mod places;
 mod restart;
 #[cfg(any(test, feature = "runs"))]
@@ -70,6 +71,7 @@ pub use motions::{
     CLIPS, ClipSlot, ClipSlots, During, Grip, HAND_EASE_MS, HandThing, HandTimes, InHand, LeftHand, MOTIONS, Motion, MotionRow, Part, Played, Playing, RowGun, TABLE,
 };
 pub use music::{Cue, Fading, Track};
+pub use night_vision::Issue;
 pub use names::{NAME_BYTES, NAMES, NameRow, ShownName};
 pub use places::Places;
 pub use scenery::{HitBox, Scenery, SceneryKind, scenery_rows};

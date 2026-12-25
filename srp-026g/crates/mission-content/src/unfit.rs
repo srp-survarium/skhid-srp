@@ -69,6 +69,8 @@ pub(crate) enum Unfit {
     ShotLook,
     /// "at=" on a line that has no gesture to point with.
     PointsWithoutGesture,
+    /// "put-on=" where the night vision is taken away.
+    PutOnOfNothing,
     /// Steps at a share of the time of a brief's line, which has none: its reader pages it.
     ShareInBrief,
     /// It names no area and nobody to attack.
@@ -210,6 +212,7 @@ impl fmt::Display for Unfit {
             ),
             Unfit::Orders(orders) => write!(f, "an order is one line, this one has {orders}"),
             Unfit::PointsWithoutGesture => write!(f, "at= names what a pointing arm points at: the line needs gesture="),
+            Unfit::PutOnOfNothing => f.write_str("put-on= goes with 'on': what is taken away is not put on"),
             Unfit::ShareInBrief => write!(f, "a brief's line waits for its reader: at-share belongs to a line that is timed"),
             Unfit::HalfTrail => f.write_str(
                 "trail= and fallback= stand together: in a player's steps, and the way to take where those cannot be walked",
