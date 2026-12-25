@@ -96,7 +96,7 @@ pub(super) fn stop(place: [f32; 2]) -> Leg {
 }
 
 fn stands(place: [f32; 2]) -> Stop {
-    Stop { at: at(place), wait: None, looks: Vec::new() }
+    Stop::bare(at(place))
 }
 
 pub(super) fn quiet(way: Vec<Leg>) -> Lead {
@@ -133,7 +133,7 @@ impl Squad {
     /// This man has his post there and looks at one thing.
     fn posts(&mut self, man: Place, stands: [f32; 2], looks_at: [f32; 2]) {
         self.game.stands_at(man, at(stands));
-        self.game.bots.give_duty(man, Some(Duty::Post(Post { at: at(stands), looks: vec![at(looks_at)], pose: None })));
+        self.game.bots.give_duty(man, Some(Duty::Post(Post { at: at(stands), looks: vec![at(looks_at)], pace: None, pose: None, seat: None })));
     }
 
     /// 25 ms go by.

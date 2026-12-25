@@ -273,7 +273,7 @@ pub(super) use plays::round::Behind;
 pub(super) use plays::round::Leg;
 pub(super) use plays::round::Round;
 pub(super) use plays::round::Stop;
-pub(super) use plays::sentry::Post;
+pub(super) use plays::sentry::{Post, SitsOn};
 pub(super) use remembered::Remembered;
 use reflex::Reflex;
 use rng::Rng;
@@ -898,9 +898,10 @@ impl Bots {
         if let Some(tactics) = self.clocked_tactics() {
             tactics.hazards.advance(now);
         }
-        let view = self
+        let mut view = self
             .tracker
             .view(&clock, &self.sides.match_wide().kin, world.as_deref());
+        self.shows_who_sits(&mut view);
         let play = if self.held_by_the_story { PlayNow::Held } else { view.play_now(clock.match_runs) };
         self.commanders(play, &view, |bots, slot| {
             bench!(bench_work::set(bench_work::Who::Side(bots.sides.state(slot).side())));

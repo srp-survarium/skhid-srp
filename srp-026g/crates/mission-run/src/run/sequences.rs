@@ -18,6 +18,7 @@ use std::collections::VecDeque;
 use std::time::Duration;
 
 use mission::story::{Ask, AtShare, Deed, Pairing, Step};
+use mission::words::Audience;
 use mission::{Name, Percent, Played, Speaker, Text};
 
 use super::live::Layer;
@@ -32,8 +33,8 @@ pub(super) struct Sequence {
     pub(super) next: Next,
     /// What it is a part of, if that plays under its own name.
     play: Option<Played>,
-    /// It takes no step while this holds.
-    is_held: bool,
+    /// Since when it is held: it takes no step while it is.
+    held_at: Option<Duration>,
     /// Who said the last line of it, and the line.
     last_said: Option<(Speaker, Text)>,
     /// What the players see of the short scene that it shows.
@@ -65,6 +66,13 @@ pub(super) enum Next {
     AfterShotTime(usize),
     /// When the players have gathered for the short scene, or it has waited for them until this time.
     Gather(Duration),
+    /// When the man has come to the point ([`Run::arrived`]), or at `until` without that, with `on_timeout` first.
+    Walk {
+        who: Name,
+        to: Name,
+        until: Duration,
+        on_timeout: Vec<Step>,
+    },
     /// When the players have answered this.
     AfterChoice(Box<Ask>),
     /// When so much of the time of this line has passed, said at this time of the sequence's.
@@ -80,7 +88,7 @@ impl Sequence {
             of,
             next: Next::At(at),
             play: None,
-            is_held: false,
+            held_at: None,
             last_said: None,
             camera: None,
             shot: (at, at),
@@ -100,13 +108,30 @@ impl Sequence {
         self.play.as_ref()
     }
 
-    pub(super) fn hold(&mut self) {
-        self.is_held = true;
+    pub(super) fn hold(&mut self, now: Duration) {
+        self.held_at.get_or_insert(now);
     }
 
-    /// Goes on from now. Whoever was held says `resume`, or without one his last line again, and then what was to come.
-    pub(super) fn take_up(&mut self, resume: Option<Text>, now: Duration) {
-        if !std::mem::replace(&mut self.is_held, false) {
+    pub(super) fn is_held(&self) -> bool {
+        self.held_at.is_some()
+    }
+
+    pub(super) fn has_said(&self) -> bool {
+        self.last_said.is_some()
+    }
+
+    pub(super) fn last_speaker(&self) -> Option<&Speaker> {
+        self.last_said.as_ref().map(|(speaker, _)| speaker)
+    }
+
+    /// Goes on from now. With `speaks` whoever was held says `resume`, or without one his last line again, and then what
+    /// was to come. A walk goes on instead, with as long to it as was left.
+    pub(super) fn take_up(&mut self, speaks: bool, resume: Option<Text>, now: Duration) {
+        let Some(held_at) = self.held_at.take() else {
+            return;
+        };
+        if let Next::Walk { until, .. } = &mut self.next {
+            *until = until.saturating_add(now.saturating_sub(held_at));
             return;
         }
         // A question that was open is put again, after the line.
@@ -119,7 +144,7 @@ impl Sequence {
             let pair = Deed::Pair((**pairing).clone());
             self.ahead.push_front(Ahead::Step(Step::Deed(pair)));
         }
-        if let Some((speaker, last)) = self.last_said.clone() {
+        if let Some((speaker, last)) = self.last_said.clone().filter(|_| speaks) {
             let line = resume.unwrap_or(last);
             let again = Deed::Say {
                 speaker,
@@ -133,14 +158,24 @@ impl Sequence {
     }
 
     fn is_due(&self, now: Duration) -> bool {
-        !self.is_held && matches!(self.next, Next::At(at) | Next::AfterPair(_, at) if at <= now)
+        let due = |at: &Duration| *at <= now;
+        !self.is_held() && matches!(&self.next, Next::At(at) | Next::AfterPair(_, at) | Next::Walk { until: at, .. } if due(at))
+    }
+
+    /// The man has not come in time: what its author has for that comes before what is next.
+    fn gives_up_the_walk(&mut self, now: Duration) {
+        if let Next::Walk { on_timeout, .. } = std::mem::replace(&mut self.next, Next::At(now)) {
+            self.puts_ahead(on_timeout);
+        }
     }
 
     /// The question that it waits to have answered.
     fn question(&self) -> Option<&Ask> {
         match &self.next {
             Next::AfterChoice(ask) => Some(ask),
-            Next::At(_) | Next::AfterLine(..) | Next::AfterShotTime(_) | Next::Gather(_) | Next::InLine(..) | Next::AfterPair(..) => None,
+            Next::At(_) | Next::AfterLine(..) | Next::AfterShotTime(_) | Next::Gather(_) | Next::InLine(..) | Next::AfterPair(..) | Next::Walk { .. } => {
+                None
+            }
         }
     }
 
@@ -154,7 +189,7 @@ impl Sequence {
 
     /// The question that the players are asked: a sequence that is held asks nobody.
     fn choice(&self) -> Option<&Ask> {
-        self.question().filter(|_| !self.is_held)
+        self.question().filter(|_| !self.is_held())
     }
 
     /// Takes these steps before all that it still holds.
@@ -219,7 +254,7 @@ impl<'a> Playing<'a> {
             let mut sequences = self.state.sequences.iter_mut();
             let due = sequences.position(|one| match pace {
                 Pace::Waits => time.runs(one) && one.is_due(now),
-                Pace::AtOnce => !one.is_held && one.question().is_none(),
+                Pace::AtOnce => !one.is_held() && one.question().is_none(),
             });
             let Some(at) = due else {
                 return;
@@ -227,6 +262,10 @@ impl<'a> Playing<'a> {
             if matches!(self.state.sequences[at].next, Next::Gather(_)) {
                 // Whoever asks what comes of it waits for nobody.
                 self.fill_reel(at, true, now);
+                continue;
+            }
+            if pace == Pace::Waits && matches!(self.state.sequences[at].next, Next::Walk { .. }) {
+                self.state.sequences[at].gives_up_the_walk(now);
                 continue;
             }
             let Some(ahead) = self.state.sequences[at].ahead.pop_front() else {
@@ -279,6 +318,11 @@ impl<'a> Playing<'a> {
                     Step::Deed(Deed::Say { speaker, line, .. }) => {
                         sequence.next = Next::AfterLine(line.clone(), now);
                         sequence.last_said = Some((speaker.clone(), line.clone()));
+                        if let Some(Played::Scene(name)) = &sequence.play
+                            && self.mission.scenes[name].heard == Audience::Near
+                        {
+                            self.round.near.push((speaker.clone(), line.clone()));
+                        }
                     }
                     Step::Deed(Deed::Act { who: _, act }) => {
                         let waited = self.mission.shared.motions.acts[act].waited();
@@ -287,6 +331,14 @@ impl<'a> Playing<'a> {
                     Step::Deed(Deed::Pair(pairing)) => {
                         let until = now.saturating_add(pairing.within.duration());
                         sequence.next = Next::AfterPair(Box::new(pairing.clone()), until);
+                    }
+                    Step::Go { who, to, timeout, on_timeout, .. } => {
+                        sequence.next = Next::Walk {
+                            who: who.clone(),
+                            to: to.clone(),
+                            until: now.saturating_add(timeout.duration()),
+                            on_timeout: on_timeout.clone(),
+                        };
                     }
                     _ => {}
                 }
@@ -345,7 +397,7 @@ impl Run {
             .iter()
             .filter_map(|sequence| match &sequence.next {
                 Next::AfterLine(line, _) | Next::InLine(line, ..) => Some(line),
-                Next::At(_) | Next::AfterShotTime(_) | Next::Gather(_) | Next::AfterChoice(_) | Next::AfterPair(..) => None,
+                Next::At(_) | Next::AfterShotTime(_) | Next::Gather(_) | Next::Walk { .. } | Next::AfterChoice(_) | Next::AfterPair(..) => None,
             })
     }
 
@@ -377,6 +429,24 @@ impl Run {
             .iter()
             .map(|share| Sequence::new(&share.steps, Layer::Stage, now.saturating_add(share.percent.of(lasts))));
         self.state.sequences.extend(beside);
+    }
+
+    /// Whom sequences have sent somewhere and wait for, each with the point.
+    pub fn walks(&self) -> impl Iterator<Item = (&Name, &Name)> {
+        self.state.sequences.iter().filter_map(|sequence| match &sequence.next {
+            Next::Walk { who, to, .. } => Some((who, to)),
+            _ => None,
+        })
+    }
+
+    /// The man has come to the point: whoever waited for that goes on.
+    pub fn arrived(&mut self, who: &Name, to: &Name) {
+        for sequence in &mut self.state.sequences {
+            if matches!(&sequence.next, Next::Walk { who: him, to: there, .. } if him == who && there == to) {
+                // Due at once, by whichever time the sequence goes.
+                sequence.next = Next::At(Duration::ZERO);
+            }
+        }
     }
 
     /// Takes all that the sequences still hold, without their waits.

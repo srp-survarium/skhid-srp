@@ -12,6 +12,8 @@ mission.workspace = true
 mission-rule = { path = "../mission-rule" }
 # A mission has no more stashes than its report to a player holds.
 mission-report = { path = "../mission-report" }
+# Where the short scenes' cameras are, as a match shows them.
+mission-shots.workspace = true
 
 [dev-dependencies]
 kdl.workspace = true

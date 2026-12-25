@@ -1,6 +1,7 @@
 //! The circles to search in, and the pins of the things whose place is known.
 
 use super::*;
+use crate::meadow::WAY_OUT;
 use crate::tell::pins::pins_line;
 use crate::tell::things::circles_line;
 
@@ -8,7 +9,7 @@ use crate::tell::things::circles_line;
 /// is north of its thing, a fifth of the radius away.
 fn play() -> Play {
     let ring = "
-    goal find marker=sack
+    goal find marker=thing:sack
     on enter=bank {
         reveal chest area within=5
     }
@@ -21,7 +22,7 @@ fn play() -> Play {
         tasks: "objective find order=1 {\n    goal \"Find it.\"\n}",
         things: "thing sack carried at=\"tree\" shown=area within=10 task=find carriers=\"baker\"\n\
                  thing chest stash at=\"bridge\"",
-        stages: &[("ring", ring)],
+        stages: &[("ring", &format!("{ring}{WAY_OUT}"))],
         ..Bell::default()
     })
 }

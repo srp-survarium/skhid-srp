@@ -3,6 +3,7 @@ use std::fmt;
 use crate::check::Misuse;
 use crate::condition::Mismatch;
 use crate::files::Filing;
+use crate::framing::{Told, Unframed};
 use crate::format::NoFormat;
 use crate::kdl::Slip;
 use crate::names::Naming;
@@ -31,6 +32,8 @@ pub(crate) enum What {
     Breach(Breach),
     Unfit(Unfit),
     Unreached(Unreached),
+    Unframed(Unframed),
+    Cut(Told),
 }
 
 impl Fault {
@@ -60,6 +63,8 @@ impl fmt::Display for What {
             What::Breach(breach) => breach.fmt(f),
             What::Unfit(unfit) => unfit.fmt(f),
             What::Unreached(unreached) => unreached.fmt(f),
+            What::Unframed(unframed) => unframed.fmt(f),
+            What::Cut(cut) => cut.fmt(f),
         }
     }
 }
@@ -121,5 +126,17 @@ impl From<Unfit> for What {
 impl From<Unreached> for What {
     fn from(unreached: Unreached) -> What {
         What::Unreached(unreached)
+    }
+}
+
+impl From<Unframed> for What {
+    fn from(unframed: Unframed) -> What {
+        What::Unframed(unframed)
+    }
+}
+
+impl From<Told> for What {
+    fn from(cut: Told) -> What {
+        What::Cut(cut)
     }
 }

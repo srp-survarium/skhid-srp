@@ -1,0 +1,137 @@
+//! A mission's man who is to sit: by the story's word or by his post. Where the map has a seat for him he takes it, walks
+//! to where his boots are then, turns as the seat faces and sits; where it has none he stays where he was to be.
+
+#![forbid(unsafe_code)]
+
+use std::borrow::Cow;
+use std::time::Duration;
+
+use ::mission::Name;
+use ::mission::map::{Position, Post as SitePost, Seat};
+use ::mission::story::Order;
+use ::mission::words::{Base, PostKind};
+use mission_rule::MotionRow;
+
+use super::People;
+use crate::v026g::bots::{Duty, Post, SitsOn};
+use crate::v026g::game::Game;
+use crate::v026g::missions::{AskedOfASeat, OnGuard, Presence, Stand, bots, held_row, pose_row, post_of, seat_row};
+use crate::v026g::missions::unseen::position;
+
+/// The pose of who holds a post of the kind "sit".
+const SIT: &str = "sit";
+/// A player nearer to where a man's boots would be than this is in his seat, metres (a choice).
+const PLAYER_ON_IT_M: f64 = 0.6;
+
+impl People {
+    /// The point at which this man is to sit or stay now, and the pose that he is to have there, by name.
+    fn poses_at(&self, man: usize) -> Option<(Name, Name)> {
+        let told = self.standing.postures[man].pose.clone();
+        match self.standing.orders[man].order() {
+            Some(Order::Stay { at, .. }) => told.map(|pose| (at.clone(), pose)),
+            Some(_) => None,
+            None if self.standing.bodies.goes_to(man).is_some() => None,
+            None => {
+                let post = self.post_held(man).filter(|post| post.kind == PostKind::Sit)?;
+                let ::mission::map::PostPlace::Point(point) = &post.place else { return None };
+                Some((point.clone(), told.unwrap_or_else(|| Name::new(SIT).expect("a name"))))
+            }
+        }
+    }
+
+    /// The post that this man holds himself: not the one beside whose holder he stands.
+    fn post_held(&self, man: usize) -> Option<Cow<'_, SitePost>> {
+        match self.standing.guards.of(&self.mission, &self.standing.holders, man) {
+            Some(OnGuard::At(post)) => Some(post),
+            Some(OnGuard::Beside { .. }) => None,
+            None => match post_of(&self.mission, &self.standing.holders, man)? {
+                (post, Stand::At(_)) => Some(Cow::Borrowed(post)),
+                (_, Stand::Beside(_)) => None,
+            },
+        }
+    }
+
+    fn is_clear_of_players(&self, seat: Position) -> bool {
+        let mut players = self.men.players().filter_map(|place| self.in_steps.feet(place));
+        players.all(|feet| {
+            let feet = position(feet);
+            (feet.x - seat.x).hypot(feet.z - seat.z) >= PLAYER_ON_IT_M || (feet.y - seat.y).abs() >= 1.0
+        })
+    }
+
+    /// `duty`, as a man who is to sit does it: on his seat if he has one, and else crouched where it has him.
+    pub(super) fn sits_down(&mut self, man: usize, duty: Duty) -> Duty {
+        let wish = self.poses_at(man);
+        let (Some((point, pose)), Duty::Post(post)) = (wish, &duty) else {
+            self.standing.seats.leaves(man);
+            return duty;
+        };
+        let mut seats = std::mem::take(&mut self.standing.seats);
+        let motions = &self.mission.shared.motions;
+        let asked = AskedOfASeat {
+            lives: &|man| matches!(self.standing.bodies.presence(man), Presence::Coming | Presence::Alive),
+            fits: &|seat: Seat| seat_row(motions, pose.as_str(), seat.height).is_some(),
+            is_clear: &|at| self.is_clear_of_players(at),
+        };
+        let seat = seats.take(&self.mission.map, man, &point, &asked).cloned();
+        self.standing.seats = seats;
+        let Some(seat) = seat else {
+            // Sitting on the ground, or whatever else the post's own pose has him do.
+            let grounded = post.pose.or_else(|| (pose.as_str() == SIT).then_some(Base::Crouch));
+            return Duty::Post(Post { pose: grounded, ..post.clone() });
+        };
+        let map = &self.mission.map;
+        let sits = map.points[&seat].seat.expect("a seat");
+        let (_, rises) = seat_row(motions, pose.as_str(), sits.height).expect("it fits him");
+        Duty::Post(Post {
+            at: bots::at(map, &seat),
+            looks: bots::ahead(map, &seat).into_iter().collect(),
+            pace: post.pace,
+            pose: Some(Base::Crouch),
+            seat: Some(SitsOn { height_m: sits.height.0 as f32, rises }),
+        })
+    }
+
+    /// The row of the pose that the man at this place plays when he holds it, by the story's word, his post or the pastime that
+    /// he is at, with what he has in his hand, if the game has
+    /// a clip for it.
+    pub(super) fn pose_of(&self, place: usize) -> Option<MotionRow> {
+        let man = self.men.man_at(place)?;
+        let posture = &self.standing.postures[man];
+        let pastime = || {
+            let is_told_to_stay = matches!(self.standing.orders[man].order(), Some(Order::Stay { .. }));
+            self.standing.calm.bearing_of(man).filter(|_| !is_told_to_stay).map(|bearing| bearing.pose.clone())
+        };
+        let pose = posture.pose.clone().or_else(|| self.poses_at(man).map(|(_, pose)| pose)).or_else(pastime)?;
+        let motions = &self.mission.shared.motions;
+        if let Some(seat) = self.standing.seats.of(man) {
+            let sits = self.mission.map.points[seat].seat?;
+            return seat_row(motions, pose.as_str(), sits.height).map(|(row, _): (MotionRow, Duration)| row);
+        }
+        match &posture.holding {
+            Some(thing) => held_row(&self.mission, &pose, thing),
+            None => pose_row(motions, pose.as_str()),
+        }
+    }
+
+    /// The men on their way to a seat in which a player is now.
+    fn finds_his_seat_taken(&self, man: usize) -> bool {
+        let seat = self.standing.seats.of(man).map(|seat| self.mission.map.points[seat].position);
+        let sits = self.men.place_of(man).is_some_and(|place| self.posed.contains_key(&place));
+        !sits && seat.is_some_and(|seat| !self.is_clear_of_players(seat))
+    }
+}
+
+impl Game {
+    /// Gives a man another seat, or another way to stay, when a player is in his before he is.
+    pub(super) fn look_to_the_seats(&mut self, people: &mut People) {
+        for man in 0..people.mission.cast.men().len() {
+            if !people.finds_his_seat_taken(man) {
+                continue;
+            }
+            if let Some(entry) = people.standing.bodies.entry_of(man).cloned() {
+                self.has_a_duty(people, man, &entry);
+            }
+        }
+    }
+}

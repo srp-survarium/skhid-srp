@@ -11,10 +11,10 @@ use std::time::Duration;
 use mission::condition::Reading;
 use mission::cutscene::{BLACK_FOR, Cutscene, OWN_FOR, Shot};
 use mission::story::{Deed, Step};
-use mission::{Name, Played, Who};
+use mission::{Name, Played, Seconds, Who};
 
 use super::live::Layer;
-use super::round::{Playing, Round, Turn};
+use super::round::{Playing, Round};
 use super::sequences::{Ahead, Next, Pace, Sequence, Time};
 use super::{Run, World};
 
@@ -49,10 +49,15 @@ fn reel(cutscene: &Cutscene) -> VecDeque<Ahead> {
     reel
 }
 
+/// What ends the music of a scene that is broken off: so soon it falls silent.
+pub(super) fn broken_off_music() -> Deed {
+    Deed::MusicOff { fade: Some(Seconds(0.5)) }
+}
+
 /// The steps of a shot: those that are done while the picture is still black, which put a man where the shot needs him
 /// before anything takes time, and the others.
 fn split_off_what_is_placed(shot: &Shot, is_from_black: bool) -> (Vec<Step>, Vec<Step>) {
-    let takes_time = |step: &Step| matches!(step, Step::Deed(Deed::Say { .. }) | Step::Wait(_) | Step::Sequence(_));
+    let takes_time = |step: &Step| matches!(step, Step::Deed(Deed::Say { .. }) | Step::Wait(_) | Step::Go { .. } | Step::Sequence(_));
     let first = shot.steps.iter().position(takes_time).unwrap_or(shot.steps.len());
     let steps = shot.steps.iter().cloned().enumerate();
     let (placed, others): (Vec<_>, Vec<_>) = steps.partition(|(place, step)| {
@@ -62,13 +67,14 @@ fn split_off_what_is_placed(shot: &Shot, is_from_black: bool) -> (Vec<Step>, Vec
     (of(placed), of(others))
 }
 
-/// What a skipped scene still does of this step: all that changes the world, without its lines and its waits.
+/// What a skipped scene still does of this step: all that changes the world, without its lines, its waits and its
+/// music, which [`Run::skip`] ends.
 fn kept_at_a_skip(step: &Step) -> Vec<Step> {
     let all = |steps: &[Step]| steps.iter().flat_map(kept_at_a_skip).collect::<Vec<_>>();
     match step {
         // A line's shares are steps of the world, and are done although the line is not said.
         Step::Deed(Deed::Say { shares, .. }) => shares.iter().flat_map(|share| all(&share.steps)).collect(),
-        Step::Wait(_) => Vec::new(),
+        Step::Deed(Deed::Music { .. } | Deed::MusicOff { .. }) | Step::Wait(_) => Vec::new(),
         Step::Sequence(steps) | Step::Beside { after: _, steps } => all(steps),
         Step::If { only_if, then, otherwise } => vec![Step::If {
             only_if: only_if.clone(),
@@ -98,25 +104,24 @@ impl<'a> Playing<'a> {
         self.state.sequences.push(sequence);
     }
 
-    /// `on-dead`: a short scene of whose actors one is dead stops, wherever it has come to, and the story goes to the
-    /// stage that it names for that. Such a scene is not played to its end, and nothing hears it done.
+    /// `on-dead`: a scene or a short scene of whose actors one is dead stops ([`Playing::stop_for_death`]). A part of a
+    /// scene is no character of the story's: the match says who of them has died.
     pub(super) fn stop_scenes_of_the_dead(&mut self, now: Duration) {
         let mission = self.mission;
         let is_dead = |actor: &Name| self.world.number(&Reading::Killed(Who::Character(actor.clone()))) > 0.0;
-        let mut shown = self.state.sequences.iter().filter_map(Sequence::play);
-        let stopped = shown.find_map(|play| match play {
-            Played::Cutscene(name) if mission.cutscenes[name].actors.iter().any(is_dead) => Some(name.clone()),
-            _ => None,
+        let mut playing = self.state.sequences.iter().filter_map(Sequence::play);
+        let stopped = playing.find(|play| {
+            let actors = match play {
+                Played::Scene(name) => &mission.scenes[name].actors,
+                Played::Cutscene(name) => &mission.cutscenes[name].actors,
+                Played::Talk(_) => return false,
+            };
+            actors.iter().any(is_dead)
         });
-        let Some(name) = stopped else {
+        let Some(played) = stopped.cloned() else {
             return;
         };
-        let played = Played::Cutscene(name.clone());
-        self.state.sequences.retain(|sequence| sequence.play() != Some(&played));
-        // A short scene leaves nothing to put in order: only its parts are let go.
-        self.cut_play(&played).for_each(drop);
-        let goto = mission.cutscenes[&name].on_dead.as_ref().and_then(|dead| dead.goto.as_ref());
-        self.settle(goto.map(Turn::Goto), now);
+        self.stop_for_death(&played, now);
         // Another one may play, or the new stage may have shown one.
         self.stop_scenes_of_the_dead(now);
     }
@@ -229,13 +234,16 @@ impl Run {
             return;
         };
         let ahead = self.state.sequences.iter().filter(|one| is_of_it(one)).flat_map(|one| &one.ahead);
-        let kept: Vec<Step> = ahead
+        let mut kept: Vec<Step> = ahead
             .filter_map(|ahead| match ahead {
                 Ahead::Step(step) => Some(kept_at_a_skip(step)),
                 Ahead::Camera(_) | Ahead::Shot(_) | Ahead::ShotEnd => None,
             })
             .flatten()
             .collect();
+        if self.mission.cutscenes[name].touches_the_music() {
+            kept.insert(0, Step::Deed(broken_off_music()));
+        }
         self.state.sequences.retain(|one| !is_of_it(one));
         let mut end = Sequence::new(&kept, of, now).of_play(Some(played));
         end.camera = Some(Camera::Black { next: None });

@@ -61,6 +61,7 @@ pub(crate) fn a_goal_proved_no_way_to_is_shut_while_the_proof_holds_but_not_for_
         known_at: 0,
         quiet_steps: 0.0,
         capsule_crouched: false,
+        seat_height_m: None,
         fix_feet: None,
         colliding_with_player: false,
     };

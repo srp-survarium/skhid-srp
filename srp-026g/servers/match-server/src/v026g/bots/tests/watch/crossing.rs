@@ -41,7 +41,7 @@ fn begins(seed: u32) -> Squad {
         let gone = Rng::new((seed * 2 + man as u32).into()).range(0.0, 1.0);
         squad.game.stands_at(man, starts + (turns - starts) * gone);
         let wait = Some(Span { low: 3.0, high: 6.0 });
-        let way = round.map(|place| Leg::Stop(Stop { at: at(place), wait, looks: Vec::new() }));
+        let way = round.map(|place| Leg::Stop(Stop { wait, ..Stop::bare(at(place)) }));
         squad.game.bots.give_duty(man, Some(Duty::Round(Round { way: way.into(), order: Order::ThereAndBack, behind: None })));
     }
     squad
@@ -74,7 +74,7 @@ impl Relief {
     }
 
     fn posts(squad: &mut Squad, man: Place, post: usize) {
-        let post = Post { at: at(Self::POSTS[post]), looks: vec![at(Self::LOOKS[post])], pose: None };
+        let post = Post { at: at(Self::POSTS[post]), looks: vec![at(Self::LOOKS[post])], pace: None, pose: None, seat: None };
         squad.game.bots.give_duty(man, Some(Duty::Post(post)));
     }
 

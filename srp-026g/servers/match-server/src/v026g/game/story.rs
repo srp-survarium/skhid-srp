@@ -13,7 +13,7 @@ use ::mission::map::Position;
 use ::mission::cast::Cast;
 use ::mission::story::{Deed, Timing};
 use ::mission::{Company, Drawn, Mission, Name, Seconds, Speaker, Who};
-use mission_rule::{Command, Places, PointRow, Verdict};
+use mission_rule::{Command, Places, PointRow, Track, Verdict};
 use srp_validate::panel::Line;
 
 use survarium::v026g::lobby::{MissionPage, PanelSpoke};
@@ -22,6 +22,8 @@ use super::driven::MAP_HOLD_CAP;
 use super::mission_view::reckoned;
 use super::mission::{KeptThing, Standing, Start, Waits};
 use super::restart::Restart;
+use super::story_music::FightWatch;
+use crate::v026g::missions::CalmHappens;
 use super::{Game, MatchEnd, Moment};
 use crate::v026g::bots::{ArmSignal, Bangs, GroupsKept};
 use crate::v026g::missions::shots::{self, Meant};
@@ -44,9 +46,16 @@ mod watched;
 #[cfg(test)]
 pub(crate) use watched::Watched;
 
-/// What a look at the match brought about: what is due, who signals with his arm, and who has turned to what he points at
-/// and makes his gesture now.
-type Look = (Vec<Due>, Vec<(usize, ArmSignal)>, Vec<(usize, Name)>);
+/// What a look at the match brought about.
+#[derive(Default)]
+struct Look {
+    due: Vec<Due>,
+    /// Who signals with his arm.
+    signals: Vec<(usize, ArmSignal)>,
+    /// Who has turned to what he points at and makes his gesture now.
+    pointed: Vec<(usize, Name)>,
+    at_the_sites: Vec<CalmHappens>,
+}
 
 /// In milliseconds, from one look at the match to the next.
 const LOOKS_EVERY: u32 = 100;
@@ -65,6 +74,9 @@ pub(super) struct Story {
     pages: BTreeMap<usize, MissionPage>,
     /// The groups a man of which has called for help since the last look.
     called: Vec<Name>,
+    /// The fights as the music hears them, and whether one has begun since the last thing done.
+    fights: FightWatch,
+    fight_began: bool,
     /// The short scene whose camera holds the players, and what the games were last told that they see.
     shown: Option<(Name, Camera)>,
     /// The bodies that the games were last told to keep from harm.
@@ -119,6 +131,8 @@ impl Story {
             said: Vec::new(),
             pages: BTreeMap::new(),
             called: Vec::new(),
+            fights: FightWatch::default(),
+            fight_began: false,
             shown: None,
             guarded: Places::default(),
             #[cfg(test)]
@@ -492,7 +506,9 @@ impl Game {
                     None => {
                         game.run_ambushes(story, now);
                         game.run_the_hunt(story, now);
-                        let (dues, signals, pointed) = game.look_for(story, now)?;
+                        let Look { due, signals, pointed, at_the_sites } = game.look_for(story, now)?;
+                        game.shows_calm_life(at_the_sites, now);
+                        game.shows_stops(now);
                         for (place, signal) in signals {
                             game.make_gesture(place, signal.gesture(), now);
                         }
@@ -500,8 +516,8 @@ impl Game {
                             game.make_gesture(place, gesture.as_str(), now);
                         }
                         // Every round says so until the run is put back.
-                        let goes_back = dues.iter().any(|due| due.restart.is_some());
-                        dues.into_iter().for_each(|due| game.do_due(story, due, now));
+                        let goes_back = due.iter().any(|due| due.restart.is_some());
+                        due.into_iter().for_each(|due| game.do_due(story, due, now));
                         if let Course::Runs { play, .. } = &story.course {
                             game.treats_friends(play.treats());
                             game.stands_anew(play.relations());
@@ -555,10 +571,7 @@ impl Game {
         }
         let view = walkers.bots.view(&clock);
         let at = story.clock.at(time).duration();
-        for happens in people.live_calm(at, &view, &walkers.bots, time) {
-            // Poses, gestures and lines are not shown yet: the men stand at their posts.
-            log::debug!("Match {:#x}: at the sites: {happens:?}", self.id);
-        }
+        let at_the_sites = people.live_calm(at, &view, &walkers.bots, time);
         let reckoned = reckoned(&view, |place| people.lies(place), |place| people.is_killed(place), |place| people.has_medkit(place));
         let is_clear = |from, to| is_clear(&map, from, to);
         story.targets_shot(people.take_shot_targets());
@@ -567,6 +580,8 @@ impl Game {
         let wrecked = walkers.bots.take_wrecked();
         let threatened = walkers.bots.threatened(&view);
         let at_work = walkers.bots.at_work(time);
+        // Nobody fights while a short scene holds the players.
+        story.fight_began |= story.fights.begins(at, !threatened.is_empty()) && story.shown.is_none();
         let men = people.men();
         let bangs = story.bangs.hear(&view, |place| men.man_at(place).is_none());
         let heard_at = |places: Vec<Vec3>| places.into_iter().map(position).collect::<Vec<_>>();
@@ -607,7 +622,7 @@ impl Game {
             relations: &relations,
         };
         let dues = story.look(time, &reckoning, &is_clear).map_err(Unplayable::NoStage)?;
-        Ok((dues, walkers.bots.signals_to_make(&view), walkers.bots.gestures_due(&view)))
+        Ok(Look { due: dues, signals: walkers.bots.signals_to_make(&view), pointed: walkers.bots.gestures_due(&view), at_the_sites })
     }
 
     fn do_due(&mut self, story: &mut Story, due: Due, now: Instant) {
@@ -630,6 +645,10 @@ impl Game {
         turned.iter().for_each(|(door, word)| self.tell_door(door, *word, now));
         if let Some(working) = working {
             self.players_work(&working, now);
+        }
+        // Before the deeds: a track that they start at the fight's beginning stays.
+        if std::mem::take(&mut story.fight_began) {
+            self.end_music_for_a_fight(now);
         }
         let parts = story.parts();
         for (name, gesture) in &gestures {
@@ -727,9 +746,17 @@ impl Game {
             }
             Deed::Order { who, order } => self.order(&meant(&mission.cast, parts, who), Some(order)),
             Deed::Release(who) => self.order(&meant(&mission.cast, parts, who), None),
+            Deed::Go { who, to, pace } => {
+                self.walk_to(&meant(&mission.cast, parts, &Who::Character(who.clone())), to, *pace);
+            }
             Deed::EndFight => self.end_fight(now),
             Deed::Door { door, word, who: None } => self.tell_door(door, *word, now),
             Deed::Door { door, word, who: Some(man) } => self.has_him_turn(man, door, *word, now),
+            Deed::Music { track, fade } => match Track::named(track.as_str()) {
+                Some(track) => self.cue_music(Some(track), *fade, now),
+                None => log::error!("Match {:#x}: no game has the track '{track}'", self.id),
+            },
+            Deed::MusicOff { fade } => self.cue_music(None, *fade, now),
             Deed::Dismiss(group) => {
                 if let Some(people) = self.own.people_mut() {
                     people.dismiss(&mission.cast.of(&Who::Company(Company::Group(group.clone()))));

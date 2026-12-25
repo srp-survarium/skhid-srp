@@ -8,12 +8,25 @@ use serde::{Deserialize, Serialize};
 
 use crate::names::{Asks, NameKind};
 use crate::scene::Dead;
-use crate::story::Step;
+use crate::story::{Deed, Step};
 use crate::units::{Degrees, Metres, Seconds};
 use crate::words::CamSide;
 use crate::{Name, Spot};
 
 pub use timing::{BLACK_FOR, OWN_FOR};
+
+impl Cutscene {
+    /// Whether any of its shots starts or ends a track.
+    pub fn touches_the_music(&self) -> bool {
+        let mut touches = false;
+        for shot in &self.shots {
+            Step::walk(&shot.steps, &mut |step| {
+                touches |= matches!(step, Step::Deed(Deed::Music { .. } | Deed::MusicOff { .. }));
+            });
+        }
+        touches
+    }
+}
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Cutscene {

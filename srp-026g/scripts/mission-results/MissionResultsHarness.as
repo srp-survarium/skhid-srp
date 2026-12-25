@@ -45,6 +45,21 @@ package
             tunnels:"Durch die Tunnel gehen",square:"Den Platz einnehmen",wounded:"Den verwundeten Späher befreien",
             late:"Der Kurier bekam an der Kirche keine Hilfe"}
       };
+      // A first mission's length in the three languages most played: five tasks of its own, five optional, and
+      // the reason of the one that lost it. The other languages lay the English names.
+      private static const FULL_WORDS:Object = {
+         english:{own:["Find the guide","Talk to the guide","Get into the old depot","Walk the guide to the tower",
+            "Hold the tower"],extra:["Cut the camp's wire","Pass the lookout unnoticed","Keep the mast whole",
+            "Free the prisoner","Find the surveyor's maps"],died:"The guide is dead"},
+         ukrainian:{own:["Знайти провідника","Поговорити з провідником","Проникнути до старого депо",
+            "Провести провідника до вежі","Утримати вежу"],extra:["Перерізати дріт табору",
+            "Пройти повз дозорця непомітно","Зберегти щоглу цілою","Звільнити полоненого",
+            "Знайти карти землеміра"],died:"Провідник загинув"},
+         russian:{own:["Найти проводника","Поговорить с проводником","Проникнуть в старое депо",
+            "Провести проводника к вышке","Удержать вышку"],extra:["Перерезать провод лагеря",
+            "Пройти мимо дозорного незаметно","Сохранить мачту целой","Освободить пленного",
+            "Найти карты землемера"],died:"Проводник погиб"}
+      };
       // The maps' rows the content build makes of the game data (movie.json derived): a check's build has none.
       // Level 1 by day and level 4 by day, their loading pictures (tables/survarium/rooms/LoadingPictures.tsv).
       private static const MAPS:Array = [{level:1,weather:1,name:"st_level_01_name",loading:0},
@@ -59,6 +74,7 @@ package
       private var asked:Array = [];
       private var failed:int = 0;
       private var words:Object = MISSION_WORDS.english;
+      private var full:Object = FULL_WORDS.english;
       private var game:Object;
       // The map the drawn cases play on, by its folder.
       private var map:String = "level_01";
@@ -128,6 +144,7 @@ package
       private function speak(language:String) : void
       {
          words = MISSION_WORDS[language] != null ? MISSION_WORDS[language] : MISSION_WORDS.english;
+         full = FULL_WORDS[language] != null ? FULL_WORDS[language] : FULL_WORDS.english;
          game = GameText.DATA[language];
          var data:Object = {};
          var texts:Object = HarnessText.DATA[language];
@@ -291,27 +308,63 @@ package
             tasks:[task(1,0,words.scout),task(0,0,words.camp),task(0,0,words.walk),task(0,0,words.hold)]};
       }
 
-      // Ten tasks, more than the column has rows.
+      // Sixteen tasks, more than the column holds: fourteen of the mission's own done, two optional.
       private function many() : Object
       {
-         var tasks:Array = [];
+         var tasks:Array = [task(0,1,words.wounded)];
          for each(var title:String in ["Find the camp","Cross the bridge","Cut the wire","Silence the radio","Free the dog",
-            "Find the well","Open the gate",words.tunnels,words.square])
+            "Find the well","Open the gate","Errand 1","Errand 2","Errand 3","Errand 4","Errand 5",words.tunnels,words.square])
          {
             tasks.push(task(1,0,title));
          }
-         tasks.push(task(0,1,words.wounded));
+         tasks[0] = ["0","1","3","5",words.wounded,"0",""];
+         tasks.push(task(1,1,words.hold));
          return {head:[words.city,map,"1","0","","872","1","2","3","5"],tasks:tasks};
       }
 
-      // Too long whatever is folded: the lost task stands last but one, after lost optional ones.
+      // A first mission's eleven rows, the optional tasks sent among the others: `states` the optional ones'.
+      private function mission(states:Array, lost:Boolean) : Object
+      {
+         var tasks:Array = [];
+         for(var i:int = 0; i < 5; i++)
+         {
+            var dies:Boolean = lost && i == 3;
+            tasks.push(task(!lost || i < 3 ? 1 : 0,dies ? 2 : 0,full.own[i],dies ? 4 : 0,dies ? full.died : ""));
+            tasks.push(task(states[i],1,full.extra[i],states[i] == 2 ? 4 : 0,states[i] == 2 ? "Too late" : ""));
+         }
+         return {head:[words.courier,map,"1",lost ? "4" : "0","","872","1","2","3","3"],tasks:tasks,
+            items:[["AKS-74U","weapons",28,false,1000000],["AKS-74","weapons",1,false,1000000],
+               ["MP-133","weapons",12,false,1000000]]};
+      }
+
+      // Won with every optional task done.
+      private function fullWon() : Object
+      {
+         return this.mission([1,1,1,1,1],false);
+      }
+
+      // Won with two optional tasks lost and two never reached.
+      private function fullMixed() : Object
+      {
+         return this.mission([2,0,1,2,0],false);
+      }
+
+      // Lost by a character's death.
+      private function fullLost() : Object
+      {
+         return this.mission([1,1,0,0,0],true);
+      }
+
+      // Too long whatever is folded: the lost task stands last but one of the mission's own.
       private function long() : Object
       {
          var tasks:Array = [task(1,0,words.scout),task(1,0,words.camp)];
-         for(var i:int = 1; i <= 6; i++)
+         for(var i:int = 1; i <= 10; i++)
          {
-            tasks.push(task(2,1,words.wounded,4,"He left before you came"));
+            tasks.push(task(2,1,words.wounded + " " + i,4,"He left before you came"));
          }
+         tasks.push(task(1,0,words.tunnels));
+         tasks.push(task(1,0,words.square));
          tasks.push(task(2,2,words.walk,3,"Hawk"));
          tasks.push(task(0,0,words.hold));
          return {head:[words.courier,map,"2","0","","3725","0","0","0","0"],tasks:tasks};
@@ -414,7 +467,7 @@ package
 
       private function draw(name:String) : void
       {
-         var cases:Object = {won:this.won,lost:this.lost,more:this.many,long:this.long,under:this.under,
+         var cases:Object = {fullwon:this.fullWon,fullmixed:this.fullMixed,fulllost:this.fullLost,won:this.won,lost:this.lost,more:this.many,long:this.long,under:this.under,
              undermany:this.underMany,donelost:this.doneLost,label:this.label,all:this.allFound,left:this.left,
              mixed:this.mixedFound};
           // the won page, or the one with all found, with its found stashes opened
@@ -422,7 +475,8 @@ package
           name = name == "opened" ? "won" : name == "allopened" ? "all" : name;
           report = cases[name] != null ? cases[name]() : null;
           // `team`: a match of teams that no side won, the game's own screen
-          this.results(name == "won" || name == "more" || name == "all" || name == "mixed",name == "team" ? 4 : 200);
+          this.results(name == "won" || name == "more" || name == "all" || name == "mixed" || name == "fullwon"
+             || name == "fullmixed",name == "team" ? 4 : 200);
          if(opened)
          {
             for each(var cover:Sprite in this.covers())
@@ -489,6 +543,49 @@ package
          this.expect(what + (at == wanted.length ? "" : ": no \"" + wanted[at] + "\" in " + have.join(" | ")),at == wanted.length);
       }
 
+      // A first mission's page in the three languages: every task named, the optional ones after the mission's
+      // own with their word, and nothing left out or told together; the time under the players' list.
+      private function expectFull() : void
+      {
+         for each(var language:String in ["english","ukrainian","russian"])
+         {
+            this.speak(language);
+            var optional:String = HarnessText.DATA[language].st_srp_results_optional;
+            var stashes:String = HarnessText.DATA[language].st_srp_results_stashes;
+            for each(var name:String in ["fullwon","fullmixed","fulllost"])
+            {
+               this.draw(name);
+               var wanted:Array = full.own.concat();
+               if(name == "fulllost")
+               {
+                  wanted.splice(4,0,full.died);
+               }
+               for each(var title:String in full.extra)
+               {
+                  wanted.push(optional,title);
+               }
+               wanted.push("3 / 3",stashes);
+               this.expectWords(language + " " + name + ": all eleven rows in their order",wanted);
+               this.expect(language + " " + name + " is whole: " + this.faults().join("; "),this.faults().length == 0);
+            }
+         }
+         this.speak("english");
+         this.draw("fullwon");
+         // a CLIK list makes its rows on the next frame: made now
+         screen.players_list.team1list.validateNow();
+         var last:DisplayObject = screen.players_list.team1list.getRendererAt(2);
+         var time:TextField = null;
+         for each(var field:TextField in this.fields(screen.mission,[]))
+         {
+            if(field.text == "Time")
+            {
+               time = field;
+            }
+         }
+         this.expect("the time stands under the third player, the most a mission has",last != null && time != null
+            && time.getBounds(screen).y > last.getBounds(screen).bottom && time.getBounds(screen).right < 300);
+      }
+
       // Where a field's letters stand.
       private static function ink(f:TextField) : Rectangle
       {
@@ -529,9 +626,10 @@ package
                out.push("\"" + f.text + "\" past its box");
             }
             var here:Rectangle = ink(f);
-            // the column ends above the box the screen keeps under it (the stashes'), the title left of the plate
+            // the columns end above the box the screen keeps under them (the stashes'), the title left of the plate
             if(here.y >= 570 ? here.left < 29 || here.right > 580 || here.bottom > 668 :
-               here.y >= 230 ? here.left < 321 || here.right > 577 || here.bottom > 560 : here.right > 480)
+               here.y >= 230 && here.left < 300 ? here.left < 27 || here.right > 278 || here.bottom > 560 || here.top < 437 :
+               here.y >= 230 ? here.left < 321 || here.right > 577 || here.bottom > 556 : here.right > 480)
             {
                out.push("\"" + f.text + "\" out of its place " + here);
             }
@@ -590,9 +688,10 @@ package
          this.others();
          this.draw("more");
          this.expect("the screen asks for its match's report",asked.length == 1 && asked[0] == 4242);
-         this.expectWords("many tasks: the oldest done in one row, the two latest named",["MISSION","Dead City","Objectives",
-            "7 tasks done","Go through the tunnels","Take the square","optional","Free the wounded scout","3 / 5",
-            "Find the stashes","Time","14:32","Restarts used","1 / 2"]);
+         this.expectWords("many tasks: the oldest done in one row, the two latest named, the optional ones after",
+            ["MISSION","Dead City","Objectives","12 more done","Go through the tunnels","Take the square",
+            "optional  3 / 5","Free the wounded scout","Hold the church","Find the stashes","Time","14:32",
+            "Restarts used","1 / 2"]);
          this.expect("the stock parts a mission has no use for are away",!screen.iconsTeam2.visible && !screen.txAlly.visible
             && !screen.treasureItem.visible && screen.totalScore.visible);
          this.draw("won");
@@ -643,9 +742,16 @@ package
          this.expectWords("a lost mission: its reason under the task that lost it, without the full stop",["The Courier",
             "Find the scout","Get into Scar's camp","Walk Hawk to the church","Hawk died on the way","Hold the church",
             "1 / 3","Find the stashes","17:40","2 / 2"]);
+         this.expectFull();
          this.draw("long");
-         this.expectWords("too long: the lost task with its reason, and how many are left out",["Walk Hawk to the church",
-            "Hawk is dead","and 6 more","Time","1:02:05"]);
+         this.expectWords("too long: the optional tasks kept, the lost task with its reason, and how many are left out",
+            ["Walk Hawk to the church","Hawk is dead","Free the wounded scout 1","Free the wounded scout 8","Time",
+            "1:02:05"]);
+         this.expect("too long: how many are left out is said",this.texts().some(
+            function(word:String, i:int, all:Array) : Boolean
+            {
+               return word.indexOf("and ") == 0 && word.indexOf(" more") > 0;
+            }));
          this.expect("lost optional tasks lose their reasons first",this.texts().indexOf("He left before you came") < 0);
          this.expect("no restarts row where the mission has none",this.texts().indexOf("Restarts used") < 0);
          this.draw("under");
@@ -687,7 +793,7 @@ package
          {
             this.speak(language);
             var found:Array = [];
-            for each(var name:String in ["won","lost","left","more","long","under","undermany","donelost"])
+            for each(var name:String in ["fullwon","fullmixed","fulllost","won","lost","left","more","long","under","undermany","donelost"])
             {
                this.draw(name);
                for each(var fault:String in this.faults())

@@ -196,6 +196,7 @@ fn body(place: Place, team: u8, feet: Vec3, yaw: f32) -> PlaceView {
         known_at: 0,
         quiet_steps: 0.0,
         capsule_crouched: false,
+        seat_height_m: None,
         fix_feet: None,
         colliding_with_player: false,
     }
@@ -8529,6 +8530,7 @@ fn frag_pre_pin_brakes_and_capsule_crouch_and_emergency_cancel_work() {
     let capsule_crouched = PlaceView {
         keys: 0,
         capsule_crouched: true,
+        seat_height_m: None,
         ..body(0, 0, Vec3::ZERO, 0.0)
     };
     assert!(!capsule_crouched.crouched());

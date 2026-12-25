@@ -166,10 +166,9 @@ fn bosses_left_out(site: Given) -> Option<(Given, CalmSlip)> {
         return None;
     }
     let is_boss = |name: &Name| name.as_str() == WhenWary::BOSS;
-    let arranged = ["keep", "man", "leave"].into_iter().any(|word| {
-        let posts: Vec<Name> = wary.at_most_one(word).unwrap_or_default();
-        posts.iter().any(is_boss)
-    });
+    let keep: Vec<Name> = wary.one("keep");
+    let others = ["man", "leave"].into_iter().filter_map(|word| wary.at_most_one::<Vec<Name>>(word));
+    let arranged = std::iter::once(keep).chain(others).flatten().any(|post| is_boss(&post));
     let boss = site.block().all("post").find(|post| is_boss(&post.one("id")));
     let why = match boss {
         None => StaysOut::NoBossPost,

@@ -87,6 +87,13 @@ group villagers side=locals {
     ),
 ];
 
+/// A rule that ends the mission, for a stage that only watches what happens in it: a stage with no way out is refused.
+/// The shed is too far for anybody to be offered it.
+pub const WAY_OUT: &str = "
+    on use=far_shed prompt=\"Leave\" {
+        win
+    }";
+
 /// The villagers beside the baker, in a story that has a plan for their fight.
 const FIGHTERS: &str = "    character miller name=villager look=villager profile=man {\n        starts at=bridge\n    }\n    character carter name=villager look=villager profile=man {\n        starts at=bridge\n    }\n    character thatcher name=villager look=villager profile=man {\n        starts at=bridge\n    }";
 

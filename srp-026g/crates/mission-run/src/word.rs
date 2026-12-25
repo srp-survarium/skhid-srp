@@ -8,6 +8,8 @@
 use std::time::Duration;
 
 use mission::story::{Led, Order};
+use mission::words::GoPace;
+use mission::Name;
 
 /// So long after a word he takes no other: two players cannot pull him to and fro.
 const BETWEEN_WORDS: Duration = Duration::from_secs(2);
@@ -47,6 +49,8 @@ pub struct LastWord {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Orders {
     order: Option<Order>,
+    /// How he goes to where a `go` of the story sends him; None: as he walks of himself.
+    pace: Option<GoPace>,
     /// The last word of a player since that order.
     last: Option<Spoken>,
 }
@@ -64,8 +68,21 @@ impl Orders {
     pub fn of_the_story(order: Option<&Order>) -> Self {
         Self {
             order: order.cloned(),
+            pace: None,
             last: None,
         }
+    }
+
+    /// The story sends him to the point, to stay there, at this pace.
+    pub fn going(to: &Name, pace: Option<GoPace>) -> Self {
+        Self {
+            pace,
+            ..Self::of_the_story(Some(&Order::Stay { at: to.clone(), pose: None }))
+        }
+    }
+
+    pub fn pace(&self) -> Option<GoPace> {
+        self.pace
     }
 
     pub fn order(&self) -> Option<&Order> {

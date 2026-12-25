@@ -7,7 +7,7 @@
 use std::collections::BTreeSet;
 use std::time::Duration;
 
-use mission::shared::Pastime;
+use mission::shared::{Bearing, Pastime};
 use mission::words::Bark;
 use mission::{Mission, Name, Span};
 
@@ -57,8 +57,9 @@ enum State {
     /// No pastime: too few men stand at its posts for any of its own, or it waits after trouble.
     Idle { not_before: Duration, last: Option<usize> },
     /// The pastime of this number, until then. `men`: who took it up; whoever comes later waits for the next.
-    /// `next_line`: when the next of them says a line; `said`: how many have.
-    Doing { pastime: usize, men: Vec<usize>, until: Duration, next_line: Option<Duration>, said: usize },
+    /// `next_line`: when the next of them says a line; `said`: how many have. `next_acts`: when each of the pastime's small
+    /// acts is next made, in their order.
+    Doing { pastime: usize, men: Vec<usize>, until: Duration, next_line: Option<Duration>, said: usize, next_acts: Vec<Duration> },
 }
 
 /// The match as the gatherings see it at a look. A man is named by his number in the mission's list.
@@ -79,10 +80,12 @@ pub struct Look<'a> {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Happens {
     Begins { gathering: Name, pastime: Name, men: Vec<usize> },
-    /// Its time is over, too few are left for it, or there is trouble.
-    Ends { gathering: Name, pastime: Name },
-    /// This man says a short line of this kind.
-    Says { man: usize, line: Bark },
+    /// Its time is over, too few are left for it, or there is trouble. `men`: who were at it.
+    Ends { gathering: Name, pastime: Name, men: Vec<usize> },
+    /// This man says a short line of this kind to one of the others, with this gesture if the pastime has one.
+    Says { man: usize, line: Bark, to: Option<usize>, gesture: Option<Name> },
+    /// This man makes one of the pastime's small acts.
+    Acts { man: usize, act: Name },
 }
 
 impl Calm {
@@ -124,6 +127,14 @@ impl Calm {
         }
     }
 
+    /// How the man of this number holds himself now, for the pastime that he is at.
+    pub(crate) fn bearing_of(&self, man: usize) -> Option<&Bearing> {
+        self.gatherings.iter().find_map(|gathering| match &gathering.state {
+            State::Doing { pastime, men, .. } if men.contains(&man) => gathering.pastimes[*pastime].1.each.as_ref(),
+            State::Doing { .. } | State::Idle { .. } | State::Troubled { .. } => None,
+        })
+    }
+
     /// The gathering of this name draws its pastimes by chance again.
     pub(crate) fn free(&mut self, gathering: &Name) {
         if let Some(gathering) = self.gatherings.iter_mut().find(|one| one.name == *gathering) {
@@ -157,12 +168,12 @@ impl Gathering {
         let men: Vec<usize> = here.iter().copied().filter(|man| (look.is_at_his_post)(*man) && self.sat.contains(man)).collect();
         // The trouble of its own men alone ends it: what a guard far off has heard and told nobody, they do not know.
         if !here.iter().all(|&man| (look.is_at_ease)(man)) {
-            let last = match self.state {
-                State::Doing { pastime, .. } => {
-                    happens.push(self.ends(pastime));
-                    Some(pastime)
+            let last = match &self.state {
+                State::Doing { pastime, men, .. } => {
+                    happens.push(self.ends(*pastime, men.clone()));
+                    Some(*pastime)
                 }
-                State::Idle { last, .. } | State::Troubled { last } => last,
+                &State::Idle { last, .. } | &State::Troubled { last } => last,
             };
             self.state = State::Troubled { last };
             return;
@@ -177,12 +188,13 @@ impl Gathering {
                     self.begins(at, &men, last, happens);
                 }
             }
-            &mut State::Doing { pastime, .. } if self.told.is_some_and(|told| told.pastime != pastime) => {
-                happens.push(self.ends(pastime));
+            State::Doing { pastime, men: taking_part, .. } if self.told.is_some_and(|told| told.pastime != *pastime) => {
+                let (pastime, taking_part) = (*pastime, std::mem::take(taking_part));
+                happens.push(self.ends(pastime, taking_part));
                 self.state = State::Idle { not_before: at, last: Some(pastime) };
                 self.begins(at, &men, Some(pastime), happens);
             }
-            State::Doing { pastime, men: taking_part, until, next_line, said } => {
+            State::Doing { pastime, men: taking_part, until, next_line, said, next_acts } => {
                 let pastime = *pastime;
                 taking_part.retain(|man| men.contains(man));
                 // One that it is told to take up once, and is at, it has taken up.
@@ -190,17 +202,32 @@ impl Gathering {
                 let kind = &self.pastimes[pastime].1;
                 let is_over = self.told.is_none() && at >= *until;
                 if is_over || (taking_part.len() as f64) < kind.men.low {
-                    happens.push(self.ends(pastime));
+                    let taking_part = std::mem::take(taking_part);
+                    happens.push(self.ends(pastime, taking_part));
                     self.state = State::Idle { not_before: at, last: Some(pastime) };
-                } else if let Some(due) = next_line.filter(|&due| at >= due) {
-                    let (Some(line), Some(talk)) = (kind.line, kind.talk.as_ref()) else { return };
+                    return;
+                }
+                if let Some(due) = next_line.filter(|&due| at >= due)
+                    && let (Some(line), Some(talk)) = (kind.line, kind.talk.as_ref())
+                {
                     // The turn of one who is dead and not yet missed passes without a word.
-                    let speaker = taking_part.get(*said % taking_part.len().max(1));
-                    if let Some(&man) = speaker.filter(|&&man| (look.is_alive)(man)) {
-                        happens.push(Happens::Says { man, line });
+                    let turn = |number: usize| taking_part.get(number % taking_part.len().max(1)).copied();
+                    if let Some(man) = turn(*said).filter(|&man| (look.is_alive)(man)) {
+                        let to = turn(*said + 1).filter(|&to| to != man && (look.is_alive)(to));
+                        happens.push(Happens::Says { man, line, to, gesture: talk.gesture.clone() });
                     }
                     *next_line = Some(due.max(at) + self.draws.within(talk.every));
                     *said += 1;
+                }
+                for (act, due) in kind.acts.iter().zip(next_acts) {
+                    if at < *due {
+                        continue;
+                    }
+                    let living: Vec<usize> = taking_part.iter().copied().filter(|&man| (look.is_alive)(man)).collect();
+                    if !living.is_empty() {
+                        happens.push(Happens::Acts { man: living[self.draws.below(living.len())], act: act.act.clone() });
+                    }
+                    *due = at + self.draws.within(act.every);
                 }
             }
         }
@@ -229,13 +256,14 @@ impl Gathering {
         let until = at + self.draws.within(kind.lasts);
         let talk = kind.line.and(kind.talk.as_ref());
         let next_line = talk.map(|talk| at + self.draws.within(talk.every));
+        let next_acts = kind.acts.iter().map(|act| at + self.draws.within(act.every)).collect();
         let men: Vec<usize> = men.iter().take(kind.men.high as usize).copied().collect();
         happens.push(Happens::Begins { gathering: self.name.clone(), pastime: name.clone(), men: men.clone() });
-        self.state = State::Doing { pastime, men, until, next_line, said: 0 };
+        self.state = State::Doing { pastime, men, until, next_line, said: 0, next_acts };
     }
 
-    fn ends(&self, pastime: usize) -> Happens {
-        Happens::Ends { gathering: self.name.clone(), pastime: self.pastimes[pastime].0.clone() }
+    fn ends(&self, pastime: usize, men: Vec<usize>) -> Happens {
+        Happens::Ends { gathering: self.name.clone(), pastime: self.pastimes[pastime].0.clone(), men }
     }
 }
 

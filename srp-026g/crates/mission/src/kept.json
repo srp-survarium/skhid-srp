@@ -1,8 +1,8 @@
 {
-  "form": 43,
-  "hash": "5d08ca3347a919d8b8c6c89c7ec6e95eb6f12ddc480bb0788c9050fbea7900dc",
+  "form": 47,
+  "hash": "def1cef7ec0ea6a3e11e7db804f50bc2cfd39801224c98547a7178a07b543abb",
   "mission": {
-    "sources": "a978a53c87826b0ecb2c82c79c9c8039068a314630fdc603d0bf01c87d269704",
+    "sources": "8f950e61d45cf864b26af4e3407c6c73149da927da83a12e28a3a5b30b709e15",
     "head": {
       "name": "first",
       "version": 1,
@@ -969,13 +969,21 @@
           "mix": [],
           "life": {
             "Site": "barn"
+          },
+          "missing": {
+            "after": {
+              "low": 60.0,
+              "high": 90.0
+            },
+            "send": 2
           }
         },
         "idle": {
           "side": "millers",
           "people": [],
           "mix": [],
-          "life": null
+          "life": null,
+          "missing": null
         },
         "raiders": {
           "side": "millers",
@@ -998,7 +1006,8 @@
               "share": 1
             }
           ],
-          "life": null
+          "life": null,
+          "missing": null
         },
         "villagers": {
           "side": "locals",
@@ -1014,7 +1023,8 @@
                 "prefers": null,
                 "starts": {
                   "at": "bridge",
-                  "has_body": false
+                  "has_body": false,
+                  "gun": null
                 },
                 "needed": {
                   "Restart": "The baker is dead."
@@ -1043,7 +1053,8 @@
                 "prefers": null,
                 "starts": {
                   "at": "bridge",
-                  "has_body": true
+                  "has_body": true,
+                  "gun": null
                 },
                 "needed": {
                   "Stage": "mill"
@@ -1063,7 +1074,8 @@
                 "high": 6.0
               }
             }
-          }
+          },
+          "missing": null
         }
       },
       "roll_calls": [
@@ -1112,6 +1124,7 @@
         "model": "pack",
         "title": "A sack",
         "shown": "exact",
+        "within": null,
         "task": "find",
         "seconds": 2.0,
         "carriers": [
@@ -1125,6 +1138,7 @@
       }
     },
     "finds": {},
+    "levers": {},
     "doors": {},
     "objectives": {
       "find": {
@@ -1231,7 +1245,10 @@
             "line": 11,
             "on": {
               "Happening": {
-                "Enter": "bridge_end"
+                "Enter": {
+                  "area": "bridge_end",
+                  "who": "Humans"
+                }
               }
             },
             "prompt": null,
@@ -1270,7 +1287,8 @@
                       "Character": "baker"
                     },
                     "line": "Hot!",
-                    "gesture": null
+                    "gesture": null,
+                    "shares": []
                   }
                 }
               },
@@ -1298,7 +1316,10 @@
                       "Character": "baker"
                     },
                     "order": {
-                      "Stay": "meeting"
+                      "Stay": {
+                        "at": "meeting",
+                        "pose": null
+                      }
                     }
                   }
                 }
@@ -1376,7 +1397,8 @@
                   "Say": {
                     "speaker": "Radio",
                     "line": "The bell rings at noon.",
-                    "gesture": null
+                    "gesture": null,
+                    "shares": []
                   }
                 }
               },
@@ -1625,7 +1647,10 @@
                     "wait_at_most": 30.0,
                     "timing": "Now",
                     "order": {
-                      "Stay": "bridge"
+                      "Stay": {
+                        "at": "bridge",
+                        "pose": null
+                      }
                     },
                     "count": 4,
                     "per_player": 1.0
@@ -1634,14 +1659,20 @@
               },
               {
                 "Encounter": "defence"
+              },
+              {
+                "Play": "chat"
               }
             ]
           },
           {
-            "line": 11,
+            "line": 12,
             "on": {
               "Happening": {
-                "Enter": "bridge_end"
+                "Enter": {
+                  "area": "bridge_end",
+                  "who": "Humans"
+                }
               }
             },
             "prompt": null,
@@ -1654,7 +1685,7 @@
             ]
           },
           {
-            "line": 14,
+            "line": 15,
             "on": {
               "Happening": {
                 "Tripped": "gate"
@@ -1689,7 +1720,8 @@
                   "Character": "baker"
                 },
                 "line": "Good morning.",
-                "gesture": null
+                "gesture": null,
+                "shares": []
               }
             }
           }
@@ -1708,7 +1740,8 @@
                           "Character": "baker"
                         },
                         "line": "Rye bread.",
-                        "gesture": null
+                        "gesture": null,
+                        "shares": []
                       }
                     }
                   }
@@ -1754,6 +1787,7 @@
                   }
                 }
               ],
+              "lens": "bridge",
               "start": {
                 "label": "Start",
                 "steps": [
@@ -1825,12 +1859,74 @@
         ]
       }
     },
+    "scenes": {
+      "chat": {
+        "heard": "all",
+        "roles": {
+          "lookout": "door"
+        },
+        "actors": [
+          "baker",
+          "weaver"
+        ],
+        "on_fight": {
+          "does": "pause",
+          "resume": "So."
+        },
+        "on_away": {
+          "distance": 18.0,
+          "stop_after": 15.0,
+          "call": "Come back!"
+        },
+        "on_dead": {
+          "does": "stop",
+          "goto": null
+        },
+        "cleanup": [
+          {
+            "Deed": {
+              "Hint": "They are quiet now."
+            }
+          }
+        ],
+        "steps": [
+          {
+            "Deed": {
+              "Say": {
+                "speaker": {
+                  "Character": "lookout"
+                },
+                "line": "All is quiet.",
+                "gesture": null,
+                "shares": []
+              }
+            }
+          },
+          {
+            "Deed": {
+              "Say": {
+                "speaker": {
+                  "Character": "baker"
+                },
+                "line": "Good.",
+                "gesture": null,
+                "shares": []
+              }
+            }
+          }
+        ]
+      }
+    },
+    "cutscenes": {},
     "remarks": {
       "well": {
         "speaker": "baker",
         "on": {
           "Happening": {
-            "Enter": "bridge_end"
+            "Enter": {
+              "area": "bridge_end",
+              "who": "Humans"
+            }
           }
         },
         "only_if": null,
@@ -1954,6 +2050,7 @@
         }
       }
     },
+    "ambushes": {},
     "trials": {
       "idle": {
         "humans": 1,

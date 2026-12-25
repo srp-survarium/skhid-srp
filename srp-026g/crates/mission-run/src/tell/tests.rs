@@ -98,7 +98,7 @@ impl Show {
         let deeds = &self.play.round.deeds;
         let offered = offered(&self.play, self.looks_at.as_ref());
         let moment = Moment { at_work: &self.at_work, ..moment(&self.play, &*self.around, &offered) };
-        let told = self.teller.round(&deeds[self.deeds..], moment);
+        let told = self.teller.round(&deeds[self.deeds..], &[], moment);
         self.deeds = deeds.len();
         self.keep(told);
     }

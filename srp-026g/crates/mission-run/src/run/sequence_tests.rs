@@ -97,9 +97,9 @@ fn an_act_is_waited_for_until_its_mark_or_else_to_its_end() {
     let low = "
     on entered {
         do {
-            act porter pick
+            act baker pick
             set rung 1
-            act porter bow
+            act baker bow
             set rung 2
         }
     }";
@@ -119,8 +119,8 @@ fn a_gesture_and_a_turn_are_not_waited_for() {
     let low = "
     on entered {
         do {
-            face porter at=nearest-human
-            gesture porter nod
+            face baker at=nearest-human
+            gesture baker nod
             set rung 1
         }
     }";
@@ -132,7 +132,7 @@ fn steps_at_a_share_of_a_lines_time_are_taken_then_beside_what_follows() {
     let low = "
     on entered {
         do {
-            say porter \"Stay on the bridge.\" {
+            say baker \"Stay on the bridge.\" {
                 at-share 50 {
                     set tolled 1
                 }

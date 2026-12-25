@@ -32,22 +32,27 @@ impl Game {
 
     /// This man of the cast makes this gesture, if he is in the match. One that points at something has him turn to it first.
     pub(crate) fn has_him_make(&mut self, man: usize, told: &Gesturing, now: Instant) {
-        let Some(people) = self.own.people() else {
-            return;
-        };
-        let Some(place) = people.men.place_of(man) else {
-            return;
-        };
-        let pointed = told.at.as_ref().and_then(|at| people.faced(at));
-        let lasts = people.mission.shared.motions.gestures.get(&told.gesture).map(|gesture| gesture.length.duration());
-        match (pointed, lasts) {
-            (Some(at), Some(lasts)) => {
-                let time = self.clock(now);
-                if let Some(walkers) = self.walkers.as_mut() {
-                    walkers.bots.points(place, at, told.gesture.clone(), time, lasts);
-                }
+        let turned = self.own.people().and_then(|people| {
+            let place = people.men.place_of(man)?;
+            Some((place, told.at.as_ref().and_then(|at| people.faced(at))))
+        });
+        match turned {
+            Some((place, Some(at))) => {
+                self.with_people(|game, people| game.turns_and_gestures(people, place, at, &told.gesture, now));
             }
-            _ => self.make_gesture(place, told.gesture.as_str(), now),
+            Some((place, None)) => self.make_gesture(place, told.gesture.as_str(), now),
+            None => {}
+        }
+    }
+
+    /// The man at `place` turns to this and then makes the gesture. One that the mission has no length for is not made.
+    pub(super) fn turns_and_gestures(&mut self, people: &People, place: usize, at: Faced, gesture: &Name, now: Instant) {
+        let Some(lasts) = people.mission.shared.motions.gestures.get(gesture).map(|gesture| gesture.length.duration()) else {
+            return;
+        };
+        let time = self.clock(now);
+        if let Some(walkers) = self.walkers.as_mut() {
+            walkers.bots.points(place, at, gesture.clone(), time, lasts);
         }
     }
 

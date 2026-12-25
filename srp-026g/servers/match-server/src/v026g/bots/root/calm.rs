@@ -8,10 +8,12 @@ use mission_rule::CalmPace;
 use super::super::alert::{Around, ArmSignal, Posing, Time};
 use super::super::drive::STANDS_MPS;
 use super::super::kin::forward;
+use super::super::plays::round::Stop;
 use super::super::plays::sentry::Post;
 use super::super::plays::duty::Duty;
 use super::super::side::Part;
 use super::super::view::{MatchView, Place, PlaceView};
+
 use super::super::{Bot, Bots};
 
 /// The fastest at which anybody still goes calmly, m/s: a player's plain walk, 3.71, and the calm jog's own pace, with
@@ -41,7 +43,7 @@ impl Bots {
             let beside_m = tuning.calm_beside_m.get();
             let beside = view.places.iter().filter(|one| is_player_of(me, one) && me.feet.distance_xz(one.feet) <= beside_m);
             // He who stays in a pose goes with nobody meanwhile: it matters only that he himself is not on his way.
-            let calm_paced = if posed_post(bot).is_some() { me.speed() <= STANDS_MPS } else { has_calm_gait(me) && beside.into_iter().all(has_calm_gait) };
+            let calm_paced = if posed_post(bot).is_some() || bot.features.alert.rises_until.is_some() { me.speed() <= STANDS_MPS } else { has_calm_gait(me) && beside.into_iter().all(has_calm_gait) };
             let around = Around {
                 danger: fight || of_enemies().any(|track| is_near(track.at)) || bot.features.alert.hunters().iter().any(|&at| is_near(at)),
                 sensed_ms: of_enemies().map(|track| track.time).max(),
@@ -53,12 +55,39 @@ impl Bots {
         }
     }
 
-    /// Each man whose post has a pose sees whether he takes it or holds it. A step of every poll, after the friends' ease.
+    /// Each man whose post has a pose sees whether he takes it or holds it, and whether he gets up from a seat. A step of
+    /// every poll, after the friends' ease.
     pub(in super::super) fn men_take_their_poses(&mut self, view: &MatchView) {
-        let posing: Vec<(Place, Posing)> = self.bots.iter().flatten().filter_map(|bot| Some((bot.place, self.posing(bot, view)?))).collect();
-        for (place, posing) in posing {
-            if let Some(bot) = &mut self.bots[place] {
-                bot.features.alert.posing = posing;
+        let now = Time::of_clock(view.clock);
+        let poses: Vec<_> = self
+            .bots
+            .iter()
+            .flatten()
+            .map(|bot| {
+                let posing = self.posing(bot, view).unwrap_or(Posing::No);
+                let sits = posed_post(bot).and_then(|post| post.seat).filter(|_| posing == Posing::Holds);
+                (bot.place, posing, sits, self.is_at_peace(bot))
+            })
+            .collect();
+        for (place, posing, sits, at_peace) in poses {
+            let Some(bot) = &mut self.bots[place] else { continue };
+            let alert = &mut bot.features.alert;
+            // Who is sent elsewhere or spoken to gets up from his seat in his own time; who is troubled leaps up.
+            let got_up = alert.sits.filter(|_| sits.is_none());
+            alert.rises_until = match got_up {
+                _ if !at_peace => None,
+                Some(seat) => Some(now.after(seat.rises)),
+                None => alert.rises_until.filter(|&until| now < until),
+            };
+            (alert.posing, alert.sits) = (posing, sits);
+        }
+    }
+
+    /// Puts into the `view` where the men sit: they are seen, aimed at and see from there.
+    pub(in super::super) fn shows_who_sits(&self, view: &mut MatchView) {
+        for bot in self.bots.iter().flatten() {
+            if let Some(body) = view.places.get_mut(bot.place) {
+                body.seat_height_m = bot.features.alert.sits.map(|seat| seat.height_m);
             }
         }
     }
@@ -67,12 +96,13 @@ impl Bots {
     fn posing(&self, bot: &Bot, view: &MatchView) -> Option<Posing> {
         let post = posed_post(bot)?;
         let me = view.place(bot.place)?;
-        if !self.is_at_peace(bot) {
+        let is_spoken_to = post.seat.is_some() && bot.features.alert.talks_with.is_some();
+        if is_spoken_to || !self.is_at_peace(bot) {
             return Some(Posing::No);
         }
         let is_there = post.is_there(me.feet, self.sides.tuning_of(bot.scope()));
         let is_still = me.speed() <= STANDS_MPS && !bot.features.alert.gestures.plays(Time::of_clock(view.clock));
-        Some(if is_there && is_still { Posing::Holds } else { Posing::Takes })
+        Some(if is_there && is_still && post.has_turned(me.feet, me.yaw) { Posing::Holds } else { Posing::Takes })
     }
 
     /// Whether the man at `place` holds the pose of his post, and the games have him calm: they play a motion for no other.
@@ -179,6 +209,22 @@ impl Bots {
     /// The games have been told so of the bot at `place`, for the tick `from` and those after it.
     pub(crate) fn tell_calm(&mut self, place: Place, from: u32, calm: Option<CalmPace>) {
         self.tracker.tell_calm(place, from, calm);
+        if calm.is_none()
+            && let Some(bot) = &mut self.bots[place]
+        {
+            bot.features.alert.gestures.breaks_off();
+        }
+    }
+
+    /// Whether what the man at `place` plays still has him stand.
+    pub(crate) fn plays_something(&self, place: Place, now: u32) -> bool {
+        self.bots.get(place).and_then(Option::as_ref).is_some_and(|bot| bot.features.alert.gestures.plays(Time::of_clock(now)))
+    }
+
+    /// The stop of his round at which the man at `place` stands, if the games have him calm.
+    pub(crate) fn stands_at_stop(&self, place: Place) -> Option<&Stop> {
+        let stop = self.bots.get(place)?.as_ref()?.playing.running.as_ref()?.stop_of_a_round()?;
+        self.is_told_calm(place).then_some(stop)
     }
 }
 

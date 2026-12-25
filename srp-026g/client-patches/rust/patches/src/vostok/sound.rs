@@ -32,6 +32,9 @@ const LOOPED: u32 = 1;
 const ONCE: u32 = 0;
 /// A scene's fade state: fading in (process_fade 0x5C061).
 const FADING_IN: u32 = 1;
+/// A propagator's state: it plays (its first tick's work done), or it has not ticked yet.
+const PLAYING: u32 = 0;
+const NEW: u32 = 3;
 /// The bytes of a track path, its zero too (a game path is shorter).
 const PATH_ROOM: usize = 64;
 
@@ -70,22 +73,47 @@ impl SoundUser {
         }
     }
 
-    /// `emitter` as a looping hud sound in `bus`: its voice, None when the
-    /// scene's proxies are all taken. The voice starts at the bus's volume.
-    pub fn play_looped(&self, _: &Thread, bus: BusScene, emitter: &Emitter) -> Option<Voice> {
+    /// `emitter` as a hud sound in `bus` that is yet to be started: its voice,
+    /// None when the scene's proxies are all taken. It starts at the bus's volume.
+    pub fn looped(&self, _: &Thread, bus: BusScene, emitter: &Emitter) -> Option<Voice> {
         let mut scene = Some(bus.0);
         let mut out = None;
         // SAFETY: the game's own path for a hud sound (damage_sound_effect
         // 0x23F6A0, object_sound::insert 0x294A7B): emit_hud_sound fills
         // `out` with a new proxy holding one reference (ours, the Voice's),
-        // or 0; play's mode 1 loops, with no producer and no receiver to
-        // ignore. On the game's thread, the logic user's.
+        // or 0. On the game's thread, the logic user's.
         unsafe {
             raw::engine_emit_hud_sound(Some(emitter.0), &mut scene, Some(self.user), &mut out);
-            let proxy = out?;
-            raw::engine_play_voice(Some(proxy), LOOPED, null(), null());
-            Some(Voice(proxy))
+            out.map(Voice)
         }
+    }
+
+    /// [`SoundUser::looped`], started.
+    pub fn play_looped(&self, thread: &Thread, bus: BusScene, emitter: &Emitter) -> Option<Voice> {
+        let voice = self.looped(thread, bus, emitter)?;
+        voice.play_looped(thread);
+        Some(voice)
+    }
+}
+
+/// A voice that is to begin in its sound's middle: what the sound thread is told.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct VoiceStart {
+    proxy: u32,
+    ms: u32,
+}
+
+impl Voice {
+    /// Starts it, looping.
+    pub fn play_looped(&self, _: &Thread) {
+        // SAFETY: the live proxy of our reference, on the game's thread;
+        // play's mode 1 loops, with no producer and no receiver to ignore.
+        unsafe { raw::engine_play_voice(Some(self.0), LOOPED, null(), null()) }
+    }
+
+    /// Its first pass from `ms` in ([`SoundTick::begin_in_the_middle`]).
+    pub fn start_at(&self, ms: u32) -> VoiceStart {
+        VoiceStart { proxy: self.0.address(), ms }
     }
 }
 
@@ -268,6 +296,26 @@ impl Volume {
     }
 }
 
+/// A voice about to start (`sound_voice.start_cursor`): how far into its sound, and the sound's rate.
+#[derive(Clone, Copy)]
+pub struct VoiceCursor {
+    pub ms: u32,
+    pub rate: u32,
+}
+
+impl VoiceCursor {
+    pub fn at(ctx: &Context<'_>) -> Option<VoiceCursor> {
+        // SAFETY: the site's ECX is the propagator whose voice starts and EDI its encoded sound, both alive
+        // on the sound thread.
+        unsafe {
+            let propagator = raw::site::sound_voice_start_cursor::propagator(ctx)?;
+            let sound = raw::site::sound_voice_start_cursor::sound(ctx)?;
+            let ms = (*propagator.elapsed()).wrapping_sub(*propagator.reach());
+            Some(VoiceCursor { ms, rate: *sound.rate() })
+        }
+    }
+}
+
 /// The sound thread's tick, after its orders and before its active scenes
 /// tick (`sound_world.tick`).
 pub struct SoundTick<'t> {
@@ -289,6 +337,31 @@ impl<'t> SoundTick<'t> {
     /// The ms since the world's last tick.
     pub fn elapsed(&self) -> u32 {
         self.elapsed
+    }
+
+    /// Sets the voice of `start` to where it is to begin, if the engine has taken its play order and not yet
+    /// ticked it: whether it was found. The engine's own start reads that place (sound_voice 0x63200: the
+    /// propagator's elapsed) and seeks there; the pass ends at the sound's end and the loop goes on from its
+    /// beginning. Whole seconds: the engine starts on its grid of them.
+    pub fn begin_in_the_middle(&self, bus: BusScene, start: VoiceStart) -> bool {
+        // SAFETY: on the sound thread, after its orders and before its scenes' ticks: the scene's list of
+        // proxies and their propagators are this thread's. Only a proxy that is in the list is read.
+        unsafe {
+            let mut next = bus.0.first_proxy();
+            while let Some(proxy) = next {
+                if proxy.address() == start.proxy {
+                    let Some(propagator) = proxy.first_propagator() else { return false };
+                    let length = *propagator.length();
+                    if *propagator.state() == NEW && length > 0 {
+                        *propagator.elapsed() = start.ms % length / 1000 * 1000;
+                        *propagator.state() = PLAYING;
+                    }
+                    return true;
+                }
+                next = proxy.next_proxy();
+            }
+            false
+        }
     }
 
     /// Keeps `bus` among the active scenes at `volume`. The engine gives

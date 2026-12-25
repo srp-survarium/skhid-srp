@@ -22,6 +22,8 @@ pub struct Walked {
     off_calm: ShutWalks,
     zones: Vec<Zone>,
     solid: RayTree,
+    /// The corners of the solid things.
+    triangles: Vec<[Vec3; 3]>,
 }
 
 /// Why there is no grid to ask.
@@ -50,10 +52,36 @@ impl Walked {
             let (file, wanted) = (map_file.to_owned(), project.to_owned());
             return Err(NoGrid::OtherMap { file, holds: map.project, wanted });
         }
-        let solid = RayTree::build(&map.bullet_triangles());
+        let bullet = map.bullet_triangles();
+        let solid = RayTree::build(&bullet);
+        let triangles = bullet.iter().map(|triangle| triangle.v).collect();
         let off_foot = links_off_foot(&grid);
         let off_calm = links_off_calm(&grid);
-        Ok(Walked { grid, ways, off_foot, off_calm, zones: map.zones, solid })
+        Ok(Walked { grid, ways, off_foot, off_calm, zones: map.zones, solid, triangles })
+    }
+
+    pub fn solid(&self) -> &RayTree {
+        &self.solid
+    }
+
+    pub fn triangles(&self) -> &[[Vec3; 3]] {
+        &self.triangles
+    }
+
+    /// The floors within `near_m` of one of the `places` to which there is a way.
+    pub fn floors_near<'a>(&'a self, places: &'a [Vec3], near_m: f32) -> impl Iterator<Item = Vec3> + 'a {
+        let floors = (0..self.grid.len() as NodeId).filter(|floor| self.ways.reaches(*floor));
+        floors.map(|floor| self.grid.position(floor)).filter(move |floor| places.iter().any(|place| (*place - *floor).length() <= near_m))
+    }
+
+    /// Whether a man comes to `feet` and may stay there: a floor with a way to it is there, and nothing hurts.
+    pub fn takes_a_man(&self, feet: Vec3) -> bool {
+        let at = place(feet);
+        let floor = place(self.grid.position(match nearest(&self.grid, at, |floor| self.ways.reaches(floor)) {
+            Some(floor) => floor,
+            None => return false,
+        }));
+        (floor.x - at.x).hypot(floor.z - at.z) <= 0.4 && (floor.y - at.y).abs() <= 0.3 && !self.hurts(at)
     }
 
     fn place(&self, floor: Option<NodeId>) -> Position {

@@ -33,6 +33,8 @@ struct Fake {
     voices: Rc<Cell<i32>>,
     loaded: Vec<(Serial, Track)>,
     bus: Bus<()>,
+    /// How far into its track each voice was started.
+    from_ms: Vec<u32>,
     /// The most voices ever alive at once.
     most: i32,
     /// A voice was heard (its bus above silent) while another was alive.
@@ -45,7 +47,7 @@ impl Fake {
         bus.scene = Some(());
         Fake {
             now: 1000, serial: Serial::FIRST, loads: Vec::new(), sounds: Rc::default(), voices: Rc::default(),
-            loaded: Vec::new(), bus, most: 0, overlapped: false,
+            loaded: Vec::new(), bus, from_ms: Vec::new(), most: 0, overlapped: false,
         }
     }
 
@@ -68,7 +70,8 @@ impl Engine for Fake {
         self.serial
     }
 
-    fn play(&mut self, _: &Counted) -> Option<Counted> {
+    fn play(&mut self, _: &Counted, from_ms: u32) -> Option<Counted> {
+        self.from_ms.push(from_ms);
         // the bus must be silent when a voice starts, and no other voice alive
         if self.voices.get() != 0 || !self.bus_volume_is_silent_after_commands() {
             self.overlapped = true;
@@ -408,4 +411,59 @@ fn the_bus_steps_at_a_fade_a_two_seconds() {
     bus.fade(Fade::Out);
     bus.tick(4000);
     assert!(bus.silent());
+}
+
+fn theme(number: u8) -> mission_rule::Track {
+    mission_rule::Track::of(number).unwrap()
+}
+
+/// The world says of the music at `now` what it did not before.
+fn told(rig: &mut Rig, before: mission::Said, said: mission::Said, now: u32) {
+    match mission::heard(before, said, now) {
+        mission::Heard::Nothing => {}
+        mission::Heard::Track { track, ago_ms, fade } => {
+            let want = Want::of_mission(track, ago_ms, fade, Millis(rig.fake.now));
+            rig.tell(Event::Ask(Some(want)));
+        }
+        mission::Heard::Silence(fade) => rig.tell(Event::Silence(fade)),
+    }
+}
+
+fn said(track: Option<u8>, since: u32) -> mission::Said {
+    let fading = mission_rule::Fading::tenths(20);
+    Some((mission_rule::Cue { track: track.map(theme), fading }, since))
+}
+
+#[test]
+fn a_game_that_comes_in_late_hears_a_missions_track_from_where_it_is() {
+    let mut rig = Rig::new();
+    told(&mut rig, None, said(Some(2), 10_000), 40_000);
+    rig.wait(300);
+    rig.arrive(true);
+    assert_eq!(rig.playing(), Some(Track::Mission(theme(2))));
+    // thirty seconds gone when it was asked, and the load's time on top
+    assert_eq!(rig.fake.from_ms, [30_300]);
+}
+
+#[test]
+fn a_missions_silence_ends_its_own_track_and_leaves_the_maps_theme() {
+    let mut rig = Rig::new();
+    rig.ask(Some(map(c"music/level_01_loading")));
+    rig.arrive(true);
+    told(&mut rig, None, said(None, 500), 500);
+    assert_eq!(rig.playing(), Some(map(c"music/level_01_loading")), "not the mission's");
+    told(&mut rig, None, said(Some(0), 1_000), 1_000);
+    rig.arrive(true);
+    rig.wait(2_600);
+    assert_eq!(rig.playing(), Some(Track::Mission(theme(0))));
+    told(&mut rig, said(Some(0), 1_000), said(None, 2_000), 2_000);
+    rig.wait(1_900);
+    assert_eq!(rig.playing(), Some(Track::Mission(theme(0))), "still falling silent");
+    rig.wait(200);
+    assert_eq!(rig.playing(), None);
+}
+
+#[test]
+fn a_cue_that_stands_is_told_once() {
+    assert_eq!(mission::heard(said(Some(2), 10), said(Some(2), 10), 900), mission::Heard::Nothing);
 }

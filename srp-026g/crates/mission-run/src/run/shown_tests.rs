@@ -3,6 +3,7 @@
 
 use std::time::Duration;
 
+use mission::Seconds;
 use mission::story::{Deed, Step};
 
 use super::Camera;
@@ -182,7 +183,7 @@ fn on_dead_takes_the_story_to_its_stage_from_the_captions() {
     let chat = CHAT.replace("actors baker", "actors baker\n    on-dead goto=after");
     let bell = Bell {
         head: "fact rung 0 min=0 max=99\nfact tolled 0 min=0 max=99\nfact ended 0 min=0 max=99",
-        stages: &[("low", STAGE), ("after", "on entered {\n        set rung 7\n    }\n    on enter=orchard {\n        win\n    }")],
+        stages: &[("low", STAGE), ("after", "\n    on entered {\n        set rung 7\n    }\n    on enter=orchard {\n        win\n    }")],
         cutscene: Some(("chat", &chat)),
         ..Bell::default()
     };
@@ -214,4 +215,26 @@ fn one_whose_stage_ends_lets_the_players_go_and_is_not_done() {
     play.enter(4, "orchard");
     goes_on_to(&mut play, 5.0);
     assert_eq!((camera(&play), play.fact("ended")), (None, 0));
+}
+
+#[test]
+fn a_scene_that_is_skipped_takes_its_music_with_it() {
+    let chat = CHAT.replace("for=3 {\n", "for=3 {\n        music \"theme_main\"\n");
+    let bell = Bell {
+        head: "fact rung 0 min=0 max=99\nfact tolled 0 min=0 max=99\nfact ended 0 min=0 max=99",
+        stages: &[("low", STAGE)],
+        cutscene: Some(("chat", &chat)),
+        ..Bell::default()
+    };
+    let mut play = Play::of(&bell);
+    gathered(&mut play, true);
+    goes_on_to(&mut play, 1.5);
+    let tracks = |play: &Play| {
+        let music = |deed: &&Deed| matches!(deed, Deed::Music { .. } | Deed::MusicOff { .. });
+        play.round.deeds.iter().filter(music).cloned().collect::<Vec<_>>()
+    };
+    assert_eq!(tracks(&play), [Deed::Music { track: name("theme_main"), fade: None }]);
+    play.run.skip(Duration::from_millis(1_500));
+    goes_on_to(&mut play, 1.6);
+    assert_eq!(tracks(&play)[1..], [Deed::MusicOff { fade: Some(Seconds(0.5)) }]);
 }
