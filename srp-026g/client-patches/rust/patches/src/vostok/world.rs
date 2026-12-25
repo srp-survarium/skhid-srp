@@ -117,7 +117,7 @@ impl<'t> GameWorld<'t> {
     pub fn place_at_name_enemy(ctx: &Context<'_>) -> Option<Place> {
         // SAFETY: as at_minimap_enemy: render_name's player, live, whose place is read once.
         let place = unsafe { read(raw::site::player_names_enemy_spotted::player(ctx)?.place()) };
-        Place::new(place)
+        Place::new(u32::from(place))
     }
 
     /// The hud's world at `player_icons.enemy_ids` (initialize_match).
