@@ -8,7 +8,7 @@ use mission::{Company, Mission, Name, Spot, Whereabouts, Who};
 use mission::kept_mission;
 
 use super::super::bodies::Presence;
-use super::super::carried::{ThingAt, Things};
+use mission_run::carried::{ThingAt, Things};
 use super::super::men_in_places::MenInPlaces;
 use mission_run::tell::Does;
 use mission_run::watch::{Eye, Lying, Press};
