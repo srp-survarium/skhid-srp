@@ -35,6 +35,8 @@ enum Asks {
     Head,
     Character(Name),
     Talk(Name),
+    Stage(Name),
+    Chapter(Name),
     /// In some match that the mission offers a man of this group can hold it.
     Post { group: Name, post: Name },
     Rule {
@@ -48,6 +50,7 @@ enum Asks {
 pub(super) fn first_unmet(mission: &Mission) -> Option<Unmet> {
     in_head(mission)
         .or_else(|| in_cast(mission))
+        .or_else(|| in_chapters(mission))
         .or_else(|| in_stages(mission))
         .or_else(|| in_talks(mission))
 }
@@ -154,8 +157,20 @@ fn numbers_of_each(rows: impl Iterator<Item = impl Iterator<Item = i64>>) -> BTr
     first_numbers.chain([0]).collect()
 }
 
+/// What the stages of a folder share is not yet live in them.
+fn in_chapters(mission: &Mission) -> Option<Unmet> {
+    let name = mission.chapters.keys().next()?;
+    let asks = Asks::Chapter(name.clone());
+    Some(Unmet { asks, word: "chapter" })
+}
+
 fn in_stages(mission: &Mission) -> Option<Unmet> {
     mission.stages.iter().find_map(|(name, stage)| {
+        let of_its_own = stage.corpses.map(|_| "corpses").or_else(|| stage.goal.as_ref()?.timer.as_ref().map(|_| "timer="));
+        if let Some(word) = of_its_own {
+            let asks = Asks::Stage(name.clone());
+            return Some(Unmet { asks, word });
+        }
         stage.rules.iter().find_map(|rule| {
             let word = in_rule(rule)?;
             let (stage, line) = (name.clone(), rule.line);
@@ -260,6 +275,7 @@ fn in_step(step: &Step) -> Option<&'static str> {
         Deed::Wave { order, .. } => order.as_ref().and_then(in_order),
         Deed::Order { who: _, order } => in_order(order),
         Deed::Release(_) => None,
+        Deed::EndFight => Some("end-fight"),
     }
 }
 
@@ -338,6 +354,8 @@ impl fmt::Display for Unmet {
             Asks::Head => write!(f, "its head asks for `{word}`")?,
             Asks::Character(name) => write!(f, "its character '{name}' asks for `{word}`")?,
             Asks::Talk(name) => write!(f, "its talk '{name}' asks for `{word}`")?,
+            Asks::Stage(name) => write!(f, "its stage '{name}' asks for `{word}`")?,
+            Asks::Chapter(name) => write!(f, "its chapter '{name}' is a `{word}`")?,
             Asks::Post { group, post } => {
                 write!(f, "its group '{group}' holds the post '{post}', which is `{word}`")?
             }

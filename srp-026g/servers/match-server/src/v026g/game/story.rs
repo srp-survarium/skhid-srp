@@ -248,6 +248,8 @@ impl Game {
             Deed::Hint(_) | Deed::Say { .. } | Deed::Talk(_) => {}
             Deed::Order { who, order } => self.order(&mission.cast.of(who), Some(order)),
             Deed::Release(who) => self.order(&mission.cast.of(who), None),
+            // No mission that ends the fight is offered yet ([`crate::v026g::missions::unmet`]).
+            Deed::EndFight => log::error!("Match {:#x}: the story ends the fight, which no match does yet", self.id),
             Deed::Bring { who, at: arrival } => {
                 if let Some(people) = self.own.people_mut() {
                     people.bring(&mission.cast.of(who), arrival.as_ref(), at);

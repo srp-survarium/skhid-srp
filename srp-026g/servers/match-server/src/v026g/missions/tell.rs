@@ -202,7 +202,8 @@ impl Teller {
                 | Deed::Bring { .. }
                 | Deed::Wave { .. }
                 | Deed::Order { .. }
-                | Deed::Release(_) => {}
+                | Deed::Release(_)
+                | Deed::EndFight => {}
             }
         }
         told.extend(self.tells_the_end(moment));

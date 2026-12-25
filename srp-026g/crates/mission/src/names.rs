@@ -21,6 +21,7 @@ pub enum NameKind {
     Answer,
     Area,
     Character,
+    Chapter,
     /// Whatever a line can count: a fact, the people of a group or of a side, the lives of a target.
     Counted,
     Crate,
@@ -78,6 +79,7 @@ impl fmt::Display for NameKind {
             NameKind::Answer => "answer",
             NameKind::Area => "area",
             NameKind::Character => "character",
+            NameKind::Chapter => "chapter",
             NameKind::Counted => "number",
             NameKind::Crate => "crate",
             NameKind::Cutscene => "cutscene",
@@ -221,6 +223,7 @@ impl Mission {
             targets,
             objectives,
             stages,
+            chapters,
             talks,
             encounters,
             trials: _,
@@ -244,6 +247,7 @@ impl Mission {
         let all = [
             (NameKind::Act, keys(&motions.acts)),
             (NameKind::Area, keys(&map.areas)),
+            (NameKind::Chapter, keys(chapters)),
             (NameKind::Character, characters.collect()),
             (NameKind::Counted, keys(&counted)),
             (NameKind::Crate, keys(&map.crates)),
@@ -301,6 +305,7 @@ impl Asks for Mission {
             targets,
             objectives,
             stages,
+            chapters,
             talks,
             encounters,
             trials,
@@ -314,6 +319,7 @@ impl Asks for Mission {
         targets.asks(each);
         objectives.asks(each);
         stages.asks(each);
+        chapters.asks(each);
         talks.asks(each);
         encounters.asks(each);
         trials.asks(each);
