@@ -4,8 +4,8 @@
 
     python check_forward_scroll_026g.py <original survarium.exe> [--server=host:port]
 
-Requires Python `unicorn`. The exe's sections are loaded as they are and
-again 1 MiB higher with its base relocations applied (a rebased image).
+Requires Python `unicorn`. The exe's sections are loaded where they are linked (the exe is never
+rebased: link_026g.py).
 
 What runs as machine code: effect_fstage_default_materials::compile
 (0x1D8F40) from its first instruction to its `ret 0Ch`, of the original exe
@@ -69,42 +69,26 @@ class Failed(Exception):
 
 
 class Run:
-    def __init__(self, data, delta):
+    def __init__(self, data):
         self.emu = emu = Uc(UC_ARCH_X86, UC_MODE_32)
-        self.delta = delta
         headers = base.Headers(data)
         self.sections = []
         for name, rva, vsize, raw, rsize, _ in headers.sections(data):
-            start = base.IMAGE_BASE + rva + delta
+            start = base.IMAGE_BASE + rva
             size = (max(vsize, rsize) + 0xFFF) & ~0xFFF
             emu.mem_map(start, size, UC_PROT_ALL)
             emu.mem_write(start, bytes(data[raw:raw + min(rsize, vsize or rsize)]))
             self.sections.append((name, start, size))
-        if delta:
-            reloc_rva, reloc_size = struct.unpack_from("<II", data, headers.reloc_at)
-            table = next(raw + reloc_rva - rva for _, rva, vsize, raw, rsize, _ in headers.sections(data)
-                         if rva <= reloc_rva < rva + vsize)
-            at = table
-            while at < table + reloc_size:
-                page, block = struct.unpack_from("<II", data, at)
-                if block < 8:
-                    break
-                for i in range((block - 8) // 2):
-                    entry = struct.unpack_from("<H", data, at + 8 + 2 * i)[0]
-                    if entry >> 12 == 3:
-                        where = base.IMAGE_BASE + page + (entry & 0xFFF) + delta
-                        self.word(where, self.read(where) + delta)
-                at += block
         for at, size in ((STOP_AT, 0x1000), (HEAP, 0x400000), (STACK, 0x100000), (COMPILER, 0x80000),
                          (CONTEXT, 0x10000), (MANAGER, 0x1000)):
             emu.mem_map(at, size, UC_PROT_ALL)
-        self.stubs = {va + delta: entry for va, entry in STUBS.items()}
+        self.stubs = dict(STUBS)
         for at in self.stubs:
             emu.hook_add(UC_HOOK_CODE, self.stub, begin=at, end=at)
         emu.hook_add(UC_HOOK_CODE, lambda e, a, s, u: e.emu_stop(), begin=STOP_AT, end=STOP_AT)
         self.snapshots = {}
         for va in (SWITCH_AFTER, CONSTANTS_AFTER):
-            emu.hook_add(UC_HOOK_CODE, self.snapshot, begin=va + delta, end=va + delta)
+            emu.hook_add(UC_HOOK_CODE, self.snapshot, begin=va, end=va)
         self.heap = HEAP
         self.calls, self.lookups, self.error, self.shared = [], [], None, 0
         self.nodes = {}                  # node address -> {name: child node}
@@ -162,7 +146,7 @@ class Run:
 
     def snapshot(self, emu, address, size, _):
         values = {name: emu.reg_read(reg) for name, reg in REGISTERS.items()}
-        self.snapshots.setdefault(address - self.delta, []).append(values)
+        self.snapshots.setdefault(address, []).append(values)
 
     def ret(self, sp, taken, result=None, keep=()):
         emu = self.emu
@@ -177,7 +161,7 @@ class Run:
     def stub(self, emu, address, size, _):
         name, taken = self.stubs[address]
         sp = emu.reg_read(UC_X86_REG_ESP)
-        caller = self.read(sp) - self.delta
+        caller = self.read(sp)
         reg = lambda r: emu.reg_read(r)
         arg = lambda i: self.read(sp + 4 + 4 * i)
         if name == "key_exists":
@@ -243,7 +227,7 @@ class Run:
         for reg, junk in JUNK.items():
             emu.reg_write(reg, junk)
         emu.reg_write(UC_X86_REG_ESP, sp)
-        emu.emu_start(COMPILE + self.delta, STOP_AT, count=500000)
+        emu.emu_start(COMPILE, STOP_AT, count=500000)
         if self.error:
             raise Failed(self.error)
         if emu.reg_read(UC_X86_REG_EIP) != STOP_AT:
@@ -257,7 +241,7 @@ class Run:
         context, edi 0 (as the constructor has them), the resource manager
         at its pointer; the shared string's count `shared_count`."""
         emu = self.emu
-        self.word(RESOURCE_MANAGER + self.delta, MANAGER)
+        self.word(RESOURCE_MANAGER, MANAGER)
         self.shared = self.alloc(struct.pack("<I", shared_count) + b"\0" * 12) if has_shared else 0
         sp = STACK + 0x40000
         regs = {UC_X86_REG_EAX: 0x1111, UC_X86_REG_ECX: 0x2222, UC_X86_REG_EDX: 0x3333, UC_X86_REG_EBX: CONTEXT,
@@ -265,10 +249,10 @@ class Run:
         for reg, value in regs.items():
             emu.reg_write(reg, value)
         self.word(CONTEXT + 0x4140, 0)
-        emu.emu_start(start + self.delta, end + self.delta, count=10000)
+        emu.emu_start(start, end, count=10000)
         if self.error:
             raise Failed(self.error)
-        if emu.reg_read(UC_X86_REG_EIP) != end + self.delta:
+        if emu.reg_read(UC_X86_REG_EIP) != end:
             raise Failed(f"stopped at {emu.reg_read(UC_X86_REG_EIP):#x}")
         return sp, {name: emu.reg_read(reg) for name, reg in REGISTERS.items()}, self.read(sp + 0x2C)
 
@@ -339,88 +323,86 @@ def main():
         failed += not ok
         print(f"{'ok  ' if ok else 'FAIL'} {text}")
 
-    for delta in (0, 0x100000):
-        rebased = " (rebased)" if delta else ""
-        for name, keys, bit, expected in CASES:
-            try:
-                stock, built = Run(original, delta), Run(data, delta)
-                before = stock.compile(stock.material(keys))
-                after = built.compile(built.material(keys))
-            except Failed as error:
-                say(False, f"{name}{rebased}: {error}")
-                continue
-            # The build's calls from the exe are the original's, the
-            # configuration's bit aside; the code's own come between the
-            # last call before 0x1D94CB and the first after it.
-            from_code = [(i, record) for i, (caller, record) in enumerate(after) if srp <= caller < srp + len(code)]
-            from_exe = [record for caller, record in after if not srp <= caller < srp + len(code)]
-            originals = []
-            for _, record in before:
-                if record[0] == "compile_begin" and bit:
-                    cfg = bytearray(record[4])
-                    cfg[0x0C] |= 0x40
-                    record = record[:4] + (bytes(cfg),) + record[5:]
-                originals.append(record)
-            split = sum(1 for caller, _ in before if caller < 0x1D94CB)
-            if expected is None:
-                wanted = []
-            else:
-                tu, tv, eu, ev = (f32(v) for v in expected)
-                wanted = [("float4", COMPILER, "uv_scrolling_parameters0", (0.0, 0.0, tu, tv)),
-                          ("float4", COMPILER, "uv_scrolling_parameters1", (eu, ev, 0.0, 0.0))]
-            cfg_after = next(r[4] for _, r in after if r[0] == "compile_begin")
-            cfg_before = next(r[4] for _, r in before if r[0] == "compile_begin")
-            ok = from_exe == originals and [r for _, r in from_code] == wanted \
-                and [i for i, _ in from_code] == list(range(split, split + len(wanted)))
-            # The lookups the build adds: whether the material has each name
-            # it reads, and a lookup only of a name it has (and its value).
-            extra = sorted(set(built.lookups) - set(stock.lookups))
-            asked = {"use_uv_scrolling"} if not keys.get("use_sequence") else set()
-            if bit:
-                asked |= {TU, TV, EU, EV}
-            ok &= set(extra) <= {("exists", k) for k in asked} | {("child", k) for k in asked & set(keys)}
-            same = [(after_va, built.snapshots.get(after_va) == stock.snapshots.get(after_va))
-                    for after_va in (SWITCH_AFTER, CONSTANTS_AFTER)]
-            ok &= all(s for _, s in same) and all(stock.snapshots.get(v) for v, _ in same)
-            shown = "; ".join(f"{r[2]} = ({', '.join(f'{x:g}' for x in r[3])})" for r in wanted) or "no constant"
-            say(ok, f"{name}{rebased}: configuration byte 0Ch {cfg_before[0x0C]:#04x} -> {cfg_after[0x0C]:#04x}, "
-                    f"{len(from_exe)} calls as the original's, {shown}; registers after both hooks as the original's"
-                    + ("" if ok else f"\n     got {[r for _, r in from_code]} at {[i for i, _ in from_code]} (split {split}),"
-                       f" extra lookups {extra}, same {same}, exe calls equal {from_exe == originals}"))
+    for name, keys, bit, expected in CASES:
+        try:
+            stock, built = Run(original), Run(data)
+            before = stock.compile(stock.material(keys))
+            after = built.compile(built.material(keys))
+        except Failed as error:
+            say(False, f"{name}: {error}")
+            continue
+        # The build's calls from the exe are the original's, the
+        # configuration's bit aside; the code's own come between the
+        # last call before 0x1D94CB and the first after it.
+        from_code = [(i, record) for i, (caller, record) in enumerate(after) if srp <= caller < srp + len(code)]
+        from_exe = [record for caller, record in after if not srp <= caller < srp + len(code)]
+        originals = []
+        for _, record in before:
+            if record[0] == "compile_begin" and bit:
+                cfg = bytearray(record[4])
+                cfg[0x0C] |= 0x40
+                record = record[:4] + (bytes(cfg),) + record[5:]
+            originals.append(record)
+        split = sum(1 for caller, _ in before if caller < 0x1D94CB)
+        if expected is None:
+            wanted = []
+        else:
+            tu, tv, eu, ev = (f32(v) for v in expected)
+            wanted = [("float4", COMPILER, "uv_scrolling_parameters0", (0.0, 0.0, tu, tv)),
+                      ("float4", COMPILER, "uv_scrolling_parameters1", (eu, ev, 0.0, 0.0))]
+        cfg_after = next(r[4] for _, r in after if r[0] == "compile_begin")
+        cfg_before = next(r[4] for _, r in before if r[0] == "compile_begin")
+        ok = from_exe == originals and [r for _, r in from_code] == wanted \
+            and [i for i, _ in from_code] == list(range(split, split + len(wanted)))
+        # The lookups the build adds: whether the material has each name
+        # it reads, and a lookup only of a name it has (and its value).
+        extra = sorted(set(built.lookups) - set(stock.lookups))
+        asked = {"use_uv_scrolling"} if not keys.get("use_sequence") else set()
+        if bit:
+            asked |= {TU, TV, EU, EV}
+        ok &= set(extra) <= {("exists", k) for k in asked} | {("child", k) for k in asked & set(keys)}
+        same = [(after_va, built.snapshots.get(after_va) == stock.snapshots.get(after_va))
+                for after_va in (SWITCH_AFTER, CONSTANTS_AFTER)]
+        ok &= all(s for _, s in same) and all(stock.snapshots.get(v) for v, _ in same)
+        shown = "; ".join(f"{r[2]} = ({', '.join(f'{x:g}' for x in r[3])})" for r in wanted) or "no constant"
+        say(ok, f"{name}: configuration byte 0Ch {cfg_before[0x0C]:#04x} -> {cfg_after[0x0C]:#04x}, "
+                f"{len(from_exe)} calls as the original's, {shown}; registers after both hooks as the original's"
+                + ("" if ok else f"\n     got {[r for _, r in from_code]} at {[i for i, _ in from_code]} (split {split}),"
+                   f" extra lookups {extra}, same {same}, exe calls equal {from_exe == originals}"))
 
-        # The binding of scene_slomo, against the game's own of scene_time.
-        for count, has_shared, label in ((1, True, "a pooled name"), (0, True, "a name nobody else holds"),
-                                         (0, False, "no name")):
-            try:
-                game = Run(original, delta)
-                game_sp, _, _ = game.constructor(SCENE_TIME_BINDING, base.SCENE_SLOMO_HOOK[0], count, has_shared)
-                stock = Run(original, delta)
-                stock_sp, stock_regs, stock_slot = stock.constructor(base.SCENE_SLOMO_HOOK[0], SLOMO_AFTER, count, has_shared)
-                built = Run(data, delta)
-                built_sp, built_regs, built_slot = built.constructor(base.SCENE_SLOMO_HOOK[0], SLOMO_AFTER, count, has_shared)
-            except Failed as error:
-                say(False, f"scene_slomo, {label}{rebased}: {error}")
-                continue
-            shape = lambda run: [(r[0], r[1]) if r[0] != "register_constant_binding" else
-                                 (r[0], r[1], r[2][1:], r[5]) for _, r, _ in run.calls]
-            sps = lambda run, start_sp: [(start_sp - sp) % 16 for _, r, sp in run.calls if r[0] == "register_constant_binding"]
-            ours = [r for _, r, _ in built.calls if r[0] == "register_constant_binding"]
-            theirs = [r for _, r, _ in game.calls if r[0] == "register_constant_binding"]
-            ok = [(n if n != "shared_string" else n) for n, *_ in shape(built)] == [n for n, *_ in shape(game)]
-            ok &= [s[1] for s in shape(built) if s[0] == "shared_string"] == ["scene_slomo"]
-            ok &= [s[1] for s in shape(game) if s[0] == "shared_string"] == ["scene_time"]
-            ok &= [s[1:] for s in shape(built) if s[0] != "shared_string"] == \
-                [s[1:] for s in shape(game) if s[0] != "shared_string"]
-            ok &= len(ours) == 1 and ours[0][1] == MANAGER and ours[0][3] == (1.0,) and ours[0][4] == ".srp" \
-                and ours[0][2][1:] == (4, built.shared, 0, 4) and theirs[0][2][0] == CONTEXT + 0x4140
-            ok &= (built.read(built.shared) if has_shared else 0) == (game.read(game.shared) if has_shared else 0)
-            ok &= sps(built, built_sp) == sps(game, game_sp)
-            ok &= built_regs == stock_regs and built_slot == stock_slot and not stock.calls
-            say(ok, f"scene_slomo, {label}{rebased}: the game's calls for scene_time with the name scene_slomo, "
-                    f"bound to {ours[0][3][0] if ours else None} in .srp; registers and [esp+2Ch] after the hook "
-                    "as the original's; the stack's alignment at the call the game's"
-                    + ("" if ok else f"\n     ours {shape(built)}\n     game {shape(game)}\n     "
-                       f"{built_regs} / {stock_regs}"))
+    # The binding of scene_slomo, against the game's own of scene_time.
+    for count, has_shared, label in ((1, True, "a pooled name"), (0, True, "a name nobody else holds"),
+                                     (0, False, "no name")):
+        try:
+            game = Run(original)
+            game_sp, _, _ = game.constructor(SCENE_TIME_BINDING, base.SCENE_SLOMO_HOOK[0], count, has_shared)
+            stock = Run(original)
+            stock_sp, stock_regs, stock_slot = stock.constructor(base.SCENE_SLOMO_HOOK[0], SLOMO_AFTER, count, has_shared)
+            built = Run(data)
+            built_sp, built_regs, built_slot = built.constructor(base.SCENE_SLOMO_HOOK[0], SLOMO_AFTER, count, has_shared)
+        except Failed as error:
+            say(False, f"scene_slomo, {label}: {error}")
+            continue
+        shape = lambda run: [(r[0], r[1]) if r[0] != "register_constant_binding" else
+                             (r[0], r[1], r[2][1:], r[5]) for _, r, _ in run.calls]
+        sps = lambda run, start_sp: [(start_sp - sp) % 16 for _, r, sp in run.calls if r[0] == "register_constant_binding"]
+        ours = [r for _, r, _ in built.calls if r[0] == "register_constant_binding"]
+        theirs = [r for _, r, _ in game.calls if r[0] == "register_constant_binding"]
+        ok = [(n if n != "shared_string" else n) for n, *_ in shape(built)] == [n for n, *_ in shape(game)]
+        ok &= [s[1] for s in shape(built) if s[0] == "shared_string"] == ["scene_slomo"]
+        ok &= [s[1] for s in shape(game) if s[0] == "shared_string"] == ["scene_time"]
+        ok &= [s[1:] for s in shape(built) if s[0] != "shared_string"] == \
+            [s[1:] for s in shape(game) if s[0] != "shared_string"]
+        ok &= len(ours) == 1 and ours[0][1] == MANAGER and ours[0][3] == (1.0,) and ours[0][4] == ".srp" \
+            and ours[0][2][1:] == (4, built.shared, 0, 4) and theirs[0][2][0] == CONTEXT + 0x4140
+        ok &= (built.read(built.shared) if has_shared else 0) == (game.read(game.shared) if has_shared else 0)
+        ok &= sps(built, built_sp) == sps(game, game_sp)
+        ok &= built_regs == stock_regs and built_slot == stock_slot and not stock.calls
+        say(ok, f"scene_slomo, {label}: the game's calls for scene_time with the name scene_slomo, "
+                f"bound to {ours[0][3][0] if ours else None} in .srp; registers and [esp+2Ch] after the hook "
+                "as the original's; the stack's alignment at the call the game's"
+                + ("" if ok else f"\n     ours {shape(built)}\n     game {shape(game)}\n     "
+                   f"{built_regs} / {stock_regs}"))
 
     sha = hashlib.sha256(data).hexdigest()
     print(f"     the build{' with ' + server if server else ''}: {len(data)} bytes, sha256 {sha}")

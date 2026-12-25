@@ -47,6 +47,7 @@ from unicorn.x86_const import (UC_X86_REG_EAX, UC_X86_REG_EBP, UC_X86_REG_EBX, U
                                UC_X86_REG_EDX, UC_X86_REG_EFLAGS, UC_X86_REG_EIP, UC_X86_REG_ESI, UC_X86_REG_ESP)
 
 import patch_026g as base
+import windows_026g as windows
 
 SHOW_CURSOR, SHOW_MOVIE, HIDE_MOVIE = 0x23A930, 0x23DC00, 0x23DC70
 ACTIVATE, ACTIVATE_AFTER = 0x200F50, 0x200F56
@@ -83,6 +84,7 @@ class Run:
             start = base.IMAGE_BASE + rva
             emu.mem_map(start, (max(vsize, rsize) + 0xFFF) & ~0xFFF, UC_PROT_ALL)
             emu.mem_write(start, bytes(data[raw:raw + min(rsize, vsize or rsize)]))
+        windows.answer(emu)
         emu.mem_map(DATA, 0x30000, UC_PROT_ALL)
         emu.mem_map(STACK, 0x10000, UC_PROT_ALL)
         emu.mem_write(SIZE_STUB, b"\xb8" + struct.pack("<I", SIZE) + b"\xc2\x04\x00")   # mov eax,SIZE / ret 4

@@ -460,6 +460,7 @@ def check_temporal(stock, patched):
         m.run(0x1B2EC2, {0x1B2ECA}, regs={UC_X86_REG_EBP: POST_STAGE})
         assert m.emu.reg_read(UC_X86_REG_EAX) == EFFECT
         assert m.emu.reg_read(UC_X86_REG_ECX) == int(alpha)
+        resolve(m)
         m.run(0x1B2F4A, {0x1B2F4F}, regs={UC_X86_REG_EBP: POST_STAGE})
         assert m.emu.reg_read(UC_X86_REG_ECX) == (0x0D if alpha or m is stock else 0x34)
 
@@ -510,6 +511,15 @@ def check_aberration(stock, patched):
         gone(patched, PROJECT)
         draw(patched, RENDER_SCENE, False)
     print("  ok all eight final effects, radial aberration only on the marked scene, lobby and unload")
+
+
+def resolve(m):
+    """The frame's resolve, before which patch 347 lets no history be copied: its frame_index constant is set."""
+    targets, history, options = HEAP + 0x3B4000, HEAP + 0x3B8000, HEAP + 0x392000
+    for at, value in ((CONTEXT + 0x119C, targets), (targets + 0x225C, history), (history + 0x1AC, history + 0x200),
+                      (CONTEXT + 0x4170, VIEW), (0x2260498, options)):
+        m.w(at, value)
+    m.run(0x1B2F19, {0x1B2F1F}, regs={UC_X86_REG_EBP: POST_STAGE})
 
 
 def post_stage(m, drawn):

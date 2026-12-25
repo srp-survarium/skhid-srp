@@ -4,10 +4,10 @@ cipher, where the game's protocol had TLS (docs/notes/sign-in-cipher.md).
 
     python check_sign_in_cipher_026g.py <original survarium.exe>
 
-Needs Unicorn and Python's `cryptography`: the server here is that library's
-X25519, HKDF-SHA-256 and ChaCha20-Poly1305, not srp's own code, so the
-patch's cipher (crates/sign-in-cipher) is checked against another
-implementation. The server's key is made here, and its public half put
+Needs Unicorn. The server here is published_ciphers_026g.py's X25519,
+HKDF-SHA-256 and ChaCha20-Poly1305, not srp's own code, so the patch's
+cipher (crates/sign-in-cipher) is checked against another implementation,
+which is itself checked against its publications' examples. The server's key is made here, and its public half put
 where the built exe holds the released game's (the secret half of that one
 is no file of the repository).
 
@@ -38,16 +38,12 @@ import struct
 import sys
 from pathlib import Path
 
-from cryptography.hazmat.primitives import hashes
-from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey, X25519PublicKey
-from cryptography.hazmat.primitives.ciphers.aead import ChaCha20Poly1305
-from cryptography.hazmat.primitives.kdf.hkdf import HKDF
-from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 from unicorn import Uc, UC_ARCH_X86, UC_MODE_32, UC_HOOK_CODE, UC_PROT_ALL
 from unicorn.x86_const import (UC_X86_REG_EAX, UC_X86_REG_EBP, UC_X86_REG_EBX, UC_X86_REG_ECX, UC_X86_REG_EDI,
                                UC_X86_REG_EDX, UC_X86_REG_EIP, UC_X86_REG_ESI, UC_X86_REG_ESP)
 
 import patch_026g as base
+import published_ciphers_026g as published
 
 SSL_CONNECT, SSL_READ, SSL_WRITE, SSL_GET_ERROR = 0x4D4C60, 0x4D4CA0, 0x4D4D70, 0x4D6E30
 BIO_READ, BIO_WRITE, RAND_BYTES, ERR_PUT_ERROR = 0x44C630, 0x44C740, 0x46B6E0, 0x44A270
@@ -73,20 +69,19 @@ KEPT = {UC_X86_REG_EBX: 0x0B0B0B0B, UC_X86_REG_ESI: 0x05050505, UC_X86_REG_EDI: 
 
 
 class Server:
-    """srp's side, by the `cryptography` library."""
+    """srp's side, by the publications."""
 
     def __init__(self):
-        self.key = X25519PrivateKey.generate()
-        self.public = self.key.public_key().public_bytes(Encoding.Raw, PublicFormat.Raw)
+        self.key = published.Key()
+        self.public = self.key.public
 
     def accept(self, client_hello):
-        fresh = X25519PrivateKey.generate()
-        hello = fresh.public_key().public_bytes(Encoding.Raw, PublicFormat.Raw)
-        client = X25519PublicKey.from_public_bytes(client_hello)
-        secret = self.key.exchange(client) + fresh.exchange(client)
+        fresh = published.Key()
+        hello = fresh.public
+        secret = self.key.exchange(client_hello) + fresh.exchange(client_hello)
         salt = hashlib.sha256(NAME + self.public + client_hello + hello).digest()
-        keys = HKDF(hashes.SHA256(), 64, salt, b"keys").derive(secret)
-        self.receive, self.send = ChaCha20Poly1305(keys[:32]), ChaCha20Poly1305(keys[32:])
+        keys = published.hkdf(secret, salt, b"keys", 64)
+        self.receive, self.send = published.ChaCha20Poly1305(keys[:32]), published.ChaCha20Poly1305(keys[32:])
         self.received = self.sent = 0
         return hello
 
