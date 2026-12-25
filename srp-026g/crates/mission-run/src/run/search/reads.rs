@@ -6,7 +6,7 @@ use std::collections::BTreeSet;
 use mission::condition::{Condition, Quantity, Reading};
 use mission::story::{Deed, Event, Happening, Step};
 use mission::talk::{Question, Talk};
-use mission::{Mission, Name, Played};
+use mission::{Drawn, Mission, Name, Played};
 
 /// Every condition that can turn the story: of the rules, of the steps that rules, talks and scenes take, and of the
 /// questions of a talk.
