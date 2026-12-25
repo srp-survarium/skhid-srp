@@ -2135,6 +2135,10 @@ impl Core<'_> {
     /// list). Once the match starts only bots still present, leaving the
     /// room's member list human.
     fn standing_bots(&self, room: &model::Room, now: Instant) -> u8 {
+        // A mission's people are no bots of its room.
+        if room.is_mission() {
+            return 0;
+        }
         let count = match room.stage {
             Stage::Waiting | Stage::Vote { .. } => room.bots_to_start(),
             Stage::InMatch { match_id, .. } => self.bots_playing(match_id, now),
@@ -3212,8 +3216,9 @@ impl Core<'_> {
             }
             return;
         }
+        // Nobody comes into a mission under way; who was in it went back above.
         let running = &self.matches[&match_id];
-        if !self.late_admission(running, now) || self.maintenance_is_near() {
+        if room.is_mission() || !self.late_admission(running, now) || self.maintenance_is_near() {
             return;
         }
         // One that left this match by its own word comes again as a new

@@ -187,9 +187,12 @@ fn a_missions_room_is_one_team_of_as_many_as_its_mission_takes() {
     assert!(start(&mut world, alice).is_some(), "a move did nothing");
 
     let listed = rows(&mut world, carol, ROOMS_LIST, 32);
-    let row: Vec<&str> = listed[1].split(';').collect();
-    // Its size, players and the list's kind: a mission's, without a PIN.
-    assert_eq!([row[3], row[4], row[8]], ["2", "2", "4"], "{listed:?}");
+    let row: Vec<&str> = listed.iter().map(|row| row.split(';').collect::<Vec<_>>())
+        .find(|row| row.get(9) == Some(&"Alice"))
+        .expect("Alice's room");
+    // Its size, players and the list's kind (a mission's, without a PIN), and no bots while it is played: its people
+    // are none.
+    assert_eq!([row[3], row[4], row[8], row[10]], ["2", "2", "4", "0"], "{listed:?}");
     assert!(ROOM_MOVE_BASE < move_start(1, 0));
 
     let (mut world, map, _) = with_a_mission(&mission);

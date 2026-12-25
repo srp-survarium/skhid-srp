@@ -1985,7 +1985,13 @@ mod tests {
             room_request(ROOM_CREATE_BOTS, 1),
             Some(RoomRequest::CreateWithBots)
         );
-        assert_eq!(room_request(ROOM_CREATE_BOTS + 1, 1), None);
+        // A mission room's difficulties, before the votes.
+        assert_eq!(ROOM_CREATE_BOTS + 1, ROOM_LEVEL_BASE);
+        const { assert!(ROOM_LEVEL_BASE + (LEVELS_MOST as u32) <= ROOM_VOTE_BASE) };
+        for level in 0..LEVELS_MOST {
+            assert_eq!(room_request(ROOM_LEVEL_BASE + u32::from(level), 1), Some(RoomRequest::Level { level }));
+        }
+        assert_eq!(room_request(ROOM_LEVEL_BASE + u32::from(LEVELS_MOST), 1), None);
         // The moves: after the PINs, before the joins.
         const {
             assert!(ROOM_PIN_BASE + (PIN_MAX as u32) < ROOM_MOVE_BASE);
