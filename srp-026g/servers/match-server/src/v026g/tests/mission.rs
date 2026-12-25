@@ -2959,9 +2959,16 @@ const PUTS_AWAY: u8 = 14;
 
 impl HandOver {
     fn offered(seconds: f64) -> Self {
+        Self::offered_beside(seconds, Vec::new())
+    }
+
+    /// [`Self::offered`], in a story that does `besides` while he waits.
+    fn offered_beside(seconds: f64, besides: Vec<Step>) -> Self {
         let who = Partners::Player { man: name("weaver"), player: PlayersPart::Takes };
         let pairing = Pairing { partners: who, motion: None, thing: None, within: Seconds(seconds) };
-        let story = vec![at_the_bridge(vec![Step::Sequence(vec![Step::Deed(Deed::Pair(pairing)), Step::Win])])];
+        let mut steps = vec![Step::Sequence(vec![Step::Deed(Deed::Pair(pairing)), Step::Win])];
+        steps.extend(besides);
+        let story = vec![at_the_bridge(steps)];
         let mut mission = with_calm_men(with_rules(mission(Humans { least: 1, most: 1 }, 1), story));
         mission.head.variants[0].options.truncate(1);
         // of the players' own side, as a friend of theirs is

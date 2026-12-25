@@ -217,3 +217,17 @@ fn a_scene_that_plays_as_captions_moves_whom_its_captions_move_and_no_other() {
         bench.assert_no_faults();
     }
 }
+
+#[test]
+fn a_man_who_is_set_down_while_he_holds_the_map_out_is_parted_from_the_player() {
+    let weaver = Who::Character(name("weaver"));
+    let later = Step::Sequence(vec![Step::Wait(Seconds(12.0)), teleport(weaver, &["log"])]);
+    let mut hand_over = HandOver::offered_beside(60.0, vec![later]);
+    hand_over.until_he_holds_it_out();
+    assert!(hand_over.bench.until(15_000, |bench| !landings(bench).is_empty()), "he is never set down");
+    hand_over.until_he_plays(3_000, None);
+    hand_over.bench.run(5_000);
+    hand_over.until_he_plays(0, None);
+    assert_ne!(hand_over.prompt().as_deref(), Some("U take -|"), "nothing is offered any more");
+    hand_over.bench.assert_no_faults();
+}
