@@ -287,7 +287,7 @@ mod tests {
     #[test]
     fn what_he_was_down_for_counts_no_more_once_he_is_told_another_thing() {
         let mut man = Man::told(Task::Take {
-            way: Vec::new(),
+            way: Way::Route(Vec::new()),
             at: THING,
         });
         man.does_at(THING, 0);

@@ -548,7 +548,7 @@ impl People {
             };
             let entry = || standing.bodies.entry_of(man).map(|entry| bots::at(map, entry)).unwrap_or_default();
             let from = in_steps.feet(place).unwrap_or_else(entry);
-            let (way, why) = in_steps.way_of(man, trail, map, sight.map().as_deref(), from);
+            let (way, why) = in_steps.way_of(man, &trail, map, sight.map().as_deref(), from);
             if let Some(why) = why {
                 log::info!("The mission's man {man} goes by '{}', not in a player's steps: {why}", trail.fallback);
             }

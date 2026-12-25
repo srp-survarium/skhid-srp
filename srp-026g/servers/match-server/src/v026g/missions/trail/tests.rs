@@ -1,5 +1,5 @@
 use ::mission::map::{Area, Ground, Leg, Point, Round, Route, Stop};
-use ::mission::story::Who;
+use ::mission::Who;
 use mapdata::{Body, MapData, RayTree, Triangle, WalkGrid, WalkerBehaviour};
 use mission_run::meadow::{Bell, name};
 use std::sync::Arc;
