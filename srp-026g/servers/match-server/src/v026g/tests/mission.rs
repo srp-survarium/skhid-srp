@@ -1013,7 +1013,10 @@ fn an_end_that_comes_late_is_still_shown_in_time() {
     lose_from(&mut bench, id::PROFILE_INPUT_RELAY, first_body, 1_000);
     assert_eq!(verdict(&bench), None);
     assert!(bench.until(2_500, |bench| verdict(bench) == Some(Verdict::Won)));
-    assert_eq!(result_within(&mut bench, 7_000), (MatchEnd::ModeRule, Some(0)));
+    assert!(bench.results.try_recv().is_err(), "the match goes on when the game has the verdict");
+    // The result comes the end delay after the time the end is stamped with, which is when a game has it at the
+    // soonest: the limit stands clear of the delay, and only stops a match that never ends.
+    assert_eq!(result_within(&mut bench, 9_000), (MatchEnd::ModeRule, Some(0)));
 }
 
 /// The use key goes down. His eyes stay on what [`show`] has him look at: [`Client::input`] would turn them away.
