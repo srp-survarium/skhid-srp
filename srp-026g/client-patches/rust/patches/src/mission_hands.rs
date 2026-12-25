@@ -135,7 +135,7 @@ pub(crate) fn on_bones(bones: &DrawnBones<'_>) {
     let held = seen_at(thread, &player).filter(|_| player.alive()).and_then(|_| {
         // A thing passes at its own moment of the clip: without the time ahead by which a clip gives way to the next.
         let now = GameTime(player.carry_time().0);
-        let (thing, grip) = mission_rule::job(thread, place, now).or_else(|| mission_rule::motion(thread, place, now))?.thing?;
+        let (thing, grip) = mission_rule::job(thread, place, now).or_else(|| mission_rule::motion(thread, place, now, 0))?.thing?;
         let hand = bones.skeleton().bone_index("RightHand")?.checked_sub(1)?;
         let hand = crate::observer_turn::attached_hand(bones, pose_of(&bones.get(hand)?)?);
         let world = pose_of(&player.transform())?;
