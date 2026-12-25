@@ -1194,9 +1194,9 @@ mod tests {
         herd.expect("the herd of the barn").people = vec![man];
         let mission = drawn(mission);
         let mut bodies = Bodies::begin(&mission, &posts_at_start(&mission));
-        assert!(bodies.out().any(|out| out == (4, Out::Inside)));
-        assert!(bodies.bring(4, vec![name("log")], None, StoryTime(0)));
-        assert_eq!(bodies.presence(4), Presence::Alive);
+        let inside = bodies.asleep().next().expect("one of the herd has the post inside");
+        assert!(bodies.bring(inside, vec![name("log")], None, StoryTime(0)));
+        assert_eq!(bodies.presence(inside), Presence::Alive);
     }
 
     #[test]

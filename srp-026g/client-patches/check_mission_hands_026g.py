@@ -30,11 +30,11 @@ import patch_026g as base
 GUN_AWAY = 16
 STANDS, SQUATS, PUTS_AWAY = range(3)
 # A held motion of a standing man, one of a crouched man, and one with the gun away.
-ROWS = b"".join(struct.pack("<3BH3B", what, slot, 0xFF, 0, 0xFF, 0, 0)
+ROWS = b"".join(struct.pack("<3BH3B4x", what, slot, 0xFF, 0, 0xFF, 0, 0)
                 for what, slot in ((4, walk.SIT), (4 | walk.OF_A_CROUCHED_MAN, walk.SQUAT), (4 | GUN_AWAY, walk.SIT)))
 MISSION = rule.mission(1, 1, motions=ROWS)
-# The end of the rule's state: what each place was given to do (the row, since when), then whose guns are put away.
-JOB, JOBS, STOWED = 5, 20 * 5, 3
+# What each place was given to do (the row, since when) and whose guns are put away are near the end of the rule's state.
+JOB = 5                                  # the bytes of one place's job
 WEAPON_SITE, DRAWN, SKIPPED = 0x2477C8, 0x2477CE, 0x2477DF
 RENDERER = 0x41000000
 RENDERS = (0x21CD0, 0x21F40, 0x22280)             # the scene's add, remove and update of a model
@@ -42,14 +42,14 @@ RENDERS = (0x21CD0, 0x21F40, 0x22280)             # the scene's add, remove and 
 
 def with_job(state, motion):
     """The rule's `state` with the man given that motion to play."""
-    at = len(state) - STOWED - JOBS + JOB * walk.PLACE
+    at = len(state) - rule.MUSIC - rule.STOWED - rule.JOBS + JOB * walk.PLACE
     return state[:at] + struct.pack("<BI", motion + 1, walk.TOLD_AT) + state[at + JOB:]
 
 
 def stowed(state, place):
     """The rule's `state` with the gun of the man at `place` put away."""
-    bits = (1 << place).to_bytes(STOWED, "little")
-    return state[:len(state) - STOWED] + bits
+    at = len(state) - rule.MUSIC - rule.STOWED
+    return state[:at] + (1 << place).to_bytes(rule.STOWED, "little") + state[at + rule.STOWED:]
 
 
 def the_jobs(stock, games):

@@ -506,6 +506,7 @@ mod tests {
         empty.traps.clear();
         empty.carried.clear();
         empty.remarks.clear();
+        empty.scenes.clear();
         let level = empty.head.difficulties[0].clone();
         let files = [("a-empty.json", empty.save()), ("b-broken.json", "{".to_owned()), ("c-good.json", good), ("notes.txt", "no mission".to_owned())];
         let files = files.iter().map(|(name, text)| (*name, text.as_str())).collect::<Vec<_>>();

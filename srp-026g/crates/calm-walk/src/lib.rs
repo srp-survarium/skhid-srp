@@ -13,6 +13,7 @@
 //! man's clips, and the match server where it reckons a calm man's body.
 
 #![cfg_attr(not(test), no_std)]
+#![forbid(unsafe_code)]
 
 mod gait;
 

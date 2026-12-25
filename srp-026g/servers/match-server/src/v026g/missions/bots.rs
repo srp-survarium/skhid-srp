@@ -601,12 +601,13 @@ mod tests {
         assert_eq!(alone, bots::Round { behind: None, ..after.clone() }, "the first is ordered elsewhere");
         assert!([1, 2].iter().all(|man| beside(&mission, &posts_at_start(&mission), &places, is_free, first + man).is_empty()));
         assert_eq!((&before.way, before.order), (&after.way, Round::ThereAndBack));
-        let stop = |point: &str, looks: &[&str]| {
+        let stop = |point: &str, looks: &[&str], act: Option<&str>| {
             let at = |point: &str| at(&mission.map, &name(point));
             let wait = Some(Span { low: 5.0, high: 12.0 });
-            bots::Leg::Stop(bots::Stop { wait, looks: looks.iter().map(|look| at(look)).collect(), ..bots::Stop::bare(at(point)) })
+            let looks = looks.iter().map(|look| at(look)).collect();
+            bots::Leg::Stop(bots::Stop { wait, looks, act: act.map(name), ..bots::Stop::bare(at(point)) })
         };
-        assert_eq!(before.way, [stop("bridge", &["room"]), stop("log", &[])]);
+        assert_eq!(before.way, [stop("bridge", &["room"], None), stop("log", &[], Some("look"))]);
         let Some(bots::Duty::Round(on_guard)) = duty(&mission, &posts_at_start(&mission), &places, Footing::OnGuard, |_| true, first + 2) else {
             panic!("he walks no more")
         };

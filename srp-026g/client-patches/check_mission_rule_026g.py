@@ -107,6 +107,12 @@ def kit_of(character):
 BODIES = ((1 << PLACES) - 2).to_bytes(3, "little")
 SOUNDS, BELL = 8, 1                      # the most a mission has; what each is (mission_rule::SoundKind)
 LAYOUT = b"\x25"                          # of the rule's state (mission_rule::Layout::NOW)
+# The end of the rule's bytes, as they lie (mission_rule::wire):
+WORN = PLACES                            # the character each place wears, a byte
+SPOKEN = 8 * 6                           # the recorded lines of the men
+JOBS = PLACES * 5                        # what each place was told last of the work of its hands
+STOWED = 3                               # whose gun is put away
+MUSIC = 6                                # what was said of the music
 
 
 # The motions of the kept runs (mission_rule::runs::motions): one played once, one held with its ways in and out.
@@ -501,7 +507,7 @@ def life(place, time, row, character):
 
 # The match's statistics: the core's pointer to their handler, the 20 places' records in it, a record and its counts.
 SPAWN_SIZE = 0x300                          # the bytes of the game's spawn of one place, from its entry
-CORE_STATISTICS, STATISTICS, RECORDS_AT, RECORD, COUNTS = 0x18FA8, 0x36600000, 8, 0x1F8, 28 * KITS * 2
+CORE_STATISTICS, STATISTICS, RECORDS_AT, COUNTED_RECORD, COUNTS = 0x18FA8, 0x36600000, 8, 0x1F8, 28 * KITS * 2
 
 
 def a_body_s_life_begins_with_no_counts(game, time, entering):
@@ -509,7 +515,7 @@ def a_body_s_life_begins_with_no_counts(game, time, entering):
     count left, everybody else has all of his, and nothing else of a record is touched."""
     if not any(begin <= STATISTICS < end for begin, end, _ in game.emu.mem_regions()):
         game.emu.mem_map(STATISTICS, 0x4000, UC_PROT_ALL)
-    counted = bytes([1]) * (PLACES * RECORD)
+    counted = bytes([1]) * (PLACES * COUNTED_RECORD)
     game.emu.mem_write(STATISTICS + RECORDS_AT, counted)
 
     def but_not_for_the_spawn(emu, *_):
@@ -524,7 +530,7 @@ def a_body_s_life_begins_with_no_counts(game, time, entering):
     game.word(at, 0)
     expected = bytearray(counted)
     for place in entering:
-        expected[place * RECORD:place * RECORD + COUNTS] = bytes(COUNTS)
+        expected[place * COUNTED_RECORD:place * COUNTED_RECORD + COUNTS] = bytes(COUNTS)
     assert game.emu.mem_read(STATISTICS + RECORDS_AT, len(counted)) == expected, f"the counts at {time} ms"
 
 

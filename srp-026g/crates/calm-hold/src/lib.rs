@@ -14,6 +14,7 @@
 //! which folds the wrist of a man who carries it low.
 
 #![cfg_attr(not(test), no_std)]
+#![forbid(unsafe_code)]
 
 use core::ffi::CStr;
 

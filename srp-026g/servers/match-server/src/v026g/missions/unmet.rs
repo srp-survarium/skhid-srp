@@ -802,6 +802,9 @@ mod tests {
         mission.shared.barks.clear();
         mission.traps.clear();
         mission.talks.clear();
+        // Nor do its routes and factions say anything here.
+        mission.map.routes.clear();
+        mission.shared.factions.values_mut().for_each(|faction| faction.voice = None);
         for his in mission.shared.profiles.values_mut() {
             (his.skill, his.fight, his.follow, his.calm) = Default::default();
             his.sight = Some(mission::Metres(90.0));

@@ -79,6 +79,8 @@ One entry per file directly in `bots/`, and one per subfolder. The headings go f
 - `route_filter.rs`: what a route search keeps out besides the tactics' own tests, one owned value per search.
 - `trap_clear.rs`: the clearance a way keeps from a bear trap's disc (the route check's one rule) and the off-mesh links a team's trap discs shut to the searches by it (`TrapLinks`).
 - `match_spawns.rs`: the spawn points a match plays with (`MatchSpawns`), by its shape: every point by its team, the solo points alone, or none (parties). The one reader of the map's list, but for the build of a map's base (`tactics/base.rs`) and the real client's jump test (`jump_test.rs`), which have no match.
+- `doors.rs`: the map's doors as bots know them: the leaves as walls to their eyes and shots, the steps of a route that are shut to each man, and the leaf he would walk into.
+- `doors/`: `doors/tests.rs`, the unit tests of `doors.rs`.
 - `tactics.rs`: the `tactics` layer: where to stand and how to get there. Plays ask it; they never walk the grid.
 - `tactics/`: parts split out of `tactics.rs`: `tactics/base.rs` (a map's base: made, written, read), `tactics/route_search.rs` (the route searches), `tactics/no_way.rs` (what rules a search out before it runs), `tactics/spots.rs` (where to stand), `tactics/way_out.rs` (out of a zone), `tactics/carrier.rs` (a carrier's static way home), `tactics/lines.rs` (the straight lines walked without a route), `tactics/walk_up.rs` (the floors a walk up from a point gets to), `tactics/progress.rs` (how far forward a place is between the spawns); `tactics/tests.rs` holds the unit tests. All but the tests are in the built maps' guard (`tools/checks/bot_map_keys.sh`).
 - `crossing.rs`: crossing zones that are on all match, where they are the only way.
@@ -134,7 +136,6 @@ alive: a man no longer keeps to a partner who fell, and learns no more by it.
 - `pace.rs`: the calm-stretch sprint gate: walk near a known danger, sprint otherwise.
 - `rest.rs`: a body at rest keeps its centre on the floor (it steps in off a lip).
 - `apart.rs`: a teammate inside the body: the side to step to.
-- `doors.rs`: the map's doors as bots know them: the leaves as walls to their eyes and shots, the steps of a route that are shut to each man, and the leaf he would walk into; the unit tests `doors/tests.rs`.
 - `stuck.rs`: a body that does not move: the watches, its spots and the crew's (`CrewGround`), the recovery ladder, the self-kill.
 - `stuck/`: parts split out of `stuck.rs`: `stuck/walks.rs` (the walk steps shut to its searches), `stuck/landings.rs` (the jumps and drops given up, their landings shut), `stuck/nowhere.rs` (a player alone stuck beyond doubt gives its life up sooner), `stuck/counts.rs` (the bench's counts); `stuck/tests.rs` holds the unit tests.
 - `reflex.rs`: the combat reflex: the order of its think and its tick, `Situation`, `Override`; it may take the legs for a moment to survive.
@@ -162,6 +163,9 @@ alive: a man no longer keeps to a partner who fell, and learns no more by it.
 ### Team, root and the per-poll pipeline
 
 - `mod.rs`: the root: `Bots` (all the match sees of its bots) and its poll (`Bots::poll`), `Bot`, the module list.
+- `bangs.rs`: what players have fired and thrown, as the story of a mission hears of it: each shot and each blast once.
+- `bangs/`: `bangs/tests.rs`, the unit tests of `bangs.rs`.
+- `remembered.rs`: what a man of a mission who has left the match alive still knows when he comes back.
 - `seated.rs`: who a man of a mission is to the bots: all that `Bots::seat` is told of him when he has a body, at the start or after
   another man. No other call says it.
 - `root/`: the methods of `Bots` and `Bot` by subject (`root/mod.rs` the list): `root/bot.rs` (one bot's own state, its kits and its new life), `root/setup.rs` (what the match gives its bots before it begins), `root/map_load.rs` (the map comes), `root/guides.rs` (the friends who guide the players past calm enemies ask when a stretch is free), `root/men_ahead.rs` (a group's men run ahead, with all that they go by), `root/readings.rs` (a trusted world's word on one place), `root/calm.rs` (who goes calmly, for the match to tell the games), `root/turns.rs` (whom a mission's story turns to a place or has point at one), `root/alarms.rs` (how alarmed a mission's groups are, for its story, and the players' fight for the men who go with them), `root/doors.rs` (how the match's doors are now, and who asks to have one opened), `root/world_objects.rs` (a world's anomalies, grenades and traps), `root/reports.rs` (the match-end lines); the unit tests `root/live_vision_tests.rs`.

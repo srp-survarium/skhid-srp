@@ -35,7 +35,7 @@ import check_mission_rule_026g as rule
 import check_weapon_stats_026g as stats
 import patch_026g as base
 from check_mission_entry_026g import CORE, MOST_BACK, STATES
-from check_mission_rule_026g import PLACES, PLACES_FIRST, PLACE_SIZE, TICK_MS
+from check_mission_rule_026g import JOBS, MUSIC, PLACES, PLACES_FIRST, PLACE_SIZE, SPOKEN, STOWED, TICK_MS, WORN
 
 OPTIONS_READ = 0x27B92D
 PROFILE_SIZE, TEAM = 0x45FC, 0x45EC
@@ -63,11 +63,6 @@ RESTARTS = 3                             # then: the restarts and where the play
 TURNED = 4                               # then: which rows of the scenery are turned
 HITS = 4 * 5 * 2                         # then: the points of damage on 4 things, by 4 players and everyone else
 FRIENDLY = 20 * 4 * 4                    # then: the 4 players' two sums on each of the 20 bodies
-WORN = PLACES                            # then: the character each place wears, a byte
-SPOKEN = 8 * 6                           # then: the recorded lines of the men
-JOBS = PLACES * 5                        # then: what each place was told last of the work of its hands
-STOWED = 3                               # then: whose gun is put away
-MUSIC = 6                                # and the last: what was said of the music
 
 
 def profile(place):

@@ -5,10 +5,10 @@ mod clock;
 mod comeback;
 mod lone_traps;
 mod outing;
-mod runners;
 mod partners;
 mod preempt;
 mod research_plan;
+mod runners;
 mod running_plays;
 mod score_skill;
 mod sightings;
@@ -149,7 +149,7 @@ const COMMANDER_STAGES: &[(Runs, Stage)] = &[
     (Runs::With(Has::Mates), |pass| pass.stage_bell()),
     (Runs::With(Has::Mates), |pass| pass.stage_help()),
     // Whose turn it is at a thing that a mission's group is to wreck.
-    (Runs::With(Has::Itself), |pass| pass.stage_wreck()),
+    (Runs::With(Has::Mates), |pass| pass.stage_wreck()),
     (Runs::With(Has::Itself), |pass| pass.stage_candidates()),
     (Runs::With(Has::Base), |pass| pass.stage_comeback()),
     // Who leaves a quiet post for a mate's fight.
@@ -1670,7 +1670,7 @@ mod tests {
             assert_eq!(runs, at != lone_traps, "stage {at}");
         }
         let alone: Vec<usize> = of(Side::Lone(3)).into_iter().enumerate().filter(|&(_, runs)| runs).map(|(at, _)| at).collect();
-        assert_eq!(alone, [0, 1, 2, 7, 8, 9, 11, 12, 20, 23]);
+        assert_eq!(alone, [0, 1, 2, 7, 8, 9, 11, 12, 23, 26]);
     }
 
     /// [TR2] The trace's `ended` tells each way a play is left: the commander's (an interrupter, a resume, the margin, no

@@ -26,6 +26,7 @@
 //! theft and the event reactions (§4) raise the rank of the matching play
 //! through the considerations and the commander.
 
+mod along_the_way;
 mod ambush;
 mod approach;
 mod at_stay;
@@ -34,7 +35,6 @@ mod bring;
 mod buddy;
 pub(super) mod capture;
 pub(super) mod carry;
-mod along_the_way;
 pub(super) mod clear_first;
 pub(super) mod collect;
 pub(super) mod contest;
