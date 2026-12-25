@@ -32,6 +32,12 @@ package survarium.mission
                return tellHint(fields,text,panel);
             case "K":
                return tellTask(fields,text,panel);
+            case "D":
+               return tellNote(fields,text,panel);
+            case "R":
+               return tellNoteFound(fields,panel);
+            case "Y":
+               return tellKeys(fields,text,panel);
             case "E":
                return tellEnemy(fields,text,panel);
             case "U":
@@ -95,6 +101,51 @@ package survarium.mission
          }
          panel.task(new MissionTask(numbers[0],numbers[1],numbers[2],numbers[3],numbers[4],text.substring(0,bar),
             afterBar(text)));
+         return true;
+      }
+
+      // D <number> <0 | 1: its task is done>|<its name>|<its words>; D <number> -| takes it back
+      private static function tellNote(fields:Array, text:String, panel:MissionPanel) : Boolean
+      {
+         var number:Number = whole(fields[1]);
+         if(fields.length != 3 || isNaN(number))
+         {
+            return false;
+         }
+         if(fields[2] == "-")
+         {
+            panel.noNote(number);
+            return true;
+         }
+         var bar:int = text.indexOf("|");
+         if(fields[2] != "0" && fields[2] != "1" || bar <= 0 || afterBar(text).length == 0)
+         {
+            return false;
+         }
+         panel.note(new MissionNote(number,fields[2] == "1",text.substring(0,bar),afterBar(text)));
+         return true;
+      }
+
+      // R <number> <own | mate>|: the note was just found, by this player or by another
+      private static function tellNoteFound(fields:Array, panel:MissionPanel) : Boolean
+      {
+         var number:Number = whole(fields[1]);
+         if(fields.length != 3 || isNaN(number) || fields[2] != "own" && fields[2] != "mate")
+         {
+            return false;
+         }
+         panel.noteFound(number,fields[2] == "own");
+         return true;
+      }
+
+      // Y |<a key's name>|<another's>: what the squad holds that something needs; Y | for none
+      private static function tellKeys(fields:Array, text:String, panel:MissionPanel) : Boolean
+      {
+         if(fields.length != 2 || fields[1] != "")
+         {
+            return false;
+         }
+         panel.keys(text.length == 0 ? [] : text.split("|"));
          return true;
       }
 

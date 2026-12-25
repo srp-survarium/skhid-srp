@@ -1871,6 +1871,23 @@ package
          this.mission.pickAnswer(number);
       }
 
+      // The player's keys while Tab shows the squad's notes: the list on or back, one row by its number.
+      public function mission_note_turn(steps:int) : void
+      {
+         this.mission.turnNotes(steps);
+      }
+
+      public function mission_note_pick(number:uint) : void
+      {
+         this.mission.pickNote(number);
+      }
+
+      // The player has fired while a note he found is open.
+      public function mission_shot() : void
+      {
+         this.mission.closeNote();
+      }
+
       // The squad's fallen, as the game tells them in a mission (each on a change): the player himself lies with
       // `ms` left of the `whole` that a fallen player has, -1 he does not.
       public function mission_down(ms:int, whole:int) : void
@@ -3195,12 +3212,14 @@ package
          var amount:Number = (value.amount);
          var point:Point = new Point(Math.cos(angle),Math.sin(angle));
          this.damageInd.hit(point,amount,angle);
+         this.mission.closeNote();
       }
       
       public function on_hit_v(x_component:Number, y_component:Number, amount:Number) : void
       {
          var point:Point = new Point(x_component,y_component);
          this.damageInd.hit(point,amount);
+         this.mission.closeNote();
       }
       
       public function show_container_icon(value:uint) : void

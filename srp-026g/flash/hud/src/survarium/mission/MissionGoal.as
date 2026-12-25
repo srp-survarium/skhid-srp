@@ -4,7 +4,7 @@ package survarium.mission
    import flash.text.TextField;
 
    // The top of the screen, in the middle: the goal's line for its first seconds, and a hint, small under
-   // it or alone in its place.
+   // it or alone in its place. A piece of news stands in the goal's place with its own small line.
    public class MissionGoal extends Sprite
    {
       private static const SHOWN_MS:int = 8000;
@@ -38,6 +38,8 @@ package survarium.mission
       // The goal's line, and what stands in its place for as long as it is told ("" for nothing).
       private var _line:String = "";
       private var _awaited:String = "";
+      // News that stands in the line's place ("" for none), until a newer goal or hint.
+      private var _notice:String = "";
       // Tab's page says the goal itself: while it is up the goal's line is away, its time running on.
       private var _covered:Boolean = false;
 
@@ -55,6 +57,7 @@ package survarium.mission
       public function setGoal(text:String, now:int) : void
       {
          _line = text;
+         endNotice();
          _goalSpan = new MissionSpan(now + SHOWN_MS);
          lay();
       }
@@ -66,8 +69,27 @@ package survarium.mission
          lay();
       }
 
+      public function setNotice(text:String, small:String, ms:int, now:int) : void
+      {
+         _notice = text;
+         _hint.text = small;
+         _goalSpan = _hintSpan = new MissionSpan(now + ms);
+         lay();
+      }
+
+      // The goal told before the news is not shown again after it.
+      private function endNotice() : void
+      {
+         if(_notice.length > 0)
+         {
+            _notice = _hint.text = "";
+            _goalSpan = _hintSpan = MissionSpan.OVER;
+         }
+      }
+
       public function setHint(text:String, ms:int, now:int) : void
       {
+         endNotice();
          _hint.text = text;
          _hintSpan = new MissionSpan(now + ms);
          lay();
@@ -87,14 +109,14 @@ package survarium.mission
 
       public function clear() : void
       {
-         _line = _awaited = _hint.text = "";
+         _line = _notice = _awaited = _hint.text = "";
          _goalSpan = _hintSpan = MissionSpan.OVER;
       }
 
       // The frame at `now`; false once nothing of it runs out any more.
       public function draw(now:int) : Boolean
       {
-         var goal:Number = _awaited.length > 0 ? 1 : _line.length == 0 ? 0 : _goalSpan.strength(now);
+         var goal:Number = _awaited.length > 0 ? 1 : this.said.length == 0 ? 0 : _goalSpan.strength(now);
          var hint:Number = _hintSpan.strength(now);
          if(goal != _goalStrength || hint != _hintStrength)
          {
@@ -124,13 +146,19 @@ package survarium.mission
          }
       }
 
+      // The line in the goal's place while the squad waits for nobody.
+      private function get said() : String
+      {
+         return _notice.length > 0 ? _notice : _line;
+      }
+
       private function lay() : void
       {
          var bottom:Number = TOP;
          var wide:Number = 0;
          if(_goal.visible)
          {
-            MissionLetters.fill(_goal,_awaited.length > 0 ? _awaited : _line,Math.min(WIDEST,_screen - CORNERS));
+            MissionLetters.fill(_goal,_awaited.length > 0 ? _awaited : this.said,Math.min(WIDEST,_screen - CORNERS));
             MissionLetters.centre(_goal,_screen / 2);
             _goal.y = TOP;
             wide = _goal.textWidth;
