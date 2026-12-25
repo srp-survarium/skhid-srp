@@ -16,6 +16,8 @@ package survarium.mission
    public class MissionPanel extends Sprite
    {
       // How long a warning of the mission's time stands.
+      // So many pins beside the goal's can a mission have (mission::story::MOST_PINS).
+      public static const MOST_SIDE_PINS:int = 8;
       private static const WARNING_MS:int = 8000;
 
       // The game's calls (a harness puts its own).
@@ -56,7 +58,13 @@ package survarium.mission
       private var _helpDone:Number = 0;
       private var _screenWidth:Number = 0;
       private var _overChat:Boolean = false;
-      private var _pin:MissionPin = MissionPin.NONE;
+      // The pins beside the goal's (MissionSidePin), and what the game was told of each of the world's pins
+      // last: slot 0 the goal's, then theirs.
+      private var _sidePins:Array = [];
+      private var _toldPins:Array = [];
+      // The goal's pin as told last, and while the squad waits for this player the pin on where it does.
+      private var _goalPin:MissionPin = MissionPin.NONE;
+      private var _awaited:MissionPin = null;
       private var _prompt:MissionPrompt = MissionPrompt.NONE;
       // The prompt's text as the hud has it, and what tells the hud of another.
       private var _prompted:String = "";
@@ -81,7 +89,7 @@ package survarium.mission
          _caption = new MissionCaption(look);
          _enemy = new MissionEnemy(look);
          _clock = new MissionClock(clock);
-         _sheet = new MissionTalkSheet(look);
+         _sheet = new MissionTalkSheet(look,minimap.nameOf);
          _waits = new MissionWaits(look);
          _down = new MissionDown(look);
          _minimap = minimap;
@@ -222,11 +230,16 @@ package survarium.mission
       public function begin() : void
       {
          endTalk();
+         notAwaited();
          // The game's side may still hold the talk, and the friends, of a hud before this one.
          _named = 0;
          _friendsTold = "";
          noFriend();
          tellTalking(false);
+         // Nor its pins beside the goal's: the server tells again those that stand.
+         _sidePins = [];
+         forgetToldPins();
+         showPin();
          tell("L " + LocalizationData.getName("st_srp_hud_language"));
       }
 
@@ -242,7 +255,8 @@ package survarium.mission
          {
             return;
          }
-         _talk = new MissionTalk(number,emblem,name,this.tellPick,this.showTalk);
+         notAwaited();
+         _talk = new MissionTalk(number,emblem,name,this.tellPick,this.showTalk,_minimap.nameOf);
          _caption.clear();
          _enemy.clearEnemy();
          follow();
@@ -455,11 +469,56 @@ package survarium.mission
          removeEventListener(Event.ENTER_FRAME,this.drawTalk);
          _sheet.show(_talk);
          _talking(_sheet.high + (_talk != null ? _lift : 0),_sheet.wordsLeft);
+         // a vote's bar runs down
+         follow();
+      }
+
+      // The squad votes no more, or waits for this player no more.
+      public function noVote() : void
+      {
+         notAwaited();
+         if(_talk != null)
+         {
+            _talk.voteEnds();
+         }
+      }
+
+      // The squad waits for this player: said in the goal's place, the pin on where it waits, until a V line
+      // says otherwise.
+      public function awaited(pin:MissionPin) : void
+      {
+         _awaited = pin;
+         _goal.awaited = LocalizationData.getName("st_srp_hud_vote_awaited");
+         showPin();
+         follow();
+      }
+
+      public function notAwaited() : void
+      {
+         if(_awaited != null)
+         {
+            _awaited = null;
+            _goal.awaited = "";
+            showPin();
+            follow();
+         }
+      }
+
+      public function setSidePins(marks:Array) : void
+      {
+         _sidePins = marks;
+         showPin();
+      }
+
+      private function showPin() : void
+      {
+         placePins(_awaited != null ? _awaited : _goalPin);
       }
 
       public function setGoal(task:int, line:String, pin:MissionPin) : void
       {
-         placePin(pin);
+         _goalPin = pin;
+         showPin();
          if(task == _task && line == _line)
          {
             return;
@@ -573,23 +632,46 @@ package survarium.mission
          _places = {};
          markFallen();
          endTalk();
+         notAwaited();
          showTalk();
-         placePin(MissionPin.NONE);
+         _goalPin = MissionPin.NONE;
+         _sidePins = [];
+         showPin();
          follow();
       }
 
-      // On the hud's maps, and in the world, where the game draws it.
-      private function placePin(pin:MissionPin) : void
+      // On the hud's maps, and in the world, where the game draws them.
+      private function placePins(goal:MissionPin) : void
       {
-         if(pin == _pin)
+         var marks:Array = [new MissionSidePin(goal,"")].concat(_sidePins);
+         for(var slot:int = 0; slot <= MOST_SIDE_PINS; slot++)
          {
-            return;
+            tellWorld(slot,slot < marks.length ? marks[slot] : MissionSidePin.NONE);
          }
-         _pin = pin;
-         call.apply(null,["srp_mission_pin"].concat(pin.inWorld));
          for each(var map:Object in _maps)
          {
-            map.missionPin = pin;
+            map.setMissionPins(goal,_sidePins);
+         }
+      }
+
+      // What the game holds in its slots is not known: each is told anew.
+      private function forgetToldPins() : void
+      {
+         for(var slot:int = 0; slot <= MOST_SIDE_PINS; slot++)
+         {
+            _toldPins[slot] = "?";
+         }
+      }
+
+      // Only a change: a slot that was never told anything has no pin.
+      private function tellWorld(slot:int, mark:MissionSidePin) : void
+      {
+         var values:Array = mark.pin.inWorld;
+         var said:String = values.length == 0 ? "" : mark.label + "|" + values.join(" ");
+         if(said != (_toldPins[slot] || ""))
+         {
+            _toldPins[slot] = said;
+            call.apply(null,["srp_mission_pin",slot,mark.label].concat(values));
          }
       }
 
@@ -623,6 +705,7 @@ package survarium.mission
             showTalk();
          }
          running = _clock.draw(now) || running;
+         running = _sheet.tick(now) || running;
          if(!isNaN(_callSince))
          {
             var part:Number = (now - _callSince) / _callMs;

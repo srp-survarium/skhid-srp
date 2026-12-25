@@ -21,6 +21,7 @@ The text is in the player's language, its numbers filled in, and runs to the lin
 | `M\|` | The server's first line in a mission; the panel answers `L <language>` (`st_srp_hud_language`: two letters), and the server then tells it all the player should see, in that language |
 | `G <task> <seconds or -> <pin>\|<text>` | The present goal: the task's number, what is left on its clock, where its pin stands. An empty text: there is no goal now |
 | `H <seconds>\|<text>` | A hint, for so long |
+| `I <pin> <pin>...\|<label>\|<label>...` | The pins that the story has set beside the goal's, all of them: where each stands (as in `G`) and what it is called, at most eight. `I -\|`: none. Told when anything of it changes |
 | `K <task> <state> <flags> <done> <of>\|<name>\|<asks>` | One task of the mission, for Tab's page: its number (as in `G`), state (0 open, 1 done, 2 failed), flags (1 optional, 2 lost the mission), how much of how much is done (`0 0`: not counted), its name, and what it asks (may be empty). Told when a row first shows or changes, and all rows again after `L`; a task is never taken away |
 | `U <kind> <seconds or ->\|<text>` | What stands beside the crosshair for this player now, until the next such line: `talk`, `wait`, `follow`, `lead`, `take`, `give`, `open`, `close`, `untie`, `repair`, `locked` in the panel's own words; `own` with the mission's words and `needs` with the name of what is missing as the text. The seconds are how long the use key is held for it. `U - -\|`: nothing |
 | `W <waits or comes> <friend> <by> <call or ->\|<name>` | The friend at that place waits, or comes, by the word of the player at place `by` (`you`: this one); `call`: this player can call them. `W - - - -\|`: no such friend. Shown in a row under a top minimap, else in the top left corner, with the call key's line while this player can call: held for their hold time (`mission_call(ms)`, `0` at the release) it says `C <friend>` |
@@ -32,6 +33,12 @@ The text is in the player's language, its numbers filled in, and runs to the lin
 | `Q\|<question>` | The question that the next words answer |
 | `A <row> <kind> <rows> [*]\|<answer>` | One row of the list of answers and how many rows it has. Kind: `y` takes the job on, starts or moves the mission; `w` any other; `g` a question asked already; `d` closed, and the text is `<answer>\|<reason>`. `*`: the mark begins here |
 | `B <row> <rows> <word>\|<text>` | One row of the brief behind its grey word: `where`, `who`, `time`, `pay`. For the last two the text may be the number alone (minutes, silver), and the panel words it. |
+| `V w <here> <of> <without> <away>\|` | The squad\'s vote under the open talk waits: `here` of `of` players are near. `<without>`: who may now start it without those who are not near: `-` nobody, the room owner\'s place, or `*` any of those near (the owner is one of the away). `<away>`: their places |
+| `V o <left> <whole> <decides> <voters>\|` | The vote runs, `left` of `whole` tenths of a second. `decides`: the place of who decides between two, and a tie between more |
+| `V x <answer>\|` | The vote is over and this answer of the list won it |
+| `V p <answer> <places>\|` | Who picked this answer, in the order of picking (`-`: nobody) |
+| `V a <pin>\|` | The squad waits for this player, who is not near: said in the goal\'s place, with the pin |
+| `V -\|` | There is no vote, and nobody waits for this player |
 
 A pin is `-` (none), `<x>,<y>,<z>` in whole centimetres of the map, or `@<place>`: it stands on the person
 with that place in the match and goes with him, as long as the game lists him on this player's minimap: his
@@ -43,6 +50,10 @@ The panel tells the server a pick in an open talk: `P <talk> <row>`, or row 0 fo
 pages to read. For 300 ms after new words or a new list no key picks, so that a key pressed twice does not
 answer what the player has not seen. After a pick no key picks until something new comes: the message loses
 none. The server decides what a pick does.
+
+A place in a `V` line is a player's place in the match, with a star after the reader's own; lists have commas
+between. Where the reader may vote without the others, the list of answers gets one row more on the panel,
+and the panel tells a pick of it as the row after the last answer.
 
 A number has at most six digits. A line of an unknown kind, or with a field out of its domain, is taken and
 shows nothing, so a newer server can send more than this movie knows.
@@ -62,13 +73,17 @@ shows nothing, so a newer server can send more than this movie knows.
 - **The mission's time** shows nowhere else, but the panel warns in a hint's place when five minutes are left
   and when one is.
 - **Its pin** stays on the minimap and on Tab's map; out of the minimap it stands at its edge.
+- **Pins beside the goal's** are the same pin in white, on both maps and in the world, there with their label
+  under the metres. The goal's lies over them, and a place that is the goal's has no second pin.
 - **The pin in the world** is drawn by the player icons movie (`MissionMarker`), which is drawn as often as the
   game itself: in the hud movie a pin would tremble while the player turns. The hud says where it stands:
-  `ExternalInterface.call("srp_mission_pin", ...)` with no value, x, y and z in metres, or a person's place.
-  `root.mission_pin(x, y, metres, aims)` of the player icons movie shows it at that pixel, always with its
-  metres and faded while the player aims; without values it goes. `root.mission_pin_unit` is the word for metres.
-  Exe patch 602 does what lies between: every frame it finds the place on the screen, 2 m over the point or the
-  person's feet, and tells the player icons movie a change.
+  `ExternalInterface.call("srp_mission_pin", slot, label, ...)` with nothing more, x, y and z in metres, or a
+  person's place; slot 0 is the goal's, without a label.
+  `root.mission_pin(slot, x, y, metres, aims)` of the player icons movie shows it at that pixel, always with its
+  metres and faded while the player aims; with the slot alone it goes. `root.mission_pin_label(slot, label)`
+  says what it is called, `root.mission_pin_unit` the word for metres. Exe patch 602 does what lies between:
+  every frame it finds each place on the screen, 2 m over the point or the person's feet, and tells the player
+  icons movie what has changed.
 - **Its clock** stands where the match clock does, runs down by itself and stays at 0:00.
 - **A hint** stands small under the goal, or alone in its place.
 - **A speaker's words** stand low in the middle, two lines at most by the mission checker's limits; a newer
@@ -89,6 +104,11 @@ shows nothing, so a newer server can send more than this movie knows.
 - **A prompt** stands where the game's own do (`HUD.refresh_context`), over them, with the key the player has
   bound to "use" ("Talk (E)"). While the key is held for a use that takes time, the game's progress bar runs
   in its place; let go, or with another prompt, it begins anew. The server decides when the use is done.
+- **The vote** stands in the talk. The words at its foot say who is waited for or who decides; a thin bar above
+  the answers runs down while the vote is open; who picked an answer is named beside it, the reader in white and
+  the others in the squad's green; the answer that won stays lit and the rest fade. The row that starts the vote
+  without the absent stands apart under a rule. Whoever is waited for reads "Your squad is waiting for you" in
+  the goal's place, with the pin.
 - **The keys** (exe patch 603): the movie tells the game when a talk opens and closes
   (`ExternalInterface.call("srp_mission_talk", 1 or 0)`). While one is open the wheel moves the mark
   (`root.mission_talk_turn(rows)`), the keys 1 to 6 pick (`mission_talk_pick(row)`) and the use key takes the
@@ -132,6 +152,6 @@ progress does not show, neither a score nor the match's clock. A new match (`HUD
 
 `tools/check mission-panel` runs `scripts/mission-panel/check.sh` in Ruffle: `lines.txt` holds the lines and
 what must show after each; every line the match server's telling writes for a whole mission
-(`missions/tell/tests/whole.txt`) must tell the panel something. What Ruffle cannot tell is how the game's
+(`crates/mission-run/src/tell/tests/whole.txt`) must tell the panel something. What Ruffle cannot tell is how the game's
 Scaleform sets the letters. `mission-pin` shows the pin in the player icons movie, `mission-pin-native` runs
 patch 602, `mission-keys-native` patch 603.
