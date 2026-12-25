@@ -12,6 +12,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use mission::story::{Deed, Happening};
+use mission::things::Find;
 use mission::{Drawn, Name, Played, Seconds, Speaker};
 
 use super::run::{End, Happened, Loss, Mark, NoStage, Note, Noted, Plan, Round, Run, State, World};
@@ -68,6 +69,8 @@ pub struct InPlay {
     tripped: Vec<Name>,
     /// The plans as the match was last told of them.
     plans: Vec<Plan>,
+    /// Who took what was taken at the last look, by the thing.
+    takers: BTreeMap<Name, usize>,
 }
 
 /// All that a mission remembers, as of one moment. Not what was just being said or shown, and no key that was held: whoever goes on from
@@ -89,6 +92,7 @@ impl InPlay {
             scenes: Scenes::default(),
             tripped: Vec::new(),
             plans: Vec::new(),
+            takers: BTreeMap::new(),
         };
         let mut due = play.due(round, scene);
         play.tell_plans(scene, &mut due);
@@ -98,7 +102,8 @@ impl InPlay {
     /// Takes the mission on to the moment of this scene. After its end nothing comes of it.
     pub fn round(&mut self, scene: &Scene) -> Due {
         let had_ended = self.run.state().end.is_some();
-        let Seen { mut happened, told: words, handled, fates } = self.watch.look(&scene.sight, &self.run, scene.world);
+        let Seen { mut happened, told: words, handled, fates, takers } = self.watch.look(&scene.sight, &self.run, scene.world);
+        self.takers = takers;
         happened.extend(self.scenes.ended().into_iter().map(|talk| Happened {
             at: scene.sight.at,
             what: Happening::Done(Played::Talk(talk)),
@@ -141,6 +146,11 @@ impl InPlay {
         self.tripped.push(trap);
     }
 
+    /// [`Run::finds`].
+    pub fn finds(&self) -> impl Iterator<Item = (&Name, &Find, bool)> {
+        self.run.finds()
+    }
+
     /// [`Run::stashes`].
     pub fn stashes(&self) -> impl Iterator<Item = (&Name, bool)> {
         self.run.stashes()
@@ -178,6 +188,7 @@ impl InPlay {
             // What the match has told and the story not yet taken is of the moment, not of the story.
             tripped: _,
             plans: _,
+            takers: _,
         } = self;
         Kept {
             story,
@@ -288,10 +299,10 @@ impl InPlay {
                 gesture: None,
             });
         }
-        // The talk's lines come first: what its speaker calls after it has to find the panel free of it. Then the found stash, before the
+        // The talk's lines come first: what its speaker calls after it has to find the panel free of it. Then what was found, before the
         // story's deeds: a hint of the same round takes its place.
-        if round.found_a_stash {
-            told.extend(self.teller.finds_a_stash(moment));
+        for thing in &round.found {
+            told.extend(self.teller.finds(thing, self.takers.get(thing).copied(), moment));
         }
         told.extend(self.teller.round(&round.deeds, moment));
         let checkpoint = round.checkpoint.map(|mark| mark.map(|story| self.kept_with(story)));

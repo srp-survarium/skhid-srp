@@ -1173,3 +1173,54 @@ fn a_stash_offers_itself_until_it_is_found_whatever_the_stage() {
     search(&mut play, 1, "box");
     assert_eq!(offered(&play), [second]);
 }
+
+/// A key and a document at the bridge, beside one stash.
+const FOUND_THINGS: &str = "thing box stash at=\"bridge\"
+thing latch key at=\"bridge\" title=\"A latch key\"
+thing letter document at=\"bridge\" title=\"A letter\" {
+    page \"Come at dawn.\"
+}";
+
+#[test]
+fn a_document_and_a_key_are_found_as_a_stash_is_and_no_stash_is_counted_for_them() {
+    let ring = "
+    on found=letter {
+        add rung 1
+    }
+    on when=\"found(latch) == 1 and stashes() == 0 and rung == 1\" {
+        win
+    }";
+    let head = facts(&["rung"]);
+    let mut play = Play::of(&Bell { head: &head, things: FOUND_THINGS, stages: &[("ring", ring)], ..Bell::default() });
+    search(&mut play, 1, "letter");
+    search(&mut play, 2, "letter");
+    assert_eq!(play.fact("rung"), 1, "taken a second time it is not found anew");
+    assert_eq!(play.run.state().end, None);
+    search(&mut play, 3, "latch");
+    assert_eq!(play.run.state().end, Some(End::Won));
+    assert_eq!(play.run.stashes().count(), 1, "neither is a stash");
+    let found: Vec<_> = play.run.finds().filter(|&(_, _, is_found)| is_found).map(|(thing, ..)| thing).collect();
+    assert_eq!(found, [&name("latch"), &name("letter")]);
+}
+
+#[test]
+fn a_use_that_needs_a_key_is_offered_as_lacking_it_and_does_not_happen_until_it_is_found() {
+    let ring = "
+    on use=bridge prompt=\"Open the hatch\" needs=latch {
+        win
+    }";
+    let mut play = Play::of(&Bell { things: FOUND_THINGS, stages: &[("ring", ring)], ..Bell::default() });
+    let spot = Spot::Point(name("bridge"));
+    let lacks = |play: &Play| {
+        let uses = play.run.uses(Duration::ZERO, &play.world);
+        let of_it = uses.iter().find(|one| one.spot == &spot).expect("offered");
+        of_it.lacks.cloned()
+    };
+    assert_eq!(lacks(&play), Some(name("latch")));
+    play.happens(Duration::from_secs(1), Happening::Use { spot: spot.clone(), hold: None });
+    assert_eq!(play.run.state().end, None);
+    search(&mut play, 2, "latch");
+    assert_eq!(lacks(&play), None);
+    play.happens(Duration::from_secs(3), Happening::Use { spot: spot.clone(), hold: None });
+    assert_eq!(play.run.state().end, Some(End::Won));
+}

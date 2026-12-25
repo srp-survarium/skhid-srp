@@ -14,18 +14,19 @@ use crate::condition::Written;
 use crate::definitions::Definitions;
 use crate::files::{Layer, Part};
 use crate::forms::{EventKind, OrderKind, StepKind, WaveTiming};
-use crate::read::{Given, Lines};
+use crate::read::{Given, Lines, Read};
 use crate::reader::Reader;
 use crate::{Fault, Unfit};
 
 pub(crate) fn objectives(definitions: &mut Definitions) -> BTreeMap<Name, Objective> {
     definitions.told("objectives", "objective", |reader, line| {
         let block = line.block();
-        let mut text = None;
+        let (mut text, mut text_at) = (None, Vec::new());
         for written in block.all("text") {
-            // A text for one drawn place alone: nothing draws a thing's place yet.
-            reader.not_yet_values(written, &["at"]);
-            text = Some(written.one("t"));
+            match written.at_most_one("at") {
+                Some(point) => text_at.push((point, written.one("t"))),
+                None => text = Some(written.one("t")),
+            }
         }
         // The two stand together: a task with one alone is refused before.
         let of = line.at_most_one::<i64>("count").zip(line.at_most_one::<String>("counts"));
@@ -39,6 +40,7 @@ pub(crate) fn objectives(definitions: &mut Definitions) -> BTreeMap<Name, Object
             goal: block.once("goal").one("t"),
             short: block.at_most_once("short").map(|short| short.one("t")),
             text,
+            text_at,
             is_optional: line.flag("optional"),
             is_ticked_at_win: line.has("at-win"),
             count,
@@ -122,17 +124,19 @@ fn rule(reader: &mut Reader, line: Given) -> Option<Rule> {
     Some(Rule {
         line: line.node.line,
         on: on?,
-        prompt: prompt(line.event()),
+        prompt: of_use(line.event(), "prompt"),
+        needs: of_use(line.event(), "needs"),
+        motion: of_use(line.event(), "motion"),
         only_if: only_if.map(|written| reader.condition(&written)),
         fires: fires(line),
         steps,
     })
 }
 
-/// Only a use has one.
-fn prompt(event: Given) -> Option<Text> {
+/// What only a use says.
+fn of_use<T: Read>(event: Given, slot: &str) -> Option<T> {
     match EventKind::of(event.word()) {
-        Some(EventKind::Use) => event.at_most_one("prompt"),
+        Some(EventKind::Use) => event.at_most_one(slot),
         _ => None,
     }
 }
@@ -159,7 +163,6 @@ pub(crate) fn event(reader: &mut Reader, line: Given) -> Option<Event> {
             Event::Happening(Happening::Enter(line.one("enter")))
         }
         EventKind::Use => {
-            reader.not_yet_values(line, &["motion", "needs"]);
             let spot = reader.one(line, "use");
             if let Spot::Crate(_) = spot {
                 let form = Unfit::NotYet("on use=<crate>".to_owned());

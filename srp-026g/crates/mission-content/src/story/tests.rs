@@ -131,6 +131,7 @@ fn an_objective_has_a_place_and_a_line() {
         goal: line(goal),
         short: None,
         text: None,
+        text_at: Vec::new(),
         is_optional: false,
         is_ticked_at_win: false,
         count: None,
@@ -155,12 +156,15 @@ fn an_objective_has_a_place_and_a_line() {
 }
 
 #[test]
-fn a_text_for_one_drawn_place_is_not_compiled_yet() {
+fn a_task_has_a_text_for_each_place_that_its_thing_can_lie_at() {
     let mut texts = texts();
     let file = texts.get_mut("first/objectives.kdl").unwrap();
     *file = file.replace("risen.\"", "risen.\" at=bridge");
-    let told = "first/objectives.kdl:8: 'text at=' cannot be compiled yet: nothing plays it";
-    assert_eq!(compiled(&texts, super::objectives), Err(vec![told.to_owned()]));
+    let objectives = compiled(&texts, super::objectives).unwrap();
+    let wait = &objectives[&name("wait")];
+    assert_eq!(wait.text, None);
+    let told = Text::read("Wait until it has risen.").unwrap();
+    assert_eq!(wait.text_at, [(name("bridge"), told)]);
 }
 
 #[test]

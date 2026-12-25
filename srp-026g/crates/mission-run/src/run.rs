@@ -57,6 +57,7 @@ use std::time::Duration;
 
 use mission::condition::Condition;
 use mission::story::{Order, Step, Tally};
+use mission::things::{Find, Found, Named};
 use mission::{Drawn, Name, Seconds, Spot};
 
 use conditions::{Asked, has_radio};
@@ -69,8 +70,8 @@ pub struct Run {
     state: State,
     /// Where the use key mends each target that can be mended: its point.
     mended_at: BTreeMap<Name, Spot>,
-    /// Every stash of the mission as something to use, in the order of their names.
-    stashes: Vec<Spot>,
+    /// Everything of the mission that is found, as something to use, in the order of their names.
+    finds: Vec<Spot>,
     /// The carried things that players may carry.
     players_things: Vec<PlayersThing>,
 }
@@ -94,6 +95,7 @@ impl Run {
             why_failed: BTreeMap::new(),
             lives: mission.targets.iter().map(|(name, target)| (name.clone(), target.lives)).collect(),
             found: BTreeSet::new(),
+            unlocked: BTreeSet::new(),
             end: None,
             cut_radios: BTreeSet::new(),
             encounters: BTreeMap::new(),
@@ -121,9 +123,9 @@ impl Run {
     fn resumed(mission: Arc<Drawn>, state: State) -> Run {
         let mendable = mission.targets.iter().filter(|(_, target)| target.mend.is_some());
         let mended_at = mendable.map(|(name, target)| (name.clone(), Spot::Point(target.at.clone()))).collect();
-        let stashes = mission.stashes.keys().cloned().map(Spot::Thing).collect();
+        let finds = mission.finds.keys().cloned().map(Spot::Thing).collect();
         let players_things = PlayersThing::all(&mission);
-        Run { mission, state, mended_at, stashes, players_things }
+        Run { mission, state, mended_at, finds, players_things }
     }
 
     /// Takes the story on to this time, with what has happened since the last round. After the end nothing comes of it.
@@ -185,9 +187,31 @@ impl Run {
         self.mission.corpses_in(&self.state.stage)
     }
 
+    /// Everything of the mission that is found, in the order of their names, and whether the squad has found it. Until then
+    /// it lies at its place ([`Find::place`]).
+    pub fn finds(&self) -> impl Iterator<Item = (&Name, &Find, bool)> {
+        self.mission.finds.iter().map(|(name, find)| (name, find, self.state.found.contains(name)))
+    }
+
+    /// The keys that the squad has and that some use of the mission which has not happened yet needs, in the order of their
+    /// names.
+    pub fn keys_still_needed(&self) -> impl Iterator<Item = &Named> {
+        let locked = self.mission.every_rule().filter(|&(within, rule)| {
+            !self.state.unlocked.contains(&(within.clone(), rule.line))
+        });
+        let needed: BTreeSet<&Name> = locked.filter_map(|(_, rule)| rule.needs.as_ref()).collect();
+        needed.into_iter().filter(|key| self.state.found.contains(*key)).filter_map(|key| {
+            match &self.mission.finds.get(key)?.what {
+                Found::Key(named) => Some(named),
+                Found::Stash | Found::Document { .. } => None,
+            }
+        })
+    }
+
     /// Each stash of the mission, in the order of their names, and whether the squad has found it.
     pub fn stashes(&self) -> impl Iterator<Item = (&Name, bool)> {
-        self.mission.stashes.keys().map(|stash| (stash, self.state.found.contains(stash)))
+        let stashes = self.finds().filter(|(_, find, _)| find.is_stash());
+        stashes.map(|(name, _, is_found)| (name, is_found))
     }
 
     /// Takes the story back to a checkpoint ([`State::as_kept`]): one restart more is used. [`Run::resume`] goes on from

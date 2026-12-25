@@ -121,6 +121,8 @@ struct Hold {
 pub struct Seen {
     pub happened: Vec<Happened>,
     pub told: Vec<ToldAFriend>,
+    /// The player who has just taken a thing with the use key, by the thing; of two at once the one at the earlier place.
+    pub takers: BTreeMap<Name, usize>,
     /// What players have done with a carried thing. The story hears of it as the world shows it changing hands.
     pub handled: Vec<Handled>,
     /// What has become of players, each with his place in the match; the story hears the same without the places.
@@ -208,7 +210,12 @@ impl Watch {
             }
             for (at, one) in used {
                 let what = match one.does {
-                    Does::Fires(_) => Happening::Use { spot: one.spot.clone(), hold: one.hold },
+                    Does::Fires(_) => {
+                        if let Spot::Thing(thing) = &one.spot {
+                            seen.takers.entry(thing.clone()).or_insert(*place);
+                        }
+                        Happening::Use { spot: one.spot.clone(), hold: one.hold }
+                    }
                     Does::Mends(target) => Happening::Mended(target.clone()),
                     Does::TakesUp(_) => {
                         seen.handled.push(Handled { by: *place, handling: Handling::TakeUp });
@@ -333,7 +340,10 @@ impl Before {
             };
             let held = press.up.unwrap_or(now).saturating_sub(press.down);
             used.extend(done(uses, spot, press.down, counted, held));
-            hold = press.up.is_none().then(|| Hold {
+            // A use that lacks something is read and not held: once it is there, the key is pressed anew.
+            let is_locked = !uses.iter().any(|one| one.spot == spot && one.lacks.is_none())
+                && uses.iter().any(|one| one.spot == spot);
+            hold = (press.up.is_none() && !is_locked).then(|| Hold {
                 spot: spot.clone(),
                 counted: held,
             });
@@ -430,7 +440,7 @@ fn done<'u>(
     counted: Option<Duration>,
     held: Duration,
 ) -> Vec<(Duration, Use<'u>)> {
-    let here = uses.iter().filter(|one| one.spot == spot);
+    let here = uses.iter().filter(|one| one.spot == spot && one.lacks.is_none());
     let done = here.filter_map(|&one| {
         let takes = one.hold.map_or(Duration::ZERO, Seconds::duration);
         let is_new = counted.is_none_or(|counted| takes > counted);

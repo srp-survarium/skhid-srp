@@ -4485,10 +4485,19 @@ st_srp_hud_language	hr
 st_srp_hud_mate_down	ne može ustati!
 st_srp_hud_mates_down	%1$s i %2$s ne mogu ustati!
 st_srp_hud_metres	m
+st_srp_hud_mission_found	Pronađeno: %1$s
+st_srp_hud_mission_search_papers	Pregledaj papire
 st_srp_hud_mute_hide	Sakrij razgovor
 st_srp_hud_mute_mask	Prikaži razgovor kao <muted>
 st_srp_hud_mute_not_sent	Nije poslano
 st_srp_hud_muted	Razgovor je utišan
+st_srp_hud_note	Bilješka
+st_srp_hud_note_close	zatvori
+st_srp_hud_note_found	Pronađena bilješka
+st_srp_hud_note_have	Imate
+st_srp_hud_note_hold_tab	Drži Tab za čitanje
+st_srp_hud_note_page	Stranica
+st_srp_hud_note_task	Zadatak
 st_srp_hud_perf_cpu	CPU: renderiranje %1$s%, igra %2$s%
 st_srp_hud_perf_frame	%1$s FPS, %2$s ms, najgora sličica %3$s ms
 st_srp_hud_perf_gpu	Čekanje: GPU %1$s%, Present %2$s%

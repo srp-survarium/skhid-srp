@@ -7,6 +7,8 @@
 ;   list <name> <ally | enemy>, ... the players of the Tab list
 ;   tab held | let go            the Tab list
 ;   turn <rows>, pick <n>        the wheel and a number key in a talk
+;   note-turn <rows>, note-pick <n>   the same while Tab shows notes
+;   hit, fired                   the player is hit, or fires
 ;   use held | let go, take      the use key; both at once
 ;   game <text>                  the game's own prompt at the crosshair
 ;   chat open | closed           the player types in the chat

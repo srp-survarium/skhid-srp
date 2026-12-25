@@ -22,6 +22,23 @@ pub(super) enum Line<'a> {
     NoGoal,
     /// One task's row on Tab's page.
     Task(&'a Listed),
+    /// A note that the squad has found: its number among the mission's finds, whether its task is done, its name and what
+    /// is written in it. Told again as that changes.
+    Note {
+        number: usize,
+        is_done: bool,
+        name: String,
+        words: String,
+    },
+    /// A checkpoint that was gone back to has taken this note from the squad again.
+    NoNote(usize),
+    /// A note has just been found, by the player of this panel or by a mate.
+    NoteFound {
+        number: usize,
+        own: bool,
+    },
+    /// The names of the keys that the squad has and something still needs.
+    Keys(Vec<String>),
     /// What stands beside the player's crosshair: what the use key does now, and for how many seconds it has to be held.
     Prompt {
         word: Prompt,
@@ -72,12 +89,16 @@ pub(super) enum Prompt {
     Talk,
     /// So has it for what a friend is told.
     Tell(FriendWord),
-    /// And for mending a thing.
+    /// And for mending a thing,
     Repair,
-    /// For taking a carried thing up,
+    /// for untying a man,
+    Untie,
+    /// for taking what lies there, or a carried thing up,
     Take,
-    /// and for putting it down.
+    /// for putting that down,
     PutDown,
+    /// and for a use that does not happen until the squad has found what is named here.
+    Needs(String),
     /// The mission's words.
     Own(String),
 }
@@ -148,6 +169,12 @@ impl fmt::Display for Line<'_> {
                 let (done, of) = facts.counted.map_or((0, 0), |(done, of)| (done, of.get()));
                 write!(f, "K {number} {state} {flags} {done} {of}|{}|{asks}", facts.title)
             }
+            Line::Note { number, is_done, name, words } => {
+                write!(f, "D {number} {}|{name}|{words}", u8::from(*is_done))
+            }
+            Line::NoNote(number) => write!(f, "D {number} -|"),
+            Line::NoteFound { number, own } => write!(f, "R {number} {}|", if *own { "own" } else { "mate" }),
+            Line::Keys(names) => write!(f, "Y |{}", names.join("|")),
             Line::Prompt { word, hold } => {
                 let hold = hold.map_or("-".to_owned(), |seconds| seconds.to_string());
                 match word {
@@ -156,8 +183,10 @@ impl fmt::Display for Line<'_> {
                     Prompt::Tell(FriendWord::Follow) => write!(f, "U follow {hold}|"),
                     Prompt::Tell(FriendWord::Lead) => write!(f, "U lead {hold}|"),
                     Prompt::Repair => write!(f, "U repair {hold}|"),
+                    Prompt::Untie => write!(f, "U untie {hold}|"),
                     Prompt::Take => write!(f, "U take {hold}|"),
                     Prompt::PutDown => write!(f, "U put {hold}|"),
+                    Prompt::Needs(thing) => write!(f, "U needs {hold}|{thing}"),
                     Prompt::Own(text) => write!(f, "U own {hold}|{text}"),
                 }
             }
