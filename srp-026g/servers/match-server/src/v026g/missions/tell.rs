@@ -31,6 +31,7 @@ use mission::story::Deed;
 use mission::words::Bark;
 use mission::{Language, Name, Speaker, Spot, Text, Whereabouts};
 
+use super::carried::Things;
 use super::run::{Run, World};
 use super::watch::Offer;
 use super::word::Friend;
@@ -67,6 +68,7 @@ pub struct Moment<'a> {
     pub offered: &'a BTreeMap<usize, Offer<'a>>,
     /// Those who go with the players.
     pub friends: &'a BTreeMap<Name, Friend>,
+    pub things: &'a Things,
 }
 
 /// A line for the panel of the player at this place in the match.
@@ -202,7 +204,8 @@ impl Teller {
                 | Deed::Bring { .. }
                 | Deed::Wave { .. }
                 | Deed::Order { .. }
-                | Deed::Release(_) => {}
+                | Deed::Release(_)
+                | Deed::EndFight => {}
             }
         }
         told.extend(self.tells_the_end(moment));
@@ -354,8 +357,12 @@ fn pin(marker: Option<&Whereabouts>, moment: Moment) -> Pin {
             let place = moment.around.place_of(name);
             place.map_or(Pin::Nowhere, Pin::On)
         }
-        // No compiled mission has a thing yet.
-        Some(Whereabouts::At(Spot::Thing(_)) | Whereabouts::NearestHuman) | None => Pin::Nowhere,
+        Some(Whereabouts::At(Spot::Thing(name))) => {
+            let thing = moment.things.get(name).copied().unwrap_or_default();
+            let lies = thing.lies().map(Pin::At);
+            lies.or_else(|| thing.carrier().map(Pin::On)).unwrap_or(Pin::Nowhere)
+        }
+        Some(Whereabouts::NearestHuman) | None => Pin::Nowhere,
     }
 }
 
@@ -371,8 +378,13 @@ fn prompt_line(to: usize, language: Option<Language>, moment: Moment) -> String 
         };
         let word = match (offered.prompt, offered.spot) {
             (Some(text), _) => Prompt::Own(filled_in(text, language, moment)),
+            (None, _) if offered.mends.is_some() => Prompt::Repair,
             (None, Spot::Character(_)) => Prompt::Talk,
-            (None, Spot::Point(_) | Spot::Crate(_) | Spot::Thing(_)) => return None,
+            (None, Spot::Thing(name)) => {
+                let title = moment.run.mission().carried.get(name)?.title.as_ref()?;
+                Prompt::Own(filled_in(title, language, moment))
+            }
+            (None, Spot::Point(_) | Spot::Crate(_)) => return None,
         };
         let hold = offered.hold.map(|hold| whole_seconds(hold.duration()));
         Some(Line::Prompt { word, hold })

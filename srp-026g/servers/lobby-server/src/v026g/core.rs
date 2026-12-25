@@ -254,6 +254,8 @@ pub(super) struct Core<'a> {
     pub replays: Option<&'a Replays>,
     /// The rooms (`rooms`).
     pub rooms: session::v026g::rooms::Rooms,
+    /// The invitations into rooms that are out (`rooms::invite`).
+    pub invitations: super::rooms::invite::Invitations,
     /// The room matches being made, by the queue's match id (`rooms`,
     /// `play::launch`).
     pub room_launching: HashMap<u32, super::rooms::RoomLaunch>,
@@ -323,6 +325,7 @@ impl<'a> Core<'a> {
             pvb_launching: HashMap::new(),
             replays: None,
             rooms: Default::default(),
+            invitations: Default::default(),
             room_launching: HashMap::new(),
             room_notes: HashMap::new(),
             room_join_at: HashMap::new(),

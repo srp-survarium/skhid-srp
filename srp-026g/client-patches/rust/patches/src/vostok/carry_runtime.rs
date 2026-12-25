@@ -311,6 +311,13 @@ impl Scene {
         // SAFETY: as play_particle; the slot ours, read by the call.
         unsafe { raw::engine_remove_particle_system(Some(self.renderer), Some(self.reference), &mut slot) }
     }
+    /// Removes the scene's `instance`, as [`stop_particle`](Self::stop_particle) does: what has been played is gone at
+    /// once, its puffs too.
+    pub(super) unsafe fn remove_instance(&self, instance: raw::ParticleSystemInstance) {
+        let mut slot = Some(instance);
+        // SAFETY: as play_particle; the slot ours, read by the call.
+        unsafe { raw::engine_remove_particle_instance(Some(self.renderer), Some(self.reference), &mut slot) }
+    }
     /// Moves the scene's instance of `particle` to `matrix`, as the
     /// effects' presenters move theirs each frame (0x2AC353: the particle
     /// system's slot, the matrix twice).
