@@ -15,6 +15,9 @@ const BAKING: &str = "objective bake order=1 {
 }";
 
 const RING: &str = "
+    on entered {
+        objective show bake
+    }
     on enter=bank {
         objective done bake
     }
