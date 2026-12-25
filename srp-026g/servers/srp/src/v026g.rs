@@ -35,7 +35,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
-use lobby_server::v026g::missions::Rosters;
+use lobby_server::v026g::missions::Offered;
 use lobby_server::v026g::{self as lobby, Inbox, Lobby, MatchFinished, MatchHost};
 use login_server::sealed::ServerKey;
 use login_server::offline_sync::Profile;
@@ -766,13 +766,13 @@ impl Stack {
         // A mission with a fault is not offered, and never keeps srp from starting: what the lobby asks of one is asked
         // with all else that decides it.
         let rushers = options.lobby.pvb.rusher_kits;
-        let mut rosters = BTreeMap::new();
+        let mut offered = BTreeMap::new();
         let folder = matches::missions::Folder::from_env(|map, mission| {
             have_map_files(map, mission, &options.lobby.pvb.map_files)?;
-            rosters.insert(map, Rosters::of(mission, rushers).map_err(|why| why.to_string())?);
+            offered.insert(map, Offered::of(mission, rushers).map_err(|why| why.to_string())?);
             Ok(())
         });
-        options.lobby.rooms.missions = rosters;
+        options.lobby.rooms.missions = offered;
         let missions_left_out: Arc<[String]> = folder.faults.iter().map(ToString::to_string).collect();
         // The match server first: the registry tells the port it got.
         let match_socket = UdpSocket::bind(&options.match_bind)?;

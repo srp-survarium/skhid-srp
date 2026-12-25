@@ -15,7 +15,7 @@ use ::mission::words::How;
 use ::mission::{Arrival, DeadEnd, Humans, Mission, Name, Seconds, Span, Spot, Text, Who};
 use mapdata::motion::keys;
 use mission_rule::{Comes, Command, Life, Place, Side, SoundRow, TrapRow, Value, Verdict};
-use session::v026g::match_kind::MatchKind;
+use session::v026g::match_kind::{MatchKind, MissionLevel};
 use srp_validate::panel::Line;
 use survarium::v026g::maps::{self, MapId};
 use survarium::v026g::match_msgs::{PlayerInput, ServerMessage, WireTime, id};
@@ -26,10 +26,10 @@ use survarium::v026g::match_msgs::static_info::{self, KIT_NOT_LOADED, OptionsBey
 use survarium::v026g::skills::RESPAWN_TIME;
 
 use super::client::Client;
-use super::driven::{walking_map_of, walled_map_of};
+use super::driven::{walking_map_file_of, walking_map_of, walled_map_of};
 use super::{Bench, MAP_BATTERIES, MAP_TDM, seat_bots, session_of, setup, setup_vs_bots};
 use crate::v026g::backfill::{self, Dropped};
-use crate::v026g::bots::maps::Maps;
+use crate::v026g::bots::maps::{MapState, Maps};
 use crate::v026g::drive::key;
 use crate::v026g::game::Handover;
 use crate::v026g::missions::meadow::Bell;
@@ -77,7 +77,7 @@ fn with_rules(mut mission: Mission, rules: Vec<Rule>) -> Mission {
     mission.head.stages.retain(|stage| *stage == first);
     mission.stages.retain(|stage, _| *stage == first);
     let stage = mission.stages.get_mut(&first).expect("the stage it begins in");
-    *stage = Stage { goal: None, rules };
+    *stage = Stage { chapter: None, goal: None, corpses: None, rules };
     mission
 }
 
@@ -111,7 +111,7 @@ fn the_mission() -> Mission {
 fn roster(mission: &Mission, humans: usize) -> MatchSetup {
     let men = mission.cast.men();
     let mut setup = setup(humans + men.len(), missions_map());
-    setup.kind = MatchKind::Mission;
+    setup.kind = MatchKind::Mission { level: MissionLevel::default() };
     let (players, bodies) = setup.players.split_at_mut(humans);
     for player in players {
         player.profile.team = 0;
@@ -239,11 +239,25 @@ fn nothing_of_a_mission_begins_before_its_map_is_read() {
     bench.assert_no_faults();
 }
 
-/// A map that is never read: the match is not made, and nothing of it counts.
+/// However long the map takes to read, the mission waits for it, and then begins whole.
 #[test]
-fn a_mission_whose_map_is_never_read_is_not_made() {
+fn a_mission_waits_for_its_map_however_long_the_read_takes() {
     let mut bench = come_while_the_map_is_read(1);
-    assert_eq!(result_within(&mut bench, 65_000), (MatchEnd::NotMade, None));
+    bench.run(90_000);
+    assert!(bench.results.try_recv().is_err(), "the match is over");
+    assert_eq!(bench.clients[0].entered(), [] as [u8; 0]);
+    hand_the_map(&mut bench, Handover::Now);
+    assert!(bench.until(3_000, |bench| plays(bench) && bench.clients[0].entered().len() == 1 + STANDING));
+    bench.assert_no_faults();
+}
+
+/// Those who wait for the map may all go: the match is over then.
+#[test]
+fn a_mission_is_over_when_everybody_leaves_while_its_map_is_read() {
+    let mut bench = come_while_the_map_is_read(2);
+    bench.clients[0].leave();
+    bench.clients[1].leave();
+    assert_eq!(result_within(&mut bench, 30_000), (MatchEnd::Deserted, None));
 }
 
 /// A game that uploads nothing while it is held is not taken for one that stands still: it does not play yet.
@@ -1287,7 +1301,7 @@ fn a_waves_men_come_in_one_after_the_other_at_one_entry() {
     let mut mission = with_rules(without_traps(), vec![comes]);
     mission.cast.groups.get_mut(&name("villagers")).expect("villagers").people.truncate(1);
     let entry = mission.map.points[&name("bridge")].position;
-    let setup = roster(&mission.for_players(1).expect("its level"), 1);
+    let setup = roster(&mission.clone().for_match(&mission.head.difficulties[0], 1).expect("its level"), 1);
     let mut bench = patrol_bench_of(mission, setup, open_floor());
     assert!(bench.until(3_000, plays));
     show(&mut bench, 0, None);
@@ -1645,14 +1659,22 @@ fn a_mission_without_a_man_whom_it_needs_is_over_and_nobody_has_won_it() {
     assert_eq!(result_within(&mut bench, 5_000), (MatchEnd::Deserted, None));
 }
 
-/// A mission whose map the server cannot read, for want of a folder or of its file in it, is not made: nobody waits for what
-/// never comes, and nobody is in it.
+/// A mission whose map the server cannot read, for want of a folder or of its file in it, or because the read dies, is not made:
+/// nobody waits for what never comes, and nobody is in it.
 #[test]
 fn a_mission_whose_map_the_server_cannot_read_is_not_made() {
-    for maps in [Maps::new(None), walking_map_of(MAP_TDM)] {
+    let (dies, project) = walking_map_file_of(missions_map(), Vec::new());
+    dies.panic_in_the_next_load("reading the map file");
+    for maps in [Maps::new(None), walking_map_of(MAP_TDM), dies] {
         let mission = the_mission();
         let setup = roster(&mission, 1);
-        let mut bench = bench_of(mission, setup, Settings { maps: Some(maps), ..Settings::default() });
+        let mut bench = bench_of(mission, setup, Settings { maps: Some(maps.clone()), ..Settings::default() });
+        // A read that dies does so on a thread of its own, in real time.
+        let started = Instant::now();
+        while matches!(maps.get(project), MapState::Loading) {
+            assert!(started.elapsed().as_secs() < 20, "the read goes on");
+            std::thread::sleep(Duration::from_millis(2));
+        }
         come(&mut bench);
         assert_eq!(result_within(&mut bench, 10_000), (MatchEnd::NotMade, None));
         assert_eq!(bench.clients[0].entered(), [] as [u8; 0]);
