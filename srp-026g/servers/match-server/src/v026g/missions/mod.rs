@@ -65,7 +65,7 @@ pub(crate) use bots::BotNumbers;
 pub use ::mission::Mission;
 pub use folder::{Folder, Missions, Refused};
 pub use guard::{Footing, Guards, OnGuard};
-pub use lending::{Fallen, Lending};
+pub use lending::{Fallen, Lending, is_unwatched};
 pub use men_in_places::MenInPlaces;
 pub use posts::{PostTable, Posts, Stand};
 pub use relief::{Look as ReliefLook, Reliefs};

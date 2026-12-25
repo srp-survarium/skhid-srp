@@ -33,6 +33,8 @@ pub enum Presence {
     Dead,
     /// He could not come into the match and never will. Nobody killed him.
     NeverCame,
+    /// The story has sent him out of it for good. Nobody killed him.
+    Dismissed,
 }
 
 /// What a world that the match trusts shows of the mission's people. The times are the match's, in milliseconds, but for
@@ -74,6 +76,8 @@ struct Member {
     trapped: BTreeSet<Name>,
     /// The point to which the story sends him, wherever he comes in. None: it names none.
     goes_to: Option<Name>,
+    /// The story is done with him. A body that he has goes out of the match when no player sees it.
+    is_dismissed: bool,
 }
 
 /// The waits are by the story's time; the times at which he was told to come in and came in are the match's, in milliseconds.
@@ -95,6 +99,8 @@ enum State {
     In { at: Name, since: u32 },
     Dead,
     NeverCame,
+    /// The story has sent him out, and he has no body.
+    Gone,
 }
 
 /// How the men of a wave come in.
@@ -129,6 +135,7 @@ impl Bodies {
             is_needed: man.character.is_some_and(|own| own.needed.is_some()),
             trapped: trapped(mission, &mission.cast.groups[man.group].side),
             goes_to: None,
+            is_dismissed: false,
             state: match begins {
                 Begins::At(point) => State::First { at: point.clone() },
                 Begins::Behind { man, stop, gap } => State::Behind {
@@ -218,6 +225,28 @@ impl Bodies {
         over.collect()
     }
 
+    /// He goes out of the story and comes no more. Who has no body yet waits for none; who has one keeps it until he can
+    /// go unseen ([`Bodies::leaving`]).
+    pub fn dismiss(&mut self, man: usize) {
+        let member = &mut self.0[man];
+        member.is_dismissed = true;
+        if !member.has_body() && member.state != State::Dead {
+            member.state = State::Gone;
+        }
+    }
+
+    /// Who is out of the story and still in the match.
+    pub fn leaving(&self) -> impl Iterator<Item = usize> {
+        let members = self.0.iter().enumerate();
+        let is_leaving = |member: &Member| member.is_dismissed && matches!(member.state, State::In { .. });
+        members.filter_map(move |(man, member)| is_leaving(member).then_some(man))
+    }
+
+    /// The match has taken his body from him, who was [`Bodies::leaving`].
+    pub fn has_left(&mut self, man: usize) {
+        self.0[man].state = State::Gone;
+    }
+
     /// Where he came into the match, or its games were told to let him in. None: he has no body.
     pub fn entry_of(&self, man: usize) -> Option<&Name> {
         match &self.0[man].state {
@@ -228,7 +257,8 @@ impl Bodies {
             | State::Sent { .. }
             | State::Looks { .. }
             | State::Dead
-            | State::NeverCame => None,
+            | State::NeverCame
+            | State::Gone => None,
         }
     }
 
@@ -337,7 +367,7 @@ impl Bodies {
             State::Told { at, .. } | State::In { at, .. } => {
                 away(field, man, at).is_some_and(|gone| gone >= gap)
             }
-            State::Dead | State::NeverCame => true,
+            State::Dead | State::NeverCame | State::Gone => true,
         }
     }
 
@@ -357,6 +387,8 @@ impl Member {
     fn presence(&self) -> Presence {
         match self.state {
             State::Dead => Presence::Dead,
+            State::Gone => Presence::Dismissed,
+            _ if self.is_dismissed => Presence::Dismissed,
             State::NeverCame => Presence::NeverCame,
             State::In { .. } => Presence::Alive,
             _ if self.is_from_the_start => Presence::Alive,
@@ -385,7 +417,7 @@ impl Member {
             }
             State::Told { at, time } if is_settled(*time) => {
                 log::warn!("The mission's man {man} was to enter at {time} ms and did not: he comes again");
-                self.state = State::looks(vec![at.clone()], news.story);
+                self.state = if self.is_dismissed { State::Gone } else { State::looks(vec![at.clone()], news.story) };
             }
             State::Looks {
                 at,
@@ -818,6 +850,35 @@ mod tests {
         assert_eq!(play.round(), NOBODY, "the log is seen, and no other entry is his yet");
         play.seen = Vec::new();
         assert_eq!(play.round(), [at(0, "log")]);
+    }
+
+    #[test]
+    fn a_man_who_is_sent_out_before_he_came_waits_for_nothing() {
+        let mut play = Play::with_entries(&["log"]);
+        play.bodies.bring(0, vec![name("log")], None, StoryTime(play.now));
+        play.bodies.dismiss(0);
+        assert_eq!(play.bodies.presence(0), Presence::Dismissed);
+        assert_eq!(play.round(), NOBODY);
+        assert!(!play.bodies.bring(0, vec![name("log")], None, StoryTime(play.now)), "the story is done with him");
+    }
+
+    #[test]
+    fn a_man_who_is_sent_out_keeps_his_body_until_it_has_left_and_comes_no_more() {
+        let mut play = Play::with_entries(&["log"]);
+        play.bodies.bring(0, vec![name("log")], None, StoryTime(play.now));
+        assert_eq!(play.round(), [at(0, "log")]);
+        play.show(0, 0.0, "log");
+        play.hear(5_000);
+        assert_eq!(play.bodies.presence(0), Presence::Alive);
+
+        play.bodies.dismiss(0);
+        assert_eq!(play.bodies.presence(0), Presence::Dismissed);
+        assert!(play.bodies.has_body(0));
+        assert_eq!(play.bodies.leaving().collect::<Vec<_>>(), [0]);
+        play.bodies.has_left(0);
+        assert!(!play.bodies.has_body(0));
+        assert_eq!(play.bodies.leaving().count(), 0);
+        assert_eq!(play.bodies.presence(0), Presence::Dismissed);
     }
 
     #[test]

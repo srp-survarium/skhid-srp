@@ -194,6 +194,9 @@ pub enum Deed {
         order: Order,
     },
     Release(Who),
+    /// The group goes out of the story: its people are none of its any more, and give their bodies back once nobody sees
+    /// them go.
+    Dismiss(Name),
     /// New people of a template group come in.
     Wave {
         /// From 0 up: [`crate::Mission::number_waves`]. The men of the cast say whose they are by it.
@@ -409,6 +412,7 @@ impl Asks for Deed {
                 order.asks(each);
             }
             Deed::Release(who) => who.asks(each),
+            Deed::Dismiss(group) => each(NameKind::Group, group),
             Deed::EndFight => {}
             Deed::Wave {
                 wave: _,

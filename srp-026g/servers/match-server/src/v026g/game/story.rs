@@ -8,7 +8,7 @@ use std::time::Instant;
 
 use ::mission::map::Position;
 use ::mission::story::Deed;
-use ::mission::{Drawn, Mission, Name};
+use ::mission::{Company, Drawn, Mission, Name, Who};
 use mission_rule::Verdict;
 use srp_validate::panel::Line;
 
@@ -248,6 +248,11 @@ impl Game {
             Deed::Hint(_) | Deed::Say { .. } | Deed::Talk(_) => {}
             Deed::Order { who, order } => self.order(&mission.cast.of(who), Some(order)),
             Deed::Release(who) => self.order(&mission.cast.of(who), None),
+            Deed::Dismiss(group) => {
+                if let Some(people) = self.own.people_mut() {
+                    people.dismiss(&mission.cast.of(&Who::Company(Company::Group(group.clone()))));
+                }
+            }
             // No mission that ends the fight is offered yet ([`crate::v026g::missions::unmet`]).
             Deed::EndFight => log::error!("Match {:#x}: the story ends the fight, which no match does yet", self.id),
             Deed::Bring { who, at: arrival } => {

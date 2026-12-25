@@ -1360,6 +1360,37 @@ fn a_man_for_whom_no_body_is_left_comes_in_the_place_of_one_who_is_dead() {
     bench.assert_no_faults();
 }
 
+/// The story sends a wave's men out while the player stands beside one of them: they are none of the mission's people any
+/// more, and his body stays until the player has him out of sight. It never comes back.
+#[test]
+fn a_man_whom_the_story_sends_out_leaves_only_once_no_player_sees_him() {
+    let comes = Rule { on: Event::Entered, ..at_the_bridge(vec![the_wave(&[name("bridge")])]) };
+    let out = at_the_bridge(vec![Step::Deed(Deed::Dismiss(name("raiders")))]);
+    let mission = with_rules(without_traps(), vec![comes, out]);
+    let of_match = mission.clone().for_match(&name("normal"), 1).expect("the level");
+    let mut men = of_match.cast.men().into_iter().zip(1_u8..);
+    let place = men.find(|(man, _)| man.wave.is_some()).expect("a man of the wave").1;
+    let hidden = [-21.0, 0.0, -20.0];
+    let mut bench = patrol_bench_of(mission, roster(&of_match, 1), walled_map_of(missions_map()));
+    let comings = |bench: &Bench| -> Vec<bool> {
+        let events = bench.game().events().iter();
+        events.filter(|(_, who, _)| *who == usize::from(place)).map(|&(_, _, entered)| entered).collect()
+    };
+    assert!(bench.until(3_000, plays));
+    show(&mut bench, 0, Some(hidden));
+    assert!(bench.until(30_000, |bench| comings(bench) == [true]), "{:?}", bench.game().events());
+
+    show(&mut bench, place.into(), Some(bridge()));
+    show(&mut bench, 0, Some(bridge()));
+    bench.run(10_000);
+    assert_eq!(comings(&bench), [true], "the player stands beside him");
+    show(&mut bench, 0, Some(hidden));
+    assert!(bench.until(10_000, |bench| comings(bench) == [true, false]), "{:?}", comings(&bench));
+    bench.run(10_000);
+    assert_eq!(comings(&bench), [true, false]);
+    bench.assert_no_faults();
+}
+
 /// The match of one player and [`the_mission`] with these rules, in which he stands at the bridge.
 fn bench_at_the_bridge(rules: Vec<Rule>) -> Bench {
     bench_of_one_at_the_bridge(with_rules(the_mission(), rules))

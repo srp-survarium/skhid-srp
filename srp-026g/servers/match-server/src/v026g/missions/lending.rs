@@ -64,20 +64,19 @@ impl Lending {
     }
 
     /// The places whose dead men go now, so that everybody who waits for a body gets one. `waiting`: these men, the first of them
-    /// first. `field`: the match as the world of the time `now` shows it. `look_on`: where the dead players fell, whose screens still show
+    /// first. `going`: the places that are being left anyway. `field`: the match as the world of the time `now` shows it. `look_on`: where the dead players fell, whose screens still show
     /// what is there.
-    pub fn takes_away(&self, waiting: &[usize], men: &MenInPlaces, fallen: &Fallen, field: &Field, look_on: &[Position], now: StoryTime) -> Vec<usize> {
+    pub fn takes_away(&self, waiting: &[usize], going: &[usize], men: &MenInPlaces, fallen: &Fallen, field: &Field, look_on: &[Position], now: StoryTime) -> Vec<usize> {
         let can_go = |&(since, place, at): &(StoryTime, usize, Position)| {
             let lies_at = (fallen.fell_at)(place).unwrap_or(at);
             since.saturating_add(LIES_FOR) <= now
                 && !self.vacant.contains_key(&place)
                 && !(fallen.is_missed)(place)
-                && field.is_out_of_sight(lies_at, OUT_OF_THE_WAY)
-                && look_on.iter().all(|&dead| dead.distance(lies_at) >= OUT_OF_THE_WAY && !(field.sees)(dead, lies_at))
+                && is_unwatched(lies_at, field, look_on)
         };
         let mut dead: Vec<(StoryTime, usize)> = self.dead(men).filter(can_go).map(|(since, place, _)| (since, place)).collect();
         dead.sort_unstable();
-        let mut free: Vec<usize> = self.vacant.keys().copied().collect();
+        let mut free: Vec<usize> = self.vacant.keys().chain(going).copied().collect();
         let mut goes = Vec::new();
         for &man in waiting {
             let can_have = |place: usize| men.can_have(man, place);
@@ -117,6 +116,13 @@ impl Lending {
     pub fn is_taken(&mut self, place: usize) {
         self.vacant.remove(&place);
     }
+}
+
+/// Whether what is at this place of the map can go without being seen to: no player is near or has it in sight, and no
+/// dead one of them either, whose screen still shows where he fell.
+pub fn is_unwatched(at: Position, field: &Field, look_on: &[Position]) -> bool {
+    field.is_out_of_sight(at, OUT_OF_THE_WAY)
+        && look_on.iter().all(|&dead| dead.distance(at) >= OUT_OF_THE_WAY && !(field.sees)(dead, at))
 }
 
 #[cfg(test)]
@@ -185,7 +191,7 @@ mod tests {
                 men: Vec::new(),
             };
             let fallen = Fallen { is_missed, fell_at: &|place| self.ran_to.filter(|&(who, _)| who == place).map(|(_, at)| at) };
-            self.lending.takes_away(&WAITING[..waiting], &self.men, &fallen, &field, &self.look_on, StoryTime(time))
+            self.lending.takes_away(&WAITING[..waiting], &[], &self.men, &fallen, &field, &self.look_on, StoryTime(time))
         }
     }
 

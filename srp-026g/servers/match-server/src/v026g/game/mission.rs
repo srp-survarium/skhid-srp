@@ -30,7 +30,7 @@ use crate::v026g::missions::word::{Friend, FriendWord, Orders};
 use crate::v026g::missions::{
     APART, Asked, Bodies, Calm, CalmHappens, CalmLook, Entry, Fallen, Field, Footing, Guards, Lending, MenInPlaces, News, OnGuard, Posts, Presence,
     Radio, ReliefLook, Reliefs, RollCalls, Said, Stands, Wave, BotNumbers, bots, comes_to, goes_to, laid_at_the_start, life_at, pairs,
-    posts_at_start, sound_of_bell, spots, starts_at,
+    posts_at_start, sound_of_bell, spots, starts_at, is_unwatched,
 };
 use crate::v026g::registry::Formed;
 use crate::v026g::shown::{Body, Shown};
@@ -251,7 +251,7 @@ impl People {
                     let shown = view.places.get(place).zip(stands_at[man]).filter(|(shown, _)| shown.alive);
                     bodies.has_body(man) && shown.is_some_and(|(shown, post)| shown.feet.distance_xz(post) <= AT_POST_M)
                 }
-                Presence::Awaited | Presence::Coming | Presence::NeverCame => false,
+                Presence::Awaited | Presence::Coming | Presence::NeverCame | Presence::Dismissed => false,
             }
         };
         let is_sent_away = |man: usize| orders[man].order().is_some();
@@ -281,6 +281,18 @@ impl People {
         }
     }
 
+    /// The story is done with these men for good.
+    pub(super) fn dismiss(&mut self, men: &[usize]) {
+        for &man in men {
+            self.standing.bodies.dismiss(man);
+        }
+    }
+
+    /// Whether somebody who is out of the story is still in the match.
+    fn is_anybody_leaving(&self) -> bool {
+        self.standing.bodies.leaving().next().is_some()
+    }
+
     /// The story sends the wave of this number at the time `time`; it comes `after` that from these entries, and after
     /// `entry_wait` by any other too. Without an `order` its men stay where they come in. A wave comes once.
     pub(super) fn send(&mut self, wave: u16, from: &[Name], after: Option<Seconds>, entry_wait: Seconds, order: Option<&Order>, time: StoryTime) {
@@ -301,7 +313,7 @@ impl People {
 
     /// Whether somebody comes in as soon as a world shows that he can, or a world has to show what the games have.
     pub(super) fn need_world(&self) -> bool {
-        let is_waiting = self.standing.bodies.is_anybody_waiting() && self.sight.has_map_data();
+        let is_waiting = (self.standing.bodies.is_anybody_waiting() || self.is_anybody_leaving()) && self.sight.has_map_data();
         self.standing.bodies.is_anybody_told() || !self.commanded.is_empty() || is_waiting
     }
 
@@ -381,7 +393,9 @@ impl People {
                 // A dead player still looks at the place where he fell.
                 let dead = self.men.players().filter(|&player| present[player] && news.body(player).is_none());
                 let looks_on = dead.filter_map(|player| (fallen.fell_at)(player)).collect::<Vec<_>>();
-                leaves = self.lending.takes_away(&self.without_a_body(), &self.men, fallen, &field, &looks_on, clock.at(news.time));
+                leaves = who_go_unwatched(&mut self.standing.bodies, &self.men, &field, &looks_on);
+                let dead = self.lending.takes_away(&self.without_a_body(), &leaves, &self.men, fallen, &field, &looks_on, clock.at(news.time));
+                leaves.extend(dead);
                 let has_place = |man: usize| self.men.place_of(man).is_some();
                 entries.extend(self.standing.bodies.round(&field, &has_place, enters));
             }
@@ -557,11 +571,22 @@ impl People {
     /// is or the map is not there to say what he could see.
     fn map_to_come_by(&mut self, news: &Trusted, present: &[bool]) -> Option<Arc<World>> {
         let is_lost = |player: usize| present[player] && news.of(player) == Shown::Unseen;
-        if !self.standing.bodies.is_anybody_waiting() || self.men.players().any(is_lost) {
+        let is_due = self.standing.bodies.is_anybody_waiting() || self.is_anybody_leaving();
+        if !is_due || self.men.players().any(is_lost) {
             return None;
         }
         self.sight.map()
     }
+}
+
+/// The places of the men who are out of the story and whom no player can see go. They have no body from now on.
+fn who_go_unwatched(bodies: &mut Bodies, men: &MenInPlaces, field: &Field, look_on: &[Position]) -> Vec<usize> {
+    let is_unwatched = |man: &usize| field.men[*man].is_some_and(|at| is_unwatched(at, field, look_on));
+    let gone: Vec<usize> = bodies.leaving().filter(is_unwatched).collect();
+    for &man in &gone {
+        bodies.has_left(man);
+    }
+    gone.into_iter().filter_map(|man| men.place_of(man)).collect()
 }
 
 /// What is to be done for a mission's people at one moment.
@@ -569,7 +594,8 @@ struct Round {
     /// What is commanded again.
     again: Vec<Command>,
     entries: Vec<Entry>,
-    /// The places of dead men that leave the match, each for one who waits for a body.
+    /// The places whose men leave the match: those whom the story has sent out, and dead ones, each for one who waits for a
+    /// body.
     leaves: Vec<usize>,
 }
 
@@ -641,7 +667,7 @@ impl Game {
         });
     }
 
-    /// The dead man at this place leaves the match, for another man waits for a body.
+    /// The man at this place leaves the match: he is dead and another waits for a body, or the story has sent him out.
     fn takes_away(&mut self, people: &mut People, place: usize, now: Instant) {
         let at = self.roster_change(None, place, false, self.leave_tick(place, now), now);
         // What he was still to be told would only come to the next man of the place.
@@ -650,7 +676,7 @@ impl Game {
         if let Some(walkers) = self.walkers.as_mut() {
             walkers.bots.takes_away(place);
         }
-        log::info!("Match {:#x}: player {place}, a dead man of the mission, leaves at {at} ms: another waits for a body", self.id);
+        log::info!("Match {:#x}: player {place}, a man of the mission, leaves at {at} ms", self.id);
     }
 
     /// Whoever waits for a body gets a vacant one, as soon as no game has the last man of its place any more.
