@@ -6,7 +6,8 @@ use mission::{FORM, KEPT_MISSION, Mission, Name, NameKind, Percent, Seconds, Tex
 use crate::files::tests::{Game, files};
 use crate::files::{Texts, read};
 use crate::{
-    FileFault, cast, compile, encounter, map, shared, story, talk, things, translations, trial,
+    FileFault, cast, compile, encounter, map, scene, shared, story, talk, things, translations,
+    trial,
 };
 
 /// The small mission without what cannot be compiled yet.
@@ -76,9 +77,9 @@ fn a_file_of_a_kind_that_nothing_plays_yet_is_told_line_by_line() {
         ),
         (
             "scenes/talk",
-            "scene talk {\n}",
-            Some("play talk"),
-            vec!["scene"],
+            "cutscene talk {\n}",
+            None,
+            vec!["cutscene"],
         ),
         (
             "encounters/herd",
@@ -154,6 +155,7 @@ stage mill {
             }
         }
         encounter defence
+        play chat
     }
     on enter=bridge_end {
         win
@@ -178,6 +180,8 @@ stage mill {
     );
     let sites = map::tests::SITES.replace("site herd", "site lodge");
     let encounters = encounter::tests::ENCOUNTERS.replace("mill", "lodge");
+    // A way to the stage it is played in would lead nowhere.
+    let scene = scene::tests::SCENE.replace(" goto=mill", "");
     let trials = trial::tests::TRIALS.replace("        answer stay\n", "");
     for (path, text) in [
         ("shared/factions.kdl", shared::tests::FACTIONS),
@@ -201,6 +205,7 @@ stage mill {
         ("first/stages/crossing.kdl", &stage),
         ("first/stages/mill.kdl", mill),
         ("first/talks/buy.kdl", &talk),
+        ("first/scenes/chat.kdl", &scene),
         ("first/encounters/defence.kdl", &encounters),
         ("first/tests/run.kdl", &trials),
         ("first/remarks.kdl", REMARKS),
