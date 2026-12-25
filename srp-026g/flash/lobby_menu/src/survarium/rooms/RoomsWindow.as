@@ -71,6 +71,7 @@ package survarium.rooms
         internal var listView:RoomsList;
         internal var createView:RoomsCreate;
         internal var roomView:RoomsRoom;
+        internal var missionView:RoomsMission;
 
         private var _panel:BottomPanel;
         // The lobby, from its first set_play_button_enabled on.
@@ -114,6 +115,11 @@ package survarium.rooms
         private var _botSize:int = 0;
         // The players in all of a free-for-all with bots (the header too; not from an older server).
         internal var _ffaPlayers:int = 10;
+        // The missions offered (RoomsWire.missions, in the game's language), and whether a
+        // mission's room needs a PIN; none until the server answers, and none on a server without.
+        internal var _missions:Array = [];
+        internal var _missionPinNeeded:Boolean = false;
+        private var _missionsAsked:Boolean = false;
         // The create window's start (RoomsCreate.formOf): the player's last
         // room made by hand, or the defaults (`S1;F`), fitted by the server
         // to the pool and the gear. Asked as the lobby comes up (the pool
@@ -225,6 +231,7 @@ package survarium.rooms
             listView = new RoomsList(this);
             createView = new RoomsCreate(this);
             roomView = new RoomsRoom(this);
+            missionView = new RoomsMission(this);
             // A right-click on a member: its equipment (`onContentClick`).
             content.addEventListener(MouseEvent.CLICK, onContentClick);
             addEventListener(MouseEvent.MOUSE_WHEEL, look.onWheel, false, 0, true);
@@ -512,6 +519,29 @@ package survarium.rooms
         }
 
         // The list now (a member's window asks for none of itself).
+        // The offered missions, asked anew: New room is opened, or a mission's room is seen first.
+        internal function askMissions():void
+        {
+            _missionsAsked = true;
+            RoomsWire.sendText(RoomsWire.missionsText(LocalizationData.getName("st_srp_hud_language")));
+        }
+
+        // The offered mission on map `id`; null when none is known.
+        internal function mission(id:int):Object
+        {
+            for (var i:int = 0; i < _missions.length; i++)
+                if (_missions[i].map == id)
+                    return _missions[i];
+            return null;
+        }
+
+        // A list or a state that shows a mission's room needs the missions' names.
+        private function wantMissions(kind:int):void
+        {
+            if (RoomKind.hasMission(kind) && !_missionsAsked)
+                askMissions();
+        }
+
         internal function askList():void
         {
             _listAt = getTimer();
@@ -931,6 +961,7 @@ package survarium.rooms
                     listed.open = Math.min(toPlay, Math.max(0, RoomsLook.places(listed) - listed.players));
                     listed.waits = listed.free > 0 && toPlay == 0;
                     _rooms.push(listed);
+                    wantMissions(listed.kind);
                 }
                 var sig:String = "";
                 for (var q:int = 0; q < _rooms.length; q++)
@@ -1012,6 +1043,13 @@ package survarium.rooms
                     _formWanted = false;
                 }
             }
+            else if (kind == "Q")
+            {
+                _missionPinNeeded = head[2] == "1";
+                _missions = RoomsWire.missions(rows);
+                if (_shown)
+                    render();
+            }
             else if (kind == "K" || kind == "B")
             {
                 next();
@@ -1073,7 +1111,8 @@ package survarium.rooms
                     "pool": int(head[10]), "serial": int(head[12]), "kind": RoomsWire.stateKind(head[13], rows), "next": int(head[14]), "min": int(head[15]),
                     "standingBots": int(head[17]), "mixed": head.length > 18, "botCards": int(head[18]),
                     "cards": [], "members": [], "last": 0, "lastMode": 0, "switchTo": null, "joinIn": -1, "joinWhy": JoinHold.NONE, "teams": null,
-                    "ownPlayers": 0};
+                    "ownPlayers": 0, "difficulty": 0};
+                wantMissions(_room.kind);
                 var squads:String = "";
                 _roomAt = getTimer();
                 // A new vote (another room, or after its match): its alert
@@ -1114,6 +1153,9 @@ package survarium.rooms
                     // all (none: two sides of its size).
                     else if (r[0] == "Z")
                         _room.ownPlayers = int(r[1]);
+                    // `M;<level>`: a mission's room, and its difficulty among the mission's.
+                    else if (r[0] == "M")
+                        _room.difficulty = int(r[1]);
                 }
                 // Why a join from the All rooms tab (or a room made) left us
                 // here, or why its match did not start.
@@ -1182,6 +1224,13 @@ package survarium.rooms
 
         // A map by its maps_dict id: a private room's or one only an open
         // room shows (a card, a room's next or last map); null for none.
+        // The map a mission's room is made with: its one card's, or its last match's while the
+        // next vote is not dealt.
+        internal function missionMap(room:Object):int
+        {
+            return room.cards.length > 0 ? room.cards[0].map : room.last;
+        }
+
         internal function entry(id:int):Object
         {
             for each (var list:Array in [_pool, _onlyShown])
@@ -1402,7 +1451,7 @@ package survarium.rooms
                 goOn(asked, 0);
                 return;
             }
-            var full:Boolean = asked.room != null && (asked.room.rosterFull || asked.room.players >= asked.room.size * 2);
+            var full:Boolean = asked.room != null && (asked.room.rosterFull || asked.room.players >= RoomsLook.seats(asked.room));
             var alternate:Boolean = asked.play && (head[8] == "2" || head[8] == "3");
             _offer = {"target": alternate ? int(head[2]) : 0, "players": int(head[9]),
                 "waitForSeat": alternate && head[8] == "3", "kind": kind, "preset": int(head[4]), "level": int(head[5]), "gear": int(head[6]),

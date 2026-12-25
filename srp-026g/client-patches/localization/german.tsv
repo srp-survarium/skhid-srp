@@ -4936,6 +4936,7 @@ st_srp_rooms_enter_anyway	Trotzdem rein
 st_srp_rooms_enter_empty	In leeren Raum
 st_srp_rooms_exit	Abbrechen
 st_srp_rooms_experimental	exp.
+st_srp_rooms_free_place	Freier Platz
 st_srp_rooms_in_match	Läuft
 st_srp_rooms_in_queue	In der Warteschlange
 st_srp_rooms_join	Beitreten
@@ -4961,6 +4962,12 @@ st_srp_rooms_map_by_vote	Karte per Abstimmung
 st_srp_rooms_map_mode	Karte und Modus
 st_srp_rooms_maps	Karten
 st_srp_rooms_max	Max. Stufe
+st_srp_rooms_mission	Mission
+st_srp_rooms_mission_easy	Leicht
+st_srp_rooms_mission_hard	Schwer
+st_srp_rooms_mission_normal	Normal
+st_srp_rooms_mission_players	%1$s bis %2$s Spieler
+st_srp_rooms_mission_time	bis %1$s Minuten
 st_srp_rooms_modes	Modi
 st_srp_rooms_my_room	Mein Raum
 st_srp_rooms_name	Name
@@ -4984,6 +4991,7 @@ st_srp_rooms_open	frei
 st_srp_rooms_open_slots	%1$s frei
 st_srp_rooms_owner_tag	Besitzer
 st_srp_rooms_part_bots	Mit Bots
+st_srp_rooms_part_mission	Missionen
 st_srp_rooms_part_open	Öffentliche Räume
 st_srp_rooms_part_pin	Mit PIN
 st_srp_rooms_pin	PIN

@@ -1918,6 +1918,8 @@ mod tests {
         assert!(wire.contains(&vote), "{vote}");
         let cards = format!("public static const CARDS_MOST:int = {CARDS_MOST};");
         assert!(wire.contains(&cards), "{cards}");
+        let level = format!("public static const LEVEL:int = FIRST + {};", ROOM_LEVEL_BASE - ROOMS_FIRST);
+        assert!(wire.contains(&level), "{level}");
     }
 
     #[test]
