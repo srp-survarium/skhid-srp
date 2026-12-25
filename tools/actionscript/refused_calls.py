@@ -5,20 +5,24 @@ import pathlib
 import re
 import sys
 
-# A mark of the dictionaries (%1$s) as a String.replace or split takes it.
-MARK = r'\(\s*"[^"]*%[0-9]+\$'
-PATTERNS = [
-    (re.compile(r'\breplace' + MARK), 'String.replace of a mark leaves the mark in the text: take it by its place'),
-    (re.compile(r'\bsplit' + MARK), 'a split of a line that is the mark alone gives nothing to join: take the mark '
-                                    'by its place'),
-]
+# A call of String.replace or split with a string, which may stand on the next line; a mark of the dictionaries
+# (%1$s) in it.
+TEXT_CALL = re.compile(r'\b(replace|split)\s*\(\s*("(?:[^"\\\n]|\\.)*"|\'(?:[^\'\\\n]|\\.)*\')')
+MARK = re.compile(r'%[0-9]+\$')
+WHY = {'replace': 'String.replace of a mark leaves the mark in the text: take it by its place',
+       'split': 'a split of a line that is the mark alone gives nothing to join: take the mark by its place'}
 CONCAT = 'Array.concat joins only its first argument, each further one becomes one element: join one array a call'
 
 
-def bare(source):
-    """The source with its comments and the insides of its strings blanked, the lines where they were."""
-    return re.sub(r'//[^\n]*|/\*.*?\*/|"(?:[^"\\\n]|\\.)*"|\'(?:[^\'\\\n]|\\.)*\'',
-                  lambda m: re.sub(r'[^\n"\']', ' ', m[0]), source, flags=re.S)
+def blanked(source, strings):
+    """The source with its comments blanked, and with `strings` the insides of its strings, the lines where they
+    were."""
+    def blank(m):
+        if m[0][0] != '/' and not strings:
+            return m[0]
+        return re.sub(r'[^\n"\']', ' ', m[0])
+
+    return re.sub(r'//[^\n]*|/\*.*?\*/|"(?:[^"\\\n]|\\.)*"|\'(?:[^\'\\\n]|\\.)*\'', blank, source, flags=re.S)
 
 
 def several_arguments(text, start):
@@ -38,14 +42,12 @@ def several_arguments(text, start):
 
 def found(source):
     """(line number, why) of each refused call in one file's source."""
-    plain = bare(source)
-    # the marks stand inside strings: looked for in the lines that are no comment
-    for number, (line, code) in enumerate(zip(source.split('\n'), plain.split('\n')), 1):
-        for pattern, why in PATTERNS:
-            match = pattern.search(line)
-            if match and code[match.start():match.start() + 3].strip():
-                yield number, why
-    for match in re.finditer(r'\.concat\(', plain):
+    code = blanked(source, False)
+    for match in TEXT_CALL.finditer(code):
+        if MARK.search(match[2]):
+            yield code.count('\n', 0, match.start()) + 1, WHY[match[1]]
+    plain = blanked(source, True)
+    for match in re.finditer(r'\.concat\s*\(', plain):
         if several_arguments(plain, match.end()):
             yield plain.count('\n', 0, match.start()) + 1, CONCAT
 

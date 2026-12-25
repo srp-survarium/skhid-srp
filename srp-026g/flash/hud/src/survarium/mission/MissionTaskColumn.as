@@ -72,13 +72,18 @@ package survarium.mission
             addChild(line);
             y += 9;
          }
+         // what the folded row takes, a line of one
+         var probe:TextField = _letters.field(ROW_SIZE,MissionLetters.WHITE,TextFormatAlign.LEFT);
+         probe.text = "0";
+         var folded:Number = probe.height + GAP;
          for(var i:int = 0; i < tasks.length; i++)
          {
             var task:MissionTask = tasks[i];
             var words:TextField = rowOf(task,y);
             var step:Number = words.height + GAP;
-            // a done one that leaves no room for the next: it and all after it are told in one row
-            if(task.done && i < tasks.length - 1 && y + step * 2 > HIGH)
+            // a done one that leaves no room for itself and, with others after it, for the folded row: it and all
+            // after it are told in that one row
+            if(task.done && y + step + (i < tasks.length - 1 ? folded : 0) > HIGH)
             {
                removeChild(words.parent);
                var more:Boolean = i > 0 && MissionTask(tasks[i - 1]).done;
