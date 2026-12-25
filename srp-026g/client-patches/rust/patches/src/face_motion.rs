@@ -10,10 +10,9 @@
 //! picture, also while the face does nothing.
 #![forbid(unsafe_code)]
 
-use crate::vostok::cell::GameCell;
 use crate::vostok::config::{ConfigTable, ConfigValue};
 use crate::vostok::draw::DrawnBones;
-use crate::vostok::{Context, Flow, NoExit, Thread, trig};
+use crate::vostok::{Context, Flow, GameCell, NoExit, Thread, trig};
 use crate::{face_speech, faces};
 
 /// A row-vector 4x4, as mt_draw's bones are.

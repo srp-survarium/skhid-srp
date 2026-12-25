@@ -3,8 +3,8 @@
 //! before him, and again every ten seconds while the player stays.
 #![forbid(unsafe_code)]
 
-use crate::vostok::Thread;
-use crate::vostok::cell::GameCell;
+use crate::vostok::log::{self, Piece};
+use crate::vostok::{GameCell, Thread, clock};
 
 /// The jaw through the line "Hawk. I scout for the loners east of here.", tenths of a degree,
 /// 50 values a second (from the test voice's recording).
@@ -61,7 +61,13 @@ pub fn said(thread: &Thread, place: u32, ms: u32, seen: Option<[f32; 3]>) -> Sai
         _ => {}
     }
     heard.map_or_else(Said::default, |(_, since)| match ((ms - since) % AGAIN_AFTER_MS).checked_sub(HEARD_AFTER_MS) {
-        Some(into) => line(into),
+        Some(into) => {
+            // For laying the voice on a film of the trial: which frame shows which part of the line.
+            if into < VALUE_MS * LINE.len() as u32 {
+                log::line(&[Piece::Text("faces: trial: line "), Piece::Dec(into), Piece::Text(" ms "), Piece::Dec(clock::milliseconds(thread))]);
+            }
+            line(into)
+        }
         None => Said::default(),
     })
 }
