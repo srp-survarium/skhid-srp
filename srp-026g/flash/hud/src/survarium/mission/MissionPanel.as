@@ -25,6 +25,7 @@ package survarium.mission
       private var _caption:MissionCaption;
       private var _enemy:MissionEnemy;
       private var _clock:MissionClock;
+      private var _scene:MissionScene;
       private var _time:MissionTime = new MissionTime();
       // The open talk, null while there is none.
       private var _talk:MissionTalk = null;
@@ -84,6 +85,7 @@ package survarium.mission
          _caption = new MissionCaption(look);
          _enemy = new MissionEnemy(look);
          _clock = new MissionClock(clock);
+         _scene = new MissionScene(look,this.tellSkip);
          _sheet = new MissionTalkSheet(look,minimap.nameOf);
          _waits = new MissionWaits(look);
          _down = new MissionDown(look);
@@ -201,6 +203,31 @@ package survarium.mission
          return _tab;
       }
 
+      // Its layer of a short scene, which the hud has over everything.
+      public function get scene() : MissionScene
+      {
+         return _scene;
+      }
+
+      // The game holds the players for a short scene, or for the squad's restart: `black`, 0 to 1.
+      public function showScene(on:Boolean, black:Number) : void
+      {
+         if(on && !_scene.on)
+         {
+            // nothing begun before goes on in it
+            _prompt.letGo();
+            stopCall();
+            _caption.clear();
+         }
+         _scene.show(on,black);
+         follow();
+      }
+
+      private function tellSkip() : void
+      {
+         tell("X");
+      }
+
       // A line of the match server; whether the panel was told something. The first of a match that tells
       // nothing goes to the log.
       public function hear(line:String) : Boolean
@@ -226,6 +253,7 @@ package survarium.mission
       {
          endTalk();
          notAwaited();
+         _scene.notSkippable();
          // The game's side may still hold the talk, and the friends, of a hud before this one.
          _named = 0;
          _friendsTold = "";
@@ -296,7 +324,13 @@ package survarium.mission
       // The use key pressed: in a talk it takes the marked answer, else it begins the prompt's hold.
       public function pressUse() : void
       {
-         if(_talk != null)
+         // the players are held: the key skips the scene and nothing else
+         if(_scene.on)
+         {
+            _scene.press(getTimer());
+            follow();
+         }
+         else if(_talk != null)
          {
             _talk.take();
          }
@@ -310,6 +344,7 @@ package survarium.mission
 
       public function releaseUse() : void
       {
+         _scene.release();
          _prompt.letGo();
          follow();
       }
@@ -384,6 +419,7 @@ package survarium.mission
       {
          showFriend();
          _tab.draw();
+         _scene.textsChanged();
       }
 
       // The call key, pressed with the player's hold time (ms) or let go (0): held so long, it calls a friend
@@ -551,14 +587,15 @@ package survarium.mission
          follow();
       }
 
-      // No caption shows while a talk is open.
+      // No caption shows while a talk is open. A short scene has its own place for them; one told just before the
+      // scene's bars came stands in it too.
       public function say(name:String, way:String, words:String, seconds:int) : void
       {
-         if(_talk != null)
+         _scene.say(name,way,words,seconds * 1000,getTimer());
+         if(_talk == null && !_scene.on)
          {
-            return;
+            _caption.say(name,way,words,seconds * 1000,getTimer());
          }
-         _caption.say(name,way,words,seconds * 1000,getTimer());
          follow();
       }
 
@@ -594,6 +631,7 @@ package survarium.mission
          _caption.place(screenWidth,screenHeight);
          _enemy.place(screenWidth);
          _clock.place(screenWidth);
+         _scene.place(screenWidth,screenHeight);
          _sheet.place(screenWidth,screenHeight);
          _tab.place(screenWidth,screenHeight);
          if(_talk != null)
@@ -615,6 +653,7 @@ package survarium.mission
          _named = 0;
          noFriend();
          _clock.stop();
+         _scene.clear();
          _time = new MissionTime();
          _prompt = MissionPrompt.NONE;
          _down.tell(-1,0,0);
@@ -677,6 +716,7 @@ package survarium.mission
          }
          running = _clock.draw(now) || running;
          running = _sheet.tick(now) || running;
+         running = _scene.draw(now) || running;
          if(!isNaN(_callSince))
          {
             var part:Number = (now - _callSince) / _callMs;

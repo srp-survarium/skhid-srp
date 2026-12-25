@@ -18,8 +18,8 @@ pub enum ThingTo {
     Nowhere,
     /// It lies at this point, and nobody takes it up by himself.
     Point(PointRow),
-    /// In the hands of whoever lives at this place.
-    Hands(Place),
+    /// In the hands of whoever lives at `place`, who may strike with it if it `strikes`.
+    Hands { place: Place, strikes: bool },
 }
 
 /// A command about the thing.
@@ -85,15 +85,21 @@ impl Thing {
 
     pub(crate) fn carrier(self) -> Option<Place> {
         match self.moved?.to {
-            ThingTo::Hands(place) if self.hold != Hold::LetGo => Some(place),
-            ThingTo::Hands(_) | ThingTo::Nowhere | ThingTo::Point(_) => None,
+            ThingTo::Hands { place, .. } if self.hold != Hold::LetGo => Some(place),
+            ThingTo::Hands { .. } | ThingTo::Nowhere | ThingTo::Point(_) => None,
         }
+    }
+
+    /// Whether whoever carries it may strike with it.
+    pub(crate) fn strikes(self) -> bool {
+        let given_to_strike = matches!(self.moved, Some(Moved { to: ThingTo::Hands { strikes: true, .. }, .. }));
+        given_to_strike && self.carrier().is_some()
     }
 
     pub(crate) fn point(self) -> Option<PointRow> {
         match self.moved?.to {
             ThingTo::Point(point) => Some(point),
-            ThingTo::Nowhere | ThingTo::Hands(_) => None,
+            ThingTo::Nowhere | ThingTo::Hands { .. } => None,
         }
     }
 
@@ -106,6 +112,7 @@ impl Thing {
     const TURN: u8 = 4;
     const LET_GO: u8 = 8;
     const TAKEN: u8 = 16;
+    const STRIKES: u8 = 32;
 
     pub(crate) fn encode(self) -> [u8; Thing::BYTES] {
         let Some(Moved { to, turn }) = self.moved else {
@@ -114,7 +121,10 @@ impl Thing {
         let (what, number) = match to {
             ThingTo::Nowhere => (Thing::OUT, 0),
             ThingTo::Point(point) => (Thing::LIES, point.get()),
-            ThingTo::Hands(place) => (Thing::HELD, u16::from(place.get())),
+            ThingTo::Hands { place, strikes } => {
+                let what = if strikes { Thing::HELD + Thing::STRIKES } else { Thing::HELD };
+                (what, u16::from(place.get()))
+            }
         };
         let hold = match self.hold {
             Hold::Given => 0,
@@ -136,14 +146,17 @@ impl Thing {
             Thing::LET_GO => Hold::LetGo,
             _ => return None,
         };
-        let to = match what & !(Thing::TURN | Thing::TAKEN | Thing::LET_GO) {
+        let strikes = what & Thing::STRIKES != 0;
+        let to = match what & !(Thing::TURN | Thing::TAKEN | Thing::LET_GO | Thing::STRIKES) {
             Thing::NONE => return (what == 0 && number == 0).then_some(Thing::NOWHERE),
+            // Only a thing in somebody's hands strikes.
+            code if strikes && code != Thing::HELD => return None,
             Thing::OUT if number == 0 => ThingTo::Nowhere,
             Thing::LIES => ThingTo::Point(PointRow::new(number)?),
-            Thing::HELD => ThingTo::Hands(Place::new(u8::try_from(number).ok()?)?),
+            Thing::HELD => ThingTo::Hands { place: Place::new(u8::try_from(number).ok()?)?, strikes },
             _ => return None,
         };
-        let was_held = matches!(to, ThingTo::Hands(_));
+        let was_held = matches!(to, ThingTo::Hands { .. });
         (was_held || hold == Hold::Given).then_some(Thing {
             moved: Some(Moved { to, turn }),
             hold,

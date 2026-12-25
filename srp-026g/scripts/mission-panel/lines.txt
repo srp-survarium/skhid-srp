@@ -882,3 +882,127 @@ shot vote-away
 < V -|
 wait 100
 = goal
+
+[a hold with no word of a scene, the squad's restart, is black alone: nothing of the match shows, no bars]
+< M|
+= match shown
+= bars gone
+scene 0.5
+= match hidden layers-off
+= black 0.5
+= bars gone
+scene off
+= match shown
+
+[a short scene: two bars, the caption in the lower one, not over the match, and the line to skip]
+< M|
+< X 0 1 0|
+= bars gone
+scene 0.4
+= bars there
+= skip Hold E to skip
+< S 9 - v|Radio|Courier, we have your signal. A team is on its way.
+wait 700
+= scene-speaker Radio
+= scene-words Courier, we have your signal. A team is on its way.
+= words
+scene 0
+= black 0
+shot scene-radio
+
+[the use key held for a second tells the wish to skip, once; let go early it tells nothing]
+< M|
+< X 0 3 0|
+scene 0
+use held
+wait 400
+= skip-bar there
+use let go
+= skip-bar gone
+wait 900
+= sent L en
+use held
+wait 1300
+= sent L en, X
+= skip-bar gone
+use let go
+
+[with mates the line counts who wants to skip; who has said so reads the count and holds nothing]
+< M|
+< X 1 3 0|
+scene 0
+= skip Skip: 1 of 3.  Hold E
+shot scene-vote
+use held
+wait 400
+= skip-bar there
+use let go
+= sent L en
+< X 2 3 1|
+= skip Skip: 2 of 3
+use held
+wait 1300
+= sent L en
+use let go
+
+[a key held from before the scene does not count]
+< M|
+use held
+< X 0 1 0|
+scene 0
+wait 1300
+= sent L en
+use let go
+
+[the line goes when there is nothing to skip, the bars stay until the game gives the picture back]
+< M|
+< X 0 1 0|
+scene 0
+< X -|
+= skip
+= bars there
+scene 0.5
+= bars there
+scene off
+= bars gone
+= match shown
+
+[a caption told just before the bars stands in them, and after the scene a caption is the match's again]
+< M|
+< S 9 - n|Hawk|I carried other people's things for nine years.
+< X 0 1 0|
+scene 0
+wait 700
+= scene-words I carried other people's things for nine years.
+= scene-speaker Hawk
+scene off
+< S 9 - n|Hawk|This one is for my own.
+wait 700
+= words This one is for my own.
+
+[an interface the player has hidden stays hidden after a scene]
+< M|
+interface hidden
+scene 0
+= match hidden layers-off
+scene off
+= match hidden
+interface shown
+= match shown
+
+[a match that begins gives the screen back]
+< M|
+< X 0 1 0|
+scene 1
+mode 200
+= match shown
+= bars gone
+= black 0
+
+[a scene's line that is not whole or out of its domain is not taken]
+< M|
+refused X|
+refused X 1 0 0|
+refused X 4 3 0|
+refused X 1 3 2|
+refused X 1 3|

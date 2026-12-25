@@ -4507,6 +4507,9 @@ st_srp_hud_perf_worst	Legrosszabb %3$s mp alatt: %1$s FPS, képkocka %2$s ms
 st_srp_hud_radio	Rádió
 st_srp_hud_renaissance_faction	Az Újjászületés Hadserege
 st_srp_hud_scavengers_faction	Guberálók
+st_srp_hud_scene_skip	Kihagyás: tartsd: %1$s
+st_srp_hud_scene_skip_vote	Kihagyás: %1$s/%2$s.  Tartsd: %3$s
+st_srp_hud_scene_skipped	Kihagyás: %1$s/%2$s
 st_srp_hud_seconds	mp
 st_srp_hud_stash_found	Rejtekhely megtalálva: %1$s/%2$s
 st_srp_hud_thing_loses	%1$s %2$s mp múlva elveszít egy alkatrészt
@@ -4536,6 +4539,7 @@ st_srp_hud_use_nokit	Nincs elsősegélycsomag
 st_srp_hud_use_open	Kinyitás ({USE})
 st_srp_hud_use_own	%1$s ({USE})
 st_srp_hud_use_progress	Haladás: %1$s%
+st_srp_hud_use_put	Lerakás ({USE})
 st_srp_hud_use_repair	Javítás ({USE})
 st_srp_hud_use_take	Átvétel ({USE})
 st_srp_hud_use_talk	Beszélgetés ({USE})

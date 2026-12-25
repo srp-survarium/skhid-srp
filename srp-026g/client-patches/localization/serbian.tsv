@@ -4507,6 +4507,9 @@ st_srp_hud_perf_worst	Najgore u %3$s s: %1$s FPS, frejm %2$s ms
 st_srp_hud_radio	Radio
 st_srp_hud_renaissance_faction	Vojska preporoda
 st_srp_hud_scavengers_faction	Sakupljači
+st_srp_hud_scene_skip	Drži %1$s da preskočiš
+st_srp_hud_scene_skip_vote	Preskakanje: %1$s od %2$s.  Drži %3$s
+st_srp_hud_scene_skipped	Preskakanje: %1$s od %2$s
 st_srp_hud_seconds	s
 st_srp_hud_stash_found	Pronađeno skrovište: %1$s od %2$s
 st_srp_hud_thing_loses	%1$s gubi deo za %2$s s
@@ -4536,6 +4539,7 @@ st_srp_hud_use_nokit	Nema prve pomoći
 st_srp_hud_use_open	Otvori ({USE})
 st_srp_hud_use_own	%1$s ({USE})
 st_srp_hud_use_progress	Napredak: %1$s%
+st_srp_hud_use_put	Spusti ({USE})
 st_srp_hud_use_repair	Popravi ({USE})
 st_srp_hud_use_take	Uzmi ({USE})
 st_srp_hud_use_talk	Razgovaraj ({USE})

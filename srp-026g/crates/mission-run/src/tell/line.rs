@@ -78,6 +78,10 @@ pub(super) enum Prompt {
     Tell(FriendWord),
     /// And for mending a thing.
     Repair,
+    /// For taking a carried thing up,
+    Take,
+    /// and for putting it down.
+    PutDown,
     /// The mission's words.
     Own(String),
 }
@@ -142,6 +146,8 @@ impl fmt::Display for Line<'_> {
                     Prompt::Tell(FriendWord::Follow) => write!(f, "U follow {hold}|"),
                     Prompt::Tell(FriendWord::Lead) => write!(f, "U lead {hold}|"),
                     Prompt::Repair => write!(f, "U repair {hold}|"),
+                    Prompt::Take => write!(f, "U take {hold}|"),
+                    Prompt::PutDown => write!(f, "U put {hold}|"),
                     Prompt::Own(text) => write!(f, "U own {hold}|{text}"),
                 }
             }

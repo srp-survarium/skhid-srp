@@ -39,6 +39,7 @@ The text is in the player's language, its numbers filled in, and runs to the lin
 | `V p <answer> <places>\|` | Who picked this answer, in the order of picking (`-`: nobody) |
 | `V a <pin>\|` | The squad waits for this player, who is not near: said in the goal\'s place, with the pin |
 | `V -\|` | There is no vote, and nobody waits for this player |
+| `X <wanted> <of> <mine>\|` | A short scene runs: `wanted` of `of` players want to skip it, `mine` 1 where this one is among them. `X -\|`: there is nothing to skip any more |
 
 A pin is `-` (none), `<x>,<y>,<z>` in whole centimetres of the map, or `@<place>`: it stands on the person
 with that place in the match and goes with him, as long as the game lists him on this player's minimap: his
@@ -50,6 +51,8 @@ The panel tells the server a pick in an open talk: `P <talk> <row>`, or row 0 fo
 pages to read. For 300 ms after new words or a new list no key picks, so that a key pressed twice does not
 answer what the player has not seen. After a pick no key picks until something new comes: the message loses
 none. The server decides what a pick does.
+
+In a short scene the panel tells `X` when the use key has been held for 1 s: this player wants to skip it.
 
 A place in a `V` line is a player's place in the match, with a star after the reader's own; lists have commas
 between. Where the reader may vote without the others, the list of answers gets one row more on the panel,
@@ -115,6 +118,18 @@ shows nothing, so a newer server can send more than this movie knows.
   press. A side button bound to "use" or a weapon counts, and so does what a key makes by its hold (patch 258): the
   talk judges each action of such a key as it is queued, not the key at its press, so one pressed in a talk and
   let go after it still does its tap.
+
+## A short scene
+
+Exe patch 616 tells both movies `mission_scene(on, black)`: `on` 1 while the players are held for a scene or for
+the squad's restart, `black` 0 to 1. While it is on, nothing of the match shows: the hud movie hides its root and
+takes the screen effects, the death screen's eyes, the round's fade and the kept lines off the stage; the player
+icons movie hides its markers and names. The panel's scene layer draws the black.
+
+The server's `X` line says that the hold is a scene: two bars of 14 % of the height each, the caption (`S`) in the
+lower one, and at its right end "Hold E to skip" with a bar under it while the key is held; with mates the count.
+The bars stay until the game has given the picture back. A hold with no `X` line, the restart, is black alone. A
+key held from before the scene counts for nothing: only a new press does.
 
 ## The squad's fallen
 

@@ -51,7 +51,8 @@ package
          st_srp_hud_vote_decides_you:"You decide.",st_srp_hud_vote_majority:"Most votes win. A tie: %1$s decides.",
          st_srp_hud_vote_majority_you:"Most votes win. A tie: you decide.",st_srp_hud_vote_may:"%1$s may vote without %2$s.",
          st_srp_hud_vote_may_you:"You may vote without %1$s.",st_srp_hud_vote_waiting:"Waiting for the others: %1$s of %2$s here.",
-         st_srp_hud_vote_without:"Vote without %1$s"};
+         st_srp_hud_vote_without:"Vote without %1$s",st_srp_hud_scene_skip:"Hold %1$s to skip",
+         st_srp_hud_scene_skip_vote:"Skip: %1$s of %2$s.  Hold %3$s",st_srp_hud_scene_skipped:"Skip: %1$s of %2$s"};
 
       private var _loader:Loader = new Loader();
       private var _hud:*;
@@ -202,6 +203,12 @@ package
                break;
             case "mode":
                begin(_case,int(rest));
+               break;
+            case "scene":
+               _hud.mission_scene(rest == "off" ? 0 : 1,rest == "off" ? 0 : Number(rest));
+               break;
+            case "interface":
+               _hud.hide_interface(rest == "hidden");
                break;
             case "calling":
                _hud.mission_call(int(rest));
@@ -410,6 +417,13 @@ package
             case "words-foot": return String(foot(field("MissionCaption",0)));
             case "match-clock": return _hud.progress_indicator.visible ? _hud.progress_indicator.match_time_2_tdm.text : "";
             case "sent": return _sent.join(", ");
+            case "match": return (_hud.visible ? "shown" : "hidden") + (_hud.roundFade.stage != null ? "" : " layers-off");
+            case "black": return String(Math.round(_hud.mission.scene.getChildAt(0).alpha * 100) / 100);
+            case "bars": return inScene(0).visible && _hud.mission.scene.visible && inScene(0).parent.visible ? "there" : "gone";
+            case "scene-speaker": return sceneCaption(0);
+            case "scene-words": return sceneCaption(1);
+            case "skip": return skipLine();
+            case "skip-bar": return Shape(Sprite(inScene(2)).getChildAt(1)).width > 0 ? "there" : "gone";
             case "talking": return _talking.join(" ");
             case "pins": return pins(_hud.minimap);
             case "tab-pins": return pins(_hud.player_list.minimap);
@@ -571,6 +585,32 @@ package
       {
          var text:TextField = field(name,index);
          return text.parent.visible && text.parent.alpha > 0 && text.visible && text.alpha > 0 ? text.text : "";
+      }
+
+      // What stands in the short scene's bars: 0 the bars, 1 the caption, 2 the line to skip.
+      private function inScene(index:int) : DisplayObject
+      {
+         return Sprite(_hud.mission.scene.getChildAt(1)).getChildAt(index);
+      }
+
+      // The scene's caption, 0 its speaker's name and 1 his words, "" while it does not show.
+      private function sceneCaption(index:int) : String
+      {
+         var caption:Sprite = inScene(1) as Sprite;
+         if(!caption.parent.visible || !caption.visible) return "";
+         var speaker:DisplayObjectContainer = caption.getChildAt(1) as DisplayObjectContainer;
+         return index == 0 ? textOn(speaker,0).text : textOn(caption,0).text;
+      }
+
+      // The words and the key of the line to skip, from the left.
+      private function skipLine() : String
+      {
+         var line:Sprite = Sprite(inScene(2)).getChildAt(0) as Sprite;
+         var texts:Array = [];
+         for(var i:int = 0; line.parent.parent.visible && i < line.numChildren; i++)
+            if(line.getChildAt(i) is TextField) texts.push(TextField(line.getChildAt(i)));
+         texts.sortOn("x",Array.NUMERIC);
+         return texts.map(function(text:TextField, i:int, all:Array):String { return text.text; }).join(" ");
       }
 
       // The row of the friend who waits or comes: its texts from the left, a name in the squad's green with a "*".
