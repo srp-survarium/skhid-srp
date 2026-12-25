@@ -396,8 +396,7 @@ fn a_talk_leaves_the_screen_while_a_player_is_to_take_from_the_speaker_and_comes
     for has_taken in [true, false] {
         let (mut show, shown) = Show::of_mission(talking(talk, ""));
         assert!(shown.contains(&OPENS.to_owned()), "{shown:?}");
-        let off = show.at(8.0);
-        assert!(off.iter().any(|line| line.starts_with('E')), "off the screen: {off:?}");
+        assert_eq!(show.at(8.0), ["T -|"], "off the screen");
         assert_eq!(show.at(20.0), [""; 0]);
         let back = if has_taken {
             show.play.pair_is_over(&takes, Duration::from_secs(21));
