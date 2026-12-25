@@ -13,10 +13,12 @@
 //! end. The ways are searched side by side.
 //!
 //! The free world is kind, and this is not seen: places (a key behind a wall), sight and fights (a man nobody can reach or
-//! kill), that unnamed men once dead stay dead (only characters do), and counts of players between the fewest and the most.
+//! kill), that unnamed men once dead stay dead (only characters do), what a fight's plan has a man do (a call for help
+//! never comes), and counts of players between the fewest and the most.
 //! A mission takes one to three.
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::rc::Rc;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -40,8 +42,8 @@ mod world;
 /// The most states of one way to draw a mission. One that has more is not searched to its end.
 pub const MOST_STATES: usize = 60_000;
 
-/// The most ways searched at once. A way of [`MOST_STATES`] holds about a gigabyte, so the cores are not the only bound.
-const MOST_AT_ONCE: usize = 4;
+/// The most ways searched at once. A way of [`MOST_STATES`] holds about half a gigabyte, so the cores are not the only bound.
+const MOST_AT_ONCE: usize = 8;
 
 /// The most tasks that may be open beside the goal: Tab's page has no room for more.
 pub const MOST_SIDE_TASKS: usize = 4;
@@ -210,7 +212,7 @@ fn side_by_side<Job: Send, Done: Send>(jobs: Vec<Job>, work: impl Fn(Job) -> Don
 }
 
 /// A place, and the place and the move that first led to it; None: it is a start.
-type Found = (Place, Option<(usize, Move)>);
+type Found = (Rc<Place>, Option<(usize, Move)>);
 
 /// The places that can be reached, in the order of the fewest moves that lead to them, and where each leads.
 struct Graph {
@@ -223,11 +225,12 @@ struct Graph {
 impl Graph {
     fn of(search: &mut Search) -> Graph {
         let mut places: Vec<Found> = Vec::new();
-        let mut number: BTreeMap<Place, usize> = BTreeMap::new();
+        // Each place is held once, here and in the list.
+        let mut number: BTreeMap<Rc<Place>, usize> = BTreeMap::new();
         let mut next: Vec<Vec<usize>> = Vec::new();
         let mut cut_short = false;
         let mut note = |places: &mut Vec<Found>, place: Place, from: Option<(usize, Move)>| {
-            *number.entry(place).or_insert_with_key(|place| {
+            *number.entry(Rc::new(place)).or_insert_with_key(|place| {
                 places.push((place.clone(), from));
                 places.len() - 1
             })
@@ -238,13 +241,13 @@ impl Graph {
         let mut at = 0;
         while at < places.len() {
             let mut leads = Vec::new();
-            if let Place::Going(going) = places[at].0.clone() {
+            if let Place::Going(going) = &*places[at].0.clone() {
                 if places.len() >= MOST_STATES {
                     cut_short = true;
                     break;
                 }
-                for one in search.moves(&going) {
-                    for place in search.after(&going, &one) {
+                for one in search.moves(going) {
+                    for place in search.after(going, &one) {
                         leads.push(note(&mut places, place, Some((at, one.clone()))));
                     }
                 }
@@ -264,7 +267,7 @@ fn shut(places: &[Found], next: &[Vec<usize>]) -> Option<Shut> {
             before[to].push(from);
         }
     }
-    let mut can_win: Vec<bool> = places.iter().map(|(place, _)| *place == Place::Won).collect();
+    let mut can_win: Vec<bool> = places.iter().map(|(place, _)| **place == Place::Won).collect();
     can_win.iter_mut().skip(next.len()).for_each(|unknown| *unknown = true);
     let mut to_tell: VecDeque<usize> = (0..places.len()).filter(|&place| can_win[place]).collect();
     while let Some(place) = to_tell.pop_front() {
@@ -275,12 +278,12 @@ fn shut(places: &[Found], next: &[Vec<usize>]) -> Option<Shut> {
             }
         }
     }
-    let is_won = places.iter().any(|(place, _)| *place == Place::Won);
+    let is_won = places.iter().any(|(place, _)| **place == Place::Won);
     let whole = next.len() == places.len();
     if !is_won && whole {
         return Some(Shut::NoWin);
     }
-    let dead = (0..next.len()).find(|&place| !can_win[place] && places[place].0 != Place::Lost)?;
+    let dead = (0..next.len()).find(|&place| !can_win[place] && *places[place].0 != Place::Lost)?;
     Some(Shut::DeadEnd(way_to(places, dead)))
 }
 
@@ -299,7 +302,7 @@ fn way_to(places: &[Found], mut at: usize) -> Vec<Move> {
 fn most_open(mission: &Drawn, places: &[Found], counted: impl Fn(&Name) -> bool) -> BTreeMap<Name, BTreeSet<Name>> {
     let mut most: BTreeMap<Name, BTreeSet<Name>> = BTreeMap::new();
     for (place, _) in places {
-        let Place::Going(going) = place else {
+        let Place::Going(going) = &**place else {
             continue;
         };
         let goal = mission.goal_in(&going.stage).map(|goal| &goal.objective);

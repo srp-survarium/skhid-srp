@@ -11,7 +11,7 @@ use mission::talk::Question;
 use mission::{Company, Drawn, Name, Played, Spot, Who};
 
 use super::men::{Gone, Men, man_of};
-use super::reads::{Memory, Remembered, changes_the_story};
+use super::reads::{Memory, Remembered, changes_the_story, only_shows_the_shown};
 use super::world::{Free, Odometer, Values};
 use super::{Move, Pick};
 use super::super::live::{self, Clock, ClockTime, Layer, RuleAt};
@@ -486,6 +486,7 @@ impl<'a> Playing<'a> {
         }
         let rules = live::rules(self.run.mission(), &state.stage, &state.tracks);
         let spent = rules.filter(|live| !matches!(live.rule.fires, Fires::Again(_)) && changes_the_story(&live.rule.steps, remembered.doors()));
+        let spent = spent.filter(|live| !only_shows_the_shown(&live.rule.steps, &state.tasks, remembered.doors()));
         let fired = spent.map(|live| live.at).filter(|rule| state.fired.contains_key(rule)).collect();
         Place::Going(Going {
             stage: state.stage.clone(),

@@ -8,8 +8,10 @@ use std::sync::Arc;
 use mission::condition::{Condition, Quantity, Reading};
 use mission::story::{Deed, Event, Happening, Step};
 use mission::talk::{Question, Talk};
-use mission::words::OnOff;
+use mission::words::{OnOff, TaskVerb};
 use mission::{Drawn, Mission, Name, Played};
+
+use super::super::Task;
 
 /// Every condition that can turn the story: of the rules, of the steps that rules, talks and scenes take, and of the
 /// questions of a talk.
@@ -55,6 +57,7 @@ fn conditions_but<'a>(mission: &'a Mission, spent: &BTreeSet<Name>) -> Vec<&'a C
         }
         of_steps(&cutscene.captions_only, &mut conditions);
     }
+    conditions.extend(mission.clocks.values().map(|clock| &clock.condition));
     conditions
 }
 
@@ -62,9 +65,6 @@ fn of_steps<'a>(steps: &'a [Step], conditions: &mut Vec<&'a Condition>) {
     Step::walk(steps, &mut |step| {
         if let Step::If { only_if, .. } = step {
             conditions.push(only_if);
-        }
-        if let Step::Sequence(steps) | Step::Beside { after: _, steps } | Step::Go { on_timeout: steps, .. } = step {
-            of_steps(steps, conditions);
         }
     });
 }
@@ -150,6 +150,15 @@ pub(super) fn changes_the_story(steps: &[Step], reads_doors: bool) -> bool {
     })
 }
 
+/// Whether all that these steps can still change is to show tasks that are shown already: a task is never hidden again, so a
+/// rule that only does that may have fired or not.
+pub(super) fn only_shows_the_shown(steps: &[Step], tasks: &BTreeMap<Name, Task>, reads_doors: bool) -> bool {
+    steps.iter().all(|step| match step {
+        Step::Objective { objective, verb: TaskVerb::Show, why: _ } => tasks[objective] != Task::Hidden,
+        other => !changes_the_story(std::slice::from_ref(other), reads_doors),
+    })
+}
+
 /// What is still asked at a place of the search: it goes by the tracks that are off for good.
 pub(super) struct Memory {
     mission: Arc<Drawn>,
@@ -205,6 +214,10 @@ impl Remembered {
             }
         }
         for (_, rule) in mission.every_rule().filter(|(within, _)| !spent.contains(*within)) {
+            // A use asks whether the squad has its key, as a condition would.
+            if let Some(key) = &rule.needs {
+                remembered.note_stash(key);
+            }
             match &rule.on {
                 Event::Happening(Happening::Damaged(target) | Happening::Mended(target) | Happening::Destroyed(target)) => {
                     remembered.targets.insert(target.clone());

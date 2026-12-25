@@ -1,14 +1,15 @@
-//! Side tracks that only ride along. Such a track ticks tasks and cuts radios that nothing else goes by, so the story goes the
-//! same way with its rules and without them: whether the mission can be won is searched without them, and each is then searched
-//! once with the story, for its own rules and tasks. Searched all together, the states of the tracks would multiply each
-//! other's.
+//! Side tracks that only ride along. Such a track ticks tasks, cuts radios and sends away people that nothing else goes by, so
+//! the story goes the same way with its rules and without them: whether the mission can be won is searched without them, and
+//! each is then searched once with the story, for its own rules and tasks. Searched all together, the states of the tracks
+//! would multiply each other's.
 
 use std::collections::BTreeSet;
 
 use mission::condition::{Condition, Quantity, Reading};
-use mission::story::{Event, Step};
+use mission::story::{Deed, Event, Step};
 use mission::talk::{Question, Talk};
-use mission::{Mission, Name};
+use mission::cast::People;
+use mission::{Mission, Name, NameKind};
 
 use super::reads::{changes_the_story, quantities, reads_doors};
 
@@ -24,6 +25,8 @@ pub(super) struct Rider {
 struct Changes<'a> {
     tasks: BTreeSet<&'a Name>,
     radios: BTreeSet<&'a Name>,
+    /// The groups whose people it sends out of the story.
+    dismissed: BTreeSet<&'a Name>,
     reads_doors: bool,
 }
 
@@ -52,8 +55,29 @@ fn rider(mission: &Mission, track: &Name) -> Option<Rider> {
     let is_shared = others.any(|rule| ticks_any(&rule.steps, &changes.tasks));
     let is_asked = gone_by(mission, track).into_iter().flat_map(quantities).any(|quantity| changes.is_asked_by(quantity))
         || mission.objectives.values().filter_map(|objective| objective.count.as_ref()).any(|tally| changes.is_asked_by(&tally.counts));
+    let is_missed = is_any_asked_for(mission, track, &changes.dismissed);
     let tasks = changes.tasks.into_iter().cloned().collect();
-    (!is_shared && !is_asked).then(|| Rider { track: track.clone(), tasks })
+    (!is_shared && !is_asked && !is_missed).then(|| Rider { track: track.clone(), tasks })
+}
+
+/// Whether the story outside this track names one of these groups, its side or one of its characters. Who is named nowhere
+/// is missed by nothing when he is gone.
+fn is_any_asked_for(mission: &Mission, track: &Name, groups: &BTreeSet<&Name>) -> bool {
+    if groups.is_empty() {
+        return false;
+    }
+    let asked = mission.story_asks_beside(track);
+    let is_asked = |kinds: &[NameKind], name: &Name| kinds.iter().any(|&kind| asked.contains(&(kind, name.clone())));
+    groups.iter().any(|&group| {
+        let of = &mission.cast.groups[group];
+        let mut characters = of.people.iter().filter_map(|people| match people {
+            People::Character(character) => Some(&character.name),
+            People::Unnamed { .. } | People::Wave { .. } => None,
+        });
+        is_asked(&[NameKind::Group, NameKind::Counted], group)
+            || is_asked(&[NameKind::Side, NameKind::Counted], &of.side)
+            || characters.any(|name| is_asked(&[NameKind::Character], name))
+    })
 }
 
 impl<'a> Changes<'a> {
@@ -69,9 +93,14 @@ impl<'a> Changes<'a> {
                 true
             }
             Step::Track { track: switched, to: _ } => switched == track,
+            Step::Deed(Deed::Dismiss(group)) => {
+                self.dismissed.insert(group);
+                true
+            }
             Step::If { only_if: _, then, otherwise } => {
                 self.are_all_its_own(then, track) && self.are_all_its_own(otherwise, track)
             }
+            Step::Sequence(steps) | Step::Beside { after: _, steps } => self.are_all_its_own(steps, track),
             other => !changes_the_story(std::slice::from_ref(other), self.reads_doors),
         })
     }
@@ -122,6 +151,18 @@ fn gone_by<'a>(mission: &'a Mission, track: &Name) -> Vec<&'a Condition> {
             turning(&answer.steps, reads_doors, &mut conditions);
         }
     }
+    for scene in mission.scenes.values() {
+        for steps in [&scene.steps, &scene.cleanup] {
+            turning(steps, reads_doors, &mut conditions);
+        }
+    }
+    for cutscene in mission.cutscenes.values() {
+        for shot in &cutscene.shots {
+            turning(&shot.steps, reads_doors, &mut conditions);
+        }
+        turning(&cutscene.captions_only, reads_doors, &mut conditions);
+    }
+    conditions.extend(mission.clocks.values().map(|clock| &clock.condition));
     conditions
 }
 

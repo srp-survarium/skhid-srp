@@ -160,3 +160,104 @@ fn the_harm_of_a_target_is_searched_only_where_something_asks_about_it() {
     let stage = "\n    on destroyed=gong {\n        win\n    }";
     assert_eq!(only_way(&Bell { things: GONG, stages: &[("crossing", stage)], ..Bell::default() }).shut, None);
 }
+
+/// Who is sent away is missed by nothing when nothing outside the track names him, his group or his side.
+#[test]
+fn a_track_that_sends_away_somebody_nobody_asks_for_rides_along() {
+    let track = "\n    on use=tree prompt=\"Send him home\" {\n        do {\n            dismiss villagers\n        }\n    }";
+    let bell = Bell { head: "tracks home", tracks: &[("home", track)], stages: &[("crossing", WIN_AT_THE_BRIDGE)], ..Bell::default() };
+    let riders: Vec<Name> = riders::of(&bell.compiled()).into_iter().map(|rider| rider.track).collect();
+    assert_eq!(riders, [name("home")]);
+}
+
+/// The story needs the man, by his name or by his side: searched without the track, nobody would ever send him away.
+#[test]
+fn a_track_that_sends_away_somebody_the_story_asks_for_is_searched_with_it() {
+    let track = "\n    on use=tree prompt=\"Send him home\" {\n        dismiss villagers\n    }";
+    let by_name = "\n    on use=baker prompt=\"Greet\" {\n        win\n    }";
+    let by_side = "\n    on enter=bank if=\"alive(locals) == 1\" {\n        win\n    }";
+    let sent = vec![Move::Comes(Happening::Use { spot: Spot::Point(name("tree")), hold: None })];
+    for stage in [by_name, by_side] {
+        let bell = Bell { head: "tracks home", tracks: &[("home", track)], stages: &[("crossing", stage)], ..Bell::default() };
+        // His death loses the mission: else it would be the first place from which no win can be reached.
+        let way = only_way_of(&needed(&bell));
+        assert_eq!(way.shut, Some(Shut::DeadEnd(sent.clone())), "{stage}");
+    }
+}
+
+#[test]
+fn a_track_whose_task_a_scene_asks_is_searched_with_it() {
+    let errands = errands(1);
+    let tracks = errands.tracks();
+    let head = format!("fact lamp 1 min=0 max=1\n    {}", errands.head);
+    let scene = "\n    if \"done(errand_1) == 1\" {\n        set lamp 0\n    }";
+    let stage = "\n    on use=bridge prompt=\"Brew\" {\n        play brew\n    }\n    on enter=bank if=\"lamp == 1\" {\n        win\n    }";
+    let way = only_way(&Bell {
+        head: &head,
+        tasks: &errands.tasks,
+        tracks: &tracks,
+        scene: Some(("brew", scene)),
+        stages: &[("crossing", stage)],
+        ..Bell::default()
+    });
+    assert!(matches!(way.shut, Some(Shut::DeadEnd(_))), "{way:?}");
+}
+
+#[test]
+fn a_track_whose_task_a_clock_runs_by_is_searched_with_it() {
+    let errands = errands(1);
+    let tracks = errands.tracks();
+    let stage = "\n    on entered {\n        timer brew 5 while=\"done(errand_1) == 0\" why=\"The fire is out\"\n    }\n    on timer=brew {\n        win\n    }";
+    let way = only_way(&Bell { head: &errands.head, tasks: &errands.tasks, tracks: &tracks, stages: &[("crossing", stage)], ..Bell::default() });
+    assert!(matches!(way.shut, Some(Shut::DeadEnd(_))), "{way:?}");
+}
+
+const BOX: &str = "thing box key at=\"tree\" title=\"A box\"";
+
+/// Only the use asks for the key, and what that use does shuts the mission.
+#[test]
+fn a_key_that_only_a_use_needs_is_searched() {
+    let stage = "\n    on enter=bank if=\"lamp == 1\" {\n        win\n    }\n    on use=bridge prompt=\"Blow it out\" needs=box {\n        set lamp 0\n    }";
+    let way = only_way(&Bell { head: "fact lamp 1 min=0 max=1", things: BOX, stages: &[("crossing", stage)], ..Bell::default() });
+    assert!(matches!(way.shut, Some(Shut::DeadEnd(_))), "{way:?}");
+}
+
+/// Only the clock asks for the box, and taking it stands the clock for good.
+#[test]
+fn a_key_that_only_a_clock_runs_by_is_searched() {
+    let stage = "\n    on entered {\n        timer brew 5 while=\"found(box) == 0\" why=\"The box is gone\"\n    }\n    on timer=brew {\n        win\n    }";
+    let way = only_way(&Bell { things: BOX, stages: &[("crossing", stage)], ..Bell::default() });
+    assert!(matches!(way.shut, Some(Shut::DeadEnd(_))), "{way:?}");
+}
+
+#[test]
+fn rules_that_only_show_a_task_that_is_shown_do_not_tell_places_apart() {
+    let states = |second: &str| {
+        let errands = errands(1);
+        let stage = format!(
+            "\n    on enter=orchard {{\n        objective show errand_1\n    }}{second}\n    on use=tree prompt=\"Report\" {{\n        objective done errand_1\n    }}{WIN_AT_THE_BRIDGE}"
+        );
+        only_way(&Bell { tasks: &errands.tasks, stages: &[("crossing", &stage)], ..Bell::default() }).states
+    };
+    assert_eq!(states("\n    on enter=shed {\n        objective show errand_1\n    }"), states(""));
+}
+
+/// A rule that shows a task and counts as well has to stay fired: fired twice, it would count to the win.
+#[test]
+fn a_rule_that_does_more_than_show_is_remembered() {
+    let errands = errands(1);
+    let head = "fact count 0 min=0 max=2";
+    let stage = "\n    on use=tree prompt=\"Count\" {\n        objective show errand_1\n        add count 1\n    }\n    on enter=bank if=\"count == 2\" {\n        win\n    }\n    on enter=shed {\n        objective done errand_1\n    }";
+    let way = only_way(&Bell { head, tasks: &errands.tasks, stages: &[("crossing", stage)], ..Bell::default() });
+    assert_eq!(way.shut, Some(Shut::NoWin));
+}
+
+/// The track is switched off and on again: the gong that was broken while it was on stays broken.
+#[test]
+fn what_a_track_asks_is_kept_while_it_can_still_be_switched_on() {
+    let ring = "\n    on use=bridge prompt=\"Ring\" if=\"lives(gong) > 0\" {\n        win\n    }";
+    // The stage's own win never holds: the way to it is the track's.
+    let stage = "\n    on enter=orchard again=0 {\n        track ring on\n    }\n    on enter=shed again=0 {\n        track ring off\n    }\n    on enter=bank if=\"lamp == 1\" {\n        win\n    }\n    on enter=shed {\n        set lamp 0\n    }";
+    let way = only_way(&Bell { head: "fact lamp 0 min=0 max=1", things: GONG, tracks: &[("ring", ring)], stages: &[("crossing", stage)], ..Bell::default() });
+    assert!(matches!(way.shut, Some(Shut::DeadEnd(_))), "{way:?}");
+}
