@@ -207,6 +207,8 @@ fn a_test_has_the_options_it_names_and_the_rest_by_its_seed() {
         draws,
         from: None,
         acts: Vec::new(),
+        posts: Vec::new(),
+        routes: Vec::new(),
         stages: Vec::new(),
         expect: Vec::new(),
     };
@@ -227,4 +229,51 @@ fn a_test_has_the_options_it_names_and_the_rest_by_its_seed() {
     assert_eq!(by_seed("way", &named), vec![true; 32]);
     // Naming one variant's option leaves the others' draws as they were.
     assert_eq!(by_seed("time", &named), free);
+}
+
+#[test]
+fn a_test_mans_the_posts_that_it_names_and_draws_the_others() {
+    let mission = with_a_mill("door weir yard loft", |_| {});
+    for seed in 0..32 {
+        let trial = Trial {
+            humans: 1,
+            level: name("normal"),
+            seed,
+            draws: Vec::new(),
+            from: None,
+            acts: Vec::new(),
+            posts: names("loft"),
+            routes: Vec::new(),
+            stages: Vec::new(),
+            expect: Vec::new(),
+        };
+        let drawn = for_match(mission.clone()).draw_for(&trial);
+        assert!(posts(&drawn).contains(&"loft"), "{:?}", posts(&drawn));
+        assert_eq!(posts(&drawn).len(), 3);
+    }
+}
+
+#[test]
+fn a_test_walks_the_route_that_it_names_and_no_other_walk_draws_it() {
+    let mission = with_walks("brook loop", "brook loop", "lane");
+    for seed in 0..32 {
+        let trial = Trial {
+            humans: 1,
+            level: name("normal"),
+            seed,
+            draws: Vec::new(),
+            from: None,
+            acts: Vec::new(),
+            posts: Vec::new(),
+            routes: names("loop"),
+            stages: Vec::new(),
+            expect: Vec::new(),
+        };
+        let drawn = for_match(mission.clone()).draw_for(&trial);
+        let walks = ["herd", "idle"].map(|group| match &drawn.cast.groups[&name(group)].life {
+            Some(Routine::Patrol(patrol)) => patrol.routes.clone(),
+            life => panic!("{life:?}"),
+        });
+        assert!(walks.contains(&names("loop")), "{walks:?}");
+    }
 }

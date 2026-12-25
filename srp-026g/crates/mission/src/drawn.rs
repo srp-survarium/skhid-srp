@@ -39,17 +39,18 @@ impl ForMatch {
     /// `below` gives a number from 0 up to the one it is given, which it leaves out.
     pub fn draw(self, below: &mut dyn FnMut(Draw, i64) -> i64) -> Drawn {
         let options = self.options_drawn(&mut |all| below(Draw::Options, all));
-        self.finished(options, below)
+        self.finished(options, &[], &[], below)
     }
 
-    /// As [`ForMatch::draw`] by the trial's seed, but the variants whose option the trial names have that one. Every
-    /// variant is drawn, so naming one leaves the others' draws as they were. Whoever plays trials draws by this.
+    /// As [`ForMatch::draw`] by the trial's seed, but the variants, posts and routes that the trial names are as it says.
+    /// All are drawn nonetheless, so naming an option leaves the others' draws as they were. Whoever plays trials draws
+    /// by this.
     pub fn draw_for(self, trial: &Trial) -> Drawn {
         let mut seed = trial.seed;
         let mut below = |of: i64| (next(&mut seed) % of.unsigned_abs().max(1)) as i64;
         let mut options = self.options_drawn(&mut below);
         options.extend(trial.draws.iter().cloned());
-        self.finished(options, &mut |_, all| below(all))
+        self.finished(options, &trial.posts, &trial.routes, &mut |_, all| below(all))
     }
 
     /// The option of each variant, each drawn as often as its weight says.
@@ -61,12 +62,18 @@ impl ForMatch {
         options.collect()
     }
 
-    /// The mission of these options, its posts and routes drawn.
-    fn finished(self, options: BTreeMap<Name, Name>, below: &mut dyn FnMut(Draw, i64) -> i64) -> Drawn {
+    /// The mission of these options, its posts and routes drawn; those that are named go before chance.
+    fn finished(
+        self,
+        options: BTreeMap<Name, Name>,
+        posts: &[Name],
+        routes: &[Name],
+        below: &mut dyn FnMut(Draw, i64) -> i64,
+    ) -> Drawn {
         let mut drawn = Drawn::with(self, options);
         // The site of a group, or its route, may hang on an option.
-        camps::draw_posts(&mut drawn.mission, &mut |all| below(Draw::Posts, all));
-        camps::draw_routes(&mut drawn.mission, &mut |all| below(Draw::Routes, all));
+        camps::draw_posts(&mut drawn.mission, posts, &mut |all| below(Draw::Posts, all));
+        camps::draw_routes(&mut drawn.mission, routes, &mut |all| below(Draw::Routes, all));
         drawn
     }
 }
