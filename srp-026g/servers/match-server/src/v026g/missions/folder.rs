@@ -333,15 +333,32 @@ impl fmt::Display for Refused {
 #[cfg(test)]
 mod tests {
     use mission::cast::People;
+    use mission::story::Step;
     use mission::{Humans, Seconds};
     use survarium::v026g::maps::MapMode;
 
     use super::*;
 
     fn mission(name: &str, project: &str) -> Mission {
-        let mut mission = mission::kept_mission();
+        let mut mission = kept_as_offered();
         mission.head.name = Name::new(name).expect("a name");
         mission.map.project = project.to_owned();
+        mission
+    }
+
+    /// The kept mission has everything that a mission can have: here without what no server plays yet, so that it is offered.
+    fn kept_as_offered() -> Mission {
+        let mut mission = mission::kept_mission();
+        let people = mission.cast.groups.values_mut().flat_map(|group| &mut group.people);
+        for person in people {
+            if let People::Character(character) = person {
+                character.needed = None;
+            }
+        }
+        let rules = mission.stages.values_mut().flat_map(|stage| &mut stage.rules);
+        for rule in rules {
+            rule.steps.retain(|step| !matches!(step, Step::Encounter(_)));
+        }
         mission
     }
 
@@ -491,6 +508,10 @@ mod tests {
         let mut empty = mission("barn", project);
         empty.cast.groups.values_mut().for_each(|group| group.people.clear());
         empty.stages.values_mut().for_each(|stage| stage.rules.clear());
+        // Nor anything else that asks for one of them by name: the file would not load.
+        empty.talks.clear();
+        empty.encounters.clear();
+        empty.trials.clear();
         let level = empty.head.difficulties[0].clone();
         let files = [("a-empty.json", empty.save()), ("b-broken.json", "{".to_owned()), ("c-good.json", good), ("notes.txt", "no mission".to_owned())];
         let files = files.iter().map(|(name, text)| (*name, text.as_str())).collect::<Vec<_>>();
