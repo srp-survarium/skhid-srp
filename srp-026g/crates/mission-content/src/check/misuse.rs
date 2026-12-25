@@ -29,6 +29,13 @@ pub(crate) enum Misuse {
         key: Option<&'static str>,
         not: Not,
     },
+    /// A key that the line had once.
+    Gone {
+        word: &'static str,
+        key: &'static str,
+        /// What to write now.
+        instead: &'static str,
+    },
     /// `when=` beside another event, where `if=` was meant.
     WhenForIf,
     /// A block of names holds something else.
@@ -109,6 +116,7 @@ impl fmt::Display for Misuse {
             }
             Misuse::Value { word, key: None, not } => write!(f, "{word}: {not}"),
             Misuse::Value { word, key: Some(key), not } => write!(f, "{word} {key}=: {not}"),
+            Misuse::Gone { word, key, instead } => write!(f, "{word} {key}= is gone: {instead}"),
             Misuse::WhenForIf => {
                 f.write_str("'when=' is an event of its own (\"on when=...\"); a condition beside an event is if=")
             }

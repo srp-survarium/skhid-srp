@@ -253,6 +253,14 @@ impl Sim {
         self.played(time).1
     }
 
+    /// The clip that the body at `place` plays of a motion at `time`.
+    pub fn motion_at(&self, time: u32, place: mission_rule::Place) -> Option<mission_rule::Playing> {
+        let OptionsBeyond::Mission(tables) = &self.kind else {
+            return None;
+        };
+        self.mission_at(time).motion(tables, place, time)
+    }
+
     /// The timelimit rule, which knows who is in the match, and the mission's rule, which says what body comes into it. In a
     /// tick the game plays the entries and leaves before the values.
     fn played(&self, time: u32) -> (TimelimitRule, mission_rule::State) {
@@ -551,7 +559,7 @@ impl Sim {
             gather,
             tdm,
             own: match self.kind {
-                OptionsBeyond::Mission(_) => SrpState::Mission(self.mission_at(time)),
+                OptionsBeyond::Mission(_) => SrpState::Mission(self.mission_at(time), Default::default()),
                 OptionsBeyond::Plain | OptionsBeyond::Range => SrpState::None,
             },
             research,

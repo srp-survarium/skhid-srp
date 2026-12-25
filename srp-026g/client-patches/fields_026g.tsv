@@ -109,6 +109,7 @@ vostok::ddraw_probe_frame	ddraw	0x18	u32	the DirectDraw object DirectDrawCreate 
 scaleform::avm_text_field	as3_collectible	-0x20	u32	collectible AS3 object pointer; low bit is its GC tag
 scaleform::avm_text_field	as3_raw	-0x1C	u32	raw AS3 object pointer, preferred when nonzero
 survarium::image	medkit_vtable	0xA1C79C	u32	medkit's primary vtable, written by ctor 0x33CAE6 (all medical consumables)
+survarium::image	empty_string	0x9DB708	u32	the image's empty string: what an active object's use_info gives for no prompt (battery use_info 0x3007C3)
 survarium::item	vtable	0x0	u32	primary interface (an item's vtable); medkit type checked before reading its activity fields
 survarium::item	medkit	0x0	obj<survarium::medkit>	itself as a medkit: only when its vtable is MEDKIT_VTABLE (the ctor 0x33CAE6), which the reader checks first
 survarium::medkit	duration	0x29C	u32	configured activity milliseconds, modified by drug_activity_time (0x33D3EF)
@@ -185,6 +186,8 @@ vostok::engine_cfg	children	0x0	ptr<vostok::engine_cfg>	child array when node_ty
 vostok::engine_cfg	node_type	0x14	u16	binary config type: boolean 0, integer 1, float 2, table 3, array 4, text 5
 vostok::engine_cfg	count	0x16	u16	child count for tables and arrays
 vostok::engine_cfg	size	0x18	size	binary config record stride, cfg_child 0xF6B10
+vostok::engine_cfg	key	0x8	ptr<u8>	its name in its table, a C string relocated to an address by the loader as a text's (an item of a list has none that is read)
+vostok::engine_cfg	name_crc	0x10	u32	the CRC-32 of its name, by which cfg_child 0xF6B10 finds it in its table, whose records stand in this number's order
 vostok::binary_config	root	0x108	ptr<vostok::engine_cfg>	root record of the loaded binary config
 survarium::simple_game_project	config	0x17C	ptr<vostok::binary_config>	project binary config, insert 0x285750
 survarium::simple_game_project	scene	0x180	ptr<survarium::game_scene>	project scene, insert_static 0x285540
@@ -236,6 +239,7 @@ survarium::image	ambient_light_methods	0xA0AC4C	obj<survarium::object_ambient_li
 survarium::image	particle_methods	0xA0AFAC	obj<survarium::object_particle_visual_methods>	object_particle_visual native vtable (its first, of the object at +0) including RTTI at -4
 survarium::image	probe_methods	0xA0ABEC	obj<survarium::object_environment_probe_methods>	object_environment_probe native vtable including RTTI at -4
 survarium::project_insert_frame	physics	4	ptr<vostok::physics::bullet_physics_world>	insert entry ESP+4: the physics world, not scene camera director
+survarium::project_create_frame	config	0x8	ptr<vostok::binary_config>	create_game_objects 0x22C010's second argument, the project's config: every list of the project is read through its root (0x22C11E on), and the project keeps it (+17Ch, 0x22C0FB)
 survarium::history_save_frame	writer	8	ptr<vostok::buffer_writer>	serialize epilogue EBP+8: writer argument
 survarium::bullet_manager	physics	0x98	ptr<vostok::physics::bullet_physics_world>	physics world used for ray tests and lamp history
 vostok::animation::skeleton_bone	computed_layers	0x18	u8	computed matrix selection: render bit 1, damage bit 2; 0x3B2AF0 and 0x3B2C90

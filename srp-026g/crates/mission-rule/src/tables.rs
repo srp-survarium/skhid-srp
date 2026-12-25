@@ -1,5 +1,5 @@
 //! The match's tables: which places are bodies, where lives begin and as whom, which a [`Life`] names
-//! rows of, the mission's own traps, which a [`TrapRow`] does, and the motions of its men, which a [`MotionRow`] does. A mission match's options carry
+//! rows of, the mission's own traps, which a [`TrapRow`] does, the motions of its men, which a [`MotionRow`] does, and the shots of its short scenes, which a [`ShotRow`] does. A mission match's options carry
 //! them, so every game has the same ones for the whole of the match.
 //!
 //! They travel in srp's block of the options as a run of its entries, each a tag, a length byte and
@@ -13,15 +13,23 @@
 //! | 17 | 1 to 24 traps of 3 bytes: the row of the point (2, little-endian), the sides it lets pass (1, a bit each, side 0's the lowest) | once, if there are any |
 //! | 18 | 1 to 8 sounds of 3 bytes: the row of the point (2, little-endian), what sounds (1) | once, if there are any |
 //! | 19 | 1 to 31 motions of 8 bytes: what the man does under it (0 stands, 1 walks, 2 crouches) and 4 if it is held and 8 if his left hand is free of his weapon; the slot of its clip, the one that is held; the slot of the way in (255: none) and its ms (2, little-endian), for one that is played once 255 and the clip's own ms; the same of the way out | as often as the table is long, each full but the last |
+//! | 20 | one shot of 6 bytes and more: the lens at its beginning and at its end (1 each, degrees); what it looks at (3: 0 and the row of the point, little-endian, or 1, how high above a man's feet and 0); where the camera is, 0 and the rows of 1 to 8 points of its way (2 each, little-endian) or 1 and its place by a man: ahead, to his right (1 each, signed) and up (1), in steps of 5 cm like the height | once a shot, up to 31 |
+//! | 21 | how many rows of the points the players share from the row that the rule names, one a player (1 to 20) | once, if the match says where its players begin |
+//! | 24 | 1 to 32 rows of scenery of 3 bytes: the row of the point (2, little-endian), what it looks like (1), with 0x80 if it starts in its second state | once, after all the others, if there are any |
 //!
 //! Whoever walks the block hands over at the first tag and goes on after the run; the others are
 //! no one else's to know. The same tables have one run.
 
 use core::f32::consts::TAU;
+use core::num::NonZeroU8;
 
-use crate::command::{CharacterRow, Life, PointRow, SOUNDS, SoundRow, TRAPS, TrapRow};
+use match_place::PLACES;
+
+use crate::command::{CharacterRow, Life, PointRow, SCENERY, SOUNDS, SceneryRow, SoundRow, TRAPS, TrapRow};
 use crate::motions::{ClipSlots, MOTIONS, Motion, MotionRow};
 use crate::places::Places;
+use crate::scenery::{Scenery, SceneryKind};
+use crate::shots::{SHOTS, Shot, ShotRow};
 use crate::sides::{Side, Sides};
 use crate::sounds::{Sound, SoundKind};
 use crate::wire::Layout;
@@ -35,12 +43,18 @@ const CHARACTERS: u8 = 16;
 const MISSIONS_TRAPS: u8 = 17;
 const SOUNDS_THERE: u8 = 18;
 const MENS_MOTIONS: u8 = 19;
+const A_SHOT: u8 = 20;
+const PLAYERS_ROWS: u8 = 21;
+const THE_SCENERY: u8 = 24;
 
 /// The first entry: the layout and the bodies.
 const HEAD: usize = 1 + Places::BYTES;
 const POINT_BYTES: usize = 7;
 const TRAP_BYTES: usize = 3;
 const SOUND_BYTES: usize = 3;
+const SCENERY_BYTES: usize = 3;
+/// Beside the number of what a row looks like.
+const STARTS_SECOND: u8 = 0x80;
 
 /// The rows of a full entry of a long table: the most whose bytes its length byte can tell.
 const fn an_entry(row_bytes: usize) -> usize {
@@ -99,7 +113,7 @@ impl Point {
 }
 
 /// The whole number nearest to `number`, the last there is for one beyond it.
-fn nearest(number: f32) -> Option<i32> {
+pub(crate) fn nearest(number: f32) -> Option<i32> {
     number
         .is_finite()
         .then(|| (number + 0.5_f32.copysign(number)) as i32)
@@ -214,8 +228,24 @@ impl Sound {
     }
 }
 
+impl Scenery {
+    fn encode(self) -> [u8; SCENERY_BYTES] {
+        let [low, high] = self.point.get().to_le_bytes();
+        let starts = if self.starts_second { STARTS_SECOND } else { 0 };
+        [low, high, self.kind.number() | starts]
+    }
+
+    fn decode([low, high, what]: [u8; SCENERY_BYTES]) -> Option<Scenery> {
+        Some(Scenery {
+            point: PointRow::new(u16::from_le_bytes([low, high]))?,
+            kind: SceneryKind::of(what & !STARTS_SECOND)?,
+            starts_second: what & STARTS_SECOND != 0,
+        })
+    }
+}
+
 /// The bodies of a match, its points and characters, one of each at least, its mission's traps and
-/// sounds, each at one of the points, and the motions of its men.
+/// sounds, each at one of the points, the motions of its men and the shots of its scenes.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Tables {
     layout: Layout,
@@ -225,6 +255,9 @@ pub struct Tables {
     traps: Rows<Trap, { TRAPS as usize }>,
     sounds: Rows<Sound, { SOUNDS as usize }>,
     motions: Rows<Motion, { MOTIONS as usize }>,
+    shots: Rows<Shot, { SHOTS as usize }>,
+    scenery: Rows<Scenery, { SCENERY as usize }>,
+    player_rows: Option<NonZeroU8>,
 }
 
 impl Tables {
@@ -237,6 +270,9 @@ impl Tables {
             traps: Rows::none(),
             sounds: Rows::none(),
             motions: Rows::none(),
+            shots: Rows::none(),
+            scenery: Rows::none(),
+            player_rows: None,
         }
     }
 
@@ -283,12 +319,46 @@ impl Tables {
         Some(self)
     }
 
+    /// These tables with the shots of the mission's short scenes. None if there are more than [`SHOTS`], or one at a
+    /// point that is not there.
+    pub fn with_shots(mut self, shots: &[Shot]) -> Option<Tables> {
+        self.shots = Rows::none();
+        for &shot in shots {
+            shot.points().all(|point| self.point(point).is_some()).then(|| self.shots.add(shot))??;
+        }
+        Some(self)
+    }
+
+    /// These tables with the mission's scenery. None if there are more rows than [`SCENERY`], or one at a point that
+    /// is not there.
+    pub fn with_scenery(mut self, scenery: &[Scenery]) -> Option<Tables> {
+        self.scenery = Rows::none();
+        for &row in scenery {
+            self.point(row.point)?;
+            self.scenery.add(row)?;
+        }
+        Some(self)
+    }
+
     /// The same rows in a match with these bodies.
     pub fn of_bodies(self, bodies: Places) -> Tables {
         Tables { bodies, ..self }
     }
 
     /// How the rule's state is laid out in the worlds of the match.
+    /// The same tables, saying that the players share `rows` rows of the points, from the one that the rule names
+    /// ([`State::players_from`](crate::State::players_from)). None for no rows, more than a match has places, or more
+    /// than the table has points.
+    pub fn with_player_rows(self, rows: u8) -> Option<Tables> {
+        let player_rows = Some(players_rows(rows, self.points.all().len())?);
+        Some(Tables { player_rows, ..self })
+    }
+
+    /// How many rows the players share; none where the tables lay none for them.
+    pub fn player_rows(&self) -> Option<NonZeroU8> {
+        self.player_rows
+    }
+
     pub fn layout(&self) -> Layout {
         self.layout
     }
@@ -317,6 +387,12 @@ impl Tables {
         Some((self.point(point)?, kind))
     }
 
+    /// Where `row` of the scenery is, and what it is; none if the mission has fewer.
+    pub fn scenery(&self, row: SceneryRow) -> Option<(Point, Scenery)> {
+        let scenery = *self.scenery.all().get(usize::from(row.get()))?;
+        Some((self.point(scenery.point)?, scenery))
+    }
+
     /// None if the mission has fewer.
     pub fn motion(&self, motion: MotionRow) -> Option<Motion> {
         self.motions.all().get(usize::from(motion.get())).copied()
@@ -327,7 +403,13 @@ impl Tables {
         self.motions.all().iter().flat_map(|motion| motion.clips()).collect()
     }
 
-    fn point(&self, row: PointRow) -> Option<Point> {
+    /// None if the mission has fewer.
+    pub fn shot(&self, shot: ShotRow) -> Option<Shot> {
+        self.shots.all().get(usize::from(shot.get())).copied()
+    }
+
+    /// None if the match has fewer.
+    pub fn point(&self, row: PointRow) -> Option<Point> {
         self.points.all().get(usize::from(row.get())).copied()
     }
 
@@ -358,30 +440,46 @@ impl Tables {
             out(&[MENS_MOTIONS, (motions.len() * Motion::BYTES) as u8]);
             motions.iter().for_each(|motion| out(&motion.encode()));
         }
+        for shot in self.shots.all() {
+            let bytes = shot.encode();
+            out(&[A_SHOT, bytes.all().len() as u8]);
+            out(bytes.all());
+        }
+        if let Some(rows) = self.player_rows {
+            out(&[PLAYERS_ROWS, 1, rows.get()]);
+        }
+        let scenery = self.scenery.all();
+        if !scenery.is_empty() {
+            out(&[THE_SCENERY, (scenery.len() * SCENERY_BYTES) as u8]);
+            scenery.iter().for_each(|row| out(&row.encode()));
+        }
     }
 
     /// The tables whose run `block` begins with, and what follows it; none if it begins with none.
     pub fn read(block: &[u8]) -> Option<(Tables, &[u8])> {
         let mut tables = Tables::none();
-        let (layout, bodies, rest) = walk(
+        let (layout, bodies, player_rows, rest) = walk(
             block,
             |point| tables.points.add(point),
             |character| tables.characters.add(character),
             |trap| tables.traps.add(trap),
             |sound| tables.sounds.add(sound),
             |motion| tables.motions.add(motion),
+            |shot| tables.shots.add(shot),
+            |row| tables.scenery.add(row),
         )?;
-        Some((Tables { layout, bodies, ..tables }, rest))
+        Some((Tables { layout, bodies, player_rows, ..tables }, rest))
     }
 
     /// What follows the run that `block` begins with, for whoever has no room for the tables; none
     /// where [`read`](Self::read) finds none.
     pub fn skip(block: &[u8]) -> Option<&[u8]> {
-        walk(block, |_| Some(()), |_| Some(()), |_| Some(()), |_| Some(()), |_| Some(())).map(|(_, _, rest)| rest)
+        walk(block, |_| Some(()), |_| Some(()), |_| Some(()), |_| Some(()), |_| Some(()), |_| Some(()), |_| Some(())).map(|(.., rest)| rest)
     }
 }
 
-/// Hands on the rows of the run that `block` begins with, and gives its layout, its bodies and what follows it.
+/// Hands on the rows of the run that `block` begins with, and gives its layout, its bodies, how many rows its players
+/// share and what follows it.
 /// None if it begins with no run, or as soon as a row is not taken.
 fn walk(
     block: &[u8],
@@ -390,7 +488,9 @@ fn walk(
     mut trap: impl FnMut(Trap) -> Option<()>,
     mut sound: impl FnMut(Sound) -> Option<()>,
     mut motion: impl FnMut(Motion) -> Option<()>,
-) -> Option<(Layout, Places, &[u8])> {
+    mut shot: impl FnMut(Shot) -> Option<()>,
+    mut scenery: impl FnMut(Scenery) -> Option<()>,
+) -> Option<(Layout, Places, Option<NonZeroU8>, &[u8])> {
     let (head, rest) = entry(block, TAG)?;
     let (&layout, bodies) = head.split_first()?;
     let layout = Layout::of(layout)?;
@@ -427,7 +527,44 @@ fn walk(
         return None;
     }
     let (motions, rest) = long(rest, MENS_MOTIONS, |bytes| motion(Motion::decode(bytes)?))?;
-    (motions <= usize::from(MOTIONS)).then_some((layout, bodies, rest))
+    if motions > usize::from(MOTIONS) {
+        return None;
+    }
+    let (mut shots, mut rest) = (0, rest);
+    while rest.first() == Some(&A_SHOT) {
+        let (bytes, after) = entry(rest, A_SHOT)?;
+        let one = Shot::decode(bytes)?;
+        shots += 1;
+        (shots <= SHOTS && one.points().all(|point| usize::from(point.get()) < count)).then_some(())?;
+        shot(one)?;
+        rest = after;
+    }
+    let mut player_rows = None;
+    if rest.first() == Some(&PLAYERS_ROWS) {
+        let (bytes, after) = entry(rest, PLAYERS_ROWS)?;
+        let &[rows] = bytes else {
+            return None;
+        };
+        player_rows = Some(players_rows(rows, count)?);
+        rest = after;
+    }
+    if let Some((bytes, after)) = entry(rest, THE_SCENERY) {
+        for &bytes in rows::<SCENERY_BYTES>(bytes, SCENERY)? {
+            let one = Scenery::decode(bytes)?;
+            (usize::from(one.point.get()) < count).then_some(())?;
+            scenery(one)?;
+        }
+        rest = after;
+    } else if rest.first() == Some(&THE_SCENERY) {
+        return None;
+    }
+    Some((layout, bodies, player_rows, rest))
+}
+
+/// A run of players' rows: at least one, a player's each at most, and all of them points of the table.
+fn players_rows(rows: u8, points: usize) -> Option<NonZeroU8> {
+    let fits = rows <= PLACES && usize::from(rows) <= points;
+    NonZeroU8::new(rows).filter(|_| fits)
 }
 
 /// Hands on the rows of the entries of this tag that `block` begins with, each entry full but the last, and gives their
@@ -475,6 +612,7 @@ mod tests {
 
     use super::*;
     use crate::motions::{ClipSlot, During, LeftHand, Part, Played};
+    use crate::shots::{Beside, Eye, Height, Lens, Look, Way};
 
     fn point(x: f32, yaw: f32) -> Point {
         Point::at([x, 12.5, -80.0], yaw).unwrap()
@@ -645,7 +783,7 @@ mod tests {
         let bell = Sound { point: PointRow::new(36).unwrap(), kind: SoundKind::Bell };
         let tables = tables.with_sounds(&[bell]).unwrap().with_motions(&motions()).unwrap();
         let run = run(&tables);
-        assert_eq!(run[..8], [14, 4, 7, 0b10, 0b10, 0b1000, 15, 252]);
+        assert_eq!(run[..8], [14, 4, 16, 0b10, 0b10, 0b1000, 15, 252]);
         let after_the_full_entry = [
             [15, 7].as_slice(),
             &[50, 0, 0xFF, 0xFF, 0x98, 0x3A, 0xC0],
@@ -683,6 +821,48 @@ mod tests {
     }
 
     /// Every kit of every side has a byte of its own.
+    fn shots() -> [Shot; 3] {
+        let row = |n| PointRow::new(n).unwrap();
+        let lens = |degrees| Lens::new(degrees).unwrap();
+        let up = Height::of(1.6).unwrap();
+        [
+            Shot { eye: Eye::On(Way::through(&[row(2), row(0), row(1)]).unwrap()), look: Look::At(row(1)), lens: [lens(45), lens(30)] },
+            Shot { eye: Eye::By(Beside::of(-2.5, 0.3, up).unwrap()), look: Look::AtMan(up), lens: [lens(25), lens(90)] },
+            Shot::default(),
+        ]
+    }
+
+    #[test]
+    fn the_shots_bytes_are_these_and_come_back() {
+        let tables = tables(3, 1, 0).unwrap().with_shots(&shots()).unwrap();
+        let bytes = run(&tables);
+        let written = [
+            20, 12, 45, 30, 0, 1, 0, 0, 2, 0, 0, 0, 1, 0, //
+            20, 9, 25, 90, 1, 32, 0, 1, 206, 6, 32, //
+            20, 8, 45, 45, 0, 0, 0, 0, 0, 0,
+        ];
+        assert!(bytes.ends_with(&written), "{bytes:?}");
+        let block = [&bytes[..], b"after"].concat();
+        assert_eq!(Tables::read(&block), Some((tables.clone(), &b"after"[..])));
+        assert_eq!(Tables::skip(&block), Some(&b"after"[..]));
+        assert_eq!(tables.shot(ShotRow::new(1).unwrap()), Some(shots()[1]));
+        assert_eq!(tables.shot(ShotRow::new(3).unwrap()), None);
+    }
+
+    #[test]
+    fn a_shot_names_points_that_the_table_has() {
+        assert_eq!(tables(2, 1, 0).unwrap().with_shots(&shots()), None);
+        let too_many = [Shot::default(); SHOTS as usize + 1];
+        assert_eq!(tables(1, 1, 0).unwrap().with_shots(&too_many), None);
+        let three_points = run(&tables(3, 1, 0).unwrap().with_shots(&shots()[..1]).unwrap());
+        let last = three_points.len() - 2;
+        for (at, byte) in [(last, 3), (last - 8, 2), (last - 11, 24)] {
+            let mut wrong = three_points.clone();
+            wrong[at] = byte;
+            assert_eq!(Tables::read(&wrong), None, "byte {at} as {byte}");
+        }
+    }
+
     #[test]
     fn a_character_is_its_kit_and_its_side() {
         for (kit, side, byte) in [(0, 0, 0x00), (2, 0, 0x02), (1, 3, 0x0D), (2, 7, 0x1E)] {

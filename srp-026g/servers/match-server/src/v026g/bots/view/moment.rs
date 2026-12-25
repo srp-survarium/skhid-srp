@@ -8,6 +8,7 @@ use super::{ArtefactOnMap, HuntShown, LoneShown, MatchTime, Place, PlayNow, PutR
 use super::super::body::Carried;
 use super::super::live_grenades::LiveGrenade;
 use super::super::geom::view_dir;
+use super::super::kin::forward;
 use super::super::objective::{Mode, ModeRules, ObjectiveMap};
 use super::super::side::{Part, Relations, Scope, Side, Team};
 use super::super::smoke::Clouds;
@@ -32,6 +33,10 @@ use super::super::smoke::Clouds;
 /// The old 1.6 and 0.95 m (GUESS from the capsule) were 0.13 m too high
 /// standing and 0.1-0.19 m too low crouched.
 const EYE_STANDING_M: f32 = 1.46;
+/// A sitting man's hips and trunk are this far behind where his boots are (measured on the sitting clips).
+const SEAT_BACK_M: f32 = 0.55;
+/// On a seat this high a sitting man's head and chest are as high as a crouched man's (a choice).
+const CROUCH_IS_SEAT_M: f32 = 0.38;
 const EYE_STANDING_PITCH_M: f32 = 0.16;
 const EYE_CROUCHED_M: f32 = 1.14;
 const EYE_CROUCHED_STILL_M: f32 = 1.04;
@@ -171,6 +176,8 @@ pub(crate) struct PlaceView {
     /// Whether the body's physical capsule or broken-legs state forces crouch even when
     /// `key::CROUCH` is not held (`capsule_crouch` under low cover / `LegGate::Stand`).
     pub(crate) capsule_crouched: bool,
+    /// The height of the seat on which a mission's man sits; his `feet` are then where his boots are, before it.
+    pub(crate) seat_height_m: Option<f32>,
     /// Feet from the last authoritative alive world snapshot (`BodyTrack::fix`), at [`Self::seen_at`].
     pub(crate) fix_feet: Option<Vec3>,
     /// Whether the last world snapshot's controller reported overlapping an enemy body
@@ -245,13 +252,24 @@ impl PlaceView {
         Self {
             keys: self.keys & !key::CROUCH,
             capsule_crouched: false,
+            seat_height_m: None,
             ..self.clone()
         }
     }
 
     pub(crate) fn eye(&self) -> Vec3 {
         let up = eye_height(self.crouched(), self.speed(), self.pitch);
-        self.feet + Vec3::new(0.0, up, 0.0)
+        self.drawn_at(self.feet) + Vec3::new(0.0, up, 0.0)
+    }
+
+    /// Where the body is drawn and hit who stands at `feet`: there, but a sitting man behind it on his seat, and higher by
+    /// as much as his seat is higher than the one at which his parts are where a crouched man has them.
+    pub(crate) fn drawn_at(&self, feet: Vec3) -> Vec3 {
+        let Some(seat) = self.seat_height_m else {
+            return feet;
+        };
+        let [x, z] = forward(self.yaw);
+        feet + Vec3::new(-x * SEAT_BACK_M, seat - CROUCH_IS_SEAT_M, -z * SEAT_BACK_M)
     }
 
     /// Where the body looks, a vector one metre long.
@@ -459,6 +477,13 @@ impl Standing {
     }
 }
 
+/// A body that lies fallen: out of the fight, and still in the way of its foes.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Lying {
+    pub(crate) side: Side,
+    pub(crate) at: Vec3,
+}
+
 /// The match at one moment.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct MatchView {
@@ -471,6 +496,7 @@ pub(crate) struct MatchView {
     /// Who fights whom.
     pub(crate) relations: Relations,
     pub(crate) places: Vec<PlaceView>,
+    pub(crate) lying: Vec<Lying>,
     pub(crate) batteries: Vec<BatteryState>,
     /// By battery number: the HUD masks that came with the batteries
     /// (`WorldFacts::marks`); empty when that world gave none.
@@ -573,6 +599,11 @@ impl MatchView {
         self.places
             .iter()
             .filter(move |p| p.present && p.alive && !self.is_foe(side, p))
+    }
+
+    /// Where the foes of `side` lie fallen.
+    pub(crate) fn lying_foes(&self, side: Side) -> impl Iterator<Item = Vec3> + '_ {
+        self.lying.iter().filter(move |body| self.relations.foes(side, body.side)).map(|body| body.at)
     }
 
     /// The living of `scope`: each knows where the others are and what they do, so a play may count on them. Not everybody a shot must

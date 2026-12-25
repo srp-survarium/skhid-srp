@@ -178,6 +178,7 @@ pub mod backfill;
 /// Match recordings (`SRP_RECORD_DIR`) and their reader.
 pub mod record;
 mod registry;
+mod roster_language;
 /// "Watch replay": kept recordings made into replay files (`SRP_REPLAY_DIR`).
 pub mod replay;
 /// A player's Research units pay at most 200 score a match.
@@ -274,7 +275,7 @@ pub(crate) struct Timing {
     pub resync_after_agreed: Duration,
     /// A mode rule that has its end reports it this long after (match ms).
     pub end_delay_ms: u32,
-    /// The same of a mission's end: its players read its verdict meanwhile ([`missions::tell::VERDICT_SECONDS`]).
+    /// The same of a mission's end: its players read its verdict meanwhile ([`mission_run::tell::VERDICT_SECONDS`]).
     pub mission_end_delay_ms: u32,
     /// After the end the clients get this long to hear it.
     pub linger: Duration,
@@ -311,7 +312,7 @@ impl Default for Timing {
             resync_interval: Duration::from_secs(15),
             resync_after_agreed: Duration::from_secs(5),
             end_delay_ms: survarium::v026g::match_msgs::rules::END_DELAY_MS,
-            mission_end_delay_ms: missions::tell::VERDICT_SECONDS as u32 * 1000,
+            mission_end_delay_ms: mission_run::tell::VERDICT_SECONDS as u32 * 1000,
             linger: Duration::from_secs(5),
             final_wait: Duration::from_secs(7),
             entry_state: Duration::from_secs(4),
@@ -357,6 +358,8 @@ pub(crate) struct Settings {
     pub pvb_anti_afk: afk::Setting,
     /// `SRP_PVB_ZERO_ACTIVITY_S`: mid-match zero-activity kick timeout in bot matches.
     pub pvb_zero_activity: afk::Setting,
+    /// `SRP_MISSION_ANTI_AFK`: input anti-AFK timeout in missions; off unless set.
+    pub mission_anti_afk: afk::Setting,
     /// `SRP_RELEASED_EXE_SHA256`: the release's own game executable, which
     /// no game is asked for; `None`: every unknown one is collected.
     pub released_executable: Option<executable::Released>,
@@ -386,6 +389,7 @@ impl Default for Settings {
             anti_afk: afk::Setting::default(),
             pvb_anti_afk: afk::Setting::pvb_default(),
             pvb_zero_activity: afk::Setting::pvb_zero_activity_default(),
+            mission_anti_afk: afk::Setting::Off,
             released_executable: None,
             match_threads: 1,
             timing: Timing::default(),
@@ -497,6 +501,7 @@ impl Settings {
             bot_tuning,
             anti_afk: afk::Setting::parse(var("SRP_ANTI_AFK").as_deref()),
             pvb_anti_afk: afk::Setting::parse_pvb_anti_afk(var("SRP_PVB_ANTI_AFK").as_deref()),
+            mission_anti_afk: afk::Setting::parse_mission_anti_afk(var("SRP_MISSION_ANTI_AFK").as_deref()),
             pvb_zero_activity: afk::Setting::parse_pvb_zero_activity(
                 var("SRP_PVB_ZERO_ACTIVITY_S").as_deref(),
             ),

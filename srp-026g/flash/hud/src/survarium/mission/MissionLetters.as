@@ -11,8 +11,9 @@ package survarium.mission
    public class MissionLetters
    {
       public static const WHITE:uint = 0xFFFFFF;
-      // Where a line of the dictionaries takes what fills it.
+      // Where a line of the dictionaries takes what fills it, and where it takes a second thing.
       private static const MARK:String = "%1$s";
+      private static const SECOND_MARK:String = "%2$s";
       // A squad mate's green, as their names have it.
       public static const MATE:uint = 0x8FDC4A;
       // Small lines under a white one.
@@ -111,6 +112,17 @@ package survarium.mission
       public static function filled(line:String, value:String) : String
       {
          return line.indexOf(MARK) < 0 ? line : around(line).join(value);
+      }
+
+      // `line` with `first` in its %1$s and `second` in its %2$s, in whichever order they stand.
+      public static function filledBoth(line:String, first:String, second:String) : String
+      {
+         var at:int = line.indexOf(SECOND_MARK);
+         if(at < 0)
+         {
+            return filled(line,first);
+         }
+         return filled(line.substr(0,at),first) + second + filled(line.substr(at + SECOND_MARK.length),first);
       }
 
       // What stands before and after the %1$s of `line`: all of it and "" where it has none. By the mark's

@@ -6,6 +6,7 @@ pub(crate) mod tests;
 use std::collections::BTreeMap;
 
 use mission::Name;
+use mission::condition::Condition;
 use mission::story::Step;
 use mission::talk::{Answer, Away, BriefLine, Fight, Job, Question, Row, Talk, Topic};
 
@@ -54,25 +55,28 @@ fn question(reader: &mut Reader, line: Given) -> Question {
     if line.word() == "job" {
         return Question::Job(job(reader, line));
     }
-    reader.not_yet_values(line, &["repeat"]);
-    let only_if: Option<Written> = line.at_most_one("if");
     Question::Topic(Topic {
         name: line.one("id"),
         ask: Answer {
             label: line.one("ask"),
             steps: steps(reader, line.block()),
         },
-        only_if: only_if.map(|written| reader.condition(&written)),
-        closed: line.at_most_one("closed"),
+        repeat: line.flag("repeat"),
+        only_if: only_if(reader, line),
     })
 }
 
+fn only_if(reader: &mut Reader, line: Given) -> Option<Condition> {
+    let written: Option<Written> = line.at_most_one("if");
+    written.map(|written| reader.condition(&written))
+}
+
 fn job(reader: &mut Reader, line: Given) -> Job {
-    reader.not_yet_values(line, &["if", "closed"]);
     let block = line.block();
     Job {
         name: line.one("id"),
         ask: line.one("ask"),
+        only_if: only_if(reader, line),
         brief: brief_lines(reader, block.once("brief").block()),
         start: answer(reader, block.once("start")),
         back: block.once("back").one("label"),
@@ -93,8 +97,12 @@ fn brief_lines(reader: &mut Reader, lines: Lines) -> Vec<BriefLine> {
         if line.word() == "row" {
             return row(reader, line).map(BriefLine::Row);
         }
-        let (speaker, line) = say(reader, line);
-        Some(BriefLine::Say { speaker, line })
+        let (speaker, line, gesture) = say(reader, line);
+        Some(BriefLine::Say {
+            speaker,
+            line,
+            gesture,
+        })
     });
     lines.collect()
 }
