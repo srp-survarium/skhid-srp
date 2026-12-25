@@ -153,6 +153,8 @@ pub mod mission_squad;
 pub mod mission_squad_view;
 // patch 613: nobody in a mission is hurt once its fight is over
 pub mod mission_harm;
+// patch 621: what a mission's players do to the men of their own side
+pub mod mission_own_fire;
 // patch 614: the sounds of a mission that are heard at a place
 pub mod mission_sounds;
 // patch 616: the camera of a mission's short scenes
