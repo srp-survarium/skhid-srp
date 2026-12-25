@@ -103,7 +103,7 @@ use survarium::v026g::maps::{self, MapId};
 use survarium::v026g::twist::{self, Played, Version};
 
 use super::level_stats;
-use super::match_kind::BotsFrom;
+use super::match_kind::{BotsFrom, MissionLevel};
 use super::pvb;
 use crate::Strength;
 use crate::matchmaking_policy::{BotFill, OwnFill, TeamFill};
@@ -184,6 +184,9 @@ pub enum PrivatePlayers {
     /// Its members and the server's bots. Every free-for-all of it is played in `version`; `None`: each card in one
     /// dealt to it.
     WithBots { version: Option<twist::Pick> },
+    /// Its members, on one team of the room's size, in the mission of its pool's one map, at the difficulty its
+    /// owner chose ([`Rooms::set_level`]). It takes no newcomer into a match being played.
+    Mission { level: MissionLevel },
 }
 
 /// What the free-for-all cards of a room play: the one rule of which rooms deal their versions (decided 2026-12-21).
@@ -245,6 +248,7 @@ impl Door {
         match self {
             Door::Open { .. } | Door::Private { players: PrivatePlayers::Humans, .. } => Players::Humans,
             Door::Private { players: PrivatePlayers::WithBots { .. }, .. } => Players::WithBots,
+            Door::Private { players: PrivatePlayers::Mission { level }, .. } => Players::Mission { level: level.0 },
         }
     }
 
@@ -252,7 +256,8 @@ impl Door {
     pub fn bots_from(self) -> Option<BotsFrom> {
         let RoomKind { entry, players } = self.kind();
         match players {
-            Players::Humans => None,
+            // A mission's people are no bots of a card: its match is made with them ([`Room::bot_fill`] is none).
+            Players::Humans | Players::Mission { .. } => None,
             Players::WithBots => Some(BotsFrom::Room(entry)),
         }
     }
@@ -262,7 +267,7 @@ impl Door {
         match self {
             Door::Open { .. } | Door::Private { players: PrivatePlayers::WithBots { version: None }, .. } => Versions::Dealt,
             Door::Private { players: PrivatePlayers::WithBots { version: Some(version) }, .. } => Versions::Chosen(version),
-            Door::Private { players: PrivatePlayers::Humans, .. } => Versions::Plain,
+            Door::Private { players: PrivatePlayers::Humans | PrivatePlayers::Mission { .. }, .. } => Versions::Plain,
         }
     }
 }
@@ -492,9 +497,15 @@ impl Room {
         self.members.first().copied()
     }
 
-    /// Each side's players times two.
+    /// Each side's players times two; a mission's room has one side.
     pub fn capacity(&self) -> usize {
-        2 * usize::from(self.spec.size)
+        let sides = if self.is_mission() { 1 } else { 2 };
+        sides * usize::from(self.spec.size)
+    }
+
+    /// Whether it is a mission's room.
+    pub fn is_mission(&self) -> bool {
+        matches!(self.spec.door, Door::Private { players: PrivatePlayers::Mission { .. }, .. })
     }
 
     /// Minimum participants. A lone player or squad of an open room counts
@@ -568,6 +579,10 @@ impl Room {
         let Stage::InMatch { roster, .. } = self.stage else {
             return None;
         };
+        // Nobody comes into a mission under way.
+        if self.is_mission() {
+            return Some(0);
+        }
         let held = self.members.iter().filter(|member| !self.in_match.contains(member)).count();
         Some(crate::MAX_PLAYERS_PER_MATCH.saturating_sub(roster + held))
     }
@@ -637,7 +652,7 @@ impl Room {
             .map_or(self.members.len(), |at| at + 1);
         self.members.insert(at, account_id);
         if !self.is_open() {
-            let fewer = u8::from(self.side_count(1) < self.side_count(0));
+            let fewer = u8::from(!self.is_mission() && self.side_count(1) < self.side_count(0));
             let side = beside
                 .and_then(|mate| self.sides.get(&mate).copied())
                 .filter(|&side| self.side_count(side) < usize::from(self.spec.size))
@@ -823,6 +838,8 @@ pub enum MoveRefused {
     NoMember,
     /// The other side has its room's size (`Spec::size`).
     Full,
+    /// A mission's room has one team.
+    Mission,
 }
 
 /// A pool being sent in pieces before its create.
@@ -1080,6 +1097,15 @@ impl Rooms {
                 players: PrivatePlayers::Humans,
                 ..
             } => spec.size = PRIVATE_SIZE,
+            // Its maker's size: the most that its mission takes.
+            Door::Private {
+                players: PrivatePlayers::Mission { .. },
+                ..
+            } => {
+                if pool.len() != 1 {
+                    return Err(Refused::Bad);
+                }
+            }
             Door::Open { .. } => {}
         }
         if pool.is_empty() || spec.size == 0 {
@@ -1777,6 +1803,21 @@ impl Rooms {
         Ok(Due::Start { key: room.key, card })
     }
 
+    /// The owner of a mission's room chooses its difficulty, while it waits: whether it did.
+    pub fn set_level(&mut self, owner: u32, level: MissionLevel) -> bool {
+        let Some(room) = self.of_account.get(&owner).and_then(|key| self.rooms.get_mut(key)) else {
+            return false;
+        };
+        let may = room.owner() == Some(owner) && room.stage == Stage::Waiting;
+        match &mut room.spec.door {
+            Door::Private { players: PrivatePlayers::Mission { level: chosen }, .. } if may => {
+                *chosen = level;
+                true
+            }
+            _ => false,
+        }
+    }
+
     /// The vote's cards from the pool ([`Self::draw`]), each a map a match
     /// can be played on, and then, in a room behind `door`, each
     /// free-for-all's twist or none, where its cards are dealt any
@@ -2080,6 +2121,9 @@ impl Rooms {
         }
         if room.stage != Stage::Waiting {
             return Err(MoveRefused::Playing);
+        }
+        if room.is_mission() {
+            return Err(MoveRefused::Mission);
         }
         let member = *room.members.get(place).ok_or(MoveRefused::NoMember)?;
         let to = 1 - room.sides.get(&member).copied().unwrap_or(0).min(1);
@@ -3467,7 +3511,7 @@ mod tests {
                 let versions = match door {
                     // The plain one and the four twists: the test data has no map of the other two.
                     Door::Open { .. } => 5,
-                    Door::Private { players: PrivatePlayers::Humans, .. } => 1,
+                    Door::Private { players: PrivatePlayers::Humans | PrivatePlayers::Mission { .. }, .. } => 1,
                     Door::Private { players: PrivatePlayers::WithBots { .. }, .. } => 0,
                 };
                 assert_eq!(played.len(), versions, "{door:?}: {played:?}");

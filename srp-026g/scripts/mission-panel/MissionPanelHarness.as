@@ -34,6 +34,8 @@ package
          st_srp_hud_time_left_one_minute:"1 minute left",st_srp_hud_enemy_alarm:"raised the alarm!",
          st_srp_hud_enemy_grenade:"threw a grenade!",st_srp_hud_enemy_noticed:"noticed something",
          st_srp_hud_enemy_searching:"is looking for you",st_srp_hud_enemy_calmed:"calmed down",
+         st_srp_hud_enemy_holding:"is digging in",st_srp_hud_enemy_falling_back:"is falling back",
+         st_srp_hud_enemy_attacking:"is going on the attack!",st_srp_hud_enemy_calling_help:"is calling for help!",
          st_srp_hud_down:"You are down: %1$s s",st_srp_hud_down_give_up:"Hold %1$s to give up",
          st_srp_hud_down_give_up_key:"K",st_srp_hud_down_help_stops:"If the help stops, you die.",
          st_srp_hud_down_helping:"%1$s is helping you",st_srp_hud_mate_down:"is down!",
@@ -44,7 +46,12 @@ package
          st_srp_hud_friend_told_by:"Told by",st_srp_hud_friend_called_by:"Called by",st_srp_hud_friend_you:"you",
          st_srp_hud_call_hold:"Hold %1$s to call him",st_srp_hud_call_unbound:"Call him: no key, set it in Controls",
          st_srp_hud_call_key:"B",st_srp_hud_key_unbound:"unbound",st_srp_hud_task_optional:"optional",
-         st_srp_hud_tasks_done:"%1$s done",st_srp_hud_tasks_more_done:"%1$s more done"};
+         st_srp_hud_tasks_done:"%1$s done",st_srp_hud_tasks_more_done:"%1$s more done",
+         st_srp_hud_vote_awaited:"Your squad is waiting for you",st_srp_hud_vote_decides:"%1$s decides.",
+         st_srp_hud_vote_decides_you:"You decide.",st_srp_hud_vote_majority:"Most votes win. A tie: %1$s decides.",
+         st_srp_hud_vote_majority_you:"Most votes win. A tie: you decide.",st_srp_hud_vote_may:"%1$s may vote without %2$s.",
+         st_srp_hud_vote_may_you:"You may vote without %1$s.",st_srp_hud_vote_waiting:"Waiting for the others: %1$s of %2$s here.",
+         st_srp_hud_vote_without:"Vote without %1$s"};
 
       private var _loader:Loader = new Loader();
       private var _hud:*;
