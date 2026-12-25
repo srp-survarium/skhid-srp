@@ -98,10 +98,14 @@ tab held
 = hint The bridge is closed.
 = tab-names - / Ann, Miller
 = tab-places 290 62, 1220 328, 1364 330
-shot tab
 tab let go
 = tab-goal
 = goal Reach the old mill by the river before the ferry leaves at noon.
+;   a picture takes its own time, in which the goal's 8 s may run out
+tab held
+shot tab
+tab let go
+= tab-goal
 mode 4
 tab held
 = tab-goal
