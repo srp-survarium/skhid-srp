@@ -1422,6 +1422,10 @@ impl Tracker {
         self.relations = relations;
     }
 
+    pub(super) fn end_the_fight(&mut self) {
+        self.relations.end_the_fight();
+    }
+
     /// How his enemies treat the man at `place` from now on.
     pub(super) fn treat(&mut self, place: Place, treated: Treated) {
         self.relations.treat(place, treated);
