@@ -296,7 +296,7 @@ fn in_step(step: &Step) -> Option<&'static str> {
 /// A man goes with the players or before them, and with nobody else yet.
 fn in_order(order: &Order) -> Option<&'static str> {
     match order {
-        Order::Stay(_) | Order::Follow { who: Who::Humans, .. } => None,
+        Order::Stay(_) | Order::Carry { .. } | Order::Follow { who: Who::Humans, .. } => None,
         Order::Follow { who: Who::Character(_) | Who::Company(_), .. } => Some("follow <who is no player>"),
         Order::Walk { led: None, .. } => Some("walk <with nobody>"),
         Order::Walk { led: Some(Led { who: Who::Character(_) | Who::Company(_), .. }), .. } => Some("walk with=<who is no player>"),
@@ -306,7 +306,6 @@ fn in_order(order: &Order) -> Option<&'static str> {
         Order::Man(_) => Some("man"),
         Order::CallHelp { .. } => Some("call-help"),
         Order::Wreck { .. } => Some("wreck"),
-        Order::Carry { .. } => Some("carry"),
     }
 }
 
@@ -495,6 +494,7 @@ mod tests {
             first_unmet(&mission).map(|unmet| unmet.word)
         };
         assert_eq!(wave(Some(Order::Stay(name("tree")))), None);
+        assert_eq!(wave(Some(Order::Carry { thing: name("box"), to: None, trail: None })), None);
         let follow = |who| Order::Follow { who, listens: true };
         assert_eq!(wave(Some(follow(Who::Humans))), None);
         let baker = Who::Character(name("baker"));
@@ -515,7 +515,6 @@ mod tests {
             (Order::Attack(name("bank")), "attack"),
             (Order::Man(name("lodge")), "man"),
             (Order::CallHelp { at: name("tree"), seconds: mission::Seconds(6.0) }, "call-help"),
-            (Order::Carry { thing: name("box"), to: None, trail: None }, "carry"),
         ] {
             assert_eq!(wave(Some(order)), Some(word));
         }

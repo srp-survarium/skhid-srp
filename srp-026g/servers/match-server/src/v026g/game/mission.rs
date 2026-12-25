@@ -22,8 +22,9 @@ use thing::CarriedThing;
 
 use super::story::Story;
 use super::{Game, Settings, TICK_MS, TooLate};
-use crate::v026g::bots::{Bots, Duty, Post, Strike, Told};
+use crate::v026g::bots::{Bots, Carry, Duty, Post, Strike, Told};
 use crate::v026g::bots::view::MatchView;
+use crate::v026g::bots::side::Treated;
 use crate::v026g::missions::carried::Things;
 use crate::v026g::missions::story_clock::{StoryClock, StoryTime};
 use crate::v026g::missions::unseen::{Sight, can_be_at, position, sees};
@@ -31,7 +32,7 @@ use crate::v026g::missions::watch::ToldAFriend;
 use crate::v026g::missions::word::{Friend, FriendWord, Orders};
 use crate::v026g::missions::{
     APART, Asked, Bodies, Calm, CalmHappens, CalmLook, Entry, Field, Footing, Guards, MenInPlaces, News, OnGuard, Posts, Presence, ReliefLook, Reliefs, Radio, RollCalls,
-    Said, Stands, Wave, BotNumbers, bots, comes_to, goes_to, laid_at_the_start, life_at, pairs, posts_at_start, sound_of_bell, spots, starts_at,
+    Said, Stands, Wave, BotNumbers, bots, comes_to, goes_to, laid_at_the_start, life_at, pairs, posts_at_start, row_at, sound_of_bell, spots, starts_at,
 };
 use crate::v026g::registry::Formed;
 use crate::v026g::shown::{Body, Shown};
@@ -398,6 +399,10 @@ impl People {
         let world = self.sight.map();
         let map = &self.mission.map;
         let told = if self.standing.orders[man].waits() { Told::ToWait } else { Told::ToCome };
+        if let Some(carry) = self.carry(man) {
+            self.standing.stands_at[man] = None;
+            return Duty::Carry(carry);
+        }
         let sent_to = match self.standing.orders[man].order() {
             Some(Order::Follow { .. }) => {
                 self.standing.stands_at[man] = None;
@@ -409,7 +414,7 @@ impl People {
             }
             Some(Order::Stay(point)) => Some(point),
             // What this server does not play refuses its mission as the server starts: given here all the same, such an order
-            // moves nobody, and he goes as he would without it.
+            // moves nobody, and he goes as he would without it. So does one to carry a thing that is not laid yet.
             Some(Order::Walk { led: None, .. } | Order::Hold(_) | Order::Attack(_) | Order::Man(_) | Order::CallHelp { .. } | Order::Wreck { .. } | Order::Carry { .. })
             | None => self.standing.bodies.goes_to(man),
         };
@@ -427,9 +432,20 @@ impl People {
         });
         self.standing.stands_at[man] = match &duty {
             Duty::Post(post) => Some(post.at),
-            Duty::Round(_) | Duty::Follow(_) | Duty::Lead(_) => None,
+            Duty::Round(_) | Duty::Follow(_) | Duty::Lead(_) | Duty::Carry(_) => None,
         };
         duty
+    }
+
+    /// What this man does about the mission's thing, if his order is to carry it.
+    fn carry(&self, man: usize) -> Option<Carry> {
+        let Some(Order::Carry { to, trail, .. }) = self.standing.orders[man].order() else {
+            return None;
+        };
+        let map = &self.mission.map;
+        let way = trail.as_ref().map(|trail| bots::way_points(map, &map.routes[&trail.fallback])).unwrap_or_default();
+        let to = to.as_ref().map(|point| bots::at(map, point));
+        self.thing.as_ref()?.carry(self.men.place_of(man)?, to, way)
     }
 
     /// Where this man stands who belongs to the point `at`, or somewhere `near` it: there, or on the next spot round it that nobody has
@@ -633,6 +649,54 @@ impl Game {
                 people.standing.orders[man] = Orders::of_the_story(order);
             }
             for man in people.whom_it_concerns(men) {
+                if let Some(entry) = people.standing.bodies.entry_of(man).cloned() {
+                    game.has_a_duty(people, man, &entry);
+                }
+            }
+        });
+    }
+
+    /// Gives the mission's thing to the man who has got down at it, and takes it from him who has got down where it is to
+    /// be; and has whoever carries go by where it is now.
+    pub(super) fn carry_things(&mut self, now: Instant) {
+        let time = self.clock(now);
+        self.with_people(|game, people| {
+            let mission = people.mission.clone();
+            let men = people.standing.orders.iter().enumerate();
+            let carriers: Vec<(usize, usize, Option<Name>)> = men
+                .filter_map(|(man, orders)| match orders.order() {
+                    Some(Order::Carry { to, .. }) => Some((man, people.men.place_of(man)?, to.clone())),
+                    _ => None,
+                })
+                .collect();
+            let Some(walkers) = game.walkers.as_mut() else {
+                return;
+            };
+            let got_down: Vec<_> = carriers.iter().filter(|(_, place, _)| walkers.bots.has_got_down(*place, time)).collect();
+            for (_, place, to) in got_down {
+                let to = to.as_ref().and_then(|to| Some((row_at(&mission.map, to)?, mission.map.points[to].position)));
+                if let Some(command) = people.thing.as_mut().and_then(|thing| thing.got_down(*place, to)) {
+                    log::info!("Match {:#x}: the player {place}, a mission's man, has got down with its thing: {command:?}", game.id);
+                    game.command(people, command, now);
+                }
+            }
+            let Some(thing) = people.thing.as_mut() else {
+                return;
+            };
+            if !thing.has_news() {
+                return;
+            }
+            let holder = thing.holder();
+            if let Some(walkers) = game.walkers.as_mut() {
+                walkers.bots.thing_is_in_hands(holder);
+                let men = (0..mission.cast.men().len()).filter_map(|man| Some((man, people.men.place_of(man)?)));
+                for (man, place) in men {
+                    // While he carries it his enemies go for him as for anybody.
+                    let treated = if holder == Some(place) { Treated::default() } else { bots::treated(&mission, man) };
+                    walkers.bots.treat(place, treated);
+                }
+            }
+            for &(man, ..) in &carriers {
                 if let Some(entry) = people.standing.bodies.entry_of(man).cloned() {
                     game.has_a_duty(people, man, &entry);
                 }

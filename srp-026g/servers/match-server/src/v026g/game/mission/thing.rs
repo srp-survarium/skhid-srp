@@ -3,13 +3,22 @@
 //! The server says where it is to be (`mission_rule::ThingTo`); the game holds it and lets it fall. So the match remembers
 //! its last command, and takes from the newest trusted world whether that has come about.
 
+use mapdata::Vec3;
 use mission::Drawn;
 use mission::Name;
 use mission::map::Position;
-use mission_rule::{Command, Moved, PointRow, State, ThingTo};
+use mission_rule::{Command, Moved, Place, PointRow, State, ThingTo};
 
+use crate::v026g::bots::{Carry, CarryTask};
 use crate::v026g::missions::carried::ThingAt;
 use crate::v026g::missions::row_at;
+
+/// Where it lies no further from where it lay, it lies there still, metres.
+const SAME_PLACE_M: f64 = 0.5;
+
+fn vec3(at: Position) -> Vec3 {
+    Vec3::new(at.x as f32, at.y as f32, at.z as f32)
+}
 
 pub(super) struct CarriedThing {
     name: Name,
@@ -19,6 +28,14 @@ pub(super) struct CarriedThing {
     moved: Option<Moved>,
     /// Where it is, by that command and the newest trusted world.
     is: ThingAt,
+    /// How long it takes to take it up, and to put it down, seconds.
+    down_s: f32,
+    /// It has left the hands that the last command gave it into.
+    has_fallen: bool,
+    /// Somebody has had it in his hands.
+    has_been_held: bool,
+    /// Who was to have it and where it was when whoever carries was last told of it.
+    told_of: (Option<usize>, ThingAt),
 }
 
 impl CarriedThing {
@@ -32,26 +49,119 @@ impl CarriedThing {
             starts: (row, mission.map.points[at].position),
             moved: None,
             is: ThingAt::Nowhere,
+            down_s: carried.seconds.duration().as_secs_f32(),
+            has_fallen: false,
+            has_been_held: false,
+            told_of: (None, ThingAt::Nowhere),
         })
     }
 
     /// The command that lays it where the mission has it begin; none once it has been given.
     pub(super) fn lay_out(&mut self) -> Option<Command> {
         let (row, at) = self.starts;
-        let command = self.moved.is_none().then(|| self.command(ThingTo::Point(row)))?;
+        let command = self
+            .moved
+            .is_none()
+            .then(|| self.command(ThingTo::Point(row)))?;
         self.is = ThingAt::Ground(at);
         Some(command)
     }
 
     /// Takes what a trusted world shows of it: the rule's word on who has it, and where it lies if nobody does.
     pub(super) fn seen(&mut self, rule: &State, lies: Option<Position>) {
-        if matches!(self.moved, None | Some(Moved { to: ThingTo::Nowhere, .. })) {
+        let is_over = matches!(self.is, ThingAt::Delivered { .. });
+        if is_over
+            || matches!(
+                self.moved,
+                None | Some(Moved {
+                    to: ThingTo::Nowhere,
+                    ..
+                })
+            )
+        {
             return;
         }
-        let holder = rule.carrier().filter(|_| rule.thing_taken());
-        if let Some(is) = holder.map(|place| ThingAt::Hands(usize::from(place.get()))).or(lies.map(ThingAt::Ground)) {
+        self.has_fallen = rule.thing_fell();
+        let holder = rule
+            .carrier()
+            .filter(|_| rule.thing_taken())
+            .map(|place| usize::from(place.get()));
+        self.has_been_held |= holder.is_some();
+        // It rocks a little where it lies: that is no other place to go to.
+        let has_moved = |to: Position| {
+            self.is
+                .lies()
+                .is_none_or(|from| from.distance(to) > SAME_PLACE_M)
+        };
+        if let Some(is) = holder
+            .map(ThingAt::Hands)
+            .or(lies.filter(|&at| has_moved(at)).map(ThingAt::Ground))
+        {
             self.is = is;
         }
+    }
+
+    /// Who has it in both hands, or is just being given it.
+    pub(super) fn holder(&self) -> Option<usize> {
+        match (self.is, self.moved) {
+            (ThingAt::Delivered { .. }, _) => None,
+            (
+                _,
+                Some(Moved {
+                    to: ThingTo::Hands(place),
+                    ..
+                }),
+            ) if !self.has_fallen => Some(usize::from(place.get())),
+            _ => None,
+        }
+    }
+
+    /// What the man at `place` is to do with it, whose order has him take it `to` a point, and at first by the `way` there.
+    /// None: there is nothing to go to yet.
+    pub(super) fn carry(&self, place: usize, to: Option<Vec3>, way: Vec<Vec3>) -> Option<Carry> {
+        let task = match self.is {
+            ThingAt::Nowhere => return None,
+            ThingAt::Ground(at) => CarryTask::Take {
+                way: if self.has_been_held { Vec::new() } else { way },
+                at: vec3(at),
+            },
+            ThingAt::Hands(by) if by == place && !self.has_fallen => {
+                to.map_or(CarryTask::Stays, |to| CarryTask::Bring { to })
+            }
+            ThingAt::Hands(_) | ThingAt::Delivered { .. } => CarryTask::Stays,
+        };
+        Some(Carry {
+            task,
+            down_s: self.down_s,
+        })
+    }
+
+    /// The man at `place` has been down for as long as it takes, where he is to be: he is given it, or he has put it down at
+    /// the point `to` for good.
+    pub(super) fn got_down(
+        &mut self,
+        place: usize,
+        to: Option<(PointRow, Position)>,
+    ) -> Option<Command> {
+        match self.is {
+            ThingAt::Ground(_) if self.holder() != Some(place) => {
+                let hands = ThingTo::Hands(Place::of_index(place)?);
+                self.has_fallen = false;
+                Some(self.command(hands))
+            }
+            ThingAt::Hands(by) if by == place && !self.has_fallen => {
+                let (row, at) = to?;
+                self.is = ThingAt::Delivered { at, by };
+                Some(self.command(ThingTo::Point(row)))
+            }
+            _ => None,
+        }
+    }
+
+    /// Whether whoever carries has to be told of it anew, since this was last asked.
+    pub(super) fn has_news(&mut self) -> bool {
+        let now = (self.holder(), self.is);
+        std::mem::replace(&mut self.told_of, now) != now
     }
 
     /// Its name and where it is, as the story is told.

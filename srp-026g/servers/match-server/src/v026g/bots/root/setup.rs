@@ -22,6 +22,7 @@ use super::super::layers::MapLayers;
 #[cfg(test)]
 use super::super::objective::Mode;
 use super::super::objective::ModeRules;
+use super::super::plays::Running;
 use super::super::plays::duty::Duty;
 use super::super::search::SearchMemory;
 use super::super::side::{BadSide, Part, Relations, Scope, Side, Treated};
@@ -419,6 +420,23 @@ impl Bots {
     pub(crate) fn give_duty(&mut self, place: Place, duty: Option<Duty>) {
         if let Some(bot) = &mut self.bots[place] {
             bot.playing.duty = duty;
+        }
+    }
+
+    /// Who has the mission's thing in both hands from now on. A bot that has it neither fires nor runs, as with a battery.
+    pub(crate) fn thing_is_in_hands(&mut self, place: Option<Place>) {
+        self.tracker.thing_is_in_hands(place);
+    }
+
+    /// Whether the bot at `place` has been down where its duty has it get down with the thing for as long as that takes, at
+    /// `now` of the match's clock.
+    pub(crate) fn has_got_down(&self, place: Place, now: u32) -> bool {
+        let Some(bot) = self.bots.get(place).and_then(Option::as_ref).filter(|_| self.tracker.is_alive(place)) else {
+            return false;
+        };
+        match (&bot.playing.running, &bot.playing.duty) {
+            (Some(Running::Carry(state)), Some(Duty::Carry(carry))) => state.has_got_down(carry, now),
+            _ => false,
         }
     }
 
