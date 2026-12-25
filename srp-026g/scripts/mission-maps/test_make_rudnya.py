@@ -129,7 +129,8 @@ class Rudnya(unittest.TestCase):
 
     def test_every_piece_of_the_depot_stops_bodies_and_bullets(self):
         solid = [(c['lib_name'].split('.model/'), c['position'], c['scale']) for c in self.added()['collision_objects']]
-        for piece in depot.wall() + depot.seats():
+        poses = [depot.courier_leaf().pose(number) for number in range(depot.LEAF_POSES)]
+        for piece in depot.wall() + depot.seats() + poses:
             seen = piece.seen()
             scaled = '' if piece.scale == (1.0, 1.0, 1.0) else '#' + ''.join(f'[{s:.2f}]' for s in piece.scale)
             for part in ('collision', 'walker_collision'):
@@ -139,14 +140,50 @@ class Rudnya(unittest.TestCase):
             self.assertEqual(seen['scale'], [round(s, 2) for s in seen['scale']])
 
     def test_the_wall_leaves_the_doorway_alone_open(self):
-        frame, leaf, *sheets = depot.wall()
+        frame, *sheets = depot.wall()
         shut = sorted(self.span(sheet) for sheet in sheets) + [self.span(frame, 1.34)]
         shut.sort()
         # From the outer wall to the pillar, and from the pillar to the other wall: no gap for a look.
         for before, after in zip(shut, shut[1:]):
             pillar = before[1] < depot.SOUTH_STRIP[1] + 0.1 < after[0] + 0.45
             self.assertLess(after[0] - before[1], 0.45 if pillar else 0.01, (before, after))
-        self.assertGreater(math.dist(leaf.position, frame.position), 0.6)
+
+    def test_the_game_draws_the_leaf_so_the_map_has_it_shut_in_its_frame_as_bodies_only(self):
+        self.assertNotIn(depot.DOOR + 'leaf', [v['lib_name'] for v in self.added()['render_visuals']])
+        shut, frame = depot.courier_leaf().pose(0), depot.wall()[0]
+        x, y, z = (seen - at for seen, at in zip(shut.position, frame.position))
+        self.assertEqual((round(x, 2), round(y - depot.SILL, 2), round(z, 2)), (0.0, 0.0, 0.0))
+        self.assertAlmostEqual(shut.turn, frame.turn, places=3)
+
+    def test_the_leaf_stands_solid_in_five_even_turns_about_one_pivot_and_only_it_is_marked_a_doors(self):
+        solid = self.added()['collision_objects']
+        marked = [c for c in solid if c.get('srp_door')]
+        self.assertEqual(marked, [c for c in solid if f"/{depot.DOOR}leaf.model/" in c['lib_name']])
+        self.assertEqual(len(marked), 2 * depot.LEAF_POSES)
+        leaf = depot.courier_leaf()
+        px, _, pz = leaf.pivot
+        headings = []
+        for pose in marked[::2]:
+            x, _, z = pose['position']
+            self.assertAlmostEqual(math.hypot(x - px, z - pz), depot.LEAF_ARM, places=2)
+            headings.append(math.atan2(z - pz, x - px))
+        turns = [(after - before) % (2 * math.pi) for before, after in zip(headings, headings[1:])]
+        for turn in turns:
+            self.assertAlmostEqual(turn, (math.pi / 2 - depot.AJAR) / 4, places=2)
+
+    def test_no_pose_of_the_leaf_runs_into_the_jamb_it_hangs_on(self):
+        leaf = depot.courier_leaf()
+        frame = depot.wall()[0]
+        jamb = -depot.LEAF_HALF_WIDE  # across the doorway from its middle, and 0.146 deep to each side
+        for number in (0, depot.LEAF_POSES - 1):
+            piece = leaf.pose(number)
+            x, _, z = (p - f for p, f in zip(piece.position, frame.position))
+            across = x * math.cos(depot.ASKEW) + z * math.sin(depot.ASKEW)
+            turn = piece.turn - frame.turn
+            # the corners of the leaf's hinge end, while they are in the frame's depth
+            for side in (-1, 1):
+                corner = across - depot.LEAF_HALF_WIDE * math.cos(turn) + side * depot.LEAF_HALF_THICK * math.sin(turn)
+                self.assertGreater(corner, jamb - 0.005, (number, side))  # an open leaf leans 4 mm into it
 
     @staticmethod
     def span(piece, width=None):

@@ -16,7 +16,7 @@ use std::fmt;
 
 use mapdata::Vec3;
 
-use mission::map::{Map, Point as MapPoint, Position};
+use mission::map::{Leaf, Map, Point as MapPoint, Position};
 use mission::{Degrees, Drawn, Mission, Name, things};
 use mission_rule::tables::{Character, Kit, Point, Trap};
 use mission_rule::{
@@ -64,6 +64,8 @@ pub enum Unfit {
     Scenery(usize),
     /// Its point has no leaf of the map in reach, or the leaf is one that no game can be told.
     Door(Name),
+    /// A leaf of the map, by its number in the order of the files, is one that no game can be told.
+    Leaf(usize),
     /// More doors than a match has.
     Doors(usize),
 }
@@ -154,28 +156,39 @@ fn traps_of(mission: &Drawn) -> Result<Vec<Trap>, Unfit> {
     Ok(traps)
 }
 
-/// The mission's doors, in the order of their names.
+/// The mission's doors in the order of their names, and after them the map's leaves that none of them names, standing
+/// open: the map holds every leaf as a body in each of its poses, and only a door's row lets all but one of them be.
 fn doors_of(mission: &Mission) -> Result<Vec<Door>, Unfit> {
-    let told_door = |(name, door): (&Name, &things::Door)| {
-        let leaf = mission.map.leaves[door.leaf(&mission.map)?];
-        // The game's heading goes the other way round than a compass.
-        let pose = |place: Position, heading: Degrees| {
-            let place = [place.x, place.y, place.z].map(|metres| metres as f32);
-            Point::at(place, -heading.0.to_radians() as f32)
-        };
-        let door = Door {
-            hinge: pose(leaf.hinge, leaf.shut)?,
-            shut: pose(leaf.middle(false), leaf.shut)?,
-            open: pose(leaf.middle(true), leaf.open)?,
-            high: u8::try_from((leaf.height.0 / f64::from(Door::HEIGHT_STEP_M)).round() as i64).ok()?,
-            starts_open: door.starts_open,
-        };
-        Some((name, door))
+    let mut named = vec![false; mission.map.leaves.len()];
+    let mut doors = Vec::new();
+    for (name, door) in &mission.doors {
+        let at = door.leaf(&mission.map);
+        let told = at.and_then(|at| {
+            named[at] = true;
+            told_leaf(&mission.map.leaves[at], door.starts_open)
+        });
+        doors.push(told.ok_or_else(|| Unfit::Door(name.clone()))?);
+    }
+    for (at, leaf) in mission.map.leaves.iter().enumerate().filter(|&(at, _)| !named[at]) {
+        doors.push(told_leaf(leaf, true).ok_or(Unfit::Leaf(at + 1))?);
+    }
+    Ok(doors)
+}
+
+/// The leaf as the games are told it; none for one that does not fit their numbers.
+fn told_leaf(leaf: &Leaf, starts_open: bool) -> Option<Door> {
+    // The game's heading goes the other way round than a compass.
+    let pose = |place: Position, heading: Degrees| {
+        let place = [place.x, place.y, place.z].map(|metres| metres as f32);
+        Point::at(place, -heading.0.to_radians() as f32)
     };
-    let doors = mission.doors.iter().map(|(name, door)| {
-        told_door((name, door)).map(|(_, door)| door).ok_or_else(|| Unfit::Door(name.clone()))
-    });
-    doors.collect()
+    Some(Door {
+        hinge: pose(leaf.hinge, leaf.shut)?,
+        shut: pose(leaf.middle(false), leaf.shut)?,
+        open: pose(leaf.middle(true), leaf.open)?,
+        high: u8::try_from((leaf.height.0 / f64::from(Door::HEIGHT_STEP_M)).round() as i64).ok()?,
+        starts_open,
+    })
 }
 
 /// The row of the tables that this door of the mission is.
@@ -255,6 +268,7 @@ impl fmt::Display for Unfit {
             Unfit::Scenery(count) => write!(f, "it has {count} shown things, more than a match has room for"),
             Unfit::Bells(count) => write!(f, "its sites have {count} bells, and a match has {SOUNDS} sounds"),
             Unfit::Door(name) => write!(f, "the door '{name}' has no leaf of its map near its point, or one that no game can be told"),
+            Unfit::Leaf(number) => write!(f, "leaf {number} of the map is one that no game can be told"),
             Unfit::Doors(count) => write!(f, "it has {count} doors, and a match has {DOORS}"),
             Unfit::Motions(count) => write!(
                 f,
@@ -284,7 +298,7 @@ impl fmt::Display for NoLife {
 mod tests {
     use std::f32::consts::FRAC_PI_2;
 
-    use mission::Degrees;
+    use mission::{Degrees, Metres};
     use mission::map::{Position, Site};
     use mission::things::Trap as MissionsTrap;
     use mission_rule::MotionRow;
@@ -338,6 +352,18 @@ mod tests {
             sites: Default::default(),
             leaves: Default::default(),
         }
+    }
+
+    #[test]
+    fn a_leaf_that_no_door_of_the_mission_names_is_a_door_that_stands_open() {
+        let mut mission = on([(name("barn"), point(1.0, None))]);
+        mission.doors.clear();
+        let hinge = Position { x: 4.0, y: 0.0, z: 2.0 };
+        mission.map.leaves = vec![Leaf { hinge, shut: Degrees(90.0), open: Degrees(0.0), width: Metres(1.0), height: Metres(2.0) }];
+        let doors = doors_of(&mission).expect("doors");
+        assert_eq!(doors.len(), 1);
+        assert!(doors[0].starts_open);
+        assert_eq!(doors[0].hinge.position(), [4.0, 0.0, 2.0]);
     }
 
     #[test]
