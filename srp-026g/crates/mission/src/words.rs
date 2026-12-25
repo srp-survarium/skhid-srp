@@ -179,6 +179,13 @@ words! {
         Cover = "cover", Quiet = "quiet",
     }
 
+    /// What becomes of a player, as the story hears of it. `down`: he is hit dead, falls and can be helped. `helped`: a
+    /// mate has got him up again. `died`: he is dead for good: his time was over, he gave up, he fell where nobody could
+    /// help him, or he left while he was down.
+    HumanEvent in "human-event" {
+        Died = "died", Down = "down", Helped = "helped",
+    }
+
     /// What the death of an actor does.
     OnDead in "on-dead" {
         Stop = "stop",

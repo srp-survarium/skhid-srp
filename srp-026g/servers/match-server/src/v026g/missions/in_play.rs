@@ -94,7 +94,7 @@ impl InPlay {
         let InPlay { run, watch, teller } = self;
         Kept {
             story: run.state().clone(),
-            watch: watch.with_free_hands(),
+            watch: watch.as_kept(),
             pauses: teller.pauses().clone(),
         }
     }

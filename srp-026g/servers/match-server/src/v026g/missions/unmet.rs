@@ -134,7 +134,7 @@ fn in_rule(rule: &Rule) -> Option<&'static str> {
 
 fn in_happening(happening: &Happening) -> Option<&'static str> {
     match happening {
-        Happening::Enter(_) | Happening::Use { .. } | Happening::Arrived { .. } => None,
+        Happening::Enter(_) | Happening::Use { .. } | Happening::Arrived { .. } | Happening::Human(_) => None,
         Happening::Seen(_) => Some("seen"),
         Happening::Done(_) => Some("done"),
     }
@@ -172,13 +172,13 @@ fn in_reading(reading: &Reading) -> Option<&'static str> {
         | Reading::Left(_)
         | Reading::Humans
         | Reading::HumansIn(_)
+        | Reading::HumansStanding
+        | Reading::HumansDown
         | Reading::FoesIn(_)
         | Reading::Health(_)
         | Reading::Radio(_)
         | Reading::Near(..)
         | Reading::Waiting(_) => None,
-        Reading::HumansStanding => Some("humans-standing"),
-        Reading::HumansDown => Some("humans-down"),
         Reading::Carried(_) => Some("carried"),
         Reading::HeldBy { .. } => Some("held-by"),
         Reading::Delivered(_) => Some("delivered"),

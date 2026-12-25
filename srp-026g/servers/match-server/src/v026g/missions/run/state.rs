@@ -62,4 +62,6 @@ pub enum Loss {
     TimeLimit,
     /// The story says it, in these words.
     Told(Text),
+    /// None of the players stands.
+    SquadDown,
 }
