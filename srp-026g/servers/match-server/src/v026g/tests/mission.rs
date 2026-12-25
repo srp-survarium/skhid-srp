@@ -1187,38 +1187,43 @@ fn a_player_uses_what_the_story_waits_for_and_his_panel_says_so() {
     bench.assert_no_faults();
 }
 
-/// The weaver stands at the bridge while the player is far away. When the player has been there the story has him go with the
-/// players, until one of them comes to him once more, further off, and sends him back.
+/// The weaver stands at the bridge. When the player comes there the story has him go with the players, until one of them uses him: then he
+/// goes back to his own life. Two matches, for the server reckons a man who has set off away from where the game shows his body, and then the
+/// player's key hits nobody.
 #[test]
 fn a_man_goes_with_the_players_as_long_as_the_story_orders_it() {
-    let who = || Who::Character(name("weaver"));
-    let goes_with_them = Step::Deed(Deed::Order { who: who(), order: Order::Follow { who: Who::Humans, listens: true } });
-    let uses = Happening::Use { spot: Spot::Character(name("weaver")), hold: None };
-    let goes_back = once(uses, vec![Step::Deed(Deed::Release(who()))]);
-    let mut mission = with_rules(mission(Humans { least: 1, most: 1 }, 1), vec![at_the_bridge(vec![goes_with_them]), goes_back]);
-    mission.head.variants[0].options.truncate(1);
-    let setup = roster(&mission, 1);
-    let mut bench = patrol_bench_of(mission, setup, open_floor());
-    let (weaver, far) = (2, [-20.0, 0.0, 20.0]);
-    let [x, y, z] = bridge().map(f64::from);
-    let at_his_post = Position { x, y, z };
-    show(&mut bench, 0, Some(far));
-    assert!(bench.until(3_000, |bench| bench.clients[0].entered().contains(&weaver) && plays(bench)));
-    assert!(stands_when_shown_at(&mut bench, weaver, at_his_post));
+    for lets_him_go in [false, true] {
+        let who = || Who::Character(name("weaver"));
+        let goes_with_them = Step::Deed(Deed::Order { who: who(), order: Order::Follow { who: Who::Humans, listens: true } });
+        let uses = Happening::Use { spot: Spot::Character(name("weaver")), hold: None };
+        let goes_back = once(uses, vec![Step::Deed(Deed::Release(who()))]);
+        let mut mission = with_rules(mission(Humans { least: 1, most: 1 }, 1), vec![at_the_bridge(vec![goes_with_them]), goes_back]);
+        mission.head.variants[0].options.truncate(1);
+        let setup = roster(&mission, 1);
+        let mut bench = patrol_bench_of(mission, setup, open_floor());
+        let (weaver, far) = (2, [-20.0, 0.0, 20.0]);
+        let [x, y, z] = bridge().map(f64::from);
+        let at_his_post = Position { x, y, z };
+        show(&mut bench, 0, Some(far));
+        assert!(bench.until(3_000, |bench| bench.clients[0].entered().contains(&weaver) && plays(bench)));
+        assert!(stands_when_shown_at(&mut bench, weaver, at_his_post));
 
-    show(&mut bench, 0, Some(bridge()));
-    bench.run(5_000);
-    show(&mut bench, 0, Some(far));
-    assert!(sets_off_when_shown_at(&mut bench, weaver, at_his_post));
-
-    // Before the player, who looks at him, and not so near that he steps aside.
-    let [x, y, z] = far;
-    show(&mut bench, weaver.into(), Some([x, y, z + 1.4]));
-    bench.run(5_000);
-    uses_what_he_looks_at(&mut bench.clients[0]);
-    bench.run(1_000);
-    assert!(stands_when_shown_at(&mut bench, weaver, at_his_post));
-    bench.assert_no_faults();
+        // Before him, looking at him, and not so near that he steps aside.
+        let [x, y, z] = bridge();
+        show(&mut bench, 0, Some([x, y, z - 1.4]));
+        bench.run(5_000);
+        if lets_him_go {
+            uses_what_he_looks_at(&mut bench.clients[0]);
+            bench.run(1_000);
+        }
+        show(&mut bench, 0, Some(far));
+        if lets_him_go {
+            assert!(stands_when_shown_at(&mut bench, weaver, at_his_post));
+        } else {
+            assert!(sets_off_when_shown_at(&mut bench, weaver, at_his_post));
+        }
+        bench.assert_no_faults();
+    }
 }
 
 /// From the bridge to the room, once the player comes to the bridge.
