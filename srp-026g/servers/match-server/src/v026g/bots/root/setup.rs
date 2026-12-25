@@ -13,6 +13,7 @@ use survarium::v026g::twist::Armed;
 use crate::v026g::registry::BotIdentity;
 
 use super::super::alert::{Kind, Numbers};
+use super::super::rng::Rng;
 use super::super::bot_state::NextKit;
 use super::super::counters::MatchCounts;
 use super::super::features::MatchFeatures;
@@ -386,7 +387,9 @@ impl Bots {
                 bot.features.alert.stands_guard();
                 men.push(bot.place);
             }
-            self.sides.state_mut(slot).features.alert = Some(Watch::new(men, numbers));
+            // A stream of the match's own for each group, begun by its first man.
+            let draws = Rng::for_bot(self.static_seed, men.first().copied().unwrap_or(0)).fork();
+            self.sides.state_mut(slot).features.alert = Some(Watch::new(men, numbers, draws));
         }
         Ok(())
     }
