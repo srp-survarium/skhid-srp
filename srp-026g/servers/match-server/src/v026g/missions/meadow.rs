@@ -92,6 +92,8 @@ pub struct Bell<'a> {
     /// Lines of the mission's head.
     pub head: &'a str,
     pub tasks: &'a str,
+    /// Lines of `things.kdl`.
+    pub things: &'a str,
     pub stages: &'a [(&'a str, &'a str)],
     pub talk: Option<(&'a str, &'a str)>,
 }
@@ -107,6 +109,9 @@ impl Bell<'_> {
         }
         write("bell/mission.kdl", &self.head());
         write("bell/objectives.kdl", self.tasks);
+        if !self.things.is_empty() {
+            write("bell/things.kdl", self.things);
+        }
         for (name, lines) in self.stages {
             let stage = format!("stage {name} {{{lines}\n}}");
             write(&format!("bell/stages/{name}.kdl"), &stage);
@@ -190,8 +195,10 @@ impl World for Meadow {
         match happening {
             Happening::Enter(area) => self.inside.contains(area),
             Happening::Done(played) => self.ended.contains(played),
-            Happening::Arrived { .. } => false,
-            Happening::Use { .. } | Happening::Seen(_) | Happening::Human(_) => panic!("{happening:?} does not last"),
+            Happening::Arrived { .. } | Happening::Destroyed(_) | Happening::Taken { .. } | Happening::Delivered { .. } => false,
+            Happening::Use { .. } | Happening::Seen(_) | Happening::Human(_) | Happening::Damaged(_) | Happening::Mended(_) | Happening::Dropped(_) => {
+                panic!("{happening:?} does not last")
+            }
         }
     }
 }

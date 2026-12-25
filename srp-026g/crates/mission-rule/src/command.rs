@@ -4,6 +4,7 @@ use core::iter::once;
 
 use match_place::Place;
 
+use crate::held::View;
 use crate::motions::MotionRow;
 use crate::value::{Bits, Code, Payload, SPAWN_DATA, SPAWN_DATA_BITS, Value};
 
@@ -178,6 +179,10 @@ pub enum Command {
     /// has strokes goes on.
     BeginSound(SoundRow),
     EndSound(SoundRow),
+    /// The players are held and nobody is hurt from now on, and they see this.
+    Hold(View),
+    /// The players are free again and see their own pictures.
+    GoOn,
 }
 
 const PLACE_BITS: u32 = 5;
@@ -201,7 +206,9 @@ impl Command {
             | Command::LayTrap(_)
             | Command::TakeTrap(_)
             | Command::BeginSound(_)
-            | Command::EndSound(_) => None,
+            | Command::EndSound(_)
+            | Command::Hold(_)
+            | Command::GoOn => None,
         }
     }
 
@@ -229,6 +236,7 @@ impl Command {
             Command::BeginSound(sound) | Command::EndSound(sound) => {
                 matches!(earlier, Command::BeginSound(of) | Command::EndSound(of) if of == sound)
             }
+            Command::Hold(_) | Command::GoOn => matches!(earlier, Command::Hold(_) | Command::GoOn),
         }
     }
 
@@ -255,11 +263,13 @@ impl Command {
             }
             Command::BeginSound(sound) => (Code::BeginSound, Payload(u32::from(sound.0))),
             Command::EndSound(sound) => (Code::EndSound, Payload(u32::from(sound.0))),
+            Command::Hold(view) => (Code::Hold, Payload(view.bits())),
+            Command::GoOn => (Code::GoOn, Payload(0)),
         }
     }
 
     /// The command whose code and payload these are; none for a place, a trap or a sound the match
-    /// has not or a number that is no verdict's.
+    /// has not, a number that is no verdict's or bits that are no view's.
     pub(crate) fn unpack(code: Code, Payload(bits): Payload) -> Option<Command> {
         let place = Place::new((bits & ((1 << PLACE_BITS) - 1)) as u8);
         match code {
@@ -283,6 +293,8 @@ impl Command {
             }),
             Code::BeginSound => SoundRow::new(bits as u8).map(Command::BeginSound),
             Code::EndSound => SoundRow::new(bits as u8).map(Command::EndSound),
+            Code::Hold => View::of(bits).map(Command::Hold),
+            Code::GoOn => (bits == 0).then_some(Command::GoOn),
         }
     }
 }

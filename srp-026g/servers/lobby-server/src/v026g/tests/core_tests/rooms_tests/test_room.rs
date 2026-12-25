@@ -48,7 +48,7 @@ fn its_games_play_as_many_matches_as_it_was_asked_for() {
     assert_eq!(made(&world).len(), 2);
 }
 
-/// Its room has the PIN that a mission is played with.
+/// Its room is a mission's own, at the first difficulty.
 #[test]
 fn it_plays_a_mission_on_the_missions_map() {
     let (mut world, map, _) = with_a_mission(&a_mission());
@@ -58,5 +58,5 @@ fn it_plays_a_mission_on_the_missions_map() {
     world.advance(A_MATCH_IS_MADE);
     let made = made(&world);
     let [(_, setup)] = made.as_slice() else { panic!("{} matches", made.len()) };
-    assert_eq!((setup.kind, setup.played.map().id, humans(setup)), (MatchKind::Mission, map, vec!["Alice", "Bob"]));
+    assert_eq!((setup.kind, setup.played.map().id, humans(setup)), (MatchKind::Mission { level: Default::default() }, map, vec!["Alice", "Bob"]));
 }
