@@ -20,6 +20,7 @@
 mod logger;
 
 use std::panic::AssertUnwindSafe;
+use std::process::ExitCode;
 use std::sync::Arc;
 use std::thread;
 use std::time::Duration;
@@ -34,61 +35,49 @@ const RESTART_DELAY: Duration = Duration::from_secs(1);
 
 type Run = Box<dyn Fn(Arc<SessionStore>) -> std::io::Result<()> + Send>;
 
-fn main() {
+fn main() -> ExitCode {
     // A single level from RUST_LOG (e.g. `RUST_LOG=debug`), defaulting to info.
     let level = std::env::var("RUST_LOG")
         .ok()
         .and_then(|value| value.parse().ok())
         .unwrap_or(LevelFilter::Info);
     logger::init(level).expect("failed to install logger");
+    // The log is whole however this function is left: by a return or by a panic.
+    let _log = logger::FlushAtEnd;
     log_panics();
-    // Before any server: a bad setting would restart it forever.
-    if let Err(error) = vostok::config::load() {
-        log::error!("srp: {error}");
-        std::process::exit(1);
-    }
-    // A minimum revision it can't read stops it, rather than let older games in.
-    let min_patch_revision = match lobby_server::v026g::min_patch_revision_from_env() {
-        Ok(min) => min,
+    match serve() {
+        Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             log::error!("srp: {error}");
-            std::process::exit(1);
+            ExitCode::FAILURE
         }
-    };
+    }
+}
+
+/// Start the servers and keep them running. `Err`: why the process cannot serve.
+fn serve() -> Result<(), String> {
+    // Before any server: a bad setting would restart it forever.
+    vostok::config::load().map_err(|error| error.to_string())?;
+    // A minimum revision it can't read stops it, rather than let older games in.
+    let min_patch_revision =
+        lobby_server::v026g::min_patch_revision_from_env().map_err(|error| error.to_string())?;
     // The players' game files, before anything reads an item or a map:
     // the accounts are checked against their dictionary when they load,
     // the code's items and the minimum revision here.
-    let data = match survarium::v026g::game_data::init() {
-        Ok(data) => data,
-        Err(error) => {
-            log::error!("srp: {error}");
-            std::process::exit(1);
-        }
-    };
-    if let Err(error) = srp::v026g::check_game_data(min_patch_revision, data) {
-        log::error!("srp: {error}");
-        std::process::exit(1);
-    }
+    let data = survarium::v026g::game_data::init().map_err(|error| error.to_string())?;
+    srp::v026g::check_game_data(min_patch_revision, data).map_err(|error| error.to_string())?;
 
     // Accounts are loaded before any server can sign one in. (The store's
     // queue is the 0.21d lobby's, which srp does not run: its window is
     // the default.)
-    let store = match SessionStore::from_env(session::DEFAULT_GATHER_WINDOW) {
-        Ok(store) => Arc::new(store),
-        Err(error) => {
-            log::error!("srp: cannot load the accounts: {error}");
-            std::process::exit(1);
-        }
-    };
+    let store = SessionStore::from_env(session::DEFAULT_GATHER_WINDOW)
+        .map(Arc::new)
+        .map_err(|error| format!("cannot load the accounts: {error}"))?;
     store.spawn_saver();
     // What a 0.26g account owns: the `g26_*` tables of the same database.
-    let accounts = match GameAccounts::from_env() {
-        Ok(accounts) => Arc::new(accounts),
-        Err(error) => {
-            log::error!("srp: cannot load the 0.26g accounts: {error}");
-            std::process::exit(1);
-        }
-    };
+    let accounts = GameAccounts::from_env()
+        .map(Arc::new)
+        .map_err(|error| format!("cannot load the 0.26g accounts: {error}"))?;
     store.restore_026g_names(&accounts);
     accounts.spawn_saver();
     let on_exit = (store.clone(), accounts.clone());
@@ -106,17 +95,13 @@ fn main() {
 
     // The 0.26g login server, lobby and match server. An address in use
     // stops srp here: nothing would restart into a free one.
-    let stack = match Stack::start(store.clone(), accounts, Options::from_env()) {
-        Ok(stack) => stack,
-        Err(error) => {
-            log::error!(
-                "srp: cannot start the 0.26g servers: {error} (if it is not about SRP_BOT_TUNING: \
-                 is another srp running, or a port of SRP_LOGIN_PORT / SRP_LOBBY_PORT / \
-                 SRP_MATCH_PORT or the voice port, the match port + 1, taken?)"
-            );
-            std::process::exit(1);
-        }
-    };
+    let stack = Stack::start(store.clone(), accounts, Options::from_env()).map_err(|error| {
+        format!(
+            "cannot start the 0.26g servers: {error} (if it is not about SRP_BOT_TUNING: is another \
+             srp running, or a port of SRP_LOGIN_PORT / SRP_LOBBY_PORT / SRP_MATCH_PORT or the \
+             voice port, the match port + 1, taken?)"
+        )
+    })?;
 
     // The web page over the 0.26g accounts; it tells the lobby what it
     // changes.
@@ -147,6 +132,7 @@ fn main() {
     for handle in handles {
         let _ = handle.join();
     }
+    Ok(())
 }
 
 /// Record every panic's message and location in the originating server's log.
