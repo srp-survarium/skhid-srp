@@ -10,7 +10,7 @@ mod shouts;
 
 pub(crate) use bullets::passes_close;
 
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::mem;
 use std::sync::Arc;
 use std::time::Duration;
@@ -22,7 +22,7 @@ use mission::words::{Alarm, Alert, Bark};
 use super::super::alert::{Around, Ease, Gestures, Posing, Turns, Warned};
 use super::super::alert::{
     Awareness, Bearing, Call, Does, Errand, Event, Eyes, Gap, Goes, Ground, Group, GroupAlarm, GroupEvent, Guard, Gun, HELP_RUNS, Job, KeptGroup, Kind, LastKnown, LookPhase, Man,
-    Mark, Noise, Numbers, Order, Quarry, Sign, SignKind, Signal, Task, Tell, Time, Trouble, Turn, Where,
+    Mark, News, Noise, Numbers, Order, Quarry, Sign, SignKind, Signal, Task, Tell, Time, Trouble, Turn, Where,
 };
 use super::super::features::{Feature, Life};
 use super::super::geom::{view_dir, yaw_to};
@@ -316,6 +316,8 @@ pub(crate) struct Watch {
     unanswered: Option<Unanswered>,
     /// A man of it was waited for and did not come, until it is settled who goes to look.
     awaited: Option<Awaited>,
+    /// Those of its men who were missed and have been found again, until they are missed once more.
+    found: BTreeSet<Place>,
     /// Whose turn it is at each thing that its men are to wreck.
     turns: BTreeMap<Name, Turn>,
     /// The things at which a man of it has done his work, until the match takes them: each lost a life.
@@ -375,6 +377,8 @@ pub(crate) struct Unanswered {
 /// A man of the group has waited in vain for a mate.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Awaited {
+    /// Who did not come.
+    pub(crate) mate: Place,
     /// The one who waited.
     pub(crate) by: Place,
     /// Where to look for the mate.
@@ -626,14 +630,38 @@ impl BotState {
 
     /// Of the `calls` newly made, those that reach him, and what he hears late of a mate who is back ([`late_word`]).
     /// `carries`: from a place to him.
-    fn hears(&mut self, calls: impl Iterator<Item = Said>, carries: impl Fn(Vec3) -> bool, view: &MatchView) -> Vec<Said> {
+    fn hears(&mut self, calls: impl Iterator<Item = Said>, carries: impl Fn(Vec3) -> bool, view: &MatchView, view_place: Place) -> Vec<Said> {
         let man = match &self.goes_by {
             GoesBy::Alarm(man) => Some(man),
             GoesBy::Himself | GoesBy::Players(_) | GoesBy::Aside => None,
         };
         let waits_for = |mate| man.is_some_and(|man| man.waits_for_mate(mate));
         let stands = |mate| view.place(mate).filter(|mate| mate.alive).map(|mate| mate.feet);
-        self.late_word.hears(calls, carries, waits_for, stands)
+        let me = view_place;
+        let is_of_me = |said: &Said| matches!(said.call, Call::Trouble(Trouble { news: News::Missed(mate), .. }) if mate == me);
+        // Who hears that he himself is missed is there, and not alarmed by it.
+        let mut heard = self.late_word.hears(calls, carries, waits_for, stands);
+        heard.retain(|said| !is_of_me(said));
+        heard
+    }
+
+    /// The mate for whom he is out or searches is there again: a shout from him reaches this man, or another of the group has
+    /// found him so.
+    fn finds_again(&mut self, watch: &mut Watch, carries: impl Fn(Vec3) -> bool, view: &MatchView, now: Time) -> Option<Event> {
+        let mate = self.man()?.seeks()?;
+        let stands = view.place(mate).filter(|mate| mate.alive)?.feet;
+        if !carries(stands) && !watch.has_found_again(mate) {
+            return None;
+        }
+        watch.finds_again(mate, now);
+        Some(Event::Back(mate))
+    }
+
+    /// He is sent after this mate, who did not come.
+    pub(crate) fn goes_to_seek(&mut self, mate: Place) {
+        if let GoesBy::Alarm(man) = &mut self.goes_by {
+            man.goes_to_seek(mate);
+        }
     }
 
     /// Whether his kind has him never leave his post.
@@ -1151,7 +1179,7 @@ impl Watch {
     /// Of a group with these men, calm.
     pub(crate) fn new(men: impl IntoIterator<Item = Place>, numbers: Numbers, draws: Rng) -> Self {
         let group = Group::new(men, Guard::Calm);
-        Self { group, numbers, passed_on: 0, calls: Vec::new(), fallen: Vec::new(), faced: None, bell: None, help: None, called: None, unanswered: None, awaited: None, tasks: Vec::new(), course: None, to_say: None, turns: BTreeMap::new(), wrecked: Vec::new(), draws }
+        Self { group, numbers, passed_on: 0, calls: Vec::new(), fallen: Vec::new(), faced: None, bell: None, help: None, called: None, unanswered: None, awaited: None, tasks: Vec::new(), course: None, to_say: None, turns: BTreeMap::new(), wrecked: Vec::new(), found: BTreeSet::new(), draws }
     }
 
     pub(crate) fn as_kept(&self, now: Time) -> KeptWatch {
@@ -1315,7 +1343,20 @@ impl Watch {
     /// Its man `mate` does not come where `awaited` waits for him: he is missed, and the group is on guard from now on.
     pub(crate) fn misses(&mut self, mate: Place, awaited: Awaited, now: Time) {
         self.group.step(now, GroupEvent::Missed(mate), &self.numbers);
+        self.found.remove(&mate);
         self.awaited = Some(awaited);
+    }
+
+    /// Its man `mate`, who was missed, is there again: nobody is sent after him any more.
+    fn finds_again(&mut self, mate: Place, now: Time) {
+        self.group.step(now, GroupEvent::Back(mate), &self.numbers);
+        self.found.insert(mate);
+        self.awaited = self.awaited.take().filter(|awaited| awaited.mate != mate);
+    }
+
+    /// Whether a man of it has found `mate` again since he was missed.
+    fn has_found_again(&self, mate: Place) -> bool {
+        self.found.contains(&mate) && self.group.known(mate) == Some(Known::Present)
     }
 
     /// Whom a man has waited for in vain since it was last asked.
@@ -1398,8 +1439,9 @@ pub(super) fn stage(due: &Due, bot: &mut Bot, state: &mut SideState, percepts: &
     let mut events: Vec<Event> = mates_sent.into_iter().map(|(mate, at)| Event::MateSent { mate, stands: Where::At(at) }).collect();
     let had = bot.features.alert.catches_up(watch, &view.blasts);
     let carries = |from: Vec3| knowledge.reach(Word::Call, from).reaches(me.feet);
-    let calls = bot.features.alert.hears(watch.called_since(had.calls, bot.place).copied(), carries, view);
+    let calls = bot.features.alert.hears(watch.called_since(had.calls, bot.place).copied(), carries, view, bot.place);
     events.extend(calls.iter().map(|said| Event::Heard { by: said.by, call: said.call }));
+    events.extend(bot.features.alert.finds_again(watch, &carries, view, time));
     let rung = watch.heard_the_bell().filter(|_| !had.bell);
     events.extend(rung.map(Event::Bell));
     events.push(Event::Group(watch.group.guard()));

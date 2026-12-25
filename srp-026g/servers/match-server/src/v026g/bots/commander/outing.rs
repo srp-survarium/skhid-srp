@@ -93,7 +93,7 @@ impl CommanderPass<'_> {
         }
 
         // Those who go after a mate who did not come where he was waited for.
-        if let Some(Awaited { by, at, send }) = watch.awaited() {
+        if let Some(Awaited { mate: missed, by, at, send }) = watch.awaited() {
             // The one who waited stays where he is.
             let can_go = mates.iter().filter(|mate| mate.man != by && mate.can_look() && mate.kind.may_leave());
             let hands: Vec<Hand> = can_go.map(|mate| mate.hand(walk_m(tactics, mate.stands, at))).collect();
@@ -103,6 +103,9 @@ impl CommanderPass<'_> {
             }
             let sign = Sign { kind: SignKind::NoAnswer, at: Where::At(at), time: now };
             send_to_look(&mut self.bots, by, &sent, &mates, sign, None, now);
+            for bot in self.bots.iter_mut().filter(|bot| sent.contains(&bot.place)) {
+                bot.features.alert.goes_to_seek(missed);
+            }
         }
 
         // Whoever has turned to a sign, and his mates in hearing of him.

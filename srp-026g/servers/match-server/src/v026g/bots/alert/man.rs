@@ -5,13 +5,15 @@ use std::time::Duration;
 use mission::words::Alert;
 
 use super::super::view::Place;
-use super::{Awareness, Call, Event, Guard, News, Numbers, Sign, SignKind, Strength, Time, Trouble, Where};
+use super::{Awareness, Call, Event, Guard, LookPhase, News, Numbers, Order, Sign, SignKind, Strength, Time, Trouble, Where};
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Man {
     awareness: Awareness,
     /// He goes on waiting for them whatever else happens to him: who is gone is a fact of its own.
     waits_for: Vec<Awaited>,
+    /// See [`Man::seeks`].
+    seeks: Option<Place>,
     /// What he has said of mates who are gone.
     gone: Vec<News>,
     /// His own time for the search that he began last. None: he has begun none, or goes by the level's.
@@ -38,7 +40,7 @@ enum Why {
 
 impl Man {
     pub(crate) fn at_post(guard: Guard) -> Self {
-        Self { awareness: Awareness::at_post(guard), waits_for: Vec::new(), gone: Vec::new(), search: None }
+        Self { awareness: Awareness::at_post(guard), waits_for: Vec::new(), gone: Vec::new(), seeks: None, search: None }
     }
 
     /// He gives up the search that he has begun after `search` without the enemy.
@@ -48,6 +50,18 @@ impl Man {
 
     pub(crate) fn awareness(&self) -> &Awareness {
         &self.awareness
+    }
+
+    /// The mate for whom alone he is on his way or searches, if there is one.
+    pub(crate) fn seeks(&self) -> Option<Place> {
+        self.seeks
+    }
+
+    /// He is sent after this mate, who did not come. One who searches already has more on his mind than that mate.
+    pub(crate) fn goes_to_seek(&mut self, mate: Place) {
+        if !matches!(self.awareness, Awareness::Searching { .. } | Awareness::Fighting { .. }) {
+            self.seeks = Some(mate);
+        }
     }
 
     /// What he is at `now` if nothing has happened to him since his last step: for his mates, who do not know that he is dead.
@@ -82,6 +96,9 @@ impl Man {
             }
         }
         self = self.turns(now, Event::Quiet, numbers, &mut calls);
+        if let Event::Back(mate) = event {
+            self.finds(mate, &mut calls);
+        }
         let event = if self.has_said(event) { Event::Quiet } else { event };
         self.learns_from(now, event, numbers);
         (self.turns(now, event, numbers, &mut calls), calls)
@@ -100,8 +117,10 @@ impl Man {
 
     /// His awareness after `event`. Of whom he says that he is gone, he expects no answer.
     fn turns(mut self, now: Time, event: Event, numbers: &Numbers, calls: &mut Vec<Call>) -> Self {
+        let was = self.awareness.clone();
         let called;
         (self.awareness, called) = self.awareness.step(now, event, numbers);
+        self.minds_why(event, &was);
         for call in called {
             if let Call::Trouble(Trouble { news, .. }) = call
                 && let Some(mate) = news.mate()
@@ -112,6 +131,49 @@ impl Man {
             calls.push(call);
         }
         self
+    }
+
+    /// Keeps [`seeks`](Self::seeks) true after `event`, which took him from `was`: a search that a missed mate alone began
+    /// is for him until something else calls, and it is over once he is calm or at his post again.
+    fn minds_why(&mut self, event: Event, was: &Awareness) {
+        let is_after = |man: &Awareness| matches!(man, Awareness::Searching { .. } | Awareness::Fighting { .. });
+        let news = match event {
+            Event::Sign(sign) => match sign.kind.strength() {
+                Strength::Grave(news) => Some(news),
+                // A weak sign turns nobody who searches, and a far one sends nobody anywhere.
+                Strength::Weak | Strength::Far => return self.forgets_when_at_ease(was),
+                Strength::Strong | Strength::Alarm => None,
+            },
+            Event::Heard { call: Call::Trouble(Trouble { news, .. }), .. } => Some(news),
+            Event::Enemy(_) | Event::Bell(_) | Event::Order(Order::Against(_)) => None,
+            _ => return self.forgets_when_at_ease(was),
+        };
+        match news {
+            Some(News::Missed(mate)) if !is_after(was) && is_after(&self.awareness) => self.seeks = Some(mate),
+            Some(News::Missed(mate)) if self.seeks == Some(mate) => {}
+            _ => self.seeks = None,
+        }
+    }
+
+    fn forgets_when_at_ease(&mut self, was: &Awareness) {
+        let is_at_ease = |man: &Awareness| matches!(man, Awareness::AtPost { .. });
+        if is_at_ease(&self.awareness) && !is_at_ease(was) {
+            self.seeks = None;
+        }
+    }
+
+    /// `mate` is found again: whoever is after him and nothing else stops, and whoever watches him go hears that he looks no
+    /// farther.
+    fn finds(&mut self, mate: Place, calls: &mut Vec<Call>) {
+        self.waits_no_longer_for(mate);
+        self.gone.retain(|news| news.mate() != Some(mate));
+        if self.seeks.take_if(|sought| *sought == mate).is_none() {
+            return;
+        }
+        if matches!(self.awareness, Awareness::Looking { phase: LookPhase::Going { .. } | LookPhase::There { .. }, .. }) {
+            calls.push(Call::BreaksOff);
+        }
+        self.awareness = Awareness::at_post(Guard::WARY_FOR_GOOD);
     }
 
     /// The mate of whom he should have learned something at `due`: that is a sign by itself.
@@ -163,6 +225,7 @@ impl Man {
                 None
             }
             Event::Quiet
+            | Event::Back(_)
             | Event::Enemy(_)
             | Event::Bell(_)
             | Event::Group(_)
