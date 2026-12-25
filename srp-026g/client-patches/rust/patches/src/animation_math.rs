@@ -17,7 +17,7 @@
 #![forbid(unsafe_code)]
 
 use crate::vostok::trig;
-use crate::vostok::{OrigAtan2, OrigCos, OrigSin};
+use crate::vostok::{OrigCos, OrigSin};
 
 fn sine(sin: &OrigSin, angle: f32) -> f32 {
     trig::sin(angle).unwrap_or_else(|| sin.call(angle))
@@ -35,9 +35,4 @@ pub fn on_axis_sin(sin: &OrigSin, angle: f32) -> f32 {
 /// `quaternion.axis_cos`: cos of half the angle about an axis.
 pub fn on_axis_cos(cos: &OrigCos, angle: f32) -> f32 {
     cosine(cos, angle)
-}
-
-/// `quaternion.angle_atan2`: the half angle of a quaternion, atan2(|xyz|, w).
-pub fn on_angle_atan2(atan2: &OrigAtan2, y: f32, x: f32) -> f32 {
-    trig::atan2(y, x).unwrap_or_else(|| atan2.call(y, x))
 }

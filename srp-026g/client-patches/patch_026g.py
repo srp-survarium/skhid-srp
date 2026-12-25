@@ -3219,7 +3219,6 @@ INSTALLS[0xED2E0] = (ENTRY, "quaternion::quaternion(float3 angles): quaternion_h
                             "the six sines and cosines in one pass, the game's combination from 0xED364", None, None)
 INSTALLS[0x742A5] = (CALLEE, "quaternion::quaternion(axis, angle)'s sin: animation_math (Rust `call` hook)", None, None)
 INSTALLS[0x742B5] = (CALLEE, "quaternion::quaternion(axis, angle)'s cos: animation_math (Rust `call` hook)", None, None)
-INSTALLS[0x743B2] = (CALLEE, "get_axis_and_angle's atan2: animation_math (Rust `call` hook)", None, None)
 INSTALLS[0x298664] = (CALLEE, "correct_fingers' set_weapon_model 0x390620 (stdcall, the corrector, the instance, the "
                               "view; `ret 0Ch`) at a change of view: attachments (Rust `call` hook), the function, "
                               "then a grip's finger sets", None, None)
@@ -3268,10 +3267,6 @@ INSTALLS[0x907A0] = (ENTRY, "btBoxShape's deleting destructor: world_things (Rus
 INSTALLS[0x8A300] = (ENTRY, "btCompoundShape's deleting destructor: world_things (Rust `splice` hook)", None, None)
 INSTALLS[0x8B2A0] = (ENTRY, "btRigidBody's deleting destructor: world_things (Rust `splice` hook)", None, None)
 INSTALLS[0xA6760] = (ENTRY, "btPairCachingGhostObject's deleting destructor: world_things (Rust `splice` hook)", None, None)
-
-# Patch 296 (the Rust patch animation_layers' code hook, animation_layers_026g.asm)
-INSTALLS[0x3B23A0] = (ENTRY, "computed_local_bone_matrix: animation_layers_local_bone_matrix, each layer from the "
-                             "animations that reach the bone, found once; the game's join from 0x3B2400", None, None)
 
 # Patch 235 (the Rust patch box_transform's code hook, box_transform_026g.asm)
 INSTALLS[0xF1FD0] = (ENTRY, "aabb::modify: box_transform_modify, the same floats without a branch per term",

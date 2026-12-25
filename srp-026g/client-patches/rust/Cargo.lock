@@ -3,6 +3,13 @@
 version = 4
 
 [[package]]
+name = "animation"
+version = "0.1.0"
+dependencies = [
+ "engine-math",
+]
+
+[[package]]
 name = "artefact-carry"
 version = "0.1.0"
 
@@ -40,6 +47,7 @@ dependencies = [
 name = "patches"
 version = "0.1.0"
 dependencies = [
+ "animation",
  "artefact-carry",
  "artefact-hunt-rule",
  "ban-reason",

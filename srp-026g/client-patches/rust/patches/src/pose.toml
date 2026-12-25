@@ -1,0 +1,32 @@
+# Patch 560: the pose the clips make, and where they bring their object, is worked out in Rust (pose.rs over
+# crates/animation), in place of the game's bone_matrices_computer. Part A1 of docs/PLAN-RUST-ENGINE.md.
+name = "pose"
+patch = 560
+
+# the head and the hands of a player, a victory item's bone
+[[hook]]
+site = "pose.of_bone"
+handler = "on_of_bone"
+replaces = true
+
+# the picture's bones and what a bullet hits
+[[hook]]
+site = "pose.against_object"
+handler = "on_against_object"
+replaces = true
+
+[[hook]]
+site = "pose.against_parents"
+handler = "on_against_parents"
+replaces = true
+
+[[hook]]
+site = "pose.joined"
+handler = "on_joined"
+replaces = true
+
+# where a player stands by their clips
+[[hook]]
+site = "pose.stands"
+handler = "on_stands"
+replaces = true

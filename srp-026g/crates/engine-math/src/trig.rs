@@ -250,10 +250,87 @@ pub fn cosine(x: f32) -> f64 {
     turned(x, Wave::Cosine).1
 }
 
+/// The sine and the cosine of one angle, each as [`sine`]'s and [`cosine`]'s.
+pub fn sine_cosine(x: f32) -> (f64, f64) {
+    let xd = f64::from(x);
+    let kd = (xd * FRAC_2_PI + ROUND) - ROUND;
+    let r = (xd - kd * PIO2_1) - kd * PIO2_1T;
+    let (sine, cosine) = (kernel_sin(r), kernel_cos(r));
+    match kd as i32 & 3 {
+        0 => (sine, cosine),
+        1 => (cosine, -sine),
+        2 => (-sine, -cosine),
+        _ => (-cosine, sine),
+    }
+}
+
+/// The angle of the point (`x`, `y`), y above 0: `fpatan`'s but for its last places, always.
+pub fn arctangent(y: f32, x: f32) -> f64 {
+    let (yd, xd) = (f64::from(y), f64::from(x));
+    if x > 0.0 {
+        atan_positive(yd / xd)
+    } else if x < 0.0 {
+        (PI - atan_positive(yd / -xd)) + PI_LO
+    } else {
+        FRAC_PI_2
+    }
+}
+
+/// `base` to the power of `exponent`, for a caller that rounds it to a float once (the executable's C library's `pow`).
+/// A number below 0 has only whole powers.
+pub fn power(base: f32, exponent: f32) -> f64 {
+    if exponent == 0.0 {
+        return 1.0;
+    }
+    if base == 0.0 {
+        return if exponent > 0.0 { 0.0 } else { f64::INFINITY };
+    }
+    let raised = |of: f32| exp(f64::from(exponent) * ln(f64::from(of)));
+    if base > 0.0 {
+        return raised(base);
+    }
+    // every float this large is a whole even number
+    const EVEN: f32 = 16_777_216.0;
+    if exponent.abs() >= EVEN {
+        return raised(-base);
+    }
+    let whole = exponent as i32;
+    match (whole as f32 == exponent, whole & 1) {
+        (true, 0) => raised(-base),
+        (true, _) => -raised(-base),
+        (false, _) => f64::NAN,
+    }
+}
+
+/// e to the power of `x`, within a unit of a double's last place where a float can hold it (fdlibm's `e_exp`); past a
+/// float's range nought or infinity.
+fn exp(x: f64) -> f64 {
+    const P: [f64; 5] = [
+        1.666_666_666_666_660_2e-1, -2.777_777_777_701_559_3e-3, 6.613_756_321_437_934e-5, -1.653_390_220_546_525_2e-6,
+        4.138_136_797_057_238_5e-8,
+    ];
+    if x > 100.0 {
+        return f64::INFINITY;
+    }
+    if x < -110.0 {
+        return 0.0;
+    }
+    let k = (x * core::f64::consts::LOG2_E + ROUND) - ROUND;
+    let (hi, lo) = (x - k * LN2_HI, k * LN2_LO);
+    let r = hi - lo;
+    let t = r * r;
+    let c = r - t * (P[0] + t * (P[1] + t * (P[2] + t * (P[3] + t * P[4]))));
+    let y = 1.0 - ((lo - (r * c) / (2.0 - c)) - hi);
+    // 2 to the power of k
+    y * f64::from_bits(((0x3FF + k as i32) as u64) << 52)
+}
+
+/// ln 2's first 33 bits, and the rest (fdlibm).
+const LN2_HI: f64 = 6.931_471_803_691_238_2e-1;
+const LN2_LO: f64 = 1.908_214_929_270_587_7e-10;
+
 /// The natural logarithm of a normal number above 0, within a unit of a double's last place (fdlibm's `e_log`).
 pub fn ln(x: f64) -> f64 {
-    const LN2_HI: f64 = 6.931_471_803_691_238_2e-1;
-    const LN2_LO: f64 = 1.908_214_929_270_587_7e-10;
     const LG: [f64; 7] = [
         6.666_666_666_666_735e-1, 3.999_999_999_940_942e-1, 2.857_142_874_366_239e-1, 2.222_219_843_214_978_4e-1,
         1.818_357_216_161_805e-1, 1.531_383_769_920_937_3e-1, 1.479_819_860_511_658_6e-1,
@@ -308,6 +385,26 @@ mod tests {
             assert!(near(ln(x), x.ln()) && near(ln(x * 700.0), (x * 700.0).ln()), "{x}");
         }
         assert_eq!(ln(1.0), 0.0);
+    }
+
+    #[test]
+    fn a_wave_an_arctangent_and_a_power_are_true() {
+        let near = |ours: f64, theirs: f64| (ours - theirs).abs() <= theirs.abs() * 4.0e-15;
+        for i in 1..200_000 {
+            let x = (i as f32 - 100_000.0) * 0.000_37;
+            assert_eq!(sine_cosine(x), (sine(x), cosine(x)), "{x}");
+            let y = i as f32 * 0.000_01;
+            assert!(near(arctangent(y, x), f64::from(y).atan2(f64::from(x))), "{y} {x}");
+            let base = i as f32 * 0.000_1;
+            for exponent in [0.3_f32, 1.0, -0.7, 2.0, 1.0e-3] {
+                assert!(near(power(base, exponent), f64::from(base).powf(f64::from(exponent))), "{base} {exponent}");
+            }
+            assert_eq!(power(base, 1.0) as f32, base);
+        }
+        assert_eq!(arctangent(1.0, 0.0), FRAC_PI_2);
+        assert_eq!((power(-2.0, 3.0) as f32, power(-2.0, 2.0) as f32), (-8.0, 4.0));
+        assert!(power(-2.0, 0.5).is_nan());
+        assert_eq!((power(0.0, 0.0), power(0.0, 1.0), power(0.0, -1.0)), (1.0, 0.0, f64::INFINITY));
     }
     use core::arch::asm;
     use std::vec::Vec;

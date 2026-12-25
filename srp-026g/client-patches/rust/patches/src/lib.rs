@@ -188,6 +188,7 @@ pub mod player_tick;
 pub mod player_events;
 pub mod player_life;
 pub mod player_state;
+pub mod pose;
 // patch 411: a shown match's frame makes its resources for at most 2 ms
 pub mod dispatch_pace;
 pub mod particle_room;

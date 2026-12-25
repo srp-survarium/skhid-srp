@@ -322,6 +322,7 @@ pub mod player_tick;
 pub mod player_events;
 pub mod player_life;
 pub mod player_state;
+pub mod pose;
 pub mod protection;
 pub mod duplet;
 mod artefact;

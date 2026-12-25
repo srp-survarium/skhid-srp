@@ -6,6 +6,7 @@ from	to	functions	what
 0x73f30	0x74190	6	btTriangleShape::getAabb
 0x741a0	0x74210	2	btConvexInternalShape::serialize
 0x74270	0x74280	1	btSphereShape::getName
+0x74300	0x74410	1	vostok::math::quaternion::get_axis_and_angle
 0x747e0	0x74950	1	vostok::physics::dimensions_from_bullet_shape
 0x74b20	0x750c0	0	-
 0x750f0	0x75220	2	-
@@ -542,6 +543,12 @@ from	to	functions	what
 0x3440e0	0x344440	8	survarium::jump_logic_state_landing::initialize; survarium::jump_logic_state_landing::finalize; survarium::jump_logic_state_landing::on_interval_end; 3 more named
 0x3446b0	0x344f60	17	survarium::jump_logic_base_state::serialize; survarium::jump_logic_base_state::deserialize; survarium::victory_item_core_animation_end_aware_state::initialize; 11 more named
 0x357159	0x357176	0	-
+0x391a20	0x391adf	0	-
+0x39f360	0x39f449	0	-
+0x39f750	0x39f793	0	-
+0x39f7a0	0x39f7e3	0	-
+0x39f7f0	0x39f85b	0	-
+0x3b1910	0x3b3050	19	vostok::animation::bone_matrices_computer::bone_matrices_computer; vostok::animation::bone_matrices_computer::~bone_matrices_computer; vostok::animation::mix_translations; 14 more named
 0x868610	0x86861b	1	-
 0x868e10	0x868e1b	1	-
 0x868e20	0x868e2a	1	-
