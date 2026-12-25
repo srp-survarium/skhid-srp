@@ -195,7 +195,7 @@ impl People {
 
     /// A world that the match trusts, of this time: each place as it shows it, and its rules.
     pub(super) fn world(&mut self, time: u32, shown: Vec<Shown>, rules: &Rules) {
-        if let Some(rule) = rules.mission {
+        if let Some(rule) = rules.own.mission() {
             let places = shown.iter().enumerate();
             let places = places.filter(|&(place, _)| matches!(rule.stance(named(place)), Stance::Down { .. }));
             self.lying = places
