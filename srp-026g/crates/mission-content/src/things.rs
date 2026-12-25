@@ -133,9 +133,6 @@ fn found(line: Given, what: Found) -> Find {
 }
 
 pub(crate) fn traps(definitions: &mut Definitions) -> BTreeMap<Name, Trap> {
-    definitions.files("things", |reader, lines| {
-
-    });
     definitions.told("things", "trap", |_, line| {
         let told: Option<Vec<Name>> = line.at_most_one("told");
         Trap {
