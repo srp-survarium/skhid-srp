@@ -1099,9 +1099,6 @@ impl Game {
             for (place, motion) in dropped.collect::<Vec<_>>().into_iter().map(|place| (place, None)).chain(moving) {
                 game.keep_at_work(people, place, motion, now);
             }
-            let Some(walkers) = game.walkers.as_mut() else {
-                return;
-            };
             for (_, place, to) in done {
                 let to = to.as_ref().and_then(|to| Some((row_at(&mission, to)?, mission.map.points[to].position)));
                 if let Some(command) = people.thing.as_mut().and_then(|thing| thing.done_by(*place, to)) {
