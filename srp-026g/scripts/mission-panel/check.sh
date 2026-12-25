@@ -21,7 +21,7 @@ cp "$here/../../crates/mission-run/src/tell/tests/whole.txt" "$work/"
 cat "$here/lines.txt" "$here/notes.txt" "$here/fallen.txt" > "$work/lines.txt"
 harness_display 1280x720 ffmpeg-full
 harness_run MissionPanelHarness.log -p high --no-gui --width 1280 --height 720 MissionPanelHarness.swf
-for name in $(sed -n 's/^shot //p' "$here/lines.txt"); do
+for name in $(sed -n 's/^shot //p' "$here/lines.txt" "$here/notes.txt"); do
     wait_for MissionPanelHarness.log "MISSION SHOT $name\$\|MISSION RESULT" || break
     ffmpeg -loglevel error -y -f x11grab -draw_mouse 0 -video_size 1280x720 -i "$display" -frames:v 1 "$work/mission-$name.png"
 done
