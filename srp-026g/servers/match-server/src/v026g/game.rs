@@ -1454,6 +1454,7 @@ impl Game {
         );
         log_unread_kits(&formed, 0);
         let drives = Self::new_drives(&formed);
+        let standstill = standstill::Standstill::of_at_most(settings.timing.mission_rejoin);
         Self {
             id: formed.match_id,
             port,
@@ -1505,7 +1506,7 @@ impl Game {
             idle_removed: Vec::new(),
             given_up: vec![false; players],
             rejoin: rejoin_window::Window::default(),
-            standstill: standstill::Standstill::of_at_most(settings.timing.mission_rejoin),
+            standstill,
             stand_ins: Vec::new(),
             recording: None,
             afk,
@@ -6394,7 +6395,7 @@ impl Game {
                 walkers.bots.trap_report()
             );
             log::info!("Match {:#x}: the bots' {}", self.id, walkers.bots.hit_share_line());
-            log::info!("Match {:#x}: {}", self.id, walkers.bots.accuracy_end(clock));
+            log::info!("Match {:#x}: {}", self.id, walkers.bots.accuracy_end(at.clock));
             if let Some(holds) = walkers.bots.holds_report() {
                 log::info!("Match {:#x}: the artefact's holds: {holds}", self.id);
             }
@@ -6426,7 +6427,7 @@ impl Game {
                 // (0x27A958: entry 4 is the function's return), and the
                 // game stays on the screen it waited on.
                 let message = ServerMessage::PlayerLeft {
-                    tick: farewell_tick(peer, clock),
+                    tick: farewell_tick(peer, at.clock),
                     player: index as u8,
                 };
                 peer.farewell = send(peer, &message).map(|serial| (serial, message));

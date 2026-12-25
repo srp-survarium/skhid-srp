@@ -1500,7 +1500,7 @@ fn nobody_wins_time_by_a_dead_line_again_and_again() {
 fn a_player_whose_line_is_dead_at_the_verdict_has_its_end() {
     let mut mission = with_rules(the_mission(), vec![at_the_bridge(vec![Step::Win])]);
     mission.head.humans = Humans { least: 1, most: 3 };
-    let setup = roster(&mission.for_players(2).expect("its level"), 2);
+    let setup = roster(&mission, 2);
     let mut bench = bench_of(mission, setup, Settings::default());
     (0..2).for_each(|player| bench.join(player));
     assert!(bench.until(3_000, plays));
