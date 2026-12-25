@@ -289,6 +289,7 @@ impl Game {
                     game.call_off_the_wrecking(|target| story.is_destroyed(target));
                     game.show_found(story, now);
                     game.show_destroyed(|target| story.is_destroyed(target), now);
+                    game.spare_the_things(|target| story.is_destroyed(target));
                 }
             }
             let talk = match &story.course {
@@ -330,6 +331,7 @@ impl Game {
         let reckoned = reckoned(&view, |place| people.lies(place), |place| people.has_medkit(place));
         let is_clear = |from, to| is_clear(&map, from, to);
         story.targets_shot(people.take_shot_targets());
+        walkers.bots.things_struck(people.shown.take_struck(clock.clock));
         let done = walkers.bots.take_done();
         let wrecked = walkers.bots.take_wrecked();
         let threatened = walkers.bots.threatened(&view);

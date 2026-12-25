@@ -439,15 +439,7 @@ pub(crate) fn order_among(reader: &mut Reader, line: Given, orders: Vec<Given>) 
             seconds: order.one("seconds"),
         },
         OrderKind::Carry => carry(reader, *order),
-        // Without seconds it is the order at a target that fire hurts, which is not built.
-        OrderKind::Wreck => match order.at_most_one("seconds") {
-            Some(seconds) => Order::Wreck { target: order.one("target"), seconds },
-            None => {
-                let form = Unfit::NotYet("wreck without seconds=".to_owned());
-                reader.fault(Fault::new(order.node.line, form));
-                return None;
-            }
-        },
+        OrderKind::Wreck => Order::Wreck { target: order.one("target"), seconds: order.at_most_one("seconds") },
         OrderKind::Hunt | OrderKind::Ambush | OrderKind::LookForMissing => {
             reader.not_yet(*order);
             return None;

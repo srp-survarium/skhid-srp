@@ -74,7 +74,7 @@ use survarium::v026g::weapons::{Stance, character_dispersion};
 use super::guns::{Gun, SHOTGUN_CATEGORY};
 use super::kin::forward;
 use super::tuning::FriendlyFireTuning;
-use super::view::{MatchView, Place, PlaceView};
+use super::view::{MatchView, Place, PlaceView, SparedThing};
 use crate::v026g::drive::key;
 
 /// How the shooter's sights are, for the cone of the shot ([`FriendlyFireTuning::spread`]).
@@ -127,11 +127,12 @@ pub(super) fn spread_of_data(gun: &Gun, sights: Sights) -> f32 {
     (cone + pellets) * 0.5
 }
 
-/// A teammate in the line of fire.
+/// A teammate in the line of fire, or a thing that the shooter's side spares ([`SparedThing`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct Blocked {
-    pub(super) who: Place,
-    /// The side key that steps away from him (the shooter's left or right
+    /// None: it is a thing.
+    pub(super) who: Option<Place>,
+    /// The side key that steps away from it (the shooter's left or right
     /// of the line).
     pub(super) away: u32,
 }
@@ -169,13 +170,14 @@ pub(super) struct Shot<'a> {
 /// The nearest teammate of `me` whose body comes within the margin of any
 /// of the shot's lines, short of the target and
 /// [`FriendlyFireTuning::past_target_m`] past it, or who
-/// stands within [`FriendlyFireTuning::touch_m`] in front of it.
+/// stands within [`FriendlyFireTuning::touch_m`] in front of it; or a
+/// spared thing that is nearer on one of the lines.
 pub(super) fn blocking(me: &PlaceView, view: &MatchView, shot: &Shot<'_>, t: &FriendlyFireTuning) -> Option<Blocked> {
     blocking_with(me, view, shot, t, |_, _| true)
 }
 
 /// [`blocking`] with a world-visibility check `sees(me_eye, mate_point)` run
-/// lazily only when a teammate's body blocks the line of fire: a teammate
+/// lazily only when a teammate's body or a thing blocks the line of fire: one
 /// behind a solid wall is ignored instead of disarming the shooter.
 pub(super) fn blocking_with(
     me: &PlaceView,
@@ -185,7 +187,7 @@ pub(super) fn blocking_with(
     mut sees: impl FnMut(Vec3, Vec3) -> bool,
 ) -> Option<Blocked> {
     let eye = me.eye();
-    let mut best: Option<(f32, Place, f32)> = None;
+    let mut best: Option<(f32, Option<Place>, f32)> = None;
     for other in spared_bodies(me, view) {
         for near in assess(me, other, shot, t) {
             if near.blocks() && best.is_none_or(|(d, _, _)| near.s < d) {
@@ -197,7 +199,14 @@ pub(super) fn blocking_with(
                     );
                     continue;
                 }
-                best = Some((near.s, other.place, side(me, other)));
+                best = Some((near.s, Some(other.place), side(me, other.feet)));
+            }
+        }
+    }
+    for thing in view.things_spared_by(me.side) {
+        for (s, point) in shot.dirs.iter().filter_map(|&dir| thing_on_line(eye, dir, shot, thing, t)) {
+            if best.is_none_or(|(d, _, _)| s < d) && sees(eye, point) {
+                best = Some((s, None, side(me, thing.foot)));
             }
         }
     }
@@ -270,11 +279,25 @@ fn spared_bodies<'a>(me: &'a PlaceView, view: &'a MatchView) -> impl Iterator<It
         .filter(move |other| other.place != me.place && other.alive && other.present)
 }
 
-/// Which side of `me` `other` stands on, seen from above: his offset across
+/// Where the line along `dir` from `eye` comes within the margin of `thing`, short of the target or a little past it: how far along
+/// it, and a point just before the thing, to be asked whether a wall hides it (a ray to the thing itself ends on its own body).
+fn thing_on_line(eye: Vec3, dir: Vec3, shot: &Shot<'_>, thing: &SparedThing, t: &FriendlyFireTuning) -> Option<(f32, Vec3)> {
+    let top = thing.foot + Vec3::new(0.0, thing.height_m, 0.0);
+    let (s, gap, on_axis) = ray_to_segment(eye, dir, shot.distance + t.past_target_m, thing.foot, top)?;
+    let margin = (thing.radius_m + shot.spread.tan() * s).max(t.near_m);
+    let back = eye - on_axis;
+    let before = on_axis + back * ((thing.radius_m + BEFORE_THING_M) / back.length().max(BEFORE_THING_M)).min(1.0);
+    (gap <= margin).then_some((s, before))
+}
+
+/// So far before a thing's body is the point that is asked whether it can be seen, metres.
+const BEFORE_THING_M: f32 = 0.1;
+
+/// Which side of `me` the point stands on, seen from above: its offset across
 /// `me`'s view, to the right.
-fn side(me: &PlaceView, other: &PlaceView) -> f32 {
+fn side(me: &PlaceView, point: Vec3) -> f32 {
     let [rx, rz] = forward(me.yaw - std::f32::consts::FRAC_PI_2);
-    let to = other.feet - me.feet;
+    let to = point - me.feet;
     to.x * rx + to.z * rz
 }
 
@@ -605,7 +628,7 @@ mod tests {
         let v = view(vec![me.clone(), enemy.clone(), mate.clone()]);
         assert_eq!(blocking(&me, &v, &Shot { dirs: &[dir], distance: 14.0, spread: 0.05, ahead_s: 0.0 }, &t), None);
         assert_eq!(
-            blocking(&me, &v, &Shot { dirs: &[dir], distance: 14.0, spread: 0.05, ahead_s: 0.1 }, &t).map(|b| b.who),
+            blocking(&me, &v, &Shot { dirs: &[dir], distance: 14.0, spread: 0.05, ahead_s: 0.1 }, &t).and_then(|b| b.who),
             Some(2)
         );
         // Walking away from the line: clear either way.
@@ -649,7 +672,7 @@ mod tests {
             None
         );
         assert_eq!(
-            blocking(&me, &v, &Shot { dirs: &[dir], distance: 9.7, spread, ahead_s: 0.0 }, &t).map(|b| b.who),
+            blocking(&me, &v, &Shot { dirs: &[dir], distance: 9.7, spread, ahead_s: 0.0 }, &t).and_then(|b| b.who),
             Some(2)
         );
     }
@@ -747,10 +770,10 @@ mod tests {
         assert_eq!(blocking(&mate_abreast, &v_abreast, &Shot { dirs: &[dir_from_mate], distance: 25.0, spread, ahead_s: 0.0 }, &t), None);
         // True body overlap (0.6 m beside): blocks.
         let v_overlap = view(vec![me.clone(), enemy.clone(), body(2, 0, Vec3::new(0.6, 0.0, 0.0), true)]);
-        assert_eq!(blocking(&me, &v_overlap, &Shot { dirs: &[dir], distance: 25.0, spread, ahead_s: 0.0 }, &t).map(|b| b.who), Some(2));
+        assert_eq!(blocking(&me, &v_overlap, &Shot { dirs: &[dir], distance: 25.0, spread, ahead_s: 0.0 }, &t).and_then(|b| b.who), Some(2));
         // Forward-line cone (0.5 m right, 1.3 m ahead): blocks.
         let v_forward = view(vec![me.clone(), enemy, body(2, 0, Vec3::new(0.5, 0.0, 1.3), true)]);
-        assert_eq!(blocking(&me, &v_forward, &Shot { dirs: &[dir], distance: 25.0, spread, ahead_s: 0.0 }, &t).map(|b| b.who), Some(2));
+        assert_eq!(blocking(&me, &v_forward, &Shot { dirs: &[dir], distance: 25.0, spread, ahead_s: 0.0 }, &t).and_then(|b| b.who), Some(2));
     }
 
     #[test]
@@ -763,7 +786,7 @@ mod tests {
         let v = view(vec![me.clone(), enemy, mate]);
         // Open LOS: teammate blocks.
         assert_eq!(
-            blocking_with(&me, &v, &Shot { dirs: &[dir], distance: 25.0, spread: 0.05, ahead_s: 0.0 }, &t, |_, _| true).map(|b| b.who),
+            blocking_with(&me, &v, &Shot { dirs: &[dir], distance: 25.0, spread: 0.05, ahead_s: 0.0 }, &t, |_, _| true).and_then(|b| b.who),
             Some(2)
         );
         // Wall between shooter and teammate: ignored.
@@ -825,5 +848,26 @@ mod tests {
                 z - target
             );
         }
+    }
+
+    /// A thing of side 0 that stands ten metres ahead of `me` at (0, 0, 0).
+    fn relay_ahead(of: u8) -> SparedThing {
+        SparedThing { of: Side::of_byte(of), foot: Vec3::new(10.0, 0.0, 0.0), radius_m: 0.4, height_m: 1.15 }
+    }
+
+    /// Whether the shot from `me` at chest height, 20 m ahead, is held for something that `thing` puts in the view.
+    fn holds_for(me: &PlaceView, thing: SparedThing) -> Option<Blocked> {
+        let view = MatchView { spared_things: vec![thing], ..view(vec![me.clone()]) };
+        let dir = line_to(me, Vec3::new(20.0, 1.0, 0.0));
+        blocking(me, &view, &Shot { dirs: &[dir], distance: 20.0, spread: 0.01, ahead_s: 0.0 }, &FriendlyFireTuning::default())
+    }
+
+    #[test]
+    fn a_thing_of_ones_own_side_on_the_line_holds_the_fire_and_an_enemys_does_not() {
+        let me = body(0, 0, Vec3::new(0.0, 0.0, 0.0), true);
+        assert_eq!(holds_for(&me, relay_ahead(0)).map(|blocked| blocked.who), Some(None));
+        assert_eq!(holds_for(&me, relay_ahead(1)), None);
+        let aside = SparedThing { foot: Vec3::new(10.0, 0.0, 4.0), ..relay_ahead(0) };
+        assert_eq!(holds_for(&me, aside), None);
     }
 }

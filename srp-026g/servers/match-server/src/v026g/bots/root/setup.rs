@@ -34,7 +34,7 @@ use super::super::trace::Trace;
 #[cfg(test)]
 use super::super::tuning::Tuning;
 use super::super::view::Place;
-use super::super::view::Tracker;
+use super::super::view::{SparedThing, ThingStrike, Tracker};
 use super::super::{Bot, Bots, Seated, accuracy, hit_share, kin, leaves, live_grenades, recoil, reflex, routes, stock, tuning, view, zone_cost};
 #[cfg(feature = "client-test")]
 use super::super::client_tests;
@@ -482,6 +482,16 @@ impl Bots {
     #[cfg(test)]
     pub(crate) fn is_chosen_last(&self, place: Place) -> bool {
         self.tracker.is_chosen_last(place)
+    }
+
+    /// The things that stand now and that the bots of their own sides spare ([`SparedThing`]).
+    pub(crate) fn spare_things(&mut self, things: Vec<SparedThing>) {
+        self.tracker.spare_things(things);
+    }
+
+    /// Fire has reached these things of the mission: the bots by them can hear it ([`ThingStrike`]).
+    pub(crate) fn things_struck(&mut self, strikes: impl IntoIterator<Item = ThingStrike>) {
+        self.tracker.things_struck(strikes);
     }
 
     /// The duty that the bot at `place` has from now on; none takes it from him.

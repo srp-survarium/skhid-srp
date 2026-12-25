@@ -1,11 +1,15 @@
 //! The targets that the world of a mission's match shows: the points of damage that the games' worlds say each has
 //! taken, for the story, and what the games are told to show of it once the story has destroyed it.
 
+use mapdata::Vec3;
 use mission::map::Position;
 use mission::words::Relation;
 use mission::{Drawn, Name};
-use mission_rule::{Command, RANKED_PLAYERS, SceneryRow, State, Tables, grown};
+use mission_rule::{Command, RANKED_PLAYERS, SHOOTERS, SceneryRow, State, Tables, grown};
 
+use crate::v026g::bots::side::Side;
+use crate::v026g::bots::view::{SparedThing, ThingStrike};
+use crate::v026g::missions::bots::side_of;
 use crate::v026g::missions::{shown_targets, tables_of};
 
 /// A thing of the squad's that fire hurts, and what a world shows of the players' fire on it.
@@ -28,6 +32,10 @@ struct Shown {
     sum: u16,
     /// The games have been told to show it destroyed.
     turned: bool,
+    spared: Option<SparedThing>,
+    foot: Vec3,
+    /// The players' part of `sum`.
+    players_sum: u16,
 }
 
 pub(super) struct ShownTargets {
@@ -38,6 +46,9 @@ pub(super) struct ShownTargets {
     restarts: u8,
     /// What has been taken and the story not yet heard of.
     taken: Vec<(Name, u32)>,
+    /// Where the players' fire has reached a thing and the bots have not yet heard of it.
+    struck: Vec<Vec3>,
+    players: Side,
 }
 
 impl ShownTargets {
@@ -45,9 +56,17 @@ impl ShownTargets {
         let shown = shown_targets(mission).into_iter();
         let things = shown.map(|shown| {
             let squads = squads(mission, &shown.name);
-            Shown { target: shown.name, squads, row: shown.row, sum: 0, turned: false }
+            let (row, spared, foot) = (shown.row, shown.spared, shown.foot);
+            Shown { target: shown.name, squads, row, sum: 0, turned: false, spared, foot, players_sum: 0 }
         });
-        ShownTargets { tables: tables_of(mission).ok(), things: things.collect(), restarts: 0, taken: Vec::new() }
+        ShownTargets {
+            tables: tables_of(mission).ok(),
+            things: things.collect(),
+            restarts: 0,
+            taken: Vec::new(),
+            struck: Vec::new(),
+            players: side_of(&mission.cast, &mission.cast.players),
+        }
     }
 
     /// The rule of a world that the match trusts.
@@ -59,15 +78,20 @@ impl ShownTargets {
         }
         if rule.restarts() > self.restarts {
             self.restarts = rule.restarts();
-            self.things.iter_mut().for_each(|thing| (thing.sum, thing.turned) = (0, false));
+            self.things.iter_mut().for_each(|thing| (thing.sum, thing.players_sum, thing.turned) = (0, 0, false));
             self.taken.clear();
+            self.struck.clear();
         }
         for thing in &mut self.things {
             let Some(sums) = rule.hits(tables, thing.row) else { continue };
-            let sum = sums.iter().fold(0u16, |all, &one| all.wrapping_add(one));
-            let grown = grown(&mut thing.sum, sum);
-            if grown > 0 {
-                self.taken.push((thing.target.clone(), u32::from(grown)));
+            let total = |sums: &[u16]| sums.iter().fold(0u16, |all, &one| all.wrapping_add(one));
+            let taken = grown(&mut thing.sum, total(&sums));
+            if taken > 0 {
+                self.taken.push((thing.target.clone(), u32::from(taken)));
+            }
+            // The last sum is of everyone who is no player.
+            if grown(&mut thing.players_sum, total(&sums[..SHOOTERS - 1])) > 0 {
+                self.struck.push(thing.foot);
             }
         }
     }
@@ -85,6 +109,18 @@ impl ShownTargets {
     /// What the targets have taken since the last call.
     pub(super) fn take(&mut self) -> Vec<(Name, u32)> {
         std::mem::take(&mut self.taken)
+    }
+
+    /// The hits of the players since the last call, as the bots are to hear them at `time` of their clock.
+    pub(super) fn take_struck(&mut self, time: u32) -> Vec<ThingStrike> {
+        let by = self.players;
+        self.struck.drain(..).map(|at| ThingStrike { at, by, time }).collect()
+    }
+
+    /// The things that stand now and that the bots of their own sides spare.
+    pub(super) fn spared(&self, is_destroyed: impl Fn(&Name) -> bool) -> Vec<SparedThing> {
+        let standing = self.things.iter().filter(|thing| !is_destroyed(&thing.target));
+        standing.filter_map(|thing| thing.spared).collect()
     }
 
     /// What the games are to be told now.
