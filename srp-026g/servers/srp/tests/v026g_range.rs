@@ -6,13 +6,15 @@ use std::sync::Arc;
 use lobby_server::v026g::Inbox;
 use match_server::v026g::{MatchEnd, MatchResult, PlayerResult, ResultsSink};
 use session::SessionStore;
-use session::v026g::match_kind::{BotsFrom, MatchKind, PaidAs};
+use session::v026g::match_kind::{BotsFrom, MatchKind, MissionLevel, PaidAs};
 use session::v026g::replays::ReplayId;
 use session::v026g::{GameAccounts, rewards::Results};
 use srp::v026g::settling::Settling;
 use srp::v026g::{Settler, match_result};
 use survarium::v026g::dictionary::MapId;
 use survarium::v026g::maps::{GameMode, RuleMode};
+
+const MISSION: MatchKind = MatchKind::Mission { level: MissionLevel(0) };
 
 fn ended(kind: MatchKind) -> MatchResult {
     MatchResult {
@@ -66,7 +68,7 @@ fn place(place: u8, account_id: u32, driven: bool) -> PlayerResult {
 #[test]
 fn a_shooting_ranges_end_settles_nothing_and_other_kinds_are_settled() {
     assert!(match_result(ended(MatchKind::ShootingRange)).is_none());
-    let kinds = [MatchKind::Normal, MatchKind::PrivateRoom, MatchKind::WithBots(BotsFrom::Play), MatchKind::Mission];
+    let kinds = [MatchKind::Normal, MatchKind::PrivateRoom, MatchKind::WithBots(BotsFrom::Play), MISSION];
     for kind in kinds {
         let paid = match_result(ended(kind)).map(|result| result.paid_as);
         assert_eq!(paid, kind.paid_as(), "{kind:?}");
@@ -89,7 +91,7 @@ fn a_shooting_ranges_end_settles_nothing_and_other_kinds_are_settled() {
 fn a_missions_people_are_no_players_of_its_result() {
     let places = |kind| MatchResult { players: vec![place(0, 10, false), place(1, 0, true)], ..ended(kind) };
     let rows = |kind| match_result(places(kind)).expect("settled").players.len();
-    assert_eq!(rows(MatchKind::Mission), 1);
+    assert_eq!(rows(MISSION), 1);
     assert_eq!(rows(MatchKind::WithBots(BotsFrom::Play)), 2);
 }
 
@@ -107,7 +109,7 @@ fn a_missions_end_gives_its_players_a_screen_with_nothing_paid() {
             winner: Some(winner),
             trusted_by: 1,
             players: vec![place(0, 10, false), place(1, 0, true)],
-            ..ended(MatchKind::Mission)
+            ..ended(MISSION)
         };
         settler.match_ended(ended);
 

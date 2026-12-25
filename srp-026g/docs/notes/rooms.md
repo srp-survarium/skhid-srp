@@ -522,6 +522,15 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
       if it had bots (`room_settings.rs`). A map or mode the bots do not play counts as left out
       by nobody.
   - Open rooms and Play keep their size, players to start, max level and countdown.
+- **Mission rooms** (a server with `SRP_MISSIONS`; none offers any otherwise). A private room of its own kind, made
+  with a mission's map: one team of the most players the mission takes, no vote to speak of (its one card is that map),
+  no PIN needed (`SRP_ROOMS_MISSION_PIN=1` makes it needed, for a server's first days with missions). Its owner chooses
+  the difficulty while it waits and starts it; nobody comes into a mission under way, and a member who came back to the
+  game goes back into it. No other room plays a mission, and a mission's map is in no create window's pool.
+  - The movie asks for the missions with the player search's text `S1M;L;<language>` (answered by `91` rows:
+    `survarium::v026g::lobby::missions::mission_list`) and makes a room with `S1M;N<pin or nothing>;<map>`. The owner's
+    choice of difficulty is `3B` at `ROOM_LEVEL_BASE + level`. The room's state has `M;<level>`, and the list's `pin`
+    field bit 2 marks a mission's room.
 - **The chosen room beside the list** (the owner's of 2026-10-29: it flipped between two layouts):
   one layout through the vote. Before the vote, and while no card leads alone (the server then
   sends map 0), the map's render keeps its place empty and "Map chosen by vote" takes the map's
