@@ -982,6 +982,7 @@ dependencies = [
  "mapdata",
  "mission",
  "mission-content",
+ "mission-run",
  "on-foot",
 ]
 
