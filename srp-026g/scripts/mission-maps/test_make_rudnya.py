@@ -3,10 +3,13 @@ import json
 import math
 import unittest
 
+import depot
 import make_rudnya as m
 
 ROOM = 0.6  # free ground between a crate and a place where bodies appear, m
 CRATE_HALF = (0.85, 0.6)  # a crate's foot, half its length and half its depth, m
+DAY_VISUALS = 838  # the day's visuals that stay under a mission
+STAIRS = ('render_visuals', 'collision_objects')
 LANGUAGES = sorted((m.HERE.parents[1] / 'client-patches/localization').glob('*.tsv'))
 
 
@@ -15,27 +18,37 @@ class Rudnya(unittest.TestCase):
     def setUpClass(cls):
         cls.list = json.loads(m.OUTPUT.read_text(encoding='utf-8'))
 
-    def edits(self, action, section):
-        return [e for e in self.list[action] if e['list'] == section]
+    def new_values(self, file):
+        return {e['key']: e for e in self.list['add_value'] if e['files'] == [file]}
 
-    def test_only_the_missions_own_files_and_the_dictionary_change(self):
-        self.assertEqual({(c['from'], c['to']) for c in self.list['copy']},
-                         {(m.BATTERIES, m.PROJECT), (m.CONFIG_FROM, m.CONFIG)})
+    def part(self, action):
+        return self.new_values(m.BATTERIES)[m.PART]['value']['mission'][action]
+
+    def added(self):
+        add = self.part('add')
+        return {section: add[section] for section in ('render_visuals', 'collision_objects', 'client_objects')}
+
+    def test_of_the_days_project_nothing_changes_but_one_new_key(self):
+        self.assertEqual(self.list['copy'], [{'files': m.CONFIG_FROM, 'from': m.CONFIG_FROM, 'to': m.CONFIG}])
+        self.assertEqual(set(self.list), {'_about', 'copy', 'set', 'add_value', 'replace_string', 'add_entry'})
+        self.assertEqual([(e['table'], e['key']) for e in self.list['add_value'] if m.BATTERIES in e['files']],
+                         [('', m.PART)])
         changed = set()
-        for action, edits in self.list.items():
-            if action in ('_about', 'copy'):
-                continue
-            for edit in edits:
+        for action in ('set', 'add_value', 'replace_string', 'add_entry'):
+            for edit in self.list[action]:
                 files = edit['files'] if 'files' in edit else edit['file']
                 changed.update([files] if isinstance(files, str) else files)
-        self.assertEqual(changed, {m.PROJECT, m.CONFIG, m.DICTIONARY})
-        self.assertEqual([e['values']['id'] for e in self.edits('add_entry', 'maps_dict')], [m.MAP_ID])
+        self.assertEqual(changed, {m.BATTERIES, m.CONFIG, m.DICTIONARY})
+        self.assertEqual([e['values']['id'] for e in self.list['add_entry']], [m.MAP_ID])
+        self.assertEqual([e['to'] for e in self.list['replace_string'] if e['from'] == 'level_01/day_4'],
+                         ['level_01/day_2'])
 
-    def test_the_config_is_a_missions_without_the_tickets_rule(self):
+    def test_the_config_is_a_missions_with_the_carried_things_rule_for_the_tickets_one(self):
         self.assertEqual({e['path']: e['to'] for e in self.list['set']},
                          {'mode/mode': m.MISSION_MODE, 'mode/parameters/match_time': m.MATCH_TIME,
-                          'mode/parameters/wait_player_percent': 0.0})
-        self.assertEqual(self.list['remove_item'], [{'file': m.CONFIG, 'path': 'mode/rules', 'value': 90}])
+                          'mode/parameters/wait_player_percent': 0.0, 'mode/rules[2]': m.THING_RULE})
+        self.assertEqual(self.new_values(m.CONFIG)['victory_items_count'],
+                         {'files': [m.CONFIG], 'table': 'mode/parameters', 'key': 'victory_items_count', 'value': 1})
 
     def test_its_name_and_description_are_the_missions_in_every_language(self):
         named = {e['from']: e['to'] for e in self.list['replace_string']}
@@ -48,41 +61,61 @@ class Rudnya(unittest.TestCase):
                 self.assertTrue(texts.get(key), f'{table.name}: {key}')
 
     def test_both_stairs_have_three_boxes_that_stop_bodies_and_bullets(self):
-        boxes = {section: [e['where'] for e in self.edits('copy_entries', section)]
-                 for section in ('render_visuals', 'collision_objects')}
-        self.assertEqual(len(boxes['render_visuals']), 6)
-        solid = {(c['lib_name'], tuple(c['position'])) for c in boxes['collision_objects']}
-        for box in boxes['render_visuals']:
+        boxes, solid = ([e for e in self.added()[section] if e['lib_name'].removeprefix(
+            'resources/models/').split('.model/')[0] in m.STAIR_BOXES] for section in STAIRS)
+        self.assertEqual(len(boxes), 6)
+        stopping = {(c['lib_name'], tuple(c['position'])) for c in solid}
+        for box in boxes:
             for kind in ('collision', 'walker_collision'):
-                self.assertIn((m.model_files(box['lib_name']) + kind, tuple(box['position'])), solid)
+                self.assertIn((m.model_files(box['lib_name']) + kind, tuple(box['position'])), stopping)
 
     def test_team_0_has_the_start_alone(self):
-        points = self.edits('set_entry', 'server_objects/respawn_points')
-        self.assertEqual([tuple(p['to']['position']) for p in points], m.STARTS)
-        kept = {p['where']['point_id'] for p in points}
-        gone = {p['where']['point_id'] for p in self.edits('remove_entry', 'server_objects/respawn_points')}
-        self.assertFalse(kept & gone)
-        # The ids stay without a gap.
-        self.assertEqual(max(kept) + 1, min(gone))
+        dropped = [p['point_id'] for p in self.part('drop')['server_objects']['respawn_points']]
+        points = self.part('add')['server_objects']['respawn_points']
+        self.assertEqual([tuple(p['position']) for p in points], m.STARTS)
+        self.assertEqual({p['team'] for p in points}, {0})
+        # All of team 0's leave, and the four at the start keep the first ids, so they stay without a gap.
+        self.assertEqual([p['point_id'] for p in points], sorted(dropped)[:len(m.STARTS)])
+
+    def test_the_camps_radio_stands_in_the_place_of_the_lorrys_own(self):
+        for section in ('render_visuals', 'collision_objects'):
+            gone = [e for e in self.part('drop')[section] if m.LORRY_RADIO in e.get('lib_name', '')]
+            self.assertEqual(len(gone), 1, section)
+        # Both sets stop bullets and bodies where their missions' points stand, and face the points' way.
+        for model, (place, heading) in m.SETS.items():
+            with self.subTest(set=model):
+                bodies = [c for c in self.part('add')['collision_objects'] if c['lib_name'].startswith(m.model_files(model))]
+                self.assertEqual({(c['lib_name'].rpartition('/')[2], c['cgroup'], c['cmask']) for c in bodies},
+                                 {('collision', 8, 16), ('walker_collision', 2, 4)})
+                for body in bodies:
+                    for got, wanted in zip(body['position'], place):
+                        self.assertAlmostEqual(got, wanted, delta=0.001)
+                    self.assertAlmostEqual(body['rotation'][1], -math.radians(heading), places=3)
 
     def test_no_base_and_no_battery_search_is_left(self):
-        self.assertEqual(self.list['remove_key'], [{'files': m.PROJECT, 'keys': [
-            'server_objects/victory_items_containers', 'server_objects/victory_item_spawners']}])
-        gone = {e['where']['full_name'].rpartition('/')[2] for e in self.edits('remove_entry', 'client_objects')}
-        self.assertEqual(gone, {'effect_zone', 'inv_collision_geometry', 'container_collision'})
+        dropped = self.part('drop')
+        gone = {o['full_name'].rpartition('/')[2] for o in dropped['client_objects']}
+        self.assertLessEqual({'effect_zone', 'inv_collision_geometry', 'container_collision'}, gone)
+        self.assertEqual(len(dropped['server_objects']['victory_items_containers']), 2)
+        self.assertTrue(dropped['server_objects']['victory_item_spawners'])
+        self.assertNotIn('victory_items_containers', self.part('add')['server_objects'])
 
     def test_each_crate_serves_both_teams_and_moved_whole(self):
         for folder, (place, _) in m.CRATES.items():
             with self.subTest(crate=folder):
-                pieces = [e['to'] for e in self.edits('set_entry', 'client_objects')
-                          if e['where']['full_name'].startswith(folder)]
-                self.assertEqual(len(pieces), 3)
-                self.assertEqual([p['team'] for p in pieces if 'team' in p], [m.BOTH_TEAMS])
-                for piece in pieces:
+                old, new = ([o for o in self.part(action)['client_objects'] if o['full_name'].startswith(folder)]
+                            for action in ('drop', 'add'))
+                self.assertEqual(sorted(o['full_name'] for o in old), sorted(o['full_name'] for o in new))
+                self.assertEqual(len(new), 3)
+                self.assertEqual([o['team'] for o in new if o['game_object_type'] == 'resupply_zone'], [m.BOTH_TEAMS])
+                for piece in new:
                     self.assertLess(math.dist(piece['position'], place), 1.2)
-        for section in ('render_visuals', 'collision_objects'):
-            self.assertEqual([[round(x, 3) for x in e['to']['position']] for e in self.edits('set_entry', section)],
-                             [list(place) for place, _ in m.CRATES.values()])
+        for section in STAIRS:
+            moved = [e['lib_name'] for e in self.part('drop')[section] if m.LORRY_RADIO not in e['lib_name']]
+            self.assertEqual(len(moved), len(m.CRATES))
+            for name, (place, _) in zip(moved, m.CRATES.values()):
+                self.assertIn((name, list(place)),
+                              [(e['lib_name'], [round(x, 3) for x in e['position']]) for e in self.added()[section]])
 
     def test_no_body_appears_in_a_crate(self):
         for place, turn in m.CRATES.values():
@@ -99,16 +132,118 @@ class Rudnya(unittest.TestCase):
         return [(-44.2, 22.36, -100.8), (-45.78, 22.33, -103.62), (-42.98, 22.36, -102.43), (-46.67, 22.46, -101.11)]
 
     def test_the_fire_burns_where_it_is_seen(self):
-        added = {e['list']: e['values'] for e in self.list['append_entry']}
+        added = {section: [e for e in entries if math.dist(e['position'], m.FIRE) < 0.8]
+                 for section, entries in self.added().items()}
         fire = {o['game_object_type']: o for o in added['client_objects']}
         self.assertEqual(set(fire), {'particle', 'object_sound', 'light', 'collision_geometry', 'damage_zone'})
         self.assertEqual([v['lib_name'] for v in added['render_visuals']], [m.BONFIRE])
         self.assertEqual(len(added['collision_objects']), 2)
-        for entry in [e for entries in added.values() for e in entries]:
-            self.assertLess(math.dist(entry['position'], m.FIRE), 0.8)
         self.assertEqual(fire['damage_zone']['collision_geometries'],
                          [{'name': fire['collision_geometry']['full_name']}])
         self.assertEqual(len(fire['collision_geometry']['meshes']), 1)
+
+    def test_every_piece_of_the_depot_stops_bodies_and_bullets(self):
+        solid = [(c['lib_name'].split('.model/'), c['position'], c['scale']) for c in self.added()['collision_objects']]
+        poses = [depot.courier_leaf().pose(number) for number in range(depot.LEAF_POSES)]
+        for piece in depot.wall() + depot.seats() + poses:
+            seen = piece.seen()
+            scaled = '' if piece.scale == (1.0, 1.0, 1.0) else '#' + ''.join(f'[{s:.2f}]' for s in piece.scale)
+            for part in ('collision', 'walker_collision'):
+                name = [f"resources/models/{seen['lib_name']}", part + scaled]
+                self.assertIn((name, seen['position'], seen['scale']), solid)
+            # The name of a scaled shape has two digits, so the scale may have no more.
+            self.assertEqual(seen['scale'], [round(s, 2) for s in seen['scale']])
+
+    def test_the_wall_leaves_the_doorway_alone_open(self):
+        frame, *sheets = depot.wall()
+        shut = sorted(self.span(sheet) for sheet in sheets) + [self.span(frame, 1.34)]
+        shut.sort()
+        # From the outer wall to the pillar, and from the pillar to the other wall: no gap for a look.
+        for before, after in zip(shut, shut[1:]):
+            pillar = before[1] < depot.SOUTH_STRIP[1] + 0.1 < after[0] + 0.45
+            self.assertLess(after[0] - before[1], 0.45 if pillar else 0.01, (before, after))
+
+    def test_the_game_draws_the_leaf_so_the_map_has_it_shut_in_its_frame_as_bodies_only(self):
+        self.assertNotIn(depot.DOOR + 'leaf', [v['lib_name'] for v in self.added()['render_visuals']])
+        shut, frame = depot.courier_leaf().pose(0), depot.wall()[0]
+        x, y, z = (seen - at for seen, at in zip(shut.position, frame.position))
+        self.assertEqual((round(x, 2), round(y - depot.SILL, 2), round(z, 2)), (0.0, 0.0, 0.0))
+        self.assertAlmostEqual(shut.turn, frame.turn, places=3)
+
+    def test_the_leaf_stands_solid_in_five_even_turns_about_one_pivot_and_only_it_is_marked_a_doors(self):
+        solid = self.added()['collision_objects']
+        marked = [c for c in solid if c.get('srp_door')]
+        self.assertEqual(marked, [c for c in solid if f"/{depot.DOOR}leaf.model/" in c['lib_name']])
+        self.assertEqual(len(marked), 2 * depot.LEAF_POSES)
+        leaf = depot.courier_leaf()
+        px, _, pz = leaf.pivot
+        headings = []
+        for pose in marked[::2]:
+            x, _, z = pose['position']
+            self.assertAlmostEqual(math.hypot(x - px, z - pz), depot.LEAF_ARM, places=2)
+            headings.append(math.atan2(z - pz, x - px))
+        turns = [(after - before) % (2 * math.pi) for before, after in zip(headings, headings[1:])]
+        for turn in turns:
+            self.assertAlmostEqual(turn, (math.pi / 2 - depot.AJAR) / 4, places=2)
+
+    def test_no_pose_of_the_leaf_runs_into_the_jamb_it_hangs_on(self):
+        leaf = depot.courier_leaf()
+        frame = depot.wall()[0]
+        jamb = -depot.LEAF_HALF_WIDE  # across the doorway from its middle, and 0.146 deep to each side
+        for number in (0, depot.LEAF_POSES - 1):
+            piece = leaf.pose(number)
+            x, _, z = (p - f for p, f in zip(piece.position, frame.position))
+            across = x * math.cos(depot.ASKEW) + z * math.sin(depot.ASKEW)
+            turn = piece.turn - frame.turn
+            # the corners of the leaf's hinge end, while they are in the frame's depth
+            for side in (-1, 1):
+                corner = across - depot.LEAF_HALF_WIDE * math.cos(turn) + side * depot.LEAF_HALF_THICK * math.sin(turn)
+                self.assertGreater(corner, jamb - 0.005, (number, side))  # an open leaf leans 4 mm into it
+
+    @staticmethod
+    def span(piece, width=None):
+        """From where to where a piece reaches across the depot."""
+        x, _, z = (p - o for p, o in zip(piece.position, depot.ORIGIN))
+        middle = x * math.cos(depot.ASKEW) + z * math.sin(depot.ASKEW)
+        if width:
+            edges = -width / 2, width / 2
+        else:
+            edges = {depot.SHEET: depot.SHEET_EDGES, depot.STRIP: (-0.14, 0.14)}[piece.model]
+            if abs(piece.turn - depot.ASKEW) > 1:  # turned round
+                edges = -edges[1], -edges[0]
+        return tuple(middle + edge * piece.scale[0] for edge in edges)
+
+    def test_no_broken_corner_of_a_sheet_is_open_to_look_through(self):
+        frame, _, *pieces = depot.wall()
+        sheets = [piece for piece in pieces if piece.model == depot.SHEET]
+        whole, corners = [self.span(frame, 1.34)], []
+        for sheet in sheets:
+            left, right = self.span(sheet)
+            wide = depot.SHEET_CORNER * sheet.scale[0]
+            turned = abs(sheet.turn - depot.ASKEW) > 1
+            corners.append((right - wide, right) if turned else (left, left + wide))
+            whole.append((left, right - wide) if turned else (left + wide, right))
+        for start, end in corners:
+            in_the_outer_wall = end <= depot.SOUTH_STRIP[0]
+            self.assertTrue(in_the_outer_wall or any(a <= start and end <= b for a, b in whole), (start, end))
+
+    def test_a_bullet_that_breaks_a_lantern_puts_out_its_own_glass_and_flame(self):
+        seen = self.added()['render_visuals']
+        flames = {o['full_name']: o for o in self.added()['client_objects'] if o['lib_name'] == 'fx/lights/oil_lamp'}
+        rows = self.part('add')['srp_lamps']['lamps']
+        self.assertEqual(set(rows), set(depot.LANTERNS))
+        for name, row in rows.items():
+            glass = seen[row['visuals']['intact0']['index'] - DAY_VISUALS]
+            self.assertEqual(glass['lib_name'], f'{depot.LANTERN}_glass_emit')
+            flame = row['particles']['particle0']
+            self.assertEqual(flames[flame['name']]['position'], [flame[axis] for axis in 'xyz'])
+            for place in (glass['position'], [flame[axis] for axis in 'xyz']):
+                for at, axis in zip(place, 'xyz'):
+                    self.assertTrue(row[f'min_{axis}'] - 0.001 <= at <= row[f'max_{axis}'], (name, axis))
+
+    def test_who_sits_by_the_fire_is_near_it_and_does_not_burn(self):
+        for seat in depot.seats():
+            self.assertTrue(1.5 < math.dist(seat.position, m.FIRE) < 3, seat)
 
 
 if __name__ == '__main__':

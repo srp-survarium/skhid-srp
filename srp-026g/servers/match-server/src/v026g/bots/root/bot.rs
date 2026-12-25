@@ -229,6 +229,15 @@ impl Bot {
         true
     }
 
+    /// It has its kit of this number for as long as it is there, and no other to change to.
+    pub(super) fn keeps_to(&mut self, kit: usize) {
+        self.wear(kit);
+        self.gear.kit_chosen = kit;
+        for (_, other) in self.gear.kits.iter_mut().enumerate().filter(|&(number, _)| number != kit) {
+            *other = None;
+        }
+    }
+
     /// [Arms Race] A world shows the gun of rung `gun` of the ladder as its weapon 1: the client put it in its hands with
     /// `carried` rounds in all (`None`: the world does not say, a life's whole count). Its kit is the one with that gun from
     /// here on, the next lives' too. Whether it moved: not for the rung it has, nor in a match with no ladder.

@@ -9,6 +9,7 @@ package survarium.mission
    import flash.geom.ColorTransform;
    import flash.text.TextField;
    import flash.text.TextFormatAlign;
+   import flash.utils.getTimer;
    import survarium.constants.Faction;
    import survarium.data.LocalizationData;
    import survarium.modes.WarFaction;
@@ -36,9 +37,21 @@ package survarium.mission
       private static const LABEL_SIZE:Number = 28;
       private static const LABEL_LEFT:Number = 40;
       private static const NUMBER_SIZE:Number = 24;
-      private static const REASON_SIZE:Number = 21;
-      private static const REASON_COLOUR:uint = 0xC08F7D;
       private static const MARK:BitmapData = new MissionMark();
+      // The answer that is not the server's stands so much lower, a thin rule in the gap.
+      private static const APART_GAP:Number = 23;
+      private static const APART_RULE:Number = 9;
+      // Beside an answer, who picked it; the other answers fade when one has won.
+      private static const VOTER_SIZE:Number = 21;
+      private static const VOTER_GAP:Number = 14;
+      private static const VOTER_BETWEEN:Number = 10;
+      private static const LOST_ALPHA:Number = 0.4;
+      // A vote's bar, so far over the answers: what is left of it white over the rest.
+      private static const BAR_OVER:Number = 16;
+      private static const BAR_HIGH:Number = 3;
+      private static const BAR_REST_ALPHA:Number = 0.18;
+      // What the foot's line keeps clear of the keys.
+      private static const FOOT_KEYS_GAP:Number = 30;
       // The mark fades in far left of the words' column.
       private static const MARK_LEFT:Number = -170;
       private static const MARK_ABOVE:Number = 9;
@@ -76,10 +89,16 @@ package survarium.mission
       private var _screenHeight:Number = 0;
       private var _left:Number = 0;
       private var _high:Number = 0;
+      // The vote's bar, while one stands.
+      private var _bar:Shape = null;
+      private var _vote:MissionVote = null;
+      private var _players:Function;
 
-      public function MissionTalkSheet(letters:MissionLetters)
+      // `nameOf`: a player's name by his place.
+      public function MissionTalkSheet(letters:MissionLetters, nameOf:Function)
       {
          _letters = letters;
+         _players = nameOf;
          visible = false;
       }
 
@@ -108,13 +127,20 @@ package survarium.mission
          {
             removeChildAt(0);
          }
+         _bar = null;
+         _vote = null;
          visible = talk != null && talk.words.text.length > 0;
          if(!visible)
          {
             return;
          }
+         _vote = talk.vote;
          var top:Number = _screenHeight - FOOT;
-         addKeys(talk,top);
+         var keys:Number = addKeys(talk,top);
+         if(_vote != null)
+         {
+            top = addFoot(_vote.foot,keys - FOOT_KEYS_GAP,top);
+         }
          top = addAnswers(talk.answers,talk.mark,top - 8);
          top = addBrief(talk.briefRows,top);
          top = addWords(talk.words,top) - HEAD;
@@ -125,14 +151,44 @@ package survarium.mission
          addChildAt(_ground,0);
       }
 
-      // From the right: each key on its dark ground before the word for what it does.
-      private function addKeys(talk:MissionTalk, top:Number) : void
+      // The bar at `now`; false once it runs down no more.
+      public function tick(now:int) : Boolean
+      {
+         if(_bar == null)
+         {
+            return false;
+         }
+         _bar.graphics.clear();
+         _bar.graphics.beginFill(MissionLetters.WHITE,BAR_REST_ALPHA);
+         _bar.graphics.drawRect(0,0,WIDE,BAR_HIGH - 1);
+         _bar.graphics.endFill();
+         _bar.graphics.beginFill(MissionLetters.WHITE);
+         _bar.graphics.drawRect(0,0,WIDE * _vote.part(now),BAR_HIGH);
+         _bar.graphics.endFill();
+         return _vote.runs(now);
+      }
+
+      // The vote's line at the foot's left, its last row on the keys' one; where its top is.
+      private function addFoot(text:String, right:Number, top:Number) : Number
+      {
+         var field:TextField = _letters.field(SMALL,SMALL_COLOUR,TextFormatAlign.LEFT);
+         field.text = "A";
+         var row:Number = field.height;
+         MissionLetters.fill(field,text,right - _left);
+         field.x = Math.round(_left);
+         field.y = Math.round(top + 1 - (field.height - row));
+         addChild(field);
+         return field.y - 1;
+      }
+
+      // From the right: each key on its dark ground before the word for what it does. Where they end.
+      private function addKeys(talk:MissionTalk, top:Number) : Number
       {
          var right:Number = _left + WIDE;
          var count:int = talk.answers.length;
          if(talk.words.isLast && count == 0)
          {
-            return;
+            return right;
          }
          if(count > 1)
          {
@@ -141,7 +197,7 @@ package survarium.mission
             right = addKey("1-" + count,right,top) - PAIR_GAP;
          }
          right = addWord(talk.words.isLast ? "st_srp_hud_talk_choose" : "st_srp_hud_talk_next",right,top);
-         addKey(LocalizationData.getName("st_srp_hud_talk_use"),right,top);
+         return addKey(LocalizationData.getName("st_srp_hud_talk_use"),right,top) + KEY_GAP;
       }
 
       // Both give back where the next one, left of it, ends.
@@ -169,12 +225,41 @@ package survarium.mission
          {
             return foot;
          }
-         var top:Number = foot - answers.length * ROW;
+         var apart:Boolean = answers[answers.length - 1].apart;
+         var top:Number = foot - answers.length * ROW - (apart ? APART_GAP : 0);
          for(var i:int = 0; i < answers.length; i++)
          {
-            addAnswer(answers[i],i + 1,i == mark,top + i * ROW);
+            var rowTop:Number = top + i * ROW;
+            if(answers[i].apart)
+            {
+               bar(_left,rowTop + APART_RULE,WIDE,1,MissionLetters.WHITE,BAR_REST_ALPHA);
+               rowTop += APART_GAP;
+            }
+            var first:int = numChildren;
+            addAnswer(answers[i],i + 1,i == mark,rowTop);
+            if(_vote != null && _vote.winner > 0 && _vote.winner != i + 1)
+            {
+               fade(first);
+            }
+         }
+         if(_vote != null && !isNaN(_vote.part(0)))
+         {
+            _bar = new Shape();
+            _bar.x = Math.round(_left);
+            _bar.y = Math.round(top - BAR_OVER);
+            addChild(_bar);
+            tick(getTimer());
          }
          return top - 12;
+      }
+
+      // All that was added from the child at `first` on.
+      private function fade(first:int) : void
+      {
+         for(var i:int = first; i < numChildren; i++)
+         {
+            getChildAt(i).alpha = LOST_ALPHA;
+         }
       }
 
       private function addAnswer(answer:MissionAnswer, number:int, marked:Boolean, top:Number) : void
@@ -187,9 +272,19 @@ package survarium.mission
          add(String(number),NUMBER_SIZE,answer.goes ? colour : marked ? MissionLetters.WHITE : MissionLetters.GREY,_left,top + 6);
          var label:TextField = add(answer.label,LABEL_SIZE,colour,_left + LABEL_LEFT,top);
          label.y = Math.round(top + (ROW - label.height) / 2);
-         if(answer.reason.length > 0)
+         if(_vote != null)
          {
-            add(answer.reason,REASON_SIZE,REASON_COLOUR,label.x + label.width + 12,label.y + 8);
+            addVoters(_vote.picked(number),label.x + label.width + VOTER_GAP,label.y + 8);
+         }
+      }
+
+      // Who picked an answer, beside it: a mate in the squad's green, the player himself in white.
+      private function addVoters(voters:Array, x:Number, y:Number) : void
+      {
+         for each(var voter:MissionVoter in voters)
+         {
+            var name:TextField = add(_players(voter.place),VOTER_SIZE,voter.isSelf ? MissionLetters.WHITE : MissionLetters.MATE,x,y);
+            x += name.width + VOTER_BETWEEN;
          }
       }
 

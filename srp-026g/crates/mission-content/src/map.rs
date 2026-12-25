@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 
 use mission::Name;
 use mission::map::{
-    Area, Camera, Entry, Gathering, Ground, Leg, Map, Point, Position, Post, PostPlace, Relief,
+    Area, Camera, Entry, Gathering, Ground, Leaf, Leg, Map, Point, Position, Post, PostPlace, Relief,
     Round, Route, Seat, Site, Stop, WhenWary,
 };
 use mission::words::PostKind;
@@ -21,6 +21,7 @@ pub(crate) fn read(definitions: &mut Definitions) -> Map {
     let mut points = definitions.sound("points", "point", point);
     points.extend(definitions.all("seats", "seat", seat));
     let project = definitions.files("points", |_, lines| lines.once("project").one("p"));
+    let leaves = definitions.files("points", |_, lines| lines.all("leaf").map(leaf).collect::<Vec<_>>());
     Map {
         project: project.into_iter().next().unwrap_or_else(|| {
             panic!("a checked mission starts at a point of its map, so the map has a file of them")
@@ -32,6 +33,17 @@ pub(crate) fn read(definitions: &mut Definitions) -> Map {
         areas: definitions.sound("areas", "area", area),
         routes: definitions.sound("routes", "route", route),
         sites: definitions.sound("sites", "site", site),
+        leaves: leaves.into_iter().flatten().collect(),
+    }
+}
+
+fn leaf(line: Given) -> Leaf {
+    Leaf {
+        hinge: position(line),
+        shut: line.one("shut"),
+        open: line.one("open"),
+        width: line.one("width"),
+        height: line.one("height"),
     }
 }
 
@@ -55,6 +67,7 @@ fn point(line: Given) -> Result<Point, Fault> {
         yaw: line.at_most_one("yaw"),
         entry,
         seat: None,
+        on_ground: line.flag("on-ground"),
     })
 }
 
@@ -68,6 +81,7 @@ fn seat(line: Given) -> Point {
             height: line.one("height"),
             kind: line.one("kind"),
         }),
+        on_ground: false,
     }
 }
 

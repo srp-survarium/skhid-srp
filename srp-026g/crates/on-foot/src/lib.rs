@@ -3,6 +3,9 @@
 
 #![forbid(unsafe_code)]
 
+use std::cmp::Reverse;
+use std::collections::{BTreeMap, BinaryHeap};
+
 use mapdata::grid::WalkGait;
 use mapdata::regions::ShutWalks;
 use mapdata::{LinkKind, NodeId, WalkGrid};
@@ -28,6 +31,49 @@ pub fn links_off_foot(grid: &WalkGrid) -> ShutWalks {
         shut.map(move |(to, _)| (from, to))
     };
     ShutWalks::shut_walks_of((0..grid.len() as NodeId).flat_map(of_floor).collect())
+}
+
+/// The floors of the shortest way on foot from one floor to another, both with them: no step of it is among `off_foot`
+/// ([`links_off_foot`]). It is no longer than `longest_m` and goes over no floor that is `kept_out`, but for its end. None:
+/// there is no such way. A short way costs only the floors round it, whatever the map's size.
+pub fn way_on_foot(
+    grid: &WalkGrid,
+    off_foot: &ShutWalks,
+    from: NodeId,
+    to: NodeId,
+    longest_m: f32,
+    kept_out: impl Fn(NodeId) -> bool,
+) -> Option<Vec<NodeId>> {
+    /// The open floors are in the order of whole millimetres.
+    const MM: f32 = 1_000.0;
+    // Of each floor met: the metres to it, and the floor before it.
+    let mut met = BTreeMap::from([(from, (0.0, from))]);
+    let mut open = BinaryHeap::from([(Reverse(0), from)]);
+    while let Some((_, floor)) = open.pop() {
+        let so_far = met[&floor].0;
+        if floor == to {
+            let mut way = vec![to];
+            let mut at = to;
+            while at != from {
+                at = met[&at].1;
+                way.push(at);
+            }
+            way.reverse();
+            return Some(way);
+        }
+        let steps = grid.links(floor).filter(|&(next, _)| {
+            !off_foot.shut_walk_is(floor, next) && (next == to || !kept_out(next))
+        });
+        for (next, _) in steps {
+            let all = so_far + (grid.position(next) - grid.position(floor)).length();
+            let is_nearer = met.get(&next).is_none_or(|&(metres, _)| all < metres);
+            if all <= longest_m && is_nearer {
+                met.insert(next, (all, floor));
+                open.push((Reverse((all * MM) as u64), next));
+            }
+        }
+    }
+    None
 }
 
 #[cfg(test)]

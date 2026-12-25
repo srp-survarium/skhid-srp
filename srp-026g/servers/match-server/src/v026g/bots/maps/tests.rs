@@ -111,16 +111,21 @@ fn a_build_that_does_not_finish_in_time_is_reported_with_its_step() {
         .write(&dir.join(mapdata::format::file_name(project)))
         .unwrap();
     let maps = Maps::new(Some(dir.clone()));
-    // Holding the build turn keeps the thread from starting its work: it waits, with no step yet.
+    // Holding the build turn keeps the thread from reading the map: it waits for its turn.
     let turn = maps.builds.lock().unwrap();
     assert!(matches!(maps.get(project), MapState::Loading));
-    std::thread::sleep(Duration::from_millis(50));
-    let report = build_report(&maps, project);
-    assert!(report.contains("still running"), "{report}");
+    let waits = "step \"waiting for its turn to be read\"";
+    let until = Instant::now() + Duration::from_secs(10);
+    let mut report = build_report(&maps, project);
+    while !report.contains(waits) && Instant::now() < until {
+        std::thread::sleep(Duration::from_millis(5));
+        report = build_report(&maps, project);
+    }
+    assert!(report.contains("still running") && report.contains(waits), "{report}");
     drop(turn);
     let _ = wait_ready(&maps, project, Duration::from_secs(10));
-    // In the store: the thread ends cleanly (a moment after the map is there, longer on a busy machine), and its last step is on
-    // record.
+    // In the store: the thread ends cleanly (a moment after the map is there, longer on a busy machine), and takes the record of
+    // its step with it.
     let until = Instant::now() + Duration::from_secs(10);
     let mut report = build_report(&maps, project);
     while report.contains("still running") && Instant::now() < until {
@@ -128,7 +133,8 @@ fn a_build_that_does_not_finish_in_time_is_reported_with_its_step() {
         report = build_report(&maps, project);
     }
     assert!(report.contains("ended without a result"), "{report}");
-    assert!(report.contains("handing back the memory"), "{report}");
+    assert!(report.contains("no step recorded"), "{report}");
+    assert_eq!(maps.reading(project), None);
     let _ = std::fs::remove_dir_all(dir);
 }
 

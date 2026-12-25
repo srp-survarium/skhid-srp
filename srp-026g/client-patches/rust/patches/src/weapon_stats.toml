@@ -13,6 +13,7 @@ order = 1                           # after patch 609, which may put the death o
 
 [[hook]]
 site = "weapon_stats.hit"
+order = 1                           # after patch 621 (mission_own_fire.toml)
 handler = "on_hit"
 
 # shared with patch 179 (after this one)

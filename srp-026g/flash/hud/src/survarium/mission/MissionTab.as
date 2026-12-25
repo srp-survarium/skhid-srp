@@ -8,10 +8,10 @@ package survarium.mission
    import survarium.controls.ResearchUnits;
    import survarium.data.LocalizationData;
 
-   // A mission's page of the Tab list, under the list itself: the ground of the whole, the present task and
-   // the others in the left column, and in the right one what is left of the mission's time. The list over it
-   // has the map in the middle and the players' own side in the right column (PlayerList.squadOnly). Its
-   // middle is the screen's.
+   // A mission's page of the Tab list, under the list itself: the ground of the whole, in the left column the
+   // present task and the others, or the open note, and in the right one what is left of the mission's time,
+   // the keys that the squad holds and the list of its notes. The list over it has the map in the middle and
+   // the players' own side in the right column (PlayerList.squadOnly). Its middle is the screen's.
    public class MissionTab extends Sprite
    {
       private static const GROUND_WIDE:int = 1760;
@@ -29,6 +29,10 @@ package survarium.mission
       private static const LINE_ALPHA:Number = 0.28;
       private static const TIME_SIZE:Number = 20;
       private static const TIME_LOWER:Number = 9;
+      // A row under the line, and where the notes' own line and list stand under the last one.
+      private static const FACT_ROW:Number = 30;
+      private static const NOTES_LINE:Number = 6;
+      private static const NOTES_TOP:Number = 14;
 
       // The middle of the map's place in the Tab list (HUD.updateFullMinimapLayout), and how far over the
       // middle of the screen it stands.
@@ -46,12 +50,20 @@ package survarium.mission
       private var _under:Sprite = new Sprite();
       private var _timeWord:TextField;
       private var _time:TextField;
+      private var _letters:MissionLetters;
+      private var _notes:MissionNotes = new MissionNotes();
+      private var _noteList:MissionNoteList;
+      // The rows of the keys that the squad holds, and their names.
+      private var _have:Sprite = new Sprite();
+      private var _keys:Array = [];
 
       public function MissionTab(letters:MissionLetters, list:SrvPlayerList)
       {
          mouseEnabled = mouseChildren = false;
          visible = false;
          _list = list;
+         _letters = letters;
+         _noteList = new MissionNoteList(letters);
          _column = new MissionTaskColumn(letters);
          _column.x = -COLUMN_INNER - COLUMN_WIDE;
          _column.y = COLUMN_TOP;
@@ -61,11 +73,11 @@ package survarium.mission
          _time = letters.field(TIME_SIZE,MissionLetters.WHITE,TextFormatAlign.LEFT);
          _timeWord.y = _time.y = TIME_LOWER;
          _under.x = COLUMN_INNER;
-         _under.graphics.beginFill(MissionLetters.WHITE,LINE_ALPHA);
-         _under.graphics.drawRect(0,0,COLUMN_WIDE,1);
-         _under.graphics.endFill();
+         line(_under,0);
          _under.addChild(_timeWord);
          _under.addChild(_time);
+         _under.addChild(_have);
+         _under.addChild(_noteList);
          _under.visible = false;
          addChild(ground);
          addChild(_column);
@@ -91,7 +103,17 @@ package survarium.mission
       // Tab held.
       public function set held(value:Boolean) : void
       {
+         var was:Boolean = visible;
          visible = _hasList && value;
+         if(visible && !was)
+         {
+            _notes.shown();
+            draw();
+         }
+         else if(!visible)
+         {
+            _notes.away();
+         }
          if(visible)
          {
             var rows:ScrollingList = _list.players.team2list;
@@ -113,21 +135,56 @@ package survarium.mission
          draw();
       }
 
-      // A new match: no goal and no tasks.
+      // A new match: no goal, no tasks, no notes and no keys.
       public function clear() : void
       {
          _tasks.clear();
+         _notes.clear();
+         _keys = [];
          goal(-1,"");
       }
 
-      // The left column as things stand. The present task's name is its row's, the goal's line where no row
-      // is told.
+      public function get notes() : MissionNotes
+      {
+         return _notes;
+      }
+
+      // The names of the keys that the squad holds and something still needs.
+      public function set keys(names:Array) : void
+      {
+         _keys = names;
+         draw();
+      }
+
+      // While Tab shows: the frame at `now`. False once the open note has nothing to wait for.
+      public function look(now:Number) : Boolean
+      {
+         if(!visible)
+         {
+            return false;
+         }
+         if(_notes.look(now))
+         {
+            draw();
+         }
+         return _notes.awaitsReading;
+      }
+
+      // The page as things stand. The present task's name is its row's, the goal's line where no row is told.
       public function draw() : void
       {
-         var present:MissionTask = _tasks.task(_present);
-         var named:Boolean = _line.length > 0 && present != null;
-         _column.draw(named ? present.title : _line,named ? present.asks : "",
-            _tasks.listed(_line.length > 0 ? _present : -1));
+         if(_notes.open != null)
+         {
+            _column.drawNote(_notes.open);
+         }
+         else
+         {
+            var present:MissionTask = _tasks.task(_present);
+            var named:Boolean = _line.length > 0 && present != null;
+            _column.draw(named ? present.title : _line,named ? present.asks : "",
+               _tasks.listed(_line.length > 0 ? _present : -1));
+         }
+         drawFacts();
       }
 
       // In ms; NaN: the mission has no end.
@@ -141,6 +198,50 @@ package survarium.mission
             _time.text = time;
             _time.x = Math.round(COLUMN_WIDE - _time.width);
          }
+      }
+
+      // Under the time: a row for each key that is held, then the notes under a line of their own.
+      private function drawFacts() : void
+      {
+         _have.graphics.clear();
+         while(_have.numChildren > 0)
+         {
+            _have.removeChildAt(0);
+         }
+         var y:Number = TIME_LOWER + FACT_ROW;
+         for(var i:int = 0; i < _keys.length; i++, y += FACT_ROW)
+         {
+            if(i == 0)
+            {
+               fact(LocalizationData.getName("st_srp_hud_note_have"),MissionLetters.GREY,0,y);
+            }
+            var name:TextField = fact(_keys[i],MissionLetters.WHITE,0,y);
+            name.x = Math.round(COLUMN_WIDE - name.width);
+         }
+         if(_notes.count > 0)
+         {
+            line(_have,y + NOTES_LINE);
+         }
+         _noteList.y = y + NOTES_TOP;
+         _noteList.draw(_notes);
+      }
+
+      private function fact(words:String, colour:uint, x:Number, y:Number) : TextField
+      {
+         var made:TextField = _letters.field(TIME_SIZE,colour,TextFormatAlign.LEFT);
+         made.text = words;
+         made.x = x;
+         made.y = y;
+         _have.addChild(made);
+         return made;
+      }
+
+      // The thin rule across the right column.
+      private function line(on:Sprite, y:Number) : void
+      {
+         on.graphics.beginFill(MissionLetters.WHITE,LINE_ALPHA);
+         on.graphics.drawRect(0,y,COLUMN_WIDE,1);
+         on.graphics.endFill();
       }
 
       public function place(screenWidth:Number, screenHeight:Number) : void

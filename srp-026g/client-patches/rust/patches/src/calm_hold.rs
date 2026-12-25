@@ -97,11 +97,10 @@ fn leaves_a_motion(ctx: &Context<'_>) -> bool {
 fn rests_calmly(ctx: &Context<'_>) -> Option<LeftHand> {
     let thread = ctx.thread();
     let (lists, ticked) = (calm_clips::lists(thread)?, Ticked::at(ctx)?);
-    if !ticked.is_at_rest() || !mission_rule::calm(thread, ticked.place()) {
-        return None;
-    }
-    let motion = motion_in_time(thread, ticked.place(), ticked.time());
-    match (ticked.plays(lists, motion.map(|motion| motion.clip)), motion) {
+    let pace = mission_rule::calm(thread, ticked.place()).filter(|_| ticked.is_at_rest())?;
+    let doing = ticked.doing().at(Some(pace));
+    let motion = motion_in_time(thread, ticked.place(), ticked.time()).filter(|motion| motion.during == doing.during());
+    match (ticked.plays(doing, lists, motion.map(|motion| motion.clip)), motion) {
         (Plays::Motion(_), Some(motion)) => Some(motion.left),
         (Plays::Motion(_) | Plays::Calm(_), _) => Some(LeftHand::OnTheWeapon),
         (Plays::Plain | Plays::Walking | Plays::Other, _) => None,
@@ -111,7 +110,8 @@ fn rests_calmly(ctx: &Context<'_>) -> Option<LeftHand> {
 /// A clip says where a hand goes. The clip by which a man holds a weapon of the AK's kind says "the
 /// aiming place" each time it begins again: a hand at its calm place, or free under a motion, does not hear that.
 pub fn on_hand_word(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    if let Some(at) = Word::of_the_hand(ctx).and_then(|word| left_stays(ctx.thread(), &word)) {
+    let left = Word::of_the_hand(ctx).filter(Word::is_to_the_left);
+    if let Some(at) = left.and_then(|word| left_stays(ctx.thread(), &word)) {
         hand_stays(ctx, at);
     }
     Flow::Continue
