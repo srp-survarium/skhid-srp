@@ -59,6 +59,7 @@ fn now(counted: &Name, moment: Moment) -> i64 {
     match moment.run.mission().counted(counted) {
         Some(Counted::Fact) => moment.run.state().facts[counted],
         Some(Counted::Living(company)) => moment.world.number(&Reading::Alive(company)) as i64,
+        Some(Counted::Lives) => i64::from(moment.run.state().lives[counted]),
         None => panic!("the mission counts nothing under the name '{counted}'"),
     }
 }

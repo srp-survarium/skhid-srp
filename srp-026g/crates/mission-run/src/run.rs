@@ -45,7 +45,7 @@ use std::time::Duration;
 
 use mission::condition::Condition;
 use mission::story::Step;
-use mission::{Drawn, Name};
+use mission::{Drawn, Name, Spot};
 
 use conditions::{Asked, has_radio};
 use round::Playing;
@@ -54,6 +54,8 @@ use round::Playing;
 pub struct Run {
     mission: Arc<Drawn>,
     state: State,
+    /// Where the use key mends each target that can be mended: its point.
+    mended_at: BTreeMap<Name, Spot>,
 }
 
 /// The mission has no stage to begin in.
@@ -71,6 +73,7 @@ impl Run {
             stage: first.clone(),
             facts: facts.map(|fact| (fact.name.clone(), fact.start)).collect(),
             tasks: tasks.map(|task| (task.clone(), Task::Hidden)).collect(),
+            lives: mission.targets.iter().map(|(name, target)| (name.clone(), target.lives)).collect(),
             end: None,
             cut_radios: BTreeSet::new(),
             clocks: BTreeMap::new(),
@@ -81,7 +84,9 @@ impl Run {
             talked: BTreeSet::new(),
             fight_over: false,
         };
-        let mut run = Run { mission, state };
+        let mendable = mission.targets.iter().filter(|(_, target)| target.mend.is_some());
+        let mended_at = mendable.map(|(name, target)| (name.clone(), Spot::Point(target.at.clone()))).collect();
+        let mut run = Run { mission, state, mended_at };
         let round = run.playing(world).begin(&first);
         Ok((run, round))
     }

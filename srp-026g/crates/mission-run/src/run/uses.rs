@@ -3,7 +3,7 @@
 use std::time::Duration;
 
 use mission::story::{Event, Happening};
-use mission::{Seconds, Spot, Text};
+use mission::{Name, Seconds, Spot, Text};
 
 use super::{Run, World, live};
 
@@ -15,11 +15,13 @@ pub struct Use<'a> {
     pub hold: Option<Seconds>,
     /// What the mission has players read there.
     pub prompt: Option<&'a Text>,
+    /// The target that it gives a life back; None: it fires rules.
+    pub mends: Option<&'a Name>,
 }
 
 impl Run {
-    /// Every use that would fire a rule at this time. Each once, however many rules wait for it, with the words of the
-    /// first one.
+    /// Every use that would do something at this time: fire a rule, each once, however many rules wait for it, with the words
+    /// of the first one; or mend a target that has lost a life and is not destroyed.
     pub fn uses(&self, at: Duration, world: &dyn World) -> Vec<Use<'_>> {
         if self.state.end.is_some() {
             return Vec::new();
@@ -36,7 +38,14 @@ impl Run {
                     spot,
                     hold: *hold,
                     prompt: live.rule.prompt.as_ref(),
+                    mends: None,
                 });
+            }
+        }
+        for (name, spot) in &self.mended_at {
+            let (target, left) = (&self.mission.targets[name], self.state.lives[name]);
+            if left > 0 && left < target.lives {
+                uses.push(Use { spot, hold: target.mend, prompt: None, mends: Some(name) });
             }
         }
         uses

@@ -312,8 +312,8 @@ fn everything_in_an_objective_and_a_stage_is_compiled_or_told() {
     compiled(&texts(), super::objectives).unwrap();
     assert_eq!(asked::missed("objectives"), ["objectives: format"]);
     let mut texts = texts();
-    let stage = texts.get_mut("first/stages/crossing.kdl").unwrap();
-    *stage = stage.replace("    goal find", "    corpses fade=5\n    goal find");
+    let barn = "format 1\nstage barn {\n    corpses fade=5\n}\n";
+    texts.insert("first/stages/barn.kdl".to_owned(), barn.to_owned());
     compiled(&texts, stages).unwrap();
     let missed = asked::missed("stage-file");
     let of_the_stage = |missed: &&String| missed.starts_with("stage");
@@ -483,6 +483,9 @@ fn an_event_lasts_as_the_lists_say() {
         Event::Happening(Happening::Done(_)) => "done",
         Event::Happening(Happening::Arrived { .. }) => "arrived",
         Event::Happening(Happening::Human(_)) => "human",
+        Event::Happening(Happening::Damaged(_)) => "damaged",
+        Event::Happening(Happening::Mended(_)) => "mended",
+        Event::Happening(Happening::Destroyed(_)) => "destroyed",
     };
     let schema = include_str!("../../schema.txt").lines();
     let rows = schema.map(|row| row.split('|').map(str::trim).collect::<Vec<_>>());
@@ -497,6 +500,12 @@ fn an_event_lasts_as_the_lists_say() {
         seen.insert(word);
     }
     assert_eq!(seen.len(), 8, "{seen:?}");
+    // The small mission has no target.
+    for happening in [Happening::Damaged, Happening::Mended, Happening::Destroyed] {
+        let on = Event::Happening(happening(name("relay")));
+        let word = written(&on);
+        assert_eq!(on.lasts(), lasts[word] == "lasting", "{word}");
+    }
 }
 
 #[test]

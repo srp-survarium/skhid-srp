@@ -150,6 +150,10 @@ impl Watch {
         seen.fates = self.fates(sight).collect();
         let told = |&(_, what): &(usize, HumanEvent)| Happened { at: sight.at, what: Happening::Human(what) };
         happened.extend(seen.fates.iter().map(told));
+        // A target is mended by one player at a time: who holds the key at it keeps it from the others.
+        let mends = |spot: &Spot| uses.iter().any(|one| one.mends.is_some() && one.spot == spot);
+        let holds = self.players.iter().filter_map(|(place, before)| Some((before.hold.as_ref()?.spot.clone(), *place)));
+        let mut mending: BTreeMap<Spot, usize> = holds.filter(|(spot, _)| mends(spot)).collect();
         let mut players = BTreeMap::new();
         for (place, player) in &sight.players {
             let before = self.players.remove(place);
@@ -161,7 +165,12 @@ impl Watch {
                 what: Happening::Enter(area),
             }));
             let looks_at = player.looks_at(spots(&uses, &friends), sight, map);
+            mending.retain(|spot, holder| holder != place || looks_at == Some(spot));
+            let looks_at = looks_at.filter(|spot| mending.get(*spot).is_none_or(|holder| holder == place));
             let (hold, used) = before.goes_on(&player.presses, looks_at, sight.at, &uses);
+            if let Some(hold) = hold.as_ref().filter(|hold| mends(&hold.spot)) {
+                mending.insert(hold.spot.clone(), *place);
+            }
             happened.extend(used);
             if let Some((friend, word)) = looks_at.and_then(|spot| word_at(spot, sight, &friends))
                 && player.presses.iter().any(|press| press.down > before.pressed)
@@ -352,9 +361,9 @@ fn done(
         let is_new = counted.is_none_or(|counted| takes > counted);
         (is_new && takes <= held).then(|| Happened {
             at: down.saturating_add(takes),
-            what: Happening::Use {
-                spot: spot.clone(),
-                hold: one.hold,
+            what: match one.mends {
+                Some(target) => Happening::Mended(target.clone()),
+                None => Happening::Use { spot: spot.clone(), hold: one.hold },
             },
         })
     });

@@ -354,6 +354,7 @@ fn prompt_line(to: usize, language: Option<Language>, moment: Moment) -> String 
         };
         let word = match (offered.prompt, offered.spot) {
             (Some(text), _) => Prompt::Own(filled_in(text, language, moment)),
+            (None, _) if offered.mends.is_some() => Prompt::Repair,
             (None, Spot::Character(_)) => Prompt::Talk,
             (None, Spot::Point(_) | Spot::Crate(_) | Spot::Thing(_)) => return None,
         };
