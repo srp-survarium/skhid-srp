@@ -11,7 +11,7 @@ use ::mission::cast::{Character, Group, People, RollCall, Routine, Start};
 use ::mission::map::{Point, Position};
 use ::mission::story::{Deed, Event, Fires, Happening, Led, Order, Rule, Stage, Step};
 use ::mission::things::{Trap, is_in_reach};
-use ::mission::words::How;
+use ::mission::words::{Formation, How};
 use ::mission::{Arrival, DeadEnd, Humans, Mission, Name, Seconds, Span, Spot, Text, Who};
 use mapdata::motion::keys;
 use mission_rule::{Comes, Command, Life, Place, Side, SoundRow, TrapRow, Value, Verdict};
@@ -493,11 +493,15 @@ fn with_a_patrol(men: i64) -> Mission {
     with_a_patrol_of(vec![People::Unnamed { count: men, per_player: None, person: person.clone() }])
 }
 
-/// [`with_a_patrol`] of these men.
+/// [`with_a_patrol`] of these men. They walk in single file, so that each after the first comes after the start.
 fn with_a_patrol_of(men: Vec<People>) -> Mission {
     let mut mission = mission(Humans { least: 1, most: 3 }, 0);
-    let villagers = mission.cast.groups.get_mut(&name("villagers"));
-    villagers.expect("villagers").people.extend(men);
+    let villagers = mission.cast.groups.get_mut(&name("villagers")).expect("villagers");
+    let Some(Routine::Patrol(patrol)) = &mut villagers.life else {
+        panic!("the villagers walk a patrol");
+    };
+    patrol.formation = Some(Formation::Single);
+    villagers.people.extend(men);
     mission
 }
 

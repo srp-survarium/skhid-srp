@@ -437,8 +437,9 @@ fn away(field: &Field, man: usize, point: &Name) -> Option<f64> {
 mod tests {
     use std::sync::Arc;
 
-    use mission::cast::People;
+    use mission::cast::{People, Routine};
     use mission::things::Trap;
+    use mission::words::Formation;
     use mission::map::{Entry as MayEnter, Position};
     use mission::kept_mission;
 
@@ -467,8 +468,8 @@ mod tests {
     }
 
     /// The kept mission in play, whose one entry is the log, now 35 m from the bridge. Its people are the baker (0), whom
-    /// the story brings, three villagers of a patrol that begins at the bridge and whose gap is 3 to 6 m (1 to 3), and the
-    /// weaver (4), who stands on the bridge and whom the games show far from it.
+    /// the story brings, three villagers of a patrol in single file that begins at the bridge and whose gap is 3 to 6 m
+    /// (1 to 3), and the weaver (4), who stands on the bridge and whom the games show far from it.
     struct Play {
         mission: Arc<Drawn>,
         bodies: Bodies,
@@ -501,8 +502,12 @@ mod tests {
                     _ => {}
                 }
             }
-            let villagers = mission.cast.groups.get_mut(&name("villagers"));
-            for people in &mut villagers.expect("villagers").people {
+            let villagers = mission.cast.groups.get_mut(&name("villagers")).expect("villagers");
+            let Some(Routine::Patrol(patrol)) = &mut villagers.life else {
+                panic!("the villagers walk a patrol");
+            };
+            patrol.formation = Some(Formation::Single);
+            for people in &mut villagers.people {
                 if let People::Unnamed { count, .. } = people {
                     *count = 3;
                 }
@@ -576,6 +581,15 @@ mod tests {
             };
             told(self.bodies.round(&field, self.now + 500))
         }
+    }
+
+    /// The kept mission's two villagers without a name walk as a pair; the weaver stands at the bridge too.
+    #[test]
+    fn a_pair_stands_at_the_stop_when_the_match_starts() {
+        let mission = drawn(kept_mission());
+        let mut bodies = Bodies::begin(&mission, &posts_at_start(&mission));
+        assert_eq!(told(bodies.first(500)), [at(1, "bridge"), at(2, "bridge"), at(3, "bridge")]);
+        assert!(!bodies.is_anybody_waiting());
     }
 
     #[test]
