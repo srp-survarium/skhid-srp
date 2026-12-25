@@ -562,6 +562,22 @@ impl Bot {
         }
     }
 
+    /// He has been set down elsewhere with the life he has: where he was going, what he saw there and what he did about it
+    /// are gone. His kit, his wounds and his rounds are his still.
+    pub(crate) fn set_down(&mut self) {
+        self.motor.new_life();
+        self.stuck.reset();
+        self.sensing.new_life();
+        self.walking.new_life();
+        self.freeing.new_life();
+        self.dangers.new_life();
+        self.playing.new_life();
+        self.routing.new_life();
+        self.reckoning.new_life();
+        self.jumping.new_life();
+        self.memory = Memory::default();
+    }
+
     /// The map came after its first spawn: its side from where that life began. Whether it was read now.
     pub(super) fn side_from_first_life(&mut self, tactics: &Tactics) -> bool {
         if self.map_side.is_some() {

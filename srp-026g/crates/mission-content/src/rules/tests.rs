@@ -1658,3 +1658,10 @@ fn a_choice_in_a_talk_stands_in_a_sequence() {
     assert_eq!(told(ask), [waits]);
     assert_eq!(told(&format!("do {{\n        {ask}\n        }}")), Vec::<String>::new());
 }
+
+#[test]
+fn a_teleport_outside_a_scenes_black_is_warned_of() {
+    let told = warned("format 1\nstage barn {\non enter=bridge_end {\nteleport porter at=\"bridge\"\ngoto crossing\n}\n}\n");
+    assert_eq!(told.len(), 1, "{told:?}");
+    assert!(told[0].contains("vanish or appear"), "{told:?}");
+}

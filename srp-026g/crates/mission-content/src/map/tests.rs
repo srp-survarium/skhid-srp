@@ -106,7 +106,7 @@ fn texts() -> Texts {
     }
     // Not in POINTS: other tests put doors on those points and give each its own leaf.
     let points = texts.get_mut("maps/meadow/points.kdl").unwrap();
-    points.push_str("leaf x=30 y=0 z=30 shut=90 open=0 width=1 height=2\n");
+    points.push_str("leaf x=30 y=0 z=30 shut=90 open=0 width=1 height=2 model=pale\n");
     texts
 }
 

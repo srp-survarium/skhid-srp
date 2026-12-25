@@ -15,7 +15,7 @@ fn act() -> PairAct {
 }
 
 fn man(at: Vec3) -> Man {
-    Man { feet: at, yaw: 0.0, is_calm: true, health: 100.0 }
+    Man { feet: at, yaw: 0.0, stands_still: true, is_calm: true, health: 100.0 }
 }
 
 fn standing(stand: Stand) -> Man {
@@ -89,6 +89,10 @@ fn the_two_begin_together_and_only_when_both_stand_right() {
     assert_eq!(field.after(1.0), []);
     men[1] = Man { yaw: standing(second).yaw + 1.0, ..standing(second) };
     field.men = Some(men);
+    assert_eq!(field.after(1.0), []);
+    let mut walking = [first, second].map(standing);
+    walking[0].stands_still = false;
+    field.men = Some(walking);
     assert_eq!(field.after(1.0), []);
     field.arrive();
     assert_eq!(field.after(1.0), [Does::Begins]);

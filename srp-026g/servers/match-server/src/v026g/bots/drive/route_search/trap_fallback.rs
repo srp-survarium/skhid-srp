@@ -31,6 +31,7 @@ pub(super) fn run(ctx: &mut SearchCtx<'_>) -> ControlFlow<()> {
             .with_reach(body_reach(bot, me, time))
             .shutting_walks(bot.stuck.shut_walks(time))
             .shutting_doors(bot.walking.shut_doors.clone())
+            .paying_doors(bot.walking.door_tolls.clone())
             .shutting_strenuous_links((!bot.may_leap()).then(|| links_off_foot(press, grid)))
             .biasing_failing(bot.stuck.failing_landings());
         match tactics.start_route(from, to, Access { time, side, objective }, &fb, floors) {

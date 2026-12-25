@@ -191,6 +191,7 @@ mod rays;
 mod remembered;
 mod root;
 pub(crate) use doors::BotDoor;
+pub(super) use drive::STANDS_MPS;
 pub(crate) use root::GroupsKept;
 #[cfg(test)]
 mod route_twins;

@@ -61,7 +61,7 @@ pub(crate) struct Stand {
 impl Stand {
     fn is_taken_by(&self, man: &Man) -> bool {
         let [x, z] = forward(man.yaw);
-        level(man.feet - self.at).length() <= AT_M && Vec3::new(x, 0.0, z).dot(self.way) >= ALONG
+        man.stands_still && level(man.feet - self.at).length() <= AT_M && Vec3::new(x, 0.0, z).dot(self.way) >= ALONG
     }
 }
 
@@ -70,6 +70,8 @@ impl Stand {
 pub(crate) struct Man {
     pub(crate) feet: Vec3,
     pub(crate) yaw: f32,
+    /// He walks no more: only such a man has taken his place, or he would be eased onto it while he goes on.
+    pub(crate) stands_still: bool,
     /// The games have him calm and nothing worries him: only such a man plays a motion.
     pub(crate) is_calm: bool,
     pub(crate) health: f32,
@@ -161,6 +163,16 @@ impl Meetings {
         given_back.extend(self.with_players.iter().map(|pair| pair.man).filter(|man| men.contains(man)));
         self.with_players.retain(|pair| !men.contains(&pair.man));
         given_back
+    }
+
+    /// Ends the pair of these two; the story, which waits no longer than it said, goes on without it.
+    pub(crate) fn end(&mut self, men: [usize; 2]) {
+        self.open.retain(|meeting| meeting.men != men);
+    }
+
+    /// Ends the pair of this man with a player; the story goes on without it, as in [`Self::end`].
+    pub(crate) fn end_with_player(&mut self, man: usize) {
+        self.with_players.retain(|pair| pair.man != man);
     }
 
     /// Ends every pair under way, when the run is put back: whoever was asked has his own duty again, and the story,

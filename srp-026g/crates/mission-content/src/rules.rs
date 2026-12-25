@@ -23,6 +23,7 @@ mod rule;
 mod stages;
 mod tab;
 mod targets;
+mod teleport;
 mod tasks;
 #[cfg(test)]
 mod tests;
@@ -57,6 +58,9 @@ pub use rule::RuleSlip;
 pub use stages::StageSlip;
 pub use tab::TabSlip;
 pub use targets::TargetSlip;
+pub use teleport::TeleportSlip;
+
+pub(crate) use teleport::slip as teleport_slip;
 pub use tasks::TaskSlip;
 pub use together::Clash;
 pub use translations::TranslationSlip;
@@ -95,6 +99,7 @@ pub enum Breach {
     Task(TaskSlip),
     Clash(Clash),
     Blast(UnclearBlast),
+    Teleport(TeleportSlip),
     Calm(CalmSlip),
     Carry(CarrySlip),
     Cast(CastSlip),
@@ -126,7 +131,9 @@ pub enum Breach {
 
 /// What is told of a mission that keeps the rules: what may yet leave it stuck.
 pub(crate) fn warnings(sources: &Sources) -> Vec<FileFault> {
-    stages::warnings(sources)
+    let mut warnings = stages::warnings(sources);
+    warnings.extend(teleport::warnings(sources));
+    warnings
 }
 
 /// Every breach in the mission and on its map, in the order of the files and their lines.
@@ -234,6 +241,7 @@ impl fmt::Display for Breach {
             Breach::Task(slip) => slip.fmt(f),
             Breach::Clash(clash) => clash.fmt(f),
             Breach::Blast(slip) => slip.fmt(f),
+            Breach::Teleport(slip) => slip.fmt(f),
             Breach::Calm(slip) => slip.fmt(f),
             Breach::Carry(slip) => slip.fmt(f),
             Breach::SceneLength(slip) => slip.fmt(f),

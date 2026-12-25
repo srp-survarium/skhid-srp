@@ -23,6 +23,8 @@ use super::mission_view::reckoned;
 use super::mission::{KeptThing, Standing, Start, Waits};
 use super::restart::Restart;
 use super::story_music::FightWatch;
+use super::mission::teleports::Ordered;
+use mission_run::teleport::{Sight, WHOLE_BLACK_MS};
 use crate::v026g::missions::CalmHappens;
 use super::{Game, MatchEnd, Moment};
 use crate::v026g::bots::{ArmSignal, Bangs, GroupsKept};
@@ -79,6 +81,10 @@ pub(super) struct Story {
     fight_began: bool,
     /// The short scene whose camera holds the players, and what the games were last told that they see.
     shown: Option<(Name, Camera)>,
+    /// Since when the games have been told that the picture is black, while they still are.
+    black_since: Option<u32>,
+    /// The teleports of this round's steps, which are settled once it is known what the players see.
+    teleports: Vec<Ordered>,
     /// The bodies that the games were last told to keep from harm.
     guarded: Places,
     /// How far it has heard what the players fire and throw.
@@ -134,6 +140,8 @@ impl Story {
             fights: FightWatch::default(),
             fight_began: false,
             shown: None,
+            black_since: None,
+            teleports: Vec::new(),
             guarded: Places::default(),
             #[cfg(test)]
             watched: Watched::default(),
@@ -662,6 +670,7 @@ impl Game {
         plans.iter().for_each(|plan| self.plan(plan));
         // The deeds before a checkpoint are done when it is kept, and those after it are done again after a restart.
         let (before, after) = deeds.split_at(checkpoint.as_ref().map_or(deeds.len(), |mark| mark.deeds_before));
+        story.teleports.extend(deeds.iter().filter_map(ordered));
         before.iter().for_each(|deed| self.do_deed(&story.mission, &parts, deed, at, now));
         if let Some(mark) = checkpoint {
             self.keep_checkpoint(story, mark, at, now);
@@ -680,7 +689,10 @@ impl Game {
             called_off.iter().for_each(|&wave| people.call_off(wave));
         }
         // After the story's deeds: a man whom a shot is about has been brought by then.
+        let was_black = story.black_since;
         self.show_the_camera(story, &parts, camera, now);
+        let sight = self.sight(story, was_black, now);
+        self.do_teleports(&story.mission, &parts, &std::mem::take(&mut story.teleports), sight, now);
         self.guard_the_protected(story, &parts, &protected, now);
         if let Some(end) = end {
             // Those who are here are shown the mission as it stands at its verdict.
@@ -728,6 +740,8 @@ impl Game {
             }
             // The panels have been told, and the talk is the story's own.
             Deed::Hint(_) | Deed::Say { .. } | Deed::Talk(_) => {}
+            // taken from the round's deeds, and settled after its camera
+            Deed::Teleport { .. } => {}
             Deed::Spring(ambush) => self.spring_ambush(ambush, at.duration()),
             Deed::Pair(pairing) => self.meet(mission, pairing, parts, at.duration()),
             Deed::Sound { name, at } => self.sound_from(mission, at, name, now),
@@ -814,6 +828,19 @@ impl Game {
         story.shown = camera;
     }
 
+    /// What the players see after this round; `was_black`: since when it was black before it.
+    fn sight(&self, story: &mut Story, was_black: Option<u32>, now: Instant) -> Sight {
+        let time = self.clock(now);
+        let black = matches!(story.shown, Some((_, Camera::Black { .. })));
+        story.black_since = black.then(|| was_black.unwrap_or(time));
+        match (&story.shown, story.black_since) {
+            (_, Some(since)) => Sight::Black { since },
+            (Some(_), None) => Sight::Camera,
+            // A scene that has just ended its last black fades back from it: what is done now is not seen.
+            (None, None) => was_black.map_or(Sight::Own, |_| Sight::Black { since: time.saturating_sub(WHOLE_BLACK_MS) }),
+        }
+    }
+
     /// Tells the games whom to keep from harm, when that is others than before: the protected who have a body.
     fn guard_the_protected(&mut self, story: &mut Story, parts: &BTreeMap<Name, usize>, protected: &BTreeSet<Name>, now: Instant) {
         self.with_people(|game, people| {
@@ -827,13 +854,20 @@ impl Game {
     }
 }
 
+fn ordered(deed: &Deed) -> Option<Ordered> {
+    match deed {
+        Deed::Teleport { who, at, black } => Some(Ordered { who: who.clone(), at: at.clone(), black: *black }),
+        _ => None,
+    }
+}
+
 /// The man of this name: the one who plays the part of it, or else the character.
 pub(super) fn meant_man(cast: &Cast, parts: &BTreeMap<Name, usize>, name: &Name) -> usize {
     parts.get(name).copied().unwrap_or_else(|| cast.man(name))
 }
 
 /// The men whom `who` means.
-fn meant(cast: &Cast, parts: &BTreeMap<Name, usize>, who: &Who) -> Vec<usize> {
+pub(super) fn meant(cast: &Cast, parts: &BTreeMap<Name, usize>, who: &Who) -> Vec<usize> {
     match who {
         Who::Character(name) if parts.contains_key(name) => vec![parts[name]],
         who => cast.of(who),

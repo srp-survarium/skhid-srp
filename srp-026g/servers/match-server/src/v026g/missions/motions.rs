@@ -14,9 +14,9 @@ use std::sync::LazyLock;
 use std::time::Duration;
 
 use mission::Metres;
-use mission::motions::{Act, Motions, Pair, Pose};
+use mission::motions::{Act, HandPlace, Motions, Opening, Pair, Pose};
 use mission::shared::{Prop, Shared};
-use mission::words::{Base, Gun, PropKind, Rest};
+use mission::words::{Base, Gun, PropKind, Rest, Way};
 use mission::{Mission, Name, Seconds};
 use mission_rule::{
     CLIPS as MOST_CLIPS, ClipSlot, During, Grip, HAND_EASE_MS, HandThing, HandTimes, InHand, LeftHand, Motion, MotionRow, Part, Played, RowGun,
@@ -190,7 +190,7 @@ fn named_rows(motions: &Motions) -> impl Iterator<Item = (Kind, &Name, Motion)> 
     let gestures = motions.gestures.iter().map(|(name, gesture)| (Kind::Gesture, name, once(gesture.clip.as_ref())));
     let acts = motions.acts.iter().map(|(name, act)| (Kind::Act, name, once(act.clip.as_ref())));
     let works = motions.works.iter().map(|(name, work)| (Kind::Work, name, round(work.base, &work.clip)));
-    let openings = motions.openings.iter().map(|(name, opening)| (Kind::Opening, name, once(Some(&opening.clip))));
+    let openings = motions.openings.iter().map(|(name, opening)| (Kind::Opening, name, once(opening.clip.as_ref())));
     let pairs = motions.pairs.iter().flat_map(|(name, pair)| {
         pair.clips.iter().enumerate().map(move |(part, clip)| (Kind::Pair(part), name, once(Some(clip))))
     });
@@ -244,22 +244,29 @@ fn made_once(motions: &Motions, kind: Kind, name: &str) -> Option<(MotionRow, Du
 }
 
 /// How a man opens or shuts a door.
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct ByHand {
     /// The row of the motion and how long it plays; none: the game has no clip for it, and he is shown standing.
     pub motion: Option<(MotionRow, Duration)>,
     /// So long after he begins the leaf moves.
     pub mark: Duration,
+    /// Where he stands for it.
+    pub stand: HandPlace,
 }
 
-/// A hand's time at a handle where the motions' table has no opening.
-const AT_A_HANDLE: Duration = Duration::from_secs(1);
-
-/// The usual opening of the motions' table.
-pub(crate) fn opening(motions: &Motions) -> ByHand {
-    match motions.openings.iter().find(|(_, opening)| opening.usual) {
-        Some((name, opening)) => ByHand { motion: made_once(motions, Kind::Opening, name.as_str()), mark: opening.mark.duration() },
-        None => ByHand { motion: None, mark: AT_A_HANDLE },
-    }
+/// The opening for a leaf that turns `way` against him: for a man who `fights` the shortest of those that leave the gun
+/// in his hands, else the usual one; another serves where there is none of those. None: the motions' table has no
+/// opening for that way with a place to stand at.
+pub(crate) fn by_hand(motions: &Motions, way: Way, fights: bool) -> Option<ByHand> {
+    let of_way = motions.openings.iter().filter(|(_, opening)| opening.way == way);
+    let with_a_place = of_way.filter_map(|(name, opening)| Some((name, opening, opening.stand?)));
+    let (name, opening, stand) = with_a_place.min_by(|(_, one, _), (_, other, _)| {
+        let worse = |opening: &Opening| if fights { opening.gun != Some(Gun::Down) } else { !opening.usual };
+        let long = |opening: &Opening| if fights { opening.length.0 } else { 0.0 };
+        worse(one).cmp(&worse(other)).then_with(|| long(one).total_cmp(&long(other)))
+    })?;
+    let motion = made_once(motions, Kind::Opening, name.as_str());
+    Some(ByHand { motion, mark: opening.mark.duration(), stand })
 }
 
 /// The row of the pose of this name. None: the game has no clip for it, and whoever is in it only stands or crouches.

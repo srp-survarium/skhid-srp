@@ -526,6 +526,8 @@ va	name	location	role	basis
 0x00070c00	vostok::physics::bt_animated_rigid_body::get_triangle_material	ECX	the animated body	observed
 0x00070c00	vostok::physics::bt_animated_rigid_body::get_triangle_material	entry ESP+4	the triangle index of the hit (not read: mov ax,[ecx+38h] then ret 8 at 0x70C04)	observed
 0x00070c00	vostok::physics::bt_animated_rigid_body::get_triangle_material	entry ESP+8	byte: the index is a compound child's (not read)	observed
+0x00074470	vostok::physics::to_bullet	EDX	the game matrix read (from)	observed
+0x00074470	vostok::physics::to_bullet	ECX	the physics matrix written (to)	observed
 0x00075550	vostok::physics::bullet_physics_world::tick	ECX	the physics world	observed
 0x00075550	vostok::physics::bullet_physics_world::tick	entry ESP+4	the elapsed time, ms (u32; fild with the unsigned fix-up, times 0.001)	observed
 0x00075550	vostok::physics::bullet_physics_world::tick	entry ESP+8	a value stored at [dynamics world]+0ACh and 0x1F1D3A8 (meaning not read)	observed

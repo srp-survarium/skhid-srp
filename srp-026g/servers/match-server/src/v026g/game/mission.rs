@@ -4,6 +4,7 @@ mod blame;
 mod camp;
 mod commands;
 mod doors;
+mod ease;
 mod hunt;
 mod motions;
 mod pairs;
@@ -12,6 +13,7 @@ mod quarry;
 mod seated;
 mod shown;
 mod switched;
+pub(super) mod teleports;
 mod thing;
 
 pub(super) use thing::KeptThing;
@@ -32,7 +34,7 @@ use session::v026g::pvb;
 use survarium::v026g::match_msgs::snapshot::Rules;
 
 use commands::{Commanded, named, settled};
-use doors::{Doors, HandDoes};
+use doors::{Doors, HandDoes, ManNow};
 use hunt::Hunting;
 use posture::{Posture, Stows};
 use quarry::Quarries;
@@ -46,15 +48,15 @@ use super::reentry::EntryWait;
 use super::story::Story;
 use super::{Game, Settings, TICK_MS, TooLate};
 use crate::v026g::beyond::Beyond;
-use crate::v026g::bots::{Bots, Carry, CarryWay, Does, Duty, Ground, Job, Means, Post, Remembered, Strike, Told};
+use crate::v026g::bots::{Bots, Carry, CarryWay, Does, Duty, Ground, Job, Means, Post, Remembered, STANDS_MPS, Strike, Told};
 use crate::v026g::bots::view::{MatchView, ThingStrike};
 use crate::v026g::missions::ambush::Ambushes;
-use crate::v026g::missions::{LyingThings, opening, work_row};
+use crate::v026g::missions::{LyingThings, work_row};
 use mission_run::carried::Things;
 use mission_run::doors::DoorNow;
 use crate::v026g::missions::story_clock::{StoryClock, StoryTime};
 use crate::v026g::missions::{Claims, Spare};
-use crate::v026g::missions::unseen::{Sight, can_be_at, on_map, position, sees};
+use crate::v026g::missions::unseen::{Sight, can_be_at, goes_on, on_map, position, sees};
 use mission_run::run::Plan;
 use mission_run::speech::Voiced;
 use mission_run::watch::{Handled, ToldAFriend};
@@ -98,6 +100,7 @@ pub(super) struct People {
     at_work: BTreeMap<usize, MotionRow>,
     /// The motions of two that the story has asked for.
     meetings: Meetings,
+    teleporting: teleports::Teleporting,
     /// For a man who is to come to it in a player's steps.
     in_steps: InSteps,
     men: MenInPlaces,
@@ -335,6 +338,7 @@ impl People {
             posed: BTreeMap::new(),
             stows: Stows::default(),
             meetings: Meetings::default(),
+            teleporting: Default::default(),
             at_stops: BTreeMap::new(),
             traps: laid_at_the_start(&mission).collect(),
             traps_laid_ms: 0,
@@ -494,6 +498,7 @@ impl People {
         self.at_work.clear();
         self.stows = Stows::default();
         self.meetings.end_all();
+        self.teleporting.clear();
         let thing = thing.and_then(|kept| Some(self.thing.as_mut()?.put_back(kept)));
         self.doors.put_back(doors).into_iter().chain(thing).collect()
     }
@@ -1980,8 +1985,7 @@ impl Game {
         let clock = self.bots_clock(time);
         let mut opened = Vec::new();
         self.with_people(|game, people| {
-            let by_hand = opening(&people.mission.shared.motions);
-            let mark = by_hand.mark.as_millis() as u32;
+            let map = people.map();
             let Some(walkers) = game.walkers.as_mut() else { return };
             // Bots that stand at a door ask for it; the hands below open it.
             for (place, row) in walkers.bots.take_door_asks() {
@@ -1997,25 +2001,41 @@ impl Game {
                 .collect();
             walkers.bots.doors_stand(&people.doors.of_bots(&people.mission, found, &bodies));
             let view = walkers.bots.view(&clock);
-            let men = &people.men;
-            let feet = |man: usize| {
-                let place = view.places.get(men.place_of(man)?).filter(|place| place.alive)?;
-                Some(position(place.feet))
+            let (men, bots) = (&people.men, &walkers.bots);
+            let man = |man: usize| {
+                let place = men.place_of(man)?;
+                let seen = view.places.get(place).filter(|seen| seen.alive)?;
+                let is_calm = bots.is_told_calm(place) && bots.is_at_ease(place, clock.clock) != Some(false);
+                Some(ManNow { feet: position(seen.feet), yaw: seen.yaw, stands_still: seen.speed() <= STANDS_MPS, fights: !is_calm })
             };
-            for does in people.doors.hands(time, mark, feet) {
+            let walks = |from: Position, to: Position| {
+                let from = on_map(from);
+                map.as_deref().is_none_or(|map| goes_on(map, from, on_map(to) - from).is_some())
+            };
+            for does in people.doors.hands(time, &people.mission.shared.motions, man, walks) {
                 match does {
                     HandDoes::IsFree { man } => {
                         if let Some(entry) = people.standing.bodies.entry_of(man).cloned() {
                             game.has_a_duty(people, man, &entry);
                         }
                     }
-                    HandDoes::Begins { man } => {
-                        if let (Some(place), Some((row, lasts))) = (people.men.place_of(man), by_hand.motion) {
-                            game.plays_a_motion(people, place, row, lasts, now);
+                    HandDoes::Steps { man, to } => {
+                        if let Some(place) = people.men.place_of(man) {
+                            game.steps_to_a_door(place, &to);
+                        }
+                    }
+                    HandDoes::Begins { man, at, motion, lasts } => {
+                        if let Some(place) = people.men.place_of(man) {
+                            game.works_at_a_door(people, place, &at, motion, lasts, now);
+                        }
+                    }
+                    HandDoes::LetsGo { man, plays } => {
+                        if let Some(place) = people.men.place_of(man) {
+                            game.lets_a_door_go(people, place, plays, now);
                         }
                     }
                     HandDoes::Moves { man, door, word } => {
-                        if let Some(command) = people.doors.tell(&door, word) {
+                        if let Some(command) = people.doors.turn(&door, word) {
                             log::info!("Match {:#x}: man {man} at the door '{door}': {word:?}", game.id);
                             game.command(people, command, now);
                             let man = &people.mission.cast.men()[man];
@@ -2023,7 +2043,7 @@ impl Game {
                                 || Who::Company(Company::Group(man.group.clone())),
                                 |character| Who::Character(character.name.clone()),
                             );
-                            if word == DoorWord::Open {
+                            if word.is_opening() {
                                 opened.push((door, who));
                             }
                         }

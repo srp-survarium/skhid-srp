@@ -7504,9 +7504,12 @@ PROVEN in the code, run under Unicorn (`check_mission_sounds_026g.py`). Not hear
   crackle of its electric device charger. A mission's step `sound "cable_cut"` plays it; its row stands after the
   bells'.
 - **Who else hears it.** Nobody of the match server's: what its men make of a bell is the server's story.
-- **A door.** Where the rule says that a door moved less than a second ago, each game plays one of the game's own takes
-  from the middle of its leaf: `scapes/level_02/door_upstairs_01` for one that is open now, `door_closed` for one that
-  is shut. Both are stereo files; they were chosen by their names, and no one has heard them in the game.
+- **A door.** Where the rule says that a door moved less than a second ago, each game plays a take from the middle of its
+  leaf: `props/mission_door_srp/opens` for one that is open now, `shuts` for one that is shut. They are the game's own
+  `scapes/level_02/door_upstairs_01` and `door_closed`, of its School's ambient sounds, mixed to mono (content pack
+  mission-door-sounds, `scripts/mission-door-sounds/make_pack.py`): the game pans no stereo recording. They were chosen
+  by their names, and no one has heard them in the game. `opens` is at its loudest 1.7 s after it begins, when the leaf
+  already stands open.
 
 ### 3.169 The camera of a mission's short scene (patch 616)
 
@@ -7703,3 +7706,33 @@ PROVEN in the code, the crate's tests and `check_mission_sounds_026g.py`. Not he
 - **The gun** leaves the scene by patch 36's hiding (`carry.weapon`), and a dead man whose gun is away drops none. Under a motion it goes once the clip has had 300 ms to take him over, and comes back as the clip's blend out begins. Both hands leave it as a fallen player's do (patch 608), and go back to where each was.
 - **The thing** is a model at the bone RightHand, from the bones of each frame that is drawn (patch 85's `on_bones`); a man who is not drawn holds nothing after three frames.
 - **Not seen in a game:** where each thing lies in the palm (`PALM` and the grip points are reckoned from the models), the player's own hands in first person, and whether the clip goes on after the carried thing has changed hands at its grip.
+
+### 3.179 A mission sets a living player down at a point (patch 600)
+
+PROVEN in the code; the calls run under Unicorn (`check_mission_teleport_026g.py`), the adapter not. Not seen in a game.
+
+- **The command** `Teleport(place, point)` is applied by every game and the server at its tick, to a player who is in the
+  match and alive.
+- **What is written**, with the game's own functions: `base_player::set_transform` (0x2DAB70: feet, yaw, pitch and the
+  head), then, as his deserialize does for a living player (0x2DB901..0x2DB934), the physics matrix of that transform
+  (0x74470) into his capsule (`bullet_character_controller::set_transform`, 0x7F6D0, which also moves it in the
+  broadphase). The capsule's speed, jump and ceiling slide are ended.
+- **Why it holds.** All of this is the world's saved state, so a rollback puts it back and applies the command again.
+  His inputs carry how far the look turned, not where it points, so the yaw stays. The tick's own assign (0x2D93A0)
+  reads the capsule back into the transform and moves his hit body.
+- **A taken point** is waited for. After 4 s the server names one of 16 places beside it (rings of 0.9 and 1.8 m) that
+  a man can walk to from the point and that nobody stands in (`mission_rule::Aside`). A player who lies is moved too and
+  stays down.
+- **Not sent again.** A command that the games did not get is not repeated: a lost black leaves a move in sight, a lost
+  landing leaves the man where he was.
+
+### 3.180 A man is eased onto the place of his motion (patch 600)
+
+PROVEN in the crate's tests. The adapter is compiled and linted only. Not seen in a game.
+
+- **Why.** A man stops up to 5 cm from the place his motion is drawn for, and his hand misses by as much.
+- **The command** `Ease(place, spot)` is kept in the rule's state (layout 39). Each game and the server move the man there
+  over 250 ms from its tick (`mission_rule::State::eased`, `set_transform` as for a teleport; pitch and speeds stay).
+- **Only a little way:** 10 cm and 10 degrees at most. The server sends it when a man takes a door's leaf or two begin
+  a motion together, the ground is walkable and no body is in the way. The games do not look for walls or bodies.
+- **The spot** is 25 bits: coordinates in steps of 2 mm that repeat every 512 mm, so it is read right only near the man.

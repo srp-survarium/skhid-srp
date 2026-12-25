@@ -6,7 +6,7 @@ use super::motions::Told;
 use super::squad::{Help, Stance};
 use super::tables::{Character, Kit, Point};
 use super::*;
-use crate::doors::{DoorState, Step, Turned};
+use crate::doors::{DoorState, Leaves, Step, Turned};
 
 fn place(n: u8) -> Place {
     Place::new(n).unwrap()
@@ -723,9 +723,10 @@ fn the_worlds_bytes_are_these() {
     state.lets_go(place(4));
     (state.restarts, state.players_from) = (3, PointRow::new(0x234).unwrap());
     let step = Some(Step { from: 1, to: 0, at: 0x0403_0201 });
-    state.doors[1] = DoorState { turned: Turned::Told { open: false }, locked: true, step };
+    state.doors[1] = DoorState { turned: Turned::Shut(Leaves::All), locked: true, step };
     let step = Some(Step { from: 4, to: 3, at: 0x0807_0605 });
-    state.doors[15] = DoorState { turned: Turned::Shutting { until: 0x0C0B_0A09 }, locked: false, step };
+    let turned = Turned::Shutting { until: 0x0C0B_0A09, leaves: Leaves::All };
+    state.doors[15] = DoorState { turned, locked: false, step };
     state.guarded = Places::of(0x805).unwrap();
     let mut bytes = [0; State::BYTES];
     bytes[0] = 2;
@@ -740,18 +741,18 @@ fn the_worlds_bytes_are_these() {
     bytes[240..250].copy_from_slice(&[0x82, 0x10, 1, 2, 3, 4, 0, 0, 0, 0]);
     bytes[380..390].copy_from_slice(&[3, 0x43, 5, 6, 7, 8, 9, 10, 11, 12]);
     bytes[390..392].copy_from_slice(&[12, 0]);
-    bytes[504..510].copy_from_slice(&[0, 0x0F, 0x62, 0x7F, 0, 0]);
-    bytes[530..540].copy_from_slice(&[1, 1, 2, 3, 4, 4, 5, 6, 7, 8]);
-    bytes[710..716].copy_from_slice(&[0x01, 0, 0, 0, 0x02, 0]);
-    bytes[732..740].copy_from_slice(&[255, 128, 0, 1, 255, 255, 255, 255]);
-    bytes[885..888].copy_from_slice(&[7, 0b101, 5]);
-    bytes[1056..1059].copy_from_slice(&[0x05, 0x08, 0x00]);
-    bytes[1059..1071].copy_from_slice(&[1, 1, 2, 3, 4, 0x06, 0x4A, 0x01, 5, 6, 7, 8]);
-    bytes[1071..1074].copy_from_slice(&[3 + 4 + 8, 4, 0]);
-    bytes[1074..1077].copy_from_slice(&[3, 0x34, 0x02]);
-    bytes[1441 + 4] = 1;                                // the place that has entered wears character 0
+    bytes[523..530].copy_from_slice(&[0, 0x0F, 0x62, 0x7F, 0, 0, 0]);
+    bytes[550..560].copy_from_slice(&[1, 1, 2, 3, 4, 4, 5, 6, 7, 8]);
+    bytes[730..736].copy_from_slice(&[0x01, 0, 0, 0, 0x02, 0]);
+    bytes[752..760].copy_from_slice(&[255, 128, 0, 1, 255, 255, 255, 255]);
+    bytes[905..908].copy_from_slice(&[7, 0b101, 5]);
+    bytes[1076..1079].copy_from_slice(&[0x05, 0x08, 0x00]);
+    bytes[1086..1098].copy_from_slice(&[1, 1, 2, 3, 4, 0x06, 0x4A, 0x01, 5, 6, 7, 8]);
+    bytes[1098..1101].copy_from_slice(&[3 + 4 + 8, 4, 0]);
+    bytes[1101..1104].copy_from_slice(&[3, 0x34, 0x02]);
+    bytes[1468 + 4] = 1;                                // the place that has entered wears character 0
     assert_eq!(state.encode(), bytes);
-    assert_eq!(State::BYTES, 1618);
+    assert_eq!(State::BYTES, 1805);
 }
 
 /// A man of a match with the runs' motions, told these things at these times.
@@ -997,16 +998,17 @@ fn a_state_has_one_writing() {
 #[test]
 fn a_world_with_a_whole_command_still_coming_is_refused() {
     // the last lane's command
-    let lane = 504;
+    let lane = 523;
     for (whole, part) in [
-        ([0x08, 0x40, 0x40, 0x40, 0], [0x08, 0x40, 0x40, 0, 0]),
-        ([0x10, 0x41, 0, 0, 0], [0x10, 0, 0, 0, 0]),
-        ([0x3F, 0x41, 0x40, 0x40, 0x40], [0x3F, 0x41, 0x40, 0x40, 0]),
+        ([0x08, 0x40, 0x40, 0x40, 0, 0], [0x08, 0x40, 0x40, 0, 0, 0]),
+        ([0x10, 0x41, 0, 0, 0, 0], [0x10, 0, 0, 0, 0, 0]),
+        ([0x3F, 0x41, 0x40, 0x40, 0x40, 0], [0x3F, 0x41, 0x40, 0x40, 0, 0]),
+        ([0x2D, 0x41, 0x40, 0x40, 0x40, 0x40], [0x2D, 0x41, 0x40, 0x40, 0x40, 0]),
     ] {
         let mut bytes = State::EMPTY.encode();
-        bytes[lane + 1..lane + 6].copy_from_slice(&part);
+        bytes[lane + 1..lane + 7].copy_from_slice(&part);
         assert!(State::decode(Layout::NOW, &bytes).is_some());
-        bytes[lane + 1..lane + 6].copy_from_slice(&whole);
+        bytes[lane + 1..lane + 7].copy_from_slice(&whole);
         assert_eq!(State::decode(Layout::NOW, &bytes), None);
     }
 }
@@ -1136,5 +1138,67 @@ fn a_gun_that_is_put_away_stays_so_until_the_man_has_it_again() {
         send(&mut state, 2, stow(stowed));
         assert_eq!((state.stowed(place(19)), state.has(stow(stowed))), (stowed, true));
         assert_eq!(through_the_world(&state), state);
+    }
+}
+
+#[test]
+fn a_teleport_is_read_as_it_was_sent_and_only_the_one_to_black_changes_the_rule() {
+    let black = Command::Teleport { place: place(19), to: None };
+    let to = Landing { point: PointRow::new(1023).unwrap(), aside: Aside::new(ASIDES).unwrap() };
+    let moved = Command::Teleport { place: place(19), to: Some(to) };
+    let mut state = State::EMPTY;
+    send(&mut state, 2, black);
+    assert_eq!(state.blacked_out(place(19), 0), Some(0));
+    assert_eq!(through_the_world(&state), state);
+    let before = state;
+    send(&mut state, 2, moved);
+    assert_eq!(state.blacked_out(place(19), 0), before.blacked_out(place(19), 0));
+}
+
+#[test]
+fn a_body_is_eased_by_a_command_that_is_read_as_it_was_sent() {
+    let to = Spot::at([511.9, -0.001], -3.0);
+    let ease = Command::Ease { place: place(2), to };
+    let mut state = State::EMPTY;
+    send(&mut state, 3, ease);
+    assert_eq!(state.eases[2], None, "nobody has a life there yet");
+    send(&mut state, 3, spawn(2, 7, 0));
+    send(&mut state, 3, ease);
+    assert_eq!(state.eases[2].map(|ease| ease.to), Some(to));
+    assert_eq!(through_the_world(&state), state);
+    assert!(state.has(ease), "one that got lost is not done late");
+
+    state.died(place(2));
+    assert_eq!(state.eases[2], None);
+}
+
+#[test]
+fn a_teleport_ends_the_way_that_eased_a_man_and_the_pull_that_he_was_in() {
+    let mut state = State::EMPTY;
+    send(&mut state, 3, spawn(2, 7, 0));
+    send(&mut state, 3, Command::Ease { place: place(2), to: Spot::at([1.0, 1.0], 0.0) });
+    state.squad.stances[0] = Stance::Rising { since: 0, by: Some(place(1)) };
+    for moved in [2, 0] {
+        let to = Some(Landing::on(PointRow::new(0).unwrap()));
+        send(&mut state, 3, Command::Teleport { place: place(moved), to });
+    }
+    assert_eq!(state.eases[2], None);
+    assert!(state.squad.hit.contains(place(1)), "who pulled him lets go");
+}
+
+#[test]
+fn whoever_is_set_down_keeps_all_that_he_is_and_has() {
+    let mut state = State::EMPTY;
+    send(&mut state, 3, spawn(2, 7, 0));
+    send(&mut state, 0, Command::Thing(Moved { to: ThingTo::Hands { place: place(4), strikes: false }, turn: true }));
+    state.squad.stances[4] = Stance::Down { since: 100, help: None };
+    for moved in [2, 4] {
+        let before = state;
+        let to = Some(Landing::on(PointRow::new(0).unwrap()));
+        send(&mut state, 3, Command::Teleport { place: place(moved), to });
+        let mut expected = before;
+        expected.squad.parts(place(moved));
+        expected.lanes = state.lanes;
+        assert_eq!(state, expected, "place {moved}");
     }
 }

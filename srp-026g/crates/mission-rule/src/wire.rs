@@ -8,7 +8,7 @@
 //! | 1 + 8 x 4 | which of the mission's sounds play, and since when | one bit each, as the traps; the world's ms, zero for one that is silent |
 //! | 1 + 8 x 4 | which of the mission's blasts have gone off, and when each last did | as the sounds |
 //! | 16 x 10 | each of the mission's doors: what it is told (1), its leaf's last step (1), when that was (4), until when a shutting waits (4) | 0 nothing yet, 1 to be open, 2 to be shut or shut, 3 to shut, 4 to shut at once, 5 a shutting given up; 80h more while locked; the pose it left and, in the low 4 bits, the pose it took, 0 for none; the world's ms of the step, zero for none, and of 3's end of waiting |
-//! | 20 x 6 | each lane: the commands done (1), the command coming (1), its data so far (4) | the values as they came on the wire, zero for those that have not; no data without a code |
+//! | 20 x 7 | each lane: the commands done (1), the command coming (1), its data so far (5) | the values as they came on the wire, zero for those that have not; no data without a code |
 //! | 20 x 10 | each place's player: what he is (1), since when (4), who helps him (1), since when (4) | 0 stands, 1 down, 2 getting up, 3 dying; the helper's place and 1, 0 for none; the world's ms; zero for what the state has not. Of one who gets up, the mate who pulls him, with no time |
 //! | 3 + 3 | who was hit, and who gave up, since the last step | one bit a place, as the traps |
 //! | 20 x 8 | each body's place: what the last man who left it alive had left | his pools in 255ths of the most each holds; zero for all: nobody |
@@ -25,6 +25,7 @@
 //! | 20 x 5 | each place: what it was told last of the work of its hands (1), since when (4) | as a body's motion |
 //! | 3 | whose gun is put away | one bit a place, as the traps |
 //! | 1 + 1 + 4 | the music: what was said last (1), its fading in tenths of a second (1), since when (4) | 0 nothing yet and zero for the rest, 1 silence, else the track's number and 2; the world's ms |
+//! | 20 x 8 | each place: the spot onto which it is eased, its top bit set (4), since when (4) | zeros for none |
 //!
 //! Which layout a match's worlds have is said by its options ([`Tables::layout`](crate::Tables::layout)): a
 //! recording outlives the build that made it, and its worlds cannot be split without the size of the state.
@@ -38,7 +39,7 @@ use match_place::{PLACES, Place};
 use crate::Places;
 use crate::blow::Blow;
 use crate::command::{BLASTS, CalmPace, CharacterRow, Comes, DOORS, Life, PointRow, SCENERY, SOUNDS, TRAPS, Verdict};
-use crate::doors::{Door, DoorState, Step, Turned};
+use crate::doors::{Door, DoorState, Leaves, Step, Turned};
 use crate::friendly::Friendly;
 use crate::tables::RANKED_PLAYERS;
 use crate::health::{Health, POOLS};
@@ -48,6 +49,8 @@ use crate::motions::{MotionRow, Told};
 use crate::music::{Cue, Fading, Track};
 use crate::squad::{Help, Squad, Stance};
 use crate::state::{Body, Coming, Lane, Outcome, Stage, State};
+use crate::ease::Ease;
+use crate::teleport::Blackout;
 use crate::thing::Thing;
 use crate::value::{MOST_DATA, Value};
 use crate::voices::{LINES, Line, Utterance};
@@ -58,7 +61,7 @@ pub struct Layout(u8);
 
 impl Layout {
     /// What this build writes.
-    pub const NOW: Layout = Layout(37);
+    pub const NOW: Layout = Layout(39);
 
     /// None for a number that this build does not know.
     pub(crate) fn of(number: u8) -> Option<Layout> {
@@ -106,6 +109,7 @@ const NOTHING_SAID: u8 = 0;
 const SILENCE: u8 = 1;
 const FIRST_TRACK: u8 = 2;
 /// What the bytes of a world carry behind the lines: each place's job, who has stowed, the music.
+const EASES: usize = PLACES as usize * Ease::BYTES;
 pub(crate) const AFTER_THE_LINES: usize = PLACES as usize * TOLD + Places::BYTES + MUSIC;
 const _: () = assert!(SCENERY_TURNED * 8 == SCENERY as usize);
 /// A row of a recorded line: the line's bits plus one, so that zeros are no line, and when it began.
@@ -128,6 +132,9 @@ const SHUTTING_AT_ONCE: u8 = 4;
 const REFUSED: u8 = 5;
 /// Set in a door's first byte while it is locked.
 const LOCKED: u8 = 0x80;
+/// Set there while only its first leaf moves or stands open, or only its second.
+const FIRST_LEAF: u8 = 0x20;
+const SECOND_LEAF: u8 = 0x40;
 
 const STANDS: u8 = 0;
 const DOWN: u8 = 1;
@@ -174,8 +181,8 @@ fn decode_since(bytes: &[u8]) -> Option<[Option<u32>; 8]> {
 
 impl State {
     /// The bytes of a state as this build writes it, [`Layout::NOW`].
-    pub const BYTES: usize = HEAD + PLACES as usize * (BODY + LANE) + LAID + 2 * SINCE + TURNED + SQUAD + LEFT_WITH + DEATHS + Places::BYTES + HOLDS + Thing::BYTES
-        + RESTARTS + SCENERY_TURNED + HITS + FRIENDLY + WORN + SPOKEN + AFTER_THE_LINES;
+    pub const BYTES: usize = HEAD + PLACES as usize * (BODY + LANE) + LAID + 2 * SINCE + TURNED + SQUAD + LEFT_WITH + DEATHS + Places::BYTES + Blackout::BYTES + HOLDS + Thing::BYTES
+        + RESTARTS + SCENERY_TURNED + HITS + FRIENDLY + WORN + SPOKEN + AFTER_THE_LINES + EASES;
 
     pub fn encode(&self) -> [u8; Self::BYTES] {
         let mut out = [0; Self::BYTES];
@@ -190,6 +197,7 @@ impl State {
         let (left_with, rest) = rest.split_at_mut(LEFT_WITH);
         let (deaths, rest) = rest.split_at_mut(DEATHS);
         let (guarded, rest) = rest.split_at_mut(Places::BYTES);
+        let (blackout, rest) = rest.split_at_mut(Blackout::BYTES);
         let (holds, rest) = rest.split_at_mut(HOLDS);
         let (thing, rest) = rest.split_at_mut(Thing::BYTES);
         let (restarts, rest) = rest.split_at_mut(RESTARTS);
@@ -199,7 +207,11 @@ impl State {
         let (worn, rest) = rest.split_at_mut(WORN);
         let (spoken, rest) = rest.split_at_mut(SPOKEN);
         let (jobs, rest) = rest.split_at_mut(PLACES as usize * TOLD);
-        let (stowed, music) = rest.split_at_mut(Places::BYTES);
+        let (stowed, rest) = rest.split_at_mut(Places::BYTES);
+        let (music, eases) = rest.split_at_mut(MUSIC);
+        for (out, ease) in eases.chunks_exact_mut(Ease::BYTES).zip(self.eases) {
+            out.copy_from_slice(&Ease::encode(ease));
+        }
         encode_friendly(&self.friendly, friendly);
         head.copy_from_slice(&[encode_outcome(self.outcome)]);
         for (out, body) in bodies.chunks_exact_mut(BODY).zip(&self.bodies) {
@@ -225,6 +237,7 @@ impl State {
             out[1..].copy_from_slice(&self.squad.blows[at].map_or([0; Blow::BYTES], Blow::encode));
         }
         guarded.copy_from_slice(&self.guarded.encode());
+        blackout.copy_from_slice(&self.blackout.encode());
         holds.copy_from_slice(&encode_held(self.held));
         thing.copy_from_slice(&self.thing.encode());
         let [low, high] = self.players_from.get().to_le_bytes();
@@ -265,6 +278,7 @@ impl State {
         let (left_with, rest) = rest.split_at(LEFT_WITH);
         let (deaths, rest) = rest.split_at(DEATHS);
         let (guarded, rest) = rest.split_at(Places::BYTES);
+        let (blackout, rest) = rest.split_at(Blackout::BYTES);
         let (holds, rest) = rest.split_at(HOLDS);
         let (thing, rest) = rest.split_at(Thing::BYTES);
         let (restarts, rest) = rest.split_at(RESTARTS);
@@ -274,7 +288,8 @@ impl State {
         let (worn, rest) = rest.split_at(WORN);
         let (spoken, rest) = rest.split_at(SPOKEN);
         let (jobs, rest) = rest.split_at(PLACES as usize * TOLD);
-        let (stowed, music) = rest.split_at(Places::BYTES);
+        let (stowed, rest) = rest.split_at(Places::BYTES);
+        let (music, eases) = rest.split_at(MUSIC);
         let mut state = State::EMPTY;
         state.outcome = decode_outcome(*head.first()?)?;
         state.squad = decode_squad(squad)?;
@@ -301,6 +316,7 @@ impl State {
             state.squad.blows[at] = Blow::decode(blow.try_into().ok()?)?;
         }
         state.guarded = Places::decode(guarded.try_into().ok()?)?;
+        state.blackout = Blackout::decode(blackout.try_into().ok()?)?;
         state.held = decode_held(holds.try_into().ok()?)?;
         state.thing = Thing::decode(thing.try_into().ok()?)?;
         let &[nth, low, high] = restarts else {
@@ -333,6 +349,9 @@ impl State {
             return None;
         }
         state.music = decode_music(music.try_into().ok()?)?;
+        for (ease, bytes) in state.eases.iter_mut().zip(eases.chunks_exact(Ease::BYTES)) {
+            *ease = Ease::decode(bytes.try_into().ok()?)?;
+        }
         Some(state)
     }
 }
@@ -375,13 +394,18 @@ fn decode_friendly(bytes: &[u8]) -> Friendly {
 }
 
 fn encode_door(DoorState { turned, locked, step }: DoorState) -> [u8; DOOR] {
+    let leaf = |leaves| match leaves {
+        Leaves::All => 0,
+        Leaves::First => FIRST_LEAF,
+        Leaves::Second => SECOND_LEAF,
+    };
     let (how, until) = match turned {
         Turned::AsStarted => (AS_STARTED, 0),
-        Turned::Told { open: true } => (TOLD_OPEN, 0),
-        Turned::Told { open: false } => (TOLD_SHUT, 0),
-        Turned::Shutting { until } => (SHUTTING, until),
-        Turned::ShuttingAtOnce => (SHUTTING_AT_ONCE, 0),
-        Turned::Refused => (REFUSED, 0),
+        Turned::Open(leaves) => (TOLD_OPEN | leaf(leaves), 0),
+        Turned::Shut(leaves) => (TOLD_SHUT | leaf(leaves), 0),
+        Turned::Shutting { until, leaves } => (SHUTTING | leaf(leaves), until),
+        Turned::ShuttingAtOnce(leaves) => (SHUTTING_AT_ONCE | leaf(leaves), 0),
+        Turned::Refused(leaves) => (REFUSED | leaf(leaves), 0),
     };
     let (poses, at) = step.map_or((0, 0), |Step { from, to, at }| (from << 4 | to, at));
     let mut out = [0; DOOR];
@@ -397,13 +421,19 @@ fn decode_door(bytes: &[u8]) -> Option<DoorState> {
         return None;
     };
     let (at, until) = (u32::from_le_bytes([a, b, c, d]), u32::from_le_bytes([e, f, g, h]));
-    let turned = match how & !LOCKED {
-        AS_STARTED => Turned::AsStarted,
-        TOLD_OPEN => Turned::Told { open: true },
-        TOLD_SHUT => Turned::Told { open: false },
-        SHUTTING => Turned::Shutting { until },
-        SHUTTING_AT_ONCE => Turned::ShuttingAtOnce,
-        REFUSED => Turned::Refused,
+    let leaves = match how & (FIRST_LEAF | SECOND_LEAF) {
+        0 => Leaves::All,
+        FIRST_LEAF => Leaves::First,
+        SECOND_LEAF => Leaves::Second,
+        _ => return None,
+    };
+    let turned = match how & !(LOCKED | FIRST_LEAF | SECOND_LEAF) {
+        AS_STARTED if leaves == Leaves::All => Turned::AsStarted,
+        TOLD_OPEN => Turned::Open(leaves),
+        TOLD_SHUT => Turned::Shut(leaves),
+        SHUTTING => Turned::Shutting { until, leaves },
+        SHUTTING_AT_ONCE => Turned::ShuttingAtOnce(leaves),
+        REFUSED => Turned::Refused(leaves),
         _ => return None,
     };
     let (from, to) = (poses >> 4, poses & 0x0F);

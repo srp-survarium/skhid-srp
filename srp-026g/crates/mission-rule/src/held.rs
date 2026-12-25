@@ -152,8 +152,8 @@ impl State {
     }
 
     /// Whether the one at `place` is a player who is held.
-    pub fn holds_still(&self, tables: &Tables, place: Place) -> bool {
-        self.held.is_some() && !tables.bodies().contains(place)
+    pub fn holds_still(&self, tables: &Tables, place: Place, now: u32) -> bool {
+        (self.held.is_some() || self.blacked_out(place, now).is_some()) && !tables.bodies().contains(place)
     }
 
     /// What the held players see, and since when; none while they are free.

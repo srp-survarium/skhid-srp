@@ -72,7 +72,9 @@ fn cut(stage: &Stage, scene: &Name, place: usize) -> Result<Cut, CutFault> {
 /// The man whom the step brings to a point.
 fn brought(step: &Step) -> Option<&Name> {
     match step {
-        Step::Deed(Deed::Bring { who: Who::Character(who), at: Some(Arrival::Point(_)) }) => Some(who),
+        Step::Deed(Deed::Teleport { who: Who::Character(who), .. } | Deed::Bring { who: Who::Character(who), at: Some(Arrival::Point(_)) }) => {
+            Some(who)
+        }
         Step::Sequence(steps) | Step::Beside { after: _, steps } => steps.iter().find_map(brought),
         _ => None,
     }

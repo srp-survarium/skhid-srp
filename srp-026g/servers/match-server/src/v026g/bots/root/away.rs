@@ -6,6 +6,13 @@ use super::super::view::Place;
 use super::super::{Bot, Bots};
 
 impl Bots {
+    /// The man at `place` has been set down elsewhere ([`Bot::set_down`](super::bot::Bot::set_down)).
+    pub(crate) fn set_down(&mut self, place: Place) {
+        if let Some(bot) = self.bots[place].as_mut() {
+            bot.set_down();
+        }
+    }
+
     /// Whether the man at `place` can leave the match without anybody noticing a change in him or in others: he is a man of a group
     /// who lives, has all that he came with and nothing on, knows of no enemy, and nobody looks for him. `now`: the match's clock.
     pub(crate) fn can_give_up(&self, place: Place, now: u32) -> bool {

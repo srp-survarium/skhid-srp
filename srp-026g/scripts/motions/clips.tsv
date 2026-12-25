@@ -36,3 +36,4 @@ stand	srp_take_flat_in	5300	free	off-hands	-
 stand	srp_take_flat_hold	4000	free	off-hands	-
 stand	srp_take_flat_out	4367	free	off-hands	map@4-18:under
 stand	srp_take_flat_away	3200	free	off-hands	-
+stand	doors/door_01_open_front_nowpn	3000	free	off-hands	-

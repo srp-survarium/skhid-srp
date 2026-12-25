@@ -12,8 +12,9 @@ use mission_run::handover;
 
 use super::{Game, People, named};
 use crate::v026g::bots::kin::forward;
+use crate::v026g::bots::kin::yaw_of;
 use crate::v026g::bots::view::{Clock, MatchView};
-use crate::v026g::bots::{Bots, Duty, Faced, Post};
+use crate::v026g::bots::{Bots, Duty, Faced, Post, STANDS_MPS};
 use crate::v026g::drive::key;
 use crate::v026g::game::story::{Story, meant_man};
 use crate::v026g::missions::unseen::goes_on;
@@ -49,11 +50,11 @@ impl People {
             return None;
         }
         let Some((place, seen)) = self.men.place_of(man).and_then(|place| Some((place, view.places.get(place)?))) else {
-            return Some(Man { feet: Vec3::ZERO, yaw: 0.0, is_calm: false, health: 0.0 });
+            return Some(Man { feet: Vec3::ZERO, yaw: 0.0, stands_still: false, is_calm: false, health: 0.0 });
         };
         // a man of the players' side has no group's watch over him: that he is told calm says all for him
         let is_calm = seen.alive && bots.is_told_calm(place) && bots.is_at_ease(place, now) != Some(false);
-        Some(Man { feet: seen.feet, yaw: seen.yaw, is_calm, health: seen.health })
+        Some(Man { feet: seen.feet, yaw: seen.yaw, stands_still: seen.speed() <= STANDS_MPS, is_calm, health: seen.health })
     }
 
     /// The cast who hold their part out for a player, each with the player's part.
@@ -201,14 +202,41 @@ impl Game {
         let [Some(first), Some(second)] = two.map(|man| people.men.place_of(man)) else {
             return;
         };
+        let stands = two.map(|man| people.meetings.stand_of(man));
         let pair = Command::Pair { places: [named(first), named(second)], motions: act.rows };
         let after = self.command(people, pair, when.now);
         people.meetings.began(two, after);
+        for (place, stand) in [first, second].into_iter().zip(stands) {
+            if let Some(stand) = stand {
+                self.eases_onto(people, place, stand.at, yaw_of([stand.way.x, stand.way.z]), when.now);
+            }
+        }
         let until = after.saturating_add(u32::try_from(act.lasts.as_millis()).unwrap_or(u32::MAX));
         if let Some(walkers) = self.walkers.as_mut() {
             for place in [first, second] {
                 walkers.bots.plays_a_gesture(place, when.bots.clock, until);
             }
+        }
+    }
+
+    /// The pairs that the man at `place` is in are over: their motions end and each has his own duty again.
+    pub(in crate::v026g::game) fn part_pairs_of(&mut self, people: &mut People, place: usize, now: Instant) {
+        let is_him = |man: &usize| people.men.place_of(*man) == Some(place);
+        let parted: Vec<[usize; 2]> = people.meetings.pairs().filter(|two| two.iter().any(is_him)).collect();
+        // a pair with a player, who is no man of the cast
+        let holding: Vec<usize> = people.meetings.men_with_players().filter(is_him).collect();
+        for two in parted {
+            people.meetings.end(two);
+            self.break_off(people, &two, now);
+            self.has_new_duties(people, &two);
+        }
+        for man in holding {
+            people.meetings.end_with_player(man);
+            if let Some(walkers) = self.walkers.as_mut() {
+                walkers.bots.unfaces(place);
+            }
+            self.break_off(people, &[man], now);
+            self.has_new_duties(people, &[man]);
         }
     }
 

@@ -893,6 +893,8 @@ vostok::physics::bullet_character_controller	position	0xB0	f32	its position, a f
 vostok::physics::bullet_character_controller	jump_flag	0x203	u8	set: on_ground 0x7EF91 answers false at once (LIKELY a jump in progress; written 0x7F1AD, 0x7F333)
 vostok::physics::bullet_character_controller	support_normal	0x2C710	f32	the supporting surface normal, a float3 (on_ground 0x7EF90: its y at least cos 50 deg [0x21E51D8]; need_slide_on_supporting_surface 0x7BC20)
 vostok::physics::bullet_character_controller	velocity	0x2C770	f32	its fall and slide velocity, a float3, never the walk's: step_down 0x7E1B0 zeroes it on walkable ground (0x7E502..0x7E51A) and adds gravity in the air (0x7E6E6..0x7E754), player_step writes only the up axis's part (0x7BF8A), update_slide_velocity 0x7FEA0 a slope's; so 0 for a player walking, running or sprinting on the ground (on_ground 0x7EF90: |y| under 4.0 [0xA7AB10]). The travelled speed is the player's +334h
+vostok::physics::bullet_character_controller	jumping	0x2C70C	u8	m_jumping (deserialize 0x7FB10; the reset 0x7F321 zeroes it)
+vostok::physics::bullet_character_controller	ceiling_slide	0x2C730	f32	m_blocking_ceiling_slide_velocity, a float3 (deserialize 0x7FB10; the reset 0x7F417 zeroes it)
 vostok::physics::bullet_character_controller	sweeper	0x210	obj<vostok::physics::step_down_sweeper>	its step-down sweep helper (step_down_sweep_test_impl 0x7EAC1: lea edi,[esi+210h], the sweep 0x84FE0's ESI)
 vostok::physics::bullet_character_controller	tick	0x2C704	f32	the physics tick in seconds, 0.05: updateAction 0x7B760 compares a step's dt with it, player_step gives a part its share dt over it (0x7C140)
 vostok::physics::can_skeep_locals	walk_squared	0xC	f32	can_skeep_player_step's local [esp+0Ch] (stored 0x7C81D): the walk asked for the step, squared; under 1e-5 [0x9CBA48] the body has nothing to walk (0x7C830)
@@ -2193,6 +2195,7 @@ survarium::player_input_handler	turn	0x338	u32	packed half-float yaw/pitch input
 survarium::player_input_handler	wheel	0x348	f32	the mouse wheel's distance change, process_warmup_mode 242201 adds it to the native orbit distance
 survarium::match_rule	timelimit_core	0x128	ptr<survarium::core_world>	the client time rule's core (its node 0x267ACC reads [rule+128h]+18FC4h, the newest tick played)
 survarium::medical_damage	invulnerable_until	0x32C	u32	m_invulnerability_time_in_ms: the time until the player is invulnerable, -1 none (get_invulnerability 0x2E5550; the spawn writes time + its point's +20h, 0x316E78)
+survarium::player	pitch	0x48C	f32	the look pitch: what a spawn stores (0x2DAB70)
 survarium::player	yaw	0x490	f32	m_rotation_y: the yaw a spawn stores (0x2DAB70) and patch 31's switch keeps (kit_change_026g.asm YAW)
 survarium::weapon	breath	0x288	obj<survarium::breath_vibration_calculator>	its breath_vibration_calculator (weapon_core::tick 0x2E0A23 ticks it only while aimed, +5E8h; serialized only then, 0x31DA30)
 survarium::breath_vibration_calculator	state	0x10	ptr<survarium::breath_state>	m_logic's current state (the vostok::ai::fsm at +0: fsm::tick 0x38CA20 ticks it and sets it at 0x38CAC9); one of the three states initialize_logic 0x31D450 makes

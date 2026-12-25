@@ -657,3 +657,6 @@ engine_trap_lie	0x306030	ECX:point EDI:normal ESI:output ESP+4:facing	float *eng
 engine_register_clip_list	0x3388a0	EDI:set ESP+4:registry	void engine_register_clip_list(struct locomotion_clips *set, struct animations_registry *registry)	thunk
 engine_release_clip_list	0x011540	ECX:pointer	void engine_release_clip_list(struct locomotion_clips **pointer)	thunk
 engine_broadphase_set_box	0x094c00	ECX:broadphase ESP+4:proxy ESP+8:aabbMin ESP+12:aabbMax ESP+16:dispatcher	void engine_broadphase_set_box(struct bt_axis_sweep *broadphase, struct bt_broadphase_proxy *handle, const float *low, const float *high, struct bt_dispatcher *dispatcher)	thiscall	
+engine_player_set_transform	0x2DAB70	ECX:feet ESP+4:player ESP+8:yaw ESP+12:pitch	void engine_player_set_transform(const float *feet, struct player *player, float yaw, float pitch)	thunk	
+engine_to_physics_matrix	0x74470	EDX:from ECX:to	void engine_to_physics_matrix(const float *from, float *to)	thunk	
+engine_controller_set_transform	0x7F6D0	EAX:transform ESP+4:controller	void engine_controller_set_transform(const float *transform, struct bullet_character_controller *controller)	thunk	

@@ -2,6 +2,8 @@
 
 use match_place::{PLACES, Place};
 
+use crate::ease::Ease;
+use crate::teleport::Blackout;
 use crate::command::{BLASTS, CalmPace, CharacterRow, Command, Comes, DOORS, Life, PointRow, SOUNDS, TRAPS, TrapRow, Verdict};
 use crate::doors::{DoorState, Turned};
 use crate::friendly::{Friendly, Pain};
@@ -52,6 +54,10 @@ pub struct State {
     pub(crate) held: Option<Held>,
     /// The bodies that the server keeps from harm.
     pub(crate) guarded: Places,
+    /// Whose own pictures are black for a teleport.
+    pub(crate) blackout: Blackout,
+    /// Of each place, the way onto the spot of a motion that its man is eased along, or was last.
+    pub(crate) eases: [Option<Ease>; PLACES as usize],
     pub(crate) thing: Thing,
     /// How often the run has begun anew.
     pub(crate) restarts: u8,
@@ -209,6 +215,8 @@ impl State {
         left_with: [None; PLACES as usize],
         held: None,
         guarded: Places::NONE,
+        blackout: Blackout::NONE,
+        eases: [None; PLACES as usize],
         thing: Thing::NOWHERE,
         restarts: 0,
         players_from: PointRow::FIRST,
@@ -295,6 +303,14 @@ impl State {
                 self.jobs[at] = told_next(self.jobs[at], motion, tables, now)?;
             }
             Command::Stow { place, stowed } => self.stowed[usize::from(place.get())] = stowed,
+            Command::Teleport { place, to: None } => self.black_out(place, now),
+            // each game moves the body
+            Command::Teleport { place, to: Some(_) } => self.leaves_where_he_was(place),
+            Command::Ease { place, to } => {
+                let at = usize::from(place.get());
+                self.bodies[at].as_ref().ok_or(Fault::NoLife)?;
+                self.eases[at] = Some(Ease { to, since: now });
+            }
             Command::BeginSound(sound) => {
                 if self.stroke(tables, sound, now).is_none() {
                     self.sounds[usize::from(sound.get())] = Some(now);
@@ -373,6 +389,10 @@ impl State {
             }
             Command::Job { place, motion } => has_told(self.jobs[usize::from(place.get())], motion),
             Command::Stow { place, stowed } => self.stowed(place) == stowed,
+            // one that got lost is not done late: by then the story may have him elsewhere
+            Command::Teleport { .. } => true,
+            // nor is he eased late: by then his motion has run on
+            Command::Ease { .. } => true,
             Command::BeginSound(sound) => self.sound(sound).is_some(),
             Command::EndSound(sound) => self.sound(sound).is_none(),
             Command::Turn { row, turned } => self.turned(row) == turned,
@@ -396,6 +416,7 @@ impl State {
     pub fn died(&mut self, place: Place) {
         self.thing.leaves(place);
         self.jobs[usize::from(place.get())] = None;
+        self.eases[usize::from(place.get())] = None;
         self.falls_silent(place);
         if let Some(body) = &mut self.bodies[usize::from(place.get())] {
             body.held = true;

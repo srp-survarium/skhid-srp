@@ -1,5 +1,5 @@
-use mission::motions::{Act, Gesture, Opening, Pair, Pose, Work};
-use mission::words::{Base, BodyPart};
+use mission::motions::{Act, Gesture, HandPlace, Opening, Pair, Pose, Work};
+use mission::words::{Base, BodyPart, Way};
 use mission::{Metres, Motions, Seconds};
 
 use crate::definitions::Definitions;
@@ -89,12 +89,23 @@ fn pair(line: Given) -> Result<Pair, Fault> {
     })
 }
 
+/// Where a man stands for the opening of this `line`, which names all of it or nothing.
+fn hand_place(line: Given) -> Result<Option<HandPlace>, Fault> {
+    match (line.at_most_one("face"), line.at_most_one::<f64>("aside"), line.at_most_one("handle")) {
+        (Some(face), Some(aside), Some(handle)) => Ok(Some(HandPlace { face, aside: Metres(aside), handle })),
+        (None, None, None) => Ok(None),
+        _ => Err(Fault::new(line.node.line, Unfit::HandPlace)),
+    }
+}
+
 fn opening(line: Given) -> Result<Opening, Fault> {
     let length = line.one("length");
     Ok(Opening {
-        clip: line.one("clip"),
+        clip: line.at_most_one("clip"),
         length,
         mark: mark(line, Some(length), line.one("mark"))?,
+        way: line.at_most_one("way").unwrap_or(Way::Push),
+        stand: hand_place(line)?,
         gun: line.at_most_one("gun"),
         usual: line.flag("usual"),
     })

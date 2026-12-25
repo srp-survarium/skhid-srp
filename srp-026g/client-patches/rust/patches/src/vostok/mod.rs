@@ -290,6 +290,7 @@ pub mod technical_dead_man;
 pub mod map_parts;
 pub mod mission_harm;
 pub mod mission_restart;
+pub mod mission_teleport;
 pub mod mission_rule;
 pub mod mission_squad;
 pub mod mission_thing;

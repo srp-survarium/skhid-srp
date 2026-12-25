@@ -146,7 +146,7 @@ pub(super) fn changes_the_story(steps: &[Step], reads_doors: bool) -> bool {
         | Step::Show(_)
         // The answer of a choice is kept.
         | Step::Ask(_)
-        | Step::Deed(Deed::Talk(_) | Deed::EndFight | Deed::Bring { .. } | Deed::Dismiss(_)) => true,
+        | Step::Deed(Deed::Talk(_) | Deed::EndFight | Deed::Bring { .. } | Deed::Teleport { .. } | Deed::Dismiss(_)) => true,
     })
 }
 

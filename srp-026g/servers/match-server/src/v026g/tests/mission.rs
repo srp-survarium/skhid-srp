@@ -40,6 +40,8 @@ use crate::v026g::missions::{APART, CalmHappens, Missions, row_at};
 use crate::v026g::registry::{CreateError, JoinError, MatchPlayer};
 use crate::v026g::{MatchEnd, MatchRegistry, MatchResult, MatchSetup, Settings, record, world_check};
 
+mod teleport;
+
 /// The mission's map of the test data.
 pub(in crate::v026g) fn missions_map() -> MapId {
     maps::missions().next().expect("the test data has one").id

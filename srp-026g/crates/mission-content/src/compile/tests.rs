@@ -1,5 +1,6 @@
 use mission::cast::People;
 use mission::cutscene::Eye;
+use mission::map::Doorway;
 use mission::story::{Deed, DoorWord, Event, Fires, Happening, Step};
 use mission::{FORM, KEPT_MISSION, Metres, Mission, Name, NameKind, Seconds, Text, TextHash, Unloadable};
 
@@ -578,13 +579,15 @@ fn with_doors(leaves: &str, things: &str) -> Texts {
     texts
 }
 
-const LEAF: &str = "leaf x=5 y=0 z=2 shut=90 open=0 width=1 height=2\n";
+const LEAF: &str = "leaf x=5 y=0 z=2 shut=90 open=0 width=1 height=2 model=pale\n";
+/// The other leaf of a double door with [`LEAF`]: it shuts towards it from a hinge 2 m east of its own.
+const MATE: &str = "leaf x=7 y=0 z=2 shut=270 open=0 width=1 height=2 model=old-right\n";
 
 #[test]
 fn a_door_its_leaf_and_its_words_are_compiled() {
     let mission = compiled(&with_doors(LEAF, "")).unwrap_or_else(|faults| panic!("{faults:?}"));
     let door = &mission.doors[&Name::new("hut").unwrap()];
-    assert_eq!((door.starts_open, door.leaf(&mission.map)), (false, Some(0)));
+    assert_eq!((door.starts_open, door.doorway(&mission.map)), (false, Some(Doorway { first: 0, second: None })));
     let mill = &mission.stages[&Name::new("mill").unwrap()];
     let words: Vec<DoorWord> = mill.rules[0]
         .steps
@@ -604,10 +607,43 @@ fn a_door_has_a_leaf_of_its_own_with_no_carried_thing_where_it_stands() {
         assert!(faults.iter().all(|fault| fault.starts_with("first/things.kdl:")), "{faults:?}");
         faults.join("\n")
     };
-    let far = "leaf x=50 y=0 z=2 shut=90 open=0 width=1 height=2\n";
+    let far = "leaf x=50 y=0 z=2 shut=90 open=0 width=1 height=2 model=pale\n";
     assert!(told(far, "").contains("the door 'hut' has no leaf"));
     assert!(told(LEAF, "door shed at=bridge\n").contains("is the door"));
     // The shut leaf goes east from its hinge, right past the point of the bridge, where the sack can lie.
-    let across = "leaf x=4.5 y=0 z=0.5 shut=90 open=0 width=1 height=2\n";
+    let across = "leaf x=4.5 y=0 z=0.5 shut=90 open=0 width=1 height=2 model=pale\n";
     assert!(told(across, "").contains("'sack' can lie at 'bridge'"));
+}
+
+#[test]
+fn two_leaves_that_meet_are_one_door_with_both_their_places_clear() {
+    let both = format!("{LEAF}{MATE}");
+    let mission = compiled(&with_doors(&both, "")).unwrap_or_else(|faults| panic!("{faults:?}"));
+    let door = &mission.doors[&Name::new("hut").unwrap()];
+    assert_eq!(door.doorway(&mission.map), Some(Doorway { first: 0, second: Some(1) }));
+    let second = compiled(&with_doors(&both, "door shed at=bridge\n"));
+    assert!(second.is_err_and(|faults| faults.join("\n").contains("is the door")));
+    // Only the second leaf, which leads west from its hinge, lies past the point of the bridge.
+    let far = "leaf x=2.5 y=0 z=0.5 shut=90 open=0 width=1 height=2 model=pale\n";
+    let near = "leaf x=4.5 y=0 z=0.5 shut=270 open=0 width=1 height=2 model=pale\n";
+    let held = compiled(&with_doors(&format!("{far}{near}"), ""));
+    assert!(held.is_err_and(|faults| faults.join("\n").contains("'sack' can lie at 'bridge'")));
+}
+
+#[test]
+fn a_short_scene_shuts_its_doors_at_once_and_opens_them_as_any_story_does() {
+    let mut texts = with_doors(LEAF, "");
+    let shot = "shot close=baker for=4 {\n        shut hut\n        at 1 {\n            shut hut who=baker\n        }\n        open hut who=baker\n    }";
+    let cutscene = format!("format 1\ncutscene arrival most=16 {{\n    actors baker\n    {shot}\n}}\n");
+    texts.insert("first/scenes/arrival.kdl".to_owned(), cutscene);
+    let mill = texts.get_mut("first/stages/mill.kdl").unwrap();
+    *mill = mill.replace("play chat", "play chat\n        show arrival");
+    let mission = compiled(&texts).unwrap_or_else(|faults| panic!("{faults:?}"));
+    let mut words = Vec::new();
+    Step::walk(&mission.cutscenes[&name("arrival")].shots[0].steps, &mut |step| {
+        if let Step::Deed(Deed::Door { word, who, .. }) = step {
+            words.push((*word, who.is_some()));
+        }
+    });
+    assert_eq!(words, [(DoorWord::ShutAtOnce, true), (DoorWord::ShutAtOnce, false), (DoorWord::Open, true)]);
 }

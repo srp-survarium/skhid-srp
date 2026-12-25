@@ -64,11 +64,12 @@ pub fn compile(sources: &Sources, game: &dyn GameData) -> Result<Mission, Vec<Fi
     if !doors.is_empty() {
         return Err(doors);
     }
-    match rules::without_bodies(&mission) {
-        Some(slip) => {
+    let bodies = rules::without_bodies(&mission).map(Breach::Cast);
+    match bodies.or_else(|| rules::teleport_slip(&mission).map(Breach::Teleport)) {
+        Some(breach) => {
             let head = sources.head_file();
             let line = head.checked.lines().once("mission").node.line;
-            Err(vec![head.fault(line, Breach::Cast(slip))])
+            Err(vec![head.fault(line, breach)])
         }
         None => Ok(mission),
     }

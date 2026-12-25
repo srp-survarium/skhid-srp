@@ -25,14 +25,15 @@ use mapdata::Vec3;
 
 use mission::bodies::{Role, Wardrobe};
 use mission::cast::Man;
-use mission::map::{Leaf, Map, Point as MapPoint, Position};
+use mission::map::{Doorway, Leaf, Map, Point as MapPoint, Position};
 use mission::story::{BlastHarm, Deed, Step};
+use mission::words;
 use mission::{Degrees, Drawn, Language, Mission, Name};
 use mission_rule::tables::{Character, Kit, Point, Trap};
 use mission_rule::SHOTS;
 use mission_rule::{
-    BLASTS, Blast, BlastRow, CharacterRow, DOORS, Door, Harm, Life, MOTIONS, NameRow, Places, PointRow, SCENERY, SOUNDS, ShownName, Side, Sides,
-    Sound, SoundKind, SoundRow, TRAPS, Tables, TrapRow,
+    BLASTS, Blast, BlastRow, CharacterRow, DOORS, Door, Harm, LeafModel, Life, MOTIONS, NameRow, Places, PointRow, SCENERY, SOUNDS, ShownName, Side, Sides,
+    Sound, SoundKind, SoundRow, Swing, TRAPS, Tables, TrapRow,
 };
 use survarium::v026g::match_msgs::static_info::MatchProfile;
 
@@ -292,39 +293,56 @@ fn traps_of(mission: &Drawn) -> Result<Vec<Trap>, Unfit> {
     Ok(traps)
 }
 
-/// The mission's doors in the order of their names, and after them the map's leaves that none of them names, standing
+/// The mission's doors in the order of their names, and after them the map's doorways that none of them names, standing
 /// open: the map holds every leaf as a body in each of its poses, and only a door's row lets all but one of them be.
 fn doors_of(mission: &Mission) -> Result<Vec<Door>, Unfit> {
-    let mut named = vec![false; mission.map.leaves.len()];
+    let map = &mission.map;
+    let mut unnamed = map.doorways();
     let mut doors = Vec::new();
     for (name, door) in &mission.doors {
-        let at = door.leaf(&mission.map);
-        let told = at.and_then(|at| {
-            named[at] = true;
-            told_leaf(&mission.map.leaves[at], door.starts_open)
+        let told = door.doorway(map).and_then(|doorway| {
+            unnamed.retain(|other| *other != doorway);
+            told_door(map, doorway, door.starts_open)
         });
         doors.push(told.ok_or_else(|| Unfit::Door(name.clone()))?);
     }
-    for (at, leaf) in mission.map.leaves.iter().enumerate().filter(|&(at, _)| !named[at]) {
-        doors.push(told_leaf(leaf, true).ok_or(Unfit::Leaf(at + 1))?);
+    for doorway in unnamed {
+        doors.push(told_door(map, doorway, true).ok_or(Unfit::Leaf(doorway.first + 1))?);
     }
     Ok(doors)
 }
 
+/// The door of this doorway as the games are told it; none if a leaf of it does not fit their numbers.
+fn told_door(map: &Map, doorway: Doorway, starts_open: bool) -> Option<Door> {
+    let second = match doorway.second {
+        Some(second) => Some(told_leaf(&map.leaves[second])?),
+        None => None,
+    };
+    Some(Door { leaf: told_leaf(&map.leaves[doorway.first])?, second, starts_open })
+}
+
 /// The leaf as the games are told it; none for one that does not fit their numbers.
-fn told_leaf(leaf: &Leaf, starts_open: bool) -> Option<Door> {
+fn told_leaf(leaf: &Leaf) -> Option<Swing> {
     // The game's heading goes the other way round than a compass.
     let pose = |place: Position, heading: Degrees| {
         let place = [place.x, place.y, place.z].map(|metres| metres as f32);
         Point::at(place, -heading.0.to_radians() as f32)
     };
-    Some(Door {
+    Some(Swing {
         hinge: pose(leaf.hinge, leaf.shut)?,
         shut: pose(leaf.middle(false), leaf.shut)?,
         open: pose(leaf.middle(true), leaf.open)?,
         high: u8::try_from((leaf.height.0 / f64::from(Door::HEIGHT_STEP_M)).round() as i64).ok()?,
-        starts_open,
+        model: told_model(leaf.model),
     })
+}
+
+fn told_model(model: words::LeafModel) -> LeafModel {
+    match model {
+        words::LeafModel::Pale => LeafModel::Pale,
+        words::LeafModel::OldLeft => LeafModel::OldLeft,
+        words::LeafModel::OldRight => LeafModel::OldRight,
+    }
 }
 
 /// The traps that lie in a mission's match from its start: all of them.
@@ -464,7 +482,7 @@ mod tests {
     use std::collections::BTreeSet;
     use std::f32::consts::FRAC_PI_2;
 
-use mission::{Degrees, Metres};
+    use mission::{Degrees, Metres, words};
     use mission::text::Translated;
     use mission::map::{Position, Site};
     use mission::things::Trap as MissionsTrap;
@@ -529,11 +547,26 @@ use mission::{Degrees, Metres};
         let mut mission = on([(name("barn"), point(1.0, None))]);
         mission.doors.clear();
         let hinge = Position { x: 4.0, y: 0.0, z: 2.0 };
-        mission.map.leaves = vec![Leaf { hinge, shut: Degrees(90.0), open: Degrees(0.0), width: Metres(1.0), height: Metres(2.0) }];
+        mission.map.leaves = vec![Leaf { hinge, shut: Degrees(90.0), open: Degrees(0.0), width: Metres(1.0), height: Metres(2.0), model: words::LeafModel::Pale }];
         let doors = doors_of(&mission).expect("doors");
         assert_eq!(doors.len(), 1);
         assert!(doors[0].starts_open);
-        assert_eq!(doors[0].hinge.position(), [4.0, 0.0, 2.0]);
+        assert_eq!(doors[0].leaf.hinge.position(), [4.0, 0.0, 2.0]);
+    }
+
+    #[test]
+    fn two_leaves_that_meet_are_one_row_of_the_tables() {
+        let mut mission = on([(name("barn"), point(1.0, None))]);
+        mission.doors.clear();
+        let leaf = |x, shut, model| {
+            let hinge = Position { x, y: 0.0, z: 2.0 };
+            Leaf { hinge, shut: Degrees(shut), open: Degrees(0.0), width: Metres(1.0), height: Metres(2.0), model }
+        };
+        mission.map.leaves = vec![leaf(4.0, 90.0, words::LeafModel::OldLeft), leaf(6.0, 270.0, words::LeafModel::OldRight)];
+        let doors = doors_of(&mission).expect("doors");
+        assert_eq!(doors.len(), 1);
+        let leaves: Vec<_> = doors[0].leaves().map(|leaf| (leaf.hinge.position()[0], leaf.model)).collect();
+        assert_eq!(leaves, [(4.0, LeafModel::OldLeft), (6.0, LeafModel::OldRight)]);
     }
 
     #[test]

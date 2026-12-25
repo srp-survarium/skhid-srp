@@ -154,9 +154,9 @@ impl<'a> Stage<'a> {
                 names.push(who);
             }
         }
-        let mut men: Vec<Vec<Stood>> = names.into_iter().map(|who| self.home(cutscene, who)).collect();
+        let mut men: Vec<Vec<Stood>> = names.iter().map(|who| self.home(cutscene, who)).collect();
         for step in cutscene.shots[..=shot].iter().flat_map(|shot| &shot.steps) {
-            self.bring(step, &mut men);
+            self.moves(step, &names, &mut men);
         }
         men.retain(|places| !places.is_empty());
         men
@@ -226,21 +226,22 @@ impl<'a> Stage<'a> {
         Some((to[0] - from[0]).atan2(to[2] - from[2]).to_degrees())
     }
 
-    /// `bring`: the man is at the named point from then on.
-    fn bring(&self, step: &Step, men: &mut [Vec<Stood>]) {
-        match step {
-            Step::Deed(Deed::Bring { who: Who::Character(who), at: Some(Arrival::Point(point)) }) => {
-                for places in men.iter_mut() {
-                    if places.first().is_some_and(|man| man.who == *who) {
-                        places.clear();
-                        places.extend(self.at_point(who, point, Stance::Stand));
-                    }
-                }
-            }
+    /// `teleport`: the man is at the named point from then on. `bring` only gives a body to one who has none, as in a match.
+    fn moves(&self, step: &Step, names: &[&Name], men: &mut [Vec<Stood>]) {
+        let (who, point) = match step {
+            Step::Deed(Deed::Teleport { who: Who::Character(who), at, black: _ }) => (who, at.first()),
+            Step::Deed(Deed::Bring { who: Who::Character(who), at: Some(Arrival::Point(point)) }) => (who, Some(point)),
             Step::Sequence(steps) | Step::Beside { after: _, steps } => {
-                steps.iter().for_each(|step| self.bring(step, men));
+                return steps.iter().for_each(|step| self.moves(step, names, men));
             }
-            _ => {}
+            _ => return,
+        };
+        let is_brought = matches!(step, Step::Deed(Deed::Bring { .. }));
+        for (name, places) in names.iter().zip(men) {
+            if *name == who && (places.is_empty() || !is_brought) {
+                places.clear();
+                places.extend(point.and_then(|point| self.at_point(who, point, Stance::Stand)));
+            }
         }
     }
 }

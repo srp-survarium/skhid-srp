@@ -954,3 +954,22 @@ fn a_relation_step_changes_how_two_sides_stand() {
     let rules = stages.values().flat_map(|stage| &stage.rules);
     assert_eq!(rules.filter(|rule| rule.steps.contains(&step)).count(), 1);
 }
+
+#[test]
+fn a_teleport_names_its_people_its_points_and_whether_a_players_picture_goes_black() {
+    let lines = "        teleport baker at=\"bridge\"
+        teleport villagers at=\"bridge meeting\" black=#false
+";
+    let got = body_steps(lines).unwrap();
+    assert_eq!(
+        got[..2],
+        [
+            Deed::Teleport { who: Who::Character(name("baker")), at: vec![name("bridge")], black: true },
+            Deed::Teleport {
+                who: Who::Company(Company::Group(name("villagers"))),
+                at: vec![name("bridge"), name("meeting")],
+                black: false,
+            },
+        ]
+    );
+}

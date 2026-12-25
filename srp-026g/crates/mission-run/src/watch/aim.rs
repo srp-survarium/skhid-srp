@@ -15,7 +15,7 @@ const PARTS: [f64; 4] = [0.4, 0.8, 1.2, 1.6];
 /// So far off the middle of his view what a player looks at from afar may be, for each metre that it is away: eight degrees,
 /// about the middle quarter of the screen.
 const LOOKS_SPREAD: f64 = 0.14;
-/// The same of a door's leaf: its heights over the floor, and how far along it from the hinge, as a share of the half
+/// The same of a leaf of a door: its heights over the floor, and how far along it from the hinge, as a share of the half
 /// that is out to its middle. With [`NEAR_M`] round each they cover the leaf about its handle.
 const LEAF_HEIGHTS: [f64; 3] = [0.6, 1.0, 1.4];
 const LEAF_ALONG: [f64; 3] = [0.5, 1.0, 1.5];
@@ -97,7 +97,7 @@ fn places_of(spot: &Spot, sight: &Sight, mission: &Mission) -> Vec<Place> {
             let parts = feet.map(|feet| PARTS.map(|height| part(*feet, height)));
             parts.into_iter().flatten().collect()
         }
-        Spot::Door(name) => leaf_of(name, sight, mission),
+        Spot::Door(name) => leaves_of(name, sight, mission),
         // At an ammo crate the use key is the game's own: it fills up ammunition.
         Spot::Crate(_) => Vec::new(),
         Spot::Thing(name) => match mission.finds.get(name) {
@@ -111,18 +111,20 @@ fn places_of(spot: &Spot, sight: &Sight, mission: &Mission) -> Vec<Place> {
     }
 }
 
-/// The places on the leaf where it stands now; none for a door whose leaf the map has not.
-fn leaf_of(name: &Name, sight: &Sight, mission: &Mission) -> Vec<Place> {
-    let Some(leaf) = mission.doors[name].leaf(&mission.map) else {
+/// The places on a door's leaves where they stand now; none for a door whose leaf the map has not.
+fn leaves_of(name: &Name, sight: &Sight, mission: &Mission) -> Vec<Place> {
+    let Some(doorway) = mission.doors[name].doorway(&mission.map) else {
         return Vec::new();
     };
-    let leaf = &mission.map.leaves[leaf];
     let open = sight.doors.get(name).is_some_and(|now| now.open);
-    let middle = less(leaf.middle(open), leaf.hinge);
-    let places = LEAF_ALONG.into_iter().flat_map(|along| {
-        LEAF_HEIGHTS.map(|height| {
-            let at = over(plus(leaf.hinge, times(middle, along)), height);
-            Place { at, clear_to: at }
+    let places = doorway.leaves().flat_map(|leaf| {
+        let leaf = &mission.map.leaves[leaf];
+        let middle = less(leaf.middle(open), leaf.hinge);
+        LEAF_ALONG.into_iter().flat_map(move |along| {
+            LEAF_HEIGHTS.map(|height| {
+                let at = over(plus(leaf.hinge, times(middle, along)), height);
+                Place { at, clear_to: at }
+            })
         })
     });
     places.collect()

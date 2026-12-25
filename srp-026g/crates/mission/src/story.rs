@@ -410,6 +410,8 @@ pub struct Offered {
 pub enum DoorWord {
     Open,
     Shut,
+    /// The same inside a short scene, which has one clock: the leaf moves now or stays open, and nothing waits for it.
+    ShutAtOnce,
     Lock,
     Unlock,
 }
@@ -490,6 +492,13 @@ pub enum Deed {
     Bring {
         who: Who,
         at: Option<Arrival>,
+    },
+    /// Those of them who live stand at these points from now on, one each, looking the point's way, with the life they have.
+    Teleport {
+        who: Who,
+        at: Vec<Name>,
+        /// A player who has his own picture has it go black for it.
+        black: bool,
     },
     /// Instead of their daily life, until the next order or a release.
     Order {
@@ -994,6 +1003,10 @@ impl Asks for Deed {
             Deed::Bring { who, at } => {
                 who.asks(each);
                 at.asks(each);
+            }
+            Deed::Teleport { who, at, black: _ } => {
+                who.asks(each);
+                at.iter_mut().for_each(|point| each(NameKind::Point, point));
             }
             Deed::Order { who, order } => {
                 who.asks(each);

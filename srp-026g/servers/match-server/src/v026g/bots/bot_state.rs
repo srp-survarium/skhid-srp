@@ -16,6 +16,7 @@ use survarium::v026g::match_msgs::static_info::{MAX_KITS, MatchProfile};
 #[cfg(any(test, feature = "jump-test"))]
 use super::RouteEnd;
 use super::view::Heard;
+use super::doors::{DoorWork, Tolls};
 use super::{
     apart, body, carrier_strike, contact, drive, guns, hit_kind, jump_carry, key_sources, live_grenades, motor,
     nav_drift, nav_log, pace, path, plays, polls, protection, recoil, reflex, rest, sense, smoke, stamina, stuck,
@@ -185,6 +186,10 @@ pub(super) struct BotWalking {
     pub(super) shut_doors: Option<Arc<ShutWalks>>,
     /// The shut door on its way that it stands at, to be opened.
     pub(super) door_ask: Option<DoorRow>,
+    /// Its hands are at a door's handle.
+    pub(super) door_work: Option<DoorWork>,
+    /// The floors beyond the shut doors that it may open, which its routes pay the opening for ([`doors`](super::doors)).
+    pub(super) door_tolls: Option<Arc<Tolls>>,
 }
 
 impl BotWalking {
@@ -199,6 +204,8 @@ impl BotWalking {
             creep: None,
             shut_doors: None,
             door_ask: None,
+            door_work: None,
+            door_tolls: None,
             carrier_keeping: false,
             strikes_since: None,
         }
@@ -221,6 +228,9 @@ impl BotWalking {
             // The next drive tick sets it.
             shut_doors: _,
             door_ask,
+            door_work,
+            // The next drive tick sets it.
+            door_tolls: _,
         } = self;
         *rest = rest::RestWatch::default();
         *lane = apart::Lane::Centre;
@@ -230,6 +240,7 @@ impl BotWalking {
         *creep = None;
         *strikes_since = None;
         *door_ask = None;
+        *door_work = None;
     }
 }
 

@@ -78,6 +78,7 @@ mod camper;
 mod dead_links_carry;
 mod dealt_guns;
 mod deep_landing_spots;
+mod door_steps;
 mod door_walk;
 mod drift_replay;
 mod driving;

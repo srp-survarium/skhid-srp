@@ -21,5 +21,6 @@ nix develop -c bash -c '
     python3 -u check_mission_doors_026g.py "$2"
     python3 -u check_mission_door_leaves_026g.py "$2"
     python3 -u check_mission_scene_026g.py "$2"
+    python3 -u check_mission_teleport_026g.py "$2"
     python3 -u check_mission_own_fire_026g.py "$2"
 ' mission-rule "$unicorn" "$exe"

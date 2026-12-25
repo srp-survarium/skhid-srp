@@ -28,6 +28,7 @@
   {"file": "gameplay/srp/motions.user_animations", "path": "stand[16]", "from": "resources/animations/single/weapons/ak/player/stand/3rd_view/on_site/on_site_reload_look", "to": "resources/animations/single/weapons/srp_motions/player/srp_take_flat_hold"},
   {"file": "gameplay/srp/motions.user_animations", "path": "stand[17]", "from": "resources/animations/single/weapons/ak/player/stand/3rd_view/on_site/hands_only/grenade/grenade_idle_look", "to": "resources/animations/single/weapons/srp_motions/player/srp_take_flat_out"},
   {"file": "gameplay/srp/motions.user_animations", "path": "stand[18]", "from": "resources/animations/single/weapons/ak/player/stand/3rd_view/run/right", "to": "resources/animations/single/weapons/srp_motions/player/srp_take_flat_away"},
+  {"file": "gameplay/srp/motions.user_animations", "path": "stand[19]", "from": "resources/animations/single/weapons/ak/player/stand/3rd_view/run/right_fire", "to": "resources/animations/single/weapons/srp_motions/player/doors/door_01_open_front_nowpn"},
   {"file": "gameplay/srp/motions.user_animations", "path": "stand_hud[0]", "from": "resources/animations/single/weapons/ak/player/stand/3rd_view/on_site/on_site_idle", "to": "resources/animations/single/weapons/srp_motions/player/man_free_gesture_stand_halt"},
   {"file": "gameplay/srp/motions.user_animations", "path": "stand_hud[1]", "from": "resources/animations/single/weapons/ak/player/stand/3rd_view/on_site/hands_only/fire", "to": "resources/animations/single/weapons/srp_motions/player/man_freegun_gesture_stand_comehere_0"},
   {"file": "gameplay/srp/motions.user_animations", "path": "stand_hud[2]", "from": "resources/animations/single/weapons/ak/player/stand/3rd_view/on_site/on_site_idle_look", "to": "resources/animations/single/weapons/srp_motions/player/srp_gun_look"},
@@ -51,6 +52,7 @@
   {"file": "gameplay/srp/motions.user_animations", "path": "stand_hud[15]", "from": "resources/animations/single/weapons/ak/player/stand/3rd_view/on_site/on_site_camera_look", "to": "resources/animations/single/weapons/srp_motions/player/srp_take_flat_in"},
   {"file": "gameplay/srp/motions.user_animations", "path": "stand_hud[16]", "from": "resources/animations/single/weapons/ak/player/stand/3rd_view/on_site/on_site_reload_look", "to": "resources/animations/single/weapons/srp_motions/player/srp_take_flat_hold"},
   {"file": "gameplay/srp/motions.user_animations", "path": "stand_hud[17]", "from": "resources/animations/single/weapons/ak/player/stand/3rd_view/on_site/hands_only/grenade/grenade_idle_look", "to": "resources/animations/single/weapons/srp_motions/player/srp_take_flat_out"},
-  {"file": "gameplay/srp/motions.user_animations", "path": "stand_hud[18]", "from": "resources/animations/single/weapons/ak/player/stand/3rd_view/run/right", "to": "resources/animations/single/weapons/srp_motions/player/srp_take_flat_away"}
+  {"file": "gameplay/srp/motions.user_animations", "path": "stand_hud[18]", "from": "resources/animations/single/weapons/ak/player/stand/3rd_view/run/right", "to": "resources/animations/single/weapons/srp_motions/player/srp_take_flat_away"},
+  {"file": "gameplay/srp/motions.user_animations", "path": "stand_hud[19]", "from": "resources/animations/single/weapons/ak/player/stand/3rd_view/run/right_fire", "to": "resources/animations/single/weapons/srp_motions/player/doors/door_01_open_front_nowpn"}
  ]
 }

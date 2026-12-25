@@ -27,6 +27,8 @@ What the part adds:
   mission lights it and puts it out (patch 619): its flame and crackle, which hurt nobody, and the light of
   that first fire, which the game draws only while the mission's fire burns;
 - the wall and the door of the courier's room, seats by the fire and three lanterns (depot.py);
+- the church without the old open leaf of its porch, and the two leaves that shut that doorway (church.py; pack
+  church-door);
 - the solid bodies of the two sets that fire can hurt, the radio on the camp's lorry and the relay in the church's
   nave. The sets themselves are shown by the game, whole or wrecked (exe patch 619; pack mission-radios). The lorry's
   own radio leaves: the camp's stands in its place.
@@ -45,6 +47,7 @@ HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parent / 'ffa-mode')]
 import make_edits as base  # noqa: E402
 import make_no_crates_edits as crates_rule  # noqa: E402
+import church  # noqa: E402
 import depot  # noqa: E402
 
 # research-layouts has the piece that is moved and turned as one (its file is called make.py, as others are).
@@ -209,6 +212,23 @@ def lorry_radio_gone(batteries):
     return {('render_visuals',): [placed(radio)], ('collision_objects',): [placed(body)]}
 
 
+def open_church(batteries):
+    """The church without its old porch leaf in the church's place, with the bodies of the two leaves that shut the
+    porch: what leaves ({the list's path: matchers}) and what comes ({the list's path: entries})."""
+    seen = one([v for v in batteries['render_visuals'] if v['lib_name'] == church.CHURCH], 'churches')
+    old_model, new_model = model_files(church.CHURCH), model_files(church.OPEN_CHURCH)
+    solid = [c for c in batteries['collision_objects'] if c['lib_name'].startswith(old_model)]
+    if len(solid) != len(depot.SOLID):
+        raise ValueError(f'bodies of the church: {len(solid)}')
+    old = {('render_visuals',): [placed(seen)], ('collision_objects',): [placed(body) for body in solid]}
+    copied = [dict(body, lib_name=body['lib_name'].replace(old_model, new_model)) for body in solid]
+    new = {
+        ('render_visuals',): [dict(seen, lib_name=church.OPEN_CHURCH, visual_name=church.OPEN_CHURCH)],
+        ('collision_objects',): copied + [part for leaf in church.leaves() for part in leaf.solid()],
+    }
+    return old, new
+
+
 def set_bodies():
     """The solid bodies of the two sets: {the project's list: its new entries}."""
     pieces = [depot.Piece(model, place, -math.radians(heading)) for model, (place, heading) in SETS.items()]
@@ -303,12 +323,14 @@ def mission_part(trees):
     batteries = trees[BATTERIES]
     left, start = starts(batteries)
     crates_left, crates_new = crates(batteries)
-    dropped = merged(gone(batteries), crates_left, left, lorry_radio_gone(batteries))
+    church_left, church_new = open_church(batteries)
+    dropped = merged(gone(batteries), crates_left, left, lorry_radio_gone(batteries), church_left)
 
     def by_list(sections):
         return {(section,): entries for section, entries in sections.items()}
 
-    stepped = merged(by_list(stairs(trees[TEAM_DEATHMATCH])), crates_new, by_list(campfire(trees[TRAINING_CAMP])))
+    stepped = merged(by_list(stairs(trees[TEAM_DEATHMATCH])), crates_new, by_list(campfire(trees[TRAINING_CAMP])),
+                     church_new)
     first = left_in_place(batteries, dropped[('render_visuals',)]) + len(stepped[('render_visuals',)])
     depots, lanterns = at_the_depot(trees[CHEMICAL_PLANT], first)
     added = merged(stepped, by_list(depots), by_list(set_bodies()), start)
@@ -331,7 +353,8 @@ def edits(live):
             "both teams, and adds Team Deathmatch's two stairs of boxes to the depot's upper floor, the solid bodies of the "
             "radio on the camp's lorry (in the place of the lorry's own) and of the relay in the church's nave (pack "
             "mission-radios), a campfire laid cold in the depot's yard with boxes to sit on, the courier's room over the "
-            "depot's north end shut by a wall with a door whose leaf the mission's rule turns (pack courier-door), and three "
+            "depot's north end shut by a wall with a door whose leaf the mission's rule turns (pack courier-door), the two "
+            "old leaves that shut the church's porch (pack church-door), three "
             "lanterns that a bullet breaks (unlit glass for one that is switched off, pack mission-lantern), and "
             "the campfire's light, drawn only while the mission's fire burns. The mission's config is "
             f"Team Deathmatch's with that day for its map, the missions' mode {MISSION_MODE} and its names, rule "

@@ -2,8 +2,8 @@
 
 use mission::words::{
     Alarm, Armour, Audience, BarePart, Bark, Base, BodyPart, Bracket, CamSide, Caption, Cut, EffectKind, Enemies, Formation, GoPace, Gun, How,
-    HumanEvent, Never, OnDead, OnFight, OnOff, OpensFire, PlayerWord, PostKind, PropKind, Relation, RevealHow, Rest, Role, ShownHow,
-    SkillFrom, TaskVerb, TestResult, ThingKind, Word,
+    HumanEvent, LeafModel, Never, OnDead, OnFight, OnOff, OpensFire, PlayerWord, PostKind, PropKind, Relation, RevealHow, Rest, Role, ShownHow,
+    SkillFrom, TaskVerb, TestResult, ThingKind, Way, Word,
 };
 use mission::{Degrees, Metres, Name, Percent, Seconds, Span, Text};
 
@@ -235,8 +235,8 @@ macro_rules! read_words_of_a_mission {
 }
 
 read_words_of_a_mission! {
-    Alarm Armour Audience Bark Base BodyPart Bracket CamSide Caption Cut EffectKind Enemies Formation GoPace Gun How HumanEvent Never OnDead OnFight
+    Alarm Armour Audience Bark Base BodyPart Bracket CamSide Caption Cut EffectKind Enemies Formation GoPace Gun How HumanEvent LeafModel Never OnDead OnFight
     OnOff
     OpensFire
-    PlayerWord PostKind PropKind Relation RevealHow Rest Role ShownHow SkillFrom TaskVerb TestResult ThingKind
+    PlayerWord PostKind PropKind Relation RevealHow Rest Role ShownHow SkillFrom TaskVerb TestResult ThingKind Way
 }
