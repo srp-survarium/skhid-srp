@@ -4,7 +4,7 @@ use mission::condition::{Comparison, Condition, Quantity, Reading};
 use mission::story::{
     Deed, Event, Fires, Gesturing, Goal, Happening, Led, Objective, Order, Rule, Stage, Step, Tally, Trail, Timing, Treats,
 };
-use mission::words::{How, HumanEvent, Relation, TaskVerb};
+use mission::words::{Enemies, How, HumanEvent, Relation, TaskVerb};
 use mission::{
     Arrival, Company, Metres, Name, Percent, Played, Seconds, Speaker, Spot, Text, Whereabouts, Who,
 };
@@ -714,13 +714,19 @@ fn a_walk_takes_somebody_along_or_nobody_and_a_follower_listens_unless_told() {
         who: Who::Humans,
         wait_beyond: Some(Metres(12.0)),
         how: Some(How::Quiet),
+        enemies: None,
         listens: true,
     };
     assert_eq!(
         order("walk route=round with=humans wait-beyond=12 how=quiet"),
+        Ok(walk(Some(led.clone())))
+    );
+    let led = Led { enemies: Some(Enemies::Avoid), ..led };
+    assert_eq!(
+        order("walk route=round with=humans wait-beyond=12 how=quiet enemies=avoid"),
         Ok(walk(Some(led)))
     );
-    for word in ["wait-beyond=12", "how=cover", "listens=#false"] {
+    for word in ["wait-beyond=12", "how=cover", "enemies=avoid", "listens=#false"] {
         let told = order(&format!("walk route=round {word}")).unwrap_err();
         let key = word.split_once('=').unwrap().0;
         assert_eq!(told.len(), 1, "{told:?}");

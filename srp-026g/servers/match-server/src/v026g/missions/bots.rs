@@ -10,7 +10,7 @@ use mission::encounter::Task;
 use mission::map::{Leg, Map, Position, Post, PostPlace, Route, Stop};
 use mission::shared::{Difficulty, Fight, Profile, Skill};
 use mission::story::{Led, Order, Treats};
-use mission::words::{Bracket, How, Relation, SkillFrom};
+use mission::words::{Bracket, Enemies, How, Relation, SkillFrom};
 use mission::{Drawn, Mission, Name, Span, Who, drawn_route};
 
 use super::cast::{Walker, on_patrol, pairs, post_of};
@@ -42,6 +42,14 @@ pub(crate) fn scope_of(cast: &Cast, group: &Name) -> Scope {
 /// The bots' side of the mission's side of this name.
 pub(crate) fn side_of(cast: &Cast, name: &Name) -> Side {
     Side::of_party(mission_rule::Side::new(cast.side_number(name)).expect("a mission has no more sides than its rule"))
+}
+
+/// Where the mission's traps lie that spare a side, each once with every such side.
+pub(crate) fn traps_that_spare(mission: &Mission) -> impl Iterator<Item = (Side, Vec3)> {
+    mission.traps.values().flat_map(move |trap| {
+        let spared = trap.spares.iter().map(|side| side_of(&mission.cast, side));
+        spared.flat_map(move |side| trap.at.iter().map(move |point| (side, at(&mission.map, point))))
+    })
 }
 
 /// Every group of which somebody is in the match, now or later.
@@ -131,7 +139,9 @@ pub(super) fn follow_of(profile: &Profile) -> Result<bots::Follow, String> {
     let metres = |said: Option<mission::Metres>, usual| said.map_or(usual, |said| said.0 as f32);
     let (near_m, far_m) = (metres(profile.follow.near, usual.near_m), metres(profile.follow.far, usual.far_m));
     let wait_beyond_m = metres(profile.follow.wait_beyond, usual.wait_beyond_m);
-    if near_m < far_m { Ok(bots::Follow { near_m, far_m, wait_beyond_m, told: bots::Told::ToCome }) } else { Err(format!("he follows from {near_m} m on, and no further than {far_m} m")) }
+    let fights_from = if profile.fight.keep_behind { bots::FightsFrom::BehindThem } else { bots::FightsFrom::WhereHeIs };
+    let follow = bots::Follow { near_m, far_m, wait_beyond_m, told: bots::Told::ToCome, fights_from };
+    if near_m < far_m { Ok(follow) } else { Err(format!("he follows from {near_m} m on, and no further than {far_m} m")) }
 }
 
 /// Where the traps lie that this man was told of.
@@ -236,6 +246,10 @@ pub(crate) fn lead(mission: &Mission, man: usize, route: &Name, led: &Led, told:
             None => bots::How::Plain,
             Some(How::Cover) => bots::How::Cover,
             Some(How::Quiet) => bots::How::Quiet,
+        },
+        in_a_fight: match led.enemies {
+            None => bots::InAFight::Joins,
+            Some(Enemies::Avoid) => bots::InAFight::KeepsOut,
         },
         // Whom he would wait for he is not to leave behind either.
         keeps: bots::Keeps::new(metres(his.ahead, usual.ahead_m), wait_beyond_m),
@@ -437,6 +451,16 @@ mod tests {
         assert_eq!(his.calm_turn_s.map(|turn| turn.get()), Some(1.5));
     }
 
+    /// One whom his profile tells to keep behind the players does so in a fight.
+    #[test]
+    fn keep_behind_has_a_man_who_follows_stay_behind_the_players_in_a_fight() {
+        let mut his = kept_mission().shared.profiles.into_values().next().expect("a profile");
+        (his.fight, his.follow) = Default::default();
+        assert_eq!(follow_of(&his).map(|follow| follow.fights_from), Ok(bots::FightsFrom::WhereHeIs));
+        his.fight.keep_behind = true;
+        assert_eq!(follow_of(&his).map(|follow| follow.fights_from), Ok(bots::FightsFrom::BehindThem));
+    }
+
     /// The order's word on how far the players may be behind comes before his profile's, and he goes on from no stop without them.
     #[test]
     fn a_man_leads_as_his_order_and_his_profile_say() {
@@ -446,7 +470,7 @@ mod tests {
         let mut lead_of = |wait_beyond, how, [ahead, his_wait_beyond]: [Option<f64>; 2]| {
             let his = mission.shared.profiles.get_mut(&profile).expect("his profile");
             (his.follow.ahead, his.follow.wait_beyond) = (ahead.map(Metres), his_wait_beyond.map(Metres));
-            let led = Led { who: mission::Who::Humans, wait_beyond, how, listens: true };
+            let led = Led { who: mission::Who::Humans, wait_beyond, how, enemies: None, listens: true };
             lead(&mission, man, &name("ring"), &led, bots::Told::ToCome)
         };
         for (wait_beyond, his, keeps) in [
@@ -455,6 +479,7 @@ mod tests {
             (Some(Metres(12.0)), [Some(20.0), Some(30.0)], [12.0, 12.0]),
         ] {
             let lead = lead_of(wait_beyond, None, his);
+            assert_eq!(lead.in_a_fight, bots::InAFight::Joins);
             assert_eq!([lead.keeps.ahead_m, lead.keeps.wait_beyond_m], keeps);
         }
         let lead = lead_of(None, Some(How::Cover), [None, None]);

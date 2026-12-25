@@ -148,6 +148,7 @@ mod tests {
             who: Who::Humans,
             wait_beyond: None,
             how: None,
+            enemies: None,
             listens,
         };
         Order::Walk {

@@ -9,10 +9,8 @@
 use std::fmt;
 
 use mission::condition::{Condition, Quantity, Reading};
-use mission::cast::Routine;
 use mission::encounter::Encounter;
-use mission::map::Site;
-use mission::shared::{Profile, Said};
+use mission::shared::Said;
 use mission::story::{Deed, Event, Led, Order, Rule, Step};
 use mission::talk::Question;
 use mission::words::OnFight;
@@ -367,19 +365,6 @@ fn has_no_floor(mission: &Mission, name: &Name) -> bool {
     areas.any(|area| Ground::of(&mission.map, area).is_none())
 }
 
-/// The sites where somebody lives; of a home that is drawn, each that can be.
-fn homes_of(mission: &Mission) -> impl Iterator<Item = &Site> {
-    let homes = mission.cast.groups.values().filter_map(|group| match &group.life {
-        Some(Routine::Site(site)) => Some(site),
-        Some(Routine::Patrol(_)) | None => None,
-    });
-    let is_home = move |site: &Name| {
-        let mut homes = homes.clone();
-        homes.any(|home| home == site || can_be_drawn_as(mission, home, site))
-    };
-    mission.map.sites.iter().filter(move |(name, _)| is_home(name)).map(|(_, site)| site)
-}
-
 /// Whether some option has this alias stand for the `thing`.
 fn can_be_drawn_as(mission: &Mission, alias: &Name, thing: &Name) -> bool {
     let options = mission.head.variants.iter().flat_map(|variant| &variant.options);
@@ -390,12 +375,7 @@ fn can_be_drawn_as(mission: &Mission, alias: &Name, thing: &Name) -> bool {
 /// What the mission says of its people, their sites and its levels that changes nothing yet: its story goes on without it.
 pub(super) fn without_effect(mission: &Mission) -> Vec<&'static str> {
     let shared = &mission.shared;
-    let of_a_profile = |says: fn(&Profile) -> bool| shared.profiles.values().any(says);
-    let homes = || homes_of(mission);
     let said = [
-        (homes().any(|site| site.when_wary.as_ref().is_some_and(|wary| wary.boss_inside)), "the sites' `boss-inside`"),
-        (of_a_profile(|his| his.fight.keep_behind), "the profiles' `keep-behind`"),
-        (of_a_profile(|his| his.follow.ahead.is_some()), "the profiles' `ahead`"),
         (!shared.pastimes.is_empty(), "the pastimes' poses, gestures, small acts and lines"),
         (has_unrecorded_lines(mission), "a voice or a kind of take that nobody has recorded"),
         (talks_of_a_fight(mission), "the talks' `on-fight`"),
@@ -466,7 +446,7 @@ mod tests {
     use mission::shared::{BarkRule, Faction, SaidBy, Skill};
     use mission::Seconds;
     use mission::words::{Bark, Bracket, Caption, How, OpensFire, SkillFrom};
-    use mission::{Alias, Choice, Text, Variant};
+    use mission::Text;
     use mission::cast::People;
     use mission::map::PostPlace;
     use mission::kept_mission;
@@ -720,7 +700,7 @@ mod tests {
         assert_eq!(wave(Some(follow(Who::Humans))), None);
         let baker = Who::Character(name("baker"));
         assert_eq!(wave(Some(follow(baker.clone()))), Some("follow <who is no player>"));
-        let led = |who, how| Some(Led { who, wait_beyond: None, how, listens: true });
+        let led = |who, how| Some(Led { who, wait_beyond: None, how, enemies: None, listens: true });
         let walk = |led| Some(Order::Walk { route: name("loop"), led });
         for (led, word) in [
             (led(Who::Humans, None), None),
@@ -783,36 +763,7 @@ mod tests {
         his.fight.spots = true;
         his.fight.keep_behind = true;
         his.fight.fire = Some(OpensFire::Free);
-        assert_eq!(without_effect(&mission), ["the profiles' `keep-behind`"]);
-    }
-
-    #[test]
-    fn what_a_site_says_to_no_effect_is_named() {
-        let mut mission = kept_mission();
-        let of_the_map = |mission: &Mission| {
-            let said = without_effect(mission).into_iter();
-            said.filter(|what| what.contains("sites'")).collect::<Vec<_>>()
-        };
-        assert_eq!(of_the_map(&mission), Vec::<&str>::new(), "nobody lives at the lodge");
-        mission.cast.groups.get_mut(&name("herd")).expect("a herd").life = Some(Routine::Site(name("lodge")));
-        let all = ["the sites' `boss-inside`"];
-        assert_eq!(of_the_map(&mission), all);
-
-        // The herd lives at the lodge or at a meadow, as it is drawn, and only the lodge has something to say.
-        let lodge = mission.map.sites[&name("lodge")].clone();
-        mission.map.sites.insert(name("meadow"), Site { when_wary: None, ..lodge });
-        mission.cast.groups.get_mut(&name("herd")).expect("a herd").life = Some(Routine::Site(name("home")));
-        let mut lives_at = |sites: &[&str]| {
-            let option = |site: &&str| Choice {
-                name: name(site),
-                weight: None,
-                aliases: vec![Alias { name: name("home"), names: name(site) }],
-            };
-            mission.head.variants = vec![Variant { name: name("where"), options: sites.iter().map(option).collect() }];
-            of_the_map(&mission)
-        };
-        assert_eq!(lives_at(&["meadow"]), Vec::<&str>::new());
-        assert_eq!(lives_at(&["meadow", "lodge"]), all);
+        assert_eq!(without_effect(&mission), Vec::<&str>::new(), "every one of these is gone by");
     }
 
     #[test]

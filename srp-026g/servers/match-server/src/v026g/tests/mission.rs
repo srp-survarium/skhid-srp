@@ -2136,7 +2136,7 @@ fn a_man_goes_with_the_players_as_long_as_the_story_orders_it() {
 #[test]
 fn a_man_goes_a_route_before_the_players_and_the_story_hears_that_he_has_come() {
     let who = || Who::Character(name("weaver"));
-    let led = Some(Led { who: Who::Humans, wait_beyond: None, how: Some(How::Cover), listens: true });
+    let led = Some(Led { who: Who::Humans, wait_beyond: None, how: Some(How::Cover), enemies: None, listens: true });
     let leads = Step::Deed(Deed::Order { who: who(), order: Order::Walk { route: name("ring"), led } });
     let arrives = Happening::Arrived { who: name("weaver"), at: name("room") };
     let mut mission = with_rules(mission(Humans { least: 1, most: 1 }, 1), vec![at_the_bridge(vec![leads]), once(arrives, vec![Step::Win])]);

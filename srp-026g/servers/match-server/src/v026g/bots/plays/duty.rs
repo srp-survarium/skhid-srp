@@ -26,6 +26,16 @@ pub(crate) enum Duty {
     Hunt(Hunt),
 }
 
+/// What a man who goes with the players does once their enemies are alarmed.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum InAFight {
+    /// He fights at their side.
+    #[default]
+    Joins,
+    /// He never fires: he gets down when the fire comes near him, and goes on when the way is clear.
+    KeepsOut,
+}
+
 /// What a player has told a man who goes with them.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) enum Told {
@@ -60,6 +70,13 @@ impl Duty {
         match self {
             Self::Follow(follow) => Some(*follow),
             Self::Post(_) | Self::Round(_) | Self::Lead(_) | Self::Carry(_) | Self::LieInWait(_) | Self::Hunt(_) => None,
+        }
+    }
+
+    pub(in super::super) fn in_a_fight(&self) -> InAFight {
+        match self {
+            Self::Lead(lead) => lead.in_a_fight,
+            Self::Post(_) | Self::Round(_) | Self::Follow(_) | Self::Carry(_) | Self::LieInWait(_) | Self::Hunt(_) => InAFight::Joins,
         }
     }
 

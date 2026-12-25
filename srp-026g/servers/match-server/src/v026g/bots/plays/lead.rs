@@ -17,7 +17,7 @@ use std::collections::VecDeque;
 
 use mission::words::Bark;
 
-use super::duty::{Duty, Told};
+use super::duty::{Duty, InAFight, Told};
 use super::follow::{at_their_pace, cover_within, distance, waits, who_stand};
 use super::along_the_way::Way;
 use super::left_behind::LeftBehind;
@@ -32,6 +32,7 @@ use crate::v026g::bots::geom::flat_to_segment_hypot;
 pub(crate) struct Lead {
     pub(crate) way: Vec<Leg>,
     pub(crate) how: How,
+    pub(crate) in_a_fight: InAFight,
     pub(crate) keeps: Keeps,
     pub(crate) told: Told,
 }
@@ -571,7 +572,8 @@ mod tests {
     }
 
     fn leads(how: How) -> Lead {
-        Lead { way: COVERS.map(|at| Leg::Stop(stop(at))).into(), how, keeps: Keeps::default(), told: Told::ToCome }
+        let way = COVERS.map(|at| Leg::Stop(stop(at))).into();
+        Lead { way, how, in_a_fight: InAFight::Joins, keeps: Keeps::default(), told: Told::ToCome }
     }
 
     fn at_x(x: f32) -> Vec3 {

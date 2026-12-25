@@ -525,6 +525,7 @@ impl Bots {
             if bot.playing.duty != duty {
                 bot.features.alert.posing = Posing::No;
             }
+            bot.features.alert.takes_up(duty.as_ref());
             bot.playing.duty = duty;
         }
     }

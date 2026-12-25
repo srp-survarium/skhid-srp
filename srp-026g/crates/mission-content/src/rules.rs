@@ -39,6 +39,7 @@ pub use calm::CalmSlip;
 pub use carries::CarrySlip;
 pub use reveals::RevealSlip;
 pub use cast::CastSlip;
+pub use ambushes::AmbushSlip;
 pub use clocks::ClockSlip;
 pub use doors::DoorSlip;
 pub use encounters::EncounterSlip;

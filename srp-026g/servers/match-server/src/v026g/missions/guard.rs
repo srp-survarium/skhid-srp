@@ -1,6 +1,7 @@
 //! What changes for the men of a group once it stays on guard for the rest of the run, after a fight, a found body or a missed
 //! man: a site has other posts ([`WhenWary`]), and a patrol walks another route ([`Route::when_wary`]).
 
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 
 use mission::cast::{Patrol, Routine};
@@ -30,11 +31,12 @@ impl Footing {
 }
 
 /// The place of a man on guard.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub enum OnGuard<'a> {
-    At(&'a Post),
+    /// The post as it is held on guard ([`held_on_guard`]).
+    At(Cow<'a, Post>),
     /// He is with the man who holds this post, `first` in the mission's list ([`mission::cast::Cast::men`]).
-    Beside { post: &'a Post, first: usize },
+    Beside { post: Cow<'a, Post>, first: usize },
 }
 
 /// The groups that stay on guard. Which place each of their men has says the table of their site.
@@ -61,9 +63,11 @@ impl Guards {
         }
         let mut moved = share_posts(mission, posts, group, &men).unwrap_or_default();
         if self.men_of.insert(group.clone(), men.clone()).is_none() {
-            let mut walk = who_walk_another_way(mission, posts, &men);
-            walk.retain(|man| !moved.contains(man));
-            moved.extend(walk);
+            let has_gone_in = |man: &usize| matches!(self.place(mission, posts, *man), Some((Cow::Owned(_), _)));
+            let mut others = who_walk_another_way(mission, posts, &men);
+            others.extend(men.iter().copied().filter(has_gone_in));
+            others.retain(|man| !moved.contains(man));
+            moved.extend(others);
         }
         moved.sort_by_key(|&man| matches!(post_of(mission, posts, man), Some((_, Stand::Beside(_)))));
         Some(moved)
@@ -90,7 +94,7 @@ impl Guards {
     /// None: as for [`Self::of`].
     pub fn mates(&self, mission: &Mission, posts: &Posts, man: usize) -> Option<Vec<usize>> {
         let his = self.place(mission, posts, man)?;
-        let is_mate = |other: (&Post, Stand)| match (&his, &other) {
+        let is_mate = |other: (Cow<Post>, Stand)| match (&his, &other) {
             ((one, _), (other, _)) if one.name == other.name => true,
             ((one, Stand::At(_)), (other, Stand::At(_))) => are_near(&mission.map, one, other),
             _ => false,
@@ -101,13 +105,31 @@ impl Guards {
     }
 
     /// His place on guard. None also for whoever has a post inside: no place outside has been given to him yet.
-    fn place<'a>(&self, mission: &'a Mission, posts: &Posts, man: usize) -> Option<(&'a Post, Stand)> {
+    fn place<'a>(&self, mission: &'a Mission, posts: &Posts, man: usize) -> Option<(Cow<'a, Post>, Stand)> {
         let group = mission.cast.men()[man].group;
         let (_, site) = home(mission, group)?;
         if !self.men_of.contains_key(group) || site.when_wary.is_none() {
             return None;
         }
-        post_of(mission, posts, man).filter(|(post, _)| post.place != PostPlace::Inside)
+        let (post, stand) = post_of(mission, posts, man).filter(|(post, _)| post.place != PostPlace::Inside)?;
+        Some((held_on_guard(&mission.map, site, post), stand))
+    }
+}
+
+/// The post as it is held on guard. Where the site says `boss-inside`, the holder of the boss's post stands in the house
+/// then: at the entry of the site nearest to that post, and watches the way to where he stood.
+fn held_on_guard<'a>(map: &Map, site: &Site, post: &'a Post) -> Cow<'a, Post> {
+    let goes_in = site.when_wary.as_ref().is_some_and(|wary| wary.boss_inside) && post.name.as_str() == WhenWary::BOSS;
+    let PostPlace::Point(stood) = &post.place else {
+        return Cow::Borrowed(post);
+    };
+    let apart = |entry: &Name| map.points[entry].position.distance(map.points[stood].position);
+    match site.entries.iter().min_by(|one, other| apart(one).total_cmp(&apart(other))) {
+        Some(house) if goes_in => {
+            let (place, look) = (PostPlace::Point(house.clone()), vec![stood.clone()]);
+            Cow::Owned(Post { place, look, face: None, ..post.clone() })
+        }
+        _ => Cow::Borrowed(post),
     }
 }
 
@@ -351,6 +373,27 @@ mod tests {
         assert_eq!(guards.take_places(&mission, &mut posts, &herd, vec![first, first + 1]), Some(vec![first + 1]));
         assert!(matches!(guards.of(&mission, &posts, first + 1), Some(OnGuard::Beside { .. })));
         assert_eq!(guards.take_places(&mission, &mut posts, &herd, vec![first + 1]), Some(vec![first + 1]));
+        assert!(matches!(guards.of(&mission, &posts, first + 1), Some(OnGuard::At(post)) if post.name == name("door")));
+    }
+
+    /// The lodge's boss stands on the log, which is 1.4 m from the entry at the bridge. After an alarm he goes in there and
+    /// watches the log; who keeps the door stays at it.
+    #[test]
+    fn after_an_alarm_the_boss_stands_in_the_house() {
+        let mut mission = with_a_herd(2);
+        let lodge = mission.map.sites.get_mut(&name("lodge")).expect("a lodge");
+        let (place, priority) = (PostPlace::Point(name("log")), 50);
+        let boss = Post { name: name(WhenWary::BOSS), priority, place, look: Vec::new(), face: None, ..lodge.posts[0].clone() };
+        lodge.posts.push(boss);
+        lodge.entries = vec![name("room"), name("bridge")];
+        let wary = lodge.when_wary.as_mut().expect("what changes on guard");
+        (wary.keep, wary.man, wary.pairs, wary.boss_inside) = (vec![name("door")], Vec::new(), false, true);
+        let first = mission.cast.men().iter().position(|man| man.group.as_str() == "herd").expect("a herdsman");
+        let (mut guards, mut posts) = (Guards::default(), posts_at_start(&mission));
+        let moved = guards.take_places(&mission, &mut posts, &name("herd"), vec![first, first + 1]).expect("places");
+        assert!(moved.contains(&first), "the boss goes: {moved:?}");
+        let Some(OnGuard::At(post)) = guards.of(&mission, &posts, first) else { panic!("the boss has a place") };
+        assert_eq!((&post.place, &post.look[..]), (&PostPlace::Point(name("bridge")), &[name("log")][..]));
         assert!(matches!(guards.of(&mission, &posts, first + 1), Some(OnGuard::At(post)) if post.name == name("door")));
     }
 
