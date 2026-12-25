@@ -7231,12 +7231,27 @@ PROVEN in the code, run under Unicorn (`check_mission_squad_026g.py`). Not run i
   for a player who has it (0x2D9BA9). So one who is down keeps his mark, which spares him every other hit, and his tick
   is passed over (`freeze.player_tick`) with his input (`carry.input`), as Freeze Tag holds a frozen player. To die he
   only gets his tick again.
-- **The time of the next life** is the respawn rule's (+138h), given at the kill (`on_event` 0x316AA0) and not at the
-  death. It is taken away as he falls and given anew as he dies, by the same handler. Only the respawn rule hears it
-  again: the kill list and the statistics have had the kill at the hit, whether he is helped up or not.
+- **A death is counted when he dies.** The game books a kill at the hit, in two places: every rule of the match hears of it
+  (`rules_on_event` 0x2D1EA0, called at 0x2D9EF7: the respawn rule 0x316AA0 gives the time of the next life, +138h, and
+  `kd_stats_rule` 0x3237E0 counts the kill and the death that a match's results show), and the statistics are told
+  (`on_player_killed` 0x26DA00, from 0x2DA46C), with patch 165's tables beside them. For a death that the rule puts off both are
+  left out at the hit. What the statistics would have been told (who, in which kit, with what, how and from how far) goes into the
+  rule's state (`mission_rule::Blow`), so a rollback and a game that comes in have it. As he dies of it both are told
+  it, by the same functions; if he is helped up or leaves, or the match ends while he lies, nobody is told, and nobody has died or
+  killed.
+  - The place that killed him may be empty by then. The statistics count by the place's record, which stays. `kd_stats_rule` asks for
+    the killer's player, so of one who has gone it is told as of nobody: the death counts, the kill does not.
+  - The kill feed's line is the hit's, and so stands at the fall; there is none at the death. The feed shows one line a
+    life (patch 281); one who was helped up counts there as having a new one, so each of his falls has its line.
+- **The use key is his first.** While a player looks at a fallen mate whom he could help, the key is for that and for nothing
+  else: the prompt is the help's, and a gun, a grenade, a battery, a crate, a door or a point of the story near him has to
+  wait. Once the mate stands or is dead, or the player looks past him, they have their turn. Who goes before whom is one
+  list (`use_key.rs`): the mate, the story's prompt, the artefact of a round, a live grenade, a teammate's artefact, what the
+  game's own scan takes, a gun, the range's desk. The mate's part of it runs in every game, before the use scan (patch 23) and an
+  artefact's take; the match server asks the same of the crate (`looks_past`, `in_reach`) before it offers a point of the story.
 - **The help.** The use key is a bit of the input (+330h, bit 21) of a player who is free to act. He looks at the one
   who lies if his view (+47Ch along +46Ch, as the use scan goes) passes within 0.5 m of the line from the other's feet to 1 m above
-  them, and nothing of the map is between the two. How near he has to be, and for how long, is the crate's. A hit that took
+  them, and nothing of the map is between the two. How near he has to look and to be, and for how long, is the crate's. A hit that took
   health breaks it (`player.hit_applied`) if it was a blow: a bullet, a melee hit, a trap or a blast.
 - **The medkit** is one of the four that heal, out of the first pocket that has one. It goes as its own key takes it
   (`medkit::action` 0x33D74A..0x33D776: the stack's count, and the inventory told), without the healing.

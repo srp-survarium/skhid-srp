@@ -76,7 +76,6 @@ use crate::vostok::pickup::{self as native, Failure, GunBox, GunPose, Installed,
                             RegistryId, Role, Select, Site};
 use crate::vostok::world::{GameWorld, ItemId, MatchId, NetworkClient, Player, PlayerId, WorldKey};
 use crate::vostok::{clock, ActionMask, Context, Flow, GameCell, GameWorldUi, InputHandler, Lock, NoExit, Thread, WorldLoad};
-use crate::use_scan::rule::{use_owner, UseOwner};
 use crate::vostok::{WeaponPickupOnCanUseExit, WeaponPickupOnLoadQuietExit, WeaponPickupOnLoadRecordExit,
                     WeaponPickupOnSaveQuietExit, WeaponPickupOnSwitchExit, WeaponPickupOnUseHintExit};
 
@@ -2531,7 +2530,7 @@ fn aimed_at(ctx: &Context<'_>, viewer: &Player<'_>) -> Option<(Option<Aimed>, Pr
     // What Use takes in the game now (a battery by a body's gun, a
     // container, a crate, a trap: patch 23's scan) is the game's: no gun
     // prompt, and Use goes to the game.
-    if use_owner(crate::use_scan::detect(viewer)) == UseOwner::Game {
+    if crate::use_key::is_the_games(viewer) {
         return None;
     }
     let (world, sender) = located(viewer)?;
@@ -2761,7 +2760,7 @@ fn offer(thread: &Thread, viewer: &Player<'_>, world: WorldKey, place: Place, ta
 /// clear up to it, and nothing the game's own Use takes there first (patch 23's scan): the
 /// shooting range desk's prompt (`range_desk::aims`), by a gun's own rule.
 pub fn aims_at(viewer: &Player<'_>, pose: &GunPose) -> bool {
-    if use_owner(crate::use_scan::detect(viewer)) == UseOwner::Game {
+    if crate::use_key::is_the_games(viewer) {
         return false;
     }
     let Some(physics) = viewer.physics_world() else { return false };

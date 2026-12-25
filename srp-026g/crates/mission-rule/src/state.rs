@@ -5,7 +5,7 @@ use match_place::{PLACES, Place};
 use crate::command::{Command, Comes, Life, SOUNDS, Sign, TRAPS, TrapRow, Verdict};
 use crate::health::Health;
 use crate::sides::Side;
-use crate::squad::{Squad, Stance};
+use crate::squad::Squad;
 use crate::tables::{Character, Point, Tables};
 use crate::value::{Bits, Code, DATA_BITS, Payload, Value};
 
@@ -292,8 +292,7 @@ impl State {
             body.stage = Stage::Begun;
             body.held = false;
         }
-        // Whatever a player was is over with the body he had.
-        self.squad.stances[usize::from(place.get())] = Stance::Stands;
+        self.squad.forget(place);
     }
 
     /// `place`, which was in the match, left it: the life it had is over. One commanded meanwhile waits on. `health`: what he had

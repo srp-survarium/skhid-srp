@@ -11117,11 +11117,13 @@ late and lost messages, in the original and the build). See
 A player of a mission who is hit dead falls instead of dying, if a mate stands and somebody of the squad has a
 medkit. A mate who looks at him with the use key held for 5 s helps him up, which takes one medkit; whom nobody helps
 in 30 s dies, and so does one who presses the key that kills one's own player. The rule is the crate `mission-rule`'s
-(`State::step_squad`), its state is patch 600's part of the world.
+(`State::step_squad`), its state is patch 600's part of the world. A death is counted, by the rules and in the
+statistics, when he dies and not at the hit; whoever is helped up has not died. While he can be helped, the use key of the mate
+who looks at him is for that alone (`rust/patches/src/use_key.rs`, where the order of all that asks for the key stands).
 
 `rust/patches/src/mission_squad.toml` binds the respawn rule's tick (the squad's step, after the match server's
-commands), a player's input and tick (one who lies has neither) and the place where a hit took health (a blow breaks
-the help that its victim gives). The body stands as it was: there are no clips of a lying man yet.
+commands), a player's input and tick (one who lies has neither), the place where a hit took health (a blow breaks
+the help that its victim gives) and the two places where the game books a kill. The body stands as it was: there are no clips of a lying man yet.
 
 No other match is touched, and `simulation_changes.tsv` has no row. Checked: `tools/check mission-rule`
 (`check_mission_squad_026g.py`, Unicorn). Not run in a game. See

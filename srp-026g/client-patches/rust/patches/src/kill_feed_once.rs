@@ -14,6 +14,7 @@
 
 #![forbid(unsafe_code)]
 
+use crate::mission_squad;
 use crate::vostok::types::Place;
 use crate::vostok::world_event::{self, Death, Life};
 use crate::vostok::{Context, Flow, GameCell, KillFeedOnceOnLineExit, NoExit};
@@ -72,7 +73,7 @@ fn step(ctx: &Context<'_>, event: Event) -> Feed {
 /// generate_killed_event filling its event (`kill_feed.weapon_icon`): the
 /// victim's life with it.
 pub fn on_kill_event(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    world_event::note_life(ctx);
+    world_event::note_life(ctx, |place| mission_squad::fall_of(ctx.thread(), place));
     Flow::Continue
 }
 

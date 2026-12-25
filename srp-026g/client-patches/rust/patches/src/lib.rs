@@ -234,6 +234,7 @@ pub mod player_kit;
 pub mod start_at_once;
 pub mod profile_kit;
 pub mod use_prompt;
+pub mod use_key;
 pub mod use_scan;
 pub mod unplayed_match;
 pub mod texture_streaming;

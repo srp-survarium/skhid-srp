@@ -256,6 +256,6 @@ fn the_sight_tells_which_player_lies_and_which_is_dead() {
     a_match.look(0, |look| {
         let sight = look.scene(&|_, _| true).sight;
         assert!(sight.players.is_empty());
-        assert_eq!((sight.down, sight.dead), ([0].into(), [1].into()));
+        assert_eq!((sight.down, sight.dead), ([(0, at(6.0))].into(), [1].into()));
     });
 }

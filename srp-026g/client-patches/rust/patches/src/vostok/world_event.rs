@@ -41,7 +41,8 @@ pub fn walked(ctx: &Context<'_>) -> Option<Kind> {
 }
 
 /// A life of a place: its spawn time, ms (the player's +328h). Two lives of
-/// a place never share it.
+/// a place never share it. One who was helped up (patch 609) counts as having
+/// a new one, a millisecond on for each time: no spawn follows another so soon.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Life(u32);
 
@@ -61,15 +62,16 @@ pub struct Death {
 
 /// Writes the victim's life into the kill event generate_killed_event is
 /// filling (`kill_feed.weapon_icon`), for the kill feed's line to name its
-/// death.
-pub fn note_life(ctx: &Context<'_>) {
+/// death. `helped_up`: how often he was in it.
+pub fn note_life(ctx: &Context<'_>, helped_up: impl FnOnce(u8) -> u8) {
     use raw::site::kill_feed_weapon_icon as site;
     // SAFETY: the site's EAX, the event new_world_event just made (its +8
     // zeroed, nothing of the game's reads it), and ESI, its victim, both
     // alive while generate_killed_event runs, on its thread.
     let (Some(event), Some(victim)) = (unsafe { site::event(ctx) }, unsafe { site::victim(ctx) }) else { return };
-    // SAFETY: as above: the victim's spawn time.
-    let life = unsafe { read(victim.spawned()) };
+    // SAFETY: as above: the victim's spawn time and place.
+    let (spawned, place) = unsafe { (read(victim.spawned()), read(victim.place())) };
+    let life = spawned.wrapping_add(u32::from(helped_up(place)));
     // SAFETY: as above: the event's own +8, ours.
     unsafe { event.life().write_volatile(life) };
 }

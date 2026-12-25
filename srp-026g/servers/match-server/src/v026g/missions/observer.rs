@@ -213,7 +213,7 @@ impl Look<'_> {
             sight: Sight {
                 at: self.at,
                 players: self.living.clone(),
-                down: self.lying.keys().copied().collect(),
+                down: self.lying.clone(),
                 dead: self.dead.clone(),
                 characters: characters.collect(),
                 friends: self.friends.clone(),
