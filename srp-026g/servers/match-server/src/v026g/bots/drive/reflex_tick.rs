@@ -72,6 +72,8 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
         bot.legs_seen = over.legs.map(|legs| legs.why);
     }
     let over = by_gun(gun, bot.control.filter(over));
+    // A mission's man who never leaves his post: the post's rule holds his legs against the reflex too.
+    let over = if bot.features.alert.keeps_to_post() { over.on_his_post() } else { over };
     if let Some(lapse) = bot.reflex.take_lapse() {
         bot.measured.sight_counts.add(lapse);
     }

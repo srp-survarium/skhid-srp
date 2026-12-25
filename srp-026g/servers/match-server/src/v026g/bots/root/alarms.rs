@@ -254,7 +254,7 @@ impl Bots {
         };
         let slot = self.sides.slot_of(bot.scope());
         if let Some(watch) = self.sides.state_mut(slot).features.alert.as_mut() {
-            watch.misses(mate, Awaited { by: place, at, send }, Time::of_clock(now));
+            watch.misses(mate, Awaited { mate, by: place, at, send }, Time::of_clock(now));
         }
     }
 

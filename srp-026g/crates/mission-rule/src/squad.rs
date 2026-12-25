@@ -82,7 +82,8 @@ pub enum Stance {
     /// Fallen since then.
     Down { since: u32, help: Option<Help> },
     /// Helped, and saved: pulled up since then by the mate at `by`, or getting up alone by a clip that began then.
-    /// He counts as standing.
+    /// He counts as standing, and a hit reaches him as any man who stands: one that is deadly fells him anew, or kills
+    /// him, by the same rule.
     Rising { since: u32, by: Option<Place> },
     /// The rule has let the game kill him.
     Dying,
@@ -179,7 +180,7 @@ pub struct Help {
 pub enum Act {
     /// He falls: his death is not to happen.
     Fall,
-    /// The help is done: he begins to get up.
+    /// The help is done: he begins to get up. The game makes him whole and takes its deferred death back.
     Rise,
     /// He is up.
     Stand,
@@ -218,7 +219,7 @@ pub(crate) struct Squad {
     pub(crate) stances: [Stance; PLACES as usize],
     /// What each would die of: from the hit until he dies of it or begins to get up.
     pub(crate) blows: [Option<Blow>; PLACES as usize],
-    /// How often each was helped up in the life he has.
+    /// How often a help has saved each in the life he has.
     pub(crate) got_up: [u8; PLACES as usize],
     /// Whom a hit has taken health from since the last step.
     pub(crate) hit: Places,
@@ -280,7 +281,7 @@ impl State {
         self.squad.blows[usize::from(place.get())] = Some(blow);
     }
 
-    /// How often the one who lives at `place` was helped up in this life: which of his falls the next one is.
+    /// How often a help has saved the one who lives at `place` in this life: which of his falls the next one is.
     pub fn got_up(&self, place: Place) -> u8 {
         self.squad.got_up[usize::from(place.get())]
     }
@@ -345,8 +346,12 @@ impl State {
                 // Nobody is to die of a blow that he stands after.
                 None if stance == Stance::Stands => self.squad.blows[at] = None,
                 None | Some(Act::Fall) => {}
-                Some(Act::Rise) => self.squad.blows[at] = None,
-                Some(Act::Stand) => self.squad.got_up[at] = self.squad.got_up[at].wrapping_add(1),
+                // The help has saved him: a fall from here on, even before he stands, is another one.
+                Some(Act::Rise) => {
+                    self.squad.blows[at] = None;
+                    self.squad.got_up[at] = self.squad.got_up[at].wrapping_add(1);
+                }
+                Some(Act::Stand) => {}
                 Some(Act::Die) => actions.blows[at] = self.squad.blows[at].take(),
             }
         }
@@ -370,11 +375,15 @@ impl Picture {
     fn next(&self, place: Place, alive: Alive, spent: &mut Places) -> (Stance, Option<Act>) {
         let gave_up = self.before.gave_up.contains(place) && !self.harmless;
         match self.before.stances[usize::from(place.get())] {
-            Stance::Stands if !alive.hit_dead => (Stance::Stands, None),
-            Stance::Stands if !gave_up && self.may_fall(place) => {
-                (Stance::Down { since: self.now, help: None }, Some(Act::Fall))
+            // Hit dead on his feet, or on his way up to them.
+            Stance::Stands | Stance::Rising { .. } if alive.hit_dead => {
+                if !gave_up && self.may_fall(place) {
+                    (Stance::Down { since: self.now, help: None }, Some(Act::Fall))
+                } else {
+                    (Stance::Dying, Some(Act::Die))
+                }
             }
-            Stance::Stands => (Stance::Dying, Some(Act::Die)),
+            Stance::Stands => (Stance::Stands, None),
             Stance::Down { .. } if gave_up => (Stance::Dying, Some(Act::Die)),
             Stance::Down { since, help } => self.lying(place, since, help, spent),
             Stance::Rising { since, by } if self.now.saturating_sub(since) >= rise(by).ms() => {
@@ -431,14 +440,12 @@ impl Picture {
         another && self.players.iter().flatten().any(|alive| alive.medkit)
     }
 
-    /// The player at `place` if he stands: alive, on his feet and not hit dead, or getting up. One who gets up keeps the
-    /// game's mark until he stands, so it says nothing of him.
+    /// The player at `place` if he stands: alive, not hit dead, and on his feet or getting up.
     fn stands(&self, place: Place) -> Option<Alive> {
         let at = usize::from(place.get());
         let player = self.players[at];
         match self.before.stances[at] {
-            Stance::Stands => player.filter(|alive| !alive.hit_dead),
-            Stance::Rising { .. } => player,
+            Stance::Stands | Stance::Rising { .. } => player.filter(|alive| !alive.hit_dead),
             Stance::Down { .. } | Stance::Dying => None,
         }
     }

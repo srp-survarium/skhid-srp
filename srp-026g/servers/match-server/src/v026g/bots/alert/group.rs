@@ -52,6 +52,8 @@ pub(crate) enum GroupEvent {
     Radio,
     /// A man of it did not come where a mate waited for him.
     Missed(Place),
+    /// One whom it missed is there again.
+    Back(Place),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -175,6 +177,7 @@ impl Group {
             // His group goes on reckoning with him until a mate says that he is gone.
             GroupEvent::Fell { man: _, to: Shot::Quiet } => {}
             GroupEvent::Radio => self.at_least(Guard::WARY_FOR_GOOD),
+            GroupEvent::Back(man) => self.learns(man, Known::Present),
             GroupEvent::Missed(man) => {
                 self.learns(man, Known::Missed);
                 self.at_least(Guard::WARY_FOR_GOOD);

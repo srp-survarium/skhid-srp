@@ -434,6 +434,14 @@ pub(super) mod last_look {
     }
 }
 
+impl Override {
+    /// For a man who never leaves his post: the reflex's turn, aim and fire stay his own, and nothing of it walks him, steps
+    /// him aside, has him jump or says how he stands there.
+    pub(super) fn on_his_post(self) -> Self {
+        Self { legs: None, strafe: 0, keys: self.keys & !super::key::JUMP, ..self }
+    }
+}
+
 /// What the reflex wants of the motor this tick.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(super) struct Override {

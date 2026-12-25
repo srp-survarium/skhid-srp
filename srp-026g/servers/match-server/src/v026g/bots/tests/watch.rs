@@ -214,6 +214,22 @@ impl Match {
         }
     }
 
+    /// The guard has set out to look into a noise, and from now on is kept where no shout of his mate reaches him or comes from.
+    fn with_kept_guard() -> Self {
+        let mut game = Setup::with_nobody_about().begins();
+        game.until(2_000);
+        game.senses(GUARD, SignKind::Heard(Noise::QuietShot), [8.0, 32.0]);
+        game.until(6_000);
+        game
+    }
+
+    fn keeps_the_guard_off(&mut self) {
+        /// Far from every man of the group and from the place that he went to.
+        const OFF: [f32; 2] = [-30.0, 70.0];
+        self.game.bodies[GUARD].feet = at(OFF);
+        self.step(MATE);
+    }
+
     /// The player kills this man, who stands at `at` then: with a shot that everybody hears, or with none.
     fn kills(&mut self, man: Place, stands: [f32; 2], to: Shot) {
         self.game.bodies[man].feet = at(stands);
@@ -725,6 +741,109 @@ fn a_man_sent_to_look_goes_there_and_comes_back() {
     assert!(back > there + 8_000 && level == Alert::Wary, "back after {} ms, {level:?}", back - there);
     let done: Vec<_> = game.bots.take_done().into_iter().filter(|did| did.by == MATE).map(|did| (did.what, did.caused_by)).collect();
     assert_eq!(done, [Bark::LostSight, Bark::CalmAgain].map(|what| (what, Some(PLAYER))));
+}
+
+/// The guard goes to look into a noise more than a shout from his mate, finds nothing and calls that out there, where the mate does not
+/// hear it. Back at his post he is not missed: the mate searches for nobody.
+#[test]
+fn a_man_who_found_nothing_beyond_a_shout_is_not_missed_once_he_is_back() {
+    // Nearer to the guard than to his mate, so he is the one who goes.
+    const NOISE: [f32; 2] = [8.0, 32.0];
+    let mut game = Setup::with_nobody_about().begins();
+    game.until(2_000);
+    game.senses(GUARD, SignKind::Heard(Noise::QuietShot), NOISE);
+    let heard = game.clock;
+    let mut farthest_m = 0.0_f32;
+    while game.clock < heard + 90_000 {
+        game.step(MATE);
+        farthest_m = farthest_m.max(game.game.bodies[GUARD].feet.distance_xz(at(STANDS[MATE])));
+        let (known, level, after) = (game.known(GUARD), game.level(MATE), game.clock - heard);
+        assert!(known == Some(Known::Present) && level < Alert::Searching, "{known:?}, {level:?} after {after} ms");
+    }
+    assert!(farthest_m > 27.0, "he was never out of a shout: {farthest_m} m");
+    assert!(game.game.bodies[GUARD].feet.distance_xz(at(STANDS[GUARD])) < 2.0, "he is not back");
+}
+
+/// The guard never leaves his post. The player, 20 m away and in his sight, fires: the guard is down where he stands.
+#[test]
+fn a_guard_who_never_leaves_his_post_gets_down_on_it_when_he_is_shot_at() {
+    let mut game = Match::with_player_at(IN_SIGHT);
+    game.bots.set_kind(GUARD, Kind { leaves_post: Some(Metres::of(0.0)), ..Kind::ANY_MAN });
+    game.until(500);
+    game.player_fires(240.0);
+    let stops = game.clock + 2_000;
+    let mut held = 0;
+    while game.clock < stops {
+        held |= game.step(GUARD);
+    }
+    assert!(held & key::CROUCH != 0, "he stays on his feet");
+    assert!(game.game.bodies[GUARD].feet.distance_xz(at(STANDS[GUARD])) < 1.0, "he has left his post");
+}
+
+/// The same man in a fight of half a minute, unhurt or badly hurt: his reflexes turn him and fire, and walk him nowhere.
+#[test]
+fn a_man_who_never_leaves_his_post_is_not_walked_off_it_by_his_reflexes() {
+    for is_hurt in [false, true] {
+        let mut game = Match::with_player_at(IN_SIGHT);
+        game.bots.set_kind(GUARD, Kind { leaves_post: Some(Metres::of(0.0)), ..Kind::ANY_MAN });
+        game.badly_hurt = is_hurt.then_some(GUARD);
+        game.until(500);
+        game.player_fires(240.0);
+        let stops = game.clock + 30_000;
+        let (mut held, mut farthest_m) = (0, 0.0_f32);
+        while game.clock < stops {
+            held |= game.step(GUARD);
+            farthest_m = farthest_m.max(game.game.bodies[GUARD].feet.distance_xz(at(STANDS[GUARD])));
+        }
+        assert!(held & key::FIRE != 0, "hurt {is_hurt}: there was no fight");
+        assert!(farthest_m < 0.5, "hurt {is_hurt}: he went {farthest_m} m from his post");
+    }
+}
+
+/// The guard goes to look into a noise and is kept far off longer than his mate waits for him, who searches then. He is back at his
+/// post as soon as that search begins, or once his mate is on the way: either way the search ends, and nobody else goes on looking.
+#[test]
+fn a_mate_who_is_back_late_ends_the_search_for_him() {
+    for is_on_the_way in [false, true] {
+        let mut game = Match::with_kept_guard();
+        let gone = game.clock;
+        let is_due = |game: &Match| {
+            let way_m = game.game.bodies[MATE].feet.distance_xz(at(STANDS[MATE]));
+            // The group knows that it misses him once the man who waited has told it.
+            let is_missed = game.known(GUARD) == Some(Known::Missed);
+            is_missed && game.level(MATE) == Alert::Searching && (!is_on_the_way || way_m > 3.0)
+        };
+        while !is_due(&game) {
+            game.keeps_the_guard_off();
+            assert!(game.clock < gone + 120_000, "on the way {is_on_the_way}: nobody searches");
+        }
+        game.game.bodies[GUARD].feet = at(STANDS[GUARD]);
+        let back = game.clock;
+        while game.clock < back + 40_000 {
+            game.step(MATE);
+            let (level, after) = (game.level(MATE), game.clock - back);
+            assert!(after < 5_000 || level < Alert::Searching, "on the way {is_on_the_way}: {level:?} after {after} ms");
+        }
+        assert_eq!(game.known(GUARD), Some(Known::Present), "on the way {is_on_the_way}");
+        assert!(game.level(FAR) < Alert::Looking, "on the way {is_on_the_way}: {:?}", game.level(FAR));
+        assert!(game.game.bodies[MATE].feet.distance_xz(at(STANDS[MATE])) < 2.0, "on the way {is_on_the_way}: he is not back");
+    }
+}
+
+/// The guard who never comes back is missed, searched for for the whole of a search, and stays missed.
+#[test]
+fn a_mate_who_stays_away_is_still_missed() {
+    let mut game = Match::with_kept_guard();
+    let gone = game.clock;
+    let mut searched_ms = 0;
+    while game.clock < gone + 150_000 {
+        game.keeps_the_guard_off();
+        if game.level(MATE) == Alert::Searching {
+            searched_ms += 25;
+        }
+    }
+    assert!(searched_ms > 10_000, "searched for {searched_ms} ms");
+    assert_eq!(game.known(GUARD), Some(Known::Missed));
 }
 
 /// The guard hears no answer from a group that should be 22 m from his mate, or then 10 m farther on. The mate goes there though he leaves

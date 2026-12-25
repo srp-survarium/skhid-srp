@@ -193,9 +193,11 @@ impl Bots {
         (at_ease && holds().is_some()).then(|| self.gait_of(bot))
     }
 
-    /// Nothing worries a man of a group or his mates; a friend of the players is at ease.
+    /// Nothing worries a man of a group or his mates, whether he has a gun to be seen or not; a friend of the players is at
+    /// ease.
     fn is_at_peace(&self, bot: &Bot) -> bool {
-        let of_a_group = self.sides.of(bot.scope()).features.alert.as_ref().is_some_and(|watch| watch.leaves_calm(&bot.features.alert));
+        let alert = &bot.features.alert;
+        let of_a_group = self.sides.of(bot.scope()).features.alert.as_ref().is_some_and(|watch| watch.leaves_calm(alert) || watch.leaves_aside_in_peace(alert));
         of_a_group || bot.features.alert.is_at_ease()
     }
 

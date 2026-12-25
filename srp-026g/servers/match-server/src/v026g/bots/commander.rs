@@ -316,6 +316,7 @@ pub(super) fn bot_facts<'a>(
         hunters: bot.features.alert.hunters(),
         at_ease: bot.features.alert.is_at_ease(),
         is_unarmed: bot.features.alert.is_unarmed(),
+        keeps_to_post: bot.features.alert.keeps_to_post(),
         gaps: bot.features.alert.gaps(),
         partner: bot.playing.partner,
         paired: bot.playing.paired,

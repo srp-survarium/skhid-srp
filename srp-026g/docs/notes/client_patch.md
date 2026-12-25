@@ -7423,8 +7423,10 @@ the clips look, the hands, the look layer and the cut are unproven.
   health breaks it (`player.hit_applied`) if it was a blow: a bullet, a melee hit, a trap or a blast.
 - **The medkit** is one of the four that heal, out of the first pocket that has one. It goes as its own key takes it
   (`medkit::action` 0x33D74A..0x33D776: the stack's count, and the inventory told), without the healing.
-- **Up again.** The body is made whole as Freeze Tag's thaw does it (its clips and clock never stopped), and nobody can hurt him for a second
-  (the damage model's +32Ch).
+- **Up again.** As the help is done the body is made whole as Freeze Tag's thaw does it (its clips and clock never stopped), and its
+  mark is gone: while he gets up, pulled or alone, still without input, a hit reaches him and his health goes on
+  (`squad.alive_tick`). A deadly hit is one as on his feet: he falls anew, or dies where no mate stands or nobody has a medkit.
+  As he stands nobody can hurt him for a second (the damage model's +32Ch).
 - **The key that kills one's own player** is bit 24 of the input. It is read as the input comes, since a held player's is not
   kept. In a standing player it makes a deadly hit like any other, so the rule is told of the key, and he dies.
 

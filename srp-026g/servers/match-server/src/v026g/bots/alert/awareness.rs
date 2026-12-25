@@ -71,6 +71,8 @@ pub(crate) enum Event {
     Enemy(Where),
     /// A mate's call that reached him.
     Heard { by: Place, call: Call },
+    /// The missed mate whom he is after is there again: what that changes is the man's to say ([`super::Man`]).
+    Back(Place),
     /// The bell of the site, and the place it is rung for.
     Bell(Where),
     /// His group is now at least so watchful.
@@ -169,7 +171,7 @@ impl Awareness {
         let mut step = Step { now, numbers, calls: Vec::new() };
         let man = step.time_passes(self);
         let man = match event {
-            Event::Quiet | Event::Dead(_) | Event::Silent { .. } | Event::MateSent { .. } => man,
+            Event::Quiet | Event::Dead(_) | Event::Silent { .. } | Event::MateSent { .. } | Event::Back(_) => man,
             Event::Sign(sign) => step.senses(man, sign),
             Event::Enemy(at) => step.makes_out(man, at),
             Event::Heard { call, .. } => step.hears(man, call),

@@ -367,6 +367,11 @@ class Both:
         assert ticks or marked, "a body that is held keeps its mark"
         return not ticks and next_life == NEVER
 
+    def rises(self, place=FALLEN):
+        """He is helped and not up yet: unmarked, a living man's tick, and no input of his is taken."""
+        said = lambda game: (game.marked(place), game.lives_on(place), game.takes_input(place, self.time))
+        return self.do(said) == (False, True, False)
+
     def dies(self, place=FALLEN):
         """The game goes on to kill him, and his next life has its time from now on."""
         ticks, marked, next_life = self.do(lambda game: (game.gets_a_tick(place, self.time), game.marked(place), game.next_life(place)))
@@ -395,14 +400,15 @@ def a_help(exe):
     assert both.do(lambda game: game.read(game.at(FALLEN, TIME))) == both.time, "his clock stands still"
     both.helps()
     both.for_ms(HELP)
-    assert both.lies() and both.left() == (2, 3), "too early"
+    assert both.lies() and both.left() == (2, 3) and not both.stays.whole, "too early"
     both.step()
     assert both.left() == (1, 3) and both.do(lambda game: game.emu.mem_read(game.at(FALLEN, 0x800 + 0x184), 1)) == b"\x01"
+    model = both.stays.at(FALLEN, 0x900)
+    assert both.rises() and both.stays.whole == [model], "made whole as the help is done"
     both.helps(False)
     both.for_ms(RISE - STEP)
-    assert both.lies() and not both.stays.whole
+    assert both.rises()
     both.step()
-    model = both.stays.at(FALLEN, 0x900)
     ticks, marked, until = both.do(lambda game: (game.gets_a_tick(FALLEN, both.time), game.marked(FALLEN), game.read(model + UNTIL)))
     assert (ticks, marked, until, both.stays.whole) == (True, False, both.time + SPARED, [model])
     assert both.do(lambda game: game.lives_on(FALLEN))
@@ -419,7 +425,7 @@ def a_help(exe):
     both.helps(False)
     assert not both.do(lambda game: game.takes_input(MATE, both.time)), "he pulls, and no input of his is taken"
     both.for_ms(PULLED - STEP)
-    assert both.lies() and not both.stays.turned
+    assert both.rises() and not both.stays.turned
     both.do(lambda game: [game.word(game.at(place, HELD_ITEM), SCRATCH) for place in (FALLEN, MATE)])
     both.step()
     turns = [(both.stays.at(FALLEN, 0), 2.688, 0.0), (both.stays.at(MATE, 0), -2.374, 0.0)]
@@ -525,6 +531,45 @@ def the_helper(exe):
     assert both.do(lambda game: game.lives_on(FALLEN))
     print("ok: a helper's input is not taken while the use key stays down, nor while he pulls, his body is walked to "
           "where he kneels and on by the pull's way, and without level ground the other gets up alone")
+
+
+def pulled_up(exe, medkits=((FALLEN, MEDIKIT, 2), (MATE, SCIENCE_MEDKIT, 3))):
+    """The mate at his belly has just helped him up, and pulls him by the hand."""
+    both = Both(exe, medkits=medkits)
+    both.do(lambda game: (game.faces(FALLEN, 0.0, 1.0), game.place(MATE, FEET, -1.0, 0.0, 0.0),
+                          game.place(MATE, EYE, -1.0, 1.6, 0.0), game.looks(MATE, 1.0, -1.6, 0.0)))
+    both.killed()
+    both.helps()
+    both.for_ms(HELP + STEP)
+    both.helps(False)
+    assert both.rises()
+    return both
+
+
+def what_a_hit_does(exe):
+    # As he lies he keeps the mark, and the game lets no hit reach a marked player (0x2D9BA9).
+    both = Both(exe)
+    both.killed()
+    assert both.lies() and both.do(lambda game: game.marked(FALLEN))
+
+    # While he is pulled up: a blow leaves him getting up, and breaks nothing.
+    both = pulled_up(exe)
+    both.do(lambda game: game.is_hit(FALLEN, BULLET, both.time))
+    both.step()
+    assert both.rises() and not both.do(lambda game: game.takes_input(MATE, both.time))
+
+    # A deadly one fells him anew: put off again, nothing counted, and the helper is free.
+    both = pulled_up(exe)
+    assert both.killed(), "the game passes his death by"
+    assert both.lies() and both.do(lambda game: game.marked(FALLEN) and not game.lives_on(FALLEN))
+    assert both.do(lambda game: game.takes_input(MATE, both.time)) and both.counted() == NOTHING
+
+    # With no medkit left in the squad he dies of it, and it is counted then.
+    both = pulled_up(exe, medkits=((FALLEN, MEDIKIT, 1),))
+    both.killed()
+    assert both.dies() and both.counted() == A_DEATH, both.counted()
+    print("ok: a hit reaches no one who lies; one who is pulled up it hurts, and a deadly one fells him anew, or kills "
+          "him where no medkit is left")
 
 
 def who_dies(exe):
@@ -677,6 +722,7 @@ def main():
     a_help(exe)
     what_breaks_a_help(exe)
     the_helper(exe)
+    what_a_hit_does(exe)
     who_dies(exe)
     what_is_counted(exe)
     whose_the_key_is(exe)

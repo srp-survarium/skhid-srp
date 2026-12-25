@@ -47,10 +47,22 @@ impl Game {
         }
     }
 
+    /// One step, and what the game does with its word that the rule reads back: it takes the deferred death of one
+    /// who rises back.
+    fn steps(&mut self) -> Actions {
+        let actions = self.rule.step_squad(&tables(), self.now, &self.members);
+        for at in 0..PLACES as usize {
+            if actions.act(place(at)) == Some(Act::Rise) {
+                self.player(at).hit_dead = false;
+            }
+        }
+        actions
+    }
+
     /// What the step does with each of these places, `ms` later.
     fn after<const N: usize>(&mut self, ms: u32, of: [usize; N]) -> [Option<Act>; N] {
         self.now += ms;
-        let actions = self.rule.step_squad(&tables(), self.now, &self.members);
+        let actions = self.steps();
         of.map(|at| actions.act(place(at)))
     }
 
@@ -82,7 +94,7 @@ impl Game {
         let mut rose = false;
         while self.now < until {
             self.now += 50;
-            let actions = self.rule.step_squad(&tables(), self.now, &self.members);
+            let actions = self.steps();
             rose |= actions.act(place(FALLEN)) == Some(Act::Rise);
             spent.extend((0..PLACES as usize).filter(|&at| actions.spends(place(at))));
         }
@@ -138,6 +150,72 @@ fn a_mate_hit_dead_while_the_other_gets_up_falls() {
     assert_eq!(game.helped(MATE, HELP_MS + 100), (true, vec![FALLEN]));
     assert!(matches!(game.stance(FALLEN), Stance::Rising { .. }));
     assert_eq!(game.kill(MATE), Some(Act::Fall));
+}
+
+/// A squad whose mate has just helped the fallen player up, who is on his way to his feet.
+fn rising(players: &[usize]) -> Game {
+    let mut game = Game::of(players);
+    game.kill(FALLEN);
+    assert!(game.helped(MATE, HELP_MS + 100).0);
+    assert!(matches!(game.stance(FALLEN), Stance::Rising { .. }));
+    game
+}
+
+/// The game's deferred death spares one who lies from every other hit: the rule hears of none that would end him.
+#[test]
+fn a_hit_on_one_who_lies_changes_nothing() {
+    let mut game = Game::of(&[FALLEN, MATE]);
+    game.kill(FALLEN);
+    let lies = game.stance(FALLEN);
+    game.rule.hit(place(FALLEN));
+    assert_eq!(game.step(FALLEN), None);
+    assert_eq!(game.stance(FALLEN), lies);
+}
+
+#[test]
+fn a_hit_on_one_who_is_pulled_up_leaves_him_getting_up() {
+    let mut game = rising(&[FALLEN, MATE]);
+    let up = game.stance(FALLEN);
+    game.rule.hit(place(FALLEN));
+    assert_eq!(game.step(FALLEN), None);
+    assert_eq!(game.stance(FALLEN), up);
+}
+
+/// He falls anew while a mate stands and the squad has a medkit: that is another fall of the same life, and nobody has
+/// died. His helper is free.
+#[test]
+fn one_hit_dead_while_he_is_pulled_up_falls_anew() {
+    let mut game = rising(&[FALLEN, MATE]);
+    let blow = Blow { by: Some(place(THIRD)), ..Blow::default() };
+    game.rule.hit_dead(place(FALLEN), blow);
+    assert_eq!(game.kill(FALLEN), Some(Act::Fall));
+    assert!(matches!(game.stance(FALLEN), Stance::Down { help: None, .. }));
+    assert_eq!((game.rule.got_up(place(FALLEN)), game.rule.engaged(place(MATE))), (1, None));
+    assert_eq!(game.after(DOWN_MS, [FALLEN]), [Some(Act::Die)], "his time runs anew");
+}
+
+/// With the medkit that was spent on him the last of the squad's: the death counts, with its blow.
+#[test]
+fn one_hit_dead_while_he_is_pulled_up_dies_when_no_medkit_is_left() {
+    let mut game = Game::of(&[FALLEN, MATE]);
+    game.player(MATE).medkit = false;
+    game.kill(FALLEN);
+    assert!(game.helped(MATE, HELP_MS + 100).0);
+    game.player(FALLEN).medkit = false;
+    let blow = Blow { by: Some(place(THIRD)), ..Blow::default() };
+    game.rule.hit_dead(place(FALLEN), blow);
+    game.player(FALLEN).hit_dead = true;
+    game.now += 50;
+    let actions = game.steps();
+    assert_eq!((actions.act(place(FALLEN)), actions.blow(place(FALLEN))), (Some(Act::Die), Some(blow)));
+}
+
+/// He counts as standing while he is pulled up, until a deadly hit: with both hit dead at once nobody is left.
+#[test]
+fn a_helper_and_the_one_he_pulls_hit_dead_at_once_both_die() {
+    let mut game = rising(&[FALLEN, MATE]);
+    (game.player(FALLEN).hit_dead, game.player(MATE).hit_dead) = (true, true);
+    assert_eq!(game.after(50, [FALLEN, MATE]), [Some(Act::Die); 2]);
 }
 
 /// Another who holds the key takes over at once, also when the time is over.
