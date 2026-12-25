@@ -161,6 +161,7 @@ fn after_the_end_of_the_fight_no_wave_comes_and_a_squad_that_lies_is_saved() {
         from: vec![name("bridge")],
         after: None,
         entry_wait: mission::Seconds(20.0),
+        wait_at_most: mission::Seconds(30.0),
         order: None,
         count: 1,
         per_player: None,

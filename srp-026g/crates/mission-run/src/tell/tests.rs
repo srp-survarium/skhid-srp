@@ -486,7 +486,8 @@ fn the_pin_of_a_thing_is_where_it_lies_or_on_whoever_carries_it() {
     ] {
         let things = [(name("box"), is)].into();
         let moment = Moment { things: &things, ..moment(&play, &Nobody, &offered) };
-        assert_eq!(super::goal_line(None, moment), format!("G 0 - {pin}|Find it."));
+        let goal = super::ShownGoal::of(None, moment);
+        assert_eq!(super::goal_line(goal.as_ref(), moment.run.state().time), format!("G 0 - {pin}|Find it."));
         assert_eq!(super::prompt_line(3, None, moment), "U own 2|A box");
     }
 }
