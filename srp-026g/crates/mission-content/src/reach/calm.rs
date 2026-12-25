@@ -25,12 +25,10 @@ pub(super) fn faults(sources: &Sources, floors: &dyn Floors) -> Vec<FileFault> {
             continue;
         }
         let [starts, stops] = [&from, &to].map(|point| place(sources, point));
-        // A leg that nobody walks at all is told as such.
-        if floors.on_foot(starts, stops).is_none() {
-            continue;
-        }
         let both_wait = [&from, &to].iter().all(|&point| waits.contains(&(route.clone(), point.clone())));
         let slip = match floors.way(starts, stops, Gait::Calm, &[]) {
+            // A leg that nobody walks at all is told as such, and is not asked twice where there is a calm way.
+            None if floors.on_foot(starts, stops).is_none() => continue,
             None => Unreached::NoCalmWay { from, to },
             Some(way) if both_wait && metres_of(&way) < SHORTEST_M => {
                 Unreached::ShortCalmLeg { from, to, metres: metres_of(&way), least: SHORTEST_M }
