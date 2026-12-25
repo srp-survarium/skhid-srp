@@ -875,6 +875,7 @@ fn react(
     bot.reflex.set_held_frag_share(tuning.skill.tactics.map_or(1.0, |t| t.share(crate::v026g::bots::tuning::Tactic::Frags, bot.tactics_skill)));
     bot.reflex.set_spotting(bot.features.alert.kind().spots);
     thrower::order(bot, me, view, now, &tuning.aim.combat);
+    bot.reflex.set_mark(bot.features.alert.mark());
     bot.reflex
         .think_with(me, &sit, &bot.memory, now, &tuning.aim, skill, &mut bot.rng);
     for text in bot.reflex.take_throw_notes() {

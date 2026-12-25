@@ -441,6 +441,12 @@ impl<'t> HuntWorld<'t> {
         HuntWorld { core, thread }
     }
 
+    /// The physics world of the match: the map's bodies and whatever moves among them.
+    pub fn physics(&self) -> Option<super::world::PhysicsWorld<'t>> {
+        // SAFETY: the live core's physics world, alive as long as it.
+        unsafe { super::Handle::from_raw(self.thread, self.core.physics()) }
+    }
+
     /// The world of the match being played (the engine world's game's
     /// match: a live or a replay match alike).
     pub fn of_match(thread: &'t Thread) -> Option<HuntWorld<'t>> {

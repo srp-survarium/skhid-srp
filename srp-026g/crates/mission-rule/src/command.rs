@@ -7,6 +7,7 @@ use match_place::Place;
 use crate::held::View;
 use crate::motions::MotionRow;
 use crate::thing::{Moved, ThingTo};
+use crate::doors::DoorWord;
 use crate::value::{Bits, Code, Payload, SPAWN_DATA, SPAWN_DATA_BITS, Value};
 
 /// A row of the match's table of points: where a life begins or a trap lies, and which way it faces.
@@ -80,6 +81,8 @@ impl TrapRow {
 
 /// The sounds at a place that a mission can have.
 pub const SOUNDS: u8 = 8;
+/// The doors a mission can have.
+pub const DOORS: u8 = 16;
 
 /// A row of the match's table of sounds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -112,6 +115,24 @@ impl SceneryRow {
     pub const fn new(row: u8) -> Option<SceneryRow> {
         if row < SCENERY {
             Some(SceneryRow(row))
+        } else {
+            None
+        }
+    }
+
+    pub const fn get(self) -> u8 {
+        self.0
+    }
+}
+
+/// A row of the match's table of doors.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct DoorRow(u8);
+
+impl DoorRow {
+    pub const fn new(row: u8) -> Option<DoorRow> {
+        if row < DOORS {
+            Some(DoorRow(row))
         } else {
             None
         }
@@ -222,6 +243,8 @@ pub enum Command {
     EndSound(SoundRow),
     /// The row of scenery is in the other state than it began in, or back in that one.
     Turn { row: SceneryRow, turned: bool },
+    /// What is to be of a door.
+    Door(DoorRow, DoorWord),
     /// The players are held and nobody is hurt from now on, and they see this.
     Hold(View),
     /// The players are free again and see their own pictures.
@@ -238,6 +261,12 @@ pub enum Command {
 }
 
 const PLACE_BITS: u32 = 5;
+/// Of a command about a door, below what it says of it.
+const DOOR_ROW_BITS: u32 = 4;
+const DOOR_WORD_BITS: u32 = 3;
+/// The bits of a command about a door.
+pub(crate) const DOOR_BITS: u32 = DOOR_ROW_BITS + DOOR_WORD_BITS;
+const _: () = assert!(DOORS as u32 <= 1 << DOOR_ROW_BITS);
 /// Of a command about the thing, below what it names.
 const TURN_BITS: u32 = 1;
 const NTH_BITS: u32 = u8::BITS;
@@ -269,6 +298,7 @@ impl Command {
             | Command::BeginSound(_)
             | Command::EndSound(_)
             | Command::Turn { .. }
+            | Command::Door(..)
             | Command::Hold(_)
             | Command::GoOn
             | Command::Thing(_)
@@ -305,6 +335,7 @@ impl Command {
                 matches!(earlier, Command::BeginSound(of) | Command::EndSound(of) if of == sound)
             }
             Command::Turn { row, .. } => matches!(earlier, Command::Turn { row: of, .. } if of == row),
+            Command::Door(door, word) => matches!(earlier, Command::Door(of, said) if of == door && word.replaces(said)),
             Command::Hold(_) | Command::GoOn => matches!(earlier, Command::Hold(_) | Command::GoOn),
             Command::PlayersFrom(_) => matches!(earlier, Command::PlayersFrom(_)),
             // nothing of what was commanded before stands, but whether the players are held and how it has ended
@@ -347,6 +378,7 @@ impl Command {
                 let bits = u32::from(row.0) | u32::from(turned) << SceneryRow::BITS;
                 (Code::Turn, Payload(bits))
             }
+            Command::Door(door, word) => (Code::Door, Payload(u32::from(door.0) | (word as u32) << DOOR_ROW_BITS)),
             Command::Hold(view) => (Code::Hold, Payload(view.bits())),
             Command::GoOn => (Code::GoOn, Payload(0)),
             Command::Thing(Moved { to, turn }) => {
@@ -402,6 +434,10 @@ impl Command {
                 let row = SceneryRow::new((bits & ((1 << SceneryRow::BITS) - 1)) as u8)?;
                 let turned = bits >> SceneryRow::BITS;
                 (turned <= 1).then_some(Command::Turn { row, turned: turned == 1 })
+            }
+            Code::Door => {
+                let door = DoorRow::new((bits & ((1 << DOOR_ROW_BITS) - 1)) as u8)?;
+                DoorWord::of(bits >> DOOR_ROW_BITS).map(|word| Command::Door(door, word))
             }
             Code::Hold => View::of(bits).map(Command::Hold),
             Code::GoOn => (bits == 0).then_some(Command::GoOn),

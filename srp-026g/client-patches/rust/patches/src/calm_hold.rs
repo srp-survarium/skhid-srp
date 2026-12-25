@@ -52,7 +52,7 @@ pub fn on_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let hold = hold(thread, hands.gun());
     if hands.at_a_whole_tick() {
         // a man at what has his gun out of the picture, who plays it
-        let free = hands.holder().is_some_and(|(place, now)| mission_hands::gun_is_away(thread, place, now) && leaves_a_motion(ctx));
+        let free = hands.holder().is_some_and(|(place, now)| mission_hands::hands_are_off_gun(thread, place, now) && leaves_a_motion(ctx));
         let rests = if free { None } else { rests_calmly(ctx) };
         if free {
             hands.both_go_free();
@@ -151,7 +151,7 @@ pub fn on_fingers_word(ctx: &mut Context<'_>) -> Flow<NoExit> {
 
 /// Whether the word is said to a man who is at what has both hands off the weapon.
 fn has_both(thread: &Thread, word: &Word<'_>) -> bool {
-    word.holder().is_some_and(|(place, now)| mission_hands::gun_is_away(thread, place, now))
+    word.holder().is_some_and(|(place, now)| mission_hands::hands_are_off_gun(thread, place, now))
 }
 
 /// Where the left hand stays whatever its clip says; none for one that hears its clips.

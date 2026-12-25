@@ -13,14 +13,14 @@ use catch_battery_rule::{Field, Value};
 use ::mission_rule::{PLACES, Place};
 
 use crate::mission_rule;
-use crate::vostok::artefact_hunt::{RuleQuery, RuleReader, RuleWriter};
+use crate::vostok::artefact_hunt::{HuntWorld, RuleQuery, RuleReader, RuleWriter};
 use crate::vostok::arms_race::Ask;
 use crate::vostok::catch_battery::{self as native, CatchWorld, CtbCook, CtbRule, RuleKey};
 use crate::vostok::log::{self, Piece::{Dec, Text}};
 use crate::vostok::world::Player;
 use crate::vostok::{
     Context, Flow, Lock, MissionThingOnBringToBaseExit, MissionThingOnCanUseExit, MissionThingOnMarkExit,
-    MissionThingOnMaySwitchExit, MissionThingOnMayTakeExit, MissionThingOnUseInfoExit, Thread, mission_thing as engine,
+    MissionThingOnMaySwitchExit, MissionThingOnMayTakeExit, MissionThingOnUseInfoExit, NoExit, Thread, mission_thing as engine,
 };
 
 /// How far over a point or a man's feet it is put: it falls onto the floor (a pick, by look).
@@ -105,6 +105,20 @@ fn lifted([x, y, z]: [f32; 3]) -> [f32; 3] {
     [x, y + LIFT, z]
 }
 
+// ---- the look -------------------------------------------------------------------
+
+/// The options of the thing a mission has carried: the battery's, with the case for its models. The server goes by the
+/// battery's own for its body in the world, which these keep.
+const OPTIONS: &core::ffi::CStr = c"gameplay/victory_items/carried.options";
+
+/// The cook is about to ask for the batteries of a mission: it asks for the carried thing's options.
+pub fn on_battery_path(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    if mission_rule::running(ctx.thread()) {
+        engine::ask_for(ctx, OPTIONS);
+    }
+    Flow::Continue
+}
+
 // ---- the cook and the rule's slots (handed over by patch 270) ------------------
 
 /// Slot 9 for a mission: our rule. The mode config must make one battery; anything else stops the game.
@@ -175,6 +189,12 @@ fn refused(what: &'static str) -> ! {
 }
 
 // ---- the tick ------------------------------------------------------------------
+
+/// Where the carried thing lies in `world`, if the match has one and nobody has it.
+pub fn lies_at(thread: &Thread, world: &HuntWorld<'_>) -> Option<[f32; 3]> {
+    let rule = RULE.with(thread, |kept| *kept)?;
+    engine::lies_in(world, rule)
+}
 
 /// The one who lives at `place`, if he is in the match.
 fn player<'t>(world: &CatchWorld<'t>, place: Place) -> Option<Player<'t>> {
