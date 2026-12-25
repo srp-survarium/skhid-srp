@@ -1185,7 +1185,10 @@ mod tests {
             let now = s.view.clock;
             let moved = (0..3).any(|k| {
                 s.view.clock = now + k * YIELD_PROOF_MS;
-                s.team.claim(1, Vec3::new(30.4, 0.0, 30.0), s.view.clock);
+                // Only a bot claims its spot.
+                if !mate_is_human {
+                    s.team.claim(1, Vec3::new(30.4, 0.0, 30.0), s.view.clock);
+                }
                 keep_apart(&s.cx(2), &mut apart, PlayKind::Follow, Intent::stay()).0.go != Go::Stay
             });
             assert_eq!(moved, moves, "a human: {mate_is_human}");
