@@ -41,8 +41,8 @@ fn frees_hands(thread: &Thread, place: Place, time: GameTime) -> bool {
 /// The picked clips of a man who stands.
 pub fn on_stand_clips(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let thread = ctx.thread();
-    if let Some(lists) = calm_clips::lists(thread)
-        && let Some(pick) = StandPick::at(ctx)
+    if let Some(pick) = StandPick::at(ctx)
+        && let Some(lists) = calm_clips::lists(thread, pick.gun())
         && let Some(clip) = next_clip(thread, pick.place(), pick.time())
     {
         pick.take(lists.downed, clip);
@@ -54,8 +54,8 @@ pub fn on_stand_clips(ctx: &mut Context<'_>) -> Flow<NoExit> {
 /// the clip that got him up is taken at once.
 pub fn on_stand_request(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let thread = ctx.thread();
-    if let Some(lists) = calm_clips::lists(thread)
-        && let Some(request) = StandRequest::at(ctx)
+    if let Some(request) = StandRequest::at(ctx)
+        && let Some(lists) = calm_clips::lists(thread, request.gun())
     {
         if request.is_of(lists.downed) {
             request.play_from_the_start_and_move();
@@ -70,8 +70,8 @@ pub fn on_stand_request(ctx: &mut Context<'_>) -> Flow<NoExit> {
 /// tree's, and his hands leave the gun or go back to it.
 pub fn on_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let thread = ctx.thread();
-    let Some(lists) = calm_clips::lists(thread) else { return Flow::Continue };
     let Some(body) = Body::at(ctx) else { return Flow::Continue };
+    let Some(lists) = calm_clips::lists(thread, body.gun()) else { return Flow::Continue };
     if next_clip(thread, body.place(), body.time()) != body.plays(lists.downed) {
         body.pick_again();
     }

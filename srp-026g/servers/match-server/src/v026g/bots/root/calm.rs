@@ -6,7 +6,6 @@ use std::time::Duration;
 use super::super::alert::{Around, ArmSignal, Time};
 use super::super::drive::STANDS_MPS;
 use super::super::kin::forward;
-use super::super::reflex::WeaponKind;
 use super::super::side::Part;
 use super::super::view::{MatchView, Place, PlaceView};
 use super::super::{Bot, Bots};
@@ -91,13 +90,13 @@ impl Bots {
         }
     }
 
-    /// A man of a group does as long as nothing worries them, a friend of the players while he is at ease, if he can with his
-    /// weapon.
+    /// A man of a group does as long as nothing worries them, a friend of the players while he is at ease, with a
+    /// weapon in his hands.
     fn goes_calmly(&self, bot: &Bot) -> bool {
         let of_a_group = self.sides.of(bot.scope()).features.alert.as_ref().is_some_and(|watch| watch.leaves_calm(&bot.features.alert));
         let is_calm = of_a_group || bot.features.alert.is_at_ease();
         let holds = || bot.weapon(&self.features.weapons, self.sides.tuning_of(bot.scope()));
-        is_calm && holds().is_some_and(suits_a_calm_man)
+        is_calm && holds().is_some()
     }
 
     /// The games have been told so of the bot at `place`, for the tick `from` and those after it.
@@ -117,9 +116,4 @@ fn is_player_of(man: &PlaceView, one: &PlaceView) -> bool {
 /// The only calm gait that a man who goes with the players can use is the one for standing: the calm walk is too slow for them.
 fn has_calm_gait(man: &PlaceView) -> bool {
     !man.crouched() && man.speed() <= STANDS_MPS
-}
-
-/// The arms of the calm clips are a rifle's: with a pistol his left arm would fold back at the elbow.
-fn suits_a_calm_man(weapon: WeaponKind) -> bool {
-    weapon != WeaponKind::Pistol
 }

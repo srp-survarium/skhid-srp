@@ -2,8 +2,9 @@
 //! his tree plays of the fallen player's list.
 
 use mission_rule::{DownedClip, Place};
+use weapon_modules::DictId;
 
-use super::calm_walk::{List, replace, staying};
+use super::calm_walk::{List, gun, replace, staying};
 use super::context::Context;
 use super::types::GameTime;
 use super::world::read;
@@ -22,6 +23,7 @@ pub struct StandPick {
     pair: raw::ClipPair,
     place: Place,
     time: GameTime,
+    gun: Option<DictId>,
 }
 
 impl StandPick {
@@ -33,7 +35,7 @@ impl StandPick {
             let frame = site::frame(ctx)?;
             let player = frame.state()?.player()?;
             let (place, time) = (Place::new(read(player.place()))?, GameTime(read(player.time())));
-            Some(StandPick { pair: frame.clips(), place, time })
+            Some(StandPick { pair: frame.clips(), place, time, gun: gun(player) })
         }
     }
 
@@ -43,6 +45,10 @@ impl StandPick {
 
     pub fn time(&self) -> GameTime {
         self.time
+    }
+
+    pub fn gun(&self) -> Option<DictId> {
+        self.gun
     }
 
     /// The pair of `clip` in place of the picked one.
@@ -73,6 +79,11 @@ impl StandRequest {
             let player = site::frame(ctx)?.state()?.player()?;
             Some(StandRequest { parameters, clip, player })
         }
+    }
+
+    pub fn gun(&self) -> Option<DictId> {
+        // SAFETY: the picking player, alive, on his thread.
+        unsafe { gun(self.player) }
     }
 
     pub fn is_of(&self, list: List<'_>) -> bool {
@@ -143,6 +154,11 @@ impl Body {
 
     pub fn time(&self) -> GameTime {
         self.time
+    }
+
+    pub fn gun(&self) -> Option<DictId> {
+        // SAFETY: the live player, on his thread.
+        unsafe { gun(self.player) }
     }
 
     pub fn plays(&self, list: List<'_>) -> Option<DownedClip> {

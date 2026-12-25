@@ -37,7 +37,7 @@ fn picked(picked: Option<Picked<'_>>) {
     if !mission_rule::calm(thread, picked.place()) {
         return;
     }
-    if let Some(lists) = calm_clips::lists(thread) {
+    if let Some(lists) = calm_clips::lists(thread, picked.gun()) {
         let motion = motion(thread, picked.place(), picked.time());
         let pick = next(picked.doing(), picked.plays(lists, motion), motion);
         picked.take(lists, pick);
@@ -57,7 +57,8 @@ fn motion(thread: &Thread, place: Place, now: GameTime) -> Option<ClipSlot> {
 /// A standing man's request: the stop, and the walk that goes on to it, play as walking clips though
 /// his keys are up.
 pub fn on_stand_request(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    if let Some(request) = calm_clips::lists(ctx.thread()).and_then(|lists| Request::standing(ctx, lists.calm))
+    let kinds = calm_clips::every_kind(ctx.thread());
+    if let Some(request) = kinds.and_then(|kinds| Request::standing(ctx, kinds.map(|lists| lists.calm)))
         && matches!(request.clip(), Clip::Stop | Clip::Walk)
     {
         request.play_as_a_walk();
@@ -68,7 +69,8 @@ pub fn on_stand_request(ctx: &mut Context<'_>) -> Flow<NoExit> {
 /// A walking man's request: the start begins with its first step. (The game begins its forward clips
 /// with their second.)
 pub fn on_run_request(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    if let Some(request) = calm_clips::lists(ctx.thread()).and_then(|lists| Request::walking(ctx, lists.calm))
+    let kinds = calm_clips::every_kind(ctx.thread());
+    if let Some(request) = kinds.and_then(|kinds| Request::walking(ctx, kinds.map(|lists| lists.calm)))
         && request.clip() == Clip::Start
     {
         request.begin_with_the_first_step();
@@ -79,8 +81,9 @@ pub fn on_run_request(ctx: &mut Context<'_>) -> Flow<NoExit> {
 /// A player's tick before his animations.
 pub fn on_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let thread = ctx.thread();
-    let Some(lists) = calm_clips::lists(thread) else { return Flow::Continue };
-    if let Some(ticked) = Ticked::at(ctx) {
+    if let Some(ticked) = Ticked::at(ctx)
+        && let Some(lists) = calm_clips::lists(thread, ticked.gun())
+    {
         let (calm, motion) = (mission_rule::calm(thread, ticked.place()), motion(thread, ticked.place(), ticked.time()));
         if outdated(calm, ticked.doing(), ticked.plays(lists, motion), motion) {
             ticked.pick_again();

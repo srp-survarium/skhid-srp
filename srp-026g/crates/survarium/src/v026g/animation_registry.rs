@@ -59,13 +59,11 @@ use super::match_msgs::static_info::{KIT_USABLE, MatchProfile};
 /// The config every battery is (`bot_skills::VICTORY_ITEM`).
 const VICTORY_ITEM: &str = super::bot_skills::VICTORY_ITEM;
 
-/// The `user_animations` sets of a mission's own: how its calm men walk, their motions, and a fallen player's clips
-/// (exe patch 607, `calm_walk.md`).
-const MISSION_SETS: [&str; 3] = [
-    "gameplay/srp/calm_walk.user_animations",
-    "gameplay/srp/motions.user_animations",
-    "gameplay/srp/downed.user_animations",
-];
+/// The `user_animations` sets of a mission's own, in the order its games ask for them: how its calm men walk, their
+/// motions, and a fallen player's clips, for a long gun and each family of pistols (exe patch 607, `calm_walk.md`).
+fn mission_sets() -> impl Iterator<Item = &'static str> {
+    calm_hold::CLIP_LISTS.as_flattened().iter().map(|path| path.to_str().expect("a set's path is text"))
+}
 
 /// The kit slots whose guns a kit player registers (inventory +128h, +134h,
 /// 0x2D8106, 0x2D816E).
@@ -335,7 +333,7 @@ impl Registry {
         let battery =
             battery_pairs(data, &mut sets, &battery).map_err(|why| GameDataError(format!("{VICTORY_ITEM}: {why}")))?;
         let mut mission = Ok(Vec::new());
-        for path in MISSION_SETS {
+        for path in mission_sets() {
             match (&mut mission, config(data, path)?) {
                 (Ok(all), Some(set)) => all.extend(set_pairs(&set).map_err(|why| GameDataError(format!("{path}: {why}")))?),
                 (mission @ Ok(_), None) => *mission = Err(path),
@@ -603,9 +601,10 @@ mod tests {
         let (mut with, without) = (numbered(mission), numbered(tdm));
         assert!(with.is_sorted());
         with.retain(|pair| !without.contains(pair));
-        let of_calm = |pair: &&Pair| ["/srp_calm/", "/srp_motions/", "/srp_downed/"].iter().any(|folder| pair.second.contains(folder));
+        let folders = ["/srp_calm/", "/srp_motions/", "/srp_downed/", "/srp_pistols/"];
+        let of_calm = |pair: &&Pair| folders.iter().any(|folder| pair.second.contains(folder));
         assert!(with.iter().all(of_calm), "{with:?}");
-        for folder in ["/srp_calm/", "/srp_motions/", "/srp_downed/"] {
+        for folder in folders {
             assert!(with.iter().any(|pair| pair.second.contains(folder)), "{folder}: {with:?}");
         }
         let MissionSets::Have(calm) = &registry.mission else { panic!("the test data has the sets") };
@@ -623,7 +622,7 @@ mod tests {
                 self.0.has_project(project)
             }
         }
-        for missing in MISSION_SETS {
+        for missing in mission_sets() {
             let data = Older(crate::v026g::game_data::shared(), missing);
             let registry = || Registry::derive(&data, Dictionary::shared()).expect("the other clips read");
             assert!(registry().for_missions([]).is_ok());
