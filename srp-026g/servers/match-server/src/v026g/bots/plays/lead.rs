@@ -51,6 +51,13 @@ pub(crate) struct Keeps {
     pub(crate) wait_beyond_m: f32,
 }
 
+impl Keeps {
+    /// A man goes on no further off than he halts, whatever is written: else he would halt and go on by turns, and wave each time.
+    pub(crate) fn new(ahead_m: f32, wait_beyond_m: f32) -> Self {
+        Self { ahead_m: ahead_m.min(wait_beyond_m), wait_beyond_m }
+    }
+}
+
 impl Default for Keeps {
     /// As one whose author says nothing of it.
     fn default() -> Self {
@@ -589,7 +596,7 @@ mod tests {
     #[test]
     fn on_the_plain_way_he_signals_come_as_he_halts_and_halt_at_a_stop_of_the_story() {
         let signals = |thoughts: &[Intent]| thoughts.iter().filter_map(|intent| intent.signals).collect::<Vec<_>>();
-        let mut squad = Squad::of(Lead { keeps: Keeps { ahead_m: 8.0, wait_beyond_m: 10.0 }, ..leads(How::Plain) });
+        let mut squad = Squad::of(Lead { keeps: Keeps::new(15.0, 10.0), ..leads(How::Plain) });
         assert_eq!(signals(&squad.thinks(10)), [ArmSignal::Come], "the player stays where he is");
 
         let waits = Stop { wait: Some(Span { low: 8.0, high: 8.0 }), ..stop(COVERS[1]) };
