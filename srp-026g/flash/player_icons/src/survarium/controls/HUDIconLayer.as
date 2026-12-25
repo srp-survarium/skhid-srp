@@ -364,9 +364,15 @@ package survarium.controls
          {
             this._enemyIds.push(place);
          }
-         if(this._markers[place])
+         var marker:HUDMarker = this._markers[place];
+         if(marker)
          {
-            this._markers[place].setName(name);
+            marker.setName(name);
+            // the game only asks to show an icon, which does not take one that shows off the screen
+            if(!this.canShow(place,marker))
+            {
+               marker.visible = false;
+            }
          }
       }
       
