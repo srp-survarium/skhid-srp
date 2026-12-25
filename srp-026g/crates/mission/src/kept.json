@@ -1,8 +1,8 @@
 {
-  "form": 51,
-  "hash": "88b4e3c5f78d38dd05dd9b0517d5509ab39e2c4dba5b5219630b8bb4565f91a2",
+  "form": 54,
+  "hash": "43290dbf3a0eb79f20fa2f44f27698b5dc5db4f6c43c7a81a593eae7eb0ad1d1",
   "mission": {
-    "sources": "df1350a8c61116693fa133a5a301d3d209dd6039e5219a5516027c6fdc91bc86",
+    "sources": "2e47b4dd52be560563598a78fde68fae5c1de9a29578aada1491f1a85233589e",
     "head": {
       "name": "first",
       "version": 1,
@@ -470,7 +470,8 @@
             "mark": 2.5,
             "apart": 1.0,
             "aside": 0.5,
-            "usual": true
+            "usual": true,
+            "wait_mark": null
           },
           "pass": {
             "clips": [
@@ -481,7 +482,8 @@
             "mark": 2.7,
             "apart": 1.0,
             "aside": 0.0,
-            "usual": false
+            "usual": false,
+            "wait_mark": 0.4
           }
         },
         "openings": {
@@ -489,13 +491,25 @@
             "clip": "sit_idle",
             "length": 1.6,
             "mark": 0.9,
+            "way": "pull-right",
+            "stand": {
+              "face": 0.5,
+              "aside": -0.6,
+              "handle": 0.1
+            },
             "gun": "down",
             "usual": true
           },
           "push": {
-            "clip": "sit_idle",
+            "clip": null,
             "length": 1.6,
             "mark": 0.9,
+            "way": "push",
+            "stand": {
+              "face": 0.36,
+              "aside": 0.12,
+              "handle": 0.12
+            },
             "gun": null,
             "usual": false
           }
