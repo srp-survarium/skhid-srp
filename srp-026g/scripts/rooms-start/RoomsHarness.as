@@ -657,15 +657,20 @@ package
                "5;12;7;1;8;0;1","6;300;1;1;13;0;1","7;710;1;1;21;0;1","8;301;1;1;12;0;1"]);
             tellMissions("Кур'єр і загублені ліки з церкви");
             tellMission(true,0,2,1);
+            misses = misses.concat(overlaps(language + ", mission with a free seat"));
+            // Over a popup the page shows dimmed: what is looked for is a word cut.
+            var cutOnly:Function = function(text:String, ... rest):Boolean { return text.indexOf(" cut: ") >= 0; };
             pressNamed("inviteSeat");
             tell(["S1;H;2","H;11;0;Сергій_Коваленко","H;12;1;xX_Very_Long_Nickname_Here_Xx"]);
-            misses = misses.concat(overlaps(language + ", invite list"));
+            misses = misses.concat(overlaps(language + ", invite list").filter(cutOnly));
             tell(["S1;H;0"]);
-            misses = misses.concat(overlaps(language + ", invite list, nobody"));
+            misses = misses.concat(overlaps(language + ", invite list, nobody").filter(cutOnly));
             pressButton(say.st_srp_rooms_back);
             tell(["S1;N;0;0;0"]);
+            tell(["S1;L;0;0"]);
+            tellMissions("The courier");
             tell(["S1;N;0;0;0","V;5;60;61;Сергій_Коваленко"]);
-            misses = misses.concat(overlaps(language + ", invitation"));
+            misses = misses.concat(overlaps(language + ", invitation").filter(cutOnly));
             tell(["S1;N;0;0;0"]);
             for each(var mine:Boolean in [true, false])
             {

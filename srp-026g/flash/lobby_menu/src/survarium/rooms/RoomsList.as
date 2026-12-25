@@ -200,17 +200,21 @@ package survarium.rooms
             var mine:Boolean = win._room != null && room.key == win._room.key;
             // A long name cut to its column, as the members' names are.
             var middle:Number = (ROW_H - 1) / 2;
-            // A mission's room is named by its mission: smaller before it is cut.
+            // A mission's room is named by its mission, longer than a player's name: it may run into
+            // the map's column, where its map alone stands behind it.
             var mission:Boolean = RoomKind.hasMission(room.kind);
-            var name:TextField = look.rowText(row, shownName(room), 10, middle, columnW(0, tw) - 10, 16,
-                mine ? RoomsLook.YELLOW : on ? 0xFFFFFF : RoomsLook.LIGHT, "left", mission ? 12 : int.MAX_VALUE);
+            var nameW:Number = (mission ? columnX(1, tw) + columnW(1, tw) / 2 : columnW(0, tw)) - 10;
+            var name:TextField = look.rowText(row, "", 10, middle, nameW, 16, mine ? RoomsLook.YELLOW : on ? 0xFFFFFF : RoomsLook.LIGHT);
             RoomsLook.fitName(name, shownName(room), "");
             // The next map and its weather, the mode under them; no card
             // leads alone yet (a tie, no votes): the start draws one.
             var e:Object = win.entry(room.map);
             // A mission's room says its map alone: its mode is its name's first word.
             if (e != null && mission)
-                look.textBeside(name, win.levelName(e.level), columnX(1, tw), columnW(1, tw), 14, RoomsLook.LIGHT, "left", 11);
+            {
+                var mapX:Number = Math.max(columnX(1, tw), 10 + name.textWidth + 16);
+                look.textBeside(name, win.levelName(e.level), mapX, columnX(2, tw) - 6 - mapX, 14, RoomsLook.LIGHT, "left", 11);
+            }
             else if (e != null)
                 twoLines(row, 1, tw, win.levelName(e.level) + " · " + win.weatherName(e.weather), RoomsLook.LIGHT,
                     win.modeName(e.mode), RoomsLook.GREY);
@@ -277,7 +281,7 @@ package survarium.rooms
 
         // The table's columns (name, map and mode, size, players, level, state) as shares of its
         // width: each as wide as its texts are in every language, the name the rest (cut to it).
-        private static const COLS:Array = [0, 0.205, 0.475, 0.641, 0.774, 0.859, 1];
+        private static const COLS:Array = [0, 0.163, 0.475, 0.641, 0.774, 0.859, 1];
 
         private static function columnX(c:int, w:Number):Number
         {
