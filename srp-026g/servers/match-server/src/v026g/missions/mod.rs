@@ -5,6 +5,7 @@
 //! - [`bodies`]: when and where its people come into the match;
 //! - [`bots`]: what the server's bots, who play them, are told of them;
 //! - [`men_in_places`]: which of them has which place of the match;
+//! - [`lending`]: whose place goes to the next man;
 //! - [`entries`]: where one can come in while players are about;
 //! - [`unseen`]: what a player can see and where he can be soon;
 //! - [`cast`]: where each of a mission's people is when it begins, and where he comes in if the story brings him;
@@ -12,6 +13,7 @@
 //! - [`relief`]: the change of guard at a post;
 //! - [`guard`]: where the men of a site belong once their group stays on guard;
 //! - [`respawn`]: how soon a dead player comes back;
+//! - [`story_clock`]: the match's time as the story counts it;
 //! - [`roll_call`]: when the man at a radio asks the groups elsewhere, and which of them does not answer;
 //! - [`spots`]: where each stands when several have one point;
 //! - [`crowd`]: who lives and who is where, as a condition asks of it;
@@ -25,6 +27,7 @@
 //! - [`unmet`]: what a mission can ask for that this server has nobody for yet.
 
 mod bodies;
+pub(super) mod story_clock;
 mod calm;
 mod relief;
 pub(super) mod bots;
@@ -33,6 +36,7 @@ mod crowd;
 mod entries;
 mod folder;
 mod guard;
+mod lending;
 pub mod in_play;
 #[cfg(test)]
 pub(crate) mod meadow;
@@ -57,8 +61,11 @@ pub use bodies::{Bodies, Entry, News, Presence, Stands, Wave};
 pub use cast::{comes_to, goes_to, pairs, posts_at_start, starts_at};
 pub use crowd::{Crowd, Somebody};
 pub use entries::{APART, Field};
-pub use folder::{Missions, Refused};
+pub(crate) use bots::BotNumbers;
+pub use ::mission::Mission;
+pub use folder::{Folder, Missions, Refused};
 pub use guard::{Footing, Guards, OnGuard};
+pub use lending::{Fallen, Lending};
 pub use men_in_places::MenInPlaces;
 pub use posts::{PostTable, Posts, Stand};
 pub use relief::{Look as ReliefLook, Reliefs};

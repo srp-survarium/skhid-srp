@@ -9,8 +9,9 @@
 
 use std::collections::{HashMap, HashSet};
 use std::net::IpAddr;
+use std::panic::{AssertUnwindSafe, catch_unwind};
 
-use mission::cast::Man;
+use mission::bodies::{Dressed, NoBody};
 use mission::{Draw, Drawn, ForMatch, Humans, Mission, Span};
 use mission_rule::Side;
 use srp_validate::Team;
@@ -22,7 +23,7 @@ use std::time::{Duration, Instant};
 use session::matchmaking_policy::Closed;
 use session::v026g::level_stats::AgainstHumans;
 use session::matchmaking_policy::BotFill;
-use session::v026g::match_kind::{MatchKind, ServerPlaces};
+use session::v026g::match_kind::{MatchKind, MissionLevel, ServerPlaces};
 use session::v026g::pvb;
 use session::v026g::replays::ReplayId;
 use survarium::v026g::{arms_race, faction_wars};
@@ -42,7 +43,8 @@ use survarium::v026g::match_msgs::static_info::{
 };
 
 use super::beyond::Beyond;
-use super::missions::{MenInPlaces, Missions, Unfit, comes_back_after, tables_of};
+use super::server::panic_message;
+use super::missions::{BotNumbers, MenInPlaces, Missions, Unfit, comes_back_after, tables_of};
 
 /// Set in every [`static_id`], clear in every match id.
 const STATIC_ID_BIT: u32 = 0x8000_0000;
@@ -192,17 +194,21 @@ pub enum CreateError {
     NoFactions,
     /// A shooting range that cannot be played ([`RangeError`]).
     Range(RangeError),
-    /// A mission whose roster is not of so many players and its people ([`men_of_roster`]).
+    /// A mission whose roster is not of so many players and its bodies ([`men_of_roster`]).
     MissionRoster {
         humans: Humans,
-        people: usize,
+        bodies: usize,
     },
+    /// A mission that has more men than its match can ever have bodies for.
+    NoBody(NoBody),
     /// A mission on a map for which the server has none ([`MatchRegistry::with_missions`]).
     NoMission(maps::MapId),
     /// A mission that offers no level to play it at.
     NoLevel,
     /// A mission whose tables, as it was drawn for the match, its games cannot have.
     Unfit(Unfit),
+    /// A mission that gives a number that none of its men can go by, or that its bots cannot go by.
+    Unplayable(String),
     /// The id it was to be made under ([`GivenMatchId`]) is a match's here already.
     IdInUse(u32),
 }
@@ -226,13 +232,15 @@ impl std::fmt::Display for CreateError {
             ),
             Self::StaticInfo(error) => write!(f, "the match options: {error}"),
             Self::Range(why) => write!(f, "a shooting range: {why}"),
-            Self::MissionRoster { humans: Humans { least, most }, people } => write!(
+            Self::MissionRoster { humans: Humans { least, most }, bodies } => write!(
                 f,
-                "the mission's roster is not {least} to {most} players on team 0 and behind them its {people} people, each on his side"
+                "the mission's roster is not {least} to {most} players on team 0 and behind them its {bodies} bodies, each on its side"
             ),
+            Self::NoBody(why) => write!(f, "the mission's people: {why}"),
             Self::NoMission(id) => write!(f, "the server has no mission for map {id}"),
             Self::NoLevel => f.write_str("the mission offers no level"),
             Self::Unfit(why) => write!(f, "the mission cannot be played: {why}"),
+            Self::Unplayable(why) => write!(f, "the mission cannot be played: {why}"),
             Self::IdInUse(match_id) => write!(f, "match id {match_id:#x} is in use"),
         }
     }
@@ -425,7 +433,7 @@ impl Formed {
 /// place ([`Start::of_roster`]).
 pub fn start_of(kind: MatchKind, places: usize) -> Start {
     match kind {
-        MatchKind::ShootingRange | MatchKind::Mission => Start::AtOnce,
+        MatchKind::ShootingRange | MatchKind::Mission { .. } => Start::AtOnce,
         MatchKind::Normal | MatchKind::PrivateRoom | MatchKind::WithBots(_) => Start::of_roster(places),
     }
 }
@@ -436,7 +444,7 @@ fn bots_may_play(kind: MatchKind, played: &Played) -> bool {
     match kind {
         MatchKind::WithBots(from) => pvb::plays(played, from),
         // Players alone; and a shooting range's targets and a mission's people are not those bots.
-        MatchKind::Normal | MatchKind::PrivateRoom | MatchKind::ShootingRange | MatchKind::Mission => false,
+        MatchKind::Normal | MatchKind::PrivateRoom | MatchKind::ShootingRange | MatchKind::Mission { .. } => false,
     }
 }
 
@@ -482,31 +490,29 @@ fn range_roster(players: &[MatchPlayer]) -> bool {
         })
 }
 
-/// The mission with the men of a match of this roster.
-fn for_match(mission: &Mission, roster: &[MatchPlayer]) -> Result<ForMatch, CreateError> {
+/// The mission at this difficulty with the men of a match of this roster.
+fn for_match(mission: &Mission, level: MissionLevel, roster: &[MatchPlayer]) -> Result<ForMatch, CreateError> {
     let players = roster.iter().filter(|player| !player.driven).count();
     let players = u8::try_from(players).expect("a match has fewer places than a byte can tell");
-    mission.for_players(players).ok_or(CreateError::NoLevel)
+    let level = mission.head.difficulties.get(usize::from(level.0)).ok_or(CreateError::NoLevel)?;
+    mission.clone().for_match(level, players).map_err(|_| CreateError::NoLevel)
 }
 
 /// Which of the mission's people has which place of this roster. Refuses one that is not the mission's: as many players as it is for, on
-/// team 0, and behind them a body of the server's for each of its people, on his side.
-fn men_of_roster(roster: &[MatchPlayer], mission: &Mission) -> Result<MenInPlaces, CreateError> {
-    let (humans, people) = (mission.head.humans, mission.cast.men());
-    let men = MenInPlaces::of(&mission.cast, roster.iter().map(|player| player.driven));
+/// team 0, and behind them the bodies of its match, each on its side.
+fn men_of_roster(roster: &[MatchPlayer], mission: &ForMatch) -> Result<MenInPlaces, CreateError> {
+    let (humans, wardrobe) = (mission.head.humans, mission.wardrobe().map_err(CreateError::NoBody)?);
+    let men = MenInPlaces::of(&mission.cast, &wardrobe, roster.iter().map(|player| player.driven));
     let players = roster.len() - men.bodies().count();
     let is_for = i64::try_from(players).is_ok_and(|count| (humans.least..=humans.most).contains(&count));
     let is_player = |player: &MatchPlayer| !player.bot && player.profile.team == 0;
-    let is_his = |(man, place): (&Man, Option<usize>)| {
-        let team = place.map(|place| roster[place].profile.team);
-        team.is_some() && team == Side::new(man.side).map(Side::team)
-    };
+    let is_dressed = |(body, place): (&Dressed, usize)| Side::new(body.side).map(Side::team) == Some(roster[place].profile.team);
     let complete = is_for
         && men.players().eq(0..players)
         && men.players().all(|place| is_player(&roster[place]))
-        && men.bodies().count() == people.len()
-        && people.iter().zip(men.of_men()).all(is_his);
-    complete.then_some(men).ok_or(CreateError::MissionRoster { humans, people: people.len() })
+        && men.bodies().count() == wardrobe.bodies().len()
+        && wardrobe.bodies().iter().zip(men.bodies()).all(is_dressed);
+    complete.then_some(men).ok_or(CreateError::MissionRoster { humans, bodies: wardrobe.bodies().len() })
 }
 
 /// The race of a match `played`: its ladder and its kit drawn from `seed` on an Arms Race map, of
@@ -515,6 +521,15 @@ fn men_of_roster(roster: &[MatchPlayer], mission: &Mission) -> Result<MenInPlace
 fn race_of(played: Played, seed: u32, pool_tier: arms_race::Tier) -> Result<arms_race::Race, CreateError> {
     let tier = played.race_tier().unwrap_or(pool_tier);
     arms_race::Race::draw(tier, &mut draws(seed)).ok_or(CreateError::NoLadder)
+}
+
+/// What the match with this id has of its mission.
+fn mission_of(match_id: u32, mission: ForMatch, men: MenInPlaces) -> Result<Beyond, CreateError> {
+    let drawn = drawn_for(match_id, mission);
+    let tables = tables_of(&drawn).map_err(CreateError::Unfit)?;
+    let tables = tables.of_bodies(men.bodies().filter_map(mission_rule::Place::of_index).collect());
+    let numbers = BotNumbers::of(&drawn).map_err(CreateError::Unplayable)?;
+    Ok(Beyond::Mission { drawn: Arc::new(drawn), men_at_start: men, tables: Arc::new(tables), numbers })
 }
 
 /// The mission as the match with this id plays it, whenever it asks.
@@ -952,9 +967,9 @@ impl MatchRegistry {
                 }
                 Asked::Range(self.range_stations_of(map).map_err(CreateError::Range)?)
             }
-            MatchKind::Mission => {
+            MatchKind::Mission { level } => {
                 let mission = self.missions.on_map(map.id).ok_or(CreateError::NoMission(map.id))?;
-                let mission = for_match(mission, &setup.players)?;
+                let mission = for_match(mission, level, &setup.players)?;
                 let men = men_of_roster(&setup.players, &mission)?;
                 let respawn = mission.shared.difficulties[mission.level()].respawn;
                 for player in setup.players.iter_mut().filter(|player| !player.driven) {
@@ -1040,10 +1055,10 @@ impl MatchRegistry {
             Asked::Plain => Beyond::Plain,
             Asked::Range(stations) => Beyond::Range(stations),
             Asked::Mission(mission, men) => {
-                let drawn = drawn_for(match_id, mission);
-                let tables = tables_of(&drawn).map_err(CreateError::Unfit)?;
-                let tables = tables.of_bodies(men.bodies().filter_map(mission_rule::Place::of_index).collect());
-                Beyond::Mission { drawn: Arc::new(drawn), men, tables: Arc::new(tables) }
+                // What is drawn for a match is more than judging the folder has tried. A fault in it must not stop the
+                // caller, who serves every other room too.
+                let made = catch_unwind(AssertUnwindSafe(|| mission_of(match_id, mission, men)));
+                made.unwrap_or_else(|panic| Err(CreateError::Unplayable(panic_message(&*panic).to_owned())))?
             }
         };
         let score_weights = setup
@@ -1133,7 +1148,7 @@ impl MatchRegistry {
             match setup.kind {
                 MatchKind::ShootingRange => ", a shooting range: one player and the server's targets",
                 MatchKind::WithBots(_) => ", against the server's bots",
-                MatchKind::Mission => ", a mission",
+                MatchKind::Mission { .. } => ", a mission",
                 MatchKind::Normal | MatchKind::PrivateRoom => "",
             },
             if bots == 0 {
@@ -1186,7 +1201,7 @@ impl MatchRegistry {
         // A shooting range is its one player's and a mission its squad's: nobody joins them, whatever their roster's
         // dialect.
         let joinable = match formed.kind {
-            MatchKind::ShootingRange | MatchKind::Mission => false,
+            MatchKind::ShootingRange | MatchKind::Mission { .. } => false,
             MatchKind::Normal | MatchKind::PrivateRoom | MatchKind::WithBots(_) => formed.growing_roster,
         };
         if !joinable {

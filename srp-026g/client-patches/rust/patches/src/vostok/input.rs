@@ -357,6 +357,12 @@ impl InputHandler<'_> {
         ActionMask(unsafe { *self.this.actions() })
     }
 
+    /// The input being built becomes that of a player who touches nothing.
+    pub fn let_go(&mut self) {
+        // SAFETY: the handler is alive for the hook, on its thread.
+        unsafe { super::freeze::clear_input(self.this) }
+    }
+
     pub fn set_actions(&mut self, actions: ActionMask) {
         // SAFETY: as actions.
         unsafe { *self.this.actions() = actions.0 }

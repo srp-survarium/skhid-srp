@@ -257,6 +257,13 @@ impl BotState {
         self.goes_by = GoesBy::Players(Company { gun: Gun::Down, hunters: Vec::new(), gaps: Vec::new() });
     }
 
+    /// The mate whom he knows by this place is gone from the match: the next one there is another man.
+    pub(crate) fn knows_no_more_of(&mut self, mate: Place) {
+        if let GoesBy::Alarm(man) = &mut self.goes_by {
+            man.knows_no_more_of(mate);
+        }
+    }
+
     pub(crate) fn is_with_the_players(&self) -> bool {
         matches!(self.goes_by, GoesBy::Players(_))
     }
@@ -620,6 +627,11 @@ impl Watch {
         Duration::from_secs_f32(self.draws.range(soonest, latest))
     }
 
+    /// A man of it comes in at this place.
+    pub(crate) fn is_joined_by(&mut self, man: Place) {
+        self.group.is_joined_by(man);
+    }
+
     pub(crate) fn group(&mut self) -> &mut Group {
         &mut self.group
     }
@@ -760,7 +772,10 @@ pub(super) fn stage(due: &Due, bot: &mut Bot, state: &mut SideState, percepts: &
     let glimpsed = half_seen.last().map(|enemy| enemy.place);
     let sent = bot.features.alert.sent.take();
     let sent_after = sent.and_then(|sent| sent.caused_by);
-    let stirred_by = senses(Source::Seen).or(fired).or(glimpsed).or_else(|| senses(Source::Heard)).or(killer).or(sent_after);
+    // Of all whom he is sure of, a player is the one to tell of: the players read of him, and the story asks who saw one of them.
+    let is_player = |place| view.place(place).is_some_and(|there| !there.bot);
+    let player = percepts.iter().rfind(|percept| sure_of(percept) && is_player(percept.who)).map(|percept| percept.who);
+    let stirred_by = player.or_else(|| senses(Source::Seen)).or(fired).or(glimpsed).or_else(|| senses(Source::Heard)).or(killer).or(sent_after);
     let called = calls.iter().rev().find_map(|said| said.caused_by);
     let is_at_ease = matches!(bot.features.alert.man().map(Man::awareness), Some(Awareness::AtPost { .. }));
     bot.features.alert.record.stirs(stirred_by, called, is_at_ease);

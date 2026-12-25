@@ -7,6 +7,9 @@ use std::cmp::Reverse;
 use std::fmt;
 use std::ops::Deref;
 
+use match_place::PLACES;
+
+use crate::bodies::{NoBody, Wardrobe};
 use crate::cast::{Mix, People};
 use crate::{Mission, Name};
 
@@ -16,6 +19,7 @@ use crate::{Mission, Name};
 pub struct ForMatch {
     pub(crate) mission: Mission,
     pub(crate) level: Name,
+    players: u8,
 }
 
 /// The mission does not offer this level.
@@ -23,13 +27,6 @@ pub struct ForMatch {
 pub struct NotOffered(pub Name);
 
 impl Mission {
-    /// The mission with so many players at the first level that it offers: a room has no word for one. None: it offers
-    /// none.
-    pub fn for_players(&self, players: u8) -> Option<ForMatch> {
-        let level = self.head.difficulties.first()?;
-        self.clone().for_match(level, players).ok()
-    }
-
     /// The mission at this level with so many players. The level's factor is for the sides that are
     /// hostile to the players at the start: one that turns later keeps its numbers.
     pub fn for_match(mut self, level: &Name, players: u8) -> Result<ForMatch, NotOffered> {
@@ -78,6 +75,7 @@ impl Mission {
         Ok(ForMatch {
             mission: self,
             level: level.clone(),
+            players,
         })
     }
 }
@@ -118,6 +116,11 @@ impl ForMatch {
     /// The level that the match is played at.
     pub fn level(&self) -> &Name {
         &self.level
+    }
+
+    /// The bodies of its match: every place that is no player's can be one.
+    pub fn wardrobe(&self) -> Result<Wardrobe, NoBody> {
+        Wardrobe::deal(&self.cast, PLACES.saturating_sub(self.players).into())
     }
 }
 

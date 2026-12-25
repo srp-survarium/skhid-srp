@@ -58,6 +58,21 @@ impl Bots {
         self.watch_of(place).is_some_and(|(_, watch)| watch.counts_on(place))
     }
 
+    /// Whether a man of his group or of one that stands with it lives who does not know of the death of the man at `place`: he can still
+    /// find him, or miss him.
+    pub(crate) fn is_still_to_be_found(&self, place: Place) -> bool {
+        self.sides.iter().any(|state| {
+            let lives = |bot: &Bot| bot.scope() == state.scope && self.tracker.is_alive(bot.place);
+            state.features.alert.as_ref().is_some_and(|watch| watch.can_still_find(place)) && self.bots.iter().flatten().any(lives)
+        })
+    }
+
+    /// Where the dead man or player at `place` fell, as he was last reckoned alive. None: he lives, or has never stood anywhere.
+    pub(crate) fn fell_at(&self, place: Place) -> Option<Vec3> {
+        let dead = Some(place).filter(|&place| !self.tracker.is_alive(place))?;
+        self.tracker.body(dead)?.last_alive().map(|(_, feet)| feet)
+    }
+
     /// The bot at `place`, if it is a man of a group on watch.
     fn watch_of(&self, place: Place) -> Option<(&Bot, &Watch)> {
         let bot = self.bots.get(place)?.as_ref()?;
@@ -73,7 +88,6 @@ impl Bots {
 
     /// How sure of somebody the group of the bot at `place` is at `now` of the match's clock: its alarm or its most aware man who lives,
     /// whichever is higher. A man whose gun still comes up only looks. None: he is no man of a group on watch.
-    #[cfg_attr(not(test), expect(dead_code, reason = "a mission that asks it is not played yet"))]
     pub(crate) fn alert_of(&self, place: Place, now: u32) -> Option<Alert> {
         let (bot, watch) = self.watch_of(place)?;
         Some(watch.alert(self.living_mates(bot), now))
@@ -81,17 +95,13 @@ impl Bots {
 
     /// The highest that the group of the bot at `place` has been told in the match. A man who was stopped before he told anybody has not
     /// moved it. None: as for [`Self::alert_of`].
-    #[cfg_attr(not(test), expect(dead_code, reason = "a mission that asks it is not played yet"))]
     pub(crate) fn was_alarmed(&self, place: Place) -> Option<Alarm> {
         Some(self.watch_of(place)?.1.was_alarmed())
     }
 
-    /// The group of the bot at `place` lives at a site with a bell, which hangs at `at`.
-    pub(crate) fn hang_the_bell(&mut self, place: Place, at: Vec3) {
-        let Some(bot) = &self.bots[place] else {
-            return;
-        };
-        let slot = self.sides.slot_of(bot.scope());
+    /// The group `scope` lives at a site with a bell, which hangs at `at`.
+    pub(crate) fn hang_the_bell(&mut self, scope: Scope, at: Vec3) {
+        let slot = self.sides.slot_of(scope);
         if let Some(watch) = self.sides.state_mut(slot).features.alert.as_mut() {
             watch.has_bell(Bell::at(at));
         }
