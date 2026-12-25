@@ -376,6 +376,7 @@ impl Feature for BotState {
             goes_by,
             knows,
             bullets: _,
+            thing_strikes: _,
             record: _,
             talks_with,
             gestures,

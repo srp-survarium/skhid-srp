@@ -20,7 +20,7 @@ use mission::map::{Leaf, Map, Point as MapPoint, Position};
 use mission::{Degrees, Drawn, Mission, Name, things};
 use mission_rule::tables::{Character, Kit, Point, Trap};
 use mission_rule::{
-    CharacterRow, DOORS, Door, DoorRow, Life, MOTIONS, Places, PointRow, SCENERY, SOUNDS, Side, Sides, Sound, SoundKind, SoundRow, TRAPS, Tables, TrapRow,
+    CharacterRow, DOORS, Door, Life, MOTIONS, Places, PointRow, SCENERY, SOUNDS, Side, Sides, Sound, SoundKind, SoundRow, TRAPS, Tables, TrapRow,
 };
 use survarium::v026g::match_msgs::static_info::MatchProfile;
 
@@ -189,12 +189,6 @@ fn told_leaf(leaf: &Leaf, starts_open: bool) -> Option<Door> {
         high: u8::try_from((leaf.height.0 / f64::from(Door::HEIGHT_STEP_M)).round() as i64).ok()?,
         starts_open,
     })
-}
-
-/// The row of the tables that this door of the mission is.
-pub(crate) fn row_of_door(mission: &Mission, door: &Name) -> Option<DoorRow> {
-    let row = mission.doors.keys().position(|name| name == door)?;
-    DoorRow::new(u8::try_from(row).ok()?)
 }
 
 /// The traps that lie in a mission's match from its start: all of them.

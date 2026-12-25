@@ -32,6 +32,7 @@ impl fmt::Display for Told<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self.0 {
             Happening::Enter(area) => write!(f, "a player comes into '{area}'"),
+            Happening::Opened { door, .. } => write!(f, "the door '{door}' is opened"),
             Happening::Use { spot, .. } => write!(f, "a player uses {}", Named(spot)),
             Happening::Seen(group) => write!(f, "'{group}' sees a player"),
             Happening::Done(Played::Talk(name) | Played::Scene(name) | Played::Cutscene(name)) => {

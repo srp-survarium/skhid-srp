@@ -62,6 +62,7 @@ impl Fight {
             friends: BTreeMap::new(),
             groups_call: Vec::new(),
             things: BTreeMap::new(),
+            doors: Default::default(),
             is_clear: &|_, _| true,
         })
     }

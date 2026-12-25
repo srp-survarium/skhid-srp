@@ -76,6 +76,8 @@ pub struct Run {
     mended_at: BTreeMap<Name, Spot>,
     /// Everything of the mission that is found, as something to use, in the order of their names.
     finds: Vec<Spot>,
+    /// The doors, as something to use, in the order of their names.
+    doors: Vec<Spot>,
     /// The carried things that players may carry.
     players_things: Vec<PlayersThing>,
 }
@@ -131,8 +133,9 @@ impl Run {
         let mendable = mission.targets.iter().filter(|(_, target)| target.mend.is_some());
         let mended_at = mendable.map(|(name, target)| (name.clone(), Spot::Point(target.at.clone()))).collect();
         let finds = mission.finds.keys().cloned().map(Spot::Thing).collect();
+        let doors = mission.doors.keys().cloned().map(Spot::Door).collect();
         let players_things = PlayersThing::all(&mission);
-        Run { mission, state, mended_at, finds, players_things }
+        Run { mission, state, mended_at, finds, doors, players_things }
     }
 
     /// Takes the story on to this time, with what has happened since the last round. After the end nothing comes of it.

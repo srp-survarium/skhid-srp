@@ -5,6 +5,7 @@ mod alarms;
 mod bot;
 mod calm;
 mod checkpoint;
+mod doors;
 mod guides;
 #[cfg(test)]
 mod live_vision_tests;

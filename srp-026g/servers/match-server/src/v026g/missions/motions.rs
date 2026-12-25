@@ -1,7 +1,7 @@
 //! The motions of a mission's men as rows of its match's table ([`mission_rule::Motion`]), and the clips that the game has
 //! for them.
 //!
-//! The rows are the mission's shared poses, gestures, small acts and works, each kind in the order of its names. One whose
+//! The rows are the mission's shared poses, gestures, small acts, works and door openings, each kind in the order of its names. One whose
 //! clip the game has not in its list ([`CLIPS`]) has no row: nobody can be told it.
 
 #![forbid(unsafe_code)]
@@ -71,7 +71,38 @@ pub(super) fn rows_of(motions: &Motions) -> Vec<Motion> {
         let held = listed(work.base, Some(&work.clip))?;
         Some(row(held, Played::Held { into: None, held: held.part.clip, out: None }))
     });
-    poses.chain(gestures).chain(acts).chain(works).flatten().collect()
+    let openings = motions.openings.values().map(|opening| once(Some(&opening.clip)));
+    poses.chain(gestures).chain(acts).chain(works).chain(openings).flatten().collect()
+}
+
+/// How a man opens or shuts a door.
+pub(crate) struct ByHand {
+    /// The row of the motion and how long it plays; none: the game has no clip for it, and he is shown standing.
+    pub motion: Option<(MotionRow, Duration)>,
+    /// So long after he begins the leaf moves.
+    pub mark: Duration,
+}
+
+/// A hand's time at a handle where the motions' table has no opening.
+const AT_A_HANDLE: Duration = Duration::from_secs(1);
+
+/// The usual opening of the motions' table.
+pub(crate) fn opening(motions: &Motions) -> ByHand {
+    let openings = motions.openings.values();
+    let shown = openings.clone().filter(|opening| once(Some(&opening.clip)).is_some()).count();
+    let mut row = rows_of(motions).len() - shown;
+    for opening in openings {
+        let clip = once(Some(&opening.clip));
+        if opening.usual {
+            let motion = clip.and_then(|motion| {
+                let Played::Once(part) = motion.played else { return None };
+                Some((MotionRow::new(u8::try_from(row).ok()?)?, Duration::from_millis(part.ms.into())))
+            });
+            return ByHand { motion, mark: opening.mark.duration() };
+        }
+        row += usize::from(clip.is_some());
+    }
+    ByHand { motion: None, mark: AT_A_HANDLE }
 }
 
 /// The row of the gesture of this name, and how long it plays. None: the game has no clip for it, and nobody can be told it.

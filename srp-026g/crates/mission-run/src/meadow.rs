@@ -1,5 +1,6 @@
 //! For tests: missions, written as an author writes them, and the match around their stories.
 
+use crate::doors::DoorNow;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::Duration;
@@ -43,6 +44,7 @@ point tree x=0 y=0 z=0
 point bridge x=5 y=0 z=0
 point far_shed x=500 y=0 z=0
 point weir x=40 y=0 z=0
+leaf x=5 y=0 z=2 shut=90 open=0 width=1 height=2
 respawn-group meadow_start {
     tree
 }
@@ -211,6 +213,8 @@ pub struct Meadow {
     pub counted: u8,
     /// Who has the one thing that is carried.
     pub carrier: Option<Who>,
+    /// The doors that have been told of; every other stands shut.
+    pub doors: BTreeMap<Name, DoorNow>,
 }
 
 impl World for Meadow {
@@ -225,6 +229,10 @@ impl World for Meadow {
             Reading::HumansStanding => f64::from(self.squad.1),
             other => panic!("no story here asks for {other:?}"),
         }
+    }
+
+    fn door(&self, door: &Name) -> DoorNow {
+        self.doors.get(door).copied().unwrap_or_default()
     }
 
     fn alert(&self, group: &Name) -> Alert {
@@ -261,7 +269,8 @@ impl World for Meadow {
             | Happening::Damaged(_)
             | Happening::Mended(_)
             | Happening::Tripped(_)
-            | Happening::Dropped(_) => {
+            | Happening::Dropped(_)
+            | Happening::Opened { .. } => {
                 panic!("{happening:?} does not last")
             }
             Happening::Found(_) => panic!("{happening:?} is the story's to know"),

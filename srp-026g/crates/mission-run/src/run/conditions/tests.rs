@@ -1,3 +1,4 @@
+use crate::doors::DoorNow;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use std::time::Duration;
@@ -20,6 +21,10 @@ impl World for Match {
             Reading::HumansIn(area) if *area == name("bank") => 1.0,
             _ => 0.0,
         }
+    }
+
+    fn door(&self, _: &Name) -> DoorNow {
+        DoorNow::default()
     }
 
     fn alert(&self, group: &Name) -> Alert {
@@ -77,6 +82,7 @@ fn state() -> State {
         asked: BTreeSet::new(),
         talked: BTreeSet::new(),
         restarts_used: 0,
+        pardon: Default::default(),
         fight_over: false,
         waiting: Vec::new(),
         goes_on: None,

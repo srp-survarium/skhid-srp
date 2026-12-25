@@ -3,7 +3,6 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use mission::map::Position;
-use mission::map::Position;
 use mission::story::{Deed, Timing};
 use mission::things::Target;
 use mission::words::Bark;
@@ -104,6 +103,7 @@ fn with_done<T>(at: Duration, east: f64, presses: &[Press], done: &[Does], does:
             groups_call: Vec::new(),
             threatened: Default::default(),
             things: BTreeMap::new(),
+            doors: Default::default(),
             is_clear: &|_, _| true,
         },
         world: &Meadow::default(),

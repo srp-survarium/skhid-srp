@@ -30,6 +30,7 @@ pub(super) fn run(ctx: &mut SearchCtx<'_>) -> ControlFlow<()> {
         let fb = route_trap_ends(traps::filter_within(bot, &narrow, landings, here), me.feet, Some(to), grid)
             .with_reach(body_reach(bot, me, time))
             .shutting_walks(bot.stuck.shut_walks(time))
+            .shutting_doors(bot.walking.shut_doors.clone())
             .shutting_strenuous_links((!bot.may_leap()).then(|| links_off_foot(press, grid)))
             .biasing_failing(bot.stuck.failing_landings());
         match tactics.start_route(from, to, Access { time, side, objective }, &fb, floors) {

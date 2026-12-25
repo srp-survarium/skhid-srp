@@ -755,7 +755,23 @@ impl<'a> Playing<'a> {
             (Happening::Delivered { thing, by: Some(_) }, Happening::Delivered { thing: delivered, by: None }) => {
                 thing == delivered && self.world.is_so(waits_for)
             }
+            (Happening::Opened { door, by }, Happening::Opened { door: opened, by: opener }) => {
+                door == opened && by.as_ref().is_none_or(|by| self.is_among(opener.as_ref(), by))
+            }
             _ => waits_for == happening,
+        }
+    }
+
+    /// Whether whoever did it, the players or a man of the mission, is one of these.
+    fn is_among(&self, doer: Option<&Who>, these: &Who) -> bool {
+        let cast = &self.mission.cast;
+        match doer {
+            None => false,
+            Some(Who::Humans) => cast.has_players(these),
+            Some(doer) => {
+                let (doers, meant) = (cast.of(doer), cast.of(these));
+                !doers.is_empty() && doers.iter().all(|man| meant.contains(man))
+            }
         }
     }
 

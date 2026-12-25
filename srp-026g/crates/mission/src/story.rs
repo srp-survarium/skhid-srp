@@ -178,7 +178,8 @@ impl Event {
                 | Happening::Damaged(_)
                 | Happening::Mended(_)
                 | Happening::Tripped(_)
-                | Happening::Dropped(_),
+                | Happening::Dropped(_)
+                | Happening::Opened { .. },
             ) => false,
         }
     }
@@ -222,6 +223,8 @@ pub enum Happening {
     Delivered { thing: Name, by: Option<Who> },
     /// A player has found this stash, document or key. The story makes it of the use that takes it; the match never says it.
     Found(Name),
+    /// A player or a man of the mission has opened this door; `by`: one of these.
+    Opened { door: Name, by: Option<Who> },
 }
 
 /// Everything but a [`Deed`] is done by the story itself.
@@ -318,6 +321,8 @@ pub enum Deed {
     Door {
         door: Name,
         word: DoorWord,
+        /// The character who opens or shuts it with his motion; none: it moves by itself.
+        who: Option<Name>,
     },
     /// The group goes out of the story: its people are none of its any more, and give their bodies back once nobody sees
     /// them go.
@@ -525,6 +530,10 @@ impl Asks for Happening {
                 by.asks(each);
             }
             Happening::Found(thing) => each(NameKind::Thing, thing),
+            Happening::Opened { door, by } => {
+                each(NameKind::Door, door);
+                by.asks(each);
+            }
         }
     }
 }
@@ -622,7 +631,12 @@ impl Asks for Deed {
                 order.asks(each);
             }
             Deed::Release(who) => who.asks(each),
-            Deed::Door { door, word: _ } => each(NameKind::Door, door),
+            Deed::Door { door, word: _, who } => {
+                each(NameKind::Door, door);
+                if let Some(who) = who {
+                    each(NameKind::Character, who);
+                }
+            }
             Deed::Dismiss(group) => each(NameKind::Group, group),
             Deed::EndFight => {}
             Deed::Wave {

@@ -245,7 +245,7 @@ impl BlockTally {
                         },
                         t,
                     )
-                    .is_some_and(|b| b.who == held.who)
+                    .is_some_and(|b| b.who == Some(held.who))
                 };
                 let truly = on(&t);
                 e.false_held += u32::from(!truly);
@@ -453,7 +453,7 @@ impl BlockTally {
                     &super::friends::Shot { dirs: &[dir], distance, spread, ahead_s: 0.0 },
                     &t,
                 )
-                    .is_some_and(|blocked| blocked.who == victim)
+                    .is_some_and(|blocked| blocked.who == Some(victim))
             };
             let held = |me: PlaceView, him: PlaceView| held_on(me, him, dir);
             let on_view = held_on(

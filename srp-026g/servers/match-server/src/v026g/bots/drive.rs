@@ -1,5 +1,6 @@
 mod apart_step;
 mod arrival;
+mod at_doors;
 #[cfg(test)]
 mod bench_hooks;
 pub(super) mod calm;
@@ -269,12 +270,11 @@ fn drive_tick_inner(
     route_prog: &mut RouteProgressCache,
 ) -> Decision {
     let mut ctx = ctx::DriveCtx::open(bot, tick, view, shared, threat, route_prog);
-    for stage in STAGES {
-        if let ControlFlow::Break(decision) = stage(&mut ctx) {
-            return decision;
-        }
-    }
-    ctx.decision
+    ctx.bot.walking.shut_doors = ctx.tactics.doors.shut_to(ctx.bot.place);
+    let ended = STAGES.iter().find_map(|stage| stage(&mut ctx).break_value());
+    let mut decision = ended.unwrap_or(ctx.decision);
+    at_doors::hold(ctx.bot, &ctx.me, &ctx.tactics.doors, ctx.time, &mut decision);
+    decision
 }
 
 /// USE for a mode's artefact is pressed again this long after a press while the play still asks, ms: the bots' view runs ahead of the game's,
