@@ -65,7 +65,7 @@ mod tests {
     #[test]
     fn a_blacked_out_player_has_a_black_picture_for_a_time_at_any_tick_length() {
         for step in [20, 25, 50] {
-            let mut state = State::default();
+            let mut state = State::EMPTY;
             state.now = 1000;
             state.black_out(place(2));
             let black: Vec<u32> = (1000..4000).step_by(step).filter(|&now| state.blacked_out(place(2), now).is_some()).collect();
@@ -78,7 +78,7 @@ mod tests {
 
     #[test]
     fn a_second_one_keeps_the_first_black_and_a_later_one_does_not() {
-        let mut state = State::default();
+        let mut state = State::EMPTY;
         state.black_out(place(0), 1000);
         state.black_out(place(1), 1100);
         assert_eq!(state.blacked_out(place(0), 1100), Some(1100));
