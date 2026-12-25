@@ -23,10 +23,11 @@ pub use aim::Eye;
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
 
+use mission::cast::Cast;
 use mission::map::Position;
 use mission::story::Happening;
 use mission::words::HumanEvent;
-use mission::{Map, Name, Seconds, Spot};
+use mission::{Company, Map, Name, Seconds, Spot, Who};
 
 use super::run::{Happened, Run, Use, World};
 use super::word::{Friend, FriendWord};
@@ -40,6 +41,8 @@ pub struct Sight<'a> {
     pub down: BTreeMap<usize, Lying>,
     /// The places of the players who are shown dead.
     pub dead: BTreeSet<usize>,
+    /// The mission's people who are dead, by their places among them ([`mission::cast::Cast::men`]).
+    pub dead_men: BTreeSet<usize>,
     /// Where the feet of the story's characters are who live in the match.
     pub characters: BTreeMap<Name, Position>,
     /// Those of the story's characters who go with the players.
@@ -84,6 +87,8 @@ pub struct Watch {
     /// The places of the players who stood then, and of those who lay, from whom what has become of them is told.
     stood: BTreeSet<usize>,
     down: BTreeSet<usize>,
+    /// The mission's people who were dead then.
+    dead_men: BTreeSet<usize>,
 }
 
 /// A player as he was last seen.
@@ -150,6 +155,7 @@ impl Watch {
         seen.fates = self.fates(sight).collect();
         let told = |&(_, what): &(usize, HumanEvent)| Happened { at: sight.at, what: Happening::Human(what) };
         happened.extend(seen.fates.iter().map(told));
+        happened.extend(self.deaths(sight, &run.mission().cast));
         // A target is mended by one player at a time: who holds the key at it keeps it from the others.
         let mends = |spot: &Spot| uses.iter().any(|one| one.mends.is_some() && one.spot == spot);
         let holds = self.players.iter().filter_map(|(place, before)| Some((before.hold.as_ref()?.spot.clone(), *place)));
@@ -211,6 +217,21 @@ impl Watch {
         self.players = players;
         self.down = sight.down.keys().copied().collect();
         seen
+    }
+
+    /// A death of the mission's people is one of the man himself, if he is a character, and one in his group.
+    fn deaths(&mut self, sight: &Sight, cast: &Cast) -> Vec<Happened> {
+        let men = cast.men();
+        let new = sight.dead_men.difference(&self.dead_men).map(|&place| &men[place]);
+        let of_them = new.flat_map(|man| {
+            let himself = man.character.map(|character| Who::Character(character.name.clone()));
+            let in_group = Who::Company(Company::Group(man.group.clone()));
+            himself.into_iter().chain([in_group])
+        });
+        let happened = of_them.map(|who| Happened { at: sight.at, what: Happening::Killed(who) });
+        let happened = happened.collect();
+        self.dead_men = sight.dead_men.clone();
+        happened
     }
 
     /// What has become of the players who stood or lay at the last look. One who lay and is neither lying nor standing now

@@ -18,11 +18,17 @@
 //!
 //! **A chapter** is what the stages of its folder share. Its rules are live in each of them and asked before theirs. From
 //! stage to stage of it, what it has fired and its clocks stay; it is entered once.
+//!
+//! **A side track** runs beside the stages from when it is switched on until it is switched off; its rules are asked
+//! after the stage's. One that is switched on begins when the rules of that event, and the stage they lead to, are done.
+//! One that is switched off is gone at once, with its clocks and with what it has fired.
 
 #![forbid(unsafe_code)]
 
 #[cfg(test)]
 mod chapter_tests;
+#[cfg(test)]
+mod track_tests;
 mod conditions;
 mod live;
 mod round;
@@ -71,6 +77,7 @@ impl Run {
         let state = State {
             time: Duration::ZERO,
             stage: first.clone(),
+            tracks: Vec::new(),
             facts: facts.map(|fact| (fact.name.clone(), fact.start)).collect(),
             tasks: tasks.map(|task| (task.clone(), Task::Hidden)).collect(),
             lives: mission.targets.iter().map(|(name, target)| (name.clone(), target.lives)).collect(),

@@ -28,7 +28,7 @@ impl Run {
         }
         let asked = self.asked(world);
         let mut uses: Vec<Use> = Vec::new();
-        for live in live::rules(&self.mission, &self.state.stage) {
+        for live in live::rules(&self.mission, &self.state.stage, &self.state.tracks) {
             let Event::Happening(Happening::Use { spot, hold }) = &live.rule.on else {
                 continue;
             };

@@ -242,6 +242,7 @@ impl Look<'_> {
                 players: self.living.clone(),
                 down: self.lying.clone(),
                 dead: self.dead.clone(),
+                dead_men: self.crowd.dead_men(),
                 characters: characters.collect(),
                 friends: self.friends.clone(),
                 has_seen: self.has_seen.clone(),
@@ -312,8 +313,8 @@ impl World for Look<'_> {
             }
             // Nothing is played to its end yet, and what else happens does not last.
             Happening::Done(_) | Happening::Use { .. } | Happening::Seen(_) | Happening::Human(_) => false,
-            // What a target has left the story keeps itself.
-            Happening::Damaged(_) | Happening::Mended(_) | Happening::Destroyed(_) => false,
+            // What a target has left the story keeps itself, and the dead it counts by the reading.
+            Happening::Damaged(_) | Happening::Mended(_) | Happening::Destroyed(_) | Happening::Killed(_) => false,
         }
     }
 }

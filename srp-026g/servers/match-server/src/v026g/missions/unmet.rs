@@ -51,6 +51,7 @@ enum Asks {
 enum Layer {
     Stage(Name),
     Chapter(Name),
+    Track(Name),
 }
 
 /// The first thing that nobody here answers or does.
@@ -87,8 +88,6 @@ fn in_talks(mission: &Mission) -> Option<Unmet> {
 fn in_head(mission: &Mission) -> Option<Unmet> {
     let word = if mission.head.restarts > 0 {
         "restarts"
-    } else if !mission.head.tracks.is_empty() {
-        "tracks"
     } else {
         return None;
     };
@@ -163,13 +162,15 @@ fn numbers_of_each(rows: impl Iterator<Item = impl Iterator<Item = i64>>) -> BTr
     first_numbers.chain([0]).collect()
 }
 
-/// The chapters and the stages, each with how long its dead lie and its rules.
+/// The chapters, the stages and the tracks, each with how long its dead lie and its rules.
 fn in_layers(mission: &Mission) -> Option<Unmet> {
     let chapters = mission.chapters.iter();
     let chapters = chapters.map(|(name, chapter)| (Layer::Chapter(name.clone()), chapter.corpses, &chapter.rules));
     let stages = mission.stages.iter();
     let stages = stages.map(|(name, stage)| (Layer::Stage(name.clone()), stage.corpses, &stage.rules));
-    chapters.chain(stages).find_map(|(layer, corpses, rules)| {
+    let tracks = mission.tracks.iter();
+    let tracks = tracks.map(|(name, track)| (Layer::Track(name.clone()), None, &track.rules));
+    chapters.chain(stages).chain(tracks).find_map(|(layer, corpses, rules)| {
         if corpses.is_some() {
             return Some(Unmet { asks: Asks::Layer(layer), word: "corpses" });
         }
@@ -267,7 +268,8 @@ fn in_step(step: &Step) -> Option<&'static str> {
         | Step::Timer { .. }
         | Step::Cancel(_)
         | Step::Objective { .. }
-        | Step::CutRadio(_) => return None,
+        | Step::CutRadio(_)
+        | Step::Track { .. } => return None,
     };
     match deed {
         Deed::Hint(_) | Deed::Say { .. } | Deed::Talk(_) | Deed::Bring { .. } => None,
@@ -350,6 +352,7 @@ impl fmt::Display for Layer {
         match self {
             Layer::Stage(name) => write!(f, "stage '{name}'"),
             Layer::Chapter(name) => write!(f, "chapter '{name}'"),
+            Layer::Track(name) => write!(f, "track '{name}'"),
         }
     }
 }
@@ -439,6 +442,23 @@ mod tests {
         assert_eq!(told_of("\n    corpses fade=20"), why("`corpses`"));
         let counts = "\n    on enter=orchard if=\"counted(villagers) > 0\" {\n        fail \"No.\"\n    }";
         assert_eq!(told_of(counts), why("`counted` at line 4"));
+    }
+
+    #[test]
+    fn a_tracks_lines_are_looked_at_as_a_stages_are() {
+        let told_of = |track: &str| {
+            let bell = Bell {
+                head: "tracks side",
+                stages: &[("ring", "\n    on enter=bank {\n        win\n    }")],
+                tracks: &[("side", track)],
+                ..Bell::default()
+            };
+            told(&bell.compiled())
+        };
+        assert_eq!(told_of("\n    on killed=baker {\n        track side off\n    }"), None);
+        let counts = "\n    on enter=orchard if=\"counted(villagers) > 0\" {\n        fail \"No.\"\n    }";
+        let why = "its track 'side' asks for `counted` at line 3, and this server has nobody for it yet";
+        assert_eq!(told_of(counts).as_deref(), Some(why));
     }
 
     #[test]

@@ -4,9 +4,10 @@ use std::time::Duration;
 use mission::map::Position;
 use mission::story::Happening;
 use mission::words::Word;
-use mission::{Name, Seconds, Spot};
+use mission::{Company, Name, Seconds, Spot, Who};
 
 use super::super::meadow::{Bell, Play, name};
+use super::super::run::Happened;
 use super::super::word::{Friend, FriendWord};
 use super::{Eye, Lying, Offer, Player, Press, Seen, Sight, Watch, offered};
 
@@ -49,6 +50,8 @@ struct Watched {
     /// Where the players lie, by their places, and the places of those who are dead.
     down: BTreeMap<usize, Lying>,
     dead: BTreeSet<usize>,
+    /// The mission's people who are dead, by their places among them.
+    dead_men: BTreeSet<usize>,
 }
 
 impl Watched {
@@ -88,6 +91,7 @@ impl Watched {
             wall: None,
             down: BTreeMap::new(),
             dead: BTreeSet::new(),
+            dead_men: BTreeSet::new(),
         }
     }
 
@@ -103,6 +107,7 @@ impl Watched {
             players: players.iter().cloned().collect(),
             down: self.down.clone(),
             dead: self.dead.clone(),
+            dead_men: self.dead_men.clone(),
             characters: BTreeMap::from([(name("baker"), self.baker)]),
             friends: BTreeMap::from([(name("baker"), Friend { offers: self.word, last: None })]),
             has_seen: std::mem::take(&mut self.has_seen),
@@ -128,6 +133,7 @@ impl Watched {
                     format!("uses {}{}", word(spot), held(*hold))
                 }
                 Happening::Seen(group) => format!("{group} has seen a player"),
+                Happening::Killed(who) => format!("{who:?} dies"),
                 Happening::Human(what) => what.written().to_owned(),
                 other => panic!("{other:?}"),
             };
@@ -514,4 +520,21 @@ fn what_became_of_a_player_before_a_restart_is_not_told_after_it() {
     watched.watch = watched.watch.as_kept();
     watched.dead = [0].into();
     assert_eq!(watched.look(100, &[]), NOTHING);
+}
+
+#[test]
+fn a_death_of_the_missions_people_is_told_once_for_each() {
+    let mut watched = Watched::new();
+    let happened = |watched: &mut Watched, millis| {
+        watched.with_sight(millis, &[], |watch, play, sight| watch.look(sight, &play.run, &play.world).happened)
+    };
+    assert_eq!(happened(&mut watched, 100), []);
+    watched.dead_men.insert(0);
+    let at = Duration::from_millis(200);
+    let man = &watched.play.run.mission().cast.men()[0];
+    let group = Who::Company(Company::Group(man.group.clone()));
+    let himself = man.character.map(|character| Who::Character(character.name.clone()));
+    let told: Vec<_> = himself.into_iter().chain([group]).map(|who| Happened { at, what: Happening::Killed(who) }).collect();
+    assert_eq!(happened(&mut watched, 200), told);
+    assert_eq!(happened(&mut watched, 300), []);
 }

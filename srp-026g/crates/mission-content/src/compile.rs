@@ -11,7 +11,7 @@ use crate::{
 };
 
 /// The kinds of file whose lines are not compiled yet.
-const NOT_YET: [&str; 3] = ["remarks", "track-file", "scene-file"];
+const NOT_YET: [&str; 2] = ["remarks", "scene-file"];
 
 /// A mission that breaks a rule is not compiled. In one that keeps them all, what the language has and nothing
 /// plays yet is told, each form where it stands.
@@ -33,6 +33,7 @@ pub fn compile(sources: &Sources, game: &dyn GameData) -> Result<Mission, Vec<Fi
         objectives: story::objectives(&mut definitions),
         stages: story::stages(&mut definitions, &chapters),
         chapters,
+        tracks: story::tracks(&mut definitions),
         talks: talk::read(&mut definitions),
         encounters: encounter::read(&mut definitions),
         trials: trial::read(&mut definitions),

@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use mission::condition::{Condition, Reading};
 use mission::story::{Deed, Event, Fires, Happening, Step};
-use mission::words::TaskVerb;
+use mission::words::{OnOff, TaskVerb};
 use mission::{DeadEnd, Drawn, Name, Played, Seconds, Who};
 
 use super::conditions::{Asked, World};
@@ -38,6 +38,10 @@ pub(super) struct Playing<'a> {
     round: Round,
     /// How often the stage has changed in it.
     changes: usize,
+    /// The tracks that are switched on and have not begun yet, in the order in which they were.
+    to_begin: Vec<Name>,
+    /// How many tracks have begun in it.
+    begun: usize,
 }
 
 /// Something that rules wait for and that comes at its own time. Of two at one moment the lesser one counts as the first.
@@ -61,10 +65,13 @@ impl<'a> Playing<'a> {
             state,
             round: Round::default(),
             changes: 0,
+            to_begin: Vec::new(),
+            begun: 0,
         }
     }
 
     pub fn begin(mut self, first: &Name) -> Round {
+        self.to_begin = self.mission.head.tracks.clone();
         let turn = self.enter(first, None, Duration::ZERO);
         self.settle(turn, Duration::ZERO);
         self.round
@@ -171,15 +178,20 @@ impl<'a> Playing<'a> {
             return;
         }
         for live in self.rules() {
+            if !self.is_live(&live) {
+                continue;
+            }
             let came = match &live.rule.on {
                 Event::When(condition) => self.becomes_true(live.at, condition).then_some(now),
                 Event::NoProgress(apart) => self.stands_still(*apart, now),
                 Event::Entered | Event::Timer(_) | Event::Happening(_) => None,
             };
             let turn = came.and_then(|at| self.fire(vec![live], Cause::Came, at));
-            if turn.is_some() {
+            let leaves = turn.is_some();
+            self.settle(turn, now);
+            if leaves {
                 // The next stage has looked at its own rules as it began.
-                return self.settle(turn, now);
+                return;
             }
         }
     }
@@ -247,7 +259,7 @@ impl<'a> Playing<'a> {
     fn fire(&mut self, rules: Vec<LiveRule<'a>>, cause: Cause, at: Duration) -> Option<Turn<'a>> {
         let mut turn = None;
         for live in rules {
-            if !self.asked().may_fire(&live, at) {
+            if !self.is_live(&live) || !self.asked().may_fire(&live, at) {
                 continue;
             }
             self.state.fired.insert(live.at, at);
@@ -291,6 +303,8 @@ impl<'a> Playing<'a> {
             Step::Add { fact, by } => {
                 self.set(fact, self.state.facts[fact].saturating_add(*by), at)
             }
+            // Its track was switched off by a step before this one: the clock would be nobody's.
+            Step::Timer { .. } if !self.has_owner(of) => {}
             Step::Timer { clock, runs } => {
                 let ends = at.saturating_add(runs.duration());
                 self.state.clocks.insert(clock.clone(), Clock { ends, of });
@@ -305,6 +319,8 @@ impl<'a> Playing<'a> {
                 }
             }
             Step::Encounter(_) => unreachable!("a mission with {step:?} is refused as the server starts"),
+            Step::Track { track, to: OnOff::On } => self.switch_on(track),
+            Step::Track { track, to: OnOff::Off } => self.switch_off(track, at),
             // A clock that still runs may send a wave after the fight is over: none comes any more.
             Step::Deed(Deed::Wave { .. }) if self.state.fight_over => {}
             Step::Deed(deed) => {
@@ -341,48 +357,115 @@ impl<'a> Playing<'a> {
         }
     }
 
-    /// Goes where the rules of an event lead, and on from there while the first rules of a stage lead further.
+    /// Goes where the rules of an event lead, and on from there while the first rules of a stage lead further; then
+    /// begins the tracks that were switched on, which may lead on again.
     fn settle(&mut self, turn: Option<Turn<'a>>, at: Duration) {
         let mut next = turn;
-        while let Some(turn) = next {
-            next = match turn {
-                Turn::End(end) => {
-                    self.end(end, at);
-                    None
-                }
-                Turn::Goto(stage) if self.changes == MOST_CHANGES => {
+        loop {
+            next = match next {
+                Some(Turn::End(end)) => return self.end(end, at),
+                Some(Turn::Goto(stage)) if self.changes == MOST_CHANGES => {
                     self.note(at, Noted::NotEntered(stage.clone()));
                     None
                 }
-                Turn::Goto(stage) => {
+                Some(Turn::Goto(stage)) => {
                     self.changes += 1;
                     let mission = self.mission;
                     let left = mission.stages[&self.state.stage].chapter.as_ref();
                     self.enter(stage, left, at)
+                }
+                None if self.state.end.is_some() || self.to_begin.is_empty() => return,
+                None => {
+                    let track = self.to_begin.remove(0);
+                    self.begin_track(track, at)
                 }
             };
         }
     }
 
     /// Goes into this stage, from a stage of the chapter `left`. A chapter goes on while the story goes from stage to stage
-    /// of it: what it has fired and its clocks stay, and it has not been entered again.
+    /// of it: what it has fired and its clocks stay, and it has not been entered again. The tracks go on over every change.
     fn enter(&mut self, stage: &Name, left: Option<&Name>, at: Duration) -> Option<Turn<'a>> {
         let chapter = self.mission.stages[stage].chapter.as_ref();
         let goes_on = chapter.is_some() && chapter == left;
-        let begins_anew = |layer| layer == Layer::Stage || !goes_on;
+        let begins_anew = |layer| match layer {
+            Layer::Stage => true,
+            Layer::Chapter => !goes_on,
+            Layer::Track(_) => false,
+        };
         self.state.stage = stage.clone();
         self.state.moved = at;
-        self.state.clocks.retain(|_, clock| !begins_anew(clock.of));
-        self.state.fired.retain(|rule, _| !begins_anew(rule.layer));
-        self.state.held.retain(|rule| !begins_anew(rule.layer));
+        self.forget(begins_anew);
         self.note(at, Noted::Stage(stage.clone()));
         if let Some(goal) = self.mission.goal_in(stage) {
             self.tick(&goal.objective, TaskVerb::Show, at);
         }
         let begins: Vec<_> = self.rules().filter(|live| begins_anew(live.at.layer)).collect();
+        self.begin_rules(&begins, at)
+    }
+
+    /// The track is on from here. It may switch others, and itself anew; more often than each track once, and as often
+    /// again as a stage may change, is a mistake of the mission.
+    fn begin_track(&mut self, track: Name, at: Duration) -> Option<Turn<'a>> {
+        if self.begun == self.mission.tracks.len() + MOST_CHANGES {
+            self.note(at, Noted::NotBegun(track));
+            return None;
+        }
+        self.begun += 1;
+        let begins: Vec<_> = live::track_rules(self.mission, &track).collect();
+        self.note(at, Noted::Track { track: track.clone(), to: OnOff::On });
+        self.state.tracks.push(track);
+        self.begin_rules(&begins, at)
+    }
+
+    /// Nothing for a track that is on already.
+    fn switch_on(&mut self, track: &Name) {
+        if !self.state.tracks.contains(track) && !self.to_begin.contains(track) {
+            self.to_begin.push(track.clone());
+        }
+    }
+
+    fn switch_off(&mut self, track: &Name, at: Duration) {
+        self.to_begin.retain(|waiting| waiting != track);
+        let Some(place) = self.state.tracks.iter().position(|running| running == track) else {
+            return;
+        };
+        self.state.tracks.remove(place);
+        let own = live::layer_of(self.mission, track);
+        self.forget(|layer| layer == own);
+        self.note(at, Noted::Track { track: track.clone(), to: OnOff::Off });
+    }
+
+    /// Drops the clocks of these layers and what their rules have fired.
+    fn forget(&mut self, is_gone: impl Fn(Layer) -> bool) {
+        self.state.clocks.retain(|_, clock| !is_gone(clock.of));
+        self.state.fired.retain(|rule, _| !is_gone(rule.layer));
+        self.state.held.retain(|rule| !is_gone(rule.layer));
+    }
+
+    /// Whether the track of this rule is still on. A stage and a chapter are left only when an event's rules are done.
+    fn is_live(&self, live: &LiveRule) -> bool {
+        match live.at.layer {
+            Layer::Chapter | Layer::Stage => true,
+            Layer::Track(_) => self.state.tracks.contains(live.within),
+        }
+    }
+
+    fn has_owner(&self, layer: Layer) -> bool {
+        match layer {
+            Layer::Chapter | Layer::Stage => true,
+            Layer::Track(_) => {
+                let mut running = self.state.tracks.iter();
+                running.any(|track| live::layer_of(self.mission, track) == layer)
+            }
+        }
+    }
+
+    /// The rules that have just become live: first those on "entered", then those that wait for what is already so.
+    fn begin_rules(&mut self, begins: &[LiveRule<'a>], at: Duration) -> Option<Turn<'a>> {
         let entered = begins.iter().filter(|live| live.rule.on == Event::Entered);
         let turn = self.fire(entered.copied().collect(), Cause::Came, at);
-        turn.or_else(|| self.look_back(&begins, at))
+        turn.or_else(|| self.look_back(begins, at))
     }
 
     /// The rules that have just become live and wait for what is already so. One that fires again and again counts each
@@ -390,6 +473,9 @@ impl<'a> Playing<'a> {
     fn look_back(&mut self, begins: &[LiveRule<'a>], at: Duration) -> Option<Turn<'a>> {
         let mut looked_at = Vec::new();
         for &live in begins {
+            if !self.is_live(&live) {
+                continue;
+            }
             let rules = match &live.rule.on {
                 Event::When(condition) => {
                     let holds = self.becomes_true(live.at, condition);
@@ -424,6 +510,7 @@ impl<'a> Playing<'a> {
         match happening {
             Happening::Done(Played::Talk(talk)) => self.state.talked.contains(talk),
             Happening::Destroyed(target) => self.state.lives.get(target) == Some(&0),
+            Happening::Killed(who) => self.world.number(&Reading::Killed(who.clone())) > 0.0,
             happening => self.world.is_so(happening),
         }
     }
@@ -446,7 +533,7 @@ impl<'a> Playing<'a> {
 
     /// Those that are live in the present stage.
     fn rules(&self) -> impl Iterator<Item = LiveRule<'a>> + use<'a> {
-        live::rules(self.mission, &self.state.stage)
+        live::rules(self.mission, &self.state.stage, &self.state.tracks)
     }
 
     fn rules_on(&self, event: &Event) -> Vec<LiveRule<'a>> {

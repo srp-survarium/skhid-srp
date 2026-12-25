@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::condition::Condition;
 use crate::names::{Asks, NameKind, all};
-use crate::words::{How, HumanEvent, TaskVerb};
+use crate::words::{How, HumanEvent, OnOff, TaskVerb};
 use crate::{Arrival, Metres, Mission, Name, Played, Seconds, Speaker, Spot, Text, Whereabouts, Who};
 
 /// Something that is asked of the players.
@@ -38,6 +38,14 @@ pub struct Chapter {
     /// The goal of those of its stages that name none.
     pub goal: Option<Goal>,
     pub corpses: Option<Seconds>,
+    pub rules: Vec<Rule>,
+}
+
+/// A side track: rules that run beside the main line from the moment it is switched on until it is switched off,
+/// over every change of the stage.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Track {
+    /// From top to bottom, as they are asked.
     pub rules: Vec<Rule>,
 }
 
@@ -108,7 +116,11 @@ impl Event {
     pub fn lasts(&self) -> bool {
         match self {
             Event::Happening(
-                Happening::Enter(_) | Happening::Done(_) | Happening::Arrived { .. } | Happening::Destroyed(_),
+                Happening::Enter(_)
+                | Happening::Done(_)
+                | Happening::Arrived { .. }
+                | Happening::Destroyed(_)
+                | Happening::Killed(_),
             ) => true,
             Event::Entered
             | Event::Timer(_)
@@ -143,6 +155,8 @@ pub enum Happening {
     Mended(Name),
     /// The target has lost its last life.
     Destroyed(Name),
+    /// A man of them has died: a character, or any member of a group.
+    Killed(Who),
 }
 
 /// Everything but a [`Deed`] is done by the story itself.
@@ -176,6 +190,11 @@ pub enum Step {
     CutRadio(Name),
     /// Its group fights by this list from now on, in place of any other.
     Encounter(Name),
+    /// Switches this side track on or off.
+    Track {
+        track: Name,
+        to: OnOff,
+    },
     Deed(Deed),
     /// The steps of `then` if this holds as the story comes to them, and otherwise the others.
     If {
@@ -292,6 +311,13 @@ impl Asks for Chapter {
     }
 }
 
+impl Asks for Track {
+    fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
+        let Track { rules } = self;
+        rules.asks(each);
+    }
+}
+
 impl Asks for Goal {
     fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
         // A clock's name is asked for by nobody: it is there while it runs.
@@ -347,6 +373,7 @@ impl Asks for Happening {
             Happening::Damaged(target) | Happening::Mended(target) | Happening::Destroyed(target) => {
                 each(NameKind::Target, target);
             }
+            Happening::Killed(who) => who.asks(each),
         }
     }
 }
@@ -389,6 +416,7 @@ impl Asks for Step {
             Step::Objective { objective, verb: _ } => each(NameKind::Objective, objective),
             Step::CutRadio(site) => each(NameKind::Site, site),
             Step::Encounter(encounter) => each(NameKind::Encounter, encounter),
+            Step::Track { track, to: _ } => each(NameKind::Track, track),
             Step::Fail(why) => why.asks(each),
             Step::Deed(deed) => deed.asks(each),
             Step::If {

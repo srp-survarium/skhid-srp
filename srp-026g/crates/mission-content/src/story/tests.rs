@@ -327,8 +327,8 @@ fn what_is_not_compiled_yet_is_told_with_its_line() {
     for (old, new, told) in [
         (
             "    on seen=villagers {",
-            "    on killed=villagers {",
-            vec![(29, "killed")],
+            "    on missing=villagers {",
+            vec![(29, "missing")],
         ),
         (
             "follow humans",

@@ -14,6 +14,8 @@ pub struct State {
     /// The last round's.
     pub time: Duration,
     pub stage: Name,
+    /// The side tracks that are switched on, in the order in which they were.
+    pub tracks: Vec<Name>,
     pub facts: BTreeMap<Name, i64>,
     pub tasks: BTreeMap<Name, Task>,
     /// What each target has left; none with no life is ever whole again.

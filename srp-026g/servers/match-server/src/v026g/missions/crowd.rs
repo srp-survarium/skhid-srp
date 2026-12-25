@@ -62,6 +62,13 @@ impl Crowd<'_> {
         Some(count as f64)
     }
 
+    /// The mission's people who are dead, by their places among them.
+    pub fn dead_men(&self) -> BTreeSet<usize> {
+        let men = self.men.iter().enumerate();
+        let dead = men.filter(|(_, man)| man.presence == Presence::Dead);
+        dead.map(|(place, _)| place).collect()
+    }
+
     fn count_of(&self, company: &Company, counted: &[Presence]) -> usize {
         self.count(&Who::Company(company.clone()), counted)
     }

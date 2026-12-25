@@ -50,6 +50,7 @@ respawn-group meadow_start {
         "map \"meadow\"
 area bank circle at=bridge r=5
 area orchard circle at=tree r=5
+area shed circle at=bridge r=5
 ",
     ),
     (
@@ -95,6 +96,8 @@ pub struct Bell<'a> {
     /// Lines of `things.kdl`.
     pub things: &'a str,
     pub stages: &'a [(&'a str, &'a str)],
+    /// Side tracks, each a name and the lines of its block. The head says which run from the start.
+    pub tracks: &'a [(&'a str, &'a str)],
     pub talk: Option<(&'a str, &'a str)>,
     pub chapter: Option<Chapter<'a>>,
 }
@@ -125,6 +128,9 @@ impl Bell<'_> {
             let folder = self.chapter.as_ref().filter(|chapter| chapter.stages.contains(name));
             let folder = folder.map(|chapter| format!("{}/", chapter.name)).unwrap_or_default();
             write(&format!("bell/stages/{folder}{name}.kdl"), &stage);
+        }
+        for (name, lines) in self.tracks {
+            write(&format!("bell/tracks/{name}.kdl"), &format!("track {name} {{{lines}\n}}"));
         }
         if let Some(Chapter { name, lines, .. }) = &self.chapter {
             let chapter = format!("chapter {name} {{{lines}\n}}");
@@ -210,6 +216,7 @@ impl World for Meadow {
             Happening::Enter(area) => self.inside.contains(area),
             Happening::Done(played) => self.ended.contains(played),
             Happening::Arrived { .. } | Happening::Destroyed(_) => false,
+            Happening::Killed(_) => panic!("the story asks by the reading"),
             Happening::Use { .. } | Happening::Seen(_) | Happening::Human(_) | Happening::Damaged(_) | Happening::Mended(_) => {
                 panic!("{happening:?} does not last")
             }
