@@ -890,11 +890,12 @@ mod tests {
         assert_eq!(play.round(), [at(0, "room")]);
     }
 
-    /// While the match has no body for him the time goes on without him. Once it has one he looks for an entry as if his wave had just come.
+    /// While the match has no body for him, and his wave still waits for one, the time goes on without him. Once it has one
+    /// he looks for an entry as if his wave had just come.
     #[test]
     fn a_man_who_waited_long_for_a_body_still_comes_by_the_entries_of_his_wave() {
         let mut play = Play::with_entries(&["log", "room"]);
-        play.bodies.send(0, &Wave { from: vec![name("log")], entry_wait: 20_000, body_wait: 30_000 }, StoryTime(play.now));
+        play.bodies.send(0, &Wave { from: vec![name("log")], entry_wait: 20_000, body_wait: 300_000 }, StoryTime(play.now));
         play.bodies.waves_come(StoryTime(play.now));
         play.seen = vec!["log"];
         for _ in 0..200 {
