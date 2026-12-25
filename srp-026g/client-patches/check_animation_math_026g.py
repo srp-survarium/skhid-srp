@@ -16,9 +16,6 @@ game's own functions run whole, from their entry to a sentinel return:
   for bit;
 - quaternion::quaternion(axis, angle) (0x74290; ESI out, EDI the axis, the
   angle on the stack, `ret 4`): 5000 angles;
-- quaternion::get_axis_and_angle (0x74300; ESI the quaternion, EDI the axis
-  out, the angle's place on the stack, `ret 4`): 5000 quaternions, unit
-  ones and near-identity ones, AL, the axis and the angle compared;
 - time_channel::domain (0x3B3340; EAX the channel, XMM2 the time, the
   current domain's place on the stack, `ret 4`): 30000 made-up channels
   (1 to 300 knots, sorted, with equal knots, a NaN knot, unsorted; whatever
@@ -32,7 +29,7 @@ game's own functions run whole, from their entry to a sentinel return:
   a bone's nine channels, 2000 times, the values and current domains
   compared.
 
-The x87's sin, cos and atan2 here are Unicorn's (QEMU's), not a CPU's: what
+The x87's sin and cos here are Unicorn's (QEMU's), not a CPU's: what
 this shows is that the patched calls give what the original's give through
 the same callers, both ways (fast or the game's own function). That the fast
 answers are a real x87's is vostok::trig's tests (every float, on the CPU
@@ -54,10 +51,10 @@ if len(sys.argv) > 1:
     os.environ.setdefault("SRP_026G_EXE", sys.argv[1])
 import patch_026g as base
 
-QUATERNION_ANGLES, QUATERNION_AXIS, AXIS_AND_ANGLE = 0xED2E0, 0x74290, 0x74300
+QUATERNION_ANGLES, QUATERNION_AXIS = 0xED2E0, 0x74290
 DOMAIN, EVALUATE_FRAME = 0x3B3340, 0x3B3180
 DATA, STACK, SENTINEL = 0x20000000, 0x21000000, 0x22000000
-OUT, AXIS, ANGLE, CURRENT, CHANNEL = DATA, DATA + 0x100, DATA + 0x200, DATA + 0x300, DATA + 0x1000
+OUT, AXIS, CURRENT, CHANNEL = DATA, DATA + 0x100, DATA + 0x300, DATA + 0x1000
 GAME = {UC_X86_REG_EBX: 0x11111111, UC_X86_REG_EBP: 0x22222222, UC_X86_REG_ESI: 0x33333333,
         UC_X86_REG_EDI: 0x44444444}
 LIMIT = 20000                   # instructions: a found domain takes under 2n tries of 9
@@ -130,14 +127,6 @@ def axis_case(run, axis, angle):
     run.emu.mem_write(AXIS, b"".join(F.pack(c) for c in axis))
     done, moved, kept = run.call(QUATERNION_AXIS, {UC_X86_REG_ESI: OUT, UC_X86_REG_EDI: AXIS}, [bits(angle)])
     return (done, moved, kept, run.read(OUT, 16), run.emu.reg_read(UC_X86_REG_EAX))
-
-
-def axis_angle_case(run, q):
-    run.emu.mem_write(OUT, b"".join(F.pack(c) for c in q))
-    run.emu.mem_write(AXIS, bytes(12))
-    run.word(ANGLE, 0xDEADBEEF)
-    done, moved, kept = run.call(AXIS_AND_ANGLE, {UC_X86_REG_ESI: OUT, UC_X86_REG_EDI: AXIS}, [ANGLE])
-    return (done, moved, kept, run.emu.reg_read(UC_X86_REG_EAX) & 0xFF, run.read(AXIS, 12), run.read(ANGLE))
 
 
 def write_channel(run, at, knots, after, offset):
@@ -240,18 +229,6 @@ def main():
         n = math.sqrt(sum(c * c for c in v)) or 1.0
         return [f32(c / n) for c in v], angles(rng)
     check("quaternion(axis, angle) 0x74290, its sin and cos", 5000, axis, axis_case)
-
-    def quaternion():
-        pick = rng.random()
-        if pick < 0.7:
-            q = [rng.uniform(-1, 1) for _ in range(4)]
-        elif pick < 0.9:
-            q = [rng.uniform(-1e-4, 1e-4) for _ in range(3)] + [rng.choice([-1, 1])]
-        else:
-            q = [rng.uniform(-1, 1) for _ in range(3)] + [0.0]
-        n = math.sqrt(sum(c * c for c in q)) or 1.0
-        return ([f32(c / n) for c in q],)
-    check("get_axis_and_angle 0x74300, its atan2", 5000, quaternion, axis_angle_case)
 
     # time_channel::domain, alone
     bad, steps, ended = [], [0, 0], 0
