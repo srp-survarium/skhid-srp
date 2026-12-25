@@ -1109,7 +1109,8 @@ fn an_alarmed_group_calls_for_help_once_and_a_calm_one_not() {
 #[test]
 fn another_man_runs_for_help_when_the_first_is_lost() {
     let calls = |hurt: Option<Place>| {
-        let mut game = Match::with_player_at(HIDDEN);
+        // A player whom the runner makes out on his way keeps him there, and this is not about that.
+        let mut game = Setup::with_nobody_about().begins();
         asks_for_help(&mut game);
         // Told before the first world shows him, he would forget it as his life begins.
         game.goes_m([GUARD, MATE], 2_000);
