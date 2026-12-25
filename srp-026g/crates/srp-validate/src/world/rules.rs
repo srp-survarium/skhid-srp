@@ -1025,6 +1025,9 @@ fn mission_rule_back(middle: &[u8], tables: &mission_rule::Tables) -> Result<(us
     if rule.view().is_some_and(|(view, _)| !view.fits(tables)) {
         return Err(Reason::MissionShot);
     }
+    if rule.thing_lies().is_some_and(|point| tables.point(point).is_none()) {
+        return Err(Reason::MissionThing);
+    }
     Ok((at, rule))
 }
 
@@ -1952,6 +1955,18 @@ mod tests {
             let refused = reason(rules(&section, &of(mode::MISSION, WorldBeyond::Mission(short))));
             assert_eq!(refused, Some(*why));
         }
+        let to = mission_rule::ThingTo::Point(mission_rule::PointRow::new(1).unwrap());
+        let laid = mission_rule::Command::Thing(mission_rule::Moved { to, turn: false });
+        let mut with_a_thing = mission_rule::State::EMPTY;
+        for value in laid.values() {
+            with_a_thing.step(&tables(2, 1, 0), 0, place(0), value);
+        }
+        let of_a_thing = bytes(&with_a_thing.encode());
+        let [one_point, two_points] = [1, 2].map(|points| tables(points, 1, 0));
+        let in_a_match_of = |tables| {
+            reason(rules(&Section { at: 0, bytes: &of_a_thing }, &of(mode::MISSION, WorldBeyond::Mission(tables))))
+        };
+        assert_eq!([&one_point, &two_points].map(in_a_match_of), [Some(Reason::MissionThing), None]);
         // The world of these rules, with nobody in it, is asked for no range's desk.
         let length = u16::try_from(whole.len()).unwrap().to_le_bytes();
         let world = [&[0; 12][..], &length, &whole, &[0; 2]].concat();
