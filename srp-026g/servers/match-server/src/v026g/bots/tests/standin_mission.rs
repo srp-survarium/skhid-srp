@@ -439,7 +439,9 @@ mod tests {
         let mut game = play(&runs::commands());
         let faults: Vec<Fault> = rule(&mut game).faults().iter().map(|&(_, _, fault)| fault).collect();
         let done = Fault::Decided(Verdict::Won);
-        assert_eq!(faults, [Fault::Dropped, Fault::DataWithoutCode, done, Fault::NoCommand, Fault::NoLife]);
+        // Place 1 is a player's: neither calm nor a sign is for him.
+        let (calm, sign) = (Fault::NoLife, Fault::NoLife);
+        assert_eq!(faults, [Fault::Dropped, Fault::DataWithoutCode, done, Fault::NoCommand, calm, sign]);
     }
 
     #[test]
