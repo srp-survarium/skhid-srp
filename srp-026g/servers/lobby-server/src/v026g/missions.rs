@@ -169,7 +169,7 @@ impl Roster {
 
     /// Each of its bodies' profile in a match of this tier.
     pub(super) fn profiles(&self, tier: BotTier) -> Vec<MatchProfile> {
-        let profile = |Body { name, side, outfits }: &Body| outfit::profile(name, side.team(), outfits, tier, self.rushers);
+        let profile = |Body { name, side, outfits, called: _ }: &Body| outfit::profile(name, side.team(), outfits, tier, self.rushers);
         self.bodies.iter().map(profile).collect()
     }
 

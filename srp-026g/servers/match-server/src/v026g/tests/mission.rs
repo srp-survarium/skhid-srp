@@ -73,9 +73,10 @@ fn without_traps() -> Mission {
 }
 
 /// The mission with these rules as its whole story, and no goal: the kept mission's other stages go, and their waves' men
-/// with them.
+/// with them, and what its people remark on.
 fn with_rules(mut mission: Mission, rules: Vec<Rule>) -> Mission {
     let first = name("crossing");
+    mission.remarks.clear();
     mission.head.stages.retain(|stage| *stage == first);
     mission.stages.retain(|stage, _| *stage == first);
     let stage = mission.stages.get_mut(&first).expect("the stage it begins in");
@@ -919,7 +920,8 @@ fn after_an_alarm_a_sites_men_have_other_posts() {
 }
 
 /// One man guards the lodge's door at the bridge, and the other sleeps inside. The lodge's one entry is behind the wall. He is not in the
-/// match while the lodge is calm, comes out there once the guard sees the player, and has a post outside when all is over.
+/// match while the lodge is calm, comes out there once the guard sees the player, and when all is over stands beside him at the door:
+/// guards stand in pairs, and the door's own spot is the first man's.
 #[test]
 fn a_man_who_sleeps_inside_comes_out_behind_the_wall_when_his_group_fights() {
     const BEHIND_THE_WALL: Position = Position { x: -8.0, y: 0.0, z: -20.0 };
@@ -948,8 +950,11 @@ fn a_man_who_sleeps_inside_comes_out_behind_the_wall_when_his_group_fights() {
     assert_eq!(life(&bench, 0, sleeper).map(|life| usize::from(life.point.get())), row_of_the_room);
 
     show_at(&mut bench, sleeper, BEHIND_THE_WALL);
-    let stands_by_the_door = |bench: &Bench| is_posted_at(bench, first + 1, (door.x, door.z));
+    // A spot beside a post is on the nearest ring round its point, 3 m from it.
+    let is_beside = |spot: Position| (APART..=3.5).contains(&(spot.x - door.x).hypot(spot.z - door.z));
+    let stands_by_the_door = |bench: &Bench| bench.game().post_of(first + 1).is_some_and(is_beside);
     assert!(bench.until(90_000, stands_by_the_door), "he has no post on guard");
+    assert!(is_posted_at(&bench, first, (door.x, door.z)), "the door is the first man's");
     bench.assert_no_faults();
 }
 
@@ -1434,36 +1439,70 @@ fn sends(wave: u16, count: i64) -> Step {
     Step::Deed(Deed::Wave { wave, group, from, after, entry_wait, wait_at_most, order, count, per_player })
 }
 
-/// Of the match's 19 bodies 18 belong to men whom the story never brings, the last to the man of the first wave. The man of the second
-/// wave comes once that one is dead, in his place, for the match has nobody else's to give.
-#[test]
-fn a_man_for_whom_no_body_is_left_comes_in_the_place_of_one_who_is_dead() {
+/// The place of the match's last body.
+const LAST_BODY: usize = 19;
+
+/// In a match of one player, a mission whose story sends two waves of one raider each as it begins. Of the match's 19 bodies 18
+/// belong to men whom the story never brings, so the second raider waits for the body of the first, at [`LAST_BODY`].
+fn with_one_body_for_two() -> Mission {
     let mut mission = with_rules(without_traps(), vec![Rule { on: Event::Entered, ..at_the_bridge(vec![sends(0, 1), sends(1, 1)]) }]);
     mission.cast.groups.get_mut(&name("villagers")).expect("villagers").people.truncate(1);
     let raiders = mission.cast.groups.get_mut(&name("raiders")).expect("raiders");
     let person = raiders.mix[0].person.clone();
     raiders.people = vec![People::Unnamed { count: 17, per_player: None, person }];
+    mission
+}
+
+/// Whether the man at this place came in (true) or left (false), each time.
+fn comings(bench: &Bench, place: usize) -> Vec<bool> {
+    let events = bench.game().events().iter();
+    events.filter(|(_, who, _)| *who == place).map(|&(_, _, entered)| entered).collect()
+}
+
+/// The man of the second wave comes once that of the first is dead, in his place, for the match has nobody else's to give.
+#[test]
+fn a_man_for_whom_no_body_is_left_comes_in_the_place_of_one_who_is_dead() {
+    let mission = with_one_body_for_two();
     let of_match = mission.clone().for_match(&name("normal"), 1).expect("its level");
     assert_eq!((of_match.cast.men().len(), of_match.wardrobe().expect("a body for everybody").bodies().len()), (20, 19));
     let setup = roster(&of_match, 1);
     let mut bench = patrol_bench_of(mission, setup, open_floor());
-    let place = 19;
-    let comings = |bench: &Bench| -> Vec<bool> {
-        bench.game().events().iter().filter(|(_, who, _)| *who == place).map(|&(_, _, entered)| entered).collect()
-    };
+    let place = LAST_BODY;
     assert!(bench.until(3_000, plays));
     show(&mut bench, 0, None);
-    assert!(bench.until(10_000, |bench| comings(bench) == [true]), "{:?}", bench.game().events());
+    assert!(bench.until(10_000, |bench| comings(bench, place) == [true]), "{:?}", bench.game().events());
     show(&mut bench, place, Some([3.0, 0.0, 0.0]));
     bench.run(5_000);
-    assert_eq!(comings(&bench), [true], "he lives");
+    assert_eq!(comings(&bench, place), [true], "he lives");
     show(&mut bench, place, None);
-    assert!(bench.until(20_000, |bench| comings(bench) == [true, false, true]), "{:?}", comings(&bench));
+    assert!(bench.until(20_000, |bench| comings(bench, place) == [true, false, true]), "{:?}", comings(&bench, place));
     show(&mut bench, place, Some([3.0, 0.0, 0.0]));
     bench.run(3_000);
     let walks = bench.clients[0].relays_of(place as u8).len();
     bench.run(3_000);
     assert!(bench.clients[0].relays_of(place as u8).len() > walks, "the next man's bot plays him");
+    bench.assert_no_faults();
+}
+
+/// The stage lets the dead fade, so the dead raider's body goes to the one who waits although the player stands beside him.
+#[test]
+fn where_the_story_lets_the_dead_fade_a_body_goes_before_a_players_eyes() {
+    let mut mission = with_one_body_for_two();
+    mission.stages.get_mut(&name("crossing")).expect("the stage it begins in").corpses = Some(Seconds(8.0));
+    let of_match = mission.clone().for_match(&name("normal"), 1).expect("its level");
+    let mut bench = patrol_bench_of(mission, roster(&of_match, 1), open_floor());
+    let place = LAST_BODY;
+    assert!(bench.until(3_000, plays));
+    // Dead until the man is in: on the open floor a player who stands would see him come.
+    show(&mut bench, 0, None);
+    assert!(bench.until(10_000, |bench| comings(bench, place) == [true]), "{:?}", bench.game().events());
+    show(&mut bench, place, Some([3.0, 0.0, 0.0]));
+    show(&mut bench, 0, Some([3.0, 0.0, 2.0]));
+    bench.run(3_000);
+    show(&mut bench, place, None);
+    bench.run(6_000);
+    assert_eq!(comings(&bench, place), [true], "not yet the time");
+    assert!(bench.until(10_000, |bench| comings(bench, place).starts_with(&[true, false])), "{:?}", comings(&bench, place));
     bench.assert_no_faults();
 }
 
@@ -2040,7 +2079,8 @@ fn a_panel_far_behind_is_told_anew_instead_of_every_line_it_missed() {
 }
 
 /// A whole talk in a match of two: a question, the brief, back to the questions and the start, while the other player walks
-/// away. The talk goes on for the one who stays, and the story hears of its end.
+/// away. The talk goes on for the one who stays. The start is the squad's to vote on, so it waits for the mate, until the
+/// room's owner starts without him; then the story hears of its end.
 #[test]
 fn a_talk_is_held_to_its_start_while_a_mate_walks_away() {
     let talk = "
@@ -2118,6 +2158,11 @@ fn a_talk_is_held_to_its_start_while_a_mate_walks_away() {
     assert_eq!(verdict(&bench), None);
     assert!(!has(&bench, 0, "T -|") && !has(&bench, 0, "|Come back."), "{:?}", bench.clients[0].panel_lines());
     picks(&mut bench, "P 1 1");
+    assert!(!has(&bench, 0, "|Off you go."), "{:?}", bench.clients[0].panel_lines());
+    // After a minute the owner has the answer under the brief's two, which starts the vote without whoever is away.
+    bench.run(60_000);
+    picks(&mut bench, "P 1 3");
+    bench.run(1_500);
     assert!(has(&bench, 0, "|Off you go."), "{:?}", bench.clients[0].panel_lines());
     assert!(bench.until(10_000, |bench| verdict(bench) == Some(Verdict::Won)));
     assert!(has(&bench, 0, "T -|") && has(&bench, 1, "T -|"));
