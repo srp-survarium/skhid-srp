@@ -3,6 +3,7 @@
 
 #[cfg(test)]
 use std::sync::Arc;
+use std::time::Duration;
 
 use survarium::v026g::arms_race::Ladder;
 use survarium::v026g::loadouts::BotTier;
@@ -12,7 +13,7 @@ use survarium::v026g::twist::Armed;
 
 use crate::v026g::registry::BotIdentity;
 
-use super::super::alert::{Kind, Numbers};
+use super::super::alert::{Ease, Kind, Numbers};
 use super::super::rng::Rng;
 use super::super::bot_state::NextKit;
 use super::super::counters::MatchCounts;
@@ -22,6 +23,7 @@ use super::super::layers::MapLayers;
 #[cfg(test)]
 use super::super::objective::Mode;
 use super::super::objective::ModeRules;
+use super::super::plays::Running;
 use super::super::plays::duty::Duty;
 use super::super::search::SearchMemory;
 use super::super::side::{BadSide, Part, Relations, Scope, Side, Treated};
@@ -33,7 +35,7 @@ use super::super::trace::Trace;
 use super::super::tuning::Tuning;
 use super::super::view::Place;
 use super::super::view::Tracker;
-use super::super::{Bot, Bots, accuracy, hit_share, kin, leaves, live_grenades, recoil, reflex, routes, stock, tuning, view, zone_cost};
+use super::super::{Bot, Bots, Seated, accuracy, hit_share, kin, leaves, live_grenades, recoil, reflex, routes, stock, tuning, view, zone_cost};
 #[cfg(feature = "client-test")]
 use super::super::client_tests;
 #[cfg(feature = "jump-test")]
@@ -202,6 +204,75 @@ impl Bots {
         Ok(self.with_tier(tier_of(identities)))
     }
 
+    /// This man of a mission has the body at `place` from now on: a bot of its own, calm, of whom nothing is left that another man of the
+    /// place was or knew. This is the one place where the bots learn who a man is. Or why he cannot be armed.
+    pub(crate) fn seat(&mut self, place: Place, him: Seated) -> Result<(), ArmError> {
+        let Seated { scope, kind, treated, profile, identity, kit, seed } = him;
+        let slot = self.sides.slot_of(scope);
+        let mut bot = Bot::new(seed, place, scope, identity.map(|bot| bot.role), self.sides.tuning(slot));
+        bot.arm_issued(profile, None)?;
+        bot.keeps_to(kit);
+        bot.gear.client_sway = recoil::ClientSway::Live;
+        bot.features.stock.pantry = stock::Pantry::of_profile(profile);
+        self.tracker.belongs_to(place, scope);
+        self.bots[place] = Some(bot);
+        self.joins_his_group(place);
+        self.set_kind(place, kind);
+        self.treat(place, treated);
+        Ok(())
+    }
+
+    /// The bot at `place`, a man of a mission's group, goes by the alarm of his group, or by the players' fight if his group has none.
+    pub(super) fn joins_his_group(&mut self, place: Place) {
+        let Some(bot) = &mut self.bots[place] else {
+            return;
+        };
+        let slot = self.sides.slot_of(bot.scope());
+        // How long a friend of the players stays wary after a fight of theirs, his own draw.
+        let tuning = &self.sides.tuning(slot).alert;
+        let (soonest, latest) = (tuning.calm_again_soonest_s.get(), tuning.calm_again_latest_s.get());
+        let rest = Rng::for_bot(self.static_seed, place).fork().range(soonest, latest);
+        match self.sides.state_mut(slot).features.alert.as_mut() {
+            Some(watch) => {
+                bot.features.alert.stands_guard();
+                watch.is_joined_by(place);
+            }
+            None => bot.features.alert.goes_with_the_players(Ease::resting(Duration::from_secs_f32(rest))),
+        }
+    }
+
+    /// The man at `place` comes in now. A man who is posted on guard has his whole group on guard from then on.
+    pub(crate) fn enters(&mut self, place: Place) {
+        let Some(bot) = self.bots[place].as_ref().filter(|bot| bot.features.alert.kind().starts_wary) else {
+            return;
+        };
+        let slot = self.sides.slot_of(bot.scope());
+        if let Some(watch) = self.sides.state_mut(slot).features.alert.as_mut() {
+            watch.stands_guard();
+        }
+    }
+
+    /// The body of the dead man at `place` goes: whoever has not found him yet never will, and the next man of the place is another one to
+    /// everybody.
+    pub(crate) fn takes_away(&mut self, place: Place) {
+        for slot in self.sides.slots() {
+            if let Some(watch) = self.sides.state_mut(slot).features.alert.as_mut() {
+                watch.has_no_more(place);
+            }
+        }
+        for bot in self.bots.iter_mut().flatten() {
+            bot.features.alert.knows_no_more_of(place);
+        }
+    }
+
+    /// The match has bots of these scopes too, though none of them is there as it begins.
+    pub(crate) fn with_scopes(mut self, scopes: impl IntoIterator<Item = Scope>) -> Self {
+        for scope in scopes {
+            self.sides.have(scope);
+        }
+        self
+    }
+
     /// How the bots change kits in a match of `twist` (`None`: of no twist). One that deals everyone the same kits has a bot draw
     /// one of them for every life, as the players there do; a bot that kept the first until it was spent would hold one gun from
     /// the match's start to its end, and so would every other.
@@ -321,6 +392,11 @@ impl Bots {
         self.tracker.set_relations(relations);
     }
 
+    /// Nobody fights anybody from now on ([`Relations::end_the_fight`]).
+    pub(crate) fn end_the_fight(&mut self) {
+        self.tracker.end_the_fight();
+    }
+
     /// [Gap 13] The mode's plain respawn delay, ms (no radio): an enemy's return as a player can know it.
     pub(crate) fn set_plain_respawn_ms(&mut self, ms: u32) {
         self.tracker.set_plain_respawn_ms(ms);
@@ -370,43 +446,31 @@ impl Bots {
     /// the players' side go by the players' fight. Or why no man can go by them.
     pub(crate) fn keep_watch(&mut self, level: &LevelTimes) -> Result<(), String> {
         let players: Vec<Side> = self.tracker.scopes().filter(|scope| scope.part() == Part::Whole).map(|scope| scope.side()).collect();
-        for slot in self.sides.slots() {
+        for (number, slot) in self.sides.slots().enumerate() {
             let scope = self.sides.state(slot).scope;
-            if scope.part() == Part::Whole {
-                continue;
-            }
-            if players.contains(&scope.side()) {
-                for bot in self.bots.iter_mut().flatten().filter(|bot| bot.scope() == scope) {
-                    bot.features.alert.goes_with_the_players();
-                }
+            if scope.part() == Part::Whole || players.contains(&scope.side()) {
                 continue;
             }
             let numbers = Numbers::of(&self.sides.tuning(slot).alert, level)?;
-            let mut men = Vec::new();
-            for bot in self.bots.iter_mut().flatten().filter(|bot| bot.scope() == scope) {
-                bot.features.alert.stands_guard();
-                men.push(bot.place);
+            // A stream of the match's own for each group, begun by its first man; of one who has nobody yet, by a number that is no place.
+            let first = self.bots.iter().flatten().find(|bot| bot.scope() == scope).map(|bot| bot.place);
+            let draws = Rng::for_bot(self.static_seed, first.unwrap_or(self.bots.len() + number)).fork();
+            self.sides.state_mut(slot).features.alert = Some(Watch::new([], numbers, draws));
+        }
+        for place in 0..self.bots.len() {
+            if self.bots[place].as_ref().is_some_and(|bot| bot.scope().part() != Part::Whole) {
+                self.joins_his_group(place);
             }
-            // A stream of the match's own for each group, begun by its first man.
-            let draws = Rng::for_bot(self.static_seed, men.first().copied().unwrap_or(0)).fork();
-            self.sides.state_mut(slot).features.alert = Some(Watch::new(men, numbers, draws));
         }
         Ok(())
     }
 
     /// The kind of man that the bot at `place` is, as his mission's author has him.
-    pub(crate) fn set_kind(&mut self, place: Place, kind: Kind) {
+    pub(in super::super) fn set_kind(&mut self, place: Place, kind: Kind) {
         if let Some(bot) = &mut self.bots[place] {
             bot.features.alert.is_of(kind);
             let slot = self.sides.slot_of(bot.scope());
-            if kind.starts_wary
-                && let Some(watch) = self.sides.state_mut(slot).features.alert.as_mut()
-            {
-                watch.stands_guard();
-            }
-            if kind.skill.is_some() {
-                bot.take_skill(self.sides.crew_of(slot).life_skill_of(kind.skill));
-            }
+            bot.take_skill(self.sides.crew_of(slot).life_skill_of(kind.skill));
         }
     }
 
@@ -415,10 +479,44 @@ impl Bots {
         self.tracker.treat(place, treated);
     }
 
+    #[cfg(test)]
+    pub(crate) fn is_chosen_last(&self, place: Place) -> bool {
+        self.tracker.is_chosen_last(place)
+    }
+
     /// The duty that the bot at `place` has from now on; none takes it from him.
     pub(crate) fn give_duty(&mut self, place: Place, duty: Option<Duty>) {
         if let Some(bot) = &mut self.bots[place] {
             bot.playing.duty = duty;
+        }
+    }
+
+    /// Who has the mission's thing in both hands from now on. A bot that has it neither fires nor runs, as with a battery.
+    pub(crate) fn thing_is_in_hands(&mut self, place: Option<Place>) {
+        self.tracker.thing_is_in_hands(place);
+    }
+
+    /// Whether the bot at `place` has been at the thing where its duty has it for as long as that takes, at `now` of the match's
+    /// clock.
+    pub(crate) fn has_done_with_the_thing(&self, place: Place, now: u32) -> bool {
+        let Some(bot) = self.bots.get(place).and_then(Option::as_ref).filter(|_| self.tracker.is_alive(place)) else {
+            return false;
+        };
+        match (&bot.playing.running, &bot.playing.duty) {
+            (Some(Running::Carry(state)), Some(Duty::Carry(carry))) => state.has_done_it(carry, now),
+            _ => false,
+        }
+    }
+
+    /// Whether the bot at `place` has found that it cannot walk a piece of the player's way that its duty has it go to the
+    /// thing by.
+    pub(crate) fn has_lost_his_way(&self, place: Place) -> bool {
+        let Some(bot) = self.bots.get(place).and_then(Option::as_ref).filter(|_| self.tracker.is_alive(place)) else {
+            return false;
+        };
+        match (&bot.playing.running, &bot.playing.duty) {
+            (Some(Running::Carry(state)), Some(Duty::Carry(carry))) => state.has_lost_his_way(carry),
+            _ => false,
         }
     }
 
@@ -431,7 +529,6 @@ impl Bots {
 
     /// Whether a change of guard takes the bot at `place` from what its duty says, within so long after `now` of the
     /// match's clock: what it does then cannot be told ahead.
-    #[expect(dead_code, reason = "the quiet guide asks it")]
     pub(crate) fn is_relieved_soon(&self, place: Place, within_ms: u32, now: u32) -> bool {
         let from = self.bots.get(place).and_then(Option::as_ref).and_then(|bot| bot.playing.relieved_from);
         from.is_some_and(|from| now.saturating_add(within_ms) >= from)

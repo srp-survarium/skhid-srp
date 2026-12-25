@@ -168,10 +168,11 @@ fn the_page_of_a_goal_stays_on_its_ground() {
         told(&light("Fill it."), &["one", "two", "three"], ""),
         [""; 0]
     );
-    // The highest of its texts counts.
+    // The highest of its texts counts. A text for a place is one of the place where the task's thing lies.
+    let paper = "thing paper document at=\"bridge\" title=\"A letter\" task=light {\npage \"Yes.\"\n}\n";
     let two_texts = long.replace("\ntext", "\ntext \"Fill it.\" at=bridge\ntext");
     assert_eq!(
-        told(&two_texts, &["one", "two", "three"], ""),
+        told(&two_texts, &["one", "two", "three"], paper),
         too_high(499, 3)
     );
     // The stashes have a row, too.
@@ -242,7 +243,7 @@ fn a_task_that_an_earlier_stage_has_shown_can_still_be_open() {
         task("light", "order=2", "Light the lamps", long.trim_end())
     );
     for (name, order) in later.iter().zip(3..) {
-        let settings = format!("order={order} at-win=done");
+        let settings = format!("order={order} optional=#true at-win=done");
         tasks.push_str(&task(name, &settings, "Find some more oil", "Oil."));
     }
     let show: String = later
