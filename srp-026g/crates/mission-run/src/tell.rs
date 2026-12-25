@@ -311,6 +311,7 @@ impl Teller {
                 | Deed::Pastime { .. }
                 | Deed::PastimeFree(_)
                 | Deed::Bring { .. }
+                | Deed::Teleport { .. }
                 | Deed::Wave { .. }
                 | Deed::Order { .. }
                 | Deed::Release(_)

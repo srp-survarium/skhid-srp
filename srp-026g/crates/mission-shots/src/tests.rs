@@ -54,7 +54,7 @@ fn along(camera: &str) -> Eye {
 #[test]
 fn a_camera_by_a_man_stands_where_the_scene_has_him() {
     let (mission, cutscenes, who) = mission(|who| {
-        let bring = Deed::Bring { who: Who::Character(who.clone()), at: Some(Arrival::Point(name("there"))) };
+        let bring = Deed::Teleport { who: Who::Character(who.clone()), at: vec![name("there")], black: true };
         vec![shot(along("near"), 4.0, Vec::new()), shot(Eye::Close(who.clone()), 4.0, vec![Step::Deed(bring)])]
     });
     let stage = Stage::new(&mission.map, &mission.doors, &mission.cast, &cutscenes).expect("a stage");
@@ -69,7 +69,7 @@ fn a_camera_by_a_man_stands_where_the_scene_has_him() {
 #[test]
 fn a_cut_is_straight_when_it_is_near_or_asked_ahead_and_a_man_who_is_brought_needs_black() {
     let (mission, cutscenes, who) = mission(|who| {
-        let bring = Deed::Bring { who: Who::Character(who.clone()), at: Some(Arrival::Point(name("there"))) };
+        let bring = Deed::Teleport { who: Who::Character(who.clone()), at: vec![name("there")], black: true };
         vec![
             shot(along("near"), 4.0, Vec::new()),
             shot(along("near"), 1.0, Vec::new()),
@@ -84,6 +84,24 @@ fn a_cut_is_straight_when_it_is_near_or_asked_ahead_and_a_man_who_is_brought_nee
     assert!(matches!(cuts[2], Err(CutFault::TooSoon { seconds: 1.0, .. })), "{:?}", cuts[2]);
     assert!(matches!(cuts[3], Ok(Cut::AskedAhead { seconds: 4.0, .. })), "{:?}", cuts[3]);
     assert_eq!(cuts[4], Err(CutFault::Moves(who)));
+}
+
+#[test]
+fn a_man_who_stands_is_moved_by_a_teleport_and_not_by_a_bring() {
+    let feet = |deed: fn(Name) -> Deed| {
+        let (mut mission, mut cutscenes, who) = mission(|who| vec![shot(along("near"), 4.0, vec![Step::Deed(deed(who.clone()))])]);
+        let mut here = mission.map.points[&name("there")].clone();
+        here.position = Position { x: 5.0, y: 0.0, z: 0.0 };
+        mission.map.points.insert(name("here"), here);
+        cutscenes.get_mut(&name("first")).unwrap().mark = Some(name("here"));
+        let stage = Stage::new(&mission.map, &mission.doors, &mission.cast, &cutscenes).expect("a stage");
+        let men = stage.men(&name("first"), 0);
+        assert_eq!(men[0][0].who, who);
+        men[0][0].feet
+    };
+    let brought = feet(|who| Deed::Bring { who: Who::Character(who), at: Some(Arrival::Point(name("there"))) });
+    let moved = feet(|who| Deed::Teleport { who: Who::Character(who), at: vec![name("there")], black: true });
+    assert_eq!((brought, moved), ([5.0, 0.0, 0.0], [0.0, 0.0, 10.0]));
 }
 
 #[test]

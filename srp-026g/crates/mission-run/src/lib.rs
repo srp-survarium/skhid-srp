@@ -26,6 +26,7 @@ pub mod run;
 mod scenes;
 mod short_scenes;
 pub mod speech;
+pub mod teleport;
 pub mod tell;
 mod vote;
 pub mod watch;

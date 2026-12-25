@@ -282,7 +282,7 @@ fn need(word: &str, key: Option<&str>) -> Option<Need> {
         ) => Some(Need::Stay),
         ("respawn-group", "")
         | (
-            "entry" | "trap" | "door" | "call-help" | "mark" | "on" | "remark",
+            "entry" | "trap" | "door" | "call-help" | "mark" | "on" | "remark" | "teleport",
             "at",
         )
         | ("wave" | "pressure", "from")

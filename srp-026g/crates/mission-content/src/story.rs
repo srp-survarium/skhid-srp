@@ -364,6 +364,11 @@ fn step(reader: &mut Reader, line: Given) -> Option<Step> {
             who: reader.one(line, "w"),
             at: reader.at_most_one(line, "at"),
         }),
+        StepKind::Teleport => Step::Deed(Deed::Teleport {
+            who: reader.one(line, "w"),
+            at: line.one("at"),
+            black: line.at_most_one("black").unwrap_or(true),
+        }),
         StepKind::Order => Step::Deed(Deed::Order {
             who: reader.one(line, "w"),
             order: order(reader, line)?,

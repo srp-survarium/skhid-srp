@@ -61,7 +61,7 @@ fn split_off_what_is_placed(shot: &Shot, is_from_black: bool) -> (Vec<Step>, Vec
     let first = shot.steps.iter().position(takes_time).unwrap_or(shot.steps.len());
     let steps = shot.steps.iter().cloned().enumerate();
     let (placed, others): (Vec<_>, Vec<_>) = steps.partition(|(place, step)| {
-        is_from_black && *place < first && matches!(step, Step::Deed(Deed::Bring { .. }))
+        is_from_black && *place < first && matches!(step, Step::Deed(Deed::Bring { .. } | Deed::Teleport { .. }))
     });
     let of = |steps: Vec<(usize, Step)>| steps.into_iter().map(|(_, step)| step).collect();
     (of(placed), of(others))

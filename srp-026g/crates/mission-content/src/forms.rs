@@ -71,7 +71,7 @@ forms! {
         Checkpoint = "checkpoint", Win = "win", Fail = "fail", EndFight = "end-fight", Track = "track",
         Do = "do", If = "if", Else = "else", Objective = "objective", Hint = "hint", Marker = "marker",
         Unmark = "unmark", Reveal = "reveal", Sound = "sound", Blast = "blast", Switch = "switch",
-        Bring = "bring", Wave = "wave", Dismiss = "dismiss", Kill = "kill", Spring = "spring",
+        Bring = "bring", Teleport = "teleport", Wave = "wave", Dismiss = "dismiss", Kill = "kill", Spring = "spring",
         CutRadio = "cut-radio", Order = "order", Release = "release", Pastime = "pastime",
         PastimeFree = "pastime-free", Encounter = "encounter", Relation = "relation", Play = "play",
         Talk = "talk", Show = "show", Pose = "pose", Gesture = "gesture", Act = "act", Pair = "pair",

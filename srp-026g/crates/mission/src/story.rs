@@ -482,6 +482,13 @@ pub enum Deed {
         who: Who,
         at: Option<Arrival>,
     },
+    /// Those of them who live stand at these points from now on, one each, looking the point's way, with the life they have.
+    Teleport {
+        who: Who,
+        at: Vec<Name>,
+        /// A player who has his own picture has it go black for it.
+        black: bool,
+    },
     /// Instead of their daily life, until the next order or a release.
     Order {
         who: Who,
@@ -958,6 +965,10 @@ impl Asks for Deed {
             Deed::Bring { who, at } => {
                 who.asks(each);
                 at.asks(each);
+            }
+            Deed::Teleport { who, at, black: _ } => {
+                who.asks(each);
+                at.iter_mut().for_each(|point| each(NameKind::Point, point));
             }
             Deed::Order { who, order } => {
                 who.asks(each);
