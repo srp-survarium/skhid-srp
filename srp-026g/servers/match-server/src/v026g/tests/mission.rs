@@ -1319,7 +1319,7 @@ fn a_man_for_whom_no_body_is_left_comes_in_the_place_of_one_who_is_dead() {
     let raiders = mission.cast.groups.get_mut(&name("raiders")).expect("raiders");
     let person = raiders.mix[0].person.clone();
     raiders.people = vec![People::Unnamed { count: 17, per_player: None, person }];
-    let of_match = mission.for_players(1).expect("its level");
+    let of_match = mission.clone().for_match(&name("normal"), 1).expect("its level");
     assert_eq!((of_match.cast.men().len(), of_match.wardrobe().expect("a body for everybody").bodies().len()), (20, 19));
     let setup = roster(&of_match, 1);
     let mut bench = patrol_bench_of(mission, setup, open_floor());
