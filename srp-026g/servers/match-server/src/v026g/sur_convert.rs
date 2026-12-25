@@ -220,6 +220,8 @@ pub enum ConvertError {
     Read(std::io::Error),
     NoHeader,
     NoOptions,
+    /// The recording has a 0xE4, and this build cannot read it.
+    UnreadOptions(static_info::StaticInfoError),
     NoWorlds,
     Sur(sur::SurError),
     /// The file made fails its own check: a bug.
@@ -232,6 +234,7 @@ impl std::fmt::Display for ConvertError {
             Self::Read(error) => write!(f, "the recording: {error}"),
             Self::NoHeader => write!(f, "no header note"),
             Self::NoOptions => write!(f, "no 0xE4 (static info) in the recording"),
+            Self::UnreadOptions(why) => write!(f, "the recording's 0xE4 (static info) does not read: {why}"),
             Self::NoWorlds => write!(
                 f,
                 "no uploaded world in the recording the match server took (or, in an older \
@@ -716,6 +719,8 @@ struct Gather {
     /// Which uploads a key frame may be made of; the worlds the server
     /// took, as they come.
     worlds_from: WorldsFrom,
+    /// Why the first 0xE4 that did not read did not: said when none read.
+    unread_options: Option<static_info::StaticInfoError>,
 }
 
 impl Gather {
@@ -746,6 +751,7 @@ impl Gather {
             rosters: BTreeMap::new(),
             prepared: BTreeMap::new(),
             worlds_from: WorldsFrom::of_header(&head),
+            unread_options: None,
         })
     }
 
@@ -838,14 +844,21 @@ impl Gather {
                     if let Ok(prepare) = late_join::Prepare::decode(&whole, dictionary) {
                         let first = self.prepared.entry(prepare.proposal.place).or_insert(clock);
                         *first = (*first).min(clock);
-                    } else if let Ok((_, parsed)) = static_info::parse_payload(&whole, dictionary) {
-                        let roster = parsed.players.len() as u8;
-                        place.roster = roster;
-                        self.options
-                            .entry(roster)
-                            .or_insert_with(|| whole[1..].to_vec());
-                        let first = self.rosters.entry(roster).or_insert((clock, parsed));
-                        first.0 = first.0.min(clock);
+                    } else {
+                        match static_info::parse_payload(&whole, dictionary) {
+                            Ok((_, parsed)) => {
+                                let roster = parsed.players.len() as u8;
+                                place.roster = roster;
+                                self.options
+                                    .entry(roster)
+                                    .or_insert_with(|| whole[1..].to_vec());
+                                let first = self.rosters.entry(roster).or_insert((clock, parsed));
+                                first.0 = first.0.min(clock);
+                            }
+                            Err(why) => {
+                                self.unread_options.get_or_insert(why);
+                            }
+                        }
                     }
                     continue;
                 }
@@ -901,6 +914,7 @@ fn finish(
         rosters,
         prepared,
         worlds_from,
+        unread_options,
     } = gathered;
     // The places' half-read uploads and options are of no use now.
     drop(places);
@@ -1064,7 +1078,10 @@ fn finish(
         report.inputs_per_minute[minute] += 1;
     }
 
-    let (&roster, options_stream) = options.iter().next_back().ok_or(ConvertError::NoOptions)?;
+    let (&roster, options_stream) = options
+        .iter()
+        .next_back()
+        .ok_or_else(|| unread_options.map_or(ConvertError::NoOptions, ConvertError::UnreadOptions))?;
     report.roster = roster;
     let options_decoded = lzma2::unpack(options_stream, 0x578A0)
         .map(|bytes| bytes.len())
