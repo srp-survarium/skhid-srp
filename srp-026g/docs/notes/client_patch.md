@@ -7225,7 +7225,10 @@ PROVEN in the code, run under Unicorn (`check_mission_squad_026g.py`). Not run i
 - **What it is.** A player of a mission who is hit dead falls instead of dying, if a mate stands and somebody of the
   squad has a medkit. A mate who holds the use key on him helps him up; one whom nobody helps dies. Who falls, for how
   long and what a help takes is `mission_rule::State::step_squad`'s, and its state is part of patch 600's. The body
-  stands as it was for now: there are no clips of a lying man yet.
+  stands as it was for now. The content already has the clips of a fallen man (pack `downed`, in the list
+  `gameplay/srp/downed.user_animations`: the fall, lying, pulled up, getting up alone), and no code plays them yet.
+  Each is in the frame of his heading as he fell and carries the body's way in `object_movement`; where it leaves him,
+  and which way it turns him, is `scripts/downed/clips.tsv`.
 - **A deadly hit is put off by the game itself.** `on_affect` 0x2DA480 sets the mark (+33Dh), and `base_player::tick`
   kills by it at its next run (0x2DAA74, the vtable's +4Ch). The mark is in the saved world, and `hit_impl` returns at once
   for a player who has it (0x2D9BA9). So one who is down keeps his mark, which spares him every other hit, and his tick
@@ -7488,7 +7491,8 @@ PROVEN in the game's code under Unicorn (`check_mission_thing_026g.py`); not run
   taken out of the world, put into the hands (the pending object, as a use does) or out of them (a switch to the gun),
   and the rule hears that it was taken or has left them.
 - **What is off in a mission.** It cannot be taken by a press and has no prompt, there is no "bring it to your base",
-  no mark on its carrier, and no blow is swung with it (patch 143).
+  no mark on its carrier, and no blow is swung with it (patch 143) unless the command that gave it says that its
+  carrier may strike (the mission's `strike=#true`).
 
 ### 3.171 A squad that begins again from its checkpoint (patch 600)
 
