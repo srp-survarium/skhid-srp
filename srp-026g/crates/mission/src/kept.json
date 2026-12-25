@@ -1,6 +1,6 @@
 {
-  "form": 29,
-  "hash": "11fd5e26d7a6238fac9d53cb794abc843080f64332a48704ef4577d3d66de767",
+  "form": 30,
+  "hash": "1dfe395cbc4f06007f674462ca9b8174999650e3e3a43862cc1ee4bdad9c8a04",
   "mission": {
     "sources": "b5a7711314f08e817ba5161413da59339457d6fb38453d6d2926dfb65e738258",
     "head": {
@@ -1072,6 +1072,7 @@
         "spares": []
       }
     },
+    "stashes": {},
     "objectives": {
       "find": {
         "order": 2,
