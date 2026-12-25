@@ -205,7 +205,6 @@ impl Observer {
             watches,
             groups_call,
             counted_on: (0..cast.len()).map(counts_on).collect(),
-            has_seen: has_seen.collect(),
             places,
             things,
             done: done.iter().filter_map(does).collect(),

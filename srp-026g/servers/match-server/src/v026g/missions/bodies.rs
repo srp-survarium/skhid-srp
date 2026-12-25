@@ -966,7 +966,7 @@ mod tests {
         let mut play = Play::begin();
         let from = vec![name("log")];
         let due = StoryTime(play.now + 5_000);
-        play.bodies.send(0, &Wave { from, entry_wait: 20_000 }, due);
+        play.bodies.send(0, &Wave { from, entry_wait: 20_000, body_wait: 30_000 }, due);
         play.bodies.call_off(0);
         play.bodies.waves_come(due);
         assert_eq!(play.round(), NOBODY);

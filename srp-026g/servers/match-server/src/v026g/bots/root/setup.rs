@@ -475,7 +475,7 @@ impl Bots {
     }
 
     /// How his enemies treat the man at `place` from now on.
-    pub(in super::super) fn treat(&mut self, place: Place, treated: Treated) {
+    pub(crate) fn treat(&mut self, place: Place, treated: Treated) {
         self.tracker.treat(place, treated);
     }
 

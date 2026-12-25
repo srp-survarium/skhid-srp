@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use mapdata::Vec3;
-use mission::cast::{Cast, Group, Routine};
+use mission::cast::{Cast, Routine};
 use mission::encounter::Task;
 use mission::map::{Leg, Map, Position, Post, PostPlace, Route, Stop};
 use mission::shared::{Difficulty, Fight, Profile, Skill};
@@ -187,7 +187,7 @@ pub(crate) fn fight_of(map: &Map, order: &Order) -> Option<bots::Does> {
     match order {
         Order::Hold(area) => Some(bots::Does::Holds(ground(area))),
         Order::Attack(area) => Some(bots::Does::Attacks(ground(area))),
-        Order::Man(_) | Order::Stay(_) | Order::Follow { .. } | Order::Walk { .. } | Order::CallHelp { .. } | Order::Wreck { .. } => None,
+        Order::Man(_) | Order::Stay(_) | Order::Follow { .. } | Order::Walk { .. } | Order::CallHelp { .. } | Order::Wreck { .. } | Order::Carry { .. } => None,
     }
 }
 

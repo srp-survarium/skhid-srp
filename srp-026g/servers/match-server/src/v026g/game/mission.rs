@@ -761,10 +761,17 @@ impl Game {
             for trap in std::mem::take(&mut people.traps) {
                 game.command(people, Command::LayTrap(trap), now);
             }
-            // moves nobody, and he goes as he would without it.
-            Some(Order::Walk { led: None, .. } | Order::Man(_) | Order::CallHelp { .. })
-            // moves nobody, and he goes as he would without it. So does one to carry a thing that is not laid yet.
-            Some(Order::Walk { led: None, .. } | Order::Hold(_) | Order::Attack(_) | Order::Man(_) | Order::CallHelp { .. } | Order::Carry { .. })
+            // Once the traps are laid, whoever was told of one knows it as he knows his own.
+            if let Some(walkers) = game.walkers.as_mut() {
+                for (man, place) in entered {
+                    for at in bots::traps_told_of(&people.mission, man) {
+                        walkers.bots.man_knows_trap(place, on_map(at), people.traps_laid_ms);
+                    }
+                }
+            }
+            if let Some(command) = people.thing.as_mut().and_then(CarriedThing::lay_out) {
+                game.command(people, command, now);
+            }
         });
     }
 
