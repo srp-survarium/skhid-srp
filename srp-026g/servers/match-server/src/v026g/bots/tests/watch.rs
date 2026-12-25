@@ -36,6 +36,8 @@ const HIDDEN: [f32; 2] = [60.0, 30.0];
 const STANDS: [[f32; 2]; 4] = [IN_SIGHT, [28.0, 10.0], [36.0, 14.0], [75.0, 10.0]];
 const LOOKS: [[f32; 2]; 4] = [IN_SIGHT, IN_SIGHT, [39.0, 14.0], [79.0, 10.0]];
 const STARTLE_MS: u32 = 2_000;
+/// A mission's dead come back by its story alone: longer than any of these matches lasts.
+const NEVER_AGAIN_S: u32 = 3_600;
 
 fn at([x, z]: [f32; 2]) -> Vec3 {
     Vec3::new(x, 0.0, z)
@@ -106,7 +108,8 @@ impl Setup {
         let times = LevelTimes { startle_s: Positive::of(STARTLE_MS as f32 / 1000.0), ..LevelTimes::NORMAL };
         bots.keep_watch(&times).expect("times to go by");
         bots.map_ready(world.clone());
-        let game = Game::seated(world, &seats, 5, None, None, None);
+        let mut game = Game::seated(world, &seats, 5, None, None, None);
+        game.respawn_rule = Some((NEVER_AGAIN_S, 0.0));
         let mut begun = Match { bots, game, clock: 0, next_world: 1_000, is_in: vec![false; scopes.len()] };
         for place in (0..4).filter(|&place| Some(place) != late) {
             begun.enters(place, if place == PLAYER { player } else { STANDS[place] });
