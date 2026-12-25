@@ -23,7 +23,7 @@ impl Seen {
             };
         };
         let mission = moment.run.mission();
-        let person = &mission.cast.character(character).person;
+        let person = moment.run.person(character);
         let faction = &mission.shared.shown_names[&person.shown_name].faction;
         let emblem = mission.shared.factions[faction].emblem.clone();
         Seen {

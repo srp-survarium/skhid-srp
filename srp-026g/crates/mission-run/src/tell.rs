@@ -79,6 +79,9 @@ pub trait Around {
 
     /// How far the player at this place is from there, in metres; None while he has no body.
     fn away(&self, player: usize, from: Position) -> Option<f64>;
+
+    /// Whether a living foe of the players who knows or suspects that somebody is there stands within so many metres.
+    fn is_foe_alarmed_within(&self, from: Position, metres: f64) -> bool;
 }
 
 /// The story, and the match around it, at this moment.
@@ -539,7 +542,7 @@ fn voice(by: &SpokenBy, to: usize, language: Option<Language>, moment: Moment) -
     let (person, distance) = match by {
         SpokenBy::Story(Speaker::Radio) => return Voice::NoBody,
         SpokenBy::Story(Speaker::Character(name)) => {
-            let person = &mission.cast.character(name).person;
+            let person = moment.run.person(name);
             (person, moment.around.distance(to, name))
         }
         SpokenBy::Man(man, at) => (

@@ -9,6 +9,7 @@ use crate::motions::{MotionRow, Playing, Told};
 use crate::sides::Side;
 use crate::squad::Squad;
 use crate::tables::{Character, Point, Tables};
+use crate::places::Places;
 use crate::thing::{Hold, Thing};
 use crate::value::{Bits, Code, DATA_BITS, Payload, Value};
 
@@ -32,6 +33,8 @@ pub struct State {
     pub(crate) left_with: [Option<Health>; PLACES as usize],
     /// None: the players are free.
     pub(crate) held: Option<Held>,
+    /// The bodies that the server keeps from harm.
+    pub(crate) guarded: Places,
     pub(crate) thing: Thing,
     /// How often the run has begun anew.
     pub(crate) restarts: u8,
@@ -175,6 +178,7 @@ impl State {
         squad: Squad::EMPTY,
         left_with: [None; PLACES as usize],
         held: None,
+        guarded: Places::NONE,
         thing: Thing::NOWHERE,
         restarts: 0,
         players_from: PointRow::FIRST,
@@ -270,6 +274,7 @@ impl State {
             Command::Turn { row, turned } => self.turn(row, turned),
             Command::Hold(view) => self.hold(tables, now, view)?,
             Command::GoOn => self.go_on(now),
+            Command::Guard(places) => self.guarded = places,
             Command::Thing(moved) => {
                 self.thing.step(moved);
                 // He died while it was on its way.
@@ -313,6 +318,7 @@ impl State {
             Command::Turn { row, turned } => self.turned(row) == turned,
             Command::Hold(view) => self.view().is_some_and(|(seen, _)| seen == view),
             Command::GoOn => self.view().is_none(),
+            Command::Guard(places) => self.guarded == places,
             Command::Thing(moved) => self.thing.has(moved),
             Command::PlayersFrom(row) => self.players_from == row,
             Command::Restart { nth, .. } => self.restarts >= nth,

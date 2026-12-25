@@ -18,12 +18,13 @@ use mapdata::Vec3;
 use mission::map::{Map, Point as MapPoint};
 use mission::{Drawn, Mission, Name};
 use mission_rule::tables::{Character, Kit, Point, Trap};
+use mission_rule::SHOTS;
 use mission_rule::{
     CharacterRow, Life, MOTIONS, Places, PointRow, SCENERY, SOUNDS, Side, Sides, Sound, SoundKind, SoundRow, TRAPS, Tables, TrapRow,
 };
 use survarium::v026g::match_msgs::static_info::MatchProfile;
 
-use super::{bots, motions, scenery};
+use super::{bots, motions, scenery, shots};
 
 /// The characters that a life can name, in the order of their rows.
 fn characters() -> impl Iterator<Item = Character> {
@@ -53,6 +54,10 @@ pub enum Unfit {
     Bells(usize),
     /// More motions than a match's table has room for.
     Motions(usize),
+    /// A short scene with a shot that no match can show.
+    Shot(Name),
+    /// More shots than a match's table has room for.
+    Shots(usize),
     /// A find that lies at a point that the map has not, or whose model no game can show.
     Find(Name),
     /// More finds with a model than a match's table has rows for.
@@ -86,7 +91,12 @@ pub fn tables_of(mission: &Drawn) -> Result<Tables, Unfit> {
     let points = players
         .chain(&mission.map.points)
         .map(|(name, point)| told(point).ok_or_else(|| Unfit::TooFar(name.clone())));
-    let points = points.collect::<Result<Vec<Point>, Unfit>>()?;
+    // The short scenes' camera points stand behind the map's points ([`shots`]).
+    let cameras = mission.map.cameras.iter().map(|(name, camera)| {
+        let position = [camera.position.x, camera.position.y, camera.position.z].map(|metres| metres as f32);
+        Point::at(position, 0.0).ok_or_else(|| Unfit::TooFar(name.clone()))
+    });
+    let points = points.chain(cameras).collect::<Result<Vec<Point>, Unfit>>()?;
     let characters: Vec<Character> = characters().collect();
     let traps = traps_of(mission)?;
     let mut tables = Tables::of(Places::default(), &points, &characters, &traps).ok_or(Unfit::Points(points.len()))?;
@@ -104,7 +114,9 @@ pub fn tables_of(mission: &Drawn) -> Result<Tables, Unfit> {
     let lying: Vec<_> = scenery::rows_of(mission)?.into_iter().map(|(_, row)| row).collect();
     let tables = tables.with_scenery(&lying).ok_or(Unfit::Finds(lying.len()))?;
     let motions = motions::rows_of(&mission.shared.motions);
-    tables.with_motions(&motions).ok_or(Unfit::Motions(motions.len()))
+    let tables = tables.with_motions(&motions).ok_or(Unfit::Motions(motions.len()))?;
+    let shots = shots::rows_of(&mission.map, &mission.cutscenes).map_err(|name| Unfit::Shot(name.clone()))?;
+    tables.with_shots(&shots).ok_or(Unfit::Shots(shots.len()))
 }
 
 /// The points at which the sites' bells hang, in the order of their rows.
@@ -213,6 +225,8 @@ impl fmt::Display for Unfit {
                 "its shared motions are {count} with a clip of the game's, and a match has room for {MOTIONS}: take out those that \
                  no mission uses (shared/motions.kdl)"
             ),
+            Unfit::Shot(name) => write!(f, "the short scene '{name}' has a shot that no match can show"),
+            Unfit::Shots(count) => write!(f, "its short scenes have {count} shots, and a match has room for {SHOTS}"),
             Unfit::Find(name) => write!(
                 f,
                 "the find '{name}' lies at a point that its map has not, or its model is none of 'papers', 'pass' and 'key'"

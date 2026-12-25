@@ -2,15 +2,16 @@
 //! what comes of that is done: panels are told their lines, people are brought into the match, and in the end the match is
 //! over with the story's verdict.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::sync::Arc;
 use std::time::Instant;
 
 use ::mission::map::Position;
+use ::mission::cast::Cast;
 use ::mission::story::{Deed, Timing};
 use ::mission::{Company, Drawn, Mission, Name, Seconds, Speaker, Who};
-use mission_rule::{Command, PointRow, Verdict};
+use mission_rule::{Command, Places, PointRow, Verdict};
 use srp_validate::panel::Line;
 
 use survarium::v026g::lobby::{MissionPage, PanelSpoke};
@@ -22,7 +23,9 @@ use super::{Game, MatchEnd, Moment};
 use crate::v026g::bots::{ArmSignal, GroupsKept};
 use crate::v026g::missions::run_of;
 use crate::v026g::missions::Presence;
+use crate::v026g::missions::shots::{self, Meant};
 use mission_run::in_play::{Due, InPlay, Kept};
+use mission_run::run::Camera;
 use crate::v026g::missions::observer::{Observer, Reckoning};
 use mission_run::run::{End, Mark, NoStage};
 use crate::v026g::missions::story_clock::{StoryClock, StoryTime};
@@ -49,6 +52,10 @@ pub(super) struct Story {
     pages: BTreeMap<usize, MissionPage>,
     /// The groups a man of which has called for help since the last look.
     called: Vec<Name>,
+    /// The short scene whose camera holds the players, and what the games were last told that they see.
+    shown: Option<(Name, Camera)>,
+    /// The bodies that the games were last told to keep from harm.
+    guarded: Places,
     /// Of the last checkpoint that the mission has come to; None before it begins.
     checkpoint: Option<Checkpoint>,
 }
@@ -82,6 +89,8 @@ impl Story {
             said: Vec::new(),
             pages: BTreeMap::new(),
             called: Vec::new(),
+            shown: None,
+            guarded: Places::default(),
             checkpoint: None,
         }
     }
@@ -196,6 +205,14 @@ impl Story {
         }
     }
 
+    /// Who plays each part of the story's scenes.
+    fn parts(&self) -> BTreeMap<Name, usize> {
+        match &self.course {
+            Course::Runs { play, .. } => play.parts().clone(),
+            Course::Waits | Course::Ended { .. } => BTreeMap::new(),
+        }
+    }
+
     pub(super) fn clock(&self) -> StoryClock {
         self.clock
     }
@@ -211,8 +228,10 @@ impl Story {
     /// Takes the story on to this time, or begins it, by what the server reckons of the match.
     fn look(&mut self, time: u32, reckoning: &Reckoning, is_clear: &dyn Fn(Position, Position) -> bool) -> Result<Vec<Due>, NoStage> {
         let at = self.clock.at(time).duration();
-        let look = self.observer.look(&self.mission, at, reckoning);
-        let scene = look.scene(is_clear);
+        let parts = self.parts();
+        let look = self.observer.look(&self.mission, at, reckoning, &parts);
+        let mut scene = look.scene(is_clear);
+        scene.held_for = self.clock.held_for(time);
         let mut dues = Vec::new();
         if let Course::Waits = self.course {
             let (play, due) = InPlay::begin(self.mission.clone(), &scene)?;
@@ -341,6 +360,7 @@ impl Game {
             wrecked: &wrecked,
             threatened: &threatened,
             things: &people.things(),
+            holder: &|post| people.holder(post),
             under_fire: &walkers.bots.under_fire(time),
         };
         let dues = story.look(time, &reckoning, &is_clear).map_err(Unplayable::NoStage)?;
@@ -349,7 +369,7 @@ impl Game {
 
     fn do_due(&mut self, story: &mut Story, due: Due, now: Instant) {
         // The match puts back nothing yet: a mission that asks for it is refused (missions/unmet.rs).
-        let Due { deeds, released, told, plans, words, gestures, noted, end, handled, checkpoint, restart: _ } = due;
+        let Due { deeds, released, told, plans, words, gestures, noted, end, handled, checkpoint, restart: _, camera, protected } = due;
         for note in noted {
             log::info!("Match {:#x}: the story: {note}", self.id);
         }
@@ -362,21 +382,27 @@ impl Game {
         let at = story.clock.at(self.clock(now));
         words.iter().for_each(|told| self.tell_a_friend(told, at));
         handled.iter().for_each(|handled| self.handle_the_thing(handled, now));
-        gestures.iter().for_each(|(man, gesture)| self.has_him_make(man, gesture, now));
+        let parts = story.parts();
+        for (name, gesture) in &gestures {
+            self.has_him_make(meant_man(&story.mission.cast, &parts, name), gesture, now);
+        }
         plans.iter().for_each(|plan| self.plan(plan));
         // The deeds before a checkpoint are done when it is kept, and those after it are done again after a restart.
         let (before, after) = deeds.split_at(checkpoint.as_ref().map_or(deeds.len(), |mark| mark.deeds_before));
-        before.iter().for_each(|deed| self.do_deed(&story.mission, deed, at, now));
+        before.iter().for_each(|deed| self.do_deed(&story.mission, &parts, deed, at, now));
         if let Some(mark) = checkpoint {
             self.keep_checkpoint(story, mark, at, now);
         }
-        after.iter().for_each(|deed| self.do_deed(&story.mission, deed, at, now));
+        after.iter().for_each(|deed| self.do_deed(&story.mission, &parts, deed, at, now));
         // After the deeds: the director can let a wave come at the moment at which it is sent.
         if let Some(wave) = released
             && let Some(people) = self.own.people_mut()
         {
             people.let_come(wave, at);
         }
+        // After the story's deeds: a man whom a shot is about has been brought by then.
+        self.show_the_camera(story, &parts, camera, now);
+        self.guard_the_protected(story, &parts, &protected, now);
         if let Some(end) = end {
             // Those who are here are shown the mission as it stands at its verdict.
             for (place, spoke) in self.panels_that_spoke() {
@@ -414,13 +440,15 @@ impl Game {
     }
 
     /// `at`: the story's time; `now`: the server's, at which the games are told what is commanded.
-    fn do_deed(&mut self, mission: &Mission, deed: &Deed, at: StoryTime, now: Instant) {
+    fn do_deed(&mut self, mission: &Mission, parts: &BTreeMap<Name, usize>, deed: &Deed, at: StoryTime, now: Instant) {
         match deed {
-            Deed::Say { speaker: Speaker::Character(man), gesture: Some(gesture), .. } => self.has_him_make(man, gesture, now),
+            Deed::Say { speaker: Speaker::Character(name), gesture: Some(gesture), .. } => {
+                self.has_him_make(meant_man(&mission.cast, parts, name), gesture, now);
+            }
             // The panels have been told, and the talk is the story's own.
             Deed::Hint(_) | Deed::Say { .. } | Deed::Talk(_) => {}
-            Deed::Order { who, order } => self.order(&mission.cast.of(who), Some(order)),
-            Deed::Release(who) => self.order(&mission.cast.of(who), None),
+            Deed::Order { who, order } => self.order(&meant(&mission.cast, parts, who), Some(order)),
+            Deed::Release(who) => self.order(&meant(&mission.cast, parts, who), None),
             Deed::EndFight => self.end_fight(now),
             Deed::Dismiss(group) => {
                 if let Some(people) = self.own.people_mut() {
@@ -444,5 +472,61 @@ impl Game {
                 }
             }
         }
+    }
+}
+
+impl Game {
+    /// Holds the players and tells their games what they see, or lets them go: the server is the short scene's clock.
+    /// The story stands meanwhile.
+    fn show_the_camera(&mut self, story: &mut Story, parts: &BTreeMap<Name, usize>, camera: Option<(Name, Camera)>, now: Instant) {
+        let time = self.clock(now);
+        match camera {
+            Some(_) => story.clock.hold(time),
+            None => story.clock.go_on(time),
+        }
+        if camera == story.shown {
+            return;
+        }
+        let id = self.id;
+        self.with_people(|game, people| {
+            let command = match &camera {
+                None => Command::GoOn,
+                Some((name, camera)) => {
+                    let meant = Meant { cast: &story.mission.cast, parts, men: people.men() };
+                    let view = shots::view(&story.mission.cutscenes, name, *camera, &meant);
+                    if view.shot.is_none() && matches!(camera, Camera::Shot { .. }) {
+                        log::warn!("Match {id:#x}: the short scene '{name}' has a shot of a man who is not there: it is black");
+                    }
+                    Command::Hold(view)
+                }
+            };
+            game.command(people, command, now);
+        });
+        story.shown = camera;
+    }
+
+    /// Tells the games whom to keep from harm, when that is others than before: the protected who have a body.
+    fn guard_the_protected(&mut self, story: &mut Story, parts: &BTreeMap<Name, usize>, protected: &BTreeSet<Name>, now: Instant) {
+        self.with_people(|game, people| {
+            let meant = Meant { cast: &story.mission.cast, parts, men: people.men() };
+            let guarded: Places = protected.iter().filter_map(|name| meant.place(name)).collect();
+            if guarded != story.guarded {
+                game.command(people, Command::Guard(guarded), now);
+                story.guarded = guarded;
+            }
+        });
+    }
+}
+
+/// The man of this name: the one who plays the part of it, or else the character.
+fn meant_man(cast: &Cast, parts: &BTreeMap<Name, usize>, name: &Name) -> usize {
+    parts.get(name).copied().unwrap_or_else(|| cast.man(name))
+}
+
+/// The men whom `who` means.
+fn meant(cast: &Cast, parts: &BTreeMap<Name, usize>, who: &Who) -> Vec<usize> {
+    match who {
+        Who::Character(name) if parts.contains_key(name) => vec![parts[name]],
+        who => cast.of(who),
     }
 }

@@ -287,6 +287,7 @@ pub mod weapon_death;
 pub mod shot_sound;
 pub mod technical_return_to_sender;
 pub mod technical_dead_man;
+pub mod mission_harm;
 pub mod mission_restart;
 pub mod mission_rule;
 pub mod mission_squad;

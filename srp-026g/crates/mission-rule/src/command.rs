@@ -6,6 +6,7 @@ use match_place::Place;
 
 use crate::held::View;
 use crate::motions::MotionRow;
+use crate::places::Places;
 use crate::thing::{Moved, ThingTo};
 use crate::value::{Bits, Code, Payload, SPAWN_DATA, SPAWN_DATA_BITS, Value};
 
@@ -221,6 +222,8 @@ pub enum Command {
     Hold(View),
     /// The players are free again and see their own pictures.
     GoOn,
+    /// The bodies at these places are not hurt from now on, and no others are kept so.
+    Guard(Places),
     /// Where the thing that is carried is from now on. One for hands is good for as long as he holds it: once it has left them,
     /// it lies where the game lets it fall.
     Thing(Moved),
@@ -262,6 +265,7 @@ impl Command {
             | Command::Turn { .. }
             | Command::Hold(_)
             | Command::GoOn
+            | Command::Guard(_)
             | Command::Thing(_)
             | Command::PlayersFrom(_)
             | Command::Restart { .. } => None,
@@ -295,6 +299,7 @@ impl Command {
             }
             Command::Turn { row, .. } => matches!(earlier, Command::Turn { row: of, .. } if of == row),
             Command::Hold(_) | Command::GoOn => matches!(earlier, Command::Hold(_) | Command::GoOn),
+            Command::Guard(_) => matches!(earlier, Command::Guard(_)),
             Command::PlayersFrom(_) => matches!(earlier, Command::PlayersFrom(_)),
             // nothing of what was commanded before stands, but whether the players are held and how it has ended
             Command::Restart { .. } => !matches!(earlier, Command::Hold(_) | Command::GoOn | Command::End(_)),
@@ -331,6 +336,7 @@ impl Command {
             }
             Command::Hold(view) => (Code::Hold, Payload(view.bits())),
             Command::GoOn => (Code::GoOn, Payload(0)),
+            Command::Guard(places) => (Code::Guard, Payload(places.bits())),
             Command::Thing(Moved { to, turn }) => {
                 let (code, number) = match to {
                     ThingTo::Nowhere => (Code::HideThing, 0),
@@ -382,6 +388,7 @@ impl Command {
             }
             Code::Hold => View::of(bits).map(Command::Hold),
             Code::GoOn => (bits == 0).then_some(Command::GoOn),
+            Code::Guard => Places::of(bits).map(Command::Guard),
             Code::HideThing | Code::LayThing | Code::GiveThing => {
                 let number = bits >> TURN_BITS;
                 let to = match code {

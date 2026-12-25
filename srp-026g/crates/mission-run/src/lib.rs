@@ -21,6 +21,7 @@ pub mod in_play;
 pub mod meadow;
 pub mod run;
 mod scenes;
+mod short_scenes;
 pub mod tell;
 mod vote;
 pub mod watch;

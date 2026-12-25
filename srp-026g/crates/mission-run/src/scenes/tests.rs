@@ -31,6 +31,10 @@ impl Around for Baker<'_> {
         self.metres.get(&player).copied()
     }
 
+    fn is_foe_alarmed_within(&self, _: Position, _: f64) -> bool {
+        false
+    }
+
     fn away(&self, player: usize, _: Position) -> Option<f64> {
         self.metres.get(&player).copied()
     }
@@ -220,6 +224,7 @@ fn scene<T>(
         around: &Baker { metres },
         done: &[],
         wrecked: &[],
+        held_for: Duration::ZERO,
     })
 }
 

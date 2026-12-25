@@ -29,15 +29,8 @@ pub(crate) fn read(definitions: &mut Definitions) -> BTreeMap<Name, Talk> {
                 .map(|line| question(reader, line))
                 .collect(),
             leave: answer(reader, block.once("leave")),
-            on_fight: block.at_most_once("on-fight").map(|line| Fight {
-                does: line.one("mode"),
-                resume: line.at_most_one("resume"),
-            }),
-            on_away: block.at_most_once("on-away").map(|line| Away {
-                distance: line.one("distance"),
-                stop_after: line.one("stop-after"),
-                call: line.at_most_one("call"),
-            }),
+            on_fight: block.at_most_once("on-fight").map(fight),
+            on_away: block.at_most_once("on-away").map(away),
             on_dead: block.at_most_once("on-dead").and_then(|line| {
                 reader.not_yet_values(line, &["goto"]);
                 line.at_most_one("mode")
@@ -47,7 +40,24 @@ pub(crate) fn read(definitions: &mut Definitions) -> BTreeMap<Name, Talk> {
     })
 }
 
-fn steps_of(reader: &mut Reader, line: Option<Given>) -> Vec<Step> {
+/// What a fight does to a talk or a scene.
+pub(crate) fn fight(line: Given) -> Fight {
+    Fight {
+        does: line.one("mode"),
+        resume: line.at_most_one("resume"),
+    }
+}
+
+/// What the players walking away does to a talk or a scene.
+pub(crate) fn away(line: Given) -> Away {
+    Away {
+        distance: line.one("distance"),
+        stop_after: line.one("stop-after"),
+        call: line.at_most_one("call"),
+    }
+}
+
+pub(crate) fn steps_of(reader: &mut Reader, line: Option<Given>) -> Vec<Step> {
     line.map_or_else(Vec::new, |line| steps(reader, line.block()))
 }
 

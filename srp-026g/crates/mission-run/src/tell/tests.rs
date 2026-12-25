@@ -26,6 +26,10 @@ impl Around for Nobody {
         None
     }
 
+    fn is_foe_alarmed_within(&self, _: Position, _: f64) -> bool {
+        false
+    }
+
     fn away(&self, _: usize, _: Position) -> Option<f64> {
         None
     }
@@ -47,6 +51,10 @@ impl Around for Baker {
         } else {
             self.metres * 10.0
         })
+    }
+
+    fn is_foe_alarmed_within(&self, _: Position, _: f64) -> bool {
+        false
     }
 
     fn away(&self, _: usize, _: Position) -> Option<f64> {
