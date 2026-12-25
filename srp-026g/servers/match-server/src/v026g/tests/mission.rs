@@ -9,8 +9,8 @@ use std::time::{Duration, Instant};
 
 use ::mission::cast::{Character, Group, Missing, People, RollCall, Routine, Start};
 use ::mission::map::{Entry as MayEnter, Point, Position};
-use ::mission::motions::{Act, Gesture, Pose};
-use ::mission::story::{Deed, Event, Fires, Gesturing, Happening, Led, Order, Rule, Stage, Step, Timing};
+use ::mission::motions::{Act, Gesture, Pair, Pose};
+use ::mission::story::{Deed, Event, Fires, Gesturing, Happening, Led, Order, Pairing, Partners, PlayersPart, Rule, Stage, Step, Timing};
 use ::mission::things::{Find, Found, Target, Trap, is_in_reach};
 use ::mission::words::{Base, BodyPart, Formation, How};
 use ::mission::{Arrival, Company, DeadEnd, Humans, Language, Metres, Mission, Name, Seconds, Span, Spot, Text, Whereabouts, Who};
@@ -2902,4 +2902,97 @@ fn a_squad_that_is_down_goes_back_and_everybody_comes_in_again() {
     assert_eq!(restarts(&bench), 1);
     assert_eq!(bench.game().lives_by_restarts(), 1);
     bench.assert_no_faults();
+}
+
+/// The weaver waits at the bridge to hand the only player the map, for so many seconds; once that is over the mission is won.
+struct HandOver {
+    bench: Bench,
+    weaver: u8,
+}
+
+/// The slots, in the list of the game's clips, of the four by which the man who gives waits.
+const REACHES: u8 = 11;
+const HOLDS_OUT: u8 = 12;
+const HANDS_OVER: u8 = 13;
+const PUTS_AWAY: u8 = 14;
+
+impl HandOver {
+    fn offered(seconds: f64) -> Self {
+        let who = Partners::Player { man: name("weaver"), player: PlayersPart::Takes };
+        let pairing = Pairing { partners: who, motion: None, thing: None, within: Seconds(seconds) };
+        let story = vec![at_the_bridge(vec![Step::Deed(Deed::Pair(pairing)), Step::Win])];
+        let mut mission = with_calm_men(with_rules(mission(Humans { least: 1, most: 1 }, 1), story));
+        mission.head.variants[0].options.truncate(1);
+        let villagers = mission.cast.groups.get_mut(&name("villagers")).expect("villagers");
+        (villagers.side, villagers.life) = (name("millers"), None);
+        let pair = Pair {
+            clips: ["srp_give_flat".to_owned(), "srp_take_flat".to_owned()],
+            length: Seconds(7.8),
+            mark: Seconds(3.8),
+            apart: Metres(0.57),
+            aside: Metres(0.15),
+            usual: true,
+            wait_mark: Some(Seconds(0.4)),
+        };
+        mission.shared.motions.pairs = BTreeMap::from([(name("hand_over"), pair)]);
+        let man = mission.cast.man(&name("weaver"));
+        let weaver = 1 + u8::try_from(man).expect("a place");
+        let setup = roster(&mission, 1);
+        let mut bench = patrol_bench_of(mission, setup, open_floor());
+        show(&mut bench, 0, Some([-20.0, 0.0, 20.0]));
+        assert!(bench.until(3_000, |bench| bench.clients[0].entered().contains(&weaver) && plays(bench)));
+        let stays = Order::Stay { at: name("bridge"), pose: None };
+        bench.server.games.get_mut(&bench.match_id).expect("the match is running").order(&[man], Some(&stays));
+        show(&mut bench, weaver.into(), Some(bridge()));
+        bench.run(5_000);
+        bench.clients[0].say_on_panel(0, "L en");
+        let [x, y, z] = bridge();
+        show(&mut bench, 0, Some([x, y, z - 1.4]));
+        Self { bench, weaver }
+    }
+
+    /// Waits for him to play this clip, with the map in his hand or without it. None: no clip.
+    fn until_he_plays(&mut self, limit_ms: u64, wanted: Option<(u8, bool)>) {
+        let weaver = Place::new(self.weaver).expect("a place");
+        let plays_it = |bench: &Bench| {
+            let playing = bench.clients[0].sim.motion_at(bench.clock(), weaver);
+            playing.map(|playing| (playing.clip.get(), playing.thing.is_some())) == wanted
+        };
+        assert!(self.bench.until(limit_ms, plays_it), "{wanted:?}");
+    }
+
+    fn prompt(&self) -> Option<String> {
+        self.bench.clients[0].panel_lines().into_iter().rfind(|line| line.starts_with("U "))
+    }
+
+    /// Reaches out, the map coming out of his pocket on the way, and holds it out.
+    fn until_he_holds_it_out(&mut self) {
+        self.until_he_plays(3_000, Some((REACHES, false)));
+        self.until_he_plays(4_000, Some((REACHES, true)));
+        self.until_he_plays(3_000, Some((HOLDS_OUT, true)));
+        assert_eq!(self.prompt().as_deref(), Some("U take -|"));
+    }
+}
+
+#[test]
+fn a_man_holds_the_map_out_and_hands_it_over_from_there_to_the_player_who_presses() {
+    let mut hand_over = HandOver::offered(30.0);
+    hand_over.until_he_holds_it_out();
+    uses_what_he_looks_at(&mut hand_over.bench.clients[0]);
+    hand_over.until_he_plays(3_000, Some((HANDS_OVER, true)));
+    assert_eq!(verdict(&hand_over.bench), None, "the thing has not changed hands");
+    hand_over.until_he_plays(1_000, Some((HANDS_OVER, false)));
+    assert!(hand_over.bench.until(1_000, |bench| verdict(bench) == Some(Verdict::Won)));
+    hand_over.bench.assert_no_faults();
+}
+
+#[test]
+fn a_man_at_whom_nobody_presses_puts_the_map_away_when_the_time_is_over() {
+    let mut hand_over = HandOver::offered(8.0);
+    hand_over.until_he_holds_it_out();
+    hand_over.until_he_plays(6_000, Some((PUTS_AWAY, true)));
+    assert!(hand_over.bench.until(1_000, |bench| verdict(bench) == Some(Verdict::Won)));
+    hand_over.until_he_plays(3_000, Some((PUTS_AWAY, false)));
+    hand_over.until_he_plays(5_000, None);
+    hand_over.bench.assert_no_faults();
 }

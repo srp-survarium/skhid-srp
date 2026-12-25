@@ -2,6 +2,11 @@
 //! the other, and only the man plays a motion. The player's body plays none and nobody's keys are held. It commands nothing:
 //! each look says what the match has to do ([`Does`]).
 //!
+//! A motion may have clips to wait by ([`Waiting`]): the man then reaches out as soon as he waits, holds his part out until
+//! a player presses, and hands it over from there. A press while he still reaches out waits for that to end. When the time
+//! runs out, or the player dies, he puts it away again. Without those clips he waits as he stands and plays the whole of
+//! his half at the press.
+//!
 //! Before the motion's mark nothing has happened: what breaks it off has him wait again. From the mark on the thing has
 //! changed hands, whatever the player does.
 //!
@@ -24,6 +29,31 @@ const AWAY_M: f32 = 3.0;
 /// How long the man may take to turn to the player before he begins all the same (a choice).
 const TURNS_WITHIN: Duration = Duration::from_millis(1500);
 
+/// A clip that a man is told to play.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Clip {
+    pub row: MotionRow,
+    /// How long it keeps him.
+    pub lasts: Duration,
+}
+
+/// The clips by which a man waits for the player with his half held out.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Waiting {
+    /// From his stand until his half is held out, and a while longer, standing still.
+    pub reach: Clip,
+    /// How long into `reach` his half is held out: from then on any of the other three can follow.
+    pub reached: Duration,
+    /// The held stand, round and round.
+    pub hold: MotionRow,
+    /// From the held stand to the end of the hand-over.
+    pub hand_over: Clip,
+    /// When in `hand_over` the thing has changed hands.
+    pub mark: Duration,
+    /// From the held stand back to where he stood, when nobody takes it.
+    pub put_away: Clip,
+}
+
 /// The motion of two, as far as one man's half of it needs it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Halves {
@@ -32,6 +62,8 @@ pub struct Halves {
     pub lasts: Duration,
     /// When the thing has changed hands.
     pub mark: Duration,
+    /// Each man's clips to wait by. None: the motion has none.
+    pub waiting: Option<[Waiting; 2]>,
 }
 
 /// Where the man stands, and along which way he looks.
@@ -81,8 +113,8 @@ pub enum Does {
     Moves,
     /// He is to look at whoever is nearest.
     Looks,
-    /// He begins his motion now ([`Handover::began`] says when the games have it).
-    Begins,
+    /// He begins this clip now ([`Handover::began`] says when the games have it).
+    Begins(Clip),
     /// Whatever of it he plays ends.
     Breaks,
     /// The story goes on.
@@ -109,11 +141,24 @@ enum Phase {
     /// He is not to be asked now: he is not calm, or no look has seen him yet.
     Busy,
     /// He stands there, and whoever presses is the one.
-    Waits(Stand),
+    Waits { stand: Stand, shows: Shows },
     /// The player at `place` has pressed, and the man turns to him.
-    Turns { stand: Stand, place: usize, since: Duration },
-    /// His motion runs. `health`: the man's and the player's as it began.
+    Turns { stand: Stand, shows: Shows, place: usize, since: Duration },
+    /// His half of the hand-over runs. `health`: the man's and the player's as it began.
     Plays { stand: Stand, place: usize, began_ms: u32, health: [f32; 2], is_told: bool },
+    /// Nobody took it, and he puts it away.
+    PutsAway { stand: Stand, began_ms: u32 },
+}
+
+/// What a man who waits shows of his half.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Shows {
+    /// He only stands: the motion has no clips to wait by.
+    Nothing,
+    /// He reaches out, since this time of the match's clock.
+    Reaches { since_ms: u32 },
+    /// He holds it out.
+    HoldsOut,
 }
 
 impl Handover {
@@ -125,12 +170,23 @@ impl Handover {
         Partners::Player { man: self.name.clone(), player: self.player }
     }
 
-    /// The row of the man's half: of whoever has the thing first when the player takes it.
-    pub fn row(&self) -> MotionRow {
-        let [first, second] = self.halves.rows;
+    /// Which of the two halves is the man's: of whoever has the thing first when the player takes it.
+    fn half(&self) -> usize {
         match self.player {
-            PlayersPart::Takes => first,
-            PlayersPart::Gives => second,
+            PlayersPart::Takes => 0,
+            PlayersPart::Gives => 1,
+        }
+    }
+
+    fn waiting(&self) -> Option<Waiting> {
+        self.halves.waiting.map(|waiting| waiting[self.half()])
+    }
+
+    /// What he plays of the hand-over once the player has pressed, and when in it the thing has changed hands.
+    fn hand_over(&self) -> (Clip, Duration) {
+        match self.waiting() {
+            Some(waiting) => (waiting.hand_over, waiting.mark),
+            None => (Clip { row: self.halves.rows[self.half()], lasts: self.halves.lasts }, self.halves.mark),
         }
     }
 
@@ -138,36 +194,41 @@ impl Handover {
     pub fn stand(&self) -> Option<Stand> {
         match self.phase {
             Phase::Busy => None,
-            Phase::Waits(stand) | Phase::Turns { stand, .. } | Phase::Plays { stand, .. } => Some(stand),
+            Phase::Waits { stand, .. } | Phase::Turns { stand, .. } => Some(stand),
+            Phase::Plays { stand, .. } | Phase::PutsAway { stand, .. } => Some(stand),
         }
     }
 
     /// Whether a player may press for it now.
     pub fn is_waiting(&self) -> bool {
-        matches!(self.phase, Phase::Waits(_))
+        matches!(self.phase, Phase::Waits { .. })
     }
 
     /// The place of the player who has pressed.
     pub fn player_at(&self) -> Option<usize> {
         match self.phase {
-            Phase::Busy | Phase::Waits(_) => None,
+            Phase::Busy | Phase::Waits { .. } | Phase::PutsAway { .. } => None,
             Phase::Turns { place, .. } | Phase::Plays { place, .. } => Some(place),
         }
     }
 
     /// The player at `place` has pressed, at this time of the story. False: somebody was first, or the man does not wait.
     pub fn joined(&mut self, place: usize, at: Duration) -> bool {
-        let Phase::Waits(stand) = self.phase else {
+        let Phase::Waits { stand, shows } = self.phase else {
             return false;
         };
-        self.phase = Phase::Turns { stand, place, since: at };
+        self.phase = Phase::Turns { stand, shows, place, since: at };
         true
     }
 
-    /// The games have his motion from this time of the match's clock on.
+    /// The games have the clip that he began last from this time of the match's clock on.
     pub fn began(&mut self, ms: u32) {
-        if let Phase::Plays { began_ms, .. } = &mut self.phase {
-            *began_ms = ms;
+        match &mut self.phase {
+            Phase::Waits { shows: Shows::Reaches { since_ms }, .. } | Phase::Turns { shows: Shows::Reaches { since_ms }, .. } => {
+                *since_ms = ms;
+            }
+            Phase::Plays { began_ms, .. } | Phase::PutsAway { began_ms, .. } => *began_ms = ms,
+            Phase::Busy | Phase::Waits { .. } | Phase::Turns { .. } => {}
         }
     }
 
@@ -179,73 +240,131 @@ impl Handover {
                 let tells = (!is_told).then_some(Does::Tells);
                 [Some(Does::Breaks), tells, Some(Does::Ends)].into_iter().flatten().collect()
             }
-            (Phase::Busy | Phase::Waits(_) | Phase::Turns { .. }, None) => vec![Does::Tells, Does::Ends],
-            (Phase::Busy | Phase::Waits(_), Some(_)) if is_late => vec![Does::Tells, Does::Ends],
-            (Phase::Busy, Some(man)) => {
-                if !man.is_calm {
-                    return Vec::new();
-                }
-                self.phase = Phase::Waits(Stand { at: man.feet, way: man.faces });
-                vec![Does::Moves, Does::Looks]
-            }
-            (Phase::Waits(stand), Some(man)) => {
-                if is_there(stand, man) {
-                    return Vec::new();
-                }
-                self.phase = Phase::Busy;
-                vec![Does::Moves]
-            }
-            (Phase::Turns { stand, place, since }, Some(man)) => self.turns(stand, place, since, man, seen),
+            (Phase::PutsAway { .. }, None) => vec![Does::Ends],
+            (Phase::Busy | Phase::Waits { .. } | Phase::Turns { .. }, None) => vec![Does::Tells, Does::Ends],
+            (Phase::Busy, Some(_)) if is_late => vec![Does::Tells, Does::Ends],
+            (Phase::Busy, Some(man)) => self.free(man, seen.now_ms),
+            (Phase::Waits { stand, shows }, Some(man)) => self.waits(stand, shows, man, seen),
+            (Phase::Turns { stand, shows, place, since }, Some(man)) => self.turns(stand, shows, place, since, man, seen),
             (Phase::Plays { .. }, Some(man)) => self.plays(man, seen),
+            (Phase::PutsAway { stand, began_ms }, Some(man)) => self.puts(stand, began_ms, man, seen.now_ms),
         }
     }
 
-    fn turns(&mut self, stand: Stand, place: usize, since: Duration, man: Man, seen: &Seen) -> Vec<Does> {
-        if !is_there(stand, man) {
-            self.phase = Phase::Busy;
-            return vec![Does::Moves];
+    /// A man who is calm takes his place and waits, reaching out if he has a clip for that.
+    fn free(&mut self, man: Man, now_ms: u32) -> Vec<Does> {
+        if !man.is_calm {
+            return Vec::new();
         }
+        let reach = self.waiting().map(|waiting| waiting.reach);
+        let shows = if reach.is_some() { Shows::Reaches { since_ms: now_ms } } else { Shows::Nothing };
+        self.phase = Phase::Waits { stand: Stand { at: man.feet, way: man.faces }, shows };
+        [Does::Moves, Does::Looks].into_iter().chain(reach.map(Does::Begins)).collect()
+    }
+
+    /// What he shows now: one who has reached out holds it out.
+    fn reached(&self, shows: Shows, now_ms: u32) -> Shows {
+        match (shows, self.waiting()) {
+            (Shows::Reaches { since_ms }, Some(waiting)) if ran(since_ms, now_ms) >= waiting.reached => Shows::HoldsOut,
+            _ => shows,
+        }
+    }
+
+    /// Has him go on holding it out, where he stands.
+    fn holds_out(&self, at: Duration) -> Option<Does> {
+        // the story's time may have run out, and he is kept until he has put it away
+        let waiting = self.waiting()?;
+        let lasts = self.until.saturating_sub(at).saturating_add(waiting.put_away.lasts);
+        Some(Does::Begins(Clip { row: waiting.hold, lasts }))
+    }
+
+    /// Nobody will take it: the story goes on, and a man who holds it out puts it away first. One who has not reached out
+    /// yet breaks off.
+    fn gives_up(&mut self, stand: Stand, shows: Shows, now_ms: u32) -> Vec<Does> {
+        match (shows, self.waiting()) {
+            (Shows::HoldsOut, Some(waiting)) => {
+                self.phase = Phase::PutsAway { stand, began_ms: now_ms };
+                vec![Does::Begins(waiting.put_away), Does::Tells]
+            }
+            (Shows::Reaches { .. }, _) => vec![Does::Breaks, Does::Tells, Does::Ends],
+            (Shows::Nothing | Shows::HoldsOut, _) => vec![Does::Tells, Does::Ends],
+        }
+    }
+
+    /// He is not to be asked any more where he stood: what he showed ends.
+    fn leaves_off(&mut self, shows: Shows) -> Vec<Does> {
+        self.phase = Phase::Busy;
+        let breaks = (shows != Shows::Nothing).then_some(Does::Breaks);
+        breaks.into_iter().chain([Does::Moves]).collect()
+    }
+
+    fn waits(&mut self, stand: Stand, shows: Shows, man: Man, seen: &Seen) -> Vec<Does> {
+        if !is_there(stand, man) {
+            return self.leaves_off(shows);
+        }
+        let now = self.reached(shows, seen.now_ms);
+        self.phase = Phase::Waits { stand, shows: now };
+        // one who is reaching out ends that first, however late it is
+        if seen.at >= self.until && !matches!(now, Shows::Reaches { .. }) {
+            return self.gives_up(stand, now, seen.now_ms);
+        }
+        if now == shows { Vec::new() } else { self.holds_out(seen.at).into_iter().collect() }
+    }
+
+    fn turns(&mut self, stand: Stand, shows: Shows, place: usize, since: Duration, man: Man, seen: &Seen) -> Vec<Does> {
+        if !is_there(stand, man) {
+            return self.leaves_off(shows);
+        }
+        let now = self.reached(shows, seen.now_ms);
         let (feet, health) = match seen.player {
             Some(Player::Stands { feet, health, fires: false }) if level_to(man.feet, feet) <= AWAY_M => (feet, health),
-            Some(Player::Dead) => return vec![Does::Tells, Does::Ends],
+            Some(Player::Dead) => return self.gives_up(stand, now, seen.now_ms),
             Some(Player::Stands { .. } | Player::Out) | None => {
-                self.phase = Phase::Waits(stand);
+                // the next look finds what has come of the reaching out, and of the time
+                self.phase = Phase::Waits { stand, shows };
                 return vec![Does::Looks];
             }
         };
+        self.phase = Phase::Turns { stand, shows: now, place, since };
+        if matches!(now, Shows::Reaches { .. }) {
+            return Vec::new();
+        }
         let to = [feet[0] - man.feet[0], feet[2] - man.feet[2]];
         let faces_him = man.faces[0] * to[0] + man.faces[1] * to[1] >= ALONG * to[0].hypot(to[1]);
         if !faces_him && seen.at < since.saturating_add(TURNS_WITHIN) {
-            return Vec::new();
+            // he has finished reaching out while he turns
+            let holds_out = if now == shows { None } else { self.holds_out(seen.at) };
+            return holds_out.into_iter().collect();
         }
         self.phase = Phase::Plays { stand, place, began_ms: seen.now_ms, health: [man.health, health], is_told: false };
-        vec![Does::Begins]
+        vec![Does::Begins(self.hand_over().0)]
     }
 
     fn plays(&mut self, man: Man, seen: &Seen) -> Vec<Does> {
         let Phase::Plays { stand, place, began_ms, health, is_told } = self.phase else {
             return Vec::new();
         };
-        // the games may have it a little after this look's time
-        let ran = Duration::from_millis(seen.now_ms.saturating_sub(began_ms).into());
-        let has_happened = ran >= self.halves.mark;
+        let (clip, mark) = self.hand_over();
+        let ran = ran(began_ms, seen.now_ms);
+        let has_happened = ran >= mark;
         let is_broken = !is_there(stand, man) || man.health < health[0];
         if !has_happened {
-            if seen.player == Some(Player::Dead) {
-                return vec![Does::Breaks, Does::Tells, Does::Ends];
-            }
             let player_stops = match seen.player {
                 Some(Player::Stands { feet, health: now, fires }) => {
                     fires || now < health[1] || level_to(stand.at, feet) > AWAY_M
                 }
                 Some(Player::Out | Player::Dead) | None => true,
             };
-            if is_broken || player_stops {
-                if seen.at >= self.until {
-                    return vec![Does::Breaks, Does::Tells, Does::Ends];
-                }
+            let is_dead = seen.player == Some(Player::Dead);
+            if is_broken && !is_dead && seen.at < self.until {
                 self.phase = Phase::Busy;
                 return vec![Does::Breaks, Does::Moves];
+            }
+            if is_broken {
+                return vec![Does::Breaks, Does::Tells, Does::Ends];
+            }
+            if player_stops {
+                return self.takes_it_back(stand, is_dead, seen);
             }
         }
         let mut does = Vec::new();
@@ -255,11 +374,46 @@ impl Handover {
         }
         if is_broken {
             does.extend([Does::Breaks, Does::Ends]);
-        } else if ran >= self.halves.lasts {
+        } else if ran >= clip.lasts {
             does.push(Does::Ends);
         }
         does
     }
+
+    /// The player has stopped before the thing changed hands, and the man has not: he holds it out again, or puts it away.
+    /// Without clips to wait by, what he plays ends.
+    fn takes_it_back(&mut self, stand: Stand, is_dead: bool, seen: &Seen) -> Vec<Does> {
+        let is_over = is_dead || seen.at >= self.until;
+        if self.waiting().is_none() {
+            if is_over {
+                return vec![Does::Breaks, Does::Tells, Does::Ends];
+            }
+            self.phase = Phase::Busy;
+            return vec![Does::Breaks, Does::Moves];
+        }
+        if is_over {
+            return self.gives_up(stand, Shows::HoldsOut, seen.now_ms);
+        }
+        self.phase = Phase::Waits { stand, shows: Shows::HoldsOut };
+        self.holds_out(seen.at).into_iter().chain([Does::Looks]).collect()
+    }
+
+    fn puts(&mut self, stand: Stand, began_ms: u32, man: Man, now_ms: u32) -> Vec<Does> {
+        let lasts = self.waiting().map_or(Duration::ZERO, |waiting| waiting.put_away.lasts);
+        if !is_there(stand, man) {
+            vec![Does::Breaks, Does::Ends]
+        } else if ran(began_ms, now_ms) >= lasts {
+            vec![Does::Ends]
+        } else {
+            Vec::new()
+        }
+    }
+}
+
+/// How long a clip has run that the games have since `since_ms` of the match's clock, which may be a little after the
+/// time of the look that began it.
+fn ran(since_ms: u32, now_ms: u32) -> Duration {
+    Duration::from_millis(now_ms.saturating_sub(since_ms).into())
 }
 
 /// How far the one is from the other on the ground, metres.

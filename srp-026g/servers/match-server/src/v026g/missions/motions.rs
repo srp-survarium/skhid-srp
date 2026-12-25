@@ -17,10 +17,12 @@ use mission::Metres;
 use mission::motions::{Act, Motions, Pair, Pose};
 use mission::shared::{Prop, Shared};
 use mission::words::{Base, Gun, PropKind, Rest};
-use mission::{Mission, Name};
+use mission::{Mission, Name, Seconds};
 use mission_rule::{
     CLIPS as MOST_CLIPS, ClipSlot, During, Grip, HAND_EASE_MS, HandThing, HandTimes, InHand, LeftHand, Motion, MotionRow, Part, Played, RowGun,
 };
+
+use mission_run::handover::{Clip, Waiting};
 
 use super::pairs::PairAct;
 use crate::v026g::bots::HandMove;
@@ -155,6 +157,31 @@ enum Kind {
     Opening,
     /// The first man's part of a motion of two, and the second's.
     Pair(usize),
+    /// A clip by which the first or the second man of a pair waits for a player.
+    Waits(usize, Stage),
+}
+
+/// The clips by which a man of a pair waits, in the order in which he may play them.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Stage {
+    Reaches,
+    Holds,
+    HandsOver,
+    PutsAway,
+}
+
+impl Stage {
+    const ALL: [Stage; 4] = [Stage::Reaches, Stage::Holds, Stage::HandsOver, Stage::PutsAway];
+
+    /// What his clip of the pair has behind its name for this one.
+    const fn suffix(self) -> &'static str {
+        match self {
+            Stage::Reaches => "_in",
+            Stage::Holds => "_hold",
+            Stage::HandsOver => "_out",
+            Stage::PutsAway => "_away",
+        }
+    }
 }
 
 /// The rows of a mission's motions, in their order, each with what it is called.
@@ -162,16 +189,32 @@ fn named_rows(motions: &Motions) -> impl Iterator<Item = (Kind, &Name, Motion)> 
     let poses = motions.poses.iter().map(|(name, pose)| (Kind::Pose, name, holds(motions, pose)));
     let gestures = motions.gestures.iter().map(|(name, gesture)| (Kind::Gesture, name, once(gesture.clip.as_ref())));
     let acts = motions.acts.iter().map(|(name, act)| (Kind::Act, name, once(act.clip.as_ref())));
-    let works = motions.works.iter().map(|(name, work)| {
-        let held = listed(work.base, Some(&work.clip));
-        let row = held.map(|held| row(held, held.times, Played::Held { into: None, held: held.part.clip, out: None }));
-        (Kind::Work, name, row)
-    });
+    let works = motions.works.iter().map(|(name, work)| (Kind::Work, name, round(work.base, &work.clip)));
     let openings = motions.openings.iter().map(|(name, opening)| (Kind::Opening, name, once(Some(&opening.clip))));
     let pairs = motions.pairs.iter().flat_map(|(name, pair)| {
         pair.clips.iter().enumerate().map(move |(part, clip)| (Kind::Pair(part), name, once(Some(clip))))
     });
-    poses.chain(gestures).chain(acts).chain(works).chain(openings).chain(pairs).filter_map(|(kind, name, row)| Some((kind, name, row?)))
+    let waiting = motions.pairs.iter().filter(|(_, pair)| pair.wait_mark.is_some()).flat_map(|(name, pair)| {
+        let halves = pair.clips.iter().enumerate();
+        halves.flat_map(move |(part, clip)| Stage::ALL.map(|stage| (Kind::Waits(part, stage), name, waits(clip, stage))))
+    });
+    let rows = poses.chain(gestures).chain(acts).chain(works).chain(openings).chain(pairs).chain(waiting);
+    rows.filter_map(|(kind, name, row)| Some((kind, name, row?)))
+}
+
+/// A clip that goes round until another is told.
+fn round(base: Base, clip: &String) -> Option<Motion> {
+    let held = listed(base, Some(clip))?;
+    Some(row(held, held.times, Played::Held { into: None, held: held.part.clip, out: None }))
+}
+
+/// The row of one of the clips by which the man with `clip` of a pair waits.
+fn waits(clip: &str, stage: Stage) -> Option<Motion> {
+    let clip = format!("{clip}{}", stage.suffix());
+    match stage {
+        Stage::Holds => round(Base::Stand, &clip),
+        Stage::Reaches | Stage::HandsOver | Stage::PutsAway => once(Some(&clip)),
+    }
 }
 
 /// The rows of a mission's table of motions, in their order.
@@ -319,12 +362,38 @@ pub(crate) fn pair_act(motions: &Motions, motion: Option<&Name>, thing: Option<&
     let first = named.next()?;
     let (name, pair) = if first.1.usual { first } else { named.find(|(_, pair)| pair.usual).unwrap_or(first) };
     let [one, other] = [0, 1].map(|part| row_named(motions, Kind::Pair(part), name.as_str()));
+    let waiting = match pair.wait_mark {
+        None => None,
+        Some(mark) => {
+            let [one, other] = [0, 1].map(|part| waiting(motions, name, pair, part, mark));
+            Some([one?, other?])
+        }
+    };
     Some(PairAct {
         rows: [one?.0, other?.0],
         lasts: pair.length.duration(),
         mark: pair.mark.duration(),
         apart_m: pair.apart.0 as f32,
         aside_m: pair.aside.0 as f32,
+        waiting,
+    })
+}
+
+/// The clips by which the first or the second man (`part`) of this pair waits, whose hand-over has changed hands at
+/// `mark`. None: the game lacks one of them, or the mark is beyond the clip of the hand-over.
+fn waiting(motions: &Motions, name: &Name, pair: &Pair, part: usize, mark: Seconds) -> Option<Waiting> {
+    let kind = |stage| Kind::Waits(part, stage);
+    let clip = |stage| made_once(motions, kind(stage), name.as_str()).map(|(row, lasts)| Clip { row, lasts });
+    let hand_over = clip(Stage::HandsOver)?;
+    let mark = Some(mark.duration()).filter(|&mark| mark <= hand_over.lasts)?;
+    Some(Waiting {
+        reach: clip(Stage::Reaches)?,
+        // the clip that reaches out is the pair's as far as its mark
+        reached: pair.mark.duration(),
+        hold: row_named(motions, kind(Stage::Holds), name.as_str())?.0,
+        hand_over,
+        mark,
+        put_away: clip(Stage::PutsAway)?,
     })
 }
 

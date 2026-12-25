@@ -156,7 +156,7 @@ impl Game {
     /// Who the two are, if the story is to go on.
     fn go_on_with_a_player(&mut self, people: &mut People, man: usize, when: &When) -> Option<Partners> {
         let pair = people.meetings.with_player(man)?;
-        let (partners, row, lasts, player_at) = (pair.partners(), pair.row(), pair.halves.lasts, pair.player_at());
+        let (partners, player_at) = (pair.partners(), pair.player_at());
         let walkers = self.walkers.as_mut()?;
         let view = walkers.bots.view(&when.bots);
         let seen_man = people.partner(man, &view, &walkers.bots, when.bots.clock);
@@ -182,8 +182,8 @@ impl Game {
                         walkers.bots.faces(place, Faced::NearestPlayer);
                     }
                 }
-                handover::Does::Begins => {
-                    let began = people.men.place_of(man).and_then(|place| self.plays_a_motion(people, place, row, lasts, when.now));
+                handover::Does::Begins(clip) => {
+                    let began = people.men.place_of(man).and_then(|place| self.plays_a_motion(people, place, clip.row, clip.lasts, when.now));
                     if let (Some(began), Some(pair)) = (began, people.meetings.with_player(man)) {
                         pair.began(began);
                     }

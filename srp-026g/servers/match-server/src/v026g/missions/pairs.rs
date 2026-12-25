@@ -14,7 +14,7 @@ use mapdata::Vec3;
 use mission::Name;
 use mission::story::PlayersPart;
 use mission_rule::MotionRow;
-use mission_run::handover::{self, ALONG, Halves, Handover, STRAYED_M};
+use mission_run::handover::{self, ALONG, Halves, Handover, STRAYED_M, Waiting};
 
 use crate::v026g::bots::kin::forward;
 
@@ -40,6 +40,8 @@ pub(crate) struct PairAct {
     /// How far the second stands ahead of the first, and to the first one's right.
     pub(crate) apart_m: f32,
     pub(crate) aside_m: f32,
+    /// Each man's clips to wait for a player by. None: the motion has none.
+    pub(crate) waiting: Option<[Waiting; 2]>,
 }
 
 impl PairAct {
@@ -145,7 +147,7 @@ impl Meetings {
     /// was in is forgotten: its men are given back.
     pub(crate) fn ask_with_player(&mut self, man: usize, name: Name, player: PlayersPart, act: PairAct, until: Duration) -> Vec<usize> {
         let dropped = self.forget(&[man]);
-        let halves = Halves { rows: act.rows, lasts: act.lasts, mark: act.mark };
+        let halves = Halves { rows: act.rows, lasts: act.lasts, mark: act.mark, waiting: act.waiting };
         self.with_players.push(Handover::new(man, name, player, halves, until));
         dropped
     }
