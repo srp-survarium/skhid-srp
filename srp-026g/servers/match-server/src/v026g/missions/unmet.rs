@@ -18,6 +18,7 @@ use mission::talk::Question;
 use mission::words::OnFight;
 use mission::{DeadEnd, Mission, Name, Who};
 
+use super::motions::why_unshown;
 use crate::v026g::bots::Ground;
 
 /// Something that a mission asks for.
@@ -106,11 +107,13 @@ fn in_cast(mission: &Mission) -> Option<Unmet> {
     let men = mission.cast.men().into_iter();
     let mut characters = men.filter_map(|man| man.character);
     characters.find_map(|character| {
-        let word = match character.needed.as_ref()? {
-            DeadEnd::Fail(_) => return None,
-            DeadEnd::Restart(_) => "if-dead=restart",
-            DeadEnd::Stage(_) => "if-dead=<stage>",
+        let of_start = character.starts.as_ref().and_then(|start| why_unshown(&mission.shared, start.pose.as_ref(), start.gun, None));
+        let of_death = || match character.needed.as_ref()? {
+            DeadEnd::Fail(_) => None,
+            DeadEnd::Restart(_) => Some("if-dead=restart"),
+            DeadEnd::Stage(_) => Some("if-dead=<stage>"),
         };
+        let word = of_start.or_else(of_death)?;
         let asks = Asks::Character(character.name.clone());
         Some(Unmet { asks, word })
     })
@@ -276,8 +279,13 @@ fn in_step(mission: &Mission, step: &Step) -> Option<&'static str> {
         // An act without a clip is one that the game makes of itself, and nobody here commands those.
         Deed::Act { act, .. } => {
             let clip = mission.shared.motions.acts.get(act).and_then(|act| act.clip.as_ref());
-            clip.is_none().then_some("act <one without a clip>")
+            if clip.is_none() {
+                return Some("act <one without a clip>");
+            }
+            let into = mission.shared.motions.acts.get(act).and_then(|act| act.to.as_ref());
+            why_unshown(&mission.shared, into, None, None)
         }
+        Deed::Pose { who: _, bearing } => why_unshown(&mission.shared, Some(&bearing.pose), bearing.gun, bearing.holding.as_ref()),
         Deed::Wave { order, .. } => order.as_ref().and_then(|order| in_order(mission, order)),
         Deed::Order { who: _, order } => in_order(mission, order),
         Deed::Release(_) | Deed::Dismiss(_) | Deed::EndFight => None,
@@ -287,7 +295,8 @@ fn in_step(mission: &Mission, step: &Step) -> Option<&'static str> {
 /// A man walks by himself, or goes with the players or before them, and with nobody else yet.
 fn in_order(mission: &Mission, order: &Order) -> Option<&'static str> {
     match order {
-        Order::Stay { .. } | Order::Carry { .. } | Order::Follow { who: Who::Humans, .. } => None,
+        Order::Stay { at: _, pose } => why_unshown(&mission.shared, pose.as_ref(), None, None),
+        Order::Carry { .. } | Order::Follow { who: Who::Humans, .. } => None,
         Order::Follow { who: Who::Character(_) | Who::Company(_), .. } => Some("follow <who is no player>"),
         Order::Walk { led: Some(Led { who: Who::Character(_) | Who::Company(_), .. }), .. } => Some("walk with=<who is no player>"),
         Order::Walk { led: None | Some(Led { who: Who::Humans, .. }), .. } => None,

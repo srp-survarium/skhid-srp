@@ -71,7 +71,7 @@ pub fn tables_of(mission: &Drawn) -> Result<Tables, Unfit> {
     };
     let sounds = bells.iter().map(sound).collect::<Result<Vec<Sound>, Unfit>>()?;
     let tables = tables.with_sounds(&sounds).ok_or(Unfit::Bells(sounds.len()))?;
-    let motions = motions::rows_of(&mission.shared.motions);
+    let motions = motions::rows_of(mission);
     tables.with_motions(&motions).ok_or(Unfit::Motions(motions.len()))
 }
 

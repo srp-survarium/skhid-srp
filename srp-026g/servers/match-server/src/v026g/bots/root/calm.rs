@@ -76,6 +76,13 @@ impl Bots {
         posing == Some(Posing::Holds) && self.is_told_calm(place)
     }
 
+    /// The man at `place` has his gun at the ready while nothing is wrong, or no more.
+    pub(crate) fn keeps_gun_ready(&mut self, place: Place, ready: bool) {
+        if let Some(bot) = &mut self.bots[place] {
+            bot.features.alert.keeps_gun_ready = ready;
+        }
+    }
+
     /// `held`: the bot with whom a player talks, and that player, by their places. Every other bot talks with nobody.
     pub(crate) fn talks_with(&mut self, held: Option<(Place, Place)>) {
         for bot in self.bots.iter_mut().flatten() {
@@ -131,7 +138,7 @@ impl Bots {
     /// A man goes calmly while nothing worries him, if he can with his weapon.
     fn goes_calmly(&self, bot: &Bot) -> bool {
         let holds = || bot.weapon(&self.features.weapons, self.sides.tuning_of(bot.scope()));
-        self.is_at_peace(bot) && holds().is_some_and(suits_a_calm_man)
+        !bot.features.alert.keeps_gun_ready && self.is_at_peace(bot) && holds().is_some_and(suits_a_calm_man)
     }
 
     /// Nothing worries a man of a group or his mates; a friend of the players is at ease.

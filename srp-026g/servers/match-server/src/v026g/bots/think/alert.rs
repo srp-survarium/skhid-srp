@@ -56,6 +56,8 @@ pub(crate) struct BotState {
     pub(crate) gestures: Gestures,
     /// Set by each poll for a man whose post has a pose.
     pub(crate) posing: Posing,
+    /// The story has him keep his gun at the ready: he is not shown calm.
+    pub(crate) keeps_gun_ready: bool,
     /// The last hit that he has made something of, by its time.
     felt: Option<u32>,
     /// What his group sends him to look into, until his next think.
@@ -370,6 +372,8 @@ impl Feature for BotState {
             turns,
             gestures,
             posing,
+            // The match says it anew.
+            keeps_gun_ready: _,
             felt: _,
             sent,
             mates_sent,
