@@ -677,3 +677,4 @@ drop	animations/single/weapons/srp_reload/wpn_vepr_parts_3672/	-	Private reload 
 drop	animations/single/weapons/srp_reload/wpn_vepr_parts_3673/	-	Private reload clips of a retired v101 weapon form (#4190).
 drop	animations/single/weapons/srp_reload/wpn_vepr_parts_3674/	-	Private reload clips of a retired v101 weapon form (#4190).
 drop	animations/single/weapons/srp_reload/wpn_vepr_parts_3675/	-	Private reload clips of a retired v101 weapon form (#4190).
+edit	carried-case-1.json	-	The options of the thing a mission has carried in both hands (gameplay/victory_items/carried.options, exe patch 617): the battery's with the case's two models of pack carried-case
