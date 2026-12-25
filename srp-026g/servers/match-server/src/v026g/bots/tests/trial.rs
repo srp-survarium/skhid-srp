@@ -17,6 +17,7 @@ use mission_run::meadow::{Bell, name, with_a_foe};
 use crate::v026g::tests::mission::{missions_map, open_floor};
 
 mod acted;
+mod crossings;
 mod eyes;
 mod fight;
 mod hand;
