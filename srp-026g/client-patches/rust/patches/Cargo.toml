@@ -36,6 +36,8 @@ voice-abi = { path = "../../../crates/voice-abi" }
 sponge = { path = "../../../crates/sponge" }
 # patch 600: a mission's rule, the state the world carries (srp-validate reads the same)
 mission-rule = { path = "../../../crates/mission-rule" }
+# patch 615: the mission report's bytes, which the lobby writes with the same crate
+mission-report = { path = "../../../crates/mission-report" }
 # patch 606: which clip a calm man plays, as the match server reckons his body
 calm-walk = { path = "../../../crates/calm-walk" }
 # patch 608: how a calm man holds each gun; srp's servers ask it which guns have a hold

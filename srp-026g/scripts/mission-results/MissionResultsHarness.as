@@ -1,0 +1,461 @@
+package
+{
+   import flash.display.DisplayObject;
+   import flash.display.DisplayObjectContainer;
+   import flash.display.Loader;
+   import flash.display.Sprite;
+   import flash.display.StageAlign;
+   import flash.display.StageScaleMode;
+   import flash.events.Event;
+   import flash.events.UncaughtErrorEvent;
+   import flash.geom.Rectangle;
+   import flash.net.URLRequest;
+   import flash.system.ApplicationDomain;
+   import flash.system.LoaderContext;
+   import flash.text.TextField;
+
+   // The results screen of a mission's match, with a report as the game gives it (docs/notes/mission_report.md).
+   // `shot=<case>` (with `language=<dictionary>`) leaves that case on the stage for a picture instead of
+   // running the checks.
+   public class MissionResultsHarness extends Sprite
+   {
+      private static const SCALE:Number = 1.35;
+
+      // The mission's own words as its server would send them, in the languages the pictures are drawn in.
+      private static const MISSION_WORDS:Object = {
+         english:{courier:"The Courier",city:"Dead City",scout:"Find the scout",camp:"Get into Scar's camp",
+            walk:"Walk Hawk to the church",hold:"Hold the church",died:"Hawk died on the way.",
+            tunnels:"Go through the tunnels",square:"Take the square",wounded:"Free the wounded scout",
+            late:"The courier got no help by the church"},
+         ukrainian:{courier:"Кур'єр",city:"Мертве місто",scout:"Знайти розвідника",camp:"Проникнути до табору Шрама",
+            walk:"Провести Яструба до церкви",hold:"Утримати церкву",died:"Яструб загинув дорогою.",
+            tunnels:"Пройти тунелями",square:"Захопити площу",wounded:"Звільнити пораненого розвідника",
+            late:"Кур'єр не дочекався допомоги біля церкви"},
+         russian:{courier:"Курьер",city:"Мёртвый город",scout:"Найти разведчика",camp:"Проникнуть в лагерь Шрама",
+            walk:"Провести Ястреба до церкви",hold:"Удержать церковь",died:"Ястреб погиб по дороге.",
+            tunnels:"Пройти по туннелям",square:"Захватить площадь",wounded:"Освободить раненого разведчика",
+            late:"Курьер не дождался помощи у старой церкви"},
+         german:{courier:"Der Kurier",city:"Tote Stadt",scout:"Den Späher finden",camp:"In Scars Lager eindringen",
+            walk:"Hawk zur Kirche bringen",hold:"Die Kirche halten",died:"Hawk starb unterwegs.",
+            tunnels:"Durch die Tunnel gehen",square:"Den Platz einnehmen",wounded:"Den verwundeten Späher befreien",
+            late:"Der Kurier bekam an der Kirche keine Hilfe"}
+      };
+      // The maps' rows the content build makes of the game data (movie.json derived): a check's build has none.
+      // Level 1 by day and level 4 by day, their loading pictures (tables/survarium/rooms/LoadingPictures.tsv).
+      private static const MAPS:Array = [{level:1,weather:1,name:"st_level_01_name",loading:0},
+         {level:4,weather:1,name:"st_level_04_name",loading:5}];
+
+      private var loader:Loader = new Loader();
+      private var domain:ApplicationDomain;
+      private var screen:*;
+      private var frames:int = 0;
+      private var report:Object;
+      private var asked:Array = [];
+      private var failed:int = 0;
+      private var words:Object = MISSION_WORDS.english;
+      private var game:Object;
+      // The map the drawn cases play on, by its folder.
+      private var map:String = "level_01";
+
+      public function MissionResultsHarness()
+      {
+         stage.align = StageAlign.TOP_LEFT;
+         stage.scaleMode = StageScaleMode.NO_SCALE;
+         loader.uncaughtErrorEvents.addEventListener(UncaughtErrorEvent.UNCAUGHT_ERROR,function(e:UncaughtErrorEvent) : void
+         {
+            trace("MISSIONRESULTS uncaught " + e.error);
+            e.preventDefault();
+         });
+         loader.contentLoaderInfo.addEventListener(Event.INIT,function(e:Event) : void
+         {
+            domain = loader.contentLoaderInfo.applicationDomain;
+         });
+         loader.load(new URLRequest("lobby_menu.swf"),new LoaderContext(false,new ApplicationDomain()));
+         addEventListener(Event.ENTER_FRAME,this.tick);
+      }
+
+      private function tick(e:Event) : void
+      {
+         if(domain == null)
+         {
+            return;
+         }
+         frames++;
+         try
+         {
+            if(frames == 1)
+            {
+               this.make();
+            }
+            else if(frames == 20)
+            {
+               var shot:String = loaderInfo.parameters.shot;
+               if(shot != null)
+               {
+                  if(loaderInfo.parameters.map != null)
+                  {
+                     map = loaderInfo.parameters.map;
+                  }
+                  this.draw(shot);
+                  trace("MISSIONRESULTS SHOT " + shot);
+               }
+               else
+               {
+                  this.check();
+                  trace("MISSIONRESULTS RESULT " + (failed == 0 ? "pass" : "fail " + failed));
+               }
+            }
+         }
+         catch(error:Error)
+         {
+            trace("MISSIONRESULTS RESULT fail " + error + error.getStackTrace());
+         }
+      }
+
+      private function create(name:String) : *
+      {
+         return new (domain.getDefinition(name) as Class)();
+      }
+
+      // The screen takes a language's words: the movie's own and the game's from its dictionaries, the mission's
+      // from the table.
+      private function speak(language:String) : void
+      {
+         words = MISSION_WORDS[language] != null ? MISSION_WORDS[language] : MISSION_WORDS.english;
+         game = GameText.DATA[language];
+         var data:Object = {};
+         var texts:Object = HarnessText.DATA[language];
+         for(var key:String in texts)
+         {
+            data[key] = texts[key];
+         }
+         for(key in game)
+         {
+            data[key] = game[key];
+         }
+         Object(domain.getDefinition("survarium.data.LocalizationData")).setData(data);
+      }
+
+      private function make() : void
+      {
+         var rows:Array = domain.getDefinition("survarium.rooms.Maps").maps;
+         for each(var row:Object in MAPS)
+         {
+            rows.push(row);
+         }
+         var external:Object = domain.getDefinition("HarnessExternal");
+         external.answer = this.answer;
+         Object(domain.getDefinition("MainScene")).layout = this.create("scaleform.clik.layout.Layout");
+         Object(domain.getDefinition("survarium.controls.PlayerInfo")).nickname = "Olen";
+         this.speak(loaderInfo.parameters.language != null ? loaderInfo.parameters.language : "english");
+         screen = this.create("SrvVictoryScreenReskin");
+         // as the lobby does (LobbyMenu): prepare() hides it
+         screen.registerHintRenderer(this.create("InventoryItemHint"));
+         var hold:Sprite = new Sprite();
+         hold.x = (1920 - 1199 * SCALE) / 2;
+         hold.y = 40;
+         addChild(hold);
+         hold.addChild(screen);
+         screen.scaleX = screen.scaleY = SCALE;
+      }
+
+      private function answer(name:String, args:Array) : *
+      {
+         if(name != "srp_mission_report")
+         {
+            return null;
+         }
+         asked.push(args[0]);
+         if(report != null)
+         {
+            screen.mission.head(report.head);
+            for each(var task:Array in report.tasks)
+            {
+               screen.mission.task(task);
+            }
+         }
+         return null;
+      }
+
+      private function results(won:Boolean, mode:int = 200) : void
+      {
+         var list:Array = [];
+         var lines:Array = [[game.st_statistics_score_kills,14,2520,1890,4],[game.st_statistics_score_help,5,450,340,1],
+            [game.st_statistics_score_game_events,1,1200,900,2]];
+         for each(var line:Array in lines)
+         {
+            list.push({name:line[0],profile_name:"Olen",profile_play_time:"900",amount:line[1],money:line[2],experience:line[3],reputation:line[4]});
+         }
+         var rows:Array = [{id:100,name:"Marta",score:240,kills:17,deaths:2,rank:21,team:1},
+            {id:101,name:"Olen",score:210,kills:14,deaths:1,rank:34,team:1,color:0xF1E545},
+            {id:102,name:"Rook",score:90,kills:6,deaths:3,rank:12,team:1}];
+         // as the game shows its results: cleared first (LobbyMenu.openResults)
+         screen.prepare();
+         screen.setData({match_id:4242,match_result:won ? 5 : 0,game_mode:mode,team1_score:0,team2_score:0,team1_param:0,
+            team2_param:0,team_1_players_count:0,team_2_players_count:0,score_components:list,statistics_rating:{},
+            statistics_exp:{match_exp:33},statistics_money:won ? {match_money:6070,quest_money:40000} : {match_money:4170},
+            statistics_reputation:{faction_id:1,quest_rep:0},allow_drop_card:false,players:rows});
+      }
+
+      private static function task(state:int, flags:int, title:String, why:int = 0, said:String = "") : Array
+      {
+         return [String(state),String(flags),"0","0",title,String(why),said];
+      }
+
+      // The approved won page.
+      private function won() : Object
+      {
+         return {head:[words.courier,map,"1","0","","872","1","2","2","3"],
+            tasks:[task(1,0,words.scout),task(1,0,words.camp),task(1,0,words.walk),task(1,0,words.hold)]};
+      }
+
+      // The approved lost page.
+      private function lost() : Object
+      {
+         return {head:[words.courier,map,"1","4",words.died,"1060","2","2","1","3"],
+            tasks:[task(1,0,words.scout),task(1,0,words.camp),task(0,2,words.walk),task(0,0,words.hold)]};
+      }
+
+      // Ten tasks, more than the column has rows.
+      private function many() : Object
+      {
+         var tasks:Array = [];
+         for each(var title:String in ["Find the camp","Cross the bridge","Cut the wire","Silence the radio","Free the dog",
+            "Find the well","Open the gate",words.tunnels,words.square])
+         {
+            tasks.push(task(1,0,title));
+         }
+         tasks.push(task(0,1,words.wounded));
+         return {head:[words.city,map,"1","0","","872","1","2","3","5"],tasks:tasks};
+      }
+
+      // Too long whatever is folded: the lost task stands last but one, after lost optional ones.
+      private function long() : Object
+      {
+         var tasks:Array = [task(1,0,words.scout),task(1,0,words.camp)];
+         for(var i:int = 1; i <= 6; i++)
+         {
+            tasks.push(task(2,1,words.wounded,4,"He left before you came"));
+         }
+         tasks.push(task(2,2,words.walk,3,"Hawk"));
+         tasks.push(task(0,0,words.hold));
+         return {head:[words.courier,map,"2","0","","3725","0","0","0","0"],tasks:tasks};
+      }
+
+      // Lost with no task that lost it (a stage with no goal): the reason under the list, two rows of it.
+      private function under() : Object
+      {
+         return {head:[words.courier,map,"1","4",words.late,"1060","2","2","1","3"],
+            tasks:[task(1,0,words.scout),task(1,0,words.camp),task(0,0,words.walk),task(0,0,words.hold)]};
+      }
+
+      // The same with more tasks than fit: "and N more" and the reason.
+      private function underMany() : Object
+      {
+         var tasks:Array = [task(1,0,words.scout)];
+         for(var i:int = 1; i <= 7; i++)
+         {
+            tasks.push(task(0,i % 2,i % 2 == 0 ? words.walk : words.wounded));
+         }
+         return {head:[words.courier,map,"1","4",words.late,"1060","2","2","1","3"],tasks:tasks};
+      }
+
+      // An optional task that counts, with a word too wide for the room beside its label (in Russian).
+      private function label() : Object
+      {
+         return {head:[words.courier,map,"1","0","","1060","0","2","0","0"],
+            tasks:[["0","1","3","5","Включить радиостанцию","0",""]]};
+      }
+
+      // A stage's goal ticked before the mission was lost on it, among many done tasks.
+      private function doneLost() : Object
+      {
+         var tasks:Array = [];
+         for(var i:int = 1; i <= 8; i++)
+         {
+            tasks.push(task(1,0,"Errand " + i));
+         }
+         tasks.splice(1,0,task(1,2,words.walk,4,words.died));
+         return {head:[words.courier,map,"1","0","","1060","2","2","0","0"],tasks:tasks};
+      }
+
+      private function draw(name:String) : void
+      {
+         var cases:Object = {won:this.won,lost:this.lost,more:this.many,long:this.long,under:this.under,
+            undermany:this.underMany,donelost:this.doneLost,label:this.label};
+         report = cases[name] != null ? cases[name]() : null;
+         this.results(name == "won" || name == "more");
+      }
+
+      private function fields(box:DisplayObjectContainer, out:Array) : Array
+      {
+         for(var i:int = 0; i < box.numChildren; i++)
+         {
+            var child:DisplayObject = box.getChildAt(i);
+            if(child is TextField)
+            {
+               out.push(child);
+            }
+            else if(child is DisplayObjectContainer)
+            {
+               this.fields(DisplayObjectContainer(child),out);
+            }
+         }
+         return out;
+      }
+
+      private function texts() : Array
+      {
+         return this.fields(screen.mission,[]).map(function(f:TextField, i:int, all:Array) : String
+         {
+            return f.text;
+         });
+      }
+
+      private function expect(what:String, ok:Boolean) : void
+      {
+         failed += ok ? 0 : 1;
+         trace("MISSIONRESULTS " + (ok ? "ok   " : "FAIL ") + what);
+      }
+
+      // The column's words hold `wanted`, in this order.
+      private function expectWords(what:String, wanted:Array) : void
+      {
+         var have:Array = this.texts();
+         var at:int = 0;
+         for each(var word:String in have)
+         {
+            if(at < wanted.length && word == wanted[at])
+            {
+               at++;
+            }
+         }
+         this.expect(what + (at == wanted.length ? "" : ": no \"" + wanted[at] + "\" in " + have.join(" | ")),at == wanted.length);
+      }
+
+      // Where a field's letters stand.
+      private static function ink(f:TextField) : Rectangle
+      {
+         var right:Boolean = f.defaultTextFormat.align == "right";
+         return new Rectangle(right ? f.x + f.width - f.textWidth : f.x,f.y + 2,f.textWidth,f.textHeight);
+      }
+
+      // No word cut in two, nothing past its box, no two texts over each other; says nothing when all is well.
+      private function faults() : Array
+      {
+         var out:Array = [];
+         var all:Array = this.fields(screen.mission,[]);
+         for(var i:int = 0; i < all.length; i++)
+         {
+            var f:TextField = all[i];
+            if(f.text == "")
+            {
+               continue;
+            }
+            if(f.wordWrap)
+            {
+               var probe:TextField = new TextField();
+               probe.embedFonts = true;
+               probe.defaultTextFormat = f.defaultTextFormat;
+               for each(var word:String in f.text.split(" "))
+               {
+                  probe.text = word;
+                  if(probe.textWidth > f.width - 4)
+                  {
+                     out.push("\"" + word + "\" cut in \"" + f.text + "\"");
+                  }
+               }
+            }
+            else if(f.textWidth > f.width - 2)
+            {
+               out.push("\"" + f.text + "\" past its box");
+            }
+            var here:Rectangle = ink(f);
+            // the column ends above the box the screen keeps under it, the title left of the plate
+            if(here.y >= 230 ? here.left < 321 || here.right > 577 || here.bottom > 560 : here.right > 480)
+            {
+               out.push("\"" + f.text + "\" out of its place " + here);
+            }
+            for(var j:int = i + 1; j < all.length; j++)
+            {
+               var other:TextField = all[j];
+               var meet:Rectangle = here.intersection(ink(other));
+               if(other.text != "" && meet.width > 2 && meet.height > 3)
+               {
+                  out.push("\"" + f.text + "\" over \"" + other.text + "\"");
+               }
+            }
+         }
+         return out;
+      }
+
+      private function check() : void
+      {
+         this.draw("more");
+         this.expect("the screen asks for its match's report",asked.length == 1 && asked[0] == 4242);
+         this.expectWords("many tasks: the oldest done in one row, the two latest named",["MISSION","Dead City","Objectives",
+            "7 tasks done","Go through the tunnels","Take the square","optional","Free the wounded scout","3 / 5",
+            "Find the stashes","Time","14:32","Restarts used","1 / 2"]);
+         this.expect("the stock parts a mission has no use for are away",!screen.iconsTeam2.visible && !screen.txAlly.visible
+            && !screen.treasureItem.visible && screen.totalScore.visible);
+         this.draw("lost");
+         this.expectWords("a lost mission: its reason under the task that lost it, without the full stop",["The Courier",
+            "Find the scout","Get into Scar's camp","Walk Hawk to the church","Hawk died on the way","Hold the church",
+            "1 / 3","Find the stashes","17:40","2 / 2"]);
+         this.draw("long");
+         this.expectWords("too long: the lost task with its reason, and how many are left out",["Walk Hawk to the church",
+            "Hawk is dead","and 6 more","Time","1:02:05"]);
+         this.expect("lost optional tasks lose their reasons first",this.texts().indexOf("He left before you came") < 0);
+         this.expect("no restarts row where the mission has none",this.texts().indexOf("Restarts used") < 0);
+         this.draw("under");
+         this.expectWords("no task lost it: the reason under the list, then the time",["Hold the church",
+            "Find the stashes","The courier got no help by the church","Time"]);
+         this.draw("donelost");
+         this.expectWords("a done task that lost the mission is named with its reason",["Walk Hawk to the church",
+            "Hawk died on the way"]);
+         report = null;
+         this.results(true);
+         this.expect("no report: the screen as stock",screen.mission.parent == null && screen.txAlly.visible
+            && screen.iconsTeam2.visible);
+         this.draw("more");
+         this.results(true,4);
+         this.expect("another match's screen after a mission's: as stock",screen.mission.parent == null
+            && screen.iconsTeam2.visible && screen.mission.numChildren == 0);
+         this.speak("english");
+         this.draw("lost");
+         this.expect("the map is named from its folder",this.texts().indexOf("Rudnya  \u00B7  Normal") >= 0);
+         this.speak("russian");
+         this.draw("label");
+         var title:TextField = null;
+         var side:TextField = null;
+         for each(var f:TextField in this.fields(screen.mission,[]))
+         {
+            if(f.text == "Включить радиостанцию")
+            {
+               title = f;
+            }
+            else if(f.text.indexOf("3 / 5") >= 0)
+            {
+               side = f;
+            }
+         }
+         this.expect("a word the label would cut: the label under the title",title != null && side != null
+            && side.y >= title.y + title.textHeight && title.width > 200);
+         this.expect("that page is whole: " + this.faults().join("; "),this.faults().length == 0);
+         for each(var language:String in HarnessText.LANGUAGES)
+         {
+            this.speak(language);
+            var found:Array = [];
+            for each(var name:String in ["won","lost","more","long","under","undermany","donelost"])
+            {
+               this.draw(name);
+               for each(var fault:String in this.faults())
+               {
+                  found.push(name + ": " + fault);
+               }
+            }
+            this.expect(language + ": every page whole" + (found.length > 0 ? ": " + found.join("; ") : ""),found.length == 0);
+         }
+      }
+   }
+}

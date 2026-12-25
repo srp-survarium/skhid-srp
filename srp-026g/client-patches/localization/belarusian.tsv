@@ -4867,6 +4867,18 @@ st_srp_replay_title	Глядзець паўтор
 st_srp_replay_waiting	Чаканне: %1$s с.
 st_srp_reroll_description	Можна змяніць любы мадыфікатар прадмета, колькі заўгодна разоў. Потым выберыце адзін з трох выпадковых мадыфікатараў.
 st_srp_resolution_hint	Колькі пікселяў малюе гульня.\n+ Вышэй: выразнейшая выява\n- Вышэй: ніжэйшая частата кадраў
+st_srp_results_and_more	і яшчэ %1$s
+st_srp_results_easy	Лёгка
+st_srp_results_hard	Цяжка
+st_srp_results_is_dead	Няма ў жывых: %1$s
+st_srp_results_nobody_standing	Нікога не засталося на нагах
+st_srp_results_normal	Звычайна
+st_srp_results_objectives	Мэты
+st_srp_results_optional	неабавязкова
+st_srp_results_restarts_used	Перазапускаў
+st_srp_results_stashes	Знайсці схованкі
+st_srp_results_tasks_done	Выканана заданняў: %1$s
+st_srp_results_time_out	Час выйшаў
 st_srp_reticle_brighter_action	Павялічыць яркасць маркі
 st_srp_reticle_brightness	Яркасць
 st_srp_reticle_colour	Колер

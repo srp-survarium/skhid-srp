@@ -4867,6 +4867,18 @@ st_srp_replay_title	Watch replay
 st_srp_replay_waiting	Waiting: %1$s s.
 st_srp_reroll_description	Możesz zmienić dowolny modyfikator przedmiotu, dowolną liczbę razy. Następnie wybierasz jeden z trzech losowych modyfikatorów.
 st_srp_resolution_hint	Ile pikseli rysuje gra.\n+ Wyższa: ostrzejszy obraz\n- Wyższa: mniej klatek na sekundę
+st_srp_results_and_more	i jeszcze %1$s
+st_srp_results_easy	Łatwy
+st_srp_results_hard	Trudny
+st_srp_results_is_dead	%1$s nie żyje
+st_srp_results_nobody_standing	Nikt nie został na nogach
+st_srp_results_normal	Normalny
+st_srp_results_objectives	Cele
+st_srp_results_optional	opcjonalne
+st_srp_results_restarts_used	Restarty
+st_srp_results_stashes	Znajdź skrytki
+st_srp_results_tasks_done	Wykonane zadania: %1$s
+st_srp_results_time_out	Czas minął
 st_srp_reticle_brighter_action	Rozjaśnij znak celowniczy
 st_srp_reticle_brightness	Jasność
 st_srp_reticle_colour	Kolor

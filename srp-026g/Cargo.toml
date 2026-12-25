@@ -25,6 +25,7 @@ members = [
   "crates/mission",
   "crates/mission-content",
   "crates/mission-rule",
+  "crates/mission-report",
   "crates/second-sight",
   "crates/recoil",
   "crates/technical-skills",
