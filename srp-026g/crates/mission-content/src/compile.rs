@@ -47,6 +47,10 @@ pub fn compile(sources: &Sources, game: &dyn GameData) -> Result<Mission, Vec<Fi
     };
     mission.number_waves();
     definitions.finish()?;
+    let overlong = rules::lengths(sources, &mission);
+    if !overlong.is_empty() {
+        return Err(overlong);
+    }
     match rules::without_bodies(&mission) {
         Some(slip) => {
             let head = sources.head_file();

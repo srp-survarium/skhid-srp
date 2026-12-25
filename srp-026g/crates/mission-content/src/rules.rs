@@ -9,6 +9,7 @@ mod clocks;
 mod draws;
 mod encounters;
 mod facts;
+mod lengths;
 mod limits;
 mod men;
 mod needed;
@@ -37,6 +38,8 @@ pub use cast::CastSlip;
 pub use clocks::AlwaysRuns;
 pub use encounters::EncounterSlip;
 pub use facts::FactMisuse;
+pub use lengths::TooLongScene;
+pub(crate) use lengths::faults as lengths;
 pub use limits::LimitSlip;
 pub use needed::NeededSlip;
 pub use props::IdleLies;
@@ -85,6 +88,7 @@ pub enum Breach {
     Encounter(EncounterSlip),
     Answer(AnswerSlip),
     Limit(LimitSlip),
+    SceneLength(TooLongScene),
     Needed(NeededSlip),
     Tab(TabSlip),
     Target(IdleLife),
@@ -205,6 +209,7 @@ impl fmt::Display for Breach {
             Breach::Blast(slip) => slip.fmt(f),
             Breach::Calm(slip) => slip.fmt(f),
             Breach::Carry(slip) => slip.fmt(f),
+            Breach::SceneLength(slip) => slip.fmt(f),
             Breach::Cast(slip) => slip.fmt(f),
             Breach::Clock(slip) => slip.fmt(f),
             Breach::Encounter(slip) => slip.fmt(f),

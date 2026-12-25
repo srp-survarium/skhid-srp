@@ -8,9 +8,9 @@
 use std::collections::VecDeque;
 use std::time::Duration;
 
-use mission::cutscene::{Cutscene, Shot};
+use mission::cutscene::{BLACK_FOR, Cutscene, OWN_FOR, Shot};
 use mission::story::{Deed, Step};
-use mission::{Name, Played, Seconds};
+use mission::{Name, Played};
 
 use super::live::Layer;
 use super::round::{Playing, Round};
@@ -28,17 +28,12 @@ pub enum Camera {
     Shot { shot: usize, lasts: Duration },
 }
 
-/// So long the players are held with their own picture before it goes black.
-const OWN_FOR: Seconds = Seconds(1.0);
-/// So long a black that leads to a shot, or back to the match, lasts: the fade, and the wait for textures.
-const BLACK_FOR: Seconds = Seconds(1.4);
-
 /// All that a short scene does from its beginning to its end, when the players have gathered for it.
 fn reel(cutscene: &Cutscene) -> VecDeque<Ahead> {
     let wait = |time| Ahead::Step(Step::Wait(time));
     let mut reel = VecDeque::from([Ahead::Camera(Camera::Own), wait(OWN_FOR)]);
     for (place, shot) in cutscene.shots.iter().enumerate() {
-        let is_from_black = place == 0 || shot.through_black;
+        let is_from_black = shot.is_from_black(place);
         let (in_black, in_shot) = split_off_what_is_placed(shot, is_from_black);
         if is_from_black {
             reel.push_back(Ahead::Camera(Camera::Black { next: Some(place) }));

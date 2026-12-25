@@ -1,5 +1,7 @@
 //! A short scene with the camera: black, two bars, the players' keys held and everybody safe, shot after shot.
 
+mod timing;
+
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
@@ -10,6 +12,8 @@ use crate::story::Step;
 use crate::units::{Degrees, Metres, Seconds};
 use crate::words::CamSide;
 use crate::{Name, Spot};
+
+pub use timing::{BLACK_FOR, OWN_FOR};
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Cutscene {

@@ -22,6 +22,7 @@ mod name;
 mod names;
 mod saved;
 pub mod shared;
+pub mod reading;
 pub mod remark;
 pub mod scene;
 pub mod cutscene;

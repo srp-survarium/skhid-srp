@@ -531,6 +531,20 @@ fn a_shot_that_is_told_no_way_or_two_or_nothing_to_look_at_is_refused() {
 }
 
 #[test]
+fn a_short_scene_that_passes_its_most_is_refused_with_the_language_and_the_time() {
+    // Before and after the shot the players are held for 3.8 s, so a shot of 13 s passes the most of 16 s.
+    let faults = with_a_cutscene("    shot close=baker for=13").unwrap_err();
+    let told = "the scene takes 16.8 s in en, and its most= is 16.0 s: shorten its lines or its shots";
+    assert_eq!(faults, [format!("first/scenes/arrival.kdl:2: {told}")]);
+}
+
+#[test]
+fn a_shot_that_its_waits_hold_longer_counts_with_them() {
+    let faults = with_a_cutscene("    shot close=baker for=4 {\n        wait 14\n    }").unwrap_err();
+    assert!(faults.iter().any(|fault| fault.contains("the scene takes 17.8 s")), "{faults:?}");
+}
+
+#[test]
 fn a_share_of_a_line_is_compiled_in_a_shot_alone() {
     let mut texts = texts();
     let stage = texts.get_mut("first/stages/crossing.kdl").unwrap();

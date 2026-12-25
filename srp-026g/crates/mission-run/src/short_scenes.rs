@@ -10,7 +10,6 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
 
 use mission::cutscene::{Cutscene, Needs};
-use mission::story::{After, Step};
 use mission::{Name, Text};
 
 use super::in_play::Scene;
@@ -18,10 +17,6 @@ use super::run::{Round, Run};
 use super::scenes::Readers;
 use super::tell::Told;
 
-/// After its last line a shot goes on for so long.
-const AFTER_A_LINE: Duration = Duration::from_millis(500);
-/// The longest time of a shot that can be said to the games.
-const SHOT_AT_MOST: Duration = Duration::from_millis(25_500);
 /// The room's owner has the match's first place: of two players the owner decides.
 const OWNER: usize = 0;
 
@@ -54,9 +49,7 @@ impl ShortScenes {
         let mission = run.shared_mission();
         let lasts = |(name, shot): (&Name, usize)| {
             let shot = &mission.cutscenes[name].shots[shot];
-            let lines = time_of_lines(&shot.steps, &|line| read_for(run, line));
-            let needed = if lines.is_zero() { lines } else { lines + AFTER_A_LINE };
-            shot.lasts.duration().max(needed).min(SHOT_AT_MOST)
+            shot.camera_time(&|line| read_for(run, line))
         };
         let lasts: Vec<Duration> = run.shots_to_time().map(lasts).collect();
         if lasts.is_empty() {
@@ -134,38 +127,4 @@ fn has_gathered(cutscene: &Cutscene, run: &Run, scene: &Scene) -> bool {
         && !scene.sight.players.is_empty()
         && scene.sight.players.keys().all(is_near)
         && !scene.around.is_foe_alarmed_within(mark, calm_within.0)
-}
-
-/// How long the lines of these steps of a shot take, from its beginning: one after another, and those beside them from
-/// the moment at which they begin.
-fn time_of_lines(steps: &[Step], read_for: &dyn Fn(&Text) -> Duration) -> Duration {
-    let (mut at, mut end) = (Duration::ZERO, Duration::ZERO);
-    let (mut line_from, mut line_takes) = (Duration::ZERO, Duration::ZERO);
-    for step in steps {
-        match step {
-            Step::Deed(mission::story::Deed::Say { line, .. }) => {
-                (line_from, line_takes) = (at, read_for(line));
-                at += line_takes;
-            }
-            Step::Wait(time) => at += time.duration(),
-            Step::If { only_if: _, then, otherwise } => {
-                at += time_of_lines(then, read_for).max(time_of_lines(otherwise, read_for));
-            }
-            Step::Sequence(steps) => end = end.max(at + time_of_lines(steps, read_for)),
-            Step::Beside { after, steps } => {
-                let lines = time_of_lines(steps, read_for);
-                if lines.is_zero() {
-                    continue;
-                }
-                let from = match after {
-                    After::Seconds(time) => time.duration(),
-                    After::Share(share) => line_from + line_takes.mul_f64(share.0 / 100.0),
-                };
-                end = end.max(from + lines);
-            }
-            _ => {}
-        }
-    }
-    // Only the lines count: a shot without any lasts what it says.
-    if line_takes.is_zero() && end.is_zero() { end } else { at.max(end) }
 }
