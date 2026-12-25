@@ -20,7 +20,6 @@ use crate::v026g::missions::observer::{Observer, Reckoning};
 use crate::v026g::missions::run::{End, NoStage};
 use crate::v026g::missions::tell::Told;
 use crate::v026g::missions::unseen::is_clear;
-use crate::v026g::missions::word::Friend;
 
 /// In milliseconds, from one look at the match to the next.
 const LOOKS_EVERY: u32 = 100;
