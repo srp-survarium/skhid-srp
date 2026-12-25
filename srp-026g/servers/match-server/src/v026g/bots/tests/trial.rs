@@ -1,7 +1,7 @@
 //! The trials of a mission (its `tests/run.kdl`) played in a real match: by test players with bodies ([`player`]), among the server's bots
 //! ([`acted`]).
 
-use mission::trial::{Act, Hint, Trial};
+use mission::trial::{Act, Hint, Pick, Trial};
 use mission::words::TestResult;
 use mission::{Mission, Name, Spot, Whereabouts};
 use mission_rule::Verdict;
@@ -19,6 +19,7 @@ mod fight;
 mod hand;
 mod player;
 mod sneak;
+mod talk;
 mod walk;
 
 use acted::Acted;
@@ -47,7 +48,7 @@ fn play(map: MapId, mut mission: Mission, trial: &Trial, maps: Arc<Maps>) -> Out
     let limit_s = trial.expect.iter().filter_map(|expect| expect.within).map(|within| within.0).fold(mission.head.time_limit.0, f64::min);
     let mut game = Acted::begins(map, mission, trial, maps);
     let mut players: Vec<Player> = (0..humans).map(|place| Player::new(place, game.trial().stages.clone())).collect();
-    let mut answers = vec![Answers::default(); humans];
+    let mut voices = vec![Voice::default(); humans];
     let mut diary = Diary::default();
     let acts = game.trial().acts.clone();
     let mut acts = acts.as_slice();
@@ -59,8 +60,8 @@ fn play(map: MapId, mut mission: Mission, trial: &Trial, maps: Arc<Maps>) -> Out
             acts = rest;
         }
         game.step(|game, place, tick| players[place].plays(tick, game));
-        for (player, answers) in answers.iter_mut().enumerate() {
-            answers.goes_on(player, &mut game);
+        for (place, (voice, player)) in voices.iter_mut().zip(&mut players).enumerate() {
+            voice.says(place, player.says.take(), &mut game);
         }
         diary.notes(&game);
         let clock = game.clock();
@@ -91,17 +92,18 @@ fn is_met(trial: &Trial, outcome: &Outcome) -> bool {
     })
 }
 
-/// A player's panel, which is told nothing before it has said its language.
+/// What a player's panel has said to the server: his language first, before which it is told nothing.
 #[derive(Clone, Default)]
-struct Answers {
-    is_asked: bool,
+struct Voice {
+    said: u16,
 }
 
-impl Answers {
-    fn goes_on(&mut self, player: Place, game: &mut Acted) {
-        if !self.is_asked && !game.panel(player).is_empty() {
-            self.is_asked = true;
-            game.says(player, 0, "L en");
+impl Voice {
+    fn says(&mut self, player: Place, line: Option<String>, game: &mut Acted) {
+        let language = (self.said == 0 && !game.panel(player).is_empty()).then(|| "L en".to_owned());
+        for line in language.into_iter().chain(line) {
+            game.says(player, self.said, &line);
+            self.said += 1;
         }
     }
 }
@@ -117,7 +119,7 @@ impl Diary {
     fn notes(&mut self, game: &Acted) {
         let clock = game.clock();
         let lines = game.panel(0);
-        for line in lines[self.lines..].iter().filter(|line| !line.starts_with("T ")) {
+        for line in lines[self.lines..].iter().filter(|line| !line.starts_with("N ")) {
             eprintln!("{clock} ms: the panel is told {line:?}");
         }
         self.lines = lines.len();
@@ -202,6 +204,35 @@ fn a_player_finds_on_the_ground_what_a_pin_shows_him() {
 #[test]
 fn a_player_sneaks_where_nobody_is() {
     let outcome = rings_a_bell(Hangs::BeforeHim, Hint::Sneak { to: bell() });
+    assert_eq!(outcome.verdict, Some(Verdict::Won), "{outcome:?}");
+}
+
+/// The baker is asked who he is, the player reads the job's brief, thinks better of it, and takes it when he reads it again.
+#[test]
+fn a_player_answers_in_a_talk() {
+    let begins = "\n    on entered {\n        talk chat\n    }\n    on when=\"took == 1\" {\n        win\n    }";
+    let chat = "
+    greet {
+        say baker \"Ring it for me.\"
+    }
+    topic who \"Who are you?\" {
+        say baker \"The baker.\"
+        say baker \"And you?\"
+    }
+    job take \"I will ring it.\" {
+        brief {
+            say baker \"Mind the rope.\"
+            row where \"The old tower\"
+        }
+        start \"Start\" {
+            set took 1
+        }
+        back \"Back\"
+    }
+    leave \"Not now.\"";
+    let mission = Bell { head: "fact took 0 min=0 max=1", stages: &[("yard", begins)], talk: Some(("chat", chat)), ..Bell::default() }.compiled();
+    let asks = |topic: &str| Hint::Answer(Pick::Topic(name(topic)));
+    let outcome = plays_in_the_yard(mission, vec![asks("who"), asks("take"), Hint::Back, asks("take"), Hint::Start]);
     assert_eq!(outcome.verdict, Some(Verdict::Won), "{outcome:?}");
 }
 

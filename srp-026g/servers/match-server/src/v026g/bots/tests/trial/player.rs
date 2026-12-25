@@ -9,6 +9,7 @@ use super::acted::{Acted, vector};
 use super::fight::Fight;
 use super::hand::{Tell, Use};
 use super::sneak::Sneak;
+use super::talk::Answer;
 use super::walk::{Walks, Way, floor_at};
 use super::*;
 
@@ -26,6 +27,8 @@ pub(super) struct Player {
     /// When the story began.
     began: Option<u32>,
     encoder: Encoder,
+    /// What his panel says for him now.
+    pub(super) says: Option<String>,
     /// How often he has died.
     pub(super) deaths: u32,
     was_alive: bool,
@@ -40,11 +43,14 @@ enum Task {
     Uses(Use),
     Fights(Fight),
     Tells(Tell),
+    Answers(Answer),
 }
 
 /// How it goes on with what he is at.
 pub(super) enum Now {
     Goes(Decision),
+    /// He stands, and his panel says this line for him.
+    Says(String),
     Done,
     /// It cannot be done, for this reason.
     Fails(String),
@@ -52,7 +58,7 @@ pub(super) enum Now {
 
 impl Player {
     pub(super) fn new(place: Place, stages: Vec<(Name, Vec<Hint>)>) -> Self {
-        Self { place, stages, at: None, does: None, began: None, encoder: Encoder::default(), deaths: 0, was_alive: false, gave_up: None }
+        Self { place, stages, at: None, does: None, began: None, encoder: Encoder::default(), says: None, deaths: 0, was_alive: false, gave_up: None }
     }
 
     /// His input for `tick`, if his game sends one.
@@ -96,6 +102,10 @@ impl Player {
                     self.does = Some(task);
                     return decision;
                 }
+                Ok((Now::Says(line), task)) => {
+                    (self.does, self.says) = (Some(task), Some(line));
+                    return Decision::default();
+                }
                 Ok((Now::Done, _)) => self.at.as_mut().expect("a stage").1 += 1,
                 Ok((Now::Fails(why), _)) | Err(why) => self.gave_up = Some(format!("player {}, {hint:?}: {why}", self.place)),
             }
@@ -138,7 +148,9 @@ impl Player {
             Hint::Use(spot) => Use::begins(tick, spot, &reached, mission, sees).map(Task::Uses),
             Hint::Clear(group) => Ok(Task::Fights(Fight::with(group.clone()))),
             Hint::Tell { character, word } => Ok(Task::Tells(Tell::to(character.clone(), *word))),
-            Hint::Answer(_) | Hint::Start | Hint::Back => Err("no test player does this".into()),
+            Hint::Answer(pick) => Answer::topic(tick, pick, mission).map(Task::Answers),
+            Hint::Start => Ok(Task::Answers(Answer::start(tick, mission))),
+            Hint::Back => Ok(Task::Answers(Answer::back(tick, mission))),
         }
     }
 }
@@ -152,6 +164,7 @@ impl Task {
             Task::Uses(uses) => uses.goes_on(tick, player, sees),
             Task::Fights(fight) => fight.goes_on(tick, player, mission, sees),
             Task::Tells(tell) => tell.goes_on(tick, player, mission, sees),
+            Task::Answers(answer) => answer.goes_on(tick, player, sees),
         }
     }
 }
