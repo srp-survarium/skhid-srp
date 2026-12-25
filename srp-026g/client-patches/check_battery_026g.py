@@ -148,8 +148,7 @@ clips_save: log 17, [esp + 4], [esp + 8]
     ret 8
 clips_load: log 18, [esp + 4], [esp + 8], [esp + 12]
     ret 12
-new_event: log 19, eax
-    mov eax, event
+new_event: mov eax, event
     ret
 files_event: log 20, edx, [eax], [eax + 0x18], [eax + 0x24]
     ret
@@ -158,12 +157,16 @@ takes_long: movss xmm0, [.long]
 .long: dd 1.5
 bone:                                   ; edi: a player, (where to, a name)
     mov edx, [esp + 8]
-    log 21, edi, [edx], [edx + 4]
+    mov eax, [edx + 4]
+    and eax, 0xFFFFFF                   ; six letters and their end
+    log 21, edi, [edx], eax
     mov edx, bones
     jmp is_there
 its_bone:                               ; ecx: a battery, (where to, a name)
     mov edx, [esp + 8]
-    log 22, ecx, [edx], [edx + 4]
+    mov eax, [edx + 4]
+    and eax, 0xFFFFFF
+    log 22, ecx, [edx], eax
     mov edx, bones + 64
 is_there:
     push esi
@@ -374,7 +377,7 @@ class Battery:
         self.container, self.users = None, []
         self.area = Area(rng, program, 1, (0x10, 1))
         self.flesh = put(thing(FLESH, {
-            LIES: place(rng), ACTIVE: rng.choice((1, 1, 2, 4, 5)), SLOW_FOR: rng.uniform(0, 3), WEIGHS: numbers(rng, 12, 1.0),
+            LIES: place(rng), ACTIVE: rng.choice((1, 1, 2, 4, 5)), SLOW_FOR: rng.uniform(0, 3), WEIGHS: (numbers(rng, 3, 1.0) + bytes(4)) * 3,
             GOES: numbers(rng, 3, 9.0), TURNS: numbers(rng, 3), WEIGHS + 0x50: numbers(rng, 7, 2.0)}))
         self.body = put(thing(0x20, {0: BODY_TABLE, 0x14: self.flesh}))
         postures = put(bytes(0x30 * POSTURES))
@@ -458,8 +461,8 @@ class Battery:
     def is_looked_at(self):
         scene, program = self.scene, self.program
         user, usable = scene.at + USER, self.at + USABLE
-        for ask, what in ((CAN_USE, "whether one can use it"), (USE_INFO, "what it says")):
-            program.gives(program.call(ask, user, ecx=usable), what)
+        program.gives(program.call(CAN_USE, user, ecx=usable), "whether one can use it", BYTE)
+        program.gives(program.call(USE_INFO, user, ecx=usable), "what it says")
 
     def is_used(self):
         """They begin to take it, and maybe another does too."""
@@ -623,8 +626,8 @@ def of_a_container(rng):
         has = rng.random() < 0.5
         program.write(scene.inventory + CARRIED, battery if has else 0)
         one = rng.choice(scene.containers)
-        for ask, what in ((CAN_USE_IT, "whether one can use a container"), (ITS_INFO, "what a container says")):
-            program.gives(program.call(ask, user, ecx=one.at), what)
+        program.gives(program.call(CAN_USE_IT, user, ecx=one.at), "whether one can use a container", BYTE)
+        program.gives(program.call(ITS_INFO, user, ecx=one.at), "what a container says")
         program.gives(program.call(ITS_USE_GOES_ON, user, scene.now, 0, ecx=one.at), "whether a container's use goes on",
                       BYTE)
         # own ones take what is carried, the others give what they have
