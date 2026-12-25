@@ -258,7 +258,6 @@ fn step(reader: &mut Reader, line: Given) -> Option<Step> {
         // Read with the "if" before them, in [`steps`].
         StepKind::If | StepKind::Else => return None,
         StepKind::Checkpoint
-        | StepKind::EndFight
         | StepKind::Track
         | StepKind::Do
         | StepKind::Marker
