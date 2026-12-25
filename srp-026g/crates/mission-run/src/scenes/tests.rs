@@ -211,6 +211,8 @@ fn scene<T>(
             under_fire: Default::default(),
             characters: BTreeMap::new(),
             friends: BTreeMap::new(),
+            shots: Vec::new(),
+            blasts: Vec::new(),
             groups_call: Vec::new(),
             threatened: threatened.clone(),
             things: BTreeMap::new(),

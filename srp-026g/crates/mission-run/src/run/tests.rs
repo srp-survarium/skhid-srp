@@ -3,7 +3,7 @@ use std::time::Duration;
 use mission::story::{Deed, Happening, Step};
 use mission::cast::People;
 use mission::words::Alert;
-use mission::{DeadEnd, Played, Seconds, Speaker, Spot, Text};
+use mission::{DeadEnd, Played, Seconds, Speaker, Spot, Text, Who};
 
 use super::super::meadow::{self, Bell, Meadow, Play, drawn, name};
 use super::{End, Happened, Loss, NoStage, Plan, Round, Run, Task};
@@ -199,7 +199,7 @@ fn what_came_in_a_round_is_taken_by_its_time_and_a_clock_before_a_happening() {
     let mut play = play(&facts(&["rung"]), &[("ring", ring)]);
     let enters = |millis: u64, area: &str| Happened {
         at: Duration::from_millis(millis),
-        what: Happening::Enter(name(area)),
+        what: Happening::Enter { area: name(area), who: Who::Humans },
     };
     let happened = vec![
         enters(1000, "orchard"),
@@ -325,7 +325,7 @@ fn a_clock_that_was_started_anew_just_before_it_would_run_out_goes_on() {
     let mut play = play("", &[("ring", ring)]);
     let enters = Happened {
         at: Duration::from_millis(950),
-        what: Happening::Enter(name("bank")),
+        what: Happening::Enter { area: name("bank"), who: Who::Humans },
     };
     play.round(Duration::from_secs(1), vec![enters]);
     play.wait_until(5);
@@ -918,7 +918,7 @@ fn an_if_inside_a_rule_that_fires_once_spends_it() {
     }";
     let mut play = Play::of(&Bell { head: "fact rung 0 min=0 max=9", stages: &[("ring", ring)], ..Bell::default() });
     for (second, area) in [(1, "orchard"), (2, "bank"), (3, "orchard")] {
-        play.happens(Duration::from_secs(second), Happening::Enter(name(area)));
+        play.happens(Duration::from_secs(second), Happening::Enter { area: name(area), who: Who::Humans });
     }
     assert_eq!(play.fact("rung"), 6);
 }
@@ -1075,7 +1075,7 @@ fn nothing_begins_again_after_the_time_limit() {
     }";
     let mut play = restartable(1, "", &[("ring", ring)]);
     play.world.squad = (2, 0);
-    play.happens(Duration::from_secs(600), Happening::Enter(name("orchard")));
+    play.happens(Duration::from_secs(600), Happening::Enter { area: name("orchard"), who: Who::Humans });
     assert_eq!((play.round.restart, &play.run.state().end), (None, &Some(End::Lost(Loss::TimeLimit))));
 }
 

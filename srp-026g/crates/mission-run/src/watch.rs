@@ -1,5 +1,6 @@
-//! What the players do, as the story hears of it: somebody comes into an area, uses a thing of the story's, falls, is
-//! helped up or dies. And a character of the story comes to a point, and a thing is taken, falls or is delivered.
+//! What the players do, as the story hears of it: somebody comes into an area, uses a thing of the story's, looks at
+//! something, fires or throws a grenade in an area, falls, is helped up or dies. And one of the mission's people comes into
+//! an area, a character of the story comes to a point, and a thing is taken, falls or is delivered.
 //!
 //! **A use** is the game's own: it begins only as the key goes down, on what the player looks at within the key's reach. It
 //! lasts while he holds the key and looks at the same. Whoever lets go or looks away has to press the key anew. A key that
@@ -15,6 +16,7 @@
 #![forbid(unsafe_code)]
 
 mod aim;
+mod gaze;
 #[cfg(test)]
 mod tests;
 
@@ -28,6 +30,8 @@ use mission::map::Position;
 use mission::story::Happening;
 use mission::words::HumanEvent;
 use mission::{Company, Map, Mission, Name, Seconds, Spot, Who};
+
+use self::gaze::Gazes;
 
 use super::carried::{Things, changes};
 use super::run::{Does, Happened, Run, Use, World};
@@ -52,6 +56,9 @@ pub struct Sight<'a> {
     pub characters: BTreeMap<Name, Position>,
     /// Those of the story's characters who go with the players.
     pub friends: BTreeMap<Name, Friend>,
+    /// Where players have fired guns without silencers since the last look, and where their grenades have gone off.
+    pub shots: Vec<Position>,
+    pub blasts: Vec<Position>,
     /// What men have just called out for their groups: that one saw a player, misses a mate or found one dead. One for
     /// each man who called.
     pub groups_call: Vec<Happening>,
@@ -95,6 +102,8 @@ pub struct Watch {
     players: BTreeMap<usize, Before>,
     /// The points that each character was at.
     characters: BTreeMap<Name, BTreeSet<Name>>,
+    /// The areas that each of the mission's people was in.
+    men: BTreeMap<usize, BTreeSet<Name>>,
     things: Things,
     /// The places of the players who stood then, and of those who lay, from whom what has become of them is told.
     stood: BTreeSet<usize>,
@@ -112,6 +121,7 @@ struct Before {
     /// began before the last look.
     pressed: Duration,
     hold: Option<Hold>,
+    gazes: Gazes,
     health: f64,
 }
 
@@ -166,11 +176,14 @@ pub enum Offer<'a> {
 }
 
 impl Watch {
-    /// The same as it is kept to go on from: nobody holds a key at anything, and nothing is told of what became of the
+    /// The same as it is kept to go on from: nobody holds a key at anything or looks at anything, and nothing is told of what became of the
     /// players in between, only what becomes of them from the next look on.
     pub fn as_kept(&self) -> Watch {
         let mut watch = self.clone();
-        watch.players.values_mut().for_each(|before| before.hold = None);
+        for before in watch.players.values_mut() {
+            before.hold = None;
+            before.gazes.clear();
+        }
         watch.stood.clear();
         watch.down.clear();
         watch
@@ -182,12 +195,14 @@ impl Watch {
         let map = &run.mission().map;
         let uses = run.uses(sight.at, world);
         let friends = friends(sight, &uses);
+        let looked_for = run.looked_for(sight.at, world);
+        let cast = &run.mission().cast;
         let mut seen = Seen::default();
         let happened = &mut seen.happened;
         seen.fates = self.fates(sight).collect();
         let told = |&(_, what): &(usize, HumanEvent)| Happened { at: sight.at, what: Happening::Human(what) };
         happened.extend(seen.fates.iter().map(told));
-        happened.extend(self.deaths(sight, &run.mission().cast));
+        happened.extend(self.deaths(sight, cast));
         // A target is mended by one player at a time: who holds the key at it keeps it from the others.
         let mends = |spot: &Spot| uses.iter().any(|one| matches!(one.does, Does::Mends(_)) && one.spot == spot);
         let holds = self.players.iter().filter_map(|(place, before)| Some((before.hold.as_ref()?.spot.clone(), *place)));
@@ -204,9 +219,11 @@ impl Watch {
             let entered = inside.difference(&before.inside).cloned();
             happened.extend(entered.map(|area| Happened {
                 at: sight.at,
-                what: Happening::Enter(area),
+                what: Happening::Enter { area, who: Who::Humans },
             }));
             let his_uses = open_to(&uses, *place, sight);
+            let (gazes, looked) = gaze::goes_on(&before.gazes, player, &looked_for, sight, run.mission());
+            happened.extend(looked);
             let looks_at = player.looks_at(spots(&his_uses, &friends), sight, run.mission());
             mending.retain(|spot, holder| holder != place || looks_at == Some(spot));
             let looks_at = looks_at.filter(|spot| mending.get(*spot).is_none_or(|holder| holder == place));
@@ -249,6 +266,7 @@ impl Watch {
                 inside,
                 pressed,
                 hold,
+                gazes,
                 health: player.health,
             };
             players.insert(*place, his);
@@ -265,6 +283,8 @@ impl Watch {
             }));
         }
         self.characters.retain(|who, _| sight.characters.contains_key(who));
+        happened.extend(self.comings(sight, map, cast));
+        happened.extend(bangs(sight, map));
         happened.extend(sight.groups_call.iter().map(|what| Happened {
             at: sight.at,
             what: what.clone(),
@@ -277,6 +297,28 @@ impl Watch {
         self.players = players;
         self.down = sight.down.keys().copied().collect();
         seen
+    }
+
+    /// One of the mission's people who comes into an area does so as himself, if he is a character, as one of his group and
+    /// as one of his side.
+    fn comings(&mut self, sight: &Sight, map: &Map, cast: &Cast) -> Vec<Happened> {
+        let men = cast.men();
+        let mut came = BTreeSet::new();
+        for (&man, &feet) in &sight.men {
+            let inside = areas_at(map, feet);
+            let was_in = self.men.insert(man, inside.clone()).unwrap_or_default();
+            let man = &men[man];
+            let himself = man.character.map(|character| Who::Character(character.name.clone()));
+            let group = Who::Company(Company::Group(man.group.clone()));
+            let side = Who::Company(Company::Side(cast.groups[man.group].side.clone()));
+            let as_one_of: Vec<Who> = himself.into_iter().chain([group, side]).collect();
+            for area in inside.difference(&was_in) {
+                came.extend(as_one_of.iter().map(|who| (area.clone(), who.clone())));
+            }
+        }
+        self.men.retain(|man, _| sight.men.contains_key(man));
+        let came = came.into_iter().map(|(area, who)| Happening::Enter { area, who });
+        came.map(|what| Happened { at: sight.at, what }).collect()
     }
 
     /// A death of the mission's people is one of the man himself, if he is a character, and one in his group.
@@ -327,6 +369,7 @@ impl Before {
             inside: BTreeSet::new(),
             pressed: looked,
             hold: None,
+            gazes: Gazes::new(),
             health,
         }
     }
@@ -429,6 +472,15 @@ pub fn is_at(map: &Map, point: &Name, feet: Position) -> bool {
 fn points_at(map: &Map, feet: Position) -> BTreeSet<Name> {
     let points = map.points.keys();
     points.filter(|point| is_at(map, point, feet)).cloned().collect()
+}
+
+/// The areas in which players have fired or a grenade of theirs has gone off since the last look, each once.
+fn bangs(sight: &Sight, map: &Map) -> impl Iterator<Item = Happened> {
+    let areas_of = |places: &[Position]| -> BTreeSet<Name> { places.iter().flat_map(|&place| areas_at(map, place)).collect() };
+    let shots = areas_of(&sight.shots).into_iter().map(Happening::Shot);
+    let blasts = areas_of(&sight.blasts).into_iter().map(Happening::Grenade);
+    let at = sight.at;
+    shots.chain(blasts).map(move |what| Happened { at, what })
 }
 
 fn areas_at(map: &Map, feet: Position) -> BTreeSet<Name> {

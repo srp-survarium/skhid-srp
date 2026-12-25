@@ -281,6 +281,8 @@ pub(crate) struct Watch {
     called: Option<Place>,
     /// Another group did not answer, until it is settled who goes to look.
     unanswered: Option<Unanswered>,
+    /// A man of it was waited for and did not come, until it is settled who goes to look.
+    awaited: Option<Awaited>,
     /// Whose turn it is at each thing that its men are to wreck.
     turns: BTreeMap<Name, Turn>,
     /// The things at which a man of it has done his work, until the match takes them: each lost a life.
@@ -335,6 +337,17 @@ pub(crate) struct Unanswered {
     pub(crate) by: Place,
     /// Where to look for it, one place after the other.
     pub(crate) places: Vec<Vec3>,
+}
+
+/// A man of the group has waited in vain for a mate.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Awaited {
+    /// The one who waited.
+    pub(crate) by: Place,
+    /// Where to look for the mate.
+    pub(crate) at: Vec3,
+    /// So many go.
+    pub(crate) send: usize,
 }
 
 /// A man has turned to a sign.
@@ -968,7 +981,7 @@ impl Watch {
     /// Of a group with these men, calm.
     pub(crate) fn new(men: impl IntoIterator<Item = Place>, numbers: Numbers, draws: Rng) -> Self {
         let group = Group::new(men, Guard::Calm);
-        Self { group, numbers, calls: Vec::new(), fallen: Vec::new(), faced: None, bell: None, help: None, called: None, unanswered: None, tasks: Vec::new(), course: None, to_say: None, turns: BTreeMap::new(), wrecked: Vec::new(), draws }
+        Self { group, numbers, calls: Vec::new(), fallen: Vec::new(), faced: None, bell: None, help: None, called: None, unanswered: None, awaited: None, tasks: Vec::new(), course: None, to_say: None, turns: BTreeMap::new(), wrecked: Vec::new(), draws }
     }
 
     pub(crate) fn as_kept(&self, now: Time) -> KeptWatch {
@@ -1116,6 +1129,17 @@ impl Watch {
     pub(crate) fn hears_no_answer(&mut self, by: Place, places: Vec<Vec3>, now: Time) {
         self.group.step(now, GroupEvent::Radio, &self.numbers);
         self.unanswered = Some(Unanswered { by, places }).filter(|unanswered| !unanswered.places.is_empty());
+    }
+
+    /// Its man `mate` does not come where `awaited` waits for him: he is missed, and the group is on guard from now on.
+    pub(crate) fn misses(&mut self, mate: Place, awaited: Awaited, now: Time) {
+        self.group.step(now, GroupEvent::Missed(mate), &self.numbers);
+        self.awaited = Some(awaited);
+    }
+
+    /// Whom a man has waited for in vain since it was last asked.
+    pub(crate) fn awaited(&mut self) -> Option<Awaited> {
+        self.awaited.take()
     }
 
     /// The last group that did not answer since it was last asked.

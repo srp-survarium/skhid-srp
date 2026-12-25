@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 use mission::story::{
     Chapter, Deed, Event, Fires, Goal, Happening, Led, Objective, Order, Rule, Stage, Step, Tally, Timing, Track, Trail,
 };
-use mission::{Company, Name, Seconds, Speaker, Spot, Text, Who};
+use mission::{Company, Metres, Name, Seconds, Speaker, Spot, Text, Who};
 
 use crate::condition::Written;
 use crate::definitions::Definitions;
@@ -159,21 +159,24 @@ pub(crate) fn event(reader: &mut Reader, line: Given) -> Option<Event> {
     Some(match kind {
         EventKind::Entered => Event::Entered,
         EventKind::Enter => {
-            reader.not_yet_values(line, &["who", "by"]);
-            Event::Happening(Happening::Enter(line.one("enter")))
+            reader.not_yet_values(line, &["by"]);
+            let who = reader.at_most_one(line, "who").unwrap_or(Who::Humans);
+            Event::Happening(Happening::Enter { area: line.one("enter"), who })
         }
         EventKind::Use => {
-            let spot = reader.one(line, "use");
-            if let Spot::Crate(_) = spot {
-                let form = Unfit::NotYet("on use=<crate>".to_owned());
-                reader.fault(Fault::new(line.node.line, form));
-                return None;
-            }
+            let spot = spot_on_the_map(reader, line, "use")?;
             Event::Happening(Happening::Use {
                 spot,
                 hold: line.at_most_one("hold"),
             })
         }
+        EventKind::Shot => Event::Happening(Happening::Shot(line.one("shot"))),
+        EventKind::Grenade => Event::Happening(Happening::Grenade(line.one("grenade"))),
+        EventKind::Look => Event::Happening(Happening::Look {
+            at: spot_on_the_map(reader, line, "look")?,
+            within: line.at_most_one("within").unwrap_or(LOOKS_FROM),
+            hold: line.at_most_one("hold").unwrap_or(LOOKS_FOR),
+        }),
         EventKind::Seen => Event::Happening(Happening::Seen(line.one("seen"))),
         EventKind::Missing => Event::Happening(Happening::Missing(line.one("missing"))),
         EventKind::BodyFound => Event::Happening(Happening::BodyFound(line.one("body-found"))),
@@ -212,9 +215,6 @@ pub(crate) fn event(reader: &mut Reader, line: Given) -> Option<Event> {
         EventKind::Found => Event::Happening(Happening::Found(line.one("found"))),
         EventKind::Leave
         | EventKind::Stay
-        | EventKind::Shot
-        | EventKind::Grenade
-        | EventKind::Look
         | EventKind::Disarmed
         | EventKind::Opened
         | EventKind::Sprung
@@ -225,6 +225,21 @@ pub(crate) fn event(reader: &mut Reader, line: Given) -> Option<Event> {
             return None;
         }
     })
+}
+
+/// From how near a player sees what a rule waits for him to look at, and for how long, where its line says neither.
+const LOOKS_FROM: Metres = Metres(40.0);
+const LOOKS_FOR: Seconds = Seconds(1.0);
+
+/// What this word of an event names for a player to use or look at. No match knows yet where a crate of the game stands.
+fn spot_on_the_map(reader: &mut Reader, line: Given, word: &str) -> Option<Spot> {
+    let spot = reader.one(line, word);
+    if let Spot::Crate(_) = spot {
+        let form = Unfit::NotYet(format!("on {word}=<crate>"));
+        reader.fault(Fault::new(line.node.line, form));
+        return None;
+    }
+    Some(spot)
 }
 
 /// The steps in a block, without those that are not compiled yet.

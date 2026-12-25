@@ -1,8 +1,11 @@
 //! The side tracks: what runs beside the stages, from when it is switched on until it is switched off.
 
-use mission::story::Happening;
-use mission::{Name, Who};
+use std::time::Duration;
 
+use mission::story::Happening;
+use mission::{Metres, Name, Seconds, Spot, Who};
+
+use super::LookedFor;
 use super::super::meadow::{Bell, Play, name};
 
 /// The mission begins in `low`, leaves it for `high` at the bank, and is never won: its way out asks and sets every fact,
@@ -89,6 +92,28 @@ fn a_tracks_rules_are_asked_after_those_of_the_stage() {
     let mut play = play("tracks side", low, track);
     play.enter(1, "orchard");
     assert_eq!(play.fact("tolled"), 1);
+}
+
+/// The rules of the stage and of a track that is on are waited for alike, each until it has fired.
+#[test]
+fn a_look_is_waited_for_until_its_rule_has_fired() {
+    let low = "
+    on look=bridge within=10 {
+        add rung 1
+    }";
+    let track = "
+    on look=weir within=20 hold=2 {
+        add tolled 1
+    }";
+    let mut play = play("tracks side", low, track);
+    let look = |point: &str, within, hold| LookedFor { at: Spot::Point(name(point)), within: Metres(within), hold: Seconds(hold) };
+    let [at_bridge, at_weir] = [look("bridge", 10.0, 1.0), look("weir", 20.0, 2.0)];
+    let waited_for = |play: &Play| play.run.looked_for(Duration::from_secs(1), &play.world);
+    assert_eq!(waited_for(&play), [at_bridge.clone(), at_weir.clone()].into());
+
+    let LookedFor { at, within, hold } = at_bridge;
+    play.happens(Duration::from_secs(1), Happening::Look { at, within, hold });
+    assert_eq!((play.fact("rung"), waited_for(&play)), (1, [at_weir].into()));
 }
 
 #[test]
