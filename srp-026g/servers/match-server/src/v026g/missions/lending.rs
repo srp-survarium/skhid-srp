@@ -28,6 +28,14 @@ pub struct Lending {
     vacant: BTreeMap<usize, Instant>,
 }
 
+/// What the men of the match know of its dead, by their places.
+pub struct Fallen<'a> {
+    /// Whether a mate of his can still find him or miss him.
+    pub is_missed: &'a dyn Fn(usize) -> bool,
+    /// Where he fell. The worlds come seconds apart, and he may have run on since the last that showed him alive.
+    pub fell_at: &'a dyn Fn(usize) -> Option<Position>,
+}
+
 /// How the games have shown a man last.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum LastSeen {
@@ -55,11 +63,16 @@ impl Lending {
     }
 
     /// The places whose dead men go now, so that everybody who waits for a body gets one. `waiting`: these men, the first of them
-    /// first. `is_missed`: whether a mate of the dead man at a place can still find him or miss him. `field`: the match as the world of
-    /// the time `now` shows it.
-    pub fn takes_away(&self, waiting: &[usize], men: &MenInPlaces, is_missed: &dyn Fn(usize) -> bool, field: &Field, now: u32) -> Vec<usize> {
+    /// first. `field`: the match as the world of the time `now` shows it. `look_on`: where the dead players fell, whose screens still show
+    /// what is there.
+    pub fn takes_away(&self, waiting: &[usize], men: &MenInPlaces, fallen: &Fallen, field: &Field, look_on: &[Position], now: u32) -> Vec<usize> {
         let can_go = |&(since, place, at): &(u32, usize, Position)| {
-            since + LIES_FOR <= now && !self.vacant.contains_key(&place) && !is_missed(place) && field.is_out_of_sight(at, OUT_OF_THE_WAY)
+            let lies_at = (fallen.fell_at)(place).unwrap_or(at);
+            since + LIES_FOR <= now
+                && !self.vacant.contains_key(&place)
+                && !(fallen.is_missed)(place)
+                && field.is_out_of_sight(lies_at, OUT_OF_THE_WAY)
+                && look_on.iter().all(|&dead| dead.distance(lies_at) >= OUT_OF_THE_WAY && !(field.sees)(dead, lies_at))
         };
         let mut dead: Vec<(u32, usize)> = self.dead(men).filter(can_go).map(|(since, place, _)| (since, place)).collect();
         dead.sort_unstable();
@@ -128,6 +141,10 @@ mod tests {
         lending: Lending,
         time: u32,
         stands: Vec<Stands>,
+        /// The dead man at this place ran on to there after the last world that showed him alive.
+        ran_to: Option<(usize, Position)>,
+        /// Where the dead players fell.
+        look_on: Vec<Position>,
     }
 
     /// The raiders without a body.
@@ -141,7 +158,7 @@ mod tests {
             raiders.people.extend([1, 2].map(|wave| People::Wave { wave, count: 5, person: person.clone() }));
             let men = MenInPlaces::with(&cast, 10, (0..11).map(|place| place > 0));
             let stands = (0..14).map(|man| men.place_of(man).map_or(Stands::Nowhere, |place| Stands::At(at(place as f64)))).collect();
-            let mut game = Match { men, lending: Lending::among(14), time: 1_000, stands };
+            let mut game = Match { men, lending: Lending::among(14), time: 1_000, stands, ran_to: None, look_on: Vec::new() };
             game.shows();
             game
         }
@@ -166,7 +183,8 @@ mod tests {
                 sees: &|player, man| player.distance(man) <= sees_m,
                 men: Vec::new(),
             };
-            self.lending.takes_away(&WAITING[..waiting], &self.men, is_missed, &field, time)
+            let fallen = Fallen { is_missed, fell_at: &|place| self.ran_to.filter(|&(who, _)| who == place).map(|(_, at)| at) };
+            self.lending.takes_away(&WAITING[..waiting], &self.men, &fallen, &field, &self.look_on, time)
         }
     }
 
@@ -191,6 +209,26 @@ mod tests {
         assert_eq!(goes(4.9 + OUT_OF_THE_WAY, 0.0, ALONE), NONE, "too near");
         assert_eq!(goes(60.0, 55.0, ALONE), NONE, "in sight");
         assert_eq!(goes(60.0, 0.0, &|place| place == 5), NONE, "still to be found");
+    }
+
+    #[test]
+    fn he_lies_where_he_fell_and_not_where_a_world_showed_him_last() {
+        let mut game = Match::begin();
+        game.kill(5, 10_000);
+        game.ran_to = Some((5, at(12.0)));
+        assert_eq!(game.goes(1, 60_000, &[11.9 + OUT_OF_THE_WAY], 0.0, ALONE), NONE);
+        assert_eq!(game.goes(1, 60_000, &[12.0 + OUT_OF_THE_WAY], 0.0, ALONE), [5]);
+    }
+
+    #[test]
+    fn nobody_goes_before_the_eyes_of_a_dead_player() {
+        let mut game = Match::begin();
+        game.kill(5, 10_000);
+        game.look_on = vec![at(5.0 + 40.0)];
+        assert_eq!(game.goes(1, 60_000, &[], 45.0, ALONE), NONE, "he sees so far");
+        assert_eq!(game.goes(1, 60_000, &[], 35.0, ALONE), [5]);
+        game.look_on = vec![at(5.0 + 10.0)];
+        assert_eq!(game.goes(1, 60_000, &[], 0.0, ALONE), NONE, "beside it");
     }
 
     /// One of the players' side lends his to nobody.
