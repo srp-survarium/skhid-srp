@@ -81,7 +81,15 @@ impl Game {
     /// roster changes in the games (each a tick after its last) reads them
     /// all.
     pub(super) fn players_events(&self) -> impl Iterator<Item = &(u32, usize, bool)> {
-        self.events
+        self.players_events_of(&self.events)
+    }
+
+    /// Those of `events`, a part of the match's.
+    pub(super) fn players_events_of<'a>(
+        &'a self,
+        events: &'a [(u32, usize, bool)],
+    ) -> impl Iterator<Item = &'a (u32, usize, bool)> {
+        events
             .iter()
             .filter(|(at, who, entered)| !self.is_stand_in_event(*at, *who, *entered))
     }

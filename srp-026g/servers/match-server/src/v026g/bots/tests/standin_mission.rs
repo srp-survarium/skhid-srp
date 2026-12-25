@@ -151,7 +151,7 @@ impl MissionRule {
                 Change::Enters if self.in_match(place) => continue,
                 Change::Enters => match self.state.entry(rule_place(place), &self.tables) {
                     Entry::Nobody => continue,
-                    Entry::Player => Moved::Player,
+                    Entry::Player(_) => Moved::Player,
                     Entry::Body { point, character, .. } => Moved::Body(point, character),
                 },
                 Change::Leaves => Moved::Left,

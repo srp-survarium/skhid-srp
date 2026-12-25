@@ -26,6 +26,7 @@
 
 pub mod settling;
 
+use std::collections::BTreeMap;
 use std::io;
 use std::net::{SocketAddr, TcpListener, UdpSocket};
 use std::panic::AssertUnwindSafe;
@@ -34,7 +35,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
-use lobby_server::v026g::missions::{NotInGame, Rosters};
+use lobby_server::v026g::missions::Offered;
 use lobby_server::v026g::{self as lobby, Inbox, Lobby, MatchFinished, MatchHost};
 use login_server::sealed::ServerKey;
 use login_server::offline_sync::Profile;
@@ -49,6 +50,7 @@ use session::v026g::offline::{self, Journal};
 use session::v026g::{GameAccounts, quests};
 use settling::Settling;
 use survarium::v026g::drops::Rng;
+use survarium::v026g::maps;
 
 /// Delay before restarting a server that exited, to avoid a hot crash loop.
 const RESTART_DELAY: Duration = Duration::from_secs(1);
@@ -175,6 +177,8 @@ pub fn match_setup(setup: lobby::MatchSetup) -> (session::QueuePool, matches::Ma
                 profile: player.profile,
                 bot: player.bot,
                 driven: player.driven,
+                language: player.language,
+                called: player.called,
             })
             .collect(),
         // The game's own weights: the ones the rewards are counted
@@ -211,6 +215,8 @@ impl MatchHost for RegistryHost {
                 profile: player.profile,
                 bot: player.bot,
                 driven: player.driven,
+                language: player.language,
+                called: player.called,
             })
             .collect();
         self.0.join_running_group(match_id, players).is_ok()
@@ -294,6 +300,7 @@ pub fn match_result(result: matches::MatchResult) -> Option<rewards::MatchResult
         trusted_snapshot_ms: result.trusted_snapshot_ms,
         trusted_by: result.trusted_by,
         paid_as,
+        story_bonus: result.story_bonus,
         players: result
             .players
             .into_iter()
@@ -326,6 +333,7 @@ pub fn match_result(result: matches::MatchResult) -> Option<rewards::MatchResult
                 held: player.held,
                 climb: player.climb,
                 against_humans: player.against_humans,
+                mission_page: player.mission_page,
             })
             .collect(),
     })
@@ -476,10 +484,14 @@ impl matches::ResultsSink for Settler {
                     .players
                     .iter()
                     .zip(&result.players)
-                    .map(|(player, place)| format!(
-                        "{} +{} exp +{} silver",
-                        place.name, player.reward.experience, player.reward.money
-                    ))
+                    .map(|(player, place)| {
+                        let reward = &player.reward;
+                        let bonus = match reward.story_bonus {
+                            0 => String::new(),
+                            silver => format!(" +{silver} story bonus"),
+                        };
+                        format!("{} +{} exp +{} silver{bonus}", place.name, reward.experience, reward.money)
+                    })
                     .collect::<Vec<_>>()
                     .join(", ")
             ),
@@ -664,6 +676,8 @@ pub struct Stack {
     bot_data: Arc<web_server::BotData>,
     /// Writes and tells the ends of matches; a server that stops waits for it.
     pub settling: Arc<Settling>,
+    /// The missions of `SRP_MISSIONS` that are not offered, each with why: the admin page's.
+    missions_left_out: Arc<[String]>,
     stop: Arc<AtomicBool>,
     /// The lobby's and the match server's threads: the ones [`Stack::stop`]
     /// waits for.
@@ -671,12 +685,10 @@ pub struct Stack {
 }
 
 /// Without its map's files no match could play a mission: nobody would come in unseen, and nobody could use anything.
-fn have_map_files(missions: &matches::missions::Missions, files: &lobby::pvb::MapFiles) -> Result<(), String> {
-    missions.by_map().try_for_each(|(id, mission)| {
-        let map = survarium::v026g::maps::map_mode(id).ok_or("the game data has no such map".to_owned());
-        map.and_then(|map| files.ready(map))
-            .map_err(|why| format!("the mission '{}' cannot be played on map {id}: {why}", mission.head.name))
-    })
+fn have_map_files(id: maps::MapId, mission: &matches::missions::Mission, files: &lobby::pvb::MapFiles) -> Result<(), String> {
+    let map = maps::map_mode(id).ok_or("the game data has no such map".to_owned());
+    map.and_then(|map| files.ready(map))
+        .map_err(|why| format!("the mission '{}' cannot be played on map {id}: {why}", mission.head.name))
 }
 
 impl Stack {
@@ -761,13 +773,17 @@ impl Stack {
         {
             return Err(io::Error::other(format!("SRP_TEST_ROOM is set on what looks like a live server: {why}")));
         }
-        // A folder of missions with a fault starts nothing.
-        let missions = matches::missions::Missions::from_env().map_err(io::Error::other)?;
-        have_map_files(&missions, &options.lobby.pvb.map_files).map_err(io::Error::other)?;
+        // A mission with a fault is not offered, and never keeps srp from starting: what the lobby asks of one is asked
+        // with all else that decides it.
         let rushers = options.lobby.pvb.rusher_kits;
-        let rosters = missions.by_map().map(|(map, mission)| Ok((map, Rosters::of(mission, rushers)?)));
-        let rosters: Result<_, NotInGame> = rosters.collect();
-        options.lobby.rooms.missions = rosters.map_err(io::Error::other)?;
+        let mut offered = BTreeMap::new();
+        let folder = matches::missions::Folder::from_env(|map, mission| {
+            have_map_files(map, mission, &options.lobby.pvb.map_files)?;
+            offered.insert(map, Offered::of(mission, rushers).map_err(|why| why.to_string())?);
+            Ok(())
+        });
+        options.lobby.rooms.missions = offered;
+        let missions_left_out: Arc<[String]> = folder.faults.iter().map(ToString::to_string).collect();
         // The match server first: the registry tells the port it got.
         let match_socket = UdpSocket::bind(&options.match_bind)?;
         let match_addr = match_socket.local_addr()?;
@@ -775,7 +791,7 @@ impl Stack {
             MatchRegistry::new(&options.match_public_host, match_addr.port())
                 .with_bot_pockets(bot_tuning.at_start().kit.pockets())
                 .with_pool_race_tier(pool_race_tier)
-                .with_missions(missions),
+                .with_missions(folder.missions),
         );
         // Voice beside it, on the next port: the games send there.
         let voice_socket = if options.voice {
@@ -993,6 +1009,7 @@ impl Stack {
             ),
             bot_data,
             settling,
+            missions_left_out,
             stop,
             threads,
         })
@@ -1020,6 +1037,7 @@ impl Stack {
             results: self.results.clone(),
             pools: self.pools.clone(),
             bot_data: self.bot_data.clone(),
+            missions_left_out: self.missions_left_out.clone(),
         }
     }
 

@@ -280,6 +280,17 @@ pub(crate) fn a_trap_of_the_stand_in_human_is_in_his_teams_list() {
     assert_eq!((known[0].by, known[0].placed_ms, known[0].phase), (0, 5_000, crate::v026g::bots::trap_know::Phase::Armed));
 }
 
+/// A mission's man who was told of a trap keeps off it once, however often he is told: a man who comes back is told again.
+#[test]
+fn a_man_told_twice_of_a_trap_knows_it_once() {
+    let (_, mut bots) = run(None, Tuning::all_off(), 4);
+    let at = Vec3::new(25.0, 0.0, 10.0);
+    bots.man_knows_trap(0, at, 5_000);
+    bots.man_knows_trap(0, at, 5_000);
+    let man = bots.bots[0].as_ref().expect("a bot at 0");
+    assert_eq!(man.features.traps.mine.standing_count(), 1);
+}
+
 /// [G61] A trap the stand-in human put down with his team not told is his alone: in his own field (he keeps off it), not in his
 /// team's list nor in a mate's field. The next world that shows it confirms it, and one without it drops it.
 #[test]
@@ -287,7 +298,7 @@ fn a_trap_only_its_placer_knows_is_in_his_field_alone() {
     let (_, mut bots) = run(None, Tuning::all_off(), 4);
     let at = Vec3::new(25.0, 0.0, 10.0);
     let side = bots.bots[0].as_ref().expect("a bot at 0").side;
-    bots.bench_placer_knows_trap(0, at, 5_000);
+    bots.man_knows_trap(0, at, 5_000);
     let placer = bots.bots[0].as_ref().expect("a bot at 0");
     assert_eq!(placer.features.traps.mine.standing_count(), 1);
     assert_eq!(placer.features.traps.field.discs(), &[at][..], "he keeps off it");
