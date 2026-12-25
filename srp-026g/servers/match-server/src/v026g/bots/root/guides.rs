@@ -4,7 +4,7 @@ use mapdata::Vec3;
 
 use super::super::alert::Gap;
 use super::super::foresight::Ground;
-use super::super::foresight::men::{Stand, Ways};
+use super::super::foresight::men::{STEP_MS, Stand, Ways};
 use super::super::foresight::passage::{Goer, Passage, Watcher, Will, steps_for};
 use super::super::plays::follow::players_who_stand;
 use super::super::plays::lead;
@@ -103,7 +103,11 @@ impl Bots {
             let tuning = self.sides.tuning_of(foe.scope());
             let eyes = eyes(foe, self.sides.of(foe.scope()), &tuning.alert)?;
             let stands = ahead.iter().position(|(place, _)| *place == foe.place).map(|k| ahead.swap_remove(k).1);
-            let will = stands.map_or(Will::LookAnywhere, Will::Stand);
+            let will = if self.is_relieved_soon(foe.place, steps as u32 * STEP_MS, view.clock) {
+                Will::Relief
+            } else {
+                stands.map_or(Will::LookAnywhere, Will::Stand)
+            };
             Some(Watcher { man, senses: Senses::by(Some(&eyes), tuning), eyes, will })
         });
         watchers.collect()

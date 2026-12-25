@@ -428,7 +428,6 @@ impl Bots {
 
     /// Whether a change of guard takes the bot at `place` from what its duty says, within so long after `now` of the
     /// match's clock: what it does then cannot be told ahead.
-    #[expect(dead_code, reason = "the quiet guide asks it")]
     pub(crate) fn is_relieved_soon(&self, place: Place, within_ms: u32, now: u32) -> bool {
         let from = self.bots.get(place).and_then(Option::as_ref).and_then(|bot| bot.playing.relieved_from);
         from.is_some_and(|from| now.saturating_add(within_ms) >= from)
