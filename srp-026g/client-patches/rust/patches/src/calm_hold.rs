@@ -26,7 +26,7 @@ mod holds;
 use calm_walk::Plays;
 use weapon_modules::DictId;
 
-use crate::vostok::calm_hold::{Goes, Hands, LeftArm, Word, unheard};
+use crate::vostok::calm_hold::{Goes, Hands, LeftArm, PlacedHand, Word, unheard};
 use crate::vostok::calm_walk::Ticked;
 use crate::vostok::{Context, Flow, NoExit, Thread};
 use crate::{attachments, calm_clips, mission_rule};
@@ -60,10 +60,11 @@ pub fn on_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
 /// Both his hands are on his weapon, in the pose that is drawn.
 pub fn on_hands_placed(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let thread = ctx.thread();
-    let Some(mut arm) = LeftArm::at(ctx) else { return Flow::Continue };
-    let Some(hold) = hold(thread, arm.gun()).filter(|hold| hold.elbow != 0.0) else { return Flow::Continue };
-    let share = arm.calm_share();
+    let Some(hand) = PlacedHand::at(ctx) else { return Flow::Continue };
+    let Some(hold) = hold(thread, hand.gun()).filter(|hold| hold.elbow != 0.0) else { return Flow::Continue };
+    let share = hand.calm_share();
     if share > 0.0
+        && let Some(mut arm) = LeftArm::at(ctx)
         && let Some(turned) = arm.pose().elbow_turned(share * hold.elbow.to_radians())
     {
         arm.put(&turned);
