@@ -191,6 +191,19 @@ fn a_double_door_is_pushed_by_both_leaves_and_pulled_by_one() {
 }
 
 #[test]
+fn an_open_leaf_is_pushed_shut_from_behind_it() {
+    let mut mission = with_a_door(false);
+    mission.doors.get_mut(&name("hut")).expect("the door").starts_open = true;
+    let mut doors = doors_of(&mission);
+    // The open leaf leads north from its hinge; he stands west of it, and it turns to the east as it shuts.
+    doors.asks(&name("hut"), DoorWord::Shut, 3, 0);
+    let stand = steps_to(&looks(&mut doors, 0, stands(at(4.6, 0.5), 0.0)));
+    assert!(stand.off(at(4.605, 0.76)) < 1e-3 && stand.ahead[0] > 0.999, "{stand:?}");
+    looks(&mut doors, 100, there(stand));
+    assert_eq!(looks(&mut doors, 1000, there(stand)), [moves(mission_rule::DoorWord::Shut)]);
+}
+
+#[test]
 fn a_man_who_cannot_be_at_his_place_in_time_gives_the_door_up() {
     let mut doors = doors_of(&with_a_door(false));
     doors.asks(&name("hut"), DoorWord::Open, 3, 0);
@@ -282,13 +295,13 @@ fn after_a_restart_every_door_stands_as_the_checkpoint_had_it() {
     let mut doors = doors_of(&with_a_door(false));
     doors.tell(&name("hut"), DoorWord::Open).expect("the door");
     let kept_open = doors.now().clone();
-    assert_eq!(doors.put_back(&kept_open), [row_command(row, DoorWord::Open)]);
+    assert_eq!(doors.put_back(&kept_open), [Command::Door(row, mission_rule::DoorWord::Open)]);
     assert!(now(&doors).open);
 
     let mut doors = doors_of(&with_a_door(true));
     let kept_locked = doors.now().clone();
     doors.tell(&name("hut"), DoorWord::Open).expect("the door");
-    assert_eq!(doors.put_back(&kept_locked), [row_command(row, DoorWord::Lock)]);
+    assert_eq!(doors.put_back(&kept_locked), [Command::Door(row, mission_rule::DoorWord::Lock)]);
     assert_eq!(now(&doors), DoorNow { open: false, locked: true });
     assert_eq!(doors.lay_out(), [], "the lock is told");
 }

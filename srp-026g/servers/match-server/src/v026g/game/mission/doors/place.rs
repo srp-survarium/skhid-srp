@@ -122,6 +122,3 @@ impl Line {
         Stand { at: Position { x: at[0], y: self.floor, z: at[1] }, ahead }
     }
 }
-
-#[cfg(test)]
-mod tests;

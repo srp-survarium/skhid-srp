@@ -3,7 +3,6 @@
 use std::time::{Duration, Instant};
 
 use ::mission::Name;
-use ::mission::map::Position;
 use ::mission::story::Gesturing;
 use ::mission::{Spot, Whereabouts};
 use mission_rule::{Command, MotionRow};

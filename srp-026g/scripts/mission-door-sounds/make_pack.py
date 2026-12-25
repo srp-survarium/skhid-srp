@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """Make the two mono sounds of a mission's doors (exe patch 614).
 
-Run with --stock <extracted stock 0.26g files> --out <packs>/mission-door-sounds-1
+Run with --stock <extracted stock 0.26g files> --out <packs>/mission-door-sounds-2
 and ffmpeg with libvorbis on PATH. Add --check to reproduce the pack in memory
 and compare it with an existing build.
 
 The game pans no stereo recording, so the stock takes would sound from nowhere. Each is mixed to mono in equal parts,
-given back the mean level that the mix loses (the two channels differ), and is otherwise the stock one: its length and
-playback options.
+given back the mean level that the mix loses (the two channels differ), and has its stock playback options. The sound
+begins as the leaf sets off, and the leaf is open or shut a second later: a take whose loud part comes after that has
+its front cut off.
 """
 import argparse
 import hashlib
@@ -22,21 +23,27 @@ spec = importlib.util.spec_from_file_location('music_pack', scripts / 'music/mak
 music = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(music)
 
-# the pack's name of a take: the stock recording, its digest and the dB that its mix is under its two channels
+# the pack's name of a take: the stock recording, its digest, the dB that its mix is under its two channels and the
+# seconds cut off its front (the opening's loudest is 1.7 s into the stock take)
 TAKES = {
-    'opens': ('door_upstairs_01', '8c5fcc98032eda49d43a5c80f1666995f63a18641356bfd33cc588cf800b1366', 2.2),
-    'shuts': ('door_closed', '1c791cc32c3da988bf2e2fd986e4a0e4126cf4ff2be0b3017b9cdfeaa79a73c5', 1.3),
+    'opens': ('door_upstairs_01', '8c5fcc98032eda49d43a5c80f1666995f63a18641356bfd33cc588cf800b1366', 2.2, 1.2),
+    'shuts': ('door_closed', '1c791cc32c3da988bf2e2fd986e4a0e4126cf4ff2be0b3017b9cdfeaa79a73c5', 1.3, 0.0),
 }
+# A cut take comes in over so long, seconds, so that it does not begin with a click.
+FADE_S = 0.02
 
 
 def build(stock):
     files = {}
-    for take, (name, digest, gain) in TAKES.items():
+    for take, (name, digest, gain, cut) in TAKES.items():
         source = stock / f'sounds/single/scapes/level_02/{name}'
         data = source.with_name(name + '.high.ogg').read_bytes()
         if hashlib.sha256(data).hexdigest() != digest:
             sys.exit(f'{source}: stock recording changed')
-        ogg = music.ffmpeg(['-v', 'error', '-i', 'pipe:0', '-af', f'pan=mono|c0=0.5*c0+0.5*c1,volume={gain}dB',
+        filters = f'pan=mono|c0=0.5*c0+0.5*c1,volume={gain}dB'
+        if cut:
+            filters += f',atrim=start={cut},asetpts=PTS-STARTPTS,afade=t=in:d={FADE_S}'
+        ogg = music.ffmpeg(['-v', 'error', '-i', 'pipe:0', '-af', filters,
                             '-c:a', 'libvorbis', '-q:a', '6', '-map_metadata', '-1', '-fflags', '+bitexact',
                             '-flags:a', '+bitexact', '-f', 'ogg', 'pipe:1'], data).stdout
         assert struct.unpack_from('<BI', ogg, ogg.index(b'\x01vorbis') + 11) == (1, music.RATE)
@@ -45,7 +52,7 @@ def build(stock):
         files[path + '.high.rms'] = music.rms_cache(ogg)
         files[path + '.raw_options'] = source.with_name(name + '.raw_options').read_bytes()
     pack = {
-        'format_version': 1, 'id': 'mission-door-sounds', 'version': '1', 'target_build': '0.26g',
+        'format_version': 1, 'id': 'mission-door-sounds', 'version': '2', 'target_build': '0.26g',
         'description': "A mission's door that opens and shuts (exe patch 614), mono.",
         'operations': [{'op': 'add_file', 'path': path} for path in sorted(files)],
         'notes': ['Made by srp-026g/scripts/mission-door-sounds/make_pack.py from stock 0.26g stereo recordings.'],
