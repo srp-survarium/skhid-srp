@@ -945,14 +945,18 @@ def a_body_is_shown_as_the_man_it_wears(exe):
     assert game.men_told() == [], "told once"
 
     worn = {}
-    game.lanes(lanes_of(run))                             # before the ticks that the commands come in
-    for time in (500, 1100):
-        enters = [int(place) for what, place, *_ in run[time] if what == "enters"]
-        for tick in range(max((t for t in run if t < time), default=0) + TICK_MS, time, TICK_MS):
-            game.tick(tick)
-        for place in enters:
+    game.lanes(lanes_of(run))
+    for time in range(TICK_MS, 1100 + TICK_MS, TICK_MS):  # every tick: the commands come in between the entries
+        happens = {what: [int(place) for event, place, *_ in run.get(time, ()) if event == what]
+                   for what in ("enters", "leaves")}
+        for place in happens["leaves"]:
+            game.leaves(place, time)
+        for place in happens["enters"]:
             game.enters(place, time)
         game.tick(time)
+        if time not in (500, 1100):
+            continue
+        enters = happens["enters"]
         worn.update({1: 0, 2: 1} if time == 500 else {2: 2})
         for place, character in worn.items():
             team, name = int(character > 0), NAMES_OF[character]
