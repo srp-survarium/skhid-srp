@@ -19,9 +19,9 @@ use crate::vostok::catch_battery::{self as native, CatchWorld, CtbCook, CtbRule,
 use crate::vostok::log::{self, Piece::{Dec, Text}};
 use crate::vostok::world::Player;
 use crate::vostok::{
-    Context, Flow, Lock, MissionThingOnCanUseExit, MissionThingOnItemLineExit,
-    MissionThingOnMarkExit, MissionThingOnMaySwitchExit, MissionThingOnMayTakeExit, MissionThingOnUseInfoExit, NoExit,
-    Thread, mission_thing as engine,
+    Context, Flow, Lock, MissionThingOnCanUseExit, MissionThingOnItemLineExit, MissionThingOnMarkExit,
+    MissionThingOnMaySwitchExit, MissionThingOnMayTakeExit, MissionThingOnUseInfoExit, NoExit, Thread,
+    mission_thing as engine,
 };
 
 /// How far over a point or a man's feet it is put: it falls onto the floor (a pick, by look).
