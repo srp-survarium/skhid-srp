@@ -301,7 +301,8 @@ impl<'a> Playing<'a> {
                     self.note(at, Noted::RadioCut(site.clone()));
                 }
             }
-            Step::Encounter(_) => unreachable!("a mission with {step:?} is refused as the server starts"),
+            // No mission with one is offered.
+            Step::Encounter(_) => log::error!("A mission has the step {step:?}, which no match of this server plays"),
             Step::Deed(deed) => self.round.deeds.push(deed.clone()),
             Step::If { only_if, then, otherwise } => {
                 let steps = if self.asked().holds(only_if) { then } else { otherwise };
