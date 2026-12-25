@@ -42,6 +42,11 @@ The time's rule keeps everybody waiting until a share of the match's places has 
   `scripts/church-door/make_pack.py`, a model of its own, so no other map changes), and two leaves cut from that leaf to
   the crooked wooden frame. Each is hinged on its side, they meet in the middle, and they turn as one door
   ([the doors' bodies](door_body.md)). The doorway's measures are in `church.py`.
+- **Each leaf has a handle** on both faces (`scripts/door-handle/handle.py`, used by both door packs): an old iron
+  bracket in the game's rusty metal, part of the leaf's own model, so it turns with it. Its bar, 2 cm thick, stands
+  upright 0.12 m from the free edge as the door's row measures it, 9 cm from the leaf's middle plane, from 0.89 to
+  1.05 m above the floor. A man's motions that draw a leaf are made for that place. It is low on purpose: a higher
+  bar stands in the forearm of a man who pushes a shut leaf. It is drawn only: the leaf's solid box is unchanged.
 - **Three lanterns,** on the hall's workbench, behind the courier's wall and on the ground beside the way into the
   yard: the Chemical Plant's lit kerosene lantern, whole, with its row in `srp_lamps`, so a bullet breaks its glass
   and puts out its flame ([breakable lamps](breakable_lamps.md)). The flame is the lantern's light. A mission can

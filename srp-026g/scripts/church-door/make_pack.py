@@ -10,7 +10,8 @@ usage: python3 -I make_pack.py --live <folder> --out <packs folder>/church-door-
 The pack has three models of its own, so no other map changes:
 - the church without the old leaf that stands open in its porch: its drawn triangles, its box for bodies and its box for
   bullets, and its copy among the fine shapes;
-- two leaves for the porch's doorway, each that old leaf cut to its half of the crooked frame, drawn and solid.
+- two leaves for the porch's doorway, each that old leaf cut to its half of the crooked frame, drawn and solid, with an
+  iron handle on each face (../door-handle/handle.py).
 Needs numpy.
 """
 import argparse
@@ -25,13 +26,15 @@ import numpy as np
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / 'mission-maps'))
+sys.path.insert(0, str(HERE.parent / 'door-handle'))
 import church  # noqa: E402
+import handle  # noqa: E402
 
 _spec = importlib.util.spec_from_file_location('lobby_bulb_pack', HERE.parent / 'lobby-bulb/make_pack.py')
 config = importlib.util.module_from_spec(_spec)   # for its reader and writer of the game's binary configs
 _spec.loader.exec_module(config)
 
-PACK_ID, VERSION = 'church-door', '1'
+PACK_ID, VERSION = 'church-door', '2'
 SURFACE, FAR_SURFACE = 'door_s', 'lod1_door_s'  # the church's surfaces that draw its wooden doors, near and far
 # The church's surfaces; those of the second list have no far form.
 SURFACES = (
@@ -310,6 +313,7 @@ def build(live):
         for folder in SOLID:
             path = f'{folder}/exported_primitives'
             files[model + path] = solid_box(live(old + path), jamb)
+        handle.add(files, model, SURFACE, jamb.width / 2, -church.FOOT)
     return files
 
 
@@ -330,7 +334,7 @@ def main():
         (args.out / 'files' / path).write_bytes(data)
     pack = {
         'format_version': 1, 'id': PACK_ID, 'version': VERSION, 'target_build': '0.26g',
-        'description': "The church's double door: the church without the old leaf in its porch, and two leaves of it",
+        'description': "The church's double door: the church without the old leaf in its porch, and two leaves of it with handles",
         'operations': [{'op': 'add_file', 'path': path} for path in sorted(files)],
         'notes': ["made by srp-026g/scripts/church-door/make_pack.py from the game's church, which stays as it is"],
     }
