@@ -212,8 +212,9 @@ fn in_condition(condition: &Condition) -> Option<&'static str> {
         Condition::Numbers { left, is: _, right } => {
             [left, right].into_iter().find_map(in_quantity)
         }
-        Condition::Answered { .. } => Some("answer"),
-        Condition::Alert { .. }
+        // The story keeps the answers itself.
+        Condition::Answered { .. }
+        | Condition::Alert { .. }
         | Condition::Alarm { .. }
         | Condition::Relation { .. }
         | Condition::Drawn { .. }
@@ -284,7 +285,11 @@ fn in_step(mission: &Mission, step: &Step) -> Option<&'static str> {
         | Step::Objective { .. }
         | Step::CutRadio(_)
         | Step::Track { .. }
-        | Step::Encounter(_) => return None,
+        | Step::Encounter(_)
+        // What stands in these is walked step by step; the story waits and asks of itself.
+        | Step::Sequence(_)
+        | Step::Wait(_)
+        | Step::Ask(_) => return None,
     };
     match deed {
         Deed::Hint(_) | Deed::Say { .. } | Deed::Talk(_) | Deed::Bring { .. } => None,

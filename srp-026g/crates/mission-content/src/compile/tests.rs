@@ -1,6 +1,6 @@
 use mission::cast::People;
 use mission::story::{Deed, Event, Fires, Happening, Step};
-use mission::{FORM, KEPT_MISSION, Mission, Name, NameKind, Seconds, Text, TextHash, Unloadable};
+use mission::{FORM, KEPT_MISSION, Metres, Mission, Name, NameKind, Seconds, Text, TextHash, Unloadable};
 
 use crate::files::tests::{Game, files};
 use crate::files::{Texts, read};
@@ -462,5 +462,36 @@ fn a_chapter_is_compiled_with_what_its_stages_share() {
     assert_eq!(chapter.rules[0].steps, [Step::Deed(Deed::EndFight)]);
     let of_stage = |stage: &str| mission.stages[&name(stage)].chapter.clone();
     assert_eq!([of_stage("crossing"), of_stage("barn")], [None, Some(name("mill"))]);
+    assert_eq!(Mission::load(&mission.save()), Ok(mission));
+}
+
+#[test]
+fn a_choice_is_compiled_and_loaded_with_the_rules_that_ask_its_answer() {
+    let mut texts = texts();
+    let stage = texts.get_mut("first/stages/crossing.kdl").unwrap();
+    let ask = "set bell_rung 1
+        do {
+            ask toll radio \"Do you pay?\" vote=#true near=10 no-result=stay {
+                answer pay \"Yes, gladly.\" {
+                    set bell_rung 0
+                }
+                answer stay \"No, thanks.\" {
+                }
+            }
+        }
+    }
+    on when=\"answer(toll) == pay\" {
+        hint \"Paid.\"";
+    *stage = stage.replace("set bell_rung 1", ask);
+    let mission = compiled(&texts).unwrap();
+    let mut asked = Vec::new();
+    for (_, rule) in mission.every_rule() {
+        Step::walk(&rule.steps, &mut |step| {
+            if let Step::Ask(ask) = step {
+                asked.push((ask.is_voted, ask.near, ask.answers.len(), ask.answers[0].answer.steps.len()));
+            }
+        });
+    }
+    assert_eq!(asked, [(true, Some(Metres(10.0)), 2, 1)]);
     assert_eq!(Mission::load(&mission.save()), Ok(mission));
 }
