@@ -376,6 +376,16 @@ def the_hands_times(squats, ending):
           "aiming place outside them, from the calm one too")
 
 
+def the_motion_on_the_gun(halts, squats):
+    for what, game, clip, goes_to, more in (("he stands", halts, walk.HALT, LOBBY, {}),
+                                            ("he squats", squats, walk.SQUAT, AIMING, {"crouched": True})):
+        previous = AIMING if goes_to == LOBBY else LOBBY
+        game.is_at(LEFT, previous)
+        game.tick(((walk.MOTIONS, clip, 0, 1.0, 0),), **more)
+        assert game.goes() == (goes_to, previous, 5000 + LONG), (what, game.goes())
+    print("ok: under a motion with the hand on the gun it is at the calm place of a standing man, at the aiming one of a crouched")
+
+
 def the_others(calm_other_gun, tense, other, stock):
     for what, game in (("a gun without a hold", calm_other_gun), ("a man who is not calm", tense), ("another match", other),
                        ("the original", stock)):
@@ -445,6 +455,8 @@ def main():
     the_free_hand(waves, waves_no_hold, tense, calm, stock)
     squats, ending = (Game(exe, *SQUATS, world=plain + walk.told(row)) for row in (0, ENDS_IT))
     the_hands_times(squats, ending)
+    halts, held_down = (Game(exe, *walk.MISSION, world=plain + walk.told(motion)) for motion in (walk.HALTS, walk.SQUATS))
+    the_motion_on_the_gun(halts, held_down)
     the_others(no_hold, tense, other, stock)
     the_drawn_arm(stock, calm, short, Game(exe, gun=SHORT_AK))
 
