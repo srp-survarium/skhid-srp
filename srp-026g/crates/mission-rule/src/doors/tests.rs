@@ -72,7 +72,7 @@ fn man(degrees: f32) -> [f32; 3] {
 #[test]
 fn a_door_stands_as_it_starts_until_the_server_says() {
     let mut state = State::EMPTY;
-    assert_eq!((open(&state, 0), open(&state, 1), state.door_moved(row(0))), (false, true, None));
+    assert_eq!((open(&state, 0), open(&state, 1), state.door_set_off(row(0))), (false, true, None));
     assert_eq!((pose(&state, 0), pose(&state, 1)), (Door::SHUT, Door::OPEN));
     assert_eq!((state.door_open(&tables(), row(2)), state.door_pose(&tables(), row(2))), (None, None));
     state.shut_doors(&tables(), 500, &[], &[]);
@@ -95,6 +95,24 @@ fn a_leaf_goes_one_pose_in_each_step_of_time_and_shuts_at_the_last() {
     assert!(open(&state, 0) && pose(&state, 0) == 3);
     assert_eq!(ticks(&mut state, 0, 2_050, 1_000, &[]), [3, 2, 1, 0]);
     assert!(!open(&state, 0));
+}
+
+#[test]
+fn a_swing_is_told_once_as_its_leaf_sets_off() {
+    let mut state = State::EMPTY;
+    let mut told = Vec::new();
+    for (from, door_word) in [(1_000, DoorWord::Open), (5_000, DoorWord::Shut)] {
+        word(&mut state, from, 0, door_word);
+        for now in (from..from + 2_000).step_by(50) {
+            state.shut_doors(&tables(), now, &[], &[]);
+            if let Some(swing) = state.door_set_off(row(0))
+                && told.last() != Some(&swing)
+            {
+                told.push(swing);
+            }
+        }
+    }
+    assert_eq!(told.iter().map(|&(_, opens)| opens).collect::<Vec<_>>(), [true, false], "{told:?}");
 }
 
 #[test]

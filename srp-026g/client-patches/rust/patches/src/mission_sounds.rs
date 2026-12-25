@@ -2,7 +2,7 @@
 //! 600's part of the world, says since when each plays, and the crate which of its strokes begins now
 //! (`mission_rule::State::stroke_to_begin`). So every game hears the same, and one that comes in while a sound goes on
 //! hears it from the next stroke on. A game plays a stroke once, whatever becomes of its clock. A door is heard in the
-//! same way, from where its leaf stands, as the rule moves it.
+//! same way, once as its leaf sets off.
 #![forbid(unsafe_code)]
 
 use core::ffi::CStr;
@@ -91,9 +91,9 @@ struct DoorMove {
 fn moved_now(rule: &mission_rule::State, tables: &mission_rule::Tables, now: u32) -> [Option<DoorMove>; DOORS as usize] {
     let mut moves = [None; DOORS as usize];
     for (door, heard) in doors().zip(&mut moves) {
-        let moved = rule.door_moved(door).filter(|&at| now.saturating_sub(at) < DOOR_HEARD_MS);
-        *heard = moved.zip(rule.door_leaf(tables, door)).zip(rule.door_open(tables, door)).map(|((at, leaf), is_open)| {
-            DoorMove { at, take: if is_open { DOOR_OPENS } else { DOOR_SHUTS }, leaf }
+        let moved = rule.door_set_off(door).filter(|&(at, _)| now.saturating_sub(at) < DOOR_HEARD_MS);
+        *heard = moved.zip(rule.door_leaf(tables, door)).map(|((at, opens), leaf)| {
+            DoorMove { at, take: if opens { DOOR_OPENS } else { DOOR_SHUTS }, leaf }
         });
     }
     moves

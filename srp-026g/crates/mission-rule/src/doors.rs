@@ -139,7 +139,7 @@ impl Door {
     /// The leaf in a pose.
     pub fn leaf_line(&self, open: bool) -> Leaf {
         let [hinge_x, floor, hinge_z] = self.hinge.position();
-        let [middle_x, _, middle_z] = self.leaf(open).position();
+        let [middle_x, _, middle_z] = self.middle(if open { Self::OPEN } else { Self::SHUT });
         Leaf {
             hinge: [hinge_x, floor, hinge_z],
             edge: [2.0 * middle_x - hinge_x, floor, 2.0 * middle_z - hinge_z],
@@ -332,9 +332,11 @@ impl State {
         Some(self.door_state(door).pose(&tables.door(door)?))
     }
 
-    /// When `door`'s leaf last took a step, if it has.
-    pub fn door_moved(&self, door: DoorRow) -> Option<u32> {
-        self.door_state(door).step.map(|step| step.at)
+    /// When `door`'s leaf set off from shut or from open and whether it opens, while that step is the last it took: by it
+    /// a game hears a swing once, as it begins.
+    pub fn door_set_off(&self, door: DoorRow) -> Option<(u32, bool)> {
+        let step = self.door_state(door).step?;
+        matches!(step.from, Door::SHUT | Door::OPEN).then_some((step.at, step.to > step.from))
     }
 
     /// Where `door`'s leaf is seen at `now`, from its hinge to the middle of its foot, seen from above: it turns from
