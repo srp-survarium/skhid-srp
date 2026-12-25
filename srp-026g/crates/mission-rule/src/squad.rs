@@ -215,6 +215,8 @@ impl State {
             self.squad.stances[at] = stance;
             actions.acts[at] = act;
             match act {
+                // Nobody is to die of a blow that he stands after.
+                None if stance == Stance::Stands => self.squad.blows[at] = None,
                 None | Some(Act::Fall) => {}
                 Some(Act::Rise) => self.squad.blows[at] = None,
                 Some(Act::Stand) => self.squad.got_up[at] = self.squad.got_up[at].wrapping_add(1),

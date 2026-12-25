@@ -278,6 +278,10 @@ fn a_death_is_told_with_its_blow_when_he_dies_and_only_then() {
     game.rule.gives_up(place(FALLEN));
     assert_eq!(told(&mut game), (Some(Act::Die), None), "the blow that he was helped up from is not what he dies of");
 
+    let mut game = Game::of(&[FALLEN, MATE]);
+    game.rule.hit_dead(place(FALLEN), blow);
+    assert_eq!((told(&mut game), game.rule), ((None, None), State::EMPTY), "he stands, so nobody hit him dead");
+
     let mut game = fallen(&[FALLEN, MATE]);
     game.members[FALLEN] = Member::Absent;
     told(&mut game);

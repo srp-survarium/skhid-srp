@@ -76,6 +76,7 @@ fn with_done<T>(at: Duration, east: f64, presses: &[Press], done: &[Does], does:
             at: eye,
             ahead: Position { x: (bridge.x - eye.x) / far, y: -eye.y / far, z: 0.0 },
         },
+        medkit: false,
         presses: presses.to_vec(),
     };
     does(&Scene {

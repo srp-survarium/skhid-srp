@@ -16,7 +16,7 @@ use super::in_play::Scene;
 use super::men_in_places::MenInPlaces;
 use super::run::World;
 use super::tell::{Around, Does};
-use super::watch::{Eye, Player, Press, Sight, is_at};
+use super::watch::{Eye, Lying, Player, Press, Sight, is_at};
 use super::word::Friend;
 use crate::v026g::bots::Did;
 
@@ -32,12 +32,13 @@ pub enum Reckoned {
     Unseen,
     Dead,
     /// A player who was hit dead lies, and waits for a mate to help him up.
-    Fallen { feet: Position },
+    Fallen(Lying),
     Alive {
         feet: Position,
         eye: Eye,
         /// In per cent.
         health: f64,
+        medkit: bool,
     },
 }
 
@@ -93,16 +94,16 @@ impl Observer {
                 }
                 // One who has come back is dead to the tracker until a world shows his new life: he is not yet seen.
                 Reckoned::Dead if self.empty.contains(&place) => Reckoned::Unseen,
-                shown @ (Reckoned::Alive { .. } | Reckoned::Fallen { .. }) => {
+                shown @ (Reckoned::Alive { .. } | Reckoned::Fallen(_)) => {
                     self.empty.remove(&place);
                     shown
                 }
                 other => other,
             };
             // A fallen player uses nothing and is in no area, but he is in the match and hears.
-            if let Reckoned::Fallen { feet } = now {
+            if let Reckoned::Fallen(fallen) = now {
                 self.presses.remove(&place);
-                lying.insert(place, feet);
+                lying.insert(place, fallen);
                 continue;
             }
             if let Reckoned::Dead = now {
@@ -110,13 +111,13 @@ impl Observer {
             }
             let presence = match now {
                 Reckoned::Dead => Presence::Dead,
-                Reckoned::Empty | Reckoned::Unseen | Reckoned::Fallen { .. } | Reckoned::Alive { .. } => Presence::Alive,
+                Reckoned::Empty | Reckoned::Unseen | Reckoned::Fallen(_) | Reckoned::Alive { .. } => Presence::Alive,
             };
             let feet = feet(now);
             players.push(Somebody { presence, feet });
-            if let Reckoned::Alive { feet, eye, .. } = now {
+            if let Reckoned::Alive { feet, eye, medkit, .. } = now {
                 let presses = self.presses.get(&place).cloned().unwrap_or_default();
-                living.insert(place, Player { feet, eye, presses });
+                living.insert(place, Player { feet, eye, medkit, presses });
             }
         }
         for presses in self.presses.values_mut() {
@@ -134,7 +135,7 @@ impl Observer {
             let feet = men[man].feet.filter(|_| is_there)?;
             let health = match there(place) {
                 Reckoned::Alive { health, .. } => health,
-                Reckoned::Empty | Reckoned::Unseen | Reckoned::Dead | Reckoned::Fallen { .. } => return None,
+                Reckoned::Empty | Reckoned::Unseen | Reckoned::Dead | Reckoned::Fallen(_) => return None,
             };
             Some((
                 name,
@@ -175,7 +176,7 @@ impl Observer {
 
 fn feet(there: Reckoned) -> Option<Position> {
     match there {
-        Reckoned::Alive { feet, .. } | Reckoned::Fallen { feet } => Some(feet),
+        Reckoned::Alive { feet, .. } | Reckoned::Fallen(Lying { feet, .. }) => Some(feet),
         Reckoned::Empty | Reckoned::Unseen | Reckoned::Dead => None,
     }
 }
@@ -197,7 +198,7 @@ pub struct Look<'m> {
     /// The players who live and stand, by their places.
     living: BTreeMap<usize, Player>,
     /// Where the players lie who have fallen, by their places.
-    lying: BTreeMap<usize, Position>,
+    lying: BTreeMap<usize, Lying>,
     /// The places of the players who are dead.
     dead: BTreeSet<usize>,
     characters: BTreeMap<Name, Character>,
@@ -298,6 +299,6 @@ impl Around for Look<'_> {
 
     fn away(&self, player: usize, from: Position) -> Option<f64> {
         let standing = self.living.get(&player).map(|player| player.feet);
-        Some(standing.or_else(|| self.lying.get(&player).copied())?.distance(from))
+        Some(standing.or_else(|| self.lying.get(&player).map(|fallen| fallen.feet))?.distance(from))
     }
 }
