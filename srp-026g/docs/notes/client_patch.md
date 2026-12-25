@@ -7541,3 +7541,13 @@ PROVEN in the code, run under Unicorn (`check_mission_scenery_026g.py`). Not see
   instance of its own, asked for when it is first to be seen and kept for the process. A model that is not there shows
   nothing and the log says so.
 - **Nothing is computed with them.** No collision, no ray finds them; the use prompt and the taking are the server's.
+- **Fires and smokes** are rows of the same table (`mission_effects.rs`): a step of the mission switches one off or on,
+  and the row's state is the bit of a turned row. A fire is the particle system `fx/lights/bonfire` and the looped
+  composite `scapes/lobby/fire` at the row's point. A smoke is the smoke grenade's cloud, `fx/explosions/smoke_grenade`,
+  which is thrown once and lasts 29 s: it is played again every 14.5 s, two particle systems of a row in turn, so the
+  next cloud is whole before the last thins. Turned off, both are removed at once, the puffs with them. A fire hurts
+  nobody and a smoke is only seen here: the match server tells its bots' eyes of the cloud.
+- **Lamps** are the map's own breakable lamps. A row of the lamp kind that is turned off darkens the lamp whose glass is
+  nearest to the row's point, within 3 m: it is drawn as a broken one (`lamps.rs`), without the break, and comes back
+  whole when the row is turned again. A lamp that a bullet broke stays broken. The lit glass of the game's kerosene
+  lantern is a model of its own and there is no unlit one, so a switched-off lantern shows its frame without glass.
