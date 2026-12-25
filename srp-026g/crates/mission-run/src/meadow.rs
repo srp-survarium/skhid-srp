@@ -76,6 +76,9 @@ group villagers side=locals {
     ),
 ];
 
+/// The villagers beside the baker, in a story that has a plan for their fight.
+const FIGHTERS: &str = "    characters n=3 name=villager look=villager profile=man";
+
 /// The game has whatever these missions name.
 struct Game;
 
@@ -124,7 +127,11 @@ impl Bell<'_> {
             texts.insert(path.to_owned(), format!("format 1\n{lines}\n"));
         };
         for (path, lines) in FILES {
-            write(path, lines);
+            match (*path, self.encounter) {
+                // A plan counts men, and the baker alone is no group that it can be about.
+                ("bell/cast.kdl", Some(_)) => write(path, &lines.replacen("    character baker", &format!("{FIGHTERS}\n    character baker"), 1)),
+                _ => write(path, lines),
+            }
         }
         write("bell/mission.kdl", &self.head());
         write("bell/objectives.kdl", self.tasks);
