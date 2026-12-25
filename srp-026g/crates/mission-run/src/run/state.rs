@@ -22,6 +22,8 @@ pub struct State {
     pub why_failed: BTreeMap<Name, Text>,
     /// What each target has left; none with no life is ever whole again.
     pub lives: BTreeMap<Name, u8>,
+    /// Of each target that fire hurts, the points of damage that have reached it towards the life that goes next.
+    pub(super) hurt: BTreeMap<Name, u16>,
     /// The stashes, documents and keys that the squad has found.
     pub(super) found: BTreeSet<Name>,
     /// None while the mission is played.
@@ -72,6 +74,7 @@ impl State {
             tasks: self.tasks.clone(),
             why_failed: self.why_failed.clone(),
             lives: self.lives.clone(),
+            hurt: self.hurt.clone(),
             end: self.end.clone(),
             cut_radios: self.cut_radios.clone(),
             encounters: self.encounters.clone(),

@@ -45,9 +45,9 @@ impl Trap {
     }
 }
 
-/// A thing with lives that can be wrecked. One that is hurt by work, the only kind that is built: a man under the order
-/// "wreck" who finishes his work at it takes a life, and bullets and grenades do not hurt it. With no life left it is
-/// destroyed, for good.
+/// A thing with lives that can be wrecked. A man under the order "wreck" who finishes his work at it takes a life, if
+/// work hurts it; bullets and grenades take lives by the points of their damage, whoever fires them, if fire does. With
+/// no life left it is destroyed, for good.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Target {
     /// Where it stands.
@@ -55,6 +55,10 @@ pub struct Target {
     pub title: Text,
     /// What it has as the mission begins, 1 to 9.
     pub lives: u8,
+    /// Whether a man's work at it takes a life.
+    pub by_work: bool,
+    /// The points of the game's own damage that all its lives together bear. None: bullets and grenades do not hurt it.
+    pub fire_life: Option<u16>,
     /// So long a player holds the use key at it for one life back; None: nobody mends it.
     pub mend: Option<Seconds>,
     /// The motion of a man who works at it. None: the table's usual one.
@@ -65,9 +69,16 @@ pub struct Target {
     pub task: Option<Name>,
 }
 
+impl Target {
+    /// The points of damage that take one life, if fire hurts it. A life is an equal share of them all.
+    pub fn fire_per_life(&self) -> Option<u16> {
+        self.fire_life.map(|life| (life / u16::from(self.lives.max(1))).max(1))
+    }
+}
+
 impl Asks for Target {
     fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
-        let Target { at, title, lives: _, mend: _, work, of, task } = self;
+        let Target { at, title, lives: _, by_work: _, fire_life: _, mend: _, work, of, task } = self;
         each(NameKind::Point, at);
         title.asks(each);
         for (kind, name) in [(NameKind::Work, work), (NameKind::Side, of), (NameKind::Objective, task)] {

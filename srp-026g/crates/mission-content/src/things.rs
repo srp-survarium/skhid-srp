@@ -145,19 +145,20 @@ pub(crate) fn traps(definitions: &mut Definitions) -> BTreeMap<Name, Trap> {
     })
 }
 
-/// The targets that are built: hurt by work, at one place.
+/// The targets that are built: those at one place.
 pub(crate) fn targets(definitions: &mut Definitions) -> BTreeMap<Name, Target> {
     let targets = definitions.told("things", "target", target);
     targets.into_iter().filter_map(|(name, target)| Some((name, target?))).collect()
 }
 
 fn target(reader: &mut Reader, line: Given) -> Option<Target> {
-    reader.not_yet_values(line, &["life", "model", "wrecked"]);
+    reader.not_yet_values(line, &["model", "wrecked"]);
     let not_yet = |reader: &mut Reader, what: &str| reader.fault(Fault::new(line.node.line, Unfit::NotYet(what.to_owned())));
-    match line.at_most_one("hurt-by") {
-        None | Some(HurtBy::Work) => {}
-        Some(HurtBy::Fire) => not_yet(reader, "target hurt-by=fire"),
-        Some(HurtBy::Both) => not_yet(reader, "target hurt-by=both"),
+    let hurt_by = line.at_most_one("hurt-by").unwrap_or(HurtBy::Work);
+    let life: Option<i64> = line.at_most_one("life");
+    // Without `life=` each life is a piece of its own at a place of its own, which one hit breaks.
+    if hurt_by != HurtBy::Work && life.is_none() {
+        not_yet(reader, "a target that fire hurts without life=");
     }
     let places: Vec<Name> = line.one("at");
     let [at] = places.as_slice() else {
@@ -170,6 +171,8 @@ fn target(reader: &mut Reader, line: Given) -> Option<Target> {
         at: at.clone(),
         title: line.one("title"),
         lives: u8::try_from(lives).ok()?,
+        by_work: hurt_by != HurtBy::Fire,
+        fire_life: life.filter(|_| hurt_by != HurtBy::Work).and_then(|life| u16::try_from(life).ok()),
         mend: line.at_most_one("mend"),
         work: line.at_most_one("work"),
         of: line.at_most_one("of"),
