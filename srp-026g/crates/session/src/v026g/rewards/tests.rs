@@ -3437,7 +3437,7 @@ fn a_restart_keeps_the_screens_not_shown_and_the_play_periods() {
             &results
                 .find(MATCH)
                 .unwrap()
-                .screen_for(10)
+                .stats_screen(10)
                 .unwrap()
                 .unwrap(),
         )

@@ -483,7 +483,7 @@ fn matches(lang: Lang, live: &[LiveMatch]) -> String {
     };
     let mut rows = String::new();
     for each in &open[..listed] {
-        let mission = each.kind == LiveKind::Mission;
+        let mission = matches!(each.kind, LiveKind::Mission { .. });
         let (map, mode) = match maps::map_mode(each.map_id) {
             // A mission is told as one, whatever name its map's config gives its mode.
             Some(map) if mission => (map_name(lang, map), lobby_mode_name(lang, LobbyMode::Plain(map.mode))),
@@ -685,6 +685,7 @@ mod tests {
     use super::*;
     use crate::{LiveKind, LiveStanding};
     use session::v026g::BoardRow;
+    use session::v026g::match_kind::MissionLevel;
     use survarium::v026g::lobby::FavouriteWeapon;
     use session::v026g::matches_now::SCORE_AGE;
 
@@ -900,7 +901,7 @@ mod tests {
         assert!(row(stale).contains("<b>88</b> : 78"));
         // A mission: its squad in all, and no score whatever its world says.
         let mut mission = playing(maps::missions().next().expect("the test data has one").id, [0, 0], None);
-        (mission.kind, mission.players) = (LiveKind::Mission, [2, 0]);
+        (mission.kind, mission.players) = (LiveKind::Mission { level: MissionLevel::default() }, [2, 0]);
         let mission = row(mission);
         assert!(mission.contains("<i>&middot; Mission</i></td><td class=s>2</td>"));
         assert!(mission.contains("<td class=c>&mdash;</td>"));

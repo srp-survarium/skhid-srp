@@ -151,7 +151,7 @@ impl Game {
             .places
             .get(index)
             .map(|place| (place.account_id, place.name.clone()));
-        let mission = self.formed.kind == MatchKind::Mission;
+        let mission = matches!(self.formed.kind, MatchKind::Mission { .. });
         let why = match reason {
             RemoveReason::NoInput { limit } if mission => format!(
                 "gave no input (a move key, a view turn or another key going down or up; FIRE, JUMP, CROUCH and SPRINT \
