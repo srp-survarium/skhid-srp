@@ -326,6 +326,8 @@ mod tests {
                 character.needed = None;
             }
         }
+        // Nor do the players' friends fight by a plan yet.
+        mission.encounters.clear();
         let rules = mission.stages.values_mut().flat_map(|stage| &mut stage.rules);
         for rule in rules {
             rule.steps.retain(|step| !matches!(step, Step::Encounter(_)));
@@ -482,6 +484,9 @@ mod tests {
         empty.talks.clear();
         empty.encounters.clear();
         empty.trials.clear();
+        empty.traps.clear();
+        empty.carried.clear();
+        empty.remarks.clear();
         let level = empty.head.difficulties[0].clone();
         let files = [("a-empty.json", empty.save()), ("b-broken.json", "{".to_owned()), ("c-good.json", good), ("notes.txt", "no mission".to_owned())];
         let files = files.iter().map(|(name, text)| (*name, text.as_str())).collect::<Vec<_>>();
