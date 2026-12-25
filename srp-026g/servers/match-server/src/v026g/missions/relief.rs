@@ -2,9 +2,11 @@
 //! takes it from him, who goes to the post that the new one has left. The post is never empty meanwhile.
 //!
 //! Who comes and when is drawn ahead, so that it can be asked. Nothing is relieved while either of the two knows of
-//! trouble, or has another thing to do: the relief is off then, and the next one comes in its time. A man who was killed
-//! unseen changes nothing and nobody is told: the one who finds the post empty sees for himself, and the one for whom
-//! nobody comes stays.
+//! trouble, or has another thing to do: the relief is off then, and the next one comes in its time.
+//!
+//! A man who was killed unseen changes no post. The match does not say so to anybody: the one who comes stands at the post
+//! as with a man who lives, and while they are to stand together the two are each other's mates, so that he misses the one
+//! who gives no answer. The one for whom nobody comes stays.
 
 use std::time::Duration;
 
@@ -58,8 +60,8 @@ pub struct Look<'a> {
     /// Whether, as far as his group knows, he has a body, knows of no trouble and has nothing else to do.
     pub is_at_ease: &'a dyn Fn(usize) -> bool,
     pub is_alive: &'a dyn Fn(usize) -> bool,
-    /// Whether the first man has come to the second, at whose post he is to stand.
-    pub has_come: &'a dyn Fn(usize, usize) -> bool,
+    /// Whether the first man has come to where he stands at the post of this site and this name, which the second holds.
+    pub has_come: &'a dyn Fn(usize, usize, &Name, &Name) -> bool,
 }
 
 impl Reliefs {
@@ -91,6 +93,15 @@ impl Reliefs {
     pub(crate) fn goes_to(&self, man: usize) -> Option<(&Name, &Name)> {
         let is_on_his_way = |line: &&Line| matches!(line.state, State::Walking { by, .. } | State::Changing { by, .. } if by == man);
         self.lines.iter().find(is_on_his_way).map(|line| (&line.site, &line.post))
+    }
+
+    /// The man with whom this one stands while the post changes hands.
+    pub(crate) fn changing_with(&self, man: usize, posts: &Posts) -> Option<usize> {
+        self.lines.iter().find_map(|line| {
+            let State::Changing { by, .. } = line.state else { return None };
+            let holder = posts.get(&line.site)?.holder(&line.post)?;
+            (man == by).then_some(holder).or_else(|| (man == holder).then_some(by))
+        })
     }
 
     /// From what time on this man takes part in a relief, as far as it is drawn: he who comes, and he whose post it is.
@@ -153,21 +164,26 @@ impl Line {
             }
             State::Walking { by, give_up_at } => {
                 let is_off = !may_go_on(by) || table.claimant(&self.post) != Some(by) || at >= give_up_at;
-                let has_come = holder.is_some_and(|holder| (look.has_come)(by, holder));
-                // Who comes to a holder that lives stands with him. If that one is dead, he has found it out.
-                if !is_off && has_come && holder.is_some_and(look.is_alive) {
-                    self.state = State::Changing { by, until: at + CHANGE };
-                } else if is_off || has_come {
+                // Also to a holder who is dead: the one who comes knows no better.
+                let has_come = holder.filter(|&holder| (look.has_come)(by, holder, &self.site, &self.post));
+                if is_off {
                     self.is_off(by, at, table, changed);
+                } else if let Some(holder) = has_come {
+                    self.state = State::Changing { by, until: at + CHANGE };
+                    changed.extend([holder, by]);
                 }
             }
             State::Changing { by, until } => {
-                let are_alive = holder.is_some_and(look.is_alive) && (look.is_alive)(by);
-                if !may_go_on(by) || !are_alive || table.claimant(&self.post) != Some(by) {
+                if !may_go_on(by) || table.claimant(&self.post) != Some(by) {
                     self.is_off(by, at, table, changed);
                 } else if at >= until {
-                    changed.extend(table.hand_over(&self.post));
-                    self.waits_again(at);
+                    // No post is handed to or from a dead man.
+                    if holder.is_some_and(look.is_alive) && (look.is_alive)(by) {
+                        changed.extend(table.hand_over(&self.post));
+                        self.waits_again(at);
+                    } else {
+                        self.is_off(by, at, table, changed);
+                    }
                 }
             }
             State::Waits { .. } | State::Named { .. } => {}

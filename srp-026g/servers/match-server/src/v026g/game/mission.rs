@@ -34,8 +34,10 @@ use crate::v026g::shown::{Body, Shown};
 
 /// So near to the spot of his post a man stands at it.
 const AT_POST_M: f32 = 1.5;
-/// So near to the holder of a post the man who relieves him has come.
+/// So near to the holder of a round the man who relieves him has come.
 const MEET_M: f32 = 3.5;
+/// And no higher or lower than this.
+const MEET_HEIGHT_M: f32 = 2.0;
 
 /// The people of a mission, each told by his place in its list ([`::mission::cast::Cast::men`]).
 pub(super) struct People {
@@ -439,7 +441,7 @@ impl People {
     /// The changes of guard go on by what the bots know at `now` of the match's clock. Gives the men whose duty is another
     /// one from now on.
     fn relieve(&mut self, view: &MatchView, bots: &Bots, now: u32, match_id: u32) -> Vec<usize> {
-        let Self { mission, men, standing: Standing { bodies, orders, holders, reliefs, .. }, .. } = self;
+        let Self { mission, men, standing: Standing { bodies, orders, stands_at, holders, reliefs, .. }, .. } = self;
         let reliefs = reliefs.get_or_insert_with(|| Reliefs::of(mission, match_id, Duration::from_millis(now.into())));
         let has_a_body = |man: usize| matches!(bodies.presence(man), Presence::Alive | Presence::Dead);
         let is_at_ease = |man: usize| {
@@ -448,7 +450,20 @@ impl People {
         };
         let is_alive = |man: usize| bodies.presence(man) == Presence::Alive;
         let feet = |man: usize| view.places.get(men.place_of(man)?).map(|shown| shown.feet);
-        let has_come = |one: usize, other: usize| feet(one).zip(feet(other)).is_some_and(|(one, other)| one.distance_xz(other) <= MEET_M);
+        // He has come to his own spot at the post. For a round he has no spot: to the holder while that one is shown, else to
+        // where the round stops.
+        let has_come = |one: usize, other: usize, site: &Name, post: &Name| {
+            let Some(here) = feet(one) else { return false };
+            if let Some(spot) = stands_at[one] {
+                return here.distance_xz(spot) <= AT_POST_M;
+            }
+            let is_near = |there: Vec3| here.distance_xz(there) <= MEET_M && (here.y - there.y).abs() <= MEET_HEIGHT_M;
+            if let Some(there) = feet(other).filter(|_| is_alive(other)) {
+                return is_near(there);
+            }
+            let post = mission.map.sites[site].posts.iter().find(|one| one.name == *post);
+            post.is_some_and(|post| bots::stops_of(&mission.map, post).any(is_near))
+        };
         let look = ReliefLook { at: Duration::from_millis(now.into()), is_at_ease: &is_at_ease, is_alive: &is_alive, has_come: &has_come };
         reliefs.look(&look, holders)
     }
@@ -624,10 +639,14 @@ impl Game {
 
     /// The bot that plays this man knows with whom he walks, sits or stands on his duty.
     fn is_with_his_mates(&mut self, people: &People, man: usize) {
-        let mates = match people.standing.guards.mates(&people.mission, &people.standing.holders, man) {
+        let mut mates: Vec<usize> = match people.standing.guards.mates(&people.mission, &people.standing.holders, man) {
             Some(mates) if people.is_free(man) => mates.into_iter().filter_map(|mate| people.men.place_of(mate)).collect(),
             _ => bots::beside(&people.mission, &people.standing.holders, &people.men, |mate| people.is_free(mate), man),
         };
+        // While a post changes hands the two are mates: one who does not answer is missed.
+        let other = people.standing.reliefs.as_ref().and_then(|reliefs| reliefs.changing_with(man, &people.standing.holders));
+        let other = other.and_then(|other| people.men.place_of(other)).filter(|place| !mates.contains(place));
+        mates.extend(other);
         if let (Some(walkers), Some(place)) = (self.walkers.as_mut(), people.men.place_of(man)) {
             walkers.bots.put_beside(place, mates);
         }

@@ -210,6 +210,23 @@ pub(crate) fn beside_post(mission: &Mission, post: &Post, footing: Footing, man:
     }
 }
 
+/// Where one is who is at the post: at its point, or at a stop of its round. Nowhere for a post inside.
+pub(crate) fn stops_of<'a>(map: &'a Map, post: &'a Post) -> impl Iterator<Item = Vec3> + 'a {
+    let points: Vec<&Name> = match &post.place {
+        PostPlace::Point(point) => vec![point],
+        PostPlace::Route(route) => {
+            let legs = map.routes[route].way.iter();
+            legs.flat_map(|leg| match leg {
+                Leg::Stop(stop) => vec![&stop.at],
+                Leg::Fork(ways) => ways.values().flatten().map(|stop| &stop.at).collect(),
+            })
+            .collect()
+        }
+        PostPlace::Inside => Vec::new(),
+    };
+    points.into_iter().map(move |point| at(map, point))
+}
+
 /// What a man at this post, which is at `point`, looks at by turns.
 fn sees_from(map: &Map, post: &Post, point: &Name) -> Vec<Vec3> {
     let looks: Vec<Vec3> = looks(post).map(|point| at(map, point)).collect();

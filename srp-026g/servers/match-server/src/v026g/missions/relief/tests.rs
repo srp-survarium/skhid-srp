@@ -42,7 +42,7 @@ impl Scene {
     fn look(&mut self, s: u64, come: bool, troubled: &[usize], dead: &[usize]) -> Vec<usize> {
         let is_at_ease = |man: usize| !troubled.contains(&man);
         let is_alive = |man: usize| !dead.contains(&man);
-        let has_come = |_: usize, _: usize| come;
+        let has_come = |_: usize, _: usize, _: &Name, _: &Name| come;
         let look = Look { at: Duration::from_secs(s), is_at_ease: &is_at_ease, is_alive: &is_alive, has_come: &has_come };
         self.reliefs.look(&look, &mut self.posts)
     }
@@ -76,7 +76,9 @@ fn the_new_man_comes_first_stands_with_the_old_one_and_then_the_old_one_goes() {
     assert_eq!(scene.reliefs.goes_to(FIRE), None);
     assert_eq!(scene.look(100, false, &[], &[]), [FIRE]);
     assert_eq!(scene.reliefs.goes_to(FIRE), Some((&name("camp"), &name("gate"))));
-    assert!(scene.look(110, true, &[], &[]).is_empty());
+    assert_eq!(scene.reliefs.changing_with(FIRE, &scene.posts), None);
+    assert_eq!(scene.look(110, true, &[], &[]), [GATE, FIRE]);
+    assert_eq!([GATE, FIRE, YARD].map(|man| scene.reliefs.changing_with(man, &scene.posts)), [Some(FIRE), Some(GATE), None]);
     assert!(scene.look(115, true, &[], &[]).is_empty());
     assert_eq!(scene.told(), [Some(GATE), Some(FIRE), Some(FIRE)], "the post is its holder's while they stand together");
     assert_eq!(scene.look(116, true, &[], &[]), [GATE, FIRE]);
@@ -106,16 +108,32 @@ fn nothing_is_drawn_while_the_holder_knows_of_trouble() {
     assert_eq!(scene.reliefs.takes_part(FIRE, &scene.posts), None);
 }
 
-/// Neither is told of the other: the new one finds the post empty, or the old one waits and stays.
+/// The one who comes stands at the post as with a man who lives, and they are mates while they should stand together:
+/// that he gives no answer is for him to find. Nothing is handed over.
 #[test]
-fn a_man_who_was_killed_unseen_changes_no_post() {
+fn a_new_man_stands_by_a_holder_who_was_killed_unseen_and_takes_nothing_from_him() {
     let mut scene = Scene::walking();
-    assert_eq!(scene.look(110, true, &[], &[GATE]), [FIRE], "the one who comes finds him");
+    assert_eq!(scene.look(110, true, &[], &[GATE]), [GATE, FIRE]);
+    assert_eq!(scene.reliefs.changing_with(FIRE, &scene.posts), Some(GATE));
+    assert!(scene.look(115, true, &[], &[GATE]).is_empty());
+    assert_eq!(scene.look(116, true, &[], &[GATE]), [FIRE]);
     assert_eq!(scene.told(), [Some(GATE), Some(FIRE), None]);
+}
 
+/// He has missed the one who gave no answer, and is not at ease any more.
+#[test]
+fn a_relief_is_off_when_the_one_who_comes_misses_the_holder() {
+    let mut scene = Scene::walking();
+    let _ = scene.look(110, true, &[], &[GATE]);
+    assert_eq!(scene.look(115, true, &[FIRE], &[GATE]), [FIRE]);
+    assert_eq!((scene.reliefs.changing_with(FIRE, &scene.posts), scene.told()), (None, [Some(GATE), Some(FIRE), None]));
+}
+
+#[test]
+fn whom_nobody_comes_to_relieve_stays() {
     let mut scene = Scene::walking();
     assert!(scene.look(219, false, &[], &[FIRE]).is_empty());
-    assert_eq!(scene.look(220, false, &[], &[FIRE]), [FIRE], "nobody comes");
+    assert_eq!(scene.look(220, false, &[], &[FIRE]), [FIRE]);
     assert_eq!(scene.told(), [Some(GATE), Some(FIRE), None]);
 }
 
