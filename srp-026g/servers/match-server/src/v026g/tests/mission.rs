@@ -869,12 +869,13 @@ fn a_man_who_sleeps_inside_comes_out_behind_the_wall_when_his_group_fights() {
     assert!(!bench.clients[0].entered().contains(&sleeper), "nothing has happened");
 
     is_seen_from_the_bridge(&mut bench, guard.into());
-    assert!(bench.until(10_000, |bench| bench.clients[0].entered().contains(&sleeper)), "he sleeps through the fight");
+    // Gone, the player sees nobody come.
+    show(&mut bench, 0, None);
+    assert!(bench.until(10_000, |bench| bench.clients[0].entered().contains(&sleeper)), "nobody calls him out");
     assert!(bench.until(1_000, |bench| life(bench, 0, sleeper).is_some()));
     assert_eq!(life(&bench, 0, sleeper).map(|life| usize::from(life.point.get())), row_of_the_room);
 
     show_at(&mut bench, sleeper, BEHIND_THE_WALL);
-    show(&mut bench, 0, None);
     let stands_by_the_door = |bench: &Bench| is_posted_at(bench, first + 1, (door.x, door.z));
     assert!(bench.until(90_000, stands_by_the_door), "he has no post on guard");
     bench.assert_no_faults();
