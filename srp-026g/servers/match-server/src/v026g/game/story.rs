@@ -9,7 +9,7 @@ use std::time::Instant;
 
 use ::mission::map::Position;
 use ::mission::story::Deed;
-use ::mission::{Company, Drawn, Mission, Name, Speaker, Who};
+use ::mission::{Company, Drawn, Mission, Name, Seconds, Speaker, Who};
 use mission_rule::Verdict;
 use srp_validate::panel::Line;
 
@@ -160,6 +160,14 @@ impl Story {
 
     pub(super) fn clock(&self) -> StoryClock {
         self.clock
+    }
+
+    /// After how long a dead body may go here even in sight ([`InPlay::corpses_fade`]).
+    pub(super) fn corpses_fade(&self) -> Option<Seconds> {
+        match &self.course {
+            Course::Runs { play, .. } => play.corpses_fade(),
+            Course::Waits | Course::Ended { .. } => None,
+        }
     }
 
     /// Takes the story on to this time, or begins it, by what the server reckons of the match.
