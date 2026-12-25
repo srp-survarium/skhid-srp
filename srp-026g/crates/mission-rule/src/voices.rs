@@ -72,14 +72,14 @@ impl VoiceKind {
     /// How long this take of it lasts at most, whoever speaks and in whichever language, in ms.
     pub const fn length_ms(self, take: Take) -> u32 {
         let takes: [u32; TAKES as usize] = match self {
-            VoiceKind::Suspicion => [1600, 2000, 1500, 1500, 1900],
-            VoiceKind::Search => [2400, 3300, 4300, 3500, 3300],
-            VoiceKind::Calm => [2200, 2300, 1900, 1500, 1800],
-            VoiceKind::FightStart => [1700, 2400, 1900, 2000, 2200],
-            VoiceKind::Fight => [2200, 2800, 2500, 2000, 2300],
-            VoiceKind::Reload => [1700, 2800, 2000, 1900, 1800],
-            VoiceKind::Grenade => [1300, 2200, 1600, 1600, 1700],
-            VoiceKind::ManDown => [2200, 1600, 3100, 1600, 2700],
+            VoiceKind::Suspicion => [1700, 2000, 1500, 1500, 1900],
+            VoiceKind::Search => [2400, 3300, 4300, 3600, 3300],
+            VoiceKind::Calm => [2200, 2300, 2000, 1500, 1800],
+            VoiceKind::FightStart => [1800, 2500, 1900, 2100, 2200],
+            VoiceKind::Fight => [2300, 2900, 2600, 2000, 2400],
+            VoiceKind::Reload => [1800, 2800, 2000, 1900, 1800],
+            VoiceKind::Grenade => [1400, 2300, 1700, 1600, 1700],
+            VoiceKind::ManDown => [2200, 1700, 3100, 1700, 2800],
         };
         takes[take.0 as usize]
     }
