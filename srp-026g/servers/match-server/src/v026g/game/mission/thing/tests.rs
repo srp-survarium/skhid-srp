@@ -22,8 +22,6 @@ fn case() -> CarriedThing {
         moved: None,
         is: ThingAt::Nowhere,
         takes_s: 3.0,
-        low: None,
-        high: None,
         delivery: None,
         strikes: false,
         has_fallen: false,
