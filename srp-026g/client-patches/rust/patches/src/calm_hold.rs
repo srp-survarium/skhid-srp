@@ -3,7 +3,7 @@
 //! The game puts a man's left hand on the place that his weapon has for it, whatever his clip does
 //! with his arms. The weapons' places are made for aiming: from the arms of a man who carries his
 //! weapon low, that hand would hang on a wrist folded to the side. So a calm man has places of his
-//! own ([`holds`]), one a kind of gun. A gun that has none, and one with a grip fitted for that hand,
+//! own ([`calm_hold`]), one a kind of gun. A gun that has none, and one with a grip fitted for that hand,
 //! is held as ever.
 //!
 //! The game leaves the left elbow in the plane where his clip has it. The clips are made with one gun; on
@@ -21,8 +21,8 @@
 #![forbid(unsafe_code)]
 
 pub(crate) mod arm;
-mod holds;
 
+use calm_hold::Hold;
 use calm_walk::Plays;
 use weapon_modules::DictId;
 
@@ -30,7 +30,6 @@ use crate::vostok::calm_hold::{Goes, Hands, LeftArm, PlacedHand, Word, unheard};
 use crate::vostok::calm_walk::Ticked;
 use crate::vostok::{Context, Flow, NoExit, Thread};
 use crate::{attachments, calm_clips, mission_rule};
-use holds::Hold;
 
 /// The calm hold of a gun, in a mission.
 fn hold(thread: &Thread, gun: Option<DictId>) -> Option<&'static Hold> {
@@ -49,10 +48,10 @@ pub fn on_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
         hands.left_goes(if rests && !attachments::has_a_grip(thread, hands.weapon()) { Goes::Calm } else { Goes::Aiming });
     }
     if hands.right_fingers_are_calm() {
-        hands.put_forefinger(&hold.forefinger);
+        hands.put_forefinger(&hold.forefinger());
     }
     if hands.left_is_calm() {
-        hands.put_left(&hold.hand, &hold.fingers);
+        hands.put_left(&hold.hand(), &hold.fingers());
     }
     Flow::Continue
 }
@@ -102,5 +101,5 @@ pub fn on_fingers_word(ctx: &mut Context<'_>) -> Flow<NoExit> {
 }
 
 fn is_to_a_calm_left(thread: &Thread, word: &Word<'_>) -> bool {
-    hold(thread, word.gun()).is_some_and(|hold| word.is_to_the_calm(&hold.hand))
+    hold(thread, word.gun()).is_some_and(|hold| word.is_to_the_calm(&hold.hand()))
 }

@@ -7097,7 +7097,8 @@ PROVEN in the code, run under Unicorn (`check_departed_026g.py`). The other half
 - **The place is the player.** A place keeps its profile and its kits' players for the match: the match server appends a
   newcomer's place and never gives a used one again (`registry.rs`, "Appended slots are never reused"), so a newcomer
   who comes for a bot has a place of their own, and the bot's stays out. A stand-in of the server's (`start.rs`) enters
-  a place with that place's own profile: the note is right for its body, and its leave is noted again.
+  a place with that place's own profile: the note is right for its body, and its leave is noted again. A body's place
+  in a mission has one man after another: section 3.160, "Who takes a body's place".
 - **Leaves of every kind.** Twice: the later note, for the first went with the entry; told again while the place is out,
   the first stands. Dead with the gun on the ground: the drop, lying alone, as the removal of the body leaves it. At a
   round's change: what the place had at the leave; what a round gives the profiles while it is away does not matter.
@@ -7180,6 +7181,25 @@ options' entry and the commands put in, 61 worlds of which hold the rule of thei
 - **The server's side of it.** The last value of a life at a tick before the entry's: a tick's events are played before
   its values. No leave before the entry can no longer change: a game in which the place has stayed out drops it
   (0x2D1B9D), and a value that came after it would bring the body in for good.
+- **Who takes a body's place** (`check_mission_return_026g.py`). A mission has fewer places than men, so a place goes
+  from one man to another. The command of a life says who comes: the one who left the place, or a new man. The one who
+  left gets the note of patch 425 (3.159) back. A new man would get it too, and with it a dead man's empty magazines. He
+  gets what the place's profile had in store when the match began, his own kit from the start and guns as new. A
+  place's profile is its record in the match's options (player +6B8h points into them) and holds what is left, so patch
+  600 keeps the numbers of each place's items as the options are read, before any life. They come to the same in every
+  game: nobody's options change between the server and there, and a newcomer reads them as the first ones did. Of the last man
+  the drop alone stays, for it is a thing of the world: his gun lies on while the new man lives. The note goes with the
+  entry, whoever comes. Told to take back a man whom nobody has seen leave, every game lets a new one in and says so in the log.
+- **As hurt as he went.** At a leave (0x2D2040, before the removal) the rule's state takes what a living body has in each of his
+  eight pools (`damage_model.md`), in 255ths of its most, rounded up, so a pool that is not empty never counts as empty.
+  Another man's entry forgets it. The spawn makes a body whole (`damage_model::reset` 0x2E5290: every pool full, no wound,
+  no hit); then, in the same tick, the one who came back gets his pools again. The health is written and the game's own
+  healing called with nothing to give (0x32A420): it does nothing for a full pool, and for any other it finds what the
+  pool's thresholds do to his pace (0x32A9C0), as after a hit. A wound itself (`leg_damage`, `hand_damage`) is not taken along: it
+  ends 8 s after the last hit. The pools heal from his first tick on, for the reset leaves no last hit.
+- **A leave ends a life.** The life that has begun goes from the rule's state as the place leaves (0x2D2040), so what
+  is commanded later can be told from it, though it names the same point and the same character. One that was commanded
+  before the leave waits on.
 - **A body's life** begins in the respawn rule's tick, before the tick's commands and before it reads any place's time. A
   place is due when its time (+138h) is the tick's: from an entry (0x316BC0) or from the game's own death handler. For
   a due body the patch does what the tick does at 0x31697F..0x3169B9: the player out of the
@@ -7211,12 +7231,27 @@ PROVEN in the code, run under Unicorn (`check_mission_squad_026g.py`). Not run i
   for a player who has it (0x2D9BA9). So one who is down keeps his mark, which spares him every other hit, and his tick
   is passed over (`freeze.player_tick`) with his input (`carry.input`), as Freeze Tag holds a frozen player. To die he
   only gets his tick again.
-- **The time of the next life** is the respawn rule's (+138h), given at the kill (`on_event` 0x316AA0) and not at the
-  death. It is taken away as he falls and given anew as he dies, by the same handler. Only the respawn rule hears it
-  again: the kill list and the statistics have had the kill at the hit, whether he is helped up or not.
+- **A death is counted when he dies.** The game books a kill at the hit, in two places: every rule of the match hears of it
+  (`rules_on_event` 0x2D1EA0, called at 0x2D9EF7: the respawn rule 0x316AA0 gives the time of the next life, +138h, and
+  `kd_stats_rule` 0x3237E0 counts the kill and the death that a match's results show), and the statistics are told
+  (`on_player_killed` 0x26DA00, from 0x2DA46C), with patch 165's tables beside them. For a death that the rule puts off both are
+  left out at the hit. What the statistics would have been told (who, in which kit, with what, how and from how far) goes into the
+  rule's state (`mission_rule::Blow`), so a rollback and a game that comes in have it. As he dies of it both are told
+  it, by the same functions; if he is helped up or leaves, or the match ends while he lies, nobody is told, and nobody has died or
+  killed.
+  - The place that killed him may be empty by then. The statistics count by the place's record, which stays. `kd_stats_rule` asks for
+    the killer's player, so of one who has gone it is told as of nobody: the death counts, the kill does not.
+  - The kill feed's line is the hit's, and so stands at the fall; there is none at the death. The feed shows one line a
+    life (patch 281); one who was helped up counts there as having a new one, so each of his falls has its line.
+- **The use key is his first.** While a player looks at a fallen mate whom he could help, the key is for that and for nothing
+  else: the prompt is the help's, and a gun, a grenade, a battery, a crate, a door or a point of the story near him has to
+  wait. Once the mate stands or is dead, or the player looks past him, they have their turn. Who goes before whom is one
+  list (`use_key.rs`): the mate, the story's prompt, the artefact of a round, a live grenade, a teammate's artefact, what the
+  game's own scan takes, a gun, the range's desk. The mate's part of it runs in every game, before the use scan (patch 23) and an
+  artefact's take; the match server asks the same of the crate (`looks_past`, `in_reach`) before it offers a point of the story.
 - **The help.** The use key is a bit of the input (+330h, bit 21) of a player who is free to act. He looks at the one
   who lies if his view (+47Ch along +46Ch, as the use scan goes) passes within 0.5 m of the line from the other's feet to 1 m above
-  them, and nothing of the map is between the two. How near he has to be, and for how long, is the crate's. A hit that took
+  them, and nothing of the map is between the two. How near he has to look and to be, and for how long, is the crate's. A hit that took
   health breaks it (`player.hit_applied`) if it was a blow: a bullet, a melee hit, a trap or a blast.
 - **The medkit** is one of the four that heal, out of the first pocket that has one. It goes as its own key takes it
   (`medkit::action` 0x33D74A..0x33D776: the stack's count, and the inventory told), without the healing.
@@ -7353,7 +7388,7 @@ PROVEN in the code at the addresses given and under Unicorn (`check_calm_hold_02
 - **What the patch does.** A calm man (`mission_rule::calm`) who plays a calm clip, his weapon at rest and his sights down,
   has his left hand and its fingers sent to the **lobby's** place, by the game's own change of a target (0x392CE0,
   0x390B50); when any of that is over they are sent back to the idle one. No clip of a match asks for the lobby's place, so
-  it is free: it holds the calm hold of his gun (`calm_hold/holds.rs`), on the bone that the idle place hangs on.
+  it is free: it holds the calm hold of his gun (the crate `calm-hold`), on the bone that the idle place hangs on.
 - **Nothing is kept.** After a rollback the hand is where it was; a game that has loaded a sent world tells it in the man's
   next whole tick. The place is written again in every step of a man whose hand has to do with it.
 - **A clip that says "idle" again.** The clip by which a man holds an AK-74N, AK-74U, AKMN, RPK or Vityaz, and those of the

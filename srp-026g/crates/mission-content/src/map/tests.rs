@@ -270,6 +270,8 @@ fn a_site_has_posts_and_what_changes_after_an_alarm() {
         name: name(word),
         kind,
         priority,
+        always: false,
+        weight: 1,
         place,
         look: vec![],
         face: None,
@@ -286,7 +288,12 @@ fn a_site_has_posts_and_what_changes_after_an_alarm() {
             behind: Some(Metres(0.75)),
             ..post("fire", PostKind::Sit, 10, at("log"))
         },
-        post("round", PostKind::Walk, 20, PostPlace::Route(name("loop"))),
+        post(
+            "round",
+            PostKind::Walk,
+            20,
+            PostPlace::Route(vec![name("loop")]),
+        ),
         post("bed", PostKind::Inside, 5, PostPlace::Inside),
     ];
     let gathering = Gathering {
@@ -483,4 +490,23 @@ fn what_the_lists_cannot_see_in_a_maps_files_is_told_with_its_line() {
             "{new}"
         );
     }
+}
+
+#[test]
+fn a_post_can_be_always_manned_or_drawn_by_its_weight_and_walk_one_of_several_routes() {
+    let drawn = SITES.replace(
+        "post round walk prio=20 route=loop",
+        "post round walk prio=20 route=\"loop brook\" always=#true weight=3",
+    );
+    assert_ne!(drawn, SITES);
+    let mut texts = texts();
+    texts.insert("maps/meadow/sites.kdl".to_owned(), drawn);
+    let map = compiled(&texts, super::read).unwrap();
+    let posts = &map.sites[&name("herd")].posts;
+    let round = posts
+        .iter()
+        .find(|post| post.name == name("round"))
+        .expect("the round");
+    assert_eq!((round.always, round.weight), (true, 3));
+    assert_eq!(round.place, PostPlace::Route(names(&["loop", "brook"])));
 }

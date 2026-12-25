@@ -11,6 +11,7 @@
 
 use match_place::{PLACES, Place};
 
+use crate::blow::Blow;
 use crate::state::State;
 use crate::tables::Tables;
 use crate::Places;
@@ -26,6 +27,10 @@ pub const RISE_MS: u32 = 1_900;
 pub const MEDKITS: [u16; 4] = [67, 390, 391, 1196];
 /// How near a mate has to stand to help, from feet to feet.
 pub const REACH_M: f32 = 1.8;
+/// A mate looks at a fallen player if he looks past his middle, this high above his feet at most, at no more
+/// than this distance.
+const MIDDLE_M: f32 = 1.0;
+const PAST_M: f32 = 0.5;
 
 /// One place at a step, as every game has it.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -84,12 +89,19 @@ pub enum Act {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Actions {
     acts: [Option<Act>; PLACES as usize],
+    /// What each who dies at this step dies of.
+    blows: [Option<Blow>; PLACES as usize],
     spent: Places,
 }
 
 impl Actions {
     pub fn act(&self, place: Place) -> Option<Act> {
         self.acts[usize::from(place.get())]
+    }
+
+    /// The hit that the one at `place` dies of now: his death is to be counted.
+    pub fn blow(&self, place: Place) -> Option<Blow> {
+        self.blows[usize::from(place.get())]
     }
 
     /// Whether a medkit is taken from this place's pocket at this step.
@@ -102,6 +114,10 @@ impl Actions {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Squad {
     pub(crate) stances: [Stance; PLACES as usize],
+    /// What each would die of: from the hit until he dies of it or begins to get up.
+    pub(crate) blows: [Option<Blow>; PLACES as usize],
+    /// How often each was helped up in the life he has.
+    pub(crate) got_up: [u8; PLACES as usize],
     /// Whom a hit has taken health from since the last step.
     pub(crate) hit: Places,
     /// Who has pressed the key to give up since the last step.
@@ -111,14 +127,35 @@ pub(crate) struct Squad {
 impl Squad {
     pub(crate) const EMPTY: Squad = Squad {
         stances: [Stance::Stands; PLACES as usize],
+        blows: [None; PLACES as usize],
+        got_up: [0; PLACES as usize],
         hit: Places::NONE,
         gave_up: Places::NONE,
     };
+
+    /// Whatever the player at `place` was is over with the body he had.
+    pub(crate) fn forget(&mut self, place: Place) {
+        let at = usize::from(place.get());
+        self.stances[at] = Stance::Stands;
+        self.blows[at] = None;
+        self.got_up[at] = 0;
+    }
 }
 
 impl State {
     pub fn stance(&self, place: Place) -> Stance {
         self.squad.stances[usize::from(place.get())]
+    }
+
+    /// Whoever lives at `place` was hit dead by `blow`. If the rule puts his death off ([`holds`](Self::holds)), nobody has died
+    /// yet and nobody has killed: that is so once he dies of it ([`Actions::blow`]).
+    pub fn hit_dead(&mut self, place: Place, blow: Blow) {
+        self.squad.blows[usize::from(place.get())] = Some(blow);
+    }
+
+    /// How often the one who lives at `place` was helped up in this life: which of his falls the next one is.
+    pub fn got_up(&self, place: Place) -> u8 {
+        self.squad.got_up[usize::from(place.get())]
     }
 
     /// A hit took health of whoever lives at `place`: it breaks the help that he gives.
@@ -165,19 +202,26 @@ impl State {
         };
         let mut actions = Actions {
             acts: [None; PLACES as usize],
+            blows: [None; PLACES as usize],
             spent: Places::NONE,
         };
         for place in (0..PLACES).filter_map(Place::new) {
             let at = usize::from(place.get());
-            self.squad.stances[at] = match squad.players[at] {
-                // Whatever he was is over with his body.
-                None => Stance::Stands,
-                Some(alive) => {
-                    let (stance, act) = squad.next(place, alive, &mut actions.spent);
-                    actions.acts[at] = act;
-                    stance
-                }
+            let Some(alive) = squad.players[at] else {
+                self.squad.forget(place);
+                continue;
             };
+            let (stance, act) = squad.next(place, alive, &mut actions.spent);
+            self.squad.stances[at] = stance;
+            actions.acts[at] = act;
+            match act {
+                // Nobody is to die of a blow that he stands after.
+                None if stance == Stance::Stands => self.squad.blows[at] = None,
+                None | Some(Act::Fall) => {}
+                Some(Act::Rise) => self.squad.blows[at] = None,
+                Some(Act::Stand) => self.squad.got_up[at] = self.squad.got_up[at].wrapping_add(1),
+                Some(Act::Die) => actions.blows[at] = self.squad.blows[at].take(),
+            }
         }
         self.squad.hit = Places::NONE;
         self.squad.gave_up = Places::NONE;
@@ -281,6 +325,24 @@ impl Picture {
 pub fn in_reach(one: [f32; 3], other: [f32; 3]) -> bool {
     let squared: f32 = one.iter().zip(other).map(|(a, b)| (a - b) * (a - b)).sum();
     squared <= REACH_M * REACH_M
+}
+
+/// How far, squared, the view from `eye` along `look`, a unit vector, goes past the middle of a fallen player whose
+/// feet are at `feet`: the line from there to [`MIDDLE_M`] above. None: he does not look at him.
+pub fn looks_past(eye: [f32; 3], look: [f32; 3], feet: [f32; 3]) -> Option<f32> {
+    let dot = |a: [f32; 3], b: [f32; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    let from_feet = [eye[0] - feet[0], eye[1] - feet[1], eye[2] - feet[2]];
+    let (rise, ahead) = (look[1], dot(from_feet, look));
+    // The two lines' nearest points: `height` up the body, `far` along the view.
+    let slant = 1.0 - rise * rise;
+    let height = if slant > 1e-4 { (from_feet[1] - rise * ahead) / slant } else { 0.0 };
+    let height = height.clamp(0.0, MIDDLE_M);
+    let far = height * rise - ahead;
+    if far <= 0.0 {
+        return None;
+    }
+    let apart: [f32; 3] = core::array::from_fn(|at| from_feet[at] + far * look[at] - if at == 1 { height } else { 0.0 });
+    Some(dot(apart, apart)).filter(|&past| past <= PAST_M * PAST_M)
 }
 
 #[cfg(test)]

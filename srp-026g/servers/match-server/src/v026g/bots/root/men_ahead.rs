@@ -1,7 +1,9 @@
 //! The men of a group run ahead by the code that will move them (`foresight::men`), with all that they go by.
 
 use super::super::commander::bot_facts;
+use super::super::body::PressMatch;
 use super::super::drive::calm::turn_time_s;
+use super::super::drive::on_foot::links_off_foot;
 use super::super::foresight::men::{Body, Legs, Man, Stand, Turns, Walk, Ways, run_ahead};
 use super::super::path::{self, Route};
 use super::super::plays::Ctx;
@@ -57,7 +59,7 @@ impl Bots {
         let on_duty: Vec<Man> = on_duty.collect();
         let access = Access { time: view.clock, side: on_duty.first().and_then(|man| man.cx.bot.map_side), objective: false };
         let places: Vec<Place> = on_duty.iter().map(|man| man.cx.me.place).collect();
-        let stands = run_ahead(on_duty, steps, &mut |from, to| finds_way(tactics, access, (from, to), ways));
+        let stands = run_ahead(on_duty, steps, &mut |from, to| finds_way(tactics, access, &self.features.press, (from, to), ways));
         places.into_iter().zip(stands).collect()
     }
 
@@ -77,12 +79,14 @@ impl Bots {
     }
 }
 
-/// The way that a calm man's own search finds, from where he stands (`drive/route_search/plain.rs`): nothing that he keeps off is asked.
-pub(super) fn finds_way(tactics: &Tactics, access: Access, (from, to): (Vec3, Vec3), ways: &mut Ways) -> Option<Route> {
+/// The way on foot that a calm man's own search finds, from where he stands (`drive/route_search/plain.rs`): nothing else that he keeps off is
+/// asked.
+pub(super) fn finds_way(tactics: &Tactics, access: Access, press: &PressMatch, (from, to): (Vec3, Vec3), ways: &mut Ways) -> Option<Route> {
     let grid = &tactics.world.grid;
     let (from, to) = (path::goal_floor(grid, from)?, path::goal_floor(grid, to)?);
     ways.between(access.time, (from, to), || {
-        let route = tactics.start_route(from, to, access, &RouteFilter::open(), &mut { MOST_FLOORS }).ok()??;
+        let on_foot = RouteFilter::open().shutting_strenuous_links(Some(links_off_foot(press, grid)));
+        let route = tactics.start_route(from, to, access, &on_foot, &mut { MOST_FLOORS }).ok()??;
         Some(route.wall_cleared(grid))
     })
 }

@@ -33,7 +33,7 @@ enum Command {
         #[arg(long, value_name = "FILE")]
         out: Option<PathBuf>,
     },
-    /// Tells which places of a mission people cannot come to on its map, or cannot stay at.
+    /// Tells which places of a mission people cannot come to on its map, or cannot stay at, and which legs of its routes nobody walks.
     Reach {
         #[command(flatten)]
         given: Given,
@@ -72,11 +72,10 @@ fn run(command: &Command) -> Result<String, Refusal> {
             ))
         }
         Command::Reach { given, grid, map } => {
-            let head = reach::reach(given, grid, map)?;
-            Ok(format!(
-                "{} version {}: people can come to every place where it needs them",
-                head.name, head.version
-            ))
+            let (head, remarks) = reach::reach(given, grid, map)?;
+            let good = format!("{} version {}: people can come to every place where it needs them", head.name, head.version);
+            let remarks = remarks.iter().map(|remark| format!("to know: {remark}"));
+            Ok(std::iter::once(good).chain(remarks).collect::<Vec<_>>().join("\n"))
         }
     }
 }

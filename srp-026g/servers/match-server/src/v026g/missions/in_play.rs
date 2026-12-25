@@ -14,7 +14,7 @@ use std::sync::Arc;
 use mission::story::{Deed, Happening};
 use mission::{Drawn, Name, Played};
 
-use super::run::{End, Happened, NoStage, Note, Round, Run, State, World};
+use super::run::{End, Happened, NoStage, Note, Noted, Round, Run, State, World};
 use super::scenes::{Pick, Scenes};
 use super::tell::{Around, Does, Moment, Pauses, Teller, Told, said_language};
 use super::watch::{Offer, Seen, Sight, ToldAFriend, Watch, offered};
@@ -77,7 +77,7 @@ impl InPlay {
     /// Takes the mission on to the moment of this scene. After its end nothing comes of it.
     pub fn round(&mut self, scene: &Scene) -> Due {
         let had_ended = self.run.state().end.is_some();
-        let Seen { mut happened, told: words } = self.watch.look(&scene.sight, &self.run, scene.world);
+        let Seen { mut happened, told: words, fates } = self.watch.look(&scene.sight, &self.run, scene.world);
         happened.extend(self.scenes.ended().into_iter().map(|talk| Happened {
             at: scene.sight.at,
             what: Happening::Done(Played::Talk(talk)),
@@ -85,6 +85,9 @@ impl InPlay {
         let round = self.run.round(scene.sight.at, happened, scene.world);
         let mut due = self.due(round, scene);
         due.told.extend(self.people(scene));
+        // In the timeline, what became of the players stands before what the story made of it.
+        let fates = fates.into_iter().map(|(place, fate)| Note { at: scene.sight.at, what: Noted::Player { place, fate } });
+        due.noted.splice(0..0, fates);
         Due {
             words,
             end: due.end.filter(|_| !had_ended),

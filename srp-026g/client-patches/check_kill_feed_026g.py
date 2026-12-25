@@ -57,6 +57,7 @@ PARTS = OBJECTS + 0x5000                               # the pools' list nodes, 
 SOURCE, INVENTORY, HOLDER_OF = (OBJECTS + 0x6000 + 0x400 * i for i in range(3))    # the item a kill came from
 TRAP_SET = 0xA044D4                                    # the client's trap set's vtable
 HUD, HOLDER, UI, MOVIE, DESCRIPTION = (OBJECTS + 0x8000 + 0x100 * i for i in range(5))
+THREAD_ID = 0x870118                                   # the import slot of GetCurrentThreadId: whose the patches' locks are
 REGS = (UC_X86_REG_EAX, UC_X86_REG_ECX, UC_X86_REG_EDX, UC_X86_REG_EBX, UC_X86_REG_ESI, UC_X86_REG_EDI,
         UC_X86_REG_EBP)
 NAMES = ("infection", "body", "head", "pain", "left_leg")
@@ -79,6 +80,8 @@ class Run:
         for i, name in enumerate(NAMES):
             emu.mem_write(TEXT + 0x40 * i, name.encode() + b"\0")
         emu.mem_write(STUB, b"\xC3")
+        emu.mem_write(STUB + 0x10, bytes.fromhex("b801000000c3"))            # mov eax,1 / ret
+        self.word(THREAD_ID, STUB + 0x10)
         emu.hook_add(UC_HOOK_CODE, self.set_member, begin=STUB, end=STUB)
         self.members = []
 

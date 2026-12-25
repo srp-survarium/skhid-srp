@@ -14,6 +14,7 @@
 mod enemy;
 mod friend;
 mod line;
+mod named;
 pub mod talk;
 #[cfg(test)]
 mod tests;
@@ -36,6 +37,7 @@ use super::word::Friend;
 use enemy::News;
 pub use enemy::{Does, Pauses};
 use line::{Heard, Line, Pin, Prompt, Voice};
+use named::named_line;
 pub use verdict::VERDICT_SECONDS;
 use waits::friend_line;
 pub(super) use words::{filled_in, reading_time};
@@ -94,6 +96,8 @@ struct Panel {
     language: Option<Language>,
     goal: String,
     prompt: String,
+    /// The places of the mission's named friends.
+    named: String,
     /// The friend who waits, or comes, by a player's word.
     friend: String,
 }
@@ -129,15 +133,19 @@ impl Teller {
         let goal = goal_line(language, moment);
         let prompt = prompt_line(from, language, moment);
         let friend = friend_line(from, language, moment);
-        // A panel that shows nothing yet has no such row.
+        let named = named_line(moment);
+        // A panel that shows nothing yet has no such row, and knows of no named friend. Who the named friends are
+        // goes first: what follows may be of them.
+        let friends = (named != Line::Named(Vec::new()).to_string()).then(|| named.clone());
         let row = (friend != Line::NoFriend.to_string()).then(|| friend.clone());
-        let lines = [goal.clone(), time_line(moment), prompt.clone()].into_iter().chain(row);
+        let lines = friends.into_iter().chain([goal.clone(), time_line(moment), prompt.clone()]).chain(row);
         let lines = lines.chain(self.hint_line(language, moment));
         let lines = lines.chain(self.caption_line(from, language, moment));
         let panel = Panel {
             language,
             goal,
             prompt,
+            named,
             friend,
         };
         self.panels.insert(from, panel);
@@ -223,8 +231,9 @@ impl Teller {
         for (&to, panel) in &mut self.panels {
             let goal = goal_line(panel.language, moment);
             let prompt = prompt_line(to, panel.language, moment);
+            let named = named_line(moment);
             let friend = friend_line(to, panel.language, moment);
-            let state = [(&mut panel.goal, goal), (&mut panel.prompt, prompt), (&mut panel.friend, friend)];
+            let state = [(&mut panel.named, named), (&mut panel.goal, goal), (&mut panel.prompt, prompt), (&mut panel.friend, friend)];
             for (shown, line) in state {
                 if *shown != line {
                     shown.clone_from(&line);

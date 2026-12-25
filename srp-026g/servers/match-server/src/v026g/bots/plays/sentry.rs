@@ -70,6 +70,12 @@ enum Sight {
 }
 
 impl Gaze {
+    /// Of a man who has only just begun to look at the first thing.
+    #[cfg(test)]
+    pub(in super::super) fn just_begun() -> Self {
+        Self { numbers: Rng::new(1), at: Sight::Thing(0), until: u32::MAX }
+    }
+
     pub(super) fn begins(things: &[Vec3], cx: &Ctx, rng: &mut Rng) -> Self {
         let mut numbers = rng.fork();
         let at = if things.is_empty() { Sight::Side(Bearing(cx.me.yaw)) } else { Sight::Thing(numbers.below(things.len())) };

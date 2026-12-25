@@ -1,6 +1,7 @@
 use std::ops::ControlFlow;
 
 use super::ctx::DriveCtx;
+use super::on_foot::runs_up;
 use super::{
     Decision, Pace, goal_is_on_landing, key, motor, slow_pace, sprint_link_pace, tick_sprint_block, traps, urgent,
 };
@@ -14,6 +15,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
         return ControlFlow::Continue(());
     }
     bench!(bot.bench.on_route(ctx.crew, bot.routing.route.is_some(), time));
+    *intent = runs_up(bot, me, *intent);
     // [sprint link] The route's next jump one only a sprint gets up, within the sprint's line-up, with the goal on its landing:
     // the play's slow pace or crouch gives way to it (`sprint_link_pace`).
     // The play's own pace only: not the reflex's legs nor the trap reaction's, nor while it aims, fires or uses. Read

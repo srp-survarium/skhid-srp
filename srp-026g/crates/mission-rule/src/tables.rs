@@ -53,8 +53,11 @@ pub struct Point {
 }
 
 impl Point {
+    /// As far from the middle of the map as a point can lie, along each axis, in metres.
+    pub const FARTHEST_M: f32 = i16::MAX as f32 * POSITION_STEP;
+
     /// The point nearest to `position`, in metres of the map, that looks along `yaw`, in radians as
-    /// the game has it: 0 looks along z, a quarter turn on against x. None beyond 655 m.
+    /// the game has it: 0 looks along z, a quarter turn on against x. None beyond [`Point::FARTHEST_M`].
     pub fn at(position: [f32; 3], yaw: f32) -> Option<Point> {
         let steps = position.map(|metres| i16::try_from(nearest(metres / POSITION_STEP)?).ok());
         let [Some(x), Some(y), Some(z)] = steps else {
@@ -561,7 +564,7 @@ mod tests {
         let bell = Sound { point: PointRow::new(36).unwrap(), kind: SoundKind::Bell };
         let tables = tables.with_sounds(&[bell]).unwrap();
         let run = run(&tables);
-        assert_eq!(run[..8], [14, 4, 3, 0b10, 0b10, 0b1000, 15, 252]);
+        assert_eq!(run[..8], [14, 4, 6, 0b10, 0b10, 0b1000, 15, 252]);
         let after_the_full_entry = [
             [15, 7].as_slice(),
             &[50, 0, 0xFF, 0xFF, 0x98, 0x3A, 0xC0],

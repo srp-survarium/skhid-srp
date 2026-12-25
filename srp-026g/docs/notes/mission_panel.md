@@ -21,8 +21,10 @@ The text is in the player's language, its numbers filled in, and runs to the lin
 | `M\|` | The server's first line in a mission; the panel answers `L <language>` (`st_srp_hud_language`: two letters), and the server then tells it all the player should see, in that language |
 | `G <task> <seconds or -> <pin>\|<text>` | The present goal: the task's number, what is left on its clock, where its pin stands. An empty text: there is no goal now |
 | `H <seconds>\|<text>` | A hint, for so long |
+| `K <task> <state> <flags> <done> <of>\|<name>\|<asks>` | One task of the mission, for Tab's page: its number (as in `G`), state (0 open, 1 done, 2 failed), flags (1 optional, 2 lost the mission), how much of how much is done (`0 0`: not counted), its name, and what it asks (may be empty). Told when a row first shows or changes, and all rows again after `L`; a task is never taken away |
 | `U <kind> <seconds or ->\|<text>` | What stands beside the crosshair for this player now, until the next such line: `talk`, `wait`, `follow`, `lead`, `take`, `give`, `open`, `close`, `untie`, `repair`, `locked` in the panel's own words; `own` with the mission's words and `needs` with the name of what is missing as the text. The seconds are how long the use key is held for it. `U - -\|`: nothing |
-| `W <waits or comes> <friend> <by> <call or ->\|<name>` | The friend at that place waits, or comes, by the word of the player at place `by` (`you`: this one); `call`: this player can call them. `W - - - -\|`: no such friend. Shown in a row under a top minimap, else in the top left corner, with the call key's line while this player can call: held for their hold time (`mission_call(ms)`, `0` at the release) it says `C <friend>`. While they wait, two bars stand over their name in the world: the hud says over whom (`ExternalInterface.call("srp_mission_waits", ...)`, the friend's place or no value), patch 612 (`mission_waits.rs`) tells the player icons movie, which draws them (`root.mission_waits`) |
+| `W <waits or comes> <friend> <by> <call or ->\|<name>` | The friend at that place waits, or comes, by the word of the player at place `by` (`you`: this one); `call`: this player can call them. `W - - - -\|`: no such friend. Shown in a row under a top minimap, else in the top left corner, with the call key's line while this player can call: held for their hold time (`mission_call(ms)`, `0` at the release) it says `C <friend>` |
+| `F <place>,<place>...\|` | The places in the match of the mission's named friends (`F -\|`: none). The panel tells the game (`ExternalInterface.call("srp_mission_friends", <a bit for each place>, <the place of the one who waits>)`), patch 612 (`mission_friends.rs`) tells the player icons movie (`root.mission_friends`), and that movie draws their name in the panel's letters, always, with two bars over the one who waits |
 | `N <seconds> <state>\|` | What is left of the mission's time. It runs down by itself (`r`) or stands (`s`) until the next such line |
 | `S <seconds> <emblem> <how>\|<name>\|<words>` | Somebody speaks: his faction's emblem (not shown), how his words reach this player, his name, his words, for so long. `n`: the player hears the man himself; `r`: by radio; `v`: a voice with no body, and the name is empty |
 | `T <talk> <emblem>\|<name>` | A talk is open: its number, the emblem of the speaker's faction (`scavengers`, `black_market`, `renaissance`, `border`, `-`: none), his name. `T -\|` ends it |
@@ -49,10 +51,14 @@ shows nothing, so a newer server can send more than this movie knows.
 
 - **The goal** stands at the top in the middle for 8 s. The same goal told again (for a new pin or a new
   time) does not show anew.
-- **While Tab is held** the present goal stands on a page of its own (`MissionTab`): the goal on the left, the
-  Tab list's map in the middle, the players' own side on the right. The other side's rows do not show: they
+- **While Tab is held** the mission has a page of its own (`MissionTab`): the tasks on the left, the Tab
+  list's map in the middle, the players' own side on the right. The other side's rows do not show: they
   would name the people of the mission's story. In a mission the page places the Tab list, in a match the
   hud's layout does. Under the players stands what is left of the mission's time.
+- **The page's left column** (`MissionTaskColumn`): the present task's name (its row's, else the goal's line)
+  and what it asks; then the other tasks with the game's check boxes: the open ones in the mission's order,
+  the failed ones (crossed), and the done ones, the last done first. "optional" and a count ("1 / 3") stand
+  at a row's end. Done rows that would leave the page's ground fold into one ("8 more done").
 - **The mission's time** shows nowhere else, but the panel warns in a hint's place when five minutes are left
   and when one is.
 - **Its pin** stays on the minimap and on Tab's map; out of the minimap it stands at its edge.

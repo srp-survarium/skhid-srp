@@ -14,7 +14,7 @@ use ::mission::things::{Trap, is_in_reach};
 use ::mission::words::How;
 use ::mission::{Arrival, DeadEnd, Humans, Mission, Name, Seconds, Span, Spot, Text, Who};
 use mapdata::motion::keys;
-use mission_rule::{Command, Life, Place, Side, SoundRow, TrapRow, Value, Verdict};
+use mission_rule::{Comes, Command, Life, Place, Side, SoundRow, TrapRow, Value, Verdict};
 use session::v026g::match_kind::MatchKind;
 use srp_validate::panel::Line;
 use survarium::v026g::maps::{self, MapId};
@@ -687,8 +687,8 @@ fn a_camp_whose_radio_gets_no_answer_is_calm_no_more() {
     bench.assert_no_faults();
 }
 
-/// Two men live at the lodge: one guards its door at the bridge, the other sits at the fire. The number of the first among the mission's
-/// people.
+/// Two men live at the lodge: one guards its door at the bridge, the other sits at the fire, in every match. The number of the first among
+/// the mission's people.
 fn with_two_at_the_lodge() -> (Mission, usize) {
     let mut mission = with_calm_men(with_a_patrol(1));
     let villagers = &mission.cast.groups[&name("villagers")].people;
@@ -699,6 +699,9 @@ fn with_two_at_the_lodge() -> (Mission, usize) {
     let herd = mission.cast.groups.get_mut(&name("herd")).expect("a herd");
     herd.people = vec![two.expect("a man without a name")];
     herd.life = Some(Routine::Site(name("lodge")));
+    for post in &mut mission.map.sites.get_mut(&name("lodge")).expect("a lodge").posts {
+        post.always = ["door", "fire"].contains(&post.name.as_str());
+    }
     let first = mission.cast.men().iter().position(|man| man.group.as_str() == "herd").expect("a herdsman");
     (mission, first)
 }
@@ -839,7 +842,7 @@ fn a_man_whose_life_is_lost_is_told_of_a_new_one_alone_and_comes_in_once() {
     run_with_lives(&mut bench, 1, 5_000);
     let game = &bench.clients[0];
     let life = life(&bench, 0, second).expect("his life");
-    let spawn = Command::Spawn { place: Place::new(second).expect("a place"), life };
+    let spawn = Command::Spawn { place: Place::new(second).expect("a place"), life, comes: Comes::New };
     let spawn: Vec<u8> = spawn.values().map(Value::byte).collect();
     // A message comes again until it is acknowledged: each is of a tick of its own.
     let values = game.got(|message| match *message {
@@ -1001,7 +1004,7 @@ fn a_players_game_cannot_command() {
     bench.run(1_000);
     let life = life(&bench, 0, 3).expect("a life");
     let place = Place::new(1).expect("a place");
-    for value in (Command::Spawn { place, life }).values() {
+    for value in (Command::Spawn { place, life, comes: Comes::New }).values() {
         bench.clients[1].profile_input(value.byte());
         bench.run(100);
     }

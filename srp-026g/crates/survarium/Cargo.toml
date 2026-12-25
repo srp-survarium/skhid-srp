@@ -25,12 +25,17 @@ weapon-pickup = { path = "../weapon-pickup" }
 range-desk = { path = "../range-desk" }
 # A mission's own state in its worlds' rules (`v026g::match_msgs::snapshot::Rules`).
 mission-rule = { path = "../mission-rule" }
+# A mission's report for one player, read back by the lobby's strict reader
+# (`v026g::lobby::client_model`; the client's patch 615 reads it with the same crate).
+mission-report = { path = "../mission-report" }
 # A weapon's upgrades packed as the client reads them (`v026g::weapon_kit`;
 # the client's arena builds the same crate, patch 68).
 weapon-kit = { workspace = true }
 # A weapon's fitted modules: the table and `resolve` the client's arena builds too
 # (`v026g::weapon_modules`, patch 161).
 weapon-modules = { workspace = true }
+# How a calm man of a mission holds each gun (exe patch 608): which guns he can have.
+calm-hold = { workspace = true }
 binary-config-parser = { workspace = true }
 # Artifact Hunt (mode 13): its maps' parameters and its rule in a world.
 artefact-hunt-rule = { workspace = true }

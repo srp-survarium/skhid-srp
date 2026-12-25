@@ -18,7 +18,7 @@ use survarium::v026g::dictionary::Dictionary;
 use survarium::v026g::loadouts::{BotRole, BotTier, RusherKits};
 use survarium::v026g::lobby::rooms::RoomCode;
 use survarium::v026g::match_msgs::static_info::MatchProfile;
-use survarium::v026g::outfit::{GearTier, NoGun, Outfit, OwnGun};
+use survarium::v026g::outfit::{GearTier, Outfit, OwnGun};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Person {
@@ -134,12 +134,7 @@ fn outfit<'a>(mission: &'a Mission, look: &'a Look, rushers: RusherKits) -> Resu
         let piece = OwnPiece::named(name);
         piece.ok_or((Clothing::Piece, name.as_str()))
     });
-    let gun = look.gun.as_deref().map(|name| {
-        OwnGun::named(name).map_err(|why| match why {
-            NoGun::Unknown => (Clothing::Gun, name),
-            NoGun::Pistol => (Clothing::Pistol, name),
-        })
-    });
+    let gun = look.gun.as_deref().map(|name| OwnGun::named(name).ok_or((Clothing::Gun, name)));
     let outfit = Outfit {
         role: match look.role {
             Role::Rusher => BotRole::Rusher,
@@ -168,6 +163,9 @@ fn outfit<'a>(mission: &'a Mission, look: &'a Look, rushers: RusherKits) -> Resu
         },
         grenades: look.grenades,
     };
+    if let Some(gun) = outfit.guns_without_a_hold(rushers).next() {
+        return Err((Clothing::Hold, gun));
+    }
     match &look.gun {
         Some(name) if !outfit.can_load_its_gun(rushers) => Err((Clothing::Rounds, name)),
         _ => Ok(outfit),
@@ -196,7 +194,8 @@ enum Clothing {
     Dress,
     Piece,
     Gun,
-    Pistol,
+    /// For a calm man's hands on this gun: his own, or that of his role in a match of some tier.
+    Hold,
     /// Of this gun: the look's kit has others.
     Rounds,
 }
@@ -216,7 +215,11 @@ impl fmt::Display for NotInGame {
             Clothing::Dress => ("the dress", unknown),
             Clothing::Piece => ("the piece of clothing", unknown),
             Clothing::Gun => ("the gun", unknown),
-            Clothing::Pistol => ("the gun", "a pistol: a calm man has no pose for one"),
+            Clothing::Hold => (
+                "the gun",
+                "on which a calm man's hands have no place (crates/calm-hold): name another one with `gun=`, or a level \
+                 without it with `gear=`",
+            ),
             Clothing::Rounds => (
                 "the gun",
                 "which the rounds of its role's kit do not fit at every level that its men can have: name a level that they \
@@ -377,7 +380,7 @@ pub(super) mod tests {
             "the mission 'first': its look 'guard' asks for the gun 'ak_74n', which the rounds of its role's kit do not fit at \
              every level that its men can have: name a level that they fit with `gear=`, or another gun"
         );
-        assert_eq!(with("pm"), "the mission 'first': its look 'guard' asks for the gun 'pm', a pistol: a calm man has no pose for one");
+        assert!(with("pm").starts_with("the mission 'first': its look 'guard' asks for the gun 'pm', on which a calm man's hands have no place"));
     }
 
     /// The bots' rushers of this level have a submachine gun by the lobby's setting, and had a shotgun before.

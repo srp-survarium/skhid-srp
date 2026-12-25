@@ -5,25 +5,28 @@
 //!
 //! The game puts a deadly hit off: it marks the player and kills him in his next tick. The mark is part of
 //! the world, and no other hit reaches a marked player. So one who is down keeps his mark and his tick is
-//! passed over; to die he only has to get his tick again. In any other match this patch does nothing.
+//! passed over; to die he only has to get his tick again. The game's rules and the statistics are told of the
+//! kill at the hit; here they are when he dies, and never if he is helped up. The kill feed names the hit, and
+//! so the fall. In any other match this patch does nothing.
 #![forbid(unsafe_code)]
 
-use mission_rule::{Act, Alive, MEDKITS, Member, PLACES, Place, Stance};
+use mission_rule::{Act, Alive, MEDKITS, Member, PLACES, Place, Stance, in_reach, looks_past};
 
 use crate::mission_rule::with_rule;
 use crate::vostok::artefact_hunt::RespawnTick;
 use crate::vostok::drug::{AppliedHit, HitType};
 use crate::vostok::freeze::{self, World};
-use crate::vostok::mission_squad::{Input, View};
+use crate::vostok::mission_squad::{Input, View, hit_dead};
+use crate::vostok::weapon_stats::{Killed, blow_at};
 use crate::vostok::world::Player;
-use crate::vostok::{Context, Flow, MissionSquadOnInputExit, MissionSquadOnPlayerTickExit, NoExit};
+use crate::vostok::{
+    Context, Flow, MissionSquadOnHitDeadExit, MissionSquadOnInputExit, MissionSquadOnKilledExit, MissionSquadOnPlayerTickExit,
+    NoExit, Thread,
+};
+use crate::weapon_stats;
 
 /// How long nobody can hurt a player who has got up.
 const SPARED_MS: u32 = 1000;
-/// A mate looks at a fallen player if he looks past his middle, this high above his feet at most, at no more
-/// than this distance.
-const MIDDLE_M: f32 = 1.0;
-const PAST_M: f32 = 0.5;
 
 /// The respawn rule's tick, after the match server's commands of the tick: the squad's step.
 pub fn on_respawn_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
@@ -44,16 +47,20 @@ pub fn on_respawn_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let Some(actions) = actions else { return Flow::Continue };
     for (place, player) in (0..PLACES).filter_map(Place::new).zip(&players) {
         match actions.act(place) {
-            // The kill has set the time of his next life already.
-            Some(Act::Fall) => tick.void(place.get()),
-            Some(Act::Rise) | None => {}
+            Some(Act::Fall | Act::Rise) | None => {}
             Some(Act::Stand) => {
-                if let Some(place) = srp_validate::Place::new(place.get()) {
+                if let Some(place) = own(place) {
                     world.thaw(place);
                     world.spare(place, SPARED_MS);
                 }
             }
-            Some(Act::Die) => tick.killed(place.get()),
+            Some(Act::Die) => {
+                let blow = actions.blow(place).unwrap_or_default();
+                tick.killed(place.get(), blow.by.map(Place::get));
+                if let Some(killed) = own(place).and_then(|place| Killed::late(&places, place, &blow)) {
+                    weapon_stats::count(ctx.thread(), killed);
+                }
+            }
         }
         if actions.spends(place)
             && let Some(pockets) = player.as_ref().and_then(Player::inventory)
@@ -82,38 +89,88 @@ fn member(player: &Player<'_>, looked_at: impl FnOnce() -> Option<Place>) -> Mem
 
 /// Which of the fallen `player` looks at most exactly, `clear` of the map between them. Each of `fallen` with where
 /// his feet are.
-pub fn looked_at(
+fn looked_at(
     player: &Player<'_>,
     fallen: impl Iterator<Item = (Place, [f32; 3])>,
     clear: impl Fn(srp_validate::Place, srp_validate::Place) -> bool,
 ) -> Option<Place> {
-    let view = player.view();
+    let View { eye, look } = player.view();
     let by = srp_validate::Place::new(player.place())?;
     let seen = fallen.filter_map(|(place, feet)| {
-        let past = past(view, feet);
-        (past <= PAST_M * PAST_M && clear(by, srp_validate::Place::new(place.get())?)).then_some((past, place))
+        let past = looks_past(eye, look, feet)?;
+        clear(by, own(place)?).then_some((past, place))
     });
     seen.min_by(|(one, _), (other, _)| one.total_cmp(other)).map(|(_, place)| place)
 }
 
-/// How far the view goes past the middle of a body whose feet are at `feet`, squared; without end for one
-/// behind it. The middle is the line from the feet to [`MIDDLE_M`] above them.
-fn past(view: View, feet: [f32; 3]) -> f32 {
-    let dot = |a: [f32; 3], b: [f32; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-    let from_feet = [view.eye[0] - feet[0], view.eye[1] - feet[1], view.eye[2] - feet[2]];
-    let (rise, ahead) = (view.look[1], dot(from_feet, view.look));
-    // The two lines' nearest points: `height` up the body, `far` along the view.
-    let slant = 1.0 - rise * rise;
-    let height = if slant > 1e-4 { (from_feet[1] - rise * ahead) / slant } else { 0.0 };
-    let height = height.clamp(0.0, MIDDLE_M);
-    let far = height * rise - ahead;
-    if far <= 0.0 {
-        return f32::INFINITY;
+/// Whose medkit a help would take.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Medkit {
+    Nobodys = 0,
+    TheFallens = 1,
+    HisOwn = 2,
+}
+
+/// Whom `player` would help if he held the use key now, by what the rule asks of a helper. With nobody's medkit no help
+/// begins.
+pub fn could_help(player: &Player<'_>) -> Option<(Place, Medkit)> {
+    let rule = with_rule(player.thread(), |rule, _| *rule)?;
+    let his = Place::new(player.place())?;
+    let free = player.alive() && !player.hit_dead() && rule.stance(his) == Stance::Stands;
+    let lies = |place: &Place| matches!(rule.stance(*place), Stance::Down { .. });
+    let mut fallen = (0..PLACES).filter_map(Place::new).filter(lies).peekable();
+    if !free || fallen.peek().is_none() {
+        return None;
     }
-    let apart: [f32; 3] = core::array::from_fn(|at| {
-        from_feet[at] + far * view.look[at] - if at == 1 { height } else { 0.0 }
-    });
-    dot(apart, apart)
+    let of = |place: Place| player.mate(own(place)?);
+    let fallen = fallen.filter_map(|place| Some((place, of(place)?.feet())));
+    let place = looked_at(player, fallen, |_, to| player.is_clear_to(to))?;
+    let lies = of(place)?;
+    if !in_reach(player.feet(), lies.feet()) {
+        return None;
+    }
+    let has = |player: &Player<'_>| player.inventory().is_some_and(|pockets| pockets.has_medicine(&MEDKITS));
+    let medkit = if has(&lies) {
+        Medkit::TheFallens
+    } else if has(player) {
+        Medkit::HisOwn
+    } else {
+        Medkit::Nobodys
+    };
+    Some((place, medkit))
+}
+
+/// Whether the rule puts off the death of the one at `place`, who is hit dead now.
+fn puts_off(thread: &Thread, place: Place) -> bool {
+    with_rule(thread, |rule, tables| rule.holds(tables, place, true)) == Some(true)
+}
+
+/// A hit was deadly, and the game's rules are about to hear that he is killed: of a death that is put off they hear as he
+/// dies.
+pub fn on_hit_dead(ctx: &mut Context<'_>) -> Flow<MissionSquadOnHitDeadExit> {
+    match hit_dead(ctx).and_then(|player| Place::new(player.place())) {
+        Some(place) if puts_off(ctx.thread(), place) => Flow::Exit(MissionSquadOnHitDeadExit::PutOff),
+        _ => Flow::Continue,
+    }
+}
+
+/// The match's statistics are told of the same hit: the rule keeps for them who dealt it, and how.
+pub fn on_killed(ctx: &mut Context<'_>) -> Flow<MissionSquadOnKilledExit> {
+    let Some((victim, blow)) = blow_at(ctx) else { return Flow::Continue };
+    let place = Place::new(victim.get()).filter(|&place| puts_off(ctx.thread(), place));
+    let Some(place) = place else { return Flow::Continue };
+    with_rule(ctx.thread(), |rule, _| rule.hit_dead(place, blow));
+    Flow::Exit(MissionSquadOnKilledExit::PutOff)
+}
+
+/// Which fall of his life the next one of the player at `place` is; the first in any other match.
+pub fn fall_of(thread: &Thread, place: u8) -> u8 {
+    Place::new(place).and_then(|place| with_rule(thread, |rule, _| rule.got_up(place))).unwrap_or(0)
+}
+
+/// The place as the packets' check has it.
+fn own(place: Place) -> Option<srp_validate::Place> {
+    srp_validate::Place::new(place.get())
 }
 
 /// A hit took health: a blow breaks the help that its victim gives. What only eats at him does not, or nobody
@@ -152,35 +209,4 @@ pub fn on_player_tick(ctx: &mut Context<'_>) -> Flow<MissionSquadOnPlayerTickExi
     }
     player.hold(time);
     Flow::Exit(MissionSquadOnPlayerTickExit::Frozen)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// From 1.6 m above the ground, 1.5 m away from the one who lies at the origin.
-    fn looking(look: [f32; 3]) -> f32 {
-        let length = look.iter().map(|n| n * n).sum::<f32>().sqrt();
-        past(View { eye: [0.0, 1.6, -1.5], look: look.map(|n| n / length) }, [0.0; 3])
-    }
-
-    #[test]
-    fn a_mate_looks_at_a_fallen_player_from_his_boots_to_his_middle() {
-        for look in [[0.0, -1.6, 1.5], [0.0, -0.6, 1.5], [0.2, -1.0, 1.5]] {
-            assert!(looking(look) < 0.05, "{look:?}");
-        }
-        assert!((looking([0.0, 0.0, 1.0]) - 0.36).abs() < 1e-3, "level, 0.6 m over his middle");
-    }
-
-    #[test]
-    fn a_mate_who_looks_past_him_or_away_does_not() {
-        for look in [[0.8, -0.6, 1.5], [0.0, 1.0, 1.0], [0.0, -0.6, -1.5], [1.0, 0.0, 0.0]] {
-            assert!(looking(look) > PAST_M * PAST_M, "{look:?}");
-        }
-    }
-
-    #[test]
-    fn a_mate_who_stands_over_him_looks_down_at_him() {
-        assert!(past(View { eye: [0.1, 1.6, 0.0], look: [0.0, -1.0, 0.0] }, [0.0; 3]) < 0.02);
-    }
 }

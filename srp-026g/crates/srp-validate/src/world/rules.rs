@@ -1896,6 +1896,7 @@ mod tests {
                 point: mission_rule::PointRow::new(300).unwrap(),
                 character: mission_rule::CharacterRow::new(9).unwrap(),
             },
+            comes: mission_rule::Comes::Again,
         };
         let tables = |points: usize, characters: usize, traps: usize| {
             let (all_points, all_characters) = ([Default::default(); 301], [Default::default(); 10]);

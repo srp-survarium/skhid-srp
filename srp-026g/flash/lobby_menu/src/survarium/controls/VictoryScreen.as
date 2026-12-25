@@ -209,6 +209,9 @@ package survarium.controls
       public var treasureItem:MovieClip;
       
       public var progressIndicator:MovieClip;
+
+      // A mission's facts over the screen (MissionResults); the game fills it through LobbyMenu.
+      public const mission:MissionResults = new MissionResults();
       
       public function VictoryScreen()
       {
@@ -300,6 +303,19 @@ package survarium.controls
          this._hintRenderer.displaylabel(false);
       }
       
+      // Whether the match on the screen was won.
+      public function get won() : Boolean
+      {
+         return _victory;
+      }
+
+      // A slot drawn over the screen (a mission's stash) shows its item's hint as the card's does.
+      public function hintItem(slot:MovieClip) : void
+      {
+         slot.addEventListener(MouseEvent.ROLL_OVER,this.showItemHint);
+         slot.addEventListener(MouseEvent.ROLL_OUT,this.hideItemHint);
+      }
+
       private function hideItemHint(e:MouseEvent) : void
       {
          trace("hideItemHint");
@@ -712,6 +728,7 @@ package survarium.controls
       
       public function closeWindow(event:Event = null) : void
       {
+         this.mission.close();
          trace("closeVS");
          ExternalInterface.call("close_victory_screen");
          FocusManager.setModalClip(null);
@@ -773,6 +790,7 @@ package survarium.controls
       
       public function prepare() : void
       {
+         this.mission.close();
          scoreData = {};
          this.treasureTextfield.visible = false;
          this.buyTreasureMaps.visible = false;
@@ -1316,6 +1334,7 @@ package survarium.controls
          {
             value.statistics_money.autobuy_money_consulables = this._autobuy_money_consulables;
          }
+         this.mission.close();
          this.totalScore.visible = true;
          this.buyTreasureMaps.visible = true;
          this.treasureItem.visible = true;
@@ -1480,6 +1499,10 @@ package survarium.controls
          else
          {
             this.setMatchItemsDrop(null);
+         }
+         if(value.game_mode == GameMode.MISSION)
+         {
+            this.mission.open(this,value.match_id);
          }
       }
       

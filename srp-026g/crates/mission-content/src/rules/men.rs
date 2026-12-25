@@ -1,5 +1,5 @@
 //! How many men the groups of a mission have in its largest match: the most players, the level with the most enemies, and
-//! every wave that comes. The match's own sum counts them.
+//! every wave that comes; and how many of them stand there at the start of its smallest one. The match's own sum counts them.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -16,6 +16,8 @@ use crate::shared;
 pub(crate) struct Men {
     /// By group: the men with a body from the start.
     pub at_start: BTreeMap<String, i64>,
+    /// The same in the smallest match: the fewest players, the level with the fewest enemies.
+    pub fewest_at_start: BTreeMap<String, i64>,
     /// By group, by side and by alias: the most that will ever be.
     most: BTreeMap<String, i64>,
     /// Everybody.
@@ -40,10 +42,12 @@ impl Men {
         let head = sources.head();
         let players = u8::try_from(head.humans.most).unwrap_or(u8::MAX);
         let offered = head.difficulties.iter();
-        let factor = offered
+        let factors = offered
             .filter_map(|level| levels.get(level))
-            .map(|level| level.count)
-            .fold(0.0, f64::max);
+            .map(|level| level.count);
+        let factor = factors.clone().fold(0.0, f64::max);
+        let least_factor = factors.reduce(f64::min).unwrap_or(1.0);
+        let fewest_players = u8::try_from(head.humans.least).unwrap_or(u8::MAX);
         let foes = cast.foes();
         let waves = waves(sources);
         let pressed = pressed(sources);
@@ -52,18 +56,25 @@ impl Men {
         for (_, group) in sources.groups() {
             let name = group.one::<Name>("id").to_string();
             let side: Name = group.one("side");
-            let factor = if foes.contains(&side) { factor } else { 1.0 };
+            let [factor, least_factor] = [factor, least_factor]
+                .map(|factor| if foes.contains(&side) { factor } else { 1.0 });
             let count = |count, per_player| men_of_line(count, per_player, players, factor);
-            let (mut at_start, mut all) = (0, 0);
+            let fewest =
+                |count, per_player| men_of_line(count, per_player, fewest_players, least_factor);
+            let (mut at_start, mut fewest_at_start, mut all) = (0, 0, 0);
             for line in group.block().in_order(&["character", "characters"]) {
                 if line.word() == "characters" {
-                    let n = count(line.one("n"), line.at_most_one("per-player"));
+                    let (written, per_player) = (line.one("n"), line.at_most_one("per-player"));
+                    let n = count(written, per_player);
                     at_start += n;
+                    fewest_at_start += fewest(written, per_player);
                     all += n;
                 } else {
                     let starts = line.block().at_most_once("starts");
                     let has_body = starts.and_then(|starts| starts.at_most_one("body"));
-                    at_start += i64::from(has_body.unwrap_or(true));
+                    let now = i64::from(has_body.unwrap_or(true));
+                    at_start += now;
+                    fewest_at_start += now;
                     all += 1;
                 }
             }
@@ -71,6 +82,7 @@ impl Men {
                 all += count(wave.count, wave.per_player) * wave.times;
             }
             men.at_start.insert(name.clone(), at_start);
+            men.fewest_at_start.insert(name.clone(), fewest_at_start);
             let most = (!pressed.contains(&name)).then_some(all);
             groups.insert(name, (side.to_string(), most));
         }

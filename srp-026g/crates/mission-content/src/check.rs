@@ -14,7 +14,9 @@ use crate::Fault;
 use crate::condition::{Asked, Written};
 use crate::forms::Format;
 use crate::kdl::{Node, Number, Value, plain_number};
-use crate::lists::{Block, Event, Kind, Line, Need, Range, Slot, State, THING, Times, Unit, lists};
+use crate::lists::{
+    Block, Event, Kind, Line, Need, Range, Slot, State, THING, Thing, Times, Unit, lists,
+};
 use crate::read::{Checked, Held};
 use crate::shown_text::letters;
 
@@ -286,6 +288,8 @@ fn is(value: &Value, kind: &'static Kind) -> Result<(), Not> {
     match (value, kind) {
         (Value::Text(text), Kind::Span) => span(text).ok_or_else(|| Not::ASpan(written())),
         (Value::Text(text), Kind::Names(kind)) => names(text, kind),
+        // One route stands without quotes where several may be named: so every patrol was written before.
+        (Value::Word(_), Kind::Names(kind)) if kind.things() == [Thing("route")] => is(value, kind),
         (Value::Text(text), Kind::Condition) => {
             Written::read(text).map(drop).map_err(Not::ACondition)
         }

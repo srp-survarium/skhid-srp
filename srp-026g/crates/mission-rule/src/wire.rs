@@ -3,12 +3,14 @@
 //! | bytes | what | values |
 //! |---|---|---|
 //! | 1 | how far the mission has come | 0 playing, 1 won, 2 lost, 3 the fighting over and no verdict yet |
-//! | 20 x 8 | each place: what it is (1), its life (2, little-endian), the last sign he made (1), since when (4) | 0 no life yet and zero for the rest, else a sum: 1 a life, 2 held dead, 4 calm, 8 entered with this life; the point in the life's lowest 10 bits, the character above; 0 no sign, 1 halt, 2 come |
+//! | 20 x 8 | each place: what it is (1), its life (2, little-endian), the last sign he made (1), since when (4) | 0 no life yet and zero for the rest, else a sum: 1 a life, 2 held dead, 4 calm, 8 entered with this life, 16 it waits for the man who left the place last; the point in the life's lowest 10 bits, the character above; 0 no sign, 1 halt, 2 come |
 //! | 3 | which of the mission's traps are laid | one bit each, the first trap's the lowest of the first byte |
 //! | 1 + 8 x 4 | which of the mission's sounds play, and since when | one bit each, as the traps; the world's ms, zero for one that is silent |
 //! | 20 x 5 | each lane: the commands done (1), the command coming (1), its data so far (3) | the values as they came on the wire, zero for those that have not; no data without a code |
 //! | 20 x 10 | each place's player: what he is (1), since when (4), who helps him (1), since when (4) | 0 stands, 1 down, 2 getting up, 3 dying; the helper's place and 1, 0 for none; the world's ms; zero for what the state has not |
 //! | 3 + 3 | who was hit, and who gave up, since the last step | one bit a place, as the traps |
+//! | 20 x 8 | each body's place: what the last man who left it alive had left | his pools in 255ths of the most each holds; zero for all: nobody |
+//! | 20 x 9 | each place's player: how often he was helped up in this life (1), the hit that he is to die of (8) | of the hit: 1 there is one, 2 it has a distance, 4 a headshot, 8 the gun's stock, 16 through cover, 32 a ricochet, 64 he had a battery; whose it was, the place and 1, 0 nobody's; his kit; the weapon's category, its dict id (2), the decimetres (2); zero for all: none |
 //!
 //! Which layout a match's worlds have is said by its options ([`Tables::layout`](crate::Tables::layout)): a
 //! recording outlives the build that made it, and its worlds cannot be split without the size of the state.
@@ -20,9 +22,11 @@
 use match_place::{PLACES, Place};
 
 use crate::Places;
-use crate::command::{Life, SOUNDS, Sign, TRAPS, Verdict};
+use crate::blow::Blow;
+use crate::command::{Comes, Life, SOUNDS, Sign, TRAPS, Verdict};
+use crate::health::{Health, POOLS};
 use crate::squad::{Help, Squad, Stance};
-use crate::state::{Body, Coming, Lane, Outcome, State};
+use crate::state::{Body, Coming, Lane, Outcome, Stage, State};
 use crate::value::{MOST_DATA, Value};
 
 /// One of the ways a state's bytes were laid out since missions were played.
@@ -31,7 +35,7 @@ pub struct Layout(u8);
 
 impl Layout {
     /// What this build writes.
-    pub const NOW: Layout = Layout(3);
+    pub const NOW: Layout = Layout(6);
 
     /// None for a number that this build does not know.
     pub(crate) fn of(number: u8) -> Option<Layout> {
@@ -58,6 +62,8 @@ const _: () = assert!(SOUNDS == 8);
 const LANE: usize = 2 + MOST_DATA;
 const PLAYER: usize = 10;
 const SQUAD: usize = PLACES as usize * PLAYER + 2 * Places::BYTES;
+const LEFT_WITH: usize = PLACES as usize * POOLS;
+const DEATH: usize = 1 + Blow::BYTES;
 
 /// The head's number of a fight that is over with no verdict yet; a verdict is its own number.
 const FIGHT_OVER: u8 = 3;
@@ -68,14 +74,16 @@ const RISING: u8 = 2;
 const DYING: u8 = 3;
 
 const NO_BODY: u8 = 0;
-const A_BODY: u8 = 1;
 const HELD: u8 = 2;
 const CALM: u8 = 4;
-const BEGUN: u8 = 8;
+/// A body, by how far its life is.
+const WAITS: u8 = 1;
+const BEGUN: u8 = 1 + 8;
+const WAITS_AGAIN: u8 = 1 + 16;
 
 impl State {
     /// The bytes of a state as this build writes it, [`Layout::NOW`].
-    pub const BYTES: usize = HEAD + PLACES as usize * (BODY + LANE) + LAID + HEARD + SQUAD;
+    pub const BYTES: usize = HEAD + PLACES as usize * (BODY + LANE) + LAID + HEARD + SQUAD + LEFT_WITH + PLACES as usize * DEATH;
 
     pub fn encode(&self) -> [u8; Self::BYTES] {
         let mut out = [0; Self::BYTES];
@@ -83,7 +91,9 @@ impl State {
         let (bodies, rest) = rest.split_at_mut(PLACES as usize * BODY);
         let (laid, rest) = rest.split_at_mut(LAID);
         let (heard, rest) = rest.split_at_mut(HEARD);
-        let (lanes, squad) = rest.split_at_mut(PLACES as usize * LANE);
+        let (lanes, rest) = rest.split_at_mut(PLACES as usize * LANE);
+        let (squad, rest) = rest.split_at_mut(SQUAD);
+        let (left_with, deaths) = rest.split_at_mut(LEFT_WITH);
         head.copy_from_slice(&[encode_outcome(self.outcome)]);
         for (out, body) in bodies.chunks_exact_mut(BODY).zip(&self.bodies) {
             out.copy_from_slice(&encode_body(body));
@@ -102,6 +112,13 @@ impl State {
             out.copy_from_slice(&encode_lane(lane));
         }
         encode_squad(&self.squad, squad);
+        for (out, health) in left_with.chunks_exact_mut(POOLS).zip(&self.left_with) {
+            out.copy_from_slice(&health.map_or([0; POOLS], Health::encode));
+        }
+        for (at, out) in deaths.chunks_exact_mut(DEATH).enumerate() {
+            out[0] = self.squad.got_up[at];
+            out[1..].copy_from_slice(&self.squad.blows[at].map_or([0; Blow::BYTES], Blow::encode));
+        }
         out
     }
 
@@ -114,7 +131,9 @@ impl State {
         let (bodies, rest) = rest.split_at(PLACES as usize * BODY);
         let (laid, rest) = rest.split_at(LAID);
         let (heard, rest) = rest.split_at(HEARD);
-        let (lanes, squad) = rest.split_at(PLACES as usize * LANE);
+        let (lanes, rest) = rest.split_at(PLACES as usize * LANE);
+        let (squad, rest) = rest.split_at(SQUAD);
+        let (left_with, deaths) = rest.split_at(LEFT_WITH);
         let mut state = State::EMPTY;
         state.outcome = decode_outcome(*head.first()?)?;
         state.squad = decode_squad(squad)?;
@@ -136,6 +155,14 @@ impl State {
         for (lane, bytes) in state.lanes.iter_mut().zip(lanes.chunks_exact(LANE)) {
             *lane = decode_lane(bytes)?;
         }
+        for (health, bytes) in state.left_with.iter_mut().zip(left_with.chunks_exact(POOLS)) {
+            *health = Health::decode(bytes.try_into().ok()?);
+        }
+        for (at, bytes) in deaths.chunks_exact(DEATH).enumerate() {
+            let (&got_up, blow) = bytes.split_first()?;
+            state.squad.got_up[at] = got_up;
+            state.squad.blows[at] = Blow::decode(blow.try_into().ok()?)?;
+        }
         Some(state)
     }
 }
@@ -145,9 +172,14 @@ fn encode_body(body: &Option<Body>) -> [u8; BODY] {
     let Some(body) = body else {
         return out;
     };
-    let marks = [(body.held, HELD), (body.calm, CALM), (body.begun, BEGUN)];
+    let stage = match body.stage {
+        Stage::Waits(Comes::New) => WAITS,
+        Stage::Waits(Comes::Again) => WAITS_AGAIN,
+        Stage::Begun => BEGUN,
+    };
+    let marks = [(body.held, HELD), (body.calm, CALM)];
     let set = marks.iter().filter(|(is_so, _)| *is_so).map(|(_, mark)| mark);
-    out[0] = A_BODY + set.sum::<u8>();
+    out[0] = stage + set.sum::<u8>();
     out[1..3].copy_from_slice(&body.life.bits().to_le_bytes());
     if let Some((sign, since)) = body.sign {
         out[3] = sign.number();
@@ -164,9 +196,12 @@ fn decode_body(bytes: &[u8]) -> Option<Option<Body>> {
     if what == NO_BODY {
         return bytes.iter().all(|&byte| byte == 0).then_some(None);
     }
-    if what & !(HELD | CALM | BEGUN) != A_BODY {
-        return None;
-    }
+    let stage = match what & !(HELD | CALM) {
+        WAITS => Stage::Waits(Comes::New),
+        WAITS_AGAIN => Stage::Waits(Comes::Again),
+        BEGUN => Stage::Begun,
+        _ => return None,
+    };
     let since = u32::from_le_bytes([a, b, c, d]);
     let sign = match sign {
         0 if since == 0 => None,
@@ -177,7 +212,7 @@ fn decode_body(bytes: &[u8]) -> Option<Option<Body>> {
         life: Life::of(u16::from_le_bytes([low, high])),
         held: what & HELD != 0,
         calm: what & CALM != 0,
-        begun: what & BEGUN != 0,
+        stage,
         sign,
     }))
 }

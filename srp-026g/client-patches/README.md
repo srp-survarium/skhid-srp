@@ -11100,6 +11100,11 @@ stays out. The event stays in the game's list, so a value that still comes takes
 the game back to before the entry, and the body comes in at its tick as in every
 other game.
 
+A mission has more men than places. The command of a life says whether the one who left
+the place comes back or a new man takes it (`mission_rule::Comes`). Patch 425 asks it at the
+entry: the one who left gets what he left and is as hurt as he went, a new man what the place's profile had at the match's
+start. The last man's dropped gun lies on.
+
 No end of a match reads the state. No other match is touched, and
 `simulation_changes.tsv` has no row. Checked: `tools/check mission-rule`
 (Unicorn: the options' read, the respawn rule's whole tick, spawn, kill, entry,
@@ -11112,11 +11117,13 @@ late and lost messages, in the original and the build). See
 A player of a mission who is hit dead falls instead of dying, if a mate stands and somebody of the squad has a
 medkit. A mate who looks at him with the use key held for 5 s helps him up, which takes one medkit; whom nobody helps
 in 30 s dies, and so does one who presses the key that kills one's own player. The rule is the crate `mission-rule`'s
-(`State::step_squad`), its state is patch 600's part of the world.
+(`State::step_squad`), its state is patch 600's part of the world. A death is counted, by the rules and in the
+statistics, when he dies and not at the hit; whoever is helped up has not died. While he can be helped, the use key of the mate
+who looks at him is for that alone (`rust/patches/src/use_key.rs`, where the order of all that asks for the key stands).
 
 `rust/patches/src/mission_squad.toml` binds the respawn rule's tick (the squad's step, after the match server's
-commands), a player's input and tick (one who lies has neither) and the place where a hit took health (a blow breaks
-the help that its victim gives). The body stands as it was: there are no clips of a lying man yet.
+commands), a player's input and tick (one who lies has neither), the place where a hit took health (a blow breaks
+the help that its victim gives) and the two places where the game books a kill. The body stands as it was: there are no clips of a lying man yet.
 
 No other match is touched, and `simulation_changes.tsv` has no row. Checked: `tools/check mission-rule`
 (`check_mission_squad_026g.py`, Unicorn). Not run in a game. See
@@ -11243,7 +11250,7 @@ in the original and the build). See
 
 The game puts a man's hands on the places that his weapon has for aiming, whatever his clip does with his arms. On a
 weapon that is carried low the left wrist would be folded to the side. So a calm man of a mission (patches 600, 606) has a
-place of his own for his left hand and its fingers, one a kind of gun: `rust/patches/src/calm_hold/holds.rs`. A gun without
+place of his own for his left hand and its fingers, one a kind of gun: the crate `crates/calm-hold`. A gun without
 one, or with a grip fitted for that hand, is held as ever.
 
 `rust/patches/src/calm_hold.toml` binds the player's tick, which sends the hand to its calm place and back by the game's own

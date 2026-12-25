@@ -20,6 +20,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
         let had_route = bot.routing.route.is_some();
         let escaping_before = bot.stuck.escape.is_some();
         let reach = body_reach(bot, me, time);
+        let may_jump = bot.may_leap() && bot.hits.hurt.may_jump(time);
         let out = escape::tick(
             &mut bot.stuck.escape,
             &mut bot.routing.route,
@@ -29,7 +30,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
                 place: bot.place,
                 side: me.side,
                 feet: me.feet,
-                may_jump: bot.hits.hurt.may_jump(time),
+                may_jump,
                 grounded: bot.reckoning.footing == super::super::motor::Footing::Ground,
                 reach,
             },

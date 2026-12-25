@@ -12,7 +12,7 @@ use ::mission::map::Position;
 use ::mission::story::Order;
 use ::mission::{Arrival, Drawn, Name, Seconds};
 use mapdata::{Vec3, World};
-use mission_rule::{Command, Life, Stance, State, TrapRow, Value, Verdict};
+use mission_rule::{Comes, Command, Life, Stance, State, TrapRow, Value, Verdict};
 use session::v026g::pvb;
 use survarium::v026g::match_msgs::snapshot::Rules;
 
@@ -47,6 +47,8 @@ pub(super) struct People {
     news: Option<Trusted>,
     /// The players who lie, by the newest trusted world in which the rule read, each with where.
     lying: BTreeMap<usize, Position>,
+    /// The places that have a medkit by the last world that the match trusts.
+    medkits: BTreeSet<usize>,
     sight: Sight,
 }
 
@@ -189,6 +191,7 @@ impl People {
             men,
             news: None,
             lying: BTreeMap::new(),
+            medkits: BTreeSet::new(),
             sight: Sight::of(settings.maps.clone(), pvb::bot_project(formed.played.map()), formed.match_id),
         }
     }
@@ -205,6 +208,8 @@ impl People {
                 })
                 .collect();
         }
+        let has_one = |shown: &Shown| matches!(shown, Shown::Alive(body) if body.medkit);
+        self.medkits = shown.iter().enumerate().filter(|(_, shown)| has_one(shown)).map(|(place, _)| place).collect();
         self.news = Some(Trusted {
             time,
             shown,
@@ -240,6 +245,10 @@ impl People {
     /// Where the player at this place of the match lies, if he has fallen.
     pub(super) fn lies(&self, place: usize) -> Option<Position> {
         self.lying.get(&place).copied()
+    }
+
+    pub(super) fn has_medkit(&self, place: usize) -> bool {
+        self.medkits.contains(&place)
     }
 
     /// The story wants these men in the match from this time on, at this place or where each of them belongs. Whoever cannot
@@ -517,7 +526,7 @@ impl Game {
                 people.standing.bodies.refuse(man);
                 continue;
             };
-            let command = Command::Spawn { place: named(place), life };
+            let command = Command::Spawn { place: named(place), life, comes: Comes::New };
             let has_life = self.command(&mut people, command, now);
             let enters = self.roster_change(None, place, true, has_life, now);
             people.standing.bodies.enters(man, enters);
