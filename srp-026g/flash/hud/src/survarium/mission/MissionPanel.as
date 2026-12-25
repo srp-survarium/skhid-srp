@@ -404,11 +404,13 @@ package survarium.mission
          }
       }
 
-      // Tab's list, over which the row has no room for the call's line.
+      // Tab's list, over which the row has no room for the call's line, and under a mission's page of which
+      // the goal's line would say the goal twice.
       public function set tabHeld(value:Boolean) : void
       {
          _tabHeld = value;
          _tab.held = value;
+         _goal.covered = _tab.visible;
          showFriend();
       }
 

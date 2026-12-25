@@ -56,7 +56,7 @@ package survarium.mission
          open.sortOn("number",Array.NUMERIC);
          failed.sortOn("number",Array.NUMERIC);
          done.sort(this.laterFirst);
-         return open.concat(failed,done);
+         return open.concat(failed).concat(done);
       }
 
       private function laterFirst(a:MissionTask, b:MissionTask) : int

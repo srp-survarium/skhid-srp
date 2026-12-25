@@ -89,13 +89,19 @@ list Ann ally, Stranger enemy, Miller ally
 < M|
 < G 0 - 5340,0,-4940|Reach the old mill by the river before the ferry leaves at noon.
 = tab-goal
+= goal Reach the old mill by the river before the ferry leaves at noon.
+< H 20|The bridge is closed.
 tab held
 = tab-goal Reach the old mill by the river before the ferry leaves at noon.
+;   the page says the goal, so its line at the top is away; a hint stays
+= goal
+= hint The bridge is closed.
 = tab-names - / Ann, Miller
 = tab-places 290 62, 1220 328, 1364 330
 shot tab
 tab let go
 = tab-goal
+= goal Reach the old mill by the river before the ferry leaves at noon.
 mode 4
 tab held
 = tab-goal

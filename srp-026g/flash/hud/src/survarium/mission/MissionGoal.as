@@ -35,6 +35,8 @@ package survarium.mission
       private var _goalStrength:Number = 0;
       private var _hintStrength:Number = 0;
       private var _screen:Number = 0;
+      // Tab's page says the goal itself: while it is up the goal's line is away, its time running on.
+      private var _covered:Boolean = false;
 
       public function MissionGoal(letters:MissionLetters)
       {
@@ -59,6 +61,12 @@ package survarium.mission
          _hint.text = text;
          _hintSpan = new MissionSpan(now + ms);
          lay();
+      }
+
+      public function set covered(value:Boolean) : void
+      {
+         _covered = value;
+         show(_goalStrength,_hintStrength);
       }
 
       public function place(screen:Number) : void
@@ -87,9 +95,13 @@ package survarium.mission
 
       private function show(goal:Number, hint:Number) : void
       {
-         var laid:Boolean = _goal.visible == goal > 0 && _hint.visible == hint > 0;
          _goalStrength = goal;
          _hintStrength = hint;
+         if(_covered)
+         {
+            goal = 0;
+         }
+         var laid:Boolean = _goal.visible == goal > 0 && _hint.visible == hint > 0;
          _goal.visible = goal > 0;
          _hint.visible = hint > 0;
          _goal.alpha = goal;
