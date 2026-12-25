@@ -9,14 +9,19 @@
 //! - a key is the talk's or the game's from its press to its release, by what was open at the press: the game
 //!   never gets a release without its press, or a press without its release.
 //!
+//! The call key (patch 611, the action call_companion) is told to the movie at its press, with the player's hold
+//! time, and at its release, with 0: the movie times the hold and says the call. A key that goes without its
+//! release (the focus lost; the menu, the chat or the console taking the keys) is told as let go at the end of the
+//! first frame that has no event of it. The key is the game's as before.
+//!
 //! Only what the player's game makes of its own keys changes; nothing a match computes does.
 #![forbid(unsafe_code)]
 
-use crate::hold_keys;
+use crate::hold_keys::{self, HoldTime};
 use crate::item_hotkeys::ItemKey;
 use crate::vostok::{
     Action, ActionState, ButtonAction, Context, Flow, GameCell, HudCall, InputHandler, KeyAction, KeyboardAction,
-    MissionKeysOnButtonExit, MissionKeysOnHudCallExit, MissionKeysOnKeyExit, MissionKeysOnWheelExit, NoExit,
+    MissionKeysOnButtonExit, MissionKeysOnHudCallExit, MissionKeysOnKeyExit, MissionKeysOnWheelExit, Movie, NoExit,
     Thread, WheelAction,
 };
 
@@ -106,14 +111,46 @@ impl Taken {
     }
 }
 
+/// The call key, as the movie was last told of it. It sends an event in every frame it is down.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum CallKey {
+    Up,
+    /// Down, with an event in this frame.
+    Heard,
+    /// Down, with none in this frame yet.
+    Awaited,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Keys {
     talk: Talk,
     taken: Taken,
+    call: CallKey,
 }
 
 impl Keys {
-    const NONE: Keys = Keys { talk: Talk::Closed, taken: Taken::NONE };
+    const NONE: Keys = Keys { talk: Talk::Closed, taken: Taken::NONE, call: CallKey::Up };
+
+    /// An event of the call key, and what the movie hears of it: the hold time at its press, 0 at its release.
+    fn call(self, state: ActionState, time: HoldTime) -> (Keys, Option<u32>) {
+        let (call, said) = match (state, self.call) {
+            (ActionState::Down, _) => (CallKey::Heard, Some(time.ms())),
+            (ActionState::Up, _) => (CallKey::Up, Some(0)),
+            (ActionState::Hold, CallKey::Up) => (CallKey::Up, None),
+            (ActionState::Hold, CallKey::Heard | CallKey::Awaited) => (CallKey::Heard, None),
+        };
+        (Keys { call, ..self }, said)
+    }
+
+    /// The frame's keys are all handed out: a call key that was not heard is gone without its release.
+    fn frame_end(self) -> (Keys, Option<u32>) {
+        let (call, said) = match self.call {
+            CallKey::Up => (CallKey::Up, None),
+            CallKey::Heard => (CallKey::Awaited, None),
+            CallKey::Awaited => (CallKey::Up, Some(0)),
+        };
+        (Keys { call, ..self }, said)
+    }
 
     /// An event of the key or button `code`.
     fn key(self, code: u32, state: ActionState, role: Role) -> (Keys, Whose, Option<Tell>) {
@@ -155,6 +192,22 @@ fn tell(handler: &InputHandler<'_>, tell: Option<Tell>) {
     };
 }
 
+fn tell_call(hud: Option<Movie<'_>>, ms: Option<u32>) {
+    if let (Some(ms), Some(hud)) = (ms, hud) {
+        hud.invoke_uints(c"root.mission_call", &[ms]);
+    }
+}
+
+/// An event of the key or button bound to `action`, told to the movie when it is the call key's.
+fn on_call_key(handler: &InputHandler<'_>, thread: &Thread, action: Action, state: ActionState) {
+    if action != Action::CALL_COMPANION {
+        return;
+    }
+    let (keys, ms) = KEYS.get(thread).call(state, hold_keys::hold_time(thread));
+    KEYS.set(thread, keys);
+    tell_call(handler.hud_movie(), ms);
+}
+
 /// A key's event at the player's handler: whether it is the talk's.
 fn on_event(handler: &InputHandler<'_>, thread: &Thread, code: u32, state: ActionState, role: Role) -> Whose {
     let (keys, whose, said) = KEYS.get(thread).key(code, state, role);
@@ -176,7 +229,9 @@ pub fn on_key(ctx: &mut Context<'_>) -> Flow<MissionKeysOnKeyExit> {
         KeyboardAction::Up => ActionState::Up,
         KeyboardAction::Hold => ActionState::Hold,
     };
-    let (code, role) = (press.key(), Role::of_key(press.key(), press.action()));
+    let action = press.action();
+    on_call_key(press.handler(), ctx.thread(), action, state);
+    let (code, role) = (press.key(), Role::of_key(press.key(), action));
     // a number picks at once, whatever it holds
     if !matches!(role, Role::Answer(_)) && hold_keys::machines(ctx.thread(), code, press.action()) {
         return Flow::Continue;
@@ -189,7 +244,9 @@ pub fn on_key(ctx: &mut Context<'_>) -> Flow<MissionKeysOnKeyExit> {
 
 pub fn on_button(ctx: &mut Context<'_>) -> Flow<MissionKeysOnButtonExit> {
     let Some(mut press) = ButtonAction::at(ctx) else { return Flow::Continue };
-    let (code, state, role) = (press.button(), press.state(), Role::of(press.action()));
+    let (code, state, action) = (press.button(), press.state(), press.action());
+    on_call_key(press.handler(), ctx.thread(), action, state);
+    let role = Role::of(action);
     match on_event(press.handler(), ctx.thread(), code, state, role) {
         Whose::Talk => Flow::Exit(MissionKeysOnButtonExit::Taken),
         Whose::Game => Flow::Continue,
@@ -204,6 +261,17 @@ pub fn on_wheel(ctx: &mut Context<'_>) -> Flow<MissionKeysOnWheelExit> {
         Whose::Talk => Flow::Exit(MissionKeysOnWheelExit::Taken),
         Whose::Game => Flow::Continue,
     }
+}
+
+/// The frame's keys are handed out (`hold_keys.frame`).
+pub fn on_frame(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    let Some(handler) = InputHandler::at_frame_keys_done(ctx) else { return Flow::Continue };
+    let (keys, ms) = KEYS.get(ctx.thread()).frame_end();
+    KEYS.set(ctx.thread(), keys);
+    if ms.is_some() {
+        tell_call(handler.hud_movie(), ms);
+    }
+    Flow::Continue
 }
 
 /// Every call of the hud movie: the talk's.
@@ -227,7 +295,7 @@ pub fn on_close(ctx: &mut Context<'_>) -> Flow<NoExit> {
 mod tests {
     use super::*;
 
-    const OPEN: Keys = Keys { talk: Talk::Open, taken: Taken::NONE };
+    const OPEN: Keys = Keys { talk: Talk::Open, ..Keys::NONE };
     const E: u32 = 0x12;
 
     #[test]
@@ -261,6 +329,28 @@ mod tests {
         let (keys, whose, tell) = OPEN.key(0x154, ActionState::Down, Role::Blocked);
         assert_eq!((whose, tell), (Whose::Talk, None), "a side button");
         assert_eq!(keys.key(0x154, ActionState::Up, Role::Blocked).1, Whose::Talk);
+    }
+
+    #[test]
+    fn the_call_key_is_told_with_the_hold_time_at_its_press_and_0_at_its_release() {
+        let time = HoldTime::DEFAULT;
+        let (keys, said) = Keys::NONE.call(ActionState::Down, time);
+        assert_eq!(said, Some(400));
+        let (keys, said) = keys.frame_end();
+        assert_eq!(said, None, "the frame of the press");
+        let (keys, said) = keys.call(ActionState::Hold, time);
+        assert_eq!(said, None);
+        assert_eq!(keys.call(ActionState::Up, time), (Keys::NONE, Some(0)));
+    }
+
+    #[test]
+    fn a_call_key_that_goes_without_its_release_is_told_as_let_go() {
+        let (keys, _) = Keys::NONE.call(ActionState::Down, HoldTime::DEFAULT);
+        let (keys, said) = keys.frame_end();
+        assert_eq!(said, None);
+        let (keys, said) = keys.frame_end();
+        assert_eq!((keys, said), (Keys::NONE, Some(0)), "a frame without it");
+        assert_eq!(keys.frame_end(), (Keys::NONE, None), "told once");
     }
 
     #[test]

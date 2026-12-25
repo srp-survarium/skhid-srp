@@ -2979,7 +2979,7 @@ mod tests {
         let bare = Rules::decode(&bare, TIME, 2, RuleMode::Mission, 0, WorldBeyond::Mission(&tables)).unwrap();
         assert_eq!((points(&bare), bare.own), (None, SrpState::None));
 
-        let desk: [u8; range_desk::State::BYTES] = std::array::from_fn(|at| at as u8 + 1);
+        let desk: [u8; range_desk::State::BYTES] = std::array::from_fn(|at| (at as u8).wrapping_add(1));
         let bytes = [&TIMELIMIT[..], &RESPAWN, &desk, &TDM, &KD_AND_FLAGS].concat();
         let rules = Rules::decode(&bytes, TIME, 2, RuleMode::TeamDeathmatch, 0, WorldBeyond::Range).unwrap();
         assert_eq!((points(&rules), rules.tdm.unwrap().tickets), (Some(3), [97, 100]));

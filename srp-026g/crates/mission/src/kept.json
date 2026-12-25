@@ -1,8 +1,8 @@
 {
-  "form": 23,
-  "hash": "26de0179471dd354894e2fdfb712633700f2cfb8edfb34a28ee746d466c2725c",
+  "form": 30,
+  "hash": "8b3b789c3e106bb7804d7b6a5aa52c497e626bdefae7d31c81ec56e1b97c1b9b",
   "mission": {
-    "sources": "22d4dc7bc1491720745d00bc6310f53f63023a87e9e15985b4e3d9c63d5b6547",
+    "sources": "54725edb556e2abd7903134a1a2ada636aa505c3ca951695dc1e535a5e7f83d3",
     "head": {
       "name": "first",
       "version": 1,
@@ -90,6 +90,7 @@
               "tiers_up": 0
             }
           },
+          "gun": null,
           "armour": null,
           "mask": null,
           "wears": [],
@@ -104,6 +105,7 @@
               "tiers_up": 1
             }
           },
+          "gun": "carbine",
           "armour": "heavy",
           "mask": false,
           "wears": [
@@ -563,6 +565,16 @@
             "kind": "seat"
           }
         },
+        "pit": {
+          "position": {
+            "x": 12.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "yaw": null,
+          "entry": null,
+          "seat": null
+        },
         "room": {
           "position": {
             "x": 6.0,
@@ -798,6 +810,8 @@
               "name": "stall",
               "kind": "inside",
               "priority": 1,
+              "always": false,
+              "weight": 1,
               "place": "Inside",
               "look": [],
               "face": null,
@@ -826,6 +840,8 @@
               "name": "door",
               "kind": "guard",
               "priority": 45,
+              "always": false,
+              "weight": 1,
               "place": {
                 "Point": "bridge"
               },
@@ -840,6 +856,8 @@
               "name": "fire",
               "kind": "sit",
               "priority": 10,
+              "always": false,
+              "weight": 1,
               "place": {
                 "Point": "log"
               },
@@ -851,8 +869,12 @@
               "name": "round",
               "kind": "walk",
               "priority": 20,
+              "always": false,
+              "weight": 1,
               "place": {
-                "Route": "loop"
+                "Route": [
+                  "loop"
+                ]
               },
               "look": [],
               "face": null,
@@ -862,6 +884,8 @@
               "name": "bed",
               "kind": "inside",
               "priority": 5,
+              "always": false,
+              "weight": 1,
               "place": "Inside",
               "look": [],
               "face": null,
@@ -1018,7 +1042,9 @@
           "mix": [],
           "life": {
             "Patrol": {
-              "route": "brook",
+              "routes": [
+                "brook"
+              ],
               "formation": "pair-lead",
               "gap": {
                 "low": 3.0,
@@ -1047,7 +1073,7 @@
       "ditch": {
         "at": [
           "room",
-          "meeting"
+          "pit"
         ],
         "spares": [
           "millers"
@@ -1595,6 +1621,14 @@
         "humans": 1,
         "from": null,
         "acts": [],
+        "posts": [
+          "door",
+          "fire",
+          "bed"
+        ],
+        "routes": [
+          "loop"
+        ],
         "stages": [],
         "expect": [
           {
@@ -1611,6 +1645,8 @@
             "Kill": "baker"
           }
         ],
+        "posts": [],
+        "routes": [],
         "stages": [
           [
             "crossing",

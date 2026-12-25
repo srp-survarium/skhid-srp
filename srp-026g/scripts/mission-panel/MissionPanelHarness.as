@@ -32,7 +32,18 @@ package
          st_srp_hud_time_left:"Time left",st_srp_hud_time_left_five_minutes:"5 minutes left",
          st_srp_hud_time_left_one_minute:"1 minute left",st_srp_hud_enemy_alarm:"raised the alarm!",
          st_srp_hud_enemy_grenade:"threw a grenade!",st_srp_hud_enemy_noticed:"noticed something",
-         st_srp_hud_enemy_searching:"is looking for you",st_srp_hud_enemy_calmed:"calmed down"};
+         st_srp_hud_enemy_searching:"is looking for you",st_srp_hud_enemy_calmed:"calmed down",
+         st_srp_hud_down:"You are down: %1$s s",st_srp_hud_down_give_up:"Hold %1$s to give up",
+         st_srp_hud_down_give_up_key:"K",st_srp_hud_down_help_stops:"If the help stops, you die.",
+         st_srp_hud_down_helping:"%1$s is helping you",st_srp_hud_mate_down:"is down!",
+         st_srp_hud_mates_down:"%1$s and %2$s are down!",
+         st_srp_hud_use_help:"Help %1$s (E)",st_srp_hud_use_help_own:"Help %1$s (E), your medkit",
+         st_srp_hud_use_nokit:"No medkit",st_srp_hud_use_open:"Open (E)",
+         st_srp_hud_friend_waits:"%1$s waits.",st_srp_hud_friend_coming:"%1$s is coming.",
+         st_srp_hud_friend_told_by:"Told by",st_srp_hud_friend_called_by:"Called by",st_srp_hud_friend_you:"you",
+         st_srp_hud_call_hold:"Hold %1$s to call him",st_srp_hud_call_unbound:"Call him: no key, set it in Controls",
+         st_srp_hud_call_key:"B",st_srp_hud_key_unbound:"unbound",st_srp_hud_task_optional:"optional",
+         st_srp_hud_tasks_done:"%1$s done",st_srp_hud_tasks_more_done:"%1$s more done"};
 
       private var _loader:Loader = new Loader();
       private var _hud:*;
@@ -43,7 +54,12 @@ package
       // What the game was told last of the pin in the world.
       private var _pin:String = "";
       private var _talking:Array = [];
+      // What the game was told of the mission's friends: the named places' bits, "+" the place of the one who waits.
+      private var _friends:Array = [];
       private var _until:int = 0;
+      // The faintest and the strongest a player's dot showed on the corner minimap since "watch".
+      private var _faintest:Number = 1;
+      private var _watching:Boolean = false;
       private var _frames:int = 0;
       private var _case:String = "[before the first match]";
       private var _failures:int = 0;
@@ -74,6 +90,7 @@ package
             if(_steps == null || _server == null || _loader.content == null || Object(_loader.content).mission == null) return;
             _hud = _loader.content;
          }
+         if(_watching) _faintest = Math.min(_faintest,faintestDot(_hud.minimap));
          if(getTimer() < _until || ++_frames % FRAMES_BEFORE_A_LOOK != 0) return;
          if(_steps.length == 0)
          {
@@ -143,6 +160,21 @@ package
             case "type":
                _hud.chat.text_inpput.text = rest;
                break;
+            case "down":
+               _hud.mission_down(int(rest));
+               break;
+            case "help":
+               _hud.mission_help(int(rest.split(" ")[0]),int(rest.split(" ")[1]));
+               break;
+            case "helping":
+               _hud.mission_helping(int(rest.split(" ")[0]),Number(rest.split(" ")[1]));
+               break;
+            case "giving":
+               _hud.mission_giving_up(Number(rest));
+               break;
+            case "mate":
+               _hud.mission_mate(int(rest.split(" ")[0]),int(rest.split(" ")[1]));
+               break;
             case "turn":
                _hud.mission_talk_turn(int(rest));
                break;
@@ -162,6 +194,24 @@ package
             case "mode":
                begin(_case,int(rest));
                break;
+            case "calling":
+               _hud.mission_call(int(rest));
+               break;
+            case "languages":
+               languages();
+               break;
+            case "in":
+               _hud.set_localization_data(dictionary(rest));
+               break;
+            case "unbound":
+               var texts:Object = {};
+               for(var key:String in TEXTS) texts[key] = TEXTS[key];
+               texts.st_srp_hud_call_key = TEXTS.st_srp_hud_key_unbound;
+               _hud.set_localization_data(texts);
+               break;
+            case "map":
+               _hud.set_minimap_position(int(rest));
+               break;
             case "named":
                _hud.set_game_type(int(rest));
                break;
@@ -172,6 +222,11 @@ package
                _hud.list_set_players(rest.split(", ").map(listed));
                break;
             case "wait":
+               _until = getTimer() + int(rest);
+               break;
+            case "watch":
+               _faintest = 1;
+               _watching = true;
                _until = getTimer() + int(rest);
                break;
             case "shot":
@@ -215,10 +270,13 @@ package
          _hud.set_minimap_props({map:"level_01"});
          _hud.update_local_player(0,0,0,0);
          _hud.update_players([]);
+         // only what the panel tells from here on: the reset above takes the last case's friends back
+         _friends = [];
          _hud.mission.call = function(name:String, ... values):void
          {
             if(name == "srp_mission_pin") _pin = values.join(" ");
             else if(name == "srp_mission_talk") _talking.push(values[0]);
+            else if(name == "srp_mission_friends") _friends.push(values.join("+"));
             else _sent.push(name == "srp_mission_line" ? values[0] : "no such call: " + name);
          };
       }
@@ -239,6 +297,56 @@ package
       {
          var words:Array = one.split(" ");
          return {id:i,name:words[0],team:words[1] == "ally" ? 1 : 2,squad_id:i,squad_state:0,rank:100 - i};
+      }
+
+      // In each of the twelve dictionaries, as the game words them: a mate's fall, two of them, and a waiting
+      // friend's row name who they are about, with no mark left unfilled.
+      private function languages() : void
+      {
+         var name:String = _case;
+         for each(var language:String in HarnessText.LANGUAGES)
+         {
+            begin(name + " " + language,MISSION);
+            var real:Object = dictionary(language);
+            _hud.set_localization_data(real);
+            _hud.list_set_players(["Ann ally","Rook ally","Marta ally"].map(listed));
+            _hud.mission_mate(1,24000);
+            named("enemy",["Rook",String(real.st_srp_hud_mate_down)]);
+            _hud.mission_mate(2,24000);
+            named("enemy",["Rook","Marta"]);
+            _hud.mission_mate(1,-1);
+            _hud.mission_mate(2,-1);
+            _hud.mission_line("W waits 3 2 -|Hawk");
+            named("row",["Hawk","Marta"]);
+            for(var i:int = 0; i < 16; i++) _hud.mission_line("K " + i + " 1 0 0 0|Task " + i + "|");
+            _hud.mission_line("K 16 0 1 1 3|" + String(real.st_srp_hud_call_unbound) + "|");
+            _hud.show_player_list(true);
+            named("tab-tasks",[String(real.st_srp_hud_task_optional),"1 / 3"]);
+            named("tab-foot",["in"]);
+            _hud.show_player_list(false);
+         }
+      }
+
+      // The harness's words with the game's own of a language over them.
+      private static function dictionary(language:String) : Object
+      {
+         var real:Object = {};
+         for(var key:String in TEXTS) real[key] = TEXTS[key];
+         for(key in HarnessText.DATA[language]) real[key] = HarnessText.DATA[language][key];
+         return real;
+      }
+
+      private function named(what:String, words:Array) : void
+      {
+         var got:String = shown(what);
+         if(got.indexOf("%") < 0 && words.every(function(word:String, i:int, all:Array):Boolean { return got.indexOf(word) >= 0; }))
+         {
+            trace("MISSION ok " + _case + " " + what);
+         }
+         else
+         {
+            fail(what + ": \"" + got + "\", wanted " + words.join(", "));
+         }
       }
 
       private function expect(what:String) : void
@@ -271,8 +379,16 @@ package
             case "talk-ground": return talkGround();
             case "chat-place": return place(_hud.chat);
             case "chat-line": return typedLine();
-            case "enemy": return part("MissionEnemy").visible ? field("MissionEnemy",0).text + " " + field("MissionEnemy",1).text : "";
-            case "dart": return String(Math.round(dart().rotation));
+            case "row": return friendRow();
+            case "row-at": return part("MissionWaits").visible ? Math.round(part("MissionWaits").x) + " " + Math.round(part("MissionWaits").y) : "";
+            case "enemy": return enemyLine();
+            case "dart": return dart() != null ? String(Math.round(dart().rotation)) : "none";
+            case "fall-over-talk": return overTalk();
+            case "chat-over-line": return chatOverLine();
+            case "down": return fallenWords();
+            case "down-place": return fallenPlace();
+            case "fallen": return fallenPlaces();
+            case "dots": _watching = false; return _faintest < 0.5 ? "blink" : _faintest < 1 ? "faint " + _faintest : "steady";
             case "enemy-over": return foot(field("MissionEnemy",0)) <= part("MissionCaption").getBounds(_hud.mission).top + 40 ? "clear" : "over the caption";
             case "message": return newestMessage();
             case "typed": return _hud.stage.focus == _hud.chat.text_inpput.textField ? _hud.chat.text_inpput.text : "no focus";
@@ -287,7 +403,10 @@ package
             case "pins": return pins(_hud.minimap);
             case "tab-pins": return pins(_hud.player_list.minimap);
             case "world-pin": return _pin;
-            case "tab-goal": return _hud.mission.tab.visible ? textOn(_hud.mission.tab,0).text : "";
+            case "friends": return _friends.join(" ");
+            case "tab-goal": return _hud.mission.tab.visible ? taskName() : "";
+            case "tab-tasks": return _hud.mission.tab.visible ? tasksUnder() : "";
+            case "tab-foot": return tasksFoot();
             case "tab-time": return timeLeft();
             case "tab-names": return names(_hud.player_list.players.team1list) + " / " + names(_hud.player_list.players.team2list);
             case "tab-places": return places();
@@ -311,9 +430,76 @@ package
          for(var i:int = 0; i < _hud.mission.tab.numChildren; i++)
          {
             var row:Sprite = _hud.mission.tab.getChildAt(i) as Sprite;
-            if(row != null && row.visible) return textOn(row,0).text + " " + textOn(row,1).text;
+            if(row != null && row.visible && row != tasksColumn()) return textOn(row,0).text + " " + textOn(row,1).text;
          }
          return "";
+      }
+
+      // The left column of Tab's page.
+      private function tasksColumn() : DisplayObjectContainer
+      {
+         for(var i:int = 0; i < _hud.mission.tab.numChildren; i++)
+         {
+            var child:DisplayObject = _hud.mission.tab.getChildAt(i);
+            if(getQualifiedClassName(child) == "survarium.mission::MissionTaskColumn") return child as DisplayObjectContainer;
+         }
+         return null;
+      }
+
+      // The present task's name, the text over everything else in the column; "" where the column has none.
+      private function taskName() : String
+      {
+         var column:DisplayObjectContainer = tasksColumn();
+         return column.numChildren > 0 && column.getChildAt(0) is TextField ? TextField(column.getChildAt(0)).text : "";
+      }
+
+      // What stands under the name, from the top: what the task asks, "--" for the line, then each row as its
+      // box ("[x]" done, "[ ]" not, "[-]" crossed), its text and, after "|", what stands at its end.
+      private function tasksUnder() : String
+      {
+         var column:DisplayObjectContainer = tasksColumn();
+         var said:Array = [];
+         for(var i:int = taskName().length > 0 ? 1 : 0; i < column.numChildren; i++)
+         {
+            var child:DisplayObject = column.getChildAt(i);
+            said.push(child is TextField ? TextField(child).text : child is Shape ? "--" : taskRow(Sprite(child)));
+         }
+         return said.join("; ");
+      }
+
+      private static function taskRow(row:Sprite) : String
+      {
+         var box:String = "[ ]";
+         var words:Array = [];
+         for(var i:int = 0; i < row.numChildren; i++)
+         {
+            var child:DisplayObject = row.getChildAt(i);
+            if(child is Bitmap && getQualifiedClassName(Bitmap(child).bitmapData) == "MissionBoxDone") box = "[x]";
+            if(child is Shape) box = "[-]";
+            // the row's own text is the last of its texts: it comes first here
+            if(child is TextField) words.unshift(TextField(child).text);
+         }
+         return box + " " + words.join(" | ");
+      }
+
+      // Whether the column ends on the page's ground, as far under the screen's middle as it begins over it, and
+      // no row's text reaches what stands at its end.
+      private function tasksFoot() : String
+      {
+         var column:DisplayObjectContainer = tasksColumn();
+         var foot:Number = _hud.globalToLocal(new Point(0,column.getBounds(_hud.stage).bottom)).y;
+         if(foot > 540 + 248) return "under the ground: " + Math.round(foot);
+         for(var i:int = 0; i < column.numChildren; i++)
+         {
+            var row:Sprite = column.getChildAt(i) as Sprite;
+            var texts:Array = [];
+            for(var j:int = 0; row != null && j < row.numChildren; j++)
+               if(row.getChildAt(j) is TextField) texts.push(row.getChildAt(j));
+            var own:TextField = texts.length > 0 ? texts.pop() : null;
+            for each(var end:TextField in texts)
+               if(own.x + own.textWidth + 4 > end.x) return "over a row's end: " + own.text;
+         }
+         return "in";
       }
 
       // Who stands in a column of the Tab list, "-" for nobody.
@@ -359,6 +545,98 @@ package
       {
          var text:TextField = field(name,index);
          return text.parent.visible && text.parent.alpha > 0 && text.visible && text.alpha > 0 ? text.text : "";
+      }
+
+      // The row of the friend who waits or comes: its texts from the left, a name in the squad's green with a "*".
+      private function friendRow() : String
+      {
+         var row:DisplayObjectContainer = part("MissionWaits");
+         var texts:Array = [];
+         for(var i:int = 0; row.visible && i < row.numChildren; i++)
+         {
+            var text:TextField = row.getChildAt(i) as TextField;
+            if(text != null) texts.push(text.text + (uint(text.defaultTextFormat.color) == 0x8FDC4A ? "*" : ""));
+         }
+         return texts.join(" ");
+      }
+
+      // The texts of the line about an enemy or a fall, from the left.
+      private function enemyLine() : String
+      {
+         var line:DisplayObjectContainer = part("MissionEnemy");
+         var texts:Array = [];
+         for(var i:int = 0; line.visible && i < line.numChildren; i++)
+            if(line.getChildAt(i) is TextField) texts.push(TextField(line.getChildAt(i)).text);
+         return texts.join(" ");
+      }
+
+      // Whether the line stands above every word of the open talk.
+      private function overTalk() : String
+      {
+         var foot:Number = textOn(part("MissionEnemy"),0).getBounds(_hud.stage).bottom;
+         var talk:DisplayObjectContainer = part("MissionTalkSheet");
+         for(var i:int = 0; i < talk.numChildren; i++)
+         {
+            var text:TextField = talk.getChildAt(i) as TextField;
+            if(text != null && text.getBounds(_hud.stage).top < foot) return "over \"" + text.text + "\"";
+         }
+         return talk.visible ? "clear" : "no talk";
+      }
+
+      // Whether the newest message of the chat ends above the line.
+      private function chatOverLine() : String
+      {
+         var rows:DisplayObjectContainer = _hud.chat.messageContainer;
+         var message:TextField = Object(rows.getChildAt(rows.numChildren - 1)).textContainer.textField;
+         var foot:Number = message.localToGlobal(new Point(0,message.textHeight)).y;
+         var line:Number = textOn(part("MissionEnemy"),0).getBounds(_hud.stage).top;
+         return foot <= line ? "clear" : "under the line by " + Math.round(foot - line);
+      }
+
+      // The fallen player's own words from the top: who helps, his seconds, the key to give up.
+      private function fallenWords() : String
+      {
+         var block:DisplayObjectContainer = part("MissionDown");
+         if(!block.visible) return "";
+         var texts:Array = [];
+         if(textOn(block,1).visible) texts.push(textOn(block,1).text);
+         if(textOn(block,0).visible) texts.push(textOn(block,0).text);
+         if(textOn(block,2).visible) texts.push(textOn(block,2).text + textOn(block,3).text + textOn(block,4).text);
+         return texts.join(" / ");
+      }
+
+      // Where the fallen player's words stand on the screen, by their soft ground (the block's first child).
+      private function fallenPlace() : String
+      {
+         var block:Rectangle = part("MissionDown").getChildAt(0).getBounds(_hud.stage);
+         var centred:Boolean = Math.abs(block.x + block.width / 2 - _hud.stage.stageWidth / 2) <= 2;
+         var low:Boolean = block.bottom < _hud.stage.stageHeight && block.y > _hud.stage.stageHeight / 2;
+         return (centred ? "centred" : "off centre " + block) + (low ? ", above the screen's foot" : ", at " + block);
+      }
+
+      // The faintest a player's dot shows now under `parent`.
+      private static function faintestDot(parent:DisplayObjectContainer) : Number
+      {
+         var faintest:Number = 1;
+         for(var i:int = 0; i < parent.numChildren; i++)
+         {
+            var child:DisplayObject = parent.getChildAt(i);
+            // its class is one of the movie's own symbols over MinimapObjectPlayer
+            if("glyphAlpha" in child) faintest = Math.min(faintest,Object(child).glyphAlpha);
+            else if(child is DisplayObjectContainer) faintest = Math.min(faintest,faintestDot(child as DisplayObjectContainer));
+         }
+         return faintest;
+      }
+
+      // The places whose Tab rows are in a fallen player's colour.
+      private function fallenPlaces() : String
+      {
+         var marked:Array = [];
+         for(var place:int = 0; place < 4; place++)
+         {
+            if(_hud.player_list.players.markOf(place) == 0xFF9A3C) marked.push(place);
+         }
+         return marked.join(" ");
       }
 
       private function marked() : String

@@ -24,4 +24,6 @@ pub(crate) struct Body {
     pub speed: Option<f32>,
     /// When the body was spawned (`m_inserted_time_in_ms`): one value a life.
     pub life: u32,
+    /// Whether a pocket has something that helps a fallen mate up ([`mission_rule::MEDKITS`]).
+    pub medkit: bool,
 }

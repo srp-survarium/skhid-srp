@@ -161,7 +161,8 @@ impl fmt::Display for Unfit {
             ),
             Unfit::Points(count) => write!(
                 f,
-                "its map has {count} points, and a match can have 1 to 1024"
+                "its map has {count} points, and a match can have 1 to {}",
+                PointRow::COUNT
             ),
             Unfit::Trap(name) => write!(
                 f,
@@ -228,7 +229,7 @@ mod tests {
     /// `mission` with its men of one player and the first options drawn, as a match has it.
     fn drawn(mission: Mission) -> Drawn {
         let level = mission.head.difficulties.first().expect("a level").clone();
-        mission.for_match(&level, 1).expect("the level").draw(&mut |_| 0)
+        mission.for_match(&level, 1).expect("the level").draw(&mut |_, _| 0)
     }
 
     fn map(points: impl IntoIterator<Item = (Name, MapPoint)>) -> Map {

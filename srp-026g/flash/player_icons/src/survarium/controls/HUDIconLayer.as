@@ -36,6 +36,12 @@ package survarium.controls
       // Freeze Tag (patch 160): the places frozen, a bit each; their names and arrows are drawn ice blue
       // (HUDMarker.frozen), a marker made later included.
       private var _freezeMask:uint = 0;
+      // The fallen mates' seconds left, by place, and the word for seconds.
+      private var _fallen:Object = {};
+      private var _secondsUnit:String = "";
+      // The mission's named friends, a bit for each place, and the place of the one who waits, -1 nobody.
+      private var _named:uint = 0;
+      private var _waits:int = -1;
 
       public function freezeMarkers(mask:uint) : void
       {
@@ -208,6 +214,55 @@ package survarium.controls
          this._missionMarker.unit = value;
       }
 
+      // A mate of the squad at `place` lies with `ms` left, below 0 he does not: told on a change, maybe before his
+      // icon is made.
+      public function mission_mate(place:uint, ms:int) : void
+      {
+         if(ms < 0)
+         {
+            delete this._fallen[place];
+         }
+         else
+         {
+            this._fallen[place] = Math.ceil(ms / 1000);
+         }
+         if(this._markers[place])
+         {
+            this.showFallen(place,this._markers[place]);
+         }
+      }
+
+      public function set missionSecondsUnit(value:String) : void
+      {
+         this._secondsUnit = value;
+      }
+
+      // The mission's named friends and the one of them who waits: told on a change, maybe before their icons are
+      // made.
+      public function mission_friends(named:uint, waits:int) : void
+      {
+         this._named = named;
+         this._waits = waits;
+         for(var place:uint = 0; place < 20; place++)
+         {
+            if(this._markers[place])
+            {
+               this.showFriend(place,this._markers[place]);
+            }
+         }
+      }
+
+      private function showFriend(place:uint, marker:HUDMarker) : void
+      {
+         marker.named = place < 20 && (this._named & (1 << place)) != 0;
+         marker.waits = int(place) == this._waits;
+      }
+
+      private function showFallen(place:uint, marker:HUDMarker) : void
+      {
+         marker.fall(this._fallen[place] != undefined ? this._fallen[place] : -1,this._secondsUnit);
+      }
+
       protected function setResearchAiming(aiming:Boolean) : void
       {
          var target:Number = aiming ? 0 : 1;
@@ -263,6 +318,8 @@ package survarium.controls
          this.markersById[id] = renderer;
          renderer.visible = false;
          addChild(renderer);
+         this.showFallen(id,renderer);
+         this.showFriend(id,renderer);
       }
       
       public function set_enemy_icon_ids(value:Array) : void

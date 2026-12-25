@@ -243,6 +243,9 @@ worlds 2 s apart and dropped what it could not tell). `snapshot_rules.md` 3.6 ha
   hit's attacker (`hit_impl` gives the hit's +44h to 0x2DA170 at 0x2D9EDC; `hit_info::hit_info`
   0x32BA52 stores the attacker's place there), the place `shared_statistics::on_player_killed`
   counts event 0 or 4 for and the kill feed names. There is no other kill event in the game.
+- **A death that is put off** (a player of a mission who falls and may be helped up, patch 609) is told to
+  nobody at that call. Patch 609 keeps what the call says and, when he dies of it, tells it to
+  `shared_statistics::on_player_killed` 0x2F4EB0 and to these two tables (`Killed::late`), so the sums still hold.
 - **Nobody's:** no killer (0xFF: a fall, an anomaly, a zone) and the victim itself (0x2F4F38: the
   game's suicide, event 3; its own grenade). One entry, as the server needs no more of them.
 - **How** (PROVEN for the reads): the call's headshot byte (+38h, event 15's), its melee byte

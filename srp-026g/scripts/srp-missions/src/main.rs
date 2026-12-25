@@ -33,13 +33,16 @@ enum Command {
         #[arg(long, value_name = "FILE")]
         out: Option<PathBuf>,
     },
-    /// Tells which places of a mission people cannot come to on its map.
+    /// Tells which places of a mission people cannot come to on its map, or cannot stay at, and which legs of its routes nobody walks.
     Reach {
         #[command(flatten)]
         given: Given,
         /// The walk grid of the map's project: grid-<key>.bin, one of the bots' map files.
         #[arg(long, value_name = "FILE")]
         grid: PathBuf,
+        /// The project's map file, of which that grid was built: <project>.mapdata.
+        #[arg(long, value_name = "FILE")]
+        map: PathBuf,
     },
 }
 
@@ -68,12 +71,11 @@ fn run(command: &Command) -> Result<String, Refusal> {
                 head.name, head.version, mission.sources
             ))
         }
-        Command::Reach { given, grid } => {
-            let head = reach::reach(given, grid)?;
-            Ok(format!(
-                "{} version {}: people can come to every place where it needs them",
-                head.name, head.version
-            ))
+        Command::Reach { given, grid, map } => {
+            let (head, remarks) = reach::reach(given, grid, map)?;
+            let good = format!("{} version {}: people can come to every place where it needs them", head.name, head.version);
+            let remarks = remarks.iter().map(|remark| format!("to know: {remark}"));
+            Ok(std::iter::once(good).chain(remarks).collect::<Vec<_>>().join("\n"))
         }
     }
 }

@@ -81,14 +81,14 @@ pub(super) fn named(index: usize) -> Place {
 #[cfg(test)]
 mod tests {
     use mission_rule::tables::{Character, Point};
-    use mission_rule::{CharacterRow, Life, PLACES, PointRow, Tables, Verdict};
+    use mission_rule::{CharacterRow, Comes, Life, PLACES, PointRow, Tables, Verdict};
 
     use super::*;
 
     fn spawn(place: usize, point: u16) -> Command {
         let point = PointRow::new(point).expect("a row");
         let character = CharacterRow::new(0).expect("a row");
-        Command::Spawn { place: named(place), life: Life { point, character } }
+        Command::Spawn { place: named(place), life: Life { point, character }, comes: Comes::New }
     }
 
     fn played(commands: &[Command]) -> State {

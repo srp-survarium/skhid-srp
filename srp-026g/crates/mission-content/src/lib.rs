@@ -1,7 +1,7 @@
 //! The files of the missions against bots: read from text into typed values, for the tool that checks and
 //! compiles them. The server loads what the tool has compiled and has no reader of text.
 //!
-//! The tool needs [`files`], [`compile`] and [`unreached`]. All the rest is the crate's own, so that the
+//! The tool needs [`files`], [`compile`] and [`answer`]. All the rest is the crate's own, so that the
 //! compiler tells what nothing uses.
 //!
 //! A file goes through the stops one after another, and a stop that has found a fault is the last one: a
@@ -24,7 +24,7 @@
 //!    on a screen has room there.
 //! 7. The [`mission::Mission`] that the match server plays.
 //!
-//! What the files cannot say of themselves is asked apart, with what was made of the map: [`unreached`] whether
+//! What the files cannot say of themselves is asked apart, with what was made of the map: [`answer`] whether
 //! people can come to where the mission needs them.
 
 mod cast;
@@ -61,7 +61,7 @@ mod unfit;
 pub use compile::compile;
 pub use files::FileFault;
 pub use game::GameData;
-pub use reach::{Floors, players_start, unreached};
+pub use reach::{Answer, Floors, answer, players_start, project};
 
 pub(crate) use fault::Fault;
 pub(crate) use unfit::Unfit;

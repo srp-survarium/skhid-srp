@@ -2,16 +2,17 @@
 
 mod commands;
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use ::mission::cast::Man;
 use ::mission::words::{Alert, Bark};
+use ::mission::map::Position;
 use ::mission::story::Order;
 use ::mission::{Arrival, Drawn, Name, Seconds};
 use mapdata::{Vec3, World};
-use mission_rule::{Command, Life, State, TrapRow, Value, Verdict};
+use mission_rule::{Comes, Command, Life, Stance, State, TrapRow, Value, Verdict};
 use session::v026g::pvb;
 use survarium::v026g::match_msgs::snapshot::Rules;
 
@@ -44,11 +45,16 @@ pub(super) struct People {
     commanded: Commanded,
     /// The newest world, until it has been looked at.
     news: Option<Trusted>,
+    /// The players who lie, by the newest trusted world in which the rule read, each with where.
+    lying: BTreeMap<usize, Position>,
+    /// The places that have a medkit by the last world that the match trusts.
+    medkits: BTreeSet<usize>,
     sight: Sight,
 }
 
 /// How it stands with the people at a moment of their mission: all that is the mission's own of it. Which places they have, what their
-/// games were told and what a player sees are the match's.
+/// games were told and what a player sees are the match's. The times in it are of the match's clock, which never goes back: whoever puts
+/// an earlier one back has to move them, or every wave and radio call of it is due at once.
 #[derive(Clone, Debug, PartialEq)]
 struct Standing {
     bodies: Bodies,
@@ -184,12 +190,26 @@ impl People {
             mission,
             men,
             news: None,
+            lying: BTreeMap::new(),
+            medkits: BTreeSet::new(),
             sight: Sight::of(settings.maps.clone(), pvb::bot_project(formed.played.map()), formed.match_id),
         }
     }
 
     /// A world that the match trusts, of this time: each place as it shows it, and its rules.
     pub(super) fn world(&mut self, time: u32, shown: Vec<Shown>, rules: &Rules) {
+        if let Some(rule) = rules.own.mission() {
+            let places = shown.iter().enumerate();
+            let places = places.filter(|&(place, _)| matches!(rule.stance(named(place)), Stance::Down { .. }));
+            self.lying = places
+                .filter_map(|(place, shown)| match shown {
+                    Shown::Alive(body) => Some((place, position(feet(body)))),
+                    Shown::Dead | Shown::Unseen => None,
+                })
+                .collect();
+        }
+        let has_one = |shown: &Shown| matches!(shown, Shown::Alive(body) if body.medkit);
+        self.medkits = shown.iter().enumerate().filter(|(_, shown)| has_one(shown)).map(|(place, _)| place).collect();
         self.news = Some(Trusted {
             time,
             shown,
@@ -220,6 +240,15 @@ impl People {
         };
         let is_sent_away = |man: usize| orders[man].order().is_some();
         calm.look(&CalmLook { at, posts: holders, is_at_ease: &is_at_ease, is_sent_away: &is_sent_away, is_at_his_post: &is_at_his_post, is_alive: &is_alive })
+    }
+
+    /// Where the player at this place of the match lies, if he has fallen.
+    pub(super) fn lies(&self, place: usize) -> Option<Position> {
+        self.lying.get(&place).copied()
+    }
+
+    pub(super) fn has_medkit(&self, place: usize) -> bool {
+        self.medkits.contains(&place)
     }
 
     /// The story wants these men in the match from this time on, at this place or where each of them belongs. Whoever cannot
@@ -497,7 +526,7 @@ impl Game {
                 people.standing.bodies.refuse(man);
                 continue;
             };
-            let command = Command::Spawn { place: named(place), life };
+            let command = Command::Spawn { place: named(place), life, comes: Comes::New };
             let has_life = self.command(&mut people, command, now);
             let enters = self.roster_change(None, place, true, has_life, now);
             people.standing.bodies.enters(man, enters);
@@ -667,7 +696,7 @@ impl Game {
         people.commanded.give_all_up();
         let told = self.command(&mut people, Command::End(verdict), now);
         self.own.put_people(people);
-        let at = told + self.settings.timing.end_delay_ms;
+        let at = told + self.settings.timing.mission_end_delay_ms;
         log::info!("Match {:#x}: its mission has ended ({verdict:?}); the match is over at {at} ms", self.id);
         self.mode_end_at = Some(at);
     }

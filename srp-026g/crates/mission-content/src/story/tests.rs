@@ -4,7 +4,7 @@ use mission::condition::{Comparison, Condition, Quantity};
 use mission::story::{
     Deed, Event, Fires, Goal, Happening, Led, Objective, Order, Rule, Stage, Step,
 };
-use mission::words::{How, TaskVerb};
+use mission::words::{How, HumanEvent, TaskVerb};
 use mission::{
     Arrival, Company, Metres, Name, Played, Seconds, Speaker, Spot, Text, Whereabouts, Who,
 };
@@ -490,6 +490,7 @@ fn an_event_lasts_as_the_lists_say() {
         Event::Happening(Happening::Seen(_)) => "seen",
         Event::Happening(Happening::Done(_)) => "done",
         Event::Happening(Happening::Arrived { .. }) => "arrived",
+        Event::Happening(Happening::Human(_)) => "human",
     };
     let schema = include_str!("../../schema.txt").lines();
     let rows = schema.map(|row| row.split('|').map(str::trim).collect::<Vec<_>>());
@@ -565,6 +566,21 @@ fn a_walk_takes_somebody_along_or_nobody_and_a_follower_listens_unless_told() {
         assert_eq!(told.len(), 1, "{told:?}");
         assert!(told[0].ends_with("it needs with="), "{key}: {}", told[0]);
         assert!(told[0].contains(key), "{}", told[0]);
+    }
+}
+
+#[test]
+fn what_becomes_of_a_player_is_an_event_of_its_own_for_each_word() {
+    let mut texts = texts();
+    let stage = texts.get_mut("first/stages/crossing.kdl").unwrap();
+    let rules = ["down", "helped", "died"].map(|word| format!("    }}\n    on human={word} {{\n        win\n"));
+    *stage = stage.replace("        win\n", &format!("        win\n{}", rules.concat()));
+    let stages = compiled(&texts, super::stages).unwrap();
+    let rules = &stages[&name("crossing")].rules;
+    for what in [HumanEvent::Down, HumanEvent::Helped, HumanEvent::Died] {
+        let on = Event::Happening(Happening::Human(what));
+        let rule = rules.iter().find(|rule| rule.on == on).expect("the rule on it");
+        assert!(!rule.on.lasts(), "{what:?}");
     }
 }
 

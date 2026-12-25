@@ -160,6 +160,7 @@ mod standin_hunter;
 mod standin_jump;
 mod standin_level;
 mod standin_mission;
+mod standin_on_foot;
 mod standin_protection;
 mod standin_race;
 mod standin_research;

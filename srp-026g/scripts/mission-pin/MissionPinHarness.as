@@ -26,7 +26,47 @@ package
             function():void { icons.mission_pin(100,200,9,0); see("the player has come nearer","100 200 9 m"); },
             function():void { icons.mission_pin(100,200,9,1); pause(600); },
             function():void { see("gone while he aims",""); icons.mission_pin(100,200,9,0); pause(700); },
-            function():void { see("there again","100 200 9 m"); icons.mission_pin(); see("the pin is off the screen",""); }];
+            function():void { see("there again","100 200 9 m"); icons.mission_pin(); see("the pin is off the screen",""); },
+            // A fallen mate (mission_mate): told before his icon is made, then over his head.
+            function():void
+            {
+               icons.mission_seconds_unit("s");
+               icons.mission_mate(3,17000);
+               icons.create_player_icon(3,0,1);
+               icons.set_player_icon_name(3,"Rook");
+               icons.set_player_icon_pos(3,500,300,1);
+               icons.set_player_icon_visible(3,true);
+               fallen("a fallen mate's name and seconds","Rook 17 s");
+               as_large_as_the_name("the fallen tag");
+               trace("PIN SHOT fallen");
+               pause(3000);
+            },
+            function():void { icons.mission_mate(3,0); fallen("his seconds over, his name alone","Rook"); },
+            function():void
+            {
+               icons.mission_mate(3,9000);
+               icons.set_player_icon_name(3,"Wolfgang.Winterberg.WWW.Nord.Company");
+               var name:String = over();
+               if(name.length < 10 || name.substr(-4) != " 9 s" || name.indexOf("\u2026") < 0) _failures.push("a long name not cut: " + name);
+            },
+            function():void { icons.mission_mate(3,-1); fallen("up again",""); },
+            // A mission's named friend (mission_friends): told before their icon is made, the panel's tag, and two
+            // bars over it while they wait.
+            function():void
+            {
+               icons.mission_friends(1 << 5,5);
+               icons.create_player_icon(5,0,1);
+               icons.set_player_icon_name(5,"Hawk");
+               icons.set_player_icon_pos(5,200,300,1);
+               icons.set_player_icon_visible(5,true);
+               tag("a named friend's name in the panel's letters","Hawk ffffff");
+               see_bars("two bars over a waiting friend's name","there");
+            },
+            function():void { icons.mission_friends(1 << 5); tag("they come: the tag stays","Hawk ffffff"); see_bars("and the bars go","gone"); },
+            function():void { icons.mission_friends(1 << 5,5); see_bars("they wait again","there"); },
+            function():void { icons.mission_mate(5,9000); tag("fallen: orange, with the seconds","Hawk 9 s ff9a3c"); },
+            function():void { icons.mission_mate(5,-1); tag("up again: white","Hawk ffffff"); },
+            function():void { icons.mission_friends(0); tag("no friend of a mission: the game's own tag",""); see_bars("and no bars","gone"); }];
          _icons.uncaughtErrorEvents.addEventListener(UncaughtErrorEvent.UNCAUGHT_ERROR,
             function(e:UncaughtErrorEvent):void { e.preventDefault(); _failures.push(String(e.error)); });
          _icons.load(new URLRequest("player_icons.swf"),new LoaderContext(false,new ApplicationDomain()));
@@ -61,6 +101,75 @@ package
          {
             _failures.push(error.getStackTrace());
          }
+      }
+
+      // The tag of the player at place 5: its text and colour, "" while the game's own tag shows.
+      private function tag(what:String, wanted:String) : void
+      {
+         var marker:* = this.icons.iconControl.markersById[5];
+         var got:String = "";
+         for(var i:int = 0; i < marker.numChildren; i++)
+         {
+            var text:TextField = marker.getChildAt(i) as TextField;
+            if(text != null && text != marker.textField) got = text.text + " " + text.textColor.toString(16);
+         }
+         if(got == "" && marker.textField.alpha < 1) got = "no tag at all";
+         trace("PIN " + (got == wanted ? "ok " + what : "FAIL " + what + ": \"" + got + "\", wanted \"" + wanted + "\""));
+         if(got != wanted) _failures.push(what);
+      }
+
+      // The two bars over the head of the player at place 5: the one dark-edged sign of their marker.
+      private function see_bars(what:String, wanted:String) : void
+      {
+         var marker:* = this.icons.iconControl.markersById[5];
+         var size:Number = Number(marker.textField.defaultTextFormat.size);
+         var got:String = "gone";
+         for(var i:int = 0; i < marker.numChildren; i++)
+         {
+            var sign:Shape = marker.getChildAt(i) as Shape;
+            if(sign != null && sign.visible && sign.filters.length == 2)
+            {
+               // over the name and no taller than its letters
+               got = sign.getBounds(marker).bottom > marker.textField.y + 8 ? "over the name"
+                  : sign.getBounds(marker).height > size ? "taller than the name" : "there";
+            }
+         }
+         trace("PIN " + (got == wanted ? "ok " + what : "FAIL " + what + ": " + got + ", wanted " + wanted));
+         if(got != wanted) _failures.push(what);
+      }
+
+      // The text over a fallen mate's head, "" for none.
+      private function over() : String
+      {
+         var marker:* = this.icons.iconControl.markersById[3];
+         for(var i:int = 0; i < marker.numChildren; i++)
+         {
+            var text:TextField = marker.getChildAt(i) as TextField;
+            if(text != null && text != marker.textField) return text.text;
+         }
+         return "";
+      }
+
+      private function fallen(what:String, wanted:String) : void
+      {
+         var got:String = over();
+         trace("PIN " + (got == wanted ? "ok " + what : "FAIL " + what + ": \"" + got + "\", wanted \"" + wanted + "\""));
+         if(got != wanted) _failures.push(what);
+      }
+
+      // The fallen mate's letters are the name field's size, and so as large on the screen at every distance.
+      private function as_large_as_the_name(what:String) : void
+      {
+         var marker:* = this.icons.iconControl.markersById[3];
+         var got:Object = "none";
+         for(var i:int = 0; i < marker.numChildren; i++)
+         {
+            var text:TextField = marker.getChildAt(i) as TextField;
+            if(text != null && text != marker.textField) got = text.getTextFormat().size;
+         }
+         var wanted:Object = marker.textField.defaultTextFormat.size;
+         trace("PIN " + (got == wanted ? "ok " + what + " is as large as the name" : "FAIL " + what + ": " + got + " points, the name " + wanted));
+         if(got != wanted) _failures.push(what);
       }
 
       private function see(what:String, wanted:String) : void

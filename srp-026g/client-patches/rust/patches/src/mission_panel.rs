@@ -14,10 +14,11 @@ use core::ffi::CStr;
 use srp_validate::panel::{Line, Said};
 use srp_validate::report::Report;
 
+use crate::this_match::ThisMatch;
 use crate::vostok::log::{self, Piece::Text};
 use crate::vostok::match_message::Message;
 use crate::vostok::packet_recovery::Connection;
-use crate::vostok::{Context, Flow, GameCell, HudCall, MissionPanelOnHudCallExit, MissionPanelOnMessageExit, NoExit};
+use crate::vostok::{Context, Flow, GameCell, HudCall, MissionPanelOnHudCallExit, MissionPanelOnMessageExit, NoExit, Thread};
 
 /// The hud movie's function that takes a line, one a call.
 const TELL: &CStr = c"root.mission_line";
@@ -54,6 +55,23 @@ impl Sayings {
 
 static SAYINGS: GameCell<Sayings> = GameCell::new(Sayings::NONE);
 
+/// A line that sets the prompt of the use key, and the one that takes it away.
+const PROMPT: &str = "U ";
+const NO_PROMPT: &str = "U - -|";
+
+/// Whether the match server has the panel show a prompt of the use key.
+static PROMPTS: GameCell<ThisMatch<bool>> = GameCell::new(ThisMatch::NONE);
+
+/// Whether the use key is for what a prompt of the story names.
+pub fn prompts(thread: &Thread) -> bool {
+    PROMPTS.get(thread).of(thread) == Some(true)
+}
+
+/// What `line` says of the prompt; none if it is of something else.
+fn prompt_in(line: &str) -> Option<bool> {
+    line.starts_with(PROMPT).then_some(line != NO_PROMPT)
+}
+
 /// A message at the dispatch, its form checked before (patch 114).
 pub fn on_message(ctx: &mut Context<'_>) -> Flow<MissionPanelOnMessageExit> {
     let Some(message) = Message::at_dispatch(ctx) else { return Flow::Continue };
@@ -63,7 +81,12 @@ pub fn on_message(ctx: &mut Context<'_>) -> Flow<MissionPanelOnMessageExit> {
         let lost = match &hud {
             None => "there is no hud yet",
             Some(hud) if !hud.invoke_text(TELL, line) => "the hud has no root.mission_line",
-            Some(_) => continue,
+            Some(_) => {
+                if let Some(prompts) = line.to_str().ok().and_then(prompt_in) {
+                    PROMPTS.set(ctx.thread(), ThisMatch::now(ctx.thread(), prompts));
+                }
+                continue;
+            }
         };
         log::refusal(ctx.thread(), &[Text("mission_panel: a line is lost: "), Text(lost)]);
     }
@@ -114,5 +137,11 @@ mod tests {
         let second = first.sent().say("P 1 2").unwrap();
         assert_eq!(second.waiting.as_ref().map(|said| (said.number, said.line())), Some((1, "P 1 2")));
         assert!(Sayings::NONE.say("").is_none(), "no line");
+    }
+
+    #[test]
+    fn a_prompt_is_set_and_taken_away_by_its_own_lines() {
+        let said = ["U talk -|", "U own 3|Cut the cable", "U - -|", "G defend 40", "Up"];
+        assert_eq!(said.map(prompt_in), [Some(true), Some(true), Some(false), None, None]);
     }
 }

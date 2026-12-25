@@ -180,6 +180,31 @@ fn a_whole_mission_is_shown() {
     assert_eq!(show.lines(), include_str!("tests/whole.txt"));
 }
 
+/// At the verdict the clock stands and every panel reads how the mission ended, once. The teller answers a panel that
+/// says its language afterwards with it; the match asks the teller nothing more once its story has ended.
+#[test]
+fn the_verdict_is_told_once_where_the_hint_stands() {
+    let cases = [
+        ("win", "en", "H 7|Victory"),
+        ("hint \"The bell hangs at the bridge.\"\n        fail \"The bell is gone.\"", "en", "H 7|Defeat. The bell is gone."),
+        ("win", "de", "H 7|Sieg"),
+    ];
+    for (steps, language, hint) in cases {
+        let mut show = says(steps);
+        show.hears(3, &format!("L {language}"));
+        show.lines();
+        show.after(|play| play.enter(3, "bank"));
+        let told = show.lines();
+        assert!(told.contains(hint), "{steps}: {told}");
+        assert!(!told.contains("The bell hangs"), "the verdict has the hint's place: {told}");
+        assert!(told.contains(" s|"), "the clock stands: {told}");
+        show.wait_until(12);
+        assert_eq!(show.lines(), "", "told once");
+        show.hears(3, &format!("L {language}"));
+        assert!(show.lines().contains(hint), "a panel that says its language again");
+    }
+}
+
 #[test]
 fn a_panel_is_told_nothing_before_it_has_said_its_language() {
     let mut show = Show::of(meadow::whole());
@@ -353,7 +378,9 @@ fn each_player_hears_a_man_himself_or_by_radio() {
     show.hears(4, "L uk");
     show.lines();
     show.after(|play| play.enter(2, "bank"));
-    let told = "  2.0 S 2 loner n|Villager|Mind the rope.
+    // the baker has a body now, so both panels are told where the named friend is (this one's lines come first)
+    let told = "  2.0 F 7|
+  2.0 S 2 loner n|Villager|Mind the rope.
   2.0 to 4: S 2 loner r|Villager|Mind the rope.
 ";
     assert_eq!(show.lines(), told);
@@ -390,7 +417,8 @@ fn a_goal_is_told_again_when_its_pin_or_its_number_changes() {
     show.around = Box::new(Baker { metres: 2.0 });
     show.wait_until(3);
     show.after(|play| play.enter(4, "bank"));
-    let told = "  3.0 G 0 - @7|Find him: 0 traces.
+    let told = "  3.0 F 7|
+  3.0 G 0 - @7|Find him: 0 traces.
   4.0 G 0 - @7|Find him: one trace.
 ";
     assert_eq!(show.lines(), told);

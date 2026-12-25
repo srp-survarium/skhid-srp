@@ -800,6 +800,7 @@ impl Bots {
                     stuck_spots: filter.has_soft(),
                     drop_shuts: pending.was_unshut,
                     unshut_proof: pending.was_unshut,
+                    on_foot: !bot.may_leap(),
                     reach: filter.reach(),
                 };
                 super::drive::no_way_line(bot, tactics, (Some(from), Some(to)), pending.goal, last_end, retried, (time, side, objective));

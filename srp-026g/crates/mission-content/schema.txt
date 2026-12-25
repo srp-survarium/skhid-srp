@@ -95,7 +95,7 @@ node | built | props | prop | id:def(prop) kind:@prop-kind | model:game(model)! 
 # shared/looks.kdl
 # ---------------------------------------------------------------------------------------------------------
 node | built | looks | name | id:def(shown-name) shown:text[..20] | faction:faction! | - | A name over a head and in the kill list, with its faction. A body shows the name of the character it has now
-node | built | looks | look | id:def(look) | faction:faction! role:@role! gear:int[0..15] tier-up:int armour:@armour mask:bool wears:names(game(piece)) without:names(@bare-part) grenades:bool | - | A kit: clothes, armour, weapons. It is the outfit Player vs Bots gives that role at the tier of the players' gear, in the faction's clothes, so looks stay right when items change. "gear": it is always the outfit for a squad of this level, whatever the players' own is. "tier-up": so many of the bots' tiers above the players'. It says one of the two at the most. "wears": pieces of clothing by the game's own names (a pack for the back, a mask, a helmet, boots), each in the place of the kit's piece for that part of the body, so that the eye tells this man from the men beside him. "without": the parts of the body that stay bare, whatever the kit has there. "grenades": whether he carries hand grenades (left out: as the kit has it)
+node | built | looks | look | id:def(look) | faction:faction! role:@role! gear:int[0..15] tier-up:int gun:game(gun) armour:@armour mask:bool wears:names(game(piece)) without:names(@bare-part) grenades:bool | - | A kit: clothes, armour, weapons. It is the outfit Player vs Bots gives that role at the tier of the players' gear, in the faction's clothes, so looks stay right when items change. "gear": it is always the outfit for a squad of this level, whatever the players' own is. "tier-up": so many of the bots' tiers above the players'. It says one of the two at the most. "gun": the gun in his hands by the game's own name, in place of the kit's; it has to take the kit's rounds. "wears": pieces of clothing by the game's own names (a pack for the back, a mask, a helmet, boots), each in the place of the kit's piece for that part of the body, so that the eye tells this man from the men beside him. "without": the parts of the body that stay bare, whatever the kit has there. "grenades": whether he carries hand grenades (left out: as the kit has it)
 
 # ---------------------------------------------------------------------------------------------------------
 # shared/profiles.kdl
@@ -103,16 +103,16 @@ node | built | looks | look | id:def(look) | faction:faction! role:@role! gear:i
 node | built | profiles | profile | id:def(profile) | base:profile | profile | A kind of person. With "base" it starts as a copy of another
 node | built | profile | skill | bracket:@bracket | from:@skill-from | - | How well he fights. "from=dial" (enemies): the mission's one dial moves it inside the bracket. "from=profile" (friends): it stays
 node | built | profile | senses |  | sight:metres | - | How far he sees straight ahead while he is not fighting: 70 an ordinary man, 90 a lookout, 50 a civilian. At the edge of his view he sees a fifth of it, 25 m at most. What a man hears is the same for every kind and is not written
-node | built | profile | alertness |  | notice:number starts:@alarm | - | A factor on every time he needs to be sure of somebody: 1.0 an ordinary man, 0.7 a veteran, 1.5 a drunk at the fire. "starts=wary": his group is on guard from the beginning; a group cannot start raised
+node | built | profile | alertness |  | notice:number[0.1..10] starts:@alarm | - | A factor on every time he needs to be sure of somebody: 1.0 an ordinary man, 0.7 a veteran, 1.5 a drunk at the fire. "starts=wary": his group is on guard from the beginning; a group cannot start raised
 node | built | profile | fight |  | leave-post:metres run-to-alarm:bool fire:@fire keep-behind:bool chosen-last:bool spots:bool unnoticed:bool grenade-first:bool | - | How far he leaves his post; whether he runs to an alarm. "unnoticed" and "chosen-last" are how he starts: the step "treat" changes them. "grenade-first": a grenade thrower: at a foe behind cover within a throw he throws before he fires, while he has grenades (other men throw as the bots do today); "fire=with-humans" holds fire until the players fight; "chosen-last": enemies pick him last among their targets while he carries nothing and no order names him; "spots": presses the spot key (friends only). "unnoticed": enemies who are calm, suspicious or wary neither see nor hear him; only a friend of the players may have it
 node | built | profile | follow | | near:metres far:metres wait-beyond:metres ahead:metres | - | A follower keeps between near and far behind; a guide waits when the players are further back than wait-beyond, and is never further ahead of the nearest player than "ahead"
-node | built | profile | calm | | stop:span turn:number | - | How long he stays at a stop that names no time, and the seconds a turn takes
+node | built | profile | calm | | stop:span turn:number[0.1..10] | - | How long he stays at a stop that names no time, and the seconds a turn takes
 
 # ---------------------------------------------------------------------------------------------------------
 # shared/difficulty.kdl
 # ---------------------------------------------------------------------------------------------------------
 node | built | difficulties | difficulty | id:def(difficulty) | | difficulty | One level
-node | built | difficulty | enemies |  | skill:@bracket! notice:number! startle:seconds[0.1..7.9]! search:seconds[8..52]! count:number! | - | The enemies' bracket; a factor on every time to be sure (easy 1.3, hard 0.75); how long a man takes from the first thing he has to tell to his first shot or shout, in which a player can still stop him (easy 3, normal 2, hard 1.2); how long he searches after he last knew of an enemy (easy 20, normal 30, hard 45); a factor on every count. What is heard from how far never changes
+node | built | difficulty | enemies |  | skill:@bracket! notice:number[0.1..10]! startle:seconds[0.1..7.9]! search:seconds[8..52]! count:number! | - | The enemies' bracket; a factor on every time to be sure (easy 1.3, hard 0.75); how long a man takes from the first thing he has to tell to his first shot or shout, in which a player can still stop him (easy 3, normal 2, hard 1.2); how long he searches after he last knew of an enemy (easy 20, normal 30, hard 45); a factor on every count. What is heard from how far never changes
 node | built | difficulty | humans | | respawn:seconds! | - | Seconds until a dead player comes back at the checkpoint
 
 # ---------------------------------------------------------------------------------------------------------
@@ -139,7 +139,7 @@ node | built | motions | opening | id:def(opening) | clip:game(clip)! length:sec
 # ---------------------------------------------------------------------------------------------------------
 node | built | points,cameras,seats,areas,routes,sites | map | id:string | | - | The map these files belong to
 node | built | points | project | p:game(project) | | - | The game's map project in which these points were measured and the mission is played
-node | built | points | point | id:def(point) | x:number! y:number! z:number! yaw:degrees entry:bool min-distance:metres | - | A named position. "entry": a body may appear here when no player has a line to it and none is within 25 m (or min-distance, never under 10)
+node | built | points | point | id:def(point) | x:number! y:number! z:number! yaw:degrees entry:bool min-distance:metres on-ground:bool | - | A named position. "entry": a body may appear here when no player has a line to it and none is within 25 m (or min-distance, never under 10). "on-ground": it lies on the bare ground on purpose, so whoever is to use it finds it by a pin alone
 node | built | points | respawn-group | id:def(respawn-group) | | list(point) | Points at which players come back
 node | built | points | crate | id:def(crate) | at:point! | - | An ammo crate of the mission's map project stands here. It serves every side and fills medkits too
 node | built | cameras | camera | id:def(camera) | x:number! y:number! z:number! fov:degrees | - | Where a short scene's camera can stand. What it looks at is said by the shot
@@ -159,7 +159,7 @@ node | built | fork | leg | id:def(leg) | | leg | One of the ways of a fork
 # maps/<map>/sites.kdl
 # ---------------------------------------------------------------------------------------------------------
 node | built | sites | site | id:def(site) | center:point! | site | A camp or another place where people have posts
-node | built | site | post | id:def(post) kind:@post-kind | prio:int! at:point look:names(point) face:point route:route behind:metres | - | One spot with a job. The free post of highest priority is taken first. "inside": its holder has no body. A "sit" post needs 0.75 m free behind it
+node | built | site | post | id:def(post) kind:@post-kind | prio:int! at:point look:names(point) face:point route:names(route) behind:metres always:bool weight:int[1..] | - | One spot with a job. The free post of highest priority is taken first. "inside": its holder has no body. A "sit" post needs 0.75 m free behind it
 node | built | site | gather | id:def(gathering) | posts:names(post)! kinds:names(pastime)! | - | The men at these posts do one of these pastimes together, then another
 node | built | site | relief | | post:post! every:span! | - | The change of guard: so often another man walks over, they exchange a line, and the first takes a free post
 node | built | site | radio | | at:point! | - | The site's radio: the roll call is made from here, help is called from here, and a step can cut it
@@ -201,7 +201,7 @@ node | built | group | mix | | look:look! profile:profile! name:shown-name! shar
 node | built | group | life | | | life | Where its people live while calm
 node | built | group | missing |  | after:span! send:int | - | A member who does not come to a relief or a meeting stop in this time is missed: the group is wary for the rest of the run, and so many go to look, on the way he would have come. The other man of a pair knows after 5 s without this line
 node | built | life | site | id:site | | - | They hold this site's posts
-node | built | life | patrol | | route:route! formation:@formation gap:span | - | They walk this route together
+node | built | life | patrol | | route:names(route)! formation:@formation gap:span | - | They walk this route together
 node | built | character | starts | | at:point! pose:pose gun:@gun body:bool | - | Where he is at the start; "body=#false": he has no body until a stage brings him
 node | built | character | needed | | if-dead:dead-end! why:text[..48] through:one(stage/chapter) | - | The story needs him, and what his death does. "why": what players read when he is dead, as the reason of a lost mission: with "if-dead=fail", and with "if-dead=restart", where it also stands as they go back to the checkpoint. Each of the two has it, and a stage has none. "through": only to the end of that stage or chapter; left out: to the mission's end
 
@@ -380,6 +380,8 @@ node | built | ambush | tell | | ~trap:trap remark:remark ~round:area | - | What
 node | built | test-file | test | id:def(test) | humans:int[1..3]! difficulty:difficulty from:stage seed:int | test | A run by test players in the stand-in game
 node | built | test | draw | v:variant o:option | | - | This run draws that option
 node | built | test | lies | t:thing p:point | | - | In this run the thing lies at that one of its places
+node | built | test | draw-posts | | posts:names(post)! | - | This run mans these posts beside those that are always manned
+node | built | test | draw-route | route:route | | - | This run walks this route where it is one of several
 node | built | test | at | s:stage | | hints | What the test players do in that stage
 node | built | test | do | | | test-acts | Things the test does to the world at its start
 node | built | test | expect | | result:@result within:seconds stage:stage restarts-used:int never:@never holds:cond | - | What must come out: how it ends and how soon, the stage it reaches, restarts used, what must never happen, a condition that holds at the end

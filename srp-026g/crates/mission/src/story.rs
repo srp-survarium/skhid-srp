@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::condition::Condition;
 use crate::names::{Asks, NameKind, all};
-use crate::words::{How, TaskVerb};
+use crate::words::{How, HumanEvent, TaskVerb};
 use crate::{Arrival, Metres, Name, Played, Seconds, Speaker, Spot, Text, Whereabouts, Who};
 
 /// Something that is asked of the players.
@@ -84,7 +84,7 @@ impl Event {
             | Event::Timer(_)
             | Event::When(_)
             | Event::NoProgress(_)
-            | Event::Happening(Happening::Use { .. } | Happening::Seen(_)) => false,
+            | Event::Happening(Happening::Use { .. } | Happening::Seen(_) | Happening::Human(_)) => false,
         }
     }
 }
@@ -103,6 +103,8 @@ pub enum Happening {
     Done(Played),
     /// The character has come to the point.
     Arrived { who: Name, at: Name },
+    /// This has become of a player.
+    Human(HumanEvent),
 }
 
 /// Everything but a [`Deed`] is done by the story itself.
@@ -258,6 +260,7 @@ impl Asks for Happening {
                 each(NameKind::Character, who);
                 each(NameKind::Point, at);
             }
+            Happening::Human(_) => {}
         }
     }
 }

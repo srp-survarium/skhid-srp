@@ -7,7 +7,7 @@ use mission::words::Bark;
 use mission::{Drawn, Mission, Name};
 
 use super::super::meadow::{Bell, Meadow, drawn, name, with_a_foe};
-use super::super::run::End;
+use super::super::run::{End, Noted};
 use super::super::tell::{Around, Does};
 use super::super::watch::{Eye, Player, Press, Sight, ToldAFriend};
 use super::super::word::{Friend, FriendWord};
@@ -76,12 +76,15 @@ fn with_done<T>(at: Duration, east: f64, presses: &[Press], done: &[Does], does:
             at: eye,
             ahead: Position { x: (bridge.x - eye.x) / far, y: -eye.y / far, z: 0.0 },
         },
+        medkit: false,
         presses: presses.to_vec(),
     };
     does(&Scene {
         sight: Sight {
             at,
             players: BTreeMap::from([(PLAYER, player)]),
+            down: Default::default(),
+            dead: Default::default(),
             characters: BTreeMap::new(),
             friends: BTreeMap::new(),
             has_seen: Vec::new(),
@@ -115,7 +118,7 @@ fn a_living_player_calls_a_friend_who_waits_from_wherever_he_is() {
     let called = |from: usize, line: &str, offers: Option<FriendWord>| {
         with_scene(Duration::from_secs(9), 20.0, &[], |scene| {
             let friends = BTreeMap::from([(name("baker"), Friend { offers, last: None })]);
-            let sight = Sight { friends, players: scene.sight.players.clone(), characters: BTreeMap::new(), has_seen: Vec::new(), ..scene.sight };
+            let sight = Sight { friends, players: scene.sight.players.clone(), down: scene.sight.down.clone(), dead: scene.sight.dead.clone(), characters: BTreeMap::new(), has_seen: Vec::new(), ..scene.sight };
             begun().panel_says(from, line, &Scene { sight, around: &Baker, ..*scene }).words
         })
     };
@@ -143,6 +146,26 @@ fn what_an_enemy_does_is_read_in_the_round_in_which_it_is_seen() {
     opens_a_panel(&mut play, MOMENTS[0]);
     let due = plays(&mut play, (1, 20.0, None, true));
     assert_eq!(lines(&due), ["E alarm 500,0,-125|Villager"]);
+}
+
+/// The player at this look stands, lies or is dead: what the match's log says of him then.
+fn logged(play: &mut InPlay, second: u64, is: &str) -> Vec<String> {
+    with_scene(Duration::from_secs(second), 20.0, &[], |scene| {
+        let at_place = |so: &str| (is == so).then_some(PLAYER).into_iter().collect();
+        let players = if is == "stands" { scene.sight.players.clone() } else { BTreeMap::new() };
+        let sight = Sight { players, down: at_place("lies"), dead: at_place("dead"), characters: BTreeMap::new(), friends: BTreeMap::new(), ..scene.sight };
+        let due = play.round(&Scene { sight, ..*scene });
+        let his = due.noted.iter().filter(|note| matches!(note.what, Noted::Player { .. }));
+        his.map(|note| note.what.to_string().trim().to_owned()).collect()
+    })
+}
+
+#[test]
+fn the_log_tells_a_fall_a_help_and_a_death_apart() {
+    let mut play = begun();
+    let looks = (1..).zip(["stands", "lies", "stands", "lies", "dead", "dead"]);
+    let logged: Vec<String> = looks.flat_map(|(second, is)| logged(&mut play, second, is)).collect();
+    assert_eq!(logged, ["player 3: fallen", "player 3: helped up", "player 3: fallen", "player 3: died"]);
 }
 
 /// One round of a mission: its second, how far to the east the player stands, since when he holds his key, and whether the villager
@@ -258,7 +281,7 @@ fn a_mission_goes_from_its_first_goal_to_its_end() {
     let begins = with_scene(secs(3), 4.5, &held, |scene| play.round(scene));
     assert_eq!((lines(&begins), &begins.end), (vec![], &None));
     let rung = with_scene(secs(5), 4.5, &held, |scene| play.round(scene));
-    assert_eq!(lines(&rung), ["U - -|", "S 2 - v||Well rung."]);
+    assert_eq!(lines(&rung), ["U - -|", "S 2 - v||Well rung.", "N 595 s|", "H 7|Victory"]);
     assert_eq!(rung.end, Some(End::Won));
 
     let after = with_scene(secs(6), 4.5, &held, |scene| play.round(scene));

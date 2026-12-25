@@ -13,6 +13,10 @@ pub struct Trial {
     pub from: Option<Name>,
     /// Done to the world at the start.
     pub acts: Vec<Act>,
+    /// The posts that this run mans beside those that are always manned; none: its seed draws them.
+    pub posts: Vec<Name>,
+    /// The routes that this run walks where one of several is drawn; none: its seed draws them.
+    pub routes: Vec<Name>,
     /// What the players do in each stage.
     pub stages: Vec<(Name, Vec<Hint>)>,
     pub expect: Vec<Expect>,
@@ -60,10 +64,14 @@ impl Asks for Trial {
             humans: _,
             from,
             acts,
+            posts,
+            routes,
             stages,
             expect: _,
         } = self;
         all(NameKind::Stage, from, each);
+        all(NameKind::Post, posts, each);
+        all(NameKind::Route, routes, each);
         acts.asks(each);
         for (stage, hints) in stages {
             each(NameKind::Stage, stage);

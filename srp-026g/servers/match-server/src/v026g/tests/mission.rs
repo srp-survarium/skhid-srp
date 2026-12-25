@@ -14,7 +14,7 @@ use ::mission::things::{Trap, is_in_reach};
 use ::mission::words::How;
 use ::mission::{Arrival, DeadEnd, Humans, Mission, Name, Seconds, Span, Spot, Text, Who};
 use mapdata::motion::keys;
-use mission_rule::{Command, Life, Place, Side, SoundRow, TrapRow, Value, Verdict};
+use mission_rule::{Comes, Command, Life, Place, Side, SoundRow, TrapRow, Value, Verdict};
 use session::v026g::match_kind::MatchKind;
 use srp_validate::panel::Line;
 use survarium::v026g::maps::{self, MapId};
@@ -31,6 +31,7 @@ use super::{Bench, MAP_BATTERIES, MAP_TDM, seat_bots, session_of, setup, setup_v
 use crate::v026g::backfill::{self, Dropped};
 use crate::v026g::bots::maps::Maps;
 use crate::v026g::drive::key;
+use crate::v026g::game::Handover;
 use crate::v026g::missions::{APART, Missions};
 use crate::v026g::registry::{CreateError, JoinError, MatchPlayer};
 use crate::v026g::{MatchEnd, MatchRegistry, MatchSetup, Settings, record, world_check};
@@ -134,9 +135,12 @@ fn open_floor() -> Arc<Maps> {
     MAPS.get_or_init(|| walking_map_of(missions_map())).clone()
 }
 
-/// The match of this roster on a server that has this mission, and [`open_floor`] unless the settings name other maps.
+/// The match of this roster on a server that has this mission. Unless the settings name other maps: a match on the missions' map
+/// has [`open_floor`], and one on another map a store with nothing in it. It must not ask the floor's store, which would drop the
+/// floor, under the tests beside it, to make room.
 fn bench_of(mission: Mission, setup: MatchSetup, settings: Settings) -> Bench {
-    let settings = Settings { maps: settings.maps.clone().or_else(|| Some(open_floor())), ..settings };
+    let own_maps = || if setup.played.map().id == missions_map() { open_floor() } else { Maps::new(None) };
+    let settings = Settings { maps: settings.maps.clone().or_else(|| Some(own_maps())), ..settings };
     let places = setup.players.iter().enumerate();
     let bodies: Vec<usize> = places.filter(|(_, player)| player.driven).map(|(place, _)| place).collect();
     Bench::with_registry(registry(mission), setup, settings, &[], &bodies, true)
@@ -168,6 +172,109 @@ fn a_mission_for_one_begins_with_one_player() {
     assert!(bench.until(3_000, plays));
     assert_eq!(bench.clients[0].entered(), [0]);
     bench.assert_no_faults();
+}
+
+/// The players of a mission, so many, have come and are in step, one after another, and the server's bots are not given their
+/// map: as long as the server reads it.
+fn come_while_the_map_is_read(humans: usize) -> Bench {
+    let mut bench = mission_bench(humans);
+    come_while_held(&mut bench);
+    for place in 1..humans {
+        bench.join(place);
+    }
+    bench
+}
+
+/// The first player of this match comes and is in step, and the server's bots are not given their map.
+fn come_while_held(bench: &mut Bench) {
+    bench.clients[0].connect();
+    assert!(bench.until(1_000, |bench| bench.clients[0].model.options.is_some()));
+    hand_the_map(bench, Handover::Held);
+    bench.clients[0].ready();
+    assert!(bench.until(30_000, |bench| bench.stages().starts_with('L') && bench.clients[0].model.is_synced()));
+}
+
+/// How often the game of place `told` was told that the player of place `player` entered.
+fn entries(bench: &Bench, told: usize, player: u8) -> usize {
+    let is_his = |message: &ServerMessage| matches!(message, ServerMessage::PlayerEntered { player: who, .. } if *who == player);
+    bench.clients[told].got(|message| is_his(message).then_some(())).len()
+}
+
+fn hand_the_map(bench: &mut Bench, handover: Handover) {
+    let id = bench.match_id;
+    bench.server.games.get_mut(&id).expect("the match is running").set_bots_handover(handover);
+}
+
+/// Until the server has read the mission's map nobody is in its match, its player neither: the clock, the story and the people
+/// begin together, when the map is there.
+#[test]
+fn nothing_of_a_mission_begins_before_its_map_is_read() {
+    let mut bench = come_while_the_map_is_read(1);
+    bench.clients[0].say_on_panel(0, "L uk");
+    let is_told_its_time = |bench: &Bench| bench.clients[0].panel_lines().iter().any(|line| line.starts_with("N "));
+    bench.run(20_000);
+    assert_eq!(bench.clients[0].entered(), [] as [u8; 0]);
+    assert_eq!(bench.game().rule_state(), state::WAITING_FOR_PLAYERS);
+    assert!(!is_told_its_time(&bench), "the story runs: {:?}", bench.clients[0].panel_lines());
+    hand_the_map(&mut bench, Handover::Now);
+    assert!(bench.until(3_000, |bench| plays(bench) && bench.clients[0].entered().len() == 1 + STANDING));
+    assert!(bench.until(2_000, is_told_its_time), "{:?}", bench.clients[0].panel_lines());
+    bench.assert_no_faults();
+}
+
+/// A map that is never read: the match is not made, and nothing of it counts.
+#[test]
+fn a_mission_whose_map_is_never_read_is_not_made() {
+    let mut bench = come_while_the_map_is_read(1);
+    assert_eq!(result_within(&mut bench, 65_000), (MatchEnd::NotMade, None));
+}
+
+/// A game that uploads nothing while it is held is not taken for one that stands still: it does not play yet.
+#[test]
+fn a_held_player_who_uploads_nothing_is_not_dropped_as_stalled() {
+    let mut settings = Settings::default();
+    settings.timing.pvb_stall = Duration::from_secs(5);
+    let mission = the_mission();
+    let setup = roster(&mission, 1);
+    let mut bench = bench_of(mission, setup, settings);
+    come_while_held(&mut bench);
+    bench.clients[0].no_uploads = true;
+    let asked = bench.clients[0].upload_requests;
+    bench.run(20_000);
+    assert!(bench.clients[0].upload_requests > asked, "nobody asked it for a world");
+    assert!(bench.results.try_recv().is_err(), "the match is over");
+    hand_the_map(&mut bench, Handover::Now);
+    assert!(bench.until(3_000, plays));
+}
+
+/// A second player who comes while the first is held is held too, and when the map is there each is let in once.
+#[test]
+fn players_held_together_are_each_let_in_once() {
+    let mut bench = come_while_the_map_is_read(2);
+    bench.run(5_000);
+    assert_eq!([0, 1].map(|told| bench.clients[told].entered()), [[] as [u8; 0]; 2]);
+    hand_the_map(&mut bench, Handover::Now);
+    assert!(bench.until(3_000, two_play), "{:?}", bench.clients[0].entered());
+    bench.run(5_000);
+    for told in [0, 1] {
+        assert_eq!([0, 1].map(|player| entries(&bench, told, player)), [1, 1], "as told to place {told}");
+    }
+    bench.assert_no_faults();
+}
+
+/// A player who leaves, or whose link breaks, while he is held is not let in when the map is there; the other one is.
+#[test]
+fn a_player_who_goes_while_he_is_held_is_not_let_in() {
+    for goes in [Client::leave, Client::drop_link] {
+        let mut bench = come_while_the_map_is_read(2);
+        goes(&mut bench.clients[1]);
+        bench.run(5_000);
+        hand_the_map(&mut bench, Handover::Now);
+        let is_with_his_people = |bench: &Bench| plays(bench) && bench.clients[0].entered().len() == 1 + STANDING;
+        assert!(bench.until(3_000, is_with_his_people), "{:?}", bench.clients[0].entered());
+        bench.run(5_000);
+        assert_eq!([0, 1].map(|player| entries(&bench, 0, player)), [1, 0]);
+    }
 }
 
 /// Its games are told that it is a mission; it plays at once; the worlds with the mission's own state are taken.
@@ -402,8 +509,8 @@ fn a_man_of_a_mission_keeps_to_his_place() {
     show(&mut bench, 0, None);
     let bridge = kept.map.points[&name("bridge")].position;
     let away = |metres: f64| Position { x: bridge.x - metres, ..bridge };
-    assert!(!walks_when_shown_at(&mut bench, 2, away(0.0)));
-    assert!(walks_when_shown_at(&mut bench, 2, away(8.0)));
+    assert!(stands_when_shown_at(&mut bench, 2, away(0.0)));
+    assert!(sets_off_when_shown_at(&mut bench, 2, away(8.0)));
     bench.assert_no_faults();
 }
 
@@ -435,13 +542,26 @@ fn a_man_gets_no_spot_on_a_trap_that_does_not_spare_him() {
     assert!(!is_in_reach(spot, other) && other.distance(bridge) >= APART, "{other:?} after {spot:?}");
 }
 
-/// Whether the body at this place walks when the game of player 0 shows it here for a while.
-fn walks_when_shown_at(bench: &mut Bench, place: u8, at: Position) -> bool {
-    show(bench, place.into(), Some([at.x, at.y, at.z].map(|metres| metres as f32)));
+/// Whether the man at this place stands where the game of player 0 shows his body: once he has had 5 s to come to rest, he presses no
+/// key to walk for as long again.
+fn stands_when_shown_at(bench: &mut Bench, place: u8, at: Position) -> bool {
+    show_at(bench, place, at);
     bench.run(5_000);
     let before = bench.clients[0].relays_of(place).len();
     bench.run(5_000);
-    walks_since(bench, place, before)
+    !walks_since(bench, place, before)
+}
+
+/// Whether he sets off from there within 10 s. The game shows his body where it was all the while, so he soon takes himself for stuck and
+/// may stand again: he has set off all the same.
+fn sets_off_when_shown_at(bench: &mut Bench, place: u8, at: Position) -> bool {
+    show_at(bench, place, at);
+    let before = bench.clients[0].relays_of(place).len();
+    bench.until(10_000, |bench| walks_since(bench, place, before))
+}
+
+fn show_at(bench: &mut Bench, place: u8, at: Position) {
+    show(bench, place.into(), Some([at.x, at.y, at.z].map(|metres| metres as f32)));
 }
 
 /// Whether the body at this place has pressed a key to walk since so many of its inputs.
@@ -474,8 +594,8 @@ fn a_man_whom_a_player_would_see_come_comes_in_elsewhere_and_walks_to_his_place(
     let came_in_at = life(&bench, 0, baker).expect("his life").point;
     assert_ne!(Some(usize::from(came_in_at.get())), row_of_the_log);
     // At his place first: a body that is shown still while he walks is reckoned ahead of where it is, and he never comes to stand.
-    assert!(!walks_when_shown_at(&mut bench, baker, log));
-    assert!(walks_when_shown_at(&mut bench, baker, room));
+    assert!(stands_when_shown_at(&mut bench, baker, log));
+    assert!(sets_off_when_shown_at(&mut bench, baker, room));
     bench.assert_no_faults();
 }
 
@@ -566,8 +686,8 @@ fn a_camp_whose_radio_gets_no_answer_is_calm_no_more() {
     bench.assert_no_faults();
 }
 
-/// Two men live at the lodge: one guards its door at the bridge, the other sits at the fire. The number of the first among the mission's
-/// people.
+/// Two men live at the lodge: one guards its door at the bridge, the other sits at the fire, in every match. The number of the first among
+/// the mission's people.
 fn with_two_at_the_lodge() -> (Mission, usize) {
     let mut mission = with_calm_men(with_a_patrol(1));
     let villagers = &mission.cast.groups[&name("villagers")].people;
@@ -578,6 +698,9 @@ fn with_two_at_the_lodge() -> (Mission, usize) {
     let herd = mission.cast.groups.get_mut(&name("herd")).expect("a herd");
     herd.people = vec![two.expect("a man without a name")];
     herd.life = Some(Routine::Site(name("lodge")));
+    for post in &mut mission.map.sites.get_mut(&name("lodge")).expect("a lodge").posts {
+        post.always = ["door", "fire"].contains(&post.name.as_str());
+    }
     let first = mission.cast.men().iter().position(|man| man.group.as_str() == "herd").expect("a herdsman");
     (mission, first)
 }
@@ -718,7 +841,7 @@ fn a_man_whose_life_is_lost_is_told_of_a_new_one_alone_and_comes_in_once() {
     run_with_lives(&mut bench, 1, 5_000);
     let game = &bench.clients[0];
     let life = life(&bench, 0, second).expect("his life");
-    let spawn = Command::Spawn { place: Place::new(second).expect("a place"), life };
+    let spawn = Command::Spawn { place: Place::new(second).expect("a place"), life, comes: Comes::New };
     let spawn: Vec<u8> = spawn.values().map(Value::byte).collect();
     // A message comes again until it is acknowledged: each is of a tick of its own.
     let values = game.got(|message| match *message {
@@ -880,7 +1003,7 @@ fn a_players_game_cannot_command() {
     bench.run(1_000);
     let life = life(&bench, 0, 3).expect("a life");
     let place = Place::new(1).expect("a place");
-    for value in (Command::Spawn { place, life }).values() {
+    for value in (Command::Spawn { place, life, comes: Comes::New }).values() {
         bench.clients[1].profile_input(value.byte());
         bench.run(100);
     }
@@ -1119,7 +1242,7 @@ fn come(bench: &mut Bench) {
     bench.clients[0].ready();
 }
 
-/// The game shows the verdict for 3 s. None of its worlds is believed from the start on: it has more kills than anybody can make.
+/// The players read the verdict before the match ends. None of its worlds is believed from the start on: it has more kills than anybody can make.
 #[test]
 fn the_storys_end_ends_the_match_with_its_verdict() {
     let burnt = Step::Fail(Text::read("Burnt.").expect("a line"));
@@ -1128,9 +1251,9 @@ fn the_storys_end_ends_the_match_with_its_verdict() {
         bench.clients[0].sim.kills_from = Some((bench.clock() / 50 * 50 + 100, 900));
         assert!(bench.until(5_000, |bench| verdict(bench) == Some(told)), "{told:?}");
         let shown_at = bench.ms;
-        assert_eq!(result_within(&mut bench, 5_000), (MatchEnd::ModeRule, Some(winner)));
+        assert_eq!(result_within(&mut bench, 9_000), (MatchEnd::ModeRule, Some(winner)));
         let shown_for = bench.ms - shown_at;
-        assert!((2_900..3_300).contains(&shown_for), "{shown_for} ms");
+        assert!((6_900..7_300).contains(&shown_for), "{shown_for} ms");
     }
 }
 
@@ -1142,7 +1265,10 @@ fn an_end_that_comes_late_is_still_shown_in_time() {
     lose_from(&mut bench, id::PROFILE_INPUT_RELAY, first_body, 1_000);
     assert_eq!(verdict(&bench), None);
     assert!(bench.until(2_500, |bench| verdict(bench) == Some(Verdict::Won)));
-    assert_eq!(result_within(&mut bench, 3_000), (MatchEnd::ModeRule, Some(0)));
+    assert!(bench.results.try_recv().is_err(), "the match goes on when the game has the verdict");
+    // The result comes the end delay after the time the end is stamped with, which is when a game has it at the
+    // soonest: the limit stands clear of the delay, and only stops a match that never ends.
+    assert_eq!(result_within(&mut bench, 9_000), (MatchEnd::ModeRule, Some(0)));
 }
 
 /// The use key goes down. His eyes stay on what [`show`] has him look at: [`Client::input`] would turn them away.
@@ -1174,38 +1300,43 @@ fn a_player_uses_what_the_story_waits_for_and_his_panel_says_so() {
     bench.assert_no_faults();
 }
 
-/// The weaver stands at the bridge while the player is far away. When the player has been there the story has him go with the
-/// players, until one of them comes to him once more, further off, and sends him back.
+/// The weaver stands at the bridge. When the player comes there the story has him go with the players, until one of them uses him: then he
+/// goes back to his own life. Two matches, for the server reckons a man who has set off away from where the game shows his body, and then the
+/// player's key hits nobody.
 #[test]
 fn a_man_goes_with_the_players_as_long_as_the_story_orders_it() {
-    let who = || Who::Character(name("weaver"));
-    let goes_with_them = Step::Deed(Deed::Order { who: who(), order: Order::Follow { who: Who::Humans, listens: true } });
-    let uses = Happening::Use { spot: Spot::Character(name("weaver")), hold: None };
-    let goes_back = once(uses, vec![Step::Deed(Deed::Release(who()))]);
-    let mut mission = with_rules(mission(Humans { least: 1, most: 1 }, 1), vec![at_the_bridge(vec![goes_with_them]), goes_back]);
-    mission.head.variants[0].options.truncate(1);
-    let setup = roster(&mission, 1);
-    let mut bench = patrol_bench_of(mission, setup, open_floor());
-    let (weaver, far) = (2, [-20.0, 0.0, 20.0]);
-    let [x, y, z] = bridge().map(f64::from);
-    let at_his_post = Position { x, y, z };
-    show(&mut bench, 0, Some(far));
-    assert!(bench.until(3_000, |bench| bench.clients[0].entered().contains(&weaver) && plays(bench)));
-    assert!(!walks_when_shown_at(&mut bench, weaver, at_his_post));
+    for lets_him_go in [false, true] {
+        let who = || Who::Character(name("weaver"));
+        let goes_with_them = Step::Deed(Deed::Order { who: who(), order: Order::Follow { who: Who::Humans, listens: true } });
+        let uses = Happening::Use { spot: Spot::Character(name("weaver")), hold: None };
+        let goes_back = once(uses, vec![Step::Deed(Deed::Release(who()))]);
+        let mut mission = with_rules(mission(Humans { least: 1, most: 1 }, 1), vec![at_the_bridge(vec![goes_with_them]), goes_back]);
+        mission.head.variants[0].options.truncate(1);
+        let setup = roster(&mission, 1);
+        let mut bench = patrol_bench_of(mission, setup, open_floor());
+        let (weaver, far) = (2, [-20.0, 0.0, 20.0]);
+        let [x, y, z] = bridge().map(f64::from);
+        let at_his_post = Position { x, y, z };
+        show(&mut bench, 0, Some(far));
+        assert!(bench.until(3_000, |bench| bench.clients[0].entered().contains(&weaver) && plays(bench)));
+        assert!(stands_when_shown_at(&mut bench, weaver, at_his_post));
 
-    show(&mut bench, 0, Some(bridge()));
-    bench.run(5_000);
-    show(&mut bench, 0, Some(far));
-    assert!(walks_when_shown_at(&mut bench, weaver, at_his_post));
-
-    // Before the player, who looks at him, and not so near that he steps aside.
-    let [x, y, z] = far;
-    show(&mut bench, weaver.into(), Some([x, y, z + 1.4]));
-    bench.run(5_000);
-    uses_what_he_looks_at(&mut bench.clients[0]);
-    bench.run(1_000);
-    assert!(!walks_when_shown_at(&mut bench, weaver, at_his_post));
-    bench.assert_no_faults();
+        // Before him, looking at him, and not so near that he steps aside.
+        let [x, y, z] = bridge();
+        show(&mut bench, 0, Some([x, y, z - 1.4]));
+        bench.run(5_000);
+        if lets_him_go {
+            uses_what_he_looks_at(&mut bench.clients[0]);
+            bench.run(1_000);
+        }
+        show(&mut bench, 0, Some(far));
+        if lets_him_go {
+            assert!(stands_when_shown_at(&mut bench, weaver, at_his_post));
+        } else {
+            assert!(sets_off_when_shown_at(&mut bench, weaver, at_his_post));
+        }
+        bench.assert_no_faults();
+    }
 }
 
 /// From the bridge to the room, once the player comes to the bridge.
@@ -1225,11 +1356,11 @@ fn a_man_goes_a_route_before_the_players_and_the_story_hears_that_he_has_come() 
     let weaver = 2;
     show(&mut bench, 0, Some([-20.0, 0.0, 20.0]));
     assert!(bench.until(3_000, |bench| bench.clients[0].entered().contains(&weaver) && plays(bench)));
-    assert!(!walks_when_shown_at(&mut bench, weaver, bridge_at));
+    assert!(stands_when_shown_at(&mut bench, weaver, bridge_at));
 
     let [x, y, z] = bridge();
     show(&mut bench, 0, Some([x, y, z - 2.0]));
-    assert!(walks_when_shown_at(&mut bench, weaver, bridge_at));
+    assert!(sets_off_when_shown_at(&mut bench, weaver, bridge_at));
     assert_eq!(verdict(&bench), None);
     show(&mut bench, weaver.into(), Some([room.x, room.y, room.z].map(|metres| metres as f32)));
     assert!(bench.until(5_000, |bench| verdict(bench) == Some(Verdict::Won)));
@@ -1285,9 +1416,14 @@ impl WithAFriend {
         show(&mut self.bench, 0, Some([-20.0, 0.0, 20.0]));
     }
 
-    fn does_he_walk(&mut self) -> bool {
+    fn stands(&mut self) -> bool {
         let [x, y, z] = bridge().map(f64::from);
-        walks_when_shown_at(&mut self.bench, self.weaver, Position { x, y, z })
+        stands_when_shown_at(&mut self.bench, self.weaver, Position { x, y, z })
+    }
+
+    fn sets_off(&mut self) -> bool {
+        let [x, y, z] = bridge().map(f64::from);
+        sets_off_when_shown_at(&mut self.bench, self.weaver, Position { x, y, z })
     }
 }
 
@@ -1296,9 +1432,9 @@ impl WithAFriend {
 fn a_man_who_goes_with_the_players_waits_when_a_player_tells_him_to_and_comes_when_he_is_told() {
     let mut with_him = WithAFriend::at_the_bridge();
     with_him.tells_him("U wait -|");
-    assert!(!with_him.does_he_walk());
+    assert!(with_him.stands());
     with_him.tells_him("U follow -|");
-    assert!(with_him.does_he_walk());
+    assert!(with_him.sets_off());
     with_him.bench.assert_no_faults();
 }
 
@@ -1314,7 +1450,7 @@ fn a_friend_who_waits_is_called_from_afar() {
     with_him.bench.run(1_000);
     let comes = with_him.line("W ");
     assert!(comes.starts_with(&format!("W comes {weaver} you -|")), "{comes}");
-    assert!(with_him.does_he_walk());
+    assert!(with_him.sets_off());
     with_him.bench.assert_no_faults();
 }
 
@@ -1392,7 +1528,7 @@ fn a_mission_whose_time_is_up_is_lost() {
     let mut bench = timed(20);
     bench.run(20_000);
     assert!(bench.results.try_recv().is_err(), "the games show it for a while");
-    assert_eq!(result_within(&mut bench, 5_000), (MatchEnd::ModeRule, Some(1)));
+    assert_eq!(result_within(&mut bench, 8_000), (MatchEnd::ModeRule, Some(1)));
 }
 
 /// Nobody killed him: he has no kit that a life could begin in, and his mission cannot do without him.
@@ -1410,13 +1546,18 @@ fn a_mission_without_a_man_whom_it_needs_is_over_and_nobody_has_won_it() {
     assert_eq!(result_within(&mut bench, 5_000), (MatchEnd::Deserted, None));
 }
 
+/// A mission whose map the server cannot read, for want of a folder or of its file in it, is not made: nobody waits for what
+/// never comes, and nobody is in it.
 #[test]
-fn a_mission_whose_map_the_server_cannot_read_is_over_and_nobody_has_won_it() {
-    let mission = the_mission();
-    let setup = roster(&mission, 1);
-    let mut bench = bench_of(mission, setup, Settings { maps: Some(Maps::new(None)), ..Settings::default() });
-    come(&mut bench);
-    assert_eq!(result_within(&mut bench, 5_000), (MatchEnd::Deserted, None));
+fn a_mission_whose_map_the_server_cannot_read_is_not_made() {
+    for maps in [Maps::new(None), walking_map_of(MAP_TDM)] {
+        let mission = the_mission();
+        let setup = roster(&mission, 1);
+        let mut bench = bench_of(mission, setup, Settings { maps: Some(maps), ..Settings::default() });
+        come(&mut bench);
+        assert_eq!(result_within(&mut bench, 10_000), (MatchEnd::NotMade, None));
+        assert_eq!(bench.clients[0].entered(), [] as [u8; 0]);
+    }
 }
 
 /// A match of a mission with the lines its panels are told.

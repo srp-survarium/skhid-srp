@@ -1,0 +1,161 @@
+; The squad's fallen (MissionPanelHarness.as, the steps of lines.txt's head), which check.sh plays after
+; lines.txt and again on 2560x1440 and 2560x1080 screens:
+; The seconds run by the clock, so `down` is told again before a look that reads them.
+;   down <ms>, help <place> <medkit>, helping <place> <part>, giving <part>, mate <place> <ms>  the game's calls
+
+[a fallen player reads his seconds and the key, and who helps him; at 0 while helped, what happens if the help stops]
+< M|
+list Ann ally, Rook ally, Marta ally
+= down
+down 24000
+= down You are down: 24 s / Hold K to give up
+= down-place centred, above the screen's foot
+= gun away
+= prompt
+giving 0.5
+helping 2 0.4
+down 24000
+= down Marta is helping you / You are down: 24 s / Hold K to give up
+; how far the help is, only the helper sees
+= prompt
+helping -1 0
+down 24000
+= down You are down: 24 s / Hold K to give up
+= prompt
+helping 2 0.2
+down 0
+= down Marta is helping you / If the help stops, you die. / Hold K to give up
+down -1
+helping -1 0
+= down
+= gun there
+
+[a talk ends when the player falls]
+< M|
+< T 4 border|Miller
+< S - border 1 1|Miller|Good morning. What brings you here?
+< A 1 w 1|Not now.
+down 30000
+= talk
+down 30000
+= down You are down: 30 s / Hold K to give up
+down -1
+
+[a mate's fall is told once, large, with a dart, and his rows are in the fallen colour until he is up]
+< M|
+list Ann ally, Rook ally, Marta ally
+players 1 10 0, 2 0 10
+face 0 0 0
+mate 1 24000
+= enemy Rook is down!
+= dart 90
+= fallen 1
+= gun there
+; his dot on the maps blinks slowly while he lies
+watch 1600
+= dots blink
+wait 2900
+mate 1 23000
+= enemy
+mate 1 -1
+= fallen
+players 1 10 0, 2 0 10
+watch 1600
+= dots steady
+
+[a mate's fall is told over an open talk, clear of its words, and the chat stands over it]
+< M|
+list Ann ally, Rook ally
+players 1 10 0
+face 0 0 0
+< T 4 border|Miller
+< S - border 1 1|Miller|Good morning. What brings you here?
+< A 1 w 1|Not now.
+say Ann|On my way.
+mate 1 24000
+= enemy Rook is down!
+= fall-over-talk clear
+= chat-over-line clear
+mate 1 -1
+
+[two falls are told in one line, and an alarm waits for it]
+< M|
+list Ann ally, Rook ally, Marta ally
+players 1 10 0, 2 0 10
+mate 1 24000
+mate 2 24000
+= enemy Rook and Marta are down!
+< E alarm 1000,0,1000|Bandit
+= enemy Rook and Marta are down!
+wait 4500
+= enemy Bandit raised the alarm!
+mate 1 -1
+mate 2 -1
+
+[a fall where the maps were never told is told without a dart]
+< M|
+list Ann ally, Rook ally
+mate 1 24000
+= enemy Rook is down!
+= dart none
+mate 1 -1
+
+[helping somebody up: the offer names whose medkit it takes, then the bar]
+< M|
+list Ann ally, Rook ally
+help 1 1
+= prompt Help Rook (E)
+help 1 2
+= prompt Help Rook (E), your medkit
+help 1 0
+= prompt No medkit
+helping 1 0.62
+= prompt Progress: 62%
+= prompt-bar there
+= gun away
+helping -1 0
+help -1 0
+= prompt
+= gun there
+
+[after the fight's end a fallen player reads no seconds and no key, only who helps him]
+< M|
+list Ann ally, Rook ally
+down 12000
+down -2
+= down
+= gun away
+helping 1 0.4
+= down Rook is helping you
+helping -1 0
+= down
+down -1
+= gun there
+
+[a fallen player has no prompt, the game's own neither, and no talk opens]
+< M|
+game Pick up (E)
+down 30000
+= prompt
+< T 4 border|Miller
+= talk
+down 30000
+= down You are down: 30 s / Hold K to give up
+down -1
+
+[the use key over a fallen mate's offer holds nothing of the server's prompt, and without a medkit that prompt stands]
+< M|
+list Ann ally, Rook ally
+< U open 2|
+help 1 1
+use held
+help -1 0
+= prompt Open (E)
+use let go
+help 1 0
+= prompt Open (E)
+help -1 0
+
+[in every dictionary the fall's line and a waiting friend's row are filled]
+< M|
+languages

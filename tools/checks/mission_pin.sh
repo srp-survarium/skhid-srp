@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Patch 602: the goal of a mission has its pin in the world.
+# Patch 602: the goal of a mission has its pin in the world; patch 612: a mission's named friends have their tag, and the one who waits two bars.
 set -euo pipefail
 main=$(git worktree list --porcelain | sed -n '1s/^worktree //p')
 exe=${SKHID_ORIGINAL_EXE:-$main/private/function-map/inputs/026g/survarium.exe}

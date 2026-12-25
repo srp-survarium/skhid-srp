@@ -504,7 +504,8 @@ fn one_man_goes_after_a_group_that_does_not_answer() {
         }
         game.until(2_000);
         if mate == Mate::IsDead {
-            game.kills(MATE, STANDS[MATE], Shot::Quiet);
+            // Behind the wall, where nobody finds him first.
+            game.kills(MATE, [42.0, 14.0], Shot::Quiet);
         }
         game.bots.hears_no_answer(GUARD, PLACES.map(at).into(), game.clock);
         if mate == Mate::IsDead {
@@ -1131,6 +1132,7 @@ fn a_missions_dial_counts_the_men_killed_in_a_fight_alone() {
         tuning.skill.min_events = 2;
         let look_ms = tuning.skill.every_s * 1000;
         let mut run = Setup { mode: Mode::Mission, tuning, late: Some(FAR), ..Setup::with_player_at(HIDDEN) }.begins();
+        run.until(2_000);
         for man in [GUARD, MATE] {
             if in_a_fight {
                 run.makes_out(man, HIDDEN);
@@ -1146,7 +1148,8 @@ fn a_missions_dial_counts_the_men_killed_in_a_fight_alone() {
     }
 }
 
-/// The friend and the player are behind the wall. Their way to the next cover leads round its end, 23 m from the guard.
+/// The friend and the player are behind the wall. Their way to the next cover leads round its end, 23 m from the guard. The player stays
+/// where he is, and in the end the friend tells him to come up.
 #[test]
 fn the_guide_says_now_when_the_guard_looks_away_and_never_while_he_looks_at_the_way() {
     let said = |guard_looks_at: [f32; 2]| {
@@ -1163,7 +1166,8 @@ fn the_guide_says_now_when_the_guard_looks_away_and_never_while_he_looks_at_the_
         said
     };
     assert_eq!(said([38.0, 33.0]), [Bark::GuideWait]);
-    assert_eq!(said(LOOKS[GUARD]).last(), Some(&Bark::GuideNow));
+    let last_of_the_guard = said(LOOKS[GUARD]).into_iter().rfind(|what| [Bark::GuideWait, Bark::GuideNow].contains(what));
+    assert_eq!(last_of_the_guard, Some(Bark::GuideNow));
 }
 
 /// Calm men overlook this guide, so while no player is beside him nobody would be noticed. The guard looks at the way all the time.

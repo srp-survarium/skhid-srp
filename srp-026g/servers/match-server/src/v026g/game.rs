@@ -4064,6 +4064,9 @@ impl Game {
             }
             // poll_roster schedules entry only after a matching catch-up
             // hash, independently of this snapshot's transport ACK.
+        } else if entering && self.holds_the_players() {
+            // `poll_driven` lets him in when the mission's map is read.
+            log::info!("Match {id:#x}: player {index} is in step and waits for the mission's map");
         } else if entering {
             let at = grid_up(clock.max(time + 1) + ROSTER_LEAD_MS);
             let at = self.roster_change(None, index, true, at, now);
@@ -6868,7 +6871,8 @@ impl Game {
         if let Beyond::Mission { drawn: mission, .. } = &self.formed.beyond {
             let longest = mission.head.longest().duration().as_millis();
             let longest = u32::try_from(longest).unwrap_or(u32::MAX);
-            return Some(longest.saturating_add(story::WAITS_FOR_ITS_MAP).saturating_add(rules::END_DELAY_MS));
+            let end_delay = self.settings.timing.mission_end_delay_ms;
+            return Some(longest.saturating_add(story::WAITS_FOR_ITS_MAP).saturating_add(end_delay));
         }
         self.formed.played.map().artefact_hunt.map(|params| params.horizon())
     }
@@ -7053,9 +7057,11 @@ impl Game {
         let stall = self.settings.timing.pvb_stall;
         // The wait is counted in play only: a request a game did not
         // answer before it was resynced or left is no stall of the game it
-        // is now.
+        // is now, and a mission's player whom it holds outside while its
+        // map is read does not play yet (that wait has its own limit).
+        let is_held = self.holds_the_players();
         for peer in self.peers.iter_mut().flatten() {
-            if peer.stage != Stage::Live {
+            if peer.stage != Stage::Live || is_held {
                 peer.unanswered_since = None;
             }
         }

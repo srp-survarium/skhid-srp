@@ -15,6 +15,13 @@ name = "ban-reason"
 version = "0.1.0"
 
 [[package]]
+name = "calm-hold"
+version = "0.1.0"
+dependencies = [
+ "weapon-modules",
+]
+
+[[package]]
 name = "calm-walk"
 version = "0.1.0"
 
@@ -34,6 +41,10 @@ name = "match-place"
 version = "0.1.0"
 
 [[package]]
+name = "mission-report"
+version = "0.1.0"
+
+[[package]]
 name = "mission-rule"
 version = "0.1.0"
 dependencies = [
@@ -47,9 +58,11 @@ dependencies = [
  "artefact-carry",
  "artefact-hunt-rule",
  "ban-reason",
+ "calm-hold",
  "calm-walk",
  "catch-battery-rule",
  "ffa-spawn",
+ "mission-report",
  "mission-rule",
  "quick-order",
  "ragdoll",

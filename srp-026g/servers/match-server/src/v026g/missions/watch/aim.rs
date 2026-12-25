@@ -1,17 +1,13 @@
 //! What a player looks at within the reach of the use key.
 
+use mission::hand::{NEAR_M, REACH_M, clear_to};
 use mission::map::Position;
 use mission::{Map, Spot};
+use mission_rule::{in_reach, looks_past};
 
 use super::Sight;
 
-/// The game's own use key reaches so far along the view, in metres.
-const REACH: f64 = 1.8;
-/// The view has to pass a point, or a part of a man, within so many metres.
-const NEAR: f64 = 0.4;
-/// A point lies on a floor, which would stand in the way itself. So the clear line goes to a place so many metres over it.
-const OVER_A_POINT: f64 = 0.3;
-/// The parts of a man, by their heights over his feet: together he is looked at from his shins to his head. With [`NEAR`]
+/// The parts of a man, by their heights over his feet: together he is looked at from his shins to his head. With [`NEAR_M`]
 /// round each they leave no gap between them; whether any bit of him can be seen is another question
 /// ([`super::super::unseen`]).
 const PARTS: [f64; 4] = [0.4, 0.8, 1.2, 1.6];
@@ -36,16 +32,23 @@ impl Eye {
             places.map(move |place| (self.passes(place.at), place.clear_to, spot))
         });
         let near = places.filter(|(distance, clear_to, _)| {
-            *distance <= NEAR && (sight.is_clear)(self.at, *clear_to)
+            *distance <= NEAR_M && (sight.is_clear)(self.at, *clear_to)
         });
         let nearest = near.min_by(|(one, ..), (other, ..)| one.total_cmp(other));
         nearest.map(|(_, _, spot)| spot)
     }
 
+    /// Whether the player whose eye this is and whose feet are here is at the mate who lies with his feet there, near enough to
+    /// help him up.
+    pub(super) fn is_at_a_mate(&self, feet: Position, mate: Position, sight: &Sight) -> bool {
+        let looks_at = looks_past(numbers(self.at), numbers(self.ahead), numbers(mate)).is_some();
+        in_reach(numbers(feet), numbers(mate)) && looks_at && (sight.is_clear)(self.at, over(mate, PARTS[0]))
+    }
+
     /// How near the view passes the place on its way, in metres.
     fn passes(&self, place: Position) -> f64 {
         let to = less(place, self.at);
-        let along = dot(to, self.ahead).clamp(0.0, REACH);
+        let along = dot(to, self.ahead).clamp(0.0, REACH_M);
         let past = less(to, times(self.ahead, along));
         dot(past, past).sqrt()
     }
@@ -63,8 +66,7 @@ fn places_of(spot: &Spot, sight: &Sight, map: &Map) -> Vec<Place> {
     match spot {
         Spot::Point(name) => {
             let at = map.points[name].position;
-            let clear_to = over(at, OVER_A_POINT);
-            vec![Place { at, clear_to }]
+            vec![Place { at, clear_to: clear_to(at) }]
         }
         Spot::Character(name) => {
             let feet = sight.characters.get(name);
@@ -78,6 +80,11 @@ fn places_of(spot: &Spot, sight: &Sight, map: &Map) -> Vec<Place> {
         // At an ammo crate the use key is the game's own: it fills up ammunition. No compiled mission has a thing yet.
         Spot::Crate(_) | Spot::Thing(_) => Vec::new(),
     }
+}
+
+/// As the rule of the match has a place.
+fn numbers(place: Position) -> [f32; 3] {
+    [place.x, place.y, place.z].map(|metres| metres as f32)
 }
 
 fn over(place: Position, metres: f64) -> Position {

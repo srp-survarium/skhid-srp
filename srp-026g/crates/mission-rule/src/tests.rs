@@ -19,6 +19,16 @@ fn spawn(at: u8, point: u16, character: u8) -> Command {
     Command::Spawn {
         place: place(at),
         life: life(point, character),
+        comes: Comes::New,
+    }
+}
+
+/// The life of the man who left the place last.
+fn again(at: u8, point: u16, character: u8) -> Command {
+    Command::Spawn {
+        place: place(at),
+        life: life(point, character),
+        comes: Comes::Again,
     }
 }
 
@@ -82,11 +92,13 @@ fn every_spawn_comes_as_it_was_sent_and_takes_four_ticks() {
         for point in (0..1024).filter_map(PointRow::new) {
             for character in (0..64).filter_map(CharacterRow::new) {
                 let life = Life { point, character };
-                let command = Command::Spawn { place: at, life };
-                assert_eq!(command.values().count() as u32, Command::SPAWN_TICKS);
-                let mut state = State::EMPTY;
-                assert_eq!(send(&mut state, 0, command), Stepped::Done(command));
-                assert_eq!(state.life(at), Some(life));
+                for comes in [Comes::New, Comes::Again] {
+                    let command = Command::Spawn { place: at, life, comes };
+                    assert_eq!(command.values().count() as u32, Command::SPAWN_TICKS);
+                    let mut state = State::EMPTY;
+                    assert_eq!(send(&mut state, 0, command), Stepped::Done(command));
+                    assert_eq!(state.life(at), Some(life));
+                }
             }
         }
     }
@@ -336,7 +348,7 @@ fn a_body_comes_only_for_a_whole_life_whose_rows_are_there() {
         let mut state = State::EMPTY;
         send(&mut state, 0, spawn(7, point, character));
         let named = tables.rows(life(point, character));
-        let comes = named.map_or(Entry::Nobody, |(point, character)| Entry::Body { point, character });
+        let comes = named.map_or(Entry::Nobody, |(point, character)| Entry::Body { point, character, comes: Comes::New });
         assert_eq!(state.entry(place(7), &tables), comes, "point {point}, character {character}");
     }
     assert_eq!(tables.rows(life(1, 2)).unwrap().1.kit.get(), 2);
@@ -370,7 +382,73 @@ fn a_life_commanded_while_the_last_one_lives_waits_for_the_next_entry() {
     send(&mut state, 0, spawn(7, 1, 1));
     state.died(body);
     let (point, character) = tables.rows(life(1, 1)).unwrap();
-    assert_eq!(state.entry(body, &tables), Entry::Body { point, character });
+    assert_eq!(state.entry(body, &tables), Entry::Body { point, character, comes: Comes::New });
+}
+
+#[test]
+fn who_comes_is_said_with_the_life_and_kept_until_the_entry() {
+    let tables = tables();
+    let body = place(7);
+    let (point, character) = tables.rows(life(0, 0)).unwrap();
+    for (command, other, comes) in [(spawn(7, 0, 0), again(7, 0, 0), Comes::New), (again(7, 0, 0), spawn(7, 0, 0), Comes::Again)] {
+        let mut state = State::EMPTY;
+        send(&mut state, 0, command);
+        assert_eq!(through_the_world(&state).entry(body, &tables), Entry::Body { point, character, comes });
+        assert!(state.has(command) && !state.has(other));
+        state.entered(body);
+        assert!(state.has(command));
+        assert_eq!(state.entry(body, &tables), Entry::Nobody);
+    }
+}
+
+/// The server sends a command again that a world does not have. Two men who come one after the other at the same point
+/// and as the same character are two commands.
+#[test]
+fn a_leave_ends_the_life_that_has_begun_and_no_other() {
+    let body = place(7);
+    let mut state = State::EMPTY;
+    send(&mut state, 0, spawn(7, 0, 0));
+    state.left(body, None);
+    assert!(state.has(spawn(7, 0, 0)), "it waits still");
+    state.entered(body);
+    state.died(body);
+    state.left(body, None);
+    assert_eq!(state, State { lanes: state.lanes, ..State::EMPTY });
+    assert!(!state.has(spawn(7, 0, 0)));
+    // one that was commanded before the leave waits on
+    send(&mut state, 0, spawn(7, 0, 0));
+    state.entered(body);
+    send(&mut state, 0, spawn(7, 1, 1));
+    state.left(body, None);
+    assert!(state.has(spawn(7, 1, 1)) && state.entry(body, &tables()) != Entry::Nobody);
+}
+
+#[test]
+fn the_man_who_left_alive_comes_back_as_hurt_as_he_went() {
+    let body = place(7);
+    let hurt = Health::of([0.5, 1.0, 1.0, 0.0, 1.0, 1.0, 0.25, 1.0]);
+    let entered = |command: Command| {
+        let mut state = State::EMPTY;
+        send(&mut state, 0, spawn(7, 0, 0));
+        state.entered(body);
+        state.left(body, hurt);
+        send(&mut state, 0, command);
+        let mut state = through_the_world(&state);
+        state.entered(body);
+        through_the_world(&state)
+    };
+    let mut back = entered(again(7, 1, 1));
+    assert_eq!(back.begins_with(body), hurt);
+    assert_eq!(entered(spawn(7, 1, 1)).begins_with(body), None, "another man");
+    // the next one who is told to come back is not he, for he has died
+    back.died(body);
+    back.left(body, None);
+    send(&mut back, 0, again(7, 1, 1));
+    back.entered(body);
+    assert_eq!(back.begins_with(body), None);
+    // a player's health is no matter of the rule's
+    back.left(place(0), hurt);
+    assert_eq!(back.begins_with(place(0)), None);
 }
 
 /// The tables say who is a player, and not what the lanes have brought.
@@ -510,6 +588,7 @@ fn the_worlds_bytes_are_these() {
     send(&mut state, 0, spawn(4, 0x201, 0));
     state.entered(place(4));
     send(&mut state, 0, calm(4, true));
+    send(&mut state, 0, again(5, 0x3FF, 0x3F));
     send(&mut state, 0, Command::End(Verdict::Lost));
     for n in [0, 9, 23] {
         send(&mut state, 0, Command::LayTrap(trap(n)));
@@ -527,19 +606,25 @@ fn the_worlds_bytes_are_these() {
     state.squad.stances[2] = Stance::Down { since: 0x0403_0201, help };
     state.hit(place(0));
     state.gives_up(place(9));
+    state.left_with[2] = Health::of([1.0, 0.5, 0.0, 0.001, 1.0, 1.0, 1.0, 1.0]);
+    state.hit_dead(place(1), Blow { by: Some(place(4)), headshot: true, ..Blow::default() });
+    state.squad.got_up[1] = 7;
     let mut bytes = [0; State::BYTES];
     bytes[0] = 2;
     bytes[9..12].copy_from_slice(&[3, 0x55, 0xA9]);
     bytes[33..41].copy_from_slice(&[13, 0x01, 0x02, 2, 4, 3, 2, 1]);
+    bytes[41..44].copy_from_slice(&[17, 0xFF, 0xFF]);
     bytes[161..164].copy_from_slice(&[0x01, 0x02, 0x80]);
     bytes[164] = 0b1000;
     bytes[177..181].copy_from_slice(&[4, 3, 2, 1]);
-    bytes[197..199].copy_from_slice(&[9, 0]);
+    bytes[197..199].copy_from_slice(&[10, 0]);
     bytes[292..297].copy_from_slice(&[0, 0x0F, 0x62, 0x7F, 0]);
     bytes[317..327].copy_from_slice(&[1, 1, 2, 3, 4, 4, 5, 6, 7, 8]);
-    bytes[497..].copy_from_slice(&[0x01, 0, 0, 0, 0x02, 0]);
+    bytes[497..503].copy_from_slice(&[0x01, 0, 0, 0, 0x02, 0]);
+    bytes[519..527].copy_from_slice(&[255, 128, 0, 1, 255, 255, 255, 255]);
+    bytes[672..675].copy_from_slice(&[7, 0b101, 5]);
     assert_eq!(state.encode(), bytes);
-    assert_eq!(State::BYTES, 503);
+    assert_eq!(State::BYTES, 843);
 }
 
 #[test]
@@ -578,6 +663,8 @@ fn a_bell_is_struck_from_its_beginning_until_it_is_over_or_ended() {
     let number = |now| through_the_world(&state).stroke(&tables, sound(1), now).map(|stroke| (stroke.begun, stroke.number));
     assert_eq!([999, 1_000, 1_749, 1_750].map(number), [None, Some((1_000, 0)), Some((1_000, 0)), Some((1_000, 1))]);
     assert_eq!([6_999, 7_000].map(number), [Some((1_000, 7)), None], "eight strokes in six seconds");
+    let begins = |now| state.stroke_to_begin(&tables, sound(1), now).map(|stroke| stroke.number);
+    assert_eq!([999, 1_000, 1_249, 1_250, 1_749, 1_750].map(begins), [None, Some(0), Some(0), None, None, Some(1)], "not in its middle");
     assert_eq!(state.stroke(&tables, sound(0), 1_000), None);
     assert_eq!(state.stroke(everybody(), sound(1), 1_000), None, "a match without it");
     let begun = |state: State, now| state.stroke(&tables, sound(1), now).map(|stroke| stroke.begun);
@@ -604,6 +691,7 @@ fn a_state_has_one_writing() {
     let help = Some(Help { by: place(6), since: 70_000 });
     state.squad.stances[5] = Stance::Down { since: 66_000, help };
     state.squad.stances[7] = Stance::Rising { since: 80_000 };
+    state.hit_dead(place(5), Blow { by: Some(place(2)), kit: 1, decimetres: Some(300), ..Blow::default() });
     let written = state.encode();
     let mut taken = 0;
     for at in 0..State::BYTES {
@@ -650,7 +738,7 @@ fn any_stream_of_values_is_played_and_survives_the_world() {
         let lane = place(draw(3) as u8);
         // a code one time in four, so that some commands come whole
         let byte = if draw(4) == 0 {
-            0x08 + draw(16)
+            0x08 + draw(24)
         } else {
             0x40 + draw(64)
         } as u8;

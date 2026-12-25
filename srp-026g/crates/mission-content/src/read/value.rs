@@ -1,7 +1,7 @@
 //! What a checked value is read as.
 
 use mission::words::{
-    Alarm, Armour, BarePart, Bark, Base, BodyPart, Bracket, Caption, Formation, Gun, How, OnDead,
+    Alarm, Armour, BarePart, Bark, Base, BodyPart, Bracket, Caption, Formation, Gun, How, HumanEvent, OnDead,
     OnFight, OpensFire, PostKind, PropKind, Relation, Rest, Role, SkillFrom, TaskVerb, TestResult,
     ThingKind, Word,
 };
@@ -92,7 +92,8 @@ impl Read for Vec<Name> {
     }
 
     fn read(value: &Value) -> Option<Vec<Name>> {
-        text(value)?.split_whitespace().map(Name::new).collect()
+        let names = text(value).or_else(|| word(value))?;
+        names.split_whitespace().map(Name::new).collect()
     }
 }
 
@@ -231,6 +232,6 @@ macro_rules! read_words_of_a_mission {
 }
 
 read_words_of_a_mission! {
-    Alarm Armour Bark Base BodyPart Bracket Caption Formation Gun How OnDead OnFight OpensFire
+    Alarm Armour Bark Base BodyPart Bracket Caption Formation Gun How HumanEvent OnDead OnFight OpensFire
     PostKind PropKind Relation Rest Role SkillFrom TaskVerb TestResult ThingKind
 }

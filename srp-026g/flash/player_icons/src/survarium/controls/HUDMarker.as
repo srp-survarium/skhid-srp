@@ -1,12 +1,15 @@
 package survarium.controls
 {
+   import flash.display.DisplayObject;
    import flash.display.MovieClip;
+   import flash.display.Shape;
    import flash.events.Event;
    import flash.events.TimerEvent;
    import flash.geom.ColorTransform;
    import flash.geom.Rectangle;
    import flash.text.TextField;
    import flash.text.TextFieldAutoSize;
+   import flash.text.TextFormat;
    import flash.utils.Timer;
    import scaleform.clik.controls.Label;
    
@@ -48,6 +51,32 @@ package survarium.controls
       protected var _iconColour:ColorTransform = null;
 
       protected var _frozen:Boolean = false;
+
+      // The game draws a marker 1 to 3 times its size by the distance (place_object_icon), in screen pixels. What a
+      // mission adds over a name is sized by that name's own field, so it keeps the name's size on the screen.
+      // These are so many of the field's font sizes.
+
+      // In place of the name's thin tag the name in the panel's letters, always shown: a mission's named friend
+      // (the game's mission_friends) in white, a mate of the squad who lies fallen (mission_mate) with his seconds
+      // in the fallen's orange (the hud movie's MissionFallen.COLOUR, the same value), and the arrow in the tag's
+      // colour. Null for anybody else.
+      public static const FALLEN_COLOR:uint = 0xFF9A3C;
+      private static const NAMED_COLOR:uint = 0xFFFFFF;
+      // A friend's name stands a little smaller than a fallen mate's calls, which is the name's size (the approved
+      // pictures: 22 to 25).
+      private static const NAMED_SIZE:Number = 0.88;
+      private static const TAG_WIDEST:Number = 10;
+      private var _tag:TextField = null;
+      private var _named:Boolean = false;
+      // The fallen's seconds left, below 0 while he does not lie, and the word for seconds.
+      private var _seconds:int = -1;
+      private var _secondsUnit:String = "";
+      // A friend who waits by a player's word has two upright bars over their name, the sign of the hud's row, in
+      // white with the panel's dark edge.
+      private static const BARS_HIGH:Number = 0.7;
+      private static const BAR_WIDE:Number = 0.2;
+      private static const BAR_GAP:Number = 0.24;
+      private var _bars:Shape = null;
       // The game's carrier mark (modifier_visible, set_player_icon_container): a battery's carrier in
       // the game's modes, the artefact's in Artifact Hunt (artefactCarry).
       protected var _carrying:Boolean = false;
@@ -83,8 +112,8 @@ package survarium.controls
       public function set type(value:uint) : void
       {
          this.icon.gotoAndStop(value + 1);
-         // another frame's arrow: a frozen one stays blue
-         if(this._frozen)
+         // another frame's arrow: a frozen one stays blue, a tag's in its colour
+         if(this._frozen || this._tag != null)
          {
             this.applyIconColour();
          }
@@ -125,11 +154,120 @@ package survarium.controls
          this.applyNameColor();
       }
 
+      public function set waits(value:Boolean) : void
+      {
+         if(this.textField == null)
+         {
+            return;
+         }
+         if(value && this._bars == null)
+         {
+            var high:Number = BARS_HIGH * this.nameSize;
+            var wide:Number = BAR_WIDE * this.nameSize;
+            var gap:Number = BAR_GAP * this.nameSize;
+            this._bars = new Shape();
+            this._bars.graphics.beginFill(0xFFFFFF);
+            this._bars.graphics.drawRect(0,0,wide,high);
+            this._bars.graphics.drawRect(wide + gap,0,wide,high);
+            this._bars.graphics.endFill();
+            this._bars.filters = MissionMarker.edge();
+            this._bars.x = -(wide + gap / 2);
+            addChild(this._bars);
+         }
+         if(this._bars != null)
+         {
+            this._bars.visible = value;
+            this.placeBars();
+         }
+      }
+
+      public function set named(value:Boolean) : void
+      {
+         this._named = value;
+         this.showTag();
+      }
+
+      // He lies with `seconds` left, 0 once they are over while he is helped; `unit`: the word for seconds. Below
+      // 0: he does not lie.
+      public function fall(seconds:int, unit:String) : void
+      {
+         this._seconds = seconds;
+         this._secondsUnit = unit;
+         this.showTag();
+      }
+
+      private function showTag() : void
+      {
+         if(this.textField == null)
+         {
+            return;
+         }
+         if(this._seconds < 0 && !this._named)
+         {
+            if(this._tag != null)
+            {
+               removeChild(this._tag);
+               this._tag = null;
+               this.textField.alpha = 1;
+               this.applyIconColour();
+               this.placeBars();
+            }
+            return;
+         }
+         if(this._tag == null)
+         {
+            this._tag = MissionMarker.letters(this.nameSize,NAMED_COLOR);
+            addChild(this._tag);
+            this.textField.alpha = 0;
+         }
+         var format:TextFormat = this._tag.defaultTextFormat;
+         format.size = (this._seconds < 0 ? NAMED_SIZE : 1) * this.nameSize;
+         format.color = this._seconds < 0 ? NAMED_COLOR : FALLEN_COLOR;
+         this._tag.defaultTextFormat = format;
+         this.applyIconColour();
+         this.writeTag();
+      }
+
+      // The name, a fallen one's with the seconds behind it; while that is too wide, the name loses its last letter
+      // and ends in three dots.
+      private function writeTag() : void
+      {
+         var name:String = this.textField.text;
+         var left:String = this._seconds > 0 ? " " + this._seconds + " " + this._secondsUnit : "";
+         this._tag.text = name + left;
+         for(var kept:int = name.length - 1; this._tag.width > TAG_WIDEST * this.nameSize && kept > 0; kept--)
+         {
+            this._tag.text = name.substr(0,kept) + "\u2026" + left;
+         }
+         this._tag.x = -Math.round(this._tag.width / 2);
+         // a quarter of a letter below the name's own line, right over the arrow
+         this._tag.y = this.textField.y + this.textField.height - this._tag.height + this.nameSize / 4;
+         this.placeBars();
+      }
+
+      // Over the name: the tag's letters begin a little under its top, the thin tag's at its own.
+      private function placeBars() : void
+      {
+         if(this._bars != null)
+         {
+            this._bars.y = (this._tag != null ? this._tag.y + this.nameSize / 6 : this.textField.y) - BARS_HIGH * this.nameSize;
+         }
+      }
+
+      private function get nameSize() : Number
+      {
+         return Number(this.textField.defaultTextFormat.size);
+      }
+
       public function setName(value:String) : void
       {
          if(this.textField.text != value)
          {
             this.textField.text = value;
+            if(this._tag != null)
+            {
+               this.writeTag();
+            }
          }
          if(this._frozen)
          {
@@ -162,19 +300,21 @@ package survarium.controls
       protected function applyIconColour() : void
       {
          var colour:ColorTransform = this._iconColour != null ? this._iconColour : new ColorTransform();
-         if(this._frozen)
+         if(this._frozen || this._tag != null)
          {
-            var ice:ColorTransform = new ColorTransform();
-            ice.color = FROZEN_COLOR;
-            ice.alphaMultiplier = colour.alphaMultiplier;
-            ice.alphaOffset = colour.alphaOffset;
-            colour = ice;
+            var marked:ColorTransform = new ColorTransform();
+            marked.color = this._frozen ? FROZEN_COLOR : this._seconds < 0 ? NAMED_COLOR : FALLEN_COLOR;
+            marked.alphaMultiplier = colour.alphaMultiplier;
+            marked.alphaOffset = colour.alphaOffset;
+            colour = marked;
          }
          for(var i:int = 0; this.icon != null && i < this.icon.numChildren; i++)
          {
-            if(this.icon.getChildAt(i).name == "renderer")
+            // a part of a frame not made yet is null
+            var part:DisplayObject = this.icon.getChildAt(i);
+            if(part != null && part.name == "renderer")
             {
-               this.icon.getChildAt(i).transform.colorTransform = colour;
+               part.transform.colorTransform = colour;
             }
          }
       }

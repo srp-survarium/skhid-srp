@@ -1,11 +1,14 @@
-//! What the players do, as the story hears of it: somebody comes into an area, somebody uses a thing of the story's. And a character of
-//! the story comes to a point.
+//! What the players do, as the story hears of it: somebody comes into an area, uses a thing of the story's, falls, is
+//! helped up or dies. And a character of the story comes to a point.
 //!
 //! **A use** is the game's own: it begins only as the key goes down, on what the player looks at within the key's reach. It
 //! lasts while he holds the key and looks at the same. Whoever lets go or looks away has to press the key anew. A key that
 //! was down before the player came into the match, or lived again, uses nothing.
 //!
 //! Only what fires a rule now can be used ([`Run::uses`]), and just that is offered to whoever looks at it ([`offered`]).
+//!
+//! **A fallen mate goes first**: while a player looks at one within his reach the key is for helping him up, as in the
+//! player's own game, and nothing of the story's is offered to him or used by him.
 //!
 //! **At a friend** who takes a player's word and at whom no rule waits for a use, the key is that word.
 
@@ -22,6 +25,7 @@ use std::time::Duration;
 
 use mission::map::Position;
 use mission::story::Happening;
+use mission::words::HumanEvent;
 use mission::{Map, Name, Seconds, Spot};
 
 use super::run::{Happened, Run, Use, World};
@@ -30,8 +34,12 @@ use super::word::{Friend, FriendWord};
 /// The match as the watch sees it at one moment.
 pub struct Sight<'a> {
     pub at: Duration,
-    /// The players who live, by their places in the match.
+    /// The players who live and stand, by their places in the match.
     pub players: BTreeMap<usize, Player>,
+    /// The players who lie and wait to be helped up, by their places.
+    pub down: BTreeMap<usize, Lying>,
+    /// The places of the players who are shown dead.
+    pub dead: BTreeSet<usize>,
     /// Where the feet of the story's characters are who live in the match.
     pub characters: BTreeMap<Name, Position>,
     /// Those of the story's characters who go with the players.
@@ -46,8 +54,16 @@ pub struct Sight<'a> {
 pub struct Player {
     pub feet: Position,
     pub eye: Eye,
+    pub medkit: bool,
     /// Every press of the use key that has not ended before the last look, in their order.
     pub presses: Vec<Press>,
+}
+
+/// A player who lies and waits to be helped up.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Lying {
+    pub feet: Position,
+    pub medkit: bool,
 }
 
 /// The use key went down, and up again if it is not held any more.
@@ -65,6 +81,9 @@ pub struct Watch {
     players: BTreeMap<usize, Before>,
     /// The points that each character was at.
     characters: BTreeMap<Name, BTreeSet<Name>>,
+    /// The places of the players who stood then, and of those who lay, from whom what has become of them is told.
+    stood: BTreeSet<usize>,
+    down: BTreeSet<usize>,
 }
 
 /// A player as he was last seen.
@@ -90,6 +109,8 @@ struct Hold {
 pub struct Seen {
     pub happened: Vec<Happened>,
     pub told: Vec<ToldAFriend>,
+    /// What has become of players, each with his place in the match; the story hears the same without the places.
+    pub fates: Vec<(usize, HumanEvent)>,
 }
 
 /// The player at this place in the match tells this character something.
@@ -108,10 +129,13 @@ pub enum Offer<'a> {
 }
 
 impl Watch {
-    /// The same, but that nobody holds a key at anything.
-    pub fn with_free_hands(&self) -> Watch {
+    /// The same as it is kept to go on from: nobody holds a key at anything, and nothing is told of what became of the
+    /// players in between, only what becomes of them from the next look on.
+    pub fn as_kept(&self) -> Watch {
         let mut watch = self.clone();
         watch.players.values_mut().for_each(|before| before.hold = None);
+        watch.stood.clear();
+        watch.down.clear();
         watch
     }
 
@@ -123,6 +147,9 @@ impl Watch {
         let friends = friends(sight, &uses);
         let mut seen = Seen::default();
         let happened = &mut seen.happened;
+        seen.fates = self.fates(sight).collect();
+        let told = |&(_, what): &(usize, HumanEvent)| Happened { at: sight.at, what: Happening::Human(what) };
+        happened.extend(seen.fates.iter().map(told));
         let mut players = BTreeMap::new();
         for (place, player) in &sight.players {
             let before = self.players.remove(place);
@@ -133,9 +160,7 @@ impl Watch {
                 at: sight.at,
                 what: Happening::Enter(area),
             }));
-            let looks_at = player
-                .eye
-                .looks_at(spots(&uses, &friends), sight, map);
+            let looks_at = player.looks_at(spots(&uses, &friends), sight, map);
             let (hold, used) = before.goes_on(&player.presses, looks_at, sight.at, &uses);
             happened.extend(used);
             if let Some((friend, word)) = looks_at.and_then(|spot| word_at(spot, sight, &friends))
@@ -173,8 +198,35 @@ impl Watch {
             what: Happening::Seen(group.clone()),
         }));
         self.looked = sight.at;
+        self.stood = players.keys().copied().collect();
         self.players = players;
+        self.down = sight.down.keys().copied().collect();
         seen
+    }
+
+    /// What has become of the players who stood or lay at the last look. One who lay and is neither lying nor standing now
+    /// is dead for good, also if he has left the match.
+    fn fates<'a>(&'a self, sight: &'a Sight) -> impl Iterator<Item = (usize, HumanEvent)> + 'a {
+        let stood = self.stood.iter().filter_map(|place| {
+            let fell = sight.down.contains_key(place).then_some(HumanEvent::Down);
+            Some((*place, fell.or_else(|| sight.dead.contains(place).then_some(HumanEvent::Died))?))
+        });
+        let lay = self.down.iter().filter(|place| !sight.down.contains_key(place));
+        let lay = lay.map(|place| {
+            let fate = if sight.players.contains_key(place) { HumanEvent::Helped } else { HumanEvent::Died };
+            (*place, fate)
+        });
+        stood.chain(lay)
+    }
+}
+
+impl Player {
+    /// Of these spots the one that the use key is for.
+    fn looks_at<'a>(&self, spots: impl Iterator<Item = &'a Spot>, sight: &Sight, map: &Map) -> Option<&'a Spot> {
+        let mut lying = sight.down.values();
+        // a help takes the medkit of either
+        let helps = lying.any(|mate| (self.medkit || mate.medkit) && self.eye.is_at_a_mate(self.feet, mate.feet, sight));
+        if helps { None } else { self.eye.looks_at(spots, sight, map) }
     }
 }
 
@@ -234,7 +286,7 @@ pub fn offered<'a>(sight: &Sight, run: &'a Run, world: &dyn World) -> BTreeMap<u
     let friends = friends(sight, &uses);
     let before = |player: &Player| {
         let map = &run.mission().map;
-        let spot = player.eye.looks_at(spots(&uses, &friends), sight, map)?;
+        let spot = player.looks_at(spots(&uses, &friends), sight, map)?;
         if let Some(&one) = uses.iter().find(|one| one.spot == spot) {
             return Some(Offer::Use(one));
         }

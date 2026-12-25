@@ -15,10 +15,8 @@ use srp_validate::panel::Line;
 use super::driven::MAP_HOLD_CAP;
 use super::mission_view::reckoned;
 use super::{Game, MatchEnd};
-use crate::v026g::bots::Did;
-use crate::v026g::missions::MenInPlaces;
 use crate::v026g::missions::in_play::{Due, InPlay};
-use crate::v026g::missions::observer::{Observer, OfMan, Reckoned};
+use crate::v026g::missions::observer::{Observer, Reckoning};
 use crate::v026g::missions::run::{End, NoStage};
 use crate::v026g::missions::tell::Told;
 use crate::v026g::missions::unseen::is_clear;
@@ -110,20 +108,10 @@ impl Story {
         Duration::from_millis(time.saturating_sub(began).into())
     }
 
-    /// Takes the story on to this time, or begins it, by what the server reckons of the match's places. `men`: which of the
-    /// mission's people has which. `of_man`: how it stands with each of them. `done`: what the bots who play them have done
-    /// since the last look.
-    fn look(
-        &mut self,
-        time: u32,
-        men: &MenInPlaces,
-        reckoned: &[Reckoned],
-        of_man: impl Fn(usize) -> OfMan,
-        done: &[Did],
-        is_clear: &dyn Fn(Position, Position) -> bool,
-    ) -> Result<Vec<Due>, NoStage> {
+    /// Takes the story on to this time, or begins it, by what the server reckons of the match.
+    fn look(&mut self, time: u32, reckoning: &Reckoning, is_clear: &dyn Fn(Position, Position) -> bool) -> Result<Vec<Due>, NoStage> {
         let at = self.reached(time);
-        let look = self.observer.look(&self.mission, men, at, reckoned, of_man, done);
+        let look = self.observer.look(&self.mission, at, reckoning);
         let scene = look.scene(is_clear);
         let mut dues = Vec::new();
         if let Course::Waits = self.course {
@@ -211,15 +199,22 @@ impl Game {
             // Poses, gestures and lines are not shown yet: the men stand at their posts.
             log::debug!("Match {:#x}: at the sites: {happens:?}", self.id);
         }
-        let reckoned = reckoned(&view);
+        let reckoned = reckoned(&view, |place| people.lies(place), |place| people.has_medkit(place));
         let is_clear = |from, to| is_clear(&map, from, to);
         let done = walkers.bots.take_done();
         let men = people.men();
-        let of_man = |man: usize| {
-            let watch = men.place_of(man).and_then(|place| Some((walkers.bots.alert_of(place, time)?, walkers.bots.was_alarmed(place)?)));
-            OfMan { presence: people.presence(man), friend: people.friend(man, time), watch }
+        let watch = |man: usize| {
+            men.place_of(man).and_then(|place| Some((walkers.bots.alert_of(place, time)?, walkers.bots.was_alarmed(place)?)))
         };
-        let dues = story.look(time, men, &reckoned, of_man, &done, &is_clear);
+        let reckoning = Reckoning {
+            places: men,
+            reckoned: &reckoned,
+            presence: &|man| people.presence(man),
+            friends: &|man| people.friend(man, time),
+            watch: &watch,
+            done: &done,
+        };
+        let dues = story.look(time, &reckoning, &is_clear);
         dues.map_err(Unplayable::NoStage)
     }
 

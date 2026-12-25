@@ -1104,6 +1104,7 @@ va	status	ref_021d	name
 0x00294a90	reviewed	0x001a9c2d	survarium::object_sound::remove
 0x002989d0	reviewed	0x001b22d2	survarium::damage_zone::damage_zone
 0x0029ab20	reviewed	0x00177271	survarium::lobby_menu::fill_match_statistic
+0x0029f140	observed		survarium::lobby_menu::fill_victory_screen_drop_item
 0x002a6470	reviewed	0x001b3d18	survarium::player_equipment_sound_effect::on_player_sound_event
 0x002a6520	reviewed	0x001b3d8a	survarium::player_equipment_sound_effect::on_foot_step
 0x002aec40	reviewed	0x000f0dff	vostok::render::stage_particles::is_effects_ready
@@ -2272,6 +2273,7 @@ va	status	ref_021d	name
 0x0026da80	reviewed	0x0019c22d	survarium::base_game_statistics_handler::on_player_weapon_firing
 0x002f4eb0	reviewed	0x001ddc36	survarium::shared_statistics::on_player_killed
 0x002f5450	reviewed	0x001dde52	survarium::shared_statistics::on_player_damaged
+0x002f59e0	reviewed	0x001de057	survarium::shared_statistics::badly_hurt_players
 0x002f58e0	observed		survarium::shared_statistics::add_received_damage
 0x002f5940	observed		survarium::shared_statistics::on_trap_hit
 0x002d7800	reviewed	0x001d3980	survarium::base_player::on_fire

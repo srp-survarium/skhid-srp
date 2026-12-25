@@ -9,6 +9,7 @@ patch = 165
 [[hook]]
 site = "weapon_stats.killed"
 handler = "on_killed"
+order = 1                           # after patch 609, which may put the death off (mission_squad.toml)
 
 [[hook]]
 site = "weapon_stats.hit"

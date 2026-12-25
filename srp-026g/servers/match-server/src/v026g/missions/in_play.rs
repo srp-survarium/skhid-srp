@@ -14,7 +14,7 @@ use std::sync::Arc;
 use mission::story::Deed;
 use mission::{Drawn, Name};
 
-use super::run::{End, NoStage, Note, Round, Run, State, World};
+use super::run::{End, NoStage, Note, Noted, Round, Run, State, World};
 use super::tell::{Around, Does, Moment, Pauses, Teller, Told};
 use super::watch::{Offer, Seen, Sight, ToldAFriend, Watch, offered};
 use super::word::FriendWord;
@@ -74,10 +74,13 @@ impl InPlay {
     /// Takes the mission on to the moment of this scene. After its end nothing comes of it.
     pub fn round(&mut self, scene: &Scene) -> Due {
         let had_ended = self.run.state().end.is_some();
-        let Seen { happened, told: words } = self.watch.look(&scene.sight, &self.run, scene.world);
+        let Seen { happened, told: words, fates } = self.watch.look(&scene.sight, &self.run, scene.world);
         let round = self.run.round(scene.sight.at, happened, scene.world);
         let mut due = self.due(round, scene);
         due.told.extend(self.people(scene));
+        // In the timeline, what became of the players stands before what the story made of it.
+        let fates = fates.into_iter().map(|(place, fate)| Note { at: scene.sight.at, what: Noted::Player { place, fate } });
+        due.noted.splice(0..0, fates);
         Due {
             words,
             end: due.end.filter(|_| !had_ended),
@@ -94,7 +97,7 @@ impl InPlay {
         let InPlay { run, watch, teller } = self;
         Kept {
             story: run.state().clone(),
-            watch: watch.with_free_hands(),
+            watch: watch.as_kept(),
             pauses: teller.pauses().clone(),
         }
     }
@@ -108,7 +111,7 @@ impl InPlay {
         } = kept;
         self.run.put_back(story);
         self.watch = watch;
-        self.teller.goes_on_from(pauses);
+        self.teller.goes_on_from(pauses, &self.run);
     }
 
     /// The panel of the player at this place in the match says a line.
