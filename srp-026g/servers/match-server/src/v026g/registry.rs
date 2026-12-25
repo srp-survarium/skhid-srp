@@ -1286,7 +1286,7 @@ impl MatchRegistry {
             gift(&mut profile, next.keeper);
             profile
         }));
-        for (offset, player) in players.into_iter().enumerate() {
+        for player in players {
             next.places.push(Place {
                 session_id: player.session_id,
                 account_id: player.account_id,
@@ -1298,13 +1298,6 @@ impl MatchRegistry {
                 language: player.language,
                 called: player.called,
             });
-            inner.seats.insert(
-                player.session_id,
-                Seat {
-                    match_id,
-                    place: (first + offset) as u8,
-                },
-            );
         }
         let options = MatchOptions {
             players: next.profiles.clone(),
@@ -1320,6 +1313,16 @@ impl MatchRegistry {
         };
         next.info = StaticInfo::new(&options, Dictionary::shared()).map_err(JoinError::StaticInfo)?;
         next.translated = roster_language::translated(&options, &next.places).map_err(JoinError::StaticInfo)?;
+        // The seats are taken last: nothing above that can fail may leave one behind.
+        for (offset, place) in next.places.iter().enumerate().skip(first) {
+            inner.seats.insert(
+                place.session_id,
+                Seat {
+                    match_id,
+                    place: offset as u8,
+                },
+            );
+        }
         let count = next.places.len() - first;
         inner.matches.insert(match_id, std::sync::Arc::new(next));
         // Closed until the match says otherwise of the grown roster.
