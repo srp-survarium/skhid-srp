@@ -164,22 +164,6 @@ pub enum CalmPace {
     Jog,
 }
 
-impl CalmPace {
-    /// The number of a calm command: 0 for a body that is not calm.
-    fn number(calm: Option<CalmPace>) -> u32 {
-        match calm {
-            None => 0,
-            Some(CalmPace::Walk) => 1,
-            Some(CalmPace::Jog) => 2,
-        }
-    }
-
-    /// None for a number that is no command's.
-    fn of_number(number: u32) -> Option<Option<CalmPace>> {
-        [None, Some(CalmPace::Walk), Some(CalmPace::Jog)].into_iter().find(|&calm| CalmPace::number(calm) == number)
-    }
-}
-
 /// What the server commands. Each sets a state, so one that comes again before anything else has
 /// happened changes nothing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -298,8 +282,9 @@ impl Command {
                     Payload(bits),
                 )
             }
+            Command::Calm { place, calm: Some(CalmPace::Jog) } => (Code::Jogs, Payload(u32::from(place.get()))),
             Command::Calm { place, calm } => {
-                let bits = u32::from(place.get()) | CalmPace::number(calm) << PLACE_BITS;
+                let bits = u32::from(place.get()) | u32::from(calm.is_some()) << PLACE_BITS;
                 (Code::Calm, Payload(bits))
             }
             Command::End(verdict) => (Code::End, Payload(u32::from(verdict.number()))),
@@ -340,7 +325,11 @@ impl Command {
             }
             Code::Calm => Some(Command::Calm {
                 place: place?,
-                calm: CalmPace::of_number(bits >> PLACE_BITS)?,
+                calm: (bits >> PLACE_BITS != 0).then_some(CalmPace::Walk),
+            }),
+            Code::Jogs => (bits >> PLACE_BITS == 0).then_some(Command::Calm {
+                place: place?,
+                calm: Some(CalmPace::Jog),
             }),
             Code::End => Verdict::of(bits as u8).map(Command::End),
             Code::FightEnded => (bits == 0).then_some(Command::FightEnded),

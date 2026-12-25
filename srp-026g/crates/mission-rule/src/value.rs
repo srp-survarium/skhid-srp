@@ -42,8 +42,11 @@ pub enum Code {
     LayTrap,
     /// [`Command::TakeTrap`](crate::Command::TakeTrap).
     TakeTrap,
-    /// [`Command::Calm`](crate::Command::Calm).
+    /// [`Command::Calm`](crate::Command::Calm) of a body that walks, or that is calm no more.
     Calm,
+    /// [`Command::Calm`](crate::Command::Calm) of a body that jogs: a code of its own, so that every calm command
+    /// stays two values.
+    Jogs,
     /// [`Command::FightEnded`](crate::Command::FightEnded).
     FightEnded,
     /// [`Command::Motion`](crate::Command::Motion).
@@ -81,10 +84,11 @@ const SPAWN_AGAIN_LAST: u8 = SPAWN_AGAIN + (1 << SPAWN_CODE_BITS) - 1;
 const PLAYERS_FROM: u8 = 0x20;
 const RESTART: u8 = 0x21;
 const GO_ON: u8 = 0x22;
-const HOLD: u8 = 0x3F;
 const HIDE_THING: u8 = 0x23;
 const LAY_THING: u8 = 0x24;
 const GIVE_THING: u8 = 0x25;
+const JOGS: u8 = 0x3E;
+const HOLD: u8 = 0x3F;
 const DATA: u8 = 0x40;
 const AFTER_DATA: u8 = 0x80;
 
@@ -94,7 +98,7 @@ const SPAWN_CODE_BITS: u32 = 3;
 pub(crate) const SPAWN_DATA: u8 = 3;
 const END_DATA: u8 = 1;
 const TRAP_DATA: u8 = 1;
-const CALM_DATA: u8 = 2;
+const CALM_DATA: u8 = 1;
 const FIGHT_ENDED_DATA: u8 = 1;
 const MOTION_DATA: u8 = 2;
 const SOUND_DATA: u8 = 1;
@@ -117,7 +121,7 @@ impl Code {
             Code::Spawn(..) => SPAWN_DATA,
             Code::End => END_DATA,
             Code::LayTrap | Code::TakeTrap => TRAP_DATA,
-            Code::Calm => CALM_DATA,
+            Code::Calm | Code::Jogs => CALM_DATA,
             Code::FightEnded => FIGHT_ENDED_DATA,
             Code::Motion => MOTION_DATA,
             Code::BeginSound | Code::EndSound => SOUND_DATA,
@@ -144,6 +148,7 @@ impl Value {
             LAY_TRAP => Some(Value::Code(Code::LayTrap)),
             TAKE_TRAP => Some(Value::Code(Code::TakeTrap)),
             CALM => Some(Value::Code(Code::Calm)),
+            JOGS => Some(Value::Code(Code::Jogs)),
             FIGHT_ENDED => Some(Value::Code(Code::FightEnded)),
             MOTION => Some(Value::Code(Code::Motion)),
             BEGIN_SOUND => Some(Value::Code(Code::BeginSound)),
@@ -168,6 +173,7 @@ impl Value {
             Value::Code(Code::LayTrap) => LAY_TRAP,
             Value::Code(Code::TakeTrap) => TAKE_TRAP,
             Value::Code(Code::Calm) => CALM,
+            Value::Code(Code::Jogs) => JOGS,
             Value::Code(Code::FightEnded) => FIGHT_ENDED,
             Value::Code(Code::Motion) => MOTION,
             Value::Code(Code::BeginSound) => BEGIN_SOUND,

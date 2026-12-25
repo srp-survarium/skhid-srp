@@ -2,7 +2,7 @@ use match_place::{PLACES, Place};
 
 use crate::squad::{Help, Stance};
 use crate::tables::{Character, Point, Tables};
-use crate::{Blow, CharacterRow, Comes, Command, Entry, Fault, Health, Layout, Life, Moved, PointRow, SoundRow, State, Stepped, ThingTo, TrapRow};
+use crate::{Blow, CalmPace, CharacterRow, Comes, Command, Entry, Fault, Health, Layout, Life, Moved, PointRow, SoundRow, State, Stepped, ThingTo, TrapRow};
 use crate::{Verdict, View};
 
 fn place(n: u8) -> Place {
@@ -47,7 +47,7 @@ fn under_way() -> State {
     for command in [
         spawn(5),
         spawn(6),
-        Command::Calm { place: place(6), calm: true },
+        Command::Calm { place: place(6), calm: Some(CalmPace::Walk) },
         Command::LayTrap(TrapRow::new(2).unwrap()),
         Command::BeginSound(SoundRow::new(1).unwrap()),
         Command::Thing(Moved { to: ThingTo::Point(row(4)), turn: true }),

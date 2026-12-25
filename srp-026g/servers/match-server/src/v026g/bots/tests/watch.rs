@@ -500,7 +500,7 @@ fn a_friend_goes_calmly_while_everybody_stands_and_nobody_fights() {
         game.stands_at(man, at([78.0, 1.0]));
         game.bots.give_duty(man, Some(Duty::Post(Post { at: at([78.0, 1.0]), looks: vec![at([79.0, 1.0])] })));
     }
-    let calm = |game: &Match| game.bots.calm_to_tell().contains(&(MATE, true));
+    let calm = |game: &Match| game.bots.calm_to_tell().contains(&(MATE, WALKS));
     game.until(1_000);
     assert!(!calm(&game), "they have only just stopped");
     game.until(5_000);
@@ -513,7 +513,7 @@ fn a_friend_goes_calmly_while_everybody_stands_and_nobody_fights() {
     game.bots.tell_calm(MATE, game.game.tick, true);
     game.player_fires(240.0);
     game.until(game.clock + 500);
-    assert!(game.bots.calm_to_tell().contains(&(MATE, false)), "a player beside him has fired");
+    assert!(game.bots.calm_to_tell().contains(&(MATE, None)), "a player beside him has fired");
 }
 
 /// His group is on guard as he comes in, before any man of it has thought, and not before that.

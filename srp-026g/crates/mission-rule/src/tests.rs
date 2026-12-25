@@ -503,14 +503,14 @@ fn a_player_who_died_is_never_held() {
 }
 
 #[test]
-fn a_calm_comes_as_it_was_sent_to_one_body_and_takes_three_ticks() {
+fn a_calm_comes_as_it_was_sent_to_one_body_and_takes_two_ticks() {
     let mut everyone = State::EMPTY;
     for at in places() {
         send(&mut everyone, 0, spawn(at.get(), 37, 5));
     }
     for at in 0..PLACES {
         let mut state = everyone;
-        assert_eq!(calm(at, true).values().count(), 3);
+        assert_eq!(calm(at, true).values().count(), 2);
         assert_eq!(send(&mut state, 1, calm(at, true)), Stepped::Done(calm(at, true)));
         assert!(places().all(|other| state.calm(other).is_some() == (other == place(at))));
         assert_eq!(send(&mut state, 1, calm(at, false)), Stepped::Done(calm(at, false)));
@@ -530,11 +530,14 @@ fn a_calm_man_jogs_and_walks_as_he_is_told_and_no_other_number_is_a_calm() {
         assert!(state.has(goes(calm)));
         assert_eq!(through_the_world(&state).calm(body), calm);
     }
-    // the place and, over its five bits, a third pace
+    // every calm command is two values, and nothing stands over the place of one who jogs
+    let jogs = goes(Some(CalmPace::Jog));
+    assert_eq!([None, Some(CalmPace::Walk)].map(|calm| goes(calm).values().count()), [2, 2]);
+    assert_eq!(jogs.values().count(), 2);
     let before = state;
-    let [code, ..] = goes(None).values().collect::<Vec<_>>()[..] else { panic!("no code") };
-    let sent = [code, Value::parse(0x40 | 7 | 1 << 5).unwrap(), Value::parse(0x40 | 1).unwrap()];
-    let last = sent.map(|value| state.step(everybody(), 1, body, value))[2];
+    let [code, ..] = jogs.values().collect::<Vec<_>>()[..] else { panic!("no code") };
+    let sent = [code, Value::parse(0x40 | 7 | 1 << 5).unwrap()];
+    let last = sent.map(|value| state.step(everybody(), 1, body, value))[1];
     assert_eq!(last, Stepped::Fault(Fault::NoCommand));
     assert_eq!(state, before);
 }
