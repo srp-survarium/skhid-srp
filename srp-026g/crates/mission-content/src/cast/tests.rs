@@ -93,7 +93,7 @@ fn a_cast_is_sides_and_groups_of_people() {
         life,
     };
     let patrol = Patrol {
-        route: name("brook"),
+        routes: vec![name("brook")],
         formation: Some(Formation::PairLead),
         gap: Some(Span {
             low: 3.0,

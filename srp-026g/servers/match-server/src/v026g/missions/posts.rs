@@ -7,12 +7,6 @@ mod table;
 
 pub use table::{PostTable, Posts, Stand};
 
-/// The posts of a site that are not manned only after an alarm, as the file orders them.
-pub fn manned_while_calm(site: &Site) -> impl Iterator<Item = &Post> {
-    let is_only_when_wary = |name: &Name| site.when_wary.as_ref().is_some_and(|wary| wary.man.contains(name));
-    site.posts.iter().filter(move |post| !is_only_when_wary(&post.name))
-}
-
 /// The post of each of these men while the site is calm: by the men's order, each given as the post he prefers. None
 /// for a man for whom none is left.
 ///
@@ -20,7 +14,7 @@ pub fn manned_while_calm(site: &Site) -> impl Iterator<Item = &Post> {
 /// with the highest priority first; of two alike the one that the file names first. A post that is manned only after
 /// an alarm is nobody's.
 pub fn held<'a>(site: &'a Site, prefers: &[Option<&Name>]) -> Vec<Option<&'a Post>> {
-    let mut free: Vec<&Post> = manned_while_calm(site).collect();
+    let mut free: Vec<&Post> = site.manned_while_calm().collect();
     free.sort_by_key(|post| std::cmp::Reverse(post.priority));
 
     let mut take = |is_his: &dyn Fn(&Post) -> bool| {
@@ -56,6 +50,8 @@ pub(super) mod tests {
             name: name(post),
             kind: PostKind::Guard,
             priority,
+            always: false,
+            weight: 1,
             place: PostPlace::Point(name(post)),
             look: Vec::new(),
             face: None,

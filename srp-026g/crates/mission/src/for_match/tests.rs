@@ -82,7 +82,7 @@ fn a_match_has_a_level_that_the_mission_offers() {
     let hard = name("hard");
     assert_eq!(kept().for_match(&hard, 1), Err(NotOffered(hard)));
     let mission = kept().for_match(&name("normal"), 1).unwrap();
-    assert_eq!(*mission.draw(&mut |_| 0).level(), name("normal"));
+    assert_eq!(*mission.draw(&mut |_, _| 0).level(), name("normal"));
 }
 
 /// The kept mission, which has the group `raiders` of two shares of one kind and one of another, and a wave of them in a

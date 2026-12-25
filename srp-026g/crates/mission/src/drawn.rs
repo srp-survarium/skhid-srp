@@ -1,10 +1,10 @@
-//! What is drawn when a match begins: one option of each variant.
+//! What is drawn when a match begins: one option of each variant, the posts of each camp that are manned, and the way of each patrol.
 
+mod camps;
 #[cfg(test)]
 mod tests;
 
 use std::collections::BTreeMap;
-use std::fmt;
 use std::ops::Deref;
 
 use crate::names::Asks;
@@ -20,40 +20,39 @@ pub struct Drawn {
     options: BTreeMap<Name, Name>,
 }
 
-/// None of the options of this variant was named.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct NotDrawn(pub Name);
+/// What chance decides. Each has numbers of its own, so a mission with one more of the one draws the others as before.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Draw {
+    Options,
+    Posts,
+    Routes,
+}
+
+/// The way that a patrol or a post's walk was drawn. Who asks has a drawn mission, where `routes` has no more than that one.
+pub fn drawn_route(routes: &[Name]) -> &Name {
+    routes.first().expect("a walk has a route")
+}
 
 impl ForMatch {
-    /// Draws an option of each variant, each as often as its weight says. `below` gives a number from 0 up to the one it is
-    /// given, which it leaves out.
-    pub fn draw(self, below: &mut dyn FnMut(i64) -> i64) -> Drawn {
+    /// The mission of one match, for as long as that lasts. An option and a post are drawn as often as their weights say.
+    /// `below` gives a number from 0 up to the one it is given, which it leaves out.
+    pub fn draw(self, below: &mut dyn FnMut(Draw, i64) -> i64) -> Drawn {
         let options = self.head.variants.iter().filter_map(|variant| {
-            let option = variant.draw(below)?;
+            let option = variant.draw(&mut |all| below(Draw::Options, all))?;
             Some((variant.name.clone(), option.name.clone()))
         });
         let options = options.collect();
-        Drawn::of(self, options)
-    }
-
-    /// The mission with these options drawn, by their variants.
-    pub fn drawn(self, options: &BTreeMap<Name, Name>) -> Result<Drawn, NotDrawn> {
-        let is_named = |variant: &Variant| {
-            let name = options.get(&variant.name);
-            variant
-                .options
-                .iter()
-                .any(|option| Some(&option.name) == name)
-        };
-        match self.head.variants.iter().find(|variant| !is_named(variant)) {
-            Some(variant) => Err(NotDrawn(variant.name.clone())),
-            None => Ok(Drawn::of(self, options.clone())),
-        }
+        let mut drawn = Drawn::with(self, options);
+        // The site of a group, or its route, may hang on an option.
+        camps::draw_posts(&mut drawn.mission, &mut |all| below(Draw::Posts, all));
+        camps::draw_routes(&mut drawn.mission, &mut |all| below(Draw::Routes, all));
+        drawn
     }
 }
 
 impl Drawn {
-    fn of(mission: ForMatch, options: BTreeMap<Name, Name>) -> Drawn {
+    /// With these options, by their variants, and all posts and routes.
+    fn with(mission: ForMatch, options: BTreeMap<Name, Name>) -> Drawn {
         let ForMatch { mut mission, level } = mission;
         let mut things = BTreeMap::new();
         for variant in &mut mission.head.variants {
@@ -99,20 +98,17 @@ impl Deref for Drawn {
 impl Variant {
     /// None: it has no option.
     fn draw(&self, below: &mut dyn FnMut(i64) -> i64) -> Option<&Choice> {
-        let weight = |option: &Choice| option.weight.unwrap_or(1);
-        let all: i64 = self.options.iter().map(weight).sum();
-        let mut left = if all > 0 { below(all) } else { return None };
-        self.options.iter().find(|option| {
-            left -= weight(option);
-            left < 0
-        })
+        let weights = self.options.iter().map(|option| option.weight.unwrap_or(1));
+        one_of(weights, below).map(|option| &self.options[option])
     }
 }
 
-impl std::error::Error for NotDrawn {}
-
-impl fmt::Display for NotDrawn {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "no option of the variant '{}' was drawn", self.0)
-    }
+/// The number of one of these, each drawn as often as its weight says. None: there is none with a weight.
+fn one_of(weights: impl Iterator<Item = i64> + Clone, below: &mut dyn FnMut(i64) -> i64) -> Option<usize> {
+    let all: i64 = weights.clone().sum();
+    let mut left = if all > 0 { below(all) } else { return None };
+    weights.into_iter().position(|weight| {
+        left -= weight;
+        left < 0
+    })
 }

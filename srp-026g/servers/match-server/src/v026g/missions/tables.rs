@@ -229,7 +229,7 @@ mod tests {
     /// `mission` with its men of one player and the first options drawn, as a match has it.
     fn drawn(mission: Mission) -> Drawn {
         let level = mission.head.difficulties.first().expect("a level").clone();
-        mission.for_match(&level, 1).expect("the level").draw(&mut |_| 0)
+        mission.for_match(&level, 1).expect("the level").draw(&mut |_, _| 0)
     }
 
     fn map(points: impl IntoIterator<Item = (Name, MapPoint)>) -> Map {

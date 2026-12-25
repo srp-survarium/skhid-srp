@@ -79,7 +79,7 @@ fn comers(sources: &Sources) -> BTreeSet<Comer> {
         let site = life.and_then(|life| life.block().at_most_once("site"));
         let patrol = life.and_then(|life| life.block().at_most_once("patrol"));
         let site = site.map(|line| line.one::<Name>("id").to_string());
-        let patrol = patrol.map(|line| line.one::<Name>("route").to_string());
+        let routes: Vec<Name> = patrol.map(|line| line.one("route")).unwrap_or_default();
         // Who has a start of his own comes in there, and nowhere else.
         let mut unnamed_or_unplaced = group.block().all("characters").next().is_some();
         let mut names = vec![name.to_string(), side.to_string()];
@@ -93,8 +93,10 @@ fn comers(sources: &Sources) -> BTreeSet<Comer> {
             }));
         }
         let site = site.filter(|_| unnamed_or_unplaced);
-        let at = site.clone().map(Place::Posts);
-        let at = at.or_else(|| patrol.filter(|_| unnamed_or_unplaced).map(Place::Patrol));
+        // Any of a patrol's routes can be the one that is drawn.
+        let routes = routes.iter().filter(|_| unnamed_or_unplaced);
+        let patrol = routes.map(|route| Place::Patrol(route.to_string()));
+        let at = site.clone().map(Place::Posts).into_iter().chain(patrol);
         comers.extend(at.map(|at| Comer {
             side: side.clone(),
             at,
@@ -226,8 +228,8 @@ impl<'a> Map<'a> {
             .collect()
     }
 
-    /// Where the men of a site stand while nothing is wrong. A post inside has no point, and a post that is manned only
-    /// after an alarm is walked to.
+    /// Where the men of a site can stand while nothing is wrong, whatever is drawn. A post inside has no point, and a post
+    /// that is manned only after an alarm is walked to.
     fn posts(&self, site: Given, meant: &dyn Fn(&str) -> String) -> Vec<String> {
         let wary = site.block().at_most_once("when-wary");
         let later: Vec<Name> = wary
@@ -235,12 +237,16 @@ impl<'a> Map<'a> {
             .unwrap_or_default();
         let posts = site.block().all("post");
         let posts = posts.filter(|post| !later.contains(&post.one("id")));
-        let points = posts.filter_map(|post| {
+        let points = posts.flat_map(|post| {
             let at: Option<Name> = post.at_most_one("at");
-            at.map(|at| at.to_string()).or_else(|| {
-                let route: Name = post.at_most_one("route")?;
-                self.patrols.get(&meant(route.as_str())).cloned()
-            })
+            let routes: Vec<Name> = post.at_most_one("route").unwrap_or_default();
+            let routes = routes.into_iter();
+            let begins =
+                routes.filter_map(|route| self.patrols.get(&meant(route.as_str())).cloned());
+            at.map(|at| at.to_string())
+                .into_iter()
+                .chain(begins)
+                .collect::<Vec<_>>()
         });
         points.collect()
     }

@@ -1,5 +1,5 @@
 use crate::files::tests::files;
-use crate::rules::tests::broken_with;
+use crate::rules::tests::{ROUTES, broken_with};
 
 /// What is told of these lines of things, from line 2 on, in a mission with the sides `hamlet` and `guards`.
 fn told(traps: &str) -> Vec<String> {
@@ -159,4 +159,36 @@ group watch side=guards {{
     };
     assert_eq!(told(""), 1);
     assert_eq!(told(" {\n        starts at=p9\n    }"), 0);
+}
+
+/// Which of its routes a patrol walks is drawn, so it can begin at the first stop of each.
+#[test]
+fn a_patrol_comes_in_wherever_one_of_its_routes_begins() {
+    let points = files()["maps/meadow/points.kdl"].clone()
+        + "point near x=5.5 y=0 z=0\npoint p9 x=9 y=0 z=9\n";
+    let routes = ROUTES.to_owned() + "route far {\n    stop at=p9\n    stop at=tree_1\n}\n";
+    for (walked, told) in [("round", 1), ("far", 0), ("far round", 1), ("round far", 1)] {
+        let cast = format!(
+            "format 1
+side hamlet with-players=#true
+side guards
+group watch side=guards {{
+    character porter name=villager look=villager profile=man
+    life {{
+        patrol route=\"{walked}\"
+    }}
+}}
+"
+        );
+        let more = [
+            ("maps/meadow/points.kdl", &*points),
+            ("maps/meadow/routes.kdl", &*routes),
+            ("first/cast.kdl", &*cast),
+            (
+                "first/things.kdl",
+                "format 1\ntrap brook at=\"near\" of=hamlet\n",
+            ),
+        ];
+        assert_eq!(broken_with("", "", &more).len(), told, "{walked}");
+    }
 }

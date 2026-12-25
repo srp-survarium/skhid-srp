@@ -305,7 +305,7 @@ objective ring_it order=2 {
 pub fn drawn(mission: Mission) -> Arc<Drawn> {
     let level = mission.head.difficulties[0].clone();
     let mission = mission.for_match(&level, 1).unwrap();
-    Arc::new(mission.draw(&mut |_| 0))
+    Arc::new(mission.draw(&mut |_, _| 0))
 }
 
 /// The baker's group is of the raiders, who are the players' enemies, and of these three things that one of it does the
