@@ -39,6 +39,8 @@ sha1 = { workspace = true }
 # `SessionStore::sign_in` by a user name as text, for the tests.
 session = { workspace = true, features = ["test-support"] }
 socket2 = { workspace = true }
+# `Inbox::matches_told_over` (`tests/v026g_settling.rs`).
+lobby-server = { path = "../lobby-server", features = ["test-support"] }
 ban-reason = { workspace = true }
 # The shooting range's local host in-process (`tests/v026g_range_host.rs`): the test data has no range map, so its
 # registry is given the donor's stations (`MatchRegistry::with_range_stations`, `shooting_range::fixtures`).
