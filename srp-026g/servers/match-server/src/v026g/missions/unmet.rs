@@ -13,7 +13,7 @@ use mission::condition::{Condition, Quantity, Reading};
 use mission::cast::Routine;
 use mission::map::{PostPlace, Site};
 use mission::shared::Profile;
-use mission::story::{Deed, Event, Happening, Led, Order, Rule, Step};
+use mission::story::{Deed, Event, Led, Order, Rule, Step};
 use mission::talk::Question;
 use mission::words::OnFight;
 use mission::{DeadEnd, Draw, Drawn, ForMatch, Mission, Name, Who};
@@ -170,18 +170,11 @@ fn in_stages(mission: &Mission) -> Option<Unmet> {
 fn in_rule(rule: &Rule) -> Option<&'static str> {
     let on = match &rule.on {
         Event::When(condition) => in_condition(condition),
-        Event::Happening(happening) => in_happening(happening),
-        Event::Entered | Event::Timer(_) | Event::NoProgress(_) => None,
+        // The match tells of everything that happens.
+        Event::Happening(_) | Event::Entered | Event::Timer(_) | Event::NoProgress(_) => None,
     };
     on.or_else(|| rule.only_if.as_ref().and_then(in_condition))
         .or_else(|| in_steps(&rule.steps))
-}
-
-fn in_happening(happening: &Happening) -> Option<&'static str> {
-    match happening {
-        Happening::Enter(_) | Happening::Use { .. } | Happening::Arrived { .. } | Happening::Human(_) | Happening::Done(_) => None,
-        Happening::Seen(_) => Some("seen"),
-    }
 }
 
 fn in_condition(condition: &Condition) -> Option<&'static str> {
@@ -191,10 +184,12 @@ fn in_condition(condition: &Condition) -> Option<&'static str> {
         Condition::Numbers { left, is: _, right } => {
             [left, right].into_iter().find_map(in_quantity)
         }
-        Condition::Alert { .. } => Some("alert"),
-        Condition::Alarm { .. } => Some("was-alarmed"),
         Condition::Answered { .. } => Some("answer"),
-        Condition::Relation { .. } | Condition::Drawn { .. } | Condition::Difficulty(_) => None,
+        Condition::Alert { .. }
+        | Condition::Alarm { .. }
+        | Condition::Relation { .. }
+        | Condition::Drawn { .. }
+        | Condition::Difficulty(_) => None,
     }
 }
 
@@ -385,34 +380,23 @@ mod tests {
 
     #[test]
     fn what_nobody_answers_is_told_by_its_word_and_line() {
-        for (on, word) in [
-            ("seen=villagers", "seen"),
-            ("enter=orchard if=\"alert(villagers) == calm\"", "alert"),
-            ("enter=orchard if=\"counted(villagers) > 0\"", "counted"),
-        ] {
-            let rule = format!("on {on} {{\n        add rung 1\n    }}");
-            let why = format!(
-                "its stage 'ring' asks for `{word}` at line 3, and this server has nobody for it yet"
-            );
-            assert_eq!(told(&with(&rule)), Some(why));
-        }
+        let rule = "on enter=orchard if=\"counted(villagers) > 0\" {\n        add rung 1\n    }";
+        let why = "its stage 'ring' asks for `counted` at line 3, and this server has nobody for it yet";
+        assert_eq!(told(&with(rule)).as_deref(), Some(why));
     }
 
     #[test]
     fn a_condition_is_looked_through_to_its_last_part() {
-        let alert = "alert(villagers) == calm";
-        let rule = format!(
-            "on enter=orchard if=\"alive(villagers) > 0 and {alert}\" {{\n        add rung 1\n    }}"
-        );
-        let unmet = first_unmet(&with(&rule)).expect("a part that nobody answers");
-        assert_eq!(unmet.word, "alert");
+        let rule = "on enter=orchard if=\"alive(villagers) > 0 and counted(villagers) > 0\" {\n        add rung 1\n    }";
+        let unmet = first_unmet(&with(rule)).expect("a part that nobody answers");
+        assert_eq!(unmet.word, "counted");
     }
 
     #[test]
     fn a_talk_is_led_and_a_step_in_it_that_nobody_does_is_told() {
         assert_eq!(first_unmet(meadow::whole().run.mission()), None);
         let talk = "
-    topic who \"Who?\" if=\"alert(villagers) == calm\" closed=\"Not now.\" {
+    topic who \"Who?\" if=\"counted(villagers) > 0\" closed=\"Not now.\" {
         say baker \"Me.\"
     }
     leave \"Yes.\"";
@@ -428,8 +412,8 @@ mod tests {
             talk: Some(("chat", talk)),
             ..Bell::default()
         };
-        let unmet = first_unmet(&bell.compiled()).expect("nobody knows how alert they are");
-        assert_eq!(unmet.word, "alert");
+        let unmet = first_unmet(&bell.compiled()).expect("nobody counts them");
+        assert_eq!(unmet.word, "counted");
         assert!(matches!(unmet.asks, Asks::Talk(name) if name.as_str() == "chat"));
     }
 
