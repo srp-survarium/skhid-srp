@@ -503,7 +503,7 @@ impl People {
         for &man in &enemies {
             let came_by = self.standing.bodies.entry_of(man);
             let way = came_by.and_then(|came_by| way_out(&mission.map, came_by));
-            self.standing.orders[man] = Orders::of_the_story(way.cloned().map(Order::Stay).as_ref());
+            self.standing.orders[man] = Orders::of_the_story(way.cloned().map(|at| Order::Stay { at, pose: None }).as_ref());
         }
         self.dismiss(&enemies);
         enemies
