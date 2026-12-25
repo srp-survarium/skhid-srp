@@ -809,13 +809,14 @@ fn a_mate_who_is_back_late_ends_the_search_for_him() {
         let gone = game.clock;
         let is_due = |game: &Match| {
             let way_m = game.game.bodies[MATE].feet.distance_xz(at(STANDS[MATE]));
-            game.level(MATE) == Alert::Searching && (!is_on_the_way || way_m > 3.0)
+            // The group knows that it misses him once the man who waited has told it.
+            let is_missed = game.known(GUARD) == Some(Known::Missed);
+            is_missed && game.level(MATE) == Alert::Searching && (!is_on_the_way || way_m > 3.0)
         };
         while !is_due(&game) {
             game.keeps_the_guard_off();
             assert!(game.clock < gone + 120_000, "on the way {is_on_the_way}: nobody searches");
         }
-        assert_eq!(game.known(GUARD), Some(Known::Missed));
         game.game.bodies[GUARD].feet = at(STANDS[GUARD]);
         let back = game.clock;
         while game.clock < back + 40_000 {
