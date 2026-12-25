@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -149,7 +149,10 @@ fn scene_without<T>(at: Duration, metres: f64, is_dead: bool, does: impl FnOnce(
                 .into_iter()
                 .filter(|_| !is_dead)
                 .collect(),
+            down: BTreeSet::new(),
+            dead: is_dead.then_some(PLAYER).into_iter().collect(),
             characters: BTreeMap::new(),
+            friends: BTreeMap::new(),
             is_clear: &|_, _| true,
         },
         world: &Meadow::default(),

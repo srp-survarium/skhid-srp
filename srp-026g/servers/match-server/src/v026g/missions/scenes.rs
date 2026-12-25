@@ -24,7 +24,8 @@ use mission::talk::{BriefLine, Job, Question, Row, Talk};
 use mission::{Drawn, Language, Name, Speaker, Text};
 
 use super::in_play::Scene;
-use super::run::{Note, Noted, Round, Run, Use};
+use super::run::{Note, Noted, Round, Run};
+use super::watch::Offer;
 use super::tell::talk::{Kind, Seen, TalkLine};
 use super::tell::{HEARD_WITHIN, Moment, Told, filled_in, reading_time};
 
@@ -550,12 +551,13 @@ impl Open {
     }
 }
 
-fn moment<'a>(run: &'a Run, scene: &Scene<'a>, offered: &'a BTreeMap<usize, Use<'a>>) -> Moment<'a> {
+fn moment<'a>(run: &'a Run, scene: &Scene<'a>, offered: &'a BTreeMap<usize, Offer<'a>>) -> Moment<'a> {
     Moment {
         run,
         world: scene.world,
         around: scene.around,
         offered,
+        friends: &scene.sight.friends,
     }
 }
 

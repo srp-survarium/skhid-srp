@@ -38,7 +38,6 @@ pub use enemy::{Does, Pauses};
 use line::{Heard, Line, Pin, Prompt, Voice};
 pub use verdict::VERDICT_SECONDS;
 use waits::friend_line;
-use words::{filled_in, reading_time};
 pub(super) use words::{filled_in, reading_time};
 
 /// A man who is further away, in metres, is heard by radio.

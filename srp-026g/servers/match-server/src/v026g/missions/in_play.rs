@@ -14,7 +14,7 @@ use std::sync::Arc;
 use mission::story::{Deed, Happening};
 use mission::{Drawn, Name, Played};
 
-use super::run::{End, Happened, NoStage, Note, Round, Run, State, Use, World};
+use super::run::{End, Happened, NoStage, Note, Round, Run, State, World};
 use super::scenes::{Pick, Scenes};
 use super::tell::{Around, Does, Moment, Pauses, Teller, Told, said_language};
 use super::watch::{Offer, Seen, Sight, ToldAFriend, Watch, offered};
