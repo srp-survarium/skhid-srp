@@ -500,7 +500,7 @@ package survarium.controls
          {
             if(row.extra && own)
             {
-               this.line(box,COLUMN,y - 1,WIDTH);
+               this.line(box,COLUMN,y + 1,WIDTH);
                y += 5;
             }
             own = !row.extra && row.tasks > 0;

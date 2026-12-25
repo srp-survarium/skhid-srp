@@ -64,7 +64,7 @@ under the players' list; the pay stays in the screen's own table. Without a repo
 - The mission's own tasks stand first, in its order; after a thin line the optional ones, in the same order, each
   with the word "optional" at the right; then the stashes. The column has its full height, down to the box under it.
 - A page that fits keeps the screen's own sizes. A longer one is drawn closer: smaller names and labels, rows
-  closer together (the first mission's eleven rows fit so). When that is still too long, in this order: the reasons
+  closer together (eleven rows of usual names fit so). When that is still too long, in this order: the reasons
   of lost optional tasks go; the mission's own done tasks become one row, the two latest still named where that
   fits; then "and 3 more". Optional tasks are the last to be left out, after every one of the mission's own, and the
   task that lost the mission is always there, with its reason.
