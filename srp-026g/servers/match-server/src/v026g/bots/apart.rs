@@ -11,6 +11,10 @@ use crate::v026g::drive::key;
 /// A body that moves slower than this stands, m/s.
 const STAND_MPS: f32 = 0.5;
 
+/// A fallen foe nearer than this ahead is stepped round, metres: a body that runs slides on for about 0.75 m after it lets go
+/// of forward, so the step begins well before the two would touch.
+const ROUND_WITHIN_M: f32 = 2.0;
+
 /// The room a step round a fallen foe leaves beyond [`PAIR_APART_M`], metres.
 const ROUND_SPARE_M: f32 = 0.1;
 
@@ -89,7 +93,7 @@ pub(super) fn key_away(me: &PlaceView, view: &MatchView, within_m: f32) -> Away 
 /// The step round a foe who lies fallen ahead of a bot that walks (`keys`): there is collision between foes, so it goes to the side
 /// of him, to the right when he lies on its line. While walking on would take it into him it lets go of forward and of the walk's
 /// own side key and only steps, over no more ground than it needs to be clear of him; clear of him, it walks on.
-pub(super) fn key_round(me: &PlaceView, view: &MatchView, within_m: f32, keys: u32) -> Away {
+pub(super) fn key_round(me: &PlaceView, view: &MatchView, keys: u32) -> Away {
     if keys & key::FORWARD == 0 {
         return Away::NONE;
     }
@@ -98,7 +102,7 @@ pub(super) fn key_round(me: &PlaceView, view: &MatchView, within_m: f32, keys: u
     let ahead = |at: &mapdata::Vec3| (at.x - me.feet.x) * fx + (at.z - me.feet.z) * fz > 0.0;
     let nearest = view
         .lying_foes(me.side)
-        .filter(|at| (at.y - me.feet.y).abs() < SAME_FLOOR_M && at.distance_xz(me.feet) < within_m && ahead(at))
+        .filter(|at| (at.y - me.feet.y).abs() < SAME_FLOOR_M && at.distance_xz(me.feet) < ROUND_WITHIN_M && ahead(at))
         .min_by(|a, b| a.distance_xz(me.feet).total_cmp(&b.distance_xz(me.feet)));
     let Some(at) = nearest else {
         return Away::NONE;
@@ -457,7 +461,7 @@ mod tests {
         let [lx, lz] = kin::forward(me.yaw + std::f32::consts::FRAC_PI_2);
         let step = |ahead: f32, left: f32, side: u8, keys: u32| {
             let lying = Lying { side: at(1, side, 0.0, 0.0).side, at: Vec3::new(fx * ahead + lx * left, 0.0, fz * ahead + lz * left) };
-            key_round(&me, &MatchView { lying: vec![lying], ..view_of(vec![me.clone()]) }, 1.1, keys)
+            key_round(&me, &MatchView { lying: vec![lying], ..view_of(vec![me.clone()]) }, keys)
         };
         let in_the_line = step(0.9, 0.3, 1, key::FORWARD);
         assert_eq!((in_the_line.key, in_the_line.releases & key::FORWARD), (key::RIGHT, key::FORWARD), "it stops walking into him");
