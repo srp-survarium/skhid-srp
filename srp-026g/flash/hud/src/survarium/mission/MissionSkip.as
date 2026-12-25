@@ -136,15 +136,16 @@ package survarium.mission
          }
          if(words[1].length > 0)
          {
-            at = word(words[1],at,top,WORDS_COLOUR).x - 4;
+            at = word(words[1],at,top,WORDS_COLOUR) - 4;
          }
-         var key:TextField = word(LocalizationData.getName("st_srp_hud_talk_use"),at - 8,top,MissionLetters.WHITE);
+         var after:Number = at - 8;
+         at = word(LocalizationData.getName("st_srp_hud_talk_use"),after,top,MissionLetters.WHITE);
          _caps.graphics.beginFill(KEY_GROUND);
-         _caps.graphics.drawRect(key.x - KEY_SIDE,top + 1,key.width + 2 * KEY_SIDE,KEY_HIGH);
+         _caps.graphics.drawRect(Math.round(at) - KEY_SIDE,top + 1,Math.round(after - at) + 2 * KEY_SIDE,KEY_HIGH);
          _caps.graphics.endFill();
          if(words[0].length > 0)
          {
-            word(words[0],key.x - 12,top,WORDS_COLOUR);
+            word(words[0],at - 12,top,WORDS_COLOUR);
          }
       }
 
@@ -160,15 +161,16 @@ package survarium.mission
          return _mine ? [line] : line.split(KEY_MARK);
       }
 
-      // A part of the line that ends at `end`.
-      private function word(text:String, end:Number, top:Number, colour:uint) : TextField
+      // A part of the line that ends at `end`; gives where it starts, not rounded, so that no part drifts.
+      private function word(text:String, end:Number, top:Number, colour:uint) : Number
       {
          var made:TextField = _letters.field(SIZE,colour,TextFormatAlign.LEFT);
          made.text = text.replace(/^ +| +$/g,"");
-         made.x = Math.round(end - made.width);
+         var start:Number = end - made.width;
+         made.x = Math.round(start);
          made.y = top;
          _line.addChild(made);
-         return made;
+         return start;
       }
 
       private function drawHeld(part:Number) : void
