@@ -12,7 +12,7 @@ use ::map_part::MISSION;
 
 use crate::mission_rule;
 use crate::vostok::log::{self, Piece::Text};
-use crate::vostok::mission_parts::{self as native, Creating, Root};
+use crate::vostok::mission_parts::{self as native, Creating, Refusal, Root};
 use crate::vostok::{Context, Flow, Lock, NoExit};
 
 use book::Book;
@@ -38,13 +38,21 @@ pub fn on_create(ctx: &mut Context<'_>) -> Flow<NoExit> {
         return Flow::Continue;
     }
     match project.compose(MISSION) {
-        Ok(Some(root)) => {
-            COMPOSED.with(thread, |book| book.hold(project.config(), root));
-            log::line(&[Text("mission parts: the map is built with the mission's part")]);
-        }
+        Ok(Some(root)) => match COMPOSED.with(thread, |book| book.hold(project.config(), root)) {
+            Ok(()) => log::line(&[Text("mission parts: the map is built with the mission's part")]),
+            Err(root) => {
+                project.uncomposed(&root);
+                log::refusal(thread, &[Text("mission parts: too many projects stand, the map is built without the part")]);
+            }
+        },
         Ok(None) => {}
         // The data is wrong alike in every game of the match: all of them build the plain map.
-        Err(_) => log::refusal(thread, &[Text("mission parts: the part does not fit its project, the map is built without it")]),
+        Err(Refusal::Unfit(_)) => {
+            log::refusal(thread, &[Text("mission parts: the part does not fit its project, the map is built without it")]);
+        }
+        Err(Refusal::NoRoom) => {
+            log::refusal(thread, &[Text("mission parts: no memory for the part, the map is built without it")]);
+        }
     }
     Flow::Continue
 }

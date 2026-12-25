@@ -172,7 +172,7 @@ impl GameData {
         with_variant_maps(&mut data.files, FACTION_WARS_EDITS);
         with_free_for_all_maps(&mut data.files, &mut data.projects);
         with_mission_map(&mut data.files, &mut data.projects);
-        with_calm_men(&mut data.files);
+        with_mission_sets(&mut data.files);
         with_twists_only_map(&mut data.files);
         with_faces(&mut data.files);
         with_checks(&mut data);
@@ -590,16 +590,17 @@ fn with_mission_map(files: &mut BTreeMap<String, Vec<u8>>, projects: &mut BTreeM
     files.insert(super::dictionary::PATH.to_owned(), dictionary.to_bytes().expect("a config"));
 }
 
-/// The clip sets of a mission's calm men, how they walk and their motions, as the content patch makes them
-/// (`docs/notes/calm_walk.md`).
-const CALM_MEN_EDITS: [&str; 2] = [
+/// The clip sets of a mission's own, how its calm men walk, their motions and a fallen player's, as the content
+/// patch makes them (`docs/notes/calm_walk.md`).
+const MISSION_SET_EDITS: [&str; 3] = [
     include_str!("../../../../scripts/content-edit/calm-walk-1.json"),
     include_str!("../../../../scripts/content-edit/motions-1.json"),
+    include_str!("../../../../scripts/content-edit/downed-1.json"),
 ];
 
-/// `files` with the sets of [`CALM_MEN_EDITS`].
-fn with_calm_men(files: &mut BTreeMap<String, Vec<u8>>) {
-    for edits in CALM_MEN_EDITS {
+/// `files` with the sets of [`MISSION_SET_EDITS`].
+fn with_mission_sets(files: &mut BTreeMap<String, Vec<u8>>) {
+    for edits in MISSION_SET_EDITS {
         with_clip_set(files, edits);
     }
 }

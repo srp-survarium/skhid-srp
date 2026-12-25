@@ -378,6 +378,8 @@ pub(crate) struct Body {
     /// [A318] With `kin.step_input = previous` (the client's order, fx-review A336): the keys and yaw (after its turn) of the input
     /// before `keys`, which move the body on this tick; none on its first tick of a life (then `keys` and `yaw`).
     pub(crate) held: Option<(u32, f32)>,
+    /// A mission's player who was hit dead and has not died of it: the squad's rule says what he does ([`standin_mission`]).
+    pub(crate) hit_dead: bool,
     /// [A318] Under the client's order (`kin.step_input = previous`): a jump pressed at a tick, with the press's keys, facing,
     /// speed (m/s) and sprint gate. The press tick still walks with the input before; the flight starts at the next tick's input
     /// from the feet that walk left, its clip timed from the press (a new clip has weight 0 on its own tick, fx-review A336).
@@ -1092,6 +1094,7 @@ impl Game {
             landing_walk: None,
             keys: 0,
             held: None,
+            hit_dead: false,
             jump_due: None,
             health: 1.0,
             pools: standin_damage::Pools::default(),
@@ -1298,8 +1301,11 @@ impl Game {
         }
     }
 
-    /// A body of a team spawns, on a free point of its team's.
+    /// A body of a team spawns, on a free point of its team's; a mission's player at the mission's own.
     pub(crate) fn spawn(&mut self, place: Place) {
+        if let Some(point) = self.mission.as_ref().and_then(|mission| mission.start_of(place)) {
+            return self.begin_life_at(place, point);
+        }
         let side = i32::from(self.bodies[place].side.byte());
         let spawns: Vec<Vec3> = self
             .world
@@ -1309,6 +1315,10 @@ impl Game {
             .filter(|s| s.team == side)
             .map(|s| s.position)
             .collect();
+        // Where a map has no point of its team, nobody comes in by himself: a mission's map says of no team where it begins.
+        if spawns.is_empty() && self.placed_start.is_none() {
+            return;
+        }
         // The game's respawn rule gives a spawning place a free point of its team and spawns it ON the point (`select_respawn_points` 0x3171D0: a point whose
         // two check volumes meet no body, taken in the rule's random order; 1,809 live bodies in their first 3 s: median 0.01 m from a point, 8 of 1,801 on a
         // point another team-mate stood on, 0 of 790 pairs within 1 m). The bench does too (`SRP_BENCH_SPAWN_POINTS=random` keeps the old draw: a random point of the team with replacement and 2 m of jitter). The old draw is
@@ -1367,6 +1377,7 @@ impl Game {
         body.calm = body::Calm::default();
         body.landing_walk = None;
         body.held = None;
+        body.hit_dead = false;
         body.jump_due = None;
         body.health = 1.0;
         body.pools = standin_damage::Pools::default();
@@ -1425,12 +1436,17 @@ impl Game {
 
     /// An input a bot of `bots` made, to its body's queue, with what the shot it may be has in sight and in hand.
     pub(crate) fn take_input(&mut self, bots: &Bots, made: &Made) {
-        let r = made.input.rotation;
+        self.take_input_of(Some(bots), made.place, made.time, &made.input);
+    }
+
+    /// The input of `place` for the tick `time`, to its body's queue. A player, whom none of `bots` plays, has the bots' fallback gun.
+    pub(crate) fn take_input_of(&mut self, bots: Option<&Bots>, place: Place, time: u32, input: &PlayerInput) {
+        let r = input.rotation;
         let turn = (half_value(u16::from_le_bytes([r[0], r[1]])), half_value(u16::from_le_bytes([r[2], r[3]])));
-        let bot = bots.bots[made.place].as_ref();
+        let bot = bots.and_then(|bots| bots.bots[place].as_ref());
         let target = bot.and_then(|bot| bot.reflex.target());
         let gun = bot.map_or(Arms::fallback().primary.0, |bot| bot.reflex.held_gun());
-        self.inputs[made.place].push_back((made.time, made.input.actions, turn, target, gun));
+        self.inputs[place].push_back((time, input.actions, turn, target, gun));
     }
 
     /// One tick: each weapon's kick moves on, each body takes its input
@@ -2827,6 +2843,9 @@ impl Game {
     /// [A320 B3g] Whether `shooter`'s hit hurts `target`: always, but for the stand-in camper of an isolated flank test, whom
     /// only a bot on a job's flank hurts.
     pub(crate) fn hurts(&self, shooter: Place, target: Place, tick: u32) -> bool {
+        if self.is_held(target) {
+            return false;
+        }
         self.flank_only != Some(target) || crate::v026g::bots::plays::flank::flanking(shooter, tick)
     }
 
@@ -2922,11 +2941,18 @@ impl Game {
         }
     }
 
+    /// A lethal hit on `target` at `tick`: he dies of it, unless a mission's squad puts his death off.
+    pub(crate) fn kill(&mut self, target: Place, killer: Place, kind: Kill, tick: u32) {
+        if !self.squad_puts_off(target, killer) {
+            self.dies(target, killer, kind, tick);
+        }
+    }
+
     /// `target` dies at `tick`, `killer`'s shot or blast the cause: it
     /// stays where it fell, its battery drops there, the kill is written
     /// down and counted as the kinds of [`Kill`] say, and its team loses a
     /// ticket.
-    pub(crate) fn kill(&mut self, target: Place, killer: Place, kind: Kill, tick: u32) {
+    pub(super) fn dies(&mut self, target: Place, killer: Place, kind: Kill, tick: u32) {
         let killer_feet = self.bodies.get(killer).map(|b| b.feet);
         let other = &mut self.bodies[target];
         other.alive = false;
