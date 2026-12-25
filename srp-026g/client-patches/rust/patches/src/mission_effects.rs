@@ -70,9 +70,18 @@ struct Running {
     effect: Effect,
     /// The simulation's time at its first play, ms.
     since: u32,
-    /// How many plays it has had.
+    /// How many plays have been due.
     played: u32,
+    /// What of it has been played: only that is taken out of the scene.
+    in_scene: [Option<KeptParticle>; PLAYS],
     crackle: Option<Voice>,
+}
+
+impl Running {
+    /// Nothing of it played yet.
+    fn begun(effect: Effect, since: u32) -> Running {
+        Running { effect, since, played: 0, in_scene: [None; PLAYS], crackle: None }
+    }
 }
 
 /// A particle system stands at one place at a time, so each row has its own, of each effect and each play.
@@ -137,12 +146,14 @@ impl Effects {
         };
         if due > played {
             let play = (due - 1) as usize % PLAYS;
-            let Asset::Ready(particle) = &self.particles[instance(effect, row, play)] else { return };
+            let Asset::Ready(particle) = self.particles[instance(effect, row, play)] else { return };
+            let running = self.running[row].get_or_insert(Running::begun(effect, since));
             // What is left of its last play goes.
-            stage.scene.stop(*particle);
-            stage.scene.play(*particle, at.coordinates());
-            let crackle = self.running[row].take().and_then(|running| running.crackle);
-            self.running[row] = Some(Running { effect, since, played: due, crackle });
+            if let Some(last) = running.in_scene[play].replace(particle) {
+                stage.scene.stop(last);
+            }
+            stage.scene.play(particle, at.coordinates());
+            running.played = due;
         }
         if effect == Effect::Fire
             && let Some(running) = &mut self.running[row]
@@ -154,11 +165,9 @@ impl Effects {
     }
 
     fn end_row(&mut self, scene: &ArtefactScene<'_>, row: usize) {
-        let Some(Running { effect, .. }) = self.running[row].take() else { return };
-        for play in 0..PLAYS {
-            if let Asset::Ready(particle) = &self.particles[instance(effect, row, play)] {
-                scene.stop(*particle);
-            }
+        let Some(Running { in_scene, .. }) = self.running[row].take() else { return };
+        for particle in in_scene.into_iter().flatten() {
+            scene.stop(particle);
         }
     }
 }

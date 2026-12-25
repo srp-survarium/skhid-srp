@@ -124,7 +124,7 @@ class Eyes(view.Screen):
             at = tuple(map(rule.near, struct.unpack("<3f", self.read(self.read_stack(4) + 48, 12))))
             self.drawn.append(("play", name, number, at))
         else:
-            name, number = self.effects[self.read(self.read_word(self.read_stack(3)))]
+            name, number = self.effects[self.read(self.read_stack(3))]
             self.drawn.append(("stop", name, number))
         self.leave(emu, CLEANUPS[address])
 
@@ -257,23 +257,23 @@ def burns_and_smokes(exe):
     fire_at, smoke_at = (place_of(point)[0] for point in (0, 1))
     assert game.frame() == [] and game.asked == [FLAME, FLAME, CRACKLE], game.asked
     game.arrive()
-    assert game.frame() == [("stop", FLAME, 0), ("play", FLAME, 0, fire_at), ("sound at", fire_at), ("sound on",)], (
-        game.drawn)
+    assert game.frame() == [("play", FLAME, 0, fire_at), ("sound at", fire_at), ("sound on",)], game.drawn
     before = game.serialize()
     match.plays(20_000)
     assert game.frame() == [], "a fire goes on by itself"
     match.turns(1, True)
-    assert sorted(game.frame()) == [("sound off",), ("stop", FLAME, 0), ("stop", FLAME, 1)], game.drawn
+    assert sorted(game.frame()) == [("sound off",), ("stop", FLAME, 0)], game.drawn
     print("ok: a fire is a flame and its crackle at its point, both ended when it is turned off")
 
     match.turns(2, True)
     assert game.frame() == [] and game.asked[3:] == [SMOKE, SMOKE], game.asked
     game.arrive()
     plays = []
-    for _ in range(3):
+    # The third play is the first system's again: what is left of its last one goes first.
+    for kinds in (["play"], ["play"], ["stop", "play"]):
         drawn = game.frame()
-        assert [kind for kind, *_ in drawn] == ["stop", "play"] and drawn[1][3] == smoke_at, drawn
-        plays.append(drawn[1][2])
+        assert [kind for kind, *_ in drawn] == kinds and drawn[-1][3] == smoke_at, drawn
+        plays.append(drawn[-1][2])
         match.plays(14_000)
         assert game.frame() == [], "not yet"
         match.plays(600)
@@ -283,8 +283,8 @@ def burns_and_smokes(exe):
     print("ok: a smoke is played again before its cloud thins, and ends when it is turned off")
 
     game.load(before)
-    assert [kind for kind, *_ in game.frame()] == ["stop", "play", "sound at", "sound on"], game.drawn
-    assert sorted(kind for kind, *_ in game.leaves()) == ["sound off", "stop", "stop"], game.drawn
+    assert [kind for kind, *_ in game.frame()] == ["play", "sound at", "sound on"], game.drawn
+    assert sorted(kind for kind, *_ in game.leaves()) == ["sound off", "stop"], game.drawn
     assert game.leaves() == []
     print("ok: a world from before puts the fire back, and the scene that is left keeps none")
 
