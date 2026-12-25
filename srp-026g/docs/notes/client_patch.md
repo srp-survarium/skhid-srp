@@ -7321,6 +7321,9 @@ PROVEN in the code, run under Unicorn (`check_mission_sounds_026g.py`). Not hear
   mission that has a bell and kept for the process. The pack's own curve makes them half as loud at 88 m and silent at
   200 m; a loud shot's far layer ends at 240 m.
 - **Who else hears it.** Nobody of the match server's: what its men make of a bell is the server's story.
+- **A door.** Where the rule says that a door moved less than a second ago, each game plays one of the game's own takes
+  from the middle of its leaf: `scapes/level_02/door_upstairs_01` for one that is open now, `door_closed` for one that
+  is shut. Both are stereo files; they were chosen by their names, and no one has heard them in the game.
 
 ### 3.169 The camera of a mission's short scene (patch 616)
 
