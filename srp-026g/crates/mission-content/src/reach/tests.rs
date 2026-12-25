@@ -9,12 +9,15 @@ use crate::lists::{Thing, lists};
 struct Map {
     floors: &'static [[f64; 3]],
     with_a_way: usize,
+    /// The numbers of the floors that are in a fire.
+    fires: &'static [usize],
 }
 
 /// Under the two points of the small mission.
 const MEADOW: Map = Map {
     floors: &[[0.0, 0.0, 0.0], [5.0, 0.0, 0.0]],
     with_a_way: 2,
+    fires: &[],
 };
 
 const POINTS: &str = "maps/meadow/points.kdl";
@@ -31,6 +34,17 @@ impl Floors for Map {
     fn is_any_with_a_way(&self, holds: &dyn Fn(Position) -> bool) -> bool {
         let floors = self.floors[..self.with_a_way].iter();
         floors.map(|&[x, y, z]| Position { x, y, z }).any(holds)
+    }
+
+    fn hurts(&self, place: Position) -> bool {
+        self.is_among(self.fires, place)
+    }
+}
+
+impl Map {
+    fn is_among(&self, floors: &[usize], place: Position) -> bool {
+        let floor = nearest(self.floors, place);
+        floors.iter().any(|&number| self.floors[number] == [floor.x, floor.y, floor.z])
     }
 }
 
@@ -89,6 +103,16 @@ fn only_a_point_that_people_go_to_is_asked_about() {
     assert_eq!(told(&heard, &MEADOW), [""; 0]);
     let stood_at = with_a_hill(stage, "attack target=humans", "stay at=hill");
     assert_eq!(told(&stood_at, &MEADOW), [NO_FLOOR_ON_THE_HILL]);
+}
+
+#[test]
+fn a_man_does_not_stay_in_a_fire() {
+    let in_a_fire = Map { fires: &[1], ..MEADOW };
+    let stage = "first/stages/crossing.kdl";
+    let stays = with(stage, "attack target=humans", "stay at=bridge");
+    assert_eq!(told(&stays, &MEADOW), [""; 0]);
+    let hurts = "maps/meadow/points.kdl:4: a man stays at 'bridge', and what is there hurts him";
+    assert_eq!(told(&stays, &in_a_fire), [hurts]);
 }
 
 #[test]

@@ -7,6 +7,8 @@ use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
 use mapdata::grid::STANDING_JUMP_M;
+use mapdata::math::Rotation;
+use mapdata::project::{Damage, MapData, Shape, ShapeKind, Zone, ZoneKind};
 use mapdata::{Body, Triangle, Vec3, WalkGrid, WalkerBehaviour};
 
 use small::{missions, told};
@@ -57,8 +59,45 @@ fn with_a_second_point(test: &str, place: &str) -> PathBuf {
     missions(test, Some([POINTS, group, &more]))
 }
 
+/// A fire that burns whoever is nearer than 0.8 m to this place.
+fn fire(center: Vec3) -> Zone {
+    let burns = Damage {
+        max_hit: 0.1,
+        interval_ms: 1000,
+        continuous: true,
+        parts: 2,
+        hit_curve: vec![(0.0, 1.0), (1.0, 1.0)],
+        ..Damage::default()
+    };
+    let shape = Shape {
+        kind: ShapeKind::Sphere,
+        center,
+        rotation: Rotation::IDENTITY,
+        half: Vec3::new(0.8, 0.8, 0.8),
+    };
+    Zone {
+        kind: ZoneKind::Damage,
+        name: "logic/fire".into(),
+        team: -1,
+        position: center,
+        protection: None,
+        damage_type: "burn".into(),
+        damage: Some(burns),
+        shapes: vec![shape],
+    }
+}
+
+/// Of the yard, whose only fire is in its corner.
 fn reach(root: &Path, grid: &Path) -> Result<String, String> {
-    told(root, "first", "reach", &[Path::new("--grid"), grid])
+    let map = root.join("yard.mapdata");
+    let yard = MapData {
+        project: "valley/day".into(),
+        zones: vec![fire(Vec3::new(1.1, 0.0, 3.5))],
+        ..MapData::default()
+    };
+    yard.write(&map).unwrap();
+    let arguments = [Path::new("--grid"), grid, Path::new("--map"), &map];
+    told(root, "first", "reach", &arguments)
 }
 
 #[test]
@@ -66,6 +105,17 @@ fn a_mission_that_fits_its_map_is_told_so() {
     let root = with_a_second_point("fits", "x=1.1 y=0.1 z=3.0");
     let told = "first version 1: people can come to every place where it needs them\n";
     assert_eq!(reach(&root, &YARD), Ok(told.to_owned()));
+}
+
+#[test]
+fn a_place_where_a_man_stays_in_the_fire_is_told() {
+    for (z, burns) in [(2.0, false), (3.3, true)] {
+        let root = with_a_second_point("in_the_fire", &format!("x=1.1 y=0.0 z={z:.1}"));
+        let route = "format 1\nmap \"meadow\"\nroute walk {\n    stop at=second\n}\n";
+        fs::write(root.join("missions/maps/meadow/routes.kdl"), route).unwrap();
+        let told = "maps/meadow/points.kdl:8: a man stays at 'second', and what is there hurts him\n";
+        assert_eq!(reach(&root, &YARD).err(), burns.then(|| told.to_owned()), "z={z}");
+    }
 }
 
 #[test]

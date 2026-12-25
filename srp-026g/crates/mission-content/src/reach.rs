@@ -3,6 +3,8 @@
 //! The map is asked about a point when a line of the mission, or of its map's files, has somebody stand there or
 //! use what is there. A point that is only looked at, heard or marked is not asked about. A seat always is: it is
 //! given for a man to be there. An area is for who is in it, so somebody has to be able to get inside.
+//!
+//! Where a man stays, nothing may hurt him: not a fire.
 
 #[cfg(test)]
 mod tests;
@@ -27,6 +29,8 @@ pub trait Floors {
     fn nearest_with_a_way(&self, place: Position) -> Position;
     /// Whether any floor that a way leads to is one that `holds`.
     fn is_any_with_a_way(&self, holds: &dyn Fn(Position) -> bool) -> bool;
+    /// Whether whoever stands here loses health by it.
+    fn hurts(&self, place: Position) -> bool;
 }
 
 /// Something about the map that keeps people from where they are needed.
@@ -40,6 +44,8 @@ pub(crate) enum Unreached {
     ShutOff { point: Name, floor: Floor },
     /// No floor with a way to it lies inside the area.
     EmptyArea(Name),
+    /// A man stays there, in a fire or whatever else hurts.
+    Hurts(Name),
 }
 
 /// A floor that is too far from a point.
@@ -52,6 +58,9 @@ pub(crate) struct Floor {
 /// What somebody does at a point. The one that takes him nearest comes first.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 enum Need {
+    /// He stands there for a while.
+    Stay,
+    /// He comes there and goes on, or something lies there.
     Stand,
     Use,
 }
@@ -80,7 +89,7 @@ pub fn unreached(sources: &Sources, floors: &dyn Floors) -> Vec<FileFault> {
     let faults = points(sources).filter_map(|(file, line)| {
         let point: Name = line.one("id");
         let need = match line.word() {
-            "seat" => Need::Stand,
+            "seat" => Need::Stay,
             _ => *needs.get(&point)?,
         };
         let unreached = Unreached::of(point, need, position(line), floors)?;
@@ -168,10 +177,13 @@ fn stands_for(head: &Head, name: Name) -> Vec<Name> {
 /// What somebody does at the point that the value `key` of a line `word` names; None: nobody goes there for it.
 fn need(word: &str, key: Option<&str>) -> Option<Need> {
     match (word, key.unwrap_or_default()) {
+        (
+            "stop" | "post" | "radio" | "alarm" | "roll-call" | "starts" | "bring" | "stay",
+            "at",
+        ) => Some(Need::Stay),
         ("respawn-group", "")
         | (
-            "stop" | "post" | "radio" | "alarm" | "entry" | "roll-call" | "starts" | "thing"
-            | "trap" | "door" | "bring" | "stay" | "call-help" | "mark" | "on" | "remark",
+            "entry" | "thing" | "trap" | "door" | "call-help" | "mark" | "on" | "remark",
             "at",
         )
         | ("thing", "deliver")
@@ -200,7 +212,7 @@ impl Need {
     fn within(self) -> f64 {
         match self {
             // A walk grid has one floor for a square of 0.25 m, with one height.
-            Need::Stand => 0.5,
+            Need::Stay | Need::Stand => 0.5,
             // The reach of the use key.
             Need::Use => 2.0,
         }
@@ -216,8 +228,13 @@ impl Unreached {
         if let Some(floor) = too_far(floors.nearest(place)) {
             return Some(Unreached::OffFloor { point, floor });
         }
-        let floor = too_far(floors.nearest_with_a_way(place))?;
-        Some(Unreached::ShutOff { point, floor })
+        if let Some(floor) = too_far(floors.nearest_with_a_way(place)) {
+            return Some(Unreached::ShutOff { point, floor });
+        }
+        match need {
+            Need::Stay if floors.hurts(place) => Some(Unreached::Hurts(point)),
+            Need::Stay | Need::Stand | Need::Use => None,
+        }
     }
 }
 
@@ -234,6 +251,7 @@ impl fmt::Display for Unreached {
                 f,
                 "nobody can get into the area '{area}': no floor with a way from the players' start lies inside it"
             ),
+            Unreached::Hurts(point) => write!(f, "a man stays at '{point}', and what is there hurts him"),
             Unreached::ShutOff { point, floor } => write!(
                 f,
                 "no way leads from the players' start to '{point}': the nearest floor with one is {floor}"

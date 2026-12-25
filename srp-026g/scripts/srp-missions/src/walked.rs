@@ -1,17 +1,19 @@
-//! The walk grid of a map: the floors that the server's bots walk on, and the ways between them.
+//! The map as the server's bots know it: the floors that they walk on, the ways between them, and what hurts.
 
 use std::fmt;
 use std::path::{Path, PathBuf};
 
 use mapdata::grid::STANDING_JUMP_M;
+use mapdata::project::{MapData, Zone};
 use mapdata::{Body, DistanceMap, Error, NodeId, Vec3, WalkGrid};
 use mission::map::Position;
 use mission_content::Floors;
 
-/// A walk grid, with every way that leads from one of its floors.
+/// A walk grid, with every way that leads from one of its floors, and the zones of its map.
 pub struct Walked {
     grid: WalkGrid,
     ways: DistanceMap,
+    zones: Vec<Zone>,
 }
 
 /// Why there is no grid to ask.
@@ -25,14 +27,16 @@ pub enum NoGrid {
 }
 
 impl Walked {
-    /// The grid in a `file` of the bots' maps, with the ways from the floor that is nearest to `start`.
-    pub fn read(file: &Path, start: Position) -> Result<Walked, NoGrid> {
+    /// The grid in a `file` of the bots' maps, with the ways from the floor that is nearest to `start`, and the zones of the `map` that it was
+    /// built of.
+    pub fn read(file: &Path, map: &Path, start: Position) -> Result<Walked, NoGrid> {
         let key = key(file).ok_or_else(|| NoGrid::Name(file.to_owned()))?;
         let grid = WalkGrid::read(file, key, body()).map_err(NoGrid::Unreadable)?;
         let first = nearest(&grid, start, |_| true);
         let first = first.ok_or_else(|| NoGrid::NoFloor(file.to_owned()))?;
         let ways = grid.distances_from(&[first]);
-        Ok(Walked { grid, ways })
+        let zones = MapData::read(map).map_err(NoGrid::Unreadable)?.zones;
+        Ok(Walked { grid, ways, zones })
     }
 
     fn place(&self, floor: Option<NodeId>) -> Position {
@@ -60,6 +64,15 @@ impl Floors for Walked {
         let mut with_a_way = floors.filter(|floor| self.ways.reaches(*floor));
         with_a_way.any(|floor| holds(self.place(Some(floor))))
     }
+
+    fn hurts(&self, place: Position) -> bool {
+        let touches = |zone: &Zone| zone.shapes.iter().any(|shape| shape.distance(vector(place)) <= body().radius);
+        self.zones.iter().any(|zone| zone.damage.is_some() && touches(zone))
+    }
+}
+
+fn vector(place: Position) -> Vec3 {
+    Vec3::new(place.x as f32, place.y as f32, place.z as f32)
 }
 
 /// Whom the server builds its grids for (`GridTuning::body` of the match server, as it stands without a tuning
@@ -80,7 +93,7 @@ fn key(file: &Path) -> Option<u64> {
 
 /// The floor nearest to a `place` among those that are `asked` for.
 fn nearest(grid: &WalkGrid, place: Position, asked: impl Fn(NodeId) -> bool) -> Option<NodeId> {
-    let place = Vec3::new(place.x as f32, place.y as f32, place.z as f32);
+    let place = vector(place);
     let floors = (0..grid.len() as NodeId).filter(|floor| asked(*floor));
     let away = |floor: &NodeId| (grid.position(*floor) - place).length();
     floors.min_by(|one, other| away(one).total_cmp(&away(other)))
