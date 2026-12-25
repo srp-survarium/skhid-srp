@@ -12,7 +12,8 @@ package survarium.mission
          lead:"st_srp_hud_use_lead",take:"st_srp_hud_use_take",give:"st_srp_hud_use_give",
          open:"st_srp_hud_use_open",close:"st_srp_hud_use_close",untie:"st_srp_hud_use_untie",
          repair:"st_srp_hud_use_repair",locked:"st_srp_hud_use_locked",own:"st_srp_hud_use_own",
-         needs:"st_srp_hud_use_needs"};
+         needs:"st_srp_hud_use_needs",help:"st_srp_hud_use_help",help_own:"st_srp_hud_use_help_own",
+         nokit:"st_srp_hud_use_nokit"};
 
       public static const NONE:MissionPrompt = new MissionPrompt("","",0);
 
@@ -21,6 +22,8 @@ package survarium.mission
       // How long the key is held for it (ms), 0 for a press; and since when it is.
       private var _hold:int;
       private var _heldSince:Number = NaN;
+      // How much is done as the game tells it (helping somebody up), NaN where the key's hold says.
+      private var _told:Number = NaN;
 
       public static function isKind(word:String) : Boolean
       {
@@ -35,9 +38,18 @@ package survarium.mission
          _hold = hold;
       }
 
+      // A use the game itself times: `percent` done.
+      public static function progress(percent:int) : MissionPrompt
+      {
+         var prompt:MissionPrompt = new MissionPrompt("","",0);
+         prompt._told = Math.max(1,Math.min(100,percent));
+         return prompt;
+      }
+
       public function equals(other:MissionPrompt) : Boolean
       {
-         return _kind == other._kind && _words == other._words && _hold == other._hold;
+         return _kind == other._kind && _words == other._words && _hold == other._hold
+            && (_told == other._told || isNaN(_told) && isNaN(other._told));
       }
 
       public function hold(now:int) : void
@@ -58,6 +70,10 @@ package survarium.mission
       // How much of the hold is done, in percent; 0 while the key is not held.
       public function done(now:int) : int
       {
+         if(!isNaN(_told))
+         {
+            return _told;
+         }
          return held ? Math.min(100,(now - _heldSince) / _hold * 100) : 0;
       }
 
