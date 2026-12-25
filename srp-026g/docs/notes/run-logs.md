@@ -110,9 +110,9 @@ game\
 
 - **The engine's log** (patch 147, `rust/patches/src/run_logs.rs`, `vostok/run_log.rs`): the run
   starts at the process's first hook (`memory.allocate_arenas`, order 1, before patch 83's): its
-  stamp. logging_initialize (0xE30E0) names the log through generate_log_file_name (0xE29C0, its
-  only call) and hands the name to new_log_file (0x1128D0, its only call), which opens it
-  create_always; the lohook `logging.log_named` (0xE31F8) between the two puts the run's name in
+  stamp. logging_initialize (0xE30E0, patch 600's `vostok/engine_log.rs`) names the log through
+  generate_log_file_name (0xE29C0, its only call) and opens the name anew; between the two it asks
+  `run_logs::name_engine_log`, which puts the run's name in
   the string (assign, when it fits the string's 104h bytes and MAX_PATH; else the old name stays
   and `srp_patches` says so). Same stem, in `game\logs` (above); another Windows user's logs are another kind.
   The folder ends at the path's last separator as the ANSI code page reads it (IsDBCSLeadByte):
@@ -182,8 +182,8 @@ game\
 - `cargo test -p patches` (`vostok::run_log`: the stamp's text and parse, the names of a kind and
   that only its stamped names are its files, the order of a stamp's files, the retention's
   limits) and Clippy.
-- `check_run_logs_026g.py` (Unicorn, the built exe): the hooks in place, allocate_arenas' chain
-  order, and the engine's site run to new_log_file on a made-up disk: the run's name; the oldest
+- `check_run_logs_026g.py` (Unicorn, the built exe): the hook in place, allocate_arenas' chain
+  order, and logging_initialize run whole on a made-up disk: the run's name; the oldest
   of 100 deleted and nothing else; 600 MiB down to 400; a name taken gives `_2` (engine and
   patches' log); 120 old patches' logs down to 99 and the new one, the old unstamped kept; a path
   with no room keeps the engine's name; a clock set back; a read-only oldest passed over; the
