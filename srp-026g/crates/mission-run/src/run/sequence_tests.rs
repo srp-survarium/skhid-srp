@@ -93,6 +93,65 @@ fn a_line_is_waited_for_as_long_as_it_is_read() {
 }
 
 #[test]
+fn an_act_is_waited_for_until_its_mark_or_else_to_its_end() {
+    let low = "
+    on entered {
+        do {
+            act porter pick
+            set rung 1
+            act porter bow
+            set rung 2
+        }
+    }";
+    let mut play = play(low, "");
+    play.wait_until(1);
+    assert_eq!(play.fact("rung"), 0);
+    play.wait_until(3);
+    assert_eq!(play.fact("rung"), 1, "its mark is at 2 s");
+    play.wait_until(5);
+    assert_eq!(play.fact("rung"), 1, "the next one lasts 4 s");
+    play.wait_until(7);
+    assert_eq!(play.fact("rung"), 2);
+}
+
+#[test]
+fn a_gesture_and_a_turn_are_not_waited_for() {
+    let low = "
+    on entered {
+        do {
+            face porter at=nearest-human
+            gesture porter nod
+            set rung 1
+        }
+    }";
+    assert_eq!(play(low, "").fact("rung"), 1);
+}
+
+#[test]
+fn steps_at_a_share_of_a_lines_time_are_taken_then_beside_what_follows() {
+    let low = "
+    on entered {
+        do {
+            say porter \"Stay on the bridge.\" {
+                at-share 50 {
+                    set tolled 1
+                }
+            }
+            set rung 1
+        }
+    }";
+    let mut play = play(low, "");
+    assert_eq!(play.run.lines_to_time().count(), 2);
+    play.run.time_lines(Duration::ZERO, [Duration::from_secs(10), Duration::from_secs(10)]);
+    play.wait_until(4);
+    assert_eq!((play.fact("tolled"), play.fact("rung")), (0, 0));
+    play.wait_until(6);
+    assert_eq!((play.fact("tolled"), play.fact("rung")), (1, 0));
+    play.wait_until(11);
+    assert_eq!(play.fact("rung"), 1);
+}
+
+#[test]
 fn a_sequence_is_cut_with_its_stage() {
     let low = "
     on entered {

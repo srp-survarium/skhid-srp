@@ -1,6 +1,7 @@
 //! A mission's people in its match: what a world shows of them, and what the games are told so that they come in.
 
 mod commands;
+mod motions;
 mod thing;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -25,7 +26,7 @@ use super::story::Story;
 use super::{Game, Settings, TICK_MS, TooLate};
 use crate::v026g::bots::{Bots, Carry, Duty, Ground, Job, Post, Strike, Told};
 use crate::v026g::bots::view::MatchView;
-use crate::v026g::missions::{gesture_row, pose_row};
+use crate::v026g::missions::pose_row;
 use crate::v026g::bots::side::Treated;
 use mission_run::carried::Things;
 use crate::v026g::missions::story_clock::{StoryClock, StoryTime};
@@ -258,6 +259,18 @@ impl People {
     }
 
     /// What comes of the sites' gatherings at the story's time `at`. `now`: the match's clock, by which alarms run.
+    /// The men of this gathering take this pastime up; with `kept`, no other until they are freed.
+    pub(super) fn start_pastime(&mut self, gathering: &Name, pastime: &Name, kept: bool) {
+        if let Some(kind) = self.mission.shared.pastimes.get(pastime) {
+            self.standing.calm.start(gathering, pastime, kind, kept);
+        }
+    }
+
+    /// The men of this gathering draw their pastimes by chance again.
+    pub(super) fn free_pastimes(&mut self, gathering: &Name) {
+        self.standing.calm.free(gathering);
+    }
+
     pub(super) fn live_calm(&mut self, at: Duration, view: &MatchView, bots: &Bots, now: u32) -> Vec<CalmHappens> {
         let Self { mission, men, standing: Standing { bodies, calm, stands_at, holders, orders, guards, reliefs, .. }, .. } = self;
         let is_alive = |man: usize| bodies.presence(man) == Presence::Alive;
@@ -855,15 +868,25 @@ impl Game {
     /// The story gives these men this order; None: they go back to their own lives. Whoever has not come yet does it once he comes.
     pub(crate) fn order(&mut self, men: &[usize], order: Option<&Order>) {
         self.with_people(|game, people| {
+            // What a man was told to face where he stood is done with once he has something else to do.
             for &man in men {
-                people.standing.orders[man] = Orders::of_the_story(order);
-            }
-            for man in people.whom_it_concerns(men) {
-                if let Some(entry) = people.standing.bodies.entry_of(man).cloned() {
-                    game.has_a_duty(people, man, &entry);
+                if let (Some(place), Some(walkers)) = (people.men.place_of(man), game.walkers.as_mut()) {
+                    walkers.bots.unfaces(place);
                 }
             }
+            game.hands_an_order(people, men, order);
         });
+    }
+
+    fn hands_an_order(&mut self, people: &mut People, men: &[usize], order: Option<&Order>) {
+        for &man in men {
+            people.standing.orders[man] = Orders::of_the_story(order);
+        }
+        for man in people.whom_it_concerns(men) {
+            if let Some(entry) = people.standing.bodies.entry_of(man).cloned() {
+                self.has_a_duty(people, man, &entry);
+            }
+        }
     }
 
     /// Nobody works on at a thing that is destroyed: whoever was to wreck it goes back to his own life.
@@ -1150,37 +1173,6 @@ impl Game {
         });
         if let Some(walkers) = self.walkers.as_mut() {
             walkers.bots.talks_with(held);
-        }
-    }
-
-    /// Has the man at `place` make this gesture of the mission's as he stands there. The games play it only for a man whom they
-    /// have calm; a mission whose motions lack it shows none.
-    pub(crate) fn make_gesture(&mut self, place: usize, gesture: &str, now: Instant) {
-        self.with_people(|game, people| {
-            let is_calm = game.walkers.as_ref().is_some_and(|walkers| walkers.bots.is_told_calm(place));
-            match gesture_row(&people.mission.shared.motions, gesture) {
-                Some((row, lasts)) if is_calm && people.has_body(place) => {
-                    let time = game.clock(now);
-                    let after = game.command(people, Command::Motion { place: named(place), motion: Some(row) }, now);
-                    if let Some(walkers) = game.walkers.as_mut() {
-                        walkers.bots.plays_a_gesture(place, time, after + lasts.as_millis() as u32);
-                    }
-                }
-                Some(_) => {}
-                None => {
-                    if let Some(walkers) = game.walkers.as_mut() {
-                        walkers.bots.gives_a_signal_up(place);
-                    }
-                }
-            }
-        });
-    }
-
-    /// The man of this name makes this gesture, if he is in the match.
-    pub(super) fn has_him_make(&mut self, man: &Name, gesture: &Name, now: Instant) {
-        let place = self.own.people().and_then(|people| people.men.place_of(people.mission.cast.man(man)));
-        if let Some(place) = place {
-            self.make_gesture(place, gesture.as_str(), now);
         }
     }
 

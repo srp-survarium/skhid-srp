@@ -459,6 +459,9 @@ impl<'a> Playing<'a> {
             Step::Deed(Deed::Wave { .. }) if self.state.fight_over => {}
             Step::Deed(deed) => {
                 self.state.fight_over |= *deed == Deed::EndFight;
+                if let Deed::Say { line, shares, .. } = deed {
+                    self.run_beside_line(line, shares, of);
+                }
                 self.round.deeds.push(deed.clone());
             }
             Step::If { only_if, then, otherwise } => {

@@ -203,7 +203,7 @@ use survarium::v026g::match_msgs::PlayerInput;
 
 use crate::v026g::drive::half_value;
 use crate::v026g::drive::key;
-pub(super) use alert::{Job, Kind};
+pub(super) use alert::{Faced, Job, Kind};
 pub(crate) use alert::ArmSignal;
 use body::Fix;
 use control::Driver;
@@ -890,6 +890,7 @@ impl Bots {
         self.friends_join_the_fight(&view);
         self.friends_take_their_ease(&view);
         self.men_take_their_poses(&view);
+        self.men_turn_as_told(&view);
         self.the_bells_are_heard();
         self.guides_look_ahead(&view);
         let mut rays = RayBudget::new(self.sides.match_wide().think.rays_per_poll);

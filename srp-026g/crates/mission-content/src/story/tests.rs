@@ -2,11 +2,11 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use mission::condition::{Comparison, Condition, Quantity, Reading};
 use mission::story::{
-    Deed, Event, Fires, Goal, Happening, Led, Objective, Order, Rule, Stage, Step, Tally, Trail,
+    Deed, Event, Fires, Gesturing, Goal, Happening, Led, Objective, Order, Rule, Stage, Step, Tally, Trail,
 };
 use mission::words::{How, HumanEvent, TaskVerb};
 use mission::{
-    Arrival, Company, Metres, Name, Played, Seconds, Speaker, Spot, Text, Whereabouts, Who,
+    Arrival, Company, Metres, Name, Percent, Played, Seconds, Speaker, Spot, Text, Whereabouts, Who,
 };
 
 use crate::definitions::Definitions;
@@ -207,6 +207,7 @@ fn a_stage_has_a_goal_and_rules() {
             speaker: Speaker::Character(name("baker")),
             line: text("Hot!"),
             gesture: None,
+            shares: Vec::new(),
         }),
         Step::Deed(Deed::Order {
             who: villagers(),
@@ -261,6 +262,7 @@ fn a_stage_has_a_goal_and_rules() {
         speaker: Speaker::Radio,
         line: text("The bell rings at noon."),
         gesture: None,
+        shares: Vec::new(),
     });
     let show_wait = Step::Objective {
         objective: name("wait"),
@@ -722,4 +724,72 @@ fn a_character_who_arrives_at_a_point_is_something_that_lasts() {
 /// The stages of a mission that has no chapter.
 fn stages(definitions: &mut Definitions) -> BTreeMap<Name, Stage> {
     super::stages(definitions, &BTreeMap::new())
+}
+
+/// The steps of the stage with these in the place of the baker's line, in a mission whose men have motions and a fire.
+fn body_steps(lines: &str) -> Result<Vec<Deed>, Vec<String>> {
+    let mut texts = texts();
+    for (path, text) in [
+        ("shared/motions.kdl", "format 1\ngesture nod length=1\nact bow clip=\"srp_nod\" length=4\n"),
+        ("shared/pastimes.kdl", "format 1\npastime talk men=\"2 4\" lasts=\"40 120\" {\n}\n"),
+        (
+            "maps/meadow/sites.kdl",
+            "format 1\nmap \"meadow\"\nsite camp center=bridge {\n    post fire sit prio=10 at=bridge behind=0.75\n    gather fire posts=\"fire\" kinds=\"talk\"\n}\n",
+        ),
+    ] {
+        texts.insert(path.to_owned(), text.to_owned());
+    }
+    let said = "        say baker \"Hot!\"\n";
+    let stage = texts.get_mut("first/stages/crossing.kdl").unwrap();
+    assert_eq!(stage.matches(said).count(), 1);
+    *stage = stage.replace(said, lines);
+    let stages = compiled(&texts, stages)?;
+    let steps = &stages[&name("crossing")].rules[1].steps;
+    let deeds = steps.iter().filter_map(|step| match step {
+        Step::Deed(deed) => Some(deed.clone()),
+        _ => None,
+    });
+    // Behind the talk that the rule opens and before its orders.
+    Ok(deeds.skip(1).take_while(|deed| !matches!(deed, Deed::Order { .. })).collect())
+}
+
+#[test]
+fn what_a_man_does_with_his_body_is_compiled() {
+    let lines = "        face baker at=nearest-human
+        gesture baker nod
+        act baker bow
+        pastime fire talk keep=#true
+        pastime-free fire
+        say baker \"Hot!\" gesture=nod at=bridge {
+            at-share 50 {
+                face baker at=bridge
+            }
+        }
+";
+    let baker = || name("baker");
+    let at_bridge = || Whereabouts::At(Spot::Point(name("bridge")));
+    let got = body_steps(lines).unwrap();
+    assert_eq!(
+        got[..5],
+        [
+            Deed::Face { who: baker(), at: Whereabouts::NearestHuman },
+            Deed::Gesture { who: baker(), gesture: Gesturing { gesture: name("nod"), at: None } },
+            Deed::Act { who: baker(), act: name("bow") },
+            Deed::Pastime { gathering: name("fire"), pastime: name("talk"), kept: true },
+            Deed::PastimeFree(name("fire")),
+        ]
+    );
+    let Deed::Say { gesture, shares, .. } = &got[5] else {
+        panic!("{got:?}");
+    };
+    assert_eq!(*gesture, Some(Gesturing { gesture: name("nod"), at: Some(at_bridge()) }));
+    let [share] = &shares[..] else { panic!("{shares:?}") };
+    assert_eq!(share.percent, Percent(50.0));
+    assert_eq!(share.steps, [Step::Deed(Deed::Face { who: baker(), at: at_bridge() })]);
+}
+
+#[test]
+fn a_line_points_only_with_an_arm() {
+    let told = body_steps("        say baker \"Hot!\" at=bridge\n").unwrap_err();
+    assert!(told[0].contains("needs gesture="), "{told:?}");
 }

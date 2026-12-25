@@ -288,6 +288,12 @@ fn in_step(mission: &Mission, step: &Step) -> Option<&'static str> {
     };
     match deed {
         Deed::Hint(_) | Deed::Say { .. } | Deed::Talk(_) | Deed::Bring { .. } => None,
+        Deed::Gesture { .. } | Deed::Face { .. } | Deed::Pastime { .. } | Deed::PastimeFree(_) => None,
+        // An act without a clip is one that the game makes of itself, and nobody here commands those.
+        Deed::Act { act, .. } => {
+            let clip = mission.shared.motions.acts.get(act).and_then(|act| act.clip.as_ref());
+            clip.is_none().then_some("act <one without a clip>")
+        }
         Deed::Wave { order, .. } => order.as_ref().and_then(|order| in_order(mission, order)),
         Deed::Order { who: _, order } => in_order(mission, order),
         Deed::Release(_) | Deed::Dismiss(_) | Deed::EndFight => None,
@@ -417,6 +423,7 @@ mod tests {
     use mission::map::PostPlace;
     use mission::kept_mission;
     use mission::story::Trail;
+    use mission::motions::Act;
 
     use mission_run::meadow::{self, Bell, Chapter, name};
     use super::*;
@@ -461,6 +468,20 @@ mod tests {
         assert_eq!(told(&with("")), None);
         let counts = "on enter=orchard if=\"alive(villagers) > 0\" {\n        add rung 1\n    }";
         assert_eq!(told(&with(counts)), None);
+    }
+
+    #[test]
+    fn an_act_that_the_game_makes_of_itself_is_told() {
+        let mut mission = with("");
+        let own = Act { clip: None, length: None, mark: None, from: None, to: None, gun: None };
+        mission.shared.motions.acts.insert(name("reload"), own.clone());
+        mission.shared.motions.acts.insert(name("bow"), Act { clip: Some("srp_nod".to_owned()), ..own });
+        let acts = |act: &str| Step::Deed(Deed::Act { who: name("baker"), act: name(act) });
+        rule_of(&mut mission).steps.insert(0, acts("bow"));
+        assert_eq!(told(&mission), None);
+        rule_of(&mut mission).steps.insert(0, acts("reload"));
+        let why = told(&mission).expect("nobody commands a reload");
+        assert!(why.contains("act <one without a clip>"), "{why}");
     }
 
     #[test]

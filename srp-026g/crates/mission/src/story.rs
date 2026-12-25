@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use crate::condition::{Condition, Quantity};
 use crate::names::{Asks, NameKind, all};
 use crate::words::{How, HumanEvent, OnOff, TaskVerb};
-use crate::{Arrival, Metres, Mission, Name, Played, Seconds, Speaker, Spot, Text, Whereabouts, Who};
+use crate::{Arrival, Metres, Mission, Name, Percent, Played, Seconds, Speaker, Spot, Text, Whereabouts, Who};
 
 /// Something that is asked of the players.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -275,9 +275,34 @@ pub enum Deed {
     Say {
         speaker: Speaker,
         line: Text,
-        /// A gesture of the motions' table, which the man who says it makes as he does.
-        gesture: Option<Name>,
+        /// The gesture that the man who says it makes as he does.
+        gesture: Option<Gesturing>,
+        /// What is done while the line is read.
+        shares: Vec<AtShare>,
     },
+    /// The man makes this gesture.
+    Gesture {
+        who: Name,
+        gesture: Gesturing,
+    },
+    /// The man turns to the place.
+    Face {
+        who: Name,
+        at: Whereabouts,
+    },
+    /// The man makes this act of the motions' table, once.
+    Act {
+        who: Name,
+        act: Name,
+    },
+    /// The men of the gathering start this pastime now; `kept`: and draw no other until the gathering is freed.
+    Pastime {
+        gathering: Name,
+        pastime: Name,
+        kept: bool,
+    },
+    /// The gathering draws its pastimes by chance again.
+    PastimeFree(Name),
     Talk(Name),
     /// The fight is over for good: no more waves, the enemies who are left break off, nobody can be hurt.
     EndFight,
@@ -313,6 +338,21 @@ pub enum Deed {
         count: i64,
         per_player: Option<f64>,
     },
+}
+
+/// A gesture of the motions' table as a man is told to make it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Gesturing {
+    pub gesture: Name,
+    /// What a pointing arm points at: he turns to it first.
+    pub at: Option<Whereabouts>,
+}
+
+/// Steps that run beside what comes after a line, once so much of the line's time has passed.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct AtShare {
+    pub percent: Percent,
+    pub steps: Vec<Step>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -485,15 +525,18 @@ impl Step {
     pub fn walk<'a>(steps: &'a [Step], each: &mut dyn FnMut(&'a Step)) {
         for step in steps {
             each(step);
-            if let Step::If {
-                then, otherwise, ..
-            } = step
-            {
-                Step::walk(then, each);
-                Step::walk(otherwise, each);
-            }
-            if let Step::Sequence(steps) = step {
-                Step::walk(steps, each);
+            match step {
+                Step::If { then, otherwise, .. } => {
+                    Step::walk(then, each);
+                    Step::walk(otherwise, each);
+                }
+                Step::Sequence(steps) => Step::walk(steps, each),
+                Step::Deed(Deed::Say { shares, .. }) => {
+                    for share in shares {
+                        Step::walk(&share.steps, each);
+                    }
+                }
+                _ => {}
             }
         }
     }
@@ -502,15 +545,18 @@ impl Step {
     pub fn walk_mut(steps: &mut [Step], each: &mut dyn FnMut(&mut Step)) {
         for step in steps {
             each(step);
-            if let Step::If {
-                then, otherwise, ..
-            } = step
-            {
-                Step::walk_mut(then, each);
-                Step::walk_mut(otherwise, each);
-            }
-            if let Step::Sequence(steps) = step {
-                Step::walk_mut(steps, each);
+            match step {
+                Step::If { then, otherwise, .. } => {
+                    Step::walk_mut(then, each);
+                    Step::walk_mut(otherwise, each);
+                }
+                Step::Sequence(steps) => Step::walk_mut(steps, each),
+                Step::Deed(Deed::Say { shares, .. }) => {
+                    for share in shares {
+                        Step::walk_mut(&mut share.steps, each);
+                    }
+                }
+                _ => {}
             }
         }
     }
@@ -556,13 +602,34 @@ impl Asks for Deed {
                 speaker,
                 line,
                 gesture,
+                shares,
             } => {
                 speaker.asks(each);
                 line.asks(each);
                 if let Some(gesture) = gesture {
-                    each(NameKind::Gesture, gesture);
+                    gesture.asks(each);
+                }
+                for AtShare { percent: _, steps } in shares {
+                    steps.asks(each);
                 }
             }
+            Deed::Gesture { who, gesture } => {
+                each(NameKind::Character, who);
+                gesture.asks(each);
+            }
+            Deed::Face { who, at } => {
+                each(NameKind::Character, who);
+                at.asks(each);
+            }
+            Deed::Act { who, act } => {
+                each(NameKind::Character, who);
+                each(NameKind::Act, act);
+            }
+            Deed::Pastime { gathering, pastime, kept: _ } => {
+                each(NameKind::Gathering, gathering);
+                each(NameKind::Pastime, pastime);
+            }
+            Deed::PastimeFree(gathering) => each(NameKind::Gathering, gathering),
             Deed::Talk(talk) => each(NameKind::Talk, talk),
             Deed::Bring { who, at } => {
                 who.asks(each);
@@ -590,6 +657,16 @@ impl Asks for Deed {
                 all(NameKind::Point, from, each);
                 order.asks(each);
             }
+        }
+    }
+}
+
+impl Asks for Gesturing {
+    fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
+        let Gesturing { gesture, at } = self;
+        each(NameKind::Gesture, gesture);
+        if let Some(at) = at {
+            at.asks(each);
         }
     }
 }

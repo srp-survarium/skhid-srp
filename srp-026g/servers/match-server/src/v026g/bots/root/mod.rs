@@ -12,4 +12,5 @@ mod men_ahead;
 mod readings;
 mod reports;
 mod setup;
+mod turns;
 mod world_objects;

@@ -28,8 +28,9 @@ use crate::v026g::missions::story_clock::{StoryClock, StoryTime};
 use mission_run::tell::Told;
 use crate::v026g::missions::unseen::is_clear;
 
-/// What a look at the match brought about: what is due, and who signals with his arm.
-type Look = (Vec<Due>, Vec<(usize, ArmSignal)>);
+/// What a look at the match brought about: what is due, who signals with his arm, and who has turned to what he points at
+/// and makes his gesture now.
+type Look = (Vec<Due>, Vec<(usize, ArmSignal)>, Vec<(usize, Name)>);
 
 /// In milliseconds, from one look at the match to the next.
 const LOOKS_EVERY: u32 = 100;
@@ -220,9 +221,12 @@ impl Game {
             match story.course {
                 Course::Ended { .. } => game.tell_end_again(now),
                 Course::Waits | Course::Runs { .. } => {
-                    let (dues, signals) = game.look_for(story, now)?;
+                    let (dues, signals, pointed) = game.look_for(story, now)?;
                     for (place, signal) in signals {
                         game.make_gesture(place, signal.gesture(), now);
+                    }
+                    for (place, gesture) in pointed {
+                        game.make_gesture(place, gesture.as_str(), now);
                     }
                     dues.into_iter().for_each(|due| game.do_due(story, due, now));
                     game.call_off_the_wrecking(|target| story.is_destroyed(target));
@@ -294,7 +298,7 @@ impl Game {
             things: &people.things(),
         };
         let dues = story.look(time, &reckoning, &is_clear).map_err(Unplayable::NoStage)?;
-        Ok((dues, walkers.bots.signals_to_make(&view)))
+        Ok((dues, walkers.bots.signals_to_make(&view), walkers.bots.gestures_due(&view)))
     }
 
     fn do_due(&mut self, story: &mut Story, due: Due, now: Instant) {
@@ -311,7 +315,7 @@ impl Game {
         }
         let at = story.clock.at(self.clock(now));
         words.iter().for_each(|told| self.tell_a_friend(told, at));
-        gestures.iter().for_each(|(man, gesture)| self.has_him_make(man, gesture, now));
+        gestures.iter().for_each(|(man, told)| self.has_him_make(man, told, now));
         plans.iter().for_each(|plan| self.plan(plan));
         deeds.iter().for_each(|deed| self.do_deed(&story.mission, deed, at, now));
         if let Some(end) = end {
@@ -331,9 +335,22 @@ impl Game {
     /// `at`: the story's time; `now`: the server's, at which the games are told what is commanded.
     fn do_deed(&mut self, mission: &Mission, deed: &Deed, at: StoryTime, now: Instant) {
         match deed {
-            Deed::Say { speaker: Speaker::Character(man), gesture: Some(gesture), .. } => self.has_him_make(man, gesture, now),
+            Deed::Say { speaker: Speaker::Character(man), gesture: Some(told), .. } => self.has_him_make(man, told, now),
             // The panels have been told, and the talk is the story's own.
             Deed::Hint(_) | Deed::Say { .. } | Deed::Talk(_) => {}
+            Deed::Gesture { who, gesture } => self.has_him_make(who, gesture, now),
+            Deed::Face { who, at } => self.has_him_face(who, at),
+            Deed::Act { who, act } => self.has_him_act(who, act, now),
+            Deed::Pastime { gathering, pastime, kept } => {
+                if let Some(people) = self.own.people_mut() {
+                    people.start_pastime(gathering, pastime, *kept);
+                }
+            }
+            Deed::PastimeFree(gathering) => {
+                if let Some(people) = self.own.people_mut() {
+                    people.free_pastimes(gathering);
+                }
+            }
             Deed::Order { who, order } => self.order(&mission.cast.of(who), Some(order)),
             Deed::Release(who) => self.order(&mission.cast.of(who), None),
             Deed::EndFight => self.end_fight(now),

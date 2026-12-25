@@ -79,7 +79,12 @@ impl Bots {
     /// `held`: the bot with whom a player talks, and that player, by their places. Every other bot talks with nobody.
     pub(crate) fn talks_with(&mut self, held: Option<(Place, Place)>) {
         for bot in self.bots.iter_mut().flatten() {
-            bot.features.alert.talks_with = held.filter(|&(man, _)| man == bot.place).map(|(_, player)| player);
+            let talker = held.filter(|&(man, _)| man == bot.place).map(|(_, player)| player);
+            // Whoever comes to talk with him has him turn to them, whatever he was told to face before.
+            if bot.features.alert.talks_with.is_none() && talker.is_some() {
+                bot.features.alert.turns.unface();
+            }
+            bot.features.alert.talks_with = talker;
         }
     }
 

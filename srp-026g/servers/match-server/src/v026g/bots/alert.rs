@@ -23,6 +23,7 @@ mod tasks;
 #[cfg(test)]
 mod tests;
 mod times;
+mod turns;
 mod wreck;
 
 use mapdata::Vec3;
@@ -31,6 +32,7 @@ use super::tuning::Metres;
 pub(crate) use awareness::{Awareness, Event, Gun, LookPhase, Order, Tell};
 pub(crate) use signal::{BELL_RUNS, HELP_RUNS, Signal};
 pub(crate) use calls::{Call, Trouble};
+pub(crate) use turns::{Faced, Turns};
 pub(crate) use ease::{Around, ArmSignal, Ease, Gestures, Posing};
 pub(crate) use errand::Errand;
 pub(crate) use eyes::{Act, Eyes, Figure, Kind, ManSkill, Stance};

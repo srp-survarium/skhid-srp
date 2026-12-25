@@ -285,6 +285,44 @@ fn whoever_walks_away_is_called_and_the_talk_is_cut() {
     assert_eq!(show.at(6.1), [""; 0]);
 }
 
+/// A talk with this greeting opens as the story begins.
+fn greeting(greet: &str) -> Show {
+    let talk = format!("\n    greet {{\n        {greet}\n    }}\n    leave \"Not now.\"");
+    let stage = "
+    on entered {
+        talk chat
+    }
+    on enter=orchard {
+        win
+    }";
+    let bell = Bell {
+        stages: &[("talking", stage)],
+        talk: Some(("chat", &talk)),
+        ..Bell::default()
+    };
+    Show::of_mission(drawn(bell.compiled())).0
+}
+
+/// The first of the tenths of a second at which a panel gets a line that ends so.
+fn told_at(show: &mut Show, ending: &str) -> Option<u32> {
+    (1..200).find(|&tenth| show.at(f64::from(tenth) / 10.0).iter().any(|line| line.ends_with(ending)))
+}
+
+#[test]
+fn a_line_of_a_talk_has_its_steps_at_their_share_of_its_time() {
+    let say = "say baker \"Ring it for me.\" {\n at-share 0 {\n hint \"Now.\"\n }\n at-share 100 {\n hint \"Then.\"\n }\n }";
+    let mut show = greeting(say);
+    let now = told_at(&mut show, "|Now.").expect("as the line begins");
+    let then = told_at(&mut greeting(say), "|Then.").expect("as it has been read");
+    assert!(now == 1 && then > 10, "{now} {then}");
+}
+
+#[test]
+fn a_talk_waits_to_the_mark_of_an_act() {
+    let mut show = greeting("act baker pick\n say baker \"Done.\"");
+    assert_eq!(told_at(&mut show, "|Done."), Some(20));
+}
+
 #[test]
 fn whoever_dies_in_a_talk_is_told_that_it_is_over() {
     let (mut show, _) = Show::begun();

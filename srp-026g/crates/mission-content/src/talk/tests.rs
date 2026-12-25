@@ -70,6 +70,7 @@ fn a_talk_is_questions_and_what_ends_it() {
             speaker: baker(),
             line: text(line),
             gesture: None,
+            shares: Vec::new(),
         })
     };
     let answer = |label, steps| Answer {
@@ -223,22 +224,20 @@ fn what_a_talk_cannot_hold_yet_is_told_with_its_line() {
             17,
             "lens",
         ),
-        (
-            "\"Fresh today.\"",
-            "\"Fresh today.\" at=bridge",
-            18,
-            "say at=",
-        ),
-        (
-            "\"Fresh today.\"",
-            "\"Fresh today.\" {\n                at-share 5 {\n                }\n            }",
-            19,
-            "at-share",
-        ),
     ] {
         assert_eq!(TALK.matches(old).count(), 1, "{old}");
         let told = format!("{PATH}:{line}: '{form}' cannot be compiled yet: nothing plays it");
         let talk = compiled(&texts(&TALK.replace(old, new)), super::read);
         assert_eq!(talk, Err(vec![told]), "{new}");
     }
+}
+
+/// A brief stands until its reader goes on, so nothing in it has a share of a line's time.
+#[test]
+fn a_briefs_line_has_no_steps_at_a_share_of_its_time() {
+    let line = "\"Fresh today.\"";
+    let with = "\"Fresh today.\" {\n                at-share 5 {\n                }\n            }";
+    assert_eq!(TALK.matches(line).count(), 1);
+    let told = compiled(&texts(&TALK.replace(line, with)), super::read).unwrap_err();
+    assert!(told[0].contains("at-share belongs to a line that is timed"), "{told:?}");
 }

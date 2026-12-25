@@ -233,7 +233,7 @@ impl Teller {
                     self.hints(text, moment);
                     told.extend(self.to_each(|_, language| self.hint_line(language, moment)));
                 }
-                Deed::Say { speaker, line, gesture: _ } => {
+                Deed::Say { speaker, line, gesture: _, shares: _ } => {
                     self.speaks(speaker, line, moment);
                     told.extend(
                         self.to_each(|to, language| self.caption_line(to, language, moment)),
@@ -241,6 +241,11 @@ impl Teller {
                 }
                 // The talk itself shows what it has ([`super::scenes`]).
                 Deed::Talk(_)
+                | Deed::Gesture { .. }
+                | Deed::Face { .. }
+                | Deed::Act { .. }
+                | Deed::Pastime { .. }
+                | Deed::PastimeFree(_)
                 | Deed::Bring { .. }
                 | Deed::Wave { .. }
                 | Deed::Order { .. }

@@ -22,7 +22,7 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::slice;
 use std::time::Duration;
 
-use mission::story::{Deed, Step};
+use mission::story::{Deed, Gesturing, Step};
 use mission::talk::{BriefLine, Job, Question, Row, Talk};
 use mission::{Drawn, Language, Name, Speaker, Text};
 
@@ -63,7 +63,7 @@ pub struct Scenes {
     /// The talks that were held to their end since this was last asked.
     ended: Vec<Name>,
     /// The gestures that the talk's speakers make as they begin their lines, since this was last asked.
-    gestures: Vec<(Name, Name)>,
+    gestures: Vec<(Name, Gesturing)>,
 }
 
 struct Open {
@@ -247,7 +247,7 @@ impl Scenes {
     }
 
     /// Who has begun a line with a gesture since the last call, each with the gesture.
-    pub fn gestures(&mut self) -> Vec<(Name, Name)> {
+    pub fn gestures(&mut self) -> Vec<(Name, Gesturing)> {
         std::mem::take(&mut self.gestures)
     }
 
@@ -306,19 +306,25 @@ impl Scenes {
                 }
             }
             match open.ahead.pop_front() {
-                Some(Step::Deed(Deed::Say { speaker, line, gesture })) => {
+                Some(Step::Deed(Deed::Say { speaker, line, gesture, shares })) => {
                     open.page += 1;
                     if let (Speaker::Character(who), Some(gesture)) = (&speaker, gesture) {
                         self.gestures.push((who.clone(), gesture));
                     }
                     let is_last = open.ahead.is_empty() && !matches!(open.then, Then::Close);
-                    self.says(speaker, line, run, scene, readers);
+                    let lasts = self.says(speaker, line, run, scene, readers);
+                    run.run_beside_talk(&shares, scene.sight.at, lasts);
                     // The answers come with the last page, when nothing waits behind it.
                     if is_last {
                         self.after_the_steps(run, scene, readers, round);
                     }
                 }
                 Some(Step::Wait(time)) => open.waits = Waits::Read(scene.sight.at + time.duration()),
+                Some(Step::Deed(Deed::Act { who, act })) => {
+                    let waited = run.shared_mission().shared.motions.acts[&act].waited();
+                    open.waits = Waits::Read(scene.sight.at + waited);
+                    take(&Step::Deed(Deed::Act { who, act }), run, scene, round);
+                }
                 Some(step) => {
                     take(&step, run, scene, round);
                     self.leave_if_the_stage_ended(run, scene, round);
@@ -328,17 +334,19 @@ impl Scenes {
         }
     }
 
-    fn says(&mut self, speaker: Speaker, line: Text, run: &Run, scene: &Scene, readers: &Readers) {
+    /// How long the line stays.
+    fn says(&mut self, speaker: Speaker, line: Text, run: &Run, scene: &Scene, readers: &Readers) -> Duration {
         let offered = BTreeMap::new();
         let moment = moment(run, scene, &offered);
         let Some(open) = &mut self.open else {
-            return;
+            return Duration::ZERO;
         };
         // All who hear it wait for the one who reads longest.
         let time = |language: Option<Language>| reading_time(&filled_in(&line, language, moment));
         let heard = readers.iter().filter(|(to, _)| open.hearers.contains(*to));
         let longest = heard.map(|(_, language)| time(*language)).max();
-        let until = scene.sight.at + Duration::from_secs(longest.unwrap_or_else(|| time(None)));
+        let lasts = Duration::from_secs(longest.unwrap_or_else(|| time(None)));
+        let until = scene.sight.at + lasts;
         // New words take the brief and the answers away.
         open.rows.clear();
         open.words = Some(Said {
@@ -349,6 +357,7 @@ impl Scenes {
         });
         open.waits = Waits::Read(until);
         self.tell(Part::Words, run, scene, readers);
+        lasts
     }
 
     fn after_the_steps(&mut self, run: &mut Run, scene: &Scene, readers: &Readers, round: &mut Round) {
@@ -499,7 +508,7 @@ impl Scenes {
         }
         if let Some(line) = call {
             let speaker = speaker(talk);
-            round.deeds.push(Deed::Say { speaker, line, gesture: None });
+            round.deeds.push(Deed::Say { speaker, line, gesture: None, shares: Vec::new() });
         }
     }
 
@@ -665,7 +674,8 @@ fn said(line: &BriefLine) -> Option<Step> {
     let BriefLine::Say { speaker, line, gesture } = line else {
         return None;
     };
-    Some(Step::Deed(Deed::Say { speaker: speaker.clone(), line: line.clone(), gesture: gesture.clone() }))
+    let (speaker, line, gesture) = (speaker.clone(), line.clone(), gesture.clone());
+    Some(Step::Deed(Deed::Say { speaker, line, gesture, shares: Vec::new() }))
 }
 
 fn job(talk: &Talk, place: usize) -> &Job {

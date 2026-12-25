@@ -9,11 +9,11 @@ use std::time::{Duration, Instant};
 
 use ::mission::cast::{Character, Group, People, RollCall, Routine, Start};
 use ::mission::map::{Entry as MayEnter, Point, Position};
-use ::mission::motions::{Gesture, Pose};
-use ::mission::story::{Deed, Event, Fires, Happening, Led, Order, Rule, Stage, Step};
+use ::mission::motions::{Act, Gesture, Pose};
+use ::mission::story::{Deed, Event, Fires, Gesturing, Happening, Led, Order, Rule, Stage, Step};
 use ::mission::things::{Trap, is_in_reach};
 use ::mission::words::{Base, BodyPart, Formation, How};
-use ::mission::{Arrival, Company, DeadEnd, Humans, Metres, Mission, Name, Seconds, Span, Spot, Text, Who};
+use ::mission::{Arrival, Company, DeadEnd, Humans, Metres, Mission, Name, Seconds, Span, Spot, Text, Whereabouts, Who};
 use mapdata::motion::keys;
 use mission_rule::{Comes, Command, Life, Place, Side, SoundRow, TrapRow, Value, Verdict};
 use session::v026g::match_kind::{MatchKind, MissionLevel};
@@ -719,6 +719,129 @@ fn a_calm_man_is_told_to_make_a_gesture_that_the_mission_has_and_no_other() {
         assert_eq!(told(&bench), shows, "{gesture}");
     }
     bench.assert_no_faults();
+}
+
+/// The weaver, calm, stays at the bridge of a match of one player who is dead. He has a gesture, `halt`, a pose, `lean`,
+/// and an act, `lean_on`, that leads into it.
+struct CalmWeaver {
+    bench: Bench,
+    place: u8,
+}
+
+impl CalmWeaver {
+    fn at_the_bridge() -> Self {
+        let mut mission = with_calm_men(mission(Humans { least: 1, most: 1 }, 1));
+        let villagers = mission.cast.groups.get_mut(&name("villagers")).expect("villagers");
+        (villagers.side, villagers.life) = (name("millers"), None);
+        let halt = Gesture { clip: Some("man_free_gesture_stand_halt".to_owned()), length: Seconds(1.0), body: BodyPart::Arms };
+        mission.shared.motions.gestures.insert(name("halt"), halt);
+        let lean = Pose {
+            clip: Some("srp_talk_long".to_owned()),
+            base: Base::Stand,
+            stands_for: None,
+            on: None,
+            gun: None,
+            height: None,
+            room: None,
+            into: None,
+            out: None,
+            alarm: None,
+        };
+        mission.shared.motions.poses.insert(name("lean"), lean);
+        let lean_on = Act { clip: Some("srp_nod".to_owned()), length: Some(Seconds(1.0)), mark: None, from: None, to: Some(name("lean")), gun: None };
+        mission.shared.motions.acts.insert(name("lean_on"), lean_on);
+        let weaver = mission.cast.man(&name("weaver"));
+        // The one player is at place 0, and the men come behind.
+        let place = 1 + u8::try_from(weaver).expect("a place");
+        let setup = roster(&mission, 1);
+        let mut bench = patrol_bench_of(mission, setup, open_floor());
+        show(&mut bench, 0, None);
+        assert!(bench.until(3_000, |bench| bench.clients[0].entered().contains(&place) && plays(bench)));
+        let stays = Order::Stay { at: name("bridge"), pose: None };
+        bench.server.games.get_mut(&bench.match_id).expect("the match is running").order(&[weaver], Some(&stays));
+        show(&mut bench, place.into(), Some(bridge()));
+        bench.run(5_000);
+        Self { bench, place }
+    }
+
+    /// Has the story do this now.
+    fn tells(&mut self, does: impl FnOnce(&mut crate::v026g::game::Game, Instant)) {
+        let now = self.bench.now();
+        does(self.bench.server.games.get_mut(&self.bench.match_id).expect("the match is running"), now);
+    }
+
+    /// The row of the motion that he was told last.
+    fn told(&self) -> Option<u8> {
+        let mission = self.bench.clients[0].sim.mission_at(self.bench.clock());
+        mission.told(Place::new(self.place).expect("a place")).map(|row| row.get())
+    }
+}
+
+/// The rows of the list of [`CalmWeaver`]'s mission: its poses, then its gestures, then its acts.
+const LEANS: u8 = 0;
+const HALTS: u8 = 1;
+const LEANS_ON: u8 = 2;
+
+#[test]
+fn a_man_acts_as_the_story_tells_and_then_holds_the_pose_the_act_leads_to() {
+    let mut weaver = CalmWeaver::at_the_bridge();
+    assert_eq!(weaver.told(), None);
+    weaver.tells(|game, now| game.has_him_act(&name("weaver"), &name("lean_on"), now));
+    weaver.bench.run(500);
+    assert_eq!(weaver.told(), Some(LEANS_ON));
+    weaver.bench.run(5_000);
+    assert_eq!(weaver.told(), Some(LEANS));
+    weaver.bench.assert_no_faults();
+}
+
+#[test]
+fn a_man_turns_to_what_he_points_at_and_then_makes_the_gesture() {
+    let mut weaver = CalmWeaver::at_the_bridge();
+    let at = Some(Whereabouts::At(Spot::Point(name("room"))));
+    let points = Gesturing { gesture: name("halt"), at };
+    weaver.tells(|game, now| game.has_him_make(&name("weaver"), &points, now));
+    weaver.bench.run(3_000);
+    assert_eq!(weaver.told(), Some(HALTS));
+    weaver.bench.assert_no_faults();
+}
+
+/// The games are told nothing more of a man who is dead, and one who was to point as he died makes no gesture.
+#[test]
+fn a_dead_man_makes_nothing_of_what_the_story_tells_him() {
+    let mut weaver = CalmWeaver::at_the_bridge();
+    let at = Some(Whereabouts::At(Spot::Point(name("room"))));
+    let points = Gesturing { gesture: name("halt"), at };
+    weaver.tells(|game, now| game.has_him_make(&name("weaver"), &points, now));
+    show(&mut weaver.bench, weaver.place.into(), None);
+    weaver.bench.run(5_000);
+    let commands = calm_and_commands(&weaver.bench, weaver.place).1;
+    weaver.tells(|game, now| game.has_him_act(&name("weaver"), &name("lean_on"), now));
+    weaver.tells(|game, now| game.has_him_make(&name("weaver"), &Gesturing { gesture: name("halt"), at: None }, now));
+    weaver.tells(|game, _| game.has_him_face(&name("weaver"), &Whereabouts::NearestHuman));
+    weaver.bench.run(3_000);
+    assert_eq!(calm_and_commands(&weaver.bench, weaver.place).1, commands);
+    assert_ne!(weaver.told(), Some(HALTS));
+    weaver.bench.assert_no_faults();
+}
+
+/// A man in trouble is calm no more, and makes no gesture that the story has waiting for him.
+#[test]
+fn a_man_who_notices_a_player_drops_what_the_story_told_him_to_do() {
+    let mut weaver = CalmWeaver::at_the_bridge();
+    let [x, y, z] = bridge();
+    let round = [(4.0, 0.0), (0.0, 4.0), (-4.0, 0.0), (0.0, -4.0)];
+    let is_noticed = round.into_iter().any(|(east, north)| {
+        show(&mut weaver.bench, 0, Some([x + east, y, z + north]));
+        let place = weaver.place;
+        weaver.bench.until(5_000, |bench| !calm_and_commands(bench, place).0)
+    });
+    assert!(is_noticed);
+    weaver.tells(|game, now| game.has_him_make(&name("weaver"), &Gesturing { gesture: name("halt"), at: None }, now));
+    weaver.tells(|game, now| game.has_him_act(&name("weaver"), &name("lean_on"), now));
+    weaver.bench.run(1_000);
+    assert_ne!(weaver.told(), Some(HALTS));
+    assert_ne!(weaver.told(), Some(LEANS_ON));
+    weaver.bench.assert_no_faults();
 }
 
 /// The one of the patrol goes between the bridge and the log, which are too near each other to walk. On guard he goes round by the room.
