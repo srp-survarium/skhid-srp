@@ -311,7 +311,7 @@ impl fmt::Display for Unmet {
 mod tests {
     use mission::shared::Skill;
     use mission::words::{Bracket, How, OpensFire, SkillFrom};
-    use mission::Text;
+    use mission::{Alias, Choice, Text, Variant};
     use mission::cast::People;
     use mission::map::PostPlace;
     use mission::kept_mission;

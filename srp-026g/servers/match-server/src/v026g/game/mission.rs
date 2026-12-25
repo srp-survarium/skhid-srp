@@ -494,8 +494,9 @@ impl People {
         Some(StoryTime(u32::try_from(from.as_millis()).unwrap_or(u32::MAX)))
     }
 
-    /// Whoever sleeps inside and is needed, by what the bots know at `now` of the match's clock, comes in where his site's people do.
-    fn call_out(&mut self, bots: &Bots, now: u32, match_id: u32) {
+    /// Whoever sleeps inside and is needed, by what the bots know at `now` of the match's clock, comes in where his site's people do. `at`:
+    /// that time as the story counts it.
+    fn call_out(&mut self, bots: &Bots, now: u32, at: StoryTime, match_id: u32) {
         let Self { mission, men, standing: Standing { bodies, orders, .. }, .. } = self;
         let by_his_group = |man: usize, asked: &dyn Fn(usize) -> bool| men.place_of(man).is_some_and(asked);
         let look = InsideLook {
@@ -506,7 +507,7 @@ impl People {
         let all = mission.cast.men();
         for (man, why) in who_wakes(mission, bodies, &look) {
             log::info!("Match {match_id:#x}: the mission's man {man} comes out from inside at {now} ms: {why}");
-            bodies.call_out(man, comes_to(mission, &all[man], None).to_vec(), now);
+            bodies.call_out(man, comes_to(mission, &all[man], None).to_vec(), at);
         }
     }
 
@@ -741,10 +742,11 @@ impl Game {
     /// Whoever of a mission's people sleeps inside comes out if he is needed.
     pub(super) fn call_men_out(&mut self, now: Instant) {
         let now = self.clock(now);
-        let (Some(people), Some(walkers)) = (self.own.people_and_story().0, self.walkers.as_ref()) else {
+        let (people, story) = self.own.people_and_story();
+        let (Some(people), Some(story), Some(walkers)) = (people, story, self.walkers.as_ref()) else {
             return;
         };
-        people.call_out(&walkers.bots, now, self.id);
+        people.call_out(&walkers.bots, now, story.clock().at(now), self.id);
     }
 
     /// A bell of a mission's site is struck: the games let it ring from where it hangs, and the log says when on the match's clock.

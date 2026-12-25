@@ -157,7 +157,7 @@ impl Bodies {
     }
 
     /// A man who sleeps inside comes out from this time on, at one of these points or as near as he may. Gives whether he slept.
-    pub fn call_out(&mut self, man: usize, at: Vec<Name>, time: u32) -> bool {
+    pub fn call_out(&mut self, man: usize, at: Vec<Name>, time: StoryTime) -> bool {
         let member = &mut self.0[man];
         let slept = member.state == State::Out(Out::Inside);
         if slept {

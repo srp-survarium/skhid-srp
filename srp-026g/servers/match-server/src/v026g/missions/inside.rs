@@ -78,6 +78,7 @@ mod tests {
     use super::super::cast::posts_at_start;
     use super::super::cast::tests::with_a_herd;
     use super::super::meadow::drawn;
+    use super::super::story_clock::StoryTime;
     use super::*;
 
     const NEVER: &dyn Fn(usize) -> bool = &|_| false;
@@ -97,7 +98,7 @@ mod tests {
         bodies.first(0);
         for (time, stands) in [(1_000, Stands::Unread), (2_000, Stands::Dead)] {
             let men = (0..of).map(|man| if men.contains(&man) { stands } else { Stands::Unread });
-            bodies.hear(&News { time, settled: None, men: men.collect() });
+            bodies.hear(&News { time, story: StoryTime(time), settled: None, men: men.collect() });
         }
     }
 
@@ -128,9 +129,9 @@ mod tests {
     #[test]
     fn whoever_was_called_out_is_not_called_again() {
         let (mission, mut bodies, sleeper) = asleep_at_the_lodge();
-        assert!(bodies.call_out(sleeper, vec![Name::new("room").expect("a name")], 0));
+        assert!(bodies.call_out(sleeper, vec![Name::new("room").expect("a name")], StoryTime(0)));
         assert_eq!(who_wakes(&mission, &bodies, &Look { fights: &|_| true, ..NOTHING }), []);
         assert_eq!(bodies.presence(sleeper), Presence::Alive, "with or without a body");
-        assert!(!bodies.call_out(sleeper - 1, vec![Name::new("room").expect("a name")], 0), "he is no sleeper");
+        assert!(!bodies.call_out(sleeper - 1, vec![Name::new("room").expect("a name")], StoryTime(0)), "he is no sleeper");
     }
 }
