@@ -1002,8 +1002,8 @@ def a_body_is_shown_as_the_man_it_wears(exe):
 EVENT_FROM, EVENT_QUEUE, LINE = 0x2DA3AD, 0x2DA3DA, 0x237C70
 SET_TEXT, CREATE_OBJECT, INVOKE = 0x2AF7B0, 0x511700, 0x511600      # GFx: a string value, an object, a call
 LINE_OBJECTS = 0x3D000000
-EVENT, UI, UI_HOLDER, MOVIE_HOLDER, LOCAL, VIEW_TABLE, SET_MEMBER, TEXTS = (
-    LINE_OBJECTS + 0x1000 * n for n in range(8))
+EVENT, UI, UI_HOLDER, MOVIE_HOLDER, LOCAL, VIEW_TABLE, SET_MEMBER, TEXTS, UI_WORLD, UI_CLIENT, UI_GAME_OF = (
+    LINE_OBJECTS + 0x1000 * n for n in range(11))       # the last one is read at +53ACh
 
 
 class Feed(Shown):
@@ -1011,9 +1011,10 @@ class Feed(Shown):
 
     def __init__(self, exe, *entries):
         super().__init__(exe, *entries)
-        self.emu.mem_map(LINE_OBJECTS, 0x10000, UC_PROT_ALL)
+        self.emu.mem_map(LINE_OBJECTS, 0x20000, UC_PROT_ALL)
         for at, value in ((UI + 8, UI_HOLDER), (UI_HOLDER + 0x108, MOVIE_HOLDER), (MOVIE_HOLDER + 4, MOVIE_HOLDER),
-                          (UI + 0x18, respawn.UI_GAME), (UI + 0x1C, blackout.OPTIONS), (LOCAL + 0xD0, 1),
+                          (UI + 0x18, UI_WORLD), (UI + 0x1C, blackout.OPTIONS), (UI_WORLD + 0x9C, UI_GAME_OF),
+                          (UI_GAME_OF + 0x53AC, UI_CLIENT), (UI_CLIENT + 4, LOCAL), (LOCAL + 0xD0, 1),
                           (VIEW_TABLE + 0x14, SET_MEMBER)):
             self.word(at, value)
         for at in (SET_TEXT, CREATE_OBJECT, INVOKE, SET_MEMBER):
@@ -1060,7 +1061,6 @@ class Feed(Shown):
         record = blackout.OPTIONS + viewer * OPTIONS_RECORD
         self.emu.mem_write(LOCAL + 0x114, bytes([viewer]))
         self.word(LOCAL + 0x6B8, record)
-        self.word(respawn.CLIENT + 4, LOCAL)
         self.texts, self.members = [], {}
         sp = hide.STACK + 0x8000
         self.emu.mem_write(sp, struct.pack("<6I", respawn.RETURN, UI, victim, killer, 0, 0))
