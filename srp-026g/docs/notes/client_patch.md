@@ -7516,3 +7516,13 @@ PROVEN in the game's code under Unicorn (`check_mission_rule_026g.py`); not run 
   - Sponge clouds.
 - **Lives.** A body's time of a life is voided: the server takes it out of the match in the same tick. Every player
   begins a life, standing, lying or dead.
+
+### 3.172 A mission's part of its map (patch 623)
+
+- **What it is.** A match whose map's project has the part `mission` is built with it: drawn models, bodies,
+  zones, lamps and points (`mission_maps.md`, "Parts"). No other match changes.
+- **How.** `project.create` (0x22C010, `create_game_objects` at its start): every list of the project is read
+  through the config's root (+108h), so the patch points it at a composed tree of its own records, which shares
+  every untouched node. `project.destroy` points it back; the project object is made by that call and holds the
+  config, so every way out of a match passes it. The loaded config is never written into.
+- **Not seen in a game yet:** that the game builds a right project from the composed root.

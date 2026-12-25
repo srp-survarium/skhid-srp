@@ -43,3 +43,22 @@ srp-build-maps <mapdata> <built> level_01/day_mission
 ```
 
 A crate or a prop must leave every respawn point free: a body appears there whatever stands on it.
+
+## Parts
+
+A project can hold parts, under its root key `srp_parts`. Only a match that switches a part on builds it into the
+map; every other reader looks the project's lists up by name and never sees it.
+
+```
+srp_parts/<part> = { add:  { <the project's own paths> },   -- lists go at the lists' ends, new keys join the tables
+                     drop: { <a list's path>: [matchers] } } -- an item goes when it has every value of a matcher
+```
+
+A mission's match switches on the part `mission`. The rule is the crate `map-part`, and both sides use it, so both
+build one map:
+
+- the game (patch 623) moves the loaded config's root to a composed one before `create_game_objects` reads it, and
+  moves it back when that project is destroyed;
+- the server calls the composed map `<project>+mission` (`level_01/day_2+mission`): the name of its bots' row and
+  map data. `mapdata-dump` composes the same when it is asked for that name, and the server's game data keeps each
+  project's parts.
