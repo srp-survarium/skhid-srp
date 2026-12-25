@@ -145,6 +145,8 @@ pub(super) fn target_rows(mission: &Drawn) -> Result<Vec<Scenery>, Unfit> {
 pub struct LyingThings {
     /// In the order of the rows.
     rows: Vec<Told>,
+    /// The run that the games were told in.
+    restarts: u8,
 }
 
 #[derive(Debug)]
@@ -162,7 +164,16 @@ impl LyingThings {
         let told = |(thing, row): (Name, Scenery)| {
             Told { thing, is_specks: row.kind.seen_within().is_some(), is_gone: false }
         };
-        LyingThings { rows: rows.into_iter().map(told).collect() }
+        LyingThings { rows: rows.into_iter().map(told).collect(), restarts: 0 }
+    }
+
+    /// The count of restarts in a world that the match trusts: a restart has turned every row back in the games, also
+    /// that of a thing which stays found.
+    pub fn seen(&mut self, restarts: u8) {
+        if restarts > self.restarts {
+            self.restarts = restarts;
+            self.rows.iter_mut().for_each(|row| row.is_gone = false);
+        }
     }
 
     /// What the games are to be commanded, now that the story says how the things stand. One that a restart from a
@@ -254,6 +265,19 @@ mod tests {
         assert_eq!(lying.turns(found(true)), [Command::Turn { row, turned: true }]);
         assert_eq!(lying.turns(found(true)), []);
         assert_eq!(lying.turns(found(false)), [Command::Turn { row, turned: false }]);
+    }
+
+    #[test]
+    fn a_thing_found_before_a_restart_is_told_gone_anew_for_the_restart_turned_its_row_back() {
+        let mut lying = LyingThings::of(&with(&[("safe", Some("key"))]));
+        let safe = name("safe");
+        let found = || [Sought { name: &safe, is_done: true, is_asked_for: true }].into_iter();
+        let gone = [Command::Turn { row: SceneryRow::new(0).expect("a row"), turned: true }];
+        assert_eq!(lying.turns(found()), gone);
+        lying.seen(1);
+        assert_eq!(lying.turns(found()), gone);
+        lying.seen(1);
+        assert_eq!(lying.turns(found()), [], "one restart, told once");
     }
 
     #[test]
