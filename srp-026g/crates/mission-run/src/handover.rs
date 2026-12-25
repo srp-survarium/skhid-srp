@@ -272,7 +272,7 @@ impl Handover {
 
     /// Has him go on holding it out, where he stands.
     fn holds_out(&self, at: Duration) -> Option<Does> {
-        // the story's time may have run out, and he is kept until he has put it away
+        // at the most until the step's time is over, and then as long as he takes to put it away
         let waiting = self.waiting()?;
         let lasts = self.until.saturating_sub(at).saturating_add(waiting.put_away.lasts);
         Some(Does::Begins(Clip { row: waiting.hold, lasts }))
