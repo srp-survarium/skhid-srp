@@ -11,6 +11,7 @@ workspace = true
 test-support = ["dep:mission-content"]
 
 [dependencies]
+log.workspace = true
 mission.workspace = true
 mission-content = { workspace = true, optional = true }
 mission-rule = { path = "../mission-rule" }

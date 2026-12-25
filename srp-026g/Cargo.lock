@@ -656,6 +656,7 @@ dependencies = [
 name = "mission-run"
 version = "0.1.0"
 dependencies = [
+ "log",
  "mission",
  "mission-content",
  "mission-rule",
