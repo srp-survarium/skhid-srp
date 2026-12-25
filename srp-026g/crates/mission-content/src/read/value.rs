@@ -203,7 +203,6 @@ read_numbers! {
     Percent as Percent = Percent;
     Metres as Metres = Metres;
     Degrees as Degrees = Degrees;
-    Percent as Percent = Percent;
 }
 
 macro_rules! read_words {
