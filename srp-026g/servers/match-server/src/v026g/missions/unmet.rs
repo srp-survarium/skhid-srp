@@ -19,7 +19,6 @@ use mission::words::OnFight;
 use mission::{DeadEnd, Draw, Drawn, ForMatch, Mission, Name, Who};
 
 use super::cast::{post_of, posts_at_start};
-use super::crowd::has_players;
 use super::folder::matches_of;
 
 /// Something that a mission asks for.
