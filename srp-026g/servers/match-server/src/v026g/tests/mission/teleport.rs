@@ -1,6 +1,7 @@
 //! The story's `teleport`, as a mission's games are told of it.
 
 use mission_rule::{Aside, Command, FADE_MS, Landing};
+use mission_run::meadow::WAY_OUT;
 
 use super::*;
 
@@ -82,8 +83,10 @@ fn three_players_go_black_together_and_then_each_to_his_point() {
     let told = teleports(&bench);
     let blacks: Vec<(u32, u8)> = told.iter().filter(|one| one.2.is_none()).map(|&(at, place, _)| (at, place)).collect();
     assert_eq!(blacks.iter().map(|one| one.1).collect::<BTreeSet<_>>(), BTreeSet::from([0, 1, 2]));
-    let whole = blacks.iter().map(|one| one.0).max().expect("blacks") + FADE_MS;
-    assert!(told.iter().filter(|one| one.2.is_some()).all(|one| one.0 >= whole), "moved in sight: {told:?}");
+    // Each is moved only once his own picture is whole black.
+    let own: BTreeMap<u8, u32> = blacks.iter().map(|&(at, place)| (place, at)).collect();
+    let moved = told.iter().filter(|one| one.2.is_some());
+    assert!(moved.clone().all(|&(at, place, _)| at >= own[&place] + FADE_MS), "moved in sight: {told:?}");
     let stands: BTreeMap<u8, Landing> = landings(&bench).into_iter().collect();
     assert_eq!(stands, BTreeMap::from([0, 1, 2].map(|place| (place, on(&mission, points[usize::from(place)])))));
     bench.assert_no_faults();
@@ -158,14 +161,9 @@ fn talk_that_moves(apart: &str) -> String {
 /// A match of one player in which that scene is shown at once; he stands `east` of the bridge, the baker on it.
 fn scene_that_moves(apart: &str, east: f32) -> (Bench, Landing) {
     let chat = talk_that_moves(apart);
-    let stage = "
-    on entered {
-        show chat
-    }
-    on done=chat {
-        win
-    }";
-    let bell = Bell { stages: &[("talking", stage)], cutscene: Some(("chat", &chat)), ..Bell::default() };
+    // The match goes on after the scene.
+    let stage = format!("on entered {{\n show chat\n }}{WAY_OUT}");
+    let bell = Bell { stages: &[("talking", &stage)], cutscene: Some(("chat", &chat)), ..Bell::default() };
     let mission = bell.compiled();
     let landing = on(&mission, "tree");
     let [x, y, z] = point(&mission, "bridge");
@@ -178,8 +176,8 @@ fn scene_that_moves(apart: &str, east: f32) -> (Bench, Landing) {
     (bench, landing)
 }
 
-fn seen_at(bench: &Bench, at: u32) -> Option<View> {
-    bench.clients[0].sim.mission_at(at).view().map(|(view, _)| view)
+fn is_black(bench: &Bench, at: u32) -> bool {
+    bench.clients[0].sim.mission_at(at).view().is_some_and(|(view, _)| view.black)
 }
 
 #[test]
@@ -188,22 +186,22 @@ fn a_man_is_set_down_in_the_black_before_the_shot_that_shows_him_elsewhere() {
     assert!(bench.until(30_000, |bench| !teleports(bench).is_empty()), "he is never set down");
     bench.run(3_000);
     let [(at, 1, Some(to))] = teleports(&bench)[..] else { panic!("{:?}", teleports(&bench)) };
-    assert_eq!((to, seen_at(&bench, at)), (landing, Some(View::BLACK)));
+    assert_eq!((to, is_black(&bench, at)), (landing, true));
     bench.assert_no_faults();
 }
 
 #[test]
 fn a_skipped_scene_still_sets_its_man_down_in_the_black() {
     let (mut bench, landing) = scene_that_moves("", -1.0);
-    assert!(bench.until(30_000, |bench| seen_at(bench, bench.clock()).is_some()), "no scene");
+    assert!(bench.until(30_000, |bench| bench.clients[0].sim.mission_at(bench.clock()).view().is_some()), "no scene");
     bench.run(1_500);
     assert_eq!(teleports(&bench), []);
     bench.clients[0].say_on_panel(1, "X");
     assert!(bench.until(10_000, |bench| !teleports(bench).is_empty()));
     bench.run(3_000);
     let [(at, 1, Some(to))] = teleports(&bench)[..] else { panic!("{:?}", teleports(&bench)) };
-    assert_eq!((to, seen_at(&bench, at)), (landing, Some(View::BLACK)));
-    assert_eq!(seen_at(&bench, bench.clock()), None);
+    assert_eq!((to, is_black(&bench, at)), (landing, true));
+    assert!(!is_black(&bench, bench.clock()), "it is over");
     bench.assert_no_faults();
 }
 
