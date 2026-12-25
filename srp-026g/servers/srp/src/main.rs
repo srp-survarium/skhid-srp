@@ -19,6 +19,7 @@
 
 mod logger;
 
+use std::backtrace::{Backtrace, BacktraceStatus};
 use std::panic::AssertUnwindSafe;
 use std::process::ExitCode;
 use std::sync::Arc;
@@ -28,6 +29,7 @@ use std::time::Duration;
 use log::LevelFilter;
 use session::SessionStore;
 use session::v026g::GameAccounts;
+use logger::LogEnd;
 use srp::v026g::{Options, Stack};
 
 /// Delay before restarting a server that exited, to avoid a hot crash loop.
@@ -41,11 +43,10 @@ fn main() -> ExitCode {
         .ok()
         .and_then(|value| value.parse().ok())
         .unwrap_or(LevelFilter::Info);
-    logger::init(level).expect("failed to install logger");
-    // The log is whole however this function is left: by a return or by a panic.
-    let _log = logger::FlushAtEnd;
+    // Dropped last: the log is whole however this function is left, by a return or by a panic.
+    let log_end = logger::init(level).expect("failed to install logger");
     log_panics();
-    match serve() {
+    match serve(&log_end) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             log::error!("srp: {error}");
@@ -55,7 +56,7 @@ fn main() -> ExitCode {
 }
 
 /// Start the servers and keep them running. `Err`: why the process cannot serve.
-fn serve() -> Result<(), String> {
+fn serve(log_end: &LogEnd) -> Result<(), String> {
     // Before any server: a bad setting would restart it forever.
     vostok::config::load().map_err(|error| error.to_string())?;
     // A minimum revision it can't read stops it, rather than let older games in.
@@ -81,12 +82,14 @@ fn serve() -> Result<(), String> {
     store.restore_026g_names(&accounts);
     accounts.spawn_saver();
     let on_exit = (store.clone(), accounts.clone());
+    let at_stop = log_end.clone();
     let stop = ctrlc::set_handler(move || {
         log::info!("srp: stopping; saving the accounts");
         on_exit.0.flush();
         on_exit.1.flush();
         log::info!("srp: stopped");
-        log::logger().flush();
+        // `exit` drops nothing.
+        at_stop.write_out();
         std::process::exit(0);
     });
     if let Err(error) = stop {
@@ -141,6 +144,12 @@ fn serve() -> Result<(), String> {
 fn log_panics() {
     let default_hook = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
+        let thread = thread::current();
+        let thread = thread.name().unwrap_or("<unnamed>");
+        // What goes wrong on the log's own writer cannot go through it: stderr is what is left.
+        if thread == logger::WRITER_THREAD {
+            return default_hook(info);
+        }
         let message = info
             .payload()
             .downcast_ref::<&str>()
@@ -160,10 +169,14 @@ fn log_panics() {
         .into_iter()
         .find(|(directory, _)| location.contains(directory))
         .map_or("srp", |(_, target)| target);
-        let thread = thread::current();
-        let thread = thread.name().unwrap_or("<unnamed>");
-        log::error!(target: target, "panic in thread '{thread}' at {location}: {message}");
-        default_hook(info);
+        // In the log when `RUST_BACKTRACE` asks for it. The default hook would write to stderr here, on the thread that
+        // panicked, and that write can stand still like any other.
+        let backtrace = Backtrace::capture();
+        let backtrace = match backtrace.status() {
+            BacktraceStatus::Captured => format!("\n{backtrace}"),
+            _ => String::new(),
+        };
+        log::error!(target: target, "panic in thread '{thread}' at {location}: {message}{backtrace}");
     }));
 }
 
