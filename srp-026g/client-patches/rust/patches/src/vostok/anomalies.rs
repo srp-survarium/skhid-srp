@@ -182,7 +182,7 @@ impl<'t> Anomaly<'t> {
     }
 
     fn set_next_artefact(self, next: Option<GameTime>) {
-        // SAFETY: `of`'s contract. The time of one that waits for none is read by nobody.
+        // SAFETY: `of`'s contract. A time stays when it waits for none any more: a world has it.
         unsafe {
             self.raw.waits().write(next.is_some().into());
             if let Some(next) = next {
@@ -224,7 +224,10 @@ impl<'t> Anomaly<'t> {
             let artefact = self.artefacts().nth(artefact).expect("anomaly: an artefact of it");
             container.grow(artefact);
         }
-        self.set_next_artefact(Some(grown.next).filter(|_| !grown.is_full));
+        self.set_next_artefact(Some(grown.next));
+        if grown.is_full {
+            self.set_next_artefact(None);
+        }
     }
 
     /// A player took an artefact out of one of its containers.
@@ -397,7 +400,8 @@ impl<'t> State<'t> {
         for group in self.groups() {
             match group.turns() {
                 Turns::Together => group.zones().for_each(|zone| group.turn_on(zone)),
-                _ => group.turn(now),
+                // As the game does it: its first turn is timed from the match's start, so another one follows at once.
+                _ => group.turn(GameTime(0)),
             }
         }
         // SAFETY: a live anomaly's.
