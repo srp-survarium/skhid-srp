@@ -11,21 +11,27 @@ use crate::v026g::drive::key;
 /// A body that moves slower than this stands, m/s.
 const STAND_MPS: f32 = 0.5;
 
+/// The room a step round a fallen foe leaves beyond [`PAIR_APART_M`], metres.
+const ROUND_SPARE_M: f32 = 0.1;
+
 /// Teammates this far apart in height are not in each other's way (a floor above).
 const SAME_FLOOR_M: f32 = 2.0;
 
 /// The step away from a teammate inside the body: the strafe key, and whether the teammate stands on the line (within 0.15 m across), so that either side would do and the
 /// side chosen is the lower place's by convention, not by where he is.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct Away {
     pub(super) key: u32,
     /// The keys to let go of for the step.
     pub(super) releases: u32,
+    /// How far to the side the ground has to be clear for the step, where it is less than the fight's own step goes: a passage
+    /// may be narrower than that.
+    pub(super) reach_m: Option<f32>,
     tie: bool,
 }
 
 impl Away {
-    const NONE: Self = Self { key: 0, releases: 0, tie: false };
+    const NONE: Self = Self { key: 0, releases: 0, reach_m: None, tie: false };
 
     /// The key of the other side.
     #[cfg(test)]
@@ -77,11 +83,12 @@ pub(super) fn key_away(me: &PlaceView, view: &MatchView, within_m: f32) -> Away 
     } else {
         key::RIGHT
     };
-    Away { key, releases: 0, tie }
+    Away { key, releases: 0, reach_m: None, tie }
 }
 
 /// The step round a foe who lies fallen ahead of a bot that walks (`keys`): there is collision between foes, so it goes to the side
-/// of him, to the right when he lies on its line. While walking on would take it into him it lets go of forward and only steps.
+/// of him, to the right when he lies on its line. While walking on would take it into him it lets go of forward and of the walk's
+/// own side key and only steps, over no more ground than it needs to be clear of him; clear of him, it walks on.
 pub(super) fn key_round(me: &PlaceView, view: &MatchView, within_m: f32, keys: u32) -> Away {
     if keys & key::FORWARD == 0 {
         return Away::NONE;
@@ -97,9 +104,14 @@ pub(super) fn key_round(me: &PlaceView, view: &MatchView, within_m: f32, keys: u
         return Away::NONE;
     };
     let left = (at.x - me.feet.x) * lx + (at.z - me.feet.z) * lz;
+    if left.abs() >= PAIR_APART_M {
+        return Away::NONE;
+    }
     let key = if left < -0.15 { key::LEFT } else { key::RIGHT };
-    let releases = if left.abs() < PAIR_APART_M { key::FORWARD | key::SPRINT } else { 0 };
-    Away { key, releases, tie: left.abs() <= 0.15 }
+    let releases = key::FORWARD | key::SPRINT | key::LEFT | key::RIGHT;
+    // To the side he is not on: what is still wanting of the room between the two, from where the bot stands now.
+    let wanting = if key == key::LEFT { PAIR_APART_M + left } else { PAIR_APART_M - left };
+    Away { key, releases, reach_m: Some(wanting + ROUND_SPARE_M), tie: left.abs() <= 0.15 }
 }
 
 /// A hand of the bot's heading: the side of it a lane lies on.
@@ -450,7 +462,7 @@ mod tests {
         let in_the_line = step(0.9, 0.3, 1, key::FORWARD);
         assert_eq!((in_the_line.key, in_the_line.releases & key::FORWARD), (key::RIGHT, key::FORWARD), "it stops walking into him");
         let beside = step(0.4, -0.9, 1, key::FORWARD);
-        assert_eq!((beside.key, beside.releases), (key::LEFT, 0), "with room enough it walks on");
+        assert_eq!(beside, Away::NONE, "with room enough it walks on");
         assert_eq!(step(-0.9, 0.0, 1, key::FORWARD), Away::NONE, "behind it");
         assert_eq!(step(0.9, 0.0, 1, 0), Away::NONE, "it does not walk");
         assert_eq!(step(0.9, 0.0, 0, key::FORWARD), Away::NONE, "a mate who lies there is walked through");
