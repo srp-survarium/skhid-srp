@@ -65,13 +65,14 @@ pub(super) fn with_followers(mut posts: Vec<(u32, Post)>, sent: usize) -> Vec<(u
     posts
 }
 
-/// The posts at the carrier, and the way to where the thing was last known for whoever gets none. A hunter goes whatever his character.
+/// The posts at the carrier, and the way to where the thing was last known for whoever gets none. A hunter goes whatever his character,
+/// and there however far it is.
 pub(super) fn candidates(cx: &Ctx, hunt: &Hunt, out: &mut Vec<Candidate>) {
     if let Some(carry) = cx.hunt_carry(hunt) {
         armed::candidates(cx, &carry, true, out);
     }
-    let any_character = [(Input::Personality, 1.0)];
-    out.extend(cx.candidate_given(PlayKind::Intercept, TargetRef::Point(hunt.known), None, &any_character));
+    let whoever_wherever = [(Input::Personality, 1.0), (Input::PathDist, 0.0)];
+    out.extend(cx.candidate_given(PlayKind::Intercept, TargetRef::Point(hunt.known), None, &whoever_wherever));
 }
 
 /// To the spots round where the thing was last known, one after another, and round them again.

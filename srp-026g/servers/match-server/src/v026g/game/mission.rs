@@ -389,9 +389,11 @@ impl People {
                     None => log::info!("The story sends the mission's man {man}: he waits for the director"),
                 }
                 self.standing.orders[man] = Orders::of_the_story(order);
-                self.hunt_anew(order);
                 is_anybody_sent = true;
             }
+        }
+        if is_anybody_sent {
+            self.hunt_anew(order);
         }
         if !is_anybody_sent {
             log::error!("The story sends the mission's wave {wave} at {time}, and nobody of it is left to come");
