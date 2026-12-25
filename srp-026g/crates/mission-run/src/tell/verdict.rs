@@ -19,7 +19,7 @@ const LOST_ALL_DOWN: &str = "st_artefact_hunt_lost_wiped";
 
 macro_rules! dictionary {
     ($file:literal) => {
-        include_str!(concat!("../../../../../../client-patches/localization/", $file, ".tsv"))
+        include_str!(concat!("../../../../client-patches/localization/", $file, ".tsv"))
     };
 }
 

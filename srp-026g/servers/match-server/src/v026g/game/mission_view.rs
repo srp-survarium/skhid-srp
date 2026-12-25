@@ -7,7 +7,7 @@ use mission_rule::{Place, Stance, State};
 use crate::v026g::missions::unseen::position;
 use crate::v026g::bots::view::{MatchView, PlaceView};
 use crate::v026g::missions::observer::Reckoned;
-use crate::v026g::missions::watch::{Eye, Lying};
+use mission_run::watch::{Eye, Lying};
 
 /// By the match's places. `lies`: where the player at a place lies, if he has fallen. `medkit`: whether he has one.
 pub(super) fn reckoned(view: &MatchView, lies: impl Fn(usize) -> Option<Position>, medkit: impl Fn(usize) -> bool) -> Vec<Reckoned> {
