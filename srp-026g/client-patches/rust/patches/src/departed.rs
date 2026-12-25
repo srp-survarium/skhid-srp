@@ -132,6 +132,15 @@ impl Noting {
 
 static NOTING: Lock<Noting> = Lock::new(Noting::Off);
 
+/// The guns that the places that are out left lying are gone, for a run of a mission that begins anew.
+pub fn forget_drops(thread: &Thread) {
+    NOTING.with(thread, |noting| {
+        if let Noting::On { left, .. } = noting {
+            left.forget_drops();
+        }
+    });
+}
+
 /// A place was taken out of the match, its player's removal done.
 pub fn on_left(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let thread = ctx.thread();

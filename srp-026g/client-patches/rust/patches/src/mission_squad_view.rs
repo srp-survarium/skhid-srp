@@ -9,6 +9,7 @@ use core::ffi::CStr;
 use mission_rule::{DOWN_MS, HELP_MS, Help, Medkit, PLACES, Place, REACH_M, Stance, State};
 
 use crate::mission_rule::with_rule;
+use crate::mission_scene::takes_camera;
 use crate::mission_squad::could_help;
 use crate::this_match::Told;
 use crate::vostok::clock::RealTime;
@@ -49,12 +50,14 @@ fn new_match(thread: &Thread) -> Flow<NoExit> {
     Flow::Continue
 }
 
-/// Every frame after the simulation's move: one who lies or gets up is seen from outside, as before a match's start.
+/// Every frame after the simulation's move: one who lies or gets up is seen from outside, as before a match's start, and
+/// so is whoever plays here while a scene's camera is drawn (patch 616), who is then seen as others see him.
 pub fn on_frame(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    let scene = takes_camera(ctx.thread());
     let held = rule(ctx.thread()).map(|rule| {
         move |place: srp_validate::Place| {
             let stance = Place::new(place.get()).map(|place| rule.stance(place));
-            matches!(stance, Some(Stance::Down { .. } | Stance::Rising { .. }))
+            scene || matches!(stance, Some(Stance::Down { .. } | Stance::Rising { .. }))
         }
     });
     CAMERA.on_frame(ctx, held);
@@ -68,7 +71,7 @@ pub fn on_keys(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let Some(rule) = rule(thread) else { return Flow::Continue };
     let Some(mut handler) = InputHandler::at_frame_keys_done(ctx) else { return Flow::Continue };
     let own = handler.game_world().and_then(|world| world.network_client()?.local_place()).and_then(Place::new);
-    let may = !rule.fight_over() && own.is_some_and(|own| lies(&rule, own));
+    let may = !rule.harmless() && own.is_some_and(|own| lies(&rule, own));
     let held = may && handler.action_present(Action::COMMIT_SUICIDE);
     let now = RealTime::now(thread);
     let since = held.then(|| GIVES_UP.get(thread).unwrap_or(now));

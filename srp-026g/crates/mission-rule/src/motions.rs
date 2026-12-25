@@ -10,6 +10,8 @@ pub const TABLE: u8 = 54;
 /// The clips that a match's list of motions has room for: a man who stands has two tables, with his sights down and up,
 /// and one who crouches has two.
 pub const CLIPS: u8 = 4 * TABLE;
+/// The game eases a hand from one place to another in this time: its long blend, the value at 0xA6FB78.
+const HAND_EASE_MS: u32 = 300;
 
 /// A row of the match's table of motions.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -130,6 +132,7 @@ pub struct Motion {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Playing {
     pub during: During,
+    /// Where his left hand is to be now: a free one is called back before the motion's last clip ends.
     pub left: LeftHand,
     pub clip: ClipSlot,
     /// The world's ms at which this clip began.
@@ -224,13 +227,21 @@ impl Motion {
         let part = |Part { clip, ms }: Part, since: u32| {
             (now.checked_sub(since)? < u32::from(ms)).then_some(Playing { during, left, clip, since })
         };
+        // The motion's last clip ends with the hand at the weapon where its own clip had it, which is not the place of
+        // every weapon: called back an ease before the end, the hand goes straight to this weapon's. Not a crouched
+        // man's: after his motion the game's own pick has him, with the hand at the aiming place.
+        let last = |end: Part, since: u32| {
+            let playing = part(end, since)?;
+            let back = during != During::Crouches && now - since + HAND_EASE_MS >= u32::from(end.ms);
+            Some(if back { Playing { left: LeftHand::OnTheWeapon, ..playing } } else { playing })
+        };
         match (told, self.played) {
-            (Told::Plays { since, .. }, Played::Once(once)) => part(once, since),
+            (Told::Plays { since, .. }, Played::Once(once)) => last(once, since),
             (Told::Plays { since, .. }, Played::Held { into, held, .. }) => {
                 let held_from = since.saturating_add(into.map_or(0, |into| u32::from(into.ms)));
                 into.and_then(|into| part(into, since)).or(Some(Playing { during, left, clip: held, since: held_from }))
             }
-            (Told::Ends { since, .. }, Played::Held { out, .. }) => part(out?, since),
+            (Told::Ends { since, .. }, Played::Held { out, .. }) => last(out?, since),
             (Told::Ends { .. }, Played::Once(_)) => None,
         }
     }

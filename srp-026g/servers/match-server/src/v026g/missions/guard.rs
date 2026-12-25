@@ -47,13 +47,14 @@ pub struct Guards {
 /// A man whose place is to be found.
 struct Man<'a> {
     prefers: Option<&'a Name>,
-    /// Where he belongs until now. None: his post is given to nobody any more.
+    /// Where he belongs until now. None: his post is given to nobody any more, or he slept inside.
     now: Option<Stand>,
 }
 
 impl Guards {
-    /// This group stays on guard, and these are its men. Gives those who have another place or walk another way from now on,
-    /// whoever holds a post before those who are with him. None: nothing has changed since it was asked last.
+    /// This group stays on guard, and these are its men; one who sleeps inside is not among them until he has come out. Gives those who
+    /// have another place or walk another way from now on, whoever holds a post before those who are with him. None: nothing has changed
+    /// since it was asked last.
     pub fn take_places(&mut self, mission: &Mission, posts: &mut Posts, group: &Name, men: Vec<usize>) -> Option<Vec<usize>> {
         if self.men_of.get(group) == Some(&men) {
             return None;
@@ -99,7 +100,7 @@ impl Guards {
         Some(others.filter(|&other| self.place(mission, posts, other).is_some_and(is_mate)).collect())
     }
 
-    /// The place on guard of a man with a body: whoever has a post inside sleeps there.
+    /// His place on guard. None also for whoever has a post inside: no place outside has been given to him yet.
     fn place<'a>(&self, mission: &'a Mission, posts: &Posts, man: usize) -> Option<(&'a Post, Stand)> {
         let group = mission.cast.men()[man].group;
         let (_, site) = home(mission, group)?;
@@ -120,10 +121,14 @@ fn share_posts(mission: &Mission, posts: &mut Posts, group: &Name, men: &[usize]
         let (post, stand) = post_of(mission, posts, man)?;
         (post.place != PostPlace::Inside).then_some(stand)
     };
-    // Whoever has no body stands nowhere: he sleeps inside, or no post was left for him. Who comes back from where the story sent him
-    // belongs where he was at the start, if that is not to be left.
+    let slept = |man: usize| post_of(mission, posts, man).is_some_and(|(post, _)| post.place == PostPlace::Inside);
+    // Whoever had no post at the start stands nowhere. Who comes back from where the story sent him belongs where he was at the start,
+    // if that is not to be left.
     let with_a_body = men.iter().filter_map(|&man| {
         let prefers = all[man].character.and_then(|own| own.prefers.as_ref());
+        if slept(man) {
+            return Some((man, Man { prefers, now: None }));
+        }
         let started = || place(&at_the_start, man).map(|stand| Some(stand).filter(|stand| !wary.leave.contains(stand.post())));
         Some((man, Man { prefers, now: place(posts, man).map(Some).or_else(started)? }))
     });
@@ -350,26 +355,46 @@ mod tests {
     }
 
     /// The herd lives at the lodge: one at the door, one at the fire, which is left. A round is walked there only on guard. The third man
-    /// has his bed inside, and no body.
+    /// has his bed inside, and has not come out.
     #[test]
     fn a_group_takes_its_places_once_and_again_when_others_share_them() {
         let mission = with_a_herd(3);
         let herd = name("herd");
         let first = mission.cast.men().iter().position(|man| *man.group == herd).expect("a herdsman");
-        let men: Vec<usize> = (first..first + 3).collect();
+        let men: Vec<usize> = (first..first + 2).collect();
         let (mut guards, mut posts) = (Guards::default(), posts_at_start(&mission));
         let at = |guards: &Guards, posts: &Posts, man: usize| match guards.of(&mission, posts, man)? {
             OnGuard::At(post) => Some(post.name.to_string()),
             OnGuard::Beside { .. } => None,
         };
-        assert_eq!([0, 1, 2].map(|man| at(&guards, &posts, men[man])), [None, None, None], "nobody is on guard yet");
+        assert_eq!([0, 1, 2].map(|man| at(&guards, &posts, first + man)), [None, None, None], "nobody is on guard yet");
         assert_eq!(guards.take_places(&mission, &mut posts, &herd, men.clone()), Some(vec![men[1]]));
-        assert_eq!([0, 1, 2].map(|man| at(&guards, &posts, men[man])), [Some("door".to_owned()), Some("round".to_owned()), None]);
+        assert_eq!([0, 1, 2].map(|man| at(&guards, &posts, first + man)), [Some("door".to_owned()), Some("round".to_owned()), None]);
         assert_eq!(guards.take_places(&mission, &mut posts, &herd, men.clone()), None);
         assert_eq!(guards.take_places(&mission, &mut posts, &herd, vec![men[1]]), Some(vec![men[1]]), "the door is more important");
         assert!(guards.of(&mission, &posts, men[0]).is_none());
         assert_eq!(guards.take_places(&mission, &mut posts, &herd, men.clone()), Some(vec![men[0], men[1]]), "he comes back to his door");
-        assert_eq!([0, 1, 2].map(|man| at(&guards, &posts, men[man])), [Some("door".to_owned()), Some("round".to_owned()), None]);
+        assert_eq!([0, 1, 2].map(|man| at(&guards, &posts, first + man)), [Some("door".to_owned()), Some("round".to_owned()), None]);
+    }
+
+    /// The third man of the herd has his bed inside. He comes out when the others have their places, and is the second man at the door,
+    /// the one post that a pair stands at; were he the only one, he would have it himself.
+    #[test]
+    fn who_slept_inside_gets_a_post_outside_once_he_has_come_out() {
+        let mission = with_a_herd(3);
+        let herd = name("herd");
+        let first = mission.cast.men().iter().position(|man| *man.group == herd).expect("a herdsman");
+        let sleeper = first + 2;
+        let (mut guards, mut posts) = (Guards::default(), posts_at_start(&mission));
+        guards.take_places(&mission, &mut posts, &herd, vec![first, first + 1]);
+        assert!(guards.of(&mission, &posts, sleeper).is_none());
+        let moved = guards.take_places(&mission, &mut posts, &herd, vec![first, first + 1, sleeper]);
+        assert_eq!(moved, Some(vec![sleeper]), "nobody else moves");
+        assert!(matches!(guards.of(&mission, &posts, sleeper), Some(OnGuard::Beside { post, .. }) if post.name == name("door")));
+
+        let (mut guards, mut posts) = (Guards::default(), posts_at_start(&mission));
+        guards.take_places(&mission, &mut posts, &herd, vec![sleeper]);
+        assert!(matches!(guards.of(&mission, &posts, sleeper), Some(OnGuard::At(post)) if post.name == name("door")));
     }
 
     /// The villagers walk along the brook, and on guard round the loop. The baker, who waits for the story, walks with nobody.

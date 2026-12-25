@@ -35,6 +35,9 @@ package survarium.mission
       private var _goalStrength:Number = 0;
       private var _hintStrength:Number = 0;
       private var _screen:Number = 0;
+      // The goal's line, and what stands in its place for as long as it is told ("" for nothing).
+      private var _line:String = "";
+      private var _awaited:String = "";
       // Tab's page says the goal itself: while it is up the goal's line is away, its time running on.
       private var _covered:Boolean = false;
 
@@ -51,8 +54,15 @@ package survarium.mission
       // An empty text: there is no goal now.
       public function setGoal(text:String, now:int) : void
       {
-         _goal.text = text;
+         _line = text;
          _goalSpan = new MissionSpan(now + SHOWN_MS);
+         lay();
+      }
+
+      // While it is not "", it stands in the goal's place at full strength.
+      public function set awaited(text:String) : void
+      {
+         _awaited = text;
          lay();
       }
 
@@ -77,14 +87,14 @@ package survarium.mission
 
       public function clear() : void
       {
-         _goal.text = _hint.text = "";
+         _line = _awaited = _hint.text = "";
          _goalSpan = _hintSpan = MissionSpan.OVER;
       }
 
       // The frame at `now`; false once nothing of it runs out any more.
       public function draw(now:int) : Boolean
       {
-         var goal:Number = _goal.text.length == 0 ? 0 : _goalSpan.strength(now);
+         var goal:Number = _awaited.length > 0 ? 1 : _line.length == 0 ? 0 : _goalSpan.strength(now);
          var hint:Number = _hintSpan.strength(now);
          if(goal != _goalStrength || hint != _hintStrength)
          {
@@ -120,7 +130,7 @@ package survarium.mission
          var wide:Number = 0;
          if(_goal.visible)
          {
-            MissionLetters.fill(_goal,_goal.text,Math.min(WIDEST,_screen - CORNERS));
+            MissionLetters.fill(_goal,_awaited.length > 0 ? _awaited : _line,Math.min(WIDEST,_screen - CORNERS));
             MissionLetters.centre(_goal,_screen / 2);
             _goal.y = TOP;
             wide = _goal.textWidth;

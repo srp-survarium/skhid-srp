@@ -49,10 +49,12 @@ order = 1
 [[hook]]
 site = "arms_race.may_take"
 handler = "on_may_take"
+order = 0
 
 [[hook]]
 site = "arms_race.may_switch"
 handler = "on_may_switch"
+order = 0
 
 # a dropped battery (its holder's death, his leaving, a load's put-away) is
 # taken out of the world at once
