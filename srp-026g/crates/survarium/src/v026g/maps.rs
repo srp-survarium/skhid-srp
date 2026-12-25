@@ -25,6 +25,7 @@
 //!   project that `resources.db` does not have;
 //! - 141 (`loopback_client`) and 142 (`gather_server_resources`) are mode 0.
 
+use binary_config_parser::part;
 use binary_config_parser::tree::{ConfigError, ConfigValue};
 use srp_validate::world::{Anomaly, ArtefactItem, Artefacts, Group, Held, Map, State, Uses};
 
@@ -1341,6 +1342,14 @@ impl MapMode {
             RuleMode::CatchTheBattery => Some(&*Box::leak(Box::new(super::catch_battery::params_of_mode(mode)?))),
             _ => None,
         };
+        // A mission's match composes its part into the project: the row is of that map.
+        let composed = project
+            .filter(|_| game_mode == GameMode::Mission)
+            .map(|project| part::compose(project, part::MISSION))
+            .transpose()
+            .map_err(|unfit| ConfigError(format!("the mission's part does not fit its project: {unfit:?}")))?
+            .flatten();
+        let project = composed.as_ref().or(project);
         let objects = project
             .map(|project| {
                 ProjectObjects::from_project(project, rule_mode, data, dictionary)
@@ -1363,7 +1372,10 @@ impl MapMode {
             mode: game_mode,
             level: int(making, "map_id")?,
             weather: int(making, "map_weather_id")?,
-            project: project_name,
+            project: match composed {
+                Some(_) => leak_str(&part::named(project_name, part::MISSION)),
+                None => project_name,
+            },
             build: Build::of(srp_build, project_name)?,
             has_project: project.is_some(),
             loading_screen_id: int(ui, "loading_screen_id")?,
@@ -2069,7 +2081,7 @@ mod tests {
     #[test]
     fn a_missions_map_is_offered_nowhere() {
         let [map] = missions().collect::<Vec<_>>()[..] else { panic!("the test data has one mission's map") };
-        assert_eq!((map.mode, map.project, map.rules), (GameMode::Mission, "level_01/day_mission", &[93, 91, 482, 94][..]));
+        assert_eq!((map.mode, map.project, map.rules), (GameMode::Mission, "level_01/day_2-mission", &[93, 91, 482, 94][..]));
         assert_eq!((map.mode.sides(), map.mode.notice()), (Sides::Teams, None));
         assert_eq!(map.mode.lobby_number(), srp_validate::mode::MISSION);
         // An hour, begun by the first who enters: most of its places are the server's bodies.
@@ -2077,6 +2089,20 @@ mod tests {
         assert!(MatchMap::of(map.id).is_some());
         assert_eq!(playable_in(GameMode::Mission).count(), 0);
         assert!(all().iter().filter(|other| other.id != map.id).all(|other| other.is_offered() == other.is_playable()));
+    }
+
+    /// The mission plays Batteries' day with the day's part composed into it, and Batteries the day alone.
+    #[test]
+    fn a_missions_part_is_composed_into_its_row_and_into_no_other_modes() {
+        let [mission] = missions().collect::<Vec<_>>()[..] else { panic!("the test data has one mission's map") };
+        let batteries = find(1, weather::DAY, GameMode::Batteries).expect("Rudnya's Batteries");
+        assert_eq!(mission.project, part::named(batteries.project, part::MISSION));
+        // Team 0's points leave but the four of the players' start.
+        let data = GameData::test_archive();
+        let day = ConfigValue::parse(data.project(batteries.project).unwrap()).unwrap();
+        let points = day.get(resources_db::server::SERVER_OBJECTS).and_then(|objects| objects.get("respawn_points"));
+        let of_team_0 = points.unwrap().children().iter().filter(|point| point.get("team").and_then(ConfigValue::as_i32) == Some(0));
+        assert_eq!(mission.respawn_points, batteries.respawn_points - (of_team_0.count() - 4));
     }
 
     /// `srp_validate::mode::MISSION` is the one home of the missions' number; the files that are no Rust repeat it.
