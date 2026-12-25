@@ -20,7 +20,7 @@ pub enum QuietSlip {
 }
 
 pub(super) fn faults(sources: &Sources) -> Vec<FileFault> {
-    let kinds = profiles::read(&mut sources.definitions());
+    let kinds = profiles(&mut sources.definitions());
     let quiet = walks(sources).into_iter().filter(|walk| walk.how == Some(How::Quiet));
     let faults = quiet.filter_map(|walk| {
         let mut men = ordered(sources, &walk.who).map(|man| man.one::<Name>("profile"));

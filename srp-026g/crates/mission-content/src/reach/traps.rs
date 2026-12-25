@@ -7,7 +7,7 @@ use mission::Name;
 use mission::map::Position;
 
 use super::legs::{Leg, legs, place};
-use super::{Floors, Gait, Unreached, lines, points, stands_for};
+use super::{Floors, Gait, Unreached, points, stands_for};
 use crate::files::{FileFault, Sources};
 use crate::map::position;
 use crate::read::Given;

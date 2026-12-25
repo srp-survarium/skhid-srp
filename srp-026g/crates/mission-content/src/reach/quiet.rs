@@ -90,7 +90,7 @@ fn notices(look: &Look, sight_m: f64, stretch: &[Position], floors: &dyn Floors)
 /// The men of the sides that are hostile to the players', at the posts that are always manned and on their patrols.
 fn watchers(sources: &Sources, floors: &dyn Floors) -> Vec<Watcher> {
     let mut watchers = Vec::new();
-    let sights = profiles::read(&mut sources.definitions());
+    let sights = profiles(&mut sources.definitions());
     for (_, group) in sources.groups() {
         if !is_hostile(sources, &group.one("side")) {
             continue;
