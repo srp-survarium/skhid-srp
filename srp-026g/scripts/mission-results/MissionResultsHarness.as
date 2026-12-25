@@ -12,6 +12,7 @@ package
    import flash.events.Event;
    import flash.events.MouseEvent;
    import flash.events.UncaughtErrorEvent;
+   import flash.geom.Point;
    import flash.geom.Rectangle;
    import flash.net.URLRequest;
    import flash.system.ApplicationDomain;
@@ -130,6 +131,10 @@ package
                      map = loaderInfo.parameters.map;
                   }
                   this.draw(shot);
+                  if(this.scroll() != null)
+                  {
+                     this.sliceTrack();
+                  }
                   trace("MISSIONRESULTS SHOT " + shot);
                }
                else
@@ -513,6 +518,37 @@ package
          return list.getChildAt(list.numChildren - 1);
       }
 
+      // For a picture: the track as the game's engine draws it. Its art has a scaling grid (2 px ends, the middle
+      // stretched), which Ruffle does not apply to a bitmap fill: it stretches the ends with the rest.
+      private function sliceTrack() : void
+      {
+         var bar:* = this.bar();
+         var track:* = bar.track;
+         var Art:Class = track.constructor as Class;
+         var art:BitmapData = new BitmapData(8,6,true,0);
+         art.draw(new Art());
+         var from:Array = [[0,2,6,8],[0,2,4,6]];
+         var to:Array = [[0,2,6,8],[0,2,bar.height - 2,bar.height]];
+         var whole:Sprite = new Sprite();
+         for(var i:int = 0; i < 3; i++)
+         {
+            for(var j:int = 0; j < 3; j++)
+            {
+               var part:BitmapData = new BitmapData(from[0][i + 1] - from[0][i],from[1][j + 1] - from[1][j],true,0);
+               part.copyPixels(art,new Rectangle(from[0][i],from[1][j],part.width,part.height),new Point());
+               var cell:Bitmap = new Bitmap(part);
+               cell.x = to[0][i];
+               cell.y = to[1][j];
+               cell.height = to[1][j + 1] - to[1][j];
+               whole.addChild(cell);
+            }
+         }
+         whole.x = track.x;
+         whole.y = track.y;
+         track.getChildAt(0).visible = false;
+         bar.addChildAt(whole,bar.getChildIndex(track) + 1);
+      }
+
       private function wheel(delta:int) : void
       {
          this.scroll().dispatchEvent(new MouseEvent(MouseEvent.MOUSE_WHEEL,true,false,0,0,null,false,false,false,false,delta));
@@ -764,7 +800,7 @@ package
       }
 
       // Lists too long for the column: every task stays, whole rows scroll by the wheel and the bar, the lost
-      // task is in sight at the opening, and nothing is drawn over the rest of the screen.
+      // opens at the first task, and nothing is drawn over the rest of the screen.
       private function expectTall() : void
       {
          for each(var language:String in ["english","ukrainian","russian"])
@@ -777,8 +813,9 @@ package
                this.results(false);
                this.expect(what + ": scrolled",this.scroll() != null);
                var bar:* = this.bar();
-               this.expect(what + ": the lost task is in sight at the opening",
-                  this.texts().indexOf(report.tasks[count - int(count / 3) - 2][4]) >= 0);
+               this.expect(what + ": opens at the first task",bar.position == 0
+                  && this.texts().indexOf(report.tasks[0][4]) >= 0);
+               this.expect(what + ": the track is the list's height",bar.track.y == 0 && bar.track.height == bar.height);
                var seen:Object = {};
                var found:Array = [];
                bar.position = 0;
@@ -888,7 +925,7 @@ package
          this.expectFull();
          this.expectTall();
          this.draw("long");
-         this.expectWords("too long: the lost task with its reason is in sight at the opening",
+         this.expectWords("too long: the lost task with its reason",
             ["Walk Hawk to the church","Hawk is dead"]);
          this.expect("too long: nothing is told in one row or left out",this.texts().every(
             function(word:String, i:int, all:Array) : Boolean

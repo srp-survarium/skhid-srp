@@ -19,9 +19,8 @@ package survarium.controls
       private var _shown:Rectangle;
       private var _bar:ScrollBar;
 
-      // `list` holds the boxes of `spans`; `shown`: the column's room for them. `sought`: a row that is to be
-      // in sight at the opening, -1 none.
-      public function MissionScroll(list:Sprite, spans:Array, sought:int, shown:Rectangle)
+      // `list` holds the boxes of `spans`; `shown`: the column's room for them. It opens at the first row.
+      public function MissionScroll(list:Sprite, spans:Array, shown:Rectangle)
       {
          _spans = spans;
          _shown = shown;
@@ -40,7 +39,7 @@ package survarium.controls
          var last:int = this.firstShowing(spans.length - 1);
          _bar.setScrollProperties(spans.length - last,0,last,1);
          _bar.trackScrollPageSize = spans.length - last;
-         _bar.position = sought < 0 ? 0 : this.firstShowing(sought);
+         _bar.position = 0;
          _bar.addEventListener(Event.SCROLL,this.turn);
          _bar.validateNow();
          this.turn();
@@ -48,11 +47,11 @@ package survarium.controls
          addEventListener(MouseEvent.MOUSE_DOWN,this.onPress);
       }
 
-      // The first row to show so that the row `sought` is in sight: the top one where it is so from there.
-      private function firstShowing(sought:int) : int
+      // The first row of the page that ends with the row `end`: from there down to it every row is in sight.
+      private function firstShowing(end:int) : int
       {
          var first:int = 0;
-         while(first < sought && _spans[sought].bottom - _spans[first].top > _shown.height)
+         while(first < end && _spans[end].bottom - _spans[first].top > _shown.height)
          {
             first++;
          }

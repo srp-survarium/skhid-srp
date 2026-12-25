@@ -67,8 +67,9 @@ under the players' list; the pay stays in the screen's own table. Without a repo
   closer together (eleven rows of usual names fit so). When that is still too long, the reasons of lost optional
   tasks go, if that alone makes it fit. Else every task stays, with its reason, and the list scrolls inside its
   column (`MissionScroll.as`): whole rows only, the line between the two kinds with them, the heading fixed. The
-  wheel and the lobby's own slim scroll bar turn it. It opens at the top, or so far down that the mission's own
-  task that failed is in sight. No task is told together with another or left out.
+  wheel and the lobby's own slim scroll bar turn it. It always opens at the first task. No task is told together
+  with another or left out. The bar's track is a 9-slice bitmap (its scaling grid keeps the ends): Ruffle does
+  not apply the grid to it, so the check's pictures slice it themselves.
 - Stashes are one more row, with how many were found. Under the columns, where the game shows a card's find, a won
   mission has a round slot a stash (`StashBox.as`): a found one closed with a magnifier until a press shows its
   item, which is in the inventory already; one not found dim. "Everything is in your inventory" once all are open.

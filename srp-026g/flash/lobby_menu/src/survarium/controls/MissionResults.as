@@ -89,10 +89,8 @@ package survarium.controls
       private var _font:TextFormat;
       // Where the last list drawn ends: its next row's place.
       private var _end:Number;
-      // The last list's rows as drawn, from the top (MissionScroll), and which of them a list too long for the
-      // column opens on: -1 none.
+      // The last list's rows as drawn, from the top (MissionScroll).
       private var _spans:Array;
-      private var _sought:int;
       // The sizes the list is drawn in, one of SIZES.
       private var _sizes:Object;
 
@@ -377,7 +375,7 @@ package survarium.controls
             return bare;
          }
          list = this.drawn(rows);
-         return new MissionScroll(list,_spans,_sought,new Rectangle(COLUMN,FIRST_ROW,WIDTH,LAST_ROW_END - FIRST_ROW));
+         return new MissionScroll(list,_spans,new Rectangle(COLUMN,FIRST_ROW,WIDTH,LAST_ROW_END - FIRST_ROW));
       }
 
       // A lost optional task's row without its reason, any other as it is.
@@ -398,7 +396,7 @@ package survarium.controls
 
       // The rows, a thin line before the optional ones, and why the mission was lost where no task is the one
       // that lost it, each in a box of its own (`_spans`, {box, top, bottom}); `_end` where the next row would
-      // start, `_sought` the row of the mission's own task that lost it or failed.
+      // start.
       private function drawn(rows:Array) : Sprite
       {
          var box:Sprite = new Sprite();
@@ -407,9 +405,7 @@ package survarium.controls
          var pitch:Number = tight ? _sizes.crowdedPitch : _sizes.pitch;
          var pad:Number = tight ? _sizes.crowdedPad : _sizes.pad;
          var own:Boolean = false;
-         var lost:Boolean = false;
          _spans = [];
-         _sought = -1;
          for each(var row:Object in rows)
          {
             var part:Sprite = this.span(box,y);
@@ -420,11 +416,6 @@ package survarium.controls
             }
             own = !row.extra;
             var red:Boolean = row.failed && !row.optional;
-            if(red && !row.extra && (_sought < 0 || row.lost && !lost))
-            {
-               _sought = _spans.length - 1;
-               lost = row.lost;
-            }
             var pale:Boolean = !row.done && !row.begun && !red;
             var room:Number = WIDTH - 30;
             if(row.side != "")
