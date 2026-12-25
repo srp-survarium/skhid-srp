@@ -5,6 +5,10 @@
 //! without doors this does nothing.
 #![forbid(unsafe_code)]
 
+mod leaves;
+
+pub use leaves::{on_deactivate, on_frame, on_loaded};
+
 use ::mission_rule::{DOORS, Door, PLACES, Tables, doors};
 
 use crate::{mission_rule, mission_thing};
@@ -26,6 +30,7 @@ pub fn on_tick(tick: &RespawnTick<'_>) {
     else {
         return;
     };
+    leaves::ticked(thread, tick.time());
     let Some(world) = tick.world() else { return };
     let Some(stands) = move_leaves(thread, &world, tick.time()) else { return };
     let Some(physics) = world.physics() else { return };

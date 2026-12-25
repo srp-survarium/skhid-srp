@@ -1005,11 +1005,14 @@ impl<'t> ArtefactScene<'t> {
     /// there.
     pub fn show_turned(&self, model: super::resources::KeptModel, at: [f32; 3], yaw: f32) {
         let (sin, cos) = ::ragdoll::math::sin_cos(yaw);
-        let matrix = [cos, 0.0, sin, 0.0, 0.0, 1.0, 0.0, 0.0, -sin, 0.0, cos, 0.0, at[0], at[1], at[2], 1.0];
+        self.show_placed(model, &[cos, 0.0, sin, 0.0, 0.0, 1.0, 0.0, 0.0, -sin, 0.0, cos, 0.0, at[0], at[1], at[2], 1.0]);
+    }
+    /// The model as `matrix` (a row-major 4x4) places it, added or moved there.
+    pub fn show_placed(&self, model: super::resources::KeptModel, matrix: &[f32; 16]) {
         // SAFETY: as show.
         unsafe {
             super::carry_runtime::Scene::as_world(model.0);
-            self.scene.present(model.0, &matrix);
+            self.scene.present(model.0, matrix);
         }
     }
     /// The model out of the scene (nothing when it is not in it).
