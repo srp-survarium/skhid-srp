@@ -59,6 +59,7 @@ fn state() -> State {
         stage: name("ring"),
         facts: BTreeMap::from([(name("rung"), 3)]),
         tasks: BTreeMap::from(tasks.map(|(task, is)| (name(task), is))),
+        lives: BTreeMap::new(),
         end: None,
         cut_radios: BTreeSet::new(),
         clocks: BTreeMap::new(),

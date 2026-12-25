@@ -11,7 +11,7 @@ use crate::{
 };
 
 /// The kinds of file whose lines are not compiled yet.
-const NOT_YET: [&str; 4] = ["remarks", "chapter-file", "track-file", "scene-file"];
+const NOT_YET: [&str; 3] = ["remarks", "track-file", "scene-file"];
 
 /// A mission that breaks a rule is not compiled. In one that keeps them all, what the language has and nothing
 /// plays yet is told, each form where it stands.
@@ -21,6 +21,7 @@ pub fn compile(sources: &Sources, game: &dyn GameData) -> Result<Mission, Vec<Fi
         return Err(breaches);
     }
     let mut definitions = sources.definitions();
+    let chapters = story::chapters(&mut definitions);
     let mut mission = Mission {
         sources: sources.hash().clone(),
         head: sources.head().clone(),
@@ -28,8 +29,10 @@ pub fn compile(sources: &Sources, game: &dyn GameData) -> Result<Mission, Vec<Fi
         map: map::read(&mut definitions),
         cast: cast::read(&mut definitions),
         traps: things::traps(&mut definitions),
+        targets: things::targets(&mut definitions),
         objectives: story::objectives(&mut definitions),
-        stages: story::stages(&mut definitions),
+        stages: story::stages(&mut definitions, &chapters),
+        chapters,
         talks: talk::read(&mut definitions),
         encounters: encounter::read(&mut definitions),
         trials: trial::read(&mut definitions),

@@ -4922,6 +4922,7 @@ st_srp_reticle_size	Veličina
 st_srp_reticle_size_action	Promeni veličinu končanice
 st_srp_reticle_switch	Promeni nišan tokom nišanjenja ({SCOPE_NEXT})
 st_srp_reticle_title	Promena končanice:
+st_srp_rooms_accept	Prihvati
 st_srp_rooms_all	Sve
 st_srp_rooms_all_rooms	Sve sobe
 st_srp_rooms_any	Bilo koji
@@ -4952,12 +4953,18 @@ st_srp_rooms_code_9	Održavanje uskoro.
 st_srp_rooms_code_label	kod
 st_srp_rooms_countdown	Početak
 st_srp_rooms_create	Napravi
+st_srp_rooms_decline	Odbij
 st_srp_rooms_enter_anyway	Ipak uđi
 st_srp_rooms_enter_empty	Uđi u praznu sobu
 st_srp_rooms_exit	Izađi
 st_srp_rooms_experimental	eksp.
+st_srp_rooms_free_place	Slobodno mesto
 st_srp_rooms_in_match	U igri
 st_srp_rooms_in_queue	U redu
+st_srp_rooms_invitation	Pozivnica
+st_srp_rooms_invite	Pozovi
+st_srp_rooms_invited	Pozvan
+st_srp_rooms_invites_you	%1$s vas poziva na misiju
 st_srp_rooms_join	Pridruži se
 st_srp_rooms_join_in	Ulazak za %1$s s, ili odmah preko Pridruži se meču
 st_srp_rooms_join_match	Pridruži se meču
@@ -4981,6 +4988,12 @@ st_srp_rooms_map_by_vote	Mapa se bira glasanjem
 st_srp_rooms_map_mode	Mapa i režim
 st_srp_rooms_maps	Mape
 st_srp_rooms_max	Najviši nivo
+st_srp_rooms_mission	Misija
+st_srp_rooms_mission_easy	Lako
+st_srp_rooms_mission_hard	Teško
+st_srp_rooms_mission_normal	Normalno
+st_srp_rooms_mission_players	%1$s – %2$s igrača
+st_srp_rooms_mission_time	do %1$s minuta
 st_srp_rooms_modes	Režimi
 st_srp_rooms_my_room	Moja soba
 st_srp_rooms_name	Naziv
@@ -4990,6 +5003,7 @@ st_srp_rooms_need_pin	Unesi PIN od 4 cifre
 st_srp_rooms_new	Nova soba
 st_srp_rooms_next_map	Sledeća
 st_srp_rooms_next_match	sledeći meč
+st_srp_rooms_nobody_to_invite	U predvorju nema prijatelja ni saigrača
 st_srp_rooms_none	Još nema soba. Napravi je ili pritisni Igraj.
 st_srp_rooms_none_no_play	Još nema soba. Napravi je.
 st_srp_rooms_none_quiet	Još nema soba.
@@ -5004,6 +5018,7 @@ st_srp_rooms_open	slobodno
 st_srp_rooms_open_slots	Slobodno: %1$s
 st_srp_rooms_owner_tag	vlasnik
 st_srp_rooms_part_bots	Sa botovima
+st_srp_rooms_part_mission	Misije
 st_srp_rooms_part_open	Javne sobe
 st_srp_rooms_part_pin	Sa PIN-om
 st_srp_rooms_pin	PIN
