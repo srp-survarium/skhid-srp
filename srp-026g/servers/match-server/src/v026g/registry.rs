@@ -42,7 +42,7 @@ use survarium::v026g::match_msgs::static_info::{
 };
 
 use super::beyond::Beyond;
-use super::missions::{MenInPlaces, Missions, Unfit, comes_back_after, tables_of};
+use super::missions::{BotNumbers, MenInPlaces, Missions, Unfit, comes_back_after, tables_of};
 
 /// Set in every [`static_id`], clear in every match id.
 const STATIC_ID_BIT: u32 = 0x8000_0000;
@@ -203,6 +203,8 @@ pub enum CreateError {
     NoLevel,
     /// A mission whose tables, as it was drawn for the match, its games cannot have.
     Unfit(Unfit),
+    /// A mission that gives a number that none of its men can go by, or that its bots cannot go by.
+    Unplayable(String),
     /// The id it was to be made under ([`GivenMatchId`]) is a match's here already.
     IdInUse(u32),
 }
@@ -233,6 +235,7 @@ impl std::fmt::Display for CreateError {
             Self::NoMission(id) => write!(f, "the server has no mission for map {id}"),
             Self::NoLevel => f.write_str("the mission offers no level"),
             Self::Unfit(why) => write!(f, "the mission cannot be played: {why}"),
+            Self::Unplayable(why) => write!(f, "the mission cannot be played: {why}"),
             Self::IdInUse(match_id) => write!(f, "match id {match_id:#x} is in use"),
         }
     }
@@ -1043,7 +1046,8 @@ impl MatchRegistry {
                 let drawn = drawn_for(match_id, mission);
                 let tables = tables_of(&drawn).map_err(CreateError::Unfit)?;
                 let tables = tables.of_bodies(men.bodies().filter_map(mission_rule::Place::of_index).collect());
-                Beyond::Mission { drawn: Arc::new(drawn), men, tables: Arc::new(tables) }
+                let numbers = BotNumbers::of(&drawn).map_err(CreateError::Unplayable)?;
+                Beyond::Mission { drawn: Arc::new(drawn), men, tables: Arc::new(tables), numbers }
             }
         };
         let score_weights = setup
