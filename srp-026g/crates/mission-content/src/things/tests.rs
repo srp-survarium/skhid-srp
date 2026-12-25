@@ -1,6 +1,6 @@
 use mission::things::{Carried, Stash};
 use mission::words::ShownHow;
-use mission::{Company, Name, Seconds, Text, Who};
+use mission::{Company, Metres, Name, Seconds, Text, Who};
 
 use crate::files::tests::{compiled, files};
 
