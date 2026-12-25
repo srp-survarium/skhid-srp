@@ -17,7 +17,7 @@ use super::config::{ConfigTable, ConfigValue};
 use super::context::{Context, Reg};
 use super::hook::{CallbackEntry, Handle, Thread};
 use super::project::NativeVtable;
-use super::statistics::{Score, ScoreEvent};
+use super::statistics::{self, Score, ScoreEvent};
 use super::world::{Player, WorldKey, floats, read};
 use crate::raw;
 
@@ -598,6 +598,15 @@ impl<'t> HuntWorld<'t> {
             if let Some(score) = Score::of(statistics.shared(), player.this) {
                 score.count(event, amount);
             }
+        }
+    }
+
+    /// Every count of the statistics for `place` begins from zero again.
+    pub fn start_counts_anew(&self, place: u8) {
+        // SAFETY: the live core's statistics handler.
+        unsafe {
+            let Some(statistics) = self.core.statistics() else { return };
+            statistics::start_anew(statistics.shared(), place);
         }
     }
 

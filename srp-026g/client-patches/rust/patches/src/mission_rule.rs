@@ -309,6 +309,10 @@ fn begin_life(tick: &RespawnTick<'_>, place: Place) {
         Some(rule.life(place).and_then(|life| tables.rows(life)).map(|rows| (rows, rule.begins_with(place))))
     });
     let Some(life) = life else { return };
+    // The place's counts are its last man's: a body's new life is another man's.
+    if let Some(world) = tick.world() {
+        world.start_counts_anew(place.get());
+    }
     let begun = life.filter(|((point, character), _)| {
         tick.begin_life(place.get(), character.kit.get(), point.position(), point.yaw())
     });
