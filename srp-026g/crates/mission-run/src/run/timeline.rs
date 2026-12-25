@@ -61,6 +61,8 @@ pub enum Noted {
     },
     /// This stash has been found.
     Found(Name),
+    /// These levers have been thrown.
+    Thrown(Name),
     End(End),
     /// A talk opens, or closes.
     Talk {
@@ -131,6 +133,7 @@ impl fmt::Display for Noted {
                 write!(f, "    player {place}: {fate}")
             }
             Noted::Found(stash) => write!(f, "    stash {stash} found"),
+            Noted::Thrown(levers) => write!(f, "    levers {levers} thrown"),
             Noted::End(End::Won) => f.write_str("won"),
             Noted::End(End::Lost(loss)) => write!(f, "lost: {}", reason(loss)),
             Noted::Checkpoint(name) => write!(f, "    checkpoint {name}"),

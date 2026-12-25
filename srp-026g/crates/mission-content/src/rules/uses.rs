@@ -8,7 +8,7 @@ use std::fmt;
 use mission::words::ThingKind;
 use mission::{Name, Spot};
 
-use super::Breach;
+use super::{Breach, tab};
 use crate::files::{File, FileFault, Sources};
 use crate::forms::EventKind;
 use crate::reach::{points, stands_for};
@@ -34,6 +34,8 @@ pub enum UseSlip {
     AtCrate(&'static str),
     /// A stash is searched by its own prompt, and a rule waits for what comes of it.
     AtStash { thing: Name },
+    /// The use key at a lever takes hold of it, and no rule can ask for it there.
+    AtLever { point: Name },
 }
 
 pub(super) fn faults(sources: &Sources) -> Vec<FileFault> {
@@ -44,6 +46,7 @@ pub(super) fn faults(sources: &Sources) -> Vec<FileFault> {
             let slips = match spot(sources, file, event) {
                 Spot::Crate(_) => at_crate(event),
                 Spot::Thing(thing) if is_stash(sources, &thing) => vec![UseSlip::AtStash { thing }],
+                Spot::Point(point) if has_a_lever(sources, &point) => vec![UseSlip::AtLever { point }],
                 spot => [
                     no_prompt(sources, &spot, event),
                     no_pin(sources, file, event),
@@ -136,6 +139,10 @@ fn no_pin(sources: &Sources, file: &File, event: Given) -> Option<UseSlip> {
     (!has_pin).then_some(UseSlip::NoPin { point })
 }
 
+fn has_a_lever(sources: &Sources, point: &Name) -> bool {
+    tab::things(sources, ThingKind::Levers).iter().any(|(_, line)| line.one::<Vec<Name>>("at").contains(point))
+}
+
 fn of_what_it_needs(sources: &Sources, event: Given) -> Option<UseSlip> {
     let thing: Name = event.at_most_one("needs")?;
     let line = sources.thing(&thing);
@@ -179,6 +186,10 @@ impl fmt::Display for UseSlip {
             UseSlip::AtStash { thing } => write!(
                 f,
                 "use={thing}: a stash is searched by its own prompt; a rule waits for it with on found={thing}"
+            ),
+            UseSlip::AtLever { point } => write!(
+                f,
+                "use={point}: a lever stands there, and the use key takes hold of it; a rule waits for the levers with on thrown="
             ),
             UseSlip::AtCrate(key) => write!(
                 f,

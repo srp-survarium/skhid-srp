@@ -198,6 +198,13 @@ impl<'a> Playing<'a> {
                     self.note(at, Noted::Found(thing.clone()));
                     Event::Happening(Happening::Found(thing))
                 }
+                Came::Happening(Happening::Pulled { levers, at: point, by, standing }) => {
+                    if !self.pull(levers.clone(), point, by, standing, at) {
+                        continue;
+                    }
+                    self.note(at, Noted::Thrown(levers.clone()));
+                    Event::Happening(Happening::Thrown(levers))
+                }
                 Came::Happening(happening) if !self.changes_a_target(&happening) => Event::Happening(happening),
                 Came::Happening(Happening::Damaged(target)) => {
                     self.damage(target, at);
@@ -683,6 +690,7 @@ impl<'a> Playing<'a> {
             Happening::Destroyed(target) => self.state.lives.get(target) == Some(&0),
             Happening::Killed(who) => self.world.number(&Reading::Killed(who.clone())) > 0.0,
             Happening::Found(thing) => self.state.found.contains(thing),
+            Happening::Thrown(thing) => self.state.thrown.contains(thing),
             happening => self.world.is_so(happening),
         }
     }

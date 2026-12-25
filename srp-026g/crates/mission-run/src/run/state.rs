@@ -8,6 +8,14 @@ use mission::{Name, Text};
 
 use super::live::{Clock, RuleAt};
 
+/// A lever in a player's hold.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct Held {
+    pub levers: Name,
+    pub at: Name,
+    pub until: Duration,
+}
+
 /// All that the story remembers. Every time in it is counted from the mission's start.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct State {
@@ -24,6 +32,10 @@ pub struct State {
     pub lives: BTreeMap<Name, u8>,
     /// The stashes that the squad has found.
     pub(super) found: BTreeSet<Name>,
+    /// The levers that were thrown, by the name of their thing.
+    pub(super) thrown: BTreeSet<Name>,
+    /// The lever that each player holds, by his place. No checkpoint keeps it.
+    pub(super) pulled: BTreeMap<usize, Held>,
     /// None while the mission is played.
     pub end: Option<End>,
     /// The sites whose radio is dead.
@@ -84,6 +96,8 @@ impl State {
             asked: self.asked.clone(),
             talked: self.talked.clone(),
             found: self.found.clone(),
+            thrown: self.thrown.clone(),
+            pulled: BTreeMap::new(),
             restarts_used: 0,
             remarked: self.remarked.clone(),
             remarks_held: self.remarks_held.clone(),

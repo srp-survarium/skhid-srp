@@ -207,6 +207,7 @@ pub(crate) fn event(reader: &mut Reader, line: Given) -> Option<Event> {
             by: reader.at_most_one(line, "who"),
         }),
         EventKind::Found => Event::Happening(Happening::Found(line.one("found"))),
+        EventKind::Thrown => Event::Happening(Happening::Thrown(line.one("thrown"))),
         EventKind::Leave
         | EventKind::Stay
         | EventKind::Shot
@@ -216,8 +217,7 @@ pub(crate) fn event(reader: &mut Reader, line: Given) -> Option<Event> {
         | EventKind::Opened
         | EventKind::Sprung
         | EventKind::Left
-        | EventKind::Spent
-        | EventKind::Thrown => {
+        | EventKind::Spent => {
             reader.not_yet(line);
             return None;
         }

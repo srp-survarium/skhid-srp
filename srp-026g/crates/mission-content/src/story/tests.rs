@@ -550,6 +550,8 @@ fn an_event_lasts_as_the_lists_say() {
         Event::Happening(Happening::Dropped(_)) => "dropped",
         Event::Happening(Happening::Delivered { .. }) => "delivered",
         Event::Happening(Happening::Found(_)) => "found",
+        Event::Happening(Happening::Thrown(_)) => "thrown",
+        Event::Happening(Happening::Pulled { .. }) => unreachable!("no rule waits for a pull"),
     };
     let schema = include_str!("../../schema.txt").lines();
     let rows = schema.map(|row| row.split('|').map(str::trim).collect::<Vec<_>>());
@@ -569,8 +571,8 @@ fn an_event_lasts_as_the_lists_say() {
         seen.insert(word);
     }
     assert_eq!(seen.len(), 12, "{seen:?}");
-    // The small mission has no target and no trap.
-    for happening in [Happening::Damaged, Happening::Mended, Happening::Destroyed, Happening::Tripped] {
+    // The small mission has no target, no trap and no levers.
+    for happening in [Happening::Damaged, Happening::Mended, Happening::Destroyed, Happening::Tripped, Happening::Thrown] {
         let on = Event::Happening(happening(name("relay")));
         let word = written(&on);
         assert_eq!(on.lasts(), lasts[word] == "lasting", "{word}");

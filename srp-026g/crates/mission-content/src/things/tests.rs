@@ -81,7 +81,7 @@ fn carried(line: &str) -> Result<Carried, Vec<String>> {
     ] {
         texts.insert(path.to_owned(), text);
     }
-    let mut things = compiled(&texts, |definitions| super::things(definitions).0)?;
+    let mut things = compiled(&texts, |definitions| super::things(definitions).carried)?;
     let (name, thing) = things.pop_first().unwrap();
     assert_eq!((name.as_str(), things.len()), ("sack", 0));
     Ok(thing)
@@ -145,7 +145,7 @@ fn a_stash_has_its_places_and_the_time_of_its_search_and_nothing_else_yet() {
         texts.insert("first/things.kdl".to_owned(), format!("format 1\n{line}\n"));
         let stage = "format 1\nstage crossing {\n    on enter=bridge_end {\n        win\n    }\n}\n";
         texts.insert("first/stages/crossing.kdl".to_owned(), stage.to_owned());
-        compiled(&texts, |definitions| super::things(definitions).1)
+        compiled(&texts, |definitions| super::things(definitions).stashes)
     };
     let name = |word| Name::new(word).unwrap();
     let read = stashes("thing sack stash at=\"tree_1 bridge\"").unwrap();
@@ -154,4 +154,28 @@ fn a_stash_has_its_places_and_the_time_of_its_search_and_nothing_else_yet() {
     let not_yet = |form: &str| vec![format!("first/things.kdl:2: '{form}' cannot be compiled yet: nothing plays it")];
     assert_eq!(stashes("thing sack stash at=\"bridge\" copies=2").map(|_| ()), Err(not_yet("thing copies=")));
     assert_eq!(stashes("thing sack key at=\"bridge\" title=\"A key\"").map(|_| ()), Err(not_yet("thing")));
+}
+
+#[test]
+fn levers_are_two_or_three_places_with_the_time_that_one_stays_held_and_a_title() {
+    let levers = |line: &str| {
+        let mut texts = files();
+        texts.insert("first/things.kdl".to_owned(), format!("format 1\n{line}\n"));
+        let stage = "format 1\nstage crossing {\n    on enter=bridge_end {\n        win\n    }\n}\n";
+        texts.insert("first/stages/crossing.kdl".to_owned(), stage.to_owned());
+        compiled(&texts, |definitions| super::things(definitions).levers)
+    };
+    let name = |word| Name::new(word).unwrap();
+    let read = levers("thing power levers at=\"tree_1 bridge\" together=6 title=\"Switch\"").unwrap();
+    let power = &read[&name("power")];
+    assert_eq!(power.at, ["tree_1", "bridge"].map(name).to_vec());
+    assert_eq!((power.seconds, power.together), (Seconds(3.0), Seconds(6.0)));
+    let told = |what: &str| vec![format!("first/things.kdl:2: {what}")];
+    let fault = |line: &str| levers(line).map(|_| ()).unwrap_err();
+    assert_eq!(
+        fault("thing power levers at=\"bridge\" together=6 title=\"Switch\""),
+        told("levers are two or three places, at= names 1")
+    );
+    assert_eq!(fault("thing power levers at=\"tree_1 bridge\" title=\"Switch\""), told("levers need together="));
+    assert_eq!(fault("thing power levers at=\"tree_1 bridge\" together=6"), told("levers need title="));
 }

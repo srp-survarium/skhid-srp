@@ -1170,3 +1170,55 @@ fn a_stash_offers_itself_until_it_is_found_whatever_the_stage() {
     search(&mut play, 1, "box");
     assert_eq!(offered(&play), [second]);
 }
+
+/// A mission with two levers that stay held for six seconds, and a rule on their being thrown.
+fn two_levers() -> Play {
+    let things = "thing power levers at=\"bridge tree\" seconds=1 together=6 title=\"Power switch\"";
+    let ring = "
+    on thrown=power {
+        add rung 1
+    }
+    on when=\"thrown(power) == 1 and rung == 1\" {
+        win
+    }";
+    let head = facts(&["rung"]);
+    Play::of(&Bell { head: &head, things, stages: &[("ring", ring)], ..Bell::default() })
+}
+
+/// The player at this place takes hold of the lever at this point, while so many players stand.
+fn pull(play: &mut Play, second: u64, by: usize, at: &str, standing: usize) {
+    let what = Happening::Pulled { levers: name("power"), at: name(at), by, standing };
+    play.happens(Duration::from_secs(second), what);
+}
+
+#[test]
+fn two_players_throw_two_levers_by_holding_them_at_once() {
+    let mut play = two_levers();
+    pull(&mut play, 1, 0, "bridge", 2);
+    pull(&mut play, 2, 1, "bridge", 2);
+    assert_eq!(play.fact("rung"), 0, "two players at one lever hold one");
+    pull(&mut play, 8, 0, "tree", 2);
+    assert_eq!(play.fact("rung"), 0, "the other was let go six seconds after it was taken");
+    pull(&mut play, 9, 1, "bridge", 2);
+    assert_eq!(play.run.state().end, Some(End::Won));
+}
+
+#[test]
+fn a_player_holds_one_lever_so_one_of_two_cannot_throw_them() {
+    let mut play = two_levers();
+    pull(&mut play, 1, 0, "bridge", 2);
+    pull(&mut play, 2, 0, "tree", 2);
+    assert_eq!(play.fact("rung"), 0);
+}
+
+#[test]
+fn a_player_who_stands_alone_throws_them_with_one_and_they_stay_thrown() {
+    let mut play = two_levers();
+    let offered = |play: &Play| play.run.uses(Duration::ZERO, &play.world).len();
+    assert_eq!(offered(&play), 2);
+    pull(&mut play, 1, 0, "tree", 1);
+    assert_eq!(play.run.state().end, Some(End::Won));
+    pull(&mut play, 2, 0, "tree", 1);
+    assert_eq!(play.fact("rung"), 1, "thrown for good");
+    assert_eq!(offered(&play), 0);
+}

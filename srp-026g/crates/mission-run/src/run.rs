@@ -71,6 +71,8 @@ pub struct Run {
     mended_at: BTreeMap<Name, Spot>,
     /// Every stash of the mission as something to use, in the order of their names.
     stashes: Vec<Spot>,
+    /// Where each of the levers is taken hold of.
+    lever_spots: BTreeMap<Name, Vec<Spot>>,
     /// The carried things that players may carry.
     players_things: Vec<PlayersThing>,
 }
@@ -94,6 +96,8 @@ impl Run {
             why_failed: BTreeMap::new(),
             lives: mission.targets.iter().map(|(name, target)| (name.clone(), target.lives)).collect(),
             found: BTreeSet::new(),
+            thrown: BTreeSet::new(),
+            pulled: BTreeMap::new(),
             end: None,
             cut_radios: BTreeSet::new(),
             encounters: BTreeMap::new(),
@@ -123,7 +127,9 @@ impl Run {
         let mended_at = mendable.map(|(name, target)| (name.clone(), Spot::Point(target.at.clone()))).collect();
         let stashes = mission.stashes.keys().cloned().map(Spot::Thing).collect();
         let players_things = PlayersThing::all(&mission);
-        Run { mission, state, mended_at, stashes, players_things }
+        let spots = |at: &[Name]| at.iter().cloned().map(Spot::Point).collect();
+        let lever_spots = mission.levers.iter().map(|(name, levers)| (name.clone(), spots(&levers.at))).collect();
+        Run { mission, state, mended_at, stashes, lever_spots, players_things }
     }
 
     /// Takes the story on to this time, with what has happened since the last round. After the end nothing comes of it.

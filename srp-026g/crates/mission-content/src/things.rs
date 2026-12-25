@@ -5,9 +5,9 @@ pub(crate) mod tests;
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use mission::things::{Carried, Stash, Target, Trap};
+use mission::things::{Carried, Levers, Stash, Target, Trap};
 use mission::words::{ShownHow, ThingKind};
-use mission::{Name, Seconds};
+use mission::{Name, Seconds, Text};
 
 use crate::Fault;
 use crate::definitions::Definitions;
@@ -25,23 +25,35 @@ const SEARCH: Seconds = Seconds(3.0);
 enum Thing {
     Carried(Carried),
     Stash(Stash),
+    Levers(Levers),
 }
 
-/// The things that are carried and the stashes. The other kinds are not built yet.
-pub(crate) fn things(definitions: &mut Definitions) -> (BTreeMap<Name, Carried>, BTreeMap<Name, Stash>) {
-    let (mut carried, mut stashes) = (BTreeMap::new(), BTreeMap::new());
+/// The things of a mission by their kinds.
+#[derive(Default)]
+pub(crate) struct ThingsOf {
+    pub carried: BTreeMap<Name, Carried>,
+    pub stashes: BTreeMap<Name, Stash>,
+    pub levers: BTreeMap<Name, Levers>,
+}
+
+/// The things that are carried, the stashes and the levers. The other kinds are not built yet.
+pub(crate) fn things(definitions: &mut Definitions) -> ThingsOf {
+    let mut things = ThingsOf::default();
     for (name, thing) in definitions.told("things", "thing", of_thing) {
         match thing {
             Some(Thing::Carried(thing)) => {
-                carried.insert(name, thing);
+                things.carried.insert(name, thing);
             }
             Some(Thing::Stash(stash)) => {
-                stashes.insert(name, stash);
+                things.stashes.insert(name, stash);
+            }
+            Some(Thing::Levers(levers)) => {
+                things.levers.insert(name, levers);
             }
             None => {}
         }
     }
-    (carried, stashes)
+    things
 }
 
 /// None: a thing of another kind.
@@ -49,6 +61,7 @@ fn of_thing(reader: &mut Reader, line: Given) -> Option<Thing> {
     match line.one::<ThingKind>("kind") {
         ThingKind::Carried => Some(Thing::Carried(carried(reader, line))),
         ThingKind::Stash => Some(Thing::Stash(stash(reader, line))),
+        ThingKind::Levers => levers(reader, line).map(Thing::Levers),
         _ => {
             reader.not_yet(line);
             None
@@ -86,6 +99,30 @@ fn stash(reader: &mut Reader, line: Given) -> Stash {
         reader.not_yet(inner);
     }
     Stash { at: line.one("at"), seconds: line.at_most_one("seconds").unwrap_or(SEARCH) }
+}
+
+/// None: a line that lacks what makes them levers.
+fn levers(reader: &mut Reader, line: Given) -> Option<Levers> {
+    let unbuilt = ["model", "shown", "within", "task", "carriers", "hands", "strike", "deliver", "copies"];
+    reader.not_yet_values(line, &unbuilt);
+    for inner in line.block().every() {
+        reader.not_yet(inner);
+    }
+    let at: Vec<Name> = line.one("at");
+    let together: Option<Seconds> = line.at_most_one("together");
+    let title: Option<Text> = line.at_most_one("title");
+    let mut fault = |unfit| reader.fault(Fault::new(line.node.line, unfit));
+    if !(2..=3).contains(&at.len()) {
+        fault(Unfit::LeverPlaces(at.len()));
+    }
+    if together.is_none() {
+        fault(Unfit::LeversLack("together"));
+    }
+    if title.is_none() {
+        fault(Unfit::LeversLack("title"));
+    }
+    let seconds = line.at_most_one("seconds").unwrap_or(HANDLING);
+    Some(Levers { at, seconds, together: together?, title: title? })
 }
 
 pub(crate) fn traps(definitions: &mut Definitions) -> BTreeMap<Name, Trap> {

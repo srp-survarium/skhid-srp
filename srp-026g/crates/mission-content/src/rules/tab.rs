@@ -130,7 +130,7 @@ pub(super) fn faults(sources: &Sources, game: &dyn GameData, tongue: &Tongue) ->
 }
 
 /// The things of this kind in the mission.
-fn things(sources: &Sources, kind: ThingKind) -> Vec<(&File, Given<'_>)> {
+pub(super) fn things(sources: &Sources, kind: ThingKind) -> Vec<(&File, Given<'_>)> {
     let things = sources.things();
     let own = things.filter(|(_, thing)| thing.one::<ThingKind>("kind") == kind);
     own.collect()

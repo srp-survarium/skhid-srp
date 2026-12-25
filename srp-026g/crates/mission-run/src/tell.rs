@@ -439,6 +439,7 @@ fn prompt_line(to: usize, language: Option<Language>, moment: Moment) -> String 
             ComesOfAUse::Mends(_) => Prompt::Repair,
             ComesOfAUse::TakesUp(_) => Prompt::Take,
             ComesOfAUse::PutsDown(_) => Prompt::PutDown,
+            ComesOfAUse::Pulls(levers) => Prompt::Own(filled_in(&moment.run.mission().levers[levers].title, language, moment)),
             ComesOfAUse::Fires(Some(text)) => Prompt::Own(filled_in(text, language, moment)),
             ComesOfAUse::Fires(None) => match offered.spot {
                 Spot::Character(_) => Prompt::Talk,

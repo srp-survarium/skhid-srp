@@ -171,3 +171,11 @@ project \"valley/day\"
         assert_eq!(told(value), slip(key), "{key}");
     }
 }
+
+#[test]
+fn a_rule_cannot_ask_for_the_use_key_at_a_lever() {
+    let slip = "first/stages/crossing.kdl:3: use=bridge: a lever stands there, and the use key takes hold of it; a rule waits for the levers with on thrown=";
+    let levers = "thing power levers at=\"bridge tree_1\" together=6 title=\"Switch\"";
+    assert_eq!(told("use=bridge prompt=\"Ring the bell\"", levers), [slip]);
+    assert_eq!(told("thrown=power", levers), [""; 0]);
+}

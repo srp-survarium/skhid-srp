@@ -43,6 +43,8 @@ pub(super) struct Going {
     talked: BTreeSet<Name>,
     /// The stashes that the squad has found.
     stashes: BTreeSet<Name>,
+    /// The levers that are thrown.
+    thrown: BTreeSet<Name>,
     /// The talk that is open, and the stage it was opened in.
     open: Option<(Name, Name)>,
     dead: BTreeSet<Name>,
@@ -163,6 +165,12 @@ impl Search {
         moves.extend(unfound.map(|(name, stash)| {
             Move::Comes(Happening::Use { spot: Spot::Thing(name.clone()), hold: Some(stash.seconds) })
         }));
+        let unthrown = self.mission.levers.iter().filter(|(name, _)| !going.thrown.contains(*name));
+        // One player who stands alone throws any of them, so every number of players can.
+        moves.extend(unthrown.map(|(name, levers)| {
+            let at = levers.at[0].clone();
+            Move::Comes(Happening::Pulled { levers: name.clone(), at, by: 0, standing: 1 })
+        }));
         for live in live::rules(&self.mission, &going.stage, &going.tracks) {
             let rule = live.rule;
             if going.fired.contains(&live.at) {
@@ -175,6 +183,8 @@ impl Search {
                 Event::Happening(Happening::Damaged(_) | Happening::Mended(_) | Happening::Destroyed(_)) => continue,
                 // A stash is found by searching it, above.
                 Event::Happening(Happening::Found(_)) => continue,
+                // Levers are thrown by pulling them, above.
+                Event::Happening(Happening::Thrown(_)) => continue,
                 // A character's death is told as he dies.
                 Event::Happening(Happening::Killed(Who::Character(_))) => continue,
                 // A man who is not there is not used and comes nowhere.
@@ -225,6 +235,8 @@ fn restored(going: &Going, one: &Move) -> (State, Duration) {
         why_failed: BTreeMap::new(),
         lives: going.lives.clone(),
         found: going.stashes.clone(),
+        thrown: going.thrown.clone(),
+        pulled: BTreeMap::new(),
         end: None,
         cut_radios: BTreeSet::new(),
         // Who fights by which plan, and what was called for, are the match's to see: no rule asks.
@@ -431,6 +443,7 @@ impl<'a> Playing<'a> {
             tasks: state.tasks.clone(),
             lives: state.lives.clone(),
             stashes: state.found.clone(),
+            thrown: state.thrown.clone(),
             clocks: state.clocks.iter().map(|(name, clock)| (name.clone(), clock.of)).collect(),
             fired,
             asked: state.asked.keys().cloned().collect(),

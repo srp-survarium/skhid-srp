@@ -156,7 +156,8 @@ impl Event {
                 | Happening::Killed(_)
                 | Happening::Taken { .. }
                 | Happening::Delivered { .. }
-                | Happening::Found(_),
+                | Happening::Found(_)
+                | Happening::Thrown(_),
             ) => true,
             Event::Entered
             | Event::Timer(_)
@@ -171,7 +172,8 @@ impl Event {
                 | Happening::Damaged(_)
                 | Happening::Mended(_)
                 | Happening::Tripped(_)
-                | Happening::Dropped(_),
+                | Happening::Dropped(_)
+                | Happening::Pulled { .. },
             ) => false,
         }
     }
@@ -215,6 +217,10 @@ pub enum Happening {
     Delivered { thing: Name, by: Option<Who> },
     /// A player has found this stash. The story makes it of the use that searches it; the match never says it.
     Found(Name),
+    /// The levers of this name are thrown. The story makes it of the pulls; the match never says it.
+    Thrown(Name),
+    /// The player at this place has taken hold of the lever at this point, and so many players stand.
+    Pulled { levers: Name, at: Name, by: usize, standing: usize },
 }
 
 /// Everything but a [`Deed`] is done by the story itself.
@@ -477,7 +483,11 @@ impl Asks for Happening {
                 each(NameKind::Thing, thing);
                 by.asks(each);
             }
-            Happening::Found(thing) => each(NameKind::Thing, thing),
+            Happening::Found(thing) | Happening::Thrown(thing) => each(NameKind::Thing, thing),
+            Happening::Pulled { levers, at, by: _, standing: _ } => {
+                each(NameKind::Thing, levers);
+                each(NameKind::Point, at);
+            }
         }
     }
 }

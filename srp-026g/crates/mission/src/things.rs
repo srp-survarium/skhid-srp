@@ -109,6 +109,35 @@ impl Mission {
     }
 }
 
+/// Two or three levers, each at a place of its own, that players have to hold at once. A player takes hold of one with the use
+/// key and holds it for a while; one player holds one. Once enough are held they are thrown, for good.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Levers {
+    /// A point for each lever.
+    pub at: Vec<Name>,
+    /// So long the use key is held to take hold of one.
+    pub seconds: Seconds,
+    /// So long it stays held from then on.
+    pub together: Seconds,
+    /// What players read at each.
+    pub title: Text,
+}
+
+impl Levers {
+    /// How many have to be held at once: as many as there are, but never more than the players who stand.
+    pub fn needed(&self, standing: usize) -> usize {
+        self.at.len().min(standing).max(1)
+    }
+}
+
+impl Asks for Levers {
+    fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
+        let Levers { at, seconds: _, together: _, title } = self;
+        all(NameKind::Point, at, each);
+        title.asks(each);
+    }
+}
+
 /// A thing that is carried in both hands, with the gun put away. It lies where its carrier falls, and anybody who may carry it
 /// can take it up there.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

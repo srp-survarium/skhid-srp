@@ -15,7 +15,7 @@ mod tests;
 
 /// The match around the story, as it is at this moment.
 pub trait World {
-    /// What the reading says, but for [`Reading::Radio`], [`Reading::Found`] and [`Reading::Stashes`], which the story knows.
+    /// What the reading says, but for [`Reading::Radio`], [`Reading::Found`], [`Reading::Stashes`] and [`Reading::Thrown`], which the story knows.
     /// Where it asks whether something is so: 1 or 0.
     fn number(&self, reading: &Reading) -> f64;
 
@@ -108,6 +108,7 @@ impl Asked<'_> {
             }
             Quantity::Reading(Reading::Found(thing)) => f64::from(u8::from(self.state.found.contains(thing))),
             Quantity::Reading(Reading::Stashes) => self.state.found.len() as f64,
+            Quantity::Reading(Reading::Thrown(thing)) => f64::from(u8::from(self.state.thrown.contains(thing))),
             Quantity::Reading(reading) => self.world.number(reading),
         }
     }
