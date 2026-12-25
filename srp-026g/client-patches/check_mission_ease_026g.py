@@ -25,6 +25,8 @@ EASE, SPAWN_CODE = 0x2D, 0x08
 EASE_MS, STEP_M, TURN_STEP = 250, 0.002, math.tau / 512
 HEAD = 0x2DA4B0
 CORE_TICK_MS = 0x18FBC                 # the match's tick length, in its core
+# A lane's value is taken at the tick of its 50 ms wire tick. Values this far apart end on a tick of each length.
+VALUE_MS = 100
 # The player's transform, feet, pitch, yaw and controller; the controller's capsule and position.
 FEET, PITCH, YAW, CONTROLLER_HOLDER = 0x43C, 0x48C, 0x490, 0x494
 CAPSULE, KIND, POSITION = 0x1D0, 0x1F0, 0xB0
@@ -57,19 +59,26 @@ def stand(game, player, feet, yaw):
     game.emu.mem_write(player + PITCH, struct.pack("<2f", PITCHED, yaw))
 
 
+def sends(game, step, time, code, bits, count):
+    """A command to PLACE from `time` on, the match ticking meanwhile. Gives the time of its last value, whose tick has
+    not been run."""
+    values = rule.command(code, bits, count)
+    times = [time + VALUE_MS * at for at in range(len(values))]
+    game.lanes({PLACE: list(zip(times, values))})
+    for now in range(time, times[-1], step):
+        tick(game, step, now)
+    return times[-1]
+
+
 def standing_body(exe, step):
-    """A game in which the body at PLACE lives, with a controller, and the time of its next tick."""
+    """A game in which the body at PLACE lives, with a controller, and a time from which it can be sent a command."""
     game = rule.Game(exe, *rule.mission(3, 3))
     game.emu.mem_write(HEAD, b"\xC3")
     game.word(rule.respawn.CORE + CORE_TICK_MS, step)
-    spawn = rule.command(SPAWN_CODE, PLACE | 1 << 5, 3)
-    game.lanes({PLACE: [(step * (at + 1), value) for at, value in enumerate(spawn)]})
-    time = step
-    while time <= step * len(spawn):
-        tick(game, step, time)
-        time += step
-    game.enters(PLACE, time)
-    tick(game, step, time)
+    last = sends(game, step, VALUE_MS, SPAWN_CODE, PLACE | 1 << 5, 3)
+    tick(game, step, last)
+    game.enters(PLACE, last + step)
+    tick(game, step, last + step)
     begun = [begins for begins in game.lives if begins[1] == PLACE]
     assert len(begun) == 1, game.lives
     player = game.player(PLACE, begun[0][2])
@@ -79,16 +88,16 @@ def standing_body(exe, step):
     game.word(wrapper, controller)
     game.emu.mem_write(controller + CAPSULE, struct.pack("<3f", RADIUS, HALF, ABOVE_FEET))
     game.word(controller + KIND, 0)
-    return game, player, controller, time + step
+    # The ticks up to the next whole time, so that none is left out before the next command.
+    after = last + VALUE_MS
+    for now in range(last + 2 * step, after, step):
+        tick(game, step, now)
+    return game, player, controller, after
 
 
 def eases(game, step, time, spot):
     """Sends the command from `time` on. Gives the tick of its last value, at which the way begins."""
-    values = rule.command(EASE, PLACE | spot << 5, 5)
-    game.lanes({PLACE: [(time + step * at, value) for at, value in enumerate(values)]})
-    for at in range(len(values) - 1):
-        tick(game, step, time + step * at)
-    return time + step * (len(values) - 1)
+    return sends(game, step, time, EASE, PLACE | spot << 5, 5)
 
 
 def a_man_walks_evenly_onto_his_spot(exe, step):
