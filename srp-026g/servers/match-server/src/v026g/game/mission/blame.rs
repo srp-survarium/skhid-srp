@@ -5,8 +5,8 @@ use std::time::Instant;
 
 use ::mission::map::Position;
 use ::mission::words::Relation;
-use mission_rule::{FRIENDLY_PLAYERS, Friendly};
-use mission_run::blame::{ENEMY_NEAR_M, Fire, NeededFriend, Stands};
+use mission_rule::{Friendly, RANKED_PLAYERS};
+use mission_run::blame::{ENEMY_NEAR_M, Fire, NeededFriend, SquadThing, Stands};
 use survarium::v026g::match_msgs::snapshot::Rules;
 
 use super::{Game, People};
@@ -17,35 +17,54 @@ use crate::v026g::shown::Shown;
 /// What one world shows of it.
 pub(in crate::v026g::game) struct OwnFire {
     sums: Friendly,
-    players: [Option<usize>; FRIENDLY_PLAYERS],
+    players: [Option<usize>; RANKED_PLAYERS],
     friends: Vec<NeededFriend>,
+    things: Vec<SquadThing>,
+    restarts: u8,
 }
 
 impl People {
     /// What this world, which is not yet the newest, shows. None: its mission rule did not read.
     pub(in crate::v026g::game) fn own_fire(&self, shown: &[Shown], rules: &Rules) -> Option<OwnFire> {
         let rule = rules.own.mission()?;
-        let mut players = [None; FRIENDLY_PLAYERS];
+        let mut players = [None; RANKED_PLAYERS];
         for (rank, place) in players.iter_mut().zip(self.men.players()) {
             *rank = Some(place);
         }
-        Some(OwnFire { sums: *rule.friendly(), players, friends: self.needed_friends(shown) })
+        let enemies = self.enemies(shown);
+        Some(OwnFire {
+            sums: *rule.friendly(),
+            players,
+            friends: self.needed_friends(shown, &enemies),
+            things: self.squad_things(&rule, &enemies),
+            restarts: rule.restarts(),
+        })
+    }
+
+    /// Where the living enemies stand.
+    fn enemies(&self, shown: &[Shown]) -> Vec<Position> {
+        let cast = &self.mission.cast;
+        (cast.men().into_iter().enumerate())
+            .filter(|(_, man)| cast.relation(&cast.players, &cast.groups[man.group].side) == Relation::Hostile)
+            .filter_map(|(man, _)| feet_in(shown, self.men.place_of(man)?))
+            .collect()
+    }
+
+    fn squad_things(&self, rule: &State, enemies: &[Position]) -> Vec<SquadThing> {
+        let things = self.shown.squad_things(rule);
+        things
+            .map(|thing| SquadThing {
+                name: thing.name.clone(),
+                points: thing.points,
+                life: thing.life,
+                enemy_near: is_near(thing.at, enemies),
+            })
+            .collect()
     }
 
     /// Those whom the story needs and who have a body.
-    fn needed_friends(&self, shown: &[Shown]) -> Vec<NeededFriend> {
+    fn needed_friends(&self, shown: &[Shown], enemies: &[Position]) -> Vec<NeededFriend> {
         let cast = &self.mission.cast;
-        let feet_in = |shown: &[Shown], place: usize| match shown.get(place) {
-            Some(Shown::Alive(body)) => {
-                let [x, y, z] = body.feet;
-                Some(position(mapdata::Vec3::new(x, y, z)))
-            }
-            Some(Shown::Dead | Shown::Unseen) | None => None,
-        };
-        let enemies: Vec<Position> = (cast.men().into_iter().enumerate())
-            .filter(|(_, man)| cast.relation(&cast.players, &cast.groups[man.group].side) == Relation::Hostile)
-            .filter_map(|(man, _)| feet_in(shown, self.men.place_of(man)?))
-            .collect();
         let needed = cast.men().into_iter().enumerate();
         let needed = needed.filter_map(|(man, own)| Some((man, own.character.filter(|own| own.needed.is_some())?)));
         needed
@@ -59,16 +78,36 @@ impl People {
                 // Where a dead man fell stands in the world before.
                 let before = self.news.as_ref().and_then(|news| feet_in(&news.shown, place));
                 let at = feet_in(shown, place).or(before);
-                let enemy_near = at.is_some_and(|at| enemies.iter().any(|enemy| enemy.distance(at) <= ENEMY_NEAR_M));
+                let enemy_near = at.is_some_and(|at| is_near(at, enemies));
                 Some(NeededFriend { name: character.name.clone(), place, stands, enemy_near })
             })
             .collect()
     }
 }
 
+fn feet_in(shown: &[Shown], place: usize) -> Option<Position> {
+    match shown.get(place) {
+        Some(Shown::Alive(body)) => {
+            let [x, y, z] = body.feet;
+            Some(position(mapdata::Vec3::new(x, y, z)))
+        }
+        Some(Shown::Dead | Shown::Unseen) | None => None,
+    }
+}
+
+fn is_near(at: Position, enemies: &[Position]) -> bool {
+    enemies.iter().any(|enemy| enemy.distance(at) <= ENEMY_NEAR_M)
+}
+
 impl Game {
     pub(in crate::v026g::game) fn hear_own_fire(&mut self, own: &OwnFire) {
-        let fire = Fire { sums: &own.sums, players: own.players, friends: &own.friends };
+        let fire = Fire {
+            sums: &own.sums,
+            players: own.players,
+            friends: &own.friends,
+            things: &own.things,
+            restarts: own.restarts,
+        };
         self.with_story(|game, story| {
             story.hears_fire(&fire, |place| game.formed.places.get(place).map(|place| place.name.clone()).unwrap_or_default());
         });

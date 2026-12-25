@@ -15,7 +15,7 @@ use mission::story::{Deed, Happening};
 use mission::things::Find;
 use mission::{Drawn, Name, Played, Speaker};
 
-use super::blame::{Blame, Fire, Strike};
+use super::blame::{Blame, Fire, Strike, Victim};
 use super::run::{End, Happened, Loss, Mark, NoStage, Note, Noted, Plan, Round, Run, State, World};
 use super::scenes::{Pick, Scenes};
 use survarium::v026g::lobby::MissionFacts;
@@ -73,8 +73,10 @@ pub struct InPlay {
     /// The plans as the match was last told of them.
     plans: Vec<Plan>,
     blame: Blame,
-    /// The strikes since the last round, each with the name of its player.
-    strikes: Vec<(Strike, String)>,
+    /// The strikes since the last round.
+    strikes: Vec<Strike>,
+    /// The players' names by their places, as last heard with their fire.
+    names: BTreeMap<usize, String>,
 }
 
 /// All that a mission remembers, as of one moment. Not what was just being said or shown, and no key that was held: whoever goes on from
@@ -99,6 +101,7 @@ impl InPlay {
             plans: Vec::new(),
             blame: Blame::default(),
             strikes: Vec::new(),
+            names: BTreeMap::new(),
         };
         let mut due = play.due(round, scene);
         play.tell_plans(scene, &mut due);
@@ -111,13 +114,14 @@ impl InPlay {
         if self.run.state().end.is_some() {
             return;
         }
-        for strike in self.blame.hear(fire) {
-            if strike.is_out {
-                self.run.pardon(strike.victim.clone());
+        self.names.extend(fire.players.iter().flatten().map(|&place| (place, name_of(place))));
+        let strikes = self.blame.hear(fire);
+        for strike in &strikes {
+            if let (true, Victim::Friend(friend)) = (strike.is_out, &strike.victim) {
+                self.run.pardon(friend.clone());
             }
-            let name = name_of(strike.by);
-            self.strikes.push((strike, name));
         }
+        self.strikes.extend(strikes);
     }
 
     /// Takes the mission on to the moment of this scene. After its end nothing comes of it.
@@ -214,6 +218,7 @@ impl InPlay {
             // A strike is its player's for the whole match: no checkpoint takes it back.
             blame: _,
             strikes: _,
+            names: _,
         } = self;
         Kept {
             story,
@@ -331,7 +336,17 @@ impl InPlay {
             told.extend(self.teller.finds(thing, moment));
         }
         told.extend(self.teller.round(&round.deeds, moment));
-        let strikes = std::mem::take(&mut self.strikes);
+        let mut strikes = std::mem::take(&mut self.strikes);
+        if self.run.state().end.is_none() {
+            strikes.extend(self.blame.judge_things(|thing| self.run.state().lives.get(thing) == Some(&0)));
+        }
+        let strikes: Vec<(Strike, String)> = strikes
+            .into_iter()
+            .map(|strike| {
+                let name = self.names.get(&strike.by).cloned().unwrap_or_default();
+                (strike, name)
+            })
+            .collect();
         told.extend(self.teller.strikes(&strikes, moment));
         let put_out = strikes.iter().filter(|(strike, _)| strike.is_out).map(|(strike, _)| strike.by).collect();
         let checkpoint = round.checkpoint.map(|mark| mark.map(|story| self.kept_with(story)));

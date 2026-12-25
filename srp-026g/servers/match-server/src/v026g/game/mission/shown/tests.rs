@@ -11,8 +11,12 @@ fn name(word: &str) -> Name {
     Name::new(word).expect("a name")
 }
 
-/// The kept mission with a set that fire hurts, shown with a model.
+/// The kept mission with a set that fire hurts, shown with a model; the set is nobody's.
 fn mission() -> Drawn {
+    with_a_set(false)
+}
+
+fn with_a_set(is_the_squads: bool) -> Drawn {
     let mut mission: Mission = mission::kept_mission();
     mission.shared.props.insert(name("set"), Prop { kind: PropKind::Target, model: "radio".to_owned(), lies: None });
     let at = mission.map.points.keys().next().expect("a point").clone();
@@ -25,7 +29,7 @@ fn mission() -> Drawn {
         model: Some(name("set")),
         mend: None,
         work: None,
-        of: None,
+        of: is_the_squads.then(|| mission.cast.players.clone()),
         task: None,
     };
     mission.targets = [(name("radio"), target)].into_iter().collect();
@@ -64,6 +68,18 @@ fn what_a_thing_has_taken_is_heard_once_and_an_older_runs_world_tells_nothing() 
     shown.seen(&anew);
     shown.seen(&rule);
     assert_eq!(shown.take(), [(name("radio"), 5)]);
+}
+
+#[test]
+fn only_the_squads_own_things_are_shown_as_theirs() {
+    let tables = tables_of(&mission()).expect("tables");
+    let mut rule = State::EMPTY;
+    rule.add_hit(&tables, row(), Place::new(0), 30);
+    let theirs = ShownTargets::of(&mission());
+    assert_eq!(theirs.squad_things(&rule).count(), 0, "a thing that is nobody's");
+    let shown = ShownTargets::of(&with_a_set(true));
+    let seen: Vec<_> = shown.squad_things(&rule).map(|thing| (thing.name.clone(), thing.life, thing.points)).collect();
+    assert_eq!(seen, [(name("radio"), 200, [30, 0, 0, 0])]);
 }
 
 #[test]
