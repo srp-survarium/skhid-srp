@@ -19,7 +19,7 @@ use crate::vostok::catch_battery::{self as native, CatchWorld, CtbCook, CtbRule,
 use crate::vostok::log::{self, Piece::{Dec, Text}};
 use crate::vostok::world::Player;
 use crate::vostok::{
-    Context, Flow, Lock, MissionThingOnBringToBaseExit, MissionThingOnCanUseExit, MissionThingOnItemLineExit,
+    Context, Flow, Lock, MissionThingOnCanUseExit, MissionThingOnItemLineExit,
     MissionThingOnMarkExit, MissionThingOnMaySwitchExit, MissionThingOnMayTakeExit, MissionThingOnUseInfoExit, NoExit,
     Thread, mission_thing as engine,
 };
