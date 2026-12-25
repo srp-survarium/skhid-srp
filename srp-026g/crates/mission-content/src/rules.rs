@@ -11,11 +11,13 @@ mod doors;
 mod draws;
 mod encounters;
 mod facts;
+mod lengths;
 mod limits;
 mod men;
 mod needed;
 mod props;
 mod reveals;
+mod quiet;
 mod rule;
 mod stages;
 mod tab;
@@ -39,13 +41,16 @@ pub use carries::CarrySlip;
 pub use reveals::RevealSlip;
 pub use cast::CastSlip;
 pub use ambushes::AmbushSlip;
-pub use clocks::AlwaysRuns;
+pub use clocks::ClockSlip;
 pub use doors::DoorSlip;
 pub use encounters::EncounterSlip;
 pub use facts::FactMisuse;
+pub use lengths::TooLongScene;
+pub(crate) use lengths::faults as lengths;
 pub use limits::LimitSlip;
 pub use needed::NeededSlip;
 pub use props::IdleLies;
+pub use quiet::QuietSlip;
 pub use rule::RuleSlip;
 pub use stages::StageSlip;
 pub use tab::TabSlip;
@@ -81,6 +86,7 @@ pub enum Breach {
     Ambush(AmbushSlip),
     Fact(FactMisuse),
     Prop(IdleLies),
+    Quiet(QuietSlip),
     Rule(RuleSlip),
     Stage(StageSlip),
     Task(TaskSlip),
@@ -89,11 +95,12 @@ pub enum Breach {
     Calm(CalmSlip),
     Carry(CarrySlip),
     Cast(CastSlip),
-    Clock(AlwaysRuns),
+    Clock(ClockSlip),
     Door(DoorSlip),
     Encounter(EncounterSlip),
     Answer(AnswerSlip),
     Limit(LimitSlip),
+    SceneLength(TooLongScene),
     Reveal(RevealSlip),
     Needed(NeededSlip),
     Tab(TabSlip),
@@ -123,6 +130,7 @@ pub(crate) fn warnings(sources: &Sources) -> Vec<FileFault> {
 pub(crate) fn faults(sources: &Sources, game: &dyn GameData) -> Vec<FileFault> {
     let mut faults = facts::faults(sources);
     faults.extend(props::faults(sources));
+    faults.extend(quiet::faults(sources));
     faults.extend(rule::faults(sources));
     faults.extend(stages::faults(sources));
     faults.extend(tasks::faults(sources));
@@ -215,6 +223,7 @@ impl fmt::Display for Breach {
             Breach::Settled(settled) => settled.fmt(f),
             Breach::Fact(misuse) => misuse.fmt(f),
             Breach::Prop(slip) => slip.fmt(f),
+            Breach::Quiet(slip) => slip.fmt(f),
             Breach::Rule(slip) => slip.fmt(f),
             Breach::Stage(slip) => slip.fmt(f),
             Breach::Task(slip) => slip.fmt(f),
@@ -222,6 +231,7 @@ impl fmt::Display for Breach {
             Breach::Blast(slip) => slip.fmt(f),
             Breach::Calm(slip) => slip.fmt(f),
             Breach::Carry(slip) => slip.fmt(f),
+            Breach::SceneLength(slip) => slip.fmt(f),
             Breach::Reveal(slip) => slip.fmt(f),
             Breach::Cast(slip) => slip.fmt(f),
             Breach::Clock(slip) => slip.fmt(f),

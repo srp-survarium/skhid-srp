@@ -29,6 +29,10 @@ impl Around for Nobody {
         None
     }
 
+    fn is_foe_alarmed_within(&self, _: Position, _: f64) -> bool {
+        false
+    }
+
     fn away(&self, _: usize, _: Position) -> Option<f64> {
         None
     }
@@ -50,6 +54,10 @@ impl Around for Baker {
         } else {
             self.metres * 10.0
         })
+    }
+
+    fn is_foe_alarmed_within(&self, _: Position, _: f64) -> bool {
+        false
     }
 
     fn away(&self, _: usize, _: Position) -> Option<f64> {
@@ -247,6 +255,38 @@ fn whoever_comes_into_a_place_that_was_left_says_his_language_first() {
 }
 
 /// The panel counts the clock down by itself: it hears of it as the clock starts, starts anew and is gone.
+#[test]
+fn a_goals_clock_that_cannot_run_is_told_standing_with_why() {
+    let ring = "
+    goal ring_it timer=dusk
+    on entered {
+        timer dusk 30 while=\"rung == 0\" why=\"The rope is cut\"
+    }
+    on enter=bank {
+        set rung 1
+    }
+    on enter=shed {
+        set rung 0
+    }
+    on enter=orchard {
+        win
+    }";
+    let mut show = Show::of(Play::of(&Bell {
+        head: "fact rung 0 min=0 max=1",
+        tasks: "objective ring_it order=1 {\n    goal \"Ring the bell.\"\n}",
+        stages: &[("ring", ring)],
+        ..Bell::default()
+    }));
+    show.hears(3, "L en");
+    assert!(show.lines().contains("G 0 30 -|Ring the bell.\n"));
+    show.after(|play| play.enter(6, "bank"));
+    assert_eq!(show.lines(), "  6.0 G 0 =24 -|Ring the bell.|The rope is cut\n");
+    show.wait_until(20);
+    assert_eq!(show.lines(), "");
+    show.after(|play| play.enter(21, "shed"));
+    assert_eq!(show.lines(), " 21.0 G 0 24 -|Ring the bell.\n");
+}
+
 #[test]
 fn a_goal_shows_its_clock() {
     let ring = "

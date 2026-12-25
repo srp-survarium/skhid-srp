@@ -10,7 +10,7 @@ use mission::story::{Event, Step};
 use mission::talk::{Question, Talk};
 use mission::{Mission, Name};
 
-use super::reads::{changes_the_story, quantities};
+use super::reads::{changes_the_story, quantities, reads_doors};
 
 /// A riding track.
 pub(super) struct Rider {
@@ -24,6 +24,7 @@ pub(super) struct Rider {
 struct Changes<'a> {
     tasks: BTreeSet<&'a Name>,
     radios: BTreeSet<&'a Name>,
+    reads_doors: bool,
 }
 
 /// The riding tracks of the mission.
@@ -41,7 +42,7 @@ pub(super) fn muted(story: &Mission, riders: &[Rider], kept: Option<&Name>) -> M
 }
 
 fn rider(mission: &Mission, track: &Name) -> Option<Rider> {
-    let mut changes = Changes::default();
+    let mut changes = Changes { reads_doors: reads_doors(mission), ..Changes::default() };
     let rules = &mission.tracks[track].rules;
     if !rules.iter().all(|rule| changes.are_all_its_own(&rule.steps, track)) {
         return None;
@@ -71,7 +72,7 @@ impl<'a> Changes<'a> {
             Step::If { only_if: _, then, otherwise } => {
                 self.are_all_its_own(then, track) && self.are_all_its_own(otherwise, track)
             }
-            other => !changes_the_story(std::slice::from_ref(other)),
+            other => !changes_the_story(std::slice::from_ref(other), self.reads_doors),
         })
     }
 
@@ -95,21 +96,22 @@ fn ticks_any(steps: &[Step], tasks: &BTreeSet<&Name>) -> bool {
 /// The conditions outside this track by which the story goes one way or another: not those that only decide what others are
 /// told to do.
 fn gone_by<'a>(mission: &'a Mission, track: &Name) -> Vec<&'a Condition> {
+    let reads_doors = reads_doors(mission);
     let mut conditions = Vec::new();
     let of_others = mission.every_rule().filter(|(within, _)| *within != track);
     for (_, rule) in of_others {
-        if changes_the_story(&rule.steps) {
+        if changes_the_story(&rule.steps, reads_doors) {
             if let Event::When(condition) = &rule.on {
                 conditions.push(condition);
             }
             conditions.extend(&rule.only_if);
         }
-        turning(&rule.steps, &mut conditions);
+        turning(&rule.steps, reads_doors, &mut conditions);
     }
     for talk in mission.talks.values() {
         let Talk { with: _, greet, questions, leave, on_fight: _, on_away: _, on_dead: _, cleanup } = talk;
         for steps in [greet, &leave.steps, cleanup] {
-            turning(steps, &mut conditions);
+            turning(steps, reads_doors, &mut conditions);
         }
         for question in questions {
             conditions.extend(question.only_if());
@@ -117,17 +119,17 @@ fn gone_by<'a>(mission: &'a Mission, track: &Name) -> Vec<&'a Condition> {
                 Question::Topic(topic) => &topic.ask,
                 Question::Job(job) => &job.start,
             };
-            turning(&answer.steps, &mut conditions);
+            turning(&answer.steps, reads_doors, &mut conditions);
         }
     }
     conditions
 }
 
 /// The conditions of these steps whose branches change the story.
-fn turning<'a>(steps: &'a [Step], conditions: &mut Vec<&'a Condition>) {
+fn turning<'a>(steps: &'a [Step], reads_doors: bool, conditions: &mut Vec<&'a Condition>) {
     Step::walk(steps, &mut |step| {
         if let Step::If { only_if, then, otherwise } = step
-            && (changes_the_story(then) || changes_the_story(otherwise))
+            && (changes_the_story(then, reads_doors) || changes_the_story(otherwise, reads_doors))
         {
             conditions.push(only_if);
         }

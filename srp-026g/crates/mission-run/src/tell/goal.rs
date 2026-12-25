@@ -4,13 +4,14 @@ use std::time::Duration;
 
 use mission::{Language, Name, Spot, Whereabouts};
 
-use super::line::{Line, Pin, Search};
+use super::super::run::ClockTime;
+use super::line::{Clock, Line, Pin, Search};
 use super::thing::alarmed;
 use super::{Moment, filled_in, things, whole_seconds};
 use crate::run::Sight;
 
-/// The goal as a panel shows it. The panel counts its clock down by itself, so what is kept is when the clock runs out,
-/// and the panel is told anew only when that moment changes.
+/// The goal as a panel shows it. The panel counts its clock down by itself, so what is kept of a clock that runs is when
+/// it runs out, and the panel is told anew only when that moment changes.
 #[derive(Clone, PartialEq)]
 pub(super) struct ShownGoal {
     /// The task's number in the mission.
@@ -18,7 +19,14 @@ pub(super) struct ShownGoal {
     pin: Pin,
     search: Option<Search>,
     text: String,
-    clock_ends: Option<Duration>,
+    clock: Option<ShownClock>,
+}
+
+#[derive(Clone, PartialEq)]
+struct ShownClock {
+    time: ClockTime,
+    /// What is read under it while it stands; nothing where the mission says nothing.
+    why: String,
 }
 
 impl ShownGoal {
@@ -36,7 +44,7 @@ impl ShownGoal {
             pin,
             search,
             text: filled_in(&mission.objectives[objective].goal, language, moment),
-            clock_ends: clock.and_then(|clock| state.clock_ends(clock)),
+            clock: clock.and_then(|clock| shown_clock(clock, language, moment)),
         })
     }
 }
@@ -59,11 +67,22 @@ fn search(objective: &Name, marker: Option<&Whereabouts>, moment: Moment) -> Opt
     ways.min_by_key(|&way| way != Search::Circle)
 }
 
+fn shown_clock(clock: &Name, language: Option<Language>, moment: Moment) -> Option<ShownClock> {
+    let (mission, state) = (moment.run.mission(), moment.run.state());
+    let time = state.clock(clock)?;
+    let why = mission.clocks.get(clock).and_then(|runs| runs.why.as_ref());
+    let why = why.map(|why| filled_in(why, language, moment)).unwrap_or_default();
+    Some(ShownClock { time, why })
+}
+
 /// The line that shows this goal at `now`, or that there is none.
 pub(super) fn goal_line(goal: Option<&ShownGoal>, now: Duration) -> String {
     let line = goal.map_or(Line::NoGoal, |goal| Line::Goal {
         task: goal.task,
-        left: goal.clock_ends.map(|ends| whole_seconds(ends.saturating_sub(now))),
+        clock: goal.clock.as_ref().map(|clock| match clock.time {
+            ClockTime::Runs(ends) => Clock::Runs(whole_seconds(ends.saturating_sub(now))),
+            ClockTime::Stands(left) => Clock::Stands { left: whole_seconds(left), why: clock.why.clone() },
+        }),
         pin: goal.pin,
         search: goal.search,
         text: goal.text.clone(),
@@ -103,5 +122,6 @@ pub(super) fn pin_at(spot: &Spot, moment: Moment) -> Pin {
             place.map_or(Pin::Nowhere, Pin::On)
         }
         Spot::Thing(name) => thing_pin(name, moment),
+        Spot::Door(name) => point(&moment.run.mission().doors[name].at),
     }
 }

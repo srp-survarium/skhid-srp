@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Run patch 622 (a mission's doors, mission_doors.rs over vostok/map_parts.rs) in the default build: the respawn
 rule's tick over a made-up core (check_mission_rule_026g.py's harness) whose physics world holds the bodies of a
-door's two leaves, its frame and a battery, and whose players have controllers with kept sweeps.
+door's leaf in its five poses, its frame and a battery, and whose players have controllers with kept sweeps.
 
     python check_mission_doors_026g.py <original survarium.exe>
 
@@ -9,6 +9,7 @@ Requires Python `unicorn`. What each case checks is printed. That switching a bo
 game's walkers and bullets alike is the door trial's to show (docs/notes/door_body.md); this one shows that the patch
 does the three parts, to these bodies, when it should.
 """
+import math
 import os
 import struct
 import sys
@@ -46,24 +47,39 @@ def steps(x, y, z):
 
 # One door, shut at the start: its hinge at the map's middle, 1.12 m wide and 2.3 m high, shut along x, open along z.
 DOOR = steps(0, 0, 0) + steps(0.56, 0, 0) + steps(0, 0, 0.56) + bytes((115, 0))
+POSES, STEP_MS = 5, 250              # mission_rule's Door::POSES and Door::STEP_MS
+SHUT, OPEN = 0, POSES - 1
 
 
 def box(middle, size):
     return middle, tuple(size_ + 0.04 for size_ in size)      # as the broadphase holds it, a little larger
 
 
-SHUT_LEAF = box((0.56, 1.15, 0.0), (1.12, 2.3, 0.07))
-OPEN_LEAF = box((0.0, 1.15, 0.56), (0.07, 2.3, 1.12))
+def leaf(pose):
+    """The box round the leaf in a pose: a quarter turn from along x to along z, in even parts."""
+    angle = math.pi / 2 * pose / (POSES - 1)
+    along_x, along_z = math.cos(angle), math.sin(angle)
+    size = (1.12 * along_x + 0.07 * along_z, 2.3, 1.12 * along_z + 0.07 * along_x)
+    return box((0.56 * along_x, 1.15, 0.56 * along_z), size)
+
+
+def man(degrees):
+    """The feet of a man a metre from the hinge, so far round from the shut leaf."""
+    return math.cos(math.radians(degrees)), 0.0, math.sin(math.radians(degrees))
+
+
 FRAME = box((0.56, 1.22, 0.0), (1.36, 2.44, 0.2))
 # name: its box, its groups and mask as the map puts it in, whether it is static
-BODIES = {
-    "shut walker": (SHUT_LEAF, WALKERS, True), "shut bullet": (SHUT_LEAF, BULLETS, True),
-    "open walker": (OPEN_LEAF, WALKERS, True), "open bullet": (OPEN_LEAF, BULLETS, True),
-    "frame": (FRAME, BULLETS, True), "battery": (SHUT_LEAF, BATTERY, False),
-}
+LEAVES = {f"{kind} {pose}": (leaf(pose), groups, True)
+          for pose in range(POSES) for kind, groups in (("walker", WALKERS), ("bullet", BULLETS))}
+BODIES = {**LEAVES, "frame": (FRAME, BULLETS, True), "battery": (leaf(SHUT), BATTERY, False)}
 AS_PUT = {name: groups for name, (_, groups, _) in BODIES.items()}
-SHUT = {**AS_PUT, "open walker": (0, 0), "open bullet": (0, 0)}
-OPEN = {**AS_PUT, "shut walker": (0, 0), "shut bullet": (0, 0)}
+
+
+def standing(pose):
+    """What the bodies answer while the leaf stands in `pose`: its own, and of the other poses none."""
+    return {name: groups if name not in LEAVES or name.endswith(f" {pose}") else (0, 0)
+            for name, groups in AS_PUT.items()}
 
 
 def tables(doors):
@@ -146,6 +162,28 @@ class Game(mission.Game):
         self.emu.mem_write(player + 0x33C, bytes([alive]))
         self.emu.mem_write(player + 0x33F, b"\x01")
 
+    def turns(self, said=None, ticks=80):
+        """The poses that the leaf takes in these ticks, each with its time: every tick one pose answers, and a new one
+        with the three parts of a switch."""
+        taken, stood = [], self.pose()
+        for _ in range(ticks):
+            self.step(said)
+            said = None
+            now = self.pose()
+            if now == stood:
+                self.left_alone(standing(now))
+            else:
+                self.switched(standing(now))
+                taken.append((now, self.time))
+                stood = now
+        return taken
+
+    def pose(self):
+        """The one pose whose bodies answer."""
+        live = {int(name.split()[1]) for name, groups in self.groups().items() if name in LEAVES and groups != (0, 0)}
+        assert len(live) == 1, self.groups()
+        return live.pop()
+
     def step(self, said=None):
         """One tick, in which the server's command about the door may end; then what the patch did."""
         if said is not None:
@@ -178,38 +216,41 @@ class Game(mission.Game):
 def main(exe):
     game = Game(exe)
     game.step()
-    game.switched(SHUT)
+    game.switched(standing(SHUT))
     assert not game.said, game.said
     game.step()
-    game.left_alone(SHUT)
-    print("ok: at the first tick the open pose of a shut door stops answering, its frame and the battery as before; "
-          "nothing is touched again while the door stands")
+    game.left_alone(standing(SHUT))
+    print("ok: at the first tick a shut door's other poses stop answering, its frame and the battery as before; "
+          "nothing is touched again while the leaf stands")
 
-    game.step(DOOR_OPEN)
-    game.switched(OPEN)
-    print("ok: told to open, the open pose answers and the shut one not; every kit's nine caches are emptied and the "
-          "moving body's pairs made anew")
+    opening = game.turns(DOOR_OPEN)
+    assert [pose for pose, _ in opening] == [1, 2, 3, 4], opening
+    gaps = [later - earlier for (_, earlier), (_, later) in zip(opening, opening[1:])]
+    assert all(STEP_MS <= gap < STEP_MS + mission.TICK_MS for gap in gaps), gaps
+    print(f"ok: told to open, the leaf takes a pose every {STEP_MS} ms with the three parts of a switch, one pose "
+          "answering at every tick")
 
-    game.stands(1, (0.5, 0.0, 0.3))
-    game.step(DOOR_SHUT)
-    game.left_alone(OPEN)
+    game.stands(1, man(30))
+    assert [pose for pose, _ in game.turns(DOOR_SHUT)] == [3]
     world = game.serialize()                              # the shutting waits in it
-    game.step()
-    game.left_alone(OPEN)
-    game.stands(1, (0.5, 0.0, 0.3), alive=False)
-    game.step()
-    game.switched(SHUT)
-    print("ok: told to shut, it stays open while a living man stands in the doorway, and shuts when he has fallen")
+    game.stands(1, man(30), alive=False)
+    assert [pose for pose, _ in game.turns()] == [2, 1, 0]
+    print("ok: a living man in a middle slice holds a shutting leaf at the pose before it, and it shuts when he has "
+          "fallen")
 
     game.load(world)
-    game.stands(1, (0.5, 0.0, 0.3), alive=True)
+    game.stands(1, man(30), alive=True)
     game.step()
-    game.switched(OPEN)
+    game.switched(standing(3))
     game.stands(1, (3.0, 0.0, 3.0))
-    game.step()
-    game.switched(SHUT)
-    print("ok: a world of before the door shut, loaded, has it open again, with the three parts; then it shuts as "
-          "it had")
+    assert [pose for pose, _ in game.turns()] == [2, 1, 0]
+    print("ok: a world of before the leaf shut, loaded, has it where it was, with the three parts; then it goes on")
+
+    game.stands(1, man(55))
+    assert [pose for pose, _ in game.turns(DOOR_OPEN)] == [1]
+    game.stands(1, (3.0, 0.0, 3.0))
+    assert [pose for pose, _ in game.turns()] == [2, 3, 4]
+    print("ok: a man in a middle slice holds an opening leaf at the pose before it, and it goes on when he has left")
 
     plain = Game(exe, doors=False)
     plain.step()

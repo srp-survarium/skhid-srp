@@ -267,6 +267,8 @@ package survarium.mission
       // player should see. A talk from before (the game has come back) is over until it is told anew.
       public function begin() : void
       {
+         // The server tells every row anew, and after a restart some are of a run that has ended.
+         _tab.clear();
          endTalk();
          notAwaited();
          _scene.notSkippable();
@@ -728,12 +730,22 @@ package survarium.mission
       public function runClock(seconds:int) : void
       {
          _clock.run(seconds * 1000,getTimer());
+         _goal.clockStands(false,"");
+         follow();
+      }
+
+      // The goal's clock stands with `seconds` left, and `why` is read under it ("": nothing is).
+      public function holdClock(seconds:int, why:String) : void
+      {
+         _clock.hold(seconds * 1000);
+         _goal.clockStands(true,why);
          follow();
       }
 
       public function stopClock() : void
       {
          _clock.stop();
+         _goal.clockStands(false,"");
       }
 
       public function tellTime(seconds:int, runs:Boolean) : void

@@ -411,10 +411,12 @@ package
             case "goal": return words("MissionGoal",0);
             case "hint": return words("MissionGoal",1);
             case "hint-colour": return words("MissionGoal",1) == "" ? "" : field("MissionGoal",1).textColor.toString(16);
+            case "why": return words("MissionGoal",2);
             case "goal-ground": return part("MissionGoal").visible ? "there" : "gone";
             case "speaker": return speaker();
             case "words": return words("MissionCaption",0);
             case "clock": return words("MissionClock",0);
+            case "clock-ink": return field("MissionClock",0).textColor.toString(16).toUpperCase();
             case "talk": return sheet();
             case "talk-ground": return talkGround();
             case "chat-place": return place(_hud.chat);

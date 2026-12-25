@@ -1,5 +1,6 @@
 //! The free world: it answers whatever a condition asks in every way that can make a difference, one way a playing.
 
+use crate::doors::DoorNow;
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -280,6 +281,10 @@ impl World for Free<'_> {
         values[self.one_of(Asked::Number(reading.clone()), values.len())]
     }
 
+    fn door(&self, _: &Name) -> DoorNow {
+        DoorNow::default()
+    }
+
     fn alert(&self, group: &Name) -> Alert {
         let levels = self.values.of_alert(group);
         levels[self.one_of(Asked::Alert(group.clone()), levels.len())]
@@ -293,6 +298,11 @@ impl World for Free<'_> {
     // No step that a compiled mission holds changes how two sides stand.
     fn relation(&self, _: &[Name; 2]) -> Relation {
         Relation::Neutral
+    }
+
+    /// Every post that a part asks for is held: what a skipped scene leaves out, a played one has.
+    fn holder(&self, _: &Name) -> Option<usize> {
+        Some(0)
     }
 
     // That a talk is done the story knows itself.

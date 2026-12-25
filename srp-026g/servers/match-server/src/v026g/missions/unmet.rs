@@ -9,10 +9,8 @@
 use std::fmt;
 
 use mission::condition::{Condition, Quantity, Reading};
-use mission::cast::Routine;
 use mission::encounter::Encounter;
-use mission::map::Site;
-use mission::shared::{Profile, Said};
+use mission::shared::Said;
 use mission::story::{Deed, Event, Led, Order, Rule, Step};
 use mission::talk::Question;
 use mission::words::OnFight;
@@ -33,11 +31,13 @@ pub struct Unmet {
 /// What of the mission asks for it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Asks {
-    Head,
     Character(Name),
     Talk(Name),
+    Scene(Name),
+    Cutscene(Name),
     Encounter(Name),
     Remark(Name),
+    Clock(Name),
     Rule {
         layer: Layer,
         /// Where it begins in the file of its layer.
@@ -55,12 +55,23 @@ enum Layer {
 
 /// The first thing that nobody here answers or does.
 pub(super) fn first_unmet(mission: &Mission) -> Option<Unmet> {
-    in_head(mission)
-        .or_else(|| in_cast(mission))
+    in_cast(mission)
         .or_else(|| in_layers(mission))
+        .or_else(|| in_clocks(mission))
         .or_else(|| in_talks(mission))
+        .or_else(|| in_scenes(mission))
+        .or_else(|| in_cutscenes(mission))
         .or_else(|| in_encounters(mission))
         .or_else(|| in_remarks(mission))
+}
+
+/// What a clock runs while is asked as a rule's condition is.
+fn in_clocks(mission: &Mission) -> Option<Unmet> {
+    mission.clocks.iter().find_map(|(name, runs)| {
+        let word = in_condition(&runs.condition)?;
+        let asks = Asks::Clock(name.clone());
+        Some(Unmet { asks, word })
+    })
 }
 
 /// A remark waits as a rule does, and asks as one.
@@ -92,15 +103,28 @@ fn in_talks(mission: &Mission) -> Option<Unmet> {
     })
 }
 
-fn in_head(mission: &Mission) -> Option<Unmet> {
-    let word = if mission.head.restarts > 0 {
-        "restarts"
-    } else {
-        return None;
-    };
-    Some(Unmet {
-        asks: Asks::Head,
-        word,
+/// So are the steps of a scene.
+fn in_scenes(mission: &Mission) -> Option<Unmet> {
+    mission.scenes.iter().find_map(|(name, scene)| {
+        let mut steps = scene.steps.iter().chain(&scene.cleanup);
+        let word = steps.find_map(|step| in_step(mission, step))?;
+        let asks = Asks::Scene(name.clone());
+        Some(Unmet { asks, word })
+    })
+}
+
+/// And those of the short scenes.
+fn in_cutscenes(mission: &Mission) -> Option<Unmet> {
+    mission.cutscenes.iter().find_map(|(name, cutscene)| {
+        let shots = cutscene.shots.iter().flat_map(|shot| &shot.steps);
+        let mut steps = shots.chain(&cutscene.captions_only);
+        let word = steps.find_map(|step| {
+            let mut found = None;
+            Step::walk(std::slice::from_ref(step), &mut |step| found = found.or_else(|| in_step(mission, step)));
+            found
+        })?;
+        let asks = Asks::Cutscene(name.clone());
+        Some(Unmet { asks, word })
     })
 }
 
@@ -109,8 +133,7 @@ fn in_cast(mission: &Mission) -> Option<Unmet> {
     let mut characters = men.filter_map(|man| man.character);
     characters.find_map(|character| {
         let word = match character.needed.as_ref()? {
-            DeadEnd::Fail(_) => return None,
-            DeadEnd::Restart(_) => "if-dead=restart",
+            DeadEnd::Fail(_) | DeadEnd::Restart(_) => return None,
             DeadEnd::Stage(_) => "if-dead=<stage>",
         };
         let asks = Asks::Character(character.name.clone());
@@ -172,6 +195,7 @@ fn in_task_order(mission: &Mission, order: &Order) -> Option<&'static str> {
         Order::Wreck { .. } => Some("wreck"),
         Order::Carry { .. } => Some("carry"),
         Order::Ambush(_) => Some("ambush"),
+        Order::Hunt(_) => Some("hunt"),
     }
 }
 
@@ -238,9 +262,9 @@ fn in_reading(reading: &Reading) -> Option<&'static str> {
         | Reading::Asked(_)
         | Reading::Carried(_)
         | Reading::HeldBy { .. }
-        | Reading::Delivered(_) => None,
+        | Reading::Delivered(_)
+        | Reading::Open(_) => None,
         Reading::Armed(_) => Some("armed"),
-        Reading::Open(_) => Some("open"),
         // The story keeps them.
         Reading::Lives(_) => None,
     }
@@ -258,8 +282,8 @@ fn in_step(mission: &Mission, step: &Step) -> Option<&'static str> {
     let deed = match step {
         Step::Deed(deed) => deed,
         Step::If { only_if, .. } => return in_condition(only_if),
-        Step::Checkpoint { .. } => return Some("checkpoint"),
-        Step::Goto(_)
+        Step::Checkpoint { .. }
+        | Step::Goto(_)
         | Step::Win
         | Step::Fail(_)
         | Step::Set { .. }
@@ -275,9 +299,12 @@ fn in_step(mission: &Mission, step: &Step) -> Option<&'static str> {
         | Step::Relation { .. }
         | Step::Track { .. }
         | Step::Encounter(_)
-        // The steps of a sequence and of a choice's answers are asked one by one, and the story does its waits.
+        // The story's own: the walk goes through a `do` and a choice's answers, and a scene's steps are looked at with the scenes.
         | Step::Sequence(_)
         | Step::Wait(_)
+        | Step::Play(_)
+        | Step::Show(_)
+        | Step::Beside { .. }
         | Step::Ask(_) => return None,
     };
     match deed {
@@ -308,7 +335,8 @@ fn in_order(mission: &Mission, order: &Order) -> Option<&'static str> {
         Order::AttackThem { area: None, .. } => None,
         Order::Man(_) => Some("man"),
         Order::CallHelp { .. } => Some("call-help"),
-        Order::Wreck { .. } => None,
+        // The checker lets a mission hunt the carrier only of the thing that it carries.
+        Order::Wreck { .. } | Order::Hunt(_) => None,
         Order::Ambush(ambush) => {
             let kill = &mission.ambushes[ambush].kill;
             has_no_floor(mission, kill).then_some("ambush <whose killing area has no point in it>")
@@ -322,19 +350,6 @@ fn has_no_floor(mission: &Mission, name: &Name) -> bool {
     areas.any(|area| Ground::of(&mission.map, area).is_none())
 }
 
-/// The sites where somebody lives; of a home that is drawn, each that can be.
-fn homes_of(mission: &Mission) -> impl Iterator<Item = &Site> {
-    let homes = mission.cast.groups.values().filter_map(|group| match &group.life {
-        Some(Routine::Site(site)) => Some(site),
-        Some(Routine::Patrol(_)) | None => None,
-    });
-    let is_home = move |site: &Name| {
-        let mut homes = homes.clone();
-        homes.any(|home| home == site || can_be_drawn_as(mission, home, site))
-    };
-    mission.map.sites.iter().filter(move |(name, _)| is_home(name)).map(|(_, site)| site)
-}
-
 /// Whether some option has this alias stand for the `thing`.
 fn can_be_drawn_as(mission: &Mission, alias: &Name, thing: &Name) -> bool {
     let options = mission.head.variants.iter().flat_map(|variant| &variant.options);
@@ -345,15 +360,11 @@ fn can_be_drawn_as(mission: &Mission, alias: &Name, thing: &Name) -> bool {
 /// What the mission says of its people, their sites and its levels that changes nothing yet: its story goes on without it.
 pub(super) fn without_effect(mission: &Mission) -> Vec<&'static str> {
     let shared = &mission.shared;
-    let of_a_profile = |says: fn(&Profile) -> bool| shared.profiles.values().any(says);
-    let homes = || homes_of(mission);
     let said = [
-        (homes().any(|site| site.when_wary.as_ref().is_some_and(|wary| wary.boss_inside)), "the sites' `boss-inside`"),
-        (of_a_profile(|his| his.fight.keep_behind), "the profiles' `keep-behind`"),
-        (of_a_profile(|his| his.follow.ahead.is_some()), "the profiles' `ahead`"),
         (!shared.pastimes.is_empty(), "the pastimes' poses, gestures, small acts and lines"),
         (has_unrecorded_lines(mission), "a voice or a kind of take that nobody has recorded"),
         (talks_of_a_fight(mission), "the talks' `on-fight`"),
+        (!mission.scenes.is_empty(), "the scenes' `on-fight`, `on-away`, `on-dead` and `heard=near`"),
         (moves_at_a_use(mission), "the `motion=` of a use: its player keeps his gun and his body plays nothing"),
     ];
     let said = said.into_iter().filter(|(is_said, _)| *is_said);
@@ -399,10 +410,12 @@ impl fmt::Display for Unmet {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let Unmet { asks, word } = self;
         match asks {
-            Asks::Head => write!(f, "its head asks for `{word}`")?,
             Asks::Character(name) => write!(f, "its character '{name}' asks for `{word}`")?,
             Asks::Remark(name) => write!(f, "its remark '{name}' asks for `{word}`")?,
+            Asks::Clock(name) => write!(f, "its clock '{name}' asks for `{word}`")?,
             Asks::Talk(name) => write!(f, "its talk '{name}' asks for `{word}`")?,
+            Asks::Scene(name) => write!(f, "its scene '{name}' asks for `{word}`")?,
+            Asks::Cutscene(name) => write!(f, "its short scene '{name}' asks for `{word}`")?,
             Asks::Encounter(name) => write!(f, "its encounter '{name}' asks for `{word}`")?,
             Asks::Rule { layer, line } => write!(f, "its {layer} asks for `{word}` at line {line}")?,
         }
@@ -417,8 +430,8 @@ mod tests {
     use mission::shared::{BarkRule, Faction, SaidBy, Skill};
     use mission::Seconds;
     use mission::words::{Bark, Bracket, Caption, How, OpensFire, SkillFrom};
-    use mission::{Alias, Choice, Text, Variant};
-    use mission::cast::People;
+    use mission::Text;
+    use mission::cast::{People, Routine};
     use mission::map::PostPlace;
     use mission::kept_mission;
     use mission::motions::Act;
@@ -671,7 +684,7 @@ mod tests {
         assert_eq!(wave(Some(follow(Who::Humans))), None);
         let baker = Who::Character(name("baker"));
         assert_eq!(wave(Some(follow(baker.clone()))), Some("follow <who is no player>"));
-        let led = |who, how| Some(Led { who, wait_beyond: None, how, listens: true });
+        let led = |who, how| Some(Led { who, wait_beyond: None, how, enemies: None, listens: true });
         let walk = |led| Some(Order::Walk { route: name("loop"), led });
         for (led, word) in [
             (led(Who::Humans, None), None),
@@ -704,7 +717,7 @@ mod tests {
         };
         let why = || Text::read("The baker is dead.").expect("a line");
         assert_eq!(word(DeadEnd::Fail(why())), None);
-        assert_eq!(word(DeadEnd::Restart(why())), Some("if-dead=restart"));
+        assert_eq!(word(DeadEnd::Restart(why())), None);
         assert_eq!(word(DeadEnd::Stage(name("ring"))), Some("if-dead=<stage>"));
     }
 
@@ -734,43 +747,6 @@ mod tests {
         his.fight.spots = true;
         his.fight.keep_behind = true;
         his.fight.fire = Some(OpensFire::Free);
-        assert_eq!(without_effect(&mission), ["the profiles' `keep-behind`"]);
-    }
-
-    #[test]
-    fn what_a_site_says_to_no_effect_is_named() {
-        let mut mission = kept_mission();
-        let of_the_map = |mission: &Mission| {
-            let said = without_effect(mission).into_iter();
-            said.filter(|what| what.contains("sites'")).collect::<Vec<_>>()
-        };
-        assert_eq!(of_the_map(&mission), Vec::<&str>::new(), "nobody lives at the lodge");
-        mission.cast.groups.get_mut(&name("herd")).expect("a herd").life = Some(Routine::Site(name("lodge")));
-        let all = ["the sites' `boss-inside`"];
-        assert_eq!(of_the_map(&mission), all);
-
-        // The herd lives at the lodge or at a meadow, as it is drawn, and only the lodge has something to say.
-        let lodge = mission.map.sites[&name("lodge")].clone();
-        mission.map.sites.insert(name("meadow"), Site { when_wary: None, ..lodge });
-        mission.cast.groups.get_mut(&name("herd")).expect("a herd").life = Some(Routine::Site(name("home")));
-        let mut lives_at = |sites: &[&str]| {
-            let option = |site: &&str| Choice {
-                name: name(site),
-                weight: None,
-                aliases: vec![Alias { name: name("home"), names: name(site) }],
-            };
-            mission.head.variants = vec![Variant { name: name("where"), options: sites.iter().map(option).collect() }];
-            of_the_map(&mission)
-        };
-        assert_eq!(lives_at(&["meadow"]), Vec::<&str>::new());
-        assert_eq!(lives_at(&["meadow", "lodge"]), all);
-    }
-
-    #[test]
-    fn a_restart_is_told_before_the_match_needs_it() {
-        let mut mission = with("");
-        mission.head.restarts = 1;
-        let why = "its head asks for `restarts`, and this server has nobody for it yet";
-        assert_eq!(told(&mission).as_deref(), Some(why));
+        assert_eq!(without_effect(&mission), Vec::<&str>::new(), "every one of these is gone by");
     }
 }

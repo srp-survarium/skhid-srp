@@ -46,6 +46,7 @@ use mission::{Language, Name, Speaker, Spot, Text};
 use survarium::v026g::lobby::{MissionFacts, panel_language};
 
 use super::carried::Things;
+use super::doors::Turn;
 use super::run::{Run, UseDoes, World};
 use super::watch::Offer;
 use super::word::Friend;
@@ -87,6 +88,9 @@ pub trait Around {
 
     /// How far the player at this place is from there, in metres; None while he has no body.
     fn away(&self, player: usize, from: Position) -> Option<f64>;
+
+    /// Whether a living foe of the players who knows or suspects that somebody is there stands within so many metres.
+    fn is_foe_alarmed_within(&self, from: Position, metres: f64) -> bool;
 }
 
 /// The story, and the match around it, at this moment.
@@ -570,12 +574,15 @@ fn prompt_line(to: usize, language: Option<Language>, moment: Moment) -> String 
             UseDoes::TakesUp(_) => Prompt::Take,
             UseDoes::PutsDown(_) => Prompt::PutDown,
             UseDoes::Pulls(levers) => Prompt::Own(filled_in(&moment.run.mission().levers[levers].title, language, moment)),
+            UseDoes::Turns(_, Turn::Open) => Prompt::Open,
+            UseDoes::Turns(_, Turn::Shut) => Prompt::Shut,
+            UseDoes::Turns(_, Turn::Locked) => Prompt::Locked,
             UseDoes::Fires(Some(text)) => Prompt::Own(filled_in(text, language, moment)),
             UseDoes::Fires(None) => match offered.spot {
                 Spot::Character(_) if offered.motion.is_some_and(|work| work.as_str() == UNTIE_WORK) => Prompt::Untie,
                 Spot::Character(_) => Prompt::Talk,
                 Spot::Thing(name) => thing_word(name, language, moment)?,
-                Spot::Point(_) | Spot::Crate(_) => return None,
+                Spot::Point(_) | Spot::Crate(_) | Spot::Door(_) => return None,
             },
         };
         let hold = offered.hold.map(|hold| whole_seconds(hold.duration()));
@@ -607,7 +614,7 @@ fn voice(by: &SpokenBy, to: usize, language: Option<Language>, moment: Moment) -
     let (person, distance) = match by {
         SpokenBy::Story(Speaker::Radio) => return Voice::NoBody,
         SpokenBy::Story(Speaker::Character(name)) => {
-            let person = &mission.cast.character(name).person;
+            let person = moment.run.person(name);
             (person, moment.around.distance(to, name))
         }
         SpokenBy::Man(man, at) => (

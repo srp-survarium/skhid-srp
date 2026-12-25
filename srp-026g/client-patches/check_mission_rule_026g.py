@@ -41,7 +41,7 @@ import struct
 import sys
 from pathlib import Path
 
-from unicorn import UC_HOOK_CODE, UC_PROT_ALL
+from unicorn import UC_HOOK_CODE, UC_HOOK_MEM_READ, UC_PROT_ALL
 from unicorn.x86_const import (UC_X86_REG_EAX, UC_X86_REG_EBP, UC_X86_REG_EBX, UC_X86_REG_ECX, UC_X86_REG_EDI,
                                UC_X86_REG_EIP, UC_X86_REG_ESI, UC_X86_REG_ESP,
                                UC_X86_REG_XMM0)
@@ -85,6 +85,7 @@ RULE_TABLE, PLAYER_TABLE, MODEL_TABLE = STUBS + 0x100, STUBS + 0x200, STUBS + 0x
 INITIALIZE, INSERT, DAMAGE_MODEL, SHOW_KIT = (STUBS + 0x10 * at for at in range(4))
 TIMES = respawn.RULE + 0x138             # when each place's next life begins
 NEVER = 0xFFFFFFFF
+BACK_SAFE_MS = 3000                        # how long a player who comes back cannot be hurt
 UNPROTECTED = (NEVER, 0)                 # a damage model as made: until when, and the fade
 KEPT_REGISTERS = (UC_X86_REG_EBX, UC_X86_REG_ESI, UC_X86_REG_EDI, UC_X86_REG_EBP)
 
@@ -105,7 +106,7 @@ def kit_of(character):
 # The places whose lives the server gives out, a bit each: all but place 0, which is a player's.
 BODIES = ((1 << PLACES) - 2).to_bytes(3, "little")
 SOUNDS, BELL = 8, 1                      # the most a mission has; what each is (mission_rule::SoundKind)
-LAYOUT = b"\x17"                          # of the rule's state (mission_rule::Layout::NOW)
+LAYOUT = b"\x22"                          # of the rule's state (mission_rule::Layout::NOW)
 
 
 # The motions of the kept runs (mission_rule::runs::motions): one played once, one held with its ways in and out.
@@ -498,6 +499,35 @@ def life(place, time, row, character):
     return "in", place, kit_of(character), time, tuple(near(0.02 * step) for step in steps), near(heading * math.tau / 256)
 
 
+# The match's statistics: the core's pointer to their handler, the 20 places' records in it, a record and its counts.
+SPAWN_SIZE = 0x300                          # the bytes of the game's spawn of one place, from its entry
+CORE_STATISTICS, STATISTICS, RECORDS_AT, RECORD, COUNTS = 0x18FA8, 0x36600000, 8, 0x1F8, 28 * KITS * 2
+
+
+def a_body_s_life_begins_with_no_counts(game, time, entering):
+    """Ticks `game` at `time` with statistics that have counted for every place: the places that enter, all bodies', have no
+    count left, everybody else has all of his, and nothing else of a record is touched."""
+    if not any(begin <= STATISTICS < end for begin, end, _ in game.emu.mem_regions()):
+        game.emu.mem_map(STATISTICS, 0x4000, UC_PROT_ALL)
+    counted = bytes([1]) * (PLACES * RECORD)
+    game.emu.mem_write(STATISTICS + RECORDS_AT, counted)
+
+    def but_not_for_the_spawn(emu, *_):
+        # The game's spawn calls the handler, which this stand-in is not: to it there is none.
+        of_the_spawn = SPAWN <= emu.reg_read(UC_X86_REG_EIP) < SPAWN + SPAWN_SIZE
+        game.word(respawn.CORE + CORE_STATISTICS, 0 if of_the_spawn else STATISTICS)
+
+    at = respawn.CORE + CORE_STATISTICS
+    hook = game.emu.hook_add(UC_HOOK_MEM_READ, but_not_for_the_spawn, begin=at, end=at)
+    game.tick(time)
+    game.emu.hook_del(hook)
+    game.word(at, 0)
+    expected = bytearray(counted)
+    for place in entering:
+        expected[place * RECORD:place * RECORD + COUNTS] = bytes(COUNTS)
+    assert game.emu.mem_read(STATISTICS + RECORDS_AT, len(counted)) == expected, f"the counts at {time} ms"
+
+
 def each_life_begins_as_commanded(exe):
     run = read_run("lives.txt")
     rules, start = rules_of(run), mission(3, 3)
@@ -522,7 +552,7 @@ def each_life_begins_as_commanded(exe):
                 game.leaves(place, time)
             for place in happens["enters"]:
                 game.enters(place, time)
-            game.tick(time)
+            a_body_s_life_begins_with_no_counts(game, time, happens["enters"])
             assert game.lives == expected, (time, game.lives)
             game.lives.clear()
             assert all(game.protection(place, worn[place]) == UNPROTECTED for place in happens["enters"])
@@ -536,7 +566,7 @@ def each_life_begins_as_commanded(exe):
             back[0] = time + RESPAWN_MS                  # the player's, which no one takes from him
     assert back[0] != NEVER and len(set(rules.values())) > 20
     print(f"ok: {sum(map(len, begins.values()))} lives of two places begin at their points, in their characters' kits, "
-          f"unprotected; a body that died stays dead until it enters, a player has his time; after each tick the world "
+          f"unprotected, with no counts; a body that died stays dead until it enters, a player has his time; after each tick the world "
           f"holds the crate's rule, in a game that stayed and in one that has just come in")
 
 
@@ -589,8 +619,8 @@ STACKS = 0x36500000
 GRENADE_SET_TABLE, TRAP_SET_TABLE, GRENADE_SET_CLEAR, TRAP_SET_CLEAR = 0xA0B56C, 0xA044D4, 0x309E70, 0x306820
 PLAYERS_FROM, RESTART = 0x20, 0x21
 # In the rule's bytes (mission_rule::Layout): each lane's count, the stances, and the restarts with the players' row.
-LANES_AT, LANE, STANCES_AT, STANCE, RESTARTS_AT, DOWN = 374, 6, 494, 10, 1055, 1
-WORN_AT = 1422                                       # the character each place wears, a byte: none, or its row and one
+LANES_AT, LANE, STANCES_AT, STANCE, RESTARTS_AT, DOWN = 390, 6, 510, 10, 1071, 1
+WORN_AT = 1438                                       # the character each place wears, a byte: none, or its row and one
 
 
 def command(code, bits, count):
@@ -674,6 +704,7 @@ def a_checkpoint_and_a_restart(exe):
     expected += [step for place in range(SQUAD) for step in (("out", place, 0), life(place, 2150, 8 + place, 0))]
     assert game.lives == expected, game.lives
     assert game.cleared == [(GRENADE_SET_CLEAR, STACKS), (TRAP_SET_CLEAR, STACKS + 0x400)], game.cleared
+    assert all(game.protection(place, 0)[0] == 2150 + BACK_SAFE_MS for place in range(SQUAD)), "who came back"
     assert all(game.next_life(place) == NEVER for place in range(SQUAD + 1))
     anew = bytearray(len(EMPTY))
     anew[LANES_AT + LANE * lane] = 2 + 1                 # the body's life, the checkpoint and the restart

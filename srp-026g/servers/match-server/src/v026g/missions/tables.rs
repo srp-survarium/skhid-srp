@@ -23,17 +23,18 @@ use mapdata::Vec3;
 
 use mission::bodies::{Role, Wardrobe};
 use mission::cast::Man;
-use mission::map::{Map, Point as MapPoint, Position};
+use mission::map::{Leaf, Map, Point as MapPoint, Position};
 use mission::story::{Deed, Step};
-use mission::{Degrees, Drawn, Language, Mission, Name, things};
+use mission::{Degrees, Drawn, Language, Mission, Name};
 use mission_rule::tables::{Character, Kit, Point, Trap};
+use mission_rule::SHOTS;
 use mission_rule::{
-    BLASTS, Blast, BlastRow, CharacterRow, DOORS, Door, DoorRow, Life, MOTIONS, NameRow, Places, PointRow, SCENERY, SOUNDS, ShownName, Side, Sides,
+    BLASTS, Blast, BlastRow, CharacterRow, DOORS, Door, Life, MOTIONS, NameRow, Places, PointRow, SCENERY, SOUNDS, ShownName, Side, Sides,
     Sound, SoundKind, SoundRow, TRAPS, Tables, TrapRow,
 };
 use survarium::v026g::match_msgs::static_info::MatchProfile;
 
-use super::{bots, motions, scenery};
+use super::{bots, motions, scenery, shots};
 
 /// What a man of this shown name goes by, as the mission's files write it. None: a game cannot keep it.
 fn name_of(mission: &Mission, shown_name: &Name) -> Option<ShownName> {
@@ -105,6 +106,10 @@ pub enum Unfit {
     Blasts(usize),
     /// More motions than a match's table has room for.
     Motions(usize),
+    /// A short scene with a shot that no match can show.
+    Shot(Name),
+    /// More shots than a match's table has room for.
+    Shots(usize),
     /// A find that lies at a point that the map has not, or whose model no game can show.
     Find(Name),
     /// More finds with a model than a match's table has rows for.
@@ -119,6 +124,8 @@ pub enum Unfit {
     Scenery(usize),
     /// Its point has no leaf of the map in reach, or the leaf is one that no game can be told.
     Door(Name),
+    /// A leaf of the map, by its number in the order of the files, is one that no game can be told.
+    Leaf(usize),
     /// More doors than a match has.
     Doors(usize),
 }
@@ -133,6 +140,11 @@ fn runs(mission: &Mission) -> impl Iterator<Item = (&Name, &Vec<Name>)> {
 /// How many rows a run has: one for each player whom the mission takes.
 fn run_rows(mission: &Mission) -> usize {
     usize::try_from(mission.head.humans.most).unwrap_or(0)
+}
+
+/// How many rows the players' runs take, behind which the map's points begin.
+fn player_rows(mission: &Mission) -> usize {
+    runs(mission).count() * run_rows(mission)
 }
 
 /// The first row of this respawn group's run.
@@ -150,7 +162,12 @@ pub fn tables_of(mission: &Drawn, wardrobe: &Wardrobe) -> Result<Tables, Unfit> 
     let points = players
         .chain(&mission.map.points)
         .map(|(name, point)| told(point).ok_or_else(|| Unfit::TooFar(name.clone())));
-    let points = points.collect::<Result<Vec<Point>, Unfit>>()?;
+    // The short scenes' camera points stand behind the map's points ([`camera_row_at`]).
+    let cameras = mission.map.cameras.iter().map(|(name, camera)| {
+        let position = [camera.position.x, camera.position.y, camera.position.z].map(|metres| metres as f32);
+        Point::at(position, 0.0).ok_or_else(|| Unfit::TooFar(name.clone()))
+    });
+    let points = points.chain(cameras).collect::<Result<Vec<Point>, Unfit>>()?;
     let (names, characters) = characters_of(mission, wardrobe.roles(&mission.cast))?;
     if characters.len() > CharacterRow::COUNT {
         return Err(Unfit::Characters(characters.len()));
@@ -187,7 +204,9 @@ pub fn tables_of(mission: &Drawn, wardrobe: &Wardrobe) -> Result<Tables, Unfit> 
     let doors = doors_of(mission)?;
     let tables = tables.with_doors(&doors).ok_or(Unfit::Doors(doors.len()))?;
     let motions = motions::rows_of(&mission.shared.motions);
-    tables.with_motions(&motions).ok_or(Unfit::Motions(motions.len()))
+    let tables = tables.with_motions(&motions).ok_or(Unfit::Motions(motions.len()))?;
+    let shots = shots::rows_of(mission, &mission.cutscenes).map_err(|name| Unfit::Shot(name.clone()))?;
+    tables.with_shots(&shots).ok_or(Unfit::Shots(shots.len()))
 }
 
 /// The points at which the sites' bells hang, in the order of their rows.
@@ -259,33 +278,39 @@ fn traps_of(mission: &Drawn) -> Result<Vec<Trap>, Unfit> {
     Ok(traps)
 }
 
-/// The mission's doors, in the order of their names.
+/// The mission's doors in the order of their names, and after them the map's leaves that none of them names, standing
+/// open: the map holds every leaf as a body in each of its poses, and only a door's row lets all but one of them be.
 fn doors_of(mission: &Mission) -> Result<Vec<Door>, Unfit> {
-    let told_door = |door: &things::Door| {
-        let leaf = mission.map.leaves[door.leaf(&mission.map)?];
-        // The game's heading goes the other way round than a compass.
-        let pose = |place: Position, heading: Degrees| {
-            let place = [place.x, place.y, place.z].map(|metres| metres as f32);
-            Point::at(place, -heading.0.to_radians() as f32)
-        };
-        Some(Door {
-            hinge: pose(leaf.hinge, leaf.shut)?,
-            shut: pose(leaf.middle(false), leaf.shut)?,
-            open: pose(leaf.middle(true), leaf.open)?,
-            high: u8::try_from((leaf.height.0 / f64::from(Door::HEIGHT_STEP_M)).round() as i64).ok()?,
-            starts_open: door.starts_open,
-        })
-    };
-    let doors = mission.doors.iter().map(|(name, door)| {
-        told_door(door).ok_or_else(|| Unfit::Door(name.clone()))
-    });
-    doors.collect()
+    let mut named = vec![false; mission.map.leaves.len()];
+    let mut doors = Vec::new();
+    for (name, door) in &mission.doors {
+        let at = door.leaf(&mission.map);
+        let told = at.and_then(|at| {
+            named[at] = true;
+            told_leaf(&mission.map.leaves[at], door.starts_open)
+        });
+        doors.push(told.ok_or_else(|| Unfit::Door(name.clone()))?);
+    }
+    for (at, leaf) in mission.map.leaves.iter().enumerate().filter(|&(at, _)| !named[at]) {
+        doors.push(told_leaf(leaf, true).ok_or(Unfit::Leaf(at + 1))?);
+    }
+    Ok(doors)
 }
 
-/// The row of the tables that this door of the mission is.
-pub(crate) fn row_of_door(mission: &Mission, door: &Name) -> Option<DoorRow> {
-    let row = mission.doors.keys().position(|name| name == door)?;
-    DoorRow::new(u8::try_from(row).ok()?)
+/// The leaf as the games are told it; none for one that does not fit their numbers.
+fn told_leaf(leaf: &Leaf, starts_open: bool) -> Option<Door> {
+    // The game's heading goes the other way round than a compass.
+    let pose = |place: Position, heading: Degrees| {
+        let place = [place.x, place.y, place.z].map(|metres| metres as f32);
+        Point::at(place, -heading.0.to_radians() as f32)
+    };
+    Some(Door {
+        hinge: pose(leaf.hinge, leaf.shut)?,
+        shut: pose(leaf.middle(false), leaf.shut)?,
+        open: pose(leaf.middle(true), leaf.open)?,
+        high: u8::try_from((leaf.height.0 / f64::from(Door::HEIGHT_STEP_M)).round() as i64).ok()?,
+        starts_open,
+    })
 }
 
 /// The traps that lie in a mission's match from its start: all of them.
@@ -297,8 +322,14 @@ pub fn laid_at_the_start(mission: &Mission) -> impl Iterator<Item = TrapRow> {
 /// The row of the tables that this point of the map is.
 pub(crate) fn row_at(mission: &Mission, point: &Name) -> Option<PointRow> {
     let place = mission.map.points.keys().position(|name| name == point)?;
-    let players = runs(mission).count() * run_rows(mission);
-    PointRow::new(u16::try_from(players + place).ok()?)
+    PointRow::new(u16::try_from(player_rows(mission) + place).ok()?)
+}
+
+/// The row of the tables that this camera point of the map is: behind the map's points, in the order of their names.
+pub(crate) fn camera_row_at(mission: &Mission, camera: &Name) -> Option<PointRow> {
+    let place = mission.map.cameras.keys().position(|name| name == camera)?;
+    let before = player_rows(mission) + mission.map.points.len();
+    PointRow::new(u16::try_from(before + place).ok()?)
 }
 
 /// Why a match has no such life: its games could not begin it.
@@ -381,12 +412,15 @@ impl fmt::Display for Unfit {
             }
             Unfit::Scenery(count) => write!(f, "it has {count} shown things, more than a match has room for"),
             Unfit::Door(name) => write!(f, "the door '{name}' has no leaf of its map near its point, or one that no game can be told"),
+            Unfit::Leaf(number) => write!(f, "leaf {number} of the map is one that no game can be told"),
             Unfit::Doors(count) => write!(f, "it has {count} doors, and a match has {DOORS}"),
             Unfit::Motions(count) => write!(
                 f,
                 "its shared motions are {count} with a clip of the game's, and a match has room for {MOTIONS}: take out those that \
                  no mission uses (shared/motions.kdl)"
             ),
+            Unfit::Shot(name) => write!(f, "the short scene '{name}' has a shot that no match can show"),
+            Unfit::Shots(count) => write!(f, "its short scenes have {count} shots, and a match has room for {SHOTS}"),
             Unfit::Find(name) => write!(
                 f,
                 "the find '{name}' lies at a point that its map has not, or its model is none of 'papers', 'pass' and 'key'"
@@ -413,7 +447,7 @@ mod tests {
     use std::collections::BTreeSet;
     use std::f32::consts::FRAC_PI_2;
 
-    use mission::Degrees;
+use mission::{Degrees, Metres};
     use mission::text::Translated;
     use mission::map::{Position, Site};
     use mission::things::Trap as MissionsTrap;
@@ -469,6 +503,18 @@ mod tests {
             sites: Default::default(),
             leaves: Default::default(),
         }
+    }
+
+    #[test]
+    fn a_leaf_that_no_door_of_the_mission_names_is_a_door_that_stands_open() {
+        let mut mission = on([(name("barn"), point(1.0, None))]);
+        mission.doors.clear();
+        let hinge = Position { x: 4.0, y: 0.0, z: 2.0 };
+        mission.map.leaves = vec![Leaf { hinge, shut: Degrees(90.0), open: Degrees(0.0), width: Metres(1.0), height: Metres(2.0) }];
+        let doors = doors_of(&mission).expect("doors");
+        assert_eq!(doors.len(), 1);
+        assert!(doors[0].starts_open);
+        assert_eq!(doors[0].hinge.position(), [4.0, 0.0, 2.0]);
     }
 
     #[test]

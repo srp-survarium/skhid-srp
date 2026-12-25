@@ -1,9 +1,11 @@
 use mission::map::Position;
 
-use super::{Floors, answer, need, players_start};
+use super::{Floors, Gait, answer, need, players_start};
 use crate::files::tests::{Game, files, with};
 use crate::files::{Sources, Texts, read};
 use crate::lists::{Thing, lists};
+
+mod ways;
 
 /// A map of the floors at these places; the first few are those that a way leads to.
 struct Map {
@@ -19,6 +21,8 @@ struct Map {
     rim: f64,
     /// So far to the east stands a wall, higher than anybody.
     wall: f64,
+    /// At this x, stairs that no calm man takes.
+    stairs: Option<f64>,
 }
 
 /// Under the two points of the small mission.
@@ -30,6 +34,7 @@ const MEADOW: Map = Map {
     ways_on_foot: &[],
     rim: f64::INFINITY,
     wall: f64::INFINITY,
+    stairs: None,
 };
 
 const POINTS: &str = "maps/meadow/points.kdl";
@@ -75,6 +80,16 @@ impl Floors for Map {
     fn on_foot(&self, from: Position, to: Position) -> Option<f64> {
         let way = self.ways_on_foot.iter().find(|(ends, _)| *ends == [from.x, to.x]);
         way.map_or(Some(from.distance(to)), |&(_, metres)| metres)
+    }
+
+    /// A straight line, unless a way is shut: every way on a calm walk's stairs, and every way past a shut place.
+    fn way(&self, from: Position, to: Position, gait: Gait, shut: &[Position]) -> Option<Vec<Position>> {
+        let is_on_the_way = |at: &&Position| (from.x.min(to.x)..=from.x.max(to.x)).contains(&at.x) && (at.z - from.z).abs() < 1.0;
+        let is_shut = match gait {
+            Gait::Calm => self.stairs.is_some_and(|stairs| is_on_the_way(&&Position { x: stairs, ..from })),
+            Gait::Foot => shut.iter().any(|at| is_on_the_way(&at)),
+        };
+        (!is_shut && self.on_foot(from, to).is_some()).then(|| vec![from, to])
     }
 }
 

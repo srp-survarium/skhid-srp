@@ -269,7 +269,7 @@ pub(super) fn drive_hard_filter(
     goal: Option<NodeId>,
     grid: &mapdata::WalkGrid,
 ) -> RouteFilter {
-    route_trap_ends(traps::filter(bot, landings, here), feet, goal, grid)
+    route_trap_ends(traps::filter(bot, landings, here), feet, goal, grid).shutting_doors(bot.walking.shut_doors.clone())
 }
 
 /// Builds the fallback filter for `unshut`: opens drops/dead links (when `unshut_landings` is `Some`), the links that are too much for

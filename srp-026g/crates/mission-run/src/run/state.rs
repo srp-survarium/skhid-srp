@@ -6,9 +6,9 @@ use std::time::Duration;
 use mission::cast::Changed;
 use mission::story::Treats;
 use mission::words::TaskVerb;
-use mission::{Name, Spot, Text};
+use mission::{Name, Played, Spot, Text};
 
-use super::live::{Clock, RuleAt};
+use super::live::{Clock, ClockTime, RuleAt};
 use super::sequences::Sequence;
 use super::pressure::Running;
 use super::sight::Revealed;
@@ -48,6 +48,8 @@ pub struct State {
     pub(super) unlocked: BTreeSet<(Name, u32)>,
     /// The ambushes that have been sprung.
     pub(super) sprung: BTreeSet<Name>,
+    /// The pressures whose last man has come.
+    pub(super) spent: BTreeSet<Name>,
     /// The levers that were thrown, by the name of their thing.
     pub(super) thrown: BTreeSet<Name>,
     /// The lever that each player holds, by his place. No checkpoint keeps it.
@@ -99,6 +101,12 @@ pub struct State {
     pub(super) remarks_held: BTreeSet<Name>,
     /// Those that run, in the order in which they began.
     pub(super) sequences: Vec<Sequence>,
+    /// What plays under its own name and has begun: none begins twice in a run.
+    pub(super) begun: BTreeSet<Played>,
+    /// Those of them that played to their end.
+    pub(super) over: BTreeSet<Played>,
+    /// Who plays each part of a scene, by his place among the mission's people.
+    pub(super) parts: BTreeMap<Name, usize>,
 }
 
 impl State {
@@ -132,6 +140,7 @@ impl State {
             found: self.found.clone(),
             unlocked: self.unlocked.clone(),
             sprung: self.sprung.clone(),
+            spent: self.spent.clone(),
             thrown: self.thrown.clone(),
             pulled: BTreeMap::new(),
             restarts_used: 0,
@@ -139,6 +148,9 @@ impl State {
             remarked: self.remarked.clone(),
             remarks_held: self.remarks_held.clone(),
             sequences: self.sequences.clone(),
+            begun: self.begun.clone(),
+            over: self.over.clone(),
+            parts: self.parts.clone(),
             fight_over: self.fight_over,
             pressures: self.pressures.clone(),
             waiting: self.waiting.clone(),
@@ -151,9 +163,9 @@ impl State {
         self.time.saturating_sub(self.moved)
     }
 
-    /// When the clock of this name runs out; None while none of it runs.
-    pub fn clock_ends(&self, clock: &Name) -> Option<Duration> {
-        self.clocks.get(clock).map(|clock| clock.ends)
+    /// Where the clock of this name is; None if none of it was started, or it has run out or been stopped.
+    pub fn clock(&self, clock: &Name) -> Option<ClockTime> {
+        self.clocks.get(clock).map(|clock| clock.time)
     }
 }
 

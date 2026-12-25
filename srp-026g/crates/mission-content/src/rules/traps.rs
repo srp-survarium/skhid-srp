@@ -14,12 +14,16 @@ use mission_rule::TRAPS;
 use super::Breach;
 use super::draws::Draws;
 use crate::files::{FileFault, Sources};
+use crate::reach::{points, stands_for};
+use crate::read::Given;
 use crate::things::spared;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum TrapSlip {
     /// It spares every side of the cast.
     CatchesNobody { trap: Name },
+    /// Its author has not said of this place that the ground there is bare, or the grass low.
+    UncheckedGround { trap: Name, point: Name },
     /// With this line the mission has so many places for traps.
     TooMany { places: usize },
     /// In reach of a place where a man of this side, whom it does not spare, can appear.
@@ -53,6 +57,9 @@ pub(super) fn faults(sources: &Sources) -> Vec<FileFault> {
                 let (trap, point) = (trap.one("id"), point.clone());
                 fault(TrapSlip::OnAnother { trap, point });
             }
+            if unchecked(sources, &point) {
+                fault(TrapSlip::UncheckedGround { trap: trap.one("id"), point: point.clone() });
+            }
             laid.push(point);
         }
         let room = usize::from(TRAPS);
@@ -64,12 +71,24 @@ pub(super) fn faults(sources: &Sources) -> Vec<FileFault> {
     faults
 }
 
+/// Whether the map's line of this point, or of a point that the name stands for, says nothing of its ground.
+fn unchecked(sources: &Sources, name: &Name) -> bool {
+    let places = stands_for(sources.head(), name.clone());
+    let is_one_of = |line: Given| places.contains(&line.one("id"));
+    points(sources).any(|(_, line)| line.word() == "point" && is_one_of(line) && !line.flag("on-ground"))
+}
+
 impl fmt::Display for TrapSlip {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             TrapSlip::CatchesNobody { trap } => write!(
                 f,
                 "the trap '{trap}' spares every side of the cast, so it catches nobody"
+            ),
+            TrapSlip::UncheckedGround { trap, point } => write!(
+                f,
+                "'{trap}' lies at '{point}', and a player must be able to see it: look that the ground there is bare or the grass \
+                 low, and say on-ground=#true at the point"
             ),
             TrapSlip::TooMany { places } => write!(
                 f,

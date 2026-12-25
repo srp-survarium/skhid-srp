@@ -1,11 +1,11 @@
-//! A man who cannot answer a fire gets out of it: one with a duty whose hands are full, and one on whom no gun is seen. When an
-//! enemy who can see him is near or shooting, when a bullet strikes by him, or when he is hit, he goes to the nearest cover from
-//! them, or down where he stands, says so once, and stays until it has been quiet for a while and nobody near has a line to the
-//! way that he has to go on. His duty goes on after that.
+//! A man who cannot answer a fire, or is not to, gets out of it: one with a duty whose hands are full or whose duty has him keep
+//! out of fights, and one on whom no gun is seen. When an enemy who can see him is near or shooting, when a bullet strikes by
+//! him, or when he is hit, he goes to the nearest cover from them, or down where he stands, says so once, and stays until it has
+//! been quiet for a while and nobody near has a line to the way that he has to go on. His duty goes on after that.
 
 use mission::words::Bark;
 
-use super::duty::Duty;
+use super::duty::{Duty, InAFight};
 use super::follow::distance;
 use super::search_area::search_spots;
 use super::{
@@ -64,7 +64,7 @@ pub(super) const PLAY: Play = Play {
 };
 
 fn is_his(cx: &Ctx) -> bool {
-    cx.bot.is_unarmed || (cx.me.carried.hands_full() && Duty::now(cx).is_some())
+    cx.bot.is_unarmed || Duty::now(cx).is_some_and(|duty| cx.me.carried.hands_full() || duty.in_a_fight() == InAFight::KeepsOut)
 }
 
 fn sees_him(from: Vec3, cx: &Ctx) -> bool {
@@ -127,7 +127,7 @@ fn goes_on_to(cx: &Ctx) -> Vec<Vec3> {
     match Duty::now(cx) {
         Some(Duty::Carry(carry)) => carry.goes_on_to().into_iter().collect(),
         Some(Duty::Lead(lead)) => lead.goes_on_to(cx.me.feet, REACHED_M),
-        Some(Duty::Post(_) | Duty::Round(_) | Duty::Follow(_) | Duty::LieInWait(_)) | None => Vec::new(),
+        Some(Duty::Post(_) | Duty::Round(_) | Duty::Follow(_) | Duty::LieInWait(_) | Duty::Hunt(_)) | None => Vec::new(),
     }
 }
 
@@ -217,6 +217,8 @@ pub(super) fn step(state: &mut State, _target: TargetRef, cx: &Ctx, _rng: &mut R
 mod tests {
     use super::super::Go;
     use super::super::carry::{Carry, Task};
+    use super::super::duty::Told;
+    use super::super::lead::{How, Keeps, Lead};
     use super::super::tests::Scenario;
     use super::*;
     use crate::v026g::bots::body::Carried;
@@ -259,6 +261,17 @@ mod tests {
         assert!(is_offered(&s));
         s.view.places[HIM].carried = Carried::Nothing;
         assert!(!is_offered(&s));
+    }
+
+    #[test]
+    fn a_guide_who_keeps_out_of_fights_ducks_with_free_hands_too() {
+        let mut s = carrier();
+        s.view.places[HIM].carried = Carried::Nothing;
+        s.hunters = vec![HUNTER];
+        for (in_a_fight, ducks) in [(InAFight::Joins, false), (InAFight::KeepsOut, true)] {
+            s.duty = Some(Duty::Lead(Lead { way: Vec::new(), how: How::Cover, in_a_fight, keeps: Keeps::default(), told: Told::ToCome }));
+            assert_eq!(is_offered(&s), ducks, "{in_a_fight:?}");
+        }
     }
 
     #[test]

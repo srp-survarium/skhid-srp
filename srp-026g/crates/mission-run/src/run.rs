@@ -30,9 +30,12 @@ mod chapter_tests;
 #[cfg(test)]
 mod choice_tests;
 #[cfg(test)]
+mod clock_tests;
+#[cfg(test)]
 mod track_tests;
 mod conditions;
 mod live;
+mod played;
 mod looks;
 mod plans;
 mod pressure;
@@ -41,7 +44,13 @@ mod round;
 mod search;
 #[cfg(test)]
 mod sequence_tests;
+#[cfg(test)]
+mod played_tests;
 mod sequences;
+mod shown;
+pub use shown::Camera;
+#[cfg(test)]
+mod shown_tests;
 mod sight;
 mod state;
 #[cfg(test)]
@@ -50,6 +59,7 @@ mod timeline;
 mod uses;
 
 pub use conditions::{WaveMen, World};
+pub use live::ClockTime;
 pub use looks::LookedFor;
 pub use plans::Plan;
 pub use remarks::Said;
@@ -87,6 +97,8 @@ pub struct Run {
     finds: Vec<Spot>,
     /// Where each of the levers is taken hold of.
     lever_spots: BTreeMap<Name, Vec<Spot>>,
+    /// The doors, as something to use, in the order of their names.
+    doors: Vec<Spot>,
     /// The carried things that players may carry.
     players_things: Vec<PlayersThing>,
 }
@@ -115,6 +127,7 @@ impl Run {
             found: BTreeSet::new(),
             unlocked: BTreeSet::new(),
             sprung: BTreeSet::new(),
+            spent: BTreeSet::new(),
             thrown: BTreeSet::new(),
             pulled: BTreeMap::new(),
             treats: BTreeMap::new(),
@@ -130,6 +143,9 @@ impl Run {
             held: BTreeSet::new(),
             asked: BTreeSet::new(),
             talked: BTreeSet::new(),
+            begun: BTreeSet::new(),
+            over: BTreeSet::new(),
+            parts: BTreeMap::new(),
             answers: BTreeMap::new(),
             restarts_used: 0,
             pardon: Pardon::None,
@@ -151,10 +167,11 @@ impl Run {
         let mendable = mission.targets.iter().filter(|(_, target)| target.mend.is_some());
         let mended_at = mendable.map(|(name, target)| (name.clone(), Spot::Point(target.at.clone()))).collect();
         let finds = mission.finds.keys().cloned().map(Spot::Thing).collect();
+        let doors = mission.doors.keys().cloned().map(Spot::Door).collect();
         let players_things = PlayersThing::all(&mission);
         let spots = |at: &[Name]| at.iter().cloned().map(Spot::Point).collect();
         let lever_spots = mission.levers.iter().map(|(name, levers)| (name.clone(), spots(&levers.at))).collect();
-        Run { mission, state, mended_at, finds, lever_spots, players_things }
+        Run { mission, state, mended_at, finds, lever_spots, doors, players_things }
     }
 
     /// Takes the story on to this time, with what has happened since the last round. After the end nothing comes of it.

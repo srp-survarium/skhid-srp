@@ -4,7 +4,8 @@ use super::*;
 use crate::tables::Character;
 use crate::{Command, DoorWord, Layout};
 
-/// A door whose shut leaf lies along x from its hinge at the middle of the map, 1.12 m long and 2.3 m high.
+/// A door whose shut leaf lies along x from its hinge at the middle of the map, 1.12 m long and 2.3 m high, and opens
+/// towards z.
 fn leaf(starts_open: bool) -> Door {
     let point = |x, z| Point::at([x, 0.0, z], 0.0).unwrap();
     Door {
@@ -46,17 +47,144 @@ fn open(state: &State, door: u8) -> bool {
     state.door_open(&tables(), row(door)).unwrap()
 }
 
+fn pose(state: &State, door: u8) -> u8 {
+    state.door_pose(&tables(), row(door)).unwrap()
+}
+
+/// Ticks of 50 ms from `from` for `ms`, with these men; the poses that `door` stood in, each once.
+fn ticks(state: &mut State, door: u8, from: u32, ms: u32, men: &[[f32; 3]]) -> Vec<u8> {
+    let mut stood = vec![pose(state, door)];
+    for now in (from..from + ms).step_by(50) {
+        state.shut_doors(&tables(), now, men, &[]);
+        if stood.last() != Some(&pose(state, door)) {
+            stood.push(pose(state, door));
+        }
+    }
+    stood
+}
+
+/// A man a metre from the hinge, so many degrees round from the shut leaf towards the open one.
+fn man(degrees: f32) -> [f32; 3] {
+    let (sin, cos) = degrees.to_radians().sin_cos();
+    [cos, 0.0, sin]
+}
+
 #[test]
 fn a_door_stands_as_it_starts_until_the_server_says() {
     let mut state = State::EMPTY;
     assert_eq!((open(&state, 0), open(&state, 1), state.door_moved(row(0))), (false, true, None));
-    assert_eq!(state.door_open(&tables(), row(2)), None);
-    word(&mut state, 500, 0, DoorWord::Open);
-    assert_eq!((open(&state, 0), state.door_moved(row(0))), (true, Some(500)));
-    assert!(has(&state, 0, DoorWord::Open) && !has(&state, 0, DoorWord::Shut));
-    // told again, it has not moved again
-    word(&mut state, 900, 0, DoorWord::Open);
-    assert_eq!(state.door_moved(row(0)), Some(500));
+    assert_eq!((pose(&state, 0), pose(&state, 1)), (Door::SHUT, Door::OPEN));
+    assert_eq!((state.door_open(&tables(), row(2)), state.door_pose(&tables(), row(2))), (None, None));
+    state.shut_doors(&tables(), 500, &[], &[]);
+    assert_eq!(state, State::EMPTY);
+}
+
+#[test]
+fn a_leaf_goes_one_pose_in_each_step_of_time_and_shuts_at_the_last() {
+    let mut state = State::EMPTY;
+    word(&mut state, 100, 0, DoorWord::Open);
+    assert!(open(&state, 0) && has(&state, 0, DoorWord::Open) && !has(&state, 0, DoorWord::Shut));
+    state.shut_doors(&tables(), 100, &[], &[]);
+    state.shut_doors(&tables(), 100 + Door::STEP_MS - 50, &[], &[]);
+    assert_eq!((pose(&state, 0), state.door_moved(row(0))), (1, Some(100)));
+    assert_eq!(ticks(&mut state, 0, 350, 1_000, &[]), [1, 2, 3, 4]);
+    assert_eq!(state.door_moved(row(0)), Some(850));
+    word(&mut state, 2_000, 0, DoorWord::Shut);
+    state.shut_doors(&tables(), 2_000, &[], &[]);
+    // it counts as open until the leaf has shut
+    assert!(open(&state, 0) && pose(&state, 0) == 3);
+    assert_eq!(ticks(&mut state, 0, 2_050, 1_000, &[]), [3, 2, 1, 0]);
+    assert!(!open(&state, 0));
+}
+
+#[test]
+fn a_swing_is_told_once_as_its_leaf_sets_off() {
+    let mut state = State::EMPTY;
+    let mut told = Vec::new();
+    for (from, door_word) in [(1_000, DoorWord::Open), (5_000, DoorWord::Shut)] {
+        word(&mut state, from, 0, door_word);
+        for now in (from..from + 2_000).step_by(50) {
+            state.shut_doors(&tables(), now, &[], &[]);
+            if let Some(swing) = state.door_set_off(row(0))
+                && told.last() != Some(&swing)
+            {
+                told.push(swing);
+            }
+        }
+    }
+    assert_eq!(told.iter().map(|&(_, opens)| opens).collect::<Vec<_>>(), [true, false], "{told:?}");
+}
+
+#[test]
+fn a_man_in_a_slice_holds_the_leaf_at_the_pose_before_it_both_ways() {
+    let mut state = State::EMPTY;
+    word(&mut state, 100, 0, DoorWord::Open);
+    assert_eq!(ticks(&mut state, 0, 100, 2_000, &[man(55.0)]), [0, 1]);
+    assert_eq!(ticks(&mut state, 0, 2_100, 2_000, &[]), [1, 2, 3, 4]);
+    word(&mut state, 4_100, 0, DoorWord::Shut);
+    assert_eq!(ticks(&mut state, 0, 4_100, 2_000, &[man(30.0)]), [4, 3]);
+    assert!(open(&state, 0));
+    assert_eq!(ticks(&mut state, 0, 6_100, 2_000, &[]), [3, 2, 1, 0]);
+    // beside the leaf's way, past its edge, on the floor above and on the floor below
+    let beside = [[-0.5, 0.0, 0.5], [1.7, 0.0, 0.0], [0.5, 2.4, 0.5], [0.5, -2.4, 0.5]];
+    word(&mut state, 8_100, 0, DoorWord::Open);
+    assert_eq!(ticks(&mut state, 0, 8_100, 2_000, &beside), [0, 1, 2, 3, 4]);
+}
+
+#[test]
+fn who_leans_on_the_leaf_from_behind_does_not_hold_it() {
+    let mut state = State::EMPTY;
+    word(&mut state, 100, 0, DoorWord::Open);
+    // near the hinge: within a man's reach of the next pose too, but nearer to the one the leaf stands in
+    assert_eq!(ticks(&mut state, 0, 100, 2_000, &[[0.2, 0.0, -0.38]]), [0, 1, 2, 3, 4]);
+    word(&mut state, 2_100, 0, DoorWord::Shut);
+    assert_eq!(ticks(&mut state, 0, 2_100, 2_000, &[[-0.38, 0.0, 0.2]]), [4, 3, 2, 1, 0]);
+}
+
+#[test]
+fn a_carried_thing_holds_the_leaf_and_an_opening_takes_it_back() {
+    let mut state = State::EMPTY;
+    word(&mut state, 100, 1, DoorWord::Shut);
+    let thing = [man(30.0).map(|at| 0.8 * at)];
+    for now in (100..2_000).step_by(50) {
+        state.shut_doors(&tables(), now, &[], &thing);
+    }
+    assert!(open(&state, 1) && pose(&state, 1) == 3);
+    word(&mut state, 2_000, 1, DoorWord::Open);
+    assert_eq!(ticks(&mut state, 1, 2_000, 1_000, &[]), [3, 4]);
+    assert!(has(&state, 1, DoorWord::Open));
+}
+
+#[test]
+fn a_shutting_is_given_up_after_ten_seconds_and_the_leaf_goes_back() {
+    let mut state = State::EMPTY;
+    let held = [man(30.0)];
+    word(&mut state, 100, 1, DoorWord::Shut);
+    word(&mut state, 100, 1, DoorWord::Lock);
+    assert_eq!(ticks(&mut state, 1, 100, Door::WAITS_MS - 50, &held), [4, 3]);
+    assert!(open(&state, 1) && state.door_state(row(1)).locked);
+    assert_eq!(ticks(&mut state, 1, 100 + Door::WAITS_MS, 1_000, &held), [3, 4]);
+    // the way is free later, and nothing shuts the door of itself
+    assert_eq!(ticks(&mut state, 1, 30_000, 2_000, &[]), [4]);
+    word(&mut state, 32_100, 1, DoorWord::Lock);
+    assert_eq!((open(&state, 1), state.door_state(row(1)).locked), (true, false));
+    assert!(has(&state, 1, DoorWord::Shut) && has(&state, 1, DoorWord::Lock) && has(&state, 1, DoorWord::Open));
+    word(&mut state, 33_000, 1, DoorWord::Shut);
+    assert_eq!(ticks(&mut state, 1, 33_000, 2_000, &[]), [4, 3, 2, 1, 0]);
+}
+
+#[test]
+fn a_shutting_at_once_takes_one_tick_or_does_not_happen() {
+    let mut state = State::EMPTY;
+    word(&mut state, 100, 1, DoorWord::ShutAtOnce);
+    assert!(has(&state, 1, DoorWord::Shut));
+    assert_eq!(ticks(&mut state, 1, 100, 100, &[man(30.0)]), [4]);
+    assert_eq!(ticks(&mut state, 1, 200, 1_000, &[]), [4]);
+    assert!(open(&state, 1));
+    let mut state = State::EMPTY;
+    word(&mut state, 200, 1, DoorWord::ShutAtOnce);
+    state.shut_doors(&tables(), 200, &[], &[]);
+    assert_eq!((open(&state, 1), pose(&state, 1)), (false, Door::SHUT));
 }
 
 #[test]
@@ -66,67 +194,8 @@ fn a_word_that_changes_nothing_is_had_all_the_same() {
     word(&mut state, 100, 1, DoorWord::Open);
     word(&mut state, 200, 0, DoorWord::Shut);
     assert!(has(&state, 1, DoorWord::Open) && has(&state, 0, DoorWord::Shut));
-    assert_eq!((open(&state, 0), open(&state, 1)), (false, true));
+    state.shut_doors(&tables(), 300, &[], &[]);
     assert_eq!((state.door_moved(row(0)), state.door_moved(row(1))), (None, None));
-}
-
-#[test]
-fn a_door_shuts_only_once_no_man_stands_in_its_doorway() {
-    let mut state = State::EMPTY;
-    word(&mut state, 100, 1, DoorWord::Shut);
-    assert!(open(&state, 1) && has(&state, 1, DoorWord::Shut));
-    for feet in [[0.5, 0.0, 0.4], [1.1, -1.0, 0.0], [-0.3, 2.0, 0.0]] {
-        state.shut_doors(&tables(), 200, &[feet], &[]);
-        assert!(open(&state, 1), "a man at {feet:?} is in the doorway");
-    }
-    // beside the leaf, past its edge, on the floor above and on the floor below
-    let beside = [[0.5, 0.0, 0.5], [1.7, 0.0, 0.0], [0.5, 2.4, 0.0], [0.5, -2.4, 0.0]];
-    state.shut_doors(&tables(), 300, &beside, &[]);
-    assert_eq!((open(&state, 1), state.door_moved(row(1))), (false, Some(300)));
-}
-
-#[test]
-fn a_carried_thing_in_the_doorway_holds_the_door_and_an_opening_gives_the_shutting_up() {
-    let mut state = State::EMPTY;
-    word(&mut state, 100, 0, DoorWord::Open);
-    word(&mut state, 200, 0, DoorWord::Shut);
-    state.shut_doors(&tables(), 300, &[], &[[0.5, 0.05, 0.3]]);
-    assert!(open(&state, 0));
-    word(&mut state, 400, 0, DoorWord::Open);
-    state.shut_doors(&tables(), 500, &[], &[]);
-    assert_eq!((open(&state, 0), state.door_moved(row(0))), (true, Some(100)));
-}
-
-#[test]
-fn a_shutting_is_given_up_after_ten_seconds_and_the_lock_behind_it_does_nothing() {
-    let mut state = State::EMPTY;
-    let man = [[0.5, 0.0, 0.3]];
-    word(&mut state, 100, 1, DoorWord::Shut);
-    word(&mut state, 100, 1, DoorWord::Lock);
-    state.shut_doors(&tables(), 100 + Door::WAITS_MS - 50, &man, &[]);
-    assert!(open(&state, 1) && state.door_state(row(1)).locked);
-    state.shut_doors(&tables(), 100 + Door::WAITS_MS, &man, &[]);
-    // the doorway is free later, and nothing shuts the door of itself
-    state.shut_doors(&tables(), 30_000, &[], &[]);
-    word(&mut state, 30_100, 1, DoorWord::Lock);
-    assert_eq!((open(&state, 1), state.door_state(row(1)).locked), (true, false));
-    assert!(has(&state, 1, DoorWord::Shut) && has(&state, 1, DoorWord::Lock) && has(&state, 1, DoorWord::Open));
-    // told to shut again, it does
-    word(&mut state, 31_000, 1, DoorWord::Shut);
-    state.shut_doors(&tables(), 31_000, &[], &[]);
-    assert!(!open(&state, 1));
-}
-
-#[test]
-fn a_shutting_at_once_does_not_wait_at_all() {
-    let mut state = State::EMPTY;
-    word(&mut state, 100, 1, DoorWord::ShutAtOnce);
-    state.shut_doors(&tables(), 100, &[[0.5, 0.0, 0.3]], &[]);
-    state.shut_doors(&tables(), 150, &[], &[]);
-    assert!(open(&state, 1));
-    word(&mut state, 200, 1, DoorWord::ShutAtOnce);
-    state.shut_doors(&tables(), 200, &[], &[]);
-    assert!(!open(&state, 1));
 }
 
 #[test]
@@ -141,10 +210,11 @@ fn a_locked_door_is_locked_while_it_is_shut_and_an_opening_unlocks_it() {
     word(&mut state, 400, 0, DoorWord::Open);
     assert!(!locked(&state));
     // a lock said while the door is still to shut holds once it has
-    word(&mut state, 500, 0, DoorWord::Shut);
-    word(&mut state, 500, 0, DoorWord::Lock);
+    ticks(&mut state, 0, 400, 1_100, &[]);
+    word(&mut state, 1_500, 0, DoorWord::Shut);
+    word(&mut state, 1_500, 0, DoorWord::Lock);
     assert!(!locked(&state));
-    state.shut_doors(&tables(), 600, &[], &[]);
+    ticks(&mut state, 0, 1_500, 1_100, &[]);
     assert!(locked(&state));
 }
 
@@ -168,7 +238,9 @@ fn its_doors_are_in_the_world_and_in_the_matchs_options() {
     read_back(state);
     state.shut_doors(&tables(), 400, &[], &[]);
     read_back(state);
-    state.shut_doors(&tables(), 20_000, &[[0.5, 0.0, 0.3]], &[]);
+    state.shut_doors(&tables(), 20_000, &[man(30.0)], &[]);
+    read_back(state);
+    word(&mut state, 21_000, 1, DoorWord::ShutAtOnce);
     read_back(state);
 
     let mut block = Vec::new();
@@ -180,20 +252,40 @@ fn its_doors_are_in_the_world_and_in_the_matchs_options() {
 fn a_run_that_begins_anew_has_its_doors_as_they_started() {
     let mut state = State::EMPTY;
     word(&mut state, 100, 0, DoorWord::Open);
+    state.shut_doors(&tables(), 100, &[], &[]);
     says(&mut state, 200, Command::Restart { nth: 1, from: crate::PointRow::new(0).unwrap() });
-    assert_eq!((open(&state, 0), state.door_moved(row(0))), (false, None));
+    assert_eq!((open(&state, 0), pose(&state, 0), state.door_moved(row(0))), (false, Door::SHUT, None));
+}
+
+#[test]
+fn a_leaf_is_seen_to_turn_from_the_pose_it_left_to_the_one_it_stands_in() {
+    let mut state = State::EMPTY;
+    let seen = |state: &State, now| {
+        let [x, z] = state.door_swing(&tables(), now, row(0)).unwrap();
+        assert!((x * x + z * z - 0.56 * 0.56).abs() < 0.001, "as long as ever: {x} {z}");
+        z.atan2(x).to_degrees()
+    };
+    assert_eq!(seen(&state, 0), 0.0);
+    word(&mut state, 1_000, 0, DoorWord::Open);
+    state.shut_doors(&tables(), 1_000, &[], &[]);
+    for (now, degrees) in [(1_000, 0.0), (1_125, 11.25), (1_250, 22.5), (9_000, 22.5)] {
+        assert!((seen(&state, now) - degrees).abs() < 0.1, "at {now} ms: {}", seen(&state, now));
+    }
 }
 
 #[test]
 fn the_box_round_a_leaf_is_as_wide_as_twice_from_its_hinge_to_its_middle() {
     let near = |one: [f32; 3], other: [f32; 3]| one.iter().zip(other).all(|(one, other)| (one - other).abs() < 0.02);
     let door = leaf(false);
-    let (middle, size) = door.leaf_box(false);
+    let (middle, size) = door.leaf_box(Door::SHUT);
     assert!(near(middle, [0.56, 1.15, 0.0]) && near(size, [1.12, 2.3, 0.07]), "{middle:?} {size:?}");
-    let (middle, size) = door.leaf_box(true);
+    let (middle, size) = door.leaf_box(Door::OPEN);
     assert!(near(middle, [0.0, 1.15, 0.56]) && near(size, [0.07, 2.3, 1.12]), "{middle:?} {size:?}");
-    // turned half way between the two, each thickness counts for its part
-    let slanted = Door { shut: Point::at([0.4, 0.0, 0.4], 0.0).unwrap(), ..door };
-    let (_, size) = slanted.leaf_box(false);
-    assert!(near(size, [0.85, 2.3, 0.85]), "{size:?}");
+    // half way, each thickness counts for its part
+    let (middle, size) = door.leaf_box(2);
+    assert!(near(middle, [0.40, 1.15, 0.40]) && near(size, [0.85, 2.3, 0.85]), "{middle:?} {size:?}");
+    let (middle, _) = door.leaf_box(1);
+    assert!(near(middle, [0.517, 1.15, 0.214]), "{middle:?}");
+    let (middle, _) = door.leaf_box(3);
+    assert!(near(middle, [0.214, 1.15, 0.517]), "{middle:?}");
 }

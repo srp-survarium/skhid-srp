@@ -72,6 +72,7 @@ pub(super) mod cpu_time;
 mod crossing;
 mod curve;
 mod dead_links;
+mod doors;
 mod death_log;
 mod encode;
 mod escape;
@@ -189,6 +190,7 @@ mod polls;
 mod rays;
 mod remembered;
 mod root;
+pub(crate) use doors::BotDoor;
 pub(crate) use root::GroupsKept;
 #[cfg(test)]
 mod route_twins;
@@ -259,8 +261,10 @@ use plays::Step;
 pub(super) use alert::{Does, Ground, LastKnown, Quarry, Task};
 pub(super) use plays::carry::{Carry, Task as CarryTask, Way as CarryWay};
 pub(super) use plays::duty::Duty;
+pub(super) use plays::duty::InAFight;
 pub(super) use plays::duty::Told;
-pub(super) use plays::follow::Follow;
+pub(super) use plays::follow::{FightsFrom, Follow};
+pub(super) use plays::intercept::Hunt;
 use plays::goals::goal_shut;
 pub(super) use plays::lead::How;
 pub(super) use plays::lead::Keeps;
@@ -575,6 +579,8 @@ pub(super) struct Bots {
     loading: Option<Box<Loading>>,
     /// Whether `Self::step_load` already ran a load slice for the current poll (so `Self::poll` does not run a second).
     load_stepped: bool,
+    /// The story holds the players, so no bot plays.
+    held_by_the_story: bool,
     /// [carrier ahead] The carriers' static ways home searched ahead of the ask, in the polls after the load
     /// (`carrier_ahead.rs`): begun when the load ends.
     carrier_ahead: Option<Box<carrier_ahead::CarrierAhead>>,
@@ -890,7 +896,7 @@ impl Bots {
         let view = self
             .tracker
             .view(&clock, &self.sides.match_wide().kin, world.as_deref());
-        let play = view.play_now(clock.match_runs);
+        let play = if self.held_by_the_story { PlayNow::Held } else { view.play_now(clock.match_runs) };
         self.commanders(play, &view, |bots, slot| {
             bench!(bench_work::set(bench_work::Who::Side(bots.sides.state(slot).side())));
             bots.commander(slot, &view, &mut notes);

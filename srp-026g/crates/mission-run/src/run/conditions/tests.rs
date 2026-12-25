@@ -1,3 +1,4 @@
+use crate::doors::DoorNow;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use std::time::Duration;
@@ -22,6 +23,10 @@ impl World for Match {
         }
     }
 
+    fn door(&self, _: &Name) -> DoorNow {
+        DoorNow::default()
+    }
+
     fn alert(&self, group: &Name) -> Alert {
         if *group == name("camp") {
             Alert::Wary
@@ -40,6 +45,10 @@ impl World for Match {
 
     fn relation(&self, _: &[Name; 2]) -> Relation {
         Relation::Neutral
+    }
+
+    fn holder(&self, _: &Name) -> Option<usize> {
+        None
     }
 
     fn is_so(&self, _: &Happening) -> bool {
@@ -77,6 +86,7 @@ fn state() -> State {
         shaken: BTreeMap::new(),
         called: BTreeSet::new(),
         sprung: BTreeSet::new(),
+        spent: BTreeSet::new(),
         clocks: BTreeMap::new(),
         moved: Duration::ZERO,
         fired: BTreeMap::new(),
@@ -93,6 +103,9 @@ fn state() -> State {
         remarked: BTreeMap::new(),
         remarks_held: BTreeSet::new(),
         sequences: Vec::new(),
+        begun: BTreeSet::new(),
+        over: BTreeSet::new(),
+        parts: BTreeMap::new(),
     }
 }
 

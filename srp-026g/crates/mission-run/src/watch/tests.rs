@@ -1,3 +1,5 @@
+mod doors;
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
 
@@ -137,6 +139,7 @@ impl Watched {
             shots: std::mem::take(&mut self.shots),
             blasts: std::mem::take(&mut self.blasts),
             things: self.things.clone(),
+            doors: self.play.world.doors.clone(),
             is_clear: &|from, to| {
                 let is_past = |wall: f64| (from.x < wall) != (to.x < wall);
                 to.y > 0.0 && !self.wall.is_some_and(is_past)
@@ -209,7 +212,7 @@ fn offers(watched: &mut Watched, players: &[(usize, Player)]) -> Vec<String> {
 
 fn word(spot: &Spot) -> &Name {
     match spot {
-        Spot::Point(name) | Spot::Character(name) | Spot::Crate(name) | Spot::Thing(name) => name,
+        Spot::Point(name) | Spot::Character(name) | Spot::Crate(name) | Spot::Thing(name) | Spot::Door(name) => name,
     }
 }
 

@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use crate::condition::{Condition, Quantity};
 use crate::talk::Answer;
 use crate::names::{Asks, NameKind, all};
-use crate::words::{How, HumanEvent, OnOff, Relation, RevealHow, TaskVerb};
+use crate::words::{Enemies, How, HumanEvent, OnOff, Relation, RevealHow, TaskVerb};
 use crate::{Arrival, Metres, Mission, Name, Percent, Played, Seconds, Span, Speaker, Spot, Text, Whereabouts, Who};
 
 /// Something that is asked of the players.
@@ -69,6 +69,15 @@ pub struct Chapter {
 pub struct Track {
     /// From top to bottom, as they are asked.
     pub rules: Vec<Rule>,
+}
+
+/// What a clock runs by that does not run all the time. Every line that starts the clock of one name says the same of it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct RunsWhile {
+    /// The clock runs only while this holds, and stands otherwise, with what it had left.
+    pub condition: Condition,
+    /// What the players read under the clock while it stands.
+    pub why: Option<Text>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -165,7 +174,9 @@ impl Event {
                 | Happening::Taken { .. }
                 | Happening::Delivered { .. }
                 | Happening::Found(_)
-                | Happening::Sprung(_) | Happening::Thrown(_),
+                | Happening::Sprung(_)
+                | Happening::Thrown(_)
+                | Happening::Spent(_),
             ) => true,
             Event::Entered
             | Event::Timer(_)
@@ -184,7 +195,8 @@ impl Event {
                 | Happening::Shot(_)
                 | Happening::Grenade(_)
                 | Happening::Look { .. }
-                | Happening::Pulled { .. },
+                | Happening::Pulled { .. }
+                | Happening::Opened { .. },
             ) => false,
         }
     }
@@ -236,10 +248,14 @@ pub enum Happening {
     Look { at: Spot, within: Metres, hold: Seconds },
     /// The ambush is sprung, which happens once.
     Sprung(Name),
+    /// The last man of this pressure has come. The story knows it itself; the match never says it.
+    Spent(Name),
     /// The levers of this name are thrown. The story makes it of the pulls; the match never says it.
     Thrown(Name),
     /// The player at this place has taken hold of the lever at this point, and so many players stand.
     Pulled { levers: Name, at: Name, by: usize, standing: usize },
+    /// A player or a man of the mission has opened this door; `by`: one of these.
+    Opened { door: Name, by: Option<Who> },
 }
 
 /// How enemies treat a friend of the players in a way of his own. None: as before, at first as his profile has it.
@@ -328,6 +344,15 @@ pub enum Step {
     Deed(Deed),
     /// Steps that run one after another beside the rule, some of them waiting: a `do`.
     Sequence(Vec<Step>),
+    /// A scene in the world begins, unless it was played before.
+    Play(Name),
+    /// A short scene with the camera begins, unless it was shown before.
+    Show(Name),
+    /// Steps that run beside those of a shot of a short scene, from a moment in it on.
+    Beside {
+        after: Seconds,
+        steps: Vec<Step>,
+    },
     /// So long before the next step of its sequence.
     Wait(Seconds),
     /// A choice that the players make: its sequence waits for it, and goes on with the steps of the answer.
@@ -435,6 +460,8 @@ pub enum Deed {
     Door {
         door: Name,
         word: DoorWord,
+        /// The character who opens or shuts it with his motion; none: it moves by itself.
+        who: Option<Name>,
     },
     /// The group goes out of the story: its people are none of its any more, and give their bodies back once nobody sees
     /// them go.
@@ -474,6 +501,8 @@ pub enum Timing {
 /// A fight that goes on while something holds.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Pressure {
+    /// What the author calls it, and `on spent=` waits for.
+    pub name: Name,
     /// So many of its men are in the fight with one player: when fewer are, one more comes.
     pub keep: i64,
     pub per_player: Option<f64>,
@@ -530,6 +559,8 @@ pub enum Order {
     AttackThem { target: Who, area: Option<Name> },
     /// Lie in wait at the posts of this ambush, silent, until it is sprung.
     Ambush(Name),
+    /// Go for whoever carries this thing.
+    Hunt(Name),
 }
 
 /// The way to a thing in the steps of the player who was at it first.
@@ -548,6 +579,8 @@ pub struct Led {
     /// He waits when they are further back.
     pub wait_beyond: Option<Metres>,
     pub how: Option<How>,
+    /// What he does in a fight. None: he fights at their side.
+    pub enemies: Option<Enemies>,
     /// A player's word holds him.
     pub listens: bool,
 }
@@ -601,6 +634,14 @@ impl Asks for Track {
     fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
         let Track { rules } = self;
         rules.asks(each);
+    }
+}
+
+impl Asks for RunsWhile {
+    fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
+        let RunsWhile { condition, why } = self;
+        condition.asks(each);
+        why.asks(each);
     }
 }
 
@@ -663,6 +704,8 @@ impl Asks for Happening {
             }
             Happening::Tripped(trap) => each(NameKind::Trap, trap),
             Happening::Sprung(ambush) => each(NameKind::Ambush, ambush),
+            // The name of a pressure is like that of a clock: nothing is looked up by it.
+            Happening::Spent(_) => {}
             Happening::Done(played) => played.asks(each),
             Happening::Arrived { who, at } => {
                 each(NameKind::Character, who);
@@ -683,6 +726,10 @@ impl Asks for Happening {
                 each(NameKind::Thing, levers);
                 each(NameKind::Point, at);
             }
+            Happening::Opened { door, by } => {
+                each(NameKind::Door, door);
+                by.asks(each);
+            }
         }
     }
 }
@@ -697,7 +744,7 @@ impl Step {
                     Step::walk(then, each);
                     Step::walk(otherwise, each);
                 }
-                Step::Sequence(steps) => Step::walk(steps, each),
+                Step::Sequence(steps) | Step::Beside { steps, .. } => Step::walk(steps, each),
                 Step::Deed(Deed::Say { shares, .. }) => {
                     for share in shares {
                         Step::walk(&share.steps, each);
@@ -722,7 +769,7 @@ impl Step {
                     Step::walk_mut(then, each);
                     Step::walk_mut(otherwise, each);
                 }
-                Step::Sequence(steps) => Step::walk_mut(steps, each),
+                Step::Sequence(steps) | Step::Beside { steps, .. } => Step::walk_mut(steps, each),
                 Step::Deed(Deed::Say { shares, .. }) => {
                     for share in shares {
                         Step::walk_mut(&mut share.steps, each);
@@ -774,6 +821,9 @@ impl Asks for Step {
                 otherwise.asks(each);
             }
             Step::Sequence(steps) => steps.asks(each),
+            Step::Play(scene) => each(NameKind::Scene, scene),
+            Step::Show(cutscene) => each(NameKind::Cutscene, cutscene),
+            Step::Beside { after: _, steps } => steps.asks(each),
             Step::Ask(ask) => ask.asks(each),
             Step::Win | Step::Timer { .. } | Step::Cancel(_) | Step::Wait(_) => {}
         }
@@ -848,7 +898,12 @@ impl Asks for Deed {
                 order.asks(each);
             }
             Deed::Release(who) => who.asks(each),
-            Deed::Door { door, word: _ } => each(NameKind::Door, door),
+            Deed::Door { door, word: _, who } => {
+                each(NameKind::Door, door);
+                if let Some(who) = who {
+                    each(NameKind::Character, who);
+                }
+            }
             Deed::Dismiss(group) => each(NameKind::Group, group),
             Deed::Spring(ambush) => each(NameKind::Ambush, ambush),
             Deed::Sound { name: _, at } | Deed::Blast(at) => each(NameKind::Point, at),
@@ -901,6 +956,7 @@ impl Asks for Order {
             }
             Order::Man(site) => each(NameKind::Site, site),
             Order::Ambush(ambush) => each(NameKind::Ambush, ambush),
+            Order::Hunt(thing) => each(NameKind::Thing, thing),
             Order::Wreck { target, seconds: _ } => each(NameKind::Target, target),
             Order::Follow { who, listens: _ } => who.asks(each),
             Order::Walk { route, led } => {
@@ -909,6 +965,7 @@ impl Asks for Order {
                     who,
                     wait_beyond: _,
                     how: _,
+                    enemies: _,
                     listens: _,
                 }) = led
                 {

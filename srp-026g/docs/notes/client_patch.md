@@ -7327,6 +7327,8 @@ PROVEN in the code, run under Unicorn (`check_mission_harm_026g.py`). Not run in
 - **What it is.** From the step in which the fight of a mission is over (`mission_rule::State::fight_over`) until the
   match ends nothing takes health from anybody, player or not. A grenade in the air and a trap on the ground still go
   off, and do nothing.
+- **Kept from harm.** The bodies that the server names (`mission_rule::Command::Guard`: a scene's protected, while it
+  plays) take nothing either; the patch asks the rule for the victim's place (`mission_rule::State::spares`).
 - **One way for all harm.** Health is taken by `damage_model::hit_body_part` 0x2E5080, whose one caller is
   `base_player::hit_impl` 0x2D9B90 (at 0x2D9CA4). That one has two: a bullet's hit (0x2D9AC6) and the hit receiver's slot
   +20h (0x2D9AE0), which a blow, a blast, a trap, a zone, a fall (0x2D834F, 0x2D849A) and the suicide key (0x2D8C66) use.
@@ -7359,6 +7361,9 @@ PROVEN in the code, run under Unicorn (`check_mission_sounds_026g.py`). Not hear
   crackle of its electric device charger. A mission's step `sound "cable_cut"` plays it; its row stands after the
   bells'.
 - **Who else hears it.** Nobody of the match server's: what its men make of a bell is the server's story.
+- **A door.** Where the rule says that a door moved less than a second ago, each game plays one of the game's own takes
+  from the middle of its leaf: `scapes/level_02/door_upstairs_01` for one that is open now, `door_closed` for one that
+  is shut. Both are stereo files; they were chosen by their names, and no one has heard them in the game.
 
 ### 3.169 The camera of a mission's short scene (patch 616)
 

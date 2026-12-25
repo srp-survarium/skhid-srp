@@ -6,11 +6,11 @@ use std::collections::BTreeSet;
 use mission::condition::{Condition, Quantity, Reading};
 use mission::story::{Deed, Event, Happening, Step};
 use mission::talk::{Question, Talk};
-use mission::{Drawn, Name, Played};
+use mission::{Drawn, Mission, Name, Played};
 
-/// Every condition that can turn the story: of the rules, of the steps that rules and talks take, and of the questions of a
-/// talk.
-pub(super) fn conditions(mission: &Drawn) -> Vec<&Condition> {
+/// Every condition that can turn the story: of the rules, of the steps that rules, talks and scenes take, and of the
+/// questions of a talk.
+pub(super) fn conditions(mission: &Mission) -> Vec<&Condition> {
     let mut conditions = Vec::new();
     for (_, rule) in mission.every_rule() {
         if let Event::When(condition) = &rule.on {
@@ -33,6 +33,17 @@ pub(super) fn conditions(mission: &Drawn) -> Vec<&Condition> {
             of_steps(&answer.steps, &mut conditions);
         }
     }
+    for scene in mission.scenes.values() {
+        for steps in [&scene.steps, &scene.cleanup] {
+            of_steps(steps, &mut conditions);
+        }
+    }
+    for cutscene in mission.cutscenes.values() {
+        for shot in &cutscene.shots {
+            of_steps(&shot.steps, &mut conditions);
+        }
+        of_steps(&cutscene.captions_only, &mut conditions);
+    }
     conditions
 }
 
@@ -41,23 +52,36 @@ fn of_steps<'a>(steps: &'a [Step], conditions: &mut Vec<&'a Condition>) {
         if let Step::If { only_if, .. } = step {
             conditions.push(only_if);
         }
+        if let Step::Sequence(steps) | Step::Beside { after: _, steps } = step {
+            of_steps(steps, conditions);
+        }
     });
 }
 
+/// Whether something of the story reads a door: a condition asks how one stands, or a rule waits for one to be opened.
+pub(super) fn reads_doors(mission: &Mission) -> bool {
+    let asked = conditions(mission).into_iter().flat_map(quantities);
+    let mut asked = asked.filter(|quantity| matches!(quantity, Quantity::Reading(Reading::Open(_))));
+    let mut waits = mission.every_rule().filter(|(_, rule)| matches!(rule.on, Event::Happening(Happening::Opened { .. })));
+    asked.next().is_some() || waits.next().is_some()
+}
+
 /// Whether taking these steps can leave the story other than it found it. A rule that only has others do something may have
-/// fired or not: it is all the same to what comes.
-pub(super) fn changes_the_story(steps: &[Step]) -> bool {
+/// fired or not: it is all the same to what comes. A door that is told to open or to shut is one such, unless the story
+/// reads a door (`reads_doors`).
+pub(super) fn changes_the_story(steps: &[Step], reads_doors: bool) -> bool {
     steps.iter().any(|step| match step {
-        Step::Deed(Deed::Say { shares, .. }) => shares.iter().any(|share| changes_the_story(&share.steps)),
-        Step::Deed(Deed::Hint(_) | Deed::Order { .. } | Deed::Release(_) | Deed::Wave { .. } | Deed::Door { .. }) => false,
+        Step::Deed(Deed::Say { shares, .. }) => shares.iter().any(|share| changes_the_story(&share.steps, reads_doors)),
+        Step::Deed(Deed::Hint(_) | Deed::Order { .. } | Deed::Release(_) | Deed::Wave { .. }) => false,
+        Step::Deed(Deed::Door { .. }) => reads_doors,
         Step::Deed(Deed::Gesture { .. } | Deed::Face { .. } | Deed::Act { .. } | Deed::Pastime { .. } | Deed::PastimeFree(_)) => false,
         // Seen and heard only. That an ambush is sprung is a move of its own ([`super::told`]).
         Step::Deed(Deed::Spring(_) | Deed::Sound { .. } | Deed::Blast(_)) => false,
         // Which plan a group fights by is the match's to see: no rule asks.
         Step::Encounter(_) => false,
-        Step::Sequence(steps) => changes_the_story(steps),
+        Step::Sequence(steps) | Step::Beside { after: _, steps } => changes_the_story(steps, reads_doors),
         Step::Wait(_) => false,
-        Step::If { only_if: _, then, otherwise } => changes_the_story(then) || changes_the_story(otherwise),
+        Step::If { only_if: _, then, otherwise } => changes_the_story(then, reads_doors) || changes_the_story(otherwise, reads_doors),
         Step::Goto(_)
         | Step::Win
         | Step::Fail(_)
@@ -74,6 +98,8 @@ pub(super) fn changes_the_story(steps: &[Step]) -> bool {
         | Step::Relation { .. }
         | Step::Checkpoint { .. }
         | Step::Track { .. }
+        | Step::Play(_)
+        | Step::Show(_)
         // The answer of a choice is kept.
         | Step::Ask(_)
         | Step::Deed(Deed::Talk(_) | Deed::EndFight | Deed::Bring { .. } | Deed::Dismiss(_)) => true,
@@ -86,11 +112,13 @@ pub(super) struct Remembered {
     stashes: Option<BTreeSet<Name>>,
     questions: BTreeSet<Name>,
     talks: BTreeSet<Name>,
+    doors: bool,
 }
 
 impl Remembered {
     pub fn of(mission: &Drawn) -> Remembered {
-        let mut remembered = Remembered { stashes: Some(BTreeSet::new()), questions: BTreeSet::new(), talks: BTreeSet::new() };
+        let (stashes, doors) = (Some(BTreeSet::new()), reads_doors(mission));
+        let mut remembered = Remembered { stashes, questions: BTreeSet::new(), talks: BTreeSet::new(), doors };
         let mut asked_tasks = BTreeSet::new();
         for quantity in conditions(mission).into_iter().flat_map(quantities) {
             if let Quantity::Done(task) | Quantity::Failed(task) = quantity {
@@ -145,6 +173,11 @@ impl Remembered {
 
     pub fn talk(&self, name: &Name) -> bool {
         self.talks.contains(name)
+    }
+
+    /// Whether something reads a door.
+    pub fn doors(&self) -> bool {
+        self.doors
     }
 }
 

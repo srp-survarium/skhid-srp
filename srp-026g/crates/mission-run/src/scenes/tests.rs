@@ -34,6 +34,10 @@ impl Around for Baker<'_> {
         self.metres.get(&player).copied()
     }
 
+    fn is_foe_alarmed_within(&self, _: Position, _: f64) -> bool {
+        false
+    }
+
     fn away(&self, player: usize, _: Position) -> Option<f64> {
         self.metres.get(&player).copied()
     }
@@ -227,12 +231,14 @@ fn scene<T>(
             threatened: threatened.clone(),
             threatened_men: Default::default(),
             things: BTreeMap::new(),
+            doors: Default::default(),
             is_clear: &|_, _| true,
         },
         world: &Meadow::default(),
         around,
         done: &[],
         wrecked: &[],
+        held_for: Duration::ZERO,
         at_work: &[],
     })
 }

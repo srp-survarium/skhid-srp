@@ -1,5 +1,6 @@
 //! For tests: missions, written as an author writes them, and the match around their stories.
 
+use crate::doors::DoorNow;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::Duration;
@@ -50,7 +51,8 @@ project \"valley/day\"
 point tree x=0 y=0 z=0
 point bridge x=5 y=0 z=0
 point far_shed x=500 y=0 z=0
-point weir x=40 y=0 z=0
+point weir x=40 y=0 z=0 on-ground=#true
+leaf x=5 y=0 z=2 shut=90 open=0 width=1 height=2
 respawn-group meadow_start {
     tree
 }
@@ -113,6 +115,10 @@ pub struct Bell<'a> {
     /// Side tracks, each a name and the lines of its block. The head says which run from the start.
     pub tracks: &'a [(&'a str, &'a str)],
     pub talk: Option<(&'a str, &'a str)>,
+    /// A scene in the world.
+    pub scene: Option<(&'a str, &'a str)>,
+    /// A short scene with the camera.
+    pub cutscene: Option<(&'a str, &'a str)>,
     pub chapter: Option<Chapter<'a>>,
     /// The lines of `remarks.kdl`; none: the mission has no such file.
     pub remarks: &'a str,
@@ -166,6 +172,12 @@ impl Bell<'_> {
             let talk = format!("talk {name} with=baker {{{lines}\n}}");
             write(&format!("bell/talks/{name}.kdl"), &talk);
         }
+        if let Some((name, lines)) = self.scene {
+            write(&format!("bell/scenes/{name}.kdl"), &format!("scene {name} {{{lines}\n}}"));
+        }
+        if let Some((name, lines)) = self.cutscene {
+            write(&format!("bell/scenes/{name}.kdl"), &format!("cutscene {name} most=20 {{{lines}\n}}"));
+        }
         if !self.remarks.is_empty() {
             write("bell/remarks.kdl", self.remarks);
         }
@@ -213,6 +225,8 @@ pub struct Meadow {
     /// The areas where a player is.
     pub inside: Vec<Name>,
     pub ended: Vec<Played>,
+    /// The man who holds each post.
+    pub holders: BTreeMap<Name, usize>,
     /// The characters who are dead.
     pub dead: Vec<Name>,
     /// How many players are in the match, and how many of them stand.
@@ -226,6 +240,8 @@ pub struct Meadow {
     pub carrier: Option<Who>,
     /// Where the men of the waves stand.
     pub waves: BTreeMap<u16, WaveMen>,
+    /// The doors that have been told of; every other stands shut.
+    pub doors: BTreeMap<Name, DoorNow>,
 }
 
 impl World for Meadow {
@@ -242,6 +258,10 @@ impl World for Meadow {
         }
     }
 
+    fn door(&self, door: &Name) -> DoorNow {
+        self.doors.get(door).copied().unwrap_or_default()
+    }
+
     fn alert(&self, group: &Name) -> Alert {
         if self.fighting.contains(group) {
             return Alert::Fighting;
@@ -255,6 +275,10 @@ impl World for Meadow {
 
     fn relation(&self, _: &[Name; 2]) -> Relation {
         Relation::Neutral
+    }
+
+    fn holder(&self, post: &Name) -> Option<usize> {
+        self.holders.get(post).copied()
     }
 
     fn is_so(&self, happening: &Happening) -> bool {
@@ -277,10 +301,11 @@ impl World for Meadow {
             | Happening::Shot(_)
             | Happening::Grenade(_)
             | Happening::Look { .. }
-            | Happening::Pulled { .. } => {
+            | Happening::Pulled { .. }
+            | Happening::Opened { .. } => {
                 panic!("{happening:?} does not last")
             }
-            Happening::Found(_) | Happening::Sprung(_) | Happening::Thrown(_) => panic!("{happening:?} is the story's to know"),
+            Happening::Found(_) | Happening::Sprung(_) | Happening::Thrown(_) | Happening::Spent(_) => panic!("{happening:?} is the story's to know"),
         }
     }
 
@@ -301,8 +326,18 @@ impl Play {
         Play::begin(bell.compiled())
     }
 
+    /// The same with these posts held, each by the man of this number.
+    pub fn with_posts(bell: &Bell, held: impl IntoIterator<Item = (&'static str, usize)>) -> Play {
+        let holders = held.into_iter().map(|(post, man)| (name(post), man)).collect();
+        let world = Meadow { holders, ..Meadow::default() };
+        Play::in_world(bell.compiled(), world)
+    }
+
     pub fn begin(mission: Mission) -> Play {
-        let world = Meadow::default();
+        Play::in_world(mission, Meadow::default())
+    }
+
+    fn in_world(mission: Mission, world: Meadow) -> Play {
         let begun = Run::begin(drawn(mission), &world);
         let (run, round) = begun.unwrap_or_else(|why| panic!("{why}"));
         Play { run, world, round }

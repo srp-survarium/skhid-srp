@@ -13,7 +13,7 @@ use super::men::{Gone, Men, man_of};
 use super::reads::{Remembered, changes_the_story};
 use super::world::{Free, Odometer, Values};
 use super::{Move, Pick};
-use super::super::live::{self, Clock, Layer, RuleAt};
+use super::super::live::{self, Clock, ClockTime, Layer, RuleAt};
 use super::super::{End, Happened, Noted, Round, Run, State, Task};
 
 /// A place the search can be at.
@@ -44,6 +44,8 @@ pub(super) struct Going {
     /// Of the questions and the talks, those of which something asks.
     asked: BTreeSet<Name>,
     talked: BTreeSet<Name>,
+    /// The scenes that were played: a move takes each to its end.
+    over: BTreeSet<Played>,
     /// What each asked choice was answered with.
     answers: BTreeMap<Name, Name>,
     /// Of what the squad has found, that of which something asks.
@@ -186,8 +188,8 @@ impl Search {
                 continue;
             }
             let one = match &rule.on {
-                // A talk's end comes with its last pick.
-                Event::Happening(Happening::Done(Played::Talk(_))) => continue,
+                // A talk's end comes with its last pick, and a scene is played to its end as it begins.
+                Event::Happening(Happening::Done(Played::Talk(_) | Played::Scene(_))) => continue,
                 // A target is damaged and mended whether or not a rule waits for it, and the story destroys it itself.
                 Event::Happening(Happening::Damaged(_) | Happening::Mended(_) | Happening::Destroyed(_)) => continue,
                 // What is found is found by taking it, above.
@@ -232,7 +234,7 @@ fn restored(going: &Going, one: &Move) -> (State, Duration) {
     let clocks = going.clocks.iter();
     let clocks = clocks.map(|(clock, &of)| {
         let ends = if runs_out(clock) { Duration::ZERO } else { Duration::MAX };
-        (clock.clone(), Clock { ends, of })
+        (clock.clone(), Clock { time: ClockTime::Runs(ends), of })
     });
     let state = State {
         // No condition asks for a pin.
@@ -261,6 +263,7 @@ fn restored(going: &Going, one: &Move) -> (State, Duration) {
         shaken: BTreeMap::new(),
         called: BTreeSet::new(),
         sprung: BTreeSet::new(),
+        spent: BTreeSet::new(),
         clocks: clocks.collect(),
         moved: Duration::ZERO,
         fired: going.fired.iter().map(|&rule| (rule, Duration::ZERO)).collect(),
@@ -269,6 +272,9 @@ fn restored(going: &Going, one: &Move) -> (State, Duration) {
         unlocked: BTreeSet::new(),
         asked: going.asked.clone(),
         talked: going.talked.clone(),
+        begun: going.over.clone(),
+        over: going.over.clone(),
+        parts: BTreeMap::new(),
         answers: going.answers.clone(),
         // A round that goes back to a checkpoint ends the way ([`Playing::sent_back`]).
         restarts_used: 0,
@@ -472,7 +478,7 @@ impl<'a> Playing<'a> {
             None => {}
         }
         let rules = live::rules(self.run.mission(), &state.stage, &state.tracks);
-        let spent = rules.filter(|live| !matches!(live.rule.fires, Fires::Again(_)) && changes_the_story(&live.rule.steps));
+        let spent = rules.filter(|live| !matches!(live.rule.fires, Fires::Again(_)) && changes_the_story(&live.rule.steps, remembered.doors()));
         let fired = spent.map(|live| live.at).filter(|rule| state.fired.contains_key(rule)).collect();
         Place::Going(Going {
             stage: state.stage.clone(),
@@ -488,6 +494,7 @@ impl<'a> Playing<'a> {
             fired,
             asked: state.asked.iter().filter(|question| remembered.question(question)).cloned().collect(),
             talked: state.talked.iter().filter(|talk| remembered.talk(talk)).cloned().collect(),
+            over: state.over.clone(),
             answers: state.answers.clone(),
             open: self.open.clone(),
             dead: self.world.gone.dead.clone(),

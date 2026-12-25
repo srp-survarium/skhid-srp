@@ -36,14 +36,27 @@ impl<'a> Definitions<'a> {
         self.each_file(block, |reader, file| read(reader, file.checked.lines()))
     }
 
+    /// The same for the lines of every file, whatever it is a file of.
+    pub fn every_file<T>(&mut self, read: impl Fn(&mut Reader<'a>, Lines<'a>) -> T) -> Vec<T> {
+        self.each_of(|_| true, |reader, file| read(reader, file.checked.lines()))
+    }
+
     /// The same for files that say something by their names, too.
     pub fn each_file<T>(
         &mut self,
         block: &str,
         read: impl Fn(&mut Reader<'a>, &'a File) -> T,
     ) -> Vec<T> {
+        self.each_of(|file| file.checked.block() == block, read)
+    }
+
+    fn each_of<T>(
+        &mut self,
+        is_read: impl Fn(&File) -> bool,
+        read: impl Fn(&mut Reader<'a>, &'a File) -> T,
+    ) -> Vec<T> {
         let files = self.files.iter();
-        let files = files.filter(|file| file.checked.block() == block);
+        let files = files.filter(|file| is_read(file));
         let mut all = Vec::new();
         for file in files {
             let mut reader = Reader::new(Seen::new(self.names, &file.layer));

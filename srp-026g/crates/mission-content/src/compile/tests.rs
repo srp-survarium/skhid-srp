@@ -1,11 +1,13 @@
 use mission::cast::People;
+use mission::cutscene::Eye;
 use mission::story::{Deed, DoorWord, Event, Fires, Happening, Step};
 use mission::{FORM, KEPT_MISSION, Metres, Mission, Name, NameKind, Seconds, Text, TextHash, Unloadable};
 
 use crate::files::tests::{Game, files};
 use crate::files::{Texts, read};
 use crate::{
-    FileFault, cast, compile, encounter, map, shared, story, talk, things, translations, trial,
+    FileFault, cast, compile, encounter, map, scene, shared, story, talk, things, translations,
+    trial,
 };
 
 /// The small mission without what cannot be compiled yet.
@@ -91,14 +93,14 @@ fn a_file_of_a_kind_that_nothing_plays_yet_is_told_line_by_line() {
         (
             "things",
             "thing winch levers at=\"bridge\"",
-            None,
+            None::<&str>,
             vec!["thing"],
         ),
         (
             "scenes/talk",
-            "scene talk {\n}",
-            Some("play talk"),
-            vec!["scene"],
+            "cutscene talk {\n}",
+            None,
+            vec!["cutscene"],
         ),
     ] {
         let mut texts = texts();
@@ -164,6 +166,7 @@ stage mill {
             }
         }
         encounter defence
+        play chat
     }
     on enter=bridge_end {
         win
@@ -174,8 +177,9 @@ stage mill {
 }
 ";
     // No trap lies where another one does or where somebody comes in, whatever is drawn.
-    let new = "point well x=9 y=0 z=0\npoint pit x=12 y=0 z=0\n";
-    let points = format!("{}{new}", map::tests::POINTS);
+    let new = "point well x=9 y=0 z=0 on-ground=#true\npoint pit x=12 y=0 z=0 on-ground=#true\n";
+    let looked_at = map::tests::POINTS.replace("point room x=6 y=0 z=0", "point room x=6 y=0 z=0 on-ground=#true");
+    let points = format!("{looked_at}{new}");
     let things = things::tests::THINGS.replace("gate at=\"bridge\"", "gate at=\"well\"");
     let things = things.replace("at=\"room meeting\"", "at=\"room pit\" told=\"weaver\"");
     let props = format!(
@@ -188,6 +192,8 @@ stage mill {
     );
     let sites = map::tests::SITES.replace("site herd", "site lodge");
     let encounters = encounter::tests::ENCOUNTERS.replace("mill", "lodge");
+    // A way to the stage it is played in would lead nowhere.
+    let scene = scene::tests::SCENE.replace(" goto=mill", "");
     // What this mission does not have: the answer, the searched stash and a restart that could be used.
     let trials = trial::tests::TRIALS
         .replace("        answer stay\n", "")
@@ -215,6 +221,7 @@ stage mill {
         ("first/stages/crossing.kdl", &stage),
         ("first/stages/mill.kdl", mill),
         ("first/talks/buy.kdl", &talk),
+        ("first/scenes/chat.kdl", &scene),
         ("first/encounters/defence.kdl", &encounters),
         ("first/tests/run.kdl", &trials),
         ("first/remarks.kdl", REMARKS),
@@ -478,6 +485,93 @@ fn a_chapter_is_compiled_with_what_its_stages_share() {
     let of_stage = |stage: &str| mission.stages[&name(stage)].chapter.clone();
     assert_eq!([of_stage("crossing"), of_stage("barn")], [None, Some(name("mill"))]);
     assert_eq!(Mission::load(&mission.save()), Ok(mission));
+}
+
+/// The small mission with a short scene of these lines, which its first stage shows.
+fn with_a_cutscene(lines: &str) -> Result<Mission, Vec<String>> {
+    let mut texts = texts();
+    let cutscene = format!("format 1\ncutscene arrival most=16 {{\n{lines}\n}}\n");
+    texts.insert("first/scenes/arrival.kdl".to_owned(), cutscene);
+    let stage = texts.get_mut("first/stages/crossing.kdl").unwrap();
+    *stage = stage.replace("set bell_rung 1", "set bell_rung 1\n        show arrival");
+    compiled(&texts)
+}
+
+#[test]
+fn a_short_scene_is_compiled_with_its_shots_and_what_stands_beside_them() {
+    let mission = with_a_cutscene(
+        "    mark at=bridge
+    needs calm-within=60 together=10 wait=20
+    actors baker
+    shot along=\"loft floor\" look-at=bridge for=5 zoom=35 {
+        say baker \"Look.\" {
+            at-share 50 {
+                set bell_rung 2
+            }
+        }
+        at 2 {
+            set bell_rung 3
+        }
+    }
+    shot close=baker for=4 through=black
+    captions-only {
+        say baker \"Look.\"
+    }",
+    )
+    .unwrap_or_else(|faults| panic!("{faults:?}"));
+    let arrival = &mission.cutscenes[&name("arrival")];
+    let [first, close] = &arrival.shots[..] else {
+        panic!("{:?}", arrival.shots);
+    };
+    assert_eq!(first.eye, Eye::Along(vec![name("loft"), name("floor")]));
+    assert!(!first.through_black && close.through_black);
+    assert_eq!(close.eye, Eye::Close(name("baker")));
+    let after: Vec<Seconds> = first.steps.iter().filter_map(|step| match step {
+        Step::Beside { after, steps: _ } => Some(*after),
+        _ => None,
+    }).collect();
+    assert_eq!(after, [Seconds(2.0)]);
+    let shares = first.steps.iter().find_map(|step| match step {
+        Step::Deed(Deed::Say { shares, .. }) => Some(shares.len()),
+        _ => None,
+    });
+    assert_eq!(shares, Some(1));
+    assert_eq!(arrival.captions_only.len(), 1);
+    assert!(arrival.needs.is_some() && !arrival.always);
+}
+
+#[test]
+fn a_shot_that_is_told_no_way_or_two_or_nothing_to_look_at_is_refused() {
+    for (shot, told) in [
+        ("shot look-at=bridge for=3", "goes one way"),
+        ("shot to=floor look-at=bridge for=3", "goes one way"),
+        ("shot from=loft close=baker for=3", "goes one way"),
+        ("shot from=loft for=3", "says look-at="),
+        ("shot close=baker look-at=bridge for=3", "says look-at="),
+    ] {
+        let Err(faults) = with_a_cutscene(&format!("    actors baker\n    {shot}")) else {
+            panic!("{shot} is compiled");
+        };
+        assert!(faults.iter().any(|fault| fault.contains(told)), "{shot}: {faults:?}");
+    }
+}
+
+#[test]
+fn a_short_scene_that_passes_its_most_is_refused_with_the_language_and_the_time() {
+    // Before and after the shot the players are held for 3.8 s, so a shot of 13 s passes the most of 16 s.
+    let faults = with_a_cutscene("    shot close=baker for=13").unwrap_err();
+    let told = "the scene takes 16.8 s in en, and its most= is 16.0 s: shorten its lines or its shots";
+    assert_eq!(faults, [format!("first/scenes/arrival.kdl:2: {told}")]);
+}
+
+#[test]
+fn a_shot_that_its_waits_hold_longer_counts_with_them() {
+    let faults = with_a_cutscene("    shot close=baker for=4 {\n        wait 14\n    }").unwrap_err();
+    assert!(faults.iter().any(|fault| fault.contains("the scene takes 17.8 s")), "{faults:?}");
+}
+
+fn name(word: &str) -> Name {
+    Name::new(word).unwrap()
 }
 
 #[test]

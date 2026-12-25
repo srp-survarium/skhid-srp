@@ -3,19 +3,12 @@
 #[cfg(test)]
 mod tests;
 
-use std::time::Duration;
-
 use mission::condition::Reading;
 use mission::text::Number;
+pub use mission::reading::{reading_time, time_to_read};
 use mission::{Company, Counted, Language, Name, Text, Who};
 
 use super::Moment;
-
-/// Hundredths of a second that a reader takes for a word.
-const READING_A_WORD: usize = 35;
-/// Words stay for so many seconds at the least and at the most.
-const SHORTEST: usize = 2;
-const LONGEST: usize = 7;
 
 /// The line as a player of this language reads it: in his own where somebody has translated it, or else in English. Of a
 /// line with a number he reads the form that his language has for it, by the first number of the English line.
@@ -74,16 +67,4 @@ fn now(counted: &Name, moment: Moment) -> i64 {
             0
         }
     }
-}
-
-/// How long these words take to read, with no floor and no ceiling.
-pub fn time_to_read(words: &str) -> Duration {
-    let centiseconds = words.split_whitespace().count() * READING_A_WORD;
-    Duration::from_millis(centiseconds as u64 * 10)
-}
-
-/// How many seconds these words stay.
-pub fn reading_time(words: &str) -> u64 {
-    let read = (words.split_whitespace().count() * READING_A_WORD).div_ceil(100);
-    read.clamp(SHORTEST, LONGEST) as u64
 }

@@ -1,13 +1,14 @@
 //! Patch 614: the sounds of a mission that are heard at a place (docs/notes/client_patch.md). The rule's state, patch
 //! 600's part of the world, says since when each plays, and the crate which of its strokes begins now
 //! (`mission_rule::State::stroke_to_begin`). So every game hears the same, and one that comes in while a sound goes on
-//! hears it from the next stroke on. A game plays a stroke once, whatever becomes of its clock.
+//! hears it from the next stroke on. A game plays a stroke once, whatever becomes of its clock. A door is heard in the
+//! same way, once as its leaf sets off.
 #![forbid(unsafe_code)]
 
 use core::ffi::CStr;
 
 use mission_rule::tables::Point;
-use mission_rule::{SOUNDS, SoundKind, Stroke, sounds};
+use mission_rule::{DOORS, Leaf, SOUNDS, SoundKind, Stroke, doors, sounds};
 
 use crate::mission_rule::with_rule;
 use crate::this_match::ThisMatch;
@@ -19,8 +20,8 @@ use crate::vostok::world::{GameWorld, Playback};
 use crate::vostok::{Context, Flow, GameCell, Lock, NoExit, Thread, mission_sounds_on_loaded_entry};
 
 /// The takes of every sound: the bell's four short strikes and the one that rings out (content pack alarm-bell),
-/// then the game's own blade on thin metal and its charger's crackle of current.
-const TAKES: [&CStr; 7] = [
+/// then the game's own blade on thin metal and its charger's crackle of current, then its door that opens and shuts.
+const TAKES: [&CStr; 9] = [
     c"props/alarm_bell_srp/strike_0",
     c"props/alarm_bell_srp/strike_1",
     c"props/alarm_bell_srp/strike_2",
@@ -28,7 +29,13 @@ const TAKES: [&CStr; 7] = [
     c"props/alarm_bell_srp/ring_out",
     c"material/melee_hit/metal_thin_hit/melee_metal_thin_01",
     c"devices/electric_device_charger/random_work_01",
+    c"scapes/level_02/door_upstairs_01",
+    c"scapes/level_02/door_closed",
 ];
+const DOOR_OPENS: usize = 7;
+const DOOR_SHUTS: usize = 8;
+/// A door that moved longer ago than this is not heard any more by a game that comes to it, ms.
+const DOOR_HEARD_MS: u32 = 1_000;
 /// The take of each of the bell's strokes.
 const BELL: [usize; 8] = [0, 1, 2, 3, 0, 1, 2, 4];
 const CABLE_CUT: [usize; 2] = [5, 6];
@@ -50,10 +57,14 @@ static LOADED: Lock<[Asset<Emitter>; TAKES.len()]> = Lock::new([const { Asset::U
 /// A stroke of each of the mission's sounds, if it has one.
 pub(crate) type Strokes = [Option<Stroke>; SOUNDS as usize];
 
-/// Which of the strokes that begin now this game has not heard; `last` is the latest it has heard of each sound. The
+/// When each of the mission's doors moved last, if that was just now.
+type Moves = [Option<u32>; DOORS as usize];
+
+/// Which of the strokes that begin now (or of the doors' moves) this game has not heard; `last` is the latest it has
+/// heard of each. The
 /// clock goes back when a match's world is sent anew, to 50 ms and then to that world's time, so in a match only a
 /// later stroke is new. A recording that is wound back is heard again.
-pub(crate) fn unheard(playback: Playback, last: Strokes, begins: Strokes) -> Strokes {
+pub(crate) fn unheard<T: Ord + Copy, const N: usize>(playback: Playback, last: [Option<T>; N], begins: [Option<T>; N]) -> [Option<T>; N] {
     core::array::from_fn(|row| {
         begins[row].filter(|stroke| {
             last[row].is_none_or(|last| match playback {
@@ -66,6 +77,27 @@ pub(crate) fn unheard(playback: Playback, last: Strokes, begins: Strokes) -> Str
 
 /// The latest stroke that this game has heard of each sound of its mission.
 static LAST: GameCell<ThisMatch<Strokes>> = GameCell::new(ThisMatch::NONE);
+/// The same of each of its doors.
+static LAST_MOVES: GameCell<ThisMatch<Moves>> = GameCell::new(ThisMatch::NONE);
+
+/// A door's move that is heard: its take and where its leaf stands then.
+#[derive(Clone, Copy)]
+struct DoorMove {
+    at: u32,
+    take: usize,
+    leaf: Leaf,
+}
+
+fn moved_now(rule: &mission_rule::State, tables: &mission_rule::Tables, now: u32) -> [Option<DoorMove>; DOORS as usize] {
+    let mut moves = [None; DOORS as usize];
+    for (door, heard) in doors().zip(&mut moves) {
+        let moved = rule.door_set_off(door).filter(|&(at, _)| now.saturating_sub(at) < DOOR_HEARD_MS);
+        *heard = moved.zip(rule.door_leaf(tables, door)).map(|((at, opens), leaf)| {
+            DoorMove { at, take: if opens { DOOR_OPENS } else { DOOR_SHUTS }, leaf }
+        });
+    }
+    moves
+}
 
 /// Every frame after the simulation's move: the strokes that begin are heard from their places.
 pub fn on_frame(ctx: &mut Context<'_>) -> Flow<NoExit> {
@@ -75,11 +107,12 @@ pub fn on_frame(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let begins = world.newest_time().and_then(|now| {
         with_rule(thread, |rule, tables| {
             let places: [Option<(Point, SoundKind)>; SOUNDS as usize] = row_by_row(|row| tables.sound(row));
-            (places, row_by_row(|row| rule.stroke_to_begin(tables, row, now.0)))
+            let has_doors = doors().next().and_then(|door| tables.door(door)).is_some();
+            (places, row_by_row(|row| rule.stroke_to_begin(tables, row, now.0)), has_doors, moved_now(rule, tables, now.0))
         })
     });
-    let Some((places, begins)) = begins else { return Flow::Continue };
-    if places.iter().flatten().next().is_none() {
+    let Some((places, begins, has_doors, moves)) = begins else { return Flow::Continue };
+    if places.iter().flatten().next().is_none() && !has_doors {
         return Flow::Continue;
     }
     ask(thread);
@@ -89,7 +122,25 @@ pub fn on_frame(ctx: &mut Context<'_>) -> Flow<NoExit> {
     for (stroke, (point, kind)) in new.iter().zip(places).filter_map(|(stroke, place)| (*stroke).zip(place)) {
         play(thread, &world, kind, stroke, point);
     }
+    let last = LAST_MOVES.get(thread).of(thread).unwrap_or_default();
+    let new = unheard(world.playback(), last, moves.map(|heard| heard.map(|door| door.at)));
+    LAST_MOVES.set(thread, ThisMatch::now(thread, core::array::from_fn(|row| new[row].or(last[row]))));
+    for door in new.iter().zip(moves).filter_map(|(new, heard)| new.and(heard)) {
+        play_door(thread, &world, door);
+    }
     Flow::Continue
+}
+
+/// From the middle of the leaf.
+fn play_door(thread: &Thread, world: &GameWorld<'_>, door: DoorMove) {
+    let Leaf { hinge, edge, high } = door.leaf;
+    let middle = [(hinge[0] + edge[0]) / 2.0, hinge[1] + high / 2.0, (hinge[2] + edge[2]) / 2.0];
+    let Some(at) = WorldPoint::parse(middle) else { return };
+    LOADED.with(thread, |takes| {
+        if let Asset::Ready(sound) = &takes[door.take] {
+            world.play_sound_at(sound, at);
+        }
+    });
 }
 
 fn row_by_row<T: Copy>(of: impl Fn(mission_rule::SoundRow) -> Option<T>) -> [Option<T>; SOUNDS as usize] {

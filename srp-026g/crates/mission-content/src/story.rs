@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 
 use mission::story::{
     Ask, AtShare, Chapter, Deed, DoorWord, Event, Fires, Gesturing, Goal, Happening, Led, Objective, Offered, Order, Pressure,
-    Rule, Stage, Step, Tally, Timing, Track, Trail, Treats,
+    Rule, RunsWhile, Stage, Step, Tally, Timing, Track, Trail, Treats,
 };
 use mission::talk::Answer;
 use mission::{Company, Metres, Name, Seconds, Speaker, Spot, Text, Whereabouts, Who};
@@ -94,6 +94,23 @@ pub(crate) fn tracks(definitions: &mut Definitions) -> BTreeMap<Name, Track> {
             rules: rules(reader, block),
         }
     })
+}
+
+/// The clocks that run only while something holds, by their names. The rules have seen that every line of one name
+/// says the same.
+pub(crate) fn clocks(definitions: &mut Definitions) -> BTreeMap<Name, RunsWhile> {
+    let clocks = definitions.every_file(|reader, lines| {
+        let lines = lines.deep().into_iter();
+        let timers = lines.filter(|line| line.step() == Some(StepKind::Timer));
+        let clocks = timers.filter_map(|line| {
+            let written: Written = line.at_most_one("while")?;
+            let condition = reader.condition(&written);
+            let why = line.at_most_one("why");
+            Some((line.one("id"), RunsWhile { condition, why }))
+        });
+        clocks.collect::<Vec<_>>()
+    });
+    clocks.into_iter().flatten().collect()
 }
 
 /// What a stage holds, and a chapter for its stages: the goal, how long the dead lie and the rules.
@@ -216,13 +233,16 @@ pub(crate) fn event(reader: &mut Reader, line: Given) -> Option<Event> {
         }),
         EventKind::Found => Event::Happening(Happening::Found(line.one("found"))),
         EventKind::Sprung => Event::Happening(Happening::Sprung(line.one("sprung"))),
+        EventKind::Spent => Event::Happening(Happening::Spent(line.one("spent"))),
         EventKind::Thrown => Event::Happening(Happening::Thrown(line.one("thrown"))),
+        EventKind::Opened => Event::Happening(Happening::Opened {
+            door: line.one("opened"),
+            by: reader.at_most_one(line, "who"),
+        }),
         EventKind::Leave
         | EventKind::Stay
         | EventKind::Disarmed
-        | EventKind::Opened
-        | EventKind::Left
-        | EventKind::Spent => {
+        | EventKind::Left => {
             reader.not_yet(line);
             return None;
         }
@@ -246,7 +266,15 @@ fn spot_on_the_map(reader: &mut Reader, line: Given, word: &str) -> Option<Spot>
 
 /// The steps in a block, without those that are not compiled yet.
 pub(crate) fn steps(reader: &mut Reader, lines: Lines) -> Vec<Step> {
-    let mut lines = lines.every().peekable();
+    steps_among(reader, lines.every())
+}
+
+/// The same for these lines of a block, which may hold other things beside its steps.
+pub(crate) fn steps_among<'a>(
+    reader: &mut Reader,
+    lines: impl Iterator<Item = Given<'a>>,
+) -> Vec<Step> {
+    let mut lines = lines.peekable();
     let mut steps = Vec::new();
     while let Some(line) = lines.next() {
         if StepKind::of(line.word()) == Some(StepKind::If) {
@@ -288,7 +316,8 @@ fn step(reader: &mut Reader, line: Given) -> Option<Step> {
             by: line.one("n"),
         },
         StepKind::Timer => {
-            reader.not_yet_values(line, &["while", "paused", "why"]);
+            // What it runs while, and what is read while it stands, are the clock's own: [`clocks`].
+            reader.not_yet_values(line, &["paused"]);
             Step::Timer {
                 clock: line.one("id"),
                 runs: line.one("s"),
@@ -386,11 +415,11 @@ fn step(reader: &mut Reader, line: Given) -> Option<Step> {
         StepKind::If | StepKind::Else => return None,
         StepKind::Do => Step::Sequence(steps(reader, line.block())),
         StepKind::Wait => Step::Wait(line.one("s")),
+        StepKind::Play => Step::Play(line.one("s")),
+        StepKind::Show => Step::Show(line.one("c")),
         StepKind::Ask => Step::Ask(Box::new(ask(reader, line))),
         StepKind::Switch
         | StepKind::Kill
-        | StepKind::Play
-        | StepKind::Show
         | StepKind::Pose
         | StepKind::Pair
         | StepKind::Music
@@ -405,12 +434,13 @@ fn step(reader: &mut Reader, line: Given) -> Option<Step> {
     })
 }
 
-/// A man who opens or shuts it with his motion, "who", is not built yet.
+/// A door, and for "open" and "shut" the man who does it with his motion, if the step names one.
 fn door(reader: &mut Reader, line: Given, word: DoorWord) -> Deed {
-    if matches!(word, DoorWord::Open | DoorWord::Shut) {
-        reader.not_yet_values(line, &["who"]);
-    }
-    Deed::Door { door: line.one("d"), word }
+    let who = match word {
+        DoorWord::Open | DoorWord::Shut => reader.at_most_one(line, "who"),
+        DoorWord::Lock | DoorWord::Unlock => None,
+    };
+    Deed::Door { door: line.one("d"), word, who }
 }
 
 /// Seconds that a wave waits for an entry of its own before it takes any that nobody sees.
@@ -456,6 +486,7 @@ fn pressure(reader: &mut Reader, line: Given) -> Option<Deed> {
     };
     let holds: Written = line.one("while");
     let pressure = Pressure {
+        name: line.one("id"),
         keep: line.one("keep"),
         per_player: line.at_most_one("per-player"),
         holds: reader.condition(&holds),
@@ -574,7 +605,8 @@ pub(crate) fn order_among(reader: &mut Reader, line: Given, orders: Vec<Given>) 
         },
         OrderKind::Carry => carry(reader, *order),
         OrderKind::Wreck => Order::Wreck { target: order.one("target"), seconds: order.at_most_one("seconds") },
-        OrderKind::Hunt | OrderKind::LookForMissing => {
+        OrderKind::Hunt => Order::Hunt(order.one("carrier-of")),
+        OrderKind::LookForMissing => {
             reader.not_yet(*order);
             return None;
         }
@@ -614,16 +646,16 @@ fn attack(reader: &mut Reader, order: Given) -> Option<Order> {
 
 /// The words about those whom he takes with him say nothing when he takes nobody.
 fn walk(reader: &mut Reader, order: Given) -> Order {
-    reader.not_yet_values(order, &["enemies"]);
     let led = match reader.at_most_one(order, "with") {
         Some(who) => Some(Led {
             who,
             wait_beyond: order.at_most_one("wait-beyond"),
             how: order.at_most_one("how"),
+            enemies: order.at_most_one("enemies"),
             listens: order.at_most_one("listens").unwrap_or(true),
         }),
         None => {
-            let of_company = ["wait-beyond", "how", "listens"].into_iter();
+            let of_company = ["wait-beyond", "how", "enemies", "listens"].into_iter();
             for word in of_company.filter(|word| order.has(word)) {
                 reader.fault(Fault::new(order.node.line, Unfit::NobodyLed(word)));
             }

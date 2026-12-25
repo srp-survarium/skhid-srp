@@ -15,7 +15,7 @@ use ::mission::things::{Find, Found, Target, Trap, is_in_reach};
 use ::mission::words::{Base, BodyPart, Formation, How};
 use ::mission::{Arrival, Company, DeadEnd, Humans, Language, Metres, Mission, Name, Seconds, Span, Spot, Text, Whereabouts, Who};
 use mapdata::motion::keys;
-use mission_rule::{Comes, Command, Life, Place, Side, SoundRow, TrapRow, Value, Verdict};
+use mission_rule::{Comes, Command, Life, Place, Side, SoundRow, TrapRow, Value, Verdict, View};
 use session::v026g::match_kind::{MatchKind, MissionLevel};
 use srp_validate::panel::Line;
 use survarium::v026g::maps::{self, MapId};
@@ -768,6 +768,8 @@ fn a_calm_man_is_told_to_make_a_gesture_that_the_mission_has_and_no_other() {
 struct CalmWeaver {
     bench: Bench,
     place: u8,
+    /// His number in the mission's cast.
+    man: usize,
 }
 
 impl CalmWeaver {
@@ -803,13 +805,13 @@ impl CalmWeaver {
         bench.server.games.get_mut(&bench.match_id).expect("the match is running").order(&[weaver], Some(&stays));
         show(&mut bench, place.into(), Some(bridge()));
         bench.run(5_000);
-        Self { bench, place }
+        Self { bench, place, man: weaver }
     }
 
     /// Has the story do this now.
-    fn tells(&mut self, does: impl FnOnce(&mut crate::v026g::game::Game, Instant)) {
+    fn tells(&mut self, does: impl FnOnce(&mut crate::v026g::game::Game, usize, Instant)) {
         let now = self.bench.now();
-        does(self.bench.server.games.get_mut(&self.bench.match_id).expect("the match is running"), now);
+        does(self.bench.server.games.get_mut(&self.bench.match_id).expect("the match is running"), self.man, now);
     }
 
     /// The row of the motion that he was told last.
@@ -828,7 +830,7 @@ const LEANS_ON: u8 = 2;
 fn a_man_acts_as_the_story_tells_and_then_holds_the_pose_the_act_leads_to() {
     let mut weaver = CalmWeaver::at_the_bridge();
     assert_eq!(weaver.told(), None);
-    weaver.tells(|game, now| game.has_him_act(&name("weaver"), &name("lean_on"), now));
+    weaver.tells(|game, man, now| game.has_him_act(man, &name("lean_on"), now));
     weaver.bench.run(500);
     assert_eq!(weaver.told(), Some(LEANS_ON));
     weaver.bench.run(5_000);
@@ -841,7 +843,7 @@ fn a_man_turns_to_what_he_points_at_and_then_makes_the_gesture() {
     let mut weaver = CalmWeaver::at_the_bridge();
     let at = Some(Whereabouts::At(Spot::Point(name("room"))));
     let points = Gesturing { gesture: name("halt"), at };
-    weaver.tells(|game, now| game.has_him_make(&name("weaver"), &points, now));
+    weaver.tells(|game, man, now| game.has_him_make(man, &points, now));
     weaver.bench.run(3_000);
     assert_eq!(weaver.told(), Some(HALTS));
     weaver.bench.assert_no_faults();
@@ -853,13 +855,13 @@ fn a_dead_man_makes_nothing_of_what_the_story_tells_him() {
     let mut weaver = CalmWeaver::at_the_bridge();
     let at = Some(Whereabouts::At(Spot::Point(name("room"))));
     let points = Gesturing { gesture: name("halt"), at };
-    weaver.tells(|game, now| game.has_him_make(&name("weaver"), &points, now));
+    weaver.tells(|game, man, now| game.has_him_make(man, &points, now));
     show(&mut weaver.bench, weaver.place.into(), None);
     weaver.bench.run(5_000);
     let commands = calm_and_commands(&weaver.bench, weaver.place).1;
-    weaver.tells(|game, now| game.has_him_act(&name("weaver"), &name("lean_on"), now));
-    weaver.tells(|game, now| game.has_him_make(&name("weaver"), &Gesturing { gesture: name("halt"), at: None }, now));
-    weaver.tells(|game, _| game.has_him_face(&name("weaver"), &Whereabouts::NearestHuman));
+    weaver.tells(|game, man, now| game.has_him_act(man, &name("lean_on"), now));
+    weaver.tells(|game, man, now| game.has_him_make(man, &Gesturing { gesture: name("halt"), at: None }, now));
+    weaver.tells(|game, man, _| game.has_him_face(man, &Whereabouts::NearestHuman));
     weaver.bench.run(3_000);
     assert_eq!(calm_and_commands(&weaver.bench, weaver.place).1, commands);
     assert_ne!(weaver.told(), Some(HALTS));
@@ -878,8 +880,8 @@ fn a_man_who_notices_a_player_drops_what_the_story_told_him_to_do() {
         weaver.bench.until(5_000, |bench| !calm_and_commands(bench, place).0)
     });
     assert!(is_noticed);
-    weaver.tells(|game, now| game.has_him_make(&name("weaver"), &Gesturing { gesture: name("halt"), at: None }, now));
-    weaver.tells(|game, now| game.has_him_act(&name("weaver"), &name("lean_on"), now));
+    weaver.tells(|game, man, now| game.has_him_make(man, &Gesturing { gesture: name("halt"), at: None }, now));
+    weaver.tells(|game, man, now| game.has_him_act(man, &name("lean_on"), now));
     weaver.bench.run(1_000);
     assert_ne!(weaver.told(), Some(HALTS));
     assert_ne!(weaver.told(), Some(LEANS_ON));
@@ -2134,7 +2136,7 @@ fn a_man_goes_with_the_players_as_long_as_the_story_orders_it() {
 #[test]
 fn a_man_goes_a_route_before_the_players_and_the_story_hears_that_he_has_come() {
     let who = || Who::Character(name("weaver"));
-    let led = Some(Led { who: Who::Humans, wait_beyond: None, how: Some(How::Cover), listens: true });
+    let led = Some(Led { who: Who::Humans, wait_beyond: None, how: Some(How::Cover), enemies: None, listens: true });
     let leads = Step::Deed(Deed::Order { who: who(), order: Order::Walk { route: name("ring"), led } });
     let arrives = Happening::Arrived { who: name("weaver"), at: name("room") };
     let mut mission = with_rules(mission(Humans { least: 1, most: 1 }, 1), vec![at_the_bridge(vec![leads]), once(arrives, vec![Step::Win])]);
@@ -2840,4 +2842,39 @@ fn a_player_who_kills_a_needed_friend_twice_is_out_and_cannot_come_back() {
     let result = ended_within(&mut bench, 60_000);
     let his = &result.players[0];
     assert!(his.left && !his.present_at_end, "{his:?}");
+}
+
+/// The whole squad is down and the mission has a restart left: the games begin the run anew behind the black, the
+/// mission's people leave and come in again, and the players are let go with a life more to pay their supplies by.
+#[test]
+fn a_squad_that_is_down_goes_back_and_everybody_comes_in_again() {
+    let mut mission = the_mission();
+    mission.head.restarts = 1;
+    let setup = roster(&mission, 2);
+    let mut bench = bench_of(mission, setup, Settings::default());
+    bench.join(0);
+    bench.join(1);
+    assert!(bench.until(3_000, two_play), "{:?}", bench.clients[0].entered());
+    let squad = |bench: &mut Bench, stands: Option<[f32; 3]>| {
+        for (game, player) in [(0, 0), (0, 1), (1, 0), (1, 1)] {
+            show_in(bench, game, player, stands);
+        }
+    };
+    squad(&mut bench, Some(bridge()));
+    bench.run(5_000);
+    let in_match = |bench: &Bench| bench.clients[0].sim.rule_at(bench.clock()).mask;
+    let before = in_match(&bench);
+    let restarts = |bench: &Bench| bench.clients[0].sim.mission_at(bench.clock()).restarts();
+    let view = |bench: &Bench| bench.clients[0].sim.mission_at(bench.clock()).view().map(|(view, _)| view);
+
+    squad(&mut bench, None);
+    assert!(bench.until(40_000, |bench| restarts(bench) == 1));
+    assert_eq!(view(&bench), Some(View::BLACK));
+    squad(&mut bench, Some(bridge()));
+    assert!(bench.until(40_000, |bench| view(bench).is_none()));
+    bench.run(10_000);
+    assert_eq!(in_match(&bench), before, "everybody is in again");
+    assert_eq!(restarts(&bench), 1);
+    assert_eq!(bench.game().lives_by_restarts(), 1);
+    bench.assert_no_faults();
 }

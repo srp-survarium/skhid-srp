@@ -27,13 +27,14 @@ use std::time::Duration;
 
 use mission::cast::Cast;
 use mission::map::Position;
-use mission::story::Happening;
+use mission::story::{DoorWord, Happening};
 use mission::words::HumanEvent;
 use mission::{Company, Map, Mission, Name, Seconds, Spot, Who};
 
 use self::gaze::Gazes;
 
 use super::carried::{Things, changes};
+use super::doors::DoorNow;
 use super::run::{Happened, Run, Use, UseDoes, World};
 use super::word::{Friend, FriendWord};
 
@@ -67,6 +68,8 @@ pub struct Sight<'a> {
     /// The places of the match whose bodies a foe sees now, or by whom a shot has just fallen.
     pub threatened: BTreeSet<usize>,
     pub things: Things,
+    /// How each of the mission's doors stands.
+    pub doors: BTreeMap<Name, DoorNow>,
     /// Whether nothing of the map stands between two places.
     pub is_clear: &'a dyn Fn(Position, Position) -> bool,
 }
@@ -143,6 +146,8 @@ pub struct Seen {
     pub takers: BTreeMap<Name, usize>,
     /// What players have done with a carried thing. The story hears of it as the world shows it changing hands.
     pub handled: Vec<Handled>,
+    /// What players have told doors with the use key, one word each: two who open at once open once.
+    pub turned: BTreeMap<Name, DoorWord>,
     /// What has become of players, each with his place in the match; the story hears the same without the places.
     pub fates: Vec<(usize, HumanEvent)>,
 }
@@ -254,6 +259,13 @@ impl Watch {
                     UseDoes::PutsDown(_) => {
                         seen.handled.push(Handled { by: *place, handling: Handling::PutDown });
                         continue;
+                    }
+                    UseDoes::Turns(door, turn) => {
+                        let Some(word) = turn.word() else { continue };
+                        if seen.turned.insert(door.clone(), word).is_some() || word != DoorWord::Open {
+                            continue;
+                        }
+                        Happening::Opened { door: door.clone(), by: Some(Who::Humans) }
                     }
                 };
                 happened.push(Happened { at, what });
@@ -397,9 +409,9 @@ impl Before {
             let held = press.up.unwrap_or(now).saturating_sub(press.down);
             used.extend(done(uses, spot, press.down, counted, held));
             // A use that lacks something is read and not held: once it is there, the key is pressed anew.
-            let is_locked = !uses.iter().any(|one| one.spot == spot && one.lacks.is_none())
+            let is_barred = !uses.iter().any(|one| one.spot == spot && one.happens())
                 && uses.iter().any(|one| one.spot == spot);
-            hold = (press.up.is_none() && !is_locked).then(|| Hold {
+            hold = (press.up.is_none() && !is_barred).then(|| Hold {
                 spot: spot.clone(),
                 counted: held,
             });
@@ -470,7 +482,7 @@ fn friends(sight: &Sight, uses: &[Use]) -> Vec<Spot> {
 fn word_at<'a>(spot: &'a Spot, sight: &Sight, friends: &[Spot]) -> Option<(&'a Name, FriendWord)> {
     match spot {
         Spot::Character(name) if friends.contains(spot) => Some((name, sight.friends[name].offers?)),
-        Spot::Character(_) | Spot::Point(_) | Spot::Crate(_) | Spot::Thing(_) => None,
+        Spot::Character(_) | Spot::Point(_) | Spot::Crate(_) | Spot::Thing(_) | Spot::Door(_) => None,
     }
 }
 
@@ -515,7 +527,7 @@ fn done<'u>(
     counted: Option<Duration>,
     held: Duration,
 ) -> Vec<(Duration, Use<'u>)> {
-    let here = uses.iter().filter(|one| one.spot == spot && one.lacks.is_none());
+    let here = uses.iter().filter(|one| one.spot == spot && one.happens());
     let done = here.filter_map(|&one| {
         let takes = one.hold.map_or(Duration::ZERO, Seconds::duration);
         let is_new = counted.is_none_or(|counted| takes > counted);

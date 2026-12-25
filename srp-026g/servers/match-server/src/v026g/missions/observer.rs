@@ -14,6 +14,7 @@ use mission::{Company, Member, Mission, Name, Who};
 use super::bodies::Presence;
 use super::crowd::{Crowd, Somebody};
 use mission_run::carried::{ThingAt, Things};
+use mission_run::doors::DoorNow;
 use mission_run::in_play::Scene;
 use super::men_in_places::MenInPlaces;
 use mission_run::run::{WaveMen, World};
@@ -76,6 +77,10 @@ pub struct Reckoning<'a> {
     /// The things at which they work now, each with the time that the work still takes.
     pub at_work: &'a [(Name, Duration)],
     pub things: &'a Things,
+    /// Who holds this post now, by his number in the mission's list.
+    pub holder: &'a dyn Fn(&Name) -> Option<usize>,
+    /// How each of the mission's doors stands.
+    pub doors: &'a BTreeMap<Name, DoorNow>,
     /// The places of the players at whom one of the people has just been shooting.
     pub under_fire: &'a BTreeSet<usize>,
     /// Where players have fired guns without silencers since the last look, and where their grenades have gone off.
@@ -106,9 +111,9 @@ impl Observer {
         }
     }
 
-    /// The match at this time of the story.
-    pub fn look<'m>(&mut self, mission: &'m Mission, at: Duration, reckoning: &Reckoning<'m>) -> Look<'m> {
-        let Reckoning { places, away, reckoned, presence, is_held, friends, watch, counts_on, done, wrecked, threatened, at_work, things, under_fire, shots, blasts, relations } =
+    /// The match at this time of the story, in which the men of `parts` play their parts of its scenes.
+    pub fn look<'m>(&mut self, mission: &'m Mission, at: Duration, reckoning: &Reckoning<'m>, parts: &BTreeMap<Name, usize>) -> Look<'m> {
+        let Reckoning { places, away, reckoned, presence, is_held, friends, watch, counts_on, done, wrecked, threatened, at_work, things, doors, under_fire, shots, blasts, relations, holder } =
             *reckoning;
         let there = |place: usize| reckoned.get(place).copied().unwrap_or(Reckoned::Empty);
         let men: Vec<Somebody> = (places.of_men().enumerate())
@@ -166,8 +171,7 @@ impl Observer {
             let is_one = places.place_of(man).is_some_and(|place| threatened.contains(&place));
             someone.character.filter(|_| is_one).map(|character| character.name.clone())
         });
-        let characters = named().filter_map(|(man, someone)| {
-            let name = someone.character?.name.clone();
+        let character_of = |man: usize| {
             let is_there = men[man].presence == Presence::Alive;
             let place = places.place_of(man)?;
             let feet = men[man].feet.filter(|_| is_there)?;
@@ -175,15 +179,18 @@ impl Observer {
                 Reckoned::Alive { health, .. } => health,
                 Reckoned::Empty | Reckoned::Unseen | Reckoned::Dead | Reckoned::Killed | Reckoned::Fallen(_) => return None,
             };
-            Some((
-                name,
-                Character {
-                    place,
-                    feet,
-                    health,
-                },
-            ))
-        });
+            Some(Character {
+                place,
+                feet,
+                health,
+            })
+        };
+        // A part of a scene stands for its man wherever a character's name does.
+        let own = named().filter_map(|(man, someone)| Some((someone.character?.name.clone(), man)));
+        let played = parts.iter().map(|(part, &man)| (part.clone(), man));
+        let characters = own.chain(played).filter_map(|(name, man)| Some((name, character_of(man)?)));
+        let posts = mission.scenes.values().flat_map(|scene| scene.roles.values());
+        let holders = posts.filter_map(|post| Some((post.clone(), holder(post)?)));
         let does = |did: &Did| {
             let man = places.man_at(did.by)?;
             // A call for help that nobody of the squad is near enough to know of is read by nobody.
@@ -248,11 +255,14 @@ impl Observer {
             places,
             things,
             relations,
+            doors,
             done: done.iter().filter_map(does).collect(),
             wrecked: wrecked.to_vec(),
             under_fire: under_fire.clone(),
             at_work: at_work.to_vec(),
             characters: characters.collect(),
+            holders: holders.collect(),
+            parts: parts.clone(),
             friends: friends.collect(),
             living,
             crowd: Crowd {
@@ -302,6 +312,7 @@ pub struct Look<'m> {
     places: &'m MenInPlaces,
     things: &'m Things,
     relations: &'m Changed,
+    doors: &'m BTreeMap<Name, DoorNow>,
     done: Vec<Does>,
     wrecked: Vec<Name>,
     /// The places of the players at whom one of the mission's people has just been shooting.
@@ -316,6 +327,9 @@ pub struct Look<'m> {
     dead: BTreeSet<usize>,
     characters: BTreeMap<Name, Character>,
     friends: BTreeMap<Name, Friend>,
+    /// Who holds each post that a part of a scene asks for.
+    holders: BTreeMap<Name, usize>,
+    parts: BTreeMap<Name, usize>,
 }
 
 impl Look<'_> {
@@ -340,12 +354,14 @@ impl Look<'_> {
                 threatened: self.threatened.clone(),
                 threatened_men: self.threatened_men.clone(),
                 things: self.things.clone(),
+                doors: self.doors.clone(),
                 is_clear,
             },
             world: self,
             around: self,
             done: &self.done,
             wrecked: &self.wrecked,
+            held_for: Duration::ZERO,
             at_work: &self.at_work,
         }
     }
@@ -388,7 +404,8 @@ impl Look<'_> {
     }
 
     fn health(&self, character: &Name) -> f64 {
-        let man = self.crowd.mission.cast.man(character);
+        let part = self.parts.get(character).copied();
+        let man = part.unwrap_or_else(|| self.crowd.mission.cast.man(character));
         let is_dead = self.crowd.men[man].presence == Presence::Dead;
         match self.characters.get(character) {
             Some(character) => character.health,
@@ -400,8 +417,13 @@ impl Look<'_> {
 }
 
 impl World for Look<'_> {
+    fn door(&self, door: &Name) -> DoorNow {
+        self.doors.get(door).copied().unwrap_or_default()
+    }
+
     fn number(&self, reading: &Reading) -> f64 {
         match reading {
+            Reading::Open(door) => f64::from(u8::from(self.door(door).open)),
             Reading::Health(character) => self.health(character),
             Reading::Waiting(character) => f64::from(u8::from(self.waits(character))),
             Reading::Counted(member) => self.counted(member) as f64,
@@ -435,6 +457,10 @@ impl World for Look<'_> {
         self.crowd.mission.cast.relation_since(self.relations, one, other)
     }
 
+    fn holder(&self, post: &Name) -> Option<usize> {
+        self.holders.get(post).copied()
+    }
+
     fn is_so(&self, happening: &Happening) -> bool {
         match happening {
             Happening::Enter { area, who } => {
@@ -461,9 +487,10 @@ impl World for Look<'_> {
             | Happening::Dropped(_)
             | Happening::Shot(_)
             | Happening::Grenade(_)
-            | Happening::Look { .. } => false,
-            // The story knows what has been sprung.
-            Happening::Sprung(_) => false,
+            | Happening::Look { .. }
+            | Happening::Opened { .. } => false,
+            // The story knows what has been sprung, and which pressures are spent.
+            Happening::Sprung(_) | Happening::Spent(_) => false,
             // What a target has left the story keeps itself, and the dead it counts by the reading.
             Happening::Damaged(_) | Happening::Mended(_) | Happening::Destroyed(_) | Happening::Killed(_) => false,
             // The story knows what has been found, thrown and pulled, and asks nobody.
@@ -479,6 +506,17 @@ impl Around for Look<'_> {
 
     fn distance(&self, player: usize, character: &Name) -> Option<f64> {
         self.away(player, self.characters.get(character)?.feet)
+    }
+
+    fn is_foe_alarmed_within(&self, from: Position, metres: f64) -> bool {
+        let cast = &self.crowd.mission.cast;
+        let foes = cast.foes();
+        cast.men().iter().zip(&self.crowd.men).any(|(someone, man)| {
+            man.presence == Presence::Alive
+                && man.feet.is_some_and(|feet| feet.distance(from) <= metres)
+                && foes.contains(&cast.groups[&someone.group].side)
+                && self.alert(&someone.group) != Alert::Calm
+        })
     }
 
     fn away(&self, player: usize, from: Position) -> Option<f64> {

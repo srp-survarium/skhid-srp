@@ -225,6 +225,8 @@ pub struct Tactics {
     /// The points the match spawns at.
     pub(super) spawns: MatchSpawns,
     pub hazards: Hazards,
+    /// The map's doors, as this match has them now.
+    pub(super) doors: super::doors::Doors,
     /// The routes humans took on this map and mode (play 17), on its
     /// floors; empty without `SRP_BOT_ROUTES`.
     pub(super) routes: Vec<super::routes::HumanRoute>,
@@ -384,6 +386,7 @@ impl Tactics {
             world: base.world.clone(),
             spawns: MatchSpawns::of(&base.world, shape.into()),
             hazards: base.hazards.clone(),
+            doors: Default::default(),
             routes: Vec::new(),
             perches: Vec::new(),
             perch_share: None,

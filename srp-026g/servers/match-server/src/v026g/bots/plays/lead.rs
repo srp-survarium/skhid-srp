@@ -10,13 +10,14 @@
 //! Told to wait, he goes to cover near by, if there is any. The quiet guide who is on his way goes on to the next stop: the gap was
 //! reckoned to there, and nowhere else.
 //!
-//! Players who have all gone past him need no guide: he comes after them, and leads again once he is before them.
+//! Players who have all gone past him need no guide: he comes after them, and leads again once he is before them. A quiet guide whom
+//! calm men notice, as one who carries the mission's thing, still waits for his own gap then: their going first takes no eyes off him.
 
 use std::collections::VecDeque;
 
 use mission::words::Bark;
 
-use super::duty::{Duty, Told};
+use super::duty::{Duty, InAFight, Told};
 use super::follow::{at_their_pace, cover_within, distance, waits, who_stand};
 use super::along_the_way::Way;
 use super::left_behind::LeftBehind;
@@ -31,6 +32,7 @@ use crate::v026g::bots::geom::flat_to_segment_hypot;
 pub(crate) struct Lead {
     pub(crate) way: Vec<Leg>,
     pub(crate) how: How,
+    pub(crate) in_a_fight: InAFight,
     pub(crate) keeps: Keeps,
     pub(crate) told: Told,
 }
@@ -212,6 +214,11 @@ impl Lead {
         ahead.0.push_front(Leg::Stop(stop));
         Some((bare(at), ahead))
     }
+}
+
+/// Whether calm men notice him: they overlook a careful friend, unless he carries the mission's thing.
+fn is_noticed(cx: &Ctx) -> bool {
+    !cx.view.relations.treated(cx.me.place).unnoticed
 }
 
 /// A stop that no author made: he neither has to stay there nor to look anywhere.
@@ -440,7 +447,7 @@ impl State {
         }
         let is_clear = |next: &&Stop| cx.bot.hunters.iter().all(|&at| flat_to_segment_hypot(at, cx.me.feet, next.at) > cx.num(n::CLEAR_M));
         let next: Vec<Stop> = self.ahead.next().into_iter().filter(is_clear).cloned().collect();
-        let next = if lead.how == How::Quiet && !self.have_passed(squad, cx) {
+        let next = if lead.how == How::Quiet && (!self.have_passed(squad, cx) || is_noticed(cx)) {
             self.finds_a_gap(next, squad, cx)
         } else {
             next.get(self.numbers.below(next.len())).cloned()
@@ -455,6 +462,8 @@ impl State {
     /// The nearest of these stops to which nobody would notice them go now, or one to which there is no quiet to keep. While there is
     /// none he has them wait.
     fn finds_a_gap(&mut self, next: Vec<Stop>, squad: &Squad, cx: &Ctx) -> Option<Stop> {
+        // Who went first on the guide's word, or without it, is not called back.
+        let have_passed = self.have_passed(squad, cx);
         let Does::Stands { waits, .. } = &mut self.does else {
             return None;
         };
@@ -479,7 +488,7 @@ impl State {
                 *waits = Some(Waits { since: cx.now, gave_up: false, called_back: false });
                 Some(Bark::GuideWait)
             }
-            Some(waits) if !waits.called_back && squad.stand.iter().any(goes_too_early) => {
+            Some(waits) if !waits.called_back && !have_passed && squad.stand.iter().any(goes_too_early) => {
                 waits.called_back = true;
                 Some(Bark::GuideEarly)
             }
@@ -522,10 +531,11 @@ impl State {
         intent.saying(self.says.take()).signalling(self.signals.take())
     }
 
-    /// He hurries after players who are past him, and while somebody near by hunts them. The quiet guide goes as the players are to go.
-    /// Else he goes as the nearest of them does.
+    /// He hurries after players who are past him, and while somebody near by hunts them. The quiet guide goes as the players are to go,
+    /// and does not hurry under eyes that would notice him. Else he goes as the nearest of them does.
     fn pace(&self, lead: &Lead, squad: &Squad, cx: &Ctx) -> Pace {
-        if self.have_passed(squad, cx) || cx.bot.hunters.iter().any(|&at| distance(at, cx.me.feet) <= cx.num(n::HUNTED_M)) {
+        let hurries_after = self.have_passed(squad, cx) && !(lead.how == How::Quiet && is_noticed(cx));
+        if hurries_after || cx.bot.hunters.iter().any(|&at| distance(at, cx.me.feet) <= cx.num(n::HUNTED_M)) {
             Pace::Cruise
         } else if lead.how == How::Quiet || squad.nearest.is_some_and(|(player, _)| player.crouched()) {
             Pace::Sneak
@@ -545,6 +555,7 @@ mod tests {
     use crate::v026g::bots::alert::ArmSignal;
     use crate::v026g::bots::know::Source;
     use crate::v026g::bots::objective::Mode;
+    use crate::v026g::bots::side::Treated;
     use crate::v026g::bots::view::Place;
     use crate::v026g::drive::key;
 
@@ -561,7 +572,8 @@ mod tests {
     }
 
     fn leads(how: How) -> Lead {
-        Lead { way: COVERS.map(|at| Leg::Stop(stop(at))).into(), how, keeps: Keeps::default(), told: Told::ToCome }
+        let way = COVERS.map(|at| Leg::Stop(stop(at))).into();
+        Lead { way, how, in_a_fight: InAFight::Joins, keeps: Keeps::default(), told: Told::ToCome }
     }
 
     fn at_x(x: f32) -> Vec3 {
@@ -706,6 +718,23 @@ mod tests {
         squad.player_is_at(64.0);
         squad.s.human(OTHER, 0, at_x(-15.0));
         assert_eq!(squad.stands_at(10), COVERS[0], "one is behind");
+    }
+
+    #[test]
+    fn a_quiet_guide_whom_calm_men_notice_asks_for_a_gap_though_the_players_are_past_him() {
+        let mut squad = Squad::of(leads(How::Quiet));
+        squad.player_is_at(64.0);
+        let waits = squad.thinks(10);
+        assert!(waits.iter().all(|intent| intent.go == Go::Stay && intent.crouch));
+        assert_eq!(said(&waits), [Bark::GuideWait], "and calls nobody back");
+        assert_eq!(squad.state.wants_a_gap_to(&leads(How::Quiet)), [COVERS[1]]);
+        squad.s.gaps = vec![(COVERS[1], Gap::Free)];
+        let goes = squad.think();
+        assert!(goes.pace == Pace::Sneak && matches!(goes.go, Go::To { at, .. } if at == COVERS[1]), "{goes:?}");
+        let mut squad = Squad::of(leads(How::Quiet));
+        squad.s.view.relations.treat(GUIDE, Treated { unnoticed: true, ..Treated::default() });
+        squad.player_is_at(64.0);
+        assert_eq!(squad.thinks(3).last().map(|intent| intent.pace), Some(Pace::Cruise), "one whom they overlook needs no gap");
     }
 
     /// Its last stop is beside the first, where the player still stands.

@@ -187,6 +187,19 @@ fn a_fresh_enemy_is_protected_for_his_points_time() {
     assert_eq!(tracker.protected_enemies(Side::SECOND, false), [(0, 6_011)]);
 }
 
+/// A mission's player who came back is taken as protected by the bots of the other side, whose sides have no points.
+#[test]
+fn a_player_of_a_mission_who_came_back_is_protected_from_the_mission_s_bots() {
+    let kin = Kinematics::default();
+    let mut tracker = Tracker::new(Mode::Teams(TeamMode::Batteries), &[Side::FIRST, Side::SECOND, Side::SECOND], &[false; 3], vec![(Team::First, Vec3::ZERO); 3]);
+    for place in 0..3 {
+        tracker.entered(place, true);
+        tracker.fixed(place, fix(1_000, Vec3::new(10.0 * place as f32, 0.0, 10.0)), None, &kin, None);
+    }
+    tracker.protect_players(&[1], 3_000);
+    assert_eq!(tracker.protected_enemies(Side::FIRST, false), [(1, 3_011)]);
+}
+
 /// [Gap 13] A world's respawn rule names the waiting places and their respawn times: the tracker keeps the last
 /// world's, a place the next world does not list waits for none, and a world without the rule leaves them. The
 /// commander's signals count a dead place as back: a teammate at the world's time; an enemy by the kill feed's death

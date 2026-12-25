@@ -6,16 +6,24 @@ fn told(traps: &str) -> Vec<String> {
     told_in("", traps)
 }
 
+/// The points of the small mission, whose ground their author has looked at.
+fn looked_at() -> String {
+    files()["maps/meadow/points.kdl"].replace(" y=0 z=0\n", " y=0 z=0 on-ground=#true\n")
+}
+
+/// A pin on the point where the stage's way out is: once its ground is told of, nobody looks at it without one.
+const PINNED: &str = "    on entered {\n        marker at=tree_1 label=\"Out\"\n    }";
+
 /// The same with these lines in the head of the mission. The map has the points `p0` to `p29` besides.
 fn told_in(head: &str, traps: &str) -> Vec<String> {
     let things = format!("format 1\n{traps}\n");
-    let mut points = files()["maps/meadow/points.kdl"].clone();
-    points.extend((0..30).map(|number| format!("point p{number} x={number} y=0 z=9\n")));
+    let mut points = looked_at();
+    points.extend((0..30).map(|number| format!("point p{number} x={number} y=0 z=9 on-ground=#true\n")));
     let more = [
         ("maps/meadow/points.kdl", &*points),
         ("first/things.kdl", &*things),
     ];
-    let told = broken_with(head, "", &more);
+    let told = broken_with(head, PINNED, &more);
     let slips = told
         .iter()
         .map(|told| told.strip_prefix("first/things.kdl:").unwrap_or(told));
@@ -43,9 +51,10 @@ fn a_cast_without_a_side_is_told_and_not_its_traps() {
     let files = [
         ("first/things.kdl", "format 1\ntrap brook at=\"bridge\"\n"),
         ("first/cast.kdl", "format 1\n"),
+        ("maps/meadow/points.kdl", &looked_at()),
     ];
-    let told = broken_with("", "", &files);
-    assert_eq!(told.len(), 1);
+    let told = broken_with("", PINNED, &files);
+    assert_eq!(told.len(), 1, "{told:?}");
     assert!(
         told[0].contains("no side of the cast is the players' own"),
         "{told:?}"
@@ -100,16 +109,16 @@ fn no_two_traps_lie_at_one_point() {
 fn a_trap_does_not_lie_where_somebody_comes_in_whom_it_does_not_spare() {
     // The players begin at `tree_1`, at the origin; the guards of the cast walk from `bridge`, at x=5, and `near` is
     // half a metre from there, `above` over it on a floor of its own.
-    let points = "point near x=5.5 y=0.2 z=0\npoint above x=5 y=2 z=0\n";
+    let points = "point near x=5.5 y=0.2 z=0 on-ground=#true\npoint above x=5 y=2 z=0 on-ground=#true\n";
     let told = |trap: &str| {
-        let mut all = files()["maps/meadow/points.kdl"].clone();
+        let mut all = looked_at();
         all.push_str(points);
         let things = format!("format 1\n{trap}\n");
         let more = [
             ("maps/meadow/points.kdl", &*all),
             ("first/things.kdl", &*things),
         ];
-        broken_with("", "", &more)
+        broken_with("", PINNED, &more)
     };
     let comes = |point: &str, side: &str, at: &str| {
         vec![format!(
@@ -147,7 +156,7 @@ group watch side=guards {{
     // The patrol of the cast begins at `bridge`, at x=5.
     let told = |starts: &str| {
         let points = files()["maps/meadow/points.kdl"].clone()
-            + "point near x=5.5 y=0 z=0\npoint p9 x=9 y=0 z=9\n";
+            + "point near x=5.5 y=0 z=0 on-ground=#true\npoint p9 x=9 y=0 z=9\n";
         let cast = cast(starts);
         let things = "format 1\ntrap brook at=\"near\" of=hamlet\n";
         let more = [
@@ -165,7 +174,7 @@ group watch side=guards {{
 #[test]
 fn a_patrol_comes_in_wherever_one_of_its_routes_begins() {
     let points = files()["maps/meadow/points.kdl"].clone()
-        + "point near x=5.5 y=0 z=0\npoint p9 x=9 y=0 z=9\n";
+        + "point near x=5.5 y=0 z=0 on-ground=#true\npoint p9 x=9 y=0 z=9\n";
     let routes = ROUTES.to_owned() + "route far {\n    stop at=p9\n    stop at=tree_1\n}\n";
     for (walked, told) in [("round", 1), ("far", 0), ("far round", 1), ("round far", 1)] {
         let cast = format!(
@@ -191,4 +200,13 @@ group watch side=guards {{
         ];
         assert_eq!(broken_with("", "", &more).len(), told, "{walked}");
     }
+}
+
+#[test]
+fn a_trap_lies_only_where_its_author_has_looked_at_the_ground() {
+    let points = files()["maps/meadow/points.kdl"].clone() + "point well x=30 y=0 z=30\n";
+    let more = [("maps/meadow/points.kdl", &*points), ("first/things.kdl", "format 1\ntrap brook at=\"well\"\n")];
+    let told = broken_with("", "", &more);
+    let unchecked = "first/things.kdl:2: 'brook' lies at 'well', and a player must be able to see it";
+    assert!(told.len() == 1 && told[0].starts_with(unchecked), "{told:?}");
 }

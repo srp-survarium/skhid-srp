@@ -481,6 +481,9 @@ impl Walkers {
                 for (scope, at) in missions::bots::bells(mission) {
                     walkers.bots.hang_the_bell(scope, at);
                 }
+                for (side, at) in missions::bots::traps_that_spare(mission) {
+                    walkers.bots.trap_spares(side, at);
+                }
             }
             walkers.bots.set_weapons(weapons);
             walkers.bots.set_enemy_shots(enemy_shots);
@@ -497,6 +500,10 @@ impl Walkers {
             walkers.bots.set_artefact_of(formed.played.map());
             // [Gap 8] The map's spawn protection.
             walkers.bots.set_spawn_protection(formed.played.map().spawn_protection);
+            if formed.beyond.mission().is_some() {
+                let players = formed.places.iter().enumerate().filter(|(_, place)| !place.driven);
+                walkers.bots.protect_players(&players.map(|(index, _)| index).collect::<Vec<_>>(), mission_rule::BACK_SAFE_MS);
+            }
             for (place, armour) in armours.into_iter().enumerate() {
                 walkers.bots.set_zone_armour(place, armour);
             }
@@ -1818,7 +1825,8 @@ impl Game {
             return;
         }
         let entry_now = now + started.elapsed();
-        if may_enter {
+        // While a restart is not yet in the games they are told nothing else, and nobody is let in.
+        if may_enter && !self.is_restart_unshown() {
             if self.formed.beyond.mission().is_some() {
                 self.let_the_players_in(entry_now);
             }

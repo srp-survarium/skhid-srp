@@ -17,7 +17,7 @@ use super::config::{ConfigTable, ConfigValue};
 use super::context::{Context, Reg};
 use super::hook::{CallbackEntry, Handle, Thread};
 use super::project::NativeVtable;
-use super::statistics::{Score, ScoreEvent};
+use super::statistics::{self, Score, ScoreEvent};
 use super::world::{Player, WorldKey, floats, read};
 use crate::raw;
 
@@ -601,6 +601,15 @@ impl<'t> HuntWorld<'t> {
         }
     }
 
+    /// Every count of the statistics for `place` begins from zero again.
+    pub fn start_counts_anew(&self, place: u8) {
+        // SAFETY: the live core's statistics handler.
+        unsafe {
+            let Some(statistics) = self.core.statistics() else { return };
+            statistics::start_anew(statistics.shared(), place);
+        }
+    }
+
     /// The statistics' tail: the teams' points and the leader (0, 1, 2 a
     /// draw), as tdm's rule writes them (0x316257).
     pub fn publish(&self, points: [u8; 2], leader: u8) {
@@ -778,12 +787,12 @@ impl<'t> RespawnTick<'t> {
     }
 
     /// `place`'s player begins a new life now at a point of ours, in the kit he has chosen, whether he stands, lies
-    /// or is dead. False, and nothing is done, if nobody plays there.
-    pub fn begin_player_life(&self, place: u8, feet: [f32; 3], yaw: f32) -> bool {
+    /// or is dead, protected for `safe_ms`. False, and nothing is done, if nobody plays there.
+    pub fn begin_player_life(&self, place: u8, feet: [f32; 3], yaw: f32, safe_ms: u32) -> bool {
         let Some(player) = self.world().and_then(|world| world.player(place)) else { return false };
         // SAFETY: the live player of the place. A death that was put off is not the new life's.
         unsafe { player.this.pending_death().write(0) };
-        self.respawn(place, &player, feet, yaw, None);
+        self.respawn(place, &player, feet, yaw, Some(safe_ms));
         true
     }
 
@@ -1005,11 +1014,14 @@ impl<'t> ArtefactScene<'t> {
     /// there.
     pub fn show_turned(&self, model: super::resources::KeptModel, at: [f32; 3], yaw: f32) {
         let (sin, cos) = ::ragdoll::math::sin_cos(yaw);
-        let matrix = [cos, 0.0, sin, 0.0, 0.0, 1.0, 0.0, 0.0, -sin, 0.0, cos, 0.0, at[0], at[1], at[2], 1.0];
+        self.show_placed(model, &[cos, 0.0, sin, 0.0, 0.0, 1.0, 0.0, 0.0, -sin, 0.0, cos, 0.0, at[0], at[1], at[2], 1.0]);
+    }
+    /// The model as `matrix` (a row-major 4x4) places it, added or moved there.
+    pub fn show_placed(&self, model: super::resources::KeptModel, matrix: &[f32; 16]) {
         // SAFETY: as show.
         unsafe {
             super::carry_runtime::Scene::as_world(model.0);
-            self.scene.present(model.0, &matrix);
+            self.scene.present(model.0, matrix);
         }
     }
     /// The model out of the scene (nothing when it is not in it).

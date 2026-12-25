@@ -1,0 +1,217 @@
+//! A short scene with the camera as the story plays it: its blacks and shots one after another, skipped, or as captions
+//! only, and heard as done when it is over.
+
+use std::time::Duration;
+
+use mission::story::{Deed, Step};
+
+use super::Camera;
+use super::super::meadow::{Bell, Play, name};
+
+const STAGE: &str = "
+    on entered {
+        show chat
+    }
+    on done=chat {
+        set ended 1
+    }
+    on enter=orchard {
+        win
+    }
+    on use=tree prompt=\"Leave\" if=\"rung == 99 and tolled == 99 and ended == 99\" {
+        set rung 0
+        set tolled 0
+        set ended 0
+        win
+    }";
+
+const CHAT: &str = "
+    mark at=bridge
+    needs calm-within=30 together=10 wait=5
+    actors baker
+    shot close=baker for=3 {
+        say baker \"First.\"
+        add rung 1
+    }
+    shot with=baker side=beside for=3 through=black {
+        at 1 {
+            add tolled 10
+        }
+        say baker \"Second.\" {
+            at-share 50 {
+                add tolled 1
+            }
+        }
+    }
+    captions-only {
+        say baker \"First.\"
+        say baker \"Second.\"
+    }";
+
+/// So long each line of these tests is read.
+const LINE: Duration = Duration::from_secs(2);
+
+fn play() -> Play {
+    let bell = Bell {
+        head: "fact rung 0 min=0 max=99\nfact tolled 0 min=0 max=99\nfact ended 0 min=0 max=99",
+        stages: &[("low", STAGE)],
+        cutscene: Some(("chat", CHAT)),
+        ..Bell::default()
+    };
+    Play::of(&bell)
+}
+
+/// The story and its short scene go on to this time in rounds of a tenth, every line and shot timed as it comes.
+fn goes_on_to(play: &mut Play, seconds: f64) {
+    let until = (seconds * 10.0).round() as u32;
+    let begins = u32::try_from(play.run.state().time.as_millis() / 100).unwrap() + 1;
+    for tenth in begins..=until {
+        let now = Duration::from_millis(100) * tenth;
+        play.round(now, Vec::new());
+        let came = play.run.show_goes_on(now, &play.world);
+        play.round.append(came);
+        let shots: Vec<_> = play.run.shots_to_time().map(|_| Duration::from_secs(3)).collect();
+        play.run.time_shots(now, shots);
+        let came = play.run.show_goes_on(now, &play.world);
+        play.round.append(came);
+        let lines: Vec<_> = play.run.lines_to_time().map(|_| LINE).collect();
+        play.run.time_lines(now, lines);
+    }
+}
+
+fn camera(play: &Play) -> Option<Camera> {
+    play.run.camera().map(|(_, camera)| camera)
+}
+
+fn said(play: &Play) -> usize {
+    let is_said = |deed: &&Deed| matches!(deed, Deed::Say { .. });
+    play.round.deeds.iter().filter(is_said).count()
+}
+
+fn gathered(play: &mut Play, have_gathered: bool) {
+    let now = play.run.state().time;
+    let came = play.run.gathered(have_gathered, now, &play.world);
+    play.round.append(came);
+}
+
+#[test]
+fn it_waits_for_the_players_to_gather() {
+    let mut play = play();
+    assert_eq!(play.run.gathering(), Some((&name("chat"), Duration::from_secs(5))));
+    goes_on_to(&mut play, 3.0);
+    assert_eq!((camera(&play), said(&play), play.fact("ended")), (None, 0, 0));
+}
+
+#[test]
+fn its_blacks_and_shots_follow_one_another_and_its_end_is_heard() {
+    let mut play = play();
+    gathered(&mut play, true);
+    let shot = |shot| Some(Camera::Shot { shot, lasts: Duration::from_secs(3) });
+    let black = |next| Some(Camera::Black { next });
+    for (second, seen, rung, tolled) in [
+        (0.5, Some(Camera::Own), 0, 0),
+        (1.5, black(Some(0)), 0, 0),
+        (3.0, shot(0), 0, 0),
+        (5.0, shot(0), 1, 0),
+        (6.0, black(Some(1)), 1, 0),
+        (7.4, shot(1), 1, 0),
+        (8.5, shot(1), 1, 11),
+        (10.8, black(None), 1, 11),
+    ] {
+        goes_on_to(&mut play, second);
+        assert_eq!((camera(&play), play.fact("rung"), play.fact("tolled")), (seen, rung, tolled), "at {second}");
+        assert_eq!(play.fact("ended"), 0, "at {second}");
+    }
+    goes_on_to(&mut play, 13.0);
+    assert_eq!((camera(&play), play.fact("ended"), said(&play)), (None, 1, 2));
+}
+
+#[test]
+fn without_the_players_it_is_captions_only_and_nobody_is_held() {
+    let mut play = play();
+    gathered(&mut play, false);
+    goes_on_to(&mut play, 0.5);
+    assert_eq!((camera(&play), said(&play), play.fact("ended")), (None, 1, 0));
+    goes_on_to(&mut play, 5.0);
+    assert_eq!((camera(&play), said(&play), play.fact("ended")), (None, 2, 1));
+    assert_eq!((play.fact("rung"), play.fact("tolled")), (0, 0));
+}
+
+#[test]
+fn a_skip_does_what_the_rest_of_it_changes_without_its_lines() {
+    let mut play = play();
+    gathered(&mut play, true);
+    goes_on_to(&mut play, 1.5);
+    play.run.skip(Duration::from_millis(1_500));
+    goes_on_to(&mut play, 1.6);
+    assert_eq!(camera(&play), Some(Camera::Black { next: None }));
+    assert_eq!((play.fact("rung"), play.fact("tolled"), said(&play)), (1, 11, 0));
+    goes_on_to(&mut play, 3.5);
+    assert_eq!((camera(&play), play.fact("ended")), (None, 1));
+}
+
+#[test]
+fn its_protected_are_kept_from_harm_while_it_plays_as_captions_too() {
+    let chat = CHAT.replace("actors baker", "actors baker\n    protect baker");
+    let bell = Bell {
+        head: "fact rung 0 min=0 max=99\nfact tolled 0 min=0 max=99\nfact ended 0 min=0 max=99",
+        stages: &[("low", STAGE)],
+        cutscene: Some(("chat", &chat)),
+        ..Bell::default()
+    };
+    let mut play = Play::of(&bell);
+    assert!(play.run.protected().is_empty(), "it still waits");
+    gathered(&mut play, false);
+    goes_on_to(&mut play, 0.5);
+    assert_eq!(play.run.protected().into_iter().collect::<Vec<_>>(), [name("baker")]);
+    goes_on_to(&mut play, 5.0);
+    assert!(play.run.protected().is_empty(), "it is over");
+}
+
+#[test]
+fn one_whose_actor_dies_while_it_waits_stops_and_is_not_done() {
+    let mut play = play();
+    goes_on_to(&mut play, 1.0);
+    play.world.dead.push(name("baker"));
+    goes_on_to(&mut play, 2.0);
+    assert_eq!((play.run.gathering(), play.fact("ended")), (None, 0));
+}
+
+#[test]
+fn on_dead_takes_the_story_to_its_stage_from_the_captions() {
+    let chat = CHAT.replace("actors baker", "actors baker\n    on-dead goto=after");
+    let bell = Bell {
+        head: "fact rung 0 min=0 max=99\nfact tolled 0 min=0 max=99\nfact ended 0 min=0 max=99",
+        stages: &[("low", STAGE), ("after", "on entered {\n        set rung 7\n    }\n    on enter=orchard {\n        win\n    }")],
+        cutscene: Some(("chat", &chat)),
+        ..Bell::default()
+    };
+    let mut play = Play::of(&bell);
+    gathered(&mut play, false);
+    goes_on_to(&mut play, 0.5);
+    play.world.dead.push(name("baker"));
+    goes_on_to(&mut play, 1.0);
+    assert_eq!((play.fact("rung"), play.fact("ended"), said(&play)), (7, 0, 1));
+}
+
+#[test]
+fn it_is_shown_once() {
+    let mut play = play();
+    gathered(&mut play, false);
+    goes_on_to(&mut play, 5.0);
+    let again = [Step::Show(name("chat"))];
+    let now = play.run.state().time;
+    let came = play.run.take(&again, now, &play.world);
+    play.round.append(came);
+    assert_eq!(play.run.gathering(), None);
+}
+
+#[test]
+fn one_whose_stage_ends_lets_the_players_go_and_is_not_done() {
+    let mut play = play();
+    gathered(&mut play, true);
+    goes_on_to(&mut play, 3.0);
+    play.enter(4, "orchard");
+    goes_on_to(&mut play, 5.0);
+    assert_eq!((camera(&play), play.fact("ended")), (None, 0));
+}

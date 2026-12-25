@@ -109,6 +109,26 @@ fn human_teammate_bear_trap_is_attributed_to_human_team() {
     assert!(bots.sides.of(Scope::FIRST).knowledge.trapping.traps.all().is_empty(), "different floor trap must not be attributed");
 }
 
+/// A mission's trap spares the first side: only the other one has it to notice, to shoot and to disarm.
+#[test]
+fn a_trap_that_spares_a_side_is_nothing_to_its_bots() {
+    let mut bots = Bots::new(
+        0x9004,
+        survarium::v026g::maps::RuleMode::TeamDeathmatch,
+        0,
+        &[Side::FIRST, Side::SECOND],
+        &[true, true],
+        &[Some("flanker"), Some("flanker")],
+        Arc::new(Tuning::default()),
+        Trace::none(0),
+    );
+    let at = Vec3::new(10.0, 0.0, 10.0);
+    bots.trap_spares(Side::FIRST, at);
+    bots.traps_from_world(&objects_with_trap(at, 1, 4_800), 5_200);
+    let noticed_by = |scope: Scope| bots.sides.of(scope).features.traps.world_traps.len();
+    assert_eq!([noticed_by(Scope::FIRST), noticed_by(Scope::SECOND)], [0, 1]);
+}
+
 #[test]
 fn worn_kit_syncs_pantry_to_new_kit() {
     let mut bots = Bots::new(

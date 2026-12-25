@@ -7,7 +7,7 @@ use mapdata::Vec3;
 use survarium::v026g::match_msgs::traps::PlacedTrap;
 use survarium::v026g::match_msgs::traps::TrapState;
 
-use super::super::side::Scope;
+use super::super::side::{Scope, Side};
 use super::super::view::Clock;
 use super::super::view::Place;
 use super::super::{Bots, artefact_know, field_source, trap_know, trap_react, traps};
@@ -131,6 +131,13 @@ impl Bots {
         }
     }
 
+    /// A trap lies at `at` that spares the bots of `side`: they walk over it, and neither shoot it nor disarm it.
+    pub(crate) fn trap_spares(&mut self, side: Side, at: Vec3) {
+        for (state, _) in self.sides.iter_with_crews_mut().filter(|(state, _)| state.scope.side() == side) {
+            state.features.traps.spares_us.push(at);
+        }
+    }
+
     /// A trusted world's objects section: the bear traps the teams' bots
     /// promised confirmed, followed and dropped (`trap_know.rs`), and newly
     /// appeared armed traps within deploy reach of a live human attributed to
@@ -164,7 +171,16 @@ impl Bots {
                     state.refresh_traps(&tactics.world.grid, crew.tuning.traps.ring_m, Some(crew.tuning.traps.keep_off));
                 }
             }
-            state.features.traps.world_traps = armed.clone();
+            let spares_us = &state.features.traps.spares_us;
+            let is_spared = |trap: &PlacedTrap| {
+                let lies = Vec3::from_array(trap.position);
+                spares_us.iter().any(|at| at.distance_xz(lies) < trap_know::SAME_M && (at.y - lies.y).abs() < 1.5)
+            };
+            state.features.traps.world_traps = if armed.iter().any(is_spared) {
+                Arc::new(armed.iter().filter(|trap| !is_spared(trap)).copied().collect())
+            } else {
+                armed.clone()
+            };
         }
         // [#2081] Every bot's guard takes a promised trap's real place from the world at once (`traps::guard_discs`).
         let standing: Arc<Vec<Vec3>> = Arc::new(

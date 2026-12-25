@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::time::Duration;
 
 use mission::cast::Changed;
@@ -96,10 +97,12 @@ impl Match {
             done: &self.done,
             threatened: &Default::default(),
             things: &self.things,
+            holder: &|_| None,
+            doors: &Default::default(),
             under_fire: &Default::default(),
             relations: &Changed::new(),
         };
-        let look = self.observer.look(&self.mission, at, &reckoning);
+        let look = self.observer.look(&self.mission, at, &reckoning, &BTreeMap::new());
         asks(&look)
     }
 

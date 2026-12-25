@@ -18,11 +18,13 @@
 pub mod blame;
 pub mod carried;
 mod director;
+pub mod doors;
 pub mod in_play;
 #[cfg(any(test, feature = "test-support"))]
 pub mod meadow;
 pub mod run;
 mod scenes;
+mod short_scenes;
 pub mod speech;
 pub mod tell;
 mod vote;

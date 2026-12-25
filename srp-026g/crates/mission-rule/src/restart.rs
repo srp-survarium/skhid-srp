@@ -7,6 +7,10 @@ use crate::squad::Stance;
 use crate::state::{Fault, Lane, Outcome, State};
 use crate::tables::{Point, Tables};
 
+/// In milliseconds: nobody can hurt a player for so long after he begins a life in a mission. His own first shot ends
+/// it. A choice.
+pub const BACK_SAFE_MS: u32 = 3_000;
+
 impl State {
     /// The players' lives begin at `row` from now on. Whoever of them lies stands: the games begin his life anew.
     pub(crate) fn players_begin_at(&mut self, row: PointRow) {

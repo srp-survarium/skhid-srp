@@ -7,6 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 use mission::cast::Patrol;
+use mission::map::WhenWary;
 use mission::words::Formation;
 use mission::{Name, Span};
 
@@ -23,6 +24,8 @@ pub enum CalmSlip {
     PairApart { metres: f64 },
     /// A route that goes there and back ends here, and there is nothing to wait for.
     NothingToTurnFor,
+    /// The site says `boss-inside`, and nobody would go into the house.
+    BossStaysOut(StaysOut),
     /// Nothing says where the men of this group are.
     Nowhere { group: Name },
     /// The post that a character prefers belongs to none of the sites whose posts his group ever holds: these.
@@ -145,8 +148,48 @@ fn all_of(groups: &[Name]) -> String {
     groups.collect::<Vec<_>>().join(" and ")
 }
 
+/// Why `boss-inside` takes nobody into the house.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StaysOut {
+    NoBossPost,
+    /// The post is walked, or inside already.
+    NoPoint,
+    /// The line arranges the post in another way too.
+    Arranged,
+    NoEntry,
+}
+
+/// The sites whose boss would not get into the house although they say so, by their `when-wary` lines.
+fn bosses_left_out(site: Given) -> Option<(Given, CalmSlip)> {
+    let wary = site.block().at_most_once("when-wary")?;
+    if !wary.flag("boss-inside") {
+        return None;
+    }
+    let is_boss = |name: &Name| name.as_str() == WhenWary::BOSS;
+    let arranged = ["keep", "man", "leave"].into_iter().any(|word| {
+        let posts: Vec<Name> = wary.at_most_one(word).unwrap_or_default();
+        posts.iter().any(is_boss)
+    });
+    let boss = site.block().all("post").find(|post| is_boss(&post.one("id")));
+    let why = match boss {
+        None => StaysOut::NoBossPost,
+        Some(post) if !post.has("at") => StaysOut::NoPoint,
+        Some(_) if arranged => StaysOut::Arranged,
+        Some(_) if site.block().all("entry").next().is_none() => StaysOut::NoEntry,
+        Some(_) => return None,
+    };
+    Some((wary, CalmSlip::BossStaysOut(why)))
+}
+
 pub(super) fn faults(sources: &Sources) -> Vec<FileFault> {
     let mut faults = Vec::new();
+    for file in sources
+        .map_files()
+        .filter(|file| file.checked.block() == "sites")
+    {
+        let slips = file.checked.lines().all("site").filter_map(bosses_left_out);
+        faults.extend(slips.map(|(line, slip)| file.fault(line.node.line, Breach::Calm(slip))));
+    }
     for file in sources
         .map_files()
         .filter(|file| file.checked.block() == "routes")
@@ -365,6 +408,15 @@ impl fmt::Display for CalmSlip {
             CalmSlip::NothingToTurnFor => f.write_str(
                 "a route that goes there and back turns here: it needs wait=, and something to do or to look at",
             ),
+            CalmSlip::BossStaysOut(why) => {
+                f.write_str("`boss-inside` takes the holder of the post `boss` into the house, and ")?;
+                f.write_str(match why {
+                    StaysOut::NoBossPost => "this site has no such post",
+                    StaysOut::NoPoint => "that post has no point at=",
+                    StaysOut::Arranged => "keep=, man= or leave= names that post too",
+                    StaysOut::NoEntry => "this site has no entry, which is what inside means",
+                })
+            }
             CalmSlip::PostOfOthers {
                 character,
                 post,

@@ -132,7 +132,7 @@ pub use project::{
     Spawn, Triangle, Zone, ZoneGroup, ZoneKind,
 };
 pub use resources::{Error, Resources};
-pub use sight::{ArmorCensus, Followed, RayHit, RayTree};
+pub use sight::{ArmorCensus, Followed, MovingWalls, RayHit, RayTree};
 pub use stands::{UsePose, UseStand, UseStands};
 
 /// A play area margin around the `levelmap` box, metres.

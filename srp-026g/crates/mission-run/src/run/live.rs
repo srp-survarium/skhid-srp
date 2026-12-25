@@ -25,10 +25,29 @@ pub(super) struct RuleAt {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct Clock {
-    /// When it runs out.
-    pub ends: Duration,
+    pub time: ClockTime,
     /// Of the rule that started it last.
     pub of: Layer,
+}
+
+/// Where a clock is. Only one that runs while something holds ever stands.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ClockTime {
+    /// It runs out at this time of the story.
+    Runs(Duration),
+    /// It stands, with this much left.
+    Stands(Duration),
+}
+
+impl ClockTime {
+    /// The clock as it is from `at` on, by whether what it runs while holds then.
+    pub(super) fn from(self, at: Duration, holds: bool) -> ClockTime {
+        match (self, holds) {
+            (ClockTime::Runs(ends), false) => ClockTime::Stands(ends.saturating_sub(at)),
+            (ClockTime::Stands(left), true) => ClockTime::Runs(at.saturating_add(left)),
+            (ClockTime::Runs(_), true) | (ClockTime::Stands(_), false) => self,
+        }
+    }
 }
 
 #[derive(Clone, Copy)]

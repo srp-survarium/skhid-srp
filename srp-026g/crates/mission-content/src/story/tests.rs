@@ -4,7 +4,7 @@ use mission::condition::{Comparison, Condition, Quantity, Reading};
 use mission::story::{
     Deed, Event, Fires, Gesturing, Goal, Happening, Led, Objective, Order, Rule, Stage, Step, Tally, Trail, Timing, Treats,
 };
-use mission::words::{How, HumanEvent, Relation, TaskVerb};
+use mission::words::{Enemies, How, HumanEvent, Relation, TaskVerb};
 use mission::{
     Arrival, Company, Metres, Name, Percent, Played, Seconds, Speaker, Spot, Text, Whereabouts, Who,
 };
@@ -602,8 +602,10 @@ fn an_event_lasts_as_the_lists_say() {
         Event::Happening(Happening::Delivered { .. }) => "delivered",
         Event::Happening(Happening::Found(_)) => "found",
         Event::Happening(Happening::Sprung(_)) => "sprung",
+        Event::Happening(Happening::Spent(_)) => "spent",
         Event::Happening(Happening::Thrown(_)) => "thrown",
         Event::Happening(Happening::Pulled { .. }) => unreachable!("no rule waits for a pull"),
+        Event::Happening(Happening::Opened { .. }) => "opened",
     };
     let schema = include_str!("../../schema.txt").lines();
     let rows = schema.map(|row| row.split('|').map(str::trim).collect::<Vec<_>>());
@@ -623,12 +625,12 @@ fn an_event_lasts_as_the_lists_say() {
         seen.insert(word);
     }
     assert_eq!(seen.len(), 12, "{seen:?}");
-    // The small mission has no target, trap, ambush or levers, and waits for no shot, blast or look.
+    // The small mission has no target, trap, ambush, pressure or levers, and waits for no shot, blast or look.
     let look = Happening::Look { at: Spot::Point(name("bridge")), within: Metres(40.0), hold: Seconds(1.0) };
     let looked = Event::Happening(look);
     assert_eq!(looked.lasts(), lasts["look"] == "lasting");
     let of_a_name = [Happening::Damaged, Happening::Mended, Happening::Destroyed, Happening::Tripped, Happening::Shot, Happening::Grenade,
-        Happening::Sprung, Happening::Thrown];
+        Happening::Sprung, Happening::Thrown, Happening::Spent];
     for happening in of_a_name {
         let on = Event::Happening(happening(name("relay")));
         let word = written(&on);
@@ -712,13 +714,19 @@ fn a_walk_takes_somebody_along_or_nobody_and_a_follower_listens_unless_told() {
         who: Who::Humans,
         wait_beyond: Some(Metres(12.0)),
         how: Some(How::Quiet),
+        enemies: None,
         listens: true,
     };
     assert_eq!(
         order("walk route=round with=humans wait-beyond=12 how=quiet"),
+        Ok(walk(Some(led.clone())))
+    );
+    let led = Led { enemies: Some(Enemies::Avoid), ..led };
+    assert_eq!(
+        order("walk route=round with=humans wait-beyond=12 how=quiet enemies=avoid"),
         Ok(walk(Some(led)))
     );
-    for word in ["wait-beyond=12", "how=cover", "listens=#false"] {
+    for word in ["wait-beyond=12", "how=cover", "enemies=avoid", "listens=#false"] {
         let told = order(&format!("walk route=round {word}")).unwrap_err();
         let key = word.split_once('=').unwrap().0;
         assert_eq!(told.len(), 1, "{told:?}");

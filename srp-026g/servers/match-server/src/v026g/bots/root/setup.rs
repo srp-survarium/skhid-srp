@@ -5,6 +5,8 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use mapdata::Vec3;
+
 use survarium::v026g::arms_race::Ladder;
 use survarium::v026g::loadouts::BotTier;
 use survarium::v026g::maps::{MapMode, SpawnProtection};
@@ -19,6 +21,7 @@ use super::super::bot_state::NextKit;
 use super::super::counters::MatchCounts;
 use super::super::features::MatchFeatures;
 use super::super::guns::ArmError;
+use super::super::know::Source;
 use super::super::layers::MapLayers;
 #[cfg(test)]
 use super::super::objective::Mode;
@@ -123,6 +126,7 @@ impl Bots {
             loading: None,
             players_eyes: Default::default(),
             load_stepped: false,
+            held_by_the_story: false,
             carrier_ahead: None,
             bases: Vec::new(),
             base_counts: (0, 0),
@@ -522,8 +526,16 @@ impl Bots {
             if bot.playing.duty != duty {
                 bot.features.alert.posing = Posing::No;
             }
+            bot.features.alert.takes_up(duty.as_ref());
             bot.playing.duty = duty;
         }
+    }
+
+    /// Where the bot at `place` last had `man` by what it sensed or was told, and when, match ms. None: it knows nothing of him.
+    pub(crate) fn last_knows(&self, place: Place, man: Place) -> Option<(Vec3, u32)> {
+        let bot = self.bots.get(place)?.as_ref()?;
+        let track = bot.memory.tracks().iter().find(|track| track.who == man && !matches!(track.source, Source::Cheat(_)))?;
+        Some((track.at, track.time))
     }
 
     /// Who has the mission's thing in both hands from now on. A bot that has it neither fires nor runs, as with a battery.
@@ -582,6 +594,11 @@ impl Bots {
         self.bots.push(None);
         self.tracker.push_place(side);
         Ok(())
+    }
+
+    /// [`Tracker::protect_players`].
+    pub(crate) fn protect_players(&mut self, players: &[usize], ms: u32) {
+        self.tracker.protect_players(players, ms);
     }
 
     /// [Gap 8] The map's spawn protection (its respawn points' time).

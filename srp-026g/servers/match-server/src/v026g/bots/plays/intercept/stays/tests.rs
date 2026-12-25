@@ -88,7 +88,7 @@ impl Hunt {
     fn doing(&self) -> &State {
         match &self.state {
             Running::Armed(doing, _) => doing,
-            Running::FullHands(..) => panic!("he can shoot: {:?}", self.state),
+            Running::FullHands(..) | Running::Searching(..) => panic!("he goes for him: {:?}", self.state),
         }
     }
 

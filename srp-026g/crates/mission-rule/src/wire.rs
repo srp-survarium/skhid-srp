@@ -7,12 +7,13 @@
 //! | 3 | which of the mission's traps are laid | one bit each, the first trap's the lowest of the first byte |
 //! | 1 + 8 x 4 | which of the mission's sounds play, and since when | one bit each, as the traps; the world's ms, zero for one that is silent |
 //! | 1 + 8 x 4 | which of the mission's blasts have gone off, and when each last did | as the sounds |
-//! | 16 x 9 | each of the mission's doors: how it stands (1), since when (4), until when a shutting waits (4) | 0 as it started, 1 open, 2 shut, 3 to shut and never moved, 4 to shut since it opened, 5 and 6 as 3 and 4 with the shutting given up; 80h more while locked; the world's ms of its last move, zero for 0, 3 and 5, and of 3's and 4's end of waiting |
+//! | 16 x 10 | each of the mission's doors: what it is told (1), its leaf's last step (1), when that was (4), until when a shutting waits (4) | 0 nothing yet, 1 to be open, 2 to be shut or shut, 3 to shut, 4 to shut at once, 5 a shutting given up; 80h more while locked; the pose it left and, in the low 4 bits, the pose it took, 0 for none; the world's ms of the step, zero for none, and of 3's end of waiting |
 //! | 20 x 6 | each lane: the commands done (1), the command coming (1), its data so far (4) | the values as they came on the wire, zero for those that have not; no data without a code |
 //! | 20 x 10 | each place's player: what he is (1), since when (4), who helps him (1), since when (4) | 0 stands, 1 down, 2 getting up, 3 dying; the helper's place and 1, 0 for none; the world's ms; zero for what the state has not. Of one who gets up, the mate who pulls him, with no time |
 //! | 3 + 3 | who was hit, and who gave up, since the last step | one bit a place, as the traps |
 //! | 20 x 8 | each body's place: what the last man who left it alive had left | his pools in 255ths of the most each holds; zero for all: nobody |
 //! | 20 x 9 | each place's player: how often he was helped up in this life (1), the hit that he is to die of (8) | of the hit: 1 there is one, 2 it has a distance, 4 a headshot, 8 the gun's stock, 16 through cover, 32 a ricochet, 64 he had a battery; whose it was, the place and 1, 0 nobody's; his kit; the weapon's category, its dict id (2), the decimetres (2); zero for all: none |
+//! | 3 | which bodies are kept from harm | one bit a place, as the traps |
 //! | 1 + 4 + 3 + 4 | whether the players are held (1), since when (4), what they see (3, little-endian), since when (4) | 0 or 1, and zero for the rest if they are free; the bits of a view as in its command |
 //! | 3 | the thing that is carried: what the server commanded of it last (1), the number of its point or its place (2, little-endian) | 0 nothing yet and zero for the rest, 1 nowhere, 2 at a point, 3 in the hands of a place; and 4 the command's turn, 8 it has left those hands or 16 it has been in them |
 //! | 1 + 2 | how often the run has begun anew, and the row of the table of points at which the players begin (little-endian) | |
@@ -34,7 +35,7 @@ use match_place::{PLACES, Place};
 use crate::Places;
 use crate::blow::Blow;
 use crate::command::{BLASTS, CalmPace, CharacterRow, Comes, DOORS, Life, PointRow, SCENERY, SOUNDS, TRAPS, Verdict};
-use crate::doors::{DoorState, Turned};
+use crate::doors::{Door, DoorState, Step, Turned};
 use crate::friendly::Friendly;
 use crate::tables::RANKED_PLAYERS;
 use crate::health::{Health, POOLS};
@@ -53,7 +54,7 @@ pub struct Layout(u8);
 
 impl Layout {
     /// What this build writes.
-    pub const NOW: Layout = Layout(23);
+    pub const NOW: Layout = Layout(34);
 
     /// None for a number that this build does not know.
     pub(crate) fn of(number: u8) -> Option<Layout> {
@@ -78,9 +79,9 @@ const _: () = assert!(LAID * 8 == TRAPS as usize);
 /// Which of eight happen, one bit each, and since when.
 const SINCE: usize = 1 + 8 * 4;
 const _: () = assert!(SOUNDS == 8 && BLASTS == 8);
-/// One of the mission's doors: how it stands, and whether it is locked (1), since when (4), until when a shutting waits
-/// (4).
-const DOOR: usize = 9;
+/// One of the mission's doors: what it is told and whether it is locked (1), its leaf's last step (1) and when that was
+/// (4), until when a shutting waits (4).
+const DOOR: usize = 10;
 const TURNED: usize = DOORS as usize * DOOR;
 const LANE: usize = 2 + MOST_DATA;
 const PLAYER: usize = 10;
@@ -107,13 +108,11 @@ const FRIENDLY: usize = PLACES as usize * RANKED_PLAYERS * PAIN;
 const FIGHT_OVER: u8 = 3;
 
 const AS_STARTED: u8 = 0;
-const MOVED_OPEN: u8 = 1;
-const MOVED_SHUT: u8 = 2;
-/// Open and to shut: since it started, or since it last opened.
-const SHUTTING_AS_STARTED: u8 = 3;
-const SHUTTING: u8 = 4;
-const REFUSED_AS_STARTED: u8 = 5;
-const REFUSED: u8 = 6;
+const TOLD_OPEN: u8 = 1;
+const TOLD_SHUT: u8 = 2;
+const SHUTTING: u8 = 3;
+const SHUTTING_AT_ONCE: u8 = 4;
+const REFUSED: u8 = 5;
 /// Set in a door's first byte while it is locked.
 const LOCKED: u8 = 0x80;
 
@@ -162,7 +161,7 @@ fn decode_since(bytes: &[u8]) -> Option<[Option<u32>; 8]> {
 
 impl State {
     /// The bytes of a state as this build writes it, [`Layout::NOW`].
-    pub const BYTES: usize = HEAD + PLACES as usize * (BODY + LANE) + LAID + 2 * SINCE + TURNED + SQUAD + LEFT_WITH + DEATHS + HOLDS + Thing::BYTES
+    pub const BYTES: usize = HEAD + PLACES as usize * (BODY + LANE) + LAID + 2 * SINCE + TURNED + SQUAD + LEFT_WITH + DEATHS + Places::BYTES + HOLDS + Thing::BYTES
         + RESTARTS + SCENERY_TURNED + HITS + FRIENDLY + WORN + SPOKEN;
 
     pub fn encode(&self) -> [u8; Self::BYTES] {
@@ -177,6 +176,7 @@ impl State {
         let (squad, rest) = rest.split_at_mut(SQUAD);
         let (left_with, rest) = rest.split_at_mut(LEFT_WITH);
         let (deaths, rest) = rest.split_at_mut(DEATHS);
+        let (guarded, rest) = rest.split_at_mut(Places::BYTES);
         let (holds, rest) = rest.split_at_mut(HOLDS);
         let (thing, rest) = rest.split_at_mut(Thing::BYTES);
         let (restarts, rest) = rest.split_at_mut(RESTARTS);
@@ -208,6 +208,7 @@ impl State {
             out[0] = self.squad.got_up[at];
             out[1..].copy_from_slice(&self.squad.blows[at].map_or([0; Blow::BYTES], Blow::encode));
         }
+        guarded.copy_from_slice(&self.guarded.encode());
         holds.copy_from_slice(&encode_held(self.held));
         thing.copy_from_slice(&self.thing.encode());
         let [low, high] = self.players_from.get().to_le_bytes();
@@ -240,6 +241,7 @@ impl State {
         let (squad, rest) = rest.split_at(SQUAD);
         let (left_with, rest) = rest.split_at(LEFT_WITH);
         let (deaths, rest) = rest.split_at(DEATHS);
+        let (guarded, rest) = rest.split_at(Places::BYTES);
         let (holds, rest) = rest.split_at(HOLDS);
         let (thing, rest) = rest.split_at(Thing::BYTES);
         let (restarts, rest) = rest.split_at(RESTARTS);
@@ -272,6 +274,7 @@ impl State {
             state.squad.got_up[at] = got_up;
             state.squad.blows[at] = Blow::decode(blow.try_into().ok()?)?;
         }
+        state.guarded = Places::decode(guarded.try_into().ok()?)?;
         state.held = decode_held(holds.try_into().ok()?)?;
         state.thing = Thing::decode(thing.try_into().ok()?)?;
         let &[nth, low, high] = restarts else {
@@ -334,40 +337,46 @@ fn decode_friendly(bytes: &[u8]) -> Friendly {
     friendly
 }
 
-fn encode_door(DoorState { turned, locked }: DoorState) -> [u8; DOOR] {
-    let (how, since, until) = match turned {
-        Turned::AsStarted => (AS_STARTED, 0, 0),
-        Turned::Moved { open: true, at } => (MOVED_OPEN, at, 0),
-        Turned::Moved { open: false, at } => (MOVED_SHUT, at, 0),
-        Turned::Shutting { opened: None, until } => (SHUTTING_AS_STARTED, 0, until),
-        Turned::Shutting { opened: Some(at), until } => (SHUTTING, at, until),
-        Turned::Refused { opened: None } => (REFUSED_AS_STARTED, 0, 0),
-        Turned::Refused { opened: Some(at) } => (REFUSED, at, 0),
+fn encode_door(DoorState { turned, locked, step }: DoorState) -> [u8; DOOR] {
+    let (how, until) = match turned {
+        Turned::AsStarted => (AS_STARTED, 0),
+        Turned::Told { open: true } => (TOLD_OPEN, 0),
+        Turned::Told { open: false } => (TOLD_SHUT, 0),
+        Turned::Shutting { until } => (SHUTTING, until),
+        Turned::ShuttingAtOnce => (SHUTTING_AT_ONCE, 0),
+        Turned::Refused => (REFUSED, 0),
     };
+    let (poses, at) = step.map_or((0, 0), |Step { from, to, at }| (from << 4 | to, at));
     let mut out = [0; DOOR];
     out[0] = if locked { how | LOCKED } else { how };
-    out[1..5].copy_from_slice(&since.to_le_bytes());
-    out[5..].copy_from_slice(&until.to_le_bytes());
+    out[1] = poses;
+    out[2..6].copy_from_slice(&at.to_le_bytes());
+    out[6..].copy_from_slice(&until.to_le_bytes());
     out
 }
 
 fn decode_door(bytes: &[u8]) -> Option<DoorState> {
-    let &[how, a, b, c, d, e, f, g, h] = bytes else {
+    let &[how, poses, a, b, c, d, e, f, g, h] = bytes else {
         return None;
     };
     let (at, until) = (u32::from_le_bytes([a, b, c, d]), u32::from_le_bytes([e, f, g, h]));
     let turned = match how & !LOCKED {
-        AS_STARTED if at == 0 => Turned::AsStarted,
-        MOVED_OPEN => Turned::Moved { open: true, at },
-        MOVED_SHUT => Turned::Moved { open: false, at },
-        SHUTTING_AS_STARTED if at == 0 => Turned::Shutting { opened: None, until },
-        SHUTTING if at != 0 => Turned::Shutting { opened: Some(at), until },
-        REFUSED_AS_STARTED if at == 0 => Turned::Refused { opened: None },
-        REFUSED if at != 0 => Turned::Refused { opened: Some(at) },
+        AS_STARTED => Turned::AsStarted,
+        TOLD_OPEN => Turned::Told { open: true },
+        TOLD_SHUT => Turned::Told { open: false },
+        SHUTTING => Turned::Shutting { until },
+        SHUTTING_AT_ONCE => Turned::ShuttingAtOnce,
+        REFUSED => Turned::Refused,
+        _ => return None,
+    };
+    let (from, to) = (poses >> 4, poses & 0x0F);
+    let step = match poses {
+        0 if at == 0 => None,
+        _ if from != to && from < Door::POSES && to < Door::POSES => Some(Step { from, to, at }),
         _ => return None,
     };
     let waits = matches!(turned, Turned::Shutting { .. });
-    (waits || until == 0).then_some(DoorState { turned, locked: how & LOCKED != 0 })
+    (waits || until == 0).then_some(DoorState { turned, locked: how & LOCKED != 0, step })
 }
 
 fn encode_held(held: Option<Held>) -> [u8; HOLDS] {
