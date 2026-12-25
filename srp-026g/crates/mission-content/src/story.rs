@@ -8,6 +8,7 @@ use std::collections::BTreeMap;
 use mission::story::{
     AtShare, Chapter, Deed, Event, Fires, Gesturing, Goal, Happening, Led, Objective, Order, Rule, Stage, Step, Tally, Track, Trail,
 };
+use mission::shared::Bearing;
 use mission::{Company, Name, Seconds, Speaker, Spot, Text, Who};
 
 use crate::condition::Written;
