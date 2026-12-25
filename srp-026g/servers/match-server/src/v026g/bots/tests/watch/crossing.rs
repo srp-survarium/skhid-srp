@@ -48,7 +48,8 @@ fn begins(seed: u32) -> Squad {
 }
 
 /// The guard changes while they cross: the second man leaves his post for the first one's, both stand there for some seconds, and the first
-/// goes to the second's. At their posts both look away from the way.
+/// goes to the second's. At their posts both look away from the way; who comes to the first post walks toward it, past the gap between
+/// the walls.
 struct Relief {
     from: u32,
     /// The guide can know of it.
@@ -56,8 +57,8 @@ struct Relief {
 }
 
 impl Relief {
-    const POSTS: [[f32; 2]; 2] = [[14.0, 10.0], [8.0, 35.0]];
-    const LOOKS: [[f32; 2]; 2] = [[2.0, 10.0], [1.0, 35.0]];
+    const POSTS: [[f32; 2]; 2] = [[14.0, 23.0], [2.0, 23.0]];
+    const LOOKS: [[f32; 2]; 2] = [[2.0, 23.0], [1.0, 23.0]];
     /// From the second man's start to where he stands beside the first, and until the post is his, ms.
     const WALKS_MS: u32 = 20_000;
     const STANDS_MS: u32 = 6_000;
