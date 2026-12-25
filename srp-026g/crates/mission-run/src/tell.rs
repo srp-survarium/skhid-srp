@@ -40,6 +40,7 @@ use super::run::{Run, World};
 use super::watch::Offer;
 use super::word::Friend;
 use enemy::News;
+pub use enemy::MATES_WITHIN;
 pub use enemy::{Does, Pauses};
 use goal::{ShownGoal, goal_line};
 use line::{Heard, Line, Prompt, Voice};
@@ -213,7 +214,7 @@ impl Teller {
                     self.hints(text, moment);
                     told.extend(self.to_each(|_, language| self.hint_line(language, moment)));
                 }
-                Deed::Say { speaker, line } => {
+                Deed::Say { speaker, line, gesture: _ } => {
                     self.speaks(speaker, line, moment);
                     told.extend(
                         self.to_each(|to, language| self.caption_line(to, language, moment)),
@@ -225,6 +226,7 @@ impl Teller {
                 | Deed::Wave { .. }
                 | Deed::Order { .. }
                 | Deed::Release(_)
+                | Deed::Dismiss(_)
                 | Deed::EndFight => {}
             }
         }

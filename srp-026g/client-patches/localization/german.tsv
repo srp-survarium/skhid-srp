@@ -4445,8 +4445,12 @@ st_srp_hud_down_give_up_key	{COMMIT_SUICIDE}
 st_srp_hud_down_help_stops	Endet die Hilfe, stirbst du.
 st_srp_hud_down_helping	%1$s hilft dir
 st_srp_hud_enemy_alarm	hat Alarm geschlagen!
+st_srp_hud_enemy_attacking	geht zum Angriff über!
+st_srp_hud_enemy_calling_help	ruft nach Verstärkung!
 st_srp_hud_enemy_calmed	hat sich beruhigt
+st_srp_hud_enemy_falling_back	zieht sich zurück
 st_srp_hud_enemy_grenade	hat eine Granate geworfen!
+st_srp_hud_enemy_holding	verschanzt sich
 st_srp_hud_enemy_noticed	hat etwas bemerkt
 st_srp_hud_enemy_searching	sucht dich
 st_srp_hud_faction_wars_attack	Angriff

@@ -7,7 +7,7 @@ use mapdata::Vec3;
 use mission::Name;
 use mission::words::{Alarm, Alert, Bark};
 
-use super::super::alert::{Bell, Job, Time, Where};
+use super::super::alert::{BELL_RUNS, Does, Job, Signal, Task, Time, Where};
 use super::super::side::{Part, Scope};
 use super::super::think::alert::{BotState, Did, Strike, Watch};
 use super::super::view::{Death, MatchView, Place, SoundKind};
@@ -38,6 +38,13 @@ impl Bots {
         slots.into_iter().filter_map(of_slot).flatten().collect()
     }
 
+    /// Who has called for help over a radio since the last call of this, as the plan of his group had him.
+    pub(crate) fn take_calls(&mut self) -> Vec<Place> {
+        let slots: Vec<_> = self.sides.slots().collect();
+        let taken = slots.into_iter().filter_map(|slot| self.sides.state_mut(slot).features.alert.as_mut()?.take_call());
+        taken.collect()
+    }
+
     /// Whether the group of the bot at `place` stays on guard for the rest of the run and has settled to it at `now` of the match's clock:
     /// for all that it knows, none of its men looks, searches or fights any more.
     pub(crate) fn has_settled_on_guard(&self, place: Place, now: u32) -> bool {
@@ -45,6 +52,11 @@ impl Bots {
             let men = self.bots.iter().flatten().filter(|mate| mate.scope() == bot.scope());
             watch.has_settled_on_guard(men, now)
         })
+    }
+
+    /// Whether the group of the bot at `place` has been told of an enemy, and is not through with him at `now` of the match's clock.
+    pub(crate) fn is_raised(&self, place: Place, now: u32) -> bool {
+        self.watch_of(place).is_some_and(|(_, watch)| watch.is_raised(now))
     }
 
     /// Whether the man of a group at `place` knows of no trouble: he is calm if he lives, and his group does not stand on guard.
@@ -68,9 +80,25 @@ impl Bots {
         }
     }
 
-    /// Whether his group counts on the bot at `place`: on one who died and whom nobody has found or missed as on any other.
-    pub(crate) fn is_counted_on(&self, place: Place) -> bool {
-        self.watch_of(place).is_some_and(|(_, watch)| watch.counts_on(place))
+    /// Whether his group counts on the bot at `place`: on one who died and whom nobody has found or missed as on any other. None: as for
+    /// [`Self::alert_of`].
+    pub(crate) fn is_counted_on(&self, place: Place) -> Option<bool> {
+        Some(self.watch_of(place)?.1.counts_on(place))
+    }
+
+    /// Whether a man of his group or of one that stands with it lives who does not know of the death of the man at `place`: he can still
+    /// find him, or miss him.
+    pub(crate) fn is_still_to_be_found(&self, place: Place) -> bool {
+        self.sides.iter().any(|state| {
+            let lives = |bot: &Bot| bot.scope() == state.scope && self.tracker.is_alive(bot.place);
+            state.features.alert.as_ref().is_some_and(|watch| watch.can_still_find(place)) && self.bots.iter().flatten().any(lives)
+        })
+    }
+
+    /// Where the dead man or player at `place` fell, as he was last reckoned alive. None: he lives, or has never stood anywhere.
+    pub(crate) fn fell_at(&self, place: Place) -> Option<Vec3> {
+        let dead = Some(place).filter(|&place| !self.tracker.is_alive(place))?;
+        self.tracker.body(dead)?.last_alive().map(|(_, feet)| feet)
     }
 
     /// The bot at `place`, if it is a man of a group on watch.
@@ -99,14 +127,37 @@ impl Bots {
         Some(self.watch_of(place)?.1.was_alarmed())
     }
 
-    /// The group of the bot at `place` lives at a site with a bell, which hangs at `at`.
-    pub(crate) fn hang_the_bell(&mut self, place: Place, at: Vec3) {
+    /// The group of the bot at `place` does this in a fight from now on, the first task first. Whoever has no task does as in a group without a
+    /// plan.
+    pub(crate) fn plans(&mut self, place: Place, tasks: Vec<Task>) {
         let Some(bot) = &self.bots[place] else {
             return;
         };
         let slot = self.sides.slot_of(bot.scope());
         if let Some(watch) = self.sides.state_mut(slot).features.alert.as_mut() {
-            watch.has_bell(Bell::at(at));
+            watch.plans(tasks);
+        }
+    }
+
+    /// The story has sent the bot at `place` somewhere, or not any more: until then it does nothing by the plan of its group.
+    pub(crate) fn has_an_order(&mut self, place: Place, has: bool) {
+        if let Some(bot) = &mut self.bots[place] {
+            bot.features.alert.has_an_order(has);
+        }
+    }
+
+    /// The story has the bot at `place` do this in a fight. None: nothing of its own.
+    pub(crate) fn is_told_to(&mut self, place: Place, does: Option<Does>) {
+        if let Some(bot) = &mut self.bots[place] {
+            bot.features.alert.is_told_to(does);
+        }
+    }
+
+    /// The group `scope` lives at a site with a bell, which hangs at `at`.
+    pub(crate) fn hang_the_bell(&mut self, scope: Scope, at: Vec3) {
+        let slot = self.sides.slot_of(scope);
+        if let Some(watch) = self.sides.state_mut(slot).features.alert.as_mut() {
+            watch.has_bell(Signal::at(at, BELL_RUNS));
         }
     }
 

@@ -4445,8 +4445,12 @@ st_srp_hud_down_give_up_key	{COMMIT_SUICIDE}
 st_srp_hud_down_help_stops	Jos apu loppuu, kuolet.
 st_srp_hud_down_helping	%1$s auttaa sinua
 st_srp_hud_enemy_alarm	teki hälytyksen!
+st_srp_hud_enemy_attacking	hyökkää!
+st_srp_hud_enemy_calling_help	kutsuu apua!
 st_srp_hud_enemy_calmed	rauhoittui
+st_srp_hud_enemy_falling_back	vetäytyy
 st_srp_hud_enemy_grenade	heitti kranaatin!
+st_srp_hud_enemy_holding	kaivautuu asemiin
 st_srp_hud_enemy_noticed	huomasi jotain
 st_srp_hud_enemy_searching	etsii sinua
 st_srp_hud_faction_wars_attack	Hyökkäys

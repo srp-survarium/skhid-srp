@@ -149,12 +149,29 @@ impl<'a> Playing<'a> {
         self.take_what_came(now, happened);
         self.tick_the_counted(now);
         self.look_round(now);
+        self.break_groups(now);
         self.remark_on_what_lasts(now);
         self.lose_with_the_dead(now);
         self.lose_with_the_squad(now);
         self.keep_the_time_limit(now);
         self.state.time = now;
         self.round
+    }
+
+    /// A group whose plan's `broken` has begun to hold does not attack for as long as that says.
+    fn break_groups(&mut self, now: Duration) {
+        let with_broken = self.state.encounters.iter().filter_map(|(group, encounter)| {
+            let broken = self.mission.encounters[encounter].broken.as_ref()?;
+            Some((group.clone(), self.asked().holds(&broken.when), broken.lasts.duration()))
+        });
+        let looked: Vec<(Name, bool, Duration)> = with_broken.collect();
+        for (group, holds, lasts) in looked {
+            let shaken = self.state.shaken.entry(group).or_default();
+            if holds && !shaken.held {
+                shaken.until = now.saturating_add(lasts);
+            }
+            shaken.held = holds;
+        }
     }
 
     fn take_what_came(&mut self, now: Duration, happened: Vec<Happened>) {
@@ -404,8 +421,13 @@ impl<'a> Playing<'a> {
                     self.note(at, Noted::RadioCut(site.clone()));
                 }
             }
-            // No mission with one is offered.
-            Step::Encounter(_) => log::error!("A mission has the step {step:?}, which no match of this server plays"),
+            Step::Encounter(encounter) => {
+                let group = self.mission.encounters[encounter].group.clone();
+                // What broke it in another plan says nothing of this one.
+                self.state.shaken.remove(&group);
+                self.state.encounters.insert(group, encounter.clone());
+                self.note(at, Noted::Encounter(encounter.clone()));
+            }
             Step::Checkpoint { name, group } => {
                 // The chapter's own checkpoint begins the chapter again; a stage's leaves what its chapter has done.
                 let goes_on = match of {

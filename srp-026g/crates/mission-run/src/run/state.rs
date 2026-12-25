@@ -26,6 +26,12 @@ pub struct State {
     pub end: Option<End>,
     /// The sites whose radio is dead.
     pub(super) cut_radios: BTreeSet<Name>,
+    /// By group, the encounter that it fights by.
+    pub(super) encounters: BTreeMap<Name, Name>,
+    /// By group, what breaks it in that encounter, as of the last round.
+    pub(super) shaken: BTreeMap<Name, Shaken>,
+    /// By encounter, its calls for help that were made: closed for the rest of the run.
+    pub(super) called: BTreeSet<(Name, Name)>,
     /// The clocks that run.
     pub(super) clocks: BTreeMap<Name, Clock>,
     /// When it last went to another stage or ticked a task.
@@ -66,6 +72,9 @@ impl State {
             lives: self.lives.clone(),
             end: self.end.clone(),
             cut_radios: self.cut_radios.clone(),
+            encounters: self.encounters.clone(),
+            shaken: self.shaken.clone(),
+            called: self.called.clone(),
             clocks: self.clocks.clone(),
             moved: self.moved,
             fired: self.fired.clone(),
@@ -85,6 +94,15 @@ impl State {
     pub fn clock_ends(&self, clock: &Name) -> Option<Duration> {
         self.clocks.get(clock).map(|clock| clock.ends)
     }
+}
+
+/// Whether a group is broken, and whether it can be anew.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) struct Shaken {
+    /// What breaks it held: it breaks again only once that has been otherwise.
+    pub(super) held: bool,
+    /// It does not attack before then.
+    pub(super) until: Duration,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

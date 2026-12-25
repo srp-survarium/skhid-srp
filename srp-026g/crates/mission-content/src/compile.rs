@@ -6,6 +6,7 @@ mod tests;
 use mission::Mission;
 
 use crate::files::{FileFault, Sources};
+use crate::rules::Breach;
 use crate::{
     GameData, cast, encounter, map, remarks, rules, shared, story, talk, things, translations,
     trial,
@@ -50,5 +51,12 @@ pub fn compile(sources: &Sources, game: &dyn GameData) -> Result<Mission, Vec<Fi
         });
     }
     definitions.finish()?;
-    Ok(mission)
+    match rules::without_bodies(&mission) {
+        Some(slip) => {
+            let head = sources.head_file();
+            let line = head.checked.lines().once("mission").node.line;
+            Err(vec![head.fault(line, Breach::Cast(slip))])
+        }
+        None => Ok(mission),
+    }
 }

@@ -1,13 +1,15 @@
 //! A man who has noticed something ([`Errand`]): he stops and faces it, goes there, looks round there, or goes round to find an enemy
-//! who was there. It is the first thing he would do until his alarm says otherwise (`alert.rs`), and then he goes back to his duty.
+//! who was there. Who holds a ground goes to a cover on it. It is the first thing he would do until his alarm says otherwise (`alert.rs`), and then he goes back to his duty.
 
 use super::duty::Duty;
+use super::goals::APART_M;
 use super::search_area::{next_spot, search_spots};
 use super::{Candidate, Ctx, Family, Has, Intent, Look, Pace, Play, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Then, Vec3};
-use crate::v026g::bots::alert::{Bearing, Errand, Where};
+use crate::v026g::bots::alert::{Bearing, Errand, Ground, Where};
 use crate::v026g::bots::kin::forward;
+use crate::v026g::bots::know::is_at;
 use crate::v026g::bots::side::Side;
-use crate::v026g::bots::view::MatchView;
+use crate::v026g::bots::view::{MatchView, still_eye};
 
 /// He is at the place that he goes to look at when he is this near it, metres.
 pub(in crate::v026g::bots) const THERE_M: f32 = 2.0;
@@ -17,6 +19,8 @@ super::num::numbers! { LookInto {
     WATCHES_M = 10.0,
     /// How far round the place he searches, metres: about as far as a man gets while he makes up his mind to go after him.
     ROUND_M = 15.0,
+    /// He looks for another cover once the trouble is this far from where it was, metres.
+    TROUBLE_MOVES_M = 8.0,
 }}
 
 /// A place where a foe lies fallen he looks at from this far off, metres: near enough to see who it is (a choice).
@@ -55,9 +59,20 @@ pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
     }
 }
 
-/// His round of the ground where an enemy was; none before he goes one.
 #[derive(Clone, Debug, Default, PartialEq)]
-pub(crate) struct State(Option<Round>);
+pub(crate) struct State {
+    /// His round of the ground where an enemy was; none before he goes one.
+    round: Option<Round>,
+    /// Where he stands on the ground that he holds.
+    stand: Option<Stand>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Stand {
+    at: Vec3,
+    /// The trouble from which it is a cover.
+    from: Vec3,
+}
 
 #[derive(Clone, Debug, PartialEq)]
 struct Round {
@@ -80,7 +95,8 @@ pub(super) fn step(state: &mut State, _target: TargetRef, cx: &Ctx, _rng: &mut R
         Errand::LooksRound(at) => looks_round(place_of(at, cx), cx),
         Errand::Searches(of) => state.searches(of, cx),
         Errand::StandsTo(at) => stands_to(at, cx),
-        Errand::Rings(bell) => goes_and_stands(bell, Pace::Run, cx),
+        Errand::Holds(trouble) => state.holds(place_of(trouble, cx), cx),
+        Errand::Rings(at) | Errand::CallsHelp(at) => goes_and_stands(at, Pace::Run, cx),
         Errand::Wrecks(thing) => works_at(thing, cx),
         Errand::Calls(radio) => goes_and_stands(radio, Pace::Calm(Then::Stands), cx),
     })
@@ -120,7 +136,7 @@ fn works_at(thing: Vec3, cx: &Ctx) -> Intent {
 
 /// He goes back to his post if he is off it.
 fn stands_to(at: Vec3, cx: &Ctx) -> Intent {
-    let off_it = cx.bot.duty.and_then(Duty::post).filter(|post| cx.me.feet.distance_xz(post.at) > THERE_M);
+    let off_it = cx.bot.duty.and_then(Duty::post).filter(|post| !is_at(cx.me.feet, post.at, THERE_M));
     off_it.map_or(Intent::stay(), |post| Intent::to(post.at, Pace::Walk).within(THERE_M)).looking(Look::At(at))
 }
 
@@ -133,8 +149,10 @@ fn looks_round(at: Vec3, cx: &Ctx) -> Intent {
 impl State {
     /// He goes from one spot to the next, and once more when he has been to all of them. Where there is none to go to he looks about.
     fn searches(&mut self, of: Vec3, cx: &Ctx) -> Intent {
-        let begins = || Round { of, spots: search_spots(cx, of, cx.num(n::ROUND_M)), next: 0 };
-        let round = match &mut self.0 {
+        let is_his = |spot: &Vec3| cx.bot.ground.is_none_or(|ground| ground.has(*spot));
+        let spots = || search_spots(cx, of, cx.num(n::ROUND_M)).into_iter().filter(is_his).collect();
+        let begins = || Round { of, spots: spots(), next: 0 };
+        let round = match &mut self.round {
             Some(round) if round.of == of => round,
             other => other.insert(begins()),
         };
@@ -145,6 +163,35 @@ impl State {
         let pace = if cx.me.feet.distance_xz(of) <= cx.num(n::ROUND_M) { Pace::Walk } else { Pace::Cruise };
         next.map_or(Intent::stay(), |spot| Intent::to(spot, pace).within(THERE_M))
     }
+
+    /// He goes to a cover on his ground, at a run while he is off it, and faces the trouble there.
+    fn holds(&mut self, trouble: Vec3, cx: &Ctx) -> Intent {
+        let Some(ground) = cx.bot.ground else {
+            return Intent::stay().looking(Look::At(trouble));
+        };
+        let still_fits = |stand: &Stand| {
+            let has_moved = stand.from.distance_xz(trouble) > cx.num(n::TROUBLE_MOVES_M);
+            !has_moved && ground.has(stand.at) && cx.can_go(stand.at) && !cx.spot_taken(stand.at, APART_M)
+        };
+        if !self.stand.as_ref().is_some_and(still_fits) {
+            self.stand = cover_on(ground, trouble, cx).map(|at| Stand { at, from: trouble });
+        }
+        let (is_on_it, at) = (ground.has(cx.me.feet), self.stand.map_or(ground.middle(), |stand| stand.at));
+        let (pace, look) = if is_on_it { (Pace::Walk, Look::At(trouble)) } else { (Pace::Run, Look::Path) };
+        Intent::to(at, pace).within(APART_M).looking(look)
+    }
+}
+
+/// The nearest place on the ground that no shot from the trouble reaches, or the nearest of all if there is none.
+fn cover_on(ground: &Ground, trouble: Vec3, cx: &Ctx) -> Option<Vec3> {
+    let spots = search_spots(cx, ground.middle(), ground.reach_m()).into_iter();
+    let free: Vec<Vec3> = spots.filter(|&spot| ground.has(spot) && cx.can_go(spot) && !cx.spot_taken(spot, APART_M)).collect();
+    let nearest = |spots: &mut dyn Iterator<Item = Vec3>| {
+        spots.min_by(|one, other| one.distance_xz(cx.me.feet).total_cmp(&other.distance_xz(cx.me.feet)))
+    };
+    let rule = Some(cx.tuning.cover.rule());
+    let is_cover = |&spot: &Vec3| !cx.tactics.shot_reaches(rule, still_eye(trouble, false), still_eye(spot, false));
+    nearest(&mut free.iter().copied().filter(is_cover)).or_else(|| nearest(&mut free.iter().copied()))
 }
 
 #[cfg(test)]

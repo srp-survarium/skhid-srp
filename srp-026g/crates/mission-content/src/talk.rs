@@ -97,8 +97,12 @@ fn brief_lines(reader: &mut Reader, lines: Lines) -> Vec<BriefLine> {
         if line.word() == "row" {
             return row(reader, line).map(BriefLine::Row);
         }
-        let (speaker, line) = say(reader, line);
-        Some(BriefLine::Say { speaker, line })
+        let (speaker, line, gesture) = say(reader, line);
+        Some(BriefLine::Say {
+            speaker,
+            line,
+            gesture,
+        })
     });
     lines.collect()
 }

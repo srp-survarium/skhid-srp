@@ -8,14 +8,14 @@ use mission::condition::Reading;
 use mission::map::Position;
 use mission::story::Happening;
 use mission::words::{Alarm, Alert, Bark, Relation};
-use mission::{Mission, Name};
+use mission::{Company, Member, Mission, Name, Who};
 
 use super::bodies::Presence;
 use super::crowd::{Crowd, Somebody};
 use mission_run::in_play::Scene;
 use super::men_in_places::MenInPlaces;
 use mission_run::run::World;
-use mission_run::tell::{Around, Does};
+use mission_run::tell::{Around, Does, MATES_WITHIN};
 use mission_run::watch::{Eye, Lying, Player, Press, Sight, is_at};
 use mission_run::word::Friend;
 use crate::v026g::bots::Did;
@@ -55,6 +55,9 @@ pub struct Reckoning<'a> {
     /// How alert the group of each of the mission's people is now, and how alarmed it ever was; None: he is no man of a group
     /// on watch.
     pub watch: &'a dyn Fn(usize) -> Option<(Alert, Alarm)>,
+    /// Whether his group counts on each of the mission's people who has come: on one who died and whom nobody has found or missed as on any
+    /// other.
+    pub counts_on: &'a dyn Fn(usize) -> bool,
     /// What the bots who play the people have done since the last look. The players read no more of what the dead have done;
     /// the story still hears that one saw a player, if he told of it while he lived.
     pub done: &'a [Did],
@@ -85,7 +88,7 @@ impl Observer {
 
     /// The match at this time of the story.
     pub fn look<'m>(&mut self, mission: &'m Mission, at: Duration, reckoning: &Reckoning) -> Look<'m> {
-        let Reckoning { places, reckoned, presence, friends, watch, done, wrecked } = *reckoning;
+        let Reckoning { places, reckoned, presence, friends, watch, counts_on, done, wrecked } = *reckoning;
         let there = |place: usize| reckoned.get(place).copied().unwrap_or(Reckoned::Empty);
         let men: Vec<Somebody> = (places.of_men().enumerate())
             .map(|(man, place)| Somebody {
@@ -158,6 +161,11 @@ impl Observer {
         });
         let does = |did: &Did| {
             let man = places.man_at(did.by)?;
+            // A call for help that nobody of the squad is near enough to know of is read by nobody.
+            let is_near = || living.values().any(|player| men[man].feet.is_some_and(|feet| player.feet.distance(feet) <= MATES_WITHIN));
+            if did.what == Bark::CallsHelp && !is_near() {
+                return None;
+            }
             Some(Does {
                 man,
                 what: did.what,
@@ -190,6 +198,8 @@ impl Observer {
             at,
             watches,
             groups_call,
+            counted_on: (0..cast.len()).map(counts_on).collect(),
+            has_seen: has_seen.collect(),
             done: done.iter().filter_map(does).collect(),
             wrecked: wrecked.to_vec(),
             characters: characters.collect(),
@@ -228,6 +238,8 @@ pub struct Look<'m> {
     at: Duration,
     /// By group: how alert it is now, and how alarmed it ever was.
     watches: BTreeMap<Name, (Alert, Alarm)>,
+    /// By the mission's list of its people: whether his group counts on him.
+    counted_on: Vec<bool>,
     /// The groups of which a man has just told of a player that he saw him, a name for each who told.
     groups_call: Vec<Happening>,
     done: Vec<Does>,
@@ -273,6 +285,15 @@ impl Look<'_> {
         friend.is_some_and(Friend::waits)
     }
 
+    fn counted(&self, member: &Member) -> usize {
+        let who = match member {
+            Member::Character(name) => Who::Character(name.clone()),
+            Member::Group(name) => Who::Company(Company::Group(name.clone())),
+        };
+        let men = self.crowd.mission.cast.of(&who).into_iter();
+        men.filter(|&man| self.counted_on[man]).count()
+    }
+
     fn health(&self, character: &Name) -> f64 {
         let man = self.crowd.mission.cast.man(character);
         let is_dead = self.crowd.men[man].presence == Presence::Dead;
@@ -290,6 +311,7 @@ impl World for Look<'_> {
         match reading {
             Reading::Health(character) => self.health(character),
             Reading::Waiting(character) => f64::from(u8::from(self.waits(character))),
+            Reading::Counted(member) => self.counted(member) as f64,
             reading => (self.crowd.number(reading, &|sides| self.relation(sides)))
                 .unwrap_or_else(|| {
                     // No mission that asks it is offered.

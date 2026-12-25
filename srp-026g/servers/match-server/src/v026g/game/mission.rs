@@ -18,17 +18,21 @@ use survarium::v026g::match_msgs::snapshot::Rules;
 
 use commands::{Commanded, named, settled};
 
+use super::reentry::EntryWait;
 use super::story::Story;
 use super::{Game, Settings, TICK_MS, TooLate};
-use crate::v026g::bots::{Bots, Duty, Job, Post, Strike, Told};
+use crate::v026g::bots::{Bots, Duty, Ground, Job, Post, Strike, Told};
 use crate::v026g::bots::view::MatchView;
+use crate::v026g::missions::gesture_row;
 use crate::v026g::missions::story_clock::{StoryClock, StoryTime};
 use crate::v026g::missions::unseen::{Sight, can_be_at, on_map, position, sees};
+use mission_run::run::Plan;
 use mission_run::watch::ToldAFriend;
 use mission_run::word::{Friend, FriendWord, Orders};
 use crate::v026g::missions::{
-    APART, Asked, Bodies, Calm, CalmHappens, CalmLook, Entry, Field, Footing, Guards, MenInPlaces, News, OnGuard, Posts, Presence, ReliefLook, Reliefs, Radio, RollCalls,
-    Said, Stands, Wave, BotNumbers, bots, comes_to, goes_to, laid_at_the_start, life_at, pairs, posts_at_start, sound_of_bell, spots, starts_at,
+    APART, Asked, Bodies, Calm, CalmHappens, CalmLook, Entry, Fallen, Field, Footing, Guards, InsideLook, Lending, MenInPlaces, News, OnGuard, Posts, Presence,
+    Radio, ReliefLook, Reliefs, RollCalls, Said, Stands, Wave, BotNumbers, bots, comes_to, goes_to, laid_at_the_start, life_at, pairs,
+    posts_at_start, sound_of_bell, spots, starts_at, is_unwatched, who_wakes,
 };
 use crate::v026g::registry::Formed;
 use crate::v026g::shown::{Body, Shown};
@@ -40,6 +44,11 @@ const MEET_M: f32 = 3.5;
 /// And no higher or lower than this: there, and at a spot of his own.
 const MEET_HEIGHT_M: f32 = 2.0;
 
+/// Whether a man whose feet are here has come so near to a place, on its floor.
+fn is_near(feet: Vec3, place: Vec3, metres: f32) -> bool {
+    feet.distance_xz(place) <= metres && (feet.y - place.y).abs() <= MEET_HEIGHT_M
+}
+
 /// The people of a mission, each told by his place in its list ([`::mission::cast::Cast::men`]).
 pub(super) struct People {
     mission: Arc<Drawn>,
@@ -49,6 +58,7 @@ pub(super) struct People {
     /// When the games were told to lay them, by the match's clock.
     traps_laid_ms: u32,
     men: MenInPlaces,
+    lending: Lending,
     numbers: BotNumbers,
     commanded: Commanded,
     /// The newest world, until it has been looked at.
@@ -200,6 +210,7 @@ impl People {
             traps: laid_at_the_start(&mission).collect(),
             traps_laid_ms: 0,
             standing,
+            lending: Lending::among(mission.cast.men().len()),
             mission,
             men,
             numbers,
@@ -240,7 +251,7 @@ impl People {
         let is_at_his_post = |man: usize| {
             let Some(place) = men.place_of(man) else { return false };
             let is_relieving = reliefs.as_ref().is_some_and(|reliefs| reliefs.goes_to(man).is_some());
-            if is_relieving || guards.of(mission, holders, man).is_some() || !bots.is_counted_on(place) {
+            if is_relieving || guards.of(mission, holders, man).is_some() || bots.is_counted_on(place) != Some(true) {
                 return false;
             }
             match bodies.presence(man) {
@@ -248,9 +259,9 @@ impl People {
                 Presence::Dead => true,
                 Presence::Alive => {
                     let shown = view.places.get(place).zip(stands_at[man]).filter(|(shown, _)| shown.alive);
-                    bodies.has_body(man) && shown.is_some_and(|(shown, post)| shown.feet.distance_xz(post) <= AT_POST_M)
+                    bodies.has_body(man) && shown.is_some_and(|(shown, post)| is_near(shown.feet, post, AT_POST_M))
                 }
-                Presence::Awaited | Presence::Coming | Presence::NeverCame => false,
+                Presence::Awaited | Presence::Coming | Presence::NeverCame | Presence::Dismissed => false,
             }
         };
         let is_sent_away = |man: usize| orders[man].order().is_some();
@@ -280,11 +291,23 @@ impl People {
         }
     }
 
+    /// The story is done with these men for good.
+    pub(super) fn dismiss(&mut self, men: &[usize]) {
+        for &man in men {
+            self.standing.bodies.dismiss(man);
+        }
+    }
+
+    /// Whether somebody who is out of the story is still in the match.
+    fn is_anybody_leaving(&self) -> bool {
+        self.standing.bodies.leaving().next().is_some()
+    }
+
     /// The story sends the wave of this number at the time `time`; it comes `after` that from these entries, and after
     /// `entry_wait` by any other too. Without an `order` its men stay where they come in. A wave comes once.
-    pub(super) fn send(&mut self, wave: u16, from: &[Name], after: Option<Seconds>, entry_wait: Seconds, order: Option<&Order>, time: StoryTime) {
+    pub(super) fn send(&mut self, wave: u16, from: &[Name], after: Option<Seconds>, waits: Waits, order: Option<&Order>, time: StoryTime) {
         let due = time.saturating_add(after.map_or(0, millis));
-        let its_way = Wave { from: from.to_vec(), entry_wait: millis(entry_wait) };
+        let its_way = Wave { from: from.to_vec(), entry_wait: millis(waits.for_entry), body_wait: millis(waits.for_body) };
         let mut is_anybody_sent = false;
         for (man, member) in self.mission.cast.men().into_iter().enumerate() {
             if member.wave == Some(wave) && self.standing.bodies.send(man, &its_way, due) {
@@ -300,7 +323,7 @@ impl People {
 
     /// Whether somebody comes in as soon as a world shows that he can, or a world has to show what the games have.
     pub(super) fn need_world(&self) -> bool {
-        let is_waiting = self.standing.bodies.is_anybody_waiting() && self.sight.has_map_data();
+        let is_waiting = (self.standing.bodies.is_anybody_waiting() || self.is_anybody_leaving()) && self.sight.has_map_data();
         self.standing.bodies.is_anybody_told() || !self.commanded.is_empty() || is_waiting
     }
 
@@ -337,30 +360,61 @@ impl People {
         self.men.man_at(place).is_some_and(|man| self.standing.bodies.has_body(man))
     }
 
-    /// What is commanded again now, and who comes in, to stand there at the time `enters`. `present`: by the match's
-    /// places, whether somebody has entered there and not left.
-    fn round(&mut self, present: &[bool], enters: u32, clock: StoryClock) -> (Vec<Command>, Vec<Entry>) {
-        let mut again = Vec::new();
+    /// The men who are wanted in the match and have no body.
+    fn without_a_body(&self) -> Vec<usize> {
+        self.standing.bodies.wanted().filter(|&man| self.men.place_of(man).is_none()).collect()
+    }
+
+    /// What is to be done now for the people to come and go. `present`: by the match's places, whether somebody has entered there and not
+    /// left.
+    fn round(&mut self, present: &[bool], fallen: &Fallen, enters: u32, clock: StoryClock) -> Round {
+        let (mut again, mut leaves) = (Vec::new(), Vec::new());
         let mut entries = self.standing.bodies.first(enters);
         self.standing.bodies.waves_come(clock.at(enters));
         if !self.sight.has_map_data() {
             self.standing.bodies.shut();
         }
         if let Some(news) = self.news.take() {
-            let given_up = self.standing.bodies.hear(&News {
+            let of_men = News {
                 time: news.time,
                 story: clock.at(news.time),
                 settled: settled(news.time),
                 men: self.men.of_men().map(|place| place.map_or(Stands::Nowhere, |place| news.stands(place))).collect(),
-            });
+            };
+            self.lending.hear(&of_men);
+            let waiting = self.without_a_body();
+            // Whom a vacant place will go to, as soon as the games have played the leave of its last man.
+            let promised = self.lending.offers(&waiting, &self.men);
+            for man in waiting {
+                let is_promised = promised.iter().any(|&(other, ..)| other == man);
+                self.standing.bodies.has_nobody_for(man, of_men.story, is_promised);
+            }
+            let given_up = self.standing.bodies.hear(&of_men);
             // Whoever comes again is given a new life, and what is left of his old one would only hold it up.
             for place in given_up.into_iter().filter_map(|man| self.men.place_of(man)) {
                 self.commanded.give_up(place);
             }
             again = self.lost(&news);
-            entries.extend(self.come_unseen(&news, present, enters));
+            if let Some(map) = self.map_to_come_by(&news, present) {
+                let by_then = enters.saturating_sub(news.time) as f32 / 1000.0;
+                let players = self.men.players().filter_map(|player| news.body(player));
+                let field = Field {
+                    map: &self.mission.map,
+                    players: players.flat_map(|player| can_be_at(&map, feet(&player), by_then)).map(position).collect(),
+                    sees: &|player, man| sees(&map, player, man),
+                    men: self.men.of_men().map(|place| Some(position(feet(&news.body(place?)?)))).collect(),
+                };
+                // A dead player still looks at the place where he fell.
+                let dead = self.men.players().filter(|&player| present[player] && news.body(player).is_none());
+                let looks_on = dead.filter_map(|player| (fallen.fell_at)(player)).collect::<Vec<_>>();
+                leaves = who_go_unwatched(&mut self.standing.bodies, &self.men, &field, &looks_on);
+                let dead = self.lending.takes_away(&self.without_a_body(), &leaves, &self.men, fallen, &field, &looks_on, clock.at(news.time));
+                leaves.extend(dead);
+                let has_place = |man: usize| self.men.place_of(man).is_some();
+                entries.extend(self.standing.bodies.round(&field, &has_place, enters));
+            }
         }
-        (again, entries)
+        Round { again, entries, leaves }
     }
 
     /// How it stands at this time of the story with this man, who goes with the players. None: he does not.
@@ -382,11 +436,14 @@ impl People {
     }
 
     /// What this man does from his entry at the point `entry` on while nothing is wrong. The story's word comes first, then his place
-    /// on guard, then the life of his group and his own line. Whoever has no place at all goes off the entry, so that the next one can come in.
+    /// on guard, then the life of his group and his own line. Whoever has no place at all goes off the entry, so that the next one can come in,
+    /// and looks the way that the entry does.
     fn duty(&mut self, man: usize, entry: &Name) -> Duty {
         let world = self.sight.map();
         let map = &self.mission.map;
         let told = if self.standing.orders[man].waits() { Told::ToWait } else { Told::ToCome };
+        // Who is to hold or to attack an area goes into it and has his post there.
+        let mut ground = None;
         let sent_to = match self.standing.orders[man].order() {
             Some(Order::Follow { .. }) => {
                 self.standing.stands_at[man] = None;
@@ -399,21 +456,30 @@ impl People {
             Some(Order::Stay(point)) => Some(point),
             // By the thing: that is where he comes back to from what he finds there.
             Some(Order::Wreck { target, seconds: _ }) => Some(&self.mission.targets[target].at),
+            Some(Order::Hold(area) | Order::Attack(area)) => {
+                ground = Ground::of(map, area);
+                None
+            }
             // What this server does not play refuses its mission as the server starts: given here all the same, such an order
             // moves nobody, and he goes as he would without it.
-            Some(Order::Walk { led: None, .. } | Order::Hold(_) | Order::Attack(_) | Order::Man(_) | Order::CallHelp { .. })
+            Some(Order::Walk { led: None, .. } | Order::Man(_) | Order::CallHelp { .. })
             | None => self.standing.bodies.goes_to(man),
         };
         let footing = self.standing.guards.footing(&self.mission, man);
         let by_life = || bots::duty(&self.mission, &self.standing.holders, &self.men, footing, |mate| self.is_free(mate), man);
         let at_his_site = || self.duty_on_guard(man, world.as_deref()).or_else(|| self.duty_as_relief(man, world.as_deref()));
-        let his = if sent_to.is_none() { at_his_site().or_else(by_life) } else { None };
+        let is_free = sent_to.is_none() && ground.is_none();
+        let his = if is_free { at_his_site().or_else(by_life) } else { None };
         let duty = his.unwrap_or_else(|| {
+            if let Some(ground) = &ground {
+                let at = self.free_spot(world.as_deref(), man, None, ground.middle());
+                return Duty::Post(Post { at, looks: Vec::new() });
+            }
             let men = self.mission.cast.men();
             let his_point = sent_to.or_else(|| starts_at(&men[man]));
             let point = his_point.map(|point| bots::at(map, point));
             let near = point.unwrap_or_else(|| bots::at(map, entry));
-            let looks = his_point.and_then(|point| bots::ahead(map, point));
+            let looks = bots::ahead(map, his_point.unwrap_or(entry));
             Duty::Post(Post { at: self.free_spot(world.as_deref(), man, point, near), looks: looks.into_iter().collect() })
         });
         self.standing.stands_at[man] = match &duty {
@@ -476,7 +542,7 @@ impl People {
         let has_a_body = |man: usize| matches!(bodies.presence(man), Presence::Alive | Presence::Dead);
         let is_at_ease = |man: usize| {
             let place = men.place_of(man).filter(|_| has_a_body(man) && orders[man].order().is_none());
-            place.is_some_and(|place| bots.is_at_ease(place, now) == Some(true) && bots.is_counted_on(place))
+            place.is_some_and(|place| bots.is_at_ease(place, now) == Some(true) && bots.is_counted_on(place) == Some(true))
         };
         let is_alive = |man: usize| bodies.presence(man) == Presence::Alive;
         let feet = |man: usize| view.places.get(men.place_of(man)?).map(|shown| shown.feet);
@@ -485,14 +551,13 @@ impl People {
         let has_come = |one: usize, other: usize, site: &Name, post: &Name| {
             let Some(here) = feet(one) else { return false };
             if let Some(spot) = stands_at[one] {
-                return here.distance_xz(spot) <= AT_POST_M && (here.y - spot.y).abs() <= MEET_HEIGHT_M;
+                return is_near(here, spot, AT_POST_M);
             }
-            let is_near = |there: Vec3| here.distance_xz(there) <= MEET_M && (here.y - there.y).abs() <= MEET_HEIGHT_M;
             if let Some(there) = feet(other).filter(|_| is_alive(other)) {
-                return is_near(there);
+                return is_near(here, there, MEET_M);
             }
             let post = mission.map.sites[site].posts.iter().find(|one| one.name == *post);
-            post.is_some_and(|post| bots::stops_of(&mission.map, post).any(is_near))
+            post.is_some_and(|post| bots::stops_of(&mission.map, post).any(|stop| is_near(here, stop, MEET_M)))
         };
         let look = ReliefLook { at: at.duration(), is_at_ease: &is_at_ease, is_alive: &is_alive, has_come: &has_come };
         reliefs.look(&look, holders)
@@ -504,6 +569,23 @@ impl People {
         Some(StoryTime(u32::try_from(from.as_millis()).unwrap_or(u32::MAX)))
     }
 
+    /// Whoever sleeps inside and is needed, by what the bots know at `now` of the match's clock, comes in where his site's people do. `at`:
+    /// that time as the story counts it.
+    fn call_out(&mut self, bots: &Bots, now: u32, at: StoryTime, match_id: u32) {
+        let Self { mission, men, standing: Standing { bodies, orders, .. }, .. } = self;
+        let by_his_group = |man: usize, asked: &dyn Fn(usize) -> bool| men.place_of(man).is_some_and(asked);
+        let look = InsideLook {
+            is_ordered: &|man| orders[man].order().is_some(),
+            fights: &|man| by_his_group(man, &|place| bots.is_raised(place, now)),
+            stays_on_guard: &|man| by_his_group(man, &|place| bots.has_settled_on_guard(place, now)),
+        };
+        let all = mission.cast.men();
+        for (man, why) in who_wakes(mission, bodies, &look) {
+            log::info!("Match {match_id:#x}: the mission's man {man} comes out from inside at {now} ms: {why}");
+            bodies.call_out(man, comes_to(mission, &all[man], None).to_vec(), at);
+        }
+    }
+
     /// The groups that have settled on guard for the rest of the run take their places. Gives the men of those whose places have changed,
     /// each with whether his own has. `bots`: what each group knows at `now` of the match's clock.
     fn take_places(&mut self, bots: &Bots, now: u32) -> Vec<(usize, bool)> {
@@ -513,10 +595,11 @@ impl People {
         for group in men.chunk_by(|(_, man), (_, next)| man.group == next.group) {
             let numbers = || group.iter().map(|&(man, _)| man);
             let place_of = |man: usize| self.men.place_of(man);
-            if !place_of(group[0].0).is_some_and(|place| bots.has_settled_on_guard(place, now)) {
+            if !numbers().find_map(place_of).is_some_and(|place| bots.has_settled_on_guard(place, now)) {
                 continue;
             }
-            let is_there = |&man: &usize| self.is_free(man) && place_of(man).is_some_and(|place| bots.is_counted_on(place));
+            let is_awake = |man: usize| self.standing.bodies.asleep().all(|sleeper| sleeper != man);
+            let is_there = |&man: &usize| self.is_free(man) && is_awake(man) && place_of(man).is_some_and(|place| bots.is_counted_on(place) == Some(true));
             let there: Vec<usize> = numbers().filter(is_there).collect();
             let Standing { guards, holders, .. } = &mut self.standing;
             let Some(moved) = guards.take_places(&mission, holders, group[0].1.group, there) else {
@@ -538,29 +621,44 @@ impl People {
         rule.map_or(Vec::new(), |rule| self.commanded.missing(news.time, rule))
     }
 
-    /// Nobody comes while the world does not say where a player is, or the map is not there to say what he could see.
-    fn come_unseen(&mut self, news: &Trusted, present: &[bool], enters: u32) -> Vec<Entry> {
-        if !self.standing.bodies.is_anybody_waiting() {
-            return Vec::new();
+    /// The map by which one who waits can come in now. None: nobody waits; or nobody comes, while the world does not say where a player
+    /// is or the map is not there to say what he could see.
+    fn map_to_come_by(&mut self, news: &Trusted, present: &[bool]) -> Option<Arc<World>> {
+        let is_lost = |player: usize| present[player] && news.of(player) == Shown::Unseen;
+        let is_due = self.standing.bodies.is_anybody_waiting() || self.is_anybody_leaving();
+        if !is_due || self.men.players().any(is_lost) {
+            return None;
         }
-        let players: Vec<usize> = self.men.players().collect();
-        let is_lost = |&player: &usize| present[player] && news.of(player) == Shown::Unseen;
-        if players.iter().any(is_lost) {
-            return Vec::new();
-        }
-        let Some(map) = self.sight.map() else {
-            return Vec::new();
-        };
-        let by_then = enters.saturating_sub(news.time) as f32 / 1000.0;
-        let players = players.into_iter().filter_map(|player| news.body(player));
-        let field = Field {
-            map: &self.mission.map,
-            players: players.flat_map(|player| can_be_at(&map, feet(&player), by_then)).map(position).collect(),
-            sees: &|player, man| sees(&map, player, man),
-            men: self.men.of_men().map(|place| Some(position(feet(&news.body(place?)?)))).collect(),
-        };
-        self.standing.bodies.round(&field, enters)
+        self.sight.map()
     }
+}
+
+/// The places of the men who are out of the story and whom no player can see go. They have no body from now on.
+fn who_go_unwatched(bodies: &mut Bodies, men: &MenInPlaces, field: &Field, look_on: &[Position]) -> Vec<usize> {
+    let is_unwatched = |man: &usize| field.men[*man].is_some_and(|at| is_unwatched(at, field, look_on));
+    let gone: Vec<usize> = bodies.leaving().filter(is_unwatched).collect();
+    for &man in &gone {
+        bodies.has_left(man);
+    }
+    gone.into_iter().filter_map(|man| men.place_of(man)).collect()
+}
+
+/// How long a wave waits, from when it is due.
+pub(super) struct Waits {
+    /// For one of its own entries, before any that nobody sees will do.
+    pub for_entry: Seconds,
+    /// For bodies of its men.
+    pub for_body: Seconds,
+}
+
+/// What is to be done for a mission's people at one moment.
+struct Round {
+    /// What is commanded again.
+    again: Vec<Command>,
+    entries: Vec<Entry>,
+    /// The places whose men leave the match: those whom the story has sent out, and dead ones, each for one who waits for a
+    /// body.
+    leaves: Vec<usize>,
 }
 
 /// As the match counts time. What is too long for that never comes.
@@ -573,11 +671,11 @@ fn feet(body: &Body) -> Vec3 {
     Vec3::new(x, y, z)
 }
 
-/// The life with which the body at `index` comes in at this point of its mission's map. None: its games could not begin
-/// it, and a body that is in a match without a life ends every game of it, so this one stays out.
-fn life_of(formed: &Formed, index: usize, at: &Name) -> Option<Life> {
+/// The life with which the body at `index` comes in at this point of its mission's map, in its outfit of this number. None: its games
+/// could not begin it, and a body that is in a match without a life ends every game of it, so this one stays out.
+fn life_of(formed: &Formed, index: usize, outfit: usize, at: &Name) -> Option<Life> {
     let mission = formed.beyond.mission()?;
-    let life = life_at(&mission.map, at, &formed.profiles[index]);
+    let life = life_at(&mission.map, at, outfit, &formed.profiles[index]);
     let life = life.inspect_err(|why| {
         log::error!("Match {:#x}: player {index}, a body of the mission, stays out: {why}", formed.match_id);
     });
@@ -591,15 +689,24 @@ impl Game {
             return;
         };
         self.with_people(|game, people| {
+            game.lend_vacant_places(people, now);
             let is_in = |index: usize| game.came_in(index) && !game.has_left(index);
             let present: Vec<bool> = (0..game.players()).map(is_in).collect();
             let enters = game.own_values_from(0, now) + Command::SPAWN_TICKS * TICK_MS;
-            let (again, entries) = people.round(&present, enters, clock);
+            let bots = game.walkers.as_ref().map(|walkers| &walkers.bots);
+            let fallen = Fallen {
+                is_missed: &|place| bots.is_some_and(|bots| bots.is_still_to_be_found(place)),
+                fell_at: &|place| bots?.fell_at(place).map(position),
+            };
+            let Round { again, entries, leaves } = people.round(&present, &fallen, enters, clock);
             game.command_again(people, again, now);
+            for place in leaves {
+                game.takes_away(people, place, now);
+            }
             let mut entered = Vec::new();
             for Entry { man, at } in entries {
-                let place = people.men.place_of(man);
-                let Some((place, life)) = place.and_then(|place| Some((place, life_of(&game.formed, place, &at)?))) else {
+                let body = people.men.place_of(man).zip(people.men.outfit(man));
+                let Some((place, life)) = body.and_then(|(place, outfit)| Some((place, life_of(&game.formed, place, outfit, &at)?))) else {
                     people.standing.bodies.refuse(man);
                     continue;
                 };
@@ -608,8 +715,7 @@ impl Game {
                 let enters = game.roster_change(None, place, true, has_life, now);
                 people.standing.bodies.enters(man, enters);
                 if let Some(walkers) = game.walkers.as_mut() {
-                    walkers.bots.set_kind(place, people.numbers.kind(man));
-                    walkers.bots.treat(place, bots::treated(&people.mission, man));
+                    walkers.bots.enters(place);
                 }
                 game.has_a_duty(people, man, &at);
                 entered.push((man, place));
@@ -634,6 +740,42 @@ impl Game {
                 }
             }
         });
+    }
+
+    /// The man at this place leaves the match: he is dead and another waits for a body, or the story has sent him out.
+    fn takes_away(&mut self, people: &mut People, place: usize, now: Instant) {
+        let at = self.roster_change(None, place, false, self.leave_tick(place, now), now);
+        // What he was still to be told would only come to the next man of the place.
+        people.commanded.give_up(place);
+        people.lending.leaves(place, now);
+        if let Some(walkers) = self.walkers.as_mut() {
+            walkers.bots.takes_away(place);
+        }
+        log::info!("Match {:#x}: player {place}, a man of the mission, leaves at {at} ms", self.id);
+    }
+
+    /// Whoever waits for a body gets a vacant one, as soon as no game has the last man of its place any more.
+    fn lend_vacant_places(&mut self, people: &mut People, now: Instant) {
+        for (man, place, since) in people.lending.offers(&people.without_a_body(), &people.men) {
+            if let Some(wait) = self.entry_wait(place) {
+                // A game that stands still is started again from a world without the last man, and has played his leave by then.
+                if let (EntryWait::LeaveNotPlayed { behind }, Some(left_at)) = (wait, self.last_leave(place)) {
+                    self.enter_past(&behind, now.saturating_duration_since(since), left_at, now);
+                }
+                continue;
+            }
+            people.lending.is_taken(place);
+            people.men.lend(place, man);
+            let outfit = people.men.outfit(man).expect("he is lent what he can have");
+            let id = self.id;
+            let is_armed = self.walkers.as_mut().and_then(|walkers| walkers.seat(&self.formed, &people.mission, &people.men, man, people.numbers.kind(man)));
+            if let Some(Err(why)) = is_armed {
+                log::error!("Match {id:#x}: the mission's man {man} never comes: the body of player {place} cannot be armed for him: {why}");
+                people.standing.bodies.refuse(man);
+            } else {
+                log::info!("Match {id:#x}: the mission's man {man} has the body of player {place} from now on, in its outfit {outfit}");
+            }
+        }
     }
 
     /// The story gives these men this order; None: they go back to their own lives. Whoever has not come yet does it once he comes.
@@ -679,6 +821,18 @@ impl Game {
         });
     }
 
+    /// What a group does in a fight from now on. One of whom nobody has a place in this match does nothing.
+    pub(super) fn plan(&mut self, plan: &Plan) {
+        let Some(people) = self.own.people_mut() else {
+            return;
+        };
+        let men = people.mission.cast.men().into_iter().enumerate();
+        let mut places = men.filter(|(_, man)| *man.group == plan.group).filter_map(|(man, _)| people.men.place_of(man));
+        if let (Some(walkers), Some(place)) = (self.walkers.as_mut(), places.next()) {
+            walkers.bots.plans(place, bots::tasks(&people.mission.map, &plan.tasks));
+        }
+    }
+
     /// A player tells a friend to wait where he is, or to come along, at this time of the story.
     pub(super) fn tell_a_friend(&mut self, told: &ToldAFriend, at: StoryTime) {
         let ToldAFriend { by, friend, word } = told;
@@ -702,6 +856,9 @@ impl Game {
         if let (Some(walkers), Some(place)) = (self.walkers.as_mut(), people.men.place_of(man)) {
             walkers.bots.give_duty(place, Some(duty));
             walkers.bots.orders_to_wreck(place, people.job_of(man));
+            walkers.bots.has_an_order(place, !people.is_free(man));
+            let fights = people.standing.orders[man].order().and_then(|order| bots::fight_of(&people.mission.map, order));
+            walkers.bots.is_told_to(place, fights);
         }
         self.is_with_his_mates(people, man);
     }
@@ -774,6 +931,16 @@ impl Game {
         });
     }
 
+    /// Whoever of a mission's people sleeps inside comes out if he is needed.
+    pub(super) fn call_men_out(&mut self, now: Instant) {
+        let now = self.clock(now);
+        let (people, story) = self.own.people_and_story();
+        let (Some(people), Some(story), Some(walkers)) = (people, story, self.walkers.as_ref()) else {
+            return;
+        };
+        people.call_out(&walkers.bots, now, story.clock().at(now), self.id);
+    }
+
     /// A bell of a mission's site is struck: the games let it ring from where it hangs, and the log says when on the match's clock.
     pub(super) fn sound_struck_bells(&mut self, now: Instant) {
         self.with_people(|game, people| {
@@ -832,6 +999,48 @@ impl Game {
                 }
             }
         });
+    }
+
+    /// The man with whom a talk is held turns to who talks with him.
+    pub(super) fn turn_to_the_talker(&mut self, talk: Option<(Name, usize)>) {
+        let held = talk.and_then(|(man, player)| {
+            let people = self.own.people()?;
+            Some((people.men.place_of(people.mission.cast.man(&man))?, player))
+        });
+        if let Some(walkers) = self.walkers.as_mut() {
+            walkers.bots.talks_with(held);
+        }
+    }
+
+    /// Has the man at `place` make this gesture of the mission's as he stands there. The games play it only for a man whom they
+    /// have calm; a mission whose motions lack it shows none.
+    pub(crate) fn make_gesture(&mut self, place: usize, gesture: &str, now: Instant) {
+        self.with_people(|game, people| {
+            let is_calm = game.walkers.as_ref().is_some_and(|walkers| walkers.bots.is_told_calm(place));
+            match gesture_row(&people.mission.shared.motions, gesture) {
+                Some((row, lasts)) if is_calm && people.has_body(place) => {
+                    let time = game.clock(now);
+                    let after = game.command(people, Command::Motion { place: named(place), motion: Some(row) }, now);
+                    if let Some(walkers) = game.walkers.as_mut() {
+                        walkers.bots.plays_a_gesture(place, time, after + lasts.as_millis() as u32);
+                    }
+                }
+                Some(_) => {}
+                None => {
+                    if let Some(walkers) = game.walkers.as_mut() {
+                        walkers.bots.gives_a_signal_up(place);
+                    }
+                }
+            }
+        });
+    }
+
+    /// The man of this name makes this gesture, if he is in the match.
+    pub(super) fn has_him_make(&mut self, man: &Name, gesture: &Name, now: Instant) {
+        let place = self.own.people().and_then(|people| people.men.place_of(people.mission.cast.man(man)));
+        if let Some(place) = place {
+            self.make_gesture(place, gesture.as_str(), now);
+        }
     }
 
     /// Tells the games how the mission has ended, and nothing else any more. The match is over when they have shown it for a

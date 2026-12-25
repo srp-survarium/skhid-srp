@@ -8,7 +8,7 @@ use mission::condition::Reading;
 use mission::story::Happening;
 use mission::shared::{BarkRule, Said, SaidBy};
 use mission::words::{Alarm, Alert, Bark, Caption, Relation};
-use mission::{Company, Drawn, Mission, Name, Played, Seconds, Who};
+use mission::{Company, Drawn, Member, Mission, Name, Played, Seconds, Who};
 use mission_content::{FileFault, GameData, compile, files};
 
 use super::run::{Happened, Round, Run, World};
@@ -106,6 +106,8 @@ pub struct Bell<'a> {
     pub remarks: &'a str,
     /// The fewest players and the most; None: one player.
     pub humans: Option<(u8, u8)>,
+    /// Of the villagers, by its name, and the lines of its block.
+    pub encounter: Option<(&'a str, &'a str)>,
 }
 
 /// A folder of stages: its name, the lines of its `chapter.kdl`, and which of the mission's stages are in it.
@@ -148,6 +150,10 @@ impl Bell<'_> {
         }
         if !self.remarks.is_empty() {
             write("bell/remarks.kdl", self.remarks);
+        }
+        if let Some((name, lines)) = self.encounter {
+            let encounter = format!("encounter {name} group=villagers {{{lines}\n}}");
+            write(&format!("bell/encounters/{name}.kdl"), &encounter);
         }
         let sources = files::read(&texts, "bell", &Game).unwrap_or_else(|faults| refuse(&faults));
         compile(&sources, &Game).unwrap_or_else(|faults| refuse(&faults))
@@ -192,6 +198,9 @@ pub struct Meadow {
     pub squad: (u8, u8),
     /// The groups that fight.
     pub fighting: Vec<Name>,
+    /// How alert every group is (none: calm), and on how many men it counts.
+    pub alert: Option<Alert>,
+    pub counted: u8,
 }
 
 impl World for Meadow {
@@ -201,6 +210,7 @@ impl World for Meadow {
             Reading::Killed(Who::Character(name)) => f64::from(u8::from(self.dead.contains(name))),
             Reading::Alive(Company::Group(_)) => 1.0,
             Reading::Alive(Company::Side(_)) => 2.0,
+            Reading::Counted(Member::Group(_)) => f64::from(self.counted),
             Reading::Humans => f64::from(self.squad.0),
             Reading::HumansStanding => f64::from(self.squad.1),
             other => panic!("no story here asks for {other:?}"),
@@ -211,7 +221,7 @@ impl World for Meadow {
         if self.fighting.contains(group) {
             return Alert::Fighting;
         }
-        Alert::Calm
+        self.alert.unwrap_or(Alert::Calm)
     }
 
     fn alarm(&self, _: &Name) -> Alarm {
@@ -300,6 +310,18 @@ impl Play {
     }
 }
 
+/// What the villagers do in a fight, for [`Bell::encounter`]. A server takes it of the players' foes alone ([`with_a_foe`]).
+pub const PLANS: &str = "
+    task posts prio=1 {
+        man site=mill
+    }
+    task out prio=3 while=\"alert(villagers) >= fighting and counted(villagers) >= 4\" {
+        hold area=bank
+    }
+    task in prio=3 count=2 while=\"alert(villagers) >= fighting and counted(villagers) < 4\" {
+        hold area=orchard
+    }";
+
 /// A mission from its beginning to its end: find the baker, ask him, ring the bell.
 pub fn whole() -> Play {
     let walk = "
@@ -374,6 +396,7 @@ pub fn with_a_foe(mut mission: Mission) -> Mission {
         rule(Bark::Suspicious, Caption::Noticed, false),
         rule(Bark::SawYou, Caption::Alarm, true),
         rule(Bark::ManDown, Caption::Nothing, true),
+        rule(Bark::CallsHelp, Caption::CallingHelp, false),
     ];
     mission.cast.sides.insert(name("raiders"));
     let group = mission.cast.groups.get_mut(&name("villagers"));

@@ -14,7 +14,7 @@ use std::sync::Arc;
 use mission::story::{Deed, Happening};
 use mission::{Drawn, Name, Played, Speaker};
 
-use super::run::{End, Happened, Loss, Mark, NoStage, Note, Noted, Round, Run, State, World};
+use super::run::{End, Happened, Loss, Mark, NoStage, Note, Noted, Plan, Round, Run, State, World};
 use super::scenes::{Pick, Scenes};
 use survarium::v026g::lobby::MissionFacts;
 
@@ -40,8 +40,12 @@ pub struct Due {
     pub deeds: Vec<Deed>,
     /// What the panels are told, in this order.
     pub told: Vec<Told>,
+    /// The groups whose plan for a fight has changed.
+    pub plans: Vec<Plan>,
     /// What players have told the friends who go with them.
     pub words: Vec<ToldAFriend>,
+    /// Men who have begun a line of a talk with a gesture, each with the gesture.
+    pub gestures: Vec<(Name, Name)>,
     /// For the timeline of the match.
     pub noted: Vec<Note>,
     /// The mission has ended just now.
@@ -60,6 +64,8 @@ pub struct InPlay {
     scenes: Scenes,
     /// The traps that have gone off since the last look.
     tripped: Vec<Name>,
+    /// The plans as the match was last told of them.
+    plans: Vec<Plan>,
 }
 
 /// All that a mission remembers, as of one moment. Not what was just being said or shown, and no key that was held: whoever goes on from
@@ -80,8 +86,10 @@ impl InPlay {
             teller: Teller::default(),
             scenes: Scenes::default(),
             tripped: Vec::new(),
+            plans: Vec::new(),
         };
-        let due = play.due(round, scene);
+        let mut due = play.due(round, scene);
+        play.tell_plans(scene, &mut due);
         Ok((play, due))
     }
 
@@ -103,6 +111,7 @@ impl InPlay {
         }));
         let round = self.run.round(scene.sight.at, happened, scene.world);
         let mut due = self.due(round, scene);
+        self.tell_plans(scene, &mut due);
         due.told.extend(self.people(scene));
         // In the timeline, what became of the players stands before what the story made of it.
         let fates = fates.into_iter().map(|(place, fate)| Note { at: scene.sight.at, what: Noted::Player { place, fate } });
@@ -125,6 +134,18 @@ impl InPlay {
     }
 
     /// [`Run::has_radio`].
+    /// [`Run::help_called`], at the moment of this scene.
+    pub fn help_called(&mut self, group: &Name, scene: &Scene) -> Due {
+        let had_ended = self.run.state().end.is_some();
+        let round = self.run.help_called(group, scene.sight.at, scene.world);
+        let mut due = self.due(round, scene);
+        self.tell_plans(scene, &mut due);
+        Due {
+            end: due.end.filter(|_| !had_ended),
+            ..due
+        }
+    }
+
     pub fn has_radio(&self, site: &Name) -> bool {
         self.run.has_radio(site)
     }
@@ -143,6 +164,7 @@ impl InPlay {
             scenes: _,
             // What the match has told and the story not yet taken is of the moment, not of the story.
             tripped: _,
+            plans: _,
         } = self;
         Kept {
             story,
@@ -170,6 +192,12 @@ impl InPlay {
     pub fn resume(&mut self, scene: &Scene) -> Due {
         let round = self.run.resume(scene.world);
         self.due(round, scene)
+    }
+
+    /// With whom a talk is held now, and one of the players who talk with him, by his place in the match.
+    pub fn talk(&self) -> Option<(Name, usize)> {
+        let (talk, player) = self.scenes.held()?;
+        Some((self.run.shared_mission().talks[talk].with.clone(), player))
     }
 
     /// The panel of the player at this place in the match says a line.
@@ -208,6 +236,21 @@ impl InPlay {
         self.teller.leaves(from);
     }
 
+    /// Tells the match of every group whose open tasks are others than before.
+    fn tell_plans(&mut self, scene: &Scene, due: &mut Due) {
+        let mut now = self.run.plans(scene.world);
+        // The story was put back to before its encounter.
+        let has_none = |old: &&Plan| now.iter().all(|plan| plan.group != old.group);
+        let without: Vec<Plan> = self.plans.iter().filter(has_none).map(|old| Plan { group: old.group.clone(), tasks: Vec::new() }).collect();
+        now.extend(without);
+        for plan in now.iter().filter(|plan| !self.plans.contains(plan)) {
+            let (group, tasks) = (plan.group.clone(), plan.tasks.iter().map(|task| task.name.clone()).collect());
+            due.noted.push(Note { at: scene.sight.at, what: Noted::Plan { group, tasks } });
+            due.plans.push(plan.clone());
+        }
+        self.plans = now;
+    }
+
     fn people(&mut self, scene: &Scene) -> Vec<Told> {
         let offered = offered(&scene.sight, &self.run, scene.world);
         let moment = moment(&self.run, scene, &offered);
@@ -239,7 +282,9 @@ impl InPlay {
             restart: round.restart.filter(|_| end.is_none()),
             checkpoint,
             deeds: round.deeds,
+            gestures: self.scenes.gestures(),
             told,
+            plans: Vec::new(),
             words: Vec::new(),
             noted: round.noted,
             end,

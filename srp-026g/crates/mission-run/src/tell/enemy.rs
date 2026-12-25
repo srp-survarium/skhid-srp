@@ -14,7 +14,7 @@ use super::line::Line;
 use super::{Moment, shown_name};
 
 /// The mates of the player who caused it read it too, if the enemy is so near to them, in metres.
-const MATES_WITHIN: f64 = 40.0;
+pub const MATES_WITHIN: f64 = 40.0;
 
 /// One of the mission's people does this.
 #[derive(Clone, Debug, PartialEq)]
@@ -33,7 +33,8 @@ impl Does {
     /// For what an enemy does.
     pub(super) fn concerns(&self, player: usize, moment: Moment) -> bool {
         let away = || moment.around.away(player, self.at);
-        self.caused_by == Some(player) || away().is_some_and(|metres| metres <= MATES_WITHIN)
+        // A call for help that reaches here was seen by one of the squad, who tells the others.
+        self.what == Bark::CallsHelp || self.caused_by == Some(player) || away().is_some_and(|metres| metres <= MATES_WITHIN)
     }
 }
 
@@ -206,6 +207,12 @@ mod tests {
             let told = self.tells(|teller, moment| teller.people(&[does], moment));
             told.into_iter().map(|(to, _)| to).collect()
         }
+    }
+
+    #[test]
+    fn a_call_for_help_that_the_panels_hear_of_is_read_by_all() {
+        let mut show = Show::of(true, [120.0, 90.0, 50.0]);
+        assert_eq!(show.readers(1, Bark::CallsHelp), [3, 4, 5]);
     }
 
     #[test]

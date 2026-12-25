@@ -7,6 +7,9 @@ use std::cmp::Reverse;
 use std::fmt;
 use std::ops::Deref;
 
+use match_place::PLACES;
+
+use crate::bodies::{NoBody, Wardrobe};
 use crate::cast::{Mix, People};
 use crate::{Mission, Name};
 
@@ -16,6 +19,7 @@ use crate::{Mission, Name};
 pub struct ForMatch {
     pub(crate) mission: Mission,
     pub(crate) level: Name,
+    players: u8,
 }
 
 /// The mission does not offer this level.
@@ -75,6 +79,7 @@ impl Mission {
         Ok(ForMatch {
             mission: self,
             level: level.clone(),
+            players,
         })
     }
 }
@@ -115,6 +120,11 @@ impl ForMatch {
     /// The level that the match is played at.
     pub fn level(&self) -> &Name {
         &self.level
+    }
+
+    /// The bodies of its match: every place that is no player's can be one.
+    pub fn wardrobe(&self) -> Result<Wardrobe, NoBody> {
+        Wardrobe::deal(&self.cast, PLACES.saturating_sub(self.players).into())
     }
 }
 

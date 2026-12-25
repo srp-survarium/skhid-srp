@@ -259,6 +259,8 @@ pub enum Deed {
     Say {
         speaker: Speaker,
         line: Text,
+        /// A gesture of the motions' table, which the man who says it makes as he does.
+        gesture: Option<Name>,
     },
     Talk(Name),
     /// The fight is over for good: no more waves, the enemies who are left break off, nobody can be hurt.
@@ -274,6 +276,9 @@ pub enum Deed {
         order: Order,
     },
     Release(Who),
+    /// The group goes out of the story: its people are none of its any more, and give their bodies back once nobody sees
+    /// them go.
+    Dismiss(Name),
     /// New people of a template group come in.
     Wave {
         /// From 0 up: [`crate::Mission::number_waves`]. The men of the cast say whose they are by it.
@@ -285,6 +290,8 @@ pub enum Deed {
         after: Option<Seconds>,
         /// Seconds at those entries before any that nobody sees will do.
         entry_wait: Seconds,
+        /// Seconds from when the wave is due that it waits for bodies. Whoever has none by then does not come.
+        wait_at_most: Seconds,
         order: Option<Order>,
         /// So many come with one player.
         count: i64,
@@ -499,9 +506,16 @@ impl Asks for Deed {
     fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
         match self {
             Deed::Hint(text) => text.asks(each),
-            Deed::Say { speaker, line } => {
+            Deed::Say {
+                speaker,
+                line,
+                gesture,
+            } => {
                 speaker.asks(each);
                 line.asks(each);
+                if let Some(gesture) = gesture {
+                    each(NameKind::Gesture, gesture);
+                }
             }
             Deed::Talk(talk) => each(NameKind::Talk, talk),
             Deed::Bring { who, at } => {
@@ -513,6 +527,7 @@ impl Asks for Deed {
                 order.asks(each);
             }
             Deed::Release(who) => who.asks(each),
+            Deed::Dismiss(group) => each(NameKind::Group, group),
             Deed::EndFight => {}
             Deed::Wave {
                 wave: _,
@@ -520,6 +535,7 @@ impl Asks for Deed {
                 from,
                 after: _,
                 entry_wait: _,
+                wait_at_most: _,
                 order,
                 count: _,
                 per_player: _,

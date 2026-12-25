@@ -542,6 +542,8 @@ pub(super) struct Intent {
     pub(super) leash: Option<Leash>,
     /// What it says as it begins to do this.
     pub(super) says: Option<mission::words::Bark>,
+    /// What it signals with its arm as it begins to do this.
+    pub(super) signals: Option<super::alert::ArmSignal>,
 }
 
 impl Intent {
@@ -566,6 +568,7 @@ impl Intent {
             use_on_meet: None,
             leash: None,
             says: None,
+            signals: None,
         }
     }
 
@@ -663,6 +666,10 @@ impl Intent {
         Self { says, ..self }
     }
 
+    pub(super) fn signalling(self, signals: Option<super::alert::ArmSignal>) -> Self {
+        Self { signals, ..self }
+    }
+
     /// Along a way that is drawn already ([`Intent::way_drawn`]).
     pub(super) fn way_drawn(self) -> Self {
         Self {
@@ -711,6 +718,8 @@ pub(super) struct BotFacts<'a> {
     pub(super) duty: Option<&'a duty::Duty>,
     /// What it has stopped its duty for, if anything.
     pub(super) errand: Option<super::alert::Errand>,
+    /// The ground that it holds, and leaves for its own life alone.
+    pub(super) ground: Option<&'a super::alert::Ground>,
     /// Where the enemies are who search or fight, if it goes with the players.
     pub(super) hunters: &'a [Vec3],
     /// What is known of the stops to which it wants to lead the players past calm enemies.

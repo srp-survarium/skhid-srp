@@ -98,6 +98,11 @@ impl Side {
         side.ok_or(BadSide { shape, place, team })
     }
 
+    /// This side of a mission.
+    pub(crate) fn of_party(side: mission_rule::Side) -> Self {
+        Self::Party(Party(side))
+    }
+
     /// The shape of the match it is a side of.
     pub(crate) fn shape(self) -> MatchShape {
         match self {

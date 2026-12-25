@@ -46,7 +46,7 @@ macro_rules! bench {
 pub(super) mod accuracy;
 mod aim_settle;
 mod aimpoint;
-#[cfg_attr(not(test), expect(dead_code, reason = "what a mission's men make of a body, an order or the bell is not told them yet"))]
+#[cfg_attr(not(test), expect(dead_code, reason = "what a mission's men make of a body or the bell is not told them yet"))]
 mod alert;
 pub mod anomalies;
 mod apart;
@@ -190,6 +190,7 @@ mod root;
 #[cfg(test)]
 mod route_twins;
 mod search;
+mod seated;
 mod think;
 
 use std::sync::Arc;
@@ -203,6 +204,7 @@ use survarium::v026g::match_msgs::PlayerInput;
 use crate::v026g::drive::half_value;
 use crate::v026g::drive::key;
 pub(super) use alert::{Job, Kind};
+pub(crate) use alert::ArmSignal;
 use body::Fix;
 use control::Driver;
 pub(super) use counters::MatchCounts;
@@ -250,6 +252,7 @@ use plays::Pace;
 use plays::PlayKind;
 use plays::Running;
 use plays::Step;
+pub(super) use alert::{Does, Ground, Task};
 pub(super) use plays::duty::Duty;
 pub(super) use plays::duty::Told;
 pub(super) use plays::follow::Follow;
@@ -273,6 +276,7 @@ use search::Searching;
 #[cfg(test)]
 use search::TEAM_NO_WAY_KEEP_MS;
 use search::long_kept;
+pub(crate) use seated::Seated;
 use sense::RayBudget;
 use side::Crew;
 use side::MatchShape;
@@ -883,6 +887,7 @@ impl Bots {
             bench!(bench_work::set(bench_work::Who::Shared));
         });
         self.friends_join_the_fight(&view);
+        self.friends_take_their_ease(&view);
         self.the_bells_are_heard();
         self.guides_look_ahead(&view);
         let mut rays = RayBudget::new(self.sides.match_wide().think.rays_per_poll);

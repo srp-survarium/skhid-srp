@@ -237,6 +237,16 @@ fn what_a_man_has_said_of_a_mate_is_no_news_to_him() {
     }
 }
 
+/// The mate of whose death he has told is gone, and the next man at his place dies too.
+#[test]
+fn the_next_man_at_a_dead_mates_place_is_another_one() {
+    let mut man = Soldier::calm();
+    man.senses(0.0, SignKind::MateFell(MATE));
+    man.gets(2.0, Event::Quiet);
+    man.is.knows_no_more_of(MATE);
+    assert_eq!(man.senses(3.0, SignKind::Body(MATE)), [trouble(News::Body(MATE), place(3.0))]);
+}
+
 #[test]
 fn a_man_who_is_hit_knows_the_way_it_came_from_until_he_sees_who_did_it() {
     let from = Where::Towards(Bearing(1.0));
