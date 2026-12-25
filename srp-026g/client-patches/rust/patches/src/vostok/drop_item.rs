@@ -3,15 +3,18 @@
 //! (0x29F140, `lobby_client::read_drop`'s), which makes the item's modifiers from the game's dictionary. The
 //! inventory is not touched: `read_drop`'s own add is left out.
 //!
-//! The reader reads past its bytes and dies at a fourth upgrade, and the builder reads the item's dictionary entry
-//! with no check (0x29F222): only bytes that are one whole item of the dictionary's reach them ([`whole`]).
+//! The reader reads past its bytes and dies at a ninth modification, and the builder reads with no check the item's
+//! dictionary entry (0x29F222) and each modification's row (0x229AC2, results.md §4.1): only bytes that are one
+//! whole item of the dictionary's ([`modifications`]), each of its modifications one the dictionary has in the
+//! table of its state, reach them. A drop has no upgrades: bytes with one are refused.
 
 use super::lobby_call::LobbyCall;
 use crate::raw;
 
-/// An item's modifications and upgrades at the most: the record's inline room (the reader's assert at 0x1F1655).
+/// An item's modifications at the most: the record's inline room.
 const MODIFICATIONS: usize = 8;
-const UPGRADES: usize = 3;
+/// A modification's bytes: u32 id, u8 state.
+const MODIFICATION: usize = 5;
 
 impl LobbyCall<'_> {
     /// Gives the lobby movie `item` with `rarity`, as of a drop card's item. False, and nothing done, when the bytes
@@ -26,7 +29,12 @@ impl LobbyCall<'_> {
             return false;
         };
         // SAFETY: the dictionary's live entry.
-        if !whole(item, unsafe { *entry.stack() } != 0) {
+        let Some(rolled) = modifications(item, unsafe { *entry.stack() } != 0) else { return false };
+        let all_known = rolled.chunks_exact(MODIFICATION).all(|one| {
+            let id = u32::from_le_bytes([one[0], one[1], one[2], one[3]]);
+            known(dictionary, id, one[4])
+        });
+        if !all_known {
             return false;
         }
         let mut room = raw::BufferReaderStorage::zeroed();
@@ -35,8 +43,9 @@ impl LobbyCall<'_> {
         let mut record = raw::ItemRecordStorage::zeroed();
         let record = record.handle();
         // SAFETY: the reader and the record are our rooms, alive for this call. The reader spans `item`, which the
-        // engine only reads, and `whole` has found in it exactly the bytes of one item of this dictionary entry,
-        // with no more modifications and upgrades than the record holds. The record is built by the game's
+        // engine only reads, `modifications` has found in it exactly the bytes of one item of this dictionary entry,
+        // with no more modifications than the record holds and no upgrade, and each modification is in the
+        // dictionary's table of its state. The record is built by the game's
         // constructor, its lists inside it, so nothing of it is to be freed. The builder reads it, the dictionary
         // entry found above and the menu's movie, on the lobby's thread.
         unsafe {
@@ -57,50 +66,64 @@ fn dict_of(bytes: &[u8]) -> Option<u16> {
     (dict != 0).then_some(dict)
 }
 
-/// Whether `bytes` are one item in the lobby's form and nothing more (the server's `item_bytes`), its dictionary
-/// entry a stack or not: u32 item id, u16 dict id, u32 count or condition, for no stack u32 repair time and u32
-/// reroll time, the modifications (u8 n, then u32 id and u8 state each) and the upgrades (u8 n, then u32 id, u32
-/// dict id, u64 value and u8 slot each).
-fn whole(bytes: &[u8], stack: bool) -> bool {
-    let count = |at: usize, most: usize| bytes.get(at).map(|&n| usize::from(n)).filter(|&n| n <= most);
-    let modifications_at = if stack { 10 } else { 18 };
-    let Some(modifications) = count(modifications_at, MODIFICATIONS) else { return false };
-    let upgrades_at = modifications_at + 1 + 5 * modifications;
-    let Some(upgrades) = count(upgrades_at, UPGRADES) else { return false };
-    bytes.len() == upgrades_at + 1 + 17 * upgrades
+/// The dictionary's row of modification `id`: the table of state 0, or of every other state.
+fn known(dictionary: raw::ItemsDictionary, id: u32, state: u8) -> bool {
+    // SAFETY: the game's live items dictionary: each table and its count.
+    let (first, count) = unsafe {
+        if state == 0 {
+            (dictionary.modifications(), *dictionary.modification_count())
+        } else {
+            (dictionary.defects(), *dictionary.defect_count())
+        }
+    };
+    // SAFETY: first..first+count are the table's live entries.
+    first.is_some_and(|first| (0..count as usize).any(|at| unsafe { *first.at(at).id() } == id))
+}
+
+/// The modifications' bytes of `bytes`, when `bytes` are one item in the lobby's form and nothing more (the server's
+/// `item_bytes`), its dictionary entry a stack or not: u32 item id, u16 dict id, u32 count or condition, for no
+/// stack u32 repair time and u32 reroll time, the modifications (u8 n, then u32 id and u8 state each) and the
+/// upgrades (u8 n, none).
+fn modifications(bytes: &[u8], stack: bool) -> Option<&[u8]> {
+    let count_at = if stack { 10 } else { 18 };
+    let count = usize::from(*bytes.get(count_at)?);
+    let end = count_at + 1 + MODIFICATION * count;
+    let whole = count <= MODIFICATIONS && bytes.get(end..) == Some(&[0]);
+    whole.then(|| &bytes[count_at + 1..end])
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    /// A stack's item with no modification and no upgrade, then one of no stack with one of each.
+    /// A stack's item with no modification, then one of no stack with one.
     const STACK: [u8; 12] = [1, 0, 0, 0, 50, 0, 30, 0, 0, 0, 0, 0];
-    const WEAPON: [u8; 42] = {
-        let mut bytes = [0; 42];
+    const WEAPON: [u8; 25] = {
+        let mut bytes = [0; 25];
         bytes[4] = 18;
         bytes[18] = 1;
-        bytes[24] = 1;
+        bytes[19] = 7;
         bytes
     };
 
     #[test]
     fn only_one_whole_item_goes_to_the_game() {
         assert_eq!((dict_of(&STACK), dict_of(&WEAPON)), (Some(50), Some(18)));
-        assert!(whole(&STACK, true) && whole(&WEAPON, false));
+        assert_eq!(modifications(&STACK, true), Some(&[][..]));
+        assert_eq!(modifications(&WEAPON, false), Some(&WEAPON[19..24]));
         // the other shape, a byte short, a byte more
-        assert!(!whole(&STACK, false) && !whole(&WEAPON, true));
-        assert!(!whole(&WEAPON[..41], false) && !whole(&STACK[..11], true));
+        assert!(modifications(&STACK, false).is_none() && modifications(&WEAPON, true).is_none());
+        assert!(modifications(&WEAPON[..24], false).is_none() && modifications(&STACK[..11], true).is_none());
         let mut longer = [0; 13];
         longer[..12].copy_from_slice(&STACK);
-        assert!(!whole(&longer, true));
-        // more modifications or upgrades than the record holds, their bytes there or not
+        assert!(modifications(&longer, true).is_none());
+        // more modifications than the record holds, and an upgrade, their bytes there
         let mut many = [0; 10 + 1 + 5 * 9 + 1];
         many[10] = 9;
-        assert!(!whole(&many, true));
-        let mut many = [0; 12 + 17 * 4];
-        many[11] = 4;
-        assert!(!whole(&many, true));
+        assert!(modifications(&many, true).is_none());
+        let mut upgraded = [0; 12 + 17];
+        upgraded[11] = 1;
+        assert!(modifications(&upgraded, true).is_none());
         assert_eq!((dict_of(&[0; 12]), dict_of(&[1, 0, 0])), (None, None));
     }
 }

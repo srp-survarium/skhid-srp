@@ -517,6 +517,8 @@ survarium::item_modifier	state	0x4	u8	0 normal modification, nonzero defect (lob
 survarium::item_modifier	size	0x8	size	translate_query's modifier stride
 survarium::items_dictionary	modifications	0x140	ptr<survarium::modification_entry>	normal modifications (translate_query, 0x2F180E)
 survarium::items_dictionary	modification_count	0x144	u32	number of normal modification entries (0x2F1802)
+survarium::items_dictionary	defects	0x148	ptr<survarium::modification_entry>	the entries of a modification whose state is set, as the normal ones (0x229A40, results.md §4.1)
+survarium::items_dictionary	defect_count	0x14C	u32	number of them
 survarium::modification_entry	id	0x0	u32	the modification ID, matched at 0x2F1818
 survarium::modification_entry	size	0x2C	size	the normal modification stride (0x2F1821)
 survarium::item_record	upgrades	0x60	obj<survarium::upgrade_records>	its upgrade records' buffer_vector, the records inline at +6Ch (three at most: the assert at 0x1F1655)
