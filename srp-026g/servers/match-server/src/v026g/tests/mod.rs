@@ -94,6 +94,8 @@ pub fn setup(players: usize, map_id: MapId) -> MatchSetup {
                 session_id: session_of(place),
                 account_id: 100 + place as u32,
                 profile: profile(&format!("player{place}"), (place % 2) as u8),
+                language: None,
+                called: Default::default(),
             })
             .collect(),
         score_weights: None,

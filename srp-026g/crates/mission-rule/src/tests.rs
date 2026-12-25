@@ -622,7 +622,7 @@ fn the_worlds_bytes_are_these() {
     let men = Men { followed: Some(place(4)), looked_at: None };
     let showing = Showing { shot: ShotRow::new(2).unwrap(), lasts: Lasts::of_ms(4_000).unwrap(), men };
     state.held = Some(Held { begun: 0x0403_0201, view: View { black: false, shot: Some(showing) }, since: 0x0807_0605 });
-    send(&mut state, 0, Command::Thing(Moved { to: ThingTo::Hands(place(4)), turn: true }));
+    send(&mut state, 0, Command::Thing(Moved { to: ThingTo::Hands { place: place(4), strikes: false }, turn: true }));
     state.lets_go(place(4));
     (state.restarts, state.players_from) = (3, PointRow::new(0x234).unwrap());
     let mut bytes = [0; State::BYTES];
