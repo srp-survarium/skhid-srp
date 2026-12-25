@@ -14,6 +14,7 @@ use srp_validate::panel::Line;
 
 use super::driven::MAP_HOLD_CAP;
 use super::mission_view::reckoned;
+use super::mission::Waits;
 use super::{Game, MatchEnd};
 use crate::v026g::missions::in_play::{Due, InPlay};
 use crate::v026g::missions::observer::{Observer, Reckoning};
@@ -260,9 +261,10 @@ impl Game {
                     people.bring(&mission.cast.of(who), arrival.as_ref(), at);
                 }
             }
-            Deed::Wave { wave, group: _, from, after, entry_wait, order, count: _, per_player: _ } => {
+            Deed::Wave { wave, group: _, from, after, entry_wait, wait_at_most, order, count: _, per_player: _ } => {
                 if let Some(people) = self.own.people_mut() {
-                    people.send(*wave, from, *after, *entry_wait, order.as_ref(), at);
+                    let waits = Waits { for_entry: *entry_wait, for_body: *wait_at_most };
+                    people.send(*wave, from, *after, waits, order.as_ref(), at);
                 }
             }
         }

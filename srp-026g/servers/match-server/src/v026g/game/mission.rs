@@ -295,9 +295,9 @@ impl People {
 
     /// The story sends the wave of this number at the time `time`; it comes `after` that from these entries, and after
     /// `entry_wait` by any other too. Without an `order` its men stay where they come in. A wave comes once.
-    pub(super) fn send(&mut self, wave: u16, from: &[Name], after: Option<Seconds>, entry_wait: Seconds, order: Option<&Order>, time: StoryTime) {
+    pub(super) fn send(&mut self, wave: u16, from: &[Name], after: Option<Seconds>, waits: Waits, order: Option<&Order>, time: StoryTime) {
         let due = time.saturating_add(after.map_or(0, millis));
-        let its_way = Wave { from: from.to_vec(), entry_wait: millis(entry_wait) };
+        let its_way = Wave { from: from.to_vec(), entry_wait: millis(waits.for_entry), body_wait: millis(waits.for_body) };
         let mut is_anybody_sent = false;
         for (man, member) in self.mission.cast.men().into_iter().enumerate() {
             if member.wave == Some(wave) && self.standing.bodies.send(man, &its_way, due) {
@@ -372,8 +372,12 @@ impl People {
                 men: self.men.of_men().map(|place| place.map_or(Stands::Nowhere, |place| news.stands(place))).collect(),
             };
             self.lending.hear(&of_men);
-            for man in self.without_a_body() {
-                self.standing.bodies.has_nobody_for(man, of_men.story);
+            let waiting = self.without_a_body();
+            // Whom a vacant place will go to, as soon as the games have played the leave of its last man.
+            let promised = self.lending.offers(&waiting, &self.men);
+            for man in waiting {
+                let is_promised = promised.iter().any(|&(other, ..)| other == man);
+                self.standing.bodies.has_nobody_for(man, of_men.story, is_promised);
             }
             let given_up = self.standing.bodies.hear(&of_men);
             // Whoever comes again is given a new life, and what is left of his old one would only hold it up.
@@ -587,6 +591,14 @@ fn who_go_unwatched(bodies: &mut Bodies, men: &MenInPlaces, field: &Field, look_
         bodies.has_left(man);
     }
     gone.into_iter().filter_map(|man| men.place_of(man)).collect()
+}
+
+/// How long a wave waits, from when it is due.
+pub(super) struct Waits {
+    /// For one of its own entries, before any that nobody sees will do.
+    pub for_entry: Seconds,
+    /// For bodies of its men.
+    pub for_body: Seconds,
 }
 
 /// What is to be done for a mission's people at one moment.

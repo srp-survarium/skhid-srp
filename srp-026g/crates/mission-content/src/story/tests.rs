@@ -352,11 +352,6 @@ fn what_is_not_compiled_yet_is_told_with_its_line() {
             vec![(24, "wave times="), (24, "wave every=")],
         ),
         (
-            "        win\n",
-            "        wave villagers count=2 from=\"bridge\" timing=now wait-at-most=60\n",
-            vec![(24, "wave wait-at-most=")],
-        ),
-        (
             "hold=2",
             "calm=#true hold=2 motion=mend",
             vec![(23, "on calm="), (23, "use motion=")],
@@ -416,6 +411,7 @@ fn a_wave_has_its_entries_its_times_and_its_order() {
             from: from.iter().map(|word| name(word)).collect(),
             after,
             entry_wait: Seconds(entry_wait),
+            wait_at_most: Seconds(30.0),
             order,
             count,
             per_player,
