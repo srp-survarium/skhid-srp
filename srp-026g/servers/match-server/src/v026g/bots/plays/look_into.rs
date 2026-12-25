@@ -187,7 +187,8 @@ impl State {
 
 /// Whether a man whose walk ends at this spot, as much as [`ARRIVE_M`] short of it, is on the ground all the same.
 fn holds_from(ground: &Ground, spot: Vec3) -> bool {
-    [Vec3::X, -Vec3::X, Vec3::Z, -Vec3::Z].into_iter().all(|way| ground.has(spot + way * ARRIVE_M))
+    let ways = [(ARRIVE_M, 0.0), (-ARRIVE_M, 0.0), (0.0, ARRIVE_M), (0.0, -ARRIVE_M)];
+    ways.into_iter().all(|(x, z)| ground.has(spot + Vec3::new(x, 0.0, z)))
 }
 
 /// The nearest place well inside the ground that no shot from the trouble reaches, or the nearest of all if there is none.
