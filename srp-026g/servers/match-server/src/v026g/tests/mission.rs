@@ -32,6 +32,7 @@ use crate::v026g::backfill::{self, Dropped};
 use crate::v026g::bots::maps::Maps;
 use crate::v026g::drive::key;
 use crate::v026g::game::Handover;
+use crate::v026g::missions::meadow::Bell;
 use crate::v026g::missions::{APART, Missions};
 use crate::v026g::registry::{CreateError, JoinError, MatchPlayer};
 use crate::v026g::{MatchEnd, MatchRegistry, MatchSetup, Settings, record, world_check};
@@ -1677,6 +1678,86 @@ fn a_panel_far_behind_is_told_anew_instead_of_every_line_it_missed() {
     assert_eq!(lines.iter().filter(|line| line.starts_with("N ")).count(), 2, "its time, at each answer: {lines:?}");
     assert_eq!(lines.last().map(String::as_str), Some("G 1 - -|now"));
     assert_eq!(bench.game().heard_of_panel(0).unwrap(), ["L uk", "L uk"]);
+}
+
+/// A whole talk in a match of two: a question, the brief, back to the questions and the start, while the other player walks
+/// away. The talk goes on for the one who stays, and the story hears of its end.
+#[test]
+fn a_talk_is_held_to_its_start_while_a_mate_walks_away() {
+    let talk = "
+    on-away distance=8 stop-after=1 call=\"Come back.\"
+    greet {
+        say baker \"Ring it for me.\"
+    }
+    topic who \"Who are you?\" {
+        say baker \"The baker.\"
+    }
+    job take \"I will ring it.\" {
+        brief {
+            say baker \"Mind the rope.\"
+            row where \"The old tower\"
+        }
+        start \"Start\" {
+            say baker \"Off you go.\"
+        }
+        back \"Back\"
+    }
+    leave \"Not now.\"";
+    let stage = "
+    on entered {
+        timer greet 10
+    }
+    on timer=greet {
+        talk chat
+    }
+    on done=chat {
+        win
+    }";
+    let bell = Bell { stages: &[("talking", stage)], talk: Some(("chat", talk)), ..Bell::default() };
+    let mut mission = bell.compiled();
+    mission.head.humans = Humans { least: 1, most: 2 };
+    let bridge = mission.map.points[&name("bridge")].position;
+    let stands = |east: f32| Some([bridge.x as f32 + east, bridge.y as f32, bridge.z as f32]);
+    let setup = roster(&mission, 2);
+    let mut bench = bench_of(mission, setup, Settings::default());
+    bench.join(0);
+    bench.join(1);
+    let baker = 2;
+    assert!(bench.until(5_000, |bench| bench.clients[0].entered().contains(&baker) && plays(bench)));
+    bench.clients[0].say_on_panel(0, "L en");
+    bench.clients[1].say_on_panel(0, "L en");
+    bench.run(500);
+    show(&mut bench, 0, stands(-1.0));
+    show(&mut bench, 1, stands(1.0));
+    show(&mut bench, usize::from(baker), stands(0.0));
+    let has = |bench: &Bench, player: usize, line: &str| bench.clients[player].panel_lines().iter().any(|one| one.ends_with(line));
+    // The talk is opened once the baker and the players have been shown: a speaker whom no game shows is heard by nobody.
+    let heard = bench.until(15_000, |bench| has(bench, 0, "|Ring it for me.") && has(bench, 1, "|Ring it for me."));
+    assert!(heard, "{:#?}\n{:#?}", bench.clients[0].panel_lines(), bench.clients[1].panel_lines());
+    let mut number = 0;
+    let mut picks = |bench: &mut Bench, line: &str| {
+        number += 1;
+        bench.clients[0].say_on_panel(number, line);
+        bench.run(500);
+    };
+    picks(&mut bench, "P 1 1");
+    assert!(has(&bench, 0, "|The baker."), "{:?}", bench.clients[0].panel_lines());
+
+    // The mate walks off; whoever stays holds the talk, so it is not cut.
+    show(&mut bench, 1, stands(30.0));
+    bench.run(3_000);
+    // The job, back to the questions, and the job again.
+    picks(&mut bench, "P 1 2");
+    assert!(has(&bench, 0, "|Mind the rope.") && has(&bench, 0, "|Start"), "{:?}", bench.clients[0].panel_lines());
+    picks(&mut bench, "P 1 2");
+    picks(&mut bench, "P 1 2");
+    assert_eq!(verdict(&bench), None);
+    assert!(!has(&bench, 0, "T -|") && !has(&bench, 0, "|Come back."), "{:?}", bench.clients[0].panel_lines());
+    picks(&mut bench, "P 1 1");
+    assert!(has(&bench, 0, "|Off you go."), "{:?}", bench.clients[0].panel_lines());
+    assert!(bench.until(10_000, |bench| verdict(bench) == Some(Verdict::Won)));
+    assert!(has(&bench, 0, "T -|") && has(&bench, 1, "T -|"));
+    bench.assert_no_faults();
 }
 
 /// A game may say what it likes on its panel, as often as it likes: ten lines a second are heard.

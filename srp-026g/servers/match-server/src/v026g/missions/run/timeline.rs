@@ -43,6 +43,11 @@ pub enum Noted {
         fate: HumanEvent,
     },
     End(End),
+    /// A talk opens, or closes.
+    Talk {
+        talk: Name,
+        is_open: bool,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -87,6 +92,10 @@ impl fmt::Display for Noted {
                 write!(f, "    {objective} {task}")
             }
             Noted::RadioCut(site) => write!(f, "    the radio of {site} is dead"),
+            Noted::Talk { talk, is_open } => {
+                let does = if *is_open { "opens" } else { "closes" };
+                write!(f, "    talk {talk} {does}")
+            }
             Noted::Player { place, fate } => {
                 let fate = match fate {
                     HumanEvent::Down => "fallen",

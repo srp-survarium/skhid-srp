@@ -38,6 +38,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use mission::condition::Condition;
+use mission::story::Step;
 use mission::{Drawn, Name};
 
 use conditions::{Asked, has_radio};
@@ -70,6 +71,8 @@ impl Run {
             moved: Duration::ZERO,
             fired: BTreeMap::new(),
             held: BTreeSet::new(),
+            asked: BTreeMap::new(),
+            talked: BTreeSet::new(),
         };
         let mut run = Run { mission, state };
         let round = run.playing(world).begin(&first);
@@ -79,6 +82,30 @@ impl Run {
     /// Takes the story on to this time, with what has happened since the last round. After the end nothing comes of it.
     pub fn round(&mut self, now: Duration, happened: Vec<Happened>, world: &dyn World) -> Round {
         self.playing(world).go_on(now, happened)
+    }
+
+    /// Takes these steps outside any rule, as a talk comes to them.
+    pub fn take<'a>(&'a mut self, steps: &'a [Step], now: Duration, world: &'a dyn World) -> Round {
+        self.playing(world).take_steps(steps, now)
+    }
+
+    /// A player has picked this question of a talk.
+    pub fn ask(&mut self, question: &Name) {
+        *self.state.asked.entry(question.clone()).or_default() += 1;
+    }
+
+    pub fn was_asked(&self, question: &Name) -> bool {
+        self.state.asked.contains_key(question)
+    }
+
+    /// The talk was held to its end.
+    pub fn talk_ends(&mut self, talk: &Name) {
+        self.state.talked.insert(talk.clone());
+    }
+
+    /// The mission by itself, for whoever takes the story on while he reads it.
+    pub fn shared_mission(&self) -> Arc<Drawn> {
+        self.mission.clone()
     }
 
     pub fn mission(&self) -> &Drawn {

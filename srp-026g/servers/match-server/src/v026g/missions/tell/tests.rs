@@ -169,7 +169,7 @@ fn a_whole_mission_is_shown() {
     show.after(|play| play.enter(30, "bank"));
     show.around = Box::new(Baker { metres: 2.0 });
     let chat = Played::Talk(name("chat"));
-    show.play.world.ended.push(chat.clone());
+    show.play.run.talk_ends(&name("chat"));
     show.looks_at = Some(Spot::Point(name("bridge")));
     show.after(|play| play.happens(Duration::from_secs(41), Happening::Done(chat)));
     let rings = Happening::Use {

@@ -5,7 +5,7 @@ use std::time::Duration;
 use mission::condition::{Condition, Reading};
 use mission::story::{Deed, Event, Fires, Happening, Rule, Stage, Step};
 use mission::words::TaskVerb;
-use mission::{DeadEnd, Drawn, Name, Seconds, Who};
+use mission::{DeadEnd, Drawn, Name, Played, Seconds, Who};
 
 use super::conditions::{Asked, World};
 use super::{Cause, End, Loss, Note, Noted, State, Task};
@@ -66,6 +66,17 @@ impl<'a> Playing<'a> {
     pub fn begin(mut self, first: &Name) -> Round {
         let turn = self.enter(first, Duration::ZERO);
         self.settle(turn, Duration::ZERO);
+        self.round
+    }
+
+    pub fn take_steps(mut self, steps: &'a [Step], now: Duration) -> Round {
+        for step in steps {
+            if self.state.end.is_some() {
+                break;
+            }
+            let turn = self.take(step, now);
+            self.settle(turn, now);
+        }
         self.round
     }
 
@@ -309,7 +320,7 @@ impl<'a> Playing<'a> {
                 }
                 Event::Happening(happening) if !looked_at.contains(&happening) => {
                     looked_at.push(happening);
-                    if !(rule.on.lasts() && self.world.is_so(happening)) {
+                    if !(rule.on.lasts() && self.is_still_so(happening)) {
                         continue;
                     }
                     let mut places = self.rules_on(&rule.on);
@@ -326,6 +337,14 @@ impl<'a> Playing<'a> {
             }
         }
         None
+    }
+
+    /// Whether what this lasting happening leaves is so. The talks are the story's own to know.
+    fn is_still_so(&self, happening: &Happening) -> bool {
+        match happening {
+            Happening::Done(Played::Talk(talk)) => self.state.talked.contains(talk),
+            happening => self.world.is_so(happening),
+        }
     }
 
     fn end(&mut self, end: End, at: Duration) {
