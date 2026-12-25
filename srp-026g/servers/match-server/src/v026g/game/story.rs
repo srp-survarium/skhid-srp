@@ -2,7 +2,7 @@
 //! what comes of that is done: panels are told their lines, people are brought into the match, and in the end the match is
 //! over with the story's verdict.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::sync::Arc;
 use std::time::Instant;
@@ -11,7 +11,7 @@ use ::mission::map::Position;
 use ::mission::cast::Cast;
 use ::mission::story::Deed;
 use ::mission::{Company, Drawn, Mission, Name, Speaker, Who};
-use mission_rule::{Command, Verdict};
+use mission_rule::{Command, Places, Verdict};
 use srp_validate::panel::Line;
 
 use survarium::v026g::lobby::{MissionPage, PanelSpoke};
@@ -53,6 +53,8 @@ pub(super) struct Story {
     called: Vec<Name>,
     /// The short scene whose camera holds the players, and what the games were last told that they see.
     shown: Option<(Name, Camera)>,
+    /// The bodies that the games were last told to keep from harm.
+    guarded: Places,
 }
 
 /// How far the story is.
@@ -75,6 +77,7 @@ impl Story {
             pages: BTreeMap::new(),
             called: Vec::new(),
             shown: None,
+            guarded: Places::default(),
         }
     }
 
@@ -316,7 +319,7 @@ impl Game {
 
     fn do_due(&mut self, story: &mut Story, due: Due, now: Instant) {
         // The match keeps and puts back nothing yet: a mission that asks for it is refused (missions/unmet.rs).
-        let Due { deeds, told, plans, words, gestures, noted, end, checkpoint: _, restart: _, camera } = due;
+        let Due { deeds, told, plans, words, gestures, noted, end, checkpoint: _, restart: _, camera, protected } = due;
         for note in noted {
             log::info!("Match {:#x}: the story: {note}", self.id);
         }
@@ -337,6 +340,7 @@ impl Game {
         deeds.iter().for_each(|deed| self.do_deed(&story.mission, &parts, deed, at, now));
         // After the story's deeds: a man whom a shot is about has been brought by then.
         self.show_the_camera(story, &parts, camera, now);
+        self.guard_the_protected(story, &parts, &protected, now);
         if let Some(end) = end {
             // Those who are here are shown the mission as it stands at its verdict.
             for (place, spoke) in self.panels_that_spoke() {
@@ -410,6 +414,18 @@ impl Game {
             game.command(people, command, now);
         });
         story.shown = camera;
+    }
+
+    /// Tells the games whom to keep from harm, when that is others than before: the protected who have a body.
+    fn guard_the_protected(&mut self, story: &mut Story, parts: &BTreeMap<Name, usize>, protected: &BTreeSet<Name>, now: Instant) {
+        self.with_people(|game, people| {
+            let meant = Meant { cast: &story.mission.cast, parts, men: people.men() };
+            let guarded: Places = protected.iter().filter_map(|name| meant.place(name)).collect();
+            if guarded != story.guarded {
+                game.command(people, Command::Guard(guarded), now);
+                story.guarded = guarded;
+            }
+        });
     }
 }
 

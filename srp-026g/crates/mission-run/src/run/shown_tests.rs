@@ -151,6 +151,24 @@ fn a_skip_does_what_the_rest_of_it_changes_without_its_lines() {
 }
 
 #[test]
+fn its_protected_are_kept_from_harm_while_it_plays_as_captions_too() {
+    let chat = CHAT.replace("actors baker", "actors baker\n    protect baker");
+    let bell = Bell {
+        head: "fact rung 0 min=0 max=99\nfact tolled 0 min=0 max=99\nfact ended 0 min=0 max=99",
+        stages: &[("low", STAGE)],
+        cutscene: Some(("chat", &chat)),
+        ..Bell::default()
+    };
+    let mut play = Play::of(&bell);
+    assert!(play.run.protected().is_empty(), "it still waits");
+    gathered(&mut play, false);
+    goes_on_to(&mut play, 0.5);
+    assert_eq!(play.run.protected().into_iter().collect::<Vec<_>>(), [name("baker")]);
+    goes_on_to(&mut play, 5.0);
+    assert!(play.run.protected().is_empty(), "it is over");
+}
+
+#[test]
 fn one_whose_actor_dies_while_it_waits_stops_and_is_not_done() {
     let mut play = play();
     goes_on_to(&mut play, 1.0);

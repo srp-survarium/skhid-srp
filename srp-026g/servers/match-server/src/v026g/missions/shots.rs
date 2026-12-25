@@ -108,7 +108,7 @@ pub(crate) struct Meant<'a> {
 
 impl Meant<'_> {
     /// The match's place of the man of this name, while he has one.
-    fn place(&self, name: &Name) -> Option<Place> {
+    pub(crate) fn place(&self, name: &Name) -> Option<Place> {
         let man = self.parts.get(name).copied().unwrap_or_else(|| self.cast.man(name));
         Place::of_index(self.men.place_of(man)?)
     }

@@ -8,7 +8,7 @@
 #[cfg(test)]
 mod tests;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -62,6 +62,8 @@ pub struct Due {
     /// The short scene whose camera holds the players now, and what they see; None: nobody is held. While it is some,
     /// the story's time is to stand.
     pub camera: Option<(Name, Camera)>,
+    /// The characters who are not to be hurt now.
+    pub protected: BTreeSet<Name>,
 }
 
 /// A mission that is being played.
@@ -261,6 +263,7 @@ impl InPlay {
             told,
             words: called(from, line, scene).into_iter().collect(),
             camera: self.camera(),
+            protected: self.run.protected(),
             ..Due::default()
         }
     }
@@ -339,6 +342,7 @@ impl InPlay {
         let end = self.run.state().end.clone();
         Due {
             camera: self.camera(),
+            protected: self.run.protected(),
             restart: round.restart.filter(|_| end.is_none()),
             checkpoint,
             deeds: round.deeds,

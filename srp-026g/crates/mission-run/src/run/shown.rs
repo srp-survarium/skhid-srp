@@ -5,7 +5,7 @@
 //! **Its time is its own.** What runs the match stands the story's time while the players are held ([`Run::camera`]),
 //! and takes the scene on by a time that goes on ([`Run::show_goes_on`]).
 
-use std::collections::VecDeque;
+use std::collections::{BTreeSet, VecDeque};
 use std::time::Duration;
 
 use mission::condition::Reading;
@@ -165,6 +165,17 @@ impl Run {
             _ => None,
         });
         shown.filter(|_| self.state.end.is_none())
+    }
+
+    /// The characters whom the short scenes that play keep from harm, with the camera or as captions.
+    pub fn protected(&self) -> BTreeSet<Name> {
+        let sequences = self.state.sequences.iter();
+        let playing = sequences.filter_map(|sequence| match (&sequence.next, sequence.play()) {
+            (Next::Gather(_), _) => None,
+            (_, Some(Played::Cutscene(name))) => Some(name),
+            _ => None,
+        });
+        playing.flat_map(|name| self.mission.cutscenes[name].protect.iter().cloned()).collect()
     }
 
     /// Takes the short scenes on to this time of their own.
