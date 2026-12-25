@@ -23,7 +23,8 @@ package
    // cards (the room's `C` rows, "|" between them;
    // none: four on maps 61, 63, 117 and 65). view "mission": a mission's room of 3 seats on map 61 at
    // Normal; "mission-new": New room with Mission chosen; "mission-list": the list with a mission's
-   // room; for these three `cards` is the missions' `S1;Q` rows. Traces "SHOT ready" once drawn.
+   // room; "mission-invite": the mission room's invite list; "mission-invited": an invitation to us;
+   // for all of these `cards` is the missions' `S1;Q` rows. Traces "SHOT ready" once drawn.
    public class RoomsShots extends Sprite
    {
       private static const STATE:int = 2060000001;
@@ -76,6 +77,16 @@ package
             var mission:Boolean = String(p.view).indexOf("mission") == 0;
             if(mission)
                take(Win, String(p.cards).split("|"), STATE - 1);
+            if(p.view == "mission-invited")
+            {
+               win.show(true);
+               take(Win, ["S1;N;0;0;0"], STATE - 1);
+               take(Win, ["S1;L;0;0"], STATE - 1);
+               take(Win, ["S1;N;0;0;0","V;5;60;61;Alice"], STATE - 1);
+               win.layout();
+               ready(win);
+               return;
+            }
             if(p.view == "mission-list")
             {
                win.show(true);
@@ -142,6 +153,11 @@ package
                });
             }
             Win.take(rows);
+            if(p.view == "mission-invite")
+            {
+               press(win, "inviteSeat");
+               take(Win, ["S1;H;2","H;11;0;Bob","H;12;1;Carol"], STATE - 1);
+            }
             win.layout();
          }
          catch(err:Error)

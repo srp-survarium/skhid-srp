@@ -580,9 +580,9 @@ package survarium.rooms
         private function renderFoot():void
         {
             var buttons:Array = [[win.say("st_srp_rooms_back"), onBack, null], [win.say("st_srp_rooms_create"), onCreate, false]];
-            if (_botSize != NO_BOTS)
+            // Play now for a match with bots; a mission's room is made and then started in it.
+            if (_botSize != NO_BOTS && _botSize != MISSION)
                 buttons.push([win.say("st_srp_rooms_play_now"), onCreate, true]);
-            // A mission's room made or not by the missions' list, not the maps'.
             var made:Array = look.footer(buttons);
             _makeButtons = made.slice(1);
             var last:* = made[made.length - 1];

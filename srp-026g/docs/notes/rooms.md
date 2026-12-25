@@ -531,6 +531,12 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
     `survarium::v026g::lobby::missions::mission_list`) and makes a room with `S1M;N<pin or nothing>;<map>`. The owner's
     choice of difficulty is `3B` at `ROOM_LEVEL_BASE + level`. The room's state has `M;<level>`, and the list's `pin`
     field bit 2 marks a mission's room.
+- **Invitations** (`lobby-server/src/v026g/rooms/invite.rs`). A free seat of a mission's room that waits has
+  "Invite": a list of the asker's friends and squad mate who are in the lobby, not in the room, and do not ignore it
+  (`3B` at `ROOM_INVITEES`, answered by `S1;H` rows). Choosing one (`S1M;I;<account>`) shows them a popup with who
+  asks and the mission, told by a `V;<number>;<seconds>;<map>;<name>` row in their room state, with or without a room,
+  until they answer (`3B` at `ROOM_ACCEPT_BASE` or `ROOM_DECLINE_BASE` + the number) or a minute passes. Accepting
+  joins the room past its PIN, as a join does. Between two players one invitation is out at a time, answered or not.
 - **The chosen room beside the list** (the owner's of 2026-10-29: it flipped between two layouts):
   one layout through the vote. Before the vote, and while no card leads alone (the server then
   sends map 0), the map's render keeps its place empty and "Map chosen by vote" takes the map's

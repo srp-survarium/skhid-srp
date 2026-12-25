@@ -2,7 +2,7 @@
 //! mission's room with the game's player search (`4E 06`, as the rooms' create), and chooses the difficulty of its room
 //! with [`super::rooms::ROOM_LEVEL_BASE`]. A movie that asks nothing sees no mission.
 
-use super::rooms::{LEVELS_MOST, ROOMS_VERSION, pin_of, rows_at};
+use super::rooms::{LEVELS_MOST, ROOMS_VERSION, pin_of, row_name, rows_at};
 use super::{ServerMessage, WireError, at_most};
 use crate::v026g::dictionary::MapId;
 
@@ -10,6 +10,27 @@ use crate::v026g::dictionary::MapId;
 pub const ASK_TEXT: &str = "S1M;";
 /// The place of the answer's first row ([`mission_list`]).
 pub const ROOM_MISSIONS: u32 = super::rooms::ROOMS_FIRST + 60;
+
+/// The place of the first row of whom the asker may invite ([`invitee_list`]).
+pub const ROOM_INVITEE_ROWS: u32 = super::rooms::ROOMS_FIRST + 62;
+
+/// Whom the asker may invite into its room.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Invitee {
+    pub account_id: u32,
+    pub name: String,
+    /// Invited by the asker a minute ago at the most.
+    pub invited: bool,
+}
+
+/// `91` answering [`super::rooms::ROOM_INVITEES`] and [`MissionAsk::Invite`], `place = ROOM_INVITEE_ROWS + i`:
+/// `S1;H;<count>`, then `H;<account>;<invited>;<name>` for each.
+pub fn invitee_list(invitees: &[Invitee]) -> Result<ServerMessage, WireError> {
+    let shown = invitees.iter().take(ROWS_MOST - 1);
+    let mut rows = vec![format!("{ROOMS_VERSION};H;{}", shown.len())];
+    rows.extend(shown.map(|each| format!("H;{};{};{}", each.account_id, u8::from(each.invited), row_name(&each.name))));
+    rows_at(ROOM_INVITEE_ROWS, rows)
+}
 
 /// The rows the answer has at most.
 const ROWS_MOST: usize = 255;
@@ -23,6 +44,9 @@ pub enum MissionAsk {
     List { language: String },
     /// `S1M;N<pin or nothing>;<map>`: a room of the mission on `map`, behind `pin` or open. Answered with the state.
     Make { pin: Option<u16>, map: MapId },
+    /// `S1M;I;<account>`: the asker invites `account` into its mission's room. Answered with whom it may invite
+    /// ([`invitee_list`]).
+    Invite { account: u32 },
 }
 
 /// A mission ask's text that is not one.
@@ -41,6 +65,10 @@ impl MissionAsk {
         if what == "L" {
             let is_code = rest.len() == 2 && rest.bytes().all(|byte| byte.is_ascii_lowercase());
             return is_code.then(|| Self::List { language: rest.to_owned() });
+        }
+        if what == "I" {
+            let digits = !rest.is_empty() && rest.bytes().all(|byte| byte.is_ascii_digit());
+            return digits.then(|| rest.parse().ok()).flatten().map(|account| Self::Invite { account });
         }
         let pin = pin_of(what.strip_prefix('N')?)?;
         let digits = !rest.is_empty() && rest.bytes().all(|byte| byte.is_ascii_digit());
@@ -109,7 +137,8 @@ mod tests {
         let made = |pin| Some(Ok(MissionAsk::Make { pin, map: MapId::new(117) }));
         assert_eq!(ask("S1M;N;117"), made(None));
         assert_eq!(ask("S1M;N0042;117"), made(Some(42)));
-        for bad in ["S1M;", "S1M;L;u", "S1M;L;UK", "S1M;N42;117", "S1M;N;", "S1M;N;x", "S1M;X;117"] {
+        assert_eq!(ask("S1M;I;9001"), Some(Ok(MissionAsk::Invite { account: 9001 })));
+        for bad in ["S1M;", "S1M;L;u", "S1M;L;UK", "S1M;N42;117", "S1M;N;", "S1M;N;x", "S1M;X;117", "S1M;I;", "S1M;I;-1"] {
             assert_eq!(ask(bad), Some(Err(BadMissionAsk)), "{bad}");
         }
         assert_eq!(ask("Alice"), None);

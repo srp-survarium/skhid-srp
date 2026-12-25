@@ -39,6 +39,11 @@ package survarium.rooms
         // The owner of a mission's room chooses its difficulty: LEVEL + its place among the
         // mission's (answered with the state, whose `M;<level>` row has it).
         public static const LEVEL:int = FIRST + 43;
+        // Whom we may invite into our mission's room (answered with `S1;H` rows), and the answers to
+        // an invitation: ACCEPT or DECLINE + its number (answered with the state).
+        public static const INVITEES:int = FIRST + 61;
+        public static const ACCEPT:int = FIRST + 30000;
+        public static const DECLINE:int = FIRST + 31000;
         public static const QUEUE:int = FIRST + 200000;
         // A vote: VOTE + card, 0 to CARDS_MOST - 1 (FIRST + 3 to + 5 until the fourth card).
         public static const VOTE:int = FIRST + 50;
@@ -107,6 +112,12 @@ package survarium.rooms
         public static function missionRoomText(pin:String, map:int):String
         {
             return "S1M;N" + pin + ";" + map;
+        }
+
+        // `account` invited into our mission's room (answered with the invite list).
+        public static function inviteText(account:uint):String
+        {
+            return "S1M;I;" + account;
         }
 
         // The missions of an `S1;Q` answer's rows after its head, each {map, least, most,
