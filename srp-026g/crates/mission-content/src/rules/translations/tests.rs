@@ -54,6 +54,7 @@ fn a_row_says_a_line_of_its_own_files_in_letters_that_can_be_drawn() {
             "{n:watch} at the mill.\tmachine\t{n:watch} da|viele dort",
             vec!["2: in de every form says the number, but the first may spell it".to_owned()],
         ),
+        ("{n:watch} at the mill.\tmachine\t|{n:watch} dort", vec!["2: a form has no word in it".to_owned()]),
         (
             "{n:watch} at the mill.\tmachine\t{n:watch} da|{now:watch} dort",
             vec!["2: a form says a number that the English line does not".to_owned()],

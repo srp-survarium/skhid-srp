@@ -43,6 +43,8 @@ pub enum TranslationSlip {
     OtherNumber,
     /// A form that is read of more than one number does not say which.
     NoNumber(Language),
+    /// A player would read nothing of the line.
+    EmptyForm,
     /// More letters than the lists give to the narrowest place of the line.
     TooLong {
         letters: usize,
@@ -229,6 +231,13 @@ fn of_the_numbers(
         let has = forms.len();
         return Some(TranslationSlip::Forms { language, has });
     }
+    if said
+        .forms(|_| DIGITS.to_owned())
+        .iter()
+        .any(|form| form.trim().is_empty())
+    {
+        return Some(TranslationSlip::EmptyForm);
+    }
     let is_english = |number: &&Number| english.numbers().any(|own| own == *number);
     if !forms.iter().flatten().all(is_english) {
         return Some(TranslationSlip::OtherNumber);
@@ -268,6 +277,7 @@ impl fmt::Display for TranslationSlip {
                 language.forms(),
                 language.code()
             ),
+            TranslationSlip::EmptyForm => f.write_str("a form has no word in it"),
             TranslationSlip::OtherNumber => {
                 f.write_str("a form says a number that the English line does not")
             }
