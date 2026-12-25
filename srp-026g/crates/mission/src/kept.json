@@ -1,8 +1,8 @@
 {
-  "form": 34,
-  "hash": "e7ce51f144251606938ac43c886a11d0a54c7bc09bfd60f7d6287fdb1d56d1da",
+  "form": 35,
+  "hash": "96c67737caf6ba7f8618a4079efa19b258b0dbdc6a8e86e3dc6862c213ff58b9",
   "mission": {
-    "sources": "61184a2d3806ca862ae059834d35532f8c1ff8fe5f4a3e7942e4371da5ed6dc5",
+    "sources": "d504d6bb42f26eb8fc8216ed0604d85694a18254881f6e9c97fbf3afac4973c7",
     "head": {
       "name": "first",
       "version": 1,
@@ -1517,14 +1517,14 @@
                   }
                 ]
               },
-              "only_if": null,
-              "closed": null
+              "only_if": null
             }
           },
           {
             "Job": {
               "name": "take",
               "ask": "I buy one.",
+              "only_if": null,
               "brief": [
                 {
                   "Row": {
@@ -1588,8 +1588,7 @@
                     "Number": 1.0
                   }
                 }
-              },
-              "closed": "Ask what he bakes first."
+              }
             }
           }
         ],

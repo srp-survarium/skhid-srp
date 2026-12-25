@@ -66,10 +66,7 @@ fn in_talks(mission: &Mission) -> Option<Unmet> {
             .into_iter()
             .chain(questions)
             .flatten();
-        let conditions = talk.questions.iter().filter_map(|question| match question {
-            Question::Topic(topic) => topic.only_if.as_ref(),
-            Question::Job(_) => None,
-        });
+        let conditions = talk.questions.iter().filter_map(Question::only_if);
         let word = steps
             .find_map(in_step)
             .or_else(|| conditions.into_iter().find_map(in_condition))?;

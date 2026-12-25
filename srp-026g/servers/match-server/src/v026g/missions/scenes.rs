@@ -98,8 +98,7 @@ enum Shown {
         kind: Kind,
         is_marked: bool,
         label: Text,
-        /// Why it is closed.
-        reason: Option<Text>,
+        choice: Choice,
     },
     Brief {
         word: &'static str,
@@ -135,14 +134,19 @@ enum Then {
 enum Waits {
     /// The words are being read until this time.
     Read(Duration),
-    /// The list waits for a pick.
-    Pick(List),
+    /// The list of answers waits for a pick.
+    Pick,
 }
 
+/// What comes of picking an answer.
 #[derive(Clone, Copy)]
-enum List {
-    Questions,
-    Brief(usize),
+enum Choice {
+    /// The question at this place among the talk's.
+    Question(usize),
+    Leave,
+    /// Starts the job at this place.
+    Start(usize),
+    Back,
 }
 
 impl Scenes {
@@ -187,8 +191,8 @@ impl Scenes {
         }
         match (pick.row, open.waits) {
             (0, Waits::Read(_)) => open.waits = Waits::Read(scene.sight.at),
-            (0, Waits::Pick(_)) => {}
-            (row, Waits::Pick(list)) => self.picks(list, row, run, scene, readers),
+            (0, Waits::Pick) => {}
+            (row, Waits::Pick) => self.picks(row, run, scene, readers),
             (_, Waits::Read(_)) => {}
         }
     }
@@ -266,7 +270,7 @@ impl Scenes {
         while let Some(open) = &mut self.open {
             match open.waits {
                 Waits::Read(until) if until <= scene.sight.at => {}
-                Waits::Read(_) | Waits::Pick(_) => return,
+                Waits::Read(_) | Waits::Pick => return,
             }
             match open.ahead.pop_front() {
                 Some(Step::Deed(Deed::Say { speaker, line })) => {
@@ -316,48 +320,49 @@ impl Scenes {
         };
         let mission = run.shared_mission();
         let talk = &mission.talks[&open.name];
-        let (rows, list) = match open.then {
-            Then::Questions => (question_rows(talk, run, scene), List::Questions),
-            Then::Brief(place) => (brief_rows(job(talk, place), &mission), List::Brief(place)),
+        let rows = match open.then {
+            Then::Questions => question_rows(talk, run, scene),
+            Then::Brief(place) => brief_rows(talk, place, &mission),
             Then::Close => return self.close(run, scene, round),
         };
         open.rows = rows;
-        open.waits = Waits::Pick(list);
+        open.waits = Waits::Pick;
         self.tell(Part::Rows, run, scene, readers);
     }
 
-    fn picks(&mut self, list: List, row: usize, run: &mut Run, scene: &Scene, readers: &Readers) {
+    /// Takes the answer in this row of the list, as the panels number it.
+    fn picks(&mut self, row: usize, run: &mut Run, scene: &Scene, readers: &Readers) {
         let Some(open) = &mut self.open else {
             return;
         };
-        let answers = open.rows.iter().filter_map(|shown| match shown {
-            Shown::Answer { kind, .. } => Some(*kind),
+        let mut answers = open.rows.iter().filter_map(|shown| match shown {
+            Shown::Answer { kind, choice, .. } => Some((*kind, *choice)),
             Shown::Brief { .. } => None,
         });
-        let picked = row.checked_sub(1).and_then(|place| answers.clone().nth(place));
-        if !picked.is_some_and(Kind::can_be_picked) {
+        let picked = row.checked_sub(1).and_then(|place| answers.nth(place));
+        let Some((_, choice)) = picked.filter(|(kind, _)| kind.can_be_picked()) else {
             return;
-        }
+        };
         let mission = run.shared_mission();
         let talk = &mission.talks[&open.name];
-        let (question, ahead, then) = match list {
-            List::Questions => match talk.questions.get(row - 1) {
-                Some(Question::Topic(topic)) => {
+        let (question, ahead, then) = match choice {
+            Choice::Question(place) => match &talk.questions[place] {
+                Question::Topic(topic) => {
                     run.ask(&topic.name);
                     let steps = topic.ask.steps.clone();
                     (Some(&topic.ask.label), steps, Then::Questions)
                 }
-                Some(Question::Job(job)) => {
+                Question::Job(job) => {
                     let said = job.brief.iter().filter_map(said);
-                    (Some(&job.ask), said.collect(), Then::Brief(row - 1))
+                    (Some(&job.ask), said.collect(), Then::Brief(place))
                 }
-                None => (None, talk.leave.steps.clone(), Then::Close),
             },
-            List::Brief(place) if row == 1 => {
+            Choice::Leave => (None, talk.leave.steps.clone(), Then::Close),
+            Choice::Start(place) => {
                 let steps = job(talk, place).start.steps.clone();
                 (None, steps, Then::Close)
             }
-            List::Brief(_) => (None, Vec::new(), Then::Questions),
+            Choice::Back => (None, Vec::new(), Then::Questions),
         };
         open.pages = pages(&ahead);
         open.page = 0;
@@ -537,14 +542,13 @@ impl Open {
                 kind,
                 is_marked,
                 label,
-                reason,
+                choice: _,
             } => TalkLine::Answer {
                 row: place + 1 - of_brief,
                 kind: *kind,
                 rows: answers,
                 is_marked: *is_marked,
                 label: words(label),
-                reason: reason.as_ref().map_or_else(String::new, words),
             },
         });
         lines.collect()
@@ -609,40 +613,33 @@ fn job(talk: &Talk, place: usize) -> &Job {
     }
 }
 
-/// The questions in the file's order, and the way out last.
+/// The questions that can be asked now, in the file's order, and the way out last.
 fn question_rows(talk: &Talk, run: &Run, scene: &Scene) -> Vec<Shown> {
-    let mut answers: Vec<(Kind, Text, Option<Text>)> = talk
-        .questions
-        .iter()
-        .map(|question| match question {
-            Question::Topic(topic) => {
-                let shut = topic
-                    .only_if
-                    .as_ref()
-                    .is_some_and(|only_if| !run.holds(only_if, scene.world));
-                let kind = if shut {
-                    Kind::Closed
-                } else if run.was_asked(&topic.name) {
-                    Kind::Asked
-                } else {
-                    Kind::Other
-                };
-                let reason = topic.closed.clone().filter(|_| shut);
-                (kind, topic.ask.label.clone(), reason)
-            }
-            Question::Job(job) => (Kind::Takes, job.ask.clone(), None),
+    let open = talk.questions.iter().enumerate().filter(|(_, question)| {
+        let only_if = question.only_if();
+        only_if.is_none_or(|only_if| run.holds(only_if, scene.world))
+    });
+    let mut answers: Vec<(Kind, Text, Choice)> = open
+        .map(|(place, question)| {
+            let (kind, label) = match question {
+                Question::Topic(topic) if run.was_asked(&topic.name) => (Kind::Asked, &topic.ask.label),
+                Question::Topic(topic) => (Kind::Other, &topic.ask.label),
+                Question::Job(job) => (Kind::Takes, &job.ask),
+            };
+            (kind, label.clone(), Choice::Question(place))
         })
         .collect();
     // The mark begins on the first question not asked yet; on the job only if there is none, and else on the way out.
     let next = answers.iter().position(|(kind, ..)| *kind == Kind::Other);
     let takes = || answers.iter().position(|(kind, ..)| *kind == Kind::Takes);
     let marked = next.or_else(takes).unwrap_or(answers.len());
-    answers.push((Kind::Other, talk.leave.label.clone(), None));
+    answers.push((Kind::Other, talk.leave.label.clone(), Choice::Leave));
     rows_of(answers, marked)
 }
 
 /// What stands under a brief's words: its rows, and the answers that start the mission or go back.
-fn brief_rows(job: &Job, mission: &Drawn) -> Vec<Shown> {
+fn brief_rows(talk: &Talk, place: usize, mission: &Drawn) -> Vec<Shown> {
+    let job = job(talk, place);
     let brief = job.brief.iter().filter_map(|line| {
         let BriefLine::Row(row) = line else {
             return None;
@@ -665,21 +662,21 @@ fn brief_rows(job: &Job, mission: &Drawn) -> Vec<Shown> {
         Some(Shown::Brief { word, text })
     });
     let answers = vec![
-        (Kind::Takes, job.start.label.clone(), None),
-        (Kind::Other, job.back.clone(), None),
+        (Kind::Takes, job.start.label.clone(), Choice::Start(place)),
+        (Kind::Other, job.back.clone(), Choice::Back),
     ];
     brief.chain(rows_of(answers, 0)).collect()
 }
 
 /// The list of answers, with the mark on the one at this place.
-fn rows_of(answers: Vec<(Kind, Text, Option<Text>)>, marked: usize) -> Vec<Shown> {
+fn rows_of(answers: Vec<(Kind, Text, Choice)>, marked: usize) -> Vec<Shown> {
     let answers = answers.into_iter().enumerate();
     answers
-        .map(|(place, (kind, label, reason))| Shown::Answer {
+        .map(|(place, (kind, label, choice))| Shown::Answer {
             kind,
             is_marked: marked == place,
             label,
-            reason,
+            choice,
         })
         .collect()
 }
