@@ -151,7 +151,7 @@ mod tests {
     }
 
     fn goes_with_the_players() -> Option<plays::Running> {
-        let waits = plays::follow::State::Waits { at: Vec3::ZERO, left: Default::default() };
+        let waits = plays::follow::State::Waits { at: Vec3::ZERO, covers: false, left: Default::default() };
         Some(plays::Running::Follow(waits))
     }
 

@@ -182,8 +182,8 @@ enum GoesBy {
 /// What a man who goes with the players knows of their fight.
 #[derive(Clone, Debug)]
 struct Company {
-    /// What he does with his gun, if he is of a kind that holds its fire until they fight.
-    gun: Gun,
+    /// Whether they fight.
+    fight: bool,
     /// Where their enemies are who search or fight.
     hunters: Vec<Vec3>,
     /// What is known of the stops to which he wants to lead them past the others.
@@ -402,7 +402,7 @@ impl BotState {
 
     /// He is a friend of the players from now on, who do not fight.
     pub(crate) fn goes_with_the_players(&mut self, ease: Ease) {
-        self.goes_by = GoesBy::Players(Company { gun: Gun::Down, hunters: Vec::new(), gaps: Vec::new(), ease });
+        self.goes_by = GoesBy::Players(Company { fight: false, hunters: Vec::new(), gaps: Vec::new(), ease });
     }
 
     /// What a man who goes with the players has around him now.
@@ -436,8 +436,13 @@ impl BotState {
     /// The players fight, or do not, for a man who goes with them.
     pub(crate) fn players_fight(&mut self, fight: bool) {
         if let GoesBy::Players(company) = &mut self.goes_by {
-            company.gun = if fight { Gun::Free } else { Gun::Down };
+            company.fight = fight;
         }
+    }
+
+    /// Whether the players with whom he goes fight.
+    pub(crate) fn players_are_fighting(&self) -> bool {
+        matches!(&self.goes_by, GoesBy::Players(company) if company.fight)
     }
 
     /// The enemies who search or fight are at these places, for a man who goes with the players.
@@ -494,7 +499,7 @@ impl BotState {
     pub(crate) fn gun(&self) -> Gun {
         match &self.goes_by {
             GoesBy::Alarm(man) => man.awareness().gun(),
-            GoesBy::Players(company) if self.kind.fires_with_players => company.gun,
+            GoesBy::Players(company) if self.kind.fires_with_players && !company.fight => Gun::Down,
             GoesBy::Himself | GoesBy::Players(_) => Gun::Free,
         }
     }
