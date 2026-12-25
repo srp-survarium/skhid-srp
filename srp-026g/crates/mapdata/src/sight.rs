@@ -505,6 +505,10 @@ impl RayTree {
         census
     }
 
+    fn first_hit(&self, origin: Vec3, dir: Vec3, min_t: f32, max_t: f32) -> Option<(f32, Face)> {
+        self.first_hit_where(origin, dir, min_t, max_t, &|_| true)
+    }
+
     /// The nearest hit among the triangles `accept` takes (judged before a hit narrows the search, so a triangle
     /// that is skipped never hides one behind it at the same place).
     fn first_hit_where(

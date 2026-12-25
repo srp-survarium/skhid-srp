@@ -187,7 +187,7 @@ fn offers(watched: &mut Watched, players: &[(usize, Player)]) -> Vec<String> {
 
 fn word(spot: &Spot) -> &Name {
     match spot {
-        Spot::Point(name) | Spot::Character(name) | Spot::Crate(name) | Spot::Thing(name) => name,
+        Spot::Point(name) | Spot::Character(name) | Spot::Crate(name) | Spot::Thing(name) | Spot::Door(name) => name,
     }
 }
 
