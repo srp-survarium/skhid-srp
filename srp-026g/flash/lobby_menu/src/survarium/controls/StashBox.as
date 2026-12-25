@@ -5,6 +5,7 @@ package survarium.controls
    import flash.display.Sprite;
    import flash.geom.Rectangle;
    import flash.text.TextField;
+   import flash.text.TextFormat;
    import survarium.data.ItemData;
    import survarium.data.LocalizationData;
    import survarium.rooms.Presses;
@@ -30,6 +31,8 @@ package survarium.controls
       private static const ROUND:Number = 37;
       private static const UNDER:Number = 75;
       private static const NAME_WIDE:Number = 120;
+      // A name too long for its slot goes down to letters of this size before its end is cut.
+      private static const NAME_SMALLEST:Number = 11;
       private static const MISSING_ALPHA:Number = 0.35;
 
       private var _presses:Presses;
@@ -97,24 +100,41 @@ package survarium.controls
             slot.itemSlot.textCount.alpha = 0;
             slot.mouseEnabled = slot.mouseChildren = true;
             under.textColor = LIGHT;
-            under.text = named(item);
+            fit(under,item.name,count(item));
             _all.visible = --_closed == 0;
          });
       }
 
-      // A stack with how many: "Silver  8 000".
-      private static function named(item:ItemData) : String
+      // How many a stack is of, as it stands after its name ("  8 000"); "" for another item.
+      private static function count(item:ItemData) : String
       {
          if(!item.isStack || item.value <= 1)
          {
-            return item.name;
+            return "";
          }
-         var count:String = String(item.value);
-         for(var at:int = count.length - 3; at > 0; at -= 3)
+         var digits:String = String(item.value);
+         for(var at:int = digits.length - 3; at > 0; at -= 3)
          {
-            count = count.substr(0,at) + " " + count.substr(at);
+            digits = digits.substr(0,at) + " " + digits.substr(at);
          }
-         return item.name + "  " + count;
+         return "  " + digits;
+      }
+
+      // `name` and `after` on one line of the field: in smaller letters, then with the name's end cut away.
+      private static function fit(field:TextField, name:String, after:String) : void
+      {
+         var format:TextFormat = field.defaultTextFormat;
+         field.text = name + after;
+         while(field.textWidth > NAME_WIDE - 4 && Number(format.size) > NAME_SMALLEST)
+         {
+            format.size = Number(format.size) - 1;
+            field.defaultTextFormat = format;
+            field.text = name + after;
+         }
+         for(var kept:int = name.length - 1; field.textWidth > NAME_WIDE - 4 && kept > 0; kept--)
+         {
+            field.text = name.substr(0,kept) + "\u2026" + after;
+         }
       }
    }
 }

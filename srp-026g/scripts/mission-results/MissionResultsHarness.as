@@ -479,6 +479,30 @@ package
          press(covers[1]);
          this.expectWords("a stack with how many, then all are open",["AKS-74U","Silver  8 000","not found"]);
          this.expect("all open: the items are said to be in the inventory",this.shownAll());
+         this.expect("an item after the report is a card's",!screen.mission.stash(this.item(["Late","weapons",28,false,1])));
+         // names longer than a slot is wide, a weapon's and a stack's
+         report = this.won();
+         report.items = [["Модернизированная снайперская винтовка Драгунова СВДМ-2","weapons",28,false,1],
+            ["Patronen für das Maschinengewehr mit panzerbrechendem Kern","vouchers",5,true,12000]];
+         this.results(true);
+         for each(var cover:Sprite in this.covers())
+         {
+            press(cover);
+         }
+         this.expect("long names are cut to their slot, a stack keeps its count",this.faults().length == 0
+            && this.texts().some(function(word:String, i:int, all:Array) : Boolean
+            {
+               return word.indexOf("\u2026  12 000") > 0;
+            }));
+         // a player who left a won mission early, or whose reason the game does not know: lost, and no reason
+         report = this.won();
+         this.results(false);
+         this.expect("a lost match keeps the box empty, whatever the report's reason",this.texts().indexOf("Stashes") < 0
+            && this.covers().length == 0);
+         report = this.won();
+         report.items = [report.items[0]];
+         this.results(true);
+         this.expect("a found stash without its item: the box stays empty",this.texts().indexOf("Stashes") < 0);
          this.draw("lost");
          this.expect("a lost mission keeps the box empty",this.texts().indexOf("Stashes") < 0 && this.covers().length == 0);
          this.expectWords("a lost mission: its reason under the task that lost it, without the full stop",["The Courier",

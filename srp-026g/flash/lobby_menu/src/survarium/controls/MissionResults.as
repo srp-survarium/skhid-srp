@@ -68,6 +68,8 @@ package survarium.controls
       private var _head:Array;
       private var _tasks:Array = [];
       private var _items:Array = [];
+      // While the game is asked for the report, and gives it.
+      private var _asking:Boolean = false;
       private var _hidden:Array = [];
       private var _backdrop:Sprite;
       private var _picture:Loader;
@@ -88,10 +90,10 @@ package survarium.controls
       }
 
       // What a found stash gave, which the game gives after the tasks as it gives a drop card's item (exe
-      // patch 615). False when no stash of this report waits for it: the item is a card's then.
+      // patch 615). False when no stash of the report being given waits for it: the item is a card's then.
       public function stash(item:ItemData) : Boolean
       {
-         if(_head == null || _items.length >= int(_head[8]))
+         if(!_asking || _head == null || _items.length >= int(_head[8]))
          {
             return false;
          }
@@ -103,7 +105,9 @@ package survarium.controls
       public function open(screen:VictoryScreen, matchId:uint) : void
       {
          this.close();
+         _asking = true;
          ExternalInterface.call("srp_mission_report",matchId);
+         _asking = false;
          if(_head != null)
          {
             this.draw(screen);
@@ -158,8 +162,9 @@ package survarium.controls
          addChild(line);
          this.facts(y + 12);
          var stashes:int = int(_head[9]);
-         // a lost mission loses its stashes: the box stays empty
-         if(stashes > 0 && stashes <= StashBox.MOST && int(_head[3]) == 0)
+         // A lost match's player has no stashes, whatever the report says of the reason; and the box shows
+         // only a report whose every found stash came with its item: else it stays empty.
+         if(screen.won && stashes > 0 && stashes <= StashBox.MOST && _items.length == int(_head[8]))
          {
             addChild(new StashBox(_items,stashes,this.text,screen.hintItem));
          }
