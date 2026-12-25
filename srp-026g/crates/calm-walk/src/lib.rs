@@ -3,9 +3,11 @@
 //!
 //! He stands, sets off, walks and stops. Setting off and stopping are clips of a moment between the
 //! two others, and they join by the step: the start ends as the walk's second step, the stop begins
-//! with its first. Where he would stand he plays the motion that he was told, if any: a clip of another list.
-//! Crouched in place he plays a motion for a crouched man the same way; he has no calm clips there, so
-//! without one the game's own pick stays.
+//! with its first. One who is told to jog goes at a player's walking pace with the same calm hands: he
+//! falls into it at once, as any man does, and comes out of it through the walk. Where he would stand
+//! he plays the motion that he was told, if any: a clip of another list. Crouched in place he plays a
+//! motion for a crouched man the same way; he has no calm clips there, so without one the game's own
+//! pick stays.
 //!
 //! Pure Rust, no engine pointers and no allocation: the exe patch asks it at the game's own pick of a
 //! man's clips, and the match server where it reckons a calm man's body.
@@ -14,7 +16,7 @@
 
 mod gait;
 
-use mission_rule::{ClipSlot, During, TABLE};
+use mission_rule::{CalmPace, ClipSlot, During, TABLE};
 
 pub use gait::{Gait, Stride};
 
@@ -25,6 +27,7 @@ pub enum Clip {
     Walk,
     Start,
     Stop,
+    Jog,
 }
 
 /// The slots of a clip list for a man who stands and for one who goes straight ahead. The slot after
@@ -35,7 +38,7 @@ pub const FORWARD: u32 = 6;
 pub const CROUCH: u32 = 2 * TABLE as u32;
 
 impl Clip {
-    /// Its slot in the list. The start and the stop have the slots of two ways that a calm man never
+    /// Its slot in the list. The start, the stop and the jog have the slots of ways that a calm man never
     /// goes (scripts/calm-walk/calm_clips.py).
     pub const fn slot(self) -> u32 {
         match self {
@@ -43,6 +46,7 @@ impl Clip {
             Clip::Walk => FORWARD,
             Clip::Start => 12,
             Clip::Stop => 48,
+            Clip::Jog => 30,
         }
     }
 }
@@ -53,16 +57,26 @@ pub enum Doing {
     Stands,
     /// Straight ahead: he goes no other way calmly.
     Walks,
+    /// The same, for one who was told to jog.
+    Jogs,
     /// Crouched, in place.
     Crouches,
 }
 
 impl Doing {
+    /// What a man with these keys does who goes calmly at `pace`, if he is calm.
+    pub fn at(self, pace: Option<CalmPace>) -> Doing {
+        match (self, pace) {
+            (Doing::Walks, Some(CalmPace::Jog)) => Doing::Jogs,
+            _ => self,
+        }
+    }
+
     /// The slot of what he does.
     pub const fn slot(self) -> u32 {
         match self {
             Doing::Stands => STAND,
-            Doing::Walks => FORWARD,
+            Doing::Walks | Doing::Jogs => FORWARD,
             Doing::Crouches => CROUCH,
         }
     }
@@ -71,7 +85,7 @@ impl Doing {
     pub const fn during(self) -> During {
         match self {
             Doing::Stands => During::Stands,
-            Doing::Walks => During::Walks,
+            Doing::Walks | Doing::Jogs => During::Walks,
             Doing::Crouches => During::Crouches,
         }
     }
@@ -135,6 +149,7 @@ pub fn next(doing: Doing, plays: Plays, motion: Option<ClipSlot>) -> Option<Pick
 
 fn next_calm(doing: Doing, plays: Plays) -> Clip {
     match (doing, plays) {
+        (Doing::Jogs, _) => Clip::Jog,
         (
             Doing::Walks,
             Plays::Calm(Playing {
@@ -147,7 +162,7 @@ fn next_calm(doing: Doing, plays: Plays) -> Clip {
         (
             Doing::Walks,
             Plays::Calm(Playing {
-                clip: Clip::Start | Clip::Walk | Clip::Stop,
+                clip: Clip::Start | Clip::Walk | Clip::Stop | Clip::Jog,
                 ..
             })
             | Plays::Walking,
@@ -184,6 +199,13 @@ fn next_calm(doing: Doing, plays: Plays) -> Clip {
             Doing::Stands,
             Plays::Calm(Playing {
                 clip: Clip::Walk, ..
+            }),
+        ) => Clip::Walk,
+        // Out of the jog he slows down to the walk, and stops from there.
+        (
+            Doing::Stands,
+            Plays::Calm(Playing {
+                clip: Clip::Jog, ..
             }),
         ) => Clip::Walk,
         // The start ends as the walk's second step.
@@ -313,6 +335,33 @@ mod tests {
     #[test]
     fn calmed_while_he_runs_he_goes_over_in_step() {
         assert_eq!(next_calm(Doing::Walks, Plays::Walking), Clip::Walk);
+    }
+
+    #[test]
+    fn he_jogs_only_when_told_and_only_where_he_walks() {
+        for (pace, walks) in [
+            (None, Doing::Walks),
+            (Some(CalmPace::Walk), Doing::Walks),
+            (Some(CalmPace::Jog), Doing::Jogs),
+        ] {
+            assert_eq!(Doing::Walks.at(pace), walks);
+            assert_eq!(Doing::Stands.at(pace), Doing::Stands);
+        }
+    }
+
+    #[test]
+    fn he_falls_into_the_jog_at_once_and_comes_out_of_it_through_the_walk() {
+        let of = |clip| playing(clip, Step::First, 0.35, 0.75);
+        for clip in [Clip::Stand, Clip::Start, Clip::Walk, Clip::Stop, Clip::Jog] {
+            assert_eq!(next_calm(Doing::Jogs, of(clip)), Clip::Jog);
+        }
+        for plays in [Plays::Plain, Plays::Walking, Plays::Other] {
+            assert_eq!(next_calm(Doing::Jogs, plays), Clip::Jog);
+        }
+        assert_eq!(next_calm(Doing::Walks, of(Clip::Jog)), Clip::Walk);
+        assert_eq!(next_calm(Doing::Stands, of(Clip::Jog)), Clip::Walk);
+        assert!(outdated(true, Doing::Walks, of(Clip::Jog)));
+        assert!(!outdated(true, Doing::Jogs, of(Clip::Jog)));
     }
 
     #[test]

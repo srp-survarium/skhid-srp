@@ -7,7 +7,7 @@ use std::num::NonZeroU8;
 use serde::{Deserialize, Serialize};
 use srp_validate::panel::Said;
 
-use super::{ServerId, ServerMessage};
+use super::{ItemDescr, ServerId, ServerMessage, item_bytes};
 
 /// The two letters of the language a mission panel reads, from its first word, `L uk`.
 pub fn panel_language(line: &str) -> Option<&str> {
@@ -82,11 +82,23 @@ pub struct MissionFacts {
     pub seconds: u32,
     /// The tasks that the players know of, in the mission's order.
     pub tasks: Vec<TaskFacts>,
+    /// How many stashes the mission has; the results screen has a slot for each.
+    #[serde(default)]
+    pub stashes: u8,
+}
+
+/// What one found stash gave a player.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StashItem {
+    pub item: ItemDescr,
+    /// The rarity it is shown with.
+    pub rarity: u8,
 }
 
 impl MissionFacts {
-    /// The body of `0xA8` for match `match_id`.
-    fn body(&self, match_id: u32) -> Vec<u8> {
+    /// The body of `0xA8` for match `match_id`, with what the stashes gave its player. The screen counts as found the
+    /// stashes that gave him an item: whoever got none, having left or lost, is told of none.
+    fn body(&self, match_id: u32, items: &[StashItem]) -> Vec<u8> {
         let head = mission_report::Head {
             title: &self.title,
             map: &self.map,
@@ -111,9 +123,24 @@ impl MissionFacts {
             title: &task.title,
             why: why(&task.why),
         });
+        let written: Vec<(u8, Vec<u8>)> = items
+            .iter()
+            .filter_map(|stash| match item_bytes(&stash.item) {
+                Ok(bytes) => Some((stash.rarity, bytes)),
+                Err(error) => {
+                    log::error!("Match {match_id:#x}: a stash's item {} is not shown: {error}", stash.item.dict_id);
+                    None
+                }
+            })
+            .collect();
+        let shown: Vec<_> = written.iter().map(|(rarity, item)| mission_report::StashItem { rarity: *rarity, item }).collect();
+        let stashes = (self.stashes > 0).then(|| mission_report::Stashes {
+            found: u8::try_from(shown.len()).unwrap_or(u8::MAX),
+            total: self.stashes,
+        });
         let mut body = Vec::new();
         let tasks: Vec<_> = tasks.collect();
-        mission_report::write(match_id, &head, &time, &tasks, None, &[], &mut |bytes| body.extend_from_slice(bytes));
+        mission_report::write(match_id, &head, &time, &tasks, stashes, &shown, &mut |bytes| body.extend_from_slice(bytes));
         body
     }
 }
@@ -132,11 +159,28 @@ fn why(reason: &Reason) -> mission_report::Why<'_> {
 pub struct MissionPage {
     spoke: PanelSpoke,
     facts: MissionFacts,
+    /// What its player got from the stashes, set as the match is settled.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    stash_items: Vec<StashItem>,
 }
 
 impl MissionPage {
     pub fn new(spoke: PanelSpoke, facts: MissionFacts) -> Self {
-        Self { spoke, facts }
+        Self { spoke, facts, stash_items: Vec::new() }
+    }
+
+    /// The same page with what the stashes gave its player.
+    pub fn with_stash_items(self, stash_items: Vec<StashItem>) -> Self {
+        Self { stash_items, ..self }
+    }
+
+    pub fn stash_items(&self) -> &[StashItem] {
+        &self.stash_items
+    }
+
+    /// The stashes' items as a kept report's, for what mends the items of one.
+    pub fn stash_descriptions_mut(&mut self) -> impl Iterator<Item = &mut ItemDescr> {
+        self.stash_items.iter_mut().map(|stash| &mut stash.item)
     }
 
     pub fn facts(&self) -> &MissionFacts {
@@ -145,7 +189,7 @@ impl MissionPage {
 
     /// `0xA8` of match `match_id` for the session `asking`: none unless that is the session whose panel spoke.
     pub fn message(&self, match_id: u32, asking: u32) -> Option<ServerMessage> {
-        ServerMessage::mission_report(self.spoke, asking, self.facts.body(match_id))
+        ServerMessage::mission_report(self.spoke, asking, self.facts.body(match_id, &self.stash_items))
     }
 }
 
@@ -182,6 +226,7 @@ mod tests {
                 title: "Find the courier".into(),
                 why: Reason::Nothing,
             }],
+            stashes: 3,
         }
     }
 
@@ -194,6 +239,28 @@ mod tests {
         let report = mission_report::Report::read(message.body()).unwrap();
         assert_eq!(report.match_id, 5);
         assert_eq!(page.message(5, 8), None);
+    }
+
+    /// What the screen is told of the stashes, and the items it is given to show.
+    fn told_of_stashes(page: MissionPage) -> (Option<(u8, u8)>, Vec<(u8, Vec<u8>)>) {
+        let message = page.message(5, 7).unwrap();
+        let report = mission_report::Report::read(message.body()).unwrap();
+        let counts = report.stashes.map(|stashes| (stashes.found, stashes.total));
+        (counts, report.items.iter().map(|shown| (shown.rarity, shown.item.to_vec())).collect())
+    }
+
+    #[test]
+    fn the_stashes_found_for_a_player_are_those_that_gave_him_an_item() {
+        let spoke = PanelSpoke::by(7, &said("L uk")).unwrap();
+        let page = MissionPage::new(spoke, facts());
+        let gave = |item_id, dict_id, rarity| StashItem { item: ItemDescr::plain(item_id, dict_id, 100), rarity };
+        let items = vec![gave(11, 201, 2), gave(12, 202, 4)];
+        let bytes = |stash: &StashItem| (stash.rarity, item_bytes(&stash.item).unwrap());
+        let shown: Vec<_> = items.iter().map(bytes).collect();
+        assert_eq!(told_of_stashes(page.clone().with_stash_items(items)), (Some((2, 3)), shown));
+        assert_eq!(told_of_stashes(page), (Some((0, 3)), Vec::new()), "who left or lost is told of none");
+        let without = MissionFacts { stashes: 0, ..facts() };
+        assert_eq!(told_of_stashes(MissionPage::new(spoke, without)), (None, Vec::new()));
     }
 
     #[test]

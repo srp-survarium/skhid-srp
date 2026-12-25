@@ -9,7 +9,7 @@ use mission::Name;
 use mission::map::Position;
 use mission_rule::{Command, Moved, Place, PointRow, State, ThingTo};
 
-use crate::v026g::bots::{Carry, CarryTask};
+use crate::v026g::bots::{Carry, CarryTask, CarryWay};
 use mission_run::carried::ThingAt;
 use crate::v026g::missions::row_at;
 use mission_run::watch::{Handled, Handling};
@@ -48,14 +48,14 @@ impl CarriedThing {
     pub(super) fn of(mission: &Drawn) -> Option<CarriedThing> {
         let (name, carried) = mission.carried.iter().next()?;
         let at = carried.at.first()?;
-        let row = row_at(&mission.map, at)?;
+        let row = row_at(mission, at)?;
         Some(CarriedThing {
             name: name.clone(),
             starts: (row, mission.map.points[at].position),
             moved: None,
             is: ThingAt::Nowhere,
             down_s: carried.seconds.duration().as_secs_f32(),
-            delivery: carried.deliver.as_ref().and_then(|at| Some((row_at(&mission.map, at)?, mission.map.points[at].position))),
+            delivery: carried.deliver.as_ref().and_then(|at| Some((row_at(mission, at)?, mission.map.points[at].position))),
             strikes: carried.strike,
             has_fallen: false,
             has_been_held: false,
@@ -123,13 +123,21 @@ impl CarriedThing {
         }
     }
 
+    /// Where it lies on the ground, if it does.
+    pub(super) fn lies(&self) -> Option<Vec3> {
+        match self.is {
+            ThingAt::Ground(at) => Some(vec3(at)),
+            ThingAt::Nowhere | ThingAt::Hands(_) | ThingAt::Delivered { .. } => None,
+        }
+    }
+
     /// What the man at `place` is to do with it, whose order has him take it `to` a point, and at first by the `way` there.
-    /// None: there is nothing to go to yet.
-    pub(super) fn carry(&self, place: usize, to: Option<Vec3>, way: Vec<Vec3>) -> Option<Carry> {
+    /// The way is asked for only while it lies where nobody has had it yet. None: there is nothing to go to yet.
+    pub(super) fn carry(&self, place: usize, to: Option<Vec3>, way: impl FnOnce() -> CarryWay) -> Option<Carry> {
         let task = match self.is {
             ThingAt::Nowhere => return None,
             ThingAt::Ground(at) => CarryTask::Take {
-                way: if self.has_been_held { Vec::new() } else { way },
+                way: if self.has_been_held { CarryWay::Route(Vec::new()) } else { way() },
                 at: vec3(at),
             },
             ThingAt::Hands(by) if by == place && !self.has_fallen => {

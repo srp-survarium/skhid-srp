@@ -112,9 +112,12 @@ impl Watched {
             down: self.down.clone(),
             dead: self.dead.clone(),
             dead_men: self.dead_men.clone(),
+            men: Default::default(),
+            under_fire: Default::default(),
             characters: BTreeMap::from([(name("baker"), self.baker)]),
             friends: BTreeMap::from([(name("baker"), Friend { offers: self.word, last: None })]),
             groups_call: std::mem::take(&mut self.groups_call),
+            threatened: BTreeSet::new(),
             things: self.things.clone(),
             is_clear: &|from, to| {
                 let is_past = |wall: f64| (from.x < wall) != (to.x < wall);
@@ -630,7 +633,7 @@ fn a_player_takes_the_thing_up_where_it_lies_and_puts_it_down_where_it_is_for() 
         win
     }";
     watched.play = Play::of(&Bell {
-        things: "thing box carried at=tree title=\"A box\" seconds=2 carriers=humans deliver=bridge",
+        things: "thing box carried at=\"tree\" title=\"A box\" seconds=2 carriers=humans deliver=\"bridge\"",
         stages: &[("ring", ring)],
         ..Bell::default()
     });

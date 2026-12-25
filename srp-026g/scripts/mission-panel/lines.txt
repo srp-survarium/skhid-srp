@@ -7,6 +7,8 @@
 ;   list <name> <ally | enemy>, ... the players of the Tab list
 ;   tab held | let go            the Tab list
 ;   turn <rows>, pick <n>        the wheel and a number key in a talk
+;   note-turn <rows>, note-pick <n>   the same while Tab shows notes
+;   hit, fired                   the player is hit, or fires
 ;   use held | let go, take      the use key; both at once
 ;   game <text>                  the game's own prompt at the crosshair
 ;   chat open | closed           the player types in the chat
@@ -459,14 +461,17 @@ pick 4
 pick 9
 = marked Who owns the mill?
 = sent L en
+; a question asked already is no pick, by the use key or by its number
 take
-take
+pick 2
+= sent L en
 pick 1
-= marked Who owns the mill?
-= sent L en, P 4 2
+pick 1
+= marked We will repair the wheel.
+= sent L en, P 4 1
 wait 1100
 pick 3
-= sent L en, P 4 2
+= sent L en, P 4 1
 < S - border 1 1|Miller|My father built it.
 < A 1 g 3|Who owns the mill?
 < A 2 w 3 *|What did your father leave in the cellar?
@@ -475,7 +480,18 @@ pick 3
 wait 400
 pick 3
 = marked Not now.
-= sent L en, P 4 2, P 4 3
+= sent L en, P 4 1, P 4 3
+
+[a question asked already that can be asked again is grey and picked like any other]
+< M|
+< T 4 border|Miller
+< S - border 1 1|Miller|Good morning. What brings you here?
+< A 1 r 2|Who owns the mill?
+< A 2 w 2 *|Not now.
+wait 400
+pick 1
+= marked Who owns the mill?
+= sent L en, P 4 1
 
 [a key pressed twice does not answer what has come meanwhile]
 < M|
@@ -691,34 +707,38 @@ map 0
 map 2
 = row-at 76 56
 map 1
-= friends 0 0+3
+= friends 0+0 0+0+3
 < W comes 3 you -|Hawk
 = row Hawk is coming. Called by you
-= friends 0 0+3 0
+= friends 0+0 0+0+3 0+0
 < W - - - -|
 = row
 < W waits 4 2 -|Hawk
 < W waits 4 2 -|Hawk
 < W waits 6 2 -|Crow
 < W - - - -|
-= friends 0 0+3 0 0+4 0+6 0
+= friends 0+0 0+0+3 0+0 0+0+4 0+0+6 0+0
 
 [the game is told the named friends' places, and over whom the bars stand; a new panel says none first]
 < M|
-= friends 0
-< F 3,4|
-< F 3,4|
-= friends 0 24
+= friends 0+0
+< F 3,4 -|
+< F 3,4 -|
+= friends 0+0 24+0
 < W waits 3 2 -|Hawk
-= friends 0 24 24+3
+= friends 0+0 24+0 24+0+3
 < W comes 3 2 -|Hawk
-< F -|
-= friends 0 24 24+3 24 0
-refused F 20|
-refused F 3,|
-refused F x|
+< F - -|
+= friends 0+0 24+0 24+0+3 24+0 0+0
+< F - 5|
+= friends 0+0 24+0 24+0+3 24+0 0+0 0+32
+refused F 20 -|
+refused F 3, -|
+refused F x -|
+refused F - 20|
 refused F |
-refused F 3|extra
+refused F 3|
+refused F 3 -|extra
 
 [a friend's row with a teller the list does not name says who waits, a new panel drops it]
 < M|

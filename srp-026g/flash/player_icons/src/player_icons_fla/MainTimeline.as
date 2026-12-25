@@ -195,9 +195,9 @@ package player_icons_fla
          this.iconControl.missionUnit = unit;
       }
 
-      public function mission_friends(named:uint, waits:int = -1) : void
+      public function mission_friends(named:uint, neutrals:uint, waits:int = -1) : void
       {
-         this.iconControl.mission_friends(named,waits);
+         this.iconControl.mission_friends(named,neutrals,waits);
       }
 
       public function mission_mate(place:uint, ms:int) : void

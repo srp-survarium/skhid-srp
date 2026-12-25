@@ -28,6 +28,8 @@ impl Action {
     pub const GRENADE: Action = Action(0x20);
     /// use, default E.
     pub const USE: Action = Action(0x35);
+    /// fire, default the left mouse button.
+    pub const FIRE: Action = Action(0x26);
     /// quick_use_1 (default 3); the six quick places' actions follow each
     /// other, to quick_use_6.
     pub const QUICK_USE_1: Action = Action(0x39);

@@ -11,7 +11,7 @@ use mission::map::{Leg, Map, Position, Post, PostPlace, Route, Stop};
 use mission::shared::{Difficulty, Fight, Profile, Skill};
 use mission::story::{Led, Order};
 use mission::words::{Bracket, How, Relation, SkillFrom};
-use mission::{Drawn, Mission, Name, Span, drawn_route};
+use mission::{Drawn, Mission, Name, Span, Who, drawn_route};
 
 use super::cast::{Walker, on_patrol, pairs, post_of};
 use super::entries::APART;
@@ -181,22 +181,27 @@ fn profile(mission: &Mission, man: usize) -> &Profile {
     &mission.shared.profiles[&mission.cast.men()[man].person.profile]
 }
 
-/// What this order has a man do in a fight. None: it says nothing of it.
-pub(crate) fn fight_of(map: &Map, order: &Order) -> Option<bots::Does> {
-    let ground = |area: &Name| Arc::new(bots::Ground::of(map, area).unwrap_or_else(|| panic!("the area '{area}' has a point in it")));
+/// The ground of an area of the map.
+pub(crate) fn ground(map: &Map, area: &Name) -> Arc<bots::Ground> {
+    Arc::new(bots::Ground::of(map, area).unwrap_or_else(|| panic!("the area '{area}' has a point in it")))
+}
+
+/// What this order has a man do in a fight. None: it says nothing of it. `goes_at`: what going at somebody is in this match.
+pub(crate) fn fight_of(map: &Map, order: &Order, goes_at: &impl Fn(&Who, Option<&Name>) -> bots::Does) -> Option<bots::Does> {
     match order {
-        Order::Hold(area) => Some(bots::Does::Holds(ground(area))),
-        Order::Attack(area) => Some(bots::Does::Attacks(ground(area))),
+        Order::Hold(area) => Some(bots::Does::Holds(ground(map, area))),
+        Order::Attack(area) => Some(bots::Does::Attacks(ground(map, area))),
+        Order::AttackThem { target, area } => Some(goes_at(target, area.as_ref())),
         Order::Man(_) | Order::Stay(_) | Order::Follow { .. } | Order::Walk { .. } | Order::CallHelp { .. } | Order::Wreck { .. } | Order::Carry { .. } => None,
     }
 }
 
 /// What a group does in a fight by these tasks. A mission that asks for more is refused as the server starts ([`super::unmet`]).
-pub(crate) fn tasks(map: &Map, tasks: &[Task]) -> Vec<bots::Task> {
+pub(crate) fn tasks(map: &Map, tasks: &[Task], goes_at: &impl Fn(&Who, Option<&Name>) -> bots::Does) -> Vec<bots::Task> {
     let does = |order: &Order| match order {
         Order::Man(_) => bots::Does::Keeps,
         Order::CallHelp { at: radio, seconds } => bots::Does::Calls { at: at(map, radio), takes: seconds.duration() },
-        other => fight_of(map, other).unwrap_or_else(|| unreachable!("a mission with the task {other:?} is refused as the server starts")),
+        other => fight_of(map, other, goes_at).unwrap_or_else(|| unreachable!("a mission with the task {other:?} is refused as the server starts")),
     };
     let most = |count: i64| usize::try_from(count).unwrap_or(usize::MAX);
     tasks.iter().map(|task| bots::Task { does: does(&task.order), most: task.count.map(most) }).collect()

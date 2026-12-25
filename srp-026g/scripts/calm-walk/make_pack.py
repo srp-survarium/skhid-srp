@@ -3,7 +3,7 @@
 
     python3 -I make_pack.py --clips <folder> --out <packs folder>/calm-walk-<version>
 
---clips  the six clips on the game's skeleton, <name>.b-spline and <name>.bones_names for each of calm_clips.CLIPS
+--clips  the seven clips on the game's skeleton, <name>.b-spline and <name>.bones_names for each of calm_clips.CLIPS
 --out    the pack's folder (a new one): pack.json and files/, for the manifest's `pack` row
 
 Each clip is measured first: its length, where its second piece begins and how far it takes the body. One that is not
@@ -20,7 +20,7 @@ sys.path[:0] = [str(HERE), str(HERE.parent / 'battery-hit')]
 import calm_clips  # noqa: E402
 import clips  # noqa: E402
 
-PACK_ID, VERSION = 'calm-walk', '4'
+PACK_ID, VERSION = 'calm-walk', '5'
 FRAMES_OFF, METRES_OFF = 0.01, 0.001
 ROOT_MOTION, FORWARD = 'object_movement', 2
 PIECES = 'anim_intervals'
@@ -58,12 +58,12 @@ def main():
     if args.out.exists():
         sys.exit(f'{args.out}: already there')
     files = pack_files(args.clips)
-    walk = calm_clips.CLIPS['walk']
-    pace = walk.metres / walk.frames * calm_clips.FRAMES_A_SECOND * calm_clips.FORWARD_RATE
+    walks, jogs = (calm_clips.pace(calm_clips.CLIPS[name]) for name in ('walk', 'jog'))
     pack = {
         'format_version': 1, 'id': PACK_ID, 'version': VERSION, 'target_build': '0.26g',
-        'description': f'The clips of a man who walks calmly with a lowered weapon, {pace:.2f} m/s without a load: '
-                       'standing, walking, setting off, stopping and turning on the spot to either side '
+        'description': f'The clips of a man who walks calmly with a lowered weapon, {walks:.2f} m/s without a load: '
+                       'standing, walking, setting off, stopping, turning on the spot to either side, and '
+                       f'jogging at {jogs:.2f} m/s '
                        '(docs/notes/calm_walk.md). Only the calm clip list (content-edit/calm-walk-1.json) names them.',
         'operations': [{'op': 'add_file', 'path': path} for path in sorted(files)],
     }

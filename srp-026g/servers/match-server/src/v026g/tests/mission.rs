@@ -10,8 +10,8 @@ use std::time::{Duration, Instant};
 use ::mission::cast::{Character, Group, People, RollCall, Routine, Start};
 use ::mission::map::{Entry as MayEnter, Point, Position};
 use ::mission::motions::Gesture;
-use ::mission::story::{Deed, Event, Fires, Happening, Led, Order, Rule, Stage, Step};
-use ::mission::things::{Trap, is_in_reach};
+use ::mission::story::{Deed, Event, Fires, Happening, Led, Order, Rule, Stage, Step, Timing};
+use ::mission::things::{Find, Found, Trap, is_in_reach};
 use ::mission::words::{BodyPart, Formation, How};
 use ::mission::{Arrival, Company, DeadEnd, Humans, Language, Metres, Mission, Name, Seconds, Span, Spot, Text, Who};
 use mapdata::motion::keys;
@@ -94,7 +94,8 @@ fn with_calm_men(mut mission: Mission) -> Mission {
 
 /// What the story does once this happens.
 fn once(happening: Happening, steps: Vec<Step>) -> Rule {
-    Rule { line: 1, on: Event::Happening(happening), prompt: None, only_if: None, fires: Fires::Once, steps }
+    let on = Event::Happening(happening);
+    Rule { line: 1, on, prompt: None, needs: None, motion: None, only_if: None, fires: Fires::Once, steps }
 }
 
 /// What the story does once a player comes to the bridge.
@@ -687,7 +688,7 @@ fn a_man_whom_a_player_would_see_come_comes_in_elsewhere_and_walks_to_his_place(
 fn calm_and_commands(bench: &Bench, body: u8) -> (bool, u8) {
     let rule = bench.clients[0].sim.mission_at(bench.clock());
     let place = Place::new(body).expect("a place");
-    (rule.calm(place), rule.commands_done(place))
+    (rule.calm(place).is_some(), rule.commands_done(place))
 }
 
 /// A man of the hostile side who is not posted on guard goes calmly until he notices a player, and the games are told each once. The player is dead before
@@ -890,11 +891,14 @@ fn who_comes_to_relieve_a_dead_man_misses_him_and_takes_no_post_from_him() {
     bench.assert_no_faults();
 }
 
-/// The player stands on every side of the man at the bridge by turns, 4 m from him.
+/// The player stands on every side of the man at the bridge by turns, so near that the man feels him whatever way he looks: a calm
+/// man looks about, and farther off one side or another can be behind his back all the while.
 fn is_seen_from_the_bridge(bench: &mut Bench, man: usize) {
+    /// In metres, within the reach at which a man notices who stands at his back.
+    const NEAR: f32 = 1.5;
     let [x, y, z] = bridge();
     show(bench, man, Some([x, y, z]));
-    for (east, north) in [(4.0, 0.0), (0.0, 4.0), (-4.0, 0.0), (0.0, -4.0)] {
+    for (east, north) in [(NEAR, 0.0), (0.0, NEAR), (-NEAR, 0.0), (0.0, -NEAR)] {
         show(bench, 0, Some([x + east, y, z + north]));
         bench.run(5_000);
     }
@@ -1378,6 +1382,7 @@ fn the_wave(from: &[Name]) -> Step {
         after: None,
         entry_wait: Seconds(20.0),
         wait_at_most: Seconds(30.0),
+        timing: Timing::Now,
         order: None,
         count: 4,
         per_player: None,
@@ -1432,11 +1437,78 @@ fn a_waves_men_come_in_one_after_the_other_at_one_entry() {
 
 /// So many raiders of the wave of this number.
 fn sends(wave: u16, count: i64) -> Step {
-    let Step::Deed(Deed::Wave { group, from, after, entry_wait, wait_at_most, order, per_player, .. }) = the_wave(&[name("bridge")])
+    let Step::Deed(Deed::Wave { group, from, after, entry_wait, wait_at_most, timing, order, per_player, .. }) = the_wave(&[name("bridge")])
     else {
         unreachable!("a wave");
     };
-    Step::Deed(Deed::Wave { wave, group, from, after, entry_wait, wait_at_most, order, count, per_player })
+    Step::Deed(Deed::Wave { wave, group, from, after, entry_wait, wait_at_most, timing, order, count, per_player })
+}
+
+/// The story has the weaver go at the players as one of them comes to the bridge: his group is told where that player stands, once.
+#[test]
+fn a_group_that_goes_at_somebody_is_told_once_where_they_are() {
+    let who = Who::Character(name("weaver"));
+    let order = Order::AttackThem { target: Who::Humans, area: None };
+    let goes = Step::Deed(Deed::Order { who, order });
+    let mut mission = with_rules(mission(Humans { least: 1, most: 1 }, 1), vec![at_the_bridge(vec![goes])]);
+    mission.head.variants[0].options.truncate(1);
+    let setup = roster(&mission, 1);
+    let mut bench = patrol_bench_of(mission, setup, open_floor());
+    let (group, far) = (name("villagers"), [-20.0, 0.0, 20.0]);
+    let told = |bench: &Bench| bench.game().told_where(&name("villagers"), &Who::Humans);
+    show(&mut bench, 0, Some(far));
+    assert!(bench.until(3_000, |bench| bench.clients[0].entered().contains(&2) && plays(bench)));
+    assert_eq!(bench.game().told_where(&group, &Who::Humans), None);
+
+    show(&mut bench, 0, Some(bridge()));
+    assert!(bench.until(5_000, |bench| told(bench).is_some()));
+    let first = told(&bench).expect("where the player stands");
+    let [x, _, z] = bridge();
+    assert!((first.x - x).hypot(first.z - z) < 1.0, "{first:?}");
+    show(&mut bench, 0, Some(far));
+    bench.run(3_000);
+    assert_eq!(told(&bench), Some(first), "he has moved");
+    show(&mut bench, 0, None);
+    bench.run(3_000);
+    assert_eq!(told(&bench), Some(first), "he is dead");
+    bench.assert_no_faults();
+}
+
+/// The weaver is picked last by his profile. While an order of the story names him, he is not.
+#[test]
+fn whom_an_order_names_is_not_picked_last() {
+    let weaver = || Who::Character(name("weaver"));
+    let raiders = || Who::Company(Company::Group(name("raiders")));
+    let Step::Deed(Deed::Wave { wave, group, from, after, entry_wait, wait_at_most, count, per_player, timing, .. }) =
+        the_wave(&[name("bridge"), name("tree_1")])
+    else {
+        unreachable!("a wave");
+    };
+    let order = Some(Order::AttackThem { target: weaver(), area: None });
+    let sent = Step::Deed(Deed::Wave { wave, group, from, after, entry_wait, wait_at_most, order, count, per_player, timing });
+    let uses = Happening::Use { spot: Spot::Character(name("weaver")), hold: None };
+    let released = once(uses, vec![Step::Deed(Deed::Release(raiders()))]);
+    let mut mission = with_rules(mission(Humans { least: 1, most: 1 }, 1), vec![at_the_bridge(vec![sent]), released]);
+    mission.head.variants[0].options.truncate(1);
+    mission.cast.groups.get_mut(&name("raiders")).expect("raiders").people.truncate(1);
+    let his = mission.cast.groups[&name("villagers")].people.iter().find_map(|people| match people {
+        People::Character(him) => Some(him.person.profile.clone()),
+        People::Unnamed { .. } | People::Wave { .. } => None,
+    });
+    mission.shared.profiles.get_mut(&his.expect("the weaver")).expect("his profile").fight.chosen_last = true;
+    let setup = roster(&mission, 1);
+    let mut bench = patrol_bench_of(mission, setup, open_floor());
+    let (weaver_at, far) = (2, [-20.0, 0.0, 20.0]);
+    show(&mut bench, 0, Some(far));
+    assert!(bench.until(3_000, |bench| bench.clients[0].entered().contains(&weaver_at) && plays(bench)));
+    assert!(bench.game().is_chosen_last(usize::from(weaver_at)));
+
+    let [x, y, z] = bridge();
+    show(&mut bench, 0, Some([x, y, z - 1.4]));
+    assert!(bench.until(5_000, |bench| !bench.game().is_chosen_last(usize::from(weaver_at))));
+    uses_what_he_looks_at(&mut bench.clients[0]);
+    assert!(bench.until(5_000, |bench| bench.game().is_chosen_last(usize::from(weaver_at))));
+    bench.assert_no_faults();
 }
 
 /// The place of the match's last body.
@@ -1640,6 +1712,28 @@ fn a_player_who_leaves_while_the_verdict_stands_was_there_for_it() {
     assert_eq!((player.present_at_end, player.left), (true, false));
 }
 
+/// The result says how many stashes the squad had found by the verdict: what gives each player there his items.
+#[test]
+fn a_matchs_result_counts_the_stashes_found_by_its_verdict() {
+    let found = once(Happening::Found(name("box")), vec![Step::Win]);
+    let mut one = with_rules(mission(Humans { least: 1, most: 1 }, 1), vec![found]);
+    one.head.variants[0].options.truncate(1);
+    let [x, y, z] = bridge();
+    // At his eyes, straight before him; the second stash is left alone.
+    let lies = one.map.points.get_mut(&name("room")).expect("a room");
+    lies.position = Position { x: x.into(), y: f64::from(y) + 1.5, z: z.into() };
+    for (stash, point) in [("box", "room"), ("sack", "bridge_end")] {
+        one.finds.insert(name(stash), Find { at: vec![name(point)], seconds: Seconds(3.0), what: Found::Stash });
+    }
+    let mut bench = bench_of_one_at_the_bridge(one);
+    show(&mut bench, 0, Some([x, y, z - 1.4]));
+    bench.run(1_000);
+    uses_what_he_looks_at(&mut bench.clients[0]);
+    assert!(bench.until(5_000, |bench| verdict(bench) == Some(Verdict::Won)));
+    assert_eq!(ended_within(&mut bench, 20_000).stashes_found, 1);
+    bench.assert_no_faults();
+}
+
 /// The use key goes down. His eyes stay on what [`show`] has him look at: [`Client::input`] would turn them away.
 fn uses_what_he_looks_at(player: &mut Client) {
     let time = WireTime::tick(player.clock());
@@ -1783,6 +1877,8 @@ fn men_of_a_group_who_are_told_to_walk_one_route_go_behind_one_another() {
 struct WithAFriend {
     bench: Bench,
     weaver: u8,
+    /// Whether the game shows him crouched, as one who has been told to wait.
+    crouched: bool,
 }
 
 impl WithAFriend {
@@ -1792,8 +1888,8 @@ impl WithAFriend {
         let mut mission = with_rules(mission(Humans { least: 1, most: 1 }, 1), vec![at_the_bridge(vec![goes_with_them])]);
         mission.head.variants[0].options.truncate(1);
         let setup = roster(&mission, 1);
-        let mut with_him = Self { bench: patrol_bench_of(mission, setup, open_floor()), weaver: 2 };
-        let Self { bench, weaver } = &mut with_him;
+        let mut with_him = Self { bench: patrol_bench_of(mission, setup, open_floor()), weaver: 2, crouched: false };
+        let Self { bench, weaver, .. } = &mut with_him;
         let [x, y, z] = bridge();
         show(bench, 0, Some([x, y, z - 1.4]));
         assert!(bench.until(3_000, |bench| bench.clients[0].entered().contains(weaver) && plays(bench)));
@@ -1806,6 +1902,9 @@ impl WithAFriend {
     fn come_together(&mut self) {
         let [x, y, z] = bridge();
         show(&mut self.bench, self.weaver.into(), Some([x, y, z]));
+        if let Some(body) = &mut self.bench.clients[0].sim.player_tails[usize::from(self.weaver)] {
+            body.crouching = self.crouched;
+        }
         show(&mut self.bench, 0, Some([x, y, z - 1.4]));
     }
 
@@ -1845,6 +1944,8 @@ fn a_man_who_goes_with_the_players_waits_when_a_player_tells_him_to_and_comes_wh
     let mut with_him = WithAFriend::at_the_bridge();
     with_him.tells_him("U wait -|");
     assert!(with_him.stands());
+    // The use key reaches him crouched.
+    with_him.crouched = true;
     with_him.tells_him("U follow -|");
     assert!(with_him.sets_off());
     with_him.bench.assert_no_faults();
@@ -1854,6 +1955,9 @@ fn a_man_who_goes_with_the_players_waits_when_a_player_tells_him_to_and_comes_wh
 fn a_friend_who_waits_is_called_from_afar() {
     let mut with_him = WithAFriend::at_the_bridge();
     with_him.tells_him("U wait -|");
+    with_him.crouched = true;
+    with_him.come_together();
+    show(&mut with_him.bench, 0, Some([-20.0, 0.0, 20.0]));
     with_him.bench.run(2_000);
     let weaver = with_him.weaver;
     let waits = with_him.line("W ");

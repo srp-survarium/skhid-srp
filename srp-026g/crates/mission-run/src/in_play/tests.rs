@@ -3,9 +3,9 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use mission::map::Position;
-use mission::story::Deed;
+use mission::story::{Deed, Timing};
 use mission::words::Bark;
-use mission::{Drawn, Mission, Name};
+use mission::{Drawn, Mission, Name, Seconds};
 
 use super::super::meadow::{Bell, Meadow, PLANS, drawn, name, with_a_foe};
 use super::super::run::{End, Noted, Plan};
@@ -92,9 +92,12 @@ fn with_done<T>(at: Duration, east: f64, presses: &[Press], done: &[Does], does:
             down: Default::default(),
             dead: Default::default(),
             dead_men: Default::default(),
+            men: Default::default(),
+            under_fire: Default::default(),
             characters: BTreeMap::new(),
             friends: BTreeMap::new(),
             groups_call: Vec::new(),
+            threatened: Default::default(),
             things: BTreeMap::new(),
             is_clear: &|_, _| true,
         },
@@ -102,6 +105,28 @@ fn with_done<T>(at: Duration, east: f64, presses: &[Press], done: &[Does], does:
         around: &Nobody,
         done,
         wrecked: &[],
+    })
+}
+
+/// A scene in which the baker stands at the bridge, where the player looks.
+fn with_baker<T>(at: Duration, does: impl FnOnce(&Scene) -> T) -> T {
+    with_scene(at, 5.5, &[], |scene| {
+        let sight = Sight {
+            at,
+            players: scene.sight.players.clone(),
+            down: Default::default(),
+            dead: Default::default(),
+            dead_men: Default::default(),
+            men: Default::default(),
+            under_fire: Default::default(),
+            characters: BTreeMap::from([(name("baker"), Position { x: 5.0, y: 0.0, z: 0.0 })]),
+            friends: BTreeMap::new(),
+            groups_call: Vec::new(),
+            things: BTreeMap::new(),
+            threatened: Default::default(),
+            is_clear: scene.sight.is_clear,
+        };
+        does(&Scene { sight, world: scene.world, around: scene.around, done: &[], wrecked: &[] })
     })
 }
 
@@ -127,7 +152,7 @@ fn a_living_player_calls_a_friend_who_waits_from_wherever_he_is() {
     let called = |from: usize, line: &str, offers: Option<FriendWord>| {
         with_scene(Duration::from_secs(9), 20.0, &[], |scene| {
             let friends = BTreeMap::from([(name("baker"), Friend { offers, last: None })]);
-            let sight = Sight { friends, players: scene.sight.players.clone(), down: scene.sight.down.clone(), dead: scene.sight.dead.clone(), dead_men: Default::default(), characters: BTreeMap::new(), groups_call: Vec::new(), things: BTreeMap::new(), ..scene.sight };
+            let sight = Sight { friends, players: scene.sight.players.clone(), down: scene.sight.down.clone(), dead: scene.sight.dead.clone(), dead_men: Default::default(), men: Default::default(), under_fire: Default::default(), characters: BTreeMap::new(), groups_call: Vec::new(), things: BTreeMap::new(), threatened: scene.sight.threatened.clone(), ..scene.sight };
             begun().panel_says(from, line, &Scene { sight, around: &Baker, ..*scene }).words
         })
     };
@@ -177,7 +202,7 @@ fn logged(play: &mut InPlay, second: u64, is: &str) -> Vec<String> {
         let down = (is == "lies").then_some((PLAYER, Lying { feet, medkit: true })).into_iter().collect();
         let dead = (is == "dead").then_some(PLAYER).into_iter().collect();
         let players = if is == "stands" { scene.sight.players.clone() } else { BTreeMap::new() };
-        let sight = Sight { players, down, dead, dead_men: Default::default(), characters: BTreeMap::new(), friends: BTreeMap::new(), groups_call: Vec::new(), things: BTreeMap::new(), ..scene.sight };
+        let sight = Sight { players, down, dead, dead_men: Default::default(), men: Default::default(), under_fire: Default::default(), characters: BTreeMap::new(), friends: BTreeMap::new(), groups_call: Vec::new(), things: BTreeMap::new(), threatened: scene.sight.threatened.clone(), ..scene.sight };
         let due = play.round(&Scene { sight, ..*scene });
         let his = due.noted.iter().filter(|note| matches!(note.what, Noted::Player { .. }));
         his.map(|note| note.what.to_string().trim().to_owned()).collect()
@@ -421,4 +446,106 @@ fn a_search_of_three_seconds_finds_a_stash_and_every_panel_reads_how_many_are() 
     assert_eq!(found(&play), ["box"]);
     assert!(lines(&due).contains(&"H 3|Stash found: 1 of 2"), "{:?}", lines(&due));
     assert!(lines(&due).contains(&"U - -|"), "no prompt at what is found: {:?}", lines(&due));
+    assert_eq!(play.facts(PLAYER).expect("a panel that spoke").stashes, 2, "his results have a slot for each");
+}
+
+/// The things of a mission at the bridge, one of each kind that is found, and a use there that needs the key.
+fn with_finds(things: &str, rules: &str) -> InPlay {
+    let wait = format!("\n    on enter=orchard {{\n        win\n    }}\n{rules}");
+    let mission = Bell { stages: &[("wait", &wait)], things, ..Bell::default() }.compiled();
+    let begun = with_scene(Duration::ZERO, 5.5, &[], |scene| InPlay::begin(drawn(mission), scene));
+    begun.unwrap_or_else(|why| panic!("{why}")).0
+}
+
+fn opened(play: &mut InPlay) -> Due {
+    with_scene(Duration::from_secs(1), 5.5, &[], |scene| play.panel_says(PLAYER, "L en", scene))
+}
+
+#[test]
+fn papers_are_searched_and_a_key_is_taken_and_every_panel_reads_that_the_key_is_found() {
+    let letter = "thing letter document at=\"bridge\" title=\"A letter\" {\n    page \"Come at dawn.\"\n}";
+    let mut play = with_finds(letter, "");
+    let due = opened(&mut play);
+    assert!(lines(&due).contains(&"U own 3|Search the papers"), "{:?}", lines(&due));
+
+    let mut play = with_finds("thing latch key at=\"bridge\" title=\"A latch key\"", "");
+    let due = opened(&mut play);
+    assert!(lines(&due).contains(&"U take 3|"), "{:?}", lines(&due));
+    searches(&mut play, 2, 2);
+    let due = searches(&mut play, 5, 2);
+    assert!(lines(&due).contains(&"H 3|Found: A latch key"), "{:?}", lines(&due));
+}
+
+#[test]
+fn a_use_that_lacks_a_key_says_what_it_needs_and_holding_the_key_does_nothing() {
+    let things = "thing latch key at=\"far_shed\" title=\"A latch key\"";
+    let rules = "    on use=bridge prompt=\"Open the hatch\" hold=3 needs=latch {\n        win\n    }";
+    let mut play = with_finds(things, rules);
+    let due = opened(&mut play);
+    assert!(lines(&due).contains(&"U needs -|A latch key"), "{:?}", lines(&due));
+    searches(&mut play, 2, 2);
+    let due = searches(&mut play, 6, 2);
+    assert!(due.end.is_none(), "{:?}", due.end);
+}
+
+const LETTER: &str = "thing letter document at=\"bridge\" title=\"A letter\" {\n    page \"Come at dawn.\"\n}";
+
+/// The lines of the round that tell of a note, each behind the place of its panel.
+fn notes_told(due: &Due) -> Vec<(usize, &str)> {
+    let told = due.told.iter().filter(|told| told.line.starts_with("D ") || told.line.starts_with("R "));
+    told.map(|told| (told.to, told.line.as_str())).collect()
+}
+
+#[test]
+fn whoever_held_the_key_at_the_papers_is_told_that_the_note_is_his_find() {
+    let mut play = with_finds(LETTER, "");
+    opened(&mut play);
+    with_scene(Duration::from_secs(1), 5.5, &[], |scene| play.panel_says(4, "L en", scene));
+    searches(&mut play, 2, 2);
+    let due = searches(&mut play, 5, 2);
+    let note = "D 0 0|A letter|Come at dawn.";
+    assert_eq!(notes_told(&due), [(PLAYER, note), (PLAYER, "R 0 own|"), (4, note), (4, "R 0 mate|")]);
+}
+
+#[test]
+fn a_restart_takes_back_the_note_that_was_found_since_its_checkpoint() {
+    let mut play = with_finds(LETTER, "");
+    opened(&mut play);
+    let kept = play.keep();
+    searches(&mut play, 2, 2);
+    searches(&mut play, 5, 2);
+    play.put_back(kept);
+    let due = with_scene(Duration::from_secs(1), 5.5, &[], |scene| play.resume(scene));
+    assert_eq!(notes_told(&due), [(PLAYER, "D 0 -|")]);
+}
+
+#[test]
+fn a_tied_man_is_offered_to_be_untied() {
+    let rules = "    on use=baker hold=3 motion=untie {\n        win\n    }";
+    let mut play = with_finds("", rules);
+    let due = with_baker(Duration::from_secs(1), |scene| play.panel_says(PLAYER, "L en", scene));
+    assert!(lines(&due).contains(&"U untie 3|"), "{:?}", lines(&due));
+}
+
+/// The story's paced waves go to the director, and its `end-fight` takes them back.
+#[test]
+fn a_paced_wave_of_the_story_is_let_come_and_a_wave_of_now_is_not_the_directors() {
+    let wave = |wave, timing| Deed::Wave {
+        wave,
+        group: name("raiders"),
+        from: vec![name("bridge")],
+        after: Some(Seconds(2.0)),
+        entry_wait: Seconds(20.0),
+        wait_at_most: Seconds(30.0),
+        timing,
+        order: None,
+        count: 1,
+        per_player: None,
+    };
+    let look = |play: &mut InPlay, second| with_scene(Duration::from_secs(second), 20.0, &[], |scene| play.round(scene).released);
+    let mut play = begun();
+    play.direct(&[wave(0, Timing::Now), wave(1, Timing::Paced)], Duration::from_secs(1));
+    assert_eq!([2, 3, 4].map(|second| look(&mut play, second)), [None, Some(1), None], "two seconds after it was sent");
+    play.direct(&[wave(2, Timing::Paced), Deed::EndFight], Duration::from_secs(5));
+    assert_eq!([30, 31].map(|second| look(&mut play, second)), [None, None]);
 }

@@ -127,6 +127,7 @@ dependencies = [
  "arrayref",
  "crc32fast",
  "encoding_rs",
+ "map-part",
  "num-derive",
  "num-traits",
  "serde_json",
@@ -527,6 +528,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "map-part"
+version = "0.1.0"
+
+[[package]]
 name = "mapdata"
 version = "0.1.0"
 dependencies = [
@@ -637,6 +642,7 @@ version = "0.1.0"
 dependencies = [
  "kdl",
  "mission",
+ "mission-report",
  "mission-rule",
 ]
 

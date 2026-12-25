@@ -68,6 +68,13 @@ impl Crowd<'_> {
     }
 
     /// The mission's people who are dead, by their places among them.
+    /// Where the feet of the mission's people are who live and show a body, by their places in its list.
+    pub fn feet_of_the_living(&self) -> BTreeMap<usize, Position> {
+        let men = self.men.iter().enumerate();
+        let living = men.filter(|(_, man)| man.presence == Presence::Alive);
+        living.filter_map(|(place, man)| Some((place, man.feet?))).collect()
+    }
+
     pub fn dead_men(&self) -> BTreeSet<usize> {
         let men = self.men.iter().enumerate();
         let dead = men.filter(|(_, man)| man.presence == Presence::Dead);
