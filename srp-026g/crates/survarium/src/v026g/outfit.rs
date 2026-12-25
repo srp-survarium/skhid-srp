@@ -104,7 +104,7 @@ impl Outfit {
 
     /// Which of the guns of his kits, whatever tier the match has, a calm man's hands have no place on
     /// (docs/notes/calm_walk.md): his wrist would fold at one.
-    pub fn guns_without_a_hold(&self, rushers: RusherKits) -> impl Iterator<Item = &'static str> {
+    pub fn guns_without_a_hold(&self, rushers: RusherKits) -> impl Iterator<Item = &'static str> + use<> {
         let guns = self.kits(rushers).into_iter().filter_map(|kit| kit.slot(WEAPON).map(|gun| gun.dict_id));
         let without = guns.filter(|&gun| DictId::new(gun).and_then(Hold::of).is_none());
         without.filter_map(|gun| Dictionary::shared().item(gun).map(|item| item.name.as_str()))
