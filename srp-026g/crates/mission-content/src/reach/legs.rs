@@ -6,7 +6,7 @@ use mission::Name;
 use mission::map::Position;
 
 use super::{Answer, Floors, Unreached, lines, points};
-use crate::files::{File, FileFault, Sources};
+use crate::files::{File, Sources};
 use crate::map::position;
 use crate::read::Given;
 
@@ -50,8 +50,8 @@ fn legs(sources: &Sources) -> Vec<Leg<'_>> {
 /// Each with the line that it is told at. A route with a loop goes on from its last stop to its first.
 fn of_route(route: Given) -> Vec<(u32, Name, Name)> {
     let is_loop = route.at_most_one("loop") != Some(false);
-    let parts = Parts { ways: route.block().in_order(&["stop", "fork"]).map(ways).collect(), is_loop };
-    let between = parts.ways.iter().enumerate().flat_map(|(part, ways)| {
+    let parts = &Parts { ways: route.block().in_order(&["stop", "fork"]).map(ways).collect(), is_loop };
+    let between = parts.ways.iter().enumerate().flat_map(move |(part, ways)| {
         let ends = ways.iter().filter_map(|way| way.last());
         ends.flat_map(move |end| parts.firsts_after(part).into_iter().map(move |first| (end, first)))
     });
