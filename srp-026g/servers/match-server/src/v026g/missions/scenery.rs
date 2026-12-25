@@ -1,19 +1,15 @@
-//! The things of a mission that lie in its world to be found: which row of the match's table shows each, and what the
-//! games are commanded as they are taken.
+//! The things of a mission that its world shows in one of two states, as rows of the match's table: first the finds that
+//! lie to be found, with what the games are commanded as they are taken; after them the targets that have a model, whole
+//! until they are destroyed.
 
 use mission::{Drawn, Name};
-use mission_rule::{Command, SCENERY, Scenery, SceneryKind, SceneryRow};
+use mission_rule::{Command, PointRow, SCENERY, Scenery, SceneryKind, SceneryRow};
 
 use super::tables::{Unfit, row_at};
 
-/// The kind that shows a prop with this model word.
+/// The kind that shows a find's prop with this model word: none that fire hurts, which only a target stands as.
 fn kind_of(model: &str) -> Option<SceneryKind> {
-    match model {
-        "papers" => Some(SceneryKind::Papers),
-        "pass" => Some(SceneryKind::Pass),
-        "key" => Some(SceneryKind::Key),
-        _ => None,
-    }
+    SceneryKind::of_model(model).filter(|kind| kind.hit_box().is_none())
 }
 
 /// The rows of the mission's things, in their order: the finds that have a model, by their names.
@@ -32,6 +28,38 @@ pub fn rows_of(mission: &Drawn) -> Result<Vec<(Name, Scenery)>, Unfit> {
         return Err(Unfit::Finds(rows.len()));
     }
     Ok(rows)
+}
+
+/// A target that the world shows.
+pub(crate) struct ShownTarget {
+    pub name: Name,
+    pub row: SceneryRow,
+}
+
+/// The targets that have a model, in the order of their rows.
+fn modelled(mission: &Drawn) -> impl Iterator<Item = (&Name, &Name, &Name)> {
+    let targets = mission.targets.iter();
+    targets.filter_map(|(name, target)| Some((name, &target.at, target.model.as_ref()?)))
+}
+
+/// The targets that the world shows, with their rows: the finds' rows come before them.
+pub(crate) fn shown_targets(mission: &Drawn) -> Vec<ShownTarget> {
+    // A mission whose rows do not fit has no tables and no match.
+    let lying = rows_of(mission).map_or(0, |rows| rows.len());
+    let rows = (0..u8::MAX).filter_map(SceneryRow::new).skip(lying);
+    modelled(mission).zip(rows).map(|((name, ..), row)| ShownTarget { name: name.clone(), row }).collect()
+}
+
+/// The targets' rows of the match's table, in the order of [`shown_targets`].
+pub(super) fn target_rows(mission: &Drawn) -> Result<Vec<Scenery>, Unfit> {
+    let rows = modelled(mission).map(|(_, at, model)| {
+        let prop = mission.shared.props.get(model).map(|prop| prop.model.as_str());
+        let kind = prop.and_then(SceneryKind::of_model).ok_or_else(|| Unfit::Model(model.clone()))?;
+        let point: Option<PointRow> = row_at(&mission.map, at);
+        let point = point.ok_or_else(|| Unfit::Model(model.clone()))?;
+        Ok(Scenery { point, kind, starts_second: false })
+    });
+    rows.collect()
 }
 
 /// Which of the rows the games were last told are gone.

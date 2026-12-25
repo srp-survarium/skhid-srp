@@ -128,6 +128,13 @@ impl Story {
         }
     }
 
+    /// Shots and blasts have done this damage to targets.
+    pub(super) fn targets_shot(&mut self, taken: Vec<(Name, u32)>) {
+        if let Course::Runs { play, .. } = &mut self.course {
+            taken.iter().for_each(|(target, points)| play.target_shot(target, *points));
+        }
+    }
+
     /// A bear trap went off here. If it was one of the mission's, the story hears of it.
     pub(super) fn trap_went_off(&mut self, at: Position) {
         let Course::Runs { play, .. } = &mut self.course else {
@@ -236,6 +243,7 @@ impl Game {
                     dues.into_iter().for_each(|due| game.do_due(story, due, now));
                     game.call_off_the_wrecking(|target| story.is_destroyed(target));
                     game.show_found(story, now);
+                    game.show_destroyed(|target| story.is_destroyed(target), now);
                 }
             }
             let talk = match &story.course {
@@ -276,6 +284,7 @@ impl Game {
         }
         let reckoned = reckoned(&view, |place| people.lies(place), |place| people.has_medkit(place));
         let is_clear = |from, to| is_clear(&map, from, to);
+        story.targets_shot(people.shown.take());
         let done = walkers.bots.take_done();
         let wrecked = walkers.bots.take_wrecked();
         let men = people.men();

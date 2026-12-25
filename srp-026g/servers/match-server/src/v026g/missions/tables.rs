@@ -6,7 +6,8 @@
 //! - a trap is one place of a trap of the mission: the traps in the order of their names, and each one's places as its file
 //!   has them;
 //! - a sound is the bell of a site: in the order of the sites' names, one that several sites have once;
-//! - a motion is one of the mission's shared ones that the game has clips for ([`super::motions`]).
+//! - a motion is one of the mission's shared ones that the game has clips for ([`super::motions`]);
+//! - a row of scenery is a target that has a model ([`super::scenery`]).
 
 use std::fmt;
 
@@ -54,6 +55,10 @@ pub enum Unfit {
     Find(Name),
     /// More finds with a model than a match's table has rows for.
     Finds(usize),
+    /// A target's model that the game has not, or one at a point that the map has not.
+    Model(Name),
+    /// More shown things than a match's table has room for, in all or of those that fire hurts.
+    Scenery(usize),
 }
 
 /// The tables of a match that plays the mission so, which has no bodies yet: which of its places they are is each
@@ -75,8 +80,9 @@ pub fn tables_of(mission: &Drawn) -> Result<Tables, Unfit> {
     };
     let sounds = bells.iter().map(sound).collect::<Result<Vec<Sound>, Unfit>>()?;
     let tables = tables.with_sounds(&sounds).ok_or(Unfit::Bells(sounds.len()))?;
-    let lying: Vec<_> = scenery::rows_of(mission)?.into_iter().map(|(_, row)| row).collect();
-    let tables = tables.with_scenery(&lying).ok_or(Unfit::Finds(lying.len()))?;
+    let lying = scenery::rows_of(mission)?.into_iter().map(|(_, row)| row);
+    let shown: Vec<_> = lying.chain(scenery::target_rows(mission)?).collect();
+    let tables = tables.with_scenery(&shown).ok_or(Unfit::Scenery(shown.len()))?;
     let motions = motions::rows_of(&mission.shared.motions);
     tables.with_motions(&motions).ok_or(Unfit::Motions(motions.len()))
 }
@@ -181,6 +187,10 @@ impl fmt::Display for Unfit {
                 write!(f, "its traps have {count} places, and a match has {TRAPS} traps")
             }
             Unfit::Bell(point) => write!(f, "a bell hangs at the point '{point}', which its map has not"),
+            Unfit::Model(prop) => {
+                write!(f, "the game has no model for the target's prop '{prop}', or its map not the point")
+            }
+            Unfit::Scenery(count) => write!(f, "it has {count} shown things, more than a match has room for"),
             Unfit::Bells(count) => write!(f, "its sites have {count} bells, and a match has {SOUNDS} sounds"),
             Unfit::Motions(count) => write!(
                 f,

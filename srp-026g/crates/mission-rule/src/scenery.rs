@@ -41,6 +41,18 @@ impl SceneryKind {
     pub const ALL: [SceneryKind; 5] =
         [SceneryKind::Papers, SceneryKind::Pass, SceneryKind::Key, SceneryKind::Relay, SceneryKind::Radio];
 
+    /// The kind of the model of this name, as a mission's props name the game's models.
+    pub fn of_model(model: &str) -> Option<SceneryKind> {
+        match model {
+            "papers" => Some(SceneryKind::Papers),
+            "pass" => Some(SceneryKind::Pass),
+            "key" => Some(SceneryKind::Key),
+            "relay" => Some(SceneryKind::Relay),
+            "radio" => Some(SceneryKind::Radio),
+            _ => None,
+        }
+    }
+
     /// None of a kind that bullets and grenades do not hurt.
     pub const fn hit_box(self) -> Option<HitBox> {
         match self {

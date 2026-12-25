@@ -1,6 +1,7 @@
 //! A mission's people in its match: what a world shows of them, and what the games are told so that they come in.
 
 mod commands;
+mod shown;
 mod thing;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -18,6 +19,7 @@ use session::v026g::pvb;
 use survarium::v026g::match_msgs::snapshot::Rules;
 
 use commands::{Commanded, named, settled};
+use shown::ShownTargets;
 use thing::CarriedThing;
 
 use super::reentry::EntryWait;
@@ -75,6 +77,8 @@ pub(super) struct People {
     /// The places that have a medkit by the last world that the match trusts.
     medkits: BTreeSet<usize>,
     sight: Sight,
+    /// The targets that the world shows.
+    shown: ShownTargets,
 }
 
 /// How it stands with the people at a moment of their mission: all that is the mission's own of it. Which places they have, what their
@@ -218,6 +222,7 @@ impl People {
             traps_laid_ms: 0,
             lying_things: LyingThings::of(&mission),
             thing: CarriedThing::of(&mission),
+            shown: ShownTargets::of(&mission),
             standing,
             lending: Lending::among(mission.cast.men().len()),
             mission,
@@ -241,6 +246,9 @@ impl People {
                     Shown::Dead | Shown::Unseen => None,
                 })
                 .collect();
+        }
+        if let Some(rule) = rules.own.mission() {
+            self.shown.seen(&rule);
         }
         if let (Some(thing), Some(rule)) = (self.thing.as_mut(), rules.own.mission()) {
             thing.seen(&rule, rules.own.thing_position().map(|[x, y, z]| position(Vec3::new(x, y, z))));
@@ -837,6 +845,15 @@ impl Game {
         if !men.is_empty() {
             self.order(&men, None);
         }
+    }
+
+    /// The games show as destroyed what the story has destroyed.
+    pub(super) fn show_destroyed(&mut self, is_destroyed: impl Fn(&Name) -> bool, now: Instant) {
+        self.with_people(|game, people| {
+            for command in people.shown.turns(is_destroyed) {
+                game.command(people, command, now);
+            }
+        });
     }
 
     /// The story has ended the fight. The games let nobody come to harm from now on and stop the time of whoever lies, no
