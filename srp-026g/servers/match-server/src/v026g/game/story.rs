@@ -12,7 +12,7 @@ use ::mission::cast::Changed;
 use ::mission::map::Position;
 use ::mission::cast::Cast;
 use ::mission::story::{Deed, Partners, Timing};
-use ::mission::{Company, Drawn, Mission, Name, Seconds, Speaker, Spot, Who};
+use ::mission::{Company, Drawn, Mission, Name, Seconds, Speaker, Who};
 use mission_rule::{Command, Places, PointRow, Track, Verdict};
 use srp_validate::panel::Line;
 
@@ -600,7 +600,7 @@ impl Game {
             }
         };
         let relations = story.relations();
-        let waiting = people.meetings.waiting().map(|(man, player)| (Spot::Character(man.clone()), player)).collect();
+        let waiting = people.waiting_for_players();
         let reckoning = Reckoning {
             places: men,
             away: &|man| people.was_at(man),

@@ -2,8 +2,7 @@
 
 use std::time::Duration;
 
-use mission::Name;
-use mission::story::Deed;
+use mission::story::{Deed, Partners};
 
 use super::super::meadow::{Bell, PLANS, Play, name};
 
@@ -30,13 +29,13 @@ fn hands_over() -> Play {
     })
 }
 
-fn men() -> [Name; 2] {
-    [name("baker"), name("miller")]
+fn men(first: &str, second: &str) -> Partners {
+    Partners::Men([name(first), name(second)])
 }
 
 /// How often the match has been asked for the motion.
 fn asked(play: &Play) -> usize {
-    let pairs = play.round.deeds.iter().filter(|deed| matches!(deed, Deed::Pair(pairing) if pairing.men == men()));
+    let pairs = play.round.deeds.iter().filter(|deed| matches!(deed, Deed::Pair(pairing) if pairing.partners == men("baker", "miller")));
     pairs.count()
 }
 
@@ -45,10 +44,10 @@ fn the_story_goes_on_once_the_two_have_made_their_motion() {
     let mut play = hands_over();
     play.wait_until(3);
     assert_eq!((asked(&play), play.fact("rung")), (1, 0));
-    play.run.pair_is_over(&[name("miller"), name("baker")], Duration::from_secs(3));
+    play.run.pair_is_over(&men("miller", "baker"), Duration::from_secs(3));
     play.wait_until(4);
     assert_eq!(play.fact("rung"), 0, "the word of another pair");
-    play.run.pair_is_over(&men(), Duration::from_secs(4));
+    play.run.pair_is_over(&men("baker", "miller"), Duration::from_secs(4));
     play.wait_until(5);
     assert_eq!(play.fact("rung"), 1);
 }

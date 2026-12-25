@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
 
 use ::mission::{Mission, Name};
-use ::mission::story::{Pairing, Partners};
+use ::mission::story::{Pairing, Partners, PlayersPart, Spot};
 use mapdata::{Vec3, World};
 use mission_rule::Command;
 
@@ -46,6 +46,11 @@ impl People {
         };
         let is_calm = seen.alive && bots.is_told_calm(place) && bots.is_at_ease(place, now) == Some(true);
         Some(Man { feet: seen.feet, yaw: seen.yaw, is_calm, health: seen.health })
+    }
+
+    /// The cast who hold their part out for a player, each with the player's part.
+    pub(in crate::v026g::game) fn waiting_for_players(&self) -> BTreeMap<Spot, PlayersPart> {
+        self.meetings.waiting().map(|(man, player)| (Spot::Character(man.clone()), player)).collect()
     }
 
     /// What is seen of the player at this place who has pressed for a pair.
