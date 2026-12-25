@@ -5102,8 +5102,8 @@ Not taken from retail, and why:
   the game's end anyway.
 
 Nothing a match computes (sounds only). Checked: `check_listening_026g.py` (scenes with too few
-voices, each against the rule; the original never takes a voice) and `check_sound_voices_026g.py` (new_voice with a free voice and with all owned, the original never
-returning; create_sound_voice whole on a made-up world, with a source voice and without). **Not run in a game.**
+voices, each against the rule; the original never takes a voice) and `check_sound_voices_026g.py`
+(new_voice with a free voice and with all owned, the original never returning; create_sound_voice whole on a made-up world, with a source voice and without). **Not run in a game.**
 
 ## The render thread never reaches a Scaleform queue being destroyed (patch 93, unreleased)
 

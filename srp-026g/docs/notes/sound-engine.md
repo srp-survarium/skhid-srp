@@ -16,8 +16,8 @@ Part 7a of [PLAN-RUST-ENGINE.md](../PLAN-RUST-ENGINE.md). The original is `vosto
 - **A proxy's emission** (0x5CFF0) goes through its sound: a single one (0x64280), a composite (0x63D60) or a collection
   (0x63A50) makes propagators (0x5D2A0), each one recording that goes to the listener.
 - **A voice** (0x59E70, 0x63140) is one of 64, with an XAudio2 source voice of one of two pools (0x5E5C0) and a bridge
-  (0x5D9D0) that keeps what XAudio2 was last told. Its buffers are filled with decoded Vorbis (0x632A0, 0x660C0) when XAudio2's OnBufferEnd
-  (0x5DDE0) posts that one is over.
+  (0x5D9D0) that keeps what XAudio2 was last told. Its buffers are filled with decoded Vorbis (0x632A0,
+  0x660C0) when XAudio2's OnBufferEnd (0x5DDE0) posts that one is over.
 - **Resources**: cooks of single sounds, composites, collections, falloff lines (`spl`) and scenes, 0x5F480..0x630F0.
 
 ## Patch 540: what the listener hears of a scene

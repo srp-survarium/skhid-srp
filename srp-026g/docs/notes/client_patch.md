@@ -4338,7 +4338,8 @@ port + 1. The Rust patch `voice.rs` (`voice.toml`, eleven lohooks; its boundary 
   distance, alive or dead; its calls to all, a mate's and an opponent's alike, the same way
   (`voice_abi::OnRadio`). Its nearby voice, both alive and nearer than
   12 m (`PLAIN_TO_M`): plain, in the world: the pan of every point sound (`sound::speakers::sides`,
-  sound-engine.md) at the speaker's place, for the listener of the game world's sound scene (+94h; the position is the speaker's offset, feet to feet, added to the listener's
+  sound-engine.md) at the speaker's place, for the listener of the game world's sound
+  scene (+94h; the position is the speaker's offset, feet to feet, added to the listener's
   place as the engine keeps it, `engine_listener_position` 0x57560), times a gain by distance
   (two linear keys, 1 to 1 m and 0 at `PLAIN_TO_M`; until 2026-11-16 `AT_9_M` 0.7 at 9 m and cut
   at 10 m) and `LEVEL` (voice-chat.md, "Plain in the
