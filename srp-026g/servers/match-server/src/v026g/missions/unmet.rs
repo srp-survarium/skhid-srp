@@ -33,7 +33,6 @@ pub struct Unmet {
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Asks {
     Head,
-    Things,
     Character(Name),
     Talk(Name),
     /// In some match that the mission offers a man of this group can hold it.
@@ -48,7 +47,6 @@ enum Asks {
 /// The first thing that nobody here answers or does.
 pub(super) fn first_unmet(mission: &Mission) -> Option<Unmet> {
     in_head(mission)
-        .or_else(|| in_things(mission))
         .or_else(|| in_cast(mission))
         .or_else(|| in_stages(mission))
         .or_else(|| in_talks(mission))
@@ -89,11 +87,6 @@ fn in_head(mission: &Mission) -> Option<Unmet> {
         asks: Asks::Head,
         word,
     })
-}
-
-/// Nobody keeps a target's lives yet.
-fn in_things(mission: &Mission) -> Option<Unmet> {
-    (!mission.targets.is_empty()).then_some(Unmet { asks: Asks::Things, word: "target" })
 }
 
 fn in_cast(mission: &Mission) -> Option<Unmet> {
@@ -186,9 +179,9 @@ fn in_rule(rule: &Rule) -> Option<&'static str> {
 
 fn in_happening(happening: &Happening) -> Option<&'static str> {
     match happening {
-        Happening::Enter(_) | Happening::Use { .. } | Happening::Arrived { .. } | Happening::Human(_) | Happening::Done(_) => None,
+        Happening::Enter(_) | Happening::Use { .. } | Happening::Arrived { .. } | Happening::Human(_) | Happening::Done(_)
+        | Happening::Damaged(_) | Happening::Mended(_) | Happening::Destroyed(_) => None,
         Happening::Seen(_) => Some("seen"),
-        Happening::Damaged(_) | Happening::Mended(_) | Happening::Destroyed(_) => Some("target"),
     }
 }
 
@@ -239,7 +232,8 @@ fn in_reading(reading: &Reading) -> Option<&'static str> {
         Reading::Found(_) => Some("found"),
         Reading::Armed(_) => Some("armed"),
         Reading::Open(_) => Some("open"),
-        Reading::Lives(_) => Some("lives"),
+        // The story keeps them.
+        Reading::Lives(_) => None,
         Reading::Thrown(_) => Some("thrown"),
     }
 }
@@ -336,7 +330,6 @@ impl fmt::Display for Unmet {
         let Unmet { asks, word } = self;
         match asks {
             Asks::Head => write!(f, "its head asks for `{word}`")?,
-            Asks::Things => write!(f, "its things ask for `{word}`")?,
             Asks::Character(name) => write!(f, "its character '{name}' asks for `{word}`")?,
             Asks::Talk(name) => write!(f, "its talk '{name}' asks for `{word}`")?,
             Asks::Post { group, post } => {
