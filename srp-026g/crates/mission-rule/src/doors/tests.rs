@@ -72,7 +72,7 @@ fn man(degrees: f32) -> [f32; 3] {
 #[test]
 fn a_door_stands_as_it_starts_until_the_server_says() {
     let mut state = State::EMPTY;
-    assert_eq!((open(&state, 0), open(&state, 1), state.door_set_off(row(0))), (false, true, None));
+    assert_eq!((open(&state, 0), open(&state, 1), state.door_moved(row(0))), (false, true, None));
     assert_eq!((pose(&state, 0), pose(&state, 1)), (Door::SHUT, Door::OPEN));
     assert_eq!((state.door_open(&tables(), row(2)), state.door_pose(&tables(), row(2))), (None, None));
     state.shut_doors(&tables(), 500, &[], &[]);

@@ -332,6 +332,11 @@ impl State {
         Some(self.door_state(door).pose(&tables.door(door)?))
     }
 
+    /// When `door`'s leaf last took a step, if it has.
+    pub fn door_moved(&self, door: DoorRow) -> Option<u32> {
+        self.door_state(door).step.map(|step| step.at)
+    }
+
     /// When `door`'s leaf set off from shut or from open and whether it opens, while that step is the last it took: by it
     /// a game hears a swing once, as it begins.
     pub fn door_set_off(&self, door: DoorRow) -> Option<(u32, bool)> {
