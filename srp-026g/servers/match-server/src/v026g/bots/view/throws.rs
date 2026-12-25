@@ -6,9 +6,7 @@ use survarium::v026g::match_msgs::grenades::{GrenadeBody, Motion};
 
 use super::{Blast, Place, PlaceState, Tracker};
 use super::super::arc::{self, Flight, Grenade, Mesh};
-#[cfg(test)]
-use super::super::live_grenades::LiveGrenade;
-use super::super::live_grenades::{Phase, ThrowCounts, Whose};
+use super::super::live_grenades::{LiveGrenade, Phase, ThrowCounts, Whose};
 #[cfg(test)]
 use super::super::side::{Crew, column};
 use super::super::side::Side;
