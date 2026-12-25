@@ -451,6 +451,7 @@ mod tests {
         mission.shared.pastimes.clear();
         mission.shared.barks.clear();
         mission.traps.clear();
+        mission.talks.clear();
         mission.head.distances = None;
         for his in mission.shared.profiles.values_mut() {
             (his.skill, his.fight, his.follow, his.calm) = Default::default();

@@ -1701,7 +1701,10 @@ fn a_talk_is_held_to_its_start_while_a_mate_walks_away() {
     }
     leave \"Not now.\"";
     let stage = "
-    on enter=bank {
+    on entered {
+        timer greet 10
+    }
+    on timer=greet {
         talk chat
     }
     on done=chat {
@@ -1724,7 +1727,8 @@ fn a_talk_is_held_to_its_start_while_a_mate_walks_away() {
     show(&mut bench, 0, stands(-1.0));
     show(&mut bench, 1, stands(1.0));
     let has = |bench: &Bench, player: usize, line: &str| bench.clients[player].panel_lines().iter().any(|one| one.ends_with(line));
-    assert!(bench.until(5_000, |bench| has(bench, 0, "|Ring it for me.") && has(bench, 1, "|Ring it for me.")));
+    // The talk is opened once the players have been shown beside the baker: it is heard by those who are near it then.
+    assert!(bench.until(15_000, |bench| has(bench, 0, "|Ring it for me.") && has(bench, 1, "|Ring it for me.")));
     let mut number = 0;
     let mut picks = |bench: &mut Bench, line: &str| {
         number += 1;
