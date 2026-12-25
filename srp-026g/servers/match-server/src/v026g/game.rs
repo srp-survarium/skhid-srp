@@ -534,6 +534,17 @@ enum ReplayCarrier {
     World,
 }
 
+/// How the players of a match stand at one moment of it: what its result judges them by.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct Moment {
+    /// The match clock then, in ms.
+    clock: u32,
+    /// By roster place: whether its game is in the match.
+    present: Vec<bool>,
+    /// How many of the match's entries and leaves had happened.
+    events: usize,
+}
+
 /// A resync's world with its replay in it (`Game::carried_world`): the
 /// 0xE8 payload, and how many messages it carries.
 struct Carrying {
@@ -1427,12 +1438,13 @@ impl Game {
         let story = formed.mission.clone().zip(people.as_ref());
         let story = story.map(|(mission, people)| story::Story::of(mission, people.places().to_vec()));
         // Once for the match: a non-bot private room removes nobody; normal
-        // matches use `anti_afk`, and bot matches use `pvb_anti_afk` +
-        // `pvb_zero_activity`.
+        // matches use `anti_afk`, bot matches `pvb_anti_afk` +
+        // `pvb_zero_activity`, and a mission `mission_anti_afk`.
         let afk = Watch::new(
             settings.anti_afk,
             settings.pvb_anti_afk,
             settings.pvb_zero_activity,
+            settings.mission_anti_afk,
             formed.kind,
         );
         log_unread_kits(&formed, 0);
@@ -1669,9 +1681,10 @@ impl Game {
         } else {
             MatchEnd::Deserted
         });
-        let present = vec![false; self.players()];
+        let gone = Moment { present: vec![false; self.players()], ..self.moment(now) };
         self.result_made = true;
-        let result = self.build_result(end, self.clock(now), &present);
+        let (end, at) = self.judged(end, gone);
+        let result = self.build_result(end, &at);
         self.record_result(&result, now);
         Some(result)
     }
@@ -6050,7 +6063,22 @@ impl Game {
     }
 
     /// The results from the last trusted snapshot.
-    fn build_result(&self, end: MatchEnd, clock: u32, present: &[bool]) -> MatchResult {
+    /// The match as its players stand at `now`.
+    pub(super) fn moment(&self, now: Instant) -> Moment {
+        Moment { clock: self.clock(now), present: self.present(), events: self.events.len() }
+    }
+
+    /// The moment the players of a match over at `now` are judged at, and its end. A mission's verdict settles both:
+    /// whoever goes while it is shown, or all of them, was there for it (and no longer a match everyone deserted).
+    fn judged(&self, end: MatchEnd, now: Moment) -> (MatchEnd, Moment) {
+        match self.story.as_ref().and_then(story::Story::verdict_moment) {
+            Some(at) => (MatchEnd::ModeRule, at.clone()),
+            None => (end, now),
+        }
+    }
+
+    fn build_result(&self, end: MatchEnd, at: &Moment) -> MatchResult {
+        let Moment { clock, ref present, events } = *at;
         let state = self.state.as_ref();
         let standing = state.and_then(|state| state.standing);
         // A player's battery events pay, per kind, at most as many times as
@@ -6128,7 +6156,7 @@ impl Game {
                 let mut in_match = 0u32;
                 let mut entered_at = None;
                 let mut left = false;
-                for (at, who, entered) in self.players_events() {
+                for (at, who, entered) in self.players_events_of(&self.events[..events]) {
                     if *who != index {
                         continue;
                     }
@@ -6269,8 +6297,8 @@ impl Game {
         };
         let end = self.called_off(end);
         let clock = self.clock(now);
-        let present = self.present();
-        let result = self.build_result(end, clock, &present);
+        let (end, at) = self.judged(end, self.moment(now));
+        let result = self.build_result(end, &at);
         self.record_result(&result, now);
         log::info!(
             "Match {:#x}: over at {clock} ms ({end:?}); winner {:?}, points {:?}, scores {:?}; {} \

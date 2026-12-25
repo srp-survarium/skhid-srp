@@ -453,10 +453,14 @@ impl matches::ResultsSink for Settler {
                         .players
                         .iter()
                         .zip(&result.players)
-                        .map(|(player, place)| format!(
-                            "{} +{} exp +{} silver",
-                            place.name, player.reward.experience, player.reward.money
-                        ))
+                        .map(|(player, place)| {
+                            let reward = &player.reward;
+                            let bonus = match reward.story_bonus {
+                                0 => String::new(),
+                                silver => format!(" +{silver} story bonus"),
+                            };
+                            format!("{} +{} exp +{} silver{bonus}", place.name, reward.experience, reward.money)
+                        })
                         .collect::<Vec<_>>()
                         .join(", ")
                 );

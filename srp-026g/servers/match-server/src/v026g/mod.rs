@@ -355,6 +355,8 @@ pub(crate) struct Settings {
     pub pvb_anti_afk: afk::Setting,
     /// `SRP_PVB_ZERO_ACTIVITY_S`: mid-match zero-activity kick timeout in bot matches.
     pub pvb_zero_activity: afk::Setting,
+    /// `SRP_MISSION_ANTI_AFK`: input anti-AFK timeout in missions; off unless set.
+    pub mission_anti_afk: afk::Setting,
     /// `SRP_RELEASED_EXE_SHA256`: the release's own game executable, which
     /// no game is asked for; `None`: every unknown one is collected.
     pub released_executable: Option<executable::Released>,
@@ -384,6 +386,7 @@ impl Default for Settings {
             anti_afk: afk::Setting::default(),
             pvb_anti_afk: afk::Setting::pvb_default(),
             pvb_zero_activity: afk::Setting::pvb_zero_activity_default(),
+            mission_anti_afk: afk::Setting::Off,
             released_executable: None,
             match_threads: 1,
             timing: Timing::default(),
@@ -495,6 +498,7 @@ impl Settings {
             bot_tuning,
             anti_afk: afk::Setting::parse(var("SRP_ANTI_AFK").as_deref()),
             pvb_anti_afk: afk::Setting::parse_pvb_anti_afk(var("SRP_PVB_ANTI_AFK").as_deref()),
+            mission_anti_afk: afk::Setting::parse_mission_anti_afk(var("SRP_MISSION_ANTI_AFK").as_deref()),
             pvb_zero_activity: afk::Setting::parse_pvb_zero_activity(
                 var("SRP_PVB_ZERO_ACTIVITY_S").as_deref(),
             ),

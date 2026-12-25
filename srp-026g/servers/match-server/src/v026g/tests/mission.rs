@@ -1023,6 +1023,26 @@ fn an_end_that_comes_late_is_still_shown_in_time() {
     assert_eq!(result_within(&mut bench, 9_000), (MatchEnd::ModeRule, Some(0)));
 }
 
+/// Who is there at the verdict was there for it: the only player leaves while "Victory" stands, and the match is still
+/// the won one, which pays them, not one that everybody deserted.
+#[test]
+fn a_player_who_leaves_while_the_verdict_stands_was_there_for_it() {
+    let mut bench = bench_at_the_bridge(vec![at_the_bridge(vec![Step::Win])]);
+    assert!(bench.until(5_000, |bench| verdict(bench) == Some(Verdict::Won)));
+    bench.clients[0].leave();
+    let latest = bench.ms + 20_000;
+    let result = loop {
+        if let Ok(result) = bench.results.try_recv() {
+            break result;
+        }
+        assert!(bench.ms < latest, "the match goes on");
+        bench.step(5);
+    };
+    assert_eq!((result.end, result.winner), (MatchEnd::ModeRule, Some(0)));
+    let player = &result.players[0];
+    assert_eq!((player.present_at_end, player.left), (true, false));
+}
+
 /// The use key goes down. His eyes stay on what [`show`] has him look at: [`Client::input`] would turn them away.
 fn uses_what_he_looks_at(player: &mut Client) {
     let time = WireTime::tick(player.clock());

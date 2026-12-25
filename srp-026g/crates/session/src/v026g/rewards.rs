@@ -1912,9 +1912,13 @@ impl std::fmt::Display for DropCardRefusal {
 /// player's time are in it so that what a mode pays an hour can be counted from the log alone; the
 /// roster place, as the match server's own lines of the match's end name a player by it.
 fn reward_line(result: &MatchResult, player: &PlayerResult, reward: &Reward) -> String {
+    let bonus = match reward.story_bonus {
+        0 => String::new(),
+        silver => format!(", story bonus {silver}"),
+    };
     format!(
         "Match {:#x}: {} ({:?}) gets {} experience, {} money, {} reputation with faction {}, quests \
-         {} money, drop {:?} (score {}, {} kills, {} s in the match; roster place {}, mode {}, paid as {:?})",
+         {} money{bonus}, drop {:?} (score {}, {} kills, {} s in the match; roster place {}, mode {}, paid as {:?})",
         result.match_id,
         player.name,
         reward.standing,
@@ -2515,6 +2519,18 @@ impl<'a> Shared<'a> {
             }
     }
 
+    /// Whether the floor's top-up (`pay::FLOOR_OF_MEDIAN`) is for a player
+    /// who stayed to the end with `score`: from [`pay::FLOOR_MIN_SCORE`], but
+    /// a won mission asks no score.
+    fn gives_floor(&self, score: u32, won: bool) -> bool {
+        let scored = score >= pay::FLOOR_MIN_SCORE;
+        match self.result.paid_as {
+            PaidAs::Normal | PaidAs::WithBots => scored,
+            PaidAs::PrivateRoom => false,
+            PaidAs::Mission => won || scored,
+        }
+    }
+
     /// Whether a player who stayed to the end of the match with `score`
     /// ([`Reward::score`], the results screen's) finds its drop: always, but
     /// against the server's bots only with a score above 0 (the owner's of
@@ -2944,7 +2960,7 @@ impl<'a> Shared<'a> {
             && !bot
             && !forfeited
             && earned.floor_and_drop
-            && reward.score >= pay::FLOOR_MIN_SCORE
+            && self.gives_floor(reward.score, reward.won)
         {
             self.money_floor
                 .saturating_sub(self.rows_money(player, main))

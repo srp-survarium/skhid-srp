@@ -4655,6 +4655,26 @@ fn a_won_mission_pays_everyone_there_and_the_storys_bonus() {
     }
 }
 
+/// Everyone there at a won end has the floor too, however little they shot: the quiet one, whom a lost end or another
+/// kind of match asks 30 points of.
+#[test]
+fn a_won_missions_quiet_player_is_topped_up_to_the_floor() {
+    let mut won = mission_of(0, 300_000);
+    let mut carol = won.players[0].clone();
+    (carol.place, carol.session_id, carol.account_id, carol.name) = (2, 102, 12, "Carol".to_owned());
+    won.players.push(carol);
+    let paid = settle_mission(&won, 0);
+    let (alice, bob) = (&paid[0].0.reward, &paid[1].0.reward);
+    assert_eq!((bob.score, bob.won), (0, true));
+    // The median is one of the two who fought, and they are paid alike.
+    assert_eq!(bob.money, (f64::from(alice.money) * pay::FLOOR_OF_MEDIAN) as u32, "{alice:?} {bob:?}");
+
+    let lost = MatchResult { winner: Some(1), ..won };
+    let paid = settle_mission(&lost, 0);
+    let (alice, bob) = (&paid[0].0.reward, &paid[1].0.reward);
+    assert!(f64::from(bob.money) < f64::from(alice.money) * pay::FLOOR_OF_MEDIAN, "{alice:?} {bob:?}");
+}
+
 /// A mission can be lost on purpose, again and again: so its finishers' silver asks for eight minutes of play.
 #[test]
 fn a_lost_mission_pays_its_finishers_silver_only_after_eight_minutes() {
@@ -4684,6 +4704,38 @@ fn a_mission_deserted_or_left_pays_nothing() {
         assert_eq!((reward.money, reward.story_bonus, reward.experience, *got), (0, 0, 0, 0), "{end:?}");
         assert!(reward.drop.is_none(), "{end:?}");
     }
+}
+
+/// Paid once: to an account that left a mission and came back, its latest place's pay and one bonus; and a report kept
+/// over a restart is shown again as a mission's, with nothing to pay it from.
+#[test]
+fn a_mission_is_paid_once_to_one_who_came_back_and_once_over_a_restart() {
+    let once = mission_of(0, 300_000);
+    let mut twice = once.clone();
+    let mut back = twice.players[0].clone();
+    (back.place, back.session_id) = (2, back.session_id + 100);
+    (twice.players[0].left, twice.players[0].present_at_end) = (true, false);
+    twice.players.push(back);
+    let settle = |outcome: &MatchResult| {
+        let store = accounts(&once.players);
+        let before = account(&store, 10).generic_money;
+        let results = Results::new();
+        let report = results.settle(outcome, &store, &terms(), &mut Rng::new(3)).unwrap();
+        let alice: Vec<Reward> =
+            report.players.iter().filter(|kept| kept.account_id == 10).map(|kept| kept.reward.clone()).collect();
+        (alice, account(&store, 10).generic_money - before, results)
+    };
+    let (plain, plain_silver, _) = settle(&once);
+    let (alice, silver, results) = settle(&twice);
+    assert_eq!(alice.len(), 1, "one row");
+    assert_eq!((alice[0].story_bonus, alice[0].money, silver), (4_000, plain[0].money, plain_silver));
+
+    let mut repository = MemoryGameRepository::default();
+    results.save_changes(&mut repository);
+    let restored = Results::restored(repository.load_results().unwrap());
+    let report = restored.take_unseen(10).expect("its screen").report;
+    assert_eq!((report.match_id, report.paid_as), (MATCH, PaidAs::Mission));
+    assert!(restored.take_unseen(10).is_none(), "shown once");
 }
 
 #[test]
