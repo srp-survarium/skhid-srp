@@ -135,6 +135,8 @@ struct Company {
     hunters: Vec<Vec3>,
     /// What is known of the stops to which he wants to lead them past the others.
     gaps: Vec<(Vec3, Gap)>,
+    /// Whether he walks calmly.
+    ease: Ease,
 }
 
 /// A word to a man to go and look, and when his group no longer waits for him to set out.
@@ -253,8 +255,20 @@ impl BotState {
     }
 
     /// He is a friend of the players from now on, who do not fight.
-    pub(crate) fn goes_with_the_players(&mut self) {
-        self.goes_by = GoesBy::Players(Company { gun: Gun::Down, hunters: Vec::new(), gaps: Vec::new() });
+    pub(crate) fn goes_with_the_players(&mut self, ease: Ease) {
+        self.goes_by = GoesBy::Players(Company { gun: Gun::Down, hunters: Vec::new(), gaps: Vec::new(), ease });
+    }
+
+    /// What a man who goes with the players has around him now.
+    pub(crate) fn takes_stock(&mut self, now: Time, around: Around, settles: Duration) {
+        if let GoesBy::Players(company) = &mut self.goes_by {
+            company.ease.step(now, around, settles);
+        }
+    }
+
+    /// Whether he is a man who goes with the players and is at ease.
+    pub(crate) fn is_at_ease(&self) -> bool {
+        matches!(&self.goes_by, GoesBy::Players(company) if company.ease.is_at_ease())
     }
 
     pub(crate) fn is_with_the_players(&self) -> bool {
