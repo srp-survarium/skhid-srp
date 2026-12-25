@@ -4,7 +4,9 @@
 # (srp_mission_report; Ruffle has no ExternalInterface): a test copy of the tree is built with
 # HarnessExternal.as in its place, over the original movie.json names as tools/checks/movie.sh keeps it
 # (run that first). MissionResultsHarness.as checks the column's words for many tasks, a lost mission, a
-# list too long for its column, no report and another match's screen after it.
+# list too long for its column, a reason under the list, a done task that lost the mission, no report and
+# another match's screen after it; then every page in the twelve dictionaries: no word cut, nothing past its
+# box, no two texts over each other.
 # Exits 0 when it says pass; prints its lines. A work dir given is kept (the harness, Ruffle's log).
 # Java and Flex from private/actionscript/tools.json (tools/actionscript/README.md), or SRP_AS_TOOLS.
 set -euo pipefail
@@ -29,7 +31,7 @@ grep -rlZ "ExternalInterface" "$copy/src" | xargs -0 perl -pi -e 's/^\s*import f
     "$work/lobby_menu.built.swf" >"$work/lobby_menu.build.log" 2>&1 || { cat "$work/lobby_menu.build.log"; exit 1; }
 
 # The texts the exe gives the movie (set_localization_data), from the dictionaries.
-"${PYTHON:-python3}" "$here/../localization-check/harness_text.py" "$work" english
+"${PYTHON:-python3}" "$here/../localization-check/harness_text.py" "$work"
 harness_compile "$here/MissionResultsHarness.as" 1920,1080 -source-path+="$work"
 # The native Scaleform placements Ruffle refuses, so the screen's named children exist.
 "${PYTHON:-python3}" "$here/../medical-cards/ruffle_movie.py" "$work/lobby_menu.built.swf" "$work/lobby_menu.swf"
