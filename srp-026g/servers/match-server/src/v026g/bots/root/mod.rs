@@ -13,4 +13,5 @@ mod readings;
 mod reports;
 mod setup;
 mod threats;
+mod warnings;
 mod world_objects;

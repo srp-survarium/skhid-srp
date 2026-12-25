@@ -16,7 +16,7 @@ use mapdata::Vec3;
 use mission::Name;
 use mission::words::{Alarm, Alert, Bark};
 
-use super::super::alert::{Around, Ease, Gestures};
+use super::super::alert::{Around, Ease, Gestures, Warned};
 use super::super::alert::{
     Awareness, Bearing, Call, Does, Errand, Event, Eyes, Gap, Goes, Ground, Group, GroupAlarm, GroupEvent, Guard, Gun, HELP_RUNS, Job, Kind, LookPhase, Man,
     Noise, Numbers, Order, Sign, SignKind, Signal, Task, Tell, Time, Trouble, Turn, Where,
@@ -47,6 +47,8 @@ pub(crate) struct BotState {
     goes_by: GoesBy,
     /// No gun is seen on him: he does not fire, whatever he is ordered.
     is_unarmed: bool,
+    /// What he has said of hazards.
+    warned: Warned,
     /// What he has had news of. None: he has not thought in this life yet, and what was before it is no news to him.
     knows: Option<CaughtUp>,
     /// How many of the match's silenced shots he has made something of.
@@ -367,6 +369,7 @@ impl Feature for BotState {
             kind: _,
             goes_by,
             is_unarmed: _,
+            warned: _,
             knows,
             bullets: _,
             record: _,
@@ -415,6 +418,11 @@ impl BotState {
 
     pub(crate) fn is_unarmed(&self) -> bool {
         self.is_unarmed
+    }
+
+    /// Somebody is by this hazard of the map now, or by none. Whether he says so.
+    pub(crate) fn comes_by_hazard(&mut self, hazard: Option<usize>, now: u32) -> bool {
+        self.warned.comes_by(hazard, now)
     }
 
     /// He takes no part in the alarm of the group that he is of.
