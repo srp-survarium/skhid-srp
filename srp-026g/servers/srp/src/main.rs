@@ -27,9 +27,9 @@ use std::thread;
 use std::time::Duration;
 
 use log::LevelFilter;
+use logger::LogEnd;
 use session::SessionStore;
 use session::v026g::GameAccounts;
-use logger::LogEnd;
 use srp::v026g::settling::Settling;
 use srp::v026g::{Options, Stack};
 
