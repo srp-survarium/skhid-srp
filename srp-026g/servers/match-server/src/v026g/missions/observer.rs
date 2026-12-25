@@ -65,6 +65,9 @@ pub struct Reckoning<'a> {
     /// The things that they have wrecked a part of since the last look.
     pub wrecked: &'a [Name],
     pub things: &'a Things,
+    /// Where players have fired guns without silencers since the last look, and where their grenades have gone off.
+    pub shots: &'a [Position],
+    pub blasts: &'a [Position],
 }
 
 /// What is kept of a match between two looks at it.
@@ -90,7 +93,7 @@ impl Observer {
 
     /// The match at this time of the story.
     pub fn look<'m>(&mut self, mission: &'m Mission, at: Duration, reckoning: &Reckoning<'m>) -> Look<'m> {
-        let Reckoning { places, reckoned, presence, friends, watch, counts_on, done, wrecked, things } = *reckoning;
+        let Reckoning { places, reckoned, presence, friends, watch, counts_on, done, wrecked, things, shots, blasts } = *reckoning;
         let there = |place: usize| reckoned.get(place).copied().unwrap_or(Reckoned::Empty);
         let men: Vec<Somebody> = (places.of_men().enumerate())
             .map(|(man, place)| Somebody {
@@ -204,6 +207,8 @@ impl Observer {
             at,
             watches,
             groups_call,
+            shots: shots.to_vec(),
+            blasts: blasts.to_vec(),
             counted_on: (0..cast.len()).map(counts_on).collect(),
             places,
             things,
@@ -250,6 +255,8 @@ pub struct Look<'m> {
     counted_on: Vec<bool>,
     /// The groups of which a man has just told of a player that he saw him, a name for each who told.
     groups_call: Vec<Happening>,
+    shots: Vec<Position>,
+    blasts: Vec<Position>,
     places: &'m MenInPlaces,
     things: &'m Things,
     done: Vec<Does>,
@@ -279,6 +286,9 @@ impl Look<'_> {
                 dead_men: self.crowd.dead_men(),
                 characters: characters.collect(),
                 friends: self.friends.clone(),
+                men: self.crowd.living_men(),
+                shots: self.shots.clone(),
+                blasts: self.blasts.clone(),
                 groups_call: self.groups_call.clone(),
                 things: self.things.clone(),
                 is_clear,
@@ -377,10 +387,12 @@ impl World for Look<'_> {
 
     fn is_so(&self, happening: &Happening) -> bool {
         match happening {
-            Happening::Enter(area) => {
-                let map = &self.crowd.mission.map;
-                let mut players = self.living.values();
-                players.any(|player| map.is_inside(area, player.feet))
+            Happening::Enter { area, who } => {
+                let (map, cast) = (&self.crowd.mission.map, &self.crowd.mission.cast);
+                let is_inside = |feet: Position| map.is_inside(area, feet);
+                let men = self.crowd.living_men();
+                let is_a_player = cast.has_players(who) && self.living.values().any(|player| is_inside(player.feet));
+                is_a_player || cast.of(who).iter().any(|man| men.get(man).is_some_and(|&feet| is_inside(feet)))
             }
             Happening::Arrived { who, at } => {
                 let character = self.characters.get(who);
@@ -396,7 +408,10 @@ impl World for Look<'_> {
             | Happening::BodyFound(_)
             | Happening::Human(_)
             | Happening::Tripped(_)
-            | Happening::Dropped(_) => false,
+            | Happening::Dropped(_)
+            | Happening::Shot(_)
+            | Happening::Grenade(_)
+            | Happening::Look { .. } => false,
             // What a target has left the story keeps itself, and the dead it counts by the reading.
             Happening::Damaged(_) | Happening::Mended(_) | Happening::Destroyed(_) | Happening::Killed(_) => false,
             // The story knows what has been found, and asks nobody.

@@ -1,8 +1,8 @@
-//! What a player looks at within the reach of the use key.
+//! What a player looks at: within the reach of the use key, or from afar.
 
 use mission::hand::{NEAR_M, REACH_M, clear_to};
 use mission::map::Position;
-use mission::{Mission, Name, Spot};
+use mission::{Metres, Mission, Name, Spot};
 use mission_rule::{in_reach, looks_past};
 
 use super::Sight;
@@ -11,6 +11,10 @@ use super::Sight;
 /// round each they leave no gap between them; whether any bit of him can be seen is another question
 /// ([`super::super::unseen`]).
 const PARTS: [f64; 4] = [0.4, 0.8, 1.2, 1.6];
+
+/// So far off the middle of his view what a player looks at from afar may be, for each metre that it is away: eight degrees,
+/// about the middle quarter of the screen.
+const LOOKS_SPREAD: f64 = 0.14;
 
 #[derive(Clone, Copy, Debug)]
 pub struct Eye {
@@ -36,6 +40,17 @@ impl Eye {
         });
         let nearest = near.min_by(|(one, ..), (other, ..)| one.total_cmp(other));
         nearest.map(|(_, _, spot)| spot)
+    }
+
+    /// Whether he looks at the spot from within so far, with nothing between.
+    pub(super) fn sees(&self, spot: &Spot, within: Metres, sight: &Sight, mission: &Mission) -> bool {
+        places_of(spot, sight, mission).into_iter().any(|place| {
+            let to = less(place.at, self.at);
+            let along = dot(to, self.ahead);
+            let past = less(to, times(self.ahead, along));
+            let is_in_view = along > 0.0 && dot(past, past).sqrt() <= (along * LOOKS_SPREAD).max(NEAR_M);
+            is_in_view && self.at.distance(place.at) <= within.0 && (sight.is_clear)(self.at, place.clear_to)
+        })
     }
 
     /// Whether the player whose eye this is and whose feet are here is at the mate who lies with his feet there, near enough to

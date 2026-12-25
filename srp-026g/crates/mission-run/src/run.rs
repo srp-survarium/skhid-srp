@@ -31,6 +31,7 @@ mod chapter_tests;
 mod track_tests;
 mod conditions;
 mod live;
+mod looks;
 mod plans;
 mod remarks;
 mod round;
@@ -42,6 +43,7 @@ mod timeline;
 mod uses;
 
 pub use conditions::World;
+pub use looks::LookedFor;
 pub use plans::Plan;
 pub use remarks::Said;
 pub use round::{Happened, Mark, Round};

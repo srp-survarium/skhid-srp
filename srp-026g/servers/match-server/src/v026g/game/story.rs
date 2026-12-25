@@ -7,6 +7,7 @@ use std::fmt;
 use std::sync::Arc;
 use std::time::Instant;
 
+use mapdata::Vec3;
 use ::mission::map::Position;
 use ::mission::story::Deed;
 use ::mission::{Company, Drawn, Mission, Name, Seconds, Speaker, Who};
@@ -19,14 +20,14 @@ use super::driven::MAP_HOLD_CAP;
 use super::mission_view::reckoned;
 use super::mission::Waits;
 use super::{Game, MatchEnd, Moment};
-use crate::v026g::bots::ArmSignal;
+use crate::v026g::bots::{ArmSignal, Bangs};
 use crate::v026g::missions::Presence;
 use mission_run::in_play::{Due, InPlay};
 use crate::v026g::missions::observer::{Observer, Reckoning};
 use mission_run::run::{End, NoStage};
 use crate::v026g::missions::story_clock::{StoryClock, StoryTime};
 use mission_run::tell::Told;
-use crate::v026g::missions::unseen::is_clear;
+use crate::v026g::missions::unseen::{is_clear, position};
 
 /// What a look at the match brought about: what is due, and who signals with his arm.
 type Look = (Vec<Due>, Vec<(usize, ArmSignal)>);
@@ -48,6 +49,8 @@ pub(super) struct Story {
     pages: BTreeMap<usize, MissionPage>,
     /// The groups a man of which has called for help since the last look.
     called: Vec<Name>,
+    /// How far it has heard what the players fire and throw.
+    bangs: Bangs,
 }
 
 /// How far the story is.
@@ -69,6 +72,7 @@ impl Story {
             said: Vec::new(),
             pages: BTreeMap::new(),
             called: Vec::new(),
+            bangs: Bangs::default(),
         }
     }
 
@@ -277,6 +281,9 @@ impl Game {
         let done = walkers.bots.take_done();
         let wrecked = walkers.bots.take_wrecked();
         let men = people.men();
+        let bangs = story.bangs.hear(&view, |place| men.man_at(place).is_none());
+        let heard_at = |places: Vec<Vec3>| places.into_iter().map(position).collect::<Vec<_>>();
+        let (shots, blasts) = (heard_at(bangs.shots), heard_at(bangs.blasts));
         for man in walkers.bots.take_calls().into_iter().filter_map(|place| men.man_at(place)) {
             story.called.push(story.mission.cast.men()[man].group.clone());
         }
@@ -300,6 +307,8 @@ impl Game {
             done: &done,
             wrecked: &wrecked,
             things: &people.things(),
+            shots: &shots,
+            blasts: &blasts,
         };
         let dues = story.look(time, &reckoning, &is_clear).map_err(Unplayable::NoStage)?;
         Ok((dues, walkers.bots.signals_to_make(&view)))

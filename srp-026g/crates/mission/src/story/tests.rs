@@ -1,5 +1,5 @@
 use super::Happening;
-use crate::{Name, Played, Seconds, Spot};
+use crate::{Name, Played, Seconds, Spot, Who};
 
 #[test]
 fn of_two_happenings_the_same_one_is_always_the_first() {
@@ -9,8 +9,8 @@ fn of_two_happenings_the_same_one_is_always_the_first() {
         hold: hold.map(Seconds),
     };
     let in_order = [
-        Happening::Enter(name("bank")),
-        Happening::Enter(name("orchard")),
+        Happening::Enter { area: name("bank"), who: Who::Humans },
+        Happening::Enter { area: name("orchard"), who: Who::Humans },
         use_of("bridge", None),
         use_of("bridge", Some(2.0)),
         use_of("bridge", Some(10.0)),

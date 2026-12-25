@@ -149,7 +149,7 @@ impl Event {
     pub fn lasts(&self) -> bool {
         match self {
             Event::Happening(
-                Happening::Enter(_)
+                Happening::Enter { .. }
                 | Happening::Done(_)
                 | Happening::Arrived { .. }
                 | Happening::Destroyed(_)
@@ -171,7 +171,10 @@ impl Event {
                 | Happening::Damaged(_)
                 | Happening::Mended(_)
                 | Happening::Tripped(_)
-                | Happening::Dropped(_),
+                | Happening::Dropped(_)
+                | Happening::Shot(_)
+                | Happening::Grenade(_)
+                | Happening::Look { .. },
             ) => false,
         }
     }
@@ -181,8 +184,8 @@ impl Event {
 /// kind, then by the names in them.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub enum Happening {
-    /// A player comes into this area.
-    Enter(Name),
+    /// One of these comes into this area.
+    Enter { area: Name, who: Who },
     /// A player holds the use key at it; None: as long as every use takes.
     Use { spot: Spot, hold: Option<Seconds> },
     /// A member of this group has seen a player and told it.
@@ -215,6 +218,12 @@ pub enum Happening {
     Delivered { thing: Name, by: Option<Who> },
     /// A player has found this stash. The story makes it of the use that searches it; the match never says it.
     Found(Name),
+    /// A player has fired a gun without a silencer inside this area.
+    Shot(Name),
+    /// A player's grenade has gone off inside this area.
+    Grenade(Name),
+    /// A player has looked at it, with nothing of the map between, from within so far for so long.
+    Look { at: Spot, within: Metres, hold: Seconds },
 }
 
 /// Everything but a [`Deed`] is done by the story itself.
@@ -456,7 +465,12 @@ impl Asks for Event {
 impl Asks for Happening {
     fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
         match self {
-            Happening::Enter(area) => each(NameKind::Area, area),
+            Happening::Enter { area, who } => {
+                each(NameKind::Area, area);
+                who.asks(each);
+            }
+            Happening::Shot(area) | Happening::Grenade(area) => each(NameKind::Area, area),
+            Happening::Look { at, within: _, hold: _ } => at.asks(each),
             Happening::Use { spot, hold: _ } => spot.asks(each),
             Happening::Seen(group) | Happening::Missing(group) | Happening::BodyFound(group) => {
                 each(NameKind::Group, group);

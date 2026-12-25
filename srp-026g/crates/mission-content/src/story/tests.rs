@@ -290,7 +290,7 @@ fn a_stage_has_a_goal_and_rules() {
             rule(4, Event::Entered, entered),
             Rule {
                 line: 11,
-                on: Event::Happening(Happening::Enter(name("bridge_end"))),
+                on: Event::Happening(Happening::Enter { area: name("bridge_end"), who: Who::Humans }),
                 prompt: None,
                 only_if: Some(bell_rung()),
                 fires: Fires::Again(Seconds(0.0)),
@@ -437,6 +437,29 @@ fn what_is_not_compiled_yet_is_told_with_its_line() {
 }
 
 #[test]
+fn a_rule_waits_for_shots_blasts_looks_and_for_whoever_it_names() {
+    let mut texts = texts();
+    let stage = texts.get_mut("first/stages/crossing.kdl").unwrap();
+    let body = stage.trim_end().strip_suffix('}').expect("a stage is one block");
+    let rules = ["enter=bridge_end who=baker", "shot=bridge_end", "grenade=bridge_end", "look=baker", "look=bridge within=12 hold=2"];
+    let added: String = rules.iter().map(|rule| format!("    on {rule} {{\n        win\n    }}\n")).collect();
+    *stage = format!("{body}{added}}}\n");
+    let stages = compiled(&texts, stages).unwrap();
+    let written = &stages[&name("crossing")].rules;
+    let added: Vec<&Event> = written[written.len() - rules.len()..].iter().map(|rule| &rule.on).collect();
+    let enter = Happening::Enter { area: name("bridge_end"), who: Who::Character(name("baker")) };
+    let look = |at, within, hold| Happening::Look { at, within: Metres(within), hold: Seconds(hold) };
+    let expected = [
+        enter,
+        Happening::Shot(name("bridge_end")),
+        Happening::Grenade(name("bridge_end")),
+        look(Spot::Character(name("baker")), 40.0, 1.0),
+        look(Spot::Point(name("bridge")), 12.0, 2.0),
+    ];
+    assert_eq!(added, expected.map(Event::Happening).iter().collect::<Vec<_>>());
+}
+
+#[test]
 fn a_use_of_a_crate_waits_for_whoever_sees_the_ammunition() {
     let mut texts = texts();
     let points = texts.get_mut("maps/meadow/points.kdl").unwrap();
@@ -533,7 +556,10 @@ fn an_event_lasts_as_the_lists_say() {
         Event::Timer(_) => "timer",
         Event::When(_) => "when",
         Event::NoProgress(_) => "no-progress",
-        Event::Happening(Happening::Enter(_)) => "enter",
+        Event::Happening(Happening::Enter { .. }) => "enter",
+        Event::Happening(Happening::Shot(_)) => "shot",
+        Event::Happening(Happening::Grenade(_)) => "grenade",
+        Event::Happening(Happening::Look { .. }) => "look",
         Event::Happening(Happening::Use { .. }) => "use",
         Event::Happening(Happening::Seen(_)) => "seen",
         Event::Happening(Happening::Missing(_)) => "missing",
@@ -569,8 +595,12 @@ fn an_event_lasts_as_the_lists_say() {
         seen.insert(word);
     }
     assert_eq!(seen.len(), 12, "{seen:?}");
-    // The small mission has no target and no trap.
-    for happening in [Happening::Damaged, Happening::Mended, Happening::Destroyed, Happening::Tripped] {
+    // The small mission has no target and no trap, and waits for no shot, blast or look.
+    let look = Happening::Look { at: Spot::Point(name("bridge")), within: Metres(40.0), hold: Seconds(1.0) };
+    let looked = Event::Happening(look);
+    assert_eq!(looked.lasts(), lasts["look"] == "lasting");
+    let of_a_name = [Happening::Damaged, Happening::Mended, Happening::Destroyed, Happening::Tripped, Happening::Shot, Happening::Grenade];
+    for happening in of_a_name {
         let on = Event::Happening(happening(name("relay")));
         let word = written(&on);
         assert_eq!(on.lasts(), lasts[word] == "lasting", "{word}");

@@ -5,7 +5,7 @@ use std::time::Duration;
 use mission::condition::{Condition, Reading};
 use mission::story::{Deed, Event, Fires, Happening, Objective, Step};
 use mission::words::{OnOff, TaskVerb};
-use mission::{DeadEnd, Drawn, Name, Played, Seconds, Spot, Who};
+use mission::{Company, DeadEnd, Drawn, Name, Played, Seconds, Spot, Who};
 
 use super::conditions::{Asked, World};
 use super::live::{self, Clock, Layer, LiveRule, RuleAt};
@@ -726,6 +726,10 @@ impl<'a> Playing<'a> {
             return waited == came;
         };
         match (waits_for, happening) {
+            // A player who comes in comes as one of the players' side too.
+            (Happening::Enter { area, who: Who::Company(Company::Side(side)) }, Happening::Enter { area: came, who: Who::Humans }) => {
+                area == came && *side == self.mission.cast.players
+            }
             (Happening::Taken { thing, by: Some(_) }, Happening::Taken { thing: taken, by: None }) => {
                 thing == taken && self.world.is_so(waits_for)
             }

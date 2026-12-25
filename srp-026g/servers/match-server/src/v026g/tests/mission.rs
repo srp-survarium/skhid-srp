@@ -99,7 +99,7 @@ fn once(happening: Happening, steps: Vec<Step>) -> Rule {
 
 /// What the story does once a player comes to the bridge.
 fn at_the_bridge(steps: Vec<Step>) -> Rule {
-    once(Happening::Enter(name("bridge_end")), steps)
+    once(Happening::Enter { area: name("bridge_end"), who: Who::Humans }, steps)
 }
 
 /// Who stand somewhere when [`the_mission`] begins.
