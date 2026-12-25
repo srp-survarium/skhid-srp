@@ -1554,7 +1554,7 @@ impl MatchRegistry {
     /// The players a match shows outside, of `players` who have not left (`present`: by roster place). A mission
     /// shows its players alone: the bodies of its story's people are none.
     fn shown_players(formed: &Formed, players: [u8; 2], present: u32) -> [u8; 2] {
-        if formed.kind != MatchKind::Mission {
+        if !matches!(formed.kind, MatchKind::Mission { .. }) {
             return players;
         }
         let mut shown = [0; 2];
