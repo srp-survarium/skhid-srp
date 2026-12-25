@@ -11,7 +11,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::net::IpAddr;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
-use mission::bodies::{Dressed, NoBody};
+use mission::bodies::{Dressed, NoBody, Wardrobe};
 use mission::{Draw, Drawn, ForMatch, Humans, Language, Mission, Span};
 use mission_rule::Side;
 use srp_validate::Team;
@@ -549,9 +549,9 @@ fn race_of(played: Played, seed: u32, pool_tier: arms_race::Tier) -> Result<arms
     arms_race::Race::draw(tier, &mut draws(seed)).ok_or(CreateError::NoLadder)
 }
 
-/// What a match has of the mission that is drawn for it.
-fn mission_of(drawn: Drawn, men: MenInPlaces) -> Result<Beyond, CreateError> {
-    let tables = tables_of(&drawn).map_err(CreateError::Unfit)?;
+/// What a match has of the mission that is drawn for it, its people dressed from this wardrobe.
+fn mission_of(drawn: Drawn, wardrobe: &Wardrobe, men: MenInPlaces) -> Result<Beyond, CreateError> {
+    let tables = tables_of(&drawn, wardrobe).map_err(CreateError::Unfit)?;
     let tables = tables.of_bodies(men.bodies().filter_map(mission_rule::Place::of_index).collect());
     let numbers = BotNumbers::of(&drawn).map_err(CreateError::Unplayable)?;
     Ok(Beyond::Mission { drawn: Arc::new(drawn), men_at_start: men, tables: Arc::new(tables), numbers })
@@ -1115,7 +1115,10 @@ impl MatchRegistry {
             Asked::Mission(mission, men) => {
                 // What is drawn for a match is more than judging the folder has tried. A fault in it must not stop the
                 // caller, who serves every other room too.
-                let made = catch_unwind(AssertUnwindSafe(|| mission_of(self.drawn(match_id, mission), men)));
+                let made = catch_unwind(AssertUnwindSafe(|| {
+                    let wardrobe = mission.wardrobe().map_err(CreateError::NoBody)?;
+                    mission_of(self.drawn(match_id, mission), &wardrobe, men)
+                }));
                 made.unwrap_or_else(|panic| Err(CreateError::Unplayable(panic_message(&*panic).to_owned())))?
             }
         };
@@ -1154,7 +1157,7 @@ impl MatchRegistry {
         };
         let info =
             StaticInfo::new(&options, Dictionary::shared()).map_err(CreateError::StaticInfo)?;
-        let translated = roster_language::translated(&options, &places).map_err(CreateError::StaticInfo)?;
+        let translated = roster_language::translated(&options, &places, &beyond).map_err(CreateError::StaticInfo)?;
         let profiles = options.players.clone();
         for (place, session_id) in sessions.into_iter().enumerate() {
             let Some(session_id) = session_id else {
@@ -1344,7 +1347,7 @@ impl MatchRegistry {
             kind: next.options_beyond(),
         };
         next.info = StaticInfo::new(&options, Dictionary::shared()).map_err(JoinError::StaticInfo)?;
-        next.translated = roster_language::translated(&options, &next.places).map_err(JoinError::StaticInfo)?;
+        next.translated = roster_language::translated(&options, &next.places, &next.beyond).map_err(JoinError::StaticInfo)?;
         // The seats are taken last: nothing above that can fail may leave one behind.
         for (offset, place) in next.places.iter().enumerate().skip(first) {
             inner.seats.insert(

@@ -7,6 +7,7 @@ use mission_rule::CalmPace;
 
 use super::super::alert::{Around, ArmSignal, Time};
 use super::super::kin::forward;
+use super::super::plays::duty::Duty;
 use super::super::reflex::WeaponKind;
 use super::super::side::Part;
 use super::super::view::{MatchView, Place, PlaceView};
@@ -102,7 +103,9 @@ impl Bots {
         let of_a_group = self.sides.of(bot.scope()).features.alert.as_ref().is_some_and(|watch| watch.leaves_calm(&bot.features.alert));
         let is_calm = of_a_group || bot.features.alert.is_at_ease();
         let holds = || bot.weapon(&self.features.weapons, self.sides.tuning_of(bot.scope()));
-        (is_calm && holds().is_some_and(suits_a_calm_man)).then(|| self.gait_of(bot))
+        // Who lies in wait is down behind his gun, and no calm man.
+        let lies = bot.playing.duty.as_ref().is_some_and(Duty::lies_in_wait);
+        (is_calm && !lies && holds().is_some_and(suits_a_calm_man)).then(|| self.gait_of(bot))
     }
 
     /// A friend with far to go jogs, and jogs on until he is there; whoever else is calm walks.

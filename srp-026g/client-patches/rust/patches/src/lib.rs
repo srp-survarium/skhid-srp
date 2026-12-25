@@ -146,6 +146,7 @@ pub mod range_desk;
 // patch 600: a mission's rule, part of its world
 pub mod mission_rule;
 // patch 600: what a restart of a mission ends in the world, and the players' lives at a checkpoint
+pub mod mission_men;
 pub mod mission_doors;
 pub mod mission_restart;
 // patch 609: a player of a mission falls, and a mate helps him up
@@ -160,6 +161,7 @@ pub mod mission_harm;
 // patch 621: what a mission's players do to the men of their own side
 pub mod mission_own_fire;
 // patch 614: the sounds of a mission that are heard at a place
+pub mod mission_blasts;
 pub mod mission_sounds;
 // patch 619: the things of a mission that the world shows in one of two states
 pub mod mission_scenery;

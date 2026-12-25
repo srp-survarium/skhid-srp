@@ -2,8 +2,9 @@
 
 use std::time::Duration;
 
+use mission::cast::Cast;
 use mission::condition::{Condition, Reading};
-use mission::story::{Deed, Event, Fires, Happening, Objective, Step};
+use mission::story::{Deed, Event, Fires, Happening, Objective, Step, Timing};
 use mission::words::{OnOff, TaskVerb};
 use mission::{DeadEnd, Drawn, Name, Played, Seconds, Spot, Who};
 
@@ -39,6 +40,10 @@ pub struct Round {
     pub remarks: Vec<Said>,
     /// What was found in it, in the order of finding.
     pub found: Vec<Name>,
+    /// The waves of pressures of which one more man is to come.
+    pub pressed: Vec<u16>,
+    /// The waves of which whoever has not come yet never does.
+    pub called_off: Vec<u16>,
 }
 
 /// A checkpoint among the deeds of a round, with what is kept at it.
@@ -62,7 +67,7 @@ impl<Kept> Mark<Kept> {
 impl Round {
     /// Adds what came of a later round of the same moment: its deeds stand behind these.
     pub fn append(&mut self, later: Round) {
-        let Round { deeds, noted, checkpoint, restart, remarks, found } = later;
+        let Round { deeds, noted, checkpoint, restart, remarks, found, pressed, called_off } = later;
         if let Some(mark) = checkpoint {
             let deeds_before = self.deeds.len() + mark.deeds_before;
             self.checkpoint = Some(Mark { deeds_before, ..mark });
@@ -72,6 +77,8 @@ impl Round {
         self.noted.extend(noted);
         self.remarks.extend(remarks);
         self.found.extend(found);
+        self.pressed.extend(pressed);
+        self.called_off.extend(called_off);
     }
 }
 
@@ -153,6 +160,7 @@ impl<'a> Playing<'a> {
     }
 
     pub fn go_on(mut self, now: Duration, happened: Vec<Happened>) -> Round {
+        self.keep_pressures(now);
         self.take_what_came(now, happened);
         self.tick_the_counted(now);
         self.look_round(now);
@@ -202,6 +210,15 @@ impl<'a> Playing<'a> {
                     self.round.found.push(thing.clone());
                     self.note(at, Noted::Found(thing.clone()));
                     Event::Happening(Happening::Found(thing))
+                }
+                // An ambush is sprung once.
+                Came::Happening(Happening::Sprung(ambush)) if !self.state.sprung.insert(ambush.clone()) => continue,
+                Came::Happening(Happening::Pulled { levers, at: point, by, standing }) => {
+                    if !self.pull(levers.clone(), point, by, standing, at) {
+                        continue;
+                    }
+                    self.note(at, Noted::Thrown(levers.clone()));
+                    Event::Happening(Happening::Thrown(levers))
                 }
                 Came::Happening(happening) if !self.changes_a_target(&happening) => Event::Happening(happening),
                 Came::Happening(Happening::Damaged(target)) => {
@@ -450,6 +467,13 @@ impl<'a> Playing<'a> {
                     self.note(at, Noted::RadioCut(site.clone()));
                 }
             }
+            Step::Relation { sides: [one, other], to } => {
+                self.state.relations.insert(Cast::pair(one, other), *to);
+            }
+            Step::Treat { who, treats } => {
+                let told = self.state.treats.entry(who.clone()).or_default();
+                *told = told.then(*treats);
+            }
             Step::Encounter(encounter) => {
                 let group = self.mission.encounters[encounter].group.clone();
                 // What broke it in another plan says nothing of this one.
@@ -470,8 +494,18 @@ impl<'a> Playing<'a> {
             Step::Track { track, to: OnOff::Off } => self.switch_off(track, at),
             // A clock that still runs may send a wave after the fight is over: none comes any more.
             Step::Deed(Deed::Wave { .. }) if self.state.fight_over => {}
+            Step::Deed(deed @ Deed::Wave { wave, timing: Timing::Pressure(pressure), .. }) => {
+                // One that runs already goes on as it did.
+                if self.start_pressure(*wave, pressure, of, at) {
+                    self.round.deeds.push(deed.clone());
+                }
+            }
             Step::Deed(deed) => {
-                self.state.fight_over |= *deed == Deed::EndFight;
+                if *deed == Deed::EndFight {
+                    self.state.fight_over = true;
+                    // The match calls off every wave that is still to come by the deed itself.
+                    self.state.pressures.clear();
+                }
                 self.round.deeds.push(deed.clone());
             }
             Step::If { only_if, then, otherwise } => {
@@ -627,6 +661,8 @@ impl<'a> Playing<'a> {
         self.state.fired.retain(|rule, _| !is_gone(rule.layer));
         self.state.held.retain(|rule| !is_gone(rule.layer));
         self.state.sequences.retain(|sequence| !is_gone(sequence.of));
+        let ends: Vec<u16> = self.state.pressures.iter().filter(|(_, running)| is_gone(running.of)).map(|(&wave, _)| wave).collect();
+        ends.into_iter().for_each(|wave| self.end_pressure(wave));
     }
 
     /// Whether the track of this rule is still on. A stage and a chapter are left only when an event's rules are done.
@@ -706,6 +742,8 @@ impl<'a> Playing<'a> {
             Happening::Destroyed(target) => self.state.lives.get(target) == Some(&0),
             Happening::Killed(who) => self.world.number(&Reading::Killed(who.clone())) > 0.0,
             Happening::Found(thing) => self.state.found.contains(thing),
+            Happening::Sprung(ambush) => self.state.sprung.contains(ambush),
+            Happening::Thrown(thing) => self.state.thrown.contains(thing),
             happening => self.world.is_so(happening),
         }
     }

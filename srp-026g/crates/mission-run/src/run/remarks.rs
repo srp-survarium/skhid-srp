@@ -14,6 +14,8 @@ use super::state::Remarked;
 pub struct Said {
     pub speaker: Name,
     pub line: Text,
+    /// It warns of an ambush: it is said whatever else is on the screen.
+    pub is_tell: bool,
 }
 
 impl Playing<'_> {
@@ -66,6 +68,7 @@ impl Playing<'_> {
         self.round.remarks.push(Said {
             speaker: remark.speaker.clone(),
             line: remark.lines[line].clone(),
+            is_tell: self.mission.is_tell(name),
         });
     }
 }
@@ -77,17 +80,21 @@ fn draw(name: &Name, lines: usize, last: Option<usize>, at: Duration) -> usize {
     let seed = name.as_str().bytes().fold(at.as_millis() as u64, |seed, byte| {
         seed.wrapping_mul(31).wrapping_add(u64::from(byte))
     });
-    // SplitMix64's mixing, so that moments close to each other draw apart.
-    let mut mixed = seed.wrapping_add(0x9e37_79b9_7f4a_7c15);
-    mixed = (mixed ^ (mixed >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
-    mixed = (mixed ^ (mixed >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
-    mixed ^= mixed >> 31;
+    let mixed = mixed(seed);
     let open = lines - usize::from(not.is_some());
     let pick = (mixed % open as u64) as usize;
     match not {
         Some(not) if pick >= not => pick + 1,
         _ => pick,
     }
+}
+
+/// SplitMix64's mixing, so that seeds close to each other draw apart.
+pub(super) fn mixed(seed: u64) -> u64 {
+    let mut mixed = seed.wrapping_add(0x9e37_79b9_7f4a_7c15);
+    mixed = (mixed ^ (mixed >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+    mixed = (mixed ^ (mixed >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+    mixed ^ (mixed >> 31)
 }
 
 #[cfg(test)]

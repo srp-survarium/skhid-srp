@@ -7,8 +7,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::condition::{Condition, Quantity};
 use crate::names::{Asks, NameKind, all};
-use crate::words::{How, HumanEvent, OnOff, TaskVerb};
-use crate::{Arrival, Metres, Mission, Name, Played, Seconds, Speaker, Spot, Text, Whereabouts, Who};
+use crate::words::{How, HumanEvent, OnOff, Relation, TaskVerb};
+use crate::{Arrival, Metres, Mission, Name, Played, Seconds, Span, Speaker, Spot, Text, Whereabouts, Who};
 
 /// Something that is asked of the players.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -163,7 +163,8 @@ impl Event {
                 | Happening::Killed(_)
                 | Happening::Taken { .. }
                 | Happening::Delivered { .. }
-                | Happening::Found(_),
+                | Happening::Found(_)
+                | Happening::Sprung(_) | Happening::Thrown(_),
             ) => true,
             Event::Entered
             | Event::Timer(_)
@@ -178,7 +179,8 @@ impl Event {
                 | Happening::Damaged(_)
                 | Happening::Mended(_)
                 | Happening::Tripped(_)
-                | Happening::Dropped(_),
+                | Happening::Dropped(_)
+                | Happening::Pulled { .. },
             ) => false,
         }
     }
@@ -222,6 +224,31 @@ pub enum Happening {
     Delivered { thing: Name, by: Option<Who> },
     /// A player has found this stash, document or key. The story makes it of the use that takes it; the match never says it.
     Found(Name),
+    /// The ambush is sprung, which happens once.
+    Sprung(Name),
+    /// The levers of this name are thrown. The story makes it of the pulls; the match never says it.
+    Thrown(Name),
+    /// The player at this place has taken hold of the lever at this point, and so many players stand.
+    Pulled { levers: Name, at: Name, by: usize, standing: usize },
+}
+
+/// How enemies treat a friend of the players in a way of his own. None: as before, at first as his profile has it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Treats {
+    /// Calm enemies neither see nor hear him.
+    pub unnoticed: Option<bool>,
+    /// They aim at him only if there is nobody else to aim at.
+    pub chosen_last: Option<bool>,
+}
+
+impl Treats {
+    /// What it says takes the place of what was said before.
+    pub fn then(self, later: Treats) -> Treats {
+        Treats {
+            unnoticed: later.unnoticed.or(self.unnoticed),
+            chosen_last: later.chosen_last.or(self.chosen_last),
+        }
+    }
 }
 
 /// Everything but a [`Deed`] is done by the story itself.
@@ -255,8 +282,12 @@ pub enum Step {
     },
     /// The radio of this site is dead from now on.
     CutRadio(Name),
+    /// From now on enemies treat this friend of the players so, in what the step says.
+    Treat { who: Name, treats: Treats },
     /// Its group fights by this list from now on, in place of any other.
     Encounter(Name),
+    /// How these two sides stand to each other from now on.
+    Relation { sides: [Name; 2], to: Relation },
     /// The run is kept here for a restart, and from now on the players begin at this respawn group.
     Checkpoint {
         name: Name,
@@ -301,6 +332,15 @@ pub enum Deed {
         gesture: Option<Name>,
     },
     Talk(Name),
+    /// The ambush is sprung now, if its men lie in wait.
+    Spring(Name),
+    /// A sound of the game, heard from a point.
+    Sound {
+        name: Name,
+        at: Name,
+    },
+    /// A blast at a point, seen and heard: it hurts nobody.
+    Blast(Name),
     /// The fight is over for good: no more waves, the enemies who are left break off, nobody can be hurt.
     EndFight,
     /// They get bodies now; None: at an entry that nobody sees.
@@ -344,12 +384,26 @@ pub enum Deed {
 }
 
 /// Who decides when a wave comes, once its `after` has passed.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Timing {
     /// The director, when the players can take it.
     Paced,
     /// Nobody: it comes at once.
     Now,
+    /// Its men come one by one, as the fight loses them: the author's "pressure". The wave's `count` is how many come at most.
+    Pressure(Pressure),
+}
+
+/// A fight that goes on while something holds.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Pressure {
+    /// So many of its men are in the fight with one player: when fewer are, one more comes.
+    pub keep: i64,
+    pub per_player: Option<f64>,
+    /// It ends when this no longer holds.
+    pub holds: Condition,
+    /// Seconds from one man to the next, at the least. None: the next one comes as soon as he is wanted.
+    pub every: Option<Span>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -382,6 +436,8 @@ pub enum Order {
     /// Go at them to fight, by what is known of where they are. While nothing is known of any of them, `area` is attacked,
     /// if the order names one.
     AttackThem { target: Who, area: Option<Name> },
+    /// Lie in wait at the posts of this ambush, silent, until it is sprung.
+    Ambush(Name),
 }
 
 /// The way to a thing in the steps of the player who was at it first.
@@ -509,6 +565,7 @@ impl Asks for Happening {
                 each(NameKind::Group, group);
             }
             Happening::Tripped(trap) => each(NameKind::Trap, trap),
+            Happening::Sprung(ambush) => each(NameKind::Ambush, ambush),
             Happening::Done(played) => played.asks(each),
             Happening::Arrived { who, at } => {
                 each(NameKind::Character, who);
@@ -524,7 +581,11 @@ impl Asks for Happening {
                 each(NameKind::Thing, thing);
                 by.asks(each);
             }
-            Happening::Found(thing) => each(NameKind::Thing, thing),
+            Happening::Found(thing) | Happening::Thrown(thing) => each(NameKind::Thing, thing),
+            Happening::Pulled { levers, at, by: _, standing: _ } => {
+                each(NameKind::Thing, levers);
+                each(NameKind::Point, at);
+            }
         }
     }
 }
@@ -581,6 +642,8 @@ impl Asks for Step {
             Step::Checkpoint { name: _, group } => each(NameKind::RespawnGroup, group),
             Step::Track { track, to: _ } => each(NameKind::Track, track),
             Step::Fail(why) => why.asks(each),
+            Step::Treat { who, treats: _ } => each(NameKind::Character, who),
+            Step::Relation { sides, to: _ } => all(NameKind::Side, sides, each),
             Step::Deed(deed) => deed.asks(each),
             Step::If {
                 only_if,
@@ -624,6 +687,8 @@ impl Asks for Deed {
             Deed::Release(who) => who.asks(each),
             Deed::Door { door, word: _ } => each(NameKind::Door, door),
             Deed::Dismiss(group) => each(NameKind::Group, group),
+            Deed::Spring(ambush) => each(NameKind::Ambush, ambush),
+            Deed::Sound { name: _, at } | Deed::Blast(at) => each(NameKind::Point, at),
             Deed::EndFight => {}
             Deed::Wave {
                 wave: _,
@@ -632,11 +697,14 @@ impl Asks for Deed {
                 after: _,
                 entry_wait: _,
                 wait_at_most: _,
-                timing: _,
+                timing,
                 order,
                 count: _,
                 per_player: _,
             } => {
+                if let Timing::Pressure(pressure) = timing {
+                    pressure.holds.asks(each);
+                }
                 each(NameKind::Group, group);
                 all(NameKind::Point, from, each);
                 order.asks(each);
@@ -659,6 +727,7 @@ impl Asks for Order {
                 all(NameKind::Area, area, each);
             }
             Order::Man(site) => each(NameKind::Site, site),
+            Order::Ambush(ambush) => each(NameKind::Ambush, ambush),
             Order::Wreck { target, seconds: _ } => each(NameKind::Target, target),
             Order::Follow { who, listens: _ } => who.asks(each),
             Order::Walk { route, led } => {

@@ -54,6 +54,8 @@ fn of_steps<'a>(steps: &'a [Step], conditions: &mut Vec<&'a Condition>) {
 pub(super) fn changes_the_story(steps: &[Step]) -> bool {
     steps.iter().any(|step| match step {
         Step::Deed(Deed::Hint(_) | Deed::Say { .. } | Deed::Order { .. } | Deed::Release(_) | Deed::Wave { .. } | Deed::Door { .. }) => false,
+        // Seen and heard only. That an ambush is sprung is a move of its own ([`super::told`]).
+        Step::Deed(Deed::Spring(_) | Deed::Sound { .. } | Deed::Blast(_)) => false,
         // Which plan a group fights by is the match's to see: no rule asks.
         Step::Encounter(_) => false,
         Step::Sequence(steps) => changes_the_story(steps),
@@ -68,6 +70,8 @@ pub(super) fn changes_the_story(steps: &[Step]) -> bool {
         | Step::Cancel(_)
         | Step::Objective { .. }
         | Step::CutRadio(_)
+        | Step::Treat { .. }
+        | Step::Relation { .. }
         | Step::Checkpoint { .. }
         | Step::Track { .. }
         | Step::Deed(Deed::Talk(_) | Deed::EndFight | Deed::Bring { .. } | Deed::Dismiss(_)) => true,

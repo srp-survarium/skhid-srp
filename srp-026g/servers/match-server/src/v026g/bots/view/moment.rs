@@ -4,7 +4,7 @@
 use mapdata::Vec3;
 
 use crate::v026g::drive::key;
-use super::{ArtefactOnMap, HuntShown, LoneShown, MatchTime, Place, PlayNow, PutRule, QuietShot, Recent, RoundClock, RoundShown, Sounds, SparedThing, ThingStrike};
+use super::{ArtefactOnMap, Blasts, HuntShown, LoneShown, MatchTime, Place, PlayNow, PutRule, QuietShot, Recent, RoundClock, RoundShown, Sounds, SparedThing, ThingStrike};
 use super::super::body::Carried;
 use super::super::live_grenades::LiveGrenade;
 use super::super::geom::view_dir;
@@ -91,6 +91,16 @@ pub(crate) struct Sound {
     /// A shot's reach by the weapon that fired it, metres
     /// ([`super::shot_reach`]), where the shooter's weapon 1 is known.
     pub(crate) reach_m: Option<f32>,
+}
+
+/// Something that went off at a place: a frag grenade, or a blast that the story sets off. It is no sound of a player's, and only
+/// a man who goes by an alarm listens for it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Blast {
+    pub(crate) at: Vec3,
+    pub(crate) time: u32,
+    /// Who threw it; none: the story set it off.
+    pub(crate) by: Option<Place>,
 }
 
 /// The game ends the shot of a gun with a silencer before this, metres; any other is heard from more than twice as far.
@@ -488,6 +498,8 @@ pub(crate) struct MatchView {
     pub(crate) sounds: Sounds,
     /// The shots of silenced guns in the same time.
     pub(crate) quiet_shots: Recent<QuietShot>,
+    /// What has gone off in the same time.
+    pub(crate) blasts: Blasts,
     pub(crate) spared_things: Vec<SparedThing>,
     pub(crate) thing_strikes: Recent<ThingStrike>,
     /// The deaths of the last half minute.

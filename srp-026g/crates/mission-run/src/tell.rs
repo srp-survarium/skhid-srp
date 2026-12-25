@@ -263,13 +263,17 @@ impl Teller {
                     );
                 }
                 // The talk itself shows what it has ([`super::scenes`]).
+                // They are heard and seen, and no panel says anything of them.
                 Deed::Talk(_)
+                | Deed::Sound { .. }
+                | Deed::Blast(_)
                 | Deed::Bring { .. }
                 | Deed::Wave { .. }
                 | Deed::Order { .. }
                 | Deed::Release(_)
                 | Deed::Dismiss(_)
                 | Deed::EndFight
+                | Deed::Spring(_)
                 | Deed::Door { .. } => {}
             }
         }
@@ -504,6 +508,7 @@ fn prompt_line(to: usize, language: Option<Language>, moment: Moment) -> String 
             ComesOfAUse::Mends(_) => Prompt::Repair,
             ComesOfAUse::TakesUp(_) => Prompt::Take,
             ComesOfAUse::PutsDown(_) => Prompt::PutDown,
+            ComesOfAUse::Pulls(levers) => Prompt::Own(filled_in(&moment.run.mission().levers[levers].title, language, moment)),
             ComesOfAUse::Fires(Some(text)) => Prompt::Own(filled_in(text, language, moment)),
             ComesOfAUse::Fires(None) => match offered.spot {
                 Spot::Character(_) if offered.motion.is_some_and(|work| work.as_str() == UNTIE_WORK) => Prompt::Untie,

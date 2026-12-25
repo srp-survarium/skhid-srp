@@ -1,7 +1,7 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use clap::Args;
-use mission_content::files::{self, Sources};
+use mission_content::files::{self, Sources, Texts};
 
 use crate::folder::texts;
 use crate::game::Listed;
@@ -21,8 +21,22 @@ pub struct Given {
     letters: PathBuf,
 }
 
+/// A mission's files as they were read.
+pub struct Files<'a> {
+    pub root: &'a Path,
+    pub texts: Texts,
+    pub sources: Sources,
+    pub game: Listed,
+}
+
 impl Given {
     pub fn read(&self) -> Result<(Sources, Listed), Refusal> {
+        let files = self.read_with_texts()?;
+        Ok((files.sources, files.game))
+    }
+
+    /// The same, with the folder that the paths of the files start from and their texts.
+    pub fn read_with_texts(&self) -> Result<Files<'_>, Refusal> {
         let no_name = || Refusal::NoName(self.mission.clone());
         let name = self.mission.file_name().and_then(|name| name.to_str());
         let name = name.ok_or_else(no_name)?;
@@ -31,6 +45,6 @@ impl Given {
         let game = Listed::read(&self.game_names, &self.letters)?;
         let texts = texts(root, ["shared", "maps", name])?;
         let sources = files::read(&texts, name, &game)?;
-        Ok((sources, game))
+        Ok(Files { root, texts, sources, game })
     }
 }

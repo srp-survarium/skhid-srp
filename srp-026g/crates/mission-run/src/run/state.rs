@@ -3,11 +3,22 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
 
+use mission::cast::Changed;
+use mission::story::Treats;
 use mission::words::TaskVerb;
 use mission::{Name, Text};
 
 use super::live::{Clock, RuleAt};
 use super::sequences::Sequence;
+use super::pressure::Running;
+
+/// A lever in a player's hold.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct Held {
+    pub levers: Name,
+    pub at: Name,
+    pub until: Duration,
+}
 
 /// All that the story remembers. Every time in it is counted from the mission's start.
 #[derive(Clone, Debug, PartialEq)]
@@ -30,8 +41,18 @@ pub struct State {
     /// The rules that needed a key or a document and have fired: in whose file each stands, and its line there. Unlike a
     /// rule's times they outlast the stage: what such a rule needed is not asked for by it again.
     pub(super) unlocked: BTreeSet<(Name, u32)>,
+    /// The ambushes that have been sprung.
+    pub(super) sprung: BTreeSet<Name>,
+    /// The levers that were thrown, by the name of their thing.
+    pub(super) thrown: BTreeSet<Name>,
+    /// The lever that each player holds, by his place. No checkpoint keeps it.
+    pub(super) pulled: BTreeMap<usize, Held>,
     /// None while the mission is played.
     pub end: Option<End>,
+    /// What steps have said of how enemies treat friends of the players, by character.
+    pub(super) treats: BTreeMap<Name, Treats>,
+    /// How sides stand to each other where steps have changed it.
+    pub(super) relations: Changed,
     /// The sites whose radio is dead.
     pub(super) cut_radios: BTreeSet<Name>,
     /// By group, the encounter that it fights by.
@@ -58,6 +79,8 @@ pub struct State {
     pub(super) pardon: Pardon,
     /// The story has ended the fight, for good.
     pub(super) fight_over: bool,
+    /// The pressures that run, by the numbers of their waves.
+    pub(super) pressures: BTreeMap<u16, Running>,
     /// The tracks that are switched on and have not begun yet, in the order in which they were. A round leaves none;
     /// a checkpoint that is met while some wait keeps them.
     pub(super) waiting: Vec<Name>,
@@ -84,6 +107,8 @@ impl State {
             lives: self.lives.clone(),
             hurt: self.hurt.clone(),
             end: self.end.clone(),
+            treats: self.treats.clone(),
+            relations: self.relations.clone(),
             cut_radios: self.cut_radios.clone(),
             encounters: self.encounters.clone(),
             shaken: self.shaken.clone(),
@@ -96,12 +121,16 @@ impl State {
             talked: self.talked.clone(),
             found: self.found.clone(),
             unlocked: self.unlocked.clone(),
+            sprung: self.sprung.clone(),
+            thrown: self.thrown.clone(),
+            pulled: BTreeMap::new(),
             restarts_used: 0,
             pardon: Pardon::None,
             remarked: self.remarked.clone(),
             remarks_held: self.remarks_held.clone(),
             sequences: self.sequences.clone(),
             fight_over: self.fight_over,
+            pressures: self.pressures.clone(),
             waiting: self.waiting.clone(),
             goes_on,
         }

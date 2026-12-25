@@ -9,7 +9,7 @@ use crate::{
 };
 
 /// The small mission without what cannot be compiled yet.
-fn texts() -> Texts {
+pub(crate) fn texts() -> Texts {
     let mut texts = files();
     texts.remove("first/things.kdl");
     let stage = "format 1
@@ -28,7 +28,7 @@ stage crossing {
     texts
 }
 
-fn compiled(texts: &Texts) -> Result<Mission, Vec<String>> {
+pub(crate) fn compiled(texts: &Texts) -> Result<Mission, Vec<String>> {
     let sources = read(texts, "first", &Game).unwrap_or_else(|faults| panic!("{faults:?}"));
     let told = |faults: Vec<FileFault>| faults.iter().map(ToString::to_string).collect();
     compile(&sources, &Game).map_err(told)
@@ -64,6 +64,27 @@ fn a_mission_in_which_somebody_never_gets_a_body_is_not_compiled() {
     }
 }
 
+/// Fourteen drifters and the villagers hold all but one of the bodies of a match of two players, so the raiders' wave
+/// can come only in bodies of drifters, who are of another side than theirs. A body of the players' side is lent to
+/// nobody.
+#[test]
+fn a_wave_comes_in_the_bodies_of_another_side_but_not_of_the_players() {
+    let with_drifters_on = |side: &str| {
+        let mut texts = full_texts();
+        let cast = texts.get_mut("first/cast.kdl").unwrap();
+        let drifters = format!(
+            "side wild\ngroup drifters side={side} {{\n    characters 14 look=villager profile=raider name=villager\n    life {{\n        \
+             patrol route=brook formation=pair-lead gap=\"3 6\"\n    }}\n}}\ngroup raiders"
+        );
+        *cast = cast.replacen("group raiders", &drifters, 1);
+        compiled(&texts).map(drop)
+    };
+    assert_eq!(with_drifters_on("wild"), Ok(()));
+    let Err(faults) = with_drifters_on("locals") else { panic!("the players' drifters lend their bodies") };
+    let [fault] = &faults[..] else { panic!("{faults:?}") };
+    assert!(fault.contains("a man of 'raiders' in the wave"), "{fault}");
+}
+
 #[test]
 fn a_file_of_a_kind_that_nothing_plays_yet_is_told_line_by_line() {
     for (path, lines, use_of_it, told) in [
@@ -79,12 +100,6 @@ fn a_file_of_a_kind_that_nothing_plays_yet_is_told_line_by_line() {
             Some("play talk"),
             vec!["scene"],
         ),
-        (
-            "encounters/herd",
-            "ambush brook group=villagers {\n    kill area=bridge_end\n    spring near=5\n    post at=bridge face=bridge\n    tell remark=well\n}",
-            Some("spring brook"),
-            vec!["ambush"],
-        ),
     ] {
         let mut texts = texts();
         texts.insert(format!("first/{path}.kdl"), format!("format 1\n{lines}\n"));
@@ -94,10 +109,6 @@ fn a_file_of_a_kind_that_nothing_plays_yet_is_told_line_by_line() {
                 "set bell_rung 1",
                 &format!("set bell_rung 1\n        {step}"),
             );
-        }
-        if path == "encounters/herd" {
-            let remark = "format 1\nremark well baker entered {\n    line \"Hm.\"\n}\n";
-            texts.insert("first/remarks.kdl".to_owned(), remark.to_owned());
         }
         let own = format!("first/{path}.kdl:");
         let faults = compiled(&texts).unwrap_err();

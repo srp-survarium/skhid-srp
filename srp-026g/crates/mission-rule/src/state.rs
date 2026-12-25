@@ -2,7 +2,7 @@
 
 use match_place::{PLACES, Place};
 
-use crate::command::{CalmPace, Command, Comes, DOORS, Life, PointRow, SOUNDS, TRAPS, TrapRow, Verdict};
+use crate::command::{BLASTS, CalmPace, CharacterRow, Command, Comes, DOORS, Life, PointRow, SOUNDS, TRAPS, TrapRow, Verdict};
 use crate::doors::{DoorState, Turned};
 use crate::friendly::{Friendly, Pain};
 use crate::tables::RANKED_PLAYERS;
@@ -27,6 +27,8 @@ pub struct State {
     pub(crate) sounds: [Option<u32>; SOUNDS as usize],
     /// Which rows of the mission's scenery the server has turned, a bit each.
     pub(crate) turned: u32,
+    /// When each of the mission's blasts last went off.
+    pub(crate) blasts: [Option<u32>; BLASTS as usize],
     /// What bullets and grenades have done to the things that they hurt.
     pub(crate) hits: [Sums; HIT_THINGS],
     /// What the server has made of each of the mission's doors.
@@ -36,6 +38,9 @@ pub struct State {
     pub(crate) outcome: Outcome,
     /// The players: who has fallen and who helps him.
     pub(crate) squad: Squad,
+    /// Of each body's place, the character of the man who lives or lay there last: from his entry until the next one.
+    /// Its side and name are the place's in every game.
+    pub(crate) worn: [Option<CharacterRow>; PLACES as usize],
     /// Of each body's place, what the last man who left it alive had left. If he came back, he began his life with it.
     pub(crate) left_with: [Option<Health>; PLACES as usize],
     /// None: the players are free.
@@ -177,6 +182,7 @@ impl State {
         laid: [false; TRAPS as usize],
         sounds: [None; SOUNDS as usize],
         turned: 0,
+        blasts: [None; BLASTS as usize],
         hits: [[0; SHOOTERS]; HIT_THINGS],
         doors: [DoorState { turned: Turned::AsStarted, locked: false }; DOORS as usize],
         lanes: [Lane {
@@ -185,6 +191,7 @@ impl State {
         }; PLACES as usize],
         outcome: Outcome::Playing,
         squad: Squad::EMPTY,
+        worn: [None; PLACES as usize],
         left_with: [None; PLACES as usize],
         held: None,
         thing: Thing::NOWHERE,
@@ -281,6 +288,7 @@ impl State {
             }
             Command::EndSound(sound) => self.sounds[usize::from(sound.get())] = None,
             Command::Turn { row, turned } => self.turn(row, turned),
+            Command::Blast(blast) => self.blasts[usize::from(blast.get())] = Some(now),
             Command::Door(door, word) => self.tell_door(tables, now, door, word),
             Command::Hold(view) => self.hold(tables, now, view)?,
             Command::GoOn => self.go_on(now),
@@ -325,6 +333,7 @@ impl State {
             Command::BeginSound(sound) => self.sound(sound).is_some(),
             Command::EndSound(sound) => self.sound(sound).is_none(),
             Command::Turn { row, turned } => self.turned(row) == turned,
+            Command::Blast(blast) => self.blast(blast).is_some(),
             Command::Door(door, word) => self.door_state(door).has(word),
             Command::Hold(view) => self.view().is_some_and(|(seen, _)| seen == view),
             Command::GoOn => self.view().is_none(),
@@ -366,6 +375,7 @@ impl State {
             }
             body.stage = Stage::Begun;
             body.held = false;
+            self.worn[usize::from(place.get())] = Some(body.life.character);
         }
         self.squad.forget(place);
     }
@@ -410,6 +420,12 @@ impl State {
         self.body(place)?.told.map(Told::motion)
     }
 
+    /// The character of the man who is at the body's place `place`, or lay there last. None: the place has had none,
+    /// and is as it came into the match. A life that waits for the place changes nothing until its entry.
+    pub fn wears(&self, place: Place) -> Option<CharacterRow> {
+        self.worn[usize::from(place.get())]
+    }
+
     /// Where a life of `place` begins, and as whom; none for a player's place, whose spawn is the
     /// game's own.
     pub fn life(&self, place: Place) -> Option<Life> {
@@ -430,11 +446,11 @@ impl State {
     }
 
     /// Whether `trap` lets the one who lives at `place` pass: a player as one of the players' own
-    /// side, a body as one of its character's. No one passes by a row that `tables` do not have.
+    /// side, a body as one of the character's who is there ([`wears`](Self::wears)). No one passes by a row that
+    /// `tables` do not have.
     pub fn lets_pass(&self, tables: &Tables, trap: TrapRow, place: Place) -> bool {
         let side = if tables.bodies().contains(place) {
-            let rows = self.life(place).and_then(|life| tables.rows(life));
-            rows.map(|(_, character)| character.side)
+            self.wears(place).and_then(|row| tables.character(row)).map(|character| character.side)
         } else {
             Some(Side::PLAYERS)
         };

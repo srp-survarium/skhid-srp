@@ -732,6 +732,8 @@ pub(super) struct BotFacts<'a> {
     pub(super) last_ran: &'a [(PlayKind, u32)],
     /// The duty it was given, if it keeps it now.
     pub(super) duty: Option<&'a duty::Duty>,
+    /// Where it was on its round when its man last left the match.
+    pub(super) resumes: Option<&'a round::Resume>,
     /// When it was last hit, by the worlds.
     pub(super) hit_ms: Option<u32>,
     /// What it has stopped its duty for, if anything.
@@ -742,6 +744,8 @@ pub(super) struct BotFacts<'a> {
     pub(super) hunters: &'a [Vec3],
     /// Whether it is a man who goes with the players and is at ease: he keeps their pace calmly.
     pub(super) at_ease: bool,
+    /// Whether no gun is seen on him, so that he cannot answer a fire.
+    pub(super) is_unarmed: bool,
     /// What is known of the stops to which it wants to lead the players past calm enemies.
     pub(super) gaps: &'a [(Vec3, super::alert::Gap)],
     /// Its partner (play 21), if it has one.

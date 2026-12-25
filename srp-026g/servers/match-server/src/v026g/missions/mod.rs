@@ -6,6 +6,7 @@
 //! - [`bots`]: what the server's bots, who play them, are told of them;
 //! - [`men_in_places`]: which of them has which place of the match;
 //! - [`lending`]: whose place goes to the next man;
+//! - [`far`]: who gives up his body while he lives, because no player is near;
 //! - [`entries`]: where one can come in while players are about;
 //! - [`unseen`]: what a player can see and where he can be soon;
 //! - [`carried`]: where the things are that are carried;
@@ -26,6 +27,7 @@
 //! - the story, its talk, what the panels show of it and what the players do: crate `mission_run`;
 //! - [`unmet`]: what a mission can ask for that this server has nobody for yet.
 
+pub(super) mod ambush;
 mod bodies;
 pub(super) mod story_clock;
 mod calm;
@@ -34,6 +36,7 @@ pub(super) mod bots;
 mod cast;
 mod crowd;
 mod entries;
+mod far;
 mod folder;
 mod guard;
 mod inside;
@@ -53,7 +56,7 @@ pub(super) mod unseen;
 
 pub use calm::{Calm, Happens as CalmHappens, Look as CalmLook};
 pub use bodies::{Bodies, Entry, News, Presence, Stands, Wave};
-pub use cast::{comes_to, goes_to, pairs, posts_at_start, starts_at};
+pub use cast::{comes_to, goes_to, hides_gun, pairs, posts_at_start, starts_at, way_out};
 pub use crowd::{Crowd, Somebody};
 pub use entries::{APART, Field};
 pub(crate) use bots::BotNumbers;
@@ -61,6 +64,7 @@ pub use ::mission::Mission;
 pub use folder::{Folder, Missions, Refused};
 pub use guard::{Footing, Guards, OnGuard};
 pub use inside::{Look as InsideLook, who_wakes};
+pub use far::{Claims, Far, Spare};
 pub use lending::{Fallen, Lending, is_unwatched};
 pub use men_in_places::MenInPlaces;
 pub(crate) use motions::gesture_row;
@@ -69,6 +73,6 @@ pub use relief::{Look as ReliefLook, Reliefs};
 pub(crate) use respawn::comes_back_after;
 pub use roll_call::{Asked, Radio, RollCalls, Said};
 pub(crate) use scenery::{LyingThings, middle_of, shown_targets};
-pub(crate) use tables::{row_at, row_of_door, run_of, sound_of_bell};
-pub use tables::{Unfit, laid_at_the_start, life_at, tables_of};
+pub(crate) use tables::{blast_of_step, row_at, row_of_door, run_of, sound_of_bell, sound_of_step};
+pub use tables::{Unfit, laid_at_the_start, life_at, tables_in, tables_of};
 pub(crate) use trail::InSteps;

@@ -1,11 +1,14 @@
+use std::sync::Arc;
+
+use mission::bodies::Wardrobe;
 use mission::shared::Prop;
 use mission::things::Target;
 use mission::words::PropKind;
 use mission::{Drawn, Mission, Name, Text};
-use mission_rule::{Command, Place, SceneryRow, State};
+use mission_rule::{Command, Place, SceneryRow, State, Tables};
 
 use super::ShownTargets;
-use crate::v026g::missions::tables_of;
+use crate::v026g::missions::{Unfit, tables_of};
 
 fn name(word: &str) -> Name {
     Name::new(word).expect("a name")
@@ -37,6 +40,17 @@ fn with_a_set(is_the_squads: bool) -> Drawn {
     mission.for_match(&level, 1).expect("the level").draw(&mut |_, _| 0)
 }
 
+/// The tables of a match that plays this mission.
+fn tables(mission: &Drawn) -> Result<Tables, Unfit> {
+    let wardrobe = Wardrobe::deal(&mission.cast, 19).expect("a body for everybody");
+    tables_of(mission, &wardrobe)
+}
+
+/// The targets of this mission as its match shows them.
+fn targets_of(mission: &Drawn) -> ShownTargets {
+    ShownTargets::of(mission, tables(mission).ok().map(Arc::new))
+}
+
 fn row() -> SceneryRow {
     SceneryRow::new(0).expect("a row")
 }
@@ -44,8 +58,8 @@ fn row() -> SceneryRow {
 #[test]
 fn what_a_thing_has_taken_is_heard_once_and_an_older_runs_world_tells_nothing() {
     let mission = mission();
-    let tables = tables_of(&mission).expect("tables");
-    let mut shown = ShownTargets::of(&mission);
+    let tables = tables(&mission).expect("tables");
+    let mut shown = targets_of(&mission);
     let mut rule = State::EMPTY;
     rule.add_hit(&tables, row(), Place::new(0), 30);
     rule.add_hit(&tables, row(), None, 12);
@@ -72,19 +86,19 @@ fn what_a_thing_has_taken_is_heard_once_and_an_older_runs_world_tells_nothing() 
 
 #[test]
 fn only_the_squads_own_things_are_shown_as_theirs() {
-    let tables = tables_of(&mission()).expect("tables");
+    let tables = tables(&mission()).expect("tables");
     let mut rule = State::EMPTY;
     rule.add_hit(&tables, row(), Place::new(0), 30);
-    let theirs = ShownTargets::of(&mission());
+    let theirs = targets_of(&mission());
     assert_eq!(theirs.squad_things(&rule).count(), 0, "a thing that is nobody's");
-    let shown = ShownTargets::of(&with_a_set(true));
+    let shown = targets_of(&with_a_set(true));
     let seen: Vec<_> = shown.squad_things(&rule).map(|thing| (thing.name.clone(), thing.life, thing.points)).collect();
     assert_eq!(seen, [(name("radio"), 200, [30, 0, 0, 0])]);
 }
 
 #[test]
 fn a_destroyed_thing_is_turned_once() {
-    let mut shown = ShownTargets::of(&mission());
+    let mut shown = targets_of(&mission());
     assert_eq!(shown.turns(|_| false), []);
     assert_eq!(shown.turns(|_| true), [Command::Turn { row: row(), turned: true }]);
     assert_eq!(shown.turns(|_| true), []);
@@ -92,19 +106,19 @@ fn a_destroyed_thing_is_turned_once() {
 
 #[test]
 fn a_thing_that_has_an_owner_is_spared_by_its_side_while_it_stands() {
-    let shown = ShownTargets::of(&with_a_set(true));
+    let shown = targets_of(&with_a_set(true));
     let spared = shown.spared(|_| false);
     let sizes: Vec<(f32, f32)> = spared.iter().map(|thing| (thing.radius_m, thing.height_m)).collect();
     assert_eq!(sizes, [(0.3, 0.75)]);
     assert_eq!(shown.spared(|_| true), []);
-    assert_eq!(ShownTargets::of(&mission()).spared(|_| false), []);
+    assert_eq!(targets_of(&mission()).spared(|_| false), []);
 }
 
 #[test]
 fn the_bots_hear_of_the_players_hits_once_and_of_nobody_elses() {
     let mission = mission();
-    let tables = tables_of(&mission).expect("tables");
-    let mut shown = ShownTargets::of(&mission);
+    let tables = tables(&mission).expect("tables");
+    let mut shown = targets_of(&mission);
     let mut rule = State::EMPTY;
     rule.add_hit(&tables, row(), None, 12);
     shown.seen(&rule);

@@ -1,6 +1,8 @@
 //! The targets that the world of a mission's match shows: the points of damage that the games' worlds say each has
 //! taken, for the story, and what the games are told to show of it once the story has destroyed it.
 
+use std::sync::Arc;
+
 use mapdata::Vec3;
 use mission::map::Position;
 use mission::words::Relation;
@@ -10,7 +12,7 @@ use mission_rule::{Command, RANKED_PLAYERS, SHOOTERS, SceneryRow, State, Tables,
 use crate::v026g::bots::side::Side;
 use crate::v026g::bots::view::{SparedThing, ThingStrike};
 use crate::v026g::missions::bots::side_of;
-use crate::v026g::missions::{shown_targets, tables_of};
+use crate::v026g::missions::shown_targets;
 
 /// A thing of the squad's that fire hurts, and what a world shows of the players' fire on it.
 pub(super) struct SquadThingSeen<'a> {
@@ -40,7 +42,7 @@ struct Shown {
 
 pub(super) struct ShownTargets {
     /// None: the mission's match has no tables, and no world of it is read.
-    tables: Option<Tables>,
+    tables: Option<Arc<Tables>>,
     things: Vec<Shown>,
     /// The run that the sums are of.
     restarts: u8,
@@ -52,7 +54,8 @@ pub(super) struct ShownTargets {
 }
 
 impl ShownTargets {
-    pub(super) fn of(mission: &Drawn) -> ShownTargets {
+    /// `tables`: those of the mission's match.
+    pub(super) fn of(mission: &Drawn, tables: Option<Arc<Tables>>) -> ShownTargets {
         let shown = shown_targets(mission).into_iter();
         let things = shown.map(|shown| {
             let squads = squads(mission, &shown.name);
@@ -60,7 +63,7 @@ impl ShownTargets {
             Shown { target: shown.name, squads, row, sum: 0, turned: false, spared, foot, players_sum: 0 }
         });
         ShownTargets {
-            tables: tables_of(mission).ok(),
+            tables,
             things: things.collect(),
             restarts: 0,
             taken: Vec::new(),

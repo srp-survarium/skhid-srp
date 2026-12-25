@@ -296,6 +296,15 @@ impl Bot {
         }
     }
 
+    /// Whether it has all that it came with: nobody has hurt it, and it has fired, thrown and used nothing. A new life in its
+    /// body would be no different.
+    pub(super) fn is_as_it_came(&self) -> bool {
+        let is_whole = self.features.stock.pools.is_none_or(|pools| pools.is_full()) && self.hits.hurt.last_hit_ms.is_none();
+        let has_fired_nothing = self.gear.worn().is_none_or(|kit| self.kit_left(self.gear.kit) >= kit.left);
+        let has_used_nothing = self.features.stock.pantry.counts().pressed.iter().all(|&presses| presses == 0);
+        is_whole && has_fired_nothing && has_used_nothing && self.reflex.thrown() == 0
+    }
+
     /// Its weapon 1's ammo and what a resupply could bring it to; none for
     /// a bot of no role.
     pub(crate) fn ammo(&self) -> guns::Ammo {
