@@ -461,8 +461,8 @@ mod tests {
     }
 
     /// Something that nobody on this server answers.
-    fn is_open() -> Condition {
-        let [left, right] = [Quantity::Reading(Reading::Open(name("door"))), Quantity::Number(1.0)];
+    fn is_armed() -> Condition {
+        let [left, right] = [Quantity::Reading(Reading::Armed(name("wire"))), Quantity::Number(1.0)];
         Condition::Numbers { left, is: Comparison::Equal, right }
     }
 
@@ -508,8 +508,8 @@ mod tests {
     #[test]
     fn what_nobody_answers_is_told_by_its_word_and_line() {
         let mut mission = with("on enter=orchard {\n        add rung 1\n    }");
-        rule_of(&mut mission).only_if = Some(is_open());
-        let why = "its stage 'ring' asks for `open` at line 3, and this server has nobody for it yet";
+        rule_of(&mut mission).only_if = Some(is_armed());
+        let why = "its stage 'ring' asks for `armed` at line 3, and this server has nobody for it yet";
         assert_eq!(told(&mission).as_deref(), Some(why));
     }
 
@@ -533,8 +533,8 @@ mod tests {
         assert_eq!(told_of("\n    corpses fade=20"), None);
         let asks = "\n    on enter=orchard {\n        fail \"No.\"\n    }";
         let mut mission = compiled(asks);
-        mission.chapters.get_mut(&name("tower")).expect("its chapter").rules[0].only_if = Some(is_open());
-        assert_eq!(told(&mission), why("`open` at line 4"));
+        mission.chapters.get_mut(&name("tower")).expect("its chapter").rules[0].only_if = Some(is_armed());
+        assert_eq!(told(&mission), why("`armed` at line 4"));
     }
 
     #[test]
@@ -552,8 +552,8 @@ mod tests {
         assert_eq!(told_of("\n    on killed=baker {\n        track side off\n    }"), None);
         let asks = "\n    on enter=orchard {\n        fail \"No.\"\n    }";
         let mut mission = compiled(asks);
-        mission.tracks.get_mut(&name("side")).expect("its track").rules[0].only_if = Some(is_open());
-        let why = "its track 'side' asks for `open` at line 3, and this server has nobody for it yet";
+        mission.tracks.get_mut(&name("side")).expect("its track").rules[0].only_if = Some(is_armed());
+        let why = "its track 'side' asks for `armed` at line 3, and this server has nobody for it yet";
         assert_eq!(told(&mission).as_deref(), Some(why));
     }
 
@@ -584,9 +584,9 @@ mod tests {
         let mut mission = with("on enter=orchard if=\"counted(villagers) > 0\" {\n        add rung 1\n    }");
         assert_eq!(told(&mission), None);
         let rule = rule_of(&mut mission);
-        rule.only_if = Some(Condition::All(vec![rule.only_if.clone().expect("a condition"), is_open()]));
+        rule.only_if = Some(Condition::All(vec![rule.only_if.clone().expect("a condition"), is_armed()]));
         let unmet = first_unmet(&mission).expect("a part that nobody answers");
-        assert_eq!(unmet.word, "open");
+        assert_eq!(unmet.word, "armed");
     }
 
     #[test]
@@ -597,8 +597,8 @@ mod tests {
             ..Bell::default()
         };
         let mut mission = bell.compiled();
-        mission.remarks.get_mut(&name("view")).expect("its remark").only_if = Some(is_open());
-        let why = "its remark 'view' asks for `open`, and this server has nobody for it yet";
+        mission.remarks.get_mut(&name("view")).expect("its remark").only_if = Some(is_armed());
+        let why = "its remark 'view' asks for `armed`, and this server has nobody for it yet";
         assert_eq!(told(&mission).as_deref(), Some(why));
     }
 
@@ -626,9 +626,9 @@ mod tests {
         let Question::Topic(topic) = &mut mission.talks.get_mut(&name("chat")).expect("a talk").questions[0] else {
             panic!("a topic");
         };
-        topic.only_if = Some(is_open());
-        let unmet = first_unmet(&mission).expect("nobody knows of a door");
-        assert_eq!(unmet.word, "open");
+        topic.only_if = Some(is_armed());
+        let unmet = first_unmet(&mission).expect("nobody knows of a trap");
+        assert_eq!(unmet.word, "armed");
         assert!(matches!(unmet.asks, Asks::Talk(name) if name.as_str() == "chat"));
     }
 
@@ -649,9 +649,9 @@ mod tests {
         let asks = |word: &str| Some(format!("its encounter 'defence' asks for `{word}`"));
         assert_eq!(of(defence(), &|_| {}), asks("a group on the players' side"));
         assert_eq!(of(foes(), &|defence| defence.tasks[0].order = Order::Attack(name("bank"))), None);
-        assert_eq!(of(foes(), &|defence| defence.tasks[0].only_while = Some(is_open())), asks("open"));
-        let broken = Broken { when: is_open(), lasts: mission::Seconds(20.0) };
-        assert_eq!(of(foes(), &|defence| defence.broken = Some(broken.clone())), asks("open"));
+        assert_eq!(of(foes(), &|defence| defence.tasks[0].only_while = Some(is_armed())), asks("armed"));
+        let broken = Broken { when: is_armed(), lasts: mission::Seconds(20.0) };
+        assert_eq!(of(foes(), &|defence| defence.broken = Some(broken.clone())), asks("armed"));
         let mut far = foes();
         let corners = vec![[90.0, 90.0], [99.0, 90.0], [99.0, 99.0]];
         far.map.areas.get_mut(&name("bank")).expect("an area").ground = mission::map::Ground::Polygon(corners);
