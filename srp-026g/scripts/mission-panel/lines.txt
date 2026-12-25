@@ -666,3 +666,13 @@ tab let go
 = row Hawk waits. Hold B to call him
 unbound
 = row Hawk waits. Call him: no key, set it in Controls
+
+[the fall in the game's own Ukrainian words]
+< M|
+in ukrainian
+list Ann ally, Rook ally, Marta ally
+face 0 0 0
+mate 1 24000
+= enemy Rook не може встати!
+shot fall-uk
+mate 1 -1
