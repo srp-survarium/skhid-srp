@@ -573,8 +573,8 @@ package
          this.draw("fullwon");
          // a CLIK list makes its rows on the next frame: made now
          screen.players_list.team1list.validateNow();
+         var last:DisplayObject = screen.players_list.team1list.getRendererAt(2);
          var time:TextField = null;
-         var last:TextField = this.said(screen,"Rook");
          for each(var field:TextField in this.fields(screen.mission,[]))
          {
             if(field.text == "Time")
@@ -582,36 +582,8 @@ package
                time = field;
             }
          }
-         this.expect("the time stands under the players' list " + (last != null ? last.getBounds(screen) : "none")
-            + " " + (time != null ? time.getBounds(screen) : "none"),last != null && time != null
-            && time.getBounds(screen).y > last.getBounds(screen).bottom + 2 * last.getBounds(screen).height
-            && time.getBounds(screen).right < 300);
-      }
-
-      // The visible text field under `box` that says `value`, null where none does.
-      private function said(box:DisplayObjectContainer, value:String) : TextField
-      {
-         for(var i:int = 0; i < box.numChildren; i++)
-         {
-            var child:DisplayObject = box.getChildAt(i);
-            if(child == null || !child.visible)
-            {
-               continue;
-            }
-            if(child is TextField && TextField(child).text == value)
-            {
-               return TextField(child);
-            }
-            if(child is DisplayObjectContainer)
-            {
-               var found:TextField = this.said(DisplayObjectContainer(child),value);
-               if(found != null)
-               {
-                  return found;
-               }
-            }
-         }
-         return null;
+         this.expect("the time stands under the third player, the most a mission has",last != null && time != null
+            && time.getBounds(screen).y > last.getBounds(screen).bottom && time.getBounds(screen).right < 300);
       }
 
       // Where a field's letters stand.
