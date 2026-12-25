@@ -525,6 +525,47 @@ fn a_game_started_anew_goes_back_to_its_seat_after_the_rooms_wait() {
     assert_eq!(back, ticket);
 }
 
+/// A member whose line to its room's match went dead, its game the same: the room takes it back after its wait, as one whose game was
+/// started anew, however slow the way is. A room that sent it in vain leaves it in peace until it asks.
+#[test]
+fn a_member_whose_line_went_dead_goes_back_to_its_seat_after_the_rooms_wait_and_once_alone() {
+    let mut world = World::new();
+    let (_, ticket, _, players) = room_match_of_four(&mut world);
+    let bob = players[1];
+    let place = world.store.matchmaking().seat_of_account(world.ids[bob].0).expect("a seat").1;
+    let is_there = |world: &World, there: bool| {
+        let present = if there { u32::MAX } else { !(1 << place) };
+        world.host.live.locked().insert(ticket, LiveView { present, ..LiveView::default() });
+    };
+    is_there(&world, true);
+    world.advance(Duration::from_secs(3));
+    is_there(&world, false);
+    world.take(bob);
+    world.advance(Duration::from_secs(8));
+    let decoded = world.take(bob);
+    assert!(denial(&decoded, 0x2F).is_some_and(|told| told.contains("in 15 s")), "{decoded:?}");
+    assert_eq!(sent_to_match(&decoded), None, "the room first");
+    world.advance(Duration::from_secs(15));
+    assert_eq!(sent_to_match(&world.take(bob)).map(|sent| sent.0), Some(ticket));
+
+    // The way takes ten seconds, and he plays for a while.
+    world.advance(Duration::from_secs(10));
+    is_there(&world, true);
+    world.advance(Duration::from_secs(20));
+    assert_eq!(denial(&world.take(bob), 0x2F), None, "he is in his match");
+
+    // Gone again, and nothing reaches the match any more.
+    is_there(&world, false);
+    world.advance(Duration::from_secs(25));
+    assert_eq!(sent_to_match(&world.take(bob)).map(|sent| sent.0), Some(ticket));
+    world.advance(Duration::from_secs(120));
+    let decoded = world.take(bob);
+    assert!(denial(&decoded, 0x2F).is_some_and(|told| told.contains("Play takes you back")), "{decoded:?}");
+    assert_eq!(sent_to_match(&decoded), None, "it was sent in vain");
+    world.ask(bob, request::ranking(ROOM_JOIN_MATCH, 1));
+    assert_eq!(sent_to_match(&world.take(bob)).map(|sent| sent.0), Some(ticket));
+}
+
 /// The owner's of 2026-11-01 ("someone can leave on purpose only through
 /// leave match button in menu", "and that should just kick the player out of
 /// the room"): the in-game menu's Leave match (0xE0) gives the seat up and

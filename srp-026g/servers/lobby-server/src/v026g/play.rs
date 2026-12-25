@@ -101,13 +101,19 @@ pub trait MatchHost: Send + Sync {
     /// or the account has no place in it.
     fn reseat(&self, match_id: u32, account_id: u32, session_id: u32) -> bool;
     /// A match against bots holds roster place `place` for its player, who
-    /// timed out (the match server's `SRP_PVB_REJOIN_S`): how long ago it
     /// timed out. `None`: no place of the match is held, or the host does
-    /// not say. For the log only: a player with a seat goes back to it
-    /// either way.
-    fn rejoin_hold(&self, _match_id: u32, _place: usize, _now: Instant) -> Option<Duration> {
+    /// not say. A player with a seat goes back to it either way.
+    fn held_place(&self, _match_id: u32, _place: usize) -> Option<HeldPlace> {
         None
     }
+}
+
+/// A place that a match holds for its player, who timed out (the match
+/// server's `SRP_PVB_REJOIN_S`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct HeldPlace {
+    pub since: Instant,
+    pub until: Instant,
 }
 
 /// A match as the match server has it now ([`MatchHost::live`]).
@@ -846,12 +852,12 @@ impl Core<'_> {
         true
     }
 
-    /// The account's seat is a place that a match against bots holds for it
-    /// since it timed out ([`MatchHost::rejoin_hold`]): how long ago.
-    pub(super) fn held_for_rejoin(&self, account_id: u32, now: Instant) -> Option<Duration> {
+    /// The account's seat, while it is a place that a match against bots
+    /// holds for it since it timed out.
+    pub(super) fn held_for_rejoin(&self, account_id: u32) -> Option<HeldPlace> {
         let (match_id, index) = self.store.matchmaking().seat_of_account(account_id)?;
         let running = self.matches.get(&match_id)?;
-        self.host.rejoin_hold(running.ticket.match_id, index, now)
+        self.host.held_place(running.ticket.match_id, index)
     }
 
     /// `31 <order> <left match>`: the player stopped waiting (a clan
@@ -973,6 +979,7 @@ impl Core<'_> {
                 if let Some(player) = self.player_mut(addr) {
                     player.queued_since = None;
                     player.in_match = Some(match_id);
+                    player.line.is_sent();
                     player.connect = Some((
                         found,
                         lobby::connect_to_match(
@@ -995,7 +1002,7 @@ impl Core<'_> {
                 let seed = ticket.match_id | 0x8000_0000; // match_server::registry::static_id
                 let marks = self.matches[&match_id].reticles.clone();
                 self.send_all(addr, marks.into_iter().map(|shared| shared.message(seed)));
-                if let Some(ago) = self.host.rejoin_hold(ticket.match_id, index, now)
+                if let Some(held) = self.host.held_place(ticket.match_id, index)
                     && let Some(player) = self.player(addr)
                 {
                     log::info!(
@@ -1003,7 +1010,7 @@ impl Core<'_> {
                          it since it timed out {:.1} s ago",
                         player.name,
                         ticket.match_id,
-                        ago.as_secs_f32()
+                        now.saturating_duration_since(held.since).as_secs_f32()
                     );
                 }
             }

@@ -31,7 +31,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
-use lobby_server::v026g::{self as lobby, Inbox, Lobby, MatchFinished, MatchHost};
+use lobby_server::v026g::{self as lobby, HeldPlace, Inbox, Lobby, MatchFinished, MatchHost};
 use login_server::sealed::ServerKey;
 use login_server::offline_sync::Profile;
 use login_server::v026g::{self as login, Endpoint, RevisionGate};
@@ -248,16 +248,9 @@ impl MatchHost for RegistryHost {
         self.0.reseat(match_id, account_id, session_id).is_some()
     }
 
-    fn rejoin_hold(
-        &self,
-        match_id: u32,
-        place: usize,
-        now: std::time::Instant,
-    ) -> Option<Duration> {
-        self.0
-            .rejoin_hold(match_id)
-            .filter(|hold| usize::from(hold.place) == place)
-            .map(|hold| now.saturating_duration_since(hold.since))
+    fn held_place(&self, match_id: u32, place: usize) -> Option<HeldPlace> {
+        let hold = self.0.rejoin_hold(match_id).filter(|hold| usize::from(hold.place) == place)?;
+        Some(HeldPlace { since: hold.since, until: hold.until })
     }
 }
 

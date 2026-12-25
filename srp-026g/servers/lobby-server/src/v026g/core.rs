@@ -98,6 +98,8 @@ pub(super) struct Player<'a> {
     pub order_id: u32,
     /// The match (the queue's id) it was sent to, while it lasts.
     pub in_match: Option<u32>,
+    /// Its line to that match.
+    pub line: super::dead_line::Line,
     /// A 0x82 waiting for the client state sent before it (by its serial)
     /// to be acked (see `play`).
     pub connect: Option<(Option<u64>, ServerMessage)>,
@@ -711,6 +713,7 @@ impl<'a> Core<'a> {
             queued_since: None,
             order_id: 0,
             in_match,
+            line: super::dead_line::Line::default(),
             connect: None,
             lobby_pick: None,
             squad_sent: None,
@@ -987,6 +990,8 @@ impl<'a> Core<'a> {
         self.log_predictions(now);
         self.collect_away(now);
         self.clan_matches(now);
+        // Before the rooms: whose wait for a member begins with the pass that frees it, as it is told.
+        self.free_who_lost_the_line(now);
         self.room_tick(now);
         self.room_chat_tick();
         self.range_tick(now);

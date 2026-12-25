@@ -102,6 +102,7 @@ mod away;
 pub mod client_test;
 mod clans;
 mod core;
+mod dead_line;
 mod dispatch;
 mod faces;
 mod gear;
@@ -147,7 +148,7 @@ use udp_transport::PacketLog;
 pub use patch_check::{
     check_min_patch_revision, min_patch_revision_from_env, newest_patch_revision,
 };
-pub use play::{LiveView, MatchHost, MatchPlayer, MatchSetup, MatchTicket, match_profile};
+pub use play::{HeldPlace, LiveView, MatchHost, MatchPlayer, MatchSetup, MatchTicket, match_profile};
 pub use range::range_match;
 
 /// The modes played when `SRP_MATCH_MODES` is unset: all the client has but Catch the Battery and
