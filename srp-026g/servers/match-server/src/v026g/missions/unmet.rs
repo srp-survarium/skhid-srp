@@ -284,6 +284,7 @@ fn in_step(mission: &Mission, step: &Step) -> Option<&'static str> {
         | Step::Objective { .. }
         | Step::Mark { .. }
         | Step::Unmark(_)
+        | Step::Reveal { .. }
         | Step::CutRadio(_)
         | Step::Track { .. }
         | Step::Encounter(_) => return None,

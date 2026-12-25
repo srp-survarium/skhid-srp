@@ -4,6 +4,7 @@ use mission::words::{RevealHow, ShownHow};
 use mission::{Metres, Name};
 
 use super::Run;
+use super::round::Playing;
 
 /// What the maps and the world tell of where a thing is.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -41,7 +42,10 @@ impl Run {
             (None, None) => Sight::Unsaid,
         }
     }
+}
 
+impl Playing<'_> {
+    /// A step has revealed the thing.
     pub(super) fn reveal(&mut self, thing: &Name, how: RevealHow, within: Option<Metres>) {
         let revealed = match how {
             RevealHow::Exact => Revealed::Exact,
