@@ -142,7 +142,8 @@ package
                check("the list as the game made it",list(ALLY) + " | " + list(ENEMY),"Hunter, Walker | Raider");
                shot("hud-before");
             },
-            function():void { movie.mission_man(2,ALLY,"Scout"); },
+            // the game's next frame has his new side for the maps
+            function():void { movie.mission_man(2,ALLY,"Scout"); movie.update_players([dot(0,0,-20,0),dot(1,0,-38,18),dot(2,0,6,-12)]); },
             function():void
             {
                check("another man, now a friend: his row has moved and is renamed",list(ALLY) + " | " + list(ENEMY),
@@ -229,8 +230,17 @@ package
          return names(movie.playersBar,REPLAY_NAMES);
       }
 
+      // Where the free view's button stands, and whether it covers any of the players bar.
+      private function freeView() : String
+      {
+         var button:* = movie.freeViewButton;
+         return button.x + "," + button.y
+            + (button.getBounds(stage).intersects(movie.playersBar.getBounds(stage)) ? " over the bar" : "");
+      }
+
       private function replaySteps() : Array
       {
+         var free:String = null;
          return [
             function():void
             {
@@ -238,9 +248,10 @@ package
                movie.set_markers_list([]);
                movie.set_players_list([viewed(0,"Hunter",ALLY),viewed(1,"Walker",ALLY),viewed(2,"Raider",ENEMY)]);
             },
-            function():void { check("the bar as the game made it",bar(),"Hunter, Raider, Walker"); shot("replay-before"); },
+            function():void { check("the bar as the game made it",bar(),"Hunter, Raider, Walker"); free = freeView(); shot("replay-before"); },
             function():void { movie.mission_man(2,ALLY,"Scout"); },
-            function():void { check("another man: his button is renamed",bar(),"Hunter, Scout, Walker"); shot("replay-after"); },
+            function():void { check("another man: his button is renamed",bar(),"Hunter, Scout, Walker");
+               check("the free view's button stays, off the bar",freeView(),free); shot("replay-after"); },
             function():void { movie.mission_man(1,ENEMY,"Trader"); movie.mission_man(2,ENEMY,"Trader"); },
             function():void
             {
