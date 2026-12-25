@@ -131,6 +131,8 @@ pub struct Seen {
     pub takers: BTreeMap<Name, usize>,
     /// What players have done with a carried thing. The story hears of it as the world shows it changing hands.
     pub handled: Vec<Handled>,
+    /// The players who hold the key at a use that has them make a motion, each with the work's name.
+    pub working: Vec<(usize, Name)>,
     /// What has become of players, each with his place in the match; the story hears the same without the places.
     pub fates: Vec<(usize, HumanEvent)>,
 }
@@ -196,8 +198,9 @@ impl Watch {
         for (place, player) in &sight.players {
             let before = self.players.remove(place);
             let mut before = before.unwrap_or_else(|| Before::first_after(self.looked, player.health));
-            // A hit while he mends loses what he has done, as when a mate is helped up.
-            if player.health < before.health && before.hold.as_ref().is_some_and(|hold| mends(&hold.spot)) {
+            // A hit while he mends, or is at a motion of his hands, loses what he has done, as when a mate is helped up.
+            let moves = |spot: &Spot| uses.iter().any(|one| one.spot == spot && one.motion.is_some());
+            if player.health < before.health && before.hold.as_ref().is_some_and(|hold| mends(&hold.spot) || moves(&hold.spot)) {
                 before.hold = None;
             }
             let inside = areas_at(map, player.feet);
@@ -234,6 +237,12 @@ impl Watch {
                 };
                 happened.push(Happened { at, what });
             }
+            let at_work = hold.as_ref().and_then(|hold| {
+                let is_it = |one: &&Use| one.spot == &hold.spot && one.lacks.is_none();
+                let one = his_uses.iter().find(is_it).filter(|one| one.hold.is_some_and(|takes| hold.counted < takes.duration()));
+                one.and_then(|one| one.motion)
+            });
+            seen.working.extend(at_work.map(|work| (*place, work.clone())));
             if let Some((friend, word)) = looks_at.and_then(|spot| word_at(spot, sight, &friends))
                 && player.presses.iter().any(|press| press.down > before.pressed)
             {

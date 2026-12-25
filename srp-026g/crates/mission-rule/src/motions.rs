@@ -255,7 +255,8 @@ impl During {
 /// In the first byte of a row, above what he does under it. Two bits say where his hands and gun are: the gun in the
 /// right one and the left one on it or free; or both free, the gun not to be seen or drawn where the clip has it.
 const HELD: u8 = 4;
-const HANDS: u8 = 24;
+/// Where his hands and his gun are, a number in the two bits of these.
+const HANDS: u8 = 8 | 16;
 const LEFT_FREE: u8 = 8;
 const GUN_AWAY: u8 = 16;
 const GUN_OFF_HANDS: u8 = 24;
@@ -280,6 +281,8 @@ impl Motion {
             Played::Held { into, held, out } => (HELD, held, encode_part(into), encode_part(out)),
         };
         let ([into, a, b], [out, c, d]) = (first, last);
+
+        // A gun that is away has no hand on it.
         let hands = match (self.gun, self.left) {
             (RowGun::Held, LeftHand::OnTheWeapon) => 0,
             (RowGun::Held, LeftHand::Free) => LEFT_FREE,

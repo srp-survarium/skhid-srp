@@ -167,22 +167,60 @@ impl<'t> Hands<'t> {
         }
     }
 
-    /// Whether the right one is, or is on its way, where his clip has it.
-    pub fn right_is_free(&self) -> bool {
-        // SAFETY: the live weapon's own record of its right hand.
-        unsafe { read(self.weapon.hand_ik().at(RIGHT as usize).target()) == Goes::Free.target() }
+    /// The right one and its fingers go back to where each was before a motion had them, if that was a motion's.
+    pub fn right_goes_back(&self, from_a_motion: impl Fn() -> bool) {
+        if self.is_free(RIGHT) && from_a_motion() {
+            self.goes_back(RIGHT);
+        }
     }
 
-    /// The right one and its fingers let go of the weapon, or take it again: nothing else of ours lets it go.
-    pub fn right_goes(&self, to: Goes) {
-        let from = if to == Goes::Free { Goes::Aiming } else { Goes::Free };
-        // SAFETY: as in `left_goes_from`.
+    fn is_free(&self, hand: u32) -> bool {
+        // SAFETY: the live weapon's own record of one of its two hands.
+        unsafe { read(self.weapon.hand_ik().at(hand as usize).target()) == Goes::Free.target() }
+    }
+
+    /// Both hands and their fingers go where the clip has them, from wherever on the gun they are.
+    pub fn both_go_free(&self) {
+        let free = |at: u32, place: u32| (at != place).then_some(place);
+        for hand in [LEFT, RIGHT] {
+            self.sends(hand, |at| free(at, Goes::Free.target()), |at| free(at, Goes::Free.fingers()));
+        }
+    }
+
+    /// Both go back from where the clip has them to where each was before: the weapon keeps that of each.
+    pub fn both_go_back(&self) {
+        for hand in [LEFT, RIGHT] {
+            self.goes_back(hand);
+        }
+    }
+
+    /// One hand and its fingers go back to where each was before it went free: the weapon keeps that of each.
+    fn goes_back(&self, hand: u32) {
+        let back = |at: u32, free: u32, before: u32| (at == free && before != free).then_some(before);
+        // SAFETY: the live weapon's own records of one of its two hands.
+        let (of_hand, of_fingers) = unsafe {
+            let solver = self.weapon.hand_ik().at(hand as usize);
+            (read(solver.previous()), read(self.weapon.hand_fingers().at(hand as usize).previous()))
+        };
+        self.sends(
+            hand,
+            |at| back(at, Goes::Free.target(), of_hand),
+            |at| back(at, Goes::Free.fingers(), of_fingers),
+        );
+    }
+
+    /// Sends one hand, and its fingers, off: each to what is said of it by the number of the place it is at.
+    fn sends(&self, hand: u32, to: impl Fn(u32) -> Option<u32>, fingers_to: impl Fn(u32) -> Option<u32>) {
+        let (long, now) = (0, self.time.0);
+        // SAFETY: the live weapon's solver and corrector, by the game's own change of a target (as
+        // 0x298680 makes one), on the simulation's thread; the hand is one of the two.
         unsafe {
-            let (hand, fingers) = (self.weapon.hand_ik(), self.weapon.hand_fingers());
-            let at = read(hand.at(RIGHT as usize).target());
-            if at == from.target() || to == Goes::Free && at != to.target() {
-                raw::engine_hand_set_target(RIGHT, Some(hand), self.time.0, 0, to.target());
-                raw::engine_fingers_set_target(RIGHT, self.time.0, Some(fingers), 0, to.fingers());
+            let (solver, fingers) = (self.weapon.hand_ik(), self.weapon.hand_fingers());
+            if let Some(target) = to(read(solver.at(hand as usize).target())) {
+                raw::engine_hand_set_target(hand, Some(solver), now, long, target);
+            }
+            if let Some(target) = fingers_to(read(fingers.at(hand as usize).target())) {
+                raw::engine_fingers_set_target(hand, now, Some(fingers), long, target);
             }
         }
     }
@@ -319,9 +357,9 @@ impl<'t> Word<'t> {
         // SAFETY: the event's own frame: its solver is one inside a live weapon.
         unsafe {
             let frame = site::frame(ctx)?;
-            let (hands, hand) = (frame.hand_ik()?, read(frame.hand()));
-            let target = (hand <= RIGHT).then(|| hands.at(hand as usize))?.target();
-            Some(Word::on(ctx, hands.weapon(), hand, read(target), Goes::target))
+            let (solver, hand) = (frame.hand_ik()?, read(frame.hand()));
+            let at = (hand <= RIGHT).then(|| solver.at(hand as usize).target())?;
+            Some(Word::on(ctx, solver.weapon(), hand, read(at), Goes::target))
         }
     }
 
@@ -385,6 +423,16 @@ pub fn hand_stays(ctx: &mut Context<'_>, at: Goes) {
 /// The same of a hand's fingers.
 pub fn fingers_stay(ctx: &mut Context<'_>, at: Goes) {
     stays(ctx, at.fingers());
+}
+
+/// A hand that is where its clip has it hears no word at all.
+pub fn hand_stays_free(ctx: &mut Context<'_>) {
+    ctx.set_reg(Reg::Eax, Goes::Free.target());
+}
+
+/// The same of its fingers.
+pub fn fingers_stay_free(ctx: &mut Context<'_>) {
+    ctx.set_reg(Reg::Eax, Goes::Free.fingers());
 }
 
 fn stays(ctx: &mut Context<'_>, at: u32) {

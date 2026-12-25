@@ -12,6 +12,7 @@ use super::{
 };
 use mission::hand;
 use mission::map::Position;
+use mission_rule::MotionRow;
 
 /// What he is to do with the thing now.
 #[derive(Clone, Debug, PartialEq)]
@@ -19,6 +20,33 @@ pub(crate) struct Carry {
     pub(crate) task: Task,
     /// How long it takes him to take it up or to put it down, seconds.
     pub(crate) takes_s: f32,
+    /// How he moves as he does it at a low place, and at a high one; none: he only gets down or stands for `takes_s`.
+    pub(crate) low: Option<HandMove>,
+    pub(crate) high: Option<HandMove>,
+}
+
+/// A motion by which a man takes a thing or puts it down.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct HandMove {
+    /// Of the match's table of motions.
+    pub(crate) row: MotionRow,
+    /// So long after it begins the thing changes hands, seconds.
+    pub(crate) grip_s: f32,
+    /// And so long it lasts.
+    pub(crate) lasts_s: f32,
+}
+
+/// A motion of his hands that he is in.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Working {
+    moves: HandMove,
+    since: u32,
+}
+
+impl Working {
+    fn goes_on_at(self, now: u32) -> bool {
+        now.saturating_sub(self.since) < (self.moves.lasts_s * 1000.0) as u32
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -134,6 +162,8 @@ pub(in super::super) struct State {
     passed: usize,
     /// Since when he has been at it where he is to be.
     busy_since: Option<u32>,
+    /// The motion by which he takes or puts it down. He stands until it ends, whatever he is told of the thing meanwhile.
+    working: Option<Working>,
     /// The floor he has chosen to have it at hand from ([`floor_for`]).
     floor: Option<Vec3>,
     /// The piece of a player's way that he is at.
@@ -160,6 +190,7 @@ impl State {
             carry,
             passed: 0,
             busy_since: None,
+            working: None,
             floor: None,
             piece: None,
             is_lost: false,
@@ -196,22 +227,32 @@ impl State {
 
     /// Whether he has been at it long enough at `now` to have done what `carry` asks of him there.
     pub(in super::super) fn has_done_it(&self, carry: &Carry, now: u32) -> bool {
-        let takes_ms = (self.carry.takes_s * 1000.0) as u32;
+        let takes_s = self.working.map_or(self.carry.takes_s, |working| working.moves.grip_s);
+        let takes_ms = (takes_s * 1000.0) as u32;
         self.carry == *carry
             && self
                 .busy_since
                 .is_some_and(|since| now.saturating_sub(since) >= takes_ms)
     }
 
+    /// The row of the motion that his hands are in at `now`.
+    pub(in super::super) fn moves_at(&self, now: u32) -> Option<MotionRow> {
+        self.working.filter(|working| working.goes_on_at(now)).map(|working| working.moves.row)
+    }
+
     /// Takes or puts down what belongs at `place` from where it is at hand, and goes there first.
     fn handles(&mut self, place: Vec3, pace: Pace, cx: &Ctx) -> Intent {
         if is_at_hand(cx, cx.me.feet, place) {
-            self.busy_since.get_or_insert(cx.now);
+            let since = *self.busy_since.get_or_insert(cx.now);
             let stays = Intent::stay().looking(Look::At(place));
             let is_low = place.y - cx.me.feet.y < GETS_DOWN_UNDER_M;
-            return if is_low { stays.crouched() } else { stays };
+            let moves = if is_low { self.carry.low } else { self.carry.high };
+            self.working = moves.map(|moves| Working { moves, since });
+            // A motion bends him as far as it needs.
+            return if is_low && moves.is_none() { stays.crouched() } else { stays };
         }
         self.busy_since = None;
+        self.working = None;
         self.floor = self.floor.filter(|&at| can_go(cx, at)).or_else(|| floor_for(cx, place));
         match self.floor {
             Some(at) => Intent { exact_arrive_m: Some(ARRIVES_M), ..Intent::to(at, pace).within(0.0) },
@@ -230,6 +271,8 @@ pub(super) fn start(_target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> State {
     let nothing = || Carry {
         task: Task::Stays,
         takes_s: 0.0,
+        low: None,
+        high: None,
     };
     let mut state = State::of(given(cx).cloned().unwrap_or_else(nothing));
     state.joins_way(cx);
@@ -241,7 +284,13 @@ pub(super) fn step(state: &mut State, _target: TargetRef, cx: &Ctx, _rng: &mut R
         return Step::Done("he has nothing to carry any more");
     };
     if state.carry != *carry {
+        let working = state.working;
         *state = State::of(carry.clone());
+        state.working = working;
+    }
+    // The thing has changed hands, and his motion is not over.
+    if state.busy_since.is_none() && state.working.is_some_and(|working| working.goes_on_at(cx.now)) {
+        return Step::Continue(Intent::stay());
     }
     Step::Continue(match &carry.task {
         Task::Take { way, at } => {
@@ -292,7 +341,7 @@ mod tests {
         fn told(task: Task) -> Self {
             let mut s = Scenario::field(Mode::Mission);
             s.bot(HIM, 0, Vec3::ZERO);
-            let carry = Carry { task, takes_s: 3.0 };
+            let carry = Carry { task, takes_s: 3.0, low: None, high: None };
             s.duty = Some(Duty::Carry(carry.clone()));
             Self {
                 s,
@@ -458,5 +507,28 @@ mod tests {
             let (_, at) = sent_to(Task::Bring { to: place }, &[], Vec3::new(from, 0.0, 10.0));
             assert_eq!(at.x > 40.0, place.x > 40.0, "{place:?} from {at:?}");
         }
+    }
+
+    #[test]
+    fn with_a_motion_it_changes_hands_at_the_grip_and_he_stays_until_the_motion_ends() {
+        let row = MotionRow::new(4).expect("a row");
+        let mut man = Man::told(Task::Take { way: Way::Route(Vec::new()), at: THING });
+        let low = Some(HandMove { row, grip_s: 2.0, lasts_s: 3.5 });
+        man.state.carry.low = low;
+        if let Some(Duty::Carry(carry)) = &mut man.s.duty {
+            carry.low = low;
+        }
+        let beside = THING - Vec3::new(0.5, 0.0, 0.0);
+        man.does_at(beside, 1_000);
+        assert_eq!(man.state.moves_at(1_000), Some(row));
+        assert!(!man.has_done_it(2_900) && man.has_done_it(3_000));
+        if let Some(Duty::Carry(carry)) = &mut man.s.duty {
+            carry.task = Task::Bring { to: HOME };
+        }
+        let stays = man.does_at(beside, 3_100);
+        assert_eq!((man.state.moves_at(3_100), stays.go), (Some(row), Go::Stay));
+        let walks = man.does_at(beside, 4_600);
+        assert_eq!(man.state.moves_at(4_600), None);
+        assert_ne!(walks.go, Go::Stay);
     }
 }

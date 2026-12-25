@@ -963,3 +963,34 @@ fn a_side_is_a_team_of_its_own_and_none_that_the_game_keeps() {
         assert_eq!(read, side, "team {team}");
     }
 }
+
+#[test]
+fn the_work_of_hands_is_played_by_any_man_calm_or_not_until_he_ends_it_or_cannot() {
+    let work = |at, motion| Command::Job { place: place(at), motion };
+    let mut state = State::EMPTY;
+    // no body has a life: these are a player's hands as well as a man's
+    for at in [0, 2] {
+        send(&mut state, 2, work(at, HELD));
+        assert!(state.has(work(at, HELD)) && !state.has(work(at, None)));
+        assert!(state.job(everybody(), place(at), 100).is_some());
+        assert_eq!(state.motion(everybody(), place(at), 100), None, "not a calm man's motion");
+    }
+    assert_eq!(state.began(place(0)), Some(0));
+    assert_eq!(through_the_world(&state), state);
+    send(&mut state, 2, work(0, None));
+    assert!(state.has(work(0, None)));
+    assert_eq!(state.began(place(0)), None);
+    state.died(place(2));
+    assert_eq!(state.job(everybody(), place(2), 100), None);
+}
+
+#[test]
+fn a_gun_that_is_put_away_stays_so_until_the_man_has_it_again() {
+    let stow = |stowed| Command::Stow { place: place(19), stowed };
+    let mut state = State::EMPTY;
+    for stowed in [true, false] {
+        send(&mut state, 2, stow(stowed));
+        assert_eq!((state.stowed(place(19)), state.has(stow(stowed))), (stowed, true));
+        assert_eq!(through_the_world(&state), state);
+    }
+}

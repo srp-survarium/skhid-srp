@@ -2,15 +2,14 @@
 //!
 //! The mission's rule says whose gun is put away, and each motion's row whether the gun is out of the picture while its
 //! clip plays and what he holds. The gun's models leave the scene by the way the carried artifact has it (patch 36's), and
-//! both hands are let go of it (patch 608). The thing is a model at his right hand, put there from the bones of each frame
+//! under such a motion both hands are let go of it (patch 608). The thing is a model at his right hand, put there from the bones of each frame
 //! that is drawn. All of it is read from the rule and his own tree of clips, so it is the same in every game, after a
 //! rollback and for one who comes back.
 #![forbid(unsafe_code)]
 
 use core::ffi::CStr;
 
-use match_place::{PLACES, Place};
-use mission_rule::{Grip, HandThing, Playing, RowGun};
+use ::mission_rule::{Grip, HandThing, PLACES, Place, Playing, RowGun};
 use ragdoll::math::{Pose, Quat, Vec3};
 
 use crate::calm_walk::act_in_time;
@@ -89,16 +88,16 @@ type InScene = [Option<usize>; MEN];
 
 static SHOWN: GameCell<InScene> = GameCell::new([None; MEN]);
 
-/// Whether the hands of the man at `place` are let go of his gun at `now`: it is put away, or what he is at has it out of
-/// the picture.
-pub(crate) fn hands_are_free(thread: &Thread, place: Place, now: GameTime) -> bool {
-    mission_rule::stowed(thread, place) || act_in_time(thread, place, now).is_some_and(|act| act.gun != RowGun::Held)
+/// Whether what the man at `place` is to be at has both his hands off his gun at `now`: it is out of the picture, or
+/// stays on his back. A gun that is put away for good leaves his hands where his clips put them.
+pub(crate) fn hands_are_off_gun(thread: &Thread, place: Place, now: GameTime) -> bool {
+    act_in_time(thread, place, now).is_some_and(|act| act.gun != RowGun::Held)
 }
 
 /// What `player` is seen to be at: a clip of a motion that he is to play, which his tree has and which has had time to
 /// take him over.
 fn seen_at(thread: &Thread, player: &Player<'_>) -> Option<Playing> {
-    let (place, now) = (Place::new(player.place())?, player.carry_time());
+    let (place, now) = (Place::new(player.place())?, GameTime(player.carry_time().0));
     let act = act_in_time(thread, place, now)?;
     let has_taken_him = mission_rule::began(thread, place).is_none_or(|began| now.0.wrapping_sub(began) >= BLEND_MS);
     let plays = |motions: Motions<'_>| motions.is_played_by(player);
@@ -135,7 +134,7 @@ pub(crate) fn on_bones(bones: &DrawnBones<'_>) {
     let Some(place) = Place::new(player.place()) else { return };
     let held = seen_at(thread, &player).filter(|_| player.alive()).and_then(|_| {
         // A thing passes at its own moment of the clip: without the time ahead by which a clip gives way to the next.
-        let now = player.carry_time();
+        let now = GameTime(player.carry_time().0);
         let (thing, grip) = mission_rule::job(thread, place, now).or_else(|| mission_rule::motion(thread, place, now))?.thing?;
         let hand = bones.skeleton().bone_index("RightHand")?.checked_sub(1)?;
         let hand = crate::observer_turn::attached_hand(bones, pose_of(&bones.get(hand)?)?);

@@ -9,8 +9,10 @@
 use std::sync::LazyLock;
 use std::time::Duration;
 
+use mission::Name;
 use mission::motions::{Act, Motions, Pose};
 use mission::words::{Base, Gun};
+use crate::v026g::bots::HandMove;
 use mission_rule::{CLIPS as MOST_CLIPS, ClipSlot, During, Grip, HandThing, InHand, LeftHand, Motion, MotionRow, Part, Played, RowGun};
 
 /// The game's list of these clips, which the content is built from too.
@@ -68,6 +70,9 @@ fn read(list: &'static str) -> Result<Vec<Listed>, String> {
         if thing.is_some() && gun == RowGun::Held {
             return Err(format!("'{line}': his right hand has his gun, and cannot have a thing too"));
         }
+        if gun == RowGun::Away && left != LeftHand::Free {
+            return Err(format!("'{line}': a gun that is away has no hand on it"));
+        }
         read.push(Listed { base, name, part, left, gun, thing });
     }
     Ok(read)
@@ -96,28 +101,62 @@ fn listed(base: Base, name: Option<&String>) -> Option<&'static Listed> {
     LIST.iter().find(|listed| listed.base == base && Some(listed.name) == name.map(String::as_str))
 }
 
+/// Which of the shared motions a row is of.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Kind {
+    Pose,
+    Gesture,
+    Act,
+    Work,
+}
+
+/// The rows of a mission's motions, in their order, each with what it is called.
+fn named_rows(motions: &Motions) -> impl Iterator<Item = (Kind, &Name, Motion)> {
+    let poses = motions.poses.iter().map(|(name, pose)| (Kind::Pose, name, holds(motions, pose)));
+    let gestures = motions.gestures.iter().map(|(name, gesture)| (Kind::Gesture, name, once(gesture.clip.as_ref())));
+    let acts = motions.acts.iter().map(|(name, act)| (Kind::Act, name, once(act.clip.as_ref())));
+    let works = motions.works.iter().map(|(name, work)| {
+        let held = listed(work.base, Some(&work.clip));
+        let row = held.map(|held| row(held, Played::Held { into: None, held: held.part.clip, out: None }));
+        (Kind::Work, name, row)
+    });
+    poses.chain(gestures).chain(acts).chain(works).filter_map(|(kind, name, row)| Some((kind, name, row?)))
+}
+
 /// The rows of a mission's motions, in their order.
 pub(super) fn rows_of(motions: &Motions) -> Vec<Motion> {
-    let poses = motions.poses.values().map(|pose| holds(motions, pose));
-    let gestures = motions.gestures.values().map(|gesture| once(gesture.clip.as_ref()));
-    let acts = motions.acts.values().map(|act| once(act.clip.as_ref()));
-    let works = motions.works.values().map(|work| {
-        let held = listed(work.base, Some(&work.clip))?;
-        Some(row(held, Played::Held { into: None, held: held.part.clip, out: None }))
-    });
-    poses.chain(gestures).chain(acts).chain(works).flatten().collect()
+    named_rows(motions).map(|(_, _, row)| row).collect()
+}
+
+fn row_named(motions: &Motions, kind: Kind, name: &str) -> Option<(MotionRow, Motion)> {
+    let (at, (_, _, row)) = named_rows(motions).enumerate().find(|(_, (of, called, _))| *of == kind && called.as_str() == name)?;
+    Some((MotionRow::new(u8::try_from(at).ok()?)?, row))
 }
 
 /// The row of the gesture of this name, and how long it plays. None: the game has no clip for it, and nobody can be told it.
 pub(crate) fn gesture_row(motions: &Motions, name: &str) -> Option<(MotionRow, Duration)> {
-    let poses = motions.poses.values().filter_map(|pose| holds(motions, pose)).count();
-    let gestures = motions.gestures.iter().filter_map(|(name, gesture)| Some((name, once(gesture.clip.as_ref())?)));
-    let (before, (_, motion)) = gestures.enumerate().find(|(_, (of, _))| of.as_str() == name)?;
+    let (row, motion) = row_named(motions, Kind::Gesture, name)?;
     let Played::Once(part) = motion.played else {
         return None;
     };
-    let row = MotionRow::new(u8::try_from(poses + before).ok()?)?;
     Some((row, Duration::from_millis(part.ms.into())))
+}
+
+/// The row of the work of this name, which is held while it lasts. None: the game has no clip for it.
+pub(crate) fn work_row(motions: &Motions, name: &str) -> Option<MotionRow> {
+    row_named(motions, Kind::Work, name).map(|(row, _)| row)
+}
+
+/// The motion by which a man handles a thing: the act of this name, if the game has its clip.
+pub(crate) fn hand_move(motions: &Motions, name: &str) -> Option<HandMove> {
+    let (row, motion) = row_named(motions, Kind::Act, name)?;
+    let Played::Once(part) = motion.played else {
+        return None;
+    };
+    let lasts_s = f32::from(part.ms) / 1000.0;
+    let mark = motions.acts.iter().find(|(called, _)| called.as_str() == name)?.1.mark;
+    let grip_s = mark.map_or(lasts_s, |mark| mark.duration().as_secs_f32().min(lasts_s));
+    Some(HandMove { row, grip_s, lasts_s })
 }
 
 /// `clip` is the row's own, beside its ways in and out: his left hand is where it has it all the time.
@@ -145,7 +184,7 @@ fn holds(motions: &Motions, pose: &Pose) -> Option<Motion> {
     let (into, out) = (way(pose.into.as_ref())?, way(pose.out.as_ref())?);
     let row = row(held, Played::Held { into, held: held.part.clip, out });
     // A pose may put the gun away whatever its clip would do with it.
-    Some(if pose.gun == Some(Gun::Hidden) { Motion { gun: RowGun::Away, ..row } } else { row })
+    Some(if pose.gun == Some(Gun::Hidden) { Motion { gun: RowGun::Away, left: LeftHand::Free, ..row } } else { row })
 }
 
 #[cfg(test)]
@@ -154,7 +193,7 @@ mod tests {
 
     use mission::motions::Gesture;
     use mission::words::BodyPart;
-    use mission::{Name, Seconds};
+    use mission::Seconds;
 
     use super::*;
 
@@ -213,6 +252,7 @@ mod tests {
             "stand\tclip\t100\tfree\tdropped\t-",
             "stand\tclip\t100\tfree\taway\tmug",
             "stand\tclip\t100\tfree\theld\tbottle",
+            "stand\tclip\t100\tweapon\taway\t-",
             "stand\tclip\t100\tfree\taway\tbottle@30-20",
         ] {
             assert!(read(wrong).is_err(), "{wrong}");
