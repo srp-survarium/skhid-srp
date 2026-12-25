@@ -7,6 +7,8 @@ use super::super::{body_reach, drive_hard_filter, log_dead_drops_kept, path, stu
 /// What the searches keep out, hard and soft; the floors they go from and to, and whether the bot has to leave its own first.
 pub(super) fn run(ctx: &mut SearchCtx<'_>) -> ControlFlow<()> {
     let SearchCtx { ref mut bot, me, tactics, time, press, here, grid, side, objective, at, crossing, route_from, needs_stand, .. } = *ctx;
+    let on_foot = bot.goes_on_foot();
+    bot.routing.strayed |= !on_foot;
     // Round the spots it got stuck at, if there is a way; else
     // through them (a second search only when there are any).
     // The landings of jumps it gave up: shut to all its searches
@@ -26,8 +28,6 @@ pub(super) fn run(ctx: &mut SearchCtx<'_>) -> ControlFlow<()> {
     let walks = bot.stuck.shut_walks(time);
     // A slowed carrier goes round what is too much for him; where nothing else leads on, the last resort tries it. So does a man on foot who
     // may leap; another keeps to his feet to the last.
-    let on_foot = bot.goes_on_foot();
-    bot.routing.strayed |= !on_foot;
     let too_much = if on_foot {
         Some(links_off_foot(press, grid))
     } else {

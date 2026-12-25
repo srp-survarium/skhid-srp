@@ -7,15 +7,19 @@ use mapdata::grid::WalkGait;
 use mapdata::regions::ShutWalks;
 use mapdata::{LinkKind, NodeId, WalkGrid};
 
-/// The links of `grid` that nobody walks: every jump, gap and drop, and the edges that only a sprint or a jump gets up. A
-/// search that keeps off them finds the ways on foot.
+/// The highest step that a man on foot goes up, metres. The game's walk gets up higher ones as a rule and not always:
+/// before one of 0.54 m on map 800 everybody who came by was held, at any pace.
+const STEP_M: f32 = 0.4;
+
+/// The links of `grid` that nobody walks: every jump, gap and drop, every step up of more than [`STEP_M`], and the lower
+/// edges that only a sprint or a jump gets up. A search that keeps off them finds the ways on foot.
 pub fn links_off_foot(grid: &WalkGrid) -> ShutWalks {
     /// No edge lower than this has to be jumped, metres: whether one has costs a look at all the links of its floor.
     const LOW_M: f32 = 0.2;
     let is_off_foot = |from, to, kind| {
-        let rise = || grid.position(to).y - grid.position(from).y;
-        kind != LinkKind::Walk
-            || rise() > LOW_M && grid.link_gait(from, to) == Some(WalkGait::SprintOrJump)
+        let up_m = grid.position(to).y - grid.position(from).y;
+        let takes_a_press = || grid.link_gait(from, to) == Some(WalkGait::SprintOrJump);
+        kind != LinkKind::Walk || up_m > STEP_M || up_m > LOW_M && takes_a_press()
     };
     let of_floor = |from: NodeId| {
         let shut = grid
@@ -61,17 +65,19 @@ mod tests {
     }
 
     #[test]
-    fn a_man_on_foot_takes_a_step_and_no_ledge_or_gap() {
+    fn a_man_on_foot_takes_a_low_step_and_no_ledge_or_gap() {
         const BOTH_WAYS: [bool; 2] = [true, true];
-        for (what, gap_m, up_m, on_foot) in [
-            ("a floor", 0.0, 0.0, true),
-            ("a step", 0.0, 0.3, true),
-            ("a ledge", 0.0, 0.95, false),
-            ("a gap", 1.2, 0.0, false),
-        ] {
+        let cases = [
+            ("a floor", 0.0, 0.0, BOTH_WAYS),
+            ("a low step", 0.0, 0.3, BOTH_WAYS),
+            ("a high step, which he goes down", 0.0, 0.54, [false, true]),
+            ("a ledge", 0.0, 0.95, [false, false]),
+            ("a gap", 1.2, 0.0, [false, false]),
+        ];
+        for (what, gap_m, up_m, on_foot) in cases {
             assert_eq!(
                 goes(gap_m, up_m),
-                [BOTH_WAYS, [on_foot; 2]],
+                [BOTH_WAYS, on_foot],
                 "{what}: anybody, and a man on foot"
             );
         }
