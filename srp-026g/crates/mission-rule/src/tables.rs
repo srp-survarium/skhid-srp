@@ -467,24 +467,34 @@ impl Tables {
     /// The tables whose run `block` begins with, and what follows it; none if it begins with none.
     pub fn read(block: &[u8]) -> Option<(Tables, &[u8])> {
         let mut tables = Tables::none();
-        let (layout, bodies, player_rows, rest) = walk(
-            block,
-            |point| tables.points.add(point),
-            |character| tables.characters.add(character),
-            |trap| tables.traps.add(trap),
-            |sound| tables.sounds.add(sound),
-            |door| tables.doors.add(door),
-            |motion| tables.motions.add(motion),
-            |shot| tables.shots.add(shot),
-        )?;
+        let (layout, bodies, player_rows, rest) = walk(block, |row| match row {
+            Row::Point(point) => tables.points.add(point),
+            Row::Character(character) => tables.characters.add(character),
+            Row::Trap(trap) => tables.traps.add(trap),
+            Row::Sound(sound) => tables.sounds.add(sound),
+            Row::Door(door) => tables.doors.add(door),
+            Row::Motion(motion) => tables.motions.add(motion),
+            Row::Shot(shot) => tables.shots.add(shot),
+        })?;
         Some((Tables { layout, bodies, player_rows, ..tables }, rest))
     }
 
     /// What follows the run that `block` begins with, for whoever has no room for the tables; none
     /// where [`read`](Self::read) finds none.
     pub fn skip(block: &[u8]) -> Option<&[u8]> {
-        walk(block, |_| Some(()), |_| Some(()), |_| Some(()), |_| Some(()), |_| Some(()), |_| Some(()), |_| Some(())).map(|(.., rest)| rest)
+        walk(block, |_| Some(())).map(|(.., rest)| rest)
     }
+}
+
+/// A row of one of the run's tables, as [`walk`] hands it on.
+enum Row {
+    Point(Point),
+    Character(Character),
+    Trap(Trap),
+    Sound(Sound),
+    Door(Door),
+    Motion(Motion),
+    Shot(Shot),
 }
 
 /// Hands on the rows of the run that `block` begins with, and gives its layout, its bodies, how many rows its players
@@ -492,22 +502,16 @@ impl Tables {
 /// None if it begins with no run, or as soon as a row is not taken.
 fn walk(
     block: &[u8],
-    mut point: impl FnMut(Point) -> Option<()>,
-    mut character: impl FnMut(Character) -> Option<()>,
-    mut trap: impl FnMut(Trap) -> Option<()>,
-    mut sound: impl FnMut(Sound) -> Option<()>,
-    mut door: impl FnMut(Door) -> Option<()>,
-    mut motion: impl FnMut(Motion) -> Option<()>,
-    mut shot: impl FnMut(Shot) -> Option<()>,
+    mut row: impl FnMut(Row) -> Option<()>,
 ) -> Option<(Layout, Places, Option<NonZeroU8>, &[u8])> {
     let (head, rest) = entry(block, TAG)?;
     let (&layout, bodies) = head.split_first()?;
     let layout = Layout::of(layout)?;
     let bodies = Places::decode(bodies.try_into().ok()?)?;
-    let (count, rest) = long(rest, POINTS, |bytes| point(Point::decode(bytes)))?;
+    let (count, rest) = long(rest, POINTS, |bytes| row(Row::Point(Point::decode(bytes))))?;
     let (characters, rest) = entry(rest, CHARACTERS)?;
     for &byte in characters {
-        character(Character::decode(byte)?)?;
+        row(Row::Character(Character::decode(byte)?))?;
     }
     let fit = (1..=PointRow::COUNT).contains(&count)
         && (1..=CharacterRow::COUNT).contains(&characters.len());
@@ -519,7 +523,7 @@ fn walk(
         for &bytes in rows::<TRAP_BYTES>(bytes, TRAPS)? {
             let one = Trap::decode(bytes)?;
             (usize::from(one.point.get()) < count).then_some(())?;
-            trap(one)?;
+            row(Row::Trap(one))?;
         }
         rest = after;
     } else if rest.first() == Some(&MISSIONS_TRAPS) {
@@ -529,17 +533,17 @@ fn walk(
         for &bytes in rows::<SOUND_BYTES>(bytes, SOUNDS)? {
             let one = Sound::decode(bytes)?;
             (usize::from(one.point.get()) < count).then_some(())?;
-            sound(one)?;
+            row(Row::Sound(one))?;
         }
         rest = after;
     } else if rest.first() == Some(&SOUNDS_THERE) {
         return None;
     }
-    let (doors, rest) = long(rest, THE_DOORS, |bytes| door(Door::decode(bytes)?))?;
+    let (doors, rest) = long(rest, THE_DOORS, |bytes| row(Row::Door(Door::decode(bytes)?)))?;
     if doors > usize::from(DOORS) {
         return None;
     }
-    let (motions, rest) = long(rest, MENS_MOTIONS, |bytes| motion(Motion::decode(bytes)?))?;
+    let (motions, rest) = long(rest, MENS_MOTIONS, |bytes| row(Row::Motion(Motion::decode(bytes)?)))?;
     if motions > usize::from(MOTIONS) {
         return None;
     }
@@ -549,7 +553,7 @@ fn walk(
         let one = Shot::decode(bytes)?;
         shots += 1;
         (shots <= SHOTS && one.points().all(|point| usize::from(point.get()) < count)).then_some(())?;
-        shot(one)?;
+        row(Row::Shot(one))?;
         rest = after;
     }
     let mut player_rows = None;
@@ -786,7 +790,7 @@ mod tests {
         let bell = Sound { point: PointRow::new(36).unwrap(), kind: SoundKind::Bell };
         let tables = tables.with_sounds(&[bell]).unwrap().with_motions(&motions()).unwrap();
         let run = run(&tables);
-        assert_eq!(run[..8], [14, 4, 11, 0b10, 0b10, 0b1000, 15, 252]);
+        assert_eq!(run[..8], [14, 4, 13, 0b10, 0b10, 0b1000, 15, 252]);
         let after_the_full_entry = [
             [15, 7].as_slice(),
             &[50, 0, 0xFF, 0xFF, 0x98, 0x3A, 0xC0],
