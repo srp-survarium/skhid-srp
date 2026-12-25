@@ -16,9 +16,20 @@ use crate::reader::Reader;
 /// So long a stash is searched if its line does not say.
 const SEARCH: Seconds = Seconds(3.0);
 
+/// The stashes. What else these files have, but for the traps, is not built yet, and is told in the order of its lines.
 pub(crate) fn stashes(definitions: &mut Definitions) -> BTreeMap<Name, Stash> {
-    let things = definitions.told("things", "thing", stash);
-    things.into_iter().filter_map(|(name, stash)| Some((name, stash?))).collect()
+    let read = definitions.files("things", |reader, lines| {
+        let of_line = |line: Given| match line.word() {
+            "thing" => Some((line.one::<Name>("id"), stash(reader, line)?)),
+            "door" | "effect" | "target" => {
+                reader.not_yet(line);
+                None
+            }
+            _ => None,
+        };
+        lines.every().filter_map(of_line).collect::<Vec<_>>()
+    });
+    read.into_iter().flatten().collect()
 }
 
 /// The stash of this line. A thing of another kind, and whatever else a line can say of a stash, is not built yet.
@@ -37,9 +48,6 @@ fn stash(reader: &mut Reader, line: Given) -> Option<Stash> {
 }
 
 pub(crate) fn traps(definitions: &mut Definitions) -> BTreeMap<Name, Trap> {
-    definitions.files("things", |reader, lines| {
-        reader.not_yet_lines(lines, &["door", "effect", "target"]);
-    });
     definitions.told("things", "trap", |reader, line| {
         reader.not_yet_values(line, &["told"]);
         Trap {
