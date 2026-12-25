@@ -370,7 +370,7 @@ impl<'a> Playing<'a> {
     }
 
     /// One event for these rules: each that may fire does its steps. Of two that lead somewhere the last one counts.
-    fn fire(&mut self, rules: Vec<LiveRule<'a>>, cause: Cause, at: Duration) -> Option<Turn<'a>> {
+    pub(super) fn fire(&mut self, rules: Vec<LiveRule<'a>>, cause: Cause, at: Duration) -> Option<Turn<'a>> {
         let mut turn = None;
         for live in rules {
             if !self.is_live(&live) || !self.asked().may_fire(&live, at) {
@@ -742,7 +742,7 @@ impl<'a> Playing<'a> {
         live::rules(self.mission, &self.state.stage, &self.state.tracks)
     }
 
-    fn rules_on(&self, event: &Event) -> Vec<LiveRule<'a>> {
+    pub(super) fn rules_on(&self, event: &Event) -> Vec<LiveRule<'a>> {
         self.rules().filter(|live| self.answers(&live.rule.on, event)).collect()
     }
 
