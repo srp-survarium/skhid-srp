@@ -703,12 +703,11 @@ fn stages(definitions: &mut Definitions) -> BTreeMap<Name, Stage> {
 fn a_wave_is_paced_unless_it_says_now() {
     let timings = [("", Timing::Paced), (" timing=paced", Timing::Paced), (" timing=now", Timing::Now)];
     for (written, expected) in timings {
-        let mut texts = sample::texts();
-        let stages = files(&mut texts, Layer::Mission, "stages");
-        let stage = &mut stages.get_mut(&name("crossing")).unwrap().1;
+        let mut texts = texts();
+        let stage = texts.get_mut("first/stages/crossing.kdl").unwrap();
         let wave = format!("        wave villagers count=2 from=\"bridge\"{written}\n");
         *stage = stage.replace("        win\n", &wave);
-        let stages = compiled(&texts, super::stages).unwrap();
+        let stages = compiled(&texts, stages).unwrap();
         let mut steps = stages[&name("crossing")].rules.iter().flat_map(|rule| &rule.steps);
         let is_it = |step: &Step| matches!(step, Step::Deed(Deed::Wave { timing, .. }) if *timing == expected);
         assert!(steps.any(is_it), "{written:?}");
