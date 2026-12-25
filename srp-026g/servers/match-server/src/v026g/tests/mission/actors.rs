@@ -34,14 +34,14 @@ const SCENE: &str = "
 
 /// A match of so many players in which that scene is shown at once. Each stands `east` of the bridge, one behind the
 /// other, and the baker on it.
-fn shown(humans: u8, east: f32) -> (Bench, Mission) {
+fn shown(humans: u8, east: f32) -> Bench {
     let stage = format!("\n on entered {{\n show chat\n }}{WAY_OUT}");
     let stages = [("talking", stage.as_str())];
     let bell = Bell { stages: &stages, cutscene: Some(("chat", SCENE)), humans: Some((1, 3)), ..Bell::default() };
     let mut mission = bell.compiled();
     mission.head.restarts = 1;
     let setup = roster(&mission, humans.into());
-    let mut bench = patrol_bench_of(mission.clone(), setup, open_floor());
+    let mut bench = patrol_bench_of(mission, setup, open_floor());
     for player in 1..usize::from(humans) {
         bench.join(player);
     }
@@ -50,7 +50,7 @@ fn shown(humans: u8, east: f32) -> (Bench, Mission) {
         bench.clients[player].say_on_panel(0, "L en");
     }
     stands(&mut bench, humans, east);
-    (bench, mission)
+    bench
 }
 
 /// Every game shows the players `east` of the bridge and the baker on it.
@@ -117,7 +117,7 @@ fn until_told(bench: &mut Bench, place: u8) {
 
 #[test]
 fn the_nearest_players_are_told_moved_and_let_go() {
-    let (mut bench, _) = shown(2, 1.0);
+    let mut bench = shown(2, 1.0);
     until_told(&mut bench, 0);
     assert!(direction(&bench, 1).is_some());
     ends(&mut bench);
@@ -128,7 +128,7 @@ fn the_nearest_players_are_told_moved_and_let_go() {
 
 #[test]
 fn a_dead_player_is_no_actor_and_what_is_of_the_second_is_left_out() {
-    let (mut bench, _) = shown(2, 1.0);
+    let mut bench = shown(2, 1.0);
     everyone_shows(&mut bench, 2, 1, None);
     ends(&mut bench);
     assert_eq!(told(&bench), [0]);
@@ -137,7 +137,7 @@ fn a_dead_player_is_no_actor_and_what_is_of_the_second_is_left_out() {
 
 #[test]
 fn an_actor_who_dies_is_let_go_and_told_nothing_more() {
-    let (mut bench, _) = shown(2, 1.0);
+    let mut bench = shown(2, 1.0);
     until_told(&mut bench, 1);
     everyone_shows(&mut bench, 2, 1, None);
     assert!(bench.until(5_000, |bench| direction(bench, 1).is_none()));
@@ -149,7 +149,7 @@ fn an_actor_who_dies_is_let_go_and_told_nothing_more() {
 
 #[test]
 fn an_actor_who_leaves_and_comes_back_is_no_actor_again() {
-    let (mut bench, _) = shown(2, 1.0);
+    let mut bench = shown(2, 1.0);
     until_told(&mut bench, 1);
     bench.clients[1].leave();
     assert!(bench.until(5_000, |bench| direction(bench, 1).is_none()), "he has left and is still an actor");
@@ -160,7 +160,7 @@ fn an_actor_who_leaves_and_comes_back_is_no_actor_again() {
 
 #[test]
 fn a_scene_skipped_by_vote_still_sets_its_actors_down_and_lets_them_go() {
-    let (mut bench, _) = shown(2, 1.0);
+    let mut bench = shown(2, 1.0);
     until_told(&mut bench, 1);
     bench.run(1_000);
     for player in 0..2 {
@@ -173,7 +173,7 @@ fn a_scene_skipped_by_vote_still_sets_its_actors_down_and_lets_them_go() {
 
 #[test]
 fn captions_move_nobody_and_tell_nobody() {
-    let (mut bench, _) = shown(2, 20.0);
+    let mut bench = shown(2, 20.0);
     bench.run(25_000);
     assert!(!in_scene(&bench));
     assert_eq!((told(&bench), set_down(&bench)), (Vec::new(), Vec::new()));
@@ -182,7 +182,7 @@ fn captions_move_nobody_and_tell_nobody() {
 
 #[test]
 fn a_restart_in_the_middle_of_a_scene_leaves_nobody_an_actor() {
-    let (mut bench, _) = shown(2, 1.0);
+    let mut bench = shown(2, 1.0);
     until_told(&mut bench, 0);
     for player in 0..2 {
         everyone_shows(&mut bench, 2, player, None);
