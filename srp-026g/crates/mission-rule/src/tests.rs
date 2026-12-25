@@ -578,6 +578,8 @@ fn a_bell_is_struck_from_its_beginning_until_it_is_over_or_ended() {
     let number = |now| through_the_world(&state).stroke(&tables, sound(1), now).map(|stroke| (stroke.begun, stroke.number));
     assert_eq!([999, 1_000, 1_749, 1_750].map(number), [None, Some((1_000, 0)), Some((1_000, 0)), Some((1_000, 1))]);
     assert_eq!([6_999, 7_000].map(number), [Some((1_000, 7)), None], "eight strokes in six seconds");
+    let begins = |now| state.stroke_to_begin(&tables, sound(1), now).map(|stroke| stroke.number);
+    assert_eq!([999, 1_000, 1_249, 1_250, 1_749, 1_750].map(begins), [None, Some(0), Some(0), None, None, Some(1)], "not in its middle");
     assert_eq!(state.stroke(&tables, sound(0), 1_000), None);
     assert_eq!(state.stroke(everybody(), sound(1), 1_000), None, "a match without it");
     let begun = |state: State, now| state.stroke(&tables, sound(1), now).map(|stroke| stroke.begun);

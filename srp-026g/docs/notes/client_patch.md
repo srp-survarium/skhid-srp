@@ -7247,6 +7247,43 @@ PROVEN in the code, run under Unicorn (`check_mission_squad_view_026g.py`). Not 
 - **The next match.** The patch keeps what it told each movie last and tells the differences, so the first frame of the
   next match takes back what still stood.
 
+### 3.167 Nobody is hurt after the fight (patch 613)
+
+PROVEN in the code, run under Unicorn (`check_mission_harm_026g.py`). Not run in a game.
+
+- **What it is.** From the step in which the fight of a mission is over (`mission_rule::State::fight_over`) until the
+  match ends nothing takes health from anybody, player or not. A grenade in the air and a trap on the ground still go
+  off, and do nothing.
+- **One way for all harm.** Health is taken by `damage_model::hit_body_part` 0x2E5080, whose one caller is
+  `base_player::hit_impl` 0x2D9B90 (at 0x2D9CA4). That one has two: a bullet's hit (0x2D9AC6) and the hit receiver's slot
+  +20h (0x2D9AE0), which a blow, a blast, a trap, a zone, a fall (0x2D834F, 0x2D849A) and the suicide key (0x2D8C66) use.
+  0.26g has no bleeding: a wound slows and weakens, and takes no health.
+- **Where.** `hit_impl` returns for a dead victim, for one who is already hit dead, and for one whom a spawn or a base
+  still protects. The patch asks the rule between the second and the third of these (0x2D9BB6) and leaves to the same
+  end (0x2D9F1A).
+- **Why not the game's own protection time** (the damage model's +32Ch), written anew at every step: a shot ends that
+  time (patch 179), so whoever fired after the end could be hurt again in the same step.
+- **Who was hit dead before the end** is not saved by it. A player of the squad falls or dies as the rule says (3.165), a
+  body dies.
+
+### 3.168 A sound at a place of a mission (patch 614)
+
+PROVEN in the code, run under Unicorn (`check_mission_sounds_026g.py`). Not heard in a game.
+
+- **What it is.** The rule's state keeps for each of a mission's sounds since when it plays (patch 600's part of the
+  world, set by the match server's command). Its point and its kind are in the match's options. Every frame each game asks
+  the crate which stroke begins at the newest time it has simulated (core +18FC4h, which a rollback does not take back),
+  or began less than 250 ms ago, and plays one that is later than the last it has played in this match. A world that is
+  sent anew takes that time back, to 50 ms (0x2D0550) and then to the world's own (0x2D0B70); no stroke is heard twice for
+  it. In a recording, which can be wound back, any other stroke than the last is played.
+- **How it is played.** By `game_world::play_sound` 0x25B940, what a bullet's hit comes to: a point sound of the world's
+  scene. The game can start such a sound only at its beginning, so a game that comes in while a stroke rings hears the
+  next one, and a long sound has to come in pieces.
+- **The bell.** Eight strokes, one each 750 ms. The takes are single sounds (class 256), asked for in the first frame of a
+  mission that has a bell and kept for the process. The pack's own curve makes them half as loud at 88 m and silent at
+  200 m; a loud shot's far layer ends at 240 m.
+- **Who else hears it.** Nobody of the match server's: what its men make of a bell is the server's story.
+
 ### 3.162 The clips of a calm man (patch 607)
 
 PROVEN in the code, run under Unicorn (`check_calm_clips_026g.py`). Not run in a game.

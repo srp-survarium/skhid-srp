@@ -11134,6 +11134,26 @@ and the icons' update. A movie that has not the functions says so in the log and
 touched. Checked: `tools/check mission-rule` (`check_mission_squad_view_026g.py`, Unicorn). Not run in a game. See
 [the note](../docs/notes/client_patch.md#3166-what-a-player-sees-of-a-fallen-squad-patch-610).
 
+## Nobody is hurt after the fight (patch 613, unreleased)
+
+Once the fight of a mission is over (the match server's command, or the verdict), no bullet, blow, blast, trap, fall
+or poison takes health from anybody, until the match ends. `rust/patches/src/mission_harm.toml` binds the one place
+that all harm passes (`player.hit_begins`, 0x2D9BB6). No other match is touched, and `simulation_changes.tsv` has no
+row. Checked: `tools/check mission-rule` (`check_mission_harm_026g.py`, Unicorn). Not run in a game. See
+[the note](../docs/notes/client_patch.md#3167-nobody-is-hurt-after-the-fight-patch-613).
+
+## A sound at a place of a mission (patch 614, unreleased)
+
+A bell that is struck in a mission is heard from its place, in every game alike: eight strokes, one each 0.75 s, the
+last of them rings out. The match server begins and ends a sound by a command; which stroke is due follows from the
+rule's state and the world's time (`mission_rule::State::stroke_to_begin`). A stroke is played once, and a game that
+comes in hears the next one. The takes are the content pack `alarm-bell`; without it the bell is silent and the log says so.
+
+`rust/patches/src/mission_sounds.toml` binds the frame after the simulation's move and the queries' results. No other
+match is touched, and no world is: `simulation_changes.tsv` has no row. Checked: `tools/check mission-rule`
+(`check_mission_sounds_026g.py`, Unicorn). Not heard in a game. See
+[the note](../docs/notes/client_patch.md#3168-a-sound-at-a-place-of-a-mission-patch-614).
+
 ## The mission panel's link (patch 601, unreleased)
 
 What a mission tells a player on the match screen comes from the match server in a message of its own
