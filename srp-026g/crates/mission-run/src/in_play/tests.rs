@@ -131,7 +131,7 @@ fn with_baker<T>(at: Duration, does: impl FnOnce(&Scene) -> T) -> T {
             threatened: Default::default(),
             is_clear: scene.sight.is_clear,
         };
-        does(&Scene { sight, world: scene.world, around: scene.around, done: &[], wrecked: &[] })
+        does(&Scene { sight, world: scene.world, around: scene.around, done: &[], wrecked: &[], held_for: scene.held_for })
     })
 }
 
