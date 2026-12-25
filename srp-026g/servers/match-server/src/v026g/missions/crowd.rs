@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use mission::cast::{Cast, Man};
+use mission::cast::Man;
 use mission::condition::Reading;
 use mission::map::Position;
 use mission::words::Relation;
