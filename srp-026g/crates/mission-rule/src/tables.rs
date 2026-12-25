@@ -747,7 +747,7 @@ mod tests {
             ..Motion::default()
         };
         [
-            Motion { played: Played::Once(part(0, 1_500)), gun: RowGun::Away, thing: Some(HandThing::Bottle), ..Motion::default() },
+            Motion { played: Played::Once(part(0, 1_500)), left: LeftHand::Free, gun: RowGun::Away, thing: Some(HandThing::Bottle), ..Motion::default() },
             held(During::Crouches, Some(part(1, 1_000)), Some(part(215, 800))),
             held(During::Walks, None, None),
         ]

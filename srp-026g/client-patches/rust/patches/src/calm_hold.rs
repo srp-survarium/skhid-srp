@@ -30,7 +30,7 @@ use calm_walk::Plays;
 use ::mission_rule::LeftHand;
 use weapon_modules::DictId;
 
-use crate::vostok::calm_hold::{Goes, Hands, LeftArm, PlacedHand, Word, fingers_stay, hand_stays};
+use crate::vostok::calm_hold::{Goes, Hands, LeftArm, PlacedHand, Word, fingers_stay, fingers_stay_free, hand_stays, hand_stays_free};
 use crate::vostok::calm_walk::{Ticked, has_a_motion};
 use crate::vostok::{Context, Flow, NoExit, Thread};
 use crate::calm_walk::{act_in_time, motion_in_time};
@@ -51,18 +51,13 @@ pub fn on_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
     }
     let hold = hold(thread, hands.gun());
     if hands.at_a_whole_tick() {
-        // a man whose gun is put away, or one at what has it out of the picture and plays it
-        let free = hands.holder().is_some_and(|(place, now)| {
-            mission_rule::stowed(thread, place) || mission_hands::hands_are_free(thread, place, now) && leaves_a_motion(ctx)
-        });
+        // a man at what has his gun out of the picture, who plays it
+        let free = hands.holder().is_some_and(|(place, now)| mission_hands::gun_is_away(thread, place, now) && leaves_a_motion(ctx));
         let rests = if free { None } else { rests_calmly(ctx) };
-        // Only we let a right hand go.
-        let were_free = hands.right_is_free();
         if free {
-            hands.left_goes(Goes::Free);
-            hands.right_goes(Goes::Free);
+            hands.both_go_free();
         } else {
-            hands.right_goes(Goes::Aiming);
+            hands.right_goes_back(|| leaves_a_motion(ctx));
         }
         match rests {
             Some(LeftHand::Free) => hands.left_goes(Goes::Free),
@@ -71,7 +66,7 @@ pub fn on_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
             }
             Some(LeftHand::OnTheWeapon) | None => {
                 if !free {
-                    hands.left_goes_back(|| were_free || leaves_a_motion(ctx));
+                    hands.left_goes_back(|| leaves_a_motion(ctx));
                 }
             }
         }
@@ -126,7 +121,10 @@ fn rests_calmly(ctx: &Context<'_>) -> Option<LeftHand> {
 /// A clip says where a hand goes. The clip by which a man holds a weapon of the AK's kind says "the
 /// aiming place" each time it begins again: a hand at its calm place, or free under a motion, does not hear that.
 pub fn on_hand_word(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    if let Some(at) = Word::of_the_hand(ctx).and_then(|word| hand_stays_at(ctx.thread(), &word)) {
+    let Some(word) = Word::of_the_hand(ctx) else { return Flow::Continue };
+    if has_both(ctx.thread(), &word) {
+        hand_stays_free(ctx);
+    } else if let Some(at) = Some(word).filter(Word::is_to_the_left).and_then(|word| left_stays(ctx.thread(), &word)) {
         hand_stays(ctx, at);
     }
     Flow::Continue
@@ -135,26 +133,25 @@ pub fn on_hand_word(ctx: &mut Context<'_>) -> Flow<NoExit> {
 /// The same of a hand's fingers, the right one's too.
 pub fn on_fingers_word(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let thread = ctx.thread();
-    let stays = |word: Word<'_>| {
-        if word.is_to_the_left() || word.at() == Some(Goes::Free) {
-            hand_stays_at(thread, &word)
-        } else {
-            word.at().filter(|&at| at == Goes::Calm && hold(thread, word.gun()).is_some())
-        }
+    let Some(word) = Word::of_the_fingers(ctx) else { return Flow::Continue };
+    if has_both(thread, &word) {
+        fingers_stay_free(ctx);
+        return Flow::Continue;
+    }
+    let at = if word.is_to_the_left() {
+        left_stays(thread, &word)
+    } else {
+        word.at().filter(|&at| at == Goes::Calm && hold(thread, word.gun()).is_some())
     };
-    if let Some(at) = Word::of_the_fingers(ctx).and_then(stays) {
+    if let Some(at) = at {
         fingers_stay(ctx, at);
     }
     Flow::Continue
 }
 
-/// Where a hand, or its fingers, stay whatever their clip says; none for one that hears its clips.
-fn hand_stays_at(thread: &Thread, word: &Word<'_>) -> Option<Goes> {
-    let lets_go = || word.holder().is_some_and(|(place, now)| mission_hands::hands_are_free(thread, place, now));
-    if word.at() == Some(Goes::Free) && lets_go() {
-        return Some(Goes::Free);
-    }
-    if word.is_to_the_left() { left_stays(thread, word) } else { None }
+/// Whether the word is said to a man who is at what has both hands off the weapon.
+fn has_both(thread: &Thread, word: &Word<'_>) -> bool {
+    word.holder().is_some_and(|(place, now)| mission_hands::gun_is_away(thread, place, now))
 }
 
 /// Where the left hand stays whatever its clip says; none for one that hears its clips.

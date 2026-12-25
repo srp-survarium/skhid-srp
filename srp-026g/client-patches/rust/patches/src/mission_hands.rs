@@ -2,7 +2,7 @@
 //!
 //! The mission's rule says whose gun is put away, and each motion's row whether the gun is out of the picture while its
 //! clip plays and what he holds. The gun's models leave the scene by the way the carried artifact has it (patch 36's), and
-//! both hands are let go of it (patch 608). The thing is a model at his right hand, put there from the bones of each frame
+//! under such a motion both hands are let go of it (patch 608). The thing is a model at his right hand, put there from the bones of each frame
 //! that is drawn. All of it is read from the rule and his own tree of clips, so it is the same in every game, after a
 //! rollback and for one who comes back.
 #![forbid(unsafe_code)]
@@ -85,10 +85,10 @@ type InScene = [Option<usize>; MEN];
 
 static SHOWN: GameCell<InScene> = GameCell::new([None; MEN]);
 
-/// Whether the hands of the man at `place` are let go of his gun at `now`: it is put away, or what he is at has it out of
-/// the picture.
-pub(crate) fn hands_are_free(thread: &Thread, place: Place, now: GameTime) -> bool {
-    mission_rule::stowed(thread, place) || act_in_time(thread, place, now).is_some_and(|act| act.gun == RowGun::Away)
+/// Whether what the man at `place` is to be at has his gun out of the picture at `now`, and so both hands off it. A gun
+/// that is put away for good leaves his hands where his clips put them.
+pub(crate) fn gun_is_away(thread: &Thread, place: Place, now: GameTime) -> bool {
+    act_in_time(thread, place, now).is_some_and(|act| act.gun == RowGun::Away)
 }
 
 /// What `player` is seen to be at: a clip of a motion that he is to play, which his tree has and which has had time to

@@ -223,6 +223,8 @@ impl During {
 
 /// In the first byte of a row, above what he does under it.
 const HELD: u8 = 4;
+/// Where his hands and his gun are, a number in the two bits of these; the fourth number is free for another state.
+const HANDS: u8 = 8 | 16;
 const LEFT_FREE: u8 = 8;
 const GUN_AWAY: u8 = 16;
 /// The thing's number is in the bits above these.
@@ -242,16 +244,15 @@ impl Motion {
             Played::Held { into, held, out } => (HELD, held, encode_part(into), encode_part(out)),
         };
         let ([into, a, b], [out, c, d]) = (first, last);
-        let left = match self.left {
-            LeftHand::OnTheWeapon => 0,
-            LeftHand::Free => LEFT_FREE,
-        };
-        let gun = match self.gun {
-            RowGun::Held => 0,
-            RowGun::Away => GUN_AWAY,
+
+        // A gun that is away has no hand on it.
+        let hands = match (self.gun, self.left) {
+            (RowGun::Held, LeftHand::OnTheWeapon) => 0,
+            (RowGun::Held, LeftHand::Free) => LEFT_FREE,
+            (RowGun::Away, _) => GUN_AWAY,
         };
         let thing = HandThing::number(self.thing) << THING;
-        [self.during.number() | held | left | gun | thing, main.0, into, a, b, out, c, d]
+        [self.during.number() | held | hands | thing, main.0, into, a, b, out, c, d]
     }
 
     /// None for bytes that no row writes.
@@ -263,10 +264,14 @@ impl Motion {
             (into == NO_CLIP && decode_part([out, c, d])?.is_none()).then_some(())?;
             Played::Once(Part { clip, ms: u16::from_le_bytes([a, b]) })
         };
-        let left = if what & LEFT_FREE != 0 { LeftHand::Free } else { LeftHand::OnTheWeapon };
-        let gun = if what & GUN_AWAY != 0 { RowGun::Away } else { RowGun::Held };
+        let (gun, left) = match what & HANDS {
+            0 => (RowGun::Held, LeftHand::OnTheWeapon),
+            LEFT_FREE => (RowGun::Held, LeftHand::Free),
+            GUN_AWAY => (RowGun::Away, LeftHand::Free),
+            _ => return None,
+        };
         let thing = HandThing::of_number(what >> THING)?;
-        let during = During::of(what & ((1 << THING) - 1) & !(HELD | LEFT_FREE | GUN_AWAY))?;
+        let during = During::of(what & ((1 << THING) - 1) & !(HELD | HANDS))?;
         Some(Motion { during, left, gun, thing, played })
     }
 

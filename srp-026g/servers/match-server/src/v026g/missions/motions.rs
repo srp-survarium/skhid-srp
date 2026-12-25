@@ -67,6 +67,9 @@ fn read(list: &'static str) -> Result<Vec<Listed>, String> {
         if thing.is_some() && gun == RowGun::Held {
             return Err(format!("'{line}': his right hand has his gun, and cannot have a thing too"));
         }
+        if gun == RowGun::Away && left != LeftHand::Free {
+            return Err(format!("'{line}': a gun that is away has no hand on it"));
+        }
         read.push(Listed { base, name, part, left, gun, thing });
     }
     Ok(read)
@@ -125,7 +128,7 @@ fn holds(motions: &Motions, pose: &Pose) -> Option<Motion> {
     let (into, out) = (way(pose.into.as_ref())?, way(pose.out.as_ref())?);
     let row = row(held, Played::Held { into, held: held.part.clip, out });
     // A pose may put the gun away whatever its clip would do with it.
-    Some(if pose.gun == Some(Gun::Hidden) { Motion { gun: RowGun::Away, ..row } } else { row })
+    Some(if pose.gun == Some(Gun::Hidden) { Motion { gun: RowGun::Away, left: LeftHand::Free, ..row } } else { row })
 }
 
 #[cfg(test)]
@@ -193,6 +196,7 @@ mod tests {
             "stand\tclip\t100\tfree\tdropped\t-",
             "stand\tclip\t100\tfree\taway\tmug",
             "stand\tclip\t100\tfree\theld\tbottle",
+            "stand\tclip\t100\tweapon\taway\t-",
         ] {
             assert!(read(wrong).is_err(), "{wrong}");
         }
