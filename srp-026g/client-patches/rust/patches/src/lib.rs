@@ -157,10 +157,14 @@ pub mod mission_squad_view;
 pub mod mission_harm;
 // patch 614: the sounds of a mission that are heard at a place
 pub mod mission_sounds;
+// patch 619: the things of a mission that the world shows in one of two states
+pub mod mission_scenery;
 // patch 616: the camera of a mission's short scenes
 pub mod mission_scene;
 // patch 617: the thing that a mission has carried in both hands
 pub mod mission_thing;
+// patch 623: a mission's part of its map, composed into the project before the game builds it
+pub mod mission_parts;
 // patch 605: a mission's own traps, which its rule lays
 pub mod mission_traps;
 // patch 605: a bear trap that belongs to nobody

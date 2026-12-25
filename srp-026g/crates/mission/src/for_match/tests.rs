@@ -4,7 +4,7 @@ use super::*;
 use crate::Seconds;
 use crate::condition::{Condition, Quantity, Reading};
 use crate::kept_mission;
-use crate::story::{Deed, Step, Tally};
+use crate::story::{Deed, Step, Tally, Timing};
 use crate::words::Relation;
 
 fn name(word: &str) -> Name {
@@ -99,6 +99,7 @@ fn with_waves() -> Mission {
         after: None,
         entry_wait: Seconds(20.0),
         wait_at_most: Seconds(30.0),
+        timing: Timing::Now,
         order: None,
         count: 1,
         per_player: None,

@@ -14,7 +14,12 @@ site = "calm_walk.stand_request"
 handler = "on_stand_request"
 order = 1
 
-# a man who walks: the same
+# a man who crouches in place: the picked clips; a motion's request stays the game's
+[[hook]]
+site = "calm_walk.crouch_clips"
+handler = "on_crouch_clips"
+
+# a man who walks: the same as one who stands
 [[hook]]
 site = "calm_walk.run_clips"
 handler = "on_run_clips"

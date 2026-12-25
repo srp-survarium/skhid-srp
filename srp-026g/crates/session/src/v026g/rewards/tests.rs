@@ -103,6 +103,7 @@ fn result(players: Vec<PlayerResult>) -> MatchResult {
         players,
         paid_as: PaidAs::Normal,
         story_bonus: 0,
+        stashes_found: 0,
     }
 }
 
@@ -1389,6 +1390,7 @@ fn a_missions_report_goes_before_the_screen_to_its_session_alone() {
         lost: Reason::Nothing,
         seconds: 600,
         tasks: Vec::new(),
+        stashes: 0,
     };
     let alice = players[0].session_id;
     players[0].mission_page = Some(MissionPage::new(PanelSpoke::by(alice, &spoke).unwrap(), facts));
@@ -4702,6 +4704,115 @@ fn a_won_mission_pays_everyone_there_and_the_storys_bonus() {
         assert_eq!(kept.full.quest_money, without.full.quest_money + 4_000);
         assert_eq!(*got, got_without + 4_000);
     }
+}
+
+/// `outcome` with two stashes found, both players' panels having spoken of a mission with three.
+fn with_two_stashes(outcome: MatchResult) -> MatchResult {
+    let spoke = Said::new(1, Line::new("L uk").unwrap()).unwrap();
+    let facts = MissionFacts {
+        title: "The Courier".to_owned(),
+        map: "level_01".to_owned(),
+        level: Level::Normal,
+        lost: Reason::Nothing,
+        seconds: 300,
+        tasks: Vec::new(),
+        stashes: 3,
+    };
+    let mut outcome = MatchResult { stashes_found: 2, ..outcome };
+    for player in &mut outcome.players {
+        let proof = PanelSpoke::by(player.session_id, &spoke).unwrap();
+        player.mission_page = Some(MissionPage::new(proof, facts.clone()));
+    }
+    outcome
+}
+
+/// The ids of the items that the account owns.
+fn owned(store: &GameAccounts, account_id: u32) -> Vec<u32> {
+    account(store, account_id).inventory.iter().map(|item| item.item_id).collect()
+}
+
+/// The ids of the items that the stashes gave each account of `report`, as its page has them.
+fn stashed(report: &MatchReport) -> Vec<(u32, Vec<u32>)> {
+    let ids = |page: &MissionPage| page.stash_items().iter().map(|stash| stash.item.item_id).collect();
+    let player = |kept: &PlayerReport| (kept.account_id, kept.mission_page.as_ref().map_or_else(Vec::new, ids));
+    report.players.iter().map(player).collect()
+}
+
+#[test]
+fn a_won_mission_gives_each_player_there_an_item_of_each_found_stash() {
+    let outcome = with_two_stashes(mission_of(0, 300_000));
+    let store = accounts(&outcome.players);
+    let report = Results::new().settle(&outcome, &store, &terms(), &mut Rng::new(3)).unwrap();
+    for (account_id, items) in stashed(&report) {
+        assert_eq!(items.len(), 2, "{account_id}");
+        let has = owned(&store, account_id);
+        assert!(items.iter().all(|id| has.contains(id)), "{account_id}: {items:?}");
+        assert!(account(&store, account_id).drop_cards.contains(&MATCH), "{account_id}: marked");
+    }
+}
+
+#[test]
+fn a_lost_mission_and_a_player_who_left_get_nothing_from_the_stashes() {
+    let lost = with_two_stashes(mission_of(1, 2 * pay::MISSION_LOST_FINISH_AFTER_MS));
+    let mut left = with_two_stashes(mission_of(0, 300_000));
+    (left.players[1].left, left.players[1].present_at_end) = (true, false);
+    let mut unfinished = with_two_stashes(mission_of(0, 300_000));
+    unfinished.end = MatchEnd::Deserted;
+    for (what, outcome, given) in [("lost", lost, [0, 0]), ("left", left, [2, 0]), ("deserted", unfinished, [0, 0])] {
+        let store = accounts(&outcome.players);
+        let before: Vec<_> = [10, 11].map(|account_id| owned(&store, account_id)).into();
+        let report = Results::new().settle(&outcome, &store, &terms(), &mut Rng::new(3)).unwrap();
+        let got: Vec<usize> = stashed(&report).iter().map(|(_, items)| items.len()).collect();
+        assert_eq!(got, given, "{what}");
+        for (index, account_id) in [10, 11].into_iter().enumerate() {
+            assert_eq!(owned(&store, account_id) == before[index], given[index] == 0, "{what}: {account_id}");
+        }
+    }
+}
+
+/// The count is a mission's: no other kind of match gives anything for it.
+#[test]
+fn no_other_match_gives_an_item_for_stashes() {
+    for paid_as in [PaidAs::Normal, PaidAs::PrivateRoom, PaidAs::WithBots] {
+        let outcome = MatchResult { paid_as, ..with_two_stashes(mission_of(0, 300_000)) };
+        let store = accounts(&outcome.players);
+        let report = Results::new().settle(&outcome, &store, &terms(), &mut Rng::new(3)).unwrap();
+        assert!(stashed(&report).iter().all(|(_, items)| items.is_empty()), "{paid_as:?}");
+    }
+}
+
+/// Also once the server has started again and read its reports.
+#[test]
+fn a_mission_reported_again_gives_nothing_more_from_its_stashes() {
+    let outcome = with_two_stashes(mission_of(0, 300_000));
+    let store = accounts(&outcome.players);
+    let results = Results::new();
+    let first = results.settle(&outcome, &store, &terms(), &mut Rng::new(3)).unwrap();
+    let kept = [10, 11].map(|account_id| owned(&store, account_id));
+    let mut repository = MemoryGameRepository::default();
+    results.save_changes(&mut repository);
+    let restored = Results::restored(repository.load_results().unwrap());
+    assert_eq!(stashed(&restored.find(MATCH).expect("kept")), stashed(&first), "shown as it was given");
+    for results in [&results, &restored] {
+        let again = results.settle(&outcome, &store, &terms(), &mut Rng::new(4)).unwrap();
+        assert!(stashed(&again).iter().all(|(_, items)| items.is_empty()));
+        assert_eq!([10, 11].map(|account_id| owned(&store, account_id)), kept);
+    }
+}
+
+/// An account that left and came back has two places in the result, and is one player.
+#[test]
+fn a_player_who_came_back_gets_the_stashes_items_once() {
+    let mut outcome = with_two_stashes(mission_of(0, 300_000));
+    let mut back = outcome.players[0].clone();
+    (back.place, back.session_id) = (2, back.session_id + 100);
+    (outcome.players[0].left, outcome.players[0].present_at_end) = (true, false);
+    outcome.players.push(back);
+    let store = accounts(&outcome.players);
+    let report = Results::new().settle(&outcome, &store, &terms(), &mut Rng::new(3)).unwrap();
+    let alice: Vec<usize> =
+        stashed(&report).iter().filter(|(account_id, _)| *account_id == 10).map(|(_, items)| items.len()).collect();
+    assert_eq!(alice, [2]);
 }
 
 /// The gift of a match's end is off in a mission, and one setting turns it on: a won one then asks no score for it.

@@ -30,7 +30,7 @@ use mission::words::HumanEvent;
 use mission::{Company, Map, Mission, Name, Seconds, Spot, Who};
 
 use super::carried::{Things, changes};
-use super::run::{Happened, Run, Use, World};
+use super::run::{Does, Happened, Run, Use, World};
 use super::word::{Friend, FriendWord};
 
 /// The match as the watch sees it at one moment.
@@ -44,6 +44,10 @@ pub struct Sight<'a> {
     pub dead: BTreeSet<usize>,
     /// The mission's people who are dead, by their places among them ([`mission::cast::Cast::men`]).
     pub dead_men: BTreeSet<usize>,
+    /// Where the feet of the mission's people are who live in the match, by the same places.
+    pub men: BTreeMap<usize, Position>,
+    /// The places of the players at whom somebody has just been shooting.
+    pub under_fire: BTreeSet<usize>,
     /// Where the feet of the story's characters are who live in the match.
     pub characters: BTreeMap<Name, Position>,
     /// Those of the story's characters who go with the players.
@@ -51,6 +55,8 @@ pub struct Sight<'a> {
     /// What men have just called out for their groups: that one saw a player, misses a mate or found one dead. One for
     /// each man who called.
     pub groups_call: Vec<Happening>,
+    /// The places of the match whose bodies a foe sees now, or by whom a shot has just fallen.
+    pub threatened: BTreeSet<usize>,
     pub things: Things,
     /// Whether nothing of the map stands between two places.
     pub is_clear: &'a dyn Fn(Position, Position) -> bool,
@@ -121,6 +127,10 @@ struct Hold {
 pub struct Seen {
     pub happened: Vec<Happened>,
     pub told: Vec<ToldAFriend>,
+    /// The player who has just taken a thing with the use key, by the thing; of two at once the one at the earlier place.
+    pub takers: BTreeMap<Name, usize>,
+    /// What players have done with a carried thing. The story hears of it as the world shows it changing hands.
+    pub handled: Vec<Handled>,
     /// What has become of players, each with his place in the match; the story hears the same without the places.
     pub fates: Vec<(usize, HumanEvent)>,
 }
@@ -131,6 +141,21 @@ pub struct ToldAFriend {
     pub by: usize,
     pub friend: Name,
     pub word: FriendWord,
+}
+
+/// The player at this place in the match has held the use key for as long as it takes to take the carried thing up, or to
+/// put it down.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Handled {
+    pub by: usize,
+    pub handling: Handling,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Handling {
+    TakeUp,
+    /// At the place where the mission has a player put it down for good.
+    PutDown,
 }
 
 /// What a player could do with the use key.
@@ -164,7 +189,7 @@ impl Watch {
         happened.extend(seen.fates.iter().map(told));
         happened.extend(self.deaths(sight, &run.mission().cast));
         // A target is mended by one player at a time: who holds the key at it keeps it from the others.
-        let mends = |spot: &Spot| uses.iter().any(|one| one.mends.is_some() && one.spot == spot);
+        let mends = |spot: &Spot| uses.iter().any(|one| matches!(one.does, Does::Mends(_)) && one.spot == spot);
         let holds = self.players.iter().filter_map(|(place, before)| Some((before.hold.as_ref()?.spot.clone(), *place)));
         let mut mending: BTreeMap<Spot, usize> = holds.filter(|(spot, _)| mends(spot)).collect();
         let mut players = BTreeMap::new();
@@ -181,14 +206,34 @@ impl Watch {
                 at: sight.at,
                 what: Happening::Enter(area),
             }));
-            let looks_at = player.looks_at(spots(&uses, &friends), sight, run.mission());
+            let his_uses = open_to(&uses, *place, sight);
+            let looks_at = player.looks_at(spots(&his_uses, &friends), sight, run.mission());
             mending.retain(|spot, holder| holder != place || looks_at == Some(spot));
             let looks_at = looks_at.filter(|spot| mending.get(*spot).is_none_or(|holder| holder == place));
-            let (hold, used) = before.goes_on(&player.presses, looks_at, sight.at, &uses);
+            let (hold, used) = before.goes_on(&player.presses, looks_at, sight.at, &his_uses);
             if let Some(hold) = hold.as_ref().filter(|hold| mends(&hold.spot)) {
                 mending.insert(hold.spot.clone(), *place);
             }
-            happened.extend(used);
+            for (at, one) in used {
+                let what = match one.does {
+                    Does::Fires(_) => {
+                        if let Spot::Thing(thing) = &one.spot {
+                            seen.takers.entry(thing.clone()).or_insert(*place);
+                        }
+                        Happening::Use { spot: one.spot.clone(), hold: one.hold }
+                    }
+                    Does::Mends(target) => Happening::Mended(target.clone()),
+                    Does::TakesUp(_) => {
+                        seen.handled.push(Handled { by: *place, handling: Handling::TakeUp });
+                        continue;
+                    }
+                    Does::PutsDown(_) => {
+                        seen.handled.push(Handled { by: *place, handling: Handling::PutDown });
+                        continue;
+                    }
+                };
+                happened.push(Happened { at, what });
+            }
             if let Some((friend, word)) = looks_at.and_then(|spot| word_at(spot, sight, &friends))
                 && player.presses.iter().any(|press| press.down > before.pressed)
             {
@@ -287,13 +332,13 @@ impl Before {
     }
 
     /// What he holds the key at now, and what he has used since the last look.
-    fn goes_on(
+    fn goes_on<'u>(
         &self,
         presses: &[Press],
         looks_at: Option<&Spot>,
         now: Duration,
-        uses: &[Use],
-    ) -> (Option<Hold>, Vec<Happened>) {
+        uses: &[Use<'u>],
+    ) -> (Option<Hold>, Vec<(Duration, Use<'u>)>) {
         let (mut hold, mut used) = (None, Vec::new());
         for press in presses {
             let Some((spot, counted)) = self.used_with(press, looks_at) else {
@@ -301,7 +346,10 @@ impl Before {
             };
             let held = press.up.unwrap_or(now).saturating_sub(press.down);
             used.extend(done(uses, spot, press.down, counted, held));
-            hold = press.up.is_none().then(|| Hold {
+            // A use that lacks something is read and not held: once it is there, the key is pressed anew.
+            let is_locked = !uses.iter().any(|one| one.spot == spot && one.lacks.is_none())
+                && uses.iter().any(|one| one.spot == spot);
+            hold = (press.up.is_none() && !is_locked).then(|| Hold {
                 spot: spot.clone(),
                 counted: held,
             });
@@ -330,16 +378,23 @@ impl Before {
 pub fn offered<'a>(sight: &Sight, run: &'a Run, world: &dyn World) -> BTreeMap<usize, Offer<'a>> {
     let uses = run.uses(sight.at, world);
     let friends = friends(sight, &uses);
-    let before = |player: &Player| {
-        let spot = player.looks_at(spots(&uses, &friends), sight, run.mission())?;
-        if let Some(&one) = uses.iter().find(|one| one.spot == spot) {
+    let before = |place: usize, player: &Player| {
+        let his_uses = open_to(&uses, place, sight);
+        let spot = player.looks_at(spots(&his_uses, &friends), sight, run.mission())?;
+        if let Some(&one) = his_uses.iter().find(|one| one.spot == spot) {
             return Some(Offer::Use(one));
         }
         word_at(spot, sight, &friends).map(|(_, word)| Offer::Word(word))
     };
     let players = sight.players.iter();
-    let offered = players.filter_map(|(place, player)| Some((*place, before(player)?)));
+    let offered = players.filter_map(|(place, player)| Some((*place, before(*place, player)?)));
     offered.collect()
+}
+
+/// Those of these uses that the player at this place could do now.
+fn open_to<'a>(uses: &[Use<'a>], place: usize, sight: &Sight) -> Vec<Use<'a>> {
+    let his = uses.iter().filter(|one| one.is_open_to(place, &sight.things));
+    his.copied().collect()
 }
 
 /// The friends at whom the key is a player's word: no rule waits for a use at them.
@@ -382,26 +437,20 @@ fn areas_at(map: &Map, feet: Position) -> BTreeSet<Name> {
     inside.cloned().collect()
 }
 
-/// The uses of this spot whose time has come since the last look: the key went down at `down` and was held for `held` by
-/// now, and for `counted` by the last look (None: it is a new press).
-fn done(
-    uses: &[Use],
+/// The uses of this spot whose time has come since the last look, each with the moment: the key went down at `down` and was
+/// held for `held` by now, and for `counted` by the last look (None: it is a new press).
+fn done<'u>(
+    uses: &[Use<'u>],
     spot: &Spot,
     down: Duration,
     counted: Option<Duration>,
     held: Duration,
-) -> Vec<Happened> {
-    let here = uses.iter().filter(|one| one.spot == spot);
-    let done = here.filter_map(|one| {
+) -> Vec<(Duration, Use<'u>)> {
+    let here = uses.iter().filter(|one| one.spot == spot && one.lacks.is_none());
+    let done = here.filter_map(|&one| {
         let takes = one.hold.map_or(Duration::ZERO, Seconds::duration);
         let is_new = counted.is_none_or(|counted| takes > counted);
-        (is_new && takes <= held).then(|| Happened {
-            at: down.saturating_add(takes),
-            what: match one.mends {
-                Some(target) => Happening::Mended(target.clone()),
-                None => Happening::Use { spot: spot.clone(), hold: one.hold },
-            },
-        })
+        (is_new && takes <= held).then(|| (down.saturating_add(takes), one))
     });
     done.collect()
 }

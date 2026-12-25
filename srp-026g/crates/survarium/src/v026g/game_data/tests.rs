@@ -102,7 +102,7 @@ fn srp_needs_readable_server_game_data() {
     let mut projects = opened.projects.clone();
     with_free_for_all_maps(&mut files, &mut projects);
     with_mission_map(&mut files, &mut projects);
-    with_calm_men(&mut files);
+    with_mission_sets(&mut files);
     with_twists_only_map(&mut files);
     with_faces(&mut files);
     assert_eq!(files, shared().files);

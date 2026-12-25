@@ -112,6 +112,13 @@ impl<'t> GameWorld<'t> {
         Some(GameWorld { this, thread: ctx.thread() })
     }
 
+    /// The place in the match of the player at `player_names.enemy_spotted`.
+    pub fn place_at_name_enemy(ctx: &Context<'_>) -> Option<Place> {
+        // SAFETY: as at_minimap_enemy: render_name's player, live, whose place is read once.
+        let place = unsafe { read(raw::site::player_names_enemy_spotted::player(ctx)?.place()) };
+        Place::new(place)
+    }
+
     /// The hud's world at `player_icons.enemy_ids` (initialize_match).
     pub fn at_enemy_ids(ctx: &'t Context<'_>) -> Option<GameWorld<'t>> {
         // SAFETY: initialize_match's ui in ESI and its world (+18h), alive while it runs.

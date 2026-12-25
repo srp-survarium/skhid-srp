@@ -1,5 +1,5 @@
-//! When a man who goes with the players is at ease ([`Ease`]): he walks calmly, his rifle low. And the gestures that such a
-//! man, or any other, is to make ([`Gestures`]): the games play them only for a man who is calm and stands.
+//! When a man who goes with the players is at ease ([`Ease`]): he walks calmly or jogs calmly, his rifle low. And the
+//! gestures that such a man, or any other, is to make ([`Gestures`]): the games play them only for a man who is calm and stands.
 
 use std::time::Duration;
 
@@ -13,25 +13,25 @@ pub(crate) struct Around {
     /// When he last saw or heard an enemy, by the stamp of his memory. None: he knows of none.
     pub(crate) sensed_ms: Option<u32>,
     /// He and the players beside him hold a pace for which there is a calm gait.
-    pub(crate) all_stand: bool,
+    pub(crate) calm_paced: bool,
     /// He is about to make a gesture, or makes one: he need not have stood for a while.
     pub(crate) gestures: bool,
 }
 
-/// At first he has had no trouble, and is at ease once everybody has stood for a while.
+/// At first he has had no trouble, and is at ease once everybody has held such a pace for a while.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Ease {
     /// So long after a trouble he stays on his guard: his own.
     rest: Duration,
     troubled: Option<Time>,
-    stands_since: Option<Time>,
+    calm_since: Option<Time>,
     sensed_ms: Option<u32>,
     is_at_ease: bool,
 }
 
 impl Ease {
     pub(crate) fn resting(rest: Duration) -> Self {
-        Self { rest, troubled: None, stands_since: None, sensed_ms: None, is_at_ease: false }
+        Self { rest, troubled: None, calm_since: None, sensed_ms: None, is_at_ease: false }
     }
 
     pub(crate) fn step(&mut self, now: Time, around: Around, settles: Duration) {
@@ -40,8 +40,8 @@ impl Ease {
         if around.danger || senses_anew {
             self.troubled = Some(now);
         }
-        self.stands_since = around.all_stand.then(|| self.stands_since.unwrap_or(now));
-        let has_settled = self.stands_since.is_some_and(|since| now >= since.after(settles));
+        self.calm_since = around.calm_paced.then(|| self.calm_since.unwrap_or(now));
+        let has_settled = self.calm_since.is_some_and(|since| now >= since.after(settles));
         let has_rested = self.troubled.is_none_or(|troubled| now >= troubled.after(self.rest));
         self.is_at_ease = has_rested && (has_settled || around.gestures);
     }
@@ -147,12 +147,12 @@ mod tests {
     }
 
     #[test]
-    fn he_is_at_ease_after_a_while_of_standing_and_long_after_a_trouble() {
+    fn he_is_at_ease_after_a_while_at_a_calm_pace_and_long_after_a_trouble() {
         let mut man = Man { ease: Ease::resting(Duration::from_secs(9)), ms: 0 };
-        let quiet = Around { all_stand: true, ..Around::default() };
+        let quiet = Around { calm_paced: true, ..Around::default() };
         assert!(!man.goes(2, quiet));
         assert!(man.goes(2, quiet), "after three seconds");
-        assert!(!man.goes(1, Around { all_stand: false, ..quiet }), "somebody sets off");
+        assert!(!man.goes(1, Around { calm_paced: false, ..quiet }), "somebody runs");
         assert!(man.goes(4, quiet));
         for trouble in [Around { danger: true, ..quiet }, Around { sensed_ms: Some(7), ..quiet }] {
             assert!(!man.goes(1, trouble), "at once: {trouble:?}");

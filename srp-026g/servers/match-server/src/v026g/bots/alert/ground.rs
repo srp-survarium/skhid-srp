@@ -35,7 +35,6 @@ impl Ground {
     }
 
     /// A circle.
-    #[cfg(test)]
     pub(crate) fn round(middle: Vec3, reach_m: f32) -> Self {
         let at = Name::new("middle").expect("a name");
         let ground = Shape::Circle { at, r: mission::Metres(reach_m.into()) };
