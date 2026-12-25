@@ -2434,7 +2434,8 @@ package
          open();
          where();
          where();
-         var looks:Array = ["sound_play "];
+         // New room also asks for the offered missions, which changes nothing.
+         var looks:Array = ["sound_play ", "find_players S1M;L;"];
          for each(var name:String in ["STATE", "LIST", "POOL", "SETTINGS", "FRIEND_ROOMS"])
             looks.push("request_players_range " + wire(name) + " ");
          var said:Array = asked.filter(function(call:String, ... rest):Boolean
