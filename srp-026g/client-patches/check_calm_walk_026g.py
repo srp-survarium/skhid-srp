@@ -53,7 +53,7 @@ WEAPON_TABLE = 0xA04174
 MAN = 0x37000000
 PLAYER, INVENTORY, GUN, OWN, STATE, SELECTOR, REQUEST, TREE, CLIPS = (MAN + 0x10000 * at for at in range(9))
 CLIP_SIZE, REFERENCES, HOLDERS = 0x100, 0xDC, 1000   # a clip is a managed resource
-CALM, MOTIONS = clips.LISTS
+CALM, MOTIONS, DOWNED = clips.LISTS
 STAND, AHEAD, START, RIGHT, STOP = 0, 6, 12, 18, 48
 SLOTS = 54                               # of each table
 TABLES = ("", " aimed", " crouched", " crouched aimed")  # of a list, on end
@@ -123,7 +123,7 @@ class Game(clips.World):
     def _make_clips(self):
         """The clips of his gun's set and of the calm list, each with a name."""
         self.names = {}
-        for of, clip_set in (("own", OWN), ("calm", CALM), ("motion", MOTIONS)):
+        for of, clip_set in (("own", OWN), ("calm", CALM), ("motion", MOTIONS), ("downed", DOWNED)):
             for view, block in BLOCKS.items():
                 for slot in range(len(TABLES) * SLOTS):
                     clip = CLIPS + CLIP_SIZE * len(self.names)
