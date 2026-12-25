@@ -222,8 +222,7 @@ impl Line {
         // One who was killed on the way says nothing: a holder who counts the time knows only that the other does not come.
         let is_silent = matches!(wait, Wait::Misses { .. }) && !(look.is_alive)(by);
         let waiting = holder.filter(|&holder| holder != by && (look.is_at_ease)(holder));
-        let may_come = is_silent || (look.is_at_ease)(by);
-        let Some(holder) = waiting.filter(|_| may_come && table.claimant(&self.post) == Some(by)) else {
+        let Some(holder) = waiting.filter(|_| (look.is_at_ease)(by) && table.claimant(&self.post) == Some(by)) else {
             return self.is_off(by, at, table, &mut looked.changed);
         };
         // Also to a holder who is dead: the one who comes knows no better.

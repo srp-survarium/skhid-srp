@@ -11,7 +11,7 @@ use mission_rule::CalmPace;
 use survarium::v026g::loadouts::{BotEquipment, BotRole, BotTier, RusherKits, bot_profile};
 use survarium::v026g::match_msgs::{PlayerInput, WireTime};
 
-use super::alert::{Call, Does, Errand, Event, Ground, Job, Kind, Known, LastKnown, Noise, Quarry, Shot, Sign, SignKind, Task, Time, Where};
+use super::alert::{Call, Does, Errand, Event, Ground, Guard, Job, Kind, Known, LastKnown, Noise, Quarry, Shot, Sign, SignKind, Task, Time, Where};
 use super::pools::Pools;
 use super::geom::yaw_to;
 use super::kin::wrap;
@@ -656,6 +656,8 @@ fn a_man_who_fights_or_is_waited_for_keeps_his_body() {
 #[test]
 fn who_comes_back_knows_what_he_knew() {
     let mut game = a_guard_at_rest();
+    // Something that a man who is new to the match does not know.
+    game.happens(GUARD, Event::Group(Guard::WARY_FOR_GOOD));
     let remembered = game.bots.remembers(GUARD).expect("a man of a group");
     let before = game.bots.bots[GUARD].as_ref().expect("a bot").features.alert.man().cloned();
     game.bots.takes_away(GUARD);
@@ -782,8 +784,8 @@ fn one_man_goes_after_a_group_that_does_not_answer() {
     }
 }
 
-/// The one who was to relieve the guard does not come. The mate goes where he would have come from while the guard stays, the one who did
-/// not come is missed, and the guard is wary from then on.
+/// The one who was to relieve the guard does not come and is missed. The mate goes where he would have come from, and the guard stays
+/// and watches him go. The group is on guard from then on.
 #[test]
 fn a_man_goes_to_look_for_a_mate_who_does_not_come() {
     const PLACE: [f32; 2] = [10.0, 30.0];
@@ -793,7 +795,9 @@ fn a_man_goes_to_look_for_a_mate_who_does_not_come() {
     assert_eq!(game.known(FAR), Some(Known::Missed));
     let [mate_m, guard_m] = game.goes_m([MATE, GUARD], 9_000);
     assert!(mate_m > 6.0 && guard_m < 1.5, "{mate_m} m and {guard_m} m");
-    assert_eq!(game.level(GUARD), Alert::Wary);
+    assert_eq!(game.level(GUARD), Alert::Suspicious, "he waits to hear of his mate");
+    let watch = game.bots.sides.of(group()).features.alert.as_ref().expect("a group on watch");
+    assert!(watch.is_on_guard(game.clock + 600_000));
 }
 
 /// He hears a noise on his way, looks into that, and goes on to where he was sent.
