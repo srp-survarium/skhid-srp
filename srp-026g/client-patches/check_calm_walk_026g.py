@@ -379,7 +379,7 @@ def the_crouched(stock, tense, motions):
 
 def the_jog(stock, calm, jogging):
     stands, walks = False, True
-    own_walk = stock.picks(True)[0]
+    own_walk, own_stand = stock.picks(True)[0], stock.picks(False)[0]
     jogs_on = (CALM, JOG, 0, 0.3, 0)
     for what, game, does, tree, slot, asked in (
             ("he stood calmly", jogging, walks, (STANDS_CALMLY,), JOG, True),
@@ -390,7 +390,8 @@ def the_jog(stock, calm, jogging):
         game.plays(*tree)
         request, held = game.picks(does)
         pair = (f"calm {slot} eye", f"calm {slot} body")
-        assert request == Request(*pair, own_walk.piece, GAIT, 1, own_walk.rest), (what, request)
+        own = own_walk if does else own_stand
+        assert request == Request(*pair, own.piece, GAIT, 1, own.rest), (what, request)
         assert held == dict.fromkeys(pair, 1), (what, held)
         assert game.is_asked_again(does) == asked, what
     print("ok: a calm man who is let jog has the calm jog while he goes, and the walk as he stops or is let walk again")
