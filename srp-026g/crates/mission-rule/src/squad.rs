@@ -219,7 +219,7 @@ pub(crate) struct Squad {
     pub(crate) stances: [Stance; PLACES as usize],
     /// What each would die of: from the hit until he dies of it or begins to get up.
     pub(crate) blows: [Option<Blow>; PLACES as usize],
-    /// How often each was helped up in the life he has.
+    /// How often a help has saved each in the life he has.
     pub(crate) got_up: [u8; PLACES as usize],
     /// Whom a hit has taken health from since the last step.
     pub(crate) hit: Places,
@@ -281,7 +281,7 @@ impl State {
         self.squad.blows[usize::from(place.get())] = Some(blow);
     }
 
-    /// How often the one who lives at `place` was helped up in this life: which of his falls the next one is.
+    /// How often a help has saved the one who lives at `place` in this life: which of his falls the next one is.
     pub fn got_up(&self, place: Place) -> u8 {
         self.squad.got_up[usize::from(place.get())]
     }
@@ -346,14 +346,13 @@ impl State {
                 // Nobody is to die of a blow that he stands after.
                 None if stance == Stance::Stands => self.squad.blows[at] = None,
                 None | Some(Act::Fall) => {}
-                Some(Act::Rise) => self.squad.blows[at] = None,
+                // The help has saved him: a fall from here on, even before he stands, is another one.
+                Some(Act::Rise) => {
+                    self.squad.blows[at] = None;
+                    self.squad.got_up[at] = self.squad.got_up[at].wrapping_add(1);
+                }
                 Some(Act::Stand) => {}
                 Some(Act::Die) => actions.blows[at] = self.squad.blows[at].take(),
-            }
-            // The help has saved him once he is up, or felled anew on his way up: his next fall is another one.
-            let was_helped = matches!(before.stances[at], Stance::Rising { .. });
-            if was_helped && matches!(act, Some(Act::Stand | Act::Fall)) {
-                self.squad.got_up[at] = self.squad.got_up[at].wrapping_add(1);
             }
         }
         self.squad.break_off(&squad.players, now);
