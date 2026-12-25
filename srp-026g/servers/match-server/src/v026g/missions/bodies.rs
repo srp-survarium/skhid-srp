@@ -214,11 +214,11 @@ impl Bodies {
     }
 
     /// The match has no body for him at this time: his search for an entry begins when it has one. A man of a wave that has
-    /// waited long enough for his does not come.
-    pub fn has_nobody_for(&mut self, man: usize, now: StoryTime) {
+    /// waited long enough for his does not come, unless a place is `promised` to him, which is only being emptied.
+    pub fn has_nobody_for(&mut self, man: usize, now: StoryTime, promised: bool) {
         let member = &mut self.0[man];
         if let State::Looks { search, .. } = &mut member.state {
-            if member.body_by.is_some_and(|body_by| now > body_by) {
+            if !promised && member.body_by.is_some_and(|body_by| now > body_by) {
                 log::info!("The mission's man {man} finds no body in time: his wave comes without him");
                 member.state = State::NeverCame;
             } else {
@@ -859,7 +859,7 @@ mod tests {
         play.bodies.waves_come(StoryTime(play.now));
         play.seen = vec!["log"];
         for _ in 0..200 {
-            play.bodies.has_nobody_for(0, StoryTime(play.now));
+            play.bodies.has_nobody_for(0, StoryTime(play.now), false);
             play.hear(1_000);
         }
         assert_eq!(play.round(), NOBODY, "the log is seen, and no other entry is his yet");
@@ -902,9 +902,11 @@ mod tests {
         let due = StoryTime(play.now);
         play.bodies.send(0, &Wave { from: vec![name("log")], entry_wait: 20_000, body_wait: 30_000 }, due);
         play.bodies.waves_come(due);
-        play.bodies.has_nobody_for(0, due.saturating_add(30_000));
+        play.bodies.has_nobody_for(0, due.saturating_add(30_000), false);
         assert_eq!(play.bodies.presence(0), Presence::Coming);
-        play.bodies.has_nobody_for(0, due.saturating_add(30_001));
+        play.bodies.has_nobody_for(0, due.saturating_add(30_001), true);
+        assert_eq!(play.bodies.presence(0), Presence::Coming, "a place is being emptied for him");
+        play.bodies.has_nobody_for(0, due.saturating_add(30_001), false);
         assert_eq!(play.bodies.presence(0), Presence::NeverCame);
         assert_eq!(play.round(), NOBODY);
     }
