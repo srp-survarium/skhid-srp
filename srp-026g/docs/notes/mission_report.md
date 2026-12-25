@@ -30,7 +30,8 @@ must match.
 
 ## The game's side (patch 615)
 
-`rust/patches/src/mission_results.rs`. The last report's body is kept. The lobby movie asks for its match's report
+`rust/patches/src/mission_results.rs`. The last report's body is kept, on the game's heap (the patches' arena has no
+room for the longest one). The lobby movie asks for its match's report
 as it shows the results, `ExternalInterface.call("srp_mission_report", <match>)`, and before the call returns is
 given `root.srp_mission_report(title, map, difficulty, lost code, lost words, seconds, restarts used, restarts
 allowed, stashes found, stashes total)` and then `root.srp_mission_task(state, flags, counted, of, title, why code,
