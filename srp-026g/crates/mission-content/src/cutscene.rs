@@ -32,7 +32,7 @@ pub(crate) fn read(definitions: &mut Definitions) -> BTreeMap<Name, Cutscene> {
             roles: roles(reader, block),
             actors: actors(block),
             on_dead,
-            players: block.at_most_once("players").map_or(0, |line| line.one("most")),
+            players: block.at_most_once("players").map_or(0, |line| actors_number(line.one("most"))),
             shots,
             after: block.at_most_once("after").map_or_else(Vec::new, |line| scene_steps(reader, line.block())),
             captions_only: steps_of(reader, block.at_most_once("captions-only")),
@@ -73,10 +73,15 @@ fn shot(reader: &mut Reader, line: Given) -> Option<Shot> {
     })
 }
 
+/// A number of actors as the schema lets it through.
+fn actors_number(number: i64) -> u8 {
+    u8::try_from(number).unwrap_or(MOST_ACTORS)
+}
+
 /// The numbers of actors with which the line says the shot is shown; none: it says neither end.
 fn with_players(line: Given) -> Option<[u8; 2]> {
-    let from = line.at_most_one::<u8>("players-from");
-    let to = line.at_most_one::<u8>("players-to");
+    let from = line.at_most_one::<i64>("players-from").map(actors_number);
+    let to = line.at_most_one::<i64>("players-to").map(actors_number);
     (from.is_some() || to.is_some()).then(|| [from.unwrap_or(1), to.unwrap_or(MOST_ACTORS)])
 }
 

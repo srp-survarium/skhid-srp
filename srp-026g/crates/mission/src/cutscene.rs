@@ -14,7 +14,7 @@ use crate::units::{Degrees, Metres, Seconds};
 use crate::words::CamSide;
 use crate::{Name, Spot};
 
-pub use players::{MOST_ACTORS, player_name, player_number, players_named};
+pub use players::{MOST_ACTORS, player_name, player_number, players_in_mission, players_in_step};
 pub use timing::{BLACK_FOR, OWN_FOR};
 
 impl Cutscene {

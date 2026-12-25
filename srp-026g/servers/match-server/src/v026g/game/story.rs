@@ -531,6 +531,7 @@ impl Game {
                             game.stands_anew(play.relations());
                         }
                         game.go_on_with_pairs(story, now);
+                        game.go_on_with_actors(story, now);
                         let found = story.found().cloned().collect();
                         for (door, by) in game.work_doors(&found, now) {
                             story.door_opened(door, by);
@@ -637,7 +638,7 @@ impl Game {
 
     fn do_due(&mut self, story: &mut Story, due: Due, now: Instant) {
         // The match puts back nothing yet: a mission that asks for it is refused (missions/unmet.rs).
-        let Due { deeds, released, pressed, called_off, told, voices, spoken, plans, words, gestures, noted, end, handled, turned, joined, working, checkpoint, restart: _, camera, protected, put_out } =
+        let Due { deeds, released, pressed, called_off, told, voices, spoken, plans, words, gestures, noted, end, handled, turned, joined, working, checkpoint, restart: _, camera, actors, protected, put_out } =
             due;
         for note in noted {
             log::info!("Match {:#x}: the story: {note}", self.id);
@@ -663,6 +664,8 @@ impl Game {
         if std::mem::take(&mut story.fight_began) {
             self.end_music_for_a_fight(now);
         }
+        // Before the deeds, which may name them.
+        self.casts(&actors, now);
         let parts = story.parts();
         for (name, gesture) in &gestures {
             self.has_him_make(meant_man(&story.mission.cast, &parts, name), gesture, now);
@@ -734,6 +737,9 @@ impl Game {
 
     /// `at`: the story's time; `now`: the server's, at which the games are told what is commanded.
     fn do_deed(&mut self, mission: &Mission, parts: &BTreeMap<Name, usize>, deed: &Deed, at: StoryTime, now: Instant) {
+        if self.actor_deed(mission, deed, at.duration(), now) {
+            return;
+        }
         match deed {
             Deed::Say { speaker: Speaker::Character(name), gesture: Some(gesture), .. } => {
                 self.has_him_make(meant_man(&mission.cast, parts, name), gesture, now);
@@ -815,7 +821,7 @@ impl Game {
             let command = match &camera {
                 None => Command::GoOn,
                 Some((name, camera)) => {
-                    let meant = Meant { cast: &story.mission.cast, parts, men: people.men() };
+                    let meant = Meant { cast: &story.mission.cast, parts, men: people.men(), actors: people.actors() };
                     let view = shots::view(&story.mission.cutscenes, name, *camera, &meant);
                     if view.shot.is_none() && matches!(camera, Camera::Shot { .. }) {
                         log::warn!("Match {id:#x}: the short scene '{name}' has a shot of a man who is not there: it is black");
@@ -844,7 +850,7 @@ impl Game {
     /// Tells the games whom to keep from harm, when that is others than before: the protected who have a body.
     fn guard_the_protected(&mut self, story: &mut Story, parts: &BTreeMap<Name, usize>, protected: &BTreeSet<Name>, now: Instant) {
         self.with_people(|game, people| {
-            let meant = Meant { cast: &story.mission.cast, parts, men: people.men() };
+            let meant = Meant { cast: &story.mission.cast, parts, men: people.men(), actors: people.actors() };
             let guarded: Places = protected.iter().filter_map(|name| meant.place(name)).collect();
             if guarded != story.guarded {
                 game.command(people, Command::Guard(guarded), now);

@@ -264,7 +264,7 @@ impl<'a> Playing<'a> {
             };
             if matches!(self.state.sequences[at].next, Next::Gather(_)) {
                 // Whoever asks what comes of it waits for nobody.
-                self.fill_reel(at, true, now);
+                self.fill_reel(at, Some(Vec::new()), now);
                 continue;
             }
             if pace == Pace::Waits && matches!(self.state.sequences[at].next, Next::Walk { .. }) {

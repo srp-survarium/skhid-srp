@@ -7,7 +7,7 @@ use std::ops::RangeInclusive;
 use super::{Cutscene, Eye, Shot};
 use crate::names::{Asks, NameKind};
 use crate::story::{Deed, Step};
-use crate::{Name, Spot};
+use crate::{Mission, Name, Spot};
 
 /// So many actors can a scene have.
 pub const MOST_ACTORS: u8 = 3;
@@ -25,8 +25,17 @@ pub fn player_number(name: &Name) -> Option<u8> {
     (1..=MOST_ACTORS).find(|one| number == one.to_string())
 }
 
-/// Calls `each` with the number of every actor who is named in this, as often as he is.
-pub fn players_named<T: Asks + Clone>(what: &T, mut each: impl FnMut(u8)) {
+/// Calls `each` with the number of every actor who is named in this step, as often as he is.
+pub fn players_in_step(step: &Step, each: impl FnMut(u8)) {
+    players_named(step, each);
+}
+
+/// The same of the whole mission.
+pub fn players_in_mission(mission: &Mission, each: impl FnMut(u8)) {
+    players_named(mission, each);
+}
+
+fn players_named<T: Asks + Clone>(what: &T, mut each: impl FnMut(u8)) {
     what.clone().asks(&mut |kind, name| {
         if kind == NameKind::Character
             && let Some(number) = player_number(name)

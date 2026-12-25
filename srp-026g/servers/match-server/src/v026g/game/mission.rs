@@ -1,5 +1,6 @@
 //! A mission's people in its match: what a world shows of them, and what the games are told so that they come in.
 
+mod actors;
 mod blame;
 mod camp;
 mod commands;
@@ -101,6 +102,8 @@ pub(super) struct People {
     /// The motions of two that the story has asked for.
     meetings: Meetings,
     teleporting: teleports::Teleporting,
+    /// The players who are actors of a short scene.
+    acting: actors::Acting,
     /// For a man who is to come to it in a player's steps.
     in_steps: InSteps,
     men: MenInPlaces,
@@ -339,6 +342,7 @@ impl People {
             stows: Stows::default(),
             meetings: Meetings::default(),
             teleporting: Default::default(),
+            acting: Default::default(),
             at_stops: BTreeMap::new(),
             traps: laid_at_the_start(&mission).collect(),
             traps_laid_ms: 0,
@@ -499,6 +503,7 @@ impl People {
         self.stows = Stows::default();
         self.meetings.end_all();
         self.teleporting.clear();
+        self.acting.clear();
         let thing = thing.and_then(|kept| Some(self.thing.as_mut()?.put_back(kept)));
         self.doors.put_back(doors).into_iter().chain(thing).collect()
     }

@@ -13,7 +13,7 @@ fn name(word: &str) -> Name {
 }
 
 fn shot(eye: Eye, look: Option<Spot>) -> Shot {
-    Shot { eye, look, zoom: None, lasts: Seconds(4.0), through_black: false, steps: Vec::<Step>::new() }
+    Shot { eye, look, zoom: None, lasts: Seconds(4.0), through_black: false, with_players: None, steps: Vec::<Step>::new() }
 }
 
 fn cutscene(shots: Vec<Shot>) -> Cutscene {
@@ -26,6 +26,8 @@ fn cutscene(shots: Vec<Shot>) -> Cutscene {
         roles: BTreeMap::new(),
         actors: Vec::new(),
         on_dead: None,
+        players: 0,
+        after: Vec::new(),
         shots,
         captions_only: Vec::new(),
     }
@@ -69,12 +71,13 @@ fn a_command_says_the_row_of_the_shot_and_the_men_it_is_taken_by() {
 
     let men = MenInPlaces::behind(1, &mission.cast);
     let parts = BTreeMap::new();
-    let meant = Meant { cast: &mission.cast, parts: &parts, men: &men };
+    let meant = Meant { actors: &[], cast: &mission.cast, parts: &parts, men: &men };
     let shown = view(&cutscenes, &name("second"), Camera::Shot { shot: 0, lasts: Duration::from_secs(4) }, &meant);
     let at = meant.place(&who).expect("he has a place");
     assert_eq!(
         shown,
         View {
+            eyes: false,
             black: false,
             shot: Some(Showing {
                 shot: ShotRow::new(2).unwrap(),
@@ -98,7 +101,7 @@ fn a_shot_of_a_man_who_has_no_place_is_black() {
     let place = men.place_of(man).expect("he had a place");
     men.lend(place, (man + 1) % mission.cast.men().len());
     let parts = BTreeMap::new();
-    let meant = Meant { cast: &mission.cast, parts: &parts, men: &men };
+    let meant = Meant { actors: &[], cast: &mission.cast, parts: &parts, men: &men };
     let shown = view(&cutscenes, &name("first"), Camera::Shot { shot: 0, lasts: Duration::from_secs(4) }, &meant);
     assert_eq!(shown, View::BLACK);
 }

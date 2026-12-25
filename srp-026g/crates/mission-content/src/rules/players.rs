@@ -48,7 +48,7 @@ pub(super) fn faults(sources: &Sources, mission: &Mission) -> Vec<FileFault> {
         }
     }
     let mut everywhere = 0;
-    players_named(mission, |_| everywhere += 1);
+    players_in_mission(mission, |_| everywhere += 1);
     if everywhere > in_scenes && faults.is_empty() {
         let head = sources.head_file();
         let line = head.checked.lines().once("mission").node.line;
@@ -60,7 +60,7 @@ pub(super) fn faults(sources: &Sources, mission: &Mission) -> Vec<FileFault> {
 /// How often players are named in the step.
 fn named(step: &Step) -> usize {
     let mut named = 0;
-    players_named(step, |_| named += 1);
+    players_in_step(step, |_| named += 1);
     named
 }
 
@@ -72,7 +72,7 @@ fn of_scene(cutscene: &Cutscene) -> Vec<(Option<usize>, PlayerSlip)> {
     }
     for (place, shot) in cutscene.shots.iter().enumerate() {
         let mut highest = shot.player_of_camera();
-        shot.steps.iter().for_each(|step| players_named(step, |number| highest = highest.max(number)));
+        shot.steps.iter().for_each(|step| players_in_step(step, |number| highest = highest.max(number)));
         if highest > cutscene.players {
             slips.push((Some(place), PlayerSlip::NoSuchActor { number: highest, has: cutscene.players }));
         } else if !cutscene.forms().any(|actors| shot.is_shown_with(actors)) {
