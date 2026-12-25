@@ -4726,10 +4726,9 @@ fn with_two_stashes(outcome: MatchResult) -> MatchResult {
     outcome
 }
 
-/// What the account owns, a stack with its size.
-fn owned(store: &GameAccounts, account_id: u32) -> Vec<(u32, u16, u32)> {
-    let inventory = account(store, account_id).inventory;
-    inventory.iter().map(|item| (item.item_id, item.dict_id, item.condition_or_stack)).collect()
+/// The ids of the items that the account owns.
+fn owned(store: &GameAccounts, account_id: u32) -> Vec<u32> {
+    account(store, account_id).inventory.iter().map(|item| item.item_id).collect()
 }
 
 /// The ids of the items that the stashes gave each account of `report`, as its page has them.
@@ -4747,7 +4746,7 @@ fn a_won_mission_gives_each_player_there_an_item_of_each_found_stash() {
     for (account_id, items) in stashed(&report) {
         assert_eq!(items.len(), 2, "{account_id}");
         let has = owned(&store, account_id);
-        assert!(items.iter().all(|id| has.iter().any(|&(item_id, ..)| item_id == *id)), "{account_id}: {items:?}");
+        assert!(items.iter().all(|id| has.contains(id)), "{account_id}: {items:?}");
         assert!(account(&store, account_id).drop_cards.contains(&MATCH), "{account_id}: marked");
     }
 }
