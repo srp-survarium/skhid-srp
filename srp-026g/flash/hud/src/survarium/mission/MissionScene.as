@@ -1,0 +1,145 @@
+package survarium.mission
+{
+   import flash.display.Graphics;
+   import flash.display.Shape;
+   import flash.display.Sprite;
+
+   // A short scene on the player's screen (docs/notes/mission_panel.md): the black between two shots, two
+   // bars, the caption in the lower one and the line to skip at its right end. The game says whether the
+   // players are held and how black it is (show); the server's X lines say that this is a scene, and who
+   // wants to skip it. A hold without them (the squad's restart) is black alone.
+   public class MissionScene extends Sprite
+   {
+      // Each bar, of the screen's height.
+      private static const BAR:Number = 0.14;
+
+      private var _black:Shape = new Shape();
+      // The bars and what stands in them.
+      private var _framed:Sprite = new Sprite();
+      private var _bars:Shape = new Shape();
+      private var _caption:MissionCaption;
+      private var _skip:MissionSkip;
+      private var _on:Boolean = false;
+      private var _screenWidth:Number = 0;
+      private var _screenHeight:Number = 0;
+
+      // `skip`: what a held key tells.
+      public function MissionScene(letters:MissionLetters, skip:Function)
+      {
+         mouseEnabled = mouseChildren = false;
+         _caption = new MissionCaption(letters);
+         _skip = new MissionSkip(letters,skip);
+         _black.alpha = 0;
+         _framed.visible = false;
+         _framed.addChild(_bars);
+         _framed.addChild(_caption);
+         _framed.addChild(_skip);
+         addChild(_black);
+         addChild(_framed);
+         visible = false;
+      }
+
+      // Whether the match's own things are away.
+      public function get on() : Boolean
+      {
+         return _on;
+      }
+
+      // `black`: 0 to 1.
+      public function show(on:Boolean, black:Number) : void
+      {
+         _on = on;
+         visible = on;
+         _black.alpha = Math.max(0,Math.min(1,black));
+         frame();
+      }
+
+      public function skippable(wanted:int, of:int, mine:Boolean) : void
+      {
+         _skip.tell(wanted,of,mine);
+         frame();
+      }
+
+      // There is nothing to skip any more; the bars stay until the game has given the picture back.
+      public function notSkippable() : void
+      {
+         _skip.withdraw();
+      }
+
+      public function say(name:String, way:String, words:String, ms:int, now:int) : void
+      {
+         _caption.say(name,way,words,ms,now);
+      }
+
+      public function press(now:int) : void
+      {
+         if(_on)
+         {
+            _skip.press(now);
+         }
+      }
+
+      public function release() : void
+      {
+         _skip.release();
+      }
+
+      // The frame at `now`; false once nothing in it runs.
+      public function draw(now:int) : Boolean
+      {
+         var caption:Boolean = _caption.draw(now);
+         var skip:Boolean = _skip.draw(now);
+         return caption || skip;
+      }
+
+      // The texts were handed again.
+      public function textsChanged() : void
+      {
+         _skip.lay();
+      }
+
+      public function place(screenWidth:Number, screenHeight:Number) : void
+      {
+         _screenWidth = screenWidth;
+         _screenHeight = screenHeight;
+         var high:Number = Math.round(screenHeight * BAR);
+         fill(_black.graphics,0,screenHeight);
+         fill(_bars.graphics,0,high);
+         _bars.graphics.beginFill(0);
+         _bars.graphics.drawRect(0,screenHeight - high,screenWidth,high);
+         _bars.graphics.endFill();
+         _caption.bar = high;
+         _caption.place(screenWidth,screenHeight);
+         _skip.place(screenWidth,screenHeight - high / 2);
+      }
+
+      // A new match.
+      public function clear() : void
+      {
+         _caption.clear();
+         _skip.withdraw();
+         show(false,0);
+      }
+
+      private function fill(into:Graphics, top:Number, high:Number) : void
+      {
+         into.clear();
+         into.beginFill(0);
+         into.drawRect(0,top,_screenWidth,high);
+         into.endFill();
+      }
+
+      // The bars come with a scene and go with its last black.
+      private function frame() : void
+      {
+         if(!_on)
+         {
+            _framed.visible = false;
+         }
+         else if(_skip.offered)
+         {
+            _framed.visible = true;
+         }
+      }
+   }
+}

@@ -4507,6 +4507,9 @@ st_srp_hud_perf_worst	Pior em %3$s s: %1$s FPS, quadro %2$s ms
 st_srp_hud_radio	Rádio
 st_srp_hud_renaissance_faction	Exército da Renascença
 st_srp_hud_scavengers_faction	Coletores
+st_srp_hud_scene_skip	Mantém %1$s para saltar
+st_srp_hud_scene_skip_vote	Saltar: %1$s de %2$s.  Mantém %3$s
+st_srp_hud_scene_skipped	Saltar: %1$s de %2$s
 st_srp_hud_seconds	s
 st_srp_hud_stash_found	Esconderijo encontrado: %1$s de %2$s
 st_srp_hud_stash_search	Vasculhar o esconderijo
