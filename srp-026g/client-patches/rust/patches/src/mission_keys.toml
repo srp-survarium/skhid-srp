@@ -1,4 +1,4 @@
-# Patch 603: the keys of a mission's talk (docs/notes/mission_panel.md). Only the decisions: which sites, and the
+# Patch 603: the keys of a mission's talk and notes (docs/notes/mission_panel.md). Only the decisions: which sites, and the
 # handlers. The sites are sites_026g.tsv's; the logic is mission_keys.rs.
 name = "mission_keys"
 patch = 603

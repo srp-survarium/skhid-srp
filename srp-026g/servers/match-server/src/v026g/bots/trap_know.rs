@@ -52,7 +52,7 @@ const MATCH_MS: u32 = 2_000;
 /// A promise no world has shown this long after the release is dropped, ms.
 const CONFIRM_MS: u32 = 20_000;
 /// A trap a world keeps is the same one if it is this near, metres.
-const SAME_M: f32 = 0.3;
+pub(super) const SAME_M: f32 = 0.3;
 /// A body of the team with a broken leg this near a trap of the team's that
 /// went off was probably its victim, metres.
 #[cfg(test)]

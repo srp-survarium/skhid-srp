@@ -8,6 +8,7 @@
 use std::time::{Duration, Instant};
 
 use session::LockExt;
+use session::v026g::match_kind::MissionLevel;
 use session::v026g::rooms::{Door, PrivatePlayers, Refused, Stage};
 use session::v026g::{matchmaking, quests};
 use survarium::v026g::lobby::rooms::{self as wire, RoomSpec};
@@ -18,7 +19,7 @@ use crate::v026g::core::{Core, Who};
 
 /// How long all players can play before the match begins: the games close the results of the last one meanwhile.
 const REST: Duration = Duration::from_secs(20);
-/// A mission is played from a room with a PIN alone.
+/// The PIN of a mission's room, on a server where one needs it.
 const PIN: u16 = 1;
 
 /// The room that is asked for.
@@ -178,9 +179,15 @@ impl Core<'_> {
         match step {
             Step::Make => {
                 let Wanted { map, size, .. } = test.wanted;
-                let is_a_missions = self.settings.rooms.missions.contains_key(&map);
-                let pin = is_a_missions.then_some(PIN);
-                let door = Door::Private { pin, players: PrivatePlayers::WithBots { version: None } };
+                let mission = self.settings.rooms.missions.get(&map);
+                let (door, size) = match mission {
+                    Some(offered) => {
+                        let pin = self.settings.rooms.mission_needs_pin.then_some(PIN);
+                        let players = PrivatePlayers::Mission { level: MissionLevel::default() };
+                        (Door::Private { pin, players }, offered.most())
+                    }
+                    None => (Door::Private { pin: None, players: PrivatePlayers::WithBots { version: None } }, size),
+                };
                 let default = wire::rules().default;
                 let spec = RoomSpec { size, max_level: default.max_level, wait: default.wait, min_side: default.min_side };
                 test.key = Some(self.room_create(who, spec, Made::InRequest { door, pool: vec![map] }, now)?);
