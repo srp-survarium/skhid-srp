@@ -304,7 +304,6 @@ pub(super) fn without_effect(mission: &Mission) -> Vec<&'static str> {
         (!shared.pastimes.is_empty(), "the pastimes' poses, gestures, small acts and lines"),
         (!shared.barks.is_empty(), "the words and voices of the short lines"),
         (talks_of_a_fight(mission), "the talks' `on-fight`"),
-        (is_voted_on(mission), "the vote on a talk's `start`: the first pick starts it"),
     ];
     let said = said.into_iter().filter(|(is_said, _)| *is_said);
     said.map(|(_, what)| what).collect()
@@ -314,12 +313,6 @@ pub(super) fn without_effect(mission: &Mission) -> Vec<&'static str> {
 fn talks_of_a_fight(mission: &Mission) -> bool {
     let mut fights = mission.talks.values().filter_map(|talk| talk.on_fight.as_ref());
     fights.any(|fight| fight.does != OnFight::Ignore)
-}
-
-/// A job's `start` is voted on when more than one plays: nobody counts votes yet.
-fn is_voted_on(mission: &Mission) -> bool {
-    let mut questions = mission.talks.values().flat_map(|talk| &talk.questions);
-    mission.head.humans.most > 1 && questions.any(|question| matches!(question, Question::Job(_)))
 }
 
 impl fmt::Display for Unmet {

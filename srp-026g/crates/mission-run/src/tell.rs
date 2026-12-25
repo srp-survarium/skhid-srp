@@ -16,6 +16,7 @@ mod friend;
 mod line;
 mod named;
 pub mod talk;
+pub mod vote;
 #[cfg(test)]
 mod tests;
 mod verdict;
@@ -40,7 +41,7 @@ use line::{Heard, Line, Pin, Prompt, Voice};
 use named::named_line;
 pub use verdict::VERDICT_SECONDS;
 use waits::friend_line;
-pub(super) use words::{filled_in, reading_time};
+pub(super) use words::{filled_in, reading_time, time_to_read};
 
 /// A man who is further away, in metres, is heard by radio.
 pub(super) const HEARD_WITHIN: f64 = 20.0;
