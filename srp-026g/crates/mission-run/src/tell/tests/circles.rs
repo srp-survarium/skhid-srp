@@ -81,7 +81,7 @@ fn what_is_found_has_a_pin_or_a_circle_as_its_line_says_until_it_is_taken() {
     let things = "thing latch key at=\"bridge\" title=\"A latch key\" shown=exact\n\
                   thing note key at=\"bridge\" title=\"A note\" shown=area within=10\n\
                   thing spare key at=\"bridge\" title=\"A spare key\"";
-    let mut play = Play::of(&Bell { things, ..Bell::default() });
+    let mut play = Play::of(&Bell { things, stages: &[("ring", WAY_OUT)], ..Bell::default() });
     let told = |play: &Play| {
         let offered = BTreeMap::new();
         let things = BTreeMap::new();
