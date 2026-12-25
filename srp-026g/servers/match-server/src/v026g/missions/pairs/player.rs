@@ -143,7 +143,7 @@ impl Handover {
         use DoesWithPlayer::{Breaks, Ends, Looks, Moves, Tells};
         let is_late = seen.at >= self.until;
         match (self.phase, seen.man) {
-            (Phase::Plays { began_ms, is_told, .. }, None) => {
+            (Phase::Plays { is_told, .. }, None) => {
                 let tells = (!is_told).then_some(Tells);
                 [Some(Breaks), tells, Some(Ends)].into_iter().flatten().collect()
             }
