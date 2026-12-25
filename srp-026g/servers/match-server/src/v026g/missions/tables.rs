@@ -156,24 +156,23 @@ fn traps_of(mission: &Drawn) -> Result<Vec<Trap>, Unfit> {
 
 /// The mission's doors, in the order of their names.
 fn doors_of(mission: &Mission) -> Result<Vec<Door>, Unfit> {
-    let told_door = |(name, door): (&Name, &things::Door)| {
+    let told_door = |door: &things::Door| {
         let leaf = mission.map.leaves[door.leaf(&mission.map)?];
         // The game's heading goes the other way round than a compass.
         let pose = |place: Position, heading: Degrees| {
             let place = [place.x, place.y, place.z].map(|metres| metres as f32);
             Point::at(place, -heading.0.to_radians() as f32)
         };
-        let door = Door {
+        Some(Door {
             hinge: pose(leaf.hinge, leaf.shut)?,
             shut: pose(leaf.middle(false), leaf.shut)?,
             open: pose(leaf.middle(true), leaf.open)?,
             high: u8::try_from((leaf.height.0 / f64::from(Door::HEIGHT_STEP_M)).round() as i64).ok()?,
             starts_open: door.starts_open,
-        };
-        Some((name, door))
+        })
     };
     let doors = mission.doors.iter().map(|(name, door)| {
-        told_door((name, door)).map(|(_, door)| door).ok_or_else(|| Unfit::Door(name.clone()))
+        told_door(door).ok_or_else(|| Unfit::Door(name.clone()))
     });
     doors.collect()
 }

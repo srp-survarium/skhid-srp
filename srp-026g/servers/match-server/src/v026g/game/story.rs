@@ -20,7 +20,7 @@ use super::mission_view::reckoned;
 use super::mission::{Standing, Start, Waits};
 use super::{Game, MatchEnd, Moment};
 use crate::v026g::bots::{ArmSignal, GroupsKept};
-use crate::v026g::missions::{Presence, run_of, tables};
+use crate::v026g::missions::{Presence, row_of_door, run_of};
 use mission_run::blame::Fire;
 use mission_run::in_play::{Due, InPlay, Kept};
 use crate::v026g::missions::observer::{Observer, Reckoning};
@@ -330,7 +330,7 @@ impl Game {
         let reckoned = reckoned(&view, |place| people.lies(place), |place| people.has_medkit(place));
         let is_clear = |from, to| is_clear(&map, from, to);
         story.targets_shot(people.take_shot_targets());
-        walkers.bots.things_struck(people.shown.take_struck(clock.clock));
+        walkers.bots.things_struck(people.take_struck_things(clock.clock));
         let done = walkers.bots.take_done();
         let wrecked = walkers.bots.take_wrecked();
         let threatened = walkers.bots.threatened(&view);
@@ -435,7 +435,7 @@ impl Game {
     }
 
     fn tell_door(&mut self, mission: &Mission, door: &Name, word: DoorWord, now: Instant) {
-        let Some(row) = tables::row_of_door(mission, door) else {
+        let Some(row) = row_of_door(mission, door) else {
             return log::error!("Match {:#x}: the mission has no door '{door}'", self.id);
         };
         let word = match word {
