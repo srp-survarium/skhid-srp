@@ -1259,6 +1259,12 @@ impl Watch {
         man.level() == Some(Alert::Calm) && self.group.guard() == Guard::Calm
     }
 
+    /// Whether this man stands aside with no gun to be seen on him while nothing worries the group. He goes by no alarm
+    /// of his own, so only the group's tells whether he may stay as the story has him.
+    pub(crate) fn leaves_aside_in_peace(&self, man: &BotState) -> bool {
+        matches!(man.goes_by, GoesBy::Aside) && man.is_unarmed() && self.group.guard() == Guard::Calm
+    }
+
     /// Whose turn it is at this thing; anybody's from `now` on where nobody has had one.
     pub(crate) fn turn_at(&self, target: &Name, now: Time) -> Turn {
         self.turns.get(target).copied().unwrap_or(Turn::Free { from: now })
