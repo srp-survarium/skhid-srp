@@ -9,10 +9,9 @@ use std::time::Duration;
 
 use ::mission::cast::Cast;
 use ::mission::cutscene::{Cutscene, Eye, Shot};
-use ::mission::map::Map;
 use ::mission::words::CamSide;
-use ::mission::{Metres, Name, Spot};
-use mission_rule::{Beside, Height, Lasts, Lens, Look, Men, Place, PointRow, ShotRow, Showing, View, Way};
+use ::mission::{Metres, Mission, Name, Spot};
+use mission_rule::{Beside, Height, Lasts, Lens, Look, Men, Place, ShotRow, Showing, View, Way};
 use mission_run::run::Camera;
 
 use super::MenInPlaces;
@@ -27,36 +26,23 @@ const EYES_M: f32 = 1.65;
 /// So high on a man a camera looks that is told to look at him.
 const CHEST_M: f32 = 1.5;
 
-/// The rows of the points that the shots' cameras and eyes name: the map's points in the tables' order, and behind them
-/// its camera points in the order of their names.
-struct Points<'a>(&'a Map);
-
-impl Points<'_> {
-    fn of_point(&self, name: &Name) -> Option<PointRow> {
-        super::row_at(self.0, name)
-    }
-
-    fn of_camera(&self, name: &Name) -> Option<PointRow> {
-        let row = self.0.points.len() + self.0.cameras.keys().position(|camera| camera == name)?;
-        PointRow::new(u16::try_from(row).ok()?)
-    }
-}
-
 /// The rows of the table of shots. Err: the scene that has a shot that no match can show.
-pub(super) fn rows_of<'a>(map: &Map, cutscenes: &'a BTreeMap<Name, Cutscene>) -> Result<Vec<mission_rule::Shot>, &'a Name> {
-    let points = Points(map);
+pub(super) fn rows_of<'a>(
+    mission: &Mission,
+    cutscenes: &'a BTreeMap<Name, Cutscene>,
+) -> Result<Vec<mission_rule::Shot>, &'a Name> {
     let shots = cutscenes.iter().flat_map(|(name, cutscene)| cutscene.shots.iter().map(move |shot| (name, shot)));
-    shots.map(|(name, shot)| row(&points, shot).ok_or(name)).collect()
+    shots.map(|(name, shot)| row(mission, shot).ok_or(name)).collect()
 }
 
 /// None: it asks what no row can say.
-fn row(points: &Points, shot: &Shot) -> Option<mission_rule::Shot> {
+fn row(mission: &Mission, shot: &Shot) -> Option<mission_rule::Shot> {
     let man = |height| Height::of(height).map(Look::AtMan);
-    let place = |point| points.of_point(point).map(Look::At);
+    let place = |point| super::row_at(mission, point).map(Look::At);
     let metres = |said: Option<Metres>, usual: f32| said.map_or(usual, |metres| metres.0 as f32);
     let (eye, look_unless_told) = match &shot.eye {
         Eye::Along(cameras) => {
-            let rows = cameras.iter().map(|camera| points.of_camera(camera)).collect::<Option<Vec<_>>>()?;
+            let rows = cameras.iter().map(|camera| super::camera_row_at(mission, camera)).collect::<Option<Vec<_>>>()?;
             (mission_rule::Eye::On(Way::through(&rows)?), None)
         }
         Eye::With { who: _, side, back, up } => {
@@ -77,13 +63,13 @@ fn row(points: &Points, shot: &Shot) -> Option<mission_rule::Shot> {
     let look = match &shot.look {
         Some(Spot::Character(_)) => man(CHEST_M)?,
         Some(Spot::Point(point)) => place(point)?,
-        Some(Spot::Crate(name)) => place(points.0.crates.get(name)?)?,
+        Some(Spot::Crate(name)) => place(mission.map.crates.get(name)?)?,
         // Where a thing lies is each run's own.
         Some(Spot::Thing(_)) => return None,
         None => look_unless_told?,
     };
     let from = match &shot.eye {
-        Eye::Along(cameras) => cameras.first().and_then(|camera| points.0.cameras[camera].field_of_view),
+        Eye::Along(cameras) => cameras.first().and_then(|camera| mission.map.cameras[camera].field_of_view),
         Eye::With { .. } | Eye::Close(_) => None,
     };
     let lens = |degrees: f64| Lens::new(degrees.round() as u8);

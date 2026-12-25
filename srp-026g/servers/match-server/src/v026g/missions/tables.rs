@@ -78,6 +78,11 @@ fn run_rows(mission: &Mission) -> usize {
     usize::try_from(mission.head.humans.most).unwrap_or(0)
 }
 
+/// How many rows the players' runs take, behind which the map's points begin.
+fn player_rows(mission: &Mission) -> usize {
+    runs(mission).count() * run_rows(mission)
+}
+
 /// The first row of this respawn group's run.
 pub(crate) fn run_of(mission: &Mission, group: &Name) -> Option<PointRow> {
     let run = runs(mission).position(|(name, _)| name == group)?;
@@ -91,7 +96,7 @@ pub fn tables_of(mission: &Drawn) -> Result<Tables, Unfit> {
     let points = players
         .chain(&mission.map.points)
         .map(|(name, point)| told(point).ok_or_else(|| Unfit::TooFar(name.clone())));
-    // The short scenes' camera points stand behind the map's points ([`shots`]).
+    // The short scenes' camera points stand behind the map's points ([`camera_row_at`]).
     let cameras = mission.map.cameras.iter().map(|(name, camera)| {
         let position = [camera.position.x, camera.position.y, camera.position.z].map(|metres| metres as f32);
         Point::at(position, 0.0).ok_or_else(|| Unfit::TooFar(name.clone()))
@@ -115,7 +120,7 @@ pub fn tables_of(mission: &Drawn) -> Result<Tables, Unfit> {
     let tables = tables.with_scenery(&lying).ok_or(Unfit::Finds(lying.len()))?;
     let motions = motions::rows_of(&mission.shared.motions);
     let tables = tables.with_motions(&motions).ok_or(Unfit::Motions(motions.len()))?;
-    let shots = shots::rows_of(&mission.map, &mission.cutscenes).map_err(|name| Unfit::Shot(name.clone()))?;
+    let shots = shots::rows_of(mission, &mission.cutscenes).map_err(|name| Unfit::Shot(name.clone()))?;
     tables.with_shots(&shots).ok_or(Unfit::Shots(shots.len()))
 }
 
@@ -163,8 +168,14 @@ pub fn laid_at_the_start(mission: &Mission) -> impl Iterator<Item = TrapRow> {
 /// The row of the tables that this point of the map is.
 pub(crate) fn row_at(mission: &Mission, point: &Name) -> Option<PointRow> {
     let place = mission.map.points.keys().position(|name| name == point)?;
-    let players = runs(mission).count() * run_rows(mission);
-    PointRow::new(u16::try_from(players + place).ok()?)
+    PointRow::new(u16::try_from(player_rows(mission) + place).ok()?)
+}
+
+/// The row of the tables that this camera point of the map is: behind the map's points, in the order of their names.
+pub(crate) fn camera_row_at(mission: &Mission, camera: &Name) -> Option<PointRow> {
+    let place = mission.map.cameras.keys().position(|name| name == camera)?;
+    let before = player_rows(mission) + mission.map.points.len();
+    PointRow::new(u16::try_from(before + place).ok()?)
 }
 
 /// Why a match has no such life: its games could not begin it.

@@ -2,6 +2,8 @@ use ::mission::map::{Camera as Point, Position};
 use ::mission::story::Step;
 use ::mission::{Degrees, Mission, Seconds, kept_mission};
 
+use mission_rule::PointRow;
+
 use super::*;
 
 fn name(word: &str) -> Name {
@@ -49,12 +51,15 @@ fn each_shot_of_each_scene_has_a_row_in_the_order_of_the_scenes_names() {
         (name("second"), cutscene(vec![shot(Eye::Close(who.clone()), None)])),
         (name("first"), cutscene(vec![shot(glide, Some(Spot::Point(point))), shot(beside, None)])),
     ]);
-    let rows = rows_of(&mission.map, &cutscenes).expect("rows");
+    let rows = rows_of(&mission, &cutscenes).expect("rows");
     let [glide, beside, close] = &rows[..] else {
         panic!("{rows:?}");
     };
-    let points = u16::try_from(mission.map.points.len()).unwrap();
-    let way = [points, points + 1].map(|row| PointRow::new(row).unwrap());
+    // Behind the players' rows and the map's points.
+    let way = [name("loft"), name("yard")].map(|camera| super::super::camera_row_at(&mission, &camera).unwrap());
+    let points = mission.map.points.keys().map(|point| super::super::row_at(&mission, point).unwrap());
+    let last: PointRow = points.max_by_key(|row| row.get()).unwrap();
+    assert_eq!(way.map(PointRow::get), [last.get() + 1, last.get() + 2]);
     assert_eq!(glide.eye, mission_rule::Eye::On(Way::through(&way).unwrap()));
     assert_eq!(glide.lens.map(Lens::degrees), [40, 40]);
     assert!(beside.follows_a_man() && beside.looks_at_a_man());
@@ -101,5 +106,5 @@ fn a_shot_that_no_row_can_say_is_told_by_its_scene() {
     let (mission, _) = mission();
     let nine = Eye::Along(vec![name("loft"); 9]);
     let cutscenes = BTreeMap::from([(name("long"), cutscene(vec![shot(nine, Some(Spot::Point(name("nowhere"))))]))]);
-    assert_eq!(rows_of(&mission.map, &cutscenes), Err(&name("long")));
+    assert_eq!(rows_of(&mission, &cutscenes), Err(&name("long")));
 }
