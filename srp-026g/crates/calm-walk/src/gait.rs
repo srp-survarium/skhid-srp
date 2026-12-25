@@ -125,11 +125,12 @@ impl Gait {
 
     /// Whether to let the key go now, for a point so many metres straight ahead. He stops only from a
     /// walk's first step, so he comes to stand up to a step beside the point, if it is as far as he needs
-    /// to stop: 5.7 m from where he stood. A nearer one he passes. One who jogs slows down first, in any step.
+    /// to stop: 5.7 m from where he stood. A nearer one he passes. One who jogs slows down first, in any step, and comes to
+    /// stand a step beside the point at most, as one who walks does.
     pub fn lets_go(&self, ahead: f32) -> bool {
         match next_calm(Doing::Stands, Plays::Calm(self.playing())) {
             Clip::Stop => ahead - self.left_to_go() < STEP_METRES,
-            Clip::Walk if self.clip == Clip::Jog => ahead < self.left_after_the_jog(),
+            Clip::Walk if self.clip == Clip::Jog => ahead - self.left_after_the_jog() < STEP_METRES,
             _ => false,
         }
     }
@@ -364,13 +365,13 @@ mod tests {
     }
 
     #[test]
-    fn he_jogs_as_fast_as_a_player_walks_and_comes_to_stand_at_the_point() {
+    fn he_jogs_as_fast_as_a_player_walks_and_comes_to_stand_by_the_point() {
         let mut gait = Gait::of(Doing::Jogs);
         assert!((gait.tick(Doing::Jogs, 1.0).speed - 3.71).abs() < 0.001);
         for tenth in 80..300 {
             let point = tenth as f32 / 10.0;
             let beside = beside_after_a_jog(point);
-            assert!(beside.abs() < 0.3, "{point} m: {beside}");
+            assert!(beside.abs() < STEP_METRES + 0.1, "{point} m: {beside}");
         }
     }
 
