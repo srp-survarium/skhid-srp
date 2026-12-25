@@ -3,12 +3,13 @@ import json
 import math
 import unittest
 
+import church
 import depot
 import make_rudnya as m
 
 ROOM = 0.6  # free ground between a crate and a place where bodies appear, m
 CRATE_HALF = (0.85, 0.6)  # a crate's foot, half its length and half its depth, m
-DAY_VISUALS = 838  # the day's visuals that stay under a mission
+DAY_VISUALS = 837  # the day's visuals that stay under a mission
 STAIRS = ('render_visuals', 'collision_objects')
 LANGUAGES = sorted((m.HERE.parents[1] / 'client-patches/localization').glob('*.tsv'))
 
@@ -111,7 +112,9 @@ class Rudnya(unittest.TestCase):
                 for piece in new:
                     self.assertLess(math.dist(piece['position'], place), 1.2)
         for section in STAIRS:
-            moved = [e['lib_name'] for e in self.part('drop')[section] if m.LORRY_RADIO not in e['lib_name']]
+            others = (m.LORRY_RADIO, church.CHURCH)  # what leaves and is no crate's
+            moved = [e['lib_name'] for e in self.part('drop')[section]
+                     if not any(other in e['lib_name'] for other in others)]
             self.assertEqual(len(moved), len(m.CRATES))
             for name, (place, _) in zip(moved, m.CRATES.values()):
                 self.assertIn((name, list(place)),
@@ -170,8 +173,10 @@ class Rudnya(unittest.TestCase):
     def test_the_leaf_stands_solid_in_five_even_turns_about_one_pivot_and_only_it_is_marked_a_doors(self):
         solid = self.added()['collision_objects']
         marked = [c for c in solid if c.get('srp_door')]
-        self.assertEqual(marked, [c for c in solid if f"/{depot.DOOR}leaf.model/" in c['lib_name']])
-        self.assertEqual(len(marked), 2 * depot.LEAF_POSES)
+        leaves = [depot.DOOR + 'leaf', *(church.model(jamb) for jamb in church.JAMBS)]
+        self.assertEqual(marked, [c for c in solid if c['lib_name'].split('.model/')[0].endswith(tuple(leaves))])
+        self.assertEqual(len(marked), 2 * depot.LEAF_POSES * len(leaves))
+        marked = [c for c in marked if f"/{depot.DOOR}leaf.model/" in c['lib_name']]
         leaf = depot.courier_leaf()
         px, _, pz = leaf.pivot
         headings = []
@@ -196,6 +201,35 @@ class Rudnya(unittest.TestCase):
             for side in (-1, 1):
                 corner = across - depot.LEAF_HALF_WIDE * math.cos(turn) + side * depot.LEAF_HALF_THICK * math.sin(turn)
                 self.assertGreater(corner, jamb - 0.005, (number, side))  # an open leaf leans 4 mm into it
+
+    def test_the_church_without_its_old_leaf_takes_the_churchs_place(self):
+        dropped, added = self.part('drop'), self.added()
+        self.assertIn(church.CHURCH, [v['lib_name'] for v in dropped['render_visuals']])
+        self.assertIn(church.OPEN_CHURCH, [v['lib_name'] for v in added['render_visuals']])
+        old = [c['lib_name'] for c in dropped['collision_objects'] if f'/{church.CHURCH}.model/' in c['lib_name']]
+        new = [c['lib_name'] for c in added['collision_objects'] if f'/{church.OPEN_CHURCH}.model/' in c['lib_name']]
+        self.assertEqual(new, [name.replace(church.CHURCH, church.OPEN_CHURCH) for name in old])
+        self.assertEqual(len(new), len(depot.SOLID))
+
+    def test_the_churchs_two_leaves_meet_when_shut_and_open_into_the_church(self):
+        def edge(leaf, pose):
+            """Where the leaf's free edge stands in a pose."""
+            piece = leaf.pose(pose)
+            return [2 * piece.position[axis] - leaf.pivot[axis] for axis in (0, 2)]
+
+        def out(x, z):
+            return (x - church.MIDDLE[0]) * church.OUT[0] + (z - church.MIDDLE[1]) * church.OUT[1]
+
+        left, right = church.leaves()
+        self.assertLess(math.dist(edge(left, 0), edge(right, 0)), 0.01)
+        for leaf in (left, right):
+            self.assertAlmostEqual(out(*edge(leaf, 0)), church.PLANE, places=3)
+            self.assertAlmostEqual(out(*edge(leaf, depot.LEAF_POSES - 1)), church.PLANE - 2 * leaf.arm, places=3)
+
+    def test_the_churchs_leaves_turn_past_their_jambs_and_not_through_them(self):
+        for jamb in church.JAMBS:
+            furthest = max(jamb.face, key=lambda point: -jamb.side * point[1])[1]
+            self.assertGreaterEqual((jamb.pivot - furthest) * jamb.side, church.THICK / 2 - 0.005, jamb.name)
 
     @staticmethod
     def span(piece, width=None):

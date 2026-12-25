@@ -37,6 +37,11 @@ The time's rule keeps everybody waiting until a share of the match's places has 
   one doorway of 1.10 by 2.31 m. Its door is London's pale one made dirty, with a texture, a material and two models of
   its own (pack `courier-door`, `scripts/courier-door/make_pack.py`), so London's stays as it is. **The leaf stands open
   into the room and is solid there.** Nothing moves it yet.
+- **The church's porch** is shut by two old wooden leaves, open into the church at the start. The church's model has
+  one leaf of its own there, standing open into the porch; the mission has the church without it (pack `church-door`,
+  `scripts/church-door/make_pack.py`, a model of its own, so no other map changes), and two leaves cut from that leaf to
+  the crooked wooden frame. Each is hinged on its side, they meet in the middle, and they turn as one door
+  ([the doors' bodies](door_body.md)). The doorway's measures are in `church.py`.
 - **Three lanterns,** on the hall's workbench, behind the courier's wall and on the ground beside the way into the
   yard: the Chemical Plant's lit kerosene lantern, whole, with its row in `srp_lamps`, so a bullet breaks its glass
   and puts out its flame ([breakable lamps](breakable_lamps.md)). The flame is the lantern's light. A mission can
@@ -44,7 +49,8 @@ The time's rule keeps everybody waiting until a share of the match's places has 
 
 ## Changing it
 
-Change the numbers at the top of `make_rudnya.py`, or in `depot.py` for the wall, the seats and the lanterns, run it over the files the rows above the list leave, then
+Change the numbers at the top of `make_rudnya.py`, in `depot.py` for the wall, the seats and the lanterns, or in
+`church.py` for the church's leaves (pack `church-door` is cut to the same numbers), run it over the files the rows above the list leave, then
 build the map's files anew: whatever stands or moves in a project gives its walk grid another key.
 
 ```

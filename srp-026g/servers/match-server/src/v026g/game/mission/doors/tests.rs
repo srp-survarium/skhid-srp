@@ -4,6 +4,7 @@ use std::sync::Arc;
 use ::mission::bodies::Wardrobe;
 use ::mission::map::Leaf;
 use ::mission::things::Door;
+use ::mission::words::LeafModel;
 use ::mission::{Degrees, Drawn, Metres, Name};
 
 use super::*;
@@ -22,6 +23,7 @@ fn with_a_door(locked: bool) -> Drawn {
         open: Degrees(0.0),
         width: Metres(1.0),
         height: Metres(2.0),
+        model: LeafModel::Pale,
     };
     mission.map.leaves = vec![leaf];
     let at = mission.map.points.keys().next().expect("a point").clone();
@@ -136,4 +138,19 @@ fn after_a_restart_every_door_stands_as_the_checkpoint_had_it() {
     assert_eq!(doors.put_back(&kept_locked), [row_command(row, DoorWord::Lock)]);
     assert_eq!(now(&doors), DoorNow { open: false, locked: true });
     assert_eq!(doors.lay_out(), [], "the lock is told");
+}
+
+#[test]
+fn a_double_door_is_two_leaves_to_the_bots_and_one_door_to_everybody_else() {
+    let mut mission = with_a_door(false);
+    // The mate of the leaf that leads east from (5, 0, 0): it leads west from 2 m away.
+    let mate = Leaf { hinge: Position { x: 7.0, y: 0.0, z: 0.0 }, shut: Degrees(270.0), ..mission.map.leaves[0] };
+    mission.map.leaves.push(mate);
+    let own = mission.cast.players.clone();
+    let doors = Doors::of(&mission);
+    assert_eq!(doors.now().len(), 1);
+    let of_bots = doors.of_bots(&mission, &BTreeSet::new(), &[(0, &own)]);
+    assert_eq!(of_bots.len(), 2);
+    assert_eq!((of_bots[0].row, of_bots[0].users), (of_bots[1].row, of_bots[1].users));
+    assert_eq!([of_bots[0].leaf.hinge[0], of_bots[1].leaf.hinge[0]], [5.0, 7.0]);
 }

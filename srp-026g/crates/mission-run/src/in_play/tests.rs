@@ -139,6 +139,7 @@ fn with_baker<T>(at: Duration, does: impl FnOnce(&Scene) -> T) -> T {
             blasts: Vec::new(),
             groups_call: Vec::new(),
             things: BTreeMap::new(),
+            doors: BTreeMap::new(),
             threatened: Default::default(),
             threatened_men: Default::default(),
             doors: Default::default(),

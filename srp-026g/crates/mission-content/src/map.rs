@@ -44,6 +44,7 @@ fn leaf(line: Given) -> Leaf {
         open: line.one("open"),
         width: line.one("width"),
         height: line.one("height"),
+        model: line.one("model"),
     }
 }
 
