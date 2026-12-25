@@ -38,6 +38,9 @@ The text is in the player's language, its numbers filled in, and runs to the lin
 | `V p <answer> <places>\|` | Who picked this answer, in the order of picking (`-`: nobody) |
 | `V a <pin>\|` | The squad waits for this player, who is not near: said in the goal\'s place, with the pin |
 | `V -\|` | There is no vote, and nobody waits for this player |
+| `D <note> <done>\|<name>\|<words>` | A note that the squad has found: its number in the mission, `1` once the task that it belongs to is done, its name, what it says. `D <note> -\|`: it has been taken back (a restart) |
+| `R <note> <who>\|` | The note told just before was found now: by this player (`own`) or by a mate (`mate`) |
+| `Y \|<name>\|<name>...` | The keys that the squad holds and still needs (`Y \|`: none) |
 
 A pin is `-` (none), `<x>,<y>,<z>` in whole centimetres of the map, or `@<place>`: it stands on the person
 with that place in the match and goes with him, as long as the game lists him on this player's minimap: his
@@ -99,18 +102,30 @@ shows nothing, so a newer server can send more than this movie knows.
 - **A prompt** stands where the game's own do (`HUD.refresh_context`), over them, with the key the player has
   bound to "use" ("Talk (E)"). While the key is held for a use that takes time, the game's progress bar runs
   in its place; let go, or with another prompt, it begins anew. The server decides when the use is done.
+- **A note** that the player found opens at the left side ("Note", its name, its words, "E close"). The use key
+  closes it, and so do a hit, a shot, a talk and a fall; it is away while Tab is held. Mates read "Note found" and
+  "Hold Tab to read it" in the goal's place for 5 s.
+- **Notes in Tab**: from the first note on, their names stand in the right column under the time left, "Task"
+  first, then the notes, the newest first and those whose task is done last, grey. The open one stands in the
+  left column in the task's place. A white dot says "not read": read is open for a second, for each player by
+  himself. Tab opens on a note found since the last Tab, else on the task. Up to 8 notes stand on one page,
+  more on pages of 7 under "Task".
+- **The keys that the squad holds** stand under the time left ("You have").
 - **The vote** stands in the talk. The words at its foot say who is waited for or who decides; a thin bar above
   the answers runs down while the vote is open; who picked an answer is named beside it, the reader in white and
   the others in the squad's green; the answer that won stays lit and the rest fade. The row that starts the vote
   without the absent stands apart under a rule. Whoever is waited for reads "Your squad is waiting for you" in
   the goal's place, with the pin.
-- **The keys** (exe patch 603): the movie tells the game when a talk opens and closes
-  (`ExternalInterface.call("srp_mission_talk", 1 or 0)`). While one is open the wheel moves the mark
+- **The keys** (exe patch 603): the movie tells the game what takes keys, each with 1 or 0 by
+  `ExternalInterface.call`: `srp_mission_talk` (a talk is open), `srp_mission_page` (Tab shows notes) and
+  `srp_mission_card` (the finder's note is open). While a talk is open the wheel moves the mark
   (`root.mission_talk_turn(rows)`), the keys 1 to 6 pick (`mission_talk_pick(row)`) and the use key takes the
   marked answer (`mission_use(held)`), and none of them, nor any key bound to a weapon, a grenade or an item,
-  reaches the game. With no talk every key is the game's, and the use key is told to the movie too, for a
-  prompt's hold. A key belongs to the talk or the game from its press to its release, by what was open at the
-  press. A side button bound to "use" or a weapon counts, and so does what a key makes by its hold (patch 258): the
+  reaches the game. While Tab shows notes the wheel turns their list (`mission_note_turn(rows)`) and 1 to 6 open
+  a row of the page (`mission_note_pick(row)`); every other key is the game's. Over the finder's note the use key
+  only closes it, and a shot stays the game's and is told (`mission_shot()`). With none of the three every key is
+  the game's, and the use key is told to the movie too, for a prompt's hold. A key belongs to the panel or the
+  game from its press to its release, by what was open at the press. A side button bound to "use" or a weapon counts, and so does what a key makes by its hold (patch 258): the
   talk judges each action of such a key as it is queued, not the key at its press, so one pressed in a talk and
   let go after it still does its tap.
 
@@ -145,7 +160,7 @@ progress does not show, neither a score nor the match's clock. A new match (`HUD
 
 ## The test
 
-`tools/check mission-panel` runs `scripts/mission-panel/check.sh` in Ruffle: `lines.txt` holds the lines and
+`tools/check mission-panel` runs `scripts/mission-panel/check.sh` in Ruffle: `lines.txt` and `notes.txt` hold the lines and
 what must show after each; every line the match server's telling writes for a whole mission
 (`crates/mission-run/src/tell/tests/whole.txt`) must tell the panel something. What Ruffle cannot tell is how the game's
 Scaleform sets the letters. `mission-pin` shows the pin in the player icons movie, `mission-pin-native` runs

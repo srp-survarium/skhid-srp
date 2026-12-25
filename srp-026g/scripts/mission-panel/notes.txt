@@ -51,7 +51,7 @@ tab held
 shot note-tab
 note-turn 1
 = tab-goal Radio times
-= tab-notes Task; The north road*; >Radio times*; 1-3; wheel
+= tab-notes Task; The north road; >Radio times; 1-3; wheel
 note-turn 1
 = tab-goal Walk to the mill
 note-pick 2
