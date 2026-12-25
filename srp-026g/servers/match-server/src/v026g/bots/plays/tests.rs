@@ -62,8 +62,6 @@ pub(crate) struct Scenario {
     /// `BotFacts::hunters`.
     pub(super) ground: Option<crate::v026g::bots::alert::Ground>,
     pub(super) hunters: Vec<Vec3>,
-    /// `BotFacts::players_fight`.
-    pub(super) players_fight: bool,
     /// `BotFacts::gaps`.
     pub(super) gaps: Vec<(Vec3, crate::v026g::bots::alert::Gap)>,
     pub(super) partner: Option<Place>,
@@ -168,7 +166,6 @@ impl Scenario {
             errand: None,
             ground: None,
             hunters: Vec::new(),
-            players_fight: false,
             gaps: Vec::new(),
             partner: None,
             paired: true,
@@ -374,7 +371,6 @@ impl Scenario {
                 errand: self.errand,
                 ground: self.ground.as_ref(),
                 hunters: &self.hunters,
-                players_fight: self.players_fight,
                 gaps: &self.gaps,
                 partner: self.partner,
                 paired: self.paired,

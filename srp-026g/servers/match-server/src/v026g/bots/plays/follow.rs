@@ -1,7 +1,6 @@
 //! A friend who goes with the players ([`Follow`], `Bots::give_duty`): he walks in the steps of the nearest of them, some metres
 //! behind, and stands when that player stands. So he comes into nobody's view before the player does, and the cover that the
-//! player has found hides him too. While no player stands, he waits in the nearest cover. Told to wait, he stays where he stands,
-//! and goes into cover near that place only once the players fight.
+//! player has found hides him too. While no player stands, or when one has told him to wait, he waits in the nearest cover.
 
 use std::collections::VecDeque;
 
@@ -88,26 +87,20 @@ fn given(cx: &Ctx) -> Option<Follow> {
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum State {
     Follows(Trail),
-    /// No player stands, or one has told him to wait. He waits at this place, crouched if he `covers`.
-    Waits { at: Vec3, covers: bool, left: LeftBehind },
+    /// No player stands, or one has told him to wait. He waits at this place.
+    Waits { at: Vec3, left: LeftBehind },
 }
 
 impl State {
-    /// In cover, or the best that there is.
-    fn takes_cover(at: Vec3) -> Self {
-        Self::Waits { at, covers: true, left: LeftBehind::default() }
-    }
-
-    /// On his feet, where he is.
-    fn stays(at: Vec3) -> Self {
-        Self::Waits { at, covers: false, left: LeftBehind::default() }
+    fn waits_at(at: Vec3) -> Self {
+        Self::Waits { at, left: LeftBehind::default() }
     }
 }
 
 pub(super) fn start(_target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> State {
     match leader(None, 0.0, cx) {
         Some(leader) => State::Follows(Trail::of(leader)),
-        None => State::takes_cover(cover(cx)),
+        None => State::waits_at(cover(cx)),
     }
 }
 
@@ -121,14 +114,10 @@ pub(super) fn step(state: &mut State, _target: TargetRef, cx: &Ctx, _rng: &mut R
     };
     if follow.told == Told::ToWait {
         if let State::Follows(_) = state {
-            *state = State::stays(cx.me.feet);
+            *state = State::waits_at(cover_within(cx.num(n::WAITS_WITHIN_M), cx).unwrap_or(cx.me.feet));
         }
-        if let State::Waits { at, covers, left } = state {
-            if cx.bot.players_fight && !*covers {
-                *at = cover_within(cx.num(n::WAITS_WITHIN_M), cx).unwrap_or(cx.me.feet);
-                *covers = true;
-            }
-            return Step::Continue(waits_in(*at, *covers, cx).saying(left.says(follow.wait_beyond_m, cx)));
+        if let State::Waits { at, left } = state {
+            return Step::Continue(waits(*at, cx).saying(left.says(follow.wait_beyond_m, cx)));
         }
     }
     Step::Continue(match (leader(whom, follow.far_m, cx), &mut *state) {
@@ -139,10 +128,10 @@ pub(super) fn step(state: &mut State, _target: TargetRef, cx: &Ctx, _rng: &mut R
             *state = State::Follows(trail);
             intent
         }
-        (None, State::Waits { at, covers, .. }) => waits_in(*at, *covers, cx),
+        (None, State::Waits { at, .. }) => waits(*at, cx),
         (None, State::Follows(_)) => {
             let place = cover(cx);
-            *state = State::takes_cover(place);
+            *state = State::waits_at(place);
             waits(place, cx)
         }
     })
@@ -273,12 +262,6 @@ fn nearest_cover(spots: &[(Vec3, f32)], cx: &Ctx) -> Option<Vec3> {
     covers.min_by(|one, other| one.distance_xz(cx.me.feet).total_cmp(&other.distance_xz(cx.me.feet)))
 }
 
-/// [`waits`], on his feet unless he `covers`.
-fn waits_in(place: Vec3, covers: bool, cx: &Ctx) -> Intent {
-    let intent = waits(place, cx);
-    Intent { crouch: covers && intent.crouch, ..intent }
-}
-
 /// He goes to this place, and crouches there and looks after the players.
 pub(super) fn waits(place: Vec3, cx: &Ctx) -> Intent {
     if cx.me.feet.distance_xz(place) > cx.num(n::REACHED_M) {
@@ -295,6 +278,9 @@ mod tests {
     use super::*;
     use crate::v026g::bots::objective::Mode;
     use crate::v026g::bots::side::{Relations, Side};
+    use crate::v026g::bots::tactics::Tactics;
+    use crate::v026g::bots::tactics::tests::field_with_solids;
+    use crate::v026g::bots::body::tests::wall_x;
     use crate::v026g::drive::key;
     use mission::words::Bark;
 
@@ -418,7 +404,7 @@ mod tests {
         assert!(!squad.think().crouch);
     }
 
-    /// Nobody fights: he stays on his feet where he is told.
+    /// There is no cover about: he crouches where he stands.
     #[test]
     fn he_waits_when_he_is_told_to_until_he_is_told_to_come() {
         let mut squad = Squad::of(Vec3::new(10.0, 0.0, 30.0), Vec3::new(18.0, 0.0, 30.0));
@@ -427,28 +413,29 @@ mod tests {
         let ahead = Vec3::new(35.0, 0.0, 30.0);
         squad.player_walks(ahead, WALK_MPS);
         let last = squad.think();
-        assert!(last.go == Go::Stay && !last.crouch && last.look == Look::At(ahead), "{last:?}");
+        assert!(last.go == Go::Stay && last.crouch && last.look == Look::At(ahead), "{last:?}");
         assert!(squad.feet(FRIEND).distance_xz(begins) < 0.1);
         squad.s.duty = Some(Duty::Follow(FOLLOW));
         squad.thinks(20);
         assert!(squad.apart() <= FOLLOW.far_m, "{}", squad.apart());
     }
 
-    /// Before the wall he has it on one side. Told to wait, he leaves his place only for the fight, and stays down after it.
+    /// Two walls make a passage a few metres from where he is told, the only cover about.
     #[test]
-    fn told_to_wait_he_goes_into_cover_only_when_the_players_fight() {
-        let begins = Vec3::new(30.0, 0.0, 12.0);
-        let mut squad = Squad::of(begins, Vec3::new(33.0, 0.0, 12.0));
+    fn told_to_wait_he_goes_into_the_near_cover_crouches_there_and_does_not_move_again() {
+        let mut solids = wall_x(22.0, 28.0, 38.0).to_vec();
+        solids.extend(wall_x(26.0, 28.0, 38.0));
+        let begins = Vec3::new(30.0, 0.0, 32.0);
+        let mut squad = Squad::of(begins, Vec3::new(33.0, 0.0, 32.0));
+        squad.s.tactics = Tactics::new(field_with_solids(&solids, |_| {}), 1.0);
         squad.s.duty = Some(Duty::Follow(Follow { told: Told::ToWait, ..FOLLOW }));
-        assert!(squad.thinks(10).iter().all(|intent| intent.go == Go::Stay && !intent.crouch));
-        assert_eq!(squad.feet(FRIEND), begins);
-        squad.s.players_fight = true;
-        let last = *squad.thinks(20).last().expect("he thinks");
-        assert!(last.go == Go::Stay && last.crouch, "{last:?}");
+        squad.thinks(10);
         let covered = squad.feet(FRIEND);
-        assert!(shelter(&squad.s.cx(FRIEND), covered) >= shelter(&squad.s.cx(FRIEND), begins));
-        squad.s.players_fight = false;
-        assert!(squad.thinks(10).iter().all(|intent| intent.go == Go::Stay && intent.crouch));
+        assert!((22.0..26.0).contains(&covered.x), "{covered:?} is not between the walls");
+        assert!(covered.distance_xz(begins) <= 10.0, "{covered:?}");
+        let ahead = Vec3::new(60.0, 0.0, 34.0);
+        squad.player_walks(ahead, WALK_MPS);
+        assert!(squad.thinks(10).iter().all(|intent| intent.go == Go::Stay && intent.crouch && intent.look == Look::At(ahead)));
         assert_eq!(squad.feet(FRIEND), covered);
     }
 

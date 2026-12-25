@@ -239,8 +239,8 @@ impl Bots {
         let fight = self.features.squad_fight.goes_on();
         for bot in self.bots.iter_mut().flatten() {
             bot.features.alert.hunters_are_at(&hunters);
-            bot.features.alert.players_fight(fight);
             if bot.features.alert.fires_with_the_players() {
+                bot.features.alert.players_fight(fight);
                 bot.reflex.leaves_alone(unaware.clone());
             }
         }

@@ -732,8 +732,6 @@ pub(super) struct BotFacts<'a> {
     pub(super) ground: Option<&'a super::alert::Ground>,
     /// Where the enemies are who search or fight, if it goes with the players.
     pub(super) hunters: &'a [Vec3],
-    /// Whether the players fight, if it goes with them.
-    pub(super) players_fight: bool,
     /// What is known of the stops to which it wants to lead the players past calm enemies.
     pub(super) gaps: &'a [(Vec3, super::alert::Gap)],
     /// Its partner (play 21), if it has one.
