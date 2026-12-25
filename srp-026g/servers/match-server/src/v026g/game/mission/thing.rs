@@ -12,6 +12,7 @@ use mission_rule::{Command, Moved, Place, PointRow, State, ThingTo};
 use crate::v026g::bots::{Carry, CarryTask};
 use mission_run::carried::ThingAt;
 use crate::v026g::missions::row_at;
+use crate::v026g::missions::watch::{Handled, Handling};
 
 /// Where it lies no further from where it lay, it lies there still, metres.
 const SAME_PLACE_M: f64 = 0.5;
@@ -30,6 +31,10 @@ pub(super) struct CarriedThing {
     is: ThingAt,
     /// How long it takes to take it up, and to put it down, seconds.
     down_s: f32,
+    /// Where a player who carries it puts it down for good.
+    delivery: Option<(PointRow, Position)>,
+    /// Whoever carries it may strike with it.
+    strikes: bool,
     /// It has left the hands that the last command gave it into.
     has_fallen: bool,
     /// Somebody has had it in his hands.
@@ -50,6 +55,8 @@ impl CarriedThing {
             moved: None,
             is: ThingAt::Nowhere,
             down_s: carried.seconds.duration().as_secs_f32(),
+            delivery: carried.deliver.as_ref().and_then(|at| Some((row_at(&mission.map, at)?, mission.map.points[at].position))),
+            strikes: carried.strike,
             has_fallen: false,
             has_been_held: false,
             told_of: (None, ThingAt::Nowhere),
@@ -108,7 +115,7 @@ impl CarriedThing {
             (
                 _,
                 Some(Moved {
-                    to: ThingTo::Hands(place),
+                    to: ThingTo::Hands { place, .. },
                     ..
                 }),
             ) if !self.has_fallen => Some(usize::from(place.get())),
@@ -144,18 +151,40 @@ impl CarriedThing {
         to: Option<(PointRow, Position)>,
     ) -> Option<Command> {
         match self.is {
-            ThingAt::Ground(_) if self.holder() != Some(place) => {
-                let hands = ThingTo::Hands(Place::of_index(place)?);
-                self.has_fallen = false;
-                Some(self.command(hands))
-            }
-            ThingAt::Hands(by) if by == place && !self.has_fallen => {
-                let (row, at) = to?;
-                self.is = ThingAt::Delivered { at, by };
-                Some(self.command(ThingTo::Point(row)))
-            }
-            _ => None,
+            ThingAt::Ground(_) => self.take_up(place),
+            ThingAt::Hands(_) => self.put_down(place, to?),
+            ThingAt::Nowhere | ThingAt::Delivered { .. } => None,
         }
+    }
+
+    /// What a player has done with it by the use key.
+    pub(super) fn handled(&mut self, handled: &Handled) -> Option<Command> {
+        match handled.handling {
+            Handling::TakeUp => self.take_up(handled.by),
+            Handling::PutDown => self.put_down(handled.by, self.delivery?),
+        }
+    }
+
+    /// The man at `place` is given it, if it lies and nobody else is being given it.
+    fn take_up(&mut self, place: usize) -> Option<Command> {
+        if !matches!(self.is, ThingAt::Ground(_)) || self.holder().is_some() {
+            return None;
+        }
+        let hands = ThingTo::Hands {
+            place: Place::of_index(place)?,
+            strikes: self.strikes,
+        };
+        self.has_fallen = false;
+        Some(self.command(hands))
+    }
+
+    /// The man at `place` puts it down at this point for good, if it is in his hands.
+    fn put_down(&mut self, place: usize, (row, at): (PointRow, Position)) -> Option<Command> {
+        if self.is != ThingAt::Hands(place) || self.has_fallen {
+            return None;
+        }
+        self.is = ThingAt::Delivered { at, by: place };
+        Some(self.command(ThingTo::Point(row)))
     }
 
     /// Whether whoever carries has to be told of it anew, since this was last asked.

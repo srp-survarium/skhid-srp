@@ -48,7 +48,7 @@ pub use round::{Happened, Mark, Round};
 pub use search::{MOST_SIDE_TASKS, MOST_STATES, Move, Pick, Report, Shut, Way, search};
 pub use state::{End, Loss, State, Task};
 pub use timeline::{Cause, Note, Noted};
-pub use uses::Use;
+pub use uses::{Does, Use};
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
@@ -61,6 +61,7 @@ use mission::{Drawn, Name, Spot};
 
 use conditions::{Asked, has_radio};
 use round::Playing;
+use uses::PlayersThing;
 
 /// A mission that is being played.
 pub struct Run {
@@ -70,6 +71,8 @@ pub struct Run {
     mended_at: BTreeMap<Name, Spot>,
     /// Every stash of the mission as something to use, in the order of their names.
     stashes: Vec<Spot>,
+    /// The carried things that players may carry.
+    players_things: Vec<PlayersThing>,
 }
 
 /// The mission has no stage to begin in.
@@ -119,7 +122,8 @@ impl Run {
         let mendable = mission.targets.iter().filter(|(_, target)| target.mend.is_some());
         let mended_at = mendable.map(|(name, target)| (name.clone(), Spot::Point(target.at.clone()))).collect();
         let stashes = mission.stashes.keys().cloned().map(Spot::Thing).collect();
-        Run { mission, state, mended_at, stashes }
+        let players_things = PlayersThing::all(&mission);
+        Run { mission, state, mended_at, stashes, players_things }
     }
 
     /// Takes the story on to this time, with what has happened since the last round. After the end nothing comes of it.

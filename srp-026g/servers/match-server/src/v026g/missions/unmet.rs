@@ -15,11 +15,9 @@ use mission::map::Site;
 use mission::shared::Profile;
 use mission::story::{Deed, Event, Led, Order, Rule, Step};
 use mission::talk::Question;
-use mission::things::Carried;
 use mission::words::OnFight;
 use mission::{DeadEnd, Mission, Name, Who};
 
-use super::crowd::has_players;
 use crate::v026g::bots::Ground;
 
 /// Something that a mission asks for.
@@ -35,7 +33,6 @@ pub struct Unmet {
 enum Asks {
     Head,
     Character(Name),
-    Thing(Name),
     Talk(Name),
     /// What a stage or a chapter says of itself, beside its rules.
     Layer(Layer),
@@ -61,7 +58,6 @@ pub(super) fn first_unmet(mission: &Mission) -> Option<Unmet> {
     in_head(mission)
         .or_else(|| in_cast(mission))
         .or_else(|| in_layers(mission))
-        .or_else(|| in_things(mission))
         .or_else(|| in_talks(mission))
         .or_else(|| in_encounters(mission))
         .or_else(|| in_remarks(mission))
@@ -179,16 +175,6 @@ fn in_task_order(mission: &Mission, order: &Order) -> Option<&'static str> {
         Order::Wreck { .. } => Some("wreck"),
         Order::Carry { .. } => Some("carry"),
     }
-}
-
-/// A thing that a player is to carry: the mission's men take one up, and nobody else has a way to yet.
-fn in_things(mission: &Mission) -> Option<Unmet> {
-    let is_for_players = |carried: &Carried| carried.deliver.is_some() || carried.carriers.iter().any(|who| has_players(&mission.cast, who));
-    let (thing, _) = mission.carried.iter().find(|(_, carried)| is_for_players(carried))?;
-    Some(Unmet {
-        asks: Asks::Thing(thing.clone()),
-        word: "carried by players",
-    })
 }
 
 fn in_rule(mission: &Mission, rule: &Rule) -> Option<&'static str> {
@@ -397,7 +383,6 @@ impl fmt::Display for Unmet {
             Asks::Head => write!(f, "its head asks for `{word}`")?,
             Asks::Character(name) => write!(f, "its character '{name}' asks for `{word}`")?,
             Asks::Remark(name) => write!(f, "its remark '{name}' asks for `{word}`")?,
-            Asks::Thing(name) => write!(f, "its thing '{name}' is `{word}`")?,
             Asks::Talk(name) => write!(f, "its talk '{name}' asks for `{word}`")?,
             Asks::Layer(layer) => write!(f, "its {layer} asks for `{word}`")?,
             Asks::Encounter(name) => write!(f, "its encounter '{name}' asks for `{word}`")?,
@@ -523,18 +508,6 @@ mod tests {
         mission.tracks.get_mut(&name("side")).expect("its track").rules[0].only_if = Some(is_open());
         let why = "its track 'side' asks for `open` at line 3, and this server has nobody for it yet";
         assert_eq!(told(&mission).as_deref(), Some(why));
-    }
-
-    #[test]
-    fn a_thing_that_players_are_to_carry_is_told_and_one_for_a_man_is_taken() {
-        let mut mission = with("");
-        mission.carried = kept_mission().carried;
-        let why = "its thing 'sack' is `carried by players`, and this server has nobody for it yet";
-        assert_eq!(told(&mission).as_deref(), Some(why));
-        for carried in mission.carried.values_mut() {
-            (carried.carriers, carried.deliver) = (vec![Who::Character(name("baker"))], None);
-        }
-        assert_eq!(told(&mission), None);
     }
 
     #[test]

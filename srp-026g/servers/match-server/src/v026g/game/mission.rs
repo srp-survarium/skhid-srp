@@ -31,7 +31,7 @@ use mission_run::carried::Things;
 use crate::v026g::missions::story_clock::{StoryClock, StoryTime};
 use crate::v026g::missions::unseen::{Sight, can_be_at, on_map, position, sees};
 use mission_run::run::Plan;
-use mission_run::watch::ToldAFriend;
+use mission_run::watch::{Handled, ToldAFriend};
 use mission_run::word::{Friend, FriendWord, Orders};
 use crate::v026g::missions::{
     APART, Asked, Bodies, Calm, CalmHappens, CalmLook, Entry, Fallen, Field, Footing, Guards, InsideLook, Lending, MenInPlaces, News, OnGuard, Posts, Presence,
@@ -910,6 +910,16 @@ impl Game {
                 if let Some(entry) = people.standing.bodies.entry_of(man).cloned() {
                     game.has_a_duty(people, man, &entry);
                 }
+            }
+        });
+    }
+
+    /// What a player has done with the mission's thing by the use key.
+    pub(super) fn handle_the_thing(&mut self, handled: &Handled, now: Instant) {
+        self.with_people(|game, people| {
+            if let Some(command) = people.thing.as_mut().and_then(|thing| thing.handled(handled)) {
+                log::info!("Match {:#x}: {handled:?} of its thing: {command:?}", game.id);
+                game.command(people, command, now);
             }
         });
     }

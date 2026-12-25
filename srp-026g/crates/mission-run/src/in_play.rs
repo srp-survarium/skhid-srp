@@ -19,7 +19,7 @@ use super::scenes::{Pick, Scenes};
 use survarium::v026g::lobby::MissionFacts;
 
 use super::tell::{Around, Does, Moment, Pauses, Teller, Told, said_language};
-use super::watch::{Offer, Seen, Sight, ToldAFriend, Watch, offered};
+use super::watch::{Handled, Offer, Seen, Sight, ToldAFriend, Watch, offered};
 use super::word::FriendWord;
 
 /// The match around the mission at one moment.
@@ -46,6 +46,8 @@ pub struct Due {
     pub words: Vec<ToldAFriend>,
     /// Men who have begun a line of a talk with a gesture, each with the gesture.
     pub gestures: Vec<(Name, Name)>,
+    /// What players have done with a carried thing.
+    pub handled: Vec<Handled>,
     /// For the timeline of the match.
     pub noted: Vec<Note>,
     /// The mission has ended just now.
@@ -96,7 +98,7 @@ impl InPlay {
     /// Takes the mission on to the moment of this scene. After its end nothing comes of it.
     pub fn round(&mut self, scene: &Scene) -> Due {
         let had_ended = self.run.state().end.is_some();
-        let Seen { mut happened, told: words, fates } = self.watch.look(&scene.sight, &self.run, scene.world);
+        let Seen { mut happened, told: words, handled, fates } = self.watch.look(&scene.sight, &self.run, scene.world);
         happened.extend(self.scenes.ended().into_iter().map(|talk| Happened {
             at: scene.sight.at,
             what: Happening::Done(Played::Talk(talk)),
@@ -118,6 +120,7 @@ impl InPlay {
         due.noted.splice(0..0, fates);
         Due {
             words,
+            handled,
             end: due.end.filter(|_| !had_ended),
             ..due
         }
@@ -296,6 +299,7 @@ impl InPlay {
             told,
             plans: Vec::new(),
             words: Vec::new(),
+            handled: Vec::new(),
             noted: round.noted,
             end,
         }
