@@ -148,8 +148,28 @@ fn event(reader: &mut Reader, line: Given) -> Option<Event> {
 
 /// The steps in a block, without those that are not compiled yet.
 pub(crate) fn steps(reader: &mut Reader, lines: Lines) -> Vec<Step> {
-    let steps = lines.every();
-    steps.filter_map(|line| step(reader, line)).collect()
+    let mut lines = lines.every().peekable();
+    let mut steps = Vec::new();
+    while let Some(line) = lines.next() {
+        if StepKind::of(line.word()) == Some(StepKind::If) {
+            // An "else" stands right behind its "if"; a rule of the checker refuses any other.
+            let other = lines.next_if(|next| StepKind::of(next.word()) == Some(StepKind::Else));
+            steps.push(branches(reader, line, other));
+        } else {
+            steps.extend(step(reader, line));
+        }
+    }
+    steps
+}
+
+/// An "if" with the "else" behind it, if it has one.
+fn branches(reader: &mut Reader, line: Given, other: Option<Given>) -> Step {
+    let only_if: Written = line.one("c");
+    Step::If {
+        only_if: reader.condition(&only_if),
+        then: steps(reader, line.block()),
+        otherwise: other.map_or_else(Vec::new, |other| steps(reader, other.block())),
+    }
 }
 
 fn step(reader: &mut Reader, line: Given) -> Option<Step> {
@@ -199,14 +219,15 @@ fn step(reader: &mut Reader, line: Given) -> Option<Step> {
             order: order(reader, line)?,
         }),
         StepKind::CutRadio => Step::CutRadio(line.one("s")),
+        StepKind::Encounter => Step::Encounter(line.one("id")),
         StepKind::Release => Step::Deed(Deed::Release(reader.one(line, "w"))),
         StepKind::Wave => Step::Deed(wave(reader, line)?),
+        // Read with the "if" before them, in [`steps`].
+        StepKind::If | StepKind::Else => return None,
         StepKind::Checkpoint
         | StepKind::EndFight
         | StepKind::Track
         | StepKind::Do
-        | StepKind::If
-        | StepKind::Else
         | StepKind::Marker
         | StepKind::Unmark
         | StepKind::Reveal
@@ -218,7 +239,6 @@ fn step(reader: &mut Reader, line: Given) -> Option<Step> {
         | StepKind::Spring
         | StepKind::Pastime
         | StepKind::PastimeFree
-        | StepKind::Encounter
         | StepKind::Relation
         | StepKind::Play
         | StepKind::Show
@@ -286,7 +306,11 @@ pub(crate) fn say(reader: &mut Reader, line: Given) -> (Speaker, Text) {
 
 /// The one order in the block of a line.
 fn order(reader: &mut Reader, line: Given) -> Option<Order> {
-    let orders: Vec<Given> = line.block().every().collect();
+    order_among(reader, line, line.block().every().collect())
+}
+
+/// What the `line` orders by these lines of its block, which have to be one.
+pub(crate) fn order_among(reader: &mut Reader, line: Given, orders: Vec<Given>) -> Option<Order> {
     let [order] = orders.as_slice() else {
         let orders = Unfit::Orders(orders.len());
         reader.fault(Fault::new(line.node.line, orders));
@@ -309,19 +333,32 @@ fn order(reader: &mut Reader, line: Given) -> Option<Order> {
             }
         }
         OrderKind::Walk => walk(reader, *order),
-        OrderKind::Hold
-        | OrderKind::Attack
-        | OrderKind::Hunt
+        OrderKind::Hold => Order::Hold(order.one("area")),
+        OrderKind::Attack => attack(reader, *order)?,
+        OrderKind::Man => Order::Man(order.one("site")),
+        OrderKind::CallHelp => Order::CallHelp {
+            at: order.one("at"),
+            seconds: order.one("seconds"),
+        },
+        OrderKind::Hunt
         | OrderKind::Ambush
         | OrderKind::Carry
-        | OrderKind::Man
-        | OrderKind::CallHelp
         | OrderKind::LookForMissing
         | OrderKind::Wreck => {
             reader.not_yet(*order);
             return None;
         }
     })
+}
+
+/// None: it names no area.
+fn attack(reader: &mut Reader, order: Given) -> Option<Order> {
+    reader.not_yet_values(order, &["target"]);
+    let area = order.at_most_one("area");
+    if area.is_none() && !order.has("target") {
+        reader.fault(Fault::new(order.node.line, Unfit::AttackOfNothing));
+    }
+    Some(Order::Attack(area?))
 }
 
 /// The words about those whom he takes with him say nothing when he takes nobody.

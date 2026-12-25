@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::names::{Asks, NameKind, all};
 use crate::words::{Alarm, Alert, Relation};
-use crate::{Company, Name, Whereabouts, Who};
+use crate::{Company, Member, Name, Whereabouts, Who};
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Condition {
@@ -101,6 +101,8 @@ pub enum Quantity {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Reading {
     Alive(Company),
+    /// So many men the group itself counts on: whoever died unseen is one of them until he is found or missed.
+    Counted(Member),
     Killed(Who),
     Humans,
     HumansStanding,
@@ -192,6 +194,7 @@ impl Asks for Reading {
     fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
         match self {
             Reading::Alive(company) | Reading::Left(company) => company.asks(each),
+            Reading::Counted(member) => member.asks(each),
             Reading::Killed(who) => who.asks(each),
             Reading::HumansIn(area) | Reading::FoesIn(area) => each(NameKind::Area, area),
             Reading::Health(who) | Reading::Waiting(who) => each(NameKind::Character, who),

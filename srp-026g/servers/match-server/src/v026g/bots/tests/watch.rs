@@ -324,6 +324,71 @@ fn the_player_is_told_what_the_guard_who_sees_him_does() {
     assert!(game.bots.take_done().iter().all(|did| did.by == GUARD), "a man who was told shows nothing new");
 }
 
+/// The guard's post is where `post` is, and he looks at `looks`.
+fn posts_the_guard(game: &mut Match, post: [f32; 2], looks: [f32; 2]) {
+    let feet = at(post);
+    let node = game.game.world.grid.locate(feet, 1.0);
+    (game.game.bodies[GUARD].feet, game.game.bodies[GUARD].node) = (feet, node);
+    game.bots.give_duty(GUARD, Some(Duty::Post(Post { at: feet, looks: vec![at(looks)] })));
+}
+
+/// What the players are told of a man's doing is told the player who caused it at any distance: so it names him from 47 m as from 20.
+#[test]
+fn what_a_man_does_about_a_player_far_off_names_the_player() {
+    const WHERE: [f32; 2] = [23.0, 32.0];
+    let mut game = Match::with_player_at(WHERE);
+    posts_the_guard(&mut game, [70.0, 32.0], WHERE);
+    while !game.bots.bots[GUARD].as_ref().is_some_and(|bot| bot.features.alert.has_told()) {
+        game.step(GUARD);
+        assert!(game.clock < 20_000, "he does not see the player: {:?}", game.level(GUARD));
+    }
+    let done: Vec<_> = game.bots.take_done().into_iter().filter(|did| did.by == GUARD).map(|did| (did.what, did.caused_by)).collect();
+    assert!(!done.is_empty() && done.iter().all(|&(_, by)| by == Some(PLAYER)), "{done:?}");
+}
+
+/// A shot near enough to alarm him is the shooter's doing, and the players read that he searches.
+#[test]
+fn a_man_whom_a_shot_alarms_is_reported_with_the_shooter() {
+    let mut game = Match::with_player_at([20.0, 32.0]);
+    posts_the_guard(&mut game, [70.0, 32.0], [79.0, 32.0]);
+    game.until(2_000);
+    assert_eq!(game.level(GUARD), Alert::Calm);
+    game.player_fires(240.0);
+    game.until(5_000);
+    let done: Vec<_> = game.bots.take_done().into_iter().filter(|did| did.by == GUARD).map(|did| (did.what, did.caused_by)).collect();
+    // He may go on to see the shooter: that is the shooter's doing too.
+    assert_eq!(done.first(), Some(&(Bark::LostSight, Some(PLAYER))), "{done:?}");
+    assert!(done.iter().all(|&(_, by)| by == Some(PLAYER)), "{done:?}");
+}
+
+/// Men whom one thing sets searching give up each in his own time: none before the search's shortest, 25 s of the level's 30, none
+/// after its longest, 40 s, and not all at once.
+#[test]
+fn men_who_search_together_give_up_each_in_his_own_time() {
+    let men = [GUARD, MATE, FAR];
+    // Nobody to find: a man who searches walks far enough to see a player who is in the match, and then searches anew.
+    let mut game = Setup { late: Some(PLAYER), ..Setup::with_player_at(HIDDEN) }.begins();
+    game.until(2_000);
+    for man in men {
+        game.senses(man, SignKind::NearBang, STANDS[man]);
+    }
+    assert_eq!(men.map(|man| game.level(man)), [Alert::Searching; 3]);
+    let began = game.clock;
+    let mut gave_up = [None; 3];
+    while gave_up.contains(&None) {
+        game.step(GUARD);
+        for (gave_up, man) in gave_up.iter_mut().zip(men) {
+            if game.level(man) < Alert::Searching {
+                gave_up.get_or_insert(game.clock - began);
+            }
+        }
+        assert!(game.clock < began + 45_000, "{gave_up:?}");
+    }
+    let mut took = gave_up.map(Option::unwrap_or_default);
+    took.sort_unstable();
+    assert!(took[0] >= 25_000 && took[2] <= 40_500 && took[2] - took[0] > 500, "{took:?}");
+}
+
 /// He goes to a noise that nobody is seen to make, finds nothing and goes back.
 #[test]
 fn the_players_are_told_that_a_man_goes_to_look_and_that_he_calms_down() {
@@ -381,7 +446,8 @@ fn the_story_hears_of_an_alarm_when_the_group_does_and_of_its_end() {
         game.game.kill(man, PLAYER, standin::Kill::Enemy, game.game.tick);
     }
     game.until(game.clock + 1_500);
-    let later = [0, 40_000].map(|ms| game.told_the_story(game.clock + ms));
+    // The group counts on the longest search a man of it may have.
+    let later = [0, 50_000].map(|ms| game.told_the_story(game.clock + ms));
     assert_eq!(later, [(Alert::Fighting, Alarm::Fighting), (Alert::Wary, Alarm::Fighting)]);
 }
 

@@ -4,7 +4,7 @@
 //! time, measured on the clips and held to two walks of the game (runs/walks.txt). The game plays a clip
 //! of a man who walks by his speed, and one of a man who stands, the stop among them, as it is.
 
-use crate::{Clip, Doing, Playing, Plays, Step, next};
+use crate::{Clip, Doing, Playing, Plays, Step, next_calm};
 
 /// A tick of the game, seconds.
 const TICK: f32 = 0.05;
@@ -91,7 +91,7 @@ impl Gait {
     /// A tick of the game in which he does this. `factor`: his own, of what he wears and holds and of his
     /// skills.
     pub fn tick(&mut self, doing: Doing, factor: f32) -> Stride {
-        let anew = self.goes_over(next(doing, Plays::Calm(self.playing())));
+        let anew = self.goes_over(next_calm(doing, Plays::Calm(self.playing())));
         let rate = match doing {
             Doing::Stands => 1.0,
             Doing::Walks => WALKING_RATE * factor,
@@ -115,7 +115,7 @@ impl Gait {
     /// walk's first step, so he comes to stand up to a step beside the point, if it is as far as he needs
     /// to stop: 5.7 m from where he stood. A nearer one he passes.
     pub fn lets_go(&self, ahead: f32) -> bool {
-        next(Doing::Stands, Plays::Calm(self.playing())) == Clip::Stop
+        next_calm(Doing::Stands, Plays::Calm(self.playing())) == Clip::Stop
             && ahead - self.left_to_go() < STEP_METRES
     }
 

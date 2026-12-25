@@ -11214,12 +11214,12 @@ mission-pin-native` (Unicorn: both sites in the original and the build) and `too
 
 ## The clips of a calm man (patch 607, unreleased)
 
-A body of a mission can walk calmly, and its clips for that are a list of their own,
-`gameplay/srp/calm_walk.user_animations`, which no weapon names. In a mission the
-world of the match asks for it in its own query, after its rules and players
-(`pvp_match_core_cook::translate_query` 0x2CC270), and registers its clips right
+A body of a mission can walk calmly and play the motions that it is told, and its clips for that are two lists of their
+own, `gameplay/srp/calm_walk.user_animations` and `gameplay/srp/motions.user_animations`, which no weapon names. In a
+mission the world of the match asks for them in its own query, after its rules and players
+(`pvp_match_core_cook::translate_query` 0x2CC270), and registers their clips right
 after the rules' (`on_subresources_loaded` 0x2CBC60), so every game of the match
-gives a clip the same number. A game whose files have not got the list, or one of
+gives a clip the same number. A game whose files have not got a list, or one of
 its clips, says so in its log and leaves the match once its level is loaded; one that
 plays a recording stops. No other match is touched.
 
@@ -11232,7 +11232,8 @@ the answer, in the original and the build). See
 A man of a mission whom the match server's rule calls calm (patch 600) stands and walks with
 the clips of the calm list (patch 607), at about 1.5 m/s with his own weapon lowered: he stands,
 sets off, walks and stops. With his sights up, firing, crouched, sprinting or going another way
-than straight ahead he moves as any man.
+than straight ahead he moves as any man. Where he would stand he plays the motion that the rule has him play, from the
+second list.
 
 `rust/patches/src/calm_walk.toml` binds the two places where the game has picked a man's movement
 clips (0x335A87, 0x335F4B), the two where their request is filled in (0x335B80, 0x3360A9), and the
@@ -11251,7 +11252,8 @@ in the original and the build). See
 The game puts a man's hands on the places that his weapon has for aiming, whatever his clip does with his arms. On a
 weapon that is carried low the left wrist would be folded to the side. So a calm man of a mission (patches 600, 606) has a
 place of his own for his left hand and its fingers, one a kind of gun: the crate `crates/calm-hold`. A gun without
-one, or with a grip fitted for that hand, is held as ever.
+one, or with a grip fitted for that hand, is held as ever. Under a motion that has the hand off the weapon it goes where the
+clip has it, on any gun, and then back.
 
 `rust/patches/src/calm_hold.toml` binds the player's tick, which sends the hand to its calm place and back by the game's own
 change over 0.3 s, and the two places where a clip says where a hand and its fingers go (0x392DE3, 0x390B02). The calm place

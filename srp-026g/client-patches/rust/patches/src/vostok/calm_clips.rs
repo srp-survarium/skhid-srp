@@ -1,9 +1,9 @@
-//! The native side of patch 607: a list of a body's clips, loaded with a match's world.
+//! The native side of patch 607: lists of a body's clips, loaded with a match's world.
 //!
 //! The match core's cook asks for the world's settings, its rules and its players in one query
 //! (`pvp_match_core_cook::translate_query` 0x2CC270) and makes the core once all of it is there
-//! (`on_subresources_loaded` 0x2CBC60). It reads each result by its place, so one more after its own
-//! is in no one's way, and the match waits for it as for the others.
+//! (`on_subresources_loaded` 0x2CBC60). It reads each result by its place, so those after its own
+//! are in no one's way, and the match waits for them as for the others.
 //!
 //! A list of a body's clips, as each weapon and the battery have one, is a resource of a class of its
 //! own. The class's cook (0x2CEEF0) takes a path, asks for every clip that the file there names, and
@@ -36,16 +36,16 @@ impl Drop for ClipList {
     }
 }
 
-/// At `calm_clips.request_room`: the world's query has room for one more request.
-pub fn make_room(ctx: &mut Context<'_>) {
+/// At `calm_clips.request_room`: the world's query has room for so many more requests.
+pub fn make_room(ctx: &mut Context<'_>, more: usize) {
     // SAFETY: the site's EDI, by which the cook sizes its arrays next.
     let count = unsafe { raw::site::calm_clips_request_room::count(ctx) };
-    ctx.set_reg(Reg::Edi, count + 1);
+    ctx.set_reg(Reg::Edi, count + more as u32);
 }
 
-/// At `calm_clips.asked`: the list at `path` is asked for in the room that `make_room` made, after all that
+/// At `calm_clips.asked`: the lists at `paths` are asked for in the room that `make_room` made, after all that
 /// the cook asks for. The cook counts its own requests exactly, so without that room there is none.
-pub fn ask(ctx: &Context<'_>, path: &'static CStr) {
+pub fn ask(ctx: &Context<'_>, paths: &[&'static CStr]) {
     // SAFETY: the cook's frame and its two arrays, a request and what is given with it each, both with
     // room for as many more as their capacity says and read by no one before the query, which copies them.
     let asked = unsafe {
@@ -54,31 +54,41 @@ pub fn ask(ctx: &Context<'_>, path: &'static CStr) {
             let (request, parameter) = (requests.end()?, parameters.end()?);
             match (requests.capacity()?.index_from(request)?, parameters.capacity()?.index_from(parameter)?) {
                 (0, 0) => return Some(()),
-                (1, 1) => {}
+                (more, given) if (more, given) == (paths.len(), paths.len()) => {}
                 _ => return None,
             }
-            request.set_path(path.as_ptr().cast_mut().cast());
-            request.class().write(CLIP_LIST);
-            requests.set_end(Some(request.at(1)));
-            parameter.given().write(0);
-            parameters.set_end(Some(parameter.at(1)));
+            for (at, path) in paths.iter().enumerate() {
+                request.at(at).set_path(path.as_ptr().cast_mut().cast());
+                request.at(at).class().write(CLIP_LIST);
+                parameter.at(at).given().write(0);
+            }
+            requests.set_end(Some(request.at(paths.len())));
+            parameters.set_end(Some(parameter.at(paths.len())));
             Some(())
         })
     };
-    assert!(asked.is_some(), "a match's query with another room than its own and that of a list of clips");
+    assert!(asked.is_some(), "a match's query with another room than its own and that of the lists of clips");
 }
 
-/// The list was asked for and did not load: its file or one of its clips is not there.
-pub struct Missing;
+/// The list of this number among those asked for did not load: its file or one of its clips is not there.
+pub struct Missing(pub usize);
 
-/// At `calm_clips.rules_registered`: what has come of the list, if this world's query asked for one.
-pub fn arrived(ctx: &Context<'_>) -> Option<Result<ClipList, Missing>> {
-    // SAFETY: the callback's frame and its results, alive while it runs. The last of them says of what
-    // class it was asked, and one of this class is a list or nothing.
+/// At `calm_clips.rules_registered`: what has come of the lists, if this world's query asked for them.
+pub fn arrived<const LISTS: usize>(ctx: &Context<'_>) -> Option<Result<[ClipList; LISTS], Missing>> {
+    // SAFETY: the callback's frame and its results, alive while it runs. The last of them say of what
+    // class they were asked, and one of this class is a list or nothing.
     unsafe {
         let results = raw::site::calm_clips_rules_registered::frame(ctx)?.results()?;
-        let last = results.results().at((read(results.count()) as usize).checked_sub(1)?);
-        (read(last.class()) == CLIP_LIST).then(|| last.clip_list().map(|list| ClipList::keep(list)).ok_or(Missing))
+        let first = (read(results.count()) as usize).checked_sub(LISTS)?;
+        let asked: [raw::QueryResult; LISTS] = core::array::from_fn(|at| results.results().at(first + at));
+        if asked.iter().any(|result| read(result.class()) != CLIP_LIST) {
+            return None;
+        }
+        let missing = asked.iter().position(|result| result.clip_list().is_none());
+        Some(match missing {
+            Some(at) => Err(Missing(at)),
+            None => Ok(asked.map(|result| ClipList::keep(result.clip_list().expect("a list that has come")))),
+        })
     }
 }
 

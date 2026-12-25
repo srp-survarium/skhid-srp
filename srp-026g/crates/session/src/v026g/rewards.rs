@@ -156,7 +156,7 @@
 //! The daily block is the day's double pay ([`super::bonus`]); the
 //! equipment block what the kit's items add (`items_rules::kit_bonuses`).
 
-use std::collections::{BTreeMap, HashMap, VecDeque};
+use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::num::NonZeroU32;
 use std::sync::{Arc, Mutex};
 
@@ -1087,6 +1087,9 @@ struct Inner {
     reports: VecDeque<Arc<MatchReport>>,
     /// The matches each account has yet to be shown, oldest first.
     unseen: HashMap<u32, Vec<u32>>,
+    /// Matches whose results are not written yet ([`Results::hold`]): nobody is shown them. Not kept across a restart,
+    /// which finds only what was written.
+    held: HashSet<u32>,
     /// Notices of reports no longer kept.
     stray: HashMap<u32, Vec<Notice>>,
     /// `(when its last match ended, games of the play period)`.
@@ -1669,6 +1672,10 @@ impl Results {
     pub fn take_unseen(&self, account_id: u32) -> Option<Unseen> {
         let mut inner = self.inner.locked();
         let ids = inner.unseen.remove(&account_id).unwrap_or_default();
+        let (held, ids): (Vec<u32>, Vec<u32>) = ids.into_iter().partition(|id| inner.held.contains(id));
+        if !held.is_empty() {
+            inner.unseen.insert(account_id, held);
+        }
         let mut notices = inner.stray.remove(&account_id).unwrap_or_default();
         if !ids.is_empty() || !notices.is_empty() {
             inner.changes.state = true;
@@ -1699,9 +1706,21 @@ impl Results {
             .insert(account_id, (match_id, super::quests::now()));
     }
 
-    /// Whether the account has a match it was not shown.
+    /// Whether the account has a match it was not shown and may be now.
     pub fn has_unseen(&self, account_id: u32) -> bool {
-        self.inner.locked().unseen.contains_key(&account_id)
+        let inner = self.inner.locked();
+        inner.unseen.get(&account_id).is_some_and(|ids| ids.iter().any(|id| !inner.held.contains(id)))
+    }
+
+    /// Nobody is shown the results of `match_id` till [`Results::release`]: for a match settled by one who writes them
+    /// afterwards, called before it is settled. A player is told a result only once it is kept.
+    pub fn hold(&self, match_id: u32) {
+        self.inner.locked().held.insert(match_id);
+    }
+
+    /// The results of `match_id` are written: its players may be shown them.
+    pub fn release(&self, match_id: u32) {
+        self.inner.locked().held.remove(&match_id);
     }
 
     /// A kept report, for `41 00 <match id>` and `3D 00 <player> <match>`.

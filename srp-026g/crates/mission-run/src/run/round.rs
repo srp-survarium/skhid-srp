@@ -211,10 +211,26 @@ impl<'a> Playing<'a> {
                 cause,
             };
             self.note(at, fired);
-            for step in &rule.steps {
-                let turned = self.take(step, at);
-                turn = turned.or(turn);
+            let turned = self.take_all(&rule.steps, at);
+            // A mission that is won or lost stays so; of two stages that rules lead to the later rule's counts.
+            turn = match (turn, turned) {
+                (Some(end @ Turn::End(_)), _) => Some(end),
+                (turn, turned) => turned.or(turn),
+            };
+        }
+        turn
+    }
+
+    /// The first step that leads somewhere counts, and none behind it takes its place. What stands behind a "goto" is still
+    /// done; a mission that is won or lost does nothing more.
+    fn take_all(&mut self, steps: &'a [Step], at: Duration) -> Option<Turn<'a>> {
+        let mut turn = None;
+        for step in steps {
+            if matches!(turn, Some(Turn::End(_))) {
+                break;
             }
+            let turned = self.take(step, at);
+            turn = turn.or(turned);
         }
         turn
     }
@@ -242,7 +258,12 @@ impl<'a> Playing<'a> {
                     self.note(at, Noted::RadioCut(site.clone()));
                 }
             }
+            Step::Encounter(_) => unreachable!("a mission with {step:?} is refused as the server starts"),
             Step::Deed(deed) => self.round.deeds.push(deed.clone()),
+            Step::If { only_if, then, otherwise } => {
+                let steps = if self.asked().holds(only_if) { then } else { otherwise };
+                return self.take_all(steps, at);
+            }
         }
         None
     }

@@ -3,8 +3,8 @@
 //!
 //! The server tells the story and commands the games; the rule keeps what a game needs of it to
 //! compute the same world as the others: where and as whom each body's next life begins, whose
-//! body stays dead, who walks calmly, which of the mission's own traps are laid, who makes a sign, which
-//! sounds play, how it ended, the
+//! body stays dead, who walks calmly, which of the mission's own traps are laid, which motion a calm man
+//! plays, which sounds play, how it ended, the
 //! command each lane is in the middle of, and how hurt a man was who left the match and may come back; and, beside what the server commands, which player has fallen
 //! and who helps him up, which the games decide among themselves ([`State::step_squad`]). All of it is in
 //! the world, so a game that is set right, rolls back or comes back misses nothing.
@@ -25,6 +25,7 @@
 mod blow;
 mod command;
 mod health;
+mod motions;
 mod places;
 #[cfg(any(test, feature = "runs"))]
 pub mod runs;
@@ -37,12 +38,13 @@ mod value;
 mod wire;
 
 pub use blow::Blow;
-pub use command::{CharacterRow, Comes, Command, Life, PointRow, SOUNDS, Sign, SoundRow, TRAPS, TrapRow, Verdict};
+pub use command::{CharacterRow, Comes, Command, Life, PointRow, SOUNDS, SoundRow, TRAPS, TrapRow, Verdict};
 pub use health::{Health, POOLS};
+pub use motions::{CLIPS, ClipSlot, ClipSlots, During, LeftHand, MOTIONS, Motion, MotionRow, Part, Played, Playing};
 pub use places::Places;
 pub use sides::{Side, Sides};
 pub use sounds::{Sound, SoundKind, Stroke, sounds};
-pub use squad::{Act, Actions, Alive, DOWN_MS, HELP_MS, Help, MEDKITS, Member, REACH_M, RISE_MS, Stance, in_reach, looks_past};
+pub use squad::{Act, Actions, Alive, DOWN_MS, HELP_MS, Help, MEDKITS, Medkit, Member, REACH_M, RISE_MS, Stance, in_reach, looks_past};
 pub use state::{Entry, Fault, State, Stepped};
 pub use tables::{TAG, Tables};
 pub use value::{Bits, Code, Value};

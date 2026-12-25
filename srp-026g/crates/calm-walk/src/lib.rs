@@ -3,7 +3,7 @@
 //!
 //! He stands, sets off, walks and stops. Setting off and stopping are clips of a moment between the
 //! two others, and they join by the step: the start ends as the walk's second step, the stop begins
-//! with its first.
+//! with its first. Where he would stand he plays the motion that he was told, if any: a clip of another list.
 //!
 //! Pure Rust, no engine pointers and no allocation: the exe patch asks it at the game's own pick of a
 //! man's clips, and the match server where it reckons a calm man's body.
@@ -11,6 +11,8 @@
 #![cfg_attr(not(test), no_std)]
 
 mod gait;
+
+use mission_rule::ClipSlot;
 
 pub use gait::{Gait, Stride};
 
@@ -79,6 +81,8 @@ pub struct Playing {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Plays {
     Calm(Playing),
+    /// The clip of a motion that he was told.
+    Motion(ClipSlot),
     /// His weapon's own clip for what he does, where a calm man would play a calm one.
     Plain,
     /// A walking clip of his weapon's.
@@ -86,14 +90,30 @@ pub enum Plays {
     Other,
 }
 
+/// The clip that a calm man is given.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Pick {
+    Calm(Clip),
+    Motion(ClipSlot),
+}
+
 /// A clip gives way to the next over 0.3 s, and the pick is asked at the ticks, 50 ms apart: so much
 /// before its end the next one is picked, and it is there in time.
-const GIVES_WAY: f32 = 0.4;
+pub const GIVES_WAY_MS: u32 = 400;
+const GIVES_WAY: f32 = GIVES_WAY_MS as f32 / 1000.0;
 /// The stop joins the walk in its first step, and has to have taken over before that step ends.
 const TAKES_OVER: f32 = 0.3;
 
-/// The calm clip of what he does now, after what he plays.
-pub fn next(doing: Doing, plays: Plays) -> Clip {
+/// The clip of what he does now, after what he plays. `motion` is the clip that one who stands plays of his motion
+/// [`GIVES_WAY_MS`] from now; none if it is over by then.
+pub fn next(doing: Doing, plays: Plays, motion: Option<ClipSlot>) -> Pick {
+    match (doing, next_calm(doing, plays), motion) {
+        (Doing::Stands, Clip::Stand, Some(clip)) => Pick::Motion(clip),
+        (_, clip, _) => Pick::Calm(clip),
+    }
+}
+
+fn next_calm(doing: Doing, plays: Plays) -> Clip {
     match (doing, plays) {
         (
             Doing::Walks,
@@ -117,6 +137,7 @@ pub fn next(doing: Doing, plays: Plays) -> Clip {
             Plays::Calm(Playing {
                 clip: Clip::Stand, ..
             })
+            | Plays::Motion(_)
             | Plays::Plain
             | Plays::Other,
         ) => Clip::Start,
@@ -167,9 +188,10 @@ pub fn next(doing: Doing, plays: Plays) -> Clip {
 
 /// Whether the pick has to be asked again: he is calm and plays what a calm man does not, or not any
 /// more; or he is not calm and still plays a calm clip.
-pub fn outdated(calm: bool, doing: Doing, plays: Plays) -> bool {
+pub fn outdated(calm: bool, doing: Doing, plays: Plays, motion: Option<ClipSlot>) -> bool {
     match plays {
-        Plays::Calm(playing) => !calm || next(doing, plays) != playing.clip,
+        Plays::Calm(playing) => !calm || next(doing, plays, motion) != Pick::Calm(playing.clip),
+        Plays::Motion(clip) => !calm || next(doing, plays, motion) != Pick::Motion(clip),
         Plays::Plain => calm,
         Plays::Walking | Plays::Other => false,
     }
@@ -190,42 +212,46 @@ mod tests {
         })
     }
 
+    fn outdated(calm: bool, doing: Doing, plays: Plays) -> bool {
+        super::outdated(calm, doing, plays, None)
+    }
+
     #[test]
     fn he_sets_off_walks_and_stops() {
-        assert_eq!(next(Doing::Stands, Plays::Other), Clip::Stand);
+        assert_eq!(next_calm(Doing::Stands, Plays::Other), Clip::Stand);
         let stand = playing(Clip::Stand, Step::First, 9.0, 22.0);
-        assert_eq!(next(Doing::Stands, stand), Clip::Stand);
-        assert_eq!(next(Doing::Walks, stand), Clip::Start);
+        assert_eq!(next_calm(Doing::Stands, stand), Clip::Stand);
+        assert_eq!(next_calm(Doing::Walks, stand), Clip::Start);
         assert_eq!(
-            next(
+            next_calm(
                 Doing::Walks,
                 playing(Clip::Start, Step::First, 1.0, 1.0 + STEP)
             ),
             Clip::Start
         );
         assert_eq!(
-            next(Doing::Walks, playing(Clip::Start, Step::Second, 0.39, 0.39)),
+            next_calm(Doing::Walks, playing(Clip::Start, Step::Second, 0.39, 0.39)),
             Clip::Walk
         );
         for step in [Step::First, Step::Second] {
             assert_eq!(
-                next(Doing::Walks, playing(Clip::Walk, step, 0.1, 0.1)),
+                next_calm(Doing::Walks, playing(Clip::Walk, step, 0.1, 0.1)),
                 Clip::Walk
             );
         }
         assert_eq!(
-            next(
+            next_calm(
                 Doing::Stands,
                 playing(Clip::Walk, Step::First, 0.5, 0.5 + STEP)
             ),
             Clip::Stop
         );
         assert_eq!(
-            next(Doing::Stands, playing(Clip::Stop, Step::Second, 3.0, 3.0)),
+            next_calm(Doing::Stands, playing(Clip::Stop, Step::Second, 3.0, 3.0)),
             Clip::Stop
         );
         assert_eq!(
-            next(Doing::Stands, playing(Clip::Stop, Step::Second, 0.4, 0.4)),
+            next_calm(Doing::Stands, playing(Clip::Stop, Step::Second, 0.4, 0.4)),
             Clip::Stand
         );
     }
@@ -233,22 +259,22 @@ mod tests {
     #[test]
     fn told_to_stop_too_late_in_the_step_he_walks_on_to_the_next_first_one() {
         assert_eq!(
-            next(
+            next_calm(
                 Doing::Stands,
                 playing(Clip::Walk, Step::First, 0.3, 0.3 + STEP)
             ),
             Clip::Walk
         );
         assert_eq!(
-            next(Doing::Stands, playing(Clip::Walk, Step::Second, STEP, STEP)),
+            next_calm(Doing::Stands, playing(Clip::Walk, Step::Second, STEP, STEP)),
             Clip::Walk
         );
         assert_eq!(
-            next(Doing::Stands, playing(Clip::Start, Step::Second, 0.5, 0.5)),
+            next_calm(Doing::Stands, playing(Clip::Start, Step::Second, 0.5, 0.5)),
             Clip::Start
         );
         assert_eq!(
-            next(Doing::Stands, playing(Clip::Start, Step::Second, 0.2, 0.2)),
+            next_calm(Doing::Stands, playing(Clip::Start, Step::Second, 0.2, 0.2)),
             Clip::Walk
         );
     }
@@ -256,7 +282,7 @@ mod tests {
     #[test]
     fn told_to_stop_before_he_has_set_off_he_stands() {
         assert_eq!(
-            next(
+            next_calm(
                 Doing::Stands,
                 playing(Clip::Start, Step::First, 1.5, 1.5 + STEP)
             ),
@@ -266,7 +292,7 @@ mod tests {
 
     #[test]
     fn calmed_while_he_runs_he_goes_over_in_step() {
-        assert_eq!(next(Doing::Walks, Plays::Walking), Clip::Walk);
+        assert_eq!(next_calm(Doing::Walks, Plays::Walking), Clip::Walk);
     }
 
     #[test]
@@ -315,5 +341,58 @@ mod tests {
         for plays in [Plays::Walking, Plays::Other] {
             assert!(!outdated(true, Doing::Walks, plays) && !outdated(false, Doing::Walks, plays));
         }
+    }
+
+    #[test]
+    fn he_plays_his_motion_where_he_would_stand_and_until_it_is_over() {
+        let [halt, come] = [0, 1].map(|slot| ClipSlot::new(slot).unwrap());
+        let stand = playing(Clip::Stand, Step::First, 9.0, 22.0);
+        let stop = |left| playing(Clip::Stop, Step::Second, left, left);
+        let asked = |plays, motion| {
+            (
+                next(Doing::Stands, plays, motion),
+                super::outdated(true, Doing::Stands, plays, motion),
+            )
+        };
+        assert_eq!(asked(stand, Some(halt)), (Pick::Motion(halt), true));
+        assert_eq!(
+            asked(Plays::Motion(halt), Some(halt)),
+            (Pick::Motion(halt), false)
+        );
+        assert_eq!(
+            asked(Plays::Motion(halt), Some(come)),
+            (Pick::Motion(come), true)
+        );
+        assert_eq!(
+            asked(Plays::Motion(halt), None),
+            (Pick::Calm(Clip::Stand), true)
+        );
+        // he comes to a stand first
+        assert_eq!(
+            asked(stop(3.0), Some(halt)),
+            (Pick::Calm(Clip::Stop), false)
+        );
+        assert_eq!(asked(stop(0.4), Some(halt)), (Pick::Motion(halt), true));
+    }
+
+    #[test]
+    fn a_motion_ends_when_he_sets_off_or_is_calm_no_more() {
+        let halt = ClipSlot::new(0).unwrap();
+        let walks = next(Doing::Walks, Plays::Motion(halt), Some(halt));
+        assert_eq!(walks, Pick::Calm(Clip::Start));
+        for doing in [Doing::Stands, Doing::Walks] {
+            assert!(super::outdated(
+                false,
+                doing,
+                Plays::Motion(halt),
+                Some(halt)
+            ));
+        }
+        assert!(super::outdated(
+            true,
+            Doing::Walks,
+            Plays::Motion(halt),
+            Some(halt)
+        ));
     }
 }

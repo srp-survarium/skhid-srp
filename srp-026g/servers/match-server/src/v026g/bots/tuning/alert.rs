@@ -169,7 +169,7 @@ impl LevelTimes {
 }
 
 /// The longest that a man left alone may take to be at his post again, seconds: a player waits for it.
-const BACK_WITHIN_S: f32 = 60.0;
+pub(crate) const BACK_WITHIN_S: f32 = 60.0;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
@@ -200,6 +200,10 @@ pub(crate) struct AlertTuning {
     pub(crate) shout_m: Metres,
     /// A fight is a search once he has sensed no enemy for this long.
     pub(crate) contact_s: Positive,
+    /// A man gives up a search after a time of his own, drawn once a search: of the level's time, this share at the soonest...
+    pub(crate) tires_soonest: Positive,
+    /// ...and this share at the latest, but never so late that he is longer from his post than a man may be.
+    pub(crate) tires_latest: Positive,
     /// A group remembers a look that found nothing for this long...
     pub(crate) vain_look_s: Positive,
     /// ...and so many of them leave it wary for the rest of the run.
@@ -226,6 +230,9 @@ impl Default for AlertTuning {
             wary_s: Positive::of(90.0),
             shout_m: Metres::of(25.0),
             contact_s: Positive::of(8.0),
+            // 25 to 40 s of the design's 30.
+            tires_soonest: Positive::of(5.0 / 6.0),
+            tires_latest: Positive::of(4.0 / 3.0),
             vain_look_s: Positive::of(180.0),
             vain_looks: 3,
             squad_fights_s: Positive::of(10.0),
@@ -251,6 +258,7 @@ impl Check for AlertTuning {
         check(edge_calm_m <= edge_uneasy_m && edge_uneasy_m <= ahead_m, "alert.eyes: edge_calm_m, edge_uneasy_m, ahead_m (none under the one before)")?;
         check(self.walk_s.get() + self.look_s.get() <= BACK_WITHIN_S, "alert.walk_s and look_s (60 together at the most)")?;
         check(self.look_s.get() < self.report_s.get(), "alert.look_s (under report_s)")?;
+        check(self.tires_soonest.get() <= 1.0 && self.tires_latest.get() >= 1.0, "alert.tires_soonest (1 at the most) and tires_latest (1 at the least)")?;
         check(self.turn_s.get() < self.faces_s.get(), "alert.turn_s (under faces_s)")?;
         check(self.hears.step_m <= self.one_look_m, "alert.one_look_m (hears.step_m at the least)")
     }

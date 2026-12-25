@@ -9,17 +9,20 @@
 //! - [`unseen`]: what a player can see and where he can be soon;
 //! - [`cast`]: where each of a mission's people is when it begins, and where he comes in if the story brings him;
 //! - [`posts`]: who holds which post of a site;
+//! - [`relief`]: the change of guard at a post;
 //! - [`guard`]: where the men of a site belong once their group stays on guard;
 //! - [`respawn`]: how soon a dead player comes back;
 //! - [`roll_call`]: when the man at a radio asks the groups elsewhere, and which of them does not answer;
 //! - [`spots`]: where each stands when several have one point;
 //! - [`crowd`]: who lives and who is where, as a condition asks of it;
 //! - [`observer`]: the match around a mission at one moment, as the server reckons it;
+//! - [`motions`]: which clips of the game its men's motions are;
 //! - the story, its talk, what the panels show of it and what the players do: crate `mission_run`;
 //! - [`unmet`]: what a mission can ask for that this server has nobody for yet.
 
 mod bodies;
 mod calm;
+mod relief;
 pub(super) mod bots;
 mod cast;
 mod crowd;
@@ -27,6 +30,7 @@ mod entries;
 mod folder;
 mod guard;
 mod men_in_places;
+mod motions;
 pub mod observer;
 mod posts;
 mod respawn;
@@ -45,6 +49,7 @@ pub use folder::{Missions, Refused};
 pub use guard::{Footing, Guards, OnGuard};
 pub use men_in_places::MenInPlaces;
 pub use posts::{PostTable, Posts, Stand};
+pub use relief::{Look as ReliefLook, Reliefs};
 pub(crate) use respawn::comes_back_after;
 pub use roll_call::{Asked, Radio, RollCalls, Said};
 pub(crate) use tables::sound_of_bell;

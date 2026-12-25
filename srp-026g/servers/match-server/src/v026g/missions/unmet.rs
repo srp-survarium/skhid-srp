@@ -174,7 +174,7 @@ fn in_rule(rule: &Rule) -> Option<&'static str> {
         Event::Happening(_) | Event::Entered | Event::Timer(_) | Event::NoProgress(_) => None,
     };
     on.or_else(|| rule.only_if.as_ref().and_then(in_condition))
-        .or_else(|| rule.steps.iter().find_map(in_step))
+        .or_else(|| in_steps(&rule.steps))
 }
 
 fn in_condition(condition: &Condition) -> Option<&'static str> {
@@ -219,6 +219,7 @@ fn in_reading(reading: &Reading) -> Option<&'static str> {
         | Reading::Near(..)
         | Reading::Waiting(_)
         | Reading::Asked(_) => None,
+        Reading::Counted(_) => Some("counted"),
         Reading::Carried(_) => Some("carried"),
         Reading::HeldBy { .. } => Some("held-by"),
         Reading::Delivered(_) => Some("delivered"),
@@ -230,9 +231,28 @@ fn in_reading(reading: &Reading) -> Option<&'static str> {
     }
 }
 
+/// The first of these steps, or of those behind their "if"s, that nobody here does.
+fn in_steps(steps: &[Step]) -> Option<&'static str> {
+    let mut found = None;
+    Step::walk(steps, &mut |step| found = found.or_else(|| in_step(step)));
+    found
+}
+
+/// What this one step asks itself: the sides of an "if" are steps of their own.
 fn in_step(step: &Step) -> Option<&'static str> {
-    let Step::Deed(deed) = step else {
-        return None;
+    let deed = match step {
+        Step::Deed(deed) => deed,
+        Step::If { only_if, .. } => return in_condition(only_if),
+        Step::Encounter(_) => return Some("encounter"),
+        Step::Goto(_)
+        | Step::Win
+        | Step::Fail(_)
+        | Step::Set { .. }
+        | Step::Add { .. }
+        | Step::Timer { .. }
+        | Step::Cancel(_)
+        | Step::Objective { .. }
+        | Step::CutRadio(_) => return None,
     };
     match deed {
         Deed::Hint(_) | Deed::Say { .. } | Deed::Talk(_) | Deed::Bring { .. } => None,
@@ -250,6 +270,10 @@ fn in_order(order: &Order) -> Option<&'static str> {
         Order::Walk { led: None, .. } => Some("walk <with nobody>"),
         Order::Walk { led: Some(Led { who: Who::Character(_) | Who::Company(_), .. }), .. } => Some("walk with=<who is no player>"),
         Order::Walk { led: Some(Led { who: Who::Humans, .. }), .. } => None,
+        Order::Hold(_) => Some("hold"),
+        Order::Attack(_) => Some("attack"),
+        Order::Man(_) => Some("man"),
+        Order::CallHelp { .. } => Some("call-help"),
     }
 }
 
@@ -267,7 +291,6 @@ pub(super) fn without_effect(mission: &Mission) -> Vec<&'static str> {
     let of_a_profile = |says: fn(&Profile) -> bool| shared.profiles.values().any(says);
     let homes = || homes_of(mission);
     let said = [
-        (homes().any(|site| !site.reliefs.is_empty()), "the sites' `relief`"),
         (homes().any(|site| site.when_wary.as_ref().is_some_and(|wary| wary.boss_inside)), "the sites' `boss-inside`"),
         (of_a_profile(|his| his.fight.keep_behind), "the profiles' `keep-behind`"),
         (of_a_profile(|his| his.follow.wait_beyond.is_some()), "the profiles' `wait-beyond`"),
@@ -357,33 +380,23 @@ mod tests {
 
     #[test]
     fn what_nobody_answers_is_told_by_its_word_and_line() {
-        for (on, word) in [
-            ("enter=orchard if=\"humans-down() > 0\"", "humans-down"),
-            ("enter=orchard if=\"humans-standing() == 0\"", "humans-standing"),
-        ] {
-            let rule = format!("on {on} {{\n        add rung 1\n    }}");
-            let why = format!(
-                "its stage 'ring' asks for `{word}` at line 3, and this server has nobody for it yet"
-            );
-            assert_eq!(told(&with(&rule)), Some(why));
-        }
+        let rule = "on enter=orchard if=\"counted(villagers) > 0\" {\n        add rung 1\n    }";
+        let why = "its stage 'ring' asks for `counted` at line 3, and this server has nobody for it yet";
+        assert_eq!(told(&with(rule)).as_deref(), Some(why));
     }
 
     #[test]
     fn a_condition_is_looked_through_to_its_last_part() {
-        let down = "humans-down() > 0";
-        let rule = format!(
-            "on enter=orchard if=\"alive(villagers) > 0 and {down}\" {{\n        add rung 1\n    }}"
-        );
-        let unmet = first_unmet(&with(&rule)).expect("a part that nobody answers");
-        assert_eq!(unmet.word, "humans-down");
+        let rule = "on enter=orchard if=\"alive(villagers) > 0 and counted(villagers) > 0\" {\n        add rung 1\n    }";
+        let unmet = first_unmet(&with(rule)).expect("a part that nobody answers");
+        assert_eq!(unmet.word, "counted");
     }
 
     #[test]
     fn a_talk_is_led_and_a_step_in_it_that_nobody_does_is_told() {
         assert_eq!(first_unmet(meadow::whole().run.mission()), None);
         let talk = "
-    topic who \"Who?\" if=\"alert(villagers) == calm\" closed=\"Not now.\" {
+    topic who \"Who?\" if=\"counted(villagers) > 0\" closed=\"Not now.\" {
         say baker \"Me.\"
     }
     leave \"Yes.\"";
@@ -399,8 +412,8 @@ mod tests {
             talk: Some(("chat", talk)),
             ..Bell::default()
         };
-        let unmet = first_unmet(&bell.compiled()).expect("nobody knows how alert they are");
-        assert_eq!(unmet.word, "alert");
+        let unmet = first_unmet(&bell.compiled()).expect("nobody counts them");
+        assert_eq!(unmet.word, "counted");
         assert!(matches!(unmet.asks, Asks::Talk(name) if name.as_str() == "chat"));
     }
 
@@ -436,6 +449,14 @@ mod tests {
             (None, Some("walk <with nobody>")),
         ] {
             assert_eq!(wave(walk(led)), word);
+        }
+        for (order, word) in [
+            (Order::Hold(name("bank")), "hold"),
+            (Order::Attack(name("bank")), "attack"),
+            (Order::Man(name("lodge")), "man"),
+            (Order::CallHelp { at: name("tree"), seconds: mission::Seconds(6.0) }, "call-help"),
+        ] {
+            assert_eq!(wave(Some(order)), Some(word));
         }
     }
 
@@ -495,7 +516,7 @@ mod tests {
         };
         assert_eq!(of_the_map(&mission), Vec::<&str>::new(), "nobody lives at the lodge");
         mission.cast.groups.get_mut(&name("herd")).expect("a herd").life = Some(Routine::Site(name("lodge")));
-        let all = ["the sites' `relief`", "the sites' `boss-inside`"];
+        let all = ["the sites' `boss-inside`"];
         assert_eq!(of_the_map(&mission), all);
     }
 
