@@ -1,0 +1,11 @@
+[package]
+name = "sound"
+version.workspace = true
+edition.workspace = true
+description = "What the listener hears of a scene's sounds: how they get there, out of which speaker, and which have a voice (no_std, no alloc)"
+
+[lints]
+workspace = true
+
+[dependencies]
+engine-math = { path = "../engine-math" }

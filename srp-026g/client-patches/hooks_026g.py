@@ -276,7 +276,7 @@ TYPES["ModelList"] = {
 # and 472's queries: the world, the object, its shape and its place (vostok::shapes), and what a sweep's (vostok::convex_cast) and
 # a ray's (vostok::ray_cast) hits go to; patch 473's controller (vostok::controller) and patch 474's world
 # (vostok::physics_world); patch 475's questions: the world, the shape somebody holds, and where the answers go
-# (vostok::questions).
+# (vostok::questions); and patch 540's scene (vostok::listening).
 for _view, _raw in (("PairDetector", "BtGjkPairDetector"), ("DetectorInput", "BtClosestPointInput"),
                     ("DetectorResult", "BtDetectorResult"), ("QueriedObject", "BtCollisionObject"),
                     ("QueriedShape", "BtCollisionShape"), ("Place", "BtTransform"),
@@ -285,7 +285,7 @@ for _view, _raw in (("PairDetector", "BtGjkPairDetector"), ("DetectorInput", "Bt
                     ("SteppedController", "BulletCharacterController"),
                     ("TickedWorld", "BulletPhysicsWorld"), ("AskedWorld", "BulletPhysicsWorld"),
                     ("RayAnswer", "RayResult"), ("HeldShape", "CollisionShape"), ("HitList", "RayHits"),
-                    ("FoundList", "FoundObjects")):
+                    ("FoundList", "FoundObjects"), ("HeardScene", "SoundScene")):
     TYPES[_view] = {
         "raw": f"Option<{_raw}>", "fallible": True,
         "build": f"{_view}::from_raw(&thread, {{a}})",

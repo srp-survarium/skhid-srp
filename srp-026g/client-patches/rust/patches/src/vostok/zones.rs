@@ -5,13 +5,13 @@ use core::ffi::c_void;
 
 use engine_math::{GameTime, Vec3};
 use game_core::anomaly::Deed;
-use game_core::curve::Key;
 use game_core::zone::{self as rule, Hurts};
 
 use super::anomalies::Group;
 use super::artefact_hunt::RuleReader;
 use super::body::forget_effect;
 use super::context::Context;
+use super::curves::keys;
 use super::effect::OwnedEffect;
 use super::hook::Thread;
 use super::log::{Piece::{Dec, Text}, line};
@@ -422,27 +422,6 @@ pub(super) unsafe fn forget(player: raw::Player) {
 unsafe fn playing(shown: raw::GameEffectPtrWrapper) -> Option<raw::GameEffect> {
     // SAFETY: the caller's; a link is there as long as what knows of it.
     unsafe { shown.cell()?.link().map(|link| link.effect()) }
-}
-
-/// The points of a curve of a config.
-///
-/// # Safety
-/// `curve` is a live thing's.
-unsafe fn keys(curve: raw::Curve) -> impl DoubleEndedIterator<Item = Key> + Clone {
-    // SAFETY: the caller's: so many points stand there from its making on.
-    unsafe {
-        let first = curve.keys();
-        (0..read(curve.count()) as usize).map(move |at| {
-            let key = first.expect("zones: a curve's points").at(at);
-            Key {
-                x: read(key.x()),
-                value: read(key.value()),
-                comes: read(key.comes()),
-                leaves: read(key.leaves()),
-                bends: read(key.bends()) != 0,
-            }
-        })
-    }
 }
 
 /// The zone of a base: it protects those of its team who are in it.

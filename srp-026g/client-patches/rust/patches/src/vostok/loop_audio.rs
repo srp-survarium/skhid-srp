@@ -2,10 +2,10 @@
 //! & jet stream, Tikhar overpressure hiss, Railgun capacitor hum, Clockwork Gatling
 //! spin loop, and active fire-pool crackle) with 5-point teardown cleanup.
 //!
-//! - Sound thread (`sound.tick_pitch`, `sound.detach_voice`): reads the quantized
+//! - Sound thread: patch 540 (listening) reads the quantized
 //!   pitch byte at `sound_instance_proxy + 0x8F` (0 = 1.0f, 1..=255 -> 0.85..=1.15f)
-//!   and drives `IXAudio2SourceVoice::SetFrequencyRatio`, unconditionally resetting
-//!   to `1.0f` on `detach_voice` before returning voices to the shared pool.
+//!   and drives `IXAudio2SourceVoice::SetFrequencyRatio`; `sound.detach_voice` always resets it
+//!   to `1.0f` before the voice goes back to the shared pool.
 //! - Game thread (`game_world.after_move`): manages 1P HUD (`emit_hud_sound`) and
 //!   3P spatialized (`emit_point_sound` + `set_position`) voices across all 20
 //!   roster places and up to 4 closest active fire pools.
@@ -80,24 +80,6 @@ pub fn decode_pitch(byte: u8) -> f32 {
         1.0
     } else {
         0.85 + 0.30 * (f32::from(byte - 1) / 254.0)
-    }
-}
-
-/// Sound-thread hook (`sound.tick_pitch`, `0x05C34A`): applies quantized mono pitch.
-pub fn on_sound_tick_pitch(ctx: &Context<'_>) {
-    // SAFETY: `sound.tick_pitch` EDI is live `new_sound_propagator` with active `sound_voice`.
-    unsafe {
-        let Some(prop) = raw::site::sound_tick_pitch::propagator(ctx) else { return };
-        let Some(proxy) = prop.proxy() else { return };
-        let byte = read(proxy.pitch_byte());
-        if byte == 0 {
-            return;
-        }
-        let Some(voice) = prop.voice_ptr() else { return };
-        let Some(bridge) = voice.bridge() else { return };
-        let Some(src) = bridge.source_voice() else { return };
-        let ratio = decode_pitch(byte);
-        raw::engine_source_voice_set_frequency_ratio(Some(src), ratio, 0);
     }
 }
 

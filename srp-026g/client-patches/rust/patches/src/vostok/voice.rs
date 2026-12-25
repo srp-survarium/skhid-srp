@@ -7,7 +7,6 @@
 //! is the patch's (`crate::voice`).
 
 use core::ffi::{CStr, c_void};
-use core::marker::PhantomData;
 use core::num::NonZeroU32;
 use core::ptr::NonNull;
 
@@ -411,75 +410,31 @@ pub const PAN_CENTRE: [f32; 2] = [core::f32::consts::FRAC_1_SQRT_2; 2];
 
 /// The game's sound listener at a frame of a match: the game world's sound
 /// scene (its on_after_tick 0x1F7620 gives the scene the camera's place,
-/// front and top every tick), with the sound world's panning table. What
-/// the engine pans its own point sounds by.
-pub struct Listener<'t> {
-    scene: raw::SoundScene,
-    table: raw::PanningLut,
-    position: [f32; 3],
-    _frame: PhantomData<&'t Thread>,
-}
+/// front and top every tick). What the game pans its own point sounds by.
+pub struct Listener(sound::listener::Listener);
 
-impl<'t> Listener<'t> {
+impl Listener {
     /// At `game_world.after_move`. None before the scene has a listener (the
     /// world's first tick has not set it), or without a scene.
-    pub fn at_frame(ctx: &'t Context<'_>) -> Option<Listener<'t>> {
+    pub fn at_frame(ctx: &Context<'_>) -> Option<Listener> {
         let world = GameWorld::at_after_move(ctx)?;
         // SAFETY: the ticking game world's sound scene, which its own tick
         // gives the listener (0x1F764C, with no test: it is there while the
-        // world ticks), that scene's sound world and the panning table
-        // inside the world (filled by its constructor, never written
-        // again). get_listenet_position (0x57560) reads the scene's place
-        // (an atomic half3) with a locked cmpxchg8b that leaves it as it
-        // is, as the sound thread reads it, and writes the three floats.
+        // world ticks).
         unsafe {
             let scene = world.this.sound_scene()?;
-            if scene.listener_set().read_volatile() == 0 {
-                return None;
-            }
-            let table = scene.world()?.panning();
-            let mut position = [0.0_f32; 3];
-            raw::engine_listener_position(Some(scene), position.as_mut_ptr());
-            Some(Listener { scene, table, position, _frame: PhantomData })
+            (scene.listener_set().read_volatile() != 0).then(|| Listener(super::listening::listener(scene)))
         }
     }
 
-    /// The left and right gains the engine gives a point sound `offset`
-    /// from the listener (metres, the map's frame): its own
-    /// sound_scene::calculate_3d_pan (0x57D70), which every point sound's
-    /// voice gets its output matrix from at each sound tick (notify_listener2
-    /// 0x5C3CC). Constant power: [`PAN_CENTRE`] ahead and behind, at the side 1
-    /// in that ear and nothing in the other, above or below towards the
-    /// centre. No gain by distance (the engine keeps that in the voice's
-    /// volume).
+    /// The left and right gains the game gives a point sound `offset` from
+    /// the listener (metres, the map's frame; `sound::speakers::sides`).
+    /// Constant power: [`PAN_CENTRE`] ahead and behind, at the side 1 in that
+    /// ear and nothing in the other, above or below towards the centre. No
+    /// gain by distance (the game keeps that in the voice's volume).
     pub fn pan(&self, offset: [f32; 3]) -> [f32; 2] {
-        // A proxy of ours, all zero: its sound_type (+80h) 0, a point sound,
-        // the one field calculate_3d_pan reads of one.
-        let mut proxy = raw::SoundInstanceProxyStorage::zeroed();
-        let position = [self.position[0] + offset[0], self.position[1] + offset[1], self.position[2] + offset[2]];
-        let squared = offset[0] * offset[0] + offset[1] * offset[1] + offset[2] * offset[2];
-        // As notify_listener2 gives it: the distance, 1 m at least.
-        let distance = if squared > 1.0 { ::ragdoll::math::sqrt(squared) } else { 1.0 };
-        let mut matrix = [0.0_f32; 4];
-        let mut coefficient = 0.0_f32;
-        // SAFETY: the engine's function by its row's signature, on the
-        // game's thread. Run on the exe's bytes (check_voice_pan_026g.py): of
-        // a point sound it reads the proxy's +80h, the position, the table
-        // and the scene's three listener vectors (locked cmpxchg8b reads,
-        // as above), and writes matrix[0], matrix[1] and the coefficient;
-        // nothing else outside its stack.
-        unsafe {
-            raw::engine_sound_pan(
-                Some(self.scene),
-                Some(self.table),
-                Some(proxy.handle()),
-                position.as_ptr(),
-                distance,
-                matrix.as_mut_ptr(),
-                &mut coefficient,
-            );
-        }
-        if matrix[0].is_finite() && matrix[1].is_finite() { [matrix[0], matrix[1]] } else { PAN_CENTRE }
+        let sides = sound::speakers::sides(self.0.bearing(engine_math::Vec3::from_array(offset)), 1.0);
+        [sides.left, sides.right]
     }
 }
 

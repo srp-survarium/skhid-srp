@@ -918,3 +918,4 @@ vtable	slot	va	class	base	basis
 0x00a0b5e4	0x0c	0x002974c0	survarium::first_person_game_effects_presenter	survarium::base_game_effects_presenter	observed: RTTI; its presenters from what a game kept, or cleared without
 0x00a0b620	0x0c	0x002976f0	survarium::third_person_game_effects_presenter	survarium::base_game_effects_presenter	observed: RTTI; its presenters from what a game kept, or cleared without
 0x00a187d0	0x0c	0x0033ffd0	survarium::player_game_core_game_effects_presenter	survarium::base_game_effects_presenter	observed: RTTI; handed on to the presenter in it (+4)
+0x009e1ffc	0x4	0x00064170	vostok::sound::single_sound	vostok::sound::sound_propagator_emitter	observed: `lea eax,[ecx+4]` / ret 4, the address of the emitter's pointer to its recording; called for a propagator's length (0x5CB51) and its loudness (0x5CD74)

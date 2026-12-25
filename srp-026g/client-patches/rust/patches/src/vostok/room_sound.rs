@@ -8,9 +8,8 @@
 //!   any other at its proxy);
 //! - [`FirstEmit`]: `sound_scene.emit`, a proxy's sound about to make its
 //!   propagators for the first time: where it is heard from, and the byte of
-//!   the proxy where its force_mono is kept (its tail padding);
-//! - [`ForcedStereo`]: `sound_scene.voice_matrix`, the mixer about to give a
-//!   voice its output matrix: a stereo sample's, of a proxy forced to mono;
+//!   the proxy where its force_mono is kept (its tail padding), which patch
+//!   540 (listening) plays it by;
 //! - [`Listening`]: `game_world.listener`, every frame of a game world: the
 //!   listener's position and the local player's feet while he is alive.
 
@@ -18,7 +17,7 @@ use core::ffi::CStr;
 
 use super::config::ConfigValue;
 use super::context::Context;
-use super::world::{floats, read, write_floats, GameWorld};
+use super::world::{floats, read, GameWorld};
 use crate::raw;
 
 /// A proxy's sound type that is not placed: heard the same wherever the
@@ -233,44 +232,6 @@ impl FirstEmit {
         // SAFETY: the proxy's tail padding (fields_026g.tsv), which the game
         // neither reads nor writes.
         unsafe { self.proxy.force_mono().write_volatile(u8::from(forced)) }
-    }
-}
-
-/// A stereo sample's voice about to be given its output matrix, its proxy
-/// forced to mono.
-pub struct ForcedStereo {
-    frame: raw::NotifyFrame,
-}
-
-impl ForcedStereo {
-    /// None for a mono sample's voice, and for a proxy not forced.
-    pub fn at(ctx: &Context<'_>) -> Option<ForcedStereo> {
-        use raw::site::sound_scene_voice_matrix as site;
-        // SAFETY: the site's ESP is notify_listener2's frame and EDI the
-        // propagator it mixes, alive with its proxy while the sound thread
-        // ticks the scene; the proxy's byte was written at its first emit,
-        // which made every propagator it has.
-        unsafe {
-            let frame = site::frame(ctx)?;
-            if read(frame.channels()) != 2 {
-                return None;
-            }
-            let proxy = site::propagator(ctx)?.proxy()?;
-            (read(proxy.force_mono()) != 0).then_some(ForcedStereo { frame })
-        }
-    }
-
-    /// [left to left, right to left, left to right, right to right].
-    pub fn matrix(&self) -> [f32; 4] {
-        // SAFETY: the frame's four floats, written on every path to the site
-        // for a stereo sample (0x5C401..0x5C419, 0x5C62F..0x5C641).
-        unsafe { floats(self.frame.matrix()) }
-    }
-
-    pub fn set_matrix(&self, matrix: [f32; 4]) {
-        // SAFETY: as `matrix`; the game reads them after the site (0x5C6EA,
-        // 0x5C707).
-        unsafe { write_floats(self.frame.matrix(), matrix) }
     }
 }
 

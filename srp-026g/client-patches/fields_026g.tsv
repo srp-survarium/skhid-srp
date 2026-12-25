@@ -151,6 +151,7 @@ survarium::player_profile	kits	0xF4	obj<survarium::profile_kit>	the first kit, f
 survarium::profile_kit	size	0x704	size	stride of profile kits (0x33D3E2)
 survarium::profile_kit	modifiers	0x0	obj<survarium::player_params_modifiers_container>	the kit's modifiers (apply_modifier 0x2D5AE0's EAX, 0x33D3E8)
 survarium::medkit	use_delay	0x2A4	u32	configured activation delay ms; native set_active applies modifier 33 with weight 1 at 0x33D45A..0x33D491
+vostok::sound::image	operation_set	0xA7AF74	obj<vostok::sound::operation_set>	what XAudio2 is told on the sound thread's tick takes effect together with: its number, counted at 0x59A71, or none (0xFFFFFFFF, 0x59B50) between ticks
 vostok::core::image	localization	0x21E75E0	obj<vostok::buffer_string>	the game language, a buffer_string {begin, end, capacity end} over 16 bytes at 21E75ECh: "original" (0x84E3E0) or -localization= (core::preinitialize 0xE3C52); every reader of the dictionary's name reads it (load_text_localization 0x1FEED6, the swear filter 0x1EA868, the Flash texts 0x21EC9E, the chat language 0x26C1DE)
 vostok::core::image	command_line	0xA7DDD0	obj<vostok::buffer_string>	the game's command line after the program's name, a buffer_string {begin, end, capacity end} over 4 KiB at A7DDDCh: written once at the start by vostok::command_line::initialize (0xDE300: GetCommandLineA, the name dropped, the rest copied, its end at 0xDE4A0), before any hook; the keys' parses read it (0xDED6A, 0xDF0BD)
 vostok::buffer_string	begin	0x0	ptr<u8>	the text's first byte (zero-terminated at end, +4)
@@ -598,6 +599,7 @@ vostok::sound::sound_scene	fade_state	0x2FC	u32	0 none, 1 fading in, 2 fading ou
 vostok::sound::sound_world	first_active	0x48E4	ptr<vostok::sound::sound_scene>	the first of its active scenes (each scene's next +108h; add_scene_to_active 0x59FC9, the tick's walks 0x59AB1 and 0x59AE7)
 vostok::sound::sound_world	general	0x48F0	u8	General as the tick last applied it, 0 to 100 (100 at the constructor 0x58DD3): the tick's general pass 0x59ADF compares s_general_volume's value (0xA7AF90, cvttss2si) with it and on a change gives every active scene its factor; add_scene_to_active 0x59FE3 reads it
 vostok::sound::sound_scene	next_active	0x108	ptr<vostok::sound::sound_scene>	the next active scene of its world (add_scene_to_active 0x59FB0, the tick 0x59AC7)
+vostok::sound::sound_scene	first_proxy	0x2A8	ptr<vostok::sound::sound_instance_proxy>	the first of its proxies that play, each one's next at +60h (notify_listener2 0x5C2EA)
 vostok::sound::sound_scene	submix	0x2E0	ptr<xaudio2::submix_voice>	its XAudio2 submix voice, every voice of its sounds sent to it (0x631E5); its volume (SetVolume, vtable +30h) = volume (+2E4h) x general (+2E8h), set by process_fade 0x5C0D8, add_scene_to_active 0x59FEE and the tick's general pass 0x59B3F
 vostok::sound::sound_scene	general	0x2E8	f32	its factor of General: General x 0.01 (0xA2D774) from add_scene_to_active 0x59FFC and the tick's general pass 0x59B19 (1 at the constructor 0x57955); process_fade 0x5C0D8 multiplies the volume by it
 vostok::sound::sound_emitter	references	0xD0	u32	its resource count, atomic (emit_hud_sound 0x65654)
@@ -846,23 +848,42 @@ vostok::animation::animation_callback_params	time	0x10	u32	the event's simulatio
 vostok::animation::animation_callback_params	domain	0x20	u8	the event channel's domain value: 0 and 1 a step of one foot or the other, 2..4 the rustles (on_player_sound_event's switch 0x2A64A2)
 vostok::sound::sound_instance_proxy	user	0x64	ptr<vostok::sound::world_user>	its world user (detach_voice 0x5CBBD, calculate_hdr_audio_frame 0x5CA9F)
 vostok::sound::sound_instance_proxy	scene	0x68	ptr<vostok::sound::sound_scene>	its scene (detach_voice 0x5CBBA, calculate_hdr_audio_frame 0x5CA9C)
+vostok::sound::sound_instance_proxy	first_propagator	0x58	ptr<vostok::sound::new_sound_propagator>	the first of its propagators, each one's next at +0 (0x5C48D)
+vostok::sound::sound_instance_proxy	next	0x60	ptr<vostok::sound::sound_instance_proxy>	the scene's next proxy that plays (0x5C5D3)
+vostok::sound::sound_instance_proxy	quiet	0x3A	u16	patch 59's, of 65535: how much quieter Rattle makes it (rattle_026g.asm; the game writes a half 0 there, which nothing reads)
 vostok::sound::world_user	world	0x118	ptr<vostok::sound::sound_world>	its sound world (detach_voice 0x5CBC3, calculate_hdr_audio_frame 0x5CAA2)
-vostok::sound::new_sound_propagator	voice	0x4	u32	its sound voice, 0 while it has none (create_sound_voice's result stored at 0x5CAB0; detach_voice 0x5CBF2 clears it)
 vostok::sound::new_sound_propagator	proxy	0x8	ptr<vostok::sound::sound_instance_proxy>	the proxy it plays for (the constructor 0x5CB10)
 vostok::sound::new_sound_propagator	emitter	0xC	ptr<vostok::sound::sound_propagator_emitter>	its propagator emitter, passed to create_sound_voice (0x5CA99; vtable +8 its sound's options: +11h can_be_displaced, 0x5CACD)
+vostok::sound::new_sound_propagator	next	0x0	ptr<vostok::sound::new_sound_propagator>	its proxy's next (0x5C5BD)
+vostok::sound::new_sound_propagator	voice	0x4	ptr<vostok::sound::sound_voice>	its voice, 0 while it has none (create_sound_voice's, 0x5CAB0; detach_voice 0x5CBF2 clears it)
+vostok::sound::new_sound_propagator	looped	0x10	u32	0 it plays its recording once, else again and again (0x5CD54)
+vostok::sound::new_sound_propagator	length	0x2C	u32	its recording's, ms (the constructor 0x5CB62)
+vostok::sound::new_sound_propagator	gain_stays	0x35	u8	its gain is not worked out any more: what it had its master's from ended (0x5B702, 0x63F15; read at 0x5CA19)
 vostok::sound::new_sound_propagator	master	0x14	ptr<vostok::sound::new_sound_propagator>	the propagator whose gain it takes, if any (amplitude 0x5C1C0 follows the chain to the last)
 vostok::sound::new_sound_propagator	reach	0x1C	u32	the ms the sound takes to reach the listener: audible from then (calculate_hdr_audio_frame 0x5C81D, 0x5C9BA, 0x5CA65)
 vostok::sound::new_sound_propagator	elapsed	0x24	u32	the ms since it was emitted (the proxy's tick 0x5B526)
-vostok::sound::new_sound_propagator	level	0x44	f32	its sample's amplitude at its playing offset this frame, 0.01 to 1 (0x5CD40, stored at 0x5C850)
-vostok::sound::new_sound_propagator	hold	0x48	u32	ms, set to 2000 when the HDR cull takes its voice (0x5CAD9), counted down by the proxy's tick (0x5B529)
 vostok::sound::new_sound_propagator	gain	0x4C	f32	its gain by distance this frame, 0 to 1 (calculate_hdr_audio_frame 0x5CA37); a voice is given above 0.01 (0x5CA87)
-vostok::sound::hdr_frame	propagators	0xC	ptr<vostok::sound::propagator_list>	calculate_hdr_audio_frame's second argument ([ebp+0Ch], 0x5C9A4): the scene's propagators this tick, notify_listener2's vector
-vostok::sound::propagator_list	begin	0x0	ptr<vostok::sound::propagator_slot>	the first (0x5CA4E)
-vostok::sound::propagator_list	end	0x4	ptr<vostok::sound::propagator_slot>	past the last (0x5C7F8)
-vostok::sound::propagator_slot	propagator	0x0	ptr<vostok::sound::new_sound_propagator>	one of the scene's propagators (0x5CA60)
-vostok::sound::propagator_slot	size	0x4	size	a pointer
 vostok::sound::sound_propagator_emitter	options	0x8	obj<vostok::sound::sound_options>	its sound's options, inline (vtable slot 2 0x38990 returns this + 8; calculate_hdr_audio_frame asks the slot, 0x5CAC3)
 vostok::sound::sound_options	can_be_displaced	0x11	u8	the HDR cull may take its voice (0x5CACD); single_sound_cook's default 1 (0x6129F), raw_options can_be_displaced false makes it 0
+vostok::sound::sound_options	lines	0x0	ptr<vostok::sound::sound_spl>	the lines drawn for it (0x5C9D1)
+vostok::sound::sound_options	volume	0x8	f32	its volume (volume_k), 1 the recording's (0x5C731)
+vostok::sound::sound_options	pan_3d	0x10	u8	heard from where it is; 0 alike on both sides (0x5C35D)
+vostok::sound::sound_options	by_line	0x12	u8	it gets quieter with the distance by its line, not by 2 / distance (0x5C9C9)
+vostok::sound::sound_spl	gain	0x128	obj<survarium::curve>	what is left of it so many metres away (0x5C9DD)
+vostok::sound::sound_voice	bridge	0x14	ptr<vostok::sound::voice_bridge>	its source voice with what was last set (0x5CB8B)
+vostok::sound::sound_voice	waits	0x24	u8	it was given and has not begun (0x5CAB9; read at 0x5C74B)
+vostok::sound::voice_bridge	channels	0x8	u8	its recordings', 1 or 2 (0x5DC42)
+vostok::sound::voice_bridge	filtered	0x9	u8	it has a filter: a single channel's (0x63369)
+vostok::sound::voice_bridge	source_voice	0x10	ptr<xaudio2::source_voice>	XAudio2's (0x5CB92)
+vostok::sound::voice_bridge	submix	0x14	ptr<xaudio2::submix_voice>	what it plays into: its scene's (0x631E5)
+vostok::sound::voice_bridge	filter	0x18	u32	XAUDIO2_FILTER_PARAMETERS: its type, 0 the lows pass (0x63375); its frequency and 1/Q behind it
+vostok::sound::voice_bridge	open	0x1C	f32	the filter's frequency, 0 to 1 (0x6337C)
+vostok::sound::voice_bridge	sides	0x28	u8	the channels it plays into, 2 (0x5DCC5)
+vostok::sound::voice_bridge	volume	0x2C	f32	0 to 1 (0x63417)
+vostok::sound::voice_bridge	matrix	0x30	f32	four: of each channel to the left, then to the right (0x5C6D2); a single channel's first two
+vostok::sound::operation_set	number	0x0	u32	see vostok::sound::image
+vostok::sound::encoded_slot	sound	0x0	ptr<vostok::sound::encoded_sound>	what an emitter's slot +4 gives the address of (0x64170)
+vostok::sound::encoded_sound	channels	0x120	u8	1 or 2 (0x5C350)
 survarium::bullet	now	0x60	u32	the time it was last ticked to (bullet::tick 0x32C18E writes its EAX): at its check_collision, the end of the world's step
 survarium::bullet_owner	world_core	0x10	ptr<survarium::core_world>	the shooter's world core: a bullet's owner is its player's +110h (weapon_core::set_user 0x2E299D, the other emit 0x33AB8C; +4 the place is the player's +114h), so +10h is the player's +120h
 vostok::physics::ray_result	fraction	0xC	f32	the hit's fraction of the ray, 0..1 (its callback's m_closestHitFraction; 0 on a miss)
@@ -1658,7 +1679,6 @@ survarium::image	grenade_set_core_vtable	0xA14824	u32	grenade_set_core's vtable 
 survarium::inventory	grenade_slot	0x17C	u32	m_grenade_slot: the selected grenade set's slot, 17h none (the constructor 0x2FC53D; grenade_set_core 0x309DEE, 0x309DFD; the world's byte)
 survarium::game_world	sound_scene	0x94	ptr<vostok::sound::sound_scene>	its sound scene: on_after_tick 0x1F764C gives it the listener every tick (set_listener_properties 0x587D0, with no test for 0)
 vostok::sound::sound_scene	world	0x11C	ptr<vostok::sound::sound_world>	its sound world (notify_listener2 0x5C390)
-vostok::sound::sound_world	panning	0xCC	obj<vostok::sound::panning_lut>	its panning table, inside it: 512 directions of 9 gains, filled once by its constructor 0x5E150 in the sound world's (0x58D90); notify_listener2 0x5C396 gives its address to calculate_3d_pan
 vostok::sound::sound_instance_proxy	sound_type	0x80	u32	its sound_type: 0 point, 1 cone (spot), 2 volumetric, 3 hud (calculate_3d_pan 0x57D88, the only field it reads of a point sound's proxy; notify_listener2 0x5C37C)
 vostok::sound::sound_instance_proxy	size	0x90	size	a proxy is 144 bytes (new_helper<sound_instance_proxy_internal> over single_size_buffer_allocator<144>, 0x65450)
 survarium::trap_hit_frame	kind	0x10	u32	booby_trap_core::hit fourth argument by its entry ESP: the hit type (hit_type_enum; a bullet ammo damage_type, pushed by bullet::try_pierce 0x32DA2E), which 0x30554C compares with the trap set defuse_by_hit
@@ -2547,8 +2567,6 @@ vostok::sound::composite_emit_frame	emitter	0x28	f32	the emitting proxy's positi
 vostok::sound::composite_emit_frame	proxy	0x38	ptr<vostok::sound::sound_instance_proxy>	the emitting proxy, its argument (0x63D64; [esp+38h] in the loop, 0x63E89)
 vostok::sound::sound_instance_proxy	force_mono	0x8C	u8	patch 269's: its stereo samples play their left channel alone (0.69d's proxy +0CCh), written 0 or 1 at its first emit (sound_scene.emit) before it has a propagator, read by the mixer (sound_scene.voice_matrix). The proxy's tail padding: 90h bytes for its 8-byte alignment (its atomic positions), its last field the float at +88h (point, HUD and cone constructors at 0x5A7ED, 0x5A981 and 0x5AB07); the sound library (0x55000..0x68000) reads or writes nothing of a proxy at +8Ch
 vostok::sound::emit_order	repeat	0x28	u8	emit_sound_propagators_impl's order (its proxy +20h): 0 the proxy's play (queued at 0x5CEF0), 1 the repeat of a looped proxy as its longest propagator ends (execute_finished_callback 0x5CC38): then the new propagators follow the proxy's last (0x5D01D)
-vostok::sound::notify_frame	channels	0x13	u8	notify_listener2's frame at a voice's matrix (0x5C6C2): the sample's channels, 1 or 2 (the voice's emitter +120h, kept at 0x5C372)
-vostok::sound::notify_frame	matrix	0x4C	f32	the voice's output matrix, a float4 [left to left, right to left, left to right, right to right] (a mono sample's the first two: its gain to the left and to the right speaker): what set_output_matrix_impl 0x5DC40 is given (0x5C707), and what a new voice's source takes ([esp+54h], [esp+58h] at 0x5C6EA; its first two from xmm2 and xmm1, which a stereo sample's rule leaves as they are: the left gain and 0)
 vostok::sound::single_cook_frame	pan_3d	0x24	u8	The native default of one at 0x6129A, copied from options+10h at 0x615D1; selects positional panning at 0x5C35D.
 vostok::sound::single_cook_frame	options	0x28	obj<vostok::engine_cfg>	The complete options node copied at 0x61304..0x61327. Live up to config release at 0x6144E.
 vostok::sound::single_cook_frame	request_name	0x84	u8	Start of the bounded NUL-terminated request name copied by 0x12780, from the path chosen at 0x61234..0x61242.
@@ -3227,9 +3245,6 @@ survarium::bullet_slot	bullet	0x0	ptr<survarium::bullet>	pointer to one live bul
 survarium::bullet_slot	size	0x4	size	one pointer entry in m_bullets
 survarium::weapon	inventory_item	0x10	obj<survarium::item>	the weapon's embedded inventory item subobject (weapon+10h, ctor 0x32BB27)
 vostok::sound::sound_instance_proxy	pitch_byte	0x8F	u8	patch 423 quantized mono pitch byte (0 = 1.0f, 1..=255 -> 0.85..1.15f) in final unused tail padding byte of 0x90-byte proxy
-vostok::sound::sound_voice_inner	bridge	0x14	ptr<vostok::sound::voice_bridge>	sound_voice's voice_bridge (detach_voice 0x5CB8B)
-vostok::sound::voice_bridge	source_voice	0x10	ptr<xaudio2::source_voice>	IXAudio2SourceVoice interface pointer (detach_voice 0x5CB92)
-vostok::sound::new_sound_propagator	voice_ptr	0x4	ptr<vostok::sound::sound_voice_inner>	typed sound_voice pointer at +4h (detach_voice 0x5CB87)
 survarium::tracer_add_frame	bullet	0x8	ptr<survarium::bullet>	add_tracer's first argument [ebp+8] (0x25B711)
 survarium::tracer_update_frame	bullet	0x8	ptr<survarium::bullet>	update_tracer's first argument [ebp+8] (0x25B7E6)
 survarium::tracer_update_frame	pos	0xC	ptr<f32>	update_tracer's second argument [ebp+0Ch]

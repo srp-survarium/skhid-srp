@@ -3444,3 +3444,17 @@ va	status	ref_021d	name
 0x002fc7d0	observed		survarium::inventory::register_in_game_world
 0x002ffcc0	observed		survarium::inventory_item::get_item_props
 0x002ffd50	observed		survarium::inventory_item::resupply_state
+0x000574d0	observed		vostok::sound::sound_instance_proxy_internal::get_direction
+0x00063200	observed		vostok::sound::sound_voice::start
+0x00064e40	observed		vostok::sound::ogg_encoded_sound_interface::get_rms_by_time
+0x00064170	observed		vostok::sound::single_sound::get_encoded_sound
+0x00063360	observed		vostok::sound::sound_voice::set_low_pass_filter_params
+0x0005cd40	observed		vostok::sound::new_sound_propagator::level
+0x0005b6c0	observed		vostok::sound::sound_instance_proxy_internal::master_ended
+0x00057cc0	observed		vostok::sound::panning_direction
+0x0005d9d0	observed		vostok::sound::voice_bridge::voice_bridge
+0x0005db30	observed		vostok::sound::voice_bridge::push_cached
+0x0005abe0	observed		vostok::sound::sound_instance_proxy_internal::pause
+0x0005ace0	observed		vostok::sound::sound_instance_proxy_internal::resume
+0x0005ade0	observed		vostok::sound::sound_instance_proxy_internal::pause_propagate_sound
+0x0005aee0	observed		vostok::sound::sound_instance_proxy_internal::resume_propagate_sound

@@ -108,7 +108,6 @@ pub mod music;
 pub mod room_acoustics;
 // patch 144: the Settings' Game slider
 pub mod game_volume;
-pub mod sound_voices;
 pub mod drug_interrupt;
 pub mod reload_commit;
 // patch 177: a hit breaks the victim's breath hold
@@ -442,3 +441,5 @@ pub mod metro_flamethrower;
 pub mod metro_projectiles;
 // patch 423: pitch-modulated mono loop audio & 5-point teardown cleanup
 pub mod metro_loop_audio;
+// patch 540: what the listener hears of a scene's sounds (crates/sound)
+pub mod listening;

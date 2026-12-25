@@ -5,7 +5,8 @@
 //!   [`trig::angle`], for code of our own;
 //! - [`Vec3`]: a point or a direction;
 //! - [`GameTime`]: the match's clock;
-//! - [`floor`] and [`ceil`]: the whole number below a value and above it, as the engine takes them.
+//! - [`floor`] and [`ceil`]: the whole number below a value and above it, as the engine takes them;
+//! - [`curve`]: a line drawn through points in the game's configs.
 
 #![no_std]
 #![cfg_attr(not(test), forbid(unsafe_code))]
@@ -14,6 +15,7 @@
 #[cfg(test)]
 extern crate std;
 
+pub mod curve;
 mod floor;
 mod time;
 pub mod trig;

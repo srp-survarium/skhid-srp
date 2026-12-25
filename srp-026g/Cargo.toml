@@ -27,6 +27,7 @@ members = [
   "crates/engine-math",
   "crates/game-core",
   "crates/physics",
+  "crates/sound",
   "crates/voice-abi",
   "client-voice",
   "crates/survarium",

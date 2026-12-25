@@ -7,11 +7,6 @@ use crate::vostok::loop_audio;
 use crate::vostok::resources::{QueryResults, QueryTag};
 use crate::vostok::{Context, Flow, NoExit, metro_loop_audio_on_loaded_entry};
 
-pub fn on_sound_tick_pitch(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    loop_audio::on_sound_tick_pitch(ctx);
-    Flow::Continue
-}
-
 pub fn on_sound_detach_voice(ctx: &mut Context<'_>) -> Flow<NoExit> {
     loop_audio::on_sound_detach_voice(ctx);
     Flow::Continue

@@ -1,8 +1,8 @@
 //! A zone of an anomaly: when it hurts who is in it, and how much.
 
 use engine_math::GameTime;
+use engine_math::curve::{self, Key};
 
-use crate::curve::{self, Key};
 use crate::held;
 
 /// How a zone hurts, by its config.
