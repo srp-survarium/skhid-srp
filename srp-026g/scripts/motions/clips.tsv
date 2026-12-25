@@ -15,3 +15,5 @@ stand	srp_gun_look	5200	weapon	held	-
 stand	srp_nod	2200	weapon	held	-
 stand	srp_talk_long	6400	free	held	-
 stand	srp_talk_short	4200	free	held	-
+stand	srp_give_flat	7767	free	off-hands	map@23-38
+stand	srp_take_flat	7767	free	off-hands	map@38-52:under
