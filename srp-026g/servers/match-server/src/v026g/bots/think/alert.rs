@@ -512,7 +512,7 @@ impl BotState {
             if matches!(man.awareness(), Awareness::Searching { .. }) && !matches!(was, Awareness::Searching { .. }) {
                 man.searches_for(watch.draws_search());
             }
-            self.record.steps(me.place, &was, man.awareness(), &calls);
+            self.record.steps(me.place, event, &was, man.awareness(), &calls);
             for call in calls {
                 let by_radio = self.road.is_some();
                 let call = if by_radio { Road::says(call, now, &watch.numbers) } else { call };
