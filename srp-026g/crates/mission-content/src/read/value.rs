@@ -2,8 +2,8 @@
 
 use mission::words::{
     Alarm, Armour, BarePart, Bark, Base, BodyPart, Bracket, Caption, Formation, Gun, How, HumanEvent, OnDead,
-    OnFight, OpensFire, PostKind, PropKind, Relation, Rest, Role, SkillFrom, TaskVerb, TestResult,
-    ThingKind, Word,
+    OnFight, OnOff, OpensFire, PlayerWord, PostKind, PropKind, Relation, Rest, Role, ShownHow, SkillFrom, TaskVerb,
+    TestResult, ThingKind, Word,
 };
 use mission::{Degrees, Metres, Name, Seconds, Span, Text};
 
@@ -32,7 +32,7 @@ impl Read for Name {
 
 impl Read for String {
     fn reads(kind: &Kind) -> bool {
-        matches!(kind, Kind::Quoted | Kind::Game(_))
+        matches!(kind, Kind::Quoted | Kind::Game(_) | Kind::Counted)
     }
 
     fn read(value: &Value) -> Option<String> {
@@ -51,6 +51,7 @@ impl Read for Text {
 }
 
 /// The word where a thing of one of several kinds is named, or a word of the language stands in its place.
+#[derive(Clone)]
 pub(crate) struct Mention(pub String);
 
 impl Read for Mention {
@@ -232,6 +233,6 @@ macro_rules! read_words_of_a_mission {
 }
 
 read_words_of_a_mission! {
-    Alarm Armour Bark Base BodyPart Bracket Caption Formation Gun How HumanEvent OnDead OnFight OpensFire
-    PostKind PropKind Relation Rest Role SkillFrom TaskVerb TestResult ThingKind
+    Alarm Armour Bark Base BodyPart Bracket Caption Formation Gun How HumanEvent OnDead OnFight OnOff OpensFire
+    PlayerWord PostKind PropKind Relation Rest Role ShownHow SkillFrom TaskVerb TestResult ThingKind
 }

@@ -126,7 +126,7 @@ impl Men {
 
 /// The cast without its people: which sides there are, and how they stand to each other. None: no side is the
 /// players' own, which another rule tells.
-fn sides(sources: &Sources) -> Option<Cast> {
+pub(super) fn sides(sources: &Sources) -> Option<Cast> {
     let mut sides = BTreeSet::new();
     let mut players = None;
     for (_, side) in sources.lines_of("cast", "side") {

@@ -4,7 +4,7 @@ use mission::condition::{Comparison, Condition, Level, Quantity, Reading};
 use mission::encounter::{Broken, Encounter, Task};
 use mission::story::{Order, Step};
 use mission::words::Alert;
-use mission::{Member, Name, Seconds};
+use mission::{Member, Name, Seconds, Who};
 
 use crate::files::Texts;
 use crate::files::tests::{compiled, files};
@@ -124,6 +124,23 @@ fn tasks_stand_in_the_order_in_which_they_are_filled() {
 }
 
 #[test]
+fn an_attack_goes_at_whom_it_names_with_or_without_an_area() {
+    let order = |line: &str| {
+        let written = read(&ENCOUNTERS.replace("attack area=bridge_end", line)).expect("an order");
+        written[&name("defence")].tasks[2].order.clone()
+    };
+    let at = |target, area: Option<&str>| Order::AttackThem {
+        target,
+        area: area.map(name),
+    };
+    assert_eq!(order("attack target=humans"), at(Who::Humans, None));
+    assert_eq!(
+        order("attack target=baker area=bridge_end"),
+        at(Who::Character(name("baker")), Some("bridge_end"))
+    );
+}
+
+#[test]
 fn an_order_that_nothing_plays_is_refused_by_its_name() {
     let refused = |old: &str, new: &str| {
         assert_eq!(ENCOUNTERS.matches(old).count(), 1, "{old}");
@@ -134,11 +151,7 @@ fn an_order_that_nothing_plays_is_refused_by_its_name() {
             "look-for-missing",
             "'look-for-missing' cannot be compiled yet: nothing plays it",
         ),
-        (
-            "attack target=humans",
-            "'attack target=' cannot be compiled yet: nothing plays it",
-        ),
-        ("attack", "an attack goes somewhere: area="),
+        ("attack", "an attack goes somewhere: area= or target="),
         (
             "attack area=bridge_end\n        hold area=bridge_end",
             "an order is one line, this one has 2",

@@ -41,6 +41,7 @@ package survarium.controls
       private var _secondsUnit:String = "";
       // The mission's named friends, a bit for each place, and the place of the one who waits, -1 nobody.
       private var _named:uint = 0;
+      private var _neutral:uint = 0;
       private var _waits:int = -1;
 
       public function freezeMarkers(mask:uint) : void
@@ -122,13 +123,19 @@ package survarium.controls
          {
             return false;
          }
-         return renderer.kind != 0 || this.enemiesShown || this._enemyIds.indexOf(id) == -1;
+         return renderer.kind != 0 || this.enemiesShown || !this.isEnemy(id);
       }
 
-      // A player of the other team (the game's enemy list, set_enemy_icon_ids).
+      // A player of the other team (the game's enemy list, set_enemy_icon_ids). A mission's neutral is on one, and is
+      // nobody's enemy.
       protected function isEnemy(id:uint) : Boolean
       {
-         return this._enemyIds.indexOf(id) != -1;
+         return this._enemyIds.indexOf(id) != -1 && !this.isNeutral(id);
+      }
+
+      private function isNeutral(place:uint) : Boolean
+      {
+         return place < 20 && (this._neutral & (1 << place)) != 0;
       }
 
       public function get carriersShown() : Boolean
@@ -237,11 +244,12 @@ package survarium.controls
          this._secondsUnit = value;
       }
 
-      // The mission's named friends and the one of them who waits: told on a change, maybe before their icons are
-      // made.
-      public function mission_friends(named:uint, waits:int) : void
+      // The mission's named friends, its named neutrals and the friend who waits: told on a change, maybe before
+      // their icons are made.
+      public function mission_friends(named:uint, neutrals:uint, waits:int) : void
       {
          this._named = named;
+         this._neutral = neutrals;
          this._waits = waits;
          for(var place:uint = 0; place < 20; place++)
          {
@@ -255,6 +263,7 @@ package survarium.controls
       private function showFriend(place:uint, marker:HUDMarker) : void
       {
          marker.named = place < 20 && (this._named & (1 << place)) != 0;
+         marker.neutral = this.isNeutral(place);
          marker.waits = int(place) == this._waits;
       }
 

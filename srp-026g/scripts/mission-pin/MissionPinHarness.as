@@ -54,7 +54,7 @@ package
             // bars over it while they wait.
             function():void
             {
-               icons.mission_friends(1 << 5,5);
+               icons.mission_friends(1 << 5,0,5);
                icons.create_player_icon(5,0,1);
                icons.set_player_icon_name(5,"Hawk");
                icons.set_player_icon_pos(5,200,300,1);
@@ -62,11 +62,25 @@ package
                tag("a named friend's name in the panel's letters","Hawk ffffff");
                see_bars("two bars over a waiting friend's name","there");
             },
-            function():void { icons.mission_friends(1 << 5); tag("they come: the tag stays","Hawk ffffff"); see_bars("and the bars go","gone"); },
-            function():void { icons.mission_friends(1 << 5,5); see_bars("they wait again","there"); },
+            function():void { icons.mission_friends(1 << 5,0); tag("they come: the tag stays","Hawk ffffff"); see_bars("and the bars go","gone"); },
+            function():void { icons.mission_friends(1 << 5,0,5); see_bars("they wait again","there"); },
             function():void { icons.mission_mate(5,9000); tag("fallen: orange, with the seconds","Hawk 9 s ff9a3c"); },
             function():void { icons.mission_mate(5,-1); tag("up again: white","Hawk ffffff"); },
-            function():void { icons.mission_friends(0); tag("no friend of a mission: the game's own tag",""); see_bars("and no bars","gone"); }];
+            function():void { icons.mission_friends(0,0); tag("no friend of a mission: the game's own tag",""); see_bars("and no bars","gone"); },
+            // A mission's neutral is on another team: the game's enemy list has him, and he is marked all the same, in
+            // light blue, his name as the game shows names.
+            function():void
+            {
+               icons.mission_friends(0,1 << 5);
+               icons.set_enemy_icon_ids([5]);
+               icons.set_player_icon_props({id:5,visible:true,rgb:0xff0000,name_visible:false});
+               tag("a neutral's name in light blue","Hawk 9ccbf2");
+               shown("an enemy's marker, were he one, stays off",true,false);
+            },
+            function():void { icons.set_player_name_visible(5,true); pause(1000); },
+            function():void { shown("his name under the crosshair",true,true); trace("PIN SHOT neutral"); pause(3000); },
+            function():void { icons.set_player_name_visible(5,false); pause(1000); },
+            function():void { shown("and gone with the game's",true,false); }];
          _icons.uncaughtErrorEvents.addEventListener(UncaughtErrorEvent.UNCAUGHT_ERROR,
             function(e:UncaughtErrorEvent):void { e.preventDefault(); _failures.push(String(e.error)); });
          _icons.load(new URLRequest("player_icons.swf"),new LoaderContext(false,new ApplicationDomain()));
@@ -101,6 +115,21 @@ package
          {
             _failures.push(error.getStackTrace());
          }
+      }
+
+      // Whether the marker of the player at place 5 is on, and whether the tag on it shows.
+      private function shown(what:String, markerOn:Boolean, tagOn:Boolean) : void
+      {
+         var marker:* = this.icons.iconControl.markersById[5];
+         var tagShows:Boolean = false;
+         for(var i:int = 0; i < marker.numChildren; i++)
+         {
+            var text:TextField = marker.getChildAt(i) as TextField;
+            if(text != null && text != marker.textField) tagShows = text.visible;
+         }
+         var good:Boolean = marker.visible == markerOn && tagShows == tagOn;
+         trace("PIN " + (good ? "ok " : "FAIL ") + what);
+         if(!good) _failures.push(what + ": marker " + marker.visible + ", tag " + tagShows);
       }
 
       // The tag of the player at place 5: its text and colour, "" while the game's own tag shows.

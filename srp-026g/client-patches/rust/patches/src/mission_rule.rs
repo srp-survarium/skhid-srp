@@ -7,14 +7,15 @@
 //! who dies and who enters. What any of it does is the crate's (`mission_rule::State`). Each life of a
 //! body begins at the point and as the character that the rule names for its place, and a body that
 //! died stays dead until its place enters again. The mission's own traps lie where the rule says
-//! (patch 605). In any other match this patch does nothing.
+//! (patch 605). A player's life begins at the point that the rule names for him, and a checkpoint and a restart
+//! are the rule's commands too (`mission_restart`). In any other match this patch does nothing.
 #![forbid(unsafe_code)]
 
-use mission_rule::tables::Kit;
-use mission_rule::{ClipSlots, Comes, Command, Entry, Fault, PLACES, Place, Playing, State, Stepped, Tables, TrapRow};
+use mission_rule::tables::{Kit, Point};
+use mission_rule::{CalmPace, ClipSlots, Comes, Command, Entry, Fault, PLACES, Place, Playing, State, Stepped, Tables, TrapRow};
 use srp_validate::world::Stored;
 
-use crate::mission_traps;
+use crate::{mission_restart, mission_traps};
 use crate::vostok::artefact_hunt::RespawnTick;
 use crate::vostok::log::{self, Piece::{Dec, Text}};
 use crate::vostok::types::GameTime;
@@ -75,9 +76,9 @@ pub fn running(thread: &Thread) -> bool {
     MISSION.with(thread, |mission| mission.is_some())
 }
 
-/// Whether the one who lives at `place` is a body of a mission that walks calmly.
-pub fn calm(thread: &Thread, place: Place) -> bool {
-    MISSION.with(thread, |mission| mission.as_ref().is_some_and(|mission| mission.rule.calm(place)))
+/// How the one who lives at `place` goes calmly; none for whoever is no calm body of a mission.
+pub fn calm(thread: &Thread, place: Place) -> Option<CalmPace> {
+    MISSION.with(thread, |mission| mission.as_ref()?.rule.calm(place))
 }
 
 /// The clips of the motions that the match's men can be told to play.
@@ -90,6 +91,19 @@ pub fn motion(thread: &Thread, place: Place, time: GameTime) -> Option<Playing> 
     MISSION.with(thread, |mission| {
         let Mission { tables, rule } = mission.as_ref()?;
         rule.motion(tables, place, time.0)
+    })
+}
+
+/// Whether `place` is one whose lives the server gives out.
+pub fn is_body(thread: &Thread, place: Place) -> bool {
+    MISSION.with(thread, |mission| mission.as_ref().is_some_and(|mission| mission.tables.bodies().contains(place)))
+}
+
+/// Where the player at `place` begins a life; none if the game chooses.
+pub fn players_point(thread: &Thread, place: Place) -> Option<Point> {
+    MISSION.with(thread, |mission| {
+        let Mission { rule, tables } = mission.as_ref()?;
+        rule.players_point(tables, place)
     })
 }
 
@@ -174,7 +188,7 @@ pub fn on_place_enters(ctx: &mut Context<'_>) -> Flow<MissionRuleOnPlaceEntersEx
     let comes = match entry {
         None => return Flow::Continue,
         Some(_) if turn.is_in() => return Flow::Exit(MissionRuleOnPlaceEntersExit::StaysAsItIs),
-        Some(Entry::Player) => true,
+        Some(Entry::Player(_)) => true,
         Some(Entry::Body { character, .. }) => turn.has_kit(character.kit),
         Some(Entry::Nobody) => false,
     };
@@ -220,7 +234,7 @@ fn happened(thread: &Thread, place: Option<srp_validate::Place>, what: fn(&mut S
 /// The respawn rule's tick, before the tick's spawns: the held dead lose the time that the game gave
 /// them; the lives that begin at the tick do so where the rule says; then the commands of the tick, so
 /// that none of them changes the life of a body that has just entered, and what they change about the
-/// traps, in their order. The players' lives are the game's own.
+/// traps, in their order, about a checkpoint and about the run's beginning anew.
 pub fn on_respawn_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let thread = ctx.thread();
     let rule = MISSION.with(thread, |mission| Some(mission.as_ref()?.rule));
@@ -231,20 +245,29 @@ pub fn on_respawn_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
 
     // At most one command a lane ends in a tick.
     let mut moved: [Option<(TrapRow, bool)>; PLACES as usize] = [None; PLACES as usize];
-    MISSION.with(thread, |mission| {
-        let Some(Mission { rule, tables }) = mission else { return };
+    let mut checkpoint = false;
+    let now = MISSION.with(thread, |mission| {
+        let Some(Mission { rule, tables }) = mission else { return None };
         for (moved, (lane, value)) in moved.iter_mut().zip(native::values(ctx)) {
             let before = *rule;
             match rule.step(tables, tick.time(), lane, value) {
                 Stepped::Done(Command::LayTrap(trap) | Command::TakeTrap(trap)) => {
                     *moved = Some((trap, rule.laid(trap))).filter(|&(_, laid)| laid != before.laid(trap));
                 }
+                Stepped::Done(Command::PlayersFrom(_)) => checkpoint = true,
                 Stepped::Fault(fault) => tell(thread, "lane", lane, meaning(fault)),
                 Stepped::Begun | Stepped::Received | Stepped::Done(_) => {}
             }
         }
+        Some(*rule)
     });
     moved.into_iter().flatten().for_each(|(trap, laid)| move_trap(&tick, trap, laid));
+    let Some(now) = now else { return Flow::Continue };
+    if now.restarts() != rule.restarts() {
+        mission_restart::begin_anew(&tick, &rule);
+    } else if checkpoint {
+        mission_restart::stand_up(&tick, &rule);
+    }
     Flow::Continue
 }
 
@@ -260,13 +283,19 @@ fn move_trap(tick: &RespawnTick<'_>, trap: TrapRow, laid: bool) {
     mission_traps::change(thread, trap, point, tick.time());
 }
 
-/// The life of a body that has just entered begins where and as whom the rule says, for one who comes back as
-/// hurt as he left. Its entry has seen
-/// to it that there is one, so a body without it is a fault of ours: the game stops.
+/// A life that begins at this tick begins where the rule says: a player's at his point, if the match lays one, and
+/// a body's where and as whom the rule names, for one who comes back as hurt as he left. A body's entry has seen to
+/// it that there is such a life, so a body without it is a fault of ours: the game stops.
 fn begin_life(tick: &RespawnTick<'_>, place: Place) {
+    if !is_body(tick.thread(), place) {
+        if players_point(tick.thread(), place).is_some() {
+            mission_restart::begin_player_life(tick, place);
+        }
+        return;
+    }
     let life = MISSION.with(tick.thread(), |mission| {
         let Mission { rule, tables } = mission.as_ref()?;
-        tables.bodies().contains(place).then(|| Some((tables.rows(rule.life(place)?)?, rule.begins_with(place))))
+        Some(rule.life(place).and_then(|life| tables.rows(life)).map(|rows| (rows, rule.begins_with(place))))
     });
     let Some(life) = life else { return };
     let begun = life.filter(|((point, character), _)| {
@@ -288,7 +317,9 @@ fn meaning(fault: Fault) -> &'static str {
         Fault::NoLife => "calm or a motion for a place that has had no life",
         Fault::NotCalm => "a motion for a man who is not calm",
         Fault::NoMotion => "a motion that the match has not",
-        Fault::Decided(_) => "another verdict than the one that stands",
+        Fault::NoShot => "a shot that the match has not, or about other men than it asks for",
+        Fault::Decided(_) => "another verdict than the one that stands, or a restart of an ended mission",
+        Fault::NotNext => "a restart that is not the next one",
     }
 }
 

@@ -67,6 +67,10 @@ package survarium.mission
             case "noticed": return "st_srp_hud_enemy_noticed";
             case "searching": return "st_srp_hud_enemy_searching";
             case "calmed": return "st_srp_hud_enemy_calmed";
+            case "holding": return "st_srp_hud_enemy_holding";
+            case "falling-back": return "st_srp_hud_enemy_falling_back";
+            case "attacking": return "st_srp_hud_enemy_attacking";
+            case "calling-help": return "st_srp_hud_enemy_calling_help";
          }
          return null;
       }
@@ -75,7 +79,7 @@ package survarium.mission
       // one is not told.
       public function tell(kind:String, name:String, x:Number, z:Number, now:int) : void
       {
-         var large:Boolean = kind == "alarm" || kind == "grenade";
+         var large:Boolean = kind == "alarm" || kind == "grenade" || kind == "attacking" || kind == "calling-help";
          if(fallShows(now))
          {
             if(kind == "alarm")
