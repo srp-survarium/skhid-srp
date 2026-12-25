@@ -8,12 +8,12 @@ pub mod cast;
 pub mod condition;
 mod drawn;
 mod for_match;
+pub mod hand;
 mod hash;
 mod head;
 #[cfg(any(test, feature = "test-support"))]
 mod kept;
 mod language;
-pub mod hand;
 pub mod map;
 pub mod motions;
 mod name;
@@ -67,5 +67,5 @@ pub struct Mission {
     pub trials: BTreeMap<Name, trial::Trial>,
     /// Lines that players read, in each language by the English line, letter for letter as it stands in the other
     /// tables. One that is not here is read in English.
-    pub translations: BTreeMap<Language, BTreeMap<String, Text>>,
+    pub translations: BTreeMap<Language, BTreeMap<String, text::Translated>>,
 }

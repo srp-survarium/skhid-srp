@@ -3,7 +3,8 @@ use std::time::Duration;
 
 use mission::map::Position;
 use mission::story::Happening;
-use mission::{Language, Name, Played, Seconds, Spot, Text};
+use mission::text::Translated;
+use mission::{Language, Name, Played, Seconds, Spot};
 
 use super::super::meadow::{self, Bell, Play, name};
 use super::super::watch::Offer;
@@ -317,7 +318,7 @@ fn each_player_reads_in_his_own_language_what_is_translated() {
         ("Mind the rope.", "Обережно з мотузкою."),
         ("Villager", "Селянин"),
     ];
-    let lines = translated.map(|(english, own)| (english.to_owned(), Text::read(own).unwrap()));
+    let lines = translated.map(|(english, own)| (english.to_owned(), Translated::read(own).unwrap()));
     mission
         .translations
         .insert(Language::Ukrainian, lines.into_iter().collect());

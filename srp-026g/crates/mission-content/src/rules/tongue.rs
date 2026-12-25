@@ -3,13 +3,15 @@
 
 use std::collections::BTreeMap;
 
+use mission::text::Translated;
 use mission::{Language, Text};
 
 use super::Breach;
 use crate::files::{FileFault, Sources};
 use crate::lists::ROW;
 use crate::read::Given;
-use crate::translations::{has_number, is_translated};
+use crate::shown_text::DIGITS;
+use crate::translations::is_translated;
 
 /// What players of one language read.
 #[derive(Default)]
@@ -70,12 +72,16 @@ fn tables(sources: &Sources) -> Vec<Tongue> {
     tables.into_iter().map(tongue).collect()
 }
 
-/// The English line of a row and what players read in its place.
+/// The English line of a row and what players read in its place. Of a line with a number: its longest form, as a screen that
+/// holds it holds them all.
 fn said(row: Given) -> Option<(String, Text)> {
     let english: Text = row.one("english");
-    if !is_translated(row) || has_number(&english) {
+    if !is_translated(row) {
         return None;
     }
-    let text = Text::read(&row.at_most_one::<String>("text")?).ok()?;
+    let said = Translated::read(&row.at_most_one::<String>("text")?).ok()?;
+    let forms = said.forms(|_| DIGITS.to_owned()).into_iter();
+    let longest = forms.max_by_key(|form| form.chars().count())?;
+    let text = Text::read(&longest.replace('|', "\\|")).ok()?;
     Some((english.written().to_owned(), text))
 }
