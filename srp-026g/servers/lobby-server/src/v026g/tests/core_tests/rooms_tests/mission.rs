@@ -5,7 +5,7 @@ use ::mission::cast::People;
 use ::mission::{Humans, Language, Mission, Name, Seconds, Text};
 use session::v026g::match_kind::{MatchKind, MissionLevel};
 use survarium::v026g::dictionary::Dictionary;
-use survarium::v026g::lobby::rooms::{ROOM_LEVEL_BASE, ROOM_MOVE_BASE, RoomCode, move_start};
+use survarium::v026g::lobby::rooms::{ROOM_LEVEL_BASE, ROOM_MOVE_BASE, move_start};
 
 use super::not_started::told;
 use super::standing_bots::with_maps;
@@ -195,7 +195,7 @@ fn a_missions_room_is_one_team_of_as_many_as_its_mission_takes() {
     let (mut world, map, _) = with_a_mission(&mission);
     let alone = room(&mut world, &["Dave"], None, map)[0];
     let answer = rows(&mut world, alone, ROOM_START, 1);
-    assert_eq!(told(&answer), (RoomCode::TooFew { ready: 1, needed: 2 }.number().to_string(), Some("1;2")));
+    assert_eq!(told(&answer), ("22".to_owned(), Some("1;2")));
     assert!(world.host.made.locked().is_empty());
 }
 
@@ -232,7 +232,9 @@ fn after_a_mission_its_room_is_there_and_starts_it_again() {
 fn nobody_comes_into_a_mission_under_way() {
     let (mut world, map, _) = with_a_mission(&a_mission());
     let members = room(&mut world, &["Alice"], None, map);
-    let (id, _) = start(&mut world, members[0]).expect("a match");
+    let (ticket, _) = sent_to_match(&press_start(&mut world, members[0])).expect("a match");
+    // The match server takes joiners, as it does of a room with bots under way.
+    world.host.admitting.locked().insert(ticket);
     let key: u32 = header(&state(&mut world, members[0]))[KEY].parse().expect("a room");
     let bob = world.connect("Bob");
     let joined = rows(&mut world, bob, ROOM_JOIN_BASE + key, 1);
@@ -241,8 +243,8 @@ fn nobody_comes_into_a_mission_under_way() {
     world.take(bob);
     world.ask(bob, request::ranking(ROOM_JOIN_MATCH, 1));
     world.advance(A_MATCH_IS_MADE);
-    assert_eq!(world.host.made.locked().len(), 1, "match {id} takes nobody");
-    assert!(!matches!(queue_state(&world.take(bob)), Some(ClientState::Connecting)));
+    assert_eq!(world.host.made.locked().len(), 1);
+    assert!(sent_to_match(&world.take(bob)).is_none());
 }
 
 /// The list the movie asks for: each offered mission with its card in the asker's language, English where the mission
@@ -276,7 +278,7 @@ fn a_server_without_the_mission_makes_no_room_of_it() {
     let alice = world.connect("Alice");
     assert_eq!(create_in_one(&mut world, alice, "S1M;L;en"), [["S1;Q;0"]]);
     let answer = create_in_one(&mut world, alice, &make(None, map));
-    assert_eq!(told(&answer[0]).0, RoomCode::Bad.number().to_string(), "{answer:?}");
+    assert_eq!(told(&answer[0]).0, "8", "{answer:?}");
 }
 
 /// For a server's first days with missions its setting asks a PIN of every mission's room.
@@ -287,7 +289,7 @@ fn a_server_can_ask_a_pin_of_a_missions_room() {
     let alice = world.connect("Alice");
     assert_eq!(create_in_one(&mut world, alice, "S1M;L;en")[0][0], "S1;Q;1");
     let refused = create_in_one(&mut world, alice, &make(None, map));
-    assert_eq!(told(&refused[0]).0, RoomCode::PublicCreate.number().to_string(), "{refused:?}");
+    assert_eq!(told(&refused[0]).0, "16", "{refused:?}");
     let made = create_in_one(&mut world, alice, &make(Some(PIN), map));
     assert_eq!(made[0][0].split(';').nth(1), Some("R"), "{made:?}");
 }
