@@ -12,7 +12,7 @@ use mission::{Drawn, Name, Played};
 use super::men::{Gone, Men, man_of};
 use super::world::{Free, Odometer, Values};
 use super::{Move, Pick};
-use crate::v026g::missions::run::{End, Happened, Noted, Round, Run, State, Task};
+use super::super::{End, Happened, Noted, Round, Run, State, Task};
 
 /// A place the search can be at.
 #[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]

@@ -9,7 +9,7 @@ use mission::words::{Alarm, Alert, Relation};
 use mission::{Drawn, Name};
 
 use super::men::{Gone, Men};
-use crate::v026g::missions::run::World;
+use super::super::World;
 
 /// The choices of one playing of a move, turned like an odometer until every way the world can answer has been played.
 #[derive(Default)]
