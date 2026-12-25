@@ -7,7 +7,7 @@ use std::sync::{Arc, OnceLock};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-use ::mission::cast::{Character, Group, People, RollCall, Routine, Start};
+use ::mission::cast::{Character, Group, Missing, People, RollCall, Routine, Start};
 use ::mission::map::{Entry as MayEnter, Point, Position};
 use ::mission::motions::Gesture;
 use ::mission::story::{Deed, Event, Fires, Happening, Led, Order, Rule, Stage, Step};
@@ -840,9 +840,10 @@ fn is_posted_at(bench: &Bench, man: usize, (east, north): (f64, f64)) -> bool {
 }
 
 /// The match of [`with_a_relieved_door`] as the man from the fire has set out, the player dead. With it the number of the door's man among
-/// the mission's people, the two men's places, and where the man from the fire is to stand beside the other.
-fn the_fires_man_sets_out() -> (Bench, usize, [u8; 2], Position) {
-    let (mission, first) = with_a_relieved_door();
+/// the mission's people, the two men's places, and where the man from the fire is to stand beside the other. `missing`: the group's line.
+fn the_fires_man_sets_out(missing: Option<Missing>) -> (Bench, usize, [u8; 2], Position) {
+    let (mut mission, first) = with_a_relieved_door();
+    mission.cast.groups.get_mut(&name("villagers")).expect("villagers").missing = missing;
     let mut bench = patrol_bench(mission, walled_map_of(missions_map()));
     let places = [first + 1, first + 2].map(|place| u8::try_from(place).expect("a place"));
     assert!(bench.until(3_000, |bench| places.iter().all(|place| bench.clients[0].entered().contains(place)) && plays(bench)));
@@ -859,7 +860,7 @@ fn the_fires_man_sets_out() -> (Bench, usize, [u8; 2], Position) {
 /// The man from the fire comes to the door, they stand together, and the two have changed posts. Nobody takes it for trouble.
 #[test]
 fn the_door_is_relieved_by_the_man_from_the_fire() {
-    let (mut bench, first, [_, fire], beside) = the_fires_man_sets_out();
+    let (mut bench, first, [_, fire], beside) = the_fires_man_sets_out(None);
     show_at(&mut bench, fire, beside);
     let have_changed = |bench: &Bench| is_posted_at(bench, first + 1, DOOR) && is_posted_at(bench, first, FIRE);
     assert!(bench.until(20_000, have_changed), "the post does not change hands");
@@ -872,7 +873,7 @@ fn the_door_is_relieved_by_the_man_from_the_fire() {
 #[test]
 fn who_comes_to_relieve_a_dead_man_misses_him_and_takes_no_post_from_him() {
     use survarium::v026g::match_msgs::snapshot::KillsDeaths;
-    let (mut bench, first, [door, fire], beside) = the_fires_man_sets_out();
+    let (mut bench, first, [door, fire], beside) = the_fires_man_sets_out(None);
     // Across the wall from the door, and farther from the other than a cry carries.
     show(&mut bench, door.into(), Some([-3.0, 0.0, -6.0]));
     bench.run(1_000);
@@ -886,6 +887,26 @@ fn who_comes_to_relieve_a_dead_man_misses_him_and_takes_no_post_from_him() {
     show_at(&mut bench, fire, beside);
     assert!(bench.until(20_000, |bench| !calm_and_commands(bench, fire).0), "the group does not learn of it");
     bench.run(10_000);
+    assert!(is_posted_at(&bench, first, DOOR));
+    bench.assert_no_faults();
+}
+
+/// The man from the fire is killed behind the wall on his way, and nobody sees or hears it. The door's man waits as long as his group's
+/// `missing` line says, misses the other, and the group stands on guard.
+#[test]
+fn who_does_not_come_to_relieve_a_man_is_missed_by_him() {
+    use survarium::v026g::match_msgs::snapshot::KillsDeaths;
+    let missing = Missing { after: Span { low: 25.0, high: 25.0 }, send: 1 };
+    let (mut bench, first, [door, fire], _) = the_fires_man_sets_out(Some(missing));
+    show(&mut bench, fire.into(), Some([-3.0, 0.0, -18.0]));
+    bench.run(1_000);
+    show(&mut bench, fire.into(), None);
+    let mut records = vec![KillsDeaths { kills: 0, deaths: 0, online: true }; usize::from(fire) + 1];
+    records[usize::from(fire)].deaths = 1;
+    bench.clients[0].sim.kd_from = Some((bench.clock(), records));
+    bench.run(1_000);
+    assert!(calm_and_commands(&bench, door).0, "he knows it before the time is over");
+    assert!(bench.until(30_000, |bench| !calm_and_commands(bench, door).0), "nobody misses him");
     assert!(is_posted_at(&bench, first, DOOR));
     bench.assert_no_faults();
 }
@@ -1317,7 +1338,7 @@ fn a_mission_needs_its_roster_and_a_map_that_has_one() {
     let mut mission = mission(Humans { least: 2, most: 3 }, STANDING);
     let stranger = mission.cast.groups[&name("villagers")].people[..1].to_vec();
     mission.cast.sides.insert(name("strangers"));
-    mission.cast.groups.insert(name("wanderers"), Group { side: name("strangers"), people: stranger, mix: Vec::new(), life: None });
+    mission.cast.groups.insert(name("wanderers"), Group { side: name("strangers"), people: stranger, mix: Vec::new(), life: None, missing: None });
     let made = |setup: MatchSetup| registry(mission.clone()).create_growing(setup).map(drop);
     let people = mission.cast.men().len();
     let refused = Err(CreateError::MissionRoster { humans: Humans { least: 2, most: 3 }, bodies: people });

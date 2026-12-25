@@ -35,7 +35,7 @@ use mission_run::watch::{Handled, ToldAFriend};
 use mission_run::word::{Friend, FriendWord, Orders};
 use crate::v026g::missions::{
     APART, Asked, Bodies, Calm, CalmHappens, CalmLook, Entry, Fallen, Field, Footing, Guards, InsideLook, Lending, MenInPlaces, News, OnGuard, Posts, Presence,
-    Radio, ReliefLook, Reliefs, RollCalls, Said, Stands, Wave, BotNumbers, bots, comes_to, goes_to, laid_at_the_start, life_at, pairs,
+    Looked, Missed, Radio, ReliefLook, Reliefs, RollCalls, Said, Stands, Wave, BotNumbers, bots, comes_to, goes_to, laid_at_the_start, life_at, pairs,
     posts_at_start, row_at, sound_of_bell, spots, starts_at, is_unwatched, who_wakes,
 };
 use crate::v026g::registry::Formed;
@@ -564,9 +564,8 @@ impl People {
         bots::beside_post(&self.mission, post, Footing::Calm, man, self.men.place_of(holder)?, spot)
     }
 
-    /// The changes of guard go on by what the bots know at `now` of the match's clock, which is `at` in the story's time. Gives the men
-    /// whose duty is another one from now on.
-    fn relieve(&mut self, view: &MatchView, bots: &Bots, now: u32, at: StoryTime, match_id: u32) -> Vec<usize> {
+    /// The changes of guard go on by what the bots know at `now` of the match's clock, which is `at` in the story's time.
+    fn relieve(&mut self, view: &MatchView, bots: &Bots, now: u32, at: StoryTime, match_id: u32) -> Looked {
         let Self { mission, men, standing: Standing { bodies, orders, stands_at, holders, reliefs, .. }, .. } = self;
         let reliefs = reliefs.get_or_insert_with(|| Reliefs::of(mission, match_id, at.duration()));
         let has_a_body = |man: usize| matches!(bodies.presence(man), Presence::Alive | Presence::Dead);
@@ -589,8 +588,24 @@ impl People {
             let post = mission.map.sites[site].posts.iter().find(|one| one.name == *post);
             post.is_some_and(|post| bots::stops_of(&mission.map, post).any(|stop| is_near(here, stop, MEET_M)))
         };
-        let look = ReliefLook { at: at.duration(), is_at_ease: &is_at_ease, is_alive: &is_alive, has_come: &has_come };
+        let missing = |man: usize| mission.cast.groups[mission.cast.men()[man].group].missing;
+        let look = ReliefLook { at: at.duration(), is_at_ease: &is_at_ease, is_alive: &is_alive, has_come: &has_come, missing: &missing };
         reliefs.look(&look, holders)
+    }
+
+    /// The holder of a post says that the one who was to take it over does not come, and his group sends to look for him at `now`
+    /// of the match's clock.
+    fn misses(&self, missed: &Missed, bots: &mut Bots, now: u32, match_id: u32) {
+        let Some((holder, mate)) = self.men.place_of(missed.by).zip(self.men.place_of(missed.mate)) else {
+            return;
+        };
+        let post = self.mission.map.sites[&missed.site].posts.iter().find(|one| one.name == missed.from);
+        let Some(at) = post.and_then(|post| bots::stops_of(&self.mission.map, post).next()) else {
+            return;
+        };
+        log::info!("Match {match_id:#x}: the mission's man {} does not come to the post of the man {}", missed.mate, missed.by);
+        bots.says(holder, Bark::Missing);
+        bots.misses_a_mate(holder, mate, at, usize::try_from(missed.send).unwrap_or(1), now);
     }
 
     /// From when on, in the story's time, the man takes part in a change of guard. None: in none.
@@ -980,7 +995,11 @@ impl Game {
         self.with_people(|game, people| {
             let changed = game.walkers.as_mut().map(|walkers| {
                 let view = walkers.bots.view(&clock);
-                people.relieve(&view, &walkers.bots, now, story_clock.at(now), game.id)
+                let looked = people.relieve(&view, &walkers.bots, now, story_clock.at(now), game.id);
+                for missed in &looked.missed {
+                    people.misses(missed, &mut walkers.bots, now, game.id);
+                }
+                looked.changed
             });
             for &man in changed.iter().flatten() {
                 if let Some(entry) = people.standing.bodies.entry_of(man).cloned() {

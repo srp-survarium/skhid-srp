@@ -9,7 +9,7 @@ use mission::words::{Alarm, Alert, Bark};
 
 use super::super::alert::{BELL_RUNS, Does, Job, Signal, Task, Time, Where};
 use super::super::side::{Part, Scope};
-use super::super::think::alert::{BotState, Did, Strike, Watch};
+use super::super::think::alert::{Awaited, BotState, Did, Strike, Watch};
 use super::super::view::{Death, MatchView, Place, SoundKind};
 use super::super::{Bot, Bots};
 
@@ -196,6 +196,18 @@ impl Bots {
         let slot = self.sides.slot_of(bot.scope());
         if let Some(watch) = self.sides.state_mut(slot).features.alert.as_mut() {
             watch.hears_no_answer(place, places, Time::of_clock(now));
+        }
+    }
+
+    /// The bot at `place` waits in vain, at `now` of the match's clock, for its mate at `mate`: `send` of its group go to look for
+    /// that one at `at`.
+    pub(crate) fn misses_a_mate(&mut self, place: Place, mate: Place, at: Vec3, send: usize, now: u32) {
+        let Some(bot) = &self.bots[place] else {
+            return;
+        };
+        let slot = self.sides.slot_of(bot.scope());
+        if let Some(watch) = self.sides.state_mut(slot).features.alert.as_mut() {
+            watch.misses(mate, Awaited { by: place, at, send }, Time::of_clock(now));
         }
     }
 
