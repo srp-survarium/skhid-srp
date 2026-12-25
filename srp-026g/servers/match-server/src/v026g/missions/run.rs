@@ -30,7 +30,7 @@ pub use conditions::World;
 pub use round::{Happened, Round};
 pub use state::{End, Loss, State, Task};
 pub use timeline::{Cause, Note, Noted};
-pub use uses::{Does, Use};
+pub use uses::{Use, UseDoes};
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;

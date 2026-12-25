@@ -29,7 +29,7 @@ use mission::words::HumanEvent;
 use mission::{Map, Name, Seconds, Spot};
 
 use super::carried::{Things, changes};
-use super::run::{Does, Happened, Run, Use, World};
+use super::run::{Happened, Run, Use, UseDoes, World};
 use super::word::{Friend, FriendWord};
 
 /// The match as the watch sees it at one moment.
@@ -171,7 +171,7 @@ impl Watch {
         let told = |&(_, what): &(usize, HumanEvent)| Happened { at: sight.at, what: Happening::Human(what) };
         happened.extend(seen.fates.iter().map(told));
         // A target is mended by one player at a time: who holds the key at it keeps it from the others.
-        let mends = |spot: &Spot| uses.iter().any(|one| matches!(one.does, Does::Mends(_)) && one.spot == spot);
+        let mends = |spot: &Spot| uses.iter().any(|one| matches!(one.does, UseDoes::Mends(_)) && one.spot == spot);
         let holds = self.players.iter().filter_map(|(place, before)| Some((before.hold.as_ref()?.spot.clone(), *place)));
         let mut mending: BTreeMap<Spot, usize> = holds.filter(|(spot, _)| mends(spot)).collect();
         let mut players = BTreeMap::new();
@@ -194,13 +194,13 @@ impl Watch {
             }
             for (at, one) in used {
                 let what = match one.does {
-                    Does::Fires(_) => Happening::Use { spot: one.spot.clone(), hold: one.hold },
-                    Does::Mends(target) => Happening::Mended(target.clone()),
-                    Does::TakesUp(_) => {
+                    UseDoes::Fires(_) => Happening::Use { spot: one.spot.clone(), hold: one.hold },
+                    UseDoes::Mends(target) => Happening::Mended(target.clone()),
+                    UseDoes::TakesUp(_) => {
                         seen.handled.push(Handled { by: *place, handling: Handling::TakeUp });
                         continue;
                     }
-                    Does::PutsDown(_) => {
+                    UseDoes::PutsDown(_) => {
                         seen.handled.push(Handled { by: *place, handling: Handling::PutDown });
                         continue;
                     }

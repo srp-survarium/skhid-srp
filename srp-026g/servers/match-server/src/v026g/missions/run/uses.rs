@@ -15,12 +15,12 @@ pub struct Use<'a> {
     pub spot: &'a Spot,
     /// None: as long as every use takes.
     pub hold: Option<Seconds>,
-    pub does: Does<'a>,
+    pub does: UseDoes<'a>,
 }
 
 /// What comes of a use.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Does<'a> {
+pub enum UseDoes<'a> {
     /// The rules that wait for it fire. With it, what the mission has players read there.
     Fires(Option<&'a Text>),
     /// The target gets a life back.
@@ -36,9 +36,9 @@ impl Use<'_> {
     /// his hands, or while it lies.
     pub fn is_open_to(&self, place: usize, things: &Things) -> bool {
         match self.does {
-            Does::Fires(_) | Does::Mends(_) => true,
-            Does::TakesUp(thing) => matches!(things.get(thing), Some(ThingAt::Ground(_))),
-            Does::PutsDown(thing) => things.get(thing).and_then(|thing| thing.carrier()) == Some(place),
+            UseDoes::Fires(_) | UseDoes::Mends(_) => true,
+            UseDoes::TakesUp(thing) => matches!(things.get(thing), Some(ThingAt::Ground(_))),
+            UseDoes::PutsDown(thing) => things.get(thing).and_then(|thing| thing.carrier()) == Some(place),
         }
     }
 }
@@ -86,21 +86,21 @@ impl Run {
                 uses.push(Use {
                     spot,
                     hold: *hold,
-                    does: Does::Fires(rule.prompt.as_ref()),
+                    does: UseDoes::Fires(rule.prompt.as_ref()),
                 });
             }
         }
         for (name, spot) in &self.mended_at {
             let (target, left) = (&self.mission.targets[name], self.state.lives[name]);
             if left > 0 && left < target.lives {
-                uses.push(Use { spot, hold: target.mend, does: Does::Mends(name) });
+                uses.push(Use { spot, hold: target.mend, does: UseDoes::Mends(name) });
             }
         }
         for thing in &self.players_things {
             let hold = Some(thing.hold);
-            uses.push(Use { spot: &thing.lies, hold, does: Does::TakesUp(&thing.name) });
+            uses.push(Use { spot: &thing.lies, hold, does: UseDoes::TakesUp(&thing.name) });
             if let Some(delivery) = &thing.delivery {
-                uses.push(Use { spot: delivery, hold, does: Does::PutsDown(&thing.name) });
+                uses.push(Use { spot: delivery, hold, does: UseDoes::PutsDown(&thing.name) });
             }
         }
         uses

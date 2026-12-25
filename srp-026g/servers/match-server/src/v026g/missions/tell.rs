@@ -32,7 +32,7 @@ use mission::words::Bark;
 use mission::{Language, Name, Speaker, Spot, Text, Whereabouts};
 
 use super::carried::Things;
-use super::run::{Does, Run, World};
+use super::run::{Run, UseDoes, World};
 use super::watch::Offer;
 use super::word::Friend;
 use enemy::News;
@@ -377,11 +377,11 @@ fn prompt_line(to: usize, language: Option<Language>, moment: Moment) -> String 
             }
         };
         let word = match offered.does {
-            Does::Mends(_) => Prompt::Repair,
-            Does::TakesUp(_) => Prompt::Take,
-            Does::PutsDown(_) => Prompt::PutDown,
-            Does::Fires(Some(text)) => Prompt::Own(filled_in(text, language, moment)),
-            Does::Fires(None) => match offered.spot {
+            UseDoes::Mends(_) => Prompt::Repair,
+            UseDoes::TakesUp(_) => Prompt::Take,
+            UseDoes::PutsDown(_) => Prompt::PutDown,
+            UseDoes::Fires(Some(text)) => Prompt::Own(filled_in(text, language, moment)),
+            UseDoes::Fires(None) => match offered.spot {
                 Spot::Character(_) => Prompt::Talk,
                 Spot::Thing(name) => {
                     let title = moment.run.mission().carried.get(name)?.title.as_ref()?;
