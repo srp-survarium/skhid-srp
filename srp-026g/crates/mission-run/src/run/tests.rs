@@ -497,12 +497,15 @@ fn a_group_that_is_broken_does_not_attack_for_so_long() {
     task out prio=3 {
         attack area=bank
     }
+    task after prio=2 {
+        attack target=humans
+    }
     broken when=\"counted(villagers) < 4\" for=20";
     let mut play = Play::of(&Bell { stages: &[("ring", ring)], encounter: Some(("defence", plan)), ..Bell::default() });
     let open = |play: &Play| play.run.plans(&play.world)[0].tasks.iter().map(|task| task.name.to_string()).collect::<Vec<_>>();
     play.world.counted = 4;
     play.enter(1, "orchard");
-    assert_eq!(open(&play), ["out", "posts"]);
+    assert_eq!(open(&play), ["out", "after", "posts"]);
     play.world.counted = 3;
     play.wait_until(10);
     assert_eq!(open(&play), ["posts"]);
@@ -510,7 +513,7 @@ fn a_group_that_is_broken_does_not_attack_for_so_long() {
     play.wait_until(21);
     assert_eq!(open(&play), ["posts"]);
     play.wait_until(22);
-    assert_eq!(open(&play), ["out", "posts"]);
+    assert_eq!(open(&play), ["out", "after", "posts"]);
 }
 
 #[test]
@@ -945,7 +948,7 @@ fn a_targets_lives_go_and_come_back_and_the_last_destroys_it_for_good() {
     };
     let mut play = Play::of(&bell);
     let left = |play: &Play| play.run.state().lives[&name("bell")];
-    let mendable = |play: &Play| play.run.uses(play.run.state().time, &play.world).iter().any(|one| one.mends.is_some());
+    let mendable = |play: &Play| play.run.uses(play.run.state().time, &play.world).iter().any(|one| matches!(one.does, super::Does::Mends(_)));
     let at = Duration::from_secs;
     assert_eq!((left(&play), mendable(&play)), (2, false), "whole");
     // Nothing is mended while it is whole.
@@ -1181,6 +1184,30 @@ fn a_stash_is_found_once_and_the_story_hears_of_it() {
     assert_eq!(play.run.state().end, None);
     search(&mut play, 3, "sack");
     assert_eq!(play.run.state().end, Some(End::Won));
+}
+
+/// What gives its items at the end is what is found when the mission is won.
+#[test]
+fn a_restart_takes_back_the_stashes_found_since_the_checkpoint() {
+    let walk = "
+    on enter=bank {
+        goto ring
+    }";
+    let ring = "
+    on entered {
+        checkpoint ford at=meadow_start
+    }
+    on enter=orchard {
+        win
+    }";
+    let mut play = two_stashes("", &[("walk", walk), ("ring", ring)]);
+    search(&mut play, 1, "box");
+    play.enter(2, "bank");
+    let kept = play.round.checkpoint.take().expect("the checkpoint").kept;
+    search(&mut play, 3, "sack");
+    play.run.put_back(kept);
+    let [sack, chest] = ["box", "sack"].map(name);
+    assert_eq!(play.run.stashes().collect::<Vec<_>>(), [(&sack, true), (&chest, false)]);
 }
 
 #[test]

@@ -92,6 +92,12 @@ impl Mission {
         own.or_else(|| self.chapter_of(stage)?.goal.as_ref())
     }
 
+    /// After how long a dead body may go even in sight while this stage is the present one: by the stage's own word,
+    /// else by its chapter's. None: it stays while it is seen.
+    pub fn corpses_in(&self, stage: &Name) -> Option<Seconds> {
+        self.stages[stage].corpses.or_else(|| self.chapter_of(stage)?.corpses)
+    }
+
     /// Every rule of the mission with the name of the stage, chapter or track it stands in.
     pub fn every_rule(&self) -> impl Iterator<Item = (&Name, &Rule)> {
         let stages = self.stages.iter().map(|(name, stage)| (name, &stage.rules));
@@ -262,6 +268,10 @@ pub enum Step {
         to: OnOff,
     },
     Deed(Deed),
+    /// Steps that run one after another beside the rule, some of them waiting: a `do`.
+    Sequence(Vec<Step>),
+    /// So long before the next step of its sequence.
+    Wait(Seconds),
     /// The steps of `then` if this holds as the story comes to them, and otherwise the others.
     If {
         only_if: Condition,
@@ -311,11 +321,21 @@ pub enum Deed {
         entry_wait: Seconds,
         /// Seconds from when the wave is due that it waits for bodies. Whoever has none by then does not come.
         wait_at_most: Seconds,
+        timing: Timing,
         order: Option<Order>,
         /// So many come with one player.
         count: i64,
         per_player: Option<f64>,
     },
+}
+
+/// Who decides when a wave comes, once its `after` has passed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Timing {
+    /// The director, when the players can take it.
+    Paced,
+    /// Nobody: it comes at once.
+    Now,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -344,6 +364,9 @@ pub enum Order {
         /// None: he comes to it by a way of his own.
         trail: Option<Trail>,
     },
+    /// Go at them to fight, by what is known of where they are. While nothing is known of any of them, `area` is attacked,
+    /// if the order names one.
+    AttackThem { target: Who, area: Option<Name> },
 }
 
 /// The way to a thing in the steps of the player who was at it first.
@@ -503,6 +526,9 @@ impl Step {
                 Step::walk(then, each);
                 Step::walk(otherwise, each);
             }
+            if let Step::Sequence(steps) = step {
+                Step::walk(steps, each);
+            }
         }
     }
 
@@ -516,6 +542,9 @@ impl Step {
             {
                 Step::walk_mut(then, each);
                 Step::walk_mut(otherwise, each);
+            }
+            if let Step::Sequence(steps) = step {
+                Step::walk_mut(steps, each);
             }
         }
     }
@@ -547,7 +576,8 @@ impl Asks for Step {
                 then.asks(each);
                 otherwise.asks(each);
             }
-            Step::Win | Step::Timer { .. } | Step::Cancel(_) => {}
+            Step::Sequence(steps) => steps.asks(each),
+            Step::Win | Step::Timer { .. } | Step::Cancel(_) | Step::Wait(_) => {}
         }
     }
 }
@@ -586,6 +616,7 @@ impl Asks for Deed {
                 after: _,
                 entry_wait: _,
                 wait_at_most: _,
+                timing: _,
                 order,
                 count: _,
                 per_player: _,
@@ -607,6 +638,10 @@ impl Asks for Order {
                 seconds: _,
             } => each(NameKind::Point, point),
             Order::Hold(area) | Order::Attack(area) => each(NameKind::Area, area),
+            Order::AttackThem { target, area } => {
+                target.asks(each);
+                all(NameKind::Area, area, each);
+            }
             Order::Man(site) => each(NameKind::Site, site),
             Order::Wreck { target, seconds: _ } => each(NameKind::Target, target),
             Order::Follow { who, listens: _ } => who.asks(each),

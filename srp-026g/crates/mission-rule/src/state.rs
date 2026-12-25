@@ -2,7 +2,7 @@
 
 use match_place::{PLACES, Place};
 
-use crate::command::{Command, Comes, Life, PointRow, SOUNDS, TRAPS, TrapRow, Verdict};
+use crate::command::{CalmPace, Command, Comes, Life, PointRow, SOUNDS, TRAPS, TrapRow, Verdict};
 use crate::health::Health;
 use crate::held::Held;
 use crate::motions::{MotionRow, Playing, Told};
@@ -59,8 +59,8 @@ pub(crate) struct Body {
     pub(crate) stage: Stage,
     /// It died and has not entered the match since.
     pub(crate) held: bool,
-    /// It walks calmly in the life it lives or, while it is held, in its next.
-    pub(crate) calm: bool,
+    /// How it goes calmly in the life it lives or, while it is held, in its next; none: it does not.
+    pub(crate) calm: Option<CalmPace>,
     /// The last that he was told of a motion since he was called calm.
     pub(crate) told: Option<Told>,
 }
@@ -224,7 +224,7 @@ impl State {
                     life,
                     stage: Stage::Waits(comes),
                     held: false,
-                    calm: false,
+                    calm: None,
                     told: None,
                 });
                 body.life = life;
@@ -233,7 +233,7 @@ impl State {
             Command::Calm { place, calm } => {
                 let body = self.bodies[usize::from(place.get())].as_mut().ok_or(Fault::NoLife)?;
                 body.calm = calm;
-                if !calm {
+                if calm.is_none() {
                     body.told = None;
                 }
             }
@@ -250,7 +250,7 @@ impl State {
             Command::TakeTrap(trap) => self.laid[usize::from(trap.get())] = false,
             Command::Motion { place, motion } => {
                 let body = self.bodies[usize::from(place.get())].as_mut().ok_or(Fault::NoLife)?;
-                if !body.calm {
+                if body.calm.is_none() {
                     return Err(Fault::NotCalm);
                 }
                 let is_played = |told| plays(tables, told, now).is_some();
@@ -330,7 +330,7 @@ impl State {
         self.thing.leaves(place);
         if let Some(body) = &mut self.bodies[usize::from(place.get())] {
             body.held = true;
-            body.calm = false;
+            body.calm = None;
             body.told = None;
         }
     }
@@ -382,14 +382,14 @@ impl State {
         self.body(place).is_some_and(|body| body.held)
     }
 
-    /// Whether `place` is a body that is not dead and walks calmly.
-    pub fn calm(&self, place: Place) -> bool {
-        self.body(place).is_some_and(|body| body.calm && !body.held)
+    /// How the body at `place` goes calmly; none for one that is dead or not calm, and for a player.
+    pub fn calm(&self, place: Place) -> Option<CalmPace> {
+        self.body(place).filter(|body| !body.held)?.calm
     }
 
     /// What the body at `place` plays of his motion at the time `now`: a man who is not dead and calm.
     pub fn motion(&self, tables: &Tables, place: Place, now: u32) -> Option<Playing> {
-        let body = self.body(place).filter(|body| body.calm && !body.held)?;
+        let body = self.body(place).filter(|body| body.calm.is_some() && !body.held)?;
         plays(tables, body.told?, now)
     }
 
@@ -450,6 +450,11 @@ impl State {
     /// Whether the thing has been in its carrier's hands: from then on he does not get it back if it is not there.
     pub fn thing_taken(&self) -> bool {
         self.thing.hold == Hold::Taken
+    }
+
+    /// Whether whoever carries the thing may strike with it.
+    pub fn thing_strikes(&self) -> bool {
+        self.thing.strikes()
     }
 
     /// The thing is in the hands of whoever lives at `place`.

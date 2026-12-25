@@ -27,5 +27,6 @@ pub(super) fn facts(language: Option<Language>, moment: Moment, tasks: &[Listed]
         },
         seconds: u32::try_from(state.time.as_secs()).unwrap_or(u32::MAX),
         tasks: tasks.iter().map(|task| task.facts.clone()).collect(),
+        stashes: u8::try_from(mission.finds.values().filter(|find| find.is_stash()).count()).unwrap_or(u8::MAX),
     }
 }

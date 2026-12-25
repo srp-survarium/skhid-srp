@@ -55,6 +55,15 @@ impl Man<'_> {
 }
 
 impl Cast {
+    /// Whether every player is one of these.
+    pub fn has_players(&self, who: &Who) -> bool {
+        match who {
+            Who::Humans => true,
+            Who::Company(Company::Side(side)) => *side == self.players,
+            Who::Company(Company::Group(_)) | Who::Character(_) => false,
+        }
+    }
+
     /// Everybody, in the order of the match's bodies: the players' own side first, then the others;
     /// among them by the groups' names, and in a group as its file has them.
     pub fn men(&self) -> Vec<Man<'_>> {

@@ -7,9 +7,10 @@ use mission::words::TaskVerb;
 use mission::{Name, Text};
 
 use super::live::{Clock, RuleAt};
+use super::sequences::Sequence;
 
 /// All that the story remembers. Every time in it is counted from the mission's start.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct State {
     /// The last round's.
     pub time: Duration,
@@ -26,6 +27,9 @@ pub struct State {
     pub(super) hurt: BTreeMap<Name, u16>,
     /// The stashes, documents and keys that the squad has found.
     pub(super) found: BTreeSet<Name>,
+    /// The rules that needed a key or a document and have fired: in whose file each stands, and its line there. Unlike a
+    /// rule's times they outlast the stage: what such a rule needed is not asked for by it again.
+    pub(super) unlocked: BTreeSet<(Name, u32)>,
     /// None while the mission is played.
     pub end: Option<End>,
     /// The sites whose radio is dead.
@@ -44,8 +48,8 @@ pub struct State {
     pub(super) fired: BTreeMap<RuleAt, Duration>,
     /// The live rules whose awaited condition held when it was last looked at.
     pub(super) held: BTreeSet<RuleAt>,
-    /// How often each question of a talk was asked.
-    pub(super) asked: BTreeMap<Name, u32>,
+    /// The questions of a talk that were asked.
+    pub(super) asked: BTreeSet<Name>,
     /// The talks that were held to their end.
     pub(super) talked: BTreeSet<Name>,
     /// How often the squad has gone back to a checkpoint. No checkpoint keeps it.
@@ -61,6 +65,8 @@ pub struct State {
     pub(super) remarked: BTreeMap<Name, Remarked>,
     /// The remarks whose awaited condition held when it was last looked at.
     pub(super) remarks_held: BTreeSet<Name>,
+    /// Those that run, in the order in which they began.
+    pub(super) sequences: Vec<Sequence>,
 }
 
 impl State {
@@ -87,9 +93,11 @@ impl State {
             asked: self.asked.clone(),
             talked: self.talked.clone(),
             found: self.found.clone(),
+            unlocked: self.unlocked.clone(),
             restarts_used: 0,
             remarked: self.remarked.clone(),
             remarks_held: self.remarks_held.clone(),
+            sequences: self.sequences.clone(),
             fight_over: self.fight_over,
             waiting: self.waiting.clone(),
             goes_on,

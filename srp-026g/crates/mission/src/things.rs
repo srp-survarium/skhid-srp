@@ -195,6 +195,8 @@ pub struct Carried {
     pub carriers: Vec<Who>,
     /// Where a player who carries it puts it down for good.
     pub deliver: Option<Name>,
+    /// Whoever carries it may strike with it, as with a battery.
+    pub strike: bool,
 }
 
 impl Asks for Carried {
@@ -208,6 +210,7 @@ impl Asks for Carried {
             seconds: _,
             carriers,
             deliver,
+            strike: _,
         } = self;
         all(NameKind::Point, at, each);
         all(NameKind::Prop, model, each);

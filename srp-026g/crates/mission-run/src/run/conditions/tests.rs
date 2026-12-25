@@ -64,6 +64,7 @@ fn state() -> State {
         lives: BTreeMap::new(),
         hurt: BTreeMap::new(),
         found: BTreeSet::new(),
+        unlocked: BTreeSet::new(),
         end: None,
         cut_radios: BTreeSet::new(),
         encounters: BTreeMap::new(),
@@ -73,7 +74,7 @@ fn state() -> State {
         moved: Duration::ZERO,
         fired: BTreeMap::new(),
         held: BTreeSet::new(),
-        asked: BTreeMap::new(),
+        asked: BTreeSet::new(),
         talked: BTreeSet::new(),
         restarts_used: 0,
         fight_over: false,
@@ -81,6 +82,7 @@ fn state() -> State {
         goes_on: None,
         remarked: BTreeMap::new(),
         remarks_held: BTreeSet::new(),
+        sequences: Vec::new(),
     }
 }
 

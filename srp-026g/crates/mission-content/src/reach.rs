@@ -27,6 +27,8 @@ use crate::map::{area, position};
 use crate::names::{Found, words};
 use crate::read::{Given, Held};
 
+pub(crate) use legs::ends;
+
 /// The floors of a map.
 pub trait Floors {
     /// The one nearest to a place.
@@ -175,7 +177,7 @@ pub(crate) fn points(sources: &Sources) -> impl Iterator<Item = (&File, Given<'_
 }
 
 /// The lines `word` in the map's files that hold this `block`.
-fn lines<'a>(
+pub(crate) fn lines<'a>(
     sources: &'a Sources,
     block: &str,
     word: &str,

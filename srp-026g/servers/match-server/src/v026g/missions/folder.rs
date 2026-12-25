@@ -53,6 +53,8 @@ pub enum Refused {
         mission: Name,
         why: Unfit,
     },
+    /// A respawn group of its map has no point: whoever begins there would have nowhere to stand.
+    EmptyGroup { mission: Name, group: Name },
     /// It asks for something that no match of this server has.
     Unmet { mission: Name, what: Unmet },
     /// In its match of so many players at this level one of its people can never have a body.
@@ -207,6 +209,9 @@ impl Missions {
 /// Whether a match can have this mission: bodies for its people, the numbers of its levels and its profiles, and its tables.
 fn check(mission: &Mission) -> Result<(), Refused> {
     let name = || mission.head.name.clone();
+    if let Some((group, _)) = mission.map.respawn_groups.iter().find(|(_, points)| points.is_empty()) {
+        return Err(Refused::EmptyGroup { mission: name(), group: group.clone() });
+    }
     for (level, players, of_match) in matches_of(mission) {
         if of_match.cast.men().is_empty() {
             return Err(Refused::Nobody {
@@ -271,6 +276,9 @@ impl fmt::Display for Refused {
                 "the mission '{mission}' is made for the map project '{project}', and no map of the missions has it"
             ),
             Refused::Unfit { mission, why } => write!(f, "the mission '{mission}': {why}"),
+            Refused::EmptyGroup { mission, group } => {
+                write!(f, "the mission '{mission}': the respawn group '{group}' of its map has no point")
+            }
             Refused::Unmet { mission, what } => write!(f, "the mission '{mission}': {what}"),
             Refused::Nobody { mission, level } => {
                 write!(f, "the mission '{mission}' has nobody at the level '{level}'")
@@ -326,6 +334,8 @@ mod tests {
                 character.needed = None;
             }
         }
+        // Nor do the players' friends fight by a plan yet.
+        mission.encounters.clear();
         let rules = mission.stages.values_mut().flat_map(|stage| &mut stage.rules);
         for rule in rules {
             rule.steps.retain(|step| !matches!(step, Step::Encounter(_)));
@@ -388,6 +398,16 @@ mod tests {
             mission("barn", here.project),
         ]);
         assert!(two.contains("'yard'") && two.contains("'barn'"), "{two}");
+    }
+
+    #[test]
+    fn a_mission_with_a_respawn_group_that_has_no_point_is_refused() {
+        let [here, _] = two_maps();
+        let mut yard = mission("yard", here.project);
+        let start = yard.head.start.clone();
+        yard.map.respawn_groups.get_mut(&start).expect("the start's group").clear();
+        let told = format!("the mission 'yard': the respawn group '{start}' of its map has no point");
+        assert_eq!(refused(vec![yard]), told);
     }
 
     #[test]
@@ -482,6 +502,9 @@ mod tests {
         empty.talks.clear();
         empty.encounters.clear();
         empty.trials.clear();
+        empty.traps.clear();
+        empty.carried.clear();
+        empty.remarks.clear();
         let level = empty.head.difficulties[0].clone();
         let files = [("a-empty.json", empty.save()), ("b-broken.json", "{".to_owned()), ("c-good.json", good), ("notes.txt", "no mission".to_owned())];
         let files = files.iter().map(|(name, text)| (*name, text.as_str())).collect::<Vec<_>>();

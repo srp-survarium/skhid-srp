@@ -846,18 +846,18 @@ fn a_task_that_is_shown_ends_and_one_that_ends_was_shown() {
     assert_eq!(broken_with("", &ends, &files), in_the_list(" has two texts, and Tab shows one"));
     // Texts told apart by places cover the places of the task's thing, and no other.
     let paper = "format 1\nthing paper document at=\"tree_1 bridge\" title=\"A letter\" task=light {\n    page \"Yes.\"\n}\n";
-    let told_of = |texts: &str| {
+    let told_of = |paper: &str, texts: &str| {
         let tasks = format!("format 1\nobjective light order=1 {{\n    goal \"Light it\"\n{texts}}}\n");
         broken_with("", &ends, &[("first/objectives.kdl", &tasks), ("first/things.kdl", paper)])
     };
     let [by_tree, by_bridge] = ["tree_1", "bridge"].map(|point| format!("    text \"Look.\" at={point}\n"));
-    assert_eq!(told_of(&format!("{by_tree}{by_bridge}")), [""; 0]);
+    assert_eq!(told_of(paper, &format!("{by_tree}{by_bridge}")), [""; 0]);
     let untold = ": its thing can lie at 'bridge', and it has no text for that: text .. at=bridge";
-    assert_eq!(told_of(&by_tree), in_the_list(untold));
-    assert_eq!(told_of(&format!("{by_tree}    text \"Look.\"\n")), [""; 0], "the plain one stands for the other place");
-    let elsewhere = ": no thing of this task can lie at 'tree', so this text is never shown";
-    let extra = format!("{by_tree}{by_bridge}    text \"Look.\" at=tree\n");
-    assert_eq!(told_of(&extra), in_the_list(elsewhere));
+    assert_eq!(told_of(paper, &by_tree), in_the_list(untold));
+    assert_eq!(told_of(paper, &format!("{by_tree}    text \"Look.\"\n")), [""; 0], "the plain one stands for the other place");
+    let elsewhere = ": no thing of this task can lie at 'bridge', so this text is never shown";
+    let tree_alone = paper.replace("tree_1 bridge", "tree_1");
+    assert_eq!(told_of(&tree_alone, &format!("{by_tree}{by_bridge}")), in_the_list(elsewhere));
     // The goal of a stage is shown with it, and ends when this stage wins.
     assert_eq!(told("", &format!("goal light\n{SHOW}")), [""; 0]);
     assert_eq!(told("", &format!("goal light\n{DONE}")), [""; 0]);

@@ -7225,7 +7225,10 @@ PROVEN in the code, run under Unicorn (`check_mission_squad_026g.py`). Not run i
 - **What it is.** A player of a mission who is hit dead falls instead of dying, if a mate stands and somebody of the
   squad has a medkit. A mate who holds the use key on him helps him up; one whom nobody helps dies. Who falls, for how
   long and what a help takes is `mission_rule::State::step_squad`'s, and its state is part of patch 600's. The body
-  stands as it was for now: there are no clips of a lying man yet.
+  stands as it was for now. The content already has the clips of a fallen man (pack `downed`, in the list
+  `gameplay/srp/downed.user_animations`: the fall, lying, pulled up, getting up alone), and no code plays them yet.
+  Each is in the frame of his heading as he fell and carries the body's way in `object_movement`; where it leaves him,
+  and which way it turns him, is `scripts/downed/clips.tsv`.
 - **A deadly hit is put off by the game itself.** `on_affect` 0x2DA480 sets the mark (+33Dh), and `base_player::tick`
   kills by it at its next run (0x2DAA74, the vtable's +4Ch). The mark is in the saved world, and `hit_impl` returns at once
   for a player who has it (0x2D9BA9). So one who is down keeps his mark, which spares him every other hit, and his tick
@@ -7399,16 +7402,20 @@ PROVEN in the code at the addresses given; which of its effects were seen in a g
   does not move him (+60h, the node's +64h, asked at 0x3B2D82), the stop needs both.
 - **A motion.** Where the crate would have him stand, he has the clip of the motion that he was told, if any
   (`mission_rule::motion`), from the list of motions. That list's four tables of 54 lie on end (0x3359DF, 0x337750), so a
-  clip's place counts through them, and a man who stands can have one of the first two: the game's function takes the
-  second as if his sights were up. The request is a standing man's as it is: from the clip's first piece, no time group,
-  his body not moved. The rule is asked what he plays 0.4 s from now, so a clip gives way to the next before it is over.
-  Whether a clip of his tree is a motion is asked of the clips that the match's own motions have, for the other places of
-  the list are the rifles'.
+  clip's place counts through them, and the function of a standing man's pick (0x335990) reaches every one of them: the
+  second table as if his sights were up, the third and fourth as places past the second. The request is a standing man's
+  as it is: from the clip's first piece, no time group, his body not moved. The rule is asked what he plays 0.4 s from
+  now, so a clip gives way to the next before it is over. Whether a clip of his tree is a motion is asked of the clips that
+  the match's own motions have, for the other places of the list are the rifles'.
+- **Crouched in place.** The crouched state's maker (0x337850) is the standing one's but for its pick (0x337750, at
+  0x337882), so the patch comes in after it with the same registers (0x337887). There is no calm clip for a crouched man:
+  he has a motion whose row is for a crouched man, or the game's own pick stays. A row for a standing man is not played
+  crouched, nor the other way round. The server's aim at him is a crouched man's, whatever the clip.
 - **When the pick is asked again.** `tick_animations` picks only when `m_need_to_select_animations` (+33Eh) is set,
   which a new input does. The patch sets it in the man's tick, before his animations (`battery.carrier_tick`), 0.4 s
   before a clip of a moment ends, and when the rule's word has changed, of his calm or of his motion. As patch 109 does, only on the 50 ms grid.
-- **What it leaves alone:** crouching (0x337750), the sprint (0x2DEFA0), jumps, every other way and the look up and down
-  (0x335D7B, 0x3362E4). A calm man who turns on the spot turns as any man.
+- **What it leaves alone:** a crouched man who moves, the sprint (0x2DEFA0), jumps, every other way and the look up and
+  down (0x335D7B, 0x3362E4). A calm man who turns on the spot turns as any man.
 
 ### 3.164 Where a calm man has his left hand (patch 608)
 
@@ -7488,7 +7495,8 @@ PROVEN in the game's code under Unicorn (`check_mission_thing_026g.py`); not run
   taken out of the world, put into the hands (the pending object, as a use does) or out of them (a switch to the gun),
   and the rule hears that it was taken or has left them.
 - **What is off in a mission.** It cannot be taken by a press and has no prompt, there is no "bring it to your base",
-  no mark on its carrier, and no blow is swung with it (patch 143).
+  no mark on its carrier, and no blow is swung with it (patch 143) unless the command that gave it says that its
+  carrier may strike (the mission's `strike=#true`).
 
 ### 3.171 A squad that begins again from its checkpoint (patch 600)
 
@@ -7509,7 +7517,17 @@ PROVEN in the game's code under Unicorn (`check_mission_rule_026g.py`); not run 
 - **Lives.** A body's time of a life is voided: the server takes it out of the match in the same tick. Every player
   begins a life, standing, lying or dead.
 
-### 3.171 What lies in a mission's world (patch 619)
+### 3.172 A mission's part of its map (patch 623)
+
+- **What it is.** A match whose map's project has the part `mission` is built with it: drawn models, bodies,
+  zones, lamps and points (`mission_maps.md`, "Parts"). No other match changes.
+- **How.** `project.create` (0x22C010, `create_game_objects` at its start): every list of the project is read
+  through the config's root (+108h), so the patch points it at a composed tree of its own records, which shares
+  every untouched node. `project.destroy` points it back; the project object is made by that call and holds the
+  config, so every way out of a match passes it. The loaded config is never written into.
+- **Not seen in a game yet:** that the game builds a right project from the composed root.
+
+### 3.173 What lies in a mission's world (patch 619)
 
 PROVEN in the code, run under Unicorn (`check_mission_scenery_026g.py`). Not seen in a game.
 
