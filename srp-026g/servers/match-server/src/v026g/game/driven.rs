@@ -39,7 +39,8 @@
 //!   (`super::super::range_targets`), which stand, crouch and walk their stations and do
 //!   nothing else; such a match has no script ([`PlaceDriver::Target`]) and no fighting bot;
 //! - in a mission (`MatchKind::Mission`): its people enter where its story has them. With its map's data the bots play them
-//!   (`super::super::missions::bots`), and without it they stand ([`PlaceDriver::Body`]).
+//!   (`super::super::missions::bots`), and without it they stand ([`PlaceDriver::Body`]). Until the map is read nobody is in
+//!   the match, its player neither: its clock, its story and its people begin together ([`MapWait::MissionOpens`]).
 
 use std::borrow::Cow;
 use std::sync::Arc;
@@ -100,7 +101,8 @@ pub(crate) fn world_period(bots: &Bots, every: Duration, playing: Duration) -> D
 /// the bots wait the countdown waits ("Awaiting other players"); after the cap they enter and stand until the map is
 /// built, as before. The owner's 14 matches (2026-11-08): 9 built their map in the match, 18-47 s on a PC, against the 20 s
 /// countdown, and every bot stood 8-26 s after play began; the players' host is slower (one core). 60 s is the report's
-/// proposal (GUESS: one countdown and a half; the clients' own wait for missing players is 5 minutes).
+/// proposal (GUESS: one countdown and a half; the clients' own wait for missing players is 5 minutes). A mission has nothing to
+/// play without its map: after this long it is not made.
 pub(super) const MAP_HOLD_CAP: Duration = Duration::from_secs(60);
 
 /// A room's match whose bots make room for newcomers can start with one human. Even a slow map must finish loading
@@ -110,6 +112,8 @@ enum MapWait {
     EnterNow,
     BeforeCountdown,
     UntilLoaded,
+    /// A mission: it has no countdown, so its player is held outside it with its people.
+    MissionOpens,
 }
 
 /// Whether the bots' entry waits for their map ([`MAP_HOLD_CAP`]): one state a match, one transition ([`MapHold::poll`]).
@@ -121,6 +125,8 @@ pub(super) enum MapHold {
     Holding { since: Instant },
     /// They enter: their map was ready (or will never be), the countdown began without them, or the cap passed.
     Released,
+    /// A mission whose map was not read within the cap: nobody enters it, and it is not made.
+    GivenUp,
 }
 
 /// Why a hold ended, for the log ([`MapHold::poll`]).
@@ -139,20 +145,24 @@ pub(super) enum HoldEnd {
 pub(super) enum HoldStep {
     Began,
     Ended { after: Duration, why: HoldEnd },
+    /// [`MapHold::GivenUp`].
+    GaveUp { after: Duration },
 }
 
 impl MapHold {
     /// With a client simulating, release when the map is ready or the load has failed.
     fn poll(self, now: Instant, ready: bool, wait: MapWait) -> (Self, Option<HoldStep>) {
         let end = |since: Instant, why| (Self::Released, Some(HoldStep::Ended { after: now.saturating_duration_since(since), why }));
+        let over = |since: Instant| now.saturating_duration_since(since) >= MAP_HOLD_CAP;
         match self {
-            Self::Released => (self, None),
+            Self::Released | Self::GivenUp => (self, None),
             Self::NotYet if ready || wait == MapWait::EnterNow => (Self::Released, None),
             Self::NotYet => (Self::Holding { since: now }, Some(HoldStep::Began)),
             Self::Holding { since } if ready => end(since, HoldEnd::Ready),
             Self::Holding { since } if wait == MapWait::EnterNow => end(since, HoldEnd::NotTheirs),
-            Self::Holding { since } if wait == MapWait::BeforeCountdown && now.saturating_duration_since(since) >= MAP_HOLD_CAP => {
-                end(since, HoldEnd::Cap)
+            Self::Holding { since } if wait == MapWait::BeforeCountdown && over(since) => end(since, HoldEnd::Cap),
+            Self::Holding { since } if wait == MapWait::MissionOpens && over(since) => {
+                (Self::GivenUp, Some(HoldStep::GaveUp { after: now.saturating_duration_since(since) }))
             }
             Self::Holding { .. } => (self, None),
         }
@@ -1568,11 +1578,33 @@ impl Game {
             .is_some_and(|walkers| !walkers.hold.released())
     }
 
+    /// Whether the players wait outside this match for its map: a mission opens to them once the server has read it
+    /// ([`MapWait::MissionOpens`]).
+    pub(super) fn holds_the_players(&self) -> bool {
+        self.formed.mission.is_some() && self.waiting_for_bot_map()
+    }
+
+    /// A mission's players who were in step while its map was read: they enter now, as one whose game has just loaded does.
+    fn let_the_players_in(&mut self, now: Instant) {
+        for index in 0..self.players() {
+            let is_live = self.peers[index].as_ref().is_some_and(|peer| peer.stage == Stage::Live);
+            if !is_live || self.is_bot(index) || self.waiting_entry(index) || self.came_in(index) {
+                continue;
+            }
+            let at = grid_up(self.clock(now) + ROSTER_LEAD_MS);
+            let at = self.roster_change(None, index, true, at, now);
+            log::info!("Match {:#x}: player {index} entered at {at} ms", self.id);
+        }
+    }
+
     /// [owner-14 row 1] With a client simulating: whether the server's bots may enter now, or wait for their map
-    /// ([`MapHold`]); logs the hold's start and end. A match with no walkers (the stage 0 script) never waits.
+    /// ([`MapHold`]); logs the hold's start and end. A match with no walkers (the stage 0 script) never waits. A mission
+    /// that has waited its cap is finished here, not made.
     fn bots_may_enter(&mut self, now: Instant, clock: u32) -> bool {
         let id = self.id;
-        let wait = if self.replaces_bots() {
+        let wait = if self.formed.mission.is_some() {
+            MapWait::MissionOpens
+        } else if self.replaces_bots() {
             MapWait::UntilLoaded
         } else if self.rule.state == rules::state::WAITING_FOR_PLAYERS
             && self.formed.room_minimum.is_none()
@@ -1600,6 +1632,11 @@ impl Game {
         let (hold, step) = walkers.hold.poll(now, ready, wait);
         walkers.hold = hold;
         match step {
+            Some(HoldStep::Began) if wait == MapWait::MissionOpens => log::info!(
+                "Match {id:#x}: its mission waits for its map {}: nobody is in it before the map is read ({} s at most)",
+                walkers.project,
+                MAP_HOLD_CAP.as_secs()
+            ),
             Some(HoldStep::Began) if wait == MapWait::UntilLoaded => log::info!(
                 "Match {id:#x}: the room's bots wait for their map {} before entering", walkers.project
             ),
@@ -1615,6 +1652,15 @@ impl Game {
                     HoldEnd::Cap => "the cap passed: they stand until their map is ready",
                 };
                 log::info!("Match {id:#x}: the server's bots enter after {:.1} s of waiting for their map: {why}", after.as_secs_f32());
+            }
+            Some(HoldStep::GaveUp { after }) => {
+                log::error!(
+                    "Match {id:#x}: its mission's map {} was not read in {:.1} s: the match is not made",
+                    walkers.project,
+                    after.as_secs_f32()
+                );
+                self.finish(MatchEnd::NotMade, now);
+                return false;
             }
             None => {}
         }
@@ -1638,8 +1684,14 @@ impl Game {
         // reached a client at about 1,300 ms, never acked, never shown). The bots' own clock in this poll stays the poll's.
         let started = Instant::now();
         let may_enter = self.live() > 0 && self.bots_may_enter(now, clock);
+        if self.finished_at.is_some() {
+            return;
+        }
         let entry_now = now + started.elapsed();
         if may_enter {
+            if self.formed.mission.is_some() {
+                self.let_the_players_in(entry_now);
+            }
             self.let_people_in(entry_now);
             self.tell_who_is_calm(entry_now);
             self.post_guards(entry_now);
@@ -2253,6 +2305,17 @@ mod tests {
             MapHold::Released.poll(at(70), false, MapWait::BeforeCountdown),
             (MapHold::Released, None)
         );
+        // A mission waits for its map as long, and then nobody ever enters it.
+        let cap = MAP_HOLD_CAP.as_secs();
+        let (held, _) = MapHold::NotYet.poll(t0, false, MapWait::MissionOpens);
+        assert_eq!(held.poll(at(cap - 1), false, MapWait::MissionOpens), (held, None));
+        assert_eq!(held.poll(at(cap - 1), true, MapWait::MissionOpens), ended(cap - 1, HoldEnd::Ready));
+        assert_eq!(
+            held.poll(at(cap), false, MapWait::MissionOpens),
+            (MapHold::GivenUp, Some(HoldStep::GaveUp { after: MAP_HOLD_CAP }))
+        );
+        assert!(!MapHold::GivenUp.released());
+        assert_eq!(MapHold::GivenUp.poll(at(cap + 1), true, MapWait::MissionOpens), (MapHold::GivenUp, None));
     }
 
     /// What the other bots believe of a bot's weapon: its role's, but the
