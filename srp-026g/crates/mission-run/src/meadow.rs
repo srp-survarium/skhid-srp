@@ -96,8 +96,6 @@ pub struct Bell<'a> {
     pub things: &'a str,
     pub stages: &'a [(&'a str, &'a str)],
     pub talk: Option<(&'a str, &'a str)>,
-    /// Lines of the mission's things.
-    pub things: &'a str,
 }
 
 impl Bell<'_> {
