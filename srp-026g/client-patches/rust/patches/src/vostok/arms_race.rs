@@ -6,7 +6,7 @@
 //! world). Nothing here keeps state.
 
 use super::context::Context;
-use super::world::read;
+use super::world::{FIRST_BATTERY, read};
 use crate::raw;
 
 /// The killer byte of a kill with no killer (an anomaly, a fall's own).
@@ -57,11 +57,6 @@ pub fn kill(ctx: &Context<'_>) -> Option<Kill> {
 }
 
 // ---- the battery in the hands (docs/notes/arms-race.md, "The battery in the hands") ----------
-
-/// The registry id of place 0's battery: the gather cook's batteries are registered after the
-/// places' weapons (six a place, 20 places), from 120 on (set_game_world_core 0x313F50), and a
-/// mode-20 config's gather cook makes one a place (`victory_items_count` 20).
-const FIRST_BATTERY: usize = 120;
 
 /// The rule object a battery belongs to (its +2ACh), by address: what tells a mode-20 match's
 /// batteries from any other.

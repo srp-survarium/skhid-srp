@@ -359,6 +359,10 @@ pub(in crate::vostok) unsafe fn held_battery(player: raw::Player) -> Option<raw:
     unsafe { battery_item(player.held_item()?) }
 }
 
+/// The registry id of a match's first battery: the gather cook's are registered after the places' guns (six a place,
+/// twenty places; set_game_world_core 0x313F50).
+pub(in crate::vostok) const FIRST_BATTERY: usize = 120;
+
 /// `item` as a battery, none when it is anything else.
 ///
 /// # Safety
