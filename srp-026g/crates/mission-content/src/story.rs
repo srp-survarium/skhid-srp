@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 use mission::story::{
     Chapter, Deed, DoorWord, Event, Fires, Goal, Happening, Led, Objective, Order, Rule, Stage, Step, Tally, Timing, Track, Trail,
 };
-use mission::{Company, Name, Seconds, Speaker, Spot, Text, Who};
+use mission::{Company, Name, Seconds, Speaker, Spot, Text, Whereabouts, Who};
 
 use crate::condition::Written;
 use crate::definitions::Definitions;
@@ -306,6 +306,16 @@ fn step(reader: &mut Reader, line: Given) -> Option<Step> {
             track: line.one("id"),
             to: line.one("state"),
         },
+        StepKind::Marker => Step::Mark {
+            at: pinned(reader, line, "marker at=nearest-human")?,
+            label: line.one("label"),
+        },
+        StepKind::Unmark => Step::Unmark(pinned(reader, line, "unmark at=nearest-human")?),
+        StepKind::Reveal => Step::Reveal {
+            thing: line.one("thing"),
+            how: line.one("how"),
+            within: line.at_most_one("within"),
+        },
         StepKind::CutRadio => Step::CutRadio(line.one("s")),
         StepKind::Encounter => Step::Encounter(line.one("id")),
         StepKind::Checkpoint => Step::Checkpoint {
@@ -323,10 +333,7 @@ fn step(reader: &mut Reader, line: Given) -> Option<Step> {
         StepKind::If | StepKind::Else => return None,
         StepKind::Do => Step::Sequence(steps(reader, line.block())),
         StepKind::Wait => Step::Wait(line.one("s")),
-        StepKind::Marker
-        | StepKind::Unmark
-        | StepKind::Reveal
-        | StepKind::Sound
+        StepKind::Sound
         | StepKind::Blast
         | StepKind::Switch
         | StepKind::Kill
@@ -408,6 +415,18 @@ pub(crate) fn say(reader: &mut Reader, line: Given) -> (Speaker, Text, Option<Na
         line.one("t"),
         line.at_most_one("gesture"),
     )
+}
+
+/// Where a step sets a pin or takes it away. A pin does not follow whoever is nearest.
+fn pinned(reader: &mut Reader, line: Given, refused: &str) -> Option<Spot> {
+    match reader.one(line, "at") {
+        Whereabouts::At(spot) => Some(spot),
+        Whereabouts::NearestHuman => {
+            let form = Unfit::NotYet(refused.to_owned());
+            reader.fault(Fault::new(line.node.line, form));
+            None
+        }
+    }
 }
 
 /// The one order in the block of a line.

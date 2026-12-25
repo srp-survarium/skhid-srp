@@ -4,10 +4,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
 
 use mission::words::TaskVerb;
-use mission::{Name, Text};
+use mission::{Name, Spot, Text};
 
 use super::live::{Clock, RuleAt};
 use super::sequences::Sequence;
+use super::sight::Revealed;
 
 /// All that the story remembers. Every time in it is counted from the mission's start.
 #[derive(Clone, Debug, PartialEq)]
@@ -23,6 +24,10 @@ pub struct State {
     pub why_failed: BTreeMap<Name, Text>,
     /// What each target has left; none with no life is ever whole again.
     pub lives: BTreeMap<Name, u8>,
+    /// The pins that steps have set and none has taken away, in the order in which they were set.
+    pub marks: Vec<Marked>,
+    /// What steps have revealed of hidden things.
+    pub(super) revealed: BTreeMap<Name, Revealed>,
     /// Of each target that fire hurts, the points of damage that have reached it towards the life that goes next.
     pub(super) hurt: BTreeMap<Name, u16>,
     /// The stashes, documents and keys that the squad has found.
@@ -82,6 +87,8 @@ impl State {
             tasks: self.tasks.clone(),
             why_failed: self.why_failed.clone(),
             lives: self.lives.clone(),
+            marks: self.marks.clone(),
+            revealed: self.revealed.clone(),
             hurt: self.hurt.clone(),
             end: self.end.clone(),
             cut_radios: self.cut_radios.clone(),
@@ -116,6 +123,13 @@ impl State {
     pub fn clock_ends(&self, clock: &Name) -> Option<Duration> {
         self.clocks.get(clock).map(|clock| clock.ends)
     }
+}
+
+/// A place that a step has marked, and what its pin is called.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Marked {
+    pub at: Spot,
+    pub label: Text,
 }
 
 /// The one restart of a mission that is not counted: of a friend's death that put a player out. The squad did not

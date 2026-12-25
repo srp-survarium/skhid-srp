@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::condition::{Condition, Quantity};
 use crate::names::{Asks, NameKind, all};
-use crate::words::{How, HumanEvent, OnOff, TaskVerb};
+use crate::words::{How, HumanEvent, OnOff, RevealHow, TaskVerb};
 use crate::{Arrival, Metres, Mission, Name, Played, Seconds, Speaker, Spot, Text, Whereabouts, Who};
 
 /// Something that is asked of the players.
@@ -224,6 +224,9 @@ pub enum Happening {
     Found(Name),
 }
 
+/// So many pins that steps set can a panel show at once, beside the goal's.
+pub const MOST_PINS: usize = 8;
+
 /// Everything but a [`Deed`] is done by the story itself.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Step {
@@ -252,6 +255,20 @@ pub enum Step {
         verb: TaskVerb,
         /// The reason of a failed task, which its row in Tab and on the end screen shows.
         why: Option<Text>,
+    },
+    /// A pin in the world and on the maps, which stays until it is taken away.
+    Mark {
+        at: Spot,
+        label: Text,
+    },
+    /// Takes away the pin of this place.
+    Unmark(Spot),
+    /// A thing that is hidden is shown from now on, so that nobody is stuck.
+    Reveal {
+        thing: Name,
+        how: RevealHow,
+        /// The width of the circle, where it is not the thing's own.
+        within: Option<Metres>,
     },
     /// The radio of this site is dead from now on.
     CutRadio(Name),
@@ -576,6 +593,12 @@ impl Asks for Step {
                     why.asks(each);
                 }
             }
+            Step::Mark { at, label } => {
+                at.asks(each);
+                label.asks(each);
+            }
+            Step::Unmark(at) => at.asks(each),
+            Step::Reveal { thing, how: _, within: _ } => each(NameKind::Thing, thing),
             Step::CutRadio(site) => each(NameKind::Site, site),
             Step::Encounter(encounter) => each(NameKind::Encounter, encounter),
             Step::Checkpoint { name: _, group } => each(NameKind::RespawnGroup, group),

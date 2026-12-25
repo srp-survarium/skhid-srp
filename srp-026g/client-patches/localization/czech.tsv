@@ -4535,6 +4535,7 @@ st_srp_hud_talk_wheel	kolečko
 st_srp_hud_task_optional	volitelné
 st_srp_hud_tasks_done	Splněno: %1$s
 st_srp_hud_tasks_more_done	Splněno ještě: %1$s
+st_srp_hud_thing_loses	%1$s přijde o díl za %2$s s
 st_srp_hud_time_left	Zbývající čas
 st_srp_hud_time_left_five_minutes	Zbývá 5 minut
 st_srp_hud_time_left_one_minute	Zbývá 1 minuta

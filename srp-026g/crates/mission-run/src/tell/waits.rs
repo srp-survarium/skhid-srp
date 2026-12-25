@@ -84,6 +84,7 @@ mod tests {
             offered: &BTreeMap::new(),
             friends: &BTreeMap::from([(name("baker"), friend)]),
             things: &BTreeMap::new(),
+            at_work: &[],
         };
         friend_line(to, None, moment)
     }

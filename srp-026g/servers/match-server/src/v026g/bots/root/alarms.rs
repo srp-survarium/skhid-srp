@@ -43,6 +43,13 @@ impl Bots {
         slots.into_iter().filter_map(of_slot).flatten().collect()
     }
 
+    /// The things at which men work at `now` of the match's clock, each with the time that the work still takes.
+    pub(crate) fn at_work(&self, now: u32) -> Vec<(Name, Duration)> {
+        let watches = self.sides.slots().filter_map(|slot| self.sides.state(slot).features.alert.as_ref());
+        let works = watches.flat_map(|watch| watch.at_work(Time::of_clock(now)));
+        works.map(|(target, left)| (target.clone(), left)).collect()
+    }
+
     /// Who has called for help over a radio since the last call of this, as the plan of his group had him.
     pub(crate) fn take_calls(&mut self) -> Vec<Place> {
         let slots: Vec<_> = self.sides.slots().collect();

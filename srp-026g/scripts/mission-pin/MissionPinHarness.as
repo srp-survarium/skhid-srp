@@ -22,11 +22,32 @@ package
       {
          _steps = [
             function():void { icons.mission_pin_unit("m"); see("no pin before the first word",""); },
-            function():void { icons.mission_pin(320,160,47,0); see("the pin at its place, with its metres","320 160 47 m"); trace("PIN SHOT"); pause(3000); },
-            function():void { icons.mission_pin(100,200,9,0); see("the player has come nearer","100 200 9 m"); },
-            function():void { icons.mission_pin(100,200,9,1); pause(600); },
-            function():void { see("gone while he aims",""); icons.mission_pin(100,200,9,0); pause(700); },
-            function():void { see("there again","100 200 9 m"); icons.mission_pin(); see("the pin is off the screen",""); },
+            function():void { icons.mission_pin(0,320,160,47,0); see("the goal's pin at its place, with its metres","320 160 47 m"); trace("PIN SHOT"); pause(3000); },
+            function():void { icons.mission_pin(0,100,200,9,0); see("the player has come nearer","100 200 9 m"); },
+            function():void { icons.mission_pin(0,100,200,9,1); pause(600); },
+            function():void { see("gone while he aims",""); icons.mission_pin(0,100,200,9,0); pause(700); },
+            function():void { see("there again","100 200 9 m"); icons.mission_pin(0); see("the pin is off the screen",""); },
+            // Pins beside the goal's, with their labels; the goal's lies over them.
+            function():void
+            {
+               icons.mission_pin_label(1,"Water tower");
+               icons.mission_pin_label(8,"The drifter");
+               icons.mission_pin(1,320,190,120,0);
+               icons.mission_pin(8,130,90,35,0);
+               icons.mission_pin(0,510,140,47,0);
+               see("two more pins with what they are called","130 90 35 m The drifter, 320 190 120 m Water tower, 510 140 47 m");
+               trace("PIN SHOT marks");
+               pause(3000);
+            },
+            function():void
+            {
+               icons.mission_pin(8);
+               icons.mission_pin_label(1,"Broken bridge");
+               see("one goes, one is called anew","320 190 120 m Broken bridge, 510 140 47 m");
+               icons.mission_pin(1);
+               icons.mission_pin(0);
+               see("all gone","");
+            },
             // A fallen mate (mission_mate): told before his icon is made, then over his head.
             function():void
             {
@@ -73,7 +94,7 @@ package
             {
                icons.mission_friends(0,1 << 5);
                icons.set_enemy_icon_ids([5]);
-               icons.set_player_icon_props({id:5,visible:true,rgb:0xff0000,name_visible:false});
+               icons.iconControl.set_player_icon_props({id:5,visible:true,rgb:0xff0000,name_visible:false});
                tag("a neutral's name in light blue","Hawk 9ccbf2");
                shown("an enemy's marker, were he one, stays off",true,false);
             },
@@ -203,24 +224,30 @@ package
 
       private function see(what:String, wanted:String) : void
       {
-         var got:String = this.shown(this.icons.iconControl);
+         var got:String = this.marks(this.icons.iconControl);
          trace("PIN " + (got == wanted ? "ok " + what : "FAIL " + what + ": \"" + got + "\", wanted \"" + wanted + "\""));
          if(got != wanted) _failures.push(what);
       }
 
-      // "<x> <y> <its text>", "" while no pin shows.
-      private function shown(parent:DisplayObjectContainer) : String
+      // Every pin that shows, from the lowest up: "<x> <y> <its metres>[ <its label>]", "" while none does.
+      private function marks(parent:DisplayObjectContainer) : String
       {
+         var found:Array = [];
          for(var i:int = 0; i < parent.numChildren; i++)
          {
             var child:DisplayObjectContainer = parent.getChildAt(i) as DisplayObjectContainer;
             if(child == null || !child.visible || child.alpha == 0) continue;
             if(getQualifiedClassName(child) == "survarium.controls::MissionMarker")
-               return child.x + " " + child.y + " " + TextField(child.getChildAt(1)).text;
-            var within:String = this.shown(child);
-            if(within.length > 0) return within;
+            {
+               var label:String = TextField(child.getChildAt(2)).text;
+               found.push(child.x + " " + child.y + " " + TextField(child.getChildAt(1)).text
+                  + (label.length > 0 ? " " + label : ""));
+               continue;
+            }
+            var within:String = this.marks(child);
+            if(within.length > 0) found.push(within);
          }
-         return "";
+         return found.join(", ");
       }
    }
 }

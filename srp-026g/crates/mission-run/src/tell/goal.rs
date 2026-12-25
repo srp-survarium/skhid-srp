@@ -2,10 +2,11 @@
 
 use std::time::Duration;
 
-use mission::{Language, Spot, Whereabouts};
+use mission::{Language, Name, Spot, Whereabouts};
 
 use super::line::{Line, Pin};
 use super::{Moment, filled_in, whole_seconds};
+use crate::run::Sight;
 
 /// The goal as a panel shows it. The panel counts its clock down by itself, so what is kept is when the clock runs out,
 /// and the panel is told anew only when that moment changes.
@@ -47,20 +48,36 @@ pub(super) fn goal_line(goal: Option<&ShownGoal>, now: Duration) -> String {
 }
 
 fn pin(marker: Option<&Whereabouts>, moment: Moment) -> Pin {
+    match marker {
+        Some(Whereabouts::At(spot)) => pin_at(spot, moment),
+        Some(Whereabouts::NearestHuman) | None => Pin::Nowhere,
+    }
+}
+
+/// A thing's pin follows whoever carries it. Where it lies it is not pinned while it is hidden or to be searched for.
+fn thing_pin(name: &Name, moment: Moment) -> Pin {
+    let is_secret = matches!(moment.run.sight(name), Sight::Area(_) | Sight::Hidden);
+    if let Some(find) = moment.run.mission().finds.get(name) {
+        let is_unfound = moment.run.finds().any(|(found, _, is_found)| found == name && !is_found);
+        let at = moment.run.mission().map.points[find.place()].position;
+        return if !is_secret && is_unfound { Pin::At(at) } else { Pin::Nowhere };
+    }
+    let thing = moment.things.get(name).copied().unwrap_or_default();
+    let lies = thing.lies().filter(|_| !is_secret).map(Pin::At);
+    lies.or_else(|| thing.carrier().map(Pin::On)).unwrap_or(Pin::Nowhere)
+}
+
+/// Where the pin of this stands now.
+pub(super) fn pin_at(spot: &Spot, moment: Moment) -> Pin {
     let map = &moment.run.mission().map;
     let point = |point| Pin::At(map.points[point].position);
-    match marker {
-        Some(Whereabouts::At(Spot::Point(name))) => point(name),
-        Some(Whereabouts::At(Spot::Crate(name))) => point(&map.crates[name]),
-        Some(Whereabouts::At(Spot::Character(name))) => {
+    match spot {
+        Spot::Point(name) => point(name),
+        Spot::Crate(name) => point(&map.crates[name]),
+        Spot::Character(name) => {
             let place = moment.around.place_of(name);
             place.map_or(Pin::Nowhere, Pin::On)
         }
-        Some(Whereabouts::At(Spot::Thing(name))) => {
-            let thing = moment.things.get(name).copied().unwrap_or_default();
-            let lies = thing.lies().map(Pin::At);
-            lies.or_else(|| thing.carrier().map(Pin::On)).unwrap_or(Pin::Nowhere)
-        }
-        Some(Whereabouts::NearestHuman) | None => Pin::Nowhere,
+        Spot::Thing(name) => thing_pin(name, moment),
     }
 }

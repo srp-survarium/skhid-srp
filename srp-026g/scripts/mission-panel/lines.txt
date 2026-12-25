@@ -254,6 +254,51 @@ players 3 12 -22, 4 0 0
 players 4 0 0
 = pins
 
+[pins beside the goal's stand in the world and on both maps, until they are taken away]
+< M|
+players 3 10 -20
+< G 1 - 5340,120,-4940|Ring the bell.
+< I 4000,0,0 @3|The weir|The baker
+= pins 53.4 49.4
+= marks 40 0, 10 -20
+= tab-marks 40 0
+= world-pin 53.4 1.2 -49.4
+= world-marks 1 The weir 40 0 0, 2 The baker 3
+players 3 12 -22
+= marks 40 0, 12 -22
+< I @3|The baker
+= marks 12 -22
+= world-marks 1 The baker 3
+< I -|
+= pins 53.4 49.4
+= marks
+= world-marks
+< I 4000,0,0|The weir|one too many
+= marks
+< I -|The weir
+< I 1,2|The weir
+= marks
+< I 4000,0,0|The weir
+< M|
+= marks
+= world-marks
+
+[circles to search in lie on both maps, with a mark at the small map's edge for one that is out of it]
+< M|
+players 3 10 -20
+< O 1500,-3000,1500 90000,0,1000|
+= circles 15 -30 15, 900 0 10
+= pins 900 0
+shot circles
+< O 1500,-3000,0|
+= circles 15 -30 15, 900 0 10
+< O -|
+= circles
+= pins
+< O 1500,-3000,1500|
+< M|
+= circles
+
 [a hint goes under the goal, and alone in its place]
 < M|
 < G 0 - -|Reach the old mill by the river.
@@ -268,6 +313,33 @@ shot hint-alone
 = hint Somebody is on the bridge.
 wait 1700
 = hint
+
+[a thing's line stands while something is wrong, red while a man works at it, and gives way to a hint only while it is its count]
+< M|
+< G 0 - -|Hold the church until the medics answer.
+< L c|The relay: 2 / 3
+= hint The relay: 2 / 3
+= hint-colour dde2e0
+wait 9000
+= goal
+= hint The relay: 2 / 3
+< H 2|The bridge is closed.
+= hint The bridge is closed.
+wait 2700
+= hint The relay: 2 / 3
+< L w|The relay loses a part in 4 s
+= hint The relay loses a part in 4 s
+= hint-colour ff7a82
+< H 2|The bridge is closed.
+= hint The relay loses a part in 4 s
+shot thing-worked-at
+< L -|
+= hint The bridge is closed.
+wait 2700
+= hint
+refused L w|
+refused L -|The relay
+refused L x|The relay: 2 / 3
 
 [the verdict: a long one wraps under the goal, and a speaker's caption keeps its place]
 < M|
@@ -621,7 +693,13 @@ use let go
 < A 2 w 2|Back to the questions.
 = talk Stranger / The wheel stands still. / Where / the mill by the river / Who / two carpenters / Time / up to 17 minutes / Pay / 40 000 silver / 1 / Start. / 2 / Back to the questions. / E / choose / 1-2 / wheel / move
 = talk-ground soft, under every word
+= lens
+< Z 1200,-3000|
+= lens right of the rows
 shot talk-brief
+< Z 1200|
+< S - - 1 1|Stranger|The wheel stands still.
+= lens
 < S - - 1 1|Stranger|Anything else?
 < B 1 1 time|a long evening
 < A 1 w 1|Not now.

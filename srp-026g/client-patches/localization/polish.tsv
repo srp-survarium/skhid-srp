@@ -4535,6 +4535,7 @@ st_srp_hud_talk_wheel	kółko
 st_srp_hud_task_optional	opcjonalne
 st_srp_hud_tasks_done	Wykonane: %1$s
 st_srp_hud_tasks_more_done	Wykonane jeszcze: %1$s
+st_srp_hud_thing_loses	%1$s straci część za %2$s s
 st_srp_hud_time_left	Pozostały czas
 st_srp_hud_time_left_five_minutes	Zostało 5 minut
 st_srp_hud_time_left_one_minute	Została 1 minuta

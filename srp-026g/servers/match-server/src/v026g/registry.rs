@@ -560,7 +560,8 @@ fn mission_of(drawn: Drawn, men: MenInPlaces) -> Result<Beyond, CreateError> {
 /// The mission as the match with this id plays it, whenever it asks.
 fn drawn_for(match_id: u32, mission: ForMatch) -> Drawn {
     let mut seeds = draws(match_id);
-    let [mut options, mut posts, mut routes, mut places, mut stashes] = [(); 5].map(|()| draws(seeds(u32::MAX as usize) as u32));
+    let [mut options, mut posts, mut routes, mut places, mut stashes, mut circles] =
+        [(); 6].map(|()| draws(seeds(u32::MAX as usize) as u32));
     mission.draw(&mut |which, all| {
         let below = match which {
             Draw::Options => &mut options,
@@ -568,6 +569,7 @@ fn drawn_for(match_id: u32, mission: ForMatch) -> Drawn {
             Draw::Routes => &mut routes,
             Draw::Places => &mut places,
             Draw::Stashes => &mut stashes,
+            Draw::Circles => &mut circles,
         };
         below(all as usize) as i64
     })
