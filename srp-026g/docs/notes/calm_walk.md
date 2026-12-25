@@ -64,6 +64,8 @@ A gesture, a pose that he holds, a small act: a clip each, of a list of their ow
   one piece, the body where it is. He plays it only where he would stand calmly: he comes to a stand first, and a step,
   his sights, a shot or the alarm end it over 0.3 s.
 - **His left hand** is on the calm hold of his gun, or free where the clip has it. The right one always has the weapon.
+  The clips are made with one gun, so a free hand is called back before a motion's last clip ends, by the time of the
+  game's ease (0.3 s): it goes straight to the calm place of the gun that he holds.
 - **When it is over** is the rule's word (`mission_rule::Motion`), by the clip's length in the row, which the pack's maker
   measures. The next clip is taken 0.4 s before, so the last 0.4 s of a gesture have to be the calm stand already.
 
@@ -78,7 +80,8 @@ stand-in for the game.
   commands his games so (`Command::Calm`) and tells the reckoning the same for the command's last tick
   (`BodyTrack::tell_calm`), 0.35 s ahead of the clock and so before the bot decides that tick.
 - **He goes by his clips** while he stands or goes straight ahead, without crouch, sprint, sights, fire or jump. Any other
-  move is every man's, and he goes over to it from the speed that he had.
+  move is every man's, and he goes over to it from the speed that he had. Crouched in place he plays a motion for a
+  crouched man, if he is told one; that moves him nowhere.
 - **A world does not say how far his clip is.** The server keeps it beside the feet of each tick, for his clips go by his
   keys alone, and goes on from there when a world corrects his place.
 - **`Estimate::lets_go`** says when to let the key go for a point ahead.
