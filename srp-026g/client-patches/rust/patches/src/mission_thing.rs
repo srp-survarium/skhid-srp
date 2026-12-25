@@ -20,14 +20,16 @@ use crate::vostok::log::{self, Piece::{Dec, Text}};
 use crate::vostok::world::Player;
 use crate::vostok::{
     Context, Flow, Lock, MissionThingOnBringToBaseExit, MissionThingOnCanUseExit, MissionThingOnMarkExit,
-    MissionThingOnMaySwitchExit, MissionThingOnMayTakeExit, MissionThingOnUseInfoExit, Thread, mission_thing as engine,
+    MissionThingOnMaySwitchExit, MissionThingOnMayTakeExit, MissionThingOnUseInfoExit, NoExit, Thread, mission_thing as engine,
 };
 
 /// How far over a point or a man's feet it is put: it falls onto the floor (a pick, by look).
 const LIFT: f32 = 0.3;
 
-/// A thing that was laid at a point and lies no farther from it than this is left where it rolled (metres; a pick).
+/// A thing that was laid at a point and lies no farther from it than this is left where it rolled (metres; a pick),
 const AT_THE_POINT: f32 = 1.5;
+/// unless it lies so much lower than the point: it has missed what the point is on, a desk or a shelf (metres; a pick).
+const UNDER_THE_POINT: f32 = 0.5;
 
 /// The match's rule object of class 482, when the match is a mission.
 static RULE: Lock<Option<RuleKey>> = Lock::new(None);
@@ -95,11 +97,26 @@ fn step(wanted: Wanted, is: Is) -> Step {
 
 fn near(at: [f32; 3], point: [f32; 3]) -> bool {
     let square: f32 = at.iter().zip(point).map(|(at, point)| (at - point) * (at - point)).sum();
-    square <= AT_THE_POINT * AT_THE_POINT
+    let [_, under, _] = [0, 1, 2].map(|axis| point[axis] - at[axis]);
+    square <= AT_THE_POINT * AT_THE_POINT && under <= UNDER_THE_POINT
 }
 
 fn lifted([x, y, z]: [f32; 3]) -> [f32; 3] {
     [x, y + LIFT, z]
+}
+
+// ---- the look -------------------------------------------------------------------
+
+/// The options of the thing a mission has carried: the battery's, with the case for its models. The server goes by the
+/// battery's own for its body in the world, which these keep.
+const OPTIONS: &core::ffi::CStr = c"gameplay/victory_items/carried.options";
+
+/// The cook is about to ask for the batteries of a mission: it asks for the carried thing's options.
+pub fn on_battery_path(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    if mission_rule::running(ctx.thread()) {
+        engine::ask_for(ctx, OPTIONS);
+    }
+    Flow::Continue
 }
 
 // ---- the cook and the rule's slots (handed over by patch 270) ------------------

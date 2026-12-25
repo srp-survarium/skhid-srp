@@ -1777,6 +1777,14 @@ impl Game {
         hold.released()
     }
 
+    /// The bots see a player, or see him no more, though he has neither entered nor left.
+    pub(super) fn show_to_the_men(&mut self, index: usize, is_there: bool, now: Instant) {
+        let clock = self.clock(now);
+        if let Some(walkers) = self.walkers.as_mut() {
+            walkers.bots.entered(index, is_there, clock);
+        }
+    }
+
     /// Enter the server's bots once somebody simulates (and their map is ready, [`MapHold`]), and relay the
     /// inputs they have due.
     pub(super) fn poll_driven(&mut self, now: Instant) {
