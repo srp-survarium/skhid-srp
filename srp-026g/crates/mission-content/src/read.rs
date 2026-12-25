@@ -226,7 +226,7 @@ impl<'a> Given<'a> {
 
     /// What the line does if it is a step.
     pub fn step(self) -> Option<StepKind> {
-        let is_step = lists().block("steps").contains(self.form);
+        let is_step = lists().block("steps").iter().any(|step| step.is_same_line(self.form));
         StepKind::of(self.form.word).filter(|_| is_step)
     }
 
