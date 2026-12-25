@@ -221,6 +221,7 @@ impl Mission {
             cast,
             traps,
             targets,
+            carried,
             objectives,
             stages,
             chapters,
@@ -277,6 +278,7 @@ impl Mission {
             (NameKind::Stage, keys(stages)),
             (NameKind::Talk, keys(talks)),
             (NameKind::Target, keys(targets)),
+            (NameKind::Thing, keys(carried)),
             (NameKind::Topic, topics.collect()),
             (NameKind::Trap, keys(traps)),
             (
@@ -303,6 +305,7 @@ impl Asks for Mission {
             cast,
             traps,
             targets,
+            carried,
             objectives,
             stages,
             chapters,
@@ -317,6 +320,7 @@ impl Asks for Mission {
         cast.asks(each);
         traps.asks(each);
         targets.asks(each);
+        carried.asks(each);
         objectives.asks(each);
         stages.asks(each);
         chapters.asks(each);

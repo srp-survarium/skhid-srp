@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use mission::condition::{Comparison, Condition, Quantity, Reading};
 use mission::story::{
-    Deed, Event, Fires, Goal, Happening, Led, Objective, Order, Rule, Stage, Step, Tally,
+    Deed, Event, Fires, Goal, Happening, Led, Objective, Order, Rule, Stage, Step, Tally, Trail,
 };
 use mission::words::{How, HumanEvent, TaskVerb};
 use mission::{
@@ -79,6 +79,17 @@ stage crossing {
         add bell_rung -1
         cancel brew
         fail \"Burnt.\"
+    }
+    on taken=sack who=baker {
+        hint \"He has it.\"
+    }
+    on dropped=sack {
+        order baker {
+            carry thing=sack to=bridge
+        }
+    }
+    on delivered=sack {
+        hint \"It is there.\"
     }
 }
 ";
@@ -229,6 +240,22 @@ fn a_stage_has_a_goal_and_rules() {
         Step::Cancel(name("brew")),
         Step::Fail(text("Burnt.")),
     ];
+    let taken = Happening::Taken {
+        thing: name("sack"),
+        by: Some(baker()),
+    };
+    let delivered = Happening::Delivered {
+        thing: name("sack"),
+        by: None,
+    };
+    let carry = Step::Deed(Deed::Order {
+        who: baker(),
+        order: Order::Carry {
+            thing: name("sack"),
+            to: Some(name("bridge")),
+            trail: None,
+        },
+    });
     let noon = Step::Deed(Deed::Say {
         speaker: Speaker::Radio,
         line: text("The bell rings at noon."),
@@ -298,6 +325,9 @@ fn a_stage_has_a_goal_and_rules() {
                 fires: Fires::OnceFromNow,
                 ..rule(46, on(use_tree), burnt)
             },
+            rule(51, on(taken), hint("He has it.")),
+            rule(54, on(Happening::Dropped(name("sack"))), vec![carry]),
+            rule(59, on(delivered), hint("It is there.")),
         ],
     };
     assert_eq!(
@@ -519,6 +549,9 @@ fn an_event_lasts_as_the_lists_say() {
         Event::Happening(Happening::Damaged(_)) => "damaged",
         Event::Happening(Happening::Mended(_)) => "mended",
         Event::Happening(Happening::Destroyed(_)) => "destroyed",
+        Event::Happening(Happening::Taken { .. }) => "taken",
+        Event::Happening(Happening::Dropped(_)) => "dropped",
+        Event::Happening(Happening::Delivered { .. }) => "delivered",
     };
     let schema = include_str!("../../schema.txt").lines();
     let rows = schema.map(|row| row.split('|').map(str::trim).collect::<Vec<_>>());
@@ -532,7 +565,7 @@ fn an_event_lasts_as_the_lists_say() {
         assert_eq!(on.lasts(), lasts[word] == "lasting", "{word}");
         seen.insert(word);
     }
-    assert_eq!(seen.len(), 8, "{seen:?}");
+    assert_eq!(seen.len(), 11, "{seen:?}");
     // The small mission has no target.
     for happening in [Happening::Damaged, Happening::Mended, Happening::Destroyed] {
         let on = Event::Happening(happening(name("relay")));
@@ -541,34 +574,63 @@ fn an_event_lasts_as_the_lists_say() {
     }
 }
 
+/// What the villagers are ordered by this line, on a map with the route `round`.
+fn order(line: &str) -> Result<Vec<Order>, Vec<String>> {
+    let mut texts = texts();
+    let routes =
+        "format 1\nmap \"meadow\"\nroute round {\n    stop at=bridge\n    stop at=tree_1\n}\n";
+    texts.insert("maps/meadow/routes.kdl".to_owned(), routes.to_owned());
+    let stage = texts.get_mut("first/stages/crossing.kdl").unwrap();
+    assert_eq!(stage.matches("            follow humans\n").count(), 1);
+    *stage = stage.replace(
+        "            follow humans\n",
+        &format!("            {line}\n"),
+    );
+    let stages = compiled(&texts, stages)?;
+    let steps = stages[&name("crossing")]
+        .rules
+        .iter()
+        .flat_map(|rule| &rule.steps);
+    let given = steps.filter_map(|step| match step {
+        Step::Deed(Deed::Order { who, order })
+            if *who == Who::Company(Company::Group(name("villagers"))) =>
+        {
+            Some(order.clone())
+        }
+        _ => None,
+    });
+    Ok(given.collect())
+}
+
+#[test]
+fn whoever_carries_a_thing_goes_to_it_by_himself_or_in_the_steps_of_a_player() {
+    let carry = |trail| {
+        vec![Order::Carry {
+            thing: name("sack"),
+            to: None,
+            trail,
+        }]
+    };
+    assert_eq!(order("carry thing=sack"), Ok(carry(None)));
+    let trail = Trail {
+        area: name("bridge_end"),
+        fallback: name("round"),
+    };
+    let both = "carry thing=sack trail=bridge_end fallback=round";
+    assert_eq!(order(both), Ok(carry(Some(trail))));
+    for half in ["trail=bridge_end", "fallback=round"] {
+        let told = order(&format!("carry thing=sack {half}")).unwrap_err();
+        assert_eq!(told.len(), 1, "{told:?}");
+        assert!(
+            told[0].contains("trail= and fallback= stand together"),
+            "{}",
+            told[0]
+        );
+    }
+}
+
 #[test]
 fn a_walk_takes_somebody_along_or_nobody_and_a_follower_listens_unless_told() {
-    let order = |order: &str| {
-        let mut texts = texts();
-        let routes =
-            "format 1\nmap \"meadow\"\nroute round {\n    stop at=bridge\n    stop at=tree_1\n}\n";
-        texts.insert("maps/meadow/routes.kdl".to_owned(), routes.to_owned());
-        let stage = texts.get_mut("first/stages/crossing.kdl").unwrap();
-        assert_eq!(stage.matches("            follow humans\n").count(), 1);
-        *stage = stage.replace(
-            "            follow humans\n",
-            &format!("            {order}\n"),
-        );
-        let stages = compiled(&texts, stages)?;
-        let steps = stages[&name("crossing")]
-            .rules
-            .iter()
-            .flat_map(|rule| &rule.steps);
-        let given = steps.filter_map(|step| match step {
-            Step::Deed(Deed::Order { who, order })
-                if *who == Who::Company(Company::Group(name("villagers"))) =>
-            {
-                Some(order.clone())
-            }
-            _ => None,
-        });
-        Ok::<_, Vec<String>>(given.collect::<Vec<_>>())
-    };
     let follow = |listens| {
         vec![Order::Follow {
             who: Who::Humans,

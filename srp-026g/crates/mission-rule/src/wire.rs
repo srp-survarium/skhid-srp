@@ -12,6 +12,7 @@
 //! | 20 x 8 | each body's place: what the last man who left it alive had left | his pools in 255ths of the most each holds; zero for all: nobody |
 //! | 20 x 9 | each place's player: how often he was helped up in this life (1), the hit that he is to die of (8) | of the hit: 1 there is one, 2 it has a distance, 4 a headshot, 8 the gun's stock, 16 through cover, 32 a ricochet, 64 he had a battery; whose it was, the place and 1, 0 nobody's; his kit; the weapon's category, its dict id (2), the decimetres (2); zero for all: none |
 //! | 1 + 4 + 3 + 4 | whether the players are held (1), since when (4), what they see (3, little-endian), since when (4) | 0 or 1, and zero for the rest if they are free; the bits of a view as in its command |
+//! | 3 | the thing that is carried: what the server commanded of it last (1), the number of its point or its place (2, little-endian) | 0 nothing yet and zero for the rest, 1 nowhere, 2 at a point, 3 in the hands of a place; and 4 the command's turn, 8 it has left those hands or 16 it has been in them |
 //!
 //! Which layout a match's worlds have is said by its options ([`Tables::layout`](crate::Tables::layout)): a
 //! recording outlives the build that made it, and its worlds cannot be split without the size of the state.
@@ -30,6 +31,7 @@ use crate::held::{Held, View};
 use crate::motions::{MotionRow, Told};
 use crate::squad::{Help, Squad, Stance};
 use crate::state::{Body, Coming, Lane, Outcome, Stage, State};
+use crate::thing::Thing;
 use crate::value::{MOST_DATA, Value};
 
 /// One of the ways a state's bytes were laid out since missions were played.
@@ -38,7 +40,7 @@ pub struct Layout(u8);
 
 impl Layout {
     /// What this build writes.
-    pub const NOW: Layout = Layout(9);
+    pub const NOW: Layout = Layout(10);
 
     /// None for a number that this build does not know.
     pub(crate) fn of(number: u8) -> Option<Layout> {
@@ -91,7 +93,7 @@ const ENDS: u8 = 0x80;
 
 impl State {
     /// The bytes of a state as this build writes it, [`Layout::NOW`].
-    pub const BYTES: usize = HEAD + PLACES as usize * (BODY + LANE) + LAID + HEARD + SQUAD + LEFT_WITH + DEATHS + HOLDS;
+    pub const BYTES: usize = HEAD + PLACES as usize * (BODY + LANE) + LAID + HEARD + SQUAD + LEFT_WITH + DEATHS + HOLDS + Thing::BYTES;
 
     pub fn encode(&self) -> [u8; Self::BYTES] {
         let mut out = [0; Self::BYTES];
@@ -102,7 +104,8 @@ impl State {
         let (lanes, rest) = rest.split_at_mut(PLACES as usize * LANE);
         let (squad, rest) = rest.split_at_mut(SQUAD);
         let (left_with, rest) = rest.split_at_mut(LEFT_WITH);
-        let (deaths, holds) = rest.split_at_mut(DEATHS);
+        let (deaths, rest) = rest.split_at_mut(DEATHS);
+        let (holds, thing) = rest.split_at_mut(HOLDS);
         head.copy_from_slice(&[encode_outcome(self.outcome)]);
         for (out, body) in bodies.chunks_exact_mut(BODY).zip(&self.bodies) {
             out.copy_from_slice(&encode_body(body));
@@ -129,6 +132,7 @@ impl State {
             out[1..].copy_from_slice(&self.squad.blows[at].map_or([0; Blow::BYTES], Blow::encode));
         }
         holds.copy_from_slice(&encode_held(self.held));
+        thing.copy_from_slice(&self.thing.encode());
         out
     }
 
@@ -144,7 +148,8 @@ impl State {
         let (lanes, rest) = rest.split_at(PLACES as usize * LANE);
         let (squad, rest) = rest.split_at(SQUAD);
         let (left_with, rest) = rest.split_at(LEFT_WITH);
-        let (deaths, holds) = rest.split_at(DEATHS);
+        let (deaths, rest) = rest.split_at(DEATHS);
+        let (holds, thing) = rest.split_at(HOLDS);
         let mut state = State::EMPTY;
         state.outcome = decode_outcome(*head.first()?)?;
         state.squad = decode_squad(squad)?;
@@ -175,6 +180,7 @@ impl State {
             state.squad.blows[at] = Blow::decode(blow.try_into().ok()?)?;
         }
         state.held = decode_held(holds.try_into().ok()?)?;
+        state.thing = Thing::decode(thing.try_into().ok()?)?;
         Some(state)
     }
 }

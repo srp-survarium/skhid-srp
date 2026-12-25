@@ -250,6 +250,7 @@ impl Game {
             watch: &watch,
             done: &done,
             wrecked: &wrecked,
+            things: &people.things(),
         };
         let dues = story.look(time, &reckoning, &is_clear);
         dues.map_err(Unplayable::NoStage)

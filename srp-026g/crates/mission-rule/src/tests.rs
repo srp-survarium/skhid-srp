@@ -622,6 +622,8 @@ fn the_worlds_bytes_are_these() {
     let men = Men { followed: Some(place(4)), looked_at: None };
     let showing = Showing { shot: ShotRow::new(2).unwrap(), lasts: Lasts::of_ms(4_000).unwrap(), men };
     state.held = Some(Held { begun: 0x0403_0201, view: View { black: false, shot: Some(showing) }, since: 0x0807_0605 });
+    send(&mut state, 0, Command::Thing(Moved { to: ThingTo::Hands(place(4)), turn: true }));
+    state.lets_go(place(4));
     let mut bytes = [0; State::BYTES];
     bytes[0] = 2;
     bytes[9..12].copy_from_slice(&[3, 0x55, 0xA9]);
@@ -630,15 +632,16 @@ fn the_worlds_bytes_are_these() {
     bytes[161..164].copy_from_slice(&[0x01, 0x02, 0x80]);
     bytes[164] = 0b1000;
     bytes[177..181].copy_from_slice(&[4, 3, 2, 1]);
-    bytes[197..199].copy_from_slice(&[10, 0]);
+    bytes[197..199].copy_from_slice(&[11, 0]);
     bytes[311..317].copy_from_slice(&[0, 0x0F, 0x62, 0x7F, 0, 0]);
     bytes[337..347].copy_from_slice(&[1, 1, 2, 3, 4, 4, 5, 6, 7, 8]);
     bytes[517..523].copy_from_slice(&[0x01, 0, 0, 0, 0x02, 0]);
     bytes[539..547].copy_from_slice(&[255, 128, 0, 1, 255, 255, 255, 255]);
     bytes[692..695].copy_from_slice(&[7, 0b101, 5]);
     bytes[863..875].copy_from_slice(&[1, 1, 2, 3, 4, 0x06, 0x4A, 0x01, 5, 6, 7, 8]);
+    bytes[875..878].copy_from_slice(&[3 + 4 + 8, 4, 0]);
     assert_eq!(state.encode(), bytes);
-    assert_eq!(State::BYTES, 875);
+    assert_eq!(State::BYTES, 878);
 }
 
 /// A man of a match with the runs' motions, told these things at these times.
@@ -771,6 +774,7 @@ fn a_state_has_one_writing() {
             state.step(everybody(), 5_000, place(0), value);
         });
     }
+    send(&mut state, 0, Command::Thing(Moved { to: ThingTo::Point(PointRow::new(9).unwrap()), turn: false }));
     let help = Some(Help { by: place(6), since: 70_000 });
     state.squad.stances[5] = Stance::Down { since: 66_000, help };
     state.squad.stances[7] = Stance::Rising { since: 80_000 };
@@ -822,9 +826,10 @@ fn any_stream_of_values_is_played_and_survives_the_world() {
         let lane = place(draw(3) as u8);
         // a code one time in four, so that some commands come whole
         let byte = if draw(4) == 0 {
-            match draw(26) {
+            match draw(29) {
                 24 => 0x22,
                 25 => 0x3F,
+                n @ 26.. => 0x23 + n - 26,
                 code => 0x08 + code,
             }
         } else {

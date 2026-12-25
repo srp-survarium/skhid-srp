@@ -92,7 +92,7 @@ impl<'t> WorldLoad<'t> {
         } else {
             None
         };
-        super::world_context::from_client(self.client, by_options, crate::free_for_all::ladder(self.thread).is_some())
+        super::world_context::from_client(self.client, by_options, crate::arms_race::rule_482(self.thread))
     }
 
     /// The clip pairs this game's match registry has numbered (`pvp_match`

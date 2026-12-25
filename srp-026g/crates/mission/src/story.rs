@@ -112,14 +112,24 @@ impl Event {
     pub fn lasts(&self) -> bool {
         match self {
             Event::Happening(
-                Happening::Enter(_) | Happening::Done(_) | Happening::Arrived { .. } | Happening::Destroyed(_),
+                Happening::Enter(_)
+                | Happening::Done(_)
+                | Happening::Arrived { .. }
+                | Happening::Destroyed(_)
+                | Happening::Taken { .. }
+                | Happening::Delivered { .. },
             ) => true,
             Event::Entered
             | Event::Timer(_)
             | Event::When(_)
             | Event::NoProgress(_)
             | Event::Happening(
-                Happening::Use { .. } | Happening::Seen(_) | Happening::Human(_) | Happening::Damaged(_) | Happening::Mended(_),
+                Happening::Use { .. }
+                | Happening::Seen(_)
+                | Happening::Human(_)
+                | Happening::Damaged(_)
+                | Happening::Mended(_)
+                | Happening::Dropped(_),
             ) => false,
         }
     }
@@ -147,6 +157,12 @@ pub enum Happening {
     Mended(Name),
     /// The target has lost its last life.
     Destroyed(Name),
+    /// The thing is in somebody's hands; `by`: in the hands of one of these.
+    Taken { thing: Name, by: Option<Who> },
+    /// The thing lies on the ground again, where its carrier fell or let it go.
+    Dropped(Name),
+    /// The thing is put down for good; `by`: by one of these.
+    Delivered { thing: Name, by: Option<Who> },
 }
 
 /// Everything but a [`Deed`] is done by the story itself.
@@ -255,6 +271,23 @@ pub enum Order {
     CallHelp { at: Name, seconds: Seconds },
     /// One man at a time goes to the target and works at it for so long without a break, which takes one of its lives.
     Wreck { target: Name, seconds: Seconds },
+    /// Go to the thing, unless he has it, and take it up. With `to` he carries it there and puts it down for good, else he
+    /// keeps it through the orders that follow.
+    Carry {
+        thing: Name,
+        to: Option<Name>,
+        /// None: he comes to it by a way of his own.
+        trail: Option<Trail>,
+    },
+}
+
+/// The way to a thing in the steps of the player who was at it first.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Trail {
+    /// He goes round it to where that player came into it.
+    pub area: Name,
+    /// The way he takes where he cannot walk in those steps.
+    pub fallback: Name,
 }
 
 /// Whom a man who walks a route takes with him.
@@ -363,6 +396,11 @@ impl Asks for Happening {
             Happening::Human(_) => {}
             Happening::Damaged(target) | Happening::Mended(target) | Happening::Destroyed(target) => {
                 each(NameKind::Target, target);
+            }
+            Happening::Dropped(thing) => each(NameKind::Thing, thing),
+            Happening::Taken { thing, by } | Happening::Delivered { thing, by } => {
+                each(NameKind::Thing, thing);
+                by.asks(each);
             }
         }
     }
@@ -487,6 +525,14 @@ impl Asks for Order {
                 }) = led
                 {
                     who.asks(each);
+                }
+            }
+            Order::Carry { thing, to, trail } => {
+                each(NameKind::Thing, thing);
+                all(NameKind::Point, to, each);
+                if let Some(Trail { area, fallback }) = trail {
+                    each(NameKind::Area, area);
+                    each(NameKind::Route, fallback);
                 }
             }
         }

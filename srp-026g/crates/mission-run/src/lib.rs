@@ -12,6 +12,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod carried;
 pub mod in_play;
 #[cfg(any(test, feature = "test-support"))]
 pub mod meadow;

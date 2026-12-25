@@ -28,6 +28,8 @@ pub fn compile(sources: &Sources, game: &dyn GameData) -> Result<Mission, Vec<Fi
         shared: shared::read(&mut definitions),
         map: map::read(&mut definitions),
         cast: cast::read(&mut definitions),
+        // Before the traps, which also tell what of their file is not built yet: a line of a thing comes first.
+        carried: things::carried(&mut definitions),
         traps: things::traps(&mut definitions),
         targets: things::targets(&mut definitions),
         objectives: story::objectives(&mut definitions),

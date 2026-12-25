@@ -6,6 +6,7 @@ use match_place::Place;
 
 use crate::held::View;
 use crate::motions::MotionRow;
+use crate::thing::{Moved, ThingTo};
 use crate::value::{Bits, Code, Payload, SPAWN_DATA, SPAWN_DATA_BITS, Value};
 
 /// A row of the match's table of points: where a life begins or a trap lies, and which way it faces.
@@ -183,9 +184,14 @@ pub enum Command {
     Hold(View),
     /// The players are free again and see their own pictures.
     GoOn,
+    /// Where the thing that is carried is from now on. One for hands is good for as long as he holds it: once it has left them,
+    /// it lies where the game lets it fall.
+    Thing(Moved),
 }
 
 const PLACE_BITS: u32 = 5;
+/// Of a command about the thing, below what it names.
+const TURN_BITS: u32 = 1;
 
 impl Command {
     /// How many wire ticks a [`Command::Spawn`] takes.
@@ -208,7 +214,8 @@ impl Command {
             | Command::BeginSound(_)
             | Command::EndSound(_)
             | Command::Hold(_)
-            | Command::GoOn => None,
+            | Command::GoOn
+            | Command::Thing(_) => None,
         }
     }
 
@@ -227,6 +234,7 @@ impl Command {
             }
             Command::End(_) => matches!(earlier, Command::End(_)),
             Command::FightEnded => matches!(earlier, Command::FightEnded),
+            Command::Thing(_) => matches!(earlier, Command::Thing(_)),
             Command::LayTrap(trap) | Command::TakeTrap(trap) => {
                 matches!(earlier, Command::LayTrap(of) | Command::TakeTrap(of) if of == trap)
             }
@@ -265,6 +273,14 @@ impl Command {
             Command::EndSound(sound) => (Code::EndSound, Payload(u32::from(sound.0))),
             Command::Hold(view) => (Code::Hold, Payload(view.bits())),
             Command::GoOn => (Code::GoOn, Payload(0)),
+            Command::Thing(Moved { to, turn }) => {
+                let (code, number) = match to {
+                    ThingTo::Nowhere => (Code::HideThing, 0),
+                    ThingTo::Point(point) => (Code::LayThing, u32::from(point.0)),
+                    ThingTo::Hands(place) => (Code::GiveThing, u32::from(place.get())),
+                };
+                (code, Payload(u32::from(turn) | number << TURN_BITS))
+            }
         }
     }
 
@@ -295,6 +311,17 @@ impl Command {
             Code::EndSound => SoundRow::new(bits as u8).map(Command::EndSound),
             Code::Hold => View::of(bits).map(Command::Hold),
             Code::GoOn => (bits == 0).then_some(Command::GoOn),
+            Code::HideThing | Code::LayThing | Code::GiveThing => {
+                let number = bits >> TURN_BITS;
+                let to = match code {
+                    Code::LayThing => ThingTo::Point(PointRow::new(number as u16)?),
+                    Code::GiveThing => ThingTo::Hands(Place::new(number as u8)?),
+                    _ if number == 0 => ThingTo::Nowhere,
+                    _ => return None,
+                };
+                let turn = bits & 1 == 1;
+                Some(Command::Thing(Moved { to, turn }))
+            }
         }
     }
 }

@@ -7,6 +7,7 @@
 //! - [`men_in_places`]: which of them has which place of the match;
 //! - [`entries`]: where one can come in while players are about;
 //! - [`unseen`]: what a player can see and where he can be soon;
+//! - [`carried`]: where the things are that are carried;
 //! - [`cast`]: where each of a mission's people is when it begins, and where he comes in if the story brings him;
 //! - [`posts`]: who holds which post of a site;
 //! - [`relief`]: the change of guard at a post;
@@ -56,5 +57,5 @@ pub use posts::{PostTable, Posts, Stand};
 pub use relief::{Look as ReliefLook, Reliefs};
 pub(crate) use respawn::comes_back_after;
 pub use roll_call::{Asked, Radio, RollCalls, Said};
-pub(crate) use tables::sound_of_bell;
+pub(crate) use tables::{row_at, sound_of_bell};
 pub use tables::{Unfit, laid_at_the_start, life_at, tables_of};

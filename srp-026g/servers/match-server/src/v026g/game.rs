@@ -6806,6 +6806,7 @@ impl Game {
         self.poll_start(now);
         self.check_rejoin_window(now);
         self.play_story(now);
+        self.carry_things(now);
         self.check_end(clock, now);
         self.check_world_lost(now);
         self.check_bots_alone(now);

@@ -56,6 +56,10 @@ pub enum Code {
     GoOn,
     /// [`Command::Hold`](crate::Command::Hold).
     Hold,
+    /// [`Command::Thing`](crate::Command::Thing), by where it is to be.
+    HideThing,
+    LayThing,
+    GiveThing,
 }
 
 const SPAWN: u8 = 0x08;
@@ -72,6 +76,9 @@ const SPAWN_AGAIN: u8 = 0x18;
 const SPAWN_AGAIN_LAST: u8 = SPAWN_AGAIN + (1 << SPAWN_CODE_BITS) - 1;
 const GO_ON: u8 = 0x22;
 const HOLD: u8 = 0x3F;
+const HIDE_THING: u8 = 0x23;
+const LAY_THING: u8 = 0x24;
+const GIVE_THING: u8 = 0x25;
 const DATA: u8 = 0x40;
 const AFTER_DATA: u8 = 0x80;
 
@@ -87,6 +94,9 @@ const MOTION_DATA: u8 = 2;
 const SOUND_DATA: u8 = 1;
 const GO_ON_DATA: u8 = 1;
 const HOLD_DATA: u8 = View::BITS.div_ceil(DATA_BITS) as u8;
+const HIDE_THING_DATA: u8 = 1;
+const LAY_THING_DATA: u8 = 2;
+const GIVE_THING_DATA: u8 = 1;
 /// The most data values a command has.
 pub(crate) const MOST_DATA: usize = HOLD_DATA as usize;
 /// The bits of a spawn that its data carry; its code carries the three above them.
@@ -105,6 +115,9 @@ impl Code {
             Code::BeginSound | Code::EndSound => SOUND_DATA,
             Code::GoOn => GO_ON_DATA,
             Code::Hold => HOLD_DATA,
+            Code::HideThing => HIDE_THING_DATA,
+            Code::LayThing => LAY_THING_DATA,
+            Code::GiveThing => GIVE_THING_DATA,
         }
     }
 }
@@ -127,6 +140,9 @@ impl Value {
             END_SOUND => Some(Value::Code(Code::EndSound)),
             GO_ON => Some(Value::Code(Code::GoOn)),
             HOLD => Some(Value::Code(Code::Hold)),
+            HIDE_THING => Some(Value::Code(Code::HideThing)),
+            LAY_THING => Some(Value::Code(Code::LayThing)),
+            GIVE_THING => Some(Value::Code(Code::GiveThing)),
             DATA..AFTER_DATA => Some(Value::Data(Bits::low(u32::from(byte - DATA)))),
             _ => None,
         }
@@ -146,6 +162,9 @@ impl Value {
             Value::Code(Code::EndSound) => END_SOUND,
             Value::Code(Code::GoOn) => GO_ON,
             Value::Code(Code::Hold) => HOLD,
+            Value::Code(Code::HideThing) => HIDE_THING,
+            Value::Code(Code::LayThing) => LAY_THING,
+            Value::Code(Code::GiveThing) => GIVE_THING,
             Value::Data(bits) => DATA + bits.get(),
         }
     }

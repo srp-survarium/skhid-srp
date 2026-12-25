@@ -986,3 +986,33 @@ fn nothing_begins_again_after_the_time_limit() {
     play.happens(Duration::from_secs(600), Happening::Enter(name("orchard")));
     assert_eq!((play.round.restart, &play.run.state().end), (None, &Some(End::Lost(Loss::TimeLimit))));
 }
+
+/// Those that ask whose hands and those that do not stand in one order: each sees what the rules above it have done.
+#[test]
+fn a_thing_that_is_taken_calls_the_rules_from_top_to_bottom() {
+    let ring = "
+    on taken=box if=\"second == 0\" {
+        add first 1
+    }
+    on taken=box who=humans if=\"first == 1\" {
+        add second 1
+    }
+    on taken=box who=baker {
+        add third 1
+    }
+    on dropped=box if=\"second == 1\" {
+        win
+    }";
+    let mut play = Play::of(&Bell {
+        head: &facts(&["first", "second", "third"]),
+        things: "thing box carried at=tree carriers=\"humans baker\"",
+        stages: &[("ring", ring)],
+        ..Bell::default()
+    });
+    play.world.carrier = Some(mission::Who::Humans);
+    play.happens(Duration::from_secs(1), Happening::Taken { thing: name("box"), by: None });
+    assert_eq!(["first", "second", "third"].map(|fact| play.fact(fact)), [1, 1, 0]);
+    play.world.carrier = None;
+    play.happens(Duration::from_secs(2), Happening::Dropped(name("box")));
+    assert_eq!(play.run.state().end, Some(End::Won));
+}
