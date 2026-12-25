@@ -50,6 +50,9 @@ package
       private var _pin:String = "";
       private var _talking:Array = [];
       private var _until:int = 0;
+      // The faintest and the strongest a player's dot showed on the corner minimap since "watch".
+      private var _faintest:Number = 1;
+      private var _watching:Boolean = false;
       private var _frames:int = 0;
       private var _case:String = "[before the first match]";
       private var _failures:int = 0;
@@ -80,6 +83,7 @@ package
             if(_steps == null || _server == null || _loader.content == null || Object(_loader.content).mission == null) return;
             _hud = _loader.content;
          }
+         if(_watching) _faintest = Math.min(_faintest,faintestDot(_hud.minimap));
          if(getTimer() < _until || ++_frames % FRAMES_BEFORE_A_LOOK != 0) return;
          if(_steps.length == 0)
          {
@@ -195,6 +199,11 @@ package
             case "wait":
                _until = getTimer() + int(rest);
                break;
+            case "watch":
+               _faintest = 1;
+               _watching = true;
+               _until = getTimer() + int(rest);
+               break;
             case "shot":
                trace("MISSION SHOT " + rest);
                _until = getTimer() + 2000;
@@ -299,6 +308,7 @@ package
             case "down": return fallenWords();
             case "down-place": return fallenPlace();
             case "fallen": return fallenPlaces();
+            case "dots": _watching = false; return _faintest < 0.5 ? "blink" : _faintest < 1 ? "faint " + _faintest : "steady";
             case "enemy-over": return foot(field("MissionEnemy",0)) <= part("MissionCaption").getBounds(_hud.mission).top + 40 ? "clear" : "over the caption";
             case "message": return newestMessage();
             case "typed": return _hud.stage.focus == _hud.chat.text_inpput.textField ? _hud.chat.text_inpput.text : "no focus";
@@ -439,6 +449,20 @@ package
          var centred:Boolean = Math.abs(block.x + block.width / 2 - _hud.stage.stageWidth / 2) <= 2;
          var low:Boolean = block.bottom < _hud.stage.stageHeight && block.y > _hud.stage.stageHeight / 2;
          return (centred ? "centred" : "off centre " + block) + (low ? ", above the screen's foot" : ", at " + block);
+      }
+
+      // The faintest a player's dot shows now under `parent`.
+      private static function faintestDot(parent:DisplayObjectContainer) : Number
+      {
+         var faintest:Number = 1;
+         for(var i:int = 0; i < parent.numChildren; i++)
+         {
+            var child:DisplayObject = parent.getChildAt(i);
+            // its class is one of the movie's own symbols over MinimapObjectPlayer
+            if("glyphAlpha" in child) faintest = Math.min(faintest,Object(child).glyphAlpha);
+            else if(child is DisplayObjectContainer) faintest = Math.min(faintest,faintestDot(child as DisplayObjectContainer));
+         }
+         return faintest;
       }
 
       // The places whose Tab rows are in a fallen player's colour.

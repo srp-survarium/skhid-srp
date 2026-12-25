@@ -1,12 +1,14 @@
 package survarium.controls
 {
    import flash.display.DisplayObject;
+   import flash.events.Event;
    import flash.filters.GlowFilter;
    import flash.geom.ColorTransform;
    import flash.geom.Rectangle;
    import flash.text.TextField;
    import flash.text.TextFieldAutoSize;
    import flash.text.TextFormat;
+   import flash.utils.getTimer;
    import survarium.modes.FrozenPlaces;
    import survarium.modes.MarkedPlaces;
 
@@ -33,10 +35,25 @@ package survarium.controls
       // The colour the icon is in instead (mark), NaN for its own.
       private var _mark:Number = NaN;
 
+      // A slow blink of the glyph, one in BLINK_MS, never fainter than BLINK_LEAST.
+      private static const BLINK_MS:Number = 1500;
+      private static const BLINK_LEAST:Number = 0.3;
+      private var _blinking:Boolean = false;
+
       public function MinimapObjectPlayer()
       {
          super();
          stop();
+         addEventListener(Event.REMOVED,this.ceaseBlinking);
+      }
+
+      // An icon taken off its map blinks no longer (the map sets it again on one it keeps).
+      private function ceaseBlinking(event:Event) : void
+      {
+         if(event.target == this)
+         {
+            this.blinking = false;
+         }
       }
 
       // A frame of another class has another glyph: a frozen icon stays frozen.
@@ -77,6 +94,49 @@ package survarium.controls
             _ownGlyph = null;
          }
          this.paintLabel();
+      }
+
+      // A fallen mate's dot: it blinks slowly, all icons in step.
+      public function set blinking(value:Boolean) : void
+      {
+         if(value == this._blinking)
+         {
+            return;
+         }
+         _blinking = value;
+         if(value)
+         {
+            addEventListener(Event.ENTER_FRAME,this.blink);
+            return;
+         }
+         removeEventListener(Event.ENTER_FRAME,this.blink);
+         this.fade(1);
+      }
+
+      // How strongly the glyph shows now (1 full).
+      public function get glyphAlpha() : Number
+      {
+         var glyph:DisplayObject = this.glyph;
+         return glyph == null ? 1 : glyph.alpha;
+      }
+
+      private function blink(event:Event) : void
+      {
+         var strength:Number = (1 + Math.cos(2 * Math.PI * (getTimer() % BLINK_MS) / BLINK_MS)) / 2;
+         this.fade(BLINK_LEAST + (1 - BLINK_LEAST) * strength);
+      }
+
+      // The glyph and its shadow together: the dot fades towards the map and keeps its colour.
+      private function fade(alpha:Number) : void
+      {
+         for(var i:int = 0; i < numChildren; i++)
+         {
+            var part:DisplayObject = getChildAt(i);
+            if(part != null && part.name == "renderer")
+            {
+               part.alpha = alpha;
+            }
+         }
       }
 
       public function get frozen() : Boolean

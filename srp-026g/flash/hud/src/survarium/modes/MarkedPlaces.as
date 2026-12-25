@@ -10,12 +10,20 @@ package survarium.modes
 
       private var _mask:uint;
       private var _colour:uint;
+      private var _blinks:Boolean;
 
-      public function MarkedPlaces(mask:uint, colour:uint)
+      // `blinks`: their dots on the maps blink slowly, so that the colour is not all that tells them apart.
+      public function MarkedPlaces(mask:uint, colour:uint, blinks:Boolean = false)
       {
          super();
          this._mask = mask;
          this._colour = colour;
+         this._blinks = blinks;
+      }
+
+      public function get blinks() : Boolean
+      {
+         return this._blinks;
       }
 
       public function get mask() : uint
