@@ -1,0 +1,52 @@
+//! The moves of the search in words, for the one who wrote the mission.
+
+use std::fmt;
+
+use mission::story::Happening;
+use mission::{Played, Spot};
+
+use super::{Move, Pick};
+
+impl fmt::Display for Move {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Move::Comes(what) => write!(f, "{}", Told(what)),
+            Move::Dies(name) => write!(f, "'{name}' dies"),
+            Move::RunsOut(clock) => write!(f, "the clock '{clock}' runs out"),
+            Move::Passes => f.write_str("time passes"),
+            Move::StandsStill(apart) => write!(f, "nothing moves for {} s", apart.as_secs_f64()),
+            Move::Picks { talk, pick } => match pick {
+                Pick::Asks(question) => write!(f, "in the talk '{talk}' they ask '{question}'"),
+                Pick::Starts(job) => write!(f, "in the talk '{talk}' they start '{job}'"),
+                Pick::Leaves => write!(f, "they leave the talk '{talk}'"),
+                Pick::Cut => write!(f, "the talk '{talk}' is cut"),
+            },
+        }
+    }
+}
+
+struct Told<'a>(&'a Happening);
+
+impl fmt::Display for Told<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self.0 {
+            Happening::Enter(area) => write!(f, "a player comes into '{area}'"),
+            Happening::Use { spot, .. } => write!(f, "a player uses {}", Named(spot)),
+            Happening::Seen(group) => write!(f, "'{group}' sees a player"),
+            Happening::Done(Played::Talk(name) | Played::Scene(name) | Played::Cutscene(name)) => {
+                write!(f, "'{name}' ends")
+            }
+            Happening::Arrived { who, at } => write!(f, "'{who}' arrives at '{at}'"),
+            Happening::Human(event) => write!(f, "a player {event:?}"),
+        }
+    }
+}
+
+struct Named<'a>(&'a Spot);
+
+impl fmt::Display for Named<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let (Spot::Point(name) | Spot::Character(name) | Spot::Crate(name) | Spot::Thing(name)) = self.0;
+        write!(f, "'{name}'")
+    }
+}

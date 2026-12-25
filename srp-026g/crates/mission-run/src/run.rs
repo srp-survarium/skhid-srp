@@ -29,7 +29,7 @@ mod uses;
 
 pub use conditions::World;
 pub use round::{Happened, Round};
-pub use search::{MOST_STATES, Move, Pick, Report, Shut, Way, search};
+pub use search::{MOST_SIDE_TASKS, MOST_STATES, Move, Pick, Report, Shut, Way, search};
 pub use state::{End, Loss, State, Task};
 pub use timeline::{Cause, Note, Noted};
 pub use uses::Use;

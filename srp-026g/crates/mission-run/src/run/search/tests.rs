@@ -1,6 +1,8 @@
-use super::super::super::meadow::{Bell, name};
-use mission::Spot;
+use mission::cast::{People, Start};
+use mission::story::Happening;
+use mission::{DeadEnd, Humans, Spot, Text};
 
+use super::super::super::meadow::{Bell, name};
 use super::*;
 
 fn found(bell: &Bell) -> Report {
@@ -61,15 +63,99 @@ fn clocks_and_standstills_move_the_story_on() {
     assert!(report.unfired.is_empty(), "{:?}", report.unfired);
 }
 
+/// The mission as the tests compile it, but with its one character changed.
+fn with_baker(bell: &Bell, change: impl FnOnce(&mut mission::cast::Character)) -> Mission {
+    let mut mission = bell.compiled();
+    let villagers = mission.cast.groups.get_mut(&name("villagers")).unwrap();
+    let People::Character(baker) = &mut villagers.people[0] else {
+        panic!("the baker is the first of them");
+    };
+    change(baker);
+    mission
+}
+
+fn needed(bell: &Bell) -> Mission {
+    let why = Text::read("The baker is dead.").unwrap();
+    with_baker(bell, |baker| baker.needed = Some(DeadEnd::Fail(why)))
+}
+
 /// The win is behind a question of a talk: the search asks it, and a talk that is cut can be opened again.
+const ASK_THE_BAKER: &str = "\n    on entered {\n        talk bell\n    }\n    on use=bridge prompt=\"Call\" again=1 {\n        talk bell\n    }\n    on done=bell if=\"asked(way) == 1\" {\n        win\n    }";
+const THE_WAY: &str = "\n    topic way \"The way?\" {\n        say baker \"Over there.\"\n    }\n    leave \"Bye.\"";
+
+fn asking() -> Bell<'static> {
+    Bell { stages: &[("crossing", ASK_THE_BAKER)], talk: Some(("bell", THE_WAY)), ..Bell::default() }
+}
+
 #[test]
 fn a_talks_answers_are_picked() {
-    let stage = "\n    on entered {\n        talk bell\n    }\n    on use=bridge prompt=\"Call\" again=1 {\n        talk bell\n    }\n    on done=bell if=\"asked(way) == 1\" {\n        win\n    }";
-    let talk = "\n    topic way \"The way?\" {\n        say baker \"Over there.\"\n    }\n    leave \"Bye.\"";
-    let bell = Bell { stages: &[("crossing", stage)], talk: Some(("bell", talk)), ..Bell::default() };
-    let report = found(&bell);
+    let report = search(&needed(&asking()));
     assert_eq!(shut(&report), None);
     assert!(report.unfired.is_empty(), "{:?}", report.unfired);
+}
+
+/// The same talk, and nothing says what the baker's death does: who lets him die has shut the others out.
+#[test]
+fn a_man_whose_death_shuts_the_mission_is_told() {
+    let report = found(&asking());
+    assert_eq!(shut(&report), Some(&Shut::DeadEnd(vec![Move::Dies(name("baker"))])));
+}
+
+/// The dead stay dead: a condition that needs him alive after the story has seen him dead is never met.
+#[test]
+fn who_is_dead_stays_dead() {
+    let crossing = "\n    on when=\"killed(baker) == 1\" {\n        goto far\n    }";
+    let far = "\n    on enter=bank if=\"alive(villagers) == 1\" {\n        win\n    }";
+    let report = found(&Bell { stages: &[("crossing", crossing), ("far", far)], ..Bell::default() });
+    assert_eq!(shut(&report), Some(&Shut::NoWin));
+    assert_eq!(report.unfired, BTreeSet::from([(name("far"), 3)]));
+}
+
+/// A talk with a man who has no body is cut as it opens; once he is brought it is held.
+#[test]
+fn a_man_who_is_not_brought_yet_cannot_talk() {
+    let waiting = |bell: &Bell| with_baker(bell, |baker| baker.starts = Some(Start { at: name("bridge"), has_body: false }));
+    let stage = "\n    on entered {\n        talk bell\n    }\n    on done=bell {\n        win\n    }";
+    let never = Bell { stages: &[("crossing", stage)], talk: Some(("bell", THE_WAY)), ..Bell::default() };
+    assert_eq!(shut(&search(&waiting(&never))), Some(&Shut::NoWin));
+    let stage = "\n    on use=tree prompt=\"Call him\" {\n        bring baker at=bridge\n        talk bell\n    }\n    on done=bell {\n        win\n    }";
+    let brought = Bell { stages: &[("crossing", stage)], talk: Some(("bell", THE_WAY)), ..Bell::default() };
+    let mut mission = waiting(&brought);
+    let villagers = mission.cast.groups.get_mut(&name("villagers")).unwrap();
+    let People::Character(baker) = &mut villagers.people[0] else {
+        panic!("the baker is the first of them");
+    };
+    baker.needed = Some(DeadEnd::Fail(Text::read("The baker is dead.").unwrap()));
+    assert_eq!(shut(&search(&mission)), None);
+}
+
+/// A mission for one to six is searched with one player and with six.
+#[test]
+fn the_fewest_and_the_most_players_are_tried() {
+    let stage = "\n    on enter=bank if=\"humans == 6\" {\n        win\n    }";
+    let mut mission = Bell { stages: &[("crossing", stage)], ..Bell::default() }.compiled();
+    mission.head.humans = Humans { least: 1, most: 6 };
+    let report = search(&mission);
+    let found: Vec<_> = report.ways.iter().map(|way| (way.players, way.shut.is_some())).collect();
+    assert_eq!(found, [(1, true), (6, false)]);
+}
+
+/// A mission whose one stage shows this many tasks beside its goal.
+fn showing(tasks: usize) -> Report {
+    let named: Vec<_> = (1..=tasks).map(|place| format!("errand_{place}")).collect();
+    let written = named.iter().enumerate();
+    let written: String = written
+        .map(|(place, task)| format!("objective {task} order={} {{\n    goal \"Run.\"\n}}\n", place + 1))
+        .collect();
+    let shown: String = named.iter().map(|task| format!("        objective show {task}\n")).collect();
+    let stage = format!("\n    on entered {{\n{shown}    }}\n    on enter=bank {{\n        win\n    }}");
+    found(&Bell { tasks: &written, stages: &[("crossing", &stage)], ..Bell::default() })
+}
+
+#[test]
+fn more_open_tasks_than_tab_has_room_for_are_told() {
+    assert_eq!(showing(MOST_SIDE_TASKS).ways[0].crowded, None);
+    assert_eq!(showing(MOST_SIDE_TASKS + 1).ways[0].crowded, Some(Vec::new()));
 }
 
 /// An option that is drawn can shut what another leaves open: each draw is searched by itself.
