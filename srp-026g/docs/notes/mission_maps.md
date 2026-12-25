@@ -6,15 +6,16 @@ A mission plays the same project as a mode of the engine does, with a part of it
 | | |
 |---|---|
 | Map | 800 in `maps_dict`; the missions' ids start there, past every mode's |
-| Config | `gameplay/game_modes/mission/level_01_day.options`: Team Deathmatch's with `mode/mode` 200 and its names, `mode/rules` 93, 91, 94, 3600 s and `wait_player_percent` 0 |
+| Config | `gameplay/game_modes/mission/level_01_day.options`: Team Deathmatch's with `mode/mode` 200 and its names, `mode/rules` 93, 91, 482, 94 with one battery, 3600 s and `wait_player_percent` 0 |
 | Project | `level_01/day_2`, Batteries' day, with its part `srp_parts/mission` |
 | Edit list | `content-edit/mission-rudnya-1.json`, made by `scripts/mission-maps/make_rudnya.py` |
 | Bots' files | those of `level_01/day_2-mission`: its row in `bot-projects.tsv`, its files in `release/bot-data.tsv` |
 
 A mission is a mode of its own, number 200 (`srp_validate::mode::MISSION`). Its map can be played and is offered nowhere: no
 pool, vote, list of the bots' maps, board or wiki page has it (`MapMode::is_offered`). Of the engine's rules it
-has the time, the respawn and the kills (93, 91, 94) and not Team Deathmatch's 90: there are no tickets, and it
-ends by the verdict of its own rule (`crates/mission-rule`), never by its time running out.
+has the time, the respawn and the kills (93, 91, 94) and the batteries' (482) with one battery, which is what a
+mission has carried. It does not have Team Deathmatch's 90: there are no tickets, and it ends by the verdict of its
+own rule (`crates/mission-rule`), never by its time running out.
 The time's rule keeps everybody waiting until a share of the match's places has entered, 16 of 20 with the modes'
 0.8. Most of a mission's places are bodies that come in later or never, so here the first one who enters is enough.
 
@@ -35,8 +36,10 @@ The time's rule keeps everybody waiting until a share of the match's places has 
   one on the mound 2.3 m south-east of it. They stop bodies and bullets.
 - **The courier's room,** over the depot's north end, is shut by a wall of plywood under the beam that crosses it, with
   one doorway of 1.10 by 2.31 m. Its door is London's pale one made dirty, with a texture, a material and two models of
-  its own (pack `courier-door`, `scripts/courier-door/make_pack.py`), so London's stays as it is. **The leaf stands open
-  into the room and is solid there.** Nothing moves it yet.
+  its own (pack `courier-door`, `scripts/courier-door/make_pack.py`), so London's stays as it is. **The leaf is solid
+  where it stands:** the map holds it once in each pose, from shut in its frame to open into the room, and the
+  mission's rule says which of them answers and turns the leaf there (exe patch 622,
+  `client-patches/rust/patches/src/mission_doors.rs`).
 - **Three lanterns,** on the hall's workbench, behind the courier's wall and on the ground beside the way into the
   yard: the Chemical Plant's lit kerosene lantern, whole, with its row in `srp_lamps`, so a bullet breaks its glass
   and puts out its flame ([breakable lamps](breakable_lamps.md)). The flame is the lantern's light. A mission can
