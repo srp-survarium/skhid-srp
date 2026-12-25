@@ -564,7 +564,8 @@ pub fn on_present(ctx: &mut Context<'_>) -> Flow<NoExit> {
     // world's own (the ragdolls', patch 76), the frame the real time.
     if let Some(world) = GameWorld::at_after_move(ctx) && let Some(physics) = world.physics_world() {
         let thread = ctx.thread();
-        let rings = PROJECT.with_physics(thread, physics.id(), |lamps| {
+        let project = physics.id();
+        let rings = PROJECT.with_physics(thread, project, |lamps| {
             let dt = lamps.clock.tick(thread);
             lamps.now += dt;
             if !lamps.pieces.is_empty() { lamps.fly(dt, &mut crate::ragdoll::GameLevel::new(Some(physics), PIECE_RAYS)); }
@@ -574,7 +575,7 @@ pub fn on_present(ctx: &mut Context<'_>) -> Flow<NoExit> {
         if let Some(rings) = rings { play_rings(thread, &world, &rings); }
         // the mission's lock is taken and left before the registry's
         let off = crate::mission_scenery::lamps_off(thread);
-        PROJECT.with_physics(thread, physics.id(), |lamps| lamps.switch_off(&off));
+        PROJECT.with_physics(thread, project, |lamps| lamps.switch_off(&off));
     }
     PROJECT.present(ctx);
     Flow::Continue
