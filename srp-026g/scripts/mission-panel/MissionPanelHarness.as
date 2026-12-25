@@ -416,8 +416,8 @@ package
             case "tab-pins": return pins(_hud.player_list.minimap);
             case "world-pin": return _pin;
             case "world-marks": return worldMarks();
-            case "marks": return pins(_hud.minimap,"survarium.mission::MissionMapMark");
-            case "tab-marks": return pins(_hud.player_list.minimap,"survarium.mission::MissionMapMark");
+            case "marks": return pins(_hud.minimap,"survarium.mission::MissionMapSidePin");
+            case "tab-marks": return pins(_hud.player_list.minimap,"survarium.mission::MissionMapSidePin");
             case "friends": return _friends.join(" ");
             case "tab-goal": return _hud.mission.tab.visible ? taskName() : "";
             case "tab-tasks": return _hud.mission.tab.visible ? tasksUnder() : "";

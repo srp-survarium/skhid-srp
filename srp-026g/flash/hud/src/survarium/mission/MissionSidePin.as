@@ -1,14 +1,14 @@
 package survarium.mission
 {
    // A pin beside the goal's: where it stands and what it is called.
-   public class MissionMark
+   public class MissionSidePin
    {
-      public static const NONE:MissionMark = new MissionMark(MissionPin.NONE,"");
+      public static const NONE:MissionSidePin = new MissionSidePin(MissionPin.NONE,"");
 
       private var _pin:MissionPin;
       private var _label:String;
 
-      public function MissionMark(pin:MissionPin, label:String)
+      public function MissionSidePin(pin:MissionPin, label:String)
       {
          _pin = pin;
          _label = label;

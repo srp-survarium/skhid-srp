@@ -88,11 +88,11 @@ package survarium.mission
          var places:Array = fields.slice(1);
          if(places.length == 1 && places[0] == "-")
          {
-            panel.setMarks([]);
+            panel.setSidePins([]);
             return true;
          }
          var labels:Array = text.split("|");
-         if(places.length == 0 || places.length > MissionPanel.MOST_MARKS || labels.length != places.length)
+         if(places.length == 0 || places.length > MissionPanel.MOST_SIDE_PINS || labels.length != places.length)
          {
             return false;
          }
@@ -104,9 +104,9 @@ package survarium.mission
             {
                return false;
             }
-            marks.push(new MissionMark(at,labels[i]));
+            marks.push(new MissionSidePin(at,labels[i]));
          }
-         panel.setMarks(marks);
+         panel.setSidePins(marks);
          return true;
       }
 

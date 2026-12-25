@@ -4,9 +4,9 @@ package survarium.mission
 
    // A pin beside the goal's on the minimaps: the game's base pin in white, placed as the goal's
    // (MissionMapPin).
-   public class MissionMapMark extends MinimapObjectBasix
+   public class MissionMapSidePin extends MinimapObjectBasix
    {
-      public function MissionMapMark()
+      public function MissionMapSidePin()
       {
          addChild(MissionMapPin.picture());
       }

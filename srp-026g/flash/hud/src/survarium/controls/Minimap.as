@@ -8,9 +8,9 @@ package survarium.controls
    import flash.geom.Rectangle;
    import flash.utils.Dictionary;
    import scaleform.clik.layout.LayoutData;
-   import survarium.mission.MissionMapMark;
+   import survarium.mission.MissionMapSidePin;
    import survarium.mission.MissionMapPin;
-   import survarium.mission.MissionMark;
+   import survarium.mission.MissionSidePin;
    import survarium.mission.MissionPin;
    import survarium.modes.ArtefactHuntState;
    import survarium.modes.MarkedPlaces;
@@ -70,7 +70,7 @@ package survarium.controls
          "research_point":ResearchMinimapPoint,
          "artefact_hunt_artefact":ArtefactMinimapPoint,
          "mission_pin":MissionMapPin,
-         "mission_mark":MissionMapMark
+         "mission_side_pin":MissionMapSidePin
       };
       
       private static const MAP_CLASSES:Object = {
@@ -169,7 +169,7 @@ package survarium.controls
       // ("": nowhere).
       private var _missionGoal:MissionPin = MissionPin.NONE;
 
-      private var _missionMarks:Array = [];
+      private var _missionSidePins:Array = [];
 
       private var _pinnedAt:String = "";
 
@@ -548,7 +548,7 @@ package survarium.controls
       public function setMissionPins(goal:MissionPin, marks:Array) : void
       {
          _missionGoal = goal;
-         _missionMarks = marks;
+         _missionSidePins = marks;
          this.followMissionPins();
       }
 
@@ -556,10 +556,10 @@ package survarium.controls
       private function followMissionPins() : void
       {
          var pins:Array = [];
-         for(var i:int = 0; i < this._missionMarks.length; i++)
+         for(var i:int = 0; i < this._missionSidePins.length; i++)
          {
-            var mark:MissionMark = this._missionMarks[i];
-            this.addMissionPin(pins,MISSION_PIN_ID + 1 + i,"mission_mark",mark.pin);
+            var mark:MissionSidePin = this._missionSidePins[i];
+            this.addMissionPin(pins,MISSION_PIN_ID + 1 + i,"mission_side_pin",mark.pin);
          }
          // Last, so that the goal's lies over the others.
          this.addMissionPin(pins,MISSION_PIN_ID,"mission_pin",this._missionGoal);
