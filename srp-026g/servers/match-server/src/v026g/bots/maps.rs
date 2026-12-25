@@ -50,6 +50,7 @@ use std::fmt;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, Weak};
+use std::thread::ThreadId;
 
 use mapdata::grid::memo::{Memo, Mode};
 use mapdata::{RayTree, WalkGrid, World};
@@ -113,6 +114,15 @@ fn lower_loader_priority() {
 
 /// The folder under `SRP_MAPDATA_DIR` of the built grids and trees.
 pub(crate) const BUILT_DIR: &str = "built";
+
+/// How a map's load thread shares the processor with the server's other work.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Priority {
+    /// Behind it ([`lower_loader_priority`]): matches go on beside the load.
+    Lowered,
+    /// Beside it: players wait for this map before their match begins.
+    Normal,
+}
 
 /// Where one project's map stands.
 #[derive(Clone)]
@@ -290,10 +300,10 @@ impl fmt::Debug for MapState {
     }
 }
 
-/// Where a build thread is, for the tests: a build that does not finish names the step it is in (a no-op
-/// outside the tests).
-#[cfg(test)]
+/// Where each build thread is: a match whose players wait for its map says so in its log, and a test of a build that does not
+/// finish names the step it is in.
 mod stage {
+    #[cfg(test)]
     use std::cell::Cell;
     use std::collections::HashMap;
     use std::sync::Mutex;
@@ -302,11 +312,13 @@ mod stage {
 
     type Where = HashMap<ThreadId, (&'static str, &'static str, Instant)>;
     static NOW: Mutex<Option<Where>> = Mutex::new(None);
+    #[cfg(test)]
     thread_local! {
         /// The step this build thread panics at.
         static PANIC_AT: Cell<Option<&'static str>> = const { Cell::new(None) };
     }
 
+    #[cfg(test)]
     pub(super) fn panic_at(step: Option<&'static str>) {
         PANIC_AT.set(step);
     }
@@ -321,7 +333,15 @@ mod stage {
     /// The build thread begins `step`.
     pub(super) fn set(step: &'static str) {
         put(Some(step), "");
+        #[cfg(test)]
         assert_ne!(PANIC_AT.get(), Some(step), "a test's panic");
+    }
+
+    /// The build thread has ended.
+    pub(super) fn done() {
+        if let Some(now) = NOW.lock().unwrap_or_else(|p| p.into_inner()).as_mut() {
+            now.remove(&std::thread::current().id());
+        }
     }
 
     /// It is in `detail` of its step (reading, building or writing a built file).
@@ -334,15 +354,6 @@ mod stage {
         let now = NOW.lock().unwrap_or_else(|p| p.into_inner());
         now.as_ref()?.get(&id).map(|(step, detail, since)| (*step, *detail, since.elapsed()))
     }
-}
-
-#[cfg(not(test))]
-mod stage {
-    #[inline(always)]
-    pub(super) fn set(_step: &'static str) {}
-
-    #[inline(always)]
-    pub(super) fn detail(_detail: &'static str) {}
 }
 
 /// What a store's grids are made with, from the server's tuning (`SRP_BOT_TUNING`, read once at its start), which every match of
@@ -393,6 +404,8 @@ pub struct Maps {
 #[derive(Default)]
 struct Cache {
     entries: HashMap<String, Entry>,
+    /// By project: the thread of the latest load of it.
+    readers: HashMap<String, ThreadId>,
     /// Counts uses, for the least recently used.
     clock: u64,
     /// Every grid and tree built, by the key of what it is built from,
@@ -585,9 +598,26 @@ impl Maps {
         self.get(project);
     }
 
+    /// What the load of `project`'s map that is under way is doing, and for how long. None: no load of it runs.
+    pub(crate) fn reading(&self, project: &str) -> Option<String> {
+        let thread = *lock(&self.cache).readers.get(project)?;
+        let (step, detail, for_so_long) = stage::of(thread)?;
+        let detail = if detail.is_empty() { String::new() } else { format!(" ({detail})") };
+        Some(format!("{step}{detail}, {:.0} s so far", for_so_long.as_secs_f32()))
+    }
+
     /// Where `project`'s map stands; starts building it as
     /// [`Maps::request`] does. Never blocks on a build.
     pub(crate) fn get(&self, project: &str) -> MapState {
+        self.get_at(project, Priority::Lowered)
+    }
+
+    /// [`Maps::get`] for a map that players wait to play on: a load that starts now is not put behind the server's other work.
+    pub(crate) fn get_awaited(&self, project: &str) -> MapState {
+        self.get_at(project, Priority::Normal)
+    }
+
+    fn get_at(&self, project: &str, priority: Priority) -> MapState {
         let Some(dir) = &self.dir else {
             return MapState::Absent("SRP_MAPDATA_DIR is not set".into());
         };
@@ -640,11 +670,11 @@ impl Maps {
         }
         cache.entries.insert(project.to_owned(), Entry::Loading { since: clock });
         drop(cache);
-        self.spawn_build(project, path, clock);
+        self.spawn_build(project, path, clock, priority);
         MapState::Loading
     }
 
-    fn spawn_build(&self, project: &str, path: PathBuf, since: u64) {
+    fn spawn_build(&self, project: &str, path: PathBuf, since: u64, priority: Priority) {
         let (cache, builds) = (self.cache.clone(), self.builds.clone());
         let (keep, name) = (self.keep, project.to_owned());
         let (built, rules, at_load, grid_memo) = (self.built.clone(), self.rules.clone(), self.at_load, self.grid_memo.clone());
@@ -660,10 +690,14 @@ impl Maps {
             #[cfg(feature = "client-test")]
             if let Some(wait) = kept_waiting {
                 log::warn!("CLIENT_TEST: bot map {name} is read {} s late (SRP_CLIENT_TEST_MAP_WAIT_S)", wait.as_secs());
+                stage::set("kept waiting by a test server's setting");
                 std::thread::sleep(wait);
             }
-            lower_loader_priority();
+            if priority == Priority::Lowered {
+                lower_loader_priority();
+            }
             let result = {
+                stage::set("waiting for its turn to be read");
                 let _turn = builds.lock().unwrap_or_else(|p| p.into_inner());
                 build(&path, built.as_deref(), at_load, &cache, &rules, grid_memo.as_ref())
             };
@@ -714,7 +748,13 @@ impl Maps {
             // before exposing `Ready` so the build thread finishes cleanly.
             mapdata::trim_freed_memory();
         };
-        let spawned = std::thread::Builder::new().name(format!("map {project}")).spawn(move || entry.filled_by(load));
+        let spawned = std::thread::Builder::new().name(format!("map {project}")).spawn(move || {
+            entry.filled_by(load);
+            stage::done();
+        });
+        if let Ok(handle) = &spawned {
+            lock(&self.cache).readers.insert(project.to_owned(), handle.thread().id());
+        }
         #[cfg(test)]
         let spawned = spawned.map(|handle| {
             self.builders
