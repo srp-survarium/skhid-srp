@@ -7,6 +7,7 @@ use core::ffi::CStr;
 
 use mission_rule::SCENERY;
 
+use crate::vostok::artefact_hunt::ArtefactScene;
 use crate::vostok::geometry::WorldPoint;
 use crate::vostok::log::{self, Piece::Text};
 use crate::vostok::resources::{self, Arrived, KeptParticle, Serial};
@@ -93,30 +94,39 @@ static EFFECTS: Lock<Effects> = Lock::new(Effects {
     running: [const { None }; ROWS],
 });
 
+/// Where the effects are seen and heard.
+struct Stage<'a, 't> {
+    world: &'a GameWorld<'t>,
+    scene: &'a ArtefactScene<'t>,
+}
+
 /// The scene is made to show and sound what is wanted of each row.
-pub fn show(thread: &Thread, world: &GameWorld<'_>, wanted: [Option<Wanted>; ROWS]) {
+pub fn show<'t>(thread: &'t Thread, world: &GameWorld<'t>, wanted: [Option<Wanted>; ROWS]) {
     let Some(now) = world.newest_time() else { return };
     ask(thread, &wanted);
+    let Some(scene) = ArtefactScene::of(world, thread) else { return };
+    let stage = Stage { world, scene: &scene };
     EFFECTS.with(thread, |effects| {
         for (row, wanted) in wanted.into_iter().enumerate() {
-            effects.show_row(world, row, wanted, now.0);
+            effects.show_row(&stage, row, wanted, now.0);
         }
     });
 }
 
 /// The match's scene is left: nothing of ours stays in it.
-pub fn end(thread: &Thread, world: &GameWorld<'_>) {
+pub fn end<'t>(thread: &'t Thread, world: &GameWorld<'t>) {
+    let Some(scene) = ArtefactScene::of(world, thread) else { return };
     EFFECTS.with(thread, |effects| {
         for row in 0..ROWS {
-            effects.end_row(world, row);
+            effects.end_row(&scene, row);
         }
     });
 }
 
 impl Effects {
-    fn show_row(&mut self, world: &GameWorld<'_>, row: usize, wanted: Option<Wanted>, now: u32) {
+    fn show_row(&mut self, stage: &Stage<'_, '_>, row: usize, wanted: Option<Wanted>, now: u32) {
         if self.running[row].as_ref().map(|running| running.effect) != wanted.map(|wanted| wanted.effect) {
-            self.end_row(world, row);
+            self.end_row(stage.scene, row);
         }
         let Some(Wanted { effect, at }) = wanted else { return };
         let (since, played) = self.running[row].as_ref().map_or((now, 0), |running| (running.since, running.played));
@@ -128,7 +138,9 @@ impl Effects {
         if due > played {
             let play = (due - 1) as usize % PLAYS;
             let Asset::Ready(particle) = &self.particles[instance(effect, row, play)] else { return };
-            world.play_particle_anew(*particle, at);
+            // What is left of its last play goes.
+            stage.scene.stop(*particle);
+            stage.scene.play(*particle, at.coordinates());
             let crackle = self.running[row].take().and_then(|running| running.crackle);
             self.running[row] = Some(Running { effect, since, played: due, crackle });
         }
@@ -137,15 +149,15 @@ impl Effects {
             && running.crackle.is_none()
             && let Asset::Ready(crackle) = &self.crackle
         {
-            running.crackle = world.loop_sound_at(crackle, at);
+            running.crackle = stage.world.loop_sound_at(crackle, at);
         }
     }
 
-    fn end_row(&mut self, world: &GameWorld<'_>, row: usize) {
+    fn end_row(&mut self, scene: &ArtefactScene<'_>, row: usize) {
         let Some(Running { effect, .. }) = self.running[row].take() else { return };
         for play in 0..PLAYS {
             if let Asset::Ready(particle) = &self.particles[instance(effect, row, play)] {
-                world.end_particle(*particle);
+                scene.stop(*particle);
             }
         }
     }

@@ -18,6 +18,7 @@ use crate::vostok::log::Piece::Text;
 use crate::vostok::project::{BindingError, MethodTables, Presentation, ProjectPlan, ProjectRegistry, ProjectView,
                              VisualIndex, VisualTransform};
 use ::ragdoll::math::{Pose, Vec3};
+use mission_rule::SCENERY;
 use model::{bell_seed, shot_seed, Bell, BellEvent, Bodies, Bounds, BreakEffect, BulletSegment, Condition, Distance, Fixture, GlassLine, LampCount,
             LampEvent, LampId, MAX_LAMPS, MAX_PIECES, PieceKind, RayDirection, RingEvery, Snapshot, Visibility,
             Perch, WareAxis, WareShape, WorldPoint, pane_frame};
@@ -96,6 +97,7 @@ type Dark = [Option<LampId>; SCENERY as usize];
 /// How near a switched-off lamp's point the lamp of the map must be, m: a mission's point names the lamp's place, not
 /// its very glass.
 const SWITCH_REACH_M: f32 = 3.0;
+
 impl Presentation<Binding> for Lamps {
     fn visibility(&self, binding: Binding) -> Visibility {
         let (lamp, visible_when) = match binding {
@@ -131,16 +133,13 @@ impl Lamps {
     /// The lamp nearest to each point within [`SWITCH_REACH_M`] is switched off, and every other lamp is on.
     fn switch_off(&mut self, points: &[Option<WorldPoint>; SCENERY as usize]) {
         let rows = &self.rows;
+        let reach = Distance::parse(SWITCH_REACH_M).expect("a finite, non-negative distance");
         self.dark = points.map(|point| {
-            let point = point?;
-            let away = |row: &Row| Vec3::from(row.fixture.glass.middle().coordinates())
-                .sub(Vec3::from(point.coordinates())).length();
             let lamps = rows.iter().filter_map(|row| match row.reaction {
-                Reaction::Break { lamp, .. } => Some((away(row), lamp)),
+                Reaction::Break { lamp, .. } => Some((row.fixture.glass.middle(), lamp)),
                 Reaction::Ring(_) => None,
             });
-            let near = lamps.filter(|&(away, _)| away <= SWITCH_REACH_M);
-            near.min_by(|a, b| a.0.total_cmp(&b.0)).map(|(_, lamp)| lamp)
+            model::nearest(point?, lamps, reach)
         });
     }
     fn shoot(&mut self, segment: BulletSegment, seed: u32, shatter: impl FnMut(GlassLine, RayDirection, Look),
@@ -548,7 +547,7 @@ fn prepare(project: ProjectView<'_>) -> Result<Option<ProjectPlan<'_, Lamps, Bin
         }
     }
     Ok(Some(plan.with_data(Lamps { rows: table, pieces, bodies: Bodies::new(), clock: FrameClock::UNSTARTED, now: 0.0,
-                                   state: Snapshot::intact(count) })))
+                                   state: Snapshot::intact(count), dark: [None; SCENERY as usize] })))
 }
 
 pub fn on_bind(ctx: &mut Context<'_>) -> Flow<NoExit> {
@@ -573,6 +572,9 @@ pub fn on_present(ctx: &mut Context<'_>) -> Flow<NoExit> {
         }).flatten();
         // the rings outside the registry's lock, on the game's thread
         if let Some(rings) = rings { play_rings(thread, &world, &rings); }
+        // the mission's lock is taken and left before the registry's
+        let off = crate::mission_scenery::lamps_off(thread);
+        PROJECT.with_physics(thread, physics.id(), |lamps| lamps.switch_off(&off));
     }
     PROJECT.present(ctx);
     Flow::Continue
