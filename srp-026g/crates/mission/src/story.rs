@@ -459,6 +459,15 @@ pub enum Deed {
     },
     /// A blast at a point, seen and heard: it hurts nobody.
     Blast(Name),
+    /// A theme of the game that every player hears, from now on. None: it comes up as usual.
+    Music {
+        track: Name,
+        fade: Option<Seconds>,
+    },
+    /// The music falls silent.
+    MusicOff {
+        fade: Option<Seconds>,
+    },
     /// The fight is over for good: no more waves, the enemies who are left break off, nobody can be hurt.
     EndFight,
     /// They get bodies now; None: at an entry that nobody sees.
@@ -942,7 +951,7 @@ impl Asks for Deed {
             Deed::Dismiss(group) => each(NameKind::Group, group),
             Deed::Spring(ambush) => each(NameKind::Ambush, ambush),
             Deed::Sound { name: _, at } | Deed::Blast(at) => each(NameKind::Point, at),
-            Deed::EndFight => {}
+            Deed::EndFight | Deed::Music { .. } | Deed::MusicOff { .. } => {}
             Deed::Wave {
                 wave: _,
                 group,

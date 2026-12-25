@@ -317,7 +317,9 @@ impl Teller {
                 | Deed::Dismiss(_)
                 | Deed::EndFight
                 | Deed::Spring(_)
-                | Deed::Door { .. } => {}
+                | Deed::Door { .. }
+                | Deed::Music { .. }
+                | Deed::MusicOff { .. } => {}
             }
         }
         told.extend(self.tells_the_end(moment));

@@ -13,7 +13,7 @@ use ::mission::map::Position;
 use ::mission::cast::Cast;
 use ::mission::story::{Deed, Timing};
 use ::mission::{Company, Drawn, Mission, Name, Seconds, Speaker, Who};
-use mission_rule::{Command, Places, PointRow, Verdict};
+use mission_rule::{Command, Places, PointRow, Track, Verdict};
 use srp_validate::panel::Line;
 
 use survarium::v026g::lobby::{MissionPage, PanelSpoke};
@@ -22,6 +22,7 @@ use super::driven::MAP_HOLD_CAP;
 use super::mission_view::reckoned;
 use super::mission::{KeptThing, Standing, Start, Waits};
 use super::restart::Restart;
+use super::story_music::FightWatch;
 use super::{Game, MatchEnd, Moment};
 use crate::v026g::bots::{ArmSignal, Bangs, GroupsKept};
 use crate::v026g::missions::shots::{self, Meant};
@@ -63,6 +64,9 @@ pub(super) struct Story {
     pages: BTreeMap<usize, MissionPage>,
     /// The groups a man of which has called for help since the last look.
     called: Vec<Name>,
+    /// The fights as the music hears them, and whether one has begun since the last thing done.
+    fights: FightWatch,
+    fight_began: bool,
     /// The short scene whose camera holds the players, and what the games were last told that they see.
     shown: Option<(Name, Camera)>,
     /// The bodies that the games were last told to keep from harm.
@@ -117,6 +121,8 @@ impl Story {
             said: Vec::new(),
             pages: BTreeMap::new(),
             called: Vec::new(),
+            fights: FightWatch::default(),
+            fight_began: false,
             shown: None,
             guarded: Places::default(),
             #[cfg(test)]
@@ -528,6 +534,8 @@ impl Game {
         let wrecked = walkers.bots.take_wrecked();
         let threatened = walkers.bots.threatened(&view);
         let at_work = walkers.bots.at_work(time);
+        // Nobody fights while a short scene holds the players.
+        story.fight_began |= story.fights.begins(at, !threatened.is_empty()) && story.shown.is_none();
         let men = people.men();
         let bangs = story.bangs.hear(&view, |place| men.man_at(place).is_none());
         let heard_at = |places: Vec<Vec3>| places.into_iter().map(position).collect::<Vec<_>>();
@@ -591,6 +599,10 @@ impl Game {
         turned.iter().for_each(|(door, word)| self.tell_door(door, *word, now));
         if let Some(working) = working {
             self.players_work(&working, now);
+        }
+        // Before the deeds: a track that they start at the fight's beginning stays.
+        if std::mem::take(&mut story.fight_began) {
+            self.end_music_for_a_fight(now);
         }
         let parts = story.parts();
         for (name, gesture) in &gestures {
@@ -690,6 +702,11 @@ impl Game {
             Deed::EndFight => self.end_fight(now),
             Deed::Door { door, word, who: None } => self.tell_door(door, *word, now),
             Deed::Door { door, word, who: Some(man) } => self.has_him_turn(man, door, *word, now),
+            Deed::Music { track, fade } => match Track::named(track.as_str()) {
+                Some(track) => self.cue_music(Some(track), *fade, now),
+                None => log::error!("Match {:#x}: no game has the track '{track}'", self.id),
+            },
+            Deed::MusicOff { fade } => self.cue_music(None, *fade, now),
             Deed::Dismiss(group) => {
                 if let Some(people) = self.own.people_mut() {
                     people.dismiss(&mission.cast.of(&Who::Company(Company::Group(group.clone()))));

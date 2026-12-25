@@ -18,6 +18,7 @@ use mission::{Name, Played, Speaker, Who};
 use super::live::Layer;
 use super::round::{Playing, Round, Turn};
 use super::sequences::Sequence;
+use super::shown::broken_off_music;
 use super::{Cause, Run, World};
 
 impl<'a> Playing<'a> {
@@ -68,6 +69,11 @@ impl<'a> Playing<'a> {
         sequences.retain(|sequence| sequence.play() != Some(played));
         if sequences.len() == before {
             return false;
+        }
+        if let Played::Cutscene(name) = played
+            && self.mission.cutscenes[name].touches_the_music()
+        {
+            self.round.deeds.push(broken_off_music());
         }
         for step in self.cut_play(played) {
             let turn = self.take(step, Layer::Stage, now);

@@ -162,6 +162,7 @@ mod round_lives;
 mod standstill;
 mod start;
 mod story;
+mod story_music;
 #[cfg(test)]
 pub(crate) use story::Watched;
 use desync_capture::{Captures, ReportLags};

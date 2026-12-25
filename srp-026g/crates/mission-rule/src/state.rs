@@ -10,6 +10,7 @@ use crate::voices::{LINES, Line};
 use crate::health::Health;
 use crate::held::Held;
 use crate::motions::{MotionRow, Playing, Told};
+use crate::music::Cue;
 use crate::sides::Side;
 use crate::squad::Squad;
 use crate::tables::{Character, Point, Tables};
@@ -62,6 +63,8 @@ pub struct State {
     pub(crate) jobs: [Option<Told>; PLACES as usize],
     /// Whose gun is not to be seen.
     pub(crate) stowed: [bool; PLACES as usize],
+    /// What the server last said of the music, and since when.
+    pub(crate) music: Option<(Cue, u32)>,
 }
 
 /// How far the mission has come.
@@ -212,6 +215,7 @@ impl State {
         friendly: [[Pain { struck: 0, burst: 0 }; RANKED_PLAYERS]; PLACES as usize],
         jobs: [None; PLACES as usize],
         stowed: [false; PLACES as usize],
+        music: None,
     };
 
     /// `lane`'s value played at its tick `now`: the one transition, total over the values.
@@ -303,6 +307,7 @@ impl State {
             Command::Hold(view) => self.hold(tables, now, view)?,
             Command::GoOn => self.go_on(now),
             Command::Guard(places) => self.guarded = places,
+            Command::Music(cue) => self.cue_music(cue, now),
             Command::Thing(moved) => {
                 self.thing.step(moved);
                 // He died while it was on its way.
@@ -352,6 +357,7 @@ impl State {
             Command::Hold(view) => self.view().is_some_and(|(seen, _)| seen == view),
             Command::GoOn => self.view().is_none(),
             Command::Guard(places) => self.guarded == places,
+            Command::Music(cue) => self.has_music(cue),
             Command::Thing(moved) => self.thing.has(moved),
             Command::PlayersFrom(row) => self.players_from == row,
             Command::Restart { nth, .. } => self.restarts >= nth,

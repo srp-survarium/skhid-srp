@@ -1,6 +1,6 @@
 //! The bytes a command travels in: the mission's values of a profile input.
 
-use crate::command::{Comes, DOOR_BITS, PointRow, RESTART_BITS, SceneryRow};
+use crate::command::{Comes, DOOR_BITS, MUSIC_BITS, PointRow, RESTART_BITS, SceneryRow};
 use crate::held::View;
 use match_place::PLACES;
 
@@ -70,6 +70,8 @@ pub enum Code {
     Hold,
     /// [`Command::Guard`](crate::Command::Guard).
     Guard,
+    /// [`Command::Music`](crate::Command::Music).
+    Music,
     /// [`Command::Thing`](crate::Command::Thing), by where it is to be.
     HideThing,
     LayThing,
@@ -112,6 +114,7 @@ const GIVE_THING: u8 = 0x25;
 const JOGS: u8 = 0x3E;
 const HOLD: u8 = 0x3F;
 const GUARD: u8 = 0x28;
+const MUSIC: u8 = 0x29;
 const DATA: u8 = 0x40;
 const AFTER_DATA: u8 = 0x80;
 
@@ -133,6 +136,7 @@ const DOOR_DATA: u8 = DOOR_BITS.div_ceil(DATA_BITS) as u8;
 const GO_ON_DATA: u8 = 1;
 const TURN_DATA: u8 = (SceneryRow::BITS + 1).div_ceil(DATA_BITS) as u8;
 const GUARD_DATA: u8 = PLACES.div_ceil(DATA_BITS as u8);
+const MUSIC_DATA: u8 = MUSIC_BITS.div_ceil(DATA_BITS) as u8;
 const HOLD_DATA: u8 = View::BITS.div_ceil(DATA_BITS) as u8;
 const HIDE_THING_DATA: u8 = 1;
 const LAY_THING_DATA: u8 = 2;
@@ -162,6 +166,7 @@ impl Code {
             Code::Turn => TURN_DATA,
             Code::Hold => HOLD_DATA,
             Code::Guard => GUARD_DATA,
+            Code::Music => MUSIC_DATA,
             Code::HideThing => HIDE_THING_DATA,
             Code::LayThing => LAY_THING_DATA,
             Code::GiveThing => GIVE_THING_DATA,
@@ -197,6 +202,7 @@ impl Value {
             TURN => Some(Value::Code(Code::Turn)),
             HOLD => Some(Value::Code(Code::Hold)),
             GUARD => Some(Value::Code(Code::Guard)),
+            MUSIC => Some(Value::Code(Code::Music)),
             HIDE_THING => Some(Value::Code(Code::HideThing)),
             LAY_THING => Some(Value::Code(Code::LayThing)),
             GIVE_THING => Some(Value::Code(Code::GiveThing)),
@@ -229,6 +235,7 @@ impl Value {
             Value::Code(Code::Turn) => TURN,
             Value::Code(Code::Hold) => HOLD,
             Value::Code(Code::Guard) => GUARD,
+            Value::Code(Code::Music) => MUSIC,
             Value::Code(Code::HideThing) => HIDE_THING,
             Value::Code(Code::LayThing) => LAY_THING,
             Value::Code(Code::GiveThing) => GIVE_THING,

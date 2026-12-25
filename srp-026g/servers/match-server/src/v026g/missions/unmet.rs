@@ -17,6 +17,7 @@ use mission::words::OnFight;
 use mission_rule::{SoundKind, VoiceKind};
 use mission_run::speech::speaker_named;
 use mission::{DeadEnd, Mission, Name, Who};
+use mission_rule::Track;
 
 use super::motions::why_unshown;
 use crate::v026g::bots::Ground;
@@ -326,8 +327,9 @@ fn in_step(mission: &Mission, step: &Step) -> Option<&'static str> {
         Deed::Pose { who: _, bearing } => why_unshown(&mission.shared, Some(&bearing.pose), bearing.gun, bearing.holding.as_ref()),
         Deed::Wave { order, .. } => order.as_ref().and_then(|order| in_order(mission, order)),
         Deed::Order { who: _, order } => in_order(mission, order),
-        Deed::Release(_) | Deed::Dismiss(_) | Deed::EndFight | Deed::Go { .. } | Deed::Door { .. } => None,
+        Deed::Release(_) | Deed::Dismiss(_) | Deed::EndFight | Deed::Go { .. } | Deed::Door { .. } | Deed::MusicOff { .. } => None,
         Deed::Spring(_) => None,
+        Deed::Music { track, fade: _ } => Track::named(track.as_str()).is_none().then_some("a track that no game has"),
     }
 }
 

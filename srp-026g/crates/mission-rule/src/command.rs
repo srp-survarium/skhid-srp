@@ -6,6 +6,7 @@ use match_place::Place;
 
 use crate::held::View;
 use crate::motions::MotionRow;
+use crate::music::{Cue, Fading, Track};
 use crate::places::Places;
 use crate::thing::{Moved, ThingTo};
 use crate::doors::DoorWord;
@@ -295,6 +296,8 @@ pub enum Command {
     GoOn,
     /// The bodies at these places are not hurt from now on, and no others are kept so.
     Guard(Places),
+    /// The track that every game hears from now on, or silence.
+    Music(Cue),
     /// Where the thing that is carried is from now on. One for hands is good for as long as he holds it: once it has left them,
     /// it lies where the game lets it fall.
     Thing(Moved),
@@ -318,6 +321,10 @@ pub(crate) const DOOR_BITS: u32 = DOOR_ROW_BITS + DOOR_WORD_BITS;
 const _: () = assert!(DOORS as u32 <= 1 << DOOR_ROW_BITS);
 /// Of a command about the thing, below what it names.
 const TURN_BITS: u32 = 1;
+/// A track's number and one more for silence.
+const TRACK_BITS: u32 = (Track::COUNT + 1).next_power_of_two().ilog2();
+/// The bits of a music command: the track, and its fading.
+pub(crate) const MUSIC_BITS: u32 = TRACK_BITS + u8::BITS;
 const NTH_BITS: u32 = u8::BITS;
 /// The bits of a restart.
 pub(crate) const RESTART_BITS: u32 = NTH_BITS + PointRow::BITS;
@@ -353,6 +360,7 @@ impl Command {
             | Command::Hold(_)
             | Command::GoOn
             | Command::Guard(_)
+            | Command::Music(_)
             | Command::Thing(_)
             | Command::PlayersFrom(_)
             | Command::Restart { .. } => None,
@@ -392,6 +400,7 @@ impl Command {
             Command::Door(door, word) => matches!(earlier, Command::Door(of, said) if of == door && word.replaces(said)),
             Command::Hold(_) | Command::GoOn => matches!(earlier, Command::Hold(_) | Command::GoOn),
             Command::Guard(_) => matches!(earlier, Command::Guard(_)),
+            Command::Music(_) => matches!(earlier, Command::Music(_)),
             Command::PlayersFrom(_) => matches!(earlier, Command::PlayersFrom(_)),
             // nothing of what was commanded before stands, but whether the players are held and how it has ended
             Command::Restart { .. } => !matches!(earlier, Command::Hold(_) | Command::GoOn | Command::End(_)),
@@ -439,6 +448,11 @@ impl Command {
             Command::Hold(view) => (Code::Hold, Payload(view.bits())),
             Command::GoOn => (Code::GoOn, Payload(0)),
             Command::Guard(places) => (Code::Guard, Payload(places.bits())),
+            Command::Music(Cue { track, fading }) => {
+                // Nought is silence.
+                let number = track.map_or(0, |track| u32::from(track.number()) + 1);
+                (Code::Music, Payload(number | u32::from(fading.get()) << TRACK_BITS))
+            }
             Command::Thing(Moved { to, turn }) => {
                 let (code, number) = match to {
                     ThingTo::Nowhere => (Code::HideThing, 0),
@@ -502,6 +516,14 @@ impl Command {
             Code::Hold => View::of(bits).map(Command::Hold),
             Code::GoOn => (bits == 0).then_some(Command::GoOn),
             Code::Guard => Places::of(bits).map(Command::Guard),
+            Code::Music => {
+                let fading = Fading::tenths(u8::try_from(bits >> TRACK_BITS).ok()?);
+                let track = match bits as u8 & ((1 << TRACK_BITS) - 1) {
+                    0 => None,
+                    number => Some(Track::of(number - 1)?),
+                };
+                Some(Command::Music(Cue { track, fading }))
+            }
             Code::HideThing | Code::LayThing | Code::GiveThing => {
                 let number = bits >> TURN_BITS;
                 let to = match code {

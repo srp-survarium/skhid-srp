@@ -1,7 +1,8 @@
 //! Patch 88: the music (docs/notes/music.md, the owner's rules): the main
 //! theme on the login screen, the lobby theme in the lobby, the map's theme
-//! from its loading screen to 15 s past the match-start announcement; 2 s
-//! fades, 0.5 s out for the next track; never two songs at once.
+//! from its loading screen to 15 s past the match-start announcement, and in
+//! a mission what its steps ask ([`mission`]); 2 s fades, 0.5 s out for the
+//! next track; never two songs at once.
 //!
 //! One owner of "the current music": [`Music`], a state machine whose one
 //! transition function ([`Music::step`]) takes every event and calls the
@@ -20,11 +21,17 @@
 
 #![forbid(unsafe_code)]
 
+pub mod long_track;
+pub mod mission;
+
+pub use long_track::on_voice_start;
+pub use mission::on_frame as on_mission_frame;
+
 use core::ffi::CStr;
 
 use crate::vostok::resources::{self, Arrived, QueryResults, QueryTag, Serial};
 use crate::vostok::settings::ConsoleFloat;
-use crate::vostok::sound::{BusScene, Emitter, LoadingMusic, SoundTick, SoundUser, TrackPath, Voice, Volume};
+use crate::vostok::sound::{BusScene, Emitter, LoadingMusic, SoundTick, SoundUser, TrackPath, Voice, VoiceStart, Volume};
 use crate::vostok::breadcrumbs::{self, Crumb};
 use crate::vostok::log::{self, Piece::Text};
 use crate::vostok::{Context, Flow, GameCell, Lock, NoExit, Thread, clock};
@@ -39,13 +46,16 @@ pub enum Fade {
     Handover,
     /// The music fades out to silence (retail's 2000 ms).
     Out,
+    /// A mission's track comes up, or falls silent, in the time that its step says.
+    InOver(u32),
+    OutOver(u32),
 }
 
 impl Fade {
     fn target(self) -> Volume {
         match self {
-            Fade::In => Volume::FULL,
-            Fade::Handover | Fade::Out => Volume::SILENT,
+            Fade::In | Fade::InOver(_) => Volume::FULL,
+            Fade::Handover | Fade::Out | Fade::OutOver(_) => Volume::SILENT,
         }
     }
 
@@ -54,6 +64,7 @@ impl Fade {
         match self {
             Fade::In | Fade::Out => 2000.0,
             Fade::Handover => 500.0,
+            Fade::InOver(ms) | Fade::OutOver(ms) => ms as f32,
         }
     }
 }
@@ -85,14 +96,21 @@ pub enum Track {
     Lobby,
     /// A map's (its mode's `ui.loading_music`).
     Map(TrackPath),
+    /// One that a mission's step started.
+    Mission(mission_rule::Track),
 }
 
 impl Track {
+    fn is_missions(&self) -> bool {
+        matches!(self, Track::Mission(_))
+    }
+
     fn path(&self) -> &CStr {
         match self {
             Track::Main => c"music/main_theme",
             Track::Lobby => c"music/lobby_theme",
             Track::Map(path) => path.as_c_str(),
+            Track::Mission(track) => mission::path(*track),
         }
     }
 }
@@ -103,11 +121,35 @@ impl Track {
 pub struct Want {
     track: Track,
     until: Option<Millis>,
+    /// How it comes up.
+    fade: Fade,
+    /// When its first sample was, or would have been, heard: it starts that far in. None: it starts at its
+    /// beginning.
+    begun: Option<Begun>,
+}
+
+/// So long before `asked` the track had begun.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Begun {
+    ago_ms: u32,
+    asked: Millis,
+}
+
+impl Begun {
+    fn ms_at(&self, now: Millis) -> u32 {
+        let waited = now.0.saturating_sub(self.asked.0);
+        self.ago_ms.saturating_add(u32::try_from(waited).unwrap_or(u32::MAX))
+    }
 }
 
 impl Want {
     fn new(track: Track) -> Want {
-        Want { track, until: None }
+        Want { track, until: None, fade: Fade::In, begun: None }
+    }
+
+    fn of_mission(track: mission_rule::Track, ago_ms: u32, fade: Fade, now: Millis) -> Want {
+        let begun = Some(Begun { ago_ms, asked: now });
+        Want { track: Track::Mission(track), until: None, fade, begun }
     }
 
     /// The announcement: a map's theme is given its deadline (once).
@@ -129,6 +171,8 @@ pub enum Event<E> {
     Ask(Option<Want>),
     /// The match-start announcement.
     Announced,
+    /// A mission's step ends its music.
+    Silence(Fade),
     /// A frame went by.
     Frame,
     /// A track's load ended (None: it failed).
@@ -144,8 +188,8 @@ pub trait Engine {
     fn now(&self) -> Millis;
     /// Asks for a track's sound; it arrives as [`Event::Arrived`] with the serial.
     fn load(&mut self, track: &Track) -> Serial;
-    /// The sound playing, looped, in the bus.
-    fn play(&mut self, emitter: &Self::Emitter) -> Option<Self::Voice>;
+    /// The sound playing, looped, in the bus, its first pass from `from_ms` in.
+    fn play(&mut self, emitter: &Self::Emitter, from_ms: u32) -> Option<Self::Voice>;
     /// The bus's volume moves to the fade's target at its pace, from where it is.
     fn fade(&mut self, fade: Fade);
     /// The bus silent at once (then on towards its target).
@@ -257,11 +301,22 @@ impl<E, V> Music<E, V> {
 
             (Loading { want, serial }, Event::Announced) => Loading { want: want.announced(now), serial },
             (Sounding { now: playing, until }, Event::Announced) => {
-                let want = Want { track: playing.track, until }.announced(now);
+                let want = Want { until, ..Want::new(playing.track) }.announced(now);
                 Sounding { now: playing, until: want.until }
             }
             (FadingOut { now: playing, next }, Event::Announced) => FadingOut { now: playing, next: next.announced(now) },
             (Silent, Event::Announced) => Silent,
+
+            // only what a mission started: the map's theme is not its to end
+            (Loading { want, .. }, Event::Silence(_)) if want.track.is_missions() => Silent,
+            (Sounding { now: playing, .. }, Event::Silence(fade)) if playing.track.is_missions() => {
+                engine.fade(fade);
+                FadingOut { now: playing, next: Next::Silence }
+            }
+            (FadingOut { now: playing, next }, Event::Silence(_)) if next.track().is_some_and(|t| t.is_missions()) => {
+                FadingOut { now: playing, next: Next::Silence }
+            }
+            (state, Event::Silence(_)) => state,
 
             (Loading { want, serial }, Event::Arrived(arrived, sound)) if arrived == serial => match sound {
                 // a track that is not there: silence
@@ -323,9 +378,10 @@ fn begin<E, V, G: Engine<Emitter = E, Voice = V>>(want: Want, emitter: E, engine
         return Music::Silent;
     }
     engine.cut();
-    match engine.play(&emitter) {
+    let from_ms = want.begun.map_or(0, |begun| begun.ms_at(engine.now()));
+    match engine.play(&emitter, from_ms) {
         Some(voice) => {
-            engine.fade(Fade::In);
+            engine.fade(want.fade);
             Music::Sounding { now: Playing { track: want.track, _voice: voice, _emitter: emitter }, until: want.until }
         }
         None => Music::Silent,
@@ -350,13 +406,15 @@ pub struct Bus<S> {
     volume: Volume,
     /// The Music slider's share, 0 to 1 (the game's thread copies it).
     level: Volume,
+    /// A voice that is to begin in its track's middle, until the sound thread has set it there.
+    start: Option<VoiceStart>,
 }
 
 impl<S: Copy> Bus<S> {
     const fn new() -> Bus<S> {
         Bus {
             scene: None, fade: Fade::Out, cuts: 0, commands: 0, seen_cuts: 0, seen: 0, volume: Volume::SILENT,
-            level: Volume::FULL,
+            level: Volume::FULL, start: None,
         }
     }
 
@@ -421,8 +479,12 @@ impl Engine for Game<'_> {
         *self.serial
     }
 
-    fn play(&mut self, emitter: &Emitter) -> Option<Voice> {
-        self.sound.play_looped(self.thread, self.bus, emitter)
+    fn play(&mut self, emitter: &Emitter, from_ms: u32) -> Option<Voice> {
+        let voice = self.sound.looped(self.thread, self.bus, emitter)?;
+        // Asked before the voice is started, so that the sound thread has it when it first meets the voice.
+        BUS.with(self.thread, |bus| bus.start = (from_ms > 0).then(|| voice.start_at(from_ms)));
+        voice.play_looped(self.thread);
+        Some(voice)
     }
 
     fn fade(&mut self, fade: Fade) {
@@ -464,6 +526,9 @@ enum Told {
     Frame(Option<SoundUser>),
     Ask(Option<Want>),
     Announced,
+    /// A mission's track, begun `ago_ms` ago.
+    Mission { track: mission_rule::Track, ago_ms: u32, fade: Fade },
+    Silence(Fade),
     Arrived(Arrived),
     Unload,
 }
@@ -514,6 +579,8 @@ impl Glue {
                     Told::Frame(_) => Event::Frame,
                     Told::Ask(want) => Event::Ask(want),
                     Told::Announced => Event::Announced,
+                    Told::Mission { track, ago_ms, fade } => Event::Ask(Some(Want::of_mission(track, ago_ms, fade, now))),
+                    Told::Silence(fade) => Event::Silence(fade),
                     Told::Arrived(Arrived::Track(arrived, emitter)) => Event::Arrived(arrived, emitter),
                     // the bus is open already: never asked twice (one query, or
                     // a retry after a failure), so none comes; one would keep
@@ -538,6 +605,8 @@ fn wait(asked: Option<Want>, told: Told, now: Millis) -> Option<Want> {
         Told::Ask(want) => want,
         Told::Announced => asked.map(|a| a.announced(now)),
         Told::Unload => None,
+        Told::Mission { track, ago_ms, fade } => Some(Want::of_mission(track, ago_ms, fade, now)),
+        Told::Silence(_) => asked.filter(|a| !a.track.is_missions()),
         Told::Frame(_) | Told::Arrived(_) => asked,
     }
 }
@@ -668,6 +737,7 @@ pub fn on_sound_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
         && let Some((scene, volume)) = BUS.with(ctx.thread(), |bus| bus.tick(tick.elapsed()))
     {
         tick.keep(scene, volume);
+        BUS.with(ctx.thread(), |bus| bus.start = bus.start.filter(|start| !tick.begin_in_the_middle(scene, *start)));
     }
     Flow::Continue
 }

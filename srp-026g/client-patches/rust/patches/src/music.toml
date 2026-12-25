@@ -64,3 +64,14 @@ order = 1
 [[hook]]
 site = "resources.query_done"
 handler = "on_query_done"
+
+# every frame after the simulation's move: what a mission's world says of the music
+[[hook]]
+site = "game_world.after_move"
+handler = "on_mission_frame"
+order = 22
+
+# a sound voice about to start: its place in its sound, right past 97 s too
+[[hook]]
+site = "sound_voice.start_cursor"
+handler = "on_voice_start"

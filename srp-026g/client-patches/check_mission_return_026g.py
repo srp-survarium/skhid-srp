@@ -63,7 +63,11 @@ RESTARTS = 3                             # then: the restarts and where the play
 TURNED = 4                               # then: which rows of the scenery are turned
 HITS = 4 * 5 * 2                         # then: the points of damage on 4 things, by 4 players and everyone else
 FRIENDLY = 20 * 4 * 4                    # then: the 4 players' two sums on each of the 20 bodies
-WORN = PLACES                            # and the last: the character each place wears, a byte
+WORN = PLACES                            # then: the character each place wears, a byte
+SPOKEN = 8 * 6                           # then: the recorded lines of the men
+JOBS = PLACES * 5                        # then: what each place was told last of the work of its hands
+STOWED = 3                               # then: whose gun is put away
+MUSIC = 6                                # and the last: what was said of the music
 
 
 def profile(place):
@@ -271,7 +275,7 @@ def a_new_man_and_the_same_one(exe):
         notes = game.notes()
         left = [departed.note(place, departed.NONE, after(start_of(place)), kit) for place, kit in ((1, 0), (2, 1))]
         # of each place, what a man who left it alive had left: before the rule's players' deaths and what holds them
-        beyond = DEATH * PLACES + GUARDED + HOLDS + THING + RESTARTS + TURNED + HITS + FRIENDLY + WORN    # what of the rule is after them
+        beyond = DEATH * PLACES + GUARDED + HOLDS + THING + RESTARTS + TURNED + HITS + FRIENDLY + WORN + SPOKEN + JOBS + STOWED + MUSIC    # what of the rule is after them
         of_places = game.worlds()[1350][1][-len(MAXIMA) * PLACES - beyond:-beyond]
         kept = [of_places[len(MAXIMA) * place:len(MAXIMA) * (place + 1)] for place in (1, 2)]
         assert kept == [bytes(len(MAXIMA)), bytes([102, 255, 255, 0, 255, 255, 255, 230])], kept

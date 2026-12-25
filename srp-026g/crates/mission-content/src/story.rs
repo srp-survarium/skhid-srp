@@ -393,6 +393,13 @@ fn step(reader: &mut Reader, line: Given) -> Option<Step> {
             name: Name::new(&line.one::<String>("name")).expect("a sound of the game is named by a word"),
             at: line.one("at"),
         }),
+        StepKind::Music => Step::Deed(Deed::Music {
+            track: line.one("t"),
+            fade: line.at_most_one("fade"),
+        }),
+        StepKind::MusicOff => Step::Deed(Deed::MusicOff {
+            fade: line.at_most_one("fade"),
+        }),
         StepKind::Encounter => Step::Encounter(line.one("id")),
         StepKind::Checkpoint => Step::Checkpoint {
             name: line.one("id"),
@@ -438,8 +445,6 @@ fn step(reader: &mut Reader, line: Given) -> Option<Step> {
         StepKind::Switch
         | StepKind::Kill
         | StepKind::Pair
-        | StepKind::Music
-        | StepKind::MusicOff
         | StepKind::Until
         | StepKind::Together
         | StepKind::OnTimeout => {
