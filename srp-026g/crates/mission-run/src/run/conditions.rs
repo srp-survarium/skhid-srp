@@ -3,10 +3,11 @@
 use std::time::Duration;
 
 use mission::condition::{Condition, Level, Quantity, Reading};
-use mission::story::{Fires, Happening, Rule};
+use mission::story::{Fires, Happening};
 use mission::words::{Alarm, Alert, Relation};
 use mission::{Drawn, Name};
 
+use super::live::LiveRule;
 use super::{State, Task};
 
 #[cfg(test)]
@@ -40,9 +41,10 @@ pub(super) struct Asked<'a> {
 }
 
 impl Asked<'_> {
-    /// Whether the rule at this place of the present stage fires if what it waits for comes at this time.
-    pub fn may_fire(&self, place: usize, rule: &Rule, at: Duration) -> bool {
-        let ready = match (self.state.fired.get(&place), rule.fires) {
+    /// Whether this live rule fires if what it waits for comes at this time.
+    pub fn may_fire(&self, live: &LiveRule, at: Duration) -> bool {
+        let rule = live.rule;
+        let ready = match (self.state.fired.get(&live.at), rule.fires) {
             (None, _) => true,
             (Some(_), Fires::Once | Fires::OnceFromNow) => false,
             (Some(last), Fires::Again(apart)) => at >= last.saturating_add(apart.duration()),

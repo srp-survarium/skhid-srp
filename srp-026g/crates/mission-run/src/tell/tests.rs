@@ -233,6 +233,34 @@ fn whoever_comes_into_a_place_that_was_left_says_his_language_first() {
     assert!(show.lines().contains("G 0 - -|"));
 }
 
+/// The panel counts the clock down by itself: it hears of it as the clock starts, starts anew and is gone.
+#[test]
+fn a_goal_shows_its_clock() {
+    let ring = "
+    goal ring_it timer=dusk
+    on entered {
+        timer dusk 30
+    }
+    on enter=bank {
+        timer dusk 60
+    }";
+    let mut show = Show::of(Play::of(&Bell {
+        tasks: "objective ring_it order=1 {\n    goal \"Ring the bell.\"\n}",
+        stages: &[("ring", ring)],
+        ..Bell::default()
+    }));
+    show.hears(3, "L en");
+    assert!(show.lines().contains("G 0 30 -|Ring the bell.\n"));
+    show.wait_until(5);
+    assert_eq!(show.lines(), "");
+    show.after(|play| play.enter(6, "bank"));
+    assert_eq!(show.lines(), "  6.0 G 0 60 -|Ring the bell.\n");
+    show.wait_until(65);
+    assert_eq!(show.lines(), "");
+    show.wait_until(66);
+    assert_eq!(show.lines(), " 66.0 G 0 - -|Ring the bell.\n");
+}
+
 /// The bell can be rung again after two seconds.
 #[test]
 fn a_prompt_stands_while_the_player_can_use_what_he_looks_at() {

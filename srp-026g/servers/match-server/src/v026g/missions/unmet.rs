@@ -35,23 +35,29 @@ enum Asks {
     Head,
     Character(Name),
     Talk(Name),
-    Stage(Name),
-    Chapter(Name),
+    /// What a stage or a chapter says of itself, beside its rules.
+    Layer(Layer),
     /// In some match that the mission offers a man of this group can hold it.
     Post { group: Name, post: Name },
     Rule {
-        stage: Name,
-        /// Where it begins in the file of its stage.
+        layer: Layer,
+        /// Where it begins in the file of its layer.
         line: u32,
     },
+}
+
+/// Where rules stand.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Layer {
+    Stage(Name),
+    Chapter(Name),
 }
 
 /// The first thing that nobody here answers or does.
 pub(super) fn first_unmet(mission: &Mission) -> Option<Unmet> {
     in_head(mission)
         .or_else(|| in_cast(mission))
-        .or_else(|| in_chapters(mission))
-        .or_else(|| in_stages(mission))
+        .or_else(|| in_layers(mission))
         .or_else(|| in_talks(mission))
 }
 
@@ -157,27 +163,20 @@ fn numbers_of_each(rows: impl Iterator<Item = impl Iterator<Item = i64>>) -> BTr
     first_numbers.chain([0]).collect()
 }
 
-/// What the stages of a folder share is not yet live in them.
-fn in_chapters(mission: &Mission) -> Option<Unmet> {
-    let name = mission.chapters.keys().next()?;
-    let asks = Asks::Chapter(name.clone());
-    Some(Unmet { asks, word: "chapter" })
-}
-
-fn in_stages(mission: &Mission) -> Option<Unmet> {
-    mission.stages.iter().find_map(|(name, stage)| {
-        let of_its_own = stage.corpses.map(|_| "corpses").or_else(|| stage.goal.as_ref()?.timer.as_ref().map(|_| "timer="));
-        if let Some(word) = of_its_own {
-            let asks = Asks::Stage(name.clone());
-            return Some(Unmet { asks, word });
+/// The chapters and the stages, each with how long its dead lie and its rules.
+fn in_layers(mission: &Mission) -> Option<Unmet> {
+    let chapters = mission.chapters.iter();
+    let chapters = chapters.map(|(name, chapter)| (Layer::Chapter(name.clone()), chapter.corpses, &chapter.rules));
+    let stages = mission.stages.iter();
+    let stages = stages.map(|(name, stage)| (Layer::Stage(name.clone()), stage.corpses, &stage.rules));
+    chapters.chain(stages).find_map(|(layer, corpses, rules)| {
+        if corpses.is_some() {
+            return Some(Unmet { asks: Asks::Layer(layer), word: "corpses" });
         }
-        stage.rules.iter().find_map(|rule| {
+        rules.iter().find_map(|rule| {
             let word = in_rule(rule)?;
-            let (stage, line) = (name.clone(), rule.line);
-            Some(Unmet {
-                asks: Asks::Rule { stage, line },
-                word,
-            })
+            let asks = Asks::Rule { layer: layer.clone(), line: rule.line };
+            Some(Unmet { asks, word })
         })
     })
 }
@@ -273,8 +272,7 @@ fn in_step(step: &Step) -> Option<&'static str> {
         Deed::Hint(_) | Deed::Say { .. } | Deed::Talk(_) | Deed::Bring { .. } => None,
         Deed::Wave { order, .. } => order.as_ref().and_then(in_order),
         Deed::Order { who: _, order } => in_order(order),
-        Deed::Release(_) => None,
-        Deed::EndFight => Some("end-fight"),
+        Deed::Release(_) | Deed::EndFight => None,
     }
 }
 
@@ -333,6 +331,15 @@ fn is_voted_on(mission: &Mission) -> bool {
     mission.head.humans.most > 1 && questions.any(|question| matches!(question, Question::Job(_)))
 }
 
+impl fmt::Display for Layer {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Layer::Stage(name) => write!(f, "stage '{name}'"),
+            Layer::Chapter(name) => write!(f, "chapter '{name}'"),
+        }
+    }
+}
+
 impl fmt::Display for Unmet {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let Unmet { asks, word } = self;
@@ -340,14 +347,11 @@ impl fmt::Display for Unmet {
             Asks::Head => write!(f, "its head asks for `{word}`")?,
             Asks::Character(name) => write!(f, "its character '{name}' asks for `{word}`")?,
             Asks::Talk(name) => write!(f, "its talk '{name}' asks for `{word}`")?,
-            Asks::Stage(name) => write!(f, "its stage '{name}' asks for `{word}`")?,
-            Asks::Chapter(name) => write!(f, "its chapter '{name}' is a `{word}`")?,
+            Asks::Layer(layer) => write!(f, "its {layer} asks for `{word}`")?,
             Asks::Post { group, post } => {
                 write!(f, "its group '{group}' holds the post '{post}', which is `{word}`")?
             }
-            Asks::Rule { stage, line } => {
-                write!(f, "its stage '{stage}' asks for `{word}` at line {line}")?
-            }
+            Asks::Rule { layer, line } => write!(f, "its {layer} asks for `{word}` at line {line}")?,
         }
         f.write_str(", and this server has nobody for it yet")
     }

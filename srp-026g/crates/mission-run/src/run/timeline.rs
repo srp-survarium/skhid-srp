@@ -21,9 +21,9 @@ pub enum Noted {
     Stage(Name),
     /// The round had changed the stage too often already, so this one did not begin.
     NotEntered(Name),
-    /// The rule at this line of the stage's file has fired.
+    /// The rule at this line of the file of the stage or chapter `within` has fired.
     Fired {
-        stage: Name,
+        within: Name,
         line: u32,
         cause: Cause,
     },
@@ -74,12 +74,12 @@ impl fmt::Display for Noted {
                     "stage {stage} does not begin: too many changes in one round"
                 )
             }
-            Noted::Fired { stage, line, cause } => {
+            Noted::Fired { within, line, cause } => {
                 let why = match cause {
                     Cause::Came => "",
                     Cause::AlreadySo => ", already so",
                 };
-                write!(f, "  rule {stage}:{line}{why}")
+                write!(f, "  rule {within}:{line}{why}")
             }
             Noted::Fact { fact, value } => write!(f, "    {fact} = {value}"),
             Noted::Task { objective, task } => {

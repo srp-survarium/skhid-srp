@@ -321,6 +321,11 @@ impl Bots {
         self.tracker.set_relations(relations);
     }
 
+    /// Nobody fights anybody from now on ([`Relations::end_the_fight`]).
+    pub(crate) fn end_the_fight(&mut self) {
+        self.tracker.end_the_fight();
+    }
+
     /// [Gap 13] The mode's plain respawn delay, ms (no radio): an enemy's return as a player can know it.
     pub(crate) fn set_plain_respawn_ms(&mut self, ms: u32) {
         self.tracker.set_plain_respawn_ms(ms);

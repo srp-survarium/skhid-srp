@@ -6,6 +6,8 @@ use std::time::Duration;
 use mission::words::TaskVerb;
 use mission::{Name, Text};
 
+use super::live::{Clock, RuleAt};
+
 /// All that the story remembers. Every time in it is counted from the mission's start.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct State {
@@ -18,18 +20,27 @@ pub struct State {
     pub end: Option<End>,
     /// The sites whose radio is dead.
     pub(super) cut_radios: BTreeSet<Name>,
-    /// The clocks that run, and when each runs out.
-    pub(super) clocks: BTreeMap<Name, Duration>,
+    /// The clocks that run.
+    pub(super) clocks: BTreeMap<Name, Clock>,
     /// When it last went to another stage or ticked a task.
     pub(super) moved: Duration,
-    /// When each rule of the stage last fired. A rule is known by its place in the stage.
-    pub(super) fired: BTreeMap<usize, Duration>,
-    /// The rules of the stage whose awaited condition held when it was last looked at.
-    pub(super) held: BTreeSet<usize>,
+    /// When each live rule last fired.
+    pub(super) fired: BTreeMap<RuleAt, Duration>,
+    /// The live rules whose awaited condition held when it was last looked at.
+    pub(super) held: BTreeSet<RuleAt>,
     /// How often each question of a talk was asked.
     pub(super) asked: BTreeMap<Name, u32>,
     /// The talks that were held to their end.
     pub(super) talked: BTreeSet<Name>,
+    /// The story has ended the fight, for good.
+    pub(super) fight_over: bool,
+}
+
+impl State {
+    /// When the clock of this name runs out; None while none of it runs.
+    pub fn clock_ends(&self, clock: &Name) -> Option<Duration> {
+        self.clocks.get(clock).map(|clock| clock.ends)
+    }
 }
 
 /// How far the players are with an objective.

@@ -1,4 +1,4 @@
-//! The story of a mission as it runs: its present stage, what the rules of it have fired, the facts, clocks and tasks.
+//! The story of a mission as it runs: its present stage, what the live rules have fired, the facts, clocks and tasks.
 //!
 //! The story knows no body and no map. What happens in the match comes to it as [`Happening`]s, what a condition asks of
 //! the match it asks the [`World`], and what others are to do for it goes back to them as [`Deed`]s. Nothing in it is left
@@ -15,10 +15,16 @@
 //! **The next stage** begins in the same round, when all rules of the event that led to it are done. First come its rules on
 //! `entered`; then those that wait for what is already so, as if it had just come. What is left of the round goes to the
 //! rules of the new stage; what the old one has seen does not come again.
+//!
+//! **A chapter** is what the stages of its folder share. Its rules are live in each of them and asked before theirs. From
+//! stage to stage of it, what it has fired and its clocks stay; it is entered once.
 
 #![forbid(unsafe_code)]
 
+#[cfg(test)]
+mod chapter_tests;
 mod conditions;
+mod live;
 mod round;
 mod state;
 #[cfg(test)]
@@ -73,6 +79,7 @@ impl Run {
             held: BTreeSet::new(),
             asked: BTreeMap::new(),
             talked: BTreeSet::new(),
+            fight_over: false,
         };
         let mut run = Run { mission, state };
         let round = run.playing(world).begin(&first);

@@ -3,11 +3,12 @@
 use std::time::Duration;
 
 use mission::condition::{Condition, Reading};
-use mission::story::{Deed, Event, Fires, Happening, Rule, Stage, Step};
+use mission::story::{Deed, Event, Fires, Happening, Step};
 use mission::words::TaskVerb;
 use mission::{DeadEnd, Drawn, Name, Played, Seconds, Who};
 
 use super::conditions::{Asked, World};
+use super::live::{self, Clock, Layer, LiveRule, RuleAt};
 use super::{Cause, End, Loss, Note, Noted, State, Task};
 
 /// More changes of the stage than this in one round are a mistake of the mission: stages that lead to each other for ever.
@@ -64,7 +65,7 @@ impl<'a> Playing<'a> {
     }
 
     pub fn begin(mut self, first: &Name) -> Round {
-        let turn = self.enter(first, Duration::ZERO);
+        let turn = self.enter(first, None, Duration::ZERO);
         self.settle(turn, Duration::ZERO);
         self.round
     }
@@ -74,7 +75,8 @@ impl<'a> Playing<'a> {
             if self.state.end.is_some() {
                 break;
             }
-            let turn = self.take(step, now);
+            // A talk ends with its stage.
+            let turn = self.take(step, Layer::Stage, now);
             self.settle(turn, now);
         }
         self.round
@@ -96,7 +98,7 @@ impl<'a> Playing<'a> {
                 return;
             }
             let event = match came {
-                Came::RanOut(clock) if self.state.clocks.get(&clock) == Some(&at) => {
+                Came::RanOut(clock) if self.state.clock_ends(&clock) == Some(at) => {
                     self.state.clocks.remove(&clock);
                     Event::Timer(clock)
                 }
@@ -111,8 +113,8 @@ impl<'a> Playing<'a> {
 
     /// The clocks that ran out and what happened. A clock that is started and runs out within one round comes in the next one.
     fn in_order(&self, now: Duration, happened: Vec<Happened>) -> Vec<(Duration, Came)> {
-        let ran_out = self.state.clocks.iter().filter(|(_, end)| **end <= now);
-        let ran_out = ran_out.map(|(clock, end)| (*end, Came::RanOut(clock.clone())));
+        let ran_out = self.state.clocks.iter().filter(|(_, clock)| clock.ends <= now);
+        let ran_out = ran_out.map(|(name, clock)| (clock.ends, Came::RanOut(name.clone())));
         let happened = happened.into_iter();
         let happened = happened.map(|happened| (happened.at, Came::Happening(happened.what)));
         let mut came: Vec<_> = ran_out.chain(happened).collect();
@@ -125,13 +127,13 @@ impl<'a> Playing<'a> {
         if self.state.end.is_some() {
             return;
         }
-        for (place, rule) in self.rules().iter().enumerate() {
-            let came = match &rule.on {
-                Event::When(condition) => self.becomes_true(place, condition).then_some(now),
+        for live in self.rules() {
+            let came = match &live.rule.on {
+                Event::When(condition) => self.becomes_true(live.at, condition).then_some(now),
                 Event::NoProgress(apart) => self.stands_still(*apart, now),
                 Event::Entered | Event::Timer(_) | Event::Happening(_) => None,
             };
-            let turn = came.and_then(|at| self.fire(vec![place], Cause::Came, at));
+            let turn = came.and_then(|at| self.fire(vec![live], Cause::Came, at));
             if turn.is_some() {
                 // The next stage has looked at its own rules as it began.
                 return self.settle(turn, now);
@@ -139,12 +141,12 @@ impl<'a> Playing<'a> {
         }
     }
 
-    /// Whether the condition that the rule at this place waits for holds and did not hold before.
-    fn becomes_true(&mut self, place: usize, condition: &Condition) -> bool {
+    /// Whether the condition that this rule waits for holds and did not hold before.
+    fn becomes_true(&mut self, rule: RuleAt, condition: &Condition) -> bool {
         if self.asked().holds(condition) {
-            self.state.held.insert(place)
+            self.state.held.insert(rule)
         } else {
-            self.state.held.remove(&place);
+            self.state.held.remove(&rule);
             false
         }
     }
@@ -180,8 +182,11 @@ impl<'a> Playing<'a> {
 
     /// The squad is down when none of two or more players stands. One player alone never makes it so: until a mission has
     /// checkpoints his only way back is the game's respawn, and his death must not end the mission.
+    ///
+    /// A player who lies when the fight is ended counts as saved.
     fn lose_with_the_squad(&mut self, now: Duration) {
         let is_down = self.state.end.is_none()
+            && !self.state.fight_over
             && self.world.number(&Reading::Humans) >= 2.0
             && self.world.number(&Reading::HumansStanding) == 0.0;
         if is_down {
@@ -195,23 +200,21 @@ impl<'a> Playing<'a> {
         }
     }
 
-    /// One event for the rules at these places: each that may fire does its steps. Of two that lead somewhere the last one
-    /// counts.
-    fn fire(&mut self, places: Vec<usize>, cause: Cause, at: Duration) -> Option<Turn<'a>> {
+    /// One event for these rules: each that may fire does its steps. Of two that lead somewhere the last one counts.
+    fn fire(&mut self, rules: Vec<LiveRule<'a>>, cause: Cause, at: Duration) -> Option<Turn<'a>> {
         let mut turn = None;
-        for place in places {
-            let rule = &self.rules()[place];
-            if !self.asked().may_fire(place, rule, at) {
+        for live in rules {
+            if !self.asked().may_fire(&live, at) {
                 continue;
             }
-            self.state.fired.insert(place, at);
+            self.state.fired.insert(live.at, at);
             let fired = Noted::Fired {
-                stage: self.state.stage.clone(),
-                line: rule.line,
+                within: live.within.clone(),
+                line: live.rule.line,
                 cause,
             };
             self.note(at, fired);
-            let turned = self.take_all(&rule.steps, at);
+            let turned = self.take_all(&live.rule.steps, live.at.layer, at);
             // A mission that is won or lost stays so; of two stages that rules lead to the later rule's counts.
             turn = match (turn, turned) {
                 (Some(end @ Turn::End(_)), _) => Some(end),
@@ -223,19 +226,20 @@ impl<'a> Playing<'a> {
 
     /// The first step that leads somewhere counts, and none behind it takes its place. What stands behind a "goto" is still
     /// done; a mission that is won or lost does nothing more.
-    fn take_all(&mut self, steps: &'a [Step], at: Duration) -> Option<Turn<'a>> {
+    fn take_all(&mut self, steps: &'a [Step], of: Layer, at: Duration) -> Option<Turn<'a>> {
         let mut turn = None;
         for step in steps {
             if matches!(turn, Some(Turn::End(_))) {
                 break;
             }
-            let turned = self.take(step, at);
+            let turned = self.take(step, of, at);
             turn = turn.or(turned);
         }
         turn
     }
 
-    fn take(&mut self, step: &'a Step, at: Duration) -> Option<Turn<'a>> {
+    /// `of`: whose the rule is that takes the step.
+    fn take(&mut self, step: &'a Step, of: Layer, at: Duration) -> Option<Turn<'a>> {
         match step {
             Step::Goto(stage) => return Some(Turn::Goto(stage)),
             Step::Win => return Some(Turn::End(End::Won)),
@@ -245,9 +249,8 @@ impl<'a> Playing<'a> {
                 self.set(fact, self.state.facts[fact].saturating_add(*by), at)
             }
             Step::Timer { clock, runs } => {
-                self.state
-                    .clocks
-                    .insert(clock.clone(), at.saturating_add(runs.duration()));
+                let ends = at.saturating_add(runs.duration());
+                self.state.clocks.insert(clock.clone(), Clock { ends, of });
             }
             Step::Cancel(clock) => {
                 self.state.clocks.remove(clock);
@@ -259,10 +262,15 @@ impl<'a> Playing<'a> {
                 }
             }
             Step::Encounter(_) => unreachable!("a mission with {step:?} is refused as the server starts"),
-            Step::Deed(deed) => self.round.deeds.push(deed.clone()),
+            // A clock that still runs may send a wave after the fight is over: none comes any more.
+            Step::Deed(Deed::Wave { .. }) if self.state.fight_over => {}
+            Step::Deed(deed) => {
+                self.state.fight_over |= *deed == Deed::EndFight;
+                self.round.deeds.push(deed.clone());
+            }
             Step::If { only_if, then, otherwise } => {
                 let steps = if self.asked().holds(only_if) { then } else { otherwise };
-                return self.take_all(steps, at);
+                return self.take_all(steps, of, at);
             }
         }
         None
@@ -305,54 +313,62 @@ impl<'a> Playing<'a> {
                 }
                 Turn::Goto(stage) => {
                     self.changes += 1;
-                    self.enter(stage, at)
+                    let mission = self.mission;
+                    let left = mission.stages[&self.state.stage].chapter.as_ref();
+                    self.enter(stage, left, at)
                 }
             };
         }
     }
 
-    fn enter(&mut self, stage: &Name, at: Duration) -> Option<Turn<'a>> {
+    /// Goes into this stage, from a stage of the chapter `left`. A chapter goes on while the story goes from stage to stage
+    /// of it: what it has fired and its clocks stay, and it has not been entered again.
+    fn enter(&mut self, stage: &Name, left: Option<&Name>, at: Duration) -> Option<Turn<'a>> {
+        let chapter = self.mission.stages[stage].chapter.as_ref();
+        let goes_on = chapter.is_some() && chapter == left;
+        let ends = |layer| layer == Layer::Stage || !goes_on;
         self.state.stage = stage.clone();
         self.state.moved = at;
-        self.state.clocks.clear();
-        self.state.fired.clear();
-        self.state.held.clear();
+        self.state.clocks.retain(|_, clock| !ends(clock.of));
+        self.state.fired.retain(|rule, _| !ends(rule.layer));
+        self.state.held.retain(|rule| !ends(rule.layer));
         self.note(at, Noted::Stage(stage.clone()));
-        if let Some(goal) = &self.stage().goal {
+        if let Some(goal) = self.mission.goal_in(stage) {
             self.tick(&goal.objective, TaskVerb::Show, at);
         }
-        let turn = self.fire(self.rules_on(&Event::Entered), Cause::Came, at);
-        turn.or_else(|| self.look_back(at))
+        let begins: Vec<_> = self.rules().filter(|live| ends(live.at.layer)).collect();
+        let entered = begins.iter().filter(|live| live.rule.on == Event::Entered);
+        let turn = self.fire(entered.copied().collect(), Cause::Came, at);
+        turn.or_else(|| self.look_back(&begins, at))
     }
 
-    /// The rules of a new stage that wait for what is already so. One that fires again and again counts each time from now
-    /// on, but for a condition.
-    fn look_back(&mut self, at: Duration) -> Option<Turn<'a>> {
+    /// The rules that have just become live and wait for what is already so. One that fires again and again counts each
+    /// time from now on, but for a condition.
+    fn look_back(&mut self, begins: &[LiveRule<'a>], at: Duration) -> Option<Turn<'a>> {
         let mut looked_at = Vec::new();
-        for (place, rule) in self.rules().iter().enumerate() {
-            let places = match &rule.on {
+        for &live in begins {
+            let rules = match &live.rule.on {
                 Event::When(condition) => {
-                    let holds = self.becomes_true(place, condition);
-                    if holds && rule.fires != Fires::OnceFromNow {
-                        vec![place]
+                    let holds = self.becomes_true(live.at, condition);
+                    if holds && live.rule.fires != Fires::OnceFromNow {
+                        vec![live]
                     } else {
                         continue;
                     }
                 }
                 Event::Happening(happening) if !looked_at.contains(&happening) => {
                     looked_at.push(happening);
-                    if !(rule.on.lasts() && self.is_still_so(happening)) {
+                    if !(live.rule.on.lasts() && self.is_still_so(happening)) {
                         continue;
                     }
-                    let mut places = self.rules_on(&rule.on);
-                    places.retain(|place| self.rules()[*place].fires == Fires::Once);
-                    places
+                    let same = begins.iter().filter(|other| other.rule.on == live.rule.on);
+                    same.filter(|other| other.rule.fires == Fires::Once).copied().collect()
                 }
                 Event::Happening(_) | Event::Entered | Event::Timer(_) | Event::NoProgress(_) => {
                     continue;
                 }
             };
-            let turn = self.fire(places, Cause::AlreadySo, at);
+            let turn = self.fire(rules, Cause::AlreadySo, at);
             if turn.is_some() {
                 return turn;
             }
@@ -373,7 +389,7 @@ impl<'a> Playing<'a> {
             End::Won => TaskVerb::Done,
             End::Lost(_) => TaskVerb::Failed,
         };
-        if let Some(goal) = &self.stage().goal {
+        if let Some(goal) = self.mission.goal_in(&self.state.stage) {
             self.tick(&goal.objective, verb, at);
         }
         self.state.end = Some(end.clone());
@@ -384,20 +400,13 @@ impl<'a> Playing<'a> {
         self.round.noted.push(Note { at, what });
     }
 
-    fn stage(&self) -> &'a Stage {
-        &self.mission.stages[&self.state.stage]
+    /// Those that are live in the present stage.
+    fn rules(&self) -> impl Iterator<Item = LiveRule<'a>> + use<'a> {
+        live::rules(self.mission, &self.state.stage)
     }
 
-    fn rules(&self) -> &'a [Rule] {
-        &self.stage().rules
-    }
-
-    fn rules_on(&self, event: &Event) -> Vec<usize> {
-        let rules = self.rules().iter().enumerate();
-        rules
-            .filter(|(_, rule)| rule.on == *event)
-            .map(|(place, _)| place)
-            .collect()
+    fn rules_on(&self, event: &Event) -> Vec<LiveRule<'a>> {
+        self.rules().filter(|live| live.rule.on == *event).collect()
     }
 
     fn asked(&self) -> Asked<'_> {

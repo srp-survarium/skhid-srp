@@ -687,6 +687,33 @@ fn no_wave_stands_in_a_stage_that_a_goto_leads_back_to() {
     assert_eq!(broken_with("", to_barn, &files), [again]);
 }
 
+/// A chapter's rules are fresh only when the story comes into it anew, so a way between two of its own stages sends its
+/// wave once, and a way out of it and back twice.
+#[test]
+fn a_wave_of_a_chapter_is_refused_only_if_the_story_can_come_back_into_it() {
+    let cast = format!(
+        "{CAST}group gang side=guards template=#true {{\n    mix look=villager profile=man name=villager share=1\n}}\n"
+    );
+    let head = head("").replace("stages crossing", "stages crossing barn loft");
+    let chapter = "format 1\nchapter mill {\n    on entered {\n        wave gang count=1 from=\"bridge\" timing=now\n    }\n}\n";
+    let told = |from_loft: &str| {
+        let barn = barn("on enter=bridge_end {\ngoto loft\n}");
+        let loft = format!("format 1\nstage loft {{\non enter=bridge_end {{\n{from_loft}\n}}\n}}\n");
+        let files = [
+            ("first/mission.kdl", &*head),
+            ("first/cast.kdl", &*cast),
+            ("first/stages/mill/chapter.kdl", chapter),
+            ("first/stages/mill/barn.kdl", &*barn),
+            ("first/stages/mill/loft.kdl", &*loft),
+        ];
+        broken_with("", "on enter=bridge_end {\ngoto barn\n}", &files)
+    };
+    let again = "first/stages/mill/chapter.kdl:4: a wave in the chapter 'mill', which can be entered a second time: its men are in the mission once, so nobody would come then";
+    assert_eq!(told("win"), [""; 0]);
+    assert_eq!(told("goto barn"), [""; 0]);
+    assert_eq!(told("goto crossing"), [again]);
+}
+
 #[test]
 fn a_talk_leads_on_from_the_stages_that_open_it() {
     let talk = "format 1\ntalk ask with=porter {\n    topic oven \"The oven?\" {\n        goto barn\n    }\n    leave \"Bye.\"\n}\n";

@@ -94,6 +94,14 @@ pub struct Bell<'a> {
     pub tasks: &'a str,
     pub stages: &'a [(&'a str, &'a str)],
     pub talk: Option<(&'a str, &'a str)>,
+    pub chapter: Option<Chapter<'a>>,
+}
+
+/// A folder of stages: its name, the lines of its `chapter.kdl`, and which of the mission's stages are in it.
+pub struct Chapter<'a> {
+    pub name: &'a str,
+    pub lines: &'a str,
+    pub stages: &'a [&'a str],
 }
 
 impl Bell<'_> {
@@ -109,7 +117,13 @@ impl Bell<'_> {
         write("bell/objectives.kdl", self.tasks);
         for (name, lines) in self.stages {
             let stage = format!("stage {name} {{{lines}\n}}");
-            write(&format!("bell/stages/{name}.kdl"), &stage);
+            let folder = self.chapter.as_ref().filter(|chapter| chapter.stages.contains(name));
+            let folder = folder.map(|chapter| format!("{}/", chapter.name)).unwrap_or_default();
+            write(&format!("bell/stages/{folder}{name}.kdl"), &stage);
+        }
+        if let Some(Chapter { name, lines, .. }) = &self.chapter {
+            let chapter = format!("chapter {name} {{{lines}\n}}");
+            write(&format!("bell/stages/{name}/chapter.kdl"), &chapter);
         }
         if let Some((name, lines)) = self.talk {
             let talk = format!("talk {name} with=baker {{{lines}\n}}");

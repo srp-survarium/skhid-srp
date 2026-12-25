@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use crate::condition::Condition;
 use crate::names::{Asks, NameKind, all};
 use crate::words::{How, HumanEvent, TaskVerb};
-use crate::{Arrival, Metres, Name, Played, Seconds, Speaker, Spot, Text, Whereabouts, Who};
+use crate::{Arrival, Metres, Mission, Name, Played, Seconds, Speaker, Spot, Text, Whereabouts, Who};
 
 /// Something that is asked of the players.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -48,6 +48,20 @@ pub struct Goal {
     pub marker: Option<Whereabouts>,
     /// The clock that is shown with it.
     pub timer: Option<Name>,
+}
+
+impl Mission {
+    /// What the stage shares with the others of its folder, if the folder shares anything.
+    pub fn chapter_of(&self, stage: &Name) -> Option<&Chapter> {
+        let chapter = self.stages[stage].chapter.as_ref();
+        chapter.map(|chapter| &self.chapters[chapter])
+    }
+
+    /// The goal while this stage is the present one: the stage's own, else its chapter's.
+    pub fn goal_in(&self, stage: &Name) -> Option<&Goal> {
+        let own = self.stages[stage].goal.as_ref();
+        own.or_else(|| self.chapter_of(stage)?.goal.as_ref())
+    }
 }
 
 /// On this event, if this holds, these steps.

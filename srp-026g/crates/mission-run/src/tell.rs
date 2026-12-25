@@ -13,6 +13,7 @@
 
 mod enemy;
 mod friend;
+mod goal;
 mod line;
 mod named;
 pub mod talk;
@@ -29,14 +30,15 @@ use mission::cast::Person;
 use mission::map::Position;
 use mission::story::Deed;
 use mission::words::Bark;
-use mission::{Language, Name, Speaker, Spot, Text, Whereabouts};
+use mission::{Language, Name, Speaker, Spot, Text};
 
 use super::run::{Run, World};
 use super::watch::Offer;
 use super::word::Friend;
 use enemy::News;
 pub use enemy::{Does, Pauses};
-use line::{Heard, Line, Pin, Prompt, Voice};
+use goal::{ShownGoal, goal_line};
+use line::{Heard, Line, Prompt, Voice};
 use named::named_line;
 pub use verdict::VERDICT_SECONDS;
 use waits::friend_line;
@@ -94,7 +96,7 @@ pub struct Teller {
 /// The lines of state that a panel shows, and the language of its player. None: English.
 struct Panel {
     language: Option<Language>,
-    goal: String,
+    goal: Option<ShownGoal>,
     prompt: String,
     /// The places of the mission's named friends.
     named: String,
@@ -130,7 +132,7 @@ impl Teller {
         let Some(language) = said_language(line) else {
             return Vec::new();
         };
-        let goal = goal_line(language, moment);
+        let goal = ShownGoal::of(language, moment);
         let prompt = prompt_line(from, language, moment);
         let friend = friend_line(from, language, moment);
         let named = named_line(moment);
@@ -138,7 +140,8 @@ impl Teller {
         // goes first: what follows may be of them.
         let friends = (named != Line::Named(Vec::new()).to_string()).then(|| named.clone());
         let row = (friend != Line::NoFriend.to_string()).then(|| friend.clone());
-        let lines = friends.into_iter().chain([goal.clone(), time_line(moment), prompt.clone()]).chain(row);
+        let goal_row = goal_line(goal.as_ref(), moment.run.state().time);
+        let lines = friends.into_iter().chain([goal_row, time_line(moment), prompt.clone()]).chain(row);
         let lines = lines.chain(self.hint_line(language, moment));
         let lines = lines.chain(self.caption_line(from, language, moment));
         let panel = Panel {
@@ -230,11 +233,16 @@ impl Teller {
     fn changed_state(&mut self, moment: Moment) -> Vec<Told> {
         let mut told = Vec::new();
         for (&to, panel) in &mut self.panels {
-            let goal = goal_line(panel.language, moment);
+            let goal = ShownGoal::of(panel.language, moment);
+            if panel.goal != goal {
+                let line = goal_line(goal.as_ref(), moment.run.state().time);
+                panel.goal = goal;
+                told.push(Told { to, line });
+            }
             let prompt = prompt_line(to, panel.language, moment);
             let named = named_line(moment);
             let friend = friend_line(to, panel.language, moment);
-            let state = [(&mut panel.named, named), (&mut panel.goal, goal), (&mut panel.prompt, prompt), (&mut panel.friend, friend)];
+            let state = [(&mut panel.named, named), (&mut panel.prompt, prompt), (&mut panel.friend, friend)];
             for (shown, line) in state {
                 if *shown != line {
                     shown.clone_from(&line);
@@ -329,35 +337,6 @@ pub(super) fn said_language(line: &str) -> Option<Option<Language>> {
     let code = line.strip_prefix("L ")?;
     let is_code = code.len() == 2 && code.bytes().all(|b| b.is_ascii_lowercase());
     is_code.then(|| Language::of(code))
-}
-
-fn goal_line(language: Option<Language>, moment: Moment) -> String {
-    let (mission, state) = (moment.run.mission(), moment.run.state());
-    let Some(goal) = &mission.stages[&state.stage].goal else {
-        return Line::NoGoal.to_string();
-    };
-    let objective = &goal.objective;
-    let line = Line::Goal {
-        task: mission.objectives.range(..objective).count(),
-        pin: pin(goal.marker.as_ref(), moment),
-        text: filled_in(&mission.objectives[objective].goal, language, moment),
-    };
-    line.to_string()
-}
-
-fn pin(marker: Option<&Whereabouts>, moment: Moment) -> Pin {
-    let map = &moment.run.mission().map;
-    let point = |point: &Name| Pin::At(map.points[point].position);
-    match marker {
-        Some(Whereabouts::At(Spot::Point(name))) => point(name),
-        Some(Whereabouts::At(Spot::Crate(name))) => point(&map.crates[name]),
-        Some(Whereabouts::At(Spot::Character(name))) => {
-            let place = moment.around.place_of(name);
-            place.map_or(Pin::Nowhere, Pin::On)
-        }
-        // No compiled mission has a thing yet.
-        Some(Whereabouts::At(Spot::Thing(_)) | Whereabouts::NearestHuman) | None => Pin::Nowhere,
-    }
 }
 
 fn prompt_line(to: usize, language: Option<Language>, moment: Moment) -> String {
