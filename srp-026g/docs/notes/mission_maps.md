@@ -30,10 +30,19 @@ The time's rule keeps everybody waiting until a share of the match's places has 
   team 2's, which serves both teams (`ffa.md`, "Resupply").
 - **A campfire** burns in the depot's yard. It is Training Camp's: bonfire, flame, sound, light, and a zone of
   0.8 m that burns the legs of whoever stands in it.
+- **Three steel boxes to sit on by the fire,** 0.39 m high, where the yard is level: two in a row 2.5 m west of it and
+  one on the mound 2.3 m south-east of it. They stop bodies and bullets.
+- **The courier's room,** over the depot's north end, is shut by a wall of plywood under the beam that crosses it, with
+  one doorway of 1.10 by 2.31 m. Its door is London's pale one made dirty, with a texture, a material and two models of
+  its own (pack `courier-door`, `scripts/courier-door/make_pack.py`), so London's stays as it is. **The leaf stands open
+  into the room and is solid there.** Nothing moves it yet.
+- **Two lanterns,** on the hall's workbench and behind the courier's wall: the Chemical Plant's lit kerosene lantern,
+  whole, with its row in `srp_lamps`, so a bullet breaks its glass and puts out its flame ([breakable
+  lamps](breakable_lamps.md)). The flame is the lantern's light.
 
 ## Changing it
 
-Change the numbers at the top of `make_rudnya.py`, run it over the files the rows above the list leave, then
+Change the numbers at the top of `make_rudnya.py`, or in `depot.py` for the wall, the seats and the lanterns, run it over the files the rows above the list leave, then
 build the map's files anew: whatever stands or moves in a project gives its walk grid another key.
 
 ```

@@ -22,7 +22,8 @@ What a mission adds:
 - the two ammo crates, moved to the depot's back room and the church's side room. They serve both
   teams (team 2);
 - the camp's fire, made as Training Camp's: the bonfire, its flame, sound and light, and the zone
-  that burns whoever stands in it.
+  that burns whoever stands in it;
+- the wall and the door of the courier's room, seats by the fire and two lanterns (depot.py).
 
 The config is Team Deathmatch's with this project, the missions' mode and its names, without Team
 Deathmatch's rule: a mission ends by its own verdict. The time is what the clock on the screen shows.
@@ -34,9 +35,10 @@ from pathlib import Path
 import sys
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE.parent / 'ffa-mode'))
+sys.path[:0] = [str(HERE), str(HERE.parent / 'ffa-mode')]
 import make_edits as base  # noqa: E402
 import make_no_crates_edits as crates_rule  # noqa: E402
+import depot  # noqa: E402
 
 # research-layouts has the piece that is moved and turned as one (its file is called make.py, as others are).
 _spec = importlib.util.spec_from_file_location('research_layouts', HERE.parent / 'research-layouts' / 'make.py')
@@ -48,10 +50,11 @@ DICTIONARY = 'gameplay/db_static_dictionaries'
 BATTERIES = 'projects/level_01/day_2/client_project'
 TEAM_DEATHMATCH = 'projects/level_01/day_4/client_project'
 TRAINING_CAMP = 'projects/v010b_cs_training_camp/day_tdm/client_project'
+CHEMICAL_PLANT = 'projects/level_04/day_4/client_project'  # has the one lit lantern that stands
 PROJECT = 'projects/level_01/day_mission/client_project'
 CONFIG_FROM = 'gameplay/game_modes/level_01_day_4.options'
 CONFIG = 'gameplay/game_modes/mission/level_01_day.options'
-LIVE = [DICTIONARY, BATTERIES, TEAM_DEATHMATCH, TRAINING_CAMP, CONFIG_FROM]
+LIVE = [DICTIONARY, BATTERIES, TEAM_DEATHMATCH, TRAINING_CAMP, CHEMICAL_PLANT, CONFIG_FROM]
 
 # The missions' ids start here, past every mode's (scripts/mode-maps/ids.tsv).
 MAP_ID = 800
@@ -179,8 +182,8 @@ def crates(batteries):
     return out
 
 
-def campfire(training_camp, counts):
-    """The fire's pieces, Training Camp's first fire moved; `counts` has each list's length before them."""
+def campfire(training_camp):
+    """The fire's pieces, Training Camp's first fire moved: {the project's list: its new entries}."""
     objects = {o['full_name']: o for o in training_camp['client_objects']}
     flame = objects[f'{TRAINING_FIRE}bonfire']
     shape, zone = (objects[name] for name in FIRE_ZONE)
@@ -192,7 +195,7 @@ def campfire(training_camp, counts):
         named = {'name': name, 'full_name': FIRE_NAME + name} if name else {}
         return dict(entry, position=move.place(entry['position']), **named)
 
-    added = {
+    return {
         'render_visuals': [at_the_camp(v) for v in training_camp['render_visuals']
                            if v['lib_name'] == BONFIRE and v['position'] == flame['position']],
         'collision_objects': [at_the_camp(c) for c in training_camp['collision_objects']
@@ -203,6 +206,28 @@ def campfire(training_camp, counts):
             dict(at_the_camp(zone, 'fire_damage_zone'), collision_geometries=[{'name': f'{FIRE_NAME}fire_collision'}]),
         ],
     }
+
+
+def at_the_depot(chemical_plant, first):
+    """What depot.py adds: {the project's list: its new entries}, and the lanterns' rows by name. `first` is the index
+    that the first new visual will have."""
+    pieces = depot.wall() + depot.seats()
+    added = {'render_visuals': [piece.seen() for piece in pieces],
+             'collision_objects': [part for piece in pieces for part in piece.solid()], 'client_objects': []}
+    rows = {}
+    for name, place in depot.LANTERNS.items():
+        lantern = depot.lantern(chemical_plant, name, place)
+        glass = one([k for k, v in enumerate(lantern.seen) if v['lib_name'] != depot.LANTERN], f'glass of {name}')
+        index = first + len(added['render_visuals']) + glass
+        rows[name] = lantern.row | {'visuals': {'intact0': {'index': index, 'state': 0}}}
+        added['render_visuals'] += lantern.seen
+        added['collision_objects'] += lantern.solid
+        added['client_objects'].append(lantern.flame)
+    return added, rows
+
+
+def appended(added, counts):
+    """The new entries of each list in one batch; `counts` has each list's length before them."""
     return [{'file': PROJECT, 'list': section, 'expected_count': counts[section], 'vectors': True, 'values': entries,
              'unique_key': 'full_name' if section == 'client_objects' else None}
             for section, entries in added.items()]
@@ -215,6 +240,9 @@ def edits(live):
     moved, removed = starts(batteries)
     counts = {section: len(batteries[section]) + sum(b['list'] == section for b in boxes)
               for section in ('render_visuals', 'collision_objects', 'client_objects')}
+    fire = campfire(trees[TRAINING_CAMP])
+    first = counts['render_visuals'] + len(fire['render_visuals'])
+    depots, lanterns = at_the_depot(trees[CHEMICAL_PLANT], first)
     last = trees[DICTIONARY]['maps_dict'][-1]['id']
     parameters = trees[CONFIG_FROM]['mode']['parameters']
     return {
@@ -222,7 +250,9 @@ def edits(live):
             "Rudnya for the missions (map 800, project level_01/day_mission): a copy of Batteries' day without the battery "
             "search and the bases' protection, with four respawn points of team 0 at the players' start, Team Deathmatch's "
             "two stairs of boxes to the depot's upper floor, the two ammo crates in the depot's back room and the church's "
-            "side room for both teams, and a burning campfire in the depot's yard. Its config is Team Deathmatch's with "
+            "side room for both teams, a burning campfire in the depot's yard with boxes to sit on, the "
+            "courier's room over the depot's north end shut by a wall with a door that stands open (pack courier-door), and "
+            "two lanterns that a bullet breaks. Its config is Team Deathmatch's with "
             f"the missions' mode {MISSION_MODE} and its names, without rule {TDM_RULE}, an hour of match time and no wait "
             "for a share of its places. "
             'Generated by scripts/mission-maps/make_rudnya.py.'),
@@ -244,7 +274,9 @@ def edits(live):
         'add_entry': [{'files': DICTIONARY, 'list': 'maps_dict', 'after': {'id': last}, 'like': {'id': last},
                        'expected_files': 1,
                        'values': {'id': MAP_ID, 'cfg_mode_name': CONFIG.removeprefix('gameplay/game_modes/')}}],
-        'append_entry': campfire(trees[TRAINING_CAMP], counts),
+        'append_entry': appended({section: fire[section] + depots[section] for section in fire}, counts),
+        'add_value': [{'files': [PROJECT], 'table': 'srp_lamps/lamps', 'key': name, 'value': row}
+                      for name, row in lanterns.items()],
         'remove_entry': gone(batteries) + removed,
     }
 
