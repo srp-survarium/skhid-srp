@@ -370,6 +370,9 @@ impl<'a> Playing<'a> {
                 continue;
             }
             self.state.fired.insert(live.at, at);
+            if live.rule.needs.is_some() {
+                self.state.unlocked.insert((live.within.clone(), live.rule.line));
+            }
             let fired = Noted::Fired {
                 within: live.within.clone(),
                 line: live.rule.line,

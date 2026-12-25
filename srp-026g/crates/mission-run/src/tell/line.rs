@@ -22,6 +22,23 @@ pub(super) enum Line<'a> {
     NoGoal,
     /// One task's row on Tab's page.
     Task(&'a Listed),
+    /// A note that the squad has found: its number among the mission's finds, whether its task is done, its name and what
+    /// is written in it. Told again as that changes.
+    Note {
+        number: usize,
+        is_done: bool,
+        name: String,
+        words: String,
+    },
+    /// A checkpoint that was gone back to has taken this note from the squad again.
+    NoNote(usize),
+    /// A note has just been found, by the player of this panel or by a mate.
+    NoteFound {
+        number: usize,
+        own: bool,
+    },
+    /// The names of the keys that the squad has and something still needs.
+    Keys(Vec<String>),
     /// What stands beside the player's crosshair: what the use key does now, and for how many seconds it has to be held.
     Prompt {
         word: Prompt,
@@ -131,6 +148,12 @@ impl fmt::Display for Line<'_> {
                 let (done, of) = facts.counted.map_or((0, 0), |(done, of)| (done, of.get()));
                 write!(f, "K {number} {state} {flags} {done} {of}|{}|{asks}", facts.title)
             }
+            Line::Note { number, is_done, name, words } => {
+                write!(f, "D {number} {}|{name}|{words}", u8::from(*is_done))
+            }
+            Line::NoNote(number) => write!(f, "D {number} -|"),
+            Line::NoteFound { number, own } => write!(f, "R {number} {}|", if *own { "own" } else { "mate" }),
+            Line::Keys(names) => write!(f, "Y |{}", names.join("|")),
             Line::Prompt { word, hold } => {
                 let hold = hold.map_or("-".to_owned(), |seconds| seconds.to_string());
                 match word {

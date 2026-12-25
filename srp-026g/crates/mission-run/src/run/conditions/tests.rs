@@ -63,6 +63,7 @@ fn state() -> State {
         why_failed: BTreeMap::new(),
         lives: BTreeMap::new(),
         found: BTreeSet::new(),
+        unlocked: BTreeSet::new(),
         end: None,
         cut_radios: BTreeSet::new(),
         encounters: BTreeMap::new(),

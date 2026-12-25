@@ -121,6 +121,8 @@ struct Hold {
 pub struct Seen {
     pub happened: Vec<Happened>,
     pub told: Vec<ToldAFriend>,
+    /// The player who has just taken a thing with the use key, by the thing; of two at once the one at the earlier place.
+    pub takers: BTreeMap<Name, usize>,
     /// What has become of players, each with his place in the match; the story hears the same without the places.
     pub fates: Vec<(usize, HumanEvent)>,
 }
@@ -187,6 +189,11 @@ impl Watch {
             let (hold, used) = before.goes_on(&player.presses, looks_at, sight.at, &uses);
             if let Some(hold) = hold.as_ref().filter(|hold| mends(&hold.spot)) {
                 mending.insert(hold.spot.clone(), *place);
+            }
+            for one in &used {
+                if let Happening::Use { spot: Spot::Thing(thing), .. } = &one.what {
+                    seen.takers.entry(thing.clone()).or_insert(*place);
+                }
             }
             happened.extend(used);
             if let Some((friend, word)) = looks_at.and_then(|spot| word_at(spot, sight, &friends))

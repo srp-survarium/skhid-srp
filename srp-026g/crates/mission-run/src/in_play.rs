@@ -67,6 +67,8 @@ pub struct InPlay {
     tripped: Vec<Name>,
     /// The plans as the match was last told of them.
     plans: Vec<Plan>,
+    /// Who took what was taken at the last look, by the thing.
+    takers: BTreeMap<Name, usize>,
 }
 
 /// All that a mission remembers, as of one moment. Not what was just being said or shown, and no key that was held: whoever goes on from
@@ -88,6 +90,7 @@ impl InPlay {
             scenes: Scenes::default(),
             tripped: Vec::new(),
             plans: Vec::new(),
+            takers: BTreeMap::new(),
         };
         let mut due = play.due(round, scene);
         play.tell_plans(scene, &mut due);
@@ -97,7 +100,8 @@ impl InPlay {
     /// Takes the mission on to the moment of this scene. After its end nothing comes of it.
     pub fn round(&mut self, scene: &Scene) -> Due {
         let had_ended = self.run.state().end.is_some();
-        let Seen { mut happened, told: words, fates } = self.watch.look(&scene.sight, &self.run, scene.world);
+        let Seen { mut happened, told: words, fates, takers } = self.watch.look(&scene.sight, &self.run, scene.world);
+        self.takers = takers;
         happened.extend(self.scenes.ended().into_iter().map(|talk| Happened {
             at: scene.sight.at,
             what: Happening::Done(Played::Talk(talk)),
@@ -176,6 +180,7 @@ impl InPlay {
             // What the match has told and the story not yet taken is of the moment, not of the story.
             tripped: _,
             plans: _,
+            takers: _,
         } = self;
         Kept {
             story,
@@ -289,7 +294,7 @@ impl InPlay {
         // The talk's lines come first: what its speaker calls after it has to find the panel free of it. Then what was found, before the
         // story's deeds: a hint of the same round takes its place.
         for thing in &round.found {
-            told.extend(self.teller.finds(thing, moment));
+            told.extend(self.teller.finds(thing, self.takers.get(thing).copied(), moment));
         }
         told.extend(self.teller.round(&round.deeds, moment));
         let checkpoint = round.checkpoint.map(|mark| mark.map(|story| self.kept_with(story)));

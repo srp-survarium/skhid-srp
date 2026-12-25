@@ -57,7 +57,7 @@ use std::time::Duration;
 
 use mission::condition::Condition;
 use mission::story::{Order, Step, Tally};
-use mission::things::Find;
+use mission::things::{Find, Found, Named};
 use mission::{Drawn, Name, Spot};
 
 use conditions::{Asked, has_radio};
@@ -92,6 +92,7 @@ impl Run {
             why_failed: BTreeMap::new(),
             lives: mission.targets.iter().map(|(name, target)| (name.clone(), target.lives)).collect(),
             found: BTreeSet::new(),
+            unlocked: BTreeSet::new(),
             end: None,
             cut_radios: BTreeSet::new(),
             encounters: BTreeMap::new(),
@@ -181,6 +182,21 @@ impl Run {
     /// it lies at its place ([`Find::place`]).
     pub fn finds(&self) -> impl Iterator<Item = (&Name, &Find, bool)> {
         self.mission.finds.iter().map(|(name, find)| (name, find, self.state.found.contains(name)))
+    }
+
+    /// The keys that the squad has and that some use of the mission which has not happened yet needs, in the order of their
+    /// names.
+    pub fn keys_still_needed(&self) -> impl Iterator<Item = &Named> {
+        let locked = self.mission.every_rule().filter(|&(within, rule)| {
+            !self.state.unlocked.contains(&(within.clone(), rule.line))
+        });
+        let needed: BTreeSet<&Name> = locked.filter_map(|(_, rule)| rule.needs.as_ref()).collect();
+        needed.into_iter().filter(|key| self.state.found.contains(*key)).filter_map(|key| {
+            match &self.mission.finds.get(key)?.what {
+                Found::Key(named) => Some(named),
+                Found::Stash | Found::Document { .. } => None,
+            }
+        })
     }
 
     /// Each stash of the mission, in the order of their names, and whether the squad has found it.

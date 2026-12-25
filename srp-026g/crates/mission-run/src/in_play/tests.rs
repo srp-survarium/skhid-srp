@@ -481,6 +481,37 @@ fn a_use_that_lacks_a_key_says_what_it_needs_and_holding_the_key_does_nothing() 
     assert!(due.end.is_none(), "{:?}", due.end);
 }
 
+const LETTER: &str = "thing letter document at=\"bridge\" title=\"A letter\" {\n    page \"Come at dawn.\"\n}";
+
+/// The lines of the round that tell of a note, each behind the place of its panel.
+fn notes_told(due: &Due) -> Vec<(usize, &str)> {
+    let told = due.told.iter().filter(|told| told.line.starts_with("D ") || told.line.starts_with("R "));
+    told.map(|told| (told.to, told.line.as_str())).collect()
+}
+
+#[test]
+fn whoever_held_the_key_at_the_papers_is_told_that_the_note_is_his_find() {
+    let mut play = with_finds(LETTER, "");
+    opened(&mut play);
+    with_scene(Duration::from_secs(1), 5.5, &[], |scene| play.panel_says(4, "L en", scene));
+    searches(&mut play, 2, 2);
+    let due = searches(&mut play, 5, 2);
+    let note = "D 0 0|A letter|Come at dawn.";
+    assert_eq!(notes_told(&due), [(PLAYER, note), (PLAYER, "R 0 own|"), (4, note), (4, "R 0 mate|")]);
+}
+
+#[test]
+fn a_restart_takes_back_the_note_that_was_found_since_its_checkpoint() {
+    let mut play = with_finds(LETTER, "");
+    opened(&mut play);
+    let kept = play.keep();
+    searches(&mut play, 2, 2);
+    searches(&mut play, 5, 2);
+    play.put_back(kept);
+    let due = with_scene(Duration::from_secs(1), 5.5, &[], |scene| play.resume(scene));
+    assert_eq!(notes_told(&due), [(PLAYER, "D 0 -|")]);
+}
+
 #[test]
 fn a_tied_man_is_offered_to_be_untied() {
     let rules = "    on use=baker hold=3 motion=untie {\n        win\n    }";
