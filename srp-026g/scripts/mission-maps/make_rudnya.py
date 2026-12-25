@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
-"""Rudnya for the missions: its own project, config and maps_dict row (content-edit/mission-rudnya-1.json).
+"""Rudnya for the missions: a part of Batteries' day, a config and a maps_dict row (content-edit/mission-rudnya-1.json).
 
     python3 -I make_rudnya.py --live <folder>
 
 <folder> holds, at their game paths, the files of LIVE as the rows of release/content.tsv above the
 list leave them (`srp-game-data get`).
 
-The project is a copy of Batteries' day (its camp has the radio lorry, the generators and the
-transmitters, which no other layout has), and what a mission has no use for goes:
+A mission plays Batteries' day (its camp has the radio lorry, the generators and the transmitters,
+which no other layout has). What differs is the project's part `srp_parts/mission`, which the game and
+the server compose into the project for a mission's match alone (docs/notes/mission_maps.md); the
+day's own lists are not touched. What a mission has no use for, the part drops:
 
 - the battery search: the containers, their use shapes and the batteries' places. The containers'
   boxes stay, as scenery.
@@ -15,7 +17,7 @@ transmitters, which no other layout has), and what a mission has no use for goes
 - team 0's respawn points, but the four that become the players' start. Team 1's stay, in the depot's
   back rooms and on its upper floor.
 
-What a mission adds:
+What the part adds:
 
 - the two stairs of boxes up to the depot's upper floor, taken from Team Deathmatch, which has them
   where Batteries has only a drop down;
@@ -25,7 +27,7 @@ What a mission adds:
   that burns whoever stands in it;
 - the wall and the door of the courier's room, seats by the fire and two lanterns (depot.py).
 
-The config is Team Deathmatch's with this project, the missions' mode and its names, and in the place of Team
+The config is Team Deathmatch's with Batteries' day for its map, the missions' mode and its names, and in the place of Team
 Deathmatch's rule, for a mission ends by its own verdict, the rule that makes the one battery a mission carries.
 The time is what the clock on the screen shows.
 """
@@ -52,7 +54,7 @@ BATTERIES = 'projects/level_01/day_2/client_project'
 TEAM_DEATHMATCH = 'projects/level_01/day_4/client_project'
 TRAINING_CAMP = 'projects/v010b_cs_training_camp/day_tdm/client_project'
 CHEMICAL_PLANT = 'projects/level_04/day_4/client_project'  # has the one lit lantern that stands
-PROJECT = 'projects/level_01/day_mission/client_project'
+PART = 'srp_parts'
 CONFIG_FROM = 'gameplay/game_modes/level_01_day_4.options'
 CONFIG = 'gameplay/game_modes/mission/level_01_day.options'
 LIVE = [DICTIONARY, BATTERIES, TEAM_DEATHMATCH, TRAINING_CAMP, CHEMICAL_PLANT, CONFIG_FROM]
@@ -110,38 +112,37 @@ def placed(entry):
 
 
 def stairs(team_deathmatch):
-    """The boxes of the two stairs, each model with its collision."""
+    """The boxes of the two stairs, each model with its collision: {the project's list: its new entries}."""
     (west, east), (south, north) = DEPOT
-    out = []
-    for section in ('render_visuals', 'collision_objects'):
-        for entry in team_deathmatch[section]:
-            x, _, z = entry['position']
-            model = entry['lib_name'].removeprefix('resources/models/').split('.model/')[0]
-            if model in STAIR_BOXES and west < x < east and south < z < north:
-                out.append({'files': [PROJECT], 'source': TEAM_DEATHMATCH, 'list': section, 'where': placed(entry),
-                            'expected_count': 1, 'action': 'append'})
-    return out
+
+    def is_of_the_stairs(entry):
+        x, _, z = entry['position']
+        model = entry['lib_name'].removeprefix('resources/models/').split('.model/')[0]
+        return model in STAIR_BOXES and west < x < east and south < z < north
+
+    return {section: [e for e in team_deathmatch[section] if is_of_the_stairs(e)]
+            for section in ('render_visuals', 'collision_objects')}
 
 
 def gone(batteries):
-    """The client objects of the bases and the battery search: the protection and the shapes both name."""
+    """What leaves with the bases and the battery search: {the list's path: its matchers}."""
     protections = [o for o in batteries['client_objects'] if o['game_object_type'] == 'effect_zone']
-    containers = batteries['server_objects']['victory_items_containers']
+    searched = {name: batteries['server_objects'][name]
+                for name in ('victory_items_containers', 'victory_item_spawners')}
+    containers = searched['victory_items_containers']
     shapes = [g['name'] for o in protections + containers for g in o['collision_geometries']]
-    return [{'file': PROJECT, 'list': 'client_objects', 'where': {'full_name': name}}
-            for name in [o['full_name'] for o in protections] + shapes]
+    return {('client_objects',): [{'full_name': name} for name in [o['full_name'] for o in protections] + shapes],
+            **{('server_objects', name): [{'full_name': o['full_name']} for o in entries]
+               for name, entries in searched.items()}}
 
 
 def starts(batteries):
-    """Team 0's respawn points: the first ones moved to the players' start, the others gone."""
+    """Team 0's respawn points: all of them leave, and the first ones come back at the players' start."""
     points = [p for p in batteries['server_objects']['respawn_points'] if p['team'] == 0]
     turn = layouts.f32(math.remainder(-math.radians(START_YAW), 2 * math.pi))
-    moved = [{'file': PROJECT, 'list': 'server_objects/respawn_points', 'where': {'point_id': point['point_id']},
-              'from': {'team': 0}, 'to': {'position': list(at), 'rotation': [0.0, turn, 0.0]}}
-             for point, at in zip(points, STARTS)]
-    removed = [{'file': PROJECT, 'list': 'server_objects/respawn_points', 'where': {'point_id': point['point_id']}}
-               for point in points[len(STARTS):]]
-    return moved, removed
+    moved = [dict(point, position=list(at), rotation=[0.0, turn, 0.0]) for point, at in zip(points, STARTS)]
+    path = ('server_objects', 'respawn_points')
+    return {path: [{'point_id': point['point_id']} for point in points]}, {path: moved}
 
 
 def crate_pieces(batteries):
@@ -160,29 +161,30 @@ def crate_pieces(batteries):
 
 
 def crates(batteries):
-    """Each crate at its new place, its pieces as the upright one's stand."""
+    """Each crate at its new place, its pieces as the upright one's stand: what leaves ({the list's path:
+    matchers}) and what comes ({the list's path: entries, in the day's order})."""
     pieces = crate_pieces(batteries)
     upright = pieces[UPRIGHT]
     sections = {'model': 'render_visuals', 'collision': 'collision_objects'}
-    out = []
+    old, new = {}, {}
     for folder, (place, turn) in CRATES.items():
         move = layouts.Move(upright['model']['position'], place, turn)
-        for piece, old in pieces[folder].items():
-            to = {'position': move.place(upright[piece]['position'])}
+        for piece, was in pieces[folder].items():
+            now = dict(was, position=move.place(upright[piece]['position']))
             if piece == 'zone':
-                to['team'] = BOTH_TEAMS
+                now['team'] = BOTH_TEAMS
             elif piece == 'shape':
                 # The shape keeps its own rotation: the box inside it is turned, as the map's own crates have it.
                 mesh = one(upright['shape']['meshes'], 'boxes of a crate')
                 box = layouts.Move((0, 0, 0), (0, 0, 0), turn)
-                to |= {'meshes[0]/position': box.place(mesh['position']), 'meshes[0]/scale': list(mesh['scale']),
-                       'meshes[0]/rotation': box.rotation(mesh['rotation'])}
+                now['meshes'] = [dict(one(was['meshes'], 'boxes of a crate'), position=box.place(mesh['position']),
+                                      scale=list(mesh['scale']), rotation=box.rotation(mesh['rotation']))]
             else:
-                to['rotation'] = move.rotation(upright[piece]['rotation'])
-            section = sections.get(piece, 'client_objects')
-            out.append({'file': PROJECT, 'list': section, 'from': {'position': crates_rule.at(old['position'])},
-                        'where': placed(old) if piece in sections else {'full_name': old['full_name']}, 'to': to})
-    return out
+                now['rotation'] = move.rotation(upright[piece]['rotation'])
+            path = (sections.get(piece, 'client_objects'),)
+            old.setdefault(path, []).append(placed(was) if piece in sections else {'full_name': was['full_name']})
+            new.setdefault(path, []).append((batteries[path[0]].index(was), now))
+    return old, {path: [entry for _, entry in sorted(found, key=lambda f: f[0])] for path, found in new.items()}
 
 
 def campfire(training_camp):
@@ -229,60 +231,87 @@ def at_the_depot(chemical_plant, first):
     return added, rows
 
 
-def appended(added, counts):
-    """The new entries of each list in one batch; `counts` has each list's length before them."""
-    return [{'file': PROJECT, 'list': section, 'expected_count': counts[section], 'vectors': True, 'values': entries,
-             'unique_key': 'full_name' if section == 'client_objects' else None}
-            for section, entries in added.items()]
+def left_in_place(batteries, dropped):
+    """How many of the day's visuals stay. A breakable names its visual by its index, so none that is bound may come
+    after one that leaves."""
+    visuals = batteries['render_visuals']
+    leaving = [i for i, v in enumerate(visuals) if placed(v) in dropped]
+    bound = [b['index'] for row in batteries['srp_lamps']['lamps'].values() for b in row.get('visuals', {}).values()]
+    if max(bound, default=-1) >= min(leaving):
+        raise ValueError('a visual that leaves comes before one that a lamp names by its index')
+    return len(visuals) - len(leaving)
+
+
+def merged(*groups):
+    """{path: entries} of all the groups, each path's in the groups' order."""
+    out = {}
+    for group in groups:
+        for path, entries in group.items():
+            out.setdefault(path, []).extend(entries)
+    return out
+
+
+def nested(by_path):
+    """{('a', 'b'): value} as {'a': {'b': value}}."""
+    out = {}
+    for path, value in by_path.items():
+        table = out
+        for key in path[:-1]:
+            table = table.setdefault(key, {})
+        table[path[-1]] = value
+    return out
+
+
+def mission_part(trees):
+    """The mission's part of Batteries' day: what it drops and what it adds."""
+    batteries = trees[BATTERIES]
+    left, start = starts(batteries)
+    crates_left, crates_new = crates(batteries)
+    dropped = merged(gone(batteries), crates_left, left)
+
+    def by_list(sections):
+        return {(section,): entries for section, entries in sections.items()}
+
+    stepped = merged(by_list(stairs(trees[TEAM_DEATHMATCH])), crates_new, by_list(campfire(trees[TRAINING_CAMP])))
+    first = left_in_place(batteries, crates_left[('render_visuals',)]) + len(stepped[('render_visuals',)])
+    depots, lanterns = at_the_depot(trees[CHEMICAL_PLANT], first)
+    added = merged(stepped, by_list(depots), start)
+    added |= {('srp_lamps', 'lamps', name): row for name, row in lanterns.items()}
+    return {'drop': nested(dropped), 'add': nested(added)}
 
 
 def edits(live):
     trees = {path: base.tree((live / path).read_bytes()) for path in LIVE}
-    batteries = trees[BATTERIES]
-    boxes = stairs(trees[TEAM_DEATHMATCH])
-    moved, removed = starts(batteries)
-    counts = {section: len(batteries[section]) + sum(b['list'] == section for b in boxes)
-              for section in ('render_visuals', 'collision_objects', 'client_objects')}
-    fire = campfire(trees[TRAINING_CAMP])
-    first = counts['render_visuals'] + len(fire['render_visuals'])
-    depots, lanterns = at_the_depot(trees[CHEMICAL_PLANT], first)
     last = trees[DICTIONARY]['maps_dict'][-1]['id']
     parameters = trees[CONFIG_FROM]['mode']['parameters']
     return {
         '_about': (
-            "Rudnya for the missions (map 800, project level_01/day_mission): a copy of Batteries' day without the battery "
-            "search and the bases' protection, with four respawn points of team 0 at the players' start, Team Deathmatch's "
-            "two stairs of boxes to the depot's upper floor, the two ammo crates in the depot's back room and the church's "
-            "side room for both teams, a burning campfire in the depot's yard with boxes to sit on, the "
-            "courier's room over the depot's north end shut by a wall with a door that stands open (pack courier-door), and "
-            "two lanterns that a bullet breaks. Its config is Team Deathmatch's with "
-            f"the missions' mode {MISSION_MODE} and its names, rule {THING_RULE} with its one battery in the place of rule "
-            f"{TDM_RULE}, an hour of match time and no wait "
+            "Rudnya for the missions (map 800): the part srp_parts/mission of Batteries' day, which a mission's match "
+            "alone composes into it. It drops the battery search and the bases' protection, moves four respawn points of "
+            "team 0 to the players' start and the two ammo crates to the depot's back room and the church's side room for "
+            "both teams, and adds Team Deathmatch's two stairs of boxes to the depot's upper floor, a burning campfire in "
+            "the depot's yard with boxes to sit on, the courier's room over the depot's north end shut by a wall with a "
+            "door that stands open (pack courier-door), and two lanterns that a bullet breaks. The mission's config is "
+            f"Team Deathmatch's with that day for its map, the missions' mode {MISSION_MODE} and its names, rule "
+            f"{THING_RULE} with its one battery in the place of rule {TDM_RULE}, an hour of match time and no wait "
             "for a share of its places. "
             'Generated by scripts/mission-maps/make_rudnya.py.'),
-        'copy': [{'files': source, 'from': source, 'to': copy}
-                 for source, copy in ((BATTERIES, PROJECT), (CONFIG_FROM, CONFIG))],
-        'copy_entries': boxes,
+        'copy': [{'files': CONFIG_FROM, 'from': CONFIG_FROM, 'to': CONFIG}],
         'set': [{'file': CONFIG, 'path': 'mode/mode', 'from': TDM_MODE, 'to': MISSION_MODE}]
                + [{'file': CONFIG, 'path': f'mode/parameters/{key}', 'from': parameters[key], 'to': value}
                   for key, value in (('match_time', MATCH_TIME), ('wait_player_percent', WAIT_FOR))]
                + [{'file': CONFIG, 'path': 'mode/rules[2]', 'from': TDM_RULE, 'to': THING_RULE}],
-        'set_entry': moved + crates(batteries),
+        'add_value': [{'files': [CONFIG], 'table': 'mode/parameters', 'key': 'victory_items_count', 'value': 1},
+                      {'files': [BATTERIES], 'table': '', 'key': PART, 'vectors': True,
+                       'value': {'mission': mission_part(trees)}}],
         'replace_string': [{'files': CONFIG, 'from': old, 'to': new}
-                           for old, new in (('level_01/day_4', 'level_01/day_mission'),
+                           for old, new in (('level_01/day_4', 'level_01/day_2'),
                                             ('level_01_4', 'level_01_mission'),
                                             ('st_mode_04_name', f'st_mode_{MISSION_MODE}_name'),
                                             ('st_mode_04_description', f'st_mode_{MISSION_MODE}_description'))],
-        'remove_key': [{'files': PROJECT, 'keys': ['server_objects/victory_items_containers',
-                                                   'server_objects/victory_item_spawners']}],
         'add_entry': [{'files': DICTIONARY, 'list': 'maps_dict', 'after': {'id': last}, 'like': {'id': last},
                        'expected_files': 1,
                        'values': {'id': MAP_ID, 'cfg_mode_name': CONFIG.removeprefix('gameplay/game_modes/')}}],
-        'append_entry': appended({section: fire[section] + depots[section] for section in fire}, counts),
-        'add_value': [{'files': [CONFIG], 'table': 'mode/parameters', 'key': 'victory_items_count', 'value': 1}]
-                     + [{'files': [PROJECT], 'table': 'srp_lamps/lamps', 'key': name, 'value': row}
-                        for name, row in lanterns.items()],
-        'remove_entry': gone(batteries) + removed,
     }
 
 

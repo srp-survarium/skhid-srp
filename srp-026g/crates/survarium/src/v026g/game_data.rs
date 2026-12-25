@@ -36,6 +36,7 @@ use std::io::{Cursor, Read, Seek};
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
+use binary_config_parser::part;
 use binary_config_parser::tree::ConfigValue;
 use resources_db::checked::{CHECKED, Checked};
 use resources_db::Archive;
@@ -488,18 +489,40 @@ fn replace_strings(value: &mut ConfigValue, replaced: &[(String, String)]) {
 const MISSION_EDITS: &str = include_str!("../../../../scripts/content-edit/mission-rudnya-1.json");
 
 /// [`MISSION_EDITS`]' map of the test data's own files: its config (the list's `copy`, `set`, `add_value` and
-/// `replace_string`) and its `maps_dict` row. Its project is the copied one as it is: what the list puts elsewhere in it
-/// is nothing the server's tables hold. An edit of the config that is none of those stops the tests.
+/// `replace_string`), its `maps_dict` row and the part it puts into the day's project. An edit that is none of those
+/// stops the tests.
 fn with_mission_map(files: &mut BTreeMap<String, Vec<u8>>, projects: &mut BTreeMap<String, Vec<u8>>) {
     use serde_json::Value;
 
     fn text(value: &Value) -> &str {
         value.as_str().expect("a text")
     }
+    fn float(value: &Value) -> f32 {
+        value.as_f64().expect("a number") as f32
+    }
     fn number(value: &Value) -> ConfigValue {
         match value.as_i64() {
             Some(int) => ConfigValue::Integer(i32::try_from(int).expect("a config's int")),
-            None => ConfigValue::Float(value.as_f64().expect("a number") as f32),
+            None => ConfigValue::Float(float(value)),
+        }
+    }
+    /// `value` as the edit list's `vectors` writes it: a list of 2 to 4 numbers is a vector.
+    fn config_of(value: &Value) -> ConfigValue {
+        match value {
+            Value::Bool(flag) => ConfigValue::Boolean(*flag),
+            Value::Number(_) => number(value),
+            Value::String(text) => ConfigValue::String(text.clone()),
+            Value::Array(items) if items.iter().all(Value::is_number) => match items.as_slice() {
+                [x, y] => ConfigValue::Float2([float(x), float(y)]),
+                [x, y, z] => ConfigValue::Float3([float(x), float(y), float(z)]),
+                [x, y, z, w] => ConfigValue::Float4([float(x), float(y), float(z), float(w)]),
+                _ => ConfigValue::Indexed(items.iter().map(config_of).collect()),
+            },
+            Value::Array(items) => ConfigValue::Indexed(items.iter().map(config_of).collect()),
+            Value::Object(entries) => {
+                ConfigValue::Named(entries.iter().map(|(key, value)| (key.clone(), config_of(value))).collect())
+            }
+            Value::Null => panic!("a config has no null"),
         }
     }
     /// `path`'s value, its keys parted by `/`; `name[2]` is the third item of the list `name`.
@@ -522,26 +545,26 @@ fn with_mission_map(files: &mut BTreeMap<String, Vec<u8>>, projects: &mut BTreeM
 
     let edits: Value = serde_json::from_str(MISSION_EDITS).expect("the edit list reads");
     let list = |edit: &str| edits[edit].as_array().expect("the list's edits");
-    let [project, config] = list("copy").as_slice() else { panic!("a project and a config") };
-    for (edit, items) in edits.as_object().expect("the edit list is a table") {
-        let file = match edit.as_str() {
-            "_about" | "copy" | "add_entry" => continue,
-            "set" | "add_value" | "replace_string" => &config["to"],
-            _ => &project["to"],
-        };
-        for item in items.as_array().expect("the list's edits") {
-            let alone = match item.get("files").or_else(|| item.get("file")) {
-                Some(Value::Array(files)) => files.iter().all(|each| each == file),
-                one => one == Some(file),
-            };
-            assert!(alone, "the test data does not make this {edit} of the missions' edit list: {item}");
-        }
-    }
-    let folder = |path: &Value| {
-        let path = text(path).strip_prefix(PROJECTS).and_then(|path| path.strip_suffix(PROJECT_MARKER));
-        path.expect("a project").to_owned()
-    };
-    projects.insert(folder(&project["to"]), projects[&folder(&project["from"])].clone());
+    let [config] = list("copy").as_slice() else { panic!("a config") };
+    let (parts, settings): (Vec<_>, Vec<_>) =
+        list("add_value").iter().partition(|added| text(&added["key"]) == part::PARTS);
+    let [parts] = parts.as_slice() else { panic!("one part of a project") };
+    let in_config = list("set").iter().map(|set| &set["file"]);
+    let in_config = in_config.chain(settings.iter().map(|added| &added["files"][0]));
+    let in_config = in_config.chain(list("replace_string").iter().map(|replaced| &replaced["files"]));
+    assert!(in_config.into_iter().all(|file| *file == config["to"]), "the config's edits change the config alone");
+    let edited: Vec<_> = edits.as_object().expect("the edit list is a table").keys().map(String::as_str).collect();
+    assert_eq!(
+        edited,
+        ["_about", "add_entry", "add_value", "copy", "replace_string", "set"],
+        "the test data makes these edits of the missions' list"
+    );
+    let day = text(&parts["files"][0]).strip_prefix(PROJECTS).and_then(|path| path.strip_suffix(PROJECT_MARKER));
+    let day = projects.get_mut(day.expect("a project")).expect("the test data has the day's project");
+    let mut project = ConfigValue::parse(day).expect("the project parses");
+    let ConfigValue::Named(entries) = &mut project else { panic!("a project is a table") };
+    entries.push((part::PARTS.into(), config_of(&parts["value"])));
+    *day = project.to_bytes().expect("a config");
 
     let mut mode = ConfigValue::parse(&files[text(&config["from"])]).expect("the config parses");
     for set in list("set") {
@@ -549,7 +572,7 @@ fn with_mission_map(files: &mut BTreeMap<String, Vec<u8>>, projects: &mut BTreeM
         assert_eq!(*held, number(&set["from"]), "a stale `from` in the missions' edit list");
         *held = number(&set["to"]);
     }
-    for added in list("add_value") {
+    for added in settings {
         let ConfigValue::Named(entries) = at(&mut mode, text(&added["table"])) else { panic!("a table") };
         entries.push((text(&added["key"]).to_owned(), number(&added["value"])));
     }

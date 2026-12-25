@@ -8,6 +8,8 @@ import make_rudnya as m
 
 ROOM = 0.6  # free ground between a crate and a place where bodies appear, m
 CRATE_HALF = (0.85, 0.6)  # a crate's foot, half its length and half its depth, m
+DAY_VISUALS = 839  # the day's visuals that stay under a mission
+STAIRS = ('render_visuals', 'collision_objects')
 LANGUAGES = sorted((m.HERE.parents[1] / 'client-patches/localization').glob('*.tsv'))
 
 
@@ -16,31 +18,37 @@ class Rudnya(unittest.TestCase):
     def setUpClass(cls):
         cls.list = json.loads(m.OUTPUT.read_text(encoding='utf-8'))
 
-    def edits(self, action, section):
-        return [e for e in self.list[action] if e['list'] == section]
+    def new_values(self, file):
+        return {e['key']: e for e in self.list['add_value'] if e['files'] == [file]}
+
+    def part(self, action):
+        return self.new_values(m.BATTERIES)[m.PART]['value']['mission'][action]
 
     def added(self):
-        return {e['list']: e['values'] for e in self.list['append_entry']}
+        add = self.part('add')
+        return {section: add[section] for section in ('render_visuals', 'collision_objects', 'client_objects')}
 
-    def test_only_the_missions_own_files_and_the_dictionary_change(self):
-        self.assertEqual({(c['from'], c['to']) for c in self.list['copy']},
-                         {(m.BATTERIES, m.PROJECT), (m.CONFIG_FROM, m.CONFIG)})
+    def test_of_the_days_project_nothing_changes_but_one_new_key(self):
+        self.assertEqual(self.list['copy'], [{'files': m.CONFIG_FROM, 'from': m.CONFIG_FROM, 'to': m.CONFIG}])
+        self.assertEqual(set(self.list), {'_about', 'copy', 'set', 'add_value', 'replace_string', 'add_entry'})
+        self.assertEqual([(e['table'], e['key']) for e in self.list['add_value'] if m.BATTERIES in e['files']],
+                         [('', m.PART)])
         changed = set()
-        for action, edits in self.list.items():
-            if action in ('_about', 'copy'):
-                continue
-            for edit in edits:
+        for action in ('set', 'add_value', 'replace_string', 'add_entry'):
+            for edit in self.list[action]:
                 files = edit['files'] if 'files' in edit else edit['file']
                 changed.update([files] if isinstance(files, str) else files)
-        self.assertEqual(changed, {m.PROJECT, m.CONFIG, m.DICTIONARY})
-        self.assertEqual([e['values']['id'] for e in self.edits('add_entry', 'maps_dict')], [m.MAP_ID])
+        self.assertEqual(changed, {m.BATTERIES, m.CONFIG, m.DICTIONARY})
+        self.assertEqual([e['values']['id'] for e in self.list['add_entry']], [m.MAP_ID])
+        self.assertEqual([e['to'] for e in self.list['replace_string'] if e['from'] == 'level_01/day_4'],
+                         ['level_01/day_2'])
 
     def test_the_config_is_a_missions_with_the_carried_things_rule_for_the_tickets_one(self):
         self.assertEqual({e['path']: e['to'] for e in self.list['set']},
                          {'mode/mode': m.MISSION_MODE, 'mode/parameters/match_time': m.MATCH_TIME,
                           'mode/parameters/wait_player_percent': 0.0, 'mode/rules[2]': m.THING_RULE})
-        self.assertEqual([e for e in self.list['add_value'] if e['files'] == [m.CONFIG]],
-                         [{'files': [m.CONFIG], 'table': 'mode/parameters', 'key': 'victory_items_count', 'value': 1}])
+        self.assertEqual(self.new_values(m.CONFIG)['victory_items_count'],
+                         {'files': [m.CONFIG], 'table': 'mode/parameters', 'key': 'victory_items_count', 'value': 1})
 
     def test_its_name_and_description_are_the_missions_in_every_language(self):
         named = {e['from']: e['to'] for e in self.list['replace_string']}
@@ -53,41 +61,46 @@ class Rudnya(unittest.TestCase):
                 self.assertTrue(texts.get(key), f'{table.name}: {key}')
 
     def test_both_stairs_have_three_boxes_that_stop_bodies_and_bullets(self):
-        boxes = {section: [e['where'] for e in self.edits('copy_entries', section)]
-                 for section in ('render_visuals', 'collision_objects')}
-        self.assertEqual(len(boxes['render_visuals']), 6)
-        solid = {(c['lib_name'], tuple(c['position'])) for c in boxes['collision_objects']}
-        for box in boxes['render_visuals']:
+        boxes, solid = ([e for e in self.added()[section] if e['lib_name'].removeprefix(
+            'resources/models/').split('.model/')[0] in m.STAIR_BOXES] for section in STAIRS)
+        self.assertEqual(len(boxes), 6)
+        stopping = {(c['lib_name'], tuple(c['position'])) for c in solid}
+        for box in boxes:
             for kind in ('collision', 'walker_collision'):
-                self.assertIn((m.model_files(box['lib_name']) + kind, tuple(box['position'])), solid)
+                self.assertIn((m.model_files(box['lib_name']) + kind, tuple(box['position'])), stopping)
 
     def test_team_0_has_the_start_alone(self):
-        points = self.edits('set_entry', 'server_objects/respawn_points')
-        self.assertEqual([tuple(p['to']['position']) for p in points], m.STARTS)
-        kept = {p['where']['point_id'] for p in points}
-        gone = {p['where']['point_id'] for p in self.edits('remove_entry', 'server_objects/respawn_points')}
-        self.assertFalse(kept & gone)
-        # The ids stay without a gap.
-        self.assertEqual(max(kept) + 1, min(gone))
+        dropped = [p['point_id'] for p in self.part('drop')['server_objects']['respawn_points']]
+        points = self.part('add')['server_objects']['respawn_points']
+        self.assertEqual([tuple(p['position']) for p in points], m.STARTS)
+        self.assertEqual({p['team'] for p in points}, {0})
+        # All of team 0's leave, and the four at the start keep the first ids, so they stay without a gap.
+        self.assertEqual([p['point_id'] for p in points], sorted(dropped)[:len(m.STARTS)])
 
     def test_no_base_and_no_battery_search_is_left(self):
-        self.assertEqual(self.list['remove_key'], [{'files': m.PROJECT, 'keys': [
-            'server_objects/victory_items_containers', 'server_objects/victory_item_spawners']}])
-        gone = {e['where']['full_name'].rpartition('/')[2] for e in self.edits('remove_entry', 'client_objects')}
-        self.assertEqual(gone, {'effect_zone', 'inv_collision_geometry', 'container_collision'})
+        dropped = self.part('drop')
+        gone = {o['full_name'].rpartition('/')[2] for o in dropped['client_objects']}
+        self.assertLessEqual({'effect_zone', 'inv_collision_geometry', 'container_collision'}, gone)
+        self.assertEqual(len(dropped['server_objects']['victory_items_containers']), 2)
+        self.assertTrue(dropped['server_objects']['victory_item_spawners'])
+        self.assertNotIn('victory_items_containers', self.part('add')['server_objects'])
 
     def test_each_crate_serves_both_teams_and_moved_whole(self):
         for folder, (place, _) in m.CRATES.items():
             with self.subTest(crate=folder):
-                pieces = [e['to'] for e in self.edits('set_entry', 'client_objects')
-                          if e['where']['full_name'].startswith(folder)]
-                self.assertEqual(len(pieces), 3)
-                self.assertEqual([p['team'] for p in pieces if 'team' in p], [m.BOTH_TEAMS])
-                for piece in pieces:
+                old, new = ([o for o in self.part(action)['client_objects'] if o['full_name'].startswith(folder)]
+                            for action in ('drop', 'add'))
+                self.assertEqual(sorted(o['full_name'] for o in old), sorted(o['full_name'] for o in new))
+                self.assertEqual(len(new), 3)
+                self.assertEqual([o['team'] for o in new if o['game_object_type'] == 'resupply_zone'], [m.BOTH_TEAMS])
+                for piece in new:
                     self.assertLess(math.dist(piece['position'], place), 1.2)
-        for section in ('render_visuals', 'collision_objects'):
-            self.assertEqual([[round(x, 3) for x in e['to']['position']] for e in self.edits('set_entry', section)],
-                             [list(place) for place, _ in m.CRATES.values()])
+        for section in STAIRS:
+            moved = [e['lib_name'] for e in self.part('drop')[section]]
+            self.assertEqual(len(moved), len(m.CRATES))
+            for name, (place, _) in zip(moved, m.CRATES.values()):
+                self.assertIn((name, list(place)),
+                              [(e['lib_name'], [round(x, 3) for x in e['position']]) for e in self.added()[section]])
 
     def test_no_body_appears_in_a_crate(self):
         for place, turn in m.CRATES.values():
@@ -163,12 +176,12 @@ class Rudnya(unittest.TestCase):
             self.assertTrue(in_the_outer_wall or any(a <= start and end <= b for a, b in whole), (start, end))
 
     def test_a_bullet_that_breaks_a_lantern_puts_out_its_own_glass_and_flame(self):
-        seen = next(e for e in self.list['append_entry'] if e['list'] == 'render_visuals')
+        seen = self.added()['render_visuals']
         flames = {o['full_name']: o for o in self.added()['client_objects'] if o['lib_name'] == 'fx/lights/oil_lamp'}
-        rows = {e['key']: e['value'] for e in self.list['add_value'] if e['table'] == 'srp_lamps/lamps'}
+        rows = self.part('add')['srp_lamps']['lamps']
         self.assertEqual(set(rows), set(depot.LANTERNS))
         for name, row in rows.items():
-            glass = seen['values'][row['visuals']['intact0']['index'] - seen['expected_count']]
+            glass = seen[row['visuals']['intact0']['index'] - DAY_VISUALS]
             self.assertEqual(glass['lib_name'], f'{depot.LANTERN}_glass_emit')
             flame = row['particles']['particle0']
             self.assertEqual(flames[flame['name']]['position'], [flame[axis] for axis in 'xyz'])

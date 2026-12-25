@@ -15,9 +15,9 @@ pub const PARTS: &str = "srp_parts";
 /// The part that a mission's match switches on.
 pub const MISSION: &str = "mission";
 /// Between a project and its part in the server's name of the composed map (its bots' files').
-const WITH: char = '+';
+const WITH: char = '-';
 
-/// `project` composed with `part`, as the server names it: `level_01/day_2+mission`.
+/// `project` composed with `part`, as the server names it: `level_01/day_2-mission`.
 pub fn named(project: &str, part: &str) -> String {
     format!("{project}{WITH}{part}")
 }

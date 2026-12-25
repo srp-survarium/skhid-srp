@@ -101,7 +101,7 @@ fn a_part_that_adds_over_a_value_is_unfit() {
 
 #[test]
 fn a_composed_maps_name_tells_its_project_and_part() {
-    assert_eq!(named("level_01/day_2", MISSION), "level_01/day_2+mission");
-    assert_eq!(split("level_01/day_2+mission"), ("level_01/day_2", Some("mission")));
+    assert_eq!(named("level_01/day_2", MISSION), "level_01/day_2-mission");
+    assert_eq!(split("level_01/day_2-mission"), ("level_01/day_2", Some("mission")));
     assert_eq!(split("level_01/day_2"), ("level_01/day_2", None));
 }
