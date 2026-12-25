@@ -447,7 +447,8 @@ fn a_leave_ends_the_life_that_has_begun_and_no_other() {
     state.entered(body);
     state.died(body);
     state.left(body, None);
-    assert_eq!(state, State { lanes: state.lanes, ..State::EMPTY });
+    // Who the body was shown as stays until its next entry.
+    assert_eq!(state, State { lanes: state.lanes, worn: state.worn, ..State::EMPTY });
     assert!(!state.has(spawn(7, 0, 0)));
     // one that was commanded before the leave waits on
     send(&mut state, 0, spawn(7, 0, 0));
@@ -666,6 +667,7 @@ fn the_worlds_bytes_are_these() {
     bytes[863..875].copy_from_slice(&[1, 1, 2, 3, 4, 0x06, 0x4A, 0x01, 5, 6, 7, 8]);
     bytes[875..878].copy_from_slice(&[3 + 4 + 8, 4, 0]);
     bytes[878..881].copy_from_slice(&[3, 0x34, 0x02]);
+    bytes[881 + 4] = 1;                                 // the place that has entered wears character 0
     assert_eq!(state.encode(), bytes);
     assert_eq!(State::BYTES, 901);
 }

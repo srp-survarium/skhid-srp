@@ -889,7 +889,7 @@ def a_body_is_shown_as_the_man_it_wears(exe):
     run = read_run("lives.txt")
     start = mission(3, 3, foes={1, 2}, names=NAMES_OF)
     game = Shown(exe, *start)
-    bodies = range(1, PLACES)
+    bodies = range(1, blackout.PLACE_COUNT)         # the options have no more places
     profiles = {place: game.shown(place)[0] for place in range(PLACES)}
     before = game.serialize()
     assert game.names_told() == [(place, profiles[place][1].decode()) for place in bodies], "a new movie"

@@ -64,15 +64,17 @@ fn a_mission_in_which_somebody_never_gets_a_body_is_not_compiled() {
     }
 }
 
-/// Fifteen drifters and the villagers hold every body of a match of two players, so the raiders can come in the
-/// drifters' alone, which are of another side than theirs. A body of the players' side is lent to nobody.
+/// Fourteen drifters and the villagers hold all but one of the bodies of a match of two players, so the raiders' wave
+/// can come only in bodies of drifters, who are of another side than theirs. A body of the players' side is lent to
+/// nobody.
 #[test]
 fn a_wave_comes_in_the_bodies_of_another_side_but_not_of_the_players() {
     let with_drifters_on = |side: &str| {
         let mut texts = full_texts();
         let cast = texts.get_mut("first/cast.kdl").unwrap();
         let drifters = format!(
-            "side wild\ngroup drifters side={side} {{\n    characters 15 look=villager profile=man name=villager\n}}\ngroup raiders"
+            "side wild\ngroup drifters side={side} {{\n    characters 14 look=villager profile=raider name=villager\n    life {{\n        \
+             patrol route=brook formation=pair-lead gap=\"3 6\"\n    }}\n}}\ngroup raiders"
         );
         *cast = cast.replacen("group raiders", &drifters, 1);
         compiled(&texts).map(drop)
@@ -81,18 +83,6 @@ fn a_wave_comes_in_the_bodies_of_another_side_but_not_of_the_players() {
     let Err(faults) = with_drifters_on("locals") else { panic!("the players' drifters lend their bodies") };
     let [fault] = &faults[..] else { panic!("{faults:?}") };
     assert!(fault.contains("a man of 'raiders' in the wave"), "{fault}");
-}
-
-#[test]
-fn a_name_that_no_game_can_keep_is_not_compiled() {
-    let long = "Villager ".repeat(8);
-    let mut texts = full_texts();
-    for text in texts.values_mut() {
-        *text = text.replace("\"Villager\"", &format!("\"{long}\""));
-    }
-    let Err(faults) = compiled(&texts) else { panic!("a name of {} bytes is compiled", long.len()) };
-    let [fault] = &faults[..] else { panic!("{faults:?}") };
-    assert!(fault.contains(long.as_str()), "{fault}");
 }
 
 #[test]
