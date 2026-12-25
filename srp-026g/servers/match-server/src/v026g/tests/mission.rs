@@ -93,7 +93,7 @@ fn with_calm_men(mut mission: Mission) -> Mission {
 
 /// What the story does once this happens.
 fn once(happening: Happening, steps: Vec<Step>) -> Rule {
-    Rule { line: 1, on: Event::Happening(happening), prompt: None, only_if: None, fires: Fires::Once, steps }
+    Rule { line: 1, on: Event::Happening(happening), prompt: None, needs: None, motion: None, only_if: None, fires: Fires::Once, steps }
 }
 
 /// What the story does once a player comes to the bridge.

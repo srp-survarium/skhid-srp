@@ -70,7 +70,8 @@ impl LyingThings {
 #[cfg(test)]
 mod tests {
     use mission::{Seconds, Text};
-    use mission::shared::{Prop, PropKind};
+    use mission::shared::Prop;
+    use mission::words::PropKind;
     use mission::things::{Find, Found, Named};
 
     use super::*;
