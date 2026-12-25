@@ -2,17 +2,18 @@
 //!
 //! The mission's rule says who is calm. While he stands or walks forward with his sights down, the
 //! game's own pick of his clips takes them from the calm list instead of his weapon's: he stands,
-//! sets off, walks, stops (the crate calm-walk says which). Where he would stand he plays the motion that
-//! the rule has him play, from the list of motions. With his sights up, firing, crouched,
-//! sprinting or going another way he moves as any man.
+//! sets off, walks, stops, or jogs if the rule says so (the crate calm-walk says which). Where he would stand
+//! he plays the motion that the rule has him play, from the list of motions. Crouched in place he plays a
+//! motion for a crouched man the same way. With his sights up, firing, sprinting or going another way he
+//! moves as any man.
 //!
 //! What he plays now is read from his own tree of clips, which is part of the world, so nothing is
 //! kept here. The game picks again only when something of the man changes; a clip of a moment that
 //! comes to its end, and the rule's word, are such a change too.
 #![forbid(unsafe_code)]
 
-use calm_walk::{Clip, GIVES_WAY_MS, next, outdated};
-use ::mission_rule::{ClipSlot, During, Place, Playing};
+use calm_walk::{Clip, Doing, GIVES_WAY_MS, Pick, Plays, next, outdated};
+use ::mission_rule::{ClipSlot, Place, Playing};
 
 use crate::vostok::calm_walk::{Picked, Request, Ticked};
 use crate::vostok::types::GameTime;
@@ -25,6 +26,12 @@ pub fn on_stand_clips(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
+/// The picked clips of a man who crouches in place.
+pub fn on_crouch_clips(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    picked(Picked::crouching(ctx));
+    Flow::Continue
+}
+
 /// The picked clips of a man who walks.
 pub fn on_run_clips(ctx: &mut Context<'_>) -> Flow<NoExit> {
     picked(Picked::walking(ctx));
@@ -34,24 +41,43 @@ pub fn on_run_clips(ctx: &mut Context<'_>) -> Flow<NoExit> {
 fn picked(picked: Option<Picked<'_>>) {
     let Some(picked) = picked else { return };
     let thread = picked.thread();
-    if !mission_rule::calm(thread, picked.place()) {
+    let Some(lists) = calm_clips::lists(thread) else { return };
+    // The work of his hands is his whether he is calm or not.
+    if let Some(job) = job(thread, picked.place(), picked.time(), picked.doing()) {
+        picked.take(lists, Pick::Motion(job));
         return;
     }
-    if let Some(lists) = calm_clips::lists(thread) {
-        let motion = motion(thread, picked.place(), picked.time());
-        let pick = next(picked.doing(), picked.plays(lists, motion), motion);
-        picked.take(lists, pick);
+    let pace = mission_rule::calm(thread, picked.place());
+    if pace.is_some() {
+        let motion = motion(thread, picked.place(), picked.time(), picked.doing());
+        let doing = picked.doing().at(pace);
+        if let Some(pick) = next(doing, picked.plays(doing, lists, motion), motion) {
+            picked.take(lists, pick);
+        }
     }
 }
 
-/// What a man who stands at `place` is to play of his motion at the tick `now`: a clip that ends gives way before
-/// it is over.
+/// What a man at `place` is to play of his motion at the tick `now`, whatever he does meanwhile: a clip that ends
+/// gives way before it is over.
 pub(crate) fn motion_in_time(thread: &Thread, place: Place, now: GameTime) -> Option<Playing> {
-    mission_rule::motion(thread, place, GameTime(now.0.wrapping_add(GIVES_WAY_MS))).filter(|motion| motion.during == During::Stands)
+    mission_rule::motion(thread, place, GameTime(now.0.wrapping_add(GIVES_WAY_MS)))
 }
 
-fn motion(thread: &Thread, place: Place, now: GameTime) -> Option<ClipSlot> {
-    motion_in_time(thread, place, now).map(|motion| motion.clip)
+/// What a man at `place` is to be at, at the tick `now`: the work of his hands, or else his motion.
+pub(crate) fn act_in_time(thread: &Thread, place: Place, now: GameTime) -> Option<Playing> {
+    mission_rule::job(thread, place, GameTime(now.0.wrapping_add(GIVES_WAY_MS))).or_else(|| motion_in_time(thread, place, now))
+}
+
+/// The clip of the work of his hands that a man who does `doing` is to play: in place, standing or crouched.
+fn job(thread: &Thread, place: Place, now: GameTime, doing: Doing) -> Option<ClipSlot> {
+    let in_place = matches!(doing, Doing::Stands | Doing::Crouches);
+    let job = mission_rule::job(thread, place, GameTime(now.0.wrapping_add(GIVES_WAY_MS)));
+    job.filter(|_| in_place).map(|job| job.clip)
+}
+
+/// The clip of the motion that a man who does `doing` is to play.
+fn motion(thread: &Thread, place: Place, now: GameTime, doing: Doing) -> Option<ClipSlot> {
+    motion_in_time(thread, place, now).filter(|motion| motion.during == doing.during()).map(|motion| motion.clip)
 }
 
 /// A standing man's request: the stop, and the walk that goes on to it, play as walking clips though
@@ -81,8 +107,15 @@ pub fn on_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let thread = ctx.thread();
     let Some(lists) = calm_clips::lists(thread) else { return Flow::Continue };
     if let Some(ticked) = Ticked::at(ctx) {
-        let (calm, motion) = (mission_rule::calm(thread, ticked.place()), motion(thread, ticked.place(), ticked.time()));
-        if outdated(calm, ticked.doing(), ticked.plays(lists, motion), motion) {
+        if let Some(job) = job(thread, ticked.place(), ticked.time(), ticked.doing()) {
+            if ticked.plays(ticked.doing(), lists, Some(job)) != Plays::Motion(job) {
+                ticked.pick_again();
+            }
+            return Flow::Continue;
+        }
+        let (pace, motion) = (mission_rule::calm(thread, ticked.place()), motion(thread, ticked.place(), ticked.time(), ticked.doing()));
+        let doing = ticked.doing().at(pace);
+        if outdated(pace.is_some(), doing, ticked.plays(doing, lists, motion), motion) {
             ticked.pick_again();
         }
     }

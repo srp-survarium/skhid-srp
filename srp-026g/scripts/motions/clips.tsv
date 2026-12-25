@@ -1,11 +1,15 @@
 # The clips of the motions that a man of a mission can be told to play, as the game has them in the match list of them.
 # A row is a place in the list: its place among the rows of the same stance. A recording names clips by it, so a new row
-# goes behind the others, and none is taken out. The left hand is on the weapon or free, where the clip has it; the right one
-# always has the weapon. The content and the match server read this file.
-# stance	clip	length in ms	left hand
-stand	man_free_gesture_stand_halt	2800	free
-stand	man_freegun_gesture_stand_comehere_0	3000	free
-stand	srp_gun_look	5200	weapon
-stand	srp_nod	2200	weapon
-stand	srp_talk_long	6400	free
-stand	srp_talk_short	4200	free
+# goes behind the others, and none is taken out. The content and the match server read this file.
+# left hand: "weapon" (on the gun) or "free" (where the clip has it).
+# gun: "held", the right hand has it as ever; "away", it is not drawn while the clip plays and both hands are where the clip
+# has them (left hand: free). It goes and comes in the clip's blend, along the bone Weapon: have that bone where the gun is put (on his back).
+# thing: "-", or what he has in his right hand, drawn on the bone RightHand: cigarette, bottle, sheet, map, rope. One whose
+# gun is held can have none.
+# stance	clip	length in ms	left hand	gun	thing
+stand	man_free_gesture_stand_halt	2800	free	held	-
+stand	man_freegun_gesture_stand_comehere_0	3000	free	held	-
+stand	srp_gun_look	5200	weapon	held	-
+stand	srp_nod	2200	weapon	held	-
+stand	srp_talk_long	6400	free	held	-
+stand	srp_talk_short	4200	free	held	-

@@ -36,8 +36,11 @@ impl Commanded {
     /// comes back is not told what lies on its own player's lane. After each command that was lost it is the next body's: a late
     /// copy of an old value could else come between the new ones. None: there is no body, or it is about a place that is none.
     pub(super) fn lane_of(&self, command: Command, bodies: &[usize]) -> Option<usize> {
+        let of_a_body = |place: Place| bodies.iter().position(|&body| body == usize::from(place.get()));
         let first = match command.place() {
-            Some(place) => bodies.iter().position(|&body| body == usize::from(place.get()))?,
+            // A player's hands are told of on a body's lane too.
+            Some(place) if matches!(command, Command::Job { .. }) => of_a_body(place).unwrap_or(0),
+            Some(place) => of_a_body(place)?,
             None => 0,
         };
         let lost = self.lost.get(&about(command)).copied().unwrap_or(0);

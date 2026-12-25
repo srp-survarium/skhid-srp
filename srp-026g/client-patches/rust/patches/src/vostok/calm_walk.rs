@@ -12,14 +12,15 @@ use mission_rule::{ClipSlot, ClipSlots, Place};
 use super::context::Context;
 use super::hook::Thread;
 use super::types::GameTime;
-use super::world::read;
+use super::world::{Player, read};
 use crate::raw;
 
 /// The calm clips in the order they are looked for: those that belong to what he does come first.
-const fn clips(doing: Doing) -> [Clip; 4] {
+const fn clips(doing: Doing) -> [Clip; 5] {
     match doing {
-        Doing::Stands => [Clip::Stop, Clip::Stand, Clip::Walk, Clip::Start],
-        Doing::Walks => [Clip::Start, Clip::Walk, Clip::Stop, Clip::Stand],
+        Doing::Stands | Doing::Crouches => [Clip::Stop, Clip::Stand, Clip::Walk, Clip::Start, Clip::Jog],
+        Doing::Walks => [Clip::Start, Clip::Walk, Clip::Stop, Clip::Stand, Clip::Jog],
+        Doing::Jogs => [Clip::Jog, Clip::Walk, Clip::Start, Clip::Stop, Clip::Stand],
     }
 }
 
@@ -38,7 +39,7 @@ impl<'t> List<'t> {
     }
 
     /// Its clip of a slot, by the clip's address.
-    fn clip(self, slot: u32) -> Option<u32> {
+    pub(in crate::vostok) fn clip(self, slot: u32) -> Option<u32> {
         // SAFETY: a loaded set's 54 clips of standing and walking, each held by the set.
         unsafe { self.clips.stand().at(slot as usize).clip() }.map(|clip| clip.address())
     }
@@ -66,12 +67,13 @@ impl Motions<'_> {
     }
 }
 
-/// The lists of a mission's match, both of clips that only a calm man plays.
+/// The lists of a mission's match: two of clips that only a calm man plays, and a fallen player's.
 #[derive(Clone, Copy)]
 pub struct Lists<'t> {
     /// He stands and walks.
     pub calm: List<'t>,
     pub motions: Motions<'t>,
+    pub downed: List<'t>,
 }
 
 /// The seconds an animation of a tree still has: of the piece it plays, and of all its clip.
@@ -102,27 +104,39 @@ const ENDS: u16 = 2;
 /// The time group of the walking clips.
 const GAIT: u32 = 0;
 
+/// The animations of `player`'s tree that are his own and stay, each with its node and the clip it plays.
+///
+/// # Safety
+/// `player` is alive and his tree is changed by no one while they are gone through.
+pub(in crate::vostok) unsafe fn staying(
+    player: raw::Player,
+) -> impl Iterator<Item = (raw::AnimationState, raw::AnimationNode, u32)> {
+    // SAFETY: the caller's; a tree's animations, `animation_count` of them, their nodes and the nodes' pieces
+    // live with the tree.
+    let tree = unsafe { player.animation_tree().and_then(|tree| Some((read(tree.animation_count()), tree.animations()?))) };
+    tree.into_iter().flat_map(move |(count, animations)| {
+        (0..count as usize).filter_map(move |at| unsafe {
+            let animation = animations.at(at);
+            let node = animation.node()?;
+            let his = read(node.animated_object()) == player.address() && read(animation.weight_event()) & ENDS == 0;
+            let clip = node.intervals()?.at(read(animation.interval()) as usize).clip()?.address();
+            his.then_some((animation, node, clip))
+        })
+    })
+}
+
 /// What `player`'s tree plays, with the motion's clip that he is to play now. `own` is his weapon's list, where its
 /// plain clips are asked for.
 ///
 /// # Safety
 /// `player` is alive and his tree is changed by no one meanwhile.
 unsafe fn plays(player: raw::Player, doing: Doing, lists: Lists<'_>, motion: Option<ClipSlot>, own: Option<List<'_>>) -> Plays {
-    // SAFETY: the caller's; a tree's animations, `animation_count` of them, their nodes and the
-    // nodes' pieces live with the tree.
+    // SAFETY: the caller's; a node's pieces live with the tree.
     unsafe {
-        let Some((tree, animations)) = player.animation_tree().and_then(|tree| Some((tree, tree.animations()?))) else {
+        if player.animation_tree().is_none() {
             return Plays::Other;
-        };
-        let staying = || {
-            (0..read(tree.animation_count()) as usize).filter_map(|at| {
-                let animation = animations.at(at);
-                let node = animation.node()?;
-                let his = read(node.animated_object()) == player.address() && read(animation.weight_event()) & ENDS == 0;
-                let clip = node.intervals()?.at(read(animation.interval()) as usize).clip()?.address();
-                his.then_some((animation, node, clip))
-            })
-        };
+        }
+        let staying = || staying(player);
         let found = |clip: Option<u32>| staying().find(|(.., plays)| Some(*plays) == clip);
         if let Some(motion) = motion.filter(|&motion| found(lists.motions.clips.motion(motion)).is_some()) {
             return Plays::Motion(motion);
@@ -141,6 +155,22 @@ unsafe fn plays(player: raw::Player, doing: Doing, lists: Lists<'_>, motion: Opt
             return Plays::Plain;
         }
         if staying().any(|(_, node, _)| read(node.time_group()) == GAIT) { Plays::Walking } else { Plays::Other }
+    }
+}
+
+impl Motions<'_> {
+    /// Whether `player`'s tree has a motion's clip that is not on its way out.
+    pub fn is_played_by(&self, player: &Player<'_>) -> bool {
+        // SAFETY: the live player's tree, as in `plays`, on a thread that reads it for his hooks.
+        unsafe {
+            let tree = player.this.animation_tree();
+            let Some((tree, animations)) = tree.and_then(|tree| Some((tree, tree.animations()?))) else { return false };
+            (0..read(tree.animation_count()) as usize).any(|at| {
+                let animation = animations.at(at);
+                let clip = animation.node().and_then(|node| node.intervals()?.at(read(animation.interval()) as usize).clip());
+                read(animation.weight_event()) & ENDS == 0 && clip.is_some_and(|clip| self.slot_of(clip.address()).is_some())
+            })
+        }
     }
 }
 
@@ -180,6 +210,16 @@ impl<'t> Picked<'t> {
         unsafe {
             let (frame, request) = (site::frame(ctx)?, site::request(ctx)?);
             Picked::of(ctx.thread(), frame.state()?, request, frame.clips(), Doing::Stands)
+        }
+    }
+
+    /// At `calm_walk.crouch_clips`: the crouched states make their pair in the frame of the standing ones.
+    pub fn crouching(ctx: &'t Context<'_>) -> Option<Picked<'t>> {
+        use raw::site::calm_walk_crouch_clips as site;
+        // SAFETY: as `standing`.
+        unsafe {
+            let (frame, request) = (site::frame(ctx)?, site::request(ctx)?);
+            Picked::of(ctx.thread(), frame.state()?, request, frame.clips(), Doing::Crouches)
         }
     }
 
@@ -223,6 +263,7 @@ impl<'t> Picked<'t> {
         self.place
     }
 
+    /// By his keys alone: how fast he goes is the rule's to say.
     pub fn doing(&self) -> Doing {
         self.doing
     }
@@ -232,27 +273,37 @@ impl<'t> Picked<'t> {
         GameTime(unsafe { read(self.player.time()) })
     }
 
-    /// What he plays until this pick; `motion` as in [`plays`].
-    pub fn plays(&self, lists: Lists<'_>, motion: Option<ClipSlot>) -> Plays {
+    /// What he plays until this pick; `doing` is [`Self::doing`] at his pace, `motion` as in [`plays`].
+    pub fn plays(&self, doing: Doing, lists: Lists<'_>, motion: Option<ClipSlot>) -> Plays {
         // SAFETY: the picking player's own tree, on his thread, not yet given the new clips.
-        unsafe { plays(self.player, self.doing, lists, motion, None) }
+        unsafe { plays(self.player, doing, lists, motion, None) }
     }
 
     /// `pick` in place of the picked pair.
     pub fn take(self, lists: Lists<'_>, pick: Pick) {
-        let (list, (table, entry)) = match pick {
-            Pick::Calm(clip) => (lists.calm, (0, clip.slot())),
-            Pick::Motion(clip) => (lists.motions.clips, (u32::from(clip.entry().0), u32::from(clip.entry().1))),
+        // a list's four tables lie on end, so a slot of any of them is an entry of the first
+        let (list, slot) = match pick {
+            Pick::Calm(clip) => (lists.calm, clip.slot()),
+            Pick::Motion(clip) => (lists.motions.clips, u32::from(clip.get())),
         };
-        // SAFETY: the pair holds a reference of each of its clips, which goes back here; the game's
-        // own pick makes the new pair there with references of its own. The set is loaded.
-        unsafe {
-            for given in [self.pair.first(), self.pair.second()].into_iter().flatten() {
-                let holder = given.address();
-                raw::engine_managed_release((&raw const holder).cast_mut().cast());
-            }
-            raw::engine_movement_clip_pair(Some(list.clips), Some(self.pair), table, entry);
+        // SAFETY: the pick's pair, on his thread, and a loaded list.
+        unsafe { replace(self.pair, list, 0, slot) };
+    }
+}
+
+/// The pair of `list` at `table` and `entry` in place of the one that `pair` holds.
+///
+/// # Safety
+/// `pair` is a pick's own, made and not yet read, and alive for the hook.
+pub(in crate::vostok) unsafe fn replace(pair: raw::ClipPair, list: List<'_>, table: u32, entry: u32) {
+    // SAFETY: the pair holds a reference of each of its clips, which goes back here; the game's own pick
+    // makes the new pair there with references of its own. The set is loaded.
+    unsafe {
+        for given in [pair.first(), pair.second()].into_iter().flatten() {
+            let holder = given.address();
+            raw::engine_managed_release((&raw const holder).cast_mut().cast());
         }
+        raw::engine_movement_clip_pair(Some(list.clips), Some(pair), table, entry);
     }
 }
 
@@ -312,7 +363,7 @@ const RUN: u32 = 2;
 /// The state of a weapon that does nothing.
 const IDLE: u32 = 3;
 
-/// An upright man with a weapon who stands or walks, at his tick.
+/// A man with a weapon who stands, walks or crouches in place, at his tick.
 pub struct Ticked {
     player: raw::Player,
     place: Place,
@@ -343,6 +394,7 @@ impl Ticked {
             let animations = weapon.user_animations()?;
             let posture = animations.posture()?;
             let doing = match (read(posture.kind()), read(posture.motion())) {
+                (CROUCHED, ON_SITE) => Doing::Crouches,
                 (CROUCHED, _) => return None,
                 (_, ON_SITE) => Doing::Stands,
                 (_, RUN) => Doing::Walks,
@@ -357,6 +409,7 @@ impl Ticked {
         self.place
     }
 
+    /// By his keys alone: how fast he goes is the rule's to say.
     pub fn doing(&self) -> Doing {
         self.doing
     }
@@ -365,12 +418,12 @@ impl Ticked {
         self.time
     }
 
-    /// What he plays before this tick; `motion` as in [`plays`].
-    pub fn plays(&self, lists: Lists<'_>, motion: Option<ClipSlot>) -> Plays {
+    /// What he plays before this tick; `doing` is [`Self::doing`] at his pace, `motion` as in [`plays`].
+    pub fn plays(&self, doing: Doing, lists: Lists<'_>, motion: Option<ClipSlot>) -> Plays {
         // SAFETY: the live player's tree, on his thread, and the loaded set of the weapon in his hands.
         unsafe {
             let own = self.own.filter(|_| self.at_rest).map(|clips| List::new(lists.calm.thread, clips));
-            plays(self.player, self.doing, lists, motion, own)
+            plays(self.player, doing, lists, motion, own)
         }
     }
 

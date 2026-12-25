@@ -62,7 +62,7 @@ forms! {
         Relation = "relation", Delivered = "delivered", Found = "found", Armed = "armed", Open = "open",
         Done = "done", Asked = "asked", Answer = "answer", Radio = "radio", Variant = "variant",
         RestartsUsed = "restarts-used", Difficulty = "difficulty", Left = "left", FoesIn = "foes-in",
-        Failed = "failed", Lives = "lives", Thrown = "thrown",
+        Failed = "failed", Lives = "lives", Thrown = "thrown", Stashes = "stashes",
     }
 
     /// What a rule, a sequence, a scene or a talk does.
@@ -113,6 +113,11 @@ forms! {
     /// Who decides when a wave comes.
     WaveTiming in Words("wave-timing") {
         Paced = "paced", Now = "now",
+    }
+
+    /// How a door stands as the mission begins.
+    DoorStarts in Words("door-state") {
+        Open = "open", Shut = "shut",
     }
 
     /// What takes a target's lives.
