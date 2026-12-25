@@ -8,6 +8,7 @@ use std::fmt;
 use std::ops::Deref;
 
 use crate::names::Asks;
+use crate::trial::Trial;
 use crate::{Choice, ForMatch, Mission, Name, Variant};
 
 /// A mission as one match plays it. Each alias in it has become the name of the thing that it stands for with the options
@@ -36,6 +37,21 @@ impl ForMatch {
         Drawn::of(self, options)
     }
 
+    /// As [`ForMatch::draw`] by the trial's seed, but the variants whose option the trial names have that one. Every
+    /// variant is drawn, so naming one leaves the others' draws as they were. Whoever plays trials draws by this.
+    pub fn draw_for(self, trial: &Trial) -> Drawn {
+        let mut seed = trial.seed;
+        let mut below = |of: i64| (next(&mut seed) % of.unsigned_abs().max(1)) as i64;
+        let options = self.head.variants.iter().filter_map(|variant| {
+            let drawn = variant.draw(&mut below)?;
+            let named = trial.draws.iter().find(|(of, _)| *of == variant.name);
+            let option = named.map_or(&drawn.name, |(_, option)| option);
+            Some((variant.name.clone(), option.clone()))
+        });
+        let options = options.collect();
+        Drawn::of(self, options)
+    }
+
     /// The mission with these options drawn, by their variants.
     pub fn drawn(self, options: &BTreeMap<Name, Name>) -> Result<Drawn, NotDrawn> {
         let is_named = |variant: &Variant| {
@@ -50,6 +66,15 @@ impl ForMatch {
             None => Ok(Drawn::of(self, options.clone())),
         }
     }
+}
+
+/// splitmix64: the same seed gives the same numbers on every machine.
+fn next(seed: &mut u64) -> u64 {
+    *seed = seed.wrapping_add(0x9E37_79B9_7F4A_7C15);
+    let mut mixed = *seed;
+    mixed = (mixed ^ (mixed >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    mixed = (mixed ^ (mixed >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+    mixed ^ (mixed >> 31)
 }
 
 impl Drawn {

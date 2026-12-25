@@ -377,14 +377,14 @@ node | built | ambush | tell | | ~trap:trap remark:remark ~round:area | - | What
 # ---------------------------------------------------------------------------------------------------------
 # tests
 # ---------------------------------------------------------------------------------------------------------
-node | built | test-file | test | id:def(test) | humans:int[1..3]! difficulty:difficulty from:stage seed:int | test | A run by test players in the stand-in game
+node | built | test-file | test | id:def(test) | humans:int[1..3]! difficulty:difficulty from:stage seed:int[0..] | test | A run by test players in a match. "difficulty": the mission's first if left out. "seed": of whatever the test does not name, 1 if left out: the same seed, the same draw and the same chances of its men
 node | built | test | draw | v:variant o:option | | - | This run draws that option
 node | built | test | lies | t:thing p:point | | - | In this run the thing lies at that one of its places
 node | built | test | at | s:stage | | hints | What the test players do in that stage
 node | built | test | do | | | test-acts | Things the test does to the world at its start
 node | built | test | expect | | result:@result within:seconds stage:stage restarts-used:int never:@never holds:cond | - | What must come out: how it ends and how soon, the stage it reaches, restarts used, what must never happen, a condition that holds at the end
 node | built | hints | walk | | to:point! avoid:group | - | Walk there, round that group
-node | built | hints | sneak |  | to:point! | - | Walk there unseen: crouched, out of every guard's view, and no nearer than 3 m to a man
+node | built | hints | sneak |  | to:point! | - | Walk there unseen: crouched, waiting for gaps in the watch, and where there is room no nearer than 3 m to a man. The run fails if anybody of a hostile side becomes more alert than he was as a sneak began
 node | built | hints | answer | id:one(topic/answer) | | - | Pick this in the open talk or question
 node | built | hints | start | | | - | In the open brief: pick "Start the mission"
 node | built | hints | back | | | - | In the open brief: pick "Back to the questions"
@@ -396,7 +396,7 @@ node | built | hints | defend | a:area | | - | Stay inside and fight
 node | built | hints | idle | s:seconds | | - | Do nothing
 node | built | hints | fall | | player:int[1..3]! | - | That player lets himself be shot down
 node | built | hints | help | | player:int[1..3]! | - | Help that fallen player up
-node | built | hints | tell | c:character w:@word | | - | Tell him "Wait here" or "Follow me": with the use key at him, or, for "Follow me", with the call key from any distance
+node | built | hints | tell | c:character w:@word | | - | Walk to him until the panel offers the word and say it: "follow" from afar too, with the call key. The run fails if he is dead or a foe by then
 node | built | hints | skip | | | - | Vote to skip the short scene
 node | built | test-acts | kill | c:character | | - | He dies
 node | built | test-acts | kill-humans | | | - | Every player dies

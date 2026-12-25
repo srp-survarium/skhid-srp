@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{Mission, Name, NameKind, TextHash};
 
-pub const FORM: u32 = 28;
+pub const FORM: u32 = 30;
 
 #[derive(Serialize)]
 struct Saved<'a> {

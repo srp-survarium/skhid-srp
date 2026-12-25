@@ -1,5 +1,6 @@
 use super::*;
 use crate::kept_mission;
+use crate::trial::Trial;
 
 fn name(word: &str) -> Name {
     Name::new(word).unwrap()
@@ -51,4 +52,39 @@ fn a_mission_is_not_drawn_while_a_variant_has_no_option_named() {
     assert_eq!(for_match(kept()).drawn(&BTreeMap::new()), not_drawn);
     let of_another = [(name("way"), name("middle"))].into();
     assert_eq!(for_match(kept()).drawn(&of_another), not_drawn);
+}
+
+#[test]
+fn a_test_has_the_options_it_names_and_the_rest_by_its_seed() {
+    let mut mission = kept();
+    let mut time = mission.head.variants[0].clone();
+    time.name = name("time");
+    mission.head.variants.push(time);
+    let trial = |seed, draws| Trial {
+        humans: 1,
+        level: name("normal"),
+        seed,
+        draws,
+        from: None,
+        acts: Vec::new(),
+        stages: Vec::new(),
+        expect: Vec::new(),
+    };
+    let is_left = |trial: Trial, variant: &str| {
+        for_match(mission.clone())
+            .draw_for(&trial)
+            .has(&name(variant), &name("left"))
+    };
+    let by_seed = |variant: &str, draws: &[(Name, Name)]| {
+        (0..32)
+            .map(|seed| is_left(trial(seed, draws.to_vec()), variant))
+            .collect::<Vec<_>>()
+    };
+    let free = by_seed("time", &[]);
+    assert_eq!(by_seed("time", &[]), free);
+    assert!(free.contains(&true) && free.contains(&false), "{free:?}");
+    let named = [(name("way"), name("left"))];
+    assert_eq!(by_seed("way", &named), vec![true; 32]);
+    // Naming one variant's option leaves the others' draws as they were.
+    assert_eq!(by_seed("time", &named), free);
 }

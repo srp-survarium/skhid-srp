@@ -1,7 +1,10 @@
+use std::collections::BTreeMap;
+
 use mission::trial::{Act, Expect, Hint, Pick, Trial};
-use mission::words::TestResult;
+use mission::words::{PlayerWord, TestResult};
 use mission::{Name, Seconds, Spot, Whereabouts};
 
+use crate::definitions::Definitions;
 use crate::files::tests::{compiled, files, said};
 use crate::files::{Layer, Part, Texts};
 use crate::names::Seen;
@@ -10,7 +13,8 @@ use crate::reader::Reader;
 use crate::sample;
 
 pub(crate) const TRIALS: &str = "format 1
-test run humans=2 from=crossing {
+test run humans=2 difficulty=hard from=crossing seed=7 {
+    draw way right
     do {
         kill baker
     }
@@ -23,6 +27,8 @@ test run humans=2 from=crossing {
         answer stay
         start
         back
+        sneak to=tree_1
+        tell baker wait
     }
     expect result=won within=600
     expect result=won
@@ -44,6 +50,11 @@ fn name(word: &str) -> Name {
     Name::new(word).unwrap()
 }
 
+/// As the compiler reads them: the mission's first level is `normal`.
+fn read(definitions: &mut Definitions) -> BTreeMap<Name, Trial> {
+    super::read(definitions, &name("normal"))
+}
+
 #[test]
 fn a_trial_says_what_players_do_and_what_must_come_out() {
     let walk = |to, avoid| Hint::Walk {
@@ -59,9 +70,17 @@ fn a_trial_says_what_players_do_and_what_must_come_out() {
         Hint::Answer(Pick::Answer(name("stay"))),
         Hint::Start,
         Hint::Back,
+        Hint::Sneak { to: name("tree_1") },
+        Hint::Tell {
+            character: name("baker"),
+            word: PlayerWord::Wait,
+        },
     ];
     let run = Trial {
         humans: 2,
+        level: name("hard"),
+        seed: 7,
+        draws: vec![(name("way"), name("right"))],
         from: Some(name("crossing")),
         acts: vec![Act::Kill(name("baker"))],
         stages: vec![(name("crossing"), hints)],
@@ -78,6 +97,9 @@ fn a_trial_says_what_players_do_and_what_must_come_out() {
     };
     let idle = Trial {
         humans: 1,
+        level: name("normal"),
+        seed: 1,
+        draws: vec![],
         from: None,
         acts: vec![],
         stages: vec![],
@@ -87,7 +109,7 @@ fn a_trial_says_what_players_do_and_what_must_come_out() {
         }],
     };
     assert_eq!(
-        compiled(&texts(TRIALS), super::read),
+        compiled(&texts(TRIALS), read),
         Ok([(name("run"), run), (name("idle"), idle)].into())
     );
     let missed = asked::missed("test-file");
@@ -101,11 +123,11 @@ fn a_trial_says_what_players_do_and_what_must_come_out() {
 #[test]
 fn a_trial_expects_something() {
     let said = |new: &str| said(&texts(&TRIALS.replace("    expect within=60\n", new)));
-    let lacks = "first/tests/run.kdl:19: the block 'test' needs a line 'expect'";
+    let lacks = "first/tests/run.kdl:22: the block 'test' needs a line 'expect'";
     assert_eq!(said(""), [lacks]);
     let trials = TRIALS.replace("expect within=60", "expect");
-    let nothing = "first/tests/run.kdl:20: nothing is expected here: say how the mission ends, or what else must come out";
-    let read = compiled(&texts(&trials), super::read);
+    let nothing = "first/tests/run.kdl:23: nothing is expected here: say how the mission ends, or what else must come out";
+    let read = compiled(&texts(&trials), read);
     assert_eq!(read, Err(vec![nothing.to_owned()]));
 }
 
@@ -127,22 +149,21 @@ fn every_hint_and_act_is_compiled_or_told() {
 #[test]
 fn what_a_trial_cannot_do_yet_is_told_with_its_line() {
     for (old, new, line, form) in [
-        ("humans=1", "humans=1 seed=5", 19, "test seed="),
-        ("        back\n", "        idle 5\n", 14, "idle"),
-        ("kill baker", "kill-humans", 4, "kill-humans"),
+        ("        back\n", "        idle 5\n", 15, "idle"),
+        ("kill baker", "kill-humans", 5, "kill-humans"),
         (
             "within=600",
             "within=600 stage=crossing",
-            16,
+            19,
             "expect stage=",
         ),
-        ("    do {", "    draw way left\n    do {", 3, "draw"),
+        ("    do {", "    lies purse bridge\n    do {", 4, "lies"),
     ] {
         assert_eq!(TRIALS.matches(old).count(), 1, "{old}");
         let told = format!(
             "first/tests/run.kdl:{line}: '{form}' cannot be compiled yet: nothing plays it"
         );
-        let trials = compiled(&texts(&TRIALS.replace(old, new)), super::read);
+        let trials = compiled(&texts(&TRIALS.replace(old, new)), read);
         assert_eq!(trials, Err(vec![told]), "{new}");
     }
 }

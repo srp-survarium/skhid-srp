@@ -35,7 +35,7 @@ pub fn compile(sources: &Sources, game: &dyn GameData) -> Result<Mission, Vec<Fi
         objectives: story::objectives(&mut definitions),
         stages: story::stages(&mut definitions),
         talks: talk::read(&mut definitions),
-        trials: trial::read(&mut definitions),
+        trials: trial::read(&mut definitions, &sources.head().difficulties[0]),
         translations: translations::read(&mut definitions),
     };
     mission.number_waves();
