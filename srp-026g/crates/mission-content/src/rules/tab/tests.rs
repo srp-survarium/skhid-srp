@@ -242,7 +242,7 @@ fn a_task_that_an_earlier_stage_has_shown_can_still_be_open() {
         task("light", "order=2", "Light the lamps", long.trim_end())
     );
     for (name, order) in later.iter().zip(3..) {
-        let settings = format!("order={order} at-win=done");
+        let settings = format!("order={order} optional=#true at-win=done");
         tasks.push_str(&task(name, &settings, "Find some more oil", "Oil."));
     }
     let show: String = later
