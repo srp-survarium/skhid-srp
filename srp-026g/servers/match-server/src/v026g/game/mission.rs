@@ -8,7 +8,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use ::mission::cast::Man;
-use ::mission::words::{Alert, Bark};
+use ::mission::words::{Alert, Bark, Relation};
 use ::mission::map::Position;
 use ::mission::story::Order;
 use ::mission::{Arrival, Drawn, Name, Seconds};
@@ -38,6 +38,7 @@ use mission_run::word::{Friend, FriendWord, Orders};
 use crate::v026g::missions::{
     APART, Asked, Bodies, Calm, CalmHappens, CalmLook, Entry, Fallen, Field, Footing, Guards, InsideLook, Lending, MenInPlaces, News, OnGuard, Posts, Presence,
     Radio, ReliefLook, Reliefs, RollCalls, Said, Stands, Wave, BotNumbers, bots, comes_to, goes_to, laid_at_the_start, life_at, pairs,
+    way_out,
     posts_at_start, row_at, sound_of_bell, spots, starts_at, is_unwatched, who_wakes,
 };
 use crate::v026g::registry::Formed;
@@ -343,6 +344,23 @@ impl People {
         for &man in men {
             self.standing.bodies.dismiss(man);
         }
+    }
+
+    /// The players' enemies are done with the story. Whoever of them is in the match walks to a way out of the map, and
+    /// goes once no player sees him. Gives who they are.
+    fn break_off(&mut self) -> Vec<usize> {
+        let mission = self.mission.clone();
+        let cast = &mission.cast;
+        let is_enemy = |man: &Man| cast.relation(&cast.players, &cast.groups[man.group].side) == Relation::Hostile;
+        let men = cast.men().into_iter().enumerate();
+        let enemies: Vec<usize> = men.filter(|(_, man)| is_enemy(man)).map(|(man, _)| man).collect();
+        for &man in &enemies {
+            let came_by = self.standing.bodies.entry_of(man);
+            let way = came_by.and_then(|came_by| way_out(&mission.map, came_by));
+            self.standing.orders[man] = Orders::of_the_story(way.cloned().map(Order::Stay).as_ref());
+        }
+        self.dismiss(&enemies);
+        enemies
     }
 
     /// Whether somebody who is out of the story is still in the match.
@@ -914,7 +932,7 @@ impl Game {
     }
 
     /// The story has ended the fight. The games let nobody come to harm from now on and stop the time of whoever lies, no
-    /// wave that is still to come does, and the mission's people fight nobody.
+    /// wave that is still to come does, the mission's people fight nobody, and the players' enemies who are left go away.
     pub(super) fn end_fight(&mut self, now: Instant) {
         self.with_people(|game, people| {
             game.command(people, Command::FightEnded, now);
@@ -927,6 +945,8 @@ impl Game {
             if let Some(walkers) = game.walkers.as_mut() {
                 walkers.bots.end_the_fight();
             }
+            let broke_off = people.break_off();
+            game.has_new_duties(people, &broke_off);
         });
     }
 

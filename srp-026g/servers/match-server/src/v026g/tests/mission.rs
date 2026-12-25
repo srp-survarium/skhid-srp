@@ -1499,6 +1499,38 @@ fn a_man_whom_the_story_sends_out_leaves_only_once_no_player_sees_him() {
     bench.assert_no_faults();
 }
 
+/// The story ends the fight while the player stands beside a man of the wave: he is told to walk to the entry by which he
+/// came, his body stays while the player sees him, and it goes once the player has him out of sight.
+#[test]
+fn an_enemy_who_is_left_after_the_fight_walks_away_and_leaves_only_unseen() {
+    let comes = Rule { on: Event::Entered, ..at_the_bridge(vec![the_wave(&[name("bridge")])]) };
+    let end = at_the_bridge(vec![Step::Deed(Deed::EndFight)]);
+    let mission = with_rules(without_traps(), vec![comes, end]);
+    let entry = mission.map.points[&name("bridge")].position;
+    let of_match = mission.clone().for_match(&name("normal"), 1).expect("the level");
+    let mut men = of_match.cast.men().into_iter().zip(1_u8..);
+    let place = men.find(|(man, _)| man.wave.is_some()).expect("a man of the wave").1;
+    let hidden = [-21.0, 0.0, -20.0];
+    let mut bench = patrol_bench_of(mission, roster(&of_match, 1), walled_map_of(missions_map()));
+    let comings = |bench: &Bench| -> Vec<bool> {
+        let events = bench.game().events().iter();
+        events.filter(|(_, who, _)| *who == usize::from(place)).map(|&(_, _, entered)| entered).collect()
+    };
+    assert!(bench.until(3_000, plays));
+    show(&mut bench, 0, Some(hidden));
+    assert!(bench.until(30_000, |bench| comings(bench) == [true]), "{:?}", bench.game().events());
+
+    show(&mut bench, place.into(), Some(bridge()));
+    show(&mut bench, 0, Some(bridge()));
+    bench.run(10_000);
+    assert_eq!(comings(&bench), [true], "the player stands beside him");
+    let goal = bench.game().post_of(usize::from(place) - 1).expect("where he walks to");
+    assert!(goal.distance(entry) < 5.0, "{goal:?} is by the entry {entry:?}");
+    show(&mut bench, 0, Some(hidden));
+    assert!(bench.until(10_000, |bench| comings(bench) == [true, false]), "{:?}", comings(&bench));
+    bench.assert_no_faults();
+}
+
 /// The match of one player and [`the_mission`] with these rules, in which he stands at the bridge.
 fn bench_at_the_bridge(rules: Vec<Rule>) -> Bench {
     bench_of_one_at_the_bridge(with_rules(the_mission(), rules))
