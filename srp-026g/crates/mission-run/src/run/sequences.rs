@@ -116,18 +116,15 @@ impl<'a> Playing<'a> {
 
     /// The first sequence that waits for this question goes on with the steps of this answer, which is kept.
     fn choose(&mut self, question: &Name, answer: &Name, now: Duration) {
-        let asks = |one: &Sequence| one.choice().is_some_and(|ask| ask.question == *question);
-        let Some(at) = self.state.sequences.iter().position(asks) else {
+        let asks = |one: &&mut Sequence| one.choice().is_some_and(|ask| ask.question == *question);
+        let Some(sequence) = self.state.sequences.iter_mut().find(asks) else {
             return;
         };
-        let sequence = &mut self.state.sequences[at];
-        let Some(ask) = sequence.choice() else {
+        let Next::AfterChoice(ask) = std::mem::replace(&mut sequence.next, Next::At(now)) else {
             return;
         };
-        let offered = ask.answers.iter().find(|offered| offered.name == *answer);
-        let steps = offered.map(|offered| offered.answer.steps.clone()).unwrap_or_default();
-        sequence.puts_ahead(steps);
-        sequence.next = Next::At(now);
+        let chosen = ask.answers.into_iter().find(|offered| offered.name == *answer);
+        sequence.puts_ahead(chosen.map_or_else(Vec::new, |offered| offered.answer.steps));
         self.state.answers.insert(question.clone(), answer.clone());
         self.run_sequences(now, Pace::Waits);
     }

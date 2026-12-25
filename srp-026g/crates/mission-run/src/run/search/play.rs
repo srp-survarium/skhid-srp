@@ -300,12 +300,10 @@ impl<'a> Playing<'a> {
             let later = self.run.finish_sequences(self.run.state().time, self.world);
             self.absorb(later);
             if let Some(ask) = self.run.choice().cloned() {
-                // A choice has answers: the checker of its lines has seen to it.
-                if let Some(answer) = self.world.chooses(&ask) {
-                    let chosen = self.run.choose(&ask.question, answer, self.run.state().time, self.world);
-                    self.absorb(chosen);
-                    continue;
-                }
+                let answer = self.world.chooses(&ask);
+                let chosen = self.run.choose(&ask.question, answer, self.run.state().time, self.world);
+                self.absorb(chosen);
+                continue;
             }
             let state = self.run.state();
             let is_over = |(_, stage): &(Name, Name)| state.stage != *stage || state.end.is_some();

@@ -142,9 +142,9 @@ impl<'a> Free<'a> {
     }
 
     /// Which of its answers the players give to the choice that the story puts to them.
-    pub fn chooses<'b>(&self, ask: &'b Ask) -> Option<&'b Name> {
+    pub fn chooses<'b>(&self, ask: &'b Ask) -> &'b Name {
         let picked = self.one_of(Asked::Answer(ask.question.clone()), ask.answers.len());
-        ask.answers.get(picked).map(|offered| &offered.name)
+        &ask.answers[picked].name
     }
 
     fn one_of(&self, asked: Asked, of: usize) -> usize {

@@ -185,6 +185,7 @@ impl Scenes {
         self.open.is_some()
     }
 
+    /// The players who hear what is open.
     pub fn hearers(&self) -> BTreeSet<usize> {
         let open = self.open.as_ref();
         open.map_or_else(BTreeSet::new, |open| open.hearers.clone())
