@@ -45,14 +45,15 @@ CONNECTS, CONNECTED = 0x21C07C, 0x21C086 # connect_to_match connects, EBX the ne
 
 SCENE, PLAYER, CLIP_LIST = 0x40, 0x54, 0x7A
 RULES = (93, 91, 90, 94)                 # a Team Deathmatch's, by their classes
-LIST_PATHS = [b"gameplay/srp/calm_walk.user_animations", b"gameplay/srp/motions.user_animations"]
+LIST_PATHS = [b"gameplay/srp/calm_walk.user_animations", b"gameplay/srp/motions.user_animations",
+              b"gameplay/srp/downed.user_animations"]
 SLOTS, DEATHS = 0x488 // 4, 2            # the clips of a list for each view, and its ways to die
 
 PARTS = 0x36400000
 OPTIONS, OPTIONS_PLACE, KIT, KIT_SIZE = PARTS, 0x45FC, 0x758, 0x704
 RESULTS, RESULT, RESULT_SIZE = PARTS + 0x60000, 0x50, 0x2E0
 RESOURCES, RESOURCE_SIZE, REFERENCES = PARTS + 0x80000, 0x200, 0xD0
-CALM_LIST, MOTIONS_LIST = LISTS = [PARTS + 0xA0000, PARTS + 0xA8000]    # by their paths
+CALM_LIST, MOTIONS_LIST, DOWNED_LIST = LISTS = [PARTS + 0xA0000, PARTS + 0xA8000, PARTS + 0x98000]    # by their paths
 VALUES, QUERY, REGISTRY, COOK = (PARTS + 0xB0000 + 0x1000 * at for at in range(4))
 RULE_TABLE, RULE_REGISTERS = PARTS + 0xB4000, PARTS + 0xB4100
 NETWORK_CLIENT, NETWORK_CLIENT_SIZE = 0x37000000, 0x200000

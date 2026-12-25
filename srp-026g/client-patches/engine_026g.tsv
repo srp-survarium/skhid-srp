@@ -528,7 +528,7 @@ engine_weapon_first_person	0x243940	EAX:weapon	unsigned char engine_weapon_first
 engine_weapon_remove_aimed_scope	0x244c50	ESI:weapon EDI:scene_reference	void engine_weapon_remove_aimed_scope(struct weapon *weapon, struct scene_reference *scene_reference)	thunk	
 engine_set_model_visible	0x253e0	ESP+4:receiver ESP+8:model ESP+12:surface ESP+16:views	void engine_set_model_visible(struct scene_renderer *renderer, struct scene_model_ref *model, unsigned int surface, unsigned int views)	thunk	
 engine_lobby_character_on_player_ready	0x284f20	ECX:lobby_character ESP+4:result	void engine_lobby_character_on_player_ready(struct lobby_character *character, const struct queries_result *result)	thiscall	
-engine_player_turn	0x2D8AD0	EDI:player ESP+4:by	void engine_player_turn(struct player *player, const float *by)	thunk	
+engine_player_turn	0x2D8AD0	EDI:receiver ESP+4:angles	void engine_player_turn(struct player *player, const float *by)	thunk	
 engine_hand_set_target	0x392CE0	EAX:hand ECX:solver EDI:now ESP+4:short ESP+8:target	void engine_hand_set_target(unsigned int hand, struct hand_ik *solver, unsigned int now, unsigned int short_blend, unsigned int target)	thunk	
 engine_fingers_set_target	0x390B50	EAX:hand EDI:now ESP+4:corrector ESP+8:short ESP+12:target	void engine_fingers_set_target(unsigned int hand, unsigned int now, struct finger_hand *corrector, unsigned int short_blend, unsigned int target)	thunk	
 engine_managed_release	0x011450	ECX:holder	void engine_managed_release(void *holder)	thunk	

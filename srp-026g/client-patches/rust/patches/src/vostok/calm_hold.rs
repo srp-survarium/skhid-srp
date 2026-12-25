@@ -162,36 +162,40 @@ impl<'t> Hands<'t> {
 
     /// Both hands and their fingers go where the clip has them, from wherever on the gun they are.
     pub fn both_go_free(&self) {
+        let free = |at: u32, place: u32| (at != place).then_some(place);
         for hand in [LEFT, RIGHT] {
-            self.go_from(hand, |at, number: Number| (at != number(Goes::Free)).then(|| number(Goes::Free)));
+            self.sends(hand, |at| free(at, Goes::Free.target()), |at| free(at, Goes::Free.fingers()));
         }
     }
 
-    /// Both go back from where the clip has them to where each was before: the weapon keeps that of each hand.
+    /// Both go back from where the clip has them to where each was before: the weapon keeps that of each.
     pub fn both_go_back(&self) {
+        let back = |at: u32, free: u32, before: u32| (at == free && before != free).then_some(before);
         for hand in [LEFT, RIGHT] {
             // SAFETY: the live weapon's own records of one of its two hands.
-            let before = unsafe {
-                (read(self.weapon.hand_ik().at(hand as usize).previous()), read(self.weapon.hand_fingers().at(hand as usize).previous()))
+            let (of_hand, of_fingers) = unsafe {
+                let solver = self.weapon.hand_ik().at(hand as usize);
+                (read(solver.previous()), read(self.weapon.hand_fingers().at(hand as usize).previous()))
             };
-            self.go_from(hand, |at, number: Number| {
-                let back = if number(Goes::Free) == Goes::Free.target() { before.0 } else { before.1 };
-                (at == number(Goes::Free) && back != at).then_some(back)
-            });
+            self.sends(
+                hand,
+                |at| back(at, Goes::Free.target(), of_hand),
+                |at| back(at, Goes::Free.fingers(), of_fingers),
+            );
         }
     }
 
-    /// `to` says of the hand and of its fingers, each by the number of the place it is at, where it sets off to.
-    fn go_from(&self, hand: u32, to: impl Fn(u32, Number) -> Option<u32>) {
+    /// Sends one hand, and its fingers, off: each to what is said of it by the number of the place it is at.
+    fn sends(&self, hand: u32, to: impl Fn(u32) -> Option<u32>, fingers_to: impl Fn(u32) -> Option<u32>) {
         let (long, now) = (0, self.time.0);
         // SAFETY: the live weapon's solver and corrector, by the game's own change of a target (as
         // 0x298680 makes one), on the simulation's thread; the hand is one of the two.
         unsafe {
             let (solver, fingers) = (self.weapon.hand_ik(), self.weapon.hand_fingers());
-            if let Some(target) = to(read(solver.at(hand as usize).target()), Goes::target) {
+            if let Some(target) = to(read(solver.at(hand as usize).target())) {
                 raw::engine_hand_set_target(hand, Some(solver), now, long, target);
             }
-            if let Some(target) = to(read(fingers.at(hand as usize).target()), Goes::fingers) {
+            if let Some(target) = fingers_to(read(fingers.at(hand as usize).target())) {
                 raw::engine_fingers_set_target(hand, now, Some(fingers), long, target);
             }
         }
