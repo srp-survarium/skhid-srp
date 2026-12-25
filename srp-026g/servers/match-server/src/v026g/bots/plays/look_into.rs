@@ -295,7 +295,7 @@ mod tests {
     fn while_others_go_he_is_at_his_post_and_faces_the_place() {
         let post = Vec3::new(20.0, 0.0, 30.0);
         let mut s = field(Errand::StandsTo(THING));
-        s.duty = Some(Duty::Post(Post { at: post, looks: vec![STANDS] }));
+        s.duty = Some(Duty::Post(Post { at: post, looks: vec![STANDS], pace: None }));
         assert_eq!(s.candidates(0)[0].kind, PlayKind::LookInto);
         assert!(does(&mut s, 60).iter().all(|intent| intent.look == Look::At(THING)));
         assert!(s.view.places[0].feet.distance_xz(post) <= THERE_M);

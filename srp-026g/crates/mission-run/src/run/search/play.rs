@@ -336,7 +336,7 @@ impl<'a> Playing<'a> {
                     let gone = Who::Company(Company::Group(group));
                     self.unbrought.extend(self.world.men.brought(&gone).iter().cloned());
                 }
-                Deed::Hint(_) | Deed::Say { .. } | Deed::Order { .. } | Deed::Release(_) | Deed::Wave { .. } | Deed::EndFight => {}
+                Deed::Hint(_) | Deed::Say { .. } | Deed::Order { .. } | Deed::Release(_) | Deed::Wave { .. } | Deed::Go { .. } | Deed::EndFight => {}
             }
         }
         self.deeds.clear();

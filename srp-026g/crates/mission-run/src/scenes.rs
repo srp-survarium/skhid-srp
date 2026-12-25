@@ -32,6 +32,7 @@ use mission::{Drawn, Language, Name, Speaker, Text};
 use super::in_play::Scene;
 use super::run::{Note, Noted, Round, Run};
 use super::watch::Offer;
+use super::world_scenes::has_arrived;
 use super::tell::talk::{Kind, Seen, TalkLine};
 use super::tell::{HEARD_WITHIN, Moment, Told, filled_in, reading_time, time_to_read};
 use fight::{HeldOff, is_kept_off};
@@ -149,6 +150,13 @@ enum Waits {
     Pick,
     /// The squad votes under a job's brief.
     Vote(Voting),
+    /// A man has been sent somewhere and is waited for until this time; then comes `on_timeout`.
+    Walk {
+        who: Name,
+        to: Name,
+        until: Duration,
+        on_timeout: Vec<Step>,
+    },
 }
 
 /// What comes of picking an answer.
@@ -210,7 +218,7 @@ impl Scenes {
         }
         match (pick.row, &open.waits) {
             (0, Waits::Read(_)) => open.waits = Waits::Read(scene.sight.at),
-            (0, Waits::Pick | Waits::Vote(_)) | (_, Waits::Read(_)) => {}
+            (0, Waits::Pick | Waits::Vote(_)) | (_, Waits::Read(_) | Waits::Walk { .. }) => {}
             (row, Waits::Pick) => self.picks(row, run, scene, readers),
             (row, Waits::Vote(_)) => self.votes(from, row, run, scene),
         }
@@ -317,12 +325,23 @@ impl Scenes {
             match &open.waits {
                 Waits::Read(until) if *until <= scene.sight.at => {}
                 Waits::Read(_) | Waits::Pick => return,
+                Waits::Walk { who, to, .. } if has_arrived(run, scene, who, to) => {}
+                Waits::Walk { until, on_timeout, .. } if *until <= scene.sight.at => {
+                    for step in on_timeout.iter().rev() {
+                        open.ahead.push_front(step.clone());
+                    }
+                }
+                Waits::Walk { .. } => return,
                 Waits::Vote(_) => {
                     if self.holds_vote(run, scene, readers) {
                         continue;
                     }
                     return;
                 }
+            }
+            // A walk that is over is waited for no more.
+            if let Waits::Walk { .. } = open.waits {
+                open.waits = Waits::Read(scene.sight.at);
             }
             match open.ahead.pop_front() {
                 Some(Step::Deed(Deed::Say { speaker, line, gesture })) => {
@@ -338,6 +357,16 @@ impl Scenes {
                     }
                 }
                 Some(Step::Wait(time)) => open.waits = Waits::Read(scene.sight.at + time.duration()),
+                Some(Step::Go { who, to, pace, timeout, on_timeout }) => {
+                    open.waits = Waits::Walk {
+                        who: who.clone(),
+                        to: to.clone(),
+                        until: scene.sight.at + timeout.duration(),
+                        on_timeout: on_timeout.clone(),
+                    };
+                    let step = Step::Go { who, to, pace, timeout, on_timeout };
+                    take(&step, run, scene, round);
+                }
                 Some(step) => {
                     take(&step, run, scene, round);
                     self.leave_if_the_stage_ended(run, scene, round);

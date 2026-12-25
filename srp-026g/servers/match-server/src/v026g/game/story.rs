@@ -449,6 +449,9 @@ impl Game {
             Deed::Hint(_) | Deed::Say { .. } | Deed::Talk(_) => {}
             Deed::Order { who, order } => self.order(&meant(&mission.cast, parts, who), Some(order)),
             Deed::Release(who) => self.order(&meant(&mission.cast, parts, who), None),
+            Deed::Go { who, to, pace } => {
+                self.send(&meant(&mission.cast, parts, &Who::Character(who.clone())), to, *pace);
+            }
             Deed::EndFight => self.end_fight(now),
             Deed::Dismiss(group) => {
                 if let Some(people) = self.own.people_mut() {

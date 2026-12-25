@@ -132,7 +132,7 @@ impl Squad {
     /// This man has his post there and looks at one thing.
     fn posts(&mut self, man: Place, stands: [f32; 2], looks_at: [f32; 2]) {
         self.game.stands_at(man, at(stands));
-        self.game.bots.give_duty(man, Some(Duty::Post(Post { at: at(stands), looks: vec![at(looks_at)] })));
+        self.game.bots.give_duty(man, Some(Duty::Post(Post { at: at(stands), looks: vec![at(looks_at)], pace: None })));
     }
 
     /// 25 ms go by.

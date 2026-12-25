@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::condition::{Condition, Quantity};
 use crate::names::{Asks, NameKind, all};
-use crate::words::{How, HumanEvent, OnOff, TaskVerb};
+use crate::words::{GoPace, How, HumanEvent, OnOff, TaskVerb};
 use crate::{Arrival, Metres, Mission, Name, Percent, Played, Seconds, Speaker, Spot, Text, Whereabouts, Who};
 
 /// Something that is asked of the players.
@@ -281,6 +281,16 @@ pub enum Step {
     },
     /// So long before the next step of its sequence.
     Wait(Seconds),
+    /// He walks to the point, and the next step of the sequence comes when he is there, or after `timeout`.
+    Go {
+        who: Name,
+        to: Name,
+        /// None: as he walks of himself.
+        pace: Option<GoPace>,
+        timeout: Seconds,
+        /// What comes first of what is next, if he is not there in time.
+        on_timeout: Vec<Step>,
+    },
     /// The steps of `then` if this holds as the story comes to them, and otherwise the others.
     If {
         only_if: Condition,
@@ -323,6 +333,12 @@ pub enum Deed {
         order: Order,
     },
     Release(Who),
+    /// He goes to the point and stays there: what a `go` has him do.
+    Go {
+        who: Name,
+        to: Name,
+        pace: Option<GoPace>,
+    },
     /// The group goes out of the story: its people are none of its any more, and give their bodies back once nobody sees
     /// them go.
     Dismiss(Name),
@@ -544,7 +560,7 @@ impl Step {
                 Step::walk(then, each);
                 Step::walk(otherwise, each);
             }
-            if let Step::Sequence(steps) | Step::Beside { steps, .. } = step {
+            if let Step::Sequence(steps) | Step::Beside { steps, .. } | Step::Go { on_timeout: steps, .. } = step {
                 Step::walk(steps, each);
             }
         }
@@ -561,7 +577,7 @@ impl Step {
                 Step::walk_mut(then, each);
                 Step::walk_mut(otherwise, each);
             }
-            if let Step::Sequence(steps) | Step::Beside { steps, .. } = step {
+            if let Step::Sequence(steps) | Step::Beside { steps, .. } | Step::Go { on_timeout: steps, .. } = step {
                 Step::walk_mut(steps, each);
             }
         }
@@ -598,6 +614,11 @@ impl Asks for Step {
             Step::Play(scene) => each(NameKind::Scene, scene),
             Step::Show(cutscene) => each(NameKind::Cutscene, cutscene),
             Step::Beside { after: _, steps } => steps.asks(each),
+            Step::Go { who, to, pace: _, timeout: _, on_timeout } => {
+                each(NameKind::Character, who);
+                each(NameKind::Point, to);
+                on_timeout.asks(each);
+            }
             Step::Win | Step::Timer { .. } | Step::Cancel(_) | Step::Wait(_) => {}
         }
     }
@@ -628,6 +649,10 @@ impl Asks for Deed {
                 order.asks(each);
             }
             Deed::Release(who) => who.asks(each),
+            Deed::Go { who, to, pace: _ } => {
+                each(NameKind::Character, who);
+                each(NameKind::Point, to);
+            }
             Deed::Dismiss(group) => each(NameKind::Group, group),
             Deed::EndFight => {}
             Deed::Wave {

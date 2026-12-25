@@ -54,7 +54,7 @@ fn of_steps<'a>(steps: &'a [Step], conditions: &mut Vec<&'a Condition>) {
             of_steps(then, conditions);
             of_steps(otherwise, conditions);
         }
-        if let Step::Sequence(steps) | Step::Beside { after: _, steps } = step {
+        if let Step::Sequence(steps) | Step::Beside { after: _, steps } | Step::Go { on_timeout: steps, .. } = step {
             of_steps(steps, conditions);
         }
     }
@@ -64,11 +64,13 @@ fn of_steps<'a>(steps: &'a [Step], conditions: &mut Vec<&'a Condition>) {
 /// fired or not: it is all the same to what comes.
 pub(super) fn changes_the_story(steps: &[Step]) -> bool {
     steps.iter().any(|step| match step {
-        Step::Deed(Deed::Hint(_) | Deed::Say { .. } | Deed::Order { .. } | Deed::Release(_) | Deed::Wave { .. }) => false,
+        Step::Deed(Deed::Hint(_) | Deed::Say { .. } | Deed::Order { .. } | Deed::Release(_) | Deed::Wave { .. } | Deed::Go { .. }) => false,
         // Which plan a group fights by is the match's to see: no rule asks.
         Step::Encounter(_) => false,
         Step::Sequence(steps) | Step::Beside { after: _, steps } => changes_the_story(steps),
         Step::Wait(_) => false,
+        // Where a man goes is the match's; what comes if he is late may be the story's.
+        Step::Go { on_timeout, .. } => changes_the_story(on_timeout),
         Step::If { only_if: _, then, otherwise } => changes_the_story(then) || changes_the_story(otherwise),
         Step::Goto(_)
         | Step::Win

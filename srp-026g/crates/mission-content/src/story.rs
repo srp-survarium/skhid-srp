@@ -344,6 +344,13 @@ fn step(reader: &mut Reader, line: Given) -> Option<Step> {
         StepKind::Wait => Step::Wait(line.one("s")),
         StepKind::Play => Step::Play(line.one("s")),
         StepKind::Show => Step::Show(line.one("c")),
+        StepKind::Go => Step::Go {
+            who: line.one("c"),
+            to: line.one("to"),
+            pace: line.at_most_one("pace"),
+            timeout: line.one("timeout"),
+            on_timeout: line.block().at_most_once("on-timeout").map_or_else(Vec::new, |other| steps(reader, other.block())),
+        },
         StepKind::Marker
         | StepKind::Unmark
         | StepKind::Reveal
@@ -367,7 +374,6 @@ fn step(reader: &mut Reader, line: Given) -> Option<Step> {
         | StepKind::MusicOff
         | StepKind::Face
         | StepKind::Until
-        | StepKind::Go
         | StepKind::Ask
         | StepKind::Together
         | StepKind::OnTimeout

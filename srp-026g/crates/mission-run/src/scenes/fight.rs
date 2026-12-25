@@ -13,10 +13,7 @@ use mission::words::OnFight;
 use super::{Open, Readers, Scenes, Waits, near_to, note, pages, speaker};
 use crate::in_play::Scene;
 use crate::run::{Round, Run};
-
-/// So long nobody is threatened before a talk that a fight has closed opens again (a choice: longer than a foe is out of
-/// sight as he changes his cover).
-const QUIET_BEFORE: Duration = Duration::from_secs(5);
+use crate::world_scenes::QUIET_BEFORE;
 
 /// A talk that a fight keeps closed.
 #[derive(Clone, Copy)]

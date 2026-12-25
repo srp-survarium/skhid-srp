@@ -9,7 +9,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use ::mission::cast::Man;
-use ::mission::words::{Alert, Bark};
+use ::mission::words::{Alert, Bark, GoPace};
 use ::mission::map::Position;
 use ::mission::story::Order;
 use ::mission::{Arrival, Drawn, Mission, Name, Seconds};
@@ -553,6 +553,8 @@ impl People {
         let told = if self.standing.orders[man].waits() { Told::ToWait } else { Told::ToCome };
         // Who is to hold or to attack an area goes into it and has his post there.
         let mut ground = None;
+        // Only a `go` of the story sets a pace, and it goes with the order to stay where he was sent.
+        let pace = self.standing.orders[man].pace();
         let sent_to = match self.standing.orders[man].order() {
             Some(Order::Follow { .. }) => {
                 self.standing.stands_at[man] = None;
@@ -587,14 +589,14 @@ impl People {
         let duty = his.unwrap_or_else(|| {
             if let Some(ground) = &ground {
                 let at = self.free_spot(world.as_deref(), man, None, ground.middle());
-                return Duty::Post(Post { at, looks: Vec::new() });
+                return Duty::Post(Post { at, looks: Vec::new(), pace: None });
             }
             let men = self.mission.cast.men();
             let his_point = sent_to.or_else(|| starts_at(&men[man]));
             let point = his_point.map(|point| bots::at(map, point));
             let near = point.unwrap_or_else(|| bots::at(map, entry));
             let looks = bots::ahead(map, his_point.unwrap_or(entry));
-            Duty::Post(Post { at: self.free_spot(world.as_deref(), man, point, near), looks: looks.into_iter().collect() })
+            Duty::Post(Post { at: self.free_spot(world.as_deref(), man, point, near), looks: looks.into_iter().collect(), pace })
         });
         self.standing.stands_at[man] = match &duty {
             Duty::Post(post) => Some(post.at),
@@ -936,10 +938,20 @@ impl Game {
 
     /// The story gives these men this order; None: they go back to their own lives. Whoever has not come yet does it once he comes.
     pub(super) fn order(&mut self, men: &[usize], order: Option<&Order>) {
+        self.gives(men, order, &Orders::of_the_story(order));
+    }
+
+    /// Sends them to the point, to stay there.
+    pub(super) fn send(&mut self, men: &[usize], to: &Name, pace: Option<GoPace>) {
+        let orders = Orders::going(to, pace);
+        self.gives(men, orders.order(), &orders);
+    }
+
+    fn gives(&mut self, men: &[usize], order: Option<&Order>, orders: &Orders) {
         self.with_people(|game, people| {
             for &man in men {
                 people.standing.quarries.is_ordered(people.mission.cast.men()[man].group, order);
-                people.standing.orders[man] = Orders::of_the_story(order);
+                people.standing.orders[man] = orders.clone();
                 people.in_steps.forget(man);
             }
             for man in people.whom_it_concerns(men) {
