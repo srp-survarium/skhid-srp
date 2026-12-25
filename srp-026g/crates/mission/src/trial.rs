@@ -69,6 +69,8 @@ pub enum Pick {
 pub struct Expect {
     pub result: Option<TestResult>,
     pub within: Option<Seconds>,
+    /// The players die so many times in all at the most; None: as often as they like.
+    pub deaths: Option<i64>,
 }
 
 impl Asks for Trial {

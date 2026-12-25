@@ -382,7 +382,7 @@ node | built | test | draw | v:variant o:option | | - | This run draws that opti
 node | built | test | lies | t:thing p:point | | - | In this run the thing lies at that one of its places
 node | built | test | at | s:stage | | hints | What the test players do in that stage
 node | built | test | do | | | test-acts | Things the test does to the world at its start
-node | built | test | expect | | result:@result within:seconds stage:stage restarts-used:int never:@never holds:cond | - | What must come out: how it ends and how soon, the stage it reaches, restarts used, what must never happen, a condition that holds at the end
+node | built | test | expect | | result:@result within:seconds deaths:int[0..] stage:stage restarts-used:int never:@never holds:cond | - | What must come out: how it ends and how soon, the stage it reaches, restarts used, what must never happen, a condition that holds at the end; "deaths": the players die so many times in all at the most (as often as they like, if left out)
 node | built | hints | walk | | to:point! avoid:group | - | Walk there, round that group
 node | built | hints | sneak |  | to:point! | - | Walk there unseen: crouched, waiting for gaps in the watch, and where there is room no nearer than 3 m to a man. The run fails if anybody of a hostile side becomes more alert than he was as a sneak began
 node | built | hints | answer | id:one(topic/answer) | | - | Pick this in the open talk or question
