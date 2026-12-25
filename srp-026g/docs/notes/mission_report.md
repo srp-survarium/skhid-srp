@@ -24,6 +24,9 @@ A game without the patch would read the body as a premium offer and open that wi
 patch, `mission_panel.md`); the handler's patch ships in the release that first has missions, and a test build's
 exe and server are made of the same commit.
 
+The server holds this in a type: the message is made only by `ServerMessage::mission_report`, with a `PanelSpoke`
+that the panel's first word gives and the session that asks must match (`survarium::v026g::lobby`).
+
 ## The game's side (patch 615)
 
 `rust/patches/src/mission_results.rs`. The last report's body is kept. The lobby movie asks for its match's report
