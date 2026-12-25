@@ -311,7 +311,7 @@ impl Game {
     /// Takes a mission's story on, from the beginning of play to its end. A mission that cannot be played ends its match
     /// without a verdict.
     pub(super) fn play_story(&mut self, now: Instant) {
-        if self.clock_start.is_none() || self.finished_at.is_some() || self.ending.is_some() {
+        if self.clock_start.is_none() || self.finished_at.is_some() || self.ending.is_some() || self.standstill.stands() {
             return;
         }
         let played = self.with_story(|game, story| {
@@ -363,7 +363,7 @@ impl Game {
             // Poses, gestures and lines are not shown yet: the men stand at their posts.
             log::debug!("Match {:#x}: at the sites: {happens:?}", self.id);
         }
-        let reckoned = reckoned(&view, |place| people.lies(place), |place| people.has_medkit(place));
+        let reckoned = reckoned(&view, |place| people.lies(place), |place| people.is_killed(place), |place| people.has_medkit(place));
         let is_clear = |from, to| is_clear(&map, from, to);
         let done = walkers.bots.take_done();
         let wrecked = walkers.bots.take_wrecked();

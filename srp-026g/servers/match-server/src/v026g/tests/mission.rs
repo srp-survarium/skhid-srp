@@ -1427,6 +1427,107 @@ fn a_waves_men_have_places_and_come_once_the_story_sends_them() {
     bench.assert_no_faults();
 }
 
+/// The match of these players who play at the bridge, the game of `silent` of whom says nothing from now on, until its place is held.
+fn bench_with_a_dead_line(players: usize, silent: usize) -> Bench {
+    let setup = roster(&the_mission(), players);
+    let mut bench = bench_of(the_mission(), setup, Settings::default());
+    (0..players).for_each(|player| bench.join(player));
+    assert!(bench.until(3_000, plays));
+    bench.run_long(5_000);
+    bench.clients[silent].silent = true;
+    assert!(bench.until(12_000, |bench| bench.game().holds_place_for_rejoin()), "{}", bench.stages());
+    bench
+}
+
+/// The clock of a mission stands from when its only player's line is found dead until his game, started anew, plays: he misses nothing
+/// of it, and it does not end by its limit meanwhile.
+#[test]
+fn a_mission_stands_still_until_its_only_player_is_back() {
+    let mut bench = bench_with_a_dead_line(1, 0);
+    let stands_at = bench.clock();
+    bench.run_long(90_000);
+    assert!(bench.clock() <= stands_at + 50, "{} ms after {stands_at} ms", bench.clock());
+    assert!(bench.results.try_recv().is_err(), "it is not over");
+
+    bench.restart(0);
+    bench.join(0);
+    assert!(!bench.game().holds_place_for_rejoin());
+    let back_at = bench.clock();
+    assert!(back_at < stands_at + 3_000, "{back_at} ms after {stands_at} ms");
+    bench.run_long(10_000);
+    assert!((9_800..10_300).contains(&(bench.clock() - back_at)));
+    assert!(bench.results.try_recv().is_err(), "it goes on");
+    bench.assert_no_faults();
+}
+
+/// It stands still for no longer than its place is held. Then it is over as one that everybody left.
+#[test]
+fn a_mission_whose_player_does_not_come_back_is_over_when_his_place_is_given_up() {
+    let mut bench = bench_with_a_dead_line(1, 0);
+    let held_at = bench.ms;
+    let result = loop {
+        bench.run_long(250);
+        if let Ok(result) = bench.results.try_recv() {
+            break result;
+        }
+        assert!(bench.ms < held_at + 185_000, "it goes on");
+    };
+    assert!((179_000..182_000).contains(&(bench.ms - held_at)), "after {} ms", bench.ms - held_at);
+    assert_eq!(result.end, MatchEnd::Deserted);
+}
+
+/// With a mate in it a mission goes on. The place of the one who is away is held for longer than a match of bots holds one, and he
+/// comes back to it.
+#[test]
+fn a_mission_goes_on_while_a_mate_is_there_and_holds_the_other_ones_place() {
+    let mut bench = bench_with_a_dead_line(2, 1);
+    let held_at = bench.clock();
+    bench.run_long(60_000);
+    assert!(bench.clock() >= held_at + 59_000, "it goes on");
+    let left = bench.clients[0].got(|message| matches!(message, ServerMessage::PlayerLeft { player: 1, .. }).then_some(()));
+    assert!(left.is_empty(), "his body stays");
+    bench.restart(1);
+    bench.join(1);
+    assert!(!bench.game().holds_place_for_rejoin());
+    bench.run_long(5_000);
+    assert!(bench.results.try_recv().is_err(), "it goes on");
+    bench.assert_no_faults();
+}
+
+/// The time a mission may stand still is for the whole of it: who is away twice has what the first time left.
+#[test]
+fn nobody_wins_time_by_a_dead_line_again_and_again() {
+    let mut bench = bench_with_a_dead_line(1, 0);
+    bench.run_long(120_000);
+    bench.restart(0);
+    bench.join(0);
+    bench.run_long(5_000);
+    bench.clients[0].silent = true;
+    assert!(bench.until(12_000, |bench| bench.game().holds_place_for_rejoin()), "{}", bench.stages());
+    bench.run_long(50_000);
+    assert!(bench.results.try_recv().is_err(), "it still waits");
+    bench.run_long(15_000);
+    assert_eq!(bench.results.try_recv().expect("it is over").end, MatchEnd::Deserted);
+}
+
+/// Who is away as his mate wins was in the mission to its end.
+#[test]
+fn a_player_whose_line_is_dead_at_the_verdict_has_its_end() {
+    let mut mission = with_rules(the_mission(), vec![at_the_bridge(vec![Step::Win])]);
+    mission.head.humans = Humans { least: 1, most: 3 };
+    let setup = roster(&mission, 2);
+    let mut bench = bench_of(mission, setup, Settings::default());
+    (0..2).for_each(|player| bench.join(player));
+    assert!(bench.until(3_000, plays));
+    bench.run_long(2_000);
+    bench.clients[1].silent = true;
+    assert!(bench.until(12_000, |bench| bench.game().holds_place_for_rejoin()), "{}", bench.stages());
+    show(&mut bench, 0, Some(bridge()));
+    let result = ended_within(&mut bench, 20_000);
+    assert_eq!((result.end, result.winner), (MatchEnd::ModeRule, Some(0)));
+    assert!(result.players[1].present_at_end, "he was in it");
+}
+
 /// The kept mission's wave comes from the bridge alone as the story begins. Each man goes off the entry to a spot of his own, so
 /// that the next one can come in.
 #[test]

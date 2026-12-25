@@ -80,6 +80,8 @@ pub(super) struct People {
     commands_lost: usize,
     /// The players who lie, by the newest trusted world in which the rule read, each with where.
     lying: BTreeMap<usize, Position>,
+    /// The players whom that world's rule has let the game kill.
+    killed: BTreeSet<usize>,
     /// The places that have a medkit by the last world that the match trusts.
     medkits: BTreeSet<usize>,
     sight: Sight,
@@ -266,6 +268,7 @@ impl People {
             #[cfg(test)]
             commands_lost: 0,
             lying: BTreeMap::new(),
+            killed: BTreeSet::new(),
             medkits: BTreeSet::new(),
             sight: Sight::of(settings.maps.clone(), pvb::bot_project(formed.played.map()), formed.match_id),
         }
@@ -285,6 +288,7 @@ impl People {
                     Shown::Dead | Shown::Unseen => None,
                 })
                 .collect();
+            self.killed = (0..shown.len()).filter(|&place| matches!(rule.stance(named(place)), Stance::Dying)).collect();
         }
         // Before the thing is looked at anew: whoever takes it up was at it where it lay.
         let lies = self.thing.as_ref().and_then(CarriedThing::lies);
@@ -355,6 +359,10 @@ impl People {
     /// Where the player at this place of the match lies, if he has fallen.
     pub(super) fn lies(&self, place: usize) -> Option<Position> {
         self.lying.get(&place).copied()
+    }
+
+    pub(super) fn is_killed(&self, place: usize) -> bool {
+        self.killed.contains(&place)
     }
 
     pub(super) fn has_medkit(&self, place: usize) -> bool {
