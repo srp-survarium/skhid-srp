@@ -45,8 +45,8 @@ const fn model(thing: HandThing) -> (&'static CStr, Vec3, Vec3) {
         // the game's own bottle, held by its neck
         HandThing::Bottle => (c"props/kitchen/bottle_vodka", Vec3::new(0.0, 0.24, 0.0), PALM),
         HandThing::Sheet => (c"props/mission/sheet", Vec3::new(0.1, 0.02, 0.0), PALM),
-        // folded, pinched near one short end, most of its width on the little finger's side
-        HandThing::Map => (c"props/mission/map_folded", Vec3::new(0.09, 0.0, 0.045), PINCHED),
+        // folded, pinched near one short end, its width under the middle of the hand, so it is drawn from a pocket unseen
+        HandThing::Map => (c"props/mission/map_folded", Vec3::new(0.09, 0.0, 0.0), PINCHED),
         HandThing::Rope => (c"props/mission/rope_tied", Vec3::new(0.0, 0.033, 0.0), PALM),
     }
 }
