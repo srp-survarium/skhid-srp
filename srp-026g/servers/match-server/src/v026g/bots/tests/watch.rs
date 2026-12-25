@@ -61,6 +61,8 @@ struct Match {
     next_world: u32,
     /// Who has come in, by place. No world shows a man before that, and his life begins with the first that does.
     is_in: Vec<bool>,
+    /// He stays badly hurt, whatever he does about it.
+    badly_hurt: Option<Place>,
 }
 
 /// How a [`Match`] begins.
@@ -115,7 +117,7 @@ impl Setup {
         bots.map_ready(world.clone());
         let mut game = Game::seated(world, &seats, 5, None, None, None);
         game.respawn_rule = Some((NEVER_AGAIN_S, 0.0));
-        let mut begun = Match { bots, game, clock: 0, next_world: 1_000, is_in: vec![false; scopes.len()] };
+        let mut begun = Match { bots, game, clock: 0, next_world: 1_000, is_in: vec![false; scopes.len()], badly_hurt: None };
         for place in (0..4).filter(|&place| Some(place) != late) {
             begun.enters(place, if place == PLAYER { player } else { STANDS[place] });
         }
@@ -161,6 +163,9 @@ impl Match {
     /// 25 ms go by. What this man's hands do in them.
     fn step(&mut self, man: Place) -> u32 {
         self.clock += 25;
+        if let Some(man) = self.badly_hurt {
+            self.game.bodies[man].health = 0.1;
+        }
         while self.game.tick + TICK_MS <= self.clock {
             self.game.step();
         }
@@ -1105,9 +1110,7 @@ fn another_man_runs_for_help_when_the_first_is_lost() {
         game.goes_m([GUARD, MATE], 2_000);
         game.happens(GUARD, Event::Enemy(Where::At(at([10.0, 36.0]))));
         game.goes_m([GUARD, MATE], STARTLE_MS + 1_000);
-        if let Some(man) = hurt {
-            game.game.bodies[man].health = 0.1;
-        }
+        game.badly_hurt = hurt;
         calls_within_30_s(&mut game).expect("a call")
     };
     let first = calls(None);
