@@ -653,8 +653,9 @@ package
       private function tasksFoot() : String
       {
          var column:DisplayObjectContainer = tasksColumn();
-         var foot:Number = _hud.globalToLocal(new Point(0,column.getBounds(_hud.stage).bottom)).y;
-         if(foot > 540 + 278) return "under the ground: " + Math.round(foot);
+         // in the page's own measure, whatever the screen's size: the ground ends 282 under its middle
+         var foot:Number = column.getBounds(column.parent).bottom;
+         if(foot > 278) return "under the ground: " + Math.round(foot);
          if(_hud.minimap.visible && column.getBounds(_hud.stage).intersects(_hud.minimap.compass_border.getBounds(_hud.stage)))
             return "over the minimap";
          var under:Number = 0;
