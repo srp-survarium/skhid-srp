@@ -20,7 +20,7 @@ pub(super) fn with_a_mission(mission: &Mission) -> (World, maps::MapId, maps::Ma
     let mut world = with_maps();
     let settings = &mut world.core.settings;
     let (map, other) = (maps::missions().next().expect("the test data has one").id, settings.pvb.bot_maps[0]);
-    let rosters = Rosters::of(mission).expect("the game has its clothes");
+    let rosters = Rosters::of(mission, settings.pvb.rusher_kits).expect("the game has its clothes");
     settings.rooms.missions = [(map, rosters)].into();
     (world, map, other)
 }
