@@ -1,8 +1,8 @@
 {
-  "form": 36,
-  "hash": "caecd9b3ef1717fbd3af30cbc845e329c89929d852b2c394d0d5aad6c2a072d4",
+  "form": 33,
+  "hash": "3bfed5ada5e06f52540bf59f61c7c905eed16371341406a13df0948006f6425c",
   "mission": {
-    "sources": "efcd606a16b37696ba6d0e119e779f9bb62e1b5afbb073287e9b77a9f6ac579d",
+    "sources": "e6c88af2dd16f27eb79987414e0f3bda051fbc0aa963bd7f9501ca75eb8c502f",
     "head": {
       "name": "first",
       "version": 1,
@@ -1086,52 +1086,26 @@
         "spares": []
       }
     },
-    "targets": {},
     "objectives": {
       "find": {
         "order": 2,
-        "goal": "Find the oven.",
-        "short": null,
-        "text": null,
-        "is_optional": false,
-        "is_ticked_at_win": false,
-        "count": null
+        "goal": "Find the oven."
       },
       "wait": {
         "order": 1,
-        "goal": "Let it rise.",
-        "short": "The dough",
-        "text": "Wait until it has risen.",
-        "is_optional": true,
-        "is_ticked_at_win": true,
-        "count": {
-          "of": 2,
-          "per_player": 1.0,
-          "counts": {
-            "Reading": {
-              "Killed": {
-                "Company": {
-                  "Group": "villagers"
-                }
-              }
-            }
-          }
-        }
+        "goal": "Let it rise."
       }
     },
     "stages": {
       "crossing": {
-        "chapter": null,
         "goal": {
           "objective": "find",
           "marker": {
             "At": {
               "Point": "bridge"
             }
-          },
-          "timer": null
+          }
         },
-        "corpses": null,
         "rules": [
           {
             "line": 4,
@@ -1143,8 +1117,7 @@
               {
                 "Objective": {
                   "objective": "find",
-                  "verb": "show",
-                  "why": null
+                  "verb": "show"
                 }
               },
               {
@@ -1330,8 +1303,7 @@
               {
                 "Objective": {
                   "objective": "wait",
-                  "verb": "show",
-                  "why": null
+                  "verb": "show"
                 }
               }
             ]
@@ -1353,8 +1325,7 @@
               {
                 "Objective": {
                   "objective": "wait",
-                  "verb": "done",
-                  "why": null
+                  "verb": "done"
                 }
               }
             ]
@@ -1401,8 +1372,7 @@
               {
                 "Objective": {
                   "objective": "find",
-                  "verb": "done",
-                  "why": null
+                  "verb": "done"
                 }
               }
             ]
@@ -1456,9 +1426,7 @@
         ]
       },
       "mill": {
-        "chapter": null,
         "goal": null,
-        "corpses": null,
         "rules": [
           {
             "line": 3,
@@ -1508,7 +1476,6 @@
         ]
       }
     },
-    "chapters": {},
     "talks": {
       "buy": {
         "with": "baker",
@@ -1652,6 +1619,25 @@
         ]
       }
     },
+    "remarks": {
+      "well": {
+        "speaker": "baker",
+        "on": {
+          "Happening": {
+            "Enter": "bridge_end"
+          }
+        },
+        "only_if": null,
+        "fires": {
+          "Again": 30.0
+        },
+        "calm": true,
+        "lines": [
+          "Hm.",
+          "Well."
+        ]
+      }
+    },
     "encounters": {
       "defence": {
         "group": "villagers",
@@ -1765,9 +1751,6 @@
     "trials": {
       "idle": {
         "humans": 1,
-        "level": "normal",
-        "seed": 1,
-        "draws": [],
         "from": null,
         "acts": [],
         "posts": [
@@ -1782,21 +1765,12 @@
         "expect": [
           {
             "result": null,
-            "within": 60.0,
-            "deaths": null
+            "within": 60.0
           }
         ]
       },
       "run": {
         "humans": 2,
-        "level": "normal",
-        "seed": 7,
-        "draws": [
-          [
-            "way",
-            "right"
-          ]
-        ],
         "from": "crossing",
         "acts": [
           {
@@ -1837,31 +1811,18 @@
                 }
               },
               "Start",
-              "Back",
-              {
-                "Sneak": {
-                  "to": "tree_1"
-                }
-              },
-              {
-                "Tell": {
-                  "character": "baker",
-                  "word": "wait"
-                }
-              }
+              "Back"
             ]
           ]
         ],
         "expect": [
           {
             "result": "won",
-            "within": 600.0,
-            "deaths": null
+            "within": 600.0
           },
           {
             "result": "won",
-            "within": null,
-            "deaths": 0
+            "within": null
           }
         ]
       }

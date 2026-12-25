@@ -146,6 +146,11 @@ enum Waits {
 
 impl Scenes {
     /// The players who hear the open talk.
+    /// Whether a talk is on.
+    pub fn is_open(&self) -> bool {
+        self.open.is_some()
+    }
+
     pub fn hearers(&self) -> BTreeSet<usize> {
         let open = self.open.as_ref();
         open.map_or_else(BTreeSet::new, |open| open.hearers.clone())

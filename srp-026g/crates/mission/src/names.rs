@@ -226,6 +226,7 @@ impl Mission {
             chapters,
             tracks,
             talks,
+            remarks: _,
             encounters,
             trials: _,
             translations: _,
@@ -310,6 +311,7 @@ impl Asks for Mission {
             chapters,
             tracks,
             talks,
+            remarks,
             encounters,
             trials,
             translations,
@@ -325,6 +327,7 @@ impl Asks for Mission {
         chapters.asks(each);
         tracks.asks(each);
         talks.asks(each);
+        remarks.asks(each);
         encounters.asks(each);
         trials.asks(each);
         translations.asks(each);

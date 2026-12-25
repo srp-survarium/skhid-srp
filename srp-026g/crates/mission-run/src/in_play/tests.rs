@@ -3,6 +3,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use mission::map::Position;
+use mission::story::Deed;
 use mission::words::Bark;
 use mission::{Drawn, Mission, Name};
 
@@ -89,7 +90,7 @@ fn with_done<T>(at: Duration, east: f64, presses: &[Press], done: &[Does], does:
             dead_men: Default::default(),
             characters: BTreeMap::new(),
             friends: BTreeMap::new(),
-            has_seen: Vec::new(),
+            groups_call: Vec::new(),
             is_clear: &|_, _| true,
         },
         world: &Meadow::default(),
@@ -121,7 +122,7 @@ fn a_living_player_calls_a_friend_who_waits_from_wherever_he_is() {
     let called = |from: usize, line: &str, offers: Option<FriendWord>| {
         with_scene(Duration::from_secs(9), 20.0, &[], |scene| {
             let friends = BTreeMap::from([(name("baker"), Friend { offers, last: None })]);
-            let sight = Sight { friends, players: scene.sight.players.clone(), down: scene.sight.down.clone(), dead: scene.sight.dead.clone(), dead_men: Default::default(), characters: BTreeMap::new(), has_seen: Vec::new(), ..scene.sight };
+            let sight = Sight { friends, players: scene.sight.players.clone(), down: scene.sight.down.clone(), dead: scene.sight.dead.clone(), dead_men: Default::default(), characters: BTreeMap::new(), has_seen: Vec::new(), groups_call: Vec::new(), ..scene.sight };
             begun().panel_says(from, line, &Scene { sight, around: &Baker, ..*scene }).words
         })
     };
@@ -158,7 +159,7 @@ fn logged(play: &mut InPlay, second: u64, is: &str) -> Vec<String> {
         let down = (is == "lies").then_some((PLAYER, Lying { feet, medkit: true })).into_iter().collect();
         let dead = (is == "dead").then_some(PLAYER).into_iter().collect();
         let players = if is == "stands" { scene.sight.players.clone() } else { BTreeMap::new() };
-        let sight = Sight { players, down, dead, dead_men: Default::default(), characters: BTreeMap::new(), friends: BTreeMap::new(), has_seen: Vec::new(), ..scene.sight };
+        let sight = Sight { players, down, dead, dead_men: Default::default(), characters: BTreeMap::new(), friends: BTreeMap::new(), has_seen: Vec::new(), groups_call: Vec::new(), ..scene.sight };
         let due = play.round(&Scene { sight, ..*scene });
         let his = due.noted.iter().filter(|note| matches!(note.what, Noted::Player { .. }));
         his.map(|note| note.what.to_string().trim().to_owned()).collect()
@@ -306,4 +307,37 @@ fn two_restarts_in_a_row_leave_the_same() {
         play.keep()
     };
     assert_eq!(restarted(), restarted());
+}
+
+/// The bank has a rule's line or none, and a remark of the baker's.
+fn remarking(rule: &str) -> InPlay {
+    let stage = format!("\n    on enter=bank {{\n        {rule}\n    }}\n    on enter=orchard {{\n        win\n    }}");
+    let bell = Bell {
+        stages: &[("walk", &stage)],
+        remarks: "remark view baker enter=bank {\n    line \"Look at that.\"\n}",
+        ..Bell::default()
+    };
+    let begun = with_scene(Duration::ZERO, -20.0, &[], |scene| InPlay::begin(drawn(bell.compiled()), scene));
+    let (mut play, _) = begun.unwrap_or_else(|why| panic!("{why}"));
+    opens_a_panel(&mut play, (0, -20.0, None, false));
+    play
+}
+
+/// What is said as the player comes into the bank.
+fn said_at_the_bank(play: &mut InPlay) -> Vec<String> {
+    let due = plays(play, (1, 0.0, None, false));
+    let said = due.deeds.into_iter().filter_map(|deed| match deed {
+        Deed::Say { line, .. } => Some(line.written().to_owned()),
+        _ => None,
+    });
+    said.collect()
+}
+
+#[test]
+fn a_remark_is_said_where_nothing_else_is_and_dropped_over_another_line() {
+    let mut free = remarking("hint \"A hint.\"");
+    assert_eq!(said_at_the_bank(&mut free), ["Look at that."]);
+    let mut taken = remarking("say radio \"Listen.\"");
+    assert_eq!(said_at_the_bank(&mut taken), ["Listen."]);
+    assert_eq!(said_at_the_bank(&mut taken), [""; 0], "it counts as made");
 }

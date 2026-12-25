@@ -7,11 +7,12 @@ use mission::Mission;
 
 use crate::files::{FileFault, Sources};
 use crate::{
-    GameData, cast, encounter, map, rules, shared, story, talk, things, translations, trial,
+    GameData, cast, encounter, map, remarks, rules, shared, story, talk, things, translations,
+    trial,
 };
 
 /// The kinds of file whose lines are not compiled yet.
-const NOT_YET: [&str; 2] = ["remarks", "scene-file"];
+const NOT_YET: [&str; 1] = ["scene-file"];
 
 /// A mission that breaks a rule is not compiled. In one that keeps them all, what the language has and nothing
 /// plays yet is told, each form where it stands.
@@ -35,6 +36,7 @@ pub fn compile(sources: &Sources, game: &dyn GameData) -> Result<Mission, Vec<Fi
         chapters,
         tracks: story::tracks(&mut definitions),
         talks: talk::read(&mut definitions),
+        remarks: remarks::read(&mut definitions),
         encounters: encounter::read(&mut definitions),
         trials: trial::read(&mut definitions, &sources.head().difficulties[0]),
         translations: translations::read(&mut definitions),

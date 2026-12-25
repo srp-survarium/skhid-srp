@@ -39,6 +39,7 @@ enum Asks {
     Layer(Layer),
     /// In some match that the mission offers a man of this group can hold it.
     Post { group: Name, post: Name },
+    Remark(Name),
     Rule {
         layer: Layer,
         /// Where it begins in the file of its layer.
@@ -60,6 +61,16 @@ pub(super) fn first_unmet(mission: &Mission) -> Option<Unmet> {
         .or_else(|| in_cast(mission))
         .or_else(|| in_layers(mission))
         .or_else(|| in_talks(mission))
+        .or_else(|| in_remarks(mission))
+}
+
+/// A remark waits as a rule does, and asks as one.
+fn in_remarks(mission: &Mission) -> Option<Unmet> {
+    mission.remarks.iter().find_map(|(name, remark)| {
+        let word = in_event(&remark.on).or_else(|| remark.only_if.as_ref().and_then(in_condition))?;
+        let asks = Asks::Remark(name.clone());
+        Some(Unmet { asks, word })
+    })
 }
 
 /// The steps of a talk are taken as those of a rule are, and ask for the same.
@@ -183,13 +194,17 @@ fn in_layers(mission: &Mission) -> Option<Unmet> {
 }
 
 fn in_rule(rule: &Rule) -> Option<&'static str> {
-    let on = match &rule.on {
+    in_event(&rule.on)
+        .or_else(|| rule.only_if.as_ref().and_then(in_condition))
+        .or_else(|| in_steps(&rule.steps))
+}
+
+fn in_event(event: &Event) -> Option<&'static str> {
+    match event {
         Event::When(condition) => in_condition(condition),
         // The match tells of everything that happens.
         Event::Happening(_) | Event::Entered | Event::Timer(_) | Event::NoProgress(_) => None,
-    };
-    on.or_else(|| rule.only_if.as_ref().and_then(in_condition))
-        .or_else(|| in_steps(&rule.steps))
+    }
 }
 
 fn in_condition(condition: &Condition) -> Option<&'static str> {
@@ -357,6 +372,7 @@ impl fmt::Display for Unmet {
         match asks {
             Asks::Head => write!(f, "its head asks for `{word}`")?,
             Asks::Character(name) => write!(f, "its character '{name}' asks for `{word}`")?,
+            Asks::Remark(name) => write!(f, "its remark '{name}' asks for `{word}`")?,
             Asks::Talk(name) => write!(f, "its talk '{name}' asks for `{word}`")?,
             Asks::Layer(layer) => write!(f, "its {layer} asks for `{word}`")?,
             Asks::Post { group, post } => {
@@ -460,6 +476,17 @@ mod tests {
         let rule = "on enter=orchard if=\"alive(villagers) > 0 and counted(villagers) > 0\" {\n        add rung 1\n    }";
         let unmet = first_unmet(&with(rule)).expect("a part that nobody answers");
         assert_eq!(unmet.word, "counted");
+    }
+
+    #[test]
+    fn a_remark_that_asks_what_nobody_answers_is_told_by_its_name() {
+        let bell = Bell {
+            stages: &[("ring", "\n    on enter=bank {\n        win\n    }")],
+            remarks: "remark view baker enter=bank if=\"counted(villagers) > 0\" {\n    line \"Look.\"\n}",
+            ..Bell::default()
+        };
+        let why = "its remark 'view' asks for `counted`, and this server has nobody for it yet";
+        assert_eq!(told(&bell.compiled()).as_deref(), Some(why));
     }
 
     #[test]

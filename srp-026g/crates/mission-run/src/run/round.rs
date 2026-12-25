@@ -9,6 +9,7 @@ use mission::{DeadEnd, Drawn, Name, Played, Seconds, Who};
 
 use super::conditions::{Asked, World};
 use super::live::{self, Clock, Layer, LiveRule, RuleAt};
+use super::remarks::Said;
 use super::{Cause, End, Loss, Note, Noted, State, Task};
 
 /// More changes of the stage than this in one round are a mistake of the mission: stages that lead to each other for ever.
@@ -32,6 +33,8 @@ pub struct Round {
     pub checkpoint: Option<Mark<State>>,
     /// The squad is to go back to the last checkpoint, and why.
     pub restart: Option<Loss>,
+    /// The remarks that are due. Whether there is room to say one only the panels know.
+    pub remarks: Vec<Said>,
 }
 
 /// A checkpoint among the deeds of a round, with what is kept at it.
@@ -55,7 +58,7 @@ impl<Kept> Mark<Kept> {
 impl Round {
     /// Adds what came of a later round of the same moment: its deeds stand behind these.
     pub fn append(&mut self, later: Round) {
-        let Round { deeds, noted, checkpoint, restart } = later;
+        let Round { deeds, noted, checkpoint, restart, remarks } = later;
         if let Some(mark) = checkpoint {
             let deeds_before = self.deeds.len() + mark.deeds_before;
             self.checkpoint = Some(Mark { deeds_before, ..mark });
@@ -63,15 +66,16 @@ impl Round {
         self.restart = self.restart.take().or(restart);
         self.deeds.extend(deeds);
         self.noted.extend(noted);
+        self.remarks.extend(remarks);
     }
 }
 
 /// A round in work.
 pub(super) struct Playing<'a> {
-    mission: &'a Drawn,
-    world: &'a dyn World,
-    state: &'a mut State,
-    round: Round,
+    pub(super) mission: &'a Drawn,
+    pub(super) world: &'a dyn World,
+    pub(super) state: &'a mut State,
+    pub(super) round: Round,
     /// How often the stage has changed in it.
     changes: usize,
     /// How many tracks have begun in it.
@@ -145,6 +149,7 @@ impl<'a> Playing<'a> {
         self.take_what_came(now, happened);
         self.tick_the_counted(now);
         self.look_round(now);
+        self.remark_on_what_lasts(now);
         self.lose_with_the_dead(now);
         self.lose_with_the_squad(now);
         self.keep_the_time_limit(now);
@@ -178,6 +183,7 @@ impl<'a> Playing<'a> {
             };
             let turn = self.fire(self.rules_on(&event), Cause::Came, at);
             self.settle(turn, at);
+            self.remark_on(&event, at);
         }
     }
 
@@ -260,7 +266,7 @@ impl<'a> Playing<'a> {
     }
 
     /// The moment since the last round at which the story had not moved for so long, or for twice, three times so long.
-    fn stands_still(&self, apart: Seconds, now: Duration) -> Option<Duration> {
+    pub(super) fn stands_still(&self, apart: Seconds, now: Duration) -> Option<Duration> {
         let apart = apart.duration();
         let stood = self.state.time.saturating_sub(self.state.moved);
         let times = stood.as_nanos().checked_div(apart.as_nanos())? + 1;
@@ -522,6 +528,7 @@ impl<'a> Playing<'a> {
         if let Some(goal) = self.mission.goal_in(stage) {
             self.tick(&goal.objective, TaskVerb::Show, at);
         }
+        self.remark_on(&Event::Entered, at);
         let begins: Vec<_> = self.rules().filter(|live| begins_anew(live.at.layer)).collect();
         self.begin_rules(&begins, at)
     }
@@ -677,7 +684,7 @@ impl<'a> Playing<'a> {
         self.rules().filter(|live| live.rule.on == *event).collect()
     }
 
-    fn asked(&self) -> Asked<'_> {
+    pub(super) fn asked(&self) -> Asked<'_> {
         Asked {
             mission: self.mission,
             state: self.state,

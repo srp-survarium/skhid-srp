@@ -101,6 +101,8 @@ pub struct Bell<'a> {
     pub tracks: &'a [(&'a str, &'a str)],
     pub talk: Option<(&'a str, &'a str)>,
     pub chapter: Option<Chapter<'a>>,
+    /// The lines of `remarks.kdl`; none: the mission has no such file.
+    pub remarks: &'a str,
 }
 
 /// A folder of stages: its name, the lines of its `chapter.kdl`, and which of the mission's stages are in it.
@@ -140,6 +142,9 @@ impl Bell<'_> {
         if let Some((name, lines)) = self.talk {
             let talk = format!("talk {name} with=baker {{{lines}\n}}");
             write(&format!("bell/talks/{name}.kdl"), &talk);
+        }
+        if !self.remarks.is_empty() {
+            write("bell/remarks.kdl", self.remarks);
         }
         let sources = files::read(&texts, "bell", &Game).unwrap_or_else(|faults| refuse(&faults));
         compile(&sources, &Game).unwrap_or_else(|faults| refuse(&faults))
@@ -181,6 +186,8 @@ pub struct Meadow {
     pub dead: Vec<Name>,
     /// How many players are in the match, and how many of them stand.
     pub squad: (u8, u8),
+    /// The groups that fight.
+    pub fighting: Vec<Name>,
 }
 
 impl World for Meadow {
@@ -196,7 +203,10 @@ impl World for Meadow {
         }
     }
 
-    fn alert(&self, _: &Name) -> Alert {
+    fn alert(&self, group: &Name) -> Alert {
+        if self.fighting.contains(group) {
+            return Alert::Fighting;
+        }
         Alert::Calm
     }
 
@@ -218,7 +228,13 @@ impl World for Meadow {
             Happening::Done(played) => self.ended.contains(played),
             Happening::Arrived { .. } | Happening::Destroyed(_) => false,
             Happening::Killed(_) => panic!("the story asks by the reading"),
-            Happening::Use { .. } | Happening::Seen(_) | Happening::Human(_) | Happening::Damaged(_) | Happening::Mended(_) => {
+            Happening::Use { .. }
+            | Happening::Seen(_)
+            | Happening::Missing(_)
+            | Happening::BodyFound(_)
+            | Happening::Human(_)
+            | Happening::Damaged(_)
+            | Happening::Mended(_) => {
                 panic!("{happening:?} does not last")
             }
         }

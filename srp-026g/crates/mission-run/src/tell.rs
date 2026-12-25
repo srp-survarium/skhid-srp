@@ -305,6 +305,14 @@ impl Teller {
         Some(Line::Hint { seconds, text }.to_string())
     }
 
+    /// Whether a line is still being read.
+    pub fn is_speaking(&self, moment: Moment) -> bool {
+        self.caption.as_ref().is_some_and(|caption| {
+            let words = filled_in(&caption.line, None, moment);
+            seconds_left(&words, caption.since, moment).is_some()
+        })
+    }
+
     fn speaks(&mut self, speaker: &Speaker, line: &Text, moment: Moment) {
         self.caption = Some(Caption {
             by: SpokenBy::Story(speaker.clone()),

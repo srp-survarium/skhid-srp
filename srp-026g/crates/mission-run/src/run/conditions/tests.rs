@@ -74,6 +74,8 @@ fn state() -> State {
         fight_over: false,
         waiting: Vec::new(),
         goes_on: None,
+        remarked: BTreeMap::new(),
+        remarks_held: BTreeSet::new(),
     }
 }
 

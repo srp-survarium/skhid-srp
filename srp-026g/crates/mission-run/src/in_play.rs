@@ -12,7 +12,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use mission::story::{Deed, Happening};
-use mission::{Drawn, Name, Played};
+use mission::{Drawn, Name, Played, Speaker};
 
 use super::run::{End, Happened, Loss, Mark, NoStage, Note, Noted, Round, Run, State, World};
 use super::scenes::{Pick, Scenes};
@@ -206,6 +206,16 @@ impl InPlay {
         self.teller.talks_with(self.scenes.hearers());
         let offered = offered(&scene.sight, &self.run, scene.world);
         let moment = moment(&self.run, scene, &offered);
+        // A remark waits for no room: it is dropped over a talk or another line.
+        let is_taken = self.scenes.is_open()
+            || self.teller.is_speaking(moment)
+            || round.deeds.iter().any(|deed| matches!(deed, Deed::Say { .. }));
+        if let Some(said) = round.remarks.into_iter().next().filter(|_| !is_taken) {
+            round.deeds.push(Deed::Say {
+                speaker: Speaker::Character(said.speaker),
+                line: said.line,
+            });
+        }
         // The talk's lines come first: what its speaker calls after it has to find the panel free of it.
         told.extend(self.teller.round(&round.deeds, moment));
         let checkpoint = round.checkpoint.map(|mark| mark.map(|story| self.kept_with(story)));

@@ -47,8 +47,9 @@ pub struct Sight<'a> {
     pub characters: BTreeMap<Name, Position>,
     /// Those of the story's characters who go with the players.
     pub friends: BTreeMap<Name, Friend>,
-    /// The groups of which a man has just told of a player that he saw him, a name for each who told.
-    pub has_seen: Vec<Name>,
+    /// What men have just called out for their groups: that one saw a player, misses a mate or found one dead. One for
+    /// each man who called.
+    pub groups_call: Vec<Happening>,
     /// Whether nothing of the map stands between two places.
     pub is_clear: &'a dyn Fn(Position, Position) -> bool,
 }
@@ -216,9 +217,9 @@ impl Watch {
             }));
         }
         self.characters.retain(|who, _| sight.characters.contains_key(who));
-        happened.extend(sight.has_seen.iter().map(|group| Happened {
+        happened.extend(sight.groups_call.iter().map(|what| Happened {
             at: sight.at,
-            what: Happening::Seen(group.clone()),
+            what: what.clone(),
         }));
         self.looked = sight.at;
         self.stood = players.keys().copied().collect();

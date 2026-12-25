@@ -175,13 +175,21 @@ impl Observer {
         }
         // A man names whom he saw. A deed that names nobody was of no sight (a hit from nowhere), and one that names another of the
         // mission's people was of no player.
-        let of_a_player = |did: &&Did| did.caused_by.is_some_and(|place| places.man_at(place).is_none());
-        let has_seen = done.iter().filter(|did| did.what == Bark::SawYou).filter(of_a_player);
-        let has_seen = has_seen.filter_map(|did| Some(cast[places.man_at(did.by)?].group.clone()));
+        let of_a_player = |did: &Did| did.caused_by.is_some_and(|place| places.man_at(place).is_none());
+        let groups_call = done.iter().filter_map(|did| {
+            let group = || Some(cast[places.man_at(did.by)?].group.clone());
+            match did.what {
+                Bark::SawYou if of_a_player(did) => group().map(Happening::Seen),
+                Bark::Missing => group().map(Happening::Missing),
+                Bark::FoundBody => group().map(Happening::BodyFound),
+                _ => None,
+            }
+        });
+        let groups_call = groups_call.collect();
         Look {
             at,
             watches,
-            has_seen: has_seen.collect(),
+            groups_call,
             done: done.iter().filter_map(does).collect(),
             wrecked: wrecked.to_vec(),
             characters: characters.collect(),
@@ -221,7 +229,7 @@ pub struct Look<'m> {
     /// By group: how alert it is now, and how alarmed it ever was.
     watches: BTreeMap<Name, (Alert, Alarm)>,
     /// The groups of which a man has just told of a player that he saw him, a name for each who told.
-    has_seen: Vec<Name>,
+    groups_call: Vec<Happening>,
     done: Vec<Does>,
     wrecked: Vec<Name>,
     crowd: Crowd<'m>,
@@ -249,7 +257,7 @@ impl Look<'_> {
                 dead_men: self.crowd.dead_men(),
                 characters: characters.collect(),
                 friends: self.friends.clone(),
-                has_seen: self.has_seen.clone(),
+                groups_call: self.groups_call.clone(),
                 is_clear,
             },
             world: self,
@@ -321,7 +329,12 @@ impl World for Look<'_> {
                 character.is_some_and(|character| is_at(&self.crowd.mission.map, at, character.feet))
             }
             // Nothing is played to its end yet, and what else happens does not last.
-            Happening::Done(_) | Happening::Use { .. } | Happening::Seen(_) | Happening::Human(_) => false,
+            Happening::Done(_)
+            | Happening::Use { .. }
+            | Happening::Seen(_)
+            | Happening::Missing(_)
+            | Happening::BodyFound(_)
+            | Happening::Human(_) => false,
             // What a target has left the story keeps itself, and the dead it counts by the reading.
             Happening::Damaged(_) | Happening::Mended(_) | Happening::Destroyed(_) | Happening::Killed(_) => false,
         }

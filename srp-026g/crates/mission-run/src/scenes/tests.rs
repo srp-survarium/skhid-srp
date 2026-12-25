@@ -37,6 +37,10 @@ impl Around for Baker<'_> {
 
 /// A talk opens as the story begins; when it is over the players are told where to go.
 fn mission() -> Arc<Drawn> {
+    with_remarks("")
+}
+
+fn with_remarks(remarks: &str) -> Arc<Drawn> {
     let talk = "
     on-fight ignore
     on-away distance=8 stop-after=3 call=\"Come back.\"
@@ -78,6 +82,7 @@ fn mission() -> Arc<Drawn> {
     let bell = Bell {
         stages: &[("talking", stage)],
         talk: Some(("chat", talk)),
+        remarks,
         ..Bell::default()
     };
     drawn(bell.compiled())
@@ -93,18 +98,26 @@ struct Show {
 impl Show {
     /// The story has begun and the one player's panel is there.
     fn begun() -> (Show, Vec<String>) {
-        let (mut show, _) = Show::of(&[(PLAYER, 2.0)]);
+        Show::of_mission(mission())
+    }
+
+    fn of_mission(mission: Arc<Drawn>) -> (Show, Vec<String>) {
+        let mut show = Show::with(mission, &[(PLAYER, 2.0)]);
         let shown = show.says(0.0, "L en");
         (show, shown)
     }
 
     /// The story has begun with a player at each place, so far from the baker. No panel has said its language yet.
     fn of(players: &[(usize, f64)]) -> (Show, ()) {
+        (Show::with(mission(), players), ())
+    }
+
+    fn with(mission: Arc<Drawn>, players: &[(usize, f64)]) -> Show {
         let metres: BTreeMap<usize, f64> = players.iter().copied().collect();
         let dead = BTreeSet::new();
-        let begun = scene(Duration::ZERO, &metres, &dead, |scene| InPlay::begin(mission(), scene));
+        let begun = scene(Duration::ZERO, &metres, &dead, |scene| InPlay::begin(mission, scene));
         let (play, _) = begun.unwrap_or_else(|why| panic!("{why}"));
-        (Show { play, metres, dead }, ())
+        Show { play, metres, dead }
     }
 
     /// The lines that the panels get at this second, of the talk, its vote and hints, with whom each is for.
@@ -170,7 +183,7 @@ fn scene<T>(
             dead_men: Default::default(),
             characters: BTreeMap::new(),
             friends: BTreeMap::new(),
-            has_seen: Vec::new(),
+            groups_call: Vec::new(),
             is_clear: &|_, _| true,
         },
         world: &Meadow::default(),
@@ -280,4 +293,12 @@ fn whoever_dies_in_a_talk_is_told_that_it_is_over() {
     let (mut show, _) = Show::begun();
     show.dead.insert(PLAYER);
     assert_eq!(show.at(1.0), ["T -|", "H 2|He turns away."]);
+}
+
+#[test]
+fn a_remark_that_comes_due_while_a_talk_is_on_is_dropped() {
+    let remark = "remark slow baker no-progress=60 {\n    line \"We cannot wait.\"\n}";
+    let (mut show, _) = Show::of_mission(with_remarks(remark));
+    let heard = (1..700).flat_map(|tenth| show.at(f64::from(tenth) / 10.0)).collect::<Vec<_>>();
+    assert!(!heard.iter().any(|line| line.contains("We cannot wait.")), "{heard:?}");
 }

@@ -31,6 +31,7 @@ mod chapter_tests;
 mod track_tests;
 mod conditions;
 mod live;
+mod remarks;
 mod round;
 mod state;
 #[cfg(test)]
@@ -39,6 +40,7 @@ mod timeline;
 mod uses;
 
 pub use conditions::World;
+pub use remarks::Said;
 pub use round::{Happened, Mark, Round};
 pub use state::{End, Loss, State, Task};
 pub use timeline::{Cause, Note, Noted};
@@ -94,6 +96,8 @@ impl Run {
             fight_over: false,
             waiting: Vec::new(),
             goes_on: None,
+            remarked: BTreeMap::new(),
+            remarks_held: BTreeSet::new(),
         };
         let mendable = mission.targets.iter().filter(|(_, target)| target.mend.is_some());
         let mended_at = mendable.map(|(name, target)| (name.clone(), Spot::Point(target.at.clone()))).collect();

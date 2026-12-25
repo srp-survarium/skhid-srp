@@ -47,6 +47,10 @@ pub struct State {
     pub(super) waiting: Vec<Name>,
     /// Set in what a stage's checkpoint keeps: the chapter that goes on when its stage begins again.
     pub(super) goes_on: Option<Name>,
+    /// When each remark was last made, and by which of its lines. Unlike a rule's times they outlast the stage.
+    pub(super) remarked: BTreeMap<Name, Remarked>,
+    /// The remarks whose awaited condition held when it was last looked at.
+    pub(super) remarks_held: BTreeSet<Name>,
 }
 
 impl State {
@@ -69,6 +73,8 @@ impl State {
             asked: self.asked.clone(),
             talked: self.talked.clone(),
             restarts_used: 0,
+            remarked: self.remarked.clone(),
+            remarks_held: self.remarks_held.clone(),
             fight_over: self.fight_over,
             waiting: self.waiting.clone(),
             goes_on,
@@ -79,6 +85,12 @@ impl State {
     pub fn clock_ends(&self, clock: &Name) -> Option<Duration> {
         self.clocks.get(clock).map(|clock| clock.ends)
     }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct Remarked {
+    pub at: Duration,
+    pub line: usize,
 }
 
 /// How far the players are with an objective.

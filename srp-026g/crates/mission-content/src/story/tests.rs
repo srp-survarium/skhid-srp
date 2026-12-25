@@ -513,6 +513,8 @@ fn an_event_lasts_as_the_lists_say() {
         Event::Happening(Happening::Enter(_)) => "enter",
         Event::Happening(Happening::Use { .. }) => "use",
         Event::Happening(Happening::Seen(_)) => "seen",
+        Event::Happening(Happening::Missing(_)) => "missing",
+        Event::Happening(Happening::BodyFound(_)) => "body-found",
         Event::Happening(Happening::Done(_)) => "done",
         Event::Happening(Happening::Arrived { .. }) => "arrived",
         Event::Happening(Happening::Human(_)) => "human",

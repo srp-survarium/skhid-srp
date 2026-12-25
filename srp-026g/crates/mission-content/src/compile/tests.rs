@@ -1,5 +1,5 @@
 use mission::cast::People;
-use mission::story::{Deed, Step};
+use mission::story::{Deed, Event, Fires, Happening, Step};
 use mission::{FORM, KEPT_MISSION, Mission, Name, NameKind, Seconds, Text, TextHash, Unloadable};
 
 use crate::files::tests::{Game, files};
@@ -54,12 +54,6 @@ fn a_file_of_a_kind_that_nothing_plays_yet_is_told_line_by_line() {
             "thing sack document at=\"bridge\"\ndoor way at=bridge",
             None,
             vec!["thing", "door"],
-        ),
-        (
-            "remarks",
-            "remark well baker entered {\n    line \"Hm.\"\n}",
-            None,
-            vec!["remark"],
         ),
         (
             "scenes/talk",
@@ -183,11 +177,46 @@ stage mill {
         ("first/talks/buy.kdl", &talk),
         ("first/encounters/defence.kdl", &encounters),
         ("first/tests/run.kdl", &trials),
+        ("first/remarks.kdl", REMARKS),
         ("first/text/de.tsv", translations::tests::TABLE),
     ] {
         texts.insert(path.to_owned(), text.to_owned());
     }
     texts
+}
+
+#[test]
+fn a_rule_can_wait_for_a_group_to_miss_a_mate_or_find_one_dead() {
+    let mut texts = texts();
+    let stage = texts.get_mut("first/stages/crossing.kdl").unwrap();
+    let rules = "on missing=villagers {\n        set bell_rung 1\n    }\n    on body-found=villagers {\n        set bell_rung 1\n    }\n    on entered {";
+    *stage = stage.replace("on entered {", rules);
+    let mission = compiled(&texts).unwrap();
+    let stage = &mission.stages[&Name::new("crossing").unwrap()];
+    let villagers = Name::new("villagers").unwrap();
+    let on: Vec<_> = stage.rules.iter().map(|rule| rule.on.clone()).collect();
+    for heard in [Happening::Missing(villagers.clone()), Happening::BodyFound(villagers)] {
+        assert!(on.contains(&Event::Happening(heard)), "{on:?}");
+    }
+}
+
+const REMARKS: &str = "format 1
+remark well baker enter=bridge_end again=30 calm=#true {
+    line \"Hm.\"
+    line \"Well.\"
+}
+";
+
+#[test]
+fn a_remark_is_compiled_with_its_event_and_its_lines() {
+    let mission = compiled(&full_texts()).unwrap();
+    let (name, remark) = mission.remarks.first_key_value().expect("the remark");
+    assert_eq!(name.as_str(), "well");
+    assert_eq!(remark.speaker.as_str(), "baker");
+    assert_eq!(remark.fires, Fires::Again(Seconds(30.0)));
+    assert!(remark.calm);
+    let lines: Vec<_> = remark.lines.iter().map(Text::written).collect();
+    assert_eq!(lines, ["Hm.", "Well."]);
 }
 
 #[test]
