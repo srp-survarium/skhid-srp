@@ -17,6 +17,9 @@ import struct
 import sys
 from pathlib import Path
 
+from unicorn import UC_HOOK_CODE, UC_PROT_ALL
+from unicorn.x86_const import UC_X86_REG_EAX, UC_X86_REG_EBP, UC_X86_REG_EBX
+
 import check_artefact_carry_026g as carry
 import check_calm_hold_026g as hold
 import check_calm_walk_026g as walk
@@ -95,7 +98,7 @@ class Scene(carry.Run):
 
     def __init__(self, game):
         self.game, self.emu, self.rendered = game, game.emu, []
-        self.emu.mem_map(RENDERER, 0x201000, carry.UC_PROT_ALL)
+        self.emu.mem_map(RENDERER, 0x201000, UC_PROT_ALL)
         free = iter(range(walk.MAN + 0xD0000, walk.MAN + 0x100000, 0x6000))
         world, client, model = next(free), next(free), next(free)
         self.instance = next(free)
@@ -107,15 +110,15 @@ class Scene(carry.Run):
         self.emu.mem_write(self.instance + 0x10D, b"\1")
         self.read = game.read
         for at in RENDERS:
-            self.emu.hook_add(carry.UC_HOOK_CODE, self.fixture, begin=at, end=at)
+            self.emu.hook_add(UC_HOOK_CODE, self.fixture, begin=at, end=at)
 
     def draws(self):
         """The man's draw up to his gun; whether the game draws it, and whether it is in the scene."""
         sp = hide.STACK + 0x9000
         frame, matrix = hide.STACK + 0x6000, hide.STACK + 0x7000
         self.emu.mem_write(matrix, struct.pack("<16f", *carry.IDENTITY))
-        self.game.run(WEAPON_SITE, (DRAWN, SKIPPED), sp, {**hide.GAME, carry.UC_X86_REG_EBX: walk.PLAYER,
-                                                          carry.UC_X86_REG_EAX: matrix, carry.UC_X86_REG_EBP: frame})
+        self.game.run(WEAPON_SITE, (DRAWN, SKIPPED), sp, {**hide.GAME, UC_X86_REG_EBX: walk.PLAYER,
+                                                          UC_X86_REG_EAX: matrix, UC_X86_REG_EBP: frame})
         assert self.game.stopped in (DRAWN, SKIPPED), hex(self.game.stopped or 0)
         return self.game.stopped == DRAWN, self.emu.mem_read(self.instance + 0x10D, 1) == b"\1"
 
