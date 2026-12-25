@@ -9,7 +9,7 @@ use mission::{Drawn, Mission, Name};
 use super::super::meadow::{Bell, Meadow, drawn, name, with_a_foe};
 use super::super::run::{End, Noted};
 use super::super::tell::{Around, Does};
-use super::super::watch::{Eye, Player, Press, Sight, ToldAFriend};
+use super::super::watch::{Eye, Lying, Player, Press, Sight, ToldAFriend};
 use super::super::word::{Friend, FriendWord};
 use super::{Due, InPlay, Scene};
 
@@ -150,9 +150,11 @@ fn what_an_enemy_does_is_read_in_the_round_in_which_it_is_seen() {
 /// The player at this look stands, lies or is dead: what the match's log says of him then.
 fn logged(play: &mut InPlay, second: u64, is: &str) -> Vec<String> {
     with_scene(Duration::from_secs(second), 20.0, &[], |scene| {
-        let at_place = |so: &str| (is == so).then_some(PLAYER).into_iter().collect();
+        let feet = scene.sight.players[&PLAYER].feet;
+        let down = (is == "lies").then_some((PLAYER, Lying { feet, medkit: true })).into_iter().collect();
+        let dead = (is == "dead").then_some(PLAYER).into_iter().collect();
         let players = if is == "stands" { scene.sight.players.clone() } else { BTreeMap::new() };
-        let sight = Sight { players, down: at_place("lies"), dead: at_place("dead"), characters: BTreeMap::new(), friends: BTreeMap::new(), ..scene.sight };
+        let sight = Sight { players, down, dead, characters: BTreeMap::new(), friends: BTreeMap::new(), ..scene.sight };
         let due = play.round(&Scene { sight, ..*scene });
         let his = due.noted.iter().filter(|note| matches!(note.what, Noted::Player { .. }));
         his.map(|note| note.what.to_string().trim().to_owned()).collect()
