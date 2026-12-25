@@ -65,11 +65,15 @@ impl Taking<'_> {
     fn plan_at(&self, number: usize, leaf: &Swing, opens: bool) -> Option<Plan> {
         let [stands, comes] = [!opens, opens].map(|open| Line::of(leaf, open));
         let is_near_side = |point: [f64; 2]| stands.side(point) == stands.side([self.from.x, self.from.z]);
-        let way = if is_near_side(comes.edge) { Way::Pull } else { Way::Push };
+        let way = match (is_near_side(comes.edge), stands.hinge_is_left_of(self.from)) {
+            (false, _) => Way::Push,
+            (true, true) => Way::PullLeft,
+            (true, false) => Way::PullRight,
+        };
         let by_hand = by_hand(self.motions, way, self.fights)?;
         let stand = stands.stand(self.from, by_hand.stand);
         // A man draws one leaf of a double door to him, and the other stays as it is; all of them are pushed.
-        let draws_one = way == Way::Pull && self.door.second.is_some() && opens;
+        let draws_one = way != Way::Push && self.door.second.is_some() && opens;
         let word = match (draws_one, number) {
             (false, _) => self.word,
             (true, 0) => DoorWord::OpenFirst,
@@ -110,12 +114,24 @@ impl Line {
         (z - self.hinge[1]) * along_x - (x - self.hinge[0]) * along_z > 0.0
     }
 
-    /// The place of a man at `from` whose hand is to meet this leaf as `hand` says.
-    fn stand(&self, from: Position, hand: ::mission::motions::HandPlace) -> Stand {
+    /// The way that a man looks who stands square to this leaf on the side of `from`, and the way to his left.
+    fn facing(&self, from: Position) -> [[f64; 2]; 2] {
         let along = self.along();
         let turn = if self.side([from.x, from.z]) { 1.0 } else { -1.0 };
         let ahead = [turn * along[1], -turn * along[0]];
-        let left = [-ahead[1], ahead[0]];
+        [ahead, [-ahead[1], ahead[0]]]
+    }
+
+    fn hinge_is_left_of(&self, from: Position) -> bool {
+        let [_, left] = self.facing(from);
+        let [along_x, along_z] = self.along();
+        left[0] * along_x + left[1] * along_z < 0.0
+    }
+
+    /// The place of a man at `from` whose hand is to meet this leaf as `hand` says.
+    fn stand(&self, from: Position, hand: ::mission::motions::HandPlace) -> Stand {
+        let along = self.along();
+        let [ahead, left] = self.facing(from);
         // The leaf's line is its middle.
         let deep = hand.face.0 + f64::from(Door::LEAF_THICK_M) / 2.0;
         let at = [0, 1].map(|axis| self.edge[axis] - along[axis] * hand.handle.0 - ahead[axis] * deep - left[axis] * hand.aside.0);

@@ -79,7 +79,7 @@ work mend clip=\"sit_idle\" round=5.2 base=crouch apart=0.6 usual=#true
 work stir clip=\"sit_idle\" round=3 apart=0.5
 pair delivery clip=\"sit_idle\" second=\"sit_down\" length=4.5 mark=2.5 apart=1 aside=0.5 usual=#true
 pair pass clip=\"sit_idle\" second=\"sit_down\" length=6 mark=2.7 apart=1
-opening pull clip=\"sit_idle\" length=1.6 mark=0.9 way=pull face=0.5 aside=-0.6 handle=0.1 gun=down usual=#true
+opening pull clip=\"sit_idle\" length=1.6 mark=0.9 way=pull-right face=0.5 aside=-0.6 handle=0.1 gun=down usual=#true
 opening push length=1.6 mark=0.9 face=0.36 aside=0.12 handle=0.12
 ";
 pub(crate) const BARKS: &str = "event\twho\tvoice\tline\tcaption\tcooldown\tgroup
@@ -445,7 +445,7 @@ fn a_mark_lies_inside_its_motion() {
         (7, "length=3.5 mark=2", "length=3.5 mark=3.6"),
         (7, "length=3.5 mark=2", "mark=2"),
         (10, "length=4.5 mark=2.5", "length=4.5 mark=5"),
-        (12, "mark=0.9 way=pull", "mark=2 way=pull"),
+        (12, "mark=0.9 way=pull-right", "mark=2 way=pull-right"),
     ] {
         let mut texts = texts();
         let motions = texts.get_mut("shared/motions.kdl").unwrap();
@@ -562,14 +562,14 @@ fn every_kind_of_motion_is_read() {
         length: Seconds(1.6),
         mark: Seconds(0.9),
         way,
-        stand: HandPlace { face: Metres(face), aside: Metres(aside), handle: Metres(handle) },
+        stand: Some(HandPlace { face: Metres(face), aside: Metres(aside), handle: Metres(handle) }),
         gun,
         usual,
     };
     assert_eq!(
         motions.openings,
         [
-            (name("pull"), opening(Some(idle()), Way::Pull, [0.5, -0.6, 0.1], Some(Gun::Down), true)),
+            (name("pull"), opening(Some(idle()), Way::PullRight, [0.5, -0.6, 0.1], Some(Gun::Down), true)),
             (name("push"), opening(None, Way::Push, [0.36, 0.12, 0.12], None, false)),
         ]
         .into()

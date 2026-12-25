@@ -96,7 +96,7 @@ fn motions() -> Motions {
         length: Seconds(3.0),
         mark: Seconds(mark),
         way,
-        stand: HandPlace { face: Metres(0.36), aside: Metres(aside), handle: Metres(0.12) },
+        stand: Some(HandPlace { face: Metres(0.36), aside: Metres(aside), handle: Metres(0.12) }),
         gun,
         usual: false,
     };
@@ -104,7 +104,8 @@ fn motions() -> Motions {
     motions.openings = [
         (name("push"), opening(Way::Push, 0.12, 0.9, None)),
         (name("push_armed"), opening(Way::Push, 0.12, 0.5, Some(Gun::Down))),
-        (name("pull"), opening(Way::Pull, -0.6, 0.9, None)),
+        (name("pull_left"), opening(Way::PullLeft, 0.6, 0.9, None)),
+        (name("pull_right"), opening(Way::PullRight, -0.6, 0.9, None)),
     ]
     .into();
     motions
@@ -186,17 +187,19 @@ fn a_double_door_is_pushed_by_both_leaves_and_pulled_by_one() {
     let leaf = with_a_door(false).map.leaves[0];
     let mate = Leaf { hinge: at(7.0, 0.0), shut: Degrees(270.0), ..leaf };
     let mission = with_a_door_and(false, Some(mate));
-    for (from, word) in [(SOUTH, mission_rule::DoorWord::Open), (NORTH, mission_rule::DoorWord::OpenFirst)] {
+    // To draw a leaf he stands past its free edge, before the other one: the nearer such place is taken.
+    let (first, second) = (mission_rule::DoorWord::OpenFirst, mission_rule::DoorWord::OpenSecond);
+    for (from, word) in [(SOUTH, mission_rule::DoorWord::Open), (NORTH, second), (at(6.5, 1.0), first)] {
         let mut doors = doors_of(&mission);
         doors.asks(&name("hut"), DoorWord::Open, 3, 0);
         let stand = steps_to(&looks(&mut doors, 0, stands(from, 0.0)));
         looks(&mut doors, 100, there(stand));
         assert_eq!(looks(&mut doors, 1000, there(stand)), [moves(word)]);
     }
-    // Past the first leaf's free edge is before the second.
+    // Past the second leaf's free edge is before the first: its hinge is at his left.
     let mut doors = doors_of(&mission);
     doors.asks(&name("hut"), DoorWord::Open, 3, 0);
-    is_near(steps_to(&looks(&mut doors, 0, stands(NORTH, 0.0))), 6.48, 0.395, false);
+    is_near(steps_to(&looks(&mut doors, 0, stands(NORTH, 0.0))), 5.52, 0.395, false);
 }
 
 #[test]
@@ -246,7 +249,7 @@ fn a_man_with_no_place_at_the_door_does_not_walk_to_it() {
     let walled_off = doors.hands(0, &motions(), |_| stands(SOUTH, 0.0), |_, _| false);
     assert_eq!(walled_off, [HandDoes::IsFree { man: 3 }]);
     let mut without = motions();
-    without.openings.remove(&name("pull"));
+    without.openings.retain(|_, opening| opening.way == Way::Push);
     doors.sends(&name("hut"), DoorWord::Open, 3, 0);
     assert_eq!(doors.hands(0, &without, |_| stands(NORTH, 0.0), |_, _| true), [HandDoes::IsFree { man: 3 }]);
 }

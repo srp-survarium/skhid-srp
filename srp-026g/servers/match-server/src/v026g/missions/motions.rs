@@ -14,7 +14,7 @@ use std::sync::LazyLock;
 use std::time::Duration;
 
 use mission::Metres;
-use mission::motions::{Act, HandPlace, Motions, Pair, Pose};
+use mission::motions::{Act, HandPlace, Motions, Opening, Pair, Pose};
 use mission::shared::{Prop, Shared};
 use mission::words::{Base, Gun, PropKind, Rest, Way};
 use mission::{Mission, Name};
@@ -211,14 +211,19 @@ pub(crate) struct ByHand {
     pub stand: HandPlace,
 }
 
-/// The opening for a leaf that turns `way` against him: for a man who `fights` one that leaves the gun in his hands,
-/// else one that does not, and of several the usual one. The other kind serves where there is none of his own. None:
-/// the motions' table has no opening for that way.
+/// The opening for a leaf that turns `way` against him: for a man who `fights` the shortest of those that leave the gun
+/// in his hands, else the usual one; another serves where there is none of those. None: the motions' table has no
+/// opening for that way with a place to stand at.
 pub(crate) fn by_hand(motions: &Motions, way: Way, fights: bool) -> Option<ByHand> {
     let of_way = motions.openings.iter().filter(|(_, opening)| opening.way == way);
-    let (name, opening) = of_way.max_by_key(|(_, opening)| ((opening.gun == Some(Gun::Down)) == fights, opening.usual))?;
+    let with_a_place = of_way.filter_map(|(name, opening)| Some((name, opening, opening.stand?)));
+    let (name, opening, stand) = with_a_place.min_by(|(_, one, _), (_, other, _)| {
+        let worse = |opening: &Opening| if fights { opening.gun != Some(Gun::Down) } else { !opening.usual };
+        let long = |opening: &Opening| if fights { opening.length.0 } else { 0.0 };
+        worse(one).cmp(&worse(other)).then_with(|| long(one).total_cmp(&long(other)))
+    })?;
     let motion = made_once(motions, Kind::Opening, name.as_str());
-    Some(ByHand { motion, mark: opening.mark.duration(), stand: opening.stand })
+    Some(ByHand { motion, mark: opening.mark.duration(), stand })
 }
 
 /// The row of the pose of this name. None: the game has no clip for it, and whoever is in it only stands or crouches.

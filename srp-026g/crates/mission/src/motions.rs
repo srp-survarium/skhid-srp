@@ -113,7 +113,8 @@ pub struct Opening {
     /// When the leaf begins to move.
     pub mark: Seconds,
     pub way: Way,
-    pub stand: HandPlace,
+    /// None: no man takes a door by this motion, as nobody has said where he would stand for it.
+    pub stand: Option<HandPlace>,
     pub gun: Option<Gun>,
     /// Taken where nothing names one.
     pub usual: bool,

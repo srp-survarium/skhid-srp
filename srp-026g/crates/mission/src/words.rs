@@ -123,7 +123,7 @@ words! {
 
     /// How a leaf turns against the man who takes it: away from him, or towards him.
     Way in "way" {
-        Push = "push", Pull = "pull",
+        Push = "push", PullLeft = "pull-left", PullRight = "pull-right",
     }
 
     /// What a gesture moves.
