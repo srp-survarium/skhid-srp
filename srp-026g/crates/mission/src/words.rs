@@ -195,4 +195,9 @@ words! {
     TestResult in "result" {
         Won = "won", Lost = "lost",
     }
+
+    /// A player's word to a friend who goes with the squad.
+    PlayerWord in "word" {
+        Wait = "wait", Follow = "follow",
+    }
 }

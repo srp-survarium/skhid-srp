@@ -8,6 +8,7 @@ use std::collections::BTreeMap;
 use std::ops::Deref;
 
 use crate::names::Asks;
+use crate::trial::Trial;
 use crate::{Choice, ForMatch, Mission, Name, Variant};
 
 /// A mission as one match plays it. Each alias in it has become the name of the thing that it stands for with the options
@@ -37,17 +38,53 @@ impl ForMatch {
     /// The mission of one match, for as long as that lasts. An option and a post are drawn as often as their weights say.
     /// `below` gives a number from 0 up to the one it is given, which it leaves out.
     pub fn draw(self, below: &mut dyn FnMut(Draw, i64) -> i64) -> Drawn {
+        let options = self.options_drawn(&mut |all| below(Draw::Options, all));
+        self.finished(options, &[], &[], below)
+    }
+
+    /// As [`ForMatch::draw`] by the trial's seed, but the variants, posts and routes that the trial names are as it says.
+    /// All are drawn nonetheless, so naming an option leaves the others' draws as they were. Whoever plays trials draws
+    /// by this.
+    pub fn draw_for(self, trial: &Trial) -> Drawn {
+        let mut seed = trial.seed;
+        let mut below = |of: i64| (next(&mut seed) % of.unsigned_abs().max(1)) as i64;
+        let mut options = self.options_drawn(&mut below);
+        options.extend(trial.draws.iter().cloned());
+        self.finished(options, &trial.posts, &trial.routes, &mut |_, all| below(all))
+    }
+
+    /// The option of each variant, each drawn as often as its weight says.
+    fn options_drawn(&self, below: &mut dyn FnMut(i64) -> i64) -> BTreeMap<Name, Name> {
         let options = self.head.variants.iter().filter_map(|variant| {
-            let option = variant.draw(&mut |all| below(Draw::Options, all))?;
+            let option = variant.draw(below)?;
             Some((variant.name.clone(), option.name.clone()))
         });
-        let options = options.collect();
+        options.collect()
+    }
+
+    /// The mission of these options, its posts and routes drawn; those that are named go before chance.
+    fn finished(
+        self,
+        options: BTreeMap<Name, Name>,
+        posts: &[Name],
+        routes: &[Name],
+        below: &mut dyn FnMut(Draw, i64) -> i64,
+    ) -> Drawn {
         let mut drawn = Drawn::with(self, options);
         // The site of a group, or its route, may hang on an option.
-        camps::draw_posts(&mut drawn.mission, &mut |all| below(Draw::Posts, all));
-        camps::draw_routes(&mut drawn.mission, &mut |all| below(Draw::Routes, all));
+        camps::draw_posts(&mut drawn.mission, posts, &mut |all| below(Draw::Posts, all));
+        camps::draw_routes(&mut drawn.mission, routes, &mut |all| below(Draw::Routes, all));
         drawn
     }
+}
+
+/// splitmix64: the same seed gives the same numbers on every machine.
+fn next(seed: &mut u64) -> u64 {
+    *seed = seed.wrapping_add(0x9E37_79B9_7F4A_7C15);
+    let mut mixed = *seed;
+    mixed = (mixed ^ (mixed >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    mixed = (mixed ^ (mixed >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+    mixed ^ (mixed >> 31)
 }
 
 impl Drawn {

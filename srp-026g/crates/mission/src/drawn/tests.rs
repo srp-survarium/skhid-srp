@@ -4,6 +4,7 @@ use super::*;
 use crate::cast::{Patrol, People, Routine};
 use crate::kept_mission;
 use crate::map::{self, PostPlace, Site, WhenWary};
+use crate::trial::Trial;
 
 fn name(word: &str) -> Name {
     Name::new(word).unwrap()
@@ -191,4 +192,88 @@ fn a_walk_has_one_way_and_nobody_elses_while_another_is_left() {
     }
     let shared = with_walks("brook loop", "brook", "loop");
     assert_eq!(ways(shared, 1), names("loop brook loop"), "none is left");
+}
+
+#[test]
+fn a_test_has_the_options_it_names_and_the_rest_by_its_seed() {
+    let mut mission = kept();
+    let mut time = mission.head.variants[0].clone();
+    time.name = name("time");
+    mission.head.variants.push(time);
+    let trial = |seed, draws| Trial {
+        humans: 1,
+        level: name("normal"),
+        seed,
+        draws,
+        from: None,
+        acts: Vec::new(),
+        posts: Vec::new(),
+        routes: Vec::new(),
+        stages: Vec::new(),
+        expect: Vec::new(),
+    };
+    let is_left = |trial: Trial, variant: &str| {
+        for_match(mission.clone())
+            .draw_for(&trial)
+            .has(&name(variant), &name("left"))
+    };
+    let by_seed = |variant: &str, draws: &[(Name, Name)]| {
+        (0..32)
+            .map(|seed| is_left(trial(seed, draws.to_vec()), variant))
+            .collect::<Vec<_>>()
+    };
+    let free = by_seed("time", &[]);
+    assert_eq!(by_seed("time", &[]), free);
+    assert!(free.contains(&true) && free.contains(&false), "{free:?}");
+    let named = [(name("way"), name("left"))];
+    assert_eq!(by_seed("way", &named), vec![true; 32]);
+    // Naming one variant's option leaves the others' draws as they were.
+    assert_eq!(by_seed("time", &named), free);
+}
+
+#[test]
+fn a_test_mans_the_posts_that_it_names_and_draws_the_others() {
+    let mission = with_a_mill("door weir yard loft", |_| {});
+    for seed in 0..32 {
+        let trial = Trial {
+            humans: 1,
+            level: name("normal"),
+            seed,
+            draws: Vec::new(),
+            from: None,
+            acts: Vec::new(),
+            posts: names("loft"),
+            routes: Vec::new(),
+            stages: Vec::new(),
+            expect: Vec::new(),
+        };
+        let drawn = for_match(mission.clone()).draw_for(&trial);
+        assert!(posts(&drawn).contains(&"loft"), "{:?}", posts(&drawn));
+        assert_eq!(posts(&drawn).len(), 3);
+    }
+}
+
+#[test]
+fn a_test_walks_the_route_that_it_names_and_no_other_walk_draws_it() {
+    let mission = with_walks("brook loop", "brook loop", "lane");
+    for seed in 0..32 {
+        let trial = Trial {
+            humans: 1,
+            level: name("normal"),
+            seed,
+            draws: Vec::new(),
+            from: None,
+            acts: Vec::new(),
+            posts: Vec::new(),
+            routes: names("loop"),
+            stages: Vec::new(),
+            expect: Vec::new(),
+        };
+        let drawn = for_match(mission.clone()).draw_for(&trial);
+        let walks = ["herd", "idle"].map(|group| match &drawn.cast.groups[&name(group)].life {
+            Some(Routine::Patrol(patrol)) => patrol.routes.clone(),
+            life => panic!("{life:?}"),
+        });
+        assert!(walks.contains(&names("loop")), "{walks:?}");
+    }
 }
