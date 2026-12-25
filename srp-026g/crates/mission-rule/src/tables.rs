@@ -553,7 +553,7 @@ mod tests {
     use match_place::Place;
 
     use super::*;
-    use crate::motions::{ClipSlot, During, LeftHand, Part, Played};
+    use crate::motions::{ClipSlot, During, HandThing, LeftHand, Part, Played, RowGun};
     use crate::shots::{Beside, Eye, Height, Lens, Look, Way};
 
     fn point(x: f32, yaw: f32) -> Point {
@@ -686,9 +686,10 @@ mod tests {
             during,
             left: LeftHand::Free,
             played: Played::Held { into, held: ClipSlot::new(2).unwrap(), out },
+            ..Motion::default()
         };
         [
-            Motion { during: During::Stands, left: LeftHand::OnTheWeapon, played: Played::Once(part(0, 1_500)) },
+            Motion { played: Played::Once(part(0, 1_500)), gun: RowGun::Away, thing: Some(HandThing::Bottle), ..Motion::default() },
             held(During::Crouches, Some(part(1, 1_000)), Some(part(215, 800))),
             held(During::Walks, None, None),
         ]

@@ -11,8 +11,8 @@ use std::time::Duration;
 
 use mission::Name;
 use mission::motions::{Act, Motions, Pose};
-use mission::words::Base;
-use mission_rule::{CLIPS as MOST_CLIPS, ClipSlot, During, LeftHand, Motion, MotionRow, Part, Played};
+use mission::words::{Base, Gun};
+use mission_rule::{CLIPS as MOST_CLIPS, ClipSlot, During, HandThing, LeftHand, Motion, MotionRow, Part, Played, RowGun};
 
 /// The game's list of these clips, which the content is built from too.
 const CLIPS: &str = include_str!("../../../../../scripts/motions/clips.tsv");
@@ -26,6 +26,8 @@ struct Listed {
     name: &'static str,
     part: Part,
     left: LeftHand,
+    gun: RowGun,
+    thing: Option<HandThing>,
 }
 
 static LIST: LazyLock<Vec<Listed>> = LazyLock::new(|| read(CLIPS).unwrap_or_else(|why| panic!("scripts/motions/clips.tsv: {why}")));
@@ -33,8 +35,8 @@ static LIST: LazyLock<Vec<Listed>> = LazyLock::new(|| read(CLIPS).unwrap_or_else
 fn read(list: &'static str) -> Result<Vec<Listed>, String> {
     let mut read: Vec<Listed> = Vec::new();
     for line in list.lines().filter(|line| !line.starts_with('#')) {
-        let no_row = || format!("'{line}' is no stance, clip, length and left hand");
-        let [stance, name, ms, left] = line.split('\t').collect::<Vec<_>>()[..] else { return Err(no_row()) };
+        let no_row = || format!("'{line}' is no stance, clip, length, left hand, gun and thing");
+        let [stance, name, ms, left, gun, thing] = line.split('\t').collect::<Vec<_>>()[..] else { return Err(no_row()) };
         let base = mission::words::Word::of(stance).ok_or_else(no_row)?;
         let before = read.iter().filter(|listed| listed.base == base).count();
         if before == OF_A_STANCE {
@@ -54,7 +56,19 @@ fn read(list: &'static str) -> Result<Vec<Listed>, String> {
             "free" => LeftHand::Free,
             _ => return Err(no_row()),
         };
-        read.push(Listed { base, name, part, left });
+        let gun = match gun {
+            "held" => RowGun::Held,
+            "away" => RowGun::Away,
+            _ => return Err(no_row()),
+        };
+        let thing = match thing {
+            "-" => None,
+            word => Some(HandThing::ALL.into_iter().find(|thing| thing.word() == word).ok_or_else(no_row)?),
+        };
+        if thing.is_some() && gun == RowGun::Held {
+            return Err(format!("'{line}': his right hand has his gun, and cannot have a thing too"));
+        }
+        read.push(Listed { base, name, part, left, gun, thing });
     }
     Ok(read)
 }
@@ -117,7 +131,7 @@ fn row(clip: &Listed, played: Played) -> Motion {
         Base::Stand => During::Stands,
         Base::Crouch => During::Crouches,
     };
-    Motion { during, left: clip.left, played }
+    Motion { during, left: clip.left, gun: clip.gun, thing: clip.thing, played }
 }
 
 /// A gesture and a small act are for a man who stands.
@@ -134,7 +148,9 @@ fn holds(motions: &Motions, pose: &Pose) -> Option<Motion> {
         Some(Act { clip: None, .. }) | None => Some(None),
     };
     let (into, out) = (way(pose.into.as_ref())?, way(pose.out.as_ref())?);
-    Some(row(held, Played::Held { into, held: held.part.clip, out }))
+    let row = row(held, Played::Held { into, held: held.part.clip, out });
+    // A pose may put the gun away whatever its clip would do with it.
+    Some(if pose.gun == Some(Gun::Hidden) { Motion { gun: RowGun::Away, ..row } } else { row })
 }
 
 #[cfg(test)]
@@ -173,6 +189,8 @@ mod tests {
         let once = |clip, ms| Motion {
             during: During::Stands,
             left: LeftHand::Free,
+            gun: RowGun::Held,
+            thing: None,
             played: Played::Once(Part { clip: ClipSlot::new(clip).unwrap(), ms }),
         };
         let motions = Motions { gestures: gestures.into(), ..none() };
@@ -218,14 +236,22 @@ mod tests {
     #[test]
     fn a_full_list_says_what_to_do() {
         let of = |stance: &str, count: usize| {
-            let rows: String = (0..count).map(|n| format!("{stance}\tclip_{n}\t100\tfree\n")).collect();
+            let rows: String = (0..count).map(|n| format!("{stance}\tclip_{n}\t100\tfree\theld\t-\n")).collect();
             read(rows.leak())
         };
         let slot = |stance| of(stance, OF_A_STANCE).ok()?.last().map(|listed| listed.part.clip.get());
         assert_eq!((slot("stand"), slot("crouch")), (Some(107), Some(215)));
         let why = of("stand", OF_A_STANCE + 1).err().expect("no room");
         assert!(why.contains("more than 108 clips for the stance 'stand'") && why.contains("share a clip"), "{why}");
-        for wrong in ["sit\tclip\t100\tfree", "stand\tclip\t100", "stand\tclip\t70000\tfree", "stand\tclip\t100\tboth"] {
+        for wrong in [
+            "sit\tclip\t100\tfree\theld\t-",
+            "stand\tclip\t100\tfree",
+            "stand\tclip\t70000\tfree\theld\t-",
+            "stand\tclip\t100\tboth\theld\t-",
+            "stand\tclip\t100\tfree\tdropped\t-",
+            "stand\tclip\t100\tfree\taway\tmug",
+            "stand\tclip\t100\tfree\theld\tbottle",
+        ] {
             assert!(read(wrong).is_err(), "{wrong}");
         }
     }

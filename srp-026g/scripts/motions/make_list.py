@@ -36,7 +36,7 @@ class Clip(NamedTuple):
 
 def clips():
     rows = [line.split('\t') for line in CLIPS.read_text(encoding='utf-8').splitlines() if not line.startswith('#')]
-    return [Clip(stance, name, int(ms)) for stance, name, ms, _ in rows]
+    return [Clip(stance, name, int(ms)) for stance, name, ms, *_ in rows]
 
 
 def places(listed):

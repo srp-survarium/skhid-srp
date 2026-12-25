@@ -45,7 +45,7 @@ pub use blow::Blow;
 pub use command::{CharacterRow, Comes, Command, Life, PointRow, SOUNDS, SoundRow, TRAPS, TrapRow, Verdict};
 pub use health::{Health, POOLS};
 pub use held::{FADE_MS, Lasts, Men, Showing, View};
-pub use motions::{CLIPS, ClipSlot, ClipSlots, During, LeftHand, MOTIONS, Motion, MotionRow, Part, Played, Playing, TABLE};
+pub use motions::{CLIPS, ClipSlot, ClipSlots, During, HandThing, LeftHand, MOTIONS, Motion, MotionRow, Part, Played, Playing, RowGun, TABLE};
 pub use places::Places;
 pub use shots::{Beside, Eye, Height, Lens, Look, SHOTS, Shot, ShotRow, Way};
 pub use sides::{Side, Sides};
