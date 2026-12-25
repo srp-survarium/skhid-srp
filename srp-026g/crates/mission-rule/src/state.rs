@@ -6,6 +6,7 @@ use crate::command::{BLASTS, CalmPace, CharacterRow, Command, Comes, DOORS, Life
 use crate::doors::{DoorState, Turned};
 use crate::friendly::{Friendly, Pain};
 use crate::tables::RANKED_PLAYERS;
+use crate::voices::{LINES, Line};
 use crate::health::Health;
 use crate::held::Held;
 use crate::motions::{MotionRow, Playing, Told};
@@ -29,6 +30,8 @@ pub struct State {
     pub(crate) turned: u32,
     /// When each of the mission's blasts last went off.
     pub(crate) blasts: [Option<u32>; BLASTS as usize],
+    /// The recorded lines that the men speak or spoke last.
+    pub(crate) lines: [Option<Line>; LINES as usize],
     /// What bullets and grenades have done to the things that they hurt.
     pub(crate) hits: [Sums; HIT_THINGS],
     /// What the server has made of each of the mission's doors.
@@ -183,6 +186,7 @@ impl State {
         sounds: [None; SOUNDS as usize],
         turned: 0,
         blasts: [None; BLASTS as usize],
+        lines: [None; LINES as usize],
         hits: [[0; SHOOTERS]; HIT_THINGS],
         doors: [DoorState { turned: Turned::AsStarted, locked: false }; DOORS as usize],
         lanes: [Lane {
@@ -289,6 +293,7 @@ impl State {
             Command::EndSound(sound) => self.sounds[usize::from(sound.get())] = None,
             Command::Turn { row, turned } => self.turn(row, turned),
             Command::Blast(blast) => self.blasts[usize::from(blast.get())] = Some(now),
+            Command::Say(said) => self.speak(said, now),
             Command::Door(door, word) => self.tell_door(tables, now, door, word),
             Command::Hold(view) => self.hold(tables, now, view)?,
             Command::GoOn => self.go_on(now),
@@ -334,6 +339,8 @@ impl State {
             Command::EndSound(sound) => self.sound(sound).is_none(),
             Command::Turn { row, turned } => self.turned(row) == turned,
             Command::Blast(blast) => self.blast(blast).is_some(),
+            // one that got lost is not said late
+            Command::Say(_) => true,
             Command::Door(door, word) => self.door_state(door).has(word),
             Command::Hold(view) => self.view().is_some_and(|(seen, _)| seen == view),
             Command::GoOn => self.view().is_none(),
@@ -348,6 +355,7 @@ impl State {
     /// rule.
     pub fn died(&mut self, place: Place) {
         self.thing.leaves(place);
+        self.falls_silent(place);
         if let Some(body) = &mut self.bodies[usize::from(place.get())] {
             body.held = true;
             body.calm = None;
@@ -384,6 +392,7 @@ impl State {
     /// left who lived there; none for a dead man.
     pub fn left(&mut self, place: Place, health: Option<Health>) {
         self.thing.leaves(place);
+        self.falls_silent(place);
         let at = usize::from(place.get());
         if let Some(body) = self.bodies[at] {
             self.left_with[at] = health;

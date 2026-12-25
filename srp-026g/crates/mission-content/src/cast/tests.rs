@@ -1,4 +1,4 @@
-use mission::cast::{Character, Group, Mix, Patrol, People, Person, RollCall, Routine, Standing, Start};
+use mission::cast::{Character, Group, Missing, Mix, Patrol, People, Person, RollCall, Routine, Standing, Start};
 use mission::words::{Formation, Gun, Relation};
 use mission::{Cast, DeadEnd, Name, Span, Text};
 
@@ -27,6 +27,7 @@ group herd side=millers {
     life {
         site meadow_herd
     }
+    missing after=\"60 90\" send=2
 }
 group idle side=millers {
 }
@@ -92,6 +93,7 @@ fn a_cast_is_sides_and_groups_of_people() {
         people,
         mix: Vec::new(),
         life,
+        missing: None,
     };
     let patrol = Patrol {
         routes: vec![name("brook")],
@@ -128,7 +130,13 @@ fn a_cast_is_sides_and_groups_of_people() {
                 name("villagers"),
                 group("locals", villagers, Some(Routine::Patrol(patrol))),
             ),
-            (name("herd"), group("millers", vec![], Some(site))),
+            (
+                name("herd"),
+                Group {
+                    missing: Some(Missing { after: Span { low: 60.0, high: 90.0 }, send: 2 }),
+                    ..group("millers", vec![], Some(site))
+                },
+            ),
             (name("idle"), group("millers", vec![], None)),
             (
                 name("raiders"),
@@ -184,6 +192,14 @@ fn a_death_can_end_a_mission_or_lead_to_a_stage() {
 }
 
 #[test]
+fn a_group_that_misses_a_man_sends_one_unless_it_says_more() {
+    let mut texts = texts();
+    texts.insert("first/cast.kdl".to_owned(), CAST.replace(" send=2", ""));
+    let cast = compiled(&texts, super::read).unwrap();
+    assert_eq!(cast.groups[&name("herd")].missing, Some(Missing { after: Span { low: 60.0, high: 90.0 }, send: 1 }));
+}
+
+#[test]
 fn what_a_cast_cannot_be_is_told_with_its_line() {
     let not_yet = |form: &str| format!("'{form}' cannot be compiled yet: nothing plays it");
     let life = || "people live at one site or walk one patrol".to_owned();
@@ -213,13 +229,13 @@ fn what_a_cast_cannot_be_is_told_with_its_line() {
         (
             "group idle side=millers {\n",
             "group idle side=millers {\n    missing after=\"3 6\"\n",
-            24,
-            not_yet("missing"),
+            25,
+            not_yet("missing in a group that holds no site"),
         ),
         (
             "asks=\"villagers idle\"",
             "asks=\"villagers herd\"",
-            29,
+            30,
             "a roll call asks other groups than the caller's own: he sees his own men".to_owned(),
         ),
         ("        site meadow_herd\n", "", 19, life()),

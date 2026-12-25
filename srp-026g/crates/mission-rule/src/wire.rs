@@ -20,6 +20,7 @@
 //! | 4 × 5 × 2 | the points of damage of the things that bullets and grenades hurt, by shooter (little-endian) | |
 //! | 20 x 4 x 4 | each place: what each of the first four players took off the body there, by what struck it (2) and what burst near it (2) | ten-thousandths of a pool of pain, little-endian; zero for none |
 //! | 20 x 1 | each place: the character of the man who is there or lay there last | 0 none, else its row and 1 |
+//! | 8 x 6 | the recorded lines of the men: each one's command bits (2, little-endian) and since when (4) | the bits of its command and 1 above the place's, the voice's, the kind's and the take's; zero for all: none |
 //!
 //! Which layout a match's worlds have is said by its options ([`Tables::layout`](crate::Tables::layout)): a
 //! recording outlives the build that made it, and its worlds cannot be split without the size of the state.
@@ -44,6 +45,7 @@ use crate::squad::{Help, Squad, Stance};
 use crate::state::{Body, Coming, Lane, Outcome, Stage, State};
 use crate::thing::Thing;
 use crate::value::{MOST_DATA, Value};
+use crate::voices::{LINES, Line, Utterance};
 
 /// One of the ways a state's bytes were laid out since missions were played.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -51,7 +53,7 @@ pub struct Layout(u8);
 
 impl Layout {
     /// What this build writes.
-    pub const NOW: Layout = Layout(20);
+    pub const NOW: Layout = Layout(23);
 
     /// None for a number that this build does not know.
     pub(crate) fn of(number: u8) -> Option<Layout> {
@@ -92,6 +94,9 @@ const HOLDS: usize = 1 + 4 + VIEW + 4;
 const RESTARTS: usize = 1 + 2;
 const SCENERY_TURNED: usize = size_of::<u32>();
 const _: () = assert!(SCENERY_TURNED * 8 == SCENERY as usize);
+/// A row of a recorded line: the line's bits plus one, so that zeros are no line, and when it began.
+const LINE: usize = 2 + 4;
+const SPOKEN: usize = LINES as usize * LINE;
 const WORN: usize = PLACES as usize;
 const HITS: usize = HIT_THINGS * SHOOTERS * 2;
 /// A player's two sums on one body.
@@ -157,8 +162,8 @@ fn decode_since(bytes: &[u8]) -> Option<[Option<u32>; 8]> {
 
 impl State {
     /// The bytes of a state as this build writes it, [`Layout::NOW`].
-    pub const BYTES: usize = HEAD + PLACES as usize * (BODY + LANE) + LAID + 2 * SINCE + TURNED + SQUAD + LEFT_WITH + DEATHS + HOLDS + Thing::BYTES + RESTARTS
-        + SCENERY_TURNED + HITS + FRIENDLY + WORN;
+    pub const BYTES: usize = HEAD + PLACES as usize * (BODY + LANE) + LAID + 2 * SINCE + TURNED + SQUAD + LEFT_WITH + DEATHS + HOLDS + Thing::BYTES
+        + RESTARTS + SCENERY_TURNED + HITS + FRIENDLY + WORN + SPOKEN;
 
     pub fn encode(&self) -> [u8; Self::BYTES] {
         let mut out = [0; Self::BYTES];
@@ -177,7 +182,8 @@ impl State {
         let (restarts, rest) = rest.split_at_mut(RESTARTS);
         let (turned, rest) = rest.split_at_mut(SCENERY_TURNED);
         let (hits, rest) = rest.split_at_mut(HITS);
-        let (friendly, worn) = rest.split_at_mut(FRIENDLY);
+        let (friendly, rest) = rest.split_at_mut(FRIENDLY);
+        let (worn, spoken) = rest.split_at_mut(WORN);
         encode_friendly(&self.friendly, friendly);
         head.copy_from_slice(&[encode_outcome(self.outcome)]);
         for (out, body) in bodies.chunks_exact_mut(BODY).zip(&self.bodies) {
@@ -213,6 +219,9 @@ impl State {
         for (out, row) in worn.iter_mut().zip(self.worn) {
             *out = row.map_or(0, |row| row.get() + 1);
         }
+        for (out, line) in spoken.chunks_exact_mut(LINE).zip(&self.lines) {
+            out.copy_from_slice(&encode_line(*line));
+        }
         out
     }
 
@@ -236,7 +245,8 @@ impl State {
         let (restarts, rest) = rest.split_at(RESTARTS);
         let (turned, rest) = rest.split_at(SCENERY_TURNED);
         let (hits, rest) = rest.split_at(HITS);
-        let (friendly, worn) = rest.split_at(FRIENDLY);
+        let (friendly, rest) = rest.split_at(FRIENDLY);
+        let (worn, spoken) = rest.split_at(WORN);
         let mut state = State::EMPTY;
         state.outcome = decode_outcome(*head.first()?)?;
         state.squad = decode_squad(squad)?;
@@ -280,7 +290,31 @@ impl State {
                 Some(row) => Some(CharacterRow::new(row)?),
             };
         }
+        for (line, bytes) in state.lines.iter_mut().zip(spoken.chunks_exact(LINE)) {
+            *line = decode_line(bytes.try_into().ok()?)?;
+        }
         Some(state)
+    }
+}
+
+fn encode_line(line: Option<Line>) -> [u8; LINE] {
+    let mut out = [0; LINE];
+    if let Some(Line { said, begun }) = line {
+        out[..2].copy_from_slice(&(said.bits() + 1).to_le_bytes());
+        out[2..].copy_from_slice(&begun.to_le_bytes());
+    }
+    out
+}
+
+/// None for bytes that nobody writes.
+fn decode_line(bytes: [u8; LINE]) -> Option<Option<Line>> {
+    let [low, high, a, b, c, d] = bytes;
+    match u16::from_le_bytes([low, high]).checked_sub(1) {
+        None => (bytes == [0; LINE]).then_some(None),
+        Some(bits) => {
+            let begun = u32::from_le_bytes([a, b, c, d]);
+            Some(Some(Line { said: Utterance::of(bits)?, begun }))
+        }
     }
 }
 

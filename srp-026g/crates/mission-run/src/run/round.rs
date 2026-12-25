@@ -6,7 +6,7 @@ use mission::cast::Cast;
 use mission::condition::{Condition, Reading};
 use mission::story::{Deed, Event, Fires, Happening, Objective, Order, Step, Timing};
 use mission::words::{OnOff, TaskVerb};
-use mission::{DeadEnd, Drawn, Name, Played, Seconds, Spot, Text, Who};
+use mission::{Company, DeadEnd, Drawn, Name, Played, Seconds, Spot, Text, Who};
 
 use super::conditions::{Asked, World};
 use super::live::{self, Clock, Layer, LiveRule, RuleAt};
@@ -513,6 +513,9 @@ impl<'a> Playing<'a> {
                     // The match calls off every wave that is still to come by the deed itself.
                     self.state.pressures.clear();
                 }
+                if let Deed::Say { line, shares, .. } = deed {
+                    self.run_beside_line(line, shares, of);
+                }
                 self.round.deeds.push(deed.clone());
             }
             Step::If { only_if, then, otherwise } => {
@@ -523,7 +526,7 @@ impl<'a> Playing<'a> {
                 self.state.sequences.push(Sequence::new(steps, of, at));
             }
             // Only a sequence waits; outside one there is nothing to wait with.
-            Step::Wait(_) => {}
+            Step::Wait(_) | Step::Ask(_) => {}
         }
         None
     }
@@ -803,6 +806,10 @@ impl<'a> Playing<'a> {
             return waited == came;
         };
         match (waits_for, happening) {
+            // A player who comes in comes as one of the players' side too.
+            (Happening::Enter { area, who: Who::Company(Company::Side(side)) }, Happening::Enter { area: came, who: Who::Humans }) => {
+                area == came && *side == self.mission.cast.players
+            }
             (Happening::Taken { thing, by: Some(_) }, Happening::Taken { thing: taken, by: None }) => {
                 thing == taken && self.world.is_so(waits_for)
             }

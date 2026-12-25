@@ -17,7 +17,7 @@ pub struct Use<'a> {
     pub spot: &'a Spot,
     /// None: as long as every use takes.
     pub hold: Option<Seconds>,
-    pub does: Does<'a>,
+    pub does: UseDoes<'a>,
     /// The key or document without which it does not happen: players read that they need it.
     pub lacks: Option<&'a Name>,
     /// The motion of whoever holds the key for it; None: he holds it as he is.
@@ -28,7 +28,7 @@ pub struct Use<'a> {
 
 /// What comes of a use.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Does<'a> {
+pub enum UseDoes<'a> {
     /// The rules that wait for it fire. With it, what the mission has players read there.
     Fires(Option<&'a Text>),
     /// The target gets a life back.
@@ -43,7 +43,7 @@ pub enum Does<'a> {
 
 impl<'a> Use<'a> {
     /// A use that needs nothing and has no motion of its own.
-    fn of(spot: &'a Spot, hold: Option<Seconds>, does: Does<'a>) -> Use<'a> {
+    fn of(spot: &'a Spot, hold: Option<Seconds>, does: UseDoes<'a>) -> Use<'a> {
         Use { spot, hold, does, lacks: None, motion: None, opens_talk: false }
     }
 
@@ -51,9 +51,9 @@ impl<'a> Use<'a> {
     /// his hands, or while it lies.
     pub fn is_open_to(&self, place: usize, things: &Things) -> bool {
         match self.does {
-            Does::Fires(_) | Does::Mends(_) | Does::Pulls(_) => true,
-            Does::TakesUp(thing) => matches!(things.get(thing), Some(ThingAt::Ground(_))),
-            Does::PutsDown(thing) => things.get(thing).and_then(|thing| thing.carrier()) == Some(place),
+            UseDoes::Fires(_) | UseDoes::Mends(_) | UseDoes::Pulls(_) => true,
+            UseDoes::TakesUp(thing) => matches!(things.get(thing), Some(ThingAt::Ground(_))),
+            UseDoes::PutsDown(thing) => things.get(thing).and_then(|thing| thing.carrier()) == Some(place),
         }
     }
 }
@@ -123,7 +123,7 @@ impl Run {
             let one = Use {
                 spot,
                 hold: *hold,
-                does: Does::Fires(live.rule.prompt.as_ref()),
+                does: UseDoes::Fires(live.rule.prompt.as_ref()),
                 lacks,
                 motion: live.rule.motion.as_ref(),
                 // A rule that lacks what its use needs opens nothing.
@@ -139,20 +139,20 @@ impl Run {
         for (name, spot) in &self.mended_at {
             let (target, left) = (&self.mission.targets[name], self.state.lives[name]);
             if left > 0 && left < target.lives {
-                uses.push(Use::of(spot, target.mend, Does::Mends(name)));
+                uses.push(Use::of(spot, target.mend, UseDoes::Mends(name)));
             }
         }
         for thing in &self.players_things {
             let hold = Some(thing.hold);
-            uses.push(Use::of(&thing.lies, hold, Does::TakesUp(&thing.name)));
+            uses.push(Use::of(&thing.lies, hold, UseDoes::TakesUp(&thing.name)));
             if let Some(delivery) = &thing.delivery {
-                uses.push(Use::of(delivery, hold, Does::PutsDown(&thing.name)));
+                uses.push(Use::of(delivery, hold, UseDoes::PutsDown(&thing.name)));
             }
         }
         for (name, spots) in &self.lever_spots {
             if !self.state.thrown.contains(name) {
                 let hold = Some(self.mission.levers[name].seconds);
-                uses.extend(spots.iter().map(|spot| Use::of(spot, hold, Does::Pulls(name))));
+                uses.extend(spots.iter().map(|spot| Use::of(spot, hold, UseDoes::Pulls(name))));
             }
         }
         // What is found offers itself until it is, whatever the stage.
@@ -160,7 +160,7 @@ impl Run {
             let Spot::Thing(name) = spot else { continue };
             if !self.state.found.contains(name) {
                 let hold = Some(self.mission.finds[name].seconds);
-                uses.push(Use::of(spot, hold, Does::Fires(None)));
+                uses.push(Use::of(spot, hold, UseDoes::Fires(None)));
             }
         }
         uses

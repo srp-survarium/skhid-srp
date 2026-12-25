@@ -36,6 +36,12 @@ pub struct Somebody {
 }
 
 impl Crowd<'_> {
+    /// Where the feet are of the mission's people who live in the match, by their places in its list.
+    pub fn living_men(&self) -> BTreeMap<usize, Position> {
+        let living = self.men.iter().enumerate().filter(|(_, man)| man.presence == Presence::Alive);
+        living.filter_map(|(man, one)| Some((man, one.feet?))).collect()
+    }
+
     /// What the reading says. None: it asks for something else than who lives and who is where. `relation`: how two sides
     /// stand to each other now.
     pub fn number(&self, reading: &Reading, relation: &Relating) -> Option<f64> {
@@ -68,13 +74,6 @@ impl Crowd<'_> {
     }
 
     /// The mission's people who are dead, by their places among them.
-    /// Where the feet of the mission's people are who live and show a body, by their places in its list.
-    pub fn feet_of_the_living(&self) -> BTreeMap<usize, Position> {
-        let men = self.men.iter().enumerate();
-        let living = men.filter(|(_, man)| man.presence == Presence::Alive);
-        living.filter_map(|(place, man)| Some((place, man.feet?))).collect()
-    }
-
     pub fn dead_men(&self) -> BTreeSet<usize> {
         let men = self.men.iter().enumerate();
         let dead = men.filter(|(_, man)| man.presence == Presence::Dead);

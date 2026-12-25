@@ -8,7 +8,7 @@ use super::{
 use super::client_tests;
 #[cfg(test)]
 use super::{Assignment, Pace};
-use super::alert::{Eyes, Gun};
+use super::alert::{Eyes, Gun, Posing};
 use super::commander::Wake;
 use super::side_states::SideState;
 use know::noticing::{self, GivenAway, Look, Open};
@@ -1225,6 +1225,7 @@ fn decide(
             slot: bot.playing.assignment.as_ref().and_then(|a| a.slot),
             last_ran: &bot.playing.last_ran,
             duty: bot.features.alert.keeps(bot.playing.duty.as_ref()),
+            at_peace: bot.features.alert.posing != Posing::No,
             resumes: bot.playing.resumes.as_ref(),
             hit_ms: bot.hits.fight_hit_ms,
             errand: bot.features.alert.errand(),
@@ -1384,12 +1385,9 @@ fn decide(
             state.clock.wake(Wake::At(now));
         }
         Step::Continue(mut intent) => {
-            // Who stands and is talked to turns to who talks to him.
-            // And, with nobody to talk to, to a stranger whom he sees.
-            let turns_to = bot.features.alert.talks_with.or(bot.features.alert.stranger);
-            let talker = turns_to.and_then(|place| view.place(place));
-            if let Some(talker) = talker.filter(|_| intent.go == Go::Stay) {
-                intent.look = plays::Look::At(talker.feet);
+            // Who stands turns where the story has turned him, or to who talks to him.
+            if let Some(at) = bot.features.alert.looks_at(view).filter(|_| intent.go == Go::Stay) {
+                intent.look = plays::Look::At(at);
             }
             bot.keying.press |= intent.press;
             // [take.on_the_move] A press the drive made is the play's to read while it asks for one; then it is gone.

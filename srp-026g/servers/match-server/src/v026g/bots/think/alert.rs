@@ -5,6 +5,7 @@
 mod bullets;
 mod did;
 mod fallen;
+mod shouts;
 
 pub(crate) use bullets::passes_close;
 
@@ -17,7 +18,7 @@ use mapdata::Vec3;
 use mission::{Name, Who};
 use mission::words::{Alarm, Alert, Bark};
 
-use super::super::alert::{Around, Ease, Gestures, Warned};
+use super::super::alert::{Around, Ease, Gestures, Posing, Turns, Warned};
 use super::super::alert::{
     Awareness, Bearing, Call, Does, Errand, Event, Eyes, Gap, Goes, Ground, Group, GroupAlarm, GroupEvent, Guard, Gun, HELP_RUNS, Job, KeptGroup, Kind, LastKnown, LookPhase, Man,
     Mark, Noise, Numbers, Order, Quarry, Sign, SignKind, Signal, Task, Tell, Time, Trouble, Turn, Where,
@@ -58,13 +59,19 @@ pub(crate) struct BotState {
     thing_strikes: Heard,
     /// What he does that the players are told of.
     record: did::Record,
+    /// What he says while he fights.
+    shouts: shouts::Shouts,
     /// The player with whom he talks.
     pub(crate) talks_with: Option<Place>,
+    /// Where the story has turned him.
+    pub(crate) turns: Turns,
     /// A man of another side who is no foe of his and whom he sees, at his last think: he turns to him.
     pub(crate) stranger: Option<Place>,
     /// The last stranger whom he has told to keep away.
     told_off: Option<Place>,
     pub(crate) gestures: Gestures,
+    /// Set by each poll for a man whose post has a pose.
+    pub(crate) posing: Posing,
     /// The last hit that he has made something of, by its time.
     felt: Option<u32>,
     /// What his group sends him to look into, until his next think.
@@ -295,6 +302,8 @@ pub(crate) struct Watch {
     called: Option<Place>,
     /// Another group did not answer, until it is settled who goes to look.
     unanswered: Option<Unanswered>,
+    /// A man of it was waited for and did not come, until it is settled who goes to look.
+    awaited: Option<Awaited>,
     /// Whose turn it is at each thing that its men are to wreck.
     turns: BTreeMap<Name, Turn>,
     /// The things at which a man of it has done his work, until the match takes them: each lost a life.
@@ -351,6 +360,17 @@ pub(crate) struct Unanswered {
     pub(crate) places: Vec<Vec3>,
 }
 
+/// A man of the group has waited in vain for a mate.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Awaited {
+    /// The one who waited.
+    pub(crate) by: Place,
+    /// Where to look for the mate.
+    pub(crate) at: Vec3,
+    /// So many go.
+    pub(crate) send: usize,
+}
+
 /// A man has turned to a sign.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Faced {
@@ -395,10 +415,13 @@ impl Feature for BotState {
             bullets: _,
             thing_strikes: _,
             record: _,
+            shouts,
             talks_with,
+            turns,
             stranger,
             told_off,
             gestures,
+            posing,
             felt: _,
             sent,
             mates_sent,
@@ -424,6 +447,9 @@ impl Feature for BotState {
             *man = Man::at_post(Guard::Calm);
         }
         *gestures = Gestures::default();
+        *shouts = shouts::Shouts::default();
+        *turns = Turns::default();
+        *posing = Posing::No;
         (*knows, *sent, *post, *out, *bell, *help, *radio, *road, *does, *talks_with) = (None, None, None, None, None, None, None, None, None, None);
         (*job, *wrecks) = (None, None);
         (*arrived, *mark, *turns_to_it) = (false, None, false);
@@ -433,6 +459,13 @@ impl Feature for BotState {
 }
 
 impl BotState {
+    /// Where he looks while he stands: where the story has turned him, or else at who talks to him, and with nobody to
+    /// talk to, at a stranger whom he sees.
+    pub(crate) fn looks_at(&self, view: &MatchView) -> Option<Vec3> {
+        let talker = || self.talks_with.or(self.stranger).and_then(|place| view.place(place)).map(|talker| talker.feet);
+        self.turns.look().or_else(talker)
+    }
+
     /// He is a man of a group from now on, calm.
     pub(crate) fn stands_guard(&mut self) {
         self.goes_by = GoesBy::Alarm(Man::at_post(Guard::Calm));
@@ -794,6 +827,15 @@ impl BotState {
         }
     }
 
+    /// While he fights he says so now and then, and that he reloads as he begins to. `reload`: when his last reload began
+    /// and when it is over. A bot that goes by no alarm says nothing.
+    fn shouts_in_a_fight(&mut self, by: Place, now: u32, reload: Option<(u32, u32)>) {
+        let is_fighting = self.man().is_some_and(|man| matches!(man.awareness(), Awareness::Fighting { tell: Tell::Told, .. }));
+        if let Some(what) = self.shouts.step(now, is_fighting, reload) {
+            self.record.does(by, what);
+        }
+    }
+
     /// What he has done since the match last asked.
     pub(crate) fn take_done(&mut self) -> Vec<Did> {
         self.record.take()
@@ -1066,7 +1108,7 @@ impl Watch {
     /// Of a group with these men, calm.
     pub(crate) fn new(men: impl IntoIterator<Item = Place>, numbers: Numbers, draws: Rng) -> Self {
         let group = Group::new(men, Guard::Calm);
-        Self { group, numbers, passed_on: 0, calls: Vec::new(), fallen: Vec::new(), faced: None, bell: None, help: None, called: None, unanswered: None, tasks: Vec::new(), course: None, to_say: None, turns: BTreeMap::new(), wrecked: Vec::new(), draws }
+        Self { group, numbers, passed_on: 0, calls: Vec::new(), fallen: Vec::new(), faced: None, bell: None, help: None, called: None, unanswered: None, awaited: None, tasks: Vec::new(), course: None, to_say: None, turns: BTreeMap::new(), wrecked: Vec::new(), draws }
     }
 
     pub(crate) fn as_kept(&self, now: Time) -> KeptWatch {
@@ -1221,6 +1263,17 @@ impl Watch {
         self.unanswered = Some(Unanswered { by, places }).filter(|unanswered| !unanswered.places.is_empty());
     }
 
+    /// Its man `mate` does not come where `awaited` waits for him: he is missed, and the group is on guard from now on.
+    pub(crate) fn misses(&mut self, mate: Place, awaited: Awaited, now: Time) {
+        self.group.step(now, GroupEvent::Missed(mate), &self.numbers);
+        self.awaited = Some(awaited);
+    }
+
+    /// Whom a man has waited for in vain since it was last asked.
+    pub(crate) fn awaited(&mut self) -> Option<Awaited> {
+        self.awaited.take()
+    }
+
     /// The last group that did not answer since it was last asked.
     pub(crate) fn unanswered(&mut self) -> Option<Unanswered> {
         self.unanswered.take()
@@ -1351,6 +1404,7 @@ pub(super) fn stage(due: &Due, bot: &mut Bot, state: &mut SideState, percepts: &
         events.push(Event::Arrived);
     }
     bot.features.alert.goes_through(events, time, me, watch);
+    bot.features.alert.shouts_in_a_fight(me.place, now, bot.reflex.reload_began());
     bot.features.alert.stood = Some(me.feet);
     // Another group of the site may have rung it before him.
     let rings = bot.features.alert.rings(me, time, &watch.numbers).filter(|_| watch.heard_the_bell().is_none());
@@ -1512,7 +1566,7 @@ mod tests {
     }
 
     fn keeps_post(state: &BotState) -> bool {
-        state.keeps(Some(&Duty::Post(Post { at: Vec3::ZERO, looks: Vec::new() }))).is_some()
+        state.keeps(Some(&Duty::Post(Post { at: Vec3::ZERO, looks: Vec::new(), pose: None }))).is_some()
     }
 
     const ENEMY: Event = Event::Enemy(Where::At(Vec3::new(20.0, 0.0, 0.0)));

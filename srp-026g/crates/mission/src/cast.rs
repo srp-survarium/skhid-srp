@@ -188,6 +188,16 @@ pub struct Group {
     pub mix: Vec<Mix>,
     /// Where they live while nothing is wrong; None: where they are.
     pub life: Option<Routine>,
+    /// How they take it when one of them does not come where he is waited for. None: they wait for nobody.
+    pub missing: Option<Missing>,
+}
+
+/// A man who is waited for and does not come is missed after a time of `after`, in seconds, from when he set out; the group is on
+/// guard from then on, and `send` of its men go to look on the way that he would have come.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Missing {
+    pub after: Span,
+    pub send: i64,
 }
 
 /// A kind of person of a template group, and how many of a wave are of it: `share` of the group's shares.
@@ -310,6 +320,7 @@ impl Asks for Group {
             people,
             mix,
             life,
+            missing: _,
         } = self;
         each(NameKind::Side, side);
         people.asks(each);
@@ -429,6 +440,7 @@ mod tests {
             people,
             mix: Vec::new(),
             life: None,
+            missing: None,
         };
         Cast {
             sides: [name("millers"), name("guests")].into(),

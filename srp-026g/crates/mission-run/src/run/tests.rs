@@ -4,7 +4,7 @@ use mission::condition::Condition;
 use mission::story::{Deed, Happening, Step, Treats};
 use mission::cast::People;
 use mission::words::{Alert, Relation};
-use mission::{DeadEnd, Played, Seconds, Speaker, Spot, Text};
+use mission::{DeadEnd, Played, Seconds, Speaker, Spot, Text, Who};
 
 use super::super::meadow::{self, Bell, Meadow, Play, drawn, name};
 use super::{End, Happened, Loss, NoStage, Plan, Round, Run, Task};
@@ -200,7 +200,7 @@ fn what_came_in_a_round_is_taken_by_its_time_and_a_clock_before_a_happening() {
     let mut play = play(&facts(&["rung"]), &[("ring", ring)]);
     let enters = |millis: u64, area: &str| Happened {
         at: Duration::from_millis(millis),
-        what: Happening::Enter(name(area)),
+        what: Happening::Enter { area: name(area), who: Who::Humans },
     };
     let happened = vec![
         enters(1000, "orchard"),
@@ -326,7 +326,7 @@ fn a_clock_that_was_started_anew_just_before_it_would_run_out_goes_on() {
     let mut play = play("", &[("ring", ring)]);
     let enters = Happened {
         at: Duration::from_millis(950),
-        what: Happening::Enter(name("bank")),
+        what: Happening::Enter { area: name("bank"), who: Who::Humans },
     };
     play.round(Duration::from_secs(1), vec![enters]);
     play.wait_until(5);
@@ -577,7 +577,7 @@ fn what_others_are_to_do_comes_in_the_order_of_the_steps() {
     }";
     let mut play = play("", &[("ring", ring)]);
     play.enter(1, "bank");
-    let say = Deed::Say { speaker: Speaker::Character(name("baker")), line: text("Mind the rope."), gesture: None };
+    let say = Deed::Say { speaker: Speaker::Character(name("baker")), line: text("Mind the rope."), gesture: None, shares: Vec::new() };
     let hint = Deed::Hint(text("It hangs at the bridge."));
     assert_eq!(play.round.deeds, [say, hint]);
 }
@@ -846,7 +846,7 @@ fn a_whole_mission_is_played_to_its_end() {
 ";
     assert_eq!(play.timeline(), told);
     let baker = || Speaker::Character(name("baker"));
-    let say = |speaker, line| Deed::Say { speaker, line: text(line), gesture: None };
+    let say = |speaker, line| Deed::Say { speaker, line: text(line), gesture: None, shares: Vec::new() };
     let deeds = [
         Deed::Hint(text("He waits at the bridge.")),
         say(baker(), "Over here!"),
@@ -919,7 +919,7 @@ fn an_if_inside_a_rule_that_fires_once_spends_it() {
     }";
     let mut play = Play::of(&Bell { head: "fact rung 0 min=0 max=9", stages: &[("ring", ring)], ..Bell::default() });
     for (second, area) in [(1, "orchard"), (2, "bank"), (3, "orchard")] {
-        play.happens(Duration::from_secs(second), Happening::Enter(name(area)));
+        play.happens(Duration::from_secs(second), Happening::Enter { area: name(area), who: Who::Humans });
     }
     assert_eq!(play.fact("rung"), 6);
 }
@@ -949,7 +949,7 @@ fn a_targets_lives_go_and_come_back_and_the_last_destroys_it_for_good() {
     };
     let mut play = Play::of(&bell);
     let left = |play: &Play| play.run.state().lives[&name("bell")];
-    let mendable = |play: &Play| play.run.uses(play.run.state().time, &play.world).iter().any(|one| matches!(one.does, super::Does::Mends(_)));
+    let mendable = |play: &Play| play.run.uses(play.run.state().time, &play.world).iter().any(|one| matches!(one.does, super::UseDoes::Mends(_)));
     let at = Duration::from_secs;
     assert_eq!((left(&play), mendable(&play)), (2, false), "whole");
     // Nothing is mended while it is whole.
@@ -1183,7 +1183,7 @@ fn nothing_begins_again_after_the_time_limit() {
     }";
     let mut play = restartable(1, "", &[("ring", ring)]);
     play.world.squad = (2, 0);
-    play.happens(Duration::from_secs(600), Happening::Enter(name("orchard")));
+    play.happens(Duration::from_secs(600), Happening::Enter { area: name("orchard"), who: Who::Humans });
     assert_eq!((play.round.restart, &play.run.state().end), (None, &Some(End::Lost(Loss::TimeLimit))));
 }
 

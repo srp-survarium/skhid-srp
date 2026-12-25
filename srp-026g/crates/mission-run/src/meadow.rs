@@ -29,6 +29,13 @@ look villager faction=loners role=camper wears=\"Pack-01\"
     ("shared/props.kdl", "prop drum target model=\"relay\"\n"),
     ("shared/motions.kdl", "work untie clip=\"untie\" round=5.0 base=crouch apart=0.5\n"),
     (
+        "shared/motions.kdl",
+        "gesture nod length=1.0
+act bow clip=\"srp_nod\" length=4.0
+act pick clip=\"srp_nod\" length=6.0 mark=2.0
+",
+    ),
+    (
         "shared/difficulty.kdl",
         "difficulty normal {
     enemies skill=mid notice=1.0 startle=2 search=30 count=1.0
@@ -250,13 +257,10 @@ impl World for Meadow {
         Relation::Neutral
     }
 
-    fn answer(&self, _: &Name) -> Option<Name> {
-        None
-    }
-
     fn is_so(&self, happening: &Happening) -> bool {
         match happening {
-            Happening::Enter(area) => self.inside.contains(area),
+            Happening::Enter { area, who: Who::Humans } => self.inside.contains(area),
+            Happening::Enter { .. } => false,
             Happening::Done(played) => self.ended.contains(played),
             Happening::Taken { by, .. } => self.carrier.is_some() && (by.is_none() || *by == self.carrier),
             Happening::Arrived { .. } | Happening::Destroyed(_) | Happening::Delivered { .. } => false,
@@ -270,6 +274,9 @@ impl World for Meadow {
             | Happening::Mended(_)
             | Happening::Tripped(_)
             | Happening::Dropped(_)
+            | Happening::Shot(_)
+            | Happening::Grenade(_)
+            | Happening::Look { .. }
             | Happening::Pulled { .. } => {
                 panic!("{happening:?} does not last")
             }
@@ -314,7 +321,7 @@ impl Play {
     pub fn enter(&mut self, second: u32, area: &str) {
         let at = Duration::from_secs(second.into());
         self.world.inside.push(name(area));
-        self.happens(at, Happening::Enter(name(area)));
+        self.happens(at, Happening::Enter { area: name(area), who: Who::Humans });
     }
 
     pub fn happens(&mut self, at: Duration, what: Happening) {

@@ -47,6 +47,7 @@ impl Teller {
             since: now,
             heard_by: Some(heard_by),
         });
+        self.plays_the_caption(moment);
         self.to_each(|to, language| self.caption_line(to, language, moment))
     }
 

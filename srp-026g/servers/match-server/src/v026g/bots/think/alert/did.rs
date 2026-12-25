@@ -72,6 +72,9 @@ fn shown_of(event: Event, was: &Awareness, is: &Awareness, calls: &[Call]) -> &'
         (_, Awareness::Searching { .. }, Some(News::ManDown(_))) => &[Bark::ManDown, Bark::LostSight],
         (_, Awareness::Searching { .. }, Some(News::Body(_))) => &[Bark::FoundBody, Bark::LostSight],
         (_, Awareness::Searching { .. }, Some(News::Missed(_))) => &[Bark::Missing, Bark::LostSight],
+        // In a fight he calls it over his own gun, and nothing else of him is new to read.
+        (_, Awareness::Fighting { .. }, Some(News::Body(_))) => &[Bark::FoundBody],
+        (_, Awareness::Fighting { .. }, Some(News::Missed(_))) => &[Bark::Missing],
         (_, Awareness::Searching { .. }, Some(News::ShotAt)) | (Awareness::Fighting { .. }, Awareness::Searching { .. }, _) => &[Bark::LostSight],
         (Awareness::AtPost { .. }, Awareness::Suspicious { .. } | Awareness::Looking { phase: LookPhase::Facing, .. }, _) => &[Bark::Suspicious],
         (Awareness::Looking { .. } | Awareness::Searching { .. } | Awareness::Fighting { .. }, Awareness::AtPost { .. }, _) => &[Bark::CalmAgain],
@@ -84,6 +87,17 @@ fn shown_of(event: Event, was: &Awareness, is: &Awareness, calls: &[Call]) -> &'
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::v026g::bots::alert::{Time, Where};
+
+    #[test]
+    fn a_man_in_a_fight_still_says_whom_he_found() {
+        let at = Where::At(mapdata::Vec3::ZERO);
+        let fights = Awareness::Fighting { enemy: at, contact: Time::of_clock(0), tell: Tell::Told };
+        for (news, said) in [(News::Body(2), Bark::FoundBody), (News::Missed(2), Bark::Missing)] {
+            let calls = [Call::Trouble(Trouble { news, at })];
+            assert_eq!(shown_of(Event::Arrived, &fights, &fights, &calls), [said]);
+        }
+    }
 
     /// He fights one player and hears of another: he goes on because of his own, until he is at ease again.
     #[test]

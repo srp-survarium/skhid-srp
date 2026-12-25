@@ -91,7 +91,7 @@ fn of_tells(mission: &Mission, name: &Name, ambush: &Ambush) -> Vec<AmbushSlip> 
     let mut slips = Vec::new();
     for tell in &ambush.tells {
         let remark = &mission.remarks[tell];
-        let Event::Happening(Happening::Enter(area)) = &remark.on else {
+        let Event::Happening(Happening::Enter { area, .. }) = &remark.on else {
             slips.push(AmbushSlip::TellNowhere(tell.clone()));
             continue;
         };

@@ -52,6 +52,7 @@ pub mod anomalies;
 mod apart;
 mod arc;
 mod artefact_know;
+mod bangs;
 pub(super) mod body;
 mod breach;
 mod carrier_ahead;
@@ -205,8 +206,9 @@ use survarium::v026g::match_msgs::PlayerInput;
 
 use crate::v026g::drive::half_value;
 use crate::v026g::drive::key;
-pub(super) use alert::{Job, Kind, Means};
+pub(super) use alert::{Faced, Job, Kind, Means};
 pub(crate) use alert::ArmSignal;
+pub(crate) use bangs::Bangs;
 use body::Fix;
 use control::Driver;
 pub(super) use counters::MatchCounts;
@@ -896,6 +898,8 @@ impl Bots {
         });
         self.friends_join_the_fight(&view);
         self.friends_take_their_ease(&view);
+        self.men_take_their_poses(&view);
+        self.men_turn_as_told(&view);
         self.friends_warn_of_hazards(&view);
         self.the_bells_are_heard();
         self.guides_look_ahead(&view);

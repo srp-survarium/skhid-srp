@@ -1619,3 +1619,22 @@ fn a_checkpoint_stands_in_the_first_entry_of_its_stage_which_is_always_taken() {
     let second = format!("on entered {{\nhint \"Ring the bell.\"\n}}\non entered {{\n{checkpoint}\n}}");
     assert_eq!(slips(&second), [format!("7: {place}")]);
 }
+
+#[test]
+fn a_choice_in_a_talk_stands_in_a_sequence() {
+    let ask = "ask toll porter \"Do you pay?\" vote=#true no-result=stay {
+            answer pay \"Yes, gladly.\" {
+            }
+            answer stay \"No, thanks.\" {
+            }
+        }";
+    let talk = |steps: &str| format!("format 1\ntalk toll_talk with=porter {{\n    topic oven \"The oven?\" {{\n        {steps}\n    }}\n    leave \"Bye.\"\n}}\n");
+    let told = |steps: &str| {
+        let way_out = "    on enter=bridge_end {\n        win\n    }";
+        let told = broken_with("", way_out, &[("first/talks/toll_talk.kdl", &talk(steps))]);
+        told.into_iter().filter(|told| told.contains("waits")).collect::<Vec<_>>()
+    };
+    let waits = "first/talks/toll_talk.kdl:4: 'ask' waits, and a rule takes no time: put the steps that take time into do { }";
+    assert_eq!(told(ask), [waits]);
+    assert_eq!(told(&format!("do {{\n        {ask}\n        }}")), Vec::<String>::new());
+}

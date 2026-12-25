@@ -7537,9 +7537,13 @@ PROVEN in the game's code under Unicorn (`check_mission_thing_026g.py`); not run
   where it fell from them. Each tick takes the battery one step towards that, from what the world holds: it is laid,
   taken out of the world, put into the hands (the pending object, as a use does) or out of them (a switch to the gun),
   and the rule hears that it was taken or has left them.
-- **What is off in a mission.** It cannot be taken by a press and has no prompt, there is no "bring it to your base",
-  no mark on its carrier, and no blow is swung with it (patch 143) unless the command that gave it says that its
-  carrier may strike (the mission's `strike=#true`).
+- **What is off in a mission.** It cannot be taken by a press and has no prompt; a take tells nobody (the whole of
+  `on_victory_item_put_take` 0x237720: the team's feed line with the battery's icon and "bring it to your base"); its
+  carrier has no mark; no blow is swung with it (patch 143) unless the command that gave it says that its carrier may
+  strike (the mission's `strike=#true`), and such a blow's kill keeps the game's own icon in the feed, not the
+  battery's. Spotting it shows nothing with no change (read in the code): world icons over a battery need the battery
+  modes' own rule, the minimap's battery objects are modes 2 and 3 alone, and without that rule the statistics count
+  no spot.
 
 ### 3.171 A squad that begins again from its checkpoint (patch 600)
 
@@ -7620,3 +7624,14 @@ destroyed it turns the row, and every game shows the broken model (patch 619).
 
 - The game's record of damage (`received_damage`) is added for an attacker of another team only (0x2DA0C6..0x2DA10A), so nothing in a world said what a player did to a friend of the story. At `weapon_stats.hit` (every hit that took health, after that record's add) the patch adds the pain of a hit by a player on a body of his own team to the mission rule's state: by body and player, what struck (a bullet, the gun's stock) apart from what burst (no bullet: a grenade, a trap), in ten-thousandths of a pool. The sums are never begun at zero, not by a restart either.
 - Not run in a game.
+
+### 3.177 The recorded lines of a mission's men (patch 625)
+
+PROVEN in the code, the crate's tests and `check_mission_sounds_026g.py`. Not heard in a game.
+
+- **What it is.** The match server's command `Say` says who speaks which take; the rule's state keeps a row a line
+  with when it began (patch 600's part of the world), so every game hears the same line from the same man.
+- **How it is heard.** From the speaker's head, to 50 m; cut when he dies or says something else. A game begins a line
+  only within 250 ms of its start, and the server never sends one again.
+- **Lines of text.** A talk's, the story's and the radio's lines may have a recording too: the server names it beside
+  the caption (patch 601). A game without the file shows the caption alone.

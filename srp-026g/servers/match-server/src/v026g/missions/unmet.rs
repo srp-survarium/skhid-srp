@@ -12,11 +12,12 @@ use mission::condition::{Condition, Quantity, Reading};
 use mission::cast::Routine;
 use mission::encounter::Encounter;
 use mission::map::Site;
-use mission::shared::Profile;
+use mission::shared::{Profile, Said};
 use mission::story::{Deed, Event, Led, Order, Rule, Step};
 use mission::talk::Question;
 use mission::words::OnFight;
-use mission_rule::SoundKind;
+use mission_rule::{SoundKind, VoiceKind};
+use mission_run::speech::speaker_named;
 use mission::{DeadEnd, Mission, Name, Who};
 
 use crate::v026g::bots::Ground;
@@ -165,7 +166,7 @@ fn in_task_order(mission: &Mission, order: &Order) -> Option<&'static str> {
     match order {
         Order::Man(_) | Order::CallHelp { .. } => None,
         Order::Hold(_) | Order::Attack(_) | Order::AttackThem { .. } => in_order(mission, order),
-        Order::Stay(_) => Some("stay"),
+        Order::Stay { .. } => Some("stay"),
         Order::Follow { .. } => Some("follow"),
         Order::Walk { .. } => Some("walk"),
         Order::Wreck { .. } => Some("wreck"),
@@ -195,8 +196,9 @@ fn in_condition(condition: &Condition) -> Option<&'static str> {
         Condition::Numbers { left, is: _, right } => {
             [left, right].into_iter().find_map(in_quantity)
         }
-        Condition::Answered { .. } => Some("answer"),
-        Condition::Alert { .. }
+        // The story keeps the answers itself.
+        Condition::Answered { .. }
+        | Condition::Alert { .. }
         | Condition::Alarm { .. }
         | Condition::Relation { .. }
         | Condition::Drawn { .. }
@@ -273,13 +275,20 @@ fn in_step(mission: &Mission, step: &Step) -> Option<&'static str> {
         | Step::Relation { .. }
         | Step::Track { .. }
         | Step::Encounter(_)
-        // The steps of a sequence are asked one by one, and the story does its waits.
+        // The steps of a sequence and of a choice's answers are asked one by one, and the story does its waits.
         | Step::Sequence(_)
-        | Step::Wait(_) => return None,
+        | Step::Wait(_)
+        | Step::Ask(_) => return None,
     };
     match deed {
         Deed::Hint(_) | Deed::Say { .. } | Deed::Talk(_) | Deed::Bring { .. } | Deed::Blast(_) => None,
         Deed::Sound { name, at: _ } => SoundKind::named(name.as_str()).is_none().then_some("a sound that no game plays"),
+        Deed::Gesture { .. } | Deed::Face { .. } | Deed::Pastime { .. } | Deed::PastimeFree(_) => None,
+        // An act without a clip is one that the game makes of itself, and nobody here commands those.
+        Deed::Act { act, .. } => {
+            let clip = mission.shared.motions.acts.get(act).and_then(|act| act.clip.as_ref());
+            clip.is_none().then_some("act <one without a clip>")
+        }
         Deed::Wave { order, .. } => order.as_ref().and_then(|order| in_order(mission, order)),
         Deed::Order { who: _, order } => in_order(mission, order),
         Deed::Release(_) | Deed::Dismiss(_) | Deed::EndFight | Deed::Door { .. } => None,
@@ -287,14 +296,13 @@ fn in_step(mission: &Mission, step: &Step) -> Option<&'static str> {
     }
 }
 
-/// A man goes with the players or before them, and with nobody else yet.
+/// A man walks by himself, or goes with the players or before them, and with nobody else yet.
 fn in_order(mission: &Mission, order: &Order) -> Option<&'static str> {
     match order {
-        Order::Stay(_) | Order::Carry { .. } | Order::Follow { who: Who::Humans, .. } => None,
+        Order::Stay { .. } | Order::Carry { .. } | Order::Follow { who: Who::Humans, .. } => None,
         Order::Follow { who: Who::Character(_) | Who::Company(_), .. } => Some("follow <who is no player>"),
-        Order::Walk { led: None, .. } => Some("walk <with nobody>"),
         Order::Walk { led: Some(Led { who: Who::Character(_) | Who::Company(_), .. }), .. } => Some("walk with=<who is no player>"),
-        Order::Walk { led: Some(Led { who: Who::Humans, .. }), .. } => None,
+        Order::Walk { led: None | Some(Led { who: Who::Humans, .. }), .. } => None,
         Order::Hold(area) => has_no_floor(mission, area).then_some("hold <an area without a point in it>"),
         Order::Attack(area) | Order::AttackThem { area: Some(area), .. } => has_no_floor(mission, area).then_some("attack <an area without a point in it>"),
         Order::AttackThem { area: None, .. } => None,
@@ -344,12 +352,23 @@ pub(super) fn without_effect(mission: &Mission) -> Vec<&'static str> {
         (of_a_profile(|his| his.fight.keep_behind), "the profiles' `keep-behind`"),
         (of_a_profile(|his| his.follow.ahead.is_some()), "the profiles' `ahead`"),
         (!shared.pastimes.is_empty(), "the pastimes' poses, gestures, small acts and lines"),
-        (!shared.barks.is_empty(), "the words and voices of the short lines"),
+        (has_unrecorded_lines(mission), "a voice or a kind of take that nobody has recorded"),
         (talks_of_a_fight(mission), "the talks' `on-fight`"),
         (moves_at_a_use(mission), "the `motion=` of a use: its player keeps his gun and his body plays nothing"),
     ];
     let said = said.into_iter().filter(|(is_said, _)| *is_said);
     said.map(|(_, what)| what).collect()
+}
+
+/// Whether a faction speaks in a voice that nobody has recorded, or a short line names a kind of take that there is not.
+fn has_unrecorded_lines(mission: &Mission) -> bool {
+    let shared = &mission.shared;
+    let mut voices = shared.factions.values().filter_map(|faction| faction.voice.as_deref());
+    let mut takes = shared.barks.iter().filter_map(|rule| match &rule.said {
+        Said::Take(take) => Some(take),
+        Said::Texts(_) => None,
+    });
+    voices.any(|voice| speaker_named(voice).is_none()) || takes.any(|take| VoiceKind::named(take).is_none())
 }
 
 /// Whether a talk says that a fight stops it or holds it: nobody here sees a fight begin, and the talk goes on.
@@ -395,12 +414,14 @@ impl fmt::Display for Unmet {
 mod tests {
     use mission::condition::Comparison;
     use mission::encounter::Broken;
-    use mission::shared::Skill;
-    use mission::words::{Bracket, How, OpensFire, SkillFrom};
+    use mission::shared::{BarkRule, Faction, SaidBy, Skill};
+    use mission::Seconds;
+    use mission::words::{Bark, Bracket, Caption, How, OpensFire, SkillFrom};
     use mission::{Alias, Choice, Text, Variant};
     use mission::cast::People;
     use mission::map::PostPlace;
     use mission::kept_mission;
+    use mission::motions::Act;
 
     use mission_run::meadow::{self, Bell, Chapter, name};
     use super::*;
@@ -445,6 +466,20 @@ mod tests {
         assert_eq!(told(&with("")), None);
         let counts = "on enter=orchard if=\"alive(villagers) > 0\" {\n        add rung 1\n    }";
         assert_eq!(told(&with(counts)), None);
+    }
+
+    #[test]
+    fn an_act_that_the_game_makes_of_itself_is_told() {
+        let mut mission = with("");
+        let own = Act { clip: None, length: None, mark: None, from: None, to: None, gun: None };
+        mission.shared.motions.acts.insert(name("reload"), own.clone());
+        mission.shared.motions.acts.insert(name("bow"), Act { clip: Some("srp_nod".to_owned()), ..own });
+        let acts = |act: &str| Step::Deed(Deed::Act { who: name("baker"), act: name(act) });
+        rule_of(&mut mission).steps.insert(0, acts("bow"));
+        assert_eq!(told(&mission), None);
+        rule_of(&mut mission).steps.insert(0, acts("reload"));
+        let why = told(&mission).expect("nobody commands a reload");
+        assert!(why.contains("act <one without a clip>"), "{why}");
     }
 
     #[test]
@@ -507,6 +542,28 @@ mod tests {
         mission.tracks.get_mut(&name("side")).expect("its track").rules[0].only_if = Some(is_open());
         let why = "its track 'side' asks for `open` at line 3, and this server has nobody for it yet";
         assert_eq!(told(&mission).as_deref(), Some(why));
+    }
+
+    #[test]
+    fn a_voice_and_a_take_that_nobody_recorded_are_said_to_change_nothing() {
+        let said = |mission: &Mission| without_effect(mission).iter().any(|what| what.contains("recorded"));
+        let speaking = |voice: &str, take: &str| {
+            let mut mission = with("");
+            let faction = Faction { emblem: None, dress: None, voice: Some(voice.into()) };
+            mission.shared.factions.insert(name("loners"), faction);
+            mission.shared.barks.push(BarkRule {
+                event: Bark::SawYou,
+                by: SaidBy::Faction(name("loners")),
+                said: Said::Take(take.into()),
+                caption: Caption::Alarm,
+                cooldown: Seconds(30.0),
+                one_of_group: false,
+            });
+            mission
+        };
+        assert!(!said(&speaking("bandit", "calm")));
+        assert!(said(&speaking("child", "calm")));
+        assert!(said(&speaking("bandit", "chatter")));
     }
 
     #[test]
@@ -608,7 +665,7 @@ mod tests {
             }));
             first_unmet(&mission).map(|unmet| unmet.word)
         };
-        assert_eq!(wave(Some(Order::Stay(name("tree")))), None);
+        assert_eq!(wave(Some(Order::Stay { at: name("tree"), pose: None })), None);
         assert_eq!(wave(Some(Order::Carry { thing: name("box"), to: None, trail: None })), None);
         let follow = |who| Order::Follow { who, listens: true };
         assert_eq!(wave(Some(follow(Who::Humans))), None);
@@ -621,7 +678,7 @@ mod tests {
             (led(Who::Humans, Some(How::Cover)), None),
             (led(Who::Humans, Some(How::Quiet)), None),
             (led(baker, None), Some("walk with=<who is no player>")),
-            (None, Some("walk <with nobody>")),
+            (None, None),
         ] {
             assert_eq!(wave(walk(led)), word);
         }

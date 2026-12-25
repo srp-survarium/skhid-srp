@@ -78,6 +78,9 @@ pub struct Reckoning<'a> {
     pub things: &'a Things,
     /// The places of the players at whom one of the people has just been shooting.
     pub under_fire: &'a BTreeSet<usize>,
+    /// Where players have fired guns without silencers since the last look, and where their grenades have gone off.
+    pub shots: &'a [Position],
+    pub blasts: &'a [Position],
     /// How sides stand to each other where the story's steps have changed it.
     pub relations: &'a Changed,
 }
@@ -105,7 +108,7 @@ impl Observer {
 
     /// The match at this time of the story.
     pub fn look<'m>(&mut self, mission: &'m Mission, at: Duration, reckoning: &Reckoning<'m>) -> Look<'m> {
-        let Reckoning { places, away, reckoned, presence, is_held, friends, watch, counts_on, done, wrecked, threatened, at_work, things, under_fire, relations } =
+        let Reckoning { places, away, reckoned, presence, is_held, friends, watch, counts_on, done, wrecked, threatened, at_work, things, under_fire, shots, blasts, relations } =
             *reckoning;
         let there = |place: usize| reckoned.get(place).copied().unwrap_or(Reckoned::Empty);
         let men: Vec<Somebody> = (places.of_men().enumerate())
@@ -238,6 +241,8 @@ impl Observer {
             watches,
             groups_call,
             threatened: threatened.clone(),
+            shots: shots.to_vec(),
+            blasts: blasts.to_vec(),
             threatened_men: threatened_men.collect(),
             counted_on: (0..cast.len()).map(counts_on).collect(),
             places,
@@ -291,6 +296,8 @@ pub struct Look<'m> {
     /// The groups of which a man has just told of a player that he saw him, a name for each who told.
     groups_call: Vec<Happening>,
     threatened: BTreeSet<usize>,
+    shots: Vec<Position>,
+    blasts: Vec<Position>,
     threatened_men: BTreeSet<Name>,
     places: &'m MenInPlaces,
     things: &'m Things,
@@ -323,10 +330,12 @@ impl Look<'_> {
                 down: self.lying.clone(),
                 dead: self.dead.clone(),
                 dead_men: self.crowd.dead_men(),
-                men: self.crowd.feet_of_the_living(),
+                men: self.crowd.living_men(),
                 under_fire: self.under_fire.clone(),
                 characters: characters.collect(),
                 friends: self.friends.clone(),
+                shots: self.shots.clone(),
+                blasts: self.blasts.clone(),
                 groups_call: self.groups_call.clone(),
                 threatened: self.threatened.clone(),
                 threatened_men: self.threatened_men.clone(),
@@ -426,16 +435,14 @@ impl World for Look<'_> {
         self.crowd.mission.cast.relation_since(self.relations, one, other)
     }
 
-    fn answer(&self, _: &Name) -> Option<Name> {
-        None
-    }
-
     fn is_so(&self, happening: &Happening) -> bool {
         match happening {
-            Happening::Enter(area) => {
-                let map = &self.crowd.mission.map;
-                let mut players = self.living.values();
-                players.any(|player| map.is_inside(area, player.feet))
+            Happening::Enter { area, who } => {
+                let (map, cast) = (&self.crowd.mission.map, &self.crowd.mission.cast);
+                let is_inside = |feet: Position| map.is_inside(area, feet);
+                let men = self.crowd.living_men();
+                let is_a_player = cast.has_players(who) && self.living.values().any(|player| is_inside(player.feet));
+                is_a_player || cast.of(who).iter().any(|man| men.get(man).is_some_and(|&feet| is_inside(feet)))
             }
             Happening::Arrived { who, at } => {
                 let character = self.characters.get(who);
@@ -451,7 +458,10 @@ impl World for Look<'_> {
             | Happening::BodyFound(_)
             | Happening::Human(_)
             | Happening::Tripped(_)
-            | Happening::Dropped(_) => false,
+            | Happening::Dropped(_)
+            | Happening::Shot(_)
+            | Happening::Grenade(_)
+            | Happening::Look { .. } => false,
             // The story knows what has been sprung.
             Happening::Sprung(_) => false,
             // What a target has left the story keeps itself, and the dead it counts by the reading.

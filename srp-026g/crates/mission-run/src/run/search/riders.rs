@@ -125,13 +125,11 @@ fn gone_by<'a>(mission: &'a Mission, track: &Name) -> Vec<&'a Condition> {
 
 /// The conditions of these steps whose branches change the story.
 fn turning<'a>(steps: &'a [Step], conditions: &mut Vec<&'a Condition>) {
-    for step in steps {
-        if let Step::If { only_if, then, otherwise } = step {
-            if changes_the_story(then) || changes_the_story(otherwise) {
-                conditions.push(only_if);
-            }
-            turning(then, conditions);
-            turning(otherwise, conditions);
+    Step::walk(steps, &mut |step| {
+        if let Step::If { only_if, then, otherwise } = step
+            && (changes_the_story(then) || changes_the_story(otherwise))
+        {
+            conditions.push(only_if);
         }
-    }
+    });
 }
