@@ -17,6 +17,7 @@ members = [
   "crates/session",
   "crates/artefact-carry",
   "crates/sponge",
+  "crates/match-place",
   "crates/weapon-pickup",
   "crates/range-desk",
   "crates/mission",

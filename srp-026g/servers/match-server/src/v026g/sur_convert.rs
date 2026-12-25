@@ -1741,7 +1741,7 @@ mod tests {
             ladder: None,
             factions: None,
             start: static_info::Start::Countdown,
-            kind: static_info::Kind::Plain,
+            kind: static_info::OptionsBeyond::Plain,
         };
         let info = StaticInfo::new(&options, Dictionary::shared()).unwrap();
         let mut records = vec![
@@ -2206,7 +2206,7 @@ mod tests {
             ladder: None,
             factions: None,
             start: static_info::Start::Countdown,
-            kind: static_info::Kind::Plain,
+            kind: static_info::OptionsBeyond::Plain,
         };
         let info = StaticInfo::new(&options, Dictionary::shared()).unwrap();
         for place in 0..3u8 {

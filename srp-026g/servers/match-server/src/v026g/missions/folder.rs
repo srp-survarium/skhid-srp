@@ -45,6 +45,9 @@ pub enum Refused {
     Unmet { mission: Name, what: Unmet },
     /// It has more people than a match has bodies beside its players.
     Crowded { mission: Name, seats: Seats },
+    /// At this level it has nobody. The games are told what happens on the lines of its people alone, so nobody could be told
+    /// how it ends.
+    Nobody { mission: Name, level: Name },
     /// The server's bots cannot go by the times of a level that it offers.
     Level {
         mission: Name,
@@ -168,11 +171,26 @@ impl Missions {
 /// Whether a match can have this mission: bodies for its people, the numbers of its levels and its profiles, and its tables.
 fn check(mission: &Mission) -> Result<(), Refused> {
     let name = || mission.head.name.clone();
-    if let Some(seats) = too_few_seats(mission) {
-        return Err(Refused::Crowded {
-            mission: name(),
-            seats,
-        });
+    for (level, players, of_match) in matches_of(mission) {
+        let men = of_match.cast.men();
+        if men.is_empty() {
+            return Err(Refused::Nobody {
+                mission: name(),
+                level: level.clone(),
+            });
+        }
+        let seats = Seats {
+            level: level.clone(),
+            players,
+            people: men.len(),
+            in_waves: men.iter().filter(|man| man.wave.is_some()).count(),
+        };
+        if seats.people > seats.bodies() {
+            return Err(Refused::Crowded {
+                mission: name(),
+                seats,
+            });
+        }
     }
     for level in &mission.head.difficulties {
         let times = &mission.shared.difficulties[level];
@@ -196,21 +214,6 @@ fn check(mission: &Mission) -> Result<(), Refused> {
     };
     let tables = tables::tables_of(&first.draw(&mut |_| 0));
     tables.map(|_| ()).map_err(|why| Refused::Unfit { mission: name(), why })
-}
-
-/// The first match that the mission offers, by its levels and the number of its players, whose people are more than its
-/// bodies.
-fn too_few_seats(mission: &Mission) -> Option<Seats> {
-    matches_of(mission).find_map(|(level, players, of_match)| {
-        let men = of_match.cast.men();
-        let seats = Seats {
-            level: level.clone(),
-            players,
-            people: men.len(),
-            in_waves: men.iter().filter(|man| man.wave.is_some()).count(),
-        };
-        (seats.people > seats.bodies()).then_some(seats)
-    })
 }
 
 /// Every match that the mission offers, with its level and the number of its players.
@@ -246,6 +249,9 @@ impl fmt::Display for Refused {
             ),
             Refused::Unfit { mission, why } => write!(f, "the mission '{mission}': {why}"),
             Refused::Unmet { mission, what } => write!(f, "the mission '{mission}': {what}"),
+            Refused::Nobody { mission, level } => {
+                write!(f, "the mission '{mission}' has nobody at the level '{level}'")
+            }
             Refused::Crowded { mission, seats } => write!(
                 f,
                 "the mission '{mission}' has {} people with {} players at the level '{}', {} of them in its waves, and such a match has {} bodies for them",
@@ -278,8 +284,8 @@ impl fmt::Display for Refused {
 
 #[cfg(test)]
 mod tests {
-    use mission::Seconds;
     use mission::cast::People;
+    use mission::{Humans, Seconds};
 
     use super::*;
 
@@ -365,12 +371,24 @@ mod tests {
         assert_eq!(told(|his| his.follow.near = Some(mission::Metres(12.0))), says("he follows from 12 m on, and no further than 9 m"));
     }
 
-    /// The kept mission has a wave of four and four other people, two of them without a name, and is for one player.
+    /// The wave of its story goes with the story.
+    #[test]
+    fn a_mission_with_nobody_in_it_is_refused() {
+        let [here, _] = two_maps();
+        let mut yard = mission("yard", here.project);
+        let level = yard.head.difficulties[0].clone();
+        yard.cast.groups.values_mut().for_each(|group| group.people.clear());
+        yard.stages.values_mut().for_each(|stage| stage.rules.clear());
+        assert_eq!(refused(vec![yard]), format!("the mission 'yard' has nobody at the level '{level}'"));
+    }
+
+    /// The kept mission has a wave of four and four other people, two of them without a name. It is asked for one player here.
     #[test]
     fn a_mission_with_a_man_too_many_is_refused_with_both_numbers() {
         let [here, _] = two_maps();
         let with_unnamed = |unnamed: i64| {
             let mut mission = mission("yard", here.project);
+            mission.head.humans = Humans { least: 1, most: 1 };
             let groups = mission.cast.groups.values_mut();
             for people in groups.flat_map(|group| &mut group.people) {
                 if let People::Unnamed { count, .. } = people {

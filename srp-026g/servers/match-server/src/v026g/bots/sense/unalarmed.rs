@@ -5,7 +5,7 @@
 use super::super::alert::{Act, Eyes, Figure, Stance};
 use super::super::tuning::{AlertTuning, HearingTuning, Parts, SenseTuning, Tuning};
 use super::super::view::PlaceView;
-use super::{Hearing, Senses, SightShape};
+use super::{Hearing, Senses, SightShape, hearing_distance};
 use crate::v026g::drive::key;
 
 impl Senses {
@@ -19,7 +19,18 @@ impl Senses {
 
     /// Whether `me` can see a man where `him` stands, before any ray.
     pub(in super::super) fn reach(&self, me: &PlaceView, him: &PlaceView) -> bool {
-        self.sight.reaches(me, him).is_ok()
+        self.far(me, him).is_some()
+    }
+
+    /// If so how far off he is for `me`: 0 close to him, 1 as far as he sees in that direction.
+    pub(in super::super) fn far(&self, me: &PlaceView, him: &PlaceView) -> Option<f32> {
+        self.sight.reaches(me, him).ok()
+    }
+
+    /// Whether `me` hears the steps of a man who goes where `him` is as `him` does.
+    pub(in super::super) fn hears_him_walk(&self, me: &PlaceView, him: &PlaceView, sense: &SenseTuning) -> bool {
+        let carries = self.hearing.steps(him).filter(|_| him.speed() > sense.step_speed);
+        carries.is_some_and(|carries| hearing_distance(me.feet, him.feet) <= carries.to_m)
     }
 
     /// Those of a man who sees by `eyes`. What is so near that he feels it, and a gun nobody knows, are to him what they are to every

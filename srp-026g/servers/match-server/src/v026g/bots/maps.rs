@@ -651,9 +651,17 @@ impl Maps {
         let entry = LoadingEntry { cache: self.cache.clone(), name: project.to_owned(), since };
         #[cfg(test)]
         let panic_at = self.panic_at.lock().unwrap_or_else(|p| p.into_inner()).take();
+        #[cfg(feature = "client-test")]
+        let kept_waiting = test_wait(std::env::var("SRP_CLIENT_TEST_MAP_WAIT_S").ok().as_deref());
         let load = move || {
             #[cfg(test)]
             stage::panic_at(panic_at);
+            // TEST ONLY, and before the read takes its turn: nobody else waits for it.
+            #[cfg(feature = "client-test")]
+            if let Some(wait) = kept_waiting {
+                log::warn!("CLIENT_TEST: bot map {name} is read {} s late (SRP_CLIENT_TEST_MAP_WAIT_S)", wait.as_secs());
+                std::thread::sleep(wait);
+            }
             lower_loader_priority();
             let result = {
                 let _turn = builds.lock().unwrap_or_else(|p| p.into_inner());
@@ -838,6 +846,14 @@ impl Cache {
         self.forget_freed();
         over > 0
     }
+}
+
+/// TEST ONLY: how long every map read is kept waiting, so that a real game shows what it does with a map that comes late or, past
+/// a mission's cap, too late (`SRP_CLIENT_TEST_MAP_WAIT_S`, whole seconds; unset or no number: not at all). A release build has
+/// no such setting.
+#[cfg(feature = "client-test")]
+fn test_wait(setting: Option<&str>) -> Option<std::time::Duration> {
+    setting?.trim().parse().ok().filter(|&seconds| seconds > 0).map(std::time::Duration::from_secs)
 }
 
 /// [A197] The ERROR line of a map whose built file is not there on a store that builds nothing at load: once when found,

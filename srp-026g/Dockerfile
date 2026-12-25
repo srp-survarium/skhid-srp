@@ -18,8 +18,9 @@ COPY servers servers
 COPY scripts scripts
 COPY resources/binary-config-examples resources/binary-config-examples
 COPY resources/game-026g resources/game-026g
-# The web server's include_str! of the game's English texts (the admin page).
-COPY client-patches/localization/english.tsv client-patches/localization/english.tsv
+# The game's dictionaries, include_str!: the English one for the web server's admin page, and every one for the
+# words of a mission's verdict (the match server).
+COPY client-patches/localization client-patches/localization
 # The web server's include_bytes! of the set bonus mark (history.rs, the Equipment tab's doll).
 COPY flash/lobby_menu/bitmaps/SetBonusMark.png flash/lobby_menu/bitmaps/SetBonusMark.png
 RUN --mount=type=cache,target=/usr/local/cargo/registry \

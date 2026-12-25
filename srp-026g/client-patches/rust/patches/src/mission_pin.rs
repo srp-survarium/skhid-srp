@@ -8,6 +8,7 @@
 
 use core::ffi::CStr;
 
+use crate::this_match::{ThisMatch, Told};
 use crate::vostok::types::Place;
 use crate::vostok::{Context, Flow, GameCell, GameWorldUi, HudCall, MissionPinOnHudCallExit, NoExit, Thread};
 
@@ -91,14 +92,16 @@ fn distance(from: [f32; 3], to: [f32; 3]) -> u32 {
     (core::f32::math::sqrt(square) + 0.5) as u32
 }
 
+/// Kept for one match: the next one's movies say and are told everything anew.
 #[derive(Clone, Copy)]
 struct State {
-    pin: Pin,
-    /// What was told last, and to which movie.
-    told: Option<(usize, Option<Shown>)>,
+    /// Where the hud movie said the pin stands.
+    pin: ThisMatch<Pin>,
+    /// What the icons movie was told last.
+    told: Told<Option<Shown>>,
 }
 
-static STATE: GameCell<State> = GameCell::new(State { pin: Pin::Nowhere, told: None });
+static STATE: GameCell<State> = GameCell::new(State { pin: ThisMatch::NONE, told: ThisMatch::NONE });
 
 /// Every call of the hud movie: the pin's.
 pub fn on_hud_call(ctx: &mut Context<'_>) -> Flow<MissionPinOnHudCallExit> {
@@ -110,6 +113,7 @@ pub fn on_hud_call(ctx: &mut Context<'_>) -> Flow<MissionPinOnHudCallExit> {
     let count = values.iter().take_while(|value| value.is_some()).count();
     let values = values.map(Option::unwrap_or_default);
     if let Some(pin) = Pin::of(&values[..count]) {
+        let pin = ThisMatch::now(call.thread(), pin);
         STATE.update(call.thread(), |state| State { pin, ..state });
     }
     Flow::Exit(MissionPinOnHudCallExit::Done)
@@ -119,16 +123,18 @@ pub fn on_hud_call(ctx: &mut Context<'_>) -> Flow<MissionPinOnHudCallExit> {
 pub fn on_update_icons(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let thread = ctx.thread();
     let state = STATE.get(thread);
-    if state.pin == Pin::Nowhere && !matches!(state.told, Some((_, Some(_)))) {
+    let pin = state.pin.of(thread).unwrap_or(Pin::Nowhere);
+    if pin == Pin::Nowhere && !matches!(state.told.of(thread), Some((_, Some(_)))) {
         return Flow::Continue;
     }
     let Some(ui) = GameWorldUi::at_update_icons(ctx) else { return Flow::Continue };
     let Some(movie) = ui.icons_movie() else { return Flow::Continue };
-    let shown = Shown::now(state.pin, &ui, thread);
-    if state.told == Some((movie.id(), shown)) {
+    let shown = Shown::now(pin, &ui, thread);
+    let told = state.told.to(thread, movie.id());
+    if told == Some(shown) {
         return Flow::Continue;
     }
-    if state.told.is_none_or(|(id, _)| id != movie.id()) {
+    if told.is_none() {
         movie.invoke_text(NAME_UNIT, ui.translate(UNIT, &mut [0; 0x200]));
     }
     let taken = match shown {
@@ -136,7 +142,7 @@ pub fn on_update_icons(ctx: &mut Context<'_>) -> Flow<NoExit> {
         None => movie.invoke_numbers(SHOW, &[]),
     };
     if taken {
-        STATE.set(thread, State { told: Some((movie.id(), shown)), ..state });
+        STATE.set(thread, State { told: Told::now(thread, (movie.id(), shown)), ..state });
     }
     Flow::Continue
 }

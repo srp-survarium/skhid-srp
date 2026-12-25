@@ -10,3 +10,5 @@
  41.0 S 2 loner n|Villager|Mind the rope.
  50.0 U - -|
  50.0 S 2 - v||Well rung.
+ 50.0 N 550 s|
+ 50.0 H 7|Victory

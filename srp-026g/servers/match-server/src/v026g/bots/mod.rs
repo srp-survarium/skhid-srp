@@ -175,6 +175,7 @@ mod facts;
 mod fairness;
 mod features;
 mod fixed;
+mod foresight;
 mod geom;
 #[cfg(test)]
 mod hold_trace;
@@ -250,8 +251,12 @@ use plays::PlayKind;
 use plays::Running;
 use plays::Step;
 pub(super) use plays::duty::Duty;
+pub(super) use plays::duty::Told;
 pub(super) use plays::follow::Follow;
 use plays::goals::goal_shut;
+pub(super) use plays::lead::How;
+pub(super) use plays::lead::Keeps;
+pub(super) use plays::lead::Lead;
 pub(super) use plays::round::Behind;
 pub(super) use plays::round::Leg;
 pub(super) use plays::round::Round;
@@ -287,6 +292,7 @@ use tactics::Tactics;
 use team::Asking;
 use team::Assignment;
 pub use think::alert::Did;
+pub use think::alert::Strike;
 use trace::Trace;
 use tuning::Tuning;
 use view::BatteryState;
@@ -872,6 +878,8 @@ impl Bots {
             bench!(bench_work::set(bench_work::Who::Shared));
         });
         self.friends_join_the_fight(&view);
+        self.the_bells_are_heard();
+        self.guides_look_ahead(&view);
         let mut rays = RayBudget::new(self.sides.match_wide().think.rays_per_poll);
         rays.thinks_left = self.thinks_due(&view);
         self.each_bot(&view, |bots, index| {

@@ -37,10 +37,10 @@ use std::fmt;
 use std::sync::Arc;
 use std::time::Duration;
 
-use mission::Drawn;
 use mission::condition::Condition;
+use mission::{Drawn, Name};
 
-use conditions::Asked;
+use conditions::{Asked, has_radio};
 use round::Playing;
 
 /// A mission that is being played.
@@ -65,6 +65,7 @@ impl Run {
             facts: facts.map(|fact| (fact.name.clone(), fact.start)).collect(),
             tasks: tasks.map(|task| (task.clone(), Task::Hidden)).collect(),
             end: None,
+            cut_radios: BTreeSet::new(),
             clocks: BTreeMap::new(),
             moved: Duration::ZERO,
             fired: BTreeMap::new(),
@@ -95,6 +96,11 @@ impl Run {
 
     pub fn holds(&self, condition: &Condition, world: &dyn World) -> bool {
         self.asked(world).holds(condition)
+    }
+
+    /// Whether this site has a radio, and the story has not cut it.
+    pub fn has_radio(&self, site: &Name) -> bool {
+        has_radio(&self.mission, &self.state, site)
     }
 
     fn asked<'a>(&'a self, world: &'a dyn World) -> Asked<'a> {

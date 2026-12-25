@@ -135,6 +135,8 @@ pub(super) enum Leg {
     Stay { stance: Stance, ms: u32 },
     /// He turns away from the man, so that a shot hits nobody, and presses it for a tick.
     Press(Press),
+    /// He turns to the spot and fires a shot at it.
+    ShootAt(Spot),
 }
 
 /// What a player does before a man at his post.
@@ -246,4 +248,19 @@ fn aside_of_him(stance: Stance, m: f32, deg: f32) -> Way {
 
 fn heard_once(press: Press, m: f32) -> Way {
     Way::new(format!("{press} {m} m behind him"), LANE_MIDDLE, Spot::ahead(-m), vec![Leg::Press(press)])
+}
+
+/// Where the man stands for the shots into the wall: it is 5 m ahead of him.
+const BEFORE_THE_WALL: Vec3 = Vec3::new(35.0, 0.0, 12.0);
+
+/// The ways that only a man on watch is asked about.
+pub(super) fn watch_ways() -> Vec<Way> {
+    // A sprint 14 m off is heard at a distance from which a grenade can be thrown.
+    let mut ways = vec![up_beside_him(Gait::Sprint, 14.0)];
+    // From 25 m behind him, past him into the wall ahead: so far beside him the bullet strikes it.
+    ways.extend([(1.0, "passes him by 1 m"), (3.5, "strikes 6 m from him"), (7.0, "strikes 9 m from him"), (12.0, "strikes 13 m from him")].map(|(aside, what)| {
+        let at = Spot { ahead: 5.0, aside };
+        Way::new(format!("a silenced shot from 25 m behind him {what}"), BEFORE_THE_WALL, Spot::ahead(-25.0), vec![Leg::ShootAt(at)])
+    }));
+    ways
 }

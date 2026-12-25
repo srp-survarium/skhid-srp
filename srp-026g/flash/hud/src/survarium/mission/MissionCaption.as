@@ -32,6 +32,8 @@ package survarium.mission
       private var _overChat:Boolean = false;
       private var _screenWidth:Number = 0;
       private var _screenHeight:Number = 0;
+      // What else stands where the captions do has its top here, and the caption stands over it; NaN: nothing.
+      private var _floor:Number = NaN;
 
       public function MissionCaption(letters:MissionLetters)
       {
@@ -56,7 +58,27 @@ package survarium.mission
       // Where what stands over the captions has its foot: over the caption that shows, else where one would.
       public function get top() : Number
       {
-         return visible ? _speaker.y : _screenHeight - (_overChat ? FOOT_OVER_CHAT : FOOT);
+         return visible ? _speaker.y : foot;
+      }
+
+      // Where the captions' own foot is, whatever else stands there.
+      public function get ownFoot() : Number
+      {
+         return _screenHeight - (_overChat ? FOOT_OVER_CHAT : FOOT);
+      }
+
+      private function get foot() : Number
+      {
+         return isNaN(_floor) ? ownFoot : Math.min(ownFoot,_floor - GROUND_BELOW);
+      }
+
+      public function set floor(top:Number) : void
+      {
+         if(top != _floor && !(isNaN(top) && isNaN(_floor)))
+         {
+            _floor = top;
+            lay();
+         }
       }
 
       public function set overChat(value:Boolean) : void
@@ -92,7 +114,7 @@ package survarium.mission
 
       private function lay() : void
       {
-         var foot:Number = _screenHeight - (_overChat ? FOOT_OVER_CHAT : FOOT);
+         var foot:Number = this.foot;
          MissionLetters.fill(_words,_words.text,Math.min(WIDEST,_screenWidth * SHARE_OF_SCREEN));
          MissionLetters.balance(_words);
          MissionLetters.centre(_words,_screenWidth / 2);

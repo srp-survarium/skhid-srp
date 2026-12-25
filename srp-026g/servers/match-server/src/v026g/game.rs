@@ -131,6 +131,7 @@ use super::bots::MatchCounts;
 use super::against_humans;
 use super::race::Race;
 use super::record::{AcceptedWorld, Recorder, Recording};
+use super::beyond::Beyond;
 use super::registry::{Formed, IdleRemoved, MatchEnd, MatchResult, PlayerResult};
 use super::{LateInputs, Settings};
 use super::world_validation;
@@ -151,6 +152,7 @@ mod late_watch;
 mod live;
 mod mission;
 mod mission_view;
+mod own;
 mod panel;
 mod reentry;
 mod rejoin_window;
@@ -1381,15 +1383,9 @@ pub(crate) struct Game {
     bots_alone_since: Option<Instant>,
     /// By place: what drives the server's own place ([`driven`]): a script, or a shooting range's target.
     drives: Vec<Option<driven::PlaceDriver>>,
-    /// A shooting range's targets (`MatchKind::ShootingRange`): what its target places do. None in any other match.
-    range: Option<super::range_targets::RangeTargets>,
-    /// A mission's people (`MatchKind::Mission`). None in any other match.
-    people: Option<mission::People>,
-    /// The story of a mission. None in any other match.
-    story: Option<story::Story>,
-    /// A shooting range's weapon desk ([`desk`]): its state as the commits made so far leave it. None in any
-    /// other match.
-    desk: Option<desk::Desk>,
+    /// What it keeps for what its match is beyond its mode: a shooting range's targets and weapon desk, or a mission's
+    /// people and story ([`own`]).
+    own: own::Own,
     /// The server's bots that walk the map, with `SRP_MAPDATA_DIR`
     /// ([`driven`], stage 2).
     walkers: Option<driven::Walkers>,
@@ -1423,9 +1419,7 @@ impl Game {
         let players = formed.places.len();
         let rule = TimelimitRule::new(TimelimitParams::of(formed.played.map(), players as u8, formed.start()));
         let walkers = driven::Walkers::new(&formed, &settings);
-        let people = mission::People::of(&formed, &settings);
-        let story = formed.mission.clone().zip(people.as_ref());
-        let story = story.map(|(mission, people)| story::Story::of(mission, people.places().to_vec()));
+        let own = own::Own::of(&formed, &settings);
         // Once for the match: a non-bot private room removes nobody; normal
         // matches use `anti_afk`, and bot matches use `pvb_anti_afk` +
         // `pvb_zero_activity`.
@@ -1436,7 +1430,7 @@ impl Game {
             formed.kind,
         );
         log_unread_kits(&formed, 0);
-        let (drives, range) = Self::new_drives(&formed);
+        let drives = Self::new_drives(&formed);
         Self {
             id: formed.match_id,
             port,
@@ -1492,10 +1486,7 @@ impl Game {
             recording: None,
             afk,
             drives,
-            range,
-            people,
-            story,
-            desk: desk::Desk::of(formed.played.match_map().map()),
+            own,
             walkers,
             formed,
         }
@@ -2606,7 +2597,7 @@ impl Game {
             self.snapshot_players(),
             self.game_mode(),
             self.batteries(),
-            self.formed.beyond.world(),
+            self.formed.world_beyond(),
             BatteryRecords::Patch92,
         )
     }
@@ -4073,6 +4064,9 @@ impl Game {
             }
             // poll_roster schedules entry only after a matching catch-up
             // hash, independently of this snapshot's transport ACK.
+        } else if entering && self.holds_the_players() {
+            // `poll_driven` lets him in when the mission's map is read.
+            log::info!("Match {id:#x}: player {index} is in step and waits for the mission's map");
         } else if entering {
             let at = grid_up(clock.max(time + 1) + ROSTER_LEAD_MS);
             let at = self.roster_change(None, index, true, at, now);
@@ -4645,7 +4639,7 @@ impl Game {
             Some(Wanted::Vote(round)) if !joiner => Some(Judged::Asked(round)),
             _ => None,
         };
-        let builds = self.desk.as_ref().map(desk::Desk::builds).unwrap_or_default();
+        let builds = self.own.desk_builds();
         let roster = world_validation::Roster::of(&self.formed).with_desk(&builds);
         let checked = match world_validation::check_kept(&snapshot.body, snapshot.time, places, roster) {
             Ok(checked) => checked,
@@ -6200,7 +6194,7 @@ impl Game {
             twist: self.formed.played.armed(),
             match_level: self.formed.match_level,
             end,
-            winner: match &self.story {
+            winner: match self.own.story() {
                 Some(story) => story.winner(),
                 None => standing.map(|standing| standing.winner),
             },
@@ -6874,10 +6868,11 @@ impl Game {
     /// in which its verdict is shown). Only one that never came to that end
     /// is stopped by the time. `None`: the time rule ends the match.
     fn latest_own_end(&self) -> Option<u32> {
-        if let Some(mission) = &self.formed.mission {
+        if let Beyond::Mission { drawn: mission, .. } = &self.formed.beyond {
             let longest = mission.head.longest().duration().as_millis();
             let longest = u32::try_from(longest).unwrap_or(u32::MAX);
-            return Some(longest.saturating_add(story::WAITS_FOR_ITS_MAP).saturating_add(rules::END_DELAY_MS));
+            let end_delay = self.settings.timing.mission_end_delay_ms;
+            return Some(longest.saturating_add(story::WAITS_FOR_ITS_MAP).saturating_add(end_delay));
         }
         self.formed.played.map().artefact_hunt.map(|params| params.horizon())
     }
@@ -7062,9 +7057,11 @@ impl Game {
         let stall = self.settings.timing.pvb_stall;
         // The wait is counted in play only: a request a game did not
         // answer before it was resynced or left is no stall of the game it
-        // is now.
+        // is now, and a mission's player whom it holds outside while its
+        // map is read does not play yet (that wait has its own limit).
+        let is_held = self.holds_the_players();
         for peer in self.peers.iter_mut().flatten() {
-            if peer.stage != Stage::Live {
+            if peer.stage != Stage::Live || is_held {
                 peer.unanswered_since = None;
             }
         }

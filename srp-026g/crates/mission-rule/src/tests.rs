@@ -1,3 +1,6 @@
+use std::sync::OnceLock;
+
+use super::squad::{Help, Stance};
 use super::tables::{Character, Kit, Point};
 use super::*;
 
@@ -30,6 +33,14 @@ fn traps() -> impl Iterator<Item = TrapRow> {
     (0..TRAPS).filter_map(TrapRow::new)
 }
 
+fn sound(n: u8) -> SoundRow {
+    SoundRow::new(n).unwrap()
+}
+
+fn sign(at: u8, sign: Sign) -> Command {
+    Command::Sign { place: place(at), sign }
+}
+
 fn trap(n: u8) -> TrapRow {
     TrapRow::new(n).unwrap()
 }
@@ -38,14 +49,14 @@ fn trap(n: u8) -> TrapRow {
 fn send(state: &mut State, lane: u8, command: Command) -> Stepped {
     command
         .values()
-        .map(|value| state.step(place(lane), value))
+        .map(|value| state.step(everybody(), 0, place(lane), value))
         .last()
         .unwrap()
 }
 
 /// The state as a game has it that loaded the world of `state`.
 fn through_the_world(state: &State) -> State {
-    State::decode(&state.encode()).unwrap()
+    State::decode(Layout::NOW, &state.encode()).unwrap()
 }
 
 fn places() -> impl Iterator<Item = Place> {
@@ -57,6 +68,12 @@ fn tables() -> Tables {
     let points = [1.0, 2.0].map(|x| Point::at([x, 0.0, 0.0], 0.0).unwrap());
     let characters = Kit::ALL.map(|kit| Character { kit, ..Default::default() });
     Tables::of((4..PLACES).map(place).collect(), &points, &characters, &[]).unwrap()
+}
+
+/// A match in which every place is a body's.
+fn everybody() -> &'static Tables {
+    static EVERYBODY: OnceLock<Tables> = OnceLock::new();
+    EVERYBODY.get_or_init(|| tables().of_bodies(places().collect()))
 }
 
 #[test]
@@ -84,14 +101,17 @@ fn a_state_has_a_command_once_its_last_value_is_played() {
         Command::End(Verdict::Won),
         Command::LayTrap(trap(5)),
         Command::TakeTrap(trap(6)),
+        Command::BeginSound(sound(3)),
+        Command::EndSound(sound(4)),
     ];
     for command in commands {
         let mut state = State::EMPTY;
         send(&mut state, 3, spawn(7, 1, 1));
         send(&mut state, 3, Command::LayTrap(trap(6)));
+        send(&mut state, 3, Command::BeginSound(sound(4)));
         for value in command.values() {
             assert!(!state.has(command));
-            state.step(place(3), value);
+            state.step(everybody(), 0, place(3), value);
         }
         assert!(state.has(command));
         state.entered(place(7));
@@ -115,17 +135,29 @@ fn a_calm_for_the_next_life_is_missing_until_it_comes() {
 
 #[test]
 fn a_command_replaces_an_earlier_one_about_the_same_thing() {
-    let kinds = |at| [spawn(at, 37, 5), calm(at, true), Command::End(Verdict::Won), Command::LayTrap(trap(at))];
-    let earlier = [spawn(7, 1, 1), calm(7, false), Command::End(Verdict::Lost), Command::TakeTrap(trap(7))];
-    for (number, command) in kinds(7).into_iter().enumerate() {
+    let kinds = |at| {
+        let trap = Command::LayTrap(trap(at));
+        let sound = Command::BeginSound(sound(at));
+        [spawn(at, 37, 5), calm(at, true), Command::End(Verdict::Won), trap, sign(at, Sign::Halt), sound]
+    };
+    let earlier = [
+        spawn(6, 1, 1),
+        calm(6, false),
+        Command::End(Verdict::Lost),
+        Command::TakeTrap(trap(6)),
+        sign(6, Sign::Come),
+        Command::EndSound(sound(6)),
+    ];
+    for (number, command) in kinds(6).into_iter().enumerate() {
         let replaced = earlier.map(|earlier| command.replaces(earlier));
         assert_eq!(replaced, std::array::from_fn(|of| of == number), "{command:?}");
     }
-    let take = Command::TakeTrap(trap(7));
-    for command in [spawn(7, 37, 5), calm(7, true), Command::LayTrap(trap(7)), take] {
-        assert!(kinds(8).into_iter().all(|earlier| !command.replaces(earlier)));
+    let take = Command::TakeTrap(trap(6));
+    let others = [take, sign(6, Sign::Halt), Command::EndSound(sound(6))];
+    for command in [spawn(6, 37, 5), calm(6, true), Command::LayTrap(trap(6))].into_iter().chain(others) {
+        assert!(kinds(7).into_iter().all(|earlier| !command.replaces(earlier)));
     }
-    assert!(take.replaces(take) && take.replaces(Command::LayTrap(trap(7))));
+    assert!(take.replaces(take) && take.replaces(Command::LayTrap(trap(6))));
 }
 
 #[test]
@@ -188,16 +220,17 @@ fn a_command_sent_again_changes_nothing_but_the_count() {
         Command::End(Verdict::Won),
         Command::LayTrap(trap(5)),
         Command::TakeTrap(trap(5)),
+        sign(7, Sign::Come),
+        Command::BeginSound(sound(3)),
+        Command::EndSound(sound(3)),
     ] {
         let mut state = State::EMPTY;
         send(&mut state, 2, spawn(7, 37, 5));
         send(&mut state, 0, command);
         let once = state;
         assert_eq!(send(&mut state, 1, command), Stepped::Done(command));
-        assert_eq!(
-            (state.life(place(7)), state.calm(place(7)), state.verdict(), state.laid(trap(5))),
-            (once.life(place(7)), once.calm(place(7)), once.verdict(), once.laid(trap(5)))
-        );
+        let but_the_lanes = State { lanes: once.lanes, ..state };
+        assert_eq!(but_the_lanes, once);
         assert_eq!(
             (state.commands_done(place(0)), state.commands_done(place(1))),
             (1, 1)
@@ -226,8 +259,8 @@ fn a_command_goes_on_after_a_load_at_any_of_its_values() {
                 let Some(value) = values.next() else { continue };
                 loaded = through_the_world(&loaded);
                 assert_eq!(
-                    loaded.step(place(lane as u8), value),
-                    stayed.step(place(lane as u8), value)
+                    loaded.step(everybody(), 0, place(lane as u8), value),
+                    stayed.step(everybody(), 0, place(lane as u8), value)
                 );
                 assert_eq!(loaded, stayed);
             }
@@ -242,19 +275,28 @@ fn a_command_goes_on_after_a_load_at_any_of_its_values() {
 }
 
 #[test]
+fn no_command_gives_a_player_a_life() {
+    let mut state = State::EMPTY;
+    let mut play = |command: Command| command.values().map(|value| state.step(&tables(), 0, place(0), value)).last();
+    assert_eq!(play(spawn(3, 1, 0)), Some(Stepped::Fault(Fault::NoBody)));
+    assert_eq!(play(spawn(4, 1, 0)), Some(Stepped::Done(spawn(4, 1, 0))));
+    assert_eq!((state.life(place(3)), state.life(place(4))), (None, Some(life(1, 0))));
+}
+
+#[test]
 fn a_new_code_drops_the_command_before_it_and_says_so() {
     let mut state = State::EMPTY;
     let lane = place(2);
     for value in spawn(7, 37, 5).values().take(3) {
-        state.step(lane, value);
+        state.step(everybody(), 0, lane, value);
     }
     let mut next = Command::End(Verdict::Won).values();
     assert_eq!(
-        state.step(lane, next.next().unwrap()),
+        state.step(everybody(), 0, lane, next.next().unwrap()),
         Stepped::Fault(Fault::Dropped)
     );
     assert_eq!(
-        state.step(lane, next.next().unwrap()),
+        state.step(everybody(), 0, lane, next.next().unwrap()),
         Stepped::Done(Command::End(Verdict::Won))
     );
     assert_eq!(state.life(place(7)), None);
@@ -286,7 +328,7 @@ fn a_body_comes_only_for_a_whole_life_whose_rows_are_there() {
     for come in 0..values.len() {
         let mut state = State::EMPTY;
         for &value in &values[..come] {
-            state.step(place(0), value);
+            state.step(everybody(), 0, place(0), value);
         }
         assert_eq!(state.entry(place(7), &tables), Entry::Nobody, "{come} of its values");
     }
@@ -353,7 +395,7 @@ fn a_lost_value_costs_its_own_command_and_no_other() {
     for (lost, &(of, _)) in values.iter().enumerate() {
         let mut state = State::EMPTY;
         for (_, value) in values.iter().enumerate().filter(|&(at, _)| at != lost) {
-            state.step(place(0), value.1);
+            state.step(everybody(), 0, place(0), value.1);
         }
         for (number, command) in (0..).zip(sent) {
             if let Command::Spawn { place, .. } = command {
@@ -441,7 +483,7 @@ fn the_first_verdict_stands() {
 fn a_fault_leaves_the_state_as_it_was() {
     let data = |byte| Value::parse(byte).unwrap();
     let mut state = State::EMPTY;
-    let played = state.step(place(0), data(0x40));
+    let played = state.step(everybody(), 0, place(0), data(0x40));
     assert_eq!(
         (played, state),
         (Stepped::Fault(Fault::DataWithoutCode), State::EMPTY)
@@ -450,7 +492,7 @@ fn a_fault_leaves_the_state_as_it_was() {
     for bytes in [&[0x08, 0x40 + 20, 0x40, 0x40][..], &[0x13, 0x60 + 20], &[0x10, 0x40]] {
         let played = bytes
             .iter()
-            .map(|&byte| state.step(place(0), data(byte)))
+            .map(|&byte| state.step(everybody(), 0, place(0), data(byte)))
             .last();
         assert_eq!(
             (played, state),
@@ -473,17 +515,77 @@ fn the_worlds_bytes_are_these() {
         send(&mut state, 0, Command::LayTrap(trap(n)));
     }
     for value in spawn(2, 0x3FF, 0x3F).values().take(3) {
-        state.step(place(19), value);
+        state.step(everybody(), 0, place(19), value);
     }
+    let mut later = |command: Command| {
+        let values = command.values();
+        values.map(|value| state.step(everybody(), 0x0102_0304, place(0), value)).last().unwrap()
+    };
+    later(sign(4, Sign::Come));
+    later(Command::BeginSound(sound(3)));
+    let help = Some(Help { by: place(3), since: 0x0807_0605 });
+    state.squad.stances[2] = Stance::Down { since: 0x0403_0201, help };
+    state.hit(place(0));
+    state.gives_up(place(9));
     let mut bytes = [0; State::BYTES];
-    bytes[..2].copy_from_slice(&[2, 2]);
-    bytes[5..8].copy_from_slice(&[3, 0x55, 0xA9]);
-    bytes[14..17].copy_from_slice(&[13, 0x01, 0x02]);
-    bytes[62..65].copy_from_slice(&[0x01, 0x02, 0x80]);
-    bytes[65..67].copy_from_slice(&[7, 0]);
-    bytes[160..].copy_from_slice(&[0, 0x0F, 0x62, 0x7F, 0]);
+    bytes[0] = 2;
+    bytes[9..12].copy_from_slice(&[3, 0x55, 0xA9]);
+    bytes[33..41].copy_from_slice(&[13, 0x01, 0x02, 2, 4, 3, 2, 1]);
+    bytes[161..164].copy_from_slice(&[0x01, 0x02, 0x80]);
+    bytes[164] = 0b1000;
+    bytes[177..181].copy_from_slice(&[4, 3, 2, 1]);
+    bytes[197..199].copy_from_slice(&[9, 0]);
+    bytes[292..297].copy_from_slice(&[0, 0x0F, 0x62, 0x7F, 0]);
+    bytes[317..327].copy_from_slice(&[1, 1, 2, 3, 4, 4, 5, 6, 7, 8]);
+    bytes[497..].copy_from_slice(&[0x01, 0, 0, 0, 0x02, 0]);
     assert_eq!(state.encode(), bytes);
-    assert_eq!(State::BYTES, 165);
+    assert_eq!(State::BYTES, 503);
+}
+
+#[test]
+fn a_sign_is_made_once_and_ends_by_itself_or_with_the_life() {
+    let mut state = State::EMPTY;
+    let mut at = |now: u32, command: Command| command.values().map(|value| state.step(everybody(), now, place(0), value)).last();
+    assert_eq!(at(100, sign(7, Sign::Halt)), Some(Stepped::Fault(Fault::NoLife)));
+    at(100, spawn(7, 1, 1));
+    at(1_000, sign(7, Sign::Halt));
+    at(1_200, sign(7, Sign::Halt));
+    let made = |state: &State, now| state.sign(place(7), now);
+    assert_eq!(made(&state, 1_000 + 1_499), Some(Sign::Halt));
+    assert_eq!(made(&state, 1_000 + 1_500), None, "one that came again does not begin anew");
+    let mut at = |now: u32, command: Command| command.values().map(|value| state.step(everybody(), now, place(0), value)).last();
+    at(3_000, sign(7, Sign::Come));
+    at(3_100, sign(7, Sign::Halt));
+    assert_eq!(made(&through_the_world(&state), 4_550), Some(Sign::Halt), "the newer one");
+    state.died(place(7));
+    assert_eq!(made(&state, 3_200), None);
+}
+
+#[test]
+fn a_bell_is_struck_from_its_beginning_until_it_is_over_or_ended() {
+    let of = |kind| Sound { point: PointRow::new(1).unwrap(), kind };
+    let tables = tables().with_sounds(&[of(SoundKind::Bell); 2]).unwrap();
+    let mut state = State::EMPTY;
+    let mut at = |now: u32, command: Command| {
+        command.values().for_each(|value| {
+            state.step(&tables, now, place(0), value);
+        });
+        state
+    };
+    assert_eq!(at(500, Command::EndSound(sound(1))).stroke(&tables, sound(1), 500), None);
+    at(1_000, Command::BeginSound(sound(1)));
+    let state = at(1_600, Command::BeginSound(sound(1)));
+    let number = |now| through_the_world(&state).stroke(&tables, sound(1), now).map(|stroke| (stroke.begun, stroke.number));
+    assert_eq!([999, 1_000, 1_749, 1_750].map(number), [None, Some((1_000, 0)), Some((1_000, 0)), Some((1_000, 1))]);
+    assert_eq!([6_999, 7_000].map(number), [Some((1_000, 7)), None], "eight strokes in six seconds");
+    let begins = |now| state.stroke_to_begin(&tables, sound(1), now).map(|stroke| stroke.number);
+    assert_eq!([999, 1_000, 1_249, 1_250, 1_749, 1_750].map(begins), [None, Some(0), Some(0), None, None, Some(1)], "not in its middle");
+    assert_eq!(state.stroke(&tables, sound(0), 1_000), None);
+    assert_eq!(state.stroke(everybody(), sound(1), 1_000), None, "a match without it");
+    let begun = |state: State, now| state.stroke(&tables, sound(1), now).map(|stroke| stroke.begun);
+    assert_eq!(begun(at(7_000, Command::BeginSound(sound(1))), 7_000), Some(7_000), "it is over, so it rings anew");
+    assert_eq!(begun(at(8_000, Command::EndSound(sound(1))), 8_000), None);
+    assert_eq!(begun(at(8_100, Command::BeginSound(sound(1))), 8_100), Some(8_100));
 }
 
 /// No byte of a world can be another and still be taken, but as another state's own writing.
@@ -494,15 +596,23 @@ fn a_state_has_one_writing() {
     state.died(place(1));
     send(&mut state, 0, Command::LayTrap(trap(4)));
     for value in spawn(2, 700, 40).values().take(2) {
-        state.step(place(3), value);
+        state.step(everybody(), 0, place(3), value);
     }
+    for command in [sign(1, Sign::Halt), Command::BeginSound(sound(2))] {
+        command.values().for_each(|value| {
+            state.step(everybody(), 5_000, place(0), value);
+        });
+    }
+    let help = Some(Help { by: place(6), since: 70_000 });
+    state.squad.stances[5] = Stance::Down { since: 66_000, help };
+    state.squad.stances[7] = Stance::Rising { since: 80_000 };
     let written = state.encode();
     let mut taken = 0;
     for at in 0..State::BYTES {
         for byte in 0..=u8::MAX {
             let mut bytes = written;
             bytes[at] = byte;
-            if let Some(other) = State::decode(&bytes) {
+            if let Some(other) = State::decode(Layout::NOW, &bytes) {
                 assert_eq!(other.encode(), bytes, "byte {at} as {byte:#x}");
                 taken += 1;
             }
@@ -514,16 +624,17 @@ fn a_state_has_one_writing() {
 /// With its last value a command is done: a world that still has it coming is no game's.
 #[test]
 fn a_world_with_a_whole_command_still_coming_is_refused() {
-    let lane = State::BYTES - 5;
+    // the last lane's command
+    let lane = 292;
     for (whole, part) in [
         ([0x08, 0x40, 0x40, 0x40], [0x08, 0x40, 0x40, 0]),
         ([0x10, 0x41, 0, 0], [0x10, 0, 0, 0]),
     ] {
         let mut bytes = State::EMPTY.encode();
-        bytes[lane + 1..].copy_from_slice(&part);
-        assert!(State::decode(&bytes).is_some());
-        bytes[lane + 1..].copy_from_slice(&whole);
-        assert_eq!(State::decode(&bytes), None);
+        bytes[lane + 1..lane + 5].copy_from_slice(&part);
+        assert!(State::decode(Layout::NOW, &bytes).is_some());
+        bytes[lane + 1..lane + 5].copy_from_slice(&whole);
+        assert_eq!(State::decode(Layout::NOW, &bytes), None);
     }
 }
 
@@ -541,14 +652,14 @@ fn any_stream_of_values_is_played_and_survives_the_world() {
         let lane = place(draw(3) as u8);
         // a code one time in four, so that some commands come whole
         let byte = if draw(4) == 0 {
-            0x08 + draw(12)
+            0x08 + draw(16)
         } else {
             0x40 + draw(64)
         } as u8;
-        match state.step(lane, Value::parse(byte).unwrap()) {
+        match state.step(everybody(), 0, lane, Value::parse(byte).unwrap()) {
             Stepped::Done(Command::Spawn { place, .. }) => state.died(place),
             Stepped::Done(Command::End(_)) => state.entered(place(draw(20) as u8)),
-            Stepped::Done(Command::Calm { .. } | Command::LayTrap(_) | Command::TakeTrap(_)) => {}
+            Stepped::Done(_) => {}
             _ => continue,
         }
         done += 1;

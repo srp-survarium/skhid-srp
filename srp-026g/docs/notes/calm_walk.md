@@ -73,7 +73,8 @@ The game's last step puts a man's hands and fingers on the places that his weapo
 (`attachments.md`), whatever his clip does with his arms. Those places are made for a man who aims.
 
 - **The right hand** has the grip in both, so its place is good for the calm carry too: the wrist is bent 18 to 28 degrees
-  on most guns.
+  on most guns. Its forefinger does not stay in the trigger guard: it lies on the side of the gun, and
+  each row has it.
 - **The left hand** is not. Its place wants a forearm that comes from below and behind; the arm of a man who carries the
   gun across his body comes from above and the side. On an AK-74N the wrist would be folded 72 degrees sideways.
 - So a calm man has **a place of his own for the left hand**, and fingers that close there: one row a kind of gun in
@@ -82,6 +83,8 @@ The game's last step puts a man's hands and fingers on the places that his weapo
 - **How a row is made:** from the forearm outwards. The gun stays where the clip has it; hand and forearm are turned about
   the handguard until the wrist is nearly straight, the palm and every finger lie on the gun and in nothing, and the
   forearm is free of the clothes. A hold is judged on the whole man, hand and forearm together, never on the hand alone.
+- **The left elbow** is the clip's, and the clips are the AK-74N's. A row turns it by the few degrees that its own gun
+  needs, so that the forearm is as free of the clothes in the game as in the picture that the row was judged by.
 - **A gun without a row,** and one with a grip fitted for that hand, is held at its aiming place.
 
 ## What is known

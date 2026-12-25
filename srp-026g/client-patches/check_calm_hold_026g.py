@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Patch 608 (calm_hold): where a calm man of a mission has his left hand (docs/notes/client_patch.md).
+"""Patch 608 (calm_hold): how a calm man of a mission holds his weapon (docs/notes/client_patch.md).
 
     python check_calm_hold_026g.py <original survarium.exe>
 
@@ -9,22 +9,28 @@ hand solver and its finger corrector too. His tick (0x2DAAD3) and the two words 
 
 1. A calm man who plays a calm clip has his left hand sent to the lobby's place over the game's 300 ms,
    its fingers too, and that place is the hold of his gun, on the bone of its aiming place, a hand's
-   joints each. His right hand and every other place stay.
+   joints each. His right hand stays; its fingers go to the lobby's set, which gets the row's forefinger
+   and the others as for aiming. Every other place stays.
 2. The clip's "aiming place" is not heard while the hand is there; its "reload" is, and nothing is
-   heard otherwise by the right hand.
+   heard otherwise by the right hand; the right fingers do as the left hand.
 3. The hand goes back over 300 ms when he is calm no more, aims, crouches or his gun is at work. One
    that a reload has at a third place is not called back.
 4. The place is written again in every step while the hand is at it or on its way back, for the game
    fills it anew when it loads a world.
-5. In the original's state stay a gun without a hold, a man who is not calm, and everyone in another
-   match, where a hand at the lobby's place hears its clips.
+5. In the original's state stay a gun without a hold, a man who is not calm, and everyone in another match,
+   where a hand at the lobby's place hears its clips.
+6. The pose that is drawn: process_hands_ik runs from its hand IK to its end (0x295B00..0x295B21) on an arm
+   of a small skeleton. In the original's pose the elbow is where the game's solver has it. In the build an
+   AK-74U's is turned from there by its row's degrees about the line from shoulder to hand, by a share of
+   them while the hand is on its way; shoulder, hand and the arm's lengths stay. The AK-74N's row has none.
 """
+import math
 import re
 import struct
 import sys
 from pathlib import Path
 
-from unicorn.x86_const import UC_X86_REG_EAX
+from unicorn.x86_const import UC_X86_REG_EAX, UC_X86_REG_EBP, UC_X86_REG_ESI
 
 import check_calm_walk_026g as walk
 import check_hide_ui_026g as hide
@@ -42,20 +48,30 @@ LEFT, RIGHT = 0, 1
 SAYS_AIMING, SAYS_RELOAD = (4, 2), (6, 4)        # a clip's word to the solver, to the corrector
 BONE = 7
 LONG = 300
-AK, NO_HOLD = 306, 9999
+AK, SHORT_AK, NO_HOLD = 306, 13, 9999
+FOREFINGER = slice(3, 6)                         # of a hand's fifteen joints
+HANDS_PLACED, HANDS_DONE = 0x295B00, 0x295B21    # process_hands_ik from its hand IK to its last pop
+ARM = walk.MAN + 0xC0000                         # the skeleton, the bones and the frame of the drawn pose
 RELOADS = 4
 
 SOURCE = Path(__file__).parent / "rust/patches/src/calm_hold/holds.rs"
 
 
 def the_table():
-    """The AK's row and the joints, as the source has them: ((turn, place), [(turn, place)] of the fingers)."""
+    """The AK's row and the joints, as the source has them: ((turn, place), [(turn, place)] of the left fingers,
+    [(turn, place)] of the right forefinger)."""
     text = SOURCE.read_text(encoding="utf-8")
     numbers = [[float(x) for x in row.split(",")] for row in re.findall(r"\[(-?\d[-\d., ]*)\]", text)]
-    joints = numbers[:15]
+    joints, forefinger = numbers[:15], numbers[15:18]
     row = [[float(x) for x in numbers_.split(",")] for numbers_ in
-           re.findall(r"\[(-?\d[-\d., ]*)\]", text[text.index("// AK-74N"):])][1:18]
-    return (row[0], row[1]), list(zip(row[2:], joints))
+           re.findall(r"\[(-?\d[-\d., ]*)\]", text[text.index("// AK-74N"):])][1:21]
+    return (row[0], row[1]), list(zip(row[2:17], joints)), list(zip(row[17:], forefinger))
+
+
+def elbow_of(gun):
+    """The degrees by which the row of `gun` turns the elbow, as the source has them."""
+    row = SOURCE.read_text(encoding="utf-8").split(f"&[{gun}],")[1]
+    return float(re.search(r"^        (-?\d+\.\d+),$", row, re.M)[1])
 
 
 def turned(turn, vector):
@@ -123,6 +139,10 @@ class Game(walk.Game):
         at = SOLVER + HAND_SIZE * hand
         for field, value in ((0x320, end), (0x330, target), (0x334, previous), (0x338, LONG)):
             self.word(at + field, value)
+        self.fingers_are_at(hand, target, previous, end)
+
+    def fingers_are_at(self, hand, target, previous=None, end=0):
+        previous = target if previous is None else previous
         at = CORRECTOR + FINGERS_SIZE * hand
         for field, value in ((0x12FC, end), (0x1300, LONG), (0x1304, target), (0x1308, previous)):
             self.word(at + field, value)
@@ -152,16 +172,72 @@ class Game(walk.Game):
             assert self.stopped == rule.respawn.RETURN, hex(self.stopped or 0)
 
 
+    def draws(self, way, time=5000):
+        """The drawn pose of an arm whose hand has the way (target, previous, end): [upper arm, forearm, hand],
+        each where it stands in the man."""
+        names = ("object_movement", "Root", "LeftArm", "LeftForeArm", "LeftHand", "RightArm", "RightForeArm", "RightHand")
+        parents = (None, 0, 1, 2, 3, 1, 5, 6)
+        skeleton, bones, gun_bones, frame = (ARM + 0x1000 * at for at in range(4))
+        self.word(skeleton + 0x108, len(names))
+        for at, (name, parent) in enumerate(zip(names, parents)):
+            text = skeleton + 0x800 + 0x20 * at
+            self.emu.mem_write(text, name.encode() + b"\0")
+            record = skeleton + 0x110 + 0x1C * at
+            children = [skeleton + 0x110 + 0x1C * child for child, of in enumerate(parents) if of == at]
+            self.emu.mem_write(record, struct.pack("<3I", text, 0 if parent is None else skeleton + 0x110 + 0x1C * parent,
+                                                   children[0] if children else 0))
+        quarter = lambda x, y, z: [0, 1, 0, 0, -1, 0, 0, 0, 0, 0, 1, 0, x, y, z, 1]
+        shift = lambda x, y, z: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, y, z, 1]
+        clip = [shift(0, 1, 0), quarter(0.2, 0.4, 0.1), quarter(0.3, 0, 0), shift(0.25, 0, 0),
+                shift(-0.2, 0.4, 0), quarter(0.3, 0, 0), shift(0.25, 0, 0)]
+        for at, matrix_ in enumerate(clip):
+            self.emu.mem_write(bones + 64 * at, struct.pack("<16f", *matrix_))
+            self.emu.mem_write(gun_bones + 64 * at, struct.pack("<16f", *shift(0, 0, 0)))
+        self.word(SOLVER + 0x678, 1)
+        self.word(SOLVER + 0x67C, skeleton)
+        for hand, bone in ((LEFT, 4), (RIGHT, 7)):
+            self.is_at(hand, 5)
+            self.word(SOLVER + HAND_SIZE * hand + 0x324, bone)
+            self.word(SOLVER + HAND_SIZE * hand + 0x328, bone - 1)
+            for place in range(PLACES):               # near the clip's hand, a turn of its own
+                self.emu.mem_write(SOLVER + HAND_SIZE * hand + PLACE_SIZE * place + 0x20,
+                                   struct.pack("<16f2H", *quarter(-0.05, 0.62 + 0.01 * (place % 4), 0.3), 0, 0))
+        self.is_at(LEFT, *way)
+        reference = frame + 0x800
+        self.word(reference, skeleton)
+        sp, base_ = frame + 0x100, frame + 0x400
+        self.emu.mem_write(sp, struct.pack("<8I", 0, 0, 0, 0, GUN + 0x1820, 0, GUN, 0))
+        self.emu.mem_write(base_, struct.pack("<6I", 0, rule.respawn.RETURN, time, bones, gun_bones, reference))
+        self.run(HANDS_PLACED, (HANDS_DONE,), sp, {**hide.GAME, UC_X86_REG_ESI: GUN + 0x1820, UC_X86_REG_EBP: base_})
+        assert self.stopped == HANDS_DONE, hex(self.stopped or 0)
+        local = [struct.unpack("<16f", self.emu.mem_read(bones + 64 * at, 64)) for at in range(4)]
+        stands = [local[0]]
+        for matrix_ in local[1:]:
+            stands.append(times(matrix_, stands[-1]))
+        return stands[1:]
+
+
+def times(a, b):
+    """The product of two row-vector 4 x 4."""
+    return [sum(a[4 * row + k] * b[4 * k + column] for k in range(4)) for row in range(4) for column in range(4)]
+
+
 CALM_PLACE = {("place", LEFT, LOBBY), ("place", LEFT, LOBBY + 4), ("fingers", LEFT, LOBBY)}
+ALONG = {("fingers", RIGHT, LOBBY)}
 CALM_TREE, OWN_TREE = (walk.STANDS_CALMLY,), (walk.STOOD,)
+
+
+def the_right_hand(game, fingers):
+    """His right hand is where it is for aiming, its fingers on the way `fingers`."""
+    assert game.ways(RIGHT) == ((AIMING, AIMING, 0), fingers), game.ways(RIGHT)
 
 
 def the_way_there(calm):
     calm.tick(CALM_TREE)
     assert calm.goes() == (LOBBY, AIMING, 5000 + LONG), calm.goes()
-    assert calm.goes(RIGHT) == (AIMING, AIMING, 0), calm.goes(RIGHT)
-    assert calm.changed() == CALM_PLACE, calm.changed()
-    (turn, place), fingers = the_table()
+    the_right_hand(calm, (LOBBY, AIMING, 5000 + LONG))
+    assert calm.changed() == CALM_PLACE | ALONG, calm.changed()
+    (turn, place), fingers, forefinger = the_table()
     near = lambda got, want: all(abs(a - b) < 2e-5 for a, b in zip(got, want, strict=True))
     for view in (0, 4):
         *_, bone, _ = record = struct.unpack("<8I16f2H", calm.places()["place", LEFT, LOBBY + view])
@@ -169,9 +245,15 @@ def the_way_there(calm):
     joints = struct.unpack("<240f", calm.places()["fingers", LEFT, LOBBY])
     for nth, joint in enumerate(fingers):
         assert near(joints[16 * nth:16 * nth + 16], matrix(*joint)), (nth, joints[16 * nth:16 * nth + 16])
+    got, aiming = ([struct.unpack("<240f", places["fingers", RIGHT, which])[16 * at:16 * at + 16] for at in range(15)]
+                   for places, which in ((calm.places(), LOBBY), (calm.filled, AIMING)))
+    assert got[:3] == aiming[:3] and got[6:] == aiming[6:], "the right fingers"
+    for joint, want in zip(got[FOREFINGER], forefinger, strict=True):
+        assert near(joint, matrix(*want)), (joint, want)
     calm.tick(CALM_TREE, 5050)
     assert calm.goes() == (LOBBY, AIMING, 5000 + LONG), calm.goes()
-    print("ok: a calm man's left hand and its fingers go to his gun's calm hold, on the bone of its aiming place, in 300 ms")
+    print("ok: a calm man's left hand and its fingers go to his gun's calm hold, on the bone of its aiming place, "
+          "in 300 ms; his right forefinger lies along the gun as its row has it, the other fingers stay as for aiming")
 
 
 def the_words(calm, stock):
@@ -184,7 +266,12 @@ def the_words(calm, stock):
     assert calm.goes(RIGHT) == stock.goes(RIGHT) == (AIMING, RELOAD, 5010 + LONG), calm.goes(RIGHT)
     assert calm.goes() == stock.goes() == (RELOAD, LOBBY, 5010 + LONG), calm.goes()
     calm.is_at(RIGHT, AIMING)
-    print("ok: at the calm hold a clip's \"aiming place\" is not heard, its \"reload\" is; the right hand hears all")
+    calm.fingers_are_at(RIGHT, LOBBY)
+    calm.hears(SAYS_AIMING, RIGHT)
+    the_right_hand(calm, (LOBBY, LOBBY, 0))
+    calm.is_at(RIGHT, AIMING)
+    print("ok: at the calm hold a clip's \"aiming place\" is not heard, its \"reload\" is; the right hand hears all, its fingers do as "
+          "the left hand")
 
 
 def the_way_back(calm, tense):
@@ -193,8 +280,10 @@ def the_way_back(calm, tense):
                                    ("he crouches", calm, CALM_TREE, {"crouched": True}),
                                    ("his gun is at work", calm, CALM_TREE, {"state": RELOADS})):
         game.is_at(LEFT, LOBBY)
+        game.fingers_are_at(RIGHT, LOBBY)
         game.tick(tree, 6000, **more)
         assert game.goes() == (AIMING, LOBBY, 6000 + LONG), (what, game.goes())
+        the_right_hand(game, (AIMING, LOBBY, 6000 + LONG))
         game.is_at(LEFT, RELOAD)
         game.tick(tree, 6000, **more)
         assert game.goes() == (RELOAD, RELOAD, 0), (what, game.goes())
@@ -207,6 +296,7 @@ def the_way_back(calm, tense):
 
 
 def the_place_again(calm):
+    calm.is_at(RIGHT, AIMING)
     for what, at, time, written in (("there, between two ticks", (LOBBY,), 5020, CALM_PLACE),
                                     ("on its way back", (AIMING, LOBBY, 5300), 5020, CALM_PLACE),
                                     ("back", (AIMING, LOBBY, 5010), 5020, set())):
@@ -215,6 +305,12 @@ def the_place_again(calm):
         before = calm.goes()
         calm.tick(OWN_TREE, time)
         assert calm.goes() == before and calm.changed() == written, (what, calm.goes(), calm.changed())
+        calm.fills()
+        calm.is_at(LEFT, AIMING)
+        calm.fingers_are_at(RIGHT, *at)
+        calm.tick(OWN_TREE, time)
+        assert calm.changed() == (written and ALONG), (what, calm.changed())
+        calm.is_at(RIGHT, AIMING)
     print("ok: what the game fills anew is the calm hold again in the next step, as long as the hand has to do with it")
 
 
@@ -222,13 +318,50 @@ def the_others(calm_other_gun, tense, other, stock):
     for what, game in (("a gun without a hold", calm_other_gun), ("a man who is not calm", tense), ("another match", other),
                        ("the original", stock)):
         game.fills()
-        game.is_at(LEFT, AIMING)
+        for hand in (LEFT, RIGHT):
+            game.is_at(hand, AIMING)
         game.tick(CALM_TREE)
+        the_right_hand(game, (AIMING, AIMING, 0))
         assert game.goes() == (AIMING, AIMING, 0) and not game.changed(), (what, game.goes(), game.changed())
         game.is_at(LEFT, LOBBY)
         game.hears(SAYS_AIMING)
         assert game.goes() == (AIMING, LOBBY, 5010 + LONG), (what, game.goes())
     print("ok: a gun without a hold, a man who is not calm and another match: the original's hands, places and words")
+
+
+def turned_by(before, after):
+    """The degrees by which the elbow has gone round the line from shoulder to hand, which both have."""
+    near = lambda a, b: all(abs(x - y) < 2e-5 for x, y in zip(a, b, strict=True))
+    (shoulder, elbow, hand), (shoulder_now, elbow_now, hand_now) = before, after
+    assert near(shoulder[12:15], shoulder_now[12:15]) and near(hand, hand_now), (before, after)
+    minus = lambda a, b: [x - y for x, y in zip(a, b)]
+    dot = lambda a, b: sum(x * y for x, y in zip(a, b))
+    cross = lambda a, b: [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+    line = minus(hand[12:15], shoulder[12:15])
+    line = [x / math.sqrt(dot(line, line)) for x in line]
+    out = []
+    for at in (elbow, elbow_now):
+        way = minus(at[12:15], shoulder[12:15])
+        along = dot(way, line)
+        out.append([x - along * y for x, y in zip(way, line)])
+    assert abs(math.sqrt(dot(*[out[0]] * 2)) - math.sqrt(dot(*[out[1]] * 2))) < 2e-5, out
+    return math.degrees(math.atan2(dot(line, cross(*out)), dot(*out)))
+
+
+def the_drawn_arm(stock, calm, short, short_elsewhere):
+    whole, there, on_its_way = elbow_of(SHORT_AK), (LOBBY,), (LOBBY, AIMING, 5000 + LONG)
+    turn = lambda game, way, time=5000: turned_by(stock.draws(way, time), game.draws(way, time))
+    assert elbow_of(AK) == 0 and abs(whole) > 1, whole
+    for what, game, way, want in (("there", short, there, whole), ("aiming", short, (AIMING,), 0), ("the AK-74N", calm, there, 0),
+                                  ("another match", short_elsewhere, there, 0), ("sets off", short, on_its_way, 0),
+                                  ("back", short, (AIMING, LOBBY, 5000), 0), ("turned round", short, (LOBBY, LOBBY, 5100), whole)):
+        assert abs(turn(game, way) - want) < 0.01, (what, turn(game, way), want)
+    shares = [turn(short, on_its_way, 5000 + 50 * step) / whole for step in range(7)]
+    back = [turn(short, (AIMING, LOBBY, 5000 + LONG), 5000 + 50 * step) / whole for step in range(7)]
+    assert shares == sorted(shares) and 0.2 < shares[3] < 0.8, shares
+    assert all(abs(there_ + back_ - 1) < 0.01 for there_, back_ in zip(shares, back)), (shares, back)
+    print(f"ok: drawn at the calm hold, an AK-74U's left elbow is turned by {whole} degrees from the original's place, smoothly as "
+          "the hand goes; shoulder, hand and lengths stay; an AK-74N's, an aiming hand's and another match's as the original")
 
 
 def main():
@@ -241,12 +374,13 @@ def main():
     stock, other = Game(original), Game(exe)
     plain = stock.serialize()
     tense, calm = (Game(exe, *rule.MISSION, world=plain + told) for told in (walk.IS_TENSE, walk.IS_CALM))
-    no_hold = Game(exe, *rule.MISSION, world=plain + walk.IS_CALM, gun=NO_HOLD)
+    no_hold, short = (Game(exe, *rule.MISSION, world=plain + walk.IS_CALM, gun=gun) for gun in (NO_HOLD, SHORT_AK))
     the_way_there(calm)
     the_words(calm, stock)
     the_way_back(calm, tense)
     the_place_again(calm)
     the_others(no_hold, tense, other, stock)
+    the_drawn_arm(stock, calm, short, Game(exe, gun=SHORT_AK))
 
 
 if __name__ == "__main__":

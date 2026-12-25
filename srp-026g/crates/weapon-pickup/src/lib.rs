@@ -21,33 +21,14 @@
 
 pub mod reticle;
 
+pub use match_place::{PLACES, Place};
+
 /// Patch 78's marker bit (unused by the game; bits 30, 31 stay clear).
 pub const CHORD: u32 = 1 << 29;
 /// The six quick-use bits, 14..19.
 pub const QUICK: u32 = 63 << 14;
 /// Use (bit 21).
 pub const USE: u32 = 1 << 21;
-/// A match's places (core's buffer holds 20).
-pub const PLACES: u8 = 20;
-
-/// A place of the match, 0..19.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct Place(u8);
-
-impl Place {
-    pub const fn new(place: u8) -> Option<Place> {
-        if place < PLACES { Some(Place(place)) } else { None }
-    }
-
-    /// The place of whoever stands at this index of the match's list.
-    pub fn of_index(index: usize) -> Option<Place> {
-        Place::new(u8::try_from(index).ok()?)
-    }
-
-    pub const fn get(self) -> u8 {
-        self.0
-    }
-}
 
 /// A profile's kit, 0..2.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -148,34 +129,34 @@ fn ordinal(actions: u32) -> Option<u8> {
 
 /// The place an input's action mask asks to take the gun of, if any.
 pub fn command(actions: u32) -> Option<Place> {
-    ordinal(actions).and_then(|n| (n < PLACES).then_some(Place(n)))
+    ordinal(actions).and_then(Place::new)
 }
 
 /// The input builder's mask asking for `target`'s gun: the marker and its
 /// pattern; Use and the quick bits of the press are consumed.
 pub fn encode(actions: u32, target: Place) -> u32 {
-    (actions & !(QUICK | USE)) | CHORD | (u32::from(PATTERNS[usize::from(target.0)]) << 14)
+    (actions & !(QUICK | USE)) | CHORD | (u32::from(PATTERNS[usize::from(target.get())]) << 14)
 }
 
 /// The place whose corpse the sender's bullet met, as the sender's game
 /// draws it (client patch 196, `docs/notes/corpse-shot-dark.md`), if the
 /// input says so. The simulation reads nothing of it.
 pub fn corpse_shot(actions: u32) -> Option<Place> {
-    ordinal(actions).and_then(|n| n.checked_sub(PLACES)).map(Place)
+    ordinal(actions).and_then(|n| Place::new(n.checked_sub(PLACES)?))
 }
 
 /// The input builder's mask telling of a shot into `victim`'s corpse: the
 /// marker and its pattern in place of the quick bits (the sender's input
 /// has none: it waits for one), every other action kept.
 pub fn encode_corpse_shot(actions: u32, victim: Place) -> u32 {
-    (actions & !QUICK) | CHORD | (u32::from(PATTERNS[usize::from(PLACES + victim.0)]) << 14)
+    (actions & !QUICK) | CHORD | (u32::from(PATTERNS[usize::from(PLACES + victim.get())]) << 14)
 }
 
 /// The server's check, which the client applies before it sends: a pickup
 /// or a corpse shot names a place of the match, the sender's own too (its
 /// own drop: the owner, 2026-11-05).
 pub fn allowed(target: Place, places: u8) -> bool {
-    target.0 < places
+    target.get() < places
 }
 
 /// Whether the server relays an input with these actions: no pickup and no
@@ -556,7 +537,7 @@ impl Record {
     /// desk build's index, 3 << 5 and slot 10's bit (no ladder gun has it).
     fn recipe_byte(r: Recipe) -> u8 {
         match r {
-            Recipe::Kit(g) => (g.place.0 + 1) | g.kit.0 << 5 | g.slot.bit() << 7,
+            Recipe::Kit(g) => (g.place.get() + 1) | g.kit.0 << 5 | g.slot.bit() << 7,
             Recipe::Ladder(g) => (g.0 + 1) | Self::LADDER_KIT << 5,
             Recipe::Desk(b) => b.0 | Self::DESK,
         }
@@ -611,7 +592,7 @@ impl Record {
             }
         }
         if let Some(p) = self.pending {
-            out[12] = (1 + p.slot.bit()) | p.from.0 << 2;
+            out[12] = (1 + p.slot.bit()) | p.from.get() << 2;
             Self::encode_pick(&mut out[13..18], p.pick);
             out[19] = p.reload.tag() << 2;
             if let Some((loaded, chamber)) = p.magazine {

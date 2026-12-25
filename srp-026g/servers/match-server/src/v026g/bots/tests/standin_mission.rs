@@ -136,7 +136,7 @@ impl MissionRule {
         for (lane, values) in self.lanes.iter_mut().enumerate() {
             while let Some((at, value)) = values.pop_front_if(|&mut (at, _)| at <= tick) {
                 assert_eq!(at, tick, "a value on lane {lane} for a tick already played");
-                if let Stepped::Fault(fault) = self.state.step(rule_place(lane), value) {
+                if let Stepped::Fault(fault) = self.state.step(&self.tables, tick, rule_place(lane), value) {
                     self.faults.push((tick, lane, fault));
                 }
             }
@@ -439,7 +439,9 @@ mod tests {
         let mut game = play(&runs::commands());
         let faults: Vec<Fault> = rule(&mut game).faults().iter().map(|&(_, _, fault)| fault).collect();
         let done = Fault::Decided(Verdict::Won);
-        assert_eq!(faults, [Fault::Dropped, Fault::DataWithoutCode, done, Fault::NoCommand, Fault::NoLife]);
+        // Place 1 is a player's: neither calm nor a sign is for him.
+        let (calm, sign) = (Fault::NoLife, Fault::NoLife);
+        assert_eq!(faults, [Fault::Dropped, Fault::DataWithoutCode, done, Fault::NoCommand, calm, sign]);
     }
 
     #[test]

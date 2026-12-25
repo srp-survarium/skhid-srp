@@ -623,6 +623,7 @@ pub fn quick() -> Settings {
     timing.divergence_confirm_ms = 200;
     timing.divergence_confirm_max = Duration::from_millis(500);
     timing.end_delay_ms = 300;
+    timing.mission_end_delay_ms = 300;
     timing.linger = Duration::from_millis(300);
     timing.final_wait = Duration::from_millis(500);
     settings

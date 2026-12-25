@@ -30,6 +30,7 @@ order = 1
 [[hook]]
 site = "hold_keys.frame"
 handler = "on_frame"
+order = 0
 
 # the main menu's own key handler: the Bindings window's wait for a hold's key
 [[hook]]

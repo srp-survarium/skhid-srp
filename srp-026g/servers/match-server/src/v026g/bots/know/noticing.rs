@@ -313,7 +313,7 @@ impl Stage {
 
 /// The men a bot looks at, for the leaves that may hide them ([module](self)).
 #[derive(Clone, Debug, Default)]
-pub(super) struct Noticing {
+pub(in super::super) struct Noticing {
     /// Each with his last look.
     men: Vec<(Place, u32, Stage)>,
     /// The places it knows of them.
@@ -322,7 +322,7 @@ pub(super) struct Noticing {
 
 impl Noticing {
     /// Whether the man of `look` is seen; `had`: the bot has him in sight, his sight's delay over.
-    pub(super) fn look(&mut self, look: &Look, had: bool, leaves_s: f32) -> bool {
+    pub(in super::super) fn look(&mut self, look: &Look, had: bool, leaves_s: f32) -> bool {
         // An older one the bot may have had no line to.
         if let Some((fired, at)) = look.fired.filter(|&(fired, _)| look.time.saturating_sub(fired) <= SHOT_MS) {
             self.known_at(look.who, at, fired).shot(at, fired);
@@ -346,7 +346,7 @@ impl Noticing {
     }
 
     /// Whether the look at `who` at `time` gave the bot a glimpse of him: one each time he gets half noticed.
-    pub(super) fn glimpsed(&self, who: Place, time: u32) -> bool {
+    pub(in super::super) fn glimpsed(&self, who: Place, time: u32) -> bool {
         self.men.iter().any(|man| matches!(*man, (man, at, Stage::Filling { sight: Sight::Glimpse, .. }) if man == who && at == time))
     }
 

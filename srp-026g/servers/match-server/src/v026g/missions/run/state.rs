@@ -16,6 +16,8 @@ pub struct State {
     pub tasks: BTreeMap<Name, Task>,
     /// None while the mission is played.
     pub end: Option<End>,
+    /// The sites whose radio is dead.
+    pub(super) cut_radios: BTreeSet<Name>,
     /// The clocks that run, and when each runs out.
     pub(super) clocks: BTreeMap<Name, Duration>,
     /// When it last went to another stage or ticked a task.
@@ -60,4 +62,6 @@ pub enum Loss {
     TimeLimit,
     /// The story says it, in these words.
     Told(Text),
+    /// None of the players stands.
+    SquadDown,
 }

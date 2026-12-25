@@ -448,6 +448,27 @@ fn a_task_that_was_done_is_not_lost_with_the_mission() {
 }
 
 #[test]
+fn a_radio_works_until_a_step_cuts_it() {
+    let ring = "
+    on enter=orchard again=0 if=\"radio(mill) == 1\" {
+        add rung 1
+    }
+    on enter=bank {
+        cut-radio mill
+        cut-radio mill
+    }
+    on enter=bank if=\"rung == 2\" {
+        win
+    }";
+    let mut play = play(&facts(&["rung"]), &[("ring", ring)]);
+    play.enter(1, "orchard");
+    play.enter(2, "bank");
+    play.enter(3, "orchard");
+    assert_eq!(play.fact("rung"), 1);
+    assert_eq!(play.timeline().matches("the radio of mill is dead").count(), 1);
+}
+
+#[test]
 fn what_others_are_to_do_comes_in_the_order_of_the_steps() {
     let ring = "
     on enter=bank {
@@ -594,6 +615,25 @@ fn a_story_that_stands_still_is_told_each_time_until_it_moves() {
     assert_eq!(play.timeline(), told);
     let hint = Deed::Hint(text("The bell hangs at the bridge."));
     assert_eq!(play.round.deeds, vec![hint; 3]);
+}
+
+#[test]
+fn a_mission_is_lost_when_none_of_two_players_stands_and_not_when_one_player_is_down() {
+    let ring = "
+    goal ring_it
+    on enter=bank {
+        win
+    }";
+    for (squad, lost) in [((2, 1), false), ((1, 0), false), ((2, 0), true), ((3, 0), true)] {
+        let mut play = Play::of(&Bell {
+            tasks: TASK,
+            stages: &[("ring", ring)],
+            ..Bell::default()
+        });
+        play.world.squad = squad;
+        play.wait_until(10);
+        assert_eq!(play.run.state().end, lost.then_some(End::Lost(Loss::SquadDown)), "{squad:?}");
+    }
 }
 
 #[test]

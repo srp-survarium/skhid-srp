@@ -102,7 +102,7 @@ fn write_recording(path: &Path, secrets: &[&str]) -> String {
         ladder: None,
         factions: None,
         start: survarium::v026g::match_msgs::static_info::Start::Countdown,
-        kind: survarium::v026g::match_msgs::static_info::Kind::Plain,
+        kind: survarium::v026g::match_msgs::static_info::OptionsBeyond::Plain,
     };
     let info = StaticInfo::new(&options, Dictionary::shared()).unwrap();
     let note =

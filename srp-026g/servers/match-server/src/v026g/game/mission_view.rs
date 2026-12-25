@@ -1,18 +1,31 @@
-//! The places of a mission's match as the bots' tracker reckons them between the games' worlds, for the mission's observer.
+//! The places of a mission's match as the bots' tracker reckons them between the games' worlds, for the mission's observer,
+//! and which of them the mission's rule has down.
+
+use ::mission::map::Position;
+use mission_rule::{Place, Stance, State};
 
 use crate::v026g::missions::unseen::position;
 use crate::v026g::bots::view::{MatchView, PlaceView};
 use crate::v026g::missions::observer::Reckoned;
 use crate::v026g::missions::watch::Eye;
 
-/// By the match's places.
-pub(super) fn reckoned(view: &MatchView) -> Vec<Reckoned> {
-    view.places.iter().map(of_place).collect()
+/// By the match's places. `lies`: where the player at a place lies, if he has fallen.
+pub(super) fn reckoned(view: &MatchView, lies: impl Fn(usize) -> Option<Position>) -> Vec<Reckoned> {
+    view.places.iter().enumerate().map(|(number, place)| of_place(place, lies(number))).collect()
 }
 
-fn of_place(place: &PlaceView) -> Reckoned {
+/// Whether the player at `place` is down by the rule: he lies, or the rule has let the game kill him. To the bots he is
+/// not alive then. One who is getting up is alive to them again, in the same life.
+pub(super) fn is_down(rule: Option<&State>, place: usize) -> bool {
+    let stance = u8::try_from(place).ok().and_then(Place::new).zip(rule).map(|(place, rule)| rule.stance(place));
+    matches!(stance, Some(Stance::Down { .. } | Stance::Dying))
+}
+
+fn of_place(place: &PlaceView, lies: Option<Position>) -> Reckoned {
     if !place.present {
         Reckoned::Empty
+    } else if let Some(feet) = lies {
+        Reckoned::Fallen { feet }
     } else if place.alive {
         let eye = Eye {
             at: position(place.eye()),
@@ -40,6 +53,10 @@ mod tests {
     use crate::v026g::bots::side::{Part, Side};
 
     fn place(change: impl FnOnce(&mut PlaceView)) -> Reckoned {
+        lying(None, change)
+    }
+
+    fn lying(lies: Option<Position>, change: impl FnOnce(&mut PlaceView)) -> Reckoned {
         let mut view = PlaceView {
             place: 0,
             side: Side::of_byte(0),
@@ -67,7 +84,7 @@ mod tests {
             colliding_with_player: false,
         };
         change(&mut view);
-        of_place(&view)
+        of_place(&view, lies)
     }
 
     #[test]
@@ -90,5 +107,13 @@ mod tests {
             view.spawned = 0;
         });
         assert!(matches!(not_shown, Reckoned::Unseen));
+    }
+
+    /// The tracker has no feet for a place that is not alive to it: the fallen player's come from the world.
+    #[test]
+    fn a_fallen_player_lies_where_the_world_has_him() {
+        let there = Position { x: 4.0, y: 0.0, z: 2.0 };
+        let reckoned = lying(Some(there), |view| (view.alive, view.feet) = (false, Vec3::ZERO));
+        assert!(matches!(reckoned, Reckoned::Fallen { feet } if feet == there), "{reckoned:?}");
     }
 }

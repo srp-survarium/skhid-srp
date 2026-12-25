@@ -369,6 +369,14 @@ class LocalizationTests(unittest.TestCase):
                 encoded = encode_strings(translated)
                 self.assertEqual(read_strings(encoded), (translated, []))
 
+    def test_the_movies_word_for_no_key_is_the_exes(self):
+        # The movie tells a key that is not set by comparing the key's text, which the exe made, with its own word.
+        here = Path(__file__).resolve().parent / 'localization'
+        for language, *_ in LANGUAGES:
+            with self.subTest(language=language):
+                texts = read_translations(here / f'{language}.tsv')
+                self.assertEqual(texts['st_srp_hud_key_unbound'], texts['st_srp_key_unbound'])
+
     def test_new_language_alphabets_survive_native_roundtrip(self):
         text = 'ÁČĎÉĚÍŇÓŘŠŤÚŮÝŽ áčďéěíňóřšťúůýž ÁÉÍÓÖŐÚÜŰ áéíóöőúüű ÅÄÖ åäö ЎўІіЁёЫыЭэ\''
         self.assertEqual(read_strings(encode_strings({'st_letters': text})), ({'st_letters': text}, []))
