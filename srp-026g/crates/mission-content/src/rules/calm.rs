@@ -12,7 +12,7 @@ use mission::{Name, Span};
 
 use super::draws::Draws;
 use super::{Breach, Men};
-use crate::files::{FileFault, Sources};
+use crate::files::{File, FileFault, Sources};
 use crate::forms::{OrderKind, StepKind};
 use crate::read::{Given, Lines, Mention};
 
@@ -33,16 +33,16 @@ pub enum CalmSlip {
     },
     /// A character who has no body at the start, or no place, and whom no line brings or orders.
     NeverComes { character: Name },
-    /// The group that lives at this site can have more men there than it has posts.
+    /// The groups that live at this site can have more men there than it has posts.
     Crowded {
-        group: Name,
+        groups: Vec<Name>,
         men: i64,
         site: String,
         posts: i64,
     },
-    /// The site has more posts that are always manned than the group that lives there can have men.
+    /// The site has more posts that are always manned than the groups that live there can have men.
     AlwaysUnmanned {
-        group: Name,
+        groups: Vec<Name>,
         men: i64,
         site: String,
         posts: i64,
@@ -52,6 +52,7 @@ pub enum CalmSlip {
 /// A site's posts against the men who live there. A man for whom his site has no post gets no body: he counts as alive,
 /// and nobody can kill him. A post that is manned only after an alarm is nobody's when the mission begins. And a post
 /// that is always manned needs a man in the smallest match too: lines of the mission may count on whoever stands there.
+/// Several groups can live at one site, so their men are counted together.
 pub(super) fn sites_against_men(sources: &Sources, men: &Men) -> Vec<FileFault> {
     let files = sources.map_files();
     let files = files.filter(|file| file.checked.block() == "sites");
@@ -71,43 +72,77 @@ pub(super) fn sites_against_men(sources: &Sources, men: &Men) -> Vec<FileFault> 
             (site.one("id"), manned.len() as i64, always as i64)
         })
         .collect();
-    let draws = Draws(&sources.head().variants);
+    let groups = sources.groups().filter_map(|(file, group)| {
+        let life = group.block().at_most_once("life")?;
+        Some(Living {
+            file,
+            line: life.block().at_most_once("site")?,
+            group: group.one("id"),
+        })
+    });
+    let groups: Vec<Living> = groups.collect();
+    let ways: Vec<_> = Draws(&sources.head().variants).all().collect();
     let mut faults = Vec::new();
-    for (file, group) in sources.groups() {
-        let life = group.block().at_most_once("life");
-        let Some(line) = life.and_then(|life| life.block().at_most_once("site")) else {
-            continue;
+    for (site, manned, always) in posts {
+        // Who lives at the site when the options are drawn, and how many men that is.
+        let living = |counted: &BTreeMap<String, i64>| -> Vec<(Vec<&Living>, i64)> {
+            let at_the_site = ways.iter().map(|meant| {
+                let lives_here =
+                    |living: &&Living| meant(&named(living.line, "id")) == site.as_str();
+                let here: Vec<&Living> = groups.iter().filter(lives_here).collect();
+                let men = here
+                    .iter()
+                    .filter_map(|living| counted.get(living.group.as_str()));
+                let men = men.sum();
+                (here, men)
+            });
+            at_the_site.filter(|(here, _)| !here.is_empty()).collect()
         };
-        let name: Name = group.one("id");
-        let of = |counted: &BTreeMap<String, i64>| {
-            counted.get(name.as_str()).copied().unwrap_or_default()
+        let mut told = |here: &[&Living], slip: CalmSlip| {
+            let first = here[0];
+            faults.push(first.file.fault(first.line.node.line, Breach::Calm(slip)));
         };
-        let (most, fewest) = (of(&men.at_start), of(&men.fewest_at_start));
-        let lives_at = named(line, "id");
-        let drawn = draws.names(&lives_at);
-        let there = || {
-            posts
-                .iter()
-                .filter(|(site, ..)| drawn.contains(site.as_str()))
-        };
-        let crowded = there().find(|(_, manned, _)| *manned < most);
-        let crowded = crowded.map(|(site, manned, _)| CalmSlip::Crowded {
-            group: name.clone(),
-            men: most,
-            site: site.to_string(),
-            posts: *manned,
-        });
-        let unmanned = there().find(|(.., always)| *always > fewest);
-        let unmanned = unmanned.map(|(site, _, always)| CalmSlip::AlwaysUnmanned {
-            group: name.clone(),
-            men: fewest,
-            site: site.to_string(),
-            posts: *always,
-        });
-        let slips = [crowded, unmanned].into_iter().flatten();
-        faults.extend(slips.map(|slip| file.fault(line.node.line, Breach::Calm(slip))));
+        let names = |here: &[&Living]| here.iter().map(|living| living.group.clone()).collect();
+        if let Some((here, men)) = living(&men.at_start).iter().find(|(_, men)| *men > manned) {
+            told(
+                here,
+                CalmSlip::Crowded {
+                    groups: names(here),
+                    men: *men,
+                    site: site.to_string(),
+                    posts: manned,
+                },
+            );
+        }
+        if let Some((here, men)) = living(&men.fewest_at_start)
+            .iter()
+            .find(|(_, men)| *men < always)
+        {
+            told(
+                here,
+                CalmSlip::AlwaysUnmanned {
+                    groups: names(here),
+                    men: *men,
+                    site: site.to_string(),
+                    posts: always,
+                },
+            );
+        }
     }
     faults
+}
+
+/// A group that lives at a site, and the line that says so.
+struct Living<'a> {
+    file: &'a File,
+    line: Given<'a>,
+    group: Name,
+}
+
+/// `'one' and 'other'`.
+fn all_of(groups: &[Name]) -> String {
+    let groups = groups.iter().map(|group| format!("'{group}'"));
+    groups.collect::<Vec<_>>().join(" and ")
 }
 
 pub(super) fn faults(sources: &Sources) -> Vec<FileFault> {
@@ -348,24 +383,26 @@ impl fmt::Display for CalmSlip {
                 "'{character}' never comes: he has no body or no place at the start, and no line brings or orders him"
             ),
             CalmSlip::Crowded {
-                group,
+                groups,
                 men,
                 site,
                 posts,
             } => write!(
                 f,
-                "'{group}' can have {men} men at the site '{site}', which has posts for {posts}: a man without a post \
-                 has no body, and nobody can kill him"
+                "{} can have {men} men at the site '{site}', which has posts for {posts}: a man without a post \
+                 has no body, and nobody can kill him",
+                all_of(groups)
             ),
             CalmSlip::AlwaysUnmanned {
-                group,
+                groups,
                 men,
                 site,
                 posts,
             } => write!(
                 f,
-                "'{group}' can have as few as {men} men at the start, and the site '{site}' has {posts} posts that are \
-                 always manned: one of them would stand empty"
+                "{} can have as few as {men} men at the start, and the site '{site}' has {posts} posts that are \
+                 always manned: one of them would stand empty",
+                all_of(groups)
             ),
             CalmSlip::Nowhere { group } => write!(
                 f,

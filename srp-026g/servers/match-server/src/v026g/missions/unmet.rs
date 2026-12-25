@@ -6,6 +6,7 @@
 
 #![forbid(unsafe_code)]
 
+use std::collections::BTreeSet;
 use std::fmt;
 
 use mission::condition::{Condition, Quantity, Reading};
@@ -97,12 +98,13 @@ fn in_posts(mission: &Mission) -> Option<Unmet> {
 /// What two variants draw together does not matter to the posts: the site of a group hangs on one variant.
 fn in_each_draw(of_match: ForMatch) -> impl Iterator<Item = Drawn> {
     let options = of_match.head.variants.iter();
-    let options = options.map(|variant| variant.options.iter().map(|option| option.weight.unwrap_or(1)).sum());
-    let posts = of_match.map.sites.values().map(|site| site.posts.iter().map(|post| post.weight).sum());
-    let (options, posts): (i64, i64) = (options.max().unwrap_or(1), posts.max().unwrap_or(1));
-    (0..options).flat_map(move |option| {
+    let options = options.map(|variant| variant.options.iter().map(|option| option.weight.unwrap_or(1)));
+    let posts = of_match.map.sites.values();
+    let posts = posts.map(|site| site.manned_while_calm().filter(|post| !post.always).map(|post| post.weight));
+    let (options, posts) = (numbers_of_each(options), numbers_of_each(posts));
+    options.into_iter().flat_map(move |option| {
         let of_match = of_match.clone();
-        (0..posts).map(move |post| {
+        posts.clone().into_iter().map(move |post| {
             of_match.clone().draw(&mut |which, all| match which {
                 Draw::Options => option % all,
                 Draw::Posts => post % all,
@@ -110,6 +112,19 @@ fn in_each_draw(of_match: ForMatch) -> impl Iterator<Item = Drawn> {
             })
         })
     })
+}
+
+/// Numbers with which each thing of each row is drawn first out of its row, whatever its weight: for each its first number. They are as
+/// many as the things at most.
+fn numbers_of_each(rows: impl Iterator<Item = impl Iterator<Item = i64>>) -> BTreeSet<i64> {
+    let first_numbers = rows.flat_map(|weights| {
+        weights.scan(0, |next, weight| {
+            let first = *next;
+            *next += weight;
+            Some(first)
+        })
+    });
+    first_numbers.chain([0]).collect()
 }
 
 fn in_stages(mission: &Mission) -> Option<Unmet> {
@@ -439,13 +454,14 @@ mod tests {
         assert_eq!(told(&mission).as_deref(), Some(why));
     }
 
-    /// The lodge has a door, three more posts to draw from, and one of those is a bed inside.
+    /// The lodge has a door, three more posts to draw from, and one of those is a bed inside. How big the weights are does not matter.
     #[test]
     fn a_post_without_a_body_is_told_of_whoever_can_hold_it() {
         let mut mission = with("");
         mission.map.sites = kept_mission().map.sites;
         let lodge = mission.map.sites.get_mut(&name("lodge")).expect("a lodge");
         lodge.posts[0].always = true;
+        lodge.posts.iter_mut().for_each(|post| post.weight = 1_000_000_000);
         let villagers = mission.cast.groups.get_mut(&name("villagers"));
         villagers.expect("villagers").life = Some(Routine::Site(name("lodge")));
         assert_eq!(told(&mission), None, "the only villager has the door");

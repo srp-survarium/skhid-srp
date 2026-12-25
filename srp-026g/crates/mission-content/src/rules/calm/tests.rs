@@ -313,6 +313,34 @@ group watch side=guards {{
     assert_eq!(told(&men("2"), "count=0.5"), empty(1));
 }
 
+/// Each group alone has too few men for the posts that are always manned, and few enough for all of them.
+#[test]
+fn the_groups_that_live_at_one_site_are_counted_together() {
+    let sites = "format 1
+map \"meadow\"
+site mill center=bridge {
+    post door guard prio=1 at=bridge always=#true
+    post stall guard prio=1 at=tree_1 always=#true
+    post watch guard prio=1 at=tree_1
+}
+";
+    let told = |[watch, porters]: [i64; 2]| {
+        let group = |name: &str, men: i64| {
+            format!(
+                "group {name} side=guards {{\n    characters {men} look=villager profile=man name=villager\n    life {{\n        site mill\n    }}\n}}\n"
+            )
+        };
+        let sides = "format 1\nside hamlet with-players=#true\nside guards\n";
+        let cast = [sides, &group("watch", watch), &group("porters", porters)].concat();
+        let files = [("maps/meadow/sites.kdl", sites), ("first/cast.kdl", &*cast)];
+        broken_with("", "", &files)
+    };
+    assert_eq!(told([1, 1]), [""; 0]);
+    assert_eq!(told([2, 1]), [""; 0]);
+    let crowded = "first/cast.kdl:7: 'watch' and 'porters' can have 4 men at the site 'mill', which has posts for 3: a man without a post has no body, and nobody can kill him";
+    assert_eq!(told([2, 2]), [crowded]);
+}
+
 #[test]
 fn whoever_has_no_body_or_no_place_at_first_is_brought_by_a_line() {
     let told = |man: &str, rules: &str| {

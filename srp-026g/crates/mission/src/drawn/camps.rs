@@ -1,7 +1,8 @@
 //! Which posts of a camp are manned in a match, and which way each patrol walks.
 //!
-//! A camp may name more posts than it has men. Whatever is not drawn is no part of the match's mission, so nobody can take it:
-//! not at the start, and not when a post falls free. A post for after an alarm is not drawn; it is always there.
+//! A camp may name more posts than it has men. A post that is not drawn is no part of the match's mission, so nobody can take it:
+//! not at the start, and not when another falls free. Only an alarm changes that: a post that is kept then is manned, whatever was
+//! drawn, as if it were one for after an alarm. Those are not drawn; they are always there.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -84,15 +85,18 @@ fn not_drawn(site: &Site, men: usize, below: &mut dyn FnMut(i64) -> i64) -> BTre
 
 fn leave_out(site: &mut Site, nobodys: &BTreeSet<Name>) {
     let is_left = |post: &Name| !nobodys.contains(post);
-    site.posts.retain(|post| is_left(&post.name));
+    if let Some(wary) = &mut site.when_wary {
+        let (kept, only_on_guard) = wary.keep.drain(..).partition(is_left);
+        wary.keep = kept;
+        wary.man.extend::<Vec<Name>>(only_on_guard);
+        wary.leave.retain(is_left);
+    }
+    let is_for_guards = |post: &Name| site.when_wary.as_ref().is_some_and(|wary| wary.man.contains(post));
+    site.posts.retain(|post| is_left(&post.name) || is_for_guards(&post.name));
     site.reliefs.retain(|relief| is_left(&relief.post));
     site.gatherings.retain(|_, gathering| {
         gathering.posts.retain(is_left);
         // Nobody keeps company alone.
         gathering.posts.len() > 1
     });
-    if let Some(wary) = &mut site.when_wary {
-        wary.keep.retain(is_left);
-        wary.leave.retain(is_left);
-    }
 }

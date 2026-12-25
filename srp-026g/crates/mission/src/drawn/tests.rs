@@ -114,9 +114,10 @@ fn a_camp_with_a_man_for_every_post_mans_them_all() {
     assert_eq!(posts(&with_posts(mission, &[0, 0])), ["door", "loft"]);
 }
 
-/// The roof is for after an alarm: it is there whatever is drawn, and no man less has a post for it.
+/// The roof is for after an alarm: it is there whatever is drawn, and no man less has a post for it. The loft is not drawn, but it
+/// is to be kept after an alarm: so it is manned then, and no sooner.
 #[test]
-fn a_post_for_after_an_alarm_is_not_drawn() {
+fn an_alarm_mans_its_posts_whatever_is_drawn() {
     let mission = with_a_mill("roof door weir yard loft", |mill| {
         mill.when_wary = Some(WhenWary {
             keep: names("door loft"),
@@ -127,9 +128,12 @@ fn a_post_for_after_an_alarm_is_not_drawn() {
         });
     });
     let drawn = with_posts(mission, &[0, 0, 0]);
-    assert_eq!(posts(&drawn), ["roof", "door", "weir", "yard"]);
-    let wary = drawn.map.sites[&name("mill")].when_wary.as_ref().unwrap();
-    assert_eq!([&wary.keep, &wary.man, &wary.leave], [&names("door"), &names("roof"), &names("yard")]);
+    assert_eq!(posts(&drawn), ["roof", "door", "weir", "yard", "loft"]);
+    let mill = &drawn.map.sites[&name("mill")];
+    let calm: Vec<&str> = mill.manned_while_calm().map(|post| post.name.as_str()).collect();
+    assert_eq!(calm, ["door", "weir", "yard"]);
+    let wary = mill.when_wary.as_ref().unwrap();
+    assert_eq!([&wary.keep, &wary.man, &wary.leave], [&names("door"), &names("roof loft"), &names("yard")]);
 }
 
 /// The loft is not drawn. The fire keeps two of its three places, and the bench only one.
