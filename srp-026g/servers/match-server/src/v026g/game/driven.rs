@@ -500,6 +500,10 @@ impl Walkers {
             walkers.bots.set_artefact_of(formed.played.map());
             // [Gap 8] The map's spawn protection.
             walkers.bots.set_spawn_protection(formed.played.map().spawn_protection);
+            if formed.beyond.mission().is_some() {
+                let players = formed.places.iter().enumerate().filter(|(_, place)| !place.driven);
+                walkers.bots.protect_players(&players.map(|(index, _)| index).collect::<Vec<_>>(), mission_rule::BACK_SAFE_MS);
+            }
             for (place, armour) in armours.into_iter().enumerate() {
                 walkers.bots.set_zone_armour(place, armour);
             }

@@ -375,6 +375,8 @@ pub(super) struct Tracker {
     protection: Vec<(Option<u32>, u32)>,
     /// [Gap 8] The spawn protection the map's respawn points give a side.
     spawn_protection: SpawnProtection,
+    /// The places whose lives begin protected by another rule than the map's points, each for how long, ms.
+    players_protection: Vec<(Place, u32)>,
     /// [Gap 13] The mode's plain respawn delay, ms (`gameplay/game_modes/<mode>` `mode.parameters.respawn_time`, seconds:
     /// `survarium::v026g::maps::MapMode::respawn_time`), before a radio's shortening (the respawn rule 0x316AA0 through
     /// the getter 0x2D5AE0); `None` until the match sets it.
@@ -466,6 +468,7 @@ impl Tracker {
             respawn_at: Vec::new(),
             protection: Vec::new(),
             spawn_protection: SpawnProtection::none(mode.rules().sides()),
+            players_protection: Vec::new(),
             plain_respawn_ms: None,
             deaths: VecDeque::new(),
             kill_feed: KillFeed::default(),
@@ -1407,6 +1410,11 @@ impl Tracker {
         self.protection[place] = (end, fade);
     }
 
+    /// The players of a mission, who begin every life safe for `ms` whatever the map's points give.
+    pub(super) fn protect_players(&mut self, players: &[Place], ms: u32) {
+        self.players_protection = players.iter().map(|&place| (place, ms)).collect();
+    }
+
     /// [Gap 8] The map's spawn protection.
     pub(super) fn set_spawn_protection(&mut self, protection: SpawnProtection) {
         self.spawn_protection = protection;
@@ -1446,7 +1454,9 @@ impl Tracker {
             .filter_map(|(place, state)| {
                 let (end, _) = self.protection.get(place).copied().unwrap_or((None, 0));
                 let spawned = (state.spawned != u32::MAX && state.spawned != 0).then_some(state.spawned);
-                super::protection::fully_until(exact, end, spawned, self.point_protection_ms(state.side)).map(|until| (place, until))
+                let of_players = self.players_protection.iter().find(|(who, _)| *who == place).map(|&(_, ms)| ms);
+                let point_ms = of_players.or_else(|| self.point_protection_ms(state.side));
+                super::protection::fully_until(exact, end, spawned, point_ms).map(|until| (place, until))
             })
             .collect()
     }

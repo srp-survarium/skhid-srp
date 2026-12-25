@@ -596,6 +596,11 @@ impl Bots {
         Ok(())
     }
 
+    /// [`Tracker::protect_players`].
+    pub(crate) fn protect_players(&mut self, players: &[usize], ms: u32) {
+        self.tracker.protect_players(players, ms);
+    }
+
     /// [Gap 8] The map's spawn protection (its respawn points' time).
     pub(crate) fn set_spawn_protection(&mut self, protection: SpawnProtection) {
         self.tracker.set_spawn_protection(protection);

@@ -3,7 +3,7 @@
 //! beside it. The bodies are taken out by the server, by their leaves in the same tick.
 #![forbid(unsafe_code)]
 
-use ::mission_rule::{PLACES, Place, State, TRAPS, TrapRow};
+use ::mission_rule::{BACK_SAFE_MS, PLACES, Place, State, TRAPS, TrapRow};
 
 use crate::vostok::artefact_hunt::RespawnTick;
 use crate::vostok::mission_restart as native;
@@ -42,12 +42,12 @@ pub fn stand_up(tick: &RespawnTick<'_>, before: &State) {
     }
 }
 
-/// The player at `place`, if somebody plays there, begins a life at his point. Where the match lays no points for
-/// players, the game chooses.
+/// The player at `place`, if somebody plays there, begins a life at his point, safe for a moment ([`BACK_SAFE_MS`]; patch
+/// 179 ends it at his first shot). Where the match lays no points for players, the game chooses.
 pub fn begin_player_life(tick: &RespawnTick<'_>, place: Place) {
     match mission_rule::players_point(tick.thread(), place) {
         Some(point) => {
-            tick.begin_player_life(place.get(), point.position(), point.yaw());
+            tick.begin_player_life(place.get(), point.position(), point.yaw(), BACK_SAFE_MS);
         }
         None => tick.due_now(place.get()),
     }

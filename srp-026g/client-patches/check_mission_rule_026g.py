@@ -85,6 +85,7 @@ RULE_TABLE, PLAYER_TABLE, MODEL_TABLE = STUBS + 0x100, STUBS + 0x200, STUBS + 0x
 INITIALIZE, INSERT, DAMAGE_MODEL, SHOW_KIT = (STUBS + 0x10 * at for at in range(4))
 TIMES = respawn.RULE + 0x138             # when each place's next life begins
 NEVER = 0xFFFFFFFF
+BACK_SAFE_MS = 3000                        # how long a player who comes back cannot be hurt
 UNPROTECTED = (NEVER, 0)                 # a damage model as made: until when, and the fade
 KEPT_REGISTERS = (UC_X86_REG_EBX, UC_X86_REG_ESI, UC_X86_REG_EDI, UC_X86_REG_EBP)
 
@@ -674,6 +675,7 @@ def a_checkpoint_and_a_restart(exe):
     expected += [step for place in range(SQUAD) for step in (("out", place, 0), life(place, 2150, 8 + place, 0))]
     assert game.lives == expected, game.lives
     assert game.cleared == [(GRENADE_SET_CLEAR, STACKS), (TRAP_SET_CLEAR, STACKS + 0x400)], game.cleared
+    assert all(game.protection(place, 0)[0] == 2150 + BACK_SAFE_MS for place in range(SQUAD)), "who came back"
     assert all(game.next_life(place) == NEVER for place in range(SQUAD + 1))
     anew = bytearray(len(EMPTY))
     anew[LANES_AT + LANE * lane] = 2 + 1                 # the body's life, the checkpoint and the restart
