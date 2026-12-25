@@ -359,7 +359,8 @@ fn step(reader: &mut Reader, line: Given) -> Option<Step> {
             Step::Deed(Deed::Blast(line.one("at")))
         }
         StepKind::Sound => Step::Deed(Deed::Sound {
-            name: line.one("name"),
+            // The game names its sounds as a mission names its things, and the check has found this one in its data.
+            name: Name::new(&line.one::<String>("name")).expect("a sound of the game is named by a word"),
             at: line.one("at"),
         }),
         StepKind::Encounter => Step::Encounter(line.one("id")),
