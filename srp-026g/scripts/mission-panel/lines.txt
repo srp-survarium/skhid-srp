@@ -269,6 +269,33 @@ shot hint-alone
 wait 1700
 = hint
 
+[a thing's line stands while something is wrong, red while a man works at it, and gives way to a hint only while it is its count]
+< M|
+< G 0 - -|Hold the church until the medics answer.
+< L c|The relay: 2 / 3
+= hint The relay: 2 / 3
+= hint-colour dde2e0
+wait 9000
+= goal
+= hint The relay: 2 / 3
+< H 2|The bridge is closed.
+= hint The bridge is closed.
+wait 2700
+= hint The relay: 2 / 3
+< L w|The relay loses a part in 4 s
+= hint The relay loses a part in 4 s
+= hint-colour ff7a82
+< H 2|The bridge is closed.
+= hint The relay loses a part in 4 s
+shot thing-worked-at
+< L -|
+= hint The bridge is closed.
+wait 2700
+= hint
+refused L w|
+refused L -|The relay
+refused L x|The relay: 2 / 3
+
 [the verdict: a long one wraps under the goal, and a speaker's caption keeps its place]
 < M|
 < G 1 - -|Get into Scar's camp and take the papers.

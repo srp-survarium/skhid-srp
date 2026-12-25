@@ -59,6 +59,7 @@ mod tests {
             offered: &BTreeMap::new(),
             friends: &BTreeMap::new(),
             things: &BTreeMap::new(),
+            at_work: &[],
         };
         named_line(moment)
     }

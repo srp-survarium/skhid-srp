@@ -50,6 +50,8 @@ package survarium.mission
                return tellScene(fields,panel.scene);
             case "N":
                return tellTime(fields,panel);
+            case "L":
+               return tellThing(fields,text,panel);
             case "S":
                return fields[1] == "-" ? tellInTalk(fields,text,panel.talk) : tellCaption(fields,text,panel);
             case "T":
@@ -254,6 +256,18 @@ package survarium.mission
             return false;
          }
          panel.tellTime(seconds,runs);
+         return true;
+      }
+
+      // L <w: a man works at it | c: what is left of it>|<the line>; L -| for none.
+      private static function tellThing(fields:Array, text:String, panel:MissionPanel) : Boolean
+      {
+         var none:Boolean = fields[1] == "-";
+         if(fields.length != 2 || !none && fields[1] != "w" && fields[1] != "c" || (text.length == 0) != none)
+         {
+            return false;
+         }
+         panel.thing(text,fields[1] == "w");
          return true;
       }
 

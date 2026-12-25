@@ -34,6 +34,8 @@ pub struct Scene<'a> {
     pub done: &'a [Does],
     /// The things that the mission's people have wrecked a part of since the last look, each once for each part.
     pub wrecked: &'a [Name],
+    /// The things at which they work now, each with the time that the work still takes.
+    pub at_work: &'a [(Name, Duration)],
 }
 
 /// What the match does for the mission now.
@@ -391,5 +393,6 @@ fn moment<'a>(
         offered,
         friends: &scene.sight.friends,
         things: &scene.sight.things,
+        at_work: scene.at_work,
     }
 }

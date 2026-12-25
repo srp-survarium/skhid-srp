@@ -66,6 +66,8 @@ pub struct Reckoning<'a> {
     pub wrecked: &'a [Name],
     /// The places of the match that a fight threatens now (`Bots::threatened`).
     pub threatened: &'a BTreeSet<usize>,
+    /// The things at which they work now, each with the time that the work still takes.
+    pub at_work: &'a [(Name, Duration)],
     pub things: &'a Things,
     /// The places of the players at whom one of the people has just been shooting.
     pub under_fire: &'a BTreeSet<usize>,
@@ -94,7 +96,7 @@ impl Observer {
 
     /// The match at this time of the story.
     pub fn look<'m>(&mut self, mission: &'m Mission, at: Duration, reckoning: &Reckoning<'m>) -> Look<'m> {
-        let Reckoning { places, reckoned, presence, friends, watch, counts_on, done, wrecked, threatened, things, under_fire } = *reckoning;
+        let Reckoning { places, reckoned, presence, friends, watch, counts_on, done, wrecked, threatened, at_work, things, under_fire } = *reckoning;
         let there = |place: usize| reckoned.get(place).copied().unwrap_or(Reckoned::Empty);
         let men: Vec<Somebody> = (places.of_men().enumerate())
             .map(|(man, place)| Somebody {
@@ -215,6 +217,7 @@ impl Observer {
             done: done.iter().filter_map(does).collect(),
             wrecked: wrecked.to_vec(),
             under_fire: under_fire.clone(),
+            at_work: at_work.to_vec(),
             characters: characters.collect(),
             friends: friends.collect(),
             living,
@@ -263,6 +266,7 @@ pub struct Look<'m> {
     wrecked: Vec<Name>,
     /// The places of the players at whom one of the mission's people has just been shooting.
     under_fire: BTreeSet<usize>,
+    at_work: Vec<(Name, Duration)>,
     crowd: Crowd<'m>,
     /// The players who live and stand, by their places.
     living: BTreeMap<usize, Player>,
@@ -299,6 +303,7 @@ impl Look<'_> {
             around: self,
             done: &self.done,
             wrecked: &self.wrecked,
+            at_work: &self.at_work,
         }
     }
 

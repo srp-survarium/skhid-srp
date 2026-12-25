@@ -39,6 +39,13 @@ pub(super) enum Line<'a> {
     },
     /// The names of the keys that the squad has and something still needs.
     Keys(Vec<String>),
+    /// The small line about a thing with lives; a man works at it, or it says what is left of it.
+    Thing {
+        is_worked_at: bool,
+        text: String,
+    },
+    /// Nothing is wrong with any.
+    NoThing,
     /// What stands beside the player's crosshair: what the use key does now, and for how many seconds it has to be held.
     Prompt {
         word: Prompt,
@@ -175,6 +182,8 @@ impl fmt::Display for Line<'_> {
             Line::NoNote(number) => write!(f, "D {number} -|"),
             Line::NoteFound { number, own } => write!(f, "R {number} {}|", if *own { "own" } else { "mate" }),
             Line::Keys(names) => write!(f, "Y |{}", names.join("|")),
+            Line::Thing { is_worked_at, text } => write!(f, "L {}|{text}", if *is_worked_at { 'w' } else { 'c' }),
+            Line::NoThing => f.write_str("L -|"),
             Line::Prompt { word, hold } => {
                 let hold = hold.map_or("-".to_owned(), |seconds| seconds.to_string());
                 match word {

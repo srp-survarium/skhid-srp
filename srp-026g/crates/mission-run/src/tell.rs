@@ -21,6 +21,7 @@ mod notes;
 mod report;
 pub mod talk;
 mod tasks;
+mod thing;
 pub mod vote;
 #[cfg(test)]
 mod tests;
@@ -51,6 +52,7 @@ pub use enemy::{Does, Pauses};
 use goal::{ShownGoal, goal_line};
 use line::{Heard, Line, Prompt, Voice};
 use named::named_line;
+use thing::thing_line;
 pub use verdict::VERDICT_SECONDS;
 use waits::friend_line;
 pub(super) use words::{filled_in, reading_time, time_to_read};
@@ -92,6 +94,8 @@ pub struct Moment<'a> {
     /// Those who go with the players.
     pub friends: &'a BTreeMap<Name, Friend>,
     pub things: &'a Things,
+    /// The things with lives at which a man works, each with the time that his work still takes.
+    pub at_work: &'a [(Name, Duration)],
 }
 
 /// A line for the panel of the player at this place in the match.
@@ -122,6 +126,8 @@ pub struct Teller {
 struct Panel {
     language: Option<Language>,
     goal: Option<ShownGoal>,
+    /// The small line about a thing with lives.
+    thing: String,
     /// Tab's rows of the tasks.
     rows: Vec<String>,
     /// Tab's notes, the oldest first.
@@ -183,6 +189,8 @@ impl Teller {
         let nobody = Line::Named { friends: Vec::new(), neutrals: Vec::new() };
         let friends = (named != nobody.to_string()).then(|| named.clone());
         let row = (friend != Line::NoFriend.to_string()).then(|| friend.clone());
+        let thing = thing_line(language, moment);
+        let small = (thing != Line::NoThing.to_string()).then(|| thing.clone());
         let listed = tasks::listed(language, moment);
         let rows = task_lines(&listed);
         let notes = notes::listed(language, &self.found, moment);
@@ -191,7 +199,7 @@ impl Teller {
         let facts = report::facts(language, moment, &listed);
         let goal_row = goal_line(goal.as_ref(), moment.run.state().time);
         let lines = friends.into_iter().chain([goal_row, time_line(moment), prompt.clone()]).chain(row);
-        let lines = lines.chain(rows.clone());
+        let lines = lines.chain(small).chain(rows.clone());
         let written: Vec<String> = notes.iter().map(|note| note.line.clone()).collect();
         let lines = lines.chain(written).chain(held);
         let lines = lines.chain(self.hint_line(language, moment));
@@ -199,6 +207,7 @@ impl Teller {
         let panel = Panel {
             language,
             goal,
+            thing,
             rows,
             notes,
             keys,
@@ -302,6 +311,7 @@ impl Teller {
             let news = [
                 changed(&mut panel.named, named_line(moment)),
                 goal_news,
+                changed(&mut panel.thing, thing_line(panel.language, moment)),
                 changed(&mut panel.prompt, prompt_line(to, panel.language, moment)),
                 changed(&mut panel.friend, friend_line(to, panel.language, moment)),
             ];

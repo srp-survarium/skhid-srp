@@ -407,6 +407,7 @@ package
          {
             case "goal": return words("MissionGoal",0);
             case "hint": return words("MissionGoal",1);
+            case "hint-colour": return words("MissionGoal",1) == "" ? "" : field("MissionGoal",1).textColor.toString(16);
             case "goal-ground": return part("MissionGoal").visible ? "there" : "gone";
             case "speaker": return speaker();
             case "words": return words("MissionCaption",0);

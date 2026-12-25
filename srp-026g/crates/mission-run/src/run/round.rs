@@ -3,7 +3,7 @@
 use std::time::Duration;
 
 use mission::condition::{Condition, Reading};
-use mission::story::{Deed, Event, Fires, Happening, Objective, Step};
+use mission::story::{Deed, Event, Fires, Happening, Objective, Order, Step};
 use mission::words::{OnOff, TaskVerb};
 use mission::{DeadEnd, Drawn, Name, Played, Seconds, Spot, Who};
 
@@ -458,8 +458,9 @@ impl<'a> Playing<'a> {
             }
             Step::Track { track, to: OnOff::On } => self.switch_on(track),
             Step::Track { track, to: OnOff::Off } => self.switch_off(track, at),
-            // A clock that still runs may send a wave after the fight is over: none comes any more.
-            Step::Deed(Deed::Wave { .. }) if self.state.fight_over => {}
+            // A clock that still runs may send a wave after the fight is over, or order a thing to be wrecked: none
+            // comes any more, and nothing is wrecked.
+            Step::Deed(Deed::Wave { .. } | Deed::Order { order: Order::Wreck { .. }, .. }) if self.state.fight_over => {}
             Step::Deed(deed) => {
                 self.state.fight_over |= *deed == Deed::EndFight;
                 self.round.deeds.push(deed.clone());

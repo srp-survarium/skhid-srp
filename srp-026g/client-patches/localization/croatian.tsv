@@ -4521,6 +4521,7 @@ st_srp_hud_scene_skip_vote	Preskakanje: %1$s od %2$s.  Drži %3$s
 st_srp_hud_scene_skipped	Preskakanje: %1$s od %2$s
 st_srp_hud_seconds	s
 st_srp_hud_stash_found	Pronađeno skrovište: %1$s od %2$s
+st_srp_hud_thing_loses	%1$s gubi dio za %2$s s
 st_srp_hud_stash_search	Pretraži skrovište
 st_srp_hud_talk_choose	odaberi
 st_srp_hud_talk_move	red

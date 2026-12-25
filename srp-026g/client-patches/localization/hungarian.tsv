@@ -4521,6 +4521,7 @@ st_srp_hud_scene_skip_vote	Kihagyás: %1$s/%2$s.  Tartsd: %3$s
 st_srp_hud_scene_skipped	Kihagyás: %1$s/%2$s
 st_srp_hud_seconds	mp
 st_srp_hud_stash_found	Rejtekhely megtalálva: %1$s/%2$s
+st_srp_hud_thing_loses	%1$s %2$s mp múlva elveszít egy alkatrészt
 st_srp_hud_stash_search	Rejtekhely átkutatása
 st_srp_hud_talk_choose	választás
 st_srp_hud_talk_move	sor

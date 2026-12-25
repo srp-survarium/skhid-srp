@@ -220,6 +220,7 @@ fn scene<T>(
         around: &Baker { metres },
         done: &[],
         wrecked: &[],
+        at_work: &[],
     })
 }
 
