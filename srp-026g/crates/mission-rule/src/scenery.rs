@@ -28,7 +28,7 @@ pub enum SceneryKind {
 
 /// The box in which the hits on a thing are counted: it stands on the row's point, turned by the point's heading, its
 /// width across the heading. It is 5 cm larger on every side than the body of the model, so that a bullet meets the box
-/// before the body stops it.
+/// before the body stops it: `height` is its top above the point, and it begins 5 cm under it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct HitBox {
     pub half_width: f32,
@@ -57,7 +57,7 @@ impl SceneryKind {
     pub const fn hit_box(self) -> Option<HitBox> {
         match self {
             SceneryKind::Relay => Some(HitBox { half_width: 0.40, height: 1.15, half_depth: 0.30 }),
-            SceneryKind::Radio => Some(HitBox { half_width: 0.35, height: 0.50, half_depth: 0.23 }),
+            SceneryKind::Radio => Some(HitBox { half_width: 0.30, height: 0.75, half_depth: 0.30 }),
             SceneryKind::Papers | SceneryKind::Pass | SceneryKind::Key => None,
         }
     }
