@@ -619,6 +619,11 @@ impl BotState {
         self.kind
     }
 
+    /// Whether his kind has him never leave his post.
+    pub(crate) fn keeps_to_post(&self) -> bool {
+        !self.kind.may_leave()
+    }
+
     pub(crate) fn is_of(&mut self, kind: Kind) {
         self.kind = kind;
     }

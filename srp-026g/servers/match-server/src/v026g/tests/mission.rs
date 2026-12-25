@@ -10,9 +10,10 @@ use std::time::{Duration, Instant};
 use ::mission::cast::{Character, Group, Missing, People, RollCall, Routine, Start};
 use ::mission::map::{Entry as MayEnter, Point, Position};
 use ::mission::motions::{Act, Gesture, Pose};
+use ::mission::shared::Bearing;
 use ::mission::story::{Deed, Event, Fires, Gesturing, Happening, Led, Order, Rule, Stage, Step, Timing};
 use ::mission::things::{Find, Found, Target, Trap, is_in_reach};
-use ::mission::words::{Base, BodyPart, Formation, How};
+use ::mission::words::{Base, BodyPart, Formation, Gun, How};
 use ::mission::{Arrival, Company, DeadEnd, Humans, Language, Metres, Mission, Name, Seconds, Span, Spot, Text, Whereabouts, Who};
 use mapdata::motion::keys;
 use mission_rule::{Comes, Command, Life, Place, Side, SoundRow, TrapRow, Value, Verdict, View};
@@ -774,6 +775,11 @@ struct CalmWeaver {
 
 impl CalmWeaver {
     fn at_the_bridge() -> Self {
+        Self::at_the_bridge_in(|mission| mission)
+    }
+
+    /// The same in the mission as `edit` leaves it.
+    fn at_the_bridge_in(edit: impl FnOnce(Mission) -> Mission) -> Self {
         let mut mission = with_calm_men(mission(Humans { least: 1, most: 1 }, 1));
         let villagers = mission.cast.groups.get_mut(&name("villagers")).expect("villagers");
         (villagers.side, villagers.life) = (name("millers"), None);
@@ -794,6 +800,7 @@ impl CalmWeaver {
         mission.shared.motions.poses.insert(name("lean"), lean);
         let lean_on = Act { clip: Some("srp_nod".to_owned()), length: Some(Seconds(1.0)), mark: None, from: None, to: Some(name("lean")), gun: None };
         mission.shared.motions.acts.insert(name("lean_on"), lean_on);
+        let mission = edit(mission);
         let weaver = mission.cast.man(&name("weaver"));
         // The one player is at place 0, and the men come behind.
         let place = 1 + u8::try_from(weaver).expect("a place");
@@ -846,6 +853,28 @@ fn a_man_turns_to_what_he_points_at_and_then_makes_the_gesture() {
     weaver.tells(|game, man, now| game.has_him_make(man, &points, now));
     weaver.bench.run(3_000);
     assert_eq!(weaver.told(), Some(HALTS));
+    weaver.bench.assert_no_faults();
+}
+
+/// The story has him take a pose with no gun to be seen, and a while later gives him his gun again: every game is told to
+/// put it out of the picture, and then to show it.
+#[test]
+fn a_gun_hidden_for_a_pose_is_out_of_the_picture_and_back_after_it() {
+    let poses = |gun| {
+        let bearing = Bearing { pose: name("lean"), gun: Some(gun), holding: None };
+        Step::Deed(Deed::Pose { who: name("weaver"), bearing })
+    };
+    // Long enough after the stage begins for the man to be at his place.
+    let steps = vec![Step::Sequence(vec![Step::Wait(Seconds(20.0)), poses(Gun::Hidden), Step::Wait(Seconds(5.0)), poses(Gun::Down)])];
+    let from_the_start = Rule { on: Event::Entered, ..at_the_bridge(steps) };
+    let mut weaver = CalmWeaver::at_the_bridge_in(|mission| with_rules(mission, vec![from_the_start]));
+    let is_stowed = |bench: &Bench, place: u8| bench.clients[0].sim.mission_at(bench.clock()).stowed(Place::new(place).expect("a place"));
+    let place = weaver.place;
+    assert!(!is_stowed(&weaver.bench, place));
+    assert!(weaver.bench.until(25_000, |bench| is_stowed(bench, place)), "out of the picture for the pose");
+    weaver.bench.run(2_000);
+    assert!(is_stowed(&weaver.bench, place) && weaver.told() == Some(LEANS), "as long as he holds it");
+    assert!(weaver.bench.until(10_000, |bench| !is_stowed(bench, place)), "back after it");
     weaver.bench.assert_no_faults();
 }
 

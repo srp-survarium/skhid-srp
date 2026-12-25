@@ -2,6 +2,9 @@
 //! out of fights, and one on whom no gun is seen. When an enemy who can see him is near or shooting, when a bullet strikes by
 //! him, or when he is hit, he goes to the nearest cover from them, or down where he stands, says so once, and stays until it has
 //! been quiet for a while and nobody near has a line to the way that he has to go on. His duty goes on after that.
+//!
+//! A man who never leaves his post gets down where he stands. One of those who can answer does so only when he is shot at, not
+//! for an enemy who is merely near; he faces the shooter, fires as ever and says nothing.
 
 use mission::words::Bark;
 
@@ -63,8 +66,21 @@ pub(super) const PLAY: Play = Play {
     numbers: NUMBERS,
 };
 
-fn is_his(cx: &Ctx) -> bool {
-    cx.bot.is_unarmed || Duty::now(cx).is_some_and(|duty| cx.me.carried.hands_full() || duty.in_a_fight() == InAFight::KeepsOut)
+/// How it is with a man who gets down from a fire.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Shelterer {
+    /// He has no gun to answer with, or is not to.
+    cannot_answer: bool,
+    /// He never leaves his post.
+    stays_put: bool,
+}
+
+/// None: he is not one who gets down.
+fn shelterer(cx: &Ctx) -> Option<Shelterer> {
+    let has_no_answer = |duty: &Duty| cx.me.carried.hands_full() || duty.in_a_fight() == InAFight::KeepsOut;
+    let cannot_answer = cx.bot.is_unarmed || Duty::now(cx).is_some_and(has_no_answer);
+    let stays_put = cx.bot.keeps_to_post;
+    (cannot_answer || stays_put).then_some(Shelterer { cannot_answer, stays_put })
 }
 
 fn sees_him(from: Vec3, cx: &Ctx) -> bool {
@@ -72,8 +88,8 @@ fn sees_him(from: Vec3, cx: &Ctx) -> bool {
 }
 
 /// Where the enemies are whom he has to hide from now; none: he is in no danger. A hit with no shooter to be seen is a danger
-/// too, with nobody to hide from.
-fn danger(cx: &Ctx) -> Option<Vec<Vec3>> {
+/// too, with nobody to hide from. An enemy who is only near is one for a man who cannot answer him.
+fn danger(cx: &Ctx, who: Shelterer) -> Option<Vec<Vec3>> {
     let fresh_ms = (cx.num(n::FRESH_S) * 1000.0) as u32;
     let is_fresh = |time: u32| cx.now.saturating_sub(time) <= fresh_ms;
     let is_foes = |place| {
@@ -86,7 +102,7 @@ fn danger(cx: &Ctx) -> Option<Vec<Vec3>> {
         .bot
         .hunters
         .iter()
-        .filter(|&&at| distance(at, cx.me.feet) <= cx.num(n::NEAR_M))
+        .filter(|&&at| who.cannot_answer && distance(at, cx.me.feet) <= cx.num(n::NEAR_M))
         .map(|&at| eye(at));
     let fired = cx.view.sounds.iter().filter(|sound| {
         sound.kind == SoundKind::Shot && is_fresh(sound.time) && is_foes(sound.from)
@@ -170,6 +186,8 @@ fn cover_from(threats: &[Vec3], cx: &Ctx) -> Vec3 {
 #[derive(Clone, Debug, PartialEq)]
 pub(in super::super) struct State {
     cover: Vec3,
+    /// The shooter whom he faces, if he can answer him: the last one seen to have a line to him.
+    faces: Option<Vec3>,
     /// When he was last in danger.
     danger_ms: u32,
     has_said: bool,
@@ -180,25 +198,32 @@ pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
         .bot
         .current
         .is_some_and(|(kind, ..)| kind == PlayKind::Shelter);
-    if is_his(cx) && (is_down || danger(cx).is_some()) {
+    if shelterer(cx).is_some_and(|who| is_down || danger(cx, who).is_some()) {
         out.extend(cx.candidate(PlayKind::Shelter, TargetRef::None, None));
     }
 }
 
 pub(super) fn start(_target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> State {
-    let cover = danger(cx).map_or(cx.me.feet, |threats| cover_from(&threats, cx));
+    let cover = shelterer(cx).filter(|who| !who.stays_put).and_then(|who| danger(cx, who));
     State {
-        cover,
+        cover: cover.map_or(cx.me.feet, |threats| cover_from(&threats, cx)),
+        faces: None,
         danger_ms: cx.now,
         has_said: false,
     }
 }
 
 pub(super) fn step(state: &mut State, _target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> Step {
-    if !is_his(cx) {
+    let Some(who) = shelterer(cx) else {
         return Step::Done("he can answer a fire again");
+    };
+    let threats = danger(cx, who);
+    if !who.cannot_answer {
+        // A look at a point goes to a body's height over it: at the shooter's feet, under the eye that was seen.
+        let feet = |eye: &Vec3| *eye - Vec3::new(0.0, EYE_M, 0.0);
+        state.faces = threats.as_ref().and_then(|from| from.first()).map(feet).or(state.faces);
     }
-    if danger(cx).is_some() || is_way_watched(cx) {
+    if threats.is_some() || is_way_watched(cx) {
         state.danger_ms = cx.now;
     } else if cx.now.saturating_sub(state.danger_ms) >= (cx.num(n::QUIET_S) * 1000.0) as u32 {
         return Step::Done("it is quiet again");
@@ -206,9 +231,9 @@ pub(super) fn step(state: &mut State, _target: TargetRef, cx: &Ctx, _rng: &mut R
     let intent = if cx.me.feet.distance_xz(state.cover) > REACHED_M {
         Intent::to(state.cover, Pace::Cruise)
     } else {
-        Intent::stay().looking(Look::Around)
+        Intent::stay().looking(state.faces.map_or(Look::Around, Look::At))
     };
-    let says = (!state.has_said).then_some(Bark::StaysDown);
+    let says = (who.cannot_answer && !state.has_said).then_some(Bark::StaysDown);
     state.has_said = true;
     Step::Continue(intent.crouched().saying(says))
 }
@@ -299,6 +324,33 @@ mod tests {
             s.view.sounds.push(Sound { from: 1, kind: SoundKind::Shot, at: from, time: s.view.clock, reach_m: Some(240.0) });
             assert_eq!(is_offered(&s), ducks, "{beside_m} m beside him, from {from:?}");
         }
+    }
+
+    #[test]
+    fn a_man_who_never_leaves_his_post_gets_down_where_he_stands_when_he_is_shot_at() {
+        const SHOOTER: Vec3 = Vec3::new(20.0, 0.0, 30.0);
+        let mut s = Scenario::field(Mode::Mission);
+        s.bot(HIM, 0, Vec3::ZERO);
+        s.keeps_to_post = true;
+        s.hunters = vec![HUNTER];
+        assert!(!is_offered(&s), "an enemy who is only near he answers on his feet");
+        s.human(1, 1, SHOOTER).yaw = yaw_to(SHOOTER, Vec3::ZERO);
+        s.view.sounds.push(Sound { from: 1, kind: SoundKind::Shot, at: SHOOTER, time: s.view.clock, reach_m: Some(240.0) });
+        assert!(is_offered(&s));
+        let mut state = start(TargetRef::None, &s.cx(HIM), &mut Rng::new(1));
+        let intent = does_at(&mut state, &mut s, 0).expect("down");
+        assert!(intent.crouch && intent.go == Go::Stay && intent.says.is_none(), "{intent:?}");
+        assert_eq!(intent.look, Look::At(SHOOTER));
+    }
+
+    #[test]
+    fn one_who_never_leaves_his_post_and_has_no_gun_goes_to_no_cover_either() {
+        let mut s = carrier();
+        s.keeps_to_post = true;
+        s.hunters = vec![HUNTER];
+        let mut state = start(TargetRef::None, &s.cx(HIM), &mut Rng::new(1));
+        let intent = does_at(&mut state, &mut s, 0).expect("down");
+        assert!(intent.crouch && intent.go == Go::Stay && intent.says == Some(Bark::StaysDown), "{intent:?}");
     }
 
     #[test]
