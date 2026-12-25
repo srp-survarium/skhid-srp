@@ -50,15 +50,24 @@ pub fn on_stand_clips(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
-/// A standing man's request: a fallen player's clip begins at its start and moves him; the stand that follows
-/// the clip that got him up is taken at once.
+/// How far into `clip` it is to begin, in seconds: a getting up alone that takes over from a pull is part gone, every
+/// other clip begins at its start.
+fn begun(thread: &Thread, (place, time): (Place, GameTime), clip: SquadClip) -> f32 {
+    match self::clip(thread, place, time) {
+        Some((SquadClip::Alone, since)) if clip == SquadClip::Alone => time.0.saturating_sub(since) as f32 / 1000.0,
+        _ => 0.0,
+    }
+}
+
+/// A standing man's request: a fallen player's clip moves him; the stand that follows the clip that got him up is
+/// taken at once.
 pub fn on_stand_request(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let thread = ctx.thread();
     if let Some(lists) = calm_clips::lists(thread)
         && let Some(request) = StandRequest::at(ctx)
     {
-        if request.is_of(lists.downed) {
-            request.play_from_the_start_and_move();
+        if let Some(clip) = request.of(lists.downed) {
+            request.play_from_and_move(begun(thread, request.picker(), clip));
         } else if request.follows_a_rise(lists.downed) {
             request.cut();
         }

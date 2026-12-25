@@ -70,7 +70,6 @@ pub fn on_respawn_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
                 }
                 // The same of the mate who pulled him, unless the same step has taken him down.
                 if let Stance::Rising { by: Some(by), .. } = rule.stance(place)
-                    && by != place
                     && actions.act(by).is_none()
                     && let Some(helper) = &players[usize::from(by.get())]
                 {

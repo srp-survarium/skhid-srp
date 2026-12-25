@@ -48,19 +48,45 @@ fn the_helper_is_held_until_the_one_he_pulls_stands() {
 }
 
 #[test]
-fn a_helper_who_falls_or_leaves_during_the_pull_leaves_the_other_to_finish() {
-    let mut fell = pulling();
-    assert_eq!(fell.kill(MATE), Some(Act::Fall));
-    assert_eq!(clips(&fell), [Some(SquadClip::Pulled), Some(SquadClip::Fall)]);
-    let mut left = pulling();
-    let mate = left.members[MATE];
-    left.members[MATE] = Member::Absent;
-    left.step(FALLEN);
-    // He is back at once: nothing takes him up again.
-    left.members[MATE] = mate;
-    left.step(FALLEN);
-    assert_eq!((left.rule.engaged(place(MATE)), clips(&left)), (None, [Some(SquadClip::Pulled), None]));
-    assert_eq!(left.after(SquadClip::Pulled.ms(), [FALLEN]), [Some(Act::Stand)]);
+fn a_hit_on_the_helper_just_before_the_bar_is_full_keeps_nothing_and_costs_no_medkit() {
+    let mut game = helping();
+    game.after(HELP_MS - 100, [FALLEN]);
+    game.player(MATE).uses = None;
+    game.rule.hit(place(MATE));
+    game.now += 50;
+    let actions = game.rule.step_squad(&tables(), game.now, &game.members);
+    assert!(!actions.spends(place(FALLEN)) && !actions.spends(place(MATE)));
+    assert!(matches!(game.stance(FALLEN), Stance::Down { help: None, .. }));
+    game.player(MATE).uses = Some(place(FALLEN));
+    assert_eq!(game.after(200, [FALLEN]), [None], "the 200 ms that were left do not count");
+}
+
+/// The pull is broken off `into` ms after the bar by what `breaks` it: the other gets up all the same, by the
+/// clip of getting up alone from the moment given.
+fn breaks_off(into: u32, alone_at: u32, breaks: impl FnOnce(&mut Game)) {
+    let mut game = pulling();
+    game.now += into - 50;
+    breaks(&mut game);
+    game.step(FALLEN);
+    let since = game.now - alone_at;
+    assert_eq!(game.rule.clip(place(FALLEN), game.now), Some((SquadClip::Alone, since)));
+    assert_eq!(game.rule.engaged(place(MATE)), None);
+    assert_eq!(game.after(SquadClip::Alone.ms() - alone_at, [FALLEN]), [Some(Act::Stand)]);
+}
+
+#[test]
+fn a_hit_on_the_helper_after_the_bar_frees_him_and_saves_the_other() {
+    breaks_off(50, 2, |game| game.rule.hit(place(MATE)));
+}
+
+#[test]
+fn a_helper_who_dies_in_the_pull_saves_the_other_who_goes_on_from_where_he_is() {
+    breaks_off(3_500, 970, |game| game.player(MATE).hit_dead = true);
+}
+
+#[test]
+fn a_helper_whose_connection_is_lost_in_the_pull_saves_the_other() {
+    breaks_off(5_000, 2_200, |game| game.members[MATE] = Member::Absent);
 }
 
 #[test]

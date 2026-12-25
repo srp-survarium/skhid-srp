@@ -23,6 +23,19 @@ const WAY: [(u32, [f32; 2]); 8] = [
     (4_800, [-1.24, -0.01]),
     (6_233, [-1.45, -0.09]),
 ];
+/// The moment of getting up alone at which a man lies or stands as he does at a moment of being pulled up: ms into
+/// the pull, and into getting up alone. Measured on the two clips, between the places of hips, head, hands and feet.
+const ALONE_AT: [(u32, [f32; 1]); 9] = [
+    (0, [0.0]),
+    (2_500, [130.0]),
+    (3_000, [230.0]),
+    (3_500, [970.0]),
+    (4_000, [1_100.0]),
+    (4_500, [2_170.0]),
+    (5_500, [2_230.0]),
+    (6_000, [2_830.0]),
+    (6_633, [3_170.0]),
+];
 /// Where the helper faces from where he kneels and on, against the way the fallen player faced: 162 degrees to the
 /// left, as that angle's cosine and sine to the right.
 const FACING: (f32, f32) = (-0.951, -0.309);
@@ -36,7 +49,7 @@ const _: () = assert!(SquadClip::Pull.ms() == SquadClip::Pulled.ms());
 pub enum Engaged {
     /// The bar runs, since then: he may still let go.
     Helps { fallen: Place, since: u32 },
-    /// The bar is full since then and he pulls: nothing of his own stops it, only a fall.
+    /// The bar is full since then and he pulls: no key of his stops it, but a blow does, and a fall.
     Pulls { fallen: Place, since: u32 },
 }
 
@@ -61,7 +74,7 @@ impl Squad {
         if self.stances[usize::from(by.get())] != Stance::Stands {
             return None;
         }
-        (0..PLACES).filter_map(Place::new).filter(|&fallen| fallen != by).find_map(|fallen| {
+        (0..PLACES).filter_map(Place::new).find_map(|fallen| {
             match self.stances[usize::from(fallen.get())] {
                 Stance::Down { help: Some(help), .. } if help.by == by => {
                     Some(Engaged::Helps { fallen, since: help.since })
@@ -72,13 +85,16 @@ impl Squad {
         })
     }
 
-    /// One who pulls no longer, because he fell, died or left, is not taken up again: the one he pulled finishes alone.
-    pub(super) fn let_go(&mut self, players: &[Option<Alive>; PLACES as usize]) {
+    /// A pull breaks off when a blow hits the helper, or he falls, dies or leaves. The one he pulled is saved all the
+    /// same: he goes on to get up alone, from the moment of that clip that is most like where he is.
+    pub(super) fn break_off(&mut self, players: &[Option<Alive>; PLACES as usize], now: u32) {
         for fallen in (0..PLACES).filter_map(Place::new) {
             let Stance::Rising { since, by: Some(by) } = self.stances[usize::from(fallen.get())] else { continue };
             let at = usize::from(by.get());
-            if players[at].is_none() || self.stances[at] != Stance::Stands {
-                self.stances[usize::from(fallen.get())] = Stance::Rising { since, by: Some(fallen) };
+            if self.hit.contains(by) || players[at].is_none() || self.stances[at] != Stance::Stands {
+                let [into] = along(&ALONE_AT, now.saturating_sub(since));
+                let since = now.saturating_sub(into as u32);
+                self.stances[usize::from(fallen.get())] = Stance::Rising { since, by: None };
             }
         }
     }
@@ -136,19 +152,18 @@ pub fn helper_step(
         // By the way's own steps from where he is: the fallen player's feet move as he gets up.
         Engaged::Pulls { since, .. } => {
             let into = now.saturating_sub(since);
-            let [from, to] = [way(into.saturating_sub(ms)), way(into)].map(level);
+            let [from, to] = [into.saturating_sub(ms), into].map(|at| level(along(&WAY, at)));
             HelperStep { feet: core::array::from_fn(|at| here[at] + to[at] - from[at]), facing, turn: 1.0 }
         }
     }
 }
 
-/// Where the way is `ms` after the end of the bar.
-fn way(ms: u32) -> [f32; 2] {
-    let next = WAY.iter().position(|&(at, _)| at > ms);
-    let (from, to) = match next {
-        Some(0) => return WAY[0].1,
-        Some(next) => (WAY[next - 1], WAY[next]),
-        None => return WAY[WAY.len() - 1].1,
+/// What the `keys`, each a time and what holds then, say of the time `ms`: between two, evenly.
+fn along<const N: usize>(keys: &[(u32, [f32; N])], ms: u32) -> [f32; N] {
+    let (from, to) = match keys.iter().position(|&(at, _)| at > ms) {
+        Some(0) => return keys[0].1,
+        Some(next) => (keys[next - 1], keys[next]),
+        None => return keys[keys.len() - 1].1,
     };
     let share = (ms - from.0) as f32 / (to.0 - from.0) as f32;
     core::array::from_fn(|at| from.1[at] + (to.1[at] - from.1[at]) * share)

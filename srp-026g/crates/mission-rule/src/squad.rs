@@ -81,8 +81,8 @@ pub enum Stance {
     Stands,
     /// Fallen since then.
     Down { since: u32, help: Option<Help> },
-    /// Helped, and getting up since then: pulled up by the mate at `by`, or else alone. He counts as standing. `by`
-    /// is his own place once the mate who began to pull is no longer at it: he finishes by the same clip.
+    /// Helped, and saved: pulled up since then by the mate at `by`, or getting up alone by a clip that began then.
+    /// He counts as standing.
     Rising { since: u32, by: Option<Place> },
     /// The rule has let the game kill him.
     Dying,
@@ -349,7 +349,7 @@ impl State {
                 Some(Act::Die) => actions.blows[at] = self.squad.blows[at].take(),
             }
         }
-        self.squad.let_go(&squad.players);
+        self.squad.break_off(&squad.players, now);
         self.squad.hit = Places::NONE;
         self.squad.gave_up = Places::NONE;
         actions

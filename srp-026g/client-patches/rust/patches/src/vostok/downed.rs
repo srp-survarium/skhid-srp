@@ -57,8 +57,10 @@ pub struct StandRequest {
     parameters: raw::LexemeParameters,
     /// Its clip, by address.
     clip: u32,
-    /// Whose it is.
+    /// Whose it is, his place, and the time of the pick.
     player: raw::Player,
+    place: Place,
+    time: GameTime,
 }
 
 impl StandRequest {
@@ -71,12 +73,19 @@ impl StandRequest {
             let parameters = site::parameters(ctx)?;
             let clip = parameters.intervals()?.at(0).clip()?.address();
             let player = site::frame(ctx)?.state()?.player()?;
-            Some(StandRequest { parameters, clip, player })
+            let (place, time) = (Place::new(read(player.place()))?, GameTime(read(player.time())));
+            Some(StandRequest { parameters, clip, player, place, time })
         }
     }
 
-    pub fn is_of(&self, list: List<'_>) -> bool {
-        SquadClip::ALL.iter().any(|&clip| list.clip(entry(clip)) == Some(self.clip))
+    /// Which clip of `list` it asks for.
+    pub fn of(&self, list: List<'_>) -> Option<SquadClip> {
+        SquadClip::ALL.into_iter().find(|&clip| list.clip(entry(clip)) == Some(self.clip))
+    }
+
+    /// Who is picking, and at what time.
+    pub fn picker(&self) -> (Place, GameTime) {
+        (self.place, self.time)
     }
 
     /// Whether he plays a clip that gets him up until this request.
@@ -85,11 +94,12 @@ impl StandRequest {
         matches!(unsafe { playing(self.player, list) }, Some(SquadClip::Pulled | SquadClip::Alone | SquadClip::Pull))
     }
 
-    pub fn play_from_the_start_and_move(&self) {
+    /// The clip from `seconds` into it, and it takes the body its way.
+    pub fn play_from_and_move(&self, seconds: f32) {
         // SAFETY: the live request, which nothing has read yet.
         unsafe {
             self.parameters.start_interval().write(0);
-            self.parameters.start_seconds().write(0.0);
+            self.parameters.start_seconds().write(seconds);
             self.parameters.moves_object().write(1);
         }
     }
