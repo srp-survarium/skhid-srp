@@ -11,7 +11,7 @@ import os
 import struct
 import sys
 
-from unicorn import Uc, UcError, UC_ARCH_X86, UC_MODE_32, UC_PROT_ALL, UC_HOOK_CODE
+from unicorn import Uc, UC_ARCH_X86, UC_MODE_32, UC_PROT_ALL, UC_HOOK_CODE
 from unicorn.x86_const import UC_X86_REG_EAX, UC_X86_REG_ECX, UC_X86_REG_EDX, UC_X86_REG_EBX, \
     UC_X86_REG_ESP, UC_X86_REG_EBP, UC_X86_REG_ESI, UC_X86_REG_EDI, UC_X86_REG_EIP, UC_X86_REG_XMM0
 
@@ -1316,10 +1316,7 @@ def main():
         center = srun.allocate(12)
         srun.floats(center, [10.0, 0.0, 20.0])
         named.clear()
-        try:
-            srun.call(0x339630, (sgame.hits, center, 777), {UC_X86_REG_ESI: block})
-        except UcError as error:
-            return f"{error} at {srun.emu.reg_read(UC_X86_REG_EIP):#x}"
+        srun.call(0x339630, (sgame.hits, center, 777), {UC_X86_REG_ESI: block})
         return list(named)
     named = []
     srun.stub(lambda r: named.append(r.bytes(r.arg(1), 0x48)[0x44]), 8, at=0x2D9B90)
