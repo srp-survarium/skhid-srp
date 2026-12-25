@@ -11,7 +11,7 @@ use std::time::Duration;
 
 use mission::motions::{Act, Motions, Pose};
 use mission::words::{Base, Gun};
-use mission_rule::{CLIPS as MOST_CLIPS, ClipSlot, During, HandThing, InHand, LeftHand, Motion, MotionRow, Part, Played, RowGun};
+use mission_rule::{CLIPS as MOST_CLIPS, ClipSlot, During, Grip, HandThing, InHand, LeftHand, Motion, MotionRow, Part, Played, RowGun};
 
 /// The game's list of these clips, which the content is built from too.
 const CLIPS: &str = include_str!("../../../../../scripts/motions/clips.tsv");
@@ -73,8 +73,13 @@ fn read(list: &'static str) -> Result<Vec<Listed>, String> {
     Ok(read)
 }
 
-/// "map" all the time, or "map@9-39": from 0.9 to 3.9 seconds after the clip begins.
+/// "map" all the time, or "map@9-39": from 0.9 to 3.9 seconds after the clip begins. ":under" after either: his palm
+/// is down on it, as when he takes it from above (only of a clip that is played once).
 fn in_hand(says: &str) -> Option<InHand> {
+    let (says, grip) = match says.strip_suffix(":under") {
+        Some(says) => (says, Grip::UnderPalm),
+        None => (says, Grip::OnPalm),
+    };
     let (word, between) = match says.split_once('@') {
         Some((word, span)) => {
             let (from, until) = span.split_once('-')?;
@@ -84,7 +89,7 @@ fn in_hand(says: &str) -> Option<InHand> {
         None => (says, None),
     };
     let thing = HandThing::ALL.into_iter().find(|thing| thing.word() == word)?;
-    Some(InHand { thing, between })
+    Some(InHand { thing, grip, between })
 }
 
 fn listed(base: Base, name: Option<&String>) -> Option<&'static Listed> {

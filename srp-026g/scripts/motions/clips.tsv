@@ -7,6 +7,7 @@
 # "off-hands": drawn where the clip has the bone Weapon, on his back, and both hands are where the clip has them.
 # thing: "-", or what he has in his right hand, drawn on the bone RightHand: cigarette, bottle, sheet, map, rope. One whose
 # gun is held can have none. "map@9-39": only from 0.9 to 3.9 seconds after the clip begins, for one that is played once.
+# ":under" after it: his palm is down on the thing, as when he takes it from above (also only played once).
 # stance	clip	length in ms	left hand	gun	thing
 stand	man_free_gesture_stand_halt	2800	free	held	-
 stand	man_freegun_gesture_stand_comehere_0	3000	free	held	-
