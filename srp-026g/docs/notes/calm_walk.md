@@ -64,6 +64,8 @@ A gesture, a pose that he holds, a small act: a clip each, of a list of their ow
   one piece, the body where it is. He plays it only where he would stand calmly: he comes to a stand first, and a step,
   his sights, a shot or the alarm end it over 0.3 s.
 - **His left hand** is on the calm hold of his gun, or free where the clip has it. The right one always has the weapon.
+  The clips are made with one gun, so a free hand is called back before a motion's last clip ends, by the time of the
+  game's ease (0.3 s): it goes straight to the calm place of the gun that he holds.
 - **When it is over** is the rule's word (`mission_rule::Motion`), by the clip's length in the row, which the pack's maker
   measures. The next clip is taken 0.4 s before, so the last 0.4 s of a gesture have to be the calm stand already.
 

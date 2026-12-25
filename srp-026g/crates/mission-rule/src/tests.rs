@@ -1,6 +1,7 @@
 use std::sync::OnceLock;
 
 use super::held::Held;
+use super::motions::Told;
 use super::squad::{Help, Stance};
 use super::tables::{Character, Kit, Point};
 use super::*;
@@ -684,6 +685,22 @@ fn a_motion_is_played_once_and_ends_by_itself_or_with_the_next() {
     man.told(2_800, motion(7, ONCE));
     man.told(2_900, motion(7, None));
     assert_eq!(man.plays([2_899, 2_900]), [None; 2]);
+}
+
+#[test]
+fn a_free_hand_is_called_back_before_the_motions_last_clip_ends() {
+    let part = |slot, ms| Part { clip: ClipSlot::new(slot).unwrap(), ms };
+    let free = |played| Motion { during: During::Stands, left: LeftHand::Free, played };
+    let once = free(Played::Once(part(0, 2_000)));
+    let held = ClipSlot::new(2).unwrap();
+    let held = free(Played::Held { into: Some(part(1, 1_000)), held, out: Some(part(3, 800)) });
+    let row = MotionRow::new(0).unwrap();
+    let plays = Told::Plays { motion: row, since: 1_000 };
+    let ends = Told::Ends { motion: row, since: 5_000 };
+    let hand = |motion: Motion, told, at: [u32; 2]| at.map(|now| motion.playing(told, now).unwrap().left);
+    assert_eq!(hand(once, plays, [2_699, 2_700]), [LeftHand::Free, LeftHand::OnTheWeapon]);
+    assert_eq!(hand(held, plays, [1_999, 90_000]), [LeftHand::Free; 2], "its way in flows into what is held");
+    assert_eq!(hand(held, ends, [5_499, 5_500]), [LeftHand::Free, LeftHand::OnTheWeapon]);
 }
 
 #[test]
