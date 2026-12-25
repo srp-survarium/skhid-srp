@@ -373,6 +373,20 @@ impl<'t> World<'t> {
             player.actions().write(0);
         }
     }
+    /// A player whose tick went on while he was held stands: whole, unmarked, and free of the keys he had. His
+    /// clips and his clock never stopped.
+    pub fn stand_up(&mut self, place: Place) {
+        let player = player_at(self.core, place).expect("a body that stands up is in the world");
+        // SAFETY: as `thaw`.
+        unsafe {
+            let damage = player.damage_model().expect("an inserted player's damage model");
+            raw::engine_freeze_reset_health(Some(damage), self.time);
+            player.pending_death().write(0);
+            player.need_to_select_animations().write(1);
+            player.input_rotation().write(0);
+            player.actions().write(0);
+        }
+    }
     /// Nobody can hurt the player at `place` for `ms` from now on, as at a spawn (0x316E78).
     pub fn spare(&mut self, place: Place, ms: u32) {
         let damage = player_at(self.core, place).and_then(|player| {

@@ -21,7 +21,7 @@ fn case() -> CarriedThing {
         starts: (PointRow::new(0).expect("a row"), START),
         moved: None,
         is: ThingAt::Nowhere,
-        down_s: 3.0,
+        takes_s: 3.0,
         delivery: None,
         strikes: false,
         has_fallen: false,
@@ -99,9 +99,9 @@ fn the_man_takes_it_up_by_his_way_the_first_time_only_and_puts_it_down_for_good(
             at: vec3(START)
         })
     );
-    let given = case.got_down(MAN, Some(to)).expect("he is given it");
+    let given = case.done_by(MAN, Some(to)).expect("he is given it");
     assert_eq!(
-        (case.holder(), case.got_down(MAN, Some(to))),
+        (case.holder(), case.done_by(MAN, Some(to))),
         (Some(MAN), None),
         "once"
     );
@@ -111,7 +111,7 @@ fn the_man_takes_it_up_by_his_way_the_first_time_only_and_puts_it_down_for_good(
     rule.lets_go(place);
     case.seen(&rule, None);
     assert_eq!(
-        (case.holder(), case.got_down(MAN, Some(to))),
+        (case.holder(), case.done_by(MAN, Some(to))),
         (None, None),
         "it has fallen: nothing to put down"
     );
@@ -123,12 +123,12 @@ fn the_man_takes_it_up_by_his_way_the_first_time_only_and_puts_it_down_for_good(
             at: vec3(WHERE_IT_FELL)
         })
     );
-    let again = case.got_down(MAN, Some(to)).expect("he is given it anew");
+    let again = case.done_by(MAN, Some(to)).expect("he is given it anew");
     assert_ne!(again, given);
     let mut rule = rule_after(&[laid, given, again]);
     rule.takes(place);
     case.seen(&rule, None);
-    assert!(case.got_down(MAN, Some(to)).is_some());
+    assert!(case.done_by(MAN, Some(to)).is_some());
     assert_eq!(
         case.told().1,
         ThingAt::Delivered {
