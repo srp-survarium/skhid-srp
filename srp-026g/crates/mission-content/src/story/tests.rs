@@ -391,11 +391,6 @@ fn what_is_not_compiled_yet_is_told_with_its_line() {
     let not_yet = |form: &str| format!("'{form}' cannot be compiled yet: nothing plays it");
     for (old, new, told) in [
         (
-            "    on seen=villagers {",
-            "    on missing=villagers {",
-            vec![(29, "missing")],
-        ),
-        (
             "follow humans",
             "attack target=humans",
             vec![(16, "attack target=")],

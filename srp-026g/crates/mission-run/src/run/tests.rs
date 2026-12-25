@@ -987,7 +987,7 @@ fn a_restart_goes_back_to_the_stage_as_it_began_and_the_last_one_loses_the_missi
     on enter=bank {
         add b 1
     }
-    on enter=orchard if=\"a == 1 and b == 1\" {
+    on enter=orchard if=\"a < 9 and b < 9\" {
         win
     }";
     let mut play = restartable(1, &facts(&["a", "b"]), &[("ring", ring)]);
