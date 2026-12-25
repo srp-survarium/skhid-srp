@@ -347,12 +347,12 @@ def the_crouched(stock, tense, motions):
     own = stock.picks(False, crouched=True)
     assert set(own[1]) == {"own crouched 0 eye", "own crouched 0 body"}, own
     plays_squat = (MOTIONS, SQUAT, 0, 1.0, 0)
-    for what, game, tree, clip, asked in (("he is told to squat", squats, SAT_LOW, "motion crouched 0", True),
-                                          ("he squats", squats, plays_squat, "motion crouched 0", False),
-                                          ("he is told none", motions[None], SAT_LOW, None, False),
-                                          ("he is told a standing man's", sits, SAT_LOW, None, False),
-                                          ("he is told none and squats", motions[None], plays_squat, None, True)):
-        game.plays(*tree)
+    for what, game, playing, clip, asked in (("he is told to squat", squats, SAT_LOW, "motion crouched 0", True),
+                                             ("he squats", squats, plays_squat, "motion crouched 0", False),
+                                             ("he is told none", motions[None], SAT_LOW, None, False),
+                                             ("he is told a standing man's", sits, SAT_LOW, None, False),
+                                             ("he is told none and squats", motions[None], plays_squat, None, True)):
+        game.plays(playing)
         request, held = game.picks(False, time=60_000, crouched=True)
         if clip is None:
             assert (request, held) == own, (what, request, held)
