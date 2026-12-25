@@ -19,6 +19,9 @@ fn brew(start: &str) -> Play {
     }}
     on timer=brew {{
         add rung 1
+    }}
+    on use=far_shed prompt=\"Leave\" if=\"rung == 9\" {{
+        win
     }}"
     );
     Play::of(&Bell {

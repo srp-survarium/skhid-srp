@@ -158,8 +158,6 @@ fn what_no_carried_thing_has_yet_is_told() {
         let told = format!("first/things.kdl:2: '{form}' cannot be compiled yet: nothing plays it");
         assert_eq!(carried(&format!("{line} {value}")), Err(vec![told]));
     }
-    let told = "first/things.kdl:2: 'thing' cannot be compiled yet: nothing plays it".to_owned();
-    assert_eq!(carried("thing sack levers at=\"bridge tree_1\""), Err(vec![told]));
 }
 
 /// The things that are found, of a mission whose one stage has nothing to say of them.

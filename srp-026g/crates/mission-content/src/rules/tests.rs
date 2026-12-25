@@ -610,12 +610,12 @@ fn only_a_clock_that_can_stand_says_what_it_does_then() {
 
 #[test]
 fn every_line_of_a_clock_says_the_same_of_when_it_stands() {
-    let slip = "first/stages/crossing.kdl:7: the clock 'brew' has another while= or why= at first/stages/crossing.kdl:4: \
+    let slip = "first/stages/crossing.kdl:10: the clock 'brew' has another while= or why= at first/stages/crossing.kdl:4: \
                 every line that starts a clock of one name says the same of it";
     let first = "while=\"humans-in(bridge_end) >= 1\" why=\"The oven is cold\"";
     for (second, told) in [
         (first, false),
-        ("while=\"humans-in(bridge_end) >= 2\" why=\"The oven is cold\"", true),
+        ("while=\"humans-in(bridge_end) == 1\" why=\"The oven is cold\"", true),
         ("while=\"humans-in(bridge_end) >= 1\"", true),
         ("", true),
     ] {

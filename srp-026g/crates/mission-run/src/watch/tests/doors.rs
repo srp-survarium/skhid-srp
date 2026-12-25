@@ -3,16 +3,24 @@
 use mission::story::DoorWord;
 
 use super::*;
+use crate::meadow::WAY_OUT;
 use crate::doors::{DoorNow, Turn};
 use crate::run::UseDoes;
 
 /// The hinge of the meadow's one leaf is at (5, 0, 2); shut, it goes a metre east.
 const LEAF: Position = Position { x: 5.5, y: 0.0, z: 2.0 };
+/// Open, it goes a metre north.
+const LEAF_OPEN: Position = Position { x: 5.0, y: 0.0, z: 2.5 };
 
 /// A player two metres before the shut leaf, who looks at its handle.
 fn before_it() -> Player {
-    let eye = Position { x: LEAF.x, y: 1.5, z: 0.0 };
-    let (up, ahead) = (1.0 - eye.y, LEAF.z - eye.z);
+    looks_at_handle(LEAF)
+}
+
+/// A player two metres south of a leaf that has its middle here, who looks at its handle.
+fn looks_at_handle(leaf: Position) -> Player {
+    let eye = Position { x: leaf.x, y: 1.5, z: leaf.z - 2.0 };
+    let (up, ahead) = (1.0 - eye.y, leaf.z - eye.z);
     let far = up.hypot(ahead);
     Player {
         feet: Position { x: eye.x, y: 0.0, z: eye.z },
@@ -25,7 +33,7 @@ fn before_it() -> Player {
 
 /// A story with a door that has these settings, and a key somewhere else.
 fn with_a_door(settings: &str) -> Watched {
-    let things = format!("door hut at=bridge {settings}\nthing latch key at=tree title=\"The key\"");
+    let things = format!("door hut at=bridge {settings}\nthing latch key at=\"tree\" title=\"The key\"");
     let wait = "
     on opened=hut who=humans {
         win
@@ -34,8 +42,11 @@ fn with_a_door(settings: &str) -> Watched {
     Watched { play: Play::begin(mission), ..Watched::new() }
 }
 
+/// What the key offers a player who looks at the leaf where it stands.
 fn offers_of(watched: &mut Watched) -> Vec<Turn> {
-    watched.with_sight(0, &[(0, before_it())], |_, play, sight| {
+    let is_open = watched.play.world.doors.get(&name("hut")).is_some_and(|now| now.open);
+    let player = looks_at_handle(if is_open { LEAF_OPEN } else { LEAF });
+    watched.with_sight(0, &[(0, player)], |_, play, sight| {
         let offered = offered(sight, &play.run, &play.world);
         let turns = offered.values().filter_map(|offer| match offer {
             Offer::Use(one) => match one.does {
@@ -79,7 +90,7 @@ fn a_locked_door_says_so_until_its_key_is_found() {
 fn a_door_of_other_sides_is_locked_to_the_players() {
     let mut watched = with_a_door("for=\"locals\"");
     assert_eq!(offers_of(&mut watched), [Turn::Open], "the players are of the locals");
-    let mut mission = Bell { things: "door hut at=bridge", stages: &[("wait", "")], ..Bell::default() }.compiled();
+    let mut mission = Bell { things: "door hut at=bridge", stages: &[("wait", WAY_OUT)], ..Bell::default() }.compiled();
     let door = mission.doors.get_mut(&name("hut")).expect("the hut");
     door.only = [name("raiders")].into();
     mission.cast.sides.insert(name("raiders"));

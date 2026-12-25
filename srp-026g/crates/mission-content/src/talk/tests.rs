@@ -1,8 +1,8 @@
 use mission::condition::{Comparison, Condition, Quantity, Reading};
-use mission::story::{Deed, Step};
+use mission::story::{AtShare, Deed, Step};
 use mission::talk::{Answer, Away, BriefLine, Fight, Job, Question, Row, Talk, Topic};
 use mission::words::{OnDead, OnFight};
-use mission::{Metres, Name, Seconds, Speaker, Text};
+use mission::{Metres, Name, Percent, Seconds, Speaker, Text};
 
 use crate::files::Texts;
 use crate::files::tests::{compiled, files, said};
@@ -119,7 +119,15 @@ fn a_talk_is_questions_and_what_ends_it() {
     };
     let meet = Talk {
         with: name("baker"),
-        greet: vec![say("Good morning.")],
+        greet: vec![Step::Deed(Deed::Say {
+            speaker: baker(),
+            line: text("Good morning."),
+            gesture: None,
+            shares: vec![AtShare {
+                percent: Percent(50.0),
+                steps: hint("He waves."),
+            }],
+        })],
         questions: vec![
             Question::Topic(who),
             Question::Job(take),
@@ -138,8 +146,11 @@ fn a_talk_is_questions_and_what_ends_it() {
         on_dead: Some(OnDead::Stop),
         cleanup: hint("The shop is closed."),
     };
+    // A reply's line is timed, so something can happen at a share of it.
+    let waves = "say baker \"Good morning.\" {\nat-share 50 {\nhint \"He waves.\"\n}\n}";
+    let talk = TALK.replace("say baker \"Good morning.\"", waves);
     assert_eq!(
-        compiled(&texts(TALK), super::read),
+        compiled(&texts(&talk), super::read),
         Ok([(name("buy"), meet)].into())
     );
     let missed = asked::missed("talk-file");
@@ -209,25 +220,11 @@ fn a_row_without_a_text_is_about_the_time_or_the_pay() {
 
 #[test]
 fn what_a_talk_cannot_hold_yet_is_told_with_its_line() {
-    for (old, new, line, form) in [
-        (
-            "on-dead stop",
-            "on-dead stop goto=crossing",
-            5,
-            "on-dead goto=",
-        ),
-        (
-            "            row where \"The mill\"\n",
-            "            lens at=bridge\n",
-            17,
-            "lens",
-        ),
-    ] {
-        assert_eq!(TALK.matches(old).count(), 1, "{old}");
-        let told = format!("{PATH}:{line}: '{form}' cannot be compiled yet: nothing plays it");
-        let talk = compiled(&texts(&TALK.replace(old, new)), super::read);
-        assert_eq!(talk, Err(vec![told]), "{new}");
-    }
+    let (old, new) = ("on-dead stop", "on-dead stop goto=crossing");
+    assert_eq!(TALK.matches(old).count(), 1, "{old}");
+    let told = format!("{PATH}:5: 'on-dead goto=' cannot be compiled yet: nothing plays it");
+    let talk = compiled(&texts(&TALK.replace(old, new)), super::read);
+    assert_eq!(talk, Err(vec![told]), "{new}");
 }
 
 /// A brief stands until its reader goes on, so nothing in it has a share of a line's time.

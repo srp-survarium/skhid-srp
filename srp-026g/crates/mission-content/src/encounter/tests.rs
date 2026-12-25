@@ -114,6 +114,11 @@ fn tasks_stand_in_the_order_in_which_they_are_filled() {
         }),
     };
     assert_eq!(read(ENCOUNTERS), Ok([(name("defence"), defence)].into()));
+    // An ambush stands in the same files and has a reader of its own.
+    let ambush = "ambush den group=villagers {\n    post at=bridge face=tree_1\n    kill area=bridge_end\n    spring near=4\n    then to=bridge\n    tell\n}\n";
+    let with_ambush = texts(&[ENCOUNTERS, ambush].concat());
+    let ambushes = compiled(&with_ambush, crate::ambush::read);
+    assert_eq!(ambushes.map(|ambushes| ambushes.len()), Ok(1));
     // The steps have a test of their own, and so have the orders, which are the other lines of a task.
     let missed = asked::missed("encounters").into_iter();
     let is_order = |missed: &String| missed.starts_with("task: ");

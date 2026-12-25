@@ -5,7 +5,10 @@ use crate::rules::tests::broken_with;
 fn told(event: &str, things: &str) -> Vec<String> {
     let rule = format!("on {event} {{\nhint \"The oven is hot.\"\n}}");
     let things = format!("format 1\n{things}\n");
-    broken_with("", &rule, &[("first/things.kdl", &things)])
+    // A place where no rule of the stage waits for the use key, for a second lever.
+    let points = with("maps/meadow/points.kdl", "bridge x=5 y=0 z=0", "bridge x=5 y=0 z=0\npoint ford x=9 y=0 z=0");
+    let points = points["maps/meadow/points.kdl"].as_str();
+    broken_with("", &rule, &[("first/things.kdl", &things), ("maps/meadow/points.kdl", points)])
 }
 
 #[test]
@@ -114,7 +117,7 @@ fn a_use_needs_something_that_is_found_and_kept() {
         ("rope document at=\"tree_1\" title=\"A rope\"", None),
         ("rope stash at=\"tree_1\"", Some(&not_found)),
         (
-            "rope levers at=\"tree_1\" title=\"A rope\"",
+            "rope levers at=\"ford\" title=\"A rope\"",
             Some(&not_found),
         ),
         (
@@ -171,7 +174,7 @@ project \"valley/day\"
 #[test]
 fn a_rule_cannot_ask_for_the_use_key_at_a_lever() {
     let slip = "first/stages/crossing.kdl:3: use=bridge: a lever stands there, and the use key takes hold of it; a rule waits for the levers with on thrown=";
-    let levers = "thing power levers at=\"bridge tree_1\" together=6 title=\"Switch\"";
+    let levers = "thing power levers at=\"bridge ford\" together=6 title=\"Switch\"";
     assert_eq!(told("use=bridge prompt=\"Ring the bell\"", levers), [slip]);
     assert_eq!(told("thrown=power", levers), [""; 0]);
 }

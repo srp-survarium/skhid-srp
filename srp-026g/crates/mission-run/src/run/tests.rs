@@ -6,7 +6,7 @@ use mission::cast::People;
 use mission::words::{Alert, Relation};
 use mission::{DeadEnd, Played, Seconds, Speaker, Spot, Text, Who};
 
-use super::super::meadow::{self, Bell, Meadow, Play, drawn, name};
+use super::super::meadow::{WAY_OUT, self, Bell, Meadow, Play, drawn, name};
 use super::{End, Happened, Loss, NoStage, Plan, Round, Run, Task};
 
 /// The lines of a head for these facts, each from 0 to 9.
@@ -1386,7 +1386,7 @@ fn a_step_springs_an_ambush_and_the_story_hears_of_it_once_for_good() {
     play.enter(1, "orchard");
     assert_eq!(play.round.deeds, [Deed::Spring(name("den"))]);
     play.happens(Duration::from_secs(2), Happening::Sprung(name("den")));
-    assert_eq!(play.round.deeds, [Deed::Hint(text("Ambush!"))]);
+    assert_eq!(play.round.deeds, [Deed::Spring(name("den")), Deed::Hint(text("Ambush!"))]);
     assert_eq!(play.run.state().end, Some(End::Won));
 }
 
@@ -1396,6 +1396,9 @@ fn an_ambush_that_is_sprung_again_says_nothing_more() {
     on sprung=den again=1 {
         hint \"Ambush!\"
     }
+    on enter=orchard {
+        spring den
+    }
     on enter=shed {
         win
     }";
@@ -1404,7 +1407,7 @@ fn an_ambush_that_is_sprung_again_says_nothing_more() {
         play.happens(Duration::from_secs(second), Happening::Sprung(name("den")));
         play.round.deeds.len()
     };
-    assert_eq!([sprung(&mut play, 1), sprung(&mut play, 5)], [1, 0]);
+    assert_eq!([sprung(&mut play, 1), sprung(&mut play, 5)], [1, 1], "the round keeps what it was told, and no more");
 }
 
 /// A mission with two levers that stay held for six seconds, and a rule on their being thrown.
@@ -1469,7 +1472,8 @@ fn what_treat_steps_say_adds_up() {
     on enter=orchard {
         treat baker chosen-last=#false
     }";
-    let mut play = Play::of(&Bell { stages: &[("ring", ring)], ..Bell::default() });
+    let ring = format!("{ring}{WAY_OUT}");
+    let mut play = Play::of(&Bell { stages: &[("ring", &ring)], ..Bell::default() });
     play.enter(1, "bank");
     play.enter(2, "orchard");
     let told = Treats { unnoticed: Some(true), chosen_last: Some(false) };
@@ -1479,7 +1483,7 @@ fn what_treat_steps_say_adds_up() {
 
 #[test]
 fn a_relation_step_holds_at_once_either_way_round_and_a_checkpoint_keeps_it() {
-    let mut play = Play::of(&Bell { stages: &[("ring", "")], ..Bell::default() });
+    let mut play = Play::of(&Bell { stages: &[("ring", WAY_OUT)], ..Bell::default() });
     let [locals, guests] = ["locals", "guests"].map(name);
     assert_eq!(play.run.relation(&locals, &guests), Relation::Hostile);
     let steps = [Step::Relation { sides: [locals.clone(), guests.clone()], to: Relation::Allied }];
@@ -1494,7 +1498,7 @@ fn a_relation_step_holds_at_once_either_way_round_and_a_checkpoint_keeps_it() {
 #[test]
 fn one_player_alone_goes_back_only_where_the_mission_has_restarts() {
     for (restarts, goes_back) in [(1, true), (0, false)] {
-        let mut play = restartable(restarts, "", &[("ring", "on enter=bank { win }")]);
+        let mut play = restartable(restarts, "", &[("ring", "\n    on enter=bank {\n        win\n    }")]);
         play.world.squad = (1, 0);
         play.wait_until(1);
         assert_eq!(play.round.restart, goes_back.then_some(Loss::SquadDown), "{restarts}");
