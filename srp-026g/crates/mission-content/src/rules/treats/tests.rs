@@ -5,10 +5,16 @@ side hamlet with-players=#true
 side guards
 group watch side=guards {
     character porter name=villager look=villager profile=man
+    life {
+        patrol route=round
+    }
 }
 group bakers side=hamlet {
     character miller name=villager look=villager profile=man
     character baker name=villager look=villager profile=man
+    life {
+        patrol route=round
+    }
 }
 ";
 

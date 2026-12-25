@@ -1,9 +1,13 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use mission::condition::{Comparison, Condition, Quantity};
-use mission::story::{Deed, Event, Fires, Goal, Happening, Objective, Order, Rule, Stage, Step};
-use mission::words::TaskVerb;
-use mission::{Arrival, Company, Name, Played, Seconds, Speaker, Spot, Text, Whereabouts, Who};
+use mission::story::{
+    Deed, Event, Fires, Goal, Happening, Led, Objective, Order, Rule, Stage, Step,
+};
+use mission::words::{How, TaskVerb};
+use mission::{
+    Arrival, Company, Metres, Name, Played, Seconds, Speaker, Spot, Text, Whereabouts, Who,
+};
 
 use crate::files::tests::{compiled, files};
 use crate::files::{Layer, Part, Texts};
@@ -163,7 +167,10 @@ fn a_stage_has_a_goal_and_rules() {
         }),
         Step::Deed(Deed::Order {
             who: villagers(),
-            order: Order::Follow(Who::Humans),
+            order: Order::Follow {
+                who: Who::Humans,
+                listens: true,
+            },
         }),
         Step::Deed(Deed::Order {
             who: baker(),
@@ -343,14 +350,14 @@ fn what_is_not_compiled_yet_is_told_with_its_line() {
             vec![(24, "wave times="), (24, "wave every=")],
         ),
         (
+            "        win\n",
+            "        wave villagers count=2 from=\"bridge\" timing=now wait-at-most=60\n",
+            vec![(24, "wave wait-at-most=")],
+        ),
+        (
             "hold=2",
             "calm=#true hold=2 motion=mend",
             vec![(23, "on calm="), (23, "use motion=")],
-        ),
-        (
-            "follow humans",
-            "follow humans listens=#true",
-            vec![(16, "follow listens=")],
         ),
         (
             "brew 25.5",
@@ -400,7 +407,7 @@ fn a_use_of_a_crate_waits_for_whoever_sees_the_ammunition() {
 fn a_wave_has_its_entries_its_times_and_its_order() {
     let mut texts = texts();
     let stage = texts.get_mut("first/stages/crossing.kdl").unwrap();
-    let wave = "wave villagers count=3 per-player=0.5 from=\"bridge tree_1\" timing=now after=4 wait-at-most=60 entry-wait=10 {\n            order {\n                stay at=bridge\n            }\n        }\n        wave villagers count=1 from=\"bridge\" timing=now";
+    let wave = "wave villagers count=3 per-player=0.5 from=\"bridge tree_1\" timing=now after=4 entry-wait=10 {\n            order {\n                stay at=bridge\n            }\n        }\n        wave villagers count=1 from=\"bridge\" timing=now";
     assert_eq!(stage.matches("        win\n").count(), 1);
     *stage = stage.replace("        win\n", &format!("        {wave}\n"));
     let stages = compiled(&texts, super::stages).unwrap();
@@ -436,6 +443,23 @@ fn a_wave_has_its_entries_its_times_and_its_order() {
 }
 
 #[test]
+fn a_radio_is_cut_by_the_name_of_its_site() {
+    let mut texts = texts();
+    let site =
+        "site mill center=bridge {\n    post door guard prio=40 at=bridge\n    radio at=bridge\n}";
+    texts.insert(
+        "maps/meadow/sites.kdl".to_owned(),
+        format!("format 1\nmap \"meadow\"\n{site}\n"),
+    );
+    let stage = texts.get_mut("first/stages/crossing.kdl").unwrap();
+    *stage = stage.replace("        win\n", "        cut-radio mill\n");
+    let stages = compiled(&texts, super::stages).unwrap();
+    let rules = stages.values().flat_map(|stage| &stage.rules);
+    let cut = rules.filter(|rule| rule.steps == [Step::CutRadio(name("mill"))]);
+    assert_eq!(cut.count(), 1);
+}
+
+#[test]
 fn an_order_is_one_line() {
     for (order, count) in [
         ("", 0),
@@ -465,6 +489,7 @@ fn an_event_lasts_as_the_lists_say() {
         Event::Happening(Happening::Use { .. }) => "use",
         Event::Happening(Happening::Seen(_)) => "seen",
         Event::Happening(Happening::Done(_)) => "done",
+        Event::Happening(Happening::Arrived { .. }) => "arrived",
     };
     let schema = include_str!("../../schema.txt").lines();
     let rows = schema.map(|row| row.split('|').map(str::trim).collect::<Vec<_>>());
@@ -479,4 +504,87 @@ fn an_event_lasts_as_the_lists_say() {
         seen.insert(word);
     }
     assert_eq!(seen.len(), 8, "{seen:?}");
+}
+
+#[test]
+fn a_walk_takes_somebody_along_or_nobody_and_a_follower_listens_unless_told() {
+    let order = |order: &str| {
+        let mut texts = texts();
+        let routes =
+            "format 1\nmap \"meadow\"\nroute round {\n    stop at=bridge\n    stop at=tree_1\n}\n";
+        texts.insert("maps/meadow/routes.kdl".to_owned(), routes.to_owned());
+        let stage = texts.get_mut("first/stages/crossing.kdl").unwrap();
+        assert_eq!(stage.matches("            follow humans\n").count(), 1);
+        *stage = stage.replace(
+            "            follow humans\n",
+            &format!("            {order}\n"),
+        );
+        let stages = compiled(&texts, super::stages)?;
+        let steps = stages[&name("crossing")]
+            .rules
+            .iter()
+            .flat_map(|rule| &rule.steps);
+        let given = steps.filter_map(|step| match step {
+            Step::Deed(Deed::Order { who, order })
+                if *who == Who::Company(Company::Group(name("villagers"))) =>
+            {
+                Some(order.clone())
+            }
+            _ => None,
+        });
+        Ok::<_, Vec<String>>(given.collect::<Vec<_>>())
+    };
+    let follow = |listens| {
+        vec![Order::Follow {
+            who: Who::Humans,
+            listens,
+        }]
+    };
+    assert_eq!(order("follow humans"), Ok(follow(true)));
+    assert_eq!(order("follow humans listens=#false"), Ok(follow(false)));
+    let walk = |led| {
+        vec![Order::Walk {
+            route: name("round"),
+            led,
+        }]
+    };
+    assert_eq!(order("walk route=round"), Ok(walk(None)));
+    let led = Led {
+        who: Who::Humans,
+        wait_beyond: Some(Metres(12.0)),
+        how: Some(How::Quiet),
+        listens: true,
+    };
+    assert_eq!(
+        order("walk route=round with=humans wait-beyond=12 how=quiet"),
+        Ok(walk(Some(led)))
+    );
+    for word in ["wait-beyond=12", "how=cover", "listens=#false"] {
+        let told = order(&format!("walk route=round {word}")).unwrap_err();
+        let key = word.split_once('=').unwrap().0;
+        assert_eq!(told.len(), 1, "{told:?}");
+        assert!(told[0].ends_with("it needs with="), "{key}: {}", told[0]);
+        assert!(told[0].contains(key), "{}", told[0]);
+    }
+}
+
+#[test]
+fn a_character_who_arrives_at_a_point_is_something_that_lasts() {
+    let mut texts = texts();
+    let stage = texts.get_mut("first/stages/crossing.kdl").unwrap();
+    *stage = stage.replace(
+        "        win\n",
+        "        win\n    }\n    on arrived=baker at=bridge {\n        win\n",
+    );
+    let stages = compiled(&texts, super::stages).unwrap();
+    let rules = &stages[&name("crossing")].rules;
+    let arrived = Event::Happening(Happening::Arrived {
+        who: name("baker"),
+        at: name("bridge"),
+    });
+    let rule = rules
+        .iter()
+        .find(|rule| rule.on == arrived)
+        .expect("the rule on it");
+    assert!(rule.on.lasts());
 }

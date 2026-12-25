@@ -53,7 +53,7 @@ fn options(blackout: bool) -> info::MatchOptions {
         ladder: None,
         factions: None,
         start: info::Start::Countdown,
-        kind: info::Kind::Plain,
+        kind: info::OptionsBeyond::Plain,
     }
 }
 
@@ -510,13 +510,13 @@ fn a_missions_roster_has_a_team_for_each_side() {
     let data = Data(Dictionary::shared());
     let on = |map: Option<&maps::MapMode>| options_on(map.and_then(|map| maps::MatchMap::of(map.id)).expect("a map of the mode"));
     let (on_missions, on_teams) = (on(maps::missions().next()), on(maps::playable_in(maps::GameMode::TeamDeathmatch).next()));
-    let of_teams = |one: &info::MatchOptions, kind: info::Kind, teams: &[u8]| {
+    let of_teams = |one: &info::MatchOptions, kind: info::OptionsBeyond, teams: &[u8]| {
         let players = teams.iter().map(|&team| info::MatchProfile { team, ..one.players[0].clone() }).collect();
         info::MatchOptions { kind, players, ..one.clone() }
     };
     let sides: Vec<u8> = (0..mission_rule::Side::COUNT).filter_map(mission_rule::Side::new).map(|side| side.team()).collect();
     let tables = mission_rule::Tables::of(Default::default(), &[Default::default()], &[Default::default()], &[]).unwrap();
-    let a_mission = || info::Kind::Mission(tables.clone().into());
+    let a_mission = || info::OptionsBeyond::Mission(tables.clone().into());
     let mission = of_teams(&on_missions, a_mission(), &sides);
     let bytes = info::options_bytes(&mission, data.0).unwrap();
     assert_eq!(messages::options(&bytes, &data), Ok(mission_rule::Side::COUNT));
@@ -531,7 +531,7 @@ fn a_missions_roster_has_a_team_for_each_side() {
         assert!(info::parse_options(&bytes, data.0).is_err(), "{suffix:?}");
     }
     let of_a_mission = [2, 3, 10].map(|team| (&on_missions, a_mission(), team));
-    for (one, kind, team) in of_a_mission.into_iter().chain([(&on_teams, info::Kind::Plain, 4)]) {
+    for (one, kind, team) in of_a_mission.into_iter().chain([(&on_teams, info::OptionsBeyond::Plain, 4)]) {
         let options = of_teams(one, kind, &[0, team]);
         assert_eq!(info::options_bytes(&options, data.0), Err(info::StaticInfoError::Team { player: 1, team }));
     }
@@ -547,7 +547,7 @@ fn a_missions_tables_pass_on_its_map() {
     let tables = mission_rule::Tables::of(bodies, &[Default::default(); 1024], &[Default::default(); 64], &[Default::default(); 24]).unwrap();
     let mut run = Vec::new();
     tables.write(|bytes| run.extend(bytes));
-    let mission = info::MatchOptions { kind: info::Kind::Mission(tables.into()), ..options_on(map_of(maps::missions().next())) };
+    let mission = info::MatchOptions { kind: info::OptionsBeyond::Mission(tables.into()), ..options_on(map_of(maps::missions().next())) };
     let bytes = info::options_bytes(&mission, data.0).unwrap();
     assert_eq!(messages::options(&bytes, &data), Ok(1));
     assert_eq!(info::parse_options(&bytes, data.0).unwrap(), mission);

@@ -54,6 +54,8 @@ pub(super) mod hold_exit;
 mod hunt;
 pub(super) mod intercept;
 mod late_denial;
+pub(super) mod lead;
+mod left_behind;
 pub(super) mod look_into;
 pub(super) mod memo;
 pub(super) mod memory;
@@ -262,6 +264,8 @@ plays! {
     Round(round),
     /// Go with the players, in the steps of the nearest.
     Follow(follow),
+    /// Go the way it was given before the players.
+    Lead(lead),
 }
 
 /// A play's row: what depends on its kind alone. Each play writes its own (`PLAY`, after its `tuning()`) and answers every field.
@@ -515,8 +519,8 @@ pub(super) struct Intent {
     /// battery's crossing, `collect`, which weighs the damage): no way out
     /// of the zone is walked for it while it has no goal.
     pub(super) zone_ok: bool,
-    /// [objective way] The goal is a waypoint of a way drawn from the humans' routes (`objective_way::Via`): the leg is walked by
-    /// the plain search, with no second lane drawn on top of it (`lane_room`), as Roam's are.
+    /// [objective way] The goal is a waypoint of a way drawn already, from the humans' routes (`objective_way::Via`) or for a calm man
+    /// (`round`): the leg is walked by the plain search, with no second lane drawn on top of it (`lane_room`), as Roam's are.
     pub(super) way_drawn: bool,
     /// A take's stand this step gave up at (`collect`): the bot keeps it,
     /// so its next take of that battery stands elsewhere.
@@ -536,6 +540,8 @@ pub(super) struct Intent {
     /// [Research] The unit the reflex keeps the bot inside ([`Leash`]); none for every play but a Capture with its ring
     /// running.
     pub(super) leash: Option<Leash>,
+    /// What it says as it begins to do this.
+    pub(super) says: Option<mission::words::Bark>,
 }
 
 impl Intent {
@@ -559,6 +565,7 @@ impl Intent {
             exact_arrive_m: None,
             use_on_meet: None,
             leash: None,
+            says: None,
         }
     }
 
@@ -652,7 +659,11 @@ impl Intent {
         }
     }
 
-    /// Along a way drawn from the humans' routes ([`Intent::way_drawn`]).
+    pub(super) fn saying(self, says: Option<mission::words::Bark>) -> Self {
+        Self { says, ..self }
+    }
+
+    /// Along a way that is drawn already ([`Intent::way_drawn`]).
     pub(super) fn way_drawn(self) -> Self {
         Self {
             way_drawn: true,
@@ -700,6 +711,10 @@ pub(super) struct BotFacts<'a> {
     pub(super) duty: Option<&'a duty::Duty>,
     /// What it has stopped its duty for, if anything.
     pub(super) errand: Option<super::alert::Errand>,
+    /// Where the enemies are who search or fight, if it goes with the players.
+    pub(super) hunters: &'a [Vec3],
+    /// What is known of the stops to which it wants to lead the players past calm enemies.
+    pub(super) gaps: &'a [(Vec3, super::alert::Gap)],
     /// Its partner (play 21), if it has one.
     pub(super) partner: Option<Place>,
     /// Whether the partner has it for partner too (a pair, play 25); a
@@ -2050,6 +2065,19 @@ impl Running {
         }
     }
 
+    /// The stops to which a guide who has this duty would lead the players if nobody noticed them on the way.
+    pub(super) fn wants_a_gap_to(&self, duty: Option<&duty::Duty>) -> Vec<Vec3> {
+        match (self, duty.and_then(duty::Duty::lead)) {
+            (Self::Lead(state), Some(lead)) => state.wants_a_gap_to(lead),
+            _ => Vec::new(),
+        }
+    }
+
+    /// Whether a man does this while nothing is wrong, and draws all of it from the play's own numbers.
+    pub(super) fn is_a_calm_duty(&self) -> bool {
+        matches!(self, Self::Sentry(_) | Self::Round(_))
+    }
+
     /// [Research] Whether this is a Capture still walking to its stand or watch spot, the bot at `feet`
     /// (`capture::arriving`).
     pub(super) fn capture_arriving(&self, feet: Vec3) -> bool {
@@ -2146,7 +2174,7 @@ fn advanced(kind: PlayKind, target: TargetRef) -> Option<crate::v026g::bots::tun
         | PlayKind::Trade | PlayKind::Heal | PlayKind::Hunt | PlayKind::Station | PlayKind::Raid | PlayKind::Buddy
         | PlayKind::Resupply | PlayKind::Breach | PlayKind::TrapSpot | PlayKind::Capture | PlayKind::Contest
         | PlayKind::Grab | PlayKind::Evade | PlayKind::Strike | PlayKind::Prowl | PlayKind::Bring | PlayKind::Sentry | PlayKind::LookInto | PlayKind::Round
-        | PlayKind::Follow, _) => None,
+        | PlayKind::Follow | PlayKind::Lead, _) => None,
     }
 }
 

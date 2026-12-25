@@ -84,7 +84,7 @@ recording played back has no lobby to return to, and stops the game as before.
 
 **In the world.** The core's start (0x2D3820) binds every place's things (0x321820), then the map's (0x2D3B29). The set
 is bound in between (`world.places_bound`, 0x2D3896), as a pocket's is (0x3067A0). The list of what a world saves has
-no count and no names, so this place in it is the world's form: `srp_validate::world::Kind::own_traps`. A trap that is not
+no count and no names, so this place in it is the world's form: `srp_validate::world::WorldBeyond::own_traps`. A trap that is not
 laid is one zero byte, one that lies 77. The game's client puts a pocket's set into the list of what is drawn too
 (0x2479D0), for the preview of a trap about to be laid (0x247AB0), which asks for the holder in every frame. Nobody
 lays these by hand, so only the traps are put there.

@@ -148,8 +148,10 @@ impl Side {
 /// has leave each other alone.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Relations {
-    /// Each two sides that leave each other alone.
+    /// Each two sides that leave each other alone, and no more.
     at_peace: Vec<[Side; 2]>,
+    /// Each two sides that stand together.
+    allied: Vec<[Side; 2]>,
     /// The men whom their enemies treat in a way of their own.
     treated: BTreeMap<Place, Treated>,
 }
@@ -164,9 +166,14 @@ pub(crate) struct Treated {
 }
 
 impl Relations {
-    /// Of a match in which these leave each other alone, two by two.
+    /// Of a match in which these leave each other alone, two by two, and no more.
     pub(crate) fn with_peace_between(pairs: impl IntoIterator<Item = [Side; 2]>) -> Self {
         Self { at_peace: pairs.into_iter().collect(), ..Self::default() }
+    }
+
+    /// And these stand together, two by two.
+    pub(crate) fn with_allies(self, pairs: impl IntoIterator<Item = [Side; 2]>) -> Self {
+        Self { allied: pairs.into_iter().collect(), ..self }
     }
 
     /// How his enemies treat the man at `place` now. Whoever senses or chooses one asks here.
@@ -180,8 +187,17 @@ impl Relations {
 
     /// Whether `one`'s men fight `other`'s. The same both ways round.
     pub(crate) fn foes(&self, one: Side, other: Side) -> bool {
-        one != other && !self.at_peace.iter().any(|&pair| pair == [one, other] || pair == [other, one])
+        !self.are_allies(one, other) && !is_among(&self.at_peace, one, other)
     }
+
+    /// Whether what befalls `one`'s men is `other`'s business: they are the same side, or stand together. The same both ways round.
+    pub(crate) fn are_allies(&self, one: Side, other: Side) -> bool {
+        one == other || is_among(&self.allied, one, other)
+    }
+}
+
+fn is_among(pairs: &[[Side; 2]], one: Side, other: Side) -> bool {
+    pairs.iter().any(|&pair| pair == [one, other] || pair == [other, one])
 }
 
 /// The part of a side that a place stands in.
@@ -481,6 +497,22 @@ mod tests {
             assert_eq!([relations.foes(one, other), relations.foes(other, one)], [foes; 2], "{one}, {other}");
         }
         assert!(Relations::default().foes(bandits, captive));
+    }
+
+    #[test]
+    fn sides_that_stand_together_are_no_foes_and_those_at_peace_no_allies() {
+        let [players, bandits, army, captive] = [0, 1, 4, 5].map(Side::party);
+        let relations = Relations::with_peace_between([[bandits, captive]]).with_allies([[army, players]]);
+        for (one, other, allies, foes) in [
+            (players, army, true, false),
+            (bandits, bandits, true, false),
+            (bandits, captive, false, false),
+            (bandits, army, false, true),
+        ] {
+            for (one, other) in [(one, other), (other, one)] {
+                assert_eq!((relations.are_allies(one, other), relations.foes(one, other)), (allies, foes), "{one}, {other}");
+            }
+        }
     }
 
     /// A rung has all below it: a team has mates and a base, a party mates alone, a lone player neither.

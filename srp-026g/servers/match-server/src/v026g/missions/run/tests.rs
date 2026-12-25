@@ -448,6 +448,27 @@ fn a_task_that_was_done_is_not_lost_with_the_mission() {
 }
 
 #[test]
+fn a_radio_works_until_a_step_cuts_it() {
+    let ring = "
+    on enter=orchard again=0 if=\"radio(mill) == 1\" {
+        add rung 1
+    }
+    on enter=bank {
+        cut-radio mill
+        cut-radio mill
+    }
+    on enter=bank if=\"rung == 2\" {
+        win
+    }";
+    let mut play = play(&facts(&["rung"]), &[("ring", ring)]);
+    play.enter(1, "orchard");
+    play.enter(2, "bank");
+    play.enter(3, "orchard");
+    assert_eq!(play.fact("rung"), 1);
+    assert_eq!(play.timeline().matches("the radio of mill is dead").count(), 1);
+}
+
+#[test]
 fn what_others_are_to_do_comes_in_the_order_of_the_steps() {
     let ring = "
     on enter=bank {

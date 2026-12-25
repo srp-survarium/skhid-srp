@@ -6,7 +6,7 @@ use mission::story::Happening;
 use mission::{Language, Name, Played, Seconds, Spot, Text};
 
 use super::super::meadow::{self, Bell, Play, name};
-use super::super::run::Use;
+use super::super::watch::Offer;
 use super::{Around, Moment, Teller};
 
 pub struct Nobody;
@@ -118,21 +118,22 @@ impl Show {
 fn moment<'a>(
     play: &'a Play,
     around: &'a dyn Around,
-    offered: &'a BTreeMap<usize, Use<'a>>,
+    offered: &'a BTreeMap<usize, Offer<'a>>,
 ) -> Moment<'a> {
     Moment {
         run: &play.run,
         world: &play.world,
         around,
         offered,
+        friends: const { &BTreeMap::new() },
     }
 }
 
 /// What the player at place 3 could use now, who looks at this.
-fn offered<'a>(play: &'a Play, looks_at: Option<&Spot>) -> BTreeMap<usize, Use<'a>> {
+fn offered<'a>(play: &'a Play, looks_at: Option<&Spot>) -> BTreeMap<usize, Offer<'a>> {
     let uses = play.run.uses(play.run.state().time, &play.world);
     let before = uses.into_iter().find(|one| Some(one.spot) == looks_at);
-    before.map(|one| (3, one)).into_iter().collect()
+    before.map(|one| (3, Offer::Use(one))).into_iter().collect()
 }
 
 /// A stage without a goal that says these steps when a player comes to the bank.

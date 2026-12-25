@@ -1,5 +1,6 @@
 //! What a man of a mission's group makes of a mate who dies: he hears his cry, sees him fall, or finds him where he lies. A man whom
 //! nobody saw or heard die is at his post for his group until then ([`Group::known`]), or until he who walks or sits with him misses him.
+//! A dead man of another group on his side, or on an allied one, tells him something only if he sees him.
 
 use mapdata::Vec3;
 use mission::cast::Patrol;
@@ -10,13 +11,22 @@ use super::super::super::view::{Death, MatchView, Place, PlaceView, Sound, Sound
 use super::super::Due;
 use super::Watch;
 
-/// A man of a group who died, and where he lies: for as long as the match lasts, whatever becomes of his body in the games.
+/// A man who died, and where he lies: for as long as the match lasts, whatever becomes of his body in the games.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Fallen {
+    pub(super) whose: Whose,
     pub(super) man: Place,
     pub(super) at: Vec3,
     /// Who killed him, for the match alone: no man of the group goes by it.
     pub(super) by: Option<Place>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Whose {
+    /// A man of the group: what it knows of him is [`Group::known`].
+    ItsOwn,
+    /// A man of another group that stands with this one. `is_found`: a man of this group has told the others of him.
+    OfItsAllies { is_found: bool },
 }
 
 /// In metres over the place where a man died: the middle of him as he falls, and as he lies.
@@ -37,8 +47,23 @@ fn shot_heard(killers: &[Place], died: u32, view: &MatchView) -> Shot {
 impl Watch {
     /// The death of one of its men at the hands of `killers`, as the match has it: how loud it was, and where he lies.
     pub(crate) fn learns_of(&mut self, death: &Death, killers: &[Place], view: &MatchView) {
-        let fallen = Fallen { man: death.place, at: death.at, by: killers.first().copied() };
+        let fallen = Fallen { whose: Whose::ItsOwn, man: death.place, at: death.at, by: killers.first().copied() };
         self.falls(fallen, death.time, shot_heard(killers, death.time, view));
+    }
+
+    /// The death of a man of another group that stands with this one, at the hands of `killers`.
+    pub(crate) fn has_an_ally_dead(&mut self, death: &Death, killers: &[Place]) {
+        let whose = Whose::OfItsAllies { is_found: false };
+        self.fallen.push(Fallen { whose, man: death.place, at: death.at, by: killers.first().copied() });
+    }
+
+    /// One of its men has told the others that this man is dead.
+    pub(super) fn has_found(&mut self, man: Place) {
+        for fallen in self.fallen.iter_mut().filter(|fallen| fallen.man == man) {
+            if let Whose::OfItsAllies { is_found } = &mut fallen.whose {
+                *is_found = true;
+            }
+        }
     }
 
     /// One of its men died.
@@ -79,7 +104,7 @@ impl Company<'_> {
     }
 }
 
-/// What a man of the group who sees by `eyes` learns of his mates' deaths in this think. `had`: of how many of the dead he had news before.
+/// What a man of the group who sees by `eyes` learns of the dead in this think. `had`: of how many of the dead he had news before.
 pub(super) fn events(due: &Due, eyes: Option<&Eyes>, watch: &Watch, with: Company, had: usize) -> Vec<Event> {
     let sees = Sees { due, senses: Senses::by(eyes, due.tuning) };
     let of_one = |(nth, fallen): (usize, &Fallen)| {
@@ -87,11 +112,16 @@ pub(super) fn events(due: &Due, eyes: Option<&Eyes>, watch: &Watch, with: Compan
         if fallen.man == due.me.place {
             return None;
         }
-        if watch.group.known(fallen.man) == Some(Known::Dead) {
+        let is_known = match fallen.whose {
+            Whose::ItsOwn => watch.group.known(fallen.man) == Some(Known::Dead),
+            Whose::OfItsAllies { is_found } => is_found,
+        };
+        if is_known {
             return Some(Event::Dead(fallen.man));
         }
         let away = due.me.feet.distance_xz(fallen.at);
-        let kind = if is_news && away <= due.tuning.alert.hears.cry_m.get() {
+        let hears_him = fallen.whose == Whose::ItsOwn && away <= due.tuning.alert.hears.cry_m.get();
+        let kind = if is_news && hears_him {
             SignKind::Heard(Noise::Cry(fallen.man))
         } else if is_news && sees.him_fall(fallen) {
             SignKind::MateFell(fallen.man)
@@ -166,11 +196,36 @@ mod tests {
             s.bot(MATE, 0, lies);
             s.tactics.leaves = Leaves::hiding(hidden);
             let mut watch = Watch::for_test([0, MATE]);
-            watch.falls(Fallen { man: MATE, at: lies, by: None }, 0, Shot::Quiet);
+            watch.falls(Fallen { whose: Whose::ItsOwn, man: MATE, at: lies, by: None }, 0, Shot::Quiet);
             let due = Due { now: 60_000, view: &s.view, me: &s.view.places[0], tactics: &s.tactics, tuning: &Tuning::default() };
             let found = Sign { kind: SignKind::Body(MATE), at: Where::At(lies), time: Time::of_clock(due.now) };
             let want = if is_found { vec![Event::Sign(found)] } else { vec![] };
             assert_eq!(events(&due, None, &watch, Company { beside: &[], follows: None }, 1), want, "{away_m} m away, {hidden} of him hidden");
+        }
+    }
+
+    /// The others' man falls 6 m in front of the man or behind his back, and fights and pairs change nothing: he is no mate of his.
+    #[test]
+    fn a_dead_man_of_the_allies_is_seen_and_neither_heard_nor_missed() {
+        let stands = Vec3::new(20.0, 0.0, 15.0);
+        for (ahead_m, sees_him) in [(6.0, true), (-6.0, false)] {
+            let at = stands + Vec3::new(0.0, 0.0, ahead_m);
+            let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
+            s.bot(0, 0, stands).yaw = 0.0;
+            s.bot(MATE, 0, at);
+            let mut watch = Watch::for_test([0]);
+            watch.has_an_ally_dead(&Death { place: MATE, at, time: 0 }, &[]);
+            watch.group.step(Time::of_clock(500), GroupEvent::EnemyAbout, &watch.numbers);
+            let tuning = Tuning::default();
+            let due = Due { now: 1_000, view: &s.view, me: &s.view.places[0], tactics: &s.tactics, tuning: &tuning };
+            let eyes = Eyes::of(Alert::Calm, &Kind::ANY_MAN, watch.numbers.notice, &tuning.alert.eyes);
+            let learns = |watch: &Watch, had| events(&due, eyes.as_ref(), watch, Company { beside: &[MATE], follows: None }, had);
+            let sign = |kind| Event::Sign(Sign { kind, at: Where::At(at), time: Time::of_clock(due.now) });
+            let seen = |kind| Vec::from_iter(sees_him.then_some(sign(kind)));
+            assert_eq!(learns(&watch, 0), seen(SignKind::MateFell(MATE)), "{ahead_m} m ahead");
+            assert_eq!(learns(&watch, 1), seen(SignKind::Body(MATE)), "{ahead_m} m ahead");
+            watch.has_found(MATE);
+            assert_eq!(learns(&watch, 1), [Event::Dead(MATE)]);
         }
     }
 
@@ -193,7 +248,7 @@ mod tests {
             s.bot(0, 0, stands).yaw = 0.0;
             s.bot(MATE, 0, falls);
             let mut watch = Watch::for_test([0, MATE]);
-            watch.falls(Fallen { man: MATE, at: falls, by: None }, 0, Shot::Quiet);
+            watch.falls(Fallen { whose: Whose::ItsOwn, man: MATE, at: falls, by: None }, 0, Shot::Quiet);
             if fights {
                 watch.group.step(Time::of_clock(500), GroupEvent::EnemyAbout, &watch.numbers);
             }

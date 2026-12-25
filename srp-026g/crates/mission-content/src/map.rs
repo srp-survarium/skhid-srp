@@ -78,7 +78,7 @@ fn camera(line: Given) -> Camera {
     }
 }
 
-fn area(line: Given) -> Result<Area, Fault> {
+pub(crate) fn area(line: Given) -> Result<Area, Fault> {
     let corner = |line: Given| [line.one("x"), line.one("z")];
     let corners: Vec<[f64; 2]> = line.block().all("v").map(corner).collect();
     let round = (line.at_most_one("at"), line.at_most_one("r"));

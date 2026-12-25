@@ -11,12 +11,13 @@ mod tests;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use mission::Drawn;
 use mission::story::Deed;
+use mission::{Drawn, Name};
 
-use super::run::{End, NoStage, Note, Round, Run, State, Use, World};
+use super::run::{End, NoStage, Note, Round, Run, State, World};
 use super::tell::{Around, Does, Moment, Pauses, Teller, Told};
-use super::watch::{Sight, Watch, offered};
+use super::watch::{Offer, Seen, Sight, ToldAFriend, Watch, offered};
+use super::word::FriendWord;
 
 /// The match around the mission at one moment.
 pub struct Scene<'a> {
@@ -34,6 +35,8 @@ pub struct Due {
     pub deeds: Vec<Deed>,
     /// What the panels are told, in this order.
     pub told: Vec<Told>,
+    /// What players have told the friends who go with them.
+    pub words: Vec<ToldAFriend>,
     /// For the timeline of the match.
     pub noted: Vec<Note>,
     /// The mission has ended just now.
@@ -71,14 +74,20 @@ impl InPlay {
     /// Takes the mission on to the moment of this scene. After its end nothing comes of it.
     pub fn round(&mut self, scene: &Scene) -> Due {
         let had_ended = self.run.state().end.is_some();
-        let happened = self.watch.look(&scene.sight, &self.run, scene.world);
+        let Seen { happened, told: words } = self.watch.look(&scene.sight, &self.run, scene.world);
         let round = self.run.round(scene.sight.at, happened, scene.world);
         let mut due = self.due(round, scene);
-        due.told.extend(self.enemies(scene));
+        due.told.extend(self.people(scene));
         Due {
+            words,
             end: due.end.filter(|_| !had_ended),
             ..due
         }
+    }
+
+    /// [`Run::has_radio`].
+    pub fn has_radio(&self, site: &Name) -> bool {
+        self.run.has_radio(site)
     }
 
     pub fn keep(&self) -> Kept {
@@ -108,6 +117,7 @@ impl InPlay {
         let moment = moment(&self.run, scene, &offered);
         Due {
             told: self.teller.hears(from, line, moment),
+            words: called(from, line, scene).into_iter().collect(),
             ..Due::default()
         }
     }
@@ -117,10 +127,10 @@ impl InPlay {
         self.teller.leaves(from);
     }
 
-    fn enemies(&mut self, scene: &Scene) -> Vec<Told> {
+    fn people(&mut self, scene: &Scene) -> Vec<Told> {
         let offered = offered(&scene.sight, &self.run, scene.world);
         let moment = moment(&self.run, scene, &offered);
-        self.teller.enemies(scene.done, moment)
+        self.teller.people(scene.done, moment)
     }
 
     fn due(&mut self, round: Round, scene: &Scene) -> Due {
@@ -130,21 +140,37 @@ impl InPlay {
         Due {
             deeds: round.deeds,
             told,
+            words: Vec::new(),
             noted: round.noted,
             end: self.run.state().end.clone(),
         }
     }
 }
 
+/// `C 7`: a living player calls the friend at place 7 of the match, from however far, who waits by a player's word. None: the line says
+/// nothing of the kind, or somebody else has called him already.
+fn called(from: usize, line: &str, scene: &Scene) -> Option<ToldAFriend> {
+    let place: usize = line.strip_prefix("C ")?.parse().ok()?;
+    let mut friends = scene.sight.friends.iter();
+    let (name, friend) = friends.find(|(name, _)| scene.around.place_of(name) == Some(place))?;
+    let word = friend.offers.filter(|&word| word != FriendWord::Wait)?;
+    scene.sight.players.contains_key(&from).then(|| ToldAFriend {
+        by: from,
+        friend: name.clone(),
+        word,
+    })
+}
+
 fn moment<'a>(
     run: &'a Run,
-    scene: &Scene<'a>,
-    offered: &'a BTreeMap<usize, Use<'a>>,
+    scene: &'a Scene<'a>,
+    offered: &'a BTreeMap<usize, Offer<'a>>,
 ) -> Moment<'a> {
     Moment {
         run,
         world: scene.world,
         around: scene.around,
         offered,
+        friends: &scene.sight.friends,
     }
 }

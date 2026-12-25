@@ -6,7 +6,8 @@ use mission::story::Happening;
 use mission::{Name, Seconds, Spot};
 
 use super::super::meadow::{Bell, Play, name};
-use super::{Eye, Player, Press, Sight, Watch, offered};
+use super::super::word::{Friend, FriendWord};
+use super::{Eye, Offer, Player, Press, Seen, Sight, Watch, offered};
 
 /// The bridge stands 5 m east of the tree, and the baker 5 m east of the bridge, if a test says nothing else.
 const TREE: Position = at(0.0, 0.0);
@@ -37,6 +38,8 @@ struct Watched {
     play: Play,
     watch: Watch,
     baker: Position,
+    /// What the baker can be told now.
+    word: Option<FriendWord>,
     /// A wall stands across the way so far to the east. The floor is at the height of the points.
     wall: Option<f64>,
 }
@@ -73,6 +76,7 @@ impl Watched {
             play,
             watch: Watch::default(),
             baker: BAKER,
+            word: None,
             wall: None,
         }
     }
@@ -88,6 +92,7 @@ impl Watched {
             at: Duration::from_millis(millis),
             players: players.iter().cloned().collect(),
             characters: BTreeMap::from([(name("baker"), self.baker)]),
+            friends: BTreeMap::from([(name("baker"), Friend { offers: self.word, last: None })]),
             is_clear: &|from, to| {
                 let is_past = |wall: f64| (from.x < wall) != (to.x < wall);
                 to.y > 0.0 && !self.wall.is_some_and(is_past)
@@ -98,12 +103,14 @@ impl Watched {
 
     /// What the watch tells at this time, when these players live.
     fn look(&mut self, millis: u64, players: &[(usize, Player)]) -> Vec<String> {
-        let happened = self.with_sight(millis, players, |watch, play, sight| {
+        let Seen { happened, told } = self.with_sight(millis, players, |watch, play, sight| {
             watch.look(sight, &play.run, &play.world)
         });
-        let told = happened.iter().map(|happened| {
+        let told = told.iter().map(|told| format!("{millis} {} tells {} {:?}", told.by, told.friend, told.word));
+        let seen = happened.iter().map(|happened| {
             let what = match &happened.what {
                 Happening::Enter(area) => format!("enters {area}"),
+                Happening::Arrived { who, at } => format!("{who} comes to {at}"),
                 Happening::Use { spot, hold } => {
                     format!("uses {}{}", word(spot), held(*hold))
                 }
@@ -111,7 +118,7 @@ impl Watched {
             };
             format!("{} {what}", happened.at.as_millis())
         });
-        told.collect()
+        seen.chain(told).collect()
     }
 
     /// The same for one player, with these presses of his use key.
@@ -133,7 +140,10 @@ fn offers(watched: &mut Watched, players: &[(usize, Player)]) -> Vec<String> {
     watched.with_sight(1000, players, |_, play, sight| {
         let offered = offered(sight, &play.run, &play.world).into_iter();
         let words =
-            offered.map(|(place, one)| format!("{place} {}{}", word(one.spot), held(one.hold)));
+            offered.map(|(place, offer)| match offer {
+                Offer::Use(one) => format!("{place} {}{}", word(one.spot), held(one.hold)),
+                Offer::Word(word) => format!("{place} {word:?}"),
+            });
         words.collect()
     })
 }
@@ -161,6 +171,47 @@ fn from_to(down: u64, up: u64) -> Press {
 }
 
 const NOTHING: [&str; 0] = [];
+
+#[test]
+fn at_a_friend_at_whom_no_rule_waits_the_key_is_a_players_word() {
+    let before_him = player(9.0, at(10.0, 1.2));
+    let presses = |down| Player {
+        presses: since(down).to_vec(),
+        ..before_him.clone()
+    };
+    let mut watched = Watched::new();
+    watched.word = Some(FriendWord::Wait);
+    assert_eq!(offers(&mut watched, &[(0, before_him.clone())]), ["0 baker"]);
+    let used = watched.look(1000, &[(0, presses(900))]);
+    assert_eq!(used, ["1000 enters bank", "900 uses baker"]);
+
+    let ring = "
+    on use=tree prompt=\"Ring\" {
+        win
+    }";
+    watched.play = Play::of(&Bell {
+        stages: &[("ring", ring)],
+        ..Bell::default()
+    });
+    assert_eq!(offers(&mut watched, &[(0, before_him.clone())]), ["0 Wait"]);
+    assert_eq!(watched.look(1100, &[(0, presses(900))]), NOTHING, "the key was down before");
+    assert_eq!(watched.look(1200, &[(0, presses(1150))]), ["1200 0 tells baker Wait"]);
+    assert_eq!(watched.look(1300, &[(0, presses(1150))]), NOTHING, "once a press");
+    watched.word = None;
+    assert_eq!(watched.look(1400, &[(0, presses(1350))]), NOTHING, "he takes no word now");
+}
+
+/// He passes the bridge, turns round and comes back to it.
+#[test]
+fn a_character_comes_to_a_point_each_time_that_he_gets_near_it() {
+    let mut watched = Watched::new();
+    let mut told = Vec::new();
+    for (second, x) in [10.0, 7.5, 6.5, 5.0, 2.5, 4.0].into_iter().enumerate() {
+        watched.baker = at(x, 0.0);
+        told.extend(watched.look(second as u64 * 1000, &[]));
+    }
+    assert_eq!(told, ["2000 baker comes to bridge", "5000 baker comes to bridge"]);
+}
 
 #[test]
 fn each_player_comes_into_an_area_when_he_was_not_in_it_before() {

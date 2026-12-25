@@ -11142,7 +11142,7 @@ level is loaded, as by its player's own leave (patch 120), and the log says why.
 stand in the match's options. No other match makes the set.
 
 A mission's world has the 24 traps in its list of objects, so this exe and the match server's world check go together
-(`srp_validate::world::Kind::own_traps`). No released game plays a mission: `simulation_changes.tsv` has no row. See
+(`srp_validate::world::WorldBeyond::own_traps`). No released game plays a mission: `simulation_changes.tsv` has no row. See
 [the note](../docs/notes/bear_traps.md#a-missions-own-traps-exe-patch-605).
 
 ## The goal's pin in the world (patch 602, unreleased)

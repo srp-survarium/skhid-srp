@@ -129,7 +129,7 @@ words! {
         Stranger = "stranger", GuideWait = "guide-wait", GuideNow = "guide-now", GuideEarly = "guide-early",
         GuideNoGap = "guide-no-gap", WayClear = "way-clear", MenAhead = "men-ahead",
         StaysDown = "stays-down", WaitsHere = "waits-here", ComesAlong = "comes-along",
-        StillHere = "still-here",
+        StillHere = "still-here", Bell = "bell",
     }
 
     /// Which of the lines that say what an enemy does the players read.
@@ -172,6 +172,11 @@ words! {
     /// What a fight does to a talk or a scene.
     OnFight in "on-fight" {
         Pause = "pause", Stop = "stop", Ignore = "ignore",
+    }
+
+    /// How a man who knows the way walks it with the players; none of these: plainly, at their pace.
+    How in "how" {
+        Cover = "cover", Quiet = "quiet",
     }
 
     /// What the death of an actor does.

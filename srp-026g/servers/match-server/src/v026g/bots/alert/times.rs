@@ -42,7 +42,6 @@ pub(crate) struct Numbers {
     pub(super) turn: Duration,
     pub(super) faces: Duration,
     pub(super) second_sign: Duration,
-    pub(super) walk: Duration,
     pub(super) look: Duration,
     pub(super) one_look: Metres,
     pub(super) report: Duration,
@@ -53,6 +52,12 @@ pub(crate) struct Numbers {
     pub(super) search: Duration,
     pub(super) vain_look: Duration,
     pub(super) vain_looks: u8,
+    /// So long a man takes to the place of a sign at the most.
+    pub(crate) walk: Duration,
+    /// So far a man's shout carries.
+    pub(crate) shout: Metres,
+    /// How long it takes to ring the bell.
+    pub(crate) ring: Duration,
     /// A factor on every time he needs to be sure of somebody ([`super::Eyes`]).
     pub(crate) notice: Positive,
 }
@@ -77,6 +82,8 @@ impl Numbers {
             search: time(level.search_s),
             vain_look: time(tuning.vain_look_s),
             vain_looks: tuning.vain_looks,
+            shout: tuning.shout_m,
+            ring: time(tuning.bell.ring_s),
             notice: level.notice,
         })
     }

@@ -1,8 +1,8 @@
 {
-  "form": 17,
-  "hash": "0a6683a7e060d60350523c5f8e7dff85c946841a3bbd9332153c7e31d0d2ae97",
+  "form": 23,
+  "hash": "26de0179471dd354894e2fdfb712633700f2cfb8edfb34a28ee746d466c2725c",
   "mission": {
-    "sources": "51befd177f822c213543bb70ee98449ea4951cae6e782c33af34c6d26b6615f6",
+    "sources": "22d4dc7bc1491720745d00bc6310f53f63023a87e9e15985b4e3d9c63d5b6547",
     "head": {
       "name": "first",
       "version": 1,
@@ -11,7 +11,7 @@
       "map": "meadow",
       "humans": {
         "least": 1,
-        "most": 1
+        "most": 2
       },
       "time_limit": 60.0,
       "restarts": 0,
@@ -56,7 +56,8 @@
         }
       ],
       "stages": [
-        "crossing"
+        "crossing",
+        "mill"
       ],
       "tracks": [],
       "bonus": 500
@@ -583,6 +584,16 @@
           "yaw": null,
           "entry": null,
           "seat": null
+        },
+        "well": {
+          "position": {
+            "x": 9.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "yaw": null,
+          "entry": null,
+          "seat": null
         }
       },
       "respawn_groups": {
@@ -999,7 +1010,7 @@
                   "has_body": true
                 },
                 "needed": {
-                  "Stage": "crossing"
+                  "Stage": "mill"
                 }
               }
             }
@@ -1016,7 +1027,21 @@
             }
           }
         }
-      }
+      },
+      "roll_calls": [
+        {
+          "caller": "herd",
+          "at": "bridge",
+          "asks": [
+            "villagers",
+            "idle"
+          ],
+          "every": {
+            "low": 60.0,
+            "high": 90.0
+          }
+        }
+      ]
     },
     "traps": {
       "ditch": {
@@ -1030,7 +1055,7 @@
       },
       "gate": {
         "at": [
-          "bridge"
+          "well"
         ],
         "spares": []
       }
@@ -1063,25 +1088,6 @@
             "only_if": null,
             "fires": "Once",
             "steps": [
-              {
-                "Deed": {
-                  "Wave": {
-                    "wave": 0,
-                    "group": "raiders",
-                    "from": [
-                      "bridge",
-                      "tree_1"
-                    ],
-                    "after": null,
-                    "entry_wait": 20.0,
-                    "order": {
-                      "Stay": "bridge"
-                    },
-                    "count": 4,
-                    "per_player": 1.0
-                  }
-                }
-              },
               {
                 "Objective": {
                   "objective": "find",
@@ -1126,7 +1132,7 @@
             ]
           },
           {
-            "line": 16,
+            "line": 11,
             "on": {
               "Happening": {
                 "Enter": "bridge_end"
@@ -1178,7 +1184,10 @@
                       }
                     },
                     "order": {
-                      "Follow": "Humans"
+                      "Follow": {
+                        "who": "Humans",
+                        "listens": true
+                      }
                     }
                   }
                 }
@@ -1207,7 +1216,7 @@
             ]
           },
           {
-            "line": 28,
+            "line": 23,
             "on": {
               "Happening": {
                 "Use": {
@@ -1226,7 +1235,7 @@
             ]
           },
           {
-            "line": 31,
+            "line": 26,
             "on": {
               "Happening": {
                 "Use": {
@@ -1242,12 +1251,12 @@
             "fires": "Once",
             "steps": [
               {
-                "Goto": "crossing"
+                "Goto": "mill"
               }
             ]
           },
           {
-            "line": 34,
+            "line": 29,
             "on": {
               "Happening": {
                 "Seen": "villagers"
@@ -1274,7 +1283,7 @@
             ]
           },
           {
-            "line": 38,
+            "line": 33,
             "on": {
               "Timer": "brew"
             },
@@ -1296,7 +1305,7 @@
             ]
           },
           {
-            "line": 42,
+            "line": 37,
             "on": {
               "When": {
                 "Numbers": {
@@ -1322,7 +1331,7 @@
             ]
           },
           {
-            "line": 45,
+            "line": 40,
             "on": {
               "Happening": {
                 "Done": {
@@ -1343,7 +1352,7 @@
             ]
           },
           {
-            "line": 48,
+            "line": 43,
             "on": {
               "NoProgress": 120.0
             },
@@ -1359,7 +1368,7 @@
             ]
           },
           {
-            "line": 51,
+            "line": 46,
             "on": {
               "Happening": {
                 "Use": {
@@ -1386,6 +1395,53 @@
               {
                 "Fail": "Burnt."
               }
+            ]
+          }
+        ]
+      },
+      "mill": {
+        "goal": null,
+        "rules": [
+          {
+            "line": 3,
+            "on": "Entered",
+            "prompt": null,
+            "only_if": null,
+            "fires": "Once",
+            "steps": [
+              {
+                "Deed": {
+                  "Wave": {
+                    "wave": 0,
+                    "group": "raiders",
+                    "from": [
+                      "bridge",
+                      "tree_1"
+                    ],
+                    "after": null,
+                    "entry_wait": 20.0,
+                    "order": {
+                      "Stay": "bridge"
+                    },
+                    "count": 4,
+                    "per_player": 1.0
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "line": 10,
+            "on": {
+              "Happening": {
+                "Enter": "bridge_end"
+              }
+            },
+            "prompt": null,
+            "only_if": null,
+            "fires": "Once",
+            "steps": [
+              "Win"
             ]
           }
         ]

@@ -10,6 +10,7 @@ use mission::map::Position;
 use mission::{Drawn, Name};
 
 use super::cast::{Begins, Out, begins};
+use super::posts::Posts;
 use super::entries::{APART, Field, Ways};
 
 /// A man comes into the match at this point.
@@ -54,9 +55,11 @@ pub enum Stands {
 }
 
 /// The bodies of a mission that is being played, by the men they are for.
+#[derive(Clone, Debug, PartialEq)]
 pub struct Bodies(Vec<Member>);
 
 /// One of the mission's people.
+#[derive(Clone, Debug, PartialEq)]
 struct Member {
     state: State,
     /// He is one of the living before the match has had him.
@@ -70,7 +73,7 @@ struct Member {
 }
 
 /// The times are the match's, in milliseconds.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 enum State {
     /// He has no body and does not wait for one.
     Out(Out),
@@ -115,8 +118,8 @@ enum Search {
 const LOOKS_FOR_AN_ENTRY: u32 = 60_000;
 
 impl Bodies {
-    pub fn begin(mission: &Drawn) -> Bodies {
-        let men = mission.cast.men().into_iter().zip(begins(mission));
+    pub fn begin(mission: &Drawn, posts: &Posts) -> Bodies {
+        let men = mission.cast.men().into_iter().zip(begins(mission, posts));
         let members = men.map(|(man, begins)| Member {
             is_from_the_start: !matches!(begins, Begins::Out(Out::Awaited | Out::NoPlace)),
             is_needed: man.character.is_some_and(|own| own.needed.is_some()),
@@ -435,6 +438,7 @@ mod tests {
     use mission::map::{Entry as MayEnter, Position};
     use mission::kept_mission;
 
+    use super::super::cast::posts_at_start;
     use super::super::meadow::drawn;
     use super::*;
 
@@ -500,7 +504,7 @@ mod tests {
                 }
             }
             let mission = drawn(mission);
-            let mut bodies = Bodies::begin(&mission);
+            let mut bodies = Bodies::begin(&mission, &posts_at_start(&mission));
             let first = told(bodies.first(500));
             assert_eq!(first, [at(1, "bridge"), at(4, "bridge")]);
             let mut play = Play {
@@ -787,7 +791,8 @@ mod tests {
         let man = mission.cast.groups[&name("villagers")].people[1].clone();
         let herd = mission.cast.groups.get_mut(&name("herd"));
         herd.expect("the herd of the barn").people = vec![man];
-        let mut bodies = Bodies::begin(&drawn(mission));
+        let mission = drawn(mission);
+        let mut bodies = Bodies::begin(&mission, &posts_at_start(&mission));
         assert!(bodies.out().any(|out| out == (4, Out::Inside)));
         assert!(bodies.bring(4, vec![name("log")], None, 0));
         assert_eq!(bodies.presence(4), Presence::Alive);
@@ -798,7 +803,8 @@ mod tests {
         let mut mission = kept_mission();
         let villagers = mission.cast.groups.get_mut(&name("villagers"));
         villagers.expect("villagers").life = None;
-        let bodies = Bodies::begin(&drawn(mission));
+        let mission = drawn(mission);
+        let bodies = Bodies::begin(&mission, &posts_at_start(&mission));
         let presence = [0, 1, 2, 3].map(|man| bodies.presence(man));
         let (awaited, alive) = (Presence::Awaited, Presence::Alive);
         assert_eq!(presence, [awaited, awaited, awaited, alive]);

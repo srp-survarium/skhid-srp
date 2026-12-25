@@ -74,7 +74,6 @@ use crate::v026g::bots::view::{ArtefactOnMap, BatteryState, Clock, HuntArtefact,
 use crate::v026g::bots::{Bots, Note};
 use crate::v026g::drive::{self, Drive};
 use crate::v026g::missions;
-use crate::v026g::range_targets::RangeTargets;
 use crate::v026g::shown::{Body, Shown};
 use crate::v026g::registry::{BotIdentity, Equipment};
 
@@ -284,9 +283,11 @@ impl Walkers {
                 return None;
             }
         };
-        let (scopes, relations) = match &formed.mission {
-            Some(mission) => (missions::bots::scopes(&mission.cast, &sides), missions::bots::relations(&mission.cast, &sides)),
-            None => (sides.into_iter().map(Scope::whole).collect(), Relations::default()),
+        let (scopes, relations) = match &formed.beyond {
+            Beyond::Mission { drawn, men, .. } => {
+                (missions::bots::scopes(&drawn.cast, men, &sides), missions::bots::relations(&drawn.cast, men, &sides))
+            }
+            Beyond::Plain | Beyond::Range(_) => (sides.into_iter().map(Scope::whole).collect(), Relations::default()),
         };
         let loaded = settings.bot_tuning.for_match();
         let tuning = loaded.tuning().clone();
@@ -421,10 +422,13 @@ impl Walkers {
         })
         .map(|mut walkers| {
             walkers.bots.set_relations(relations);
-            if let Some(mission) = &formed.mission
-                && let Err(why) = missions::bots::times(mission).and_then(|times| walkers.bots.keep_watch(&times))
-            {
-                log::error!("Match {id:#x}: the mission's people go by no alarm: {why}");
+            if let Beyond::Mission { drawn: mission, men, .. } = &formed.beyond {
+                if let Err(why) = missions::bots::times(mission).and_then(|times| walkers.bots.keep_watch(&times)) {
+                    log::error!("Match {id:#x}: the mission's people go by no alarm: {why}");
+                }
+                for (place, at) in missions::bots::bells(mission, men) {
+                    walkers.bots.hang_the_bell(place, at);
+                }
             }
             walkers.bots.set_weapons(weapons);
             walkers.bots.set_enemy_shots(enemy_shots);
@@ -984,7 +988,7 @@ fn shown(checked: &world_validation::Checked) -> Vec<Shown> {
 pub(super) enum PlaceDriver {
     /// The stage 0 script (`super::super::drive`), unless the fighting bots ([`Walkers`]) play it.
     Script(Drive),
-    /// A shooting range's target: [`RangeTargets`] makes its inputs, and it has no script at all.
+    /// A shooting range's target: [`crate::v026g::range_targets::RangeTargets`] makes its inputs, and it has no script at all.
     Target,
     /// A body of a mission, which enters when one of its people comes in ([`mission::People`]). It stands, unless the fighting
     /// bots ([`Walkers`]) play it: it has no script, as the stage 0 script fires.
@@ -994,15 +998,14 @@ pub(super) enum PlaceDriver {
 impl Game {
     /// What drives each of the server's places, by place, and a shooting range's targets: by what the places are
     /// ([`ServerPlaces`]), only bots run the stage 0 script, which fires.
-    pub(super) fn new_drives(formed: &Formed) -> (Vec<Option<PlaceDriver>>, Option<RangeTargets>) {
+    pub(super) fn new_drives(formed: &Formed) -> Vec<Option<PlaceDriver>> {
         let driven = formed.places.iter().map(|place| place.driven);
         let driver = || match formed.kind.server_places() {
             ServerPlaces::Bots => PlaceDriver::Script(Drive::new(drive::stage_0())),
             ServerPlaces::Targets => PlaceDriver::Target,
             ServerPlaces::Bodies => PlaceDriver::Body,
         };
-        let targets = formed.range.map(|stations| RangeTargets::new(formed.match_id, stations, driven.clone()));
-        (driven.map(|driven| driven.then(driver)).collect(), targets)
+        driven.map(|driven| driven.then(driver)).collect()
     }
 
     /// A place a late joiner takes: never one of the server's bots.
@@ -1064,10 +1067,10 @@ impl Game {
     /// How often to ask for a world, `every` being what the match asks:
     /// sooner while the server's bots play ([`world_period`]).
     pub(super) fn driven_refresh(&self, every: Duration) -> Duration {
-        if let Some(range) = self.range.as_ref() {
+        if let Some(range) = self.own.targets() {
             return range.world_period(every, self.settings.timing.pvb_world);
         }
-        if self.people.as_ref().is_some_and(super::mission::People::need_world) {
+        if self.own.people().is_some_and(super::mission::People::need_world) {
             return every.min(WAITING_REFRESH);
         }
         let Some(walkers) = self.walkers.as_ref().filter(|walkers| !walkers.absent) else {
@@ -1089,7 +1092,7 @@ impl Game {
         if let Some(walkers) = self.walkers.as_mut() {
             walkers.bots.input(index, time, late_ms, input);
         }
-        if let Some(story) = self.story.as_mut() {
+        if let Some(story) = self.own.story_mut() {
             story.use_key(index, time, input.actions & drive::key::USE != 0);
         }
     }
@@ -1112,10 +1115,10 @@ impl Game {
     /// (`checked`: the world format's one definition, read once).
     pub(super) fn observe_driven(&mut self, snapshot: &Snapshot, checked: &world_validation::Checked, decoded: &Decoded) {
         let id = self.id;
-        if let Some(range) = self.range.as_mut() {
+        if let Some(range) = self.own.targets_mut() {
             range.world(snapshot.time, &shown(checked));
         }
-        if let (Some(people), Some(rules)) = (self.people.as_mut(), &decoded.rules) {
+        if let (Some(people), Some(rules)) = (self.own.people_mut(), &decoded.rules) {
             people.world(snapshot.time, shown(checked), rules);
         }
         let Some(walkers) = self.walkers.as_mut() else {
@@ -1544,9 +1547,9 @@ impl Game {
             _ => 0,
         };
         let seconds = |ms: u32| ms as f32 / 1000.0;
-        let end = match self.formed.kind {
-            MatchKind::Mission => None,
-            MatchKind::Normal | MatchKind::PrivateRoom | MatchKind::WithBots(_) | MatchKind::ShootingRange => {
+        let end = match self.formed.beyond {
+            Beyond::Mission { .. } => None,
+            Beyond::Plain | Beyond::Range(_) => {
                 Some(KnownEnd { left_s: seconds(total_ms.saturating_sub(played_ms)), total_s: seconds(total_ms) })
             }
         };
@@ -1640,6 +1643,8 @@ impl Game {
             self.let_people_in(entry_now);
             self.tell_who_is_calm(entry_now);
             self.post_guards(entry_now);
+            self.sound_struck_bells(entry_now);
+            self.make_roll_calls(entry_now);
         }
         let mut due = Vec::new();
         for index in 0..self.drives.len() {
@@ -1659,7 +1664,7 @@ impl Game {
                 match self.drives[index].as_mut() {
                     Some(PlaceDriver::Script(drive)) => drive.entered(at),
                     Some(PlaceDriver::Target) => {
-                        if let Some(range) = self.range.as_mut() {
+                        if let Some(range) = self.own.targets_mut() {
                             range.entered(index);
                         }
                     }
@@ -1688,7 +1693,7 @@ impl Game {
             }
         }
         // A shooting range's targets: their keys and turns, nothing else (`range_targets::Keys`).
-        if let Some(range) = self.range.as_mut() {
+        if let Some(range) = self.own.targets_mut() {
             due.extend(range.due(clock).into_iter().map(|input| (input.place, input.time, Relayed::Input(input.input()))));
         }
         let id = self.id;
@@ -1983,7 +1988,7 @@ mod tests {
     fn a_worlds_hunt_reaches_the_bots_as_its_hud() {
         use crate::v026g::bots::view::HuntShown;
         use artefact_hunt_rule::{Event, Place, Position, Rule, Team, Time};
-        use survarium::v026g::match_msgs::snapshot::{ArtefactHunt, Rules, Timelimit};
+        use survarium::v026g::match_msgs::snapshot::{ArtefactHunt, Rules, SrpState, Timelimit};
         let params = HuntShown::rule_for_test();
         let (start, by) = (Time::from_ms(5_000), Place::new(0).expect("a place"));
         let mut rule = Rule::new(1);
@@ -2001,7 +2006,7 @@ mod tests {
             respawn: None,
             gather: None,
             tdm: None,
-            mission: None,
+            own: SrpState::None,
             research: None,
             free_for_all: None,
             freeze_tag: None,
