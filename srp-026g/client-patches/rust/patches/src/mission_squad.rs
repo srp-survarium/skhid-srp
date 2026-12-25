@@ -227,7 +227,7 @@ pub fn on_death_due(ctx: &mut Context<'_>) -> Flow<MissionSquadOnDeathDueExit> {
 /// up has no mark and lives on, as does a helper, with no key but the one he helps with.
 pub fn on_alive_tick(ctx: &mut Context<'_>) -> Flow<MissionSquadOnAliveTickExit> {
     let Some(mut player) = alive_tick(ctx) else { return Flow::Continue };
-    if is_held(&player) {
+    if player.hit_dead() && is_held(&player) {
         return Flow::Exit(MissionSquadOnAliveTickExit::Held);
     }
     mission_helper::hold(&mut player);

@@ -741,7 +741,7 @@ fn a_mate_who_found_nothing_beyond_a_shout_is_not_missed_once_he_is_back() {
         game.step(GUARD);
         farthest_m = farthest_m.max(game.game.bodies[MATE].feet.distance_xz(at(STANDS[GUARD])));
         let (known, level, after) = (game.known(MATE), game.level(GUARD), game.clock - heard);
-        assert!(known == Some(Known::Present) && level <= Alert::Wary, "{known:?}, {level:?} after {after} ms");
+        assert!(known == Some(Known::Present) && level < Alert::Searching, "{known:?}, {level:?} after {after} ms");
     }
     assert!(farthest_m > 27.0, "he was never out of a shout: {farthest_m} m");
     assert!(game.game.bodies[MATE].feet.distance_xz(at(STANDS[MATE])) < 2.0, "he is not back");
