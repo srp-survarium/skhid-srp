@@ -178,8 +178,10 @@ Ctrl+F over an item list ([item-search.md](item-search.md)), written in the clas
 
 ## Scaleform pitfalls
 
-What the game's Scaleform did differently from Flash, found building the rooms window
-(2026-10-17); each cost a game round to find.
+What the game's Scaleform did differently from Flash and from the test player, found in games;
+each cost a game round to find. The calls a check can find in the sources are refused by
+`tools/actionscript/refused_calls.py` (the mission panel's and the weight check run it): add a
+new one there with its bullet here.
 
 - **Presses on a control placed straight in a content Sprite go to that Sprite** (the event's
   target is the container); one nested a Sprite deeper works. Not masks, z-order or redraws.
@@ -190,8 +192,12 @@ What the game's Scaleform did differently from Flash, found building the rooms w
 - **`Array.concat` with more than one argument does not join the arrays:** each further argument
   came out as one element (seen 2026-11-10: `a.concat([heading],rows)` drew two rows reading
   "undefined" in the Regeneration tip and no heading; Ruffle joins them as Flash does). Join one
-  array a call (`a.concat(b)`, as every other tip does) or `push`. `scripts/weight-ui/check_ui.sh`
-  refuses a lobby source with such a call.
+  array a call (`a.concat(b)`, as every other tip does) or `push`. Refused.
+- **`String.replace` with a string pattern left a mark in the text** (`%1$s`; 2026-12-25, a
+  mission's caption; the test player fills it). Refused for a mark: take it by its place
+  (`indexOf`, the mission panel's `MissionLetters.filled`).
+- **A `split` of a line that is the mark alone gave nothing to join** (2026-12-25: a fallen mate's
+  name was missing; the test player gives two empty pieces). Refused for a mark.
 - `drawCircle` after `lineStyle` draws a stray line from the pen: draw two filled circles.
 - `BitmapData.draw` from a BitmapData that was itself drawn into shows red; repeated
   alpha-blended draws wash out to white. Draw once, from the library bitmap.
