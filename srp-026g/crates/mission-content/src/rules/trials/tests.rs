@@ -1,0 +1,70 @@
+use crate::rules::tests::broken_with;
+
+/// What is told of one test of the small mission with this in its head line and these lines in it.
+fn of_a_test(line: &str, lines: &str) -> Vec<String> {
+    let test = format!("format 1\ntest run humans=1{line} {{\n{lines}\n    expect within=60\n}}\n");
+    let cast = "format 1
+side hamlet with-players=#true
+side guards
+group watch side=guards {
+    character sentry name=villager look=villager profile=man {
+        starts at=bridge
+    }
+    life {
+        site mill
+    }
+}
+group friends side=hamlet {
+    character cook name=villager look=villager profile=man {
+        starts at=bridge
+    }
+}
+";
+    let sites = "format 1\nmap \"meadow\"\nsite mill center=bridge {\n    post door guard prio=1 at=bridge\n}\n";
+    let files = [
+        ("first/cast.kdl", cast),
+        ("maps/meadow/sites.kdl", sites),
+        ("first/tests/run.kdl", &*test),
+    ];
+    let variants = "    variant way {\n        option left {\n        }\n        option right {\n        }\n    }\n    \
+                    variant time {\n        option day {\n        }\n        option night {\n        }\n    }\n";
+    let asks = "    on enter=bridge_end if=\"variant(way) == left and variant(time) == day\" {\n        win\n    }";
+    broken_with(variants, asks, &files)
+}
+
+#[test]
+fn a_test_draws_and_says_what_the_mission_can() {
+    let told = |line: &str, lines: &str| of_a_test(line, lines);
+    let at = |line: u32, what: &str| vec![format!("first/tests/run.kdl:{line}: {what}")];
+    assert_eq!(
+        told(
+            " difficulty=normal",
+            "    draw way right\n    at crossing {\n        tell cook wait\n    }"
+        ),
+        [""; 0]
+    );
+    assert_eq!(
+        told(" difficulty=hard", ""),
+        at(
+            2,
+            "a test at 'hard', a difficulty that the mission does not offer"
+        )
+    );
+    assert_eq!(
+        told("", "    draw way day"),
+        at(3, "the variant 'way' has no option 'day'")
+    );
+    let twice = "    draw way right\n    draw way left";
+    assert_eq!(
+        told("", twice),
+        at(4, "the test draws the variant 'way' twice")
+    );
+    let foe = "    at crossing {\n        tell sentry follow\n    }";
+    assert_eq!(
+        told("", foe),
+        at(
+            4,
+            "'sentry' fights the players: a player's word is for a friend"
+        )
+    );
+}

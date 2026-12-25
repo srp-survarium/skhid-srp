@@ -31,11 +31,12 @@ class Rudnya(unittest.TestCase):
         self.assertEqual(changed, {m.PROJECT, m.CONFIG, m.DICTIONARY})
         self.assertEqual([e['values']['id'] for e in self.edits('add_entry', 'maps_dict')], [m.MAP_ID])
 
-    def test_the_config_is_a_missions_without_the_tickets_rule(self):
+    def test_the_config_is_a_missions_with_the_carried_things_rule_for_the_tickets_one(self):
         self.assertEqual({e['path']: e['to'] for e in self.list['set']},
                          {'mode/mode': m.MISSION_MODE, 'mode/parameters/match_time': m.MATCH_TIME,
-                          'mode/parameters/wait_player_percent': 0.0})
-        self.assertEqual(self.list['remove_item'], [{'file': m.CONFIG, 'path': 'mode/rules', 'value': 90}])
+                          'mode/parameters/wait_player_percent': 0.0, 'mode/rules[2]': m.THING_RULE})
+        self.assertEqual(self.list['add_value'],
+                         [{'files': [m.CONFIG], 'table': 'mode/parameters', 'key': 'victory_items_count', 'value': 1}])
 
     def test_its_name_and_description_are_the_missions_in_every_language(self):
         named = {e['from']: e['to'] for e in self.list['replace_string']}

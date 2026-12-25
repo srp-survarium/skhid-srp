@@ -93,6 +93,16 @@ impl Group {
         Self { alarm, highest: alarm.level(), vain: None, men: men.into_iter().map(|man| (man, Known::Present)).collect(), outing: None }
     }
 
+    /// A man of it comes in at this place. Who was there before him is forgotten.
+    pub(crate) fn is_joined_by(&mut self, man: Place) {
+        self.men.insert(man, Known::Present);
+    }
+
+    /// Nobody of it is at this place any more.
+    pub(crate) fn has_no_more(&mut self, man: Place) {
+        self.men.remove(&man);
+    }
+
     pub(crate) fn step(&mut self, now: Time, event: GroupEvent, numbers: &Numbers) {
         self.time_passes(now, numbers);
         match event {
@@ -178,8 +188,8 @@ impl Group {
         self.outing.map_or_else(|| hands.iter().map(|hand| hand.man).collect(), |outing| outing.takes(hands))
     }
 
-    /// Who of `hands`, whose ways are those to the bell, runs to ring it: the nearest who does not go to a trouble with one other man.
-    pub(crate) fn sends_to_ring(&self, hands: &[Hand]) -> Option<Place> {
+    /// Who of `hands`, whose ways are those to the bell or the radio, runs to it: the nearest who does not go to a trouble with one other man.
+    pub(crate) fn sends_to_run(&self, hands: &[Hand]) -> Option<Place> {
         let may_leave_the_others = self.outing.is_none_or(Outing::takes_everybody);
         let free = hands.iter().filter(|hand| may_leave_the_others || !hand.is_out);
         let free: Vec<Hand> = free.map(|&hand| Hand { is_out: false, ..hand }).collect();

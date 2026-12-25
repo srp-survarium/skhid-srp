@@ -7,14 +7,14 @@ use crate::names::{Asks, NameKind};
 use crate::{Name, Text};
 
 /// A character, a group, a side or all players.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub enum Who {
     Humans,
     Character(Name),
     Company(Company),
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub enum Company {
     Group(Name),
     Side(Name),

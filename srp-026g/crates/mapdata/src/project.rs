@@ -26,7 +26,7 @@
 
 use std::collections::HashMap;
 
-use binary_config_parser::ConfigValue;
+use binary_config_parser::{ConfigValue, part};
 
 use crate::bullet::{object_transform, BulletWorld};
 use crate::config::{children, float3, float3_or, float3_req, i32_or, str_or};
@@ -704,13 +704,14 @@ pub struct MapData {
 
 impl MapData {
     /// Loads `projects/<project>/client_project` and every library its
-    /// walker and bullet placements use.
+    /// walker and bullet placements use. `<project>+<part>` is the project
+    /// with that part composed into it ([`part`]), a map of its own.
     pub fn load(
         resources: &mut Resources,
         materials: &Materials,
         project: &str,
     ) -> Result<Self, Error> {
-        let root = resources.config(&format!("projects/{project}/client_project"))?;
+        let root = project_config(resources, project)?;
         let mut map = Self::from_config(project, &root)?;
         let mut names: HashMap<String, u32> = HashMap::new();
         let mut placements = Vec::new();
@@ -1008,6 +1009,17 @@ impl MapData {
         }
         [lo.x - margin, lo.z - margin, hi.x + margin, hi.z + margin]
     }
+}
+
+/// The config that the map `name` is built of. A part that its project does not hold is refused:
+/// the plain project's map would pass for the composed one.
+fn project_config(resources: &mut Resources, name: &str) -> Result<ConfigValue, Error> {
+    let (project, part) = part::split(name);
+    let config = resources.config(&format!("projects/{project}/client_project"))?;
+    let Some(part) = part else { return Ok(config) };
+    part::compose(&config, part)
+        .map_err(|unfit| Error(format!("{name}: the part does not fit its project: {unfit:?}")))?
+        .ok_or_else(|| Error(format!("{name}: the project has no such part")))
 }
 
 fn geometry_shapes(geometry: &ConfigValue) -> Vec<Shape> {

@@ -1,5 +1,5 @@
-# Patch 613: nobody in a mission is hurt once its fight is over (docs/notes/client_patch.md). The logic is
-# mission_harm.rs; the rule's state is patch 600's.
+# Patch 613: nobody in a mission is hurt once its fight is over, or while a short scene holds its players
+# (docs/notes/client_patch.md). The logic is mission_harm.rs; the rule's state is patch 600's.
 name = "mission_harm"
 patch = 613
 
