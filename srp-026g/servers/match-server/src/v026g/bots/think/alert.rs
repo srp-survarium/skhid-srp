@@ -7,6 +7,7 @@ mod did;
 mod fallen;
 
 use std::collections::VecDeque;
+use std::sync::Arc;
 use std::time::Duration;
 
 use mapdata::Vec3;
@@ -259,8 +260,44 @@ pub(crate) struct Watch {
     unanswered: Option<Unanswered>,
     /// What its men do now by its plan, the first task first.
     tasks: Vec<Task>,
+    /// What the plan has the group do with its ground, if anything.
+    course: Option<Course>,
+    /// What a man of it has yet to say of a change of that.
+    to_say: Option<Bark>,
     /// The match's stream for its men's own times.
     draws: Rng,
+}
+
+/// What a group does with its ground by its plan.
+#[derive(Clone, Debug, PartialEq)]
+enum Course {
+    Holds(Arc<Ground>),
+    Attacks(Arc<Ground>),
+}
+
+impl Course {
+    /// Of tasks as they are filled: an attack is told of before what the others hold meanwhile.
+    fn of(tasks: &[Task]) -> Option<Self> {
+        let attacks = tasks.iter().find_map(|task| match &task.does {
+            Does::Attacks(ground) => Some(Self::Attacks(ground.clone())),
+            Does::Keeps | Does::Holds(_) | Does::Calls { .. } => None,
+        });
+        attacks.or_else(|| {
+            tasks.iter().find_map(|task| match &task.does {
+                Does::Holds(ground) => Some(Self::Holds(ground.clone())),
+                Does::Keeps | Does::Attacks(_) | Does::Calls { .. } => None,
+            })
+        })
+    }
+
+    /// What is said as a group that did `was` does this. Who gives up what it did for another ground to hold falls back.
+    fn told_after(&self, was: Option<&Self>) -> Bark {
+        match self {
+            Self::Attacks(_) => Bark::Pushes,
+            Self::Holds(_) if was.is_some() => Bark::FallsBack,
+            Self::Holds(_) => Bark::DigsIn,
+        }
+    }
 }
 
 /// The man at the radio has asked in vain for a group.
@@ -783,7 +820,7 @@ impl Watch {
     /// Of a group with these men, calm.
     pub(crate) fn new(men: impl IntoIterator<Item = Place>, numbers: Numbers, draws: Rng) -> Self {
         let group = Group::new(men, Guard::Calm);
-        Self { group, numbers, calls: Vec::new(), fallen: Vec::new(), faced: None, bell: None, help: None, called: None, unanswered: None, tasks: Vec::new(), draws }
+        Self { group, numbers, calls: Vec::new(), fallen: Vec::new(), faced: None, bell: None, help: None, called: None, unanswered: None, tasks: Vec::new(), course: None, to_say: None, draws }
     }
 
     /// How long a man of it searches, drawn as he begins: no two of them tire together.
@@ -830,7 +867,17 @@ impl Watch {
             let goes_on = self.help.filter(|help| help.signal.hangs_at() == at);
             goes_on.unwrap_or(Help { signal: Signal::at(at, HELP_RUNS), takes, again_at: None })
         });
+        let course = Course::of(&tasks);
+        if course != self.course {
+            self.to_say = course.as_ref().map(|course| course.told_after(self.course.as_ref()));
+            self.course = course;
+        }
         self.tasks = tasks;
+    }
+
+    /// What one of its men is to say now that he knows what is going on. Once for each change.
+    pub(crate) fn take_word(&mut self) -> Option<Bark> {
+        self.to_say.take()
     }
 
     pub(crate) fn help(&self) -> Option<Help> {

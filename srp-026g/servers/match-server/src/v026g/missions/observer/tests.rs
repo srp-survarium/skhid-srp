@@ -154,6 +154,17 @@ fn what_a_man_did_is_told_of_where_he_is_while_he_lives() {
     });
 }
 
+/// The baker stands 5 m from one player, and then 45 m from the nearer of the two.
+#[test]
+fn a_call_for_help_that_nobody_is_near_enough_to_know_of_is_not_told() {
+    for (nearer_at, told) in [(25.0, 1), (-15.0, 0)] {
+        let mut a_match = Match::new();
+        a_match.places[1] = alive(nearer_at);
+        a_match.done = vec![Did { by: 2, what: Bark::CallsHelp, caused_by: None, within_m: None }];
+        a_match.look(0, |look| assert_eq!(look.scene(&|_, _| true).done.len(), told, "{nearer_at}"));
+    }
+}
+
 #[test]
 fn a_group_is_as_alert_and_as_alarmed_as_the_bots_say_of_its_men() {
     let mut a_match = Match::new();

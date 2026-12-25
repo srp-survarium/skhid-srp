@@ -15,7 +15,7 @@ use super::crowd::{Crowd, Somebody};
 use super::in_play::Scene;
 use super::men_in_places::MenInPlaces;
 use super::run::World;
-use super::tell::{Around, Does};
+use super::tell::{Around, Does, MATES_WITHIN};
 use super::watch::{Eye, Lying, Player, Press, Sight, is_at};
 use super::word::Friend;
 use crate::v026g::bots::Did;
@@ -159,6 +159,11 @@ impl Observer {
         });
         let does = |did: &Did| {
             let man = places.man_at(did.by)?;
+            // A call for help that nobody of the squad is near enough to know of is read by nobody.
+            let is_near = || living.values().any(|player| men[man].feet.is_some_and(|feet| player.feet.distance(feet) <= MATES_WITHIN));
+            if did.what == Bark::CallsHelp && !is_near() {
+                return None;
+            }
             Some(Does {
                 man,
                 what: did.what,

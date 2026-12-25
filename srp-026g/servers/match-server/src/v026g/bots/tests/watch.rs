@@ -1056,6 +1056,28 @@ fn another_man_runs_for_help_when_the_first_is_lost() {
     assert_ne!(calls(Some(first)), first);
 }
 
+/// What the men of the guard's group say of their plan while it is told them.
+fn says_of(game: &mut Match, does: Does) -> Vec<Bark> {
+    plans(game, does);
+    let mut said = Vec::new();
+    for _ in 0..100 {
+        game.until(game.clock + 100);
+        said.extend(game.bots.take_done().into_iter().map(|did| did.what));
+    }
+    said.retain(|what| matches!(what, Bark::DigsIn | Bark::FallsBack | Bark::Pushes));
+    said
+}
+
+#[test]
+fn a_man_of_the_group_says_each_change_of_its_plan_once() {
+    let mut game = Match::with_player_at(HIDDEN);
+    game.happens(GUARD, Event::Enemy(Where::At(at([10.0, 36.0]))));
+    game.goes_m([GUARD, MATE], STARTLE_MS + 500);
+    assert_eq!(says_of(&mut game, Does::Holds(yard().into())), [Bark::DigsIn]);
+    assert_eq!(says_of(&mut game, Does::Holds(bank().into())), [Bark::FallsBack]);
+    assert_eq!(says_of(&mut game, Does::Attacks(yard().into())), [Bark::Pushes]);
+}
+
 /// The guard comes in 20 m from his post, further than his kind leaves it, and hears a mate fall behind him.
 #[test]
 fn a_man_on_the_way_to_his_post_is_not_held_by_how_far_he_leaves_it() {

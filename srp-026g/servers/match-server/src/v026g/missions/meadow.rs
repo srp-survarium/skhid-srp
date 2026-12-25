@@ -352,6 +352,7 @@ pub fn with_a_foe(mut mission: Mission) -> Mission {
         rule(Bark::Suspicious, Caption::Noticed, false),
         rule(Bark::SawYou, Caption::Alarm, true),
         rule(Bark::ManDown, Caption::Nothing, true),
+        rule(Bark::CallsHelp, Caption::CallingHelp, false),
     ];
     mission.cast.sides.insert(name("raiders"));
     let group = mission.cast.groups.get_mut(&name("villagers"));

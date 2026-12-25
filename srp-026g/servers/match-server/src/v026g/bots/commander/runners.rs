@@ -4,6 +4,8 @@
 
 use std::time::Duration;
 
+use mission::words::Bark;
+
 use super::super::alert::{Awareness, GroupAlarm, Gun, Hand, Signal, Time, Where};
 use super::super::breach::walk_m;
 use super::super::side_states::SideState;
@@ -101,6 +103,9 @@ impl CommanderPass<'_> {
                 && let Some(man) = watch.group().sends_to_run(&hands)
             {
                 help.signal.is_run_for_by(man);
+                for bot in self.bots.iter_mut().filter(|bot| bot.place == man) {
+                    bot.features.alert.says(man, Bark::CallsHelp, None);
+                }
             }
             watch.has_help(help);
             help

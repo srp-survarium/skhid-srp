@@ -4445,8 +4445,12 @@ st_srp_hud_down_give_up_key	{COMMIT_SUICIDE}
 st_srp_hud_down_help_stops	Ako pomoć stane, umrećeš.
 st_srp_hud_down_helping	%1$s ti pomaže
 st_srp_hud_enemy_alarm	je digao uzbunu!
+st_srp_hud_enemy_attacking	kreće u napad!
+st_srp_hud_enemy_calling_help	zove pojačanje!
 st_srp_hud_enemy_calmed	se smirio
+st_srp_hud_enemy_falling_back	se povlači
 st_srp_hud_enemy_grenade	je bacio granatu!
+st_srp_hud_enemy_holding	se ukopava
 st_srp_hud_enemy_noticed	je nešto primetio
 st_srp_hud_enemy_searching	vas traži
 st_srp_hud_faction_wars_attack	Napad

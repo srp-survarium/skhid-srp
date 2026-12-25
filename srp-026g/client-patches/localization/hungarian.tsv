@@ -4445,8 +4445,12 @@ st_srp_hud_down_give_up_key	{COMMIT_SUICIDE}
 st_srp_hud_down_help_stops	Ha a segítség abbamarad, meghalsz.
 st_srp_hud_down_helping	%1$s segít neked
 st_srp_hud_enemy_alarm	riadót fújt!
+st_srp_hud_enemy_attacking	támadásba lendül!
+st_srp_hud_enemy_calling_help	erősítést hív!
 st_srp_hud_enemy_calmed	megnyugodott
+st_srp_hud_enemy_falling_back	visszavonul
 st_srp_hud_enemy_grenade	gránátot dobott!
+st_srp_hud_enemy_holding	beássa magát
 st_srp_hud_enemy_noticed	észrevett valamit
 st_srp_hud_enemy_searching	téged keres
 st_srp_hud_faction_wars_attack	Támadás

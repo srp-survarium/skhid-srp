@@ -229,7 +229,7 @@ fn a_table_goes_through_the_same_stops_as_a_file_of_lines() {
         (
             "chat\tloners\tcalm\t\tshown\t20",
             Some(
-                "row caption=: 'shown' is none of caption-kind: alarm grenade noticed searching calmed none",
+                "row caption=: 'shown' is none of caption-kind: alarm grenade noticed searching calmed holding falling-back attacking calling-help none",
             ),
         ),
         (

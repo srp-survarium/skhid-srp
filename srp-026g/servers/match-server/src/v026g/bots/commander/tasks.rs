@@ -2,7 +2,7 @@
 //! what his mates have him for, as for the outing (`commander/outing.rs`).
 
 use super::super::Place;
-use super::super::alert::{Does, Ground, Time, share_out};
+use super::super::alert::{Awareness, Does, Ground, Time, share_out};
 use super::super::breach::walk_m;
 use super::super::think::alert::Mate;
 use super::CommanderPass;
@@ -11,7 +11,7 @@ impl CommanderPass<'_> {
     /// A side without an alarm has no plan.
     pub(super) fn stage_tasks(&mut self) {
         let Self { slot, now, view, tactics, tuning, .. } = *self;
-        let Some(watch) = self.sides.state_mut(slot).features.alert.as_ref() else {
+        let Some(watch) = self.sides.state_mut(slot).features.alert.as_mut() else {
             return;
         };
         let mates: Vec<Mate> = self.bots.iter().filter_map(|bot| watch.mate(bot, Time::of_clock(now))).collect();
@@ -34,6 +34,15 @@ impl CommanderPass<'_> {
         let free = mates.iter().filter(|mate| !mate.has_an_order && Some(mate.man) != runner);
         let men: Vec<(Place, Option<Does>)> = free.map(|mate| (mate.man, mate.does.clone())).collect();
         let mut shared = share_out(watch.tasks(), &men, way_m);
+        // One of those who know of the enemy says it for all.
+        let aware = |mate: &&Mate| matches!(mate.awareness, Awareness::Searching { .. } | Awareness::Fighting { .. });
+        if let Some(speaker) = mates.iter().find(aware).map(|mate| mate.man)
+            && let Some(word) = watch.take_word()
+        {
+            for bot in self.bots.iter_mut().filter(|bot| bot.place == speaker) {
+                bot.features.alert.says(speaker, word, None);
+            }
+        }
         for bot in self.bots.iter_mut() {
             bot.features.alert.has_task(shared.remove(&bot.place));
         }
