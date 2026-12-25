@@ -12,6 +12,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::Duration;
 
+use mission::condition::Condition;
 use mission::story::{Deed, Happening, Timing};
 use mission::things::Find;
 use mission::{Drawn, Language, Name, Played, Seconds, Speaker, Text};
@@ -104,6 +105,21 @@ impl InPlay {
         let mut due = play.due(round, scene);
         play.tell_plans(scene, &mut due);
         Ok((play, due))
+    }
+
+    /// The stage it is in.
+    pub fn stage(&self) -> &Name {
+        &self.run.state().stage
+    }
+
+    /// What the story remembers now.
+    pub fn state(&self) -> &State {
+        self.run.state()
+    }
+
+    /// Whether the condition holds in this scene.
+    pub fn holds(&self, condition: &Condition, scene: &Scene) -> bool {
+        self.run.holds(condition, scene.world)
     }
 
     /// Takes the mission on to the moment of this scene. After its end nothing comes of it.
