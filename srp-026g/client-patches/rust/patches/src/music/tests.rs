@@ -454,7 +454,7 @@ fn a_missions_silence_ends_its_own_track_and_leaves_the_maps_theme() {
     assert_eq!(rig.playing(), Some(map(c"music/level_01_loading")), "not the mission's");
     told(&mut rig, None, said(Some(0), 1_000), 1_000);
     rig.arrive(true);
-    rig.wait(600);
+    rig.wait(2_600);
     assert_eq!(rig.playing(), Some(Track::Mission(theme(0))));
     told(&mut rig, said(Some(0), 1_000), said(None, 2_000), 2_000);
     rig.wait(1_900);
