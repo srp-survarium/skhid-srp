@@ -7,7 +7,7 @@ use std::time::Duration;
 use mission::condition::Reading;
 use mission::map::Position;
 use mission::story::Happening;
-use mission::words::{Alarm, Alert, Relation};
+use mission::words::{Alarm, Alert, Bark, Relation};
 use mission::{Mission, Name};
 
 use super::bodies::Presence;
@@ -39,6 +39,16 @@ pub enum Reckoned {
     },
 }
 
+/// How it stands with one of the mission's people.
+#[derive(Clone, Debug)]
+pub struct OfMan {
+    pub presence: Presence,
+    /// For one who goes with the players.
+    pub friend: Option<Friend>,
+    /// How alert his group is now, and how alarmed it ever was; None: he is no man of a group on watch.
+    pub watch: Option<(Alert, Alarm)>,
+}
+
 /// What is kept of a match between two looks at it.
 #[derive(Default)]
 pub struct Observer {
@@ -58,23 +68,23 @@ impl Observer {
         }
     }
 
-    /// The match at this time of the story. `places`: which of the mission's people has which. `presence`: how it stands with each
-    /// of them. `friends`: the same for those who go with the players. `done`: what the bots who play them have done since the
-    /// last look; what the dead have done is told no more.
+    /// The match at this time of the story. `places`: which of the mission's people has which. `of_man`: how it stands with each
+    /// of them. `done`: what the bots who play them have done since the last look. The players read no more of what the dead have
+    /// done; the story still hears that one saw a player, if he told of it while he lived.
     pub fn look<'m>(
         &mut self,
         mission: &'m Mission,
         places: &MenInPlaces,
         at: Duration,
         reckoned: &[Reckoned],
-        presence: impl Fn(usize) -> Presence,
-        friends: impl Fn(usize) -> Option<Friend>,
+        of_man: impl Fn(usize) -> OfMan,
         done: &[Did],
     ) -> Look<'m> {
         let there = |place: usize| reckoned.get(place).copied().unwrap_or(Reckoned::Empty);
-        let men: Vec<Somebody> = (places.of_men().enumerate())
-            .map(|(man, place)| Somebody {
-                presence: presence(man),
+        let of_men: Vec<OfMan> = (0..places.of_men().count()).map(of_man).collect();
+        let men: Vec<Somebody> = (places.of_men().zip(&of_men))
+            .map(|(place, his)| Somebody {
+                presence: his.presence,
                 feet: place.and_then(|place| feet(there(place))),
             })
             .collect();
@@ -102,7 +112,7 @@ impl Observer {
         let named = || mission.cast.men().into_iter().enumerate();
         let friends = named().filter_map(|(man, someone)| {
             let character = someone.character?;
-            Some((character.name.clone(), friends(man)?))
+            Some((character.name.clone(), of_men[man].friend.clone()?))
         });
         let characters = named().filter_map(|(man, someone)| {
             let name = someone.character?.name.clone();
@@ -132,8 +142,19 @@ impl Observer {
                 within: did.within_m.map(f64::from),
             })
         };
+        let cast = mission.cast.men();
+        let mut watches = BTreeMap::new();
+        for (man, his) in cast.iter().zip(&of_men) {
+            if let Some(watch) = his.watch {
+                watches.entry(man.group.clone()).or_insert(watch);
+            }
+        }
+        let has_seen = done.iter().filter(|did| did.what == Bark::SawYou);
+        let has_seen = has_seen.filter_map(|did| Some(cast[places.man_at(did.by)?].group.clone()));
         Look {
             at,
+            watches,
+            has_seen: has_seen.collect(),
             done: done.iter().filter_map(does).collect(),
             characters: characters.collect(),
             friends: friends.collect(),
@@ -166,6 +187,10 @@ struct Character {
 /// ([`super::unmet`]).
 pub struct Look<'m> {
     at: Duration,
+    /// By group: how alert it is now, and how alarmed it ever was.
+    watches: BTreeMap<Name, (Alert, Alarm)>,
+    /// The groups of which a man has just told of a player that he saw him, a name for each who told.
+    has_seen: Vec<Name>,
     done: Vec<Does>,
     crowd: Crowd<'m>,
     /// The players who live, by their places.
@@ -185,6 +210,7 @@ impl Look<'_> {
                 players: self.living.clone(),
                 characters: characters.collect(),
                 friends: self.friends.clone(),
+                has_seen: self.has_seen.clone(),
                 is_clear,
             },
             world: self,
@@ -221,12 +247,13 @@ impl World for Look<'_> {
         }
     }
 
+    /// A group none of whose men is on watch knows of nobody.
     fn alert(&self, group: &Name) -> Alert {
-        unreachable!("a mission that asks how alert '{group}' is is not played")
+        self.watches.get(group).map_or(Alert::Calm, |&(alert, _)| alert)
     }
 
     fn alarm(&self, group: &Name) -> Alarm {
-        unreachable!("a mission that asks for the alarm of '{group}' is not played")
+        self.watches.get(group).map_or(Alarm::Calm, |&(_, alarm)| alarm)
     }
 
     fn relation(&self, sides: &[Name; 2]) -> Relation {

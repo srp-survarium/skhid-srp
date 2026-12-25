@@ -134,8 +134,7 @@ fn in_rule(rule: &Rule) -> Option<&'static str> {
 
 fn in_happening(happening: &Happening) -> Option<&'static str> {
     match happening {
-        Happening::Enter(_) | Happening::Use { .. } | Happening::Arrived { .. } => None,
-        Happening::Seen(_) => Some("seen"),
+        Happening::Enter(_) | Happening::Use { .. } | Happening::Arrived { .. } | Happening::Seen(_) => None,
         Happening::Done(_) => Some("done"),
     }
 }
@@ -147,10 +146,12 @@ fn in_condition(condition: &Condition) -> Option<&'static str> {
         Condition::Numbers { left, is: _, right } => {
             [left, right].into_iter().find_map(in_quantity)
         }
-        Condition::Alert { .. } => Some("alert"),
-        Condition::Alarm { .. } => Some("was-alarmed"),
         Condition::Answered { .. } => Some("answer"),
-        Condition::Relation { .. } | Condition::Drawn { .. } | Condition::Difficulty(_) => None,
+        Condition::Alert { .. }
+        | Condition::Alarm { .. }
+        | Condition::Relation { .. }
+        | Condition::Drawn { .. }
+        | Condition::Difficulty(_) => None,
     }
 }
 
@@ -305,8 +306,8 @@ mod tests {
     #[test]
     fn what_nobody_answers_is_told_by_its_word_and_line() {
         for (on, word) in [
-            ("seen=villagers", "seen"),
-            ("enter=orchard if=\"alert(villagers) == calm\"", "alert"),
+            ("enter=orchard if=\"humans-down() > 0\"", "humans-down"),
+            ("enter=orchard if=\"humans-standing() == 0\"", "humans-standing"),
         ] {
             let rule = format!("on {on} {{\n        add rung 1\n    }}");
             let why = format!(
@@ -318,12 +319,12 @@ mod tests {
 
     #[test]
     fn a_condition_is_looked_through_to_its_last_part() {
-        let alert = "alert(villagers) == calm";
+        let down = "humans-down() > 0";
         let rule = format!(
-            "on enter=orchard if=\"alive(villagers) > 0 and {alert}\" {{\n        add rung 1\n    }}"
+            "on enter=orchard if=\"alive(villagers) > 0 and {down}\" {{\n        add rung 1\n    }}"
         );
         let unmet = first_unmet(&with(&rule)).expect("a part that nobody answers");
-        assert_eq!(unmet.word, "alert");
+        assert_eq!(unmet.word, "humans-down");
     }
 
     #[test]

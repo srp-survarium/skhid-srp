@@ -288,6 +288,24 @@ fn a_player_has_two_seconds_before_the_guard_fires_and_his_mates_know() {
     assert_eq!(game.told_the_story(game.clock), (Alert::Fighting, Alarm::Fighting));
 }
 
+/// The guard is stopped quietly inside his two seconds, before the eyes of his mate: of what the guard saw nobody is told, and what the mate
+/// then sees and calls out is the mate's own.
+#[test]
+fn a_man_stopped_inside_his_two_seconds_calls_nothing_and_his_mate_calls_for_himself() {
+    let mut game = Match::with_player_at(IN_SIGHT);
+    while game.level(GUARD) != Alert::Fighting {
+        game.step(GUARD);
+        assert!(game.clock < 8_000, "he does not see the player");
+    }
+    // His mate turns round from the wall only now: he has no time to be sure of the player before the guard falls.
+    game.bots.give_duty(MATE, Some(Duty::Post(Post { at: at(STANDS[MATE]), looks: vec![at(STANDS[GUARD])] })));
+    game.until(game.clock + STARTLE_MS / 2);
+    game.game.kill(GUARD, PLAYER, standin::Kill::Enemy, game.game.tick);
+    game.until(game.clock + 15_000);
+    let saw: Vec<Place> = game.bots.take_done().iter().filter(|did| did.what == Bark::SawYou).map(|did| did.by).collect();
+    assert!(!saw.is_empty() && saw.iter().all(|&by| by == MATE), "{saw:?}");
+}
+
 /// From the guard's first glance at the player to his shout, and nothing of his two seconds or of the mate whom he tells.
 #[test]
 fn the_player_is_told_what_the_guard_who_sees_him_does() {

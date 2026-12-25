@@ -16,13 +16,12 @@ use super::driven::MAP_HOLD_CAP;
 use super::mission_view::reckoned;
 use super::{Game, MatchEnd};
 use crate::v026g::bots::Did;
-use crate::v026g::missions::{MenInPlaces, Presence};
+use crate::v026g::missions::MenInPlaces;
 use crate::v026g::missions::in_play::{Due, InPlay};
-use crate::v026g::missions::observer::{Observer, Reckoned};
+use crate::v026g::missions::observer::{Observer, OfMan, Reckoned};
 use crate::v026g::missions::run::{End, NoStage};
 use crate::v026g::missions::tell::Told;
 use crate::v026g::missions::unseen::is_clear;
-use crate::v026g::missions::word::Friend;
 
 /// In milliseconds, from one look at the match to the next.
 const LOOKS_EVERY: u32 = 100;
@@ -112,20 +111,19 @@ impl Story {
     }
 
     /// Takes the story on to this time, or begins it, by what the server reckons of the match's places. `men`: which of the
-    /// mission's people has which. `presence`: how it stands with each of them. `done`: what the bots who play them have done
+    /// mission's people has which. `of_man`: how it stands with each of them. `done`: what the bots who play them have done
     /// since the last look.
     fn look(
         &mut self,
         time: u32,
         men: &MenInPlaces,
         reckoned: &[Reckoned],
-        presence: impl Fn(usize) -> Presence,
-        friends: impl Fn(usize) -> Option<Friend>,
+        of_man: impl Fn(usize) -> OfMan,
         done: &[Did],
         is_clear: &dyn Fn(Position, Position) -> bool,
     ) -> Result<Vec<Due>, NoStage> {
         let at = self.reached(time);
-        let look = self.observer.look(&self.mission, men, at, reckoned, presence, friends, done);
+        let look = self.observer.look(&self.mission, men, at, reckoned, of_man, done);
         let scene = look.scene(is_clear);
         let mut dues = Vec::new();
         if let Course::Waits = self.course {
@@ -216,7 +214,12 @@ impl Game {
         let reckoned = reckoned(&view);
         let is_clear = |from, to| is_clear(&map, from, to);
         let done = walkers.bots.take_done();
-        let dues = story.look(time, people.men(), &reckoned, |man| people.presence(man), |man| people.friend(man, time), &done, &is_clear);
+        let men = people.men();
+        let of_man = |man: usize| {
+            let watch = men.place_of(man).and_then(|place| Some((walkers.bots.alert_of(place, time)?, walkers.bots.was_alarmed(place)?)));
+            OfMan { presence: people.presence(man), friend: people.friend(man, time), watch }
+        };
+        let dues = story.look(time, men, &reckoned, of_man, &done, &is_clear);
         dues.map_err(Unplayable::NoStage)
     }
 
