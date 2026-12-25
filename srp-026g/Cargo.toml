@@ -26,6 +26,7 @@ members = [
   "crates/mission-content",
   "crates/mission-rule",
   "crates/mission-run",
+  "crates/scene-camera",
   "crates/mission-report",
   "crates/second-sight",
   "crates/recoil",

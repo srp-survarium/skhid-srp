@@ -11161,6 +11161,15 @@ match is touched, and no world is: `simulation_changes.tsv` has no row. Checked:
 (`check_mission_sounds_026g.py`, Unicorn). Not heard in a game. See
 [the note](../docs/notes/client_patch.md#3168-a-sound-at-a-place-of-a-mission-patch-614).
 
+## The camera of a mission's short scene (patch 616, unreleased)
+
+The match server holds a mission's players and says what they see: a shot of the match's tables, black, or their own
+picture. Each game draws the camera of the shot for itself and takes the held player's keys; nobody is hurt meanwhile.
+`rust/patches/src/mission_scene.toml` binds the frame after the simulation's move, the drawn camera, the input builder's
+end and the icons' update. The black and the bars are the HUD movie's, which has no part for them yet. No other match is
+touched. Checked: `tools/check mission-rule` (`check_mission_scene_026g.py`, Unicorn). Not seen in a game. See
+[the note](../docs/notes/client_patch.md#3169-the-camera-of-a-missions-short-scene-patch-616).
+
 ## The mission panel's link (patch 601, unreleased)
 
 What a mission tells a player on the match screen comes from the match server in a message of its own
