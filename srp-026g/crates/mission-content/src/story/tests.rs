@@ -421,6 +421,11 @@ fn what_is_not_compiled_yet_is_told_with_its_line() {
             "brew 25.5 paused=back",
             vec![(6, "timer paused=")],
         ),
+        (
+            "        win\n",
+            "        marker at=nearest-human label=\"Run\"\n        unmark at=nearest-human\n",
+            vec![(24, "marker at=nearest-human"), (25, "unmark at=nearest-human")],
+        ),
     ] {
         let mut texts = texts();
         let motions = "format 1\npose sit\nwork mend clip=\"sit_idle\" round=1 apart=1\n";
