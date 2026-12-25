@@ -9,6 +9,7 @@
 
 mod awareness;
 mod calls;
+mod ease;
 mod errand;
 mod eyes;
 mod friend;
@@ -30,6 +31,7 @@ use super::tuning::Metres;
 pub(crate) use awareness::{Awareness, Event, Gun, LookPhase, Order, Tell};
 pub(crate) use signal::{BELL_RUNS, HELP_RUNS, Signal};
 pub(crate) use calls::{Call, Trouble};
+pub(crate) use ease::{Around, Ease, Gestures, Signal};
 pub(crate) use errand::Errand;
 pub(crate) use eyes::{Act, Eyes, Figure, Kind, ManSkill, Stance};
 pub(crate) use friend::{Gap, SquadFight};

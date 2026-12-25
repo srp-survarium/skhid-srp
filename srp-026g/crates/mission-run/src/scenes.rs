@@ -58,6 +58,8 @@ pub struct Scenes {
     told: Vec<Told>,
     /// The talks that were held to their end since this was last asked.
     ended: Vec<Name>,
+    /// The gestures that the talk's speakers make as they begin their lines, since this was last asked.
+    gestures: Vec<(Name, Name)>,
 }
 
 struct Open {
@@ -220,6 +222,17 @@ impl Scenes {
         self.ended.clear();
     }
 
+    /// The open talk, if there is one, and one of the players who hear it.
+    pub fn held(&self) -> Option<(&Name, usize)> {
+        let open = self.open.as_ref()?;
+        Some((&open.name, *open.hearers.first()?))
+    }
+
+    /// Who has begun a line with a gesture since the last call, each with the gesture.
+    pub fn gestures(&mut self) -> Vec<(Name, Name)> {
+        std::mem::take(&mut self.gestures)
+    }
+
     /// The talks that were held to their end since the last call: the story hears of them in its next round.
     pub fn ended(&mut self) -> Vec<Name> {
         std::mem::take(&mut self.ended)
@@ -269,8 +282,11 @@ impl Scenes {
                 Waits::Read(_) | Waits::Pick(_) => return,
             }
             match open.ahead.pop_front() {
-                Some(Step::Deed(Deed::Say { speaker, line })) => {
+                Some(Step::Deed(Deed::Say { speaker, line, gesture })) => {
                     open.page += 1;
+                    if let (Speaker::Character(who), Some(gesture)) = (&speaker, gesture) {
+                        self.gestures.push((who.clone(), gesture));
+                    }
                     let is_last = open.ahead.is_empty() && !matches!(open.then, Then::Close);
                     self.says(speaker, line, run, scene, readers);
                     // The answers come with the last page, when nothing waits behind it.
@@ -452,7 +468,7 @@ impl Scenes {
         }
         if let Some(line) = call {
             let speaker = speaker(talk);
-            round.deeds.push(Deed::Say { speaker, line });
+            round.deeds.push(Deed::Say { speaker, line, gesture: None });
         }
     }
 
@@ -592,13 +608,10 @@ fn pages(steps: &[Step]) -> usize {
 
 /// The lines of a brief that are said, as steps.
 fn said(line: &BriefLine) -> Option<Step> {
-    let BriefLine::Say { speaker, line } = line else {
+    let BriefLine::Say { speaker, line, gesture } = line else {
         return None;
     };
-    Some(Step::Deed(Deed::Say {
-        speaker: speaker.clone(),
-        line: line.clone(),
-    }))
+    Some(Step::Deed(Deed::Say { speaker: speaker.clone(), line: line.clone(), gesture: gesture.clone() }))
 }
 
 fn job(talk: &Talk, place: usize) -> &Job {

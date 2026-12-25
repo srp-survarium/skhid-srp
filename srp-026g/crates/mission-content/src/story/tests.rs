@@ -195,6 +195,7 @@ fn a_stage_has_a_goal_and_rules() {
         Step::Deed(Deed::Say {
             speaker: Speaker::Character(name("baker")),
             line: text("Hot!"),
+            gesture: None,
         }),
         Step::Deed(Deed::Order {
             who: villagers(),
@@ -232,6 +233,7 @@ fn a_stage_has_a_goal_and_rules() {
     let noon = Step::Deed(Deed::Say {
         speaker: Speaker::Radio,
         line: text("The bell rings at noon."),
+        gesture: None,
     });
     let show_wait = Step::Objective {
         objective: name("wait"),

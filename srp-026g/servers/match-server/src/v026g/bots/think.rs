@@ -1357,6 +1357,11 @@ fn decide(
             state.clock.wake(Wake::At(now));
         }
         Step::Continue(mut intent) => {
+            // Who stands and is talked to turns to who talks to him.
+            let talker = bot.features.alert.talks_with.and_then(|place| view.place(place));
+            if let Some(talker) = talker.filter(|_| intent.go == Go::Stay) {
+                intent.look = plays::Look::At(talker.feet);
+            }
             bot.keying.press |= intent.press;
             // [take.on_the_move] A press the drive made is the play's to read while it asks for one; then it is gone.
             if intent.use_on_meet.is_none() {
@@ -1371,6 +1376,11 @@ fn decide(
                 // It is reckoned for those whom he tells it alone (`foresight::passage`).
                 let within_m = (what == mission::words::Bark::GuideNow).then(|| tuning.number(plays::lead::n::TOLD_M));
                 bot.features.alert.says(bot.place, what, within_m);
+            }
+            if let Some(signal) = intent.signals.take() {
+                let again_s = tuning.alert.signal_again_s.get();
+                let again = std::time::Duration::from_secs_f32(again_s);
+                bot.features.alert.gestures.wants(signal, super::alert::Time::of_clock(view.clock), again);
             }
             if let Some(failed) = intent.failed_stand.take() {
                 bot.features.memory.failed_stands.retain(|f| f.until > now);

@@ -542,6 +542,8 @@ pub(super) struct Intent {
     pub(super) leash: Option<Leash>,
     /// What it says as it begins to do this.
     pub(super) says: Option<mission::words::Bark>,
+    /// What it signals with its arm as it begins to do this.
+    pub(super) signals: Option<super::alert::Signal>,
 }
 
 impl Intent {
@@ -566,6 +568,7 @@ impl Intent {
             use_on_meet: None,
             leash: None,
             says: None,
+            signals: None,
         }
     }
 
@@ -661,6 +664,10 @@ impl Intent {
 
     pub(super) fn saying(self, says: Option<mission::words::Bark>) -> Self {
         Self { says, ..self }
+    }
+
+    pub(super) fn signalling(self, signals: Option<super::alert::Signal>) -> Self {
+        Self { signals, ..self }
     }
 
     /// Along a way that is drawn already ([`Intent::way_drawn`]).

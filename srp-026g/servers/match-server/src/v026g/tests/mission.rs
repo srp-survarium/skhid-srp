@@ -9,9 +9,10 @@ use std::time::{Duration, Instant};
 
 use ::mission::cast::{Character, Group, People, RollCall, Routine, Start};
 use ::mission::map::{Entry as MayEnter, Point, Position};
+use ::mission::motions::Gesture;
 use ::mission::story::{Deed, Event, Fires, Happening, Led, Order, Rule, Stage, Step};
 use ::mission::things::{Trap, is_in_reach};
-use ::mission::words::{Formation, How};
+use ::mission::words::{BodyPart, Formation, How};
 use ::mission::{Arrival, DeadEnd, Humans, Metres, Mission, Name, Seconds, Span, Spot, Text, Who};
 use mapdata::motion::keys;
 use mission_rule::{Comes, Command, Life, Place, Side, SoundRow, TrapRow, Value, Verdict};
@@ -691,6 +692,30 @@ fn the_games_are_told_who_goes_calmly_and_who_no_more() {
     });
     assert!(is_noticed);
     assert_eq!(calm_and_commands(&bench, man).1, 3);
+    bench.assert_no_faults();
+}
+
+#[test]
+fn a_calm_man_is_told_to_make_a_gesture_that_the_mission_has_and_no_other() {
+    let man = 2;
+    let mut mission = with_calm_men(with_a_patrol(1));
+    mission.cast.groups.get_mut(&name("villagers")).expect("villagers").side = name("millers");
+    let halt = Gesture { clip: Some("man_free_gesture_stand_halt".to_owned()), length: Seconds(2.8), body: BodyPart::Arms };
+    mission.shared.motions.gestures.insert(name("halt"), halt);
+    let mut bench = patrol_bench(mission, open_floor());
+    show(&mut bench, 0, None);
+    assert!(bench.until(3_000, |bench| bench.clients[0].entered().contains(&man) && plays(bench)));
+    let bridge = ::mission::kept_mission().map.points[&name("bridge")].position;
+    show(&mut bench, usize::from(man), Some([bridge.x as f32, bridge.y as f32, bridge.z as f32]));
+    bench.run(5_000);
+    let told = |bench: &Bench| bench.clients[0].sim.mission_at(bench.clock()).told(Place::new(man).expect("a place")).is_some();
+    for (gesture, shows) in [("wave_at_nobody", false), ("halt", true)] {
+        let now = bench.now();
+        let game = bench.server.games.get_mut(&bench.match_id).expect("the match is running");
+        game.make_gesture(usize::from(man), gesture, now);
+        bench.run(1_000);
+        assert_eq!(told(&bench), shows, "{gesture}");
+    }
     bench.assert_no_faults();
 }
 

@@ -44,6 +44,8 @@ pub struct Due {
     pub plans: Vec<Plan>,
     /// What players have told the friends who go with them.
     pub words: Vec<ToldAFriend>,
+    /// Men who have begun a line of a talk with a gesture, each with the gesture.
+    pub gestures: Vec<(Name, Name)>,
     /// For the timeline of the match.
     pub noted: Vec<Note>,
     /// The mission has ended just now.
@@ -177,6 +179,12 @@ impl InPlay {
         self.due(round, scene)
     }
 
+    /// With whom a talk is held now, and one of the players who talk with him, by his place in the match.
+    pub fn talk(&self) -> Option<(Name, usize)> {
+        let (talk, player) = self.scenes.held()?;
+        Some((self.run.shared_mission().talks[talk].with.clone(), player))
+    }
+
     /// The panel of the player at this place in the match says a line.
     pub fn panel_says(&mut self, from: usize, line: &str, scene: &Scene) -> Due {
         if let Some(pick) = Pick::read(line) {
@@ -249,6 +257,7 @@ impl InPlay {
             restart: round.restart.filter(|_| end.is_none()),
             checkpoint,
             deeds: round.deeds,
+            gestures: self.scenes.gestures(),
             told,
             plans: Vec::new(),
             words: Vec::new(),

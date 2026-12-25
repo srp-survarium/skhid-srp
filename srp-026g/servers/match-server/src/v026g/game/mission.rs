@@ -22,6 +22,7 @@ use super::story::Story;
 use super::{Game, Settings, TICK_MS, TooLate};
 use crate::v026g::bots::{Bots, Duty, Ground, Job, Post, Strike, Told};
 use crate::v026g::bots::view::MatchView;
+use crate::v026g::missions::gesture_row;
 use crate::v026g::missions::story_clock::{StoryClock, StoryTime};
 use crate::v026g::missions::unseen::{Sight, can_be_at, position, sees};
 use mission_run::run::Plan;
@@ -859,6 +860,48 @@ impl Game {
                 }
             }
         });
+    }
+
+    /// The man with whom a talk is held turns to who talks with him.
+    pub(super) fn turn_to_the_talker(&mut self, talk: Option<(Name, usize)>) {
+        let held = talk.and_then(|(man, player)| {
+            let people = self.own.people()?;
+            Some((people.men.place_of(people.mission.cast.man(&man))?, player))
+        });
+        if let Some(walkers) = self.walkers.as_mut() {
+            walkers.bots.talks_with(held);
+        }
+    }
+
+    /// Has the man at `place` make this gesture of the mission's as he stands there. The games play it only for a man whom they
+    /// have calm; a mission whose motions lack it shows none.
+    pub(crate) fn make_gesture(&mut self, place: usize, gesture: &str, now: Instant) {
+        self.with_people(|game, people| {
+            let is_calm = game.walkers.as_ref().is_some_and(|walkers| walkers.bots.is_told_calm(place));
+            match gesture_row(&people.mission.shared.motions, gesture) {
+                Some((row, lasts)) if is_calm && people.has_body(place) => {
+                    let time = game.clock(now);
+                    let after = game.command(people, Command::Motion { place: named(place), motion: Some(row) }, now);
+                    if let Some(walkers) = game.walkers.as_mut() {
+                        walkers.bots.plays_a_gesture(place, time, after + lasts.as_millis() as u32);
+                    }
+                }
+                Some(_) => {}
+                None => {
+                    if let Some(walkers) = game.walkers.as_mut() {
+                        walkers.bots.gives_a_signal_up(place);
+                    }
+                }
+            }
+        });
+    }
+
+    /// The man of this name makes this gesture, if he is in the match.
+    pub(super) fn has_him_make(&mut self, man: &Name, gesture: &Name, now: Instant) {
+        let place = self.own.people().and_then(|people| people.men.place_of(people.mission.cast.man(man)));
+        if let Some(place) = place {
+            self.make_gesture(place, gesture.as_str(), now);
+        }
     }
 
     /// Tells the games how the mission has ended, and nothing else any more. The match is over when they have shown it for a

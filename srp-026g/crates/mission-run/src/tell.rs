@@ -210,7 +210,7 @@ impl Teller {
                     self.hints(text, moment);
                     told.extend(self.to_each(|_, language| self.hint_line(language, moment)));
                 }
-                Deed::Say { speaker, line } => {
+                Deed::Say { speaker, line, gesture: _ } => {
                     self.speaks(speaker, line, moment);
                     told.extend(
                         self.to_each(|to, language| self.caption_line(to, language, moment)),

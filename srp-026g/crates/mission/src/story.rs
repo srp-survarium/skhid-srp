@@ -204,6 +204,8 @@ pub enum Deed {
     Say {
         speaker: Speaker,
         line: Text,
+        /// A gesture of the motions' table, which the man who says it makes as he does.
+        gesture: Option<Name>,
     },
     Talk(Name),
     /// The fight is over for good: no more waves, the enemies who are left break off, nobody can be hurt.
@@ -432,9 +434,16 @@ impl Asks for Deed {
     fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
         match self {
             Deed::Hint(text) => text.asks(each),
-            Deed::Say { speaker, line } => {
+            Deed::Say {
+                speaker,
+                line,
+                gesture,
+            } => {
                 speaker.asks(each);
                 line.asks(each);
+                if let Some(gesture) = gesture {
+                    each(NameKind::Gesture, gesture);
+                }
             }
             Deed::Talk(talk) => each(NameKind::Talk, talk),
             Deed::Bring { who, at } => {
