@@ -115,6 +115,7 @@ impl Watched {
             characters: BTreeMap::from([(name("baker"), self.baker)]),
             friends: BTreeMap::from([(name("baker"), Friend { offers: self.word, last: None })]),
             groups_call: std::mem::take(&mut self.groups_call),
+            threatened: BTreeSet::new(),
             things: self.things.clone(),
             is_clear: &|from, to| {
                 let is_past = |wall: f64| (from.x < wall) != (to.x < wall);

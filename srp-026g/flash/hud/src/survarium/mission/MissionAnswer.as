@@ -7,12 +7,14 @@ package survarium.mission
       private static const GO:String = "y";
       // A question, or any other answer.
       private static const PLAIN:String = "w";
-      // A question asked already.
+      // A question asked already: no key picks it.
       private static const ASKED:String = "g";
+      // A question asked already that can be asked again.
+      private static const AGAIN:String = "r";
       // Not the server's: the vote without those who are not near, apart under the answers.
       public static const APART:String = "v";
 
-      public static const KINDS:Array = [GO,PLAIN,ASKED];
+      public static const KINDS:Array = [GO,PLAIN,ASKED,AGAIN];
 
       private static const YELLOW:uint = 0xF1E545;
       private static const YELLOW_UNMARKED:uint = 0xD9CF58;
@@ -47,6 +49,11 @@ package survarium.mission
          return _kind == APART;
       }
 
+      public function get picks() : Boolean
+      {
+         return _kind != ASKED;
+      }
+
       public function get goes() : Boolean
       {
          return _kind == GO;
@@ -59,6 +66,7 @@ package survarium.mission
             case GO:
                return marked ? YELLOW : YELLOW_UNMARKED;
             case ASKED:
+            case AGAIN:
                return marked ? ASKED_MARKED : ASKED_UNMARKED;
             default:
                return marked ? MissionLetters.WHITE : WHITE_UNMARKED;

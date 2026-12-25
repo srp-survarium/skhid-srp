@@ -286,6 +286,7 @@ impl Game {
         let is_clear = |from, to| is_clear(&map, from, to);
         let done = walkers.bots.take_done();
         let wrecked = walkers.bots.take_wrecked();
+        let threatened = walkers.bots.threatened(&view);
         let men = people.men();
         for man in walkers.bots.take_calls().into_iter().filter_map(|place| men.man_at(place)) {
             story.called.push(story.mission.cast.men()[man].group.clone());
@@ -309,6 +310,7 @@ impl Game {
             counts_on: &counts_on,
             done: &done,
             wrecked: &wrecked,
+            threatened: &threatened,
             things: &people.things(),
         };
         let dues = story.look(time, &reckoning, &is_clear).map_err(Unplayable::NoStage)?;

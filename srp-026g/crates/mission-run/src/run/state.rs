@@ -45,8 +45,8 @@ pub struct State {
     pub(super) fired: BTreeMap<RuleAt, Duration>,
     /// The live rules whose awaited condition held when it was last looked at.
     pub(super) held: BTreeSet<RuleAt>,
-    /// How often each question of a talk was asked.
-    pub(super) asked: BTreeMap<Name, u32>,
+    /// The questions of a talk that were asked.
+    pub(super) asked: BTreeSet<Name>,
     /// The talks that were held to their end.
     pub(super) talked: BTreeSet<Name>,
     /// How often the squad has gone back to a checkpoint. No checkpoint keeps it.

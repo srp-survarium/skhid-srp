@@ -6,6 +6,8 @@ mod bullets;
 mod did;
 mod fallen;
 
+pub(crate) use bullets::passes_close;
+
 use std::collections::{BTreeMap, VecDeque};
 use std::mem;
 use std::sync::Arc;

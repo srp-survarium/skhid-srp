@@ -171,14 +171,9 @@ impl View {
 
 /// Who stands, and who of them is near enough to the speaker to be asked.
 fn squad(speaker: &Name, scene: &Scene) -> Squad {
-    let standing = scene.sight.players.keys().copied();
-    let is_near = |place: &usize| {
-        let distance = scene.around.distance(*place, speaker);
-        distance.is_some_and(|metres| metres <= HEARD_WITHIN)
-    };
     Squad {
-        standing: standing.clone().collect(),
-        near: standing.filter(is_near).collect(),
+        standing: scene.sight.players.keys().copied().collect(),
+        near: near_to(speaker, scene),
     }
 }
 

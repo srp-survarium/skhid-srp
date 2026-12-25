@@ -51,6 +51,8 @@ pub struct Sight<'a> {
     /// What men have just called out for their groups: that one saw a player, misses a mate or found one dead. One for
     /// each man who called.
     pub groups_call: Vec<Happening>,
+    /// The places of the match whose bodies a foe sees now, or by whom a shot has just fallen.
+    pub threatened: BTreeSet<usize>,
     pub things: Things,
     /// Whether nothing of the map stands between two places.
     pub is_clear: &'a dyn Fn(Position, Position) -> bool,

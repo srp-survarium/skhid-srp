@@ -266,6 +266,10 @@ impl Match {
         (self.bots.alert_of(FAR, now).expect("a group on watch"), self.bots.was_alarmed(FAR).expect("a group on watch"))
     }
 
+    fn threatened(&self) -> std::collections::BTreeSet<Place> {
+        self.bots.threatened(&self.bots.view(&Clock::running(self.clock, 600.0, 900.0)))
+    }
+
     fn level(&self, man: Place) -> Alert {
         self.bots.bots[man].as_ref().and_then(|bot| bot.features.alert.level()).expect("a man on watch")
     }
@@ -316,6 +320,33 @@ fn a_man_stopped_inside_his_two_seconds_calls_nothing_and_his_mate_calls_for_him
     game.until(game.clock + 15_000);
     let saw: Vec<Place> = game.bots.take_done().iter().filter(|did| did.what == Bark::SawYou).map(|did| did.by).collect();
     assert!(!saw.is_empty() && saw.iter().all(|&by| by == MATE), "{saw:?}");
+}
+
+/// What a talk of the story goes by: a body that a foe sees, before he has fired a shot.
+#[test]
+fn a_man_whom_a_foe_sees_is_threatened() {
+    let mut game = Match::with_player_at(IN_SIGHT);
+    assert!(game.threatened().is_empty());
+    while game.level(GUARD) != Alert::Fighting {
+        game.step(GUARD);
+        assert!(game.clock < 8_000, "he does not see the player");
+    }
+    assert_eq!(game.threatened(), [PLAYER].into());
+}
+
+/// Out of everybody's sight: a shot that falls near him threatens him, and one that falls far off does not.
+#[test]
+fn a_man_near_whom_a_shot_falls_is_threatened() {
+    for (near_bang_m, threatened) in [(60.0, true), (0.5, false)] {
+        let mut setup = Setup::with_player_at(HIDDEN);
+        setup.tuning.alert.hears.near_bang_m = Metres::of(near_bang_m);
+        let mut game = setup.begins();
+        game.until(2_000);
+        assert!(game.threatened().is_empty());
+        game.player_fires(240.0);
+        game.until(game.clock + 100);
+        assert_eq!(game.threatened().contains(&PLAYER), threatened, "a shot's near is {near_bang_m} m");
+    }
 }
 
 /// From the guard's first glance at the player to his shout, and nothing of his two seconds or of the mate whom he tells.

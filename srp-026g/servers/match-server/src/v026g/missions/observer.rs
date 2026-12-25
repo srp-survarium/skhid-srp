@@ -64,6 +64,8 @@ pub struct Reckoning<'a> {
     pub done: &'a [Did],
     /// The things that they have wrecked a part of since the last look.
     pub wrecked: &'a [Name],
+    /// The places of the match that a fight threatens now (`Bots::threatened`).
+    pub threatened: &'a BTreeSet<usize>,
     pub things: &'a Things,
 }
 
@@ -90,7 +92,7 @@ impl Observer {
 
     /// The match at this time of the story.
     pub fn look<'m>(&mut self, mission: &'m Mission, at: Duration, reckoning: &Reckoning<'m>) -> Look<'m> {
-        let Reckoning { places, reckoned, presence, friends, watch, counts_on, done, wrecked, things } = *reckoning;
+        let Reckoning { places, reckoned, presence, friends, watch, counts_on, done, wrecked, threatened, things } = *reckoning;
         let there = |place: usize| reckoned.get(place).copied().unwrap_or(Reckoned::Empty);
         let men: Vec<Somebody> = (places.of_men().enumerate())
             .map(|(man, place)| Somebody {
@@ -204,6 +206,7 @@ impl Observer {
             at,
             watches,
             groups_call,
+            threatened: threatened.clone(),
             counted_on: (0..cast.len()).map(counts_on).collect(),
             places,
             things,
@@ -250,6 +253,7 @@ pub struct Look<'m> {
     counted_on: Vec<bool>,
     /// The groups of which a man has just told of a player that he saw him, a name for each who told.
     groups_call: Vec<Happening>,
+    threatened: BTreeSet<usize>,
     places: &'m MenInPlaces,
     things: &'m Things,
     done: Vec<Does>,
@@ -280,6 +284,7 @@ impl Look<'_> {
                 characters: characters.collect(),
                 friends: self.friends.clone(),
                 groups_call: self.groups_call.clone(),
+                threatened: self.threatened.clone(),
                 things: self.things.clone(),
                 is_clear,
             },
