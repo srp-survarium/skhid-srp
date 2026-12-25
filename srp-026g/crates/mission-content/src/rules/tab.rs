@@ -3,6 +3,9 @@
 //! Letters are not counted here but measured, as the game does it: a name that needs two rows pushes down all
 //! that stands below it. A length is in pixels of a screen 1080 high. The page grows with the screen, so what
 //! fits on one fits on all.
+//!
+//! Every optional and every counted task has its row there, whatever its state: only finished tasks of the
+//! mission's own are told in one row (the hud's `MissionTaskColumn`).
 
 #[cfg(test)]
 mod tests;
@@ -24,8 +27,10 @@ use crate::shown_text::{checked, forms, letters};
 
 /// The column that all of a page stands in.
 const WIDE: f64 = 392.0;
-/// The dark ground behind it.
-const HIGH: f64 = 488.0;
+/// How far down the column a row may end on every screen: on a narrow one the corner minimap is under it.
+const HIGH: f64 = 492.0;
+/// Between two rows where they stand closest: the letters' own room keeps them apart.
+const CLOSEST: f64 = -2.0;
 /// The row of a note in the list of notes.
 const NOTE_WIDE: f64 = 366.0;
 /// The notes on the two pages of that list.
@@ -82,7 +87,8 @@ struct Row {
     name: Text,
     /// The word at the right.
     side: Option<String>,
-    done: bool,
+    /// A finished task of the mission's own, which can be told together with others.
+    folds: bool,
 }
 
 /// A task that Tab lists: one with a short name.
@@ -90,6 +96,7 @@ struct Task {
     id: Name,
     order: i64,
     optional: bool,
+    counted: bool,
     name: Text,
     texts: Vec<Text>,
 }
@@ -186,6 +193,7 @@ fn tasks(sources: &Sources, game: &dyn GameData, tongue: &Tongue) -> Vec<Task> {
             id: line.one("id"),
             order: line.one("order"),
             optional: line.flag("optional"),
+            counted: line.has("count"),
             name: shown(line.block().at_most_once("short")?),
             texts: line.block().all("text").map(shown).collect(),
         })
@@ -205,46 +213,54 @@ fn rows(tasks: &[Task], present: &Task, shown: &BTreeSet<Name>, stashes: usize) 
     let others = others.into_iter().map(|task| Row {
         name: task.name.clone(),
         side: task.optional.then(|| OPTIONAL.to_owned()),
-        done: !task.optional && task.order < present.order,
+        folds: !task.optional && !task.counted && task.order < present.order,
     });
     let find_stashes = (stashes > 0).then(|| Row {
         name: checked(FIND_STASHES),
         side: Some(format!("0 / {stashes}")),
-        done: false,
+        folds: false,
     });
     others.chain(find_stashes).collect()
 }
 
-/// The height of a page. An error is a word that is wider than its column.
+/// The height of a page with its rows as close as they stand. An error is a word that is wider than its column.
 fn page(name: &Text, text: &Text, rows: &[Row], game: &dyn GameData) -> Result<f64, String> {
     // Between the parts, and around the line above the rows.
-    let mut high = NAME.high(name, WIDE, game)? + 1.0 + TEXT.high(text, WIDE, game)? + 10.0 + 9.0;
-    for row in rows.iter().filter(|row| !row.done) {
-        high += row.high(game)?;
-    }
-    // The finished ones come last, the latest first; those without room are told in one row.
-    let done: Vec<&Row> = rows.iter().rev().filter(|row| row.done).collect();
-    for (place, row) in done.iter().enumerate() {
-        let own = row.high(game)?;
-        let is_last = place + 1 == done.len();
-        if !is_last && high + 2.0 * own > HIGH {
-            let all_left = Row {
-                name: checked(MORE_DONE),
-                side: None,
-                done: true,
-            };
-            return Ok(high + all_left.high(game)?);
+    let head = NAME.high(name, WIDE, game)? + 1.0 + TEXT.high(text, WIDE, game)? + 10.0 + 9.0;
+    let mut standing = Vec::new();
+    let mut finished = Vec::new();
+    for row in rows {
+        let high = row.high(game)?;
+        if row.folds {
+            finished.push(high);
+        } else {
+            standing.push(high);
         }
-        high += own;
     }
-    Ok(high)
+    if !finished.is_empty() {
+        let all_in_one = Row {
+            name: checked(MORE_DONE),
+            side: None,
+            folds: true,
+        };
+        let one = all_in_one.high(game)?;
+        // A single short one is not higher by its own name.
+        let apart = finished.iter().sum::<f64>() + CLOSEST * (finished.len() - 1) as f64;
+        if one < apart {
+            standing.push(one);
+        } else {
+            standing.extend(finished);
+        }
+    }
+    let gaps = standing.len().saturating_sub(1) as f64;
+    Ok(head + standing.iter().sum::<f64>() + CLOSEST * gaps)
 }
 
 impl Row {
     fn high(&self, game: &dyn GameData) -> Result<f64, String> {
         let side = self.side.as_deref();
         let side = side.map_or(0.0, |side| ROW.width(side, game) + FIELD + 10.0);
-        Ok(ROW.high(&self.name, WIDE - BOX_WIDE - side, game)? + 4.0)
+        ROW.high(&self.name, WIDE - BOX_WIDE - side, game)
     }
 }
 
@@ -318,7 +334,7 @@ impl fmt::Display for TabSlip {
             }
             TabSlip::HighPage { high, rows } => write!(
                 f,
-                "Tab's page of this task becomes {high:.0} high, and its dark ground {HIGH}: shorten a name or a text of the task or of the {rows} below it"
+                "Tab's page of this task becomes {high:.0} high, and it holds {HIGH}: shorten a name or a text of the task or of the {rows} below it, or have fewer optional and counted tasks, which all keep their rows"
             ),
         }
     }

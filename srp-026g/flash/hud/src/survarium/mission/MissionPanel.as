@@ -5,7 +5,6 @@ package survarium.mission
    import flash.external.ExternalInterface;
    import flash.geom.Point;
    import flash.text.TextField;
-   import flash.utils.getTimer;
    import survarium.controls.Minimap;
    import survarium.data.LocalizationData;
    import survarium.modes.MarkedPlaces;
@@ -42,6 +41,7 @@ package survarium.mission
       private var _neutral:uint = 0;
       private var _friendsTold:String = "0 0";
       private var _tabHeld:Boolean = false;
+      private var _mapOnTop:Boolean = false;
       // The call key's hold (mission_call): since when (the hud's clock), NaN while none runs, and for how long.
       private var _callSince:Number = NaN;
       private var _callMs:int = 0;
@@ -137,7 +137,7 @@ package survarium.mission
       public function down(ms:int, whole:int) : void
       {
          var lay:Boolean = _down.lies;
-         _down.tell(ms,whole,getTimer());
+         _down.tell(ms,whole,MissionNow.ms());
          if(lay != _down.lies)
          {
             if(_down.lies)
@@ -187,7 +187,7 @@ package survarium.mission
          if(_fallen.tell(place,ms))
          {
             var at:Point = _places[place] as Point;
-            _enemy.mateDown(_minimap.nameOf(place),at != null ? new Point(at.x,at.y) : null,getTimer());
+            _enemy.mateDown(_minimap.nameOf(place),at != null ? new Point(at.x,at.y) : null,MissionNow.ms());
             follow();
          }
          markFallen();
@@ -359,7 +359,7 @@ package survarium.mission
          // the players are held: the key skips the scene and nothing else
          if(_scene.on)
          {
-            _scene.press(getTimer());
+            _scene.press(MissionNow.ms());
             follow();
          }
          else if(_talk != null)
@@ -373,7 +373,7 @@ package survarium.mission
          // the key holds the server's prompt only while that one shows, not the offer of a fallen mate
          else if(this.prompt == _prompt)
          {
-            _prompt.hold(getTimer());
+            _prompt.hold(MissionNow.ms());
             follow();
          }
       }
@@ -416,7 +416,7 @@ package survarium.mission
          if(!own)
          {
             _goal.setNotice(LocalizationData.getName("st_srp_hud_note_found"),
-               LocalizationData.getName("st_srp_hud_note_hold_tab"),NOTE_NEWS_MS,getTimer());
+               LocalizationData.getName("st_srp_hud_note_hold_tab"),NOTE_NEWS_MS,MissionNow.ms());
          }
          else if(_talk == null && !_down.lies)
          {
@@ -578,7 +578,7 @@ package survarium.mission
       {
          if(ms > 0 && _friend != null && _friend.canCall && !_down.lies)
          {
-            _callSince = getTimer();
+            _callSince = MissionNow.ms();
             _callMs = ms;
          }
          else
@@ -605,7 +605,7 @@ package survarium.mission
             _friend.canCall && !_down.lies && !_tabHeld);
          if(!isNaN(_callSince))
          {
-            _waits.held = (getTimer() - _callSince) / _callMs;
+            _waits.held = (MissionNow.ms() - _callSince) / _callMs;
          }
       }
 
@@ -614,6 +614,7 @@ package survarium.mission
       public function set tabHeld(value:Boolean) : void
       {
          _tabHeld = value;
+         _tab.cornerMap = _minimap.visible && !_mapOnTop;
          _tab.held = value;
          _goal.covered = _tab.visible;
          showFriend();
@@ -624,6 +625,7 @@ package survarium.mission
       // Whether the minimap stands at the top, over the friend's row.
       public function set mapOnTop(value:Boolean) : void
       {
+         _mapOnTop = value;
          _waits.underMap = value;
       }
 
@@ -717,7 +719,7 @@ package survarium.mission
          _task = task;
          _line = line;
          _tab.goal(task,line);
-         _goal.setGoal(line,getTimer());
+         _goal.setGoal(line,MissionNow.ms());
          follow();
       }
 
@@ -729,7 +731,7 @@ package survarium.mission
 
       public function runClock(seconds:int) : void
       {
-         _clock.run(seconds * 1000,getTimer());
+         _clock.run(seconds * 1000,MissionNow.ms());
          _goal.clockStands(false,"");
          follow();
       }
@@ -750,7 +752,7 @@ package survarium.mission
 
       public function tellTime(seconds:int, runs:Boolean) : void
       {
-         _time.tell(seconds * 1000,runs,getTimer());
+         _time.tell(seconds * 1000,runs,MissionNow.ms());
          follow();
       }
 
@@ -763,7 +765,7 @@ package survarium.mission
 
       public function hint(text:String, seconds:int) : void
       {
-         _goal.setHint(text,seconds * 1000,getTimer());
+         _goal.setHint(text,seconds * 1000,MissionNow.ms());
          follow();
       }
 
@@ -771,10 +773,10 @@ package survarium.mission
       // scene's bars came stands in it too.
       public function say(name:String, way:String, words:String, seconds:int) : void
       {
-         _scene.say(name,way,words,seconds * 1000,getTimer());
+         _scene.say(name,way,words,seconds * 1000,MissionNow.ms());
          if(_talk == null && !_scene.on)
          {
-            _caption.say(name,way,words,seconds * 1000,getTimer());
+            _caption.say(name,way,words,seconds * 1000,MissionNow.ms());
          }
          follow();
       }
@@ -786,7 +788,7 @@ package survarium.mission
          {
             return;
          }
-         _enemy.tell(kind,name,x,z,getTimer());
+         _enemy.tell(kind,name,x,z,MissionNow.ms());
          follow();
       }
 
@@ -894,7 +896,7 @@ package survarium.mission
       // Each frame while something of the panel runs out; none otherwise.
       private function follow(event:Event = null) : void
       {
-         var now:int = getTimer();
+         var now:int = MissionNow.ms();
          var warning:String = _time.warning(now);
          if(warning.length > 0)
          {

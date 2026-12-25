@@ -51,6 +51,7 @@ package
    import survarium.controls.HoldCharge;
    import survarium.controls.PerfReadout;
    import survarium.mission.MissionPanel;
+   import survarium.mission.MissionNow;
    import survarium.mission.MissionPrompt;
    import survarium.modes.ArtefactHuntLook;
    import survarium.modes.ArtefactHuntRow;
@@ -169,7 +170,7 @@ package
          var prompt:MissionPrompt = this.mission.prompt;
          var prompted:Boolean = prompt != MissionPrompt.NONE;
          var context:Object = freeze ? this._freezeContext
-            : prompted ? {text:prompt.text(getTimer()),value:prompt.done(getTimer())} : this._nativeContext;
+            : prompted ? {text:prompt.text(MissionNow.ms()),value:prompt.done(MissionNow.ms())} : this._nativeContext;
          var offer:Boolean = !freeze && this._artefactOfferKey.length != 0;
          // An artefact offer waits under the kits; Freeze Tag's line does not: the pause shows its
          // kits and its countdown at once (the owner, 2026-11-22: "timer in freeze tag disappeared

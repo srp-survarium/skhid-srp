@@ -228,13 +228,14 @@ fn a_scene_that_is_skipped_takes_its_music_with_it() {
     };
     let mut play = Play::of(&bell);
     gathered(&mut play, true);
-    goes_on_to(&mut play, 1.5);
+    // The first shot comes out of black.
+    goes_on_to(&mut play, 3.0);
     let tracks = |play: &Play| {
         let music = |deed: &&Deed| matches!(deed, Deed::Music { .. } | Deed::MusicOff { .. });
         play.round.deeds.iter().filter(music).cloned().collect::<Vec<_>>()
     };
     assert_eq!(tracks(&play), [Deed::Music { track: name("theme_main"), fade: None }]);
-    play.run.skip(Duration::from_millis(1_500));
-    goes_on_to(&mut play, 1.6);
+    play.run.skip(Duration::from_millis(3_000));
+    goes_on_to(&mut play, 3.1);
     assert_eq!(tracks(&play)[1..], [Deed::MusicOff { fade: Some(Seconds(0.5)) }]);
 }

@@ -3,7 +3,6 @@ package survarium.mission
    import flash.display.Sprite;
    import flash.events.Event;
    import flash.geom.ColorTransform;
-   import flash.utils.getTimer;
    import survarium.controls.MinimapObjectBasix;
 
    // A pin on the minimaps at a thing at which a man works: the game's base pin in red, larger, and it
@@ -40,7 +39,7 @@ package survarium.mission
 
       private function pulse(event:Event = null) : void
       {
-         var wave:Number = 0.5 - 0.5 * Math.cos(getTimer() / PERIOD_MS * 2 * Math.PI);
+         var wave:Number = 0.5 - 0.5 * Math.cos(MissionNow.ms() / PERIOD_MS * 2 * Math.PI);
          _holder.scaleX = _holder.scaleY = LARGER * (1 + SWELL * wave);
       }
    }
