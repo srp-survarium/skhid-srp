@@ -49,6 +49,16 @@ package survarium.controls
       private static const FACTS_WIDTH:Number = 250;
       private static const FACTS_LINE:Number = 437;
 
+      // The sizes of the column's rows, the screen's own first and then closer ones for a list too long for
+      // them: the words' sizes (`name`, the word or count at the right, a reason) and the line spacing, the least
+      // step from row to row and the room under a row's words (`crowded` ones for more than four rows), the
+      // box's scale, the room kept before the right word, and how far a reason is drawn up to its task and
+      // what follows it stands under it.
+      private static const SIZES:Array = [
+         {name:17,side:14,why:15,leading:-2,pitch:30,pad:11,crowdedPitch:27,crowdedPad:8,box:1,beside:14,whyUp:6,whyUnder:5},
+         {name:15,side:12,why:14,leading:-2,pitch:22,pad:4,crowdedPitch:22,crowdedPad:4,box:1,beside:8,whyUp:4,whyUnder:3},
+         {name:14,side:11,why:13,leading:-3,pitch:21,pad:3,crowdedPitch:21,crowdedPad:3,box:0.85,beside:8,whyUp:3,whyUnder:2}];
+
       // A task's state in a report.
       private static const OPEN:int = 0;
       private static const DONE:int = 1;
@@ -79,8 +89,8 @@ package survarium.controls
       private var _font:TextFormat;
       // Where the last list drawn ends: its next row's place.
       private var _end:Number;
-      // The list is too long for the screen's own sizes: smaller words, rows closer.
-      private var _close:Boolean;
+      // The sizes the list is drawn in, one of SIZES.
+      private var _sizes:Object;
 
       public function head(values:Array) : void
       {
@@ -337,25 +347,23 @@ package survarium.controls
          return "";
       }
 
-      // The list that fits. Every row, in the screen's own sizes, else closer; then, closer, without the reasons
-      // of lost optional tasks; then the mission's done tasks in one row, the two latest still named; then all of
-      // them in that row; then as many rows as fit and "and N more", the task that lost the mission always among
-      // them and the optional ones kept before the mission's own.
+      // The list that fits. Every row, in the screen's own sizes, else in closer ones; then, in the closest,
+      // without the reasons of lost optional tasks; then the mission's done tasks in one row, the two latest still
+      // named; then all of them in that row; then as many rows as fit and "and N more", the task that lost the
+      // mission always among them and the optional ones kept before the mission's own.
       private function fitted() : Sprite
       {
          var rows:Array = this.taskRows();
          var stashes:Object = this.stashRow();
-         _close = false;
-         var list:Sprite = this.list(rows,stashes,null);
-         if(list != null)
+         var list:Sprite = null;
+         for each(var sizes:Object in SIZES)
          {
-            return list;
-         }
-         _close = true;
-         list = this.list(rows,stashes,null);
-         if(list != null)
-         {
-            return list;
+            _sizes = sizes;
+            list = this.list(rows,stashes,null);
+            if(list != null)
+            {
+               return list;
+            }
          }
          for each(var row:Object in rows)
          {
@@ -485,16 +493,15 @@ package survarium.controls
          var box:Sprite = new Sprite();
          var y:Number = FIRST_ROW;
          var tight:Boolean = rows.length > 4;
-         var size:Number = _close ? 15 : 17;
-         var pitch:Number = _close ? 22 : tight ? 27 : 30;
-         var pad:Number = _close ? 4 : tight ? 8 : 11;
+         var pitch:Number = tight ? _sizes.crowdedPitch : _sizes.pitch;
+         var pad:Number = tight ? _sizes.crowdedPad : _sizes.pad;
          var own:Boolean = false;
          for each(var row:Object in rows)
          {
             if(row.extra && own)
             {
-               this.line(box,COLUMN,y - (_close ? 2 : 4),WIDTH);
-               y += _close ? 5 : 6;
+               this.line(box,COLUMN,y - 2,WIDTH);
+               y += 4;
             }
             own = !row.extra && row.tasks > 0;
             var red:Boolean = row.failed && !row.optional;
@@ -502,34 +509,33 @@ package survarium.controls
             var room:Number = WIDTH - 30;
             if(row.side != "")
             {
-               var side:TextField = this.text(box,row.side,COLUMN,y + (_close ? 1.5 : 2),WIDTH,_close ? 12 : 14,
-                  pale ? DIM : GREY,"right");
-               room -= side.textWidth + (_close ? 8 : 14);
+               var side:TextField = this.text(box,row.side,COLUMN,y + 2,WIDTH,_sizes.side,pale ? DIM : GREY,"right");
+               room -= side.textWidth + _sizes.beside;
             }
             var colour:uint = red ? RED : pale ? DIM : LIGHT;
-            var name:TextField = this.text(box,row.text,COLUMN + 30,y,room,size,colour,"left",true);
+            var name:TextField = this.text(box,row.text,COLUMN + 30,y,room,_sizes.name,colour,"left",true,_sizes.leading);
             var label:Number = 0;
             // A word of the title would be cut beside the label: the title takes the column and the label
             // stands under it.
             if(row.side != "" && this.cutsAWord(name,row.text))
             {
                box.removeChild(name);
-               name = this.text(box,row.text,COLUMN + 30,y,WIDTH - 30,size,colour,"left",true);
+               name = this.text(box,row.text,COLUMN + 30,y,WIDTH - 30,_sizes.name,colour,"left",true,_sizes.leading);
                side.y = y + name.textHeight + 2;
                label = side.textHeight + 2;
             }
-            this.mark(box,y + (_close ? 1 : 3),row);
+            this.mark(box,y + 3,row);
             y += Math.max(pitch,name.textHeight + label + pad);
             if(row.reason != "")
             {
-               var why:TextField = this.text(box,row.reason,COLUMN + 30,y - (_close ? 4 : 6),WIDTH - 30,_close ? 14 : 15,
+               var why:TextField = this.text(box,row.reason,COLUMN + 30,y - _sizes.whyUp,WIDTH - 30,_sizes.why,
                   red ? RED : DIM,"left",true,0);
-               y += why.textHeight + (_close ? 3 : 5);
+               y += why.textHeight + _sizes.whyUnder;
             }
          }
          if(more != null)
          {
-            var left:TextField = this.text(box,more,COLUMN + 30,y,WIDTH - 30,size,GREY,"left",true);
+            var left:TextField = this.text(box,more,COLUMN + 30,y,WIDTH - 30,_sizes.name,GREY,"left",true);
             y += left.textHeight + pad;
          }
          var below:String = this.under();
@@ -578,16 +584,20 @@ package survarium.controls
       {
          var Box:Class = getDefinitionByName(row.done ? "check_checked" : "check_unchecked") as Class;
          var square:Bitmap = new Bitmap(new Box() as BitmapData,"auto",true);
+         square.scaleX = square.scaleY = _sizes.box;
          square.x = COLUMN;
-         square.y = y - 2;
+         // the box's middle stays where the screen's own box has it
+         var middle:Number = y - 2 + square.height / _sizes.box / 2;
+         square.y = middle - square.height / 2;
          box.addChildAt(square,0);
          if(row.failed)
          {
             var Cross:Class = getDefinitionByName("panel_clan_fla.ClanInviteCross_49") as Class;
             var cross:DisplayObject = new Cross() as DisplayObject;
             var bounds:Rectangle = cross.getBounds(cross);
-            cross.x = COLUMN + 10.5 - bounds.x - bounds.width / 2;
-            cross.y = y + 8.5 - bounds.y - bounds.height / 2;
+            cross.scaleX = cross.scaleY = _sizes.box;
+            cross.x = COLUMN + square.width / 2 - (bounds.x + bounds.width / 2) * _sizes.box;
+            cross.y = middle - (bounds.y + bounds.height / 2) * _sizes.box;
             if(row.optional)
             {
                cross.transform.colorTransform = new ColorTransform(0,0,0,1,0x84,0x93,0x9E,0);

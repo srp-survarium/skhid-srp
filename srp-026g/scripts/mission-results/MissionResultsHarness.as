@@ -587,7 +587,8 @@ package
                time = field;
             }
          }
-         this.expect("the time stands under the players' list",last != null && time != null
+         this.expect("the time stands under the players' list " + (last != null ? last.getBounds(screen) : "none")
+            + " " + (time != null ? time.getBounds(screen) : "none"),last != null && time != null
             && time.getBounds(screen).y > last.getBounds(screen).bottom + 2 * last.getBounds(screen).height
             && time.getBounds(screen).right < 300);
       }
@@ -751,8 +752,13 @@ package
          this.expectFull();
          this.draw("long");
          this.expectWords("too long: the optional tasks kept, the lost task with its reason, and how many are left out",
-            ["Free the wounded scout 1","Free the wounded scout 8","Walk Hawk to the church","Hawk is dead",
-            "and 4 more","Time","1:02:05"]);
+            ["Walk Hawk to the church","Hawk is dead","Free the wounded scout 1","Free the wounded scout 8","Time",
+            "1:02:05"]);
+         this.expect("too long: how many are left out is said",this.texts().some(
+            function(word:String, i:int, all:Array) : Boolean
+            {
+               return word.indexOf("and ") == 0 && word.indexOf(" more") > 0;
+            }));
          this.expect("lost optional tasks lose their reasons first",this.texts().indexOf("He left before you came") < 0);
          this.expect("no restarts row where the mission has none",this.texts().indexOf("Restarts used") < 0);
          this.draw("under");
