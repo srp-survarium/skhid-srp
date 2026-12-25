@@ -537,7 +537,7 @@ fn a_member_whose_line_went_dead_goes_back_to_its_seat_after_the_rooms_wait_and_
     let bob = players[1];
     let place = world.store.matchmaking().seat_of_account(world.ids[bob].0).expect("a seat").1;
     let is_there = |world: &World, there: bool| {
-        let present = if there { u32::MAX } else { u32::MAX & !(1 << place) };
+        let present = if there { u32::MAX } else { !(1 << place) };
         world.host.live.locked().insert(ticket, LiveView { present, ..LiveView::default() });
     };
     is_there(&world, true);

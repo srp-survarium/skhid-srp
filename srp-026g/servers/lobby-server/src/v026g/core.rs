@@ -1011,12 +1011,13 @@ impl<'a> Core<'a> {
         self.log_predictions(now);
         self.collect_away(now);
         self.clan_matches(now);
+        // Before the rooms: whose wait for a member begins with the pass that frees it, as it is told.
+        self.free_who_lost_the_line(now);
         self.room_tick(now);
         #[cfg(feature = "client-test")]
         self.test_room_tick(now);
         self.room_chat_tick();
         self.range_tick(now);
-        self.free_who_lost_the_line(now);
         let online = self.online_counts();
         let accounts = self.accounts.len();
         if accounts != self.ranked.0 {
