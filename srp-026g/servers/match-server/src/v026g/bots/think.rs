@@ -1188,6 +1188,7 @@ fn decide(
     let in_take = running.in_take().then_some(target);
     let capture_arriving = running.capture_arriving(me.feet).then_some(target);
     let shut_landings: Vec<stuck::Shut> = bot.stuck.shut_landings(now).collect();
+    bot.features.alert.stands_at(me.feet);
     let cx = Ctx {
         now,
         view,
@@ -1202,6 +1203,7 @@ fn decide(
             last_ran: &bot.playing.last_ran,
             duty: bot.features.alert.keeps(bot.playing.duty.as_ref()),
             errand: bot.features.alert.errand(),
+            ground: bot.features.alert.ground(),
             hunters: bot.features.alert.hunters(),
             gaps: bot.features.alert.gaps(),
             partner: bot.playing.partner,
@@ -1271,6 +1273,7 @@ fn decide(
         }
         step => step,
     };
+    let leaves_ground = matches!(&step, Step::Continue(intent) if !is_on_duty && plays::goals::leaves_ground(intent, running.kind(), cx.bot.ground));
     // [goal check] A new goal the drive's plain search would refuse at once, with no crossing asked (`Ctx::search_refuses`): a
     // play whose own choice does not ask it (a teammate's spot, a threat's) is left now, as after the search's refusal, not stood
     // at with no way while the search is asked again.
@@ -1307,6 +1310,14 @@ fn decide(
         state.knowledge.hold_battery(hold);
     }
     match step {
+        Step::Continue(_) if leaves_ground => {
+            if let Some(a) = bot.playing.assignment.as_ref() {
+                bot.features.memory.set_aside.retain(|&(_, _, until)| until > now);
+                bot.features.memory.set_aside.push((a.kind, a.target, now + plays::SET_ASIDE_MS));
+            }
+            bot.end_play(now, "its goal is off the ground he holds", notes);
+            state.clock.wake(Wake::At(now));
+        }
         // [goal check] Its new goal one the drive's search refuses at once: as after that search, the goal on cool-down
         // (`unreachable.rs`) and the play set aside while it holds.
         Step::Continue(_) if refused_goal.is_some() => {

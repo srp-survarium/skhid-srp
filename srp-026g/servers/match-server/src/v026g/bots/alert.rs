@@ -8,15 +8,17 @@
 //! and his gun comes up ([`Tell::Startled`]); a man who is stopped in it has told nobody.
 
 mod awareness;
-mod bell;
 mod calls;
 mod errand;
 mod eyes;
 mod friend;
+mod ground;
 mod group;
 mod man;
 mod outing;
+mod signal;
 mod signs;
+mod tasks;
 #[cfg(test)]
 mod tests;
 mod times;
@@ -25,15 +27,17 @@ use mapdata::Vec3;
 
 use super::tuning::Metres;
 pub(crate) use awareness::{Awareness, Event, Gun, LookPhase, Order, Tell};
-pub(crate) use bell::Bell;
+pub(crate) use signal::{BELL_RUNS, HELP_RUNS, Signal};
 pub(crate) use calls::{Call, Trouble};
 pub(crate) use errand::Errand;
 pub(crate) use eyes::{Act, Eyes, Figure, Kind, ManSkill, Stance};
 pub(crate) use friend::{Gap, SquadFight};
+pub(crate) use ground::Ground;
 pub(crate) use group::{Group, GroupAlarm, GroupEvent, Known, Shot};
 pub(crate) use man::Man;
 pub(crate) use outing::{Goes, Hand};
 pub(crate) use signs::{News, Noise, Sign, SignKind, Strength};
+pub(crate) use tasks::{Does, Task, share_out};
 pub(crate) use times::{Guard, Numbers, Time, Until};
 
 /// Where a man thinks a thing is.
