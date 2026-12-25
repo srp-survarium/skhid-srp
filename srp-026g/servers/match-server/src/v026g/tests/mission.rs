@@ -13,7 +13,7 @@ use ::mission::motions::Gesture;
 use ::mission::story::{Deed, Event, Fires, Happening, Led, Order, Rule, Stage, Step};
 use ::mission::things::{Trap, is_in_reach};
 use ::mission::words::{BodyPart, Formation, How};
-use ::mission::{Arrival, DeadEnd, Humans, Metres, Mission, Name, Seconds, Span, Spot, Text, Who};
+use ::mission::{Arrival, DeadEnd, Humans, Language, Metres, Mission, Name, Seconds, Span, Spot, Text, Who};
 use mapdata::motion::keys;
 use mission_rule::{Comes, Command, Life, Place, Side, SoundRow, TrapRow, Value, Verdict};
 use session::v026g::match_kind::{MatchKind, MissionLevel};
@@ -182,6 +182,25 @@ fn a_panic_as_a_mission_is_drawn_makes_no_match_and_leaves_the_server_making_oth
     let Err(CreateError::Unplayable(why)) = refused else { panic!("{refused:?}") };
     assert!(why.contains("route"), "{why}");
     registry.create(setup(2, MAP_TDM)).expect("another match");
+}
+
+/// The names over the heads and in the kill list are the roster's that each game is told: a mission's man is called there
+/// as that player's language has him.
+#[test]
+fn each_game_is_told_the_missions_people_by_the_names_of_its_players_language() {
+    let mission = mission(Humans { least: 1, most: 2 }, 0);
+    let mut setup = roster(&mission, 2);
+    setup.players[0].language = Some(Language::Ukrainian);
+    setup.players[1].language = Some(Language::Russian);
+    setup.players[2].called =
+        [(Language::Ukrainian, "Яструб".to_owned()), (Language::Russian, "Ястреб".to_owned())].into();
+    let written = setup.players[2].profile.name.clone();
+    let mut bench = bench_of(mission, setup, Settings::default());
+    bench.join(0);
+    bench.join(1);
+    let told = |place: usize| bench.clients[place].model.options.as_ref().expect("options").players[2].name.clone();
+    assert_eq!([told(0), told(1)], ["Яструб", "Ястреб"]);
+    assert_eq!(bench.registry.formed(bench.match_id).expect("the match").profiles[2].name, written, "the match's records keep the name as it is written");
 }
 
 #[test]
@@ -1279,6 +1298,8 @@ fn nobody_joins_a_mission() {
         session_id: session_of(20),
         account_id: 120,
         profile: setup(1, MAP_TDM).players[0].profile.clone(),
+        language: None,
+        called: Default::default(),
     };
     assert_eq!(bench.registry.join_running(bench.match_id, joiner), Err(JoinError::Unavailable));
     assert_eq!(bench.registry.seat(session_of(20)), None);

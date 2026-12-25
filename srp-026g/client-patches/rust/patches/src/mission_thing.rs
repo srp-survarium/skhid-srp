@@ -5,7 +5,8 @@
 //! Where it is to be is the mission's rule's ([`mission_rule::State`], which the match server commands): nowhere, at a
 //! point, in somebody's hands, or where it fell from them. Each tick of the world the battery is taken one step towards
 //! that, decided by [`step`] from what the world holds alone, so a game that loads, rolls back or comes back does the
-//! same as every other. Nobody takes it by a press, and none of the battery modes' hints, marks and blows are shown.
+//! same as every other. Nobody takes it by a press, none of the battery modes' hints and marks are shown, and whoever
+//! carries it strikes with it only where the command that gave it says that he may.
 #![forbid(unsafe_code)]
 
 use catch_battery_rule::{Field, Value};
@@ -18,8 +19,8 @@ use crate::vostok::catch_battery::{self as native, CatchWorld, CtbCook, CtbRule,
 use crate::vostok::log::{self, Piece::{Dec, Text}};
 use crate::vostok::world::Player;
 use crate::vostok::{
-    Context, Flow, Lock, Thread, MissionThingOnBringToBaseExit, MissionThingOnCanUseExit, MissionThingOnMarkExit,
-    MissionThingOnMaySwitchExit, MissionThingOnMayTakeExit, MissionThingOnUseInfoExit, mission_thing as engine,
+    Context, Flow, Lock, MissionThingOnBringToBaseExit, MissionThingOnCanUseExit, MissionThingOnMarkExit,
+    MissionThingOnMaySwitchExit, MissionThingOnMayTakeExit, MissionThingOnUseInfoExit, Thread, mission_thing as engine,
 };
 
 /// How far over a point or a man's feet it is put: it falls onto the floor (a pick, by look).
@@ -253,6 +254,12 @@ pub fn on_tick(rule: &CtbRule<'_>) {
 }
 
 // ---- what the game may do with it ------------------------------------------------
+
+/// Whether a carrier of a battery may strike with it: any in a battery's mode, in a mission whoever was given its thing to
+/// strike with.
+pub fn may_strike(thread: &Thread) -> bool {
+    !mission_rule::running(thread) || mission_rule::with_rule(thread, |rule, _| rule.thing_strikes()) == Some(true)
+}
 
 /// Whether the hands of the player that tick_active_object asks about are to hold the thing: then the battery's own ask,
 /// which says yes only through a use, is not asked.

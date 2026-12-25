@@ -91,6 +91,9 @@ pub(super) struct Player<'a> {
     /// The game's language, as `4F` and `45` give it (0 English, 1
     /// Russian, 2 Ukrainian, 3 German, 4 Polish); `None` before either.
     pub language: Option<u8>,
+    /// The language whose words the game asked for with the offered missions; `None` for English and before it asked.
+    /// A mission's men are called in it.
+    pub mission_language: Option<mission::Language>,
     /// Since when it waits for a match (a clan team's wait) or is sent to
     /// one, while it does.
     pub queued_since: Option<Instant>,
@@ -350,6 +353,15 @@ impl<'a> Core<'a> {
             Stage::Player(player) => Some(player),
             _ => None,
         }
+    }
+
+    /// [`Player::mission_language`] of the player with this session, if it is linked.
+    pub fn mission_language_of(&self, session_id: u32) -> Option<mission::Language> {
+        let mut links = self.links.values();
+        links.find_map(|link| match &link.stage {
+            Stage::Player(player) if player.session_id == session_id => player.mission_language,
+            _ => None,
+        })
     }
 
     pub fn who(&self, addr: Peer) -> Option<Who> {
@@ -716,6 +728,7 @@ impl<'a> Core<'a> {
             arrival: Arrival::of(from),
             channel_ids: [0; 10],
             language: None,
+            mission_language: None,
             queued_since: None,
             order_id: 0,
             in_match,

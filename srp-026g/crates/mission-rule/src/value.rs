@@ -107,7 +107,7 @@ const GO_ON_DATA: u8 = 1;
 const HOLD_DATA: u8 = View::BITS.div_ceil(DATA_BITS) as u8;
 const HIDE_THING_DATA: u8 = 1;
 const LAY_THING_DATA: u8 = 2;
-const GIVE_THING_DATA: u8 = 1;
+const GIVE_THING_DATA: u8 = 2;
 const PLAYERS_FROM_DATA: u8 = PointRow::BITS.div_ceil(DATA_BITS) as u8;
 const RESTART_DATA: u8 = RESTART_BITS.div_ceil(DATA_BITS) as u8;
 /// The most data values a command has.
