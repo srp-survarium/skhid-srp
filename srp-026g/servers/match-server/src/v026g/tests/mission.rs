@@ -58,7 +58,7 @@ fn mission(humans: Humans, standing: usize) -> Mission {
     let villagers = mission.cast.groups.get_mut(&name("villagers"));
     let people = &mut villagers.expect("villagers").people;
     let [People::Character(baker), .., People::Character(weaver)] = &people[..] else { panic!("{people:?}") };
-    let starts = Some(Start { at: name("meeting"), has_body: true });
+    let starts = Some(Start { at: name("meeting"), has_body: true, gun: None });
     let baker = Character { needed: None, ..baker.clone() };
     let weaver = Character { starts, needed: None, ..weaver.clone() };
     *people = [vec![People::Character(baker)], vec![People::Character(weaver); standing]].concat();
@@ -571,7 +571,7 @@ fn bridge() -> [f32; 3] {
 fn a_man_of_a_mission_keeps_to_his_place() {
     let kept = ::mission::kept_mission();
     let People::Character(baker) = &kept.cast.groups[&name("villagers")].people[0] else { panic!("{:?}", kept.cast) };
-    let starts = Some(Start { at: name("bridge"), has_body: true });
+    let starts = Some(Start { at: name("bridge"), has_body: true, gun: None });
     let guard = People::Character(Character { name: name("guard"), starts, needed: None, ..baker.clone() });
     let mut bench = patrol_bench(with_a_patrol_of(vec![guard]), open_floor());
     assert!(bench.until(3_000, |bench| bench.clients[0].entered().contains(&2) && plays(bench)));
@@ -607,7 +607,7 @@ fn a_man_gets_no_spot_on_a_trap_that_does_not_spare_him() {
     let spot_with = |trap: Option<(Position, Option<Name>)>| {
         let People::Character(baker) = &kept.cast.groups[&name("villagers")].people[0] else { panic!("{:?}", kept.cast) };
         let guard = |own: &str| {
-            let starts = Some(Start { at: name("bridge"), has_body: true });
+            let starts = Some(Start { at: name("bridge"), has_body: true, gun: None });
             People::Character(Character { name: name(own), starts, needed: None, ..baker.clone() })
         };
         let mut mission = with_a_patrol_of(vec![guard("first"), guard("second")]);

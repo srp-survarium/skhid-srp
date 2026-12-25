@@ -45,6 +45,8 @@ pub(crate) struct BotState {
     /// What a mission's author says of his kind.
     kind: Kind,
     goes_by: GoesBy,
+    /// No gun is seen on him: he does not fire, whatever he is ordered.
+    is_unarmed: bool,
     /// What he has had news of. None: he has not thought in this life yet, and what was before it is no news to him.
     knows: Option<CaughtUp>,
     /// How many of the match's silenced shots he has made something of.
@@ -179,6 +181,8 @@ enum GoesBy {
     Alarm(Man),
     /// The players' fight.
     Players(Company),
+    /// Nothing that is a fight or a search: he keeps to his place or his order.
+    Aside,
 }
 
 /// What a man who goes with the players knows of their fight.
@@ -362,6 +366,7 @@ impl Feature for BotState {
         let Self {
             kind: _,
             goes_by,
+            is_unarmed: _,
             knows,
             bullets: _,
             record: _,
@@ -401,6 +406,20 @@ impl BotState {
     /// He is a man of a group from now on, calm.
     pub(crate) fn stands_guard(&mut self) {
         self.goes_by = GoesBy::Alarm(Man::at_post(Guard::Calm));
+    }
+
+    /// No gun is seen on him from now on.
+    pub(crate) fn hides_gun(&mut self) {
+        self.is_unarmed = true;
+    }
+
+    pub(crate) fn is_unarmed(&self) -> bool {
+        self.is_unarmed
+    }
+
+    /// He takes no part in the alarm of the group that he is of.
+    pub(crate) fn stands_aside(&mut self) {
+        self.goes_by = GoesBy::Aside;
     }
 
     /// He is a friend of the players from now on, who do not fight.
@@ -454,7 +473,7 @@ impl BotState {
     pub(crate) fn hunters(&self) -> &[Vec3] {
         match &self.goes_by {
             GoesBy::Players(company) => &company.hunters,
-            GoesBy::Himself | GoesBy::Alarm(_) => &[],
+            GoesBy::Himself | GoesBy::Alarm(_) | GoesBy::Aside => &[],
         }
     }
 
@@ -468,7 +487,7 @@ impl BotState {
     pub(crate) fn gaps(&self) -> &[(Vec3, Gap)] {
         match &self.goes_by {
             GoesBy::Players(company) => &company.gaps,
-            GoesBy::Himself | GoesBy::Alarm(_) => &[],
+            GoesBy::Himself | GoesBy::Alarm(_) | GoesBy::Aside => &[],
         }
     }
 
@@ -481,7 +500,7 @@ impl BotState {
     fn man(&self) -> Option<&Man> {
         match &self.goes_by {
             GoesBy::Alarm(man) => Some(man),
-            GoesBy::Himself | GoesBy::Players(_) => None,
+            GoesBy::Himself | GoesBy::Players(_) | GoesBy::Aside => None,
         }
     }
 
@@ -495,10 +514,13 @@ impl BotState {
 
     /// What he does with his gun now.
     pub(crate) fn gun(&self) -> Gun {
+        if self.is_unarmed {
+            return Gun::Down;
+        }
         match &self.goes_by {
             GoesBy::Alarm(man) => man.awareness().gun(),
             GoesBy::Players(company) if self.kind.fires_with_players => company.gun,
-            GoesBy::Himself | GoesBy::Players(_) => Gun::Free,
+            GoesBy::Himself | GoesBy::Players(_) | GoesBy::Aside => Gun::Free,
         }
     }
 
@@ -509,7 +531,7 @@ impl BotState {
 
     /// Whether he fights an enemy whom he knows of. A bot that goes by no alarm always does.
     pub(crate) fn fights(&self) -> bool {
-        self.man().is_none_or(|man| matches!(man.awareness(), Awareness::Fighting { .. }))
+        !self.is_unarmed && self.man().is_none_or(|man| matches!(man.awareness(), Awareness::Fighting { .. }))
     }
 
     /// Whether his mates know what he knows. In a side of today every bot's do.
@@ -1088,6 +1110,9 @@ pub(super) fn stage(due: &Due, bot: &mut Bot, state: &mut SideState, percepts: &
     let Some(watch) = features.alert.as_mut() else {
         return;
     };
+    if matches!(bot.features.alert.goes_by, GoesBy::Aside) {
+        return;
+    }
     let time = Time::of_clock(now);
     // Before the calls: a mate who has set out since says so in one of them.
     let mates_sent = std::mem::take(&mut bot.features.alert.mates_sent);
@@ -1382,6 +1407,18 @@ mod tests {
         pair.watch.falls(Fallen { whose: Whose::ItsOwn, man: 0, at: Vec3::ZERO, by: None }, 6_000, Shot::Quiet);
         assert_eq!(pair.men[1].0.catches_up(&pair.watch, &Blasts::default()), CaughtUp { calls: 1, fallen: 1, bell: false, blasts: Heard::default() });
         assert_eq!(pair.men[1].0.catches_up(&pair.watch, &Blasts::default()), CaughtUp { calls: 1, fallen: 2, bell: false, blasts: Heard::default() });
+    }
+
+    #[test]
+    fn a_man_with_no_gun_to_be_seen_does_not_fire_nor_fight_and_one_aside_has_no_alarm() {
+        let mut bot = BotState::default();
+        bot.hides_gun();
+        assert_eq!((bot.gun(), bot.fights()), (Gun::Down, false));
+        bot.goes_with_the_players(Ease::resting(Duration::from_secs(1)));
+        bot.players_fight(true);
+        assert_eq!(bot.gun(), Gun::Down);
+        bot.stands_aside();
+        assert_eq!((bot.gun(), bot.level(), bot.errand().is_none(), keeps_post(&bot)), (Gun::Down, None, true, true));
     }
 
     #[test]

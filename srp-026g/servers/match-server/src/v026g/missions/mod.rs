@@ -49,7 +49,7 @@ pub(super) mod unseen;
 
 pub use calm::{Calm, Happens as CalmHappens, Look as CalmLook};
 pub use bodies::{Bodies, Entry, News, Presence, Stands, Wave};
-pub use cast::{comes_to, goes_to, pairs, posts_at_start, starts_at};
+pub use cast::{comes_to, goes_to, hides_gun, pairs, posts_at_start, starts_at};
 pub use crowd::{Crowd, Somebody};
 pub use entries::{APART, Field};
 pub(crate) use bots::BotNumbers;

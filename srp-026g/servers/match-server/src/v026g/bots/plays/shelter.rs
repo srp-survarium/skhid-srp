@@ -1,4 +1,4 @@
-//! A man with a duty whose hands are full gets out of the fire: he cannot answer it. When an enemy who can see him is near or
+//! A man who cannot answer a fire gets out of it: one with a duty whose hands are full, and one on whom no gun is seen. When an enemy who can see him is near or
 //! shooting, or when he is hit, he goes to the nearest cover from them, or down where he stands, says so once, and stays until it
 //! has been quiet for a while. His duty goes on after that.
 
@@ -57,7 +57,7 @@ pub(super) const PLAY: Play = Play {
 };
 
 fn is_his(cx: &Ctx) -> bool {
-    cx.me.carried.hands_full() && Duty::now(cx).is_some()
+    cx.bot.is_unarmed || (cx.me.carried.hands_full() && Duty::now(cx).is_some())
 }
 
 fn sees_him(from: Vec3, cx: &Ctx) -> bool {
@@ -150,7 +150,7 @@ pub(super) fn start(_target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> State {
 
 pub(super) fn step(state: &mut State, _target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> Step {
     if !is_his(cx) {
-        return Step::Done("his hands are free");
+        return Step::Done("he can answer a fire again");
     }
     if danger(cx).is_some() {
         state.danger_ms = cx.now;
@@ -212,6 +212,16 @@ mod tests {
         assert!(is_offered(&s));
         s.view.places[HIM].carried = Carried::Nothing;
         assert!(!is_offered(&s));
+    }
+
+    #[test]
+    fn a_man_with_no_gun_to_be_seen_ducks_with_nothing_in_his_hands_and_no_duty() {
+        let mut s = Scenario::field(Mode::Mission);
+        s.bot(HIM, 0, Vec3::ZERO);
+        s.hunters = vec![HUNTER];
+        assert!(!is_offered(&s), "an armed man answers");
+        s.is_unarmed = true;
+        assert!(is_offered(&s));
     }
 
     #[test]
