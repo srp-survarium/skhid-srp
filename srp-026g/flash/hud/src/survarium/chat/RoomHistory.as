@@ -36,7 +36,9 @@ package survarium.chat
             return;
          if(this._state.kind == "waiting")
          {
-            var nonce:String = new Date().time.toString(16) + uint(Math.random() * uint.MAX_VALUE).toString(16);
+            // Plain digits: the server takes them, and the game's filter of bad words has no letters to star. (Not
+            // from the date in hex: the game writes so large a number as a 32-bit one, half the time with a minus.)
+            var nonce:String = String(now) + String(int(Math.random() * 1000000000));
             this._state = {kind:"asking", request:PREFIX + nonce, next:now, tries:0};
          }
          if(this._state.kind == "asking" && this._state.tries < TRIES && int(now - this._state.next) >= 0)
@@ -47,13 +49,13 @@ package survarium.chat
          }
       }
 
-      // Every line of the room's channel in a match: the request's own local echo and the server's
-      // answers are consumed, a room line shown while asking, any other dropped.
+      // Every line of the room's channel in a match: the ask's own local echo (also one the game's filter has
+      // put stars into) and the server's answers are consumed, a room line shown while asking, any other dropped.
       public function receive(value:Object) : Boolean
       {
          if(value.type != CHANNEL)
             return false;
-         if(this._state.kind != "asking" || value.text == this._state.request)
+         if(this._state.kind != "asking" || value.name != "System" && String(value.text).indexOf(PREFIX) == 0)
             return true;
          // The server's answers (this ask's, or another hud request's).
          if(value.name == "System" && String(value.text).charAt(0) == "#")
