@@ -33,7 +33,7 @@ from check_grenades_026g import BODY_TABLE, INSTIGATOR, OBJECT, OBJECT_TABLE
 ENTER, LEAVE, TICK, REGISTER = 0x31B4B0, 0x31B530, 0x31B5B0, 0x31B8E0
 SAVE, LOAD, RESOLVE = 0x31AF20, 0x31B0A0, 0x31C080
 INSERT, REMOVE, TICK_ZONE, TURN_OFF, TICK_BASE, RESOLVE_BASE = 0x3080B0, 0x308170, 0x319A70, 0x319D30, 0x31AC60, 0x308220
-SAVE_ZONE, LOAD_ZONE, RESOLVE_ZONE, EFFECT_TIME, HOLD = 0x3193F0, 0x319470, 0x319E30, 0x31A520, 0x31C930
+SAVE_ZONE, LOAD_ZONE, RESOLVE_ZONE, EFFECT_TIME = 0x3193F0, 0x319470, 0x319E30, 0x31A520
 #: the original's: it tells whose a sensor is who is in it
 TELLS_WHO = 0x307E80
 #: and there it turns a zone off that hurt somebody (push 0 / push edx / call eax)
@@ -56,7 +56,7 @@ STANDS = 0x11C
 #: an anomaly, and what of it a world saves
 ANOMALY, OF_A_WORLD, GROWS, SPAWNS, FEELS, ENERGY, STATES = 0x1BC, 0x118, 0x124, 0x138, 0x14C, 0x150, 0x180
 #: an artefact, and an artefacts' container with when it may have the next one
-ARTEFACT, CONTAINER, NEXT = 0x2B0, 0x70, 0x60
+ARTEFACT, CONTAINER, HOLDS, NEXT = 0x2B0, 0x70, 0x4C, 0x60
 #: a world: its players and artefacts, its time and who of its places plays
 WORLD, WORLD_SIZE, PLAYERS, ARTEFACTS, TIME, PLAYS = 0x18450, 0xB90, 0x18458, 0x18940, 0x18FC0, 0x18FD8
 PLACES, NEVER = 20, 0xFFFFFFFF
@@ -562,7 +562,7 @@ class Anomaly:
             program.write(self.at + ENERGY, struct.unpack("<I", struct.pack("<f", rng.choice((0.0, 7.0, 30.0, 100.0))))[0])
         elif what < 0.25 and self.containers:                               # somebody has searched it
             container = rng.choice(self.containers)
-            program.call(HOLD, 0, eax=container)
+            program.write(container + HOLDS, 0)
             program.write(container + NEXT, self.match.now + rng.choice((0, 100, 500)))
             program.write(self.at + SPAWNS, 1)
             program.write(self.at + SPAWNS + 4, self.match.now + rng.choice((50, 100)))

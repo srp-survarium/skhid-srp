@@ -662,7 +662,8 @@ Swapped inside the running game like every other part, in a release of its own (
 
 ### 7. The old executable goes
 
-What is left is the host: resources, sound engine, window, input, threads, start-up. When they
+What is left is the host: resources, sound engine (and whether it knows the walls: "Open decisions"), window, input, threads,
+start-up. When they
 are Rust, a 64-bit program with winit and wgpu and **no Bevy** links the same crates and becomes
 the download. It plays in the same matches as the old one, so players are not split.
 
@@ -789,6 +790,21 @@ Rust-like language whose programs are proved down to the bytes of the executable
   that the world parser cannot panic on any bytes, and that a simpler version of a small function
   gives the exact port's answers. The simpler version then replaces the exact one.
 - A proof says nothing about how the game feels, and does not replace running the original.
+
+**Sound that knows the walls** (an idea the owner brought, 2026-12-25). Undecided, and not before the sound engine's own
+port (step 7): built into the old engine it would be done twice.
+
+- **Muffling**: rays from who listens to a sound. With a wall between, it is duller and quieter, by the material.
+- **Around corners**: a sound comes from the doorway that it travels through, not straight through the wall. This helps most
+  with hearing where somebody is.
+- **Echo of the real place**: rays measure how big and how open it is and set the reverb. Last, after the other two were
+  heard in a match: the recordings from 0.69 have their room's echo in them already, and a second one would double it.
+- The rays are the Rust physics' own. What they say goes to the sound alone, never into what a match computes, so it cannot
+  make two games differ. A few dozen rays for a sound that is heard, some 10 times a second and off the match's thread, is an
+  estimate, not a measurement.
+- It changes how the game plays: steps behind a wall are quieter. So it is the same for everybody, never an option that one
+  turns off to hear better.
+- Until now all sound follows 0.69. This would not, which is the owner's to decide.
 
 ## Differences
 

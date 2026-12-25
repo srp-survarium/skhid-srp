@@ -19,7 +19,7 @@ from calls_026g import Check, Program
 from check_artefact_base_026g import AWAY, EXTRA, GROWING, GROWN, PASSIVE, Artefact, a_player, dump_player, lay
 from check_carried_026g import thing
 
-CAN_USE, USE_INFO, USE, SAVE, LOAD, SET = 0x31C6B0, 0x31C720, 0x31C780, 0x31C530, 0x31C5B0, 0x31C930
+CAN_USE, USE_INFO, USE, SAVE, LOAD = 0x31C6B0, 0x31C720, 0x31C780, 0x31C530, 0x31C5B0
 #: what changes how long a search takes
 SEARCH_TIME = 7
 #: a container; the made tables of one, of an anomaly and of the match's counts, with who keeps what they are told
@@ -135,8 +135,6 @@ def of_a_search(rng):
         looks_at = 0 if 0.1 < what < 0.2 else container.at
         going = program.call(USE, user.at, now + each & 0xFFFFFFFF, looks_at, ecx=container.at)
         program.gives(going, "whether a search goes on", calls.BYTE)
-    if rng.random() < 0.3:
-        program.call(SET, rng.choice(own).at if own and rng.random() < 0.7 else 0, eax=container.at)
     container.dump()
     user.dump()
     for one in ([holds] if holds else []) + own:
@@ -177,7 +175,7 @@ CHECK = Check(
     kinds=((of_a_search, 0.8), (of_a_saved_one, 0.2)),
     own={},
     ported=((0x31C530, 0x31C5A3), (0x31C5B0, 0x31C6B0), (0x31C6B0, 0x31C71C), (0x31C720, 0x31C77D), (0x31C780, 0x31C89B),
-            (0x31C8A0, 0x31C923), (0x31C930, 0x31C99C)),
+            (0x31C8A0, 0x31C923)),
     entry=CAN_USE,
     told=1.0,
     # a reference to nothing, which a load of an empty container gives back; a time over 2^31 ms
