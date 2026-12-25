@@ -294,14 +294,13 @@ fn in_step(mission: &Mission, step: &Step) -> Option<&'static str> {
     }
 }
 
-/// A man goes with the players or before them, and with nobody else yet.
+/// A man walks by himself, or goes with the players or before them, and with nobody else yet.
 fn in_order(mission: &Mission, order: &Order) -> Option<&'static str> {
     match order {
         Order::Stay(_) | Order::Carry { .. } | Order::Follow { who: Who::Humans, .. } => None,
         Order::Follow { who: Who::Character(_) | Who::Company(_), .. } => Some("follow <who is no player>"),
-        Order::Walk { led: None, .. } => Some("walk <with nobody>"),
         Order::Walk { led: Some(Led { who: Who::Character(_) | Who::Company(_), .. }), .. } => Some("walk with=<who is no player>"),
-        Order::Walk { led: Some(Led { who: Who::Humans, .. }), .. } => None,
+        Order::Walk { led: None | Some(Led { who: Who::Humans, .. }), .. } => None,
         Order::Hold(area) => has_no_floor(mission, area).then_some("hold <an area without a point in it>"),
         Order::Attack(area) => has_no_floor(mission, area).then_some("attack <an area without a point in it>"),
         Order::Man(_) => Some("man"),
@@ -660,7 +659,7 @@ mod tests {
             (led(Who::Humans, Some(How::Cover)), None),
             (led(Who::Humans, Some(How::Quiet)), None),
             (led(baker, None), Some("walk with=<who is no player>")),
-            (None, Some("walk <with nobody>")),
+            (None, None),
         ] {
             assert_eq!(wave(walk(led)), word);
         }

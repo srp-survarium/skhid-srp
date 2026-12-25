@@ -247,9 +247,9 @@ pub(crate) fn duty(
 
 /// What this man does at the post that he holds. None: its holder has no body.
 pub(crate) fn at_post(mission: &Mission, post: &Post, footing: Footing, man: usize) -> Option<bots::Duty> {
-    let (map, calm_stop) = (&mission.map, profile(mission, man).calm.stop);
+    let map = &mission.map;
     match &post.place {
-        PostPlace::Route(routes) => Some(bots::Duty::Round(round(map, footing.walks(map, drawn_route(routes)), None, calm_stop))),
+        PostPlace::Route(routes) => Some(round_of(mission, man, footing, drawn_route(routes), None)),
         PostPlace::Point(point) => Some(bots::Duty::Post(bots::Post { at: at(map, point), looks: sees_from(map, post, point) })),
         PostPlace::Inside => None,
     }
@@ -258,15 +258,20 @@ pub(crate) fn at_post(mission: &Mission, post: &Post, footing: Footing, man: usi
 /// What the second man of a post does, on guard or as one who comes to relieve the first: he goes its round behind the first, who is at
 /// the match's place `first`, or stands at the `spot` beside the post's point and looks at what the first sees. None: as for [`at_post`].
 pub(crate) fn beside_post(mission: &Mission, post: &Post, footing: Footing, man: usize, first: usize, spot: impl FnOnce(Vec3) -> Vec3) -> Option<bots::Duty> {
-    let (map, calm_stop) = (&mission.map, profile(mission, man).calm.stop);
+    let map = &mission.map;
     match &post.place {
-        PostPlace::Route(routes) => {
-            let behind = bots::Behind { first, gap: Span { low: APART, high: APART } };
-            Some(bots::Duty::Round(round(map, footing.walks(map, drawn_route(routes)), Some(behind), calm_stop)))
-        }
+        PostPlace::Route(routes) => Some(round_of(mission, man, footing, drawn_route(routes), Some(first))),
         PostPlace::Point(point) => Some(bots::Duty::Post(bots::Post { at: spot(at(map, point)), looks: sees_from(map, post, point) })),
         PostPlace::Inside => None,
     }
+}
+
+/// The calm round of a man on the route `route`, or on the one for a group on guard where the route names one. `first`: the
+/// match's place of the man behind whom he walks it.
+pub(crate) fn round_of(mission: &Mission, man: usize, footing: Footing, route: &Name, first: Option<usize>) -> bots::Duty {
+    let (map, calm_stop) = (&mission.map, profile(mission, man).calm.stop);
+    let behind = first.map(|first| bots::Behind { first, gap: Span { low: APART, high: APART } });
+    bots::Duty::Round(round(map, footing.walks(map, route), behind, calm_stop))
 }
 
 /// Where one is who is at the post: at its point, or at a stop of its round. Nowhere for a post inside.

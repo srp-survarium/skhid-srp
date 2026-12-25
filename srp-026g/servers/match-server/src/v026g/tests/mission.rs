@@ -13,7 +13,7 @@ use ::mission::motions::Gesture;
 use ::mission::story::{Deed, Event, Fires, Happening, Led, Order, Rule, Stage, Step};
 use ::mission::things::{Trap, is_in_reach};
 use ::mission::words::{BodyPart, Formation, How};
-use ::mission::{Arrival, DeadEnd, Humans, Metres, Mission, Name, Seconds, Span, Spot, Text, Who};
+use ::mission::{Arrival, Company, DeadEnd, Humans, Metres, Mission, Name, Seconds, Span, Spot, Text, Who};
 use mapdata::motion::keys;
 use mission_rule::{Comes, Command, Life, Place, Side, SoundRow, TrapRow, Value, Verdict};
 use session::v026g::match_kind::{MatchKind, MissionLevel};
@@ -1673,6 +1673,49 @@ fn a_man_goes_a_route_before_the_players_and_the_story_hears_that_he_has_come() 
     assert_eq!(verdict(&bench), None);
     show(&mut bench, weaver.into(), Some([room.x, room.y, room.z].map(|metres| metres as f32)));
     assert!(bench.until(5_000, |bench| verdict(bench) == Some(Verdict::Won)));
+    bench.assert_no_faults();
+}
+
+/// Round between the bridge and the room, once the player comes to the bridge, and on whether or not anybody is near.
+#[test]
+fn a_man_whom_nobody_leads_walks_the_route_of_his_order_round() {
+    let who = Who::Character(name("weaver"));
+    let walks = Step::Deed(Deed::Order { who, order: Order::Walk { route: name("ring"), led: None } });
+    let mut mission = with_rules(mission(Humans { least: 1, most: 1 }, 1), vec![at_the_bridge(vec![walks])]);
+    mission.head.variants[0].options.truncate(1);
+    let bridge_at = mission.map.points[&name("bridge")].position;
+    let room = Position { z: bridge_at.z + 20.0, ..bridge_at };
+    mission.map.points.get_mut(&name("room")).expect("a room").position = room;
+    let setup = roster(&mission, 1);
+    let mut bench = patrol_bench_of(mission, setup, open_floor());
+    let weaver = 2;
+    show(&mut bench, 0, Some([-20.0, 0.0, 20.0]));
+    assert!(bench.until(3_000, |bench| bench.clients[0].entered().contains(&weaver) && plays(bench)));
+    assert!(stands_when_shown_at(&mut bench, weaver, bridge_at));
+
+    let [x, y, z] = bridge();
+    show(&mut bench, 0, Some([x, y, z - 2.0]));
+    bench.run(1_000);
+    show(&mut bench, 0, Some([-20.0, 0.0, 20.0]));
+    assert!(sets_off_when_shown_at(&mut bench, weaver, bridge_at), "with no player near");
+    assert!(sets_off_when_shown_at(&mut bench, weaver, room), "and back from the far stop");
+    bench.assert_no_faults();
+}
+
+/// Two of one group on one route would stand in one spot at every stop if each went by himself.
+#[test]
+fn men_of_a_group_who_are_told_to_walk_one_route_go_behind_one_another() {
+    let who = Who::Company(Company::Group(name("villagers")));
+    let walks = Step::Deed(Deed::Order { who, order: Order::Walk { route: name("ring"), led: None } });
+    let mission = with_rules(with_a_patrol(2), vec![at_the_bridge(vec![walks])]);
+    let mut bench = patrol_bench(mission, open_floor());
+    show(&mut bench, 0, None);
+    assert!(bench.until(10_000, |bench| [2, 3].iter().all(|place| bench.clients[0].entered().contains(place)) && plays(bench)));
+    assert_eq!([bench.game().file_of(2), bench.game().file_of(3)], [None, None], "they have no order yet");
+
+    show(&mut bench, 0, Some(bridge()));
+    assert!(bench.until(5_000, |bench| bench.game().file_of(3) == Some(2)));
+    assert_eq!(bench.game().file_of(2), None, "the first goes before");
     bench.assert_no_faults();
 }
 

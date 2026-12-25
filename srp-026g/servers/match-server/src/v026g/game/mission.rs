@@ -443,11 +443,30 @@ impl People {
         self.standing.orders[man].order().is_none()
     }
 
-    /// Whose duty can change with an order to these men: theirs, and that of every free man who does not live by himself. In a patrol the
-    /// man behind one who was ordered away walks behind the next.
+    /// Whose duty can change with an order to these men: theirs, that of every free man who does not live by himself, and that of
+    /// whoever walks a route by himself. In a patrol, and on such a route, the man behind one who was ordered away walks behind the
+    /// next.
     fn whom_it_concerns(&self, ordered: &[usize]) -> BTreeSet<usize> {
         let paired = pairs(&self.mission, &self.standing.holders, |_| true).into_iter().flatten().filter(|&mate| self.is_free(mate));
-        paired.chain(ordered.iter().copied()).collect()
+        let filed = (0..self.standing.orders.len()).filter(|&man| self.walks_alone(man).is_some());
+        paired.chain(filed).chain(ordered.iter().copied()).collect()
+    }
+
+    /// The route that the story has this man walk with nobody to lead.
+    fn walks_alone(&self, man: usize) -> Option<&Name> {
+        match self.standing.orders[man].order() {
+            Some(Order::Walk { route, led: None }) => Some(route),
+            _ => None,
+        }
+    }
+
+    /// The match's place of the man behind whom this one walks such a route. Men of one group who were told to walk the same way go
+    /// in single file, as a patrol does: each by himself, they would stand in one spot at every stop.
+    fn goes_behind(&self, man: usize) -> Option<usize> {
+        let route = self.walks_alone(man)?;
+        let men = self.mission.cast.men();
+        let mut mates = (0..man).rev().filter(|&mate| men[mate].group == men[man].group && self.walks_alone(mate) == Some(route));
+        mates.find_map(|mate| self.men.place_of(mate).filter(|&place| self.has_body(place)))
     }
 
     /// What this man does from his entry at the point `entry` on while nothing is wrong. The story's word comes first, then his place
@@ -472,6 +491,11 @@ impl People {
                 self.standing.stands_at[man] = None;
                 return Duty::Lead(bots::lead(&self.mission, man, route, led, told));
             }
+            Some(Order::Walk { route, led: None }) => {
+                self.standing.stands_at[man] = None;
+                let footing = self.standing.guards.footing(&self.mission, man);
+                return bots::round_of(&self.mission, man, footing, route, self.goes_behind(man));
+            }
             Some(Order::Stay(point)) => Some(point),
             // By the thing: that is where he comes back to from what he finds there.
             Some(Order::Wreck { target, seconds: _ }) => Some(&self.mission.targets[target].at),
@@ -481,7 +505,7 @@ impl People {
             }
             // What this server does not play refuses its mission as the server starts: given here all the same, such an order
             // moves nobody, and he goes as he would without it. So does one to carry a thing that is not laid yet.
-            Some(Order::Walk { led: None, .. } | Order::Man(_) | Order::CallHelp { .. } | Order::Carry { .. })
+            Some(Order::Man(_) | Order::CallHelp { .. } | Order::Carry { .. })
             | None => self.standing.bodies.goes_to(man),
         };
         let footing = self.standing.guards.footing(&self.mission, man);
@@ -1147,6 +1171,13 @@ impl Game {
                 game.command_again(people, again, now);
             }
         });
+    }
+
+    /// For the tests: the place of the man behind whom the man at `place` walks a route by himself.
+    #[cfg(test)]
+    pub(crate) fn file_of(&self, place: usize) -> Option<usize> {
+        let people = self.own.people()?;
+        people.goes_behind(people.men.man_at(place)?)
     }
 
     /// For the tests: where this man has his post.
