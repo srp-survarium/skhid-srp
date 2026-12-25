@@ -27,6 +27,23 @@ package
             function():void { icons.mission_pin(0,100,200,9,1); pause(600); },
             function():void { see("gone while he aims",""); icons.mission_pin(0,100,200,9,0); pause(700); },
             function():void { see("there again","100 200 9 m"); icons.mission_pin(0); see("the pin is off the screen",""); },
+            // At a thing at which a man works: red and larger, the goal's and one beside it alike.
+            function():void
+            {
+               icons.mission_pin(0,200,160,12,0,1);
+               icons.mission_pin(1,440,160,30,0,1);
+               see("worked pins stand as the others do","440 160 30 m, 200 160 12 m");
+               red("both are red",2);
+               trace("PIN SHOT worked");
+               pause(3000);
+            },
+            function():void
+            {
+               icons.mission_pin(0,200,160,12,0,0);
+               icons.mission_pin(1);
+               red("he stopped",0);
+               icons.mission_pin(0);
+            },
             // Pins beside the goal's, with their labels; the goal's lies over them.
             function():void
             {
@@ -222,6 +239,21 @@ package
          if(got != wanted) _failures.push(what);
       }
 
+      // How many of the pins that show are the red one of a worked thing.
+      private function red(what:String, wanted:int) : void
+      {
+         var found:int = 0;
+         var layer:DisplayObjectContainer = this.icons.iconControl;
+         for(var i:int = 0; i < layer.numChildren; i++)
+         {
+            var marker:DisplayObjectContainer = layer.getChildAt(i) as DisplayObjectContainer;
+            if(marker == null || !marker.visible || getQualifiedClassName(marker) != "survarium.controls::MissionMarker") continue;
+            if(marker.getChildAt(1).visible && !marker.getChildAt(0).visible) found++;
+         }
+         trace("PIN " + (found == wanted ? "ok " + what : "FAIL " + what + ": " + found + " red, wanted " + wanted));
+         if(found != wanted) _failures.push(what);
+      }
+
       private function see(what:String, wanted:String) : void
       {
          var got:String = this.marks(this.icons.iconControl);
@@ -239,8 +271,8 @@ package
             if(child == null || !child.visible || child.alpha == 0) continue;
             if(getQualifiedClassName(child) == "survarium.controls::MissionMarker")
             {
-               var label:String = TextField(child.getChildAt(2)).text;
-               found.push(child.x + " " + child.y + " " + TextField(child.getChildAt(1)).text
+               var label:String = TextField(child.getChildAt(3)).text;
+               found.push(child.x + " " + child.y + " " + TextField(child.getChildAt(2)).text
                   + (label.length > 0 ? " " + label : ""));
                continue;
             }

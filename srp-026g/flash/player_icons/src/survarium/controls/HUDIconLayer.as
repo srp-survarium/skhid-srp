@@ -215,7 +215,7 @@ package survarium.controls
          }
          else
          {
-            marker.show(values[1],values[2],values[3],values[5] != 0);
+            marker.show(values[1],values[2],values[3],values[5] == 1);
             this.setResearchAiming(values[4] != 0);
          }
       }
