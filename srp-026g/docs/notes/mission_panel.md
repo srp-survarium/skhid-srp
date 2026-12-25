@@ -79,7 +79,12 @@ shows nothing, so a newer server can send more than this movie knows.
 - **The page's left column** (`MissionTaskColumn`): the present task's name (its row's, else the goal's line)
   and what it asks; then the other tasks with the game's check boxes: the open ones in the mission's order,
   the failed ones (crossed), and the done ones, the last done first. "optional" and a count ("1 / 3") stand
-  at a row's end. Done rows that would leave the page's ground fold into one ("8 more done").
+  at a row's end, dimmed with a task that has ended. Every optional and every counted task keeps its own row,
+  whatever its state. Where the rows would leave the page's ground, first the done tasks of the mission's own fold
+  into one row, the longest done first ("8 more done"), then the column takes the ground's free height (down to the
+  corner minimap on a narrow screen), and last the rows stand closer. The mission checker refuses a mission whose
+  page cannot hold them so.
+- **The panel's clock** is `MissionNow`: the movie's own, and in the check one that counts frames.
 - **The mission's time** shows nowhere else, but the panel warns in a hint's place when five minutes are left
   and when one is.
 - **Its pin** stays on the minimap and on Tab's map; out of the minimap it stands at its edge.

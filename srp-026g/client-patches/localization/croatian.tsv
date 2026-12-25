@@ -4906,7 +4906,6 @@ st_srp_replay_title	Gledaj snimku
 st_srp_replay_waiting	Čekanje: %1$s s.
 st_srp_reroll_description	Možete mijenjati bilo koji modifikator predmeta, neograničen broj puta. Zatim birate jedan od tri nasumična modifikatora.
 st_srp_resolution_hint	Koliko piksela igra crta.\n+ Veća: oštrija slika\n- Veća: manje slika u sekundi
-st_srp_results_and_more	i još %1$s
 st_srp_results_easy	Lako
 st_srp_results_hard	Teško
 st_srp_results_is_dead	%1$s više nije među živima
@@ -4921,7 +4920,6 @@ st_srp_results_stash_open	Klikni
 st_srp_results_stashes	Pronađi skrovišta
 st_srp_results_stashes_box	Skrovišta
 st_srp_results_stashes_found	%1$s od %2$s
-st_srp_results_tasks_done	Obavljeni zadaci: %1$s
 st_srp_results_time_out	Vrijeme je isteklo
 st_srp_reticle_brighter_action	Pojačaj svjetlinu končanice
 st_srp_reticle_brightness	Svjetlina

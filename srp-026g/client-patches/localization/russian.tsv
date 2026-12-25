@@ -4906,7 +4906,6 @@ st_srp_replay_title	Смотреть повтор
 st_srp_replay_waiting	Ожидание: %1$s с.
 st_srp_reroll_description	Можно изменить любой модификатор предмета, сколько угодно раз. Затем выберите один из трёх случайных модификаторов.
 st_srp_resolution_hint	Сколько пикселей рисует игра.\n+ Выше: более чёткая картинка\n- Выше: ниже частота кадров
-st_srp_results_and_more	и ещё %1$s
 st_srp_results_easy	Легко
 st_srp_results_hard	Сложно
 st_srp_results_is_dead	Нет в живых: %1$s
@@ -4921,7 +4920,6 @@ st_srp_results_stash_open	Нажмите
 st_srp_results_stashes	Найти схроны
 st_srp_results_stashes_box	Схроны
 st_srp_results_stashes_found	%1$s из %2$s
-st_srp_results_tasks_done	Выполнено заданий: %1$s
 st_srp_results_time_out	Время вышло
 st_srp_reticle_brighter_action	Увеличить яркость метки
 st_srp_reticle_brightness	Яркость
