@@ -531,7 +531,7 @@ package
       }
 
       // How many texts of the window are `value`.
-      private function countOf(value:String) : int
+      private function textsSaying(value:String) : int
       {
          var texts:Array = [];
          walk(win,[],texts,0,0,[]);
@@ -555,7 +555,7 @@ package
          for each(var owner:Boolean in [false, true])
          {
             tellMission(owner,0,2,1);
-            kicks[owner] = countOf("×");
+            kicks[owner] = textsSaying("×");
          }
          var texts:Array = [];
          walk(win,[],texts,0,0,[]);
@@ -564,8 +564,8 @@ package
             failures.push("mission room: no title");
          if(!said.some(function(text:String, ... rest):Boolean { return text.indexOf("up to 17 minutes  ·  1 to 3 players") >= 0; }))
             failures.push("mission room: no time and players");
-         if(countOf(say.st_srp_rooms_free_place) != 1)
-            failures.push("mission room of 2 in 3 seats: " + countOf(say.st_srp_rooms_free_place) + " free places");
+         if(textsSaying(say.st_srp_rooms_free_place) != 1)
+            failures.push("mission room of 2 in 3 seats: " + textsSaying(say.st_srp_rooms_free_place) + " free places");
          if(said.some(function(text:String, ... rest):Boolean
             { return text.indexOf(say.st_srp_rooms_level + " ") == 0 || text.indexOf(say.st_srp_rooms_team_1.toUpperCase()) == 0; }))
             failures.push("mission room: a level or a team");
@@ -580,7 +580,7 @@ package
          walk(win,[],texts,0,0,[]);
          var row:Object = rowOf(texts,say.st_srp_rooms_mission + " · The courier");
          trace("ROOMS a mission's row: " + (row != null ? row.cells.join(", ") : "none"));
-         if(row == null || countOf(say.st_srp_rooms_part_mission) != 1)
+         if(row == null || textsSaying(say.st_srp_rooms_part_mission) != 1)
             failures.push("list: no mission's row or part");
          if(!pressButton(say.st_srp_rooms_new))
             return;
