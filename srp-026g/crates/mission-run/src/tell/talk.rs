@@ -115,7 +115,7 @@ impl fmt::Display for TalkLine {
                 write!(f, "A {row} {letter} {rows}{mark}|{label}")
             }
             TalkLine::Brief { row, rows, word, text } => write!(f, "B {row} {rows} {word}|{text}"),
-            TalkLine::Lens(Position { x, z, .. }) => write!(f, "Z {},{}", centimetres(*x), centimetres(*z)),
+            TalkLine::Lens(Position { x, z, .. }) => write!(f, "Z {},{}|", centimetres(*x), centimetres(*z)),
         }
     }
 }
