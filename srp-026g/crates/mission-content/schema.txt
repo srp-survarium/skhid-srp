@@ -513,7 +513,7 @@ enum | built | formation      | single pair-side pair-lead          | How a patr
 enum | built | thing-kind     | carried document key stash levers          | What a thing at a place is: carried in the hands; read; taken to open a next step; a hidden stash
 enum | built | hands          | full ~free                          | How a thing is carried. "full" (left out: the same): in both hands, as a battery; the carrier cannot shoot, aim, throw or sprint. "free": he keeps his guns and cannot sprint
 enum | built | door-state     | open shut                           | How a door stands
-enum | built | way            | push pull                           | How a leaf turns against the man who takes it: "push", away from him; "pull", towards him
+enum | built | way            | push pull-left pull-right           | How a leaf turns against the man who takes it: "push", away from him; "pull-left" and "pull-right", towards him, its hinge at that hand
 enum | built | leaf-model     | pale old-left old-right             | The model that a leaf is drawn with: a pale panelled one, or an old wooden one hinged on the left or on the right as seen from the side that it opens away from
 enum | built | hurt-by        | work fire both                      | What takes a target's lives: a man who works at it; bullets and grenades; the one and the other
 enum | built | cam-side       | behind before beside                | Where the camera keeps by the man it goes with
