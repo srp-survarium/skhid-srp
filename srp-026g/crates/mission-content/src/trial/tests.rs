@@ -217,10 +217,10 @@ fn a_trial_says_what_players_do_and_what_must_come_out() {
 #[test]
 fn a_trial_expects_something() {
     let said = |new: &str| said(&texts(&TRIALS.replace("    expect within=60\n", new)));
-    let lacks = "first/tests/run.kdl:22: the block 'test' needs a line 'expect'";
+    let lacks = "first/tests/run.kdl:38: the block 'test' needs a line 'expect'";
     assert_eq!(said(""), [lacks]);
     let trials = TRIALS.replace("expect within=60", "expect");
-    let nothing = "first/tests/run.kdl:26: nothing is expected here: say how the mission ends, or what else must come out";
+    let nothing = "first/tests/run.kdl:42: nothing is expected here: say how the mission ends, or what else must come out";
     let read = compiled(&texts(&trials), read);
     assert_eq!(read, Err(vec![nothing.to_owned()]));
 }

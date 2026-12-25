@@ -298,7 +298,8 @@ fn a_player_sneaks_where_nobody_is() {
 /// The baker is asked who he is, the player reads the job's brief, thinks better of it, and takes it when he reads it again.
 #[test]
 fn a_player_answers_in_a_talk() {
-    let begins = "\n    on entered {\n        talk chat\n    }\n    on when=\"took == 1\" {\n        win\n    }";
+    // A speaker whom no game shows yet is heard by nobody: the talk opens once he and the player are shown.
+    let begins = "\n    on entered {\n        timer greet 3\n    }\n    on timer=greet {\n        talk chat\n    }\n    on when=\"took == 1\" {\n        win\n    }";
     let chat = "
     greet {
         say baker \"Ring it for me.\"
