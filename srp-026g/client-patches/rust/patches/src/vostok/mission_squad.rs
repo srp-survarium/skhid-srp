@@ -23,13 +23,13 @@ pub fn hit_dead<'t>(ctx: &'t Context<'_>) -> Option<Player<'t>> {
 /// Whose death is due at this tick.
 pub fn death_due<'t>(ctx: &'t Context<'_>) -> Option<Player<'t>> {
     // SAFETY: the site's EBX, base_player::tick's live player.
-    Player::of(ctx, unsafe { raw::site::squad_death_due::player(ctx) }?)
+    Player::of(ctx, unsafe { raw::site::squad_death_due::player(ctx) })
 }
 
 /// Whose tick is past his clips.
 pub fn alive_tick<'t>(ctx: &'t Context<'_>) -> Option<Player<'t>> {
     // SAFETY: the same.
-    Player::of(ctx, unsafe { raw::site::squad_alive_tick::player(ctx) }?)
+    Player::of(ctx, unsafe { raw::site::squad_alive_tick::player(ctx) })
 }
 
 impl Player<'_> {
