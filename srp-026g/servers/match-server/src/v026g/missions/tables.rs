@@ -17,7 +17,7 @@ use std::fmt;
 use mapdata::Vec3;
 
 use mission::map::{Leaf, Map, Point as MapPoint, Position};
-use mission::{Degrees, Drawn, Mission, Name, things};
+use mission::{Degrees, Drawn, Mission, Name};
 use mission_rule::tables::{Character, Kit, Point, Trap};
 use mission_rule::{
     CharacterRow, DOORS, Door, DoorRow, Life, MOTIONS, Places, PointRow, SCENERY, SOUNDS, Side, Sides, Sound, SoundKind, SoundRow, TRAPS, Tables, TrapRow,
