@@ -970,15 +970,17 @@ fn yard() -> Ground {
     Ground::round(at([32.0, 12.0]), 9.0)
 }
 
-/// A mate falls out of sight, 33 m from the guard. Without a plan both go there. Whoever holds the yard stays on it, and the third man, whose
-/// post is far off, comes to it.
+/// An enemy shows 32 m from the guard. Without a plan the guard and his mate go there. Whoever holds the yard stays on it, and the third man,
+/// whose post is far off and out of their shout, comes to it once the bell tells him of the enemy.
 #[test]
 fn a_group_that_holds_a_ground_goes_to_no_trouble_off_it() {
     for (does, stays) in [(Does::Keeps, false), (Does::Holds(yard().into()), true)] {
-        let mut game = Match::with_player_at(HIDDEN);
+        // With a player about, the third man would see him on his way and fight him where he stands.
+        let mut game = Setup::with_nobody_about().begins();
         plans(&mut game, does);
         game.goes_m([GUARD, MATE], 2_000);
         game.happens(GUARD, Event::Enemy(Where::At(at([10.0, 36.0]))));
+        game.happens(FAR, Event::Bell(Where::At(at([10.0, 36.0]))));
         game.goes_m([GUARD, MATE], STARTLE_MS + 500);
         let mut went_off = false;
         for _ in 0..200 {
