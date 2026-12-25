@@ -887,10 +887,10 @@ fn what_a_man_does_with_his_body_is_compiled() {
 
 #[test]
 fn one_of_a_pair_may_be_a_player_who_takes_or_gives_but_not_both() {
-    let step = |who: &str| format!("        pair {who} motion=bow timeout=6\n");
+    let step = |who: &str| format!("        pair {who} timeout=6\n");
     let paired = |player| Deed::Pair(Pairing {
         partners: Partners::Player { man: name("baker"), player },
-        motion: Some(name("bow")),
+        motion: None,
         thing: None,
         within: Seconds(6.0),
     });
