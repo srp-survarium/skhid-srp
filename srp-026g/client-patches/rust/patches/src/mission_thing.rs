@@ -5,7 +5,8 @@
 //! Where it is to be is the mission's rule's ([`mission_rule::State`], which the match server commands): nowhere, at a
 //! point, in somebody's hands, or where it fell from them. Each tick of the world the battery is taken one step towards
 //! that, decided by [`step`] from what the world holds alone, so a game that loads, rolls back or comes back does the
-//! same as every other. Nobody takes it by a press, and none of the battery modes' hints, marks and blows are shown.
+//! same as every other. Nobody takes it by a press, none of the battery modes' hints and marks are shown, and whoever
+//! carries it strikes with it only where the command that gave it says that he may.
 #![forbid(unsafe_code)]
 
 use catch_battery_rule::{Field, Value};
@@ -19,14 +20,16 @@ use crate::vostok::log::{self, Piece::{Dec, Text}};
 use crate::vostok::world::Player;
 use crate::vostok::{
     Context, Flow, Lock, MissionThingOnBringToBaseExit, MissionThingOnCanUseExit, MissionThingOnMarkExit,
-    MissionThingOnMaySwitchExit, MissionThingOnMayTakeExit, MissionThingOnUseInfoExit, NoExit, mission_thing as engine,
+    MissionThingOnMaySwitchExit, MissionThingOnMayTakeExit, MissionThingOnUseInfoExit, NoExit, Thread, mission_thing as engine,
 };
 
 /// How far over a point or a man's feet it is put: it falls onto the floor (a pick, by look).
 const LIFT: f32 = 0.3;
 
-/// A thing that was laid at a point and lies no farther from it than this is left where it rolled (metres; a pick).
+/// A thing that was laid at a point and lies no farther from it than this is left where it rolled (metres; a pick),
 const AT_THE_POINT: f32 = 1.5;
+/// unless it lies so much lower than the point: it has missed what the point is on, a desk or a shelf (metres; a pick).
+const UNDER_THE_POINT: f32 = 0.5;
 
 /// The match's rule object of class 482, when the match is a mission.
 static RULE: Lock<Option<RuleKey>> = Lock::new(None);
@@ -94,7 +97,8 @@ fn step(wanted: Wanted, is: Is) -> Step {
 
 fn near(at: [f32; 3], point: [f32; 3]) -> bool {
     let square: f32 = at.iter().zip(point).map(|(at, point)| (at - point) * (at - point)).sum();
-    square <= AT_THE_POINT * AT_THE_POINT
+    let [_, under, _] = [0, 1, 2].map(|axis| point[axis] - at[axis]);
+    square <= AT_THE_POINT * AT_THE_POINT && under <= UNDER_THE_POINT
 }
 
 fn lifted([x, y, z]: [f32; 3]) -> [f32; 3] {
@@ -261,6 +265,12 @@ pub fn on_tick(rule: &CtbRule<'_>) {
 }
 
 // ---- what the game may do with it ------------------------------------------------
+
+/// Whether a carrier of a battery may strike with it: any in a battery's mode, in a mission whoever was given its thing to
+/// strike with.
+pub fn may_strike(thread: &Thread) -> bool {
+    !mission_rule::running(thread) || mission_rule::with_rule(thread, |rule, _| rule.thing_strikes()) == Some(true)
+}
 
 /// Whether the hands of the player that tick_active_object asks about are to hold the thing: then the battery's own ask,
 /// which says yes only through a use, is not asked.

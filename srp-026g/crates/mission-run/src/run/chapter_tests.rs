@@ -2,7 +2,8 @@
 
 use std::time::Duration;
 
-use mission::story::{Deed, Happening, Step};
+use mission::Seconds;
+use mission::story::{Deed, Happening, Step, Timing};
 
 use super::super::meadow::{Bell, Chapter, Play, name};
 use super::{End, Task};
@@ -162,6 +163,7 @@ fn after_the_end_of_the_fight_no_wave_comes_and_a_squad_that_lies_is_saved() {
         after: None,
         entry_wait: mission::Seconds(20.0),
         wait_at_most: mission::Seconds(30.0),
+        timing: Timing::Now,
         order: None,
         count: 1,
         per_player: None,
@@ -251,4 +253,59 @@ fn what_a_chapter_waited_for_after_a_checkpoint_is_done_again_by_a_restart() {
     assert_eq!(play.fact("tolled"), 1);
     restart(&mut play);
     assert_eq!(play.fact("tolled"), 1);
+}
+
+#[test]
+fn the_dead_fade_by_the_stages_word_and_else_by_its_chapters() {
+    let chapter = "
+    corpses fade=20";
+    let low = "
+    on enter=bank {
+        goto flood
+    }";
+    let flood = "
+    corpses fade=5
+    on enter=orchard {
+        goto away
+    }";
+    // Every stage needs a way out.
+    let away = "
+    on enter=bank {
+        goto low
+    }";
+    let mut play = play(chapter, &["low", "flood"], &[("low", low), ("flood", flood), ("away", away)]);
+    assert_eq!(play.run.corpses_fade(), Some(Seconds(20.0)), "its chapter's");
+    play.enter(1, "bank");
+    assert_eq!(play.run.corpses_fade(), Some(Seconds(5.0)), "its own");
+    // The players have left the bank: the stage that follows looks back at where they are.
+    play.world.inside.clear();
+    play.enter(2, "orchard");
+    assert_eq!(play.run.corpses_fade(), None, "a stage that has no word of them, outside the chapter");
+}
+
+#[test]
+fn a_restart_takes_the_word_of_the_dead_back_with_the_stage() {
+    let quiet = "
+    on entered {
+        checkpoint ford at=meadow_start
+    }
+    on enter=bank {
+        goto flood
+    }";
+    let flood = "
+    corpses fade=5
+    on enter=orchard {
+        win
+    }";
+    let mut play = Play::of(&Bell {
+        stages: &[("quiet", quiet), ("flood", flood)],
+        ..Bell::default()
+    });
+    let kept = play.round.checkpoint.take().expect("the stage's checkpoint").kept;
+    play.enter(1, "bank");
+    assert_eq!(play.run.corpses_fade(), Some(Seconds(5.0)));
+    play.run.put_back(kept);
+    play.world.inside.clear();
+    play.run.resume(&play.world);
+    assert_eq!(play.run.corpses_fade(), None);
 }

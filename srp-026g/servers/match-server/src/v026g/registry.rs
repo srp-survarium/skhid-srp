@@ -7,12 +7,12 @@
 //! (`seat`, `formed_match`, `end_match`); this is its 0.26g counterpart, and
 //! it depends on no lobby code.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::net::IpAddr;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
 use mission::bodies::{Dressed, NoBody};
-use mission::{Draw, Drawn, ForMatch, Humans, Mission, Span};
+use mission::{Draw, Drawn, ForMatch, Humans, Language, Mission, Span};
 use mission_rule::Side;
 use srp_validate::Team;
 use srp_validate::world::WorldBeyond;
@@ -44,6 +44,7 @@ use survarium::v026g::match_msgs::static_info::{
 };
 
 use super::beyond::Beyond;
+use super::roster_language;
 use super::server::panic_message;
 use super::missions::{BotNumbers, MenInPlaces, Missions, Unfit, comes_back_after, tables_of};
 
@@ -118,6 +119,11 @@ pub struct MatchPlayer {
     /// `account_id` are 0 and mean nothing: it has no seat, nobody can
     /// connect for it, and its result pays nobody.
     pub driven: bool,
+    /// The language in which this player reads the others' names, where they have one in it; `None`: as their
+    /// profiles have them.
+    pub language: Option<Language>,
+    /// What this place is called in other languages than its profile's name is written in.
+    pub called: BTreeMap<Language, String>,
 }
 
 /// A match the lobby formed.
@@ -270,6 +276,10 @@ pub(crate) struct Place {
     pub driven: bool,
     /// Who the server's own bot here is ([`BotIdentity`]); `None` for a player and for a shooting range's target.
     pub bot_identity: Option<BotIdentity>,
+    /// [`MatchPlayer::language`].
+    pub language: Option<Language>,
+    /// [`MatchPlayer::called`].
+    pub called: BTreeMap<Language, String>,
 }
 
 impl Place {
@@ -308,6 +318,8 @@ impl Place {
             bot: false,
             driven: false,
             bot_identity: None,
+            language: None,
+            called: Default::default(),
         }
     }
 }
@@ -324,7 +336,10 @@ pub(crate) struct Formed {
     /// player blocks are read against.
     pub profiles: Vec<MatchProfile>,
     pub score_weights: [f32; SCORE_EVENTS],
+    /// With every name as its profile has it.
     pub info: StaticInfo,
+    /// The same for the languages in which a player reads names of its own ([`Self::info_for`]).
+    pub translated: BTreeMap<Language, StaticInfo>,
     pub formed_at: Instant,
     /// The match for good: its id with when it was made, its recording's
     /// name and the history's key.
@@ -418,6 +433,12 @@ impl Formed {
         start_of(self.kind, self.initial_players)
     }
 
+    /// The static info that the player at `place` is told: in his language, where the match has names in it.
+    pub fn info_for(&self, place: usize) -> &StaticInfo {
+        let language = self.places.get(place).and_then(|place| place.language);
+        language.and_then(|language| self.translated.get(&language)).unwrap_or(&self.info)
+    }
+
     /// What its options say it is beyond its mode.
     pub fn options_beyond(&self) -> OptionsBeyond {
         self.beyond.options(self.played.map())
@@ -491,12 +512,16 @@ fn range_roster(players: &[MatchPlayer]) -> bool {
         })
 }
 
+/// The players of a mission's match of this roster.
+fn players_of(roster: &[MatchPlayer]) -> u8 {
+    let players = roster.iter().filter(|player| !player.driven).count();
+    u8::try_from(players).expect("a match has fewer places than a byte can tell")
+}
+
 /// The mission at this difficulty with the men of a match of this roster.
 fn for_match(mission: &Mission, level: MissionLevel, roster: &[MatchPlayer]) -> Result<ForMatch, CreateError> {
-    let players = roster.iter().filter(|player| !player.driven).count();
-    let players = u8::try_from(players).expect("a match has fewer places than a byte can tell");
     let level = mission.head.difficulties.get(usize::from(level.0)).ok_or(CreateError::NoLevel)?;
-    mission.clone().for_match(level, players).map_err(|_| CreateError::NoLevel)
+    mission.clone().for_match(level, players_of(roster)).map_err(|_| CreateError::NoLevel)
 }
 
 /// Which of the mission's people has which place of this roster. Refuses one that is not the mission's: as many players as it is for, on
@@ -524,9 +549,8 @@ fn race_of(played: Played, seed: u32, pool_tier: arms_race::Tier) -> Result<arms
     arms_race::Race::draw(tier, &mut draws(seed)).ok_or(CreateError::NoLadder)
 }
 
-/// What the match with this id has of its mission.
-fn mission_of(match_id: u32, mission: ForMatch, men: MenInPlaces) -> Result<Beyond, CreateError> {
-    let drawn = drawn_for(match_id, mission);
+/// What a match has of the mission that is drawn for it.
+fn mission_of(drawn: Drawn, men: MenInPlaces) -> Result<Beyond, CreateError> {
     let tables = tables_of(&drawn).map_err(CreateError::Unfit)?;
     let tables = tables.of_bodies(men.bodies().filter_map(mission_rule::Place::of_index).collect());
     let numbers = BotNumbers::of(&drawn).map_err(CreateError::Unplayable)?;
@@ -813,6 +837,9 @@ pub struct MatchRegistry {
     pool_race_tier: arms_race::Tier,
     /// The missions that can be played ([`Self::with_missions`]); none unless given.
     missions: Missions,
+    /// TEST ONLY: the trial that a mission's matches are, at its level and with its draws.
+    #[cfg(test)]
+    trial: Option<mission::trial::Trial>,
     /// TEST ONLY: the stations every shooting range of this registry plays, whatever its map (the test data has no
     /// range map). Also in the tests of the crates that enable `test-support`.
     #[cfg(any(test, feature = "test-support"))]
@@ -851,7 +878,34 @@ impl MatchRegistry {
             missions: Missions::default(),
             #[cfg(any(test, feature = "test-support"))]
             test_range_stations: None,
+            #[cfg(test)]
+            trial: None,
         }
+    }
+
+    /// TEST ONLY: a mission's matches are this trial of it.
+    #[cfg(test)]
+    pub(crate) fn with_trial(mut self, trial: mission::trial::Trial) -> Self {
+        self.trial = Some(trial);
+        self
+    }
+
+    /// The mission with the men of a match of this roster, at the room's difficulty. A test's trial names its own.
+    fn for_match(&self, mission: &Mission, level: MissionLevel, roster: &[MatchPlayer]) -> Result<ForMatch, CreateError> {
+        #[cfg(test)]
+        if let Some(trial) = &self.trial {
+            return mission.clone().for_match(&trial.level, players_of(roster)).map_err(|_| CreateError::NoLevel);
+        }
+        for_match(mission, level, roster)
+    }
+
+    /// The mission as the match with this id plays it.
+    fn drawn(&self, match_id: u32, mission: ForMatch) -> Drawn {
+        #[cfg(test)]
+        if let Some(trial) = &self.trial {
+            return mission.draw_for(trial);
+        }
+        drawn_for(match_id, mission)
     }
 
     /// The missions a match of [`MatchKind::Mission`] is one of: that of its map.
@@ -972,7 +1026,7 @@ impl MatchRegistry {
             }
             MatchKind::Mission { level } => {
                 let mission = self.missions.on_map(map.id).ok_or(CreateError::NoMission(map.id))?;
-                let mission = for_match(mission, level, &setup.players)?;
+                let mission = self.for_match(mission, level, &setup.players)?;
                 let men = men_of_roster(&setup.players, &mission)?;
                 let respawn = mission.shared.difficulties[mission.level()].respawn;
                 for player in setup.players.iter_mut().filter(|player| !player.driven) {
@@ -1012,6 +1066,8 @@ impl MatchRegistry {
                 bot: player.bot,
                 driven: player.driven,
                 bot_identity: if fighting_bots { BotIdentity::before_arming(player) } else { None },
+                language: player.language,
+                called: player.called.clone(),
             })
             .collect();
         let mut inner = self.inner();
@@ -1060,7 +1116,7 @@ impl MatchRegistry {
             Asked::Mission(mission, men) => {
                 // What is drawn for a match is more than judging the folder has tried. A fault in it must not stop the
                 // caller, who serves every other room too.
-                let made = catch_unwind(AssertUnwindSafe(|| mission_of(match_id, mission, men)));
+                let made = catch_unwind(AssertUnwindSafe(|| mission_of(self.drawn(match_id, mission), men)));
                 made.unwrap_or_else(|panic| Err(CreateError::Unplayable(panic_message(&*panic).to_owned())))?
             }
         };
@@ -1099,6 +1155,7 @@ impl MatchRegistry {
         };
         let info =
             StaticInfo::new(&options, Dictionary::shared()).map_err(CreateError::StaticInfo)?;
+        let translated = roster_language::translated(&options, &places).map_err(CreateError::StaticInfo)?;
         let profiles = options.players.clone();
         for (place, session_id) in sessions.into_iter().enumerate() {
             let Some(session_id) = session_id else {
@@ -1122,6 +1179,7 @@ impl MatchRegistry {
                 profiles,
                 score_weights,
                 info,
+                translated,
                 formed_at: now,
                 replay_id: ReplayId::new(match_id, std::time::SystemTime::now()),
                 growing_roster,
@@ -1261,23 +1319,7 @@ impl MatchRegistry {
             gift(&mut profile, next.keeper);
             profile
         }));
-        next.info = StaticInfo::new(
-            &MatchOptions {
-                players: next.profiles.clone(),
-                map: next.played.match_map(),
-                match_id: static_id(match_id),
-                match_level: next.match_level,
-                score_weights: next.score_weights,
-                privacy: privacy(next.kind),
-                ladder: next.equipment.ladder(),
-                factions: next.equipment.factions(),
-                start: next.start(),
-                kind: next.options_beyond(),
-            },
-            Dictionary::shared(),
-        )
-        .map_err(JoinError::StaticInfo)?;
-        for (offset, player) in players.into_iter().enumerate() {
+        for player in players {
             next.places.push(Place {
                 session_id: player.session_id,
                 account_id: player.account_id,
@@ -1286,12 +1328,31 @@ impl MatchRegistry {
                 bot: player.bot,
                 driven: false,
                 bot_identity: None,
+                language: player.language,
+                called: player.called,
             });
+        }
+        let options = MatchOptions {
+            players: next.profiles.clone(),
+            map: next.played.match_map(),
+            match_id: static_id(match_id),
+            match_level: next.match_level,
+            score_weights: next.score_weights,
+            privacy: privacy(next.kind),
+            ladder: next.equipment.ladder(),
+            factions: next.equipment.factions(),
+            start: next.start(),
+            kind: next.options_beyond(),
+        };
+        next.info = StaticInfo::new(&options, Dictionary::shared()).map_err(JoinError::StaticInfo)?;
+        next.translated = roster_language::translated(&options, &next.places).map_err(JoinError::StaticInfo)?;
+        // The seats are taken last: nothing above that can fail may leave one behind.
+        for (offset, place) in next.places.iter().enumerate().skip(first) {
             inner.seats.insert(
-                player.session_id,
+                place.session_id,
                 Seat {
                     match_id,
-                    place: (first + offset) as u8,
+                    place: offset as u8,
                 },
             );
         }
@@ -1800,6 +1861,8 @@ pub struct MatchResult {
     /// Silver for winning it, as its story names it (a mission's `pay bonus`);
     /// 0 where none does.
     pub story_bonus: u32,
+    /// How many of its mission's stashes were found by the verdict; 0 without a mission.
+    pub stashes_found: u8,
 }
 
 /// Where finished matches go: the lobby's results and rewards code.

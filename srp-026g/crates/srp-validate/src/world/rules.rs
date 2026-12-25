@@ -1965,7 +1965,7 @@ mod tests {
         let mut rule = mission_rule::State::EMPTY;
         let trap = mission_rule::Command::LayTrap(mission_rule::TrapRow::new(5).unwrap());
         let sound = mission_rule::Command::BeginSound(mission_rule::SoundRow::new(0).unwrap());
-        let calm = mission_rule::Command::Calm { place: place(10), calm: true };
+        let calm = mission_rule::Command::Calm { place: place(10), calm: Some(mission_rule::CalmPace::Walk) };
         let motion = mission_rule::Command::Motion { place: place(10), motion: mission_rule::MotionRow::new(0) };
         let showing = mission_rule::Showing {
             shot: mission_rule::ShotRow::new(0).unwrap(),

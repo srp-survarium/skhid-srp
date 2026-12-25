@@ -10,6 +10,7 @@ use mission::{DeadEnd, Drawn, Name, Played, Seconds, Spot, Who};
 use super::conditions::{Asked, World};
 use super::live::{self, Clock, Layer, LiveRule, RuleAt};
 use super::remarks::Said;
+use super::sequences::{Pace, Sequence};
 use super::{Cause, End, Loss, Note, Noted, State, Task};
 
 /// More changes of the stage than this in one round are a mistake of the mission: stages that lead to each other for ever.
@@ -35,8 +36,8 @@ pub struct Round {
     pub restart: Option<Loss>,
     /// The remarks that are due. Whether there is room to say one only the panels know.
     pub remarks: Vec<Said>,
-    /// A stash was found in it.
-    pub found_a_stash: bool,
+    /// What was found in it, in the order of finding.
+    pub found: Vec<Name>,
 }
 
 /// A checkpoint among the deeds of a round, with what is kept at it.
@@ -60,7 +61,7 @@ impl<Kept> Mark<Kept> {
 impl Round {
     /// Adds what came of a later round of the same moment: its deeds stand behind these.
     pub fn append(&mut self, later: Round) {
-        let Round { deeds, noted, checkpoint, restart, remarks, found_a_stash } = later;
+        let Round { deeds, noted, checkpoint, restart, remarks, found } = later;
         if let Some(mark) = checkpoint {
             let deeds_before = self.deeds.len() + mark.deeds_before;
             self.checkpoint = Some(Mark { deeds_before, ..mark });
@@ -69,7 +70,7 @@ impl Round {
         self.deeds.extend(deeds);
         self.noted.extend(noted);
         self.remarks.extend(remarks);
-        self.found_a_stash |= found_a_stash;
+        self.found.extend(found);
     }
 }
 
@@ -93,7 +94,7 @@ enum Came {
 }
 
 /// Where the steps of an event's rules take the story.
-enum Turn<'a> {
+pub(super) enum Turn<'a> {
     Goto(&'a Name),
     End(End),
 }
@@ -125,6 +126,7 @@ impl<'a> Playing<'a> {
         let turn = self.enter(&stage, goes_on.as_ref(), at);
         let turn = turn.or_else(|| self.look_back_at_the_chapter(goes_on.as_ref(), at));
         self.settle(turn, at);
+        self.run_sequences(at, Pace::Waits);
         self.round
     }
 
@@ -145,6 +147,7 @@ impl<'a> Playing<'a> {
             let turn = self.take(step, Layer::Stage, now);
             self.settle(turn, now);
         }
+        self.run_sequences(now, Pace::Waits);
         self.round
     }
 
@@ -157,6 +160,7 @@ impl<'a> Playing<'a> {
         self.lose_with_the_dead(now);
         self.lose_with_the_squad(now);
         self.keep_the_time_limit(now);
+        self.run_sequences(now, Pace::Waits);
         self.state.time = now;
         self.round
     }
@@ -189,12 +193,12 @@ impl<'a> Playing<'a> {
                 }
                 // This round has stopped it, started it anew or left its stage.
                 Came::RanOut(_) => continue,
-                // The use that searches a stash is the story's own: it finds it once, and the rules hear of that.
-                Came::Happening(Happening::Use { spot: Spot::Thing(thing), .. }) if self.mission.stashes.contains_key(&thing) => {
+                // The use that takes what is found is the story's own: it is found once, and the rules hear of that.
+                Came::Happening(Happening::Use { spot: Spot::Thing(thing), .. }) if self.mission.finds.contains_key(&thing) => {
                     if !self.state.found.insert(thing.clone()) {
                         continue;
                     }
-                    self.round.found_a_stash = true;
+                    self.round.found.push(thing.clone());
                     self.note(at, Noted::Found(thing.clone()));
                     Event::Happening(Happening::Found(thing))
                 }
@@ -370,6 +374,9 @@ impl<'a> Playing<'a> {
                 continue;
             }
             self.state.fired.insert(live.at, at);
+            if live.rule.needs.is_some() {
+                self.state.unlocked.insert((live.within.clone(), live.rule.line));
+            }
             let fired = Noted::Fired {
                 within: live.within.clone(),
                 line: live.rule.line,
@@ -388,7 +395,7 @@ impl<'a> Playing<'a> {
 
     /// The first step that leads somewhere counts, and none behind it takes its place. What stands behind a "goto" is still
     /// done; a mission that is won or lost does nothing more.
-    fn take_all(&mut self, steps: &'a [Step], of: Layer, at: Duration) -> Option<Turn<'a>> {
+    fn take_all<'s>(&mut self, steps: &'s [Step], of: Layer, at: Duration) -> Option<Turn<'s>> {
         let mut turn = None;
         for step in steps {
             if matches!(turn, Some(Turn::End(_))) {
@@ -401,7 +408,7 @@ impl<'a> Playing<'a> {
     }
 
     /// `of`: whose the rule is that takes the step.
-    fn take(&mut self, step: &'a Step, of: Layer, at: Duration) -> Option<Turn<'a>> {
+    pub(super) fn take<'s>(&mut self, step: &'s Step, of: Layer, at: Duration) -> Option<Turn<'s>> {
         match step {
             Step::Goto(stage) => return Some(Turn::Goto(stage)),
             Step::Win => return Some(Turn::End(End::Won)),
@@ -461,6 +468,11 @@ impl<'a> Playing<'a> {
                 let steps = if self.asked().holds(only_if) { then } else { otherwise };
                 return self.take_all(steps, of, at);
             }
+            Step::Sequence(steps) => {
+                self.state.sequences.push(Sequence::new(steps, of, at));
+            }
+            // Only a sequence waits; outside one there is nothing to wait with.
+            Step::Wait(_) => {}
         }
         None
     }
@@ -521,7 +533,7 @@ impl<'a> Playing<'a> {
 
     /// Goes where the rules of an event lead, and on from there while the first rules of a stage lead further; then
     /// begins the tracks that were switched on, which may lead on again.
-    fn settle(&mut self, turn: Option<Turn<'a>>, at: Duration) {
+    pub(super) fn settle(&mut self, turn: Option<Turn<'_>>, at: Duration) {
         let mut next = turn;
         loop {
             next = match next {
@@ -604,6 +616,7 @@ impl<'a> Playing<'a> {
         self.state.clocks.retain(|_, clock| !is_gone(clock.of));
         self.state.fired.retain(|rule, _| !is_gone(rule.layer));
         self.state.held.retain(|rule| !is_gone(rule.layer));
+        self.state.sequences.retain(|sequence| !is_gone(sequence.of));
     }
 
     /// Whether the track of this rule is still on. A stage and a chapter are left only when an event's rules are done.

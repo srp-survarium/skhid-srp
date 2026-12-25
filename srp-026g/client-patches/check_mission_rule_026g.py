@@ -104,7 +104,7 @@ def kit_of(character):
 # The places whose lives the server gives out, a bit each: all but place 0, which is a player's.
 BODIES = ((1 << PLACES) - 2).to_bytes(3, "little")
 SOUNDS, BELL = 8, 1                      # the most a mission has; what each is (mission_rule::SoundKind)
-LAYOUT = b"\x0b"                          # of the rule's state (mission_rule::Layout::NOW)
+LAYOUT = b"\x10"                          # of the rule's state (mission_rule::Layout::NOW)
 
 
 # The motions of the kept runs (mission_rule::runs::motions): one played once, one held with its ways in and out.
@@ -670,7 +670,7 @@ def a_checkpoint_and_a_restart(exe):
     assert all(game.next_life(place) == NEVER for place in range(SQUAD + 1))
     anew = bytearray(len(EMPTY))
     anew[LANES_AT + LANE * lane] = 2 + 1                 # the body's life, the checkpoint and the restart
-    anew[RESTARTS_AT:] = struct.pack("<BH", 1, 8)
+    anew[RESTARTS_AT:RESTARTS_AT + 3] = struct.pack("<BH", 1, 8)
     assert game.rule_bytes() == bytes(anew), game.rule_bytes().hex()
 
     comes_in = Squad(exe)

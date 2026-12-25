@@ -49,7 +49,7 @@ pub use saved::{FORM, Unloadable};
 pub use shared::Shared;
 pub use subject::{Arrival, Company, DeadEnd, Member, Played, Speaker, Spot, Whereabouts, Who};
 pub use text::Text;
-pub use units::{Degrees, MOST_DIGITS, Metres, Seconds, Span};
+pub use units::{Degrees, MOST_DIGITS, Metres, Percent, Seconds, Span};
 
 use std::collections::BTreeMap;
 
@@ -66,7 +66,8 @@ pub struct Mission {
     pub traps: BTreeMap<Name, things::Trap>,
     pub targets: BTreeMap<Name, things::Target>,
     pub carried: BTreeMap<Name, things::Carried>,
-    pub stashes: BTreeMap<Name, things::Stash>,
+    /// The stashes, documents and keys.
+    pub finds: BTreeMap<Name, things::Find>,
     pub objectives: BTreeMap<Name, story::Objective>,
     pub stages: BTreeMap<Name, story::Stage>,
     /// By the folder of their stages.

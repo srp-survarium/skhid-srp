@@ -559,6 +559,7 @@ impl MatchFacts {
             players,
             paid_as: PaidAs::Normal,
             story_bonus: 0,
+            stashes_found: 0,
         })
     }
 
@@ -734,6 +735,7 @@ mod tests {
                 session::v026g::match_kind::BotsFrom::Play,
             ),
             story_bonus: 0,
+            stashes_found: 0,
         };
         let note: ResultNote = serde_json::from_value(super::super::game::result_note(&result))
             .expect("a result note");

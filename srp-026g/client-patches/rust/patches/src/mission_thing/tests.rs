@@ -66,3 +66,13 @@ fn out_of_the_match_it_is_taken_out_of_the_world() {
     assert_eq!(step(Wanted::Out, Is::Lies(NEAR)), Step::TakeOut);
     assert_eq!(step(Wanted::Out, Is::Out), Step::Nothing);
 }
+
+#[test]
+fn one_that_is_put_on_a_desk_and_drops_beside_it_is_laid_on_it() {
+    let [x, y, z] = POINT;
+    let beside = [x + 0.8, y - 0.9, z];
+    assert_eq!(step(Wanted::At(POINT), Is::Lies(beside)), Step::Lay(POINT));
+    for still_there in [[x + 0.8, y - 0.4, z], [x, y + 1.0, z]] {
+        assert_eq!(step(Wanted::At(POINT), Is::Lies(still_there)), Step::Nothing, "{still_there:?}: not fallen off");
+    }
+}

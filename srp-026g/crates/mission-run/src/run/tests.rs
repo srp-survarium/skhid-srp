@@ -497,12 +497,15 @@ fn a_group_that_is_broken_does_not_attack_for_so_long() {
     task out prio=3 {
         attack area=bank
     }
+    task after prio=2 {
+        attack target=humans
+    }
     broken when=\"counted(villagers) < 4\" for=20";
     let mut play = Play::of(&Bell { stages: &[("ring", ring)], encounter: Some(("defence", plan)), ..Bell::default() });
     let open = |play: &Play| play.run.plans(&play.world)[0].tasks.iter().map(|task| task.name.to_string()).collect::<Vec<_>>();
     play.world.counted = 4;
     play.enter(1, "orchard");
-    assert_eq!(open(&play), ["out", "posts"]);
+    assert_eq!(open(&play), ["out", "after", "posts"]);
     play.world.counted = 3;
     play.wait_until(10);
     assert_eq!(open(&play), ["posts"]);
@@ -510,7 +513,7 @@ fn a_group_that_is_broken_does_not_attack_for_so_long() {
     play.wait_until(21);
     assert_eq!(open(&play), ["posts"]);
     play.wait_until(22);
-    assert_eq!(open(&play), ["out", "posts"]);
+    assert_eq!(open(&play), ["out", "after", "posts"]);
 }
 
 #[test]
@@ -945,7 +948,7 @@ fn a_targets_lives_go_and_come_back_and_the_last_destroys_it_for_good() {
     };
     let mut play = Play::of(&bell);
     let left = |play: &Play| play.run.state().lives[&name("bell")];
-    let mendable = |play: &Play| play.run.uses(play.run.state().time, &play.world).iter().any(|one| one.mends.is_some());
+    let mendable = |play: &Play| play.run.uses(play.run.state().time, &play.world).iter().any(|one| matches!(one.does, super::Does::Mends(_)));
     let at = Duration::from_secs;
     assert_eq!((left(&play), mendable(&play)), (2, false), "whole");
     // Nothing is mended while it is whole.
@@ -1137,6 +1140,30 @@ fn a_stash_is_found_once_and_the_story_hears_of_it() {
     assert_eq!(play.run.state().end, Some(End::Won));
 }
 
+/// What gives its items at the end is what is found when the mission is won.
+#[test]
+fn a_restart_takes_back_the_stashes_found_since_the_checkpoint() {
+    let walk = "
+    on enter=bank {
+        goto ring
+    }";
+    let ring = "
+    on entered {
+        checkpoint ford at=meadow_start
+    }
+    on enter=orchard {
+        win
+    }";
+    let mut play = two_stashes("", &[("walk", walk), ("ring", ring)]);
+    search(&mut play, 1, "box");
+    play.enter(2, "bank");
+    let kept = play.round.checkpoint.take().expect("the checkpoint").kept;
+    search(&mut play, 3, "sack");
+    play.run.put_back(kept);
+    let [sack, chest] = ["box", "sack"].map(name);
+    assert_eq!(play.run.stashes().collect::<Vec<_>>(), [(&sack, true), (&chest, false)]);
+}
+
 #[test]
 fn a_stash_found_in_an_earlier_stage_counts_in_a_later_one() {
     let walk = "
@@ -1169,4 +1196,55 @@ fn a_stash_offers_itself_until_it_is_found_whatever_the_stage() {
     assert_eq!(offered(&play), [first, second.clone()]);
     search(&mut play, 1, "box");
     assert_eq!(offered(&play), [second]);
+}
+
+/// A key and a document at the bridge, beside one stash.
+const FOUND_THINGS: &str = "thing box stash at=\"bridge\"
+thing latch key at=\"bridge\" title=\"A latch key\"
+thing letter document at=\"bridge\" title=\"A letter\" {
+    page \"Come at dawn.\"
+}";
+
+#[test]
+fn a_document_and_a_key_are_found_as_a_stash_is_and_no_stash_is_counted_for_them() {
+    let ring = "
+    on found=letter {
+        add rung 1
+    }
+    on when=\"found(latch) == 1 and stashes() == 0 and rung == 1\" {
+        win
+    }";
+    let head = facts(&["rung"]);
+    let mut play = Play::of(&Bell { head: &head, things: FOUND_THINGS, stages: &[("ring", ring)], ..Bell::default() });
+    search(&mut play, 1, "letter");
+    search(&mut play, 2, "letter");
+    assert_eq!(play.fact("rung"), 1, "taken a second time it is not found anew");
+    assert_eq!(play.run.state().end, None);
+    search(&mut play, 3, "latch");
+    assert_eq!(play.run.state().end, Some(End::Won));
+    assert_eq!(play.run.stashes().count(), 1, "neither is a stash");
+    let found: Vec<_> = play.run.finds().filter(|&(_, _, is_found)| is_found).map(|(thing, ..)| thing).collect();
+    assert_eq!(found, [&name("latch"), &name("letter")]);
+}
+
+#[test]
+fn a_use_that_needs_a_key_is_offered_as_lacking_it_and_does_not_happen_until_it_is_found() {
+    let ring = "
+    on use=bridge prompt=\"Open the hatch\" needs=latch {
+        win
+    }";
+    let mut play = Play::of(&Bell { things: FOUND_THINGS, stages: &[("ring", ring)], ..Bell::default() });
+    let spot = Spot::Point(name("bridge"));
+    let lacks = |play: &Play| {
+        let uses = play.run.uses(Duration::ZERO, &play.world);
+        let of_it = uses.iter().find(|one| one.spot == &spot).expect("offered");
+        of_it.lacks.cloned()
+    };
+    assert_eq!(lacks(&play), Some(name("latch")));
+    play.happens(Duration::from_secs(1), Happening::Use { spot: spot.clone(), hold: None });
+    assert_eq!(play.run.state().end, None);
+    search(&mut play, 2, "latch");
+    assert_eq!(lacks(&play), None);
+    play.happens(Duration::from_secs(3), Happening::Use { spot: spot.clone(), hold: None });
+    assert_eq!(play.run.state().end, Some(End::Won));
 }

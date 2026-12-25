@@ -21,7 +21,7 @@ impl Run {
         let plans = self.state.encounters.iter().map(|(group, encounter)| {
             let tasks = self.mission.encounters[encounter].tasks.iter();
             let is_broken = self.state.shaken.get(group).is_some_and(|shaken| self.state.time < shaken.until);
-            let attacks = |task: &Task| matches!(task.order, Order::Attack(_));
+            let attacks = |task: &Task| matches!(task.order, Order::Attack(_) | Order::AttackThem { .. });
             let was_called = |task: &Task| self.state.called.contains(&(encounter.clone(), task.name.clone()));
             let is_open = |task: &&Task| {
                 let is_shut = was_called(task) || is_broken && attacks(task);

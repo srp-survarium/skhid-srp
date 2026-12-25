@@ -18,8 +18,9 @@
 //!   vi_spawn, and the patches' Catch the Battery and Arms Race, which are
 //!   gather rules) each battery (0x313FD0, `victory_item_core::
 //!   register_animations` 0x3018E0: its `user_animations` set, then its
-//!   states); a mission the calm men's two sets (exe patch 607, right after its
-//!   rules); the other rules nothing (0x75AF0);
+//!   states); a mission the carried thing, a battery of the gather cook's
+//!   (exe patch `mission_thing`), and the calm men's two sets (exe patch 607,
+//!   right after its rules); the other rules nothing (0x75AF0);
 //! - then each place in roster order, each kit it has a player for: the guns of
 //!   its slots 7 and 10 (`base_player::register_animations` 0x2D8100 ->
 //!   `weapon_core::register_animations` 0x2DF720): the gun's `user_animations`
@@ -369,28 +370,31 @@ impl Registry {
     }
 
     /// What the rule of a match on `map` registers: a battery rule (gather, vi_spawn, and the patches' rules made of a
-    /// gather rule: their vtable +28h is 0x313FD0) its batteries, a mission the calm men's sets, any other nothing.
-    fn rule(&self, map: &MapMode) -> Option<&PairSet> {
+    /// gather rule: their vtable +28h is 0x313FD0) its batteries, a mission the carried thing, which
+    /// is the game's battery in the game, and the calm men's sets, any other nothing.
+    fn rule(&self, map: &MapMode) -> PairSet {
+        let battery = || if map.victory_items_count > 0 { self.battery.clone() } else { PairSet::default() };
         match map.mode.rules() {
-            RuleMode::Batteries | RuleMode::TimedBatteries | RuleMode::CatchTheBattery | RuleMode::ArmsRace => {
-                (map.victory_items_count > 0).then_some(&self.battery)
+            RuleMode::Batteries | RuleMode::TimedBatteries | RuleMode::CatchTheBattery | RuleMode::ArmsRace => battery(),
+            RuleMode::Mission => {
+                let mut set = battery();
+                if let CalmMen::Have(calm) = &self.calm {
+                    set.union(calm);
+                }
+                set
             }
-            RuleMode::Mission => match &self.calm {
-                CalmMen::Have(pairs) => Some(pairs),
-                CalmMen::Lack(_) => None,
-            },
             RuleMode::TeamDeathmatch
             | RuleMode::Research
             | RuleMode::FreeForAll
             | RuleMode::FreezeTag
-            | RuleMode::ArtefactHunt => None,
+            | RuleMode::ArtefactHunt => PairSet::default(),
         }
     }
 
     /// The registry of a match on `map` at its load, before its places: its
     /// rule's pairs, which get their ids with the first kit's.
     pub fn at_load(&self, map: &MapMode) -> Registered<'_> {
-        let unnumbered = self.rule(map).cloned().unwrap_or_default();
+        let unnumbered = self.rule(map);
         Registered { registry: self, numbered: PairSet::default(), ids: Vec::new(), unnumbered }
     }
 
@@ -583,9 +587,10 @@ mod tests {
         assert_eq!(registry.at_load(batteries).clips(), Clips::registered(0));
     }
 
-    /// The calm men's sets are the rifles' but for clips of their own, so beside a rifle those are all that is new.
+    /// The calm men's sets are the rifles' but for clips of their own, so beside a rifle those and the carried thing's
+    /// are all that is new. A clip that the server did not count has every world of the game's that plays it refused.
     #[test]
-    fn a_mission_registers_the_calm_mens_clips_with_the_first_kit() {
+    fn a_mission_registers_the_carried_things_and_the_calm_mens_clips_with_the_first_kit() {
         let registry = shared();
         let mission = maps::missions().next().expect("a mission's map");
         let tdm = maps::playable_in(GameMode::TeamDeathmatch).next().expect("a TDM map");
@@ -598,13 +603,16 @@ mod tests {
         let (mut with, without) = (numbered(mission), numbered(tdm));
         assert!(with.is_sorted());
         with.retain(|pair| !without.contains(pair));
-        let of_calm = |pair: &&Pair| ["/srp_calm/", "/srp_motions/"].iter().any(|folder| pair.second.contains(folder));
-        assert!(with.iter().all(of_calm), "{with:?}");
         for folder in ["/srp_calm/", "/srp_motions/"] {
             assert!(with.iter().any(|pair| pair.second.contains(folder)), "{folder}: {with:?}");
         }
+        assert!(mission.victory_items_count > 0, "the carried thing");
         let CalmMen::Have(calm) = &registry.calm else { panic!("the test data has the sets") };
-        assert_eq!(with.len(), calm.iter().map(|pair| &registry.pairs[pair]).filter(of_calm).count());
+        let mut own: Vec<&Pair> = registry.battery.iter().chain(calm.iter()).map(|pair| &registry.pairs[pair]).collect();
+        own.sort();
+        own.dedup();
+        own.retain(|pair| !without.contains(pair));
+        assert_eq!(with, own);
     }
 
     #[test]

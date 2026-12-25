@@ -159,6 +159,8 @@ mod rejoin_window;
 mod round_lives;
 mod start;
 mod story;
+#[cfg(test)]
+pub(crate) use story::Watched;
 use desync_capture::{Captures, ReportLags};
 use late_join::{Admission, LoadingProfile, RetireOrder};
 use round_lives::RoundLives;
@@ -2159,7 +2161,7 @@ impl Game {
             ClientMessage::Connect { .. } => {}
             ClientMessage::PortProbe { .. } => {
                 if peer.stage == Stage::Connecting
-                    && let Some(info) = self.formed.info.message(index as u8)
+                    && let Some(info) = self.formed.info_for(index).message(index as u8)
                 {
                     send(peer, &info);
                     peer.installed_roster = self.formed.places.len();
@@ -6241,6 +6243,7 @@ impl Game {
             trusted_by: state.map_or(0, |state| state.vouchers),
             players,
             kind: self.formed.kind,
+            stashes_found: self.own.story().map_or(0, story::Story::stashes_found),
             story_bonus: self
                 .formed
                 .beyond
@@ -6482,7 +6485,7 @@ impl Game {
             if retry_options {
                 let message = self.peers[index].as_ref().and_then(|peer| match peer.stage {
                     Stage::Connecting => Some(ServerMessage::Ports { min: self.port, max: self.port }),
-                    Stage::Loading => self.formed.info.message(index as u8),
+                    Stage::Loading => self.formed.info_for(index).message(index as u8),
                     _ => None,
                 });
                 if let Some(message) = message

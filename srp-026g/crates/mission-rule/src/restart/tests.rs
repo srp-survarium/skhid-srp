@@ -2,7 +2,7 @@ use match_place::{PLACES, Place};
 
 use crate::squad::{Help, Stance};
 use crate::tables::{Character, Point, Tables};
-use crate::{Blow, CharacterRow, Comes, Command, Entry, Fault, Health, Layout, Life, Moved, PointRow, SoundRow, State, Stepped, ThingTo, TrapRow};
+use crate::{Blow, CalmPace, CharacterRow, Comes, Command, Entry, Fault, Health, Layout, Life, Moved, PointRow, SoundRow, State, Stepped, ThingTo, TrapRow};
 use crate::{Verdict, View};
 
 fn place(n: u8) -> Place {
@@ -47,7 +47,7 @@ fn under_way() -> State {
     for command in [
         spawn(5),
         spawn(6),
-        Command::Calm { place: place(6), calm: true },
+        Command::Calm { place: place(6), calm: Some(CalmPace::Walk) },
         Command::LayTrap(TrapRow::new(2).unwrap()),
         Command::BeginSound(SoundRow::new(1).unwrap()),
         Command::Thing(Moved { to: ThingTo::Point(row(4)), turn: true }),
@@ -118,12 +118,12 @@ fn a_checkpoint_stands_whoever_of_the_players_lies() {
     let mut state = State::EMPTY;
     state.squad.stances[0] = Stance::Down { since: 40, help: None };
     state.squad.stances[1] = Stance::Dying;
-    state.squad.stances[2] = Stance::Rising { since: 50 };
+    state.squad.stances[2] = Stance::Rising { since: 50, by: None };
     state.squad.got_up[0] = 2;
     assert!(state.lies(place(0)) && state.lies(place(1)) && !state.lies(place(2)));
     send(&mut state, 0, Command::PlayersFrom(row(4)));
     assert_eq!(state.players_from(), row(4));
-    assert_eq!(state.squad.stances[..3], [Stance::Stands, Stance::Stands, Stance::Rising { since: 50 }]);
+    assert_eq!(state.squad.stances[..3], [Stance::Stands, Stance::Stands, Stance::Rising { since: 50, by: None }]);
     assert_eq!(state.squad.got_up[0], 0);
 }
 
