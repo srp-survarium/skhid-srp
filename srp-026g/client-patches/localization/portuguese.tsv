@@ -4491,6 +4491,13 @@ st_srp_hud_mute_hide	Ocultar chat
 st_srp_hud_mute_mask	Mostrar chat como <muted>
 st_srp_hud_mute_not_sent	Não enviado
 st_srp_hud_muted	Chat silenciado
+st_srp_hud_note	Anotação
+st_srp_hud_note_close	fechar
+st_srp_hud_note_found	Anotação encontrada
+st_srp_hud_note_have	Vocês têm
+st_srp_hud_note_hold_tab	Segure Tab para ler
+st_srp_hud_note_page	Página
+st_srp_hud_note_task	Tarefa
 st_srp_hud_perf_cpu	CPU: renderização %1$s%, jogo %2$s%
 st_srp_hud_perf_frame	%1$s FPS, %2$s ms, pior quadro %3$s ms
 st_srp_hud_perf_gpu	Espera: GPU %1$s%, Present %2$s%

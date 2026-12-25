@@ -4491,6 +4491,13 @@ st_srp_hud_mute_hide	Piilota chat
 st_srp_hud_mute_mask	Näytä chat muodossa <muted>
 st_srp_hud_mute_not_sent	Ei lähetetty
 st_srp_hud_muted	Chat mykistetty
+st_srp_hud_note	Muistiinpano
+st_srp_hud_note_close	sulje
+st_srp_hud_note_found	Muistiinpano löytyi
+st_srp_hud_note_have	Teillä on
+st_srp_hud_note_hold_tab	Lue pitämällä Tab painettuna
+st_srp_hud_note_page	Sivu
+st_srp_hud_note_task	Tehtävä
 st_srp_hud_perf_cpu	CPU: renderöinti %1$s%, peli %2$s%
 st_srp_hud_perf_frame	%1$s FPS, %2$s ms, huonoin kuva %3$s ms
 st_srp_hud_perf_gpu	Odotus: GPU %1$s%, Present %2$s%

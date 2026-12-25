@@ -4491,6 +4491,13 @@ st_srp_hud_mute_hide	Chat elrejtése
 st_srp_hud_mute_mask	Chat mutatása <muted> formában
 st_srp_hud_mute_not_sent	Nincs elküldve
 st_srp_hud_muted	Chat némítva
+st_srp_hud_note	Feljegyzés
+st_srp_hud_note_close	bezárás
+st_srp_hud_note_found	Feljegyzés került elő
+st_srp_hud_note_have	Nálatok van
+st_srp_hud_note_hold_tab	Az olvasáshoz tartsd lenyomva a Tabot
+st_srp_hud_note_page	Oldal
+st_srp_hud_note_task	Feladat
 st_srp_hud_perf_cpu	CPU: renderelés %1$s%, játék %2$s%
 st_srp_hud_perf_frame	%1$s FPS, %2$s ms, legrosszabb képkocka %3$s ms
 st_srp_hud_perf_gpu	Várakozás: GPU %1$s%, Present %2$s%
