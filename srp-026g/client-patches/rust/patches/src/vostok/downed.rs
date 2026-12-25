@@ -1,7 +1,7 @@
-//! The native side of a fallen player's body: the game's pick of a standing man's clips and its request, and what
+//! The native side of the body of a fallen player and of his helper: the game's pick of a standing man's clips and its request, and what
 //! his tree plays of the fallen player's list.
 
-use mission_rule::{DownedClip, Place};
+use mission_rule::{SquadClip, Place};
 
 use super::calm_walk::{List, replace, staying};
 use super::context::Context;
@@ -13,7 +13,7 @@ use crate::raw;
 const AT_ONCE_S: f32 = 0.001;
 
 /// The entry of the standing table that has `clip`.
-const fn entry(clip: DownedClip) -> u32 {
+const fn entry(clip: SquadClip) -> u32 {
     clip as u32
 }
 
@@ -46,7 +46,7 @@ impl StandPick {
     }
 
     /// The pair of `clip` in place of the picked one.
-    pub fn take(self, list: List<'_>, clip: DownedClip) {
+    pub fn take(self, list: List<'_>, clip: SquadClip) {
         // SAFETY: the pick's pair, on his thread, and a loaded list.
         unsafe { replace(self.pair, list, 0, entry(clip)) };
     }
@@ -76,13 +76,13 @@ impl StandRequest {
     }
 
     pub fn is_of(&self, list: List<'_>) -> bool {
-        DownedClip::ALL.iter().any(|&clip| list.clip(entry(clip)) == Some(self.clip))
+        SquadClip::ALL.iter().any(|&clip| list.clip(entry(clip)) == Some(self.clip))
     }
 
     /// Whether he plays a clip that gets him up until this request.
     pub fn follows_a_rise(&self, list: List<'_>) -> bool {
         // SAFETY: the picking player's own tree, on his thread, not yet given the new clips.
-        matches!(unsafe { playing(self.player, list) }, Some(DownedClip::Pulled | DownedClip::Alone))
+        matches!(unsafe { playing(self.player, list) }, Some(SquadClip::Pulled | SquadClip::Alone | SquadClip::Pull))
     }
 
     pub fn play_from_the_start_and_move(&self) {
@@ -109,10 +109,10 @@ impl StandRequest {
 ///
 /// # Safety
 /// As [`staying`].
-unsafe fn playing(player: raw::Player, list: List<'_>) -> Option<DownedClip> {
+unsafe fn playing(player: raw::Player, list: List<'_>) -> Option<SquadClip> {
     // SAFETY: the caller's.
     unsafe {
-        staying(player).find_map(|(.., plays)| DownedClip::ALL.into_iter().find(|&clip| list.clip(entry(clip)) == Some(plays)))
+        staying(player).find_map(|(.., plays)| SquadClip::ALL.into_iter().find(|&clip| list.clip(entry(clip)) == Some(plays)))
     }
 }
 
@@ -145,7 +145,7 @@ impl Body {
         self.time
     }
 
-    pub fn plays(&self, list: List<'_>) -> Option<DownedClip> {
+    pub fn plays(&self, list: List<'_>) -> Option<SquadClip> {
         // SAFETY: the live player's tree, on his thread.
         unsafe { playing(self.player, list) }
     }

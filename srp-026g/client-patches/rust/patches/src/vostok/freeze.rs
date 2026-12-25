@@ -358,6 +358,9 @@ impl<'t> World<'t> {
     pub fn clear(&self, from: Place, to: Place) -> bool {
         clear(self.core, from, to)
     }
+    pub fn clear_line(&self, near: Place, from: [f32; 3], to: [f32; 3]) -> bool {
+        clear_line(self.core, near, from, to)
+    }
     pub fn thaw(&mut self, place: Place) {
         let player = player_at(self.core, place).expect("a thawed body is in the world");
         // SAFETY: this transition owns this native player. Reset health as
@@ -427,28 +430,35 @@ pub(super) fn clear(core: raw::CoreWorld, from: Place, to: Place) -> bool {
     let (Some(a), Some(b)) = (player_at(core, from), player_at(core, to)) else {
         return false;
     };
-    // SAFETY: the core pins both players and the simulation physics world.
+    // SAFETY: the core pins both players.
+    let [a_feet, b_feet] = unsafe { [floats::<3>(a.feet()), floats::<3>(b.feet())] };
+    let chest = |[x, y, z]: [f32; 3]| [x, y + 0.8, z];
+    // Out of reach needs no ray.
+    Vec3::from(b_feet).distance_squared(Vec3::from(a_feet)) <= RADIUS * RADIUS
+        && clear_line(core, from, chest(a_feet), chest(b_feet))
+}
+
+/// Whether nothing of the static world is between two points near the player at `near`, whose physics world is asked.
+fn clear_line(core: raw::CoreWorld, near: Place, from: [f32; 3], to: [f32; 3]) -> bool {
+    let Some(player) = player_at(core, near) else {
+        return false;
+    };
+    let delta = Vec3::from(to) - Vec3::from(from);
+    // One spot has no direction to cast.
+    if delta.length_squared() < 0.0001 {
+        return true;
+    }
+    let length = delta.length();
+    let direction = delta * (1.0 / length);
+    // SAFETY: the core pins the player and the simulation physics world.
     unsafe {
-        let [x, y, z] = floats::<3>(a.feet());
-        let [bx, by, bz] = floats::<3>(b.feet());
-        let delta = Vec3::new(bx - x, by - y, bz - z);
-        let squared = delta.length_squared();
-        // Out of reach needs no ray; one spot has no direction to cast.
-        if squared > RADIUS * RADIUS {
-            return false;
-        }
-        if squared < 0.0001 {
-            return true;
-        }
-        let physics = a.physics_world().expect("an inserted player's physics world");
-        let length = delta.length();
-        let direction = delta * (1.0 / length);
+        let physics = player.physics_world().expect("an inserted player's physics world");
         let mut room = raw::RayResultStorage::zeroed();
         let hit = room.handle();
         raw::engine_ray_test(
             Some(physics),
             Some(hit),
-            [x, y + 0.8, z].as_ptr(),
+            from.as_ptr(),
             [direction.x, direction.y, direction.z].as_ptr(),
             length,
             0x24,
