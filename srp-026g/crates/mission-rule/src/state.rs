@@ -4,6 +4,7 @@ use match_place::{PLACES, Place};
 
 use crate::command::{Command, Comes, Life, SOUNDS, TRAPS, TrapRow, Verdict};
 use crate::health::Health;
+use crate::held::Held;
 use crate::motions::{MotionRow, Playing, Told};
 use crate::sides::Side;
 use crate::squad::Squad;
@@ -26,6 +27,8 @@ pub struct State {
     pub(crate) squad: Squad,
     /// Of each body's place, what the last man who left it alive had left. If he came back, he began his life with it.
     pub(crate) left_with: [Option<Health>; PLACES as usize],
+    /// None: the players are free.
+    pub(crate) held: Option<Held>,
 }
 
 /// How far the mission has come.
@@ -129,6 +132,8 @@ pub enum Fault {
     NotCalm,
     /// A motion that the match has not.
     NoMotion,
+    /// A shot that the match has not, or one about other men than its row asks for.
+    NoShot,
     /// Another verdict than the one that stands.
     Decided(Verdict),
 }
@@ -158,6 +163,7 @@ impl State {
         outcome: Outcome::Playing,
         squad: Squad::EMPTY,
         left_with: [None; PLACES as usize],
+        held: None,
     };
 
     /// `lane`'s value played at its tick `now`: the one transition, total over the values.
@@ -247,6 +253,8 @@ impl State {
                 }
             }
             Command::EndSound(sound) => self.sounds[usize::from(sound.get())] = None,
+            Command::Hold(view) => self.hold(tables, now, view)?,
+            Command::GoOn => self.go_on(now),
         }
         Ok(command)
     }
@@ -278,6 +286,8 @@ impl State {
             },
             Command::BeginSound(sound) => self.sound(sound).is_some(),
             Command::EndSound(sound) => self.sound(sound).is_none(),
+            Command::Hold(view) => self.view().is_some_and(|(seen, _)| seen == view),
+            Command::GoOn => self.view().is_none(),
         }
     }
 
