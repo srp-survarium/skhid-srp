@@ -1,5 +1,7 @@
 //! Who lives and who is where, as a mission's conditions ask of it.
 
+use std::collections::BTreeSet;
+
 use mission::cast::Man;
 use mission::condition::Reading;
 use mission::map::Position;
@@ -251,6 +253,7 @@ mod tests {
         crowd.men[3].presence = Presence::Dead;
         crowd.men[4].presence = Presence::Dead;
         crowd.players[1].presence = Presence::Dead;
+        assert_eq!(crowd.dead_men(), [3, 4].into(), "the mission's people alone");
         let killed = |who| number(&crowd, Reading::Killed(who));
         assert_eq!(killed(Who::Character(name("weaver"))), 1.0);
         assert_eq!(killed(Who::Character(name("baker"))), 0.0);

@@ -156,7 +156,7 @@ fn logged(play: &mut InPlay, second: u64, is: &str) -> Vec<String> {
         let down = (is == "lies").then_some((PLAYER, Lying { feet, medkit: true })).into_iter().collect();
         let dead = (is == "dead").then_some(PLAYER).into_iter().collect();
         let players = if is == "stands" { scene.sight.players.clone() } else { BTreeMap::new() };
-        let sight = Sight { players, down, dead, characters: BTreeMap::new(), friends: BTreeMap::new(), has_seen: Vec::new(), ..scene.sight };
+        let sight = Sight { players, down, dead, dead_men: Default::default(), characters: BTreeMap::new(), friends: BTreeMap::new(), has_seen: Vec::new(), ..scene.sight };
         let due = play.round(&Scene { sight, ..*scene });
         let his = due.noted.iter().filter(|note| matches!(note.what, Noted::Player { .. }));
         his.map(|note| note.what.to_string().trim().to_owned()).collect()

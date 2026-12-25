@@ -844,6 +844,9 @@ fn a_targets_lives_go_and_come_back_and_the_last_destroys_it_for_good() {
     }
     on destroyed=bell {
         add gone 1
+    }
+    on when=\"hits == 9 and mends == 9 and gone == 9\" {
+        win
     }";
     let bell = Bell {
         head: &facts(&["hits", "mends", "gone"]),

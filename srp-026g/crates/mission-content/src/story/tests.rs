@@ -486,6 +486,7 @@ fn an_event_lasts_as_the_lists_say() {
         Event::Happening(Happening::Damaged(_)) => "damaged",
         Event::Happening(Happening::Mended(_)) => "mended",
         Event::Happening(Happening::Destroyed(_)) => "destroyed",
+        Event::Happening(Happening::Killed(_)) => "killed",
     };
     let schema = include_str!("../../schema.txt").lines();
     let rows = schema.map(|row| row.split('|').map(str::trim).collect::<Vec<_>>());

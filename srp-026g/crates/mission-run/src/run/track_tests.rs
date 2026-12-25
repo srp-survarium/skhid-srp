@@ -4,7 +4,6 @@ use mission::story::Happening;
 use mission::{Name, Who};
 
 use super::super::meadow::{Bell, Play, name};
-use super::Task;
 
 /// The mission begins in `low`, leaves it for `high` at the bank, and is never won: its way out asks and sets every fact,
 /// so that each test may use either of them.
@@ -19,7 +18,6 @@ fn play(head: &str, low: &str, track: &str) -> Play {
     let low = format!("{low}\n    on enter=bank {{\n        goto high\n    }}");
     Play::of(&Bell {
         head: &format!("fact rung 0 min=0 max=99\nfact tolled 0 min=0 max=99\n{head}"),
-        tasks: "objective ring_it order=1 {\n    goal \"Ring the bell.\"\n}",
         stages: &[("low", &low), ("high", HIGH)],
         tracks: &[("side", track)],
         ..Bell::default()
@@ -104,7 +102,7 @@ fn a_track_that_switches_itself_off_does_nothing_more() {
     on enter=orchard again=0 {
         add rung 10
     }
-    on timer=toll {
+    on timer=toll again=0 {
         add tolled 1
     }";
     let mut play = play("tracks side", "", track);
@@ -124,7 +122,6 @@ fn a_death_before_a_track_is_on_counts_unless_the_rule_says_from_now_on() {
     let track = "
     on killed=baker {
         add rung 1
-        objective done ring_it
     }
     on killed=baker from-now=#true {
         add tolled 1
@@ -133,7 +130,6 @@ fn a_death_before_a_track_is_on_counts_unless_the_rule_says_from_now_on() {
     play.world.dead.push(name("baker"));
     play.enter(1, "orchard");
     assert_eq!((play.fact("rung"), play.fact("tolled")), (1, 0));
-    assert_eq!(play.run.state().tasks[&name("ring_it")], Task::Done);
     play.happens(std::time::Duration::from_secs(2), Happening::Killed(Who::Character(name("baker"))));
     assert_eq!((play.fact("rung"), play.fact("tolled")), (1, 1));
 }

@@ -57,6 +57,7 @@ fn state() -> State {
     State {
         time: Duration::ZERO,
         stage: name("ring"),
+        tracks: Vec::new(),
         facts: BTreeMap::from([(name("rung"), 3)]),
         tasks: BTreeMap::from(tasks.map(|(task, is)| (name(task), is))),
         lives: BTreeMap::new(),
