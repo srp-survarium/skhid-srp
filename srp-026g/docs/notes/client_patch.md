@@ -7165,10 +7165,15 @@ options' entry and the commands put in, 61 worlds of which hold the rule of thei
   game reads it: the team (+45ECh) and the name (+8h) of the place's record in the options, which the kill list, the voice
   list, the chat and the friend-or-foe tests read as they go; the side byte of each kit's character controller (+2C781h,
   written at the player's construction from the team, 0x7B5C4), which lets those of one side pass through each other; each
-  kit's copy of the name (+F4E4h), from which 0x1F29D0 makes the head icons; and the head icons already made, by the
-  icons movie's `set_player_icon_name`. It is written at an entry and after every load, so a game that went back shows
-  its world's. The Tab list's rows and the replay bar are made at the match's start and keep the profile's name (a
-  mission's Tab shows no enemy).
+  kit's copy of the name (+F4E4h), from which 0x1F29D0 makes the head icons. It is written at an entry and after every
+  load, so a game that went back shows its world's. What was made of a place before the change is told at the next frame
+  (`root.mission_man(place, side, name)`, the side as the lists send it, 1 the players' and 2 an enemy's): the icons
+  movie (the marker's name and its enemy list), the hud's lists (the Tab list's rows and its map) and, in a replay, the
+  players bar (where each body keeps a button of its own, whatever its name). The kill feed reads the record when it
+  shows a line, 500 ms after the event at the earliest (0x237C70's one caller), and a dead man's body is not given away
+  for 5 s (`missions::lending`), so his line has his name. Not covered: a game that runs more than 4.5 s of the match in
+  one frame could show such a line under the next man's name; the kill event has its time, and the proper way is to set
+  `who_name` and `victim_name` by that time where `add_log_message` is invoked (0x2381A5, a new hook site).
 - **Who comes into the match.** A place enters by a flag of an event in the core's list (`insert_impl` 0x2D1100), and
   0x2D1EF0 plays it: the one caller is `process_events` (0x2D21A7), the one before that `tick_events`. Nothing else acts
   on the server's message, and all that an entry does comes after that function's start: the kept masks of who was in

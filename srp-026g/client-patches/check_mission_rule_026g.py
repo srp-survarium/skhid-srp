@@ -875,7 +875,9 @@ def whom_a_trap_catches(exe):
 ENGINE_WORLD = 0x1F1D310
 ENGINE = 0x3A000000
 SHOWN_PLAYERS, SHOWN_SIZE = 0x3B000000, 0x10000          # a player as far as its name's copy, +F4E4h
-RECORD, RECORD_NAME, RECORD_TEAM = 0x45FC, 8, 0x45EC
+OPTIONS_RECORD, RECORD_NAME, RECORD_TEAM = 0x45FC, 8, 0x45EC
+PLAYERS_TEAM = 0                                # mission_rule::Side::PLAYERS
+NAME_ROOM = 64
 CONTROLLERS, SIDES = 0x3C000000, 0x2C781                 # a controller's side byte
 NAMES_OF = (b"Guard", b"Carrier", b"Ambusher")
 
@@ -887,35 +889,46 @@ class Shown(Game):
     def __init__(self, exe, *entries):
         super().__init__(exe, *entries)
         self.emu.mem_map(ENGINE, 0x1000, UC_PROT_ALL)
-        self.emu.mem_map(SHOWN_PLAYERS, PLACES * KITS * SHOWN_SIZE, UC_PROT_ALL)
         self.emu.mem_map(CONTROLLERS, 0x10000, UC_PROT_ALL)
         for at, value in ((ENGINE_WORLD, ENGINE), (ENGINE + 0x2D0, respawn.UI_GAME),
                           (respawn.UI_GAME + 0x18 + 0x4D4C, respawn.CORE - 0x1F8),
                           (respawn.CLIENT + 0x1F1C48, blackout.OPTIONS - 0xC)):
             self.word(at, value)
-        for place in range(PLACES):
-            for kit in range(KITS):
-                number = place * KITS + kit
-                player = SHOWN_PLAYERS + number * SHOWN_SIZE
-                self.emu.mem_write(player, bytes(self.emu.mem_read(self.player(place, kit), PLAYER_SIZE)))
-                self.word(PLACES_FIRST + place * PLACE_SIZE + 4 * kit, player)
-                wrapper = CONTROLLERS + 8 * number
-                self.word(player + 0x494, wrapper)
-                self.word(wrapper, CONTROLLERS + 0x1000 + number - SIDES)
+        for number in range(PLACES * KITS):
+            wrapper = CONTROLLERS + 8 * number
+            self.word(self.player(*divmod(number, KITS)) + 0x494, wrapper)
+            self.word(wrapper, CONTROLLERS + 0x1000 + number - SIDES)
+
+    def _make_players(self):
+        self.emu.mem_map(SHOWN_PLAYERS, PLACES * KITS * SHOWN_SIZE, UC_PROT_ALL)
+        super()._make_players()
+
+    @staticmethod
+    def player(place, kit):
+        return SHOWN_PLAYERS + (place * KITS + kit) * SHOWN_SIZE
 
     def shown(self, place):
         """The team and the name by the place's record, and what each of its players keeps of them."""
-        record = blackout.OPTIONS + place * RECORD
+        record = blackout.OPTIONS + place * OPTIONS_RECORD
         of_record = self.read(record + RECORD_TEAM), self.text(record + RECORD_NAME)
         of_players = [(self.emu.mem_read(CONTROLLERS + 0x1000 + place * KITS + kit, 1)[0],
-                       self.text(SHOWN_PLAYERS + (place * KITS + kit) * SHOWN_SIZE + 0xF4E4)) for kit in range(KITS)]
+                       self.text(self.player(place, kit) + 0xF4E4)) for kit in range(KITS)]
         return of_record, of_players
 
-    def names_told(self):
-        """A frame's update of the icons over the heads: what the movie was told of their names."""
+    def men_told(self):
+        """A frame's update: what the movies were told of the bodies' men (the place, the side as seen from the players',
+        the name). The player icons' and the hud's lists are told alike."""
         kept, invoked = self.icons_fed()
         assert kept
-        return [(values[0], values[1]) for _, method, values in invoked if method == "root.set_player_icon_name"]
+        told = {}
+        for movie, method, values in invoked:
+            if method == "root.mission_man":
+                told.setdefault(movie, []).append(tuple(values))
+        if not told:
+            return []
+        icons, lists = told.values()                    # a live match has no replay's players bar
+        assert icons == lists, (icons, lists)
+        return icons
 
 
 def a_body_is_shown_as_the_man_it_wears(exe):
@@ -925,30 +938,51 @@ def a_body_is_shown_as_the_man_it_wears(exe):
     bodies = range(1, blackout.PLACE_COUNT)         # the options have no more places
     profiles = {place: game.shown(place)[0] for place in range(PLACES)}
     before = game.serialize()
-    assert game.names_told() == [(place, profiles[place][1].decode()) for place in bodies], "a new movie"
-    assert game.names_told() == [], "told once"
+    def seen(team):
+        return 1 if team == PLAYERS_TEAM else 2
+
+    assert game.men_told() == [(place, seen(profiles[place][0]), profiles[place][1].decode()) for place in bodies], \
+        "a new movie"
+    assert game.men_told() == [], "told once"
 
     worn = {}
-    for time in (500, 1100):
-        enters = [int(place) for what, place, *_ in run[time] if what == "enters"]
-        for tick in range(max((t for t in run if t < time), default=0) + TICK_MS, time, TICK_MS):
-            game.tick(tick)
-        game.lanes(lanes_of(run))
-        for place in enters:
+    game.lanes(lanes_of(run))
+    for time in range(TICK_MS, 1100 + TICK_MS, TICK_MS):  # every tick: the commands come in between the entries
+        happens = {what: [int(place) for event, place, *_ in run.get(time, ()) if event == what]
+                   for what in ("enters", "leaves")}
+        for place in happens["leaves"]:
+            game.leaves(place, time)
+        for place in happens["enters"]:
             game.enters(place, time)
         game.tick(time)
+        if time not in (500, 1100):
+            continue
+        enters = happens["enters"]
         worn.update({1: 0, 2: 1} if time == 500 else {2: 2})
         for place, character in worn.items():
             team, name = int(character > 0), NAMES_OF[character]
             assert game.shown(place) == ((team, name), [(team, name)] * KITS), (place, game.shown(place))
-        assert game.names_told() == [(place, NAMES_OF[worn[place]].decode()) for place in (enters if time == 500 else [2])]
+        assert game.men_told() == [(place, seen(int(worn[place] > 0)), NAMES_OF[worn[place]].decode())
+                                   for place in (enters if time == 500 else [2])]
     assert all(game.shown(place)[0] == profiles[place] for place in (0, 3)), "nobody else's"
+
+    dead = game.shown(1)
+    game.leaves(1, 1150)                                  # the body is free: what comes late of him still names him
+    assert game.shown(1) == dead and game.men_told() == [], "until another enters it"
 
     comes_in = Shown(exe, *start)
     comes_in.load(game.serialize())
     assert [comes_in.shown(place) for place in worn] == [game.shown(place) for place in worn]
     comes_in.load(before)                                # a world from before anybody entered
     assert all(comes_in.shown(place)[0] == profiles[place] for place in worn)
+
+    for place, (team, name) in profiles.items():          # the next match of the same process: its own options
+        record = blackout.OPTIONS + place * OPTIONS_RECORD
+        game.word(record + RECORD_TEAM, team)
+        game.emu.mem_write(record + RECORD_NAME, name.ljust(NAME_ROOM, b"\0"))
+    game.begin(*start)
+    # the fake game closes no match, so the movie is the same one: those who had a man are told their profile again
+    assert game.men_told() == [(place, seen(profiles[place][0]), profiles[place][1].decode()) for place in sorted(worn)]
     print("ok: a body is shown by the side and name of the man it wears, in its record, its players' controllers and "
           "names, and over its head; a loaded world shows its own")
 
