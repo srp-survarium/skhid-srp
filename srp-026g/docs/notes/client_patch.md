@@ -7576,6 +7576,10 @@ PROVEN in the code, run under Unicorn (`check_mission_scenery_026g.py`). Not see
   patch keeps the eye of the frame's view (`camera.viewed`) and plays the particle only within 15 m (`exact`) or 5 m
   (`area`), a metre more before it stops it again. The match server turns the row away when the thing is taken, and
   while the task that the thing names is not open.
+- **Specks on the carried thing.** The same for a carried thing with `shown=exact`, a row of its own kind: the patch
+  plays it where the thing lies in this game's world (`mission_thing::lies_at`), moves it as the thing falls or rolls,
+  and stops it while somebody has it. The match server turns the row away once the thing is put down for good, and while
+  its task is not open. So a game that comes back, and every game after a restart, shows the same.
 
 ### 3.172 Bullets and grenades at a mission's things (patch 620)
 

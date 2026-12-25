@@ -988,6 +988,10 @@ impl<'t> ArtefactScene<'t> {
         // SAFETY: a particle system kept for the process; the live scene.
         unsafe { self.scene.move_particle(particle.0, matrix) }
     }
+    /// `particle`, played upright by [`ArtefactScene::play`], moved to stand at `at`.
+    pub fn move_upright(&self, particle: super::resources::KeptParticle, at: [f32; 3]) {
+        self.move_to(particle, &placed(at));
+    }
     /// `particle` played on `body`: at his transform, its body-shaped emitters on his bones.
     pub fn play_on(&self, particle: super::resources::KeptParticle, body: &CarrierBody) {
         // SAFETY: as play.

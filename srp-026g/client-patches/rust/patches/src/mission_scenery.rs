@@ -4,16 +4,16 @@
 //! say and puts in or takes out what differs: so a picture is the same in every game, right after a rollback and for a
 //! game that comes back, and a row is never shown twice. A row is a model or specks of light over a thing that is looked
 //! for, the artefact's idle particle; specks are there only for a camera near enough
-//! (`mission_rule::SceneryKind::seen_within`).
+//! (`mission_rule::SceneryKind::seen_within`). Those on the carried thing stand where that lies in this game's world.
 #![forbid(unsafe_code)]
 
 use core::ffi::CStr;
 
-use mission_rule::tables::Point;
 use mission_rule::{SCENERY, SceneryKind, scenery_rows};
 
 use crate::mission_rule::with_rule;
-use crate::vostok::artefact_hunt::ArtefactScene;
+use crate::mission_thing;
+use crate::vostok::artefact_hunt::{ArtefactScene, HuntWorld};
 use crate::vostok::camera;
 use crate::vostok::geometry::WorldPoint;
 use crate::vostok::log::{self, Piece::Text};
@@ -63,7 +63,9 @@ const fn looks(kind: SceneryKind) -> [Option<Look>; STATES] {
         SceneryKind::Radio => {
             [Some(Look::Model(c"props/mission/radio")), Some(Look::Model(c"props/mission/radio_wrecked"))]
         }
-        SceneryKind::SpecksAfar | SceneryKind::SpecksNear => [Some(Look::Specks), None],
+        SceneryKind::SpecksAfar | SceneryKind::SpecksNear | SceneryKind::SpecksOnCarried => {
+            [Some(Look::Specks), None]
+        }
     }
 }
 
@@ -89,21 +91,39 @@ enum Instance {
 
 static LOADED: Lock<[Instance; INSTANCES]> = Lock::new([const { Instance::Unasked }; INSTANCES]);
 
-/// What the world shows of each row: the instance that is in the scene.
-type InScene = [Option<usize>; ROWS];
+/// An instance that is in the scene, or is to be, and where.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Placed {
+    instance: usize,
+    at: [f32; 3],
+}
+
+/// What the world shows of each row.
+type InScene = [Option<Placed>; ROWS];
 
 static SHOWN: GameCell<InScene> = GameCell::new([None; ROWS]);
 
-/// What is to be seen of a row, and where.
+/// What is to be seen of a row.
 #[derive(Clone, Copy)]
 struct Wanted {
-    instance: usize,
+    placed: Placed,
     look: Look,
-    point: Point,
+    yaw: f32,
 }
 
-/// What the rule says is to be seen of each row by a camera at `eye`, knowing what of it is seen now.
-fn wanted(thread: &Thread, eye: Option<[f32; 3]>, shown: InScene) -> [Option<Wanted>; ROWS] {
+/// Where a row of this kind stands: on its point of the match's table, or, for the specks on the carried thing, where
+/// that lies. None: nowhere, somebody has it.
+fn stands(kind: SceneryKind, point: [f32; 3], thing_lies: Option<[f32; 3]>) -> Option<[f32; 3]> {
+    match kind {
+        SceneryKind::SpecksOnCarried => thing_lies,
+        _ => Some(point),
+    }
+}
+
+/// What the rule says is to be seen of each row by a camera at `eye`, knowing where the carried thing lies and what of
+/// each row is seen now.
+fn wanted(thread: &Thread, eye: Option<[f32; 3]>, thing_lies: Option<[f32; 3]>, shown: InScene)
+          -> [Option<Wanted>; ROWS] {
     let mut wanted = [None; ROWS];
     with_rule(thread, |rule, tables| {
         for row in scenery_rows() {
@@ -111,11 +131,13 @@ fn wanted(thread: &Thread, eye: Option<[f32; 3]>, shown: InScene) -> [Option<Wan
             wanted[at] = tables.scenery(row).zip(rule.is_second(tables, row)).and_then(|((point, scenery), second)| {
                 let look = looks(scenery.kind)[usize::from(second)]?;
                 let instance = instance(scenery.kind, at, second);
+                let place = stands(scenery.kind, point.position(), thing_lies)?;
                 let near = scenery.kind.seen_within().is_none_or(|within| {
-                    let within = if shown[at] == Some(instance) { within + LINGER } else { within };
-                    eye.is_some_and(|eye| is_within(eye, point.position(), within))
+                    let is_shown = shown[at].is_some_and(|shown| shown.instance == instance);
+                    let within = if is_shown { within + LINGER } else { within };
+                    eye.is_some_and(|eye| is_within(eye, place, within))
                 });
-                near.then_some(Wanted { instance, look, point })
+                near.then_some(Wanted { placed: Placed { instance, at: place }, look, yaw: point.yaw() })
             });
         }
     });
@@ -144,12 +166,14 @@ pub fn on_frame(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let thread = ctx.thread();
     let Some(world) = GameWorld::at_after_move(ctx) else { return Flow::Continue };
     let before = SHOWN.get(thread);
-    let wanted = wanted(thread, EYE.get(thread), before);
+    // Asked before the rule is held: the thing's patch asks the rule in turn.
+    let thing_lies = HuntWorld::of_match(thread).and_then(|world| mission_thing::lies_at(thread, &world));
+    let wanted = wanted(thread, EYE.get(thread), thing_lies, before);
     if wanted.iter().all(Option::is_none) && before.iter().all(Option::is_none) {
         return Flow::Continue;
     }
     for wanted in wanted.iter().flatten() {
-        ask(thread, wanted.instance, wanted.look);
+        ask(thread, wanted.placed.instance, wanted.look);
     }
     let Some(scene) = ArtefactScene::of(&world, thread) else { return Flow::Continue };
     let shown = LOADED.with(thread, |loaded| {
@@ -159,23 +183,54 @@ pub fn on_frame(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
-/// One row brought to what is wanted of it: the instance that is in the scene after.
-fn show(scene: &ArtefactScene<'_>, loaded: &[Instance; INSTANCES], before: Option<usize>, wanted: Option<Wanted>)
-        -> Option<usize> {
-    if before == wanted.map(|wanted| wanted.instance) {
-        return before;
+/// What a frame does to the scene for one row.
+#[derive(Debug, PartialEq)]
+enum Change {
+    Nothing,
+    /// The same instance, at another place.
+    Move(Placed),
+    /// What was there goes out, and what is wanted, if anything, comes in.
+    Replace,
+}
+
+fn change(before: Option<Placed>, wanted: Option<Placed>) -> Change {
+    match (before, wanted) {
+        (before, wanted) if before == wanted => Change::Nothing,
+        (Some(before), Some(wanted)) if before.instance == wanted.instance => Change::Move(wanted),
+        _ => Change::Replace,
+    }
+}
+
+/// One row brought to what is wanted of it: what of it is in the scene after.
+fn show(scene: &ArtefactScene<'_>, loaded: &[Instance; INSTANCES], before: Option<Placed>, wanted: Option<Wanted>)
+        -> Option<Placed> {
+    match change(before, wanted.map(|wanted| wanted.placed)) {
+        Change::Nothing => return before,
+        Change::Move(placed) => {
+            // A model's row stands on its point: only specks are ever found elsewhere.
+            if let Instance::Particle(specks) = &loaded[placed.instance] {
+                scene.move_upright(*specks, above(WorldPoint::parse(placed.at)?.coordinates()));
+            }
+            return Some(placed);
+        }
+        Change::Replace => {}
     }
     if let Some(before) = before {
-        take_out(scene, &loaded[before]);
+        take_out(scene, &loaded[before.instance]);
     }
-    let Wanted { instance, point, .. } = wanted?;
-    let at = WorldPoint::parse(point.position())?.coordinates();
-    match &loaded[instance] {
-        Instance::Model(model) => scene.show_turned(*model, at, point.yaw()),
-        Instance::Particle(specks) => scene.play(*specks, [at[0], at[1] + SPECKS_ABOVE, at[2]]),
+    let Wanted { placed, yaw, .. } = wanted?;
+    let at = WorldPoint::parse(placed.at)?.coordinates();
+    match &loaded[placed.instance] {
+        Instance::Model(model) => scene.show_turned(*model, at, yaw),
+        Instance::Particle(specks) => scene.play(*specks, above(at)),
         Instance::Unasked | Instance::Asked | Instance::Missing => return None,
     }
-    Some(instance)
+    Some(placed)
+}
+
+/// Where the specks over a thing whose foot is at `at` stand.
+fn above(at: [f32; 3]) -> [f32; 3] {
+    [at[0], at[1] + SPECKS_ABOVE, at[2]]
 }
 
 fn take_out(scene: &ArtefactScene<'_>, instance: &Instance) {
@@ -194,8 +249,8 @@ pub fn on_deactivate(ctx: &mut Context<'_>) -> Flow<NoExit> {
         && let Some(scene) = ArtefactScene::of(&world, thread)
     {
         LOADED.with(thread, |loaded| {
-            for instance in shown.into_iter().flatten() {
-                take_out(&scene, &loaded[instance]);
+            for placed in shown.into_iter().flatten() {
+                take_out(&scene, &loaded[placed.instance]);
             }
         });
     }
@@ -258,5 +313,25 @@ mod tests {
             }
         }
         assert!(seen.iter().all(|&seen| seen));
+    }
+
+    #[test]
+    fn the_specks_on_the_carried_thing_stand_where_it_lies_and_nowhere_while_somebody_has_it() {
+        let (start, fallen) = ([1.0, 2.0, 3.0], [4.0, 0.0, 5.0]);
+        assert_eq!(stands(SceneryKind::SpecksOnCarried, start, Some(fallen)), Some(fallen));
+        assert_eq!(stands(SceneryKind::SpecksOnCarried, start, None), None);
+        assert_eq!(stands(SceneryKind::SpecksAfar, start, Some(fallen)), Some(start), "a find stays on its point");
+    }
+
+    #[test]
+    fn what_is_shown_moves_with_its_place_and_is_replaced_only_by_another_instance() {
+        let here = Placed { instance: 1, at: [0.0; 3] };
+        let there = Placed { at: [1.0, 0.0, 0.0], ..here };
+        assert_eq!(change(Some(here), Some(here)), Change::Nothing);
+        assert_eq!(change(Some(here), Some(there)), Change::Move(there));
+        assert_eq!(change(Some(here), Some(Placed { instance: 2, ..here })), Change::Replace);
+        assert_eq!(change(Some(here), None), Change::Replace);
+        assert_eq!(change(None, Some(here)), Change::Replace);
+        assert_eq!(change(None, None), Change::Nothing);
     }
 }

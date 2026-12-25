@@ -28,6 +28,9 @@ pub enum SceneryKind {
     SpecksAfar,
     /// The same over a thing that is somewhere in a marked area: seen only from near, so that a search ends.
     SpecksNear,
+    /// The same as [`SceneryKind::SpecksAfar`] over the thing that is carried: they stand where it lies, wherever it
+    /// has come to lie in the game's world, and nowhere while somebody has it. The row's point is where it begins.
+    SpecksOnCarried,
 }
 
 /// The box in which the hits on a thing are counted: it stands on the row's point, turned by the point's heading, its
@@ -42,7 +45,7 @@ pub struct HitBox {
 
 impl SceneryKind {
     /// All of them, in the order of their numbers.
-    pub const ALL: [SceneryKind; 7] = [
+    pub const ALL: [SceneryKind; 8] = [
         SceneryKind::Papers,
         SceneryKind::Pass,
         SceneryKind::Key,
@@ -50,6 +53,7 @@ impl SceneryKind {
         SceneryKind::Radio,
         SceneryKind::SpecksAfar,
         SceneryKind::SpecksNear,
+        SceneryKind::SpecksOnCarried,
     ];
 
     /// The kind of the model of this name, as a mission's props name the game's models.
@@ -73,7 +77,8 @@ impl SceneryKind {
             | SceneryKind::Pass
             | SceneryKind::Key
             | SceneryKind::SpecksAfar
-            | SceneryKind::SpecksNear => None,
+            | SceneryKind::SpecksNear
+            | SceneryKind::SpecksOnCarried => None,
         }
     }
 
@@ -84,7 +89,7 @@ impl SceneryKind {
             SceneryKind::Papers | SceneryKind::Pass | SceneryKind::Key | SceneryKind::Relay | SceneryKind::Radio => {
                 None
             }
-            SceneryKind::SpecksAfar => Some(15.0),
+            SceneryKind::SpecksAfar | SceneryKind::SpecksOnCarried => Some(15.0),
             SceneryKind::SpecksNear => Some(5.0),
         }
     }
@@ -98,6 +103,8 @@ impl SceneryKind {
             SceneryKind::Radio => 5,
             SceneryKind::SpecksAfar => 6,
             SceneryKind::SpecksNear => 7,
+            // 8 to 10 are left to the lamps, fires and smokes.
+            SceneryKind::SpecksOnCarried => 11,
         }
     }
 

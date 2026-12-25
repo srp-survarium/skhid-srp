@@ -27,16 +27,26 @@ fn specks_of(shown: Option<ShownHow>) -> Option<SceneryKind> {
     }
 }
 
-/// A find as the story has it at a moment.
+/// The specks over the thing that is carried: it is pointed out only if its line says where it is.
+fn specks_on_carried(shown: Option<ShownHow>) -> Option<SceneryKind> {
+    match shown {
+        Some(ShownHow::Exact) => Some(SceneryKind::SpecksOnCarried),
+        Some(ShownHow::Area | ShownHow::Hidden) | None => None,
+    }
+}
+
+/// A find or a carried thing as the story has it at a moment.
 #[derive(Clone, Copy, Debug)]
 pub struct Sought<'a> {
     pub name: &'a Name,
-    pub is_found: bool,
+    /// Found, or put down for good.
+    pub is_done: bool,
     /// The task it names is open, or it names none.
     pub is_asked_for: bool,
 }
 
-/// The rows of the mission's things, in the order of the finds' names, a thing's body before its specks.
+/// The rows of the mission's things: the finds' in the order of their names, a thing's body before its specks, then the
+/// specks over what is carried.
 pub fn rows_of(mission: &Drawn) -> Result<Vec<(Name, Scenery)>, Unfit> {
     let mut rows = Vec::new();
     for (name, find) in &mission.finds {
@@ -51,6 +61,14 @@ pub fn rows_of(mission: &Drawn) -> Result<Vec<(Name, Scenery)>, Unfit> {
             let point = row_at(mission, find.place()).ok_or_else(|| Unfit::Find(name.clone()))?;
             rows.push((name.clone(), Scenery { point, kind: kind?, starts_second: false }));
         }
+    }
+    for (name, carried) in &mission.carried {
+        let Some(kind) = specks_on_carried(carried.shown) else {
+            continue;
+        };
+        let start = carried.at.first().and_then(|at| row_at(mission, at));
+        let point = start.ok_or_else(|| Unfit::Find(name.clone()))?;
+        rows.push((name.clone(), Scenery { point, kind, starts_second: false }));
     }
     if rows.len() > usize::from(SCENERY) {
         return Err(Unfit::Finds(rows.len()));
@@ -140,14 +158,14 @@ impl LyingThings {
         LyingThings { rows: rows.into_iter().map(told).collect() }
     }
 
-    /// What the games are to be commanded, now that the story says how the finds stand. One that a restart from a
+    /// What the games are to be commanded, now that the story says how the things stand. One that a restart from a
     /// checkpoint has taken back lies again.
-    pub fn turns<'a>(&mut self, finds: impl Iterator<Item = Sought<'a>>) -> Vec<Command> {
+    pub fn turns<'a>(&mut self, things: impl Iterator<Item = Sought<'a>>) -> Vec<Command> {
         let mut commands = Vec::new();
-        for find in finds {
+        for thing in things {
             for (index, row) in self.rows.iter_mut().enumerate() {
-                let is_gone = find.is_found || (row.is_specks && !find.is_asked_for);
-                if row.thing != *find.name || row.is_gone == is_gone {
+                let is_gone = thing.is_done || (row.is_specks && !thing.is_asked_for);
+                if row.thing != *thing.name || row.is_gone == is_gone {
                     continue;
                 }
                 if let Some(at) = u8::try_from(index).ok().and_then(SceneryRow::new) {
@@ -165,7 +183,7 @@ mod tests {
     use mission::{Seconds, Text};
     use mission::shared::Prop;
     use mission::words::PropKind;
-    use mission::things::{Find, Found, Named};
+    use mission::things::{Carried, Find, Found, Named};
 
     use super::*;
 
@@ -215,7 +233,7 @@ mod tests {
         let row = SceneryRow::new(1).expect("a row");
         let found = |is_found| {
             [(&archive, false), (&safe, is_found)]
-                .map(|(name, is_found)| Sought { name, is_found, is_asked_for: true })
+                .map(|(name, is_done)| Sought { name, is_done, is_asked_for: true })
                 .into_iter()
         };
         assert_eq!(lying.turns(found(false)), []);
@@ -232,12 +250,52 @@ mod tests {
             assert_eq!(kinds, [SceneryKind::Key, specks]);
         }
         let safe = name("safe");
-        let stands = |is_found, is_asked_for| [Sought { name: &safe, is_found, is_asked_for }].into_iter();
+        let stands = |is_done, is_asked_for| [Sought { name: &safe, is_done, is_asked_for }].into_iter();
         let row = |index| SceneryRow::new(index).expect("a row");
         let mut lying = LyingThings::of(&safe_shown(ShownHow::Area));
         assert_eq!(lying.turns(stands(false, false)), [Command::Turn { row: row(1), turned: true }], "the body stays");
         assert_eq!(lying.turns(stands(false, true)), [Command::Turn { row: row(1), turned: false }]);
         let both = [0, 1].map(|index| Command::Turn { row: row(index), turned: true });
         assert_eq!(lying.turns(stands(true, true)), both);
+    }
+
+    /// The kept mission with one carried thing, shown so, at its first point.
+    fn carrying(shown: Option<ShownHow>) -> Drawn {
+        let mut mission = shown_as(None, &[]);
+        let point = mission.map.points.keys().next().expect("a point").clone();
+        let case = Carried {
+            at: vec![point],
+            model: None,
+            title: None,
+            shown,
+            task: None,
+            seconds: Seconds(1.0),
+            carriers: Vec::new(),
+            deliver: None,
+            strike: false,
+        };
+        mission.carried = [(name("case"), case)].into();
+        mission
+    }
+
+    #[test]
+    fn only_a_carried_thing_that_is_shown_exactly_has_specks_on_it() {
+        let kinds = |shown| rows_of(&carrying(shown)).expect("rows").iter().map(|(_, row)| row.kind).collect::<Vec<_>>();
+        assert_eq!(kinds(Some(ShownHow::Exact)), [SceneryKind::SpecksOnCarried]);
+        for shown in [Some(ShownHow::Area), Some(ShownHow::Hidden), None] {
+            assert_eq!(kinds(shown), []);
+        }
+    }
+
+    #[test]
+    fn the_specks_on_a_carried_thing_go_when_it_is_delivered_or_its_task_closes_and_come_back() {
+        let mut lying = LyingThings::of(&carrying(Some(ShownHow::Exact)));
+        let case = name("case");
+        let stands = |is_done, is_asked_for| [Sought { name: &case, is_done, is_asked_for }].into_iter();
+        let turn = |turned| [Command::Turn { row: SceneryRow::new(0).expect("a row"), turned }];
+        assert_eq!(lying.turns(stands(false, true)), []);
+        assert_eq!(lying.turns(stands(true, true)), turn(true), "delivered");
+        assert_eq!(lying.turns(stands(false, true)), turn(false), "a restart takes the delivery back");
+        assert_eq!(lying.turns(stands(false, false)), turn(true), "the task is closed");
     }
 }

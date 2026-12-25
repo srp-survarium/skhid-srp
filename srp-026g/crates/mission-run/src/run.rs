@@ -215,7 +215,15 @@ impl Run {
 
     /// Whether the players are asked for it now: a thing that names a task is pointed out only while that task is open.
     pub fn is_asked_for(&self, find: &Find) -> bool {
-        let task = find.named().and_then(|named| named.task.as_ref());
+        self.is_open_or_none(find.named().and_then(|named| named.task.as_ref()))
+    }
+
+    /// [`Run::is_asked_for`], of a thing that is carried.
+    pub fn is_carried_asked_for(&self, thing: &Name) -> bool {
+        self.is_open_or_none(self.mission.carried.get(thing).and_then(|thing| thing.task.as_ref()))
+    }
+
+    fn is_open_or_none(&self, task: Option<&Name>) -> bool {
         task.is_none_or(|task| self.state.tasks.get(task) == Some(&Task::Open))
     }
 
