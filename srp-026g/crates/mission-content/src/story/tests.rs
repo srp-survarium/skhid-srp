@@ -10,7 +10,7 @@ use mission::{
 };
 
 use crate::definitions::Definitions;
-use crate::files::tests::{compiled, files};
+use crate::files::tests::{compiled, files, said};
 use crate::files::{Layer, Part, Texts};
 use crate::lists::{Line, lists};
 use crate::names::Seen;
@@ -680,7 +680,11 @@ fn who_stays_somewhere_may_be_told_how_to_hold_himself_by_a_pose_of_the_motions(
     };
     assert_eq!(order("stay at=bridge"), Ok(stays(None)));
     assert_eq!(order("stay at=bridge pose=sit"), Ok(stays(Some(name("sit")))));
-    let told = order("stay at=bridge pose=headstand").unwrap_err();
+    // A name that nothing has is told as the files are read, before anything is compiled.
+    let mut texts = texts();
+    let stage = texts.get_mut("first/stages/crossing.kdl").unwrap();
+    *stage = stage.replace("follow humans", "stay at=bridge pose=headstand");
+    let told = said(&texts);
     assert_eq!(told.len(), 1, "{told:?}");
     assert!(told[0].contains("headstand"), "{}", told[0]);
 }
