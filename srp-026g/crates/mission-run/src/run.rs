@@ -58,8 +58,8 @@ pub use remarks::Said;
 pub use round::{Happened, Mark, Round};
 pub use search::{Crowd, MOST_SIDE_TASKS, MOST_STATES, Move, Pick, Report, Shut, Way, search};
 pub use sight::Sight;
-pub use sequences::Sequence;
-use state::{End, Loss, Marked, State, Task};
+use sequences::Sequence;
+pub use state::{End, Loss, Marked, State, Task};
 pub use timeline::{Cause, Note, Noted};
 pub use uses::{UseDoes, Use};
 

@@ -21,7 +21,7 @@ fn hands_over() -> Play {
     Play::of(&Bell {
         head: "fact rung 0 min=0 max=9",
         stages: &[("low", low)],
-        encounter: Some(PLANS),
+        encounter: Some(("defence", PLANS)),
         ..Bell::default()
     })
 }
