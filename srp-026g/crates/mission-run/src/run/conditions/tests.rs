@@ -73,6 +73,7 @@ fn state() -> State {
         shaken: BTreeMap::new(),
         called: BTreeSet::new(),
         sprung: BTreeSet::new(),
+        spent: BTreeSet::new(),
         clocks: BTreeMap::new(),
         moved: Duration::ZERO,
         fired: BTreeMap::new(),
