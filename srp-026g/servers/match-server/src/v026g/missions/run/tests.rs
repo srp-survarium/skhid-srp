@@ -2,10 +2,11 @@ use std::time::Duration;
 
 use mission::story::{Deed, Happening, Step};
 use mission::cast::People;
+use mission::words::Alert;
 use mission::{DeadEnd, Played, Seconds, Speaker, Spot, Text};
 
 use super::super::meadow::{self, Bell, Meadow, Play, drawn, name};
-use super::{End, Happened, Loss, NoStage, Run, Task};
+use super::{End, Happened, Loss, NoStage, Plan, Run, Task};
 
 /// The lines of a head for these facts, each from 0 to 9.
 fn facts(names: &[&str]) -> String {
@@ -447,6 +448,70 @@ fn a_task_that_was_done_is_not_lost_with_the_mission() {
     assert_eq!(play.run.state().tasks[&name("ring_it")], Task::Done);
 }
 
+/// The villagers have four men to count on, and then three.
+#[test]
+fn a_group_does_the_tasks_that_are_open_once_the_story_has_begun_its_encounter() {
+    let ring = "
+    on enter=orchard {
+        encounter defence
+    }
+    on enter=bank {
+        win
+    }";
+    let mut play = Play::of(&Bell {
+        stages: &[("ring", ring)],
+        encounter: Some(("defence", meadow::PLANS)),
+        ..Bell::default()
+    });
+    play.world.counted = 4;
+    let open = |play: &Play| {
+        let plans = play.run.plans(&play.world).into_iter();
+        let of = |plan: Plan| (plan.group.to_string(), plan.tasks.into_iter().map(|task| task.name.to_string()).collect::<Vec<_>>());
+        plans.map(of).collect::<Vec<_>>()
+    };
+    let does = |tasks: &[&str]| vec![("villagers".to_owned(), tasks.iter().map(|&task| task.to_owned()).collect::<Vec<_>>())];
+    play.wait_until(1);
+    assert_eq!(open(&play), []);
+    play.enter(2, "orchard");
+    assert_eq!(open(&play), does(&["posts"]));
+    play.world.alert = Some(Alert::Fighting);
+    assert_eq!(open(&play), does(&["out", "posts"]));
+    play.world.counted = 3;
+    assert_eq!(open(&play), does(&["in", "posts"]));
+}
+
+/// The villagers attack, until they count on fewer than four: then they do not for 20 s, and do again, for a death holds for good.
+#[test]
+fn a_group_that_is_broken_does_not_attack_for_so_long() {
+    let ring = "
+    on enter=orchard {
+        encounter defence
+    }
+    on enter=bank {
+        win
+    }";
+    let plan = "
+    task posts prio=1 {
+        man site=mill
+    }
+    task out prio=3 {
+        attack area=bank
+    }
+    broken when=\"counted(villagers) < 4\" for=20";
+    let mut play = Play::of(&Bell { stages: &[("ring", ring)], encounter: Some(("defence", plan)), ..Bell::default() });
+    let open = |play: &Play| play.run.plans(&play.world)[0].tasks.iter().map(|task| task.name.to_string()).collect::<Vec<_>>();
+    play.world.counted = 4;
+    play.enter(1, "orchard");
+    assert_eq!(open(&play), ["out", "posts"]);
+    play.world.counted = 3;
+    play.wait_until(10);
+    assert_eq!(open(&play), ["posts"]);
+    play.wait_until(29);
+    assert_eq!(open(&play), ["posts"]);
+    play.wait_until(31);
+    assert_eq!(open(&play), ["out", "posts"]);
+}
+
 #[test]
 fn a_radio_works_until_a_step_cuts_it() {
     let ring = "
@@ -829,4 +894,48 @@ fn an_if_inside_a_rule_that_fires_once_spends_it() {
         play.happens(Duration::from_secs(second), Happening::Enter(name(area)));
     }
     assert_eq!(play.fact("rung"), 6);
+}
+
+/// A thing with two lives that the players mend: a wreck takes one and the last destroys it, for good; a mending gives one
+/// back, never more than it had, and the key offers it only while a life is missing.
+#[test]
+fn a_targets_lives_go_and_come_back_and_the_last_destroys_it_for_good() {
+    let ring = "
+    on damaged=bell again=0 if=\"lives(bell) >= 1\" {
+        add hits 1
+    }
+    on mended=bell again=0 {
+        add mends 1
+    }
+    on destroyed=bell {
+        add gone 1
+    }
+    on enter=bank if=\"hits == 9 and mends == 9 and gone == 9\" {
+        win
+    }";
+    let bell = Bell {
+        head: &facts(&["hits", "mends", "gone"]),
+        things: "target bell at=\"tree\" title=\"The bell\" lives=2 mend=5",
+        stages: &[("ring", ring)],
+        ..Bell::default()
+    };
+    let mut play = Play::of(&bell);
+    let left = |play: &Play| play.run.state().lives[&name("bell")];
+    let mendable = |play: &Play| play.run.uses(play.run.state().time, &play.world).iter().any(|one| one.mends.is_some());
+    let at = Duration::from_secs;
+    assert_eq!((left(&play), mendable(&play)), (2, false), "whole");
+    // Nothing is mended while it is whole.
+    play.happens(at(1), Happening::Mended(name("bell")));
+    assert_eq!((left(&play), play.fact("mends")), (2, 0));
+    play.happens(at(2), Happening::Damaged(name("bell")));
+    assert_eq!((left(&play), play.fact("hits"), mendable(&play)), (1, 1, true));
+    play.happens(at(3), Happening::Mended(name("bell")));
+    assert_eq!((left(&play), play.fact("mends"), mendable(&play)), (2, 1, false));
+    for second in [4, 5, 6] {
+        play.happens(at(second), Happening::Damaged(name("bell")));
+    }
+    // The second of them destroyed it: the third takes nothing, and nobody mends it.
+    assert_eq!((left(&play), play.fact("hits"), play.fact("gone"), mendable(&play)), (0, 2, 1, false));
+    play.happens(at(7), Happening::Mended(name("bell")));
+    assert_eq!((left(&play), play.fact("mends"), play.fact("gone")), (0, 1, 1));
 }

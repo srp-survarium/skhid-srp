@@ -83,11 +83,28 @@ impl<'a> Playing<'a> {
     pub fn go_on(mut self, now: Duration, happened: Vec<Happened>) -> Round {
         self.take_what_came(now, happened);
         self.look_round(now);
+        self.break_groups(now);
         self.lose_with_the_dead(now);
         self.lose_with_the_squad(now);
         self.keep_the_time_limit(now);
         self.state.time = now;
         self.round
+    }
+
+    /// A group whose plan's `broken` has begun to hold does not attack for as long as that says.
+    fn break_groups(&mut self, now: Duration) {
+        let with_broken = self.state.encounters.iter().filter_map(|(group, encounter)| {
+            let broken = self.mission.encounters[encounter].broken.as_ref()?;
+            Some((group.clone(), self.asked().holds(&broken.when), broken.lasts.duration()))
+        });
+        let looked: Vec<(Name, bool, Duration)> = with_broken.collect();
+        for (group, holds, lasts) in looked {
+            let shaken = self.state.shaken.entry(group).or_default();
+            if holds && !shaken.held {
+                shaken.until = now.saturating_add(lasts);
+            }
+            shaken.held = holds;
+        }
     }
 
     fn take_what_came(&mut self, now: Duration, happened: Vec<Happened>) {
@@ -102,11 +119,54 @@ impl<'a> Playing<'a> {
                 }
                 // This round has stopped it, started it anew or left its stage.
                 Came::RanOut(_) => continue,
-                Came::Happening(happening) => Event::Happening(happening),
+                Came::Happening(happening) if !self.changes_a_target(&happening) => Event::Happening(happening),
+                Came::Happening(Happening::Damaged(target)) => {
+                    self.damage(target, at);
+                    continue;
+                }
+                Came::Happening(happening) => {
+                    if !self.mend(&happening) {
+                        continue;
+                    }
+                    Event::Happening(happening)
+                }
             };
             let turn = self.fire(self.rules_on(&event), Cause::Came, at);
             self.settle(turn, at);
         }
+    }
+
+    fn changes_a_target(&self, happening: &Happening) -> bool {
+        matches!(happening, Happening::Damaged(_) | Happening::Mended(_))
+    }
+
+    /// A target loses a life, and with its last it is destroyed. One that is destroyed loses nothing more.
+    fn damage(&mut self, target: Name, at: Duration) {
+        let Some(left) = self.state.lives.get_mut(&target).filter(|left| **left > 0) else {
+            return;
+        };
+        *left -= 1;
+        let is_destroyed = *left == 0;
+        let turn = self.fire(self.rules_on(&Event::Happening(Happening::Damaged(target.clone()))), Cause::Came, at);
+        self.settle(turn, at);
+        if is_destroyed && self.state.end.is_none() {
+            let turn = self.fire(self.rules_on(&Event::Happening(Happening::Destroyed(target))), Cause::Came, at);
+            self.settle(turn, at);
+        }
+    }
+
+    /// Whether the target of this mending gets a life back: none that is whole or destroyed does.
+    fn mend(&mut self, happening: &Happening) -> bool {
+        let Happening::Mended(target) = happening else {
+            return false;
+        };
+        let whole = self.mission.targets.get(target).map(|target| target.lives);
+        let left = self.state.lives.get_mut(target);
+        let Some(left) = left.filter(|left| **left > 0 && whole.is_some_and(|whole| **left < whole)) else {
+            return false;
+        };
+        *left += 1;
+        true
     }
 
     /// The clocks that ran out and what happened. A clock that is started and runs out within one round comes in the next one.
@@ -258,7 +318,13 @@ impl<'a> Playing<'a> {
                     self.note(at, Noted::RadioCut(site.clone()));
                 }
             }
-            Step::Encounter(_) => unreachable!("a mission with {step:?} is refused as the server starts"),
+            Step::Encounter(encounter) => {
+                let group = self.mission.encounters[encounter].group.clone();
+                // What broke it in another plan says nothing of this one.
+                self.state.shaken.remove(&group);
+                self.state.encounters.insert(group, encounter.clone());
+                self.note(at, Noted::Encounter(encounter.clone()));
+            }
             Step::Deed(deed) => self.round.deeds.push(deed.clone()),
             Step::If { only_if, then, otherwise } => {
                 let steps = if self.asked().holds(only_if) { then } else { otherwise };
@@ -364,6 +430,7 @@ impl<'a> Playing<'a> {
     fn is_still_so(&self, happening: &Happening) -> bool {
         match happening {
             Happening::Done(Played::Talk(talk)) => self.state.talked.contains(talk),
+            Happening::Destroyed(target) => self.state.lives.get(target) == Some(&0),
             happening => self.world.is_so(happening),
         }
     }
