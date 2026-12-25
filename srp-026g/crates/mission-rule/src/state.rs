@@ -31,6 +31,10 @@ pub struct State {
     /// None: the players are free.
     pub(crate) held: Option<Held>,
     pub(crate) thing: Thing,
+    /// How often the run has begun anew.
+    pub(crate) restarts: u8,
+    /// The row of the table of points at which the first player's life begins.
+    pub(crate) players_from: PointRow,
 }
 
 /// How far the mission has come.
@@ -136,15 +140,17 @@ pub enum Fault {
     NoMotion,
     /// A shot that the match has not, or one about other men than its row asks for.
     NoShot,
-    /// Another verdict than the one that stands.
+    /// Another verdict than the one that stands, or a restart of a mission that has ended.
     Decided(Verdict),
+    /// A restart that is not the next one.
+    NotNext,
 }
 
 /// Who comes in where the match server lets a place enter.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Entry {
-    /// A player: his life begins by the game's own rule.
-    Player,
+    /// A player: his life begins by the game's own rule, at this point if the tables lay the players' rows.
+    Player(Option<Point>),
     /// A body, for the life that waits for it.
     Body { point: Point, character: Character, comes: Comes },
     /// Nobody: the life of this body has not come whole, or names what the match has not. The place
@@ -167,6 +173,8 @@ impl State {
         left_with: [None; PLACES as usize],
         held: None,
         thing: Thing::NOWHERE,
+        restarts: 0,
+        players_from: PointRow::FIRST,
     };
 
     /// `lane`'s value played at its tick `now`: the one transition, total over the values.
@@ -265,6 +273,8 @@ impl State {
                     self.thing.leaves(place);
                 }
             }
+            Command::PlayersFrom(row) => self.players_begin_at(row),
+            Command::Restart { nth, from } => self.restart(nth, from)?,
         }
         Ok(command)
     }
@@ -299,6 +309,8 @@ impl State {
             Command::Hold(view) => self.view().is_some_and(|(seen, _)| seen == view),
             Command::GoOn => self.view().is_none(),
             Command::Thing(moved) => self.thing.has(moved),
+            Command::PlayersFrom(row) => self.players_from == row,
+            Command::Restart { nth, .. } => self.restarts >= nth,
         }
     }
 
@@ -317,7 +329,7 @@ impl State {
     /// Who comes in if `place`, which is out of the match, enters it now.
     pub fn entry(&self, place: Place, tables: &Tables) -> Entry {
         if !tables.bodies().contains(place) {
-            return Entry::Player;
+            return Entry::Player(self.players_point(tables, place));
         }
         let Some(Body { life, stage: Stage::Waits(comes), .. }) = self.body(place) else { return Entry::Nobody };
         match tables.rows(life) {
@@ -429,6 +441,11 @@ impl State {
     /// Whether the thing has been in its carrier's hands: from then on he does not get it back if it is not there.
     pub fn thing_taken(&self) -> bool {
         self.thing.hold == Hold::Taken
+    }
+
+    /// Whether whoever carries the thing may strike with it.
+    pub fn thing_strikes(&self) -> bool {
+        self.thing.strikes()
     }
 
     /// The thing is in the hands of whoever lives at `place`.

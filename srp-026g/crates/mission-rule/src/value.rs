@@ -1,6 +1,6 @@
 //! The bytes a command travels in: the mission's values of a profile input.
 
-use crate::command::Comes;
+use crate::command::{Comes, PointRow, RESTART_BITS};
 use crate::held::View;
 
 /// A number of `N` bits, eight at most.
@@ -60,6 +60,10 @@ pub enum Code {
     HideThing,
     LayThing,
     GiveThing,
+    /// [`Command::PlayersFrom`](crate::Command::PlayersFrom).
+    PlayersFrom,
+    /// [`Command::Restart`](crate::Command::Restart).
+    Restart,
 }
 
 const SPAWN: u8 = 0x08;
@@ -74,6 +78,8 @@ const BEGIN_SOUND: u8 = 0x16;
 const END_SOUND: u8 = 0x17;
 const SPAWN_AGAIN: u8 = 0x18;
 const SPAWN_AGAIN_LAST: u8 = SPAWN_AGAIN + (1 << SPAWN_CODE_BITS) - 1;
+const PLAYERS_FROM: u8 = 0x20;
+const RESTART: u8 = 0x21;
 const GO_ON: u8 = 0x22;
 const HOLD: u8 = 0x3F;
 const HIDE_THING: u8 = 0x23;
@@ -96,7 +102,9 @@ const GO_ON_DATA: u8 = 1;
 const HOLD_DATA: u8 = View::BITS.div_ceil(DATA_BITS) as u8;
 const HIDE_THING_DATA: u8 = 1;
 const LAY_THING_DATA: u8 = 2;
-const GIVE_THING_DATA: u8 = 1;
+const GIVE_THING_DATA: u8 = 2;
+const PLAYERS_FROM_DATA: u8 = PointRow::BITS.div_ceil(DATA_BITS) as u8;
+const RESTART_DATA: u8 = RESTART_BITS.div_ceil(DATA_BITS) as u8;
 /// The most data values a command has.
 pub(crate) const MOST_DATA: usize = HOLD_DATA as usize;
 /// The bits of a spawn that its data carry; its code carries the three above them.
@@ -118,6 +126,8 @@ impl Code {
             Code::HideThing => HIDE_THING_DATA,
             Code::LayThing => LAY_THING_DATA,
             Code::GiveThing => GIVE_THING_DATA,
+            Code::PlayersFrom => PLAYERS_FROM_DATA,
+            Code::Restart => RESTART_DATA,
         }
     }
 }
@@ -143,6 +153,8 @@ impl Value {
             HIDE_THING => Some(Value::Code(Code::HideThing)),
             LAY_THING => Some(Value::Code(Code::LayThing)),
             GIVE_THING => Some(Value::Code(Code::GiveThing)),
+            PLAYERS_FROM => Some(Value::Code(Code::PlayersFrom)),
+            RESTART => Some(Value::Code(Code::Restart)),
             DATA..AFTER_DATA => Some(Value::Data(Bits::low(u32::from(byte - DATA)))),
             _ => None,
         }
@@ -165,6 +177,8 @@ impl Value {
             Value::Code(Code::HideThing) => HIDE_THING,
             Value::Code(Code::LayThing) => LAY_THING,
             Value::Code(Code::GiveThing) => GIVE_THING,
+            Value::Code(Code::PlayersFrom) => PLAYERS_FROM,
+            Value::Code(Code::Restart) => RESTART,
             Value::Data(bits) => DATA + bits.get(),
         }
     }
