@@ -139,9 +139,9 @@ fn with_baker<T>(at: Duration, does: impl FnOnce(&Scene) -> T) -> T {
             blasts: Vec::new(),
             groups_call: Vec::new(),
             things: BTreeMap::new(),
+            doors: BTreeMap::new(),
             threatened: Default::default(),
             threatened_men: Default::default(),
-            doors: Default::default(),
             is_clear: scene.sight.is_clear,
         };
         does(&Scene { sight, world: scene.world, around: scene.around, done: &[], wrecked: &[], at_work: &[], held_for: scene.held_for })

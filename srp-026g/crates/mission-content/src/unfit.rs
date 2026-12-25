@@ -53,6 +53,8 @@ pub(crate) enum Unfit {
     FewStops,
     /// A mark behind the end of its motion, or in one that does not say how long it is.
     Mark,
+    /// Some of the three slots of a place that a man stands at, and not all.
+    HandPlace,
     /// A post of this kind without the place it needs, or with another.
     PostPlace(PostKind),
     /// A site that says of this post who gathers there, relieves its man or stays, and it is not its own.
@@ -183,6 +185,7 @@ impl fmt::Display for Unfit {
             Unfit::Mark => f.write_str(
                 "the mark lies inside the motion: it needs length=, and is not after it",
             ),
+            Unfit::HandPlace => f.write_str("face=, aside= and handle= go together"),
             Unfit::PostPlace(PostKind::Inside) => {
                 f.write_str("the holder of an 'inside' post has no body: it has no at= and no route=")
             }

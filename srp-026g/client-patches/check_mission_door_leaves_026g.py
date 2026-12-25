@@ -37,8 +37,21 @@ def beside(along_x, along_z):
 
 
 # shut along x, open along z, 2.2 m high, shut at the start
-DOOR = steps(*HINGE) + steps(*beside(HALF, 0)) + steps(*beside(0, HALF)) + bytes((110, 0))
-MISSION = squad.MISSION[0], *rule.mission(2, 1)[1:], (22, DOOR)
+def swing(hinge_x, middle_x, model):
+    """A leaf 2.2 m high that shuts along x from its hinge to its middle and opens along z."""
+    hinge = hinge_x, HINGE[1], HINGE[2]
+    opened = hinge_x, HINGE[1], HINGE[2] + abs(middle_x - hinge_x)
+    return steps(*hinge) + steps(middle_x, HINGE[1], HINGE[2]) + steps(*opened) + bytes((110, model))
+
+
+PALE, OLD_LEFT, OLD_RIGHT = range(3)         # mission_rule's LeafModel
+OLD_MODELS = "props/church_door/left", "props/church_door/right"
+FIRST = swing(HINGE[0], HINGE[0] + HALF, PALE)
+DOOR = bytes((0,)) + FIRST + bytes(len(FIRST))
+DOUBLE_DOOR = (bytes((2,)) + swing(HINGE[0], HINGE[0] + HALF, OLD_LEFT)
+               + swing(HINGE[0] + 4 * HALF, HINGE[0] + 3 * HALF, OLD_RIGHT))
+MISSION = squad.MISSION[0], *rule.mission(2, 1)[1:], (26, DOOR)
+DOUBLE_MISSION = *MISSION[:-1], (26, DOUBLE_DOOR)
 
 
 class Eyes(scenery.Eyes):
@@ -47,7 +60,7 @@ class Eyes(scenery.Eyes):
     def _query(self, emu, *_):
         request, sp = emu.reg_read(UC_X86_REG_EAX), emu.reg_read(UC_X86_REG_ESP)
         path = self.text(self.read(request)).decode()
-        if path == MODEL:
+        if path in (MODEL, *OLD_MODELS):
             assert (self.read(request + 4), emu.reg_read(UC_X86_REG_ECX)) == (scenery.MODEL_CLASS, 1)
             self.asked.append(path)
             self.waiting.append((path, self.read(self.read(sp + 4), 0x20)))
@@ -108,6 +121,13 @@ def turns(exe):
     assert game.leaves() == [("out", MODEL, 0)], game.drawn
     assert game.leaves() == []
     print("ok: the match's scene that is left keeps nothing of ours")
+
+    double = Match(exe, *DOUBLE_MISSION).game
+    assert double.frame() == [] and sorted(double.asked) == sorted(OLD_MODELS), double.asked
+    double.arrive()
+    drawn = double.frame()
+    assert sorted(name for _, name, *_ in drawn) == sorted(OLD_MODELS), drawn
+    print("ok: a double door asks for each leaf's own model and draws both")
 
     plain = Match(exe, *squad.MISSION)
     assert plain.game.frame() == [] and plain.game.leaves() == [] and not plain.game.asked

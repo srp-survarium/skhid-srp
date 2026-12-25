@@ -54,7 +54,7 @@ mod wire;
 
 pub use blow::Blow;
 pub use command::{BLASTS, BlastRow, CalmPace, CharacterRow, Comes, Command, DOORS, DoorRow, Life, PointRow, SCENERY, SOUNDS, SceneryRow, SoundRow, TRAPS, TrapRow, Verdict};
-pub use doors::{Door, DoorWord, Leaf, doors};
+pub use doors::{Door, DoorWord, Leaf, LeafModel, Swing, doors};
 pub use friendly::{Friendly, PAIN_UNITS, Pain};
 pub use restart::BACK_SAFE_MS;
 pub use health::{Health, POOLS};

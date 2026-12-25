@@ -38,7 +38,7 @@ use match_place::{PLACES, Place};
 use crate::Places;
 use crate::blow::Blow;
 use crate::command::{BLASTS, CalmPace, CharacterRow, Comes, DOORS, Life, PointRow, SCENERY, SOUNDS, TRAPS, Verdict};
-use crate::doors::{Door, DoorState, Step, Turned};
+use crate::doors::{Door, DoorState, Leaves, Step, Turned};
 use crate::friendly::Friendly;
 use crate::tables::RANKED_PLAYERS;
 use crate::health::{Health, POOLS};
@@ -129,6 +129,9 @@ const SHUTTING_AT_ONCE: u8 = 4;
 const REFUSED: u8 = 5;
 /// Set in a door's first byte while it is locked.
 const LOCKED: u8 = 0x80;
+/// Set there while only its first leaf moves or stands open, or only its second.
+const FIRST_LEAF: u8 = 0x20;
+const SECOND_LEAF: u8 = 0x40;
 
 const STANDS: u8 = 0;
 const DOWN: u8 = 1;
@@ -380,13 +383,18 @@ fn decode_friendly(bytes: &[u8]) -> Friendly {
 }
 
 fn encode_door(DoorState { turned, locked, step }: DoorState) -> [u8; DOOR] {
+    let leaf = |leaves| match leaves {
+        Leaves::All => 0,
+        Leaves::First => FIRST_LEAF,
+        Leaves::Second => SECOND_LEAF,
+    };
     let (how, until) = match turned {
         Turned::AsStarted => (AS_STARTED, 0),
-        Turned::Told { open: true } => (TOLD_OPEN, 0),
-        Turned::Told { open: false } => (TOLD_SHUT, 0),
-        Turned::Shutting { until } => (SHUTTING, until),
-        Turned::ShuttingAtOnce => (SHUTTING_AT_ONCE, 0),
-        Turned::Refused => (REFUSED, 0),
+        Turned::Open(leaves) => (TOLD_OPEN | leaf(leaves), 0),
+        Turned::Shut(leaves) => (TOLD_SHUT | leaf(leaves), 0),
+        Turned::Shutting { until, leaves } => (SHUTTING | leaf(leaves), until),
+        Turned::ShuttingAtOnce(leaves) => (SHUTTING_AT_ONCE | leaf(leaves), 0),
+        Turned::Refused(leaves) => (REFUSED | leaf(leaves), 0),
     };
     let (poses, at) = step.map_or((0, 0), |Step { from, to, at }| (from << 4 | to, at));
     let mut out = [0; DOOR];
@@ -402,13 +410,19 @@ fn decode_door(bytes: &[u8]) -> Option<DoorState> {
         return None;
     };
     let (at, until) = (u32::from_le_bytes([a, b, c, d]), u32::from_le_bytes([e, f, g, h]));
-    let turned = match how & !LOCKED {
-        AS_STARTED => Turned::AsStarted,
-        TOLD_OPEN => Turned::Told { open: true },
-        TOLD_SHUT => Turned::Told { open: false },
-        SHUTTING => Turned::Shutting { until },
-        SHUTTING_AT_ONCE => Turned::ShuttingAtOnce,
-        REFUSED => Turned::Refused,
+    let leaves = match how & (FIRST_LEAF | SECOND_LEAF) {
+        0 => Leaves::All,
+        FIRST_LEAF => Leaves::First,
+        SECOND_LEAF => Leaves::Second,
+        _ => return None,
+    };
+    let turned = match how & !(LOCKED | FIRST_LEAF | SECOND_LEAF) {
+        AS_STARTED if leaves == Leaves::All => Turned::AsStarted,
+        TOLD_OPEN => Turned::Open(leaves),
+        TOLD_SHUT => Turned::Shut(leaves),
+        SHUTTING => Turned::Shutting { until, leaves },
+        SHUTTING_AT_ONCE => Turned::ShuttingAtOnce(leaves),
+        REFUSED => Turned::Refused(leaves),
         _ => return None,
     };
     let (from, to) = (poses >> 4, poses & 0x0F);

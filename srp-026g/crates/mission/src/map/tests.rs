@@ -1,7 +1,8 @@
 use std::collections::BTreeMap;
 
-use super::{Area, Ground, Map, Point, Position};
-use crate::{Metres, Name};
+use super::{Area, Doorway, Ground, Leaf, Map, Point, Position};
+use crate::words::LeafModel;
+use crate::{Degrees, Metres, Name};
 
 /// A map with one point, the bridge, and one area, the bank.
 fn map(ground: Ground, low: Option<f64>, high: Option<f64>) -> Map {
@@ -120,4 +121,26 @@ fn two_areas_meet_where_somebody_can_stand_in_both() {
     let upstairs = Area { low: Some(3.0), ..square(0.0, 20.0) };
     let downstairs = Area { high: Some(2.0), ..square(0.0, 20.0) };
     assert_eq!(meets(&upstairs, &downstairs), [false; 2]);
+}
+
+/// A leaf 1 m wide at the height `y`, which shuts towards the compass heading `shut` from its hinge at `x`.
+fn shut_leaf(x: f64, y: f64, shut: f64) -> Leaf {
+    let hinge = Position { x, y, z: 0.0 };
+    Leaf { hinge, shut: Degrees(shut), open: Degrees(0.0), width: Metres(1.0), height: Metres(2.0), model: LeafModel::Pale }
+}
+
+#[test]
+fn two_leaves_whose_free_edges_meet_when_shut_are_one_doorway() {
+    let mut map = map(Ground::Circle { at: name("bridge"), r: Metres(1.0) }, None, None);
+    // A pair that meets, one that stands apart, one as near but a floor higher, and the mate of that.
+    map.leaves = vec![
+        shut_leaf(0.0, 0.0, 90.0),
+        shut_leaf(5.0, 0.0, 90.0),
+        shut_leaf(2.04, 0.0, 270.0),
+        shut_leaf(10.0, 3.0, 90.0),
+        shut_leaf(12.0, 3.0, 270.0),
+    ];
+    let one = |first| Doorway { first, second: None };
+    let two = |first, second| Doorway { first, second: Some(second) };
+    assert_eq!(map.doorways(), [two(0, 2), one(1), two(3, 4)]);
 }

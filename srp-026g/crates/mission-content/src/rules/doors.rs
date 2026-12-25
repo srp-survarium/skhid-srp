@@ -63,16 +63,16 @@ fn slips(mission: &Mission) -> Vec<(Name, DoorSlip)> {
         if number == usize::from(DOORS) {
             slip(DoorSlip::TooMany { doors: mission.doors.len() });
         }
-        let Some(leaf) = door.leaf(&mission.map) else {
+        let Some(doorway) = door.doorway(&mission.map) else {
             slip(DoorSlip::NoLeaf { door: name.clone() });
             continue;
         };
-        if let Some(other) = taken.insert(leaf, name) {
+        if let Some(other) = taken.insert(doorway.first, name) {
             slip(DoorSlip::OnOneLeaf { door: name.clone(), other: other.clone() });
         }
-        let leaf = &mission.map.leaves[leaf];
         for (thing, point) in &places {
-            if in_way(leaf, mission.map.points[point].position) {
+            let place = mission.map.points[point].position;
+            if doorway.leaves().any(|leaf| in_way(&mission.map.leaves[leaf], place)) {
                 let (door, thing, point) = (name.clone(), thing.clone(), point.clone());
                 slip(DoorSlip::ThingInDoorway { door, thing, point });
             }

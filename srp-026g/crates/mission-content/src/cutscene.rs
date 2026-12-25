@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use mission::cutscene::{Cutscene, Eye, Needs, Shot};
 use mission::scene::Dead;
-use mission::story::Step;
+use mission::story::{Deed, DoorWord, Step};
 use mission::{Name, Spot, Whereabouts};
 
 use crate::definitions::Definitions;
@@ -120,5 +120,16 @@ fn shot_steps(reader: &mut Reader, block: Lines) -> Vec<Step> {
     });
     let mut all: Vec<Step> = beside.collect();
     all.extend(steps_among(reader, block.without(&["at"])));
+    Step::walk_mut(&mut all, &mut without_waiting);
     all
+}
+
+/// A short scene has one clock: a door that one of its steps shuts, by itself or by a man's hand, does not wait for its
+/// doorway to be free.
+fn without_waiting(step: &mut Step) {
+    if let Step::Deed(Deed::Door { word, .. }) = step
+        && *word == DoorWord::Shut
+    {
+        *word = DoorWord::ShutAtOnce;
+    }
 }

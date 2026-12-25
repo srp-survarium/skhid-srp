@@ -1,16 +1,18 @@
 //! What the story has a man of the mission do with his body as he stands: a gesture, a turn, an act.
 
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use ::mission::Name;
 use ::mission::story::Gesturing;
 use ::mission::{Spot, Whereabouts};
-use mission_rule::Command;
+use mission_rule::{Command, MotionRow};
 
 use super::commands::named;
+use super::doors::Stand;
 use super::thing::CarriedThing;
 use super::{Game, People};
 use crate::v026g::bots::Faced;
+use crate::v026g::bots::kin::yaw_of;
 use crate::v026g::missions::{act_row, gesture_row};
 use crate::v026g::missions::unseen::on_map;
 
@@ -83,8 +85,42 @@ impl Game {
         });
     }
 
+    /// The man at `place` walks to his place at a door and turns square to its leaf.
+    pub(super) fn steps_to_a_door(&mut self, place: usize, to: &Stand) {
+        if let Some(walkers) = self.walkers.as_mut() {
+            walkers.bots.steps_to_door(place, on_map(to.at), yaw_of(to.ahead.map(|part| part as f32)));
+        }
+    }
+
+    /// The man at `place`, who is at a leaf, takes it. Calm or in a fight, the games play the motion of his hands, and his
+    /// bot stands, faces the leaf and holds his fire for so long; a match whose motions have no clip for it holds him so
+    /// all the same.
+    pub(super) fn works_at_a_door(&mut self, people: &mut People, place: usize, at: &Stand, motion: Option<(MotionRow, Duration)>, lasts: Duration, now: Instant) {
+        if !people.has_body(place) {
+            return;
+        }
+        let mut until = self.clock(now);
+        if let Some((row, _)) = motion {
+            until = self.command(people, Command::Job { place: named(place), motion: Some(row) }, now);
+        }
+        if let Some(walkers) = self.walkers.as_mut() {
+            let until = until.saturating_add(u32::try_from(lasts.as_millis()).unwrap_or(u32::MAX));
+            walkers.bots.works_at_door(place, yaw_of(at.ahead.map(|part| part as f32)), until);
+        }
+    }
+
+    /// The man at `place` is at a door no more. `plays`: its motion is under way and ends.
+    pub(super) fn lets_a_door_go(&mut self, people: &mut People, place: usize, plays: bool, now: Instant) {
+        if plays && people.has_body(place) {
+            self.command(people, Command::Job { place: named(place), motion: None }, now);
+        }
+        if let Some(walkers) = self.walkers.as_mut() {
+            walkers.bots.lets_door_go(place);
+        }
+    }
+
     /// Tells the games to play this motion of a man whom they have calm, and his bot that it lasts so long.
-    pub(super) fn plays_a_motion(&mut self, people: &mut People, place: usize, row: mission_rule::MotionRow, lasts: std::time::Duration, now: Instant) {
+    pub(super) fn plays_a_motion(&mut self, people: &mut People, place: usize, row: mission_rule::MotionRow, lasts: Duration, now: Instant) {
         let is_calm = self.walkers.as_ref().is_some_and(|walkers| walkers.bots.is_told_calm(place));
         if !is_calm || !people.has_body(place) {
             return;

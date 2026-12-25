@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 use crate::names::{Asks, NameKind, all};
-use crate::words::{Gun, PostKind, Rest};
+use crate::words::{Gun, LeafModel, PostKind, Rest};
 use crate::{Degrees, Metres, Name, Span};
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -39,6 +39,47 @@ pub struct Leaf {
     pub open: Degrees,
     pub width: Metres,
     pub height: Metres,
+    pub model: LeafModel,
+}
+
+/// So near to each other the free edges of the two shut leaves of a double door are, metres.
+const MEET_M: f64 = 0.1;
+
+/// The leaves that one doorway has, by their numbers on the map: one, or the two of a double door, whose free edges meet
+/// when they are shut.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Doorway {
+    pub first: usize,
+    pub second: Option<usize>,
+}
+
+impl Doorway {
+    pub fn leaves(self) -> impl Iterator<Item = usize> {
+        std::iter::once(self.first).chain(self.second)
+    }
+}
+
+impl Map {
+    /// Its doorways, in the order of their first leaves.
+    pub fn doorways(&self) -> Vec<Doorway> {
+        let meets = |one: &Leaf, other: &Leaf| {
+            let (one, other) = (one.edge(false), other.edge(false));
+            (one.x - other.x).hypot(one.z - other.z).hypot(one.y - other.y) <= MEET_M
+        };
+        let mut taken = vec![false; self.leaves.len()];
+        let mut doorways = Vec::new();
+        for (first, leaf) in self.leaves.iter().enumerate() {
+            if std::mem::replace(&mut taken[first], true) {
+                continue;
+            }
+            let second = (first + 1..self.leaves.len()).find(|&other| !taken[other] && meets(leaf, &self.leaves[other]));
+            if let Some(second) = second {
+                taken[second] = true;
+            }
+            doorways.push(Doorway { first, second });
+        }
+        doorways
+    }
 }
 
 impl Leaf {
@@ -48,6 +89,13 @@ impl Leaf {
         let half = 0.5 * self.width.0;
         let Position { x, y, z } = self.hinge;
         Position { x: x + half * sin, y, z: z + half * cos }
+    }
+
+    /// The free edge of the foot of the leaf in a pose.
+    pub fn edge(&self, open: bool) -> Position {
+        let middle = self.middle(open);
+        let Position { x, z, .. } = self.hinge;
+        Position { x: 2.0 * middle.x - x, z: 2.0 * middle.z - z, ..middle }
     }
 
     /// How far `place` is, over the ground, from the leaf in a pose.

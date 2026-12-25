@@ -16,7 +16,7 @@ class MotionsList(unittest.TestCase):
         self.assertEqual({edit['file'] for edit in self.list['set_string']}, {m.MOTIONS_LIST})
 
     def test_every_clip_of_the_file_has_its_place_for_both_views(self):
-        have = {edit['path']: edit['to'].rpartition('/')[2] for edit in self.list['set_string']}
+        have = {edit['path']: edit['to'].removeprefix(f'resources/{m.CLIP_FOLDER}') for edit in self.list['set_string']}
         want = {f'{table}{view}[{at}]': clip.name for clip, table, at in m.places(m.clips()) for view in ('', '_hud')}
         self.assertEqual(have, want)
 
