@@ -58,12 +58,14 @@ pub(crate) fn without_bodies(mission: &Mission) -> Option<CastSlip> {
 
 /// The first name over a head, in any language of the mission, that does not fit into a game's name of a place.
 pub(crate) fn name_too_long(mission: &Mission) -> Option<CastSlip> {
-    let names = mission.shared.shown_names.values().map(|name| &name.shown);
-    let written = names.flat_map(|shown| {
+    let shown_names = mission.shared.shown_names.values().map(|name| &name.shown);
+    let mut names = shown_names.flat_map(|shown| {
+        // Nothing is counted when a man gets his name, and no name has a number.
         let translated = mission.translations.values().filter_map(|lines| lines.get(shown.written()));
-        iter::once(shown).chain(translated).map(|text| text.forms(|_| String::new()).concat())
+        let translated = translated.map(|line| line.forms(|_| String::new()).concat());
+        iter::once(shown.forms(|_| String::new()).concat()).chain(translated)
     });
-    written.into_iter().find(|name| ShownName::new(name).is_none()).map(|name| CastSlip::NameTooLong { name })
+    names.find(|name| ShownName::new(name).is_none()).map(|name| CastSlip::NameTooLong { name })
 }
 
 pub(super) fn faults(sources: &Sources) -> Vec<FileFault> {

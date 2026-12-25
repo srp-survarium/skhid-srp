@@ -7159,6 +7159,16 @@ options' entry and the commands put in, 61 worlds of which hold the rule of thei
 - **What the server never sends** (data with no command, a command broken off, calm for a place that has had no life,
   another verdict) is the crate's to refuse, alike in every game; this patch puts a line into the log, at most one a
   second.
+- **Who a body is shown as** (PROVEN, read in the exe and run under Unicorn; not seen in a game). A man who is let into a
+  freed body may be of another side and name than the one before. The match's tables give each character both, the
+  rule's state keeps which character each place wears from its entry to its next one, and the patch writes it where the
+  game reads it: the team (+45ECh) and the name (+8h) of the place's record in the options, which the kill list, the voice
+  list, the chat and the friend-or-foe tests read as they go; the side byte of each kit's character controller (+2C781h,
+  written at the player's construction from the team, 0x7B5C4), which lets those of one side pass through each other; each
+  kit's copy of the name (+F4E4h), from which 0x1F29D0 makes the head icons; and the head icons already made, by the
+  icons movie's `set_player_icon_name`. It is written at an entry and after every load, so a game that went back shows
+  its world's. The Tab list's rows and the replay bar are made at the match's start and keep the profile's name (a
+  mission's Tab shows no enemy).
 - **Who comes into the match.** A place enters by a flag of an event in the core's list (`insert_impl` 0x2D1100), and
   0x2D1EF0 plays it: the one caller is `process_events` (0x2D21A7), the one before that `tick_events`. Nothing else acts
   on the server's message, and all that an entry does comes after that function's start: the kept masks of who was in

@@ -82,7 +82,7 @@ pub fn tell_names(ctx: &Context<'_>, rule: &State, tables: &Tables) {
 
 #[cfg(test)]
 mod tests {
-    use mission_rule::tables::{Character, Kit};
+    use mission_rule::tables::{Character, Kit, Point};
     use mission_rule::{NameRow, ShownName, Side};
 
     use super::*;
@@ -96,7 +96,8 @@ mod tests {
     #[test]
     fn a_body_is_shown_as_the_man_it_wears_and_as_its_profile_before_it_wears_one() {
         let man = Character { kit: Kit::new(0).unwrap(), side: Side::new(3).unwrap(), name: NameRow::new(0).unwrap() };
-        let tables = Tables::of(Default::default(), &[], &[man], &[]).unwrap();
+        let point = Point::at([0.0; 3], 0.0).unwrap();
+        let tables = Tables::of(Default::default(), &[point], &[man], &[]).unwrap();
         let tables = tables.with_names(&[ShownName::new("Bandit").unwrap()]).unwrap();
         let profile = Shown { team: 1, name: name("A soldier with a long name") };
 
