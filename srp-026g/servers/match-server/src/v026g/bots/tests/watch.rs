@@ -5,7 +5,7 @@ use mission::map::Round as Order;
 use mission::words::{Alarm, Alert, Bark, Bracket};
 use survarium::v026g::match_msgs::{PlayerInput, WireTime};
 
-use super::alert::{Event, Kind, Known, Noise, Shot, Sign, SignKind, Time, Where};
+use super::alert::{Errand, Event, Job, Kind, Known, Noise, Shot, Sign, SignKind, Time, Where};
 use super::objective::{Mode, TeamMode};
 use super::plays::duty::{Duty, Told};
 use super::plays::lead::{How, Keeps, Lead};
@@ -1269,4 +1269,69 @@ fn a_man_who_walks_behind_a_wall_keeps_no_guide_waiting() {
         game.step(MATE);
         assert!(game.clock < 12_000, "the stretch is free");
     }
+}
+
+/// Of the three men [`orders_to_wreck`] a thing 6 m from the guard: whose turn it is by what each of them would do.
+fn at_work(game: &Match) -> Vec<Place> {
+    let is_his = |man: &Place| {
+        let errand = game.bots.bots[*man].as_ref().and_then(|bot| bot.features.alert.errand());
+        matches!(errand, Some(Errand::Wrecks(_)))
+    };
+    [GUARD, MATE, FAR].into_iter().filter(is_his).collect()
+}
+
+/// Where the thing is that they are to wreck.
+const THING: [f32; 2] = [22.0, 10.0];
+
+fn orders_to_wreck(game: &mut Match) {
+    let target = mission::Name::new("relay").expect("a name");
+    let job = Job { target, at: at(THING), takes: Duration::from_secs(6) };
+    for man in [GUARD, MATE, FAR] {
+        game.bots.orders_to_wreck(man, Some(job.clone()));
+    }
+}
+
+/// The nearest goes, alone, and stays at the thing until a part of it is broken. Killed, he leaves the turn to the next.
+#[test]
+fn one_man_at_a_time_goes_to_a_thing_and_works_at_it_until_a_part_of_it_is_broken() {
+    for is_stopped in [false, true] {
+        let mut game = Setup::with_nobody_about().begins();
+        game.until(1_000);
+        orders_to_wreck(&mut game);
+        let (mut first, mut last) = (None, None);
+        let mut wrecked = Vec::new();
+        while wrecked.is_empty() {
+            game.step(GUARD);
+            assert!(game.clock < 60_000, "nothing is broken: {:?}", at_work(&game));
+            let his = at_work(&game);
+            assert!(his.len() <= 1, "{his:?}");
+            last = his.first().copied().or(last);
+            if let (None, Some(&man)) = (first, his.first()) {
+                first = Some(man);
+                if is_stopped {
+                    game.game.kill(man, PLAYER, standin::Kill::Enemy, game.game.tick);
+                }
+            }
+            wrecked = game.bots.take_wrecked();
+        }
+        assert_eq!(wrecked.len(), 1);
+        assert_eq!(first != last, is_stopped, "{first:?} {last:?}");
+        let feet = game.game.bodies[last.expect("a man")].feet;
+        assert!(feet.distance_xz(at(THING)) <= 2.5, "{feet:?}");
+    }
+}
+
+/// An enemy who stands where he sees the thing keeps them from it.
+#[test]
+fn nobody_goes_to_a_thing_that_an_enemy_watches() {
+    let mut game = Match::with_player_at(IN_SIGHT);
+    // He lives through it: nobody's shot hurts him.
+    game.game.flank_only = Some(PLAYER);
+    game.until(8_000);
+    orders_to_wreck(&mut game);
+    while game.clock < 25_000 {
+        game.step(GUARD);
+        assert_eq!(at_work(&game), [] as [Place; 0], "at {} ms", game.clock);
+    }
+    assert!(game.bots.take_wrecked().is_empty());
 }

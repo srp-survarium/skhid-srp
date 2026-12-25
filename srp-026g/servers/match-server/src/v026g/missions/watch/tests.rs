@@ -516,3 +516,25 @@ fn what_became_of_a_player_before_a_restart_is_not_told_after_it() {
     watched.dead = [0].into();
     assert_eq!(watched.look(100, &[]), NOTHING);
 }
+
+/// A player who is hit while he mends a thing loses what he has done, and has to press anew.
+#[test]
+fn a_hit_breaks_off_a_mending() {
+    let mut play = Play::of(&Bell {
+        things: "target bell at=\"tree\" title=\"The bell\" lives=2 mend=5",
+        stages: &[("ring", "on enter=bank {\n win\n }")],
+        ..Bell::default()
+    });
+    play.happens(Duration::from_secs(1), Happening::Damaged(name("bell")));
+    let mut watched = Watched { play, ..Watched::new() };
+    let mends = |watched: &mut Watched, millis, player: Player| {
+        let seen = watched.with_sight(millis, &[(0, player)], |watch, play, sight| watch.look(sight, &play.run, &play.world));
+        seen.happened.iter().any(|happened| matches!(happened.what, Happening::Mended(_)))
+    };
+    let held = |health, down| Player { health, presses: since(down).to_vec(), ..player(0.5, TREE) };
+    assert!(!mends(&mut watched, 2000, held(1.0, 2000)));
+    assert!(!mends(&mut watched, 4000, held(0.5, 2000)), "hit");
+    assert!(!mends(&mut watched, 9000, held(0.5, 2000)), "the old press counts no more");
+    assert!(!mends(&mut watched, 10_000, held(0.5, 10_000)));
+    assert!(mends(&mut watched, 15_100, held(0.5, 10_000)));
+}
