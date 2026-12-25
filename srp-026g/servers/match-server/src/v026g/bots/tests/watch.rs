@@ -6,6 +6,8 @@ use mission::words::{Alarm, Alert, Bark, Bracket};
 use survarium::v026g::match_msgs::{PlayerInput, WireTime};
 
 use super::alert::{Event, Kind, Known, Noise, Shot, Sign, SignKind, Time, Where};
+use super::geom::yaw_to;
+use super::kin::wrap;
 use super::objective::{Mode, TeamMode};
 use super::plays::duty::{Duty, Told};
 use super::plays::lead::{How, Keeps, Lead};
@@ -288,6 +290,24 @@ fn a_player_has_two_seconds_before_the_guard_fires_and_his_mates_know() {
     assert_eq!(game.told_the_story(game.clock), (Alert::Fighting, Alarm::Fighting));
 }
 
+/// The guard is stopped quietly inside his two seconds, before the eyes of his mate: of what the guard saw nobody is told, and what the mate
+/// then sees and calls out is the mate's own.
+#[test]
+fn a_man_stopped_inside_his_two_seconds_calls_nothing_and_his_mate_calls_for_himself() {
+    let mut game = Match::with_player_at(IN_SIGHT);
+    while game.level(GUARD) != Alert::Fighting {
+        game.step(GUARD);
+        assert!(game.clock < 8_000, "he does not see the player");
+    }
+    // His mate turns round from the wall only now: he has no time to be sure of the player before the guard falls.
+    game.bots.give_duty(MATE, Some(Duty::Post(Post { at: at(STANDS[MATE]), looks: vec![at(STANDS[GUARD])] })));
+    game.until(game.clock + STARTLE_MS / 2);
+    game.game.kill(GUARD, PLAYER, standin::Kill::Enemy, game.game.tick);
+    game.until(game.clock + 15_000);
+    let saw: Vec<Place> = game.bots.take_done().iter().filter(|did| did.what == Bark::SawYou).map(|did| did.by).collect();
+    assert!(!saw.is_empty() && saw.iter().all(|&by| by == MATE), "{saw:?}");
+}
+
 /// From the guard's first glance at the player to his shout, and nothing of his two seconds or of the mate whom he tells.
 #[test]
 fn the_player_is_told_what_the_guard_who_sees_him_does() {
@@ -462,6 +482,31 @@ fn a_group_with_a_man_posted_on_guard_is_wary_from_the_start() {
     game.bots.set_kind(FAR, Kind { starts_wary: true, ..Kind::ANY_MAN });
     game.until(2_000);
     assert_eq!([GUARD, MATE, FAR].map(|man| game.level(man)), [Alert::Wary; 3]);
+}
+
+/// A friend of the players is calm when everybody has stood for a while, and no more as soon as a player fires.
+#[test]
+fn a_friend_goes_calmly_while_everybody_stands_and_nobody_fights() {
+    let mut game = Setup { friend: Some(MATE), ..Setup::with_player_at([12.0, 10.0]) }.begins();
+    game.bots.set_kind(MATE, FIRES_WITH_PLAYERS);
+    for man in [GUARD, FAR] {
+        game.stands_at(man, at([78.0, 1.0]));
+        game.bots.give_duty(man, Some(Duty::Post(Post { at: at([78.0, 1.0]), looks: vec![at([79.0, 1.0])] })));
+    }
+    let calm = |game: &Match| game.bots.calm_to_tell().contains(&(MATE, true));
+    game.until(1_000);
+    assert!(!calm(&game), "they have only just stopped");
+    game.until(5_000);
+    assert!(calm(&game));
+    // He turns to who talks to him.
+    game.bots.talks_with(Some((MATE, PLAYER)));
+    game.until(game.clock + 2_000);
+    let [man, talker] = [MATE, PLAYER].map(|place| game.game.bodies[place].feet);
+    assert!(wrap(yaw_to(man, talker) - game.game.bodies[MATE].yaw).abs() < 0.2);
+    game.bots.tell_calm(MATE, game.game.tick, true);
+    game.player_fires(240.0);
+    game.until(game.clock + 500);
+    assert!(game.bots.calm_to_tell().contains(&(MATE, false)), "a player beside him has fired");
 }
 
 /// His group is on guard before any man of it has thought.
@@ -762,6 +807,19 @@ fn with_a_friend_in_sight(player: [f32; 2], treated: Treated) -> Match {
     game.bots.treat(FAR, treated);
     game.enters(FAR, [16.0, 13.0]);
     game
+}
+
+/// The guard sees the friend, who is the nearer, and the player: what he calls out is of the player.
+#[test]
+fn a_man_who_sees_a_player_and_his_friend_tells_of_the_player() {
+    let mut game = with_a_friend_in_sight(IN_SIGHT, Treated::default());
+    let mut saw = Vec::new();
+    while saw.is_empty() {
+        game.step(GUARD);
+        saw.extend(game.bots.take_done().into_iter().filter(|did| did.what == Bark::SawYou && did.by == GUARD));
+        assert!(game.clock < 12_000, "he does not tell");
+    }
+    assert_eq!(saw[0].caused_by, Some(PLAYER));
 }
 
 /// Once the guard is after somebody he sees the friend as he sees anybody.

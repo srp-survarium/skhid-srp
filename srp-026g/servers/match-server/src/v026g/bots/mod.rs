@@ -878,6 +878,7 @@ impl Bots {
             bench!(bench_work::set(bench_work::Who::Shared));
         });
         self.friends_join_the_fight(&view);
+        self.friends_take_their_ease(&view);
         self.the_bells_are_heard();
         self.guides_look_ahead(&view);
         let mut rays = RayBudget::new(self.sides.match_wide().think.rays_per_poll);

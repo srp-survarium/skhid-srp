@@ -127,6 +127,12 @@ impl InPlay {
         self.scenes.forget();
     }
 
+    /// With whom a talk is held now, and one of the players who talk with him, by his place in the match.
+    pub fn talk(&self) -> Option<(Name, usize)> {
+        let (talk, player) = self.scenes.held()?;
+        Some((self.run.shared_mission().talks[talk].with.clone(), player))
+    }
+
     /// The panel of the player at this place in the match says a line.
     pub fn panel_says(&mut self, from: usize, line: &str, scene: &Scene) -> Due {
         if let Some(pick) = Pick::read(line) {

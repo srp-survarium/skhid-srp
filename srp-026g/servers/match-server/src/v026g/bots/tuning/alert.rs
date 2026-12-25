@@ -210,6 +210,16 @@ pub(crate) struct AlertTuning {
     pub(crate) vain_looks: u8,
     /// The players fight on for this long after the last shot, for the men who go with them.
     pub(crate) squad_fights_s: Positive,
+    /// A man who goes with the players walks calmly once he and the players beside him have stood for this long...
+    pub(crate) calm_settles_s: Positive,
+    /// ...and after a trouble no sooner than a time of his own, between this...
+    pub(crate) calm_again_soonest_s: Positive,
+    /// ...and this.
+    pub(crate) calm_again_latest_s: Positive,
+    /// An enemy of whom he knows within this is a trouble to him.
+    pub(crate) calm_enemy_m: Metres,
+    /// The players within this are beside him: he is calm only while they stand too.
+    pub(crate) calm_beside_m: Metres,
 }
 
 impl Default for AlertTuning {
@@ -236,6 +246,11 @@ impl Default for AlertTuning {
             vain_look_s: Positive::of(180.0),
             vain_looks: 3,
             squad_fights_s: Positive::of(10.0),
+            calm_settles_s: Positive::of(3.0),
+            calm_again_soonest_s: Positive::of(8.0),
+            calm_again_latest_s: Positive::of(10.0),
+            calm_enemy_m: Metres::of(40.0),
+            calm_beside_m: Metres::of(10.0),
         }
     }
 }

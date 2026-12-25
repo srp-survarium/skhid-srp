@@ -1346,6 +1346,11 @@ fn decide(
             state.clock.wake(Wake::At(now));
         }
         Step::Continue(mut intent) => {
+            // Who stands and is talked to turns to who talks to him.
+            let talker = bot.features.alert.talks_with.and_then(|place| view.place(place));
+            if let Some(talker) = talker.filter(|_| intent.go == Go::Stay) {
+                intent.look = plays::Look::At(talker.feet);
+            }
             bot.keying.press |= intent.press;
             // [take.on_the_move] A press the drive made is the play's to read while it asks for one; then it is gone.
             if intent.use_on_meet.is_none() {
