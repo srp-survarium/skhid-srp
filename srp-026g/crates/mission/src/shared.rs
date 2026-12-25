@@ -252,6 +252,7 @@ impl Asks for Shared {
             props: _,
             motions,
             barks,
+            lights: _,
         } = self;
         shown_names.asks(each);
         looks.asks(each);

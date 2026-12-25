@@ -1,7 +1,8 @@
 use match_place::Place;
 
 use super::*;
-use crate::{Command, Layout, Point, PointRow, Scenery, SceneryKind, SceneryRow, Tables};
+use crate::tables::Point;
+use crate::{Command, Layout, PointRow, Scenery, SceneryKind, SceneryRow, Tables};
 
 /// A moonlit night, a dark one and a day, by the knobs a level reads.
 fn rows() -> [LightRow; 3] {

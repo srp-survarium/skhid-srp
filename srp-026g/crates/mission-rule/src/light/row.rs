@@ -74,7 +74,11 @@ impl Sky {
 
     /// The sky `part` of the way from this one to `to`; `part` from 0 to 1.
     pub fn toward(&self, to: Sky, part: f32) -> Sky {
-        let part = part.clamp(0.0, 1.0);
+        // At its end exactly the other, which sums of floats would miss by a bit.
+        if part >= 1.0 {
+            return to;
+        }
+        let part = part.max(0.0);
         let mut values = self.0;
         for ((value, to), knob) in values.iter_mut().zip(to.0).zip(KNOBS) {
             *value = match knob.fade {

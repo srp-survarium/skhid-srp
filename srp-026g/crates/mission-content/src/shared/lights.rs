@@ -14,11 +14,14 @@ use crate::{Fault, Unfit};
 pub(crate) fn read(definitions: &mut Definitions) -> BTreeMap<Name, Light> {
     let blocks = definitions.all("lights", "light", Given::block);
     let bases = definitions.all("lights", "light", |line| line.at_most_one("base"));
-    let mut left = usize::from(LIGHTS);
+    // The lights past the rows a match has, by the order of their names.
+    let extra: Vec<Name> = blocks.keys().skip(usize::from(LIGHTS)).cloned().collect();
     definitions.sound("lights", "light", |line| {
         let own = line.one::<Name>("id");
         let at = line.node.line;
-        left = left.checked_sub(1).ok_or_else(|| Fault::new(at, Unfit::Lights(LIGHTS)))?;
+        if extra.contains(&own) {
+            return Err(Fault::new(at, Unfit::Lights(LIGHTS)));
+        }
         let mut own_first = vec![own.clone()];
         while let Some(base) = &bases[&own_first[own_first.len() - 1]] {
             if *base == own {
