@@ -551,7 +551,7 @@ impl Sim {
             gather,
             tdm,
             own: match self.kind {
-                OptionsBeyond::Mission(_) => SrpState::Mission(self.mission_at(time)),
+                OptionsBeyond::Mission(_) => SrpState::Mission(self.mission_at(time), Default::default()),
                 OptionsBeyond::Plain | OptionsBeyond::Range => SrpState::None,
             },
             research,
