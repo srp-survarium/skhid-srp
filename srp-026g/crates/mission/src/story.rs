@@ -84,7 +84,9 @@ impl Event {
             | Event::Timer(_)
             | Event::When(_)
             | Event::NoProgress(_)
-            | Event::Happening(Happening::Use { .. } | Happening::Seen(_) | Happening::Human(_)) => false,
+            | Event::Happening(Happening::Use { .. } | Happening::Seen(_) | Happening::Human(_)) => {
+                false
+            }
         }
     }
 }
@@ -267,6 +269,36 @@ impl Asks for Happening {
                 each(NameKind::Point, at);
             }
             Happening::Human(_) => {}
+        }
+    }
+}
+
+impl Step {
+    /// Every step of these, and every step on either side of an "if" among them, in the order in which they stand.
+    pub fn walk<'a>(steps: &'a [Step], each: &mut dyn FnMut(&'a Step)) {
+        for step in steps {
+            each(step);
+            if let Step::If {
+                then, otherwise, ..
+            } = step
+            {
+                Step::walk(then, each);
+                Step::walk(otherwise, each);
+            }
+        }
+    }
+
+    /// The same, to change them.
+    pub fn walk_mut(steps: &mut [Step], each: &mut dyn FnMut(&mut Step)) {
+        for step in steps {
+            each(step);
+            if let Step::If {
+                then, otherwise, ..
+            } = step
+            {
+                Step::walk_mut(then, each);
+                Step::walk_mut(otherwise, each);
+            }
         }
     }
 }

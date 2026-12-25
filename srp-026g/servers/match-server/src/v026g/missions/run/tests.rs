@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use mission::story::{Deed, Happening};
+use mission::story::{Deed, Happening, Step};
 use mission::cast::People;
 use mission::{DeadEnd, Played, Seconds, Speaker, Spot, Text};
 
@@ -790,4 +790,43 @@ fn a_rule_takes_the_steps_of_the_side_that_holds() {
     }";
     let play = Play::of(&Bell { head: "fact rung 0 min=0 max=9", stages: &[("ring", ring)], ..Bell::default() });
     assert_eq!(play.fact("rung"), 4);
+}
+
+/// The checker refuses a second end; a mission that had one all the same ends by the first.
+#[test]
+fn a_rule_is_led_by_its_first_end() {
+    let ring = "
+    on entered {
+        win
+    }";
+    let mut mission = Bell { stages: &[("ring", ring)], ..Bell::default() }.compiled();
+    let rule = &mut mission.stages.get_mut(&name("ring")).unwrap().rules[0];
+    rule.steps.push(Step::Goto(name("ring")));
+    let play = Play::begin(mission);
+    assert_eq!(play.run.state().end, Some(End::Won));
+}
+
+/// A rule that fires once with "if=" waits for a time when it holds; one whose "if" stands inside is spent all the same.
+#[test]
+fn an_if_inside_a_rule_that_fires_once_spends_it() {
+    let ring = "
+    on enter=orchard if=\"rung == 5\" {
+        add rung 1
+    }
+    on enter=orchard {
+        if \"rung == 5\" {
+            add rung 2
+        }
+    }
+    on enter=bank {
+        set rung 5
+    }
+    on use=tree prompt=\"Ring\" {
+        win
+    }";
+    let mut play = Play::of(&Bell { head: "fact rung 0 min=0 max=9", stages: &[("ring", ring)], ..Bell::default() });
+    for (second, area) in [(1, "orchard"), (2, "bank"), (3, "orchard")] {
+        play.happens(Duration::from_secs(second), Happening::Enter(name(area)));
+    }
+    assert_eq!(play.fact("rung"), 6);
 }

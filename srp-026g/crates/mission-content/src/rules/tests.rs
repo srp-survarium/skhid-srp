@@ -1368,3 +1368,58 @@ fn what_the_screen_holds_is_asked_of_every_language() {
     let slip = "first/stages/crossing.kdl:6: 41 letters, and the screen holds 40 in an answer that is voted on";
     assert_eq!(told, [slip]);
 }
+
+/// On one way through a rule there is at most one goto, win or fail.
+#[test]
+fn a_second_end_on_the_same_way_is_refused() {
+    let rule = |steps: &str| broken("", &format!("    on enter=bridge_end {{\n{steps}\n    }}"));
+    let way = "if \"foes-in(bridge_end) > 0\" {\n win\n }";
+    let second = "a second goto, win or fail on one way through this rule: the first may already have been taken (one in an \
+                  `if` and one in its `else` are two ways)";
+    assert_eq!(
+        rule(&format!("{way}\n win")),
+        [format!("first/stages/crossing.kdl:7: {second}")]
+    );
+    assert_eq!(rule(&format!("{way}\n else {{\n win\n }}")), [""; 0]);
+    assert_eq!(rule(&format!("{way}\n hint \"On.\"")), [""; 0]);
+}
+
+/// What the checker warns of in a mission with this stage "barn" behind the stage "crossing".
+fn warned(barn: &str) -> Vec<String> {
+    let mut texts = files();
+    texts.remove("first/things.kdl");
+    let head = head("").replace("stages crossing", "stages crossing barn");
+    let crossing = "format 1\nstage crossing {\non enter=bridge_end {\ngoto barn\n}\n}\n";
+    for (path, text) in [
+        ("shared/difficulty.kdl", DIFFICULTIES),
+        ("maps/meadow/routes.kdl", ROUTES),
+        ("first/mission.kdl", &*head),
+        ("first/cast.kdl", CAST),
+        ("first/stages/crossing.kdl", crossing),
+        ("first/stages/barn.kdl", barn),
+    ] {
+        texts.insert(path.to_owned(), text.to_owned());
+    }
+    let sources = read(&texts, "first", &Game).unwrap_or_else(|faults| panic!("{faults:?}"));
+    super::warnings(&sources)
+        .iter()
+        .map(ToString::to_string)
+        .collect()
+}
+
+#[test]
+fn a_stage_whose_way_out_may_close_is_warned_of() {
+    let barn = |lines: &str| warned(&format!("format 1\nstage barn {{\n{lines}\n}}\n"));
+    let once = "on enter=bridge_end {\nif \"humans() == 1\" {\ngoto crossing\n}\n}";
+    let again = "on enter=bridge_end again=0 {\nif \"humans() == 1\" {\ngoto crossing\n}\n}";
+    let both = "on enter=bridge_end {\nif \"humans() == 1\" {\ngoto crossing\n}\nelse {\ngoto crossing\n}\n}";
+    let told = barn(once);
+    assert_eq!(told.len(), 1, "{told:?}");
+    assert!(
+        told[0].starts_with(
+            "first/stages/barn.kdl:2: each way out of the stage 'barn' stands behind an `if`"
+        ),
+        "{told:?}"
+    );
+    assert_eq!([barn(again), barn(both)], [[""; 0]; 2]);
+}

@@ -9,7 +9,7 @@ use super::Breach;
 use super::draws::Draws;
 use crate::files::{File, FileFault, Layer, Part, Sources};
 use crate::forms::StepKind;
-use crate::read::{Given, Mention};
+use crate::read::{Given, Lines, Mention};
 
 /// A stage that the story cannot go through.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -17,6 +17,8 @@ pub enum StageSlip {
     TwiceInOrder(Name),
     NotInOrder(Name),
     NoWayOut(Name),
+    /// Each way out of it stands behind an "if" in a rule that fires once.
+    WayOutMayClose(Name),
     WaveAgain(Name),
 }
 
@@ -47,6 +49,19 @@ impl<'a> StageFile<'a> {
         files.collect()
     }
 
+    /// Whether a rule of this, or of what is live beside it, leads on for certain: one that fires again tries anew, and
+    /// one that fires once has to lead on whatever its `if`s say.
+    fn surely_has_a_way_out(&self, all: &[StageFile]) -> bool {
+        let beside = all
+            .iter()
+            .filter(|other| other.file.layer.lasts_beside(&self.file.layer));
+        let mut lines = beside.flat_map(|part| part.line.block().deep());
+        lines.any(|line| {
+            line.word() == "on"
+                && (line.has("again") && leads_somewhere(line) || leads_on(line.block()))
+        })
+    }
+
     /// Whether this holds one of these steps, or what is live beside it does.
     pub fn has(&self, all: &[StageFile], steps: &[StepKind]) -> bool {
         let beside = all
@@ -55,6 +70,11 @@ impl<'a> StageFile<'a> {
         let mut lines = beside.flat_map(|part| part.line.block().deep());
         lines.any(|line| line.step().is_some_and(|step| steps.contains(&step)))
     }
+}
+
+fn leads_somewhere(rule: Given) -> bool {
+    let mut steps = rule.block().deep().into_iter();
+    steps.any(|step| matches!(step.step(), Some(StepKind::Goto | StepKind::Win)))
 }
 
 pub(super) fn faults(sources: &Sources) -> Vec<FileFault> {
@@ -76,6 +96,40 @@ pub(super) fn faults(sources: &Sources) -> Vec<FileFault> {
     }
     faults.extend(waves_again(sources, &parts));
     faults
+}
+
+/// A stage that can be stuck: each way out of it stands behind an `if` in a rule that fires once. Not a fault, as the `if`
+/// may always hold where the rule fires; to be proved by a search for the ways to win, which the tool does not make yet.
+pub(super) fn warnings(sources: &Sources) -> Vec<FileFault> {
+    let parts = StageFile::all(sources);
+    let stages = parts.iter().filter(|part| part.line.word() == "stage");
+    let stuck = stages.filter(|stage| {
+        stage.has(&parts, &[StepKind::Goto, StepKind::Win]) && !stage.surely_has_a_way_out(&parts)
+    });
+    let warnings = stuck.map(|stage| {
+        let slip = StageSlip::WayOutMayClose(stage.line.one("id"));
+        stage.file.fault(stage.line.node.line, Breach::Stage(slip))
+    });
+    warnings.collect()
+}
+
+/// Whether these steps lead on whatever the conditions in them say.
+fn leads_on(steps: Lines) -> bool {
+    let lines: Vec<Given> = steps.every().collect();
+    lines
+        .iter()
+        .enumerate()
+        .any(|(place, line)| match line.step() {
+            Some(StepKind::Goto | StepKind::Win) => true,
+            Some(StepKind::If) => {
+                let other = lines
+                    .get(place + 1)
+                    .filter(|next| next.step() == Some(StepKind::Else));
+                other.is_some_and(|other| leads_on(line.block()) && leads_on(other.block()))
+            }
+            Some(StepKind::Else) => false,
+            _ => line.inner().is_some_and(leads_on),
+        })
 }
 
 /// A stage that is entered begins with all its rules anew, but the men of a wave are written into the cast once: the
@@ -331,6 +385,11 @@ impl fmt::Display for StageSlip {
                 f,
                 "a wave in the stage '{stage}', which can be entered a second time: its men are in the mission once, so \
                  nobody would come then"
+            ),
+            StageSlip::WayOutMayClose(stage) => write!(
+                f,
+                "each way out of the stage '{stage}' stands behind an `if` in a rule that fires once: where it does not \
+                 hold, the rule is spent and the stage has no way out (`if=` on the rule waits for the next time)"
             ),
             StageSlip::NoWayOut(stage) => {
                 write!(f, "the stage '{stage}' has no way out: no goto and no win")

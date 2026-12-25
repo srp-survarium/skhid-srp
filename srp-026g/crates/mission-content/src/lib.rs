@@ -1,7 +1,7 @@
 //! The files of the missions against bots: read from text into typed values, for the tool that checks and
 //! compiles them. The server loads what the tool has compiled and has no reader of text.
 //!
-//! The tool needs [`files`], [`compile`] and [`unreached`]. All the rest is the crate's own, so that the
+//! The tool needs [`files`], [`compile`], [`warnings`] and [`unreached`]. All the rest is the crate's own, so that the
 //! compiler tells what nothing uses.
 //!
 //! A file goes through the stops one after another, and a stop that has found a fault is the last one: a
@@ -61,6 +61,11 @@ mod unfit;
 pub use compile::compile;
 pub use files::FileFault;
 pub use game::GameData;
+
+/// What is told of a mission that is compiled and may yet be stuck: not faults, each with its file and line.
+pub fn warnings(sources: &files::Sources) -> Vec<FileFault> {
+    rules::warnings(sources)
+}
 pub use reach::{Floors, players_start, project, unreached};
 
 pub(crate) use fault::Fault;

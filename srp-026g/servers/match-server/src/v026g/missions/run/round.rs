@@ -201,17 +201,25 @@ impl<'a> Playing<'a> {
             };
             self.note(at, fired);
             let turned = self.take_all(&rule.steps, at);
-            turn = turned.or(turn);
+            // A mission that is won or lost stays so; of two stages that rules lead to the later rule's counts.
+            turn = match (turn, turned) {
+                (Some(end @ Turn::End(_)), _) => Some(end),
+                (turn, turned) => turned.or(turn),
+            };
         }
         turn
     }
 
-    /// Of two steps that lead somewhere the last one counts.
+    /// The first step that leads somewhere counts, and none behind it takes its place. What stands behind a "goto" is still
+    /// done; a mission that is won or lost does nothing more.
     fn take_all(&mut self, steps: &'a [Step], at: Duration) -> Option<Turn<'a>> {
         let mut turn = None;
         for step in steps {
+            if matches!(turn, Some(Turn::End(_))) {
+                break;
+            }
             let turned = self.take(step, at);
-            turn = turned.or(turn);
+            turn = turn.or(turned);
         }
         turn
     }

@@ -50,7 +50,7 @@ impl Mission {
     }
 
     fn each_step(&mut self, each: &mut dyn FnMut(&mut Step)) {
-        let mut all = |steps: &mut Vec<Step>| steps.iter_mut().for_each(&mut *each);
+        let mut all = |steps: &mut Vec<Step>| Step::walk_mut(steps, each);
         for stage in self.stages.values_mut() {
             for rule in &mut stage.rules {
                 all(&mut rule.steps);
