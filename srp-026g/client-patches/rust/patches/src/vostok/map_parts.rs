@@ -46,9 +46,6 @@ const MOST: usize = 128;
 /// Where nothing is (metres): a body's box is put there and back to have its pairs made anew.
 const FAR_M: f32 = 1e4;
 
-/// Where the nine kept-sweep caches of a controller begin, from the first of them.
-const SWEEP_CACHES: [usize; 9] = [0, 0x5080, 0xB1A0, 0x11230, 0x14290, 0x172F0, 0x1C360, 0x213E0, 0x26460];
-
 /// The bodies of a map's parts in the world that is played.
 pub struct MapParts {
     bodies: BoundedVec<Body, MOST>,
@@ -126,9 +123,20 @@ fn forget_sweeps(world: &HuntWorld<'_>) {
             let entry = first.at(place);
             let kits = [entry.kit0(), entry.kit1(), entry.kit2()];
             for controller in kits.into_iter().flatten().filter_map(|player| player.controller()?.controller()) {
-                let caches = controller.sweep_caches();
-                for cache in SWEEP_CACHES {
-                    caches.byte_add(cache).cast::<[u32; 2]>().write([0, 0]);
+                let caches = [
+                    controller.sweep_cache_1(),
+                    controller.sweep_cache_2(),
+                    controller.sweep_cache_3(),
+                    controller.sweep_cache_4(),
+                    controller.sweep_cache_5(),
+                    controller.sweep_cache_6(),
+                    controller.sweep_cache_7(),
+                    controller.sweep_cache_8(),
+                    controller.sweep_cache_9(),
+                ];
+                for cache in caches {
+                    // each cache is its head and then its tail
+                    cache.cast::<[u32; 2]>().write([0, 0]);
                 }
             }
         }
