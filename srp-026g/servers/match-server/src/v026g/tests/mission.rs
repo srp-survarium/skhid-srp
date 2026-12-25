@@ -1726,6 +1726,8 @@ fn a_group_that_goes_at_somebody_is_told_once_where_they_are() {
     let told = |bench: &Bench| bench.game().told_where(&name("villagers"), &Who::Humans);
     show(&mut bench, 0, Some(far));
     assert!(bench.until(3_000, |bench| bench.clients[0].entered().contains(&2) && plays(bench)));
+    // The games show the weaver too: a man whom none shows is not on his feet to the server, and is told nothing.
+    show(&mut bench, 2, Some([3.0, 0.0, 0.0]));
     assert_eq!(bench.game().told_where(&group, &Who::Humans), None);
 
     show(&mut bench, 0, Some(bridge()));
@@ -1773,6 +1775,8 @@ fn whom_an_order_names_is_not_picked_last() {
     assert!(bench.game().is_chosen_last(usize::from(weaver_at)));
 
     let [x, y, z] = bridge();
+    // The player looks at him as the key goes down, so he has to stand before the player.
+    show(&mut bench, weaver_at.into(), Some([x, y, z]));
     show(&mut bench, 0, Some([x, y, z - 1.4]));
     assert!(bench.until(5_000, |bench| !bench.game().is_chosen_last(usize::from(weaver_at))));
     uses_what_he_looks_at(&mut bench.clients[0]);

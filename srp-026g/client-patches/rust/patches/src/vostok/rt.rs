@@ -109,7 +109,7 @@ mod game {
     /// As C's: `text` is readable up to and including its NUL.
     #[unsafe(no_mangle)]
     #[linkage = "weak"]
-    pub unsafe extern "C" fn strlen(text: *const u8) -> usize {
+    pub unsafe extern "C" fn strlen(text: *const core::ffi::c_char) -> usize {
         // ECX counts down from all ones over every byte, the NUL included.
         let left: usize;
         unsafe {
