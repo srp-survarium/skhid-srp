@@ -82,6 +82,7 @@ impl Match {
         let reckoning = Reckoning {
             wrecked: &[],
             places: &self.men,
+            away: &|_| None,
             reckoned: &self.places,
             presence: &|man| presence[man],
             friends: &friend,

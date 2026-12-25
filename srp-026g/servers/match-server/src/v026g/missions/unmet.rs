@@ -326,7 +326,6 @@ pub(super) fn without_effect(mission: &Mission) -> Vec<&'static str> {
         (homes().any(|site| site.when_wary.as_ref().is_some_and(|wary| wary.boss_inside)), "the sites' `boss-inside`"),
         (of_a_profile(|his| his.fight.keep_behind), "the profiles' `keep-behind`"),
         (of_a_profile(|his| his.follow.ahead.is_some()), "the profiles' `ahead`"),
-        (mission.head.distances.is_some(), "`distances`"),
         (!shared.pastimes.is_empty(), "the pastimes' poses, gestures, small acts and lines"),
         (!shared.barks.is_empty(), "the words and voices of the short lines"),
         (talks_of_a_fight(mission), "the talks' `on-fight`"),
@@ -667,7 +666,6 @@ mod tests {
         mission.shared.barks.clear();
         mission.traps.clear();
         mission.talks.clear();
-        mission.head.distances = None;
         for his in mission.shared.profiles.values_mut() {
             (his.skill, his.fight, his.follow, his.calm) = Default::default();
             his.sight = Some(mission::Metres(90.0));

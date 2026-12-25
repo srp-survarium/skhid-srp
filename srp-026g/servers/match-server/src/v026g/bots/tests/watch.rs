@@ -8,7 +8,8 @@ use mission::words::{Alarm, Alert, Bark, Bracket};
 use survarium::v026g::loadouts::{BotEquipment, BotRole, BotTier, RusherKits, bot_profile};
 use survarium::v026g::match_msgs::{PlayerInput, WireTime};
 
-use super::alert::{Does, Errand, Event, Ground, Job, Kind, Known, Noise, Shot, Sign, SignKind, Task, Time, Where};
+use super::alert::{Call, Does, Errand, Event, Ground, Job, Kind, Known, Noise, Shot, Sign, SignKind, Task, Time, Where};
+use super::pools::Pools;
 use super::geom::yaw_to;
 use super::kin::wrap;
 use super::objective::{Mode, TeamMode};
@@ -553,6 +554,57 @@ fn the_next_man_of_a_body_has_nothing_of_the_last() {
     let view = game.bots.view(&Clock::running(game.clock, 600.0, 900.0));
     assert_eq!(view.relations.treated(GUARD), Treated::default());
     assert_eq!(game.known(GUARD), Some(Known::Present));
+}
+
+/// The guard with a kit of the game data, calm on his post with nobody about.
+fn a_guard_at_rest() -> Match {
+    let mut game = Setup::with_nobody_about().begins();
+    let equipment = BotEquipment::of(BotTier::Low, RusherKits::default());
+    let profile = bot_profile(1, 1, BotRole::ALL[0], equipment);
+    game.bots.takes_away(GUARD);
+    let him = Seated { scope: group(), kind: Kind::ANY_MAN, treated: Treated::default(), profile: &profile, identity: None, kit: 0, seed: 1 };
+    game.bots.seat(GUARD, him).expect("a kit of the game data");
+    game.until(3_000);
+    game
+}
+
+#[test]
+fn a_man_at_rest_can_give_up_his_body_and_one_who_is_hurt_or_has_fired_cannot() {
+    let mut game = a_guard_at_rest();
+    assert!(game.bots.can_give_up(GUARD, game.clock));
+    game.bots.stand_in_pools(GUARD, Pools { head: 0.1, ..Pools::FULL });
+    assert!(!game.bots.can_give_up(GUARD, game.clock), "hurt");
+    game.bots.stand_in_pools(GUARD, Pools::FULL);
+    let bot = game.bots.bots[GUARD].as_mut().expect("a bot");
+    let arms = bot.gear.worn().expect("a kit").arms;
+    bot.reflex.rearm(arms, bot.gear.life_carried - 1);
+    assert!(!game.bots.can_give_up(GUARD, game.clock), "a round short");
+}
+
+#[test]
+fn a_man_who_fights_or_is_waited_for_keeps_his_body() {
+    let mut game = a_guard_at_rest();
+    let sign = Sign { kind: SignKind::Heard(Noise::Step), at: Where::At(at(HIDDEN)), time: Time::of_clock(game.clock) };
+    game.happens(MATE, Event::Heard { by: GUARD, call: Call::Look(sign) });
+    assert!(!game.bots.can_give_up(GUARD, game.clock), "his mate waits to hear of him");
+    let mut game = a_guard_at_rest();
+    game.makes_out(GUARD, HIDDEN);
+    assert!(!game.bots.can_give_up(GUARD, game.clock), "he fights");
+}
+
+#[test]
+fn who_comes_back_knows_what_he_knew() {
+    let mut game = a_guard_at_rest();
+    let remembered = game.bots.remembers(GUARD).expect("a man of a group");
+    let before = game.bots.bots[GUARD].as_ref().expect("a bot").features.alert.man().cloned();
+    game.bots.takes_away(GUARD);
+    let equipment = BotEquipment::of(BotTier::Low, RusherKits::default());
+    let profile = bot_profile(1, 1, BotRole::ALL[0], equipment);
+    let him = Seated { scope: group(), kind: Kind::ANY_MAN, treated: Treated::default(), profile: &profile, identity: None, kit: 0, seed: 2 };
+    game.bots.seat(GUARD, him).expect("a kit of the game data");
+    assert_ne!(game.bots.bots[GUARD].as_ref().expect("a bot").features.alert.man().cloned(), before);
+    game.bots.recalls(GUARD, remembered);
+    assert_eq!(game.bots.bots[GUARD].as_ref().expect("a bot").features.alert.man().cloned(), before);
 }
 
 /// A player who stops the guard inside his two seconds has given nothing away: all that his group knows then of its enemies, to the last

@@ -48,6 +48,8 @@ pub enum Reckoned {
 pub struct Reckoning<'a> {
     /// Which of the mission's people has which place.
     pub places: &'a MenInPlaces,
+    /// Where each of those was who has given up his body and lives on without one.
+    pub away: &'a dyn Fn(usize) -> Option<Position>,
     pub reckoned: &'a [Reckoned],
     /// How it stands with each of the mission's people.
     pub presence: &'a dyn Fn(usize) -> Presence,
@@ -90,12 +92,12 @@ impl Observer {
 
     /// The match at this time of the story.
     pub fn look<'m>(&mut self, mission: &'m Mission, at: Duration, reckoning: &Reckoning<'m>) -> Look<'m> {
-        let Reckoning { places, reckoned, presence, friends, watch, counts_on, done, wrecked, things } = *reckoning;
+        let Reckoning { places, away, reckoned, presence, friends, watch, counts_on, done, wrecked, things } = *reckoning;
         let there = |place: usize| reckoned.get(place).copied().unwrap_or(Reckoned::Empty);
         let men: Vec<Somebody> = (places.of_men().enumerate())
             .map(|(man, place)| Somebody {
                 presence: presence(man),
-                feet: place.and_then(|place| feet(there(place))),
+                feet: place.and_then(|place| feet(there(place))).or_else(|| away(man)),
             })
             .collect();
         let (mut players, mut living, mut lying) = (Vec::new(), BTreeMap::new(), BTreeMap::new());
