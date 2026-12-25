@@ -105,7 +105,7 @@ fn shut_leaf(x: f64, y: f64, shut: f64) -> Leaf {
 
 #[test]
 fn two_leaves_whose_free_edges_meet_when_shut_are_one_doorway() {
-    let mut map = map(Ground::Circle { at: name("bridge"), radius: Metres(1.0) }, None, None);
+    let mut map = map(Ground::Circle { at: name("bridge"), r: Metres(1.0) }, None, None);
     // A pair that meets, one that stands apart, one as near but a floor higher, and the mate of that.
     map.leaves = vec![
         shut_leaf(0.0, 0.0, 90.0),
