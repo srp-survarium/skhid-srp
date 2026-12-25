@@ -329,7 +329,7 @@ impl Watch {
         match kind {
             // The shooting range has no idle rule: its one player practises as long as it likes. Nor a mission,
             // whose players may lie in wait: a standstill is its story's matter.
-            MatchKind::PrivateRoom | MatchKind::ShootingRange | MatchKind::Mission => Self::Exempt,
+            MatchKind::PrivateRoom | MatchKind::ShootingRange | MatchKind::Mission { .. } => Self::Exempt,
             MatchKind::Normal => match normal {
                 Setting::Off => Self::Exempt,
                 Setting::After(limit) => Self::Watched {

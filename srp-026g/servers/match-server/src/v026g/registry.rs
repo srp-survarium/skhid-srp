@@ -22,7 +22,7 @@ use std::time::{Duration, Instant};
 use session::matchmaking_policy::Closed;
 use session::v026g::level_stats::AgainstHumans;
 use session::matchmaking_policy::BotFill;
-use session::v026g::match_kind::{MatchKind, ServerPlaces};
+use session::v026g::match_kind::{MatchKind, MissionLevel, ServerPlaces};
 use session::v026g::pvb;
 use session::v026g::replays::ReplayId;
 use survarium::v026g::{arms_race, faction_wars};
@@ -425,7 +425,7 @@ impl Formed {
 /// place ([`Start::of_roster`]).
 pub fn start_of(kind: MatchKind, places: usize) -> Start {
     match kind {
-        MatchKind::ShootingRange | MatchKind::Mission => Start::AtOnce,
+        MatchKind::ShootingRange | MatchKind::Mission { .. } => Start::AtOnce,
         MatchKind::Normal | MatchKind::PrivateRoom | MatchKind::WithBots(_) => Start::of_roster(places),
     }
 }
@@ -436,7 +436,7 @@ fn bots_may_play(kind: MatchKind, played: &Played) -> bool {
     match kind {
         MatchKind::WithBots(from) => pvb::plays(played, from),
         // Players alone; and a shooting range's targets and a mission's people are not those bots.
-        MatchKind::Normal | MatchKind::PrivateRoom | MatchKind::ShootingRange | MatchKind::Mission => false,
+        MatchKind::Normal | MatchKind::PrivateRoom | MatchKind::ShootingRange | MatchKind::Mission { .. } => false,
     }
 }
 
@@ -482,11 +482,12 @@ fn range_roster(players: &[MatchPlayer]) -> bool {
         })
 }
 
-/// The mission with the men of a match of this roster.
-fn for_match(mission: &Mission, roster: &[MatchPlayer]) -> Result<ForMatch, CreateError> {
+/// The mission at this difficulty with the men of a match of this roster.
+fn for_match(mission: &Mission, level: MissionLevel, roster: &[MatchPlayer]) -> Result<ForMatch, CreateError> {
     let players = roster.iter().filter(|player| !player.driven).count();
     let players = u8::try_from(players).expect("a match has fewer places than a byte can tell");
-    mission.for_players(players).ok_or(CreateError::NoLevel)
+    let level = mission.head.difficulties.get(usize::from(level.0)).ok_or(CreateError::NoLevel)?;
+    mission.clone().for_match(level, players).map_err(|_| CreateError::NoLevel)
 }
 
 /// Which of the mission's people has which place of this roster. Refuses one that is not the mission's: as many players as it is for, on
@@ -944,9 +945,9 @@ impl MatchRegistry {
                 }
                 Asked::Range(self.range_stations_of(map).map_err(CreateError::Range)?)
             }
-            MatchKind::Mission => {
+            MatchKind::Mission { level } => {
                 let mission = self.missions.on_map(map.id).ok_or(CreateError::NoMission(map.id))?;
-                let mission = for_match(mission, &setup.players)?;
+                let mission = for_match(mission, level, &setup.players)?;
                 let men = men_of_roster(&setup.players, &mission)?;
                 let respawn = mission.shared.difficulties[mission.level()].respawn;
                 for player in setup.players.iter_mut().filter(|player| !player.driven) {
@@ -1125,7 +1126,7 @@ impl MatchRegistry {
             match setup.kind {
                 MatchKind::ShootingRange => ", a shooting range: one player and the server's targets",
                 MatchKind::WithBots(_) => ", against the server's bots",
-                MatchKind::Mission => ", a mission",
+                MatchKind::Mission { .. } => ", a mission",
                 MatchKind::Normal | MatchKind::PrivateRoom => "",
             },
             if bots == 0 {
@@ -1178,7 +1179,7 @@ impl MatchRegistry {
         // A shooting range is its one player's and a mission its squad's: nobody joins them, whatever their roster's
         // dialect.
         let joinable = match formed.kind {
-            MatchKind::ShootingRange | MatchKind::Mission => false,
+            MatchKind::ShootingRange | MatchKind::Mission { .. } => false,
             MatchKind::Normal | MatchKind::PrivateRoom | MatchKind::WithBots(_) => formed.growing_roster,
         };
         if !joinable {
