@@ -3,6 +3,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use mission::map::Position;
+use mission::story::{Partners, PlayersPart};
 use mission::{Drawn, Name};
 
 use super::super::in_play::{Due, InPlay, Scene};
@@ -379,6 +380,33 @@ fn a_line_of_a_talk_has_its_steps_at_their_share_of_its_time() {
     let now = told_at(&mut show, "|Now.").expect("as the line begins");
     let then = told_at(&mut greeting(say), "|Then.").expect("as it has been read");
     assert!(now == 1 && then > 10, "{now} {then}");
+}
+
+#[test]
+fn a_talk_leaves_the_screen_while_a_player_is_to_take_from_the_speaker_and_comes_back() {
+    let talk = "
+    greet {
+        say baker \"Take it.\"
+        pair baker humans timeout=30
+        say baker \"Keep it safe.\"
+    }
+    leave \"Not now.\"";
+    let takes = Partners::Player { man: Name::new("baker").unwrap(), player: PlayersPart::Takes };
+    let is_safe = |lines: &[String]| lines.iter().any(|line| line.contains("Keep it safe."));
+    for has_taken in [true, false] {
+        let (mut show, shown) = Show::of_mission(talking(talk, ""));
+        assert!(shown.contains(&OPENS.to_owned()), "{shown:?}");
+        let off = show.at(8.0);
+        assert!(off.iter().any(|line| line.starts_with('E')), "off the screen: {off:?}");
+        assert_eq!(show.at(20.0), [""; 0]);
+        let back = if has_taken {
+            show.play.pair_is_over(&takes, Duration::from_secs(21));
+            show.at(21.0)
+        } else {
+            show.at(39.0)
+        };
+        assert!(back.iter().any(|line| line.starts_with("T 2 ")) && is_safe(&back), "{back:?}");
+    }
 }
 
 #[test]

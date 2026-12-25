@@ -144,8 +144,7 @@ impl Handover {
         let is_late = seen.at >= self.until;
         match (self.phase, seen.man) {
             (Phase::Plays { began_ms, is_told, .. }, None) => {
-                let has_happened = is_told || self.ran(began_ms, seen) >= self.act.mark;
-                let tells = (!has_happened || !is_told).then_some(Tells);
+                let tells = (!is_told).then_some(Tells);
                 [Some(Breaks), tells, Some(Ends)].into_iter().flatten().collect()
             }
             (Phase::Busy | Phase::Waits(_) | Phase::Turns { .. }, None) => vec![Tells, Ends],
@@ -235,3 +234,6 @@ impl Handover {
 fn is_there(stand: Stand, man: Man) -> bool {
     man.is_calm && level(man.feet - stand.at).length() <= STRAYED_M
 }
+
+#[cfg(test)]
+mod tests;

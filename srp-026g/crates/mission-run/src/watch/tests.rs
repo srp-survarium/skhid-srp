@@ -1,10 +1,11 @@
 mod doors;
+mod pair;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
 
 use mission::map::Position;
-use mission::story::Happening;
+use mission::story::{Happening, PlayersPart};
 use mission::words::Word;
 use mission::{Company, Name, Seconds, Spot, Who};
 
@@ -63,6 +64,7 @@ struct Watched {
     blasts: Vec<Position>,
     threatened: BTreeSet<usize>,
     threatened_men: BTreeSet<Name>,
+    waiting: BTreeMap<Spot, PlayersPart>,
 }
 
 /// The rules of the stage that [`Watched::new`] begins in.
@@ -116,6 +118,7 @@ impl Watched {
             blasts: Vec::new(),
             threatened: BTreeSet::new(),
             threatened_men: BTreeSet::new(),
+            waiting: BTreeMap::new(),
         }
     }
 
@@ -143,7 +146,7 @@ impl Watched {
             blasts: std::mem::take(&mut self.blasts),
             things: self.things.clone(),
             doors: self.play.world.doors.clone(),
-            waiting: Default::default(),
+            waiting: self.waiting.clone(),
             is_clear: &|from, to| {
                 let is_past = |wall: f64| (from.x < wall) != (to.x < wall);
                 to.y > 0.0 && !self.wall.is_some_and(is_past)
