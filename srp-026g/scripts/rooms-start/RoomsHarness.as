@@ -225,6 +225,7 @@ package
          checkInSquad();
          checkBotsLine();
          checkPistols();
+         checkMission();
          checkFit();
          checkBigPool();
          checkDropCardRooms();
@@ -512,6 +513,90 @@ package
       // of its phases and hints, and the create window, each text on its line where it is drawn,
       // none running into another on the same line and none cut at its field's end. Prints a
       // "ROOMS OVERLAP" line for each miss.
+      // The window told the offered missions, one on map 61 with `title` and a story of two pieces.
+      private function tellMissions(title:String) : void
+      {
+         tell(["S1;Q;0","M;61;1;3;17;easy,normal,hard","T;" + title,"A;The scout found the stolen medicine. ",
+            "A;Take it to the radio in the church before the others come for it."]);
+      }
+
+      // The window told a mission's room on map 61 of `members` of its 3 seats, at difficulty `level`.
+      private function tellMission(owner:Boolean, phase:int, members:int, level:int) : void
+      {
+         var rows:Array = ["S1;R;1007;15;0;3;30;" + phase + ";0;" + (owner ? 1 : 0) + ";1;" + members + ";1007;0;63;1;0","C;0;61;0;0"];
+         for(var i:int = 0; i < members; i++)
+            rows.push(["P",i,15,i == 0 ? 1 : 0,i == (owner ? 0 : 1) ? 1 : 0,0,0,0,WHO[i]].join(";"));
+         rows.push("M;" + level,"L;0");
+         tell(rows);
+      }
+
+      // How many texts of the window are `value`.
+      private function textsSaying(value:String) : int
+      {
+         var texts:Array = [];
+         walk(win,[],texts,0,0,[]);
+         var n:int = 0;
+         for each(var t:Object in texts)
+            if(t.text == value)
+               n++;
+         return n;
+      }
+
+      // A mission's room (rooms.md, "Mission rooms"): its card, difficulties, players and free places,
+      // the owner's way to take another out, no level or teams; the list's part and name for it; New
+      // room's Mission choice where the server offers one.
+      private function checkMission() : void
+      {
+         var say:Object = HarnessText.DATA.english;
+         tell(["S1;N;0;0;0"]);
+         tell(["S1;M;2;0;6.8;8;6.8;10","0;117;2;1;4;0;1;1","1;61;1;1;14;0;0;0"]);
+         tellMissions("The courier");
+         var kicks:Object = {};
+         for each(var owner:Boolean in [false, true])
+         {
+            tellMission(owner,0,2,1);
+            kicks[owner] = textsSaying("×");
+         }
+         var texts:Array = [];
+         walk(win,[],texts,0,0,[]);
+         var said:Array = texts.map(function(t:Object, ... rest):String { return t.text; });
+         if(said.indexOf("The courier") < 0)
+            failures.push("mission room: no title");
+         if(!said.some(function(text:String, ... rest):Boolean { return text.indexOf("up to 17 minutes  ·  1 to 3 players") >= 0; }))
+            failures.push("mission room: no time and players");
+         if(textsSaying(say.st_srp_rooms_free_place) != 1)
+            failures.push("mission room of 2 in 3 seats: " + textsSaying(say.st_srp_rooms_free_place) + " free places");
+         if(said.some(function(text:String, ... rest):Boolean
+            { return text.indexOf(say.st_srp_rooms_level + " ") == 0 || text.indexOf(say.st_srp_rooms_team_1.toUpperCase()) == 0; }))
+            failures.push("mission room: a level or a team");
+         if(named(win,/^difficulty:/).length != 3)
+            failures.push("mission room: not three difficulties");
+         if(kicks[true] != kicks[false] + 1)
+            failures.push("mission room: " + (kicks[true] - kicks[false]) + " to take out for its owner, not 1");
+         trace("ROOMS mission room: " + said.join(" | "));
+         tell(["S1;N;0;0;0"]);
+         tell(["S1;L;1;0","2001;15;0;3;2;0;0;61;4;Alice;0;1"]);
+         texts = [];
+         walk(win,[],texts,0,0,[]);
+         var row:Object = rowOf(texts,say.st_srp_rooms_mission + " · The courier");
+         trace("ROOMS a mission's row: " + (row != null ? row.cells.join(", ") : "none"));
+         if(row == null || textsSaying(say.st_srp_rooms_part_mission) != 1)
+            failures.push("list: no mission's row or part");
+         if(!pressButton(say.st_srp_rooms_new))
+            return;
+         pressNamed("bots:-1");
+         if(named(win,/^mission:61$/).length != 1 || named(win,/^mode:/).length != 0)
+            failures.push("New room: a mission's form without its mission, or with modes");
+         pressButton("Back");
+         tell(["S1;Q;0"]);
+         if(!pressButton(say.st_srp_rooms_new))
+            return;
+         tell(["S1;Q;0"]);
+         if(named(win,/^bots:-1$/).length != 0)
+            failures.push("New room: Mission offered with no mission");
+         pressButton("Back");
+      }
+
       private function checkFit() : void
       {
          var Loc:Object = loader.contentLoaderInfo.applicationDomain.getDefinition("survarium.data.LocalizationData");
@@ -544,6 +629,16 @@ package
             {
                tellRoom(s[1], s[2], s[3], s[4], s[5], s[6], s[7]);
                misses = misses.concat(overlaps(language + ", " + s[0]));
+            }
+            tell(["S1;M;9;0;6.8;8;6;10","0;61;8;5;2;0;1","1;62;13;1;3;1;1","2;63;12;3;6;0;1","3;117;1;1;4;0;1","4;184;8;1;5;0;1",
+               "5;12;7;1;8;0;1","6;300;1;1;13;0;1","7;710;1;1;21;0;1","8;301;1;1;12;0;1"]);
+            tellMissions("Кур'єр і загублені ліки з церкви");
+            for each(var mine:Boolean in [true, false])
+            {
+               tellMission(mine,0,3,2);
+               misses = misses.concat(overlaps(language + ", mission, owner " + mine));
+               tellMission(mine,2,1,0);
+               misses = misses.concat(overlaps(language + ", mission in match, owner " + mine));
             }
             for each(var reason:Array in REASONS)
             {
@@ -2251,6 +2346,20 @@ package
          askedOnce(asked, "a vote", cards[1], wire("VOTE") + 1, wire("VOTE") + 2);
          tellRoom(1001, true, true, 0, "01010", 0, []);
          askedOnce(asked, "a member's move", named(win, /^»0$/)[0], wire("MOVE"), wire("MOVE") + wire("MEMBERS_MAX") * wire("KICK_CHECKS"));
+         tell(["S1;N;0;0;0"]);
+         tell(["S1;L;0;0"]);
+         asked.length = 0;
+         if(!pressButton(say.st_srp_rooms_new))
+            return;
+         tellMissions("The courier");
+         pressNamed("bots:-1");
+         pressButton(say.st_srp_rooms_create);
+         var missionAsks:Array = asked.filter(function(call:String, ... rest):Boolean { return call.indexOf("find_players") == 0; });
+         trace("ROOMS a mission's room asks: " + missionAsks.join(", "));
+         if(missionAsks.join() != "find_players S1M;L;en,find_players S1M;N;61")
+            failures.push("a mission's room asks \"" + missionAsks.join() + "\"");
+         tellMission(true,0,1,1);
+         askedOnce(asked, "a difficulty", named(win, /^difficulty:2$/)[0], wire("LEVEL") + 2, wire("LEVEL") + 3);
          checkStays();
       }
 
@@ -2325,7 +2434,8 @@ package
          open();
          where();
          where();
-         var looks:Array = ["sound_play "];
+         // New room also asks for the offered missions, which changes nothing.
+         var looks:Array = ["sound_play ", "find_players S1M;L;"];
          for each(var name:String in ["STATE", "LIST", "POOL", "SETTINGS", "FRIEND_ROOMS"])
             looks.push("request_players_range " + wire(name) + " ");
          var said:Array = asked.filter(function(call:String, ... rest):Boolean

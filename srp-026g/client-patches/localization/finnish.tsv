@@ -4956,6 +4956,7 @@ st_srp_rooms_enter_anyway	Liity silti
 st_srp_rooms_enter_empty	Tyhjään huoneeseen
 st_srp_rooms_exit	Poistu
 st_srp_rooms_experimental	kokeil.
+st_srp_rooms_free_place	Vapaa paikka
 st_srp_rooms_in_match	Pelissä
 st_srp_rooms_in_queue	Jonossa
 st_srp_rooms_join	Liity
@@ -4981,6 +4982,12 @@ st_srp_rooms_map_by_vote	Kartta valitaan äänestyksellä
 st_srp_rooms_map_mode	Kartta ja pelimuoto
 st_srp_rooms_maps	Kartat
 st_srp_rooms_max	Enimmäistaso
+st_srp_rooms_mission	Tehtävä
+st_srp_rooms_mission_easy	Helppo
+st_srp_rooms_mission_hard	Vaikea
+st_srp_rooms_mission_normal	Normaali
+st_srp_rooms_mission_players	%1$s–%2$s pelaajaa
+st_srp_rooms_mission_time	enintään %1$s minuuttia
 st_srp_rooms_modes	Pelimuodot
 st_srp_rooms_my_room	Oma huone
 st_srp_rooms_name	Nimi
@@ -5004,6 +5011,7 @@ st_srp_rooms_open	vapaa
 st_srp_rooms_open_slots	%1$s vapaana
 st_srp_rooms_owner_tag	omistaja
 st_srp_rooms_part_bots	Botteja mukana
+st_srp_rooms_part_mission	Tehtävät
 st_srp_rooms_part_open	Julkiset huoneet
 st_srp_rooms_part_pin	PIN-koodilla
 st_srp_rooms_pin	PIN

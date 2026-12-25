@@ -4956,6 +4956,7 @@ st_srp_rooms_enter_anyway	Belépés így is
 st_srp_rooms_enter_empty	Üres szobába
 st_srp_rooms_exit	Kilépés
 st_srp_rooms_experimental	kís.
+st_srp_rooms_free_place	Szabad hely
 st_srp_rooms_in_match	Játékban
 st_srp_rooms_in_queue	Sorban
 st_srp_rooms_join	Csatlakozás
@@ -4981,6 +4982,12 @@ st_srp_rooms_map_by_vote	A pályát szavazás dönti el
 st_srp_rooms_map_mode	Pálya és mód
 st_srp_rooms_maps	Pályák
 st_srp_rooms_max	Max. szint
+st_srp_rooms_mission	Küldetés
+st_srp_rooms_mission_easy	Könnyű
+st_srp_rooms_mission_hard	Nehéz
+st_srp_rooms_mission_normal	Normál
+st_srp_rooms_mission_players	%1$s–%2$s játékos
+st_srp_rooms_mission_time	max. %1$s perc
 st_srp_rooms_modes	Módok
 st_srp_rooms_my_room	Saját szoba
 st_srp_rooms_name	Név
@@ -5004,6 +5011,7 @@ st_srp_rooms_open	szabad
 st_srp_rooms_open_slots	%1$s szabad
 st_srp_rooms_owner_tag	tulajdonos
 st_srp_rooms_part_bots	Botokkal
+st_srp_rooms_part_mission	Küldetések
 st_srp_rooms_part_open	Nyilvános szobák
 st_srp_rooms_part_pin	PIN-kóddal
 st_srp_rooms_pin	PIN
