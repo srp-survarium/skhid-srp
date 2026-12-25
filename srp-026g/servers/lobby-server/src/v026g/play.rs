@@ -1210,7 +1210,7 @@ impl Core<'_> {
             let face = |n: usize| faces.bot_face(unix, n + 1);
             match room.map(|room| &room.kind) {
                 Some(RoomKind::Mission(roster)) => {
-                    let profiles = roster.profiles(bot_tier, self.settings.pvb.rusher_kits).into_iter();
+                    let profiles = roster.profiles(bot_tier).into_iter();
                     players.extend(profiles.enumerate().map(|(n, profile)| of_the_server(profile, face(n))));
                 }
                 None | Some(RoomKind::Open | RoomKind::Private | RoomKind::WithBots { .. }) => players.extend(
