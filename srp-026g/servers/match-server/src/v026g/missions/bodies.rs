@@ -414,7 +414,8 @@ impl Bodies {
             | State::First { .. }
             | State::Behind { .. }
             | State::Sent { .. }
-            | State::Looks { .. } => false,
+            | State::Looks { .. }
+            | State::Returns { .. } => false,
             State::Told { at, .. } | State::In { at, .. } => {
                 away(field, man, at).is_some_and(|gone| gone >= gap)
             }
