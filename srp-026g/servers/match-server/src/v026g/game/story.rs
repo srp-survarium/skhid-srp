@@ -322,6 +322,15 @@ impl Story {
         })
     }
 
+    /// The finds that have been found: a key among them opens its door. None unless the story runs.
+    pub(super) fn found(&self) -> impl Iterator<Item = &Name> {
+        let play = match &self.course {
+            Course::Runs { play, .. } => Some(play),
+            Course::Waits | Course::Ended { .. } => None,
+        };
+        play.into_iter().flat_map(|play| play.finds().filter(|(_, _, is_found)| *is_found).map(|(name, ..)| name))
+    }
+
     /// What the mission's world shows until it is found or put down for good, as it stands: its finds, and its carried
     /// things as `things` has them. Nothing unless the story runs.
     pub(super) fn sought<'a>(&'a self, things: &'a Things) -> impl Iterator<Item = Sought<'a>> {
@@ -498,7 +507,7 @@ impl Game {
                             game.stands_anew(play.relations());
                         }
                         game.go_on_with_pairs(story, now);
-                        let found = story.finds().filter(|(_, is_found)| *is_found).map(|(name, _)| name.clone()).collect();
+                        let found = story.found().cloned().collect();
                         for (door, by) in game.work_doors(&found, now) {
                             story.door_opened(door, by);
                         }
