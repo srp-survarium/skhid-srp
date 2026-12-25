@@ -159,8 +159,10 @@ fn the_filled_room_holds_what_dropping_and_then_adding_gives() {
     let project = |objects: Node, visuals: &[u32], shapes: &[u32], lamps: Option<Node>| {
         let parts = table(&[("mission", part.clone())]);
         let mut entries = vec![("render_visuals", list(visuals)), ("server_objects", objects)];
+        // a new key goes after those of its rank, which in the toy is the first letter's
+        entries.push(("srp_parts", parts));
         entries.extend(lamps.map(|lamps| ("srp_lamps", lamps)));
-        entries.extend([("srp_parts", parts), ("use_shapes", list(shapes))]);
+        entries.push(("use_shapes", list(shapes)));
         Node::Table(entries)
     };
     let loaded = project(objects(&[1, 2, 3, 4]), &[5], &[20, 21], None);
