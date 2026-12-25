@@ -12,12 +12,13 @@ use std::collections::BTreeMap;
 use std::time::Duration;
 
 use mission::story::{Deed, Event, Happening, Step};
+use mission::cast::Person;
 use mission::{Name, Played, Who};
 
 use super::live::Layer;
-use super::round::{Cause, Playing, Round};
+use super::round::{Playing, Round};
 use super::sequences::Sequence;
-use super::{Run, World};
+use super::{Cause, Run, World};
 
 impl<'a> Playing<'a> {
     /// `play`: the scene begins, unless it has before. One with a post that nobody holds is skipped: it has no steps, so
@@ -84,6 +85,18 @@ impl Run {
     /// Who plays each part of the scenes that have begun: a man by his place among the mission's people.
     pub fn parts(&self) -> &BTreeMap<Name, usize> {
         &self.state.parts
+    }
+
+    /// The man who is meant by this name, by his place among the mission's people: the one who plays the part of that
+    /// name, or else the character.
+    pub fn man(&self, name: &Name) -> usize {
+        let part = self.state.parts.get(name).copied();
+        part.unwrap_or_else(|| self.mission.cast.man(name))
+    }
+
+    /// How [`Run::man`] looks and is called.
+    pub fn person(&self, name: &Name) -> &Person {
+        self.mission.cast.men()[self.man(name)].person
     }
 
     /// What plays now.

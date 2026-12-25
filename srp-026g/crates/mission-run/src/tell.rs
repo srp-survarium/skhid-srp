@@ -464,7 +464,7 @@ fn voice(by: &SpokenBy, to: usize, language: Option<Language>, moment: Moment) -
     let (person, distance) = match by {
         SpokenBy::Story(Speaker::Radio) => return Voice::NoBody,
         SpokenBy::Story(Speaker::Character(name)) => {
-            let person = &mission.cast.character(name).person;
+            let person = moment.run.person(name);
             (person, moment.around.distance(to, name))
         }
         SpokenBy::Man(man, at) => (

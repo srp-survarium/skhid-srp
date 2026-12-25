@@ -71,6 +71,10 @@ impl Mission {
             all(&mut talk.leave.steps);
             all(&mut talk.cleanup);
         }
+        for scene in self.scenes.values_mut() {
+            all(&mut scene.steps);
+            all(&mut scene.cleanup);
+        }
         for encounter in self.encounters.values_mut() {
             for task in &mut encounter.tasks {
                 all(&mut task.done);

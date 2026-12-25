@@ -89,8 +89,9 @@ impl Match {
             counts_on: &|man| counted[man],
             done: &self.done,
             things: &self.things,
+            holder: &|_| None,
         };
-        let look = self.observer.look(&self.mission, at, &reckoning);
+        let look = self.observer.look(&self.mission, at, &reckoning, &BTreeMap::new());
         asks(&look)
     }
 

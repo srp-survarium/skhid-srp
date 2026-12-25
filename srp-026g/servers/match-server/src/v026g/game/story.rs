@@ -8,6 +8,7 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use ::mission::map::Position;
+use ::mission::cast::Cast;
 use ::mission::story::Deed;
 use ::mission::{Company, Drawn, Mission, Name, Speaker, Who};
 use mission_rule::Verdict;
@@ -158,6 +159,14 @@ impl Story {
         }
     }
 
+    /// Who plays each part of the story's scenes.
+    fn parts(&self) -> BTreeMap<Name, usize> {
+        match &self.course {
+            Course::Runs { play, .. } => play.parts().clone(),
+            Course::Waits | Course::Ended { .. } => BTreeMap::new(),
+        }
+    }
+
     pub(super) fn clock(&self) -> StoryClock {
         self.clock
     }
@@ -165,7 +174,8 @@ impl Story {
     /// Takes the story on to this time, or begins it, by what the server reckons of the match.
     fn look(&mut self, time: u32, reckoning: &Reckoning, is_clear: &dyn Fn(Position, Position) -> bool) -> Result<Vec<Due>, NoStage> {
         let at = self.clock.at(time).duration();
-        let look = self.observer.look(&self.mission, at, reckoning);
+        let parts = self.parts();
+        let look = self.observer.look(&self.mission, at, reckoning, &parts);
         let scene = look.scene(is_clear);
         let mut dues = Vec::new();
         if let Course::Waits = self.course {
@@ -292,6 +302,7 @@ impl Game {
             done: &done,
             wrecked: &wrecked,
             things: &people.things(),
+            holder: &|post| people.holder(post),
         };
         let dues = story.look(time, &reckoning, &is_clear).map_err(Unplayable::NoStage)?;
         Ok((dues, walkers.bots.signals_to_make(&view)))
@@ -311,9 +322,13 @@ impl Game {
         }
         let at = story.clock.at(self.clock(now));
         words.iter().for_each(|told| self.tell_a_friend(told, at));
-        gestures.iter().for_each(|(man, gesture)| self.has_him_make(man, gesture, now));
+        let parts = story.parts();
+        let cast = &story.mission.cast;
+        for (name, gesture) in &gestures {
+            self.has_him_make(meant_man(cast, &parts, name), gesture, now);
+        }
         plans.iter().for_each(|plan| self.plan(plan));
-        deeds.iter().for_each(|deed| self.do_deed(&story.mission, deed, at, now));
+        deeds.iter().for_each(|deed| self.do_deed(&story.mission, &parts, deed, at, now));
         if let Some(end) = end {
             // Those who are here are shown the mission as it stands at its verdict.
             for (place, spoke) in self.panels_that_spoke() {
@@ -329,13 +344,15 @@ impl Game {
     }
 
     /// `at`: the story's time; `now`: the server's, at which the games are told what is commanded.
-    fn do_deed(&mut self, mission: &Mission, deed: &Deed, at: StoryTime, now: Instant) {
+    fn do_deed(&mut self, mission: &Mission, parts: &BTreeMap<Name, usize>, deed: &Deed, at: StoryTime, now: Instant) {
         match deed {
-            Deed::Say { speaker: Speaker::Character(man), gesture: Some(gesture), .. } => self.has_him_make(man, gesture, now),
+            Deed::Say { speaker: Speaker::Character(name), gesture: Some(gesture), .. } => {
+                self.has_him_make(meant_man(&mission.cast, parts, name), gesture, now);
+            }
             // The panels have been told, and the talk is the story's own.
             Deed::Hint(_) | Deed::Say { .. } | Deed::Talk(_) => {}
-            Deed::Order { who, order } => self.order(&mission.cast.of(who), Some(order)),
-            Deed::Release(who) => self.order(&mission.cast.of(who), None),
+            Deed::Order { who, order } => self.order(&meant(&mission.cast, parts, who), Some(order)),
+            Deed::Release(who) => self.order(&meant(&mission.cast, parts, who), None),
             Deed::EndFight => self.end_fight(now),
             Deed::Dismiss(group) => {
                 if let Some(people) = self.own.people_mut() {
@@ -354,5 +371,18 @@ impl Game {
                 }
             }
         }
+    }
+}
+
+/// The man of this name: the one who plays the part of it, or else the character.
+fn meant_man(cast: &Cast, parts: &BTreeMap<Name, usize>, name: &Name) -> usize {
+    parts.get(name).copied().unwrap_or_else(|| cast.man(name))
+}
+
+/// The men whom `who` means.
+fn meant(cast: &Cast, parts: &BTreeMap<Name, usize>, who: &Who) -> Vec<usize> {
+    match who {
+        Who::Character(name) if parts.contains_key(name) => vec![parts[name]],
+        who => cast.of(who),
     }
 }

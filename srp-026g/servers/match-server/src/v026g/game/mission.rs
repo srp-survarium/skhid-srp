@@ -347,6 +347,12 @@ impl People {
         &self.men
     }
 
+    /// Who holds this post now and lives, by his number in the mission's list.
+    pub(super) fn holder(&self, post: &Name) -> Option<usize> {
+        let holder = self.standing.holders.values().find_map(|table| table.holder(post));
+        holder.filter(|&man| self.presence(man) == Presence::Alive)
+    }
+
     pub(super) fn presence(&self, man: usize) -> Presence {
         self.standing.bodies.presence(man)
     }
@@ -1117,8 +1123,8 @@ impl Game {
     }
 
     /// The man of this name makes this gesture, if he is in the match.
-    pub(super) fn has_him_make(&mut self, man: &Name, gesture: &Name, now: Instant) {
-        let place = self.own.people().and_then(|people| people.men.place_of(people.mission.cast.man(man)));
+    pub(super) fn has_him_make(&mut self, man: usize, gesture: &Name, now: Instant) {
+        let place = self.own.people().and_then(|people| people.men.place_of(man));
         if let Some(place) = place {
             self.make_gesture(place, gesture.as_str(), now);
         }

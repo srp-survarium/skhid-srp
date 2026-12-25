@@ -124,6 +124,11 @@ impl InPlay {
         }
     }
 
+    /// [`Run::parts`].
+    pub fn parts(&self) -> &BTreeMap<Name, usize> {
+        self.run.parts()
+    }
+
     /// Whether the thing of this name has lost all its lives.
     pub fn is_destroyed(&self, target: &Name) -> bool {
         self.run.state().lives.get(target) == Some(&0)
