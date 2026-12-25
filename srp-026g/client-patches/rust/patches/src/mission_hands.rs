@@ -9,7 +9,7 @@
 
 use core::ffi::CStr;
 
-use ::mission_rule::{HandThing, PLACES, Place, Playing, RowGun};
+use ::mission_rule::{Grip, HandThing, PLACES, Place, Playing, RowGun};
 use ragdoll::math::{Pose, Quat, Vec3};
 
 use crate::calm_walk::act_in_time;
@@ -34,16 +34,20 @@ const INSTANCES: usize = THINGS * MEN;
 
 /// Where the palm of a right hand is in the space of its bone: the fingers go along -x, the palm faces +y.
 const PALM: Vec3 = Vec3::new(-0.08, 0.025, 0.0);
+/// A thing that is pinched between thumb and fingers lies this much higher, clear of the ball of the thumb.
+const PINCHED: Vec3 = Vec3::new(-0.08, 0.043, 0.0);
 
-/// A thing's model and the point of it that is in the palm, in the model's own space.
-const fn model(thing: HandThing) -> (&'static CStr, Vec3) {
+/// A thing's model, the point of the model that is in the hand, in the model's own space, and where in the hand's
+/// bone that point is.
+const fn model(thing: HandThing) -> (&'static CStr, Vec3, Vec3) {
     match thing {
-        HandThing::Cigarette => (c"props/mission/cigarette", Vec3::new(0.0, 0.005, 0.0)),
+        HandThing::Cigarette => (c"props/mission/cigarette", Vec3::new(0.0, 0.005, 0.0), PALM),
         // the game's own bottle, held by its neck
-        HandThing::Bottle => (c"props/kitchen/bottle_vodka", Vec3::new(0.0, 0.24, 0.0)),
-        HandThing::Sheet => (c"props/mission/sheet", Vec3::new(0.1, 0.02, 0.0)),
-        HandThing::Map => (c"props/mission/map", Vec3::new(0.0, 0.025, -0.2)),
-        HandThing::Rope => (c"props/mission/rope_tied", Vec3::new(0.0, 0.033, 0.0)),
+        HandThing::Bottle => (c"props/kitchen/bottle_vodka", Vec3::new(0.0, 0.24, 0.0), PALM),
+        HandThing::Sheet => (c"props/mission/sheet", Vec3::new(0.1, 0.02, 0.0), PALM),
+        // folded, pinched near one short end, its width under the middle of the hand, so it is drawn from a pocket unseen
+        HandThing::Map => (c"props/mission/map_folded", Vec3::new(0.09, 0.0, 0.0), PINCHED),
+        HandThing::Rope => (c"props/mission/rope_tied", Vec3::new(0.0, 0.033, 0.0), PALM),
     }
 }
 
@@ -107,6 +111,19 @@ pub(crate) fn hides_gun(thread: &Thread, player: &Player<'_>) -> bool {
             || seen_at(thread, player).is_some_and(|act| act.gun == RowGun::Away))
 }
 
+/// Where a thing's model is in the bone of the hand that holds it, with the point `grip` of the model at `at`.
+/// Under the palm it is turned over about the hand's width, so that its face is still up, and lies over the same
+/// place: the hand then has it by the other end.
+fn in_hand(grip: Vec3, at: Vec3, how: Grip) -> Pose {
+    match how {
+        Grip::OnPalm => Pose::new(Quat::IDENTITY, at - grip),
+        Grip::UnderPalm => {
+            let turned = Quat::from_axis_angle(Vec3::new(0.0, 0.0, 1.0), core::f32::consts::PI);
+            Pose::new(turned, at - Vec3::new(grip.x, -grip.y, grip.z))
+        }
+    }
+}
+
 /// A man's bones, made for this frame's draw: where the thing in his hand is now.
 pub(crate) fn on_bones(bones: &DrawnBones<'_>) {
     let player = bones.player();
@@ -115,13 +132,15 @@ pub(crate) fn on_bones(bones: &DrawnBones<'_>) {
         return;
     }
     let Some(place) = Place::new(player.place()) else { return };
-    let held = seen_at(thread, &player).filter(|_| player.alive()).and_then(|act| {
-        let thing = act.thing?;
+    let held = seen_at(thread, &player).filter(|_| player.alive()).and_then(|_| {
+        // A thing passes at its own moment of the clip: without the time ahead by which a clip gives way to the next.
+        let now = GameTime(player.carry_time().0);
+        let (thing, grip) = mission_rule::job(thread, place, now).or_else(|| mission_rule::motion(thread, place, now))?.thing?;
         let hand = bones.skeleton().bone_index("RightHand")?.checked_sub(1)?;
         let hand = crate::observer_turn::attached_hand(bones, pose_of(&bones.get(hand)?)?);
         let world = pose_of(&player.transform())?;
-        let grip = model(thing).1;
-        let in_hand = Pose::new(Quat::IDENTITY, PALM - grip);
+        let (_, point, at) = model(thing);
+        let in_hand = in_hand(point, at, grip);
         Some(Held { thing, matrix: matrix_of(world.then(hand).then(in_hand)), frames: 0 })
     });
     HELD.with(thread, |all| all[usize::from(place.get())] = held);

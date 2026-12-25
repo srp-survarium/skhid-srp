@@ -17,7 +17,9 @@ use mission::motions::{Act, Motions, Pose};
 use mission::shared::{Prop, Shared};
 use mission::words::{Base, Gun, PropKind};
 use mission::{Mission, Name};
-use mission_rule::{CLIPS as MOST_CLIPS, ClipSlot, During, HAND_EASE_MS, HandThing, HandTimes, LeftHand, Motion, MotionRow, Part, Played, RowGun};
+use mission_rule::{
+    CLIPS as MOST_CLIPS, ClipSlot, During, Grip, HAND_EASE_MS, HandThing, HandTimes, InHand, LeftHand, Motion, MotionRow, Part, Played, RowGun,
+};
 
 use crate::v026g::bots::HandMove;
 
@@ -40,7 +42,7 @@ struct Listed {
     /// with it.
     times: HandTimes,
     gun: RowGun,
-    thing: Option<HandThing>,
+    thing: Option<InHand>,
 }
 
 static LIST: LazyLock<Vec<Listed>> = LazyLock::new(|| read(CLIPS).unwrap_or_else(|why| panic!("scripts/motions/clips.tsv: {why}")));
@@ -76,11 +78,12 @@ fn read(list: &'static str) -> Result<Vec<Listed>, String> {
         let gun = match gun {
             "held" => RowGun::Held,
             "away" => RowGun::Away,
+            "off-hands" => RowGun::OffHands,
             _ => return Err(no_row()),
         };
         let thing = match thing {
             "-" => None,
-            word => Some(HandThing::ALL.into_iter().find(|thing| thing.word() == word).ok_or_else(no_row)?),
+            says => Some(in_hand(says).ok_or_else(no_row)?),
         };
         if thing.is_some() && gun == RowGun::Held {
             return Err(format!("'{line}': his right hand has his gun, and cannot have a thing too"));
@@ -115,6 +118,25 @@ fn hand_times(leaves: &str, back: &str, ms: u16) -> Result<HandTimes, String> {
     }
     // a time of 0 ms for `back` is refused above
     Ok(HandTimes { leaves, back: back.and_then(NonZeroU16::new) })
+}
+
+/// "map" all the time, or "map@9-39": from 0.9 to 3.9 seconds after the clip begins. ":under" after either: his palm
+/// is down on it, as when he takes it from above (only of a clip that is played once).
+fn in_hand(says: &str) -> Option<InHand> {
+    let (says, grip) = match says.strip_suffix(":under") {
+        Some(says) => (says, Grip::UnderPalm),
+        None => (says, Grip::OnPalm),
+    };
+    let (word, between) = match says.split_once('@') {
+        Some((word, span)) => {
+            let (from, until) = span.split_once('-')?;
+            let (from, until) = (from.parse().ok()?, until.parse().ok()?);
+            (word, Some((from < until).then_some((from, until))?))
+        }
+        None => (says, None),
+    };
+    let thing = HandThing::ALL.into_iter().find(|thing| thing.word() == word)?;
+    Some(InHand { thing, grip, between })
 }
 
 fn listed(base: Base, name: Option<&String>) -> Option<&'static Listed> {
@@ -214,7 +236,7 @@ fn held_rows(mission: &Mission) -> impl Iterator<Item = ((Name, Name), Motion)> 
 fn holds_a_thing(motions: &Motions, props: &Props, pose: &Name, thing: &Name) -> Option<Motion> {
     let row = holds(motions, motions.poses.get(pose)?)?;
     let thing = hand_thing(props, thing)?;
-    Some(Motion { gun: RowGun::Away, left: LeftHand::Free, thing: Some(thing), times: HandTimes::default(), ..row })
+    Some(Motion { gun: RowGun::Away, left: LeftHand::Free, thing: Some(InHand { thing, grip: Grip::OnPalm, between: None }), times: HandTimes::default(), ..row })
 }
 
 /// The thing of the game that this prop is, by its name: the game has a model for a few things in the hand.
@@ -419,7 +441,7 @@ mod tests {
     fn a_thing_in_the_hand_takes_the_place_of_the_gun() {
         let (motions, props) = shared();
         let row = holds_a_thing(&motions, &props, &name("wait"), &name("rope")).expect("a row");
-        let want = (RowGun::Away, LeftHand::Free, Some(HandThing::Rope));
+        let want = (RowGun::Away, LeftHand::Free, Some(InHand { thing: HandThing::Rope, grip: Grip::OnPalm, between: None }));
         assert_eq!((row.gun, row.left, row.thing), want);
         for (pose, thing) in [("kneel", "rope"), ("stand", "rope"), ("wait", "mug"), ("wait", "case")] {
             assert_eq!(holds_a_thing(&motions, &props, &name(pose), &name(thing)), None, "{pose} {thing}");
@@ -488,6 +510,7 @@ mod tests {
             "stand\tclip\t100\tfree\taway\tmug",
             "stand\tclip\t100\tfree\theld\tbottle",
             "stand\tclip\t100\tweapon\taway\t-",
+            "stand\tclip\t100\tfree\taway\tbottle@30-20",
         ] {
             assert!(read(wrong).is_err(), "{wrong}");
         }

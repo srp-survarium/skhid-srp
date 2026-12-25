@@ -60,7 +60,7 @@ pub use held::{FADE_MS, Lasts, Men, Showing, View};
 pub use hits::{HIT_THINGS, SHOOTERS, Sums};
 pub use names::{NAME_BYTES, NAMES, NameRow, ShownName};
 pub use motions::{
-    CLIPS, ClipSlot, ClipSlots, During, HAND_EASE_MS, HandThing, HandTimes, LeftHand, MOTIONS, Motion, MotionRow, Part, Played, Playing, RowGun, TABLE,
+    CLIPS, ClipSlot, ClipSlots, During, Grip, HAND_EASE_MS, HandThing, HandTimes, InHand, LeftHand, MOTIONS, Motion, MotionRow, Part, Played, Playing, RowGun, TABLE,
 };
 pub use places::Places;
 pub use scenery::{HitBox, Scenery, SceneryKind, scenery_rows};

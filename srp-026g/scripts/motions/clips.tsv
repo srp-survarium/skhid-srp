@@ -4,8 +4,10 @@
 # left hand: "weapon" (on the gun) or "free" (where the clip has it).
 # gun: "held", the right hand has it as ever; "away", it is not drawn while the clip plays and both hands are where the clip
 # has them (left hand: free). It goes and comes in the clip's blend, along the bone Weapon: have that bone where the gun is put (on his back).
+# "off-hands": drawn where the clip has the bone Weapon, on his back, and both hands are where the clip has them.
 # thing: "-", or what he has in his right hand, drawn on the bone RightHand: cigarette, bottle, sheet, map, rope. One whose
-# gun is held can have none.
+# gun is held can have none. "map@9-39": only from 0.9 to 3.9 seconds after the clip begins, for one that is played once.
+# ":under" after it: his palm is down on the thing, as when he takes it from above (also only played once).
 # leaves, back: a free hand of a gun that is held may have two times, both or `-`, in ms into the clip: when it leaves the
 # weapon, read of a motion's first clip, and by when it is on it again, read of its last. Each way takes 300 ms. Without
 # them it is off from the start, and a standing man's is back by the time the next clip takes over.
@@ -19,3 +21,5 @@ stand	srp_talk_short	4200	free	held	-
 crouch	srp_fire_in	5333	free	held	-	2800	-
 crouch	srp_fire_hold	9733	free	held	-
 crouch	srp_fire_out	3100	free	held	-	-	800
+stand	srp_give_flat	7767	free	off-hands	map@23-38
+stand	srp_take_flat	7767	free	off-hands	map@38-52:under
