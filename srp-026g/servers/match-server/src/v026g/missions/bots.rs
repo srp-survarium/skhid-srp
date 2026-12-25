@@ -134,7 +134,9 @@ pub(super) fn follow_of(profile: &Profile) -> Result<bots::Follow, String> {
     let metres = |said: Option<mission::Metres>, usual| said.map_or(usual, |said| said.0 as f32);
     let (near_m, far_m) = (metres(profile.follow.near, usual.near_m), metres(profile.follow.far, usual.far_m));
     let wait_beyond_m = metres(profile.follow.wait_beyond, usual.wait_beyond_m);
-    if near_m < far_m { Ok(bots::Follow { near_m, far_m, wait_beyond_m, told: bots::Told::ToCome }) } else { Err(format!("he follows from {near_m} m on, and no further than {far_m} m")) }
+    let fights_from = if profile.fight.keep_behind { bots::FightsFrom::BehindThem } else { bots::FightsFrom::WhereHeIs };
+    let follow = bots::Follow { near_m, far_m, wait_beyond_m, told: bots::Told::ToCome, fights_from };
+    if near_m < far_m { Ok(follow) } else { Err(format!("he follows from {near_m} m on, and no further than {far_m} m")) }
 }
 
 /// Where the traps lie that this man was told of.
@@ -418,6 +420,16 @@ mod tests {
         assert_eq!((his.leaves_post.map(|limit| limit.get()), his.runs_to_alarm, his.fires_with_players), (Some(6.0), false, true));
         assert_eq!((his.spots, his.grenade_first), (false, true));
         assert_eq!(his.calm_turn_s.map(|turn| turn.get()), Some(1.5));
+    }
+
+    /// One whom his profile tells to keep behind the players does so in a fight.
+    #[test]
+    fn keep_behind_has_a_man_who_follows_stay_behind_the_players_in_a_fight() {
+        let mut his = kept_mission().shared.profiles.into_values().next().expect("a profile");
+        (his.fight, his.follow) = Default::default();
+        assert_eq!(follow_of(&his).map(|follow| follow.fights_from), Ok(bots::FightsFrom::WhereHeIs));
+        his.fight.keep_behind = true;
+        assert_eq!(follow_of(&his).map(|follow| follow.fights_from), Ok(bots::FightsFrom::BehindThem));
     }
 
     /// The order's word on how far the players may be behind comes before his profile's, and he goes on from no stop without them.

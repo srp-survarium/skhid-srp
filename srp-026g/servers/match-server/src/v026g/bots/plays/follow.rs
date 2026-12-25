@@ -1,6 +1,9 @@
 //! A friend who goes with the players ([`Follow`], `Bots::give_duty`): he walks in the steps of the nearest of them, some metres
 //! behind, and stands when that player stands. So he comes into nobody's view before the player does, and the cover that the
 //! player has found hides him too. While no player stands, or when one has told him to wait, he waits in the nearest cover.
+//!
+//! Some are to stay out of the front of a fight ([`FightsFrom::BehindThem`]): while enemies search or fight, such a man who is
+//! nearer to one of them than the player he follows is goes back to the far side of that player.
 
 use std::collections::VecDeque;
 
@@ -24,12 +27,23 @@ pub(crate) struct Follow {
     /// Told to wait, he calls out once every player who stands is far past this.
     pub(crate) wait_beyond_m: f32,
     pub(crate) told: Told,
+    pub(crate) fights_from: FightsFrom,
+}
+
+/// Where a man who goes with the players is while their enemies search or fight.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum FightsFrom {
+    /// Wherever going with them has brought him.
+    #[default]
+    WhereHeIs,
+    /// Behind the player he follows, as seen from the enemy.
+    BehindThem,
 }
 
 impl Default for Follow {
     /// As one whose author says nothing of it.
     fn default() -> Self {
-        Self { near_m: 4.0, far_m: 9.0, wait_beyond_m: Keeps::default().wait_beyond_m, told: Told::ToCome }
+        Self { near_m: 4.0, far_m: 9.0, wait_beyond_m: Keeps::default().wait_beyond_m, told: Told::ToCome, fights_from: FightsFrom::WhereHeIs }
     }
 }
 
@@ -48,6 +62,8 @@ super::num::numbers! { Follow {
     COVER_SHARE = 0.5,
     /// Who is told to wait goes no further for cover, metres.
     WAITS_WITHIN_M = 10.0,
+    /// Who is to stay behind the players is this much further from an enemy than the player he follows, metres.
+    BEHIND_M = 1.0,
 }}
 
 /// Two places are of one floor when neither lies this much over the other, metres: more than a man jumps, less than a storey.
@@ -120,7 +136,13 @@ pub(super) fn step(state: &mut State, _target: TargetRef, cx: &Ctx, _rng: &mut R
             return Step::Continue(waits(*at, cx).saying(left.says(follow.wait_beyond_m, cx)));
         }
     }
-    Step::Continue(match (leader(whom, follow.far_m, cx), &mut *state) {
+    let leads = leader(whom, follow.far_m, cx);
+    if let Some((leader, place)) = leads.and_then(|leader| Some((leader, back_behind(follow, leader, cx)?))) {
+        *state = State::Follows(Trail::of(leader));
+        let intent = Intent::to(place, Pace::Cruise);
+        return Step::Continue(if leader.crouched() { intent.crouched() } else { intent });
+    }
+    Step::Continue(match (leads, &mut *state) {
         (Some(leader), State::Follows(trail)) if trail.whom == leader.place => trail.goes_on(leader, follow, cx),
         (Some(leader), _) => {
             let mut trail = Trail::of(leader);
@@ -243,28 +265,50 @@ pub(super) fn at_their_pace(then: Then, cx: &Ctx) -> Pace {
     if cx.bot.at_ease { Pace::Calm(then) } else { Pace::Walk }
 }
 
+/// Where he goes back to who is to stay behind the players, and is not: a place `near_m` beyond the player he follows, as
+/// seen from the enemy nearest to him, in cover if some near there keeps him behind that player.
+fn back_behind(follow: Follow, leader: &PlaceView, cx: &Ctx) -> Option<Vec3> {
+    if follow.fights_from == FightsFrom::WhereHeIs {
+        return None;
+    }
+    let away = |enemy: &Vec3| distance(*enemy, cx.me.feet);
+    let enemy = cx.bot.hunters.iter().copied().min_by(|one, other| away(one).total_cmp(&away(other)))?;
+    let is_behind = |place: Vec3| distance(enemy, place) >= distance(enemy, leader.feet) + cx.num(n::BEHIND_M);
+    if is_behind(cx.me.feet) {
+        return None;
+    }
+    let (dx, dz) = (leader.feet.x - enemy.x, leader.feet.z - enemy.z);
+    let length = dx.hypot(dz).max(f32::EPSILON);
+    let beyond = leader.feet + Vec3::new(dx / length, 0.0, dz / length) * follow.near_m;
+    let spots = sheltered(beyond, follow.near_m, cx).into_iter().filter(|&(spot, _)| is_behind(spot));
+    let spots: Vec<(Vec3, f32)> = spots.collect();
+    let there = nearest_cover(&spots, beyond, cx).or_else(|| cx.can_go(beyond).then_some(beyond));
+    Some(there.unwrap_or(leader.feet))
+}
+
 /// The nearest place that is cover, or the best sheltered one if none is.
 fn cover(cx: &Ctx) -> Vec3 {
-    let spots = sheltered(cx.num(n::COVER_M), cx);
+    let spots = sheltered(cx.me.feet, cx.num(n::COVER_M), cx);
     let away = |spot: Vec3| spot.distance_xz(cx.me.feet);
     let best = || spots.iter().max_by(|(one, a), (other, b)| a.total_cmp(b).then(away(*other).total_cmp(&away(*one))));
-    nearest_cover(&spots, cx).or_else(|| best().map(|&(spot, _)| spot)).unwrap_or(cx.me.feet)
+    nearest_cover(&spots, cx.me.feet, cx).or_else(|| best().map(|&(spot, _)| spot)).unwrap_or(cx.me.feet)
 }
 
 /// The nearest place that is cover, no further from him than this.
 pub(super) fn cover_within(metres: f32, cx: &Ctx) -> Option<Vec3> {
-    nearest_cover(&sheltered(metres, cx), cx)
+    nearest_cover(&sheltered(cx.me.feet, metres, cx), cx.me.feet, cx)
 }
 
-/// The places about to which he can go, each with how shut in he is there.
-fn sheltered(metres: f32, cx: &Ctx) -> Vec<(Vec3, f32)> {
-    let spots = search_spots(cx, cx.me.feet, metres).into_iter().filter(|&spot| cx.can_go(spot));
+/// The places about `centre` to which he can go, each with how shut in he is there.
+fn sheltered(centre: Vec3, metres: f32, cx: &Ctx) -> Vec<(Vec3, f32)> {
+    let spots = search_spots(cx, centre, metres).into_iter().filter(|&spot| cx.can_go(spot));
     spots.map(|spot| (spot, shelter(cx, spot))).collect()
 }
 
-fn nearest_cover(spots: &[(Vec3, f32)], cx: &Ctx) -> Option<Vec3> {
+/// The one of them that is cover and nearest to `to`.
+fn nearest_cover(spots: &[(Vec3, f32)], to: Vec3, cx: &Ctx) -> Option<Vec3> {
     let covers = spots.iter().filter(|(_, share)| *share >= cx.num(n::COVER_SHARE)).map(|&(spot, _)| spot);
-    covers.min_by(|one, other| one.distance_xz(cx.me.feet).total_cmp(&other.distance_xz(cx.me.feet)))
+    covers.min_by(|one, other| one.distance_xz(to).total_cmp(&other.distance_xz(to)))
 }
 
 /// He goes to this place, and crouches there and looks after the players.
@@ -292,7 +336,7 @@ mod tests {
     const FRIEND: Place = 0;
     const PLAYER: Place = 1;
     const OTHER: Place = 2;
-    const FOLLOW: Follow = Follow { near_m: 5.0, far_m: 10.0, wait_beyond_m: 25.0, told: Told::ToCome };
+    const FOLLOW: Follow = Follow { near_m: 5.0, far_m: 10.0, wait_beyond_m: 25.0, told: Told::ToCome, fights_from: FightsFrom::WhereHeIs };
     const THINK_MS: u32 = 250;
     const WALK_MPS: f32 = 3.0;
 
@@ -469,6 +513,21 @@ mod tests {
             squad.s.duty = Some(Duty::Follow(Follow { told: Told::ToWait, wait_beyond_m, ..FOLLOW }));
             let called = squad.thinks(30).iter().any(|intent| intent.says == Some(Bark::StillHere));
             assert_eq!(called, calls, "{wait_beyond_m} m");
+        }
+    }
+
+    /// An enemy searches beyond the player, and the friend stands between the two.
+    #[test]
+    fn who_is_to_stay_behind_the_players_goes_back_behind_them_in_a_fight() {
+        let enemy = Vec3::new(40.0, 0.0, 30.0);
+        for (fights_from, goes_back) in [(FightsFrom::BehindThem, true), (FightsFrom::WhereHeIs, false)] {
+            let mut squad = Squad::of(Vec3::new(20.0, 0.0, 30.0), Vec3::new(15.0, 0.0, 30.0));
+            squad.s.duty = Some(Duty::Follow(Follow { fights_from, ..FOLLOW }));
+            assert_eq!(squad.think().go, Go::Stay, "nobody searches or fights");
+            squad.s.hunters = vec![enemy];
+            squad.thinks(10);
+            let further = distance(enemy, squad.feet(FRIEND)) - distance(enemy, squad.feet(PLAYER));
+            assert_eq!(further >= 1.0, goes_back, "{fights_from:?}: {:?}", squad.feet(FRIEND));
         }
     }
 

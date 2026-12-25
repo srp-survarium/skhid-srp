@@ -258,7 +258,7 @@ pub(super) use plays::carry::{Carry, Task as CarryTask, Way as CarryWay};
 pub(super) use plays::duty::Duty;
 pub(super) use plays::duty::InAFight;
 pub(super) use plays::duty::Told;
-pub(super) use plays::follow::Follow;
+pub(super) use plays::follow::{FightsFrom, Follow};
 use plays::goals::goal_shut;
 pub(super) use plays::lead::How;
 pub(super) use plays::lead::Keeps;

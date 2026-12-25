@@ -10,7 +10,6 @@ use std::fmt;
 
 use mission::condition::{Condition, Quantity, Reading};
 use mission::encounter::Encounter;
-use mission::shared::Profile;
 use mission::story::{Deed, Event, Led, Order, Rule, Step};
 use mission::talk::Question;
 use mission::words::OnFight;
@@ -320,10 +319,7 @@ fn can_be_drawn_as(mission: &Mission, alias: &Name, thing: &Name) -> bool {
 /// What the mission says of its people, their sites and its levels that changes nothing yet: its story goes on without it.
 pub(super) fn without_effect(mission: &Mission) -> Vec<&'static str> {
     let shared = &mission.shared;
-    let of_a_profile = |says: fn(&Profile) -> bool| shared.profiles.values().any(says);
     let said = [
-        (of_a_profile(|his| his.fight.keep_behind), "the profiles' `keep-behind`"),
-        (of_a_profile(|his| his.follow.ahead.is_some()), "the profiles' `ahead`"),
         (mission.head.distances.is_some(), "`distances`"),
         (!shared.pastimes.is_empty(), "the pastimes' poses, gestures, small acts and lines"),
         (!shared.barks.is_empty(), "the words and voices of the short lines"),
@@ -378,8 +374,7 @@ impl fmt::Display for Unmet {
 mod tests {
     use mission::condition::Comparison;
     use mission::encounter::Broken;
-    use mission::shared::Skill;
-    use mission::words::{Bracket, How, OpensFire, SkillFrom};
+    use mission::words::How;
     use mission::Text;
     use mission::cast::{People, Routine};
     use mission::map::PostPlace;
@@ -632,36 +627,6 @@ mod tests {
         assert_eq!(word(DeadEnd::Fail(why())), None);
         assert_eq!(word(DeadEnd::Restart(why())), Some("if-dead=restart"));
         assert_eq!(word(DeadEnd::Stage(name("ring"))), Some("if-dead=<stage>"));
-    }
-
-    /// The sight of a man, his quickness, his guard, his stay at a calm stop and how he holds his post are gone by; what nobody goes by is
-    /// named.
-    #[test]
-    fn what_a_profile_says_to_no_effect_is_named_word_by_word() {
-        let mut mission = kept_mission();
-        mission.shared.pastimes.clear();
-        mission.shared.barks.clear();
-        mission.traps.clear();
-        mission.talks.clear();
-        mission.head.distances = None;
-        for his in mission.shared.profiles.values_mut() {
-            (his.skill, his.fight, his.follow, his.calm) = Default::default();
-            his.sight = Some(mission::Metres(90.0));
-            his.notice = Some(0.7);
-            his.starts_wary = true;
-            his.calm.stop = Some(mission::Span { low: 1.0, high: 2.0 });
-            his.fight.leave_post = Some(mission::Metres(0.0));
-            his.fight.run_to_alarm = true;
-            his.fight.fire = Some(OpensFire::WithHumans);
-            (his.fight.unnoticed, his.fight.chosen_last) = (true, true);
-        }
-        assert_eq!(without_effect(&mission), Vec::<&str>::new());
-        let his = mission.shared.profiles.values_mut().next().expect("a profile");
-        his.skill = Some(Skill { bracket: Bracket::Mid, from: Some(SkillFrom::Dial) });
-        his.fight.spots = true;
-        his.fight.keep_behind = true;
-        his.fight.fire = Some(OpensFire::Free);
-        assert_eq!(without_effect(&mission), ["the profiles' `keep-behind`"]);
     }
 
     #[test]
