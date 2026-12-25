@@ -435,7 +435,8 @@ impl Reflex {
                 self.grenades.grenade_stats.held_funnel[stage] += 1;
             }
         }
-        if let Some((order_at, _)) = ordered {
+        // A thing that a mission has him destroy is thrown at as at a place that he is told to.
+        for order_at in ordered.map(|(at, _)| at).into_iter().chain(self.looks.mark.map(|mark| mark.foot)) {
             let reach = frag_max_reach(me, order_at.y, c, &self.frag_grenade());
             if (c.grenade_m.0..=reach).contains(&order_at.distance_xz(me.feet))
                 && !spares(order_at)

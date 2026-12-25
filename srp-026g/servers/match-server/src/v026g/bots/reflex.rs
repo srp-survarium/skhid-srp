@@ -88,6 +88,7 @@
 //!   `trade_ms`: look at that spot, aiming down the sights.
 
 mod aim;
+mod at_mark;
 mod cover;
 mod fire;
 mod gates;
@@ -938,6 +939,9 @@ impl Reflex {
                 return over;
             }
             if let Some(over) = self.suppress_edge((me, view), now, fire_allowed, (aim, aim_since, legs, reload), rng) {
+                return over;
+            }
+            if let Some(over) = self.fire_at_mark((me, view), now, fire_allowed, (aim, skill), (aim_since, legs, reload), rng) {
                 return over;
             }
             self.shots.held_ms = 0;

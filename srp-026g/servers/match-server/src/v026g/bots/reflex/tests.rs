@@ -70,6 +70,7 @@ fn the_aim_in_counts_from_the_clients_gate_with_the_switch() {
 
 use super::*;
 use survarium::v026g::weapons::Optic;
+use super::super::alert::Mark;
 use super::super::arc;
 use super::super::geom::{step_along, yaw_to};
 use super::super::guns::{AutoClass, Gun, GunAt, GunWorld};
@@ -2719,6 +2720,18 @@ fn a_grenade_is_not_thrown_where_a_thing_of_ones_side_stands() {
     };
     assert_eq!(weigh(0), Err(Refuse::Thing));
     assert_eq!(weigh(1), Ok(()));
+}
+
+#[test]
+fn a_grenade_goes_at_the_thing_that_he_is_to_destroy() {
+    let me = body(0, 0, Vec3::ZERO, 0.0);
+    let mark = Mark { foot: Vec3::new(0.0, 0.0, 18.0), middle: Vec3::new(0.0, 0.4, 18.0) };
+    let aim = AimTuning { combat: CombatTuning { grenade_roll_ms: 500, ..CombatTuning::default() }, ..AimTuning::default() };
+    let view = view_of(vec![me.clone()]);
+    let mut reflex = Reflex::default();
+    reflex.set_mark(Some(mark));
+    reflex.think_with(&me, &Situation::of(&view), &Memory::default(), 1_000, &aim, 0.5, &mut Rng::new(10));
+    assert_eq!(reflex.grenades.throw.map(|throw| throw.at), Some(mark.foot));
 }
 
 #[test]

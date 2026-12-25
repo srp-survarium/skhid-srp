@@ -203,7 +203,7 @@ use survarium::v026g::match_msgs::PlayerInput;
 
 use crate::v026g::drive::half_value;
 use crate::v026g::drive::key;
-pub(super) use alert::{Job, Kind};
+pub(super) use alert::{Job, Kind, Means};
 pub(crate) use alert::ArmSignal;
 use body::Fix;
 use control::Driver;

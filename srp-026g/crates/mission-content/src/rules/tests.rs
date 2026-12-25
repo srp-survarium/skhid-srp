@@ -553,6 +553,18 @@ fn work_is_not_ordered_at_a_thing_that_only_fire_hurts() {
 }
 
 #[test]
+fn a_thing_that_fire_does_not_hurt_is_not_ordered_to_be_fired_at() {
+    let slip = "shots and blasts do not hurt this target, only work does: seconds= on the order, or hurt-by=fire or hurt-by=both";
+    let rule = "on enter=bridge_end {\norder guard {\nwreck target=drums\n}\n}";
+    for (values, is_right) in [("life=300 hurt-by=fire", true), ("life=300 hurt-by=both", true), ("hurt-by=work", false)] {
+        let things = format!("format 1\ntarget drums at=\"bridge\" title=\"The drums\" lives=2 {values}\n");
+        let files = [("first/things.kdl", &*things)];
+        let told = broken_with("", rule, &files);
+        assert_eq!(told.iter().any(|fault| fault.ends_with(slip)), !is_right, "{values}: {told:?}");
+    }
+}
+
+#[test]
 fn a_blast_says_whether_it_hurts() {
     let slip = "a blast has range= and damage=, or it is harmless=#true: one of the two, for nothing is harmless by silence";
     for (values, is_clear) in [

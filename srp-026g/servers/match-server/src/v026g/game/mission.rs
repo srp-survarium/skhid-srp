@@ -25,7 +25,7 @@ use thing::CarriedThing;
 use super::reentry::EntryWait;
 use super::story::Story;
 use super::{Game, Settings, TICK_MS, TooLate};
-use crate::v026g::bots::{Bots, Carry, Duty, Ground, Job, Post, Strike, Told};
+use crate::v026g::bots::{Bots, Carry, Duty, Ground, Job, Means, Post, Strike, Told};
 use crate::v026g::bots::view::MatchView;
 use crate::v026g::missions::{LyingThings, gesture_row};
 use crate::v026g::bots::side::Treated;
@@ -38,7 +38,7 @@ use mission_run::word::{Friend, FriendWord, Orders};
 use crate::v026g::missions::{
     APART, Asked, Bodies, Calm, CalmHappens, CalmLook, Entry, Fallen, Field, Footing, Guards, InsideLook, Lending, MenInPlaces, News, OnGuard, Posts, Presence,
     Radio, ReliefLook, Reliefs, RollCalls, Said, Stands, Wave, BotNumbers, bots, comes_to, goes_to, laid_at_the_start, life_at, pairs,
-    posts_at_start, row_at, sound_of_bell, spots, starts_at, is_unwatched, who_wakes,
+    middle_of, posts_at_start, row_at, sound_of_bell, spots, starts_at, is_unwatched, who_wakes,
 };
 use crate::v026g::registry::Formed;
 use crate::v026g::shown::{Body, Shown};
@@ -484,7 +484,7 @@ impl People {
             }
             Some(Order::Stay(point)) => Some(point),
             // By the thing: that is where he comes back to from what he finds there.
-            Some(Order::Wreck { target, seconds: _ }) => Some(&self.mission.targets[target].at),
+            Some(Order::Wreck { target, .. }) => Some(&self.mission.targets[target].at),
             Some(Order::Hold(area) | Order::Attack(area)) => {
                 ground = Ground::of(map, area);
                 None
@@ -524,7 +524,11 @@ impl People {
             return None;
         };
         let at = bots::at(&self.mission.map, &self.mission.targets[target].at);
-        Some(Job { target: target.clone(), at, takes: seconds.duration() })
+        let means = match seconds {
+            Some(seconds) => Means::Work(seconds.duration()),
+            None => Means::Fire { middle: middle_of(&self.mission, target) },
+        };
+        Some(Job { target: target.clone(), at, means })
     }
 
     /// What this man does about the mission's thing, if his order is to carry it.
@@ -840,7 +844,7 @@ impl Game {
         let Some(people) = self.own.people() else {
             return;
         };
-        let is_at_it = |man: &usize| matches!(people.standing.orders[*man].order(), Some(Order::Wreck { target, seconds: _ }) if is_destroyed(target));
+        let is_at_it = |man: &usize| matches!(people.standing.orders[*man].order(), Some(Order::Wreck { target, .. }) if is_destroyed(target));
         let men: Vec<usize> = (0..people.standing.orders.len()).filter(is_at_it).collect();
         if !men.is_empty() {
             self.order(&men, None);

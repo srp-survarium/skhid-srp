@@ -73,6 +73,13 @@ pub(crate) fn shown_targets(mission: &Drawn) -> Vec<ShownTarget> {
     shown.map(of_target).collect()
 }
 
+/// The point of a target that is fired at: half way up its box. Its foot, if it is shown by nothing that has one.
+pub(crate) fn middle_of(mission: &Drawn, target: &Name) -> Vec3 {
+    let target = &mission.targets[target];
+    let hit_box = target.model.as_ref().and_then(|model| target_kind(mission, model)?.hit_box());
+    at(&mission.map, &target.at) + Vec3::new(0.0, hit_box.map_or(0.0, |hit_box| hit_box.height / 2.0), 0.0)
+}
+
 /// The targets' rows of the match's table, in the order of [`shown_targets`].
 pub(super) fn target_rows(mission: &Drawn) -> Result<Vec<Scenery>, Unfit> {
     let rows = modelled(mission).map(|(_, target, model)| {

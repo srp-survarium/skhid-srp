@@ -334,8 +334,9 @@ pub enum Order {
     Man(Name),
     /// One man goes to the radio at this point and calls for so long.
     CallHelp { at: Name, seconds: Seconds },
-    /// One man at a time goes to the target and works at it for so long without a break, which takes one of its lives.
-    Wreck { target: Name, seconds: Seconds },
+    /// Wreck the target. With `seconds`, one man at a time goes to it and works at it for so long without a break, which takes
+    /// one of its lives. Without, its men fire and throw at it, which wrecks a thing that fire hurts.
+    Wreck { target: Name, seconds: Option<Seconds> },
     /// Go to the thing, unless he has it, and take it up. With `to` he carries it there and puts it down for good, else he
     /// keeps it through the orders that follow.
     Carry {

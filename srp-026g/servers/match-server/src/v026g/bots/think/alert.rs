@@ -16,7 +16,7 @@ use mission::words::{Alarm, Alert, Bark};
 
 use super::super::alert::{Around, Ease, Gestures};
 use super::super::alert::{
-    Awareness, Bearing, Call, Does, Errand, Event, Eyes, Gap, Goes, Ground, Group, GroupAlarm, GroupEvent, Guard, Gun, HELP_RUNS, Job, Kind, LookPhase, Man,
+    Awareness, Bearing, Call, Does, Errand, Event, Eyes, Gap, Goes, Ground, Group, GroupAlarm, GroupEvent, Guard, Gun, HELP_RUNS, Job, Mark, Kind, LookPhase, Man,
     Noise, Numbers, Order, Sign, SignKind, Signal, Task, Tell, Time, Trouble, Turn, Where,
 };
 use super::super::features::{Feature, Life};
@@ -601,6 +601,11 @@ impl BotState {
             self.wrecks = None;
         }
         self.job = job;
+    }
+
+    /// The thing that he is to destroy by fire, if that is his order.
+    pub(crate) fn mark(&self) -> Option<Mark> {
+        self.job.as_ref().and_then(Job::mark)
     }
 
     /// It is his turn at the thing there, or not any more.
