@@ -544,10 +544,11 @@ impl BotState {
     fn has_been_nowhere_if_new(&mut self, change: impl FnOnce(&mut Self)) {
         let was = (self.task().map(mem::discriminant), self.task_ground().cloned());
         change(self);
-        if let Some(Does::GoesAt(quarry)) = self.task()
-            && let Some(word) = quarry.told.clone()
-        {
-            self.hears_of(&quarry.of.clone(), &word);
+        match self.quarry().map(|quarry| (quarry.of.clone(), quarry.told.clone())) {
+            Some((of, Some(told))) => self.hears_of(&of, &told),
+            Some((_, None)) => {}
+            // What he knew of them goes with the order.
+            None => self.mark = None,
         }
         self.arrived &= (self.task().map(mem::discriminant), self.task_ground().cloned()) == was;
     }
@@ -616,8 +617,13 @@ impl BotState {
     /// Where a man sets out to who is to attack a ground and has not been there: one at ease, or one who was on his way
     /// elsewhere when he learned where those are whom he goes at.
     fn sets_out_to(&mut self) -> Option<Where> {
+        let awareness = self.man()?.awareness();
+        // Whose gun still comes up is left to that: no order takes the time of it from the player.
+        if matches!(awareness, Awareness::Searching { tell: Tell::Startled { .. }, .. }) {
+            return None;
+        }
+        let is_at_ease = matches!(awareness, Awareness::AtPost { .. });
         let turns = mem::take(&mut self.turns_to_it);
-        let is_at_ease = matches!(self.man()?.awareness(), Awareness::AtPost { .. });
         self.attacks().filter(|_| is_at_ease || turns).map(|ground| Where::At(ground.middle()))
     }
 

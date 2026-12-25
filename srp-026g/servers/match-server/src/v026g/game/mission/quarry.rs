@@ -31,6 +31,11 @@ pub(super) struct Quarries {
 }
 
 impl Quarries {
+    #[cfg(test)]
+    pub(super) fn told_where(&self, group: &Name, of: &Who) -> Option<Vec3> {
+        self.told.get(&(group.clone(), of.clone())).map(|word| word.ground.middle())
+    }
+
     /// A group has a new order: one to go at somebody tells it anew where they are.
     pub(super) fn is_ordered(&mut self, group: &Name, order: Option<&Order>) {
         if let Some(Order::AttackThem { target, area: _ }) = order {

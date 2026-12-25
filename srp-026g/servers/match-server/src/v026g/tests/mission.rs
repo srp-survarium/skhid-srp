@@ -13,7 +13,7 @@ use ::mission::motions::Gesture;
 use ::mission::story::{Deed, Event, Fires, Happening, Led, Order, Rule, Stage, Step};
 use ::mission::things::{Trap, is_in_reach};
 use ::mission::words::{BodyPart, Formation, How};
-use ::mission::{Arrival, DeadEnd, Humans, Metres, Mission, Name, Seconds, Span, Spot, Text, Who};
+use ::mission::{Arrival, Company, DeadEnd, Humans, Metres, Mission, Name, Seconds, Span, Spot, Text, Who};
 use mapdata::motion::keys;
 use mission_rule::{Comes, Command, Life, Place, Side, SoundRow, TrapRow, Value, Verdict};
 use session::v026g::match_kind::{MatchKind, MissionLevel};
@@ -1411,6 +1411,70 @@ fn sends(wave: u16, count: i64) -> Step {
         unreachable!("a wave");
     };
     Step::Deed(Deed::Wave { wave, group, from, after, entry_wait, wait_at_most, order, count, per_player })
+}
+
+/// The story has the weaver go at the players as one of them comes to the bridge: his group is told where that player stands, once.
+#[test]
+fn a_group_that_goes_at_somebody_is_told_once_where_they_are() {
+    let who = Who::Character(name("weaver"));
+    let order = Order::AttackThem { target: Who::Humans, area: None };
+    let goes = Step::Deed(Deed::Order { who, order });
+    let mut mission = with_rules(mission(Humans { least: 1, most: 1 }, 1), vec![at_the_bridge(vec![goes])]);
+    mission.head.variants[0].options.truncate(1);
+    let setup = roster(&mission, 1);
+    let mut bench = patrol_bench_of(mission, setup, open_floor());
+    let (group, far) = (name("villagers"), [-20.0, 0.0, 20.0]);
+    let told = |bench: &Bench| bench.game().told_where(&name("villagers"), &Who::Humans);
+    show(&mut bench, 0, Some(far));
+    assert!(bench.until(3_000, |bench| bench.clients[0].entered().contains(&2) && plays(bench)));
+    assert_eq!(bench.game().told_where(&group, &Who::Humans), None);
+
+    show(&mut bench, 0, Some(bridge()));
+    assert!(bench.until(5_000, |bench| told(bench).is_some()));
+    let first = told(&bench).expect("where the player stands");
+    let [x, _, z] = bridge();
+    assert!((first.x - x).hypot(first.z - z) < 1.0, "{first:?}");
+    show(&mut bench, 0, Some(far));
+    bench.run(3_000);
+    assert_eq!(told(&bench), Some(first));
+    bench.assert_no_faults();
+}
+
+/// The weaver is picked last by his profile. While an order of the story names him, he is not.
+#[test]
+fn whom_an_order_names_is_not_picked_last() {
+    let weaver = || Who::Character(name("weaver"));
+    let raiders = || Who::Company(Company::Group(name("raiders")));
+    let Step::Deed(Deed::Wave { wave, group, from, after, entry_wait, wait_at_most, count, per_player, .. }) =
+        the_wave(&[name("bridge"), name("tree_1")])
+    else {
+        unreachable!("a wave");
+    };
+    let order = Some(Order::AttackThem { target: weaver(), area: None });
+    let sent = Step::Deed(Deed::Wave { wave, group, from, after, entry_wait, wait_at_most, order, count, per_player });
+    let uses = Happening::Use { spot: Spot::Character(name("weaver")), hold: None };
+    let released = once(uses, vec![Step::Deed(Deed::Release(raiders()))]);
+    let mut mission = with_rules(mission(Humans { least: 1, most: 1 }, 1), vec![at_the_bridge(vec![sent]), released]);
+    mission.head.variants[0].options.truncate(1);
+    mission.cast.groups.get_mut(&name("raiders")).expect("raiders").people.truncate(1);
+    let his = mission.cast.groups[&name("villagers")].people.iter().find_map(|people| match people {
+        People::Character(him) => Some(him.person.profile.clone()),
+        People::Unnamed { .. } => None,
+    });
+    mission.shared.profiles.get_mut(&his.expect("the weaver")).expect("his profile").fight.chosen_last = true;
+    let setup = roster(&mission, 1);
+    let mut bench = patrol_bench_of(mission, setup, open_floor());
+    let (weaver_at, far) = (2, [-20.0, 0.0, 20.0]);
+    show(&mut bench, 0, Some(far));
+    assert!(bench.until(3_000, |bench| bench.clients[0].entered().contains(&weaver_at) && plays(bench)));
+    assert!(bench.game().is_chosen_last(usize::from(weaver_at)));
+
+    let [x, y, z] = bridge();
+    show(&mut bench, 0, Some([x, y, z - 1.4]));
+    assert!(bench.until(5_000, |bench| !bench.game().is_chosen_last(usize::from(weaver_at))));
+    uses_what_he_looks_at(&mut bench.clients[0]);
+    assert!(bench.until(5_000, |bench| bench.game().is_chosen_last(usize::from(weaver_at))));
+    bench.assert_no_faults();
 }
 
 /// Of the match's 19 bodies 18 belong to men whom the story never brings, the last to the man of the first wave. The man of the second

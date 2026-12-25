@@ -1462,6 +1462,11 @@ impl Tracker {
         self.relations.treat(place, treated);
     }
 
+    #[cfg(test)]
+    pub(super) fn is_chosen_last(&self, place: Place) -> bool {
+        self.relations.treated(place).chosen_last
+    }
+
     /// Everyone was put at a spawn point for a new round: those who died in the round before are no news any more.
     pub(super) fn round_began(&mut self) {
         self.deaths.clear();

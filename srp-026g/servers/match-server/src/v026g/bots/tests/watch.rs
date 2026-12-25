@@ -2,13 +2,15 @@
 
 use std::time::Duration;
 
-use mission::Span;
+use std::sync::Arc;
+
+use mission::{Span, Who};
 use mission::map::Round as Order;
 use mission::words::{Alarm, Alert, Bark, Bracket};
 use survarium::v026g::loadouts::{BotEquipment, BotRole, BotTier, RusherKits, bot_profile};
 use survarium::v026g::match_msgs::{PlayerInput, WireTime};
 
-use super::alert::{Does, Errand, Event, Ground, Job, Kind, Known, Noise, Shot, Sign, SignKind, Task, Time, Where};
+use super::alert::{Does, Errand, Event, Ground, Job, Kind, Known, LastKnown, Noise, Quarry, Shot, Sign, SignKind, Task, Time, Where};
 use super::geom::yaw_to;
 use super::kin::wrap;
 use super::objective::{Mode, TeamMode};
@@ -1049,6 +1051,66 @@ fn the_story_s_word_to_a_man_stands_above_the_plan_of_his_group() {
     plans(&mut game, Does::Holds(yard().into()));
     game.bots.has_an_order(GUARD, true);
     game.bots.is_told_to(GUARD, Some(Does::Attacks(bank().into())));
+    game.until_the_guard_is_on(&bank());
+}
+
+/// To go at the player, told that he was there, or told nothing; `otherwise` is attacked until then.
+fn goes_at_the_player(told: Option<[f32; 2]>, otherwise: Option<Ground>) -> Does {
+    let told = told.map(|place| LastKnown::at(at(place), 0));
+    Does::GoesAt(Quarry { of: Who::Humans, foes: vec![PLAYER], told, otherwise: otherwise.map(Arc::new) })
+}
+
+/// Where he is said to have been: far from where anybody stands.
+const SAID: [f32; 2] = [10.0, 36.0];
+
+fn orders(game: &mut Match, man: Place, does: Does) {
+    game.bots.has_an_order(man, true);
+    game.bots.is_told_to(man, Some(does));
+}
+
+/// The player is elsewhere, and moves on unseen: the guard goes where the story said, and never after him.
+#[test]
+fn a_man_goes_to_where_they_were_and_not_to_where_they_are() {
+    let mut game = Match::with_player_at(HIDDEN);
+    orders(&mut game, GUARD, goes_at_the_player(Some(SAID), None));
+    game.until_the_guard_is_on(&Ground::round(at(SAID), 9.0));
+    let moved = [55.0, 5.0];
+    game.stands_at(PLAYER, at(moved));
+    for _ in 0..600 {
+        game.until(game.clock + 100);
+        let feet = game.game.bodies[GUARD].feet;
+        assert!(feet.distance_xz(at(moved)) > 20.0, "he is at {feet:?} at {} ms", game.clock);
+    }
+}
+
+/// The man behind the wall hears no shout of the guard. What the guard has seen and told moves him all the same, for he goes by what
+/// his group knows; one whom the order does not name moves nobody.
+#[test]
+fn what_his_group_has_seen_of_them_moves_a_man_who_goes_at_them() {
+    for (foe, comes) in [(PLAYER, true), (SECOND, false)] {
+        let mut game = Match::with_player_at(IN_SIGHT);
+        let Does::GoesAt(quarry) = goes_at_the_player(Some([60.0, 36.0]), None) else { unreachable!() };
+        orders(&mut game, FAR, Does::GoesAt(Quarry { foes: vec![foe], ..quarry }));
+        let mut nearest_m = f32::MAX;
+        for _ in 0..600 {
+            game.until(game.clock + 100);
+            nearest_m = nearest_m.min(game.game.bodies[FAR].feet.distance_xz(at(IN_SIGHT)));
+        }
+        assert_eq!(nearest_m < 12.0, comes, "{nearest_m} m");
+    }
+}
+
+#[test]
+fn who_is_told_nothing_stays_until_he_is_or_attacks_the_area() {
+    let mut game = Match::with_player_at(HIDDEN);
+    orders(&mut game, GUARD, goes_at_the_player(None, None));
+    let [guard_m, _] = game.goes_m([GUARD, MATE], 10_000);
+    assert!(guard_m < 1.5, "{guard_m} m");
+    orders(&mut game, GUARD, goes_at_the_player(Some(SAID), None));
+    game.until_the_guard_is_on(&Ground::round(at(SAID), 9.0));
+
+    let mut game = Match::with_player_at(HIDDEN);
+    orders(&mut game, GUARD, goes_at_the_player(None, Some(bank())));
     game.until_the_guard_is_on(&bank());
 }
 
