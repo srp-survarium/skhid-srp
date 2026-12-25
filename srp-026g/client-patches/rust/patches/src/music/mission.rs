@@ -12,7 +12,7 @@ use crate::this_match::ThisMatch;
 use crate::vostok::world::{GameWorld, Playback};
 use crate::vostok::{Context, Flow, GameCell, NoExit};
 
-/// The game's theme of each track that a mission can name, in the order of the tracks' numbers
+/// The resource of each track that a mission can name, in the order of the tracks' numbers
 /// (`mission_rule::Track`).
 const PATHS: [&CStr; Track::COUNT] = [
     c"music/main_theme",
@@ -26,6 +26,9 @@ const PATHS: [&CStr; Track::COUNT] = [
     c"music/level_07_loading",
     c"music/level_08_loading",
     c"music/level_09_loading",
+    c"music/pve_01/pve_01_outdoor_ambient",
+    c"music/pve_01/pve_01_laboratory",
+    c"music/pve_01/pve_01_battle",
 ];
 /// So fast a cue that is taken back (a restart, a world from before it) falls silent.
 const TAKEN_BACK_MS: u32 = 500;
