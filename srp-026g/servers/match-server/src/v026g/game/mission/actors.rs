@@ -51,6 +51,8 @@ pub(in crate::v026g::game) struct Acting {
     actors: Vec<usize>,
     /// Those whom the games have as actors.
     told: BTreeSet<usize>,
+    /// Actors who have been dead or away since the scene began: nothing more is told them, back or not.
+    lost: BTreeSet<usize>,
     hand_over: Option<HandOver>,
 }
 
@@ -60,10 +62,17 @@ impl Acting {
         *self = Acting::default();
     }
 
+    /// Gives up every actor whom `is_there` does not find.
+    fn gives_up(&mut self, is_there: impl Fn(usize) -> bool) {
+        let gone = self.actors.iter().copied().filter(|&place| !is_there(place));
+        self.lost.extend(gone);
+    }
+
     /// The place of the actor of this name. None: it is no actor's name. Some(None): nobody is that actor now.
     pub fn place(&self, name: &Name) -> Option<Option<usize>> {
         let number = player_number(name)?;
-        Some(self.actors.get(usize::from(number) - 1).copied())
+        let place = self.actors.get(usize::from(number) - 1).copied();
+        Some(place.filter(|place| !self.lost.contains(place)))
     }
 
     /// Where the character of this number is to stand for a motion of two with an actor.
@@ -124,7 +133,11 @@ impl Game {
             if actors.is_empty() {
                 return people.acting.clear();
             }
-            people.acting.actors = actors.to_vec();
+            if people.acting.actors != actors {
+                // another scene's cast: what was of the last one's is nothing to it
+                people.acting.clear();
+                people.acting.actors = actors.to_vec();
+            }
             for &place in actors {
                 if people.acting.told.insert(place) {
                     game.direct(people, place, Direction::default(), now);
@@ -147,6 +160,7 @@ impl Game {
     /// The deed, if it is about an actor: true, and it is done. Any other is the caller's.
     pub(in crate::v026g::game) fn actor_deed(&mut self, mission: &Mission, deed: &Deed, at: Duration, now: Instant) -> bool {
         let bots_clock = self.bots_clock(self.clock(now));
+        let knows_places = self.walkers.is_some();
         let feet: Vec<Option<Vec3>> = match self.walkers.as_ref() {
             Some(walkers) => {
                 let view = walkers.bots.view(&bots_clock);
@@ -156,6 +170,9 @@ impl Game {
         };
         let mut is_done = false;
         self.with_people(|game, people| {
+            if knows_places {
+                people.acting.gives_up(|place| feet.get(place).is_some_and(Option::is_some));
+            }
             is_done = game.does_with_actors(people, mission, deed, &feet, at, now);
         });
         is_done
@@ -242,7 +259,14 @@ impl Game {
         let at = story.clock().at(time).duration();
         let bots_clock = self.bots_clock(time);
         let mut told = None;
-        self.with_people(|game, people| told = game.hands_over(people, at, &bots_clock, now));
+        self.with_people(|game, people| {
+            if let Some(walkers) = game.walkers.as_ref() {
+                let view = walkers.bots.view(&bots_clock);
+                let is_there = |place: usize| view.places.get(place).is_some_and(|seen| seen.present && seen.alive);
+                people.acting.gives_up(is_there);
+            }
+            told = game.hands_over(people, at, &bots_clock, now);
+        });
         if let Some(partners) = told {
             story.pair_is_over(&partners, at);
         }
@@ -251,12 +275,14 @@ impl Game {
     /// Who the two are, once the story is to go on.
     fn hands_over(&mut self, people: &mut People, at: Duration, bots_clock: &crate::v026g::bots::view::Clock, now: Instant) -> Option<Partners> {
         let mut pair = people.acting.hand_over.take()?;
+        let is_lost = people.acting.lost.contains(&pair.actor);
         let view = self.walkers.as_ref()?.bots.view(bots_clock);
         let actor = view.places.get(pair.actor).filter(|seen| seen.present && seen.alive);
         let man_place = people.men.place_of(pair.man);
         let man = man_place.and_then(|place| view.places.get(place)).filter(|seen| seen.alive);
         let is_over = pair.over.is_some_and(|over| at >= over);
-        let (Some(actor), Some(man), Some(man_place), false) = (actor, man, man_place, is_over || at >= pair.until) else {
+        let is_done = is_lost || is_over || at >= pair.until;
+        let (Some(actor), Some(man), Some(man_place), false) = (actor, man, man_place, is_done) else {
             self.has_new_duties(people, &[pair.man]);
             return Some(pair.partners);
         };
@@ -314,6 +340,17 @@ mod tests {
                 assert!((first + act().offset(first_way) - second).length() < 1e-5, "{yaw} {man_is_first}");
             }
         }
+    }
+
+    #[test]
+    fn an_actor_who_was_gone_once_is_told_nothing_more() {
+        let name = |word: &str| Name::new(word).expect("a name");
+        let mut acting = Acting { actors: vec![3, 0], ..Acting::default() };
+        acting.gives_up(|place| place != 0);
+        acting.gives_up(|_| true);
+        assert_eq!(acting.place(&name("player_1")), Some(Some(3)));
+        assert_eq!(acting.place(&name("player_2")), Some(None));
+        assert_eq!(acting.place(&name("baker")), None);
     }
 
     #[test]
