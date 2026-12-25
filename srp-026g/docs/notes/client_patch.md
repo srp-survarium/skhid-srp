@@ -7228,6 +7228,136 @@ options' entry and the commands put in, 61 worlds of which hold the rule of thei
   entry of the place (0x316BC0, the tick's, before its spawns) ends the hold and is due at once. The body's corpse lies
   in the world until the server takes the place out of the match, which removes it (0x316BE0).
 
+### 3.161 A bullet at a falling battery (patch 604)
+
+PROVEN in the code and in the game's own physics under Unicorn; not run in a game.
+
+- **The fault, the stock game's.** `check_collision` casts a bullet's flight into the physics world. Bullet's broadphase
+  (`btDbvt::rayTestInternal` 0xB5CA0) hands on the bodies whose boxes the ray meets, and only those are asked
+  themselves. A battery's box is brought up to date by `victory_item_core::tick` alone (0x301140, its call of the
+  physics world's vtable +20h, `update_single_aabb` 0x750F0). That tick is in the step's list 6, the bullets' in list 5
+  (0x321D10): while a battery falls they meet the box of the tick before.
+- **Why games part.** The tree's own box is wider than the body's by what `btDbvt::update` (0xAA710) leaves for the next
+  moves, 5 cm on every side. A game that has just put the battery in, as a load does, has it without. No world tells
+  which. A bullet in those 5 cm hits the battery in one game and passes it in the other; the flight and the bullets'
+  dice differ from then on. The strip is at the lower edge as the fall begins and over the middle at its end (4 to
+  8.5 cm above it, of 11), for the box is the further behind the faster the battery falls.
+- **What was never at stake.** A lying battery is well inside its box, a carried one has no body, and no bullet meets a
+  grenade (group 818h, mask 8, against the ray's 10h).
+- **The patch.** At the entry of the bullets' tick, after the physics step has moved the bodies, 0x750F0 is called for
+  every battery in the world: the bodies of group 0A18h (`activate_physics` 0x301CB0) among those that are not static
+  (the Bullet world's array at +0CCh, which `addRigidBody` 0x9B6C0 fills; the one at +0F8h that the physics tick
+  itself walks holds the players' controllers). Both boxes, the wide and the narrow, then hold the whole battery, so
+  whichever a game has, the ray goes on to the body. The battery's own tick does the same again a little later, which
+  changes nothing: no solver runs in between.
+- **When.** Only in a step in which a bullet moves: on the 50 ms grid (0x321D29) and with one in the air.
+
+### 3.162 The clips of a calm man (patch 607)
+
+PROVEN in the code, run under Unicorn (`check_calm_clips_026g.py`). Not run in a game.
+
+- **What it is.** Whoever walks calmly takes his body's clips from two lists of their own,
+  `gameplay/srp/calm_walk.user_animations`, how he stands and walks, and `gameplay/srp/motions.user_animations`, the motions
+  that he can be told to play, as the carrier of a battery takes his from the battery's. No item names them, so nothing of
+  the game loads them.
+- **How such a list loads.** It is a resource of a class of its own, 7Ah (`weapon_user_animations_container`), whose cook
+  (made at 0x2CEDE0) wants a path and nothing else: it reads the config `resources/<path>` (0x2CEEF0), asks for every clip that it names (0x2CEFF0) and
+  makes the list of them (0x2CF370). If the config or a single clip does not come, the query ends with an error and
+  there is no list. `user_animations` of a weapon (0x30AE17) and of a battery (0x2FA099) are asked for in the same way.
+- **When.** `pvp_match_core_cook::translate_query` (0x2CC270) asks for the scene, two settings, the mode's rules and a
+  player for each kit in one query. It counts them first (0x2CC385) and makes room for so many. The patch adds two to
+  the count, and two requests after the last player's. The callback (0x2CBC60) reads each result by its place and never
+  looks at how many there are, so it does not notice. The match waits for the lists as for its rules, in a live match, for
+  one who joins late and in a replay, for all of them make their world here.
+- **The numbers.** A world names a clip by its number in the match's registry. The callback has each rule register its
+  animations (its vtable +28h, 0x2CBE19), then each player, and numbers them all in one go, sorted by name (0x2EF280,
+  called at 0x2CBFD7). The patch registers the lists between the two, with the function that weapons and batteries use
+  (0x3388A0). The match server counts the same pairs (`animation_registry.rs`).
+- **Whose lists they are.** The callback looks at the class of its last two requests, not at the match that is on now: the options
+  of another match may have come since the world was asked for.
+- **A game without one of the lists** would number every other clip as a match without it does and take one for another, and the
+  server could not tell, for it only knows how many there are. So the game names the file in its log, makes the world
+  without the lists and gives the match up (`unplayed_match::give_up`, patch 120): it is back in the lobby once the level is
+  loaded, before it takes a world of the others. A recording has no match to give up: there the game stops.
+- **Kept** by a reference of the patch's own until the next world is made.
+
+### 3.163 How a calm man stands and walks (patch 606)
+
+PROVEN in the code at the addresses given; which of its effects were seen in a game is said at each.
+
+- **What it is.** A calm man of a mission (`mission_rule::calm`) stands and walks with the clips of the calm list
+  (`calm_clips::list`), his own weapon in his hands. The game takes a man's movement clips from the set of the weapon he
+  holds; a man with a battery takes them from the battery's. The calm list is a third such set, and the man's state, not
+  an item, chooses it.
+- **Where the clips are picked.** One function, `movement_clip_pair` 0x335990, reads a set by a slot (the way he goes)
+  and by whether his sights are up. The stand states ask it at 0x335A82, the run state at 0x335F46. Right after each, the
+  patch puts the calm list's pair in the picked one's place, made by the same function, and gives the picked one's
+  references back. Only for a man who stands or goes straight ahead with his sights down and does not fire.
+- **Which clip** is the crate `calm-walk`'s decision, from what his keys say and what his tree of clips plays. The tree
+  is part of the world, so a rollback and a late joiner have it, and the patch keeps nothing.
+- **What his tree plays.** Its animations are +10h, B0h each, +20h of them; one that ends says so by its next weight
+  event (+94h, bit 1). A clip given up while it was itself still fading in shows its own fade's end first, so two clips
+  can look alike for up to 0.3 s; the one that belongs to what he does is taken.
+- **Setting off and stopping by the step.** The clips of a time group share the piece they are in and how far they have
+  got (`walk_blend.md`), and every walking clip has two pieces, a step each. The start's second piece is the walk's, the
+  stop's first piece is the walk's. Three fields of the request make them join: the game begins its forward clips with
+  their second piece (0x336079), the start needs its first (+3Ch); a standing man's clip has no time group (+4Ch) and
+  does not move him (+60h, the node's +64h, asked at 0x3B2D82), the stop needs both.
+- **A motion.** Where the crate would have him stand, he has the clip of the motion that he was told, if any
+  (`mission_rule::motion`), from the list of motions. That list's four tables of 54 lie on end (0x3359DF, 0x337750), so a
+  clip's place counts through them, and the function of a standing man's pick (0x335990) reaches every one of them: the
+  second table as if his sights were up, the third and fourth as places past the second. The request is a standing man's
+  as it is: from the clip's first piece, no time group, his body not moved. The rule is asked what he plays 0.4 s from
+  now, so a clip gives way to the next before it is over. Whether a clip of his tree is a motion is asked of the clips that
+  the match's own motions have, for the other places of the list are the rifles'.
+- **Crouched in place.** The crouched state's maker (0x337850) is the standing one's but for its pick (0x337750, at
+  0x337882), so the patch comes in after it with the same registers (0x337887). There is no calm clip for a crouched man:
+  he has a motion whose row is for a crouched man, or the game's own pick stays. A row for a standing man is not played
+  crouched, nor the other way round. The server's aim at him is a crouched man's, whatever the clip.
+- **When the pick is asked again.** `tick_animations` picks only when `m_need_to_select_animations` (+33Eh) is set,
+  which a new input does. The patch sets it in the man's tick, before his animations (`battery.carrier_tick`), 0.4 s
+  before a clip of a moment ends, and when the rule's word has changed, of his calm or of his motion. As patch 109 does, only on the 50 ms grid.
+- **What it leaves alone:** a crouched man who moves, the sprint (0x2DEFA0), jumps, every other way and the look up and
+  down (0x335D7B, 0x3362E4). A calm man who turns on the spot turns as any man.
+
+### 3.164 Where a calm man has his left hand (patch 608)
+
+PROVEN in the code at the addresses given and under Unicorn (`check_calm_hold_026g.py`).
+
+- **What the game does.** After a man's clips are mixed, `update_bones_matrices` 0x2FF600 puts each hand on a place of his
+  weapon (`process_hands_ik` 0x2959D0) and each finger as that place has it (`correct_fingers` 0x298630). A weapon has four
+  places a hand and view: idle, reload, reload pivot and the lobby's. Which one a hand has is its target, and a clip's
+  events set it (0x392D90, 0x390AC0), over 300 ms or 100. A game saves the targets with its own states (0x393C20,
+  0x390D20); a world that is sent has none of them (0x2988A0). The places are saved nowhere: `weapon::activate` fills
+  them from the model at every load.
+- **What the patch does.** A calm man (`mission_rule::calm`) who plays a calm clip, his weapon at rest and his sights down,
+  has his left hand and its fingers sent to the **lobby's** place, by the game's own change of a target (0x392CE0,
+  0x390B50); when any of that is over they are sent back to the idle one. No clip of a match asks for the lobby's place, so
+  it is free: it holds the calm hold of his gun (the crate `calm-hold`), on the bone that the idle place hangs on.
+- **A free hand.** Under a motion that says so his left hand goes where the clip has it: the hand's own place, target 5, and
+  no finger set, target 4 (0x393136 passes such a hand over). So it does on a gun without a row and on one with a grip.
+  Then it goes to the calm hold; if he is calm no more, or his gun has none, to the idle place. A reload's clip has a hand
+  there too, and that one is not called back: only while a motion's clip is still in his tree, which it is for the 0.3 s of
+  its way out.
+- **Nothing is kept.** After a rollback the hand is where it was; a game that has loaded a sent world tells it in the man's
+  next whole tick. The place is written again in every step of a man whose hand has to do with it.
+- **A clip that says "idle" again.** The clip by which a man holds an AK-74N, AK-74U, AKMN, RPK or Vityaz, and those of the
+  SR-2M, SR-3M and UMP-45, say so each time they begin anew. The hand would twitch. At a hand that is at the calm hold, or free
+  under a motion, the word is not heard (0x392DE3, 0x390B02); a reload's is.
+- **The left elbow** (`calm_hold/arm.rs`). The hand solver leaves it in the plane where the clip has it (0x3931A0), and the
+  calm clips are made with an AK-74N. On a gun whose hold is nearer to him the forearm would go into his vest. So a row
+  has a turn of the elbow about the line from shoulder to hand. It is made after `process_hands_ik`'s call of the solver
+  (0x295B1C), smoothly over the hand's own 300 ms: 0 at the aiming place, all of it at the calm one. The bones there
+  are each in the space of the bone before it (0x397B40 goes up that chain), so the hand's own matrix is made anew for the
+  turned forearm; every bone's place in the man is reckoned later (0x39F7F0).
+- **The right forefinger** lies on the side of the gun, out of the trigger guard: three joints a row. His right fingers go
+  to the lobby's set by the same change of a target, from the aiming set alone; that set gets the row's forefinger and
+  the other fingers of the aiming set. (The lobby's own forefinger lies at the receiver's lower edge: on a lowered gun it
+  looks as if it hung beside it.)
+- **What it leaves alone:** the place of the right hand, the idle and the reload places, a gun without a row, a gun with a grip fitted
+  for the left hand, and every match that is no mission. The bullets' bones (0x2DA5B0, 0x2DA71C) are made without the hands'
+  places, calm or not.
+
 ### 3.165 A player who falls and is helped up (patch 609)
 
 PROVEN in the code, run under Unicorn (`check_mission_squad_026g.py`: the sites, the help, the turn). Not run in a game: how
@@ -7392,136 +7522,6 @@ PROVEN in the code, run under Unicorn (`check_mission_scene_026g.py`). Not seen 
   shows the match's own panel, has no black and no bars, and its cuts are seen.
 - **A recording's viewer** keeps his own camera.
 
-### 3.162 The clips of a calm man (patch 607)
-
-PROVEN in the code, run under Unicorn (`check_calm_clips_026g.py`). Not run in a game.
-
-- **What it is.** Whoever walks calmly takes his body's clips from two lists of their own,
-  `gameplay/srp/calm_walk.user_animations`, how he stands and walks, and `gameplay/srp/motions.user_animations`, the motions
-  that he can be told to play, as the carrier of a battery takes his from the battery's. No item names them, so nothing of
-  the game loads them.
-- **How such a list loads.** It is a resource of a class of its own, 7Ah (`weapon_user_animations_container`), whose cook
-  (made at 0x2CEDE0) wants a path and nothing else: it reads the config `resources/<path>` (0x2CEEF0), asks for every clip that it names (0x2CEFF0) and
-  makes the list of them (0x2CF370). If the config or a single clip does not come, the query ends with an error and
-  there is no list. `user_animations` of a weapon (0x30AE17) and of a battery (0x2FA099) are asked for in the same way.
-- **When.** `pvp_match_core_cook::translate_query` (0x2CC270) asks for the scene, two settings, the mode's rules and a
-  player for each kit in one query. It counts them first (0x2CC385) and makes room for so many. The patch adds two to
-  the count, and two requests after the last player's. The callback (0x2CBC60) reads each result by its place and never
-  looks at how many there are, so it does not notice. The match waits for the lists as for its rules, in a live match, for
-  one who joins late and in a replay, for all of them make their world here.
-- **The numbers.** A world names a clip by its number in the match's registry. The callback has each rule register its
-  animations (its vtable +28h, 0x2CBE19), then each player, and numbers them all in one go, sorted by name (0x2EF280,
-  called at 0x2CBFD7). The patch registers the lists between the two, with the function that weapons and batteries use
-  (0x3388A0). The match server counts the same pairs (`animation_registry.rs`).
-- **Whose lists they are.** The callback looks at the class of its last two requests, not at the match that is on now: the options
-  of another match may have come since the world was asked for.
-- **A game without one of the lists** would number every other clip as a match without it does and take one for another, and the
-  server could not tell, for it only knows how many there are. So the game names the file in its log, makes the world
-  without the lists and gives the match up (`unplayed_match::give_up`, patch 120): it is back in the lobby once the level is
-  loaded, before it takes a world of the others. A recording has no match to give up: there the game stops.
-- **Kept** by a reference of the patch's own until the next world is made.
-
-### 3.163 How a calm man stands and walks (patch 606)
-
-PROVEN in the code at the addresses given; which of its effects were seen in a game is said at each.
-
-- **What it is.** A calm man of a mission (`mission_rule::calm`) stands and walks with the clips of the calm list
-  (`calm_clips::list`), his own weapon in his hands. The game takes a man's movement clips from the set of the weapon he
-  holds; a man with a battery takes them from the battery's. The calm list is a third such set, and the man's state, not
-  an item, chooses it.
-- **Where the clips are picked.** One function, `movement_clip_pair` 0x335990, reads a set by a slot (the way he goes)
-  and by whether his sights are up. The stand states ask it at 0x335A82, the run state at 0x335F46. Right after each, the
-  patch puts the calm list's pair in the picked one's place, made by the same function, and gives the picked one's
-  references back. Only for a man who stands or goes straight ahead with his sights down and does not fire.
-- **Which clip** is the crate `calm-walk`'s decision, from what his keys say and what his tree of clips plays. The tree
-  is part of the world, so a rollback and a late joiner have it, and the patch keeps nothing.
-- **What his tree plays.** Its animations are +10h, B0h each, +20h of them; one that ends says so by its next weight
-  event (+94h, bit 1). A clip given up while it was itself still fading in shows its own fade's end first, so two clips
-  can look alike for up to 0.3 s; the one that belongs to what he does is taken.
-- **Setting off and stopping by the step.** The clips of a time group share the piece they are in and how far they have
-  got (`walk_blend.md`), and every walking clip has two pieces, a step each. The start's second piece is the walk's, the
-  stop's first piece is the walk's. Three fields of the request make them join: the game begins its forward clips with
-  their second piece (0x336079), the start needs its first (+3Ch); a standing man's clip has no time group (+4Ch) and
-  does not move him (+60h, the node's +64h, asked at 0x3B2D82), the stop needs both.
-- **A motion.** Where the crate would have him stand, he has the clip of the motion that he was told, if any
-  (`mission_rule::motion`), from the list of motions. That list's four tables of 54 lie on end (0x3359DF, 0x337750), so a
-  clip's place counts through them, and the function of a standing man's pick (0x335990) reaches every one of them: the
-  second table as if his sights were up, the third and fourth as places past the second. The request is a standing man's
-  as it is: from the clip's first piece, no time group, his body not moved. The rule is asked what he plays 0.4 s from
-  now, so a clip gives way to the next before it is over. Whether a clip of his tree is a motion is asked of the clips that
-  the match's own motions have, for the other places of the list are the rifles'.
-- **Crouched in place.** The crouched state's maker (0x337850) is the standing one's but for its pick (0x337750, at
-  0x337882), so the patch comes in after it with the same registers (0x337887). There is no calm clip for a crouched man:
-  he has a motion whose row is for a crouched man, or the game's own pick stays. A row for a standing man is not played
-  crouched, nor the other way round. The server's aim at him is a crouched man's, whatever the clip.
-- **When the pick is asked again.** `tick_animations` picks only when `m_need_to_select_animations` (+33Eh) is set,
-  which a new input does. The patch sets it in the man's tick, before his animations (`battery.carrier_tick`), 0.4 s
-  before a clip of a moment ends, and when the rule's word has changed, of his calm or of his motion. As patch 109 does, only on the 50 ms grid.
-- **What it leaves alone:** a crouched man who moves, the sprint (0x2DEFA0), jumps, every other way and the look up and
-  down (0x335D7B, 0x3362E4). A calm man who turns on the spot turns as any man.
-
-### 3.164 Where a calm man has his left hand (patch 608)
-
-PROVEN in the code at the addresses given and under Unicorn (`check_calm_hold_026g.py`).
-
-- **What the game does.** After a man's clips are mixed, `update_bones_matrices` 0x2FF600 puts each hand on a place of his
-  weapon (`process_hands_ik` 0x2959D0) and each finger as that place has it (`correct_fingers` 0x298630). A weapon has four
-  places a hand and view: idle, reload, reload pivot and the lobby's. Which one a hand has is its target, and a clip's
-  events set it (0x392D90, 0x390AC0), over 300 ms or 100. A game saves the targets with its own states (0x393C20,
-  0x390D20); a world that is sent has none of them (0x2988A0). The places are saved nowhere: `weapon::activate` fills
-  them from the model at every load.
-- **What the patch does.** A calm man (`mission_rule::calm`) who plays a calm clip, his weapon at rest and his sights down,
-  has his left hand and its fingers sent to the **lobby's** place, by the game's own change of a target (0x392CE0,
-  0x390B50); when any of that is over they are sent back to the idle one. No clip of a match asks for the lobby's place, so
-  it is free: it holds the calm hold of his gun (the crate `calm-hold`), on the bone that the idle place hangs on.
-- **A free hand.** Under a motion that says so his left hand goes where the clip has it: the hand's own place, target 5, and
-  no finger set, target 4 (0x393136 passes such a hand over). So it does on a gun without a row and on one with a grip.
-  Then it goes to the calm hold; if he is calm no more, or his gun has none, to the idle place. A reload's clip has a hand
-  there too, and that one is not called back: only while a motion's clip is still in his tree, which it is for the 0.3 s of
-  its way out.
-- **Nothing is kept.** After a rollback the hand is where it was; a game that has loaded a sent world tells it in the man's
-  next whole tick. The place is written again in every step of a man whose hand has to do with it.
-- **A clip that says "idle" again.** The clip by which a man holds an AK-74N, AK-74U, AKMN, RPK or Vityaz, and those of the
-  SR-2M, SR-3M and UMP-45, say so each time they begin anew. The hand would twitch. At a hand that is at the calm hold, or free
-  under a motion, the word is not heard (0x392DE3, 0x390B02); a reload's is.
-- **The left elbow** (`calm_hold/arm.rs`). The hand solver leaves it in the plane where the clip has it (0x3931A0), and the
-  calm clips are made with an AK-74N. On a gun whose hold is nearer to him the forearm would go into his vest. So a row
-  has a turn of the elbow about the line from shoulder to hand. It is made after `process_hands_ik`'s call of the solver
-  (0x295B1C), smoothly over the hand's own 300 ms: 0 at the aiming place, all of it at the calm one. The bones there
-  are each in the space of the bone before it (0x397B40 goes up that chain), so the hand's own matrix is made anew for the
-  turned forearm; every bone's place in the man is reckoned later (0x39F7F0).
-- **The right forefinger** lies on the side of the gun, out of the trigger guard: three joints a row. His right fingers go
-  to the lobby's set by the same change of a target, from the aiming set alone; that set gets the row's forefinger and
-  the other fingers of the aiming set. (The lobby's own forefinger lies at the receiver's lower edge: on a lowered gun it
-  looks as if it hung beside it.)
-- **What it leaves alone:** the place of the right hand, the idle and the reload places, a gun without a row, a gun with a grip fitted
-  for the left hand, and every match that is no mission. The bullets' bones (0x2DA5B0, 0x2DA71C) are made without the hands'
-  places, calm or not.
-
-### 3.161 A bullet at a falling battery (patch 604)
-
-PROVEN in the code and in the game's own physics under Unicorn; not run in a game.
-
-- **The fault, the stock game's.** `check_collision` casts a bullet's flight into the physics world. Bullet's broadphase
-  (`btDbvt::rayTestInternal` 0xB5CA0) hands on the bodies whose boxes the ray meets, and only those are asked
-  themselves. A battery's box is brought up to date by `victory_item_core::tick` alone (0x301140, its call of the
-  physics world's vtable +20h, `update_single_aabb` 0x750F0). That tick is in the step's list 6, the bullets' in list 5
-  (0x321D10): while a battery falls they meet the box of the tick before.
-- **Why games part.** The tree's own box is wider than the body's by what `btDbvt::update` (0xAA710) leaves for the next
-  moves, 5 cm on every side. A game that has just put the battery in, as a load does, has it without. No world tells
-  which. A bullet in those 5 cm hits the battery in one game and passes it in the other; the flight and the bullets'
-  dice differ from then on. The strip is at the lower edge as the fall begins and over the middle at its end (4 to
-  8.5 cm above it, of 11), for the box is the further behind the faster the battery falls.
-- **What was never at stake.** A lying battery is well inside its box, a carried one has no body, and no bullet meets a
-  grenade (group 818h, mask 8, against the ray's 10h).
-- **The patch.** At the entry of the bullets' tick, after the physics step has moved the bodies, 0x750F0 is called for
-  every battery in the world: the bodies of group 0A18h (`activate_physics` 0x301CB0) among those that are not static
-  (the Bullet world's array at +0CCh, which `addRigidBody` 0x9B6C0 fills; the one at +0F8h that the physics tick
-  itself walks holds the players' controllers). Both boxes, the wide and the narrow, then hold the whole battery, so
-  whichever a game has, the ray goes on to the body. The battery's own tick does the same again a little later, which
-  changes nothing: no solver runs in between.
-- **When.** Only in a step in which a bullet moves: on the 50 ms grid (0x321D29) and with one in the air.
-
 ### 3.170 A thing that a mission has carried in both hands (patch 617)
 
 PROVEN in the game's code under Unicorn (`check_mission_thing_026g.py`); not run in a game.
@@ -7668,13 +7668,6 @@ destroyed it turns the row, and every game shows the broken model (patch 619).
 - The game's record of damage (`received_damage`) is added for an attacker of another team only (0x2DA0C6..0x2DA10A), so nothing in a world said what a player did to a friend of the story. At `weapon_stats.hit` (every hit that took health, after that record's add) the patch adds the pain of a hit by a player on a body of his own team to the mission rule's state: by body and player, what struck (a bullet, the gun's stock) apart from what burst (no bullet: a grenade, a trap), in ten-thousandths of a pool. The sums are never begun at zero, not by a restart either.
 - Not run in a game.
 
-### 3.178 The gun out of the picture, a thing in the hand, the work of the hands (patch 626, mission_hands)
-
-- **Said by the rule.** A row of the table of motions says whether the gun is out of the picture while its clip plays and which small thing is in the right hand (`mission_rule::Motion`). `Command::Job` has any man, a player too, calm or not, play a row: patch 606 picks its clip before anything of the calm walk. `Command::Stow` puts a man's gun away until it is given back.
-- **The gun** leaves the scene by patch 36's hiding (`carry.weapon`), and a dead man whose gun is away drops none. Under a motion it goes once the clip has had 300 ms to take him over, and comes back as the clip's blend out begins. Both hands leave it as a fallen player's do (patch 608), and go back to where each was.
-- **The thing** is a model at the bone RightHand, from the bones of each frame that is drawn (patch 85's `on_bones`); a man who is not drawn holds nothing after three frames.
-- **Not seen in a game:** where each thing lies in the palm (`PALM` and the grip points are reckoned from the models), the player's own hands in first person, and whether the clip goes on after the carried thing has changed hands at its grip.
-
 ### 3.177 The recorded lines of a mission's men (patch 625)
 
 PROVEN in the code, the crate's tests and `check_mission_sounds_026g.py`. Not heard in a game.
@@ -7685,3 +7678,10 @@ PROVEN in the code, the crate's tests and `check_mission_sounds_026g.py`. Not he
   only within 250 ms of its start, and the server never sends one again.
 - **Lines of text.** A talk's, the story's and the radio's lines may have a recording too: the server names it beside
   the caption (patch 601). A game without the file shows the caption alone.
+
+### 3.178 The gun out of the picture, a thing in the hand, the work of the hands (patch 626, mission_hands)
+
+- **Said by the rule.** A row of the table of motions says whether the gun is out of the picture while its clip plays and which small thing is in the right hand (`mission_rule::Motion`). `Command::Job` has any man, a player too, calm or not, play a row: patch 606 picks its clip before anything of the calm walk. `Command::Stow` puts a man's gun away until it is given back.
+- **The gun** leaves the scene by patch 36's hiding (`carry.weapon`), and a dead man whose gun is away drops none. Under a motion it goes once the clip has had 300 ms to take him over, and comes back as the clip's blend out begins. Both hands leave it as a fallen player's do (patch 608), and go back to where each was.
+- **The thing** is a model at the bone RightHand, from the bones of each frame that is drawn (patch 85's `on_bones`); a man who is not drawn holds nothing after three frames.
+- **Not seen in a game:** where each thing lies in the palm (`PALM` and the grip points are reckoned from the models), the player's own hands in first person, and whether the clip goes on after the carried thing has changed hands at its grip.

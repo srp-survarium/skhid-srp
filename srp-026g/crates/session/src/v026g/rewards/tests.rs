@@ -107,6 +107,11 @@ fn result(players: Vec<PlayerResult>) -> MatchResult {
     }
 }
 
+/// `outcome` as another match's: its id, and the replay id that goes with it.
+fn as_match(match_id: u32, outcome: MatchResult) -> MatchResult {
+    MatchResult { match_id, replay_id: ReplayId::new(match_id, std::time::UNIX_EPOCH), ..outcome }
+}
+
 /// Alice (team 0): three kills, an assist and a death. Bob (team 1): a
 /// kill and three deaths.
 fn alice_and_bob() -> Vec<PlayerResult> {
@@ -1254,13 +1259,12 @@ fn what_a_match_gives_counts_only_finished_paid_matches_against_players() {
     let mut room = result(players.clone());
     room.paid_as = PaidAs::PrivateRoom;
     results.settle(&room, &store, &terms(), &mut Rng::new(1));
-    let mut bots = result(players.clone());
-    (bots.match_id, bots.paid_as) = (MATCH + 1, PaidAs::WithBots);
+    let mut bots = as_match(MATCH + 1, result(players.clone()));
+    bots.paid_as = PaidAs::WithBots;
     results.settle(&bots, &store, &terms(), &mut Rng::new(1));
     assert_eq!(results.per_match(), None);
 
-    let mut paid = result(players);
-    paid.match_id = MATCH + 2;
+    let mut paid = as_match(MATCH + 2, result(players));
     (paid.players[1].left, paid.players[1].present_at_end) = (true, false);
     let report = results
         .settle(&paid, &store, &terms(), &mut Rng::new(1))
@@ -1341,7 +1345,7 @@ fn a_match_nobody_reached_or_never_played_pays_nothing() {
     assert!(!results.has_unseen(10));
 
     // The match waited for players and never began.
-    let mut waited = result(players);
+    let mut waited = as_match(MATCH + 1, result(players));
     waited.end = MatchEnd::TimeLimit;
     waited.played_ms = None;
     let report = results
@@ -1436,8 +1440,7 @@ fn reports_are_shown_once_and_kept_for_asking() {
     assert!(report.notices_for(99).is_empty());
     assert!(results.has_unseen(10));
     // A second match before she is shown the first.
-    let mut second = result(players);
-    second.match_id = MATCH + 1;
+    let second = as_match(MATCH + 1, result(players));
     let later = Terms {
         now: NOW + 900,
         ..terms()
@@ -1468,8 +1471,7 @@ fn reports_are_shown_once_and_kept_for_asking() {
 
     // Only the last reports are kept.
     for index in 0..KEPT as u32 {
-        let mut next = result(alice_and_bob());
-        next.match_id = 0x1000 + index;
+        let next = as_match(0x1000 + index, result(alice_and_bob()));
         results.settle(&next, &store, &later, &mut Rng::new(3));
     }
     assert!(results.find(MATCH).is_none());
@@ -1814,8 +1816,7 @@ fn the_marks_of_matches_no_longer_kept_go() {
         Ok((7, 2))
     );
     for index in 0..KEPT as u32 {
-        let mut next = result(alice_and_bob());
-        next.match_id = 0x1000 + index;
+        let next = as_match(0x1000 + index, result(alice_and_bob()));
         results.settle(&next, &store, &at(NOW), &mut Rng::new(3));
     }
     assert!(results.find(MATCH).is_none());
@@ -2097,8 +2098,7 @@ fn the_days_first_three_victories_pay_double() {
 
     // The second and the third victory too; the fourth is a plain one.
     for win in 2..=4 {
-        let mut next = result(players.clone());
-        next.match_id = MATCH + win;
+        let next = as_match(MATCH + win, result(players.clone()));
         let report = results
             .settle(&next, &store, &terms(), &mut Rng::new(1))
             .unwrap();
@@ -2155,8 +2155,7 @@ fn the_third_victory_of_the_seventh_day_completes_the_week() {
         }
     ));
     // Once.
-    let mut next = result(players);
-    next.match_id = MATCH + 1;
+    let next = as_match(MATCH + 1, result(players));
     let report = results
         .settle(&next, &store, &terms(), &mut Rng::new(1))
         .unwrap();
@@ -2443,8 +2442,7 @@ fn a_report_whose_screen_may_be_open_is_kept_past_the_last_ones() {
     assert_eq!(results.take_unseen(10).unwrap().report.match_id, MATCH);
     // More matches than are kept end while her screen is open.
     for index in 0..KEPT as u32 + 5 {
-        let mut next = result(alice_and_bob());
-        next.match_id = 0x1000 + index;
+        let next = as_match(0x1000 + index, result(alice_and_bob()));
         results.settle(&next, &store, &terms(), &mut Rng::new(3));
     }
     // A click on a row of her screen is still answered (`3D 00`).
@@ -2459,8 +2457,7 @@ fn a_report_whose_screen_may_be_open_is_kept_past_the_last_ones() {
 
     // A newer screen takes its place (the answer to `41 00` counts too).
     results.shown(10, 0x1000 + 5);
-    let mut next = result(alice_and_bob());
-    next.match_id = 0x2000;
+    let next = as_match(0x2000, result(alice_and_bob()));
     results.settle(&next, &store, &terms(), &mut Rng::new(3));
     assert!(results.find(MATCH).is_none());
     assert!(results.find(0x1000 + 5).is_some());
@@ -2711,7 +2708,7 @@ fn victories_against_bots_run_through_the_days_as_any_do() {
     let mut settled = 0;
     let mut settle = |day: u64, outcome: MatchResult| {
         settled += 1;
-        let outcome = MatchResult { match_id: MATCH + settled, ..outcome };
+        let outcome = as_match(MATCH + settled, outcome);
         let common = Terms { now: NOW + day * 86_400, ..terms() };
         let report = results.settle(&outcome, &store, &common, &mut Rng::new(1)).unwrap();
         let after = account(&store, 10);
@@ -3232,8 +3229,7 @@ fn a_private_rooms_match_takes_no_drop_card() {
         Err(DropCardRefusal::NotAPlayer)
     );
 
-    let mut plain = result(players);
-    plain.match_id = MATCH + 1;
+    let plain = as_match(MATCH + 1, result(players));
     results
         .settle(&plain, &store, &terms(), &mut Rng::new(3))
         .unwrap();
@@ -3382,10 +3378,7 @@ fn at(now: u64) -> Terms {
 }
 
 fn match_of(match_id: u32) -> MatchResult {
-    MatchResult {
-        match_id,
-        ..result(alice_and_bob())
-    }
+    as_match(match_id, result(alice_and_bob()))
 }
 
 /// An update of the server restarts srp. Until 2026-10-12 that forgot the
@@ -4747,7 +4740,6 @@ fn a_won_mission_gives_each_player_there_an_item_of_each_found_stash() {
         assert_eq!(items.len(), 2, "{account_id}");
         let has = owned(&store, account_id);
         assert!(items.iter().all(|id| has.contains(id)), "{account_id}: {items:?}");
-        assert!(account(&store, account_id).drop_cards.contains(&MATCH), "{account_id}: marked");
     }
 }
 
@@ -4781,23 +4773,49 @@ fn no_other_match_gives_an_item_for_stashes() {
     }
 }
 
-/// Also once the server has started again and read its reports.
-#[test]
-fn a_mission_reported_again_gives_nothing_more_from_its_stashes() {
-    let outcome = with_two_stashes(mission_of(0, 300_000));
+/// Everything a settlement writes of an account.
+fn kept_of(store: &GameAccounts, outcome: &MatchResult) -> Vec<String> {
+    outcome.players.iter().map(|player| format!("{:?}", account(store, player.account_id))).collect()
+}
+
+/// `outcome` settled twice: the second time gives nobody anything and makes no report.
+fn assert_settled_once(outcome: &MatchResult) {
     let store = accounts(&outcome.players);
     let results = Results::new();
-    let first = results.settle(&outcome, &store, &terms(), &mut Rng::new(3)).unwrap();
-    let kept = [10, 11].map(|account_id| owned(&store, account_id));
-    let mut repository = MemoryGameRepository::default();
-    results.save_changes(&mut repository);
-    let restored = Results::restored(repository.load_results().unwrap());
-    assert_eq!(stashed(&restored.find(MATCH).expect("kept")), stashed(&first), "shown as it was given");
-    for results in [&results, &restored] {
-        let again = results.settle(&outcome, &store, &terms(), &mut Rng::new(4)).unwrap();
-        assert!(stashed(&again).iter().all(|(_, items)| items.is_empty()));
-        assert_eq!([10, 11].map(|account_id| owned(&store, account_id)), kept);
-    }
+    let first = results.settle(outcome, &store, &terms(), &mut Rng::new(3)).unwrap();
+    assert!(first.players.iter().all(|player| player.reward.money > 0), "the first one pays");
+    let kept = kept_of(&store, outcome);
+    assert!(results.take_unseen(10).is_some());
+
+    assert!(results.settle(outcome, &store, &terms(), &mut Rng::new(4)).is_none());
+    assert_eq!(kept_of(&store, outcome), kept);
+    assert!(!results.has_unseen(10), "no second screen");
+    assert_eq!(results.find(MATCH), Some(first), "the screen is the first one's");
+}
+
+#[test]
+fn a_match_settled_already_pays_nothing() {
+    assert_settled_once(&result(alice_and_bob()));
+}
+
+#[test]
+fn a_mission_settled_already_pays_nothing_and_gives_no_item_of_its_stashes() {
+    assert_settled_once(&with_two_stashes(mission_of(0, 300_000)));
+}
+
+/// As after a restart, which draws the match ids anew.
+#[test]
+fn another_match_of_the_same_id_is_paid() {
+    let players = alice_and_bob();
+    let store = accounts(&players);
+    let results = Results::new();
+    results.settle(&result(players.clone()), &store, &terms(), &mut Rng::new(1)).unwrap();
+    let mut later = result(players);
+    later.replay_id = ReplayId::new(MATCH, std::time::UNIX_EPOCH + std::time::Duration::from_secs(1));
+    let before = account(&store, 10).generic_money;
+    let report = results.settle(&later, &store, &terms(), &mut Rng::new(2)).unwrap();
+    assert!(report.players[0].reward.money > 0);
+    assert!(account(&store, 10).generic_money > before);
 }
 
 /// An account that left and came back has two places in the result, and is one player.

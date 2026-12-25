@@ -492,7 +492,9 @@ impl matches::ResultsSink for Settler {
             None if result.end == rewards::MatchEnd::NotMade => log::info!(
                 "Match {match_id:#x}: called off before its countdown; nothing to settle"
             ),
-            None => log::info!("Match {match_id:#x}: nobody came; nothing to settle"),
+            None if result.end == rewards::MatchEnd::NoShow => log::info!("Match {match_id:#x}: nobody came; nothing to settle"),
+            // Settled already: `settle` has said so.
+            None => {}
         }
         // Seats only, nothing written: the results stay held.
         self.inbox.match_finished(MatchFinished {
