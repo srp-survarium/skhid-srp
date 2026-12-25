@@ -92,7 +92,11 @@ pub(super) fn faults(sources: &Sources) -> Vec<FileFault> {
                 told(line, TrialSlip::LaidTwice(thing));
             }
         }
-        let acts = test.block().all("do").flat_map(|line| line.block().every());
+        let acts = test
+            .block()
+            .at_most_once("do")
+            .into_iter()
+            .flat_map(|line| line.block().every());
         let hints = test
             .block()
             .all("at")
