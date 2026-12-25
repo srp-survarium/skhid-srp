@@ -150,7 +150,7 @@ fn named_rows(motions: &Motions) -> impl Iterator<Item = (Kind, &Name, Motion)> 
     let acts = motions.acts.iter().map(|(name, act)| (Kind::Act, name, once(act.clip.as_ref())));
     let works = motions.works.iter().map(|(name, work)| {
         let held = listed(work.base, Some(&work.clip));
-        let row = held.map(|held| row(held, Played::Held { into: None, held: held.part.clip, out: None }));
+        let row = held.map(|held| row(held, held.times, Played::Held { into: None, held: held.part.clip, out: None }));
         (Kind::Work, name, row)
     });
     poses.chain(gestures).chain(acts).chain(works).filter_map(|(kind, name, row)| Some((kind, name, row?)))

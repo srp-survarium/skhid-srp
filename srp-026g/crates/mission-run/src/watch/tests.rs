@@ -93,7 +93,6 @@ impl Watched {
     on use=tree prompt=\"Ring\" {
         win
     }";
-        let ring = format!("{ring}{more}");
         let play = Play::of(&Bell {
             head: "fact rung 0 min=0 max=9",
             stages: &[("ring", ring), ("rest", rest)],
