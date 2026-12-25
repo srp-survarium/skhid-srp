@@ -282,12 +282,24 @@ fn in_order(order: &Order) -> Option<&'static str> {
     }
 }
 
-/// The sites where somebody lives.
+/// The sites where somebody lives; of a home that is drawn, each that can be.
 fn homes_of(mission: &Mission) -> impl Iterator<Item = &Site> {
-    mission.cast.groups.values().filter_map(|group| match &group.life {
-        Some(Routine::Site(site)) => Some(&mission.map.sites[site]),
+    let homes = mission.cast.groups.values().filter_map(|group| match &group.life {
+        Some(Routine::Site(site)) => Some(site),
         Some(Routine::Patrol(_)) | None => None,
-    })
+    });
+    let is_home = move |site: &Name| {
+        let mut homes = homes.clone();
+        homes.any(|home| home == site || can_be_drawn_as(mission, home, site))
+    };
+    mission.map.sites.iter().filter(move |(name, _)| is_home(name)).map(|(_, site)| site)
+}
+
+/// Whether some option has this alias stand for the `thing`.
+fn can_be_drawn_as(mission: &Mission, alias: &Name, thing: &Name) -> bool {
+    let options = mission.head.variants.iter().flat_map(|variant| &variant.options);
+    let mut aliases = options.flat_map(|option| &option.aliases);
+    aliases.any(|own| own.name == *alias && own.names == *thing)
 }
 
 /// What the mission says of its people, their sites and its levels that changes nothing yet: its story goes on without it.
@@ -534,6 +546,22 @@ mod tests {
         mission.cast.groups.get_mut(&name("herd")).expect("a herd").life = Some(Routine::Site(name("lodge")));
         let all = ["the sites' `boss-inside`"];
         assert_eq!(of_the_map(&mission), all);
+
+        // The herd lives at the lodge or at a meadow, as it is drawn, and only the lodge has something to say.
+        let lodge = mission.map.sites[&name("lodge")].clone();
+        mission.map.sites.insert(name("meadow"), Site { when_wary: None, ..lodge });
+        mission.cast.groups.get_mut(&name("herd")).expect("a herd").life = Some(Routine::Site(name("home")));
+        let mut lives_at = |sites: &[&str]| {
+            let option = |site: &&str| Choice {
+                name: name(site),
+                weight: None,
+                aliases: vec![Alias { name: name("home"), names: name(site) }],
+            };
+            mission.head.variants = vec![Variant { name: name("where"), options: sites.iter().map(option).collect() }];
+            of_the_map(&mission)
+        };
+        assert_eq!(lives_at(&["meadow"]), Vec::<&str>::new());
+        assert_eq!(lives_at(&["meadow", "lodge"]), all);
     }
 
     #[test]
