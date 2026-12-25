@@ -241,6 +241,8 @@ fn restored(going: &Going, one: &Move) -> (State, Duration) {
         // A round that goes back to a checkpoint ends the way ([`Playing::sent_back`]).
         restarts_used: 0,
         fight_over: going.fight_over,
+        // The search plays no fights: whether a way exists does not hang on how men come.
+        pressures: Default::default(),
         // A move's round leaves no track waiting.
         waiting: Vec::new(),
         goes_on: None,

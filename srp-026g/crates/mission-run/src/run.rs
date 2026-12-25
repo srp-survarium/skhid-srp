@@ -32,6 +32,7 @@ mod track_tests;
 mod conditions;
 mod live;
 mod plans;
+mod pressure;
 mod remarks;
 mod round;
 mod search;
@@ -41,7 +42,7 @@ mod tests;
 mod timeline;
 mod uses;
 
-pub use conditions::World;
+pub use conditions::{WaveMen, World};
 pub use plans::Plan;
 pub use remarks::Said;
 pub use round::{Happened, Mark, Round};
@@ -108,6 +109,7 @@ impl Run {
             talked: BTreeSet::new(),
             restarts_used: 0,
             fight_over: false,
+            pressures: BTreeMap::new(),
             waiting: Vec::new(),
             goes_on: None,
             remarked: BTreeMap::new(),

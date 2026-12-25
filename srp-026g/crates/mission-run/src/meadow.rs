@@ -11,7 +11,7 @@ use mission::words::{Alarm, Alert, Bark, Caption, Relation};
 use mission::{Company, Drawn, Member, Mission, Name, Played, Seconds, Who};
 use mission_content::{FileFault, GameData, compile, files};
 
-use super::run::{Happened, Round, Run, World};
+use super::run::{Happened, Round, Run, WaveMen, World};
 
 /// What every mission here is made of, beside what it has of its own.
 const FILES: &[(&str, &str)] = &[
@@ -215,6 +215,8 @@ pub struct Meadow {
     pub counted: u8,
     /// Who has the one thing that is carried.
     pub carrier: Option<Who>,
+    /// Where the men of the waves stand.
+    pub waves: BTreeMap<u16, WaveMen>,
 }
 
 impl World for Meadow {
@@ -270,6 +272,10 @@ impl World for Meadow {
             }
             Happening::Found(_) | Happening::Sprung(_) => panic!("{happening:?} is the story's to know"),
         }
+    }
+
+    fn wave(&self, wave: u16) -> WaveMen {
+        self.waves.get(&wave).copied().unwrap_or_default()
     }
 }
 

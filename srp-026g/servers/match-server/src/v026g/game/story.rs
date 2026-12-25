@@ -302,6 +302,7 @@ impl Game {
             places: men,
             reckoned: &reckoned,
             presence: &|man| people.presence(man),
+            is_held: &|man| people.is_held(man),
             friends: &|man| people.friend(man, at),
             watch: &watch,
             counts_on: &counts_on,
@@ -316,7 +317,7 @@ impl Game {
 
     fn do_due(&mut self, story: &mut Story, due: Due, now: Instant) {
         // The match keeps and puts back nothing yet: a mission that asks for it is refused (missions/unmet.rs).
-        let Due { deeds, released, told, plans, words, gestures, noted, end, handled, checkpoint: _, restart: _ } = due;
+        let Due { deeds, released, pressed, called_off, told, plans, words, gestures, noted, end, handled, checkpoint: _, restart: _ } = due;
         for note in noted {
             log::info!("Match {:#x}: the story: {note}", self.id);
         }
@@ -337,6 +338,10 @@ impl Game {
             && let Some(people) = self.own.people_mut()
         {
             people.let_come(wave, at);
+        }
+        if let Some(people) = self.own.people_mut() {
+            pressed.iter().for_each(|&wave| people.let_one_come(wave, at));
+            called_off.iter().for_each(|&wave| people.call_off(wave));
         }
         if let Some(end) = end {
             // Those who are here are shown the mission as it stands at its verdict.
@@ -377,8 +382,8 @@ impl Game {
                     let waits = Waits { for_entry: *entry_wait, for_body: *wait_at_most };
                     let start = match timing {
                         Timing::Now => Start::After(*after),
-                        // The director counts its `after`.
-                        Timing::Paced => Start::ByDirector,
+                        // The director counts its `after`; a pressure's men come as the fight loses them.
+                        Timing::Paced | Timing::Pressure(_) => Start::ByDirector,
                     };
                     people.send(*wave, from, start, waits, order.as_ref(), at);
                 }

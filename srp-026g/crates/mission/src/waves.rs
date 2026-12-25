@@ -1,6 +1,6 @@
 //! The waves of a mission's story: each has a number, and its people are part of the cast of a match.
 
-use crate::story::{Deed, Rule, Step};
+use crate::story::{Deed, Rule, Step, Timing};
 use crate::talk::{Answer, Question};
 use crate::{Mission, Name};
 
@@ -11,6 +11,8 @@ pub(crate) struct Size {
     pub group: Name,
     pub count: i64,
     pub per_player: Option<f64>,
+    /// The level's factor is for how many come: not for a pressure's "at most".
+    pub takes_factor: bool,
 }
 
 impl Mission {
@@ -35,10 +37,12 @@ impl Mission {
                 group,
                 count,
                 per_player,
+                timing,
                 ..
             }) = step
             {
                 waves.push(Size {
+                    takes_factor: !matches!(timing, Timing::Pressure(_)),
                     wave: *wave,
                     group: group.clone(),
                     count: *count,
@@ -81,7 +85,7 @@ impl Mission {
         chapters.chain(stages).chain(tracks).flatten()
     }
 
-    fn each_step(&mut self, each: &mut dyn FnMut(&mut Step)) {
+    pub(crate) fn each_step(&mut self, each: &mut dyn FnMut(&mut Step)) {
         let mut all = |steps: &mut Vec<Step>| Step::walk_mut(steps, each);
         let chapters = self.chapters.values_mut().map(|chapter| &mut chapter.rules);
         let stages = self.stages.values_mut().map(|stage| &mut stage.rules);

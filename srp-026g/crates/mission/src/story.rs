@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use crate::condition::{Condition, Quantity};
 use crate::names::{Asks, NameKind, all};
 use crate::words::{How, HumanEvent, OnOff, TaskVerb};
-use crate::{Arrival, Metres, Mission, Name, Played, Seconds, Speaker, Spot, Text, Whereabouts, Who};
+use crate::{Arrival, Metres, Mission, Name, Played, Seconds, Span, Speaker, Spot, Text, Whereabouts, Who};
 
 /// Something that is asked of the players.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -324,12 +324,26 @@ pub enum Deed {
 }
 
 /// Who decides when a wave comes, once its `after` has passed.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Timing {
     /// The director, when the players can take it.
     Paced,
     /// Nobody: it comes at once.
     Now,
+    /// Its men come one by one, as the fight loses them: the author's "pressure". The wave's `count` is how many come at most.
+    Pressure(Pressure),
+}
+
+/// A fight that goes on while something holds.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Pressure {
+    /// So many of its men are in the fight with one player: when fewer are, one more comes.
+    pub keep: i64,
+    pub per_player: Option<f64>,
+    /// It ends when this no longer holds.
+    pub holds: Condition,
+    /// Seconds from one man to the next, at the least. None: the next one comes as soon as he is wanted.
+    pub every: Option<Span>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -596,11 +610,14 @@ impl Asks for Deed {
                 after: _,
                 entry_wait: _,
                 wait_at_most: _,
-                timing: _,
+                timing,
                 order,
                 count: _,
                 per_player: _,
             } => {
+                if let Timing::Pressure(pressure) = timing {
+                    pressure.holds.asks(each);
+                }
                 each(NameKind::Group, group);
                 all(NameKind::Point, from, each);
                 order.asks(each);

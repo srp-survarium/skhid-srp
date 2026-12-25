@@ -8,7 +8,7 @@ use mission::words::{Alarm, Alert, Relation};
 use mission::{Drawn, Name};
 
 use super::men::{Gone, Men};
-use super::super::World;
+use super::super::{WaveMen, World};
 
 /// The choices of one playing of a move, turned like an odometer until every way the world can answer has been played.
 #[derive(Default)]
@@ -200,5 +200,9 @@ impl World for Free<'_> {
     // That a talk is done the story knows itself.
     fn is_so(&self, happening: &Happening) -> bool {
         self.one_of(Asked::So(happening.clone()), 2) == 1
+    }
+
+    fn wave(&self, _: u16) -> WaveMen {
+        WaveMen::default()
     }
 }

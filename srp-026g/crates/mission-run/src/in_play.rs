@@ -42,6 +42,10 @@ pub struct Due {
     pub deeds: Vec<Deed>,
     /// The paced wave that the director lets come now. It was sent among the deeds of this moment or of an earlier one.
     pub released: Option<u16>,
+    /// The waves of pressures of which one more man comes now.
+    pub pressed: Vec<u16>,
+    /// The waves of which whoever has not come yet never does.
+    pub called_off: Vec<u16>,
     /// What the panels are told, in this order.
     pub told: Vec<Told>,
     /// The groups whose plan for a fight has changed.
@@ -345,6 +349,8 @@ impl InPlay {
             checkpoint,
             deeds: round.deeds,
             released: None,
+            pressed: round.pressed,
+            called_off: round.called_off,
             gestures: self.scenes.gestures(),
             told,
             plans: Vec::new(),

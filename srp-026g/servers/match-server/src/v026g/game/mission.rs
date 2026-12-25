@@ -402,6 +402,29 @@ impl People {
         }
     }
 
+    /// One more man of the wave of this number comes, at the time `time`.
+    pub(super) fn let_one_come(&mut self, wave: u16, time: StoryTime) {
+        let men = self.mission.cast.men();
+        let next = men.iter().enumerate().find(|&(man, member)| member.wave == Some(wave) && self.standing.bodies.is_held(man));
+        if let Some((man, _)) = next {
+            log::info!("The pressure lets the mission's man {man} come at {time}");
+            self.standing.bodies.let_come(man, time);
+        }
+    }
+
+    /// Whoever of the wave of this number has not come yet never does.
+    pub(super) fn call_off(&mut self, wave: u16) {
+        for (man, member) in self.mission.cast.men().into_iter().enumerate() {
+            if member.wave == Some(wave) {
+                self.standing.bodies.call_off(man);
+            }
+        }
+    }
+
+    pub(super) fn is_held(&self, man: usize) -> bool {
+        self.standing.bodies.is_held(man)
+    }
+
     /// Whether somebody comes in as soon as a world shows that he can, or a world has to show what the games have.
     pub(super) fn need_world(&self) -> bool {
         let is_waiting = (self.standing.bodies.is_anybody_waiting() || self.is_anybody_leaving()) && self.sight.has_map_data();

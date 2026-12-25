@@ -7,6 +7,7 @@ use mission::words::TaskVerb;
 use mission::{Name, Text};
 
 use super::live::{Clock, RuleAt};
+use super::pressure::Running;
 
 /// All that the story remembers. Every time in it is counted from the mission's start.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -52,6 +53,8 @@ pub struct State {
     pub restarts_used: u32,
     /// The story has ended the fight, for good.
     pub(super) fight_over: bool,
+    /// The pressures that run, by the numbers of their waves.
+    pub(super) pressures: BTreeMap<u16, Running>,
     /// The tracks that are switched on and have not begun yet, in the order in which they were. A round leaves none;
     /// a checkpoint that is met while some wait keeps them.
     pub(super) waiting: Vec<Name>,
@@ -91,6 +94,7 @@ impl State {
             remarked: self.remarked.clone(),
             remarks_held: self.remarks_held.clone(),
             fight_over: self.fight_over,
+            pressures: self.pressures.clone(),
             waiting: self.waiting.clone(),
             goes_on,
         }

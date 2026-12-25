@@ -222,6 +222,11 @@ impl Bodies {
         }
     }
 
+    /// Whether he has been sent and waits to be let come.
+    pub fn is_held(&self, man: usize) -> bool {
+        matches!(self.0[man].state, State::Sent { due: None, .. })
+    }
+
     /// Whoever is still to come with a wave or by the story's word never comes. One whom the games have been told to let
     /// in comes all the same.
     pub fn call_off(&mut self, man: usize) {

@@ -6,7 +6,7 @@ pub(crate) mod tests;
 use std::collections::BTreeMap;
 
 use mission::story::{
-    Chapter, Deed, Event, Fires, Goal, Happening, Led, Objective, Order, Rule, Stage, Step, Tally, Timing, Track, Trail,
+    Chapter, Deed, Event, Fires, Goal, Happening, Led, Objective, Order, Rule, Stage, Step, Tally, Pressure, Timing, Track, Trail,
 };
 use mission::{Company, Name, Seconds, Speaker, Spot, Text, Who};
 
@@ -313,6 +313,7 @@ fn step(reader: &mut Reader, line: Given) -> Option<Step> {
         StepKind::Dismiss => Step::Deed(Deed::Dismiss(line.one("g"))),
         StepKind::Spring => Step::Deed(Deed::Spring(line.one("a"))),
         StepKind::Wave => Step::Deed(wave(reader, line)?),
+        StepKind::Pressure => Step::Deed(pressure(reader, line)?),
         // Read with the "if" before them, in [`steps`].
         StepKind::If | StepKind::Else => return None,
         StepKind::Do
@@ -345,7 +346,6 @@ fn step(reader: &mut Reader, line: Given) -> Option<Step> {
         | StepKind::Ask
         | StepKind::Together
         | StepKind::OnTimeout
-        | StepKind::Pressure
         | StepKind::Treat => {
             reader.not_yet(line);
             return None;
@@ -385,6 +385,34 @@ fn wave(reader: &mut Reader, line: Given) -> Option<Deed> {
         order,
         count: line.one("count"),
         per_player: line.at_most_one("per-player"),
+    })
+}
+
+/// A pressure is a wave whose men come one by one, so it is compiled as one, of as many men as come at most.
+fn pressure(reader: &mut Reader, line: Given) -> Option<Deed> {
+    let order = match line.block().at_most_once("order") {
+        Some(own) => Some(order(reader, own)?),
+        None => None,
+    };
+    let holds: Written = line.one("while");
+    let pressure = Pressure {
+        keep: line.one("keep"),
+        per_player: line.at_most_one("per-player"),
+        holds: reader.condition(&holds),
+        every: line.at_most_one("every"),
+    };
+    Some(Deed::Wave {
+        // `Mission::number_waves` gives it its number.
+        wave: 0,
+        group: reader.one(line, "g"),
+        from: line.one("from"),
+        after: None,
+        entry_wait: Seconds(ENTRY_WAIT),
+        wait_at_most: Seconds(WAIT_AT_MOST),
+        timing: Timing::Pressure(pressure),
+        order,
+        count: line.one("at-most"),
+        per_player: None,
     })
 }
 
