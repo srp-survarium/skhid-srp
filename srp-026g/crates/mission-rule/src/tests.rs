@@ -1061,6 +1061,36 @@ fn the_work_of_hands_is_played_by_any_man_calm_or_not_until_he_ends_it_or_cannot
 }
 
 #[test]
+fn two_calm_men_begin_a_motion_of_two_on_one_tick_or_neither_does() {
+    let pair = Command::Pair { places: [place(7), place(8)], motions: [ONCE, HELD].map(Option::unwrap) };
+    let mut man = Actor::new();
+    man.told(0, spawn(8, 1, 1));
+    assert_eq!(man.told(100, pair), Stepped::Fault(Fault::NotCalm), "one of the two is not calm");
+    assert_eq!(man.plays([100]), [None]);
+    man.told(200, calm(8, true));
+    man.told(300, pair);
+    let began = |at| through_the_world(&man.0).motion(everybody(), place(at), 300, 0).map(|playing| playing.since);
+    assert_eq!([began(7), began(8)], [Some(300); 2]);
+    assert!(man.0.has(pair));
+    // a shot: the server ends both parts
+    man.told(400, motion(8, None));
+    assert!(!man.0.has(pair));
+    assert!(motion(7, None).replaces(pair) && motion(8, None).replaces(pair) && calm(8, false).replaces(pair));
+    assert!(pair.replaces(motion(8, ONCE)) && !pair.replaces(motion(9, ONCE)));
+}
+
+#[test]
+fn a_restart_leaves_no_half_of_a_motion_of_two() {
+    let pair = Command::Pair { places: [place(7), place(8)], motions: [ONCE.unwrap(); 2] };
+    let mut man = Actor::new();
+    man.told(0, spawn(8, 1, 1));
+    man.told(0, calm(8, true));
+    man.told(100, pair);
+    man.told(200, Command::Restart { nth: 1, from: PointRow::new(0).unwrap() });
+    assert!([7, 8].into_iter().all(|at| man.0.motion(everybody(), place(at), 200, 0).is_none()));
+}
+
+#[test]
 fn a_gun_that_is_put_away_stays_so_until_the_man_has_it_again() {
     let stow = |stowed| Command::Stow { place: place(19), stowed };
     let mut state = State::EMPTY;

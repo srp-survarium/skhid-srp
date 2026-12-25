@@ -274,6 +274,9 @@ pub enum Command {
     /// As [`Motion`](Self::Motion), for work of his hands: any place plays it, a player's too, calm or not, and it goes
     /// before a motion that he was told.
     Job { place: Place, motion: Option<MotionRow> },
+    /// Two calm bodies play the two parts of one motion from now on, both begun at the same tick. [`Motion`](Self::Motion)
+    /// without a motion ends either part.
+    Pair { places: [Place; 2], motions: [MotionRow; 2] },
     /// The man at `place` has no gun to be seen from now on, or has it again.
     Stow { place: Place, stowed: bool },
     /// The sound plays at its point from now on, for as long as it has strokes or until it is ended. One that still
@@ -316,6 +319,8 @@ const _: () = assert!(DOORS as u32 <= 1 << DOOR_ROW_BITS);
 /// Of a command about the thing, below what it names.
 const TURN_BITS: u32 = 1;
 const NTH_BITS: u32 = u8::BITS;
+/// The bits of a command about two bodies: both places below both motions.
+pub(crate) const PAIR_BITS: u32 = 2 * (PLACE_BITS + u8::BITS);
 /// The bits of a restart.
 pub(crate) const RESTART_BITS: u32 = NTH_BITS + PointRow::BITS;
 
@@ -337,6 +342,8 @@ impl Command {
             | Command::Motion { place, .. }
             | Command::Job { place, .. }
             | Command::Stow { place, .. } => Some(place),
+            // it is told on the first one's lane
+            Command::Pair { places: [first, _], .. } => Some(first),
             Command::Say(said) => Some(said.place),
             Command::End(_)
             | Command::FightEnded
@@ -363,8 +370,18 @@ impl Command {
             }
             // only a calm man plays a motion
             Command::Calm { place, calm: None } => {
-                matches!(earlier, Command::Calm { place: of, .. } | Command::Motion { place: of, .. } if of == place)
+                match earlier {
+                    Command::Calm { place: of, .. } | Command::Motion { place: of, .. } => of == place,
+                    Command::Pair { places, .. } => places.contains(&place),
+                    _ => false,
+                }
             }
+            // neither of the two plays what he was told before
+            Command::Pair { places, .. } => match earlier {
+                Command::Motion { place: of, .. } => places.contains(&of),
+                Command::Pair { places: of, .. } => of == places,
+                _ => false,
+            },
             Command::Calm { place, calm: Some(_) } => {
                 matches!(earlier, Command::Calm { place: of, .. } if of == place)
             }
@@ -374,9 +391,12 @@ impl Command {
             Command::LayTrap(trap) | Command::TakeTrap(trap) => {
                 matches!(earlier, Command::LayTrap(of) | Command::TakeTrap(of) if of == trap)
             }
-            Command::Motion { place, .. } => {
-                matches!(earlier, Command::Motion { place: of, .. } if of == place)
-            }
+            // who is told to end his part of a pair is not told the pair again, and nor is the other, who is told so too
+            Command::Motion { place, .. } => match earlier {
+                Command::Motion { place: of, .. } => of == place,
+                Command::Pair { places, .. } => places.contains(&place),
+                _ => false,
+            },
             Command::Job { place, .. } => matches!(earlier, Command::Job { place: of, .. } if of == place),
             Command::Stow { place, .. } => matches!(earlier, Command::Stow { place: of, .. } if of == place),
             Command::BeginSound(sound) | Command::EndSound(sound) => {
@@ -418,6 +438,11 @@ impl Command {
             Command::Job { place, motion } => {
                 let bits = u32::from(place.get()) | u32::from(MotionRow::number(motion)) << PLACE_BITS;
                 (Code::Job, Payload(bits))
+            }
+            Command::Pair { places: [first, second], motions: [one, other] } => {
+                let places = u32::from(first.get()) | u32::from(second.get()) << PLACE_BITS;
+                let motions = u32::from(MotionRow::number(Some(one))) | u32::from(MotionRow::number(Some(other))) << u8::BITS;
+                (Code::Pair, Payload(places | motions << (2 * PLACE_BITS)))
             }
             Command::Stow { place, stowed } => {
                 (Code::Stow, Payload(u32::from(place.get()) | u32::from(stowed) << PLACE_BITS))
@@ -479,6 +504,13 @@ impl Command {
                 place: place?,
                 motion: MotionRow::of_number((bits >> PLACE_BITS) as u8),
             }),
+            Code::Pair => {
+                let second = Place::new(((bits >> PLACE_BITS) & ((1 << PLACE_BITS) - 1)) as u8)?;
+                let motions = bits >> (2 * PLACE_BITS);
+                let [one, other] = [motions, motions >> u8::BITS].map(|number| MotionRow::of_number(number as u8));
+                let places = [place?, second];
+                (places[0] != second).then_some(Command::Pair { places, motions: [one?, other?] })
+            }
             Code::Stow => Some(Command::Stow { place: place?, stowed: bits >> PLACE_BITS != 0 }),
             Code::BeginSound => SoundRow::new(bits as u8).map(Command::BeginSound),
             Code::EndSound => SoundRow::new(bits as u8).map(Command::EndSound),
