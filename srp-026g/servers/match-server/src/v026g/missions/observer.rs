@@ -12,12 +12,12 @@ use mission::{Mission, Name};
 
 use super::bodies::Presence;
 use super::crowd::{Crowd, Somebody};
-use super::in_play::Scene;
+use mission_run::in_play::Scene;
 use super::men_in_places::MenInPlaces;
-use super::run::World;
-use super::tell::{Around, Does};
-use super::watch::{Eye, Lying, Player, Press, Sight, is_at};
-use super::word::Friend;
+use mission_run::run::World;
+use mission_run::tell::{Around, Does};
+use mission_run::watch::{Eye, Lying, Player, Press, Sight, is_at};
+use mission_run::word::Friend;
 use crate::v026g::bots::Did;
 
 #[cfg(test)]
@@ -287,7 +287,9 @@ impl World for Look<'_> {
                 character.is_some_and(|character| is_at(&self.crowd.mission.map, at, character.feet))
             }
             // Nothing is played to its end yet, and what else happens does not last.
-            Happening::Done(_) | Happening::Use { .. } | Happening::Seen(_) | Happening::Human(_) => false,
+            Happening::Done(_) | Happening::Use { .. } | Happening::Seen(_) | Happening::Human(_) | Happening::Tripped(_) => false,
+            // What a target has left the story keeps itself.
+            Happening::Damaged(_) | Happening::Mended(_) | Happening::Destroyed(_) => false,
         }
     }
 }

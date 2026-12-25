@@ -1,8 +1,8 @@
 {
-  "form": 31,
-  "hash": "78e3fa2f8e48d0f80fe5bb5bce5c9092e3f95c930613cf8e6b070c54fb385fa4",
+  "form": 34,
+  "hash": "2c6868c897fc357f224085998df6771977f4acfba219705287309b322b538c71",
   "mission": {
-    "sources": "61184a2d3806ca862ae059834d35532f8c1ff8fe5f4a3e7942e4371da5ed6dc5",
+    "sources": "85ec1633737185c84ed912b907bdcf9fa409d9bcd999f7874c01c5112ae3fc3a",
     "head": {
       "name": "first",
       "version": 1,
@@ -1077,15 +1077,20 @@
         ],
         "spares": [
           "millers"
+        ],
+        "told": [
+          "weaver"
         ]
       },
       "gate": {
         "at": [
           "well"
         ],
-        "spares": []
+        "spares": [],
+        "told": []
       }
     },
+    "targets": {},
     "objectives": {
       "find": {
         "order": 2,
@@ -1471,6 +1476,24 @@
             "fires": "Once",
             "steps": [
               "Win"
+            ]
+          },
+          {
+            "line": 14,
+            "on": {
+              "Happening": {
+                "Tripped": "gate"
+              }
+            },
+            "prompt": null,
+            "only_if": null,
+            "fires": "Once",
+            "steps": [
+              {
+                "Deed": {
+                  "Hint": "Mind the grass."
+                }
+              }
             ]
           }
         ]

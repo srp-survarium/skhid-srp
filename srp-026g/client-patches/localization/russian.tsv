@@ -4956,6 +4956,7 @@ st_srp_rooms_enter_anyway	Войти так
 st_srp_rooms_enter_empty	В пустую комнату
 st_srp_rooms_exit	Выйти
 st_srp_rooms_experimental	эксп.
+st_srp_rooms_free_place	Свободное место
 st_srp_rooms_in_match	Играют
 st_srp_rooms_in_queue	В очереди
 st_srp_rooms_join	Войти
@@ -4981,6 +4982,12 @@ st_srp_rooms_map_by_vote	Карта выбирается голосование�
 st_srp_rooms_map_mode	Карта и режим
 st_srp_rooms_maps	Карты
 st_srp_rooms_max	Макс. уровень
+st_srp_rooms_mission	Миссия
+st_srp_rooms_mission_easy	Легко
+st_srp_rooms_mission_hard	Сложно
+st_srp_rooms_mission_normal	Обычно
+st_srp_rooms_mission_players	от %1$s до %2$s игроков
+st_srp_rooms_mission_time	до %1$s минут
 st_srp_rooms_modes	Режимы
 st_srp_rooms_my_room	Моя комната
 st_srp_rooms_name	Название
@@ -5004,6 +5011,7 @@ st_srp_rooms_open	свободно
 st_srp_rooms_open_slots	свободно: %1$s
 st_srp_rooms_owner_tag	владелец
 st_srp_rooms_part_bots	С ботами
+st_srp_rooms_part_mission	Миссии
 st_srp_rooms_part_open	Открытые комнаты
 st_srp_rooms_part_pin	С PIN
 st_srp_rooms_pin	PIN

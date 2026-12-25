@@ -1,5 +1,5 @@
-//! How alarmed a mission's groups are: for the story, which asks it (`missions::run::World`), for the posts of their sites
-//! (`missions::guard`) and for the men who go with the players; and what their men do that the players are told of (`missions::tell`).
+//! How alarmed a mission's groups are: for the story, which asks it (`mission_run::run::World`), for the posts of their sites
+//! (`missions::guard`) and for the men who go with the players; and what their men do that the players are told of (`mission_run::tell`).
 
 use std::time::Duration;
 

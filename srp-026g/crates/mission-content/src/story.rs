@@ -109,6 +109,7 @@ fn event(reader: &mut Reader, line: Given) -> Option<Event> {
             })
         }
         EventKind::Seen => Event::Happening(Happening::Seen(line.one("seen"))),
+        EventKind::Tripped => Event::Happening(Happening::Tripped(line.one("tripped"))),
         EventKind::Timer => Event::Timer(line.one("timer")),
         EventKind::When => Event::When(reader.condition(&line.one("when"))),
         EventKind::Done => Event::Happening(Happening::Done(reader.one(line, "done"))),
@@ -118,6 +119,9 @@ fn event(reader: &mut Reader, line: Given) -> Option<Event> {
         }),
         EventKind::NoProgress => Event::NoProgress(line.one("no-progress")),
         EventKind::Human => Event::Happening(Happening::Human(line.one("human"))),
+        EventKind::Damaged => Event::Happening(Happening::Damaged(line.one("damaged"))),
+        EventKind::Mended => Event::Happening(Happening::Mended(line.one("mended"))),
+        EventKind::Destroyed => Event::Happening(Happening::Destroyed(line.one("destroyed"))),
         EventKind::Leave
         | EventKind::Stay
         | EventKind::Shot
@@ -130,15 +134,11 @@ fn event(reader: &mut Reader, line: Given) -> Option<Event> {
         | EventKind::Dropped
         | EventKind::Delivered
         | EventKind::Found
-        | EventKind::Tripped
         | EventKind::Disarmed
         | EventKind::Opened
         | EventKind::Sprung
         | EventKind::Left
         | EventKind::Spent
-        | EventKind::Damaged
-        | EventKind::Destroyed
-        | EventKind::Mended
         | EventKind::Thrown => {
             reader.not_yet(line);
             return None;
@@ -340,11 +340,16 @@ pub(crate) fn order_among(reader: &mut Reader, line: Given, orders: Vec<Given>) 
             at: order.one("at"),
             seconds: order.one("seconds"),
         },
-        OrderKind::Hunt
-        | OrderKind::Ambush
-        | OrderKind::Carry
-        | OrderKind::LookForMissing
-        | OrderKind::Wreck => {
+        // Without seconds it is the order at a target that fire hurts, which is not built.
+        OrderKind::Wreck => match order.at_most_one("seconds") {
+            Some(seconds) => Order::Wreck { target: order.one("target"), seconds },
+            None => {
+                let form = Unfit::NotYet("wreck without seconds=".to_owned());
+                reader.fault(Fault::new(order.node.line, form));
+                return None;
+            }
+        },
+        OrderKind::Hunt | OrderKind::Ambush | OrderKind::Carry | OrderKind::LookForMissing => {
             reader.not_yet(*order);
             return None;
         }

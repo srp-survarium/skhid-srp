@@ -4,7 +4,7 @@ use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
 
-use crate::{Mission, Name};
+use crate::{Mission, Name, Seconds, Text};
 use crate::map::{Map, Position};
 use crate::names::{Asks, NameKind, all};
 
@@ -27,13 +27,53 @@ pub struct Trap {
     pub at: Vec<Name>,
     /// The sides whose men it does not catch.
     pub spares: BTreeSet<Name>,
+    /// Who of the cast knows where they lie, and walks round.
+    pub told: BTreeSet<Name>,
 }
 
 impl Trap {
+    /// Whether one of them lies where this is.
+    pub fn lies_at(&self, place: Position, map: &Map) -> bool {
+        self.at.iter().any(|point| is_in_reach(map.points[point].position, place))
+    }
+
     /// Whether a man of this side whose feet are here is caught by one of them.
     pub fn catches(&self, side: &Name, feet: Position, map: &Map) -> bool {
         let mut traps = self.at.iter().map(|point| map.points[point].position);
         !self.spares.contains(side) && traps.any(|trap| is_in_reach(trap, feet))
+    }
+}
+
+/// A thing with lives that can be wrecked. One that is hurt by work, the only kind that is built: a man under the order
+/// "wreck" who finishes his work at it takes a life, and bullets and grenades do not hurt it. With no life left it is
+/// destroyed, for good.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Target {
+    /// Where it stands.
+    pub at: Name,
+    pub title: Text,
+    /// What it has as the mission begins, 1 to 9.
+    pub lives: u8,
+    /// So long a player holds the use key at it for one life back; None: nobody mends it.
+    pub mend: Option<Seconds>,
+    /// The motion of a man who works at it. None: the table's usual one.
+    pub work: Option<Name>,
+    /// The side whose it is.
+    pub of: Option<Name>,
+    /// The task whose thing it is.
+    pub task: Option<Name>,
+}
+
+impl Asks for Target {
+    fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
+        let Target { at, title, lives: _, mend: _, work, of, task } = self;
+        each(NameKind::Point, at);
+        title.asks(each);
+        for (kind, name) in [(NameKind::Work, work), (NameKind::Side, of), (NameKind::Objective, task)] {
+            if let Some(name) = name {
+                each(kind, name);
+            }
+        }
     }
 }
 
@@ -47,8 +87,13 @@ impl Mission {
 
 impl Asks for Trap {
     fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
-        let Trap { at, spares } = self;
+        let Trap { at, spares, told } = self;
         all(NameKind::Point, at, each);
+        let characters = std::mem::take(told).into_iter();
+        told.extend(characters.map(|mut character| {
+            each(NameKind::Character, &mut character);
+            character
+        }));
         let sides = std::mem::take(spares).into_iter();
         spares.extend(sides.map(|mut side| {
             each(NameKind::Side, &mut side);

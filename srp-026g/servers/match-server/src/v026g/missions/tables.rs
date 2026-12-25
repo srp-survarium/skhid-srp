@@ -389,6 +389,7 @@ mod tests {
         MissionsTrap {
             at: at.map(name).into(),
             spares: spares.map(Name::clone).into(),
+            told: Default::default(),
         }
     }
 
@@ -396,7 +397,7 @@ mod tests {
     fn traps_that_a_match_cannot_have_are_refused() {
         let with = |at: Vec<Name>| {
             let mut mission = on([(name("barn"), point(1.0, None))]);
-            mission.traps = [(name("yard"), MissionsTrap { at, spares: Default::default() })].into();
+            mission.traps = [(name("yard"), MissionsTrap { at, spares: Default::default(), told: Default::default() })].into();
             tables_of(&drawn(mission.clone()))
         };
         let most = usize::from(TRAPS);

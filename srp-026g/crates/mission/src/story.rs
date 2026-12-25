@@ -78,15 +78,20 @@ impl Event {
     pub fn lasts(&self) -> bool {
         match self {
             Event::Happening(
-                Happening::Enter(_) | Happening::Done(_) | Happening::Arrived { .. },
+                Happening::Enter(_) | Happening::Done(_) | Happening::Arrived { .. } | Happening::Destroyed(_),
             ) => true,
             Event::Entered
             | Event::Timer(_)
             | Event::When(_)
             | Event::NoProgress(_)
-            | Event::Happening(Happening::Use { .. } | Happening::Seen(_) | Happening::Human(_)) => {
-                false
-            }
+            | Event::Happening(
+                Happening::Use { .. }
+                | Happening::Seen(_)
+                | Happening::Human(_)
+                | Happening::Damaged(_)
+                | Happening::Mended(_)
+                | Happening::Tripped(_),
+            ) => false,
         }
     }
 }
@@ -107,6 +112,14 @@ pub enum Happening {
     Arrived { who: Name, at: Name },
     /// This has become of a player.
     Human(HumanEvent),
+    /// The target has lost a life.
+    Damaged(Name),
+    /// A player has given the target a life back.
+    Mended(Name),
+    /// The target has lost its last life.
+    Destroyed(Name),
+    /// A trap of the mission has gone off.
+    Tripped(Name),
 }
 
 /// Everything but a [`Deed`] is done by the story itself.
@@ -204,6 +217,8 @@ pub enum Order {
     Man(Name),
     /// One man goes to the radio at this point and calls for so long.
     CallHelp { at: Name, seconds: Seconds },
+    /// One man at a time goes to the target and works at it for so long without a break, which takes one of its lives.
+    Wreck { target: Name, seconds: Seconds },
 }
 
 /// Whom a man who walks a route takes with him.
@@ -273,12 +288,16 @@ impl Asks for Happening {
             Happening::Enter(area) => each(NameKind::Area, area),
             Happening::Use { spot, hold: _ } => spot.asks(each),
             Happening::Seen(group) => each(NameKind::Group, group),
+            Happening::Tripped(trap) => each(NameKind::Trap, trap),
             Happening::Done(played) => played.asks(each),
             Happening::Arrived { who, at } => {
                 each(NameKind::Character, who);
                 each(NameKind::Point, at);
             }
             Happening::Human(_) => {}
+            Happening::Damaged(target) | Happening::Mended(target) | Happening::Destroyed(target) => {
+                each(NameKind::Target, target);
+            }
         }
     }
 }
@@ -383,6 +402,7 @@ impl Asks for Order {
             } => each(NameKind::Point, point),
             Order::Hold(area) | Order::Attack(area) => each(NameKind::Area, area),
             Order::Man(site) => each(NameKind::Site, site),
+            Order::Wreck { target, seconds: _ } => each(NameKind::Target, target),
             Order::Follow { who, listens: _ } => who.asks(each),
             Order::Walk { route, led } => {
                 each(NameKind::Route, route);

@@ -4956,6 +4956,7 @@ st_srp_rooms_enter_anyway	Svejedno uđi
 st_srp_rooms_enter_empty	Uđi u praznu sobu
 st_srp_rooms_exit	Izlaz
 st_srp_rooms_experimental	isk.
+st_srp_rooms_free_place	Slobodno mjesto
 st_srp_rooms_in_match	Igra
 st_srp_rooms_in_queue	U redu
 st_srp_rooms_join	Pridruži se
@@ -4981,6 +4982,12 @@ st_srp_rooms_map_by_vote	Karta se bira glasovanjem
 st_srp_rooms_map_mode	Karta i način
 st_srp_rooms_maps	Karte
 st_srp_rooms_max	Najviša razina
+st_srp_rooms_mission	Misija
+st_srp_rooms_mission_easy	Lako
+st_srp_rooms_mission_hard	Teško
+st_srp_rooms_mission_normal	Normalno
+st_srp_rooms_mission_players	%1$s – %2$s igrača
+st_srp_rooms_mission_time	do %1$s minuta
 st_srp_rooms_modes	Načini
 st_srp_rooms_my_room	Moja soba
 st_srp_rooms_name	Ime
@@ -5004,6 +5011,7 @@ st_srp_rooms_open	slobodno
 st_srp_rooms_open_slots	%1$s slobodnih
 st_srp_rooms_owner_tag	vlasnik
 st_srp_rooms_part_bots	S botovima
+st_srp_rooms_part_mission	Misije
 st_srp_rooms_part_open	Javne sobe
 st_srp_rooms_part_pin	S PIN-om
 st_srp_rooms_pin	PIN

@@ -41,6 +41,12 @@ cases=(
     # A permanent level room's vote (rooms.md, "Map voting"): its PvP row first, its BOT row (the first
     # four cards, as the server sends them) second.
     "level-vote-8 2 0 - 3 - S1;M;8;0|0;61;5;1;2;0;1;1|1;67;1;1;4;0;1;1|2;73;2;1;3;0;1;1|3;79;3;1;2;0;1;1|4;63;12;3;13;0;0;1|5;184;8;1;5;0;0;1|6;12;7;1;6;0;0;1|7;43;16;1;8;0;0;0 level C;0;61;1;1;2|C;1;67;0;0;4|C;2;73;0;0;3|C;3;79;0;0;2|C;4;63;1;0;13|C;5;184;0;0;5|C;6;12;0;0;6|C;7;43;0;0;9"
+    # A mission's room (rooms.md, "Mission rooms"): the owner's and a member's, New room with
+    # Mission, and the list's row.
+    "mission-owner 2 1 - 0 - S1;M;2;0|0;117;2;1;4;0;1;1|1;61;1;1;14;0;0;0 mission S1;Q;0|M;61;1;3;17;easy,normal,hard|T;The courier|A;The scout found the stolen medicine. |A;Take it to the radio in the church."
+    "mission-member 3 0 - 0 - S1;M;2;0|0;117;2;1;4;0;1;1|1;61;1;1;14;0;0;0 mission S1;Q;0|M;61;1;3;17;easy,normal,hard|T;The courier|A;The scout found the stolen medicine. |A;Take it to the radio in the church."
+    "mission-new 1 1 - 0 - S1;M;2;0|0;117;2;1;4;0;1;1|1;61;1;1;14;0;0;0 mission-new S1;Q;0|M;61;1;3;17;easy,normal,hard|T;The courier|A;The scout found the stolen medicine."
+    "mission-list 1 1 - 0 - S1;M;2;0|0;117;2;1;4;0;1;1|1;61;1;1;14;0;0;0 mission-list S1;Q;0|M;61;1;3;17;easy,normal,hard|T;The courier|A;The scout found the stolen medicine."
     "ffa-only-vote-8 10 0 - 3 - S1;M;8;0|0;46;1;1;8;0|1;47;2;1;8;0|2;48;3;3;8;0|3;49;4;1;8;0|4;50;5;3;8;0|5;51;6;1;8;0|6;52;7;3;8;0|7;53;9;1;8;0 open C;0;46;2;0;8|C;1;47;3;1;20|C;2;48;1;0;19|C;3;49;0;0;9|C;4;50;1;0;14|C;5;51;0;0;18|C;6;52;2;0;10|C;7;53;1;0;11"
 )
 for size in "${sizes[@]}"; do
