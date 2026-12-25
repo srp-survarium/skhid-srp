@@ -1022,6 +1022,12 @@ fn mission_rule_back(middle: &[u8], tables: &mission_rule::Tables) -> Result<(us
             return Err(Reason::MissionSound { sound: sound.get() });
         }
     }
+    if rule.view().is_some_and(|(view, _)| !view.fits(tables)) {
+        return Err(Reason::MissionShot);
+    }
+    if rule.thing_lies().is_some_and(|point| tables.point(point).is_none()) {
+        return Err(Reason::MissionThing);
+    }
     Ok((at, rule))
 }
 
@@ -1888,7 +1894,7 @@ mod tests {
     /// A mission's rule as the exe writes it after the respawn rule (`State::encode`), in the middle
     /// of a command and with a body held dead, reads back whole as the mode's rule and is written
     /// again as it was; a mission's world without it, with another version of it, with Team
-    /// Deathmatch's rule after it or with a life, a laid trap, a sound or a motion that is in no table is refused, and so
+    /// Deathmatch's rule after it or with a life, a laid trap, a sound, a motion or a shot that is in no table is refused, and so
     /// are its bytes in any other match.
     #[test]
     fn a_mission_world_has_its_rule_as_the_modes() {
@@ -1909,6 +1915,7 @@ mod tests {
         };
         let with_sound = |tables: mission_rule::Tables| tables.with_sounds(&[Default::default()]).unwrap();
         let with_motion = |tables: mission_rule::Tables| tables.with_motions(&[Default::default()]).unwrap();
+        let with_shot = |tables: mission_rule::Tables| tables.with_shots(&[Default::default()]).unwrap();
         let a_body = Reason::MissionLife { place: 7 };
         let short_tables = [
             (with_motion(tables(300, 10, 6)), a_body),
@@ -1916,15 +1923,22 @@ mod tests {
             (with_motion(tables(301, 10, 5)), Reason::MissionTrap { trap: 5 }),
             (with_motion(tables(301, 10, 6)), Reason::MissionSound { sound: 0 }),
             (with_sound(tables(301, 10, 6)), Reason::MissionMotion { place: 10 }),
+            (with_motion(with_sound(tables(301, 10, 6))), Reason::MissionShot),
         ];
-        let whole_tables = with_motion(with_sound(tables(301, 10, 6)));
+        let whole_tables = with_shot(with_motion(with_sound(tables(301, 10, 6))));
         let of_three_bodies = whole_tables.clone().of_bodies([7, 8, 10].map(place).into_iter().collect());
         let mut rule = mission_rule::State::EMPTY;
         let trap = mission_rule::Command::LayTrap(mission_rule::TrapRow::new(5).unwrap());
         let sound = mission_rule::Command::BeginSound(mission_rule::SoundRow::new(0).unwrap());
         let calm = mission_rule::Command::Calm { place: place(10), calm: true };
         let motion = mission_rule::Command::Motion { place: place(10), motion: mission_rule::MotionRow::new(0) };
-        let commands = [spawn(7), spawn(10), trap, sound, calm, motion].into_iter().flat_map(mission_rule::Command::values);
+        let showing = mission_rule::Showing {
+            shot: mission_rule::ShotRow::new(0).unwrap(),
+            lasts: mission_rule::Lasts::of_ms(1_000).unwrap(),
+            men: Default::default(),
+        };
+        let shot = mission_rule::Command::Hold(mission_rule::View { black: false, shot: Some(showing) });
+        let commands = [spawn(7), spawn(10), trap, sound, calm, motion, shot].into_iter().flat_map(mission_rule::Command::values);
         for value in commands.chain(spawn(8).values().take(2)) {
             rule.step(&of_three_bodies, 0, place(0), value);
         }
@@ -1941,6 +1955,18 @@ mod tests {
             let refused = reason(rules(&section, &of(mode::MISSION, WorldBeyond::Mission(short))));
             assert_eq!(refused, Some(*why));
         }
+        let to = mission_rule::ThingTo::Point(mission_rule::PointRow::new(1).unwrap());
+        let laid = mission_rule::Command::Thing(mission_rule::Moved { to, turn: false });
+        let mut with_a_thing = mission_rule::State::EMPTY;
+        for value in laid.values() {
+            with_a_thing.step(&tables(2, 1, 0), 0, place(0), value);
+        }
+        let of_a_thing = bytes(&with_a_thing.encode());
+        let [one_point, two_points] = [1, 2].map(|points| tables(points, 1, 0));
+        let in_a_match_of = |tables| {
+            reason(rules(&Section { at: 0, bytes: &of_a_thing }, &of(mode::MISSION, WorldBeyond::Mission(tables))))
+        };
+        assert_eq!([&one_point, &two_points].map(in_a_match_of), [Some(Reason::MissionThing), None]);
         // The world of these rules, with nobody in it, is asked for no range's desk.
         let length = u16::try_from(whole.len()).unwrap().to_le_bytes();
         let world = [&[0; 12][..], &length, &whole, &[0; 2]].concat();

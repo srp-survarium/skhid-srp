@@ -208,5 +208,6 @@ fn moment<'a>(
         around: scene.around,
         offered,
         friends: &scene.sight.friends,
+        things: &scene.sight.things,
     }
 }

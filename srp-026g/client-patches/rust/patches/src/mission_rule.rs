@@ -288,6 +288,7 @@ fn meaning(fault: Fault) -> &'static str {
         Fault::NoLife => "calm or a motion for a place that has had no life",
         Fault::NotCalm => "a motion for a man who is not calm",
         Fault::NoMotion => "a motion that the match has not",
+        Fault::NoShot => "a shot that the match has not, or about other men than it asks for",
         Fault::Decided(_) => "another verdict than the one that stands",
     }
 }

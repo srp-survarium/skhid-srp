@@ -229,8 +229,8 @@ impl State {
         let squad = Picture {
             players: core::array::from_fn(|at| Place::new(at as u8).and_then(player)),
             before,
-            // From the verdict or the end of the fight on, no clock and no key kills.
-            fight_over: self.fight_over(),
+            // No clock and no key kills where nobody is hurt.
+            harmless: self.harmless(),
             now,
         };
         let mut actions = Actions {
@@ -266,14 +266,14 @@ impl State {
 struct Picture {
     players: [Option<Alive>; PLACES as usize],
     before: Squad,
-    fight_over: bool,
+    harmless: bool,
     now: u32,
 }
 
 impl Picture {
     /// What the player at `place` is after the step, and what the games do with him.
     fn next(&self, place: Place, alive: Alive, spent: &mut Places) -> (Stance, Option<Act>) {
-        let gave_up = self.before.gave_up.contains(place) && !self.fight_over;
+        let gave_up = self.before.gave_up.contains(place) && !self.harmless;
         match self.before.stances[usize::from(place.get())] {
             Stance::Stands if !alive.hit_dead => (Stance::Stands, None),
             Stance::Stands if !gave_up && self.may_fall(place) => {
@@ -313,7 +313,7 @@ impl Picture {
             .filter_map(Place::new)
             .find(|&by| self.helps(by, fallen).is_some_and(|medkit| medkit != Medkit::Nobodys))
             .map(|by| Help { by, since: self.now });
-        let late = self.now.saturating_sub(since) >= DOWN_MS && !self.fight_over;
+        let late = self.now.saturating_sub(since) >= DOWN_MS && !self.harmless;
         match next {
             None if late => (Stance::Dying, Some(Act::Die)),
             help => (Stance::Down { since, help }, None),

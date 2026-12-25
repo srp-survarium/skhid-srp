@@ -830,3 +830,77 @@ fn an_if_inside_a_rule_that_fires_once_spends_it() {
     }
     assert_eq!(play.fact("rung"), 6);
 }
+
+/// A thing with two lives that the players mend: a wreck takes one and the last destroys it, for good; a mending gives one
+/// back, never more than it had, and the key offers it only while a life is missing.
+#[test]
+fn a_targets_lives_go_and_come_back_and_the_last_destroys_it_for_good() {
+    let ring = "
+    on damaged=bell again=0 if=\"lives(bell) >= 1\" {
+        add hits 1
+    }
+    on mended=bell again=0 {
+        add mends 1
+    }
+    on destroyed=bell {
+        add gone 1
+    }
+    on enter=bank if=\"hits == 9 and mends == 9 and gone == 9\" {
+        win
+    }";
+    let bell = Bell {
+        head: &facts(&["hits", "mends", "gone"]),
+        things: "target bell at=\"tree\" title=\"The bell\" lives=2 mend=5",
+        stages: &[("ring", ring)],
+        ..Bell::default()
+    };
+    let mut play = Play::of(&bell);
+    let left = |play: &Play| play.run.state().lives[&name("bell")];
+    let mendable = |play: &Play| play.run.uses(play.run.state().time, &play.world).iter().any(|one| one.mends.is_some());
+    let at = Duration::from_secs;
+    assert_eq!((left(&play), mendable(&play)), (2, false), "whole");
+    // Nothing is mended while it is whole.
+    play.happens(at(1), Happening::Mended(name("bell")));
+    assert_eq!((left(&play), play.fact("mends")), (2, 0));
+    play.happens(at(2), Happening::Damaged(name("bell")));
+    assert_eq!((left(&play), play.fact("hits"), mendable(&play)), (1, 1, true));
+    play.happens(at(3), Happening::Mended(name("bell")));
+    assert_eq!((left(&play), play.fact("mends"), mendable(&play)), (2, 1, false));
+    for second in [4, 5, 6] {
+        play.happens(at(second), Happening::Damaged(name("bell")));
+    }
+    // The second of them destroyed it: the third takes nothing, and nobody mends it.
+    assert_eq!((left(&play), play.fact("hits"), play.fact("gone"), mendable(&play)), (0, 2, 1, false));
+    play.happens(at(7), Happening::Mended(name("bell")));
+    assert_eq!((left(&play), play.fact("mends"), play.fact("gone")), (0, 1, 1));
+}
+
+/// Those that ask whose hands and those that do not stand in one order: each sees what the rules above it have done.
+#[test]
+fn a_thing_that_is_taken_calls_the_rules_from_top_to_bottom() {
+    let ring = "
+    on taken=box if=\"second == 0\" {
+        add first 1
+    }
+    on taken=box who=humans if=\"first == 1\" {
+        add second 1
+    }
+    on taken=box who=baker {
+        add third 1
+    }
+    on dropped=box if=\"second == 1\" {
+        win
+    }";
+    let mut play = Play::of(&Bell {
+        head: &facts(&["first", "second", "third"]),
+        things: "thing box carried at=tree carriers=\"humans baker\"",
+        stages: &[("ring", ring)],
+        ..Bell::default()
+    });
+    play.world.carrier = Some(mission::Who::Humans);
+    play.happens(Duration::from_secs(1), Happening::Taken { thing: name("box"), by: None });
+    assert_eq!(["first", "second", "third"].map(|fact| play.fact(fact)), [1, 1, 0]);
+    play.world.carrier = None;
+    play.happens(Duration::from_secs(2), Happening::Dropped(name("box")));
+    assert_eq!(play.run.state().end, Some(End::Won));
+}
