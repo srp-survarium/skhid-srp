@@ -129,13 +129,15 @@ words! {
         Stranger = "stranger", GuideWait = "guide-wait", GuideNow = "guide-now", GuideEarly = "guide-early",
         GuideNoGap = "guide-no-gap", WayClear = "way-clear", MenAhead = "men-ahead",
         StaysDown = "stays-down", WaitsHere = "waits-here", ComesAlong = "comes-along",
-        StillHere = "still-here", Bell = "bell",
+        StillHere = "still-here", Bell = "bell", DigsIn = "digs-in", FallsBack = "falls-back",
+        Pushes = "pushes", CallsHelp = "calls-help",
     }
 
     /// Which of the lines that say what an enemy does the players read.
     Caption in "caption-kind" {
         Alarm = "alarm", Grenade = "grenade", Noticed = "noticed", Searching = "searching",
-        Calmed = "calmed", Nothing = "none",
+        Calmed = "calmed", Holding = "holding", FallingBack = "falling-back", Attacking = "attacking",
+        CallingHelp = "calling-help", Nothing = "none",
     }
 
     /// What a man does at his post.
@@ -159,9 +161,19 @@ words! {
         Carried = "carried", Document = "document", Key = "key", Stash = "stash", Levers = "levers",
     }
 
+    /// How a thing is shown to the players.
+    ShownHow in "shown-how" {
+        Exact = "exact", Area = "area", Hidden = "hidden",
+    }
+
     /// What a model is for.
     PropKind in "prop-kind" {
         Carried = "carried", Hand = "hand", Find = "find",
+    }
+
+    /// Whether something is started or ended.
+    OnOff in "on-off" {
+        On = "on", Off = "off",
     }
 
     /// What happens to a task.
@@ -194,5 +206,10 @@ words! {
     /// How a test must end.
     TestResult in "result" {
         Won = "won", Lost = "lost",
+    }
+
+    /// A player's word to a friend who goes with the squad.
+    PlayerWord in "word" {
+        Wait = "wait", Follow = "follow",
     }
 }

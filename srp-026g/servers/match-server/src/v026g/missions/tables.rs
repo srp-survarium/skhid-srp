@@ -5,25 +5,26 @@
 //! - a character is a kit on a side: the kits of the players' side by their numbers, then those of the next side, and so on;
 //! - a trap is one place of a trap of the mission: the traps in the order of their names, and each one's places as its file
 //!   has them;
-//! - a sound is the bell of a site: in the order of the sites' names, one that several sites have once;
+//! - a sound is the bell of a site, in the order of the sites' names, one that several sites have once; after the
+//!   bells, each sound that a step plays at a point, in the order of the points' names and the sounds';
+//! - a blast is a point at which a step sets one off, in the order of the points' names;
 //! - a motion is one of the mission's shared ones that the game has clips for ([`super::motions`]).
 
+use std::collections::BTreeSet;
 use std::fmt;
 
 use mapdata::Vec3;
 
 use mission::map::{Map, Point as MapPoint};
+use mission::story::{Deed, Step};
 use mission::{Drawn, Mission, Name};
 use mission_rule::tables::{Character, Kit, Point, Trap};
 use mission_rule::{
-    CharacterRow, Life, MOTIONS, Places, PointRow, SOUNDS, Side, Sides, Sound, SoundKind, SoundRow, TRAPS, Tables, TrapRow,
+    BLASTS, Blast, BlastRow, CharacterRow, Life, MOTIONS, Places, PointRow, SOUNDS, Side, Sides, Sound, SoundKind, SoundRow, TRAPS, Tables, TrapRow,
 };
 use survarium::v026g::match_msgs::static_info::MatchProfile;
 
 use super::{bots, motions};
-
-/// The kit that a man of a mission brings.
-const FIRST: Kit = Kit::ALL[0];
 
 /// The characters that a life can name, in the order of their rows.
 fn characters() -> impl Iterator<Item = Character> {
@@ -49,8 +50,14 @@ pub enum Unfit {
     Traps(usize),
     /// The point of a site's bell that the map has not.
     Bell(Name),
-    /// More bells than a match has sounds.
-    Bells(usize),
+    /// A step plays a sound that no game knows, or at a point that the map has not.
+    Sound(Name),
+    /// More bells and sounds of steps than a match has sounds.
+    Sounds(usize),
+    /// A step sets off a blast at a point that the map has not.
+    Blast(Name),
+    /// More points with blasts than a match has blasts.
+    Blasts(usize),
     /// More motions than a match's table has room for.
     Motions(usize),
 }
@@ -72,8 +79,20 @@ pub fn tables_of(mission: &Drawn) -> Result<Tables, Unfit> {
         let point = row_at(&mission.map, bell).ok_or_else(|| Unfit::Bell((*bell).clone()))?;
         Ok(Sound { point, kind: SoundKind::Bell })
     };
-    let sounds = bells.iter().map(sound).collect::<Result<Vec<Sound>, Unfit>>()?;
-    let tables = tables.with_sounds(&sounds).ok_or(Unfit::Bells(sounds.len()))?;
+    let mut sounds = bells.iter().map(sound).collect::<Result<Vec<Sound>, Unfit>>()?;
+    for (at, name) in step_sounds(mission) {
+        let unfit = || Unfit::Sound(name.clone());
+        let point = row_at(&mission.map, at).ok_or_else(unfit)?;
+        let kind = SoundKind::named(name.as_str()).ok_or_else(unfit)?;
+        sounds.push(Sound { point, kind });
+    }
+    let tables = tables.with_sounds(&sounds).ok_or(Unfit::Sounds(sounds.len()))?;
+    let blast = |at: &&Name| {
+        let point = row_at(&mission.map, at).ok_or_else(|| Unfit::Blast((*at).clone()))?;
+        Ok(Blast { point })
+    };
+    let blasts = step_blasts(mission).iter().map(blast).collect::<Result<Vec<Blast>, Unfit>>()?;
+    let tables = tables.with_blasts(&blasts).ok_or(Unfit::Blasts(blasts.len()))?;
     let motions = motions::rows_of(&mission.shared.motions);
     tables.with_motions(&motions).ok_or(Unfit::Motions(motions.len()))
 }
@@ -87,6 +106,40 @@ fn bells(map: &Map) -> Vec<&Name> {
         }
     }
     bells
+}
+
+/// The points and names of the sounds that steps play, each once, in the order of their rows.
+fn step_sounds(mission: &Mission) -> BTreeSet<(&Name, &Name)> {
+    let mut sounds = BTreeSet::new();
+    mission.for_each_step(&mut |step| {
+        if let Step::Deed(Deed::Sound { name, at }) = step {
+            sounds.insert((at, name));
+        }
+    });
+    sounds
+}
+
+/// The row of the sound that a step plays so.
+pub(crate) fn sound_of_step(mission: &Mission, at: &Name, name: &Name) -> Option<SoundRow> {
+    let row = step_sounds(mission).iter().position(|&one| one == (at, name))?;
+    SoundRow::new(u8::try_from(bells(&mission.map).len() + row).ok()?)
+}
+
+/// The points at which steps set off blasts, each once, in the order of their rows.
+fn step_blasts(mission: &Mission) -> BTreeSet<&Name> {
+    let mut blasts = BTreeSet::new();
+    mission.for_each_step(&mut |step| {
+        if let Step::Deed(Deed::Blast(at)) = step {
+            blasts.insert(at);
+        }
+    });
+    blasts
+}
+
+/// The row of the blast that a step sets off there.
+pub(crate) fn blast_of_step(mission: &Mission, at: &Name) -> Option<BlastRow> {
+    let row = step_blasts(mission).iter().position(|&one| one == at)?;
+    BlastRow::new(u8::try_from(row).ok()?)
 }
 
 /// The sound of the bell that hangs there.
@@ -120,7 +173,8 @@ pub fn laid_at_the_start(mission: &Mission) -> impl Iterator<Item = TrapRow> {
 }
 
 /// The row of this point of the map.
-fn row_at(map: &Map, point: &Name) -> Option<PointRow> {
+/// The row of the tables that this point of the map is.
+pub(crate) fn row_at(map: &Map, point: &Name) -> Option<PointRow> {
     let row = map.points.keys().position(|name| name == point)?;
     PointRow::new(u16::try_from(row).ok()?)
 }
@@ -130,20 +184,20 @@ fn row_at(map: &Map, point: &Name) -> Option<PointRow> {
 pub enum NoLife {
     /// The map's tables have no such point.
     UnknownPoint(Name),
-    /// The place has no first kit, so the games have made no body for it.
-    NoKit,
+    /// The place has no outfit of this number, so the games have made no body for it.
+    NoOutfit(usize),
     /// The place's team is that of no side.
     UnknownSide(u8),
 }
 
-/// A life in the first kit that begins at this point of the map, for the place with this profile. He is of the side
-/// whose team his place is in: the game goes by the place's team, a mission's trap by his side, and so they agree.
-pub fn life_at(map: &Map, point: &Name, profile: &MatchProfile) -> Result<Life, NoLife> {
+/// A life in the outfit of this number that begins at this point of the map, for the place with this profile. He is of the
+/// side whose team his place is in: the game goes by the place's team, a mission's trap by his side, and so they agree.
+pub fn life_at(map: &Map, point: &Name, outfit: usize, profile: &MatchProfile) -> Result<Life, NoLife> {
     let point = row_at(map, point).ok_or_else(|| NoLife::UnknownPoint(point.clone()))?;
-    let kit = profile.loaded_kit(usize::from(FIRST.get()));
-    kit.ok_or(NoLife::NoKit)?;
+    let kit = Kit::ALL.into_iter().nth(outfit).filter(|_| profile.loaded_kit(outfit).is_some());
+    let kit = kit.ok_or(NoLife::NoOutfit(outfit))?;
     let side = Side::of_team(profile.team);
-    let character = side.and_then(|side| row_of(Character { kit: FIRST, side }));
+    let character = side.and_then(|side| row_of(Character { kit, side }));
     let character = character.ok_or(NoLife::UnknownSide(profile.team))?;
     Ok(Life { point, character })
 }
@@ -177,7 +231,14 @@ impl fmt::Display for Unfit {
                 write!(f, "its traps have {count} places, and a match has {TRAPS} traps")
             }
             Unfit::Bell(point) => write!(f, "a bell hangs at the point '{point}', which its map has not"),
-            Unfit::Bells(count) => write!(f, "its sites have {count} bells, and a match has {SOUNDS} sounds"),
+            Unfit::Sound(name) => {
+                write!(f, "a step plays the sound '{name}', which no game plays, or at a point that its map has not")
+            }
+            Unfit::Sounds(count) => {
+                write!(f, "its sites' bells and its steps' sounds are {count}, and a match has {SOUNDS} sounds")
+            }
+            Unfit::Blast(point) => write!(f, "a blast goes off at the point '{point}', which its map has not"),
+            Unfit::Blasts(count) => write!(f, "its steps set off blasts at {count} points, and a match has {BLASTS} blasts"),
             Unfit::Motions(count) => write!(
                 f,
                 "its shared motions are {count} with a clip of the game's, and a match has room for {MOTIONS}: take out those that \
@@ -191,7 +252,7 @@ impl fmt::Display for NoLife {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             NoLife::UnknownPoint(name) => write!(f, "the map's tables have no point '{name}'"),
-            NoLife::NoKit => f.write_str("its place has no first kit"),
+            NoLife::NoOutfit(outfit) => write!(f, "its place has no outfit {outfit}, counted from 0"),
             NoLife::UnknownSide(team) => write!(f, "its place is in team {team}, which is no side's"),
         }
     }
@@ -307,13 +368,15 @@ mod tests {
             (name("barn"), point(1.0, None)),
             (name("mill"), point(2.0, None)),
         ]);
-        let life_at = |point, kits| life_at(&map, &name(point), &profile(1, kits));
-        assert!(life_at("mill", &[KIT_USABLE]).is_ok());
+        let life_at = |point, outfit, kits| life_at(&map, &name(point), outfit, &profile(1, kits));
+        assert!(life_at("mill", 0, &[KIT_USABLE]).is_ok());
         let no_point = NoLife::UnknownPoint(name("well"));
-        assert_eq!(life_at("well", &[KIT_USABLE]), Err(no_point));
+        assert_eq!(life_at("well", 0, &[KIT_USABLE]), Err(no_point));
         let second_kit_alone = [KIT_NOT_LOADED, KIT_USABLE];
-        assert_eq!(life_at("mill", &second_kit_alone), Err(NoLife::NoKit));
-        assert_eq!(life_at("mill", &[]), Err(NoLife::NoKit));
+        assert_eq!(life_at("mill", 0, &second_kit_alone), Err(NoLife::NoOutfit(0)));
+        assert!(life_at("mill", 1, &second_kit_alone).is_ok());
+        assert_eq!(life_at("mill", 2, &second_kit_alone), Err(NoLife::NoOutfit(2)));
+        assert_eq!(life_at("mill", 3, &[KIT_USABLE; 4]), Err(NoLife::NoOutfit(3)), "no life can name it");
     }
 
     /// A trap that spares the players' side would let a foe pass whose life named a character of theirs.
@@ -324,15 +387,15 @@ mod tests {
             (name("mill"), point(2.0, None)),
         ]);
         let tables = tables_of(&drawn(mission.clone())).expect("tables");
-        let lives_as = |team| -> Result<(f32, u8, Kit), NoLife> {
-            let life = life_at(&mission.map, &name("mill"), &profile(team, &[KIT_USABLE]))?;
+        let lives_as = |team, outfit| -> Result<(f32, u8, Kit), NoLife> {
+            let life = life_at(&mission.map, &name("mill"), outfit, &profile(team, &[KIT_USABLE; 3]))?;
             let (point, character) = tables.rows(life).expect("the rows of a life");
             Ok((point.position()[0], character.side.team(), character.kit))
         };
-        for team in [0, 1, 4, 9] {
-            assert_eq!(lives_as(team), Ok((2.0, team, FIRST)));
+        for (team, outfit) in [(0, 0), (1, 2), (4, 1), (9, 0)] {
+            assert_eq!(lives_as(team, outfit), Ok((2.0, team, Kit::ALL[outfit])));
         }
-        assert_eq!(lives_as(2), Err(NoLife::UnknownSide(2)));
+        assert_eq!(lives_as(2, 0), Err(NoLife::UnknownSide(2)));
     }
 
     /// The game turns by `(-sin yaw, 0, cos yaw)` from north, a mission's file by `(sin yaw, 0, cos yaw)`.
@@ -389,6 +452,7 @@ mod tests {
         MissionsTrap {
             at: at.map(name).into(),
             spares: spares.map(Name::clone).into(),
+            told: Default::default(),
         }
     }
 
@@ -396,7 +460,7 @@ mod tests {
     fn traps_that_a_match_cannot_have_are_refused() {
         let with = |at: Vec<Name>| {
             let mut mission = on([(name("barn"), point(1.0, None))]);
-            mission.traps = [(name("yard"), MissionsTrap { at, spares: Default::default() })].into();
+            mission.traps = [(name("yard"), MissionsTrap { at, spares: Default::default(), told: Default::default() })].into();
             tables_of(&drawn(mission.clone()))
         };
         let most = usize::from(TRAPS);
@@ -428,6 +492,58 @@ mod tests {
         assert_eq!(["well", "barn", "mill"].map(row_of), [SoundRow::new(0), SoundRow::new(1), None]);
     }
 
+    /// The mission's story with these steps in place of the first rule's.
+    fn with_steps(mut mission: Mission, steps: Vec<Step>) -> Mission {
+        mission.chapters.values_mut().for_each(|chapter| chapter.rules.clear());
+        mission.stages.values_mut().for_each(|stage| stage.rules.truncate(1));
+        mission.tracks.clear();
+        mission.talks.clear();
+        mission.encounters.clear();
+        let mut steps = Some(steps);
+        let rules = mission.stages.values_mut().flat_map(|stage| &mut stage.rules);
+        rules.for_each(|rule| rule.steps = steps.take().unwrap_or_default());
+        mission
+    }
+
+    fn plays(sound: &str, at: &str) -> Step {
+        Step::Deed(Deed::Sound { name: name(sound), at: name(at) })
+    }
+
+    #[test]
+    fn a_sound_that_steps_play_is_a_row_after_the_bells() {
+        let points = [("barn", 1.0), ("mill", 2.0), ("well", 3.0)].map(|(at, x)| (name(at), point(x, None)));
+        let steps = vec![plays("cable_cut", "well"), plays("cable_cut", "barn"), plays("cable_cut", "well")];
+        let mission = with_steps(with_bells(on(points), &["mill"]), steps);
+        let tables = tables_of(&drawn(mission.clone())).expect("tables");
+        let row = |row: u8| {
+            let (point, kind) = tables.sound(SoundRow::new(row).expect("a row"))?;
+            Some((point.position()[0], kind))
+        };
+        let cut = SoundKind::CableCut;
+        let rows = [Some((2.0, SoundKind::Bell)), Some((1.0, cut)), Some((3.0, cut)), None];
+        assert_eq!([0, 1, 2, 3].map(row), rows);
+        let row_of = |at: &str| sound_of_step(&mission, &name(at), &name("cable_cut"));
+        assert_eq!(["barn", "well", "mill"].map(row_of), [SoundRow::new(1), SoundRow::new(2), None]);
+    }
+
+    #[test]
+    fn a_point_with_blasts_is_one_row() {
+        let points = [("barn", 1.0), ("well", 3.0)].map(|(at, x)| (name(at), point(x, None)));
+        let steps = ["well", "barn", "well"].map(|at| Step::Deed(Deed::Blast(name(at))));
+        let mission = with_steps(on(points), steps.to_vec());
+        let tables = tables_of(&drawn(mission.clone())).expect("tables");
+        let at = |row: u8| Some(tables.blast(BlastRow::new(row).expect("a row"))?.position()[0]);
+        assert_eq!([0, 1, 2].map(at), [Some(1.0), Some(3.0), None]);
+        let row_of = |at: &str| blast_of_step(&mission, &name(at));
+        assert_eq!(["barn", "well"].map(row_of), [BlastRow::new(0), BlastRow::new(1)]);
+    }
+
+    #[test]
+    fn a_sound_that_no_game_plays_is_refused() {
+        let mission = with_steps(on([(name("barn"), point(1.0, None))]), vec![plays("crow", "barn")]);
+        assert_eq!(tables_of(&drawn(mission)), Err(Unfit::Sound(name("crow"))));
+    }
+
     #[test]
     fn bells_that_a_match_cannot_have_are_refused() {
         let points: Vec<String> = (0..=SOUNDS).map(|n| format!("p{n}")).collect();
@@ -437,7 +553,7 @@ mod tests {
             tables_of(&drawn(with_bells(on(map), &bells)))
         };
         assert!(with(&points[1..]).is_ok());
-        assert_eq!(with(&points), Err(Unfit::Bells(points.len())));
+        assert_eq!(with(&points), Err(Unfit::Sounds(points.len())));
         assert_eq!(with(&["island".to_owned()]), Err(Unfit::Bell(name("island"))));
     }
 

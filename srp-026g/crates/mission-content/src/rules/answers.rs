@@ -17,8 +17,6 @@ use crate::shown_text::letters;
 const ANSWERS: usize = 6;
 /// The letters of an answer that is voted on: beside it stand those who picked it.
 const VOTED: usize = 40;
-/// The letters of a closed answer and the word that says why, together: they stand in one row.
-const CLOSED: usize = 60;
 
 /// Something to choose or to read that the screen does not hold.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -33,8 +31,6 @@ pub enum AnswerSlip {
     NoPay,
     /// An answer that is voted on has so many letters.
     VotedOn(usize),
-    /// A closed answer and the word beside it have so many letters together.
-    Closed(usize),
 }
 
 pub(super) fn faults(sources: &Sources, tongue: &Tongue) -> Vec<FileFault> {
@@ -47,7 +43,7 @@ pub(super) fn faults(sources: &Sources, tongue: &Tongue) -> Vec<FileFault> {
         let mut slips: Vec<(Given, AnswerSlip)> = questions.collect();
         if file.checked.block() == "talk-file" {
             let has_pay = sources.head().bonus.is_some();
-            slips.extend(of_talk(lines.once("talk"), has_pay, tongue));
+            slips.extend(of_talk(lines.once("talk"), has_pay));
         }
         let slips = slips.into_iter();
         faults.extend(slips.map(|(line, slip)| {
@@ -75,24 +71,14 @@ fn of_question<'a>(question: Given<'a>, tongue: &Tongue) -> Vec<(Given<'a>, Answ
     slips
 }
 
-fn of_talk<'a>(talk: Given<'a>, has_pay: bool, tongue: &Tongue) -> Vec<(Given<'a>, AnswerSlip)> {
+fn of_talk(talk: Given, has_pay: bool) -> Vec<(Given, AnswerSlip)> {
     let mut slips = Vec::new();
     let lines: Lines = talk.block();
     let job = lines.at_most_once("job");
-    let asked: Vec<Given> = lines.all("topic").chain(job).collect();
     // The way out is one more.
-    let picks = asked.len() + 1;
+    let picks = lines.all("topic").chain(job).count() + 1;
     if picks > ANSWERS {
         slips.push((talk, AnswerSlip::InTalk(picks)));
-    }
-    for line in asked {
-        if let Some(closed) = line.at_most_one("closed") {
-            let [ask, closed] = [line.one("ask"), closed].map(|text| tongue.say(text));
-            let letters = letters(&ask) + letters(&closed);
-            if letters > CLOSED {
-                slips.push((line, AnswerSlip::Closed(letters)));
-            }
-        }
     }
     if let Some(job) = job {
         slips.extend(of_brief(job.block().once("brief"), has_pay));
@@ -137,10 +123,6 @@ impl fmt::Display for AnswerSlip {
             AnswerSlip::VotedOn(letters) => write!(
                 f,
                 "{letters} letters, and the screen holds {VOTED} in an answer that is voted on"
-            ),
-            AnswerSlip::Closed(letters) => write!(
-                f,
-                "a closed answer and the word beside it stand in one row: {letters} letters together, and the screen holds {CLOSED}"
             ),
         }
     }

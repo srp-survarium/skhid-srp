@@ -40,6 +40,46 @@ impl Language {
         all.find(|language| language.code() == code)
     }
 
+    /// How many forms a line with a number has in this language (`LANGUAGE.md` 6.13).
+    pub fn forms(self) -> usize {
+        match self.plurals() {
+            Plurals::OneOrOther => 2,
+            Plurals::Portuguese | Plurals::SouthSlavic => 3,
+            Plurals::EastSlavic | Plurals::Polish | Plurals::Czech => 4,
+        }
+    }
+
+    /// Which of those forms says this number, by the rules of Unicode's CLDR.
+    pub fn form_of(self, number: i64) -> usize {
+        let number = number.unsigned_abs();
+        match self.plurals() {
+            Plurals::OneOrOther => one_or_other(number),
+            Plurals::Portuguese => portuguese(number),
+            Plurals::SouthSlavic | Plurals::EastSlavic => slavic_by_the_last_digits(number),
+            Plurals::Polish => polish(number),
+            Plurals::Czech => czech(number),
+        }
+    }
+
+    /// Whether the first form is said of other numbers than 1 too, so that it has to say the number.
+    pub fn first_form_is_of_more_than_one(self) -> bool {
+        matches!(
+            self.plurals(),
+            Plurals::Portuguese | Plurals::SouthSlavic | Plurals::EastSlavic
+        )
+    }
+
+    fn plurals(self) -> Plurals {
+        match self {
+            Language::German | Language::Hungarian | Language::Finnish => Plurals::OneOrOther,
+            Language::Portuguese => Plurals::Portuguese,
+            Language::Croatian | Language::Serbian => Plurals::SouthSlavic,
+            Language::Ukrainian | Language::Russian | Language::Belarusian => Plurals::EastSlavic,
+            Language::Polish => Plurals::Polish,
+            Language::Czech => Plurals::Czech,
+        }
+    }
+
     /// The two letters by which the game calls it.
     pub fn code(self) -> &'static str {
         match self {
@@ -78,6 +118,65 @@ impl fmt::Display for Language {
     }
 }
 
+/// The families of languages that form their plurals alike.
+enum Plurals {
+    /// one, other
+    OneOrOther,
+    /// one, many, other
+    Portuguese,
+    /// one, few, other
+    SouthSlavic,
+    /// one, few, many, other: "other" is for fractions, which no line says.
+    EastSlavic,
+    /// The same four.
+    Polish,
+    /// one, few, many, other: here "many" is for fractions.
+    Czech,
+}
+
+fn one_or_other(number: u64) -> usize {
+    usize::from(number != 1)
+}
+
+/// The game's Portuguese is Brazilian: 0 is one too, and "many" is for whole millions.
+fn portuguese(number: u64) -> usize {
+    match number {
+        0 | 1 => 0,
+        millions if millions % 1_000_000 == 0 => 1,
+        _ => 2,
+    }
+}
+
+fn is_few(number: u64) -> bool {
+    (2..=4).contains(&(number % 10)) && !(12..=14).contains(&(number % 100))
+}
+
+/// 1, 21 and 101 are one; 2 to 4 and 22 to 24 are few.
+fn slavic_by_the_last_digits(number: u64) -> usize {
+    match number {
+        one if one % 10 == 1 && one % 100 != 11 => 0,
+        few if is_few(few) => 1,
+        _ => 2,
+    }
+}
+
+/// Only 1 is one.
+fn polish(number: u64) -> usize {
+    match number {
+        1 => 0,
+        few if is_few(few) => 1,
+        _ => 2,
+    }
+}
+
+fn czech(number: u64) -> usize {
+    match number {
+        1 => 0,
+        2..=4 => 1,
+        _ => 3,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeMap;
@@ -112,5 +211,34 @@ mod tests {
             (name, language.code().to_owned())
         });
         assert_eq!(told, own.into());
+    }
+
+    /// Which form each family says of the numbers where the families part.
+    #[test]
+    fn each_family_of_languages_picks_its_own_form() {
+        const NUMBERS: [i64; 12] = [0, 1, 2, 4, 5, 11, 12, 21, 22, 25, 101, 111];
+        for (language, forms, picked) in [
+            (Language::German, 2, [1, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]),
+            (
+                Language::Portuguese,
+                3,
+                [0, 0, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2],
+            ),
+            (Language::Croatian, 3, [2, 0, 1, 1, 2, 2, 2, 0, 1, 2, 0, 2]),
+            (Language::Ukrainian, 4, [2, 0, 1, 1, 2, 2, 2, 0, 1, 2, 0, 2]),
+            (Language::Polish, 4, [2, 0, 1, 1, 2, 2, 2, 2, 1, 2, 2, 2]),
+            (Language::Czech, 4, [3, 0, 1, 1, 3, 3, 3, 3, 3, 3, 3, 3]),
+        ] {
+            assert_eq!(
+                (
+                    language.forms(),
+                    NUMBERS.map(|number| language.form_of(number))
+                ),
+                (forms, picked),
+                "{}",
+                language.code()
+            );
+        }
+        assert_eq!(Language::Portuguese.form_of(2_000_000), 1);
     }
 }
